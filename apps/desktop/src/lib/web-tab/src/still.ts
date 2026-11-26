@@ -38,11 +38,17 @@ export async function decoded(picture: string): Promise<void> {
   one.src = picture
   await one.decode().catch(() => undefined)
 }
-export async function keepFresh(pages: Held, tabId: string, page: Page, going: () => boolean): Promise<void> {
+export async function keepFresh(
+  pages: Held,
+  tabId: string,
+  page: Page,
+  going: () => boolean,
+  open = false,
+): Promise<void> {
   const watch = {}
   page.watching = watch
-  await invoke('web_watch_drawing', { tab: tabId, on: true, picture: true }).catch(() => undefined)
-  const until = Date.now() + COVER_HIDES
+  await invoke('web_watch_drawing', { tab: tabId, on: true, sharp: open }).catch(() => undefined)
+  const until = open ? Infinity : Date.now() + COVER_HIDES
   const watched = () => going() && page.live && pages.peek(tabId) === page && page.watching === watch
   while (Date.now() < until && watched()) await new Promise<void>((go) => setTimeout(go, STILL_LOOKS))
   if (page.watching !== watch) return

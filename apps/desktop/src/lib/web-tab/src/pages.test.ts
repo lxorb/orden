@@ -287,7 +287,7 @@ describe('a page whose engine cuts only what floats over it', () => {
     expect(calls.some((one) => one.command === 'web_place' && one.args.visible === false)).toBe(false)
   })
   test.each(['hollows', true] as const)(
-    'is cut round the layer and never pictured, since the page stays drawn round it, as on a switch of tabs under a hover card (cuts %s)',
+    'is cut round the layer at once and pictured after, so the layer never waits for the picture, as on a switch of tabs under a hover card (cuts %s)',
     async (engine) => {
       cuts = engine
       await built()
@@ -296,7 +296,7 @@ describe('a page whose engine cuts only what floats over it', () => {
       calls.length = 0
       await pages.show('a', SITE, PANE, false, over)
       await settle()
-      expect(commands().filter((one) => one === 'web_place' || one === 'web_shot')).toEqual(['web_place'])
+      expect(commands().filter((one) => one === 'web_place' || one === 'web_shot')).toEqual(['web_place', 'web_shot'])
     },
   )
   test('arrives under such a layer cut round it', async () => {
@@ -304,6 +304,37 @@ describe('a page whose engine cuts only what floats over it', () => {
     await built('a', SITE, PANE, false, over)
     await vi.waitFor(() => expect(last('web_place')).toMatchObject({ visible: true }))
     expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, cut: over.cut })
+  })
+  test('under a layer cut round it, takes its picture, and is then said to hold it so the cut can take in the shadow', async () => {
+    cuts = 'hollows'
+    photo = 'data:image/png;base64,AAAA'
+    await built()
+    await settle()
+    calls.length = 0
+    expect(pages.of('a').grounded).toBe(false)
+    await pages.show('a', SITE, PANE, false, over)
+    await vi.waitFor(() => expect(pages.of('a').grounded).toBe(true))
+    expect(commands()).toContain('web_shot')
+    const watched = calls.filter((one) => one.command === 'web_watch_drawing' && one.args.on === true)
+    expect(watched.map((one) => one.args)).toEqual([{ tab: 'a', on: true, sharp: true }])
+    await pages.show('a', SITE, PANE, true)
+    await vi.waitFor(() => expect(pages.of('a').grounded).toBe(false))
+    await vi.waitFor(() => expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: false }))
+    photo = null
+  })
+  test('with only the shadow of a layer beside it falling on it, takes its picture while still whole, and is then said to hold it', async () => {
+    cuts = 'hollows'
+    photo = 'data:image/png;base64,AAAA'
+    await built()
+    await settle()
+    calls.length = 0
+    pages.groundBeside('a')
+    await vi.waitFor(() => expect(pages.of('a').grounded).toBe(true))
+    expect(commands()).toContain('web_shot')
+    expect(commands()).not.toContain('web_place')
+    await pages.show('a', SITE, PANE, true)
+    await vi.waitFor(() => expect(pages.of('a').grounded).toBe(false))
+    photo = null
   })
   test('steps out of the way behind its picture under a scrim', async () => {
     cuts = 'hollows'
@@ -330,7 +361,7 @@ describe('a page whose engine cuts only what floats over it', () => {
       await pages.show('a', SITE, PANE, false, { cut: { all: true, hollows: [] }, frame: null })
       await settle()
       expect(calls.filter((one) => one.command === 'web_watch_drawing').map((one) => one.args)).toEqual([
-        { tab: 'a', on: true, picture: true },
+        { tab: 'a', on: true, sharp: false },
       ])
       const drew = await hearing('orden://web-drew')
       pages.of('a').shotAt = 0

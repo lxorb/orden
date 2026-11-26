@@ -3,12 +3,14 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
   bringsLayer,
   cutOf,
+  dims,
   HELD,
   hushArrivals,
   HOLDS_AT_MOST,
   layersOver,
   moving,
   noticeRows,
+  reachOf,
   TRAIL,
   watchArrivals,
   type Layer,
@@ -75,6 +77,44 @@ describe('what of a page the app is over', () => {
   })
   test('a layer only touching the edge of the page is not over it', () => {
     expect(cutOf(PAGE, [float(100, 100, 200, 100)])).toBeNull()
+  })
+})
+describe('a layer with a shadow over a page that holds its picture', () => {
+  test('a shadow reaches as far as its offset, blur and spread together, and one drawn inside reaches nowhere', () => {
+    expect(reachOf('none')).toBe(0)
+    expect(reachOf('rgba(0, 0, 0, 0.7) 0px 24px 64px -12px')).toBe(76)
+    expect(reachOf('rgba(16, 24, 40, 0.12) 0px 8px 24px -6px, rgb(0, 0, 0) 0px 0px 0px 1px inset')).toBe(26)
+    expect(reachOf('color(srgb 0 0 0 / 0.5) 0px 1px 2px 0px')).toBe(3)
+  })
+  test('is cut with its shadow once the picture is there, and to its own box until then', () => {
+    const menu: Layer = { ...float(400, 200, 200, 300), reach: 26 }
+    expect(cutOf(PAGE, [menu])?.hollows).toEqual([{ x: 100, y: 100, width: 200, height: 300, radius: 8 }])
+    expect(cutOf(PAGE, [menu], true)?.hollows).toEqual([{ x: 74, y: 74, width: 252, height: 352, radius: 34 }])
+  })
+  test('beside the page, only its shadow falling on the page is cut', () => {
+    const menu: Layer = { ...float(80, 200, 210, 300), reach: 26 }
+    expect(cutOf(PAGE, [menu])).toBeNull()
+    expect(cutOf(PAGE, [menu], true)?.hollows).toHaveLength(1)
+  })
+  test('a layer is measured with the shadow it draws', () => {
+    document.body.innerHTML =
+      '<div class="hole"></div><div class="orden-layer" style="box-shadow: 0px 8px 24px -6px black"></div>'
+    const hole = boxed('.hole', PAGE)
+    boxed('.orden-layer', { x: 400, y: 150, width: 200, height: 100 })
+    expect(layersOver(hole)[0]?.reach).toBe(26)
+  })
+})
+describe('a scrim that dims the app', () => {
+  test('dims a page it lies over, and a clear one that only catches presses does not', () => {
+    document.body.innerHTML = '<div class="hole"></div><div class="orden-scrim"></div>'
+    const hole = boxed('.hole', PAGE)
+    const scrim = boxed('.orden-scrim', { x: 0, y: 0, width: 1200, height: 800 })
+    expect(dims(hole)).toBe(true)
+    scrim.classList.add('is-clear')
+    expect(dims(hole)).toBe(false)
+    scrim.classList.remove('is-clear')
+    boxed('.orden-scrim', { x: 0, y: 0, width: 200, height: 800 })
+    expect(dims(hole)).toBe(false)
   })
 })
 describe("the notices row's cards", () => {

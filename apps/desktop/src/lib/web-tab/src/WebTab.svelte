@@ -27,6 +27,7 @@
     ALL,
     boxOf,
     cutOf,
+    dims,
     layersOver,
     hushArrivals,
     moving,
@@ -107,7 +108,13 @@
     if (!hole) return { box, cut: null }
     const layers = layersOver(hole)
     watchLayers(layers)
-    return { box, cut: cutOf(box, layers) }
+    if (dims(hole)) return { box, cut: ALL }
+    const whole = cutOf(box, layers, true)
+    if (page.grounded && !whole) page.grounded = false
+    if (page.grounded) return { box, cut: whole }
+    const plain = cutOf(box, layers)
+    if (!plain && whole) pages.groundBeside(tab.id)
+    return { box, cut: plain }
   }
   let watched: Element[] = []
   function watchLayers(layers: readonly Layer[]) {
@@ -151,7 +158,7 @@
     addEventListener('online', back)
     return () => removeEventListener('online', back)
   })
-  $effect(() => heldOrLet(pages.still, page.heldAt))
+  $effect(() => heldOrLet(pages.still, page.heldAt, page.grounded))
   $effect(() => hushArrivals(pages.still))
   $effect(() => {
     const on = shown

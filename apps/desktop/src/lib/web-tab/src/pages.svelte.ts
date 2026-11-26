@@ -34,6 +34,8 @@ function sleeping() {
 }
 export const OUT_OF_THE_WAY = 20_000
 const SHOT_KEEPS = 400
+const GROUND_WAITS = 2000
+const GROUND_LOOKS = 50
 const LOOK_WAITS = 500
 const COVER_HIDES = 5000
 const DRAWN_AWAY = 120
@@ -183,10 +185,12 @@ export class Page {
   upgrade: Upgrade | null = null
   typing = $state(false)
   shot = $state<string | null>(null)
+  grounded = $state(false)
   layering = $state<Layering>('hide')
   heldAt = $state.raw<Placement | null>(null)
   shotAt = 0
   shooting: Promise<void> | null = null
+  grounding = false
   watching: object | null = null
   stirred = true
   placings = 0
@@ -436,7 +440,8 @@ class Pages {
     }
     if (covering && page.live && cutsOut(page.layering, over.cut)) {
       await this.cover(tabId, page, pane, over)
-      if (over.cut?.all) void still().then((one) => one.keepFresh(this, tabId, page, () => page.placings === turn))
+      const open = !over.cut?.all
+      void still().then((one) => one.keepFresh(this, tabId, page, () => page.placings === turn, open))
       return
     }
     if (covering) await this.shoot(tabId)
@@ -455,6 +460,7 @@ class Pages {
       await new Promise<void>((go) => setTimeout(go, DRAWN_AWAY))
       if (page.placings !== turn) return
     }
+    page.grounded = false
     await this.put(tabId, page, {
       pane,
       visible,
@@ -462,6 +468,25 @@ class Pages {
       cut: null,
       corner: over.corner,
     })
+  }
+  groundBeside(tabId: string): void {
+    const page = this.held.get(tabId)
+    if (isDesktop && page?.live && page.shown) void this.ground(tabId, page)
+  }
+  private async ground(tabId: string, page: Page): Promise<void> {
+    if (page.grounded || page.grounding) return
+    page.grounding = true
+    try {
+      const before = page.shotAt
+      await this.retake(tabId, page)
+      for (let waited = 0; page.shotAt === before && waited < GROUND_WAITS; waited += GROUND_LOOKS) {
+        await new Promise<void>((go) => setTimeout(go, GROUND_LOOKS))
+      }
+      const sent = page.sent
+      if (page.shot && page.shotAt !== before && sent?.visible && !sent.away && !sent.cut?.all) page.grounded = true
+    } finally {
+      page.grounding = false
+    }
   }
   painted(tabId: string, page: Page): void {
     if (!page.blank) return
@@ -490,6 +515,7 @@ class Pages {
       corner: over.corner,
     })
     if (over.cut.all) void this.shoot(tabId)
+    else void this.ground(tabId, page)
     await placed
   }
   async put(tabId: string, page: Page, one: Placement): Promise<void> {
@@ -522,6 +548,7 @@ class Pages {
     if (one.away) return
     if (one.visible && (page.pane?.width !== one.pane.width || page.pane.height !== one.pane.height)) {
       page.shot = null
+      page.grounded = false
     }
     page.pane = one.pane
     page.shown = one.visible

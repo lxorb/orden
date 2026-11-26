@@ -69,7 +69,11 @@ pub struct Drew {
     pub tab: String,
     pub picture: String,
 }
-fn asked(width: f64) -> Value {
+const SHARP: u8 = 92;
+fn asked(width: f64, sharp: bool) -> Value {
+    if sharp {
+        return json!({ "format": "jpeg", "quality": SHARP, "everyNthFrame": 1 });
+    }
     let half = (width / 2.0).round().max(1.0);
     json!({ "format": "jpeg", "quality": QUALITY, "maxWidth": half, "maxHeight": 4096, "everyNthFrame": 1 })
 }
@@ -126,7 +130,12 @@ fn heard(app: &AppHandle, view: &Webview, tab: &str, session: Option<&str>, para
     std::thread::spawn(move || turned(&app, &view, &label, &tab, turn));
 }
 #[tauri::command]
-pub async fn web_watch_drawing(app: AppHandle, tab: String, on: bool) -> Result<(), String> {
+pub async fn web_watch_drawing(
+    app: AppHandle,
+    tab: String,
+    on: bool,
+    sharp: Option<bool>,
+) -> Result<(), String> {
     let view = crate::web_tabs::found(&app, &tab)?;
     let label = view.label().to_owned();
     if !on {
@@ -162,7 +171,11 @@ pub async fn web_watch_drawing(app: AppHandle, tab: String, on: bool) -> Result<
     .ok()
     .flatten()
     .unwrap_or(1024.0);
-    crate::engine::devtools::tell(&view, None, vec![("Page.startScreencast", asked(width))]);
+    crate::engine::devtools::tell(
+        &view,
+        None,
+        vec![("Page.startScreencast", asked(width, sharp.unwrap_or(false)))],
+    );
     Ok(())
 }
 pub fn forget(label: &str) {
@@ -189,7 +202,7 @@ mod tests {
     }
     #[test]
     fn the_watch_asks_a_half_size_jpeg_and_says_it_at_most_every_200_ms() {
-        let picture = asked(1200.0);
+        let picture = asked(1200.0, false);
         assert_eq!(picture["format"], "jpeg");
         assert_eq!(picture["maxWidth"], 600.0);
         assert_eq!(picture["quality"], 60);

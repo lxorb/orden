@@ -10,6 +10,7 @@ export interface Cut {
 export interface Layer {
   box: Rect
   radius: number
+  reach?: number
   node?: Element
 }
 const NOTICES = '[data-notices]'
@@ -19,6 +20,7 @@ const ANY = [...COVERS.map((one) => `.${one}`), '[data-covers]', CARDS].join(', 
 export const UNCUT = ['orden-scrim', 'orden-swipe-room'] as const
 const UNDER = UNCUT.map((one) => `.${one}`).join(', ')
 const EDGE = '[data-covers="edge"]'
+const DIMS = '.orden-scrim:not(.is-clear)'
 function meets(one: Rect, other: Rect): boolean {
   return (
     one.x < other.x + other.width &&
@@ -27,8 +29,17 @@ function meets(one: Rect, other: Rect): boolean {
     other.y < one.y + one.height
   )
 }
-export function cutOf(hole: Rect, layers: readonly Layer[]): Cut | null {
-  const over = layers.filter((one) => one.box.width > 0 && one.box.height > 0 && meets(one.box, hole))
+function painted(one: Layer): Layer {
+  const by = one.reach ?? 0
+  if (by <= 0) return one
+  const { x, y, width, height } = one.box
+  return { box: { x: x - by, y: y - by, width: width + 2 * by, height: height + 2 * by }, radius: one.radius + by }
+}
+export function cutOf(hole: Rect, layers: readonly Layer[], whole = false): Cut | null {
+  const over = layers
+    .filter((one) => one.box.width > 0 && one.box.height > 0)
+    .map((one) => (whole ? painted(one) : one))
+    .filter((one) => meets(one.box, hole))
   if (over.length === 0) return null
   return {
     all: false,
@@ -40,6 +51,24 @@ export function cutOf(hole: Rect, layers: readonly Layer[]): Cut | null {
       radius: one.radius,
     })),
   }
+}
+export function reachOf(shadow: string): number {
+  if (!shadow || shadow === 'none') return 0
+  let reach = 0
+  for (const one of shadow.split(/,(?![^(]*\))/)) {
+    if (/\binset\b/.test(one)) continue
+    const lengths = one.replace(/[a-z-]+\([^)]*\)/gi, '').match(/-?[\d.]+(?=px)/g) ?? []
+    const [x = 0, y = 0, blur = 0, spread = 0] = lengths.map(Number)
+    reach = Math.max(reach, Math.max(Math.abs(x), Math.abs(y)) + blur + spread)
+  }
+  return Math.ceil(reach)
+}
+export function dims(hole: HTMLElement): boolean {
+  const box = boxOf(hole)
+  for (const node of document.querySelectorAll(DIMS)) {
+    if (seen(node) && meets(boxOf(node), box)) return true
+  }
+  return false
 }
 export const ALL: Cut = { all: true, hollows: [] }
 export function boxOf(node: Element): Rect {
@@ -121,6 +150,7 @@ export function layersOver(hole: HTMLElement): Layer[] {
     found.push({
       box: node.matches(EDGE) && box.x > 0 ? { ...box, x: 0, width: box.x + box.width } : box,
       radius: radiusOf(node),
+      reach: reachOf(getComputedStyle(node).boxShadow),
       node,
     })
   }
