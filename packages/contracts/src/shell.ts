@@ -78,7 +78,6 @@ export type SettingsSectionId =
   | 'editor'
   | 'kinds'
   | 'shortcuts'
-  | 'mobile'
   | 'appearance'
   | 'browser'
   | 'experimental'

@@ -113,7 +113,7 @@
   import { saveFront } from './lib/save-place/src/api'
   import { shown as pad } from './lib/scratchpad/src/api'
   import { type TabKind, TAB_KINDS } from './lib/tab-kinds/src/api'
-  import { doubleTaps, shortcuts, toolbar } from './lib/shortcuts/src/api'
+  import { doubleTaps, shortcuts } from './lib/shortcuts/src/api'
   import type { AppContext } from './lib/shortcuts/src/api'
   import { firstSpaceDoor, gate, loadGuide, loadSetup, SetupShell } from './lib/onboarding/src/api'
 
@@ -383,7 +383,6 @@
         hiddenKinds,
         shortcuts,
         theme,
-        toolbar,
         pull,
         viewport,
         links,

@@ -58,7 +58,6 @@ def phone(browser: Browser, dark: bool, width: int, height: int) -> None:
     page.locator("[data-panel=tree]").get_by_text("Lecture").first.tap()
     wait_for(page, f"{ACTIVE}?.shown === 'Lecture' && window.ordenApp.workspace.panel === null", "the note")
     page.wait_for_timeout(400)
-    page.evaluate("() => window.ordenApp.toolbar.reset()")
     page.evaluate(CARET)
     page.evaluate(KEYS, 300)
     pen = page.locator('.orden-bar.docked button[aria-label="Handwriting"]')

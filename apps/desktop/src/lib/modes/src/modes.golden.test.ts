@@ -57,7 +57,6 @@ const AWAY = {
   spellLanguages: ['de-DE', 'fr-FR'],
   alwaysOnTop: true,
   closeBrackets: false,
-  mobileSeen: true,
   vim: true,
   attachments: 'note',
   pagesPaper: 'letter',
@@ -130,6 +129,7 @@ describe('what an older build wrote', () => {
     },
     'a tone that is no colour': { highlightTone: null },
     'a lone frame': { frame: 'system' },
+    'the phone mark from before the Mobile section went (#2581)': { mobileSeen: true, vim: true },
     'not an object at all': [1, 2] as unknown as Record<string, unknown>,
   }
   for (const [name, entry] of Object.entries(OLD)) {

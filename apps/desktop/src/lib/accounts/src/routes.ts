@@ -231,7 +231,6 @@ export interface TrashListing {
 }
 export interface AccountSettings {
   look?: unknown
-  mobileSeen?: boolean
   remindBefore?: number
   archivedSpaces?: string[]
   chatHours?: { days: number[]; from: number; to: number } | null
@@ -239,7 +238,6 @@ export interface AccountSettings {
   chatSound?: boolean
   shortcuts?: Record<string, string | null>
   preset?: string
-  toolbar?: string[] | null
   hiddenKinds?: string[] | null
   vim?: boolean
   recoveryEvery?: number

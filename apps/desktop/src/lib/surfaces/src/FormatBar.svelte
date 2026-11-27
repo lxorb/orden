@@ -2,14 +2,13 @@
   import { selectedImage, toggleHighlight, type EditorView, type StateCommand, type Transaction } from '@orden/editor'
   import { HIGHLIGHT_COLOURS, type HighlightColour } from '@orden/markdown/highlights'
   import type { IconNode } from 'lucide'
-  import PenLine from 'lucide/dist/esm/icons/pen-line.mjs'
   import { keepFocus, roving, viewport } from '../../ui-kit/src/api'
   import { tick } from 'svelte'
   import { Glyph } from '../../ui-controls/src/api'
   import { modes } from '../../modes/src/api'
   import { type AppContext, runEntry } from '../../shortcuts/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { glyphFor, lowMark, markFor, nameFor, toolbar } from '../../shortcuts/src/api'
+  import { barFor, glyphFor, lowMark, markFor, nameFor } from '../../shortcuts/src/api'
 
   const {
     view,
@@ -87,8 +86,7 @@
     runEntry(id, context?.() ?? { view, palette: () => undefined, fullscreen: () => undefined }, 'button')
   }
   const HIGHLIGHT = 'format.highlight'
-  const HANDWRITING = 'app.handwriting'
-  const held = $derived(toolbar.ids)
+  const held = $derived(barFor(docked))
   const dotFor = (tone: number | null) => (tone === null ? undefined : `var(--canvas-${tone})`)
   async function showColours(on: boolean) {
     const keyboard = bar?.contains(document.activeElement) ?? false
@@ -158,9 +156,6 @@
         {@render dot(modes.highlight, false, () => void showColours(true))}
       {/if}
     {/each}
-    {#if docked && !held.includes(HANDWRITING)}
-      {@render press(nameFor(HANDWRITING), '', () => act(HANDWRITING), PenLine)}
-    {/if}
   {/if}
 {/snippet}
 
@@ -196,16 +191,20 @@
     z-index: var(--z-bar);
     left: 0;
     right: 0;
-    justify-content: space-around;
     gap: 0;
-    padding: 4px max(4px, var(--inset-left)) 4px max(4px, var(--inset-right));
+    padding: 0 max(4px, var(--inset-left)) 0 max(4px, var(--inset-right));
+    overflow-x: auto;
+    scrollbar-width: none;
     border-radius: 0;
     border-width: 1px 0 0;
   }
+  .docked::-webkit-scrollbar {
+    display: none;
+  }
   .docked button {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
+    flex: 1 0 var(--touch-target);
+    min-width: var(--touch-target);
+    height: var(--touch-target);
     font-size: var(--text-base);
   }
   button :global(svg) {

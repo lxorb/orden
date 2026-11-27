@@ -1,6 +1,5 @@
 <script lang="ts">
   import {
-    dropOver,
     SEARCH_MARK,
     closeOnBack,
     arrive,
@@ -44,12 +43,10 @@
     doubleTaps,
     offeredHere,
     type Preset,
-    runnable,
     SHORTCUTS,
     shortcutPresets,
     shortcuts,
   } from '../../shortcuts/src/api'
-  import { glyphFor, lowMark, markFor, nameFor, toolbar } from '../../shortcuts/src/api'
   import { Rebind } from './rebind.svelte'
   import { globalKeys, noteFor } from './global-keys.svelte'
   import { landing } from './landing.svelte'
@@ -271,40 +268,6 @@
       ),
     })).filter((group) => group.rows.length)
   })
-  let barFilter = $state('')
-  let dragging = $state<number | null>(null)
-  let dropAt = $state<number | null>(null)
-  const barOffers = $derived.by(() => {
-    const needle = barFilter.trim().toLowerCase()
-    const held = new Set(toolbar.ids)
-    return CATEGORIES.map((category) => ({
-      id: category.id,
-      label: category.label(),
-      rows: SHORTCUTS.filter(
-        (one) =>
-          one.category === category.id &&
-          runnable(one.id) &&
-          !held.has(one.id) &&
-          (!needle || one.label().toLowerCase().includes(needle) || category.label().toLowerCase().includes(needle)),
-      ),
-    })).filter((group) => group.rows.length)
-  })
-  function takeBar(event: DragEvent, at: number) {
-    event.dataTransfer?.setData('text/plain', String(at))
-    dragging = at
-  }
-  function overBar(event: DragEvent, at: number) {
-    if (dragging === null || dragging === at) return
-    event.preventDefault()
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-    dropAt = at
-  }
-  function dropBar(event: DragEvent, at: number) {
-    event.preventDefault()
-    if (dragging !== null) toolbar.move(dragging, at)
-    dragging = null
-    dropAt = null
-  }
   $effect(() => {
     if (!rebind.listening) return
     const record = (event: KeyboardEvent) => {
@@ -805,8 +768,6 @@
     {/if}
   {:else if settings.section === 'shortcuts'}
     {@render keyboard()}
-  {:else if settings.section === 'mobile'}
-    {@render phone()}
   {:else if settings.section === 'ai' || settings.section === 'agents' || settings.section === 'llm'}
     {@render parts('ai')}
   {:else if settings.section === 'archived'}
@@ -1043,113 +1004,6 @@
   <div class="card">
     <button class="orden-action" onclick={() => shortcuts.resetAll()}>Reset all shortcuts</button>
   </div>
-{/snippet}
-
-{#snippet mark(id: string)}
-  {@const glyph = glyphFor(id)}
-  <span class="mark">
-    {#if glyph}
-      <Glyph node={glyph} />
-    {:else if lowMark(id)}
-      <span class="low">{markFor(id)}</span>
-    {:else}
-      {markFor(id)}
-    {/if}
-  </span>
-{/snippet}
-
-{#snippet phone()}
-  <p class="lead">The bar sits over the keyboard on a phone.</p>
-
-  <h3>On the bar</h3>
-  <div class="card">
-    {#each toolbar.ids as id, at (id)}
-      <div
-        class="orden-setting setting button"
-        class:landing={dropAt === at}
-        role="group"
-        aria-label={nameFor(id)}
-        draggable={!viewport.touch}
-        ondragstart={(event) => takeBar(event, at)}
-        use:dropOver={(event) => overBar(event, at)}
-        ondragleave={() => (dropAt = null)}
-        ondragend={() => {
-          dragging = null
-          dropAt = null
-        }}
-        ondrop={(event) => dropBar(event, at)}
-      >
-        {@render mark(id)}
-        <span class="name">{nameFor(id)}</span>
-        <button
-          class="orden-glyph revert"
-          disabled={at === 0}
-          title="Move up"
-          aria-label="Move up"
-          onclick={() => toolbar.move(at, at - 1)}
-        >
-          <svg viewBox="0 0 16 16"><path d="M4.5 9.5L8 6l3.5 3.5" /></svg>
-        </button>
-        <button
-          class="orden-glyph revert"
-          disabled={at === toolbar.ids.length - 1}
-          title="Move down"
-          aria-label="Move down"
-          onclick={() => toolbar.move(at, at + 1)}
-        >
-          <svg viewBox="0 0 16 16"><path d="M4.5 6.5L8 10l3.5-3.5" /></svg>
-        </button>
-        <button
-          class="orden-glyph revert"
-          title="Take it off"
-          aria-label="Take it off"
-          onclick={() => toolbar.remove(id)}
-        >
-          <Cross />
-        </button>
-      </div>
-    {:else}
-      <p class="note">Nothing on the bar.</p>
-    {/each}
-  </div>
-
-  <div class="card">
-    <button class="orden-action" disabled={!toolbar.changed} onclick={() => toolbar.reset()}> Reset the bar </button>
-  </div>
-
-  <h3>Everything else</h3>
-  <label class="orden-field search">
-    <svg class="orden-field-mark" viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
-    <input
-      bind:value={barFilter}
-      placeholder="Search commands"
-      spellcheck="false"
-      autocapitalize="off"
-      autocorrect="off"
-    />
-  </label>
-
-  {#each barOffers as group (group.id)}
-    <h3>{group.label}</h3>
-    <div class="card">
-      {#each group.rows as entry (entry.id)}
-        <div class="orden-setting setting button">
-          {@render mark(entry.id)}
-          <span class="name">{entry.label()}</span>
-          <button
-            class="orden-glyph revert"
-            title="Put it on the bar"
-            aria-label="Put it on the bar"
-            onclick={() => toolbar.add(entry.id)}
-          >
-            <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg>
-          </button>
-        </div>
-      {/each}
-    </div>
-  {:else}
-    <p class="note">Nothing matches.</p>
-  {/each}
 {/snippet}
 
 {#snippet themeTools()}
@@ -1538,31 +1392,6 @@
   .setting .value.said:focus-visible {
     outline-offset: 2px;
     border-radius: var(--radius-sm);
-  }
-  .setting.button {
-    gap: var(--space-2);
-  }
-  .setting .mark {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    color: var(--text-strong);
-    font-size: var(--text-sm);
-  }
-  .setting .mark :global(svg) {
-    --mark: 1.2em;
-    display: block;
-  }
-  .setting .mark .low {
-    display: inline-block;
-    transform: translateY(0.2em);
-  }
-  .setting.button.landing {
-    box-shadow: inset 0 2px 0 var(--accent);
   }
   .body :global(.orden-setting.landed) {
     border-radius: var(--radius-row);

@@ -654,7 +654,7 @@ describe('taking over what the account holds', () => {
     await modes.adopt('token')
     expect(patches).toEqual([{ vim: true }])
   })
-  describe('a phone or a tablet on the account', () => {
+  describe('a phone or a tablet on the account (#2581)', () => {
     async function adoptedOn(device: 'desktop' | 'phone', account: Held) {
       const patches = sending()
       api.settings = async () => ({ settings: account })
@@ -663,34 +663,13 @@ describe('taking over what the account holds', () => {
       await modes.adopt('token')
       return patches
     }
-    test('is never said by a laptop', async () => {
-      expect(await adoptedOn('desktop', {})).toEqual([])
-      expect(modes.mobileSeen).toBe(false)
+    test('is not said to the account by a phone', async () => {
+      expect(await adoptedOn('phone', {})).toEqual([])
     })
-    test('is said by a phone, in a request of its own', async () => {
-      expect(await adoptedOn('phone', {})).toEqual([{ mobileSeen: true }])
-      expect(modes.mobileSeen).toBe(true)
-    })
-    test('is taken from the account on a laptop, and kept across a restart', async () => {
+    test('and the mark an older phone left there is let go of', async () => {
       expect(await adoptedOn('desktop', { mobileSeen: true })).toEqual([])
-      expect(modes.mobileSeen).toBe(true)
-      expect((await restarted()).mobileSeen).toBe(true)
-    })
-    test('is not said again by a phone the account has already heard from', async () => {
-      expect(await adoptedOn('phone', { mobileSeen: true })).toEqual([])
-    })
-    test('is never owed with the other settings when the account refuses it', async () => {
-      api.saveSettings = async () => {
-        throw new Error('unknown setting mobileSeen')
-      }
-      api.settings = async () => ({ settings: {} })
-      const { viewport } = await import('../../ui-kit/src/viewport.svelte')
-      viewport.device = 'phone'
-      await modes.adopt('token')
-      modes.toggleQuietMarks()
-      const patches = sending()
-      await modes.adopt('token')
-      expect(patches).toEqual([{ quietMarks: modes.quietMarks }, { mobileSeen: true }])
+      expect('mobileSeen' in modes).toBe(false)
+      expect(localStorage.getItem('orden:modes') ?? '').not.toContain('mobileSeen')
     })
   })
 })

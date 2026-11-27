@@ -24,7 +24,7 @@ import { record } from './sync-mirror/src/api'
 import { settings } from './settings/src/api'
 import { forgetDeveloper, hiddenKinds } from './gates/src/api'
 import { gate } from './onboarding/src/api'
-import { shortcuts, toolbar } from './shortcuts/src/api'
+import { shortcuts } from './shortcuts/src/api'
 import { theme } from './theme/src/api'
 import { convertAll, keepWorking } from './web-backend/src/api'
 import { updates } from './updates/src/api'
@@ -73,7 +73,6 @@ export function start(): () => void {
   void import('./theme-looks/src/api').then((one) => one.syncLook())
   modes.restore()
   shortcuts.restore()
-  toolbar.restore()
   pull.restore()
   hiddenKinds.restore()
   forgetDeveloper()
@@ -83,6 +82,8 @@ export function start(): () => void {
   const settling = setTimeout(() => {
     startup.settled = true
     forget('orden:hints')
+    forget('orden:toolbar')
+    forget('orden:toolbar-owed')
   }, 20_000)
   if (__AI__) installAiRunner()
   recovery.restore()

@@ -1,9 +1,7 @@
 import { type SettingsSectionId, settingsPartsIn } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { hiddenKinds, opencodeOn } from '../../gates/src/api'
-import { modes } from '../../modes/src/api'
 import { isDesktop } from '../../platform/src/api'
-import { viewport } from '../../ui-kit/src/api'
 
 export interface Item {
   id: SettingsSectionId
@@ -19,7 +17,6 @@ export const ICONS: Record<string, string> = {
   editor: 'M2 12.6l1.6-.4 8-8a1.4 1.4 0 0 0-2-2l-8 8zM2 14.2h12',
   kinds: 'M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM11.25 9v4.5M9 11.25h4.5',
   shortcuts: 'M2 4.5h12v7H2zM4.4 7h.01M6.9 7h.01M9.4 7h.01M11.9 7h.01M5.4 9.4h5.2',
-  mobile: 'M5 1.8h6a1 1 0 0 1 1 1v10.4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V2.8a1 1 0 0 1 1-1zM4 11h8',
   appearance:
     'M8 1.8a6.2 6.2 0 1 0 0 12.4c.9 0 1.4-.6 1.4-1.3 0-.8-.7-1.2-.7-1.9 0-.5.4-.9 1-.9h1.1a3.4 3.4 0 0 0 3.4-3.4c0-2.8-2.8-4.9-6.2-4.9zM5 7.4a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8zM8 5.6a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8zM11 7.4a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z',
   account: 'M8 8.4a2.9 2.9 0 1 0 0-5.8 2.9 2.9 0 0 0 0 5.8zM2.6 14a5.4 5.4 0 0 1 10.8 0',
@@ -58,7 +55,6 @@ export function sectionGroups(): Item[][] {
       { id: 'editor', label: 'Editor' },
       { id: 'kinds', label: 'Note types' },
       { id: 'shortcuts', label: 'Shortcuts' },
-      ...(viewport.touch || modes.mobileSeen ? [{ id: 'mobile' as SettingsSectionId, label: 'Mobile' }] : []),
       { id: 'appearance', label: 'Appearance' },
       ...(isDesktop ? [{ id: 'browser' as SettingsSectionId, label: 'Browser' }] : []),
       ...(__AI__ ? [{ id: 'ai' as SettingsSectionId, label: 'AI' }] : []),

@@ -1,13 +1,13 @@
+import IndentDecrease from 'lucide/dist/esm/icons/list-indent-decrease.mjs'
+import IndentIncrease from 'lucide/dist/esm/icons/list-indent-increase.mjs'
 import Link from 'lucide/dist/esm/icons/link.mjs'
+import List from 'lucide/dist/esm/icons/list.mjs'
+import ListTodo from 'lucide/dist/esm/icons/list-todo.mjs'
+import PenLine from 'lucide/dist/esm/icons/pen-line.mjs'
 import type { IconNode } from 'lucide'
-import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
-import { BY_ID, known, runnable } from './registry'
-import { forget, heardElsewhere, isString, keepJson, stored } from '../../platform/src/api'
+import { BY_ID, runnable } from './registry'
 
-const STORAGE_KEY = 'orden:toolbar'
-const OWED_KEY = 'orden:toolbar-owed'
-const MOST_BUTTONS = 24
-export const DEFAULT_TOOLBAR: readonly string[] = [
+const SELECTION_BAR: readonly string[] = [
   'format.bold',
   'format.italic',
   'format.strikethrough',
@@ -18,6 +18,17 @@ export const DEFAULT_TOOLBAR: readonly string[] = [
   'format.link',
   'format.clear',
 ]
+const PHONE_BAR: readonly string[] = [
+  'paragraph.task-list',
+  'paragraph.bullet-list',
+  'paragraph.heading-2',
+  'format.bold',
+  'format.italic',
+  'edit.outdent',
+  'edit.indent',
+  'app.handwriting',
+]
+export const barFor = (phone: boolean): string[] => (phone ? PHONE_BAR : SELECTION_BAR).filter(runnable)
 const MARKS: Record<string, string> = {
   'format.bold': 'B',
   'format.italic': 'I',
@@ -45,7 +56,14 @@ const MARKS: Record<string, string> = {
   'paragraph.toc': '≡',
   'paragraph.rule': '––',
 }
-const GLYPHS: Record<string, IconNode> = { 'format.link': Link }
+const GLYPHS: Record<string, IconNode> = {
+  'format.link': Link,
+  'paragraph.task-list': ListTodo,
+  'paragraph.bullet-list': List,
+  'edit.indent': IndentIncrease,
+  'edit.outdent': IndentDecrease,
+  'app.handwriting': PenLine,
+}
 const HIGH = new Set(['paragraph.quote'])
 export function glyphFor(id: string): IconNode | null {
   return GLYPHS[id] ?? null
@@ -63,85 +81,3 @@ export function markFor(id: string): string {
 export function nameFor(id: string): string {
   return BY_ID.get(id)?.label() ?? id
 }
-class Toolbar {
-  chosen = $state<string[] | null>(null)
-  get ids(): readonly string[] {
-    return this.held.filter(runnable)
-  }
-  private get held(): readonly string[] {
-    return this.chosen ?? DEFAULT_TOOLBAR
-  }
-  get changed(): boolean {
-    return this.chosen !== null
-  }
-  restore() {
-    const held = stored(STORAGE_KEY)
-    this.chosen = usable(held)
-  }
-  add(id: string) {
-    if (!runnable(id) || this.held.includes(id) || this.held.length >= MOST_BUTTONS) return
-    this.chosen = [...this.held, id]
-    this.settle()
-  }
-  remove(id: string) {
-    if (!this.ids.includes(id)) return
-    this.chosen = this.held.filter((one) => one !== id)
-    this.settle()
-  }
-  move(from: number, to: number) {
-    const list = [...this.ids]
-    const held = list[from]
-    if (held === undefined) return
-    const landing = Math.max(0, Math.min(list.length - 1, to))
-    if (landing === from) return
-    list.splice(from, 1)
-    list.splice(landing, 0, held)
-    const moved = list[Symbol.iterator]()
-    this.chosen = this.held.map((one) => (runnable(one) ? (moved.next().value ?? one) : one))
-    this.settle()
-  }
-  reset() {
-    this.chosen = null
-    this.settle()
-  }
-  private settle() {
-    this.take(this.chosen)
-    this.share()
-  }
-  private take(chosen: string[] | null) {
-    this.chosen = chosen
-    if (chosen) keepJson(STORAGE_KEY, chosen)
-    else forget(STORAGE_KEY)
-  }
-  private readonly owed = new AccountOwed(OWED_KEY, undefined, (owed) => this.take(usable(owed.toolbar)))
-  receive(remote: AccountSettings) {
-    this.owed.follows()
-    const theirs = remote.toolbar
-    if (this.owed.standing) {
-      this.share()
-      return
-    }
-    if (theirs === undefined) {
-      if (this.chosen) this.share()
-      return
-    }
-    const usableOnes = theirs === null ? null : usable(theirs)
-    if (JSON.stringify(usableOnes) === JSON.stringify(this.chosen)) return
-    this.take(usableOnes)
-  }
-  private share() {
-    this.owed.send({ toolbar: this.chosen })
-  }
-}
-export function usable(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null
-  const out: string[] = []
-  for (const one of value) {
-    if (!isString(one) || out.includes(one) || !known(one)) continue
-    out.push(one)
-    if (out.length >= MOST_BUTTONS) break
-  }
-  return out.length || value.length === 0 ? out : null
-}
-export const toolbar = new Toolbar()
-heardElsewhere([STORAGE_KEY], () => toolbar.restore())

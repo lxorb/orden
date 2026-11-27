@@ -2,7 +2,7 @@ import { whenLoaded } from '@orden/contracts'
 import { account } from './accounts/src/api'
 import { recovery } from './history/src/api'
 import { modes } from './modes/src/api'
-import { shortcuts, toolbar } from './shortcuts/src/api'
+import { shortcuts } from './shortcuts/src/api'
 import { spaceArchiving } from './spaces/src/api'
 import { keyboardStays, overlays, takesCaret, viewport } from './ui-kit/src/api'
 import { paneMoves, workspace } from './workspace/src/api'
@@ -52,7 +52,6 @@ export const accountSettings = settingsFollower(
   (token) => modes.adopt(token),
   (remote) => {
     shortcuts.receive(remote)
-    toolbar.receive(remote)
     whenLoaded(
       () => import('./gates/src/api'),
       (gates) => gates.receive(remote),

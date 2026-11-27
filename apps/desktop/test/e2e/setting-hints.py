@@ -24,7 +24,7 @@ HINTS = """
 }
 """
 def every_pane(page: Page) -> None:
-    ids = ["general", "editor", "kinds", "shortcuts", "mobile", "appearance",
+    ids = ["general", "editor", "kinds", "shortcuts", "appearance",
            "ai", "experimental", "sync", "account", "trash", "import"]
     hinted = 0
     for section in ids:

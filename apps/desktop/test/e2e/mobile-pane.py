@@ -35,16 +35,10 @@ def laptop(browser: Browser) -> None:
     sections = listed(page)
     say(f"[laptop] sections: {sections}")
     if "Mobile" in sections:
-        wrong("[laptop] the Mobile section is offered on a laptop that was never on a phone")
+        wrong("[laptop] a Mobile section is offered (#2581)")
     if "Shortcuts" not in sections:
         wrong("[laptop] the other sections went with it")
     DRIVE.shot(page, "laptop")
-    page.evaluate("() => { window.ordenApp.modes.mobileSeen = true }")
-    page.wait_for_timeout(300)
-    sections = page.evaluate(LISTED)
-    say(f"[laptop, a phone on the account] sections: {sections}")
-    if "Mobile" not in sections:
-        wrong("[laptop] no Mobile section once the account has been on a phone")
     page.context.close()
 def phone(browser: Browser) -> None:
     context = browser.new_context(
@@ -57,8 +51,10 @@ def phone(browser: Browser) -> None:
     DRIVE.open(page)
     sections = listed(page)
     say(f"[phone] sections: {sections}")
-    if "Mobile" not in sections:
-        wrong("[phone] no Mobile section on a phone")
+    if "Mobile" in sections:
+        wrong("[phone] a Mobile section is offered (#2581)")
+    if "Shortcuts" not in sections:
+        wrong("[phone] the other sections went with it")
     DRIVE.shot(page, "phone")
     for name in [None, *sections]:
         if name:
@@ -72,4 +68,4 @@ def phone(browser: Browser) -> None:
 def drive(browser: Browser) -> None:
     laptop(browser)
     phone(browser)
-raise SystemExit(DRIVE.run(drive, "the Mobile section is a phone's, and a laptop's once there is one"))
+raise SystemExit(DRIVE.run(drive, "no Mobile section on a laptop or a phone, and no card slides inside its frame"))

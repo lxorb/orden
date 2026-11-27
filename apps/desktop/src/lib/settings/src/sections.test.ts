@@ -6,7 +6,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   invoke: () => Promise.resolve(null),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
-const { modes } = await import('../../modes/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { GROUP_NAMES, sectionGroups } = await import('./sections')
 const listed = () =>
@@ -15,24 +14,15 @@ const listed = () =>
     .map((one) => one.id)
 beforeEach(() => {
   viewport.device = 'desktop'
-  modes.mobileSeen = false
 })
-describe('the Mobile section', () => {
-  test('is not offered on a laptop whose account has never been on a phone', () => {
-    expect(listed()).not.toContain('mobile')
-    expect(listed()).toContain('shortcuts')
-    expect(listed()).toContain('editor')
-  })
-  test('is offered on a phone and on a tablet', () => {
-    viewport.device = 'phone'
-    expect(listed()).toContain('mobile')
-    viewport.device = 'tablet'
-    expect(listed()).toContain('mobile')
-  })
-  test('is offered on a laptop once the account has been on a phone', () => {
-    modes.mobileSeen = true
-    expect(listed()).toContain('mobile')
-    expect(listed().indexOf('mobile')).toBe(listed().indexOf('shortcuts') + 1)
+describe('the list (#2581)', () => {
+  test('offers no Mobile section on a laptop, a phone or a tablet', () => {
+    for (const device of ['desktop', 'phone', 'tablet'] as const) {
+      viewport.device = device
+      expect(listed()).not.toContain('mobile')
+      expect(listed()).toContain('shortcuts')
+      expect(listed()).toContain('editor')
+    }
   })
 })
 describe('the Archived spaces section', () => {

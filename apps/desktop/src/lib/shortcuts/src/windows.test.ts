@@ -16,10 +16,9 @@ async function aWindow() {
     },
   })
   vi.resetModules()
-  const [{ shortcuts }, { toolbar }] = await Promise.all([import('./shortcuts.svelte'), import('./toolbar.svelte')])
+  const { shortcuts } = await import('./shortcuts.svelte')
   shortcuts.restore()
-  toolbar.restore()
-  return { shortcuts, toolbar }
+  return { shortcuts }
 }
 function told(key: string, except: number) {
   windows.forEach((one, at) => {
@@ -52,18 +51,6 @@ describe('shortcuts across two windows', () => {
     b.shortcuts.set('format.italic', 'Mod-Alt-F8')
     const kept = JSON.parse(localStorage.getItem('orden:shortcuts') ?? '{}') as object
     expect(kept).toMatchObject({ 'format.bold': 'Mod-Alt-F9', 'format.italic': 'Mod-Alt-F8' })
-  })
-})
-describe('the bar across two windows', () => {
-  test('a button put on in one is on the other', async () => {
-    const a = await aWindow()
-    const b = await aWindow()
-    a.toolbar.add('paragraph.task-list')
-    told('orden:toolbar', 0)
-    expect(b.toolbar.ids.at(-1)).toBe('paragraph.task-list')
-    b.toolbar.remove('format.bold')
-    const kept = JSON.parse(localStorage.getItem('orden:toolbar') ?? '[]') as string[]
-    expect(kept).toContain('paragraph.task-list')
   })
 })
 describe('storage that takes no more', () => {

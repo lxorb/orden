@@ -61,7 +61,6 @@ describe('the handle a drive reads the app through', () => {
     'shortcuts',
     'sync',
     'theme',
-    'toolbar',
     'viewport',
     'views',
     'workspace',

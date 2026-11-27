@@ -49,10 +49,9 @@ async function relaunched() {
   vi.resetModules()
   world.leaving = []
   world.unowned = []
-  const [{ shortcuts }, { toolbar }] = await Promise.all([import('./shortcuts.svelte'), import('./toolbar.svelte')])
+  const { shortcuts } = await import('./shortcuts.svelte')
   shortcuts.restore()
-  toolbar.restore()
-  return { shortcuts, toolbar }
+  return { shortcuts }
 }
 const settled = () => new Promise((done) => setTimeout(done, 0))
 beforeEach(() => {
@@ -188,47 +187,6 @@ describe('a shortcut changed while signed out', () => {
     expect(world.saved).toEqual([])
   })
 })
-describe('a toolbar changed while the account could not hear it', () => {
-  test('outlives a relaunch, wins over the account and is sent again', async () => {
-    const first = await relaunched()
-    world.failing = true
-    first.toolbar.add('paragraph.task-list')
-    await settled()
-    world.failing = false
-    world.saved = []
-    const { toolbar } = await relaunched()
-    toolbar.receive({ toolbar: null })
-    await settled()
-    expect(toolbar.ids.at(-1)).toBe('paragraph.task-list')
-    expect(world.saved.at(-1)).toMatchObject({
-      toolbar: expect.arrayContaining(['paragraph.task-list']),
-    })
-  })
-})
-describe('a toolbar owed to an account that signed out', () => {
-  test('never reaches the next account, and reaches its own when it signs in again', async () => {
-    const { toolbar } = await relaunched()
-    world.failing = true
-    toolbar.add('paragraph.task-list')
-    await settled()
-    world.failing = false
-    signedOut()
-    world.saved = []
-    world.token = 'token'
-    world.user = { id: 'u2' }
-    toolbar.receive({ toolbar: null })
-    await settled()
-    expect(world.saved).toEqual([])
-    expect(toolbar.ids).not.toContain('paragraph.task-list')
-    signedOut()
-    world.token = 'token'
-    world.user = { id: 'u1' }
-    toolbar.receive({ toolbar: null })
-    await settled()
-    expect(world.saved).toEqual([{ toolbar: expect.arrayContaining(['paragraph.task-list']) }])
-    expect(toolbar.ids).toContain('paragraph.task-list')
-  })
-})
 describe('another account signing in on this device', () => {
   test('gets its own shortcuts or the defaults, never the last account’s', async () => {
     const { shortcuts } = await relaunched()
@@ -256,34 +214,5 @@ describe('another account signing in on this device', () => {
     shortcuts.receive({})
     await settled()
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-Alt-j')
-  })
-})
-describe('another account signing in on this device, for the toolbar', () => {
-  test('gets its own toolbar or the default one, never the last account’s', async () => {
-    const { toolbar } = await relaunched()
-    toolbar.add('paragraph.task-list')
-    await settled()
-    signedOut()
-    world.saved = []
-    world.token = 'token'
-    world.user = { id: 'u2' }
-    toolbar.receive({})
-    await settled()
-    expect(toolbar.ids).not.toContain('paragraph.task-list')
-    expect(toolbar.changed).toBe(false)
-    expect(world.saved).toEqual([])
-    const again = await relaunched()
-    expect(again.toolbar.ids).not.toContain('paragraph.task-list')
-  })
-  test('leaves the toolbar as it was when the same account signs in again', async () => {
-    const { toolbar } = await relaunched()
-    toolbar.add('paragraph.task-list')
-    await settled()
-    signedOut()
-    world.token = 'token'
-    world.user = { id: 'u1' }
-    toolbar.receive({})
-    await settled()
-    expect(toolbar.ids).toContain('paragraph.task-list')
   })
 })

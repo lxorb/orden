@@ -22,7 +22,6 @@ import {
 import { highlightTone, type HighlightColour } from '@orden/markdown/highlights'
 import { SvelteMap } from 'svelte/reactivity'
 import { AccountOwed, api, type AccountSettings } from '../../accounts/src/api'
-import { viewport } from '../../ui-kit/src/api'
 import { isPaper, type Paper } from '@orden/markdown/papers'
 import { type ConflictRule, conflictRule, DEFAULT_RULE } from '../../sync-mirror/src/api'
 import {
@@ -69,6 +68,7 @@ const STALE = [
   'focus',
   'typewriter',
   'hardBreaks',
+  'mobileSeen',
 ]
 const OWED_KEY = 'orden:modes-owed'
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2]
@@ -105,7 +105,6 @@ interface Saved {
   headingColours: boolean
   fonts: Record<FontPlace, string>
   closeBrackets: boolean
-  mobileSeen: boolean
   vim: boolean
   pagesPaper: string
   conflicts: string
@@ -158,7 +157,6 @@ export const DEFAULTS = {
   headingColours: false,
   fonts: { ui: '', content: '', mono: '' } as Record<FontPlace, string>,
   closeBrackets: true,
-  mobileSeen: false,
   vim: false,
   pagesPaper: 'a4' as Paper,
   conflicts: DEFAULT_RULE,
@@ -226,7 +224,6 @@ class Modes {
   headingColours = $state(DEFAULTS.headingColours)
   fonts = $state<Record<FontPlace, string>>({ ...DEFAULTS.fonts })
   closeBrackets = $state(DEFAULTS.closeBrackets)
-  mobileSeen = $state(DEFAULTS.mobileSeen)
   vim = $state(DEFAULTS.vim)
   readonly vimModes = new SvelteMap<EditorView, VimMode>()
   pagesPaper = $state<Paper>(DEFAULTS.pagesPaper)
@@ -505,21 +502,7 @@ class Modes {
         this.follow(key, this.synced[key], (remote as Record<string, unknown>)[key])
       }
     }
-    this.tellOfMobile(token, remote)
     return remote
-  }
-  private tellOfMobile(token: string, remote: AccountSettings): void {
-    if (remote.mobileSeen === true) {
-      if (!this.mobileSeen) {
-        this.mobileSeen = true
-        this.persist()
-      }
-      return
-    }
-    if (!viewport.touch) return
-    this.mobileSeen = true
-    this.persist()
-    void api.saveSettings(token, { mobileSeen: true }).catch(() => undefined)
   }
   private readonly synced: Synced = {
     vim: { read: flag, start: DEFAULTS.vim, then: (on) => this.each(undefined, (one) => setVim(one, on)) },
@@ -537,7 +520,6 @@ class Modes {
       start: DEFAULTS.quietMarks,
       then: (on) => this.each(undefined, (one) => setQuietMarks(one, on)),
     },
-    mobileSeen: { read: (value) => (value === true ? true : undefined), start: DEFAULTS.mobileSeen },
   }
   private follow<K extends keyof Modes>(key: K, synced: Follow<Modes[K]> | undefined, value: unknown) {
     if (synced) this.take(key, synced.read(value), false, (one) => synced.then?.(one))
@@ -666,7 +648,6 @@ class Modes {
       spellLanguages: this.spellLanguages,
       alwaysOnTop: this.alwaysOnTop,
       closeBrackets: this.closeBrackets,
-      mobileSeen: this.mobileSeen,
       vim: this.vim,
       pagesPaper: this.pagesPaper,
       frame: this.frame,
