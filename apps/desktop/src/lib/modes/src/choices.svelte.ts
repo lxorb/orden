@@ -1,6 +1,5 @@
 import { DEFAULT_PAGE_SETUP, ORIENTATIONS, type PageSetup, PAPER_SIZES } from '@orden/contracts'
 import { setSnippets } from '@orden/editor'
-import { DEFAULT_ID_FORMAT, ID_FORMATS } from './note-id'
 import {
   invoke,
   isDesktop,
@@ -15,13 +14,11 @@ import {
 
 const PAGE_KEY = 'orden:page'
 const APPEARANCE_KEY = 'orden:export-appearance'
-const NOTE_ID_KEY = 'orden:note-id'
 type ExportAppearance = 'light' | 'dark' | 'app'
 class Choices {
   pandoc = $state(false)
   page = $state<PageSetup>({ ...DEFAULT_PAGE_SETUP })
   exportAppearance = $state<ExportAppearance>('light')
-  noteIdFormat = $state(DEFAULT_ID_FORMAT)
   restore() {
     const saved = stored(PAGE_KEY)
     if (isRecord(saved)) {
@@ -33,8 +30,6 @@ class Choices {
         footer: isString(saved.footer) ? saved.footer : DEFAULT_PAGE_SETUP.footer,
       }
     }
-    const format = storedText(NOTE_ID_KEY)
-    if (format && ID_FORMATS.includes(format)) this.noteIdFormat = format
     const appearance = storedText(APPEARANCE_KEY)
     if (appearance === 'light' || appearance === 'dark' || appearance === 'app') {
       this.exportAppearance = appearance
@@ -49,10 +44,6 @@ class Choices {
   setPage(patch: Partial<PageSetup>) {
     this.page = { ...this.page, ...patch }
     keepJson(PAGE_KEY, this.page)
-  }
-  setNoteIdFormat(format: string) {
-    this.noteIdFormat = format
-    keep(NOTE_ID_KEY, format)
   }
   setExportAppearance(appearance: ExportAppearance) {
     this.exportAppearance = appearance

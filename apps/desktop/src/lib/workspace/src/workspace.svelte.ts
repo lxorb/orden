@@ -3240,10 +3240,10 @@ class Workspace {
   async extractSelection(from: number, to: number) {
     await composing.extractSelection(this, from, to)
   }
-  async createUniqueNote(format: string, folder?: string) {
+  async createUniqueNote(folder?: string) {
     const dir = folder ?? this.activeSpace?.root
     if (!dir || !(await this.writableAt(dir))) return
-    const name = await this.freeNameOnDisk(dir, `${noteId(format)}.md`)
+    const name = await this.freeNameOnDisk(dir, `${noteId()}.md`)
     await this.made(dir, 'note', name, '# ', true)
   }
   get undoLabel(): string | null {

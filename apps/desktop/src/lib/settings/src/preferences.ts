@@ -39,8 +39,7 @@ function tallied(field: Field): Field {
   return field
 }
 export function declaredPanes(view?: EditorView): Pane[] {
-  const moment = new Date()
-  const editor = editorPane(view, moment)
+  const editor = editorPane(view)
   return [
     generalPane(),
     { ...editor, groups: [...editor.groups, ...markdownGroups(view), ...spellingGroups(view)] },

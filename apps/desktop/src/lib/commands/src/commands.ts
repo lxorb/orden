@@ -74,7 +74,7 @@ import {
 } from '../../sharing/src/api'
 import { archiveEntry } from '../../row-menu/src/api'
 import { updates, ISSUES_URL, SOURCE_URL } from '../../updates/src/api'
-import { modes, choices } from '../../modes/src/api'
+import { modes } from '../../modes/src/api'
 import { runEntry, shortcuts } from '../../shortcuts/src/api'
 import { internal, invoke, isDesktop, isNative, openExternal, isMarkdownPath, samePath } from '../../platform/src/api'
 import { exportSpace } from '../../web-backend/src/api'
@@ -515,7 +515,7 @@ export function appCommands(view?: EditorView): Command[] {
       id: 'new-unique',
       label: 'New unique note',
       disabled: readOnly,
-      run: () => void workspace.createUniqueNote(choices.noteIdFormat),
+      run: () => void workspace.createUniqueNote(),
     },
     {
       id: 'new-canvas',

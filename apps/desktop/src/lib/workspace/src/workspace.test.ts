@@ -111,7 +111,6 @@ await import('../../workspace-ports')
 const { providePort } = await import('@orden/contracts')
 providePort('settings.window', (await import('../../settings/src/api')).settings)
 const { panesOf } = await import('../../session/src/api')
-const { noteId } = await import('../../modes/src/api')
 const { answeredCase } = await import('../../platform/src/space-paths')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const DEVICE = viewport.device
@@ -2746,11 +2745,12 @@ describe('a new file stepping aside from a name the folder already has', () => {
     expect(await madeIn('/space/v1.2', 'Note')).toBe('/space/v1.2/Note 2')
   })
   test('and a note named after the moment reads the same rule', async () => {
-    const taken = `${noteId('YYYY')}.md`
-    workspace.tree = row('/space', [row(`/space/${taken}`)])
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 10, 28, 15, 57) })
+    workspace.tree = row('/space', [row('/space/202611281557.md')])
     sent.length = 0
-    await workspace.createUniqueNote('YYYY', '/space')
-    expect(sent.find((one) => one.command === 'write_note')?.path).toBe(`/space/${noteId('YYYY')} 2.md`)
+    await workspace.createUniqueNote('/space')
+    vi.useRealTimers()
+    expect(sent.find((one) => one.command === 'write_note')?.path).toBe('/space/202611281557 2.md')
   })
 })
 describe('following a link to a note the space has not got', () => {

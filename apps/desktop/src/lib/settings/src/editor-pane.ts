@@ -1,10 +1,10 @@
 import type { EditorView } from '@orden/editor'
 import { CODE_PALETTES } from '@orden/editor'
 import { paletteName } from '../../highlight/src/api'
-import { DEFAULTS, modes, choices, DEFAULT_ID_FORMAT, ID_FORMATS, noteId } from '../../modes/src/api'
+import { DEFAULTS, modes } from '../../modes/src/api'
 import type { Pane } from './fields'
 
-export function editorPane(view: EditorView | undefined, moment: Date): Pane {
+export function editorPane(view: EditorView | undefined): Pane {
   return {
     id: 'editor',
     label: 'Editor',
@@ -124,24 +124,6 @@ export function editorPane(view: EditorView | undefined, moment: Date): Pane {
             initial: DEFAULTS.pagesPaper,
             get: () => modes.pagesPaper,
             set: (value) => modes.setPagesPaper(value),
-          },
-        ],
-      },
-      {
-        title: 'Unique note names',
-        fields: [
-          {
-            kind: 'select',
-            key: 'editor.noteName',
-            label: 'Name',
-            hint: 'How the name of a new unique note is made from the date and time.',
-            options: ID_FORMATS.map((format) => ({
-              value: format,
-              label: noteId(format, moment),
-            })),
-            initial: DEFAULT_ID_FORMAT,
-            get: () => choices.noteIdFormat,
-            set: (value) => choices.setNoteIdFormat(value),
           },
         ],
       },
