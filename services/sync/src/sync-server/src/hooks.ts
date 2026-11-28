@@ -17,7 +17,15 @@ interface AccountHooks {
   sendCode(env: Env, address: string, machine: string | null): Promise<CodeSent>
 }
 interface BlogHooks {
-  publishesFile(env: Env, space: Space, file: SpaceFile, request: Request): Promise<boolean>
+  publishesFile(env: Env, space: Space, file: SpaceFile): Promise<boolean>
+  previewPublished(
+    env: Env,
+    spaceId: string,
+    noteId: string,
+    options: { byline?: boolean; indexed?: boolean },
+    theme: 'light' | 'dark',
+    origin: string,
+  ): Promise<Response>
 }
 interface ChatHooks {
   askChat(

@@ -98,7 +98,7 @@ import {
   syncAdmin,
 } from './sync-server-machines/src/api'
 import { blobs, publicBlobs, siteIcons } from './sync-server-blobs/src/api'
-import { serveBlog } from './sync-server-blog/src/api'
+import { servePublished } from './sync-server-blog/src/api'
 import { crashes, feedback, openWaitingIssues, sweepCrashes } from './sync-server-feedback/src/api'
 import {
   chatDoor,
@@ -269,6 +269,13 @@ app.route('/v2', people)
 app.route('/v2/online/admin', onlineAdmin)
 app.route('/v2/online', online)
 app.get('/health', (context) => context.json({ ok: true }))
+app.get('/p/*', async (context, next) => {
+  if (isSiteHost(context.env, context.req.url) || isAppHost(context.env, context.req.url)) {
+    return await servePublished(context.env, new URL(context.req.url), context.req.raw)
+  }
+  await next()
+  return undefined
+})
 app.get('/pass-link/:id', async (context, next) => {
   if (isAppHost(context.env, context.req.url) && !isSiteHost(context.env, context.req.url)) {
     return await servePassLink(context.env, context.req.raw)
@@ -286,7 +293,7 @@ app.all('*', async (context) => {
     return context.text('Not found', 404)
   }
   const space = await spaceForHost(context.env, url.host)
-  if (space) return serveBlog(context.env, space, url, context.req.raw)
+  if (space) return context.text('Not found', 404)
   const site = isSiteHost(context.env, context.req.url)
   if (site) {
     if (url.pathname === '/sw.js') return leftBehind()

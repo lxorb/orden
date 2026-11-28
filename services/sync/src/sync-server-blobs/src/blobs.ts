@@ -8,10 +8,8 @@ import {
   NOT_A_HASH,
   now,
   OUT_OF_SPACE,
-  readSite,
   said,
   type Space,
-  spaceForHost,
   SVG_POLICY,
   type Variables,
   type Whoever,
@@ -131,23 +129,20 @@ async function declaredType(env: Env, hash: string): Promise<string> {
 }
 export const publicBlobs = new Hono<{ Bindings: Env }>()
 const DRESSING = new Set(['text/css', 'text/javascript'])
-async function dressesThisSite(env: Env, host: string, hash: string): Promise<boolean> {
-  const space = await spaceForHost(env, host)
-  if (!space) return false
-  const site = readSite(space.site)
-  if (site.theme?.hash === hash) return true
-  return readSpaceFiles(space.files).some((one) => one.hash === hash)
+async function dressesThisSite(env: Env, _host: string, hash: string): Promise<boolean> {
+  return publishedAnywhere(env, hash)
 }
-async function publishedAnywhere(env: Env, hash: string, request: Request): Promise<boolean> {
+async function publishedAnywhere(env: Env, hash: string, _request?: Request): Promise<boolean> {
   const { results } = await env.DB.prepare(
-    `select * from spaces
-      where blog_enabled = 1 and deleted = 0 and files like ?1 limit 50`,
+    `select * from spaces s
+      where s.deleted = 0 and s.files like ?1
+        and exists (select 1 from published_notes p where p.space_id = s.id) limit 50`,
   )
     .bind(`%${hash}%`)
     .all<Space>()
   for (const space of results) {
     for (const file of readSpaceFiles(space.files)) {
-      if (file.hash === hash && (await hooks().blog.publishesFile(env, space, file, request))) return true
+      if (file.hash === hash && (await hooks().blog.publishesFile(env, space, file))) return true
     }
   }
   return false

@@ -35,7 +35,10 @@ describe('hooks', () => {
         whoever: () => Promise.resolve(null),
         sendCode: () => Promise.resolve({ ok: true as const, resendIn: 0 }),
       },
-      blog: { publishesFile: () => Promise.resolve(false) },
+      blog: {
+        publishesFile: () => Promise.resolve(false),
+        previewPublished: () => Promise.resolve(new Response()),
+      },
       chats: {
         askChat: () => Promise.resolve(null),
         chatsRevoked: () => Promise.resolve(),

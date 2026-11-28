@@ -256,44 +256,21 @@ describe('serving an image', () => {
     expect((await call(env, `/i/${OTHER}.png`)).status).toBe(404)
   })
 })
-describe('serving what a site is dressed in', () => {
-  async function published(): Promise<string> {
+describe('what an old site was dressed in', () => {
+  test('is no longer served on any host, since no published note embeds it', async () => {
     const created = await call(env, '/v1/spaces', { token, body: { name: 'Field notes' } })
     const space: string = created.json.space.id
-    await call(env, `/v1/spaces/${space}/notes`, {
-      token,
-      body: { path: 'Hello.md', content: '# Hello\n' },
-    })
-    await call(env, `/v1/spaces/${space}/blog`, {
-      method: 'PUT',
-      token,
-      body: { subdomain: 'field' },
-    })
-    return space
-  }
-  test('only on the site that keeps it beside its notes', async () => {
-    const space = await published()
+    await call(env, `/v1/spaces/${space}/notes`, { token, body: { path: 'Hello.md', content: '# Hello\n' } })
+    env.db.prepare("update spaces set blog_enabled = 1, blog_subdomain = 'field' where id = ?").run(space)
     await upload(sized(64), { type: 'text/javascript' })
     await call(env, `/v1/spaces/${space}/files`, {
       method: 'PUT',
       token,
       body: { files: [{ path: 'publish.js', hash: sized(64).hash }] },
     })
-    expect((await call(env, `/i/${sized(64).hash}.js`, { host: 'field.orden.so' })).status).toBe(200)
-    expect((await call(env, `/i/${sized(64).hash}.js`, { host: 'other.orden.so' })).status).toBe(404)
-    expect((await call(env, `/i/${sized(64).hash}.js`, { host: 'nibeditor.com' })).status).toBe(404)
-    expect((await call(env, `/i/${sized(64).hash}.js`)).status).toBe(404)
-  })
-  test('and a theme stylesheet on the site that installed it', async () => {
-    const space = await published()
-    await upload(sized(64), { type: 'text/css' })
-    await call(env, `/v1/spaces/${space}/site`, {
-      method: 'PUT',
-      token,
-      body: { theme: { name: 'Paper', hash: sized(64).hash } },
-    })
-    expect((await call(env, `/i/${sized(64).hash}.css`, { host: 'field.orden.so' })).status).toBe(200)
-    expect((await call(env, `/i/${sized(64).hash}.css`, { host: 'other.orden.so' })).status).toBe(404)
+    for (const host of ['field.orden.so', 'orden.so']) {
+      expect((await call(env, `/i/${sized(64).hash}.js`, { host })).status).toBe(404)
+    }
   })
 })
 describe('giving an image back', () => {

@@ -13,7 +13,6 @@ import { call, signIn, testEnv, type TestEnv } from './harness'
 const HERE = join(fileURLToPath(import.meta.url), '..')
 const EVERYTHING = readFileSync(fileURLToPath(new URL('everything.md', import.meta.url)), 'utf8')
 const OTHER = '# Another note\n\nThe other note itself.\n\n## Why it works\n\nBecause.\n'
-const HOST = 'field.orden.so'
 const RED = '\u{1F534}'
 let env: TestEnv
 let token: string
@@ -23,21 +22,21 @@ beforeEach(async () => {
   token = await signIn(env, 'a@b.dev')
   const created = await call(env, '/v1/spaces', { token, body: { name: 'Field notes' } })
   space = (created.json as { space: { id: string } }).space.id
-  for (const [path, content] of [
-    ['Everything.md', EVERYTHING],
-    ['Another note.md', OTHER],
+  for (const [path, content, slug] of [
+    ['Everything.md', EVERYTHING, 'everything-a1'],
+    ['Another note.md', OTHER, 'another-note-a1'],
   ] as const) {
-    await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
+    const made = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
+    env.db
+      .prepare(
+        "insert into published_notes (note_id, space_id, slug, options, published_at, updated_at) values (?, ?, ?, '{}', 1, 1)",
+      )
+      .run((made.json as { note: { id: string } }).note.id, space, slug)
   }
-  await call(env, `/v1/spaces/${space}/blog`, {
-    method: 'PUT',
-    token,
-    body: { subdomain: 'field' },
-  })
 })
 afterEach(() => env.close())
 function published() {
-  return call(env, '/everything', { host: HOST })
+  return call(env, '/p/everything-a1')
 }
 function body(html: string): string {
   const at = html.indexOf('<main id="write">')
@@ -90,8 +89,8 @@ describe('the stylesheet a page is served with', () => {
     const target = join(HERE, '../src/sync-server-blog/src/style.ts')
     expect(readFileSync(target, 'utf8')).toBe(blogStyle())
   })
-  test('is served from the blog itself, at a path that is its own hash', async () => {
-    const answer = await call(env, PAGE_CSS_PATH, { host: HOST })
+  test('is served under /p/_, at a path that is its own hash', async () => {
+    const answer = await call(env, `/p/_${PAGE_CSS_PATH}`)
     expect(answer.status).toBe(200)
     expect(answer.headers.get('content-type')).toContain('text/css')
     expect(answer.headers.get('cache-control')).toContain('immutable')
@@ -99,7 +98,7 @@ describe('the stylesheet a page is served with', () => {
   })
   test('is linked by the page rather than written into it', async () => {
     const answer = await published()
-    expect(answer.text).toContain(`<link rel="stylesheet" href="${PAGE_CSS_PATH}">`)
+    expect(answer.text).toContain(`<link rel="stylesheet" href="/p/_${PAGE_CSS_PATH}">`)
     expect(answer.text).not.toContain('<style>')
   })
   test('is base.css and document.css themselves, scoped to #write as they are', () => {
@@ -127,15 +126,15 @@ describe("the sheet an equation is set with, and KaTeX's faces", () => {
     const target = join(HERE, '../src/sync-server-blog/src/math.ts')
     expect(readFileSync(target, 'utf8')).toBe(blogMath())
   })
-  test('are served from the blog itself, at paths that are their own hashes', async () => {
-    const answer = await call(env, MATH_CSS_PATH, { host: HOST })
+  test('are served under /p/_, at paths that are their own hashes', async () => {
+    const answer = await call(env, `/p/_${MATH_CSS_PATH}`)
     expect(answer.status).toBe(200)
     expect(answer.headers.get('content-type')).toContain('text/css')
     expect(answer.headers.get('cache-control')).toContain('immutable')
-    expect(answer.text).toBe(MATH_CSS)
+    expect(answer.text).toBe(MATH_CSS.replaceAll('url(/s/', 'url(/p/_/s/'))
     expect(urlsIn(MATH_CSS).sort()).toEqual(Object.keys(MATH_FONTS).sort())
     for (const path of Object.keys(MATH_FONTS)) {
-      const font = await call(env, path, { host: HOST })
+      const font = await call(env, `/p/_${path}`)
       expect(font.status).toBe(200)
       expect(font.headers.get('content-type')).toBe('font/woff2')
       expect(font.headers.get('cache-control')).toContain('immutable')
@@ -144,8 +143,8 @@ describe("the sheet an equation is set with, and KaTeX's faces", () => {
   })
   test('are linked by a page with an equation on it and by no other', async () => {
     const withMaths = await published()
-    const without = await call(env, '/another-note', { host: HOST })
-    expect(withMaths.text).toContain(`<link rel="stylesheet" href="${MATH_CSS_PATH}">`)
+    const without = await call(env, '/p/another-note-a1')
+    expect(withMaths.text).toContain(`<link rel="stylesheet" href="/p/_${MATH_CSS_PATH}">`)
     expect(without.status).toBe(200)
     expect(without.text).not.toContain(MATH_CSS_PATH)
   })
@@ -210,7 +209,7 @@ describe('a published note', () => {
     expect(answer.text).toContain('data-callout="important"')
     expect(answer.text).not.toContain('callout-caution')
     expect(answer.text).not.toContain('callout-important')
-    expect(answer.headers.get('content-security-policy')).toContain("script-src 'self'")
+    expect(answer.headers.get('content-security-policy')).toContain("script-src 'none'")
   })
   test('shows what it embeds and says what it cannot show', async () => {
     const answer = await published()
@@ -296,7 +295,7 @@ describe('a diagram the app drew', () => {
   })
   test('is served from the site itself, as an SVG that may do nothing', async () => {
     const light = await draw('light')
-    const answer = await call(env, `/i/${light}.svg`, { host: HOST })
+    const answer = await call(env, `/i/${light}.svg`)
     expect(answer.status).toBe(200)
     expect(answer.headers.get('content-type')).toBe('image/svg+xml')
     expect(answer.headers.get('cache-control')).toContain('immutable')

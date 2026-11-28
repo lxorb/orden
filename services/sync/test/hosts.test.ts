@@ -79,16 +79,8 @@ describe('Pass under its own name', () => {
     expect(origins(env)).not.toContain(PASS)
     expect(originAt(env, `${PASS}/.well-known/x`)).toBe('https://app.orden.so')
   })
-  test('cannot be taken as a site', async () => {
-    const token = await signIn(env, 'a@b.dev')
-    const space = (await call(env, '/v1/spaces', { token, body: { name: 'Mine' } })).json.space.id
-    for (const body of [{ subdomain: 'pass' }, { domain: 'pass.orden.so' }]) {
-      const response = await call(env, `/v1/spaces/${space}/blog`, { method: 'PUT', token, body })
-      expect(response.status, JSON.stringify(body)).toBeGreaterThanOrEqual(400)
-    }
-  })
 })
-describe('a published site', () => {
+describe('a site a space published before', () => {
   let token: string
   let space: string
   beforeEach(async () => {
@@ -99,20 +91,13 @@ describe('a published site', () => {
       body: { path: 'Hello world.md', content: '# Hello world\n\nFirst **post**.\n' },
     })
   })
-  test('is the same site under both names', async () => {
-    await call(env, `/v1/spaces/${space}/blog`, {
-      method: 'PUT',
-      token,
-      body: { subdomain: 'field' },
-    })
-    const old = await call(env, '/hello-world', { host: 'field.nibeditor.com' })
-    const now = await call(env, '/hello-world', { host: 'field.orden.so' })
-    expect(old.status).toBe(200)
-    expect(now.status).toBe(200)
-    expect((await call(env, '/hello-world', { host: 'Field.Orden.so.' })).status).toBe(200)
-    expect(now.text).toContain('First <strong>post</strong>')
-    expect(old.text).toContain('https://field.nibeditor.com/hello-world')
-    expect(now.text).toContain('https://field.orden.so/hello-world')
+  test('answers nothing any more, under either name', async () => {
+    env.db.prepare("update spaces set blog_enabled = 1, blog_subdomain = 'field' where id = ?").run(space)
+    for (const host of ['field.nibeditor.com', 'field.orden.so', 'Field.Orden.so.']) {
+      const response = await call(env, '/hello-world', { host })
+      expect(response.status, host).toBe(404)
+      expect(response.text).not.toContain('First')
+    }
   })
   test('a name nobody publishes under sends the visitor to the app', async () => {
     const response = await call(env, '/some/note', { host: 'unused.orden.so' })
@@ -123,24 +108,6 @@ describe('a published site', () => {
     const response = await call(env, '/', { host: 'orden.so' })
     expect(response.status).not.toBe(302)
     expect(response.text).not.toContain('Field notes')
-  })
-  test('cannot take the new name, or a name under it, as a domain of its own', async () => {
-    for (const domain of ['orden.so', 'www.orden.so', 'EVIL.ORDEN.SO.']) {
-      const response = await call(env, `/v1/spaces/${space}/blog`, {
-        method: 'PUT',
-        token,
-        body: { domain },
-      })
-      expect(response.status, domain).toBe(400)
-    }
-  })
-  test('cannot be called after the new name', async () => {
-    const response = await call(env, `/v1/spaces/${space}/blog`, {
-      method: 'PUT',
-      token,
-      body: { subdomain: 'orden' },
-    })
-    expect(response.status).toBe(409)
   })
 })
 async function pkce() {

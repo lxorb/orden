@@ -1,0 +1,267 @@
+import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { previewPublished, servePublished } from '../src/sync-server-blog/src/api'
+import { PAGE_CSS_PATH } from '../src/sync-server-blog/src/style'
+import { noteKey } from '../src/sync-server-engine/src/api'
+import { call, file, signIn, testEnv, type TestEnv } from './harness'
+
+let env: TestEnv
+let token: string
+let space: string
+beforeEach(async () => {
+  env = testEnv()
+  token = await signIn(env, 'a@b.dev')
+  env.db.prepare("update users set name = 'Ada Lovelace' where email = 'a@b.dev'").run()
+  space = (await call(env, '/v1/spaces', { token, body: { name: 'Field notes' } })).json.space.id
+})
+afterEach(() => env.close())
+async function addNote(path: string, content: string): Promise<string> {
+  const made = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
+  expect(made.status, made.text).toBeLessThan(300)
+  return made.json.note.id
+}
+function publish(note: string, slug: string, options: Record<string, boolean> = {}) {
+  env.db
+    .prepare(
+      'insert into published_notes (note_id, space_id, slug, options, published_at, updated_at) values (?, ?, ?, ?, 1, 1)',
+    )
+    .run(note, space, slug, JSON.stringify(options))
+}
+async function open(path: string) {
+  const answer = await servePublished(env, new URL(`https://orden.so${path}`), new Request(`https://orden.so${path}`))
+  return { status: answer.status, headers: answer.headers, text: await answer.text() }
+}
+describe('a published note', () => {
+  test('is the note as it is now, under its title, with the owner’s name', async () => {
+    const note = await addNote('Trip.md', '# Trip to Lisbon\n\nFirst **day**.\n')
+    publish(note, 'trip-to-lisbon-k3f9q2')
+    const page = await open('/p/trip-to-lisbon-k3f9q2')
+    expect(page.status).toBe(200)
+    expect(page.text).toContain('<strong>day</strong>')
+    expect(page.text).toMatch(/<h1[^>]*>Trip to Lisbon<\/h1><p class="by">by Ada Lovelace<\/p>/)
+    expect(page.text).toContain(`href="/p/_${PAGE_CSS_PATH}"`)
+    await env.NOTES.put(noteKey(space, note), '# Trip to Lisbon\n\nSecond day.\n')
+    expect((await open('/p/trip-to-lisbon-k3f9q2')).text).toContain('Second day.')
+  })
+  test('without the name when the owner hides it', async () => {
+    publish(await addNote('Trip.md', '# Trip\n'), 'trip-a1', { byline: false })
+    const page = await open('/p/trip-a1')
+    expect(page.text).not.toContain('Ada Lovelace')
+  })
+  test('takes its name as its title when it has no heading', async () => {
+    publish(await addNote('Plans/Garden.md', 'Dig.\n'), 'garden-a1')
+    expect((await open('/p/garden-a1')).text).toContain('<h1>Garden</h1>')
+  })
+  test('keeps search engines away unless the owner lets them in', async () => {
+    publish(await addNote('One.md', '# One\n'), 'one-a1')
+    publish(await addNote('Two.md', '# Two\n'), 'two-a1', { indexed: true })
+    const hidden = await open('/p/one-a1')
+    expect(hidden.text).toContain('<meta name="robots" content="noindex">')
+    expect(hidden.headers.get('x-robots-tag')).toBe('noindex')
+    const found = await open('/p/two-a1')
+    expect(found.text).not.toContain('noindex')
+    expect(found.headers.get('x-robots-tag')).toBeNull()
+  })
+  test('links to the other published notes of its space, and names the rest as plain text', async () => {
+    publish(await addNote('Other.md', '# Other\n'), 'other-a1')
+    await addNote('Secret.md', '# Secret\n')
+    publish(
+      await addNote(
+        'Hub.md',
+        '# Hub\n\nSee [[Other]], [[Secret]] and [the secret](Secret.md) and [web](https://example.com).\n',
+      ),
+      'hub-a1',
+    )
+    const page = await open('/p/hub-a1')
+    expect(page.text).toContain('href="/p/other-a1"')
+    expect(page.text).toContain('Secret')
+    expect(page.text).not.toMatch(/<a[^>]*>Secret<\/a>/)
+    expect(page.text).not.toMatch(/<a[^>]*>the secret<\/a>/)
+    expect(page.text).toContain('href="https://example.com"')
+  })
+  test('is gone while the note is deleted, and back when it is restored', async () => {
+    const note = await addNote('Trip.md', '# Trip\n')
+    publish(note, 'trip-a1')
+    env.db.prepare('update notes set deleted = 1, deleted_at = 1 where id = ?').run(note)
+    const gone = await open('/p/trip-a1')
+    expect(gone.status).toBe(404)
+    expect(gone.text).toContain('Not found')
+    env.db.prepare('update notes set deleted = 0, deleted_at = null where id = ?').run(note)
+    expect((await open('/p/trip-a1')).status).toBe(200)
+  })
+  test('a slug nobody published, or one with more after it, is not found', async () => {
+    publish(await addNote('Trip.md', '# Trip\n'), 'trip-a1')
+    expect((await open('/p/nothing-here')).status).toBe(404)
+    expect((await open('/p/trip-a1/more')).status).toBe(404)
+    expect((await open('/p/')).status).toBe(404)
+  })
+  test('of a kind that is not published is not found', async () => {
+    publish(await addNote('Site.url', '[InternetShortcut]\nURL=https://example.com\n'), 'site-a1')
+    expect((await open('/p/site-a1')).status).toBe(404)
+  })
+  test('carries what it is styled with under /p/_', async () => {
+    const sheet = await open(`/p/_${PAGE_CSS_PATH}`)
+    expect(sheet.status).toBe(200)
+    expect(sheet.headers.get('content-type')).toContain('text/css')
+    expect((await open('/p/_/s/nothing.css')).status).toBe(404)
+  })
+})
+describe('the head of a published page', () => {
+  test('says the title, the description, where the page lives and the card a link shows', async () => {
+    publish(
+      await addNote(
+        'Plan.md',
+        '---\ndescription: What we decided.\ndate: 2026-03-04\nimage: /i/abc123.png\n---\n\n# The plan\n\nWe shipped it.\n',
+      ),
+      'plan-a1',
+    )
+    const said = (await call(env, '/p/plan-a1')).text
+    expect(said).toContain('<title>The plan</title>')
+    expect(said).toContain('<meta name="description" content="What we decided.">')
+    expect(said).toContain('<link rel="canonical" href="https://orden.so/p/plan-a1">')
+    expect(said).toContain('<meta property="og:title" content="The plan">')
+    expect(said).toContain('<meta property="article:published_time" content="2026-03-04">')
+    expect(said).toContain('<meta property="og:image" content="https://orden.so/i/abc123.png">')
+    expect(said).toContain('<meta name="author" content="Ada Lovelace">')
+  })
+  test('takes the first picture for the card where the note names none, and no name when it is hidden', async () => {
+    publish(await addNote('Pictured.md', '# Pictured\n\n![a shot](/i/def456.png)\n'), 'pictured-a1', { byline: false })
+    const said = (await call(env, '/p/pictured-a1')).text
+    expect(said).toContain('<meta property="og:image" content="https://orden.so/i/def456.png">')
+    expect(said).not.toContain('name="author"')
+  })
+})
+describe('what a published note embeds', () => {
+  test('its pictures and files come with it, and a file stops being served when the page goes', async () => {
+    const picture = file(64, 1)
+    const paper = file(64, 2)
+    for (const [one, type] of [
+      [picture, 'image/png'],
+      [paper, 'application/pdf'],
+    ] as const) {
+      const put = await call(env, `/v1/blobs/${one.hash}`, {
+        method: 'PUT',
+        token,
+        raw: one.bytes,
+        headers: { 'content-type': type },
+      })
+      expect(put.status, put.text).toBe(201)
+    }
+    const files = [{ path: 'Papers/paper.pdf', hash: paper.hash }]
+    env.db.prepare('update spaces set files = ? where id = ?').run(JSON.stringify(files), space)
+    const note = await addNote('Trip.md', `# Trip\n\n![shot](/i/${picture.hash}.png)\n\n![[paper.pdf]]\n`)
+    expect((await call(env, `/i/${paper.hash}.pdf`)).status).toBe(404)
+    publish(note, 'trip-a1')
+    const page = await open('/p/trip-a1')
+    expect(page.text).toContain(`src="/i/${picture.hash}.png"`)
+    expect(page.text).toContain(`href="/i/${paper.hash}.pdf"`)
+    expect((await call(env, `/i/${paper.hash}.pdf`)).status).toBe(200)
+    env.db.prepare('delete from published_notes where note_id = ?').run(note)
+    expect((await call(env, `/i/${paper.hash}.pdf`)).status).toBe(404)
+  })
+})
+describe('a published canvas and page note', () => {
+  test('a canvas is its drawing, read only', async () => {
+    const canvas = writeCanvas({
+      ...emptyCanvas(),
+      nodes: [
+        { id: 'a', type: 'text', text: 'Hello **board**', x: 0, y: 0, width: 240, height: 80 },
+        { id: 'b', type: 'shape', shape: 'ellipse', x: 400, y: 0, width: 120, height: 80, color: '1' },
+      ],
+      edges: [{ id: 'e', fromNode: 'a', toNode: 'b' }],
+    })
+    publish(await addNote('Board.canvas', canvas), 'board-a1')
+    const page = await open('/p/board-a1')
+    expect(page.status).toBe(200)
+    expect(page.text).toContain('<h1>Board</h1>')
+    expect(page.text).toContain('<svg class="plane"')
+    expect(page.text).toContain('<strong>board</strong>')
+    expect(page.text).toContain('<ellipse')
+    expect(page.text).toContain('var(--canvas-1)')
+    expect(page.text).toContain('class="wide"')
+    expect(page.text).not.toContain('<script')
+  })
+  test('a page note is its pages', async () => {
+    const pages = writeCanvas({
+      ...emptyCanvas(),
+      nodes: [{ id: 'p', type: 'page', paper: 'a4', pattern: 'lines', x: -397, y: 0, width: 794, height: 1123 }],
+    })
+    publish(await addNote('Sketch.pages', pages), 'sketch-a1')
+    const page = await open('/p/sketch-a1')
+    expect(page.status).toBe(200)
+    expect(page.text).toContain('class="paper"')
+    expect(page.text).toContain('class="rule"')
+  })
+})
+describe('a published database', () => {
+  test('is a read-only table of its rows, naming published notes by link', async () => {
+    publish(await addNote('Books/Dune.md', '---\nstatus: reading\n---\n'), 'dune-a1')
+    await addNote('Books/Emma.md', '---\nstatus: done\n---\n')
+    await addNote('Elsewhere.md', '# Not a book\n')
+    const yaml = [
+      'filters: file.inFolder("Books")',
+      'views:',
+      '  - type: table',
+      '    name: All',
+      '    order:',
+      '      - file.name',
+      '      - note.status',
+      '',
+    ].join('\n')
+    const hash = 'b'.repeat(64)
+    await env.NOTES.put(`blobs/${hash}`, yaml)
+    env.db
+      .prepare(
+        `insert into notes (id, space_id, path, seq, version, updated_at, deleted, size, hash, kind)
+         values ('base-1', ?, 'Books.base', 99, 1, 1, 0, ?, ?, 'file')`,
+      )
+      .run(space, yaml.length, hash)
+    publish('base-1', 'books-a1')
+    const page = await open('/p/books-a1')
+    expect(page.status).toBe(200)
+    expect(page.text).toContain('<th>Name</th><th>status</th>')
+    expect(page.text).toContain('<a href="/p/dune-a1">Dune</a>')
+    expect(page.text).toContain('<td>Emma</td><td>done</td>')
+    expect(page.text).not.toContain('Elsewhere')
+  })
+})
+describe('the preview of a note', () => {
+  test('is the same page, before it is published, light or dark as asked', async () => {
+    const note = await addNote('Trip.md', '# Trip\n\nFirst day.\n')
+    const shown = async (theme: 'light' | 'dark', options = {}) => {
+      const answer = await previewPublished(env, space, note, options, theme, 'https://orden.so')
+      return { status: answer.status, headers: answer.headers, text: await answer.text() }
+    }
+    const dark = await shown('dark')
+    expect(dark.status).toBe(200)
+    expect(dark.text).toContain('<html lang="en" data-theme="dark">')
+    expect(dark.text).toContain('First day.')
+    expect(dark.text).toContain('<base href="https://orden.so/">')
+    expect(dark.text).toContain('by Ada Lovelace')
+    expect(dark.headers.get('cache-control')).toBe('private, no-store')
+    const light = await shown('light', { byline: false })
+    expect(light.text).toContain('data-theme="light"')
+    expect(light.text).not.toContain('Ada Lovelace')
+    expect((await open('/p/trip-a1')).status).toBe(404)
+  })
+  test('of a note that is gone is not found', async () => {
+    const answer = await previewPublished(env, space, 'nothing', {}, 'light', 'https://orden.so')
+    expect(answer.status).toBe(404)
+  })
+})
+describe('the Worker', () => {
+  test('answers a published note at /p on the site, and no longer serves an old space site', async () => {
+    const note = await addNote('Trip.md', '# Trip\n')
+    publish(note, 'trip-a1')
+    const page = await call(env, '/p/trip-a1')
+    expect(page.status).toBe(200)
+    expect(page.text).toContain('<h1 id="trip">Trip</h1>')
+    expect(page.text).toContain('<link rel="canonical" href="https://orden.so/p/trip-a1">')
+    env.db.prepare("update spaces set blog_enabled = 1, blog_subdomain = 'field' where id = ?").run(space)
+    for (const path of ['/', '/trip', '/p/trip-a1']) {
+      const old = await call(env, path, { host: 'field.orden.so' })
+      expect(old.status, path).toBe(404)
+      expect(old.text).toBe('Not found')
+    }
+  })
+})
