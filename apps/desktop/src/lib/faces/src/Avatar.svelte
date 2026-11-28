@@ -5,6 +5,7 @@
   import { initial } from '../../ui-kit/src/api'
   import { theme } from '../../theme/src/api'
   import type { Face, Presence } from '../../accounts/src/api'
+  import { followTextZoom } from './text-zoom'
 
   const {
     face,
@@ -28,6 +29,7 @@
   let loaded = $state<string | null>(null)
   const fill = $derived(accentFor(face.key ?? face.name, theme.current))
   const ink = $derived(inkOn(fill))
+  $effect(followTextZoom)
 </script>
 
 <svelte:element
@@ -103,7 +105,7 @@
   }
   .initial {
     font-family: var(--font-ui);
-    font-size: calc(var(--size) * 0.46);
+    font-size: calc(var(--size) * 0.46 / var(--text-zoom, 1));
     font-weight: var(--weight-strong);
     user-select: none;
     -webkit-user-select: none;

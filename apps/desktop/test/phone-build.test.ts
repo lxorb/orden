@@ -105,6 +105,7 @@ describe('a phone budget (#2286)', () => {
       notes: ['memoryPss', 'memoryGrowth'],
       track: ['memoryGrowth'],
       todo: ['memoryGrowth'],
+      chat: ['memoryGrowth'],
     }
     for (const app of ORDEN_APPS) {
       if (!existsSync(join(ROOT, 'apps', 'desktop', 'test', 'e2e', `${app}-phone.py`))) continue

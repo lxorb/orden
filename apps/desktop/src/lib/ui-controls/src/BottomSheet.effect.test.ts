@@ -32,7 +32,9 @@ test('a bottom sheet is a named dialog that a web tab is cut for, with a shade u
   expect([node.getAttribute('aria-label'), node.getAttribute('aria-modal')]).toEqual(['Block', 'true'])
   expect(node.hasAttribute('data-covers')).toBe(true)
   expect(node.textContent).toContain('Words')
-  document.querySelector<HTMLElement>('.shade')?.click()
+  const shade = document.querySelector<HTMLElement>('.shade')
+  expect([shade?.matches('button, [role], [tabindex]'), shade?.getAttribute('aria-hidden')]).toEqual([false, 'true'])
+  shade?.click()
   expect(closed()).toBe(1)
 })
 test('Escape closes it, and no other key does', () => {

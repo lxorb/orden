@@ -659,6 +659,9 @@
   :global([data-touch]) .seen {
     animation-name: waited-whole;
   }
+  :global([data-touch]) .seen :global(.initial) {
+    visibility: hidden;
+  }
   :global([data-touch]) .message:not(.lit) .hover-time {
     visibility: hidden;
   }

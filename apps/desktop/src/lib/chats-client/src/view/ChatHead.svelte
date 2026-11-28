@@ -240,6 +240,12 @@
   .back {
     color: var(--text);
   }
+  .tight .name {
+    min-width: auto;
+    overflow: visible;
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
   .mark {
     flex: none;
     color: var(--muted);

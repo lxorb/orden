@@ -18,14 +18,7 @@
 </script>
 
 {#if open}
-  <button
-    type="button"
-    class="shade"
-    aria-label="Close"
-    tabindex="-1"
-    transition:fade={{ duration: dur(160) }}
-    onclick={onclose}
-  ></button>
+  <div class="shade" aria-hidden="true" transition:fade={{ duration: dur(160) }} onclick={onclose}></div>
   <div
     class="sheet"
     role="dialog"
