@@ -294,8 +294,11 @@ jobs:
           APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM || 'AAAAAAAAAA' }}
         run: pnpm --filter @orden/desktop exec tauri ios init
 
-      - name: The app's own id and icons
+      - name: The app's own id, icons and Info.plist
         run: echo "IDENTIFIED=$(node scripts/ios-app.mjs "$APP")" >>"$GITHUB_ENV"
+
+      - name: Only the app's own Info.plist goes in, not the Mac's or the whole Orden's
+        run: mv apps/desktop/src-tauri/Info.plist apps/desktop/src-tauri/Info.ios.plist "$RUNNER_TEMP/"
 
       - name: Build the whole Orden for the simulator
         if: matrix.app == 'orden'
@@ -304,6 +307,7 @@ jobs:
           ORDEN_RELEASE: ${{ (needs.version.outputs.rolling == 'false' && !contains(needs.version.outputs.version, '-')) && 'stable' || ((startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/unstable') && 'unstable' || '') }}
         run: |
           pnpm --filter @orden/desktop exec tauri ios build --target aarch64-sim \
+            --config "$IDENTIFIED" \
             --config "$VERSIONED"
 
       - name: Build the app for the simulator

@@ -13,7 +13,7 @@ const CARRIED = {
   orden: [...SHARED, ...NOTES, ...MICROPHONE, ...REMINDERS, ...SHARING, 'TodayWidget'],
   notes: [...SHARED, ...NOTES, ...MICROPHONE, ...SHARING],
   track: [...SHARED, 'TrackTile', 'TrackReceiver', 'TrackWidget'],
-  todo: [...SHARED, ...MICROPHONE, ...REMINDERS, `${ACTION}SEND`, 'AddTodoTile', 'TodayWidget'],
+  todo: [...SHARED, ...REMINDERS, `${ACTION}SEND`, 'AddTodoTile', 'TodayWidget'],
   chat: [...SHARED, ...MICROPHONE, 'ChatMessages', 'ChatActionReceiver'],
 }
 const SCHEMES = { orden: 'orden', notes: 'orden', track: 'orden-track', todo: 'orden-todo', chat: 'orden-chat' }

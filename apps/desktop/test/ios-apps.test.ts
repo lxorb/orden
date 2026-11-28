@@ -13,9 +13,14 @@ interface Row {
 }
 interface Ios {
   iosApp: (app: string) => Row
-  configOf: (app: string) => { identifier: string }
+  configOf: (app: string) => { identifier: string; bundle: { iOS: { infoPlist: string } } }
   wrong: (app: string, info: Record<string, unknown>, files: string[]) => string[]
   RELEASED_ICONS: string
+  SHARED_PLIST: string
+  APP_PLIST: string
+  ASKS: Record<string, Record<string, string>>
+  FILES_SHOWN: string[]
+  plistOf: (app: string) => string
 }
 interface Icons {
   IOS_ICONS: Record<string, number>
@@ -54,7 +59,7 @@ describe('the iPhone apps (#2286)', () => {
     expect(OWN.length).toBeGreaterThan(1)
     for (const app of OWN) {
       expect(ios.iosApp(app).id, app).toBe(IDS[app])
-      expect(ios.configOf(app), app).toEqual({ identifier: IDS[app] })
+      expect(ios.configOf(app), app).toEqual({ identifier: IDS[app], bundle: { iOS: { infoPlist: ios.APP_PLIST } } })
       if (app === 'orden') continue
       const overlay = JSON.parse(readFileSync(join(TAURI, `tauri.${app}.conf.json`), 'utf8')) as { productName: string }
       expect(overlay.productName, app).toBe(ios.iosApp(app).name)
@@ -80,7 +85,14 @@ describe('the iPhone apps (#2286)', () => {
     ).toHaveLength(1)
     expect(ios.wrong('track', { ...right, CFBundleURLTypes: undefined }, files)).toHaveLength(1)
     expect(ios.wrong('track', right, ['Info.plist'])).toHaveLength(1)
-    expect(ios.wrong('notes', right, files)).toHaveLength(3)
+    expect(ios.wrong('notes', right, files)).toHaveLength(6)
+    expect(ios.wrong('track', { ...right, NSMicrophoneUsageDescription: 'Orden uses the microphone' }, files)).toEqual([
+      'it asks for NSMicrophoneUsageDescription, not nothing',
+    ])
+    expect(ios.wrong('track', { ...right, UIFileSharingEnabled: true }, files)).toEqual([
+      'it sets UIFileSharingEnabled',
+    ])
+    expect(ios.wrong('track', { ...right, CFBundleDocumentTypes: [] }, files)).toHaveLength(1)
   })
   test('draw every icon the Xcode project asks for, the same names the whole Orden has', () => {
     expect(Object.keys(icons.IOS_ICONS).sort()).toEqual(readdirSync(ios.RELEASED_ICONS).sort())
@@ -116,6 +128,16 @@ describe('the iPhone apps (#2286)', () => {
     expect(job).toContain('node scripts/ios-app.mjs "$APP" --check "$app"')
     expect(job).toContain('xcrun simctl launch --terminate-running-process "$device" "$id"')
     expect(job).not.toContain('icons/ios')
+    const aside = job.indexOf(
+      'mv apps/desktop/src-tauri/Info.plist apps/desktop/src-tauri/Info.ios.plist "$RUNNER_TEMP/"',
+    )
+    expect(aside).toBeGreaterThan(job.indexOf('IDENTIFIED=$(node scripts/ios-app.mjs "$APP")'))
+    const builds = [...job.matchAll(/tauri ios build --target aarch64-sim \\\n([\s\S]*?)\n\n/g)]
+    expect(builds).toHaveLength(2)
+    for (const build of builds) {
+      expect(build.index).toBeGreaterThan(aside)
+      expect(build[1]).toContain('--config "$IDENTIFIED"')
+    }
   })
   test('put none of the new apps on a release until main says so, and no screenshot ever', () => {
     const naming = /- name: Name the downloads for humans\n([\s\S]*?)(?=\n {6}- )/.exec(workflow)?.[1] ?? ''
@@ -124,5 +146,43 @@ describe('the iPhone apps (#2286)', () => {
     )
     expect(naming.indexOf('*-ios-simulator.app.zip)')).toBeLessThan(naming.indexOf('  *.app.zip)'))
     expect(naming).toMatch(/\*\.png\)\n\s+continue/)
+  })
+  test('ask the phone only for what each app uses, from one table, and the microphone just where Android keeps it', () => {
+    expect(Object.keys(ios.ASKS).sort()).toEqual([...ORDEN_APPS].sort())
+    const asks = (app: string) => Object.keys(ios.ASKS[app] ?? {}).sort()
+    const ALL = [
+      'NSCameraUsageDescription',
+      'NSFaceIDUsageDescription',
+      'NSMicrophoneUsageDescription',
+      'NSPhotoLibraryAddUsageDescription',
+      'NSSpeechRecognitionUsageDescription',
+    ]
+    expect(asks('orden')).toEqual(ALL)
+    expect(asks('notes')).toEqual(ALL)
+    expect(asks('chat')).toEqual(ALL.filter((key) => key !== 'NSFaceIDUsageDescription'))
+    expect(asks('todo')).toEqual([])
+    expect(asks('track')).toEqual([])
+    expect([...ios.FILES_SHOWN].sort()).toEqual(['notes', 'orden'])
+    const android = join(TAURI, 'gen', 'android', 'app', 'src')
+    const main = readFileSync(join(android, 'main', 'AndroidManifest.xml'), 'utf8')
+    for (const app of ORDEN_APPS) {
+      const own = join(android, app, 'AndroidManifest.xml')
+      const removed =
+        existsSync(own) && readFileSync(own, 'utf8').includes('"android.permission.RECORD_AUDIO" tools:node="remove"')
+      const keeps = main.includes('"android.permission.RECORD_AUDIO"') && !removed
+      expect(asks(app).includes('NSMicrophoneUsageDescription'), app).toBe(keeps)
+    }
+  })
+  test('say what for in the app’s own name, and give a build with no table the whole Orden’s list', () => {
+    for (const app of OWN) {
+      const plist = ios.plistOf(app)
+      const said = [...plist.matchAll(/<key>(NS\w+UsageDescription)<\/key>\n\t<string>([^<]+)<\/string>/g)]
+      expect(said.map((one) => one[1]).sort(), app).toEqual(Object.keys(ios.ASKS[app] ?? {}).sort())
+      for (const [, , words] of said) expect(words?.startsWith(`${ios.iosApp(app).name} `), app).toBe(true)
+      expect(plist.includes('<key>UIFileSharingEnabled</key>'), app).toBe(ios.FILES_SHOWN.includes(app))
+      expect(plist, app).toContain('<key>UIApplicationSupportsMultipleScenes</key>')
+    }
+    expect(readFileSync(ios.SHARED_PLIST, 'utf8')).toBe(ios.plistOf('orden'))
+    expect(ios.APP_PLIST.startsWith(join(TAURI, 'gen', 'apple'))).toBe(true)
   })
 })

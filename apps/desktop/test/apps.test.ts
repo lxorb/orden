@@ -75,7 +75,7 @@ describe('the apps one project builds (#2286)', () => {
       [...NOTES, ...REMINDERS, 'TodayWidget', 'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS'].sort(),
     )
     expect(adds('track')).toEqual(['TrackReceiver', 'TrackTile', 'TrackWidget'])
-    expect(leaves('todo')).toEqual(NOTES)
+    expect(leaves('todo')).toEqual([...NOTES, 'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS'].sort())
     expect(adds('todo')).toEqual(['AddTodoTile'])
     expect(leaves('chat')).toEqual([...NOTES, ...REMINDERS, 'TodayWidget'].sort())
     expect(adds('chat')).toEqual(['ChatActionReceiver', 'ChatMessages'])
