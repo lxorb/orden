@@ -17,9 +17,16 @@ describe('the words of a note written by anything but its own editor', () => {
       'file-writes/src/api.ts',
       'link-index/src/links.svelte.ts',
       'link-index/src/retarget.ts',
+      'web-tab/src/keep.ts',
+      'workspace/src/copying.ts',
       'workspace/src/note-text.ts',
       'workspace/src/undoing.ts',
     ])
+  })
+  test('and a shortcut kept or a copy relinked leaves a shut protected note alone', () => {
+    for (const path of ['web-tab/src/keep.ts', 'workspace/src/copying.ts']) {
+      expect(readFileSync(`${SOURCE}${path}`, 'utf8'), path).toContain('protection.locked(')
+    }
   })
   test('and only a change made for every note alike may go through its lock', () => {
     expect(using(/throughLocks: true/)).toEqual(['workspace/src/own-keys-moved.ts', 'workspace/src/setext.ts'])

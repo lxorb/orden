@@ -65,6 +65,23 @@ test('writes the page the reading got to, and keeps where the note points', asyn
   expect(said()).toContain('Orden-Added=2026-09-12T08:30:00.000Z')
   expect(text).toBe(said())
 })
+test('the shortcut written is heard by sync, so it reaches the account where no watcher runs (#2620)', async () => {
+  const { hearNoteWrites } = await import('../../platform/src/api')
+  const heard: string[] = []
+  const deaf = hearNoteWrites((path) => heard.push(path))
+  kept('https://svelte.dev/heard')
+  await vi.advanceTimersByTimeAsync(2500)
+  deaf()
+  expect(heard).toEqual([PATH])
+})
+test('a shut protected shortcut is left as it is', async () => {
+  const { protection } = await import('../../protect/src/api')
+  const locked = vi.spyOn(protection, 'locked').mockReturnValue(true)
+  kept('https://svelte.dev/shut')
+  await vi.advanceTimersByTimeAsync(2500)
+  locked.mockRestore()
+  expect(written).toHaveLength(0)
+})
 test('a page that moves twice in a moment is one write', async () => {
   kept('https://svelte.dev/a')
   await vi.advanceTimersByTimeAsync(200)

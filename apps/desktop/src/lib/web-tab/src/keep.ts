@@ -1,5 +1,6 @@
-import { SAVE_AT_MOST, SAVE_DELAY, invoke, afterQuiet, type Later } from '../../platform/src/api'
+import { SAVE_AT_MOST, SAVE_DELAY, afterQuiet, type Later, writeInTurn } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
+import { protection } from '../../protect/src/api'
 import { owes, writing } from '../../parting/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
@@ -56,9 +57,10 @@ async function writeFile(kept: Kept, home: string | null, icon: string | null): 
   const text = kept.text()
   const content = /\.webloc$/i.test(kept.path.trim()) ? aimWebloc(text, kept.url) : shortcutFor(kept, text, home, icon)
   if (content === text) return
+  if (protection.locked(kept.path)) return
   kept.wrote(content)
   links.noteSaved(kept.path, content)
-  await invoke('write_note', { path: kept.path, content }).catch(() => undefined)
+  await writeInTurn(kept.path, content).catch(() => undefined)
 }
 function shortcutFor(kept: Kept, text: string, home: string | null, icon: string | null): string {
   const said = readWebFile(kept.path, text)

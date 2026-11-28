@@ -20,11 +20,19 @@ function onlyTrashed(): Entry {
 }
 let counter = 0
 const calls: string[] = []
+const heard: string[] = []
+vi.mock('../../platform/src/tauri', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+  invoke: (command: string, args?: Record<string, unknown>) => answered(command, args),
+}))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   isDesktop: true,
   isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: (command: string, args?: Record<string, unknown>) => answered(command, args),
+}))
+async function answered(command: string, args?: Record<string, unknown>): Promise<unknown> {
+  {
     calls.push(command)
     const path = text(args?.path)
     switch (command) {
@@ -82,8 +90,8 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       default:
         return undefined
     }
-  },
-}))
+  }
+}
 const readOnly = vi.hoisted(() => new Set<string>())
 vi.mock('../../sharing/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../sharing/src/api')>()),
@@ -289,9 +297,13 @@ describe('signed out', () => {
     await workspace.remove('/space/Idea.md', false)
     deviceTrash = []
     calls.length = 0
+    const { hearNoteWrites } = await import('../../platform/src/api')
+    const deaf = hearNoteWrites((path) => heard.push(path))
     await workspace.undoFileAction()
+    deaf()
     expect(calls).toContain('write_note')
     expect(notes.get('/space/Idea.md')).toBe('# Idea')
+    expect(heard).toContain('/space/Idea.md')
     expect(workspace.undone.stack).toEqual([])
   })
   test('an undo that could not happen stays on the stack to be tried again', async () => {
