@@ -152,9 +152,7 @@
   const keptOwn = $derived(kept.filter((one) => !inEditor(one)))
   const shownKept = $derived(tab && alive.includes(tab.id) ? tab.id : null)
   const keptViews = new SvelteMap<string, EditorView>()
-  const keepsMiddle = $derived(
-    ownSurface || (writing && !tab?.coming && pageLock.editable(tab?.note)),
-  )
+  const keepsMiddle = $derived(ownSurface || (writing && !tab?.coming && pageLock.editable(tab?.note)))
   const edged = $derived(keepsMiddle ? '' : undefined)
   const columnViews = new SvelteMap<string, EditorView>()
   const view = $derived(

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { outsFor } from '../src/outs'
+import { saidOf, whenOf, wordsIn } from '../src/said'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
@@ -39,5 +40,33 @@ describe('the export tab', () => {
   })
   test('a database offers no drawing or note format', () => {
     expect(outsFor('view')).toEqual({ first: [], rest: [] })
+  })
+})
+describe('the last edit and the activity', () => {
+  type Update = Parameters<typeof saidOf>[0]
+  const update = (kind: Update['kind'], more: Partial<Update> = {}): Update => ({
+    at: 0,
+    kind,
+    who: 'Ana Silva',
+    avatar: null,
+    person: null,
+    changes: 1,
+    ...more,
+  })
+  test('say who did what, and someone when nobody is known', () => {
+    expect(saidOf(update('edited'))).toBe('Edited by Ana Silva')
+    expect(saidOf(update('created', { who: '' }))).toBe('Created by Someone')
+    expect(saidOf(update('renamed', { from: 'Lisbon trip' }))).toBe('Renamed from Lisbon trip')
+    expect(saidOf(update('shared', { to: 'Tom Baker' }))).toBe('Shared with Tom Baker')
+    expect(saidOf(update('shared', { to: 'link' }))).toBe('Link shared by Ana Silva')
+  })
+  test('say today, yesterday or the date, with the time', () => {
+    const now = new Date(2026, 10, 28, 18, 0)
+    expect(whenOf(new Date(2026, 10, 28, 16, 50).getTime(), now)).toBe('Today at 4:50 PM')
+    expect(whenOf(new Date(2026, 10, 27, 9, 5).getTime(), now)).toBe('Yesterday at 9:05 AM')
+    expect(whenOf(new Date(2026, 0, 30, 19, 14).getTime(), now)).toBe('Jan 30 at 7:14 PM')
+  })
+  test('count words without the front matter', () => {
+    expect(wordsIn('---\ntitle: x\n---\n# Trip to Lisbon\n\nFour days in May.')).toBe(7)
   })
 })

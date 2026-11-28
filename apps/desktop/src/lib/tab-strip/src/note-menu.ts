@@ -3,7 +3,7 @@ import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { views } from '../../panes/src/api'
 
 const GROUPS: readonly (readonly string[])[] = [
-  ['read-only', 'reading'],
+  ['reading'],
   ['source', 'focus', 'typewriter'],
   ['view.fold', 'view.fold-all', 'view.fold-more', 'view.fold-less', 'view.unfold-all'],
 ]

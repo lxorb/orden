@@ -1,14 +1,7 @@
 import { account } from '../../accounts/src/api'
 import { iconChoice } from '../../icon-picker/src/api'
 import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt } from '../../ui-kit/src/api'
-import {
-  canTrustAgain,
-  canWriteAt,
-  isShared,
-  managesSpace,
-  roleOf,
-  trustAgain,
-} from '../../sharing/src/api'
+import { canTrustAgain, canWriteAt, isShared, managesSpace, roleOf, trustAgain } from '../../sharing/src/api'
 import { hearSidebarParts, registerSettingsPart, type SettingPlace, settingsWindow } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { type Space, spaceChanges, workspace } from '../../workspace/src/api'

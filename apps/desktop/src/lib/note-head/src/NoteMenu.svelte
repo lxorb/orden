@@ -11,7 +11,11 @@
   import Shield from 'lucide/dist/esm/icons/shield.mjs'
   import ShieldOff from 'lucide/dist/esm/icons/shield-off.mjs'
   import Bot from 'lucide/dist/esm/icons/bot.mjs'
-  import { type CommandExtension, portOf, settingsWindow } from '@orden/contracts'
+  import { Avatar } from '../../accounts-ui/src/api'
+  import { type Update, updatesOf, importantOf, showUpdates } from '../../history/src/api'
+  import Activity from './Activity.svelte'
+  import { whenOf, wordsIn } from './said'
+  import { type CommandExtension, portOf } from '@orden/contracts'
   import { COVER_KEY } from '@orden/markdown/cover'
   import { links } from '../../link-index/src/api'
   import { views } from '../../panes/src/api'
@@ -36,6 +40,26 @@
     toggles?: boolean
     run: () => void
   }
+  let updates = $state<readonly Update[] | null>(null)
+  let activity = $state(false)
+  const last = $derived(updates?.find((one) => one.kind === 'edited' || one.kind === 'created') ?? null)
+  const words = $derived.by(() => {
+    if (kind !== 'note' || !isMarkdownPath(path)) return null
+    const tab = workspace.tabs.find((one) => one.path === path)
+    return tab ? wordsIn(tab.doc) : null
+  })
+  $effect(() => {
+    const at = path
+    void updatesOf(at)
+      .then((all) => {
+        if (at === path) updates = all
+      })
+      .catch(() => (updates = []))
+  })
+  function pickUpdate(at: number) {
+    onclose()
+    showUpdates(at)
+  }
   let viewing = $state<readonly CommandExtension[] | null>(null)
   let side = $state(false)
   const writes = $derived(canWriteAt(path))
@@ -53,7 +77,7 @@
         id: 'history',
         icon: History,
         label: 'Version history',
-        run: done(() => (settingsWindow().historyOpen = true)),
+        run: done(() => showUpdates()),
       },
     ]
     if (kind === 'note' && isMarkdownPath(path) && writes && !archived) {
@@ -146,6 +170,30 @@
   {#each rows.slice(1) as row (row.id)}
     {@render item(row)}
   {/each}
+  {#if last}
+    <div class="edited-at" role="none" onmouseenter={() => (activity = true)} onmouseleave={() => (activity = false)}>
+      <button class="edited" class:on={activity} type="button" onclick={done(() => showUpdates())}>
+        <span class="label">Last edited<Icon icon={ChevronRight} /></span>
+        <span class="who">
+          <Avatar
+            face={{
+              name: last.who || 'Someone',
+              avatar: last.avatar ? { s: last.avatar, l: last.avatar } : null,
+              key: last.person ?? last.who,
+            }}
+            size={20}
+          />
+          {last.who || 'Someone'}
+        </span>
+        <span class="meta"
+          ><span>{whenOf(last.at)}</span>{#if words !== null}<span>{words.toLocaleString('en')} words</span>{/if}</span
+        >
+      </button>
+      {#if activity && updates}
+        <Activity updates={importantOf(updates).slice(0, 6)} onpick={pickUpdate} onall={done(() => showUpdates())} />
+      {/if}
+    </div>
+  {/if}
 </div>
 
 {#snippet item(row: Row)}
@@ -204,6 +252,52 @@
   }
   .tick + .key {
     margin-inline-start: var(--space-2);
+  }
+  .edited-at {
+    position: relative;
+    margin-top: var(--space-1);
+    padding-top: var(--space-1);
+    border-top: 1px solid var(--line);
+  }
+  .edited {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    padding: var(--space-1) var(--row-pad) var(--space-2);
+    border: none;
+    border-radius: var(--radius-row);
+    background: none;
+    color: var(--text-strong);
+    font-family: var(--font-ui);
+    text-align: start;
+    cursor: default;
+  }
+  .edited.on {
+    background: var(--surface-hover);
+  }
+  .label {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+  }
+  .label :global(svg) {
+    margin-inline-start: auto;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .meta {
+    display: flex;
+    gap: var(--space-3);
+    color: var(--muted);
+    font-size: var(--text-xs);
   }
   .small {
     margin-inline-start: auto;

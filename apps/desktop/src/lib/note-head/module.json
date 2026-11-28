@@ -6,6 +6,7 @@
     "accounts",
     "accounts-ui",
     "export-formats",
+    "history",
     "link-index",
     "markdown",
     "panes",

@@ -779,11 +779,7 @@
 {#snippet corners()}
   {#if hasStatusBar(workspace.active?.kind) && !bare && !filled}
     <Region name="status bar">
-      <StatusBar
-        doc={workspace.active?.doc ?? ''}
-        reading={!canWriteHere}
-        vimMode={modes.vimModeOf(view)}
-      />
+      <StatusBar doc={workspace.active?.doc ?? ''} reading={!canWriteHere} vimMode={modes.vimModeOf(view)} />
     </Region>
   {/if}
 
