@@ -37,6 +37,21 @@ function placeSoon(measure: Measure) {
     for (const paint of now.map((one) => one())) paint()
   })
 }
+function settledBox(node: HTMLElement, on: HTMLElement): [number, number, number, number] {
+  const buttons = [...node.querySelectorAll<HTMLElement>(':scope > button')]
+  const gap = parseFloat(getComputedStyle(node).columnGap) || 0
+  const settled = (button: HTMLElement) => {
+    const name = button.querySelector<HTMLElement>('.orden-segmented-name')
+    const grown = button === on ? (name?.firstElementChild?.scrollWidth ?? 0) : 0
+    return button.offsetWidth - (name?.offsetWidth ?? 0) + grown
+  }
+  let left = buttons[0]?.offsetLeft ?? 0
+  for (const button of buttons) {
+    if (button === on) break
+    left += settled(button) + gap
+  }
+  return [settled(on), on.offsetHeight, left, on.offsetTop]
+}
 export function segmented(node: HTMLElement) {
   const thumb = document.createElement('span')
   thumb.className = 'orden-segmented-thumb'
@@ -50,7 +65,9 @@ export function segmented(node: HTMLElement) {
   const measure: Measure = () => {
     const on = node.querySelector<HTMLElement>('button.on')
     if (!on) return () => (thumb.style.opacity = '0')
-    const [width, height, left, top] = [on.offsetWidth, on.offsetHeight, on.offsetLeft, on.offsetTop]
+    const [width, height, left, top] = node.querySelector('.orden-segmented-name')
+      ? settledBox(node, on)
+      : [on.offsetWidth, on.offsetHeight, on.offsetLeft, on.offsetTop]
     return () => {
       thumb.style.opacity = ''
       thumb.style.width = `${width}px`

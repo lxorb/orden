@@ -244,8 +244,13 @@
     const tab = tablist?.querySelector('button')
     floorWidth = tab ? parseFloat(getComputedStyle(tab).minWidth) || 0 : 0
   })
+  let nameWidth = $state(0)
+  $effect(() => {
+    const name = `[data-tab="${showing}"] .orden-segmented-name > span`
+    nameWidth = rowWidth ? (tablist?.querySelector<HTMLElement>(name)?.scrollWidth ?? 0) : 0
+  })
   const strip = $derived.by(() => {
-    const room = rowWidth - 8 - (toolsWidth ? toolsWidth + 4 : 0)
+    const room = rowWidth - 8 - (toolsWidth ? toolsWidth + 4 : 0) - nameWidth
     const shown = panels.tabsShown(mine.length, room, Math.max(markWidth + 8, floorWidth))
     return panels.splitTabs(mine, shown, (item) => item.id === showing)
   })
@@ -530,6 +535,7 @@
               use:longPress={(event) => showTabMenu(event, item.id, item.label)}
             >
               <svg viewBox="0 0 13 13"><path d={item.path} /></svg>
+              <span class="orden-segmented-name" aria-hidden="true"><span>{item.label}</span></span>
               {#if item.id === 'ask'}
                 <CountBadge count={agentMarks.waiting} corner />
               {/if}
@@ -920,8 +926,36 @@
     flex: 0 1 auto;
     min-width: 0;
   }
+  .panels {
+    grid-auto-columns: auto;
+  }
   .panels button {
+    gap: 0;
     padding: 0 var(--space-2);
+  }
+  .panels :global(.orden-segmented-thumb) {
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      width var(--dur-base) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out);
+  }
+  .orden-segmented-name {
+    display: grid;
+    grid-template-columns: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-columns var(--dur-base) var(--ease-out),
+      opacity var(--dur-base) var(--ease-out);
+  }
+  .orden-segmented-name > span {
+    min-width: 0;
+    overflow: hidden;
+    text-indent: var(--space-1);
+    white-space: nowrap;
+  }
+  .panels button.on .orden-segmented-name {
+    grid-template-columns: 1fr;
+    opacity: 1;
   }
   .switch .orden-segmented button {
     min-width: 0;
