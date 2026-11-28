@@ -354,6 +354,7 @@ export default tseslint.config(
         __CLAUDE_CODE__: 'readonly',
         __AI__: 'readonly',
         __ORDEN_APP__: 'readonly',
+        __ORDEN_ICON_SETS__: 'readonly',
       },
       parserOptions: {
         projectService: true,

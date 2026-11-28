@@ -8,7 +8,7 @@ import { dirOnWords } from './svelte-dir'
 import tauri from './src-tauri/tauri.conf.json'
 import { CSP } from './src/csp'
 import { carriesAi } from './ai-build'
-import { distOf, entryOf, leftOut, ordenApp } from './app-build'
+import { distOf, entryOf, iconSetDefines, leftOut, ordenApp } from './app-build'
 import { releaseHistory } from '../../scripts/release-notes.mjs'
 
 const host = process.env.TAURI_DEV_HOST
@@ -129,6 +129,7 @@ export default defineConfig(({ command, mode }) => {
       __APP_COMMIT__: JSON.stringify(commit(command === 'serve')),
       __AI__: JSON.stringify(ai),
       __ORDEN_APP__: JSON.stringify(app),
+      ...iconSetDefines(app),
       __CLAUDE_CODE__: JSON.stringify(!['off', '0', 'false'].includes(process.env.ORDEN_CLAUDE_CODE ?? '')),
       __DRIVEABLE__: JSON.stringify(command === 'serve' || mode === 'drive' || mode === 'development'),
     },

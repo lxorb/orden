@@ -275,42 +275,32 @@ function spaced(name: string): string {
 }
 export const FLAT_COLOUR = 'flat-color-icons'
 export const ICON_SETS: readonly IconSet[] = [
-  {
-    id: LUCIDE,
-    label: 'Line',
-    credit: 'Lucide, ISC',
-    load: loadLucide,
-  },
-  {
-    id: EMOJI_SET,
-    label: 'Emoji',
-    credit: '',
-    load: loadEmoji,
-  },
-  {
-    id: FLAT_COLOUR,
-    label: 'Colour',
-    credit: 'Flat Color Icons by Icons8, MIT',
-    load: loadFlatColour,
-  },
-  {
-    id: EMOJI_OUTLINE,
-    label: 'One colour',
-    credit: 'Fluent Emoji High Contrast by Microsoft, MIT; Noto Emoji by Google, OFL 1.1',
-    load: loadOutlines,
-  },
-  {
-    id: SITE_ICONS,
-    label: 'Web icons',
-    credit: '',
-    load: loadSites,
-  },
-  {
-    id: BRANDS,
-    label: 'Brands',
-    credit: 'Simple Icons, CC0 1.0. Brand names and logos are trademarks of their owners',
-    load: loadBrands,
-  },
+  ...(__ORDEN_ICON_SETS__.lucide ? [{ id: LUCIDE, label: 'Line', credit: 'Lucide, ISC', load: loadLucide }] : []),
+  ...(__ORDEN_ICON_SETS__.emoji ? [{ id: EMOJI_SET, label: 'Emoji', credit: '', load: loadEmoji }] : []),
+  ...(__ORDEN_ICON_SETS__.flatColorIcons
+    ? [{ id: FLAT_COLOUR, label: 'Colour', credit: 'Flat Color Icons by Icons8, MIT', load: loadFlatColour }]
+    : []),
+  ...(__ORDEN_ICON_SETS__.fluentEmojiHighContrast
+    ? [
+        {
+          id: EMOJI_OUTLINE,
+          label: 'One colour',
+          credit: 'Fluent Emoji High Contrast by Microsoft, MIT; Noto Emoji by Google, OFL 1.1',
+          load: loadOutlines,
+        },
+      ]
+    : []),
+  ...(__ORDEN_ICON_SETS__.site ? [{ id: SITE_ICONS, label: 'Web icons', credit: '', load: loadSites }] : []),
+  ...(__ORDEN_ICON_SETS__.simpleIcons
+    ? [
+        {
+          id: BRANDS,
+          label: 'Brands',
+          credit: 'Simple Icons, CC0 1.0. Brand names and logos are trademarks of their owners',
+          load: loadBrands,
+        },
+      ]
+    : []),
 ]
 export function setNamed(id: string): IconSet | null {
   return ICON_SETS.find((one) => one.id === id) ?? null

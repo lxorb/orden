@@ -2,7 +2,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defaultExclude, defineConfig } from 'vitest/config'
 import { emojiOutlines } from './emoji-outlines'
 import { dirOnWords } from './svelte-dir'
-import { ORDEN_APPS } from './app-build'
+import { iconSetDefines, ORDEN_APPS } from './app-build'
 
 const clocks = { hookTimeout: 30000, testTimeout: 30000 }
 const APPS = ORDEN_APPS.filter((app) => app !== 'orden')
@@ -18,6 +18,7 @@ export default defineConfig({
     __CLAUDE_CODE__: 'true',
     __AI__: 'true',
     __ORDEN_APP__: JSON.stringify('orden'),
+    ...iconSetDefines('orden'),
   },
   test: {
     fsModuleCache: true,
@@ -36,7 +37,7 @@ export default defineConfig({
       },
       ...APPS.map((app) => ({
         extends: true as const,
-        define: { __ORDEN_APP__: JSON.stringify(app), __AI__: 'false' },
+        define: { __ORDEN_APP__: JSON.stringify(app), __AI__: 'false', ...iconSetDefines(app) },
         test: {
           name: app,
           css: true,

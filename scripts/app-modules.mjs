@@ -3,23 +3,33 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { judge } from './phone-budget.mjs'
+
 const DESKTOP = join(fileURLToPath(new URL('..', import.meta.url)), 'apps', 'desktop')
-export async function modulesOf(app, platform = 'android') {
+export async function builtOf(app, platform = 'android') {
   process.env.ORDEN_APP = app
   process.env.TAURI_ENV_PLATFORM = platform
   const { build } = await import(pathToFileURL(createRequire(join(DESKTOP, 'package.json')).resolve('vite')).href)
   const built = await build({ root: DESKTOP, logLevel: 'silent', build: { write: false } })
   const held = new Map()
+  const rendered = []
+  let bytes = 0
   for (const output of [built].flat()) {
     for (const chunk of output.output) {
+      bytes += Buffer.byteLength(chunk.type === 'chunk' ? chunk.code : chunk.source)
       if (chunk.type !== 'chunk') continue
       for (const [id, { renderedLength }] of Object.entries(chunk.modules)) {
-        const name = /\/src\/lib\/([^/]+)\//.exec(id.replace(/\\/g, '/'))?.[1]
+        const file = id.replace(/\\/g, '/')
+        if (renderedLength > 0) rendered.push(file)
+        const name = /\/src\/lib\/([^/]+)\//.exec(file)?.[1]
         if (name && renderedLength > 0) held.set(name, (held.get(name) ?? 0) + renderedLength)
       }
     }
   }
-  return held
+  return { held, rendered, bytes }
+}
+export async function modulesOf(app, platform = 'android') {
+  return (await builtOf(app, platform)).held
 }
 const AI = [
   'ai-chat',
@@ -34,12 +44,39 @@ const AI = [
 ]
 const LEFT = JSON.parse(readFileSync(join(DESKTOP, 'left-out.json'), 'utf8'))
 export const KEPT_OUT = Object.fromEntries(Object.entries(LEFT).map(([app, names]) => [app, [...AI, ...names]]))
+const ICON_SETS = JSON.parse(readFileSync(join(DESKTOP, 'icon-sets.json'), 'utf8'))
+const BUDGETS = JSON.parse(readFileSync(join(DESKTOP, 'phone-budgets.json'), 'utf8'))
+export const ICON_SET_DATA = {
+  lucide: ['/lucide-static/tags.json'],
+  emoji: ['/emojilib/'],
+  'flat-color-icons': ['/@iconify-json/flat-color-icons/'],
+  'fluent-emoji-high-contrast': ['/@iconify-json/fluent-emoji-high-contrast/', 'noto-outlines'],
+  site: [],
+  'simple-icons': ['/@iconify-json/simple-icons/'],
+}
 export async function check(app) {
   const kept = KEPT_OUT[app]
   if (!kept) return [`${app} has no list of modules to keep out`]
   try {
-    const held = await modulesOf(app)
-    return kept.filter((name) => held.has(name)).map((name) => `${app} carries ${name} (${held.get(name)} bytes)`)
+    const { held, rendered, bytes } = await builtOf(app)
+    const sets = Object.entries(ICON_SET_DATA)
+      .filter(
+        ([id, marks]) =>
+          ICON_SETS[app] &&
+          !ICON_SETS[app].includes(id) &&
+          marks.some((mark) => rendered.some((file) => file.includes(mark))),
+      )
+      .map(([id]) => `${app} carries the ${id} icon set, which icon-sets.json does not list for it`)
+    const weight = BUDGETS[app]?.webBytes
+      ? judge(BUDGETS, app, { webBytes: bytes })
+          .filter((row) => !row.passed)
+          .map((row) => `${app} ${row.said}`)
+      : []
+    return [
+      ...kept.filter((name) => held.has(name)).map((name) => `${app} carries ${name} (${held.get(name)} bytes)`),
+      ...sets,
+      ...weight,
+    ]
   } catch (error) {
     return [`${app} does not build: ${error instanceof Error ? error.message : String(error)}`]
   }

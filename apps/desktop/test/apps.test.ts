@@ -187,7 +187,7 @@ describe('the apps one project builds (#2286)', () => {
   test('run their own tests under their own build constant, with no app named in the config', () => {
     const config = read(APP, 'vitest.config.ts')
     expect(config).toContain("const APPS = ORDEN_APPS.filter((app) => app !== 'orden')")
-    expect(config).toContain("define: { __ORDEN_APP__: JSON.stringify(app), __AI__: 'false' }")
+    expect(config).toContain("define: { __ORDEN_APP__: JSON.stringify(app), __AI__: 'false', ...iconSetDefines(app) }")
     expect(config).toContain('include: [`src/**/*.${app}.test.ts`, `test/**/*.${app}.test.ts`]')
     expect(config).toContain('...APPS.map((app) => `**/*.${app}.test.ts`)')
     for (const app of ORDEN_APPS.filter((one) => one !== 'orden')) expect(config, app).not.toContain(`'${app}'`)
