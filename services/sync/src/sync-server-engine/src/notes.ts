@@ -52,6 +52,7 @@ import { mergeCanvasFiles } from '@orden/markdown/canvas-merge'
 import { metaText, isName, LONGEST_NAME, shortened, type ItemMeta } from '@orden/sync-core'
 import { isPagesTarget } from '@orden/markdown/links'
 import { conflictPath, freePath, numbered } from '@orden/markdown/paths'
+import { byOf, keepDone } from './activity'
 import { allows, atLeast, reachedItem, reachedSpace, refusal, spaceOf } from './spaces/space'
 import { ingestInto, writtenPastRoom } from './rooms'
 import { noteKind, readsAs } from './rooms/kind'
@@ -406,7 +407,7 @@ async function alreadyThere(context: Context<{ Bindings: Env; Variables: Variabl
     409,
   )
 }
-async function reachedNote(
+export async function reachedNote(
   env: Env,
   who: Variables['who'],
   noteId: string,
@@ -637,6 +638,13 @@ notes.put('/notes/:id', async (context) => {
     saved = (await noteById(context.env, note.id)) ?? saved
   }
   await pokeSpace(context.env, laterOf(context), note.space_id, saved.seq, device)
+  const from = note.path.split('/').pop() ?? note.path
+  const to = saved.path.split('/').pop() ?? saved.path
+  if (from !== to) {
+    await keepDone(context.env, [
+      { space: note.space_id, note: note.id, kind: 'renamed', by: byOf(context.get('who')), detail: { from, to } },
+    ])
+  }
   return context.json({ note: presentNote(saved) })
 })
 async function conflict(context: Context<{ Bindings: Env; Variables: Variables }>, noteId: string): Promise<Response> {

@@ -1,4 +1,5 @@
-import { Hono, type MiddlewareHandler } from 'hono'
+import { type Context, Hono, type MiddlewareHandler } from 'hono'
+import { isBaseTarget, isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import {
   accountAddress,
   type Env,
@@ -27,6 +28,7 @@ import {
   WEB_NOTE_UNSHARED,
   webNoteIn,
 } from '../../../sync-server/src/api'
+import { byOf, keepDone } from '../activity'
 import { avatarIn } from '../people/avatar'
 import { roomsRevoked } from '../rooms'
 import { placeText } from './seen'
@@ -43,6 +45,10 @@ import {
 } from './space'
 
 const SAY_WHICH_ROLE = 'say whether they may write or read'
+export const NOT_ALONE = 'only notes, page notes, canvases and databases are shared or published on their own'
+export function sharesAlone(path: string): boolean {
+  return /\.(md|markdown|mdown|mkd)$/i.test(path) || isPagesTarget(path) || isCanvasTarget(path) || isBaseTarget(path)
+}
 export const MOST_MEMBERS = 200
 export function roomForMember(space: string, email: string, item: string, most: string): string {
   return `((select count(*) from space_members where space_id = ${space} and item = ${item}) < ${most}
@@ -112,7 +118,7 @@ async function scopeOf(env: Env, spaceId: string, asked: string | undefined): Pr
 async function itemsShared(env: Env, spaceId: string): Promise<Set<string>> {
   const { results } = await env.DB.prepare(
     `select item from space_members where space_id = ?1 and item <> ''
-      union select item from space_links where space_id = ?1 and item <> ''
+      union select item from space_links where space_id = ?1 and item <> '' and mode = 'open'
       union select item from guest_members where space_id = ?1 and item <> ''
       limit ?2`,
   )
@@ -128,11 +134,11 @@ export async function roomForAnItem(env: Env, spaceId: string, item: string): Pr
 export function roomForItem(space: string, item: string, most: string): string {
   return `(${item} = ''
           or exists (select 1 from space_members where space_id = ${space} and item = ${item})
-          or exists (select 1 from space_links where space_id = ${space} and item = ${item})
+          or exists (select 1 from space_links where space_id = ${space} and item = ${item} and mode = 'open')
           or exists (select 1 from guest_members where space_id = ${space} and item = ${item})
           or (select count(*) from (
                 select item from space_members where space_id = ${space} and item <> ''
-                union select item from space_links where space_id = ${space} and item <> ''
+                union select item from space_links where space_id = ${space} and item <> '' and mode = 'open'
                 union select item from guest_members where space_id = ${space} and item <> ''
               )) < ${most})`
 }
@@ -329,12 +335,31 @@ async function seatedOrRoom(env: Env, spaceId: string, item: string, email: stri
   return !!held || (await roomForASeat(env, spaceId, item))
 }
 export const share = new Hono<{ Bindings: Env; Variables: Variables }>()
-function about(granting = false): MiddlewareHandler<{ Bindings: Env; Variables: Variables }> {
+type Shared = Context<{ Bindings: Env; Variables: Variables }>
+async function told(context: Shared, kind: 'shared' | 'unshared', to: string, role?: Given): Promise<void> {
+  const scope = context.get('scope')
+  if (!scope.id) return
+  await keepDone(context.env, [
+    {
+      space: spaceOf(context).id,
+      note: scope.id,
+      kind,
+      by: byOf(context.get('who')),
+      detail: role ? { to, role } : { to },
+    },
+  ])
+}
+async function guestName(env: Env, guest: string): Promise<string> {
+  const row = await env.DB.prepare('select name from guests where id = ?').bind(guest).first<{ name: string }>()
+  return row?.name ?? 'a guest'
+}
+function about(granting = false, opening = false): MiddlewareHandler<{ Bindings: Env; Variables: Variables }> {
   return async (context, next) => {
     const space = spaceOf(context)
     const scope = await scopeOf(context.env, space.id, context.req.query('item'))
     if (!scope) return context.json({ error: NO_SUCH_NOTE }, 404)
     if (granting && scope.web) return context.json({ error: WEB_NOTE_UNSHARED }, 400)
+    if (opening && scope.path !== null && !sharesAlone(scope.path)) return context.json({ error: NOT_ALONE }, 422)
     context.set('scope', scope)
     await next()
   }
@@ -345,7 +370,7 @@ share.get('/:id/share', atLeast('read'), about(), async (context) => {
   if (scope.id && !space.manages) return context.json({ error: ONLY_THOSE_WHO_MANAGE }, 403)
   return context.json(await sharing(context.env, space, scope))
 })
-share.post('/:id/share/invite', manages(), about(true), async (context) => {
+share.post('/:id/share/invite', manages(), about(true, true), async (context) => {
   const space = spaceOf(context)
   const scope = context.get('scope')
   const caller = context.get('user')
@@ -412,6 +437,7 @@ share.post('/:id/share/invite', manages(), about(true), async (context) => {
   await context.env.DB.prepare('delete from space_requests where space_id = ? and email = ? and item = ?')
     .bind(space.id, email, scope.id)
     .run()
+  if (before !== role) await told(context, 'shared', email, role)
   if (before === 'write' && role === 'read') {
     await roomsRevoked(context.env, space.id, await accountAt(context.env, email), 'read', scope.id)
   }
@@ -459,9 +485,10 @@ share.delete('/:id/share/members/:email', manages(), about(), async (context) =>
   const space = spaceOf(context)
   const scope = context.get('scope')
   const email = normaliseEmail(context.req.param('email'))
-  await context.env.DB.prepare('delete from space_members where space_id = ? and email = ? and item = ?')
+  const gone = await context.env.DB.prepare('delete from space_members where space_id = ? and email = ? and item = ?')
     .bind(space.id, email, scope.id)
     .run()
+  if (gone.meta.changes) await told(context, 'unshared', email)
   await roomsRevoked(context.env, space.id, await accountAt(context.env, email), 'none', scope.id)
   return context.json(await sharing(context.env, space, scope))
 })
@@ -487,7 +514,7 @@ share.delete('/:id/share/me', atLeast('read'), async (context) => {
   await roomsRevoked(context.env, space.id, who.user.id, 'none')
   return context.json({ ok: true })
 })
-share.put('/:id/share/link', manages(), about(true), async (context) => {
+share.put('/:id/share/link', manages(), about(true, true), async (context) => {
   const space = spaceOf(context)
   const scope = context.get('scope')
   const body = await readBody(context)
@@ -511,11 +538,15 @@ share.put('/:id/share/link', manages(), about(true), async (context) => {
     .bind(space.id, scope.id, token, role, mode, now(), MOST_ITEMS)
     .run()
   if (!linked.meta.changes) return context.json({ error: TOO_MANY_ITEMS }, 409)
+  const opened = held?.mode === 'open'
+  if (mode === 'open' && (!opened || held.role !== role)) await told(context, 'shared', 'link', role)
+  if (mode !== 'open' && opened) await told(context, 'unshared', 'link')
   return context.json(await sharing(context.env, space, scope))
 })
 share.delete('/:id/share/link', manages(), about(), async (context) => {
   const space = spaceOf(context)
   const scope = context.get('scope')
+  const opened = (await linkOf(context.env, space.id, scope.id))?.mode === 'open'
   const waiting = await context.env.DB.prepare(
     `select guest_id from guest_members
       where space_id = ? and item = ? and joined_at is null and declined_at is null`,
@@ -531,6 +562,7 @@ share.delete('/:id/share/link', manages(), about(), async (context) => {
     ).bind(space.id, scope.id),
   ])
   for (const { guest_id } of waiting.results) await forgetEmptyGuest(context.env, guest_id)
+  if (opened) await told(context, 'unshared', 'link')
   return context.json(await sharing(context.env, space, scope))
 })
 share.post('/:id/share/requests/:email', manages(), about(true), async (context) => {
@@ -566,6 +598,7 @@ share.post('/:id/share/requests/:email', manages(), about(true), async (context)
   await context.env.DB.prepare('delete from space_requests where space_id = ? and email = ? and item = ?')
     .bind(space.id, email, scope.id)
     .run()
+  if (before?.role !== waiting.role) await told(context, 'shared', email, waiting.role)
   if (before?.role === 'write' && waiting.role === 'read') {
     await roomsRevoked(context.env, space.id, await accountAt(context.env, email), 'read', scope.id)
   }
@@ -610,6 +643,12 @@ share.post('/:id/share/guests/:guest', manages(), about(true), async (context) =
     return context.json({ error }, 409)
   }
   await onceShared(context.env, space.id, scope.id)
+  const joined = await context.env.DB.prepare(
+    'select role from guest_members where space_id = ? and guest_id = ? and item = ?',
+  )
+    .bind(space.id, guest, scope.id)
+    .first<{ role: Given }>()
+  await told(context, 'shared', await guestName(context.env, guest), joined?.role)
   return context.json(await sharing(context.env, space, scope))
 })
 share.patch('/:id/share/guests/:guest', manages(), about(true), async (context) => {
@@ -656,9 +695,11 @@ share.delete('/:id/share/guests/:guest', manages(), about(), async (context) => 
         ).meta.changes
       : 0
   if (!declined) {
+    const name = await guestName(context.env, guest)
     await context.env.DB.prepare('delete from guest_members where space_id = ? and guest_id = ? and item = ?')
       .bind(space.id, guest, scope.id)
       .run()
+    if (held?.joined_at) await told(context, 'unshared', name)
     await forgetEmptyGuest(context.env, guest)
     await roomsRevoked(context.env, space.id, guest, 'none', scope.id)
   }

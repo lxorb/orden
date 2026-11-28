@@ -261,13 +261,15 @@ export async function itemsSharedIn(env: Env, spaceIds: readonly string[]): Prom
         `select space_id, item from space_members
           where space_id in (${list}) and item <> ''
          union select space_id, item from guest_members
-          where space_id in (${list}) and item <> '' and joined_at is not null`,
+          where space_id in (${list}) and item <> '' and joined_at is not null
+         union select space_id, item from space_links
+          where space_id in (${list}) and item <> '' and mode = 'open'`,
       )
-        .bind(...chunk, ...chunk)
+        .bind(...chunk, ...chunk, ...chunk)
         .all<{ space_id: string; item: string }>()
       return results
     },
-    AT_A_TIME / 2,
+    Math.floor(AT_A_TIME / 3),
   )
   for (const row of found) {
     const held = out.get(row.space_id) ?? []
@@ -336,6 +338,7 @@ export function columnRoute(
   wrong: (sent: unknown) => string | null,
   keep: (sent: never) => unknown,
   tooMuch: string,
+  heard?: (context: Context<{ Bindings: Env; Variables: Variables }>, before: Reached, kept: unknown) => Promise<void>,
 ) {
   return new Hono<{ Bindings: Env; Variables: Variables }>().put(
     `/:id/${column}`,
@@ -349,6 +352,7 @@ export function columnRoute(
       const written = JSON.stringify(kept)
       if (!fits(written, column)) return context.json({ error: tooMuch }, 413)
       await writeColumn(context.env, column, spaceOf(context).id, written)
+      await heard?.(context, spaceOf(context), kept)
       return context.json({ [column]: kept })
     },
   )

@@ -1,4 +1,5 @@
 import { LONGEST_PATH, objectIn, staysInside } from '../../../sync-server/src/api'
+import { byOf, type Done, keepDone } from '../activity'
 import { columnRoute } from './space'
 
 const MOST = 1000
@@ -34,4 +35,25 @@ export const spaceArchived = columnRoute(
   wrong,
   archivedMap,
   'that is more archived paths than a space holds',
+  async (context, space, kept) => {
+    const before = new Set(Object.keys(readArchived(space.archived)))
+    const after = new Set(Object.keys(kept as Record<string, number>))
+    const turned = [
+      ...[...after].filter((path) => !before.has(path)).map((path) => ({ path, kind: 'archived' as const })),
+      ...[...before].filter((path) => !after.has(path)).map((path) => ({ path, kind: 'unarchived' as const })),
+    ]
+    if (!turned.length) return
+    const { results } = await context.env.DB.prepare(
+      'select id, path from notes where space_id = ? and deleted = 0 and path in (select value from json_each(?))',
+    )
+      .bind(space.id, JSON.stringify(turned.map((one) => one.path)))
+      .all<{ id: string; path: string }>()
+    const ids = new Map(results.map((row) => [row.path, row.id]))
+    const by = byOf(context.get('who'))
+    const done: Done[] = turned.flatMap(({ path, kind }) => {
+      const note = ids.get(path)
+      return note ? [{ space: space.id, note, kind, by }] : []
+    })
+    await keepDone(context.env, done)
+  },
 )

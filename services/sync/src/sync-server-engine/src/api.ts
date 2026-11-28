@@ -1,3 +1,4 @@
+export { activity } from './activity'
 export { eraseAccount, finishErasing } from './erase'
 export { devices, devicesEnded } from './hub/devices'
 export { hubDoor } from './hub/door'

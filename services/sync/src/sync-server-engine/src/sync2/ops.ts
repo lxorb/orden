@@ -8,6 +8,7 @@ import {
   type ItemMeta,
 } from '@orden/sync-core'
 import { type Env, newId, type Reached } from '../../../sync-server/src/api'
+import { type Done, keepDone } from '../activity'
 import { type Changed, changeTree, type Content, kindOfName, type Reach, reachOf, type Tree } from './tree'
 
 const SAW_EVERYTHING = Number.MAX_SAFE_INTEGER
@@ -66,15 +67,35 @@ export async function applyOps(
   const sizes = await blobSizes(env, space, asker, createdHashes(ops))
   const taken = await takenIds(env, space.id, ops)
   const context: OpContext = { role: space.role, device }
-  return await changeTree(
+  let done: Done[] = []
+  const changed = await changeTree(
     env,
     space.id,
     device,
-    (tree) => ops.map((op) => applied(tree, op, context, sizes, taken)),
+    (tree) => {
+      done = []
+      return ops.map((op) => {
+        const was = tree.entry(op.t === 'create' || op.t === 'mkdir' ? '' : op.id)
+        const name = was?.name
+        const deleted = was?.deleted
+        const result = applied(tree, op, context, sizes, taken)
+        const now = was ? tree.entry(was.id) : undefined
+        if (!now || now.kind === 'folder' || !('ok' in result)) return result
+        if (name !== undefined && now.name !== name && !now.deleted) {
+          done.push({ space: space.id, note: now.id, kind: 'renamed', by: asker, detail: { from: name, to: now.name } })
+        }
+        if (op.t === 'restore' && deleted && !now.deleted) {
+          done.push({ space: space.id, note: now.id, kind: 'restored', by: asker })
+        }
+        return result
+      })
+    },
     ops.map((op) => op.op),
     reachOf(ops),
     maker,
   )
+  if (changed.changed) await keepDone(env, done)
+  return changed
 }
 function applied(
   tree: Tree,

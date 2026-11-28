@@ -47,6 +47,7 @@ import {
   finishErasing,
   sweepAnswers,
   notes,
+  activity,
   rooms,
   devices,
   hubDoor,
@@ -251,6 +252,7 @@ app.route('/v1/mcp', mcpAdmin)
 app.route('/v1/sessions', sessions)
 app.route('/v1/second', second)
 app.route('/v1/account', account)
+app.route('/v1', activity)
 app.route('/v1', notes)
 app.route('/v2/devices', devices)
 app.route('/v2/ai', aiVault)
