@@ -3536,6 +3536,7 @@ dependencies = [
  "orden-agents",
  "orden-ai",
  "orden-base",
+ "orden-secrets",
  "reqwest",
  "rustls",
  "serde",

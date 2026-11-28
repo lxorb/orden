@@ -114,7 +114,8 @@ mod tests {
                 }
             }
         });
-        let line = Line { port, password: "secret-pw-123456".to_owned(), token: None };
+        let line =
+            Line { port, password: "secret-pw-123456".to_owned(), token: None, keys: Vec::new() };
         let stop = Arc::new(AtomicBool::new(false));
         let (told, events) = mpsc::channel();
         let stopped = stop.clone();
@@ -153,7 +154,7 @@ mod tests {
         let mut count = 0;
         follow(
             &stop,
-            || Some(Line { port, password: "pw".to_owned(), token: None }),
+            || Some(Line { port, password: "pw".to_owned(), token: None, keys: Vec::new() }),
             |_| {
                 count += 1;
                 false
@@ -175,6 +176,7 @@ mod tests {
                     port: if asked.get() < 3 { closed } else { port },
                     password: "pw".to_owned(),
                     token: None,
+                    keys: Vec::new(),
                 })
             },
             |event| {

@@ -259,7 +259,8 @@ mod tests {
         let (port, heard) = serve(
             b"HTTP/1.1 200 OK\r\ncontent-length: 40\r\n\r\n{\"id\":\"ses_1\",\"echo\":\"secret-pw-123456\"}",
         );
-        let line = Line { port, password: "secret-pw-123456".to_owned(), token: None };
+        let line =
+            Line { port, password: "secret-pw-123456".to_owned(), token: None, keys: Vec::new() };
         let body = serde_json::json!({ "title": "Notes" });
         let answer = call_on(&line, "PATCH", "/session/ses_1", Some(&body)).expect("answered");
         assert_eq!(answer.status, 200);
@@ -271,7 +272,7 @@ mod tests {
         assert!(asked.ends_with("\r\n\r\n{\"title\":\"Notes\"}"), "{asked}");
         assert!(asked.contains("Authorization: Basic "), "{asked}");
         let (port, heard) = serve(b"HTTP/1.1 204 No Content\r\ncontent-length: 0\r\n\r\n");
-        let line = Line { port, password: "pw".to_owned(), token: None };
+        let line = Line { port, password: "pw".to_owned(), token: None, keys: Vec::new() };
         let answer = call_on(&line, "POST", "/session/ses_1/abort", None).expect("answered");
         assert_eq!(answer, Answer { status: 204, body: Value::Null });
         let asked = String::from_utf8(heard.join().expect("heard")).expect("utf8");
@@ -286,8 +287,12 @@ mod tests {
         let mut answer = b"HTTP/1.1 200 OK\r\n\r\n".to_vec();
         answer.extend_from_slice(config);
         let (port, _heard) = serve(Box::leak(answer.into_boxed_slice()));
-        let line =
-            Line { port, password: "pw-1".to_owned(), token: Some("tok-abcdef123456".to_owned()) };
+        let line = Line {
+            port,
+            password: "pw-1".to_owned(),
+            token: Some("tok-abcdef123456".to_owned()),
+            keys: vec!["sk-config".to_owned()],
+        };
         let said = call_on(&line, "GET", "/config", None).expect("answered").body;
         let text = said.to_string();
         for secret in ["tok-abcdef123456", "sk-web", "sk-config"] {

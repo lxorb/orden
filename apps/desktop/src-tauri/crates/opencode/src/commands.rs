@@ -11,10 +11,10 @@ use tauri::{AppHandle, Emitter as _, Manager as _};
 
 use crate::engine::{self, Asked, Engines, Failure, Heard, Kind};
 use crate::env::{Dirs, Launch};
-use crate::feed;
 use crate::host::{self, Status};
 use crate::preset::{Orden, Preset};
 use crate::proxy::{self, Answer};
+use crate::{feed, keys};
 use orden_ai::ai_agent::Builtin;
 
 const BINARY_VAR: &str = "ORDEN_OPENCODE_BIN";
@@ -62,7 +62,7 @@ fn launch(app: &AppHandle, config: Value, preset: Preset) -> Result<Launch, Fail
         binary: binary(app)?,
         dirs: Dirs { root: root(app)? },
         config,
-        auth: None,
+        auth: keys::auth(app)?,
         orden: Some(orden),
         wrapper: wrapper(),
     })
@@ -259,6 +259,30 @@ pub fn opencode_events_stop(webview: tauri::Webview) -> Result<(), String> {
     orden_base::labels::from_the_app(&webview)?;
     feed::stop(webview.label());
     Ok(())
+}
+#[tauri::command(async)]
+pub fn opencode_key_set(
+    webview: tauri::Webview,
+    app: AppHandle,
+    provider: String,
+    key: String,
+) -> Result<(), Failure> {
+    orden_base::labels::from_the_app(&webview)?;
+    Ok(keys::set(&app, &provider, &key)?)
+}
+#[tauri::command(async)]
+pub fn opencode_key_remove(
+    webview: tauri::Webview,
+    app: AppHandle,
+    provider: String,
+) -> Result<(), Failure> {
+    orden_base::labels::from_the_app(&webview)?;
+    Ok(keys::remove(&app, &provider)?)
+}
+#[tauri::command(async)]
+pub fn opencode_keys(webview: tauri::Webview, app: AppHandle) -> Result<Vec<String>, Failure> {
+    orden_base::labels::from_the_app(&webview)?;
+    Ok(keys::providers(&app)?)
 }
 #[cfg(test)]
 mod tests {

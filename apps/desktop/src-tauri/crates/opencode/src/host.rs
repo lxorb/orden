@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::env::{env_of, real_shell, Launch, MCP_TOKEN_VAR};
-use crate::{http, shell};
+use crate::{http, keys, shell};
 
 const READY_WITHIN: Duration = Duration::from_secs(30);
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -26,6 +26,7 @@ pub(crate) struct Line {
     pub(crate) port: u16,
     pub(crate) password: String,
     pub(crate) token: Option<String>,
+    pub(crate) keys: Vec<String>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -49,6 +50,9 @@ impl Line {
         let mut text = text.replace(&self.password, "");
         if let Some(token) = self.token.as_deref().filter(|one| !one.is_empty()) {
             text = text.replace(token, "");
+        }
+        for key in &self.keys {
+            text = text.replace(key.as_str(), "");
         }
         text
     }
@@ -83,7 +87,7 @@ impl Running {
             Some(orden) => Some(ai_agent::lend_engine(orden.grant.clone(), orden.preset.mode())?),
             None => None,
         };
-        let line = Line { port, password, token };
+        let line = Line { port, password, token, keys: keys::secrets_in(launch.auth.as_ref()) };
         let mut command = Command::new(&launch.binary);
         command
             .args(["serve", "--hostname", "127.0.0.1", "--port", &line.port.to_string()])

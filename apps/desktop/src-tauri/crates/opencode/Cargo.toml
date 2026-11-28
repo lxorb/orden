@@ -13,6 +13,7 @@ workspace = true
 orden-agents = { path = "../agents" }
 orden-ai = { path = "../ai" }
 orden-base = { path = "../base" }
+orden-secrets = { path = "../secrets" }
 tauri.workspace = true
 serde.workspace = true
 serde_json.workspace = true
