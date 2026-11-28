@@ -4,11 +4,12 @@
   import Link from 'lucide/dist/esm/icons/link.mjs'
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import UserRound from 'lucide/dist/esm/icons/user-round.mjs'
-  import { settingsWindow, workspaceView } from '@orden/contracts'
+  import { settingsWindow, syncStore, workspaceView } from '@orden/contracts'
   import { account, type GivenRole, type MemberRole } from '../../accounts/src/api'
   import { MemberRows, ROLES } from '../../accounts-ui/src/api'
   import { spaceHolding } from '../../platform/src/api'
-  import { canShareItem, share, syncedIds } from '../../sharing/src/api'
+  import { canShareItem, share, shareThisFile, syncedIds } from '../../sharing/src/api'
+  import { nameOf, shownName } from '../../platform/src/api'
   import { Copied, Select } from '../../ui-controls/src/api'
   import Icon from './Icon.svelte'
 
@@ -17,6 +18,13 @@
   const synced = $derived(syncedIds(path) !== null)
   const may = $derived(canShareItem(path))
   const link = $derived(share.who?.link ?? null)
+  const subnotes = $derived(share.who?.subnotes ?? 0)
+  const inherited = $derived(share.who?.inherited ?? [])
+  const ROLE_WORDS: Record<string, string> = { read: 'Can view', write: 'Can edit' }
+  function openVia(id: string) {
+    const at = syncStore()?.pathOf(id)
+    if (at) void shareThisFile(at)
+  }
   const anyone = $derived(link?.mode === 'open')
   const said = new Copied()
   $effect(() => () => said.stop())
@@ -89,6 +97,25 @@
     </form>
   {/if}
   <MemberRows store={share} manages={may} />
+  {#each inherited as one (one.via.id)}
+    <div class="via">
+      <button class="via-head" type="button" onclick={() => openVia(one.via.id)}>
+        via {shownName(nameOf(one.via.path))}
+      </button>
+      {#each one.members as person (person.email ?? person.guest ?? person.name)}
+        <div class="via-person">
+          <span class="via-name">{person.name ?? person.email ?? ''}</span>
+          <span class="via-role">{ROLE_WORDS[person.role] ?? ''}</span>
+        </div>
+      {/each}
+      {#if one.link?.mode === 'open'}
+        <div class="via-person">
+          <span class="via-name">Anyone with the link</span>
+          <span class="via-role">{ROLE_WORDS[one.link.role] ?? ''}</span>
+        </div>
+      {/if}
+    </div>
+  {/each}
   {#if may}
     <p class="label">General access</p>
     <div class="access">
@@ -117,10 +144,58 @@
         <Icon icon={Link} />{said.what ? 'Link copied' : 'Copy link'}
       </button>
     </div>
+    {#if subnotes > 0}
+      <p class="subnotes">Includes {subnotes} {subnotes === 1 ? 'subnote' : 'subnotes'}</p>
+    {/if}
   {/if}
 {/if}
 
 <style>
+  .via {
+    display: flex;
+    flex-direction: column;
+    margin-top: var(--space-2);
+  }
+  .via-head {
+    align-self: flex-start;
+    padding: 2px 0;
+    border: none;
+    background: none;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+    cursor: default;
+  }
+  @media (hover: hover) {
+    .via-head:hover {
+      color: var(--accent);
+    }
+  }
+  .via-person {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    gap: var(--space-2);
+    font-size: var(--text-row);
+  }
+  .via-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-strong);
+  }
+  .via-role,
+  .subnotes {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .subnotes {
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-xs);
+  }
   .empty {
     display: flex;
     flex-direction: column;

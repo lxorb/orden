@@ -11,9 +11,19 @@ import {
   type SpaceRole,
   account,
 } from '../../accounts/src/api'
-import { message } from '../../ui-kit/src/api'
+import { message, prompt } from '../../ui-kit/src/api'
 import { rooms } from '../../collab/src/api'
-import { samePath, forget, keepJson, Shared, spaceHolding, within } from '../../platform/src/api'
+import {
+  samePath,
+  forget,
+  joinPath,
+  keepJson,
+  nameOf,
+  Shared,
+  shownName,
+  spaceHolding,
+  within,
+} from '../../platform/src/api'
 import { type Origin, originOf, trustsHtml } from './trust'
 import type { NoteDoc } from '../../documents/src/api'
 import { keeping } from '../../file-ops/src/api'
@@ -481,6 +491,44 @@ export function managesSpace(root: string): boolean {
 }
 export function canShare(space: WorkspaceSpace): boolean {
   return !!account.user && !!remoteIdFor(space.root) && managesSpace(space.root)
+}
+function sharedRootsAt(path: string): { root: string; id: string; space: string }[] {
+  const holder = spaceHolding(workspaceView().spaces, path)
+  const space = holder ? remoteIdFor(holder.root) : null
+  const items = holder ? (remoteOf(holder.root)?.sharedItems ?? []) : []
+  if (!space) return []
+  return items.flatMap((id) => {
+    const at = syncStore()?.pathOf(id)
+    return at ? [{ root: at, id, space }] : []
+  })
+}
+export async function mayLeaveShared(paths: readonly string[], intoFolder: string): Promise<boolean> {
+  const { coveringRoots } = await import('./subtree')
+  for (const path of paths) {
+    const roots = sharedRootsAt(path)
+    const before = coveringRoots(
+      path,
+      roots.map((one) => one.root),
+    )
+    if (!before.length) continue
+    const after = coveringRoots(joinPath(intoFolder, nameOf(path)), before)
+    const lost = roots.find((one) => before.includes(one.root) && !after.includes(one.root) && one.root !== path)
+    if (!lost) continue
+    const token = account.accountToken
+    const people = token
+      ? await api
+          .sharing(token, lost.space, lost.id)
+          .then((who) => who.members.length + (who.link?.mode === 'open' ? 1 : 0))
+          .catch(() => 0)
+      : 0
+    const name = shownName(nameOf(lost.root))
+    return prompt.confirm({
+      title: `Move out of the shared ${name}?`,
+      ...(people ? { detail: `${people} ${people === 1 ? 'person loses' : 'people lose'} access.` } : {}),
+      confirmLabel: 'Move out',
+    })
+  }
+  return true
 }
 class ShareAsk {
   path = $state<string | null>(null)

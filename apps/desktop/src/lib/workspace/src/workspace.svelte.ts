@@ -1,3 +1,4 @@
+import { mayLeaveShared } from '../../sharing/src/api'
 import { untrack } from 'svelte'
 import { noteId } from '../../modes/src/api'
 import {
@@ -2053,6 +2054,7 @@ class Workspace {
     const target = joinPath(intoFolder, name)
     if (samePath(target, from) || within(from, intoFolder) !== null) return
     if (!(await this.writableAt(from, intoFolder))) return
+    if (!(await mayLeaveShared([from], intoFolder))) return
     const leaving = spaceHolding(this.spaces, from)
     const away =
       leaving && within(leaving.root, intoFolder) === null
@@ -2538,6 +2540,10 @@ class Workspace {
         (await this.writableAt(intoFolder)) &&
         (await this.asksOwnCopy(outermost(paths).map((one) => nameOf(one))))
       if (copying) await this.copyMany(paths, intoFolder)
+      this.clearSelection()
+      return false
+    }
+    if (!undoing && !(await mayLeaveShared(paths, intoFolder))) {
       this.clearSelection()
       return false
     }

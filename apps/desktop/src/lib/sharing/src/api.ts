@@ -12,6 +12,7 @@ export {
   isSharedItem,
   isWebNote,
   managesSpace,
+  mayLeaveShared,
   mayCarryBetween,
   members,
   othersIn,

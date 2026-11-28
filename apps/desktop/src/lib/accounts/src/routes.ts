@@ -81,6 +81,13 @@ export interface Sharing {
   requests: JoinRequest[]
   link: ShareLink | null
   seats?: Seats | null
+  subnotes?: number
+  inherited?: InheritedShare[]
+}
+export interface InheritedShare {
+  via: { id: string; path: string }
+  members: Member[]
+  link: Pick<ShareLink, 'role' | 'mode'> | null
 }
 export interface Seats {
   used: number
