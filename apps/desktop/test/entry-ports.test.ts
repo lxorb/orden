@@ -73,7 +73,7 @@ const PAGES = readdirSync(APP)
       join(APP, one[1] ?? ''),
     ),
   ])
-const ENTRIES: [string, string[]][] = [...PAGES, ['site', [join(APP, 'src', 'site', 'site.ts')]]]
+const ENTRIES: [string, string[]][] = PAGES
 describe('the ports an entry needs', () => {
   test('every page the app builds is read', () => {
     expect(PAGES.map(([page]) => page)).toEqual(

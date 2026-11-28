@@ -84,7 +84,6 @@ describe('writing one down', () => {
   })
 })
 const SOURCE = fileURLToPath(new URL('../../..', import.meta.url))
-const LEFT = ['site/site.ts']
 function sourceFiles(directory: string, found: string[] = []): string[] {
   for (const name of readdirSync(directory)) {
     const path = join(directory, name)
@@ -103,8 +102,8 @@ function writesItself(): string[] {
     .sort()
 }
 describe('who writes to storage', () => {
-  test('is this module, and the few files still waiting on another pass', () => {
-    expect(writesItself()).toEqual(LEFT)
+  test('is this module alone', () => {
+    expect(writesItself()).toEqual([])
   })
 })
 const readsItself = (): string[] =>
@@ -114,8 +113,8 @@ const readsItself = (): string[] =>
     .map((path) => path.slice(SOURCE.length).replace(/\\/g, '/'))
     .sort()
 describe('who reads storage', () => {
-  test('is this module, and the site script for the reason above', () => {
-    expect(readsItself()).toEqual(LEFT)
+  test('is this module alone', () => {
+    expect(readsItself()).toEqual([])
   })
 })
 describe('the checks', () => {
