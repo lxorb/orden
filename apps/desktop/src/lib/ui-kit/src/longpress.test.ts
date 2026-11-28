@@ -63,6 +63,20 @@ describe('a finger held still', () => {
     vi.advanceTimersByTime(1)
     expect(shown).toBe(1)
   })
+  test('and names what was pressed and what listened, so one listener for many rows can tell which row it was', () => {
+    const row = { id: 'row' }
+    let named: unknown = null
+    let heard: unknown = null
+    const action = longPress(host as unknown as HTMLElement, (event) => {
+      named = event.target
+      heard = event.currentTarget
+    })
+    touch('touchstart', { ...(at(100, 100) as object), target: row })
+    vi.advanceTimersByTime(500)
+    action.destroy()
+    expect(named).toBe(row)
+    expect(heard).toBe(host)
+  })
   test('and lifting before that asks for nothing', () => {
     touch('touchstart', at(100, 100))
     vi.advanceTimersByTime(300)

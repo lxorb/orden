@@ -26,6 +26,18 @@ APP = "window.ordenApp"
 ROWS = "() => [...document.querySelectorAll('[data-chat-pane=list] .orden-row .orden-row-name, [data-chat-pane=list] .orden-row .name')].map((one) => one.textContent.trim())"
 LISTED = f"() => {APP}.chats.list.filter((one) => one.space === {APP}.nav.space).map((one) => one.name)"
 BODIES = "() => [...document.querySelectorAll('[data-chat-pane=chat] .message .body')].map((one) => one.textContent.trim())"
+MENU = "() => [...document.querySelectorAll('[data-sheet-menu] button')].map((one) => one.textContent.trim())"
+HOLD = """(words) => {
+  const body = [...document.querySelectorAll('[data-chat-pane=chat] .message .body')].find((one) => one.textContent.includes(words))
+  const box = body.getBoundingClientRect()
+  const at = new Touch({ identifier: 1, target: body, clientX: box.left + 24, clientY: box.top + 8 })
+  body.dispatchEvent(new TouchEvent('touchstart', { touches: [at], changedTouches: [at], bubbles: true }))
+  window.__held = [body, at]
+}"""
+LIFT = """() => {
+  const [body, at] = window.__held
+  body.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [at], bubbles: true, cancelable: true }))
+}"""
 COUNT = 0
 def post(body: str) -> dict[str, Any]:
     global COUNT  # noqa: PLW0603 - ids of this run
@@ -56,6 +68,15 @@ def phone(browser: Browser, token: str) -> tuple[BrowserContext, Page]:
 def said_in(worker: harness.Worker, token: str, chat: str) -> list[str]:
     page = worker.request(f"/v2/chats/{chat}/state", token)
     return [one["body"] for one in page.get("messages", [])]
+def pinned_in(worker: harness.Worker, token: str, chat: str) -> list[str]:
+    page = worker.request(f"/v2/chats/{chat}/state", token)
+    return [one["body"] for one in page.get("messages", []) if one.get("pinned")]
+def hold(page: Page, words: str) -> list[str]:
+    page.evaluate(HOLD, words)
+    rows = wait(page, MENU, f"the menu of the message held ({words!r})", patience=5) or []
+    page.evaluate(LIFT)
+    page.wait_for_timeout(300)
+    return rows
 def main() -> int:
     worker = harness.Worker(DRIVE)
     with DRIVE.session() as browser:
@@ -120,6 +141,25 @@ def main() -> int:
         worker.request(f"/v2/chats/{chats['Team talk']}/events", tokens[MEMBER], {"events": [post("Reading it now")]})
         wait(page, f"() => ({BODIES})().includes('Reading it now')", "Lucile's live message")
         DRIVE.shot(page, "chat")
+        rows = hold(page, "Reading it now")
+        if not {"Reply", "Copy", "Pin"} <= set(rows):
+            wrong(f"holding a message offered {rows}")
+        DRIVE.shot(page, "held")
+        page.go_back()
+        wait(page, "() => !document.querySelector('[data-sheet-menu]')", "Back to close the message's menu")
+        if page.evaluate("() => document.querySelector('[data-chat-app]')?.dataset.chatApp") != "chat":
+            wrong("Back left the chat while its message menu was open")
+        if "Pin" in hold(page, "Reading it now"):
+            page.locator("[data-sheet-menu] button", has_text="Pin").tap()
+        wait(page, "() => !document.querySelector('[data-sheet-menu]')", "the menu to close once a row is chosen")
+        until = time.monotonic() + LIVE
+        while time.monotonic() < until and pinned_in(worker, tokens[MEMBER], chats["Team talk"]) != ["Reading it now"]:
+            time.sleep(0.3)
+        pinned = pinned_in(worker, tokens[MEMBER], chats["Team talk"])
+        if pinned != ["Reading it now"]:
+            wrong(f"Pin from the held message's menu pinned {pinned}")
+        else:
+            say("holding a message opens its menu, Back closes it, and Pin from it pins")
         context.set_offline(True)
         page.wait_for_timeout(300)
         if "The draft is up" not in page.evaluate(BODIES):
@@ -151,5 +191,7 @@ def main() -> int:
             wrong(f"a push link opened {state}")
         wait(page, "() => document.querySelector('[data-chat-app]')?.dataset.chatApp === 'chat'", "the linked chat to open")
         context.close()
-    return DRIVE.verdict("Orden Chat lists a space's chats, opens one, sends and hears live, and sends what was written offline once")
+    return DRIVE.verdict(
+        "Orden Chat lists a space's chats, opens one, sends and hears live, opens a held message's menu, and sends what was written offline once"
+    )
 sys.exit(main())

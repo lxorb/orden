@@ -24,18 +24,20 @@ export function longPress(node: HTMLElement, show: (event: MouseEvent) => void) 
     startX = touch.clientX
     startY = touch.clientY
     fired = false
+    const pressed = event.target
     timer = setTimeout(() => {
       timer = undefined
       fired = true
       node.dispatchEvent(new CustomEvent('longpress', { bubbles: true }))
-      show(
-        new MouseEvent('contextmenu', {
-          clientX: startX,
-          clientY: startY,
-          bubbles: true,
-          cancelable: true,
-        }),
-      )
+      const held = new MouseEvent('contextmenu', {
+        clientX: startX,
+        clientY: startY,
+        bubbles: true,
+        cancelable: true,
+      })
+      Object.defineProperty(held, 'target', { value: pressed })
+      Object.defineProperty(held, 'currentTarget', { value: node })
+      show(held)
     }, HOLD)
   }
   const onMove = (event: TouchEvent) => {
