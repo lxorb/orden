@@ -1,4 +1,5 @@
 import type { RemoteSpace } from '../../accounts/src/api'
+import { samePath } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
 export async function adoptKept(root: string, remote: RemoteSpace, who: string): Promise<void> {
@@ -11,5 +12,5 @@ export async function adoptKept(root: string, remote: RemoteSpace, who: string):
     workspace.arranged.adopt(root, remote.arranged, who, read),
     workspace.archive.adopt(root, remote.archived, who, read),
   ])
-  if (!read && root === workspace.activeSpace?.root) await workspace.settleOrder(true)
+  if (!read && samePath(root, workspace.activeSpace?.root)) await workspace.settleOrder(true)
 }
