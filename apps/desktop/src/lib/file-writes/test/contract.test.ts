@@ -5,7 +5,12 @@ import { describe, expect, test, vi } from 'vitest'
 const disk = vi.hoisted(() => new Map<string, string>())
 const told = vi.hoisted(() => [] as string[])
 const asked = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
+const ears = vi.hoisted(() => new Set<(path: string) => void>())
 vi.mock('../../platform/src/api', () => ({
+  hearNoteWrites: (ear: (path: string) => void) => {
+    ears.add(ear)
+    return () => ears.delete(ear)
+  },
   onDisk: (path: string) => Promise.resolve(disk.has(path)),
   invoke: (command: string, args: Record<string, unknown>) => {
     asked.push({ command, args })
@@ -57,6 +62,32 @@ test('only this module writes a file by save_asset, write_bytes or write_highlig
     .filter((path) => !writers.some((one) => path.startsWith(one)))
     .filter((path) => /['"`](save_asset|write_bytes|write_highlights)['"`]/.test(readFileSync(join(lib, path), 'utf8')))
   expect(found).toEqual([])
+})
+test('a note written anywhere outside the open editor is written in its turn, so sync hears it', () => {
+  const lib = join(import.meta.dirname, '../..')
+  const writers = [
+    'platform/src/note-files.ts',
+    'documents/src/in-turn.ts',
+    'workspace/src/saving.svelte.ts',
+    'web-backend/src/',
+    'sync-client/src/',
+    'demo/src/',
+  ]
+  const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
+    .map((path) => path.split('\\').join('/'))
+    .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))
+    .filter((path) => !writers.some((one) => path.startsWith(one)))
+    .filter((path) => /invoke(<[^>]*>)?\(\s*['"`]write_note['"`]/.test(readFileSync(join(lib, path), 'utf8')))
+  expect(found).toEqual([])
+})
+describe('a note written by the app in its turn', () => {
+  test('is told to sync as changed while sync listens, and to nobody after', async () => {
+    const stop = listening()
+    for (const ear of ears) ear('/s/Plan.md')
+    stop()
+    expect(ears.size).toBe(0)
+    expect(told.splice(0)).toEqual(['changed /s/Plan.md'])
+  })
 })
 describe('writing a file', () => {
   test('tells the index, the ear that listens and sync, a new file as made', async () => {

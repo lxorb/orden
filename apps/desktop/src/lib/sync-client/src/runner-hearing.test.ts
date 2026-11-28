@@ -12,6 +12,7 @@ function engineHearing() {
     core: { spaces: new Map(), world: { disk: { read: () => Promise.resolve(null) } } },
     waiting: () => false,
     entryAt: () => null,
+    placed: (path: string) => (path.startsWith('/s/') ? { path: path.slice(3) } : null),
     created: (path: string, folder: boolean, text?: string) => {
       told.push(`created ${path} ${String(folder)} ${String(text)}`)
       return Promise.resolve('id')
@@ -56,6 +57,13 @@ describe('every file the app writes in a space (#2301)', () => {
     const { told, hearing, done } = engineHearing()
     await hearing()?.changed?.('/s/assets/minutes.pdf')
     expect(told).toEqual(['foreign /s/assets/minutes.pdf'])
+    done()
+  })
+  test('a note written outside the open editor reaches the engine as changed, one outside every space is let be (#2620)', async () => {
+    const { told, hearing, done } = engineHearing()
+    await hearing()?.changed?.('/s/Tasks.md')
+    await hearing()?.changed?.('/settings/snippets.json')
+    expect(told).toEqual(['foreign /s/Tasks.md'])
     done()
   })
   test('one told to a window without the engine is passed to the window that has it', async () => {

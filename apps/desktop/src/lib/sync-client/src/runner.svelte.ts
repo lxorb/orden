@@ -1320,6 +1320,7 @@ class Runner {
       if (this.owedTo) this.owed.add({ kind: 'changed', path })
       return
     }
+    if (!engine.placed(path)) return
     await engine.foreign(path).catch((error: unknown) => {
       log('error', `sync: changed ${path} - ${String(error)}`)
     })

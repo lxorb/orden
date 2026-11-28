@@ -201,7 +201,7 @@ async function cameOver(action: Extract<FileAction, { kind: 'delete' }>, restore
 }
 async function writeBeside(path: string, content: string): Promise<string> {
   const at = await freeBeside(path)
-  await invoke('write_note', { path: at, content })
+  await writeInTurn(at, content)
   return at
 }
 async function freeBeside(path: string): Promise<string> {

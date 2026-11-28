@@ -1,4 +1,4 @@
-import { SAVE_AT_MOST, SAVE_DELAY, invoke, afterQuiet, type Later } from '../../platform/src/api'
+import { SAVE_AT_MOST, SAVE_DELAY, afterQuiet, type Later, writeInTurn } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { owes, writing } from '../../parting/src/api'
 import { canWriteAt } from '../../sharing/src/api'
@@ -58,7 +58,7 @@ async function writeFile(kept: Kept, home: string | null, icon: string | null): 
   if (content === text) return
   kept.wrote(content)
   links.noteSaved(kept.path, content)
-  await invoke('write_note', { path: kept.path, content }).catch(() => undefined)
+  await writeInTurn(kept.path, content).catch(() => undefined)
 }
 function shortcutFor(kept: Kept, text: string, home: string | null, icon: string | null): string {
   const said = readWebFile(kept.path, text)

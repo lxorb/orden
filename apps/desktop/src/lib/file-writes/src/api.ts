@@ -1,5 +1,5 @@
 import { links } from '../../link-index/src/api'
-import { onDisk, invoke, oneWriteAt, writeInTurn, writeTaking } from '../../platform/src/api'
+import { hearNoteWrites, onDisk, invoke, oneWriteAt, writeInTurn, writeTaking } from '../../platform/src/api'
 import { wroteHere } from '../../documents/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 
@@ -12,7 +12,9 @@ export interface Hearing {
 let hearing: Hearing | null = null
 export function hearWrites(one: Hearing): () => void {
   hearing = one
+  const deaf = hearNoteWrites((path) => void one.changed?.(path))
   return () => {
+    deaf()
     if (hearing === one) hearing = null
   }
 }
