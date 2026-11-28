@@ -8,7 +8,9 @@ use std::thread::ThreadId;
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
-use tauri_runtime::webview::{PageLoadEvent, UriSchemeProtocolHandler};
+use tauri_runtime::webview::{
+    OnWebContentProcessTerminateHandler, PageLoadEvent, UriSchemeProtocolHandler,
+};
 use tauri_runtime::window::{WindowEvent, WindowId};
 use tauri_runtime::{Error, Result};
 
@@ -37,6 +39,7 @@ pub(crate) struct WebviewState {
     pub protocols: HashMap<String, Box<UriSchemeProtocolHandler>>,
     pub posted: Mutex<Option<Posted>>,
     pub page_load: Mutex<Option<PageLoad>>,
+    pub ended: Mutex<Option<Box<OnWebContentProcessTerminateHandler>>>,
 }
 
 pub(crate) struct WindowState {
@@ -121,7 +124,7 @@ fn write_frame(writer: &mut dyn Write, message: &ToShell, body: &[u8]) -> Result
     writer.write_all(&frame).and_then(|()| writer.flush()).map_err(|_| Error::FailedToSendMessage)
 }
 
-fn greeted(ends: &mut Ends, identifier: String, transport: Transport) -> Result<()> {
+fn greeted(ends: &mut Ends, identifier: String, transport: Transport) -> Result<Option<u32>> {
     let hello = ToShell::Hello {
         protocol: PROTOCOL,
         identifier,
@@ -133,8 +136,8 @@ fn greeted(ends: &mut Ends, identifier: String, transport: Transport) -> Result<
         refused(format!("the shell left before it answered the hello: {error}"))
     })?;
     match serde_json::from_slice::<FromShell>(&head) {
-        Ok(FromShell::Welcome { protocol }) if protocol == PROTOCOL => Ok(()),
-        Ok(FromShell::Welcome { protocol }) => Err(refused(format!(
+        Ok(FromShell::Welcome { protocol, pid }) if protocol == PROTOCOL => Ok(pid),
+        Ok(FromShell::Welcome { protocol, .. }) => Err(refused(format!(
             "the shell speaks protocol {protocol} and this core speaks {PROTOCOL}"
         ))),
         _ => Err(refused("the shell did not answer the hello with a welcome".to_owned())),
@@ -146,8 +149,8 @@ impl Context {
         mut ends: Ends,
         identifier: String,
         transport: Transport,
-    ) -> Result<(Self, Receiver<Message>)> {
-        greeted(&mut ends, identifier, transport)?;
+    ) -> Result<(Self, Receiver<Message>, Option<u32>)> {
+        let pid = greeted(&mut ends, identifier, transport)?;
         let (mut reader, writer) = ends;
         let (tx, rx) = channel();
         let context = Self(Arc::new(Inner {
@@ -187,7 +190,7 @@ impl Context {
                 let _ = reading.0.tx.send(Message::Closed);
             })
             .map_err(|error| refused(error.to_string()))?;
-        Ok((context, rx))
+        Ok((context, rx, pid))
     }
 
     pub(crate) fn next_id(&self) -> u32 {

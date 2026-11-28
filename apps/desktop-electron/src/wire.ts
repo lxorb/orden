@@ -1,7 +1,8 @@
-export const PROTOCOL = 1
+export const PROTOCOL = 2
 export const SCHEMES = ['tauri', 'ipc', 'asset'] as const
 export const TO_CORE = '-to-core'
 export const TO_SHELL = '-to-shell'
+export const PIPE_ENV = 'ORDEN_ELECTRON_PIPE'
 export type Pair = [string, string]
 interface WindowOptions {
   title?: string
@@ -154,6 +155,7 @@ export type ToShell =
   | { op: 'version'; id: number }
   | { op: 'theme'; theme: string | null }
   | { op: 'exit'; code: number }
+  | { op: 'relaunch'; args: string[] }
 export type WindowChange =
   | { kind: 'close' }
   | { kind: 'closed' }
@@ -162,13 +164,15 @@ export type WindowChange =
   | { kind: 'resize'; width: number; height: number }
   | { kind: 'move'; x: number; y: number }
 export type FromShell =
-  | { op: 'welcome'; protocol: number }
+  | { op: 'welcome'; protocol: number; pid: number }
   | { op: 'reply'; id: number; value: unknown }
   | { op: 'request'; request: number; webview: number | null; url: string; method: string; headers: Pair[] }
   | { op: 'post'; webview: number | null; url: string }
   | { op: 'page'; webview: number; url: string; event: 'started' | 'finished' }
   | { op: 'window'; window: number; event: WindowChange }
   | { op: 'opened'; urls: string[] }
+  | { op: 'launched'; argv: string[]; cwd: string }
+  | { op: 'gone'; webview: number; reason: string; code: number | null }
 export interface Frame {
   head: ToShell
   body: Buffer

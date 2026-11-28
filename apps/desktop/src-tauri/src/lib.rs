@@ -8,6 +8,13 @@ mod engine;
 #[path = "engine_electron.rs"]
 mod engine;
 #[cfg(desktop)]
+#[cfg_attr(
+    feature = "electron",
+    allow(
+        dead_code,
+        reason = "the Electron shell holds the one-instance lock and hands later launches over"
+    )
+)]
 mod handover;
 #[cfg(desktop)]
 mod hotkeys;
@@ -477,7 +484,7 @@ pub fn run_on(builder: tauri::Builder<Engine>) {
         allow(unused_mut, reason = "a phone has no window in the config to take out of it")
     )]
     let mut context = tauri::generate_context!();
-    #[cfg(desktop)]
+    #[cfg(all(desktop, not(feature = "electron")))]
     if handover::handed_over(&context.config().identifier) {
         return;
     }
@@ -487,12 +494,15 @@ pub fn run_on(builder: tauri::Builder<Engine>) {
     #[cfg(not(feature = "electron"))]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    #[cfg(all(desktop, not(feature = "electron")))]
     let builder = builder
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_single_instance::init(launch::second_launch_heard))
-        .manage(launch::Pending::default())
-        .manage(launch::restart_env());
+        .plugin(tauri_plugin_single_instance::init(launch::second_launch_heard));
+    #[cfg(all(desktop, feature = "electron"))]
+    let builder = builder.plugin(engine::process());
+    #[cfg(desktop)]
+    let builder = builder.manage(launch::Pending::default()).manage(launch::restart_env());
     #[cfg(desktop)]
     let builder = lifecycle::managed(builder);
     #[cfg(desktop)]
@@ -649,7 +659,9 @@ fn engine_started(handle: &tauri::AppHandle<Engine>) {
 }
 #[cfg(desktop)]
 fn first_of_all(handle: &tauri::AppHandle) {
-    orden_crashes::crashes::start(handle);
+    orden_crashes::crashes::start(handle, engine::NAME);
+    #[cfg(feature = "electron")]
+    engine::shell_heard(handle);
     trace::mark("crash reports");
     orden_ai::mcp::home::name(orden_ai::mcp::home::Named {
         identifier: env!("ORDEN_IDENTIFIER"),

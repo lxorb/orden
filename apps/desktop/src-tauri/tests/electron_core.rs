@@ -116,12 +116,13 @@ fn without_a_shell_the_core_says_so_and_leaves() {
 }
 
 #[test]
-fn a_shell_is_greeted_a_command_answers_and_no_update_is_looked_for() {
+fn a_shell_is_greeted_a_command_answers_no_update_is_looked_for_and_a_restart_is_the_shell_s() {
     let home = tempfile::tempdir().expect("a home");
     let at = home.path().join("shell.sock");
     let listener = UnixListener::bind(&at).expect("a socket");
     let mut running = core(home.path())
-        .arg(format!("--orden-electron-pipe={}", at.display()))
+        .env(PIPE_ENV, &at)
+        .args(["--kept", "orden://open?path=Idea.md"])
         .spawn()
         .expect("the core");
     let (mut stream, _) = listener.accept().expect("the core's call");
@@ -130,7 +131,7 @@ fn a_shell_is_greeted_a_command_answers_and_no_update_is_looked_for() {
         panic!("the first message was {hello:?}");
     };
     assert_eq!((protocol, transport), (PROTOCOL, Transport::PostMessage));
-    write(&mut stream, &FromShell::Welcome { protocol: PROTOCOL }, &[]);
+    write(&mut stream, &FromShell::Welcome { protocol: PROTOCOL, pid: Some(1) }, &[]);
     let (webview, key) = until(&mut stream, |message| match message {
         ToShell::WebviewCreate { webview, label, scripts, .. } if label == "main" => {
             let key = scripts.iter().find_map(|one| {
@@ -148,6 +149,29 @@ fn a_shell_is_greeted_a_command_answers_and_no_update_is_looked_for() {
     assert!(update.contains("runCallback(22,") && update.contains("its own updates"), "{update}");
     let plugin = asked(&mut stream, webview, &key, "plugin:updater|check", 31);
     assert!(plugin.contains("runCallback(32,"), "{plugin}");
+    let restart = json!({
+        "cmd": "plugin:process|restart",
+        "callback": 41,
+        "error": 42,
+        "payload": {},
+        "options": null,
+        "__TAURI_INVOKE_KEY__": key,
+    });
+    write(
+        &mut stream,
+        &FromShell::Post { webview: Some(webview), url: ORIGIN.to_owned() },
+        restart.to_string().as_bytes(),
+    );
+    let args = until(&mut stream, |message| match message {
+        ToShell::Relaunch { args } => Some(args.clone()),
+        _ => None,
+    });
+    assert_eq!(args, ["--kept"]);
+    let code = until(&mut stream, |message| match message {
+        ToShell::Exit { code } => Some(*code),
+        _ => None,
+    });
+    assert_eq!(code, i32::MAX);
     stream.shutdown(std::net::Shutdown::Both).expect("a hang up");
     assert!(running.wait().expect("the core's end").code().is_some());
 }

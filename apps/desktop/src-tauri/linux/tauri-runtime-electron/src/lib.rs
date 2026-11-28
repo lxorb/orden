@@ -1,6 +1,7 @@
 #[macro_use]
 mod absent;
 mod pipe;
+mod shell;
 mod webview;
 mod window;
 pub mod wire;
@@ -12,7 +13,10 @@ use std::sync::{Arc, Mutex};
 
 use tauri_runtime::dpi::{PhysicalPosition, PhysicalSize};
 use tauri_runtime::monitor::Monitor;
-use tauri_runtime::webview::{DetachedWebview, PageLoadEvent, PendingWebview};
+use tauri_runtime::webview::{
+    DetachedWebview, PageLoadEvent, PendingWebview, WebContentProcessTermination,
+    WebContentProcessTerminationReason,
+};
 use tauri_runtime::window::{
     DetachedWindow, DetachedWindowWebview, PendingWindow, RawWindow, WindowEvent, WindowId,
 };
@@ -24,11 +28,12 @@ use tauri_utils::Theme;
 use url::Url;
 
 use pipe::{held, Context, Ends, Message, WebviewState, WindowState};
+pub use shell::Shell;
 pub use webview::ElectronWebviewDispatcher;
 pub use window::{ElectronWindowBuilder, ElectronWindowDispatcher};
 use wire::{
-    FromShell, PageEvent, Point, Screens, Script, ToShell, Transport, WindowCall, WindowChange,
-    INVOKE_SCHEME, PIPE_ENV, SCHEMES,
+    Ended, FromShell, PageEvent, Point, Screens, Script, ToShell, Transport, WindowCall,
+    WindowChange, INVOKE_SCHEME, PIPE_ENV, SCHEMES,
 };
 
 pub(crate) fn create_window<T: UserEvent>(
@@ -104,6 +109,7 @@ pub(crate) fn create_webview<T: UserEvent>(
             protocols: pending.uri_scheme_protocols,
             posted: Mutex::new(posted),
             page_load: Mutex::new(pending.on_page_load_handler),
+            ended: Mutex::new(pending.on_web_content_process_terminate_handler),
         }),
     );
     context.send(
@@ -221,6 +227,7 @@ pub struct Electron {
     ends: Mutex<Option<Ends>>,
     path: Option<String>,
     transport: Transport,
+    shell: Shell,
 }
 
 impl Electron {
@@ -230,6 +237,7 @@ impl Electron {
             ends: Mutex::new(Some((Box::new(reader), Box::new(writer)))),
             path: None,
             transport: Transport::default(),
+            shell: Shell::default(),
         }
     }
 
@@ -242,6 +250,12 @@ impl Electron {
     #[must_use]
     pub fn transport(mut self, transport: Transport) -> Self {
         self.transport = transport;
+        self
+    }
+
+    #[must_use]
+    pub fn shell(mut self, shell: Shell) -> Self {
+        self.shell = shell;
         self
     }
 
@@ -277,13 +291,15 @@ enum Step {
 pub struct ElectronRuntime {
     context: Context,
     rx: Receiver<Message>,
+    shell: Shell,
 }
 
 impl ElectronRuntime {
     fn init(args: RuntimeInitArgs<Electron>) -> Result<Self> {
         let attrs = args.runtime_init_attrs;
-        let (context, rx) = Context::connect(attrs.ends()?, args.identifier, attrs.transport)?;
-        Ok(Self { context, rx })
+        let (context, rx, pid) = Context::connect(attrs.ends()?, args.identifier, attrs.transport)?;
+        attrs.shell.connected(context.clone(), pid);
+        Ok(Self { context, rx, shell: attrs.shell })
     }
 
     fn refuse(&self, request: u64) {
@@ -366,6 +382,26 @@ impl ElectronRuntime {
         let handler = held(&webview.page_load);
         if let Some(handler) = handler.as_ref() {
             handler(address, event);
+        }
+    }
+
+    fn gone(&self, webview: u32, reason: Ended, code: Option<i32>) {
+        let Some(webview) = self.context.webview(webview) else {
+            return;
+        };
+        let reason = match reason {
+            Ended::CleanExit => WebContentProcessTerminationReason::Normal,
+            Ended::AbnormalExit => WebContentProcessTerminationReason::Abnormal,
+            Ended::Killed | Ended::MemoryEviction => WebContentProcessTerminationReason::Killed,
+            Ended::Crashed => WebContentProcessTerminationReason::Crashed,
+            Ended::Oom => WebContentProcessTerminationReason::OutOfMemory,
+            Ended::LaunchFailed => WebContentProcessTerminationReason::LaunchFailed,
+            Ended::IntegrityFailure => WebContentProcessTerminationReason::IntegrityFailure,
+            Ended::Unknown => WebContentProcessTerminationReason::Unknown,
+        };
+        let handler = held(&webview.ended);
+        if let Some(handler) = handler.as_ref() {
+            handler(WebContentProcessTermination { reason, error_code: code, error_string: None });
         }
     }
 
@@ -462,6 +498,10 @@ impl ElectronRuntime {
             Message::Shell(FromShell::Opened { urls }, _) => {
                 let urls = urls.iter().filter_map(|one| Url::parse(one).ok()).collect();
                 callback(RunEvent::Opened { urls });
+            }
+            Message::Shell(FromShell::Launched { argv, cwd }, _) => self.shell.launched(argv, cwd),
+            Message::Shell(FromShell::Gone { webview, reason, code }, _) => {
+                self.gone(webview, reason, code);
             }
             Message::Shell(FromShell::Welcome { .. } | FromShell::Reply { .. }, _) => {}
             Message::Exit(code) => return Self::leaving(Some(code), callback),

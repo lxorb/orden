@@ -2,7 +2,9 @@ import { app, ipcMain, Menu, nativeTheme, protocol } from 'electron'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { Core } from './core'
+import { heardLaunch, launchOf, split } from './launch'
 import { PRIVILEGED, Requests } from './schemes'
 import { cursor, Windows } from './windows'
 import type { Frame } from './wire'
@@ -10,7 +12,10 @@ import type { Frame } from './wire'
 const IDENTIFIER = 'so.orden.Orden.Electron'
 const NAME = 'Orden Electron'
 const SPACES_DIR = 'ORDEN_SPACES_DIR'
+const SCHEME = 'orden'
+const given = split(process.argv, process.defaultApp)
 let code: number | null = null
+let relaunch: string[] | null = null
 const core = new Core({
   identifier: IDENTIFIER,
   heard: (frame) => void heard(frame),
@@ -20,6 +25,11 @@ const core = new Core({
     windows.destroyAll()
   },
   left: (ended) => {
+    if (relaunch) {
+      app.relaunch({ args: [...given.shell, ...relaunch] })
+      app.exit(0)
+      return
+    }
     app.exit(code ?? ended)
   },
 })
@@ -89,6 +99,9 @@ async function heard({ head, body }: Frame): Promise<void> {
     case 'theme':
       nativeTheme.themeSource = head.theme === 'light' || head.theme === 'dark' ? head.theme : 'system'
       return
+    case 'relaunch':
+      relaunch = head.args
+      return
     case 'exit':
       code = head.code
       windows.alone = true
@@ -98,8 +111,16 @@ async function heard({ head, body }: Frame): Promise<void> {
 }
 async function begin(): Promise<void> {
   app.on('window-all-closed', () => undefined)
-  app.on('second-instance', () => {
-    windows.front()
+  app.on('second-instance', (_event, argv, cwd, data) => {
+    core.send({ op: 'launched', ...heardLaunch(data, argv, cwd, process.defaultApp) })
+  })
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    core.send({ op: 'opened', urls: [url] })
+  })
+  app.on('open-file', (event, path) => {
+    event.preventDefault()
+    core.send({ op: 'opened', urls: [pathToFileURL(path).href] })
   })
   app.on('will-quit', (event) => {
     if (!core.running) return
@@ -115,6 +136,7 @@ async function begin(): Promise<void> {
     app.exit(1)
   })
   await app.whenReady()
+  if (app.isPackaged) app.setAsDefaultProtocolClient(SCHEME)
   Menu.setApplicationMenu(
     process.platform === 'darwin'
       ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
@@ -130,10 +152,10 @@ async function begin(): Promise<void> {
     if (typeof message !== 'string' || !frame || frame !== event.sender.mainFrame || webview === undefined) return
     core.send({ op: 'post', webview, url: frame.url }, Buffer.from(message))
   })
-  core.start(program(), { ...process.env, [SPACES_DIR]: spaces() })
+  core.start(program(), given.core, { ...process.env, [SPACES_DIR]: spaces() })
 }
 app.setName(NAME)
 app.setPath('userData', join(app.getPath('appData'), IDENTIFIER, 'shell'))
 protocol.registerSchemesAsPrivileged(PRIVILEGED)
-if (app.requestSingleInstanceLock()) void begin()
+if (app.requestSingleInstanceLock(launchOf(process.argv, process.defaultApp, process.env, process.cwd()))) void begin()
 else app.exit(0)

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { Frames, framed, PROTOCOL, SCHEMES, TO_CORE, TO_SHELL } from '../src/wire'
+import { Frames, framed, PIPE_ENV, PROTOCOL, SCHEMES, TO_CORE, TO_SHELL } from '../src/wire'
 import type { FromShell } from '../src/wire'
 
 vi.mock('electron', () => ({ BrowserWindow: vi.fn(), screen: {} }))
@@ -11,6 +12,11 @@ const RUST = readFileSync(
   'utf8',
 )
 const MAIN = readFileSync(join(import.meta.dirname, '..', 'src', 'main.ts'), 'utf8')
+const WIRE = readFileSync(join(import.meta.dirname, '..', 'src', 'wire.ts'), 'utf8')
+const ELECTRON = readFileSync(
+  join(dirname(createRequire(import.meta.url).resolve('electron/package.json')), 'electron.d.ts'),
+  'utf8',
+)
 function variants(name: string): string[] {
   const body = new RegExp(`pub enum ${name} \\{([\\s\\S]*?)\\n\\}`).exec(RUST)?.[1] ?? ''
   return [...body.matchAll(/^ {4}([A-Z]\w*)/gm)].map(([, variant = '']) => variant)
@@ -28,6 +34,7 @@ describe('the wire the shell speaks', () => {
     )
     expect(RUST).toContain(`pub const TO_CORE: &str = "${TO_CORE}";`)
     expect(RUST).toContain(`pub const TO_SHELL: &str = "${TO_SHELL}";`)
+    expect(RUST).toContain(`pub const PIPE_ENV: &str = "${PIPE_ENV}";`)
   })
   it('answers every window call and every webview call the runtime can make', () => {
     expect(Object.keys(windowCalls).sort()).toEqual(variants('WindowCall').map(camel).sort())
@@ -38,6 +45,23 @@ describe('the wire the shell speaks', () => {
     const ops = variants('ToShell').map(kebab)
     expect(ops).toContain('webview-create')
     for (const op of ops) expect(MAIN, op).toContain(`case '${op}':`)
+  })
+  it('says every message the runtime hears', () => {
+    const ops = variants('FromShell').map(kebab)
+    expect(ops).toContain('launched')
+    for (const op of ops) expect(WIRE, op).toContain(`op: '${op}'`)
+  })
+  it('names every way Electron says a page ended', () => {
+    const details = /interface RenderProcessGoneDetails \{([\s\S]*?)\n {2}\}/.exec(ELECTRON)?.[1] ?? ''
+    const reasons = /reason: \(([^)]*)\)/.exec(details)?.[1] ?? ''
+    const said = [...reasons.matchAll(/'([a-z-]+)'/g)].map(([, reason = '']) => reason)
+    expect(said).toContain('crashed')
+    expect(
+      variants('Ended')
+        .filter((one) => one !== 'Unknown')
+        .map(kebab)
+        .sort(),
+    ).toEqual(said.sort())
   })
 })
 describe('frames', () => {

@@ -258,6 +258,9 @@ export class Windows {
     contents.on('did-finish-load', () => {
       this.#send({ op: 'page', webview: said.webview, url: contents.getURL(), event: 'finished' })
     })
+    contents.on('render-process-gone', (_event, details) => {
+      this.#send({ op: 'gone', webview: said.webview, reason: details.reason, code: details.exitCode })
+    })
     void contents.loadURL(said.url).catch((error: unknown) => {
       console.error('the page did not load', said.url, error)
     })
@@ -281,13 +284,6 @@ export class Windows {
       return [displayed(screen.getDisplayNearestPoint({ x: Math.round(asked.x), y: Math.round(asked.y) }))]
     const held = asked.which === 'window' ? this.#windows.get(asked.window) : undefined
     return [displayed(held ? screen.getDisplayMatching(held.win.getBounds()) : screen.getPrimaryDisplay())]
-  }
-  front(): void {
-    const first = this.#windows.values().next().value
-    if (!first) return
-    if (first.win.isMinimized()) first.win.restore()
-    first.win.show()
-    first.win.focus()
   }
   destroyAll(): void {
     for (const held of [...this.#windows.values()]) {
