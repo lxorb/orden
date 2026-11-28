@@ -31,6 +31,7 @@
     const rest = menu.items.filter((item) => !item?.danger)
     return trim([...rest, DIVIDER, ...danger])
   })
+  const marked = $derived(entries.some((item) => item?.icon))
   function insets(node: HTMLElement) {
     const style = getComputedStyle(node)
     const px = (name: string) => parseFloat(style.getPropertyValue(name)) || 0
@@ -238,6 +239,8 @@
                   <svelte:element this={tag} {...attrs} />
                 {/each}
               </svg>
+            {:else if marked}
+              <span class="mark" aria-hidden="true"></span>
             {/if}
             <span class="orden-row-label">{item.label}</span>
             {#if item.checked}<span class="tick">✓</span>{/if}
