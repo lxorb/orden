@@ -1,31 +1,27 @@
-# Contributor licence agreements
+# Contributor license agreements
 
-Orden uses the Harmony Contributor License Agreements, version 1.0 (4 July 2011), in the licence version. You keep the copyright in what you contribute and grant a licence.
+Orden uses contributor license agreements based on those of the Apache Software Foundation. You keep the copyright in what you contribute and grant a license.
 
 | File | Who signs it |
 | --- | --- |
-| [HA-CLA-I.md](HA-CLA-I.md) | A person contributing in their own name |
-| [HA-CLA-E.md](HA-CLA-E.md) | A company or other legal entity |
+| [ICLA.md](ICLA.md) | A person contributing in their own name |
+| [CCLA.md](CCLA.md) | A company or other legal entity |
 
-How to sign is described in [CONTRIBUTING.md](../../CONTRIBUTING.md). Individuals sign with a comment on their pull request; the workflow `.github/workflows/cla.yml` records each signature in `signatures/version1/cla.json` on the `cla-signatures` branch. The entity agreement is signed as a document and its accounts are then added to the workflow's allowlist.
+How to sign is described in [CONTRIBUTING.md](../../CONTRIBUTING.md). Individuals sign with a comment on their pull request; the workflow `.github/workflows/cla.yml` records each signature in `signatures/version1/cla.json` on the `cla-signatures` branch. The corporate agreement is signed as a document and its accounts are then added to the workflow's allowlist.
 
 ## Source
 
-The text comes from the official templates at https://www.harmonyagreements.org/agreements.html (`ha-cla-i-v1.odt` and `ha-cla-e-v1.odt`). The clauses are unchanged. Only the template's blanks are filled and its options chosen, as listed below. The templates are licensed under the Creative Commons Attribution 3.0 Unported License.
-
-## How the template was filled in
-
-| Template field | Value |
+| File | Based on |
 | --- | --- |
-| `[PROJECT_NAME]` | Orden, a software project managed by Emil Vinu |
-| `[SUBMISSION_INSTRUCTIONS]` | https://github.com/lxorb/orden/blob/main/CONTRIBUTING.md |
-| `[NONOWNER_INSTRUCTIONS]` | the section "Work you do not own" of the same file |
-| Section 2.2, `[or Your Affiliates]` | left out for individuals, included for entities |
-| Section 2.3, outbound licence | Option Five (any licence, and always also the licence in use for Orden on the day of the contribution). Options One to Four are removed, as the template intends. |
-| Section 2.3, optional sentence on media licences | left out, because Option Five already covers media |
-| `[JURISDICTION]` in section 6.1 | Switzerland |
-| Signature block, "Us" | Emil Vinu, maintainer of Orden. The address is the contact email contributors@orden.so; no postal address is given, and the unused second address line is dropped. |
+| `ICLA.md` | Apache Software Foundation, Individual Contributor License Agreement V2.2, https://www.apache.org/licenses/icla.pdf |
+| `CCLA.md` | Apache Software Foundation, Software Grant and Corporate Contributor License Agreement (v r190612), https://www.apache.org/licenses/cla-corporate.pdf |
 
-The template has no clause naming a court, so none was added.
+The grants (sections 2 and 3) and the representations (sections 4 to 8) are Apache's. The changes:
 
-"We" and "Us" are Emil Vinu. If Orden moves to a company, the rights can be assigned to it under section 6.3, which binds the company to the same agreement.
+| Apache text | Orden text |
+| --- | --- |
+| The Apache Software Foundation (the "Foundation") | Emil Vinu, maintainer of Orden (the "Maintainer") |
+| The sentence on the Foundation's nonprofit status and bylaws | left out, as it describes the Foundation |
+| Email the signed form to secretary@apache.org | Individuals sign on the pull request as CONTRIBUTING.md describes; companies email the signed agreement to contributors@orden.so |
+| The individual form's fields (name, address, Apache id, project) and privacy notice | left out: a signature is recorded with the signer's GitHub account |
+| Schedule A, the list of designated employees | asks for each employee's GitHub account as well |

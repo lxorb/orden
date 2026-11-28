@@ -15,7 +15,7 @@ jobs:
       github.event_name == 'pull_request_target' ||
       (github.event.issue.pull_request &&
       (github.event.comment.body == 'recheck' ||
-      github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'))
+      github.event.comment.body == 'I have read the Orden CLA and I hereby sign it'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -28,7 +28,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          path-to-document: https://github.com/lxorb/orden/blob/main/legal/cla/HA-CLA-I.md
+          path-to-document: https://github.com/lxorb/orden/blob/main/legal/cla/ICLA.md
           path-to-signatures: signatures/version1/cla.json
           branch: cla-signatures
           allowlist: lxorb,lxorbs-minion,dependabot[bot],*[bot]
+          custom-pr-sign-comment: I have read the Orden CLA and I hereby sign it
