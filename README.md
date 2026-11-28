@@ -91,15 +91,13 @@ A `.deb` or an `.rpm` install, from a repository or from one file, also updates 
 
 |  | Open source | Built-in MCP | Win, mac, Linux | Web | Android, iOS | Backlinks & graph | Canvas | Pen & pressure | Live collaboration | Free sync | Free publishing |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| **Orden** | ✅ | ✅ | ✅ | ✅ | Android | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Notion | ❌ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
+| **Orden** | ✅ | ✅ | ✅ | ✅ | Android (iOS not yet) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Notion | ❌ | ✅ | Win, mac | ✅ | ✅ | Backlinks only | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Obsidian | ❌ | ❌ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
-| Typora | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| MarkText | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Joplin | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ✅ | ❌ |
-| Logseq | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ |
-| iA Writer | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
-| Bear | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| AFFiNE | Partly | ✅ | ✅ | ✅ | ✅ | Backlinks only | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Anytype | Source available | Add-on | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ |
+| AppFlowy | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | Pro | ✅ | ❌ |
+| Capacities | ❌ | Pro | ✅ | ✅ | ✅ | ✅ | Pro | ❌ | ❌ | ✅ | ✅ |
 
 ## Features
 
