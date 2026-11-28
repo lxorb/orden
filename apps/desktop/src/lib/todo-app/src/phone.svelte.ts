@@ -1,5 +1,5 @@
 import { portOf } from '@orden/contracts'
-import { afterQuiet, answer, frameWord, method, wordSaid } from '../../platform/src/api'
+import { afterQuiet, answer, frameWord, heardLinks, method, wordSaid } from '../../platform/src/api'
 import type { Todo } from '../../tasks-model/src/api'
 import { alarmsOf, askedOf, placeOf, pressesOf, sharedWords, widgetOf, type PhoneHost } from './phone'
 
@@ -7,17 +7,21 @@ const KEPT = 'orden:todo-reminders'
 function spoken(run: (word: string) => void): void {
   void frameWord().then((word) => (word ? run(word) : void wordSaid().then(run)))
 }
+function went(host: PhoneHost, link: string, command = ''): void {
+  const place = placeOf(link)
+  if (place === 'add' || command === 'quick-add') host.add('')
+  else if (place) host.go(place)
+}
 export function followHanded(host: PhoneHost): () => void {
+  const hearing = heardLinks((link) => went(host, link))
   const handed = method('handed')
-  if (!handed) return () => undefined
+  if (!handed) return hearing
   let gone = false
   const take = () =>
     spoken((word) => {
       if (gone) return
       const asked = askedOf(handed(word))
-      const place = placeOf(asked.link)
-      if (place === 'add' || asked.command === 'quick-add') host.add('')
-      else if (place) host.go(place)
+      went(host, asked.link, asked.command)
       if (asked.tick) host.tick(asked.tick)
       if (asked.open) host.open(asked.open)
       const shared = method('shared')?.(word) ?? ''
@@ -31,6 +35,7 @@ export function followHanded(host: PhoneHost): () => void {
   return () => {
     gone = true
     answer('__ordenHanded', undefined)
+    hearing()
   }
 }
 export function followPresses(host: PhoneHost): () => void {

@@ -143,7 +143,7 @@ export async function openExternal(url: string): Promise<void> {
   const { openUrl } = await import('@tauri-apps/plugin-opener')
   await openUrl(url)
 }
-export const OWN_SCHEMES = ['orden', 'orden-notes', 'orden-todo', 'orden-chat', 'orden-track'] as const
+export const OWN_SCHEMES = ['orden', 'orden-todo', 'orden-chat', 'orden-track'] as const
 const OWN = new RegExp(`^(?:${OWN_SCHEMES.join('|')})://`)
 export const isOwnLink = (url: string): boolean => OWN.test(url)
 export async function openOwn(url: string): Promise<boolean> {

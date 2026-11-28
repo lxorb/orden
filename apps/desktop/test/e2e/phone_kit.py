@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -546,6 +547,16 @@ class Phone:
         return any(f"{self.package}/" in one for one in top)
     def back(self) -> None:
         adb("shell", "input", "keyevent", "4")
+    def linked(self, link: str, shown: str, what: str) -> None:
+        said = adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", shlex.quote(link), check=False)
+        if "Error" in said or f"{self.package}/" not in said:
+            self.wrong(f"Android handed {link} to no app of ours: {said.strip()[-300:]}")
+            return
+        try:
+            self.page.wait_for(shown, what)
+            say(f"{link} from outside the app opened {what}")
+        except SystemExit as gave:
+            self.wrong(str(gave))
     def steps_out(self, kept: Callable[[], Any]) -> None:
         pid = adb("shell", "pidof", self.package, check=False).strip()
         for press in range(1, 9):

@@ -1,3 +1,5 @@
+import { invoke, isNative } from './tauri'
+
 export interface OrdenSystem {
   insets(): string
   askForTheFrame(): void
@@ -73,4 +75,28 @@ export class NoWord extends Error {
 export function answer(name: string, fn: ((text: string) => void) | (() => void) | undefined): void {
   if (typeof window === 'undefined') return
   Object.assign(window, { [name]: fn })
+}
+export function heardLinks(take: (link: string) => void): () => void {
+  if (!isNative) return () => undefined
+  let gone = false
+  let stop: () => void = () => undefined
+  const each = (links: readonly string[]) => {
+    if (!gone) for (const link of links) take(link)
+  }
+  void invoke<string[]>('take_startup_uris').then(each, () => undefined)
+  void import('@tauri-apps/api/window')
+    .then(({ getCurrentWindow }) =>
+      getCurrentWindow().listen<string[]>('orden://open-url', (event) => each(event.payload)),
+    )
+    .then(
+      (unlisten) => {
+        if (gone) unlisten()
+        else stop = unlisten
+      },
+      () => undefined,
+    )
+  return () => {
+    gone = true
+    stop()
+  }
 }

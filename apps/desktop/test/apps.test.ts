@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
-import { distOf, entryOf, leftOut, ORDEN_APPS, ordenApp } from '../app-build'
+import { distOf, entryOf, leftOut, ORDEN_APPS, ordenApp, SCHEMES } from '../app-build'
 import left from '../left-out.json'
 
 const APP = fileURLToPath(new URL('..', import.meta.url))
@@ -16,13 +16,6 @@ const IDS: Record<string, string> = {
   todo: 'so.orden.todo',
   chat: 'so.orden.chat',
   track: 'so.orden.track',
-}
-const SCHEMES: Record<string, string> = {
-  orden: 'orden',
-  notes: 'orden',
-  todo: 'orden-todo',
-  chat: 'orden-chat',
-  track: 'orden-track',
 }
 describe('the apps one project builds (#2286)', () => {
   test('are named by ORDEN_APP, and nothing else is taken', () => {

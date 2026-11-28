@@ -1,4 +1,4 @@
-import { answer, frameWord, method } from '../../platform/src/api'
+import { answer, frameWord, heardLinks, method } from '../../platform/src/api'
 import type { ChatNav } from './nav.svelte'
 
 export interface Handed {
@@ -40,13 +40,17 @@ export async function openHanded(
   return true
 }
 export function watchHanded(nav: ChatNav, chats: Store): () => void {
+  const hearing = heardLinks((link) => void openHanded({ link, reply: '' }, nav, chats))
   const read = method('handed')
-  if (!read) return () => undefined
+  if (!read) return hearing
   const look = async () => {
     const said = await frameWord()
     if (said) await openHanded(handedOf(read(said)), nav, chats)
   }
   answer('__ordenHanded', () => void look())
   void look()
-  return () => answer('__ordenHanded', undefined)
+  return () => {
+    answer('__ordenHanded', undefined)
+    hearing()
+  }
 }

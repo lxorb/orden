@@ -13,6 +13,7 @@ import {
   filledIn,
   folderOf,
   fromBase64,
+  heardLinks,
   hiddenUnder,
   imagePath,
   imageUrl,
@@ -370,5 +371,14 @@ describe('a folder that covers a path', () => {
     expect(coveredBy(keys, 'Old/2020')).toBe('Old')
     expect(coveredBy(keys, 'Older')).toBeNull()
     expect(coveredBy(new Set(), 'Plan.md')).toBeNull()
+  })
+})
+describe('links the phone opens the app with', () => {
+  test('are not heard in the web build, and stopping hearing them is harmless', () => {
+    const heard: string[] = []
+    const stop = heardLinks((link) => heard.push(link))
+    stop()
+    stop()
+    expect(heard).toEqual([])
   })
 })

@@ -267,6 +267,15 @@ def pushed() -> None:
         wrong(str(gave))
     PHONE.back()
     screen_is("list", "Back from the pushed chat to show the list")
+def linked() -> None:
+    link = f"orden-chat://chat/{SEEDED['chat']}?message={SEEDED['first']}"
+    PHONE.linked(
+        link,
+        f"{SCREEN} === 'chat' && {APP}.nav.chat === {json.dumps(SEEDED['chat'])}",
+        "its chat",
+    )
+    PHONE.back()
+    screen_is("list", "Back from the linked chat to show the list")
 def both_lights() -> None:
     page = PHONE.page
     PHONE.night(True)
@@ -362,6 +371,7 @@ def steps(worker: harness.Worker) -> None:
     reports(worker)
     blocks(worker)
     pushed()
+    linked()
     both_lights()
     opens()
     PHONE.outlives_its_page()

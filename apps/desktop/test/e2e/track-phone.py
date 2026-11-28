@@ -409,6 +409,7 @@ def steps(worker: harness.Worker) -> None:
     widgets()
     now()
     screens()
+    PHONE.linked("orden-track://day", "document.querySelector('[data-track]')?.dataset.track === 'day'", "Day")
     both_lights()
     PHONE.page.press("[data-tab=now]")
     PHONE.page.wait_for("!!document.querySelector('[data-track=now]')", "Now")

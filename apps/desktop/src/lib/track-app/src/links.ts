@@ -1,4 +1,4 @@
-import { answer, frameWord, method } from '../../platform/src/api'
+import { answer, frameWord, heardLinks, method } from '../../platform/src/api'
 import type { Screen } from './nav.svelte'
 
 const SCREENS: readonly Screen[] = ['now', 'day', 'stats']
@@ -16,18 +16,23 @@ export function linkIn(json: string): string {
   }
 }
 export function followLinks(show: (screen: Screen) => void): () => void {
+  const shown = (link: string) => {
+    const screen = screenOf(link)
+    if (screen) show(screen)
+  }
+  const hearing = heardLinks(shown)
   const handed = method('handed')
-  if (!handed) return () => undefined
+  if (!handed) return hearing
   let gone = false
   const take = () =>
     void frameWord().then((word) => {
-      const screen = word && !gone ? screenOf(linkIn(handed(word))) : null
-      if (screen) show(screen)
+      if (word && !gone) shown(linkIn(handed(word)))
     })
   answer('__ordenHanded', take)
   take()
   return () => {
     gone = true
     answer('__ordenHanded', undefined)
+    hearing()
   }
 }
