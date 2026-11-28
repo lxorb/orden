@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notify_accent">#BFDDFB</color>
+    <color name="widget_from">#2E343D</color>
+    <color name="widget_to">#34303B</color>
+    <color name="widget_text">#F3F9FE</color>
+    <color name="widget_muted">#BFDDFB</color>
+</resources>

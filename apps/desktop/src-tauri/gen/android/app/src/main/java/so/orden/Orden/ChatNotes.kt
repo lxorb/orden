@@ -135,6 +135,7 @@ object ChatNotes {
     val notification =
       NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_chat)
+        .setColor(context.getColor(R.color.notify_accent))
         .setStyle(style)
         .setWhen(push.at)
         .setCategory(NotificationCompat.CATEGORY_MESSAGE)

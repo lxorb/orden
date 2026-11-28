@@ -2,6 +2,9 @@
 <resources>
     <color name="launch">#0E1013</color>
 
+    <color name="notify_accent">#4F6BED</color>
+    <color name="widget_from">@color/launch</color>
+    <color name="widget_to">@color/launch</color>
     <color name="widget_text">#DDE2EA</color>
     <color name="widget_muted">#878F9D</color>
 </resources>

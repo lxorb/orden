@@ -30,7 +30,6 @@ object Track {
 
   private const val TAG = "orden.track"
   private const val NOTE = 0x7472
-  private const val ACCENT = 0xFF4F6BED.toInt()
 
   private fun prefs(context: Context) = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
 
@@ -98,7 +97,7 @@ object Track {
       NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_track)
         .setContentTitle(running.name)
-        .setColor(TrackTimer.colorOf(running.color, ACCENT))
+        .setColor(TrackTimer.colorOf(running.color, accent(context)))
         .setWhen(running.since)
         .setShowWhen(true)
         .setUsesChronometer(true)
@@ -128,7 +127,7 @@ object Track {
     )
   }
 
-  fun accent(): Int = ACCENT
+  fun accent(context: Context): Int = context.getColor(R.color.notify_accent)
 }
 
 class TrackReceiver : BroadcastReceiver() {
@@ -207,7 +206,7 @@ class TrackWidget : AppWidgetProvider() {
           views.setViewVisibility(cell, View.INVISIBLE)
           continue
         }
-        val color = TrackTimer.colorOf(one.color, Track.accent())
+        val color = TrackTimer.colorOf(one.color, Track.accent(context))
         views.setViewVisibility(cell, View.VISIBLE)
         views.setTextViewText(cell, one.name)
         views.setInt(cell, "setBackgroundColor", color)

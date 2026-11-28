@@ -270,6 +270,20 @@ def widget(what: str) -> tuple[str, list[str], dict[str, str] | None, dict[str, 
     return (title or {}).get("text", ""), cells, part(nodes, "orden_track_stop"), next(
         (one for one in nodes if one.get("text") == "Walk" and "orden_track_cell_" in one.get("resource-id", "")), None
     )
+def looks() -> None:
+    for light in ("light", "dark"):
+        PHONE.night(light == "dark")
+        adb("shell", "input", "keyevent", "3")
+        time.sleep(3)
+        PHONE.shot(f"widget-{light}")
+        adb("shell", "cmd", "statusbar", "expand-notifications")
+        time.sleep(3)
+        PHONE.shot(f"notice-{light}")
+        adb("shell", "cmd", "statusbar", "collapse")
+        time.sleep(2)
+    PHONE.night(False)
+    adb("shell", "input", "keyevent", "3")
+    time.sleep(3)
 def widgets() -> None:
     if not placed():
         wrong("the Track widget could not be put on the home screen")
@@ -300,6 +314,8 @@ def widgets() -> None:
         wrong("the widget offers no Stop while a timer runs")
         front()
         return
+    looks()
+    stop = part(drawn("widget-5-shot"), "orden_track_stop") or stop
     adb("shell", "input", "tap", *centre(stop))
     try:
         running(None, "Stop in the widget stopping the timer on the page")

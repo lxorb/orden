@@ -131,6 +131,7 @@ object Reminders {
     val notification =
       NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_reminder)
+        .setColor(context.getColor(R.color.notify_accent))
         .setContentTitle(alarm.title)
         .setContentText(alarm.body)
         .setCategory(NotificationCompat.CATEGORY_REMINDER)

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { GRID, INK, inSquircle, png, wash } from './mark.mjs'
+import { BLUSH, GRID, INK, SKY, inSquircle, png, wash } from './mark.mjs'
 
 export const T = 136
 export const GAP = 22
@@ -52,7 +52,7 @@ export const APPS = {
 }
 const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 }
 const rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
-export function placed(bars) {
+function centre(bars) {
   const right = bars.reduce((most, bar) => Math.max(most, bar[2]), 0)
   const bottom = bars.reduce((most, bar) => Math.max(most, bar[3]), 0)
   let area = 0
@@ -64,15 +64,18 @@ export function placed(bars) {
     wx += ((x0 + x1) / 2) * one
     wy += ((y0 + y1) / 2) * one
   }
-  const cx = right / 2 + (wx / area - right / 2) / 4
-  const cy = bottom / 2 + (wy / area - bottom / 2) / 4
+  return [right / 2 + (wx / area - right / 2) / 4, bottom / 2 + (wy / area - bottom / 2) / 4]
+}
+function centred(bars, middle, scale) {
+  const [cx, cy] = centre(bars)
   return bars.map(([x0, y0, x1, y1]) => [
-    GRID / 2 + (x0 - cx) * SCALE,
-    GRID / 2 + (y0 - cy) * SCALE,
-    GRID / 2 + (x1 - cx) * SCALE,
-    GRID / 2 + (y1 - cy) * SCALE,
+    middle + (x0 - cx) * scale,
+    middle + (y0 - cy) * scale,
+    middle + (x1 - cx) * scale,
+    middle + (y1 - cy) * scale,
   ])
 }
+export const placed = (bars) => centred(bars, GRID / 2, SCALE)
 function onBar(x, y, [x0, y0, x1, y1]) {
   if (x < x0 || x > x1 || y < y0 || y > y1) return false
   const r = R * SCALE
@@ -112,6 +115,135 @@ export function layers(app, density) {
     'ic_launcher_round.png': png(old, within(disc, GRID * 0.92)),
   }
 }
+export const NOTICE = 24
+export const LIVE = 20
+export const NOTICES = { todo: 'ic_reminder', chat: 'ic_chat', track: 'ic_track' }
+export const WIDGETS = ['notes', 'todo', 'track']
+const reach = Object.values(APPS)
+  .flatMap(({ bars }) => {
+    const [cx, cy] = centre(bars)
+    return bars.flatMap(([x0, y0, x1, y1]) => [cx - x0, x1 - cx, cy - y0, y1 - cy])
+  })
+  .reduce((most, one) => Math.max(most, one), 0)
+export const SMALL = LIVE / 2 / reach
+export const small = (bars) => centred(bars, NOTICE / 2, SMALL)
+const n = (value) => String(Number(value.toFixed(3)))
+function outline([x0, y0, x1, y1]) {
+  const r = R * SMALL
+  const arc = (x, y) => `A${n(r)},${n(r)} 0 0 1 ${n(x)},${n(y)}`
+  return [
+    `M${n(x0 + r)},${n(y0)}`,
+    `H${n(x1 - r)}`,
+    arc(x1, y0 + r),
+    `V${n(y1 - r)}`,
+    arc(x1 - r, y1),
+    `H${n(x0 + r)}`,
+    arc(x0, y1 - r),
+    `V${n(y0 + r)}`,
+    arc(x0 + r, y0),
+    'Z',
+  ].join(' ')
+}
+export function notice(app) {
+  const path = small(APPS[app].bars).map(outline).join(' ')
+  return `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="${NOTICE}dp"
+    android:height="${NOTICE}dp"
+    android:viewportWidth="${NOTICE}"
+    android:viewportHeight="${NOTICE}">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="${path}" />
+</vector>
+`
+}
+const hex = (colour) =>
+  `#${colour
+    .map((v) => Math.round(v).toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()}`
+const blend = (p, q, t) => p.map((v, at) => v + (q[at] - v) * t)
+const WHITE = [255, 255, 255]
+const NIGHT = [0x12, 0x14, 0x19]
+export const SHADE = { light: [255, 255, 255], dark: [0x21, 0x23, 0x27] }
+function lightness(colour) {
+  const [r, g, b] = colour.map((v) => {
+    const c = v / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+export function contrast(one, other) {
+  const [a, b] = [lightness(rgb(one)), lightness(rgb(other))].sort((p, q) => q - p)
+  return (a + 0.05) / (b + 0.05)
+}
+const ENDS = { notes: [SKY, BLUSH] }
+const ends = (app) => ENDS[app] ?? APPS[app].ground.map(rgb)
+const OWN = { notes: 0, todo: 1, chat: 0, track: 1 }
+function hsl([r, g, b]) {
+  const [p, q, w] = [r / 255, g / 255, b / 255]
+  const most = Math.max(p, q, w)
+  const least = Math.min(p, q, w)
+  const l = (most + least) / 2
+  const d = most - least
+  if (!d) return [0, 0, l]
+  const s = d / (1 - Math.abs(2 * l - 1))
+  const h = most === p ? ((q - w) / d + 6) % 6 : most === q ? (w - p) / d + 2 : (p - q) / d + 4
+  return [h * 60, s, l]
+}
+function fromHsl(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = l - c / 2
+  const [r, g, b] = [
+    [c, x, 0],
+    [x, c, 0],
+    [0, c, x],
+    [0, x, c],
+    [x, 0, c],
+    [c, 0, x],
+  ][Math.floor(h / 60) % 6]
+  return [r + m, g + m, b + m].map((v) => v * 255)
+}
+function deep(colour, grounds) {
+  const [h, s, l] = hsl(colour)
+  for (let at = l; at > 0; at -= 0.005) {
+    const tried = hex(fromHsl(h, Math.min(s, 0.6), at))
+    if (grounds.every((ground) => contrast(tried, ground) >= 4.6)) return tried
+  }
+  return hex(INK)
+}
+export function colours(app) {
+  const [from, to] = ends(app)
+  const own = ends(app)[OWN[app]]
+  const pale = [blend(from, WHITE, 0.45), blend(to, WHITE, 0.45)].map(hex)
+  const dim = [blend(NIGHT, from, 0.16), blend(NIGHT, to, 0.16)].map(hex)
+  const light = { notify_accent: deep(own, [hex(SHADE.light), ...pale]) }
+  const dark = { notify_accent: hex(own) }
+  if (WIDGETS.includes(app)) {
+    Object.assign(light, {
+      widget_from: pale[0],
+      widget_to: pale[1],
+      widget_text: hex(INK),
+      widget_muted: light.notify_accent,
+    })
+    Object.assign(dark, {
+      widget_from: dim[0],
+      widget_to: dim[1],
+      widget_text: hex(blend(own, WHITE, 0.82)),
+      widget_muted: hex(own),
+    })
+  }
+  return { light, dark }
+}
+export const values = (held) => `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+${Object.entries(held)
+  .map(([name, colour]) => `    <color name="${name}">${colour}</color>`)
+  .join('\n')}
+</resources>
+`
 export const densities = Object.keys(DENSITIES)
 export const resOf = (root, app) => join(root, 'apps/desktop/src-tauri/gen/android/app/src', app, 'res')
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -122,6 +254,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       mkdirSync(dir, { recursive: true })
       for (const [name, bytes] of Object.entries(layers(app, density))) writeFileSync(join(dir, name), bytes)
     }
+    if (NOTICES[app]) {
+      mkdirSync(join(resOf(root, app), 'drawable'), { recursive: true })
+      writeFileSync(join(resOf(root, app), 'drawable', `${NOTICES[app]}.xml`), notice(app))
+    }
+    const { light, dark } = colours(app)
+    for (const [dir, held] of [
+      ['values', light],
+      ['values-night', dark],
+    ]) {
+      mkdirSync(join(resOf(root, app), dir), { recursive: true })
+      writeFileSync(join(resOf(root, app), dir, 'colors.xml'), values(held))
+    }
   }
-  console.log('the launcher icons of Orden Notes, Todo, Chat and Track')
+  console.log('the launcher icons, notification icons and widget colours of Orden Notes, Todo, Chat and Track')
 }
