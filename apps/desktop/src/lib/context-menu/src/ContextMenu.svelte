@@ -46,7 +46,7 @@
       ? overlays.show(
           () => menu.hide(),
           () => [element],
-          menu.from ?? undefined,
+          menu.opener ?? undefined,
         )
       : undefined,
   )

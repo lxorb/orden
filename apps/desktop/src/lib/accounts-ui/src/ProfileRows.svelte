@@ -62,14 +62,15 @@
   }
   function change(event: MouseEvent) {
     if (!camera) return void choose()
-    const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const opener = event.currentTarget as HTMLElement
+    const box = opener.getBoundingClientRect()
     menu.show(
       new MouseEvent('contextmenu', { clientX: box.left, clientY: box.bottom }),
       [
         { label: 'Choose a picture', asks: true, run: () => void choose() },
         { label: 'Take photo', asks: true, run: takePhoto },
       ],
-      { title: 'Picture' },
+      { title: 'Picture', opener },
     )
   }
   let editing = $state<'bio' | 'status' | null>(null)

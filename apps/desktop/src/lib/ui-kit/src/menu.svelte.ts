@@ -9,6 +9,7 @@ interface MenuOptions {
   keys?: boolean
   sub?: boolean
   until?: AbortSignal
+  opener?: Element | null
 }
 class ContextMenu {
   open = $state(false)
@@ -23,6 +24,7 @@ class ContextMenu {
   lit = $state(-1)
   heldAt: { x: number; y: number } | null = null
   from: Element | null = null
+  opener: Element | null = null
   private shown = 0
   private root = $state(0)
   get which(): number {
@@ -43,6 +45,7 @@ class ContextMenu {
     this.keys = options.keys ?? !pointing()
     this.lit = this.keys && this.keepFocus ? (walkableRows(usable)[0] ?? -1) : -1
     this.from = event.type === 'click' ? openerOf(event) : null
+    if (!options.sub || !this.open) this.opener = options.opener ?? this.from
     const under = this.from?.getBoundingClientRect()
     this.x = under ? under.left : event.clientX
     this.y = under ? (this.up ? under.top : under.bottom) : event.clientY

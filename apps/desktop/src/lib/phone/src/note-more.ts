@@ -15,7 +15,7 @@ export async function showNoteMore(from: HTMLElement) {
   const tab = workspace.active
   const writes = tab && TAB_KINDS[tab.kind].editor ? await noteMenu(workspace.panes.focusedId) : []
   const title = workspace.active?.shown
-  menu.show(at, noteMore(tabMenu, writes), title ? { title } : {})
+  menu.show(at, noteMore(tabMenu, writes), title ? { title, opener: from } : { opener: from })
 }
 function noteMore(tabMenu: (tab: Tab, paneId: string) => MenuEntry[], writes: MenuEntry[]): MenuEntry[] {
   const tab = workspace.active

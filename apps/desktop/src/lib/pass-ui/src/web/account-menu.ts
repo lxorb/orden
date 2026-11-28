@@ -3,7 +3,8 @@ import { DIVIDER, menu } from '../../../ui-kit/src/api'
 import { pass, type PassUi } from '../../../pass-sync/src/api'
 
 export function showPassAccount(event: MouseEvent, ui: PassUi): void {
-  const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const opener = event.currentTarget as HTMLElement
+  const box = opener.getBoundingClientRect()
   const at = new MouseEvent('contextmenu', { clientX: box.left, clientY: box.top })
   menu.show(
     at,
@@ -12,7 +13,7 @@ export function showPassAccount(event: MouseEvent, ui: PassUi): void {
       DIVIDER,
       { label: 'Sign out', run: () => void signOut() },
     ],
-    { until: pass.opened, title: account.user?.email ?? 'Account', up: true },
+    { until: pass.opened, title: account.user?.email ?? 'Account', up: true, opener },
   )
 }
 async function signOut(): Promise<void> {

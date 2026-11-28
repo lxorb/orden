@@ -1,3 +1,4 @@
+export const OPENED = 'data-opened'
 interface Open {
   close: () => void
   holds: Holds | null
@@ -42,6 +43,7 @@ class Overlays {
     if (from?.setAttribute) {
       entry.said = from.getAttribute?.('aria-expanded') ?? null
       from.setAttribute('aria-expanded', 'true')
+      from.setAttribute(OPENED, '')
     }
     this.said()
     return () => {
@@ -55,6 +57,7 @@ class Overlays {
     const from = entry.from
     entry.from = null
     if (!from?.setAttribute) return
+    from.removeAttribute?.(OPENED)
     if (entry.said === null) from.removeAttribute?.('aria-expanded')
     else from.setAttribute('aria-expanded', entry.said === 'true' ? 'false' : entry.said)
   }

@@ -211,7 +211,7 @@ export function showOthers(one: NewKindRow, card: Element, paneId?: string, befo
             },
           },
     )
-    menu.show(at, choosing, { title: one.label() })
+    menu.show(at, choosing, { title: one.label(), opener: card })
   })
   return true
 }

@@ -685,6 +685,10 @@ select option {
 .orden-glyph.is-on {
   color: var(--accent);
 }
+:is(button, [role='button'], a)[data-opened][data-opened] {
+  background: var(--surface-press);
+  color: var(--text-strong);
+}
 @media (hover: hover) {
   .orden-glyph.is-danger:hover:not(:disabled) {
     color: var(--danger);

@@ -95,7 +95,7 @@
   function shareShown(from: Element) {
     const box = from.getBoundingClientRect()
     const at = new MouseEvent('contextmenu', { clientX: box.right, clientY: box.bottom })
-    void shareEntries().then((rows) => menu.show(at, rows, { until: pass.opened, title: 'Share' }))
+    void shareEntries().then((rows) => menu.show(at, rows, { until: pass.opened, title: 'Share', opener: from }))
   }
   function chooseIcon() {
     const now = item.content
