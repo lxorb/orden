@@ -152,7 +152,7 @@
 {/snippet}
 
 {#if open}
-  <section class="view" aria-label="Version history" transition:fade={{ duration: LAYER.fade }}>
+  <section class="view" data-covers aria-label="Version history" transition:fade={{ duration: LAYER.fade }}>
     <header>
       <h2>Version history</h2>
       <span class="name">{workspace.active?.shown ?? ''}</span>
