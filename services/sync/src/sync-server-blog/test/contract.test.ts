@@ -14,9 +14,19 @@ describe('covers', () => {
 })
 describe('the options of a published note', () => {
   test('show the name and keep search engines away unless said otherwise', () => {
-    expect(readOptions(null)).toEqual({ byline: true, indexed: false })
-    expect(readOptions('{"byline":false,"indexed":true}')).toEqual({ byline: false, indexed: true })
-    expect(readOptions('not json')).toEqual({ byline: true, indexed: false })
+    expect(readOptions(null)).toEqual({ byline: true, indexed: false, camera: null })
+    expect(readOptions('{"byline":false,"indexed":true}')).toEqual({ byline: false, indexed: true, camera: null })
+    expect(readOptions('not json')).toEqual({ byline: true, indexed: false, camera: null })
+  })
+  test('keep the view a canvas was published on, and no view that is not one', () => {
+    expect(readOptions('{"camera":{"x":10,"y":-20,"scale":2}}').camera).toEqual({
+      x: 10,
+      y: -20,
+      scale: 2,
+      width: 1200,
+      height: 800,
+    })
+    expect(readOptions('{"camera":{"x":10,"y":-20,"scale":0}}').camera).toBeNull()
   })
 })
 describe('the title of a page', () => {
