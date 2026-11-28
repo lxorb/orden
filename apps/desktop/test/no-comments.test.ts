@@ -31,10 +31,7 @@ const LANGUAGES: [RegExp, (text: string) => string[]][] = [
   [/\.(html|xml|plist|nuspec)$/, (text) => [...text.matchAll(/<!--[\s\S]*?-->/g)].map((one) => one[0])],
   [/\.sql$/, dashed],
   [/\.py$/, python],
-  [
-    /(\.(sh|ya?ml|toml|nix|ps1|rb|properties|pro|desktop|repo)|PKGBUILD|\.gitignore|\.prettierignore|CODEOWNERS)$/,
-    hashed,
-  ],
+  [/(\.(sh|ya?ml|toml|nix|ps1|rb|properties|pro|desktop|repo)|\.gitignore|\.prettierignore|CODEOWNERS)$/, hashed],
 ]
 const ALLOWED = [
   /^#!/,

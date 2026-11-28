@@ -87,71 +87,8 @@ jobs:
 
       - name: The .desktop entries the packaging ships instead
         run: |
-          desktop-file-validate packaging/aur/orden-bin/orden.desktop
           desktop-file-validate packaging/nix/orden.desktop
           desktop-file-validate packaging/flathub/so.orden.Orden.desktop
-
-  aur:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
-      - name: makepkg in an archlinux container
-        env:
-          ARCH_IMAGE: archlinux:base-devel@sha256:61f7de2dd88cc4ba1fe36c24cfe1a503c3936984492d6405eeab013ce6ac68c5
-        run: |
-          mkdir -p out
-          cat > /tmp/aur.sh <<'SH'
-          set -euo pipefail
-          pacman -Syu --noconfirm --needed namcap sudo desktop-file-utils
-          useradd -m builduser
-          echo 'builduser ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builduser
-          chmod 440 /etc/sudoers.d/builduser
-          install -d /build
-          cp -r /repo/packaging/aur/orden-bin/. /build/
-          chown -R builduser: /build
-          cd /build
-
-          echo "::group::.SRCINFO"
-          sudo -u builduser makepkg --printsrcinfo | tee /repo/out/SRCINFO
-          echo "::endgroup::"
-
-          echo "::group::makepkg"
-          sudo -u builduser makepkg -f --noconfirm --syncdeps --noprogressbar
-          echo "::endgroup::"
-
-          echo "::group::namcap"
-          namcap PKGBUILD
-          namcap ./*.pkg.tar.zst
-          echo "::endgroup::"
-
-          echo "::group::package contents"
-          bsdtar -tf ./*.pkg.tar.zst
-          echo "::endgroup::"
-
-          install -d /check
-          bsdtar -xf ./*.pkg.tar.zst -C /check
-          test -f /check/usr/share/applications/orden.desktop
-          test ! -e /check/usr/share/applications/Orden.desktop
-          test -f /check/usr/share/icons/hicolor/256x256/apps/orden.png
-          test ! -e /check/usr/share/icons/hicolor/256x256@2
-          test -x /check/usr/bin/orden
-          desktop-file-validate /check/usr/share/applications/orden.desktop
-          echo 'installed layout ok'
-
-          diff -u /repo/packaging/aur/orden-bin/.SRCINFO /repo/out/SRCINFO
-          echo '.SRCINFO is current'
-          SH
-          docker run --rm -v "$PWD:/repo" -v /tmp/aur.sh:/aur.sh "$ARCH_IMAGE" bash /aur.sh
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: srcinfo
-          path: out/SRCINFO
-          if-no-files-found: warn
 
   snap:
     permissions:

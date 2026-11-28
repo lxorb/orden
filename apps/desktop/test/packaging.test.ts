@@ -601,7 +601,6 @@ describe('what Orden claims to open', () => {
     }
   })
   const desktops = {
-    'aur/orden-bin/orden.desktop': read('aur', 'orden-bin', 'orden.desktop'),
     'flathub/so.orden.Orden.desktop': read('flathub', 'so.orden.Orden.desktop'),
     'nix/orden.desktop': read('nix', 'orden.desktop'),
     'snap/snapcraft.yaml': read('snap', 'snapcraft.yaml'),
@@ -613,11 +612,6 @@ describe('what Orden claims to open', () => {
       expect(entry, name).not.toContain('text/markdown')
       expect(entry, name).not.toContain('%F')
     }
-  })
-  test('and the AUR holds the digest of the entry it ships', () => {
-    const digest = createHash('sha256').update(desktops['aur/orden-bin/orden.desktop']).digest('hex')
-    expect(read('aur', 'orden-bin', 'PKGBUILD')).toContain(`sha256sums=('${digest}')`)
-    expect(read('aur', 'orden-bin', '.SRCINFO')).toContain(`sha256sums = ${digest}`)
   })
   test('no package manager lists a file type', () => {
     expect(read('chocolatey', 'orden.nuspec')).not.toMatch(/file association/i)
@@ -819,22 +813,7 @@ describe('the Linux publishing workflow', () => {
   })
   test('publishes a stable tag and nothing else', () => {
     const stable = "if: ${{ startsWith(inputs.tag, 'v') && !contains(inputs.tag, '-') }}"
-    expect(linux.split(stable)).toHaveLength(3)
-  })
-})
-describe('the engine a Linux package runs', () => {
-  const recipes = readdirSync(join(ROOT, 'aur')).filter((one) => !one.includes('.'))
-  test.each(recipes)('%s needs no WebKitGTK', (name) => {
-    const recipe = read('aur', name, 'PKGBUILD')
-    const named = /depends=\(([^)]*)\)/.exec(recipe)?.[1] ?? ''
-    expect(named).not.toMatch(/webkit/i)
-    expect(named).toContain('nss')
-  })
-  test('and one built from source builds on CEF, as the release does', () => {
-    const recipe = read('aur', 'orden-git', 'PKGBUILD')
-    const build = /build\(\) \{([\s\S]*?)\n\}/.exec(recipe)?.[1] ?? ''
-    expect(build).toContain('scripts/linux-cef.sh tauri build')
-    expect(repo('.github', 'workflows', 'release.yml')).toContain('scripts/linux-cef.sh tauri build')
+    expect(linux.split(stable)).toHaveLength(2)
   })
 })
 describe('the Nix edge', () => {
@@ -889,8 +868,6 @@ describe('the packaging bump', () => {
   ]
   const moved = [
     'nix/flake.nix',
-    'aur/orden-bin/PKGBUILD',
-    'aur/orden-bin/.SRCINFO',
     'snap/snapcraft.yaml',
     'scoop/orden.json',
     'chocolatey/orden.nuspec',
@@ -944,8 +921,6 @@ describe('the packaging bump', () => {
       const debArm = hex(version, 'linux-arm64.deb')
       expect(text('nix/flake.nix')).toContain(sri(deb))
       expect(text('nix/flake.nix')).toContain(sri(debArm))
-      expect(text('aur/orden-bin/PKGBUILD')).toContain(deb)
-      expect(text('aur/orden-bin/.SRCINFO')).toContain(debArm)
       expect(text('snap/snapcraft.yaml')).toContain(`on amd64: sha256/${deb}`)
       expect(text('snap/snapcraft.yaml')).toContain(`on arm64: sha256/${debArm}`)
       expect(text('snap/snapcraft.yaml')).toContain(`source-checksum: sha256/${deb}`)

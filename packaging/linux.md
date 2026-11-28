@@ -1,6 +1,6 @@
 # Linux packaging
 
-Five package managers, and a flake. Each repackages what
+Four package managers, and a flake. Each repackages what
 `.github/workflows/release.yml` already publishes rather than rebuilding
 Orden, so a release is a release everywhere and nothing can drift between
 them. Not Flathub; see the section of that name.
@@ -9,23 +9,21 @@ them. Not Flathub; see the section of that name.
 | --- | --- | --- | --- |
 | `apt/` | apt (`apt install orden`, from `apt.orden.so`) | the `.deb` | amd64, arm64 |
 | `rpm/` | dnf and zypper (`dnf install orden`, from `rpm.orden.so`) | the `.rpm` | x86_64, aarch64 |
-| `aur/orden-bin/` | AUR (`yay -S orden-bin`) | the `.deb` | x86_64, aarch64 |
 | `snap/` | Snap Store | the `.deb` | amd64, arm64 |
 | `nix/` | a flake anyone can install from | the `.deb` | x86_64, aarch64 |
 
-`.github/workflows/validate-linux-packaging.yml` builds the AUR package and the snap
-the way the managers themselves do - `makepkg` in an Arch container and `snapcraft` in
-LXD. Run it after every release that changes packaging. The flake has its own,
+`.github/workflows/validate-linux-packaging.yml` builds the snap the way the Snap
+Store does, with `snapcraft` in LXD. Run it after every release that changes packaging. The flake has its own,
 `.github/workflows/nix.yml`, which runs on every pull request into `main` that
 changes it.
 
-`.github/workflows/publish-linux.yml` pushes a stable release out to the AUR and the
-Snap Store, the snap through `snap.yml`, which `release.yml` also calls for every edge
+`.github/workflows/publish-linux.yml` pushes a stable release out to the Snap Store,
+through `snap.yml`, which `release.yml` also calls for every edge
 build. `release.yml` calls it once the release's files are up - a call rather than a
 dispatch, which only finds a workflow on the default branch - and it runs by hand as
 `gh workflow run publish-linux.yml -f tag=v<version>`; nothing listens for
-`release: published`. Both build and then stop short of uploading until their secrets
-exist, so they are harmless while the accounts below do not.
+`release: published`. It builds and then stops short of uploading until its secret
+exists, so it is harmless while the account does not.
 
 `.github/workflows/publish.yml` does the same for winget, Scoop, Homebrew and
 Chocolatey, and also skips every manager whose token is missing, so nothing is
@@ -113,7 +111,6 @@ udev, and the X11 libraries (X11, xcb, Xcomposite, Xdamage, Xext, Xfixes, Xrandr
 | --- | --- |
 | `.deb` (`tauri.conf.json` `bundle.linux.deb.depends`) | `libgtk-4-1 (>= 4.14)`, `libnss3`, `libasound2t64 \| libasound2` and the rest by Ubuntu's names |
 | `.rpm` (`bundle.linux.rpm.depends`) | `libgtk-4.so.1()(64bit)`, `libnss3.so()(64bit)`, `libasound.so.2()(64bit)` and the rest by the libraries' own names, which Fedora and openSUSE both provide |
-| AUR (`PKGBUILD`) | `gtk4>=4.14`, `nss`, `alsa-lib` and the rest by Arch's names |
 | snap | the platform's |
 | Nix | `runtimeInputsFor` in the flake, and `openedFor` for what Chromium opens by name |
 
@@ -125,7 +122,7 @@ Chromium's proprietary codecs would play them; that is a build of its own, on a 
 runner, if it is wanted.
 
 **The sandbox.** Chromium sandboxes its renderers with the setuid `chrome-sandbox` beside
-`libcef.so`, which the `.deb`, the `.rpm` and the AUR package install setuid root, or in
+`libcef.so`, which the `.deb` and the `.rpm` install setuid root, or in
 user namespaces where it is not setuid. The snap has the namespace one, through
 `browser-support` with `allow-sandbox`; Nix leaves the helper out of the store, where it
 cannot be setuid, and NixOS allows the namespaces. An AppImage cannot carry a setuid
@@ -298,58 +295,6 @@ the password once through polkit, and then Orden restarts:
 - **No PackageKit**: the notice says the command to run instead - the repository's update, or
   the package from its release page.
 
-## AUR - `orden-bin`
-
-`aur/orden-bin/` is the package base as the AUR wants it: `PKGBUILD`, the
-generated `.SRCINFO`, and the `orden.desktop` that replaces Tauri's. It unpacks the `.deb` with `bsdtar`, so installing Orden pulls in no
-Rust or Node toolchain.
-
-Neither `orden-bin` nor `orden` is in the AUR (checked 2026-11-26), so
-`provides=orden` and `conflicts=orden` are free. The package was never published
-under an older name, so it replaces nothing there.
-
-### Steps to publish it - needs your account
-
-The AUR has no organisation accounts and no way to delegate, so the account and
-the key have to be yours.
-
-1. Register at <https://aur.archlinux.org/register>. The form wants a username,
-   an email address and an SSH **public** key; you can add the key later from
-   *My Account*.
-2. Make a key for this and nothing else. It must have no passphrase - a workflow
-   cannot type one:
-
-   ```
-   ssh-keygen -t ed25519 -N "" -C "aur@orden" -f ~/.ssh/aur_orden
-   ```
-
-3. Paste the contents of `~/.ssh/aur_orden.pub` into *SSH Public Key* on
-   <https://aur.archlinux.org/account/> and save.
-4. Hand the private key and your account details to the repository:
-
-   ```
-   gh secret set AUR_USERNAME --repo lxorb/orden --body "<your AUR username>"
-   gh secret set AUR_EMAIL    --repo lxorb/orden --body "<the email on the account>"
-   gh secret set AUR_SSH_PRIVATE_KEY --repo lxorb/orden < ~/.ssh/aur_orden
-   ```
-
-5. Publish the current release:
-
-   ```
-   gh workflow run publish-linux.yml --repo lxorb/orden -f tag=v0.13.1
-   ```
-
-   The AUR creates the package base on first push, so there is nothing to
-   register by hand. From then on every published release pushes itself.
-
-If you would rather do the first push yourself:
-
-```
-git clone ssh://aur@aur.archlinux.org/orden-bin.git
-cp packaging/aur/orden-bin/{PKGBUILD,.SRCINFO,orden.desktop} orden-bin/
-cd orden-bin && git add -A && git commit -m "orden 0.13.1" && git push
-```
-
 ## Flathub
 
 Orden is not published on Flathub, by the owner's decision. `flathub/` keeps the
@@ -387,7 +332,7 @@ It pins the bytes it unpacks. `snap.yml` reads the digests the release page repo
 for the two `.deb`s and writes them in at the same moment it rewrites the version and
 the URL - a release whose page reports no digest fails the
 step rather than building an unchecked snap. Every other path here pins one too
-(scoop and chocolatey a sha256, homebrew a sha256, the AUR a sha256, nix a hash),
+(scoop and chocolatey a sha256, homebrew a sha256, nix a hash),
 and this was the one that did not: what the snap unpacks is a
 file fetched over the network on a runner, and the Snap Store publishes it under the
 product's name. **When a release is made by hand rather than by the workflow, update
@@ -448,7 +393,7 @@ it. Nothing in the flake asks which branch it is on.
 
 The release build takes the program and the engine beside it out of the release `.deb`
 and runs them on nixpkgs' own GTK 4, NSS and the rest, with `autoPatchelfHook` and
-`wrapGAppsHook4`, the way the AUR package runs it on Arch's. The source build compiles
+`wrapGAppsHook4`. The source build compiles
 Linux's manifest against nixpkgs' `cef-binary` moved to the version that manifest pins
 (`cefFor`), and ships that engine beside the program the same way. What follows about
 WebKitGTK is the history of the release build up to 0.16, when Linux moved to CEF. Up to 0.13 it wrapped the AppImage instead, which broke
@@ -596,10 +541,10 @@ flight, so a release publishes itself and nothing here has to be edited first.
 The files do stay pinned to the release they describe, which is what makes the
 validation workflow meaningful and what `nix run` installs. A stable release moves
 them by itself: `release.yml` dispatches `packaging-bump.yml`, which runs
-`scripts/bump-packaging.mjs` over the flake, the PKGBUILD and its `.SRCINFO`,
+`scripts/bump-packaging.mjs` over the flake,
 `snapcraft.yaml`, the Scoop manifest, the Chocolatey package and the cask, with the
 digests the release page reports, and runs `nix flake update` on the flake. It
-checks the `.SRCINFO` against `makepkg`, builds
+builds
 and starts the flake (nix.yml), opens a pull request and merges it, then starts
 the flake once more from GitHub. A build of main never gets there. By hand:
 
