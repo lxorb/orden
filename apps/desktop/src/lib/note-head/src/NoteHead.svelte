@@ -1,9 +1,11 @@
 <script lang="ts">
   import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs'
+  import Archive from 'lucide/dist/esm/icons/archive.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import Users from 'lucide/dist/esm/icons/users.mjs'
   import { workspaceView } from '@orden/contracts'
+  import { pageLock } from '../../page-lock/src/api'
   import { spaceHolding } from '../../platform/src/api'
   import { isShared, isSharedItem, shareAsk, syncedIds } from '../../sharing/src/api'
   import Icon from './Icon.svelte'
@@ -18,6 +20,7 @@
   const root = $derived(spaceHolding(workspaceView().spaces, path)?.root ?? null)
   const ids = $derived(syncedIds(path))
   const published = $derived(ids ? publishing.of(ids.note) : null)
+  const held = $derived(pageLock.state(path))
   const others = $derived((root !== null && isShared(root)) || isSharedItem(path))
   $effect(() => {
     if (ids) void publishing.look(ids.space, ids.note)
@@ -57,6 +60,16 @@
 
 <div class="note-head" bind:this={box} data-note-head>
   <div class="row">
+    {#if held}
+      <button
+        class="chip"
+        type="button"
+        title={held === 'locked' ? 'Unlock' : 'Unarchive'}
+        onclick={() => void pageLock.unlock(path, { ask: true })}
+      >
+        <Icon icon={held === 'locked' ? Lock : Archive} />{held === 'locked' ? 'Locked' : 'Archived'}
+      </button>
+    {/if}
     {#if published}
       <button class="chip" type="button" onclick={() => (open = open === 'publish' ? null : 'publish')}>
         <Icon icon={Globe} />Published

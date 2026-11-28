@@ -8,6 +8,8 @@
   import ImageIcon from 'lucide/dist/esm/icons/image.mjs'
   import ImageOff from 'lucide/dist/esm/icons/image-off.mjs'
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
+  import Lock from 'lucide/dist/esm/icons/lock.mjs'
+  import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
   import Shield from 'lucide/dist/esm/icons/shield.mjs'
   import ShieldOff from 'lucide/dist/esm/icons/shield-off.mjs'
   import Bot from 'lucide/dist/esm/icons/bot.mjs'
@@ -18,6 +20,7 @@
   import { type CommandExtension, portOf } from '@orden/contracts'
   import { COVER_KEY } from '@orden/markdown/cover'
   import { links } from '../../link-index/src/api'
+  import { pageLock } from '../../page-lock/src/api'
   import { views } from '../../panes/src/api'
   import { isMarkdownPath } from '../../platform/src/api'
   import { canWriteAt, protectEntries } from '../../sharing/src/api'
@@ -63,7 +66,8 @@
   let viewing = $state<readonly CommandExtension[] | null>(null)
   let side = $state(false)
   const writes = $derived(canWriteAt(path))
-  const archived = $derived(workspace.archive.has(path))
+  const held = $derived(pageLock.state(path))
+  const archived = $derived(held === 'archived')
   const covered = $derived(links.coverOf(path) !== null || workspace.itemMeta.valueOf(path, COVER_KEY) !== null)
   function done(run: () => void) {
     return () => {
@@ -96,6 +100,11 @@
         })
       }
     }
+    if (held === 'locked') {
+      out.push({ id: 'page-unlock', icon: Lock, label: 'Unlock page', run: done(() => void pageLock.unlock(path)) })
+    } else if (pageLock.lockable(path)) {
+      out.push({ id: 'page-lock', icon: LockOpen, label: 'Lock page', run: done(() => pageLock.lock(path)) })
+    }
     const archiving = portOf('archive')
     if (writes && archiving.ok) {
       out.push(
@@ -113,7 +122,7 @@
       if (entry.id === 'lock-all') continue
       const toggles = entry.id === 'agents'
       out.push({
-        id: entry.id,
+        id: `protect-${entry.id}`,
         icon: PROTECT_ICONS[entry.id] ?? Shield,
         label: entry.id === 'lock' ? 'Lock with password' : entry.label,
         ...(toggles ? { toggles, checked: entry.checked === true } : {}),
