@@ -78,6 +78,21 @@ describe('what a phone drive calls a crash (#2286)', () => {
     expect(out).toContain('coming back after Back lost state')
     expect(kit).not.toContain('libEGL_emulation')
   })
+  test('a page whose render process is killed is drawn again by the app, which stays, as the drive of Track checks (#2598)', () => {
+    const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
+    const dies = kit.slice(kit.indexOf('    def outlives_its_page('), kit.indexOf('    def lives_hidden('))
+    expect(dies).toContain('adb("shell", "kill", "-9", *drawing)')
+    expect(dies).toContain('the app ended when the render process of its page was killed')
+    expect(dies).toContain('the render process that was killed still runs')
+    expect(readFileSync(join(E2E, 'track-phone.py'), 'utf8')).toMatch(
+      /PHONE\.outlives_its_page\(\)\n {4}now\(\)\n {4}running\("Walk", "the timer still running/,
+    )
+    const hook = readFileSync(join(ROOT, 'apps', 'desktop', '.cargo', 'config.toml'), 'utf8')
+    const handed = /^WRY_RUSTWEBVIEWCLIENT_CLASS_EXTENSION = "(.*)"$/m.exec(hook)?.[1] ?? ''
+    expect(handed).toContain('override fun onRenderProcessGone(')
+    expect(handed).toContain('RenderGone.gone(view)')
+    expect(readFileSync(join(ROOT, '.github', 'workflows', 'check.yml'), 'utf8')).toContain(`grep -q '${handed}'`)
+  })
   test('text that wraps is compared line by line, so a heading under its own mark is not text on text', () => {
     const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
     expect(kit).toContain('return [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)')

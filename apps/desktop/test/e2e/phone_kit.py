@@ -570,6 +570,23 @@ class Phone:
         self.page = Page()
         self.page.connect()
         self.page.wait_for(self.ready, "the app to come back", 120)
+    def outlives_its_page(self) -> None:
+        own = adb("shell", "pidof", self.package, check=False).split()
+        drawing = self.drawing()
+        if not own or not drawing:
+            raise SystemExit("there was no app or no render process of its page to kill")
+        adb("shell", "kill", "-9", *drawing)
+        time.sleep(5)
+        if adb("shell", "pidof", self.package, check=False).split() != own:
+            raise SystemExit("the app ended when the render process of its page was killed")
+        if not self.resumed():
+            self.wrong("the app left the front when the render process of its page was killed")
+        self.page = Page()
+        self.page.connect()
+        self.page.wait_for(self.ready, "the page drawn again after its render process was killed", 120)
+        if set(self.drawing()) & set(drawing):
+            self.wrong("the render process that was killed still runs")
+        say(f"the render process {' '.join(drawing)} was killed; the app {own[0]} stayed and drew its page again")
     def lives_hidden(self) -> bool:
         try:
             return self.page.evaluate("document.visibilityState") in ("hidden", "visible")

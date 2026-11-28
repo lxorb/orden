@@ -109,7 +109,7 @@ describe('the apps one project builds (#2286)', () => {
     expect(check).toContain('for app in orden notes track todo chat; do')
     expect(check).toContain('node scripts/phone-manifest.mjs "$app"')
     expect(check).toContain('-PordenApp=chat')
-    for (const suite of ['AlarmListTest', 'ChatPushesTest', 'TrackTimerTest', 'TextSizeTest']) {
+    for (const suite of ['AlarmListTest', 'ChatPushesTest', 'TrackTimerTest', 'TextSizeTest', 'RenderGoneTest']) {
       expect(check, suite).toContain(suite)
       expect(existsSync(join(ANDROID, 'src', 'test', 'java', 'so', 'orden', 'Orden', `${suite}.kt`)), suite).toBe(true)
     }

@@ -423,6 +423,14 @@ jobs:
           pnpm --filter @orden/desktop exec tauri android build --apk \
             --target aarch64 --target x86_64
 
+      - name: A page whose render process dies is drawn again instead of ending the app
+        run: |
+          client=$(find apps/desktop/src-tauri/gen/android/app/src/main -name RustWebViewClient.kt | head -1)
+          grep -q 'override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean = RenderGone.gone(view)' "$client" || {
+            echo "::error::wry's web view client in ${client:-nowhere} does not hand a dead render process to RenderGone"
+            exit 1
+          }
+
       - name: Say what came out
         run: |
           find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print
@@ -432,7 +440,7 @@ jobs:
         run: |
           ./gradlew :app:testUniversalReleaseUnitTest --console=plain
           grep -h -o '<testsuite name="[^"]*" tests="[0-9]*"' app/build/test-results/testUniversalReleaseUnitTest/*.xml
-          for suite in AlarmListTest ChatPushesTest TrackTimerTest TextSizeTest; do
+          for suite in AlarmListTest ChatPushesTest TrackTimerTest TextSizeTest RenderGoneTest; do
             ls "app/build/test-results/testUniversalReleaseUnitTest/TEST-so.orden.Orden.$suite.xml"
           done
 
