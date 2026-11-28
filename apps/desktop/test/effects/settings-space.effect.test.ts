@@ -51,16 +51,16 @@ async function open() {
   return document.querySelector<HTMLElement>('[role="region"][aria-label="Settings"] .pane')
 }
 test('the space section is headed by the space, shows its parts in their order, and the agent instructions after', async () => {
-  part('Members', 1)
+  part('Places', 1)
   const pane = await open()
   await vi.waitFor(() => {
     flushSync()
     expect(pane?.querySelectorAll('.part')).toHaveLength(2)
     expect(pane?.querySelector('.part button[aria-label="Edit name"]')).not.toBeNull()
-    expect(pane?.querySelectorAll('.part')[1]?.textContent).toBe('Members part')
+    expect(pane?.querySelectorAll('.part')[1]?.textContent).toBe('Places part')
   })
   expect(pane?.querySelector('h2')?.textContent).toBe('Plans')
-  expect([...(pane?.querySelectorAll('h3') ?? [])].map((one) => one.textContent)).toEqual(['General', 'Members'])
+  expect([...(pane?.querySelectorAll('h3') ?? [])].map((one) => one.textContent)).toEqual(['Places'])
   const last = pane?.querySelectorAll('.part')[1]
   const drawn = pane?.querySelector('.drawn')
   expect(last && drawn && last.compareDocumentPosition(drawn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
