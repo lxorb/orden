@@ -69,9 +69,12 @@ describe('the button that opens the file list', () => {
       expect(style, `the edge is drawn one way: ${shifting.source}`).not.toMatch(shifting)
     }
   })
-  test('is in the drawer head exactly where the sidebar is a drawer', () => {
+  test('is in the head of a drawer, and of a sidebar standing open on a desktop', () => {
     const squeezed = sidebar.replace(/\s+/g, ' ')
-    expect(squeezed).toContain('{#if viewport.drawer} <SidebarToggle unseen={swipeOpens()} /> {/if}')
+    expect(squeezed).toContain(
+      '{#if viewport.drawer || (!viewport.touch && !shut)} <SidebarToggle unseen={swipeOpens()} /> {/if}',
+    )
+    expect(titlebar.replace(/\s+/g, ' ')).toContain('{#if !sideHolds}{@render leftToggle()}{/if}')
     expect(squeezed).toContain('{#if side === \'left\'} <div class="head"')
   })
 })

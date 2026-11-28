@@ -58,7 +58,6 @@
 
 <button
   class="orden-glyph toggle"
-  class:is-on={open}
   class:right={side === 'right'}
   class:orden-said={unseen && !keyed}
   data-side-toggle={side}

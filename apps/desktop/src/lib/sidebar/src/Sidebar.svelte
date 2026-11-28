@@ -486,7 +486,7 @@
 
     {#if side === 'left'}
       <div class="head" data-region="space">
-        {#if viewport.drawer}
+        {#if viewport.drawer || (!viewport.touch && !shut)}
           <SidebarToggle unseen={swipeOpens()} />
         {/if}
 

@@ -44,13 +44,15 @@ def sides(page: Any) -> dict[str, str]:
 def away(page: Any) -> None:
     page.mouse.move(640, 400)
     page.wait_for_timeout(400)
-def in_bar(page: Any, state: str) -> None:
+def in_bar(page: Any, state: str, left_open: bool = False) -> None:
     found = toggles(page)
     for side in ("left", "right"):
-        if not any(one["side"] == side and one["bar"] and one["seen"] for one in found):
-            wrong(f"[{state}] the {side} sidebar's button is not to be seen in the bar: {found}")
-        if any(one["side"] == side and not one["bar"] for one in found):
-            wrong(f"[{state}] the {side} sidebar has a button of its own: {found}")
+        inside = side == "left" and left_open
+        place = "in its own head" if inside else "in the bar"
+        if not any(one["side"] == side and one["bar"] != inside and one["seen"] for one in found):
+            wrong(f"[{state}] the {side} sidebar's button is not to be seen {place}: {found}")
+        if any(one["side"] == side and one["bar"] == inside for one in found):
+            wrong(f"[{state}] the {side} sidebar has a second button besides the one {place}: {found}")
 def in_the_bar(page: Any, state: str) -> None:
     in_bar(page, f"{state}-shut")
     gap = page.evaluate(END_GAP)
@@ -76,9 +78,9 @@ def in_the_bar(page: Any, state: str) -> None:
         page.wait_for_timeout(400)
         if sides(page)[side] != "open":
             wrong(f"[{state}] the bar's {side} button did not open its side: {sides(page)}")
-        in_bar(page, f"{state}-{side}-open")
+        in_bar(page, f"{state}-{side}-open", left_open=side == "left")
         shot(page, f"{state}-03-{side}-open")
-        button = next(one for one in toggles(page) if one["side"] == side and one["bar"])
+        button = next(one for one in toggles(page) if one["side"] == side and one["seen"])
         page.mouse.click(button["x"], button["y"])
         page.wait_for_timeout(400)
         if sides(page)[side] != "shut":

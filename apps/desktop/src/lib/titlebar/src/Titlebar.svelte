@@ -54,6 +54,7 @@
     if (lights) document.documentElement.dataset.lights = ''
     else delete document.documentElement.dataset.lights
   })
+  const sideHolds = $derived(!!workspace.openOn('left') && !viewport.drawer && workspace.panes.fills === null)
   const listless = $derived(workspace.restored && !workspace.spaces.length && !workspace.tabs.length)
   const cornered = $derived(lights && !(workspace.panel && !viewport.drawer))
   const bare = $derived(!(isDesktop && !mac && modes.frame === 'orden'))
@@ -225,9 +226,9 @@
     {@render windowButtons()}
   {:else}
     <div class="lead" bind:clientWidth={leadWide}>
+      {#if !sideHolds}{@render leftToggle()}{/if}
       {@render searchGlyph()}
       {@render overviewGlyph()}
-      {@render leftToggle()}
     </div>
     <div class="drag" data-tauri-drag-region></div>
 
