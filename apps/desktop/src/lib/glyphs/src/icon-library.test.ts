@@ -59,13 +59,13 @@ describe('asking for a set', () => {
     expect(iconLibrary.absent.refuses).toBe(true)
     expect(iconLibrary.loading('refuses')).toBe(false)
   })
-  test('and a set nothing here knows is never asked for at all', async () => {
+  test('and a set this build was made without is never asked for, and is absent (#2286)', async () => {
     asked = []
     iconLibrary.load('nothing-here')
     await settled()
     expect(asked).toEqual([])
     expect(iconLibrary.loading('nothing-here')).toBe(false)
-    expect(iconLibrary.absent['nothing-here']).toBeUndefined()
+    expect(iconLibrary.absent['nothing-here']).toBe(true)
   })
 })
 describe('what to draw for a written icon', () => {

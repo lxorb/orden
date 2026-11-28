@@ -13,7 +13,7 @@ class IconLibrary {
     void startup.turn('icons').then(async () => {
       const set = (await import('../../icons/src/api')).setNamed(id)
       if (!set) {
-        this.asked.delete(id)
+        this.absent = { ...this.absent, [id]: true }
         return
       }
       void set
@@ -24,7 +24,7 @@ class IconLibrary {
         .catch(() => {
           this.absent = { ...this.absent, [id]: true }
         })
-      if (id === LUCIDE) void loadIcons().then((all) => (this.set = all))
+      if (id === LUCIDE && __ORDEN_ICON_SETS__.lucide) void loadIcons().then((all) => (this.set = all))
     })
   }
   loading(id: string): boolean {
