@@ -23,6 +23,7 @@ export interface Carry {
   gone: () => void
   holds?: () => boolean
 }
+const coming = new Map<string, object>()
 export async function carry(
   key: string,
   carried: Carry,
@@ -31,9 +32,14 @@ export async function carry(
   awareness?: Awareness
 } | null> {
   const token = account().token
-  if (!token || rooms.carried.has(key)) return null
-  const { CarriedRoom, CarriedPlaneRoom } = await import('../../collab-rooms/src/api')
-  if (rooms.carried.has(key) || account().token !== token) return null
+  if (!token || rooms.carried.has(key) || coming.has(key)) return null
+  const mine = {}
+  coming.set(key, mine)
+  const code = await import('../../collab-rooms/src/api').catch(() => null)
+  const wanted = coming.get(key) === mine
+  if (wanted) coming.delete(key)
+  if (!code || !wanted || rooms.carried.has(key) || account().token !== token) return null
+  const { CarriedRoom, CarriedPlaneRoom } = code
   const entering = {
     noteId: carried.noteId,
     token,
@@ -88,6 +94,7 @@ export function whoHere(): Who {
   }
 }
 export function uncarry(key: string): void {
+  coming.delete(key)
   const carried = rooms.carried.get(key)
   if (!carried) return
   carried.room.leave()
