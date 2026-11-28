@@ -122,15 +122,9 @@ test('whatever is kept and whatever is new, nothing lies on anything after', () 
     expect(clear(settled(windows, still, 0, false))).toBe(true)
   }
 })
-test('a window kept where it was let go takes the shape its pane has now', () => {
+test('a window kept where it was let go takes the size and shape its pane has now, not the size it had then', () => {
   const slot = { ...at('a', 0, 0), w: 300, h: 150 }
-  expect(keptAt(slot, { x: 40, y: 50, w: 200, h: 200 })).toEqual({
-    ...slot,
-    x: 40,
-    y: 50,
-    w: 200,
-    h: 100,
-  })
+  expect(keptAt(slot, { x: 40, y: 50, w: 900, h: 1400 })).toEqual({ ...slot, x: 40, y: 50 })
 })
 test('a window let go before another lands at that one’s place among the strip’s tabs', () => {
   expect(stripPlace(['a', 'b', 'c'], 'c', 'b')).toBe(1)

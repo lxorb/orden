@@ -42,7 +42,19 @@
   import { type Corners, drawn, Flight, paneDrawn, type Pose } from './flight'
   import { keptAt, readsBefore, roomFor, settled, stripLanding, stripPlace } from './free'
   import { inRows, meets, packed, pushedAside } from './pack'
-  import { around, type Box, type Laid, lay, seamPath, seamsAmong, type Slot, WIDEST } from './layout'
+  import {
+    around,
+    type Box,
+    fitOf,
+    type Laid,
+    lay,
+    paneSizes,
+    seamPath,
+    seamsAmong,
+    type Size,
+    type Slot,
+    WIDEST,
+  } from './layout'
   import { marked, shownBox, tabCopyOf } from './mirror'
   import { forgetLater, holdLater, later, laterFirst, letLaterGo } from './later'
   import { walk, wayOf } from './walk'
@@ -117,10 +129,10 @@
     return outlineOf([standIn(placeOf(key))], NAME_ROOM, nameWide(key))
   }
   function cellAlone(key: string): Outline | null {
-    const panesOf = key === spaceKey ? frame : sets?.frameOf(key)
+    const panesOf = frameOf(key)
     if (!panesOf) return null
     const corner = { x: 0, y: 0, w: screenRoom.w, h: screenRoom.h }
-    const slots = lay(panesOf, corner, { tabsOf, shapeOf, named: CAPTION_ROOM }).slots
+    const slots = lay(panesOf, corner, laying, scale).slots
     if (slots.length) return outlineFor(key, slots)
     return outlineOf([standIn(corner)], NAME_ROOM, nameWide(key))
   }
@@ -227,12 +239,38 @@
   const NAME_SIZE = 1.6
   const NAME_ROOM = 72
   const CAPTION_ROOM = 8 + 20 * NAMES_MOST
-  const shapeOf = (paneId: string): number => {
+  const frameOf = (key: string): Frame | null => (key === spaceKey ? frame : (sets?.frameOf(key) ?? null))
+  const laidSizes = $derived.by(() => {
+    const whole = { w: width, h: Math.max(1, height - barBottom) }
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- made afresh by the derived, never changed after
+    const out = new Map<string, Size>()
+    for (const key of shownKeys) {
+      const one = frameOf(key)
+      if (one) for (const [id, size] of paneSizes(one, whole)) out.set(id, size)
+    }
+    return out
+  })
+  const seen = (box: Size | null | undefined): box is Size => !!box && box.w > 0 && box.h > 0
+  function sizeOf(paneId: string): Size | null {
+    const kept = panes[paneId]
+    if (seen(kept)) return kept
     const measured = shownBox(paneId)
-    const box = panes[paneId] ?? (measured && { w: measured.width, h: measured.height })
-    return box && box.w > 0 && box.h > 0 ? box.w / box.h : 16 / 10
+    const box = measured && { w: measured.width, h: measured.height }
+    return seen(box) ? box : (laidSizes.get(paneId) ?? null)
+  }
+  const shapeOf = (paneId: string): number => {
+    const size = sizeOf(paneId)
+    return size ? size.w / size.h : 16 / 10
   }
   const tabsOf = (paneId: string) => workspace.tabsIn(paneId).map((tab) => tab.id)
+  const laying = { tabsOf, shapeOf, sizeOf, named: CAPTION_ROOM }
+  const scale = $derived.by(() => {
+    const room = { x: 0, y: 0, w: screenRoom.w, h: screenRoom.h }
+    return shownKeys.reduce((least, key) => {
+      const one = frameOf(key)
+      return one ? Math.min(least, fitOf(one, room, laying)) : least
+    }, Number.POSITIVE_INFINITY)
+  })
   places.own(workspace.windowSlot)
   const ALL = 'orden:overview-spaces'
   let all = $state(storedText(ALL) !== 'this')
@@ -308,7 +346,7 @@
         {
           key,
           frame: panesOf,
-          slots: lay(panesOf, place, { tabsOf, shapeOf, named: CAPTION_ROOM }).slots,
+          slots: lay(panesOf, place, laying, scale).slots,
         },
       ]
     }),

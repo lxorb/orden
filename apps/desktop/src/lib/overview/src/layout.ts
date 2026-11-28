@@ -20,10 +20,36 @@ export interface Laid {
   slots: Slot[]
   seams: Seam[]
 }
+export interface Size {
+  w: number
+  h: number
+}
 export interface Panes {
   tabsOf: (paneId: string) => readonly string[]
   shapeOf: (paneId: string) => number
+  sizeOf?: (paneId: string) => Size | null
   named?: number
+}
+export function paneSizes(frame: Frame, whole: Size): Map<string, Size> {
+  const out = new Map<string, Size>()
+  const walk = (one: Frame, room: Size) => {
+    if (one.kind === 'pane') return void out.set(one.id, room)
+    const share = Math.min(1, Math.max(0, one.fraction))
+    const across = one.along === 'row'
+    const [a, b] = across
+      ? [
+          { w: room.w * share, h: room.h },
+          { w: room.w * (1 - share), h: room.h },
+        ]
+      : [
+          { w: room.w, h: room.h * share },
+          { w: room.w, h: room.h * (1 - share) },
+        ]
+    walk(one.sides[0], a)
+    walk(one.sides[1], b)
+  }
+  walk(frame, whole)
+  return out
 }
 const GAP = 28
 const ROW_GAP = 60
@@ -49,11 +75,17 @@ export function gridFor(count: number, shape: number, room: Box, widest: number,
   }
   return best
 }
-function grid(paneId: string, room: Box, panes: Panes, widest: number): Slot[] {
-  const ids = panes.tabsOf(paneId)
+function fitted(paneId: string, room: Box, panes: Panes, widest: number) {
   const shape = panes.shapeOf(paneId)
   const rowGap = Math.max(ROW_GAP, panes.named ?? 0)
-  const { across, w } = gridFor(ids.length, shape, room, widest, rowGap)
+  return { shape, rowGap, ...gridFor(panes.tabsOf(paneId).length, shape, room, widest, rowGap) }
+}
+function grid(paneId: string, room: Box, panes: Panes, widest: number, scale: number): Slot[] {
+  const ids = panes.tabsOf(paneId)
+  const fit = fitted(paneId, room, panes, widest)
+  const { shape, rowGap, across } = fit
+  const real = panes.sizeOf?.(paneId)
+  const w = real && real.w > 0 ? Math.min(fit.w, real.w * scale) : fit.w
   const h = w / shape
   const down = Math.ceil(ids.length / across)
   const tall = down * h + (down - 1) * rowGap
@@ -81,13 +113,7 @@ export function around(slots: readonly Box[]): Box | null {
   const bottom = slots.map((one) => one.y + one.h).reduce((high, one) => Math.max(high, one), -Infinity)
   return { x, y, w: right - x, h: bottom - y }
 }
-function layIn(frame: Frame, room: Box, panes: Panes, widest: number): Laid {
-  if (frame.kind === 'pane') {
-    return {
-      slots: grid(frame.id, room, panes, widest),
-      seams: [],
-    }
-  }
+function roomsOf(frame: Frame & { kind: 'split' }, room: Box, panes: Panes): [Box, Box] {
   const [first, second] = frame.sides
   const share = shareOf(countIn(first, panes), countIn(second, panes))
   const across = frame.along === 'row'
@@ -97,13 +123,34 @@ function layIn(frame: Frame, room: Box, panes: Panes, widest: number): Laid {
   const b: Box = across
     ? { ...room, x: room.x + one + SEAM_GAP, w: length - one }
     : { ...room, y: room.y + one + SEAM_GAP, h: length - one }
-  const left = layIn(first, a, panes, widest)
-  const right = layIn(second, b, panes, widest)
+  return [a, b]
+}
+export function fitOf(frame: Frame, room: Box, panes: Panes, widest = room.w * WIDEST): number {
+  if (frame.kind === 'pane') {
+    const real = panes.sizeOf?.(frame.id)
+    if (!real || real.w <= 0 || !panes.tabsOf(frame.id).length) return Number.POSITIVE_INFINITY
+    return fitted(frame.id, room, panes, widest).w / real.w
+  }
+  const [a, b] = roomsOf(frame, room, panes)
+  return Math.min(fitOf(frame.sides[0], a, panes, widest), fitOf(frame.sides[1], b, panes, widest))
+}
+function layIn(frame: Frame, room: Box, panes: Panes, widest: number, scale: number): Laid {
+  if (frame.kind === 'pane') {
+    return {
+      slots: grid(frame.id, room, panes, widest, scale),
+      seams: [],
+    }
+  }
+  const [first, second] = frame.sides
+  const across = frame.along === 'row'
+  const [a, b] = roomsOf(frame, room, panes)
+  const left = layIn(first, a, panes, widest, scale)
+  const right = layIn(second, b, panes, widest, scale)
   const slots = [...left.slots, ...right.slots]
   const seams = [...left.seams, ...right.seams]
   const reach = around(slots)
   if (reach) {
-    const middle = across ? room.x + one + SEAM_GAP / 2 : room.y + one + SEAM_GAP / 2
+    const middle = across ? a.x + a.w + SEAM_GAP / 2 : a.y + a.h + SEAM_GAP / 2
     seams.push(
       across
         ? {
@@ -122,7 +169,8 @@ function layIn(frame: Frame, room: Box, panes: Panes, widest: number): Laid {
   }
   return { slots, seams }
 }
-export const lay = (frame: Frame, room: Box, panes: Panes): Laid => layIn(frame, room, panes, room.w * WIDEST)
+export const lay = (frame: Frame, room: Box, panes: Panes, scale = fitOf(frame, room, panes)): Laid =>
+  layIn(frame, room, panes, room.w * WIDEST, scale)
 export function seamsAmong(frame: Frame, slots: readonly Slot[]): Seam[] {
   if (frame.kind === 'pane') return []
   const [first, second] = frame.sides

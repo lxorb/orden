@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { type Frame, pane } from '../../panes/src/api'
-import { around, type Box, gridFor, lay, seamPath, seamsAmong } from './layout'
+import { around, type Box, fitOf, gridFor, lay, paneSizes, seamPath, seamsAmong } from './layout'
 
 const room: Box = { x: 0, y: 0, w: 1200, h: 800 }
 const panes = (tabs: Record<string, string[]>) => ({
@@ -90,4 +90,57 @@ test('the rows leave room for the names under them, however much the names take'
   const [first] = laid.slots
   for (let i = 1; i < tops.length; i++)
     expect((tops[i] ?? 0) - (tops[i - 1] ?? 0)).toBeGreaterThanOrEqual((first?.h ?? 0) + named - 1)
+})
+const split = (fraction: number, along: 'row' | 'column' = 'row'): Frame => ({
+  kind: 'split',
+  id: 's',
+  along,
+  fraction,
+  sides: [pane('l'), pane('r')],
+})
+const real = (frame: Frame, tabs: Record<string, string[]>, whole = { w: 1600, h: 900 }) => {
+  const sizes = paneSizes(frame, whole)
+  const sizeOf = (id: string) => sizes.get(id) ?? null
+  return {
+    tabsOf: (id: string) => tabs[id] ?? [],
+    sizeOf,
+    shapeOf: (id: string) => {
+      const size = sizeOf(id)
+      return size ? size.w / size.h : 16 / 10
+    },
+  }
+}
+test('a pane never shown takes its size from the splits it sits in', () => {
+  const sizes = paneSizes(split(0.25), { w: 1600, h: 900 })
+  expect(sizes.get('l')).toEqual({ w: 400, h: 900 })
+  expect(sizes.get('r')).toEqual({ w: 1200, h: 900 })
+  expect(paneSizes(split(0.5, 'column'), { w: 1600, h: 900 }).get('r')).toEqual({ w: 1600, h: 450 })
+})
+test('two panes the same size give windows the same size, however many tabs each holds', () => {
+  const tabs = { l: ['a', 'b', 'c', 'd', 'e', 'f'], r: ['terminal'] }
+  const { slots } = lay(split(0.5), room, real(split(0.5), tabs))
+  const terminal = slots.find((one) => one.id === 'terminal')
+  for (const one of slots) {
+    expect(one.w).toBeCloseTo(terminal?.w ?? 0)
+    expect(one.h).toBeCloseTo(terminal?.h ?? 0)
+    expect(one.w / one.h).toBeCloseTo(800 / 900)
+  }
+})
+test('a pane twice as wide gives windows twice as wide, each the shape of its pane', () => {
+  const frame = split(1 / 3)
+  const { slots } = lay(frame, room, real(frame, { l: ['a', 'b', 'c'], r: ['d'] }))
+  const [a, , , d] = slots
+  expect((d?.w ?? 0) / (a?.w ?? 1)).toBeCloseTo(2)
+  expect((a?.w ?? 0) / (a?.h ?? 1)).toBeCloseTo(533.33 / 900, 2)
+  expect((d?.w ?? 0) / (d?.h ?? 1)).toBeCloseTo(1066.67 / 900, 2)
+})
+test('one scale for several spaces keeps their windows in proportion too', () => {
+  const busy = real(pane('l'), { l: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] })
+  const calm = real(pane('r'), { r: ['x'] })
+  const alone = lay(pane('r'), room, calm).slots[0]
+  const scale = Math.min(fitOf(pane('l'), room, busy), fitOf(pane('r'), room, calm))
+  const many = lay(pane('l'), room, busy, scale).slots[0]
+  const few = lay(pane('r'), room, calm, scale).slots[0]
+  expect(few?.w).toBeCloseTo(many?.w ?? 0)
+  expect(few?.w).toBeLessThan(alone?.w ?? 0)
 })

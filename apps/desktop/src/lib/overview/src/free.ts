@@ -148,7 +148,7 @@ export function stripLanding(
 }
 export const overlaps = (a: Box, b: Box, named = 0): boolean => clearOf(a, b, Math.max(APART_Y, named)) !== null
 export function keptAt<T extends Box>(slot: T, box: Box): T {
-  return { ...slot, x: box.x, y: box.y, w: box.w, h: (box.w * slot.h) / Math.max(slot.w, 1) }
+  return { ...slot, x: box.x, y: box.y }
 }
 export function stripPlace(strip: readonly string[], id: string, before: string | null): number | null {
   const back = strip.filter((one) => one !== id)
