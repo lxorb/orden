@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import threading
 import time
@@ -117,6 +118,19 @@ def signs_in(worker: harness.Worker) -> None:
     adb("shell", "input", "text", asks_code(worker))
     screen_is("list", "the chat list after six digits typed at once")
     page.wait_for(f"{APP}.chats.ready", "the chats' store", 90)
+def registers_push(worker: harness.Worker) -> None:
+    if not os.environ.get("ORDEN_PHONE_FIREBASE"):
+        say("this build carries no Firebase project, so it asks Firebase for no push token")
+        return
+    user = SEEDED["ids"][OWNER]
+    began = time.monotonic()
+    while time.monotonic() - began < 120:
+        rows = worker.query(f"select kind, app, length(token) as long from push_targets where user_id = '{user}'")
+        if any(row["kind"] == "fcm" and row["app"] == "chat" and row["long"] > 0 for row in rows):
+            say(f"Firebase gave the phone a push token, registered for Orden Chat after {time.monotonic() - began:.0f} s: {rows}")
+            return
+        time.sleep(5)
+    wrong("Firebase gave the phone no push token, or it was never registered for Orden Chat at /v2/push/targets")
 def lists() -> None:
     page = PHONE.page
     page.evaluate(f"{APP}.nav.show({json.dumps(SEEDED['space'])})")
@@ -363,6 +377,7 @@ def seed(worker: harness.Worker) -> None:
     say(f"Team holds {chats}")
 def steps(worker: harness.Worker) -> None:
     signs_in(worker)
+    registers_push(worker)
     lists()
     opens()
     sends()

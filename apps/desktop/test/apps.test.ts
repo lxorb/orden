@@ -111,11 +111,27 @@ describe('the apps one project builds (#2286)', () => {
     const list = read(APP, '..', '..', 'scripts', 'phone-manifest.mjs')
     for (const app of ORDEN_APPS) expect(list, app).toMatch(new RegExp(`^  ${app}: \\[`, 'm'))
   })
-  test('carry message push only in Orden Chat, and build without a Firebase project', () => {
+  test('carry Firebase only in Orden and Orden Chat, message push only in Chat, and build without a Firebase project', () => {
+    expect(gradle).toContain('val ordenFcm = ordenApp == "orden" || ordenApp == "chat"')
     expect(gradle).toContain('val ordenPush = ordenApp == "chat"')
-    expect(gradle).toContain('if (ordenPush) implementation("com.google.firebase:firebase-messaging:')
+    expect(gradle).toContain('if (ordenFcm) implementation("com.google.firebase:firebase-messaging:')
     expect(gradle).toContain('java.srcDir("src/${if (ordenPush) "chat" else "nopush"}/java")')
-    expect(gradle).not.toContain('google-services')
+    expect(gradle).toContain('file("google-services.json").takeIf { ordenFcm && it.exists() }')
+    expect(gradle).not.toContain('com.google.gms')
+    expect(read(ANDROID, '.gitignore').split('\n')).toContain('/google-services.json')
+    for (const name of ['phone.yml', 'publish-mobile.yml']) {
+      const workflow = read(APP, '..', '..', '.github', 'workflows', name)
+      const written = /- name: The Firebase project, for the apps that carry push\n([\s\S]*?)(?=\n {6}- )/.exec(
+        workflow,
+      )?.[1]
+      expect(written, name).toContain('GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}')
+      expect(written, name).toContain('[ -n "$GOOGLE_SERVICES_JSON" ] || exit 0')
+      expect(written, name).toContain(`printf '%s' "$GOOGLE_SERVICES_JSON" >google-services.json`)
+      expect(written, name).not.toMatch(/todo|track|notes/)
+      expect(workflow.split('secrets.GOOGLE_SERVICES_JSON').length - 1, name).toBe(name === 'phone.yml' ? 1 : 2)
+      expect(workflow, name).not.toMatch(/(echo|cat)[^\n]*(GOOGLE_SERVICES_JSON|google-services\.json)/)
+      expect(workflow, name).toContain('run: rm -f apps/desktop/src-tauri/gen/android/app/google-services.json')
+    }
     const source = read(ANDROID, 'src', 'chat', 'java', 'so', 'orden', 'Orden', 'PushSource.kt')
     expect(source).toContain('if (set.any { it.isEmpty() }) return')
     expect(source).toContain('FirebaseOptions.Builder()')

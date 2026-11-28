@@ -147,6 +147,15 @@ jobs:
             echo "keyPassword=$password"
           } >keystore.properties
 
+      - name: The Firebase project, for the apps that carry push
+        if: matrix.app == 'orden' || matrix.app == 'chat'
+        working-directory: apps/desktop/src-tauri/gen/android/app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          [ -n "$GOOGLE_SERVICES_JSON" ] || exit 0
+          printf '%s' "$GOOGLE_SERVICES_JSON" >google-services.json
+
       - name: Build the whole Orden for every phone it runs on
         if: matrix.app == 'orden'
         env:
@@ -170,6 +179,10 @@ jobs:
           mkdir -p out
           cp apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk \
             "out/$APP-arm64-release.apk"
+
+      - name: The Firebase project leaves the tree once built in
+        if: always()
+        run: rm -f apps/desktop/src-tauri/gen/android/app/google-services.json
 
       - name: The version every app of this build carries
         run: |
@@ -215,6 +228,8 @@ jobs:
     with:
       app: all
       night: true
+    secrets:
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
 
   gates-told:
     needs: gates

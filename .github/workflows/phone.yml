@@ -20,6 +20,9 @@ on:
       night:
         type: boolean
         default: false
+    secrets:
+      GOOGLE_SERVICES_JSON:
+        required: false
   push:
     branches: [unstable]
 
@@ -116,6 +119,16 @@ jobs:
 
       - run: pip install websocket-client playwright
 
+      - name: The Firebase project, for the apps that carry push
+        if: matrix.app == 'chat'
+        working-directory: apps/desktop/src-tauri/gen/android/app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          [ -n "$GOOGLE_SERVICES_JSON" ] || exit 0
+          printf '%s' "$GOOGLE_SERVICES_JSON" >google-services.json
+          echo "ORDEN_PHONE_FIREBASE=1" >>"$GITHUB_ENV"
+
       - name: Build the app as it ships, to time its cold start
         if: inputs.night
         working-directory: apps/desktop
@@ -158,6 +171,10 @@ jobs:
           done
           mkdir -p out
           cp "$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*debug*.apk' | head -1)" "out/$APP.apk"
+
+      - name: The Firebase project leaves the tree once built in
+        if: always()
+        run: rm -f apps/desktop/src-tauri/gen/android/app/google-services.json
 
       - name: Let the emulator use KVM
         run: |

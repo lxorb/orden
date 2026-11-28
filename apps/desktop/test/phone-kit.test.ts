@@ -343,7 +343,7 @@ describe('the phone apps CI builds and drives (#2286)', () => {
       'node scripts/phone-budget.mjs "$APP" "--from=apps/desktop/test/e2e/shots/$APP-phone/gates.json"',
     )
     expect(workflow).toContain('cp "$android/app/build/outputs/apk/universal/release/app-universal-release.apk"')
-    expect(workflow).not.toContain('secrets.')
+    expect(workflow.match(/secrets\.\w+/g)).toEqual(['secrets.GOOGLE_SERVICES_JSON'])
   })
   test('a build that fails is tried again twice, since Maven Central refuses a download at times', () => {
     const workflow = readFileSync(join(ROOT, '.github', 'workflows', 'phone.yml'), 'utf8')
