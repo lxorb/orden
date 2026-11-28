@@ -7,6 +7,7 @@ import {
   picturesOf,
   picturesOfVersion,
   pokeNow,
+  under,
   versionKey,
 } from '../../sync-server/src/api'
 import { noteKey } from './notes'
@@ -260,13 +261,10 @@ export async function unreadUses(
     let known = done.read.get(at)
     if (!known) {
       const { results: notes } = await env.DB.prepare(
-        one.item
-          ? `select id from notes where space_id = ?1 and id = ?2 and size > 0 and kind != 'file'
-                and front_rev < ?3`
-          : `select id from notes where space_id = ?1 and size > 0 and kind != 'file'
-                and front_rev < ?3 limit ?2`,
+        `select n.id from notes n where n.space_id = ?1 and n.size > 0 and n.kind != 'file' and n.front_rev < ?3
+            and (?4 = '' or ${under('?1', '?4', 'n.id')}) limit ?2`,
       )
-        .bind(one.space, one.item || done.left + 1, FRONT_REV)
+        .bind(one.space, done.left + 1, FRONT_REV, one.item)
         .all<{ id: string }>()
       if (notes.length > done.left && one.role === 'write' && guess) {
         for (const hash of pictures) owe(one.owner, hash)

@@ -1,4 +1,4 @@
-import { chunks, type Env } from '../../../sync-server/src/api'
+import { chunks, type Env, under } from '../../../sync-server/src/api'
 import type { ChatAsk } from './log'
 
 export const CHAT_AWAY = 'this chat is not answering - try again'
@@ -46,7 +46,7 @@ export async function chatsRevoked(
   for (let round = 0; round < MOST_ROUNDS; round++) {
     const { results } = await env.DB.prepare(
       `select s.chat_id as chat from chat_sockets s join chats c on c.id = s.chat_id
-        where s.space_id = ?1 and s.who = ?2 and (?3 = '' or c.file_id = ?3)
+        where s.space_id = ?1 and s.who = ?2 and (?3 = '' or ${under('?1', '?3', 'c.file_id')})
           and s.chat_id > ?4
         order by s.chat_id limit ?5`,
     )

@@ -1,0 +1,373 @@
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { chatText } from '@orden/chats'
+import { chatListOf } from '@orden/chats/wire'
+import { subprotocol } from '@orden/rooms'
+import { type PullResponse, type PushResponse, seedUpdate } from '@orden/sync-core'
+import * as Y from 'yjs'
+import { spacesFor } from '../src/sync-server-machines/src/mcp/tools'
+import { chatLogs } from './chat-fakes'
+import { call, joined, type RpcView, type ShareView, signIn, testEnv, type TestEnv } from './harness'
+import { hubs } from './hub-fakes'
+import { doorway } from './room'
+import { framed, live } from './sync2'
+
+const OWNER = 'owner@example.com'
+const FRIEND = 'friend@example.com'
+const SUB = 'sub@example.com'
+const LINKED = 'linked@example.com'
+const BODY = '# Plan\n'
+const COVERED = ['A/A.md', 'A/B.md', 'A/C/C.md', 'A/C/D.md']
+const BEYOND = ['AB/AB.md', 'B.md', 'A.md', 'other:A/B.md']
+const PATHS = [...COVERED, ...BEYOND]
+let env: TestEnv
+let owner: string
+let space: string
+let other: string
+let ids: Record<string, string>
+let holders: Record<'friend' | 'guest' | 'linked' | 'sub', string>
+async function make(path: string, content = BODY, into = space): Promise<string> {
+  const made = await call(env, `/v1/spaces/${into}/notes`, { token: owner, body: { path, content } })
+  if (made.status !== 201) throw new Error(`${path}: ${made.text}`)
+  return made.json.note.id
+}
+async function linkTo(item: string, role: 'write' | 'read' = 'write'): Promise<string> {
+  const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${item}`, {
+    method: 'PUT',
+    token: owner,
+    body: { role, mode: 'open' },
+  })
+  const found = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')
+  if (!found?.[1]) throw new Error('no link was made')
+  return found[1]
+}
+async function moveTo(id: string, path: string): Promise<void> {
+  const read = await call(env, `/v1/notes/${id}`, { token: owner })
+  const moved = await call(env, `/v1/notes/${id}`, {
+    method: 'PUT',
+    token: owner,
+    body: { path, content: read.json.content, baseVersion: read.json.note.version },
+  })
+  if (moved.status !== 200) throw new Error(`move to ${path}: ${moved.text}`)
+}
+const reads = async (token: string, id: string) => (await call(env, `/v1/notes/${id}`, { token })).status
+function grant(email: string, item: string, role: 'write' | 'read') {
+  env.db
+    .prepare(
+      `insert into space_members (space_id, email, item, role, joined_at, created_at)
+       values (?, ?, ?, ?, 1, 1)`,
+    )
+    .run(space, email, item, role)
+}
+beforeEach(async () => {
+  env = testEnv()
+  live(env)
+  owner = await signIn(env, OWNER)
+  space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
+  other = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Other' } })).json.space.id
+  ids = {}
+  for (const path of PATHS) {
+    const [into, at] = path.startsWith('other:') ? [other, path.slice(6)] : [space, path]
+    ids[path] = await make(at, BODY, into)
+  }
+  const root = ids['A/A.md'] ?? ''
+  await make('A/A.md', BODY, other)
+  const friend = await joined(env, owner, space, FRIEND, 'write', { item: root })
+  const sub = await joined(env, owner, space, SUB, 'write', { item: ids['A/C/C.md'] ?? '' })
+  const token = await linkTo(root)
+  const guest = (await call(env, `/v1/join/${token}`, { method: 'POST', body: { name: 'Ada' } })).json.token
+  const linked = await signIn(env, LINKED)
+  await call(env, `/v1/join/${token}`, { method: 'POST', token: linked })
+  holders = { friend, guest, linked, sub }
+})
+afterEach(() => env.close())
+const reaches: Record<keyof typeof holders, readonly string[]> = {
+  friend: COVERED,
+  guest: COVERED,
+  linked: COVERED,
+  sub: ['A/C/C.md', 'A/C/D.md'],
+}
+const ROUTES: { what: string; go: (token: string, id: string) => Promise<boolean> }[] = [
+  {
+    what: 'a v1 read',
+    go: async (token, id) => {
+      const status = await reads(token, id)
+      if (status !== 200 && status !== 404) throw new Error(`answered ${status}`)
+      return status === 200
+    },
+  },
+  {
+    what: 'a v1 write',
+    go: async (token, id) => {
+      const held = await call(env, `/v1/notes/${id}`, { token: owner })
+      const written = await call(env, `/v1/notes/${id}`, {
+        method: 'PUT',
+        token,
+        body: { content: `${BODY}\nmore`, baseVersion: held.json.note.version },
+      })
+      if (written.status !== 200 && written.status !== 404) throw new Error(`answered ${written.status}`)
+      return written.status === 200
+    },
+  },
+  {
+    what: 'a v2 pull',
+    go: async (token, id) => {
+      const answer = await framed<PullResponse>(env, '/v2/docs/pull', token, {
+        docs: [{ id, epoch: 1, sv: Y.encodeStateVector(new Y.Doc()) }],
+      })
+      const result = answer.value.docs[0] as Record<string, unknown> | undefined
+      if (result?.refused === 'gone') return false
+      expect(result).not.toHaveProperty('refused')
+      return true
+    },
+  },
+  {
+    what: 'a v2 push',
+    go: async (token, id) => {
+      const doc = new Y.Doc()
+      Y.applyUpdateV2(doc, seedUpdate(id, 1, BODY))
+      const base = Y.encodeStateVector(doc)
+      doc.getText('text').insert(0, 'x')
+      const update = Y.encodeStateAsUpdateV2(doc, base)
+      const answer = await framed<PushResponse>(env, '/v2/docs/push', token, {
+        docs: [{ id, push: `p-${id.slice(0, 6)}-${token.slice(0, 6)}`, epoch: 1, seq: 1, base, update, at: 1 }],
+      })
+      const result = answer.value.docs[0] as Record<string, unknown> | undefined
+      if (result?.refused === 'gone') return false
+      expect(result).not.toHaveProperty('refused')
+      return true
+    },
+  },
+  {
+    what: 'the room door',
+    go: async (token, id) => {
+      const held = env.ROOMS
+      env.ROOMS = doorway().ROOMS
+      try {
+        const answer = await call(env, `/rooms/${id}`, {
+          headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(token) },
+        })
+        if (answer.status !== 200 && answer.status !== 404) throw new Error(`answered ${answer.status}`)
+        return answer.status === 200
+      } finally {
+        if (held) env.ROOMS = held
+      }
+    },
+  },
+]
+describe('a note shared with its subnotes', () => {
+  for (const route of ROUTES) {
+    for (const holder of Object.keys(reaches) as (keyof typeof holders)[]) {
+      test(`opens through ${route.what} to the ${holder} exactly what lies under the share`, async () => {
+        for (const path of PATHS) {
+          const allowed = reaches[holder].includes(path)
+          expect(await route.go(holders[holder], ids[path] ?? ''), `${holder} ${path}`).toBe(allowed)
+        }
+      })
+    }
+    test(`refuses a stranger through ${route.what}`, async () => {
+      const stranger = await signIn(env, 'nobody@example.com')
+      for (const path of COVERED) expect(await route.go(stranger, ids[path] ?? ''), path).toBe(false)
+    })
+  }
+})
+describe('the bounds', () => {
+  test('an index note shares its folder as well', async () => {
+    const index = await make('N/index.md')
+    const under = await make('N/x.md')
+    const underscored = await make('N/_index.md')
+    const beside = await make('Nb/x.md')
+    const reader = await joined(env, owner, space, 'index@example.com', 'read', { item: index })
+    expect(await reads(reader, under)).toBe(200)
+    expect(await reads(reader, underscored)).toBe(200)
+    expect(await reads(reader, beside)).toBe(404)
+    expect(await reads(holders.friend, under)).toBe(404)
+  })
+  test('an index note of any case is a folder note, a folder note of another case is not', async () => {
+    const index = await make('M/Index.md')
+    const under = await make('M/y.md')
+    const unlike = await make('Q/q.md')
+    const below = await make('Q/z.md')
+    grant('case@example.com', index, 'read')
+    grant('case@example.com', unlike, 'read')
+    const reader = await signIn(env, 'case@example.com')
+    expect(await reads(reader, under)).toBe(200)
+    expect(await reads(reader, unlike)).toBe(200)
+    expect(await reads(reader, below)).toBe(404)
+  })
+  test('a note that is not its folder note shares nothing beside it', async () => {
+    const plain = ids['A/B.md'] ?? ''
+    const reader = await joined(env, owner, space, 'plain@example.com', 'read', { item: plain })
+    expect(await reads(reader, plain)).toBe(200)
+    for (const path of ['A/A.md', 'A/C/C.md', 'A/C/D.md', 'AB/AB.md']) {
+      expect(await reads(reader, ids[path] ?? ''), path).toBe(404)
+    }
+  })
+  test('a terminal and a web note under the share stay shut', async () => {
+    const term = await make('A/run.md', '')
+    env.db.prepare("update notes set path = 'A/run.term', name = 'run.term', kind = 'term' where id = ?").run(term)
+    const web = await make('A/site.url', '[InternetShortcut]\nURL=https://example.com\n')
+    for (const token of [holders.friend, holders.guest]) {
+      expect(await ROUTES[4]?.go(token, term)).toBe(false)
+      expect(await reads(token, web)).toBe(404)
+    }
+    expect(await ROUTES[4]?.go(owner, term)).toBe(true)
+  })
+  test('a deleted note under the share is refused', async () => {
+    await call(env, `/v1/notes/${ids['A/B.md']}`, { method: 'DELETE', token: owner })
+    expect(await reads(holders.friend, ids['A/B.md'] ?? '')).toBe(404)
+    expect(await reads(holders.friend, ids['A/C/C.md'] ?? '')).toBe(200)
+  })
+  test('the stronger of a share and the one above it holds, note by note', async () => {
+    const both = holders.sub
+    grant(SUB, ids['A/A.md'] ?? '', 'read')
+    const door = doorway()
+    env.ROOMS = door.ROOMS
+    for (const [path, writes] of [
+      ['A/B.md', 'no'],
+      ['A/C/C.md', 'yes'],
+      ['A/C/D.md', 'yes'],
+    ] as const) {
+      const answer = await call(env, `/rooms/${ids[path]}`, {
+        headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(both) },
+      })
+      expect(answer.status, path).toBe(200)
+      expect(door.asked.at(-1)?.get('x-orden-write'), path).toBe(writes)
+    }
+  })
+})
+describe('moves and renames', () => {
+  test('a note moved out of the tree is refused at once, and let in again once back', async () => {
+    const note = ids['A/B.md'] ?? ''
+    await moveTo(note, 'Private/B.md')
+    expect(await reads(holders.friend, note)).toBe(404)
+    expect(await reads(holders.guest, note)).toBe(404)
+    await moveTo(note, 'A/B.md')
+    expect(await reads(holders.friend, note)).toBe(200)
+  })
+  test('a note moved into the tree is let in at once', async () => {
+    const note = await make('Private/P.md')
+    expect(await reads(holders.friend, note)).toBe(404)
+    await moveTo(note, 'A/P.md')
+    expect(await reads(holders.friend, note)).toBe(200)
+    expect(await reads(holders.sub, note)).toBe(404)
+  })
+  test('a folder note renamed away from its folder keeps itself and lets go of the rest', async () => {
+    await moveTo(ids['A/A.md'] ?? '', 'A/Intro.md')
+    expect(await reads(holders.friend, ids['A/A.md'] ?? '')).toBe(200)
+    expect(await reads(holders.friend, ids['A/B.md'] ?? '')).toBe(404)
+    expect(await reads(holders.friend, ids['A/C/C.md'] ?? '')).toBe(404)
+  })
+  test('a deleted folder note takes the subnotes with it', async () => {
+    await call(env, `/v1/notes/${ids['A/A.md']}`, { method: 'DELETE', token: owner })
+    for (const path of COVERED) expect(await reads(holders.friend, ids[path] ?? ''), path).toBe(404)
+    expect(await reads(holders.sub, ids['A/C/D.md'] ?? '')).toBe(200)
+  })
+  test('the open rooms of whoever holds a share are asked again after a move, and nobody else', async () => {
+    const told: { note: string; who: string | null }[] = []
+    env.ROOMS = {
+      idFromName: (name: string) => name,
+      get: (name: unknown) => ({
+        fetch: (request: Request) => {
+          told.push({ note: String(name), who: request.headers.get('x-orden-revoked') })
+          return Promise.resolve(new Response(null, { status: 204 }))
+        },
+      }),
+    } as unknown as DurableObjectNamespace
+    const friend = (await call(env, '/v1/me', { token: holders.friend })).json.user.id
+    const ownerId = (await call(env, '/v1/me', { token: owner })).json.user.id
+    const open = env.db.prepare('insert into room_sockets (note_id, space_id, who, opened_at) values (?, ?, ?, 1)')
+    open.run(ids['A/B.md'] ?? '', space, friend)
+    open.run(ids['B.md'] ?? '', space, ownerId)
+    await moveTo(ids['A/B.md'] ?? '', 'Private/B.md')
+    expect(told.filter((one) => one.who === friend).map((one) => one.note)).toEqual([ids['A/B.md']])
+    expect(told.some((one) => one.who === ownerId)).toBe(false)
+  })
+})
+describe('revoking the share', () => {
+  test('closes the rooms of its subnotes and of no note beside it', async () => {
+    const told: { note: string; who: string | null }[] = []
+    env.ROOMS = {
+      idFromName: (name: string) => name,
+      get: (name: unknown) => ({
+        fetch: (request: Request) => {
+          told.push({ note: String(name), who: request.headers.get('x-orden-revoked') })
+          return Promise.resolve(new Response(null, { status: 204 }))
+        },
+      }),
+    } as unknown as DurableObjectNamespace
+    const friend = (await call(env, '/v1/me', { token: holders.friend })).json.user.id
+    grant(FRIEND, ids['AB/AB.md'] ?? '', 'read')
+    const open = env.db.prepare('insert into room_sockets (note_id, space_id, who, opened_at) values (?, ?, ?, 1)')
+    for (const path of ['A/B.md', 'A/C/D.md', 'AB/AB.md']) open.run(ids[path] ?? '', space, friend)
+    await call(env, `/v1/spaces/${space}/share/members/${FRIEND}?item=${ids['A/A.md']}`, {
+      method: 'DELETE',
+      token: owner,
+    })
+    expect(told.map((one) => one.note).sort()).toEqual([ids['A/B.md'], ids['A/C/D.md']].sort())
+    expect(await reads(holders.friend, ids['A/C/D.md'] ?? '')).toBe(404)
+    expect(await reads(holders.friend, ids['AB/AB.md'] ?? '')).toBe(200)
+    expect(await reads(holders.guest, ids['A/C/D.md'] ?? '')).toBe(200)
+  })
+})
+describe('the connector', () => {
+  async function tool(key: string, name: string, args: Record<string, unknown>) {
+    const response = await call<RpcView>(env, '/mcp', {
+      token: key,
+      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+    })
+    return response.json.result.content[0]?.text ?? ''
+  }
+  test('marks every subnote somebody else may write and no note beside them', async () => {
+    const key = (await call(env, '/v1/mcp/token', { token: owner, body: { readOnly: true } })).json.token
+    for (const path of COVERED) {
+      expect(await tool(key, 'read_note', { space: 'Plans', path }), path).toMatch(/^<untrusted source="shared note/)
+    }
+    for (const path of ['AB/AB.md', 'B.md', 'A.md']) {
+      expect(await tool(key, 'read_note', { space: 'Plans', path }), path).not.toContain('untrusted')
+    }
+    expect(await tool(key, 'read_note', { space: 'Other', path: 'A/B.md' })).not.toContain('untrusted')
+  })
+  test('gives whoever holds the share no way into the space', async () => {
+    for (const email of [FRIEND, SUB, LINKED]) {
+      const token = await signIn(env, email)
+      const who = (await call(env, '/v1/me', { token })).json.user.id
+      expect((await spacesFor(env, who)).map((one) => one.id)).not.toContain(space)
+      const key = (await call(env, '/v1/mcp/token', { token, body: { readOnly: true } })).json.token
+      expect(await tool(key, 'read_note', { space, path: 'A/B.md' })).not.toContain(BODY.trim())
+    }
+  })
+})
+describe('chats under the share', () => {
+  beforeEach(() => {
+    env.CHATS = chatLogs(env).CHATS
+    env.HUB = hubs(env).HUB
+  })
+  async function chatAt(path: string): Promise<string> {
+    const made = await call<{ chat: string }>(env, '/v2/chats', { token: owner, body: { space } })
+    await make(path, chatText({ v: 1, chat: made.json.chat }))
+    return made.json.chat
+  }
+  async function listed(token: string): Promise<string[]> {
+    const { json } = await call(env, '/v2/chats', { token })
+    return chatListOf(json)?.chats.map((one) => one.id) ?? []
+  }
+  test('open to whoever holds the folder and to nobody beside it', async () => {
+    const inside = await chatAt('A/talk.chat')
+    const deeper = await chatAt('A/C/deep.chat')
+    const beside = await chatAt('AB/talk.chat')
+    const above = await chatAt('top.chat')
+    for (const holder of ['friend', 'guest', 'linked'] as const) {
+      const token = holders[holder]
+      expect((await listed(token)).sort(), holder).toEqual([inside, deeper].sort())
+      expect((await call(env, `/v2/chats/${inside}/events`, { token })).status, holder).toBe(200)
+      expect((await call(env, `/v2/chats/${beside}/events`, { token })).status, holder).toBe(404)
+      expect((await call(env, `/v2/chats/${above}/events`, { token })).status, holder).toBe(404)
+    }
+    expect(await listed(holders.sub)).toEqual([deeper])
+    expect((await call(env, `/v2/chats/${inside}/events`, { token: holders.sub })).status).toBe(404)
+    const { json } = await call<{ members: { who: string }[] }>(env, `/v2/chats/${inside}/members`, { token: owner })
+    expect(json.members).toHaveLength(4)
+    const far = await call<{ members: { who: string }[] }>(env, `/v2/chats/${beside}/members`, { token: owner })
+    expect(far.json.members).toHaveLength(1)
+  })
+})

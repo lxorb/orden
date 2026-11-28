@@ -1,4 +1,4 @@
-import type { Env } from '../../../sync-server/src/api'
+import { type Env, under } from '../../../sync-server/src/api'
 import { askMachine } from './ask'
 
 const MOST_MACHINES = 100
@@ -13,7 +13,7 @@ export async function machinesRevoked(
   const { results } = await env.DB.prepare(
     `select t.machine as machine, t.user_id as owner, group_concat(t.term) as terms
        from term_sessions t join notes n on n.id = t.term and t.term <> t.session
-      where n.space_id = ?1 and t.ended_at is null and (?2 = '' or t.term = ?2)
+      where n.space_id = ?1 and t.ended_at is null and (?2 = '' or ${under('?1', '?2', 't.term')})
         and t.user_id <> ?3
       group by t.machine, t.user_id limit ?4`,
   )

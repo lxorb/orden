@@ -11,6 +11,7 @@ import {
   type Env,
   type Variables,
   type Whoever,
+  under,
 } from '../../../sync-server/src/api'
 import {
   MOST_MEMBERS,
@@ -74,7 +75,7 @@ found as (
    where h.item = ''
   union all
   select ch.id, h.role from held h
-    join chats ch on ch.file_id = h.item and ch.space_id = h.space_id
+    join chats ch on ch.space_id = h.space_id and ${under('h.space_id', 'h.item', 'ch.file_id')}
     join notes f on f.id = ch.file_id and f.deleted = 0
    where h.item <> ''
 )
@@ -83,9 +84,9 @@ select ch.id as id, ch.space_id as space,
        (select count(*) from (
           select sp.user_id from spaces sp where sp.id = ch.space_id
           union select u.id from space_members m join users u on u.email = m.email
-           where m.space_id = ch.space_id and (m.item = '' or m.item = ch.file_id)
+           where m.space_id = ch.space_id and (m.item = '' or ${under('m.space_id', 'm.item', 'ch.file_id')})
           union select g.guest_id from guest_members g
-           where g.space_id = ch.space_id and (g.item = '' or g.item = ch.file_id)
+           where g.space_id = ch.space_id and (g.item = '' or ${under('g.space_id', 'g.item', 'ch.file_id')})
              and g.joined_at is not null)) as members,
        ch.last_seq as last_seq, ch.last_at as last_at, ch.last_by as last_by,
        ch.topic as topic, ch.posting as posting, ch.slowmode as slowmode,
@@ -333,12 +334,14 @@ people as (
   select owner as id, 0 as guest, 3 as rank from c
   union all
   select u.id, 0, case m.role when 'write' then 2 else 1 end
-    from c join space_members m on m.space_id = c.space_id and (m.item = '' or m.item = c.file_id)
+    from c join space_members m on m.space_id = c.space_id
+                               and (m.item = '' or ${under('m.space_id', 'm.item', 'c.file_id')})
     join users u on u.email = m.email
   union all
   select g.guest_id, 1, case g.role when 'write' then 2 else 1 end
     from c join guest_members g on g.space_id = c.space_id
-                               and (g.item = '' or g.item = c.file_id) and g.joined_at is not null
+                               and (g.item = '' or ${under('g.space_id', 'g.item', 'c.file_id')})
+                               and g.joined_at is not null
 )
 select p.id as id, p.guest as guest, max(p.rank) as rank,
        case when p.guest = 1 then (select name from guests where id = p.id)
@@ -374,14 +377,15 @@ const MISSING = `with c as (
 people as (
   select owner as id from c
   union select u.id from c
-    join space_members m on m.space_id = c.space_id and (m.item = '' or m.item = c.file_id)
+    join space_members m on m.space_id = c.space_id
+                        and (m.item = '' or ${under('m.space_id', 'm.item', 'c.file_id')})
     join users u on u.email = m.email
 )
 select u.id as id, u.email as email, u.name as name
   from people p join users u on u.id = p.id
  where u.id <> (select user_id from spaces where id = ?2)
    and not exists (select 1 from space_members m where m.space_id = ?2 and m.email = u.email
-                     and (m.item = '' or m.item = ?3))
+                     and (m.item = '' or ${under('?2', 'm.item', '?3')}))
  order by u.name limit 200`
 async function droppedNote(
   env: Env,

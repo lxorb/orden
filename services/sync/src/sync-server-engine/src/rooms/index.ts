@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import {
   chunks,
   type Env,
+  heldUnder,
   hooks,
   keptFrom,
   NO_SUCH_NOTE,
@@ -11,6 +12,7 @@ import {
   ROOM_AWAY,
   sha256,
   SIGN_IN,
+  under,
   WRITTEN_HEADER,
 } from '../../../sync-server/src/api'
 import { subprotocol, tokenOf, tokenProtocolOf } from '@orden/rooms'
@@ -35,11 +37,10 @@ reached as (
     join notes n on n.id = ?3 and n.deleted = 0
     join spaces sp on sp.id = n.space_id and sp.deleted = 0
     left join space_members ms on ms.space_id = sp.id and ms.email = me.email and ms.item = ''
-    left join space_members mi on mi.space_id = sp.id and mi.email = me.email and mi.item = n.id
+    left join space_members mi on ${heldUnder('mi', false, 'me.email', 'sp.id', 'n.id')}
     left join guest_members gs on gs.space_id = sp.id and gs.guest_id = me.guest_id
                               and gs.item = '' and gs.joined_at is not null
-    left join guest_members gi on gi.space_id = sp.id and gi.guest_id = me.guest_id
-                              and gi.item = n.id and gi.joined_at is not null
+    left join guest_members gi on ${heldUnder('gi', true, 'me.guest_id', 'sp.id', 'n.id')}
    where (sp.user_id = me.user_id or ms.role is not null or mi.role is not null
       or gs.role is not null or gi.role is not null)
      and not ${keptFrom('n', 'coalesce(me.user_id, me.guest_id)')}
@@ -233,8 +234,8 @@ export async function roomsRevoked(
     const { results } = item
       ? await env.DB.prepare(
           `select note_id from room_sockets
-            where space_id = ? and who = ? and note_id = ? and note_id > ?
-            order by note_id limit ?`,
+            where space_id = ?1 and who = ?2 and ${under('?1', '?3', 'note_id')} and note_id > ?4
+            order by note_id limit ?5`,
         )
           .bind(spaceId, who, item, after, MOST_OPEN)
           .all<{ note_id: string }>()
@@ -254,6 +255,20 @@ export async function roomsRevoked(
   }
 }
 const MOST_IN_A_SPACE = 400
+export async function sharedTreeMoved(env: Env, spaceId: string): Promise<void> {
+  if (!env.ROOMS && !env.CHATS && !env.MACHINES) return
+  const { results } = await env.DB.prepare(
+    `select distinct s.who from (select who from room_sockets where space_id = ?1
+                                 union select who from chat_sockets where space_id = ?1) s
+      where s.who in (select u.id from space_members m join users u on u.email = m.email
+                       where m.space_id = ?1 and m.item <> ''
+                      union select g.guest_id from guest_members g where g.space_id = ?1 and g.item <> '')
+      limit ?2`,
+  )
+    .bind(spaceId, MOST_IN_A_SPACE)
+    .all<{ who: string }>()
+  for (const { who } of results) await roomsRevoked(env, spaceId, who, 'none')
+}
 export async function spaceEnded(env: Env, spaceId: string): Promise<void> {
   const { results } = await env.DB.prepare(
     `with terms as (

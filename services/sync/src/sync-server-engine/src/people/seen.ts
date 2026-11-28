@@ -1,4 +1,4 @@
-import { askInChunks, AT_A_TIME, type Env, places, type User } from '../../../sync-server/src/api'
+import { askInChunks, AT_A_TIME, type Env, places, under, type User } from '../../../sync-server/src/api'
 import { PROFILE_COLUMNS, type Presence, type ProfileRow } from './profile'
 
 export const MOST_PEOPLE = 200
@@ -15,7 +15,8 @@ const SHARES_WITH = `(
       join spaces s on s.id = a.space_id and s.deleted = 0
      where a.email = ?2 and a.joined_at is not null
        and b.email = u.email and b.joined_at is not null
-       and (a.item = '' or b.item = '' or a.item = b.item)))`
+       and (a.item = '' or b.item = ''
+            or ${under('a.space_id', 'a.item', 'b.item')} or ${under('a.space_id', 'b.item', 'a.item')})))`
 export async function seenAmong(
   env: Env,
   asker: User,

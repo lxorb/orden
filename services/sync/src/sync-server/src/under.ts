@@ -1,0 +1,29 @@
+const dirOf = (path: string): string => `rtrim(${path}, replace(${path}, '/', ''))`
+export const folderOfNote = (n: string): string => {
+  const dir = dirOf(`${n}.path`)
+  const file = `substr(${n}.path, length(${dir}) + 1)`
+  const folder = `substr(${dir}, 1, length(${dir}) - 1)`
+  const name = `substr(${folder}, length(${dirOf(folder)}) + 1)`
+  return `(case when ${dir} <> '' and lower(substr(${file}, -3)) = '.md'
+                 and (substr(${file}, 1, length(${file}) - 3) = ${name}
+                      or lower(${file}) in ('index.md', '_index.md'))
+            then ${dir} end)`
+}
+const SHARED_ALONE = ['.md', '.markdown', '.mdown', '.mkd', '.canvas', '.pages', '.base', '.chat']
+const sharesAlone = (n: string): string =>
+  `${n}.kind not in ('term', 'url') and (${SHARED_ALONE.map((end) => `lower(${n}.path) like '%${end}'`).join(' or ')})`
+export const under = (space: string, item: string, note: string): string =>
+  `(${item} = ${note} or exists (
+     select 1 from notes under_root join notes under_note on under_note.space_id = under_root.space_id
+      where under_root.id = ${item} and under_root.space_id = ${space} and under_root.deleted = 0
+        and under_note.id = ${note} and under_note.deleted = 0 and ${sharesAlone('under_note')}
+        and substr(under_note.path, 1, length(${folderOfNote('under_root')})) = ${folderOfNote('under_root')}))`
+export const heldUnder = (alias: string, guest: boolean, holder: string, space: string, note: string): string => {
+  const table = guest ? 'guest_members' : 'space_members'
+  const who = guest ? 'guest_id' : 'email'
+  const joined = guest ? ' and held_share.joined_at is not null' : ''
+  return `${alias}.rowid = (select held_share.rowid from ${table} held_share
+     where held_share.space_id = ${space} and held_share.${who} = ${holder} and held_share.item <> ''${joined}
+       and ${under('held_share.space_id', 'held_share.item', note)}
+     order by held_share.role = 'write' desc limit 1)`
+}

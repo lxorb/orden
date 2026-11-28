@@ -1,4 +1,4 @@
-import type { Env } from '../../../sync-server/src/api'
+import { type Env, heldUnder } from '../../../sync-server/src/api'
 import type { SpaceRole, Typing } from '@orden/online'
 
 export interface Reached {
@@ -34,11 +34,10 @@ select p.who as who, p.term as term, p.guest as guest,
   left join spaces sp on sp.id = n.space_id and sp.deleted = 0
   left join users u on u.id = p.who and p.guest = 0
   left join space_members ms on ms.space_id = sp.id and ms.email = u.email and ms.item = ''
-  left join space_members mi on mi.space_id = sp.id and mi.email = u.email and mi.item = n.id
+  left join space_members mi on ${heldUnder('mi', false, 'u.email', 'sp.id', 'n.id')}
   left join guest_members gs on gs.space_id = sp.id and gs.guest_id = p.who and p.guest = 1
                             and gs.item = '' and gs.joined_at is not null
-  left join guest_members gi on gi.space_id = sp.id and gi.guest_id = p.who and p.guest = 1
-                            and gi.item = n.id and gi.joined_at is not null`
+  left join guest_members gi on p.guest = 1 and ${heldUnder('gi', true, 'p.who', 'sp.id', 'n.id')}`
 export const DOOR = reach(
   `me as (
   select s.user_id as who, 0 as guest from sessions s where s.token_hash = ?1 and s.expires_at > ?2

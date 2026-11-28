@@ -1,5 +1,5 @@
 import type { Role } from '@orden/chats'
-import type { Env, Whoever } from '../../../sync-server/src/api'
+import { type Env, heldUnder, under, type Whoever } from '../../../sync-server/src/api'
 
 export interface Reached {
   chat: string
@@ -21,11 +21,10 @@ reached as (
     join spaces sp on sp.id = ch.space_id and sp.deleted = 0
     left join notes f on f.id = ch.file_id and f.space_id = ch.space_id and f.deleted = 0
     left join space_members ms on ms.space_id = sp.id and ms.email = me.email and ms.item = ''
-    left join space_members mi on mi.space_id = sp.id and mi.email = me.email and mi.item = f.id
+    left join space_members mi on ${heldUnder('mi', false, 'me.email', 'sp.id', 'f.id')}
     left join guest_members gs on gs.space_id = sp.id and gs.guest_id = me.guest_id
                               and gs.item = '' and gs.joined_at is not null
-    left join guest_members gi on gi.space_id = sp.id and gi.guest_id = me.guest_id
-                              and gi.item = f.id and gi.joined_at is not null
+    left join guest_members gi on ${heldUnder('gi', true, 'me.guest_id', 'sp.id', 'f.id')}
    where (me.user_id is not null and sp.user_id = me.user_id) or ms.role is not null
       or mi.role is not null or gs.role is not null or gi.role is not null
 )`
@@ -103,12 +102,14 @@ people as (
   select owner as id, 0 as guest, 3 as rank from c
   union all
   select u.id, 0, case m.role when 'write' then 2 else 1 end
-    from c join space_members m on m.space_id = c.space_id and (m.item = '' or m.item = c.file_id)
+    from c join space_members m on m.space_id = c.space_id
+                               and (m.item = '' or ${under('m.space_id', 'm.item', 'c.file_id')})
     join users u on u.email = m.email
   union all
   select g.guest_id, 1, case g.role when 'write' then 2 else 1 end
     from c join guest_members g on g.space_id = c.space_id
-                               and (g.item = '' or g.item = c.file_id) and g.joined_at is not null
+                               and (g.item = '' or ${under('g.space_id', 'g.item', 'c.file_id')})
+                               and g.joined_at is not null
 )
 select id, guest, max(rank) as rank,
        (select json_group_array(b.blocked) from chat_blocks b where guest = 0 and b.user_id = people.id) as blocked

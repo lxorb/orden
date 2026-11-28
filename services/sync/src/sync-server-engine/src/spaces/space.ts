@@ -16,6 +16,7 @@ import {
   type Space,
   type Variables,
   type Whoever,
+  heldUnder,
 } from '../../../sync-server/src/api'
 import { type Column, fits, writeColumn } from './columns'
 import { spaceSeen } from './seen'
@@ -117,12 +118,12 @@ const GUEST_REACHED = `select sp.*, g.role as role, g.seen_at as seen_at
  where sp.id = ?1 and sp.deleted = 0 and g.joined_at is not null`
 const ITEM_REACHED = `select sp.*, m.role as role
   from spaces sp
-  join space_members m on m.space_id = sp.id and m.email = ?2 and m.item = ?3
+  join space_members m on ${heldUnder('m', false, '?2', 'sp.id', '?3')}
  where sp.id = ?1 and sp.deleted = 0`
 const GUEST_ITEM_REACHED = `select sp.*, g.role as role
   from spaces sp
-  join guest_members g on g.space_id = sp.id and g.guest_id = ?2 and g.item = ?3
- where sp.id = ?1 and sp.deleted = 0 and g.joined_at is not null`
+  join guest_members g on ${heldUnder('g', true, '?2', 'sp.id', '?3')}
+ where sp.id = ?1 and sp.deleted = 0`
 export async function reachedSpace(env: Env, who: Whoever, spaceId: string): Promise<Reached | null> {
   const row =
     who.kind === 'user'

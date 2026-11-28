@@ -1,4 +1,4 @@
-import { type Env, keptFrom } from '../../../sync-server/src/api'
+import { type Env, heldUnder, keptFrom } from '../../../sync-server/src/api'
 
 export const SIGNED_IN_AS = `me as (
   select u.id as user_id, u.email as email, null as guest_id, s.id as session_id
@@ -22,11 +22,10 @@ select case when sp.deleted = 1 then 'none'
   join notes n on n.id = ?3
   join spaces sp on sp.id = n.space_id
   left join space_members ms on ms.space_id = sp.id and ms.email = me.email and ms.item = ''
-  left join space_members mi on mi.space_id = sp.id and mi.email = me.email and mi.item = n.id
+  left join space_members mi on ${heldUnder('mi', false, 'me.email', 'sp.id', 'n.id')}
   left join guest_members gs on gs.space_id = sp.id and gs.guest_id = me.guest_id
                             and gs.item = '' and gs.joined_at is not null
-  left join guest_members gi on gi.space_id = sp.id and gi.guest_id = me.guest_id
-                            and gi.item = n.id and gi.joined_at is not null
+  left join guest_members gi on ${heldUnder('gi', true, 'me.guest_id', 'sp.id', 'n.id')}
  limit 1`
 export type Access = 'write' | 'read' | 'none'
 export async function accessOf(env: Env, noteId: string, logins: readonly string[]): Promise<Map<string, Access>> {

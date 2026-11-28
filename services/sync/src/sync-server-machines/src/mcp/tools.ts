@@ -13,6 +13,7 @@ import {
   type Env,
   type Note,
   type Shut,
+  under,
 } from '../../../sync-server/src/api'
 import {
   addNote,
@@ -105,24 +106,25 @@ export const TOOLS = [
 export function spaceSource(space: Space): string | null {
   return space.shared || space.items ? `shared space ${space.name}` : null
 }
-function noteSource(space: Space, items: ReadonlySet<string>, note: { id: string; path: string }): string | null {
+async function noteSource(env: Env, space: Space, note: { id: string; path: string }): Promise<string | null> {
   if (space.shared) return `shared space ${space.name}`
-  return items.has(note.id) ? `shared note ${space.name}/${note.path}` : null
+  return space.items && (await sharedNote(env, space, note.id)) ? `shared note ${space.name}/${note.path}` : null
 }
 export function marked(source: string | null, words: string): string {
   return source === null ? words : untrusted(source, words)
 }
-async function sharedItems(env: Env, space: Space): Promise<Set<string>> {
-  if (!space.items) return new Set()
-  const { results } = await env.DB.prepare(
-    `select item from space_members where space_id = ?1 and item <> ''
-     union select item from guest_members
-      where space_id = ?1 and item <> '' and joined_at is not null
-     union select item from once_shared where space_id = ?1 and item <> ''`,
+async function sharedNote(env: Env, space: Space, note: string): Promise<boolean> {
+  const row = await env.DB.prepare(
+    `select 1 as one from (
+       select item from space_members where space_id = ?1 and item <> ''
+       union select item from guest_members
+        where space_id = ?1 and item <> '' and joined_at is not null
+       union select item from once_shared where space_id = ?1 and item <> ''
+     ) x where ${under('?1', 'x.item', '?2')} limit 1`,
   )
-    .bind(space.id)
-    .all<{ item: string }>()
-  return new Set(results.map((row) => row.item))
+    .bind(space.id, note)
+    .first()
+  return row !== null
 }
 function text(args: Record<string, unknown>, name: string): string | undefined | null {
   const value = args[name]
@@ -211,7 +213,7 @@ async function readNote(env: Env, space: Space, args: Record<string, unknown>, s
     .bind(space.id, path)
     .first<{ id: string }>()
   if (!note) return `No note at ${path}.`
-  const source = noteSource(space, await sharedItems(env, space), { id: note.id, path })
+  const source = await noteSource(env, space, { id: note.id, path })
   return marked(source, await noteBody(env, space.id, note.id))
 }
 async function searchNotes(env: Env, scope: Space[], args: Record<string, unknown>, shut: Shut): Promise<string> {
@@ -227,7 +229,6 @@ async function searchNotes(env: Env, scope: Space[], args: Record<string, unknow
   let unread = false
   for (const one of scope) {
     if (count >= MOST_MATCHES) break
-    const items = await sharedItems(env, one)
     const { results } = await env.DB.prepare(
       `select id, path from notes where space_id = ? and deleted = 0 and kind != 'file'
         order by path limit ?`,
@@ -248,7 +249,7 @@ async function searchNotes(env: Env, scope: Space[], args: Record<string, unknow
       if (!line) continue
       count++
       const said = `${one.name}/${row.path}: ${line.trim().slice(0, 200)}`
-      const source = noteSource(one, items, row)
+      const source = await noteSource(env, one, row)
       if (source === null) own.push(said)
       else {
         const gathered = theirs.get(source)

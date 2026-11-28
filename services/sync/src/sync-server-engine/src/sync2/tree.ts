@@ -27,6 +27,7 @@ import {
   picturesOfMeta,
   rememberMoves,
 } from '../../../sync-server/src/api'
+import { sharedTreeMoved } from '../rooms'
 
 export const DOCUMENT_KINDS: ReadonlySet<string> = new Set(['note', 'canvas', 'pages', 'url', 'term', 'chat'])
 const DOCUMENTS_SQL = "('note', 'canvas', 'pages', 'url', 'term', 'chat')"
@@ -913,6 +914,7 @@ export async function changeTree<T>(
       await env.DB.batch(batch)
       await rememberMoves(env, spaceId, tree.moves).catch(() => undefined)
       await followOnlyNote(env, spaceId, tree.moves, tree.gone).catch(() => undefined)
+      if (tree.moves.length || tree.gone.length) await sharedTreeMoved(env, spaceId).catch(() => undefined)
       return {
         value,
         cursor: tree.state.cursor,

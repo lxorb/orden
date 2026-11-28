@@ -54,7 +54,7 @@ import { isPagesTarget } from '@orden/markdown/links'
 import { conflictPath, freePath, numbered } from '@orden/markdown/paths'
 import { byOf, keepDone } from './activity'
 import { allows, atLeast, reachedItem, reachedSpace, refusal, spaceOf } from './spaces/space'
-import { ingestInto, writtenPastRoom } from './rooms'
+import { ingestInto, sharedTreeMoved, writtenPastRoom } from './rooms'
 import { noteKind, readsAs } from './rooms/kind'
 import { deviceOf } from './sync2/device'
 import { createByPath, deleteById, moveByPath, revive } from './sync2/ops'
@@ -312,6 +312,7 @@ export async function saveNote(
   await keepVersion(env, updated, content, by, saving.docBy ?? saving.versionBy ?? null).catch(() => undefined)
   await rememberOldPaths(env, note, path, readFront(updated.front)).catch(() => undefined)
   await followOnlyNote(env, note.space_id, [{ from: note.path, to: path }], []).catch(() => undefined)
+  if (note.path !== path) await sharedTreeMoved(env, note.space_id).catch(() => undefined)
   await keepWords(env, updated, content, titleFrom(path, content)).catch(() => undefined)
   await keepAssets(env, updated, content)
   await hooks()
@@ -685,6 +686,7 @@ notes.delete('/notes/:id', async (context) => {
     ).bind(note.space_id, at, note.id),
   )
   await followOnlyNote(context.env, note.space_id, [], [note.path]).catch(() => undefined)
+  await sharedTreeMoved(context.env, note.space_id).catch(() => undefined)
   return context.json({ ok: true })
 })
 function noteById(env: Env, id: string): Promise<Note | null> {
