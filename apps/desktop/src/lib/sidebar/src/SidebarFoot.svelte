@@ -86,9 +86,11 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: var(--header-height);
-    padding: 0 var(--space-1);
-    border-top: 1px solid var(--chrome-seam);
+    min-height: calc(var(--row-height) + 2 * var(--space-1));
+    margin: var(--card-inset);
+    padding: var(--space-1);
+    border-radius: var(--card-radius);
+    background: var(--ink-wash);
   }
   .who {
     display: flex;
@@ -166,6 +168,6 @@
     }
   }
   :global([data-touch]:not([data-device='phone'])) .foot {
-    padding-bottom: max(0px, calc(var(--inset-bottom) - var(--keyboard, 0px)));
+    margin-bottom: max(var(--card-inset), calc(var(--inset-bottom) - var(--keyboard, 0px)));
   }
 </style>

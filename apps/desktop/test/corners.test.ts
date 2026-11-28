@@ -30,7 +30,7 @@ test('every surface on the frame reads its tokens rather than a corner of its ow
     'panes/src/pane-tree.ts': ['--card-gap'],
     '../App.svelte': ['--card-inset', '--chrome-ground'],
     'sidebar/src/Sidebar.svelte': ['--side-ground', '--chrome-seam'],
-    'sidebar/src/SidebarFoot.svelte': ['--chrome-seam'],
+    'sidebar/src/SidebarFoot.svelte': ['--card-radius', '--card-inset'],
     'titlebar/src/Titlebar.svelte': ['--chrome-seam'],
     'tab-strip/src/Tabs.svelte': ['--strip-line'],
     'frame/src/StatusBar.svelte': ['--card-room'],
