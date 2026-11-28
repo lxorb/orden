@@ -1487,6 +1487,36 @@ select:focus-visible,
   background: none;
   box-shadow: none;
 }
+.orden-segmented.has-names {
+  grid-auto-columns: auto;
+}
+.orden-segmented.has-names button {
+  gap: 0;
+}
+.orden-segmented.has-names .orden-segmented-thumb {
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    width var(--dur-base) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+.orden-segmented-name {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns var(--dur-base) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out);
+}
+.orden-segmented-name > span {
+  min-width: 0;
+  overflow: hidden;
+  text-indent: var(--space-1);
+  white-space: nowrap;
+}
+.orden-segmented button.on .orden-segmented-name {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
 [data-touch] .orden-segmented button {
   min-height: var(--touch-target);
   font-size: var(--text-base);

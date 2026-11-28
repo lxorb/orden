@@ -499,7 +499,7 @@
       {#if !phoneTabs && mine.length > 1}
         <div
           bind:this={tablist}
-          class="orden-segmented panels"
+          class="orden-segmented has-names panels"
           data-region={side === 'left' ? 'panels' : undefined}
           use:roving={{
             across: true,
@@ -926,36 +926,8 @@
     flex: 0 1 auto;
     min-width: 0;
   }
-  .panels {
-    grid-auto-columns: auto;
-  }
   .panels button {
-    gap: 0;
     padding: 0 var(--space-2);
-  }
-  .panels :global(.orden-segmented-thumb) {
-    transition:
-      transform var(--dur-base) var(--ease-out),
-      width var(--dur-base) var(--ease-out),
-      opacity var(--dur-fast) var(--ease-out);
-  }
-  .orden-segmented-name {
-    display: grid;
-    grid-template-columns: 0fr;
-    opacity: 0;
-    transition:
-      grid-template-columns var(--dur-base) var(--ease-out),
-      opacity var(--dur-base) var(--ease-out);
-  }
-  .orden-segmented-name > span {
-    min-width: 0;
-    overflow: hidden;
-    text-indent: var(--space-1);
-    white-space: nowrap;
-  }
-  .panels button.on .orden-segmented-name {
-    grid-template-columns: 1fr;
-    opacity: 1;
   }
   .switch .orden-segmented button {
     min-width: 0;
