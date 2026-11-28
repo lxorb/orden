@@ -13,7 +13,7 @@ import { byOf, keepDone } from '../activity'
 import { NOT_ALONE, sharesAlone } from './share'
 import { atLeast, manages, spaceOf } from './space'
 
-export interface PublishedOptions {
+interface PublishedOptions {
   byline: boolean
   indexed: boolean
 }
@@ -27,7 +27,7 @@ interface Row {
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 const STEM_LIMIT = 60
 const TRIES = 5
-export function optionsOf(raw: string | null | undefined): PublishedOptions {
+function optionsOf(raw: string | null | undefined): PublishedOptions {
   const held = objectIn(raw) ?? {}
   return { byline: held.byline !== false, indexed: held.indexed === true }
 }
@@ -51,7 +51,7 @@ function tail(): string {
 export function slugFor(path: string): string {
   return `${stemOf(path)}-${tail()}`
 }
-export function publishedUrl(env: Env, slug: string): string {
+function publishedUrl(env: Env, slug: string): string {
   return `${siteOrigin(env).replace(/\/+$/, '')}/p/${slug}`
 }
 function presented(env: Env, row: Row | null) {
@@ -66,7 +66,7 @@ function presented(env: Env, row: Row | null) {
     },
   }
 }
-export function publishedRow(env: Env, spaceId: string, noteId: string): Promise<Row | null> {
+function publishedRow(env: Env, spaceId: string, noteId: string): Promise<Row | null> {
   return env.DB.prepare('select * from published_notes where note_id = ? and space_id = ?')
     .bind(noteId, spaceId)
     .first<Row>()

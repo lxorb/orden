@@ -62,7 +62,7 @@ import { DOCUMENT_KINDS, kindOfName } from './sync2/tree'
 
 const TOO_LARGE = 'that note is too large'
 export const MAX_NOTE_BYTES = 4 * 1024 * 1024
-export const PATH_LIMIT = 400
+const PATH_LIMIT = 400
 const HIDDEN_FROM_V1: ReadonlySet<string> = new Set(['file', 'term'])
 const V1_HIDDEN = "('file', 'term')"
 const NOTE_PATH = /\.(md|markdown|mdown|mkd|canvas|pages|url|webloc|chat)$/i

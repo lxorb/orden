@@ -94,22 +94,6 @@ const LEAVING_AN_HOUR = 10
 export function mayLeave(env: Env, userId: string): Promise<boolean> {
   return within(env, 'leaving', userId, LEAVING_AN_HOUR, AN_HOUR)
 }
-const ANSWERS_FROM_ONE_MACHINE = 10
-const ANSWERS_TO_ONE_SITE = 200
-export function maySendAnswer(env: Env, machine: string | null): Promise<boolean> {
-  if (!machine) return Promise.resolve(true)
-  return within(env, 'answer-from', machine, ANSWERS_FROM_ONE_MACHINE, AN_HOUR)
-}
-export function mayTakeAnswer(env: Env, spaceId: string): Promise<boolean> {
-  return within(env, 'answers', spaceId, ANSWERS_TO_ONE_SITE, AN_HOUR)
-}
-const GUESSES_FROM_ONE_MACHINE = 20
-const GUESSES_AT_ONE_SITE = 500
-export async function mayGuess(env: Env, spaceId: string, machine: string | null): Promise<boolean> {
-  if (!(await within(env, 'guesses', spaceId, GUESSES_AT_ONE_SITE, AN_HOUR))) return false
-  if (!machine) return true
-  return within(env, 'guess-from', `${spaceId}:${machine}`, GUESSES_FROM_ONE_MACHINE, AN_HOUR)
-}
 const A_MINUTE = 60 * 1000
 const TREE_CHANGES_A_MINUTE = 600
 const DOCUMENT_PUSHES_A_MINUTE = 600

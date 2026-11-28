@@ -80,7 +80,6 @@ export default {
         'src/lib/showcase/src/site-worker.ts',
         'src/lib/showcase/src/preview-worker.ts',
         'src/lib/pass-sync/src/test-device.ts',
-        'src/site/site.ts',
         'src/lib/ai-chat/src/review/index.ts',
       ],
       ignoreDependencies: ['katex', 'axe-core'],

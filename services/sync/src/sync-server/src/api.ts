@@ -17,7 +17,6 @@ export {
   randomToken,
   sha256,
 } from './crypto'
-export { txtAt } from './dns'
 export {
   addressMessage,
   addressMovedMessage,
@@ -47,19 +46,8 @@ export {
   renameGuest,
 } from './guests'
 export { type Ended, hooks, type Session, wire } from './hooks'
-export { claimDomain, DOMAIN, domainStatus, releaseDomain, releaseLeftDomains } from './hostnames'
-export {
-  blogRootOf,
-  blogRoots,
-  isAppHost,
-  isOwnOrigin,
-  isSiteHost,
-  originAt,
-  origins,
-  passHost,
-  sameOriginPath,
-  siteOrigin,
-} from './hosts'
+export { DOMAIN, releaseDomain, releaseLeftDomains } from './hostnames'
+export { blogRootOf, isAppHost, isOwnOrigin, isSiteHost, originAt, origins, passHost, siteOrigin } from './hosts'
 export { laterOf, pokeNow, pokeSpace } from './hub/poke'
 export { askHub, eraseHubs, HUB_AWAY, tellHubs } from './hub/reach'
 export {
@@ -67,14 +55,11 @@ export {
   mailCeilings,
   mailNotSent,
   mayChangeTree,
-  mayGuess,
   mayInviteToPass,
   mayKeepVersions,
   mayLeave,
   mayPushDocuments,
   mayRegister,
-  maySendAnswer,
-  mayTakeAnswer,
   mayTellTheOwner,
   mayTranscribe,
   mayTryCode,
@@ -105,7 +90,6 @@ export { push as sendPush, type Target as PushTarget } from './push/send'
 export { push } from './push/targets'
 export { describeDestination, fallbackName, privateHost, redirectAllowed, sameRedirect } from './redirects'
 export {
-  NO_ADDRESS,
   NO_SUCH_NOTE,
   NO_SUCH_SPACE,
   NOT_A_HASH,
@@ -128,36 +112,12 @@ export { rounds } from './rounds'
 export { SAID, said, tokenIn } from './said'
 export { settings, shownWords } from './settings'
 export { ASK_SIGNINS_EVERY, SIGNED_OUT, stillSignedIn } from './signins'
-export { answersFrom, asCsv, formHtml, formOf } from './site/form'
-export { FRONT_REV, type NoteFront, readFront, titleFrom, writeFront } from './site/front'
-export { gateBody, hashPassword, letIn, matches, newSiteKey, newTicket, ticketCookie } from './site/gate'
-export { escape, type Head, headOf } from './site/head'
+export { asCsv } from './site/form'
+export { FRONT_REV, readFront, titleFrom, writeFront } from './site/front'
+export { escape, headOf } from './site/head'
 export { hostnameOf, spaceForHost } from './site/host'
-export { notesOfSite } from './site/notes'
-export {
-  followOnlyNote,
-  legacyPathsOf,
-  type Moved,
-  pageOf,
-  pathsOf,
-  rememberedNote,
-  rememberMoves,
-  rememberOldPaths,
-  slugFor,
-} from './site/paths'
-export {
-  folders,
-  LONGEST_ICON,
-  presentSite,
-  publishes,
-  readSite,
-  type Site,
-  type SitePassword,
-  type SiteRules,
-  SVG_POLICY,
-  words,
-  wrong,
-} from './site/site'
+export { followOnlyNote, type Moved, rememberMoves, rememberOldPaths } from './site/paths'
+export { presentSite, readSite, SVG_POLICY } from './site/site'
 export { forgetWords, keepWords } from './site/words'
 export { steadyEnv } from './steady'
 export { fits, fitsSql, QUOTA, usedBytes } from './storage'

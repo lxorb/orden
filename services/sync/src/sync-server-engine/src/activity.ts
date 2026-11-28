@@ -13,7 +13,7 @@ import { avatarIn } from './people/avatar'
 import { reachedNote } from './notes'
 import { allows, refusal } from './spaces/space'
 
-export type Kept = 'renamed' | 'locked' | 'unlocked' | 'archived' | 'unarchived' | 'shared' | 'unshared'
+type Kept = 'renamed' | 'locked' | 'unlocked' | 'archived' | 'unarchived' | 'shared' | 'unshared'
 type Told = Kept | 'published' | 'unpublished' | 'restored'
 type Kind = Told | 'created' | 'edited'
 export interface Done {
@@ -31,7 +31,7 @@ const VERSIONS_READ = 1000
 export function byOf(who: Whoever | undefined): string | null {
   return who?.kind === 'user' ? who.user.id : null
 }
-export function noted(env: Env, done: readonly Done[]): D1PreparedStatement[] {
+function noted(env: Env, done: readonly Done[]): D1PreparedStatement[] {
   const at = now()
   return done.map((one) =>
     env.DB.prepare(
@@ -105,7 +105,7 @@ export function folded(events: readonly NoteEvent[]): NoteEvent[] {
   }
   return out
 }
-export async function activityOf(env: Env, noteId: string, before: number, limit: number) {
+async function activityOf(env: Env, noteId: string, before: number, limit: number) {
   const [kept, versions, first] = await Promise.all([
     env.DB.prepare(
       `select a.at, a.kind, a.by_user as user_id, u.name, u.avatar, a.detail

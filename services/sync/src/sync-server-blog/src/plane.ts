@@ -191,7 +191,7 @@ function nodeSvg(node: CanvasNode, around: Around, from: string): string {
     }
   }
 }
-export function planeSvg(canvas: Canvas, around: Around, from: string, title: string): string {
+function planeSvg(canvas: Canvas, around: Around, from: string, title: string): string {
   const box = bounds(canvas) ?? { x: 0, y: 0, width: 400, height: 300 }
   const x = Math.round(box.x - ROOM)
   const y = Math.round(box.y - ROOM)

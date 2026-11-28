@@ -8,18 +8,18 @@ interface Listed {
   unlisted?: boolean
   children?: Listed[]
 }
-export interface Seen {
+interface Seen {
   files: string[]
   folders: string[]
   blind: string[]
 }
-export interface Plan {
+interface Plan {
   wide: string[]
   fresh: Record<string, Way>
   wanted: string[]
 }
 export const OLD_MOST = 400
-export const OLD_BYTES = 60 * 1024
+const OLD_BYTES = 60 * 1024
 const running = new Map<string, Promise<void>>()
 const settled = new Map<string, string>()
 
@@ -40,7 +40,7 @@ async function seen(root: string): Promise<Seen | null> {
     })
   return walk(tree) ? out : null
 }
-export function planned(root: string, ways: Record<string, Way>, found: Seen): Plan | null {
+function planned(root: string, ways: Record<string, Way>, found: Seen): Plan | null {
   const keys = Object.keys(ways)
   const wide = keys.filter((key) => key === SPACE || found.folders.some((one) => samePath(one, key, root)))
   if (!wide.length) return null

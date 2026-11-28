@@ -17,7 +17,6 @@ describe('what the service refuses with', () => {
     expect(refused.OUT_OF_SPACE).toBe('out of space')
     expect(refused.SPACE_IS_FULL).toBe('that is as many people as one space holds')
     expect(refused.NOT_AN_EMAIL).toBe('enter a valid email address')
-    expect(refused.NO_ADDRESS).toBe('choose an address')
     expect(refused.SIGN_IN_TO_DO_THAT).toBe('sign in to do that')
     expect(refused.ROOM_AWAY).toBe('this room is not answering - try again')
     expect(refused.TOO_MANY_CHANGES).toBe('too many changes at once - try again in a minute')

@@ -14,8 +14,6 @@ say = DRIVE.say
 SHOTS = DRIVE.shots
 ORIGIN = harness.worker_origin()
 SERVICE = harness.SERVICE
-BLOG_ROOT = "localhost"
-BLOG = f"http://field.{BLOG_ROOT}:{harness.worker_port()}"
 OWNER = "owner@example.com"
 SPACE = "Field notes"
 NOTE = "Everything.md"
@@ -26,7 +24,7 @@ PATIENCE = 60
 request = harness.request
 class Worker(harness.Worker):
     def __init__(self) -> None:
-        super().__init__(DRIVE, variables={"BLOG_ROOT": BLOG_ROOT})
+        super().__init__(DRIVE)
     def account(self, email: str) -> str:
         token = uuid.uuid4().hex + uuid.uuid4().hex
         digest = hashlib.sha256(token.encode()).hexdigest()
@@ -148,15 +146,15 @@ def main() -> int:
     with DRIVE.session() as browser:
         token = worker.account(OWNER)
         space = request("/v1/spaces", token=token, body={"name": SPACE})["space"]
+        slugs: dict[str, str] = {}
         for path, content in ((NOTE, fixture), (OTHER, OTHER_TEXT)):
-            request(f"/v1/spaces/{space['id']}/notes", token=token, body={"path": path, "content": content})
-        request(
-            f"/v1/spaces/{space['id']}/blog",
-            token=token,
-            body={"subdomain": "field"},
-            method="PUT",
-        )
-        say(f"the space is published at {BLOG}")
+            made = request(f"/v1/spaces/{space['id']}/notes", token=token, body={"path": path, "content": content})
+            published = request(
+                f"/v1/spaces/{space['id']}/publish/{made['note']['id']}", token=token, body={}, method="PUT"
+            )
+            slugs[path] = published["published"]["slug"]
+        address = f"{ORIGIN}/p/{slugs[NOTE]}"
+        say(f"the note is published at {address}")
         app = fresh(browser, "app", ORIGIN, token=token)
         wait_for(app, "() => !!window.ordenApp", "the app to start")
         app.evaluate("() => window.ordenApp.theme.setScheme('light')")
@@ -211,10 +209,8 @@ def main() -> int:
         app.locator("#write").screenshot(path=str(SHOTS / "reading.png"))
         say(f"the reading view is drawn: {len(reading)} elements")
         app.close()
-        worker.stop()
-        worker.start(upstream=f"field.{BLOG_ROOT}")
         asked: list[str] = []
-        page = fresh(browser, "page", f"{ORIGIN}/everything", asked=asked)
+        page = fresh(browser, "page", address, asked=asked)
         page.wait_for_selector("#write .callout", timeout=15_000)
         page.wait_for_timeout(500)
         page.evaluate("async () => { await document.fonts.ready }")
@@ -250,7 +246,7 @@ def main() -> int:
         light = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
         night = browser.new_context(viewport={"width": 1180, "height": 900}, color_scheme="dark")
         after = night.new_page()
-        after.goto(f"{ORIGIN}/everything", wait_until="domcontentloaded")
+        after.goto(address, wait_until="domcontentloaded")
         after.wait_for_selector("#write .callout", timeout=15_000)
         tall(after)
         after.locator("#write").screenshot(path=str(SHOTS / "published-dark.png"))
