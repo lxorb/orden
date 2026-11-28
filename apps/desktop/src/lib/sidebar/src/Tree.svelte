@@ -941,6 +941,9 @@
     width: var(--icon-sm);
     height: var(--icon-sm);
   }
+  .row.is-quiet :global(.mark) {
+    color: var(--muted-strong);
+  }
   .row.is-on :global(.mark) {
     stroke: var(--accent);
     opacity: 1;

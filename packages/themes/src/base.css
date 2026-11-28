@@ -685,6 +685,10 @@ select option {
 .orden-glyph.is-on {
   color: var(--accent);
 }
+.menu[role='menu'] svg.mark :is(path, rect, circle, ellipse, line, polyline, polygon) {
+  vector-effect: non-scaling-stroke;
+  stroke-width: var(--icon-stroke);
+}
 :is(button, [role='button'], a)[data-opened][data-opened] {
   background: var(--surface-press);
   color: var(--text-strong);

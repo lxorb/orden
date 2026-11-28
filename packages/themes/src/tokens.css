@@ -63,6 +63,7 @@
   --icon-sm: 13px;
   --icon-md: 16px;
   --icon-lg: 18px;
+  --icon-stroke: 1.5px;
   --row-height: 28px;
   --row-height-sm: 24px;
   --row-pad: var(--space-2);
