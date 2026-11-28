@@ -80,6 +80,7 @@ export const askPanel = held(
   from('ask') as Loaded<Component<{ ongoto?: ((line: number) => void) | undefined; wide?: boolean; tab?: Tab }>>,
 )
 export const archiveSection = held(from('archive') as Shown)
+export const noteHead = held(from('note-head') as Loaded<Component<{ paneId: string; path: string; kind: string }>>)
 export const historySheet = latched(loadHistory)
 export const shareSheet = latched(() => import('../../accounts-ui/src/api').then((one) => one.loadShareSheet()))
 export const publishSheet = latched(from('publish') as Shown)

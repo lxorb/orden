@@ -8,6 +8,8 @@ export type {
   Joined,
   Member,
   MemberRole,
+  Published,
+  PublishOptions,
   RemoteNote,
   RemoteSession,
   RemoteSpace,

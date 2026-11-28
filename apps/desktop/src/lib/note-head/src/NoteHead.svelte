@@ -1,0 +1,151 @@
+<script lang="ts">
+  import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs'
+  import Globe from 'lucide/dist/esm/icons/globe.mjs'
+  import Lock from 'lucide/dist/esm/icons/lock.mjs'
+  import Users from 'lucide/dist/esm/icons/users.mjs'
+  import { workspaceView } from '@orden/contracts'
+  import { spaceHolding } from '../../platform/src/api'
+  import { isShared, isSharedItem, syncedIds } from '../../sharing/src/api'
+  import Icon from './Icon.svelte'
+  import NoteMenu from './NoteMenu.svelte'
+  import SharePopover from './SharePopover.svelte'
+  import { publishing } from './published.svelte'
+
+  const { paneId, path, kind }: { paneId: string; path: string; kind: string } = $props()
+  type Open = 'share' | 'publish' | 'export' | 'menu' | null
+  let open = $state<Open>(null)
+  let box = $state<HTMLElement | null>(null)
+  const root = $derived(spaceHolding(workspaceView().spaces, path)?.root ?? null)
+  const ids = $derived(syncedIds(path))
+  const published = $derived(ids ? publishing.of(ids.note) : null)
+  const others = $derived((root !== null && isShared(root)) || isSharedItem(path))
+  $effect(() => {
+    if (ids) void publishing.look(ids.space, ids.note)
+  })
+  let was = path
+  $effect(() => {
+    if (path === was) return
+    was = path
+    open = null
+  })
+  function pick(tab: 'share' | 'publish' | 'export') {
+    open = tab
+  }
+  function toggleShare() {
+    open = open !== null && open !== 'menu' ? null : 'share'
+  }
+  function toggleMenu() {
+    open = open === 'menu' ? null : 'menu'
+  }
+  function outside(event: PointerEvent) {
+    if (open !== null && box && !box.contains(event.target as Node)) open = null
+  }
+  function keyed(event: KeyboardEvent) {
+    if (event.key === 'Escape' && open !== null) {
+      event.stopPropagation()
+      open = null
+    }
+  }
+</script>
+
+<svelte:window onpointerdowncapture={outside} onkeydowncapture={keyed} />
+
+<div class="note-head" bind:this={box} data-note-head>
+  <div class="row">
+    {#if published}
+      <button class="chip" type="button" onclick={() => (open = open === 'publish' ? null : 'publish')}>
+        <Icon icon={Globe} />Published
+      </button>
+    {/if}
+    <button
+      class="act"
+      class:on={open !== null && open !== 'menu'}
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={open !== null && open !== 'menu'}
+      onclick={toggleShare}
+    >
+      <Icon icon={others ? Users : Lock} />Share
+    </button>
+    <button
+      class="act icon"
+      class:on={open === 'menu'}
+      type="button"
+      title="More"
+      aria-label="More"
+      aria-haspopup="menu"
+      aria-expanded={open === 'menu'}
+      onclick={toggleMenu}
+    >
+      <Icon icon={Ellipsis} />
+    </button>
+  </div>
+  {#if open === 'menu'}
+    <NoteMenu {paneId} {path} {kind} onclose={() => (open = null)} />
+  {:else if open !== null}
+    <SharePopover {path} {kind} tab={open} ontab={pick} />
+  {/if}
+</div>
+
+<style>
+  .note-head {
+    position: absolute;
+    top: 6px;
+    inset-inline-end: 12px;
+    z-index: var(--z-raised);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    pointer-events: auto;
+  }
+  .act,
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 9px;
+    border: none;
+    border-radius: var(--radius-row);
+    background: none;
+    color: var(--muted-strong);
+    font-family: var(--font-ui);
+    font-size: var(--text-row);
+    font-weight: var(--weight-row);
+    cursor: default;
+    transition:
+      background var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+  .chip {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .act.icon {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+  .act.on {
+    background: var(--surface-hover);
+    color: var(--text-strong);
+  }
+  @media (hover: hover) {
+    .act:hover,
+    .chip:hover {
+      background: var(--surface-hover);
+      color: var(--text-strong);
+    }
+  }
+  .act:focus-visible,
+  .chip:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+</style>

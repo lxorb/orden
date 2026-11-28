@@ -144,13 +144,13 @@ describe('the roles', () => {
     const linked = [...target.querySelectorAll('.name')]
       .find((one) => one.textContent === 'Anyone with the link')
       ?.parentElement?.querySelector<HTMLButtonElement>('button[role="combobox"]')
-    expect(roles(selects()[0])).toEqual(['View', 'Write', 'Admin'])
-    expect(roles(linked ?? undefined)).toEqual(['View', 'Write'])
+    expect(roles(selects()[0])).toEqual(['Can view', 'Can edit', 'Admin'])
+    expect(roles(linked ?? undefined)).toEqual(['Can view', 'Can edit'])
   })
   test('offer no admin for one file, in the same order', () => {
     store.item = { id: 'note-1', path: 'Notes/plan.md' }
     draw()
-    expect(roles(selects()[0])).toEqual(['View', 'Write'])
+    expect(roles(selects()[0])).toEqual(['Can view', 'Can edit'])
   })
 })
 describe('the sheet about one file', () => {

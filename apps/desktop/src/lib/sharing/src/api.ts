@@ -24,6 +24,7 @@ export {
   share,
   sharedWithYou,
   shareThisFile,
+  syncedIds,
   trustAgain,
   trustsHtmlAt,
   trustsHtmlIn,

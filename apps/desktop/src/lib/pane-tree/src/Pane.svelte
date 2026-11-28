@@ -76,6 +76,7 @@
     findBar,
     graphSurface,
     lockScreen,
+    noteHead,
     pagesSurface,
     passSurface,
     readingSurface,
@@ -93,6 +94,7 @@
   import { usage } from '../../accounts/src/api'
 
   const { pane }: { pane: Pane } = $props()
+  const HEADED: ReadonlySet<string> = new Set(['note', 'pages', 'canvas', 'view'])
   const here = whileHere()
   const tab = $derived(workspace.showing(pane.id))
   const scrollKept = $derived(scrollKeyOf(tab, workspace.windowSlot))
@@ -100,6 +102,7 @@
   const locked = $derived(protection.locked(behind))
   const attachments = $derived(workspace.graphSettings.here.attachments)
   const picture = $derived.by(() => without(links.pictureOf(attachments), workspace.leftOut))
+  const headed = $derived(!!tab?.path && !locked && !tab.coming && HEADED.has(tab.kind))
   const held = $derived(workspace.heldIn(pane.id).filter((one) => !one.unloaded))
   $effect(() => {
     if (tab?.unloaded) tab.unloaded = false
@@ -362,6 +365,12 @@
           onclose={shutFinding}
           onquery={(typed: string) => void look({ ...spec, query: typed })}
         />
+      {/snippet}
+    </Door>
+
+    <Door open={headed && !stacking} load={() => noteHead()}>
+      {#snippet children(NoteHead)}
+        <NoteHead paneId={pane.id} path={tab?.path ?? ''} kind={tab?.kind ?? ''} />
       {/snippet}
     </Door>
 

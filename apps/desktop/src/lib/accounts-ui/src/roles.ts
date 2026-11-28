@@ -1,5 +1,5 @@
 export const ROLES = [
-  { value: 'read', label: 'View' },
-  { value: 'write', label: 'Write' },
+  { value: 'read', label: 'Can view' },
+  { value: 'write', label: 'Can edit' },
 ]
 export const ADMIN = { value: 'admin', label: 'Admin' }

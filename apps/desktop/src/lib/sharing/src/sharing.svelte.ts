@@ -125,6 +125,12 @@ export function isSharedItem(path: string): boolean {
   return account.spaces.some((one) => one.sharedItems?.includes(id))
 }
 export const isWebNote = (path: string): boolean => /\.url$/i.test(path)
+export function syncedIds(path: string): { space: string; note: string } | null {
+  const holder = spaceHolding(workspaceView().spaces, path)
+  const space = holder ? remoteIdFor(holder.root) : null
+  const note = idOf(path)
+  return space && note ? { space, note } : null
+}
 export function canShareItem(path: string | null | undefined): boolean {
   if (!path || isWebNote(path)) return false
   const space = spaceHolding(workspaceView().spaces, path)
@@ -297,6 +303,17 @@ class Share {
     const id = isWebNote(path) ? null : idOf(path)
     if (!id) return
     await this.about(space, { id, path })
+  }
+  async lookItem(space: WorkspaceSpace, path: string) {
+    const id = isWebNote(path) ? null : idOf(path)
+    if (!id) return
+    await this.about(space, { id, path }, false)
+  }
+  async linkUrl(): Promise<string | null> {
+    const held = this.who?.link
+    if (held) return held.url
+    if (!(await this.setLink('read', 'approval'))) return null
+    return this.who?.link?.url ?? null
   }
   private async about(space: WorkspaceSpace, item: { id: string; path: string } | null, open = true) {
     const id = remoteIdFor(space.root)

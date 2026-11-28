@@ -1,0 +1,210 @@
+<script lang="ts">
+  import type { IconNode } from 'lucide'
+  import Archive from 'lucide/dist/esm/icons/archive.mjs'
+  import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
+  import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs'
+  import Eye from 'lucide/dist/esm/icons/eye.mjs'
+  import History from 'lucide/dist/esm/icons/rotate-ccw-clock.mjs'
+  import ImageIcon from 'lucide/dist/esm/icons/image.mjs'
+  import ImageOff from 'lucide/dist/esm/icons/image-off.mjs'
+  import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
+  import Shield from 'lucide/dist/esm/icons/shield.mjs'
+  import ShieldOff from 'lucide/dist/esm/icons/shield-off.mjs'
+  import Bot from 'lucide/dist/esm/icons/bot.mjs'
+  import { type CommandExtension, portOf, settingsWindow } from '@orden/contracts'
+  import { COVER_KEY } from '@orden/markdown/cover'
+  import { links } from '../../link-index/src/api'
+  import { views } from '../../panes/src/api'
+  import { isMarkdownPath } from '../../platform/src/api'
+  import { canWriteAt, protectEntries } from '../../sharing/src/api'
+  import { noteCovers, workspace } from '../../workspace/src/api'
+  import Icon from './Icon.svelte'
+
+  const { paneId, path, kind, onclose }: { paneId: string; path: string; kind: string; onclose: () => void } = $props()
+  const VIEW_IDS = ['reading', 'source', 'focus', 'typewriter', 'view.fold', 'view.fold-all', 'view.unfold-all']
+  const PROTECT_ICONS: Record<string, IconNode> = {
+    protect: Shield,
+    lock: KeyRound,
+    agents: Bot,
+    unprotect: ShieldOff,
+  }
+  interface Row {
+    id: string
+    icon: IconNode
+    label: string
+    checked?: boolean
+    toggles?: boolean
+    run: () => void
+  }
+  let viewing = $state<readonly CommandExtension[] | null>(null)
+  let side = $state(false)
+  const writes = $derived(canWriteAt(path))
+  const archived = $derived(workspace.archive.has(path))
+  const covered = $derived(links.coverOf(path) !== null || workspace.itemMeta.valueOf(path, COVER_KEY) !== null)
+  function done(run: () => void) {
+    return () => {
+      onclose()
+      run()
+    }
+  }
+  const rows = $derived.by(() => {
+    const out: Row[] = [
+      {
+        id: 'history',
+        icon: History,
+        label: 'Version history',
+        run: done(() => (settingsWindow().historyOpen = true)),
+      },
+    ]
+    if (kind === 'note' && isMarkdownPath(path) && writes && !archived) {
+      out.push({
+        id: 'cover',
+        icon: ImageIcon,
+        label: covered ? 'Change cover' : 'Set cover',
+        run: done(() => void noteCovers().then((one) => one.chooseCover(path))),
+      })
+      if (covered) {
+        out.push({
+          id: 'uncover',
+          icon: ImageOff,
+          label: 'Remove cover',
+          run: done(() => void noteCovers().then((one) => one.removeCover(path))),
+        })
+      }
+    }
+    const archiving = portOf('archive')
+    if (writes && archiving.ok) {
+      out.push(
+        archived
+          ? {
+              id: 'unarchive',
+              icon: ArchiveRestore,
+              label: 'Unarchive',
+              run: done(() => void archiving.value.unarchive(path)),
+            }
+          : { id: 'archive', icon: Archive, label: 'Archive', run: done(() => void archiving.value.archive([path])) },
+      )
+    }
+    for (const entry of protectEntries(path)) {
+      if (entry.id === 'lock-all') continue
+      const toggles = entry.id === 'agents'
+      out.push({
+        id: entry.id,
+        icon: PROTECT_ICONS[entry.id] ?? Shield,
+        label: entry.id === 'lock' ? 'Lock with password' : entry.label,
+        ...(toggles ? { toggles, checked: entry.checked === true } : {}),
+        run: toggles ? entry.run : done(entry.run),
+      })
+    }
+    return out
+  })
+  async function openView() {
+    side = true
+    if (viewing !== null) return
+    const commands = portOf('commands.app')
+    const all = commands.ok ? await commands.value.rows(views.of(paneId)) : []
+    viewing = VIEW_IDS.flatMap((id) => all.find((one) => one.id === id) ?? [])
+  }
+</script>
+
+<div class="orden-layer menu" role="menu">
+  {#each rows.slice(0, 1) as row (row.id)}
+    {@render item(row)}
+  {/each}
+  {#if kind === 'note'}
+    <div class="sub" onmouseleave={() => (side = false)} role="none">
+      <button
+        class="orden-row"
+        class:lit={side}
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        onclick={() => void openView()}
+        onmouseenter={() => void openView()}
+      >
+        <Icon icon={Eye} size="md" /><span class="orden-row-label">View</span><Icon icon={ChevronRight} />
+      </button>
+      {#if side && viewing}
+        <div class="orden-layer menu side" role="menu">
+          {#each viewing as one (one.id)}
+            <button class="orden-row" type="button" role="menuitem" disabled={one.disabled} onclick={done(one.run)}>
+              <span class="orden-row-label">{one.label}</span>
+              {#if one.checked}<span class="tick">✓</span>{/if}
+              {#if one.hint}<span class="key">{one.hint}</span>{/if}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+  {#each rows.slice(1) as row (row.id)}
+    {@render item(row)}
+  {/each}
+</div>
+
+{#snippet item(row: Row)}
+  <button
+    class="orden-row"
+    type="button"
+    role={row.toggles ? 'menuitemcheckbox' : 'menuitem'}
+    aria-checked={row.toggles ? row.checked : undefined}
+    onclick={row.run}
+  >
+    <Icon icon={row.icon} size="md" /><span class="orden-row-label">{row.label}</span>
+    {#if row.toggles}<span class="orden-switch small" class:on={row.checked} aria-hidden="true"></span>{/if}
+  </button>
+{/snippet}
+
+<style>
+  .menu {
+    position: relative;
+    width: 264px;
+    margin-top: 6px;
+    padding: var(--space-1);
+    font-family: var(--font-ui);
+    pointer-events: auto;
+  }
+  .menu .orden-row {
+    color: var(--text);
+  }
+  .menu .orden-row :global(svg:first-child) {
+    margin-inline-end: var(--space-1);
+    color: var(--muted);
+  }
+  .menu .orden-row :global(svg:last-child:not(:first-child)) {
+    margin-inline-start: auto;
+    color: var(--muted);
+  }
+  .orden-row.lit {
+    background: var(--surface-hover);
+  }
+  .sub {
+    position: relative;
+  }
+  .side {
+    position: absolute;
+    top: calc(-1 * var(--space-1) - 1px);
+    inset-inline-end: calc(100% + var(--space-1) + 6px);
+    margin: 0;
+    width: 230px;
+  }
+  .tick {
+    margin-inline-start: auto;
+    color: var(--accent);
+    font-size: var(--text-sm);
+  }
+  .key {
+    margin-inline-start: auto;
+    padding-inline-start: var(--space-3);
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+  .tick + .key {
+    margin-inline-start: var(--space-2);
+  }
+  .small {
+    margin-inline-start: auto;
+    transform: scale(0.82);
+    transform-origin: right center;
+  }
+</style>

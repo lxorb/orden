@@ -36,6 +36,17 @@ export interface Member {
   lastSeen?: number | null
   place?: string | null
 }
+export interface PublishOptions {
+  byline: boolean
+  indexed: boolean
+}
+export interface Published {
+  slug: string
+  url: string
+  options: PublishOptions
+  publishedAt: number
+  updatedAt: number
+}
 export interface ShareLink {
   url: string
   role: GivenRole
@@ -356,6 +367,23 @@ export const routes = {
   },
   holdPaper: (token: string, id: string, hash: string) =>
     request<{ paper: string }>(`/v1/notes/${id}/paper`, { method: 'PUT', token, body: { hash } }),
+  notePublished: (token: string, spaceId: string, noteId: string) =>
+    request<{ published: Published | null }>(`/v1/spaces/${spaceId}/publish/${noteId}`, { token }),
+  publishNote: (token: string, spaceId: string, noteId: string, options?: Partial<PublishOptions>) =>
+    request<{ published: Published }>(`/v1/spaces/${spaceId}/publish/${noteId}`, {
+      method: 'PUT',
+      token,
+      body: options ? { options } : {},
+    }),
+  unpublishNote: (token: string, spaceId: string, noteId: string) =>
+    request<{ ok: true }>(`/v1/spaces/${spaceId}/publish/${noteId}`, { method: 'DELETE', token }),
+  publishPreview: async (token: string, spaceId: string, noteId: string, theme: 'light' | 'dark'): Promise<string> => {
+    const response = await fetch(`${BASE}/v1/spaces/${spaceId}/publish/${noteId}/preview?theme=${theme}`, {
+      headers: { authorization: `Bearer ${token}` },
+    })
+    if (!response.ok) throw new ApiError(response.status, `preview not fetched (${response.status})`)
+    return response.text()
+  },
   notePaper: async (token: string, id: string): Promise<Uint8Array | null> => {
     const response = await fetch(`${BASE}/v1/notes/${id}/paper`, {
       headers: { authorization: `Bearer ${token}` },

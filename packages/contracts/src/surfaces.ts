@@ -18,6 +18,7 @@ export type SurfaceId =
   | 'import'
   | 'keys-moved'
   | 'links'
+  | 'note-head'
   | 'overview'
   | 'pages'
   | 'pages-navigator'

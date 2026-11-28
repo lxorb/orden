@@ -1,0 +1,19 @@
+{
+  "name": "note-head",
+  "layer": "features",
+  "dependsOn": [
+    "contracts",
+    "accounts",
+    "accounts-ui",
+    "export-formats",
+    "link-index",
+    "markdown",
+    "panes",
+    "platform",
+    "sharing",
+    "shortcuts",
+    "ui-controls",
+    "ui-kit",
+    "workspace"
+  ]
+}

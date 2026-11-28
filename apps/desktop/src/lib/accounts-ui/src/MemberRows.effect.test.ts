@@ -82,9 +82,9 @@ describe('the people in a space', () => {
     expect(rowOf('Emil').querySelector('.fixed')?.textContent).toBe('Owner')
     expect(rowOf('Emil').querySelector('button[role="combobox"]')).toBeNull()
     expect(picker('ada')?.textContent.trim()).toBe('Admin')
-    expect(picker('bob')?.textContent.trim()).toBe('Write')
-    expect(picker('cy')?.textContent.trim()).toBe('View')
-    expect(picker('Windows wren')?.textContent.trim()).toBe('Write')
+    expect(picker('bob')?.textContent.trim()).toBe('Can edit')
+    expect(picker('cy')?.textContent.trim()).toBe('Can view')
+    expect(picker('Windows wren')?.textContent.trim()).toBe('Can edit')
     expect(rowOf('dee').textContent).toContain('Invited')
     expect(rowOf('Windows wren').textContent).toContain('Guest')
   })
@@ -99,9 +99,9 @@ describe('the people in a space', () => {
   test('may be made admins by whoever manages the space, all but a guest', () => {
     draw({ store: storeWith(), manages: true })
     expect(picker('bob')?.disabled).toBe(false)
-    expect(choices('bob')).toEqual(['View', 'Write', 'Admin', 'Remove'])
-    expect(choices('Windows wren')).toEqual(['View', 'Write', 'Remove'])
-    expect(choices('dee')).toEqual(['View', 'Write', 'Admin', 'Resend', 'Remove'])
+    expect(choices('bob')).toEqual(['Can view', 'Can edit', 'Admin', 'Remove'])
+    expect(choices('Windows wren')).toEqual(['Can view', 'Can edit', 'Remove'])
+    expect(choices('dee')).toEqual(['Can view', 'Can edit', 'Admin', 'Resend', 'Remove'])
   })
   test('and making one asks the store for it', () => {
     const store = storeWith()
@@ -114,7 +114,7 @@ describe('the people in a space', () => {
   })
   test('offer no admin on the sheet about one file', () => {
     draw({ store: storeWith({ id: 'note-1', path: 'Notes/plan.md' }), manages: true })
-    expect(choices('bob')).toEqual(['View', 'Write', 'Remove'])
+    expect(choices('bob')).toEqual(['Can view', 'Can edit', 'Remove'])
   })
   test('are only shown to somebody who writes or reads there', () => {
     draw({ store: storeWith(), manages: false })

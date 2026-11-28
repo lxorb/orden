@@ -1,0 +1,232 @@
+<script lang="ts">
+  import Copy from 'lucide/dist/esm/icons/copy.mjs'
+  import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
+  import Globe from 'lucide/dist/esm/icons/globe.mjs'
+  import { account, api } from '../../accounts/src/api'
+  import { agoShort, copyText } from '../../ui-controls/src/api'
+  import { canShareItem, syncedIds } from '../../sharing/src/api'
+  import Icon from './Icon.svelte'
+  import { publishing } from './published.svelte'
+
+  const { path }: { path: string } = $props()
+  const ids = $derived(syncedIds(path))
+  const may = $derived(canShareItem(path))
+  const published = $derived(ids ? publishing.of(ids.note) : null)
+  const busy = $derived(publishing.working !== null)
+  let page = $state<string | null>(null)
+  let missing = $state(false)
+  const dark = () => document.documentElement.dataset.theme === 'dark'
+  $effect(() => {
+    const here = ids
+    const token = account.accountToken
+    const stamp = published?.updatedAt ?? 0
+    page = null
+    missing = false
+    if (!here || !token || stamp < 0) return
+    let gone = false
+    api
+      .publishPreview(token, here.space, here.note, dark() ? 'dark' : 'light')
+      .then((html) => {
+        if (!gone) page = html
+      })
+      .catch(() => {
+        if (!gone) missing = true
+      })
+    return () => {
+      gone = true
+    }
+  })
+  const address = (url: string) => url.replace(/^https?:\/\//, '')
+  function option(key: 'byline' | 'indexed', on: boolean) {
+    if (ids) void publishing.publish(ids.space, ids.note, { [key]: on })
+  }
+</script>
+
+{#if publishing.error}
+  <p class="wrong">{publishing.error}</p>
+{/if}
+{#if published}
+  <div class="live">Published<small>{agoShort(published.publishedAt, 'en')}</small></div>
+  <div class="orden-field url">
+    <span class="addr">{address(published.url)}</span>
+    <button
+      class="icon"
+      type="button"
+      title="Copy link"
+      aria-label="Copy link"
+      onclick={() => void copyText(published.url)}
+    >
+      <Icon icon={Copy} />
+    </button>
+    <a class="icon" href={published.url} target="_blank" rel="noopener" title="Open" aria-label="Open">
+      <Icon icon={ExternalLink} />
+    </a>
+  </div>
+{/if}
+<div class="preview" class:small={!!published}>
+  {#if page}
+    <iframe title="Preview" srcdoc={page} sandbox="" tabindex="-1"></iframe>
+  {:else}
+    <span class="quiet">{missing ? 'No preview' : ''}</span>
+  {/if}
+</div>
+{#if published}
+  <div class="option">
+    <span class="name">Show my name</span>
+    <button
+      class="orden-switch"
+      class:on={published.options.byline}
+      type="button"
+      role="switch"
+      aria-checked={published.options.byline}
+      aria-label="Show my name"
+      disabled={busy || !may}
+      onclick={() => option('byline', !published.options.byline)}
+    ></button>
+  </div>
+  <div class="option">
+    <span class="name">Search engines can find it</span>
+    <button
+      class="orden-switch"
+      class:on={published.options.indexed}
+      type="button"
+      role="switch"
+      aria-checked={published.options.indexed}
+      aria-label="Search engines can find it"
+      disabled={busy || !may}
+      onclick={() => option('indexed', !published.options.indexed)}
+    ></button>
+  </div>
+  <div class="foot">
+    <button
+      class="orden-button is-quiet is-soft unpublish"
+      type="button"
+      disabled={busy || !may}
+      onclick={() => ids && void publishing.unpublish(ids.space, ids.note)}
+    >
+      Unpublish
+    </button>
+  </div>
+{:else}
+  <button
+    class="orden-button publish"
+    type="button"
+    disabled={busy || !may || !ids}
+    onclick={() => ids && void publishing.publish(ids.space, ids.note)}
+  >
+    <Icon icon={Globe} />Publish
+  </button>
+{/if}
+
+<style>
+  .wrong {
+    margin: 0 0 var(--space-2);
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+  .live {
+    display: flex;
+    align-items: center;
+    margin: 0 0 var(--space-2);
+    color: var(--text-strong);
+    font-size: var(--text-row);
+    font-weight: var(--weight-strong);
+  }
+  .live small {
+    margin-inline-start: auto;
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-row);
+  }
+  .url {
+    gap: var(--space-1);
+    padding: 3px 3px 3px var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  .addr {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-strong);
+    font-size: var(--text-sm);
+  }
+  .icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 26px;
+    border: none;
+    border-radius: var(--radius-row);
+    background: none;
+    color: var(--muted-strong);
+    cursor: default;
+  }
+  @media (hover: hover) {
+    .icon:hover {
+      background: var(--surface-hover);
+      color: var(--text-strong);
+    }
+  }
+  .preview {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 218px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+  }
+  .preview.small {
+    height: 150px;
+  }
+  iframe {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 200%;
+    height: 200%;
+    border: 0;
+    transform: scale(0.5);
+    transform-origin: top left;
+    pointer-events: none;
+  }
+  .quiet {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 40px;
+  }
+  .option .name {
+    flex: 1;
+    color: var(--text-strong);
+    font-size: var(--text-row);
+  }
+  .orden-switch {
+    border: none;
+    padding: 0;
+    cursor: default;
+  }
+  .foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .unpublish {
+    min-height: 30px;
+    padding: 0 14px;
+    font-size: var(--text-sm);
+  }
+  .publish {
+    width: 100%;
+    margin-top: var(--space-3);
+  }
+</style>
