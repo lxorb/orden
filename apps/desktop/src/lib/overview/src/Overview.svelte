@@ -60,8 +60,7 @@
   import { walk, wayOf } from './walk'
   import WindowFace from './WindowFace.svelte'
   import { READ_SCALE } from './previews'
-  import { TAB_KINDS } from '../../tab-kinds/src/api'
-  import { noteBehind, protection } from '../../protect/src/api'
+  import { readsUp } from './reads'
 
   let shown = $state(false)
   let out = $state(false)
@@ -427,9 +426,6 @@
       return tab ? [{ slot, tab }] : []
     }),
   )
-  const readsUp = (tab: Tab) =>
-    (TAB_KINDS[tab.kind].preview === 'reading' || TAB_KINDS[tab.kind].preview === 'picture') &&
-    !protection.locked(noteBehind(tab))
   function faceOf(slot: Slot, tab: Tab) {
     const by = readZoom / READ_SCALE
     if (readsUp(tab)) return { w: slot.w * by, h: slot.h * by }

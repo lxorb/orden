@@ -15,7 +15,8 @@ const { appCommands } = await import('../../src/lib/commands/src/api')
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')
 const { runTap } = await (await import('../../src/lib/shortcuts/src/api')).doubleTaps()
 const { pages } = await import('../../src/lib/web-tab/src/pages.svelte')
-const { TAB_KINDS } = await import('../../src/lib/tab-kinds/src/api')
+const { readsUp } = await import('../../src/lib/overview/src/reads')
+const { protection } = await import('../../src/lib/protect/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { settled } = await import('../../src/lib/overview/src/later')
 let close: () => void
@@ -234,8 +235,7 @@ test('each pane is its own window, moved where it is and never copied, and every
   const fronts = new Set(workspace.panes.all.map((one) => one.activeTabId))
   for (const window of windows()) {
     const tab = workspace.tabs.find((one) => one.shown === window.getAttribute('aria-label'))
-    const reads = tab && ['reading', 'picture'].includes(TAB_KINDS[tab.kind].preview)
-    if (tab && fronts.has(tab.id)) expect(!!window.querySelector('.face'), tab.shown).toBe(!!reads)
+    if (tab && fronts.has(tab.id)) expect(!!window.querySelector('.face'), tab.shown).toBe(readsUp(tab))
   }
   expect(tabOverview.lifted).toEqual([])
   expect([...tabOverview.out].sort()).toEqual(workspace.tabs.map((one) => one.id).sort())
@@ -244,6 +244,40 @@ test('each pane is its own window, moved where it is and never copied, and every
   await tick()
   for (const pane of shown) expect(pane.getAttribute('style') ?? '').toBe('')
   expect(tabOverview.out).toEqual([])
+})
+test('a locked note in front shows only its pane, no readable face over it, while the other front note reads', async () => {
+  workspace.panes.collapse()
+  workspace.tabs = []
+  workspace.openBlank('Shut', '# Shut')
+  workspace.split('row')
+  const copy = workspace.active
+  workspace.openBlank('Open', '# Open')
+  if (copy) workspace.close(copy.id)
+  const [left, right] = workspace.panes.all.map((one) => workspace.tabs.find((tab) => tab.id === one.activeTabId))
+  if (!left || !right) throw new Error('two panes')
+  expect([left.shown, right.shown, workspace.tabs.length]).toEqual(['Shut', 'Open', 2])
+  const root = '/notes/Home'
+  left.path = `${root}/Shut.md`
+  protection.set(root, left.path, 'password')
+  onTestFinished(() => protection.set(root, `${root}/Shut.md`, null))
+  expect(readsUp(left)).toBe(false)
+  expect(readsUp(right)).toBe(true)
+  const shown = workspace.panes.all.map((one, index) => {
+    const pane = document.createElement('div')
+    pane.dataset.pane = one.id
+    pane.getBoundingClientRect = () => new DOMRect(index * 600, 40, 600, 700)
+    document.body.append(pane)
+    return pane
+  })
+  onTestFinished(() => shown.forEach((one) => one.remove()))
+  await opened()
+  for (const pane of shown) expect(pane.style.transform).toMatch(/translate\(.*\) scale\(/)
+  const face = (tab: { shown: string }) =>
+    windows()
+      .filter((one) => one.getAttribute('aria-label') === tab.shown)
+      .some((one) => !!one.querySelector('.face'))
+  expect(face(left)).toBe(false)
+  expect(face(right)).toBe(true)
 })
 test('a pane holding a web page moves as its window, its picture in its hole and no copy of it', async () => {
   const page = workspace.openPage('https://example.com/') ?? ''
