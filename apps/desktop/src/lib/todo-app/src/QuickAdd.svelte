@@ -58,7 +58,7 @@
     font-size: 1.125rem;
     font-weight: 650;
   }
-  .orden-field {
+  label {
     min-height: var(--touch-target);
   }
   .hint {

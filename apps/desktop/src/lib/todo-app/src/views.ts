@@ -8,8 +8,7 @@ export interface DayGroup {
   readonly todos: readonly Todo[]
 }
 export const dayFor = (todo: Todo): string | null => todo.deadline ?? todo.start
-export const isLate = (todo: Todo, today: string): boolean =>
-  !todo.done && todo.deadline !== null && todo.deadline < today
+const isLate = (todo: Todo, today: string): boolean => !todo.done && todo.deadline !== null && todo.deadline < today
 export function inView(todo: Todo, view: TodoView, today: string): boolean {
   if (view === 'all') return true
   const day = dayFor(todo)
