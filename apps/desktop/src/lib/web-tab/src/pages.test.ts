@@ -63,12 +63,12 @@ await Promise.all([
 const SITE = 'https://example.com/'
 const PANE = { x: 0, y: 0, width: 800, height: 600 }
 const MOVED = { x: 260, y: 40, width: 540, height: 600 }
-async function asked(): Promise<() => void> {
-  for (let tries = 0; tries < 200; tries += 1) {
-    if (building) return building
-    await new Promise<void>((go) => setTimeout(go, 0))
-  }
-  throw new Error('no page was ever asked for')
+const PATIENCE = { timeout: 10_000, interval: 1 }
+function asked(): Promise<() => void> {
+  return vi.waitFor(() => {
+    if (!building) throw new Error('no page was ever asked for')
+    return building
+  }, PATIENCE)
 }
 async function built(
   tab = 'a',
@@ -82,13 +82,12 @@ async function built(
   ;(await asked())()
   await shown
 }
-async function looks(): Promise<() => void> {
-  for (let tries = 0; tries < 200; tries += 1) {
+function looks(): Promise<() => void> {
+  return vi.waitFor(() => {
     const held = heldLooks.shift()
-    if (held) return held
-    await new Promise<void>((go) => setTimeout(go, 0))
-  }
-  throw new Error('no page was ever asked where it was')
+    if (!held) throw new Error('no page was ever asked where it was')
+    return held
+  }, PATIENCE)
 }
 async function hearing(name: string): Promise<(event: { payload: unknown }) => void> {
   return vi.waitFor(
