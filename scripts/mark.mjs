@@ -111,7 +111,7 @@ function indexed(size, rgba) {
   }
 }
 const SS = 4
-export function png(size, at, { grey = false, small = false } = {}) {
+export function png(size, at, { grey = false, small = false, opaque = false } = {}) {
   const rgba = Buffer.alloc(size * size * 4)
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -134,7 +134,7 @@ export function png(size, at, { grey = false, small = false } = {}) {
     }
   }
   if (small) return indexed(size, rgba)
-  const channels = grey ? 2 : 4
+  const channels = grey ? 2 : opaque ? 3 : 4
   const raw = Buffer.alloc(size * (size * channels + 1))
   for (let y = 0; y < size; y++) {
     const row = y * (size * channels + 1)
@@ -144,8 +144,8 @@ export function png(size, at, { grey = false, small = false } = {}) {
       if (grey) {
         raw[out] = rgba[i]
         raw[out + 1] = rgba[i + 3]
-      } else rgba.copy(raw, out, i, i + 4)
+      } else rgba.copy(raw, out, i, i + channels)
     }
   }
-  return encode(size, grey ? 4 : 6, raw)
+  return encode(size, grey ? 4 : opaque ? 2 : 6, raw)
 }

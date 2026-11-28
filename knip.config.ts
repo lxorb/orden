@@ -43,7 +43,7 @@ export default {
     '.': {
       entry: ['scripts/**/*.{ts,js,mjs}'],
       ignoreDependencies: ['vite'],
-      ignoreBinaries: ['llvm-symbolizer'],
+      ignoreBinaries: ['llvm-symbolizer', 'plutil'],
     },
     'packages/bases': {},
     'packages/chats': {},

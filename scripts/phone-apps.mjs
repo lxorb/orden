@@ -4,11 +4,14 @@ import { fileURLToPath } from 'node:url'
 
 const DESKTOP = join(fileURLToPath(new URL('..', import.meta.url)), 'apps', 'desktop')
 const ROW = /"(\w+)" to Triple\("([^"]+)", "([^"]+)", "([^"]+)"\)/g
-function phoneApps() {
+export function appTable() {
   const gradle = readFileSync(join(DESKTOP, 'src-tauri', 'gen', 'android', 'app', 'build.gradle.kts'), 'utf8')
-  return [...gradle.matchAll(ROW)]
-    .filter(([, app]) => app !== 'orden')
-    .map(([, app, id, name, scheme]) => {
+  return [...gradle.matchAll(ROW)].map(([, app, id, name, scheme]) => ({ app, id, name, scheme }))
+}
+function phoneApps() {
+  return appTable()
+    .filter(({ app }) => app !== 'orden')
+    .map(({ app, id, name, scheme }) => {
       const built = existsSync(join(DESKTOP, 'src-tauri', `tauri.${app}.conf.json`))
       const driven = built && existsSync(join(DESKTOP, 'test', 'e2e', `${app}-phone.py`))
       return { app, id, name, scheme, built, driven }

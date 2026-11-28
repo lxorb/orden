@@ -9,7 +9,7 @@ on:
         description: 'The platforms to build, space separated (android ios), or all'
         required: true
       apps:
-        description: 'The Android apps to build, space separated (orden and the apps with an overlay, such as notes), or all; only all of both, on unstable, publishes edge'
+        description: 'The apps to build on each platform, space separated (orden and the apps with an overlay, such as notes), or all; only all of both, on unstable, publishes edge'
         required: true
 
 concurrency:
@@ -236,9 +236,18 @@ jobs:
   ios:
     needs: version
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || contains(format(' {0} ', inputs.platforms), ' ios ') }}
+    name: ios-${{ matrix.app }}
     runs-on: macos-latest
+    timeout-minutes: 90
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.version.outputs.apps) }}
+    env:
+      APP: ${{ matrix.app }}
+      VERSIONED: '{"version":"${{ needs.version.outputs.version }}"}'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
@@ -261,6 +270,7 @@ jobs:
           workspaces: |
             apps/desktop/src-tauri
           key: ios
+          save-if: ${{ matrix.app == 'orden' }}
 
       - run: pnpm install --frozen-lockfile
 
@@ -269,42 +279,101 @@ jobs:
           APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM || 'AAAAAAAAAA' }}
         run: pnpm --filter @orden/desktop exec tauri ios init
 
-      - name: The app's own icons
-        run: |
-          cp apps/desktop/src-tauri/icons/ios/*.png \
-            apps/desktop/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
+      - name: The app's own id and icons
+        run: echo "IDENTIFIED=$(node scripts/ios-app.mjs "$APP")" >>"$GITHUB_ENV"
 
-      - name: Build for the simulator
+      - name: Build the whole Orden for the simulator
+        if: matrix.app == 'orden'
         env:
           APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM || 'AAAAAAAAAA' }}
           ORDEN_RELEASE: ${{ (needs.version.outputs.rolling == 'false' && !contains(needs.version.outputs.version, '-')) && 'stable' || ((startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/unstable') && 'unstable' || '') }}
         run: |
           pnpm --filter @orden/desktop exec tauri ios build --target aarch64-sim \
-            --config '{"version":"${{ needs.version.outputs.version }}"}'
+            --config "$VERSIONED"
+
+      - name: Build the app for the simulator
+        if: matrix.app != 'orden'
+        env:
+          APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM || 'AAAAAAAAAA' }}
+          ORDEN_RELEASE: ${{ needs.version.outputs.rolling == 'false' && !contains(needs.version.outputs.version, '-') }}
+        run: |
+          pnpm --filter @orden/desktop exec tauri ios build --target aarch64-sim \
+            --config "src-tauri/tauri.$APP.conf.json" \
+            --config "$IDENTIFIED" \
+            --config "$VERSIONED"
 
       - name: Build for a phone
+        if: matrix.app == 'orden'
         run: |
           cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml \
             --lib --release --target aarch64-apple-ios
 
       - name: Clippy for the phone
+        if: matrix.app == 'orden'
         run: |
           cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml \
             --target aarch64-apple-ios -- -D warnings
 
+      - name: What was built carries its own id, name, links and icon, and no other app's
+        run: |
+          app=$(find apps/desktop/src-tauri/gen/apple/build -maxdepth 4 -name '*.app' | head -1)
+          test -n "$app"
+          echo "BUILT=$app" >>"$GITHUB_ENV"
+          node scripts/ios-app.mjs "$APP" --check "$app"
+
+      - name: Its first screen on a simulator, light and dark, with no crash
+        run: |
+          id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$BUILT/Info.plist")
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key)[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone"))] | last | .udid // empty')
+          test -n "$device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$BUILT"
+          mkdir -p shots
+          running() {
+            xcrun simctl spawn "$device" launchctl list |
+              awk -v want="UIKitApplication:$id[" 'index($3, want) == 1 && $1 ~ /^[0-9]+$/ { found = 1 } END { exit !found }'
+          }
+          for look in light dark; do
+            xcrun simctl ui "$device" appearance "$look"
+            xcrun simctl launch --terminate-running-process "$device" "$id"
+            sleep 25
+            if ! running; then
+              echo "::error::$APP was not running 25 seconds after it started, $look"
+              exit 1
+            fi
+            xcrun simctl io "$device" screenshot "shots/$APP-ios-$look.png"
+          done
+          xcrun simctl terminate "$device" "$id"
+          sleep 3
+          xcrun simctl io "$device" screenshot "shots/$APP-ios-home.png"
+          crashed=$(grep -l -F "$id" ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null || true)
+          if [ -n "$crashed" ]; then
+            head -c 20000 $crashed
+            echo "::error::$APP crashed on the simulator"
+            exit 1
+          fi
+
       - name: Collect what was built
         run: |
           mkdir -p out
-          app=$(find apps/desktop/src-tauri/gen/apple/build -maxdepth 4 -name '*.app' | head -1)
-          test -n "$app"
-          ditto -c -k --sequesterRsrc --keepParent "$app" out/ios-simulator.app.zip
+          zip=ios-simulator.app.zip
+          [ "$APP" = orden ] || zip="$APP-$zip"
+          ditto -c -k --sequesterRsrc --keepParent "$BUILT" "out/$zip"
           ls -l out
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: orden-ios
+          name: ${{ matrix.app == 'orden' && 'orden-ios' || format('orden-{0}-ios', matrix.app) }}
           if-no-files-found: error
           path: out/*.zip
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ${{ matrix.app }}-ios-shots
+          if-no-files-found: ignore
+          path: shots/
 
   publish:
     needs: [version, android, ios]
@@ -340,8 +409,16 @@ jobs:
                 name=${name#app-}
                 name="android-${name%-release.apk}.apk"
                 ;;
+              *-ios-simulator.app.zip)
+                app=${name%-ios-simulator.app.zip}
+                [ "$ROLLING" = true ] || continue
+                case " $RELEASED_APPS " in *" $app "*) ;; *) continue ;; esac
+                ;;
               *.app.zip)
                 [ "$ROLLING" = true ] || continue
+                ;;
+              *.png)
+                continue
                 ;;
             esac
             cp "$file" "uploads/Orden-$VERSION-$name"
