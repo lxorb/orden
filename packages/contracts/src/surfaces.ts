@@ -4,7 +4,6 @@ export type SurfaceId =
   | 'agent-rows'
   | 'agent-session'
   | 'archive'
-  | 'archived-strip'
   | 'ask'
   | 'canvas'
   | 'channel'

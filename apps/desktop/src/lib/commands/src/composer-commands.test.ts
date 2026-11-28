@@ -12,6 +12,8 @@ const workspace = vi.hoisted(() => ({
   active: null as { path: string | null; note: { path: string | null; shared: null } } | null,
   notes: [] as { path: string; name: string }[],
   merged: [] as string[],
+  keepsArchived: () => false,
+  itemMeta: { valueOf: () => null },
   mergeInto(from: string, into: string) {
     this.merged.push(`${from} -> ${into}`)
     return Promise.resolve()

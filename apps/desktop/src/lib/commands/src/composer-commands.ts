@@ -2,7 +2,8 @@ import type { EditorView } from '@orden/editor'
 import type { Command } from './commands'
 import { type MenuEntry } from '../../ui-kit/src/api'
 import { shownName, isMarkdownPath } from '../../platform/src/api'
-import { canWriteAt, canWriteIn } from '../../sharing/src/api'
+import { canWriteAt } from '../../sharing/src/api'
+import { pageLock } from '../../page-lock/src/api'
 import { carvable, mergeable, workspace } from '../../workspace/src/api'
 
 function mergeTargets(exclude: string) {
@@ -34,7 +35,7 @@ function canWrite(path: string | null, view?: EditorView): path is string {
   return carvable(path, canWriteAt)
 }
 function typable(view?: EditorView): boolean {
-  return !view?.state.readOnly && canWriteIn(workspace.active?.note)
+  return !view?.state.readOnly && pageLock.editable(workspace.active?.note)
 }
 export function composerCommands(view?: EditorView): Command[] {
   const path = workspace.active?.path ?? null

@@ -25,7 +25,7 @@ describe('the archive of a space', () => {
     const statics = [...api.matchAll(/^export \{[^}]*\} from '\.\/([A-Za-z.-]+)'/gm)].map((found) => found[1])
     expect(statics).toEqual([])
     expect(api).toMatch(/import\('\.\/Archive\.svelte'\)/)
-    expect(api).toMatch(/import\('\.\/ArchivedStrip\.svelte'\)/)
+    expect(api).not.toMatch(/ArchivedStrip/)
     expect(api).toMatch(/import\('\.\/archiving'\)/)
   })
 })

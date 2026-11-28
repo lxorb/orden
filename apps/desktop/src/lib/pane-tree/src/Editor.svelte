@@ -29,7 +29,8 @@
   import { modes } from '../../modes/src/api'
   import { carriedIntoNotes, type OverlayScrollbar, overlayScrollbar, viewport } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { canWriteIn, pastesMarkup, trustsHtmlIn } from '../../sharing/src/api'
+  import { pastesMarkup, trustsHtmlIn } from '../../sharing/src/api'
+  import { pageLock } from '../../page-lock/src/api'
   import type { Tab } from '../../documents/src/api'
   import { keptCoverOf, setCoverPosition, workspace } from '../../workspace/src/api'
 
@@ -106,7 +107,7 @@
     return {
       imageNotes,
       shared: one.note.live,
-      readOnly: modes.readOnly || !canWriteIn(one.note),
+      readOnly: modes.readOnly || !pageLock.editable(one.note),
       selection: { anchor: one.cursor ?? 0 },
       ...(onimage ? { onImage: (file: File) => onimage(file, one) } : {}),
       ...(resolveimage ? { resolveImage: (src: string, wikilink?: boolean) => resolveimage(src, one, wikilink) } : {}),
@@ -227,7 +228,7 @@
     const current = view
     const note = tab.note
     if (!current) return
-    setReadOnlyMode(current, modes.readOnly || !canWriteIn(note))
+    setReadOnlyMode(current, modes.readOnly || !pageLock.editable(note))
   })
   $effect(() => {
     view?.contentDOM.setAttribute('aria-label', 'The note')

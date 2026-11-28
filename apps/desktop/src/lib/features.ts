@@ -30,7 +30,7 @@ import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
 import { paletteDoor } from './palette/src/api'
 import { loadGraph } from './graph-view/src/api'
-import { archive, loadArchive, loadArchivedStrip, showArchive, unarchive } from './archive/src/api'
+import { archive, loadArchive, showArchive, unarchive } from './archive/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
 import { warmCalls } from './accounts/src/api'
 import { focusEditor, noteCovers, notices, paneMoves } from './workspace/src/api'
@@ -217,7 +217,6 @@ registerSurfaces({
   'phone-tabs': () => import('./phone/src/api').then((one) => one.loadPhoneTabs()),
   'phone-you': () => import('./phone/src/api').then((one) => one.loadPhoneYou()),
   archive: loadArchive,
-  'archived-strip': loadArchivedStrip,
   export: () => import('./export/src/api').then((one) => one.loadExportSheet()),
   'scratchpad-card': () => import('./scratchpad/src/api').then((one) => one.loadScratchpadCard()),
   'crash-ask': () => import('./crash-reports/src/api').then((one) => one.loadCrashAsk()),

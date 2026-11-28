@@ -2,7 +2,6 @@ import type { FileAction } from '../../file-undo/src/api'
 
 type Archiving = Extract<FileAction, { kind: 'archive' | 'unarchive' }>
 export const loadArchive = () => import('./Archive.svelte')
-export const loadArchivedStrip = () => import('./ArchivedStrip.svelte')
 export const archive = async (paths: readonly string[]): Promise<void> => {
   await (await import('./archiving')).archive(paths)
 }

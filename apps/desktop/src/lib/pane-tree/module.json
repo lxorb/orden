@@ -29,6 +29,7 @@
     "link-format",
     "glyphs",
     "icon-picker",
-    "marks"
+    "marks",
+    "page-lock"
   ]
 }

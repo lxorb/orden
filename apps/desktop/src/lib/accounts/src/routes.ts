@@ -520,6 +520,8 @@ export const routes = {
       body: { path, content, baseVersion },
       device: true,
     }),
+  tellNoteActivity: (token: string, id: string, kind: 'locked' | 'unlocked') =>
+    request<{ ok: true }>(`/v1/notes/${id}/activity`, { method: 'POST', token, body: { kind } }),
   noteVersions: (token: string, id: string) =>
     request<{ versions: RemoteVersion[] }>(`/v1/notes/${id}/versions`, { token }),
   noteVersion: (token: string, id: string, at: number) =>

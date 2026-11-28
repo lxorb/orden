@@ -14,7 +14,8 @@
   import type { Kit } from './kit'
   import { switched } from './layout'
   import type { Builder } from './live.svelte'
-  import { ADD_MARK, FILTER_MARK, GROUP_MARK, LAYOUT_MARKS, LOCK_MARK } from './marks'
+  import { ADD_MARK, FILTER_MARK, GROUP_MARK, LAYOUT_MARKS } from './marks'
+  import { LOCK_MARK } from '../../sharing/src/api'
   import FormulaBuilder from './FormulaBuilder.svelte'
   import NameBuilder from './NameBuilder.svelte'
   import OptionsBuilder from './OptionsBuilder.svelte'
@@ -340,7 +341,9 @@
         onclick={() =>
           kit.change((b, at) => setBaseOrden(setViewOrden(b, at, 'locked', undefined), 'locked', undefined), true)}
       >
-        <svg viewBox="0 0 13 13"><path d={LOCK_MARK} /></svg>
+        <svg viewBox="0 0 24 24" class="lock">
+          {#each LOCK_MARK as [tag, attrs], index (index)}<svelte:element this={tag} {...attrs} />{/each}
+        </svg>
       </button>
     {/key}
   {/if}
@@ -729,6 +732,9 @@
   }
   .tabs .rename {
     max-width: 12rem;
+  }
+  .head svg.lock {
+    stroke-width: 2;
   }
   .head svg.dots {
     fill: currentColor;

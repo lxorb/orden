@@ -53,6 +53,7 @@
   import { apartOf } from '@orden/scan/shortcut'
   import { clearingAsked } from './clearing-asked.svelte'
   import { passBubbles } from '../../pass-sync/src/api'
+  import { pageLock } from '../../page-lock/src/api'
   import WebBar from './WebBar.svelte'
   import WebDownloads from './WebDownloads.svelte'
   import WebExtensionPopup from './WebExtensionPopup.svelte'
@@ -558,7 +559,7 @@
 
         if (!page.inPrivate) visited.typed(book, url)
         const upgrade = upgradeOf(typed || said, url)
-        if (aside) {
+        if (aside || pageLock.state(tab.path) !== null) {
           const opened = workspace.openPage(url, 'front', tab.id)
           if (opened) pages.of(opened).upgrade = upgrade
           return
@@ -566,6 +567,8 @@
         void pages.go(tab.id, url, upgrade)
         void workspace.webAimed(tab, url)
       }}
+      locked={pageLock.state(tab.path)}
+      onunlock={() => tab.path && void pageLock.unlock(tab.path, { ask: true })}
       onnote={(path: string) => void import('./web-notes').then((one) => one.openWebNote(workspace, tab, path))}
       onmenu={(event: MouseEvent) => menu.show(event, webRows(page, page.zoom, actions), { title: 'Website' })}
       onsite={() => {

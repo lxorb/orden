@@ -87,7 +87,8 @@
   import { followNote, workspace } from '../../workspace/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { rooms } from '../../collab/src/api'
-  import { canWriteIn, trustsHtmlIn, pastesMarkup } from '../../sharing/src/api'
+  import { trustsHtmlIn, pastesMarkup } from '../../sharing/src/api'
+  import { loadUnlocking, pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { modes } from '../../modes/src/api'
   import type { Tab } from '../../documents/src/api'
@@ -484,8 +485,9 @@
     })
     return () => watcher.disconnect()
   })
+  const lockState = $derived(pageLock.state(tab.path))
   $effect(() => {
-    store.readOnly = !canWriteIn(tab.note)
+    store.readOnly = !pageLock.editable(tab.note)
   })
   $effect(() => {
     rooms.drawing(tab.note.key, store)
@@ -1518,7 +1520,9 @@
     </p>
   {/if}
 
-  {#if !(viewport.touch && viewport.typing)}
+  {#if lockState && tab.path}
+    {#await loadUnlocking() then Unlocking}<Unlocking.default path={tab.path} state={lockState} />{/await}
+  {:else if !(viewport.touch && viewport.typing)}
     <CanvasBar
       canundo={store.canUndo}
       canredo={store.canRedo}

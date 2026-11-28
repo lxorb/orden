@@ -7,7 +7,8 @@
   import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs'
   import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
-  import Lock from 'lucide/dist/esm/icons/lock.mjs'
+  import { LOCK_MARK } from '../../sharing/src/api'
+  import { type PageState } from '../../page-lock/src/api'
   import RotateCw from 'lucide/dist/esm/icons/rotate-cw.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { middleOpens } from '../../workspace/src/api'
@@ -43,12 +44,16 @@
     onzoom,
     onbrowser,
     extending = null,
+    locked = null,
+    onunlock,
     blank = false,
     ground,
     theme,
   }: {
     page: Page
     tab: string
+    locked?: PageState
+    onunlock?: () => void
     blank?: boolean
     ground?: { colour: string } | undefined
     theme?: 'dark' | 'light' | undefined
@@ -210,7 +215,7 @@
     {#if mark && marked}
       <img class="mark" src={mark} alt="" draggable="false" onerror={() => (marked = false)} />
     {:else}
-      <Glyph icon={page.url?.startsWith('https:') ? Lock : Globe} />
+      <Glyph icon={page.url?.startsWith('https:') ? LOCK_MARK : Globe} />
     {/if}
   </button>
 
@@ -228,6 +233,13 @@
     onnote={page.inPrivate ? undefined : onnote}
     {ontyping}
   />
+
+  {#if locked}
+    <button class="held" title={locked === 'archived' ? 'Unarchive this page' : 'Unlock this page'} onclick={onunlock}>
+      <Glyph icon={LOCK_MARK} />
+      <span>{locked === 'archived' ? 'Archived' : 'Locked'}</span>
+    </button>
+  {/if}
 
   {#if extending}
     <ExtensionButtons {...extending} />
@@ -265,6 +277,23 @@
 </div>
 
 <style>
+  .held {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
+    border: none;
+    border-radius: var(--radius-row);
+    background: none;
+    font: var(--text-sm) / 1 var(--font-ui);
+    color: var(--muted);
+    cursor: default;
+  }
+  .held:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
   .webbar {
     flex: none;
     display: flex;

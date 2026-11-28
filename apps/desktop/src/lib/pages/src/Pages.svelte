@@ -78,7 +78,8 @@
   import { inSight } from './sight'
   import { PagesStore } from './store.svelte'
   import { rooms } from '../../collab/src/api'
-  import { canWriteIn, trustsHtmlIn } from '../../sharing/src/api'
+  import { trustsHtmlIn } from '../../sharing/src/api'
+  import { loadUnlocking, pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { pages as pagesState } from './showing.svelte'
   import type { Tab } from '../../documents/src/api'
@@ -185,8 +186,9 @@
     })
     return () => watcher.disconnect()
   })
+  const lockState = $derived(tab.kind === 'pdf' ? null : pageLock.state(tab.path))
   $effect(() => {
-    store.readOnly = !canWriteIn(tab.note) || tab.kind === 'pdf'
+    store.readOnly = !pageLock.editable(tab.note) || tab.kind === 'pdf'
   })
   $effect(() => {
     rooms.drawing(tab.note.key, store)
@@ -1205,14 +1207,18 @@
     />
   {/if}
 
-  <CanvasBar
-    canundo={store.canUndo}
-    canredo={store.canRedo}
-    places={false}
-    onundo={() => store.undo()}
-    onredo={() => store.redo()}
-    onerase={() => store.edit({ ...canvas, ink: [] })}
-  />
+  {#if lockState && tab.path}
+    {#await loadUnlocking() then Unlocking}<Unlocking.default path={tab.path} state={lockState} />{/await}
+  {:else}
+    <CanvasBar
+      canundo={store.canUndo}
+      canredo={store.canRedo}
+      places={false}
+      onundo={() => store.undo()}
+      onredo={() => store.redo()}
+      onerase={() => store.edit({ ...canvas, ink: [] })}
+    />
+  {/if}
 </div>
 
 <style>

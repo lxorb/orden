@@ -2,7 +2,7 @@
   import { protection } from '../../protect/src/api'
   import { closeOnBack, Cross, overlays, scrollbar } from '../../ui-kit/src/api'
   import { recovery } from './recovery.svelte'
-  import { canWriteIn } from '../../sharing/src/api'
+  import { pageLock } from '../../page-lock/src/api'
   import { fade, LAYER } from '../../platform/src/api'
   import { Avatar } from '../../faces/src/api'
   import type { Tab } from '../../documents/src/api'
@@ -118,11 +118,11 @@
     }
     return out
   })
-  const restorable = $derived(!!shown?.text && canWriteIn(shown.of?.note))
+  const restorable = $derived(!!shown?.text && pageLock.editable(shown.of?.note))
   async function restore() {
     const tab = shown?.of
     const text = shown?.text
-    if (!text || !tab?.path || !canWriteIn(tab.note)) return
+    if (!text || !tab?.path || !pageLock.editable(tab.note)) return
     await recovery.keep(tab.path, tab.note.text)
     await workspace.restoreVersion(text, tab)
     open = false

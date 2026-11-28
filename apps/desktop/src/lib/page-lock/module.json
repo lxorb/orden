@@ -1,0 +1,5 @@
+{
+  "name": "page-lock",
+  "layer": "shell",
+  "dependsOn": ["contracts", "accounts", "platform", "sharing", "sync-store", "ui-kit", "workspace"]
+}

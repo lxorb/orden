@@ -69,7 +69,6 @@
   import { commandRowsLoaded, type OpenHow, sayNotice } from '@orden/contracts'
   import { explorerOn } from '../../gates/src/api'
   import {
-    archivedStrip,
     askPanel,
     canvasSurface,
     chatSurface,
@@ -89,7 +88,7 @@
     viewSurface,
     webSurface,
   } from '../../surfaces/src/api'
-  import { canWriteIn } from '../../sharing/src/api'
+  import { pageLock } from '../../page-lock/src/api'
   import { noteBehind, protection } from '../../protect/src/api'
   import { flushFirst, Tabs } from '../../tab-strip/src/api'
   import { usage } from '../../accounts/src/api'
@@ -102,7 +101,6 @@
   const locked = $derived(protection.locked(behind))
   const attachments = $derived(workspace.graphSettings.here.attachments)
   const picture = $derived.by(() => without(links.pictureOf(attachments), workspace.leftOut))
-  const archived = $derived(tab?.path ? workspace.archive.has(tab.path) : false)
   const held = $derived(workspace.heldIn(pane.id).filter((one) => !one.unloaded))
   $effect(() => {
     if (tab?.unloaded) tab.unloaded = false
@@ -152,7 +150,9 @@
   const keptOwn = $derived(kept.filter((one) => !inEditor(one)))
   const shownKept = $derived(tab && alive.includes(tab.id) ? tab.id : null)
   const keptViews = new SvelteMap<string, EditorView>()
-  const keepsMiddle = $derived(ownSurface || (writing && !tab?.coming && !modes.readOnly && canWriteIn(tab?.note)))
+  const keepsMiddle = $derived(
+    ownSurface || (writing && !tab?.coming && !modes.readOnly && pageLock.editable(tab?.note)),
+  )
   const edged = $derived(keepsMiddle ? '' : undefined)
   const columnViews = new SvelteMap<string, EditorView>()
   const view = $derived(
@@ -168,7 +168,7 @@
   let replacing = $state(false)
   let spec = $state<FindSpec>(NO_FIND)
   let tally = $state<FindTally>(NO_TALLY)
-  const canReplace = $derived(!!tab && !tab.reading && !modes.readOnly && canWriteIn(tab.note) && !!view)
+  const canReplace = $derived(!!tab && !tab.reading && !modes.readOnly && pageLock.editable(tab.note) && !!view)
   async function look(next: FindSpec) {
     spec = next
     const asked = view
@@ -363,12 +363,6 @@
           onclose={shutFinding}
           onquery={(typed: string) => void look({ ...spec, query: typed })}
         />
-      {/snippet}
-    </Door>
-
-    <Door open={archived && !!tab?.path} load={() => archivedStrip()}>
-      {#snippet children(ArchivedStrip)}
-        <ArchivedStrip path={tab?.path ?? ''} />
       {/snippet}
     </Door>
 

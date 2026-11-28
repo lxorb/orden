@@ -15,6 +15,7 @@
     "protect",
     "workspace",
     "sync-store",
-    "modes"
+    "modes",
+    "page-lock"
   ]
 }
