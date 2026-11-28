@@ -10,7 +10,6 @@
     dropOver,
     edgePeek,
     FILES_MARK,
-    FOLD_MARK,
     GRAPH_MARK,
     isSectionDrag,
     landing,
@@ -605,17 +604,6 @@
           {/if}
         {/if}
         {#if showing === 'tree' && listing}
-          {#if workspace.unfolded}
-            <button
-              class="orden-glyph tool"
-              {@attach shortcuts.tip('Collapse the file list', 'app.fold-list')}
-              aria-label="Collapse the file list"
-              onclick={() => workspace.foldList()}
-              transition:fly={{ x: 10, duration: dur(130), easing: cubicOut }}
-            >
-              <svg viewBox="0 0 13 13"><path d={FOLD_MARK} /></svg>
-            </button>
-          {/if}
           <button
             class="orden-glyph tool"
             title="Order of the files"
