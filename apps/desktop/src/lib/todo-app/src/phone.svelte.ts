@@ -1,0 +1,100 @@
+import { portOf } from '@orden/contracts'
+import { afterQuiet, answer, frameWord, method, wordSaid } from '../../platform/src/api'
+import type { Todo } from '../../tasks-model/src/api'
+import { alarmsOf, askedOf, placeOf, pressesOf, sharedWords, widgetOf, type PhoneHost } from './phone'
+
+const KEPT = 'orden:todo-reminders'
+function spoken(run: (word: string) => void): void {
+  void frameWord().then((word) => (word ? run(word) : void wordSaid().then(run)))
+}
+export function followHanded(host: PhoneHost): () => void {
+  const handed = method('handed')
+  if (!handed) return () => undefined
+  let gone = false
+  const take = () =>
+    spoken((word) => {
+      if (gone) return
+      const asked = askedOf(handed(word))
+      const place = placeOf(asked.link)
+      if (place === 'add' || asked.command === 'quick-add') host.add('')
+      else if (place) host.go(place)
+      if (asked.tick) host.tick(asked.tick)
+      if (asked.open) host.open(asked.open)
+      const shared = method('shared')?.(word) ?? ''
+      if (!shared) return
+      const said = sharedWords(shared)
+      if (said) host.add(said)
+      method('sharedDone')?.(word)
+    })
+  answer('__ordenHanded', take)
+  take()
+  return () => {
+    gone = true
+    answer('__ordenHanded', undefined)
+  }
+}
+export function followPresses(host: PhoneHost): () => void {
+  const taken = method('remindersTaken')
+  if (!taken) return () => undefined
+  const take = () =>
+    spoken((word) => {
+      for (const press of pressesOf(taken(word))) {
+        if (press.act === 'done') host.tick(press.id)
+        else if (press.act === 'open') host.open(press.id)
+      }
+    })
+  const shown = () => {
+    if (document.visibilityState === 'visible') take()
+  }
+  document.addEventListener('visibilitychange', shown)
+  take()
+  return () => document.removeEventListener('visibilitychange', shown)
+}
+export class Reminders {
+  on = $state(true)
+  constructor() {
+    const storage = portOf('sync.storage')
+    this.on = (storage.ok ? storage.value.text(KEPT) : null) !== 'off'
+  }
+  set(on: boolean): void {
+    this.on = on
+    const storage = portOf('sync.storage')
+    if (storage.ok) storage.value.keepText(KEPT, on ? 'on' : 'off')
+  }
+}
+export function watchPhone(todos: () => readonly Todo[], today: () => string, reminders: Reminders): () => void {
+  const alarms = method('reminders')
+  const widgets = method('widgets')
+  if (!alarms && !widgets) return () => undefined
+  let planned = ''
+  let drawn = ''
+  const tell = afterQuiet(() => {
+    const held = todos()
+    const plan = JSON.stringify({
+      reminders: reminders.on ? alarmsOf(held, Date.now()) : [],
+      words: { done: 'Done', snooze: 'Snooze', channel: 'Reminders' },
+    })
+    const shown = widgetOf(held, today())
+    if (plan === planned && shown === drawn) return
+    spoken((word) => {
+      if (alarms && plan !== planned) alarms(word, plan)
+      if (widgets && shown !== drawn) widgets(word, shown)
+      planned = plan
+      drawn = shown
+    })
+  }, 600)
+  const stop = $effect.root(() => {
+    $effect(() => {
+      const seen = [
+        reminders.on,
+        today(),
+        ...todos().map((one) => [one.id, one.title, one.start, one.deadline, one.done].join('\n')),
+      ]
+      if (seen.length) tell()
+    })
+  })
+  return () => {
+    tell.cancel()
+    stop()
+  }
+}

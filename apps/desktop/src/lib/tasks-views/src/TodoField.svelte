@@ -36,6 +36,10 @@
     return out
   }
   export const empty = (): boolean => text.trim() === ''
+  export function put(words: string): void {
+    text = words
+    kept = []
+  }
 </script>
 
 <ChipInput

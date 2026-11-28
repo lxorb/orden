@@ -1,16 +1,201 @@
 import { describe, expect, test } from 'vitest'
-import { TodoNav } from '../src/api'
+import {
+  alarmsOf,
+  askedOf,
+  backOf,
+  countsOf,
+  groupsOf,
+  pickedTodos,
+  placeOf,
+  pressesOf,
+  REMIND_AT,
+  sharedWords,
+  TodoNav,
+  VIEWS,
+  WIDE,
+  widgetOf,
+} from '../src/api'
 
+const TODAY = '2026-11-28'
+let made = 0
+const todo = (over: Record<string, unknown> = {}) => ({
+  id: `t${String(++made)}`,
+  title: 'a todo',
+  description: '',
+  labels: [] as string[],
+  start: null as string | null,
+  deadline: null as string | null,
+  priority: 0 as const,
+  done: false,
+  doneAt: null,
+  subtasks: [],
+  repeat: null,
+  order: made,
+  created: made,
+  ...over,
+})
 describe('the Orden Todo shell', () => {
-  test('is a door and its own navigation, so loading the api draws nothing', async () => {
-    expect(Object.keys(await import('../src/api')).sort()).toEqual(['TodoNav', 'loadTodoApp'])
+  test('is doors and pure parts, so loading the api draws nothing', async () => {
+    expect(Object.keys(await import('../src/api')).sort()).toEqual([
+      'REMIND_AT',
+      'TodoNav',
+      'VIEWS',
+      'WIDE',
+      'alarmsOf',
+      'askedOf',
+      'backOf',
+      'countsOf',
+      'dayFor',
+      'groupsOf',
+      'inView',
+      'loadTodoApp',
+      'pickedTodos',
+      'placeOf',
+      'pressesOf',
+      'sharedWords',
+      'widgetOf',
+    ])
+    expect([VIEWS, WIDE]).toEqual([['today', 'upcoming', 'all'], 600])
   })
-  test('opens on the list, and Back from the board goes to the list before it leaves the app', () => {
+  test('goes back one layer at a time: a sheet, the open todo, the board, the view, then out of the app', () => {
     const nav = new TodoNav()
-    expect([nav.screen, nav.deep, nav.back()]).toEqual(['list', false, false])
+    expect([nav.screen, nav.view, nav.deep, nav.back()]).toEqual(['list', 'today', false, false])
+    nav.see('upcoming')
+    nav.open = 't1'
+    nav.screen = 'board'
+    nav.adding = ''
+    nav.settings = true
+    nav.sorting = true
+    const seen: unknown[] = []
+    while (nav.deep) {
+      seen.push(backOf(nav))
+      nav.back()
+    }
+    expect(seen).toEqual([
+      { sorting: false },
+      { settings: false },
+      { adding: null },
+      { open: null },
+      { screen: 'list' },
+      { view: 'today' },
+    ])
+    expect(nav.back()).toBe(false)
+  })
+  test('quick add closes the open todo, and showing a screen lets go of it', () => {
+    const nav = new TodoNav()
+    nav.open = 't1'
+    nav.add('milk')
+    expect([nav.open, nav.adding]).toEqual([null, 'milk'])
+    nav.open = 't2'
     nav.show('board')
-    expect([nav.screen, nav.deep]).toEqual(['board', true])
-    expect(nav.back()).toBe(true)
-    expect([nav.screen, nav.back()]).toEqual(['list', false])
+    expect(nav.open).toBe(null)
+  })
+})
+describe('Today, Upcoming and All', () => {
+  const late = todo({ title: 'late', deadline: '2026-11-27' })
+  const due = todo({ title: 'due', deadline: TODAY })
+  const begun = todo({ title: 'begun', start: '2026-11-20' })
+  const later = todo({ title: 'later', start: '2026-11-20', deadline: '2026-12-01' })
+  const soon = todo({ title: 'soon', start: '2026-11-29' })
+  const undated = todo({ title: 'undated' })
+  const finished = todo({ title: 'finished', deadline: TODAY, done: true })
+  const all = [late, due, begun, later, soon, undated, finished]
+  const titles = (groups: ReturnType<typeof groupsOf>) =>
+    groups.map((one) => [one.key, one.late, one.todos.map((two) => two.title)])
+  test('Today holds what is due by today and what only has a start by today, with Overdue first', () => {
+    expect(
+      titles(
+        groupsOf(
+          all.filter((one) => !one.done),
+          'today',
+          TODAY,
+        ),
+      ),
+    ).toEqual([
+      ['late', true, ['late']],
+      ['today', false, ['due', 'begun']],
+    ])
+  })
+  test('Upcoming is grouped by the day a todo is due, else starts; All holds every one', () => {
+    expect(
+      titles(
+        groupsOf(
+          all.filter((one) => !one.done),
+          'upcoming',
+          TODAY,
+        ),
+      ),
+    ).toEqual([
+      ['2026-11-29', false, ['soon']],
+      ['2026-12-01', false, ['later']],
+    ])
+    expect(groupsOf(all, 'all', TODAY)[0]?.todos).toHaveLength(7)
+    expect(groupsOf([], 'all', TODAY)).toEqual([])
+  })
+  test('counts only what is not done', () => {
+    expect(countsOf(all, TODAY)).toEqual({ today: 3, upcoming: 2, all: 6 })
+  })
+  test('keeps a todo just ticked and a label filter, and done ones only when asked', () => {
+    const labelled = todo({ labels: ['uni'] })
+    const list = [...all, labelled]
+    expect(pickedTodos(list, { label: null, done: false, keep: [] })).toHaveLength(7)
+    expect(pickedTodos(list, { label: null, done: false, keep: [finished.id] })).toHaveLength(8)
+    expect(pickedTodos(list, { label: null, done: true, keep: [] })).toHaveLength(8)
+    expect(pickedTodos(list, { label: 'uni', done: false, keep: [] })).toEqual([labelled])
+  })
+})
+describe('what the phone hands the page', () => {
+  test('a tile, a widget and a link, read with no trust in their shape', () => {
+    expect(askedOf('{"command":"quick-add","open":"","tick":"t1","link":"orden-todo://board"}')).toEqual({
+      command: 'quick-add',
+      open: '',
+      tick: 't1',
+      link: 'orden-todo://board',
+    })
+    expect(askedOf('not json')).toEqual({ command: '', open: '', tick: '', link: '' })
+    expect(askedOf('{"command":7}').command).toBe('')
+    expect(
+      ['today', 'upcoming/', 'all', 'board', 'add', 'settings'].map((one) => placeOf(`orden-todo://${one}`)),
+    ).toEqual(['today', 'upcoming', 'all', 'board', 'add', null])
+    expect(placeOf('orden-track://today')).toBe(null)
+  })
+  test('shared text becomes the words of a new todo, its subject first and nothing twice', () => {
+    expect(sharedWords('{"subject":"Read this","items":[{"text":"https://orden.so  now"}]}')).toBe(
+      'Read this https://orden.so now',
+    )
+    expect(sharedWords('{"subject":"Same","items":[{"text":"Same"}]}')).toBe('Same')
+    expect(sharedWords('{"items":[{"name":"a.png"}]}')).toBe('')
+    expect(sharedWords('[]')).toBe('')
+  })
+  test('presses of a reminder name the todo by its id', () => {
+    expect(pressesOf('[{"act":"done","path":"t1"},{"act":"open","path":"t2"},{"act":"done"},7]')).toEqual([
+      { act: 'done', id: 't1' },
+      { act: 'open', id: 't2' },
+    ])
+    expect(pressesOf('{}')).toEqual([])
+  })
+})
+describe('reminders and the widget', () => {
+  const now = new Date(2026, 10, 28, 12).getTime()
+  test('ring at the hour on the day a todo is due, else starts, and never for the past or what is done', () => {
+    const tomorrow = todo({ title: 'Dentist', deadline: '2026-11-29' })
+    const starts = todo({ title: 'Paint', start: '2026-12-02' })
+    const plan = alarmsOf(
+      [tomorrow, starts, todo({ deadline: TODAY }), todo({ deadline: '2026-11-30', done: true }), todo()],
+      now,
+    )
+    expect(plan.map((one) => [one.id, one.title, one.body, new Date(one.at).toString()])).toEqual([
+      [tomorrow.id, 'Dentist', 'Due today', new Date(2026, 10, 29, REMIND_AT).toString()],
+      [starts.id, 'Paint', 'Starts today', new Date(2026, 11, 2, REMIND_AT).toString()],
+    ])
+    expect(plan[0]?.path).toBe(tomorrow.id)
+  })
+  test('the widget lists what is left for today, at most five, each ticked by its id', () => {
+    const list = Array.from({ length: 7 }, (_, at) => todo({ title: `t${String(at)}`, deadline: TODAY }))
+    const read = JSON.parse(widgetOf([...list, todo({ deadline: '2026-12-09' })], TODAY)) as {
+      today: { tasks: { text: string; at: string; path: string }[] }
+    }
+    expect(read.today.tasks).toHaveLength(5)
+    expect(read.today.tasks[0]).toEqual({ text: 't0', at: list[0]?.id, space: '', path: list[0]?.id })
   })
 })

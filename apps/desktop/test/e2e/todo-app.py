@@ -91,7 +91,7 @@ def looked(page: Any, where: str) -> None:
         wrong(f"{where}: wider than the screen: {wide}")
     small = page.evaluate(SMALL)
     if small:
-        say(f"{where}: under 48 by 48 in the list as it is today, for the new screens to put right: {len(small)} controls")
+        wrong(f"{where}: under 48 by 48: {small}")
 def signed_in(page: Any) -> None:
     wait_for(page, "window.ordenApp && document.querySelector('[data-sign-in] input[type=email]')", "the first screen")
     if page.locator("[data-sign-in]").get_attribute("aria-label") != "Orden Todo":
@@ -102,19 +102,22 @@ def signed_in(page: Any) -> None:
     code.wait_for(state="visible")
     code.focus()
     page.keyboard.type("246810")
-    wait_for(page, "document.querySelector('[data-todo-app=list] [data-todos-panel]')", "the list after signing in")
+    wait_for(page, "document.querySelector('[data-todo-app=list] [data-todos-phone]')", "the list after signing in")
     page.evaluate("async () => { window.ordenTodos = await window.ordenApp.todos() }")
     wait_for(page, "window.ordenApp.account.syncable", "the account settled, with no notes of this phone to wait for")
 def titled(page: Any) -> list[str]:
     return page.evaluate(f"{TODOS}.todos.filter((one) => !one.done).map((one) => one.title).sort()")
 def add(page: Any, words: str) -> None:
-    page.locator("[data-todos-add]").click()
+    page.locator("[data-todos-quick]").tap()
+    wait_for(page, "document.activeElement?.matches('[data-todos-add]')", "the quick add field, focused")
     page.keyboard.type(words)
     page.keyboard.press("Enter")
-def phone(browser: Browser, server: Server, wide: int) -> Any:
+    wait_for(page, "!document.querySelector('[data-todos-quick-sheet]')", "quick add closing once the todo is added")
+def phone(browser: Browser, server: Server, wide: int, dark: bool = False) -> Any:
     context = DRIVE.context(
         browser,
         viewport={"width": wide, "height": 844},
+        color_scheme="dark" if dark else "light",
         user_agent=PHONE_AGENT,
         has_touch=True,
         is_mobile=True,
@@ -127,6 +130,33 @@ def phone(browser: Browser, server: Server, wide: int) -> Any:
     page.on("requestfailed", lambda request: "/assets/" in request.url and wrong(f"not loaded: {request.url}"))
     page.goto(f"{DRIVE.origin}/", wait_until="domcontentloaded")
     return page
+def back(page: Any, what: str, until: str) -> None:
+    page.go_back()
+    wait_for(page, until, what)
+def view(page: Any, which: str) -> None:
+    page.locator(f"[data-todos-view={which}]").tap()
+    wait_for(page, f"document.querySelector('[data-todos-phone={which}]')", f"the {which} view")
+def shots(page: Any, name: str) -> None:
+    page.wait_for_timeout(400)
+    DRIVE.shot(page, name)
+def seeded(page: Any) -> None:
+    page.evaluate(
+        f"""async () => {{
+        const day = (ahead) => {{ const at = new Date(); at.setDate(at.getDate() + ahead);
+          return `${{at.getFullYear()}}-${{String(at.getMonth() + 1).padStart(2, '0')}}-${{String(at.getDate()).padStart(2, '0')}}` }}
+        const rows = [
+          {{ title: 'Send the rent', deadline: day(-1), priority: 3 }},
+          {{ title: 'Call the dentist', deadline: day(0), priority: 2, labels: ['health'] }},
+          {{ title: 'Buy milk and bread', start: day(0), labels: ['errands'] }},
+          {{ title: 'Read chapter 4', deadline: day(0), labels: ['uni'], description: 'See [[Reading list]]' }},
+          {{ title: 'Book the train to Basel', deadline: day(2), labels: ['travel'] }},
+          {{ title: 'Water the plants', start: day(3), repeat: 'every week' }},
+          {{ title: 'Renew the passport', deadline: day(20), priority: 1 }},
+          {{ title: 'Sort the photos' }},
+        ]
+        for (const one of rows) await {TODOS}.add(one)
+      }}"""
+    )
 def drive(browser: Browser) -> None:
     server = Server()
     page = phone(browser, server, 390)
@@ -134,22 +164,28 @@ def drive(browser: Browser) -> None:
     carried = page.evaluate("() => ['workspace', 'terminals', 'chats', 'search', 'time'].filter((one) => one in window.ordenApp)")
     if carried:
         wrong(f"this is not the Orden Todo build: it carries {carried}")
+    wait_for(page, "document.querySelector('[data-todos-empty]')", "the empty list")
     looked(page, "empty list")
-    DRIVE.shot(page, "1-empty")
+    shots(page, "1-empty")
     add(page, "Buy milk")
-    wait_for(page, f"{TODOS}.todos.some((one) => one.title === 'Buy milk')", "a todo added")
+    wait_for(page, f"{TODOS}.todos.some((one) => one.title === 'Buy milk' && one.deadline)", "a todo added on Today, due today")
     add(page, "Call the dentist tomorrow")
     wait_for(page, f"{TODOS}.todos.some((one) => one.title === 'Call the dentist' && one.start)", "a todo with a day read from its words")
+    if page.evaluate("document.querySelector('[data-todos-view=today] .count').textContent") != "1":
+        wrong("Today does not count the one todo due today")
+    view(page, "upcoming")
+    wait_for(page, "[...document.querySelectorAll('[data-todos-phone=upcoming] h2')].some((one) => one.textContent.includes('Tomorrow'))", "Upcoming grouped under Tomorrow")
+    back(page, "Back from Upcoming", "document.querySelector('[data-todos-phone=today]')")
     looked(page, "list")
-    DRIVE.shot(page, "2-list")
     milk = page.evaluate(f"{TODOS}.todos.find((one) => one.title === 'Buy milk').id")
     page.locator(f'[data-todo="{milk}"] input[aria-label="Done"]').tap()
     wait_for(page, f"{TODOS}.todo({milk!r}).done", "a todo ticked")
     page.locator("[data-undo-run]").tap()
     wait_for(page, f"!{TODOS}.todo({milk!r}).done", "Undo unticking it")
     page.locator(f'[data-todo="{milk}"] .body').tap()
-    wait_for(page, f"document.querySelector('[data-todo=\"{milk}\"] .body').getAttribute('aria-expanded') === 'true'", "the todo opened")
-    DRIVE.shot(page, "3-open")
+    wait_for(page, "document.querySelector('[data-todos-sheet] [data-todo-editor]')", "the todo sheet")
+    looked(page, "todo sheet")
+    back(page, "Back closing the todo sheet", "!document.querySelector('[data-todos-sheet]')")
     page.evaluate(f"() => {TODOS}.update({milk!r}, {{ description: 'See [[Shopping list]]' }})")
     note = page.locator(f'[data-todo="{milk}"] button.note')
     note.wait_for(state="visible")
@@ -167,24 +203,83 @@ def drive(browser: Browser) -> None:
     page.wait_for_timeout(4000)
     if "Written with no network" not in server.titles():
         wrong(f"a todo written offline never reached the server, which holds {server.titles()}")
-    page.locator("[data-todos-open]").tap()
+    page.locator("[data-todos-sorting]").tap()
+    wait_for(page, "document.querySelector('[data-todo-sorting-sheet]')", "the sort and filter sheet")
+    page.locator("[data-todo-sort=priority]").tap()
+    wait_for(page, "document.querySelector('[data-todos-sorting]').textContent.includes('priority')", "the list sorted by priority")
+    page.locator("[data-todo-sort=deadline]").tap()
+    back(page, "Back closing the sort sheet", "!document.querySelector('[data-todo-sorting-sheet]')")
+    page.locator("[data-tab=board]").tap()
     wait_for(page, "document.querySelector('[data-todo-app=board]')", "the board")
-    looked(page, "board")
-    DRIVE.shot(page, "4-board")
-    page.go_back()
-    wait_for(page, "document.querySelector('[data-todo-app=list]')", "Back reaching the list")
+    back(page, "Back reaching the list", "document.querySelector('[data-todo-app=list]')")
+    page.locator("[data-tab=settings]").tap()
+    wait_for(page, "document.querySelector('[data-todo-settings]')", "Settings")
+    looked(page, "settings")
+    back(page, "Back closing Settings", "!document.querySelector('[data-todo-settings]')")
+    for one in page.evaluate(f"{TODOS}.todos.map((one) => one.id)"):
+        page.evaluate(f"() => {TODOS}.remove({one!r})")
+    seeded(page)
+    wait_for(page, f"{TODOS}.todos.length === 8", "the seeded todos")
+    for _ in range(20):
+        if len(server.titles()) == 8:
+            break
+        page.wait_for_timeout(500)
     page.context.close()
-    other = phone(browser, server, 360)
-    signed_in(other)
-    wait_for(other, f"{TODOS}.todos.some((one) => one.title === 'Written with no network')", "a second phone taking the todos")
-    if "Buy milk" in titled(other):
-        wrong("a deleted todo came back on a second phone")
-    looked(other, "list at 360")
-    other.context.close()
+    for wide, name in ((390, "iphone"), (360, "android")):
+        for dark in (False, True):
+            look = phone(browser, server, wide, dark)
+            signed_in(look)
+            wait_for(look, f"{TODOS}.todos.length >= 8", "the seeded todos on another phone")
+            if "Buy milk" in titled(look):
+                wrong("a deleted todo came back on another phone")
+            where = f"{name} {'dark' if dark else 'light'}"
+            tag = f"{name}-{'dark' if dark else 'light'}"
+            shots(look, f"{tag}-2-today")
+            looked(look, f"today {where}")
+            view(look, "upcoming")
+            shots(look, f"{tag}-3-upcoming")
+            looked(look, f"upcoming {where}")
+            view(look, "today")
+            look.locator(".body", has_text="Call the dentist").tap()
+            wait_for(look, "document.querySelector('[data-todos-sheet] [data-todo-editor]')", "the todo sheet")
+            clipped = look.evaluate("() => [...document.querySelectorAll('[data-todos-sheet] .date input, [data-todos-sheet] .date .value')].filter((one) => one.scrollWidth > one.clientWidth + 1).length")
+            if clipped:
+                wrong(f"{where}: a date in the todo sheet is cut short")
+            shots(look, f"{tag}-4-sheet")
+            look.keyboard.press("Escape")
+            wait_for(look, "!document.querySelector('[data-todos-sheet]')", "the todo sheet closed")
+            look.locator("[data-todos-quick]").tap()
+            wait_for(look, "document.querySelector('[data-todos-quick-sheet]')", "quick add")
+            look.keyboard.type("Pay the bill friday #home !high")
+            shots(look, f"{tag}-5-add")
+            look.keyboard.press("Escape")
+            look.locator("[data-todos-sorting]").tap()
+            wait_for(look, "document.querySelector('[data-todo-sorting-sheet]')", "the sort and filter sheet")
+            shots(look, f"{tag}-6-sort")
+            look.keyboard.press("Escape")
+            look.locator("[data-tab=settings]").tap()
+            wait_for(look, "document.querySelector('[data-todo-settings]')", "Settings")
+            shots(look, f"{tag}-7-settings")
+            look.keyboard.press("Escape")
+            look.locator("[data-tab=board]").tap()
+            wait_for(look, "document.querySelector('[data-todo-app=board]')", "the board")
+            shots(look, f"{tag}-8-board")
+            look.context.close()
+    tablet = phone(browser, server, 800)
+    signed_in(tablet)
+    wait_for(tablet, f"{TODOS}.todos.length >= 8", "the seeded todos on a tablet")
+    tablet.locator(".body", has_text="Call the dentist").tap()
+    wait_for(tablet, "document.querySelector('[data-todos-side] [data-todo-editor]')", "the todo beside the list on a tablet")
+    if tablet.evaluate("!!document.querySelector('[data-track-sheet]')"):
+        wrong("a tablet opens the todo in a sheet, not beside the list")
+    shots(tablet, "tablet-1-beside")
+    looked(tablet, "tablet")
+    tablet.context.close()
 raise SystemExit(
     DRIVE.run(
         drive,
-        "Orden Todo signs in, adds, ticks, undoes, opens and deletes a todo, hands a linked note to Orden Notes,"
-        " works offline, shows the board and reaches a second phone, with no part of the workspace",
+        "Orden Todo signs in, adds from the quick add sheet, ticks, undoes, opens and deletes a todo, hands a linked"
+        " note to Orden Notes, works offline, sorts, shows the board and Settings, goes back a layer at a time,"
+        " shows the todo beside the list on a tablet and reaches other phones, with no part of the workspace",
     )
 )

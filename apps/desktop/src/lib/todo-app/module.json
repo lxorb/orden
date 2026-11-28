@@ -1,5 +1,17 @@
 {
   "name": "todo-app",
   "layer": "features",
-  "dependsOn": ["contracts", "accounts", "sign-in", "tasks-model", "tasks-views", "ui-controls", "ui-kit", "undo-toast"]
+  "dependsOn": [
+    "contracts",
+    "accounts",
+    "mascot",
+    "platform",
+    "sign-in",
+    "tasks-model",
+    "tasks-views",
+    "theme",
+    "ui-controls",
+    "ui-kit",
+    "undo-toast"
+  ]
 }
