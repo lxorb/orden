@@ -16,7 +16,7 @@ class Placement {
     const arrivals = showing.note.arrivals
     let placed = false
     const record = () => {
-      if (!placed) return
+      if (!placed || view.scrollDOM.clientHeight === 0) return
       const tab = untrack(() => workspace.tabs.find((one) => one.id === id))
       if (tab?.path !== path || tab.note.arrivals !== arrivals) return
       if (documentOf(view) !== live) return

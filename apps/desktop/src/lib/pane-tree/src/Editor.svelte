@@ -87,6 +87,7 @@
   const rise = firstScreen.rise()
   const states = new EditorStates()
   let bar: OverlayScrollbar | undefined
+  let seen: StateEffect<unknown> | null = null
   const imageNotes = { note: pictureNote, heard: onPicturesMoved }
   function optionsFor(one: Tab): StateOptions {
     return {
@@ -152,9 +153,20 @@
     view = created
     bar = overlayScrollbar(created.scrollDOM, created.dom)
     const unfold = viewport.touch ? foldsKeyboard(created) : null
+    const placed = {}
+    const keep = () =>
+      created.requestMeasure({
+        key: placed,
+        read: () => (created.scrollDOM.clientHeight > 0 ? created.scrollSnapshot() : null),
+        write: (one) => {
+          if (one) seen = one
+        },
+      })
+    created.scrollDOM.addEventListener('scroll', keep, { passive: true })
     return () =>
       letGo(created, () => {
         unfold?.()
+        created.scrollDOM.removeEventListener('scroll', keep)
         if (parked) states.park(created, parked)
         else states.releaseAll(created)
         modes.forget(created)
@@ -171,7 +183,7 @@
     go()
     if (had) handoff?.left()
   }
-  let away: { at: ParentNode; place: StateEffect<unknown> } | null = null
+  let away: { at: ParentNode; place: StateEffect<unknown> | null } | null = null
   $effect(() => {
     const current = view
     if (!current) return
@@ -180,7 +192,7 @@
         if (__DRIVEABLE__) Object.assign(window, { orden: current })
         if (away) {
           away.at.append(current.dom)
-          current.dispatch({ effects: away.place })
+          if (away.place) current.dispatch({ effects: away.place })
           away = null
           current.requestMeasure()
           bar?.settle()
@@ -193,7 +205,7 @@
     untrack(() => {
       const at = current.dom.parentNode
       if (!at) return
-      away = { at, place: current.scrollSnapshot() }
+      away = { at, place: seen }
       letGo(current, () => current.dom.remove())
     })
   })
