@@ -1,4 +1,4 @@
-import { api, account, type Published, type PublishOptions } from '../../accounts/src/api'
+import { api, account, type Published, type PublishedView, type PublishOptions } from '../../accounts/src/api'
 import { message } from '../../ui-kit/src/api'
 
 interface Held {
@@ -40,8 +40,8 @@ class Publishing {
       this.working = null
     }
   }
-  publish(space: string, note: string, options?: Partial<PublishOptions>) {
-    return this.work(note, async (token) => (await api.publishNote(token, space, note, options)).published)
+  publish(space: string, note: string, options?: Partial<PublishOptions>, camera?: PublishedView) {
+    return this.work(note, async (token) => (await api.publishNote(token, space, note, options, camera)).published)
   }
   unpublish(space: string, note: string) {
     return this.work(note, async (token) => {

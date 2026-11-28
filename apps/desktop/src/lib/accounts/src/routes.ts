@@ -40,10 +40,18 @@ export interface PublishOptions {
   byline: boolean
   indexed: boolean
 }
+export interface PublishedView {
+  x: number
+  y: number
+  scale: number
+  width: number
+  height: number
+}
 export interface Published {
   slug: string
   url: string
   options: PublishOptions
+  camera?: PublishedView | null
   publishedAt: number
   updatedAt: number
 }
@@ -347,16 +355,29 @@ export const routes = {
     request<{ paper: string }>(`/v1/notes/${id}/paper`, { method: 'PUT', token, body: { hash } }),
   notePublished: (token: string, spaceId: string, noteId: string) =>
     request<{ published: Published | null }>(`/v1/spaces/${spaceId}/publish/${noteId}`, { token }),
-  publishNote: (token: string, spaceId: string, noteId: string, options?: Partial<PublishOptions>) =>
+  publishNote: (
+    token: string,
+    spaceId: string,
+    noteId: string,
+    options?: Partial<PublishOptions>,
+    camera?: PublishedView,
+  ) =>
     request<{ published: Published }>(`/v1/spaces/${spaceId}/publish/${noteId}`, {
       method: 'PUT',
       token,
-      body: options ? { options } : {},
+      body: { ...(options ? { options } : {}), ...(camera ? { camera } : {}) },
     }),
   unpublishNote: (token: string, spaceId: string, noteId: string) =>
     request<{ ok: true }>(`/v1/spaces/${spaceId}/publish/${noteId}`, { method: 'DELETE', token }),
-  publishPreview: async (token: string, spaceId: string, noteId: string, theme: 'light' | 'dark'): Promise<string> => {
-    const response = await fetch(`${BASE}/v1/spaces/${spaceId}/publish/${noteId}/preview?theme=${theme}`, {
+  publishPreview: async (
+    token: string,
+    spaceId: string,
+    noteId: string,
+    theme: 'light' | 'dark',
+    camera?: PublishedView,
+  ): Promise<string> => {
+    const view = camera ? `&camera=${[camera.x, camera.y, camera.scale, camera.width, camera.height].join(',')}` : ''
+    const response = await fetch(`${BASE}/v1/spaces/${spaceId}/publish/${noteId}/preview?theme=${theme}${view}`, {
       headers: { authorization: `Bearer ${token}` },
     })
     if (!response.ok) throw new ApiError(response.status, `preview not fetched (${response.status})`)

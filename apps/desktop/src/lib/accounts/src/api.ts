@@ -6,6 +6,7 @@ export type {
   Member,
   MemberRole,
   Published,
+  PublishedView,
   PublishOptions,
   RemoteNote,
   RemoteSession,

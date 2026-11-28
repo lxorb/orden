@@ -2,13 +2,30 @@
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
-  import { account, api } from '../../accounts/src/api'
+  import Scan from 'lucide/dist/esm/icons/scan.mjs'
+  import { account, api, type PublishedView } from '../../accounts/src/api'
+  import { workspace } from '../../workspace/src/api'
   import { agoShort, copyText } from '../../ui-controls/src/api'
   import { canShareItem, syncedIds } from '../../sharing/src/api'
   import Icon from './Icon.svelte'
   import { publishing } from './published.svelte'
 
-  const { path }: { path: string } = $props()
+  const { path, kind }: { path: string; kind: string } = $props()
+  const drawn = $derived(kind === 'canvas' || kind === 'pages')
+  let root = $state<HTMLElement | null>(null)
+  function view(): PublishedView | undefined {
+    if (!drawn) return undefined
+    const camera = workspace.tabs.find((one) => one.path === path)?.camera
+    if (!camera) return undefined
+    const box = root?.closest('.card')?.getBoundingClientRect()
+    return {
+      x: camera.x,
+      y: camera.y,
+      scale: camera.scale,
+      width: Math.round(box?.width ?? 1200),
+      height: Math.round(box?.height ?? 800),
+    }
+  }
   const ids = $derived(syncedIds(path))
   const may = $derived(canShareItem(path))
   const published = $derived(ids ? publishing.of(ids.note) : null)
@@ -25,7 +42,7 @@
     if (!here || !token || stamp < 0) return
     let gone = false
     api
-      .publishPreview(token, here.space, here.note, dark() ? 'dark' : 'light')
+      .publishPreview(token, here.space, here.note, dark() ? 'dark' : 'light', published ? undefined : view())
       .then((html) => {
         if (!gone) page = html
       })
@@ -42,6 +59,7 @@
   }
 </script>
 
+<span class="anchor" bind:this={root} hidden></span>
 {#if publishing.error}
   <p class="wrong">{publishing.error}</p>
 {/if}
@@ -98,6 +116,16 @@
     >
   </div>
   <div class="foot">
+    {#if drawn}
+      <button
+        class="orden-button is-quiet is-soft unpublish"
+        type="button"
+        disabled={busy || !may}
+        onclick={() => ids && void publishing.publish(ids.space, ids.note, undefined, view())}
+      >
+        <Icon icon={Scan} />Use this view
+      </button>
+    {/if}
     <button
       class="orden-button is-quiet is-soft unpublish"
       type="button"
@@ -112,7 +140,7 @@
     class="orden-button publish"
     type="button"
     disabled={busy || !may || !ids}
-    onclick={() => ids && void publishing.publish(ids.space, ids.note)}
+    onclick={() => ids && void publishing.publish(ids.space, ids.note, undefined, view())}
   >
     <Icon icon={Globe} />Publish
   </button>
@@ -218,6 +246,7 @@
   .foot {
     display: flex;
     justify-content: flex-end;
+    gap: var(--space-2);
     margin-top: var(--space-3);
     padding-top: var(--space-3);
     border-top: 1px solid var(--line);

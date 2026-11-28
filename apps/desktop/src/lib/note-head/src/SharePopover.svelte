@@ -23,7 +23,7 @@
   {#if tab === 'share'}
     <ShareTab {path} />
   {:else if tab === 'publish'}
-    <PublishTab {path} />
+    <PublishTab {path} {kind} />
   {:else}
     <ExportTab {path} {kind} />
   {/if}
