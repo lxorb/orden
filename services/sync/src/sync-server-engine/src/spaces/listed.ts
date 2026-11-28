@@ -11,8 +11,14 @@ export interface ListedSpace {
 }
 export async function spacesFor(env: Env, userId: string): Promise<ListedSpace[]> {
   const { results } = await env.DB.prepare(
-    `select sp.id, sp.name, sp.user_id,
-        case when sp.user_id = ?1 then 'owner' else m.role end as role,
+    `with mine as (
+       select sp.id as id, 'owner' as role from spaces sp where sp.user_id = ?1 and sp.deleted = 0
+       union all
+       select m.space_id, m.role from space_members m
+         cross join spaces sp on sp.id = m.space_id and sp.deleted = 0 and sp.user_id <> ?1
+        where m.email = (select email from users where id = ?1) and m.item = ''
+     )
+     select sp.id, sp.name, sp.user_id, mine.role as role,
         (sp.user_id <> ?1
           or exists (select 1 from space_members o where o.space_id = sp.id and o.item = '')
           or exists (select 1 from guest_members g where g.space_id = sp.id and g.item = ''
@@ -22,11 +28,7 @@ export async function spacesFor(env: Env, userId: string): Promise<ListedSpace[]
           or exists (select 1 from guest_members g where g.space_id = sp.id and g.item <> ''
                       and g.joined_at is not null)
           or exists (select 1 from once_shared x where x.space_id = sp.id and x.item <> '')) as items
-      from spaces sp
-      left join space_members m
-        on m.space_id = sp.id and m.item = ''
-       and m.email = (select email from users where id = ?1)
-     where sp.deleted = 0 and (sp.user_id = ?1 or m.role is not null)
+      from mine cross join spaces sp on sp.id = mine.id
      order by sp.name limit ?2`,
   )
     .bind(userId, MOST_SPACES)

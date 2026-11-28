@@ -18,6 +18,9 @@ export const under = (space: string, item: string, note: string): string =>
       where under_root.id = ${item} and under_root.space_id = ${space} and under_root.deleted = 0
         and under_note.id = ${note} and under_note.deleted = 0 and ${sharesAlone('under_note')}
         and substr(under_note.path, 1, length(${folderOfNote('under_root')})) = ${folderOfNote('under_root')}))`
+export const inFolderOf = (root: string, note: string): string =>
+  `${note}.path >= ${folderOfNote(root)}
+   and ${note}.path < substr(${folderOfNote(root)}, 1, length(${folderOfNote(root)}) - 1) || '0'`
 export const heldUnder = (alias: string, guest: boolean, holder: string, space: string, note: string): string => {
   const table = guest ? 'guest_members' : 'space_members'
   const who = guest ? 'guest_id' : 'email'

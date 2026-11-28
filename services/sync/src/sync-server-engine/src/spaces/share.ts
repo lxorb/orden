@@ -28,6 +28,7 @@ import {
   WEB_NOTE_UNSHARED,
   webNoteIn,
   folderOfNote,
+  inFolderOf,
   keptFrom,
   programShut,
   under,
@@ -291,8 +292,9 @@ function ownerOf(env: Env, space: Space) {
 async function subnotesOf(env: Env, spaceId: string, item: string): Promise<number> {
   if (!item) return 0
   const row = await env.DB.prepare(
-    `select count(*) as many from notes t
-      where t.space_id = ?1 and t.id <> ?2 and t.deleted = 0 and ${under('?1', '?2', 't.id')}`,
+    `select count(*) as many from notes r
+       join notes t on t.space_id = r.space_id and t.deleted = 0 and ${inFolderOf('r', 't')}
+      where r.id = ?2 and r.space_id = ?1 and t.id <> ?2 and ${under('?1', '?2', 't.id')}`,
   )
     .bind(spaceId, item)
     .first<{ many: number }>()
@@ -830,8 +832,10 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
   const root = found.note
   const { results } = await context.env.DB.prepare(
-    `select t.id, t.path, t.updated_at from notes t
-      where t.space_id = ?1 and t.deleted = 0 and ${under('?1', '?2', 't.id')} and not ${keptFrom('t', '?3')}
+    `select t.id, t.path, t.updated_at from notes r
+       join notes t on t.space_id = r.space_id and t.deleted = 0 and ${inFolderOf('r', 't')}
+      where r.id = ?2 and r.space_id = ?1 and t.id <> ?2
+        and ${under('?1', '?2', 't.id')} and not ${keptFrom('t', '?3')}
       order by t.path limit ?4`,
   )
     .bind(root.space_id, root.id, whoIs(who), MOST_IN_A_TREE)
@@ -839,9 +843,14 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
   const shut = await programShut(context.env, who)
   const folder = root.path.slice(0, root.path.lastIndexOf('/') + 1)
   const inside = (path: string) => path.slice(folder.length)
+  const listed = [
+    { id: root.id, path: root.path, updated_at: root.updated_at },
+    ...results.slice(0, MOST_IN_A_TREE - 1),
+  ]
+  listed.sort((one, other) => (one.path < other.path ? -1 : one.path > other.path ? 1 : 0))
   return context.json({
     root: { id: root.id, path: inside(root.path) },
-    notes: results.flatMap((one) =>
+    notes: listed.flatMap((one) =>
       !one.path.startsWith(folder) || shut?.(root.space_id, one.path)
         ? []
         : [

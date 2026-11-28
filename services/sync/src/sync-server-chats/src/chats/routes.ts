@@ -71,16 +71,16 @@ held as (
     join spaces sp on sp.id = g.space_id and sp.deleted = 0
 ),
 found as (
-  select ch.id as id, h.role as role from held h join chats ch on ch.space_id = h.space_id
+  select ch.id as id, h.role as role from held h cross join chats ch on ch.space_id = h.space_id
    where h.item = ''
   union all
   select ch.id, h.role from held h
-    join chats ch on ch.space_id = h.space_id and ${under('h.space_id', 'h.item', 'ch.file_id')}
-    join notes f on f.id = ch.file_id and f.deleted = 0
+    cross join chats ch on ch.space_id = h.space_id and ${under('h.space_id', 'h.item', 'ch.file_id')}
+    cross join notes f on f.id = ch.file_id and f.deleted = 0
    where h.item <> ''
 )
 select ch.id as id, ch.space_id as space,
-       max(case f.role when 'owner' then 3 when 'write' then 2 else 1 end) as rank,
+       max(case got.role when 'owner' then 3 when 'write' then 2 else 1 end) as rank,
        (select count(*) from (
           select sp.user_id from spaces sp where sp.id = ch.space_id
           union select u.id from space_members m join users u on u.email = m.email
@@ -93,7 +93,7 @@ select ch.id as id, ch.space_id as space,
        coalesce(r.read_seq, 0) as read_seq, coalesce(r.mentions, 0) as mentions,
        r.notify as notify, r.muted_until as muted_until,
        pointer.id as file, pointer.path as path
-  from found f join chats ch on ch.id = f.id
+  from found got cross join chats ch on ch.id = got.id
   left join notes pointer on pointer.id = ch.file_id and pointer.space_id = ch.space_id and pointer.deleted = 0
   left join chat_reads r on r.chat_id = ch.id
                         and r.who = (select coalesce(user_id, guest_id) from me)

@@ -73,7 +73,7 @@ export { deviceName } from './locks/device-name'
 export { SocketLock } from './locks/sockets'
 export { OPEN_HEADER, openAnswer, openIn, sweepOpened, WRITTEN_HEADER } from './opened'
 export { LONGEST_PATH, staysInside } from './paths'
-export { folderOfNote, heldUnder, under } from './under'
+export { folderOfNote, heldUnder, inFolderOf, under } from './under'
 export { forgetPictures, hashNamed, htmlIsLive, keepPictures, picturesOf, picturesOfMeta, RESTAMP } from './pictures'
 export { programMayReach } from './programs'
 export {
