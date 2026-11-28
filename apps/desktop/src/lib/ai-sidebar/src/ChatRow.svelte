@@ -116,6 +116,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
+    padding-block: 1px;
   }
   .item.away {
     position: absolute;
@@ -129,7 +130,7 @@
     grid-template-columns: subgrid;
     align-items: center;
     width: 100%;
-    min-height: var(--row-height);
+    min-height: calc(var(--row-height) + var(--space-2));
     padding: 0;
     border: 0;
     border-radius: var(--radius-row);
@@ -145,9 +146,15 @@
     grid-column: 1;
     display: flex;
     align-items: center;
-    gap: var(--row-gap);
+    gap: var(--space-3);
     min-width: 0;
     padding-inline-start: var(--row-pad);
+  }
+  :global([data-touch]) .row {
+    min-height: var(--row-height);
+  }
+  :global([data-touch]) .main {
+    gap: var(--row-gap);
   }
   .row.lit {
     background: var(--surface-hover);
@@ -210,7 +217,7 @@
   }
   .when {
     color: var(--muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
