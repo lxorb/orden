@@ -761,6 +761,10 @@ class Phone:
                 self.page.send("HeapProfiler.collectGarbage")
             except (RuntimeError, OSError) as refused:
                 raise SystemExit(f"the page would not collect its garbage before it is weighed: {refused}") from None
+        for pid in adb("shell", "pidof", self.package, check=False).split():
+            for _ in range(2):
+                adb("shell", "run-as", self.package, "kill", "-10", pid, check=False)
+                time.sleep(1)
         time.sleep(2)
         own, page = [], []
         for _ in range(3):

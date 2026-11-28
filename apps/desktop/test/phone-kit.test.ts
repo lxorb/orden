@@ -263,6 +263,9 @@ describe('what a phone drive measures at night (#2286)', () => {
       weighs.indexOf('"dumpsys", "meminfo"'),
     )
     expect(weighs).toContain('would not collect its garbage before it is weighed')
+    const runtime = weighs.indexOf('"run-as", self.package, "kill", "-10", pid')
+    expect(runtime).toBeGreaterThan(-1)
+    expect(runtime).toBeLessThan(weighs.indexOf('"dumpsys", "meminfo"'))
     for (const kept of ['memoryAppPss', 'memoryPagePss', 'memoryAppGrowth', 'memoryPageGrowth']) {
       expect(kit, kept).toContain(`self.notes["${kept}"]`)
     }
