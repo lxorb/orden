@@ -83,8 +83,8 @@ function point(id: string, how: 'pointerenter' | 'pointerleave') {
   box(id)?.dispatchEvent(event)
   flushSync()
 }
-test('off until someone turns it on', () => {
-  expect(untouched).toBe(false)
+test('on until someone turns it off (lxorb/orden-issues#1787)', () => {
+  expect(untouched).toBe(true)
 })
 test('every tab but the one in front is its mark alone, the name kept for a screen reader', async () => {
   const [front, ...rest] = await strip()

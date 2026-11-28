@@ -16,6 +16,7 @@ TABS = """() => [...document.querySelectorAll('.tab')].map((one) => {
 def drive(browser: Browser) -> None:
     page = DRIVE.page(browser, viewport={"width": 1600, "height": 800})
     page.add_init_script("localStorage.setItem('orden:icon-tabs', 'no')")
+    page.add_init_script("localStorage.setItem('orden:fit-tabs', 'yes')")
     DRIVE.open(page)
     long = "A note whose name is far longer than any tab is wide"
     DRIVE.seed(page, "# Orden\n\nWords.\n", f"# {long}\n\nWords.\n")
