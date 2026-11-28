@@ -267,6 +267,20 @@ describe('what a phone drive measures at night (#2286)', () => {
       expect(kit, kept).toContain(`self.notes["${kept}"]`)
     }
   })
+  test('growth is counted from after the first opens and closes, which fill caches once, and the total from before them', () => {
+    const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
+    const memory = kit.slice(kit.indexOf('    def memory('), kit.indexOf('    def background('))
+    expect(kit).toContain('WARM = 10\n')
+    const held = memory.indexOf('held = self.weighs()')
+    const warmed = memory.indexOf('for _ in range(WARM):')
+    const before = memory.indexOf('before = self.weighs()')
+    expect(held).toBeGreaterThan(-1)
+    expect(warmed).toBeGreaterThan(held)
+    expect(before).toBeGreaterThan(warmed)
+    expect(memory).toContain('self.gates["memoryPss"] = round(sum(held), 0)')
+    expect(memory).toContain('self.gates["memoryGrowth"] = round(max(0.0, sum(after) - sum(before)), 0)')
+    expect(memory).toContain('self.notes["memoryPageWarming"]')
+  })
   test('the processor time it took is its user and system ticks, whatever its name holds', () => {
     expect(said.ticks).toEqual([200, 10, null])
   })

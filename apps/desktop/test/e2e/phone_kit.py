@@ -225,6 +225,7 @@ PAINTED = """(() => {
 FLINGS = 5
 NIGHT = os.environ.get("ORDEN_PHONE_NIGHT") == "true"
 OPENS = 50
+WARM = 10
 AWAY = 120
 WATCHED = 60
 STARTS = 20
@@ -770,19 +771,25 @@ class Phone:
         return ranked(own, 50), ranked(page, 50)
     def memory(self, cycle: Callable[[], None]) -> None:
         time.sleep(5)
+        held = self.weighs()
+        for _ in range(WARM):
+            cycle()
+        time.sleep(5)
         before = self.weighs()
         for _ in range(OPENS):
             cycle()
         time.sleep(10)
         after = self.weighs()
-        told = f"the app {before[0]:.0f} then {after[0]:.0f} MB, its page {before[1]:.0f} then {after[1]:.0f} MB"
-        say(f"memory, garbage collected, after the main path and after {OPENS} opens and closes: {told}")
-        if before[0] <= 0 or before[1] <= 0:
+        told = f"the app {held[0]:.0f}, {before[0]:.0f} then {after[0]:.0f} MB, its page {held[1]:.0f}, {before[1]:.0f} then {after[1]:.0f} MB"
+        say(f"memory, garbage collected, after the main path, after {WARM} opens and closes and after {OPENS} more: {told}")
+        if held[0] <= 0 or held[1] <= 0:
             raise SystemExit("the phone would not say how much memory the app and its page hold")
-        self.gates["memoryPss"] = round(sum(before), 0)
+        self.gates["memoryPss"] = round(sum(held), 0)
         self.gates["memoryGrowth"] = round(max(0.0, sum(after) - sum(before)), 0)
-        self.notes["memoryAppPss"] = round(before[0], 0)
-        self.notes["memoryPagePss"] = round(before[1], 0)
+        self.notes["memoryAppPss"] = round(held[0], 0)
+        self.notes["memoryPagePss"] = round(held[1], 0)
+        self.notes["memoryAppWarming"] = round(before[0] - held[0], 0)
+        self.notes["memoryPageWarming"] = round(before[1] - held[1], 0)
         self.notes["memoryAppGrowth"] = round(after[0] - before[0], 0)
         self.notes["memoryPageGrowth"] = round(after[1] - before[1], 0)
     def background(self, requests: Callable[[], int]) -> None:

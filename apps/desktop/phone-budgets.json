@@ -29,7 +29,7 @@
     "flingsWithLongFrame": { "most": 1, "target": 0 },
     "textScaleFollowed": { "least": 1, "target": 1 },
     "memoryPss": { "most": 185, "target": 220 },
-    "memoryGrowth": { "most": 9, "target": 2 },
+    "memoryGrowth": { "most": 6, "target": 2 },
     "backgroundRequests": { "most": 0, "target": 0 },
     "backgroundCpu": { "most": 0.5, "target": 1 },
     "backgroundWakeLocks": { "most": 0, "target": 0 }
