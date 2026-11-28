@@ -96,3 +96,17 @@ index 0d27cb8b843d5186568e5f80d93d4ca6a8cbf893..39d6d9be059aaaaaa7aa4c1a4184daa2
  	if (deps === null) return;
  
  	for (const dep of deps) {
+diff --git a/src/internal/client/runtime.js b/src/internal/client/runtime.js
+index a881403f580929b64f6eb9cafdb324d5ae1d3d1e..47d1fc9eefc0f13be333db784bd13c4402f8cac9 100644
+--- a/src/internal/client/runtime.js
++++ b/src/internal/client/runtime.js
+@@ -732,7 +732,8 @@ function reconnect(derived) {
+ 	if (derived.deps === null) return;
+ 
+ 	for (const dep of derived.deps) {
+-		(dep.reactions ??= []).push(derived);
++		var reactions = (dep.reactions ??= []);
++		if (!includes.call(reactions, derived)) reactions.push(derived);
+ 
+ 		if ((dep.f & DERIVED) !== 0 && (dep.f & CONNECTED) === 0) {
+ 			unfreeze_derived_effects(/** @type {Derived} */ (dep));
