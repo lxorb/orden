@@ -7,8 +7,8 @@
     "framesInTime": { "least": 95, "target": 90 },
     "flingsWithLongFrame": { "most": 1, "target": 0 },
     "textScaleFollowed": { "least": 1, "target": 1 },
-    "memoryPss": { "most": 240, "target": 220 },
-    "memoryGrowth": { "most": 45, "target": 0 },
+    "memoryPss": { "most": 235, "target": 220 },
+    "memoryGrowth": { "most": 2, "target": 2 },
     "backgroundRequests": { "most": 0, "target": 0 },
     "backgroundCpu": { "most": 0.5, "target": 1 },
     "backgroundWakeLocks": { "most": 0, "target": 0 }
@@ -25,8 +25,8 @@
     "framesInTime": { "least": 93, "target": 90 },
     "flingsWithLongFrame": { "most": 1, "target": 0 },
     "textScaleFollowed": { "least": 1, "target": 1 },
-    "memoryPss": { "most": 205, "target": 220 },
-    "memoryGrowth": { "most": 15, "target": 0 },
+    "memoryPss": { "most": 185, "target": 220 },
+    "memoryGrowth": { "most": 9, "target": 2 },
     "backgroundRequests": { "most": 0, "target": 0 },
     "backgroundCpu": { "most": 0.5, "target": 1 },
     "backgroundWakeLocks": { "most": 0, "target": 0 }
