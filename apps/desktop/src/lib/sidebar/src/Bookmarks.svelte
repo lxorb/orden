@@ -38,7 +38,12 @@
   const {
     onsearch,
     nameOf = (heading: string) => heading,
-  }: { onsearch: (query: string) => void; nameOf?: (heading: string) => string } = $props()
+    onlisted = () => undefined,
+  }: {
+    onsearch: (query: string) => void
+    nameOf?: (heading: string) => string
+    onlisted?: (listed: boolean) => void
+  } = $props()
   interface Row {
     mark: Bookmark
     at: number
@@ -132,6 +137,7 @@
   })
   const tiles = $derived(drawn.filter((row) => isTile(row.mark)))
   const rows = $derived(drawn.filter((row) => !isTile(row.mark)))
+  $effect(() => onlisted(rows.length > 0))
   const offered = $derived.by(() => {
     if (!workspace.panes.dragging) return false
     if (workspace.panes.dragging.tabId === null) {

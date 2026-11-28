@@ -270,6 +270,8 @@
   const graph = (on: boolean) => keepJson(GRAPHING, (graphing = on))
   const depth = $derived(workspace.graphSettings.here.depth)
   const listing = $derived(workspace.shownTree)
+  let marksListed = $state(false)
+  let archived = $state(false)
   function showTabMenu(event: MouseEvent, id: Panel | 'scratchpad', label: string) {
     if (id === 'scratchpad') return
     event.preventDefault()
@@ -647,8 +649,15 @@
               <notice.default />
             {/await}
             {#if listing}
-              <Bookmarks onsearch={runBookmarked} nameOf={headingName} />
+              <Bookmarks
+                onsearch={runBookmarked}
+                nameOf={headingName}
+                onlisted={(one: boolean) => (marksListed = one)}
+              />
 
+              {#if marksListed || (workspace.archive.any && archived)}
+                <p class="orden-section">Workspace</p>
+              {/if}
               <Tree tree={listing} />
 
               {#if !workspace.files.length && !arriving.coming.size && hiddenKinds.offers('note') && canWriteAt(workspace.activeSpace?.root ?? '')}
@@ -657,7 +666,7 @@
 
               {#if workspace.archive.any}
                 {#await archiveSection() then Archive}
-                  <Archive />
+                  <Archive onshown={(one: boolean) => (archived = one)} />
                 {/await}
               {/if}
 

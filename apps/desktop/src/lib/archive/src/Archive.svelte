@@ -71,6 +71,8 @@
     return out
   })
   const count = $derived(rows.filter((row) => row.depth === 0).length)
+  const { onshown = () => undefined }: { onshown?: (shown: boolean) => void } = $props()
+  $effect(() => onshown(count > 0))
   function open(row: Row, how: OpenHow) {
     if (row.entry.is_dir && !folderNote(row.entry)) {
       archiveList.unfold(row.entry.path)
@@ -123,7 +125,6 @@
   >
     Archived
     <span class="tail">
-      {count}
       <span class="chevron"><Twist open={archiveList.open} /></span>
     </span>
   </button>
