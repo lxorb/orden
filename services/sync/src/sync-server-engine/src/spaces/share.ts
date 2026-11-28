@@ -27,8 +27,15 @@ import {
   type Variables,
   WEB_NOTE_UNSHARED,
   webNoteIn,
+  folderOfNote,
+  keptFrom,
+  programShut,
+  under,
+  whoIs,
 } from '../../../sync-server/src/api'
+import { kindOfName } from '@orden/sync-core'
 import { byOf, keepDone } from '../activity'
+import { reachedNote } from '../notes'
 import { avatarIn } from '../people/avatar'
 import { isChatPointer } from '../rooms/kind'
 import { roomsRevoked } from '../rooms'
@@ -281,14 +288,57 @@ function ownerOf(env: Env, space: Space) {
     .bind(space.user_id)
     .first<FaceColumns & { email: string; name: string | null }>()
 }
+async function subnotesOf(env: Env, spaceId: string, item: string): Promise<number> {
+  if (!item) return 0
+  const row = await env.DB.prepare(
+    `select count(*) as many from notes t
+      where t.space_id = ?1 and t.id <> ?2 and t.deleted = 0 and ${under('?1', '?2', 't.id')}`,
+  )
+    .bind(spaceId, item)
+    .first<{ many: number }>()
+  return row?.many ?? 0
+}
+async function inheritedOf(env: Env, space: Reached, item: string) {
+  if (!item) return []
+  const { results } = await env.DB.prepare(
+    `select s.id, s.path from notes s
+      where s.space_id = ?1 and s.id <> ?2 and s.deleted = 0
+        and s.id in (select item from space_members where space_id = ?1 and item <> ''
+                     union select item from guest_members where space_id = ?1 and item <> '' and joined_at is not null
+                     union select item from space_links where space_id = ?1 and item <> '')
+        and ${under('?1', 's.id', '?2')}
+      order by length(${folderOfNote('s')}) desc, s.path limit ?3`,
+  )
+    .bind(space.id, item, MOST_ITEMS)
+    .all<{ id: string; path: string }>()
+  return await Promise.all(
+    results.map(async (via) => {
+      const [members, guests, link] = await Promise.all([
+        space.manages ? membersOf(env, space.id, via.id) : [],
+        space.manages ? guestsOf(env, space.id, via.id) : [],
+        linkOf(env, space.id, via.id),
+      ])
+      return {
+        via: { id: via.id, path: via.path },
+        members: [
+          ...members.map((one) => presentMember(one, space.manages)),
+          ...guests.filter((one) => one.joined_at !== null).map((one) => presentGuest(one, space.manages)),
+        ],
+        link: link ? { role: link.role, mode: link.mode } : null,
+      }
+    }),
+  )
+}
 async function sharing(env: Env, space: Reached, scope: Scope) {
-  const [members, requests, guests, link, owner, used] = await Promise.all([
+  const [members, requests, guests, link, owner, used, subnotes, inherited] = await Promise.all([
     membersOf(env, space.id, scope.id),
     space.manages ? requestsOf(env, space.id, scope.id) : [],
     guestsOf(env, space.id, scope.id),
     space.manages ? linkOf(env, space.id, scope.id) : null,
     ownerOf(env, space),
     scope.id ? null : seatsUsed(env, space.id),
+    subnotesOf(env, space.id, scope.id),
+    inheritedOf(env, space, scope.id),
   ])
   return {
     owner: {
@@ -324,6 +374,8 @@ async function sharing(env: Env, space: Reached, scope: Scope) {
     ],
     link: link ? presentLink(env, link) : null,
     seats: used === null ? null : { used, most: MOST_IN_A_SPACE },
+    subnotes,
+    inherited,
   }
 }
 async function seatedOrRoom(env: Env, spaceId: string, item: string, email: string): Promise<boolean> {
@@ -770,6 +822,39 @@ sharedWithMe.get('/', async (context) => {
       ? await context.env.DB.prepare(SHARED_WITH_ME).bind(who.user.email, MOST_ITEMS).all<SharedRow>()
       : await context.env.DB.prepare(GUEST_SHARED_WITH_ME).bind(who.guest.id, MOST_ITEMS).all<SharedRow>()
   return context.json({ shared: results.map(presentShared) })
+})
+const MOST_IN_A_TREE = 2000
+sharedWithMe.get('/:noteId/tree', async (context) => {
+  const who = context.get('who')
+  const found = await reachedNote(context.env, who, context.req.param('noteId').slice(0, ID_LIMIT))
+  if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
+  const root = found.note
+  const { results } = await context.env.DB.prepare(
+    `select t.id, t.path, t.updated_at from notes t
+      where t.space_id = ?1 and t.deleted = 0 and ${under('?1', '?2', 't.id')} and not ${keptFrom('t', '?3')}
+      order by t.path limit ?4`,
+  )
+    .bind(root.space_id, root.id, whoIs(who), MOST_IN_A_TREE)
+    .all<{ id: string; path: string; updated_at: number }>()
+  const shut = await programShut(context.env, who)
+  const folder = root.path.slice(0, root.path.lastIndexOf('/') + 1)
+  const inside = (path: string) => path.slice(folder.length)
+  return context.json({
+    root: { id: root.id, path: inside(root.path) },
+    notes: results.flatMap((one) =>
+      !one.path.startsWith(folder) || shut?.(root.space_id, one.path)
+        ? []
+        : [
+            {
+              id: one.id,
+              path: inside(one.path),
+              title: itemName(one.path),
+              kind: kindOfName(one.path),
+              updatedAt: one.updated_at,
+            },
+          ],
+    ),
+  })
 })
 sharedWithMe.delete('/:noteId', async (context) => {
   const who = context.get('who')

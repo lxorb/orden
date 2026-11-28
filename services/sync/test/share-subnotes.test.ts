@@ -19,6 +19,17 @@ const BODY = '# Plan\n'
 const COVERED = ['A/A.md', 'A/B.md', 'A/C/C.md', 'A/C/D.md']
 const BEYOND = ['AB/AB.md', 'B.md', 'A.md', 'other:A/B.md']
 const PATHS = [...COVERED, ...BEYOND]
+interface TreeView {
+  root: { id: string; path: string }
+  notes: { id: string; path: string; title: string; kind: string; updatedAt: number }[]
+  error: string
+}
+interface Inherited {
+  via: { id: string; path: string }
+  members: { email: string | null; guest: string | null; role: string }[]
+  link: { role: string; mode: string } | null
+}
+type Sheet = ShareView & { subnotes: number; inherited: Inherited[] }
 let env: TestEnv
 let owner: string
 let space: string
@@ -57,6 +68,12 @@ function grant(email: string, item: string, role: 'write' | 'read') {
        values (?, ?, ?, ?, 1, 1)`,
     )
     .run(space, email, item, role)
+}
+function sheet(item: string) {
+  return call<Sheet>(env, `/v1/spaces/${space}/share?item=${item}`, { token: owner })
+}
+function tree(token: string, id: string) {
+  return call<TreeView>(env, `/v1/shared/${id}/tree`, { token })
 }
 beforeEach(async () => {
   env = testEnv()
@@ -153,6 +170,14 @@ const ROUTES: { what: string; go: (token: string, id: string) => Promise<boolean
       }
     },
   },
+  {
+    what: 'the shared tree',
+    go: async (token, id) => {
+      const { status } = await tree(token, id)
+      if (status !== 200 && status !== 404) throw new Error(`answered ${status}`)
+      return status === 200
+    },
+  },
 ]
 describe('a note shared with its subnotes', () => {
   for (const route of ROUTES) {
@@ -211,6 +236,9 @@ describe('the bounds', () => {
       expect(await reads(token, web)).toBe(404)
     }
     expect(await ROUTES[4]?.go(owner, term)).toBe(true)
+    const { json } = await tree(holders.friend, ids['A/A.md'] ?? '')
+    expect(json.notes.map((one) => one.id)).not.toContain(term)
+    expect(json.notes.map((one) => one.id)).not.toContain(web)
   })
   test('a deleted note under the share is refused', async () => {
     await call(env, `/v1/notes/${ids['A/B.md']}`, { method: 'DELETE', token: owner })
@@ -307,6 +335,82 @@ describe('revoking the share', () => {
     expect(await reads(holders.friend, ids['A/C/D.md'] ?? '')).toBe(404)
     expect(await reads(holders.friend, ids['AB/AB.md'] ?? '')).toBe(200)
     expect(await reads(holders.guest, ids['A/C/D.md'] ?? '')).toBe(200)
+  })
+})
+describe('the shared tree', () => {
+  test('lists the subtree under the root, paths from its folder', async () => {
+    const { status, json } = await tree(holders.friend, ids['A/A.md'] ?? '')
+    expect(status).toBe(200)
+    expect(json.root).toEqual({ id: ids['A/A.md'], path: 'A.md' })
+    expect(json.notes.map((one) => [one.path, one.title, one.kind])).toEqual([
+      ['A.md', 'A', 'note'],
+      ['B.md', 'B', 'note'],
+      ['C/C.md', 'C', 'note'],
+      ['C/D.md', 'D', 'note'],
+    ])
+    expect(json.notes.every((one) => typeof one.updatedAt === 'number')).toBe(true)
+  })
+  test('shows a shared subnote only its own branch', async () => {
+    const { json } = await tree(holders.sub, ids['A/C/C.md'] ?? '')
+    expect(json.root.path).toBe('C.md')
+    expect(json.notes.map((one) => one.path)).toEqual(['C.md', 'D.md'])
+  })
+  test('is refused above the share, beside it and in another space', async () => {
+    for (const path of ['A/A.md', 'A/B.md', 'AB/AB.md', 'B.md', 'other:A/B.md']) {
+      expect((await tree(holders.sub, ids[path] ?? '')).status, path).toBe(404)
+    }
+  })
+  test('of a plain note is the note alone', async () => {
+    const { json } = await tree(holders.friend, ids['A/B.md'] ?? '')
+    expect(json.root.path).toBe('B.md')
+    expect(json.notes.map((one) => one.path)).toEqual(['B.md'])
+  })
+  test('while the list of shares still names only the root', async () => {
+    const { json } = await call<{ shared: { id: string }[] }>(env, '/v1/shared', { token: holders.friend })
+    expect(json.shared.map((one) => one.id)).toEqual([ids['A/A.md']])
+    const listed = await call(env, '/v1/spaces', { token: owner })
+    const mine = listed.json.spaces.find((one) => one.id === space)
+    expect(mine?.sharedItems.sort()).toEqual([ids['A/A.md'], ids['A/C/C.md']].sort())
+  })
+  test('and the space feed and tree stay shut to whoever holds a note of it', async () => {
+    for (const token of Object.values(holders)) {
+      expect((await call(env, `/v2/spaces/${space}/feed`, { token })).status).toBe(404)
+      expect((await call(env, `/v2/spaces/${space}/index`, { token, body: { ids: [] } })).status).toBe(404)
+      expect((await call(env, `/v1/spaces/${space}/changes?since=0`, { token })).status).toBe(404)
+    }
+  })
+})
+describe('the share sheet', () => {
+  test('counts the subnotes of a folder note and of nothing else', async () => {
+    expect((await sheet(ids['A/A.md'] ?? '')).json.subnotes).toBe(3)
+    expect((await sheet(ids['A/C/C.md'] ?? '')).json.subnotes).toBe(1)
+    for (const path of ['A/B.md', 'AB/AB.md', 'B.md']) {
+      expect((await sheet(ids[path] ?? '')).json.subnotes, path).toBe(0)
+    }
+    const whole = await call<Sheet>(env, `/v1/spaces/${space}/share`, { token: owner })
+    expect(whole.json.subnotes).toBe(0)
+    expect(whole.json.inherited).toEqual([])
+  })
+  test('names what a subnote inherits, nearest first', async () => {
+    const { json } = await sheet(ids['A/C/D.md'] ?? '')
+    expect(json.inherited.map((one) => one.via)).toEqual([
+      { id: ids['A/C/C.md'], path: 'A/C/C.md' },
+      { id: ids['A/A.md'], path: 'A/A.md' },
+    ])
+    expect(json.inherited[0]?.members.map((one) => one.email)).toEqual([SUB])
+    expect(json.inherited[0]?.link).toBeNull()
+    const top = json.inherited[1]
+    expect(top?.members.map((one) => one.email ?? one.guest).length).toBe(3)
+    expect(top?.members.map((one) => one.email)).toEqual(expect.arrayContaining([FRIEND, LINKED]))
+    expect(top?.link).toEqual({ role: 'write', mode: 'open' })
+    expect(JSON.stringify(json.inherited)).not.toContain('/join/')
+  })
+  test('inherits nothing beside, above or across', async () => {
+    for (const path of ['A/A.md', 'AB/AB.md', 'B.md', 'A.md']) {
+      expect((await sheet(ids[path] ?? '')).json.inherited, path).toEqual([])
+    }
+    const across = await call<Sheet>(env, `/v1/spaces/${other}/share?item=${ids['other:A/B.md']}`, { token: owner })
+    expect(across.json.inherited).toEqual([])
   })
 })
 describe('the connector', () => {
