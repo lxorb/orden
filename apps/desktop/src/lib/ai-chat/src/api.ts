@@ -1,5 +1,5 @@
 import type { SidebarPart } from '@orden/contracts'
-import { chatsUnread, lookAtLaunch } from './unread.svelte'
+import { archiveTool, chatsUnread, lookAtLaunch } from './unread.svelte'
 export type { Listed } from './commands/todos'
 export type { Panel, PanelCommand } from './commands/types'
 export type { ContextKind } from './quick'
@@ -36,6 +36,7 @@ export const askPart: SidebarPart = {
   unread: () => chatsUnread.any,
   spaces: (ids) => void lookAtLaunch(ids),
   tools: [
+    archiveTool,
     {
       id: 'new-chat',
       label: 'New chat',

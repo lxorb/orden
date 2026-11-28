@@ -625,7 +625,7 @@
             <svg viewBox="0 0 13 13"><path d={ORDER_MARK} /></svg>
           </button>
         {/if}
-        {#each sidebarPart(showing)?.tools ?? [] as tool (tool.id)}
+        {#each (sidebarPart(showing)?.tools ?? []).filter((tool) => tool.shown?.() ?? true) as tool (tool.id)}
           <button
             class="orden-glyph tool"
             data-tool={tool.id}

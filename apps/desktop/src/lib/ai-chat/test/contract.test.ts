@@ -106,15 +106,17 @@ describe('the unread mark', () => {
     await lookAtLaunch([])
     expect(chatsUnread.any).toBe(false)
   })
-  test('is what the Ask panel’s sidebar part says, beside its new chat and threads tools', () => {
+  test('is what the Ask panel’s sidebar part says, beside its archive, new chat and threads tools', () => {
     expect(askPart.unread?.()).toBe(false)
     chatsUnread.any = true
     expect(askPart.unread?.()).toBe(true)
     chatsUnread.any = false
     expect(askPart.tools?.map((one) => [one.id, one.label, one.command])).toEqual([
+      ['archive-chat', 'Archive chat', undefined],
       ['new-chat', 'New chat', undefined],
       ['threads', 'Chats', 'app.ask'],
     ])
+    expect(askPart.tools?.[0]?.shown?.()).toBe(false)
     expect(typeof askPart.toTab).toBe('function')
   })
 })

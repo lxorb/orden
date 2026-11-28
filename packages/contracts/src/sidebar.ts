@@ -12,6 +12,7 @@ export interface SidebarTool {
   readonly label: string
   readonly mark: string
   readonly command?: string
+  readonly shown?: () => boolean
   readonly run: () => void
 }
 export interface SidebarPart {
