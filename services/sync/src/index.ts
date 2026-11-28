@@ -59,7 +59,6 @@ import {
   sweepTreeOps,
   spaces,
   join,
-  recheckDomains,
   expireRequests,
   sharedWithMe,
   time,
@@ -359,7 +358,6 @@ function scheduled(event: ScheduledEvent, given: Env, context: ExecutionContext)
   context.waitUntil(expireGuests(env, at))
   context.waitUntil(expireRequests(env, at))
   context.waitUntil(expireClients(env, at))
-  context.waitUntil(recheckDomains(env, at))
   context.waitUntil(sweepVersions(env, at))
   context.waitUntil(sweepPassLinks(env, at))
   context.waitUntil(sweepTreeOps(env, at))

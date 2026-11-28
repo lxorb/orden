@@ -43,18 +43,6 @@ const ROUTES: { name: string; path: () => string; method: string; older: unknown
     older: { icons: { Archive: '📦' } },
   },
   {
-    name: 'PUT /v1/spaces/:id/site',
-    path: () => `/v1/spaces/${at.space}/site`,
-    method: 'PUT',
-    older: { rules: { include: ['Public'] } },
-  },
-  {
-    name: 'POST /v1/spaces/:id/site/preview',
-    path: () => `/v1/spaces/${at.space}/site/preview`,
-    method: 'POST',
-    older: { rules: { otherwise: 'none' } },
-  },
-  {
     name: 'PATCH /v1/settings',
     path: () => '/v1/settings',
     method: 'PATCH',

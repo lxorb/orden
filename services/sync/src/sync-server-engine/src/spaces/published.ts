@@ -1,5 +1,14 @@
 import { Hono } from 'hono'
-import { type Env, NO_SUCH_NOTE, now, objectBody, objectIn, siteOrigin, type Variables } from '../../../sync-server/src/api'
+import {
+  type Env,
+  hooks,
+  NO_SUCH_NOTE,
+  now,
+  objectBody,
+  objectIn,
+  siteOrigin,
+  type Variables,
+} from '../../../sync-server/src/api'
 import { byOf, keepDone } from '../activity'
 import { NOT_ALONE, sharesAlone } from './share'
 import { atLeast, manages, spaceOf } from './space'
@@ -82,6 +91,21 @@ published.get('/:id/publish/:note', atLeast('read'), async (context) => {
   const note = await noteIn(context.env, space.id, context.req.param('note'))
   if (!note) return context.json({ error: NO_SUCH_NOTE }, 404)
   return context.json(presented(context.env, await publishedRow(context.env, space.id, note.id)))
+})
+published.get('/:id/publish/:note/preview', manages(), async (context) => {
+  const space = spaceOf(context)
+  const note = await noteIn(context.env, space.id, context.req.param('note'))
+  if (!note) return context.json({ error: NO_SUCH_NOTE }, 404)
+  if (!sharesAlone(note.path)) return context.json({ error: NOT_ALONE }, 422)
+  const held = await publishedRow(context.env, space.id, note.id)
+  const options = optionsOf(held?.options)
+  const byline = context.req.query('byline')
+  const indexed = context.req.query('indexed')
+  if (byline !== undefined) options.byline = byline !== '0'
+  if (indexed !== undefined) options.indexed = indexed === '1'
+  const theme = context.req.query('theme') === 'dark' ? 'dark' : 'light'
+  const origin = siteOrigin(context.env).replace(/\/+$/, '')
+  return await hooks().blog.previewPublished(context.env, space.id, note.id, options, theme, origin)
 })
 published.put('/:id/publish/:note', manages(), async (context) => {
   const space = spaceOf(context)

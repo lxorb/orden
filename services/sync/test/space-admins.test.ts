@@ -114,14 +114,8 @@ describe('an admin', () => {
     expect(renamed.status).toBe(200)
     expect(renamed.json.space).toMatchObject({ name: 'Our plans', icon: 'Briefcase', admin: true })
   })
-  test('neither deletes the space nor publishes it nor vouches for it', async () => {
+  test('neither deletes the space nor vouches for it', async () => {
     expect((await call(env, `/v1/spaces/${space}`, { method: 'DELETE', token: admin })).status).toBe(403)
-    const published = await call(env, `/v1/spaces/${space}/blog`, {
-      method: 'PUT',
-      token: admin,
-      body: { subdomain: 'plans' },
-    })
-    expect(published.status).toBe(403)
     expect((await call(env, `/v1/spaces/${space}/share/trust`, { method: 'POST', token: admin })).status).toBe(403)
   })
   test('cannot invite the owner, and the owner is never among those they may change or take out', async () => {
@@ -298,19 +292,15 @@ describe('the contract of who manages a space', () => {
     { what: 'taking a guest out', method: 'DELETE', path: at('/share/guests/nobody') },
     { what: 'renaming the space', method: 'PATCH', path: () => `/v1/spaces/${space}`, body: () => ({ name: 'Ours' }) },
     { what: 'giving it an icon', method: 'PATCH', path: () => `/v1/spaces/${space}`, body: () => ({ icon: 'Book' }) },
+    { what: 'publishing a note', method: 'PUT', path: () => `/v1/spaces/${space}/publish/${note}`, body: () => ({}) },
+    { what: 'unpublishing a note', method: 'DELETE', path: () => `/v1/spaces/${space}/publish/${note}` },
   ]
   const OWNER_ONLY: (Asked & { what: string })[] = [
     { what: 'deleting the space', method: 'DELETE', path: () => `/v1/spaces/${space}` },
     { what: 'vouching for it', method: 'POST', path: at('/share/trust') },
-    { what: 'publishing it', method: 'PUT', path: at('/blog'), body: () => ({ subdomain: 'plans' }) },
-    { what: 'taking it off the web', method: 'DELETE', path: at('/blog') },
-    { what: 'reading its domain', method: 'GET', path: at('/blog/domain') },
-    { what: 'proving its domain', method: 'POST', path: at('/blog/domain/verify') },
     { what: 'reading what its forms were answered', method: 'GET', path: at('/answers') },
     { what: 'reading those answers as a sheet', method: 'GET', path: at('/answers.csv') },
     { what: 'deleting an answer', method: 'DELETE', path: at('/answers/nothing') },
-    { what: 'previewing its site', method: 'POST', path: at('/site/preview'), body: () => ({}) },
-    { what: 'dressing its site', method: 'PUT', path: at('/site'), body: () => ({}) },
   ]
   for (const one of MANAGING) {
     test(`lets an admin through ${one.what}`, async () => {

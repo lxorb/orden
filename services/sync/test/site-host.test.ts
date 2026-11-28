@@ -9,16 +9,12 @@ beforeEach(async () => {
   token = await signIn(env, 'a@b.dev')
   const space = (await call(env, '/v1/spaces', { token, body: { name: 'Field notes' } })).json.space.id
   await call(env, `/v1/spaces/${space}/notes`, { token, body: { path: 'Hello.md', content: 'Hi' } })
-  await call(env, `/v1/spaces/${space}/blog`, {
-    method: 'PUT',
-    token,
-    body: { subdomain: 'field' },
-  })
+  env.db.prepare('update spaces set blog_enabled = 1, blog_subdomain = ? where id = ?').run('field', space)
 })
 afterEach(() => env.close())
-describe("a published site's own address", () => {
-  test('serves the site', async () => {
-    expect((await call(env, '/', { host: SITE })).status).toBe(200)
+describe("a once published site's own address (#2624)", () => {
+  test('no longer serves the site', async () => {
+    expect((await call(env, '/', { host: SITE })).status).toBe(404)
   })
   test.each([
     ['GET', '/v1/me'],

@@ -1012,20 +1012,20 @@ describe('what is left', () => {
     expect(env.db.prepare('select user_id from blobs where hash = ?').all(picture.hash)).toEqual([])
     expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(404)
   })
-  test('a published site stops answering', async () => {
+  test('a published note stops answering', async () => {
     const space = (await call<LeavingView>(env, '/v1/spaces', { token, body: { name: 'Site' } })).json.space?.id
-    await call(env, `/v1/spaces/${space}/notes`, {
+    const made = await call(env, `/v1/spaces/${space}/notes`, {
       token,
       body: { path: 'index.md', content: '# Hello' },
     })
-    await call(env, `/v1/spaces/${space}/blog`, {
-      method: 'PUT',
-      token,
-      body: { subdomain: 'leaving' },
-    })
-    const host = 'leaving.orden.so'
-    expect((await call(env, '/', { host })).status).toBe(200)
+    const published = await call<{ published: { slug: string } }>(
+      env,
+      `/v1/spaces/${space}/publish/${made.json.note.id}`,
+      { method: 'PUT', token, body: {} },
+    )
+    const page = `/p/${published.json.published.slug}`
+    expect((await call(env, page)).status).toBe(200)
     expect((await leave()).status).toBe(200)
-    expect((await call(env, '/', { host })).status).toBe(302)
+    expect((await call(env, page)).status).toBe(404)
   })
 })

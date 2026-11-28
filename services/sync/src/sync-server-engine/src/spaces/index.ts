@@ -21,8 +21,6 @@ import { spaceGraph } from './graph'
 import { spaceSort } from './sort'
 import { folderIcons, isIcon, isTint, LONGEST_PICTURE_ICON } from './icons'
 import { answers } from './answers'
-import { site } from './site'
-import { publish } from './publish'
 import { published } from './published'
 import { share } from './share'
 import {
@@ -199,9 +197,7 @@ spaces.delete('/:id', atLeast('owner'), async (context) => {
   await spaceEnded(context.env, space.id)
   return context.json({ ok: true })
 })
-spaces.route('/', publish)
 spaces.route('/', published)
-spaces.route('/', site)
 spaces.route('/', answers)
 spaces.route('/', bookmarks)
 spaces.route('/', folderIcons)

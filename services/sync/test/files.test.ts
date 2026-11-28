@@ -38,52 +38,10 @@ describe('a PDF as a blob', () => {
     expect(response.status).toBe(201)
     expect(response.json.stored).toBe(true)
   })
-  test('and served back with its own type, where a page publishes it', async () => {
-    await upload(PAPER)
-    await record([{ path: 'reading/paper.pdf', hash: PAPER }])
-    await call(env, `/v1/spaces/${space}/blog`, {
-      method: 'PUT',
-      token,
-      body: { subdomain: 'field' },
-    })
-    const response = await call(env, `/i/${PAPER}.pdf`)
-    expect(response.status).toBe(200)
-    expect(response.headers.get('content-type')).toBe('application/pdf')
-    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
-  })
   test('and not served at all while it is nobody’s published file', async () => {
     await upload(PAPER)
     expect((await call(env, `/i/${PAPER}.pdf`)).status).toBe(404)
     await record([{ path: 'reading/paper.pdf', hash: PAPER }])
-    expect((await call(env, `/i/${PAPER}.pdf`)).status).toBe(404)
-  })
-  test('and not where its site leaves out the folder it sits in', async () => {
-    await upload(PAPER)
-    await record([{ path: 'Private/salary.pdf', hash: PAPER }])
-    await call(env, `/v1/spaces/${space}/blog`, {
-      method: 'PUT',
-      token,
-      body: { subdomain: 'field' },
-    })
-    await call(env, `/v1/spaces/${space}/site`, {
-      method: 'PUT',
-      token,
-      body: { rules: { include: ['Blog'], otherwise: 'none' } },
-    })
-    expect((await call(env, `/i/${PAPER}.pdf`)).status).toBe(404)
-    await record([{ path: 'Blog/salary.pdf', hash: PAPER }])
-    expect((await call(env, `/i/${PAPER}.pdf`)).status).toBe(200)
-  })
-  test('and stops being served when the space stops publishing', async () => {
-    await upload(PAPER)
-    await record([{ path: 'paper.pdf', hash: PAPER }])
-    await call(env, `/v1/spaces/${space}/blog`, {
-      method: 'PUT',
-      token,
-      body: { subdomain: 'field' },
-    })
-    expect((await call(env, `/i/${PAPER}.pdf`)).status).toBe(200)
-    await call(env, `/v1/spaces/${space}/blog`, { method: 'DELETE', token })
     expect((await call(env, `/i/${PAPER}.pdf`)).status).toBe(404)
   })
   test('while a picture is served to whoever holds its hash, as it always was', async () => {

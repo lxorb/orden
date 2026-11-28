@@ -169,19 +169,14 @@ const ROUTES: Route[] = [
     go: (token) => call(env, `/v1/spaces/${space}`, { method: 'DELETE', token }),
   },
   {
-    what: 'publishing the space',
+    what: 'publishing a note',
     needs: 'owner',
-    go: (token) => call(env, `/v1/spaces/${space}/blog`, { method: 'PUT', token, body: { subdomain: 'plans' } }),
+    go: (token) => call(env, `/v1/spaces/${space}/publish/${note}`, { method: 'PUT', token, body: {} }),
   },
   {
-    what: 'unpublishing the space',
+    what: 'unpublishing a note',
     needs: 'owner',
-    go: (token) => call(env, `/v1/spaces/${space}/blog`, { method: 'DELETE', token }),
-  },
-  {
-    what: 'asking after the domain',
-    needs: 'owner',
-    go: (token) => call(env, `/v1/spaces/${space}/blog/domain`, { token }),
+    go: (token) => call(env, `/v1/spaces/${space}/publish/${note}`, { method: 'DELETE', token }),
   },
   {
     what: 'reading who else is in it',

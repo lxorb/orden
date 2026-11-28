@@ -76,27 +76,10 @@ describe('a web note is never shared', () => {
     const member = await signIn(env, 'b@example.com')
     expect((await call(env, '/v1/join/old', { token: member })).status).toBe(404)
   })
-  test('a published blog leaves every web note out', async () => {
-    await made('Hello.md', '# Hello\n\nWorld.\n')
-    await made('Notes/Docs.url', SITE)
-    expect(
-      (await call(env, `/v1/spaces/${space}/blog`, { method: 'PUT', token: owner, body: { subdomain: 'field' } }))
-        .status,
-    ).toBe(200)
-    for (const path of ['/', '/feed.xml', '/sitemap.xml']) {
-      const page = await call(env, path, { host: 'field.orden.so' })
-      expect(page.text).toMatch(/hello/i)
-      expect(page.text).not.toMatch(/docs|example\.com/i)
-    }
-    for (const path of ['/notes/docs', '/notes/docs.url', '/Notes/Docs.url']) {
-      expect((await call(env, path, { host: 'field.orden.so' })).status).toBe(404)
-    }
-    const only = await call(env, `/v1/spaces/${space}/blog`, {
-      method: 'PUT',
-      token: owner,
-      body: { note: 'Notes/Docs.url' },
-    })
-    expect(only).toMatchObject({ status: 400, json: { error: WEB_NOTE_UNSHARED } })
+  test('a web note is never published on its own', async () => {
+    const web = await made('Notes/Docs.url', SITE)
+    const asked = await call(env, `/v1/spaces/${space}/publish/${web}`, { method: 'PUT', token: owner, body: {} })
+    expect(asked.status).toBe(422)
   })
 })
 describe('in a shared space, a web note stays with whoever made it', () => {

@@ -78,10 +78,35 @@ describe('publishing one note (#2624)', () => {
     expect((await publish(note, {}, writer)).status).toBe(403)
     expect((await state(note, writer)).status).toBe(200)
   })
+  test('shows its page before it is published, in the scheme asked for, to those who manage the space', async () => {
+    const light = await call(env, `/v1/spaces/${space}/publish/${note}/preview`, { token: owner })
+    expect(light.status).toBe(200)
+    expect(light.headers.get('content-type')).toContain('text/html')
+    expect(light.text).toContain('Words')
+    const dark = await call(env, `/v1/spaces/${space}/publish/${note}/preview?theme=dark`, { token: owner })
+    expect(dark.text).toContain('dark')
+    const writer = await joined(env, owner, space, 'previewer@example.com', 'write')
+    expect((await call(env, `/v1/spaces/${space}/publish/${note}/preview`, { token: writer })).status).toBe(403)
+    expect((await state(note)).json).toEqual({ published: null })
+  })
   test('makes a different slug for each note of one name', () => {
     expect(slugFor('Plan.md')).not.toBe(slugFor('Plan.md'))
     expect(slugFor('Ünïcode & Co!.md')).toMatch(/^unicode-co-[a-z0-9]{6}$/)
     expect(slugFor('???.md')).toMatch(/^note-[a-z0-9]{6}$/)
+  })
+})
+describe('publishing a whole space (#2624)', () => {
+  test('is gone, with its site and domain routes', async () => {
+    for (const [method, path] of [
+      ['PUT', `/v1/spaces/${space}/blog`],
+      ['DELETE', `/v1/spaces/${space}/blog`],
+      ['GET', `/v1/spaces/${space}/blog/domain`],
+      ['PUT', `/v1/spaces/${space}/site`],
+      ['POST', `/v1/spaces/${space}/site/preview`],
+    ] as const) {
+      const answer = await call(env, path, { method, token: owner, body: method === 'GET' ? undefined : {} })
+      expect(answer.status, `${method} ${path}`).toBe(404)
+    }
   })
 })
 describe("a note's activity (#2624, #2625)", () => {
@@ -177,14 +202,26 @@ describe('edits folded into one', () => {
   })
 })
 describe('what may be shared on its own (#2624)', () => {
-  test('a link or an invitation only for a note, page note, canvas or database', async () => {
-    const chat = await made('Talk.chat', '')
-    const link = await call(env, `/v1/spaces/${space}/share/link?item=${chat}`, {
+  test('a link or an invitation only for a note, page note, canvas, database or chat', async () => {
+    env.db
+      .prepare(
+        `insert into notes (id, space_id, path, seq, updated_at, deleted, size, hash, kind)
+         values ('paper', ?, 'paper.pdf', 1, 1, 0, 3, 'abc', 'file')`,
+      )
+      .run(space)
+    const link = await call(env, `/v1/spaces/${space}/share/link?item=paper`, {
       method: 'PUT',
       token: owner,
       body: { role: 'read', mode: 'approval' },
     })
     expect(link.status).toBe(422)
+    const chat = await made('Talk.chat', '')
+    const talk = await call(env, `/v1/spaces/${space}/share/link?item=${chat}`, {
+      method: 'PUT',
+      token: owner,
+      body: { role: 'read', mode: 'approval' },
+    })
+    expect(talk.status).toBe(200)
     const fine = await call(env, `/v1/spaces/${space}/share/link?item=${note}`, {
       method: 'PUT',
       token: owner,

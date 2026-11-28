@@ -31,7 +31,6 @@ export { makeFirstSpace } from './spaces/first'
 export { spaces } from './spaces'
 export { join } from './spaces/join'
 export { type ListedSpace, spacesFor } from './spaces/listed'
-export { recheckDomains } from './spaces/proof'
 export {
   expireRequests,
   MOST_MEMBERS,

@@ -76,21 +76,6 @@ describe('deleting a space', () => {
     const changes = await call(env, `/v1/spaces/${space}/changes`, { token })
     expect(changes.status).toBe(404)
   })
-  test('releases its published address for someone else', async () => {
-    await call(env, `/v1/spaces/${space}/blog`, {
-      token,
-      method: 'PUT',
-      body: { subdomain: 'mine' },
-    })
-    await call(env, `/v1/spaces/${space}`, { method: 'DELETE', token })
-    const other = await call(env, '/v1/spaces', { token, body: { name: 'Second' } })
-    const claim = await call(env, `/v1/spaces/${other.json.space.id}/blog`, {
-      token,
-      method: 'PUT',
-      body: { subdomain: 'mine' },
-    })
-    expect(claim.status).toBe(200)
-  })
   test('keeps the markers to the account that owns them', async () => {
     const other = await signIn(env, 'other@b.dev')
     await call(env, `/v1/spaces/${space}`, { method: 'DELETE', token })
@@ -552,20 +537,18 @@ describe('an id belonging to another account', () => {
   test('is not found by any route that takes one', async () => {
     const created = await addNote('Secret.md', 'not yours')
     const note = created.json.note.id
-    await call(env, `/v1/spaces/${space}/blog`, {
-      method: 'PUT',
-      token,
-      body: { subdomain: 'mine' },
-    })
+    await call(env, `/v1/spaces/${space}/publish/${note}`, { method: 'PUT', token, body: {} })
     const other = await signIn(env, 'other@b.dev')
     const attempts: [string, string][] = [
       ['GET', `/v1/spaces/${space}/changes`],
       ['POST', `/v1/spaces/${space}/notes`],
       ['PATCH', `/v1/spaces/${space}`],
       ['DELETE', `/v1/spaces/${space}`],
-      ['PUT', `/v1/spaces/${space}/blog`],
-      ['DELETE', `/v1/spaces/${space}/blog`],
-      ['GET', `/v1/spaces/${space}/blog/domain`],
+      ['GET', `/v1/spaces/${space}/publish/${note}`],
+      ['PUT', `/v1/spaces/${space}/publish/${note}`],
+      ['DELETE', `/v1/spaces/${space}/publish/${note}`],
+      ['GET', `/v1/notes/${note}/activity`],
+      ['POST', `/v1/notes/${note}/activity`],
       ['GET', `/v1/notes/${note}`],
       ['PUT', `/v1/notes/${note}`],
       ['DELETE', `/v1/notes/${note}`],
@@ -589,7 +572,8 @@ describe('an id belonging to another account', () => {
     const mine = await call(env, '/v1/spaces', { token })
     const work = mine.json.spaces.find((one) => one.id === space)
     expect(work?.name).toBe('Work')
-    expect(work?.blog.subdomain).toBe('mine')
+    const published = await call<{ published: unknown }>(env, `/v1/spaces/${space}/publish/${note}`, { token })
+    expect(published.json.published).not.toBeNull()
     expect((await call(env, `/v1/notes/${note}`, { token })).json.content).toBe('not yours')
   })
 })

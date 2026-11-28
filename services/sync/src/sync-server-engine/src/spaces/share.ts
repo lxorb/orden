@@ -30,6 +30,7 @@ import {
 } from '../../../sync-server/src/api'
 import { byOf, keepDone } from '../activity'
 import { avatarIn } from '../people/avatar'
+import { isChatPointer } from '../rooms/kind'
 import { roomsRevoked } from '../rooms'
 import { placeText } from './seen'
 import {
@@ -359,7 +360,9 @@ function about(granting = false, opening = false): MiddlewareHandler<{ Bindings:
     const scope = await scopeOf(context.env, space.id, context.req.query('item'))
     if (!scope) return context.json({ error: NO_SUCH_NOTE }, 404)
     if (granting && scope.web) return context.json({ error: WEB_NOTE_UNSHARED }, 400)
-    if (opening && scope.path !== null && !sharesAlone(scope.path)) return context.json({ error: NOT_ALONE }, 422)
+    if (opening && scope.path !== null && !sharesAlone(scope.path) && !isChatPointer(scope.path)) {
+      return context.json({ error: NOT_ALONE }, 422)
+    }
     context.set('scope', scope)
     await next()
   }

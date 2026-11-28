@@ -486,10 +486,10 @@ describe('a guest session', () => {
       expect(status, path).toBe(403)
     }
   })
-  test('cannot publish it, rename it, or ask after its domain', async () => {
+  test('cannot publish a note of it, rename it or delete it', async () => {
     for (const [path, method] of [
-      [`/v1/spaces/${space}/blog`, 'PUT'],
-      [`/v1/spaces/${space}/blog/domain`, 'GET'],
+      [`/v1/spaces/${space}/publish/${note}`, 'PUT'],
+      [`/v1/spaces/${space}/publish/${note}`, 'DELETE'],
       [`/v1/spaces/${space}`, 'PATCH'],
       [`/v1/spaces/${space}`, 'DELETE'],
     ] as const) {
