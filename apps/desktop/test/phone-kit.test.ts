@@ -345,3 +345,149 @@ describe('the phone apps CI builds and drives (#2286)', () => {
     expect(workflow).not.toContain('apps/desktop/src-tauri/src/**')
   })
 })
+const EXACT = `
+import json, socket, sys, threading, types, http.server, http.client
+
+api = types.ModuleType("playwright.sync_api")
+api.Page = type("Page", (), {"on": lambda self, event, handler: None})
+sys.modules["playwright"] = types.ModuleType("playwright")
+sys.modules["playwright.sync_api"] = api
+sys.path.insert(0, sys.argv[1])
+import phone_kit
+asked = json.loads(sys.argv[2])
+class Answer(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("content-length", "2")
+        self.end_headers()
+        self.wfile.write(b"ok")
+    def log_message(self, *args):
+        pass
+served = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+threading.Thread(target=served.serve_forever, daemon=True).start()
+gap = phone_kit.Gap(served.server_address[1])
+def get(through):
+    try:
+        through.request("GET", "/")
+        return through.getresponse().read().decode()
+    except (OSError, http.client.HTTPException):
+        return "cut"
+held = http.client.HTTPConnection("127.0.0.1", gap.port, timeout=5)
+heard = [get(held)]
+gap.cut()
+heard += [get(held), get(http.client.HTTPConnection("127.0.0.1", gap.port, timeout=5))]
+gap.mend()
+heard.append(get(http.client.HTTPConnection("127.0.0.1", gap.port, timeout=5)))
+gap.cut_soon(0.1)
+gap.mend()
+threading.Event().wait(0.3)
+heard.append("down" if gap.down else "up")
+gap.close()
+found = phone_kit.exactness(asked["phone"], asked["server"], asked["typed"], set(asked["retired"]))
+print(json.dumps({"heard": heard, "cuts": gap.cuts, **found}))
+`
+function exactness(asked: {
+  phone: Record<string, string>
+  server: Record<string, string>
+  typed: Record<string, [string, string]>
+  retired: string[]
+}) {
+  const said = execFileSync('python3', ['-c', EXACT, E2E, JSON.stringify(asked)], { encoding: 'utf8' })
+  return JSON.parse(said) as { heard: string[]; cuts: number; lost: string[]; doubled: string[]; differing: string[] }
+}
+describe('the nightly gate that sync is exact (#2286)', () => {
+  const same = '# S001\n\nmk1z\nanchor\nmk2z\n'
+  const said = exactness({
+    phone: { 'S001.md': same, 'S001 copy.md': 'mk1z\n', 'S002 r3.md': 'mk4z\nmk4z\n', 'S003.md': 'mk5z\n' },
+    server: { 'S001.md': same, 'S002 r3.md': 'mk4z\n', 'S004.md': '# S004\n' },
+    typed: {
+      mk1z: ['S001', 'the phone'],
+      mk2z: ['S001', 'the server'],
+      mk4z: ['S002', 'the phone'],
+      mk5z: ['S003', 'the server'],
+      mk6z: ['S005', 'the phone'],
+      mk7z: ['S006', 'the server'],
+    },
+    retired: ['S005'],
+  })
+  test('a word on one side only, or on neither, is lost, unless its note was deleted', () => {
+    expect(said.lost).toEqual([
+      'mk5z, typed into S003 on the server, is not on the server',
+      'mk7z, typed into S006 on the server, is not on the phone nor the server',
+    ])
+  })
+  test('a word twice in a note, or in a note and its copy, is doubled, and the files are named', () => {
+    expect(said.doubled).toEqual([
+      'mk1z is more than once on the phone in S001 copy.md, S001.md',
+      'mk4z is more than once on the phone in S002 r3.md, S002 r3.md',
+    ])
+  })
+  test('a file on one side only, or with other bytes, differs, by its name', () => {
+    expect(said.differing).toEqual([
+      'S001 copy.md is only on the phone',
+      'S002 r3.md differs: 10 bytes on the phone, 5 on the server',
+      'S003.md is only on the phone',
+      'S004.md is only on the server',
+    ])
+  })
+  test('the same bytes in a different form of Unicode differ', () => {
+    const one = exactness({ phone: { 'C.md': 'café' }, server: { 'C.md': 'café' }, typed: {}, retired: [] })
+    expect(one.differing).toEqual(['C.md differs: 5 bytes on the phone, 6 on the server'])
+  })
+  test('the cut drops a connection that is open and refuses new ones until it is mended', () => {
+    expect(said.heard).toEqual(['ok', 'cut', 'cut', 'ok', 'up'])
+    expect(said.cuts).toBe(1)
+  })
+  test('runs at night in the Notes drive after the main path, with a seed it prints, its target 0 not reached yet', () => {
+    const drive = readFileSync(join(E2E, 'notes-phone.py'), 'utf8')
+    expect(drive).toMatch(/ {8}PHONE\.background\(PHONE\.asked\)\n {8}exact\(worker\)\n {4}PHONE\.released\(\)/)
+    expect(drive).toContain('EDITS = 200')
+    expect(drive).toContain('worker.sql(f"update users set sync_version = 2 where email')
+    expect(drive).toContain('run again with ORDEN_SYNC_SEED={SYNC_SEED}')
+    const budgets = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'phone-budgets.json'), 'utf8')) as Record<
+      string,
+      Record<string, { most?: number; target: number }>
+    >
+    for (const gate of ['syncLost', 'syncDoubled', 'syncDiffering']) {
+      expect(budgets.notes?.[gate]?.target, gate).toBe(0)
+      expect(budgets.notes?.[gate]?.most, gate).toBeGreaterThan(0)
+      expect(drive, gate).toContain(`PHONE.gates["${gate}"]`)
+    }
+  })
+})
+const WARM = `
+import json, sys, types
+
+api = types.ModuleType("playwright.sync_api")
+api.Page = type("Page", (), {"on": lambda self, event, handler: None})
+sys.modules["playwright"] = types.ModuleType("playwright")
+sys.modules["playwright.sync_api"] = api
+sys.path.insert(0, sys.argv[1])
+import phone_kit
+print(json.dumps([phone_kit.timed(one) for one in json.loads(sys.argv[2])]))
+`
+describe('a warm start the phone did not time (#2286)', () => {
+  const front = [
+    'Starting: Intent { cmp=so.orden.Orden/.MainActivity }',
+    'Warning: Activity not started, its current task has been brought to the front',
+    'Status: ok',
+    'LaunchState: UNKNOWN (0)',
+    'Activity: so.orden.Orden/.MainActivity',
+    'WaitTime: 71',
+    'Complete',
+  ].join('\n')
+  test('has no time, where a start the phone timed has its own', () => {
+    const asked = JSON.stringify([front, 'LaunchState: WARM\nTotalTime: 58'])
+    const said = execFileSync('python3', ['-c', WARM, E2E, asked], { encoding: 'utf8' })
+    expect(JSON.parse(said)).toEqual([null, 58])
+  })
+  test('is started again once the app has left the front, and only after three tries ends the drive', () => {
+    const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
+    const warm = kit.slice(kit.indexOf('    def warm_start('), kit.indexOf('    def drawing('))
+    expect(warm).toContain('for round in range(1, 4):')
+    expect(warm).toContain('while self.resumed() and time.monotonic() < until:')
+    expect(warm).toContain('return launched(said)')
+    expect(kit).toContain('warm.append(self.warm_start(component))')
+  })
+})

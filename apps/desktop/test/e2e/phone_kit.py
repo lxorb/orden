@@ -1,9 +1,12 @@
 from __future__ import annotations
+import contextlib
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
+import threading
 import time
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -279,11 +282,14 @@ def held_awake(power: str, package: str, uid: str) -> list[str]:
 def janky(stats: str) -> float | None:
     found = re.search(r"Janky frames: \d+ \(([\d.]+)%\)", stats)
     return float(found.group(1)) if found else None
-def launched(said: str) -> float:
+def timed(said: str) -> float | None:
     found = re.search(r"TotalTime:\s*(\d+)", said)
-    if not found:
+    return float(found.group(1)) if found else None
+def launched(said: str) -> float:
+    took = timed(said)
+    if took is None:
         raise SystemExit(f"am start did not say how long it took:\n{said}")
-    return float(found.group(1))
+    return took
 def packages() -> dict[str, str]:
     return {app: package for app, package, _, _ in ROW.findall(GRADLE.read_text(encoding="utf-8"))}
 def crashes(log: str, package: str) -> list[str]:
@@ -716,9 +722,7 @@ class Phone:
             told = f"shown in {shown[-1]:.0f} ms, shell painted in {shell[-1] if shell else float('nan'):.0f} ms"
             say(f"cold start {turn + 1}: {told}, first frame in {painted[-1]:.0f} ms")
         for _ in range(STARTS):
-            adb("shell", "input", "keyevent", "3")
-            time.sleep(1)
-            warm.append(launched(adb("shell", "am", "start", "-W", "-n", component)))
+            warm.append(self.warm_start(component))
         say(f"warm starts: {sorted(warm)}")
         self.notes["coldShownDebugP50"] = ranked(shown, 50)
         self.notes["coldShownDebugP95"] = ranked(shown, 95)
@@ -732,6 +736,19 @@ class Phone:
         self.gates["warmP95"] = ranked(warm, 95)
         self.page = Page()
         self.page.connect()
+    def warm_start(self, component: str) -> float:
+        for round in range(1, 4):
+            adb("shell", "input", "keyevent", "3")
+            until = time.monotonic() + 10
+            while self.resumed() and time.monotonic() < until:
+                time.sleep(0.5)
+            time.sleep(1)
+            said = adb("shell", "am", "start", "-W", "-n", component)
+            took = timed(said)
+            if took is not None:
+                return took
+            say(f"warm start not timed on try {round}, the app had not left the front: {said.strip()[-160:]!r}")
+        return launched(said)
     def drawing(self) -> list[str]:
         listed = adb("shell", "ps", "-A", "-o", "PID,NAME", check=False).splitlines()
         return [one.split()[0] for one in listed if "sandboxed_process" in one and one.split()[0].isdigit()]
@@ -911,3 +928,103 @@ class Phone:
             say(f"gates: {json.dumps(self.gates)}; also measured: {json.dumps(self.notes)}")
             worker.close()
         return self.drive.verdict(passed)
+MARK = re.compile(r"mk\d+z")
+def holders(files: Mapping[str, str]) -> dict[str, list[str]]:
+    held: dict[str, list[str]] = {}
+    for path, text in sorted(files.items()):
+        for marker in MARK.findall(text):
+            held.setdefault(marker, []).append(path)
+    return held
+def exactness(
+    phone: Mapping[str, str], server: Mapping[str, str], typed: Mapping[str, list[str]], retired: set[str]
+) -> dict[str, list[str]]:
+    sides = {"the phone": holders(phone), "the server": holders(server)}
+    lost, doubled, differing = [], [], []
+    for marker, (note, who) in sorted(typed.items()):
+        missing = [side for side, held in sides.items() if marker not in held]
+        if missing and note not in retired:
+            lost.append(f"{marker}, typed into {note} on {who}, is not on {' nor '.join(missing)}")
+    for marker in sorted({*sides["the phone"], *sides["the server"]}):
+        twice = [f"{side} in {', '.join(held[marker])}" for side, held in sides.items() if held.get(marker, [0])[1:]]
+        if twice:
+            doubled.append(f"{marker} is more than once on {' and '.join(twice)}")
+    for path in sorted({*phone, *server}):
+        if path not in server:
+            differing.append(f"{path} is only on the phone")
+        elif path not in phone:
+            differing.append(f"{path} is only on the server")
+        elif phone[path].encode() != server[path].encode():
+            told = f"{len(phone[path].encode())} bytes on the phone, {len(server[path].encode())} on the server"
+            differing.append(f"{path} differs: {told}")
+    return {"lost": lost, "doubled": doubled, "differing": differing}
+class Gap:
+    def __init__(self, to: int) -> None:
+        self.to = to
+        self.down = False
+        self.cuts = 0
+        self.turn = 0
+        self.held: set[socket.socket] = set()
+        self.lock = threading.Lock()
+        self.listener = socket.create_server(("127.0.0.1", 0))
+        self.port = self.listener.getsockname()[1]
+        threading.Thread(target=self.accept, daemon=True).start()
+    def accept(self) -> None:
+        while True:
+            try:
+                near, _ = self.listener.accept()
+            except OSError:
+                return
+            if self.down:
+                near.close()
+                continue
+            try:
+                far = socket.create_connection(("127.0.0.1", self.to), timeout=10)
+            except OSError:
+                near.close()
+                continue
+            far.settimeout(None)
+            ends = [0]
+            with self.lock:
+                self.held |= {near, far}
+            for one, other in ((near, far), (far, near)):
+                threading.Thread(target=self.pump, args=(one, other, ends), daemon=True).start()
+    def pump(self, one: socket.socket, other: socket.socket, ends: list[int]) -> None:
+        try:
+            while chunk := one.recv(65536):
+                other.sendall(chunk)
+            other.shutdown(socket.SHUT_WR)
+        except OSError:
+            ends[0] = 1
+        with self.lock:
+            ends[0] += 1
+            done = ends[0] >= 2
+        if done:
+            self.drop(one, other)
+    def drop(self, *sockets: socket.socket) -> None:
+        for one in sockets:
+            with self.lock:
+                self.held.discard(one)
+            with contextlib.suppress(OSError):
+                one.shutdown(socket.SHUT_RDWR)
+            one.close()
+    def cut(self, turn: int | None = None) -> None:
+        with self.lock:
+            if turn is not None and turn != self.turn:
+                return
+            self.down = True
+            self.cuts += 1
+            held = list(self.held)
+        self.drop(*held)
+    def cut_soon(self, after: float) -> None:
+        turn = self.turn
+        threading.Timer(after, lambda: self.cut(turn)).start()
+    def mend(self) -> None:
+        with self.lock:
+            self.turn += 1
+            self.down = False
+    def close(self) -> None:
+        self.listener.close()
+        self.down = True
+        with self.lock:
+            held = list(self.held)
+        self.drop(*held)

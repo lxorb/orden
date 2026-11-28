@@ -1,4 +1,6 @@
 import json
+import os
+import random
 import sys
 import time
 from typing import Any
@@ -306,8 +308,206 @@ def long_list() -> None:
     PHONE.shot("13-long-list")
     PHONE.flung("the list of a thousand notes")
     page.evaluate(f"{WS}.closePanel()")
+EXACT = "Exact"
+EDITS = 200
+SYNC_SEED = int(os.environ.get("ORDEN_SYNC_SEED", "2286"))
+HERE = """(async (root) => {
+  const ws = window.ordenApp.workspace
+  await ws.writesSettled()
+  await ws.loadTree()
+  const out = {}
+  for (const note of ws.notes) {
+    if (note.path.startsWith(root + '/')) out[note.path.slice(root.length + 1)] = (await ws.noteText(note.path)) ?? ''
+  }
+  return JSON.stringify(out)
+})"""
+DOES = """(async ([kind, id, marker, name]) => {
+  const ws = window.ordenApp.workspace
+  const root = ws.activeSpace.root
+  await ws.loadTree()
+  const note = ws.notes.find((one) => one.path.startsWith(root + '/') &&
+    (one.name === id + '.md' || one.name.startsWith(id + ' ')))
+  let said = 'done'
+  let written = null
+  if (kind === 'create') written = await ws.noteFrom(`# ${id}\\n\\n${marker}\\nanchor\\n`, root)
+  else if (!note) said = 'missing'
+  else if (kind === 'edit') {
+    const text = (await ws.noteText(note.path)) ?? ''
+    const at = text.indexOf('\\nanchor')
+    if (at < 0) said = 'missing'
+    else await ws.writeNoteText(note.path, text, text.slice(0, at + 1) + marker + '\\n' + text.slice(at + 1))
+    written = note.path
+  } else if (kind === 'rename') await ws.rename(note.path, name)
+  else await ws.remove(note.path, false)
+  if (marker && said === 'done') said = written && (await ws.noteText(written))?.includes(marker) ? 'done' : 'refused'
+  for (const tab of [...ws.tabs]) ws.close(tab.id)
+  return said
+})"""
+class Server:
+    def __init__(self, token: str, space: str) -> None:
+        self.token, self.space = token, space
+    def asked(self, path: str, body: Any = None, method: str | None = None) -> Any:
+        return harness.request(path, self.token, body, method, refused=True)
+    def listed(self) -> dict[str, str]:
+        found: dict[str, str] = {}
+        since = 0
+        while True:
+            said = self.asked(f"/v1/spaces/{self.space}/changes?since={since}")
+            for one in said["notes"]:
+                found.pop(next((path for path, at in found.items() if at == one["id"]), ""), None)
+                if not one["deleted"]:
+                    found[one["path"]] = one["id"]
+            since = said["cursor"]
+            if not said["more"]:
+                return found
+    def files(self) -> dict[str, str]:
+        return {path: self.asked(f"/v1/notes/{at}").get("content", "") for path, at in self.listed().items()}
+    def does(self, kind: str, note: str, marker: str, name: str) -> str:
+        if kind == "create":
+            body = {"path": f"{note}.md", "content": f"# {note}\n\nanchor\n{marker}\n"}
+            said = self.asked(f"/v1/spaces/{self.space}/notes", body)
+            return "done" if "note" in said and "status" not in said else f"refused {said.get('status')}"
+        named = [at for path, at in self.listed().items() if path == f"{note}.md" or path.startswith(f"{note} ")]
+        at = named[0] if named else None
+        if at is None:
+            return "missing"
+        if kind == "delete":
+            return "done" if self.asked(f"/v1/notes/{at}", method="DELETE").get("ok") else "refused"
+        for _ in range(8):
+            held = self.asked(f"/v1/notes/{at}")
+            if held.get("status") == 404:
+                return "missing"
+            text = held["content"]
+            body = {"content": text, "baseVersion": held["note"]["version"]}
+            if kind == "edit":
+                body["content"] = text + ("" if text.endswith("\n") else "\n") + f"{marker}\n"
+            else:
+                body["path"] = name
+            said = self.asked(f"/v1/notes/{at}", body, "PUT")
+            if "status" not in said:
+                return "done"
+            if said["status"] not in (409, 503):
+                return f"refused {said['status']}"
+            time.sleep(0.3)
+        return "refused 409"
+def phone_files(root: str) -> dict[str, str]:
+    return json.loads(PHONE.page.evaluate(f"{HERE}({json.dumps(root)})"))
+def settled(server: Server, root: str) -> tuple[dict[str, str], dict[str, str]]:
+    until = time.monotonic() + 300
+    last: tuple[dict[str, str], dict[str, str]] | None = None
+    while True:
+        PHONE.page.evaluate("window.ordenApp.sync.nudge()")
+        time.sleep(5)
+        try:
+            PHONE.page.wait_for("window.ordenApp.sync.status !== 'syncing'", "the phone to stop syncing", 60)
+        except SystemExit as gave:
+            say(str(gave))
+        both = (phone_files(root), server.files())
+        if (both[0] == both[1] and both == last) or time.monotonic() > until:
+            return both
+        last = both
+def exact(worker: harness.Worker) -> None:
+    pick = random.Random(SYNC_SEED)
+    say(f"sync is exact: {EDITS} edits from the phone and the server, the phone's network cut at random")
+    say(f"sync is exact: seed {SYNC_SEED}, run again with ORDEN_SYNC_SEED={SYNC_SEED}")
+    space = harness.request("/v1/spaces", SEEDED["token"], {"name": EXACT})["space"]["id"]
+    server = Server(SEEDED["token"], space)
+    gap = phone_kit.Gap(phone_kit.PORT)
+    try:
+        adb("reverse", f"tcp:{phone_kit.PORT}", f"tcp:{gap.port}")
+        worker.sql(f"update users set sync_version = 2 where email = '{EMAIL}'")
+        adb("shell", "am", "force-stop", PHONE.package)
+        PHONE.again()
+        page = PHONE.page
+        page.wait_for(f"{WS}.spaces.some((one) => one.name === {json.dumps(EXACT)})", "the space to sync to", 150)
+        page.evaluate(
+            f"(() => {{ const found = {WS}.spaces.find((one) => one.name === {json.dumps(EXACT)});"
+            f" return {WS}.showSpace(found.id) }})()"
+        )
+        root = page.wait_for(
+            f"{WS}.activeSpace?.name === {json.dumps(EXACT)} && {WS}.activeSpace.root", "the space to show", 60
+        )
+        page.wait_for("window.ordenApp.sync.version === 2", "the phone to sync as version 2", 60)
+        typed: dict[str, list[str]] = {}
+        retired: set[str] = set()
+        live: list[str] = []
+        done: list[list[Any]] = []
+        made = marks = away = 0
+        while len(done) < EDITS:
+            if away:
+                away -= 1
+                if not away:
+                    gap.mend()
+            elif pick.random() < 0.1:
+                away = pick.randint(1, 8)
+                gap.cut_soon(pick.uniform(0, 1.5))
+            kind = pick.choices(["create", "edit", "both", "rename", "delete"], [2, 4, 1.5, 1.5, 1])[0]
+            if not live:
+                kind = "create"
+            elif kind == "both" and len(done) == EDITS - 1:
+                kind = "edit"
+            note = pick.choice(live) if live else ""
+            moves = [("phone", "edit"), ("server", "edit")]
+            if kind != "both":
+                moves = [(pick.choice(["phone", "server"]), kind)]
+            for who, how in moves:
+                if how == "create" or note not in live:
+                    made += 1
+                    how, note = "create", f"S{made:03}"
+                    live.append(note)
+                marks += 1
+                marker = f"mk{marks}z" if how in ("create", "edit") else ""
+                name = f"{note} r{marks}.md"
+                said = (
+                    PHONE.page.evaluate(f"{DOES}({json.dumps([how, note, marker, name])})")
+                    if who == "phone"
+                    else server.does(how, note, marker, name)
+                )
+                if said == "missing":
+                    made += 1
+                    how, note, marker = "create", f"S{made:03}", f"mk{marks}z"
+                    live.append(note)
+                    said = (
+                        PHONE.page.evaluate(f"{DOES}({json.dumps([how, note, marker, name])})")
+                        if who == "phone"
+                        else server.does(how, note, marker, name)
+                    )
+                if marker and said == "done":
+                    typed[marker] = [note, f"the {who}"]
+                if how == "delete":
+                    retired.add(note)
+                    live.remove(note)
+                done.append([who, how, note, marker, said, gap.down])
+            time.sleep(pick.uniform(0, 0.8))
+        gap.mend()
+        began = time.monotonic()
+        phone, there = settled(server, root)
+        PHONE.notes["syncSettled"] = round(time.monotonic() - began, 1)
+        PHONE.notes["syncCuts"] = float(gap.cuts)
+        found = phone_kit.exactness(phone, there, typed, retired)
+        (PHONE.shots / "sync-exact.json").write_text(
+            json.dumps({"seed": SYNC_SEED, "edits": done, "phone": phone, "server": there, **found}, indent=2),
+            encoding="utf-8",
+        )
+        PHONE.notes["syncWords"] = float(len(typed))
+        for who in ("phone", "server"):
+            if not any(one[:2] == [who, "edit"] and one[4] == "done" for one in done):
+                wrong(f"sync is exact: the {who} wrote none of its edits, so the gate measured nothing")
+        held = page.evaluate("(window.ordenApp.sync.engine?.heldNotes ?? []).map((one) => one.name)")
+        say(f"sync is exact: {len(done)} edits, {gap.cuts} cuts, {len(there)} notes; held on the phone: {held}")
+        for kind in ("lost", "doubled", "differing"):
+            for one in found[kind]:
+                say(f"sync is not exact, {kind}: {one}")
+        PHONE.gates["syncLost"] = float(len(found["lost"]))
+        PHONE.gates["syncDoubled"] = float(len(found["doubled"]))
+        PHONE.gates["syncDiffering"] = float(len(found["differing"]))
+    finally:
+        gap.mend()
+        adb("reverse", f"tcp:{phone_kit.PORT}", f"tcp:{phone_kit.PORT}")
+        gap.close()
 def seed(worker: harness.Worker) -> None:
     token = worker.account(EMAIL)
+    SEEDED["token"] = token
     SEEDED["space"] = harness.request("/v1/spaces", token, {"name": SPACE})["space"]["id"]
     harness.request(f"/v1/spaces/{SEEDED['space']}/notes", token, {"path": "Heron.md", "content": HERON})
     for name in ("Alpha", "Beta", "Gamma"):
@@ -333,6 +533,7 @@ def steps(worker: harness.Worker) -> None:
     if phone_kit.NIGHT:
         PHONE.memory(opens_and_closes)
         PHONE.background(PHONE.asked)
+        exact(worker)
     PHONE.released()
 def main() -> int:
     return PHONE.run(
