@@ -186,7 +186,7 @@ export function drawnNode(
   if (node.type === 'file' && isPicture(node.file)) {
     return `<image x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" preserveAspectRatio="xMidYMid slice" href="${escapeAll(fileUrl(node.file, root))}"/>`
   }
-  const face = node.type === 'file' ? faces.get(faceOf(node)) : undefined
+  const face = faces.get(faceOf(node))
   if (face) {
     return `<g><rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="8" fill="${palette.surface ?? '#fff'}" stroke="${line}"/><image x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" preserveAspectRatio="xMidYMid meet" href="${escapeAll(face)}"/></g>`
   }
@@ -254,6 +254,7 @@ export function canvasSvg(
   plain = false,
   trusted = false,
   faces: Faces = NO_FACES,
+  view: Box | null = null,
 ): string {
   const box = planeBox(canvas) ?? {
     x: 0,
@@ -261,10 +262,12 @@ export function canvasSvg(
     width: 400,
     height: 300,
   }
-  const x = Math.round(box.x - PADDING)
-  const y = Math.round(box.y - PADDING)
-  const width = Math.max(1, Math.round(box.width + 2 * PADDING))
-  const height = Math.max(1, Math.round(box.height + 2 * PADDING))
+  const room = view ? 0 : PADDING
+  const shown = view ?? box
+  const x = Math.round(shown.x - room)
+  const y = Math.round(shown.y - room)
+  const width = Math.max(1, Math.round(shown.width + 2 * room))
+  const height = Math.max(1, Math.round(shown.height + 2 * room))
   const nodes = canvas.nodes.map((node) => drawnNode(node, palette, canvasPath, root, plain, trusted, faces)).join('')
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"`,

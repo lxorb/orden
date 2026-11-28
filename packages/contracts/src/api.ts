@@ -281,6 +281,8 @@ export type {
 export type {
   NotePicturePort,
   NoteShown,
+  PlaneCamera,
+  PlaneLook,
   PlanePicturePort,
   PlaneShown,
   PreviewedTab,

@@ -36,7 +36,7 @@ class Faces {
   }
   take(paneId: string, tab: Tab, box?: DOMRect) {
     const how = TAB_KINDS[tab.kind].preview
-    if (tab.inPrivate || how === 'reading' || how === 'photograph') return
+    if (tab.inPrivate || how === 'reading' || how === 'picture' || how === 'photograph') return
     const later = snapshotOf(paneId, box)
     if (!later) return
     setTimeout(() => {

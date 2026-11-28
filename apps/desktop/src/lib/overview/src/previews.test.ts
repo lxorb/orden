@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
-import { readingFrom } from './previews'
+import { readingFrom, topOf } from './previews'
 
 test('a note reads from the start of the line it was left at, as it is now', () => {
   const doc = '# Title\n\nfirst\nsecond line\nthird'
@@ -22,4 +22,12 @@ test('every kind says how its window is drawn, and only a page is a photograph',
   expect(ways.filter(([, way]) => way === 'photograph').map(([kind]) => kind)).toEqual(['web'])
   expect(TAB_KINDS.note.preview).toBe('reading')
   expect(TAB_KINDS.terminal.preview).toBe('scrollback')
+  expect(ways.filter(([, way]) => way === 'picture').map(([kind]) => kind)).toEqual(['canvas', 'pages'])
+})
+test('a note window reads from the top, without the heading that only repeats its title', () => {
+  const doc = '# Trip to Lisbon\n\nFlights are booked.\n\n## Days\n\nBelem'
+  expect(topOf(doc, 'Trip to Lisbon', 3)).toBe('Flights are booked.\n')
+  expect(topOf(doc, 'Other name', 2)).toBe('# Trip to Lisbon\n\nFlights are booked.')
+  expect(topOf('# Alone', 'Alone', 5)).toBe('')
+  expect(topOf('plain words', 'plain words', 5)).toBe('plain words')
 })

@@ -46,6 +46,9 @@
   import { forgetLater, holdLater, later, laterFirst, letLaterGo } from './later'
   import { walk, wayOf } from './walk'
   import WindowFace from './WindowFace.svelte'
+  import { READ_SCALE } from './previews'
+  import { TAB_KINDS } from '../../tab-kinds/src/api'
+  import { noteBehind, protection } from '../../protect/src/api'
 
   let shown = $state(false)
   let out = $state(false)
@@ -78,11 +81,13 @@
   const spaceKey = $derived(workspace.activeSpaceId ?? 'global')
   const room = $derived<Box>(places.at(spaceKey) ?? { x: 0, y: 0, w: screenRoom.w, h: screenRoom.h })
   let camera = $state<Camera>({ x: 0, y: 0, zoom: 1 })
+  let readZoom = $state(1)
   let unmoved = false
   function lookAtAll() {
     placeNew([spaceKey])
     places.place(spaceKey, { w: screenRoom.w, h: screenRoom.h })
     camera = lookingAt(wholeOf(cellBoxes), screenRoom)
+    if (started) readZoom = camera.zoom
   }
   const wholeOf = (cells: readonly Cell[]): Box =>
     around(cells.flatMap(({ key }) => outlineAt(key) ?? []).map(boundsOf)) ?? room
@@ -185,6 +190,7 @@
   let flyFrame = 0
   let flyLast = 0
   function flyTo(goal: Camera) {
+    readZoom = goal.zoom
     if (stillness()) {
       camera = goal
       return
@@ -387,7 +393,12 @@
       return tab ? [{ slot, tab }] : []
     }),
   )
-  function faceOf(slot: Slot) {
+  const readsUp = (tab: Tab) =>
+    (TAB_KINDS[tab.kind].preview === 'reading' || TAB_KINDS[tab.kind].preview === 'picture') &&
+    !protection.locked(noteBehind(tab))
+  function faceOf(slot: Slot, tab: Tab) {
+    const by = readZoom / READ_SCALE
+    if (readsUp(tab)) return { w: slot.w * by, h: slot.h * by }
     const pane = panes[slot.paneId]
     if (pane && pane.w > 0) return { w: pane.w, h: pane.w * (slot.h / slot.w) }
     return { w: slot.w * 3, h: slot.h * 3 }
@@ -601,6 +612,7 @@
     started = true
     onTheWay = true
     document.documentElement.dataset.overview = 'slide'
+    readZoom = camera.zoom
     opensOf()
     for (const id of flights.keys()) paint(id)
   }
@@ -614,6 +626,8 @@
     const home = started ? (out ? null : fromHome(id)) : 0
     if (home !== null && home < NEAR) styles.window.opacity = String(Number(styles.window.opacity) * (home / NEAR))
     Object.assign(parts.window.style, styles.window)
+    const tab = byId.get(id)
+    if (tab && movesAsWindow(id) && readsUp(tab)) styles.face.opacity = String(Number(styles.face.opacity) * opening.at)
     Object.assign(parts.face.style, styles.face)
     Object.assign(parts.chip.style, styles.chip)
     const lift = opening.at
@@ -1424,7 +1438,7 @@
     </div>
 
     {#each windows as { slot, tab }, index (tab.id)}
-      {@const face = faceOf(slot)}
+      {@const face = faceOf(slot, tab)}
       {@const live = asPanes[tab.id] && workspace.panes.at(tab.paneId)?.activeTabId === tab.id}
       <button
         class="window"
@@ -1447,7 +1461,7 @@
         use:placed={tab.id}
       >
         <span class="face-box" style:scale={slot.w / face.w}>
-          {#if !live && index < extras}
+          {#if (!live || readsUp(tab)) && index < extras}
             <WindowFace {tab} face={faces.of(tab.id)} width={face.w} height={face.h} flying={facesFly} />
           {/if}
         </span>

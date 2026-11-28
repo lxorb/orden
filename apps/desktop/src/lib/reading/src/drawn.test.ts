@@ -19,6 +19,7 @@ providePort('canvas.pictures', {
     asked.push(plane)
     return Promise.resolve('<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>')
   },
+  view: () => Promise.resolve(null),
 })
 const { drawFile } = await import('./drawn')
 test('a canvas set into a note is drawn by whoever draws planes, from the note it reads', async () => {

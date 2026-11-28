@@ -7,7 +7,6 @@
   import { workspace } from '../../workspace/src/api'
   import {
     askPanel,
-    canvasSurface,
     chatSurface,
     explorerSurface,
     graphSurface,
@@ -91,9 +90,7 @@
             onopen={() => undefined}
             onescape={() => undefined}
           />{/await}
-      {:else if current.kind === 'canvas'}
-        {#await canvasSurface() then Canvas}<Canvas tab={current} focused={false} />{/await}
-      {:else if current.kind === 'pages' || current.kind === 'pdf'}
+      {:else if current.kind === 'pdf'}
         {#await pagesSurface() then Pages}<Pages tab={current} focused={false} />{/await}
       {:else if current.kind === 'view'}
         {#await viewSurface() then ViewTab}<ViewTab tab={current} />{/await}

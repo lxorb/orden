@@ -4,7 +4,7 @@ export { freeScroll, holdFreeScroll } from './free-scroll'
 export { hand } from './hand.svelte'
 export const handwriting = () => import('./handwrite')
 export { pens } from './pens.svelte'
-export { type KeptView } from './place'
+export { type KeptView, viewOf } from './place'
 export { FORGIVING, inks, takesOver, type Tool } from './pointer'
 export { RightPan } from './right-pan'
 export { CanvasStore } from './store.svelte'
