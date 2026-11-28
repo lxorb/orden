@@ -169,7 +169,7 @@ export class Pointer {
   }
   show(at: Point | null, press = 0): void {
     this.last = at
-    const key = at ? `${Math.round(at.x)},${Math.round(at.y)},${press.toFixed(2)}` : ''
+    const key = at ? `${at.x.toFixed(1)},${at.y.toFixed(1)},${press.toFixed(2)}` : ''
     if (key === this.shown) return
     this.shown = key
     if (!at) {

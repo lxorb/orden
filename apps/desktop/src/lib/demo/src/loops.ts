@@ -28,8 +28,8 @@ import { talkScene } from './talk'
 import { flowScene } from './flow'
 import { bubblesScene } from './bubbles'
 import { browsing, scriptOf, turnsAt, working } from './ai'
-import { inkAt, nextTip } from './ink'
-import { boxOf, onPlane, type Point, Pointer, type Stop } from './pointer'
+import { inkAt } from './ink'
+import { boxOf, onPlane, Pointer, type Stop } from './pointer'
 import { keysOf, typedAt } from './motion'
 import type { Stage } from './run'
 import { PAGE, RIDE_DATA, ROOT, ROUTES, INTERVIEWS, SPEC } from './space'
@@ -66,7 +66,6 @@ export function loopScenes(stage: Stage, draw: Draw): Record<string, LoopScene |
   })
   let shownQuery: string | null = null
   let spec: Tab | null = null
-  let penAt: Point | null = null
   let inked = ''
   type Chat = Awaited<ReturnType<typeof chatStore>>['chat']
   let asking: Chat | null = null
@@ -192,7 +191,12 @@ export function loopScenes(stage: Stage, draw: Draw): Record<string, LoopScene |
         const page = held?.canvas.nodes.find((one) => one.type === 'page')
         if (!held || !page) return
         const { strokes, tip } = inkAt(phase, page, TEAM[2][scheme()])
-        const key = strokes.map((one) => `${one.id}:${one.points.length}`).join()
+        const key = strokes
+          .map((one) => {
+            const end = one.points.at(-1)
+            return `${one.id}:${one.points.length}:${end?.x.toFixed(2)},${end?.y.toFixed(2)}`
+          })
+          .join()
         if (key !== inked) {
           inked = key
           held.arrived({
@@ -200,11 +204,7 @@ export function loopScenes(stage: Stage, draw: Draw): Record<string, LoopScene |
             ink: [...held.canvas.ink.filter((one) => !one.id.startsWith('demo-')), ...strokes],
           })
         }
-        const wanted = tip ?? nextTip(phase, page)
-        penAt =
-          tip ??
-          (penAt ? { x: penAt.x + (wanted.x - penAt.x) * 0.12, y: penAt.y + (wanted.y - penAt.y) * 0.12 } : wanted)
-        drawer().show(onPlane('.pages', held.camera, penAt), 0)
+        drawer().show(onPlane('.pages', held.camera, tip), 0)
       },
     },
     canvas: boardScene(stage, you),

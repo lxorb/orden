@@ -5,6 +5,7 @@
   import { type Palette, paintLive, type View } from '../../plane/src/api'
   import { InkTiles } from './tiles'
   import { pixelRatio } from '../../ui-controls/src/api'
+  import { eachFrame } from './each-frame'
 
   const {
     ink,
@@ -96,13 +97,7 @@
   }
   const follows = (_value: unknown) => undefined
   let everDrawn = false
-  let edited = 0
-  function redraw() {
-    edited ||= requestAnimationFrame(() => {
-      edited = 0
-      rasterise()
-    })
-  }
+  const edited = eachFrame(rasterise)
   $effect(() => {
     follows(ink)
     follows(picked)
@@ -111,7 +106,7 @@
     follows(tall)
     follows(ratio)
     if (everDrawn) {
-      redraw()
+      edited.now()
       return
     }
     everDrawn = true
@@ -139,7 +134,7 @@
   $effect(() => () => {
     cancelAnimationFrame(looking)
     cancelAnimationFrame(filling)
-    cancelAnimationFrame(edited)
+    edited.cancel()
   })
   let inked = false
   $effect(() => {

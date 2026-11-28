@@ -1,7 +1,8 @@
-import type { CanvasEdge, CanvasNode, InkPoint, InkStroke } from '@orden/markdown/canvas'
+import type { CanvasEdge, CanvasNode, InkStroke } from '@orden/markdown/canvas'
 import type { Hand } from '@orden/markdown/plane'
 import { CanvasStore } from '../../canvas/src/api'
 import { workspace } from '../../workspace/src/api'
+import { pointsAlong } from './ink'
 import { clamp, phone, scheme, smooth, type LoopScene } from './kit'
 import { keysOf, moveAt, type Move, PAUSE, typedAt } from './motion'
 import { onPlane, type Point, type Pointer } from './pointer'
@@ -106,12 +107,7 @@ const tick = (k: number): Point =>
     ? { x: 990 + 12 * (k / 0.3), y: -232 + 12 * (k / 0.3) }
     : { x: 1002 + 30 * ((k - 0.3) / 0.7), y: -220 - 28 * ((k - 0.3) / 0.7) }
 function strokeOf(id: string, path: (k: number) => Point, until: number, colour: string): InkStroke {
-  const count = Math.max(2, Math.round(90 * until))
-  const points: InkPoint[] = Array.from({ length: count }, (_, step) => {
-    const spot = path((step / 89) * 1)
-    return { ...spot, pressure: 0.55 + 0.15 * Math.sin((step / 90) * Math.PI), tiltX: 0, tiltY: 0, t: step * 8 }
-  })
-  return { id: `demo-${id}`, tool: 'pen', color: colour, size: 3, points }
+  return { id: `demo-${id}`, tool: 'pen', color: colour, size: 3, points: pointsAlong(path, until, 90, 0.55, 8) }
 }
 export function boardScene(stage: Stage, you: () => Pointer): LoopScene {
   const origin = location.origin
@@ -244,7 +240,7 @@ export function boardScene(stage: Stage, you: () => Pointer): LoopScene {
       const key = JSON.stringify([
         drawn.nodes.map((one) => [one.x, one.y, one.width, one.height, 'text' in one ? one.text.length : 0]),
         drawn.edges.length,
-        drawn.ink.map((one) => one.points.length),
+        drawn.ink.map((one) => one.points.at(-1)),
       ])
       if (key !== shownKey) {
         shownKey = key

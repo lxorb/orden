@@ -66,25 +66,71 @@ const MARKS: readonly Mark[] = [
   },
 ]
 const ERASED = { from: 0.86, to: 0.96 }
-function pointsOf(mark: Mark, box: Box, until = 1): InkPoint[] {
-  const count = Math.max(2, Math.round(STEPS * until))
-  return Array.from({ length: count }, (_, step) => {
-    const [u, v] = mark.path((step / (STEPS - 1)) * 1)
-    return {
-      x: box.x + box.width * u,
-      y: box.y + box.height * v,
-      pressure: 0.5 + 0.15 * Math.sin((step / STEPS) * Math.PI),
-      tiltX: 0,
-      tiltY: 0,
-      t: step * 6,
-    }
-  })
+const SETTLE = 0.012
+const LIFT = 0.008
+interface Way {
+  at: number
+  mark: Mark
+  k: number
+}
+const WAYS: readonly Way[] = (() => {
+  const ways: Way[] = MARKS.flatMap((mark) => [
+    { at: mark.from - SETTLE, mark, k: 0 },
+    { at: mark.from, mark, k: 0 },
+    { at: mark.to, mark, k: 1 },
+    { at: mark.to + LIFT, mark, k: 1 },
+  ])
+  const last = MARKS.at(-1) ?? RING
+  ways.push({ at: ERASED.from - 0.04, mark: last, k: 1 })
+  const each = (ERASED.to - ERASED.from) / MARKS.length
+  for (const [index, mark] of [...MARKS].reverse().entries()) {
+    const gone = ERASED.from + each * (index + 1)
+    ways.push({ at: gone - each * 0.1, mark, k: 0.5 }, { at: gone, mark, k: 0.5 })
+  }
+  ways.push({ at: 1 + RING.from - SETTLE, mark: RING, k: 0 })
+  return ways
+})()
+const onBox = (box: Box, [u, v]: [number, number]) => ({ x: box.x + box.width * u, y: box.y + box.height * v })
+export function pointsAlong(
+  path: (k: number) => { x: number; y: number },
+  until: number,
+  steps: number,
+  pressure: number,
+  every: number,
+): InkPoint[] {
+  const reach = until * (steps - 1)
+  const whole = Math.floor(reach)
+  const along = Array.from({ length: whole + 1 }, (_, step) => step / (steps - 1))
+  if (reach > whole || along.length < 2) along.push(until)
+  return along.map((k) => ({
+    ...path(k),
+    pressure: pressure + 0.15 * Math.sin(k * Math.PI),
+    tiltX: 0,
+    tiltY: 0,
+    t: Math.round(k * (steps - 1) * every),
+  }))
+}
+const pointsOf = (mark: Mark, box: Box, until = 1) => pointsAlong((k) => onBox(box, mark.path(k)), until, STEPS, 0.5, 6)
+function hovering(phase: number, box: Box): { x: number; y: number } {
+  const first = WAYS[0]
+  const at = first && phase < first.at ? phase + 1 : phase
+  const after = WAYS.findIndex((one) => one.at > at)
+  const to = WAYS[after]
+  const from = WAYS[after - 1]
+  if (!to || !from) {
+    const end = WAYS.at(-1) ?? { mark: RING, k: 0 }
+    return onBox(box, end.mark.path(end.k))
+  }
+  const k = ease((at - from.at) / (to.at - from.at))
+  const one = onBox(box, from.mark.path(from.k))
+  const other = onBox(box, to.mark.path(to.k))
+  return { x: one.x + (other.x - one.x) * k, y: one.y + (other.y - one.y) * k }
 }
 export function inkAt(
   phase: number,
   box: Box,
   colour: string,
-): { strokes: InkStroke[]; drawing: boolean; tip: { x: number; y: number } | null } {
+): { strokes: InkStroke[]; drawing: boolean; tip: { x: number; y: number } } {
   const stroke = (mark: Mark, points: InkPoint[]): InkStroke => ({
     id: `demo-${mark.id}`,
     tool: 'pen',
@@ -96,28 +142,14 @@ export function inkAt(
   const left = phase < ERASED.from ? MARKS.length : Math.max(0, MARKS.length - Math.max(0, gone))
   const strokes: InkStroke[] = []
   let tip: { x: number; y: number } | null = null
-  let drawing = false
   for (const [index, mark] of MARKS.entries()) {
     if (index >= left || phase < mark.from) continue
     const done = phase >= mark.to
     const until = done ? 1 : ease((phase - mark.from) / (mark.to - mark.from))
     const points = pointsOf(mark, box, until)
     strokes.push(stroke(mark, points))
-    if (!done) {
-      drawing = true
-      const last = points.at(-1)
-      tip = last ? { x: last.x, y: last.y } : null
-    }
+    const last = points.at(-1)
+    if (!done && last) tip = { x: last.x, y: last.y }
   }
-  if (!drawing && phase >= ERASED.from && phase < ERASED.to) {
-    const next = MARKS.at(Math.max(0, left - 1)) ?? RING
-    const [u, v] = next.path(0.5)
-    tip = { x: box.x + box.width * u, y: box.y + box.height * v }
-  }
-  return { strokes, drawing, tip }
-}
-export function nextTip(phase: number, box: Box): { x: number; y: number } {
-  const next = MARKS.find((mark) => phase < mark.from) ?? RING
-  const [u, v] = next.path(0)
-  return { x: box.x + box.width * u, y: box.y + box.height * v }
+  return { strokes, drawing: tip !== null, tip: tip ?? hovering(phase, box) }
 }
