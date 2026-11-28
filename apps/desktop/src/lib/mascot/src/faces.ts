@@ -22,8 +22,8 @@ export type Mood =
   | 'hug'
   | 'flexing'
   | 'innocent'
-type Prop = 'zzz' | 'dots' | 'sweat' | 'question' | 'note' | 'sparkle' | 'wave'
-type Motion = 'bob' | 'tilt' | 'wobble' | 'pulse'
+type Prop = 'zzz' | 'sweat' | 'question' | 'note' | 'sparkle' | 'wave'
+type Motion = 'bob' | 'tilt' | 'wobble' | 'pulse' | 'shimmer'
 export interface Face {
   eyes: readonly [string, string]
   mouth: string
@@ -79,8 +79,8 @@ export const LOOKS: Record<Mood, Look> = {
   bored: { rest: face('°', FLAT), motion: null, moves: [[eyes('–', '–', 520)], [eyes('◔', '◔', 700)]] },
   sleepy: { rest: face('–', SMILE, { prop: 'zzz' }), motion: 'bob', moves: [[eyes('°', '–', 700)]] },
   thinking: {
-    rest: face('◔', FLAT, { prop: 'dots' }),
-    motion: null,
+    rest: face('◔', FLAT),
+    motion: 'shimmer',
     moves: [[mouth(FROWN, 500)], [eyes('°', '°', 300)]],
   },
   offline: { rest: face('◐', FLAT), motion: null, moves: [[eyes('◑', '◑', 700)], blink] },

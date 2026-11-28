@@ -11,7 +11,7 @@
   }: { mood: Mood; size?: number; label?: string; endless?: boolean } = $props()
   const look = $derived(LOOKS[mood])
   let face = $derived(LOOKS[mood].rest)
-  const PROPS = { zzz: 'zzz', dots: '...', question: '?', note: '♪', sparkle: '✧', wave: 'ﾉ', sweat: '' } as const
+  const PROPS = { zzz: 'zzz', question: '?', note: '♪', sparkle: '✧', wave: 'ﾉ', sweat: '' } as const
 
   $effect(() => {
     if (stillness()) return
@@ -64,6 +64,13 @@
   [data-motion='pulse'] {
     animation: pulse 1.6s var(--ease-in-out) var(--loops);
   }
+  [data-motion='shimmer'] {
+    background: linear-gradient(100deg, var(--muted) 38%, var(--text-strong) 50%, var(--muted) 62%) 0 0 / 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 1.8s linear var(--loops);
+  }
   .prop {
     position: absolute;
     top: -0.25em;
@@ -77,14 +84,6 @@
   .zzz > span {
     font-size: calc(0.7em + var(--at) * 0.2em);
     animation: rise 2.7s var(--ease-out) calc(var(--at) * 0.45s) var(--loops) both;
-  }
-  .dots {
-    top: auto;
-    bottom: 0.2em;
-    right: -0.75em;
-  }
-  .dots > span {
-    animation: dot 1.4s var(--ease-in-out) calc(var(--at) * 0.2s) var(--loops) both;
   }
   .question > span {
     animation: bob 2.6s var(--ease-in-out) var(--loops);
@@ -164,13 +163,12 @@
       transform: translate(0.3em, -0.6em);
     }
   }
-  @keyframes dot {
-    0%,
-    100% {
-      opacity: 0.2;
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
     }
-    40% {
-      opacity: 1;
+    to {
+      background-position: 0 0;
     }
   }
   @keyframes twinkle {
