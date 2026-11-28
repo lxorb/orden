@@ -1,4 +1,4 @@
-import { mayLeaveShared } from '../../sharing/src/api'
+import { mayLeaveShared, sharedWithYou } from '../../sharing/src/api'
 import { untrack } from 'svelte'
 import { noteId } from '../../modes/src/api'
 import {
@@ -3127,6 +3127,11 @@ class Workspace {
     return touched
   }
   async followLink(jump: NoteJump, ask: LinkAsk = 'plain', from?: string | null) {
+    const sharedFrom = from === undefined ? (this.active?.note.shared ?? null) : null
+    if (sharedFrom !== null) {
+      await sharedWithYou.follow(sharedFrom, jump.target)
+      return
+    }
     const source = from === undefined ? (this.active?.path ?? null) : from
     const root = this.rootHolding(source)
     if (!root) return

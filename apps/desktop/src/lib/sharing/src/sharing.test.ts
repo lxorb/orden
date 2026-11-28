@@ -39,6 +39,7 @@ interface World {
   notes: Record<string, string>
   shared: SharedItem[]
   words: Record<string, string>
+  trees: Record<string, SharedTree>
   followers: ((op: FileOp) => unknown)[]
   opened: { id: string; name: string; path: string; text: string }[]
   closed: string[]
@@ -64,6 +65,7 @@ const world = vi.hoisted((): World => ({
   notes: {},
   shared: [],
   words: {},
+  trees: {},
   followers: [],
   opened: [],
   closed: [],
@@ -118,6 +120,10 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         const listing = { shared: world.shared }
         if (!world.holding) return Promise.resolve(listing)
         return new Promise<typeof listing>((go) => world.held.push(() => go(listing)))
+      },
+      sharedTree: (_token: string, id: string) => {
+        const tree = world.trees[id]
+        return tree ? Promise.resolve(tree) : Promise.reject(new original.ApiError(404, 'no such note'))
       },
       readNote: (_token: string, id: string) => {
         world.asked.push(`words of ${id}`)
@@ -208,7 +214,7 @@ import {
 } from './sharing.svelte'
 import type { SyncPairing } from '@orden/contracts'
 import { pairSpaces } from '../../space-pairing/src/api'
-import type { RemoteSpace, SharedItem } from '../../accounts/src/routes'
+import type { RemoteSpace, SharedItem, SharedTree } from '../../accounts/src/routes'
 import type { NoteDoc } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import { memoryStorage } from '../../../../test/disk'
@@ -265,6 +271,8 @@ beforeEach(() => {
   rooms.seen = {}
   sharedWithYou.stop()
   sharedWithYou.items = []
+  sharedWithYou.trees = {}
+  world.trees = {}
   account.token = 'session'
   account.user = { id: 'u1', email: 'owner@example.com', name: 'Emil' }
   account.spaces = []
@@ -1358,5 +1366,73 @@ describe('a paired space the account no longer lists', () => {
     account.listed = true
     expect(roleOf('Mine')).toBe('owner')
     expect(canWriteAt('Mine/plan.md')).toBe(true)
+  })
+})
+describe('a shared note with subnotes', () => {
+  const tree = (rootId: string, notes: [string, string][]): SharedTree => ({
+    root: { id: rootId, path: notes[0]?.[1] ?? '' },
+    notes: notes.map(([id, path]) => ({
+      id,
+      path,
+      title: path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, ''),
+      kind: 'note',
+      updatedAt: 1,
+    })),
+  })
+  test('arrives as one tree under its root, and a subnote opens in its own tab', async () => {
+    world.shared = [sharedFile('r', 'Trip/Trip.md', 'Ada', 'read')]
+    world.trees = {
+      r: tree('r', [
+        ['r', 'Trip.md'],
+        ['s1', 'Days.md'],
+        ['s2', 'Food/Food.md'],
+      ]),
+    }
+    world.words = { s1: '# Days' }
+    await sharedWithYou.load()
+    await vi.waitFor(() =>
+      expect(sharedWithYou.below(world.shared[0]!).map((one) => one.title)).toEqual(['Days', 'Food']),
+    )
+    await sharedWithYou.openBelow(world.shared[0]!, sharedWithYou.below(world.shared[0]!)[0]!)
+    expect(world.opened.at(-1)).toMatchObject({ id: 's1', name: 'Days', text: '# Days' })
+  })
+  test('a subnote may be written only as far as its root may be', async () => {
+    world.shared = [sharedFile('r', 'Trip/Trip.md', 'Ada', 'read'), sharedFile('w', 'Work/Work.md', 'Ada', 'write')]
+    world.trees = {
+      r: tree('r', [
+        ['r', 'Trip.md'],
+        ['s1', 'Days.md'],
+      ]),
+      w: tree('w', [
+        ['w', 'Work.md'],
+        ['s2', 'Plan.md'],
+      ]),
+    }
+    await sharedWithYou.load()
+    await vi.waitFor(() => expect(Object.keys(sharedWithYou.trees)).toHaveLength(2))
+    expect(sharedWithYou.mayWrite('s1')).toBe(false)
+    expect(sharedWithYou.mayWrite('s2')).toBe(true)
+    expect(sharedWithYou.mayWrite('elsewhere')).toBe(false)
+  })
+  test('a link inside the tree opens its note, a link outside it opens nothing', async () => {
+    world.shared = [sharedFile('r', 'Trip/Trip.md', 'Ada')]
+    world.trees = {
+      r: tree('r', [
+        ['r', 'Trip.md'],
+        ['s1', 'Days.md'],
+      ]),
+    }
+    world.words = { s1: '# Days', secret: '# Secret' }
+    await sharedWithYou.load()
+    await vi.waitFor(() => expect(sharedWithYou.trees.r).toBeDefined())
+    world.asked = []
+    await sharedWithYou.follow('r', 'Days')
+    expect(world.opened.at(-1)).toMatchObject({ id: 's1' })
+    const opened = world.opened.length
+    world.asked = []
+    await sharedWithYou.follow('r', 'Secret')
+    await sharedWithYou.follow('s1', 'Trip/../Other')
+    expect(world.opened).toHaveLength(opened)
+    expect(world.asked).toEqual([])
   })
 })

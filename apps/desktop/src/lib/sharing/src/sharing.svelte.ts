@@ -7,6 +7,8 @@ import {
   type RemoteSpace,
   type Seats,
   type SharedItem,
+  type SharedTree,
+  type SharedTreeNote,
   type Sharing,
   type SpaceRole,
   account,
@@ -27,7 +29,7 @@ import {
 import { type Origin, originOf, trustsHtml } from './trust'
 import type { NoteDoc } from '../../documents/src/api'
 import { keeping } from '../../file-ops/src/api'
-import { syncStore, whenPortProvided, workspaceView, type WorkspaceSpace } from '@orden/contracts'
+import { sayNotice, syncStore, whenPortProvided, workspaceView, type WorkspaceSpace } from '@orden/contracts'
 
 const remoteIdFor = (root: string) => syncStore()?.remoteIdFor(root) ?? null
 const idOf = (path: string) => syncStore()?.idOf(path) ?? null
@@ -541,11 +543,67 @@ export async function shareThisFile(path: string) {
 const ASK_EVERY = 15_000
 class SharedWithYou {
   items = $state<SharedItem[]>([])
+  trees = $state<Record<string, SharedTree>>({})
   opening = $state<string | null>(null)
+  rootOf(id: string): SharedItem | null {
+    const own = this.items.find((one) => one.id === id)
+    if (own) return own
+    const root = Object.entries(this.trees).find(([, tree]) => tree.notes.some((one) => one.id === id))?.[0]
+    return root ? (this.items.find((one) => one.id === root) ?? null) : null
+  }
+  below(item: SharedItem): SharedTreeNote[] {
+    return (this.trees[item.id]?.notes ?? []).filter((one) => one.id !== item.id)
+  }
+  private async lookTrees(items: readonly SharedItem[], token: string) {
+    const found = await Promise.all(
+      items.map(async (item) => {
+        try {
+          return [item.id, await api.sharedTree(token, item.id)] as const
+        } catch {
+          return [item.id, null] as const
+        }
+      }),
+    )
+    const trees: Record<string, SharedTree> = {}
+    for (const [id, tree] of found) if (tree) trees[id] = tree
+    this.trees = trees
+  }
+  async openBelow(item: SharedItem, note: SharedTreeNote) {
+    const token = account.token
+    if (!token || this.opening) return
+    const shown = { ...item, id: note.id, path: note.path, name: note.title }
+    if (workspaceView().showingShared(note.id)) {
+      workspaceView().openShared(shown, '')
+      return
+    }
+    this.opening = note.id
+    try {
+      const { content } = await api.readNote(token, note.id)
+      workspaceView().openShared(shown, content)
+    } catch {
+      await this.load()
+    } finally {
+      this.opening = null
+    }
+  }
+  async follow(fromId: string, target: string) {
+    const item = this.rootOf(fromId)
+    const wanted = target.split('#')[0]?.split('|')[0]?.trim().toLowerCase().replace(/\.md$/, '') ?? ''
+    const tree = item ? this.trees[item.id] : undefined
+    const note = tree?.notes.find(
+      (one) => one.title.toLowerCase() === wanted || one.path.toLowerCase().replace(/\.md$/, '') === wanted,
+    )
+    if (!item || !note) {
+      sayNotice('No access')
+      return
+    }
+    if (note.id === item.id) await this.open(item)
+    else await this.openBelow(item, note)
+  }
   private asking: ReturnType<typeof setInterval> | undefined
   private listed = 0
   mayWrite(id: string): boolean {
-    return this.items.find((one) => one.id === id)?.role === 'write'
+    return this.rootOf(id)?.role === 'write'
   }
   get byOwner(): { owner: string; items: SharedItem[] }[] {
     const out: { owner: string; items: SharedItem[] }[] = []
@@ -568,6 +626,7 @@ class SharedWithYou {
       if (listed !== this.listed) return
       const before = new Set(this.items.map((one) => one.id))
       this.items = shared
+      void this.lookTrees(shared, token)
       const now = new Set(shared.map((one) => one.id))
       for (const id of before) if (!now.has(id)) workspaceView().closeShared(id)
       if (shared.length) this.keepAsking()
@@ -584,6 +643,7 @@ class SharedWithYou {
     this.stop()
     this.listed += 1
     this.items = []
+    this.trees = {}
   }
   private keepAsking() {
     if (this.asking) return

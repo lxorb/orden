@@ -14,6 +14,8 @@ export type {
   Seats,
   SecondState,
   SharedItem,
+  SharedTree,
+  SharedTreeNote,
   Sharing,
   SpaceFile,
   SpaceRole,

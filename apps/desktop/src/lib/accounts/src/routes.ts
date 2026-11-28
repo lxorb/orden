@@ -102,6 +102,17 @@ export interface SharedItem {
   owner: { name: string }
   space: { id: string; name: string }
 }
+export interface SharedTreeNote {
+  id: string
+  path: string
+  title: string
+  kind: string
+  updatedAt: number
+}
+export interface SharedTree {
+  root: { id: string; path: string }
+  notes: SharedTreeNote[]
+}
 export interface Invitation {
   kind: 'invite' | 'link'
   space: string
@@ -510,6 +521,8 @@ export const routes = {
   trustSpace: (token: string, id: string) =>
     request<{ ok: true }>(`/v1/spaces/${id}/share/trust`, { method: 'POST', token }),
   shared: (token: string) => request<{ shared: SharedItem[] }>('/v1/shared', { token }),
+  sharedTree: (token: string, noteId: string) =>
+    request<SharedTree>(`/v1/shared/${encodeURIComponent(noteId)}/tree`, { token }),
   leaveShared: (token: string, noteId: string) =>
     request<{ ok: true }>(`/v1/shared/${encodeURIComponent(noteId)}`, {
       method: 'DELETE',

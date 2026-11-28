@@ -14,6 +14,12 @@
   import { type Space, workspace } from '../../workspace/src/api'
 
   const { close }: { close: () => void } = $props()
+  function depthOf(path: string): number {
+    const parts = path.split('/')
+    const name = parts.at(-1)?.replace(/\.[^.]+$/, '') ?? ''
+    const heads = parts.length > 1 && (parts.at(-2) === name || /^_?index$/i.test(name))
+    return parts.length - (heads ? 1 : 0)
+  }
   function choose(space: Space) {
     close()
     if (space.id !== workspace.activeSpaceId) void workspace.showSpace(space.id)
@@ -114,6 +120,24 @@
 
             <RowMore onclick={(event: MouseEvent) => aboutShared(event, item)} />
           </div>
+          {#each sharedWithYou.below(item) as note (note.id)}
+            <button
+              class="orden-row below"
+              class:is-on={workspace.showingShared(note.id)}
+              role="menuitem"
+              title={note.title}
+              style:--depth={depthOf(note.path)}
+              onclick={() => {
+                close()
+                void sharedWithYou.openBelow(item, note)
+              }}
+            >
+              <span class="orden-badge is-quiet" aria-hidden="true">
+                <FileMark mark={fileMark(note.path)} />
+              </span>
+              <span class="orden-row-label">{note.title}</span>
+            </button>
+          {/each}
         {/each}
       </div>
     {/each}
@@ -121,6 +145,9 @@
 </div>
 
 <style>
+  .below {
+    padding-inline-start: calc(var(--row-pad) + var(--depth, 1) * var(--row-indent));
+  }
   .spaces {
     position: absolute;
     top: 100%;
