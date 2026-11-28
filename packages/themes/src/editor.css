@@ -1,3 +1,6 @@
+:root:not([data-heading-colours]) {
+  --heading-tint: 0%;
+}
 .cm-editor .cm-line {
   padding: 0;
   touch-action: pan-y pinch-zoom;

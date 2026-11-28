@@ -108,6 +108,7 @@ interface Saved {
   alwaysOnTop: boolean
   frame: Frame
   hand: boolean
+  headingColours: boolean
   fonts: Record<FontPlace, string>
   closeBrackets: boolean
   mobileSeen: boolean
@@ -168,6 +169,7 @@ export const DEFAULTS = {
   alwaysOnTop: false,
   frame: 'orden' as Frame,
   hand: false,
+  headingColours: false,
   fonts: { ui: '', content: '', mono: '' } as Record<FontPlace, string>,
   closeBrackets: true,
   mobileSeen: false,
@@ -229,6 +231,7 @@ class Modes {
   alwaysOnTop = $state(DEFAULTS.alwaysOnTop)
   frame = $state<Frame>(DEFAULTS.frame)
   hand = $state(DEFAULTS.hand)
+  headingColours = $state(DEFAULTS.headingColours)
   fonts = $state<Record<FontPlace, string>>({ ...DEFAULTS.fonts })
   closeBrackets = $state(DEFAULTS.closeBrackets)
   mobileSeen = $state(DEFAULTS.mobileSeen)
@@ -294,6 +297,7 @@ class Modes {
     if (this.alwaysOnTop) this.applyAlwaysOnTop()
     this.applyFrame()
     this.applyHand()
+    this.applyHeadingColours()
     this.applyFonts()
     if (isDesktop) {
       const chosen = this.spellLanguages
@@ -442,6 +446,14 @@ class Modes {
       const family = this.fonts[place]
       root.setProperty(`--font-${place}-chosen`, family ? `"${family}",` : '')
     }
+  }
+  toggleHeadingColours() {
+    this.headingColours = !this.headingColours
+    this.applyHeadingColours()
+    this.persist()
+  }
+  private applyHeadingColours() {
+    document.documentElement.toggleAttribute('data-heading-colours', this.headingColours)
   }
   private applyHand() {
     if (this.hand) document.documentElement.dataset.pointer = 'hand'
@@ -729,6 +741,7 @@ class Modes {
       pagesPaper: this.pagesPaper,
       frame: this.frame,
       hand: this.hand,
+      headingColours: this.headingColours,
       fonts: this.fonts,
       conflicts: this.conflicts,
       keepVersions: this.keepVersions,

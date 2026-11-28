@@ -50,6 +50,16 @@ export function editorPane(view: EditorView | undefined): Pane {
           },
           {
             kind: 'switch',
+            key: 'editor.headingColours',
+            label: 'Colour headings by level',
+            hint: 'Gives each heading level a colour of its own in notes and the reading view; off, headings take the text colour.',
+            words: ['heading', 'colour', 'color', 'level', 'title'],
+            initial: DEFAULTS.headingColours,
+            get: () => modes.headingColours,
+            set: () => modes.toggleHeadingColours(),
+          },
+          {
+            kind: 'switch',
             key: 'editor.codeLineNumbers',
             label: 'Line numbers in code blocks',
             words: ['gutter', 'code'],
