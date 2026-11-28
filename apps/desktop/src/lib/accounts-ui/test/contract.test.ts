@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { settingsPartsIn } from '@orden/contracts'
-import { Avatar, card, DeleteAccount, Faces, profileRows, Security, SignIn } from '../src/api'
+import { Avatar, card, DeleteAccount, profileRows, Security, SignIn } from '../src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -12,8 +12,8 @@ describe('the module stands on its own', () => {
     )
     expect(reaching).toEqual([])
   })
-  test('offers the sheets and the faces as components, and no card is open', () => {
-    for (const one of [Avatar, Faces, Security, SignIn, DeleteAccount, profileRows]) {
+  test('offers the sheets and the avatar as components, and no card is open', () => {
+    for (const one of [Avatar, Security, SignIn, DeleteAccount, profileRows]) {
       expect(typeof one).toBe('function')
     }
     expect(card.shown).toBeNull()

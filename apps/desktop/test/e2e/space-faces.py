@@ -12,7 +12,8 @@ SPACE = "Studio"
 ROW = """(name) => {
   const row = [...document.querySelectorAll('[role="menuitem"]')]
     .find((one) => one.querySelector('.orden-row-label')?.textContent.trim() === name)
-  return row ? row.querySelectorAll('.faces .one').length : -1
+  if (!row) return null
+  return { faces: row.querySelectorAll('.faces, .one').length, people: !!row.querySelector('.shared') }
 }"""
 class Worker(harness.Worker):
     def __init__(self) -> None:
@@ -36,11 +37,14 @@ def drive(browser: Browser) -> None:
             page.reload(wait_until="domcontentloaded")
         wait_for(page, "() => !!window.ordenApp?.workspace.activeSpace", f"{visit}: the app")
         page.keyboard.press("Control+Space")
-        wait_for(page, f"() => ({ROW})({json.dumps(SPACE)}) >= 0", f"{visit}: the shared space in the list", 60)
-        faced = DRIVE.waited(page, f"() => ({ROW})({json.dumps(SPACE)}) > 0", f"{visit}: the owner's face", 30)
-        say(f"{visit}: faces on {SPACE}: {page.evaluate(ROW, SPACE)}")
+        wait_for(page, f"() => !!({ROW})({json.dumps(SPACE)})", f"{visit}: the shared space in the list", 60)
+        marked = DRIVE.waited(page, f"() => ({ROW})({json.dumps(SPACE)})?.people", f"{visit}: the people icon", 30)
+        seen = page.evaluate(ROW, SPACE)
+        say(f"{visit}: {SPACE} shows {seen}")
         shot(page, f"space-list-{visit.replace(' ', '-')}")
-        if not faced:
-            wrong(f"{visit}: {SPACE} lists no face of its owner")
+        if not marked:
+            wrong(f"{visit}: {SPACE} shows no people icon")
+        if seen and seen["faces"]:
+            wrong(f"{visit}: {SPACE} still shows {seen['faces']} faces beside its people icon")
     context.close()
-raise SystemExit(DRIVE.run(drive, "a space shared with the reader shows its people as soon as it arrives"))
+raise SystemExit(DRIVE.run(drive, "a space shared with the reader shows the people icon and no faces (#2644)"))
