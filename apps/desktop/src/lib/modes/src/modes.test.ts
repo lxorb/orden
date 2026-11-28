@@ -881,7 +881,7 @@ describe('a step from wherever a slider left it', () => {
   test('and from a step itself, is the next one as before', () => {
     modes.setWidth(42)
     modes.stepWidth(1)
-    expect(modes.width).toBe(50)
+    expect(modes.width).toBe(48)
     modes.stepWidth(1)
     modes.stepWidth(1)
     modes.stepWidth(1)
@@ -978,5 +978,13 @@ describe('another account in the same window (#2344)', () => {
     expect(modes.hardBreaks).toBe(true)
     expect(modes.silent).toBe(true)
     done()
+  })
+})
+describe('the line width', () => {
+  test('a device that kept the former default gets the wider one, and a width chosen by hand stays (#2626)', async () => {
+    localStorage.setItem('orden:modes', JSON.stringify({ width: 42 }))
+    expect((await restarted()).width).toBe(48)
+    localStorage.setItem('orden:modes', JSON.stringify({ width: 50 }))
+    expect((await restarted()).width).toBe(50)
   })
 })

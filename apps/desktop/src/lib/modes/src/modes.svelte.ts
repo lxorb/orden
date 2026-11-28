@@ -79,7 +79,8 @@ const ROLLBACK_STEPS: readonly number[] = [1, 7, 30, 90, 180, 365]
 export function rollbackSteps(keep: number): number[] {
   return ROLLBACK_STEPS.filter((one) => one <= keep)
 }
-export const WIDTHS = [32, 38, 42, 50, 60, 80] as const
+export const WIDTHS = [32, 38, 42, 48, 50, 60, 80] as const
+const FORMER_WIDTH = 42
 export const LINE_HEIGHTS = [1.5, 1.62, 1.72, 1.85, 2] as const
 export const FRAMES = ['orden', 'system'] as const
 export type Frame = (typeof FRAMES)[number]
@@ -160,7 +161,7 @@ export const DEFAULTS = {
   strict: false,
   equationNumbers: false,
   zoom: 1,
-  width: 42,
+  width: 48,
   lineHeight: 1.72,
   spellcheck: true,
   spellLanguages: [] as string[],
@@ -265,7 +266,7 @@ class Modes {
       }
       if (saved.reading === true) this.readOnly = true
       this.zoom = measure(saved.zoom, DEFAULTS.zoom)
-      this.width = measure(saved.width, DEFAULTS.width)
+      this.width = saved.width === FORMER_WIDTH ? DEFAULTS.width : measure(saved.width, DEFAULTS.width)
       this.lineHeight = measure(saved.lineHeight, DEFAULTS.lineHeight)
       this.spellLanguages =
         stringList(saved.spellLanguages) ??
