@@ -85,7 +85,7 @@ describe('what each thing is', () => {
 describe('what the note is called', () => {
   test('the subject, which is the title of the page a link came from', () => {
     expect(sharedTitle(arrived({ subject: 'Costs: Q1/Q2', items: [item({ text: 'https://x.test/a' })] }))).toBe(
-      'Costs Q1 Q2',
+      'Costs: Q1 Q2',
     )
   })
   test('the first line of the words, when there is no subject', () => {
@@ -102,7 +102,7 @@ describe('a share as a task', () => {
   test('its title, linked to where it came from', () => {
     expect(
       sharedTask(arrived({ subject: 'Read: the plan [draft]', items: [item({ text: 'https://x.test/a' })] })),
-    ).toBe('[Read the plan draft](https://x.test/a)')
+    ).toBe('[Read: the plan draft](https://x.test/a)')
   })
   test('its first line, where it came from nowhere', () => {
     expect(sharedTask(arrived({ items: [item({ text: 'Call the plumber\nabout the sink' })] }))).toBe(

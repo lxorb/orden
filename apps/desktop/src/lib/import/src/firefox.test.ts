@@ -24,7 +24,7 @@ describe("Firefox's tabs and bookmarks as Orden's", () => {
       'Bookmarks',
     ])
     expect(space?.bookmarks).toEqual(['Mail.url'])
-    expect(space?.order.Docs).toEqual(['The guide.url', 'API reference.url'])
+    expect(space?.order.Docs).toEqual(['The guide.url', 'API: reference.url'])
     expect(space?.order['Tab group']).toEqual(['Later.url'])
   })
   test('keeps a saved group in Saved groups', () => {

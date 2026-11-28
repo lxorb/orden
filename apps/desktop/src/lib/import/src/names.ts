@@ -1,6 +1,6 @@
 import { encodeTarget, wikilinkCannotName } from '@orden/markdown/links'
 import { freePath, withoutForbidden } from '@orden/markdown/paths'
-import { isReserved } from '../../platform/src/api'
+import { ordenName } from '@orden/markdown/disk-names'
 
 const LONGEST = 96
 const NOTION_ID = /[ -][0-9a-f]{32}$/i
@@ -23,28 +23,21 @@ export function isJunk(path: string): boolean {
 export function safeName(title: string): string {
   const one = withoutForbidden(title.replace(/\s+/g, ' '))
     .replace(/\s+/g, ' ')
-    .replace(/[. ]+$/, '')
     .trim()
-    .replace(/^\.+ *(?=.)/, '_')
     .replace(/^\.+$/, '')
+    .replace(/^\.+ *(?=.)/, '_')
   const points = Array.from(one)
   const short = points.length > LONGEST ? points.slice(0, LONGEST).join('').trimEnd() : one
-  if (!short) return 'Untitled'
-  return undeviced(short)
+  return short || 'Untitled'
 }
-export function keptName(name: string, extension = ''): string {
+export function keptName(given: string, extension = ''): string {
+  const name = ordenName(given)
   const own = extension ? (/[. ]*$/.exec(name)?.[0] ?? '') : ''
   const lead = /^ */.exec(name)?.[0] ?? ''
   const freed = withoutForbidden(name.slice(lead.length, name.length - own.length))
   const rest = `${lead}${freed.trimStart()}`
-  const one = extension ? `${rest.trimEnd()}${own}` : rest.replace(/[. ]+$/, '')
-  if (!one.trim()) return 'Untitled'
-  return undeviced(one)
-}
-function undeviced(name: string): string {
-  const at = name.indexOf('.')
-  const first = at < 0 ? name : name.slice(0, at)
-  return isReserved(first) ? `${first}-${name.slice(first.length)}` : name
+  const one = extension ? `${rest.trimEnd()}${own}` : rest.trimEnd()
+  return one.trim() ? one : 'Untitled'
 }
 export function withoutNotionId(name: string): string {
   if (NOTION_ID.test(name)) return name.replace(NOTION_ID, '')

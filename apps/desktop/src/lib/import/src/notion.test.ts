@@ -94,8 +94,8 @@ describe('a Notion export', () => {
   })
   test('a database with no pages at all still has every row', async () => {
     const plan = await readNotion([file(`Tasks ${TASKS}_all.csv`, 'Name,Note\n"A | B","one\ntwo"\n,Empty\n')])
-    expect(pathsOf(plan)).toEqual(['Tasks.md', 'Tasks/A B.md', 'Tasks/Untitled.md'])
-    expect(noteAt(plan, 'Tasks/A B.md')).toContain('note: one two')
+    expect(pathsOf(plan)).toEqual(['Tasks.md', 'Tasks/A | B.md', 'Tasks/Untitled.md'])
+    expect(noteAt(plan, 'Tasks/A | B.md')).toContain('note: one two')
   })
   test('a CSV attached to a page is the file it was, not a database', async () => {
     const plan = await readNotion([

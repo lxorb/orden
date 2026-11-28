@@ -32,7 +32,8 @@ describe('a Logseq graph', () => {
     const note = text?.kind === 'note' ? text.text : ''
     expect(note.match(/^---$/gm)).toHaveLength(2)
     expect(note.startsWith('---\ntags: x\n')).toBe(true)
-    expect(note).toMatch(/^aliases:/m)
+    expect(note).not.toMatch(/^aliases:/m)
+    expect(plan.files.find((one) => one.kind === 'note')?.path).toBe('What?.md')
     expect(note).toContain('- words')
   })
   test('a page dated twice keeps both, each under a key of its own', async () => {
@@ -107,7 +108,7 @@ describe('a Logseq graph', () => {
   })
   test('a name that ends in a slash is named by what came before it', async () => {
     const plan = await readLogseq([file('pages/Tweet___Ten tips...___.md', '- Words\n')])
-    expect(plan.files[0]?.path).toBe('Tweet/Ten tips.md')
+    expect(plan.files[0]?.path).toBe('Tweet/Ten tips....md')
   })
   test('properties are read from a file written with Windows line endings', async () => {
     const plan = await readLogseq([
@@ -155,12 +156,12 @@ describe('a Logseq graph', () => {
     expect(plan.files.map((one) => one.path)).toContain('Journals/2026-09-11.md')
     expect(noteAt(plan, 'A.md')).toContain('See [[2026-09-11]]')
   })
-  test('a page answers to its aliases, and to the name its file could not hold', async () => {
+  test('a page answers to its aliases, and keeps the name its file could not hold as its own name', async () => {
     const plan = await readLogseq([
       file('pages/New to Logseq%3F.md', '- Start here\n'),
       file('pages/config edn file.md', 'title:: config.edn\nalias:: settings, [[the config]]\n\n- Words\n'),
     ])
-    expect(noteAt(plan, 'New to Logseq.md')).toContain('aliases: [New to Logseq?]')
+    expect(noteAt(plan, 'New to Logseq?.md')).not.toContain('aliases')
     expect(noteAt(plan, 'config edn file.md')).toContain('aliases: [config.edn, settings, the config]')
   })
   test('embeds show what they embedded, and a reference with words keeps the words', async () => {

@@ -682,7 +682,11 @@ test('an import into a space that is not the one open has a link by name reach t
 describe('a note whose first heading is its name', () => {
   test('lands without it, since its title is its name, and any other heading stays', async () => {
     await applyImport(
-      planOf([note('Plan.md', '# Plan\n\nWords\n'), note('What Now.md', '# What? Now\n'), note('Else.md', '# Other\n')]),
+      planOf([
+        note('Plan.md', '# Plan\n\nWords\n'),
+        note('What Now.md', '# What? Now\n'),
+        note('Else.md', '# Other\n'),
+      ]),
       { root: '/Space', folder: '' },
     )
     expect(said.get('/Space/Plan.md')).toBe('Words\n')
@@ -710,7 +714,10 @@ describe('the times a note was written', () => {
   test('that cannot be kept leave the note written all the same', async () => {
     timeless = '/Space/Old.md'
     const times = { modified: 1_600_000_000_000 }
-    const landed = await applyImport(planOf([{ ...note('Old.md', 'Old words'), times }]), { root: '/Space', folder: '' })
+    const landed = await applyImport(planOf([{ ...note('Old.md', 'Old words'), times }]), {
+      root: '/Space',
+      folder: '',
+    })
     expect(landed.paths).toEqual(['/Space/Old.md'])
     expect(said.get('/Space/Old.md')).toBe('Old words')
   })

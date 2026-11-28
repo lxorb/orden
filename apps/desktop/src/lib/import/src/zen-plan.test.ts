@@ -23,7 +23,7 @@ describe("Zen's spaces as Orden's", () => {
     const [, work, reading] = spaces()
     expect(work?.files.map((one) => one.path)).toEqual([
       'Docs/The guide.url',
-      'Docs/API/API reference.url',
+      'Docs/API/API: reference.url',
       'Docs/Left.url',
       'Docs/Right.url',
       'Board.url',
@@ -33,7 +33,7 @@ describe("Zen's spaces as Orden's", () => {
     expect(work?.order).toEqual({
       '': ['Docs', 'Board.url', 'b - Search.url', 'Later.md'],
       Docs: ['The guide.url', 'API', 'Left.url', 'Right.url'],
-      'Docs/API': ['API reference.url'],
+      'Docs/API': ['API: reference.url'],
     })
     expect(work?.folderIcons).toEqual({ Docs: 'book' })
     expect(reading?.files).toEqual([])

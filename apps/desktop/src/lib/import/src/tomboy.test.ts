@@ -153,15 +153,16 @@ describe('links between Tomboy notes', () => {
       file('a.note', note('Plans: 2026', 'Words')),
       file('b.note', note('Index', 'See <link:internal>plans: 2026</link:internal>')),
     ])
-    expect(noteAt(plan, 'Index.md')).toContain('See [[Plans 2026|plans: 2026]]')
+    expect(noteAt(plan, 'Index.md')).toContain('See [[Plans: 2026|plans: 2026]]')
   })
-  test('name the folder too where two notebooks hold a note of that name', async () => {
+  test('reach a note whose title differs from another only by a dot, by its own name', async () => {
     const plan = await readTomboy([
       file('a.note', note('Plan', 'x', '<tags><tag>system:notebook:Work</tag></tags>')),
       file('b.note', note('Plan.', 'y', '<tags><tag>system:notebook:Home</tag></tags>')),
       file('c.note', note('Index', '<link:internal>Plan.</link:internal>')),
     ])
-    expect(noteAt(plan, 'Index.md')).toContain('[[Home/Plan|Plan.]]')
+    expect(noteAt(plan, 'Index.md')).toContain('[[Plan.]]')
+    expect(plan.files.map((one) => one.path)).toEqual(expect.arrayContaining(['Work/Plan.md', 'Home/Plan..md']))
   })
   test('keep their words when Tomboy marked them up inside the link', async () => {
     const plan = await readTomboy([

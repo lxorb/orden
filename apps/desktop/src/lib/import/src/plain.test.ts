@@ -55,13 +55,13 @@ describe('a folder of markdown', () => {
     ])
     expect(plan.files).toHaveLength(1)
   })
-  test('a name no file may have is argued with, one folder at a time', async () => {
+  test('a name a disk on Windows could not hold is kept, folders too', async () => {
     const plan = await readPlain([file('Plans: 2026/What? Why.md', '# x')])
-    expect(plan.files[0]?.path).toBe('Plans 2026/What Why.md')
+    expect(plan.files[0]?.path).toBe('Plans: 2026/What? Why.md')
   })
-  test('two notes that would land on one name are stepped apart', async () => {
+  test('two notes that differ only in a character a disk minds stay two names', async () => {
     const plan = await readPlain([file('A: b.md', '# one'), file('A? b.md', '# two')])
-    expect(plan.files.map((one) => one.path)).toEqual(['A b.md', 'A b 2.md'])
+    expect(plan.files.map((one) => one.path)).toEqual(['A: b.md', 'A? b.md'])
   })
   test("a note saved in Windows' own code page arrives with its accents", async () => {
     const bytes = Uint8Array.of(0x43, 0x61, 0x66, 0xe9)

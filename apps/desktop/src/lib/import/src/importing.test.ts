@@ -38,8 +38,8 @@ describe('the folder an import makes for itself', () => {
   test('is the app it came out of when several files were picked', () => {
     expect(folderNameFor([picked('Work.enex'), picked('Home.enex')], 'evernote')).toBe('Evernote')
   })
-  test('is a name a file may have, whatever the export called itself', () => {
-    expect(folderNameFor([picked('Plans: 2026.zip')], 'markdown')).toBe('Plans 2026')
+  test('is what the export called itself, all but a separator kept', () => {
+    expect(folderNameFor([picked('Plans: 2026.zip')], 'markdown')).toBe('Plans: 2026')
   })
 })
 describe('a folder picked whole', () => {

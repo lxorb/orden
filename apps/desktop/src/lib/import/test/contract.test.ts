@@ -38,9 +38,9 @@ describe('what was picked', () => {
   })
 })
 describe('names', () => {
-  test('a note is titled by its first heading and named without forbidden characters', () => {
+  test('a note is titled by its first heading and named by it, all but a separator kept', () => {
     expect(titleFrom('\n# Plan\nmore')).toBe('Plan')
-    expect(safeName('a/b: c?')).not.toMatch(/[/:?]/)
+    expect(safeName('a/b: c?')).toBe('a b: c?')
   })
   test('an import folder is named after what was picked, or the app an export came out of', () => {
     expect(folderNameFor([picked('Travel.enex', '')], 'evernote')).toBe('Travel')

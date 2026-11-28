@@ -130,7 +130,7 @@ describe('what a spreadsheet holds that a database does not', () => {
   })
   test('a title the name could not hold is kept as a property', () => {
     const note = rowNote(['URL', 'Status'], { URL: 'https://site.example/a?b', Status: 'Done' })
-    expect(note.name).toBe('https site.example a b')
+    expect(note.name).toBe('https: site.example a?b')
     expect(note.text).toContain('url: https://site.example/a?b')
     expect(rowNote(['Name'], { Name: 'Plan' }).text).not.toContain('name:')
   })

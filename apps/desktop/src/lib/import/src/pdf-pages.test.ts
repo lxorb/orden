@@ -15,9 +15,9 @@ describe('papers', () => {
     expect(plan.files).toEqual([{ kind: 'file', path: 'Lecture 4.pdf', bytes: expect.any(Uint8Array), pages: true }])
     expect(plan.lost).toEqual([])
   })
-  test('a name no file may have on Windows is argued with', async () => {
+  test('a name a disk on Windows could not hold is kept, since a space keeps papers by name', async () => {
     const plan = await readPdfPages([file('Q&A: week 1?.pdf', '%PDF'), file('CON.pdf', '%PDF')])
-    expect(plan.files.map((one) => one.path)).toEqual(['Q&A week 1.pdf', 'CON-.pdf'])
+    expect(plan.files.map((one) => one.path)).toEqual(['Q&A: week 1?.pdf', 'CON.pdf'])
   })
   test('two papers of one name, out of two folders, are two papers', async () => {
     const plan = await readPdfPages([file('a/Notes.pdf', '%PDF'), file('b/notes.pdf', '%PDF')])

@@ -492,7 +492,7 @@ describe('the links in a vault', () => {
         file('Notes/Q?.md', '# Q'),
       ),
     ).resolves.toBe(
-      'The answer: ![why][w], and [the note][n].\n\n[w]: Why.png\n[n]: Q.md "The question"\n[^1]: Why%3F.png\n',
+      'The answer: ![why][w], and [the note][n].\n\n[w]: Why%3F.png\n[n]: Q%3F.md "The question"\n[^1]: Why%3F.png\n',
     )
   })
   test('written as a reference are pointed at a file found by its name', async () => {
@@ -503,7 +503,7 @@ describe('the links in a vault', () => {
   test('escaped with a backslash are words, and only the real link beside them changes', async () => {
     await expect(
       noteFrom('Help.md', file('Help.md', 'Type \\[[Why?]] to link to it, or [[Why?]].\n'), file('Why?.md', '# Why')),
-    ).resolves.toBe('Type \\[[Why?]] to link to it, or [[Why]].\n')
+    ).resolves.toBe('Type \\[[Why?]] to link to it, or [[Why?]].\n')
   })
   test('escaped with a backslash stay words when the Links setting writes markdown', async () => {
     setLinkWriting('shortest')
@@ -765,17 +765,17 @@ describe('the files in a vault', () => {
       'Meeting  notes.md',
     ])
   })
-  test('arrive when a name starts like a device’s, with the links following it', async () => {
+  test('arrive under their own name when it starts like a device’s, and their links stay', async () => {
     const plan = await readAs('obsidian', [
       file('.obsidian/app.json', '{}'),
       file('Home.md', 'See [[Con. Law]].\n'),
       file('Con. Law.md', 'Marbury v. Madison.'),
     ])
-    expect(plan.files.map((one) => one.path)).toEqual(['.obsidian/app.json', 'Home.md', 'Con-. Law.md'])
+    expect(plan.files.map((one) => one.path)).toEqual(['.obsidian/app.json', 'Home.md', 'Con. Law.md'])
     const home = plan.files.find((one) => one.path === 'Home.md')
-    expect(home?.kind === 'note' && home.text).toBe('See [[Con-. Law]].\n')
+    expect(home?.kind === 'note' && home.text).toBe('See [[Con. Law]].\n')
   })
-  test('renamed for Windows are still what a canvas card shows', async () => {
+  test('whose names a disk on Windows could not hold keep them, and a canvas card still shows them', async () => {
     const board = '{\n  "nodes": [{ "id": "a", "type": "file", "file": "Questions/Why?.md" }],\n  "edges": []\n}'
     const plan = await readAs('obsidian', [
       file('.obsidian/app.json', '{}'),
@@ -783,10 +783,10 @@ describe('the files in a vault', () => {
       file('Questions/Board.canvas', board),
     ])
     const canvas = plan.files.find((one) => one.path === 'Questions/Board.canvas')
-    expect(plan.files.map((one) => one.path)).toContain('Questions/Why.md')
-    expect(canvas?.kind === 'file' && new TextDecoder().decode(canvas.bytes)).toBe(board.replace('Why?.md', 'Why.md'))
+    expect(plan.files.map((one) => one.path)).toContain('Questions/Why?.md')
+    expect(canvas?.kind === 'file' && new TextDecoder().decode(canvas.bytes)).toBe(board)
   })
-  test('renamed for Windows are still the picture behind a canvas group', async () => {
+  test('whose names a disk on Windows could not hold are still the picture behind a canvas group', async () => {
     const board =
       '{\n  "nodes": [{ "id": "g", "type": "group", "label": "Mood", "background": "Attachments/Why?.png" }],\n  "edges": []\n}'
     const plan = await readAs('obsidian', [
@@ -795,10 +795,10 @@ describe('the files in a vault', () => {
       file('Board.canvas', board),
     ])
     const canvas = plan.files.find((one) => one.path === 'Board.canvas')
-    expect(plan.files.map((one) => one.path)).toContain('Attachments/Why.png')
-    expect(canvas?.kind === 'file' && new TextDecoder().decode(canvas.bytes)).toBe(board.replace('Why?.png', 'Why.png'))
+    expect(plan.files.map((one) => one.path)).toContain('Attachments/Why?.png')
+    expect(canvas?.kind === 'file' && new TextDecoder().decode(canvas.bytes)).toBe(board)
   })
-  test('keep their links when a rename for Windows gives one a namesake', async () => {
+  test('keep their names and links when one differs from another only by a question mark', async () => {
     const plan = await readAs('obsidian', [
       file('.obsidian/app.json', '{}'),
       file('Home.md', 'Read [[Why?]] first, then [[Why]].\n'),
@@ -806,7 +806,35 @@ describe('the files in a vault', () => {
       file('Archive/Why.md', 'the old one'),
     ])
     const home = plan.files.find((one) => one.path === 'Home.md')
-    expect(home?.kind === 'note' && home.text).toBe('Read [[Notes/Why]] first, then [[Archive/Why]].\n')
+    expect(plan.files.map((one) => one.path)).toEqual(expect.arrayContaining(['Notes/Why?.md', 'Archive/Why.md']))
+    expect(home?.kind === 'note' && home.text).toBe('Read [[Why?]] first, then [[Why]].\n')
+  })
+  test('with a question mark or a colon in a name keep both the name and every link to it (#2615)', async () => {
+    const plan = await readAs('obsidian', [
+      file('.obsidian/app.json', '{}'),
+      file('Home.md', 'See [[What? Now]], [[Plain: one|the plain one]] and ![[Why?.png]].\n'),
+      file('Q1: costs/What? Now.md', 'asked'),
+      file('Plain: one.md', 'plain'),
+      file('Why?.png', 'png'),
+    ])
+    expect(plan.files.map((one) => one.path)).toEqual(
+      expect.arrayContaining(['Q1: costs/What? Now.md', 'Plain: one.md', 'Why?.png']),
+    )
+    const home = plan.files.find((one) => one.path === 'Home.md')
+    expect(home?.kind === 'note' && home.text).toBe(
+      'See [[What? Now]], [[Plain: one|the plain one]] and ![[Why?.png]].\n',
+    )
+  })
+  test('that Orden wrote out for a disk come back under the names they had (#2615)', async () => {
+    const plan = await readAs('obsidian', [
+      file('.obsidian/app.json', '{}'),
+      file('Home.md', 'See [[What? Now]].\n'),
+      file('Q1： costs/What？ Now.md', 'asked'),
+      file('ＣON.md', 'device'),
+    ])
+    expect(plan.files.map((one) => one.path)).toEqual(expect.arrayContaining(['Q1: costs/What? Now.md', 'CON.md']))
+    const home = plan.files.find((one) => one.path === 'Home.md')
+    expect(home?.kind === 'note' && home.text).toBe('See [[What? Now]].\n')
   })
   test('whose name opens with a quote, kept in a folder, are still reached by their links', async () => {
     const plan = await readAs('obsidian', [
@@ -815,11 +843,11 @@ describe('the files in a vault', () => {
       file('Quotes/Index.md', 'See [["Ship it"]]\n'),
     ])
     const paths = plan.files.map((one) => one.path)
-    expect(paths).toContain('Quotes/Ship it.md')
+    expect(paths).toContain('Quotes/"Ship it".md')
     const index = plan.files.find((one) => one.path === 'Quotes/Index.md')
-    expect(index?.kind === 'note' && index.text).toBe('See [[Ship it]]\n')
+    expect(index?.kind === 'note' && index.text).toBe('See [["Ship it"]]\n')
   })
-  test('keep a name that needs no change when another is renamed onto it', async () => {
+  test('keep both names when one holds a star', async () => {
     const plan = await readAs('obsidian', [
       file('.obsidian/app.json', '{}'),
       file('Why*.png', 'star picture'),
@@ -831,9 +859,9 @@ describe('the files in a vault', () => {
       return found?.kind === 'file' ? new TextDecoder().decode(found.bytes) : null
     }
     expect(bytesAt('Why.png')).toBe('plain picture')
-    expect(bytesAt('Why 2.png')).toBe('star picture')
+    expect(bytesAt('Why*.png')).toBe('star picture')
     const note = plan.files.find((one) => one.path === 'Note.md')
-    expect(note?.kind === 'note' && note.text).toBe('![[Why.png]] and ![[Why 2.png]]\n')
+    expect(note?.kind === 'note' && note.text).toBe('![[Why.png]] and ![[Why*.png]]\n')
   })
   test('arrive both when one is named with a space in front to sort first', async () => {
     const plan = await readAs('obsidian', [
@@ -870,7 +898,7 @@ describe('the files in a vault', () => {
       file(`Pics/${'R\u00e9ponse'.normalize('NFD')}?.png`, 'png'),
       file('Notes/Quiz.md', '![[R\u00e9ponse?.png]]\n'),
     )
-    expect(renamed.normalize('NFC')).toBe('![[R\u00e9ponse.png]]\n')
+    expect(renamed.normalize('NFC')).toBe('![[R\u00e9ponse?.png]]\n')
   })
   test('keep a saved web page as the page, not a note made of it', async () => {
     const page = '<html><body><p style="color:red">Hi</p></body></html>'

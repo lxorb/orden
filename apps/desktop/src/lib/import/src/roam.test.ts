@@ -144,9 +144,9 @@ describe('a Roam export, block by block', () => {
     const plan = await readRoam([file('graph.json', JSON.stringify([{ title: 'roam/css' }]))])
     expect(plan.files.map((one) => one.path)).toEqual(['roam/css.md'])
   })
-  test('a title a file name cannot hold answers to it as an alias', async () => {
+  test('a title a disk could not hold is the name as it is, with no alias needed', async () => {
     const plan = await readRoam([file('graph.json', JSON.stringify([{ title: 'Why? Because' }]))])
-    expect(noteAt(plan, 'Why Because.md')).toContain('aliases: [Why? Because]')
+    expect(noteAt(plan, 'Why? Because.md')).not.toContain('aliases')
   })
   test('a heading is set apart from the list above it, and what is under it follows it', async () => {
     const text = await page([

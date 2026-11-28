@@ -2,13 +2,15 @@ import { describe, expect, test } from 'vitest'
 import { hasNotionId, keptName, Names, safeName, titleFrom, withoutNotionId } from './names'
 
 describe('a title as a file name', () => {
-  test('loses what no file may be called, keeping the words', () => {
-    expect(safeName('Plans: 2026')).toBe('Plans 2026')
+  test('keeps every character a title holds but a separator, since a space keeps notes by name', () => {
+    expect(safeName('Plans: 2026')).toBe('Plans: 2026')
     expect(safeName('9/11 notes')).toBe('9 11 notes')
-    expect(safeName('What? Why!')).toBe('What Why!')
+    expect(safeName('a\\b')).toBe('a b')
+    expect(safeName('What? Why!')).toBe('What? Why!')
+    expect(safeName('<Draft> "one" | *two*')).toBe('<Draft> "one" | *two*')
   })
-  test('loses a dot or a space at the end, which Windows drops anyway', () => {
-    expect(safeName('Plans.')).toBe('Plans')
+  test('keeps a dot at the end, and loses a space there', () => {
+    expect(safeName('Plans.')).toBe('Plans.')
     expect(safeName('Plans ')).toBe('Plans')
   })
   test('loses a dot at the start, which hides a file from every list and from sync', () => {
@@ -22,31 +24,24 @@ describe('a title as a file name', () => {
     expect(safeName('')).toBe('Untitled')
     expect(safeName('///')).toBe('Untitled')
   })
-  test('steps around the names MS-DOS took', () => {
-    expect(safeName('con')).toBe('con-')
-    expect(safeName('LPT1')).toBe('LPT1-')
-    expect(safeName('LPT²')).toBe('LPT²-')
-    expect(safeName('CONIN$')).toBe('CONIN$-')
-    expect(safeName('console')).toBe('console')
+  test('keeps the names MS-DOS took, which only a disk minds', () => {
+    expect(safeName('con')).toBe('con')
+    expect(safeName('LPT1')).toBe('LPT1')
+    expect(safeName('Con. Law')).toBe('Con. Law')
+    expect(keptName('aux.config')).toBe('aux.config')
   })
-  test('steps around them in front of the first dot too, which is where Windows looks', () => {
-    expect(safeName('Con. Law')).toBe('Con-. Law')
-    expect(keptName('Aux. verbs')).toBe('Aux-. verbs')
-    expect(keptName('aux.config')).toBe('aux-.config')
-    expect(keptName('Cons. Law')).toBe('Cons. Law')
-  })
-  test('kept from disk keeps a dot or a space before its extension, which Windows keeps', () => {
+  test('kept from disk keeps a dot or a space before its extension', () => {
     expect(keptName('Wait for it...', '.md')).toBe('Wait for it...')
     expect(keptName('Draft ', '.md')).toBe('Draft ')
-    expect(keptName('Why?', '.md')).toBe('Why')
-    expect(keptName('Drafts.')).toBe('Drafts')
+    expect(keptName('Why?', '.md')).toBe('Why?')
   })
-  test('kept from disk loses a forbidden character at its start, keeping a space it opened with', () => {
-    expect(keptName('"Ship it"', '.md')).toBe('Ship it')
-    expect(keptName('<Draft>', '.md')).toBe('Draft')
-    expect(keptName('*Inbox', '.md')).toBe('Inbox')
+  test('kept from disk turns the look-alikes Orden wrote for a disk back into what they stand for', () => {
+    expect(keptName('What？ Now', '.md')).toBe('What? Now')
+    expect(keptName('Q1： costs')).toBe('Q1: costs')
+    expect(keptName('ＣON', '.md')).toBe('CON')
+    expect(keptName('Drafts．')).toBe('Drafts.')
+    expect(keptName('"Ship it"', '.md')).toBe('"Ship it"')
     expect(keptName(' Inbox', '.md')).toBe(' Inbox')
-    expect(keptName(' ?Inbox', '.md')).toBe(' Inbox')
   })
   test('is short enough to leave room for the folders above it', () => {
     expect(safeName('a'.repeat(300))).toHaveLength(96)

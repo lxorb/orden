@@ -41,9 +41,9 @@ test('a name that grew a run of numbers: is the name it grew from (#1630); leave
   expect(unstacked('Plan 3 2.md')).toBe('Plan 3 2.md')
   expect(unstacked('2 2.md')).toBe('2 2.md')
 })
-test('what a file may not hold: becomes a space, so the name is still a name; takes the control characters a pasted title carries; leaves everything a file may hold', () => {
-  expect(withoutForbidden('Plans: 2026')).toBe('Plans  2026')
-  expect(withoutForbidden('a/b\\c:d*e?f"g<h>i|j')).toBe('a b c d e f g h i j')
+test('what a name may not hold: a separator becomes a space, so the name is still a name; takes the control characters a pasted title carries; leaves everything else', () => {
+  expect(withoutForbidden('Plans: 2026')).toBe('Plans: 2026')
+  expect(withoutForbidden('a/b\\c:d*e?f"g<h>i|j')).toBe('a b c:d*e?f"g<h>i|j')
   expect(withoutForbidden('one\ntwo\tthree ')).toBe('one two three ')
   expect(withoutForbidden("Plans & more (2026) - Emil's")).toBe("Plans & more (2026) - Emil's")
 })

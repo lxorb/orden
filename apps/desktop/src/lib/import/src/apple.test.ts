@@ -129,7 +129,7 @@ describe("Apple Notes off the Mac's own database", () => {
       ],
     })
     const note = noteAt(plan, 'Links.md')
-    expect(note).toContain('[Re: lunch #2](Re%20lunch%20%232.md)')
+    expect(note).toContain('[Re: lunch #2](Re%3A%20lunch%20%232.md)')
   })
   test('says what Notes keeps to itself, with the counts', async () => {
     const said = (await planFor(read())).lost

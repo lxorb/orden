@@ -1,4 +1,4 @@
-const FORBIDDEN = /[\\/:*?"<>|]|\p{Cc}/gu
+const FORBIDDEN = /[\\/]|\p{Cc}/gu
 export const withoutForbidden = (name: string): string => name.replace(FORBIDDEN, ' ')
 export function numbered(path: string, counter: number): string {
   if (counter <= 1) return path
