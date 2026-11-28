@@ -1,3 +1,5 @@
+import Bot from 'lucide/dist/esm/icons/bot.mjs'
+import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
 import { workspaceView } from '@orden/contracts'
 import { busy } from '../../../ui-kit/src/api'
 import type { IconNode } from 'lucide'
@@ -29,10 +31,11 @@ export function protectEntries(path: string | null | undefined): ProtectRow[] {
   const lock: ProtectRow[] =
     locks.length && !unlocks.shut(locks)
       ? [
-          { id: 'lock', label: 'Lock', run: () => unlocks.close(locks) },
+          { id: 'lock', label: 'Lock', icon: LOCK_MARK, run: () => unlocks.close(locks) },
           {
             id: 'agents',
             label: 'Let agents read',
+            icon: Bot,
             checked: agents,
             run: () => unlocks.letAgents(locks, !agents),
           },
@@ -45,6 +48,7 @@ export function protectEntries(path: string | null | undefined): ProtectRow[] {
       {
         id: 'unprotect',
         label: 'Remove protection',
+        icon: LockOpen,
         run: () => void unlocking().then((one) => one.unprotect(root, path), failed),
       },
     ]
@@ -54,6 +58,7 @@ export function protectEntries(path: string | null | undefined): ProtectRow[] {
     {
       id: 'protect',
       label: samePath(root, path) ? 'Protect space' : 'Protect',
+      icon: LOCK_MARK,
       run: () => void unlocking().then((one) => one.protect(root, path), failed),
     },
   ]

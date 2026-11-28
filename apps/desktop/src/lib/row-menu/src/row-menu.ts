@@ -1,3 +1,12 @@
+import Archive from 'lucide/dist/esm/icons/archive.mjs'
+import Copy from 'lucide/dist/esm/icons/copy.mjs'
+import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
+import Files from 'lucide/dist/esm/icons/files.mjs'
+import FolderInput from 'lucide/dist/esm/icons/folder-input.mjs'
+import GitCompare from 'lucide/dist/esm/icons/git-compare.mjs'
+import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
+import Wallpaper from 'lucide/dist/esm/icons/wallpaper.mjs'
 import { type Entry, portOf } from '@orden/contracts'
 import { foreignCopy } from '@orden/sync-core'
 import { isChatTarget } from '@orden/markdown/links'
@@ -25,13 +34,14 @@ export function rowMenu(entry: Entry): MenuEntry[] {
       ? [
           {
             label: 'New note inside',
+            icon: FilePlus,
             run: () => void workspace.createInside(entry.path),
             more: () => Promise.resolve(newFileRows(entry.path)),
           },
         ]
       : []),
     DIVIDER,
-    { label: 'Rename', run: () => workspace.startRenaming(entry.path) },
+    { label: 'Rename', icon: Pencil, run: () => workspace.startRenaming(entry.path) },
     ...moveEntry(entry),
     ...iconEntries(marked.path, entry.is_dir && !own),
     ...coverEntries(marked.path),
@@ -43,11 +53,12 @@ export function rowMenu(entry: Entry): MenuEntry[] {
     ...shareEntry(marked.path),
     {
       label: 'Duplicate',
+      icon: Copy,
       hint: shortcuts.hint('tree.duplicate'),
       run: () => void workspace.duplicate(entry.path),
     },
     DIVIDER,
-    { label: 'Delete', danger: true, run: () => void removeRow(entry, marked, inside) },
+    { label: 'Delete', icon: Trash, danger: true, run: () => void removeRow(entry, marked, inside) },
   ]
 }
 function readOnlyMenu(entry: Entry, marked: Entry): MenuEntry[] {
@@ -65,6 +76,7 @@ function wallpaperEntry(entry: Entry): MenuEntry[] {
   return [
     {
       label: 'Use as wallpaper',
+      icon: Wallpaper,
       run: () => void import('../../theme-looks/src/api').then(({ wallpaper }) => wallpaper.takeFrom(entry.path)),
     },
   ]
@@ -73,17 +85,18 @@ function selectionMenu(entry: Entry): MenuEntry[] | null {
   if (!workspace.isSelected(entry.path) || workspace.selection.length < 2) return null
   const paths = [...workspace.selection]
   if (!paths.every((path) => canWriteAt(path))) {
-    return [{ label: 'Open all', run: () => void openAll(paths) }]
+    return [{ label: 'Open all', icon: Files, run: () => void openAll(paths) }]
   }
   const count = workspace.deletable(paths).length
   return [
-    { label: 'Open all', run: () => void openAll(paths) },
+    { label: 'Open all', icon: Files, run: () => void openAll(paths) },
     DIVIDER,
-    ...(viewport.touch ? [{ label: 'Move', run: () => void moveAllTo(paths) }] : []),
+    ...(viewport.touch ? [{ label: 'Move', icon: FolderInput, run: () => void moveAllTo(paths) }] : []),
     ...archiveAll(paths),
     DIVIDER,
     {
       label: count === 1 ? 'Delete 1 item' : `Delete ${count} items`,
+      icon: Trash,
       danger: true,
       disabled: count === 0,
       run: () => void removeAsking(paths),
@@ -94,7 +107,7 @@ function compareEntry(entry: Entry): MenuEntry[] {
   const copy = entry.is_dir ? null : foreignCopy(entry.name)
   const original = copy && entryAt(workspace.tree, joinPath(folderOf(entry.path), copy.original))
   if (!original || original.is_dir) return []
-  return [{ label: 'Compare with original', run: () => void compare(original.path, entry.path) }]
+  return [{ label: 'Compare with original', icon: GitCompare, run: () => void compare(original.path, entry.path) }]
 }
 async function compare(original: string, copy: string) {
   await workspace.openRow(original)
@@ -110,7 +123,7 @@ function archiveAll(paths: readonly string[]): MenuEntry[] {
   const [first] = paths
   const archiving = portOf('archive')
   if (first === undefined || !archiving.ok || !archiveEntry(first).length) return []
-  return [{ label: 'Archive', run: () => void archiving.value.archive(paths) }]
+  return [{ label: 'Archive', icon: Archive, run: () => void archiving.value.archive(paths) }]
 }
 const targetsFor = (moving: string | null) =>
   moveTargets({
@@ -122,7 +135,7 @@ const targetsFor = (moving: string | null) =>
 function moveEntry(entry: Entry): MenuEntry[] {
   if (!viewport.touch) return []
   const targets = targetsFor(entry.path).filter((target) => canWriteAt(target.id))
-  return targets.length ? [{ label: 'Move', run: () => void moveInto([entry.path], targets) }] : []
+  return targets.length ? [{ label: 'Move', icon: FolderInput, run: () => void moveInto([entry.path], targets) }] : []
 }
 function moveAllTo(paths: readonly string[]) {
   const each = paths.map((path) => new Set(targetsFor(path).map((target) => target.id)))
