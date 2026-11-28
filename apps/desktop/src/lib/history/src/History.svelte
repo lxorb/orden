@@ -225,7 +225,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    background: var(--content-ground, var(--bg));
+    background: var(--bg);
     border-radius: var(--left-edge, var(--card-radius)) var(--right-edge, var(--card-radius)) 0 0;
     box-shadow:
       var(--card-shadow),
