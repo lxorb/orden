@@ -1,4 +1,4 @@
-import { localDate } from '../../platform/src/api'
+import { localDate, midnightOf } from '../../platform/src/api'
 import type { Update } from './api'
 
 export function doing(update: Update): string {
@@ -33,9 +33,8 @@ export function doing(update: Update): string {
 export const gist = (update: Update): string =>
   update.kind === 'edited' ? `${update.changes} ${update.changes === 1 ? 'change' : 'changes'}` : ''
 const DAY = 24 * 60 * 60 * 1000
-const dayStart = (at: number): number => new Date(at).setHours(0, 0, 0, 0)
 export function dayOf(at: number, now = Date.now()): string {
-  const days = Math.round((dayStart(now) - dayStart(at)) / DAY)
+  const days = Math.round((midnightOf(now) - midnightOf(at)) / DAY)
   if (days === 0) return 'Today'
   if (days === 1) return 'Yesterday'
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear()
