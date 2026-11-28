@@ -21,6 +21,7 @@ import { askPart, loadRewriteSheet, rewritingStore } from './ai-chat/src/api'
 import { outlinePart } from './pages/src/api'
 import { scratchpadPart } from './scratchpad/src/api'
 import { iconChoice } from './icon-picker/src/api'
+import type { Todo } from './tasks-model/src/api'
 import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searchFrom, searchSpace, showSearch } from './search/src/api'
 import { partView, reloadWhen } from './ui-kit/src/api'
@@ -121,6 +122,10 @@ registerSurfaces({
   links: () => import('./links-panel/src/api').then((one) => one.loadLinksPanel()),
 })
 if (__AI__) registerSidebarPart(askPart)
+if (__AI__)
+  providePort('todos.ai', {
+    run: async (todo, space) => (await (await import('./ai-chat/src/api')).todoWithAi()).doWithAi(todo as Todo, space),
+  })
 registerSidebarPart(outlinePart)
 registerSidebarPart(scratchpadPart)
 if (__ORDEN_APP__ === 'orden')

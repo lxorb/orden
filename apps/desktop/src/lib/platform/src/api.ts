@@ -104,6 +104,9 @@ export {
   isOpenable,
   joinPath,
   openExternal,
+  openOwn,
+  isOwnLink,
+  OWN_SCHEMES,
   platform,
   whenScreenGivenBack,
 } from './tauri'

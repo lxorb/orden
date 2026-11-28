@@ -6,15 +6,11 @@
     "contracts",
     "bases",
     "platform",
-    "shortcuts",
     "tasks-model",
     "ui-controls",
     "ui-kit",
-    "ai-chat",
     "windows",
     "undo-toast",
-    "workspace",
-    "tree",
-    "link-index"
+    "tree"
   ]
 }

@@ -6,6 +6,12 @@ import { addTask, todos } from '../../tasks-model/src/api'
 import { menu, type MenuEntry, prompt } from '../../ui-kit/src/api'
 import { undoToast } from '../../undo-toast/src/api'
 import { TodosBoard, TodosPanel } from '../src/api'
+import { shortcuts } from '../../shortcuts/src/api'
+
+providePort('keys', {
+  pressed: (id, event) => shortcuts.pressed(id, event),
+  hint: (id) => shortcuts.hint(id),
+})
 
 providePort('sync.account', {
   token: null,

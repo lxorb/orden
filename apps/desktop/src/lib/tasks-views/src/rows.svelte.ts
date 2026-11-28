@@ -1,4 +1,4 @@
-import { shortcuts } from '../../shortcuts/src/api'
+import { keyHint, keyPressed } from '@orden/contracts'
 import { dayAfter, PRIORITIES, PRIORITY_NAMES, type Todo, type TodoPatch } from '../../tasks-model/src/api'
 import { Selection } from '../../tree/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
@@ -111,7 +111,7 @@ export class TodoRows {
       {
         label: many ? `Delete ${String(going.length)} todos` : 'Delete',
         danger: true,
-        hint: shortcuts.hint('tree.delete'),
+        hint: keyHint('tree.delete'),
         run: () => void this.remove(going),
       },
     ]
@@ -129,31 +129,28 @@ export class TodoRows {
     if (from?.closest('input, textarea, [contenteditable], [data-todo-editor]')) return
     const row = rowOf(event)
     const here = row?.dataset.todo ?? null
-    if (shortcuts.pressed('tree.select-all', event)) {
+    if (keyPressed('tree.select-all', event)) {
       event.preventDefault()
       this.picking.all(this.ids())
-    } else if (shortcuts.pressed('tree.deselect', event) && this.picking.paths.length) {
+    } else if (keyPressed('tree.deselect', event) && this.picking.paths.length) {
       event.preventDefault()
       event.stopPropagation()
       this.letGo()
-    } else if (shortcuts.pressed('tree.delete', event) || shortcuts.pressed('tree.delete.alt', event)) {
+    } else if (keyPressed('tree.delete', event) || keyPressed('tree.delete.alt', event)) {
       const going = this.targets(here)
       if (!going.length) return
       event.preventDefault()
       void this.remove(going)
-    } else if (shortcuts.pressed('tree.down', event) || shortcuts.pressed('tree.up', event)) {
+    } else if (keyPressed('tree.down', event) || keyPressed('tree.up', event)) {
       event.preventDefault()
-      this.step(list, row, shortcuts.pressed('tree.down', event) ? 1 : -1)
-    } else if (shortcuts.pressed('tree.extend-down', event) || shortcuts.pressed('tree.extend-up', event)) {
+      this.step(list, row, keyPressed('tree.down', event) ? 1 : -1)
+    } else if (keyPressed('tree.extend-down', event) || keyPressed('tree.extend-up', event)) {
       event.preventDefault()
-      const next = this.step(list, row, shortcuts.pressed('tree.extend-down', event) ? 1 : -1)
+      const next = this.step(list, row, keyPressed('tree.extend-down', event) ? 1 : -1)
       if (here !== null && next !== null) this.picking.extend(here, next, this.ids())
-    } else if (
-      (shortcuts.pressed('tree.move-up', event) || shortcuts.pressed('tree.move-down', event)) &&
-      here !== null
-    ) {
+    } else if ((keyPressed('tree.move-up', event) || keyPressed('tree.move-down', event)) && here !== null) {
       event.preventDefault()
-      const by = shortcuts.pressed('tree.move-down', event) ? 1 : -1
+      const by = keyPressed('tree.move-down', event) ? 1 : -1
       void this.host
         .move?.(here, by)
         .then(() =>
@@ -161,7 +158,7 @@ export class TodoRows {
             list.querySelector<HTMLElement>(`[data-todo="${CSS.escape(here)}"] .body`)?.focus(),
           ),
         )
-    } else if (shortcuts.pressed('tree.toggle', event) && here !== null) {
+    } else if (keyPressed('tree.toggle', event) && here !== null) {
       event.preventDefault()
       this.picking.toggle(here)
     }
@@ -238,7 +235,7 @@ export function rowKeys(node: HTMLElement, rows: TodoRows) {
   const away = (event: KeyboardEvent) => {
     const at = event.target instanceof Element ? event.target : null
     if (event.defaultPrevented || at?.closest('input, textarea, [contenteditable]')) return
-    if (shortcuts.pressed('tree.deselect', event) && rows.picking.paths.length) rows.letGo()
+    if (keyPressed('tree.deselect', event) && rows.picking.paths.length) rows.letGo()
   }
   node.addEventListener('keydown', heard)
   node.addEventListener('click', pressed)

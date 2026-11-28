@@ -41,6 +41,10 @@ import {
 } from './workspace/src/api'
 import { providePort } from '@orden/contracts'
 
+providePort('keys', {
+  pressed: (id, event) => shortcuts.pressed(id, event),
+  hint: (id) => shortcuts.hint(id),
+})
 providePort('quit.ask', { mayStop: async (why) => (await import('./quit-ports')).mayStop(why) })
 const DAY = 24 * 60 * 60 * 1000
 async function openPdfs(paths: readonly string[]) {

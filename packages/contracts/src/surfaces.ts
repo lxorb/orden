@@ -103,6 +103,25 @@ export interface QuickAddPort {
 export interface IconChoicePort {
   pass(worn: string | null, take: (icon: string | null) => void): void
 }
+export interface KeySeen {
+  key: string
+  code?: string | undefined
+  ctrlKey?: boolean | undefined
+  metaKey?: boolean | undefined
+  altKey?: boolean | undefined
+  shiftKey?: boolean | undefined
+  isComposing?: boolean | undefined
+}
+export interface KeysPort {
+  pressed(id: string, event: KeySeen): boolean
+  hint(id: string): string | undefined
+}
+export interface TodoAiPort {
+  run(todo: object, space: string): Promise<boolean>
+}
+export interface TodoNotesPort {
+  open(name: string): Promise<void>
+}
 export interface NoticePort {
   say(words: string): void
 }
@@ -120,6 +139,9 @@ export interface SurfacePorts {
   readonly 'shell.sheets': SheetsPort
   readonly 'quick-add.show': QuickAddPort
   readonly 'icons.choice': IconChoicePort
+  readonly keys: KeysPort
+  readonly 'todos.notes': TodoNotesPort
+  readonly 'todos.ai': TodoAiPort
 }
 const loads = new Map<SurfaceId, () => Promise<unknown>>()
 let missing = (id: SurfaceId): Promise<unknown> =>

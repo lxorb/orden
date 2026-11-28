@@ -1,29 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
-import { openNote } from '../src/notes'
+import { providePort } from '@orden/contracts'
+import { noteLink, openNote } from '../src/notes'
 import { Shown, type ShownWorld, SORT_NAMES } from '../src/shown.svelte'
-
-const desk = vi.hoisted(() => ({
-  notes: new Map<string, Record<string, string>>(),
-  followed: [] as unknown[][],
-}))
-vi.mock('../../workspace/src/api', () => ({
-  workspace: {
-    spaces: [
-      { id: 'home', root: '/s/home' },
-      { id: 'work', root: '/s/work' },
-    ],
-    activeSpace: { id: 'work', root: '/s/work' },
-  },
-  followNote: (...said: unknown[]) => void desk.followed.push(said),
-}))
-vi.mock('../../link-index/src/api', () => ({
-  links: {
-    spaceRead: async () => undefined,
-    reachedOf: (from: string, link: { target: string }) => desk.notes.get(from)?.[link.target] ?? null,
-  },
-}))
 
 const TODAY = '2026-11-14'
 interface Fake {
@@ -78,26 +58,14 @@ function world(list: Fake[], active: string | null = 'home') {
   return { world: made, read: () => kept, board: () => board }
 }
 describe('tasks-views contract', () => {
-  test('a note chip opens only a note that is there, first in the space in sight, then in the other spaces, and after a rename the renamed one', async () => {
-    desk.notes.set('/s/home', { Plan: 'Work/Plan.md', Only: 'Only.md' })
-    desk.notes.set('/s/work', { Plan: 'Plan.md' })
-    desk.followed.length = 0
-    await openNote('Gone')
-    expect(desk.followed).toEqual([])
+  test('a note chip opens the note where the app has notes, and elsewhere is a link into Orden Notes by the note’s name', async () => {
+    const asked: string[] = []
+    const unbind = providePort('todos.notes', { open: (name) => Promise.resolve(void asked.push(name)) })
     await openNote('Plan')
-    await openNote('Only')
-    expect(desk.followed).toEqual([
-      [{ path: 'Plan.md', target: 'Plan', heading: null, block: null, page: null }, undefined, '/s/work'],
-      [{ path: 'Only.md', target: 'Only', heading: null, block: null, page: null }, undefined, '/s/home'],
-    ])
-    desk.notes.set('/s/home', { Roadmap: 'Work/Roadmap.md' })
-    desk.notes.set('/s/work', {})
-    desk.followed.length = 0
-    await openNote('Plan')
-    await openNote('Roadmap')
-    expect(desk.followed).toEqual([
-      [{ path: 'Work/Roadmap.md', target: 'Roadmap', heading: null, block: null, page: null }, undefined, '/s/home'],
-    ])
+    unbind()
+    expect(asked).toEqual(['Plan'])
+    expect(noteLink('Trip plans#Packing|what to pack')).toBe('orden://open?path=Trip%20plans')
+    expect(noteLink('A&B')).toBe('orden://open?path=A%26B')
   })
   test('a file name is shown through the one shownName, no view strips a suffix of its own', () => {
     const src = join(import.meta.dirname, '..', 'src')
@@ -140,11 +108,9 @@ describe('tasks-views contract', () => {
           one === '../../platform/src/api' ||
           one === '../../ui-controls/src/api' ||
           one === '../../ui-kit/src/api' ||
-          one === '../../shortcuts/src/api' ||
           one === 'svelte/animate' ||
           one === '../../windows/src/api' ||
           one === '../../undo-toast/src/api' ||
-          one === '../../ai-chat/src/api' ||
           one === '../../tree/src/api' ||
           one === '../../mascot/src/api'
         expect(allowed, `${name} imports ${one}`).toBe(true)

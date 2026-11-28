@@ -143,6 +143,23 @@ export async function openExternal(url: string): Promise<void> {
   const { openUrl } = await import('@tauri-apps/plugin-opener')
   await openUrl(url)
 }
+export const OWN_SCHEMES = ['orden', 'orden-notes', 'orden-todo', 'orden-chat', 'orden-track'] as const
+const OWN = new RegExp(`^(?:${OWN_SCHEMES.join('|')})://`)
+export const isOwnLink = (url: string): boolean => OWN.test(url)
+export async function openOwn(url: string): Promise<boolean> {
+  if (!isOwnLink(url)) return false
+  if (!isNative) {
+    window.open(url, '_blank', 'noopener')
+    return true
+  }
+  try {
+    const { openUrl } = await import('@tauri-apps/plugin-opener')
+    await openUrl(url)
+    return true
+  } catch {
+    return false
+  }
+}
 export function whenScreenGivenBack(given: () => void): () => void {
   if (typeof document === 'undefined' || !document.fullscreenElement) return () => undefined
   const heard = () => {

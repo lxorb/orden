@@ -1,19 +1,10 @@
+import { todoNotes } from '@orden/contracts'
+import { openOwn } from '../../platform/src/api'
+
+export const noteLink = (name: string): string =>
+  `orden://open?path=${encodeURIComponent(name.split(/[#|]/)[0]?.trim() ?? name)}`
 export async function openNote(name: string): Promise<void> {
-  const [{ followNote, workspace }, { links }] = await Promise.all([
-    import('../../workspace/src/api'),
-    import('../../link-index/src/api'),
-  ])
-  const target = name.split(/[#|]/)[0]?.trim() ?? name
-  const active = workspace.activeSpace
-  const roots = [
-    ...(active ? [active.root] : []),
-    ...workspace.spaces.filter((one) => one.id !== active?.id).map((one) => one.root),
-  ]
-  for (const root of roots) {
-    await links.spaceRead(root)
-    const path = links.reachedOf(root, { kind: 'wikilink', target })
-    if (path === null) continue
-    followNote({ path, target, heading: null, block: null, page: null }, undefined, root)
-    return
-  }
+  const notes = todoNotes()
+  if (notes) await notes.open(name)
+  else await openOwn(noteLink(name))
 }

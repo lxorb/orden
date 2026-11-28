@@ -1,0 +1,12 @@
+{
+  "productName": "Orden Todo",
+  "build": {
+    "beforeBuildCommand": "pnpm build:todo",
+    "frontendDist": "../dist-todo"
+  },
+  "plugins": {
+    "deep-link": {
+      "mobile": [{ "scheme": ["orden-todo"], "appLink": false }]
+    }
+  }
+}

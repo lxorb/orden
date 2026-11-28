@@ -7,6 +7,12 @@ import { menu, prompt } from '../../ui-kit/src/api'
 import { TodosBoard, TodosPanel } from '../src/api'
 import { swiped } from '../src/swipe'
 import { idle } from '../../../../test/effects/settle'
+import { shortcuts } from '../../shortcuts/src/api'
+
+providePort('keys', {
+  pressed: (id, event) => shortcuts.pressed(id, event),
+  hint: (id) => shortcuts.hint(id),
+})
 
 providePort('sync.account', {
   token: null,

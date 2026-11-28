@@ -72,6 +72,8 @@ export default {
         'src/pass-web.ts',
         'track.html',
         'src/track.ts',
+        'todo.html',
+        'src/todo.ts',
         'home.html',
         'src/home.ts',
         'vite.home.config.ts',

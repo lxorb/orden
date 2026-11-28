@@ -21,6 +21,12 @@ describe('the kinds and the experiments that are on', () => {
     gates.hiddenKinds.hidden = [gates.TIME_WORD]
     expect(gates.timeOn()).toBe(false)
     expect(gates.timeOn('track')).toBe(true)
+    expect([gates.todosOn('todo'), gates.todosOn('orden'), gates.todosOn('notes'), gates.todosOn('track')]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ])
     expect(gates.timeOn('notes')).toBe(false)
     gates.hiddenKinds.hidden = [gates.EXPERIMENTAL_WORD, gates.TIME_WORD, gates.BASES_WORD]
     expect(gates.experimentalOn()).toBe(true)

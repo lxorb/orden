@@ -11,7 +11,9 @@ const asked = (dir: string): string[] => [
     readdirSync(dir)
       .filter((name) => /\.(ts|svelte)$/.test(name) && !name.includes('.test.'))
       .flatMap((name) => [
-        ...readFileSync(join(dir, name), 'utf8').matchAll(/shortcuts\.(?:pressed|hint)\('([\w.-]+)'/g),
+        ...readFileSync(join(dir, name), 'utf8').matchAll(
+          /\b(?:shortcuts\.(?:pressed|hint)|keyPressed|keyHint)\('([\w.-]+)'/g,
+        ),
       ])
       .map((found) => found[1] ?? ''),
   ),

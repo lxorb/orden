@@ -22,8 +22,8 @@ const APP_PANELS: readonly string[] = ['tasks', 'chats', 'time']
 export function panelHere(panel: string, app: OrdenApp = __ORDEN_APP__): boolean {
   return app === 'orden' || !APP_PANELS.includes(panel)
 }
-export function todosOn(): boolean {
-  return WHOLE
+export function todosOn(app: OrdenApp = __ORDEN_APP__): boolean {
+  return app === 'orden' || app === 'todo'
 }
 export function kindsHere(app: OrdenApp = __ORDEN_APP__): KindName[] {
   const web = !viewport.touch

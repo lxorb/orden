@@ -30,5 +30,8 @@
     "backgroundRequests": { "most": 0, "target": 0 },
     "backgroundCpu": { "most": 0.5, "target": 1 },
     "backgroundWakeLocks": { "most": 0, "target": 0 }
+  },
+  "todo": {
+    "apkBytes": { "most": 19750000, "target": 23068672 }
   }
 }

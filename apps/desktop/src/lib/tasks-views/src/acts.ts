@@ -1,5 +1,5 @@
 import type { TypedTodo } from '@orden/bases/language'
-import { todoWithAi } from '../../ai-chat/src/api'
+import { todoAi } from '@orden/contracts'
 import { fittedDescription, placedBetween, titledOf, todos, type Todo, type TodoPatch } from '../../tasks-model/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { undoToast } from '../../undo-toast/src/api'
@@ -90,7 +90,5 @@ export async function linkNotes(todo: Todo, names: readonly string[]): Promise<v
   await patchTodo(todo.id, { description })
 }
 export async function doWithAi(todo: Todo, space: string | null): Promise<boolean> {
-  if (!__AI__) return false
-  const { doWithAi: run } = await todoWithAi()
-  return run(todo, space ?? '')
+  return (await todoAi()?.run(todo, space ?? '')) ?? false
 }

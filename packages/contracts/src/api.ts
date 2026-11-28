@@ -184,6 +184,10 @@ export {
   showQuickAdd,
   showTime,
   iconChoosing,
+  keyHint,
+  keyPressed,
+  todoAi,
+  todoNotes,
   timePlaces,
   syncStore,
   webPages,
@@ -214,6 +218,10 @@ export {
   surfaceLoad,
   whenNoSurface,
   type IconChoicePort,
+  type KeySeen,
+  type KeysPort,
+  type TodoAiPort,
+  type TodoNotesPort,
 } from './surfaces'
 export {
   type AgentAnswer,

@@ -59,6 +59,10 @@ import {
   sayNotice,
   showTime,
   iconChoosing,
+  keyHint,
+  keyPressed,
+  todoAi,
+  todoNotes,
   timePlaces,
   NO_TIME_PLACES,
   runCommand,
@@ -316,6 +320,20 @@ describe('ports', () => {
     unbind()
     expect(shown).toEqual(['{"range":"day"}'])
     expect(showTime('{}')).toBe(false)
+  })
+  it('takes no key and opens no note of a todo in an app that has neither shortcuts nor a workspace', () => {
+    expect(keyPressed('tree.delete', { key: 'Delete' })).toBe(false)
+    expect(keyHint('tree.delete')).toBeUndefined()
+    expect(todoNotes()).toBe(null)
+    expect(todoAi()).toBe(null)
+    const unbind = providePort('keys', {
+      pressed: (id, event) => id === 'tree.delete' && event.key === 'Delete',
+      hint: () => 'Del',
+    })
+    expect(keyPressed('tree.delete', { key: 'Delete' })).toBe(true)
+    expect(keyPressed('tree.delete', { key: 'a' })).toBe(false)
+    expect(keyHint('tree.delete')).toBe('Del')
+    unbind()
   })
   it('says a notice where the shell shows one, and nowhere before it is bound', () => {
     expect(() => sayNotice('lost')).not.toThrow()

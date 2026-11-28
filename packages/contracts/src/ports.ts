@@ -12,6 +12,10 @@ import type { SettingsPorts, SettingsWindowPort } from './settings'
 import type { SharingPorts } from './sharing'
 import type {
   IconChoicePort,
+  KeySeen,
+  KeysPort,
+  TodoAiPort,
+  TodoNotesPort,
   NoticePort,
   QuickAddPort,
   QuickAddPrefill,
@@ -128,6 +132,11 @@ export function showQuickAdd(prefill?: QuickAddPrefill): void {
 }
 export const iconChoosing = (): IconChoicePort | null =>
   (provided.get('icons.choice') as IconChoicePort | undefined) ?? null
+export const keyPressed = (id: string, event: KeySeen): boolean =>
+  (provided.get('keys') as KeysPort | undefined)?.pressed(id, event) ?? false
+export const keyHint = (id: string): string | undefined => (provided.get('keys') as KeysPort | undefined)?.hint(id)
+export const todoNotes = (): TodoNotesPort | null => (provided.get('todos.notes') as TodoNotesPort | undefined) ?? null
+export const todoAi = (): TodoAiPort | null => (provided.get('todos.ai') as TodoAiPort | undefined) ?? null
 export const timePlaces = (): TimePlacesPort =>
   (provided.get('time.places') as TimePlacesPort | undefined) ?? NO_TIME_PLACES
 export function showTime(spec: string): boolean {

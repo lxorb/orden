@@ -10,8 +10,14 @@ interface Capability {
   webviews?: string[]
   windows?: string[]
 }
-const capabilities = JSON.parse(read('../src-tauri/capabilities/default.json')) as Capability
-const mobile = JSON.parse(read('../src-tauri/capabilities/mobile.json')) as Capability
+function capabilityIn(path: string): Capability {
+  const held = JSON.parse(read(path)) as Omit<Capability, 'permissions'> & {
+    permissions: (string | { identifier: string })[]
+  }
+  return { ...held, permissions: held.permissions.map((one) => (typeof one === 'string' ? one : one.identifier)) }
+}
+const capabilities = capabilityIn('../src-tauri/capabilities/default.json')
+const mobile = capabilityIn('../src-tauri/capabilities/mobile.json')
 const NEEDS: Record<string, string> = {
   minimize: 'core:window:allow-minimize',
   toggleMaximize: 'core:window:allow-toggle-maximize',
