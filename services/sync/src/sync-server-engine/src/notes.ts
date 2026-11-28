@@ -53,7 +53,7 @@ import { metaText, isName, LONGEST_NAME, shortened, type ItemMeta } from '@orden
 import { isPagesTarget } from '@orden/markdown/links'
 import { conflictPath, freePath, numbered } from '@orden/markdown/paths'
 import { byOf, keepDone } from './activity'
-import { allows, atLeast, reachedItem, reachedSpace, refusal, spaceOf } from './spaces/space'
+import { allows, atLeast, keepMarks, reachedItem, reachedSpace, refusal, spaceOf } from './spaces/space'
 import { ingestInto, sharedTreeMoved, writtenPastRoom } from './rooms'
 import { noteKind, readsAs } from './rooms/kind'
 import { deviceOf } from './sync2/device'
@@ -261,6 +261,7 @@ export async function saveNote(
   const size = byteLength(content)
   const hash = await sha256(content)
   if (hash === note.hash && path === note.path) return note
+  if (path !== note.path) await keepMarks(env, note.space_id, [note.id])
   const words = hash !== note.hash
   const updated: Note = {
     ...note,
@@ -675,6 +676,7 @@ notes.delete('/notes/:id', async (context) => {
     return context.json({ ok: true })
   }
   if (note.deleted) return context.json({ ok: true })
+  await keepMarks(context.env, note.space_id, [note.id])
   const at = now()
   await atNextSeq(
     context.env,

@@ -475,3 +475,70 @@ describe('chats under the share', () => {
     expect(far.json.members).toHaveLength(1)
   })
 })
+describe('the connector mark', () => {
+  let key: string
+  let root: string
+  let inside: string
+  let elsewhere: string
+  async function marked(path: string): Promise<boolean> {
+    const response = await call<RpcView>(env, '/mcp', {
+      token: key,
+      body: {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'read_note', arguments: { space: 'Plans', path } },
+      },
+    })
+    const text = response.json.result.content[0]?.text ?? ''
+    if (!text.includes(BODY.trim())) throw new Error(`no note at ${path}: ${text}`)
+    return text.startsWith('<untrusted ')
+  }
+  const trust = () => call(env, `/v1/spaces/${space}/share/trust`, { method: 'POST', token: owner })
+  beforeEach(async () => {
+    key = (await call(env, '/v1/mcp/token', { token: owner, body: { readOnly: true } })).json.token
+    root = await make('S/S.md')
+    inside = await make('S/in.md')
+    elsewhere = await make('E/e.md')
+    await joined(env, owner, space, 'marks@example.com', 'write', { item: root })
+  })
+  test('comes on a note moved into the tree', async () => {
+    expect(await marked('E/e.md')).toBe(false)
+    await moveTo(elsewhere, 'S/e.md')
+    expect(await marked('S/e.md')).toBe(true)
+  })
+  test('stays on a note moved out of the tree, until the owner trusts the space again', async () => {
+    expect(await marked('S/in.md')).toBe(true)
+    await moveTo(inside, 'E/in.md')
+    expect(await reads(holders.friend, inside)).toBe(404)
+    expect(await marked('E/in.md')).toBe(true)
+    await trust()
+    expect(await marked('E/in.md')).toBe(false)
+    expect(await marked('S/S.md')).toBe(true)
+  })
+  test('stays once the share is taken back, and after the folder note is renamed, until trusted', async () => {
+    await call(env, `/v1/spaces/${space}/share/members/marks@example.com?item=${root}`, {
+      method: 'DELETE',
+      token: owner,
+    })
+    expect(await marked('S/in.md')).toBe(true)
+    await moveTo(root, 'S/Intro.md')
+    expect(await marked('S/in.md')).toBe(true)
+    expect(await marked('S/Intro.md')).toBe(true)
+    await trust()
+    expect(await marked('S/in.md')).toBe(false)
+    expect(await marked('S/Intro.md')).toBe(false)
+  })
+  test('stays on the subnotes of a deleted folder note, until trusted', async () => {
+    await call(env, `/v1/notes/${root}`, { method: 'DELETE', token: owner })
+    expect(await marked('S/in.md')).toBe(true)
+    await trust()
+    expect(await marked('S/in.md')).toBe(false)
+  })
+  test('never comes on a note that was never under a share, however it moves', async () => {
+    await moveTo(elsewhere, 'E/F/e.md')
+    await moveTo(elsewhere, 'SS/e.md')
+    expect(await marked('SS/e.md')).toBe(false)
+    expect(await marked('B.md')).toBe(false)
+  })
+})

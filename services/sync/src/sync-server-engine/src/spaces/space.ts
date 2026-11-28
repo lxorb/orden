@@ -17,6 +17,8 @@ import {
   type Variables,
   type Whoever,
   heldUnder,
+  inFolderOf,
+  under,
 } from '../../../sync-server/src/api'
 import { type Column, fits, writeColumn } from './columns'
 import { spaceSeen } from './seen'
@@ -210,6 +212,26 @@ export async function onceShared(env: Env, spaceId: string, item = ''): Promise<
   await env.DB.prepare('insert or ignore into once_shared (space_id, item, at) values (?, ?, ?)')
     .bind(spaceId, item, now())
     .run()
+}
+const SHARED_OR_ONCE = `select item from space_members where space_id = ?1 and item <> ''
+  union select item from guest_members where space_id = ?1 and item <> '' and joined_at is not null
+  union select item from space_links where space_id = ?1 and item <> '' and mode = 'open'
+  union select item from once_shared where space_id = ?1 and item <> ''`
+export function marksKept(env: Env, spaceId: string, ids: readonly string[]): D1PreparedStatement {
+  return env.DB.prepare(
+    `insert or ignore into once_shared (space_id, item, at)
+     select ?1, n.id, ?3 from notes n
+      where n.id in (select value from json_each(?2)) and n.space_id = ?1 and n.deleted = 0
+        and exists (select 1 from (${SHARED_OR_ONCE}) x where ${under('?1', 'x.item', 'n.id')})
+     union
+     select ?1, n.id, ?3 from (${SHARED_OR_ONCE}) x
+       cross join notes r on r.id = x.item and r.space_id = ?1 and r.deleted = 0
+       cross join notes n on n.space_id = ?1 and n.deleted = 0 and ${inFolderOf('r', 'n')}
+      where x.item in (select value from json_each(?2)) and ${under('?1', 'x.item', 'n.id')}`,
+  ).bind(spaceId, JSON.stringify(ids), now())
+}
+export async function keepMarks(env: Env, spaceId: string, ids: readonly string[]): Promise<void> {
+  await marksKept(env, spaceId, ids).run()
 }
 export async function onceSharedAmong(
   env: Env,

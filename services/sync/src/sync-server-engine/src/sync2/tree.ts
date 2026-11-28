@@ -28,6 +28,7 @@ import {
   rememberMoves,
 } from '../../../sync-server/src/api'
 import { sharedTreeMoved } from '../rooms'
+import { marksKept } from '../spaces/space'
 
 export const DOCUMENT_KINDS: ReadonlySet<string> = new Set(['note', 'canvas', 'pages', 'url', 'term', 'chat'])
 const DOCUMENTS_SQL = "('note', 'canvas', 'pages', 'url', 'term', 'chat')"
@@ -353,6 +354,12 @@ export class Tree {
       const wasLive = this.before.get(entry.id)?.deleted === false
       return entry.kind !== 'folder' && entry.deleted && wasLive && from !== undefined ? [from] : []
     })
+    const left = [
+      ...this.moves.map((one) => one.id),
+      ...[...this.state.entries.values()].flatMap((entry) =>
+        entry.kind !== 'folder' && entry.deleted && this.before.get(entry.id)?.deleted === false ? [entry.id] : [],
+      ),
+    ]
     const folders: Record<string, unknown>[] = []
     const newFolders: Record<string, unknown>[] = []
     const notes: Record<string, unknown>[] = []
@@ -422,6 +429,7 @@ export class Tree {
     const out: D1PreparedStatement[] = []
     if (changed) {
       out.push(guard(db, space, this.next))
+      if (left.length) out.push(marksKept(env, space, left))
       for (const piece of chunks(
         folders.map((one) => one.id),
         500,
