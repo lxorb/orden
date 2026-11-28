@@ -134,7 +134,7 @@ function opensADialog(id: string): boolean {
   return id.startsWith('export-') || id === 'import'
 }
 function asksOfSetting(id: string): boolean {
-  return /^(theme|scheme|accent|properties|code-theme):/.test(id) || id === 'read-only'
+  return /^(theme|scheme|accent|properties):/.test(id) || id === 'read-only'
 }
 function exportsOnlyWhatAgentsMay(id: string): void {
   const space = workspace.activeSpace

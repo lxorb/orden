@@ -187,7 +187,6 @@ const DEFAULTS: ModeSettings = {
   punctuation: true,
   numbers: false,
   lineNumbers: false,
-  codeTheme: 'follow',
   rtl: false,
   strict: false,
   equationNumbers: false,

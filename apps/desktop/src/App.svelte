@@ -277,7 +277,7 @@
       }),
     })
   })
-  $effect(() => paintCodePalette(modes.codeTheme))
+  paintCodePalette()
   $effect(() => {
     const panes = workspace.panes.all.filter((pane) => pane.linked)
     const stops = pairs(panes.map((pane) => pane.id))

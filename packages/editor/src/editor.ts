@@ -45,7 +45,7 @@ import {
   noteOpener,
   type NoteOpener,
 } from './wikilink/notes'
-import { codeThemeExtension } from './code-theme'
+import { codeHighlighting } from './code-theme'
 import { type FindAsk, findExtensions } from './find'
 import { closeFence, continueInCode, continueLists, leaveQuote } from './commands'
 import { refuseControlCharacters } from './control'
@@ -73,7 +73,6 @@ export interface StateOptions {
   resolveImage?: ImageResolver
   imageNotes?: ImageNotes
   onSelection?: (view: EditorView) => void
-  codeTheme?: string
   openLink?: (href: string, press: LinkPress) => void
   shortcuts?: KeyOverrides
   notes?: NoteIndex
@@ -141,7 +140,7 @@ export function editorState(options: StateOptions): EditorState {
       ...(options.coveredBelow ? [coveredBelow(options.coveredBelow)] : []),
       EditorView.contentAttributes.of({ class: 'orden-write' }),
       syntaxHighlighting(ordenHighlightStyle),
-      codeThemeExtension(options.codeTheme),
+      codeHighlighting,
       modeExtensions(text.length, options.readOnly === true),
       mathsPreview,
       parseAhead,

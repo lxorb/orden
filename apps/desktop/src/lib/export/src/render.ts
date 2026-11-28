@@ -1,5 +1,5 @@
 import { escapeAll } from '@orden/markdown/html'
-import { CODE_PALETTES } from '@orden/editor'
+import { CODE_PALETTE } from '@orden/editor'
 import {
   type EmbeddedNote,
   frontMatterValue,
@@ -35,7 +35,6 @@ export interface HtmlOptions {
   pictures?: PictureResolver
   scheme?: Scheme
   accent?: string
-  codeTheme?: string
   css?: string
   page?: PageSetup
   date?: string
@@ -64,13 +63,12 @@ export const buildBody = (source: string, options: HtmlOptions = {}): string =>
     ...(options.escapeHtml ? { escapeHtml: true } : {}),
   })
 export function buildStyles(body: string, source: string, options: HtmlOptions = {}): string {
-  const palette = CODE_PALETTES.find((entry) => entry.id === options.codeTheme) ?? CODE_PALETTES.at(0)
   return [
     mathCss(body),
     themeCss,
     accentCss(options.accent ?? DEFAULT_ACCENT, options.scheme ?? 'light'),
     exportCss,
-    palette ? paletteCss(palette) : '',
+    paletteCss(CODE_PALETTE),
     pageCss(pageSetupFor(source, options.page ?? DEFAULT_PAGE_SETUP)),
     options.css ?? '',
   ]

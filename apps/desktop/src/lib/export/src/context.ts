@@ -2,7 +2,7 @@ import { attributeText } from '@orden/markdown/html'
 import { protection } from '../../protect/src/api'
 import type { HtmlOptions } from './render'
 import { links, pictureBeside, picturePath, picturesOf, picturesWrittenOut } from '../../link-index/src/api'
-import { modes, choices } from '../../modes/src/api'
+import { choices } from '../../modes/src/api'
 import { trustsHtmlIn } from '../../sharing/src/api'
 import { customSheet, theme, themeSheet } from '../../theme/src/api'
 import { isNative } from '../../platform/src/api'
@@ -39,8 +39,8 @@ export function openOut() {
   }
 }
 type Appearance = typeof choices.exportAppearance
-async function look(appearance: Appearance): Promise<Pick<HtmlOptions, 'scheme' | 'accent' | 'codeTheme' | 'css'>> {
-  const chosen = { accent: theme.accent, codeTheme: modes.codeTheme }
+async function look(appearance: Appearance): Promise<Pick<HtmlOptions, 'scheme' | 'accent' | 'css'>> {
+  const chosen = { accent: theme.accent }
   if (appearance !== 'app') return { ...chosen, scheme: appearance }
   const file = theme.active.path
   const sheets = await Promise.all([

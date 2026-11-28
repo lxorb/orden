@@ -3,7 +3,6 @@ import {
   type ModeSettings,
   setCloseBrackets,
   setCodeLineNumbers,
-  setCodeTheme,
   setFocusMode,
   setHeadingNumbers,
   setLineHeight,
@@ -97,7 +96,6 @@ interface Saved {
   punctuation: boolean
   numbers: boolean
   lineNumbers: boolean
-  codeTheme: string
   rtl: boolean
   strict: boolean
   equationNumbers: boolean
@@ -145,9 +143,6 @@ export function familyName(value: unknown): string {
   const name = value.trim().replace(/\s+/g, ' ')
   return /^[\p{L}\p{N}][\p{L}\p{N} ._&+-]{0,63}$/u.test(name) ? name : ''
 }
-function text(value: unknown, fallback: string): string {
-  return isString(value) && value ? value : fallback
-}
 function measure(value: unknown, fallback: number): number {
   return isNumber(value) && value !== 0 ? value : fallback
 }
@@ -161,7 +156,6 @@ export const DEFAULTS = {
   punctuation: false,
   numbers: false,
   lineNumbers: false,
-  codeTheme: 'follow',
   rtl: false,
   strict: false,
   equationNumbers: false,
@@ -222,7 +216,6 @@ class Modes {
   punctuation = $state(DEFAULTS.punctuation)
   numbers = $state(DEFAULTS.numbers)
   lineNumbers = $state(DEFAULTS.lineNumbers)
-  codeTheme = $state(DEFAULTS.codeTheme)
   rtl = $state(DEFAULTS.rtl)
   strict = $state(DEFAULTS.strict)
   equationNumbers = $state(DEFAULTS.equationNumbers)
@@ -271,7 +264,6 @@ class Modes {
         }
       }
       if (saved.reading === true) this.readOnly = true
-      this.codeTheme = text(saved.codeTheme, DEFAULTS.codeTheme)
       this.zoom = measure(saved.zoom, DEFAULTS.zoom)
       this.width = measure(saved.width, DEFAULTS.width)
       this.lineHeight = measure(saved.lineHeight, DEFAULTS.lineHeight)
@@ -366,7 +358,6 @@ class Modes {
       punctuation: this.punctuation,
       numbers: this.numbers,
       lineNumbers: this.lineNumbers,
-      codeTheme: this.codeTheme,
       rtl: this.rtl,
       strict: this.strict,
       equationNumbers: this.equationNumbers,
@@ -466,11 +457,6 @@ class Modes {
   }
   toggleLineNumbers(view?: EditorView) {
     this.flip('lineNumbers', setCodeLineNumbers, view)
-  }
-  setCodeTheme(id: string, view?: EditorView) {
-    this.codeTheme = id
-    this.each(view, (one) => setCodeTheme(one, id))
-    this.persist()
   }
   toggleSpellcheck(view?: EditorView) {
     this.flip('spellcheck', (one, on) => setSpellcheck(one, on, this.dictionary), view)
@@ -727,7 +713,6 @@ class Modes {
       punctuation: this.punctuation,
       numbers: this.numbers,
       lineNumbers: this.lineNumbers,
-      codeTheme: this.codeTheme,
       rtl: this.rtl,
       strict: this.strict,
       equationNumbers: this.equationNumbers,

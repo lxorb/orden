@@ -1,6 +1,4 @@
 import type { EditorView } from '@orden/editor'
-import { CODE_PALETTES } from '@orden/editor'
-import { paletteName } from '../../highlight/src/api'
 import { DEFAULTS, modes } from '../../modes/src/api'
 import type { Pane } from './fields'
 
@@ -49,6 +47,15 @@ export function editorPane(view: EditorView | undefined): Pane {
             initial: DEFAULTS.width,
             get: () => modes.width,
             set: (value) => modes.setWidth(value, view),
+          },
+          {
+            kind: 'switch',
+            key: 'editor.codeLineNumbers',
+            label: 'Line numbers in code blocks',
+            words: ['gutter', 'code'],
+            initial: DEFAULTS.lineNumbers,
+            get: () => modes.lineNumbers,
+            set: () => modes.toggleLineNumbers(view),
           },
         ],
       },
@@ -144,30 +151,6 @@ export function editorPane(view: EditorView | undefined): Pane {
             initial: DEFAULTS.linkFormat,
             get: () => modes.linkFormat,
             set: (value) => modes.setLinkFormat(value),
-          },
-        ],
-      },
-      {
-        title: 'Code',
-        fields: [
-          {
-            kind: 'select',
-            key: 'editor.codeHighlighting',
-            label: 'Highlighting',
-            words: ['syntax', 'code colours', 'code colors'],
-            options: CODE_PALETTES.map((one) => ({ value: one.id, label: paletteName(one) })),
-            initial: DEFAULTS.codeTheme,
-            get: () => modes.codeTheme,
-            set: (value) => modes.setCodeTheme(value, view),
-          },
-          {
-            kind: 'switch',
-            key: 'editor.codeLineNumbers',
-            label: 'Line numbers',
-            words: ['gutter'],
-            initial: DEFAULTS.lineNumbers,
-            get: () => modes.lineNumbers,
-            set: () => modes.toggleLineNumbers(view),
           },
         ],
       },

@@ -13,7 +13,6 @@ import { ordenMarkdownExtensions, NoSetextHeadings } from './markdown/extensions
 import { enclosing } from './nodes'
 import { flushTableEdits } from './table/widget'
 import { smartPunctuation } from './typography'
-import { codeThemeEffect } from './code-theme'
 import { once } from './once'
 import { completionEffect } from './completion'
 import { wrapSelection } from './wrap'
@@ -239,7 +238,6 @@ export interface ModeSettings {
   punctuation: boolean
   numbers: boolean
   lineNumbers: boolean
-  codeTheme: string
   rtl: boolean
   strict: boolean
   equationNumbers: boolean
@@ -266,7 +264,6 @@ export function modeEffects(settings: ModeSettings): StateEffect<unknown>[] {
     headingNumbers.reconfigure(headingNumbersFor(settings.numbers)),
     codeLineNumbers.reconfigure(codeLineNumbersFor(settings.lineNumbers)),
     direction.reconfigure(directionFor(settings.rtl)),
-    codeThemeEffect(settings.codeTheme),
     vimEffect(settings.vim),
   ]
 }

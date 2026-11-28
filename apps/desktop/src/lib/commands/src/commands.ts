@@ -1,7 +1,6 @@
 import { protection } from '../../protect/src/api'
 import { copyNoteLink } from './link'
 import {
-  CODE_PALETTES,
   deleteLine,
   duplicateBlock,
   EditorView,
@@ -55,7 +54,6 @@ import { account } from '../../accounts/src/api'
 import { busy, prompt, viewport, type MenuItem, DIVIDER, fullscreen } from '../../ui-kit/src/api'
 import { turnedOff, basesOn, hiddenKinds, type KindName, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { composerCommands } from './composer-commands'
-import { paletteName } from '../../highlight/src/api'
 import { links } from '../../link-index/src/api'
 import { canPrint, printable } from '../../export-formats/src/api'
 import { canInsertPicture, canTakePhoto, insertPicture, takePhoto } from './insert-picture'
@@ -773,12 +771,6 @@ export function appCommands(view?: EditorView): Command[] {
           checked: swatch.id === theme.accent,
           run: () => theme.setAccent(swatch.id),
         }))),
-    ...CODE_PALETTES.map((palette) => ({
-      id: `code-theme:${palette.id}`,
-      label: `Code theme: ${paletteName(palette)}`,
-      checked: palette.id === modes.codeTheme,
-      run: () => modes.setCodeTheme(palette.id, view),
-    })),
     ...(isDesktop ? [{ id: 'themes-folder', label: 'Open themes folder', run: () => void openThemesFolder() }] : []),
     ...(isNative
       ? [

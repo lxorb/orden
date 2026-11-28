@@ -1,4 +1,4 @@
-import { CODE_PALETTES } from '@orden/editor'
+import { CODE_PALETTE } from '@orden/editor'
 import { describe, expect, test } from 'vitest'
 import { highlightCode } from '@orden/markdown/highlight'
 import { loadParsers, paletteCss } from './highlight'
@@ -77,9 +77,7 @@ test('highlighting code that keeps growing colours each longer piece exactly as 
   }
 })
 test('the palette stylesheet writes one rule per token class', () => {
-  const [follow] = CODE_PALETTES
-  if (!follow) throw new Error('the editor ships no code palettes')
-  const css = paletteCss(follow)
+  const css = paletteCss(CODE_PALETTE)
   expect(css).toContain('#write .hl-keyword { color: var(--accent); }')
   expect(css).toContain('#write .hl-comment { color: var(--muted); }')
   expect(css).toContain('.hl-invalid')

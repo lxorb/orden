@@ -141,7 +141,6 @@ describe('a styled export', () => {
   })
   test('writes the code palette in', () => {
     expect(html).toContain('#write .hl-keyword { color: var(--accent); }')
-    expect(buildHtml(NOTE, 'x.md', { codeTheme: 'github' })).toContain('#write .hl-keyword { color: #cf222e; }')
   })
   test('lets a theme file and custom css sit on top', () => {
     const styled = buildHtml(NOTE, 'x.md', { css: '#write { --custom: 1; }' })

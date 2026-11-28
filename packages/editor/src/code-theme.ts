@@ -1,12 +1,8 @@
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
-import { Compartment, type Extension, type StateEffect } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
+import type { Extension } from '@codemirror/state'
 import { tags } from '@lezer/highlight'
-import { once } from './once'
 
 export interface CodePalette {
-  id: string
-  name: string
   keyword: string
   string: string
   number: string
@@ -16,9 +12,7 @@ export interface CodePalette {
   punctuation: string
   property: string
 }
-const FOLLOW: CodePalette = {
-  id: 'follow',
-  name: 'Follow the theme',
+export const CODE_PALETTE: CodePalette = {
   keyword: 'var(--accent)',
   string: 'var(--success)',
   number: 'var(--syntax-number, #e0a233)',
@@ -28,57 +22,6 @@ const FOLLOW: CodePalette = {
   punctuation: 'var(--muted-strong)',
   property: 'var(--syntax-property, #7c6bf5)',
 }
-export const CODE_PALETTES: CodePalette[] = [
-  FOLLOW,
-  {
-    id: 'github',
-    name: 'GitHub',
-    keyword: '#cf222e',
-    string: '#0a3069',
-    number: '#0550ae',
-    comment: '#6e7781',
-    function: '#8250df',
-    type: '#953800',
-    punctuation: '#24292f',
-    property: '#0550ae',
-  },
-  {
-    id: 'dracula',
-    name: 'Dracula',
-    keyword: '#ff79c6',
-    string: '#f1fa8c',
-    number: '#bd93f9',
-    comment: '#6272a4',
-    function: '#50fa7b',
-    type: '#8be9fd',
-    punctuation: '#f8f8f2',
-    property: '#ffb86c',
-  },
-  {
-    id: 'solarized',
-    name: 'Solarized',
-    keyword: '#859900',
-    string: '#2aa198',
-    number: '#d33682',
-    comment: '#93a1a1',
-    function: '#268bd2',
-    type: '#b58900',
-    punctuation: '#657b83',
-    property: '#cb4b16',
-  },
-  {
-    id: 'nord',
-    name: 'Nord',
-    keyword: '#81a1c1',
-    string: '#a3be8c',
-    number: '#b48ead',
-    comment: '#616e88',
-    function: '#88c0d0',
-    type: '#8fbcbb',
-    punctuation: '#d8dee9',
-    property: '#ebcb8b',
-  },
-]
 const codeHighlightStyle = (palette: CodePalette) =>
   HighlightStyle.define([
     { tag: tags.keyword, color: palette.keyword },
@@ -98,11 +41,4 @@ const codeHighlightStyle = (palette: CodePalette) =>
     { tag: tags.inserted, color: 'var(--success)' },
     { tag: tags.deleted, color: 'var(--danger)' },
   ])
-const paletteById = (id: string): CodePalette => CODE_PALETTES.find((palette) => palette.id === id) ?? FOLLOW
-const codeTheme = new Compartment()
-const highlightingFor = once((id: string): Extension => syntaxHighlighting(codeHighlightStyle(paletteById(id))))
-export const codeThemeExtension = (id = 'follow'): Extension => codeTheme.of(highlightingFor(id))
-export const codeThemeEffect = (id: string): StateEffect<unknown> => codeTheme.reconfigure(highlightingFor(id))
-export function setCodeTheme(view: EditorView, id: string) {
-  view.dispatch({ effects: codeThemeEffect(id) })
-}
+export const codeHighlighting: Extension = syntaxHighlighting(codeHighlightStyle(CODE_PALETTE))
