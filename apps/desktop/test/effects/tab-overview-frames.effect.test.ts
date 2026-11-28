@@ -20,6 +20,7 @@ const { default: Overview } = await import('../../src/lib/overview/src/Overview.
 const { tabOverview } = await import('../../src/lib/workspace/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { faces } = await import('../../src/lib/overview/src/faces.svelte')
+const { TAB_KINDS } = await import('../../src/lib/tab-kinds/src/api')
 const { settled } = await import('../../src/lib/overview/src/later')
 let now = 0
 let waiting = new Map<number, FrameRequestCallback>()
@@ -200,7 +201,8 @@ test('a window chosen from behind the pane goes home as that pane in one move, a
   const [px, py] = at(pane?.style.transform)
   expect(px).toBeCloseTo(x ?? NaN, 0)
   expect(py).toBeCloseTo((y ?? NaN) - 40, 0)
-  expect(windowOf(chosen?.id)?.querySelector('.face')).toBe(null)
+  const reads = !!chosen && ['reading', 'picture'].includes(TAB_KINDS[chosen.kind].preview)
+  expect(!!windowOf(chosen?.id)?.querySelector('.face')).toBe(reads)
   expect(windowOf(was)?.querySelector('.face')).not.toBe(null)
   let frames = 0
   for (let i = 0; i < 400 && tabOverview.out.length; i++) {

@@ -15,6 +15,7 @@ const { appCommands } = await import('../../src/lib/commands/src/api')
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')
 const { runTap } = await (await import('../../src/lib/shortcuts/src/api')).doubleTaps()
 const { pages } = await import('../../src/lib/web-tab/src/pages.svelte')
+const { TAB_KINDS } = await import('../../src/lib/tab-kinds/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { settled } = await import('../../src/lib/overview/src/later')
 let close: () => void
@@ -232,8 +233,9 @@ test('each pane is its own window, moved where it is and never copied, and every
   }
   const fronts = new Set(workspace.panes.all.map((one) => one.activeTabId))
   for (const window of windows()) {
-    const id = workspace.tabs.find((one) => one.shown === window.getAttribute('aria-label'))?.id
-    if (id && fronts.has(id)) expect(window.querySelector('.face')).toBe(null)
+    const tab = workspace.tabs.find((one) => one.shown === window.getAttribute('aria-label'))
+    const reads = tab && ['reading', 'picture'].includes(TAB_KINDS[tab.kind].preview)
+    if (tab && fronts.has(tab.id)) expect(!!window.querySelector('.face'), tab.shown).toBe(!!reads)
   }
   expect(tabOverview.lifted).toEqual([])
   expect([...tabOverview.out].sort()).toEqual(workspace.tabs.map((one) => one.id).sort())

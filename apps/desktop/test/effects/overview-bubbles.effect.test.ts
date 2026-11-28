@@ -57,6 +57,7 @@ beforeEach(async () => {
   await workspace.openEntry('/spaces/Home/Food.md')
   await workspace.showSpace('work')
   flushSync()
+  localStorage.setItem('orden:overview-spaces', 'all')
   const made = mount(Overview, { target: document.body })
   close = () => void unmount(made, { outro: false })
 })
