@@ -1,8 +1,10 @@
 import { mount, unmount } from 'svelte'
 import { busy, prompt } from '../../../ui-kit/src/api'
+import { nameOf, samePath } from '../../../platform/src/api'
 import { deviceCan, deviceName, deviceSays, hashPassword, matches, unlocks, protection } from '../../../protect/src/api'
 import PasswordSheet from './PasswordSheet.svelte'
 import type { Way } from '../../../protect/src/api'
+import { heldOver, NOTE } from './entries'
 
 function asked(choosing: boolean, title: string, check: (typed: string) => Promise<boolean>): Promise<string | null> {
   return new Promise((resolve) => {
@@ -96,6 +98,7 @@ async function wayFor(root: string): Promise<Way | null> {
 }
 const cannotProtect = (error: unknown) => busy.failed(`That could not be protected: ${reasonOf(error)}`)
 export async function protect(root: string, path: string): Promise<void> {
+  if (samePath(root, path) || !NOTE.test(path)) return
   const way = await wayFor(root).catch((error: unknown) => {
     cannotProtect(error)
     return null
@@ -105,7 +108,22 @@ export async function protect(root: string, path: string): Promise<void> {
   const own = protection.own(root, path)
   if (own) unlocks.unlock([own])
 }
+function wholeAsked(keys: readonly string[]): Promise<boolean> {
+  const space = keys.includes('')
+  const folder = nameOf(keys.find((one) => one !== '') ?? '')
+  return prompt.confirm({
+    title: space ? 'Remove protection from the whole space?' : `Remove protection from “${folder}”?`,
+    detail: space
+      ? 'This note is protected because its whole space was. Removing it unprotects every note in the space.'
+      : `This note is protected because the folder “${folder}” was. Removing it unprotects every note in that folder.`,
+    confirmLabel: 'Remove protection',
+  })
+}
 export async function unprotect(root: string, path: string): Promise<void> {
   if (!(await opened(path))) return
-  protection.set(root, path, null)
+  const own = protection.own(root, path)
+  const keys = heldOver(root, path)
+  const wide = keys.filter((key) => key !== own?.key)
+  if (wide.length && !(await wholeAsked(wide))) return
+  protection.unkeyed(root, keys)
 }

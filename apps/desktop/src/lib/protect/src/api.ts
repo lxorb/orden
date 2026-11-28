@@ -5,3 +5,4 @@ export { hashPassword, matches } from './password'
 export { DEFAULT_RELOCK, NEVER, RELOCK_MINUTES, unlocks } from './unlocked.svelte'
 export const pulled: typeof import('./synced').pulled = (...args) =>
   import('./synced').then((one) => one.pulled(...args))
+export const notesOnly = (root: string): Promise<void> => import('./notes-only').then((one) => one.notesOnly(root))

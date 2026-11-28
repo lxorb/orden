@@ -49,11 +49,11 @@ describe('Use protection (#2013)', () => {
     expect(ids(PLANS)).toEqual(['protect'])
     expect(protectionFields()).toEqual(['general.protection', 'general.relockAfter'])
   })
-  test('turned on, offers Protect and Remove protection in every menu', async () => {
+  test('turned on, offers Protect on notes and not on the space (#2625)', async () => {
     await turnProtection(true)
     expect(hiddenKinds.hidden).toEqual([PROTECTION_WORD])
     expect(ids(PLANS)).toEqual(['protect'])
-    expect(ids(ROOT)).toEqual(['protect'])
+    expect(ids(ROOT)).toEqual([])
     expect(asked.details).toEqual([])
   })
   test('turned off with items still protected, asks first, and they stay locked', async () => {

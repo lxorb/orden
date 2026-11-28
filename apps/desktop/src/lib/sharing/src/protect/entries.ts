@@ -4,7 +4,7 @@ import { workspaceView } from '@orden/contracts'
 import { busy } from '../../../ui-kit/src/api'
 import type { IconNode } from 'lucide'
 import type { MenuItem } from '../../../ui-kit/src/api'
-import { samePath, spaceHolding } from '../../../platform/src/api'
+import { relativeTo, samePath, spaceHolding, within } from '../../../platform/src/api'
 import { protectionOn } from './gate'
 import { unlocks, protection } from '../../../protect/src/api'
 
@@ -22,16 +22,27 @@ export interface ProtectRow extends MenuItem {
 function rootOf(path: string): string | null {
   return spaceHolding(workspaceView().spaces, path)?.root ?? null
 }
+export const NOTE = /\.(md|markdown|mdown|mkd|pages|canvas|base|url|webloc)$/i
+const FILE = /[^/\\]\.[^./\\]+$/
+export function heldOver(root: string, path: string): string[] {
+  const at = relativeTo(root, path)
+  return protection
+    .covering(path)
+    .filter((one) => samePath(one.root, root) && (one.key === '' || within(one.key, at, root) !== null))
+    .map((one) => one.key)
+}
 export function protectEntries(path: string | null | undefined): ProtectRow[] {
   if (!path) return []
   const root = rootOf(path)
-  if (root === null) return []
+  if (root === null || samePath(root, path)) return []
+  const own = protection.own(root, path)
+  if (!NOTE.test(path) && !(own && FILE.test(path))) return []
   const locks = protection.covering(path)
   const agents = unlocks.agentsMay(locks)
   const lock: ProtectRow[] =
     locks.length && !unlocks.shut(locks)
       ? [
-          { id: 'lock', label: 'Lock', icon: LOCK_MARK, run: () => unlocks.close(locks) },
+          { id: 'lock', label: 'Lock with password', icon: LOCK_MARK, run: () => unlocks.close(locks) },
           {
             id: 'agents',
             label: 'Let agents read',
@@ -42,7 +53,7 @@ export function protectEntries(path: string | null | undefined): ProtectRow[] {
         ]
       : []
   if (!protectionOn()) return lock
-  if (protection.own(root, path)) {
+  if (heldOver(root, path).length) {
     return [
       ...lock,
       {
@@ -57,7 +68,7 @@ export function protectEntries(path: string | null | undefined): ProtectRow[] {
   return [
     {
       id: 'protect',
-      label: samePath(root, path) ? 'Protect space' : 'Protect',
+      label: 'Protect',
       icon: LOCK_MARK,
       run: () => void unlocking().then((one) => one.protect(root, path), failed),
     },

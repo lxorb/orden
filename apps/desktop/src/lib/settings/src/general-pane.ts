@@ -166,7 +166,7 @@ export function generalPane(): Pane {
             kind: 'switch',
             key: 'general.protection',
             label: 'Use protection',
-            hint: 'Adds Protect to menus, to keep notes, folders and spaces behind a password or this device’s lock.',
+            hint: 'Adds Protect to note menus, to keep notes behind a password or this device’s lock.',
             words: ['protect', 'lock', 'password', 'private', 'hide'],
             initial: false,
             get: () => protectionOn(),

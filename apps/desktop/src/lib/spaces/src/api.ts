@@ -11,7 +11,6 @@ import {
   roleOf,
   share,
   trustAgain,
-  protectEntries,
 } from '../../sharing/src/api'
 import { hearSidebarParts, portOf, registerSettingsPart, type SettingPlace, settingsWindow } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
@@ -109,7 +108,6 @@ export function spaceMenu(space: Space): MenuEntry[] {
           },
         ]
       : []),
-    ...protectEntries(space.root),
     DIVIDER,
     ...(canNudge(space, -1) ? [{ label: 'Move up', run: () => void nudgeSpace(space, -1) }] : []),
     ...(canNudge(space, 1) ? [{ label: 'Move down', run: () => void nudgeSpace(space, 1) }] : []),

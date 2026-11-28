@@ -18,9 +18,9 @@ interface Protected {
   password: Password | null
   spaces: Record<string, Record<string, Way>>
 }
-const MOST_PER_SPACE = 400
+const MOST_PER_SPACE = 2000
 const MOST_SPACES = 200
-const MOST_BYTES = 64 * 1024
+const MOST_BYTES = 256 * 1024
 const SPACE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const BASE64 = /^[A-Za-z0-9+/=]{4,128}$/
 const isWay = (value: unknown): value is Way => value === 'password' || value === 'device'

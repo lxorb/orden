@@ -33,6 +33,10 @@ const baseOf = (root: string, space: string) => {
 }
 const keepBase = (root: string, space: string, ways: Record<string, Way>) =>
   keepJson(BASE_KEY, { ...bases(), [root]: { space, ways } })
+export function heldThere(root: string): Record<string, Way> | null {
+  const spaceId = syncStore()?.remoteIdFor(root) ?? null
+  return spaceId === null ? null : baseOf(root, spaceId)
+}
 const queued = new Map<string, Promise<void>>()
 const STIRRED_KEY = 'orden:protected-stirred'
 function stirredOf(root: string): number {
@@ -112,4 +116,6 @@ export async function pulled(
   if (protection.adoptPassword(hashedOf(remote.password), accountId)) {
     await pushPassword(token, accountId)
   }
+  const { notesOnly } = await import('./notes-only')
+  for (const { root } of pairs) void notesOnly(root)
 }

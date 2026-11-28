@@ -32,7 +32,7 @@ const OWNER_KEY = 'orden:protect-password-account'
 const DEVICE = ''
 export type Way = 'password' | 'device'
 export const SPACE = ''
-const MOST_PROTECTED = 400
+const MOST_PROTECTED = 2000
 export interface Lock {
   root: string
   key: string
@@ -340,6 +340,23 @@ export class Protection {
     }
     if (!(key in held) && Object.keys(held).length >= MOST_PROTECTED) return
     this.put(root, { ...held, [key]: way })
+  }
+  keyed(root: string, came: Record<string, Way>): void {
+    this.reread()
+    const held = this.ways(root)
+    const fresh = Object.entries(came).filter(([key]) => !(key in held) && lockable(key) && fitted(key) === key)
+    if (!fresh.length || Object.keys(held).length + fresh.length > MOST_PROTECTED) return
+    this.put(root, { ...held, ...Object.fromEntries(fresh) })
+  }
+  unkeyed(root: string, keys: readonly string[]): void {
+    this.reread()
+    const held = this.ways(root)
+    if (!keys.some((key) => key in held)) return
+    this.put(root, Object.fromEntries(Object.entries(held).filter(([key]) => !keys.includes(key))))
+  }
+  bytesWith(root: string, ways: Record<string, Way>): number {
+    const all = Object.fromEntries(Object.entries(this.spaces).map(([one, kept]) => [one, kept.ways]))
+    return new TextEncoder().encode(JSON.stringify({ ...all, [root]: ways })).length
   }
   private filesNear: (path: string) => readonly string[] = () => []
   seesFiles(near: (path: string) => readonly string[]): void {

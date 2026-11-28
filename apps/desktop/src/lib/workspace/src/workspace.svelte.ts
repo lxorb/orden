@@ -130,7 +130,7 @@ import {
   ArchivedSpaces,
   SpaceGraphSettings,
 } from '../../space-kept/src/api'
-import { protection, unlocks } from '../../protect/src/api'
+import { notesOnly, protection, unlocks } from '../../protect/src/api'
 import { DeviceView } from './device.svelte'
 import { writeFile } from '../../file-writes/src/api'
 import {
@@ -2016,6 +2016,7 @@ class Workspace {
         ([{ moveOwnKeysSoon }]) => moveOwnKeysSoon(root, this, !!account.token),
         unfetched,
       )
+      if (protection.any) void account.looked.then(() => notesOnly(root), unfetched)
       void Promise.all([import('./pictures-owed'), account.looked]).then(([{ carryOwed }]) => carryOwed(), unfetched)
       void services().warmSearch(root).catch(unfetched)
       void services().readPapers(root, this.files, this.tree).catch(unfetched)
