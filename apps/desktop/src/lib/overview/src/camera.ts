@@ -27,6 +27,20 @@ export function lookingAt(what: Box, room: Box): Camera {
     zoom,
   }
 }
+const FLY_EASE = 0.12
+export function flownToward(camera: Camera, goal: Camera, seconds: number): { camera: Camera; there: boolean } {
+  const share = 1 - Math.exp(-Math.min(1 / 30, Math.max(0, seconds)) / FLY_EASE)
+  const near = Math.abs(goal.x - camera.x) + Math.abs(goal.y - camera.y) < 0.5
+  if (near && Math.abs(Math.log(goal.zoom / camera.zoom)) < 0.003) return { camera: { ...goal }, there: true }
+  return {
+    camera: {
+      x: camera.x + (goal.x - camera.x) * share,
+      y: camera.y + (goal.y - camera.y) * share,
+      zoom: camera.zoom * Math.exp(Math.log(goal.zoom / camera.zoom) * share),
+    },
+    there: false,
+  }
+}
 export function zoomedAt(camera: Camera, point: Point, factor: number): Camera {
   const zoom = Math.min(NEAREST, Math.max(FARTHEST, camera.zoom * factor))
   const at = toCanvas(camera, point)

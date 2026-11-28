@@ -6,6 +6,7 @@ import {
   isNotch,
   notched,
   FARTHEST,
+  flownToward,
   lookingAt,
   NEAREST,
   pinched,
@@ -126,4 +127,34 @@ test('fingers handed over in few, large turns are followed smoothly, frame by fr
     const leap = Math.abs(Math.log(aimed(0.5, turn).zoom / 0.5))
     expect(sharpest).toBeLessThan(leap * 0.5)
   }
+})
+test('a space shown alone is framed centred and filling the room, wherever the tidy-up left it', () => {
+  const room = { x: 56, y: 66, w: 1488, h: 878 }
+  for (const what of [
+    { x: 0, y: 0, w: 1556, h: 1225 },
+    { x: 1688, y: 1502, w: 1337, h: 936 },
+  ]) {
+    const camera = lookingAt(what, room)
+    const left = camera.x + what.x * camera.zoom
+    const top = camera.y + what.y * camera.zoom
+    const wide = what.w * camera.zoom
+    const tall = what.h * camera.zoom
+    expect(left + wide / 2).toBeCloseTo(room.x + room.w / 2)
+    expect(top + tall / 2).toBeCloseTo(room.y + room.h / 2)
+    expect(Math.max(wide / room.w, tall / room.h)).toBeCloseTo(1)
+  }
+})
+test('a flight to a framing lands and says so, so nothing keeps pulling the camera back', () => {
+  const goal = { x: 252.9, y: 66, zoom: 0.347 }
+  let camera = { x: 242.4, y: 66, zoom: 0.717 }
+  let frames = 0
+  for (let there = false; !there && frames < 600; frames++) {
+    const step = flownToward(camera, goal, 1 / 60)
+    camera = step.camera
+    there = step.there
+  }
+  expect(frames).toBeLessThan(120)
+  expect(camera).toEqual(goal)
+  expect(flownToward({ ...goal }, goal, 1 / 60).there).toBe(true)
+  expect(flownToward(camera, goal, 1 / 60).camera).not.toBe(goal)
 })

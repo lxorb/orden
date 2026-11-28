@@ -21,6 +21,7 @@
     boxToCanvas,
     type Camera,
     eased,
+    flownToward,
     lookingAt,
     pinched,
     type Point,
@@ -84,6 +85,7 @@
   let readZoom = $state(1)
   let unmoved = false
   function lookAtAll() {
+    landFlight()
     placeNew([spaceKey])
     places.place(spaceKey, { w: screenRoom.w, h: screenRoom.h })
     camera = lookingAt(wholeOf(cellBoxes), screenRoom)
@@ -203,28 +205,22 @@
   function flying(now: number) {
     const goal = flyGoal
     if (!goal) return (flyFrame = 0)
-    const share = 1 - Math.exp(-Math.min(1 / 30, Math.max(0, (now - flyLast) / 1000)) / 0.12)
+    const step = flownToward(camera, goal, (now - flyLast) / 1000)
     flyLast = now
-    const zoom = camera.zoom * Math.exp(Math.log(goal.zoom / camera.zoom) * share)
-    const near = Math.abs(goal.x - camera.x) + Math.abs(goal.y - camera.y) < 0.5
-    camera =
-      near && Math.abs(Math.log(goal.zoom / camera.zoom)) < 0.003
-        ? goal
-        : {
-            x: camera.x + (goal.x - camera.x) * share,
-            y: camera.y + (goal.y - camera.y) * share,
-            zoom,
-          }
-    if (camera === goal) {
+    camera = step.camera
+    if (step.there) {
       flyGoal = null
       flyFrame = 0
     } else flyFrame = requestAnimationFrame(flying)
   }
-  function handTakes() {
-    unmoved = false
+  function landFlight() {
     flyGoal = null
     cancelAnimationFrame(flyFrame)
     flyFrame = 0
+  }
+  function handTakes() {
+    unmoved = false
+    landFlight()
   }
   const NAMES_MOST = 2.5
   const SPACE_NAMES_MOST = 2
@@ -876,6 +872,7 @@
     if (extras < Infinity) laterFirst(deckOne)
   }
   function gone() {
+    landFlight()
     forgetLater()
     over = null
     extras = 0
