@@ -56,7 +56,7 @@ const settled = async () => {
   await workspace.writesSettled()
 }
 const { faultSaid } = await import('../../platform/src/api')
-const { titleOf } = await import('./title')
+const { titleOf } = await import('./api')
 describe('a note is named only by its path, and its words never rename it', () => {
   test('a heading typed in the text, the same as the name or not, leaves the name alone', async () => {
     await fresh({ '/s/Plan.md': '# Plan\n\nWords\n' })

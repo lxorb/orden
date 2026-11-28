@@ -1,3 +1,4 @@
+import { nameOf, shownName } from '../../platform/src/api'
 export {
   type Entry,
   type Heading,
@@ -50,4 +51,4 @@ export const noteCovers = () => import('./note-cover')
 export const featureGates = () => import('./feature-gate.svelte')
 export const refreshing = () => import('./refresh')
 export const closing = () => import('./closing')
-export { titleOf } from './title'
+export const titleOf = (path: string): string => shownName(nameOf(path))

@@ -8,7 +8,7 @@ import { code, walk } from './files'
 
 const SOURCE = fileURLToPath(new URL('../src/lib/', import.meta.url))
 const files = walk(SOURCE, code)
-  .filter((path) => !/\.test\.ts$/.test(path))
+  .filter((path) => !path.endsWith('.test.ts'))
   .map((path) => ({ at: relative(SOURCE, path).replace(/\\/g, '/'), text: readFileSync(path, 'utf8') }))
 const PENS = /lucide\/dist\/esm\/icons\/(?:pen|pencil|square-pen|pen-line|pencil-line)[^'"]*\.mjs/
 describe('a lock, wherever Orden draws one', () => {
@@ -18,7 +18,7 @@ describe('a lock, wherever Orden draws one', () => {
   test('is never drawn by a module of its own', () => {
     const own = files
       .filter(
-        (one) => /\bconst [A-Z_]*LOCK[A-Z_]* = '[Mm]\s*[\d.-]/.test(one.text) || /icons\/lock-keyhole/.test(one.text),
+        (one) => /\bconst [A-Z_]*LOCK[A-Z_]* = '[Mm]\s*[\d.-]/.test(one.text) || one.text.includes('icons/lock-keyhole'),
       )
       .map((one) => one.at)
     expect(own).toEqual([])

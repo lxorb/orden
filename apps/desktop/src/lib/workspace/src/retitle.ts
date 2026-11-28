@@ -8,9 +8,9 @@ import {
   nameOf,
   onDisk,
   samePath,
+  shownName,
 } from '../../platform/src/api'
 import { isFolderNote, renameSteps } from '../../tree/src/api'
-import { titleOf } from './title'
 
 export interface Retitles {
   readonly undone: FileActions
@@ -19,7 +19,7 @@ export interface Retitles {
 }
 export async function retitle(ws: Retitles, path: string, typed: string): Promise<string | null> {
   const wanted = typed.trim()
-  if (wanted === titleOf(path)) return null
+  if (wanted === shownName(nameOf(path))) return null
   if (!wanted) return 'A note needs a name'
   const extension = extensionOf(nameOf(path), false)
   const steps = isFolderNote(path) ? renameSteps(path, wanted + extension) : [{ path, name: wanted + extension }]

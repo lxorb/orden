@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LOCK_MARK } from '../../sharing/src/api'
   import { UNARCHIVE_MARK } from '../../ui-kit/src/api'
-  import { pageLock, type PageState } from './page-lock'
+  import { pageLock, type PageState } from './api'
 
   const { path, state }: { path: string; state: Exclude<PageState, null> } = $props()
   const label = $derived(state === 'archived' ? 'Unarchive' : 'Unlock')

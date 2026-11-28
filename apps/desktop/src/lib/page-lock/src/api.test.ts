@@ -54,8 +54,8 @@ providePort('archive', {
     return Promise.resolve()
   },
   show: () => Promise.resolve(),
-} as never)
-const { pageLock, LOCKED_KEY } = await import('./page-lock')
+})
+const { pageLock, LOCKED_KEY } = await import('./api')
 const note = (path: string | null) => ({ path, shared: null })
 beforeEach(() => {
   meta.clear()
