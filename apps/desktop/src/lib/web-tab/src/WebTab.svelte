@@ -70,6 +70,15 @@
   const CALM_FRAMES = 3
   const OVERVIEW = '[data-opens="overview"], .orden-glyph.overview'
   const page = $derived(pages.of(tab.id))
+  const locked = $derived(pageLock.state(tab.path))
+  let lockWorn = false
+  $effect(() => {
+    const on = locked !== null
+    const ready = page.live && !page.loading && page.url !== null
+    if (!ready || (!on && !lockWorn)) return
+    lockWorn = on
+    void invoke('web_lock', { tab: tab.id, on }).catch(() => undefined)
+  })
   const pictured = $derived(page.shot !== null)
   let hole = $state<HTMLElement>()
   let marked = $state(true)
@@ -541,6 +550,7 @@
       {book}
       onstep={(step: Step, press?: MouseEvent) => {
         const ask = press ? tabAsk(press) : 'plain'
+        if (locked !== null && (step === 'back' || step === 'forward')) return
         if (step === 'back') workspace.goBack(tab.id, ask)
         else if (step === 'forward') workspace.goForward(tab.id, ask)
         else if (step === 'reload' && ask !== 'plain' && page.url !== null) workspace.openPage(page.url, ask, tab.id)
@@ -559,7 +569,7 @@
 
         if (!page.inPrivate) visited.typed(book, url)
         const upgrade = upgradeOf(typed || said, url)
-        if (aside || pageLock.state(tab.path) !== null) {
+        if (aside || locked !== null) {
           const opened = workspace.openPage(url, 'front', tab.id)
           if (opened) pages.of(opened).upgrade = upgrade
           return
@@ -567,7 +577,7 @@
         void pages.go(tab.id, url, upgrade)
         void workspace.webAimed(tab, url)
       }}
-      locked={pageLock.state(tab.path)}
+      {locked}
       onunlock={() => tab.path && void pageLock.unlock(tab.path, { ask: true })}
       onnote={(path: string) => void import('./web-notes').then((one) => one.openWebNote(workspace, tab, path))}
       onmenu={(event: MouseEvent) => menu.show(event, webRows(page, page.zoom, actions), { title: 'Website' })}

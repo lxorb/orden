@@ -26,6 +26,7 @@ pub mod web_follow;
 pub mod web_handed;
 pub mod web_icons;
 pub mod web_keys;
+pub mod web_lock;
 pub mod web_media;
 pub mod web_menu;
 pub mod web_opens;
