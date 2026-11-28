@@ -2,17 +2,14 @@ import { account } from '../../accounts/src/api'
 import { iconChoice } from '../../icon-picker/src/api'
 import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt } from '../../ui-kit/src/api'
 import {
-  canPublish,
-  canShare,
   canTrustAgain,
   canWriteAt,
   isShared,
   managesSpace,
   roleOf,
-  share,
   trustAgain,
 } from '../../sharing/src/api'
-import { hearSidebarParts, portOf, registerSettingsPart, type SettingPlace, settingsWindow } from '@orden/contracts'
+import { hearSidebarParts, registerSettingsPart, type SettingPlace, settingsWindow } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { type Space, spaceChanges, workspace } from '../../workspace/src/api'
 import { writeFile } from '../../file-writes/src/api'
@@ -97,8 +94,6 @@ export function spaceMenu(space: Space): MenuEntry[] {
     ...(canWriteAt(space.root) ? [{ label: 'Choose an icon', run: () => iconChoice.space(space.id) }] : []),
     { label: 'Settings', run: () => settingsWindow().show('space', space.root) },
     ...(chats?.chatsRows(space.root) ?? []),
-    ...(canShare(space) ? [{ label: 'Share', run: () => void shareSpace(space) }] : []),
-    ...(canPublish(space) ? [{ label: 'Publish', run: () => publishSpace(space) }] : []),
     ...(canTrustAgain(space) ? [{ label: 'Trust this space again', run: () => void trustAgain(space) }] : []),
     ...(theirs || isShared(space.root)
       ? [
@@ -134,12 +129,8 @@ async function renameSpace(space: Space) {
 export async function commitSpaceName(space: Space, name: string) {
   await workspace.renameSpace(space.id, name)
 }
-export async function shareSpace(space: Space) {
-  await share.show(space)
-}
-export async function publishSpace(space: Space) {
-  const publishing = portOf('publishing')
-  if (publishing.ok) await publishing.value.show(space)
+export function shareSpace(space: Space) {
+  settingsWindow().show('members', space.root)
 }
 export async function deleteSpace(space: Space) {
   let role = roleOf(space.root)

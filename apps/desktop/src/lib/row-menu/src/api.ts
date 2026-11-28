@@ -1,8 +1,6 @@
 import Archive from 'lucide/dist/esm/icons/archive.mjs'
 import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
 import Database from 'lucide/dist/esm/icons/database.mjs'
-import ImageIcon from 'lucide/dist/esm/icons/image.mjs'
-import ImageOff from 'lucide/dist/esm/icons/image-off.mjs'
 import SearchCheck from 'lucide/dist/esm/icons/search-check.mjs'
 import Share from 'lucide/dist/esm/icons/share.mjs'
 import Sticker from 'lucide/dist/esm/icons/sticker.mjs'
@@ -10,13 +8,11 @@ import Star from 'lucide/dist/esm/icons/star.mjs'
 import StarOff from 'lucide/dist/esm/icons/star-off.mjs'
 import { type Bookmark, portOf } from '@orden/contracts'
 import { isCanvasTarget, isPagesTarget, isTermTarget, isWebTarget } from '@orden/markdown/links'
-import { COVER_KEY } from '@orden/markdown/cover'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { iconChoice } from '../../icon-picker/src/api'
-import { links } from '../../link-index/src/api'
 import { canShareItem, canWriteAt, shareThisFile } from '../../sharing/src/api'
 import { isDesktop, isMarkdownPath, withinSpace } from '../../platform/src/api'
-import { noteCovers, workspace } from '../../workspace/src/api'
+import { workspace } from '../../workspace/src/api'
 import { entryAt, folderNote } from '../../tree/src/api'
 
 const essentials = (all: boolean, run: () => void): MenuEntry[] => [
@@ -57,18 +53,6 @@ export function iconEntries(path: string | null | undefined, folder = false): Me
       run: () => (mapped ? iconChoice.folder(path) : iconChoice.file(path)),
     },
   ]
-}
-export function coverEntries(path: string | null | undefined): MenuEntry[] {
-  if (!path || !isMarkdownPath(path) || !canWriteAt(path)) return []
-  const there = links.coverOf(path) !== null || workspace.itemMeta.valueOf(path, COVER_KEY) !== null
-  const cover = (label: string, how: 'chooseCover' | 'removeCover') => ({
-    label,
-    icon: how === 'removeCover' ? ImageOff : ImageIcon,
-    run: () => void noteCovers().then((one) => one[how](path)),
-  })
-  return there
-    ? [cover('Change cover', 'chooseCover'), cover('Remove cover', 'removeCover')]
-    : [cover('Set cover', 'chooseCover')]
 }
 export function stackEntries(paneId: string): MenuEntry[] {
   if (!workspace.canStack(paneId)) return []

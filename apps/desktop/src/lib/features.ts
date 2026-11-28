@@ -116,7 +116,6 @@ registerSurfaces({
   view: () => import('./views/src/api').then((one) => one.loadViewTab()),
   reading: () => import('./reading/src/api').then((one) => one.loadReading()),
   'find-bar': () => import('./reading/src/api').then((one) => ({ default: one.FindBar })),
-  publish: () => import('./publishing/src/api').then((one) => one.loadPublishSheet()),
   import: () => import('./import/src/api').then((one) => one.loadImportSheet()),
   'recording-pill': () => import('./dictation/src/api').then((one) => one.loadRecordingPill()),
   overview: () => import('./overview/src/api').then((one) => one.loadOverview()),
@@ -287,9 +286,6 @@ if (__ORDEN_APP__ === 'orden')
     showData: async (path) => (await webDataSheet()).showWebData(path),
   })
 providePort('archive', { archive, unarchive, show: showArchive })
-providePort('publishing', {
-  show: async (space) => (await import('./publishing/src/api')).publish.show(space),
-})
 providePort('web.siteIcons', {
   held: async () => (await (await import('./icons/src/api')).siteIconSet()).siteIcons,
 })

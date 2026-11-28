@@ -47,11 +47,6 @@ const ALLOWED: readonly { path: string; holds: string; why: string }[] = [
     why: 'the mark of a nameless thing, alone',
   },
   {
-    path: 'apps/desktop/src/lib/publishing/src/PublishSheet.svelte',
-    holds: 'publish.hasPassword ?',
-    why: 'a hidden password',
-  },
-  {
     path: 'apps/desktop/src/lib/pass-ui/src/FieldRow.svelte',
     holds: 'const dots',
     why: 'a hidden secret',

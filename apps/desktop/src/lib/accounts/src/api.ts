@@ -1,8 +1,5 @@
 export type {
   AccountSettings,
-  DnsRecord,
-  DomainStatus,
-  FormAnswer,
   GivenRole,
   Invitation,
   Joined,
@@ -17,8 +14,6 @@ export type {
   SecondState,
   SharedItem,
   Sharing,
-  SiteChanges,
-  SiteSettings,
   SpaceFile,
   SpaceRole,
 } from './routes'

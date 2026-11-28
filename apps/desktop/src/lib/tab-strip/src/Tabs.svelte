@@ -104,9 +104,6 @@
       menu.show(event, tabMenu(tab, paneId), { title: tabMenuTitle(tab, paneId) }),
     )
   }
-  function showNoteMenu(event: MouseEvent) {
-    void here(import('./note-menu').then(({ noteMenu }) => noteMenu(paneId))).then((rows) => menu.show(event, rows))
-  }
   let onMark = false
   function resumes(id: string) {
     if (onMark && agentMarks.on[id]?.stopped) agentMarks.act?.(id, 'resume')
@@ -940,12 +937,6 @@
       </svg>
     </button>
   {/if}
-
-  {#if walking?.kind === 'note'}
-    <button class="orden-glyph more" title="More" aria-label="More" aria-haspopup="menu" onclick={showNoteMenu}>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h0M8 8h0M13 8h0" /></svg>
-    </button>
-  {/if}
 </div>
 
 {#if chip && carriedTab && Chip}
@@ -1442,12 +1433,6 @@
   .link.on {
     color: var(--accent);
     background: var(--surface-selected);
-  }
-  .more {
-    align-self: center;
-  }
-  .more svg {
-    stroke-width: 2.6;
   }
   .link svg {
     width: var(--icon-md);

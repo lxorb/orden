@@ -144,13 +144,6 @@ export interface RemoteSpace {
     site: SiteSettings
   }
 }
-export interface FormAnswer {
-  id: string
-  note: string
-  path: string
-  at: number
-  answers: Record<string, string>
-}
 export interface SiteSettings {
   rules: {
     include: string[]
@@ -163,15 +156,6 @@ export interface SiteSettings {
   theme?: { name: string; hash: string }
   analytics?: { url: string; domain?: string }
   password: boolean
-}
-export interface SiteChanges {
-  pages: number
-  bytes: number
-  dressing: { css: boolean; js: boolean }
-  before: number
-  adds: string[]
-  removes: string[]
-  more: boolean
 }
 export interface RemoteNote {
   id: string
@@ -255,12 +239,6 @@ export interface DnsRecord {
   name: string
   value: string
   note?: string
-}
-export interface DomainStatus {
-  domain: string | null
-  state: 'none' | 'unproved' | 'pending' | 'active' | 'error' | 'unconfigured'
-  detail: string | null
-  dns: DnsRecord[]
 }
 function about(item: string): string {
   return item ? `?item=${encodeURIComponent(item)}` : ''
@@ -583,70 +561,6 @@ export const routes = {
   purgeSpace: (token: string, id: string) =>
     request<{ ok: true; more?: boolean }>(`/v1/trash/spaces/${id}`, { method: 'DELETE', token }),
   emptyTrash: (token: string) => request<{ ok: true; more?: boolean }>('/v1/trash', { method: 'DELETE', token }),
-  subdomainAvailable: (token: string, subdomain: string, space?: string) =>
-    request<{ available: boolean; reason?: string }>(
-      `/v1/spaces/available/${subdomain}${space ? `?space=${encodeURIComponent(space)}` : ''}`,
-      { token },
-    ),
-  publish: (
-    token: string,
-    spaceId: string,
-    settings: { subdomain?: string; domain?: string; title?: string; note?: string | null },
-  ) =>
-    request<{ space: RemoteSpace; dns: DnsRecord[] }>(`/v1/spaces/${spaceId}/blog`, {
-      method: 'PUT',
-      token,
-      body: settings,
-    }),
-  unpublish: (token: string, spaceId: string) =>
-    request<{ ok: true }>(`/v1/spaces/${spaceId}/blog`, { method: 'DELETE', token }),
-  site: (
-    token: string,
-    spaceId: string,
-    settings: {
-      rules?: SiteSettings['rules']
-      description?: string
-      image?: string
-      icon?: string
-      theme?: { name: string; hash: string } | null
-      analytics?: { url: string; domain?: string } | null
-      password?: string | null
-    },
-  ) =>
-    request<{ space: RemoteSpace; site: SiteSettings }>(`/v1/spaces/${spaceId}/site`, {
-      method: 'PUT',
-      token,
-      body: settings,
-    }),
-  answers: (token: string, spaceId: string) =>
-    request<{
-      answers: FormAnswer[]
-      more: boolean
-      keptDays?: number
-      full?: boolean
-    }>(`/v1/spaces/${spaceId}/answers`, { token }),
-  answersCsv: async (token: string, spaceId: string) => {
-    const response = await fetch(`${BASE}/v1/spaces/${spaceId}/answers.csv`, {
-      headers: { authorization: `Bearer ${token}` },
-    })
-    if (!response.ok) throw new ApiError(response.status, 'could not read the answers')
-    return response.text()
-  },
-  forgetAnswer: (token: string, spaceId: string, id: string) =>
-    request<{ ok: true }>(`/v1/spaces/${spaceId}/answers/${id}`, { method: 'DELETE', token }),
-  sitePreview: (token: string, spaceId: string, rules: SiteSettings['rules']) =>
-    request<SiteChanges>(`/v1/spaces/${spaceId}/site/preview`, {
-      method: 'POST',
-      token,
-      body: { rules },
-    }),
-  domainStatus: (token: string, spaceId: string) =>
-    request<DomainStatus>(`/v1/spaces/${spaceId}/blog/domain`, { token }),
-  verifyDomain: (token: string, spaceId: string) =>
-    request<DomainStatus>(`/v1/spaces/${spaceId}/blog/domain/verify`, {
-      method: 'POST',
-      token,
-    }),
   connector: (token: string) =>
     request<{
       exists: boolean

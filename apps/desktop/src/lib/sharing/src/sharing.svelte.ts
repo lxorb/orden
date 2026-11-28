@@ -482,13 +482,13 @@ export function managesSpace(root: string): boolean {
 export function canShare(space: WorkspaceSpace): boolean {
   return !!account.user && !!remoteIdFor(space.root) && managesSpace(space.root)
 }
-export function canPublish(space: WorkspaceSpace): boolean {
-  return ownsRemotely(space)
+class ShareAsk {
+  path = $state<string | null>(null)
 }
+export const shareAsk = new ShareAsk()
 export async function shareThisFile(path: string) {
-  const space = spaceHolding(workspaceView().spaces, path)
-  if (!space) return
-  await share.showItem(space, path)
+  await workspaceView().openEntry(path)
+  shareAsk.path = path
 }
 const ASK_EVERY = 15_000
 class SharedWithYou {

@@ -281,10 +281,10 @@ describe('the badge in front of a name', () => {
       .map((one) => one.name)
       .sort()
     expect(wearing).toEqual([
-      'lib/accounts-ui/src/ShareSheet.svelte',
       'lib/accounts/src/AccountBadge.svelte',
       'lib/agents/src/settings/AgentMark.svelte',
       'lib/agents/src/ui/PairingBubble.svelte',
+      'lib/note-head/src/ShareTab.svelte',
       'lib/pass-ui/src/VaultMark.svelte',
       'lib/spaces/src/SpaceBadge.svelte',
       'lib/spaces/src/SpaceMenu.svelte',
@@ -298,9 +298,7 @@ describe('the badge in front of a name', () => {
       .map((one) => one.name)
       .sort()
     expect(asking).toEqual([
-      'lib/accounts-ui/src/ShareSheet.svelte',
       'lib/palette/src/Palette.svelte',
-      'lib/publishing/src/PublishSheet.svelte',
       'lib/save-place/src/SavePlace.svelte',
       'lib/spaces/src/SpaceBadge.svelte',
       'lib/surfaces/src/PromptSheet.svelte',
@@ -322,13 +320,14 @@ describe('the switch', () => {
       .map((one) => one.name)
       .sort()
     expect(wearing).toEqual([
-      'lib/accounts-ui/src/ShareSheet.svelte',
       'lib/ai-sidebar/src/DoWithAiCard.svelte',
       'lib/ai-sidebar/src/ModelPicker.svelte',
       'lib/chat-app/src/Settings.svelte',
       'lib/chats-client/src/view/PollSheet.svelte',
       'lib/graph-view/src/GraphControls.svelte',
       'lib/import/src/ImportSheet.svelte',
+      'lib/note-head/src/NoteMenu.svelte',
+      'lib/note-head/src/PublishTab.svelte',
       'lib/palette/src/Palette.svelte',
       'lib/pass-ui/src/SwitchRow.svelte',
       'lib/ui-controls/src/Switch.svelte',

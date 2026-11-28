@@ -85,14 +85,12 @@
     tabOverviewLayer,
     hostPickerDialog,
     promptSheet,
-    publishSheet,
     quickAddSheet,
     quickSheet,
     recordingPill,
     renameNotice,
     joinPending,
     rewriteSheet,
-    shareSheet,
     signInSheet,
     undoToastNotice,
     formerLeftNotice,
@@ -174,7 +172,6 @@
   let middle = $state<HTMLElement>()
   $effect(() => {
     if (settings.historyOpen) void historySheet.ask()
-    if (share.open) void shareSheet.ask()
     if (iconChoice.target) void iconPicker.ask()
     if (menu.open) void contextMenu.ask()
     if (account.open || account.staying) void signInSheet.ask()
@@ -398,13 +395,12 @@
     const withAi = <T,>(load: () => Promise<T>): Promise<Partial<T>> => (__AI__ ? load() : Promise.resolve({}))
     void Promise.all([
       import('./lib/import/src/api').then((one) => one.importingStore()),
-      import('./lib/publishing/src/api'),
       withAi(() => import('./lib/ai-providers/src/api')),
       withAi(rewritingStore),
       import('./lib/sync-client/test/fake-engine.svelte'),
       withAi(() => import('./lib/agents/src/api').then((one) => one.agentStandIn())),
       import('./lib/theme-looks/src/api'),
-    ]).then(([{ importing }, { publish }, { ai }, { rewriting }, sync2, { standIn }, { wallpaper, store }]) => {
+    ]).then(([{ importing }, { ai }, { rewriting }, sync2, { standIn }, { wallpaper, store }]) => {
       Object.assign((window as unknown as { ordenApp: object }).ordenApp, {
         ...(__ORDEN_APP__ === 'orden'
           ? {
@@ -439,7 +435,6 @@
             readSecret,
           })),
         importing,
-        publish,
         rewriting,
         sync2,
         wallpaper,
@@ -920,19 +915,9 @@
     <FormatBar bind:this={formatBar} view={writingIn} context={appContext} />
   {/await}
 {/if}
-{#if shareSheet.asked}
-  {#await shareSheet.asked then ShareSheet}
-    <ShareSheet />
-  {/await}
-{/if}
 {#if updates.news}
   {#await loadWhatsNew() then { default: WhatsNew }}
     <WhatsNew {...updates.news} onclose={() => (updates.news = null)} />
-  {/await}
-{/if}
-{#if publishSheet.asked}
-  {#await publishSheet.asked then PublishSheet}
-    <PublishSheet />
   {/await}
 {/if}
 {#if importSheet.asked}

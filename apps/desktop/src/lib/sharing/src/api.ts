@@ -3,7 +3,6 @@ export { lockAllEntry, LOCK_MARK, protectEntries } from './protect/entries'
 export { protectionOn } from './protect/gate'
 export { turnProtection } from './protect/protection-setting'
 export {
-  canPublish,
   canShare,
   canShareItem,
   canTrustAgain,
@@ -23,6 +22,7 @@ export {
   roleOf,
   share,
   sharedWithYou,
+  shareAsk,
   shareThisFile,
   syncedIds,
   trustAgain,

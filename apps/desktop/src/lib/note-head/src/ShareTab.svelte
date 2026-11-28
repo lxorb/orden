@@ -9,7 +9,7 @@
   import { MemberRows, ROLES } from '../../accounts-ui/src/api'
   import { spaceHolding } from '../../platform/src/api'
   import { canShareItem, share, syncedIds } from '../../sharing/src/api'
-  import { copyText, Select } from '../../ui-controls/src/api'
+  import { Copied, Select } from '../../ui-controls/src/api'
   import Icon from './Icon.svelte'
 
   const { path }: { path: string } = $props()
@@ -18,7 +18,8 @@
   const may = $derived(canShareItem(path))
   const link = $derived(share.who?.link ?? null)
   const anyone = $derived(link?.mode === 'open')
-  let copied = $state(false)
+  const said = new Copied()
+  $effect(() => () => said.stop())
   $effect(() => {
     const here = space
     if (here && may) void share.lookItem(here, path)
@@ -33,9 +34,7 @@
   async function copy() {
     const url = await share.linkUrl()
     if (!url) return
-    await copyText(url)
-    copied = true
-    setTimeout(() => (copied = false), 1600)
+    await said.copy(url, true)
   }
 </script>
 
@@ -93,7 +92,7 @@
   {#if may}
     <p class="label">General access</p>
     <div class="access">
-      <span class="orden-badge" class:is-open={anyone}><Icon icon={anyone ? Globe : Lock} size="md" /></span>
+      <span class="orden-badge" class:is-on={anyone}><Icon icon={anyone ? Globe : Lock} size="md" /></span>
       <div class="pick">
         <Select
           value={anyone ? 'open' : 'approval'}
@@ -114,8 +113,8 @@
           disabled={share.busy}
         />
       {/if}
-      <button class="copy" type="button" onclick={() => void copy()} disabled={share.busy}>
-        <Icon icon={Link} />{copied ? 'Copied' : 'Copy link'}
+      <button class="share-link" type="button" onclick={() => void copy()} disabled={share.busy}>
+        <Icon icon={Link} />{said.what ? 'Link copied' : 'Copy link'}
       </button>
     </div>
   {/if}
@@ -128,10 +127,6 @@
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-4) var(--space-3) var(--space-2);
-  }
-  .empty .orden-badge {
-    width: 40px;
-    height: 40px;
   }
   .title {
     color: var(--text-strong);
@@ -176,16 +171,12 @@
     gap: var(--space-2);
     min-height: 40px;
   }
-  .access .orden-badge.is-open {
-    --badge-fill: var(--accent-soft);
-    --badge-ink: var(--accent);
-  }
   .pick {
     flex: 1;
     min-width: 0;
     display: flex;
   }
-  .copy {
+  .share-link {
     flex: none;
     display: inline-flex;
     align-items: center;
@@ -202,7 +193,7 @@
     cursor: default;
   }
   @media (hover: hover) {
-    .copy:hover:not(:disabled) {
+    .share-link:hover:not(:disabled) {
       border-color: var(--accent);
       color: var(--accent);
     }

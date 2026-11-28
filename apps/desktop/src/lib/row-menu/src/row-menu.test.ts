@@ -33,9 +33,8 @@ const entry = (path: string, is_dir: boolean, children: Entry[] = []): Entry => 
 })
 const note = (path: string) => entry(path, false)
 const folder = (path: string, children: Entry[] = []) => entry(path, true, children)
-const PAPER = ['Rename', 'Choose an icon', 'Archive', 'Protect', 'Duplicate', 'Delete']
-const NOTE = ['New note inside', ...PAPER.slice(0, 2), 'Set cover', ...PAPER.slice(2)]
-const shared = (rows: string[]) => [...rows.slice(0, -2), 'Share', ...rows.slice(-2)]
+const PAPER = ['Rename', 'Choose an icon', 'Archive', 'Duplicate', 'Delete']
+const NOTE = ['New note inside', ...PAPER]
 const nested = folder('/s/A', [note('/s/A/A.md'), note('/s/A/B.md')])
 const plain = folder('/s/Projects', [note('/s/Projects/plan.md')])
 const loose = note('/s/loose.md')
@@ -116,8 +115,8 @@ describe('a note that holds notes', () => {
   })
 })
 describe('a folder nobody has written a note in', () => {
-  test('offers exactly what a note offers, less the cover and the side', () => {
-    expect(labels(plain)).toEqual(labels(nested).filter((one) => one !== 'Set cover'))
+  test('offers exactly what a note offers', () => {
+    expect(labels(plain)).toEqual(labels(nested))
   })
 })
 describe('a paper', () => {
@@ -154,12 +153,13 @@ describe('a file with nowhere of its own to write an icon', () => {
     }
   })
 })
-describe('a file the account has a copy of', () => {
-  test('says who else may have it, beside what the space says about it', () => {
+describe('a file the account could share', () => {
+  test('is shared, protected and given a cover from the note header, not from the sidebar', () => {
     shareable.yes = true
-    expect(labels(loose)).toEqual(shared(NOTE))
-    expect(labels(nested)).toEqual(shared(NOTE))
-    expect(labels(paper)).toEqual(shared(PAPER))
+    expect(labels(loose)).toEqual(NOTE)
+    expect(labels(nested)).toEqual(NOTE)
+    expect(labels(paper)).toEqual(PAPER)
+    for (const label of ['Share', 'Protect', 'Set cover', 'Publish']) expect(labels(loose)).not.toContain(label)
   })
 })
 describe('a row that is part of a selection of several', () => {

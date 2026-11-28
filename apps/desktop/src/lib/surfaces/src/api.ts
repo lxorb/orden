@@ -82,8 +82,6 @@ export const askPanel = held(
 export const archiveSection = held(from('archive') as Shown)
 export const noteHead = held(from('note-head') as Loaded<Component<{ paneId: string; path: string; kind: string }>>)
 export const historySheet = latched(loadHistory)
-export const shareSheet = latched(() => import('../../accounts-ui/src/api').then((one) => one.loadShareSheet()))
-export const publishSheet = latched(from('publish') as Shown)
 export const exportSheet = latched(from('export') as Shown)
 export const importSheet = latched(from('import') as Shown)
 export const iconPicker = latched(loadIconPicker)
@@ -130,7 +128,6 @@ const SHEETS: Readonly<Record<SheetId, Latched<unknown>>> = {
   'host-picker': hostPickerDialog,
   import: importSheet,
   overview: tabOverviewLayer,
-  publish: publishSheet,
   'quick-question': quickSheet,
   'recording-pill': recordingPill,
   rewrite: rewriteSheet,

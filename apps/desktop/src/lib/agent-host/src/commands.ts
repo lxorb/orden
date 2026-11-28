@@ -26,7 +26,6 @@ import {
 const ASKS: Record<string, Category> = {
   share: 'publishing',
   'share-note': 'publishing',
-  publish: 'publishing',
   'window-frame': 'settings',
   'custom-css': 'settings',
   snippets: 'settings',

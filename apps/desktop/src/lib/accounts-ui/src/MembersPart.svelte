@@ -4,6 +4,7 @@
   import { samePath } from '../../platform/src/api'
   import { managesSpace, members } from '../../sharing/src/api'
   import MemberRows from './MemberRows.svelte'
+  import SpaceInvite from './SpaceInvite.svelte'
   import { membersRoot } from './shell-parts'
 
   const root = $derived(membersRoot())
@@ -32,6 +33,9 @@
     <div class="orden-setting setting">
       <span class="name seats">{members.seats.used} of {members.seats.most} places used</span>
     </div>
+  {/if}
+  {#if manages}
+    <SpaceInvite store={members} />
   {/if}
   <MemberRows store={members} {manages} titled={false} />
 {/if}

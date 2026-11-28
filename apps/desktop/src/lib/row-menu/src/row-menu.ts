@@ -14,9 +14,9 @@ import { moveTargets, type MoveTarget, movesInto, folderNote, nestedIn, entryAt 
 import { hiddenKinds, type KindName } from '../../gates/src/api'
 import { kindLabel } from '../../new-here/src/api'
 import { DIVIDER, type MenuEntry, viewport } from '../../ui-kit/src/api'
-import { archiveEntry, coverEntries, iconEntries, searchAgainEntry, shareEntry, webDataEntry } from './api'
+import { archiveEntry, iconEntries, searchAgainEntry, webDataEntry } from './api'
 import { rowName, folderOf, isMarkdownPath, isPicturePath, relativeTo, joinPath, within } from '../../platform/src/api'
-import { canWriteAt, protectEntries } from '../../sharing/src/api'
+import { canWriteAt } from '../../sharing/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { workspace, howFor } from '../../workspace/src/api'
 
@@ -27,7 +27,7 @@ export function rowMenu(entry: Entry): MenuEntry[] {
   const holds = entry.is_dir || isMarkdownPath(entry.name)
   const marked = own ?? entry
   const inside = entry.is_dir && nestedIn(entry).length > 0
-  if (!canWriteAt(entry.path)) return readOnlyMenu(entry, marked)
+  if (!canWriteAt(entry.path)) return readOnlyMenu(entry)
   return [
     ...compareEntry(entry).flatMap((one) => [one, DIVIDER]),
     ...(holds && hiddenKinds.offers('note')
@@ -44,13 +44,10 @@ export function rowMenu(entry: Entry): MenuEntry[] {
     { label: 'Rename', icon: Pencil, run: () => workspace.startRenaming(entry.path) },
     ...moveEntry(entry),
     ...iconEntries(marked.path, entry.is_dir && !own),
-    ...coverEntries(marked.path),
     ...wallpaperEntry(entry),
     ...webDataEntry(entry),
     ...searchAgainEntry(entry.path),
     ...archiveEntry(entry.path),
-    ...protectEntries(entry.path),
-    ...shareEntry(marked.path),
     {
       label: 'Duplicate',
       icon: Copy,
@@ -61,14 +58,12 @@ export function rowMenu(entry: Entry): MenuEntry[] {
     { label: 'Delete', icon: Trash, danger: true, run: () => void removeRow(entry, marked, inside) },
   ]
 }
-function readOnlyMenu(entry: Entry, marked: Entry): MenuEntry[] {
+function readOnlyMenu(entry: Entry): MenuEntry[] {
   return [
     ...compareEntry(entry).flatMap((one) => [one, DIVIDER]),
     ...wallpaperEntry(entry),
     ...webDataEntry(entry),
     ...searchAgainEntry(entry.path),
-    ...protectEntries(entry.path),
-    ...shareEntry(marked.path),
   ]
 }
 function wallpaperEntry(entry: Entry): MenuEntry[] {

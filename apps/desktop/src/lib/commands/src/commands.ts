@@ -61,16 +61,8 @@ import { SLASH_LOOKS, SLASH_ORDER } from './slash-look'
 import { moveTargets } from '../../tree/src/api'
 import { closeAfterLabel } from '../../panes/src/api'
 import { revealPanel, workspace, agentMarks } from '../../workspace/src/api'
-import { newSpace, publishSpace, shareSpace } from '../../spaces/src/api'
-import {
-  canPublish,
-  canShare,
-  canShareItem,
-  canWriteAt,
-  shareThisFile,
-  lockAllEntry,
-  protectEntries,
-} from '../../sharing/src/api'
+import { newSpace, shareSpace } from '../../spaces/src/api'
+import { canShare, canShareItem, canWriteAt, shareThisFile, lockAllEntry, protectEntries } from '../../sharing/src/api'
 import { archiveEntry } from '../../row-menu/src/api'
 import { updates, ISSUES_URL, SOURCE_URL } from '../../updates/src/api'
 import { modes } from '../../modes/src/api'
@@ -480,7 +472,7 @@ function spaceCommands(): Command[] {
           run: () => void workspace.showSpace(one.id),
         }))
       : []),
-    ...(canShare(space) ? [{ id: 'share', label: 'Share this space', run: () => void shareSpace(space) }] : []),
+    ...(canShare(space) ? [{ id: 'share', label: 'Share this space', run: () => shareSpace(space) }] : []),
     ...(isDesktop && internal.routed?.('read_tree', { root: space.root })
       ? [
           {
@@ -508,9 +500,6 @@ function spaceCommands(): Command[] {
             run: () => void shareThisFile(workspace.active?.path ?? ''),
           },
         ]
-      : []),
-    ...(canPublish(space)
-      ? [{ id: 'publish', label: 'Publish this space as a blog', run: () => publishSpace(space) }]
       : []),
   ]
 }

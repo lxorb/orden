@@ -114,8 +114,8 @@
   {#if kind === 'note'}
     <div class="sub" onmouseleave={() => (side = false)} role="none">
       <button
-        class="orden-row"
-        class:lit={side}
+        class="orden-row item"
+        class:is-picked={side}
         type="button"
         role="menuitem"
         aria-haspopup="menu"
@@ -127,7 +127,13 @@
       {#if side && viewing}
         <div class="orden-layer menu side" role="menu">
           {#each viewing as one (one.id)}
-            <button class="orden-row" type="button" role="menuitem" disabled={one.disabled} onclick={done(one.run)}>
+            <button
+              class="orden-row item"
+              type="button"
+              role="menuitem"
+              disabled={one.disabled}
+              onclick={done(one.run)}
+            >
               <span class="orden-row-label">{one.label}</span>
               {#if one.checked}<span class="tick">✓</span>{/if}
               {#if one.hint}<span class="key">{one.hint}</span>{/if}
@@ -144,7 +150,7 @@
 
 {#snippet item(row: Row)}
   <button
-    class="orden-row"
+    class="orden-row item"
     type="button"
     role={row.toggles ? 'menuitemcheckbox' : 'menuitem'}
     aria-checked={row.toggles ? row.checked : undefined}
@@ -164,19 +170,16 @@
     font-family: var(--font-ui);
     pointer-events: auto;
   }
-  .menu .orden-row {
+  .item {
     color: var(--text);
   }
-  .menu .orden-row :global(svg:first-child) {
+  .item :global(svg:first-child) {
     margin-inline-end: var(--space-1);
     color: var(--muted);
   }
-  .menu .orden-row :global(svg:last-child:not(:first-child)) {
+  .item :global(svg:last-child:not(:first-child)) {
     margin-inline-start: auto;
     color: var(--muted);
-  }
-  .orden-row.lit {
-    background: var(--surface-hover);
   }
   .sub {
     position: relative;

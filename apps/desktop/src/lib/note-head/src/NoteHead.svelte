@@ -5,7 +5,7 @@
   import Users from 'lucide/dist/esm/icons/users.mjs'
   import { workspaceView } from '@orden/contracts'
   import { spaceHolding } from '../../platform/src/api'
-  import { isShared, isSharedItem, syncedIds } from '../../sharing/src/api'
+  import { isShared, isSharedItem, shareAsk, syncedIds } from '../../sharing/src/api'
   import Icon from './Icon.svelte'
   import NoteMenu from './NoteMenu.svelte'
   import SharePopover from './SharePopover.svelte'
@@ -31,6 +31,11 @@
   function pick(tab: 'share' | 'publish' | 'export') {
     open = tab
   }
+  $effect(() => {
+    if (shareAsk.path !== path) return
+    shareAsk.path = null
+    open = 'share'
+  })
   function toggleShare() {
     open = open !== null && open !== 'menu' ? null : 'share'
   }
@@ -142,10 +147,5 @@
       background: var(--surface-hover);
       color: var(--text-strong);
     }
-  }
-  .act:focus-visible,
-  .chip:focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring);
   }
 </style>

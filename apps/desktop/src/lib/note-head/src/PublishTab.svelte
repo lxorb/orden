@@ -74,28 +74,28 @@
   <div class="option">
     <span class="name">Show my name</span>
     <button
-      class="orden-switch"
-      class:on={published.options.byline}
+      class="toggle"
       type="button"
       role="switch"
       aria-checked={published.options.byline}
       aria-label="Show my name"
       disabled={busy || !may}
       onclick={() => option('byline', !published.options.byline)}
-    ></button>
+      ><span class="orden-switch" class:on={published.options.byline} aria-hidden="true"></span></button
+    >
   </div>
   <div class="option">
     <span class="name">Search engines can find it</span>
     <button
-      class="orden-switch"
-      class:on={published.options.indexed}
+      class="toggle"
       type="button"
       role="switch"
       aria-checked={published.options.indexed}
       aria-label="Search engines can find it"
       disabled={busy || !may}
       onclick={() => option('indexed', !published.options.indexed)}
-    ></button>
+      ><span class="orden-switch" class:on={published.options.indexed} aria-hidden="true"></span></button
+    >
   </div>
   <div class="foot">
     <button
@@ -208,9 +208,11 @@
     color: var(--text-strong);
     font-size: var(--text-row);
   }
-  .orden-switch {
-    border: none;
+  .toggle {
+    display: inline-flex;
     padding: 0;
+    border: none;
+    background: none;
     cursor: default;
   }
   .foot {
