@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { accentFor } from '../../theme/src/api'
+  import { accentFor, inkOn } from '../../theme/src/api'
   import { faceUrl } from '../../accounts/src/api'
   import { initial } from '../../ui-kit/src/api'
   import { theme } from '../../theme/src/api'
@@ -27,6 +27,7 @@
   let failed = $state<string | null>(null)
   let loaded = $state<string | null>(null)
   const fill = $derived(accentFor(face.key ?? face.name, theme.current))
+  const ink = $derived(inkOn(fill))
 </script>
 
 <svelte:element
@@ -35,6 +36,7 @@
   class:pressable={!!onpress}
   style:--size="{size}px"
   style:--fill={fill}
+  style:--ink={ink}
   {...onpress ? { type: 'button', 'aria-label': label ?? face.name, onclick: onpress } : { 'aria-hidden': 'true' }}
 >
   <span class="face">
@@ -82,7 +84,7 @@
     overflow: hidden;
     border-radius: 50%;
     background: var(--fill);
-    color: var(--accent-ink);
+    color: var(--ink);
   }
   .face > * {
     grid-area: 1 / 1;

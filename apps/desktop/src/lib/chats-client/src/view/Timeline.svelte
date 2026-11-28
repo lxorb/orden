@@ -2,13 +2,15 @@
   import { may, type Message } from '@orden/chats'
   import { onMount, untrack } from 'svelte'
   import { dur, fade, localNumber, stillness } from '../../../platform/src/api'
-  import { longPress, menu } from '../../../ui-kit/src/api'
+  import { longPress, menu, viewport } from '../../../ui-kit/src/api'
   import type { ChatPage } from './chat.svelte'
   import { estimate, READABLE } from './estimate'
   import { Glyph } from '../../../chat-kit/src/api'
   import HoverBar from './HoverBar.svelte'
   import { messageMenu } from './message-menu'
   import MessageRow from './MessageRow.svelte'
+  import MessageSheet from './MessageSheet.svelte'
+  import { type Swiping, swipeReply } from './swipe'
   import type { Item } from './rows'
   import { atBottom, glides, ownSent } from './scroll'
   import { dayLine } from './when'
@@ -320,6 +322,11 @@
     }
   }
   function showMenu(event: MouseEvent, message: Message) {
+    if (viewport.touch) {
+      event.preventDefault()
+      if (!message.deleted) held = message
+      return
+    }
     menu.show(
       event,
       messageMenu(page, message, role, {
@@ -349,11 +356,33 @@
     hovered = { id, top: (slot?.offsetTop ?? 0) + (row.classList.contains('head') ? 12 : 2) }
   }
   const hoveredMessage = $derived(hovered ? messages.find((one) => one.id === hovered?.id) : null)
+  let held = $state<Message | null>(null)
+  let swiping = $state<Swiping | null>(null)
+  const heldRows = $derived.by(() => {
+    const one = held
+    return one
+      ? messageMenu(page, one, role, {
+          reply: () => onreply(one),
+          quote: () => onquote(one),
+          edit: () => onedit(one),
+        })
+      : []
+  })
   function longPressed(event: MouseEvent) {
     const row = (event.target as Element | null)?.closest('[data-message]')
     const id = row instanceof HTMLElement ? row.dataset.message : undefined
     const message = messages.find((one) => one.id === id)
     if (message) showMenu(event, message)
+  }
+  function moreReactions() {
+    const message = held
+    held = null
+    const row = message ? content?.querySelector(`[data-message="${message.id}"]`) : null
+    if (message && row instanceof HTMLElement) onpicker(message, row)
+  }
+  function swipedTo(id: string) {
+    const message = messages.find((one) => one.id === id)
+    if (message && canPost && !message.deleted) onreply(message)
   }
 </script>
 
@@ -383,7 +412,21 @@
     aria-label={page.entry?.name ?? ''}
     tabindex="0"
   >
-    <div class="content" bind:this={content} style:--readable="{READABLE}px">
+    <div
+      class="content"
+      bind:this={content}
+      style:--readable="{READABLE}px"
+      use:swipeReply={{ moved: (now) => (swiping = now), reply: swipedTo }}
+    >
+      {#if swiping}
+        <span
+          class="swipe"
+          class:far={swiping.far >= 1}
+          style:top="{swiping.top}px"
+          style:opacity={Math.max(0.3, swiping.far)}
+          aria-hidden="true"><Glyph name="reply" /></span
+        >
+      {/if}
       <div style:height="{span.above}px"></div>
       {#each layout.items.slice(span.from, span.to) as item (item.key)}
         <div class="slot" use:measure={item.key}>
@@ -428,6 +471,14 @@
     </div>
   </div>
 
+  <MessageSheet
+    {page}
+    message={held}
+    rows={heldRows}
+    canReact={canPost}
+    onmore={moreReactions}
+    onclose={() => (held = null)}
+  />
   {#if newAbove}
     <button
       type="button"
@@ -455,6 +506,24 @@
 </div>
 
 <style>
+  .swipe {
+    position: absolute;
+    inset-inline-start: var(--space-2);
+    z-index: var(--z-raised);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-top: -16px;
+    border-radius: 50%;
+    background: var(--surface-2);
+    color: var(--muted-strong);
+    pointer-events: none;
+  }
+  .swipe.far {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
   .timeline {
     position: relative;
     flex: 1;
@@ -469,6 +538,7 @@
   }
   .content {
     position: relative;
+    touch-action: pan-y;
     padding-bottom: var(--space-2);
   }
   .day,

@@ -21,6 +21,7 @@
   import { store } from './source.svelte'
   import Timeline from './Timeline.svelte'
   import Tip from './Tip.svelte'
+  import Told from './Told.svelte'
   import { boxOf } from './tips.svelte'
 
   const {
@@ -261,6 +262,8 @@
     }}
   />
 </Float>
+
+{#if page}<Told chat={page.id} />{/if}
 
 {#if looking && page}
   <Lightbox chat={page.id} files={looking.files} start={looking.start} onclose={() => (looking = null)} />

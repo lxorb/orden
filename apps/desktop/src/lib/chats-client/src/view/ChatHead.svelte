@@ -3,6 +3,9 @@
   import { may, type Message, type Notify } from '@orden/chats'
   import { LONGEST_TOPIC } from '@orden/chats/limits'
   import { localNumber } from '../../../platform/src/api'
+  import { askToShow } from '../../../notify/src/api'
+  import { type MenuEntry, menu, prompt, viewport } from '../../../ui-kit/src/api'
+  import { bellRows } from '../bell'
   import { Avatar } from '../../../faces/src/api'
   import Bell from '../Bell.svelte'
   import { people } from '../../../accounts/src/api'
@@ -31,6 +34,9 @@
   let topic = $state('')
   let showing = $state<{ at: Box } | null>(null)
   let pinned = $state.raw<Message[]>([])
+  let wide = $state(0)
+  const TIGHT = 520
+  const tight = $derived(viewport.touch && wide > 0 && wide < TIGHT)
   const meta = $derived(page.view.meta)
   const canTopic = $derived(may(page.view.role, 'topic', meta.posting))
   const ids = $derived(
@@ -65,16 +71,59 @@
     topic = meta.topic
     writing = true
   }
+  async function pinnedRows(): Promise<MenuEntry[]> {
+    const list = await page.pinned()
+    if (!list.length) return [{ label: 'Nothing is pinned', disabled: true, run: () => undefined }]
+    return list.map((one) => ({
+      label: `${nameOf(one.author, page.members, space)}: ${firstLine(one.body) || '…'}`,
+      run: () => void page.jump(one.id),
+    }))
+  }
+  async function askTopic() {
+    const next = await prompt.ask({ title: 'Topic', value: meta.topic, confirmLabel: 'Save' })
+    if (next !== null && next.trim() !== meta.topic) page.topic(next.trim())
+  }
+  function showMore(event: MouseEvent) {
+    const entry = page.entry
+    menu.show(event, [
+      { label: 'Search this chat', run: () => page.search() },
+      { label: 'Pinned', run: () => undefined, more: pinnedRows },
+      ...(entry
+        ? [
+            {
+              label: 'Notifications',
+              run: () => undefined,
+              more: () => {
+                askToShow()
+                return Promise.resolve(
+                  bellRows(entry.notify, entry.mutedUntil, entry.members, Date.now(), (notify, mutedUntil) => {
+                    void store().notifyFor(page.id, notify, mutedUntil)
+                  }),
+                )
+              },
+            },
+          ]
+        : []),
+      ...(canTopic ? [{ label: 'Topic', run: () => void askTopic() }] : []),
+    ])
+  }
   function keepTopic() {
     writing = false
     if (topic.trim() !== meta.topic) page.topic(topic.trim())
   }
 </script>
 
-<header class="head">
+<header class="head" class:tight bind:clientWidth={wide}>
+  {#if host().back?.shown()}
+    <button type="button" class="orden-glyph back" aria-label="Back" data-chat-back onclick={() => host().back?.go()}
+      ><Glyph name="left" /></button
+    >
+  {/if}
   <span class="mark"><ChatMark path={page.entry?.path} /></span>
   <h2 class="name">{page.entry?.name ?? named ?? ''}</h2>
-  {#if writing}
+  {#if tight}
+    <span class="grow"></span>
+  {:else if writing}
     <!-- svelte-ignore a11y_autofocus -->
     <input
       class="topic-field"
@@ -98,7 +147,7 @@
       >{meta.topic || (canTopic ? 'Topic' : '')}</button
     >
   {/if}
-  <span class="grow"></span>
+  {#if !tight}<span class="grow"></span>{/if}
   <button
     type="button"
     class="people"
@@ -115,26 +164,38 @@
     </span>
     <span class="count">{localNumber(page.view.members.length)}</span>
   </button>
-  <button
-    type="button"
-    class="orden-glyph"
-    aria-label="Pinned"
-    use:tip={() => 'Pinned'}
-    onclick={(event) => void showPins(event.currentTarget)}><Glyph name="pin" /></button
-  >
-  <Bell
-    notify={page.entry?.notify ?? null}
-    mutedUntil={page.entry?.mutedUntil ?? null}
-    members={page.entry?.members ?? page.members.length}
-    onchange={(notify: Notify | null, mutedUntil: number | null) => void store().notifyFor(page.id, notify, mutedUntil)}
-  />
-  <button
-    type="button"
-    class="orden-glyph"
-    aria-label="Search this chat"
-    {@attach host().keyTip('Search this chat', 'chat.search')}
-    onclick={() => page.search()}><Glyph name="search" /></button
-  >
+  {#if tight}
+    <button
+      type="button"
+      class="orden-glyph"
+      aria-label="More"
+      aria-haspopup="menu"
+      data-chat-head-more
+      onclick={showMore}><Glyph name="more" /></button
+    >
+  {:else}
+    <button
+      type="button"
+      class="orden-glyph"
+      aria-label="Pinned"
+      use:tip={() => 'Pinned'}
+      onclick={(event) => void showPins(event.currentTarget)}><Glyph name="pin" /></button
+    >
+    <Bell
+      notify={page.entry?.notify ?? null}
+      mutedUntil={page.entry?.mutedUntil ?? null}
+      members={page.entry?.members ?? page.members.length}
+      onchange={(notify: Notify | null, mutedUntil: number | null) =>
+        void store().notifyFor(page.id, notify, mutedUntil)}
+    />
+    <button
+      type="button"
+      class="orden-glyph"
+      aria-label="Search this chat"
+      {@attach host().keyTip('Search this chat', 'chat.search')}
+      onclick={() => page.search()}><Glyph name="search" /></button
+    >
+  {/if}
 </header>
 
 <Float at={showing?.at ?? null} end width="280px" label="Pinned" onclose={() => (showing = null)}>
@@ -166,15 +227,27 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    height: 44px;
+    min-height: 44px;
     padding: 0 var(--space-2) 0 var(--space-4);
     border-bottom: 1px solid var(--line);
     font-family: var(--font-ui);
   }
+  .head.tight {
+    --glyph-size: 20px;
+    gap: var(--space-1);
+    padding-inline-start: var(--space-2);
+  }
+  .back {
+    color: var(--text);
+  }
   .mark {
+    flex: none;
     color: var(--muted);
   }
   .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     margin: 0;
     color: var(--text-strong);
     font-size: var(--text-base);

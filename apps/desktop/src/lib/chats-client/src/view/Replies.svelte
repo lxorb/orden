@@ -3,7 +3,7 @@
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fly, localNumber } from '../../../platform/src/api'
-  import { menu } from '../../../ui-kit/src/api'
+  import { closeOnBack, menu } from '../../../ui-kit/src/api'
   import type { Shown } from '../shapes'
   import type { ChatPage } from './chat.svelte'
   import Composer from './Composer.svelte'
@@ -61,6 +61,7 @@
     }).filter((item) => item.kind === 'message'),
   )
   const canPost = $derived(may(page.view.role, 'post', page.view.meta.posting))
+  $effect(() => closeOnBack(true, onclose))
   function showMenu(event: MouseEvent, message: Message) {
     menu.show(
       event,

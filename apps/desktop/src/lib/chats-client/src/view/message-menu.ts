@@ -3,6 +3,7 @@ import { copyText } from '../../../ui-controls/src/api'
 import { DIVIDER, type MenuEntry } from '../../../ui-kit/src/api'
 import { host } from './host'
 import type { ChatPage } from './chat.svelte'
+import { moderationRows } from './moderate.svelte'
 
 export interface MessageGestures {
   reply: () => void
@@ -38,5 +39,6 @@ export function messageMenu(
     DIVIDER,
     ...(mine && may(role, 'edit-own', posting) && !message.poll ? [{ label: 'Edit', run: gestures.edit }] : []),
     ...removing,
+    ...moderationRows(page, message),
   ]
 }

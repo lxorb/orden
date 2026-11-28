@@ -2,6 +2,8 @@ import type { SettingField } from '@orden/contracts'
 import { localDate } from '../../platform/src/api'
 import { EVERY_DAY, hush, WEEKDAYS, WORKING_HOURS } from './hush.svelte'
 import { priorities } from './priorities.svelte'
+import { chats } from './store.svelte'
+import { blockedName } from './view/moderate.svelte'
 
 export function chatsFields(): SettingField[] {
   const days = hush.hours?.days.join() ?? ''
@@ -74,6 +76,15 @@ export function chatsFields(): SettingField[] {
       get: () => hush.sound,
       set: (on) => hush.setSound(on),
     },
+    ...chats.blocked.map((who): SettingField => ({
+      kind: 'value',
+      label: blockedName(who),
+      hint: 'Blocked. You do not see what they write, and they are not told.',
+      words: ['chat', 'block', 'blocked', 'unblock', 'person'],
+      get: () => 'Unblock',
+      does: 'Unblock',
+      press: () => void chats.unblock(who),
+    })),
     ...(__AI__
       ? ([
           {

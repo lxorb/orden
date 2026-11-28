@@ -110,6 +110,20 @@
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease-out);
   }
+  :global([data-touch]) .chip {
+    justify-content: center;
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+    border-width: 12px 2px;
+    border-color: transparent;
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  :global([data-touch]) .chip.mine {
+    border-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--accent-line);
+    color: var(--text-strong);
+  }
   :global(.message:hover) .more,
   :global(.message:focus-within) .more,
   :global([data-touch]) .more {

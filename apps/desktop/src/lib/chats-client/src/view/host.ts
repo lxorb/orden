@@ -55,6 +55,7 @@ export interface ChatsView {
   saveAsNote: ((page: ChatPage, message: Message, space: string | null) => Promise<void>) | null
   addAsTask: ((page: ChatPage, message: Message, space: string | null) => void) | null
   askOrden: ((chat: string, question: string, parent?: string) => Promise<void>) | null
+  back: { shown(): boolean; go(): void } | null
 }
 const FIXED: MembersWidth = {
   narrowest: 0,
@@ -106,6 +107,7 @@ const NOWHERE: ChatsView = {
   saveAsNote: null,
   addAsTask: null,
   askOrden: null,
+  back: null,
 }
 let held: ChatsView = NOWHERE
 export const host = (): ChatsView => held

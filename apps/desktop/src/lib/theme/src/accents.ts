@@ -35,6 +35,21 @@ export function accentIdFor(name: string): string {
 export function accentFor(name: string, scheme: 'dark' | 'light'): string {
   return accentColour(accentIdFor(name), scheme)
 }
+const INKS = ['#ffffff', '#111318'] as const
+function lightness(hex: string): number {
+  const [r, g, b] = channels(hex).map((one) => {
+    const part = one / 255
+    return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0)
+}
+export function contrastOf(one: string, other: string): number {
+  const [high, low] = [lightness(one), lightness(other)].sort((a, b) => b - a)
+  return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05)
+}
+export function inkOn(fill: string): string {
+  return INKS.reduce((best, ink) => (contrastOf(ink, fill) > contrastOf(best, fill) ? ink : best))
+}
 function channels(hex: string): [number, number, number] {
   const value = hex.replace('#', '')
   return [

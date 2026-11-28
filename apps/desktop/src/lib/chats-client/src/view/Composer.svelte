@@ -96,6 +96,7 @@
     const typing = chatsHost().editorModes()
     if (typing) made.dispatch({ effects: modeEffects(typing) })
     empty = made.state.doc.length === 0
+    made.contentDOM.setAttribute('aria-label', parent ? 'Reply' : 'Message')
     editor = made
     const take = (offer: { note?: string } | null) => {
       offered = offer?.note ?? null
@@ -535,6 +536,15 @@
     padding: 0;
     border: none;
     border-radius: var(--radius-md);
+  }
+  :global([data-touch]) .tool,
+  :global([data-touch]) .send {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+  :global([data-touch]) .also,
+  :global([data-touch]) .waiting {
+    min-height: var(--touch-target);
   }
   .tool {
     --glyph-size: 18px;

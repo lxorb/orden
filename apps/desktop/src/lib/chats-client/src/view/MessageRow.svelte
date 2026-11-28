@@ -119,6 +119,7 @@
     if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith('//')) host().followHref(href, event)
     else host().openRelative(decodeURIComponent(href.split('#')[0] ?? href), home)
   }
+  const profiled = $derived(host().showProfile !== null && accountOf(message.author) !== null)
   function profile(event: MouseEvent) {
     const id = accountOf(message.author)
     if (id && event.currentTarget instanceof Element) host().showProfile?.(id, event.currentTarget, space)
@@ -151,7 +152,7 @@
       <Avatar
         face={faceOf(message.author, page.members, space)}
         size={32}
-        onpress={accountOf(message.author) ? profile : undefined}
+        onpress={profiled ? profile : undefined}
         label={name}
         {...message.via ? { mark: agent } : {}}
       />
@@ -163,7 +164,11 @@
   <div class="main">
     {#if head}
       <div class="meta">
-        <button type="button" class="name" onclick={profile}>{name}</button>
+        {#if profiled}
+          <button type="button" class="name" onclick={profile}>{name}</button>
+        {:else}
+          <span class="name">{name}</span>
+        {/if}
         {#if message.via}
           <span class="via" use:tip={() => message.via?.agent ?? ''}>✦</span>
         {/if}
@@ -390,10 +395,12 @@
     color: var(--text-strong);
     font: inherit;
     font-weight: var(--weight-strong);
+  }
+  button.name {
     cursor: pointer;
   }
   @media (hover: hover) {
-    .name:hover {
+    button.name:hover {
       text-decoration: underline;
     }
   }
@@ -425,6 +432,9 @@
     background: var(--accent);
     color: var(--accent-ink);
     font-size: 8px;
+  }
+  :global([data-touch]) .quoted {
+    min-height: var(--touch-target);
   }
   .quoted {
     --glyph-size: 12px;
@@ -640,6 +650,17 @@
     to {
       opacity: 0.7;
     }
+  }
+  @keyframes waited-whole {
+    from {
+      opacity: 0;
+    }
+  }
+  :global([data-touch]) .seen {
+    animation-name: waited-whole;
+  }
+  :global([data-touch]) .message:not(.lit) .hover-time {
+    visibility: hidden;
   }
   .refused {
     display: inline-flex;
