@@ -31,7 +31,7 @@
     moved as panned,
   } from './camera'
   import { isDrag, type Landing } from './drag'
-  import { places } from './places.svelte'
+  import { places, showsAllAtFirst } from './places.svelte'
   import { type Cell, cellAt } from './cells'
   import Cells from './Cells.svelte'
   import { boundsOf, boxOutline, holds, moved as shifted, type Outline, outlineOf } from './outline'
@@ -273,7 +273,7 @@
   })
   places.own(workspace.windowSlot)
   const ALL = 'orden:overview-spaces'
-  let all = $state(storedText(ALL) !== 'this')
+  let all = $state(showsAllAtFirst(storedText(ALL)))
   function showAll(on: boolean) {
     all = on
     keep(ALL, on ? 'all' : 'this')

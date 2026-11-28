@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { nextPlace, readPlaces } from './places.svelte'
+import { nextPlace, readPlaces, showsAllAtFirst } from './places.svelte'
 
 test('a space is placed right of every other, level with the first', () => {
   expect(nextPlace({}, { w: 800, h: 600 })).toEqual({ x: 0, y: 0, w: 800, h: 600 })
@@ -11,4 +11,9 @@ test('what was written is read back, and what is not a place is left out', () =>
     a: { x: 1, y: 2, w: 3, h: 4 },
   })
   expect(readPlaces('nonsense')).toEqual({})
+})
+test('the overview opens on this space unless all spaces were chosen last', () => {
+  expect(showsAllAtFirst(null)).toBe(false)
+  expect(showsAllAtFirst('this')).toBe(false)
+  expect(showsAllAtFirst('all')).toBe(true)
 })

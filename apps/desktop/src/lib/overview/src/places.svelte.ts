@@ -20,6 +20,7 @@ export function readPlaces(value: unknown): Record<string, Box> {
   }
   return out
 }
+export const showsAllAtFirst = (said: string | null): boolean => said === 'all'
 export function nextPlace(all: Record<string, Box>, size: { w: number; h: number }): Box {
   const placed = Object.values(all)
   if (!placed.length) return { x: 0, y: 0, ...size }
