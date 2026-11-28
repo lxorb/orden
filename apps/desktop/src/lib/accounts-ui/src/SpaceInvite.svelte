@@ -13,6 +13,9 @@
     { value: 'approval', label: 'Only people invited' },
     { value: 'open', label: 'Anyone with the link' },
   ]
+  function edited() {
+    store.wrongAddress = false
+  }
   async function copy() {
     const url = await store.linkUrl()
     if (!url) return
@@ -32,7 +35,7 @@
     <input
       bind:value={store.email}
       disabled={store.full}
-      oninput={() => (store.wrongAddress = false)}
+      oninput={edited}
       type="text"
       inputmode="email"
       placeholder="Add people by email"
@@ -49,7 +52,7 @@
       plain
     />
     {#if store.email.trim()}
-      <button type="submit" class="send" disabled={store.busy || store.full}>Invite</button>
+      <button type="submit" class="send orden-button" disabled={store.busy || store.full}>Invite</button>
     {/if}
   </form>
 </div>
@@ -73,7 +76,7 @@
       disabled={store.busy}
     />
   {/if}
-  <button class="share-link" type="button" onclick={() => void copy()} disabled={store.busy}>
+  <button class="share-link orden-chip" type="button" onclick={() => void copy()} disabled={store.busy}>
     {said.what ? 'Link copied' : 'Copy link'}
   </button>
 </div>
@@ -89,16 +92,11 @@
   }
   .send {
     flex: none;
+    min-height: 0;
     height: 26px;
     padding: 0 10px;
-    border: none;
     border-radius: var(--radius-row);
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    cursor: default;
   }
   .access {
     gap: var(--space-2);
@@ -107,16 +105,6 @@
     flex: 1;
   }
   .share-link {
-    flex: none;
     height: 28px;
-    padding: 0 12px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    cursor: default;
   }
 </style>

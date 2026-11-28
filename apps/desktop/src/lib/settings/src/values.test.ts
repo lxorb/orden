@@ -25,6 +25,7 @@ const NOT_VALUES = [
   /class="[^"]*\borden-title-field\b/,
   /rows="12"/,
   /class="slider orden-slider"/,
+  /placeholder="Add people by email"/,
 ]
 describe('a setting', () => {
   test('is read in components that draw rows at all', () => {
