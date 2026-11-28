@@ -32,7 +32,7 @@ static ALIVE_AT: Mutex<Option<Instant>> = Mutex::new(None);
 fn dir() -> Option<PathBuf> {
     report::facts().map(|facts| facts.dir.clone())
 }
-pub fn start(app: &AppHandle) {
+pub fn start(app: &AppHandle, engine_name: &str) {
     let Ok(logs) = orden_base::paths::log_dir(app) else {
         return;
     };
@@ -48,7 +48,7 @@ pub fn start(app: &AppHandle) {
             os: std::env::consts::OS.to_owned(),
             os_version: tauri_plugin_os::version().to_string(),
             arch: std::env::consts::ARCH.to_owned(),
-            engine: engine(app),
+            engine: engine(app, engine_name),
         },
     });
     stacks::start();
@@ -62,8 +62,8 @@ pub fn start(app: &AppHandle) {
     }
     exit::begin(&dir, &version);
 }
-fn engine(app: &AppHandle) -> String {
-    format!("CEF {}", app.webview_version().unwrap_or_default())
+fn engine(app: &AppHandle, name: &str) -> String {
+    format!("{name} {}", app.webview_version().unwrap_or_default())
 }
 fn told() {
     if let Some(app) = APP.get() {

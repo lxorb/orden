@@ -5,16 +5,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::Manager as _;
 use tauri_runtime_electron::wire::{
-    Bounds, FromShell, PageEvent, Point, ToShell, Transport, WebviewCall, WindowCall, WindowChange,
-    PROTOCOL, SCHEMES,
+    Bounds, Ended, FromShell, PageEvent, Point, ToShell, Transport, WebviewCall, WindowCall,
+    WindowChange, PROTOCOL, SCHEMES,
 };
 use tauri_runtime_electron::Electron;
 
 const ORIGIN: &str = "tauri://localhost";
+const SHELL_PID: u32 = 4242;
+const PATIENCE: Duration = Duration::from_secs(20);
 
 #[tauri::command]
 fn whoami(webview: tauri::Webview) -> String {
@@ -246,7 +249,7 @@ fn pipes() -> (PipeReader, PipeWriter, PipeReader, PipeWriter) {
 
 fn greet(reader: &mut PipeReader, writer: &mut PipeWriter, protocol: u32) -> ToShell {
     let (hello, _) = said(reader).expect("a hello");
-    assert!(write_frame(writer, &FromShell::Welcome { protocol }, &[]));
+    assert!(write_frame(writer, &FromShell::Welcome { protocol, pid: Some(SHELL_PID) }, &[]));
     hello
 }
 
@@ -255,22 +258,37 @@ struct Running {
     app: tauri::AppHandle,
     key: String,
     events: Receiver<(String, String)>,
+    gone: Receiver<(String, String)>,
     webviews: HashMap<String, u32>,
     windows: HashMap<String, u32>,
     thread: JoinHandle<i32>,
 }
 
 fn started(transport: Transport, labels: &'static [&'static str]) -> Running {
+    started_with(transport, labels, tauri_runtime_electron::Shell::default())
+}
+
+fn started_with(
+    transport: Transport,
+    labels: &'static [&'static str],
+    handle: tauri_runtime_electron::Shell,
+) -> Running {
     let (core_reads, core_writes, mut shell_reads, mut shell_writes) = pipes();
     let (ready, readied) = channel();
     let (seen, events) = channel();
+    let (ended, gone) = channel();
+    let ended = Mutex::new(ended);
     let thread = std::thread::spawn(move || {
         let app = tauri::Builder::default()
             .enable_macos_default_menu(false)
-            .runtime(Electron::over(core_reads, core_writes).transport(transport))
+            .runtime(Electron::over(core_reads, core_writes).transport(transport).shell(handle))
             .invoke_handler(tauri::generate_handler![whoami, count, width])
             .on_window_event(move |window, event| {
                 let _ = seen.send((window.label().to_owned(), format!("{event:?}")));
+            })
+            .on_web_content_process_terminate(move |view, why| {
+                let told = ended.lock().expect("the channel");
+                let _ = told.send((view.label().to_owned(), format!("{why:?}")));
             })
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .expect("an app");
@@ -309,7 +327,7 @@ fn started(transport: Transport, labels: &'static [&'static str]) -> Running {
         });
     }
     let (app, key) = readied.recv().expect("a built app");
-    Running { shell, app, key, events, webviews, windows, thread }
+    Running { shell, app, key, events, gone, webviews, windows, thread }
 }
 
 impl Running {
@@ -426,6 +444,38 @@ fn what_the_window_does_is_heard_in_the_core() {
     assert!(heard[1].contains("640") && heard[1].contains("480"), "{heard:?}");
     assert!(heard[2].contains("Moved"), "{heard:?}");
     assert!(heard[3].contains("Focused(false)"), "{heard:?}");
+    assert_eq!(running.ended(), 0);
+}
+
+#[test]
+fn a_later_launch_a_page_that_ended_and_a_relaunch_cross_the_pipe() {
+    let handle = tauri_runtime_electron::Shell::default();
+    let running = started_with(Transport::PostMessage, &["main"], handle.clone());
+    assert_eq!(handle.pid(), Some(SHELL_PID));
+    let main = running.webviews["main"];
+    let argv = vec!["orden".to_owned(), "orden://open?path=A.md".to_owned()];
+    running.shell.send(&FromShell::Launched { argv: argv.clone(), cwd: "/notes".to_owned() }, &[]);
+    running
+        .shell
+        .send(&FromShell::Gone { webview: main, reason: Ended::Crashed, code: Some(11) }, &[]);
+    let (heard, launches) = channel();
+    handle.on_launch(move |argv, cwd| {
+        let _ = heard.send((argv, cwd));
+    });
+    assert_eq!(launches.recv_timeout(PATIENCE).expect("a launch"), (argv, "/notes".to_owned()));
+    let (label, why) = running.gone.recv_timeout(PATIENCE).expect("an ended page");
+    assert_eq!(label, "main");
+    assert!(why.contains("Crashed") && why.contains("Some(11)"), "{why}");
+    let unknown: FromShell = serde_json::from_value(
+        json!({ "op": "gone", "webview": main, "reason": "new", "code": null }),
+    )
+    .expect("a reason of a later Electron");
+    assert_eq!(unknown, FromShell::Gone { webview: main, reason: Ended::Unknown, code: None });
+    handle.relaunch(vec!["--flag".to_owned()]).expect("sent");
+    running.shell.until(|message, _| match message {
+        ToShell::Relaunch { args } if args == &["--flag".to_owned()] => Some(()),
+        _ => None,
+    });
     assert_eq!(running.ended(), 0);
 }
 
@@ -639,7 +689,7 @@ fn the_core_finds_the_shell_at_a_socket_by_its_path() {
     let (head, _) = read_frame(&mut stream).expect("a hello");
     let hello: ToShell = serde_json::from_slice(&head).expect("a message of the protocol");
     assert!(matches!(hello, ToShell::Hello { protocol: PROTOCOL, .. }), "{hello:?}");
-    assert!(write_frame(&mut stream, &FromShell::Welcome { protocol: PROTOCOL }, &[]));
+    assert!(write_frame(&mut stream, &FromShell::Welcome { protocol: PROTOCOL, pid: None }, &[]));
     stream.shutdown(std::net::Shutdown::Both).expect("a hang up");
     assert_eq!(thread.join().expect("the core's thread"), 0);
 }

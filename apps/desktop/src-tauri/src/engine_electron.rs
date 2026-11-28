@@ -1,27 +1,72 @@
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde_json::Value;
+use tauri::Manager as _;
+use tauri_plugin_process as _;
 
+pub(crate) const NAME: &str = "Electron Chromium";
 const SHELL_BRINGS: [&str; 1] = ["check_update"];
+const SHELL_RESTARTS: [&str; 1] = ["extensions_restart"];
+static SHELL: OnceLock<tauri_runtime_electron::Shell> = OnceLock::new();
 pub(crate) fn runtime() -> tauri_runtime_electron::Electron {
-    let pipe = std::env::args()
-        .find_map(|arg| arg.strip_prefix("--orden-electron-pipe=").map(str::to_owned))
-        .or_else(|| std::env::var(tauri_runtime_electron::wire::PIPE_ENV).ok())
-        .filter(|pipe| !pipe.is_empty());
+    let pipe =
+        std::env::var(tauri_runtime_electron::wire::PIPE_ENV).ok().filter(|pipe| !pipe.is_empty());
+    std::env::remove_var(tauri_runtime_electron::wire::PIPE_ENV);
     let Some(pipe) = pipe else {
         eprintln!(
-            "Orden's core is started by its Electron shell: neither --orden-electron-pipe= nor {} names the shell's pipe",
+            "Orden's core is started by its Electron shell: {} does not name the shell's pipe",
             tauri_runtime_electron::wire::PIPE_ENV
         );
         std::process::exit(2);
     };
-    tauri_runtime_electron::Electron::default().pipe(pipe)
+    tauri_runtime_electron::Electron::default()
+        .pipe(pipe)
+        .shell(SHELL.get_or_init(tauri_runtime_electron::Shell::default).clone())
+}
+pub(crate) fn shell_heard(app: &tauri::AppHandle) {
+    let Some(shell) = SHELL.get() else {
+        return;
+    };
+    if let Some(pid) = shell.pid() {
+        orden_agents::endpoint::shown_by(pid);
+    }
+    let app = app.clone();
+    shell.on_launch(move |argv, cwd| {
+        use tauri_plugin_deep_link::DeepLinkExt as _;
+        app.deep_link().handle_cli_arguments(argv.iter());
+        crate::launch::second_launch_heard(&app, argv, cwd);
+    });
+}
+pub(crate) fn restart(app: &tauri::AppHandle) {
+    let args =
+        app.env().args_os.iter().skip(1).map(|one| one.to_string_lossy().into_owned()).collect();
+    if SHELL.get().is_some_and(|shell| shell.relaunch(args).is_ok()) {
+        app.exit(tauri::RESTART_EXIT_CODE);
+    }
+}
+pub(crate) fn process() -> tauri::plugin::TauriPlugin<orden_base::Engine> {
+    tauri::plugin::Builder::new("process")
+        .invoke_handler(tauri::generate_handler![process::restart])
+        .build()
+}
+mod process {
+    #[tauri::command]
+    pub(super) fn restart(app: tauri::AppHandle) {
+        super::restart(&app);
+    }
 }
 pub(crate) fn kept(
     invoke: tauri::ipc::Invoke<orden_base::Engine>,
 ) -> Option<tauri::ipc::Invoke<orden_base::Engine>> {
-    if SHELL_BRINGS.contains(&invoke.message.command()) {
+    let command = invoke.message.command();
+    if SHELL_BRINGS.contains(&command) {
         invoke.resolver.reject("the Electron shell brings its own updates");
+        return None;
+    }
+    if SHELL_RESTARTS.contains(&command) {
+        restart(invoke.message.webview_ref().app_handle());
+        invoke.resolver.resolve(());
         return None;
     }
     Some(invoke)

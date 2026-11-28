@@ -6,7 +6,7 @@ import { createServer } from 'node:net'
 import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { Frames, framed, PROTOCOL, TO_CORE, TO_SHELL } from './wire'
+import { Frames, framed, PIPE_ENV, PROTOCOL, TO_CORE, TO_SHELL } from './wire'
 import type { Frame, FromShell } from './wire'
 
 const PATIENCE = 5000
@@ -23,14 +23,16 @@ export class Core {
   readonly #sockets: Socket[] = []
   #child: ChildProcess | null = null
   #greeted = false
+  #waiting: Buffer[] = []
   #at: string | null = null
   constructor(hooks: Hooks) {
     this.#hooks = hooks
   }
   readonly send = (head: FromShell, body?: Uint8Array): void => {
-    if (this.#to?.writable) this.#to.write(framed(head, body))
+    if (!this.#greeted) this.#waiting.push(framed(head, body))
+    else if (this.#to?.writable) this.#to.write(framed(head, body))
   }
-  start(program: string, env: NodeJS.ProcessEnv): void {
+  start(program: string, args: string[], env: NodeJS.ProcessEnv): void {
     const twin = process.platform === 'win32'
     const at = twin
       ? `\\\\.\\pipe\\orden-electron-${process.pid}-${randomUUID()}`
@@ -41,8 +43,8 @@ export class Core {
       : [this.#serve(at, true, true)]
     Promise.all(served).then(
       () => {
-        const child = spawn(program, [`--orden-electron-pipe=${at}`], {
-          env,
+        const child = spawn(program, args, {
+          env: { ...env, [PIPE_ENV]: at },
           stdio: ['ignore', 'inherit', 'inherit'],
           windowsHide: true,
         })
@@ -127,7 +129,8 @@ export class Core {
       return
     }
     this.#greeted = true
-    this.send({ op: 'welcome', protocol: PROTOCOL })
+    this.#to?.write(framed({ op: 'welcome', protocol: PROTOCOL, pid: process.pid }))
+    for (const waiting of this.#waiting.splice(0)) this.#to?.write(waiting)
     if (hello.protocol !== PROTOCOL)
       console.error(`the core speaks protocol ${hello.protocol} and this shell speaks ${PROTOCOL}`)
   }

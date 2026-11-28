@@ -55,7 +55,9 @@ function moved(line, pins, table) {
   }
   if (name.startsWith('tauri-plugin-')) {
     const rest = /^[a-z-]+ = \{ version = "[^"]*"(.*)$/.exec(line)?.[1]
-    return [rest === undefined ? `${name} = "=${pin(name)}"` : `${name} = { version = "=${pin(name)}"${rest}`]
+    const said = rest === undefined ? ' }' : rest
+    const only = CEF_ONLY.includes(name) ? said.replace(/ \}$/, ', optional = true }') : said
+    return [only === ' }' ? `${name} = "=${pin(name)}"` : `${name} = { version = "=${pin(name)}"${only}`]
   }
   if (name.startsWith('tauri')) {
     throw new Error(`the app depends on ${line}, which Linux's build has no pin for`)
@@ -63,6 +65,7 @@ function moved(line, pins, table) {
   return [line]
 }
 const PATCHED = [['tauri-runtime-cef', 'linux/tauri-runtime-cef']]
+const CEF_ONLY = ['tauri-plugin-single-instance']
 export function linuxManifest(app) {
   app = app.replace(/\r\n/g, '\n')
   const pins = pinsOf(app)
@@ -92,7 +95,10 @@ export function linuxManifest(app) {
       continue
     }
     if (table === '[features]' && line.startsWith('cef = ')) {
-      out.push('default = ["cef"]', 'cef = ["dep:tauri-runtime-cef", "dep:cef"]')
+      out.push(
+        'default = ["cef"]',
+        `cef = [${listed(['dep:tauri-runtime-cef', 'dep:cef', ...CEF_ONLY.map((one) => `dep:${one}`)])}]`,
+      )
       continue
     }
     if (table === '[features]' && line.startsWith('electron = ')) {

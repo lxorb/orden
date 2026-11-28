@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 pub const SCHEMES: [&str; 3] = ["tauri", "ipc", "asset"];
 pub const INVOKE_SCHEME: &str = "ipc";
 pub const PIPE_ENV: &str = "ORDEN_ELECTRON_PIPE";
@@ -237,6 +237,9 @@ pub enum ToShell {
     Exit {
         code: i32,
     },
+    Relaunch {
+        args: Vec<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,6 +247,21 @@ pub enum ToShell {
 pub enum PageEvent {
     Started,
     Finished,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Ended {
+    CleanExit,
+    AbnormalExit,
+    Killed,
+    Crashed,
+    Oom,
+    LaunchFailed,
+    IntegrityFailure,
+    MemoryEviction,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -262,6 +280,8 @@ pub enum WindowChange {
 pub enum FromShell {
     Welcome {
         protocol: u32,
+        #[serde(default)]
+        pid: Option<u32>,
     },
     Reply {
         id: u64,
@@ -289,6 +309,15 @@ pub enum FromShell {
     },
     Opened {
         urls: Vec<String>,
+    },
+    Launched {
+        argv: Vec<String>,
+        cwd: String,
+    },
+    Gone {
+        webview: u32,
+        reason: Ended,
+        code: Option<i32>,
     },
 }
 
