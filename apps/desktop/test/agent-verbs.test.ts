@@ -353,7 +353,7 @@ vi.mock('../src/lib/commands/src/api', () => ({
     { id: 'record', label: 'Record', byHand: true, run: () => ran.push('record') },
     { id: 'new-terminal', label: 'New terminal', ownWindow: true, run: () => ran.push('shell') },
     { id: 'close-window', label: 'Close window', run: () => ran.push('close-window') },
-    { id: 'publish', label: 'Publish this space as a blog', run: () => ran.push('publish') },
+    { id: 'share', label: 'Share this space', run: () => ran.push('share') },
     { id: 'space:home', label: 'Space: Home', run: () => ran.push('space:home') },
     { id: 'close-all', label: 'Close all', run: () => ran.push('close-all') },
     { id: 'settings', label: 'Settings', run: () => ran.push('settings') },
@@ -1039,12 +1039,12 @@ describe('what asks the reader first', () => {
       category: 'settings',
     })
   })
-  test('the palette: never by hand or the window, publishing asks, moving the reader is the reader’s', async () => {
+  test('the palette: never by hand or the window, sharing asks, moving the reader is the reader’s', async () => {
     for (const id of ['record', 'new-terminal', 'close-window', 'space:home', 'files']) {
       expect(await call('run_command', { id }), id).toMatchObject({ code: 'by_hand' })
     }
-    answer = { status: 'needs_approval', approval: 'a3', summary: 'Publish' }
-    expect(await call('run_command', { id: 'publish' })).toMatchObject({ status: 'needs_approval' })
+    answer = { status: 'needs_approval', approval: 'a3', summary: 'Share' }
+    expect(await call('run_command', { id: 'share' })).toMatchObject({ status: 'needs_approval' })
     expect(asked.find((one) => one.command === 'agents_ask')?.args).toMatchObject({
       category: 'publishing',
     })
@@ -1158,7 +1158,7 @@ describe('the AI sidebar’s two modes that act', () => {
     ['trash_file', { space: 'Home', path: 'Recipes.md' }],
     ['restore_version', { space: 'Home', path: 'Soup', version: 'device:1000' }],
     ['write_setting', { key: 'scheme', value: scheme }],
-    ['run_command', { id: 'publish' }],
+    ['run_command', { id: 'share' }],
     ['run_terminal', { command: 'rm -rf build' }],
   ]
   const READS: [string, Record<string, unknown>][] = [
@@ -1394,7 +1394,9 @@ describe('the notes, on the road', () => {
     expect(await call('create_note', { space: 'Home', path: 'Soup' })).toMatchObject({
       code: 'exists',
     })
-    expect(await call('write_note', { space: 'Home', path: 'Broth', content: '# Broth\n\nA good stock.\n' })).toMatchObject({
+    expect(
+      await call('write_note', { space: 'Home', path: 'Broth', content: '# Broth\n\nA good stock.\n' }),
+    ).toMatchObject({
       result: { path: 'Broth.md', created: true },
     })
     expect(files.get('/s/Home/Broth.md')).toBe('A good stock.\n')

@@ -33,15 +33,14 @@ function moduleBody(text: string, signature: string): string {
 describe('what a space offers', () => {
   const space = moduleBody(read('lib/spaces/src/api.ts'), 'export function spaceMenu(space: Space)')
   test('the space itself: its name, its mark, who may reach it', () => {
-    for (const entry of ["'Rename'", "'Choose an icon'", "'Share'", "'Publish'"]) {
+    for (const entry of ["'Rename'", "'Choose an icon'", "'Settings'"]) {
       expect(space, entry).toContain(entry)
     }
   })
-  test('publishing stands next to sharing', () => {
-    const share = space.indexOf("'Share'")
-    const publish = space.indexOf("'Publish'")
-    expect(publish).toBeGreaterThan(share)
-    expect(space.slice(share, publish).match(/label:/g) ?? []).toHaveLength(1)
+  test('who may reach it is chosen in its settings, not shared or published from the menu', () => {
+    expect(space).toContain("settingsWindow().show('space', space.root)")
+    expect(space).not.toContain("'Share'")
+    expect(space).not.toContain("'Publish'")
   })
   test('and not what to put in it, which is the file list', () => {
     expect(space).not.toContain("'New note'")
