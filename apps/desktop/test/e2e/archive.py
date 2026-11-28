@@ -27,6 +27,7 @@ ARCHIVE = """
   (one) => one.textContent
 )
 """
+ARCHIVED = "[...document.querySelectorAll('[data-note-head] .chip')].some((one) => one.textContent.includes('Archived'))"
 def fresh(browser: Browser) -> Page:
     context = browser.new_context(
         viewport={"width": 1280, "height": 820}, color_scheme="light", reduced_motion="reduce"
@@ -106,9 +107,11 @@ def drive(browser: Browser) -> None:
     page.locator(".archive-head + ul .line", has_text="2019").locator(".twist").click()
     page.wait_for_timeout(300)
     page.locator(".archive-head + ul .line .row", has_text="Taxes").click()
-    wait_for(page, "document.querySelector('.archived-strip .back')", "the strip over an archived note")
+    wait_for(page, ARCHIVED, "the Archived mark in the header of an archived note")
     shot(page, "05-opened-archived")
-    page.locator(".archived-strip .back").click()
+    page.locator("[data-note-head] .chip", has_text="Archived").click()
+    wait_for(page, "document.querySelector('[role=dialog]')", "the question whether to unarchive")
+    page.get_by_role("dialog").get_by_role("button", name="Unarchive", exact=True).click()
     page.wait_for_timeout(600)
     page.evaluate(
         """() => {
@@ -131,8 +134,8 @@ def drive(browser: Browser) -> None:
         wrong(f"Taxes did not come back where it was: {listed}")
     if "Trip.md" in listed or "Notes.md" in listed:
         wrong(f"taking one note back brought its neighbours with it: {listed}")
-    if page.evaluate("() => !!document.querySelector('.archived-strip')"):
-        wrong("the strip stayed over a note that is no longer archived")
+    if page.evaluate(f"() => {ARCHIVED}"):
+        wrong("the Archived mark stayed on a note that is no longer archived")
     row_menu(page, "Old", "Delete")
     wait_for(page, "document.querySelector('[role=dialog], .orden-layer')", "the refusal")
     said = page.evaluate("() => document.querySelector('[role=dialog]')?.textContent ?? ''")
