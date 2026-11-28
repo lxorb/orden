@@ -29,7 +29,6 @@ import { SvelteMap } from 'svelte/reactivity'
 import { AccountOwed, api, type AccountSettings } from '../../accounts/src/api'
 import { viewport } from '../../ui-kit/src/api'
 import { isPaper, type Paper } from '@orden/markdown/papers'
-import { isLinkFormat, type LinkFormat, setLinkWriting } from '../../link-format/src/api'
 import { type ConflictRule, conflictRule, DEFAULT_RULE } from '../../sync-mirror/src/api'
 import {
   isNumber,
@@ -121,7 +120,6 @@ interface Saved {
   canvasTurnSnaps: boolean
   highlightTone: number | null
   hardBreaks: boolean
-  linkFormat: LinkFormat
 }
 export const VIM_WORDS: Record<VimMode, string> = {
   normal: 'NORMAL',
@@ -182,7 +180,6 @@ export const DEFAULTS = {
   canvasTurnSnaps: true,
   highlightTone: null as number | null,
   hardBreaks: false,
-  linkFormat: 'wikilink' as LinkFormat,
 }
 function on(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
@@ -245,7 +242,6 @@ class Modes {
   canvasTurnSnaps = $state(DEFAULTS.canvasTurnSnaps)
   highlightTone = $state<number | null>(DEFAULTS.highlightTone)
   hardBreaks = $state(DEFAULTS.hardBreaks)
-  linkFormat = $state<LinkFormat>(DEFAULTS.linkFormat)
   constructor() {
     onVimMode((view, mode) => {
       if (mode) this.vimModes.set(view, mode)
@@ -281,7 +277,6 @@ class Modes {
       if (isPaper(saved.pagesPaper)) this.pagesPaper = saved.pagesPaper
       const tone = toneOf(saved.highlightTone)
       if (tone !== undefined) this.highlightTone = tone
-      if (isLinkFormat(saved.linkFormat)) this.linkFormat = saved.linkFormat
       const fonts = isRecord(saved.fonts) ? saved.fonts : {}
       this.fonts = {
         ui: familyName(fonts.ui),
@@ -291,7 +286,6 @@ class Modes {
       this.canvasTurns = on(saved.turnsCanvas, DEFAULTS.canvasTurns)
     }
     setHardBreaks(this.hardBreaks)
-    setLinkWriting(this.linkFormat)
     setHighlightColour(this.highlight)
     this.applyZoom()
     if (this.alwaysOnTop) this.applyAlwaysOnTop()
@@ -494,9 +488,6 @@ class Modes {
     this.persist()
     this.share({ hardBreaks: this.hardBreaks })
   }
-  setLinkFormat(format: string) {
-    this.take('linkFormat', isLinkFormat(format) ? format : undefined, true, setLinkWriting)
-  }
   toggleVim(view?: EditorView) {
     this.setVimKeys(!this.vim, view)
   }
@@ -584,11 +575,6 @@ class Modes {
     },
     silent: { read: flag, start: DEFAULTS.silent },
     hardBreaks: { read: flag, start: DEFAULTS.hardBreaks, then: setHardBreaks },
-    linkFormat: {
-      read: (value) => (isLinkFormat(value) ? value : undefined),
-      start: DEFAULTS.linkFormat,
-      then: setLinkWriting,
-    },
     mobileSeen: { read: (value) => (value === true ? true : undefined), start: DEFAULTS.mobileSeen },
   }
   private follow<K extends keyof Modes>(key: K, synced: Follow<Modes[K]> | undefined, value: unknown) {
@@ -750,7 +736,6 @@ class Modes {
       canvasTurnSnaps: this.canvasTurnSnaps,
       highlightTone: this.highlightTone,
       hardBreaks: this.hardBreaks,
-      linkFormat: this.linkFormat,
     }
   }
 }

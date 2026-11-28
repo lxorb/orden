@@ -132,9 +132,6 @@ def fresh(browser: Browser) -> tuple[Page, dict[str, str]]:
     page.wait_for_timeout(900)
     open_note(page, paths["monday"])
     return page, paths
-def format_to(page: Page, spelling: str) -> None:
-    page.evaluate("(one) => window.ordenApp.modes.setLinkFormat(one)", spelling)
-    page.wait_for_timeout(250)
 def picked_link(page: Page, typed: str, label: str) -> str:
     line(page)
     page.keyboard.type(typed, delay=35)
@@ -153,35 +150,20 @@ def picked_link(page: Page, typed: str, label: str) -> str:
     return doc(page).rstrip("\n").split("\n")[-1]
 def drive_links(page: Page, paths: dict[str, str]) -> None:
     open_note(page, paths["monday"])
-    wanted = {
-        "wikilink": "[[Deep note]]",
-        "shortest": "[Deep note](Deep%20note.md)",
-        "relative": "[Deep note](../../ideas/deep/Deep%20note.md)",
-        "absolute": "[Deep note](ideas/deep/Deep%20note.md)",
-    }
-    written: dict[str, str] = {}
-    for spelling, expected in wanted.items():
-        format_to(page, spelling)
-        got = picked_link(page, "[[Deep", "Deep note")
-        written[spelling] = got
-        say(f"[{spelling}] {json.dumps(got)}")
-        if got != expected:
-            wrong(f"the {spelling} spelling wrote {json.dumps(got)}, not {json.dumps(expected)}")
-    shot(page, "01-links-four-spellings")
-    three = {written[one] for one in ("shortest", "relative", "absolute")}
-    if len(three) != 3:
-        wrong(f"the three markdown spellings are not three different links: {three}")
-    format_to(page, "relative")
+    got = picked_link(page, "[[Deep", "Deep note")
+    say(f"[wikilink] {json.dumps(got)}")
+    if got != "[[Deep note]]":
+        wrong(f"a picked note was written {json.dumps(got)}, not [[Deep note]]")
+    shot(page, "01-links-wikilink")
     heading = picked_link(page, "[[##Next", "Next steps")
-    say(f"[[[## relative] {json.dumps(heading)}")
-    if heading != "[Deep note](../../ideas/deep/Deep%20note.md#next-steps)":
-        wrong(f"a heading picked across the space is not the markdown link: {heading}")
+    say(f"[[[##] {json.dumps(heading)}")
+    if heading != "[[Deep note#Next steps]]":
+        wrong(f"a heading picked across the space is not the wikilink: {heading}")
     block = picked_link(page, "[[^^a1b", "^a1b2c3")
-    say(f"[[[^^ relative] {json.dumps(block)}")
-    if block != "[Deep note](../../ideas/deep/Deep%20note.md#^a1b2c3)":
-        wrong(f"a block picked across the space is not the markdown link: {block}")
+    say(f"[[[^^] {json.dumps(block)}")
+    if block != "[[Deep note#^a1b2c3]]":
+        wrong(f"a block picked across the space is not the wikilink: {block}")
     shot(page, "02-links-heading-and-block")
-    format_to(page, "wikilink")
 CARD = """
 () => {
   const card = document.querySelector('.orden-note-preview')

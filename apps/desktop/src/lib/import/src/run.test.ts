@@ -182,7 +182,6 @@ describe('an import', () => {
       vim: modes.vim,
       hardBreaks: modes.hardBreaks,
       quietMarks: modes.quietMarks,
-      linkFormat: modes.linkFormat,
       preset: shortcuts.preset,
       linkWriting: linkWriting(),
     })

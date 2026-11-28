@@ -294,23 +294,16 @@ def the_link(page: Page) -> None:
     open_note(page, "Monday")
     start = at(page, "A passage worth")
     end = at(page, "of its own", 10)
-    for spelling, wanted in (
-        ("wikilink", "[[A passage worth lifting out into a note of its own]]"),
-        ("shortest", "](A%20passage%20worth%20lifting%20out%20into%20a%20note%20of%20its%20own.md)"),
-    ):
-        page.evaluate("(one) => window.ordenApp.modes.setLinkFormat(one)", spelling)
-        page.wait_for_timeout(200)
-        page.evaluate(
-            "([from, to]) => window.ordenApp.workspace.extractSelection(from, to)",
-            [start, end],
-        )
-        page.wait_for_timeout(900)
-        text = page.evaluate("() => window.orden.state.doc.toString()")
-        is_true(wanted in text, f"{spelling} wrote {wanted!r}")
-        page.evaluate("() => window.ordenApp.workspace.undoFileAction()")
-        page.wait_for_timeout(700)
-    page.evaluate("() => window.ordenApp.modes.setLinkFormat('wikilink')")
-    page.wait_for_timeout(200)
+    wanted = "[[A passage worth lifting out into a note of its own]]"
+    page.evaluate(
+        "([from, to]) => window.ordenApp.workspace.extractSelection(from, to)",
+        [start, end],
+    )
+    page.wait_for_timeout(900)
+    text = page.evaluate("() => window.orden.state.doc.toString()")
+    is_true(wanted in text, f"the extract wrote {wanted!r}")
+    page.evaluate("() => window.ordenApp.workspace.undoFileAction()")
+    page.wait_for_timeout(700)
     resolved = page.evaluate(
         """() => {
           const links = window.ordenApp.links

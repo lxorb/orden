@@ -75,7 +75,6 @@ const AWAY = {
   canvasTurnSnaps: false,
   highlightTone: 3,
   hardBreaks: true,
-  linkFormat: 'markdown',
 }
 beforeEach(() => {
   localStorage.clear()
@@ -130,7 +129,6 @@ describe('what an older build wrote', () => {
       undatedInToday: 'on',
       canvasTurns: 'on',
       highlightTone: 'red',
-      linkFormat: 'bbcode',
     },
     'spelling words past what is kept': {
       spellWords: [...Array.from({ length: 1200 }, (_, at) => `word${at}`), 'not a word!'],
@@ -168,7 +166,6 @@ describe('what the account holds', () => {
       silent: true,
       hardBreaks: true,
       properties: 'source',
-      linkFormat: 'markdown',
       spellWords: ['Orden', 'not a word!', 'Tauri'],
     },
     'values no version wrote': {
@@ -185,7 +182,6 @@ describe('what the account holds', () => {
       silent: 'no',
       hardBreaks: null,
       properties: 5,
-      linkFormat: 'bbcode',
       spellWords: 'Orden',
     },
     'a properties mode said as anything else': { properties: 'rows' },

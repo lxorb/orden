@@ -1,6 +1,5 @@
 import type { AgentAnswer } from '../../automation/src/api'
 import { ACCENTS, theme } from '../../theme/src/api'
-import { LINK_FORMATS } from '../../link-format/src/api'
 import { LINE_HEIGHTS, modes, WIDTHS } from '../../modes/src/api'
 import { type Field, settingDeclarations, settingSchema } from '../../settings/src/api'
 import { asked, type Call, done, need, Refused } from '../../agent-verbs/src/api'
@@ -112,14 +111,6 @@ const SETTINGS: Record<string, Setting> = {
     write: (value) => {
       const height = numberIn(value, LINE_HEIGHTS, 'line_height')
       return () => modes.setLineSpacing(height)
-    },
-  },
-  link_format: {
-    about: 'how a link to another note is written',
-    read: () => modes.linkFormat,
-    write: (value) => {
-      const format = oneOf(value, LINK_FORMATS, 'link_format')
-      return () => modes.setLinkFormat(format)
     },
   },
 }

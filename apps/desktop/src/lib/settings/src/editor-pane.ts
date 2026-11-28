@@ -144,26 +144,6 @@ export function editorPane(view: EditorView | undefined): Pane {
           },
         ],
       },
-      {
-        title: 'Links',
-        fields: [
-          {
-            kind: 'select',
-            key: 'editor.newLinks',
-            label: 'New links',
-            hint: 'Wikilinks name the note, so a link survives it being renamed; both spellings are read either way.',
-            options: [
-              { value: 'wikilink', label: '[[Wikilinks]]' },
-              { value: 'shortest', label: 'Markdown, shortest name' },
-              { value: 'relative', label: 'Markdown, relative path' },
-              { value: 'absolute', label: 'Markdown, path in the space' },
-            ],
-            initial: DEFAULTS.linkFormat,
-            get: () => modes.linkFormat,
-            set: (value) => modes.setLinkFormat(value),
-          },
-        ],
-      },
     ],
   }
 }
