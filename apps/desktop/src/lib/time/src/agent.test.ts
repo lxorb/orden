@@ -131,6 +131,7 @@ describe('every user action in the time tracker has an agent verb', () => {
     'write',
     'put',
     'keepMinutes',
+    'minutesKept',
     'exchange',
     'exchanged',
   ]

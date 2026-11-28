@@ -26,6 +26,7 @@ import {
 } from './records'
 import { MINUTE } from './days'
 import { KEEP_MINUTES, type Minute } from './minutes'
+import { KeptMinutes } from './minutes-kept'
 import type { Write } from './schedule'
 import type { TimeRecord } from './written'
 
@@ -88,7 +89,9 @@ export class TimeStore {
   private unheard: Heard[] | null = null
   private readonly sendSoon = afterQuiet(() => void this.exchange(), SEND_AFTER)
   constructor(private readonly open: (owner: string | null) => Promise<TimeDisk> = openTimeDisk) {}
+  private readonly minutesRead = new KeptMinutes()
   opened(how: Opening): Promise<void> {
+    this.minutesRead.clear()
     this.server = how.server
     this.device = how.device
     if (how.owner === this.owner) return this.opening
@@ -357,10 +360,16 @@ export class TimeStore {
   }
   async minutes(from: number, to: number): Promise<Minute[]> {
     await this.opening
-    return (await this.disk?.minutes(from, to).catch(() => [])) ?? []
+    const found = (await this.disk?.minutes(from, to).catch(() => [])) ?? []
+    this.minutesRead.put(from, to, found)
+    return found
+  }
+  minutesKept(from: number, to: number): Minute[] | null {
+    return this.minutesRead.of(from, to)
   }
   keepMinutes(minutes: readonly Minute[], now = Date.now()): void {
     if (!minutes.length) return
+    this.minutesRead.clear()
     void this.disk?.keepMinutes(minutes, now - KEEP_MINUTES).catch((error: unknown) => {
       log('warn', `time minutes were not kept: ${String(error)}`)
     })
