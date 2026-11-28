@@ -725,6 +725,11 @@
           <Region name="first screen">
             <FirstScreen />
           </Region>
+          {#if historySheet.asked}
+            {#await historySheet.asked then History}
+              <History bind:open={settings.historyOpen} />
+            {/await}
+          {/if}
         </div>
 
         {#if !bare && !filled && viewport.touch}
@@ -912,11 +917,6 @@
 {#if formatBarDoor.asked}
   {#await formatBarDoor.asked then FormatBar}
     <FormatBar bind:this={formatBar} view={writingIn} context={appContext} />
-  {/await}
-{/if}
-{#if historySheet.asked}
-  {#await historySheet.asked then History}
-    <History bind:open={settings.historyOpen} />
   {/await}
 {/if}
 {#if shareSheet.asked}

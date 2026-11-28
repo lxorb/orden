@@ -4,6 +4,7 @@
   "dependsOn": [
     "contracts",
     "accounts",
+    "faces",
     "markdown",
     "platform",
     "sharing",

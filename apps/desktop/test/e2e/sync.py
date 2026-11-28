@@ -124,7 +124,7 @@ def drive(browser, worker: Worker, out: Path, token: str, user: str, name: str, 
     page.evaluate("() => (window.ordenApp.settings.historyOpen = true)")
     page.wait_for_timeout(900)
     shot("history")
-    rows = page.evaluate("() => [...document.querySelectorAll('.versions button')].map((one) => one.textContent.trim())")
+    rows = page.evaluate("() => [...document.querySelectorAll('.view .updates button')].map((one) => one.textContent.trim())")
     say(f"[{name}] the history sheet lists: {rows}")
     page.evaluate("() => (window.ordenApp.settings.historyOpen = false)")
     page.wait_for_timeout(400)

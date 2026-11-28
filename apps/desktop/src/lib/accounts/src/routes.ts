@@ -524,6 +524,8 @@ export const routes = {
     request<{ versions: RemoteVersion[] }>(`/v1/notes/${id}/versions`, { token }),
   noteVersion: (token: string, id: string, at: number) =>
     request<{ at: number; content: string }>(`/v1/notes/${id}/versions/${at}`, { token }),
+  noteActivity: (token: string, id: string, limit: number) =>
+    request<{ events: unknown[]; more?: boolean }>(`/v1/notes/${id}/activity?limit=${limit}`, { token }),
   said: (token: string, notes: readonly { id: string; hash: string }[]) =>
     request<{ said: string[] }>('/v1/notes/said', { token, body: { notes } }),
   saidAs: (token: string, id: string, hash: string) =>
