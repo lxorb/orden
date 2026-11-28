@@ -93,6 +93,15 @@ describe('what a phone drive calls a crash (#2286)', () => {
     expect(handed).toContain('RenderGone.gone(view)')
     expect(readFileSync(join(ROOT, '.github', 'workflows', 'check.yml'), 'utf8')).toContain(`grep -q '${handed}'`)
   })
+  test('the drive of Track presses its tile and its widget on the phone and holds the page and both of them to it', () => {
+    const drive = readFileSync(join(E2E, 'track-phone.py'), 'utf8')
+    expect(drive).toMatch(/ {4}reaches\(worker\)\n {4}tile\(\)\n {4}widgets\(\)\n/)
+    expect(drive).toContain('adb("shell", "cmd", "statusbar", "click-tile", component, check=False)')
+    expect(drive).toContain('tiled("Reading", "2", "1-running")')
+    expect(drive).toContain('adb("shell", "input", "draganddrop", *centre(preview)')
+    expect(drive).toContain('wrong(f"the widget does not name the running activity: {title!r}")')
+    expect(drive).toContain('running(None, "Stop in the widget stopping the timer on the page")')
+  })
   test('text that wraps is compared line by line, so a heading under its own mark is not text on text', () => {
     const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
     expect(kit).toContain('return [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)')

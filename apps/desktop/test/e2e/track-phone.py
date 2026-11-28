@@ -1,6 +1,8 @@
 import json
+import re
 import sys
 import time
+from xml.etree import ElementTree
 import harness
 import phone_kit
 from phone_kit import adb
@@ -35,6 +37,8 @@ LONG = f"""(() => {{
   {TIME}.addSpan({{ start: half, end: now - 60000, activity: walk, source: 'manual' }})
   return {TIME}.spans.length
 }})()"""
+TILE = "so.orden.Orden.TrackTile"
+WIDGET = "so.orden.Orden.TrackWidget"
 KNOWN: dict[str, str] = {}
 PHONE = phone_kit.Phone(__file__, "track", known=KNOWN, ready="!!window.ordenApp && !!window.ordenApp.time")
 say, wrong = PHONE.say, PHONE.wrong
@@ -160,6 +164,151 @@ def shown() -> None:
     time.sleep(2)
     if phone_kit.notified(PHONE.package, "Reading"):
         wrong("Stop in the notification left the notification up")
+def drawn(name: str) -> list[dict[str, str]]:
+    for _ in range(4):
+        said = adb("exec-out", "uiautomator", "dump", "/dev/tty", check=False)
+        if "<node" in said:
+            (PHONE.shots / f"{name}.xml").write_text(said, encoding="utf-8")
+            root = ElementTree.fromstring(said[said.index("<") : said.rindex(">") + 1])
+            return [dict(one.attrib) for one in root.iter("node")]
+        time.sleep(2)
+    say(f"{name}: the phone would not describe its screen")
+    return []
+def centre(node: dict[str, str]) -> tuple[str, str]:
+    left, top, right, bottom = (int(one) for one in re.findall(r"\d+", node.get("bounds", "")))
+    return str((left + right) // 2), str((top + bottom) // 2)
+def part(nodes: list[dict[str, str]], name: str) -> dict[str, str] | None:
+    return next((one for one in nodes if one.get("resource-id", "").endswith(f":id/{name}")), None)
+def said(nodes: list[dict[str, str]], words: str) -> dict[str, str] | None:
+    return next((one for one in nodes if words in (one.get("text", ""), one.get("content-desc", ""))), None)
+def front() -> None:
+    adb("shell", "am", "start", "-W", "-n", f"{PHONE.package}/{phone_kit.ACTIVITY}")
+    time.sleep(2)
+def tile() -> None:
+    component = f"{PHONE.package}/{TILE}"
+    adb("shell", "cmd", "statusbar", "add-tile", component, check=False)
+    time.sleep(3)
+    adb("shell", "cmd", "statusbar", "click-tile", component, check=False)
+    try:
+        running("Reading", "a touch on the Track tile starting the activity that ran last")
+    except SystemExit as gave:
+        wrong(str(gave))
+        return
+    adb("shell", "cmd", "statusbar", "collapse")
+    shown = time.monotonic() + 20
+    while time.monotonic() < shown and not phone_kit.notified(PHONE.package, "Reading"):
+        time.sleep(1)
+    if not phone_kit.notified(PHONE.package, "Reading"):
+        wrong("the timer the tile started shows no notification")
+    tiled("Reading", "2", "1-running")
+    adb("shell", "cmd", "statusbar", "click-tile", component, check=False)
+    try:
+        running(None, "a second touch on the Track tile stopping the timer")
+    except SystemExit as gave:
+        wrong(str(gave))
+    adb("shell", "cmd", "statusbar", "collapse")
+    tiled("Track", "1", "2-stopped")
+    front()
+def tiled(label: str, state: str, name: str) -> None:
+    adb("shell", "cmd", "statusbar", "expand-settings")
+    time.sleep(4)
+    told = adb("shell", "dumpsys", "activity", "service", "com.android.systemui/.SystemUIService", check=False)
+    adb("shell", "cmd", "statusbar", "collapse")
+    (PHONE.shots / f"tile-{name}.txt").write_text(told, encoding="utf-8")
+    ours = re.findall(rf"QSTile\$State\[spec=custom\({re.escape(PHONE.package)}/{re.escape(TILE)}\),[^\n]*", told)
+    seen = [(re.search(r",label=([^,]*),", one), re.search(r",state=(\d+),", one)) for one in ours]
+    held = {(said.group(1), at.group(1)) for said, at in seen if said and at}
+    say(f"the Track tile in the opened quick settings: {sorted(held)}")
+    if (label, state) not in held:
+        wrong(f"the opened quick settings show the Track tile as {sorted(held)}, not {label!r} in state {state}")
+def placed() -> bool:
+    adb("shell", "input", "keyevent", "3")
+    time.sleep(3)
+    wide, tall = phone_kit.screen()
+    middle = [str(wide // 2), str(tall // 2)]
+    adb("shell", "input", "swipe", *middle, *middle, "1500")
+    time.sleep(2)
+    menu = said(drawn("widget-0-menu"), "Widgets")
+    if menu is None:
+        say("the home screen offers no Widgets to long press")
+        return False
+    adb("shell", "input", "tap", *centre(menu))
+    time.sleep(3)
+    nodes = drawn("widget-1-picker")
+    search = next((one for one in nodes if "search" in one.get("resource-id", "").lower() and one.get("clickable") == "true"), None) or said(nodes, "Search")
+    if search is not None:
+        adb("shell", "input", "tap", *centre(search))
+        time.sleep(2)
+        adb("shell", "input", "text", "Track")
+        time.sleep(3)
+        nodes = drawn("widget-2-found")
+    preview = part(nodes, "orden_track_title") or part(nodes, "widget_preview")
+    if preview is None:
+        header = said(nodes, "Orden Track")
+        if header is None:
+            say("the widget picker does not list Orden Track")
+            return False
+        adb("shell", "input", "tap", *centre(header))
+        time.sleep(3)
+        nodes = drawn("widget-3-opened")
+        preview = part(nodes, "orden_track_title") or part(nodes, "widget_preview")
+    if preview is None:
+        say("the widget picker shows no preview of the Track widget to drag")
+        return False
+    adb("shell", "input", "draganddrop", *centre(preview), str(wide // 2), str(tall // 3), "1500")
+    time.sleep(4)
+    bound = f"{PHONE.package}/{WIDGET}" in adb("shell", "dumpsys", "appwidget", check=False).split("Widgets:", 1)[-1]
+    if not bound:
+        say("the Track widget dragged to the home screen was not bound there")
+    return bound
+def widget(what: str) -> tuple[str, list[str], dict[str, str] | None, dict[str, str] | None]:
+    adb("shell", "input", "keyevent", "3")
+    time.sleep(3)
+    nodes = drawn(f"widget-{what}")
+    title = part(nodes, "orden_track_title")
+    cells = [one.get("text", "") for at in range(8) if (one := part(nodes, f"orden_track_cell_{at}"))]
+    return (title or {}).get("text", ""), cells, part(nodes, "orden_track_stop"), next(
+        (one for one in nodes if one.get("text") == "Walk" and "orden_track_cell_" in one.get("resource-id", "")), None
+    )
+def widgets() -> None:
+    if not placed():
+        wrong("the Track widget could not be put on the home screen")
+        front()
+        return
+    title, cells, stop, walk = widget("4-idle")
+    say(f"the widget, nothing running: {title!r}, {cells}")
+    if "Reading" not in cells or "Walk" not in cells:
+        wrong(f"the widget does not show the activities: {cells}")
+    if stop is not None:
+        wrong("the widget offers Stop with nothing running")
+    if walk is None:
+        wrong("the widget has no Walk to touch")
+        front()
+        return
+    adb("shell", "input", "tap", *centre(walk))
+    try:
+        running("Walk", "a touch on Walk in the widget starting its timer on the page")
+    except SystemExit as gave:
+        wrong(str(gave))
+        front()
+        return
+    title, cells, stop, walk = widget("5-running")
+    say(f"the widget, Walk running: {title!r}, {cells}")
+    if title != "Walk":
+        wrong(f"the widget does not name the running activity: {title!r}")
+    if stop is None:
+        wrong("the widget offers no Stop while a timer runs")
+        front()
+        return
+    adb("shell", "input", "tap", *centre(stop))
+    try:
+        running(None, "Stop in the widget stopping the timer on the page")
+    except SystemExit as gave:
+        wrong(str(gave))
+    title, cells, stop, walk = widget("6-stopped")
+    if stop is not None or title == "Walk":
+        wrong(f"the widget still shows a timer after Stop: {title!r}")
+    front()
 def screens() -> None:
     page = PHONE.page
     say(f"the day before holds {page.evaluate(LONG)} spans")
@@ -240,6 +389,9 @@ def steps(worker: harness.Worker) -> None:
     signs_in(worker)
     times()
     reaches(worker)
+    tile()
+    widgets()
+    now()
     screens()
     both_lights()
     PHONE.page.press("[data-tab=now]")
