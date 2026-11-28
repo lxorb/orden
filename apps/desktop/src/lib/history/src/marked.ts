@@ -1,7 +1,7 @@
 import { lineDiff, type Row } from '@orden/markdown/line-diff'
 
-export type Change = 'same' | 'added' | 'removed'
-export type Shape = 'heading' | 'item' | 'code' | 'quote' | 'text' | 'gap'
+type Change = 'same' | 'added' | 'removed'
+type Shape = 'heading' | 'item' | 'code' | 'quote' | 'text' | 'gap'
 export interface Part {
   change: Change
   text: string
