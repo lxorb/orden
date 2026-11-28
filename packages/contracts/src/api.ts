@@ -317,7 +317,8 @@ export {
   type StopReason,
 } from './quitting'
 export type { ReaderPorts, ReaderSaid, TasksReaderPort } from './reader'
-export type { SettingsAskPort, SettingsPorts, SettingsWindowPort } from './settings'
+export type { OpenCodeGroup, SettingsAskPort, SettingsPorts, SettingsWindowPort } from './settings'
+export { OPENCODE_GROUPS } from './settings'
 export type { SharingPorts, SharingSpacesPort } from './sharing'
 export { DEFAULT_PAGE_SETUP, ORIENTATIONS, type PageSetup, type Paper, PAPER_SIZES } from './page'
 export type { VoicePort, VoicePorts, VoiceRecording } from './voice'

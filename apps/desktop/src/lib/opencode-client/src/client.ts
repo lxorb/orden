@@ -1,6 +1,16 @@
 import { invoke } from '../../platform/src/api'
 import { Channel } from '../../crate/src/api'
-import type { Agent, Event, Message, PermissionRequest, Providers, Reply, Session } from './types'
+import type {
+  Agent,
+  AuthMethod,
+  Authorization,
+  Event,
+  Message,
+  PermissionRequest,
+  Providers,
+  Reply,
+  Session,
+} from './types'
 
 export type Preset = 'approve' | 'auto' | 'full'
 export interface Asking {
@@ -73,16 +83,36 @@ export class OpenCode {
   agents(): Promise<Agent[]> {
     return this.asked('GET', '/agent')
   }
+  authMethods(): Promise<Record<string, AuthMethod[]>> {
+    return this.asked('GET', '/provider/auth')
+  }
+  authorize(provider: string, method: number): Promise<Authorization> {
+    return this.asked('POST', `/provider/${provider}/oauth/authorize`, { method })
+  }
+  authorized(provider: string, method: number, code?: string): Promise<boolean> {
+    return this.asked(
+      'POST',
+      `/provider/${provider}/oauth/callback`,
+      code === undefined ? { method } : { method, code },
+    )
+  }
   providers(): Promise<Providers> {
     return this.asked('GET', '/provider')
   }
 }
 export const opencode = new OpenCode()
-export function startOpenCode(config: unknown, preset: Preset): Promise<Status> {
-  return invoke<Status>('opencode_start', { config, preset })
+let preset: Preset | null = null
+export function startOpenCode(config: unknown, chosen: Preset): Promise<Status> {
+  preset = chosen
+  return invoke<Status>('opencode_start', { config, preset: chosen })
 }
-export function restartOpenCode(config: unknown, preset: Preset): Promise<Status> {
-  return invoke<Status>('opencode_restart', { config, preset })
+export function restartOpenCode(config: unknown, chosen: Preset): Promise<Status> {
+  preset = chosen
+  return invoke<Status>('opencode_restart', { config, preset: chosen })
+}
+export async function reconfigureOpenCode(config: unknown): Promise<void> {
+  if (preset === null || (await openCodeStatus()).state === 'off') return
+  await restartOpenCode(config, preset)
 }
 export function openCodeStatus(): Promise<Status> {
   return invoke<Status>('opencode_status')

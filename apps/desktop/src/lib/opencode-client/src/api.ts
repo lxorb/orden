@@ -1,6 +1,8 @@
 import './licences'
 export type {
   Agent,
+  AuthMethod,
+  Authorization,
   Event,
   Message,
   ModelEntry,
@@ -18,6 +20,7 @@ export {
   OpenCode,
   opencode,
   openCodeStatus,
+  reconfigureOpenCode,
   restartOpenCode,
   startOpenCode,
   stopOpenCode,
@@ -25,3 +28,4 @@ export {
 export { asksOf, Feed, partOf, turnOf, usageOf, verbOf } from './translate'
 export type { EngineStatus, Trouble } from './engine.svelte'
 export { engine, stoppedLine } from './engine.svelte'
+export const configSchema = () => import('./config-schema.json')

@@ -8,6 +8,10 @@ import { gunzipSync } from 'node:zlib'
 const APP = fileURLToPath(new URL('../apps/desktop/src-tauri/', import.meta.url))
 const PIN = join(APP, 'opencode.json')
 const NIX_PIN = fileURLToPath(new URL('../packaging/nix/opencode.json', import.meta.url))
+const CRATE_SCHEMA = join(APP, 'crates/opencode/src/drive/schema.json')
+const CONFIG_SCHEMA = fileURLToPath(
+  new URL('../apps/desktop/src/lib/opencode-client/src/config-schema.json', import.meta.url),
+)
 const LICENSES = fileURLToPath(new URL('../apps/desktop/src/lib/opencode-client/src/licences.txt', import.meta.url))
 const REGISTRY = 'https://registry.npmjs.org'
 const PLATFORMS = {
@@ -137,6 +141,23 @@ if (command === 'fetch') {
 } else if (command === 'config') {
   platformOf(rest[0] ?? '')
   console.log(JSON.stringify(config(rest[0])))
+} else if (command === 'config-schema') {
+  const all = JSON.parse(readFileSync(CRATE_SCHEMA, 'utf8')).schemas
+  const kept = {}
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.forEach(walk)
+    if (typeof value !== 'object' || value === null) return
+    const name = typeof value.$ref === 'string' ? value.$ref.split('/').at(-1) : null
+    if (name && !(name in kept)) {
+      kept[name] = all[name]
+      walk(all[name])
+    }
+    Object.values(value).forEach(walk)
+  }
+  kept.Config = all.Config
+  walk(all.Config)
+  const sorted = Object.fromEntries(Object.entries(kept).sort(([one], [other]) => one.localeCompare(other)))
+  writeFileSync(CONFIG_SCHEMA, `${JSON.stringify(sorted, null, 2)}\n`)
 } else if (command === 'licenses') {
   await licenses(pin())
 } else if (command === 'newest') {
@@ -150,5 +171,5 @@ if (command === 'fetch') {
   const changed = await bump()
   if (process.env.GITHUB_OUTPUT) writeFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`, { flag: 'a' })
 } else {
-  throw new Error('usage: opencode.mjs fetch <triple>... | all, config <triple>, licenses, newest, bump')
+  throw new Error('usage: opencode.mjs fetch <triple>... | all, config <triple>, config-schema, licenses, newest, bump')
 }

@@ -233,6 +233,7 @@ export interface AccountSettings {
   quietMarks?: boolean
   silent?: boolean
   developer?: boolean
+  opencode?: Readonly<Record<string, unknown>>
 }
 export interface KeyState {
   set: boolean

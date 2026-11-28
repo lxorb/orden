@@ -68,6 +68,7 @@ const KNOWN: Record<string, Check> = {
   silent: switched('silent'),
   developer: switched('developer'),
   look: lookWrong,
+  opencode: openCodeConfig,
 }
 const RETIRED: ReadonlySet<string> = new Set([
   'spellWords',
@@ -86,6 +87,17 @@ const RETIRED: ReadonlySet<string> = new Set([
   'glassesEffort',
   'ligatures',
 ])
+const SECRET_KEYS = new Set(['apiKey', 'headers', 'key', 'token', 'password'])
+function holdsSecret(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsSecret)
+  if (typeof value !== 'object' || value === null) return false
+  return Object.entries(value).some(([name, one]) => SECRET_KEYS.has(name) || holdsSecret(one))
+}
+function openCodeConfig(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'opencode must be an object'
+  if (holdsSecret(value)) return 'opencode holds no keys, tokens or headers'
+  return byteLength(JSON.stringify(value)) > MOST_BYTES ? `opencode holds at most ${MOST_BYTES} bytes` : null
+}
 const MOST_SHORTCUTS = 200
 const LONGEST_ID = 64
 const LONGEST_KEY = 40

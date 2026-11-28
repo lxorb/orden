@@ -6,6 +6,7 @@ export {
   KEEP_YEAR,
   LINE_HEIGHTS,
   modes,
+  type OpenCodeConfig,
   REMIND_BEFORE,
   rollbackSteps,
   VIM_WORDS,

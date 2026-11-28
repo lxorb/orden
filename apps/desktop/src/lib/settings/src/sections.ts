@@ -1,6 +1,6 @@
 import { type SettingsSectionId, settingsPartsIn } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { hiddenKinds } from '../../gates/src/api'
+import { hiddenKinds, opencodeOn } from '../../gates/src/api'
 import { modes } from '../../modes/src/api'
 import { isDesktop } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
@@ -31,6 +31,7 @@ export const ICONS: Record<string, string> = {
   trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8M6.5 7v4M9.5 7v4',
   archived: 'M2 3h12v3H2zM3 6v7a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V6M6.5 8.5h3',
   import: 'M8 2.5v8M5 7.5l3 3 3-3M2.5 10v2.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V10',
+  opencode: 'M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5M9 3L7 13',
   experimental: 'M6.5 2h3M7 2v4.2L3.2 12.6a1 1 0 0 0 .9 1.4h7.8a1 1 0 0 0 .9-1.4L9 6.2V2M4.6 10h6.8',
   terminal: 'M2.5 3h11v10h-11zM5 6.5l2 1.5-2 1.5M8.5 10h2.5',
   browser:
@@ -61,6 +62,7 @@ export function sectionGroups(): Item[][] {
       { id: 'appearance', label: 'Appearance' },
       ...(isDesktop ? [{ id: 'browser' as SettingsSectionId, label: 'Browser' }] : []),
       ...(__AI__ ? [{ id: 'ai' as SettingsSectionId, label: 'AI' }] : []),
+      ...(__AI__ && opencodeOn() ? [{ id: 'opencode' as SettingsSectionId, label: 'OpenCode' }] : []),
       ...(terminals() ? [{ id: 'terminal' as SettingsSectionId, label: 'Terminal' }] : []),
       { id: 'experimental', label: 'Experimental' },
     ],

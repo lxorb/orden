@@ -27,6 +27,7 @@
     "glyphs",
     "mascot",
     "gates",
-    "opencode-client"
+    "opencode-client",
+    "modes"
   ]
 }

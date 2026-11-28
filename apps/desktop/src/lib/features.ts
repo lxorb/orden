@@ -9,12 +9,14 @@ import {
   registerCommands,
   providePort,
   registerFeature,
+  registerSettingFields,
   registerSettingsPart,
   registerSidebarPart,
   registerSurfaces,
   registerTabKind,
   runCommand,
   whenPortProvided,
+  OPENCODE_GROUPS,
 } from '@orden/contracts'
 import { loadFind, loadLineCommands, setBlocks, setListScrollbar } from '@orden/editor'
 import { askPart, loadRewriteSheet, rewritingStore } from './ai-chat/src/api'
@@ -152,6 +154,13 @@ for (const row of ['random-note', 'print']) {
     return () => void runRow(row)
   })
 }
+if (__AI__)
+  for (const group of OPENCODE_GROUPS)
+    registerSettingFields({
+      section: 'opencode',
+      group,
+      load: async () => (await (await import('./ai-sidebar/src/api')).openCodeSettings()).fieldsIn(group),
+    })
 if (__AI__)
   registerSettingsPart({
     section: 'ai',

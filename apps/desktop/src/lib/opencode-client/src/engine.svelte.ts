@@ -52,6 +52,10 @@ class Engine {
     this.status = await invoke<EngineStatus>('opencode_engine')
     if (this.status.downloading && this.received === null) this.received = 0
   }
+  async setBackground(on: boolean): Promise<void> {
+    await invoke('opencode_background', { on })
+    if (this.status) this.status = { ...this.status, background: on }
+  }
   heard(said: Heard): void {
     if (said.type === 'progress') {
       this.received = said.received

@@ -80,6 +80,7 @@ export type SettingsSectionId =
   | 'browser'
   | 'experimental'
   | 'ai'
+  | 'opencode'
   | 'agents'
   | 'terminal'
   | 'account'

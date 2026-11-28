@@ -78,6 +78,15 @@ export interface ProviderEntry {
   name: string
   models: Record<string, ModelEntry>
 }
+export interface AuthMethod {
+  type: 'oauth' | 'api'
+  label: string
+}
+export interface Authorization {
+  url: string
+  method: 'auto' | 'code'
+  instructions: string
+}
 export interface Providers {
   all: ProviderEntry[]
   connected: string[]

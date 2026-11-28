@@ -116,6 +116,7 @@ interface Saved {
   remindBefore: number
   turnsCanvas: boolean
   canvasTurnSnaps: boolean
+  opencode: OpenCodeConfig
   highlightTone: number | null
   hardBreaks: boolean
 }
@@ -175,6 +176,7 @@ export const DEFAULTS = {
   remindBefore: 0,
   canvasTurns: true,
   canvasTurnSnaps: true,
+  opencode: {} as OpenCodeConfig,
   highlightTone: null as number | null,
   hardBreaks: false,
 }
@@ -189,6 +191,19 @@ function remindingOf(value: unknown): number | undefined {
 }
 function toneOf(value: unknown): number | null | undefined {
   return isNumber(value) || value === null ? highlightTone(value).tone : undefined
+}
+export type OpenCodeConfig = Readonly<Record<string, unknown>>
+const OPENCODE_BYTES = 8 * 1024
+const SECRET_KEYS = new Set(['apiKey', 'headers', 'key', 'token', 'password'])
+function holdsSecret(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsSecret)
+  if (!isRecord(value)) return false
+  return Object.entries(value).some(([name, one]) => SECRET_KEYS.has(name) || holdsSecret(one))
+}
+export function openCodeOf(value: unknown): OpenCodeConfig | undefined {
+  if (!isRecord(value) || holdsSecret(value)) return undefined
+  const text = JSON.stringify(value)
+  return new TextEncoder().encode(text).length <= OPENCODE_BYTES ? (JSON.parse(text) as OpenCodeConfig) : undefined
 }
 function flag(value: unknown): boolean | undefined {
   return typeof value === 'boolean' ? value : undefined
@@ -236,6 +251,7 @@ class Modes {
   remindBefore = $state<number>(DEFAULTS.remindBefore)
   canvasTurns = $state(DEFAULTS.canvasTurns)
   canvasTurnSnaps = $state(DEFAULTS.canvasTurnSnaps)
+  opencode = $state.raw<OpenCodeConfig>(DEFAULTS.opencode)
   highlightTone = $state<number | null>(DEFAULTS.highlightTone)
   hardBreaks = $state(DEFAULTS.hardBreaks)
   constructor() {
@@ -269,6 +285,7 @@ class Modes {
       this.keepVersions = keepingOf(saved.keepVersions) ?? DEFAULTS.keepVersions
       this.remindBefore = remindingOf(saved.remindBefore) ?? this.remindBefore
       this.frame = frameChoice(saved.frame) ?? DEFAULTS.frame
+      this.opencode = openCodeOf(saved.opencode) ?? DEFAULTS.opencode
       if (isPaper(saved.pagesPaper)) this.pagesPaper = saved.pagesPaper
       const tone = toneOf(saved.highlightTone)
       if (tone !== undefined) this.highlightTone = tone
@@ -420,6 +437,9 @@ class Modes {
       root.setProperty(`--font-${place}-chosen`, family ? `"${family}",` : '')
     }
   }
+  setOpenCode(next: OpenCodeConfig) {
+    this.take('opencode', openCodeOf(next), true)
+  }
   toggleHeadingColours() {
     this.headingColours = !this.headingColours
     this.applyHeadingColours()
@@ -542,6 +562,7 @@ class Modes {
     remindBefore: { read: remindingOf, start: DEFAULTS.remindBefore },
     canvasTurns: { read: flag, start: DEFAULTS.canvasTurns },
     canvasTurnSnaps: { read: flag, start: DEFAULTS.canvasTurnSnaps },
+    opencode: { read: openCodeOf, start: DEFAULTS.opencode },
     highlightTone: {
       read: toneOf,
       start: DEFAULTS.highlightTone,
@@ -712,6 +733,7 @@ class Modes {
       remindBefore: this.remindBefore,
       turnsCanvas: this.canvasTurns,
       canvasTurnSnaps: this.canvasTurnSnaps,
+      opencode: this.opencode,
       highlightTone: this.highlightTone,
       hardBreaks: this.hardBreaks,
     }

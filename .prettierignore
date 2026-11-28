@@ -20,3 +20,4 @@ apps/desktop/src-tauri/wix
 apps/desktop/src-tauri/crates/extensions/src/extensions/firefox/browser-polyfill.js
 
 apps/desktop/src-tauri/crates/opencode/src/drive/*.json
+apps/desktop/src/lib/opencode-client/src/config-schema.json

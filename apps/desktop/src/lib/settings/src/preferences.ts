@@ -8,6 +8,7 @@ import { appearancePane } from './appearance-pane'
 import { experimentalPane } from './experimental-pane'
 import { browserPane } from './browser-pane'
 import { terminalPane } from './terminal-pane'
+import { opencodePane } from './opencode-pane'
 import type { Field, Pane } from './fields'
 import { changed } from '../../usage/src/api'
 
@@ -48,5 +49,6 @@ export function declaredPanes(view?: EditorView): Pane[] {
     browserPane(),
     terminalPane(),
     experimentalPane(),
+    opencodePane(),
   ]
 }

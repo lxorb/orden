@@ -56,7 +56,7 @@ export interface Group {
   caption?: Caption
   fields: Field[]
 }
-type PaneId = 'general' | 'editor' | 'kinds' | 'appearance' | 'browser' | 'terminal' | 'experimental'
+type PaneId = 'general' | 'editor' | 'kinds' | 'appearance' | 'browser' | 'terminal' | 'experimental' | 'opencode'
 export interface Pane {
   id: PaneId
   label: string

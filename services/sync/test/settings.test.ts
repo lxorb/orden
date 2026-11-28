@@ -479,3 +479,17 @@ describe('a setting the app no longer has', () => {
     expect((await call(env, '/v1/settings', { token })).json.settings).toEqual({ vim: true })
   })
 })
+describe('the OpenCode settings of an account (#2470)', () => {
+  test('keep what Settings chose, as one object', async () => {
+    const opencode = { model: 'anthropic/claude-sonnet-4-5', snapshot: false, compaction: { auto: true } }
+    const set = await patch({ opencode })
+    expect(set.status).toBe(200)
+    expect(set.json.settings.opencode).toEqual(opencode)
+  })
+  test('never hold a key, a token or headers, and stay small', async () => {
+    expect((await patch({ opencode: { provider: { openai: { options: { apiKey: 'sk-1' } } } } })).status).toBe(400)
+    expect((await patch({ opencode: { mcp: { web: { headers: { a: 'b' } } } } })).status).toBe(400)
+    expect((await patch({ opencode: ['model'] })).status).toBe(400)
+    expect((await patch({ opencode: { instructions: ['x'.repeat(9000)] } })).status).toBe(400)
+  })
+})

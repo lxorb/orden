@@ -14,12 +14,14 @@ describe('the opencode-client module (#2470)', () => {
       'Feed',
       'OpenCode',
       'asksOf',
+      'configSchema',
       'engine',
       'followEvents',
       'isEvent',
       'openCodeStatus',
       'opencode',
       'partOf',
+      'reconfigureOpenCode',
       'restartOpenCode',
       'startOpenCode',
       'stopOpenCode',
@@ -67,10 +69,36 @@ describe('the opencode-client module (#2470)', () => {
       Agent: ['name', 'mode', 'description', 'hidden', 'native'],
       Provider: ['id', 'name', 'models'],
       Model: ['id', 'name', 'limit'],
+      ProviderAuthMethod: ['type', 'label'],
+      ProviderAuthAuthorization: ['url', 'method', 'instructions'],
     }
     for (const [name, wanted] of Object.entries(fields)) {
       const known = Object.keys(schema.schemas[name]?.properties ?? {})
       for (const field of wanted) expect(known, `${name}.${field}`).toContain(field)
     }
+  })
+})
+describe('the settings schema Settings draws the OpenCode section from (#2470)', () => {
+  test('is the Config of the pinned OpenCode with every schema it names, as node scripts/opencode.mjs config-schema writes it', () => {
+    const all = schema.schemas as Record<string, unknown>
+    const kept: Record<string, unknown> = {}
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        value.forEach(walk)
+        return
+      }
+      if (typeof value !== 'object' || value === null) return
+      const ref = (value as { $ref?: unknown }).$ref
+      const name = typeof ref === 'string' ? (ref.split('/').at(-1) ?? '') : null
+      if (name && !(name in kept)) {
+        kept[name] = all[name]
+        walk(all[name])
+      }
+      Object.values(value).forEach(walk)
+    }
+    kept.Config = all.Config
+    walk(all.Config)
+    const written = JSON.parse(readFileSync(join(import.meta.dirname, '../src/config-schema.json'), 'utf8')) as object
+    expect(written).toEqual(kept)
   })
 })
