@@ -12,6 +12,7 @@ export class ChatNav {
   space = $state<string | null>(storedText(SPACE))
   chat = $state<string | null>(null)
   message = $state<string | null>(null)
+  beside = $state(false)
   get deep(): boolean {
     return this.chat !== null
   }
@@ -56,5 +57,6 @@ export function hostFor(nav: ChatNav, chats: () => readonly Listed[]) {
       if (nav.follow(href, chats())) return
       if (/^(https?|mailto|orden):/i.test(href)) void openExternal(href).catch(() => undefined)
     },
+    back: { shown: () => !nav.beside && nav.deep, go: () => void nav.back() },
   }
 }

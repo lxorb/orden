@@ -325,6 +325,7 @@ describe('the switch', () => {
       'lib/accounts-ui/src/ShareSheet.svelte',
       'lib/ai-sidebar/src/DoWithAiCard.svelte',
       'lib/ai-sidebar/src/ModelPicker.svelte',
+      'lib/chat-app/src/Settings.svelte',
       'lib/chats-client/src/view/PollSheet.svelte',
       'lib/graph-view/src/GraphControls.svelte',
       'lib/import/src/ImportSheet.svelte',

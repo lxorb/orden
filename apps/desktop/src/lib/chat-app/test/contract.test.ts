@@ -36,7 +36,15 @@ describe('the Orden Chat shell', () => {
         (found) => found[1],
       ),
     )
-    expect([...new Set(reached)].sort()).toEqual(['accounts', 'platform', 'ui-controls', 'ui-kit', 'undo-toast'])
+    expect([...new Set(reached)].sort()).toEqual([
+      'accounts',
+      'faces',
+      'platform',
+      'theme',
+      'ui-controls',
+      'ui-kit',
+      'undo-toast',
+    ])
   })
   test('shows one space at a time, the first the account has until one is chosen, and keeps the choice', () => {
     const nav = new ChatNav()
@@ -66,6 +74,17 @@ describe('the Orden Chat shell', () => {
     nav.open(A, 'home')
     nav.show('work')
     expect(nav.chat).toBeNull()
+  })
+  test('the chat offers its own Back on a phone, and none while the list sits beside it', () => {
+    const nav = new ChatNav()
+    const { back } = hostFor(nav, () => CHATS)
+    nav.open(A, 'home')
+    expect(back.shown()).toBe(true)
+    nav.beside = true
+    expect(back.shown()).toBe(false)
+    nav.beside = false
+    back.go()
+    expect([nav.chat, back.shown()]).toEqual([null, false])
   })
   test('a push link and a chat link open the chat at its message, in its own space', () => {
     const nav = new ChatNav()

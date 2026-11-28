@@ -18,6 +18,7 @@ export const chatsCarried = async (path: string, folder: string) =>
   (await (__ORDEN_APP__ === 'orden' ? import('./leaving') : elsewhere())).chatsCarried(path, folder)
 export const loadChatTab = () => hosted().then(() => import('./view/ChatTab.svelte'))
 export const loadChatsPanel = () => hosted().then(() => import('./view/ChatsPanel.svelte'))
+export const loadBlocked = () => import('./view/Blocked.svelte')
 export const loadChatLinks = () =>
   __ORDEN_APP__ === 'orden' ? hosted().then(() => import('./view/ChatLinks.svelte')) : elsewhere()
 export const chatTabKind: TabKindParts = {

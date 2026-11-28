@@ -11,6 +11,7 @@ import {
   chatStore,
   dndUntil,
   hush,
+  loadBlocked,
   loadChatsPanel,
   loadChatTab,
   wakeChats,
@@ -29,13 +30,14 @@ hub.start()
 const target = document.getElementById('app')
 if (!target) throw new Error('chat.html has no #app to mount into')
 const nav = new ChatNav()
-const [{ default: ChatApp }, { hostChats }, { chats }, panel, tab, signIn] = await Promise.all([
+const [{ default: ChatApp }, { hostChats }, { chats }, panel, tab, signIn, blocked] = await Promise.all([
   loadChatApp(),
   chatHosting(),
   chatStore(),
   loadChatsPanel(),
   loadChatTab(),
   loadSignIn(),
+  loadBlocked(),
   wakeChats(),
 ])
 hostChats(hostFor(nav, () => chats.list))
@@ -50,7 +52,11 @@ watchPhone(nav, {
 if (__DRIVEABLE__) Object.assign(window, { ordenApp: { account, nav, chats } })
 const app = mount(ChatApp, {
   target,
-  props: { nav, parts: { ChatsPanel: panel.default, ChatTab: tab.default, SignIn: signIn.default } },
+  props: {
+    nav,
+    quiet: hush,
+    parts: { Blocked: blocked.default, ChatsPanel: panel.default, ChatTab: tab.default, SignIn: signIn.default },
+  },
 })
 markPainted('shell painted')
 void startup.shown()
