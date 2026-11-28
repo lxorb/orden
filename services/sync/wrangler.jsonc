@@ -59,7 +59,7 @@
   "send_email": [{ "name": "EMAIL" }],
 
   "vars": {
-    "NOTES_HOME": "enam",
+    "NOTES_HOME": "eu",
     "BLOG_ROOT": "orden.so",
     "BLOG_CNAME_TARGET": "cname.orden.so",
     "CF_ZONE_ID": "46c1a42759c6af60043e590f581544c0",
