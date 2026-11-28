@@ -61,7 +61,7 @@
   import { freshId, type InkPoint, type InkStroke } from '@orden/markdown/canvas'
   import { copyText, tick } from '../../ui-controls/src/api'
   import { pageAt } from '@orden/markdown/pages'
-  import { samePath, stillness } from '../../platform/src/api'
+  import { samePath } from '../../platform/src/api'
   import {
     type Highlight,
     loadHighlights,
@@ -75,18 +75,6 @@
     textsOf,
   } from '../../pdf/src/api'
   import { caretAt, type Chosen, chooseTo, chosenIn, wordAround } from './choose'
-  import {
-    began,
-    dragged,
-    LET_GO,
-    lifted,
-    noPull,
-    type Pulling,
-    reachFor,
-    riseOf,
-    startedNearEnd,
-    wheeled,
-  } from './pull'
   import { inSight } from './sight'
   import { PagesStore } from './store.svelte'
   import { rooms } from '../../collab/src/api'
@@ -105,7 +93,6 @@
     if (file) paperAhead({ file, note, root: workspace.rootHolding(note), shared: tab.note.shared })
   })
   const A_TWITCH = 6
-  const A_PAUSE = 220
   const INKING: ReadonlySet<Tool> = new Set<Tool>(['draw', 'erase', 'lasso'])
   const PAPER_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['select', 'hand', 'draw', 'erase', 'lasso', 'words'])
   const GRACE = 160
@@ -122,29 +109,24 @@
   const writable = $derived(!store.readOnly)
   const trusted = $derived(trustsHtmlIn(tab.note))
   const cards = $derived(canvas.nodes.filter((node) => node.type !== 'page'))
-  let rise = $state(0)
-  let pull = $state.raw<Pulling>(noPull())
-  let falling = 0
   const slot = $derived(store.slot)
-  const reach = $derived(reachFor((store.last?.height ?? 0) * camera.scale))
-  const view = $derived<Camera>(rise ? { ...camera, y: camera.y + rise / camera.scale } : camera)
-  const sight = $derived(inSight(pages, view, turnOf(view) ? Math.hypot(width, height) : height))
+  const sight = $derived(inSight(pages, camera, turnOf(camera) ? Math.hypot(width, height) : height))
   const near = $derived(pages.slice(sight.from, sight.to))
   const STILL = 250
   let still = $state(true)
   $effect(() => {
-    const at = view
+    const at = camera
     still = false
     const timer = setTimeout(() => {
-      if (at === view) still = true
+      if (at === camera) still = true
     }, STILL)
     return () => clearTimeout(timer)
   })
   const seen = $derived.by(() => {
-    const turned = turnOf(view) ? Math.hypot(width, height) : 0
-    const across = (turned || width) / view.scale / 2
-    const down = (turned || height) / view.scale / 2
-    return { x: view.x - across, y: view.y - down, width: across * 2, height: down * 2 }
+    const turned = turnOf(camera) ? Math.hypot(width, height) : 0
+    const across = (turned || width) / camera.scale / 2
+    const down = (turned || height) / camera.scale / 2
+    return { x: camera.x - across, y: camera.y - down, width: across * 2, height: down * 2 }
   })
   $effect(() => {
     store.measured(width, height)
@@ -387,8 +369,6 @@
     if (focused && store.editing === null) host?.focus({ preventScroll: true })
   })
   $effect(() => () => {
-    if (falling && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(falling)
-    clearTimeout(lettingGo)
     store.halt()
   })
   function screenAt(event: { clientX: number; clientY: number }): Point {
@@ -397,7 +377,7 @@
   }
   function planeAt(event: { clientX: number; clientY: number }): Point {
     const at = screenAt(event)
-    return graphPoint(view, width, height, at.x, at.y)
+    return graphPoint(camera, width, height, at.x, at.y)
   }
   const contacts = new Contacts()
   const right = new RightPan()
@@ -552,7 +532,6 @@
         moved: false,
         onSlot: !!slot && writable && inside(point, slot),
       }
-      pull = began(pull, startedNearEnd(store.viewBottom, store.last), Date.now())
       return
     }
     if (tool === 'words') {
@@ -608,7 +587,6 @@
         moved: false,
         onSlot: false,
       }
-      pull = began(pull, startedNearEnd(store.viewBottom, store.last), Date.now())
       return
     }
     if (!store.isPicked(hit.id)) store.pick(hit.id, event.shiftKey || event.ctrlKey)
@@ -624,9 +602,9 @@
   const overPicked = $derived.by(() => {
     const box = caught
     if (!box || gesture || store.editing !== null) return null
-    const left = width / 2 + (box.x + box.width / 2 - view.x) * view.scale
-    const above = height / 2 + (box.y - view.y) * view.scale
-    const under = height / 2 + (box.y + box.height - view.y) * view.scale
+    const left = width / 2 + (box.x + box.width / 2 - camera.x) * camera.scale
+    const above = height / 2 + (box.y - camera.y) * camera.scale
+    const under = height / 2 + (box.y + box.height - camera.y) * camera.scale
     const below = above < ROOM
     return { at: { x: left, y: below ? under : above }, below }
   })
@@ -735,7 +713,6 @@
       document.elementFromPoint(event.clientX, event.clientY)?.closest('.words.live') &&
       choose(one.id, event.clientX, event.clientY, true)
     ) {
-      endPull()
       return
     }
     const at = planeAt(event)
@@ -796,7 +773,6 @@
         x: (one.screens[0].x + one.screens[1].x) / 2,
         y: (one.screens[0].y + one.screens[1].y) / 2,
       }
-      const room = Math.max(0, store.bottom - camera.y) * camera.scale
       store.camera = store.held({
         ...camera,
         x: camera.x - (middle.x - was.x) / camera.scale,
@@ -805,8 +781,6 @@
       if (one.apart > 0 && Math.abs(apart - one.apart) > 0.5) {
         store.zoomAt(middle, apart / one.apart)
       }
-      pull = dragged(pull, { raw: pull.raw + Math.max(0, was.y - middle.y - room), now: Date.now() })
-      rise = riseOf(pull, reach, Date.now(), stillness())
       gesture = { ...one, screens, apart }
       return
     }
@@ -835,11 +809,7 @@
         x: one.from.x - (screen.x - one.screen.x) / camera.scale,
         y: one.from.y - (screen.y - one.screen.y) / camera.scale,
       }
-      const bottom = store.bottom
       store.camera = store.held({ ...camera, ...wanted })
-      const over = Math.max(0, wanted.y - bottom) * camera.scale
-      pull = dragged(pull, { raw: over, now: Date.now() })
-      rise = riseOf(pull, reach, Date.now(), stillness())
       const moved = one.moved || Math.hypot(screen.x - one.screen.x, screen.y - one.screen.y) > A_TWITCH
       if (moved !== one.moved) gesture = { ...one, moved }
       return
@@ -937,7 +907,6 @@
     gesture = null
     driver = null
     predicted = []
-    endPull()
     if ((one?.kind === 'choose' || by?.touch) && chosenIn(host)) showMenu(placed(event))
   }
   function placed(event: PointerEvent): MouseEvent {
@@ -953,7 +922,6 @@
     gesture = null
     driver = null
     predicted = []
-    endPull()
   }
   function finish() {
     const one = gesture
@@ -962,7 +930,6 @@
     predicted = []
     if (!one) return
     if (one.kind === 'pan' || one.kind === 'pinch') {
-      letGo()
       if (one.kind === 'pan' && one.onSlot && !one.moved) madePage()
       return
     }
@@ -985,40 +952,11 @@
     store.edit(rubbedOut(canvas, ats, by.reach, by.whole), by.run)
   }
   function madePage() {
-    const over = rise
     const number = store.addPage()
-    rise = 0
     if (!number) return
-    if (over) store.camera = store.held({ ...camera, y: camera.y + over / camera.scale })
     store.glideTo(number)
     tick()
     said.say(`Page ${number}`)
-  }
-  let lettingGo = 0
-  function letGo() {
-    clearTimeout(lettingGo)
-    const answer = lifted(pull, { reach, now: Date.now() })
-    pull = answer.pull
-    if (answer.makes) madePage()
-    else fall()
-  }
-  function fall() {
-    rise = riseOf(pull, reach, Date.now(), stillness())
-    if (falling || pull.holding || typeof requestAnimationFrame !== 'function') return
-    if (rise <= 0) return
-    const step = () => {
-      falling = 0
-      if (pull.holding) return
-      rise = riseOf(pull, reach, Date.now(), stillness())
-      if (rise > 0) falling = requestAnimationFrame(step)
-      else pull = { ...pull, raw: 0 }
-    }
-    falling = requestAnimationFrame(step)
-  }
-  function endPull() {
-    clearTimeout(lettingGo)
-    rise = 0
-    pull = { ...pull, raw: 0, holding: false }
   }
   let bar: { moved(): void; stop(): void } | null = null
   $effect(() => {
@@ -1061,17 +999,7 @@
       return
     }
     const by = freeScroll.wheel(event)
-    const now = Date.now()
-    if (!pull.holding && now - pull.at > A_PAUSE) {
-      pull = began(pull, startedNearEnd(store.viewBottom, store.last), now)
-    }
-    const back = by.y < 0 ? Math.max(by.y, -pull.raw) : 0
-    const wanted = camera.y + (by.y - back) / camera.scale
-    store.camera = store.held({ ...camera, x: camera.x + by.x / camera.scale, y: wanted })
-    pull = wheeled(pull, { delta: back + Math.max(0, wanted - store.bottom) * camera.scale, now })
-    rise = riseOf(pull, reach, now, stillness())
-    clearTimeout(lettingGo)
-    if (pull.holding) lettingGo = window.setTimeout(letGo, LET_GO)
+    store.camera = store.held({ ...camera, x: camera.x + by.x / camera.scale, y: camera.y + by.y / camera.scale })
   }
   const typing = (target: EventTarget | null): boolean =>
     target instanceof HTMLElement &&
@@ -1190,7 +1118,7 @@
 >
   <div
     class="column"
-    style:transform="translate({width / 2 - view.x * view.scale}px, {height / 2 - view.y * view.scale}px) scale({view.scale})"
+    style:transform="translate({width / 2 - camera.x * camera.scale}px, {height / 2 - camera.y * camera.scale}px) scale({camera.scale})"
   >
     {#each near as page, at (page.id)}
       <PagesPage
@@ -1211,7 +1139,7 @@
     {/each}
 
     {#if slot}
-      <PagesSlot box={slot} {unit} {rise} {reach} pulling={rise > 0} />
+      <PagesSlot box={slot} {unit} />
     {/if}
 
     {#each cards as node (node.id)}
@@ -1236,7 +1164,7 @@
         hands={store.hands}
         {unit}
         {palette}
-        camera={view}
+        {camera}
         {width}
         {height}
         ongo={(at: { x: number; y: number }) => (store.camera = { ...camera, x: at.x, y: at.y })}
@@ -1244,7 +1172,7 @@
     {/if}
   </div>
 
-  <CanvasInk ink={shownInk} {live} camera={view} {width} {height} picked={new Set(store.picked)} {palette} />
+  <CanvasInk ink={shownInk} {live} {camera} {width} {height} picked={new Set(store.picked)} {palette} />
 
   <PagesZoom zoom={camera.scale} />
 
