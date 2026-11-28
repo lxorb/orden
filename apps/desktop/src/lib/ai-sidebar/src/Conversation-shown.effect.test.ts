@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 
 const panel = vi.hoisted(() => ({
+  queue: [] as unknown[],
   turns: [] as unknown[],
   head: null,
   thread: null,

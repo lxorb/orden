@@ -10,7 +10,6 @@ const panel = vi.hoisted(() => ({
   heads: [] as unknown[],
   busy: false,
   canSteer: false,
-  changing: true,
   thread: null,
   provider: { id: 'p', kind: 'compatible', model: 'm', name: 'Fake' },
   model: null,
@@ -167,17 +166,6 @@ test('Ctrl+Enter into a running answer that takes words steers it', () => {
   enter(field, true)
   expect(panel.steer).toHaveBeenCalled()
   expect(panel.submit).not.toHaveBeenCalled()
-})
-test('a queued message says it waits for the reply, and offers steering only where it can go in', () => {
-  panel.busy = true
-  panel.queue = [{ id: 'q', text: 'and shorter' }]
-  composer()
-  expect(target.textContent).toContain('Sends when the current reply finishes')
-  expect(target.querySelector('[aria-label="Send into the running answer"]')).toBeNull()
-  close?.()
-  panel.canSteer = true
-  composer()
-  expect(target.querySelector('[aria-label="Send into the running answer"]')).not.toBeNull()
 })
 function pasted(field: HTMLTextAreaElement, files: File[], text = '') {
   const event = new Event('paste', { bubbles: true, cancelable: true })

@@ -20,6 +20,7 @@
   import ChangesCard from './review/ChangesCard.svelte'
   import Reply from './Reply.svelte'
   import EditMessage from './EditMessage.svelte'
+  import Queue from './Queue.svelte'
 
   const { ongoto, ready }: { ongoto?: ((line: number) => void) | undefined; ready: boolean } = $props()
   let talk = $state<HTMLElement>()
@@ -104,7 +105,7 @@
     talk?.scrollTo({ top: talk.scrollHeight, behavior: 'smooth' })
   }
   $effect(() => {
-    follows(turns, waiting, chat.trouble, pending, running)
+    follows(turns, waiting, chat.trouble, pending, running, chat.queue)
     const box = talk
     if (box && atEnd) void tick().then(() => (box.scrollTop = box.scrollHeight))
   })
@@ -267,6 +268,7 @@
     {#if waiting}
       <Thinking />
     {/if}
+    <Queue />
     {#if chat.trouble}
       <p class="wrong">{chat.trouble}</p>
     {/if}

@@ -22,7 +22,6 @@
   import { opencodeOn } from '../../gates/src/api'
   import ModelPicker from './ModelPicker.svelte'
   import { chatPicture, MOST_CHAT_PICTURES, MOST_CHAT_TEXT, textHeld } from './picture'
-  import Queue from './Queue.svelte'
   import Ring from './Ring.svelte'
   import Rewinding from './review/Rewinding.svelte'
   import { commandIn, commandsFor, matching, rowNamed } from './seams'
@@ -264,7 +263,6 @@
     const empty = !chat.text.trim()
     if (event.key === 'ArrowUp' && empty && !event.altKey && !event.ctrlKey && !event.metaKey)
       return run(() => chat.startEdit())
-    if (event.key === 'Escape' && chat.changing) return run(() => chat.cancelChange())
     if (event.key === 'Escape' && empty && head?.kept) {
       const now = Date.now()
       if (now - escaped < 500) {
@@ -429,17 +427,8 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="foot" bind:this={foot} onkeydown={footKey}>
-  <Queue />
   {#if thread}
     <Rewinding {thread} panel={chat} />
-  {/if}
-  {#if chat.changing}
-    <div class="editing" transition:fly={{ y: 6, duration: dur(130), easing: cubicOut }}>
-      <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M8.7 2.3l2 2-6 6-2.6.6.6-2.6z" /></svg>
-      <button class="drop" aria-label="Cancel" title="Cancel" onclick={() => chat.cancelChange()}
-        ><Cross small /></button
-      >
-    </div>
   {/if}
   {#if goal}
     <div
@@ -642,23 +631,6 @@
   }
   :global(.ask.wide) .foot {
     padding-inline: var(--space-4);
-  }
-  .editing {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 2px 2px 2px 6px;
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-  .editing svg {
-    width: 12px;
-    height: 12px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.3;
-    stroke-linejoin: round;
   }
   .goal {
     display: flex;
