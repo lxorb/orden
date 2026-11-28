@@ -20,6 +20,7 @@
     "./canvas-merge": "./src/canvas-merge.ts",
     "./canvas-extras": "./src/canvas-extras.ts",
     "./diagrams": "./src/diagrams.ts",
+    "./disk-names": "./src/disk-names.ts",
     "./door": "./src/door.ts",
     "./eager": "./src/eager.ts",
     "./engines": "./src/engines.ts",

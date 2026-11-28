@@ -192,29 +192,18 @@ describe('a note too large to be one', () => {
     expect(await at('€ and more')).toBe('€ and more')
   })
 })
-describe('a name Windows keeps for a device', () => {
-  const refusal = /is a name Windows keeps for a device, so a note or folder cannot be called it/
-  test('is refused for a note or a folder made, renamed or copied to it, in the desktop’s words', async () => {
-    const crate = readFileSync(
-      fileURLToPath(new URL('../../../../../src-tauri/crates/base/src/paths.rs', import.meta.url)),
-      'utf8',
-    )
-    expect(crate).toContain('is a name Windows keeps for a device, so a note or folder cannot be called it')
+describe('a name a disk could not hold', () => {
+  test('is a note or folder name like any other, since a space keeps notes by their names, not as files', async () => {
     await write('/Notes/Plan.md', '# Plan')
-    await expect(rename('/Notes/Plan.md', '/Notes/nul.md')).rejects.toThrow(refusal)
-    await expect(rename('/Notes/Plan.md', '/Notes/CON .md')).rejects.toThrow(refusal)
-    await expect(webInvoke('create_folder', { path: '/Notes/COM¹' })).rejects.toThrow(refusal)
-    await expect(write('/Notes/lpt1.md', 'x')).rejects.toThrow(refusal)
-    await expect(copy('/Notes/Plan.md', '/Notes/conin$.md')).rejects.toThrow(refusal)
-    expect(paths()).toEqual(['/Notes/Plan.md'])
-  })
-  test('is still written and moved for a note that came with it', async () => {
-    await webInvoke('write_note', { path: '/Notes/aux.md', content: 'came', arrived: true })
-    await write('/Notes/aux.md', 'still written')
-    await webInvoke('create_folder', { path: '/Notes/Kept' })
-    await rename('/Notes/aux.md', '/Notes/Kept/aux.md')
-    expect(await read('/Notes/Kept/aux.md')).toBe('still written')
-    await webInvoke('create_folder', { path: '/Notes/PRN', arrived: true })
+    await rename('/Notes/Plan.md', '/Notes/nul.md')
+    await rename('/Notes/nul.md', '/Notes/What? Now.md')
+    await webInvoke('create_folder', { path: '/Notes/COM¹' })
+    await write('/Notes/lpt1.md', 'x')
+    await copy('/Notes/What? Now.md', '/Notes/a<b>c.md')
+    expect(paths()).toEqual(expect.arrayContaining(['/Notes/What? Now.md', '/Notes/a<b>c.md', '/Notes/lpt1.md']))
+    expect(paths()).not.toContain('/Notes/Plan.md')
+    expect(await read('/Notes/What? Now.md')).toBe('# Plan')
+    expect(await read('/Notes/lpt1.md')).toBe('x')
   })
 })
 describe('versions of a note', () => {

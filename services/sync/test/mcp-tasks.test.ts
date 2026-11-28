@@ -365,7 +365,7 @@ describe('bases, with Orden closed', () => {
       await basesTurned(true)
       const key = await connector()
       await tool(key, 'add_row', { space: 'Work', base: 'Books.base', title: 'Emma' })
-      expect(await read(key, 'Books/Emma.md')).toBe('---\nstatus: new\n---\n# Emma\n\nAdded 2026-10-08 at 05:00\n')
+      expect(await read(key, 'Books/Emma.md')).toBe('---\nstatus: new\n---\nAdded 2026-10-08 at 05:00\n')
       await tool(key, 'add_row', {
         space: 'Work',
         base: 'Books.base',
@@ -380,13 +380,13 @@ describe('bases, with Orden closed', () => {
   test('a row added from a template named by its name alone, as the app finds it', async () => {
     await call(env, `/v1/spaces/${space}/notes`, {
       token,
-      body: { path: 'Templates/Book.md', content: '# {{title}}\n' },
+      body: { path: 'Templates/Book.md', content: '# {{title}}\n\nA book.\n' },
     })
     await baseFile('Books.base', ['filters: file.inFolder("Books")', 'orden:', '  template: "[[book]]"', ''].join('\n'))
     await basesTurned(true)
     const key = await connector()
     await tool(key, 'add_row', { space: 'Work', base: 'Books.base', title: 'Emma' })
-    expect(await read(key, 'Books/Emma.md')).toBe('# Emma\n')
+    expect(await read(key, 'Books/Emma.md')).toBe('A book.\n')
   })
   test('a template named by its name passes over a protected namesake, in any case of its letters', async () => {
     for (const [path, content] of [

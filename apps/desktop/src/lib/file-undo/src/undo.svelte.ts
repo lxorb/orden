@@ -8,7 +8,6 @@ export type FileAction =
       to: string
       rewrote?: boolean
       wrote?: { path: string; before: string; after: string }[]
-      retitled?: boolean
       follows?: boolean
       nests?: boolean
       carries?: boolean

@@ -3,7 +3,7 @@
   import { hang } from '../../ui-kit/src/api'
   import { notices } from '../../workspace/src/api'
   import { dur, fly } from '../../platform/src/api'
-  import { type NameFault, nameFault, nameToCommit } from '../../platform/src/api'
+  import { faultSaid, nameFault, nameToCommit } from '../../platform/src/api'
   import { caretAtEnd, selectAll, selectStem } from '../../ui-kit/src/api'
 
   interface Props {
@@ -41,26 +41,7 @@
       wrong = false
     }
   })
-  function reasonFor(reason: NameFault | null): string | null {
-    switch (reason) {
-      case 'separator':
-        return 'A name cannot hold a slash'
-      case 'illegal':
-        return 'A name cannot hold that character'
-      case 'trailing':
-        return 'A name cannot end with a dot'
-      case 'reserved':
-        return 'Windows keeps this name for itself'
-      case 'taken':
-        return 'That name is taken'
-      case 'agents':
-        return "AGENTS is this space's agent instructions"
-      case 'empty':
-      case null:
-        return null
-    }
-  }
-  const reason = $derived(reasonFor(fault))
+  const reason = $derived(faultSaid(fault))
   let settled = false
   function leave(event?: FocusEvent) {
     if (settled || (event?.relatedTarget && event.relatedTarget === hint)) return

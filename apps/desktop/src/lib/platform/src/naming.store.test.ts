@@ -247,7 +247,7 @@ describe('making a note', () => {
   test('and the name that is typed is what makes it, and opens it', async () => {
     await workspace.createNote()
     await workspace.makeNamed('Second quarter.md')
-    expect(files.get('/space/Second quarter.md')).toBe('# Second quarter\n\n')
+    expect(files.get('/space/Second quarter.md')).toBe('')
     expect(workspace.naming).toBeNull()
     expect(workspace.active?.path).toBe('/space/Second quarter.md')
     expect(rows()).not.toContain('/space/Untitled.md')
@@ -261,11 +261,12 @@ describe('making a note', () => {
     expect(sent).toEqual([])
     expect(workspace.tabs).toHaveLength(0)
   })
-  test('and with no list on screen it is made straight away, under a stepped name', async () => {
+  test('and with no list on screen it is made straight away, its title ready to be typed', async () => {
     workspace.panel = null
     await workspace.createNote()
     expect(workspace.naming).toBeNull()
-    expect(files.get('/space/Untitled.md')).toBe('# Untitled\n\n')
+    expect(files.get('/space/Untitled.md')).toBe('')
+    expect(workspace.titling).toBe('/space/Untitled.md')
   })
   test('and the name is stepped until it is free', async () => {
     files.set('/space/Untitled.md', '# Untitled')

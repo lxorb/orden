@@ -83,6 +83,19 @@
       release?.()
     }
   }
+  function headOf(one: Tab) {
+    return (place: HTMLElement, current: EditorView) => {
+      let release: (() => void) | null = null
+      let gone = false
+      void import('./note-head').then(({ mountHead }) => {
+        if (!gone) release = mountHead(place, current, one)
+      })
+      return () => {
+        gone = true
+        release?.()
+      }
+    }
+  }
   let host: HTMLDivElement
   const rise = firstScreen.rise()
   const states = new EditorStates()
@@ -115,6 +128,7 @@
         if (one.path) setCoverPosition(one.path, position)
       },
       editPreview: previewCard,
+      ...(one.note.kind === 'note' ? { title: headOf(one) } : {}),
       coveredBelow: () => viewport.covered,
       ...(one.folds?.length ? { folds: one.folds } : {}),
     }

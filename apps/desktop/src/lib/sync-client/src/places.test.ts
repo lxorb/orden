@@ -395,3 +395,25 @@ describe('two entries of one name beside one that holds its number', () => {
     })
   })
 })
+describe('the names a space shows for what the account holds', () => {
+  const named = (root: string, platform: string) => {
+    const entries = [row('Q', 'note', null, 'What? Now.md', ''), row('C', 'note', null, 'Q1: costs.md', '')]
+    const space = new SpaceState(
+      { space_id: 's', root, cursor: 9, role: 'owner', store: null },
+      entries,
+      [],
+      'd',
+      { platform, foldsCase: true } as never,
+    )
+    return [...space.paths().values()].sort()
+  }
+  test('are the names themselves in a space Orden keeps, on every platform', () => {
+    for (const platform of ['windows', 'mac', 'other']) {
+      expect(named('/home/me/Orden/.orden/Notes/Notes', platform)).toEqual(['Q1: costs.md', 'What? Now.md'])
+    }
+  })
+  test('are still made fit for the disk in a space that is a folder there', () => {
+    expect(named('C:\\Users\\me\\Notes', 'windows')).toEqual(['Q1_ costs.md', 'What_ Now.md'])
+    expect(named('/Users/me/Notes', 'mac')).toEqual(['Q1_ costs.md', 'What? Now.md'])
+  })
+})

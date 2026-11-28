@@ -210,12 +210,6 @@ async function textRow(path: string): Promise<FileRow | undefined> {
   await writeNote(at, wordsOf(asset.data))
   return await files.get(at)
 }
-function namedForEveryMachine(path: string): void {
-  const name = basename(path)
-  if (isReserved(name)) {
-    throw new Error(`${name} is a name Windows keeps for a device, so a note or folder cannot be called it`)
-  }
-}
 async function writeNote(path: string, content: string) {
   await files.write(normalise(path), content, now(), isCanvas(path) || isPages(path) ? planeMarks(content) : undefined)
 }
@@ -769,7 +763,6 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   },
   async write_note({ path, content, arrived, raw }) {
     if (arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
-    if (arrived !== true && !(await occupied(normalise(path)))) namedForEveryMachine(path)
     await writeNote(path, content)
   },
   async set_file_times({ path, modified, created }) {
@@ -791,16 +784,13 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
       await files.remove(sidecarOf(paperOf(path)))
     }
   },
-  async rename_note({ from, to, arrived, hold, alone, raw }) {
-    if (arrived !== true && basename(from) !== basename(to)) namedForEveryMachine(to)
+  async rename_note({ from, to, hold, alone, raw }) {
     await renameNote(from, to, hold === true, alone === true, raw === true)
   },
   async copy_path({ from, to }) {
-    namedForEveryMachine(to)
     await copyPath(from, to)
   },
-  async create_folder({ path, arrived }) {
-    if (arrived !== true) namedForEveryMachine(path)
+  async create_folder({ path }) {
     await writeNote(join(path, KEEP), '')
   },
   delete_folder: ({ path }) => removeFolder(path),

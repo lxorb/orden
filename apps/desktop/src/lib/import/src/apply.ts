@@ -1,6 +1,18 @@
 import { freePath } from '@orden/markdown/paths'
 import type { Entry } from '@orden/contracts'
-import { insideOnly, invoke, log, onDisk, joinPath, samePath, sha256 } from '../../platform/src/api'
+import { bodyFor } from '@orden/markdown/note-name'
+import {
+  insideOnly,
+  invoke,
+  isMarkdownPath,
+  log,
+  nameOf,
+  onDisk,
+  joinPath,
+  samePath,
+  sha256,
+  shownName,
+} from '../../platform/src/api'
 import { holderOf, pairOf, paperOf } from '@orden/markdown/pages'
 import { workspace } from '../../workspace/src/api'
 import { writeBytes, writeFile } from '../../file-writes/src/api'
@@ -34,9 +46,10 @@ export async function applyImport(plan: Written, target: ImportTarget, options: 
   const wrote: Record<string, string> = {}
   let done = 0
   try {
-    for (const file of files) {
+    for (const planned of files) {
       if (options.stopped?.()) break
-      const path = joinPath(target.root, file.path)
+      const path = joinPath(target.root, planned.path)
+      const file = untitled(planned, path)
       try {
         if (file.kind === 'note') {
           await writeFile(path, file.text)
@@ -57,6 +70,8 @@ export async function applyImport(plan: Written, target: ImportTarget, options: 
   }
   return { paths, stepped }
 }
+const untitled = (file: Planned, path: string): Planned =>
+  file.kind === 'note' && isMarkdownPath(path) ? { ...file, text: bodyFor(shownName(nameOf(path)), file.text) } : file
 const stamped = (path: string, { modified, created }: Times) =>
   invoke('set_file_times', { path, modified, created }).catch((error: unknown) => {
     log('warn', `import: ${path} keeps the time it was written, not its own: ${String(error)}`)

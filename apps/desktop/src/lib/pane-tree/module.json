@@ -26,6 +26,9 @@
     "surfaces",
     "editor-menu",
     "accounts",
-    "link-format"
+    "link-format",
+    "glyphs",
+    "icon-picker",
+    "marks"
   ]
 }

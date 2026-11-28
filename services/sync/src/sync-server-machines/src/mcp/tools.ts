@@ -1,6 +1,7 @@
 import { untrusted } from '@orden/chats/agent'
 import { findLinks } from '@orden/markdown'
 import { foldName } from '@orden/markdown/links'
+import { bodyFor, shownName } from '@orden/markdown/note-name'
 import type { ItemMeta } from '@orden/sync-core'
 import {
   byteLength,
@@ -89,7 +90,7 @@ export const TOOLS = [
   {
     name: 'write_note',
     description:
-      'Create or replace a note. Refused while the token is read-only, and in a space that was shared to read.',
+      'Create or replace a note. Its title is its file name, so do not start a new note with a heading that repeats it. Refused while the token is read-only, and in a space that was shared to read.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -397,7 +398,7 @@ export async function putNote(
     return { path: saved.path }
   }
   try {
-    const made = await addNote(env, space.id, path, content, '', device, meta, maker)
+    const made = await addNote(env, space.id, path, untitled(path, content), '', device, meta, maker)
     await pokeNow(env, space.id, made.seq, device)
     return { path: made.path }
   } catch (error) {
@@ -411,6 +412,8 @@ export async function putNote(
     return `${path} is another spelling of a note that is already there. Read it first.`
   }
 }
+const untitled = (path: string, content: string): string =>
+  MARKDOWN.test(path) ? bodyFor(shownName(path.slice(path.lastIndexOf('/') + 1)), content) : content
 function notACanvas(path: string): string {
   return `${path} is a canvas. Write JSON Canvas into it, or leave it as it is.`
 }

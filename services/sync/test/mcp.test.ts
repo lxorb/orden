@@ -278,6 +278,15 @@ describe('writing through it', () => {
     expect(kept.length).toBeLessThan(4)
     expect(kept.at(-1)?.device).toMatch(/^program:[0-9a-f]{16}$/)
   })
+  test('a new note drops a first heading that is exactly its name, since its title is its name', async () => {
+    const key = await connector(false)
+    await tool(key, 'write_note', { space: 'Work', path: 'Road trip.md', content: '# Road trip\n\nPack.\n' })
+    await tool(key, 'write_note', { space: 'Work', path: 'Call.md', content: '# Weekly call\n\nNotes.\n' })
+    expect(await tool(key, 'read_note', { space: 'Work', path: 'Road trip.md' })).toBe('Pack.\n')
+    expect(await tool(key, 'read_note', { space: 'Work', path: 'Call.md' })).toBe('# Weekly call\n\nNotes.\n')
+    await tool(key, 'write_note', { space: 'Work', path: 'Call.md', content: '# Call\n\nAgain.\n' })
+    expect(await tool(key, 'read_note', { space: 'Work', path: 'Call.md' })).toBe('# Call\n\nAgain.\n')
+  })
   test('replaces one that is already there', async () => {
     const key = await connector(false)
     await tool(key, 'write_note', { space: 'Work', path: 'plan.md', content: 'replaced' })

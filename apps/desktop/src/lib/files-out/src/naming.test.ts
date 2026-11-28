@@ -8,6 +8,10 @@ describe('what an exported file is called', () => {
     expect(fileNameFor('Export corpus.md', 'docx')).toBe('Export corpus.docx')
     expect(fileNameFor('Notes.markdown', 'epub')).toBe('Notes.epub')
   })
+  test('holds what a disk cannot in look-alike characters, so it can always be saved', () => {
+    expect(fileNameFor('What? Now.md', 'pdf')).toBe('What？ Now.pdf')
+    expect(fileNameFor('CON.md', 'docx')).toBe('ＣON.docx')
+  })
   test('a note with no extension simply gains one', () => {
     expect(fileNameFor('Untitled', 'txt')).toBe('Untitled.txt')
   })

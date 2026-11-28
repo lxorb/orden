@@ -26,7 +26,7 @@ vi.mock('../src/services', async (original) => {
     }),
   }
 })
-const { firstVisiting, isHiddenTabs, movingOf, notices, ownerOf, spaceSets, sameName, spacesFor, titleOf, workspace } =
+const { firstVisiting, isHiddenTabs, movingOf, notices, ownerOf, spaceSets, spacesFor, titleOf, workspace } =
   await import('../src/api')
 const HERE = join(import.meta.dirname, '..')
 const LIB = join(HERE, '..')
@@ -509,21 +509,12 @@ describe('an archived space opened to look at', () => {
     }
   })
 })
-describe("a note's title and its file name", () => {
-  test('the title is a first # heading, after any front matter, and nothing else', () => {
-    expect(titleOf('# Plan\n\nWords')).toEqual({ from: 2, to: 6, words: 'Plan' })
-    expect(titleOf('---\na: 1\n---\n#  Road  \nmore')?.words).toBe('Road')
-    expect([titleOf('## Plan\n'), titleOf('Plan\n# Plan'), titleOf('#Plan'), titleOf('# \n')]).toEqual([
-      null,
-      null,
-      null,
-      null,
-    ])
-  })
-  test('is the same as a file name it would make', () => {
-    expect(sameName('What? Now', 'What Now')).toBe(true)
-    expect(sameName('Plan', 'Plan')).toBe(true)
-    expect(sameName('Plan', 'Road')).toBe(false)
+describe("a note's title", () => {
+  test('is its name and nothing else: the last part of its path, without the ending', () => {
+    expect(titleOf('/s/Work/Plan.md')).toBe('Plan')
+    expect(titleOf('/s/What Now.markdown')).toBe('What Now')
+    expect(titleOf('/s/Trip/Trip.md')).toBe('Trip')
+    expect(titleOf('/s/202611281557.md')).toBe('202611281557')
   })
 })
 describe('the spaces every window shares', () => {

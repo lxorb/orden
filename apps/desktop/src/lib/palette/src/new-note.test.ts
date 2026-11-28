@@ -16,9 +16,11 @@ describe('a name typed into the palette, as a note', () => {
   test('is nothing where a part could not be written', () => {
     expect(noteToMake('')).toBeNull()
     expect(noteToMake('  /  ')).toBeNull()
-    expect(noteToMake('What?')).toBeNull()
-    expect(noteToMake('CON/Notes')).toBeNull()
-    expect(noteToMake('Done.')).toBeNull()
+    expect(noteToMake('a\u0001b')).toBeNull()
+  })
+  test('is any other name, even one a disk could not hold, since a space keeps notes by name', () => {
+    expect(noteToMake('What?')).toEqual({ folder: '', name: 'What?.md' })
+    expect(noteToMake('CON/Notes')).toEqual({ folder: 'CON', name: 'Notes.md' })
   })
 })
 describe('the name AGENTS typed into the palette', () => {

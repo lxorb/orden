@@ -1,0 +1,68 @@
+import { type EditorState, type Extension, Facet, StateField } from '@codemirror/state'
+import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
+import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { OrdenWidget } from './live-preview/widget'
+
+export type TitleMount = (host: HTMLElement, view: EditorView) => () => void
+const titleMount = Facet.define<TitleMount, TitleMount | null>({ combine: (values) => values.at(-1) ?? null })
+class TitleWidget extends OrdenWidget {
+  constructor(private readonly mount: TitleMount) {
+    super()
+  }
+  override eq(other: TitleWidget) {
+    return other.mount === this.mount
+  }
+  override get estimatedHeight() {
+    return 64
+  }
+  toDOM(view: EditorView) {
+    const host = document.createElement('div')
+    host.className = 'orden-note-head'
+    host.contentEditable = 'false'
+    this.onDestroy(host, this.mount(host, view))
+    return host
+  }
+  override ignoreEvent() {
+    return true
+  }
+}
+function decorated(state: EditorState): DecorationSet {
+  const mount = state.facet(titleMount)
+  if (!mount) return Decoration.none
+  return Decoration.set([Decoration.widget({ widget: new TitleWidget(mount), block: true, side: -0.5 }).range(0)])
+}
+const heads = StateField.define<DecorationSet>({
+  create: decorated,
+  update: (value, transaction) => (transaction.docChanged ? value.map(transaction.changes) : value),
+  provide: (field) => EditorView.decorations.from(field),
+})
+export function focusTitle(view: EditorView): boolean {
+  const field = view.dom.querySelector<HTMLElement>('.orden-note-head [data-title]')
+  if (!field || field.getAttribute('aria-readonly') === 'true') return false
+  field.focus()
+  const range = document.createRange()
+  range.selectNodeContents(field)
+  range.collapse(false)
+  const selection = window.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+  return true
+}
+export function intoText(view: EditorView): void {
+  const anchor = frontMatterBlock(view.state.doc.toString())?.to ?? 0
+  view.focus()
+  view.dispatch({ selection: { anchor: Math.min(anchor, view.state.doc.length) }, scrollIntoView: true })
+}
+function upIntoTitle(view: EditorView): boolean {
+  const { main } = view.state.selection
+  if (!main.empty || view.state.doc.lineAt(main.head).number !== 1) return false
+  const here = view.coordsAtPos(main.head)
+  const top = view.coordsAtPos(0)
+  if (here && top && here.top - top.top > 2) return false
+  return focusTitle(view)
+}
+export const noteTitle = (mount: TitleMount): Extension => [
+  titleMount.of(mount),
+  heads,
+  keymap.of([{ key: 'ArrowUp', run: upIntoTitle }]),
+]

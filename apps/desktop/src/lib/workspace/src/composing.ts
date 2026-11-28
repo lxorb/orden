@@ -1,10 +1,10 @@
 import { carving, merged, type Split } from '../../link-format/src/api'
 import { links, type Retargeting } from '../../link-index/src/api'
-import { folderOf, isMarkdownPath, samePath, withinSpace, invoke, joinPath } from '../../platform/src/api'
+import { bodyFor } from '@orden/markdown/note-name'
+import { folderOf, isMarkdownPath, nameOf, samePath, shownName, withinSpace, invoke, joinPath } from '../../platform/src/api'
 import { type Tab, UNTITLED } from '../../documents/src/api'
 import { writeFile } from '../../file-writes/src/api'
 import type { FileActions } from '../../file-undo/src/api'
-import { stemOf } from './title-name'
 
 export interface Composes {
   readonly activeSpace: { root: string } | null
@@ -69,6 +69,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   await ws.loadTree()
   await ws.open(into)
 }
+const stemOf = (path: string): string | null => (isMarkdownPath(path) ? shownName(nameOf(path)) : null)
 export async function splitAtCaret(ws: Composes, at: number): Promise<void> {
   const tab = ws.active
   if (!tab?.path) return
@@ -104,7 +105,8 @@ async function carve(
     file = await ws.freeNameOnDisk(folder, `${wanted.name} ${other}.md`)
   }
   const created = joinPath(folder, file)
-  const carved = cut(file.replace(/\.md$/, '')) ?? wanted
+  const named = cut(file.replace(/\.md$/, '')) ?? wanted
+  const carved = { ...named, taken: bodyFor(file.replace(/\.md$/, ''), named.taken) }
   await writeFile(created, carved.taken)
   keptLike(ws, path, created)
   await invoke('snapshot_note', { path, content: before }).catch(() => undefined)

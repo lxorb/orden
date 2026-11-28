@@ -29,6 +29,7 @@ import {
   type LinkKind,
 } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
+import { bodyFor } from '@orden/markdown/note-name'
 import { openerFor, sharedKind } from './openers'
 import { links, type Retargeting } from '../../link-index/src/api'
 import {
@@ -40,7 +41,6 @@ import {
   isMarkdownPath,
   movedTo,
   nameOf,
-  noteName,
   pathKey,
   pathKeys,
   relativeTo,
@@ -193,7 +193,6 @@ import {
 import { plainOrigin } from '@orden/scan/web-address'
 import { apartOf, readWebFile } from '@orden/scan/shortcut'
 import { agentMarks } from './agent-marks.svelte'
-import { followTitle, settleTitle } from './title-follow'
 import { filesUnder, SpaceFiles } from './space-files.svelte'
 import { services } from './services'
 
@@ -257,7 +256,6 @@ const changes = () => import('./space-changes')
 const essentials = () => import('./essentials.svelte')
 const paneStays = (strip: number, showing: Tab | null) => strip > 0 || (showing?.essential ?? null) !== null
 const sets = () => import('./sets.svelte').then((one) => one.sets)
-const retitling = () => import('./retitling')
 function fromFolder(folder: string, target: string): string | null {
   const parts = folder.split('/').filter(Boolean)
   for (const part of target.split('/')) {
@@ -532,11 +530,7 @@ class Workspace {
   private readonly session = afterQuiet(() => this.persist(), SESSION_DELAY)
   readonly opened = new OpenDocuments(
     () => this.tabs,
-    (start) => {
-      const note = new NoteDoc(start, (one) => this.saving.edited(one))
-      followTitle(note, (path, name, was) => void this.renameByTitle(path, name, was))
-      return note
-    },
+    (start) => new NoteDoc(start, (one) => this.saving.edited(one)),
   )
   positions = new Positions()
   readonly fileOps = new FileOps()
@@ -1850,23 +1844,23 @@ class Workspace {
     const name = await this.freeNameOnDisk(dir, named ?? PLACEHOLDER.pages)
     await this.made(dir, 'pages', name, blankPages(modes.pagesPaper))
   }
-  private async made(dir: string, kind: 'note' | 'canvas' | 'pages', name: string, text: string, naming = false) {
+  private async made(dir: string, kind: 'note' | 'canvas' | 'pages', name: string, text: string, titling = false) {
     const path = joinPath(dir, name)
     this.showEntry(this.freshEntry(path, false))
     if (!samePath(dir, this.activeSpace?.root)) this.device.expand(dir)
     const fresh = new Tab(this.document({ kind, path, name: nameOf(path), text, dirty: false }), this.panes.focusedId)
-    if (naming) fresh.cursor = text.length
     const tab = this.add(fresh)
     this.showNote()
     this.remember(path)
     this.dropScaffolding(tab)
-    if (naming) this.startRenaming(path, true)
+    if (titling) this.titling = path
     await writeFile(path, text)
-    if (!naming) this.undone.record({ kind: 'create', path })
+    this.undone.record({ kind: 'create', path })
     await this.loadTree()
     this.persist()
   }
   gotoPage = $state<{ path: string; page: number } | null>(null)
+  titling = $state<string | null>(null)
   async leaveTheWelcomeNote(): Promise<void> {
     const only = this.tabs.length === 1 ? this.tabs[0] : null
     if (!only || !samePath(only.path, WELCOME_PATH) || only.dirty) return
@@ -2011,11 +2005,16 @@ class Workspace {
     if (!samePath(links.rootOf(), root)) {
       void links.build(root)
       void startup.turn('index').then(() =>
-        import('./setext').then(
-          ({ dropSetext }) =>
-            dropSetext(this, root, () => !!account.token).catch((error: unknown) => {
+        Promise.all([import('./setext'), import('./titles-moved')]).then(
+          async ([{ dropSetext }, { moveTitles }]) => {
+            const signedIn = () => !!account.token
+            await dropSetext(this, root, signedIn).catch((error: unknown) => {
               log('error', `setext headings in ${root} not rewritten - ${String(error)}`)
-            }),
+            })
+            await moveTitles(this, root, signedIn).catch((error: unknown) => {
+              log('error', `titles in ${root} not moved out of the text - ${String(error)}`)
+            })
+          },
           unfetched,
         ),
       )
@@ -2343,7 +2342,6 @@ class Workspace {
     }
     webPages().forget(tab.id)
     this.tabs = this.tabs.filter((one) => one.id !== id)
-    if (!this.tabs.some((one) => one.note === tab.note)) settleTitle(tab.note)
     this.dropTwin(id)
     if (this.previewTabId === id) this.previewTabId = null
     this.saving.closed(tab.note)
@@ -2823,15 +2821,15 @@ class Workspace {
   async replaceInNotes(changes: readonly Change[], keeping?: text.Keeping): Promise<number> {
     return text.replaceInNotes(this, changes, keeping)
   }
-  async writeNoteText(path: string, before: string, after: string) {
-    await text.writeNoteText(this, path, before, after)
+  writeNoteText(path: string, before: string, after: string): Promise<boolean> {
+    return text.writeNoteText(this, path, before, after)
   }
   async createNote(folder?: string, named?: string) {
     const dir = folder ?? this.activeSpace?.root
     if (!dir || !(await this.writableAt(dir))) return
     if (named === undefined && this.startNaming('note', dir)) return
     const name = await this.freeNameOnDisk(dir, named ?? PLACEHOLDER.note)
-    await this.made(dir, 'note', name, `# ${shownName(name)}\n\n`)
+    await this.made(dir, 'note', name, '', named === undefined)
   }
   async noteFrom(text: string, folder?: string): Promise<string | null> {
     const dir = folder ?? this.activeSpace?.root
@@ -2839,7 +2837,7 @@ class Workspace {
     const stem = nameFromContent(text) ?? UNTITLED
     const path = joinPath(dir, await this.freeNameOnDisk(dir, `${stem}.md`))
     this.showEntry(this.freshEntry(path, false))
-    await writeFile(path, text)
+    await writeFile(path, bodyFor(shownName(nameOf(path)), text))
     await this.loadTree()
     this.persist()
     return path
@@ -2947,13 +2945,13 @@ class Workspace {
     const folder = entryAt(this.tree, folderOf(path))
     return (folder?.children ?? []).filter((one) => !samePath(one.path, path)).map((one) => one.name)
   }
-  rename(path: string, name: string, words?: string): Promise<void> {
+  rename(path: string, name: string): Promise<void> {
     return this.undone.step(async () => {
       const clean = name.trim()
       if (!clean || clean.includes('/') || clean.includes('\\')) return
       const target = joinPath(folderOf(path), clean)
       if (sameSpelling(target, path) || !(await this.writableAt(path))) return
-      await this.saving.holdingUnder(path, () => this.renameFile(path, target, true, false, words))
+      await this.saving.holdingUnder(path, () => this.renameFile(path, target, true))
     })
   }
   holdingUnder(path: string, run: () => Promise<void>): Promise<void> {
@@ -2962,13 +2960,13 @@ class Workspace {
   holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T> {
     return this.saving.holdingWrites(path, run, stalled)
   }
-  async renameByTitle(path: string, name: string, was: string): Promise<void> {
-    if (await this.writableAt(path)) await (await retitling()).renameByTitle(this, path, name, was)
+  retitle(path: string, typed: string): Promise<string | null> {
+    return import('./retitle').then((one) => one.retitle(this, path, typed))
   }
-  private async renameFile(path: string, target: string, undoable: boolean, hold = false, words?: string) {
-    await inFlight(target, () => this.renamingFile(path, target, undoable, hold, words))
+  private async renameFile(path: string, target: string, undoable: boolean, hold = false) {
+    await inFlight(target, () => this.renamingFile(path, target, undoable, hold))
   }
-  private async renamingFile(path: string, target: string, undoable: boolean, hold: boolean, words?: string) {
+  private async renamingFile(path: string, target: string, undoable: boolean, hold: boolean) {
     const kind = this.kindAt(path)
     this.showMove(path, target, kind)
     if (undoable) this.naming = null
@@ -2982,14 +2980,7 @@ class Workspace {
     const rewrote = await this.retargetMoved(path, target)
     this.opened.at(path)?.flush()
     await this.fileMoved(path, target, kind)
-    const note = this.opened.at(target)
-    const { replaced, retitle } = await retitling()
-    const heading = undoable && kind === 'file' ? await retitle(note, path, target, words) : null
-    if (note && heading) this.saving.owed(note)
-    if (undoable) {
-      this.undone.record({ kind: 'rename', from: path, to: target, ...(rewrote ? { rewrote } : {}) })
-      if (heading) this.undone.record(replaced(target, heading.before, heading.after))
-    }
+    if (undoable) this.undone.record({ kind: 'rename', from: path, to: target, ...(rewrote ? { rewrote } : {}) })
     await this.loadTree()
     this.persist()
   }
@@ -3226,8 +3217,7 @@ class Workspace {
       void import('./notices.svelte').then((one) => one.reservedName.tell(root))
       return null
     }
-    const content = `# ${noteName(relative)}\n\n`
-    await writeFile(path, content)
+    await writeFile(path, '')
     await this.loadTree()
     return path
   }
@@ -3244,7 +3234,7 @@ class Workspace {
     const dir = folder ?? this.activeSpace?.root
     if (!dir || !(await this.writableAt(dir))) return
     const name = await this.freeNameOnDisk(dir, `${noteId()}.md`)
-    await this.made(dir, 'note', name, '# ', true)
+    await this.made(dir, 'note', name, '', true)
   }
   get undoLabel(): string | null {
     return this.undone.label

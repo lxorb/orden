@@ -60,7 +60,7 @@ describe('a note made from other words', () => {
   test('is written in a space that can be written in', async () => {
     const path = await workspace.noteFrom('# Plan\n\nWords.\n')
     expect(path).toBe('/space/Plan.md')
-    expect(files.get('/space/Plan.md')).toBe('# Plan\n\nWords.\n')
+    expect(files.get('/space/Plan.md')).toBe('Words.\n')
   })
   test('is written nowhere in a space shared to be read', async () => {
     share.readOnly = true

@@ -83,13 +83,25 @@ export function nameFromContent(doc: string): string | null {
 }
 export function nameFromTitle(title: string): string | null {
   const text = title
-    .replace(/[<>:"/\\|?*\p{Cc}]/gu, ' ')
+    .replace(/[/\\\p{Cc}]/gu, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^[.\s]+|[.\s]+$/g, '')
   const cut = Array.from(text)
     .slice(0, MOST)
     .join('')
     .replace(/[.\s]+$/, '')
-  if (!/[^\s.-]/.test(cut)) return null
-  return isReserved(cut) ? `_${cut}` : cut
+  return /[^\s.-]/.test(cut) ? cut : null
+}
+export const MOST_NAME = 200
+const TOP_TITLE = /^# +(\S.*?)[ \t]*$/
+export function bodyFor(name: string, text: string): string {
+  const matter = frontMatterLines(text)
+  const closed = matter ? text.indexOf('\n', matter.close) : -1
+  const from = matter ? (closed === -1 ? text.length : closed + 1) : 0
+  const end = text.indexOf('\n', from)
+  const line = text.slice(from, end === -1 ? text.length : end).replace(/\r$/, '')
+  if (TOP_TITLE.exec(line)?.[1] !== name) return text
+  const after = end === -1 ? text.length : end + 1
+  const blank = /^[ \t]*\r?\n/.exec(text.slice(after))?.[0].length ?? 0
+  return text.slice(0, from) + text.slice(after + blank)
 }

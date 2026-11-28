@@ -37,7 +37,7 @@ describe('where Save offers to put a tab', () => {
 })
 describe('the file a typed name comes to', () => {
   test('is what a filesystem takes of it, under the kind’s ending', () => {
-    expect(fileFor('Q1: costs?', draft('x'))).toBe('Q1 costs.md')
+    expect(fileFor('Q1: costs?', draft('x'))).toBe('Q1: costs?.md')
     expect(fileFor('Reading', draft('', 'web'))).toBe('Reading.url')
   })
   test('or the name offered where nothing of it is left', () => {

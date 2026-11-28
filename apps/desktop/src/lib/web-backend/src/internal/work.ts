@@ -1,3 +1,4 @@
+import { diskPath, ordenPath } from '@orden/markdown/disk-names'
 import { heldForLife, ifFree, locksHere, locksWork, log, joinPath } from '../../../platform/src/api'
 import {
   invoke as crate,
@@ -351,7 +352,11 @@ export function workFolderOf(folder: string): string {
 const taken = (path: string) => crate<boolean>('path_taken', { path }).catch(() => false)
 function crateDisk(folder: string): WorkDisk {
   const root = workFolderOf(folder)
-  const at = (rel: string) => (rel ? joinPath(root, rel) : root)
+  const at = (rel: string) => (rel ? joinPath(root, diskPath(rel)) : root)
+  const back = (path: string) => {
+    const rel = relOf(root, path)
+    return rel ? joinPath(root, ordenPath(rel)) : path
+  }
   const stamp = async (rel: string): Promise<Stamp | null> => {
     const said = await crate<{ modified: number; len: number } | null>('file_stamp', {
       path: at(rel),
@@ -360,7 +365,7 @@ function crateDisk(folder: string): WorkDisk {
   }
   return {
     root,
-    list: () => scanWorking(root),
+    list: async () => (await scanWorking(root)).map((one) => ({ ...one, path: back(one.path) })),
     read: (rel) =>
       crate<ArrayBuffer>('read_file', { path: at(rel) }).then(
         (bytes) => new Uint8Array(bytes),
@@ -380,7 +385,14 @@ function crateDisk(folder: string): WorkDisk {
       return stamp(to)
     },
     async watch(heard) {
-      await watchWorking(root, heard)
+      await watchWorking(root, (news) =>
+        heard({
+          ...news,
+          changes: news.changes.map((one) =>
+            one.kind === 'renamed' ? { ...one, path: back(one.path), from: back(one.from) } : { ...one, path: back(one.path) },
+          ),
+        }),
+      )
       return () => void unwatchWorking(root).catch(() => undefined)
     },
     loadSeen: () => crate<string>('read_note', { path: joinPath(folder, WORK_KEPT) }).catch(() => null),
@@ -446,7 +458,7 @@ export async function workingPath(path: string): Promise<string | null> {
   if (!found) return null
   await keep(found.mount).ready
   const root = workFolderOf(found.mount.folder.name)
-  return found.inside ? joinPath(root, found.inside) : root
+  return found.inside ? joinPath(root, diskPath(found.inside)) : root
 }
 export async function diskPathOf(path: string): Promise<string> {
   return mountOf(path) ? ((await workingPath(path).catch(() => null)) ?? path) : path

@@ -128,6 +128,7 @@ export {
 } from './wikilink/notes'
 export { trustedMarkupEffect } from './markup'
 export { keptCoverEffect } from './live-preview/kept-cover'
+export { focusTitle, intoText, type TitleMount } from './note-title'
 export { type PreviewMount, type PreviewNote } from './wikilink/hover'
 export { renderNote } from './wikilink/preview'
 export { setBlocks, setListScrollbar, type SlashBlock } from './slash'

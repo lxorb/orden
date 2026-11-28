@@ -68,6 +68,8 @@ providePort('sync.workspace', {
     void moveOwnKeysSoon(root, workspace, true)
     const { keepSetextMarked } = await import('./workspace/src/setext')
     keepSetextMarked(workspace, root)
+    const { keepTitlesMarked } = await import('./workspace/src/titles-moved')
+    keepTitlesMarked(workspace, root)
   },
   spaceUnpaired: async (root) => {
     const { moveOwnKeysSoon } = await import('./workspace/src/own-keys-moved')

@@ -176,8 +176,8 @@ describe('a write in the air while a file moves', () => {
     expect(disk.current?.files.get(`${ROOT}/Plan.md`)).toBe('# Plan\ntyped before the undo\n')
   })
 })
-describe('a note renamed while its heading is still its name', () => {
-  test('has the new heading written to the file, not only shown', async () => {
+describe('a new note renamed', () => {
+  test('keeps its words as they were, since its title is its name', async () => {
     workspace.panel = null
     await workspace.createNote(ROOT)
     await workspace.writesSettled()
@@ -187,11 +187,10 @@ describe('a note renamed while its heading is still its name', () => {
     await workspace.loadTree()
     await workspace.rename(made, 'Groceries.md')
     await workspace.writesSettled()
-    const shown = workspace.documentAt(`${ROOT}/Groceries.md`)?.text ?? ''
-    expect(shown.startsWith('# Groceries\n')).toBe(true)
-    expect(disk.current?.files.get(`${ROOT}/Groceries.md`)).toBe(shown)
+    expect(workspace.documentAt(`${ROOT}/Groceries.md`)?.text).toBe('')
+    expect(disk.current?.files.get(`${ROOT}/Groceries.md`)).toBe('')
   })
-  test('has its old heading back when the rename is undone', async () => {
+  test('is back under its old name, words untouched, when the rename is undone', async () => {
     workspace.panel = null
     await workspace.createNote(ROOT)
     await workspace.writesSettled()

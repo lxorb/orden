@@ -32,6 +32,7 @@ import {
 import { linkClicks, type LinkPress, linkOpener } from './links'
 import { tagClicks, tagOpener, type TagOpener } from './tag-press'
 import { coverMover, keptCoverExtension } from './live-preview/kept-cover'
+import { noteTitle, type TitleMount } from './note-title'
 import { trustedMarkup } from './markup'
 import { wikilinks } from './wikilink'
 import { blockNamer } from './wikilink/block-namer'
@@ -88,6 +89,7 @@ export interface StateOptions {
   place?: string
   cover?: Cover | null
   moveCover?: (position: number) => void
+  title?: TitleMount
   editPreview?: PreviewMount
   coveredBelow?: () => number
   readOnly?: boolean
@@ -159,6 +161,7 @@ export function editorState(options: StateOptions): EditorState {
       ...(options.place ? [aiPlace.of(options.place)] : []),
       keptCoverExtension(options.cover),
       ...(options.moveCover ? [coverMover.of(options.moveCover)] : []),
+      ...(options.title ? [noteTitle(options.title)] : []),
       ...(openNote ? [noteOpener.of(openNote)] : []),
       tagClicks,
       ...(options.openTag ? [tagOpener.of(options.openTag)] : []),

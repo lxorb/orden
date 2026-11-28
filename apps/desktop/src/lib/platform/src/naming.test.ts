@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
+import { diskName, ordenName } from '@orden/markdown/disk-names'
 import { extensionOf, nameFault, nameToCommit, nameToWrite } from './naming'
 
 const beside = (...taken: string[]) => taken
@@ -14,31 +15,24 @@ describe('a name that cannot be written', () => {
     expect(nameFault({ ...naming, typed: 'Work/Plan' })).toBe('separator')
     expect(nameFault({ ...naming, typed: 'Work\\Plan' })).toBe('separator')
   })
-  test('or holds one of the characters Windows keeps', () => {
-    for (const typed of ['Q1: costs', 'a<b', 'a>b', 'a"b', 'a|b', 'a?b', 'a*b']) {
-      expect(nameFault({ ...naming, typed }), typed).toBe('illegal')
-    }
-  })
   test('or a control code, which no platform takes', () => {
-    expect(nameFault({ ...naming, typed: `Pl${String.fromCharCode(9)}an` })).toBe('illegal')
+    expect(nameFault({ ...naming, typed: `Pl${String.fromCharCode(9)}an` })).toBe('control')
   })
-  test('or ends with a dot', () => {
-    expect(nameFault({ ...naming, typed: 'Plan.' })).toBe('trailing')
+  test('or is only dots, which names the folder itself or the one above', () => {
+    expect(nameFault({ ...naming, typed: '.' })).toBe('dots')
+    expect(nameFault({ ...naming, typed: '..' })).toBe('dots')
   })
   test('though a space on the end is only a space on the end', () => {
     expect(nameFault({ ...naming, typed: 'Plan ' })).toBeNull()
     expect(nameToWrite('Plan ', '.md')).toBe('Plan.md')
   })
-  test('or names a device, whatever the extension and whatever the case', () => {
-    expect(nameFault({ ...naming, typed: 'NUL' })).toBe('reserved')
-    expect(nameFault({ ...naming, typed: 'nul' })).toBe('reserved')
-    expect(nameFault({ ...naming, typed: 'com4' })).toBe('reserved')
-    expect(nameFault({ ...naming, typed: 'NUL.old' })).toBe('reserved')
-    expect(nameFault({ ...naming, typed: 'CON .md' })).toBe('reserved')
-    for (const typed of ['COM¹', 'lpt².md', 'COM0', 'LPT0', 'CONIN$', 'conout$']) {
-      expect(nameFault({ ...naming, typed }), typed).toBe('reserved')
+})
+describe('a name a disk could not hold', () => {
+  const naming = { extension: '.md', taken: beside() }
+  test('is a name all the same, since a note is kept by its name, not as a file of that name', () => {
+    for (const typed of ['Q1: costs', 'a<b', 'a>b', 'a"b', 'a|b', 'What?', 'a*b', 'Plan.', 'NUL', 'com4', 'CON .md']) {
+      expect(nameFault({ ...naming, typed }), typed).toBeNull()
     }
-    expect(nameFault({ ...naming, typed: 'Console' })).toBeNull()
   })
 })
 describe('a name already in the folder', () => {
@@ -133,13 +127,15 @@ describe('the names the crate keeps for devices', () => {
     fileURLToPath(new URL('../../../../src-tauri/crates/base/src/paths.rs', import.meta.url)),
     'utf8',
   )
-  test('are the ones this refuses, and no others', () => {
+  test('are names a space takes, and the ones turned on the way to a disk', () => {
     const block = /pub const RESERVED: \[&str; (\d+)\] = \[([^\]]*)\]/.exec(paths)
     expect(block, 'the crate no longer states RESERVED as a list of names').not.toBeNull()
     const crate = [...(block?.[2] ?? '').matchAll(/"([^"]+)"/g)].map((one) => one[1] ?? '')
     expect(crate).toHaveLength(Number(block?.[1]))
     for (const name of crate) {
-      expect(nameFault({ typed: name, extension: '.md', taken: [] }), name).toBe('reserved')
+      expect(nameFault({ typed: name, extension: '.md', taken: [] }), name).toBeNull()
+      expect(diskName(`${name}.md`), name).not.toBe(`${name}.md`)
+      expect(ordenName(diskName(`${name}.md`)), name).toBe(`${name}.md`)
     }
     const refused = ['CON', 'NUL', 'CONIN$', 'CONOUT$', 'COM0', 'COM9', 'COM³', 'LPT¹'].filter(
       (name) => !crate.includes(name),

@@ -36,7 +36,7 @@ describe('the file a draft becomes', () => {
     expect(draftFile(doc('Groceries\n- milk'))).toBe('Groceries.md')
   })
   test('with only what a filesystem takes, cut to a name’s length', () => {
-    expect(draftFile(doc('Q1: costs/savings?'))).toBe('Q1 costs savings.md')
+    expect(draftFile(doc('Q1: costs/savings?'))).toBe('Q1: costs savings?.md')
     expect(draftFile(doc('x'.repeat(200))).length).toBe(60 + '.md'.length)
   })
   test('keeps the name it came with, where it came with one', () => {

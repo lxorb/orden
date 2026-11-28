@@ -1,3 +1,4 @@
+import { diskPath } from '@orden/markdown/disk-names'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
 import { joinPath, dialogAnswer } from '../../../platform/src/api'
@@ -83,7 +84,7 @@ export async function exportSpaceTo(
   const into = await freeFolder(picked, name)
   const files = await filesOf(root)
   for (const file of files) {
-    const path = joinPath(into, file.path)
+    const path = joinPath(into, diskPath(file.path))
     await crate('write_bytes', { path, bytes: await bytesOut(file, metaOf) })
   }
   return into

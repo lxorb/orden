@@ -23,7 +23,7 @@ export { heldForLife, holdIfFree, ifFree, inTurn, locksHere, locksWork } from '.
 export { collectErrors, log, recentLog, tokensOut } from './log'
 export { MIME_TYPES, mimeOfPath, UNKNOWN_TYPE } from './mime'
 export { calm, dur, fade, fly, LAYER, scale, slide, stillness } from './motion'
-export { extensionOf, nameFault, nameToCommit, nameToWrite } from './naming'
+export { extensionOf, faultSaid, nameFault, nameToCommit, nameToWrite } from './naming'
 export type { NameFault } from './naming'
 export {
   AGENTS_NAME,

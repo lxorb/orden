@@ -1,3 +1,4 @@
+import { bodyFor } from '@orden/markdown/note-name'
 import type { Entry } from '@orden/contracts'
 import { protection } from '../../protect/src/api'
 import { fillTemplate, withoutTemplateKeys } from '@orden/bases'
@@ -66,7 +67,7 @@ export async function templateWords(path: string, title: string): Promise<string
   const text = await workspace.noteText(path).catch(() => null)
   if (text === null) return ''
   const now = nowHere()
-  return withoutTemplateKeys(fillTemplate(text, { title, today: now.slice(0, 10), time: now.slice(11, 16) }))
+  return bodyFor(title, withoutTemplateKeys(fillTemplate(text, { title, today: now.slice(0, 10), time: now.slice(11, 16) })))
 }
 export async function pickTemplate(): Promise<void> {
   const space = workspace.activeSpace

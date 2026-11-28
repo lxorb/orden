@@ -5,7 +5,8 @@ import { LONGEST_META_VALUE } from '@orden/sync-core'
 import { flowItem, scalar } from '@orden/markdown/yaml'
 import type { AgentAnswer } from '../../automation/src/api'
 import { ownKeys } from '../../web-backend/src/api'
-import { notePath, joinPath, isRecord } from '../../platform/src/api'
+import { bodyFor } from '@orden/markdown/note-name'
+import { notePath, joinPath, isMarkdownPath, isRecord, nameOf, shownName } from '../../platform/src/api'
 import { isDraft } from '../../documents/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import type { Tab } from '../../documents/src/api'
@@ -265,8 +266,9 @@ function inTurnAt<T>(path: string, run: () => Promise<T>): Promise<T> {
     })
   return turn
 }
-export async function made(place: Place, relative: string, words: string, open: Call | null) {
+export async function made(place: Place, relative: string, sent: string, open: Call | null) {
   const path = onDisk(place, relative)
+  const words = isMarkdownPath(path) ? bodyFor(shownName(nameOf(path)), sent) : sent
   writableAt(place, path)
   if (!(await writeIfAbsent(path, words))) {
     throw new Refused('exists', `${relative} is there and would not read, and nothing is written over it`)

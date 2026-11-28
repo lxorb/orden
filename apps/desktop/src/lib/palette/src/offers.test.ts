@@ -15,7 +15,7 @@ describe('the note a name typed would make', () => {
     expect(makeable('Uni/lecture 3', taken)).toBeNull()
   })
   test('is not offered where the words do not read as a name', () => {
-    expect(makeable('What?', taken)).toBeNull()
+    expect(makeable('a\u0001b', taken)).toBeNull()
     expect(makeable('', taken)).toBeNull()
   })
 })

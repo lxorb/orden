@@ -137,10 +137,10 @@ describe('paths in the web store', () => {
   })
 })
 describe('note names', () => {
-  test('a title becomes a file name without what a file system refuses', () => {
-    expect(nameFromContent('# Hello: world?\nbody')).toBe('Hello world')
+  test('a title becomes a name, keeping all but a separator or a control character', () => {
+    expect(nameFromContent('# Hello: world?\nbody')).toBe('Hello: world?')
     expect(nameFromContent('\n\n- first words')).toBe('first words')
-    expect(nameFromContent('# con')).toBe('_con')
+    expect(nameFromContent('# con')).toBe('con')
     expect(nameFromContent('')).toBeNull()
   })
   test('endings, shown names and copies', () => {
@@ -158,9 +158,9 @@ describe('note names', () => {
     const naming = { extension: '.md', taken: ['Taken.md', 'Deck.pages.pdf'] }
     expect(nameFault({ ...naming, typed: '  ' })).toBe('empty')
     expect(nameFault({ ...naming, typed: 'a/b' })).toBe('separator')
-    expect(nameFault({ ...naming, typed: 'a?b' })).toBe('illegal')
-    expect(nameFault({ ...naming, typed: 'a.' })).toBe('trailing')
-    expect(nameFault({ ...naming, typed: 'nul' })).toBe('reserved')
+    expect(nameFault({ ...naming, typed: 'a\u0001b' })).toBe('control')
+    expect(nameFault({ ...naming, typed: '..' })).toBe('dots')
+    expect(nameFault({ ...naming, typed: 'a?b' })).toBeNull()
     expect(nameFault({ ...naming, typed: 'AGENTS' })).toBe('agents')
     expect(nameFault({ ...naming, typed: 'AGENTS', current: 'agents.md' })).toBeNull()
     expect(nameFault({ ...naming, typed: 'taken' })).toBe('taken')

@@ -539,6 +539,15 @@ describe('a space written out as Markdown and folders', () => {
     expect(disk.files.get('/picked/Plans 2/.Inbox.md')).toEqual(new TextEncoder().encode('- [ ] eggs'))
     expect(disk.files.get('/picked/Plans 2/cat.png')).toEqual(new Uint8Array([1, 2]))
   })
+  test('turns what a disk cannot hold into look-alikes, path part by path part', async () => {
+    const { exportSpaceTo } = await import('./export')
+    const made = await call<{ path: string }>('create_space', { name: 'Odd' })
+    await put(`${made.path}/Q1: costs/What? Now.md`, 'ask')
+    await put(`${made.path}/CON.md`, 'device')
+    await exportSpaceTo(made.path, 'Odd', '/picked')
+    expect(disk.files.get('/picked/Odd/Q1： costs/What？ Now.md')).toEqual(new TextEncoder().encode('ask'))
+    expect(disk.files.get('/picked/Odd/ＣON.md')).toEqual(new TextEncoder().encode('device'))
+  })
   test('is the same from a space that is a folder', async () => {
     const { exportSpaceTo } = await import('./export')
     disk.dirs.add('/spaces/Disk')

@@ -16,7 +16,7 @@ import {
   type TreeEntry,
   type TreeState,
 } from '@orden/sync-core'
-import { isReserved } from '../../platform/src/api'
+import { isReserved, keptShaped } from '../../platform/src/api'
 import { holdsDocument } from './kinds'
 
 const hiddenName = (name: string) => name.startsWith('.') && !isOwnFile(name)
@@ -233,10 +233,10 @@ export class SpaceState {
     const walk = (parent: string | null, folder: string) => {
       const siblings = (children.get(parent) ?? []).sort((a, b) => (a.id < b.id ? -1 : 1))
       const taken = new Set<string>()
-      const own = new Set(siblings.map((entry) => this.key(localName(entry.name, this.world.platform))))
+      const own = new Set(siblings.map((entry) => this.key(this.spelled(entry.name))))
       names.set(parent, { taken, own })
       for (const entry of siblings) {
-        const wanted = localName(entry.name, this.world.platform)
+        const wanted = this.spelled(entry.name)
         if (hiddenName(wanted)) continue
         const name = freePath(wanted, (one) => taken.has(this.key(one)) || (one !== wanted && own.has(this.key(one))))
         taken.add(this.key(name))
@@ -257,7 +257,7 @@ export class SpaceState {
     const folder = entry.parent === null ? '' : paths.get(entry.parent)
     const place = names.get(entry.parent)
     if (folder === undefined || (!place && entry.parent !== null)) return false
-    const name = localName(entry.name, this.world.platform)
+    const name = this.spelled(entry.name)
     if (hiddenName(name)) return false
     const key = this.key(name)
     if (place && (place.taken.has(key) || place.own.has(key))) return false
@@ -310,7 +310,7 @@ export class SpaceState {
     return out
   }
   spelled(name: string): string {
-    return localName(name, this.world.platform)
+    return keptShaped(this.row.root) ? name : localName(name, this.world.platform)
   }
   key(path: string): string {
     return this.world.foldsCase ? nameKey(path) : path.normalize('NFC')

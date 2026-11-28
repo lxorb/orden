@@ -27,9 +27,10 @@ describe('naming a note after its own words', () => {
     expect(nameFromContent('- first item\n')).toBe('first item')
     expect(nameFromContent('> quoted\n')).toBe('quoted')
   })
-  test('replaces what a filesystem would refuse', () => {
-    expect(nameFromContent('report: q1/q2\n')).toBe('report q1 q2')
-    expect(nameFromContent('a<b>c|d*e"f\n')).toBe('a b c d e f')
+  test('keeps what only a disk would refuse, and replaces a separator', () => {
+    expect(nameFromContent('report: q1/q2\n')).toBe('report: q1 q2')
+    expect(nameFromContent('a<b>c|d*e"f\n')).toBe('a<b>c|d*e"f')
+    expect(nameFromContent('a\\b\n')).toBe('a b')
   })
   test('keeps hyphens, which every filesystem takes, and drops control characters', () => {
     expect(nameFromTitle('2026-11-16 Standup')).toBe('2026-11-16 Standup')
@@ -45,7 +46,7 @@ describe('naming a note after its own words', () => {
   test('reads no heading inside a code fence', () => {
     const reply =
       "Here's how to set up the project:\n\n```bash\n# Install dependencies\nnpm install\n```\n\nThen run it."
-    expect(nameFromContent(reply)).toBe("Here's how to set up the project")
+    expect(nameFromContent(reply)).toBe("Here's how to set up the project:")
     expect(nameFromContent('Totals\n\n~~~python\n# compute\n~~~\n\n# Real\n')).toBe('Real')
     expect(nameFromContent('intro\r\n# Heading\r\n')).toBe('Heading')
   })
@@ -256,12 +257,12 @@ describe('what a list leaves off and a rename puts back', () => {
   })
 })
 describe('a title that is a device name', () => {
-  test("is not a note's file name", () => {
-    expect(nameFromContent('# NUL\n')).toBe('_NUL')
-    expect(nameFromContent('con\n')).toBe('_con')
-    expect(nameFromTitle('COM¹')).toBe('_COM¹')
-    expect(nameFromTitle('CONIN$')).toBe('_CONIN$')
-    expect(nameFromTitle('Lpt1 ')).toBe('_Lpt1')
+  test("is a note's name like any other, since a space keeps notes by name, not as files", () => {
+    expect(nameFromContent('# NUL\n')).toBe('NUL')
+    expect(nameFromContent('con\n')).toBe('con')
+    expect(nameFromTitle('COM¹')).toBe('COM¹')
+    expect(nameFromTitle('CONIN$')).toBe('CONIN$')
+    expect(nameFromTitle('Lpt1 ')).toBe('Lpt1')
   })
   test('keeps the hyphens a title is written with', () => {
     expect(nameFromTitle('Q3-planning')).toBe('Q3-planning')

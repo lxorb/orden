@@ -679,11 +679,22 @@ test('an import into a space that is not the one open has a link by name reach t
   )
   expect(said.get('/Other/Vault/Daily/Day.md')).toBe('See [[Vault/Ideas|Ideas]] and ![[Vault/cover.png]].')
 })
+describe('a note whose first heading is its name', () => {
+  test('lands without it, since its title is its name, and any other heading stays', async () => {
+    await applyImport(
+      planOf([note('Plan.md', '# Plan\n\nWords\n'), note('What Now.md', '# What? Now\n'), note('Else.md', '# Other\n')]),
+      { root: '/Space', folder: '' },
+    )
+    expect(said.get('/Space/Plan.md')).toBe('Words\n')
+    expect(said.get('/Space/What Now.md')).toBe('# What? Now\n')
+    expect(said.get('/Space/Else.md')).toBe('# Other\n')
+  })
+})
 describe('the times a note was written', () => {
   test('come with it, after its words are written', async () => {
     const times = { modified: 1_600_000_000_000, created: 1_500_000_000_000 }
     await applyImport(
-      planOf([{ ...note('Old.md', '# Old'), times }, { ...file('photo.png'), times }, note('New.md', '')]),
+      planOf([{ ...note('Old.md', 'Old words'), times }, { ...file('photo.png'), times }, note('New.md', '')]),
       {
         root: '/Space',
         folder: '',
@@ -699,9 +710,9 @@ describe('the times a note was written', () => {
   test('that cannot be kept leave the note written all the same', async () => {
     timeless = '/Space/Old.md'
     const times = { modified: 1_600_000_000_000 }
-    const landed = await applyImport(planOf([{ ...note('Old.md', '# Old'), times }]), { root: '/Space', folder: '' })
+    const landed = await applyImport(planOf([{ ...note('Old.md', 'Old words'), times }]), { root: '/Space', folder: '' })
     expect(landed.paths).toEqual(['/Space/Old.md'])
-    expect(said.get('/Space/Old.md')).toBe('# Old')
+    expect(said.get('/Space/Old.md')).toBe('Old words')
   })
 })
 describe('an import into a space that already holds an earlier copy', () => {

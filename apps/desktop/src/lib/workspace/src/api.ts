@@ -35,7 +35,6 @@ export { alone, swipeOpens } from './alone.svelte'
 export { claimsGesture, drawer, isFinger, rightDrawer } from './drawer.svelte'
 export const drawerFollowing = () => import('./drawer-follow')
 export { writeNew } from './write-new'
-export { sameName, type Title, titleOf } from './title-name'
 export { onTwist, treeStep, TREE_MOVES } from './tree-keys'
 export { scratchpadOn } from './services'
 export type { Across } from './across'
@@ -51,3 +50,4 @@ export const noteCovers = () => import('./note-cover')
 export const featureGates = () => import('./feature-gate.svelte')
 export const refreshing = () => import('./refresh')
 export const closing = () => import('./closing')
+export { titleOf } from './title'
