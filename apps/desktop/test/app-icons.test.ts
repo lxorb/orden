@@ -27,6 +27,11 @@ interface Icons {
   colours: (app: string) => Record<'light' | 'dark', Record<string, string>>
   values: (held: Record<string, string>) => string
   contrast: (one: string, other: string) => number
+  TILE: number
+  TILES: string
+  TILED: string[]
+  tiles: () => Record<string, { ground: [string, string]; corner: number; bars: Bar[] }>
+  tilesJson: () => string
 }
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const icons = (await import('../../../scripts/app-icons.mjs')) as unknown as Icons
@@ -216,6 +221,27 @@ describe('the notification icons, tiles and widgets of Orden Notes, Todo, Chat a
       const initial = /android:initialLayout="([^"]+)"/.exec(kept)?.[1]
       expect(initial, provider).toBeTruthy()
       expect(/android:previewLayout="([^"]+)"/.exec(kept)?.[1], provider).toBe(initial)
+    }
+  })
+})
+describe('the first screen of Orden Todo, Chat and Track (#2286)', () => {
+  test('heads the log in with the tile of the app’s own icon, as the script draws it, and Notes with the mark', () => {
+    expect(icons.TILED).toEqual(names.filter((one) => one !== 'notes'))
+    expect(readFileSync(join(ROOT, icons.TILES), 'utf8')).toBe(icons.tilesJson())
+    for (const [app, tile] of Object.entries(icons.tiles())) {
+      expect(tile.ground, app).toEqual(APPS[app]?.ground)
+      const wide = Math.max(...tile.bars.map(([x, , w]) => x + w)) - Math.min(...tile.bars.map(([x]) => x))
+      expect(wide / icons.TILE, app).toBeCloseTo((WIDE * icons.SCALE) / ((1024 * 72) / 108), 2)
+      expect(Math.min(...tile.bars.map(([, , w, h]) => Math.min(w, h))) / tile.corner, app).toBeCloseTo(T / icons.R, 1)
+    }
+  })
+  test('draws the bars in the ink of the mark, which reads at 7 to 1 on every ground of the tile', () => {
+    const ink = /rect \{\s*fill: (#[0-9a-f]{6})/.exec(
+      readFileSync(join(ROOT, 'apps/desktop/src/lib/sign-in/src/Mark.svelte'), 'utf8'),
+    )?.[1]
+    expect(ink).toBeTruthy()
+    for (const [app, tile] of Object.entries(icons.tiles())) {
+      for (const ground of tile.ground) expect(icons.contrast(ink ?? '', ground), app).toBeGreaterThanOrEqual(7)
     }
   })
 })

@@ -2,6 +2,7 @@ import { type Component, flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test } from 'vitest'
 import LogoTile from './LogoTile.svelte'
 import Mark from './Mark.svelte'
+import tiles from './tiles.json'
 
 const ICON_GLYPH = 264 / 512
 let close: (() => void) | undefined
@@ -41,6 +42,35 @@ describe('the Orden mark in the setup', () => {
       expect(tile.style.height).toBe(`${size}px`)
       expect(svg?.getAttribute('width')).toBe(String(size))
       expect(svg?.getAttribute('height')).toBe(String(size))
+      close?.()
+      close = undefined
+    }
+  })
+})
+describe('the tile on the first screen of a phone app (#2286)', () => {
+  test('shows Todo, Chat and Track their own four bars on their own ground', () => {
+    for (const [app, tile] of Object.entries(tiles)) {
+      const shownTile = shown(LogoTile, { size: 88, app }).firstElementChild as HTMLElement
+      const svg = shownTile.querySelector('svg')
+      expect(svg?.dataset.appMark, app).toBe(app)
+      const rects = [...(svg?.querySelectorAll('rect') ?? [])].map((one) =>
+        ['x', 'y', 'width', 'height'].map((name) => Number(one.getAttribute(name))),
+      )
+      expect(rects, app).toEqual(tile.bars)
+      expect(svg?.querySelector('rect')?.getAttribute('rx'), app).toBe(String(tile.corner))
+      expect(shownTile.classList.contains('own'), app).toBe(true)
+      expect(shownTile.style.getPropertyValue('--from'), app).toBe(tile.ground[0])
+      expect(shownTile.style.getPropertyValue('--to'), app).toBe(tile.ground[1])
+      close?.()
+      close = undefined
+    }
+  })
+  test('keeps the mark of Orden for the whole Orden and for Notes', () => {
+    for (const app of ['orden', 'notes']) {
+      const shownTile = shown(LogoTile, { size: 88, app }).firstElementChild as HTMLElement
+      expect(shownTile.querySelector('svg')?.dataset.appMark, app).toBe('orden')
+      expect(shownTile.classList.contains('own'), app).toBe(false)
+      expect(shownTile.querySelectorAll('rect'), app).toHaveLength(4)
       close?.()
       close = undefined
     }

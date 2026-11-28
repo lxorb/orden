@@ -153,6 +153,41 @@ export function ios(app) {
     }),
   )
 }
+export const TILE = 256
+export const TILES = 'apps/desktop/src/lib/sign-in/src/tiles.json'
+export const TILED = ['todo', 'chat', 'track']
+const tiled = (value) => Number(((value * TILE) / SEEN).toFixed(2))
+export function tiles() {
+  const edge = (GRID - SEEN) / 2
+  return Object.fromEntries(
+    TILED.map((app) => [
+      app,
+      {
+        ground: APPS[app].ground,
+        corner: tiled(R * SCALE),
+        bars: placed(APPS[app].bars).map(([x0, y0, x1, y1]) => [
+          tiled(x0 - edge),
+          tiled(y0 - edge),
+          tiled(x1 - x0),
+          tiled(y1 - y0),
+        ]),
+      },
+    ]),
+  )
+}
+export function tilesJson() {
+  const one = ([app, { ground, corner, bars }]) =>
+    [
+      `  "${app}": {`,
+      `    "ground": [${ground.map((colour) => `"${colour}"`).join(', ')}],`,
+      `    "corner": ${corner},`,
+      `    "bars": [`,
+      bars.map((bar) => `      [${bar.join(', ')}]`).join(',\n'),
+      `    ]`,
+      `  }`,
+    ].join('\n')
+  return `{\n${Object.entries(tiles()).map(one).join(',\n')}\n}\n`
+}
 export const NOTICE = 24
 export const LIVE = 20
 export const NOTICES = { todo: 'ic_reminder', chat: 'ic_chat', track: 'ic_track' }
@@ -305,5 +340,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       writeFileSync(join(resOf(root, app), dir, 'colors.xml'), values(held))
     }
   }
-  console.log('the launcher icons, notification icons and widget colours of Orden Notes, Todo, Chat and Track')
+  writeFileSync(join(root, TILES), tilesJson())
+  console.log(
+    'the launcher icons, notification icons, widget colours and first screen tiles of Orden Notes, Todo, Chat and Track',
+  )
 }

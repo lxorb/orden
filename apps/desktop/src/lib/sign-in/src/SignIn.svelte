@@ -73,7 +73,7 @@
 </script>
 
 {#snippet head()}
-  <LogoTile size={88} assemble class="rise" />
+  <LogoTile size={88} app={__ORDEN_APP__} assemble class="rise" />
 {/snippet}
 
 <Screen

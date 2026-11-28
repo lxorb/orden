@@ -96,6 +96,8 @@ def signed_in(page: Any) -> None:
     wait_for(page, "window.ordenApp && document.querySelector('[data-sign-in] input[type=email]')", "the first screen")
     if page.locator("[data-sign-in]").get_attribute("aria-label") != "Orden Todo":
         wrong("the first screen does not say which app it is")
+    if page.locator("[data-sign-in] svg[data-app-mark=todo] rect").count() != 4:
+        wrong("the first screen is not headed by the four bars of the app's own icon")
     page.locator("[data-sign-in] input[type=email]").fill(USER["email"])
     page.keyboard.press("Enter")
     code = page.locator("[data-sign-in] .digits input").first

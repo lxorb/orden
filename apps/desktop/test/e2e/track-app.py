@@ -153,6 +153,8 @@ def drive(browser: Browser) -> None:
     wait_for(page, "window.ordenApp && document.querySelector('[data-sign-in] input[type=email]')", "the first screen")
     if page.locator("[data-sign-in]").get_attribute("aria-label") != "Orden Track":
         wrong("the first screen does not say which app it is")
+    if page.locator("[data-sign-in] svg[data-app-mark=track] rect").count() != 4:
+        wrong("the first screen is not headed by the four bars of the app's own icon")
     if page.locator("[data-sign-in] button", has_text="Use without an account").count():
         wrong("Orden Track offers to go on without an account")
     carried = page.evaluate("() => ['workspace', 'terminals', 'chats', 'search'].filter((one) => one in window.ordenApp)")
