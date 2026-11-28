@@ -5,7 +5,6 @@
     carrySection,
     CHATS_MARK,
     CountBadge,
-    DIVIDER,
     draggedSection,
     dropOver,
     edgePeek,
@@ -266,12 +265,6 @@
   const graph = (on: boolean) => keepJson(GRAPHING, (graphing = on))
   const depth = $derived(workspace.graphSettings.here.depth)
   const listing = $derived(workspace.shownTree)
-  function showOrder(event: MouseEvent) {
-    event.preventDefault()
-    void import('./order-menu').then(({ orderMenu, orderTitle }) =>
-      menu.show(event, orderMenu(), { title: orderTitle() }),
-    )
-  }
   function showTabMenu(event: MouseEvent, id: Panel | 'scratchpad', label: string) {
     if (id === 'scratchpad') return
     event.preventDefault()
@@ -282,9 +275,8 @@
       void Promise.all([own, making]).then(([{ panelMenu }, rows]) => shown(panelMenu(id, side, [...rows])))
       return
     }
-    void Promise.all([import('./order-menu'), rowMenus(), own]).then(
-      ([{ orderMenu }, { newFileRows }, { panelMenu }]) =>
-        shown([...orderMenu(), DIVIDER, ...panelMenu(id, side, newFileRows())]),
+    void Promise.all([rowMenus(), own]).then(([{ newFileRows }, { panelMenu }]) =>
+      shown(panelMenu(id, side, newFileRows())),
     )
   }
   function showSpaceMenu(event: MouseEvent) {
@@ -602,17 +594,6 @@
               <svg viewBox="0 0 13 13"><path d={GRAPH_MARK} /></svg>
             </button>
           {/if}
-        {/if}
-        {#if showing === 'tree' && listing}
-          <button
-            class="orden-glyph tool"
-            title="Order of the files"
-            aria-label="Order of the files"
-            aria-haspopup="menu"
-            onclick={showOrder}
-          >
-            <svg viewBox="0 0 13 13"><path d={ORDER_MARK} /></svg>
-          </button>
         {/if}
         {#if showing === 'search'}
           <button

@@ -186,7 +186,8 @@ import {
   withoutRows,
   rowIds,
   orderedTree,
-  type SortMode,
+  formerOrder,
+  shownNames,
   Arranged,
   SpaceSorting,
 } from '../../tree/src/api'
@@ -502,7 +503,7 @@ class Workspace {
   readonly itemMeta = new ItemMetaStore((path) => this.rootHolding(path))
   readonly arranged = new Arranged(() => this.activeSpace?.root ?? null)
   readonly graphSettings = new SpaceGraphSettings(() => this.activeSpace?.root ?? null)
-  readonly sorting = new SpaceSorting(() => this.activeSpace?.root ?? null)
+  readonly sorting = new SpaceSorting()
   readonly excluded = new Excluded(() => this.activeSpace?.root ?? null)
   readonly archive = new Archive(() => this.activeSpace?.root ?? null)
   readonly protection = protection
@@ -692,7 +693,7 @@ class Workspace {
     const root = coming.path
     const unlisted = this.unlisted
     const listed = withoutRows(coming, (entry) => !entry.is_dir && unlisted(root, entry.path))
-    return orderedTree(this.unkept(this.unarchived(listed)), this.sortMode, (folder) => this.arranged.listOf(folder))
+    return orderedTree(this.unkept(this.unarchived(listed)), (folder) => this.arranged.listOf(folder))
   })
   inEssentials(path: string): boolean {
     const root = this.activeSpace?.root
@@ -716,7 +717,6 @@ class Workspace {
     if (root === undefined || !keys?.size) return tree
     return withoutRows(tree, (entry) => keys.has(relativeTo(root, entry.path)))
   }
-  readonly sortMode = $derived<SortMode>(this.activeSpace ? this.sorting.of(this.activeSpace.root) : 'name')
   readonly nothingToShow = $derived(arriving.showing && !this.spaces.length && !this.tree && !arriving.coming.size)
   restored = $state(false)
   private restoring = false
@@ -1339,13 +1339,9 @@ class Workspace {
     this.remember(path)
   }
   touched(path: string) {
-    const entry = this.entryAt(path)
-    if (!entry) {
-      const folder = folderOf(path)
-      if (samePath(folder, this.tree?.path) || this.entryAt(folder)?.is_dir) this.born(path)
-      return
-    }
-    if (this.sortMode.startsWith('modified')) this.showEntry({ ...entry, modified: Date.now() })
+    if (this.entryAt(path)) return
+    const folder = folderOf(path)
+    if (samePath(folder, this.tree?.path) || this.entryAt(folder)?.is_dir) this.born(path)
   }
   private otherOne(tab: Tab): Tab | null {
     if (!TAB_KINDS[tab.kind].single || !this.panes.at(tab.paneId)) return null
@@ -1990,6 +1986,7 @@ class Workspace {
     }
     if (this.activeSpaceId !== space) return
     this.tree = tree
+    void this.settleOrder()
     this.saving.across?.listed()
     mark('tree read')
     void startup.turn('index').then(() =>
@@ -2005,18 +2002,15 @@ class Workspace {
     if (!samePath(links.rootOf(), root)) {
       void links.build(root)
       void startup.turn('index').then(() =>
-        Promise.all([import('./setext'), import('./titles-moved')]).then(
-          async ([{ dropSetext }, { moveTitles }]) => {
-            const signedIn = () => !!account.token
-            await dropSetext(this, root, signedIn).catch((error: unknown) => {
-              log('error', `setext headings in ${root} not rewritten - ${String(error)}`)
-            })
-            await moveTitles(this, root, signedIn).catch((error: unknown) => {
-              log('error', `titles in ${root} not moved out of the text - ${String(error)}`)
-            })
-          },
-          unfetched,
-        ),
+        Promise.all([import('./setext'), import('./titles-moved')]).then(async ([{ dropSetext }, { moveTitles }]) => {
+          const signedIn = () => !!account.token
+          await dropSetext(this, root, signedIn).catch((error: unknown) => {
+            log('error', `setext headings in ${root} not rewritten - ${String(error)}`)
+          })
+          await moveTitles(this, root, signedIn).catch((error: unknown) => {
+            log('error', `titles in ${root} not moved out of the text - ${String(error)}`)
+          })
+        }, unfetched),
       )
       void Promise.all([import('./own-keys-moved'), account.looked]).then(
         ([{ moveOwnKeysSoon }]) => moveOwnKeysSoon(root, this, !!account.token),
@@ -2027,8 +2021,23 @@ class Workspace {
       void services().readPapers(root, this.files, this.tree).catch(unfetched)
     }
   }
-  setSort(mode: SortMode) {
-    this.sorting.set(mode)
+  async settleOrder(heard = false) {
+    const root = this.activeSpace?.root
+    const tree = this.tree
+    if (root === undefined || !tree || !samePath(tree.path, root)) return
+    const mode = this.sorting.formerOf(root)
+    if (mode === 'manual' || mode === 'name') return
+    if (!heard && account.token && syncStore()?.remoteIdFor(root)) return
+    const { formerNames } = await formerOrder()
+    if (this.tree !== tree) return
+    const keep = (folder: Entry) => {
+      const seen = formerNames(folder.children, mode)
+      const drawn = shownNames(folder.children, this.arranged.listOf(folder.path))
+      if (seen.some((name, at) => drawn[at] !== name)) this.arranged.set(folder.path, seen)
+      for (const child of folder.children) if (child.is_dir) keep(child)
+    }
+    keep(tree)
+    this.sorting.settle(root)
   }
   toggleHidden() {
     this.treeOptions = { ...this.treeOptions, showHidden: !this.treeOptions.showHidden }

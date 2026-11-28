@@ -44,13 +44,11 @@ beforeEach(async () => {
   disk.files.set(at('Box/Inner.md'), '# Inner\n')
   workspace.spaces = [{ id: 'work', name: 'Work', root: ROOT }]
   workspace.activeSpaceId = 'work'
-  workspace.setSort('name')
   await workspace.loadTree()
   flushSync()
 })
 describe('a renamed row', () => {
   test('in a hand-made order stays in its place, never passing by the bottom', async () => {
-    workspace.setSort('manual')
     workspace.arranged.set(ROOT, ['Delta.md', 'Charlie.md', 'Box', 'Bravo.md', 'Alpha.md'])
     flushSync()
     const start = rows().indexOf(at('Charlie.md'))
@@ -64,7 +62,6 @@ describe('a renamed row', () => {
     expect(spots.every((one) => one.split(' ').some((spot) => spot !== '-1'))).toBe(true)
   })
   test('heard from another device moves once, the tree and its order together', async () => {
-    workspace.setSort('manual')
     workspace.arranged.set(ROOT, ['Delta.md', 'Charlie.md', 'Box', 'Bravo.md', 'Alpha.md'])
     flushSync()
     const start = rows().indexOf(at('Charlie.md'))
@@ -76,7 +73,6 @@ describe('a renamed row', () => {
     expect(once(spots)).toEqual([`${String(start)} -1`, `-1 ${String(start)}`])
   })
   test('whose rename the disk refused goes back, and never shows its new name out of place', async () => {
-    workspace.setSort('manual')
     workspace.arranged.set(ROOT, ['Delta.md', 'Charlie.md', 'Box', 'Bravo.md', 'Alpha.md'])
     flushSync()
     const start = rows().indexOf(at('Charlie.md'))

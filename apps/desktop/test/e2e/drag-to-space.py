@@ -195,8 +195,6 @@ def phone(browser: Browser) -> None:
         say("ok   [phone] a row's held press still offers Move")
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
-    page.evaluate("() => window.ordenApp.workspace.setSort('manual')")
-    page.wait_for_timeout(300)
     DRIVE.settled(page)
     cdp = page.context.new_cdp_session(page)
     def touch(kind: str, x: float, y: float) -> None:

@@ -33,7 +33,6 @@ CENTRE = """
 }
 """
 SHOTS = {
-    "Order of the files": ("order", {"x": 0, "y": 0, "width": 460, "height": 200}),
     "Wren": ("account", {"x": 0, "y": 360, "width": 460, "height": 340}),
 }
 def away(page: Page) -> None:
@@ -76,7 +75,7 @@ def drive(browser: Browser, scheme: str) -> None:
     names = page.evaluate(TRIGGERS)
     say(f"[{scheme}] menu buttons: {names}")
     checked = sum(check(page, at, name, scheme) for at, name in enumerate(names))
-    if checked < 3:
+    if checked < 2:
         wrong(f"[{scheme}] only {checked} menu buttons opened a menu, too few to say anything")
     page.context.close()
 def main() -> int:

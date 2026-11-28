@@ -91,7 +91,6 @@ function childrenIn(folder: string): readonly Entry[] {
   return entryAt(tree, folder)?.children ?? []
 }
 function canArrange(moving: readonly string[], target: string): boolean {
-  if (workspace.sortMode !== 'manual') return false
   if (!moving.length || moving.includes(target)) return false
   const folder = folderOf(target)
   return moving.every((path) => folderOf(path) === folder)
@@ -111,15 +110,14 @@ export function showArrange(moving: readonly string[], target: string, after: bo
   return true
 }
 export function holdArrange(moving: readonly string[], target: string): boolean {
-  return workspace.sortMode === 'manual' && workspace.arranged.dragging && moving.includes(target)
+  return workspace.arranged.dragging && moving.includes(target)
 }
 export function moveInOrder(path: string, by: number): boolean {
-  if (workspace.sortMode !== 'manual') return false
   const entry = workspace.entryAt(path)
   if (!entry) return false
   const folder = folderOf(path)
   const children = childrenIn(folder)
-  const displayed = shownNames(children, 'manual', workspace.arranged.savedList(folder))
+  const displayed = shownNames(children, workspace.arranged.savedList(folder))
   const moved = stepped(displayed, entry.name, by)
   if (!moved) return false
   workspace.arranged.set(folder, trimmed(children, moved))
@@ -133,7 +131,7 @@ let dwelling: ReturnType<typeof setTimeout> | null = null
 let dwellOn: string | null = null
 export function aimAt(held: Held, row: HTMLElement, y: number, entry: Entry): boolean {
   const carrying = held.carrying()
-  if (workspace.sortMode !== 'manual' || !carrying.length) return false
+  if (!carrying.length) return false
   if (holdArrange(carrying, entry.path)) return true
   const box = row.getBoundingClientRect()
   const band: Band = bandOf(y, box.top, box.height)

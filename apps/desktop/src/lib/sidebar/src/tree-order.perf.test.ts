@@ -1,6 +1,6 @@
 import type { Entry } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
-import { orderedTree, shownNames, type SortMode } from '../../tree/src/api'
+import { orderedTree, shownNames } from '../../tree/src/api'
 import { placedBeside } from './tree-arranging'
 
 interface Built extends Entry {
@@ -65,12 +65,10 @@ function compares(run: () => void): number {
 }
 const MANY = 5000
 describe('putting a space of five thousand notes into order', () => {
-  test('costs a few comparisons per note, in every order', () => {
+  test('costs a few comparisons per note where nobody arranged anything', () => {
     const tree = space(MANY)
-    for (const mode of ['name', 'name-desc', 'modified-desc', 'created-asc'] as SortMode[]) {
-      const count = compares(() => orderedTree(tree, mode, () => []))
-      expect(count, `${mode}: ${count}`).toBeLessThan(MANY * 20)
-    }
+    const count = compares(() => orderedTree(tree, () => []))
+    expect(count, `unarranged: ${count}`).toBeLessThan(MANY * 20)
   })
   test('and no more for the order somebody arranged', () => {
     const tree = space(MANY)
@@ -83,14 +81,14 @@ describe('putting a space of five thousand notes into order', () => {
             .reverse()
         : []
     }
-    const count = compares(() => orderedTree(tree, 'manual', listed))
+    const count = compares(() => orderedTree(tree, listed))
     expect(count, `manual: ${count}`).toBeLessThan(MANY * 20)
   })
   test('and a row dropped into place reads one folder rather than the space', () => {
     const tree = space(MANY)
     const folder = tree.children[0]
     if (!folder) throw new Error('no folder')
-    const names = shownNames(folder.children, 'manual', [])
+    const names = shownNames(folder.children, [])
     const first = names[0] ?? ''
     const last = names[names.length - 1] ?? ''
     const count = compares(() => placedBeside(folder.children, [], [last], first, false))

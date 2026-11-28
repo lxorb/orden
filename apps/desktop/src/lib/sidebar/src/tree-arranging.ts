@@ -36,7 +36,7 @@ export function placedBeside(
   target: string,
   after: boolean,
 ): string[] {
-  const displayed = shownNames(children, 'manual', listed)
+  const displayed = shownNames(children, listed)
   const at = displayed.indexOf(target)
   if (at < 0) return trimmed(children, displayed)
   return trimmed(children, movedTo(displayed, moving, after ? at + 1 : at))

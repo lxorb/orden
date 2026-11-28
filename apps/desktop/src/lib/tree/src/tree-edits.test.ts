@@ -153,9 +153,9 @@ describe('rows for notes the account has named and not sent yet', () => {
   })
 })
 describe('the two halves together', () => {
-  test('a row appended to its folder is drawn in the chosen order', () => {
+  test('a row appended to its folder is drawn in name order where nobody arranged one', () => {
     const grown = withEntry(root(), file('/N/b.md'))
-    expect(shape(orderedTree(grown, 'name', () => []))).toEqual([
+    expect(shape(orderedTree(grown, () => []))).toEqual([
       '/N/Deep',
       '/N/Deep/inner.md',
       '/N/a.md',
@@ -165,7 +165,7 @@ describe('the two halves together', () => {
   })
   test('and in the order somebody arranged, where they arranged one', () => {
     const grown = withEntry(root(), file('/N/b.md'))
-    const drawn = orderedTree(grown, 'manual', (folder) => (folder === '/N' ? ['c.md', 'b.md'] : []))
+    const drawn = orderedTree(grown, (folder) => (folder === '/N' ? ['c.md', 'b.md'] : []))
     expect(shape(drawn)).toEqual(['/N/c.md', '/N/b.md', '/N/Deep', '/N/Deep/inner.md', '/N/a.md'])
   })
 })

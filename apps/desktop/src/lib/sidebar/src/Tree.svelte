@@ -83,7 +83,6 @@
   const FOLDING = 190
   let wrong = $state(false)
   const isOpen = (path: string) => workspace.isExpanded(path)
-  const manual = $derived(workspace.sortMode === 'manual')
   const live = $derived(flatRows(tree, isOpen))
   let frozen = $state<FlatRow[] | null>(null)
   const flat = $derived(frozen ?? live)
@@ -389,7 +388,7 @@
   let lift = $state<typeof import('./tree-lift') | null>(null)
   const liftCode = door(() => import('./tree-lift').then((code) => (lift = code)))
   $effect(() => {
-    if (manual) void liftCode()
+    void liftCode()
   })
   const entryFor = (path: string): Entry | null => {
     const index = at.get(path)
@@ -415,7 +414,6 @@
   }
   let pressing = 0
   function onRowTouchStart(event: TouchEvent, entry: Entry) {
-    if (!manual) return
     const touch = event.touches.length === 1 ? event.touches[0] : undefined
     const row = event.currentTarget
     if (!touch || !(row instanceof HTMLElement)) {

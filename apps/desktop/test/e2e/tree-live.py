@@ -219,8 +219,6 @@ def main() -> int:
             failed("the row A reads was drawn again as another element")
         for one in jumps(frames, 0, height):
             failed(one)
-        for page in (a, b):
-            page.evaluate("() => window.ordenApp.workspace.setSort('manual')")
         wait_for(b, "() => !!window.ordenApp.sync.engine?.engine?.core", "[B] the engine")
         a.wait_for_timeout(500)
         if not a.evaluate(WATCH, [renamed, f"{ROOT}/Note 31.md", f"{ROOT}/Note 40.md"]):

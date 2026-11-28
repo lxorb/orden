@@ -84,7 +84,7 @@ async function client(
     archived: [...workspace.archive.keysOf(ROOT)],
     icons: workspace.folderIcons.of(ROOT),
     pinned: workspace.bookmarks.of(ROOT).map((one) => one.path),
-    sort: workspace.sorting.of(ROOT),
+    sort: workspace.sorting.formerOf(ROOT),
   }
 }
 test('clients with the same synced data show the same tree: an account, a guest, a reader with another account behind it, and a device whose old order was already sent (#2556)', async () => {

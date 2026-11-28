@@ -33,9 +33,6 @@ def drive(browser: Browser) -> None:
     page.evaluate("() => { const ws = window.ordenApp.workspace; if (ws.panel !== 'tree') ws.showPanel('tree') }")
     page.evaluate(SEED, ["Lark", "Plover", "Wren"])
     wait_for(page, "document.querySelectorAll('aside:not(.right) .row').length >= 3", "the rows")
-    page.locator("aside button[aria-label='Order of the files']").click()
-    page.locator("[role=menu] [role=menuitem]", has_text="Manual").first.click()
-    wait_for(page, "window.ordenApp.workspace.sortMode === 'manual'", "Manual")
     before = page.evaluate(ROWS)
     say(f"before: {before}")
     moving, under = before[-1], before[0]

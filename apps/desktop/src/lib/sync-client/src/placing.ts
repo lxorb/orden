@@ -16,7 +16,7 @@ export function placesOf(
       const path = full(root, folder)
       if (!engine.keepsPlaces(path)) return null
       const children = childrenIn(root, folder)
-      const drawn = children ? shownNames(children, 'manual', names) : [...names]
+      const drawn = children ? shownNames(children, names) : [...names]
       const count = drawn.filter((name) => names.includes(name)).length
       const done = engine.arrange(path, drawn, count).then((made) => {
         if (made) placed()

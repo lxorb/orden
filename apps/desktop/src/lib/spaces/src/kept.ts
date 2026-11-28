@@ -11,4 +11,5 @@ export async function adoptKept(root: string, remote: RemoteSpace, who: string):
     workspace.arranged.adopt(root, remote.arranged, who, read),
     workspace.archive.adopt(root, remote.archived, who, read),
   ])
+  if (!read && root === workspace.activeSpace?.root) await workspace.settleOrder(true)
 }

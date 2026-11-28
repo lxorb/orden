@@ -24,11 +24,11 @@ describe('what a folder keeps of the order it is drawn in', () => {
   test('what it keeps draws the order it was given', () => {
     const four = [file('a.md'), file('b.md'), file('c.md'), file('d.md')]
     const want = ['c.md', 'a.md', 'b.md', 'd.md']
-    expect(shownNames(four, 'manual', trimmed(four, want))).toEqual(want)
+    expect(shownNames(four, trimmed(four, want))).toEqual(want)
   })
   test('and the same where a note sits between two folders', () => {
     const want = ['A', 'a.md', 'B', 'b.md']
-    expect(shownNames(mixed, 'manual', trimmed(mixed, want))).toEqual(want)
+    expect(shownNames(mixed, trimmed(mixed, want))).toEqual(want)
   })
 })
 describe('a row put somewhere by hand', () => {
@@ -51,10 +51,10 @@ describe('dropping a row beside another', () => {
   })
   test('below it, and the list runs only as far as the move reached', () => {
     expect(placedBeside(children, [], ['a.md'], 'b.md', true)).toEqual(['Deep', 'b.md'])
-    expect(shownNames(children, 'manual', ['Deep', 'b.md'])).toEqual(['Deep', 'b.md', 'a.md', 'c.md'])
+    expect(shownNames(children, ['Deep', 'b.md'])).toEqual(['Deep', 'b.md', 'a.md', 'c.md'])
   })
   test('a folder dropped among the notes stays where it was dropped', () => {
-    expect(shownNames(children, 'manual', placedBeside(children, [], ['Deep'], 'b.md', true))).toEqual([
+    expect(shownNames(children, placedBeside(children, [], ['Deep'], 'b.md', true))).toEqual([
       'a.md',
       'b.md',
       'Deep',
@@ -62,7 +62,7 @@ describe('dropping a row beside another', () => {
     ])
   })
   test('and a note dropped above the folder stays above it', () => {
-    expect(shownNames(children, 'manual', placedBeside(children, [], ['c.md'], 'Deep', false))).toEqual([
+    expect(shownNames(children, placedBeside(children, [], ['c.md'], 'Deep', false))).toEqual([
       'c.md',
       'Deep',
       'a.md',

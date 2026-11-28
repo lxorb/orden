@@ -19,7 +19,7 @@ import {
   spacesOf,
   without,
 } from '../../platform/src/api'
-import { FIRST_MODE, isSortMode, renamedIn, type SortMode, withoutName } from './tree-order'
+import { renamedIn, withoutName } from './tree-order'
 import { carried, type Moving, moving } from '../../file-ops/src/api'
 
 export const STORAGE_KEY = 'orden:arranged'
@@ -334,21 +334,35 @@ function folderKeyOf(at: string): string {
 const withList = (held: Record<string, string[]>, folder: string, names: string[]): Record<string, string[]> =>
   names.length ? { ...held, [folder]: names } : without(held, folder)
 export const SORT_KEY = 'orden:sorting'
+export type FormerMode =
+  'name' | 'name-desc' | 'modified-desc' | 'modified-asc' | 'created-desc' | 'created-asc' | 'manual'
+const FORMER_MODES: readonly FormerMode[] = [
+  'name',
+  'name-desc',
+  'modified-desc',
+  'modified-asc',
+  'created-desc',
+  'created-asc',
+  'manual',
+]
+const FIRST_MODE: FormerMode = 'name'
+export const isFormerMode = (value: unknown): value is FormerMode => FORMER_MODES.some((one) => one === value)
+
 const BEFORE = 'orden:list-order'
 interface Sorted extends Folded {
-  mode: SortMode
+  mode: FormerMode
   sent: boolean
 }
 function readSorts(saved: unknown): Record<string, Sorted> {
   const kept = spacesOf(saved, (one) => ({
-    mode: isSortMode(one.mode) ? one.mode : FIRST_MODE,
+    mode: isFormerMode(one.mode) ? one.mode : FIRST_MODE,
     sent: one.sent !== false,
   }))
   if (Object.keys(kept).length || isRecord(saved)) return kept
-  const before = recordOf(stored(BEFORE), isSortMode)
+  const before = recordOf(stored(BEFORE), isFormerMode)
   return Object.fromEntries(Object.entries(before).map(([root, mode]) => [root, { mode, account: null, sent: true }]))
 }
-const ORDER: Folding<SortMode> = {
+const ORDER: Folding<FormerMode> = {
   fold: (theirs, mine) => (theirs === FIRST_MODE ? mine : theirs),
   same: (one, other) => one === other,
 }
@@ -360,25 +374,24 @@ export class SpaceSorting {
   private set spaces(value: Record<string, Sorted>) {
     this.keeping.value = value
   }
-  constructor(private readonly root: () => string | null) {
+  constructor() {
     if (Object.keys(this.spaces).length && !isRecord(stored(SORT_KEY))) this.write()
   }
   reread(): void {
     this.keeping.reread()
   }
-  of(root: string): SortMode {
+  formerOf(root: string): FormerMode {
     return this.spaces[root]?.mode ?? FIRST_MODE
   }
-  set(mode: SortMode) {
-    const root = this.root()
-    if (root === null || this.of(root) === mode) return
-    this.keepAs(root, mode, this.spaces[root]?.account ?? null, false)
+  settle(root: string) {
+    if (this.formerOf(root) === 'manual') return
+    this.keepAs(root, 'manual', this.spaces[root]?.account ?? null, false)
     void this.push(root)
   }
   adopt(root: string, theirs: unknown, accountId: string, readOnly = false) {
     if (theirs === undefined) return
     untrack(() => {
-      const account = isSortMode(theirs) ? theirs : FIRST_MODE
+      const account = isFormerMode(theirs) ? theirs : FIRST_MODE
       const kept = this.spaces[root]
       if (!readOnly && kept?.sent === false && kept.account === accountId) {
         if (kept.mode === account) this.keepAs(root, account, accountId, true)
@@ -402,12 +415,12 @@ export class SpaceSorting {
     this.spaces = without(this.spaces, root)
     this.write()
   }
-  private keepAs(root: string, mode: SortMode, account: string | null, sent: boolean) {
+  private keepAs(root: string, mode: FormerMode, account: string | null, sent: boolean) {
     this.spaces = { ...this.spaces, [root]: { mode, account, sent } }
     this.write()
   }
   private async push(root: string) {
-    const mode = this.of(root)
+    const mode = this.spaces[root]?.mode ?? FIRST_MODE
     await push(
       root,
       (api, token, spaceId) => api.saveSort(token, spaceId, mode),

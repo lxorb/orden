@@ -10,7 +10,7 @@ REMOTE = """(root, role) => ({ id: 'r1', name: 'Kept', role, position: 0, icon: 
   arranged: { '': ['ETHCC.md', 'advertisement ideas.md', 'Expenses.md', 'Sponsors.md'] },
   archived: { 'Old Branding.md': 1700000000000 } })"""
 LOOK = """() => ({ rows: [...document.querySelectorAll('aside .row[data-path]')].map((one) => one.dataset.path.split('/').pop()),
-  sort: window.ordenApp.workspace.sortMode })"""
+  sort: window.ordenApp.workspace.sorting.formerOf(window.ordenApp.workspace.activeSpace.root) ?? 'manual' })"""
 def client(browser: Browser, who: str, role: str) -> dict:
     page: Page = DRIVE.page(browser, viewport={"width": 1100, "height": 640}, color_scheme="dark")
     DRIVE.open(page)

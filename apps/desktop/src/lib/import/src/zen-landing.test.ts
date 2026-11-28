@@ -78,7 +78,7 @@ vi.mock('../../workspace/src/api', () => {
       arranged: {
         set: (folder: string, names: string[]) => void done.push(`order ${folder}: ${names.join(', ')}`),
       },
-      setSort: (mode: string) => void done.push(`sort ${String(active)} ${mode}`),
+      sorting: { settle: () => void done.push(`sort ${String(active)} manual`) },
       setIcon: (id: string, icon: string, tint: string | null) => void done.push(`icon ${id} ${icon} ${String(tint)}`),
       folderIcons: { iconOf: () => null },
       setFolderIcon: (path: string, icon: string) => void done.push(`folder icon ${path} ${icon}`),

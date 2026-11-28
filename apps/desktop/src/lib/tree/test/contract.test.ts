@@ -74,9 +74,9 @@ test('the module stands on its own reaches no app module but the platform, the f
 describe('the tree of a space', () => {
   test('is ordered by name with folders first, and kept as it was when nothing moves', () => {
     const tree = space()
-    const ordered = orderedTree(tree, 'name', () => [])
+    const ordered = orderedTree(tree, () => [])
     expect(ordered.children.map((one) => one.name)).toEqual(['Trip', 'a.md', 'b.md'])
-    expect(orderedTree(ordered, 'name', () => [])).toBe(ordered)
+    expect(orderedTree(ordered, () => [])).toBe(ordered)
   })
   test('takes a new entry, a move and a removal without changing the tree it was given', () => {
     const tree = space()
@@ -89,7 +89,7 @@ describe('the tree of a space', () => {
     expect(entryAt(withoutEntry(moved, '/s/Trip'), '/s/Trip/plan.md')).toBeNull()
   })
   test('shows a folder note as its folder, and lists the rest when the folder is open', () => {
-    const tree = orderedTree(space(), 'name', () => [])
+    const tree = orderedTree(space(), () => [])
     const trip = entryAt(tree, '/s/Trip')
     expect(trip && folderNote(trip)?.path).toBe('/s/Trip/Trip.md')
     const rows = flatRows(tree, (path) => path === '/s/Trip').map((row) => row.entry.path)
@@ -152,8 +152,8 @@ describe('what another window arranged or sorted', () => {
       key: 'orden:sorting',
       theirs: inTheirs({ mode: 'manual' }),
       open: () => {
-        const store = new SpaceSorting(() => MINE)
-        return { act: () => store.set('modified-desc'), seen: () => store.of(THEIRS) === 'manual' }
+        const store = new SpaceSorting()
+        return { act: () => store.settle(MINE), seen: () => store.formerOf(THEIRS) === 'manual' }
       },
     },
   }
@@ -245,20 +245,13 @@ describe('what the account is told of how a space is ordered', () => {
     expect(arranged.kept('/s').sent).toBe(false)
     await answer(1)
     expect(arranged.kept('/s').sent).toBe(true)
-    const sorting = new SpaceSorting(() => '/s')
-    sorting.adopt('/s', 'name', 'me')
-    await told(() => sorting.set('manual'))
-    await told(() => sorting.set('modified-desc'))
-    await answer(2)
-    sorting.adopt('/s', 'name', 'me')
-    expect(sorting.of('/s')).toBe('modified-desc')
   })
   test('a sort lands only when the answer keeps it', async () => {
     server.answer = () => Promise.resolve({ sort: 'name' })
-    const sorting = new SpaceSorting(() => '/s')
+    const sorting = new SpaceSorting()
     sorting.adopt('/s', 'name', 'me')
-    await told(() => sorting.set('manual'))
+    await told(() => sorting.settle('/s'))
     sorting.adopt('/s', 'name', 'me')
-    expect(sorting.of('/s')).toBe('manual')
+    expect(sorting.formerOf('/s')).toBe('manual')
   })
 })

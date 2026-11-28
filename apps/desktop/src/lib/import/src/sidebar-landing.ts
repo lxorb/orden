@@ -50,7 +50,7 @@ async function landSpace(plan: SpacePlan, told?: Landed): Promise<Space | null> 
       const named = names.map((name) => went.get(inside(name))?.split('/').pop() ?? name)
       workspace.arranged.set(at(folder), named)
     }
-    workspace.setSort('manual')
+    workspace.sorting.settle(root)
     if (plan.icon) workspace.setIcon(space.id, plan.icon, plan.tint)
   }
   for (const [folder, icon] of Object.entries(plan.folderIcons)) {
