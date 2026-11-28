@@ -6,6 +6,7 @@ import { patchTodo } from '../src/acts'
 import { Carrying, columnPreview } from '../src/carrying.svelte'
 import { Shown, type ShownWorld } from '../src/shown.svelte'
 import { previewed, slotOf } from '../src/todo-drag.svelte'
+import { prompt } from '../../ui-kit/src/api'
 
 providePort('sync.account', {
   token: null,
@@ -55,6 +56,14 @@ async function made(mine: string, title: string, labels: string[] = []) {
   return held
 }
 const titles = (list: readonly { title: string }[], mine: string) => list.map((one) => one.title.slice(mine.length + 1))
+async function answered(work: Promise<void>, yes: boolean) {
+  await vi.waitFor(() => expect(prompt.open && prompt.mode).toBe('confirm'))
+  expect(prompt.title).toBe('Switch to manual order?')
+  expect(prompt.confirmLabel).toBe('Switch')
+  if (yes) prompt.submit()
+  else prompt.dismiss()
+  await work
+}
 describe('a carried todo', () => {
   test('stays in its place when lifted, and only a pointer past the middle of a card moves its place', async () => {
     const mine = prefix()
@@ -135,7 +144,7 @@ describe('a carried todo', () => {
     expect(carrying.drag.on).toBe(false)
   })
   test.each(['panel', 'board'] as const)(
-    'in the %s, sorted by priority, a move among the same priority keeps the sort and one past a higher priority turns it manual',
+    'in the %s, sorted by priority, a move among the same priority keeps the sort and one past a higher priority asks to switch to manual (#2609)',
     async (where) => {
       const mine = prefix()
       const a = await made(mine, 'a', ['work'])
@@ -161,11 +170,41 @@ describe('a carried todo', () => {
       if (!low) throw new Error('no b')
       carrying.started(low, column)
       carrying.aim(column, a.id, false)
-      await carrying.land()
+      await answered(carrying.land(), false)
+      expect(shown.sort).toBe('priority')
+      expect(titles(list(), mine)).toEqual(['a', 'c', 'b'])
+      expect(carrying.drag.on).toBe(false)
+      const again = todos.todo(b.id)
+      if (!again) throw new Error('no b')
+      carrying.started(again, column)
+      carrying.aim(column, a.id, false)
+      await answered(carrying.land(), true)
       expect(shown.sort).toBe('manual')
       expect(titles(list(), mine)).toEqual(['b', 'a', 'c'])
+      const first = todos.todo(b.id)
+      if (!first) throw new Error('no b')
+      carrying.started(first, column)
+      carrying.aim(column, c.id, true)
+      await carrying.land()
+      expect(prompt.open).toBe(false)
+      expect(titles(list(), mine)).toEqual(['a', 'c', 'b'])
     },
   )
+  test('a step with the keyboard out of the sort asks the same, and Cancel leaves the todo where it was (#2609)', async () => {
+    const mine = prefix()
+    const a = await made(mine, 'a')
+    const b = await made(mine, 'b')
+    await patchTodo(a.id, { priority: 3 })
+    const { shown, carrying } = shownOf(mine, 'panel')
+    shown.setSort('priority')
+    expect(titles(shown.todos, mine)).toEqual(['a', 'b'])
+    await answered(carrying.step('', b.id, -1), false)
+    expect(shown.sort).toBe('priority')
+    expect(titles(shown.todos, mine)).toEqual(['a', 'b'])
+    await answered(carrying.step('', b.id, -1), true)
+    expect(shown.sort).toBe('manual')
+    expect(titles(shown.todos, mine)).toEqual(['b', 'a'])
+  })
   test('let go in another label column swaps its label and takes its place there', async () => {
     const mine = prefix()
     const a = await made(mine, 'a', ['home'])

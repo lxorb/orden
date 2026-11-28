@@ -6,6 +6,7 @@ DRIVE = Drive(__file__)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
 PANEL = "[data-todos-panel]"
 BOARD = "[data-todos-board]"
+SHEET = "[role=dialog].sheet"
 PHONE_AGENT = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15"
     " (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
@@ -92,13 +93,28 @@ def panel(page: Page, tag: str) -> None:
         wrong(f"the deadlines do not read as words with the late one marked: {words}")
     lifted_while_dragging(page, PANEL, "Call the bank", "Read a book")
     before = titles(page, PANEL)
+    kept_sort = "() => JSON.parse(localStorage.getItem('orden:todos-shown') || '{}').sort ?? 'deadline'"
     onto(page, PANEL, before[0], before[2], 0.8, f"{tag}02-panel-carrying")
+    asked = page.locator(SHEET)
+    asked.wait_for(state="visible", timeout=10_000)
+    if "Switch to manual order?" not in asked.inner_text():
+        wrong(f"a drag out of the sort did not ask to switch to manual: {asked.inner_text()!r}")
+    DRIVE.shot(page, f"{tag}02-panel-switch-asked")
+    page.keyboard.press("Escape")
+    settle(page)
     now = titles(page, PANEL)
-    say(f"panel after a drag: {before} -> {now}")
+    if now != before or page.evaluate(kept_sort) != "deadline":
+        wrong(f"Cancel did not put the todo back under the deadline sort: {before} -> {now}, {page.evaluate(kept_sort)}")
+    onto(page, PANEL, before[0], before[2], 0.8)
+    asked.wait_for(state="visible", timeout=10_000)
+    asked.locator(".row button.orden-button:not(.is-quiet)", has_text="Switch").click()
+    settle(page)
+    now = titles(page, PANEL)
+    say(f"panel after a drag and Switch: {before} -> {now}")
     if now.index(before[0]) != 2:
         wrong(f"{before[0]} let go below {before[2]} stands at {now}")
-    if page.evaluate("() => JSON.parse(localStorage.getItem('orden:todos-shown') || '{}').sort") != "manual":
-        wrong("a drag in the panel did not turn the sort to manual")
+    if page.evaluate(kept_sort) != "manual":
+        wrong("Switch did not turn the panel's sort to manual")
     page.locator(f"{PANEL} [data-todo]", has_text="Read a book").locator(".tick").check()
     wait_for(page, f"![...document.querySelectorAll('{PANEL} [data-todo] .title')].some((one) => one.textContent.trim() === 'Read a book')", "the ticked todo leaving")
     wait_for(page, "[...document.querySelectorAll('[data-notices] button')].some((one) => one.textContent.trim() === 'Undo')", "the undo toast")

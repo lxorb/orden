@@ -1,7 +1,15 @@
 import { type Grouping, keepsSort, movedPatch, type Todo } from '../../tasks-model/src/api'
-import { carryTodo, carryTodoColumn, dragged, isTodoColumnDrag, isTodoDrag, isTreeDrag } from '../../ui-kit/src/api'
+import {
+  carryTodo,
+  carryTodoColumn,
+  dragged,
+  isTodoColumnDrag,
+  isTodoDrag,
+  isTreeDrag,
+  prompt,
+} from '../../ui-kit/src/api'
 import { linkNotes, patchTodo, placeTodo, placeTodos } from './acts'
-import type { Shown } from './shown.svelte'
+import { type Shown, SORT_NAMES } from './shown.svelte'
 import { shownName } from '../../platform/src/api'
 import { shifted } from './glide'
 import { slotOf, type Spot, TodoDrag } from './todo-drag.svelte'
@@ -71,8 +79,7 @@ export class Carrying {
       if (shown.sort !== 'manual') return
     }
     const placed = [...without.slice(0, at), ...group, ...without.slice(at)]
-    this.keepSortOr(placed)
-    await placeTodos(placed, going)
+    if (await this.mayReorder(placed)) await placeTodos(placed, going)
   }
   private async put(todo: Todo, spot: Spot, from: string): Promise<void> {
     const shown = this.host.shown
@@ -86,12 +93,19 @@ export class Carrying {
       if (patch) await patchTodo(todo.id, patch)
       if (shown.sort !== 'manual') return
     } else if (list.findIndex((one) => one.id === todo.id) === at) return
-    this.keepSortOr(placed)
-    await placeTodo(placed, todo.id)
+    if (await this.mayReorder(placed)) await placeTodo(placed, todo.id)
   }
-  private keepSortOr(placed: readonly Todo[]): void {
+  private async mayReorder(placed: readonly Todo[]): Promise<boolean> {
     const shown = this.host.shown
-    if (shown.sort !== 'manual' && !keepsSort(placed, shown.sort)) shown.setSort('manual')
+    const sort = shown.sort
+    if (sort === 'manual' || keepsSort(placed, sort)) return true
+    const sure = await prompt.confirm({
+      title: 'Switch to manual order?',
+      detail: `The todos are sorted by ${SORT_NAMES[sort].toLowerCase()}. To keep this order, they are sorted by hand from now on.`,
+      confirmLabel: 'Switch',
+    })
+    if (sure) shown.setSort('manual')
+    return sure
   }
   async step(column: string, id: string, by: number): Promise<void> {
     const list = [...this.host.list(column)]
@@ -101,8 +115,7 @@ export class Carrying {
     if (at === -1 || to < 0 || to >= list.length || !moving) return
     list.splice(at, 1)
     list.splice(to, 0, moving)
-    this.keepSortOr(list)
-    await placeTodo(list, id)
+    if (await this.mayReorder(list)) await placeTodo(list, id)
   }
   card = (node: HTMLElement, given: { todo: Todo; column: string }) => {
     let { todo, column } = given
