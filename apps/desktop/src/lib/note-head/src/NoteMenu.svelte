@@ -8,7 +8,6 @@
   import ImageIcon from 'lucide/dist/esm/icons/image.mjs'
   import ImageOff from 'lucide/dist/esm/icons/image-off.mjs'
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
-  import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
   import Shield from 'lucide/dist/esm/icons/shield.mjs'
   import ShieldOff from 'lucide/dist/esm/icons/shield-off.mjs'
@@ -23,7 +22,7 @@
   import { pageLock } from '../../page-lock/src/api'
   import { views } from '../../panes/src/api'
   import { isMarkdownPath } from '../../platform/src/api'
-  import { canWriteAt, protectEntries } from '../../sharing/src/api'
+  import { canWriteAt, LOCK_MARK, protectEntries } from '../../sharing/src/api'
   import { noteCovers, workspace } from '../../workspace/src/api'
   import Icon from './Icon.svelte'
 
@@ -101,7 +100,12 @@
       }
     }
     if (held === 'locked') {
-      out.push({ id: 'page-unlock', icon: Lock, label: 'Unlock page', run: done(() => void pageLock.unlock(path)) })
+      out.push({
+        id: 'page-unlock',
+        icon: LOCK_MARK,
+        label: 'Unlock page',
+        run: done(() => void pageLock.unlock(path)),
+      })
     } else if (pageLock.lockable(path)) {
       out.push({ id: 'page-lock', icon: LockOpen, label: 'Lock page', run: done(() => pageLock.lock(path)) })
     }

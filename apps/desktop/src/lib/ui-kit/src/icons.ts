@@ -1,7 +1,9 @@
+import Users from 'lucide/dist/esm/icons/users.mjs'
 import { ACCENTS } from '../../theme/src/api'
 import { fuzzy } from './fuzzy'
 
 export type IconNode = [tag: string, attrs: Record<string, string | number | undefined>][]
+export const SHARED_MARK: IconNode = Users
 let library: Record<string, IconNode> | null = null
 export async function loadIcons(): Promise<Record<string, IconNode>> {
   if (library) return library

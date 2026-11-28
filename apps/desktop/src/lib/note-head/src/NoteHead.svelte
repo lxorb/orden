@@ -2,12 +2,11 @@
   import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs'
   import Archive from 'lucide/dist/esm/icons/archive.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
-  import Lock from 'lucide/dist/esm/icons/lock.mjs'
-  import Users from 'lucide/dist/esm/icons/users.mjs'
   import { workspaceView } from '@orden/contracts'
+  import { SHARED_MARK } from '../../ui-kit/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { spaceHolding } from '../../platform/src/api'
-  import { isShared, isSharedItem, shareAsk, syncedIds } from '../../sharing/src/api'
+  import { isShared, isSharedItem, LOCK_MARK, shareAsk, syncedIds } from '../../sharing/src/api'
   import Icon from './Icon.svelte'
   import NoteMenu from './NoteMenu.svelte'
   import SharePopover from './SharePopover.svelte'
@@ -67,7 +66,7 @@
         title={held === 'locked' ? 'Unlock' : 'Unarchive'}
         onclick={() => void pageLock.unlock(path, { ask: true })}
       >
-        <Icon icon={held === 'locked' ? Lock : Archive} />{held === 'locked' ? 'Locked' : 'Archived'}
+        <Icon icon={held === 'locked' ? LOCK_MARK : Archive} />{held === 'locked' ? 'Locked' : 'Archived'}
       </button>
     {/if}
     {#if published}
@@ -83,7 +82,7 @@
       aria-expanded={open !== null && open !== 'menu'}
       onclick={toggleShare}
     >
-      <Icon icon={others ? Users : Lock} />Share
+      <Icon icon={others ? SHARED_MARK : LOCK_MARK} />Share
     </button>
     <button
       class="act icon"

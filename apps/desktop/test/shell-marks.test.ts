@@ -67,11 +67,15 @@ describe('a mark that fills the box it was given', () => {
   })
 })
 describe('the mark that says shared', () => {
-  test('is drawn in one component and nowhere else', () => {
+  test('is one drawing, kept beside the one component that draws it, and no component draws its own', () => {
     const drawn = components
       .filter((one) => /lucide\/dist\/esm\/icons\/(users|share-2)\.mjs/.test(one.text))
       .map((one) => one.name)
-    expect(drawn).toEqual(['lib/ui-kit/src/SharedMark.svelte'])
+    expect(drawn).toEqual([])
+    expect(readFileSync(join(SOURCE, 'lib/ui-kit/src/icons.ts'), 'utf8')).toMatch(
+      /from 'lucide\/dist\/esm\/icons\/users\.mjs'/,
+    )
+    expect(named('lib/ui-kit/src/SharedMark.svelte').text).toContain("import { SHARED_MARK } from './icons'")
   })
   test('is small and quiet, which is what a mark beside a name is', () => {
     const style = declarations(named('lib/ui-kit/src/SharedMark.svelte').style)

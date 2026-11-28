@@ -11,9 +11,9 @@
   import RotateCcwClock from 'lucide/dist/esm/icons/rotate-ccw-clock.mjs'
   import TextCursor from 'lucide/dist/esm/icons/text-cursor.mjs'
   import Undo2 from 'lucide/dist/esm/icons/undo-2.mjs'
-  import Users from 'lucide/dist/esm/icons/users.mjs'
   import type { Update, UpdateKind } from '../../history/src/api'
   import { agoShort } from '../../ui-controls/src/api'
+  import { SHARED_MARK } from '../../ui-kit/src/api'
   import Icon from './Icon.svelte'
   import { saidOf } from './said'
 
@@ -27,8 +27,8 @@
     unlocked: LockOpen,
     archived: Archive,
     unarchived: ArchiveRestore,
-    shared: Users,
-    unshared: Users,
+    shared: SHARED_MARK,
+    unshared: SHARED_MARK,
     published: Globe,
     unpublished: Globe,
     restored: Undo2,

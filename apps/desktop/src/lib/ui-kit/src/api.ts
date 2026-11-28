@@ -37,6 +37,7 @@ export {
   readTint,
   sameIcon,
   shapeFor,
+  SHARED_MARK,
   SITE_ICONS,
   siteBrand,
   siteOfIcon,

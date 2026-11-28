@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { IconNode } from 'lucide'
-  import Users from 'lucide/dist/esm/icons/users.mjs'
+  import { SHARED_MARK } from './icons'
 
-  const { label = 'Shared', icon = Users }: { label?: string; icon?: IconNode } = $props()
+  const { label = 'Shared', icon = SHARED_MARK }: { label?: string; icon?: IconNode } = $props()
 </script>
 
 <span class="shared" title={label} aria-label={label} role="img">
