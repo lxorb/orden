@@ -1,5 +1,9 @@
 import { Hono } from 'hono'
+import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import {
+  type Camera,
+  cameraIn,
+  cameraOf,
   type Env,
   hooks,
   NO_SUCH_NOTE,
@@ -61,6 +65,7 @@ function presented(env: Env, row: Row | null) {
       slug: row.slug,
       url: publishedUrl(env, row.slug),
       options: optionsOf(row.options),
+      camera: cameraOf(objectIn(row.options)?.camera),
       publishedAt: row.published_at,
       updatedAt: row.updated_at,
     },
@@ -85,6 +90,13 @@ function asked(value: unknown, held: PublishedOptions): PublishedOptions | null 
   if (typeof byline !== 'boolean' || typeof indexed !== 'boolean') return null
   return { byline, indexed }
 }
+const CAMERA = 'camera is x, y and scale, numbers, with width and height if given'
+function viewOf(path: string, sent: unknown, held: Camera | null): Camera | null | undefined {
+  if (!isCanvasTarget(path) && !isPagesTarget(path)) return null
+  if (sent === undefined) return held
+  if (sent === null) return null
+  return cameraOf(sent) ?? undefined
+}
 export const published = new Hono<{ Bindings: Env; Variables: Variables }>()
 published.get('/:id/publish/:note', atLeast('read'), async (context) => {
   const space = spaceOf(context)
@@ -105,7 +117,8 @@ published.get('/:id/publish/:note/preview', manages(), async (context) => {
   if (indexed !== undefined) options.indexed = indexed === '1'
   const theme = context.req.query('theme') === 'dark' ? 'dark' : 'light'
   const origin = siteOrigin(context.env).replace(/\/+$/, '')
-  return await hooks().blog.previewPublished(context.env, space.id, note.id, options, theme, origin)
+  const camera = cameraIn(context.req.query('camera')) ?? cameraOf(objectIn(held?.options)?.camera)
+  return await hooks().blog.previewPublished(context.env, space.id, note.id, { ...options, camera }, theme, origin)
 })
 published.put('/:id/publish/:note', manages(), async (context) => {
   const space = spaceOf(context)
@@ -116,10 +129,13 @@ published.put('/:id/publish/:note', manages(), async (context) => {
   const held = await publishedRow(context.env, space.id, note.id)
   const options = asked(body.options, held ? optionsOf(held.options) : optionsOf(null))
   if (!options) return context.json({ error: 'options are byline and indexed, each true or false' }, 400)
+  const camera = viewOf(note.path, body.camera, cameraOf(objectIn(held?.options)?.camera))
+  if (camera === undefined) return context.json({ error: CAMERA }, 400)
+  const kept = JSON.stringify(camera ? { ...options, camera } : options)
   const at = now()
   if (held) {
     await context.env.DB.prepare('update published_notes set options = ?, updated_at = ? where note_id = ?')
-      .bind(JSON.stringify(options), at, note.id)
+      .bind(kept, at, note.id)
       .run()
   } else {
     let made = false
@@ -128,7 +144,7 @@ published.put('/:id/publish/:note', manages(), async (context) => {
         `insert or ignore into published_notes (note_id, space_id, slug, options, published_at, updated_at)
          values (?, ?, ?, ?, ?, ?)`,
       )
-        .bind(note.id, space.id, slugFor(note.path), JSON.stringify(options), at, at)
+        .bind(note.id, space.id, slugFor(note.path), kept, at, at)
         .run()
       made = done.meta.changes > 0 || (await publishedRow(context.env, space.id, note.id)) !== null
     }

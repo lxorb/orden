@@ -1,5 +1,7 @@
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import {
+  type Camera,
+  cameraOf,
   type Env,
   escape,
   headOf,
@@ -19,9 +21,10 @@ import { planeNote } from './plane'
 import { PAGE_CSS, PAGE_CSS_PATH } from './style'
 import { baseNote } from './table'
 
-export interface PublishOptions {
+interface PublishOptions {
   byline?: boolean
   indexed?: boolean
+  camera?: Camera | null
 }
 type Theme = 'light' | 'dark'
 const AT = '/p/_'
@@ -49,7 +52,7 @@ function kindOf(note: Note): Kind | null {
 }
 export function readOptions(raw: string | null | undefined): Required<PublishOptions> {
   const said = objectIn(raw)
-  return { byline: said?.byline !== false, indexed: said?.indexed === true }
+  return { byline: said?.byline !== false, indexed: said?.indexed === true, camera: cameraOf(said?.camera) }
 }
 function asset(body: string | Uint8Array, type: string): Response {
   return new Response(body, {
@@ -104,12 +107,12 @@ async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Around
     files: filesOf(readSpaceFiles(space.files)),
   }
 }
-async function drawnOf(around: Around, note: Note): Promise<Drawn | null> {
+async function drawnOf(around: Around, note: Note, camera: Camera | null = null): Promise<Drawn | null> {
   const kind = kindOf(note)
   if (!kind) return null
   const text = await textOf(around.env, around.space, note)
   if (kind === 'markdown') return markdownNote(around, note, text)
-  if (kind === 'plane') return planeNote(around, note, text)
+  if (kind === 'plane') return planeNote(around, note, text, camera)
   return baseNote(around, note, text)
 }
 interface Look {
@@ -196,7 +199,7 @@ export async function servePublished(env: Env, url: URL, _request: Request): Pro
   if (!row || !found) return missing(env, url.origin)
   const options = readOptions(row.options)
   const around = await aroundOf(env, found.space, options.byline)
-  const drawn = await drawnOf(around, found.note)
+  const drawn = await drawnOf(around, found.note, options.camera)
   if (!drawn) return missing(env, url.origin)
   const page = pageOf(drawn, env, {
     origin: url.origin,
@@ -226,7 +229,7 @@ export async function previewPublished(
     .bind(noteId, spaceId)
     .first<{ slug: string }>()
   const around = await aroundOf(env, found.space, chosen.byline)
-  const drawn = await drawnOf(around, found.note)
+  const drawn = await drawnOf(around, found.note, options.camera ?? null)
   if (!drawn) return missing(env, origin)
   const page = pageOf(drawn, env, {
     origin,

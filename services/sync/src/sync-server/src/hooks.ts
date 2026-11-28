@@ -1,3 +1,4 @@
+import type { Camera } from './camera'
 import type { Env, Note, Space, SpaceFile, Whoever } from './types'
 
 export interface Ended {
@@ -22,7 +23,7 @@ interface BlogHooks {
     env: Env,
     spaceId: string,
     noteId: string,
-    options: { byline?: boolean; indexed?: boolean },
+    options: { byline?: boolean; indexed?: boolean; camera?: Camera | null },
     theme: 'light' | 'dark',
     origin: string,
   ): Promise<Response>

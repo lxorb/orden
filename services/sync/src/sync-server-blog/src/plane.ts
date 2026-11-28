@@ -10,7 +10,7 @@ import {
   type Side,
 } from '@orden/markdown/canvas'
 import { isImageTarget } from '@orden/markdown/links'
-import { escape, type Note } from '../../sync-server/src/api'
+import { type Camera, escape, type Note } from '../../sync-server/src/api'
 import { type Around, type Drawn, linkTo, pictureAt, resolvers, stemOf } from './around'
 import { titled } from './markdown'
 
@@ -191,12 +191,20 @@ function nodeSvg(node: CanvasNode, around: Around, from: string): string {
     }
   }
 }
-function planeSvg(canvas: Canvas, around: Around, from: string, title: string): string {
+function framed(canvas: Canvas, camera: Camera | null): { view: string; width: number; height: number } {
+  if (camera) {
+    const across = camera.width / camera.scale
+    const down = camera.height / camera.scale
+    const view = [camera.x - across / 2, camera.y - down / 2, across, down].map((one) => Number(one.toFixed(2)))
+    return { view: view.join(' '), width: camera.width, height: camera.height }
+  }
   const box = bounds(canvas) ?? { x: 0, y: 0, width: 400, height: 300 }
-  const x = Math.round(box.x - ROOM)
-  const y = Math.round(box.y - ROOM)
   const width = Math.max(1, Math.round(box.width + 2 * ROOM))
   const height = Math.max(1, Math.round(box.height + 2 * ROOM))
+  return { view: `${Math.round(box.x - ROOM)} ${Math.round(box.y - ROOM)} ${width} ${height}`, width, height }
+}
+function planeSvg(canvas: Canvas, around: Around, from: string, title: string, camera: Camera | null): string {
+  const { view, width, height } = framed(canvas, camera)
   const byId = new Map(canvas.nodes.map((node) => [node.id, node]))
   const edges = canvas.edges.flatMap((edge) => {
     const one = byId.get(edge.fromNode)
@@ -204,7 +212,7 @@ function planeSvg(canvas: Canvas, around: Around, from: string, title: string): 
     return one && other ? [edgeSvg(edge, one, other)] : []
   })
   return [
-    `<svg class="plane" xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escape(title)}">`,
+    `<svg class="plane" xmlns="http://www.w3.org/2000/svg" viewBox="${view}" width="${width}" height="${height}" role="img" aria-label="${escape(title)}">`,
     canvas.nodes
       .filter((node) => node.type === 'group' || node.type === 'page')
       .map((node) => nodeSvg(node, around, from))
@@ -218,11 +226,11 @@ function planeSvg(canvas: Canvas, around: Around, from: string, title: string): 
     '</svg>',
   ].join('')
 }
-export function planeNote(around: Around, note: Note, text: string): Drawn {
+export function planeNote(around: Around, note: Note, text: string, camera: Camera | null = null): Drawn {
   const title = stemOf(note.path)
   return {
     title,
-    body: titled(planeSvg(readCanvas(text), around, note.path, title), title, around.author),
+    body: titled(planeSvg(readCanvas(text), around, note.path, title, camera), title, around.author),
     wide: true,
   }
 }

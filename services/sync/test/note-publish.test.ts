@@ -20,6 +20,7 @@ interface Published {
   slug: string
   url: string
   options: { byline: boolean; indexed: boolean }
+  camera: { x: number; y: number; scale: number; width: number; height: number } | null
 }
 const kinds = async (id: string) => (await events(id)).events.map((one) => one.kind)
 beforeEach(async () => {
@@ -88,6 +89,23 @@ describe('publishing one note (#2624)', () => {
     const writer = await joined(env, owner, space, 'previewer@example.com', 'write')
     expect((await call(env, `/v1/spaces/${space}/publish/${note}/preview`, { token: writer })).status).toBe(403)
     expect((await state(note)).json).toEqual({ published: null })
+  })
+  test("keeps a canvas's view to open its page on, and no view for a note", async () => {
+    const board = await made('Board.canvas', '{"nodes":[],"edges":[]}')
+    const view = { x: 120, y: -40, scale: 1.5 }
+    const first = (await publish(board, { camera: view })).json.published
+    expect(first.camera).toEqual({ ...view, width: 1200, height: 800 })
+    const kept = (await publish(board, { options: { indexed: true } })).json.published
+    expect(kept.camera).toEqual(first.camera)
+    const moved = (await publish(board, { camera: { x: 0, y: 0, scale: 2, width: 900, height: 600 } })).json.published
+    expect(moved.camera).toEqual({ x: 0, y: 0, scale: 2, width: 900, height: 600 })
+    expect((await publish(board, { camera: null })).json.published.camera).toBeNull()
+    expect((await publish(board, { camera: { x: 'far', y: 0, scale: 1 } })).status).toBe(400)
+    expect((await publish(note, { camera: view })).json.published.camera).toBeNull()
+    const preview = await call(env, `/v1/spaces/${space}/publish/${board}/preview?camera=10,20,2,400,300`, {
+      token: owner,
+    })
+    expect(preview.text).toContain('viewBox="-90 -55 200 150"')
   })
   test('makes a different slug for each note of one name', () => {
     expect(slugFor('Plan.md')).not.toBe(slugFor('Plan.md'))

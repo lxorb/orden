@@ -181,6 +181,21 @@ describe('a published canvas and page note', () => {
     expect(page.text).toContain('class="wide"')
     expect(page.text).not.toContain('<script')
   })
+  test('a canvas with a kept view opens on it, at the size it was seen', async () => {
+    const canvas = writeCanvas({
+      ...emptyCanvas(),
+      nodes: [{ id: 'a', type: 'text', text: 'Far', x: 2000, y: 2000, width: 200, height: 80 }],
+    })
+    const board = await addNote('Far.canvas', canvas)
+    env.db
+      .prepare(
+        `insert into published_notes (note_id, space_id, slug, options, published_at, updated_at)
+         values (?, ?, 'far-a1', ?, 1, 1)`,
+      )
+      .run(board, space, JSON.stringify({ camera: { x: 100, y: 50, scale: 0.5, width: 1000, height: 600 } }))
+    const page = await open('/p/far-a1')
+    expect(page.text).toContain('viewBox="-900 -550 2000 1200" width="1000" height="600"')
+  })
   test('a page note is its pages', async () => {
     const pages = writeCanvas({
       ...emptyCanvas(),

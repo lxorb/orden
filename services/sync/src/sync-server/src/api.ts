@@ -45,6 +45,7 @@ export {
   presentGuest,
   renameGuest,
 } from './guests'
+export { type Camera, cameraIn, cameraOf } from './camera'
 export { type Ended, hooks, type Session, wire } from './hooks'
 export { DOMAIN, releaseDomain, releaseLeftDomains } from './hostnames'
 export { blogRootOf, isAppHost, isOwnOrigin, isSiteHost, originAt, origins, passHost, siteOrigin } from './hosts'
