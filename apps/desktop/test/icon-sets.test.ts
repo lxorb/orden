@@ -52,4 +52,12 @@ describe('the icon sets an app is built with (#2286)', () => {
     const chat = (budgets as Record<string, Record<string, { most?: number }>>).chat
     expect(chat?.webBytes?.most).toBeLessThan(10_000_000)
   })
+  test('count the Lucide library as the lucide set, not the single icons an app imports by name', () => {
+    const guard = read('..', '..', 'scripts', 'app-modules.mjs')
+    const lucide = /\n {2}lucide: \[([^\]]*)\]/.exec(guard)?.[1] ?? ''
+    expect(lucide).toContain("'/lucide/dist/esm/lucide.mjs'")
+    expect(lucide).toContain("'/lucide/dist/esm/iconsAndAliases.mjs'")
+    expect(lucide).not.toContain("'/lucide/dist/esm/icons/")
+    expect(lucide).not.toContain('@lucide')
+  })
 })

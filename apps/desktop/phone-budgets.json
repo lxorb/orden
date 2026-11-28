@@ -15,7 +15,7 @@
   },
   "chat": {
     "apkBytes": { "most": 19750000, "target": 26214400 },
-    "webBytes": { "most": 9500000, "target": 9500000 }
+    "webBytes": { "most": 9000000, "target": 9000000 }
   },
   "track": {
     "apkBytes": { "most": 13250000, "target": 23068672 },
