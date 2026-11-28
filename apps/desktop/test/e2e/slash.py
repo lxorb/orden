@@ -20,6 +20,34 @@ ROWS = """
   (one) => one.textContent,
 )
 """
+LOOK = """
+() => {
+  const menu = document.querySelector('.cm-tooltip-autocomplete')
+  const list = menu?.querySelector('ul')
+  const rows = [...(list?.querySelectorAll('li') ?? [])]
+  return {
+    hint: (() => {
+      const marked = document.querySelector('.cm-content .orden-slash-hint')
+      return marked ? getComputedStyle(marked, '::after').content.replace(/^"|"$/g, '') : null
+    })(),
+    under: (() => {
+      const view = window.orden
+      const caret = view.coordsAtPos(view.state.selection.main.head)
+      return !!menu && !!caret && menu.getBoundingClientRect().top >= caret.bottom - 1
+    })(),
+    sections: list ? list.querySelectorAll('completion-section').length : 0,
+    bare: rows.filter((one) => !one.querySelector('svg.orden-slash-icon')).map((one) => one.textContent),
+    bar: !!menu?.querySelector('.orden-scrollbar'),
+    native: list ? list.offsetWidth - list.clientWidth : -1,
+    first: rows[0]?.textContent ?? null,
+  }
+}
+"""
+def keys_down(page: Page, times: int) -> None:
+    for _ in range(times):
+        page.keyboard.press("ArrowDown")
+        page.wait_for_timeout(40)
+    page.wait_for_timeout(300)
 def fresh(browser: Browser, finger: bool) -> Page:
     context = browser.new_context(
         viewport={"width": 420, "height": 880} if finger else {"width": 1180, "height": 820},
@@ -62,6 +90,22 @@ def drive(browser: Browser) -> None:
     rows = page.evaluate(ROWS)
     say(f"[slash] {len(rows)} rows, first: {json.dumps(rows[:4])}")
     shot(page, "01-open")
+    look = page.evaluate(LOOK)
+    say(f"[look] {json.dumps(look)}")
+    if look["hint"] != "Type to search":
+        wrong(f"the line after the slash does not say Type to search: {look['hint']}")
+    if not look["under"]:
+        wrong("the menu covers the line it was opened on")
+    if look["sections"] < 3:
+        wrong(f"the rows are not in groups: {look['sections']} group names")
+    if look["bare"]:
+        wrong(f"rows without an icon: {look['bare']}")
+    if not look["bar"] or look["native"] != 0:
+        wrong(f"the list does not scroll with Orden's own scrollbar: {look}")
+    if not (look["first"] or "").startswith("Paragraph"):
+        wrong(f"the menu does not start with Paragraph: {look['first']}")
+    keys_down(page, 15)
+    shot(page, "01b-keys")
     if len(rows) < 15:
         wrong(f"the slash offered {len(rows)} blocks")
     if not any("Table" in one for one in rows):
@@ -71,6 +115,8 @@ def drive(browser: Browser) -> None:
     narrowed = page.evaluate(ROWS)
     say(f"[/tab] {json.dumps(narrowed)}")
     shot(page, "02-narrowed")
+    if page.evaluate(LOOK)["hint"] is not None:
+        wrong("Type to search stays on the line once something is typed")
     if not narrowed or not any("Table" in one for one in narrowed):
         wrong(f"typing did not narrow to the table: {narrowed}")
     page.keyboard.press("Enter")
@@ -108,6 +154,20 @@ def drive(browser: Browser) -> None:
     if inside:
         wrong(f"a slash in the middle of a word opened the menu: {inside}")
     page.context.close()
+def dark(browser: Browser) -> None:
+    page = fresh(browser, finger=False)
+    page.emulate_media(color_scheme="dark")
+    page.wait_for_timeout(400)
+    caret_at_end(page)
+    page.keyboard.type("/", delay=30)
+    page.wait_for_timeout(600)
+    shot(page, "20-dark-open")
+    keys_down(page, 15)
+    shot(page, "21-dark-keys")
+    page.keyboard.type("ta", delay=40)
+    page.wait_for_timeout(600)
+    shot(page, "22-dark-search")
+    page.context.close()
 def finger(browser: Browser) -> None:
     page = fresh(browser, finger=True)
     caret_at_end(page)
@@ -134,6 +194,8 @@ def main() -> int:
     with DRIVE.session() as browser:
         say("--- a pointer ---")
         drive(browser)
+        say("--- dark ---")
+        dark(browser)
         say("--- a finger ---")
         finger(browser)
     return DRIVE.verdict("a slash offers the blocks, and a slash in a word is a slash")

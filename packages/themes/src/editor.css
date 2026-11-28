@@ -991,33 +991,60 @@
   border-top: 1px solid var(--line);
 }
 .cm-tooltip.cm-tooltip-autocomplete {
+  padding: var(--space-1);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
-  max-height: 16em;
+  min-width: 16rem;
+  max-height: 20rem;
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
+  font-size: var(--text-row);
 }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: 5px 10px;
-  color: var(--muted-strong);
-  line-height: 1.5;
+  gap: var(--row-gap);
+  min-height: var(--row-height);
+  padding-block: 0;
+  padding-inline: var(--row-pad) var(--space-3);
+  border-radius: var(--radius-row);
+  color: var(--text);
+  font-weight: var(--weight-row);
+  line-height: var(--leading-row);
+  cursor: default;
 }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
-  background: var(--accent-soft);
-  color: var(--text-strong);
+  background: var(--surface-hover);
+  color: var(--item-hover-text-color);
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section {
+  display: block;
+  padding: 6px var(--row-pad) 3px;
+  border: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: var(--leading-row);
+  opacity: 1;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section:not(:first-child) {
+  margin-top: var(--space-1);
+  padding-top: calc(var(--space-1) + 6px);
+  border-top: 1px solid var(--line);
 }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete .cm-completionMatchedText {
   color: var(--accent);
   text-decoration: none;
   font-weight: 600;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete .cm-completionLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete .cm-completionDetail {
   margin-inline-start: auto;
@@ -1026,6 +1053,30 @@
   font-style: normal;
   font-size: 0.95em;
   white-space: nowrap;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete .orden-slash-row .cm-completionDetail {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.orden-slash-icon {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--muted);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cm-tooltip-autocomplete li[aria-selected] .orden-slash-icon {
+  color: var(--text);
+}
+.orden-slash-hint::after {
+  content: 'Type to search';
+  color: var(--faint);
+  pointer-events: none;
 }
 .orden-toc {
   display: block;

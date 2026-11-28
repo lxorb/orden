@@ -57,6 +57,7 @@ import { composerCommands } from './composer-commands'
 import { links } from '../../link-index/src/api'
 import { canPrint, printable } from '../../export-formats/src/api'
 import { canInsertPicture, canTakePhoto, insertPicture, takePhoto } from './insert-picture'
+import { SLASH_LOOKS, SLASH_ORDER } from './slash-look'
 import { moveTargets } from '../../tree/src/api'
 import { closeAfterLabel } from '../../panes/src/api'
 import { revealPanel, workspace, agentMarks } from '../../workspace/src/api'
@@ -399,7 +400,8 @@ function recorded(view?: EditorView): Block[] {
       const ran = target === view ? row : commandRows('record', target).find((one) => one.id === row.id)
       ran?.run()
     },
-    ready: () => row.disabled !== true,
+    ready: (target) =>
+      (target === view ? row : commandRows('record', target).find((one) => one.id === row.id))?.disabled !== true,
     byHand: row.byHand === true,
   }))
 }
@@ -421,7 +423,23 @@ export function blockCommands(view?: EditorView): Command[] {
   })
 }
 export function blockRows(): SlashBlock[] {
-  return blocks().map((one) => ({ label: one.label(), run: one.apply }))
+  return blocks()
+    .sort((one, other) => SLASH_ORDER.indexOf(one.id) - SLASH_ORDER.indexOf(other.id))
+    .flatMap((one) => {
+      const look = SLASH_LOOKS.get(one.id)
+      const ready = one.ready
+      if (!look) return []
+      return [
+        {
+          label: one.label(),
+          run: one.apply,
+          group: look.group,
+          icon: look.icon,
+          ...(look.markdown ? { markdown: look.markdown } : {}),
+          ...(ready ? { ready: (view: EditorView) => ready(view) } : {}),
+        },
+      ]
+    })
 }
 function moveCommand(): Command | null {
   const note = workspace.active

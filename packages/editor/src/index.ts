@@ -130,7 +130,7 @@ export { trustedMarkupEffect } from './markup'
 export { keptCoverEffect } from './live-preview/kept-cover'
 export { type PreviewMount, type PreviewNote } from './wikilink/hover'
 export { renderNote } from './wikilink/preview'
-export { setBlocks, type SlashBlock } from './slash'
+export { setBlocks, setListScrollbar, type SlashBlock } from './slash'
 export { embedClicks, htmlFrameDocument, loadEmbed } from './web-frame'
 export { setSnippets, snippets } from './snippets'
 export {

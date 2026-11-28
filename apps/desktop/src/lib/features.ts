@@ -16,7 +16,7 @@ import {
   runCommand,
   whenPortProvided,
 } from '@orden/contracts'
-import { loadFind, loadLineCommands, setBlocks } from '@orden/editor'
+import { loadFind, loadLineCommands, setBlocks, setListScrollbar } from '@orden/editor'
 import { askPart, loadRewriteSheet, rewritingStore } from './ai-chat/src/api'
 import { outlinePart } from './pages/src/api'
 import { scratchpadPart } from './scratchpad/src/api'
@@ -24,7 +24,7 @@ import { iconChoice } from './icon-picker/src/api'
 import type { Todo } from './tasks-model/src/api'
 import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searchFrom, searchSpace, showSearch } from './search/src/api'
-import { partView, reloadWhen } from './ui-kit/src/api'
+import { overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
 import { samePath, breathe, isDesktop } from './platform/src/api'
 import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
@@ -170,6 +170,10 @@ providePort('commands.app', {
 })
 if (__AI__) registerCommandRows('ai-accounts', async () => (await import('./ai-providers/src/api')).accountRows)
 registerCommandRows('record', async () => (await import('./dictation/src/api')).recordRows)
+setListScrollbar((list, host) => {
+  const bar = overlayScrollbar(list, host)
+  return () => bar.stop()
+})
 registerCommandRows('transcribe', async () => (await import('./dictation/src/api')).transcribeRows)
 if (__AI__) registerCommandRows('rewrite', async () => (await rewritingStore()).rewriteRows)
 registerSurfaces({

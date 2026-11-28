@@ -3,7 +3,7 @@ import type { CompletionContext } from '@codemirror/autocomplete'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { afterEach, describe, expect, test } from 'vitest'
 import { ordenMarkdownExtensions } from './markdown/extensions'
-import { setBlocks, slashCompletions } from './slash'
+import { isSlash, setBlocks, slashCompletions, slashShape } from './slash'
 import { parsed } from '../test/parsed'
 
 const BLOCKS = [
@@ -74,5 +74,44 @@ describe('choosing a block', () => {
     apply(view as never, option as never, 'Words\n/'.length, 'Words\n/tab'.length)
     expect(changes).toEqual([{ from: 'Words\n'.length, to: 'Words\n/tab'.length }])
     expect(done).toEqual(['ran'])
+  })
+})
+describe('how the rows look', () => {
+  const SHAPE = [['path', { d: 'M4 12h8' }]] as const
+  test('rows come in their groups, in the order the groups first appear', () => {
+    setBlocks(() => [
+      { label: 'Paragraph', run: () => undefined, group: 'Basic blocks' },
+      { label: 'Picture', run: () => undefined, group: 'Media' },
+      { label: 'Quote', run: () => undefined, group: 'Basic blocks' },
+    ])
+    const sections = completionsFor('/')?.options.map((one) => one.section)
+    expect(sections).toEqual([
+      { name: 'Basic blocks', rank: 0 },
+      { name: 'Media', rank: 1 },
+      { name: 'Basic blocks', rank: 0 },
+    ])
+  })
+  test('the Markdown shortcut is the quiet text on the right, and the icon goes with the row', () => {
+    setBlocks(() => [{ label: 'Heading 1', run: () => undefined, markdown: '#', icon: SHAPE }])
+    const option = completionsFor('/')?.options[0]
+    if (!option) throw new Error('no row')
+    expect(option.detail).toBe('#')
+    expect(isSlash(option)).toBe(true)
+    expect(slashShape(option)).toBe(SHAPE)
+  })
+  test('a row that cannot run in this note is left out', () => {
+    setBlocks(() => [
+      { label: 'Photo', run: () => undefined, ready: () => false },
+      { label: 'Picture', run: () => undefined, ready: () => true },
+    ])
+    const state = parsed(
+      EditorState.create({
+        doc: '/',
+        selection: EditorSelection.cursor(1),
+        extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions })],
+      }),
+    )
+    const found = slashCompletions({ state, pos: 1, explicit: false, view: {} } as unknown as CompletionContext)
+    expect(found?.options.map((one) => one.label)).toEqual(['Picture'])
   })
 })
