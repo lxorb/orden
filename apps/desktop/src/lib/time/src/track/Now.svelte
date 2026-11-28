@@ -9,7 +9,7 @@
   import { time } from '../time.svelte'
 
   const { now, onday }: { now: number; onday: (at?: number) => void } = $props()
-  const MOST_RECENT = 3
+  const MOST_RECENT = 5
   const MOST_TILES = 11
   let adding = $state(false)
   const today = $derived(midnightOf(now))

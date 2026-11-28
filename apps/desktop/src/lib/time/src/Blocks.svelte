@@ -390,9 +390,24 @@
   .phone .block {
     min-height: var(--touch-row);
   }
-  .phone :global([data-time-chip]) {
+  .phone :global(button[data-time-chip]) {
+    position: relative;
+    isolation: isolate;
     height: var(--touch-target);
+    border: none;
+    background: none;
+  }
+  .phone :global(button[data-time-chip])::before {
+    content: '';
+    position: absolute;
+    inset: calc((var(--touch-target) - 36px) / 2) 0;
+    z-index: -1;
     border-radius: 14px;
+    background: color-mix(in srgb, var(--tint) 18%, transparent);
+  }
+  .phone :global(button[data-time-chip].none)::before {
+    border: 1px dashed var(--line-strong);
+    background: none;
   }
   .select {
     width: 100%;

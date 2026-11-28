@@ -193,6 +193,12 @@ def drive(browser: Browser) -> None:
     page.locator("[data-track-today]").tap()
     wait_for(page, "document.querySelector('[data-track=day]') && document.querySelectorAll('[data-time-block]').length === 2", "today's two blocks")
     checked(page, "Day")
+    chip = page.evaluate(
+        "(() => { const one = document.querySelector('[data-time-block] [data-time-chip]');"
+        " return [one.getBoundingClientRect().height, getComputedStyle(one, '::before').height] })()"
+    )
+    if round(chip[0]) < 48 or chip[1] != "36px":
+        wrong(f"a block's chip on Day should be drawn 36 high and take a touch 48 high: {chip}")
     DRIVE.shot(page, "3-day")
     page.locator("[data-time-block] .body").first.tap()
     page.locator("[data-track-sheet] [data-time-editor]").wait_for(state="visible")
