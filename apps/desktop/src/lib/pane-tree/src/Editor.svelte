@@ -107,7 +107,7 @@
     return {
       imageNotes,
       shared: one.note.live,
-      readOnly: modes.readOnly || !pageLock.editable(one.note),
+      readOnly: !pageLock.editable(one.note),
       selection: { anchor: one.cursor ?? 0 },
       ...(onimage ? { onImage: (file: File) => onimage(file, one) } : {}),
       ...(resolveimage ? { resolveImage: (src: string, wikilink?: boolean) => resolveimage(src, one, wikilink) } : {}),
@@ -137,8 +137,13 @@
   function placeOf(one: Tab): StateEffect<unknown> | null {
     return one.anchor === undefined ? null : placeAt(one.anchor)
   }
+  function settingsOf(one: Tab) {
+    const settings = modes.settingsFor(one)
+    const editable = pageLock.editable(one.note)
+    return { ...settings, readOnly: !editable, source: settings.source && editable }
+  }
   function dressing(one: Tab): string {
-    return JSON.stringify([modes.settingsFor(one), shortcuts.forEditor])
+    return JSON.stringify([settingsOf(one), shortcuts.forEditor])
   }
   function fitting(
     one: Tab,
@@ -153,7 +158,7 @@
       ...(index ? [noteIndexEffect(index)] : []),
       trustedMarkupEffect(trusted),
       keptCoverEffect(cover),
-      ...(dressed ? [] : modeEffects(modes.settingsFor(one))),
+      ...(dressed ? [] : modeEffects(settingsOf(one))),
       ...(dressed ? [] : [shortcutEffect(shortcuts.forEditor)]),
     ]
   }
@@ -228,7 +233,7 @@
     const current = view
     const note = tab.note
     if (!current) return
-    setReadOnlyMode(current, modes.readOnly || !pageLock.editable(note))
+    setReadOnlyMode(current, !pageLock.editable(note))
   })
   $effect(() => {
     view?.contentDOM.setAttribute('aria-label', 'The note')

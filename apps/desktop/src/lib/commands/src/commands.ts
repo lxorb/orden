@@ -694,7 +694,6 @@ export function appCommands(view?: EditorView): Command[] {
     keyed('reading', workspace.active?.reading ? 'Leave reading' : 'Reading', 'app.reading', {
       disabled: workspace.active?.kind !== 'note',
     }),
-    keyed('read-only', modes.readOnly ? 'Leave read-only' : 'Read-only', 'app.read-only', {}, view),
     keyed('source', modes.sourceIn(view) ? 'Leave source mode' : 'Source mode', 'app.source', {}, view),
     keyed('focus', modes.focus ? 'Leave focus mode' : 'Focus mode', 'app.focus', {}, view),
     keyed('typewriter', modes.typewriter ? 'Leave typewriter mode' : 'Typewriter mode', 'app.typewriter', {}, view),

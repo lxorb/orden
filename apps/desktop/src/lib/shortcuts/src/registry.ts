@@ -461,9 +461,6 @@ const APP_ENTRIES: Shortcut[] = [
     mac: 'Mod-Ctrl-t',
   }),
   app('view', 'app.reading', 'Reading', 'Mod-e', () => workspace.toggleReading()),
-  app('view', 'app.read-only', 'Read-only', 'F10', (context) => modes.toggleReadOnly(context.view), {
-    mac: 'Mod-Ctrl-r',
-  }),
   {
     id: 'app.fullscreen',
     label: () => 'Fullscreen',

@@ -941,7 +941,6 @@ describe('on a Mac', () => {
     ['app.fill-tab', 'Mod-Ctrl-Shift-f', 'Shift-F11'],
     ['app.focus', 'Mod-Ctrl-o', 'F8'],
     ['app.typewriter', 'Mod-Ctrl-t', 'F9'],
-    ['app.read-only', 'Mod-Ctrl-r', 'F10'],
     ['app.next-note.alt', 'Mod-Shift-]', 'Mod-PageDown'],
     ['app.previous-note.alt', 'Mod-Shift-[', 'Mod-PageUp'],
     ['app.note-1', 'Mod-1', 'Mod-Alt-1'],

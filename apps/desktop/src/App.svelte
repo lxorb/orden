@@ -45,7 +45,8 @@
   import { startup, Stops } from './lib/launch/src/api'
   import { renamed } from './lib/launch/src/renamed.svelte'
   import { account, arriving, usage } from './lib/accounts/src/api'
-  import { joining, canWriteIn, JoinShell, share, sharedWithYou } from './lib/sharing/src/api'
+  import { joining, JoinShell, share, sharedWithYou } from './lib/sharing/src/api'
+  import { pageLock } from './lib/page-lock/src/api'
   import {
     drawer,
     drawerFollowing,
@@ -145,7 +146,7 @@
       macMenuKey = one.macMenuKey
     })
   }
-  const canWriteHere = $derived(canWriteIn(workspace.active?.note))
+  const canWriteHere = $derived(pageLock.editable(workspace.active?.note))
   const filled = $derived(workspace.panes.fills !== null)
   const bare = $derived(fullscreen.on || alone.on)
   const flush = $derived(bare || filled)
@@ -785,7 +786,7 @@
     <Region name="status bar">
       <StatusBar
         doc={workspace.active?.doc ?? ''}
-        reading={modes.readOnly || !canWriteHere}
+        reading={!canWriteHere}
         vimMode={modes.vimModeOf(view)}
       />
     </Region>

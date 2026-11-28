@@ -117,7 +117,6 @@ beforeEach(async () => {
   modes = await restarted()
 })
 test.each([
-  ['readOnly', false, () => modes.toggleReadOnly(), true],
   ['punctuation', false, () => modes.togglePunctuation(), true],
   ['vim', false, () => modes.toggleVim(), true],
   ['quietMarks', false, () => modes.toggleQuietMarks(), true],
@@ -130,22 +129,6 @@ test.each([
   change()
   expect(modes[key]).toBe(to)
   expect((await restarted())[key]).toBe(to)
-})
-describe('read-only mode', () => {
-  test('reaches the view it is toggled against', () => {
-    modes.toggleReadOnly(surface())
-    expect(told.calls).toContainEqual({ mode: 'read-only', on: true })
-  })
-  test('is put back on a view built later', () => {
-    modes.toggleReadOnly()
-    told.calls = []
-    modes.apply(surface())
-    expect(told.calls).toContainEqual({ mode: 'read-only', on: true })
-  })
-  test('and stays off on one when it is off', () => {
-    modes.apply(surface())
-    expect(told.calls).toContainEqual({ mode: 'read-only', on: false })
-  })
 })
 describe('the glasses, which are gone (#2358)', () => {
   const GLASSES = [
@@ -379,58 +362,6 @@ describe('source mode, per tab', () => {
   test('opens where the one switch for the window was left by an older build', async () => {
     localStorage.setItem('orden:modes', JSON.stringify({ source: true }))
     expect((await restarted()).opensInSource).toBe(true)
-  })
-})
-describe('read-only mode and source mode', () => {
-  function tab(source = false) {
-    return { source }
-  }
-  function showing(one: { source: boolean }) {
-    const view = surface()
-    modes.apply(view)
-    modes.shows(view, one, () => undefined)
-    return view
-  }
-  test('are never both on in a view', () => {
-    const raw = tab(true)
-    const view = showing(raw)
-    modes.toggleReadOnly(view)
-    expect(modes.readOnly).toBe(true)
-    expect(modes.sourceIn(view)).toBe(false)
-    modes.toggleSource(view)
-    expect(modes.sourceIn(view)).toBe(true)
-    expect(modes.readOnly).toBe(false)
-  })
-  test('source mode turned on under the lock takes it off every pane', () => {
-    const raw = tab(true)
-    const written = tab()
-    const rawView = showing(raw)
-    const writtenView = showing(written)
-    modes.toggleReadOnly(writtenView)
-    modes.toggleSource(writtenView)
-    expect(modes.readOnly).toBe(false)
-    expect(modes.sourceIn(writtenView)).toBe(true)
-    expect(modes.sourceIn(rawView)).toBe(true)
-  })
-  test('each tab goes back to its own face when the lock comes off', () => {
-    const raw = tab(true)
-    const written = tab()
-    const rawView = showing(raw)
-    const writtenView = showing(written)
-    modes.toggleReadOnly(rawView)
-    expect(modes.sourceIn(rawView)).toBe(false)
-    expect(modes.settingsFor(raw).source).toBe(false)
-    modes.toggleReadOnly(rawView)
-    expect(modes.sourceIn(rawView)).toBe(true)
-    expect(modes.sourceIn(writtenView)).toBe(false)
-  })
-  test('the lock comes back as it was left, beside a default of source mode', async () => {
-    modes.toggleOpensInSource()
-    modes.toggleReadOnly()
-    const restored = await restarted()
-    expect(restored.readOnly).toBe(true)
-    expect(restored.opensInSource).toBe(true)
-    expect(restored.settings.source).toBe(false)
   })
 })
 describe('taking over what the account holds', () => {
@@ -986,5 +917,11 @@ describe('the line width', () => {
     expect((await restarted()).width).toBe(48)
     localStorage.setItem('orden:modes', JSON.stringify({ width: 50 }))
     expect((await restarted()).width).toBe(50)
+  })
+})
+describe('a read-only switch for the whole device, which is gone (#2625)', () => {
+  test('leaves only a page locked or archived to make a note read-only', () => {
+    expect('readOnly' in modes).toBe(false)
+    expect(modes.settings.readOnly).toBe(false)
   })
 })

@@ -4,7 +4,6 @@
   import { Icon } from '../../glyphs/src/api'
   import { iconChoice } from '../../icon-picker/src/api'
   import { chosenIcon, chosenTint } from '../../marks/src/api'
-  import { modes } from '../../modes/src/api'
   import { faultSaid, nameFault, nameOf, shownName } from '../../platform/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { readIcon } from '../../ui-kit/src/api'
@@ -13,7 +12,7 @@
   const { tab, view }: { tab: Tab; view: EditorView } = $props()
   const path = $derived(tab.note.path)
   const title = $derived(path === null ? (tab.note.name === UNTITLED ? '' : shownName(tab.note.name)) : titleOf(path))
-  const editable = $derived(!modes.readOnly && pageLock.editable(tab.note))
+  const editable = $derived(pageLock.editable(tab.note))
   const icon = $derived(path === null ? null : readIcon(chosenIcon(path)))
   const tint = $derived(path === null ? null : chosenTint(path))
   let field = $state<HTMLElement>()

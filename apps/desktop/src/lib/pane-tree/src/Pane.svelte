@@ -63,7 +63,6 @@
   import { chrome } from '../../theme/src/api'
   import { without } from '../../graph/src/api'
   import { links, notePicture } from '../../link-index/src/api'
-  import { modes } from '../../modes/src/api'
   import { placement } from './placement.svelte'
   import { rooms } from '../../collab/src/api'
   import { commandRowsLoaded, type OpenHow, sayNotice } from '@orden/contracts'
@@ -151,7 +150,7 @@
   const shownKept = $derived(tab && alive.includes(tab.id) ? tab.id : null)
   const keptViews = new SvelteMap<string, EditorView>()
   const keepsMiddle = $derived(
-    ownSurface || (writing && !tab?.coming && !modes.readOnly && pageLock.editable(tab?.note)),
+    ownSurface || (writing && !tab?.coming && pageLock.editable(tab?.note)),
   )
   const edged = $derived(keepsMiddle ? '' : undefined)
   const columnViews = new SvelteMap<string, EditorView>()
@@ -168,7 +167,7 @@
   let replacing = $state(false)
   let spec = $state<FindSpec>(NO_FIND)
   let tally = $state<FindTally>(NO_TALLY)
-  const canReplace = $derived(!!tab && !tab.reading && !modes.readOnly && pageLock.editable(tab.note) && !!view)
+  const canReplace = $derived(!!tab && !tab.reading && pageLock.editable(tab.note) && !!view)
   async function look(next: FindSpec) {
     spec = next
     const asked = view

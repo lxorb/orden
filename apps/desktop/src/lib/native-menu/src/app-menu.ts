@@ -278,7 +278,6 @@ export function appMenu(context: Context): MenuGroup[] {
           checked: !!workspace.active?.reading,
           disabled: workspace.active?.kind !== 'note',
         }),
-        go('app.read-only', 'Read-only', { checked: modes.readOnly }),
         go('app.source', 'Source mode', { checked: modes.sourceIn(view) }),
         go('app.typewriter', 'Typewriter mode', { checked: modes.typewriter }),
         go('app.focus', 'Focus mode', { checked: modes.focus }),

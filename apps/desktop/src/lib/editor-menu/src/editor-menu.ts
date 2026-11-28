@@ -252,17 +252,7 @@ function editorMenu(
   ]
   if (cell && block.length === 0) return clipboard
   if (viewport.touch) return [...clipboard, ...block]
-  if (locked) {
-    return [
-      ...clipboard,
-      DIVIDER,
-      {
-        label: 'Leave read-only',
-        hint: shortcuts.hint('app.read-only'),
-        run: () => modes.toggleReadOnly(view),
-      },
-    ]
-  }
+  if (locked) return clipboard
   return [
     ...clipboard,
     ...block,

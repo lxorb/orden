@@ -8,7 +8,6 @@ import {
   setLineHeight,
   setMeasure,
   setQuietMarks,
-  setReadOnlyMode,
   setRightToLeft,
   setEquationNumbers,
   setSmartPunctuation,
@@ -88,7 +87,6 @@ export function frameChoice(value: unknown): Frame | null {
 }
 interface Saved {
   source: boolean
-  readOnly: boolean
   focus: boolean
   quietMarks: boolean
   silent: boolean
@@ -148,7 +146,6 @@ function measure(value: unknown, fallback: number): number {
 }
 export const DEFAULTS = {
   opensInSource: false,
-  readOnly: false,
   focus: false,
   quietMarks: false,
   silent: false,
@@ -208,7 +205,6 @@ interface Shown {
 }
 class Modes {
   opensInSource = $state(DEFAULTS.opensInSource)
-  readOnly = $state(DEFAULTS.readOnly)
   focus = $state(DEFAULTS.focus)
   quietMarks = $state(DEFAULTS.quietMarks)
   silent = $state(DEFAULTS.silent)
@@ -263,7 +259,6 @@ class Modes {
           Object.assign(this, { [name]: on(saved[name], start) })
         }
       }
-      if (saved.reading === true) this.readOnly = true
       this.zoom = measure(saved.zoom, DEFAULTS.zoom)
       this.width = saved.width === FORMER_WIDTH ? DEFAULTS.width : measure(saved.width, DEFAULTS.width)
       this.lineHeight = measure(saved.lineHeight, DEFAULTS.lineHeight)
@@ -341,7 +336,7 @@ class Modes {
   }
   sourceIn(view: EditorView | undefined): boolean {
     const tab = view ? this.shown.get(view)?.tab : undefined
-    return !!tab?.source && !this.readOnly
+    return !!tab?.source
   }
   private each(view: EditorView | undefined, apply: (one: EditorView) => void) {
     if (view) apply(view)
@@ -349,8 +344,8 @@ class Modes {
   }
   get settings(): ModeSettings {
     return {
-      source: this.opensInSource && !this.readOnly,
-      readOnly: this.readOnly,
+      source: this.opensInSource,
+      readOnly: false,
       focus: this.focus,
       quietMarks: this.quietMarks,
       typewriter: this.typewriter,
@@ -367,7 +362,7 @@ class Modes {
     }
   }
   settingsFor(tab: Shown['tab']): ModeSettings {
-    return { ...this.settings, source: tab.source && !this.readOnly }
+    return { ...this.settings, source: tab.source }
   }
   apply(view: EditorView) {
     this.views.add(view)
@@ -386,28 +381,12 @@ class Modes {
     const on = !this.sourceIn(view)
     shown.tab.source = on
     shown.kept()
-    if (!on || !this.readOnly) {
-      setSourceMode(view, on)
-      return
-    }
-    this.lock(false, view)
-    this.persist()
+    setSourceMode(view, on)
   }
   toggleOpensInSource() {
     this.opensInSource = !this.opensInSource
     opening.source = this.opensInSource
     this.persist()
-  }
-  toggleReadOnly(view?: EditorView) {
-    this.lock(!this.readOnly, view)
-    this.persist()
-  }
-  private lock(on: boolean, view?: EditorView) {
-    this.readOnly = on
-    this.each(view, (one) => {
-      setReadOnlyMode(one, on)
-      if (!on && this.shown.get(one)?.tab.source) setSourceMode(one, true)
-    })
   }
   toggleFocus(view?: EditorView) {
     this.flip('focus', setFocusMode, view)
@@ -704,7 +683,6 @@ class Modes {
   private state(): Saved {
     return {
       source: this.opensInSource,
-      readOnly: this.readOnly,
       focus: this.focus,
       quietMarks: this.quietMarks,
       silent: this.silent,
