@@ -2,7 +2,12 @@
   import { untrack } from 'svelte'
   import { grow } from './grow'
 
-  const { text, onsend, oncancel }: { text: string; onsend: (text: string) => void; oncancel: () => void } = $props()
+  const {
+    text,
+    onsend,
+    oncancel,
+    label = 'Send',
+  }: { text: string; onsend: (text: string) => void; oncancel: () => void; label?: string } = $props()
   let words = $state(untrack(() => text))
   const empty = $derived(!words.trim())
   function focused(field: HTMLTextAreaElement) {
@@ -37,7 +42,7 @@
     onkeydown={onKey}></textarea>
   <div class="actions">
     <button class="orden-button is-quiet is-soft" onclick={oncancel}>Cancel</button>
-    <button class="orden-button" disabled={empty} onclick={send}>Send</button>
+    <button class="orden-button" disabled={empty} onclick={send}>{label}</button>
   </div>
 </div>
 

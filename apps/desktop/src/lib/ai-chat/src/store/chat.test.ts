@@ -327,7 +327,7 @@ describe('the field while a message is changed', () => {
     chat.text = 'a long new draft'
     chat.chips = [note]
     chat.startEdit('u1')
-    expect([chat.editing, chat.changing, chat.text, chat.chips]).toEqual(['u1', false, 'a long new draft', [note]])
+    expect([chat.editing, chat.text, chat.chips]).toEqual(['u1', 'a long new draft', [note]])
     chat.cancelEdit()
     expect([chat.editing, chat.text, chat.chips]).toEqual([null, 'a long new draft', [note]])
   })
@@ -356,36 +356,42 @@ describe('the field while a message is changed', () => {
     chat.startEdit('u2')
     expect(chat.editing).toBe('u2')
   })
-  test('keeps the draft aside while a queued message is changed, and gives it back once sent', async () => {
-    const chat = await asked()
+  function queueOf(chat: Awaited<ReturnType<typeof asked>>) {
     const id = String(chat.thread?.id)
-    const around = { front: null, selection: '' }
-    ;(chat as unknown as { queued: Record<string, unknown[]> }).queued = {
-      [id]: [{ id: 'q1', text: 'queued words', chips: [], around }],
-    }
-    chat.text = 'a long new draft'
-    chat.chips = [note]
-    chat.editQueued('q1')
-    expect([chat.text, chat.chips]).toEqual(['queued words', []])
-    chat.submit(around)
-    expect(chat.text).toBe('a long new draft')
-    expect(chat.chips).toEqual([note])
-  })
-  test('lets a queued message being changed go back to its place on Escape', async () => {
-    const chat = await asked()
-    const id = String(chat.thread?.id)
-    const around = { front: null, selection: '' }
-    const queued = (n: string) => ({ id: n, text: `${n} words`, chips: [], around })
+    const queued = (n: string) => ({ id: n, text: `${n} words`, chips: [], around: { front: null, selection: '' } })
     ;(chat as unknown as { queued: Record<string, unknown[]> }).queued = {
       [id]: [queued('q1'), queued('q2'), queued('q3')],
     }
+  }
+  test('changes a queued message where it stands and leaves the draft alone (lxorb/orden-issues#1818)', async () => {
+    const chat = await asked()
+    queueOf(chat)
     chat.text = 'a long new draft'
-    chat.editQueued('q2')
-    expect(chat.changing).toBe(true)
-    chat.cancelChange()
-    expect(chat.changing).toBe(false)
-    expect(chat.text).toBe('a long new draft')
-    expect(chat.queue.map((one) => one.id)).toEqual(['q1', 'q2', 'q3'])
+    chat.chips = [note]
+    chat.holdQueued('q2')
+    expect(chat.holding).toBe('q2')
+    chat.changeQueued('q2', '  q2 changed ')
+    expect([chat.holding, chat.text, chat.chips]).toEqual([null, 'a long new draft', [note]])
+    expect(chat.queue.map((one) => one.text)).toEqual(['q1 words', 'q2 changed', 'q3 words'])
+  })
+  test('takes a queued message changed down to nothing out of the queue', async () => {
+    const chat = await asked()
+    queueOf(chat)
+    chat.holdQueued('q2')
+    chat.changeQueued('q2', '   ')
+    expect(chat.holding).toBe(null)
+    expect(chat.queue.map((one) => one.id)).toEqual(['q1', 'q3'])
+  })
+  test('holds one queued message at a time, and none that is not queued', async () => {
+    const chat = await asked()
+    queueOf(chat)
+    chat.holdQueued('q1')
+    chat.holdQueued('q2')
+    expect(chat.holding).toBe('q2')
+    chat.letQueuedGo()
+    chat.holdQueued('gone')
+    expect(chat.holding).toBe(null)
+    expect(chat.queue.map((one) => one.text)).toEqual(['q1 words', 'q2 words', 'q3 words'])
   })
   test('lets the edit go when another thread comes to the front', async () => {
     const chat = await asked()
@@ -442,37 +448,50 @@ describe('the field while a message is changed', () => {
   }
   const around = { front: null, selection: '' }
   const sentWords = () => (engine.send.mock.calls as unknown as [unknown, Draft][]).map((call) => call[1].text)
-  test('sends a queued message let go after the answer before it ended', async () => {
+  test('waits for a queued message held for an edit when the answer ends, and sends it once let go (lxorb/orden-issues#1818)', async () => {
     const chat = await asked()
     const answer = await queuedBehind(chat)
-    chat.editQueued(chat.queue[0]!.id)
+    chat.holdQueued(chat.queue[0]!.id)
     answer()
     await waitFor(() => expect(chat.busy).toBe(false))
-    chat.cancelChange()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(sentWords()).toEqual(['first'])
+    chat.letQueuedGo()
     await waitFor(() => expect(sentWords()).toEqual(['first', 'second']))
     expect(chat.queue).toEqual([])
+  })
+  test('sends a queued message saved after the answer ended, as changed', async () => {
+    const chat = await asked()
+    const answer = await queuedBehind(chat)
+    const id = chat.queue[0]!.id
+    chat.holdQueued(id)
+    answer()
+    await waitFor(() => expect(chat.busy).toBe(false))
+    chat.changeQueued(id, 'second, changed')
+    await waitFor(() => expect(sentWords()).toEqual(['first', 'second, changed']))
   })
   test('sends a queued message let go by another thread coming to the front after the answer ended', async () => {
     const chat = await asked()
     const answer = await queuedBehind(chat)
-    chat.editQueued(chat.queue[0]!.id)
+    chat.holdQueued(chat.queue[0]!.id)
     answer()
     await waitFor(() => expect(chat.busy).toBe(false))
     chat.newThread()
+    expect(chat.holding).toBe(null)
     await waitFor(() => expect(sentWords()).toEqual(['first', 'second']))
   })
   test('keeps a queued message let go after a stop waiting in the queue', async () => {
     const chat = await asked()
     await queuedBehind(chat)
-    chat.editQueued(chat.queue[0]!.id)
+    chat.holdQueued(chat.queue[0]!.id)
     chat.stop()
     await waitFor(() => expect(chat.busy).toBe(false))
-    chat.cancelChange()
+    chat.letQueuedGo()
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(sentWords()).toEqual(['first'])
     expect(chat.queue.map((one) => one.text)).toEqual(['second'])
   })
-  test('ends the change of a queued message steered into the running answer', async () => {
+  test('lets a held queued message go when it is steered into the running answer', async () => {
     const chat = await asked()
     const steer = vi.fn((thread: Thread, text: string) => {
       const turn = {
@@ -489,66 +508,19 @@ describe('the field while a message is changed', () => {
     })
     ;(engine as unknown as { steer: unknown }).steer = steer
     const answer = await queuedBehind(chat)
-    chat.text = 'my draft'
-    chat.editQueued(chat.queue[0]!.id)
-    chat.text = 'second, changed'
-    chat.steer()
-    expect([chat.changing, chat.text]).toEqual([false, 'my draft'])
-    chat.cancelChange()
+    const id = chat.queue[0]!.id
+    chat.holdQueued(id)
+    chat.steerQueued(id)
+    expect(chat.holding).toBe(null)
     answer()
     await waitFor(() => expect(chat.busy).toBe(false))
-    expect(steer).toHaveBeenCalledWith(expect.anything(), 'second, changed')
+    expect(steer).toHaveBeenCalledWith(expect.anything(), 'second')
     expect(sentWords()).toEqual(['first'])
-    expect(chat.queue).toEqual([])
-  })
-  test('ends the change of a queued message the field ran as a command', async () => {
-    const chat = await asked()
-    const answer = await queuedBehind(chat)
-    chat.text = 'my draft'
-    chat.editQueued(chat.queue[0]!.id)
-    chat.text = '/export'
-    chat.taken()
-    expect([chat.changing, chat.text]).toEqual([false, 'my draft'])
-    chat.cancelChange()
-    answer()
-    await waitFor(() => expect(chat.busy).toBe(false))
-    expect(sentWords()).toEqual(['first'])
-  })
-  test('puts a queued message being changed back, as changed, when another is taken to change', async () => {
-    const chat = await asked()
-    const id = String(chat.thread?.id)
-    const queued = (n: string) => ({ id: n, text: `${n} words`, chips: [], around })
-    ;(chat as unknown as { queued: Record<string, unknown[]> }).queued = {
-      [id]: [queued('q1'), queued('q2'), queued('q3')],
-    }
-    chat.text = 'my draft'
-    chat.editQueued('q1')
-    chat.text = 'q1 changed'
-    chat.editQueued('q2')
-    expect(chat.text).toBe('q2 words')
-    chat.cancelChange()
-    expect(chat.text).toBe('my draft')
-    expect(chat.queue.map((one) => one.text)).toEqual(['q1 changed', 'q2 words', 'q3 words'])
-  })
-  test('keeps a queued message being changed in the field while an earlier message is edited in place', async () => {
-    const chat = await asked()
-    const id = String(chat.thread?.id)
-    ;(chat as unknown as { queued: Record<string, unknown[]> }).queued = {
-      [id]: [{ id: 'q1', text: 'q1 words', chips: [], around }],
-    }
-    chat.text = 'my draft'
-    chat.editQueued('q1')
-    chat.startEdit('u1')
-    expect([chat.editing, chat.changing, chat.text]).toEqual(['u1', true, 'q1 words'])
-    chat.cancelEdit()
-    chat.cancelChange()
-    expect(chat.text).toBe('my draft')
-    expect(chat.queue.map((one) => one.text)).toEqual(['q1 words'])
   })
   async function heldAfterAnswer(chat: Awaited<ReturnType<typeof asked>>) {
     const answer = await queuedBehind(chat)
     chat.text = 'my draft'
-    chat.editQueued(chat.queue[0]!.id)
+    chat.holdQueued(chat.queue[0]!.id)
     answer()
     await waitFor(() => expect(chat.busy).toBe(false))
   }
@@ -571,25 +543,15 @@ describe('the field while a message is changed', () => {
     await settled()
     expect(sentWords()).toEqual(['first'])
   })
-  test('gives a queued message let go back in the field where it cannot be sent', async () => {
-    const chat = await asked()
-    await heldAfterAnswer(chat)
-    const { ai } = await import('../../../ai-providers/src/store.svelte')
-    const gone = vi.spyOn(ai, 'provider').mockReturnValue(null)
-    chat.cancelChange()
-    await settled()
-    gone.mockRestore()
-    expect(chat.text).toBe('second\n\nmy draft')
-  })
-  test('opens an earlier message to edit in place while a queued one is in the field, and sends the queued one after', async () => {
+  test('opens an earlier message to edit in place while a queued one is held, and sends the queued one after', async () => {
     const chat = await asked()
     await heldAfterAnswer(chat)
     chat.startEdit('u1')
-    expect([chat.editing, chat.changing, chat.text]).toEqual(['u1', true, 'second'])
+    expect([chat.editing, chat.holding, chat.text]).toEqual(['u1', chat.queue[0]!.id, 'my draft'])
     chat.cancelEdit()
     await settled()
     expect(sentWords()).toEqual(['first'])
-    chat.cancelChange()
+    chat.letQueuedGo()
     await waitFor(() => expect(sentWords()).toEqual(['first', 'second']))
   })
   test('sends what was queued while Ask again answered', async () => {
@@ -603,10 +565,12 @@ describe('the field while a message is changed', () => {
     chat.submit(around)
     chat.text = 'third'
     chat.submit(around)
-    chat.editQueued(chat.queue[1]!.id)
+    chat.holdQueued(chat.queue[1]!.id)
     answer()
     await waitFor(() => expect(sentWords()).toEqual(['old question', 'second']))
-    chat.cancelChange()
+    await settled()
+    expect(sentWords()).toEqual(['old question', 'second'])
+    chat.letQueuedGo()
     await waitFor(() => expect(sentWords()).toEqual(['old question', 'second', 'third']))
   })
   test('sends what was queued while the chat was compacted', async () => {
@@ -636,27 +600,13 @@ describe('the field while a message is changed', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(chat.trouble).toBeNull()
   })
-  test('sends a queued message taken after an earlier one as itself, not as the earlier one changed', async () => {
-    const chat = await asked()
-    edits.length = 0
-    await queuedBehind(chat)
-    chat.stop()
-    await waitFor(() => expect(chat.busy).toBe(false))
-    chat.text = 'my draft'
-    chat.startEdit('u1')
-    chat.editQueued(chat.queue[0]!.id)
-    chat.submit(around)
-    await waitFor(() => expect(sentWords()).toEqual(['first', 'second']))
-    expect(edits).toEqual([])
-    expect(chat.changing).toBe(false)
-  })
   test('stops the answer of a chat archived while it answers, and keeps its whole queue unsent, the message being changed too', async () => {
     const chat = await asked()
     const id = String(chat.thread?.id)
     await queuedBehind(chat)
     chat.text = 'third'
     chat.submit(around)
-    chat.editQueued(chat.queue[0]!.id)
+    chat.holdQueued(chat.queue[0]!.id)
     chat.archive(id)
     await waitFor(() => expect(chat.thread?.id).not.toBe(id))
     await waitFor(() => expect(chat.running).not.toContain(id))
@@ -664,6 +614,7 @@ describe('the field while a message is changed', () => {
     expect(sentWords()).toEqual(['first'])
     const queued = (chat as unknown as { queued: Record<string, { text: string }[]> }).queued
     expect(queued[id]?.map((one) => one.text)).toEqual(['second', 'third'])
+    expect(chat.holding).toBe(null)
   })
   test('keeps a queued message let go by another chat coming to the front in its own chat where it cannot be sent', async () => {
     const chat = await asked()
@@ -678,13 +629,12 @@ describe('the field while a message is changed', () => {
     const queued = (chat as unknown as { queued: Record<string, { text: string }[]> }).queued
     expect(queued[id]?.map((one) => one.text)).toEqual(['second'])
   })
-  test('puts a queued message being changed back, as changed, when a rewind takes the field', async () => {
+  test('keeps a held queued message unsent in its place when a rewind takes the field', async () => {
     const chat = await asked()
     await heldAfterAnswer(chat)
-    chat.text = 'second, changed'
     chat.release()
-    expect([chat.changing, chat.text]).toEqual([false, 'my draft'])
-    expect(chat.queue.map((one) => one.text)).toEqual(['second, changed'])
+    expect([chat.holding, chat.text]).toEqual([null, ''])
+    expect(chat.queue.map((one) => one.text)).toEqual(['second'])
     await settled()
     expect(sentWords()).toEqual(['first'])
   })

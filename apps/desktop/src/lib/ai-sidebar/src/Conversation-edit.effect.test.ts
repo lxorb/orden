@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const you = (id: string, text: string) => ({ id, role: 'you', at: 1, parts: [], draft: { text, attachments: [] } })
 const panel = vi.hoisted(() => ({
+  queue: [] as unknown[],
   turns: [] as unknown[],
   head: { id: 't' },
   thread: { id: 't', turns: [] as unknown[] },

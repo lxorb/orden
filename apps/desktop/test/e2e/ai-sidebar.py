@@ -191,9 +191,11 @@ def drive(browser: Browser, scheme: str) -> None:
     type_and_send(page, "Second of two")
     waited(page, "document.querySelectorAll('.ask .queued').length === 1", "the queued message")
     shot(page, f"{tag}03-queued")
-    waiting = page.locator(".ask .when").all_inner_texts()
-    if waiting != ["Sends when the current reply finishes"]:
+    waiting = page.locator(".ask .waiting .heading").all_inner_texts()
+    if [one.strip() for one in waiting] != ["Queued, sends after this reply"]:
         wrong(f"the queued message does not say it waits for the reply: {waiting}")
+    if not page.locator(".ask .talk .queued .bubble", has_text="Second of two").count():
+        wrong("the queued message is not shown as a bubble in the conversation")
     if not page.locator('.ask .queued [aria-label="Send into the running answer"]').count():
         wrong("a model that takes words mid-answer offers no way to send the queued one in now")
     Model.pause = 0.02

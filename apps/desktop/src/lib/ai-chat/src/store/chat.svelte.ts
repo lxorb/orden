@@ -367,7 +367,8 @@ class Chat implements Panel {
   }
   private show(thread: Thread): void {
     if (thread !== this.open) this.editing = null
-    const left = thread !== this.open && this.changing ? this.letGo() : null
+    const left = thread !== this.open && this.holding ? this.open : null
+    if (left) this.holding = null
     const before = this.open
     this.open = thread
     this.live.set(thread.id, thread)
@@ -611,15 +612,7 @@ class Chat implements Panel {
     this.say(text, chips, around)
   }
   editing = $state<string | null>(null)
-  private aside: { text: string; chips: Mention[] } | null = null
-  private requeue = $state.raw<{ one: Queued; at: number; thread: Thread } | null>(null)
   private owed = new Set<string>()
-  get changing(): boolean {
-    return this.requeue !== null
-  }
-  private setAside(): void {
-    this.aside ??= { text: this.text, chips: this.chips }
-  }
   startEdit(turn?: string): void {
     const thread = this.open
     if (!thread || this.answers(thread)) return
@@ -637,37 +630,13 @@ class Chat implements Panel {
     this.editing = null
     void editMessage(thread, turn, words, this)
   }
-  cancelChange(): void {
-    const thread = this.letGo()
-    if (thread) this.drain(thread)
-  }
-  private letGo(): Thread | null {
-    const held = this.requeue
-    const thread = held?.thread ?? this.open
-    this.taken()
-    this.putBack(held, false)
-    return thread
-  }
   release(): void {
     this.editing = null
-    this.putBack(this.requeue, true)
+    this.holding = null
     this.taken()
   }
   taken(): void {
-    this.requeue = null
-    this.text = this.aside?.text ?? ''
-    if (this.aside) this.chips = this.aside.chips
-    this.aside = null
-  }
-  private putBack(held: typeof this.requeue, changed: boolean): void {
-    if (!held) return
-    if (this.requeue === held) this.requeue = null
-    const words = this.text.trim()
-    const one = changed && (words || this.chips.length) ? { ...held.one, text: words, chips: this.chips } : held.one
-    const { thread } = held
-    const list = (this.queued[thread.id] ?? []).slice()
-    list.splice(Math.min(held.at, list.length), 0, one)
-    this.queued = { ...this.queued, [thread.id]: list }
+    this.text = ''
   }
   private drain(thread: Thread): void {
     if (!this.owed.has(thread.id) || this.running.includes(thread.id)) return
@@ -930,8 +899,8 @@ class Chat implements Panel {
   }
   private next(thread: Thread): void {
     const [first, ...rest] = this.queued[thread.id] ?? []
-    if (!first) {
-      if (this.requeue?.thread === thread) this.owed.add(thread.id)
+    if (!first || first.id === this.holding) {
+      if (first) this.owed.add(thread.id)
       return
     }
     this.queued = { ...this.queued, [thread.id]: rest }
@@ -1006,22 +975,25 @@ class Chat implements Panel {
   unqueue(id: string): void {
     this.queue.find((one) => one.id === id)?.settle?.({ stop: 'stopped', turn: null, usage: null })
     this.setQueue(this.queue.filter((one) => one.id !== id))
+    if (this.holding === id) this.letQueuedGo()
   }
-  editQueued(id: string): void {
+  holding = $state<string | null>(null)
+  holdQueued(id: string): void {
+    if (this.queue.some((one) => one.id === id)) this.holding = id
+  }
+  changeQueued(id: string, text: string): void {
+    const words = text.trim()
+    if (!words) {
+      this.unqueue(id)
+      return
+    }
+    this.setQueue(this.queue.map((one) => (one.id === id ? { ...one, text: words } : one)))
+    this.letQueuedGo()
+  }
+  letQueuedGo(): void {
+    this.holding = null
     const thread = this.open
-    if (!thread || !this.queue.some((each) => each.id === id)) return
-    this.putBack(this.requeue, true)
-    const at = this.queue.findIndex((each) => each.id === id)
-    const one = this.queue[at]
-    if (!one) return
-    this.unqueue(id)
-    this.setAside()
-    const back: Queued = { ...one }
-    delete back.settle
-    this.requeue = { one: back, at, thread }
-    this.text = one.text
-    this.chips = one.chips
-    this.focus()
+    if (thread) this.drain(thread)
   }
   steerQueued(id: string): void {
     const one = this.queue.find((each) => each.id === id)
@@ -1332,12 +1304,9 @@ class Chat implements Panel {
     if (archived && thread === this.open) this.newThread()
     await this.refreshHeads()
   }
-  private forgetEdit(id: string, kept = false): void {
+  private forgetEdit(id: string): void {
     this.owed.delete(id)
-    const held = this.requeue
-    if (held?.thread.id !== id) return
-    this.taken()
-    if (kept) this.putBack(held, false)
+    if (this.queued[id]?.some((one) => one.id === this.holding)) this.holding = null
   }
   async remove(id = this.open?.id): Promise<void> {
     if (!id) return
@@ -1374,7 +1343,7 @@ class Chat implements Panel {
     if (tell && how !== 'delete') sayStopped(id)
     if (how === 'stop') return
     this.unwait(id)
-    this.forgetEdit(id, how === 'archive')
+    this.forgetEdit(id)
     if (how === 'archive') return
     for (const one of this.queued[id] ?? []) one.settle?.({ stop: 'stopped', turn: null, usage: null })
     this.queued = without(this.queued, id)
