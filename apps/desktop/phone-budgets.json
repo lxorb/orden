@@ -12,9 +12,9 @@
     "backgroundRequests": { "most": 0, "target": 0 },
     "backgroundCpu": { "most": 0.5, "target": 1 },
     "backgroundWakeLocks": { "most": 0, "target": 0 },
-    "syncLost": { "most": 20, "target": 0 },
-    "syncDoubled": { "most": 2, "target": 0 },
-    "syncDiffering": { "most": 15, "target": 0 }
+    "syncLost": { "most": 0, "target": 0 },
+    "syncDoubled": { "most": 0, "target": 0 },
+    "syncDiffering": { "most": 0, "target": 0 }
   },
   "chat": {
     "apkBytes": { "most": 19750000, "target": 26214400 },

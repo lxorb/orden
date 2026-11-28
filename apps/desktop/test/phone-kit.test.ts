@@ -462,7 +462,7 @@ describe('the nightly gate that sync is exact (#2286)', () => {
     expect(said.heard).toEqual(['ok', 'cut', 'cut', 'ok', 'up'])
     expect(said.cuts).toBe(1)
   })
-  test('runs at night in the Notes drive after the main path, with a seed it prints, its target 0 not reached yet', () => {
+  test('runs at night in the Notes drive after the main path, with a seed it prints, and is judged by budgets of 0 (#2620)', () => {
     const drive = readFileSync(join(E2E, 'notes-phone.py'), 'utf8')
     expect(drive).toMatch(/ {8}PHONE\.background\(PHONE\.asked\)\n {8}exact\(worker\)\n {4}PHONE\.released\(\)/)
     expect(drive).toContain('EDITS = 200')
@@ -473,8 +473,7 @@ describe('the nightly gate that sync is exact (#2286)', () => {
       Record<string, { most?: number; target: number }>
     >
     for (const gate of ['syncLost', 'syncDoubled', 'syncDiffering']) {
-      expect(budgets.notes?.[gate]?.target, gate).toBe(0)
-      expect(budgets.notes?.[gate]?.most, gate).toBeGreaterThan(0)
+      expect(budgets.notes?.[gate], gate).toEqual({ most: 0, target: 0 })
       expect(drive, gate).toContain(`PHONE.gates["${gate}"]`)
     }
   })
