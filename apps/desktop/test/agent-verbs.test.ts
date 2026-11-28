@@ -1394,10 +1394,10 @@ describe('the notes, on the road', () => {
     expect(await call('create_note', { space: 'Home', path: 'Soup' })).toMatchObject({
       code: 'exists',
     })
-    expect(await call('write_note', { space: 'Home', path: 'Broth', content: '# Broth\n' })).toMatchObject({
+    expect(await call('write_note', { space: 'Home', path: 'Broth', content: '# Broth\n\nA good stock.\n' })).toMatchObject({
       result: { path: 'Broth.md', created: true },
     })
-    expect(files.get('/s/Home/Broth.md')).toBe('# Broth\n')
+    expect(files.get('/s/Home/Broth.md')).toBe('A good stock.\n')
   })
 })
 describe('a page into a note', () => {
@@ -2049,7 +2049,7 @@ describe('to-dos and bases', () => {
       expect(await call('add_row', { space: 'Home', base: 'Books.base', title: 'Emma' })).toMatchObject({
         result: { path: 'Books/Emma.md', created: true },
       })
-      expect(files.get('/s/Home/Books/Emma.md')).toBe('---\nstatus: new\n---\n# Emma\n\nAdded 2026-10-08 at 05:00\n')
+      expect(files.get('/s/Home/Books/Emma.md')).toBe('---\nstatus: new\n---\nAdded 2026-10-08 at 05:00\n')
       expect(await call('add_row', { space: 'Home', base: 'Books.base', view: 'Shelf', title: 'Emma' })).toMatchObject({
         result: { path: 'Books/Emma 2.md', created: true },
       })
@@ -2293,8 +2293,8 @@ describe('a panel thread works in its own space', () => {
     expect(await call('read_note', { path: 'Soup' }, fromHome())).toMatchObject({
       result: { space: 'home', text: expect.stringContaining('- [ ] Buy milk') },
     })
-    await call('write_note', { path: 'Broth', content: '# Broth\n' }, fromHome())
-    expect(files.get('/s/Home/Broth.md')).toBe('# Broth\n')
+    await call('write_note', { path: 'Broth', content: 'A good stock.\n' }, fromHome())
+    expect(files.get('/s/Home/Broth.md')).toBe('A good stock.\n')
     expect(files.has('/s/Work/Broth.md')).toBe(false)
     expect(await call('create_note', { path: 'Fresh' }, fromHome())).toMatchObject({
       result: { path: 'Fresh.md', created: true, space: 'home' },
@@ -2324,16 +2324,16 @@ describe('a panel thread works in its own space', () => {
     expect(keys).not.toContain('space')
   })
   test('a space it names still wins', async () => {
-    await call('write_note', { space: 'Work', path: 'Broth', content: '# Broth\n' }, fromHome())
-    expect(files.get('/s/Work/Broth.md')).toBe('# Broth\n')
+    await call('write_note', { space: 'Work', path: 'Broth', content: 'A good stock.\n' }, fromHome())
+    expect(files.get('/s/Work/Broth.md')).toBe('A good stock.\n')
   })
   test('a tab in front is still the tab’s own note', async () => {
     await call('write_note', { tab: 't1', content: '# Over\n' }, fromHome())
     expect(docs.writeNote.mock.calls.at(-1)?.[1]).toEqual({ path: 'Plan.md', space: 'work' })
   })
   test('a thread nobody knows, or no thread, is the space in front', async () => {
-    await call('write_note', { path: 'Broth', content: '# Broth\n' })
-    expect(files.get('/s/Work/Broth.md')).toBe('# Broth\n')
+    await call('write_note', { path: 'Broth', content: 'A good stock.\n' })
+    expect(files.get('/s/Work/Broth.md')).toBe('A good stock.\n')
   })
   describe('a tab of the space in front, named by its id', () => {
     const away = [

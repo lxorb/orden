@@ -25,7 +25,7 @@ export async function retitle(ws: Retitles, path: string, typed: string): Promis
   const steps = isFolderNote(path) ? renameSteps(path, wanted + extension) : [{ path, name: wanted + extension }]
   for (const step of steps) {
     const current = nameOf(step.path)
-    const note = step.path === path
+    const note = samePath(step.path, path)
     const typed = note ? wanted : step.name
     const fault = nameFault({ typed, extension: note ? extension : '', taken: ws.namesBeside(step.path), current })
     if (fault) return faultSaid(fault)

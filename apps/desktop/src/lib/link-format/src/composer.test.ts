@@ -123,12 +123,18 @@ describe('extracting a selection', () => {
     expect(cut?.kept).toBe('para one\n\n[[para two]]\n\npara three')
   })
   test('words the name could not keep are shown by the link', () => {
-    const doc = 'see Why it works: the whole of it here'
+    const doc = 'see Why it works/the whole of it here'
     const from = doc.indexOf('Why')
     const to = doc.indexOf(' here')
     const carved = extracted(doc, from, to, 'Untitled')
     expect(carved?.name).toBe('Why it works the whole of it')
-    expect(carved?.kept).toBe('see [[Why it works the whole of it|Why it works: the whole of it]] here')
+    expect(carved?.kept).toBe('see [[Why it works the whole of it|Why it works/the whole of it]] here')
+  })
+  test('words the name keeps, a colon too, make a link that needs nothing more to show', () => {
+    const doc = 'see Why it works: the whole of it here'
+    const carved = extracted(doc, doc.indexOf('Why'), doc.indexOf(' here'), 'Untitled')
+    expect(carved?.name).toBe('Why it works: the whole of it')
+    expect(carved?.kept).toBe('see [[Why it works: the whole of it]] here')
   })
   test('a long selection leaves a link showing the note name alone', () => {
     const long = `x${'word '.repeat(20)}y`

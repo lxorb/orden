@@ -32,7 +32,7 @@ import {
 import { linkClicks, type LinkPress, linkOpener } from './links'
 import { tagClicks, tagOpener, type TagOpener } from './tag-press'
 import { coverMover, keptCoverExtension } from './live-preview/kept-cover'
-import { noteTitle, type TitleMount } from './note-title'
+import { noteTitle, type TitleMount, upIntoTitle } from './note-title'
 import { trustedMarkup } from './markup'
 import { wikilinks } from './wikilink'
 import { blockNamer } from './wikilink/block-namer'
@@ -161,7 +161,7 @@ export function editorState(options: StateOptions): EditorState {
       ...(options.place ? [aiPlace.of(options.place)] : []),
       keptCoverExtension(options.cover),
       ...(options.moveCover ? [coverMover.of(options.moveCover)] : []),
-      ...(options.title ? [noteTitle(options.title)] : []),
+      ...(options.title ? [noteTitle(options.title), keymap.of([{ key: 'ArrowUp', run: upIntoTitle }])] : []),
       ...(openNote ? [noteOpener.of(openNote)] : []),
       tagClicks,
       ...(options.openTag ? [tagOpener.of(options.openTag)] : []),

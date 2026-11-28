@@ -1,5 +1,5 @@
 import { type EditorState, type Extension, Facet, StateField } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
+import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { OrdenWidget } from './live-preview/widget'
 
@@ -53,7 +53,7 @@ export function intoText(view: EditorView): void {
   view.focus()
   view.dispatch({ selection: { anchor: Math.min(anchor, view.state.doc.length) }, scrollIntoView: true })
 }
-function upIntoTitle(view: EditorView): boolean {
+export function upIntoTitle(view: EditorView): boolean {
   const { main } = view.state.selection
   if (!main.empty || view.state.doc.lineAt(main.head).number !== 1) return false
   const here = view.coordsAtPos(main.head)
@@ -61,8 +61,4 @@ function upIntoTitle(view: EditorView): boolean {
   if (here && top && here.top - top.top > 2) return false
   return focusTitle(view)
 }
-export const noteTitle = (mount: TitleMount): Extension => [
-  titleMount.of(mount),
-  heads,
-  keymap.of([{ key: 'ArrowUp', run: upIntoTitle }]),
-]
+export const noteTitle = (mount: TitleMount): Extension => [titleMount.of(mount), heads]

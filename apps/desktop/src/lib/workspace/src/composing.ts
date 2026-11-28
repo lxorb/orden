@@ -105,8 +105,9 @@ async function carve(
     file = await ws.freeNameOnDisk(folder, `${wanted.name} ${other}.md`)
   }
   const created = joinPath(folder, file)
-  const named = cut(file.replace(/\.md$/, '')) ?? wanted
-  const carved = { ...named, taken: bodyFor(file.replace(/\.md$/, ''), named.taken) }
+  const stem = file.replace(/\.md$/, '')
+  const named = cut(stem) ?? wanted
+  const carved = { ...named, taken: bodyFor(stem, named.taken) }
   await writeFile(created, carved.taken)
   keptLike(ws, path, created)
   await invoke('snapshot_note', { path, content: before }).catch(() => undefined)
