@@ -56,13 +56,14 @@ function plain(
   }
 }
 export function settingRows(
-  panes: readonly { id: SettingsSectionId; label: string }[],
+  panes: readonly { id: SettingsSectionId; label: string; title?: string }[],
   generated: readonly Pane[],
   places: readonly Place[],
   settingsWord: string,
 ): PaletteSetting[] {
-  const nameOf = (id: SettingsSectionId) => panes.find((one) => one.id === id)?.label ?? ''
-  const rows = panes.map((one) => plain(one.id, one.label, settingsWord, [], false))
+  const named = panes.map((one) => ({ id: one.id, name: one.title ?? one.label }))
+  const nameOf = (id: SettingsSectionId) => named.find((one) => one.id === id)?.name ?? ''
+  const rows = named.map((one) => plain(one.id, one.name, settingsWord, [], false))
   for (const pane of generated) {
     for (const group of pane.groups) {
       for (const field of group.fields) {

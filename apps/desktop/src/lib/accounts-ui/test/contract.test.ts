@@ -20,10 +20,10 @@ describe('the module stands on its own', () => {
   })
 })
 describe('the members of a space', () => {
-  test('are a card of their own first in the space section of Settings, hidden while signed out', () => {
-    const part = settingsPartsIn('space').find((one) => one.title === 'Members')
+  test('are the Members page of Settings, in a card, hidden while signed out (#2617)', () => {
+    const [part, ...more] = settingsPartsIn('members')
+    expect(more).toEqual([])
     expect(part?.card).toBe(true)
-    expect(part?.order).toBe(1)
     expect(part?.shown()).toBe(false)
     expect(part?.places?.()[0]?.text).toContain('Admin')
   })

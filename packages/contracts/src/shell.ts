@@ -71,6 +71,7 @@ export interface CommandExtension {
 export type SettingsSectionId =
   | 'general'
   | 'space'
+  | 'members'
   | 'editor'
   | 'kinds'
   | 'shortcuts'

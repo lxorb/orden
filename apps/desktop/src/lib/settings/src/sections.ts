@@ -1,4 +1,4 @@
-import type { SettingsSectionId } from '@orden/contracts'
+import { type SettingsSectionId, settingsPartsIn } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { hiddenKinds } from '../../gates/src/api'
 import { modes } from '../../modes/src/api'
@@ -8,10 +8,13 @@ import { viewport } from '../../ui-kit/src/api'
 export interface Item {
   id: SettingsSectionId
   label: string
+  title?: string
 }
 export const ICONS: Record<string, string> = {
   general:
     'M2 4h2.4M7.6 4H14M2 8h4.4M9.6 8H14M2 12h6.4M11.6 12H14M4.4 4a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M6.4 8a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M8.4 12a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0',
+  members:
+    'M6 7.6a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6zM1.8 13.5a4.2 4.2 0 0 1 8.4 0M10.6 3.2a2.3 2.3 0 0 1 0 4.3M12 9.6a4.2 4.2 0 0 1 2.2 3.9',
   space: 'M3 2.5h10a.5.5 0 0 1 .5.5v10a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5zM5 6h6M5 9h4',
   editor: 'M2 12.6l1.6-.4 8-8a1.4 1.4 0 0 0-2-2l-8 8zM2 14.2h12',
   kinds: 'M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM11.25 9v4.5M9 11.25h4.5',
@@ -37,12 +40,20 @@ function terminals(): boolean {
   const local = isDesktop && (hiddenKinds.offers('terminal') || hiddenKinds.offers('remote'))
   return local || (account.user !== null && hiddenKinds.offers('online'))
 }
-export const GROUP_NAMES = ['App', 'Account', 'Data']
+const members = () => settingsPartsIn('members').some((part) => part.shown())
+export const GROUP_NAMES = ['Account', 'Space', 'App', 'Data']
 export function sectionGroups(): Item[][] {
   return [
     [
+      { id: 'account', label: 'Account' },
+      ...(account.user ? [{ id: 'sync' as SettingsSectionId, label: 'Sync' }] : []),
+    ],
+    [
+      { id: 'space', label: 'General', title: 'Space' },
+      ...(members() ? [{ id: 'members' as SettingsSectionId, label: 'Members' }] : []),
+    ],
+    [
       { id: 'general', label: 'General' },
-      { id: 'space', label: 'Space' },
       { id: 'editor', label: 'Editor' },
       { id: 'kinds', label: 'Note types' },
       { id: 'shortcuts', label: 'Shortcuts' },
@@ -52,10 +63,6 @@ export function sectionGroups(): Item[][] {
       ...(__AI__ ? [{ id: 'ai' as SettingsSectionId, label: 'AI' }] : []),
       ...(terminals() ? [{ id: 'terminal' as SettingsSectionId, label: 'Terminal' }] : []),
       { id: 'experimental', label: 'Experimental' },
-    ],
-    [
-      { id: 'account', label: 'Account' },
-      ...(account.user ? [{ id: 'sync' as SettingsSectionId, label: 'Sync' }] : []),
     ],
     [
       { id: 'trash', label: 'Recently deleted' },

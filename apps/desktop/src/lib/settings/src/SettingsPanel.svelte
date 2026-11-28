@@ -63,7 +63,10 @@
   const LIT = 1400
   const GROUPS = $derived(sectionGroups())
   const SECTIONS = $derived(GROUPS.flat())
-  const titleOf = (id: SettingsSectionId) => SECTIONS.find((one) => one.id === id)?.label ?? ''
+  const titleOf = (id: SettingsSectionId) => {
+    const one = SECTIONS.find((item) => item.id === id)
+    return one?.title ?? one?.label ?? ''
+  }
   const spaceName = $derived(rootedAt(workspace.spaces, settings.space ?? workspace.activeSpace?.root ?? null)?.name)
   const headOf = (id: SettingsSectionId) => (id === 'space' && spaceName ? spaceName : titleOf(id))
   const SIDE_BY_SIDE = 560
@@ -772,6 +775,13 @@
     {#await import('./SpacePane.svelte') then pane}
       <pane.default />
     {/await}
+    {#if account.user}
+      {#await import('./GoBack.svelte') then pane}
+        <pane.default />
+      {/await}
+    {/if}
+  {:else if settings.section === 'members'}
+    {@render parts('members')}
   {:else if settings.section === 'trash'}
     <RecentlyDeleted />
   {:else if settings.section === 'import'}

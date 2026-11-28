@@ -23,7 +23,7 @@ export function places(): Place[] {
       text: ['Keep both copies', 'Let the newest win', 'Ask me each time'],
     },
     { section: 'sync', label: 'What synced', text: [] },
-    { section: 'sync', label: 'Go back', text: ['This space, as it was'] },
+    { section: 'space', label: 'Go back', text: ['This space, as it was'] },
     ...[{ section: 'space' as const, label: 'Agent instructions', text: ['AGENTS.md'] }],
     { section: 'appearance', label: 'Themes', text: ['Browse', 'Install'] },
     { section: 'shortcuts', label: 'Vim keys', text: ['vim'] },

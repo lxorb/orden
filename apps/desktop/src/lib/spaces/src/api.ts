@@ -31,7 +31,6 @@ const generalPlaces = (): readonly SettingPlace[] => [
 ]
 registerSettingsPart({
   section: 'space',
-  title: 'General',
   card: true,
   order: 0,
   shown: () => settingsSpace(settingsWindow().space) !== null,

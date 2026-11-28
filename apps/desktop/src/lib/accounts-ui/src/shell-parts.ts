@@ -4,10 +4,8 @@ import { partView } from '../../ui-kit/src/api'
 
 export const membersRoot = (): string | null => settingsWindow().space ?? workspaceView().activeRoot
 registerSettingsPart({
-  section: 'space',
-  title: 'Members',
+  section: 'members',
   card: true,
-  order: 1,
   shown: () => {
     const root = membersRoot()
     return account.signedIn && root !== null && !!syncStore()?.remoteIdFor(root)
