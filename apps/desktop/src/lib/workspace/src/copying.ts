@@ -2,16 +2,7 @@ import type { PickedFile, Entry } from '@orden/contracts'
 import { isPdfTarget } from '@orden/markdown/links'
 import { copiesInto, folderNote, isFolderNote } from '../../tree/src/api'
 import { links, readsWords } from '../../link-index/src/api'
-import {
-  copyName,
-  isMarkdownPath,
-  nameOf,
-  invoke,
-  joinPath,
-  parent,
-  samePath,
-  writeInTurn,
-} from '../../platform/src/api'
+import { copyName, isMarkdownPath, nameOf, invoke, joinPath, parent, samePath } from '../../platform/src/api'
 import type { Protection } from '../../protect/src/api'
 import type { ItemMetaStore } from '../../space-kept/src/api'
 import type { Copied, FileActions } from '../../file-undo/src/api'
@@ -114,7 +105,7 @@ async function notesCopied(entry: Entry, path: string) {
     if (text === null) continue
     const kept = (numbered ? withoutIds(at, text) : null) ?? text
     const words = links.rebased(kept, note.path, at, entry.is_dir ? entry.path : undefined) ?? kept
-    if (words !== text) await writeInTurn(at, words).catch(() => undefined)
+    if (words !== text) await invoke('write_note', { path: at, content: words }).catch(() => undefined)
   }
 }
 function partsOf(file: PickedFile): string[] {
