@@ -11,7 +11,7 @@
 </script>
 
 {#if told.words && told.chat === chat && Toast}
-  <div class="told" data-chat-told>
+  <div class="told" data-chat-told data-covers>
     <Toast
       words={told.words}
       at="center"
