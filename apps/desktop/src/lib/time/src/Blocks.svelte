@@ -401,7 +401,7 @@
     content: '';
     position: absolute;
     inset: calc((var(--touch-target) - 36px) / 2) 0;
-    z-index: -1;
+    z-index: var(--z-under);
     border-radius: 14px;
     background: color-mix(in srgb, var(--tint) 18%, transparent);
   }
