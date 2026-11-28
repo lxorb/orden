@@ -19,9 +19,9 @@ function unbase64(text: string): Uint8Array<ArrayBuffer> {
 function derive(password: string, salt: Uint8Array<ArrayBuffer>, cost: Cost) {
   return scryptOffThread(encoder.encode(password.normalize('NFC')), salt, cost, LENGTH)
 }
-export async function hashPassword(password: string): Promise<Hashed> {
+export async function hashPassword(password: string, cost: Cost = COST): Promise<Hashed> {
   const salt = crypto.getRandomValues(new Uint8Array(16))
-  return { ...COST, salt: base64(salt), hash: base64(await derive(password, salt, COST)) }
+  return { ...cost, salt: base64(salt), hash: base64(await derive(password, salt, cost)) }
 }
 export async function matches(password: string, kept: Hashed): Promise<boolean> {
   const wanted = unbase64(kept.hash)

@@ -1,6 +1,11 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+vi.mock('../../../protect/src/password', async (original) => {
+  const real = await original<typeof import('../../../protect/src/password')>()
+  return { ...real, hashPassword: (words: string) => real.hashPassword(words, { n: 16, r: 1, p: 1 }) }
+})
+
 const { workspace } = await import('../../../workspace/src/api')
 const { unlocks } = await import('../../../protect/src/unlocked.svelte')
 const lockedAt = (path: string) => workspace.protection.locked(path)
