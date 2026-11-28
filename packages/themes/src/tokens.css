@@ -258,7 +258,7 @@
   --monospace: var(--font-mono);
   --side-bar-bg-color: var(--surface);
   --control-text-color: var(--muted-strong);
-  --item-hover-bg-color: var(--surface-2);
+  --item-hover-bg-color: color-mix(in srgb, var(--text) 8%, transparent);
   --item-hover-text-color: var(--text-strong);
   --active-file-bg-color: color-mix(in srgb, var(--accent) 16%, transparent);
   --active-file-text-color: var(--text-strong);

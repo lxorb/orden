@@ -504,7 +504,6 @@
       return
     }
     if (pick(event, entry)) return
-    if (entry.is_dir && !workspace.isExpanded(entry.path)) workspace.toggleFolder(entry.path)
     void workspace.openRow(entry.path, { preview: true })
   }
   $effect(() => {

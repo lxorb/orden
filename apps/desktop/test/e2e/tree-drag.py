@@ -56,13 +56,17 @@ def drive(browser: Browser) -> None:
     shot(page, "folded")
     row(page, parent).click()
     page.wait_for_timeout(500)
+    if child in page.evaluate(ROWS):
+        wrong(f"a click on the row {parent} unfolded it; only its chevron should (#2613)")
+    row(page, parent).locator(".twist").click()
+    page.wait_for_timeout(500)
     shown = page.evaluate(ROWS)
-    say(f"after a click on {parent}: {shown}")
+    say(f"after a click on the chevron of {parent}: {shown}")
     shot(page, "opened-with-subnotes")
     if child not in shown:
-        wrong(f"a click on {parent} did not show its subnote {child}: {shown}")
+        wrong(f"a click on the chevron of {parent} did not show its subnote {child}: {shown}")
     row(page, parent).click()
     page.wait_for_timeout(500)
     if child not in page.evaluate(ROWS):
-        wrong(f"a second click on {parent} hid its subnotes")
+        wrong(f"a click on the row {parent} hid its subnotes")
 raise SystemExit(DRIVE.run(drive))
