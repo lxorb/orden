@@ -219,6 +219,7 @@
   }
   .editing :global([data-todo-editor] button),
   .editing :global([data-todo-editor] select),
+  .editing :global([data-todo-editor] textarea),
   .editing :global([data-todo-editor] input:not([type='checkbox'])) {
     min-height: var(--touch-target);
   }

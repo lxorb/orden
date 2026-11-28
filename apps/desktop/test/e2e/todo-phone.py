@@ -1,0 +1,348 @@
+import json
+import re
+import sys
+import time
+import harness
+import phone_kit
+from phone_kit import adb
+
+EMAIL = "wren@example.com"
+ROWS = 1000
+TODOS = "window.ordenTodos"
+FIRST = "[data-sign-in]"
+MAIL = f"{FIRST} input[type=email]"
+DIGIT = f"{FIRST} .digits input"
+FIELD = "[data-todos-quick-sheet] [data-todos-add]"
+HOLD = "(async () => { window.ordenTodos = await window.ordenApp.todos(); return true })()"
+KEPT = (
+    "JSON.stringify([document.querySelector('[data-todo-app]')?.dataset.todoApp ?? null,"
+    " document.querySelector('[data-todos-phone]')?.dataset.todosPhone ?? null,"
+    " !!document.querySelector('[data-todos-sheet]')])"
+)
+LONG = f"""(async () => {{
+  for (let at = 0; at < {ROWS}; at++) await {TODOS}.add({{ title: `Row ${{at}} of the long list`, labels: ['long'] }})
+  return {TODOS}.todos.length
+}})()"""
+DAY = """((ahead) => { const at = new Date(); at.setDate(at.getDate() + ahead);
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` })"""
+RECEIVER = "so.orden.Orden.ReminderReceiver"
+TILE = "so.orden.Orden.AddTodoTile"
+PHONE = phone_kit.Phone(__file__, "todo", ready="!!window.ordenApp && !!window.ordenApp.todos")
+say, wrong = PHONE.say, PHONE.wrong
+SEEDED: dict[str, str] = {}
+def kept() -> str:
+    return str(PHONE.page.evaluate(KEPT))
+def typed(words: str, into: str, what: str) -> None:
+    page = PHONE.page
+    page.evaluate("document.activeElement?.blur()")
+    phone_kit.keys_gone(8)
+    page.press(into)
+    if phone_kit.keys_come(15) is None:
+        raise SystemExit(f"{what}: the keyboard never came up")
+    adb("shell", "input", "text", words.replace(" ", "%s"))
+    page.wait_for(f"document.querySelector({json.dumps(into)})?.value === {json.dumps(words)}", what, 30)
+def held(title: str) -> str:
+    return f"{TODOS}.todos.find((one) => one.title === {json.dumps(title)})"
+def asks_code(worker: harness.Worker) -> str:
+    page = PHONE.page
+    already = len(worker.written())
+    typed(EMAIL, MAIL, "the email address typed on the first screen")
+    PHONE.above_keys("2-email", MAIL, [])
+    adb("shell", "input", "keyevent", "66")
+    code = worker.waits_for_mail(EMAIL, r"(\d{6}) is your Orden code", "the sign-in code", already).group(1)
+    page.wait_for(f"!!document.querySelector({json.dumps(DIGIT)})", "the code boxes")
+    time.sleep(1)
+    page.evaluate("document.activeElement?.blur()")
+    phone_kit.keys_gone(8)
+    page.press(DIGIT)
+    if phone_kit.keys_come(15) is None:
+        raise SystemExit("the keyboard never came up over the code boxes")
+    PHONE.above_keys("3-code", DIGIT, [])
+    return code
+def signs_in(worker: harness.Worker) -> None:
+    page = PHONE.page
+    page.wait_for(f"!!window.ordenApp && !!document.querySelector({json.dumps(MAIL)})", "the first screen", 120)
+    say(f"the web view: {page.evaluate('navigator.userAgent')}")
+    time.sleep(2)
+    PHONE.shot("1-first")
+    if page.evaluate(f"document.querySelector({json.dumps(FIRST)}).getAttribute('aria-label')") != "Orden Todo":
+        wrong("the first screen does not say which app it is")
+    carried = page.evaluate("['workspace', 'terminals', 'chats', 'search', 'time'].filter((one) => one in window.ordenApp)")
+    if carried:
+        wrong(f"this is not the Orden Todo build: it carries {carried}")
+    PHONE.look("first screen")
+    code = asks_code(worker)
+    adb("shell", "input", "text", code)
+    page.wait_for("!!document.querySelector('[data-todo-app=list] [data-todos-phone]')", "the list after six digits", 90)
+    page.evaluate(HOLD)
+    page.wait_for("window.ordenApp.account.syncable", "the account settled")
+def adds(words: str, title: str) -> None:
+    page = PHONE.page
+    page.press("[data-todos-quick]")
+    page.wait_for(f"!!document.querySelector({json.dumps(FIELD)})", "the quick add sheet")
+    time.sleep(1)
+    typed(words, FIELD, f"{words!r} typed into quick add")
+    PHONE.above_keys(f"add-{title.split()[0].lower()}", FIELD, ["[data-todos-add-go]"])
+    adb("shell", "input", "keyevent", "66")
+    page.wait_for(f"!!{held(title)}", f"{title!r} added from quick add")
+    page.wait_for("!document.querySelector('[data-todos-quick-sheet]')", "quick add closing once the todo is added")
+    PHONE.keys_down(f"after adding {title}")
+def lists() -> None:
+    page = PHONE.page
+    page.wait_for("!!document.querySelector('[data-todos-empty]')", "the empty list")
+    time.sleep(1)
+    PHONE.shot("4-empty")
+    PHONE.look("empty list")
+    adds("Buy milk", "Buy milk")
+    if page.evaluate(f"{held('Buy milk')}.deadline") != page.evaluate(f"{DAY}(0)"):
+        wrong("a todo added on Today with no day is not due today")
+    adds("Call the dentist tomorrow", "Call the dentist")
+    if page.evaluate(f"{held('Call the dentist')}.start") != page.evaluate(f"{DAY}(1)"):
+        wrong("tomorrow written in words was not read as the start day")
+    milk = page.evaluate(f"{held('Buy milk')}.id")
+    page.press(f'[data-todo="{milk}"] input[aria-label="Done"]')
+    page.wait_for(f"{TODOS}.todo({json.dumps(milk)}).done", "a tap on the box ticking the todo")
+    page.press("[data-undo-run]")
+    page.wait_for(f"!{TODOS}.todo({json.dumps(milk)}).done", "Undo unticking it")
+    page.press("[data-todos-view=upcoming]")
+    page.wait_for("!!document.querySelector('[data-todos-phone=upcoming] [data-todo]')", "Upcoming with tomorrow's todo")
+    time.sleep(1)
+    PHONE.shot("5-upcoming")
+    PHONE.look("upcoming")
+    PHONE.back()
+    page.wait_for("!!document.querySelector('[data-todos-phone=today]')", "Back from Upcoming going to Today")
+    page.press(f'[data-todo="{milk}"] .body')
+    page.wait_for("!!document.querySelector('[data-todos-sheet] [data-todo-editor]')", "the todo sheet")
+    time.sleep(1)
+    PHONE.shot("6-sheet")
+    PHONE.look("todo sheet")
+    page.evaluate("document.activeElement?.blur()")
+    phone_kit.keys_gone(8)
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-todos-sheet]')", "Back closing the todo sheet")
+    if page.evaluate("document.querySelector('[data-todo-app]')?.dataset.todoApp") != "list":
+        wrong("Back from the todo sheet left the list")
+def reaches() -> None:
+    until = time.monotonic() + 90
+    titles: list[str] = []
+    while time.monotonic() < until and "Call the dentist" not in titles:
+        time.sleep(3)
+        said = harness.request("/v2/inbox?since=0", SEEDED["token"])
+        titles = [str(one.get("fields", {}).get("title")) for one in said.get("items", [])]
+    say(f"the server's todos: {sorted(set(titles))}")
+    if "Call the dentist" not in titles or "Buy milk" not in titles:
+        wrong("the todos added on the phone never reached the server")
+def front() -> None:
+    adb("shell", "am", "start", "-W", "-n", f"{PHONE.package}/{phone_kit.ACTIVITY}")
+    time.sleep(2)
+def tile() -> None:
+    page = PHONE.page
+    component = f"{PHONE.package}/{TILE}"
+    adb("shell", "cmd", "statusbar", "add-tile", component, check=False)
+    time.sleep(3)
+    adb("shell", "cmd", "statusbar", "click-tile", component, check=False)
+    try:
+        page.wait_for("!!document.querySelector('[data-todos-quick-sheet]')", "the Add todo tile opening quick add", 30)
+    except SystemExit as gave:
+        wrong(str(gave))
+        adb("shell", "cmd", "statusbar", "collapse")
+        front()
+        return
+    adb("shell", "cmd", "statusbar", "collapse")
+    time.sleep(1)
+    PHONE.shot("7-tile")
+    PHONE.keys_down("after the tile")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-todos-quick-sheet]')", "Back closing quick add")
+def shares() -> None:
+    page = PHONE.page
+    words = "Read the article on alpine huts"
+    adb(
+        "shell",
+        "am",
+        "start",
+        "-W",
+        "-a",
+        "android.intent.action.SEND",
+        "-t",
+        "text/plain",
+        "--es",
+        "android.intent.extra.TEXT",
+        f"'{words}'",
+        "-n",
+        f"{PHONE.package}/{phone_kit.ACTIVITY}",
+    )
+    try:
+        page.wait_for(
+            f"document.querySelector({json.dumps(FIELD)})?.value === {json.dumps(words)}",
+            "text shared into Orden Todo filling quick add",
+            30,
+        )
+    except SystemExit as gave:
+        wrong(str(gave))
+        return
+    PHONE.shot("8-shared")
+    page.press("[data-todos-add-go]")
+    page.wait_for(f"!!{held(words)}", "the shared text added as a todo")
+    PHONE.keys_down("after adding the shared text")
+def alarms() -> list[str]:
+    said = adb("shell", "dumpsys", "alarm", check=False)
+    ours = re.compile(rf"Alarm\{{[^}}]*\b{re.escape(PHONE.package)}\b")
+    return [one.strip() for one in said.splitlines() if ours.search(one)]
+def reminders() -> None:
+    page = PHONE.page
+    page.evaluate(f"{TODOS}.update({held('Call the dentist')}.id, {{ deadline: {DAY}(2) }})")
+    until = time.monotonic() + 30
+    while time.monotonic() < until and not alarms():
+        time.sleep(2)
+    first = alarms()
+    (PHONE.shots / "alarms-1.txt").write_text("\n".join(first), encoding="utf-8")
+    if not first:
+        wrong("a todo due in two days set no reminder on the phone")
+        return
+    say(f"reminders set on the phone: {len(first)}")
+    adb("shell", "am", "force-stop", PHONE.package)
+    time.sleep(2)
+    adb(
+        "shell",
+        "am",
+        "broadcast",
+        "-a",
+        "android.intent.action.BOOT_COMPLETED",
+        "-f",
+        "32",
+        "-n",
+        f"{PHONE.package}/{RECEIVER}",
+        check=False,
+    )
+    until = time.monotonic() + 20
+    while time.monotonic() < until and not alarms():
+        time.sleep(2)
+    if not alarms():
+        wrong("the reminders were not set again after the phone started")
+    PHONE.again()
+    page = PHONE.page
+    page.evaluate(HOLD)
+    page.wait_for(f"!!{held('Call the dentist')}", "the todos after the app started again")
+def widget() -> None:
+    told = ""
+    for _ in range(10):
+        told = adb("shell", "run-as", PHONE.package, "cat", "shared_prefs/orden.widgets.xml", check=False)
+        if "Buy milk" in told:
+            break
+        time.sleep(2)
+    (PHONE.shots / "widget.xml").write_text(told, encoding="utf-8")
+    if "Buy milk" not in told:
+        wrong("the Todos widget was not told what is due today")
+def screens() -> None:
+    page = PHONE.page
+    page.press("[data-todos-sorting]")
+    page.wait_for("!!document.querySelector('[data-todo-sorting-sheet]')", "the sort and filter sheet")
+    time.sleep(1)
+    PHONE.shot("9-sort")
+    PHONE.look("sort and filter")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-todo-sorting-sheet]')", "Back closing the sort sheet")
+    page.press("[data-tab=board]")
+    page.wait_for("!!document.querySelector('[data-todo-app=board]')", "the board")
+    time.sleep(1)
+    PHONE.shot("10-board")
+    PHONE.back()
+    page.wait_for("!!document.querySelector('[data-todo-app=list]')", "Back from the board going to the list")
+    page.press("[data-tab=settings]")
+    page.wait_for("!!document.querySelector('[data-todo-settings]')", "Settings")
+    time.sleep(1)
+    PHONE.shot("11-settings")
+    PHONE.look("settings")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-todo-settings]')", "Back closing Settings")
+def both_lights() -> None:
+    page = PHONE.page
+    PHONE.night(True)
+    try:
+        time.sleep(1)
+        if not PHONE.look("today")["dark"]:
+            wrong("the page does not hear that the phone went dark")
+        PHONE.shot("12-dark-today")
+        page.press("[data-todos-phone] [data-todo] .body")
+        page.wait_for("!!document.querySelector('[data-todos-sheet] [data-todo-editor]')", "the todo sheet")
+        page.evaluate("document.activeElement?.blur()")
+        phone_kit.keys_gone(8)
+        time.sleep(1)
+        PHONE.look("todo sheet")
+        PHONE.shot("13-dark-sheet")
+        PHONE.back()
+        page.wait_for("!document.querySelector('[data-todos-sheet]')", "Back closing the todo sheet")
+    finally:
+        PHONE.night(False)
+def long_list() -> None:
+    page = PHONE.page
+    say(f"the account holds {page.evaluate(LONG)} todos")
+    page.press("[data-todos-view=all]")
+    page.wait_for("document.querySelectorAll('[data-todos-phone=all] [data-todo]').length > 100", "All, full of todos", 60)
+    time.sleep(2)
+    PHONE.shot("14-long-list")
+    PHONE.flung("a list of a thousand todos")
+    page.press("[data-todos-view=today]")
+    page.wait_for("!!document.querySelector('[data-todos-phone=today]')", "Today")
+def opens_and_closes() -> None:
+    page = PHONE.page
+    page.press("[data-todos-phone] [data-todo] .body")
+    page.wait_for("!!document.querySelector('[data-todos-sheet] [data-todo-editor]')", "the todo sheet")
+    page.evaluate("document.activeElement?.blur()")
+    phone_kit.keys_gone(8)
+    for _ in range(3):
+        PHONE.back()
+        try:
+            page.wait_for("!document.querySelector('[data-todos-sheet]')", "Back closing the todo sheet", 6)
+            return
+        except SystemExit:
+            continue
+    raise SystemExit("three presses of Back did not close the todo sheet")
+def today() -> None:
+    page = PHONE.page
+    page.wait_for("!!window.ordenApp && !!document.querySelector('[data-todo-app]')", "the app", 120)
+    page.evaluate(HOLD)
+    page.wait_for(f"!!{held('Buy milk')}", "the todos")
+    if page.evaluate("document.querySelector('[data-todo-app]').dataset.todoApp") != "list":
+        page.press("[data-tab=list]")
+    page.press("[data-todos-view=today]")
+    page.wait_for("!!document.querySelector('[data-todos-phone=today]')", "Today")
+    time.sleep(1)
+def seed(worker: harness.Worker) -> None:
+    SEEDED["token"] = worker.account(EMAIL)
+def steps(worker: harness.Worker) -> None:
+    adb("shell", "appops", "set", PHONE.package, "SCHEDULE_EXACT_ALARM", "allow", check=False)
+    signs_in(worker)
+    lists()
+    reaches()
+    tile()
+    shares()
+    widget()
+    reminders()
+    today()
+    screens()
+    both_lights()
+    PHONE.outlives_its_page()
+    today()
+    PHONE.steps_out(kept)
+    long_list()
+    PHONE.starts()
+    today()
+    PHONE.shaped("today", kept, today)
+    if phone_kit.NIGHT:
+        adb("shell", "am", "force-stop", PHONE.package)
+        PHONE.again()
+        today()
+        PHONE.memory(opens_and_closes)
+        PHONE.background(PHONE.asked)
+    PHONE.released()
+def main() -> int:
+    return PHONE.run(
+        steps,
+        seed,
+        "Orden Todo on a phone: signed in, todos added, ticked and opened, quick add from the tile and the share"
+        " sheet, reminders that come back after a restart, every screen held to the gates",
+    )
+if __name__ == "__main__":
+    sys.exit(main())
