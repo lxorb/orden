@@ -554,7 +554,7 @@
               aria-label="More"
               onclick={showBehind}
             >
-              <svg class="dots" viewBox="0 0 13 13"><path d={MORE_MARK} /></svg>
+              <svg viewBox="0 0 13 13"><path d={MORE_MARK} /></svg>
             </button>
           {/if}
         </div>
@@ -857,10 +857,6 @@
     min-height: 0;
     border-inline-end: 1px solid var(--chrome-seam);
     background: var(--side-ground, var(--side-bar-bg-color));
-  }
-  aside :global(svg:not(.dots) :is(path, rect, circle, ellipse, line, polyline, polygon)) {
-    vector-effect: non-scaling-stroke;
-    stroke-width: var(--icon-stroke);
   }
   aside.right {
     border-inline-end: 0;
