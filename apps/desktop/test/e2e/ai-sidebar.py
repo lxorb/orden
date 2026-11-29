@@ -396,10 +396,15 @@ def flow(browser: Browser) -> None:
     page.keyboard.press("Shift+Tab")
     if page.locator(".ask .controls .mode").text_content().strip() != "Auto":
         wrong("Shift+Tab did not reach Auto")
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Shift+Tab")
+    if page.locator(".ask .controls .mode").text_content().strip() != "Approve":
+        wrong("Shift+Tab did not come round to Approve, the mode whose changes wait for Keep")
     Model.words = [f"done{one} " for one in range(25)]
     Model.pause = 0.08
     type_and_send(page, "Shout the heron's verbs")
     running(page)
+    waited(page, "document.querySelector('.ask .answer.last')?.textContent.includes('done0')", "the model to answer")
     page.evaluate(EDIT, [provider, "strikes", "STRIKES"])
     page.evaluate(EDIT, [provider, "stands still", "STANDS STILL"])
     idle(page)
@@ -422,6 +427,7 @@ def flow(browser: Browser) -> None:
     Model.words = [f"loud{one} " for one in range(20)]
     type_and_send(page, "Name the bird loudly")
     running(page)
+    waited(page, "document.querySelector('.ask .answer.last')?.textContent.includes('loud0')", "the model to answer")
     page.evaluate(EDIT, [provider, "A heron", "A HERON"])
     idle(page)
     said = page.locator(".ask .said").count()
@@ -443,10 +449,10 @@ def flow(browser: Browser) -> None:
     page.locator(FIELD).fill("")
     page.locator(FIELD).click()
     page.keyboard.press("ArrowUp")
-    waited(page, "document.querySelector('.ask .editing')", "the message to edit")
-    field = page.locator(FIELD).input_value()
+    waited(page, "document.querySelector('.ask .said.editing textarea')", "the message to edit")
+    field = page.locator(".ask .said.editing textarea").input_value()
     if field != "Shout the heron's verbs":
-        wrong(f"Up did not put the last message in the field: {field!r}")
+        wrong(f"Up did not open the last message to edit in place: {field!r}")
     page.keyboard.press("End")
     page.keyboard.type(" quietly")
     page.keyboard.press("Enter")
@@ -572,10 +578,11 @@ def shape(browser: Browser, scheme: str) -> None:
     idle(page)
     if Model.seen[-1].get("model") != "fake-large":
         wrong(f"Ask again did not ask the model picked: {Model.seen[-1].get('model')}")
-    Model.words = [f"Shouted {one} " for one in range(4)] + ["both verbs."]
+    Model.words = [f"Shouted {one} " for one in range(12)] + ["both verbs."]
     Model.pause = 0.12
     type_and_send(page, "Shout the heron's verbs")
     running(page)
+    waited(page, "document.querySelector('.ask .answer.last')?.textContent.includes('Shouted 0')", "the model to answer")
     page.evaluate(EDIT, [provider, "strikes", "STRIKES"])
     page.evaluate(EDIT, [provider, "stands still", "STANDS STILL"])
     page.wait_for_timeout(250)
