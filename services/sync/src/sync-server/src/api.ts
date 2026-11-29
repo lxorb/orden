@@ -1,5 +1,6 @@
 export { accountAddress, movedAddress } from './addresses'
 export { forgetKey, keyFor, mayStore, opened, sealed, setKey } from './ai-key'
+export { arrived } from './arrived'
 export { type Body, bytesAtMost, listIn, MOST_BODY_BYTES, objectBody, objectIn, readBody, textAtMost } from './body'
 export { askInChunks, AT_A_TIME, chunks, places } from './bound'
 export { serveApp, servePage, servePass, switchChannel } from './channel'

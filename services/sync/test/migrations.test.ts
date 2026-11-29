@@ -444,3 +444,25 @@ describe('0102, the pictures a recipient may fetch through a note', () => {
     database.close()
   })
 })
+describe('0103, members who were in a space but still showed as invited', () => {
+  test('marks the ones seen in it as joined when they were seen, and deletes nothing', () => {
+    const database = upTo('0102_vouched_pictures.sql')
+    seed(database)
+    const member = database.prepare(
+      `insert into space_members (space_id, email, item, role, invite_hash, expires_at, joined_at, created_at, seen_at)
+       values ('sp', ?, '', 'write', ?, 50, ?, 1, ?)`,
+    )
+    member.run('seen@b.c', 'h1', null, 40)
+    member.run('never@b.c', 'h2', null, null)
+    member.run('joined@b.c', null, 5, 30)
+    database.exec(sql('0103_arrived_members.sql'))
+    expect(
+      database.prepare('select email, invite_hash, expires_at, joined_at from space_members order by email').all(),
+    ).toEqual([
+      { email: 'joined@b.c', invite_hash: null, expires_at: 50, joined_at: 5 },
+      { email: 'never@b.c', invite_hash: 'h2', expires_at: 50, joined_at: null },
+      { email: 'seen@b.c', invite_hash: 'h1', expires_at: 50, joined_at: 40 },
+    ])
+    database.close()
+  })
+})

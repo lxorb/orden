@@ -1,4 +1,4 @@
-import type { Env, Reached, Whoever } from '../../../sync-server/src/api'
+import { arrived, type Env, type Reached, type Whoever } from '../../../sync-server/src/api'
 
 const SEEN_EVERY = 10 * 60_000
 const LONGEST_CITY = 80
@@ -25,12 +25,12 @@ export async function memberSeen(
   at: number,
 ): Promise<void> {
   const { city, country } = placeOf(cf)
-  const [table, key, value] =
-    'guest' in seer ? ['guest_members', 'guest_id', seer.guest] : ['space_members', 'email', seer.email]
+  const [table, key, value, arrives] =
+    'guest' in seer ? ['guest_members', 'guest_id', seer.guest, false] : ['space_members', 'email', seer.email, true]
   await env.DB.prepare(
-    `update ${table} set seen_at = ?1, seen_city = coalesce(?2, seen_city), seen_country = coalesce(?3, seen_country)
+    `update ${table} set seen_at = ?1, seen_city = coalesce(?2, seen_city), seen_country = coalesce(?3, seen_country)${arrives ? `, ${arrived('?1')}` : ''}
       where space_id = ?4 and ${key} = ?5 and item in (select value from json_each(?6))
-        and (seen_at is null or seen_at <= ?1 - ?7)`,
+        and (seen_at is null or seen_at <= ?1 - ?7${arrives ? ' or joined_at is null' : ''})`,
   )
     .bind(at, city, country, spaceId, value, JSON.stringify(items), SEEN_EVERY)
     .run()

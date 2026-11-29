@@ -1,3 +1,4 @@
+import { arrived } from './arrived'
 import { cleanPersonName, NAME_LIMIT, newId, now, randomToken, sha256 } from './crypto'
 import type { Env, Guest, User } from './types'
 
@@ -135,7 +136,7 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
        select ?1, ?2, ?3, ?4, ?5, ?5
         where not exists (select 1 from spaces where id = ?1 and user_id = ?6)
        on conflict(space_id, email, item)
-         do update set joined_at = coalesce(space_members.joined_at, ?5)`,
+         do update set ${arrived('?5')}`,
     )
       .bind(held.space_id, user.email, held.item, held.role, now(), user.id)
       .run()
