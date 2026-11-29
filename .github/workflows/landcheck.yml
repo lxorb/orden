@@ -1,0 +1,150 @@
+name: landcheck
+run-name: landcheck ${{ inputs.ref || github.ref_name }} ${{ inputs.id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch or commit about to land; empty checks the branch the run is on
+        required: false
+        default: ''
+      base:
+        description: The branch it lands on
+        required: false
+        default: unstable
+      id:
+        description: A word that names this run, so scratchpad/ghtest.sh finds the run it started
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - id: plan
+        shell: bash
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          git fetch -q origin "$BASE"
+          changed=$(git diff --name-only "origin/$BASE...HEAD")
+          echo "Changed against $BASE:"; echo "$changed"
+          mods=$(node --input-type=module -e "const { findModules } = await import('./scripts/modules.mjs'); for (const m of findModules()) if (m.lang === 'ts') console.log(m.dir)" | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-)
+          desk=(); pkgs=(); every=false
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            case "$f" in
+              pnpm-lock.yaml | package.json | apps/desktop/package.json | apps/desktop/*.config.ts | apps/desktop/test/loads.ts | apps/desktop/test/effects/*.ts) every=true ;;
+            esac
+            case "$f" in
+              apps/desktop/src/* | apps/desktop/test/*)
+                m=$(while IFS= read -r d; do case "$f" in "$d"/*) echo "$d"; break ;; esac; done <<<"$mods")
+                if [ -n "$m" ]; then desk+=("${m#apps/desktop/}")
+                elif [[ "$f" == *.test.ts ]]; then desk+=("${f#apps/desktop/}")
+                else s=${f#apps/desktop/}; desk+=("${s%.*}"); fi ;;
+              packages/* | services/* | apps/desktop-electron/*)
+                p=$(cut -d/ -f1-2 <<<"$f")
+                if [ -f "$p/package.json" ] && jq -e .scripts.test "$p/package.json" >/dev/null; then pkgs+=("$p"); fi ;;
+            esac
+          done <<<"$changed"
+          parts=()
+          if [ "$every" = true ]; then
+            echo "::notice::This change touches the test setup, so every desktop test runs; ghtest.sh full shards them."
+            parts+=("$(jq -nc --arg cmd 'pnpm --filter @orden/desktop exec vitest run' '{name: "desktop (all)", cmd: $cmd}')")
+          elif [ ${#desk[@]} -gt 0 ]; then
+            mapfile -t desk < <(printf '%s\n' "${desk[@]}" | sort -u)
+            parts+=("$(jq -nc --arg cmd "pnpm --filter @orden/desktop exec vitest run --passWithNoTests $(printf '%q ' "${desk[@]}")" '{name: "desktop", cmd: $cmd}')")
+          fi
+          for p in $(printf '%s\n' "${pkgs[@]}" | sort -u); do
+            parts+=("$(jq -nc --arg name "$p" --arg cmd "pnpm --filter ./$p test" '{name: $name, cmd: $cmd}')")
+          done
+          parts+=("$(jq -nc '{name: "check", cmd: "pnpm check"}')")
+          lint=$({ echo "$changed"; git diff --name-only "origin/$BASE~30" "origin/$BASE"; } | grep -E '\.(ts|svelte|js|mjs|cjs)$' | sort -u |
+            while IFS= read -r one; do [ -f "$one" ] && printf '%q ' "$one"; done)
+          pretty=$(echo "$changed" | while IFS= read -r one; do [ -n "$one" ] && [ -f "$one" ] && printf '%q ' "$one"; done)
+          budgets='f=
+          node scripts/modules.mjs --check || f="$f modules"
+          node scripts/linux-manifest.mjs --check || f="$f linux-manifest"
+          (cd apps/desktop && pnpm exec vitest run test/weight.test.ts) || f="$f budgets"'
+          [ -z "$lint" ] || budgets+="
+          NODE_OPTIONS=--max-old-space-size=12288 pnpm exec eslint $lint || f=\"\$f eslint\""
+          [ -z "$pretty" ] || budgets+="
+          pnpm exec prettier --check --ignore-unknown $pretty || f=\"\$f prettier\""
+          budgets+='
+          echo "FAILED STEPS:${f:- none}"
+          [ -z "$f" ]'
+          parts+=("$(jq -nc --arg cmd "$budgets" '{name: "budgets", cmd: $cmd}')")
+          json=$(printf '%s\n' "${parts[@]}" | jq -sc .)
+          echo "Parts: $(jq -r 'map(.name) | join(", ")' <<<"$json")"
+          echo "parts=$json" >>"$GITHUB_OUTPUT"
+
+  part:
+    needs: plan
+    name: ${{ matrix.part.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-tags: true
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: ${{ matrix.part.name }}
+        shell: bash
+        env:
+          CMD: ${{ matrix.part.cmd }}
+        run: |
+          echo "$CMD"
+          eval "$CMD"
+
+  result:
+    needs: [plan, part]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          PLAN: ${{ needs.plan.result }}
+          PARTS: ${{ needs.part.result }}
+        run: |
+          gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name != "result") | "\(.conclusion // .status)\t\(.name)"' | sort | tee table.txt
+          failed=$(awk -F'\t' '$1 ~ /^(failure|cancelled|timed_out)$/ {print $2}' table.txt | paste -sd, -)
+          { echo '| part | result |'; echo '|---|---|'; awk -F'\t' '{print "| " $2 " | " $1 " |"}' table.txt; } >>"$GITHUB_STEP_SUMMARY"
+          echo "FAILED PARTS: ${failed:-none}"
+          if [ "$PLAN" = success ] && [ "$PARTS" = success ] && [ -z "$failed" ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL"; exit 1; fi
