@@ -337,6 +337,7 @@ describe('the switch', () => {
       'lib/note-head/src/PublishTab.svelte',
       'lib/palette/src/Palette.svelte',
       'lib/pass-ui/src/SwitchRow.svelte',
+      'lib/track-app/src/Settings.svelte',
       'lib/ui-controls/src/Switch.svelte',
       'lib/views/src/AutomationsBuilder.svelte',
       'lib/views/src/ViewSettings.svelte',

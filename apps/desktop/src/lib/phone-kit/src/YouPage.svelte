@@ -114,11 +114,8 @@
   .body :global(.card + .card) {
     margin-top: var(--space-5);
   }
-  .body :global(.card > * + *) {
+  .body :global(.card > :not(:first-child)) {
     box-shadow: inset 0 1px var(--line);
-  }
-  .body :global(.card > .orden-row) {
-    border-radius: 0;
   }
   .who {
     align-items: center;

@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { Component } from 'svelte'
+  import User from 'lucide/dist/esm/icons/user.mjs'
   import { account } from '../../accounts/src/api'
   import { PhoneHeader, PushStack } from '../../phone-kit/src/api'
   import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
-  import { closeOnBack, DIVIDER, menu } from '../../ui-kit/src/api'
+  import { closeOnBack, DIVIDER, menu, SHARED_MARK } from '../../ui-kit/src/api'
   import { OwnUndo } from '../../undo-toast/src/api'
   import { type ChatNav, spaceGroups, WIDE } from './nav.svelte'
   import Settings from './Settings.svelte'
@@ -35,12 +36,13 @@
   function spacesFrom(from: HTMLElement) {
     const box = from.getBoundingClientRect()
     const at = new MouseEvent('contextmenu', { clientX: box.left, clientY: box.bottom })
+    const [own, shared] = groups
     const row = (space: (typeof spaces)[number]) => ({
       label: space.name,
+      icon: own.includes(space) ? User : SHARED_MARK,
       checked: space.id === nav.space,
       run: () => nav.show(space.id),
     })
-    const [own, shared] = groups
     menu.show(at, [...own.map(row), ...(own.length && shared.length ? [DIVIDER] : []), ...shared.map(row)], {
       title: 'Spaces',
       opener: from,

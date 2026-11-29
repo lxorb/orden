@@ -32,7 +32,7 @@
   const covered = $derived(dragged === null ? (shown === null ? 0 : 1) : 1 - dragged / Math.max(1, wide))
   function pushed(_node: Element) {
     return {
-      duration: swiped ? 0 : dur(PUSH_MS),
+      duration: dur(swiped ? 0 : PUSH_MS),
       easing: easeOut,
       css: (_t: number, u: number) => `transform: translateX(${u * 100 * side}%)`,
     }

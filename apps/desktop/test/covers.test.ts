@@ -56,7 +56,6 @@ const NEVER_OVER_A_PAGE: Record<string, string> = {
   'lib/todo-app/src/TodoApp.svelte .todo': 'the whole of Orden Todo, which holds no web tab',
   'lib/todo-app/src/TodoApp.svelte .tip': 'the name of a bar icon in Orden Todo, which holds no web tab',
   'lib/track-app/src/TrackApp.svelte .track': 'the whole of Orden Track, which holds no web tab',
-  'lib/track-app/src/TrackApp.svelte .tip': 'the name of a bar icon in Orden Track, which holds no web tab',
 }
 const MADE_BY: Record<string, string> = {
   'lib/sidebar/src/Tree.svelte .row.carried': 'lib/sidebar/src/tree-lift.ts',
