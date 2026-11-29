@@ -23,13 +23,7 @@ test('every person picture falls back when it fails to load, never showing a bro
       const faces = text.includes('faceUrl(') ? tags : tags.filter((tag) => /src=\{[^}]*face/.test(tag))
       return faces.map((tag) => ({ file, tag }))
     })
-  expect([...new Set(pictures.map((one) => one.file))]).toEqual(
-    expect.arrayContaining([
-      'accounts/src/AccountBadge.svelte',
-      'tab-strip/src/Tabs.svelte',
-      'faces/src/Avatar.svelte',
-    ]),
-  )
+  expect([...new Set(pictures.map((one) => one.file))]).toEqual(['faces/src/Avatar.svelte'])
   expect(pictures.filter((one) => !one.tag.includes('onerror'))).toEqual([])
 })
 test('no face is painted as a background, where a failed load leaves an empty circle', () => {

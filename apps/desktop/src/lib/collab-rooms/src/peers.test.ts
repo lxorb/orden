@@ -3,7 +3,6 @@ import { Awareness } from 'y-protocols/awareness'
 import { awarenessUpdate, receive, TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import { peersIn, relative } from './peers'
-import { accentFor } from '../../theme/src/accents'
 
 function pair(words: string) {
   const one = new Y.Doc()
@@ -200,7 +199,7 @@ describe('the faces of who else is in a note', () => {
     receive(awarenessUpdate(one.awareness, [one.doc.clientID]), two.doc, two.awareness, 'room')
     return peersIn(two.awareness, two.doc, 'dark')
   }
-  test('are another person’s, by their account, with their picture and their account’s colour, whatever tint an older build sends', () => {
+  test('are another person’s, by their account, with their picture and their account, whatever tint an older build sends', () => {
     const found = heard(
       { name: 'Mac', accent: 'blue', person: 'Lucile', id: 'u-lucile', face: FACE, tint: 'teal' },
       { name: 'Windows', accent: 'red', person: 'Emil', id: 'u-emil' },
@@ -210,8 +209,7 @@ describe('the faces of who else is in a note', () => {
         {
           key: 'u-lucile',
           name: 'Lucile',
-          face: `https://orden.so/i/${FACE}.webp`,
-          fill: accentFor('u-lucile', 'dark'),
+          avatar: { s: FACE, l: FACE },
         },
       ],
       mine: 0,
@@ -234,7 +232,7 @@ describe('the faces of who else is in a note', () => {
       { name: 'Mac', accent: 'blue', person: 'Mia', id: 'u-mia', face: 'javascript:alert(1)' },
       { name: 'Windows', accent: 'red', person: 'Emil', id: 'u-emil' },
     )
-    expect(found.seen.people[0]?.face).toBeNull()
+    expect(found.seen.people[0]?.avatar).toBeNull()
     expect(found.carets[0]?.face).toBeUndefined()
   })
 })

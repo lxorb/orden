@@ -9,7 +9,6 @@
     draggedAiChat,
     draggedBookmark,
     dropOver,
-    initial,
     isAiChatDrag,
     isBookmarkDrag,
     isTreeDrag,
@@ -29,6 +28,7 @@
   import { agentMarks, tabOverview, workspace, middleOpens, tabAsk } from '../../workspace/src/api'
   import { chrome } from '../../theme/src/api'
   import { rooms } from '../../collab/src/api'
+  import { Avatar } from '../../faces/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { privateMark, syncMark } from '../../surfaces/src/api'
   import { soundMark } from '../../spaces/src/api'
@@ -81,12 +81,10 @@
   import type { Tab } from '../../documents/src/api'
   import { type Landing, inside, views } from '../../panes/src/api'
   import { isDraft } from '../../documents/src/api'
-  import { SvelteSet } from 'svelte/reactivity'
 
   const { paneId, caption = false }: { paneId: string; caption?: boolean } = $props()
   const pane = $derived(workspace.panes.at(paneId))
   const tabs = $derived(workspace.tabsIn(paneId))
-  const faceless = new SvelteSet<string>()
   const focused = $derived(workspace.panes.focusedId === paneId)
   const alone = $derived(workspace.panes.count < 2)
   const twinned = $derived(workspace.twins(paneId).length > 0)
@@ -872,14 +870,7 @@
             {#if (elsewhere || faces.length) && parts.title}
               <span class="here" role="img" aria-label="Also open elsewhere" title="Also open elsewhere">
                 {#each faces as one (one.key)}
-                  <span class="who face" style:--fill={one.fill} transition:fade={{ duration: dur(190) }}
-                    >{initial(one.name)}{#if one.face && !faceless.has(one.face)}<img
-                        src={one.face}
-                        alt=""
-                        draggable="false"
-                        onerror={() => one.face && faceless.add(one.face)}
-                      />{/if}</span
-                  >
+                  <span class="who face" transition:fade={{ duration: dur(190) }}><Avatar face={one} size={16} /></span>
                 {/each}
                 {#each { length: elsewhere } as _, at (at)}
                   <span class="who" transition:fade={{ duration: dur(190) }}></span>
@@ -1293,22 +1284,9 @@
     box-shadow: 0 0 0 1.5px var(--bg);
   }
   .who.face {
-    position: relative;
-    display: grid;
-    place-items: center;
     width: 16px;
     height: 16px;
-    overflow: hidden;
-    background: var(--fill);
-    color: var(--accent-ink);
-    font: var(--weight-strong) 9px var(--font-ui);
-  }
-  .who.face img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+    background: none;
   }
   .shut {
     position: absolute;

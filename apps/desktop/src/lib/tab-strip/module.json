@@ -27,6 +27,7 @@
     "accounts",
     "spaces",
     "marks",
-    "gates"
+    "gates",
+    "faces"
   ]
 }

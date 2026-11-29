@@ -3,6 +3,7 @@ import { sha256, withOrWithout } from '../../platform/src/api'
 import { dropAvatar, type OwnProfile, type ProfileChanges, saveAvatar, saveNick, saveProfile } from './calls'
 import type { Crop } from './crop'
 import { faceFrom } from './encode'
+import type { Face } from './face'
 
 function held(): string {
   const token = account.accountToken
@@ -44,4 +45,9 @@ export async function keepZone(): Promise<void> {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   if (!account.user || !zone || account.user.zone === zone) return
   await changeProfile({ zone })
+}
+export function ownFace(): Face | null {
+  const { name, user } = account
+  if (!name) return null
+  return { name, avatar: user?.avatar ?? null, ...(user ? { key: user.id } : {}) }
 }

@@ -33,7 +33,7 @@ export function handsIn(
   doc: Y.Doc,
   scheme: 'dark' | 'light',
 ): { present: number; hands: Hand[]; seen: Seen } {
-  const { here, nameOf, seen } = whoElse(awareness, doc, scheme)
+  const { here, nameOf, seen } = whoElse(awareness, doc)
   const hands: Hand[] = []
   for (const { id, who, said } of here) {
     const hand = said[HAND]

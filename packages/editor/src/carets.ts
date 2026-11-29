@@ -338,6 +338,7 @@ const style = EditorView.baseTheme({
     margin: '0 3px 0 -2px',
     borderRadius: '50%',
     objectFit: 'cover',
+    background: 'var(--surface-3)',
   },
   '.cm-orden-caret.is-passing': {
     animation: `cm-orden-caret-passing ${AGENT_SHOWN} var(--ease-out) forwards`,
