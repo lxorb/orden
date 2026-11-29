@@ -31,13 +31,13 @@
   import { PaneTree } from './lib/pane-tree/src/api'
   import {
     FirstScreen,
-    SizeBadge,
-    StorageWarning,
+    loadSizeBadge,
+    loadStorageWarning,
     FirstSync,
-    Progress,
+    loadProgress,
     StatusBar,
     PadColumn,
-    PullMark,
+    loadPullMark,
   } from './lib/frame/src/api'
   import { Sidebar } from './lib/sidebar/src/api'
   import { spaceKept } from './lib/spaces/src/api'
@@ -717,7 +717,11 @@
 
       <div class="body">
         <div class="panes" data-panes class:under-pad={padOver} inert={padOver} bind:clientWidth={panesWide}>
-          <Progress />
+          <Door open={busy.active || busy.trouble !== null} load={loadProgress}>
+            {#snippet children({ default: Progress })}
+              <Progress />
+            {/snippet}
+          </Door>
           {#if !noticesOver}
             {@render notices()}
           {/if}
@@ -799,7 +803,11 @@
 {#snippet notices()}
   <div class="notices" data-notices data-region="notices" class:over={noticesOver} class:above={tabOverview.open}>
     <Region name="notices">
-      <StorageWarning />
+      <Door open={usage.warning} load={loadStorageWarning}>
+        {#snippet children({ default: StorageWarning })}
+          <StorageWarning />
+        {/snippet}
+      </Door>
       {#if undoToastNotice.asked}
         {#await undoToastNotice.asked then UndoToast}
           <UndoToast />
@@ -866,9 +874,15 @@
   </Region>
 {/snippet}
 
-<PullMark />
+<Door open={pull.at > 0 || pull.refreshing || pull.failed} load={loadPullMark}>
+  {#snippet children({ default: PullMark })}
+    <PullMark />
+  {/snippet}
+</Door>
 
-<SizeBadge />
+{#await loadSizeBadge() then { default: SizeBadge }}
+  <SizeBadge />
+{/await}
 
 {#if gate.ahead !== null}
   <SetupShell />

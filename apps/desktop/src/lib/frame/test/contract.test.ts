@@ -7,11 +7,11 @@ describe('the frame', () => {
       'FirstScreen',
       'FirstSync',
       'PadColumn',
-      'Progress',
-      'PullMark',
-      'SizeBadge',
       'StatusBar',
-      'StorageWarning',
+      'loadProgress',
+      'loadPullMark',
+      'loadSizeBadge',
+      'loadStorageWarning',
     ])
     for (const part of Object.values(frame)) expect(typeof part).toBe('function')
   })
