@@ -32,7 +32,7 @@ function remember(target: string) {
   if (folder) keep(FOLDER_KEY, folder)
 }
 export async function chooseTarget(name: string, extension: string, label: string): Promise<string | null> {
-  const given = dialogAnswer()
+  const given = await dialogAnswer()
   if (given) {
     const chosen = await given(true)
     if (chosen) downloadStarted(nameOf(chosen))

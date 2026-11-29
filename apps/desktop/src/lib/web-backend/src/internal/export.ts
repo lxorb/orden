@@ -90,7 +90,7 @@ export async function exportSpaceTo(
   return into
 }
 export async function exportSpace(root: string, name: string, metaOf: MetaOf = () => null): Promise<string | null> {
-  const given = dialogAnswer()
+  const given = await dialogAnswer()
   const picked = given ? await given(true) : await (await import('@tauri-apps/plugin-dialog')).open({ directory: true })
   if (typeof picked !== 'string') return null
   return exportSpaceTo(root, name, picked, metaOf)

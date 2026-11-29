@@ -10,7 +10,7 @@ export async function importDocument(): Promise<{
 } | null> {
   if (!isDesktop) return null
   const { open } = await import('@tauri-apps/plugin-dialog')
-  const given = dialogAnswer()
+  const given = await dialogAnswer()
   const picked = given
     ? await given(false)
     : await open({

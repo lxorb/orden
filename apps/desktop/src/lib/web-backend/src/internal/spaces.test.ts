@@ -584,7 +584,7 @@ describe("a space written out for an agent's command (#1078)", () => {
     disk.dirs.add('/spaces/Disk')
     disk.files.set('/spaces/Disk/Plan.md', 'ship it')
     const asked: boolean[] = []
-    answerNextDialog((write) => {
+    await answerNextDialog((write) => {
       asked.push(write)
       return Promise.resolve('/agent')
     })
@@ -599,7 +599,7 @@ describe("a space written out for an agent's command (#1078)", () => {
     const { exportSpace } = await import('./export')
     disk.dirs.add('/spaces/Disk')
     disk.files.set('/spaces/Disk/Plan.md', 'ship it')
-    answerNextDialog(() => Promise.resolve(null))
+    await answerNextDialog(() => Promise.resolve(null))
     const files = disk.files.size
     const opened = dialogs.opened
     expect(await exportSpace('/spaces/Disk', 'Disk')).toBeNull()

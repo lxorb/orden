@@ -1,4 +1,6 @@
-export { carryKeys } from './former-keys'
+import type { DialogJudge } from './dialog-answer'
+export const carryKeys = (storage: Storage): Promise<void> =>
+  import('./former-keys').then((one) => one.carryKeys(storage))
 export { assetType } from './asset-route'
 export {
   BEAT_EVERY,
@@ -124,7 +126,10 @@ export {
   spaceOf,
   under,
 } from './web-paths'
-export { answerNextDialog, dialogAnswer } from './dialog-answer'
+export const answerNextDialog = (judge: DialogJudge | null): Promise<void> =>
+  import('./dialog-answer').then((one) => one.answerNextDialog(judge))
+export const dialogAnswer = (): Promise<DialogJudge | null> =>
+  import('./dialog-answer').then((one) => one.dialogAnswer())
 export { hearNoteWrites, keepVersion, readText, writeInTurn, writeTaking } from './note-files'
 export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'

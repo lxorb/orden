@@ -356,11 +356,11 @@ describe('a picture the account keeps', () => {
 })
 describe('a dialog answered ahead', () => {
   test('is handed to the next dialog only, once', async () => {
-    expect(dialogAnswer()).toBeNull()
-    answerNextDialog((write) => Promise.resolve(write ? '/out.md' : null))
-    const judge = dialogAnswer()
+    expect(await dialogAnswer()).toBeNull()
+    await answerNextDialog((write) => Promise.resolve(write ? '/out.md' : null))
+    const judge = await dialogAnswer()
     await expect(judge?.(true)).resolves.toBe('/out.md')
-    expect(dialogAnswer()).toBeNull()
+    expect(await dialogAnswer()).toBeNull()
   })
 })
 describe('a folder that covers a path', () => {

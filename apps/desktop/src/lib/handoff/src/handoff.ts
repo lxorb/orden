@@ -113,5 +113,5 @@ export async function unpack(handoff: Handoff): Promise<void> {
   for (const [key, value] of handoff.local) {
     if (!keep(key, value)) throw new Error('this browser keeps no more site data')
   }
-  carryKeys(localStorage)
+  await carryKeys(localStorage)
 }

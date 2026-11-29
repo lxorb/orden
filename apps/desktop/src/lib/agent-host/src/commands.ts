@@ -194,7 +194,7 @@ async function withPath(call: Call, found: Command, path: string): Promise<Agent
   const agent = call.caller.agent
   let settle: (said: AgentAnswer | null) => void = () => undefined
   const judged = new Promise<AgentAnswer | null>((go) => (settle = go))
-  answerNextDialog(async (write) => {
+  await answerNextDialog(async (write) => {
     if (agent === null) {
       settle(null)
       return path
@@ -213,7 +213,7 @@ async function withPath(call: Call, found: Command, path: string): Promise<Agent
   found.run()
   const over = new Promise<'unused'>((go) => setTimeout(() => go('unused'), DIALOG_WITHIN))
   const outcome = await Promise.race([judged, over])
-  answerNextDialog(null)
+  await answerNextDialog(null)
   if (outcome === 'unused') return done({ id: found.id, label: found.label, path_unused: true })
   return outcome ?? done({ id: found.id, label: found.label, path })
 }
