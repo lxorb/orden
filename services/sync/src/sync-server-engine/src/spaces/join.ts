@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
 import {
+  arrived,
   cleanPersonName,
   type Env,
   forgetEmptyGuest,
@@ -135,8 +136,7 @@ async function takeInvitation(env: Env, found: Leads): Promise<Given | null> {
   if (found.kind !== 'invite') return null
   const at = now()
   const taken = await env.DB.prepare(
-    `update space_members set joined_at = coalesce(joined_at, ?1), invite_hash = null,
-            expires_at = null
+    `update space_members set ${arrived('?1')}, invite_hash = null, expires_at = null
       where invite_hash = ?2 and email = ?3 and (expires_at is null or expires_at >= ?1)
         and exists (select 1 from spaces where id = space_members.space_id and deleted = 0)
       returning role`,
@@ -153,8 +153,7 @@ async function memberNow(env: Env, found: Leads, email: string, role: Given): Pr
     `insert into space_members (space_id, email, item, role, joined_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?5
       where ${roomForMember('?1', '?2', '?3', '?6')} and ${roomForPerson('?1', '?3', '?5', '?2')}
-     on conflict(space_id, email, item)
-       do update set joined_at = coalesce(space_members.joined_at, ?5)`,
+     on conflict(space_id, email, item) do update set ${arrived('?5')}`,
   )
     .bind(space.id, email, item, role, now(), MOST_MEMBERS)
     .run()
@@ -325,6 +324,11 @@ async function asAnAccount(context: Reply, found: Leads, user: User) {
       .bind(space.id, user.email, item)
       .first<{ role: Given }>()
     if (already) {
+      await context.env.DB.prepare(
+        `update space_members set ${arrived('?4')} where space_id = ?1 and email = ?2 and item = ?3`,
+      )
+        .bind(space.id, user.email, item, now())
+        .run()
       return context.json(landedOn(context.env, found, already.role, await owner()))
     }
     if (await askingAgain(context)) {

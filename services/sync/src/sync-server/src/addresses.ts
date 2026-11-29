@@ -1,3 +1,4 @@
+import { arrived } from './arrived'
 import type { Env } from './types'
 
 export async function accountAddress(env: Env, email: string): Promise<string> {
@@ -19,7 +20,16 @@ const RANK = {
   pass_members: (row: string) =>
     `case ${row}.state when 'active' then 30 when 'confirm' then 20 when 'pending' then 10 else 0 end + case ${row}.role when 'owner' then 3 when 'manager' then 2 when 'editor' then 1 else 0 end`,
 } as const
+const EITHER_JOINED = `(select min(o.joined_at) from space_members o
+  where o.email in (?1, ?2) and o.space_id = space_members.space_id and o.item = space_members.item)`
 export function movedAddress(env: Env, from: string, to: string): D1PreparedStatement[] {
+  const carried = env.DB.prepare(
+    `update space_members set ${arrived(EITHER_JOINED)}
+      where email in (?1, ?2) and joined_at is null and ${EITHER_JOINED} is not null`,
+  ).bind(from, to)
+  return [carried, ...moved(env, from, to)]
+}
+function moved(env: Env, from: string, to: string): D1PreparedStatement[] {
   return (['space_members', 'space_requests', 'pass_members'] as const).flatMap((table) => [
     env.DB.prepare(
       `delete from ${table} as t where t.email = ?2 and exists (select 1 from ${table} o where o.email = ?1 and ${SAME[table]} and ${RANK[table]('o')} > ${RANK[table]('t')})`,

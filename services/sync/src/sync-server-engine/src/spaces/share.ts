@@ -2,6 +2,7 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { isBaseTarget, isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import {
   accountAddress,
+  arrived,
   type Env,
   forgetEmptyGuest,
   forgetMailed,
@@ -643,7 +644,7 @@ share.post('/:id/share/requests/:email', manages(), about(true), async (context)
       where ${roomForMember('?1', '?2', '?3', '?6')} and ${roomForPerson('?1', '?3', '?5', '?2')}
      on conflict(space_id, email, item) do update set
        role = excluded.role,
-       joined_at = coalesce(space_members.joined_at, excluded.joined_at)`,
+       ${arrived('excluded.joined_at')}`,
   )
     .bind(space.id, email, scope.id, waiting.role, now(), MOST_MEMBERS)
     .run()
