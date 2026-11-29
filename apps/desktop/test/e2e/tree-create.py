@@ -1,3 +1,4 @@
+import re
 import sys
 from playwright.sync_api import Browser, Page
 import harness
@@ -39,6 +40,11 @@ def entry(page: Page, label: str) -> None:
     row = page.locator(".menu .orden-row", has_text=label).first
     row.wait_for(state="visible", timeout=PATIENCE * 1000)
     row.click()
+def inside(page: Page) -> None:
+    entry(page, "New note inside")
+    row = page.locator(".side [role=menuitem]").filter(has_text=re.compile(r"^\s*New note\s*$")).first
+    row.wait_for(state="visible", timeout=PATIENCE * 1000)
+    row.click()
 def named(page: Page, what: str, name: str, shot: str | None = None) -> None:
     field = page.locator("aside .row .naming input")
     field.wait_for(state="visible", timeout=PATIENCE * 1000)
@@ -70,10 +76,10 @@ def drive(browser: Browser) -> None:
         entry(page, "New canvas")
         named(page, "a canvas from the background menu", "Ground plane")
         quiet_row(page)
-        entry(page, "New note inside")
+        inside(page)
         named(page, "a note inside a folder nobody wrote", "Inside the folder")
         note_row(page, "Deep work.md")
-        entry(page, "New note inside")
+        inside(page)
         named(page, "a note inside a note", "Inside the note")
         wait_for(
             page,

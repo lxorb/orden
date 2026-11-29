@@ -226,7 +226,7 @@ def main() -> int:
         planted = sorted(name(index) for index in range(NOTES) if index % 5 == 3)
         held = sorted(held_here(away))
         say(f"held for the question on the machine that came back: {held}")
-        if held != planted:
+        if held != [one.removesuffix(".md") for one in planted]:
             failed(f"the question came up on {held}, and the planted overlaps are {planted}")
         if held_here(stays):
             failed(f"the machine that stayed holds {held_here(stays)}")

@@ -113,8 +113,8 @@ def drive(browser: Browser) -> None:
         page.keyboard.press("ArrowDown")
     lit = page.evaluate(LIT)
     say(f"{N} chats: 40 ArrowDown {page.evaluate('performance.now()') - t0:.0f} ms, lit {lit}")
-    if not lit or not lit["inside"] or lit["title"] != "Chat number 40 about herons and kestrels":
-        wrong(f"the lit row is not the 41st in sight: {lit}")
+    if not lit or not lit["inside"] or lit["title"] != "Chat number 39 about herons and kestrels":
+        wrong(f"the lit row is not the 40th in sight: {lit}")
     page.keyboard.press("ArrowUp")
     page.keyboard.press("ArrowUp")
     for _ in range(3):

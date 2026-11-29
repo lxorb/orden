@@ -73,18 +73,17 @@ def the_sentence(page: Page) -> None:
     if before != after:
         wrong("Enter on the i turned the setting over")
     page.keyboard.press("Escape")
-    page.evaluate("() => window.ordenApp.settings.show('ai')")
-    vault = page.locator(".orden-setting", has_text="vault").first
+    page.evaluate("() => window.ordenApp.settings.show('general')")
     page.evaluate(
         "() => { window.__taken = []; window.addEventListener('keydown', (event) =>"
         " { if (event.defaultPrevented) window.__taken.push(event.key) }) }"
     )
-    vault.locator(".explain button").focus()
+    smart.locator(".explain button").focus()
     page.keyboard.press("Enter")
     page.keyboard.press(" ")
     page.wait_for_timeout(300)
     taken = page.evaluate("() => window.__taken")
-    say(f"keys on the vault row's i that the row took: {taken}")
+    say(f"keys on the Smart dates row's i that the row took: {taken}")
     if taken:
         wrong(f"the row took {taken} from its i, and turns its switch on them")
     page.keyboard.press("Escape")

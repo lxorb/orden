@@ -42,8 +42,8 @@ def none_of_it(page: Page, when: str) -> None:
     if rows:
         wrong(f"{when}: the palette offers {rows}")
     page.evaluate("() => { const ws = window.ordenApp.workspace; for (const one of [...ws.tabs]) ws.close(one.id, false) }")
-    wait_for(page, "document.querySelector('.here .kind')", "the empty pane's kinds")
-    cards = page.evaluate("() => [...document.querySelectorAll('.here .kind .orden-row-label')].map((one) => one.textContent.trim())")
+    wait_for(page, "document.querySelector('[data-new-here] [data-kind]')", "the empty pane's kinds")
+    cards = page.evaluate("() => [...document.querySelectorAll('[data-new-here] [data-kind]')].map((one) => one.getAttribute('aria-label'))")
     if not cards:
         wrong(f"{when}: no new tab to look at")
     page.keyboard.press("k")

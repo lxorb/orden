@@ -31,7 +31,7 @@ def toggling(page: Page, scheme: str) -> None:
     page.keyboard.type("deselect all")
     page.wait_for_timeout(200)
     hint = page.evaluate(
-        "() => [...document.querySelectorAll('.palette .orden-row')].find((one) => one.textContent.includes('Deselect all tabs'))?.querySelector('kbd')?.textContent ?? null"
+        "() => [...([...document.querySelectorAll('.palette .orden-row')].find((one) => one.textContent.includes('Deselect all tabs'))?.querySelectorAll('kbd') ?? [])].map((one) => one.textContent).join('+') || null"
     )
     say(f"[{scheme}] the Deselect all tabs row wears {hint!r}")
     key = "Ctrl+Shift+D"
