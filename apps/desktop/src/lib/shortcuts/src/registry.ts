@@ -24,7 +24,6 @@ import { closeWindow, invoke, isDesktop } from '../../platform/src/api'
 import type { Platform } from '../../ui-kit/src/api'
 import { type Toward, type Around, closeAfterLabel } from '../../panes/src/api'
 import type { UsageVia } from '@orden/sync-core'
-import { ran } from '../../usage/src/api'
 
 let askAgain: (() => boolean) | null = null
 export function hearAgain(answer: (() => boolean) | null): void {
@@ -757,6 +756,9 @@ export const SHORTCUTS: Shortcut[] = [
 ]
 export const BY_ID = new Map(SHORTCUTS.map((one) => [one.id, one]))
 const EDITOR_BY_ID = new Map(EDITOR_SPECS.map((one) => [one.id, one]))
+export function ran(id: string, via: UsageVia): void {
+  void import('../../usage/src/api').then((one) => one.ran(id, via))
+}
 export function runEntry(id: string, context: AppContext, via?: UsageVia): boolean {
   const spec = EDITOR_BY_ID.get(id)
   if (spec) {

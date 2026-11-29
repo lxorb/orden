@@ -21,13 +21,13 @@ import {
   DICTATION_TAPS,
   FIXED_ENTRIES,
   offeredHere,
+  ran,
   SHORTCUTS,
   type Shortcut,
   SYSTEM_KEYS,
   BORROWED_KEYS,
 } from './registry'
 import { saveFront } from '../../save-place/src/api'
-import { ran } from '../../usage/src/api'
 
 export { CATEGORIES, type Category, SHORTCUTS, type Shortcut } from './registry'
 const STORAGE_KEY = 'orden:shortcuts'
