@@ -63,8 +63,8 @@ def switch(page: Page, on: bool) -> None:
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
 def off(page: Page, when: str) -> None:
-    if page.evaluate(IN_TREE):
-        wrong(f"[{when}] Shelf.base is in the file tree while databases are off")
+    if not page.evaluate(IN_TREE):
+        wrong(f"[{when}] Shelf.base left the file tree while databases are off, so the tree differs between clients")
     if page.evaluate(OPEN) != "refused":
         wrong(f"[{when}] a .base file opened while databases are off")
     if page.evaluate(BASE_TABS):
@@ -76,9 +76,9 @@ def off(page: Page, when: str) -> None:
     rows = commands(page, "new database")
     if any("New database" in one for one in rows):
         wrong(f"[{when}] the palette offers New database while databases are off: {rows[:3]}")
-    say(f"[{when}] nothing of databases shows; palette: {rows[:2]}")
+    say(f"[{when}] Shelf.base stays listed, nothing else of databases shows; palette: {rows[:2]}")
 def on(page: Page) -> None:
-    wait_for(page, IN_TREE, "Shelf.base back in the file tree")
+    wait_for(page, IN_TREE, "Shelf.base in the file tree")
     DRIVE.open_note(page, "Library")
     wait_for(page, BLOCK, "the embedded database in the note")
     wait_for(
