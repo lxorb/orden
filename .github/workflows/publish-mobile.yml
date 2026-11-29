@@ -427,20 +427,22 @@ jobs:
           path: shots/
 
   publish:
-    needs: [version, android, ios]
-    if: ${{ (github.ref == 'refs/heads/unstable' || startsWith(github.ref, 'refs/tags/v')) && (github.event_name != 'workflow_dispatch' || (inputs.platforms == 'all' && inputs.apps == 'all')) }}
+    needs: [version, android, gates]
+    if: ${{ !cancelled() && needs.android.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.gates.result) && (github.ref == 'refs/heads/unstable' || startsWith(github.ref, 'refs/tags/v')) && (github.event_name != 'workflow_dispatch' || (inputs.platforms == 'all' && inputs.apps == 'all')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
-      ROLLING: ${{ needs.version.outputs.rolling }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: { path: artifacts }
+      - name: Only the APKs, whatever the iPhone builds did
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: artifacts
+          pattern: 'orden-*android'
 
       - name: Name the downloads for humans
         run: |
@@ -460,15 +462,7 @@ jobs:
                 name=${name#app-}
                 name="android-${name%-release.apk}.apk"
                 ;;
-              *-ios-simulator.app.zip)
-                app=${name%-ios-simulator.app.zip}
-                [ "$ROLLING" = true ] || continue
-                case " $RELEASED_APPS " in *" $app "*) ;; *) continue ;; esac
-                ;;
-              *.app.zip)
-                [ "$ROLLING" = true ] || continue
-                ;;
-              *.png)
+              *)
                 continue
                 ;;
             esac
@@ -490,4 +484,56 @@ jobs:
 
       - name: Take the last build's files off edge
         if: needs.version.outputs.rolling == 'true'
-        run: find uploads -type f -printf '%f\n' | bash scripts/prune-edge.sh "$TAG" phone
+        run: find uploads -type f -printf '%f\n' | bash scripts/prune-edge.sh "$TAG" android
+
+  publish-ios:
+    needs: [version, ios]
+    if: ${{ needs.version.outputs.rolling == 'true' && github.ref == 'refs/heads/unstable' && (github.event_name != 'workflow_dispatch' || (inputs.platforms == 'all' && inputs.apps == 'all')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Only the iPhone builds, whatever the Android builds did
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: artifacts
+          pattern: 'orden-*ios'
+
+      - name: Name the downloads for humans
+        run: |
+          mkdir -p uploads
+          find artifacts -type f | while read -r file; do
+            name=$(basename "$file")
+            case "$name" in
+              *-ios-simulator.app.zip)
+                app=${name%-ios-simulator.app.zip}
+                case " $RELEASED_APPS " in *" $app "*) ;; *) continue ;; esac
+                ;;
+              *.app.zip) ;;
+              *)
+                continue
+                ;;
+            esac
+            cp "$file" "uploads/Orden-$VERSION-$name"
+          done
+          ls -l uploads
+
+      - name: Wait for the release
+        run: |
+          for _ in $(seq 60); do
+            gh release view "$TAG" >/dev/null 2>&1 && exit 0
+            sleep 30
+          done
+          echo "::error::$TAG has no release: release.yml makes it"
+          exit 1
+
+      - name: Upload the files
+        run: gh release upload "$TAG" uploads/* --clobber
+
+      - name: Take the last build's files off edge
+        run: find uploads -type f -printf '%f\n' | bash scripts/prune-edge.sh "$TAG" ios

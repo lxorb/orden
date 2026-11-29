@@ -79,6 +79,7 @@ jobs:
           budgets='f=
           node scripts/modules.mjs --check || f="$f modules"
           node scripts/linux-manifest.mjs --check || f="$f linux-manifest"
+          node scripts/ios-app.mjs --plists || f="$f ios-plists"
           (cd apps/desktop && pnpm exec vitest run test/weight.test.ts) || f="$f budgets"'
           [ -z "$lint" ] || budgets+="
           NODE_OPTIONS=--max-old-space-size=12288 pnpm exec eslint $lint || f=\"\$f eslint\""

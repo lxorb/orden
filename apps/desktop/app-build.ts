@@ -1,15 +1,10 @@
 import sets from './icon-sets.json'
 import left from './left-out.json'
+import schemes from './schemes.json'
 
 export const ORDEN_APPS = ['orden', 'notes', 'todo', 'chat', 'track'] as const
 export type OrdenApp = (typeof ORDEN_APPS)[number]
-export const SCHEMES: Readonly<Record<OrdenApp, string>> = {
-  orden: 'orden',
-  notes: 'orden',
-  todo: 'orden-todo',
-  chat: 'orden-chat',
-  track: 'orden-track',
-}
+export const SCHEMES: Readonly<Record<OrdenApp, string>> = schemes
 export function ordenApp(said = process.env.ORDEN_APP ?? ''): OrdenApp {
   if (!said) return 'orden'
   const app = ORDEN_APPS.find((one) => one === said)
