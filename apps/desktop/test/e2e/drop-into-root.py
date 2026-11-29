@@ -4,6 +4,8 @@ from harness import Drive
 DRIVE = Drive(__file__)
 say, wrong = DRIVE.say, DRIVE.wrong
 WHERE = "(name) => window.ordenApp.workspace.files.find((one) => one.name === name)?.path ?? null"
+PLACES = """() => Object.fromEntries([...document.querySelectorAll('aside:not(.right) .row[data-path], aside:not(.right) .orden-section')]
+  .map((one, at) => [one.dataset.path?.split('/').pop() ?? one.textContent.trim() + at, Math.round(one.getBoundingClientRect().top)]))"""
 def row(page: Page, name: str):
     return page.locator(f"aside .row[data-path$='/{name}']").first
 def drive(browser: Browser) -> None:
@@ -24,7 +26,19 @@ def drive(browser: Browser) -> None:
         before = page.evaluate(WHERE, name)
         box = row(page, target).bounding_box()
         assert box is not None
-        row(page, name).drag_to(row(page, target), target_position={"x": 40, "y": box["height"] * at})
+        start = row(page, name).bounding_box()
+        assert start is not None
+        still = page.evaluate(PLACES)
+        page.mouse.move(start["x"] + 40, start["y"] + start["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(start["x"] + 44, start["y"] + start["height"] / 2 + 4, steps=3)
+        page.mouse.move(box["x"] + 40, box["y"] + box["height"] * at, steps=6)
+        page.wait_for_timeout(200)
+        lifted = page.evaluate(PLACES)
+        moved = {one: (still[one], lifted.get(one)) for one in still if lifted.get(one) != still[one]}
+        if moved:
+            wrong(f"lifting {name} moved the rows under the pointer: {moved}")
+        page.mouse.up()
         page.wait_for_timeout(900)
         after = page.evaluate(WHERE, name)
         say(f"{name} dropped at {at:.0%} of {target}: {before} -> {after}")

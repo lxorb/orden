@@ -815,6 +815,9 @@ select option {
 .orden-section:first-child {
   margin-top: 0;
 }
+.orden-section:nth-child(1 of :not(.is-floating)) {
+  margin-top: 0;
+}
 .orden-section > span {
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-row);

@@ -310,6 +310,7 @@
 {#if drawn.length || offered}
   <div
     class="bookmarks"
+    class:is-floating={!drawn.length}
     onpointerenter={reach}
     onfocusin={reach}
     ondragenter={reach}
