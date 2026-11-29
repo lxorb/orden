@@ -247,6 +247,59 @@ def heron() -> None:
     page.evaluate(f"{WS}.openEntry({json.dumps(path)})")
     page.wait_for(f"{WS}.active?.doc?.includes('heron')", "the long note to open")
     time.sleep(2)
+HEAD = """(() => {
+  const head = [...document.querySelectorAll('.orden-note-head')].find((one) => one.getClientRects().length > 0)
+  if (!head) return null
+  const box = (one) => {
+    if (!one) return null
+    const rect = one.getBoundingClientRect()
+    return [Math.round(rect.left), Math.round(rect.top), Math.round(rect.right), Math.round(rect.bottom)]
+  }
+  const add = [...head.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Add icon')
+  return JSON.stringify({
+    touch: document.documentElement.hasAttribute('data-touch'),
+    add: box(add),
+    shown: add ? Number(getComputedStyle(add.parentElement).opacity) : 0,
+    glyph: !!add?.querySelector('svg'),
+    title: box(head.querySelector('[data-title]')),
+    first: box(head.parentElement.querySelector('.cm-line')),
+  })
+})()"""
+def note_head(page: Page) -> None:
+    page.evaluate("document.querySelectorAll('.cm-scroller').forEach((one) => { one.scrollTop = 0 })")
+    time.sleep(1)
+    said = page.evaluate(HEAD)
+    if not said:
+        wrong("the open note shows no head")
+        return
+    head = json.loads(said)
+    say(f"the note head: {head}")
+    if not head["touch"]:
+        wrong("the phone is not taken for a touch screen")
+    if not head["add"] or head["shown"] < 1 or not head["glyph"]:
+        wrong(f"Add icon is not shown with its glyph on a touch screen: {head}")
+    elif head["add"][3] - head["add"][1] < 48:
+        wrong(f"Add icon is {head['add'][3] - head['add'][1]} tall, under 48: {head}")
+    if head["title"][3] - head["title"][1] < 48:
+        wrong(f"the title is {head['title'][3] - head['title'][1]} tall, under 48: {head}")
+    PHONE.shot("13-note-head")
+    ratio = page.where([])["ratio"]
+    middle = (head["title"][0] + head["title"][2]) // 2
+    taps = (
+        ("above the head", middle, head["add"][1] - 12),
+        ("beside Add icon", head["title"][2] - 16, (head["add"][1] + head["add"][3]) // 2),
+    )
+    for what, across, down in taps:
+        page.evaluate("document.activeElement?.blur()")
+        adb("shell", "input", "tap", str(int(across * ratio)), str(int(down * ratio)))
+        time.sleep(2)
+        caret = page.evaluate(CARET)
+        say(f"a tap {what} puts the caret at {caret}; the title ends at {head['title'][3]}")
+        if not caret:
+            wrong(f"a tap {what} put no caret in the note")
+        elif json.loads(caret)[0] < head["title"][3]:
+            wrong(f"a tap {what} draws the caret at {caret}, above the title's end at {head['title'][3]}")
+        PHONE.keys_down(f"after the tap {what}")
 def opens_and_closes() -> None:
     page = PHONE.page
     path = page.evaluate(
@@ -543,6 +596,7 @@ def steps(worker: harness.Worker) -> None:
     long_list()
     PHONE.starts()
     heron()
+    note_head(PHONE.page)
     PHONE.shaped("note", kept, heron)
     if phone_kit.NIGHT:
         PHONE.memory(opens_and_closes)

@@ -291,6 +291,9 @@
   :global([data-touch]) .title {
     min-height: var(--touch-target);
   }
+  :global([data-touch] .orden-note-head:first-child) .head {
+    padding-top: var(--space-3);
+  }
   :global([data-touch]) .adds {
     position: static;
     padding-bottom: var(--space-2);
