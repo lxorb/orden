@@ -63,10 +63,12 @@ struct Kept {
     note_path: String,
     folder: String,
     name: String,
+    #[serde(default)]
+    fresh: bool,
 }
 #[tauri::command(async)]
 pub fn save_asset(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
-    let (Kept { note_path, folder, name }, bytes) =
+    let (Kept { note_path, folder, name, fresh }, bytes) =
         orden_base::sent::raw_sent(request.headers(), request.body())?;
     let note = in_spaces(&app, &note_path)?;
     let note_folder = note.parent().ok_or_else(|| format!("{note_path} has no folder"))?;
@@ -76,12 +78,13 @@ pub fn save_asset(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<St
     let dir = asset_dir(note_folder, relative, &limit)?;
     made(&dir)?;
     let safe = safe_name(&name).ok_or("that picture has no name that can be written")?;
-    let target = stored(&dir, &safe, &bytes)?;
+    let target = stored(&dir, &safe, &bytes, fresh)?;
     let file = target.file_name().and_then(OsStr::to_str).ok_or("could not name the picture")?;
     Ok(if relative.is_empty() { file.to_string() } else { format!("{relative}/{file}") })
 }
-fn stored(dir: &Path, safe: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    let ours = |one: &Path| !held_paper(one) && fs::read(one).is_ok_and(|held| held == bytes);
+fn stored(dir: &Path, safe: &str, bytes: &[u8], fresh: bool) -> Result<PathBuf, String> {
+    let ours =
+        |one: &Path| !fresh && !held_paper(one) && fs::read(one).is_ok_and(|held| held == bytes);
     let target = first_spot(&dir.join(safe), true, |one| !taken(one, true) || ours(one));
     if !ours(&target) {
         fs::write(&target, bytes).map_err(|error| cannot("write", &target, &error))?;
@@ -187,16 +190,19 @@ mod tests {
         std::fs::write(here.join("Report.pages"), "{}").expect("a blank page note");
         std::fs::write(here.join("Lecture.pages.pdf"), b"%PDF mine").expect("a PDF");
         assert_eq!(
-            stored(here, "Report.pages.pdf", b"%PDF dropped"),
+            stored(here, "Report.pages.pdf", b"%PDF dropped", false),
             Ok(here.join("Report.pages 2.pdf"))
         );
-        assert_eq!(stored(here, "Lecture.pages", b"iwork"), Ok(here.join("Lecture 2.pages")));
+        assert_eq!(
+            stored(here, "Lecture.pages", b"iwork", false),
+            Ok(here.join("Lecture 2.pages"))
+        );
         assert_eq!(
             std::fs::read(here.join("Lecture.pages.pdf")).expect("still there"),
             b"%PDF mine"
         );
-        assert_eq!(stored(here, "a.png", b"png"), Ok(here.join("a.png")));
-        assert_eq!(stored(here, "a.png", b"png"), Ok(here.join("a.png")));
+        assert_eq!(stored(here, "a.png", b"png", false), Ok(here.join("a.png")));
+        assert_eq!(stored(here, "a.png", b"png", false), Ok(here.join("a.png")));
     }
     #[test]
     fn an_attachment_stepped_aside_is_still_the_one_copy() {
@@ -208,15 +214,24 @@ mod tests {
         std::fs::write(here.join("Lecture.pages.pdf"), b"%PDF paper").expect("its paper");
         for _ in 0..2 {
             assert_eq!(
-                stored(here, "Report.pages.pdf", b"%PDF dropped"),
+                stored(here, "Report.pages.pdf", b"%PDF dropped", false),
                 Ok(here.join("Report.pages 2.pdf"))
             );
-            assert_eq!(stored(here, "X.pdf", b"%PDF x"), Ok(here.join("X 2.pdf")));
+            assert_eq!(stored(here, "X.pdf", b"%PDF x", false), Ok(here.join("X 2.pdf")));
         }
         assert_eq!(
-            stored(here, "Lecture.pages.pdf", b"%PDF paper"),
+            stored(here, "Lecture.pages.pdf", b"%PDF paper", false),
             Ok(here.join("Lecture.pages 2.pdf"))
         );
+    }
+    #[test]
+    fn a_file_edited_in_place_is_never_shared_with_one_of_the_same_bytes() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let here = dir.path();
+        let blank = b"{\"nodes\":[],\"edges\":[]}";
+        assert_eq!(stored(here, "Board.canvas", blank, true), Ok(here.join("Board.canvas")));
+        assert_eq!(stored(here, "Board.canvas", blank, true), Ok(here.join("Board 2.canvas")));
+        assert_eq!(std::fs::read(here.join("Board 2.canvas")).expect("its own copy"), blank);
     }
     #[test]
     fn an_attachment_never_takes_a_device_name() {

@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
 const api = vi.hoisted(() => ({ BASE: '' }))
-const asset = vi.hoisted(() => ({ relative: null as string | null }))
+const asset = vi.hoisted(() => ({ relative: null as string | null, asked: [] as Record<string, unknown>[] }))
 vi.mock('../../accounts/src/client', () => ({
   api: { putBlob: () => new Promise(() => undefined) },
   get BASE() {
@@ -12,7 +12,10 @@ vi.mock('../../accounts/src/client', () => ({
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: async (command: string, args?: { name?: string }) => {
-    if (command === 'save_asset') return asset.relative ?? `assets/${args?.name ?? ''}`
+    if (command === 'save_asset') {
+      asset.asked.push({ ...args })
+      return asset.relative ?? `assets/${args?.name ?? ''}`
+    }
     if (command === 'scan_links') {
       const { scanNote } = await import('@orden/scan/note')
       return { notes: [scanNote('Work/Plan.md', '# Plan\n')], files: [] }
@@ -67,6 +70,20 @@ describe('a file pasted or dropped into a note', () => {
     const again = await storeAttachment(new File([bytes], 'copy of it.PDF'), '/s/Plan.md')
     expect(first).toMatch(/^assets\/[0-9a-f]{16}\.pdf$/)
     expect(again).toBe(first)
+  })
+  test('that is edited in place keeps its own name and a file of its own, even when its bytes start out the same', async () => {
+    api.BASE = ''
+    workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
+    const blank = new TextEncoder().encode('{"nodes":[],"edges":[]}')
+    asset.asked.length = 0
+    expect(await storeAttachment(new File([blank], 'Board.canvas'), '/s/Work/Plan.md')).toBe('assets/Board.canvas')
+    await storeAttachment(new File([blank], 'Board.canvas'), '/s/Plan.md')
+    await storeAttachment(new File([new Uint8Array([7, 8, 9])], 'Report.pdf'), '/s/Plan.md')
+    expect(asset.asked.map(({ name, fresh }) => ({ name, fresh }))).toEqual([
+      { name: 'Board.canvas', fresh: true },
+      { name: 'Board.canvas', fresh: true },
+      { name: expect.stringMatching(/^[0-9a-f]{16}\.pdf$/), fresh: false },
+    ])
   })
 })
 describe('a file stored beside a note', () => {

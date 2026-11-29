@@ -164,6 +164,22 @@ describe('saving a file beside a note', () => {
     expect(told.splice(0)).toEqual(['made /s/ideas/assets/p.png', 'made /s/assets/minutes.pdf', 'made /s/assets/q.png'])
     expect(asked.splice(0).map((one) => one.command)).toEqual(['save_asset', 'save_asset', 'save_asset'])
   })
+  test('never shares a file that is edited in place with another of the same bytes, so ink in one board stays out of the other', async () => {
+    const bytes = new Uint8Array([1, 2])
+    for (const name of [
+      'Board.canvas',
+      'Plan.md',
+      'Old.mkd',
+      'Tasks.base',
+      'Deck.pages',
+      'site.url',
+      'p.png',
+      'minutes.pdf',
+    ]) {
+      await saveAsset('/s/Plan.md', 'assets', name, bytes)
+    }
+    expect(asked.splice(0).map((one) => one.args.fresh)).toEqual([true, true, true, true, true, true, false, false])
+  })
   test('tells nothing where nobody listens', async () => {
     expect(await saveAsset('/s/Plan.md', 'assets', 'p.png', new Uint8Array([1]))).toBe('assets/p.png')
     expect(told.splice(0)).toEqual([])

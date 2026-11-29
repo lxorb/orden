@@ -806,6 +806,19 @@ describe('a pasted picture', () => {
     expect(await drop('scan.pdf', [2])).toBe('scan 2.pdf')
     expect(disk.assets.size).toBe(2)
   })
+  test('is a copy of its own each time when it is edited in place, though the bytes are the same', async () => {
+    const fresh = () =>
+      webInvoke<string>('save_asset', {
+        notePath: '/Notes/Read me.md',
+        folder: '',
+        name: 'scan.pdf',
+        bytes: [1],
+        fresh: true,
+      })
+    expect(await fresh()).toBe('scan.pdf')
+    expect(await fresh()).toBe('scan 2.pdf')
+    expect(disk.assets.size).toBe(2)
+  })
   test('is the one copy dropped twice, wherever it stepped aside to', async () => {
     await write('/Notes/Report.pages', '{}')
     expect(await drop('Report.pages.pdf')).toBe('Report.pages 2.pdf')

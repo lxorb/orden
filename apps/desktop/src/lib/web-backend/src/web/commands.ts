@@ -852,7 +852,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     }
     const data = toBase64(bytes)
     const same = async (one: string) =>
-      (await assets.get(one))?.data === data && !(isPdf(one) && (await pairedTaken(one)))
+      args.fresh !== true && (await assets.get(one))?.data === data && !(isPdf(one) && (await pairedTaken(one)))
     const target = await firstSpot(join(folder, name), true, async (one) => !(await taken(one)) || (await same(one)))
     const file = basename(target)
     if (!(await same(target))) await writeBytes(target, data, assetType(file))

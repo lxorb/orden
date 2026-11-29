@@ -1,7 +1,7 @@
 import { BASE, account, usage } from '../../accounts/src/api'
 import { assetFolder } from '../../modes/src/api'
 import { holdPicture, sha256, spaceRelative } from '../../platform/src/api'
-import { saveAsset } from '../../file-writes/src/api'
+import { editedInPlace, saveAsset } from '../../file-writes/src/api'
 import { links } from '../../link-index/src/api'
 import { workspace } from './workspace.svelte'
 import { syncStore } from '@orden/contracts'
@@ -57,7 +57,9 @@ export async function storeAttachment(file: File, notePath: string | null): Prom
   if (!notePath) return null
   if (file.size > MOST_BYTES) throw new Error('That file is larger than a note can keep.')
   const bytes = await file.arrayBuffer()
-  const name = `${(await sha256(bytes)).slice(0, 16)}.${extensionFor(file.type, file.name)}`
+  const name = editedInPlace(file.name)
+    ? file.name
+    : `${(await sha256(bytes)).slice(0, 16)}.${extensionFor(file.type, file.name)}`
   const written = await storeBeside(bytes, notePath, name)
   if (!written) return null
   void workspace.loadTree()

@@ -60,8 +60,11 @@ function besideNote(notePath: string, relative: string): string {
   }
   return parts.join(notePath.includes('\\') ? '\\' : '/')
 }
+const EDITED_IN_PLACE = /\.(md|markdown|mdown|mkd|canvas|base|pages|url|webloc|chat|term)$/i
+export const editedInPlace = (name: string): boolean => EDITED_IN_PLACE.test(name.trim())
 export async function saveAsset(notePath: string, folder: string, name: string, bytes: Uint8Array): Promise<string> {
-  const relative = await invoke<string>('save_asset', { notePath, folder, name, bytes })
+  const fresh = editedInPlace(name)
+  const relative = await invoke<string>('save_asset', { notePath, folder, name, fresh, bytes })
   await hearing?.made(besideNote(notePath, relative))
   return relative
 }
