@@ -3,6 +3,7 @@
   import { closeOnBack, chorded, overlays, Cross } from '../../ui-kit/src/api'
   import { land as landSpring, resting as sprung, SHARE, spring, step } from '../../springs/src/api'
   import { stillness, keep, storedText } from '../../platform/src/api'
+  import { zoomGlide } from '../../camera/src/api'
   import { Select, trap } from '../../ui-controls/src/api'
   import {
     mayCarry,
@@ -20,7 +21,6 @@
     aimed,
     boxToCanvas,
     type Camera,
-    eased,
     flownToward,
     lookingAt,
     pinched,
@@ -894,10 +894,7 @@
     touching.clear()
     panning = false
     chosen = []
-    if (zoomGoal) camera = eased(camera, zoomGoal.zoom, zoomGoal.at, Number.POSITIVE_INFINITY)
-    zoomGoal = null
-    cancelAnimationFrame(zoomFrame)
-    zoomFrame = 0
+    zoomer.finish()
     out = false
     arrived.clear()
     if (started) onTheWay = true
@@ -1257,35 +1254,20 @@
     elements.get(next.tab.id)?.window.focus({ preventScroll: true })
   }
   const spaces = $derived(workspace.shownSpaces)
-  let zoomGoal: { zoom: number; at: Point; ease: number } | null = null
-  let zoomFrame = 0
-  let zoomLast = 0
-  function zooming(now: number) {
-    const goal = zoomGoal
-    if (!goal) return (zoomFrame = 0)
-    camera = eased(camera, goal.zoom, goal.at, Math.min(1 / 30, Math.max(0, (now - zoomLast) / 1000)), goal.ease)
-    zoomLast = now
-    if (camera.zoom === goal.zoom) {
-      zoomGoal = null
-      zoomFrame = 0
-    } else zoomFrame = requestAnimationFrame(zooming)
-  }
+  const zoomer = zoomGlide<Point>({
+    scale: () => camera.zoom,
+    zoom: (at, by) => (camera = zoomedAt(camera, at, by)),
+    still: stillness,
+  })
   function wheeled(node: HTMLElement) {
     const turn = (event: WheelEvent) => {
       event.preventDefault()
       const { deltaX, deltaY, deltaMode, ctrlKey, metaKey, clientX, clientY } = event
       const said = { deltaX, deltaY, deltaMode, ctrlKey, metaKey, x: clientX, y: clientY }
       handTakes()
-      const goal = aimed(zoomGoal?.zoom ?? camera.zoom, said)
-      if (stillness()) {
-        camera = zoomedAt(camera, said, goal.zoom / camera.zoom)
-        return
-      }
-      zoomGoal = { ...goal, at: { x: clientX, y: clientY } }
-      if (!zoomFrame) {
-        zoomLast = performance.now()
-        zoomFrame = requestAnimationFrame(zooming)
-      }
+      const from = zoomer.goal()
+      const goal = aimed(from, said)
+      zoomer.toward({ x: clientX, y: clientY }, goal.zoom / from, goal.ease)
     }
     node.addEventListener('wheel', turn, { passive: false })
     return {

@@ -37,7 +37,16 @@
   import PagesPage from './PagesPage.svelte'
   import PagesSlot from './PagesSlot.svelte'
   import PagesZoom from './PagesZoom.svelte'
-  import { type Camera, ctrlWheelZoom, graphPoint, heldGestures, NOTCH, pinching, turnOf } from '../../camera/src/api'
+  import {
+    type Camera,
+    ctrlWheelZoom,
+    graphPoint,
+    heldGestures,
+    NOTCH,
+    pinching,
+    turnOf,
+    wheelEase,
+  } from '../../camera/src/api'
   import {
     cardsInLasso,
     Contacts,
@@ -997,7 +1006,7 @@
     event.preventDefault()
     store.halt()
     if (event.ctrlKey || event.metaKey) {
-      if (!pinching()) store.zoomAt(screenAt(event), ctrlWheelZoom(event))
+      if (!pinching()) store.glideAt(screenAt(event), ctrlWheelZoom(event), wheelEase(event))
       return
     }
     const by = freeScroll.wheel(event)

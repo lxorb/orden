@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -278,6 +278,76 @@ describe('a glide to a page that is still going', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.stubGlobal('localStorage', memoryStorage())
+  })
+})
+describe('a page note zooms smoothly', () => {
+  function played() {
+    const waiting = new Map<number, FrameRequestCallback>()
+    let next = 0
+    let now = 0
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
+      next += 1
+      waiting.set(next, run)
+      return next
+    })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => void waiting.delete(id))
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    return {
+      waiting,
+      frame() {
+        now += 1000 / 60
+        const due = [...waiting.values()]
+        waiting.clear()
+        for (const run of due) run(now)
+      },
+    }
+  }
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    vi.stubGlobal('localStorage', memoryStorage())
+  })
+  const under = (store: InstanceType<typeof PagesStore>, at: { x: number; y: number }) =>
+    store.camera.y + (at.y - store.pane.height / 2) / store.camera.scale
+  test.each([
+    ['a zoom key', (store: InstanceType<typeof PagesStore>) => store.zoomBy(1.2), { x: 590, y: 361 }, 1.2],
+    [
+      'a turn of the wheel with Ctrl',
+      (store: InstanceType<typeof PagesStore>) => store.glideAt({ x: 590, y: 120 }, 1 / 1.2),
+      { x: 590, y: 120 },
+      1 / 1.2,
+    ],
+  ])('%s glides there over frames that each move a little, and keeps the line under it', (_name, zoom, at, by) => {
+    const clock = played()
+    const { store } = ofPages(3)
+    store.camera = store.held({ x: 0, y: store.tall / 2, scale: 1 })
+    const line = under(store, at)
+    zoom(store)
+    expect(store.camera.scale).toBe(1)
+    let before = 1
+    let sharpest = 0
+    for (let one = 0; one < 90 && clock.waiting.size; one++) {
+      clock.frame()
+      const step = Math.abs(Math.log(store.camera.scale / before))
+      sharpest = Math.max(sharpest, step)
+      before = store.camera.scale
+      expect(under(store, at)).toBeCloseTo(line, 6)
+    }
+    expect(clock.waiting.size).toBe(0)
+    expect(store.camera.scale).toBeCloseTo(by, 9)
+    expect(sharpest).toBeLessThan(Math.abs(Math.log(by)) * 0.25)
+  })
+  test('a pinch takes over a glide that is still going', () => {
+    const clock = played()
+    const { store } = ofPages(3)
+    store.camera = store.held({ x: 0, y: store.tall / 2, scale: 1 })
+    store.zoomBy(2)
+    clock.frame()
+    clock.frame()
+    store.zoomAt({ x: 590, y: 361 }, 0.8)
+    const pinched = store.camera
+    for (let one = 0; one < 30; one++) clock.frame()
+    expect(store.camera).toEqual(pinched)
   })
 })
 test('where a page’s paper is read from names the note it is shared as, when it is shared on its own', () => {

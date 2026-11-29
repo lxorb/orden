@@ -48,7 +48,7 @@ import {
 import type { Hit, PendingStroke, PutTool, Tool } from './pointer'
 import type { CanvasStore } from './store.svelte'
 import { tools } from './tools.svelte'
-import { NOTCH, turned, turnOf, zoomed } from '../../camera/src/api'
+import { NOTCH, turned, turnOf } from '../../camera/src/api'
 import { type Keystroke, DIVIDER, type MenuEntry, prompt, busy } from '../../ui-kit/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { accountAddress, storeImage, openHref, workspace } from '../../workspace/src/api'
@@ -502,11 +502,11 @@ function upright(store: CanvasStore, view: { width: number; height: number }): b
 }
 export function actualSize(store: CanvasStore, view: { width: number; height: number }) {
   const { width, height } = view
-  store.camera = zoomed(store.camera, width, height, width / 2, height / 2, 1 / store.camera.scale)
+  store.zoomToward({ x: width / 2, y: height / 2, width, height }, 1 / store.zoomGoal())
 }
 function zoomedBy(store: CanvasStore, view: KeyView, by: number) {
   const { width, height } = view
-  store.camera = zoomed(store.camera, width, height, width / 2, height / 2, by)
+  store.zoomToward({ x: width / 2, y: height / 2, width, height }, by)
 }
 export interface KeyView {
   width: number
