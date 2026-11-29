@@ -3,7 +3,7 @@
   import Archive from 'lucide/dist/esm/icons/archive.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
   import { workspaceView } from '@orden/contracts'
-  import { SHARED_MARK } from '../../ui-kit/src/api'
+  import { layerHolds, SHARED_MARK } from '../../ui-kit/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { log, spaceHolding } from '../../platform/src/api'
   import { isShared, isSharedItem, LOCK_MARK, shareAsk, syncedIds } from '../../sharing/src/api'
@@ -45,7 +45,7 @@
     open = open === 'menu' ? null : 'menu'
   }
   function outside(event: PointerEvent) {
-    if (open !== null && box && !box.contains(event.target as Node)) open = null
+    if (open !== null && box && !layerHolds(box, event.target as Node)) open = null
   }
   function logged(error: unknown) {
     log('error', `note head failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)

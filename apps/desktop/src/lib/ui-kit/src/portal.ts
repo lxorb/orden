@@ -1,7 +1,25 @@
 import type { SettingsPartHost, SettingsPartView } from '@orden/contracts'
 import { type Component, mount, unmount } from 'svelte'
 
+const origins = new WeakMap<object, Element>()
+function originOf(node: Node): Element | null {
+  for (let up: Node | null = node; up; up = up.parentNode) {
+    const origin = origins.get(up)
+    if (origin) return origin
+  }
+  return null
+}
+export function layerHolds(held: Pick<Element, 'contains'> | null | undefined, target: Node | null): boolean {
+  if (!held) return false
+  let at: Node | null = target
+  for (let step = 0; at && step < 32; step++) {
+    if (held.contains(at)) return true
+    at = originOf(at)
+  }
+  return false
+}
 export function portal(node: HTMLElement) {
+  if (node.parentElement) origins.set(node, node.parentElement)
   document.body.append(node)
   return { destroy: () => node.remove() }
 }
@@ -89,6 +107,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   const from = options.from ?? holderOf(node)
   if (!from) return {}
   const clips = clipsOf(from)
+  origins.set(node, from)
   document.body.append(node)
   node.style.position = 'fixed'
   node.style.inset = 'auto'

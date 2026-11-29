@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, test } from 'vitest'
-import { hang, inSight, placeOf } from './portal'
+import { hang, inSight, layerHolds, placeOf, portal } from './portal'
 
 const at = { left: 100, top: 100, right: 300, bottom: 120 }
 const size = { width: 150, height: 40 }
@@ -94,5 +94,36 @@ describe('the action', () => {
     expect(touched).toEqual([])
     watcher.disconnect()
     hung.destroy?.()
+  })
+})
+describe('what a layer holds', () => {
+  afterEach(() => document.body.replaceChildren())
+  test('a list hung from inside it, a menu hung from that list and a portalled sheet, never a stranger', () => {
+    const popover = document.createElement('div')
+    const field = document.createElement('div')
+    const list = document.createElement('ul')
+    const option = document.createElement('li')
+    const deeper = document.createElement('div')
+    const sheet = document.createElement('div')
+    list.append(option)
+    field.append(list)
+    popover.append(field, sheet)
+    document.body.append(popover)
+    const lists = hang(list, { from: field })
+    option.append(deeper)
+    const menus = hang(deeper, { from: option })
+    const sheets = portal(sheet)
+    const stranger = document.createElement('div')
+    document.body.append(stranger)
+    expect(popover.contains(option)).toBe(false)
+    expect(layerHolds(popover, option)).toBe(true)
+    expect(layerHolds(popover, deeper)).toBe(true)
+    expect(layerHolds(popover, sheet)).toBe(true)
+    expect(layerHolds(field, sheet)).toBe(false)
+    expect(layerHolds(popover, stranger)).toBe(false)
+    expect(layerHolds(null, option)).toBe(false)
+    menus.destroy?.()
+    lists.destroy?.()
+    sheets.destroy()
   })
 })

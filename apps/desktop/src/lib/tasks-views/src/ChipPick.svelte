@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { hang, overlays } from '../../ui-kit/src/api'
+  import { hang, layerHolds, overlays } from '../../ui-kit/src/api'
 
   interface Choice {
     value: string
@@ -68,7 +68,7 @@
   }
   function away(event: FocusEvent) {
     const next = event.relatedTarget
-    if (next instanceof Node && (root?.contains(next) || list?.contains(next))) return
+    if (next instanceof Node && layerHolds(root, next)) return
     open = false
   }
   $effect(() =>

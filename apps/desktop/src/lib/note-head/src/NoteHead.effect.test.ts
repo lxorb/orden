@@ -31,6 +31,16 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         )
       },
       notePublished: () => Promise.resolve({ published: null }),
+      setShareLink: (_token: string, id: string, role: string, mode: string, item = '') => {
+        world.asked.push(`link ${role} ${mode} in ${id} about ${item}`)
+        return Promise.resolve({
+          owner: { email: 'emil@example.com', name: 'Emil' },
+          members: [],
+          requests: [],
+          link: { url: 'https://orden.test/s/1', role, mode },
+          inherited: [],
+        })
+      },
     },
   }
 })
@@ -139,6 +149,28 @@ describe('the Share popover of a folder note in a synced space', () => {
     expect(popover()).toBeNull()
     await press()
     await vi.waitFor(() => expect(popover()?.textContent).toContain('Ada'))
+  })
+})
+
+describe('a dropdown opened inside the Share popover', () => {
+  test('lets one choose an option drawn outside the popover, and the popover stays open', async () => {
+    await draw()
+    await press()
+    await vi.waitFor(() => expect(popover()?.textContent).toContain('Ada'))
+    popover()?.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="General access"]')?.click()
+    await settle()
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (one) => one.textContent.trim() === 'Anyone with the link',
+    )
+    if (!option) throw new Error('no Anyone with the link option')
+    expect(popover()?.contains(option)).toBe(false)
+    option.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    option.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await settle()
+    expect(popover()).not.toBeNull()
+    await vi.waitFor(() => expect(world.asked).toContain('link read open in uni about analysis'))
+    expect(popover()?.textContent).toContain('Copy link')
   })
 })
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Info from 'lucide/dist/esm/icons/info.mjs'
   import { cubicOut } from 'svelte/easing'
-  import { hang } from '../../ui-kit/src/api'
+  import { hang, layerHolds } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import { marked } from './marked'
 
@@ -10,7 +10,7 @@
   let host = $state<HTMLElement>()
   let pressing = false
   function outside(event: PointerEvent) {
-    if (open && host && !host.contains(event.target as Node)) open = false
+    if (open && host && !layerHolds(host, event.target as Node)) open = false
   }
 </script>
 

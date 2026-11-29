@@ -102,7 +102,7 @@ export {
 } from './menu.svelte'
 export { message } from './message'
 export { overlays } from './overlays'
-export { hang, partView, portal } from './portal'
+export { hang, layerHolds, partView, portal } from './portal'
 export { prompt } from './prompt.svelte'
 export { overlayScrollbar, scrollbar, surfaceScrollbar } from './scrollbar'
 export type { OverlayScrollbar } from './scrollbar'

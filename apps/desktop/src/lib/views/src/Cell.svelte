@@ -19,6 +19,7 @@
   } from './columns'
   import { formatted } from './format'
   import { openExternal } from '../../platform/src/api'
+  import { layerHolds } from '../../ui-kit/src/api'
   import type { Kit } from './kit'
   import type { ListChange } from '../../rows/src/api'
   import { isDateValue, isDurationValue } from './values'
@@ -112,7 +113,7 @@
     return words
   }
   function holds(editing: HTMLElement, node: Node): boolean {
-    if (editing.contains(node)) return true
+    if (layerHolds(editing, node)) return true
     return [...editing.querySelectorAll('[aria-controls]')].some(
       (one) => document.getElementById(one.getAttribute('aria-controls') ?? '')?.contains(node) === true,
     )

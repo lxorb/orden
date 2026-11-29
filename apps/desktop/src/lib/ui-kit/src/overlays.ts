@@ -1,3 +1,5 @@
+import { layerHolds } from './portal'
+
 export const OPENED = 'data-opened'
 interface Open {
   close: () => void
@@ -90,7 +92,7 @@ class Overlays {
     this.shutBy = []
     const target = nodeOf(click)
     if (!target) return
-    const landed = (held: Pick<Element, 'contains'> | null | undefined) => !!held?.contains(target)
+    const landed = (held: Pick<Element, 'contains'> | null | undefined) => layerHolds(held, target)
     if (shut.some((one) => landed(one.from) || one.holds().some(landed))) {
       spend(click)
       return
@@ -130,7 +132,7 @@ class Overlays {
   }
 }
 function holds(held: Pick<Element, 'contains'> | null | undefined, target: Node): boolean {
-  if (!held?.contains(target)) return false
+  if (!layerHolds(held, target)) return false
   return held !== target || typeof getComputedStyle !== 'function' || !bare(target)
 }
 function bare(node: Node): boolean {
