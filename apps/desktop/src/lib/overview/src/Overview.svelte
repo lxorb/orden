@@ -435,6 +435,7 @@
   }
   const captioned = (box: Box): Box => ({ ...box, h: box.h + CAPTION_ROOM })
   const CAPTION_NEAR = 60
+  const CLOSER_NEAR = 0.5
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- written once a frame, never rendered
   const flights = new Map<string, Flight>()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- written once a frame, never rendered
@@ -680,6 +681,7 @@
     closer.style.setProperty('--near', String(near))
     closer.style.translate = `${camera.x + (slot.x + slot.w) * camera.zoom}px ${cornerY}px`
     closer.style.visibility = cornerY < barBottom ? 'hidden' : ''
+    closer.classList.toggle('is-away', near < CLOSER_NEAR)
   }
   function paintRider(id: string, near: number | null = null) {
     const node = riderNodes.get(id)
@@ -1776,6 +1778,17 @@
   .closer:focus-visible {
     opacity: var(--near, 0);
     pointer-events: auto;
+  }
+  @media (hover: hover) {
+    .closer {
+      pointer-events: auto;
+    }
+    .window:has(+ .closer:hover) .ring {
+      border-color: var(--line-strong);
+    }
+  }
+  .closer.is-away {
+    pointer-events: none;
   }
   .closer.is-held {
     visibility: hidden;
