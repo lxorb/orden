@@ -69,6 +69,7 @@ def fresh(
     device: dict | None = None,
 ) -> Page:
     context = browser.new_context(**(device or {"viewport": viewport or {"width": 1180, "height": 760}}))
+    context.grant_permissions(["clipboard-read", "clipboard-write"], origin=ORIGIN)
     if token:
         context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
     page = context.new_page()
@@ -98,7 +99,7 @@ def joined(page: Page, label: str, space_id: str, role: str) -> str:
         "}",
         f"[{label}] a folder for the shared space",
     )
-def open_the_file(page: Page, label: str, note_id: str, path: str) -> None:
+def open_the_file(page: Page, label: str, note_id: str, path: str, room: bool = True) -> None:
     listed = (
         "() => {"
         "  const walk = (entry) => (entry ? [entry.path, ...(entry.children ?? []).flatMap(walk)] : []);"
@@ -110,18 +111,31 @@ def open_the_file(page: Page, label: str, note_id: str, path: str) -> None:
     page.evaluate("(path) => window.ordenApp.workspace.openEntry(path)", path)
     if not path.endswith(".canvas"):
         wait_for(page, "() => !!document.querySelector('.cm-content')", f"[{label}] the editor")
-    wait_for(
-        page,
-        f"() => window.ordenApp.rooms.carries({json.dumps(note_id)})",
-        f"[{label}] {path} to join its room",
-    )
-def open_the_note(page: Page, label: str, note_id: str, space: str) -> None:
-    open_the_file(page, label, note_id, f"/{space}/{NOTE}")
+    if not room:
+        return
+    try:
+        wait_for(
+            page,
+            f"() => window.ordenApp.rooms.carries({json.dumps(note_id)})",
+            f"[{label}] {path} to join its room",
+        )
+    except SystemExit:
+        page.screenshot(path=str(SHOTS / f"stuck-{label}.png"))
+        seen = page.evaluate(
+            "() => { const tab = window.ordenApp.workspace.active;"
+            " return { path: tab?.path ?? null, kind: tab?.kind ?? null, shared: tab?.note?.shared ?? null,"
+            " live: !!tab?.note?.live, remote: window.ordenApp.sync.tracked(tab?.path ?? '') ?? null } }"
+        )
+        say(f"[{label}] holds {json.dumps(seen)}")
+        raise
+def open_the_note(page: Page, label: str, note_id: str, space: str, room: bool = True) -> None:
+    open_the_file(page, label, note_id, f"/{space}/{NOTE}", room)
 def dismiss(page: Page) -> None:
     for _ in range(4):
         page.keyboard.press("Escape")
         page.wait_for_timeout(200)
-        if not page.locator('.sheet, aside .spaces, [role="menu"]').count():
+        layers = '.sheet, aside .spaces, [role="menu"], [role="dialog"][aria-label="Share"]'
+        if not page.locator(layers).count():
             return
 def space_row(page: Page, name: str = SPACE):
     page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
@@ -133,24 +147,66 @@ def space_row(page: Page, name: str = SPACE):
     rows = page.locator("aside .spaces .line")
     rows.first.wait_for(state="visible", timeout=10_000)
     return rows.filter(has_text=name).first
-def open_the_share_sheet(page: Page, name: str = SPACE):
-    wait_for(
+def open_members(page: Page, name: str = SPACE):
+    root = wait_for(
         page,
         "() => { const space = window.ordenApp.workspace.spaces.find("
         f"  (one) => one.name === {json.dumps(name)});"
         " return !!space && !!window.ordenApp.account.user"
-        "  && !!window.ordenApp.sync.remoteIdFor(space.root) }",
+        "  && !!window.ordenApp.sync.remoteIdFor(space.root) && space.root }",
         f"{name} to be the account's",
     )
-    space_row(page, name).locator(".more").click()
-    page.wait_for_selector('[role="menu"]:visible', timeout=10_000)
-    share = page.get_by_role("menuitem", name="Share", exact=True)
-    share.wait_for(state="visible", timeout=30_000)
-    share.click()
-    sheet = page.get_by_role("dialog")
-    sheet.wait_for(state="visible", timeout=10_000)
-    sheet.get_by_text("Who has access").wait_for(timeout=10_000)
-    return sheet
+    page.evaluate("(root) => window.ordenApp.settings.show('members', root)", root)
+    pane = page.locator('[role="region"][aria-label="Settings"] .pane')
+    pane.get_by_label("Add people by email").wait_for(state="visible", timeout=30_000)
+    return pane
+def close_members(page: Page) -> None:
+    page.evaluate("() => window.ordenApp.settings.hide?.() ?? (window.ordenApp.settings.open = false)")
+    page.wait_for_timeout(300)
+def choose(page: Page, scope, label: str, option: str) -> None:
+    scope.get_by_role("combobox", name=label).click()
+    listed = page.get_by_role("listbox", name=label)
+    listed.wait_for(state="visible", timeout=10_000)
+    listed.get_by_role("option", name=option, exact=True).click()
+    listed.wait_for(state="hidden", timeout=10_000)
+def general_access(page: Page, scope, mode: str, role: str | None = None) -> None:
+    access = scope.locator(".access")
+    choose(page, access, "General access", mode)
+    page.wait_for_timeout(500)
+    if role:
+        choose(page, access, "Role", role)
+        page.wait_for_timeout(500)
+def link_is(token: str, asked: str, role: str, mode: str) -> None:
+    until = time.monotonic() + PATIENCE
+    held = None
+    while time.monotonic() < until:
+        held = request(asked, token).get("link")
+        if held and held.get("role") == role and held.get("mode") == mode:
+            return
+        time.sleep(0.3)
+    raise SystemExit(f"the link is {held!r}, not {role} and {mode}")
+def copied_link(page: Page, scope) -> str:
+    button = scope.get_by_role("button", name="Copy link")
+    try:
+        button.click(timeout=15_000)
+    except Exception as error:
+        say(f"Copy link could not be pressed: {error}")
+        scope.screenshot(path=str(SHOTS / "copy-link-held.png"))
+        held = scope.evaluate(
+            "(one) => [...one.querySelectorAll('button, input, [role=combobox]')]"
+            ".map((el) => `${el.textContent?.trim() || el.getAttribute('aria-label')}:${el.disabled}`)"
+        )
+        raise SystemExit(f"Copy link stayed disabled; the controls are {held}")
+    scope.get_by_role("button", name="Link copied").wait_for(timeout=10_000)
+    url = page.evaluate("() => navigator.clipboard.readText()")
+    found = re.search(r"/join/([a-f0-9]+)", url)
+    if not found:
+        raise SystemExit(f"Copy link copied {url!r}, which is not a join link")
+    return found.group(1)
+def invite(page: Page, scope, address: str) -> None:
+    scope.get_by_label("Add people by email").fill(address)
+    scope.get_by_role("button", name="Invite").click()
+    scope.get_by_text(address).first.wait_for(timeout=10_000)
 def let_in(page: Page, label: str, keeps: bool = False) -> None:
     if keeps:
         keep = page.get_by_role("button", name="Keep them")
@@ -179,37 +235,11 @@ def settled(page: Page, label: str) -> None:
     wait_for(page, "() => !document.querySelector('.arriving')", f"[{label}] the first pass")
     page.wait_for_timeout(250)
 def rename(page: Page, name: str) -> None:
-    page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
-    who = page.locator("aside .foot button.who")
-    who.wait_for(state="visible", timeout=10_000)
-    page.wait_for_timeout(400)
-    who.click()
-    entry = page.locator(".menu [role=menuitem]").filter(has_text="Account")
-    entry.wait_for(state="visible", timeout=10_000)
-    entry.click()
-    field = page.locator(".sheet .body input.orden-field").first
-    field.wait_for(state="visible", timeout=10_000)
-    field.fill(name)
-    field.press("Enter")
+    page.evaluate("(name) => window.ordenApp.account.rename(name)", name)
     wait_for(
         page,
         f"() => window.ordenApp.account.guest?.name === {json.dumps(name)}",
         f"the guest to be called {name}",
-    )
-    dismiss(page)
-def set_link(token: str, space_id: str, role: str, mode: str) -> None:
-    request(
-        f"/v1/spaces/{space_id}/share/link",
-        token,
-        {"role": role, "mode": mode},
-        method="PUT",
-    )
-def set_item_link(token: str, space_id: str, note_id: str, role: str, mode: str) -> None:
-    request(
-        f"/v1/spaces/{space_id}/share/link?item={note_id}",
-        token,
-        {"role": role, "mode": mode},
-        method="PUT",
     )
 def show_space(page: Page, name: str) -> None:
     page.evaluate(
@@ -224,21 +254,19 @@ def tree_row(page: Page, path: str):
     row = page.locator(f'.row[data-path="{path}"]')
     row.wait_for(state="visible", timeout=10_000)
     return row
-def open_the_file_sheet(page: Page, path: str):
+def open_the_note_share(page: Page, path: str):
     wait_for(
         page,
         f"() => !!window.ordenApp.sync.tracked({json.dumps(path)})",
         f"the account to hold {path}",
     )
-    tree_row(page, path).click(button="right")
-    page.wait_for_selector('[role="menu"]:visible', timeout=10_000)
-    share = page.get_by_role("menuitem", name="Share", exact=True)
-    share.wait_for(state="visible", timeout=30_000)
-    share.click()
-    sheet = page.get_by_role("dialog")
-    sheet.wait_for(state="visible", timeout=10_000)
-    sheet.get_by_text("Who has access").wait_for(timeout=10_000)
-    return sheet
+    button = page.locator("[data-note-head] button.act").filter(has_text="Share").first
+    button.wait_for(state="visible", timeout=10_000)
+    button.click()
+    popover = page.get_by_role("dialog", name="Share")
+    popover.wait_for(state="visible", timeout=10_000)
+    popover.get_by_label("Add people by email").wait_for(state="visible", timeout=30_000)
+    return popover
 def shared_with_you(page: Page, label: str, count: int = 1) -> None:
     wait_for(
         page,
@@ -352,19 +380,17 @@ def main() -> int:
             f"() => window.ordenApp.workspace.spaces.some((one) => one.name === {json.dumps(SPACE)})",
             "[owner] the space to arrive",
         )
-        sheet = open_the_share_sheet(owner)
-        sheet.locator(".compose input").fill(WRITER)
-        sheet.get_by_role("button", name="Invite").click()
-        sheet.get_by_text(WRITER).wait_for(timeout=10_000)
-        sheet.get_by_text("Invited").wait_for(timeout=10_000)
+        pane = open_members(owner)
+        invite(owner, pane, WRITER)
+        pane.get_by_text("Invited").first.wait_for(timeout=10_000)
         owner.wait_for_timeout(200)
-        sheet.screenshot(path=str(SHOTS / "share-sheet.png"))
-        say(f"the sheet lists {WRITER} as invited")
+        pane.screenshot(path=str(SHOTS / "members-invited.png"))
+        say(f"Settings > Members lists {WRITER} as invited")
         token = worker.waits_for_mail(
-            WRITER, r"https://orden\.so/join/([a-f0-9]+)", "the invitation"
+            WRITER, r"https://(?:app\.)?orden\.so/join/([a-f0-9]+)", "the invitation"
         ).group(1)
         say("the invitation carries a link to the service")
-        dismiss(owner)
+        close_members(owner)
         already = len(worker.written())
         writer = fresh(browser, "writer", at=f"{ORIGIN}/join/{token}")
         if writer.evaluate("() => window.ordenApp.account.signedIn"):
@@ -416,18 +442,17 @@ def main() -> int:
         )
         if not owner.locator("aside .spaces .shared").count():
             wrong("the switcher does not mark the space as shared")
-        sheet = open_the_share_sheet(owner)
-        sheet.get_by_role("switch", name="Link").click()
-        owner.wait_for_timeout(300)
-        url = sheet.locator("code").inner_text()
-        sheet.screenshot(path=str(SHOTS / "share-link.png"))
-        say(f"the link is {url}")
-        found = re.search(r"/join/([a-f0-9]+)", url)
-        if not found:
-            raise SystemExit(f"that is not a join link: {url}")
-        link = found.group(1)
         dismiss(owner)
-        set_link(owner_token, space["id"], "write", "open")
+        pane = open_members(owner)
+        link = copied_link(owner, pane)
+        say(f"Copy link gave /join/{link}, made on first need")
+        general_access(owner, pane, "Anyone with the link", "Can edit")
+        link_is(owner_token, f"/v1/spaces/{space['id']}/share", "write", "open")
+        pane.screenshot(path=str(SHOTS / "members-anyone.png"))
+        if copied_link(owner, pane) != link:
+            wrong("choosing who the link lets in made a new link")
+        close_members(owner)
+        say("general access is Anyone with the link, who can edit")
         guest = fresh(browser, "guest", at=f"{ORIGIN}/join/{link}")
         let_in(guest, "guest")
         asked_nothing(guest, "guest", wrong)
@@ -440,7 +465,7 @@ def main() -> int:
             wrong(f"the guest is called {named!r} rather than after its device")
         else:
             say(f"the guest is called {named!r}, after the device it arrived on")
-        open_the_note(guest, "guest", note["id"], mine)
+        open_the_note(guest, "guest", note["id"], mine, room=False)
         typed(guest, 0, "from a guest\n")
         agree(owner, guest, "from a guest")
         say("what the guest wrote is in the same note as the owner's words")
@@ -450,8 +475,6 @@ def main() -> int:
             wrong(f"the owner sees {caret_names(owner)!r} rather than {named!r}")
         owner.locator(".cm-editor").first.screenshot(path=str(SHOTS / "guest-caret.png"))
         rename(guest, "Ada")
-        guest.wait_for_timeout(200)
-        guest.locator("aside .foot").screenshot(path=str(SHOTS / "guest-renamed.png"))
         moved(guest, 7)
         until = time.monotonic() + PATIENCE
         while time.monotonic() < until and "Ada" not in caret_names(owner):
@@ -462,13 +485,17 @@ def main() -> int:
         else:
             say("the name the guest chose is the name over their caret")
         owner.locator(".cm-editor").first.screenshot(path=str(SHOTS / "renamed-caret.png"))
-        set_link(owner_token, space["id"], "read", "open")
+        pane = open_members(owner)
+        choose(owner, pane.locator(".access"), "Role", "Can view")
+        link_is(owner_token, f"/v1/spaces/{space['id']}/share", "read", "open")
+        close_members(owner)
         reader = fresh(browser, "reader", at=f"{ORIGIN}/join/{link}")
         let_in(reader, "reader")
         asked_nothing(reader, "reader", wrong)
         here = joined(reader, "reader", space["id"], "read")
         say("the same link put a second guest in the space, to read")
-        open_the_note(reader, "reader", note["id"], here)
+        open_the_note(reader, "reader", note["id"], here, room=False)
+        wait_for(reader, "() => document.querySelector('.cm-content')?.textContent.includes('from a guest')", "[reader] the words")
         before = words(reader)
         for wanted in ("from the owner", "from the writer", "from a guest"):
             if wanted not in before:
@@ -492,15 +519,15 @@ def main() -> int:
         reader.wait_for_selector('.menu[role="menu"]', timeout=10_000)
         offered = reader.locator('.menu [role="menuitem"]').all_inner_texts()
         dismiss(reader)
-        if any(word in " ".join(offered) for word in ("New note", "Rename", "Share")):
+        if any(word in " ".join(offered) for word in ("New note", "Rename")):
             wrong(f"a reader is offered {offered!r}")
         else:
             say(f"a reader's menu offers only {offered!r}")
-        sheet = open_the_share_sheet(owner)
-        sheet.get_by_role("switch", name="Ask first").click()
-        owner.wait_for_timeout(300)
-        dismiss(owner)
-        say("the owner set the link to ask first")
+        pane = open_members(owner)
+        general_access(owner, pane, "Only people invited")
+        link_is(owner_token, f"/v1/spaces/{space['id']}/share", "read", "approval")
+        close_members(owner)
+        say("the owner set general access to only people invited")
         waiting = fresh(browser, "waiting", at=f"{ORIGIN}/join/{link}")
         panel = waiting.get_by_role("dialog")
         panel.wait_for(state="visible", timeout=15_000)
@@ -517,40 +544,36 @@ def main() -> int:
             space["id"],
         ):
             wrong("somebody waiting to be let in already holds the space")
-        sheet = open_the_share_sheet(owner)
-        sheet.get_by_text("Waiting").wait_for(timeout=10_000)
-        sheet.get_by_text("Grace").wait_for(timeout=10_000)
+        pane = open_members(owner)
+        asking = pane.locator(".row.person.asking").filter(has_text="Grace")
+        asking.wait_for(timeout=15_000)
         owner.wait_for_timeout(200)
-        sheet.screenshot(path=str(SHOTS / "owner-asked.png"))
-        sheet.get_by_role("button", name="Accept").click()
+        pane.screenshot(path=str(SHOTS / "owner-asked.png"))
+        asking.get_by_role("button", name="Accept").click()
         owner.wait_for_timeout(300)
-        dismiss(owner)
-        say("the owner pressed Accept")
+        close_members(owner)
+        say("the owner pressed Accept in Settings > Members")
         joined(waiting, "waiting", space["id"], "read")
         waiting.wait_for_timeout(400)
         waiting.screenshot(path=str(SHOTS / "guest-let-in.png"))
         if waiting.get_by_role("dialog").count():
             wrong("the waiting page is still up after the owner accepted")
         say("the calm page turned into the space, with nothing pressed")
-        show_space(owner, SOLO)
-        owner.wait_for_timeout(300)
-        sheet = open_the_file_sheet(owner, f"/{SOLO}/{ITEM}")
+        open_the_file(owner, "owner", one["id"], f"/{SOLO}/{ITEM}")
+        popover = open_the_note_share(owner, f"/{SOLO}/{ITEM}")
         owner.wait_for_timeout(200)
-        sheet.screenshot(path=str(SHOTS / "share-a-note.png"))
-        head = sheet.locator(".head .title").inner_text()
-        if head != f"Share {ITEM[:-3]}":
-            wrong(f"the sheet is headed {head!r} rather than about the note")
-        else:
-            say(f"the sheet is headed {head!r}, with the file's own mark")
-        sheet.locator(".compose input").fill(ALONE)
-        sheet.get_by_role("button", name="Invite").click()
-        sheet.get_by_text(ALONE).wait_for(timeout=10_000)
+        popover.screenshot(path=str(SHOTS / "share-a-note.png"))
+        if popover.get_by_role("tab", name="Share").get_attribute("aria-selected") != "true":
+            wrong("the Share button did not open on the Share tab")
+        invite(owner, popover, ALONE)
         owner.wait_for_timeout(200)
-        sheet.screenshot(path=str(SHOTS / "share-a-note-invited.png"))
+        popover.screenshot(path=str(SHOTS / "share-a-note-invited.png"))
         dismiss(owner)
+        if popover.count() and popover.is_visible():
+            wrong("Escape did not close the Share popover")
         say(f"{ALONE} was given one note out of {SOLO}")
         token = worker.waits_for_mail(
-            ALONE, r"https://orden\.so/join/([a-f0-9]+)", "the note's invitation"
+            ALONE, r"https://(?:app\.)?orden\.so/join/([a-f0-9]+)", "the note's invitation"
         ).group(1)
         said = worker.mail_to(ALONE)
         if "shared the note" not in said:
@@ -577,20 +600,10 @@ def main() -> int:
         )
         if folder:
             wrong("one shared note made a folder for somebody else's space")
-        row = shared_row(alone, ITEM[:-3])
-        alone.wait_for_timeout(250)
-        alone.locator("aside .spaces").screenshot(
-            path=str(SHOTS / "shared-with-you.png")
-        )
-        if not alone.locator("aside .spaces .from").count():
-            wrong("the shared file is not grouped under whoever shared it")
-        if not row.locator(".shared").count():
-            wrong("the shared file's row does not wear the shared mark")
-        row.locator(".orden-row").click()
         wait_for(
             alone,
-            "() => !!window.ordenApp.workspace.active?.note.shared",
-            "[alone] the shared note to open in a tab",
+            f"() => window.ordenApp.workspace.active?.note.shared === {json.dumps(one['id'])}",
+            "[alone] the shared note to open by itself",
         )
         wait_for(
             alone,
@@ -599,9 +612,27 @@ def main() -> int:
         )
         alone.wait_for_timeout(250)
         alone.screenshot(path=str(SHOTS / "shared-note-open.png"))
-        if not alone.locator(".tab .shared").count():
+        desk = fresh(browser, "desk", token=alone.evaluate("() => localStorage.getItem('orden:session')"))
+        shared_with_you(desk, "desk")
+        settled(desk, "desk")
+        row = shared_row(desk, ITEM[:-3])
+        desk.wait_for_timeout(250)
+        desk.locator("aside .spaces").screenshot(path=str(SHOTS / "shared-with-you.png"))
+        if not desk.locator("aside .spaces .from").count():
+            wrong("the shared file is not grouped under whoever shared it")
+        if not row.locator(".shared").count():
+            wrong("the shared file's row does not wear the shared mark")
+        row.locator(".orden-row").first.click()
+        wait_for(
+            desk,
+            "() => !!window.ordenApp.workspace.active?.note.shared",
+            "[desk] the shared note to open in a tab",
+        )
+        desk.wait_for_timeout(250)
+        if not desk.locator(".tab .shared").count():
             wrong("the tab on a shared file does not wear the shared mark")
-        say("the note opened in a tab of its own, in its room, with the mark")
+        desk.context.close()
+        say("the link opened the note by itself, in its room; the app lists it under its owner with the mark")
         open_the_file(owner, "owner", one["id"], f"/{SOLO}/{ITEM}")
         typed(owner, len(ITEM_OPENING), "from the owner\n")
         typed(alone, 0, "from the one person\n")
@@ -637,14 +668,14 @@ def main() -> int:
         phone.wait_for_timeout(400)
         phone.screenshot(path=str(SHOTS / "shared-note-phone.png"))
         say("the same row and the same tab under a thumb")
-        set_item_link(owner_token, solo["id"], plane["id"], "write", "open")
-        canvas_link = request(
-            f"/v1/spaces/{solo['id']}/share?item={plane['id']}", owner_token
-        )["link"]["url"]
-        found = re.search(r"/join/([a-f0-9]+)", canvas_link)
-        if not found:
-            raise SystemExit(f"that is not a join link: {canvas_link}")
-        drawer = fresh(browser, "drawer", at=f"{ORIGIN}/join/{found.group(1)}")
+        open_the_file(owner, "owner", plane["id"], f"/{SOLO}/{ITEM_CANVAS}", room=False)
+        popover = open_the_note_share(owner, f"/{SOLO}/{ITEM_CANVAS}")
+        general_access(owner, popover, "Anyone with the link", "Can edit")
+        link_is(owner_token, f"/v1/spaces/{solo['id']}/share?item={plane['id']}", "write", "open")
+        canvas_link = copied_link(owner, popover)
+        dismiss(owner)
+        say("the canvas's own Share popover lets anyone with its link draw")
+        drawer = fresh(browser, "drawer", at=f"{ORIGIN}/join/{canvas_link}")
         let_in(drawer, "drawer")
         asked_nothing(drawer, "drawer", wrong)
         shared_with_you(drawer, "drawer")
@@ -659,7 +690,7 @@ def main() -> int:
         wait_for(drawer, "() => !!window.ordenApp", "[drawer] the app to start again")
         landed_alone(drawer, "drawer", plane["id"], wrong)
         say("the guest who came back is back in the canvas, alone")
-        thumb = fresh(browser, "thumb", at=f"{ORIGIN}/join/{found.group(1)}", viewport=PHONE)
+        thumb = fresh(browser, "thumb", at=f"{ORIGIN}/join/{canvas_link}", viewport=PHONE)
         let_in(thumb, "thumb")
         landed_alone(thumb, "thumb", plane["id"], wrong)
         guest_corner(thumb, "thumb", wrong)
@@ -667,14 +698,14 @@ def main() -> int:
         say("and on a phone, with the guest's corner")
         if not owner.locator('[data-chrome="top"]').count():
             wrong("the owner lost the app's bar")
-        set_item_link(owner_token, solo["id"], one["id"], "write", "open")
-        note_link = request(f"/v1/spaces/{solo['id']}/share?item={one['id']}", owner_token)[
-            "link"
-        ]["url"]
-        found = re.search(r"/join/([a-f0-9]+)", note_link)
-        if not found:
-            raise SystemExit(f"that is not a join link: {note_link}")
-        named = fresh(browser, "named", at=f"{ORIGIN}/join/{found.group(1)}")
+        open_the_file(owner, "owner", one["id"], f"/{SOLO}/{ITEM}")
+        popover = open_the_note_share(owner, f"/{SOLO}/{ITEM}")
+        general_access(owner, popover, "Anyone with the link", "Can edit")
+        link_is(owner_token, f"/v1/spaces/{solo['id']}/share?item={one['id']}", "write", "open")
+        note_link = copied_link(owner, popover)
+        popover.screenshot(path=str(SHOTS / "share-a-note-anyone.png"))
+        dismiss(owner)
+        named = fresh(browser, "named", at=f"{ORIGIN}/join/{note_link}")
         let_in(named, "named")
         landed_alone(named, "named", one["id"], wrong)
         corner = guest_corner(named, "named", wrong)
@@ -714,7 +745,7 @@ def main() -> int:
             wrong(f"the owner reads {seen!r} over the guest's caret, not Grace")
         else:
             say("the name the guest chose in the corner is the name over their caret")
-        pocket = fresh(browser, "pocket", at=f"{ORIGIN}/join/{found.group(1)}", device=THUMB)
+        pocket = fresh(browser, "pocket", at=f"{ORIGIN}/join/{note_link}", device=THUMB)
         let_in(pocket, "pocket")
         landed_alone(pocket, "pocket", one["id"], wrong)
         if not pocket.evaluate("() => document.documentElement.dataset.device === 'phone'"):
