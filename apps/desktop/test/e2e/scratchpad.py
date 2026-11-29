@@ -9,6 +9,7 @@ PAD_TAB = '[data-tab="scratchpad"]'
 YOU = "[data-phone-you]"
 PAD_ITEM = '[role="menuitem"]:has-text("Scratchpad")'
 CARD = "[data-scratchpad-card] .cm-content"
+SHOWN = f"[...document.querySelectorAll('{CARD}')].find((one) => one.checkVisibility())"
 PHONE_AGENT = (
     "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko)"
     " Chrome/140.0.0.0 Mobile Safari/537.36"
@@ -21,12 +22,12 @@ ON_TOP = """() => {
 }"""
 STATE = """() => ({
   pressed: document.querySelector('[data-tab="scratchpad"]')?.getAttribute('aria-selected') ?? 'false',
-  card: !!document.querySelector('[data-scratchpad-card] .cm-content'),
+  card: !!SHOWN,
   inCard: !!document.activeElement?.closest('[data-scratchpad-card]'),
   inNote: !!document.activeElement?.closest('[data-panes]'),
   tabs: window.ordenApp.workspace.tabs.map((one) => one.name),
-  words: document.querySelector('[data-scratchpad-card] .cm-content')?.textContent ?? null,
-})"""
+  words: (SHOWN ?? document.querySelector('[data-scratchpad-card] .cm-content'))?.textContent ?? null,
+})""".replace("SHOWN", SHOWN)
 def opened(browser: Browser, scheme: str, phone: bool = False) -> Page:
     page = DRIVE.page(
         browser,
@@ -58,7 +59,7 @@ def pad_on_phone(page: Page) -> None:
     page.evaluate("() => { const ws = window.ordenApp.workspace; if (ws.panel) ws.closePanel() }")
 def gone(page: Page) -> None:
     try:
-        page.wait_for_function(f"!document.querySelector('{CARD}')", timeout=3000, polling=50)
+        page.wait_for_function(f"!{SHOWN}", timeout=3000, polling=50)
     except Exception:  # noqa: BLE001 - still up, which the check after this says
         pass
 def no_tab(page: Page, where: str) -> None:
@@ -72,7 +73,7 @@ def desktop(browser: Browser, scheme: str) -> None:
         wrong(f"[{scheme}] the switch reads as pressed before it is")
     page.locator(".cm-content").first.click()
     show_pad(page)
-    wait_for(page, f"document.querySelector('{CARD}')", "the card")
+    wait_for(page, SHOWN, "the card")
     page.wait_for_timeout(350)
     state = page.evaluate(STATE)
     say(f"[{scheme}] shown: {state}")
@@ -91,7 +92,7 @@ def desktop(browser: Browser, scheme: str) -> None:
         wrong(f"[{scheme}] Escape left the card up or the keyboard nowhere: {state}")
     shot(page, f"{scheme}/03-escape")
     page.keyboard.press("Control+Shift+X")
-    wait_for(page, f"document.querySelector('{CARD}')", "the card from the key")
+    wait_for(page, SHOWN, "the card from the key")
     page.wait_for_timeout(350)
     state = page.evaluate(STATE)
     if "A thought before it has a home" not in (state["words"] or ""):
@@ -101,7 +102,7 @@ def desktop(browser: Browser, scheme: str) -> None:
     page.wait_for_timeout(1200)
     page.reload()
     DRIVE.ready(page)
-    wait_for(page, f"document.querySelector('{CARD}')", "the card after a reload")
+    wait_for(page, SHOWN, "the card after a reload")
     page.wait_for_timeout(400)
     state = page.evaluate(STATE)
     say(f"[{scheme}] after a reload: {state}")
@@ -122,7 +123,7 @@ def phone(browser: Browser) -> None:
     if page.locator(f"header {PAD_TAB}, header [aria-label='Scratchpad']").count():
         wrong("[phone] the bar has a switch of the scratchpad's, which is the drawer's (#1030)")
     pad_on_phone(page)
-    wait_for(page, f"document.querySelector('{CARD}')", "the card on a phone")
+    wait_for(page, SHOWN, "the card on a phone")
     page.wait_for_timeout(400)
     if not page.evaluate(ON_TOP):
         wrong("[phone] the card is up but something else is drawn over it")
@@ -142,7 +143,7 @@ def phone(browser: Browser) -> None:
     shot(page, "light/05-a-phone")
     page.context.close()
 UNDER = """() => {
-  const bar = document.querySelector('.cluster')
+  const bar = [...document.querySelectorAll('.cluster')].find((one) => one.checkVisibility())
   const panes = document.querySelector('[data-panes]')
   const box = bar?.getBoundingClientRect()
   const hit = box && box.width
@@ -169,7 +170,7 @@ def over_a_drawing(browser: Browser) -> None:
         wait_for(page, "document.querySelector('.cluster')", f"the {kind}'s bar")
         page.wait_for_timeout(400)
         pad_on_phone(page)
-        wait_for(page, f"document.querySelector('{CARD}')", f"the scratchpad over the {kind}")
+        wait_for(page, SHOWN, f"the scratchpad over the {kind}")
         page.wait_for_timeout(500)
         under = page.evaluate(UNDER)
         say(f"[phone, {kind}] under the scratchpad: {under}")
@@ -182,7 +183,7 @@ def over_a_drawing(browser: Browser) -> None:
         column = page.evaluate(COLUMN, "[data-scratchpad]")
         if not note or not column or column != note:
             wrong(f"[phone] the scratchpad's words are not in a note's column ({column}, not {note})")
-        page.locator(CARD).tap()
+        page.locator(f"{CARD} >> visible=true").tap()
         page.evaluate("() => { window.ordenApp.viewport.keyboard = 300; window.ordenApp.viewport.typing = true }")
         wait_for(page, "document.querySelector('.orden-bar.docked')", f"the strip over the keyboard on a {kind}")
         page.keyboard.type("Pad words")
