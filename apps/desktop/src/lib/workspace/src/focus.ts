@@ -36,8 +36,8 @@ function regionsOn(): Region[] {
 }
 function regionHere(): Region | null {
   const at = document.activeElement
-  const box = at instanceof Element ? at.closest('[data-region]') : null
-  const name = box?.getAttribute('data-region')
+  const box = at instanceof Element ? at.closest('[data-region],[data-note-head]') : null
+  const name = box?.getAttribute('data-region') ?? (box && 'editor')
   return isRegion(name) ? name : null
 }
 function within(name: Region, panel?: Panel): HTMLElement | null {

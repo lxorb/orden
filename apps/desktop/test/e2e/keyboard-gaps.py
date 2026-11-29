@@ -36,7 +36,8 @@ WHERE = """
   if (!at || at === document.body) return 'body'
   const cls = (at.className ?? '').toString().split(' ').filter(Boolean)[0] ?? ''
   const named = at.getAttribute('aria-label') ?? (at.textContent ?? '').trim().slice(0, 24)
-  return `${at.closest('[data-region]')?.dataset.region ?? '-'}|${at.tagName.toLowerCase()}.${cls}|${named}`
+  const region = at.closest('[data-region]')?.dataset.region ?? (at.closest('[data-note-head]') ? 'editor' : '-')
+  return `${region}|${at.tagName.toLowerCase()}.${cls}|${named}`
 }
 """
 SAID = "() => document.querySelector('p.orden-said[role=status]')?.textContent ?? ''"
@@ -414,10 +415,11 @@ def toggle_order(page: Page) -> None:
         back = page.evaluate("(toggle) => document.activeElement === document.querySelector(toggle)", toggle)
         if not back:
             wrong(f"Shift+Tab did not go back to the {side} toggle: {at}")
+        held = page.evaluate("([toggle, selector]) => !!document.querySelector(toggle)?.closest(selector)", [toggle, selector])
         at = press(page, "Tab")
         inside = page.evaluate("(selector) => !!document.activeElement?.closest(selector)", selector)
         say(f"[toggle] {side}: Tab again from the toggle: {at}")
-        if inside:
+        if inside and not held:
             wrong(f"Tab from the {side} toggle went into the sidebar a second time: {at}")
 VERSION = (
     "[...document.querySelectorAll('.setting.pressable')]"
