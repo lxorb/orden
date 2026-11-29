@@ -54,8 +54,11 @@ export function nibCursor(size: number, colour: string): string {
     `</svg>`
   return `${drawn(svg)} ${Math.round(middle)} ${Math.round(middle)}, crosshair`
 }
+export function rubAcross(rub: { size: number; whole: boolean }): number {
+  return Math.max(rub.whole ? 12 : 6, rub.size * 2)
+}
 export function rubCursor(rub: { size: number; whole: boolean }): string {
-  const across = Math.min(BIGGEST, Math.max(rub.whole ? 12 : 6, Math.round(rub.size * 2)))
+  const across = Math.min(BIGGEST, Math.round(rubAcross(rub)))
   const room = across + 4
   const middle = room / 2
   const svg =

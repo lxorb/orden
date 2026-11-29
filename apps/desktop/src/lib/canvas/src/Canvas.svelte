@@ -18,6 +18,7 @@
   import CanvasInk from './CanvasInk.svelte'
   import CanvasNode from './CanvasNode.svelte'
   import CanvasPicked from './CanvasPicked.svelte'
+  import CanvasRubbing from './CanvasRubbing.svelte'
   import CanvasFar from './CanvasFar.svelte'
   import {
     type Camera,
@@ -82,7 +83,18 @@
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
   import { pens } from './pens.svelte'
   import { hitAt, HANDLE, PORT, roomFor } from './hit'
-  import { drives, type Effect, type Hit, type Input, type Machine, NOTHING, puts, start, step } from './pointer'
+  import {
+    drives,
+    type Effect,
+    type Hit,
+    type Input,
+    type Machine,
+    NOTHING,
+    puts,
+    rubReach,
+    start,
+    step,
+  } from './pointer'
   import { NO_SNAP, snapMove, snapPoint, snapResize } from './snap'
   import { Trace } from './trace'
   import { CanvasStore } from './store.svelte'
@@ -801,6 +813,7 @@
       hit: hitFor(point, coarse),
     })
     if (coarse && !machine.penDown && !spare) waitForHold(point)
+    if (drives(machine, event.pointerId)) rubAt = machine.gesture?.kind === 'erase' ? point : null
   }
   function repairPen(event: PointerEvent, point: Point) {
     const now = kindOf(event)
@@ -1231,8 +1244,9 @@
     })
   })
   const rubbing = $derived.by(() => {
-    if (gesture?.kind !== 'erase' || gesture.whole || !rubAt) return null
-    return { at: rubAt, reach: pens.rub / camera.scale }
+    if (gesture?.kind !== 'erase' || !rubAt) return null
+    const touch = machine.driver?.kind === 'touch'
+    return { at: rubAt, whole: gesture.whole, reach: rubReach(pens.eraser, gesture.whole, touch) }
   })
   const pickedWidth = $derived(store.canvas.ink.find((one) => store.isPicked(one.id))?.size)
   const onFrame = $derived(store.canvas.nodes.some((node) => node.type === 'group' && picked.has(node.id)))
@@ -1460,14 +1474,7 @@
       {/each}
 
       {#if rubbing}
-        <div
-          class="rubbing"
-          style:left="{rubbing.at.x}px"
-          style:top="{rubbing.at.y}px"
-          style:width="{rubbing.reach * 2}px"
-          style:height="{rubbing.reach * 2}px"
-          style:border-width="{1.5 * unit}px"
-        ></div>
+        <CanvasRubbing at={rubbing.at} reach={rubbing.reach} whole={rubbing.whole} {unit} />
       {/if}
 
       {#each guides as guide, index (index)}
@@ -1639,17 +1646,6 @@
   }
   .handle.round {
     border-radius: 50%;
-  }
-  .rubbing {
-    position: absolute;
-    box-sizing: border-box;
-    translate: -50% -50%;
-    border-radius: 50%;
-    border-style: solid;
-    border-color: var(--muted-strong);
-    background: color-mix(in srgb, var(--surface) 35%, transparent);
-    pointer-events: none;
-    z-index: var(--z-tools);
   }
   .turn {
     border-radius: 50%;

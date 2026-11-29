@@ -200,10 +200,12 @@ export interface Context {
   penSeen: boolean
   fingerDraws: boolean
 }
+export function rubReach(eraser: Context['eraser'], whole: boolean, touch: boolean): number {
+  return whole ? eraser.stroke + (touch ? FORGIVING : 0) : eraser.size
+}
 function rubbing(context: Context, shift: boolean, touch: boolean) {
   const whole = context.eraser.whole || shift
-  const stroke = context.eraser.stroke + (touch ? FORGIVING : 0)
-  return { whole, reach: (whole ? stroke : context.eraser.size) / context.scale }
+  return { whole, reach: rubReach(context.eraser, whole, touch) / context.scale }
 }
 const rubbed = (rub: { whole: boolean; reach: number }, ats: Point[]): Effect[] =>
   ats.length ? [{ do: rub.whole ? 'rub' : 'cut', ats, reach: rub.reach }] : []

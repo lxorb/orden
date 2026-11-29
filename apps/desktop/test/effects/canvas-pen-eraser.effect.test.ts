@@ -95,3 +95,21 @@ test.each([0.25, 0.5, 1, 2, 4])('a pen writes as wide as it is set at %sx, as pa
   expect(written?.id).not.toBe('kept')
   expect(written?.size).toBe(2)
 })
+test.each([
+  ['stroke', true],
+  ['area', false],
+])('the %s eraser shows its reach while it rubs (#1737)', (_name, whole) => {
+  pens.rubbing({ whole })
+  tools.choose('erase')
+  flushSync()
+  expect(host.querySelector('.rubbing')).toBeNull()
+  pointer('pointerdown', 400, 400, PEN)
+  const shown = host.querySelector<HTMLElement>('.rubbing')
+  expect(shown).not.toBeNull()
+  expect(shown?.classList.contains('whole')).toBe(whole)
+  expect(parseFloat(shown?.style.width ?? '0')).toBeGreaterThan(0)
+  pointer('pointermove', 410, 400, MOVING)
+  expect(host.querySelector('.rubbing')).not.toBeNull()
+  pointer('pointerup', 410, 400, LIFTED)
+  expect(host.querySelector('.rubbing')).toBeNull()
+})

@@ -7,6 +7,7 @@ import {
   type Input,
   type Machine,
   NOTHING,
+  rubReach,
   start,
   step,
   type Tool,
@@ -1059,6 +1060,21 @@ describe('a finger held on the bare plane, then moved', () => {
     expect(effects).toContainEqual({ do: 'menu', at: at(7, 8) })
     expect(verbs(effects)).not.toContain('unmenu')
     expect(machine.gesture?.kind).not.toBe('lasso')
+  })
+})
+describe('how far an eraser reaches, on a canvas and on a page note alike (#1737)', () => {
+  const eraser = { whole: false, size: 24, stroke: 3 }
+  test('is the area width for the area eraser, finger or pen', () => {
+    expect(rubReach(eraser, false, false)).toBe(24)
+    expect(rubReach(eraser, false, true)).toBe(24)
+  })
+  test('is the stroke width for the stroke eraser, more forgiving under a finger', () => {
+    expect(rubReach(eraser, true, false)).toBe(3)
+    expect(rubReach(eraser, true, true)).toBeGreaterThan(3)
+  })
+  test('is what the machine rubs with, in plane units', () => {
+    const { effects } = play([down({ pointer: 'touch', shift: true })], context({ tool: 'erase', eraser, scale: 2 }))
+    expect(effects).toEqual([{ do: 'rub', ats: [HERE], reach: rubReach(eraser, true, true) / 2 }])
   })
 })
 describe('a pen writes at the width it is set to, whatever the zoom (#1739)', () => {

@@ -17,7 +17,7 @@
     CanvasInk,
     CanvasNode,
     CanvasPicked,
-    FORGIVING,
+    CanvasRubbing,
     type Found,
     freeScroll,
     hand,
@@ -27,6 +27,7 @@
     pens,
     putWords,
     RightPan,
+    rubReach,
     run,
     takesOver,
     type Tool,
@@ -738,7 +739,7 @@
   }
   function rubFrom(event: PointerEvent, point: Point, touch: boolean) {
     const whole = pens.whole || event.shiftKey
-    const wide = whole ? pens.strokeRub + (touch ? FORGIVING : 0) : pens.rub
+    const wide = rubReach(pens.eraser, whole, touch)
     const erasing = {
       kind: 'erase' as const,
       id: event.pointerId,
@@ -1154,6 +1155,10 @@
 
     {#if slot}
       <PagesSlot box={slot} {unit} />
+    {/if}
+
+    {#if gesture?.kind === 'erase'}
+      <CanvasRubbing at={gesture.last} reach={gesture.reach * camera.scale} whole={gesture.whole} {unit} />
     {/if}
 
     {#each cards as node (node.id)}

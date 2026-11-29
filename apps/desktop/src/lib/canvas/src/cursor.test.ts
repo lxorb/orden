@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { cursorFor, type Look, nibCursor, rubCursor } from './cursor'
+import { cursorFor, type Look, nibCursor, rubAcross, rubCursor } from './cursor'
 
 const look = (over: Partial<Look> = {}): Look => ({
   tool: 'select',
@@ -90,3 +90,21 @@ function sizeOf(cursor: string): number {
   const found = /width%3D%22(\d+)%22/.exec(cursor)
   return Number(found?.[1] ?? 0)
 }
+describe('the ring that shows how far the eraser reaches (#1737)', () => {
+  test('is as wide as the reach for the area eraser', () => {
+    expect(rubAcross({ size: 10, whole: false })).toBe(20)
+  })
+  test('stays big enough to see for the stroke eraser, whose reach is a few pixels', () => {
+    expect(rubAcross({ size: 2, whole: true })).toBe(12)
+    expect(rubAcross({ size: 10, whole: true })).toBe(20)
+  })
+  test('is the ring the pointer shows', () => {
+    for (const rub of [
+      { size: 2, whole: true },
+      { size: 10, whole: false },
+      { size: 30, whole: false },
+    ]) {
+      expect(sizeOf(rubCursor(rub))).toBe(rubAcross(rub) + 4)
+    }
+  })
+})
