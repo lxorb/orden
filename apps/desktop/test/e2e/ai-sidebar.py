@@ -274,7 +274,7 @@ def drive(browser: Browser, scheme: str) -> None:
     page.wait_for_timeout(300)
     shot(page, f"{tag}04b-modes")
     page.locator(".menu [role=menuitem]", has_text="Full permissions").click()
-    full = "document.querySelector('.ask .controls .mode')?.title.startsWith('Full permissions')"
+    full = "document.querySelector('.ask .controls .mode')?.textContent.trim() === 'Full permissions'"
     waited(page, full, "Full permissions on the button")
     red = page.evaluate(
         """() => {
@@ -367,6 +367,7 @@ def drive(browser: Browser, scheme: str) -> None:
     page.keyboard.press("Control+Shift+A")
     waited(page, "document.querySelector('.ask .threads')", "the thread list again")
     keyboard_in_the_list(page)
+    page.keyboard.press("ArrowDown")
     page.keyboard.press("Delete")
     waited(page, "document.querySelector('.ask .threads .shown-archived')", "the archived chats' row")
     page.locator(".ask .threads .shown-archived").click()
