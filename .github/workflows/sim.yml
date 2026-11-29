@@ -1,0 +1,153 @@
+name: sim
+run-name: sim ${{ inputs.ref || github.ref_name }} ${{ inputs.id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch, tag or commit to walk; empty walks the branch the run is on
+        required: false
+        default: ''
+      from:
+        description: First seeds, space separated; today is the seed the nightly walk of today starts at
+        required: false
+        default: '1039000000 today'
+      seeds:
+        description: Seeds walked from each first seed
+        required: false
+        default: '50000'
+      batch:
+        description: Seeds per job
+        required: false
+        default: '10000'
+      side:
+        description: The package whose sim:long runs
+        type: choice
+        options: ['@orden/sync-core', '@orden/desktop']
+        default: '@orden/sync-core'
+      mix:
+        description: The crowd, space separated (words tree order)
+        required: false
+        default: 'words'
+      id:
+        description: A word that names this run, so scratchpad/ghtest.sh finds the run it started
+        required: false
+        default: ''
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ''
+      from:
+        type: string
+        required: false
+        default: '1039000000 today'
+      seeds:
+        type: string
+        required: false
+        default: '50000'
+      batch:
+        type: string
+        required: false
+        default: '10000'
+      side:
+        type: string
+        required: false
+        default: '@orden/sync-core'
+      mix:
+        type: string
+        required: false
+        default: 'words'
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      walks: ${{ steps.plan.outputs.walks }}
+    steps:
+      - id: plan
+        shell: bash
+        env:
+          FROM: ${{ inputs.from }}
+          SEEDS: ${{ inputs.seeds }}
+          BATCH: ${{ inputs.batch }}
+          MIX: ${{ inputs.mix }}
+        run: |
+          [[ "$SEEDS" =~ ^[1-9][0-9]*$ && "$BATCH" =~ ^[1-9][0-9]*$ ]] || { echo "::error::seeds and batch are whole numbers"; exit 1; }
+          walks=$(for mix in $MIX; do
+            case "$mix" in words | tree | order) ;; *) echo "::error::mix $mix: words, tree or order" >&2; exit 1 ;; esac
+            for start in $FROM; do
+              if [ "$start" = today ]; then start=$(( $(date +%s) / 86400 * SEEDS )); fi
+              [[ "$start" =~ ^[0-9]+$ ]] || { echo "::error::first seed $start is no number" >&2; exit 1; }
+              for (( at = start; at < start + SEEDS; at += BATCH )); do
+                n=$(( start + SEEDS - at < BATCH ? start + SEEDS - at : BATCH ))
+                jq -nc --arg mix "$mix" --argjson from "$at" --argjson seeds "$n" '{mix: $mix, from: $from, seeds: $seeds}'
+              done
+            done
+          done | jq -sc .)
+          count=$(jq length <<<"$walks")
+          echo "$count walks: $walks"
+          [ "$count" -ge 1 ] && [ "$count" -le 100 ] || { echo "::error::$count jobs; keep it between 1 and 100"; exit 1; }
+          echo "walks=$walks" >>"$GITHUB_OUTPUT"
+
+  walk:
+    needs: plan
+    name: ${{ matrix.walk.mix }} ${{ matrix.walk.from }}+${{ matrix.walk.seeds }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        walk: ${{ fromJSON(needs.plan.outputs.walks) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Seeds ${{ matrix.walk.from }} and the ${{ matrix.walk.seeds }} after
+        env:
+          SIDE: ${{ inputs.side }}
+          SIM_FROM: ${{ matrix.walk.from }}
+          SIM_SEEDS: ${{ matrix.walk.seeds }}
+          SIM_MIX: ${{ matrix.walk.mix == 'words' && '' || matrix.walk.mix }}
+        run: pnpm --filter "$SIDE" sim:long
+
+  result:
+    needs: walk
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          PARTS: ${{ needs.walk.result }}
+        run: |
+          gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | test("(^|/ )(result|plan)$") | not) | "\(.conclusion // .status)\t\(.name)"' | sort | tee table.txt
+          failed=$(awk -F'\t' '$1 ~ /^(failure|cancelled|timed_out)$/ {print $2}' table.txt | paste -sd, -)
+          { echo '| walk | result |'; echo '|---|---|'; awk -F'\t' '{print "| " $2 " | " $1 " |"}' table.txt; } >>"$GITHUB_STEP_SUMMARY"
+          echo "FAILED PARTS: ${failed:-none}"
+          if [ "$PARTS" = success ] && [ -z "$failed" ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL"; exit 1; fi
