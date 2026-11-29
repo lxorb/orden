@@ -1,4 +1,4 @@
-import { type EditorState, type Extension, Facet, StateField } from '@codemirror/state'
+import { EditorSelection, EditorState, type Extension, Facet, type SelectionRange, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { OrdenWidget } from './live-preview/widget'
@@ -20,6 +20,13 @@ class TitleWidget extends OrdenWidget {
     const host = document.createElement('div')
     host.className = 'orden-note-head'
     host.contentEditable = 'false'
+    host.style.whiteSpace = 'normal'
+    host.addEventListener('mousedown', (event) => {
+      if (event.button !== 0 || !(event.target instanceof Element)) return
+      if (event.target.closest('button, a, input, [data-title]')) return
+      event.preventDefault()
+      intoText(view)
+    })
     this.onDestroy(host, this.mount(host, view))
     return host
   }
@@ -62,4 +69,11 @@ export function upIntoTitle(view: EditorView): boolean {
   if (here && top && here.top - top.top > 2) return false
   return focusTitle(view)
 }
-export const noteTitle = (mount: TitleMount): Extension => [titleMount.of(mount), heads, measuring]
+const behindHead = (range: SelectionRange): boolean => range.empty && range.head === 0 && range.assoc < 0
+const caretUnderHead = EditorState.transactionFilter.of((transaction) => {
+  const picked = transaction.selection
+  if (!picked?.ranges.some(behindHead)) return transaction
+  const ranges = picked.ranges.map((range) => (behindHead(range) ? EditorSelection.cursor(0, 1) : range))
+  return [transaction, { selection: EditorSelection.create(ranges, picked.mainIndex), sequential: true }]
+})
+export const noteTitle = (mount: TitleMount): Extension => [titleMount.of(mount), heads, measuring, caretUnderHead]

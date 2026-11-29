@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { EditorState } from '@codemirror/state'
+import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { focusTitle, intoText, noteTitle, type TitleMount } from './note-title'
@@ -62,5 +62,35 @@ describe('the title drawn above a note', () => {
   })
   test('that cannot be edited does not take the caret', () => {
     expect(focusTitle(made('Words', titled(false)))).toBe(false)
+  })
+  test('draws no empty line from the gaps in its markup, and a press on its empty part writes on the first line (lxorb/orden-issues#1880)', () => {
+    const view = made('Words', (host) => {
+      host.innerHTML =
+        '<div class="head">\n  <button>Add icon</button>\n  <div data-title contenteditable="plaintext-only">Plan</div>\n</div>'
+      return () => undefined
+    })
+    view.dispatch({ selection: { anchor: 3 } })
+    const host = view.contentDOM.querySelector<HTMLElement>('.orden-note-head')!
+    expect(getComputedStyle(host).whiteSpace).toBe('normal')
+    const press = (on: Element) => {
+      const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+      on.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(press(host.querySelector('[data-title]')!)).toBe(false)
+    expect(press(host.querySelector('button')!)).toBe(false)
+    expect(view.state.selection.main.head).toBe(3)
+    expect(press(host.querySelector('.head')!)).toBe(true)
+    expect(view.state.selection.main.head).toBe(0)
+  })
+  test('keeps a caret at the very start under the head, never drawn above it (lxorb/orden-issues#1880)', () => {
+    const view = made('Words', titled(true))
+    view.dispatch({ selection: EditorSelection.create([EditorSelection.cursor(0, -1)]) })
+    expect(view.state.selection.main.assoc).toBe(1)
+    view.dispatch({ selection: EditorSelection.create([EditorSelection.cursor(5, -1)]) })
+    expect(view.state.selection.main.assoc).toBe(-1)
+    const plain = made('Words')
+    plain.dispatch({ selection: EditorSelection.create([EditorSelection.cursor(0, -1)]) })
+    expect(plain.state.selection.main.assoc).toBe(-1)
   })
 })

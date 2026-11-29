@@ -1,5 +1,7 @@
 <script lang="ts">
   import { type EditorView, intoText } from '@orden/editor'
+  import AddIcon from 'lucide/dist/esm/icons/face-slightly-smiling-plus.mjs'
+  import AddCover from 'lucide/dist/esm/icons/image-plus.mjs'
   import { type Tab, UNTITLED } from '../../documents/src/api'
   import { Icon } from '../../glyphs/src/api'
   import { iconChoice } from '../../icon-picker/src/api'
@@ -8,7 +10,7 @@
   import { pageLock } from '../../page-lock/src/api'
   import { readIcon } from '../../ui-kit/src/api'
   import { sharedWithYou } from '../../sharing/src/api'
-  import { titleOf, workspace } from '../../workspace/src/api'
+  import { noteCovers, titleOf, workspace } from '../../workspace/src/api'
 
   const { tab, view }: { tab: Tab; view: EditorView | null } = $props()
   const path = $derived(tab.note.path)
@@ -37,6 +39,7 @@
     window.getSelection()?.removeAllRanges()
     window.getSelection()?.addRange(range)
   })
+  const addCover = (at: string) => void noteCovers().then((one) => one.chooseCover(at))
   const typed = () => draft.replace(/\s+/g, ' ').trim()
   function faultOf(words: string): string | null {
     if (!words || words === title) return null
@@ -94,19 +97,21 @@
     </nav>
   {/if}
   {#if path !== null && editable}
-    <button
-      type="button"
-      class="icon"
-      class:bare={icon === null}
-      onclick={() => iconChoice.file(path)}
-      aria-label={icon === null ? 'Add icon' : 'Change icon'}
-    >
-      {#if icon !== null}
-        <span class="worn"><Icon {icon} {tint} /></span>
-      {:else}
-        <span class="add">Add icon</span>
+    <div class="adds">
+      {#if icon === null}
+        <button type="button" class="add" onclick={() => iconChoice.file(path)}>
+          <span class="glyph"><Icon icon={null} fallback={AddIcon} /></span>Add icon
+        </button>
       {/if}
-    </button>
+      <button type="button" class="add cover" onclick={() => addCover(path)}>
+        <span class="glyph"><Icon icon={null} fallback={AddCover} /></span>Add cover
+      </button>
+    </div>
+    {#if icon !== null}
+      <button type="button" class="icon" onclick={() => iconChoice.file(path)} aria-label="Change icon">
+        <span class="worn"><Icon {icon} {tint} /></span>
+      </button>
+    {/if}
   {:else if icon !== null}
     <span class="icon shown"><span class="worn"><Icon {icon} {tint} /></span></span>
   {/if}
@@ -138,8 +143,9 @@
 
 <style>
   .head {
-    padding: 0 0 var(--space-3);
-    cursor: auto;
+    position: relative;
+    margin-bottom: 14px;
+    cursor: text;
   }
   .crumbs {
     display: flex;
@@ -178,48 +184,84 @@
   .step {
     color: var(--faint);
   }
-  .icon {
+  .adds {
+    position: absolute;
+    bottom: 100%;
+    inset-inline-start: calc(-1 * var(--space-2));
+    display: flex;
+    gap: var(--space-1);
+    padding-bottom: var(--space-1);
+    opacity: 0;
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .head:hover .adds,
+  .adds:focus-within {
+    opacity: 1;
+  }
+  :global(:is(.orden-cover-block, .orden-cover) + .orden-note-head) .cover {
+    display: none;
+  }
+  .add {
     display: flex;
     align-items: center;
-    padding: 0;
-    margin: 0 0 var(--space-1);
+    gap: 0.35rem;
+    padding: var(--space-1) var(--space-2);
     border: 0;
+    border-radius: var(--radius-sm);
     background: none;
     color: var(--muted);
+    font: 500 var(--text-sm) / 1 var(--font-ui);
+    white-space: nowrap;
     cursor: pointer;
-    border-radius: var(--radius-md);
+  }
+  @media (hover: hover) {
+    .add:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+  }
+  .glyph {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    stroke: currentColor;
+    stroke-width: 1.8;
+  }
+  .icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    padding: 0;
+    margin: 0 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: none;
+    font: inherit;
+    cursor: pointer;
   }
   .icon.shown {
     cursor: auto;
   }
+  :global(:is(.orden-cover-block, .orden-cover) + .orden-note-head) .icon {
+    margin-top: calc(-1.8em - 3rem);
+    padding: 0.35rem;
+    margin-inline-start: -0.35rem;
+    background: var(--bg);
+  }
   .worn {
     display: block;
-    width: 3.4rem;
-    height: 3.4rem;
-    font-size: 3.4rem;
+    width: 4.6rem;
+    height: 4.6rem;
+    overflow: hidden;
+    font-size: 4.6rem;
     line-height: 1;
     stroke: currentColor;
-    stroke-width: 1.4;
+    stroke-width: 1.3;
     color: var(--text-strong);
   }
-  .bare {
-    height: 1.6rem;
-    opacity: 0;
-    transition: opacity var(--dur-base) var(--ease-out);
-  }
-  .head:hover .bare,
-  .bare:focus-visible {
-    opacity: 1;
-  }
-  .add {
-    font: 500 var(--text-sm) / 1 var(--font-ui);
-    padding: var(--space-1) var(--space-2);
-    margin-inline-start: calc(-1 * var(--space-2));
-    border-radius: var(--radius-sm);
-  }
-  .bare:hover .add {
-    background: var(--surface-hover);
-    color: var(--text);
+  .worn :global(.emoji) {
+    font-size: 0.78em;
   }
   .title {
     margin: 0;
@@ -249,8 +291,13 @@
   :global([data-touch]) .title {
     min-height: var(--touch-target);
   }
-  :global([data-touch]) .bare {
+  :global([data-touch]) .adds {
+    position: static;
+    padding-bottom: var(--space-2);
     opacity: 1;
+  }
+  :global([data-touch]) .add {
+    min-height: var(--touch-target);
   }
   .said {
     margin: var(--space-1) 0 0;
