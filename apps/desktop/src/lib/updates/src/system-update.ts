@@ -1,4 +1,3 @@
-import { mayStop } from '@orden/contracts'
 import { log, isRecord, isString, invoke } from '../../platform/src/api'
 import { type Channel, settled } from './updater'
 
@@ -12,7 +11,6 @@ function notUpdated(value: unknown): { refused: boolean; command: string | null;
   }
 }
 export async function updateBySystem(version: string, channel: Channel): Promise<string | null> {
-  if (!(await mayStop('restart'))) return null
   try {
     await invoke('system_update', { channel, version })
   } catch (error) {

@@ -47,14 +47,12 @@ const { NoteDoc, Tab } = await import('../../src/lib/documents/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
 const { shells } = await import('../../src/lib/terminal/src/shells.svelte')
-const { prompt } = await import('../../src/lib/ui-kit/src/prompt.svelte')
 const { shortcuts } = await import('../../src/lib/shortcuts/src/api')
-const PromptSheet = (await import('../../src/lib/surfaces/src/PromptSheet.svelte')).default
+const KeyAsk = (await import('../../src/lib/terminal/src/KeyAsk.svelte')).default
 const { flushSync, mount, unmount } = await import('svelte')
 const { written } = await import('../../src/lib/parting/src/api')
 await import('../../src/lib/web-tab/src/api')
 type Opened = ReturnType<typeof sessionOf>
-let sheet: ReturnType<typeof mount> | undefined
 const heard: string[] = []
 const hear = (event: KeyboardEvent) => {
   heard.push(`${event.ctrlKey ? 'Ctrl+' : ''}${event.key}`)
@@ -74,146 +72,150 @@ async function opened(key: string): Promise<Opened> {
   await vi.waitFor(() => expect(session.term.textarea).toBeDefined())
   return session
 }
-function press(session: Opened, letter: string) {
-  const space = letter === ' '
+function press(session: Opened, key: string, ctrlKey = true) {
+  const space = key === ' '
+  const letter = key.length === 1
   session.term.textarea?.dispatchEvent(
     new KeyboardEvent('keydown', {
-      key: letter,
-      code: space ? 'Space' : `Key${letter.toUpperCase()}`,
-      keyCode: space ? 32 : letter.toUpperCase().charCodeAt(0),
-      ctrlKey: true,
+      key,
+      code: space ? 'Space' : letter ? `Key${key.toUpperCase()}` : key,
+      keyCode: space ? 32 : letter ? key.toUpperCase().charCodeAt(0) : 120,
+      ctrlKey,
       bubbles: true,
       cancelable: true,
     }),
   )
   flushSync()
 }
-function answer(words: string) {
-  const button = [...document.querySelectorAll<HTMLButtonElement>('.row button')].find(
-    (one) => one.textContent.trim() === words,
-  )
-  if (!button) throw new Error(`no answer ${words}`)
-  button.click()
-  flushSync()
-}
 beforeEach(() => {
   typed.length = 0
   heard.length = 0
-  for (const command of Object.keys(shells.ways)) shells.setWay(command, null)
-  sheet = mount(PromptSheet, { target: document.body })
+  shells.forgetWays()
+  shells.setAsksFirst(true)
   window.addEventListener('keydown', hear)
 })
 afterEach(async () => {
   window.removeEventListener('keydown', hear)
-  prompt.dismiss()
-  if (sheet) void unmount(sheet)
   workspace.tabs = []
   flushSync()
   await written()
   document.body.innerHTML = ''
 })
-test('the first Ctrl+N asks, and gives neither the shell nor the app the press meanwhile', async () => {
+test('the first Ctrl+N asks once, and gives neither the shell nor the app the press meanwhile', async () => {
   const session = await opened('w1')
   press(session, 'n')
-  await vi.waitFor(() => expect(prompt.open).toBe(true))
-  flushSync()
-  expect(prompt.title).toBe('Ctrl+N in a terminal')
-  expect(prompt.options.map((one) => one.label)).toEqual(['Terminal', 'Scratchpad'])
-  expect(prompt.tick).toBe('Always ask')
+  expect(session.keyAsk).toMatchObject({ id: 'app.scratchpad', key: 'Ctrl+N', label: 'Scratchpad', initial: 'shell' })
+  expect(session.keyAsk?.says).toBe('next command in history')
+  await idle(20)
   expect(typed).toEqual([])
   expect(heard).toEqual([])
 })
 test('the shell, chosen, is given the character, and keeps it from then on', async () => {
   const session = await opened('w2')
   press(session, 'n')
-  await vi.waitFor(() => expect(prompt.open).toBe(true))
-  flushSync()
-  answer('Terminal')
+  session.answer('shell')
   await vi.waitFor(() => expect(typed).toEqual(['\x0e']))
   expect(shells.ways['app.scratchpad']).toBe('shell')
   expect(heard).toEqual([])
   press(session, 'n')
   await vi.waitFor(() => expect(typed).toEqual(['\x0e', '\x0e']))
-  expect(prompt.open).toBe(false)
+  expect(session.keyAsk).toBe(null)
 })
 test('the app, chosen, is the press played on the window, as the key it was', async () => {
   const session = await opened('w3')
   press(session, 't')
-  await vi.waitFor(() => expect(prompt.open).toBe(true))
-  flushSync()
-  answer('New tab')
+  session.answer('app')
   await vi.waitFor(() => expect(heard).toEqual(['Ctrl+t']))
   expect(typed).toEqual([])
   expect(shells.ways['app.new-kind']).toBe('app')
   press(session, 't')
   expect(heard).toEqual(['Ctrl+t', 'Ctrl+t'])
-  expect(prompt.open).toBe(false)
+  expect(session.keyAsk).toBe(null)
 })
-test('"Always ask" keeps nothing, and asks again', async () => {
+test('put away, the question gives the press to nobody and keeps nothing', async () => {
   const session = await opened('w4')
   press(session, 'n')
-  await vi.waitFor(() => expect(prompt.open).toBe(true))
-  flushSync()
-  const tick = document.querySelector<HTMLInputElement>('.tick input')
-  tick?.click()
-  flushSync()
-  answer('Terminal')
-  await vi.waitFor(() => expect(typed).toEqual(['\x0e']))
-  expect(shells.ways['app.scratchpad']).toBeUndefined()
-  press(session, 'n')
-  await vi.waitFor(() => expect(prompt.open).toBe(true))
-})
-test('put away, the question gives the press to nobody', async () => {
-  const session = await opened('w5')
-  press(session, 'n')
-  await vi.waitFor(() => expect(prompt.open).toBe(true))
-  prompt.dismiss()
+  session.answer(null)
   await idle(20)
   expect(typed).toEqual([])
   expect(heard).toEqual([])
+  expect(shells.ways['app.scratchpad']).toBeUndefined()
+  press(session, 'n')
+  expect(session.keyAsk?.id).toBe('app.scratchpad')
+})
+test('with Ask the first time off, the key goes where the list says at once', async () => {
+  shells.setAsksFirst(false)
+  const session = await opened('w5')
+  press(session, 'n')
+  expect(session.keyAsk).toBe(null)
+  await vi.waitFor(() => expect(typed).toEqual(['\x0e']))
+  press(session, 'f')
+  expect(session.finding).toBe(true)
   expect(shells.ways['app.scratchpad']).toBeUndefined()
 })
 test('Ctrl+Space asks too, and the shell chosen is given NUL', async () => {
   const session = await opened('w6')
   press(session, ' ')
-  await vi.waitFor(() => expect(prompt.open).toBe(true))
-  flushSync()
-  expect(prompt.title).toBe('Ctrl+Space in a terminal')
-  answer('Terminal')
+  expect(session.keyAsk?.key).toBe('Ctrl+Space')
+  session.answer('shell')
   await vi.waitFor(() => expect(typed).toEqual(['\x00']))
   expect(shells.ways['space.switcher']).toBe('shell')
 })
 test('Ctrl+W asks too, and Ctrl+C never does', async () => {
   const session = await opened('w7')
   press(session, 'c')
-  flushSync()
-  expect(prompt.open).toBe(false)
+  expect(session.keyAsk).toBe(null)
   press(session, 'w')
-  await vi.waitFor(() => expect(prompt.open).toBe(true))
-  flushSync()
-  expect(prompt.title).toBe('Ctrl+W in a terminal')
+  expect(session.keyAsk?.key).toBe('Ctrl+W')
 })
-test('a command put on F9 asks, and the shell chosen is given F9', async () => {
-  shortcuts.set('app.scratchpad', 'F9')
+test('a command the reader put on a key is asked about by that key', async () => {
+  shortcuts.set('app.random-note', 'Alt-t')
   try {
     const session = await opened('w8')
     session.term.textarea?.dispatchEvent(
       new KeyboardEvent('keydown', {
-        key: 'F9',
-        code: 'F9',
-        keyCode: 120,
+        key: 't',
+        code: 'KeyT',
+        keyCode: 84,
+        altKey: true,
         bubbles: true,
         cancelable: true,
       }),
     )
     flushSync()
-    await vi.waitFor(() => expect(prompt.open).toBe(true))
-    flushSync()
-    expect(prompt.title).toBe('F9 in a terminal')
-    answer('Terminal')
-    await vi.waitFor(() => expect(typed).toEqual(['\x1b[20~']))
-    expect(shells.ways['app.scratchpad']).toBe('shell')
+    expect(session.keyAsk).toMatchObject({ id: 'app.random-note', key: 'Alt+T', initial: 'shell' })
+    session.answer('shell')
+    await vi.waitFor(() => expect(typed).toEqual(['\x1bt']))
+    expect(shells.ways['app.random-note']).toBe('shell')
   } finally {
-    shortcuts.reset('app.scratchpad')
+    shortcuts.reset('app.random-note')
   }
+})
+test('the card in the terminal offers the first owner first, and Esc puts it away', () => {
+  const answers: unknown[] = []
+  const card = mount(KeyAsk, {
+    target: document.body,
+    props: {
+      asking: {
+        id: 'app.close',
+        key: 'Ctrl+W',
+        label: 'Close note',
+        says: 'deletes the word behind',
+        initial: 'shell',
+        locked: false,
+        rank: 0,
+        pressed: { key: 'w', code: 'KeyW', ctrl: true, shift: false, alt: false, repeat: false, down: true },
+      },
+      onanswer: (way: unknown) => answers.push(way),
+    },
+  })
+  flushSync()
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.ask button')]
+  expect(buttons.map((one) => one.textContent.trim())).toEqual(['Terminaldeletes the word behind', 'OrdenClose note'])
+  expect(document.activeElement).toBe(buttons[0])
+  expect(document.querySelector('.ask .title')?.textContent).toBe('Ctrl+W is a key for both')
+  buttons[1]?.click()
+  document.querySelector('.ask')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  expect(answers).toEqual(['app', null])
+  void unmount(card)
 })

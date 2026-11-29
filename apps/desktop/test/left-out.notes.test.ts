@@ -18,18 +18,17 @@ const WHOLE: readonly PortName[] = [
   'chats.places',
   'terminal.going',
   'terminal.judge',
+  'terminal.keys',
   'terminal.lines',
   'terminal.making',
   'explorer.show',
   'explorer.carry',
-  'quit.terminal',
   'web.lending',
   'web.sites',
   'quick-add.show',
 ]
 await import('../src/lib/chat-ports')
 await import('../src/lib/terminal-ports')
-await import('../src/lib/quit-ports')
 await import('../src/lib/workspace-ports')
 const { removeAsking } = await import('../src/lib/row-menu/src/row-menu')
 const { workspace } = await import('../src/lib/workspace/src/api')
@@ -78,10 +77,8 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
     await expect(sites.convertWebsites(workspace)).resolves.toBe(0)
     await expect(sites.heldElsewhere('/s/Trip/Notes.md')).resolves.toBe(false)
   })
-  test('has no terminal to stop before quitting and none to preview', async () => {
-    const { rowsHere } = await import('../src/lib/quitting/src/rows')
+  test('has no terminal to preview', async () => {
     const { scrollbackOf } = await import('../src/lib/overview/src/previews')
-    await expect(rowsHere('main', true)).resolves.toEqual([])
     await expect(scrollbackOf({ id: 't', doc: '', note: {} } as Parameters<typeof scrollbackOf>[0])).resolves.toBe(null)
   })
   test('refuses to list, add or change a todo for a reader, and still answers for a base', async () => {
@@ -110,10 +107,16 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
       expect(/^\}/m.test(before.slice(opened)), port).toBe(false)
     }
     for (const port of ['chats', 'chats.demo', 'chats.places', 'web.lending']) guarded('chat-ports.ts', port)
-    for (const port of ['terminal.previews', 'terminal.making', 'terminal.judge', 'terminal.going', 'terminal.lines'])
+    for (const port of [
+      'terminal.previews',
+      'terminal.making',
+      'terminal.judge',
+      'terminal.keys',
+      'terminal.going',
+      'terminal.lines',
+    ])
       guarded('terminal-ports.ts', port)
     for (const port of ['explorer.show', 'explorer.carry', 'web.sites']) guarded('features.ts', port)
-    guarded('quit-ports.ts', 'quit.terminal')
     guarded('features.ts', 'quick-add.show')
   })
   test('still forgets the secrets of the chat services gone, as the whole Orden does', async () => {

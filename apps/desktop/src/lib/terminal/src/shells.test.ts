@@ -64,6 +64,21 @@ describe('the keys that are both', () => {
     expect(shells.ways['app.scratchpad']).toBeUndefined()
     expect(JSON.parse(store.get('orden:terminal-keys') ?? '{}')).toEqual({})
   })
+  test('go back to the defaults all at once', () => {
+    shells.setWay('app.scratchpad', 'app')
+    shells.setWay('app.close', 'shell')
+    shells.forgetWays()
+    expect(shells.ways).toEqual({})
+    expect(JSON.parse(store.get('orden:terminal-keys') ?? 'null')).toEqual({})
+  })
+  test('are asked about the first time unless that is turned off', () => {
+    expect(shells.asksFirst).toBe(true)
+    shells.setAsksFirst(false)
+    expect(shells.asksFirst).toBe(false)
+    expect(store.get('orden:terminal-ask-keys')).toBe('no')
+    shells.setAsksFirst(true)
+    expect(store.get('orden:terminal-ask-keys')).toBe('yes')
+  })
   test('are read rather than trusted', () => {
     expect(waysOf({ 'app.new-kind': 'app', 'app.scratchpad': 'shell', other: 'both' })).toEqual({
       'app.new-kind': 'app',

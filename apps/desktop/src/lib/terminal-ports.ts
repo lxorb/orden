@@ -32,6 +32,9 @@ if (__ORDEN_APP__ === 'orden') {
       return free.runsFree(program, args, programs, folder, osOf(platform()))
     },
   })
+  providePort('terminal.keys', {
+    owners: async () => (await (await terminal()).terminalKeys()).keyOwner,
+  })
   providePort('terminal.going', {
     goTo: async (tabId, folder) => (await (await terminal()).terminalGoing())(tabId, folder),
   })

@@ -6,8 +6,10 @@
   import { dur, fly } from '../../platform/src/api'
   import { hostOf } from '@orden/online/urls'
   import OnlineStatus from './online/OnlineStatus.svelte'
+  import KeyAsk from './KeyAsk.svelte'
   import type { Tab } from '../../documents/src/api'
   import { sessionOf } from './sessions.svelte'
+  import type { Way } from './shells.svelte'
   import { shortcuts } from '../../shortcuts/src/api'
   import { turnable, turnLabel, turnTerminal } from './turn'
 
@@ -51,6 +53,10 @@
         onclick={() => turnTerminal(tab)}
       />
     </div>
+  {/if}
+
+  {#if session.keyAsk}
+    <KeyAsk asking={session.keyAsk} onanswer={(way: Way | null) => session.answer(way)} />
   {/if}
 
   {#if session.status}

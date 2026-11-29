@@ -1,4 +1,4 @@
-import { webPages } from '@orden/contracts'
+import { type PressedKey, webPages } from '@orden/contracts'
 import type { Usage } from '@orden/online/load'
 import { FitAddon } from '@xterm/addon-fit'
 import { type ISearchOptions, SearchAddon } from '@xterm/addon-search'
@@ -25,7 +25,7 @@ import { copyText } from '../../ui-controls/src/api'
 import { identifier, invoke, localDate, platform, samePath } from '../../platform/src/api'
 import { notify } from '../../notify/src/api'
 import { owes } from '../../parting/src/api'
-import { SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
+import { BY_ID, SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
 import { hostReached } from './remote/hosts'
 import { remote } from './remote/hosts.svelte'
 import { madeNow, markMade } from './remote/open'
@@ -49,7 +49,8 @@ import {
   restoredLine,
 } from './history'
 import type { Picture } from './images'
-import { imageKey, imageKeyTyped, type Route, routeKey, typedBy } from './keys'
+import { actingOf, appRoute, imageKey, imageKeyTyped, type Route, routeKey, shellRoute, typedBy } from './keys'
+import { type Both, bothOf, keysOf } from './both'
 import { Whereabouts } from './whereabouts'
 import { findColours, monospace, terminalContrast, terminalGround, terminalTheme } from './look'
 import { type Left, pastesItself, promptEnd, reporting, tidied } from './modes'
@@ -58,7 +59,7 @@ import { AddressLinks, chosenText } from './links'
 import { asksFirst, cdLine, imageIn, imageKindAt, imageKindOf, linesIn, pasted, spokenPaths } from './paste'
 import { setEnded, setLive, setPty } from './running'
 import { clipboardWrite, type Notice, osc777Notice, osc9Notice } from './signals'
-import { shellName, shells, SIZES } from './shells.svelte'
+import { shellName, shells, SIZES, type Way } from './shells.svelte'
 import { type Machine, PtySource, remoteShell, type Said, type Source } from './source'
 import { folderAsked, hostIdOf, hostShell, readSpec, reportedFolder, type Spec, writeSpec } from './spec'
 
@@ -89,6 +90,23 @@ function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
   const os = (window as { __TAURI_OS_PLUGIN_INTERNALS__?: { version?: string } }).__TAURI_OS_PLUGIN_INTERNALS__
   const build = Number(os?.version?.split('.')[2])
   return { backend: 'conpty', buildNumber: Number.isFinite(build) ? build : 22000 }
+}
+export interface Asking extends Both {
+  key: string
+  label: string
+  pressed: PressedKey
+}
+const labelOf = (id: string) => BY_ID.get(id)?.label() ?? id
+function pressedOf(event: KeyboardEvent): PressedKey {
+  return {
+    key: event.key,
+    code: event.code,
+    ctrl: event.ctrlKey,
+    shift: event.shiftKey,
+    alt: event.altKey,
+    repeat: false,
+    down: true,
+  }
 }
 function commandOf(event: KeyboardEvent): string | null {
   const chord = event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.key)
@@ -1134,17 +1152,26 @@ class Session {
     if (this.hidden) return false
     if (event.type !== 'keydown') return true
     const command = commandOf(event)
-    let route = routeKey(event, shortcuts.platform, command, shortcuts.pressed('edit.find', event))
+    const finds = shortcuts.pressed('edit.find', event)
+    const platform = shortcuts.platform
+    const route = routeKey(event, platform, command, finds, shells.ways, shells.asksFirst)
     if (route === 'ask') {
-      const way = command === null ? 'shell' : shells.ways[command]
-      if (way === undefined) {
-        event.preventDefault()
-        event.stopPropagation()
-        if (command !== null) void this.askWhich(command, event)
-        return false
-      }
-      route = way
+      event.preventDefault()
+      event.stopPropagation()
+      const acting = actingOf(command, finds)
+      const both = acting === null ? null : bothOf(acting, keysOf(event), platform)
+      if (both)
+        this.keyAsk = {
+          ...both,
+          key: shortcuts.hint(both.id) ?? '',
+          label: labelOf(both.id),
+          pressed: pressedOf(event),
+        }
+      return false
     }
+    return this.go(route, event)
+  }
+  private go(route: Route, event: KeyboardEvent): boolean {
     if (route === 'shell' && this.remote && imageKey(event, shortcuts.platform)) {
       event.preventDefault()
       event.stopPropagation()
@@ -1155,35 +1182,38 @@ class Session {
       event.stopPropagation()
       return true
     }
-    if (route === 'app' || route === 'paste') return false
+    if (route === 'app' || route === 'paste' || route === 'ask') return false
     event.preventDefault()
     this.act(route)
     return false
   }
-  private async askWhich(command: string, event: KeyboardEvent) {
-    const pressed = {
-      key: event.key,
-      code: event.code,
-      ctrl: event.ctrlKey,
-      shift: event.shiftKey,
-      alt: event.altKey,
-      repeat: false,
-      down: true,
-    }
-    const { whichWay } = await import('./two-ways')
-    const way = await whichWay(command)
-    if (way === 'app') webPages().replayKey(pressed)
-    else if (way === 'shell') {
+  keyAsk = $state<Asking | null>(null)
+  answer(way: Way | null) {
+    const asked = this.keyAsk
+    this.keyAsk = null
+    if (!asked || way === null) {
       this.focus()
-      const typed = typedBy({
-        key: pressed.key,
-        ctrlKey: pressed.ctrl,
-        metaKey: false,
-        altKey: pressed.alt,
-        shiftKey: pressed.shift,
-      })
-      if (typed !== null) this.term.input(typed, true)
+      return
     }
+    shells.setWay(asked.id, way)
+    const { pressed } = asked
+    const stroke = {
+      key: pressed.key,
+      ctrlKey: pressed.ctrl,
+      metaKey: false,
+      altKey: pressed.alt,
+      shiftKey: pressed.shift,
+    }
+    const route = way === 'app' ? appRoute(asked.id) : shellRoute(stroke, shortcuts.platform)
+    if (route === 'app') {
+      webPages().replayKey(pressed)
+      return
+    }
+    this.focus()
+    if (route === 'shell') {
+      const typed = typedBy(stroke)
+      if (typed !== null) this.term.input(typed, true)
+    } else if (route !== 'paste' && route !== 'ask') this.act(route)
   }
   private act(route: Exclude<Route, 'shell' | 'app' | 'paste' | 'ask'>) {
     const acts: Record<typeof route, () => unknown> = {

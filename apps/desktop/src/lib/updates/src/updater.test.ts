@@ -13,7 +13,6 @@ const world = vi.hoisted(() => ({
   askedToInstall: [] as unknown[],
   systemUpdates: [] as unknown[],
   notUpdated: null as { refused: boolean; command: string | null; reason: string } | null,
-  mayStop: true,
   relaunched: 0,
   relaunchFails: false,
 }))
@@ -83,12 +82,9 @@ beforeEach(async () => {
   world.askedToInstall = []
   world.systemUpdates = []
   world.notUpdated = null
-  world.mayStop = true
   world.relaunched = 0
   world.relaunchFails = false
   vi.resetModules()
-  const { providePort } = await import('@orden/contracts')
-  providePort('quit.ask', { mayStop: () => Promise.resolve(world.mayStop) })
   updater = await import('./updater')
 })
 describe('where a package manager keeps the install', () => {
@@ -132,12 +128,6 @@ describe('where the system updates the install', () => {
     expect(await (await import('./system-update')).updateBySystem('1.4.0', 'unstable')).toBe(null)
     expect(world.systemUpdates).toEqual([{ channel: 'unstable', version: '1.4.0' }])
     expect(world.relaunched).toBe(1)
-  })
-  test('installs nothing when what runs may not stop', async () => {
-    world.mayStop = false
-    expect(await (await import('./system-update')).updateBySystem('1.4.0', 'stable')).toBe(null)
-    expect(world.systemUpdates).toEqual([])
-    expect(world.relaunched).toBe(0)
   })
   test('answers the command for a terminal where it could not, and stays', async () => {
     world.notUpdated = {

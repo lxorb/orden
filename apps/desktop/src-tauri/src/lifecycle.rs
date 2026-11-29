@@ -12,8 +12,12 @@ const QUIT: &str = "orden://quit";
 const QUIT_ASK: &str = "orden://quit-ask";
 const UPDATE_SETTLE: &str = "orden://update-settle";
 const SETTLE_WAIT: Duration = Duration::from_secs(4);
-#[derive(Default)]
 pub struct Quitting(AtomicU8);
+impl Default for Quitting {
+    fn default() -> Self {
+        Self(AtomicU8::new(RUNNING))
+    }
+}
 const RUNNING: u8 = 0;
 const ASKING: u8 = 1;
 const LEAVING: u8 = 2;
@@ -216,26 +220,6 @@ pub fn quit_confirmed(webview: tauri::Webview) {
         quit_now(app);
     }
 }
-#[tauri::command]
-pub fn quit_others(webview: tauri::Webview) -> Vec<String> {
-    listening_windows(webview.app_handle(), Some(webview.label()))
-        .iter()
-        .map(|window| window.label().to_owned())
-        .collect()
-}
-#[tauri::command(async)]
-pub fn quit_show(webview: tauri::Webview) {
-    let window = webview.window();
-    if !orden_base::labels::is_document_window(window.label()) {
-        return;
-    }
-    #[cfg(any(windows, target_os = "macos"))]
-    if !window.is_visible().unwrap_or(true) {
-        orden_agents::shell::open(webview.app_handle());
-        return;
-    }
-    orden_placement::placement::raised(&window);
-}
 pub fn quit_now(app: &AppHandle) {
     let quitting = state(app);
     quitting.set(ASKING);
@@ -259,15 +243,6 @@ pub fn quit_now(app: &AppHandle) {
         };
         orden_web::web_cookies::kept(&window, ask);
     }
-}
-#[tauri::command]
-pub fn keep_running(app: AppHandle) {
-    let quitting = state(&app);
-    if quitting.now() == ASKING || quitting.now() == CONFIRMING {
-        quitting.set(RUNNING);
-    }
-    #[cfg(target_os = "macos")]
-    asked_to_quit::answer(&app, false);
 }
 #[cfg(target_os = "macos")]
 fn front_to_the_next() {

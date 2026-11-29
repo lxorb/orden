@@ -1,27 +1,6 @@
 import type { SettingField } from '@orden/contracts'
-import { asWarning, quitAsk } from '../../quitting/src/api'
-import { BY_ID } from '../../shortcuts/src/api'
 import { shellName, shells, SIZES } from './shells.svelte'
-import { bothName } from './two-ways'
 
-function twoWayFields(): SettingField[] {
-  return Object.keys(shells.ways)
-    .filter((command) => BY_ID.has(command))
-    .map((command): SettingField => ({
-      kind: 'select',
-      label: bothName(command),
-      hint: 'Whether this key goes to Orden or to the program in the terminal, or asks each time.',
-      words: ['shortcut', 'key', 'shell', 'conflict', 'ask'],
-      options: [
-        { value: 'ask', label: 'Always ask' },
-        { value: 'app', label: BY_ID.get(command)?.label() ?? command },
-        { value: 'shell', label: 'Terminal' },
-      ],
-      initial: 'ask',
-      get: () => shells.ways[command] ?? 'ask',
-      set: (value) => shells.setWay(command, value === 'app' || value === 'shell' ? value : null),
-    }))
-}
 export function terminalFields(): SettingField[] {
   void shells.ask()
   return [
@@ -66,20 +45,5 @@ export function terminalFields(): SettingField[] {
       get: () => shells.restoring,
       set: (on) => shells.setRestoring(on),
     },
-    {
-      kind: 'select',
-      key: 'general.warnBeforeQuitting',
-      label: 'Warn before quitting',
-      words: ['quit', 'close', 'exit', 'confirm', 'running', 'process', 'claude'],
-      options: [
-        { value: 'always', label: 'Always' },
-        { value: 'running', label: 'When something runs' },
-        { value: 'never', label: 'Never' },
-      ],
-      initial: 'running',
-      get: () => quitAsk.warning,
-      set: (value) => quitAsk.warnWhen(asWarning(value)),
-    },
-    ...twoWayFields(),
   ]
 }

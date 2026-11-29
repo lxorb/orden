@@ -72,7 +72,6 @@ describe('every layer in the middle of the window', () => {
       'lib/icon-picker/src/IconPicker.svelte',
       'lib/palette/src/Palette.svelte',
       'lib/quick-add/src/QuickAddSheet.svelte',
-      'lib/quitting/src/QuitSheet.svelte',
       'lib/settings/src/ThemeStore.svelte',
       'lib/sharing/src/JoinSheet.svelte',
       'lib/spaces/src/SpacePicker.svelte',

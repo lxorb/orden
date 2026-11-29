@@ -171,7 +171,6 @@ export {
   flushHeldEdits,
   focusEditorRegion,
   holdEdits,
-  mayStop,
   type PortMap,
   type PortName,
   needPort,
@@ -290,7 +289,7 @@ export type {
   ScreenPreview,
   TerminalPreviewPort,
 } from './previews'
-export type { TerminalLinesPort, TerminalPorts, TerminalShell } from './terminal'
+export type { KeyOwner, TerminalLinesPort, TerminalPorts, TerminalShell } from './terminal'
 export type {
   PressedKey,
   SiteIcon,
@@ -306,16 +305,6 @@ export type {
   WebSitesPort,
 } from './web'
 export { type Hearing, registerHearing, startHearings } from './hearing'
-export {
-  type QuittingPorts,
-  type RunningProgram,
-  type Stopping,
-  type StoppingKind,
-  STOPPING_KINDS,
-  type StoppingPort,
-  type StopAskingPort,
-  type StopReason,
-} from './quitting'
 export type { ReaderPorts, ReaderSaid, TasksReaderPort } from './reader'
 export type { OpenCodeGroup, SettingsAskPort, SettingsPorts, SettingsWindowPort } from './settings'
 export { OPENCODE_GROUPS } from './settings'

@@ -47,7 +47,6 @@ import {
   settingFieldsIn,
   settingsPartsIn,
   sidebarPart,
-  mayStop,
   needPort,
   notePath,
   ok,
@@ -68,7 +67,6 @@ import {
   runCommand,
   startHearings,
   spaceId,
-  STOPPING_KINDS,
   TAB_KINDS,
   tabKindLoaded,
   tabKindParts,
@@ -255,31 +253,6 @@ describe('shell extension points', () => {
     leave()
     registerSidebarPart({ id: 'chats' })()
     expect(heard).toBe(2)
-  })
-  it('asks a port for each kind of thing quitting would stop', async () => {
-    expect([...STOPPING_KINDS]).toEqual(['terminal', 'thread'])
-    const row = { window: 'main', kind: 'thread', id: 'a', name: 'A', busy: true } as const
-    const unbind = providePort('quit.thread', {
-      rows: () => Promise.resolve([row]),
-      show: () => Promise.resolve(),
-    })
-    const port = portOf('quit.thread')
-    expect(port.ok && (await port.value.rows('main', false))).toEqual([row])
-    expect(portProvided('quit.terminal')).toBe(false)
-    unbind()
-  })
-  it('may stop when nothing asks, and otherwise as the asking port answers', async () => {
-    expect(await mayStop('restart')).toBe(true)
-    const asked: string[] = []
-    const unbind = providePort('quit.ask', {
-      mayStop: (why) => {
-        asked.push(why)
-        return Promise.resolve(false)
-      },
-    })
-    expect(await mayStop('restart')).toBe(false)
-    expect(asked).toEqual(['restart'])
-    unbind()
   })
   it('only takes events under the app scheme', () => {
     expect(isEventName('orden://open-url')).toBe(true)

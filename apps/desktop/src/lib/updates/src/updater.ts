@@ -1,5 +1,4 @@
 import { log, isNumber, isRecord, isString, invoke, isDesktop, isNative, waited } from '../../platform/src/api'
-import { mayStop } from '@orden/contracts'
 import { GIVE_UP, settleUp, written } from '../../parting/src/api'
 
 const CHANNELS = ['stable', 'unstable'] as const
@@ -81,7 +80,6 @@ export async function settled(): Promise<void> {
   await Promise.race([written(), waited(GIVE_UP)])
 }
 export async function restartToUpdate(install = true) {
-  if (!(await mayStop('restart'))) return
   await settled()
   if (install && !installed && !(await installStaged())) return
   try {

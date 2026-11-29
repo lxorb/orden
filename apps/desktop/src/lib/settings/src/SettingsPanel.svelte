@@ -19,7 +19,14 @@
   import { accelerator, EditRow, Glyph, Hint, Switch, Select } from '../../ui-controls/src/api'
   import DefaultBrowser from './DefaultBrowser.svelte'
   import FontPicker from './FontPicker.svelte'
-  import { type SettingsPart, type SettingsPartHost, settingsPartsIn, whenLoaded } from '@orden/contracts'
+  import {
+    type KeyOwner,
+    portOf,
+    type SettingsPart,
+    type SettingsPartHost,
+    settingsPartsIn,
+    whenLoaded,
+  } from '@orden/contracts'
   import { Outward } from '../../ui-controls/src/api'
   import { Icon } from '../../glyphs/src/api'
   import { Addresses, Leaving, NameRow, Security } from '../../accounts-ui/src/api'
@@ -198,6 +205,9 @@
   const here = whileHere()
   let presets = $state.raw<Preset[]>([])
   void here(shortcutPresets()).then((one) => (presets = one.PRESETS))
+  let ownerOf = $state.raw<((id: string) => KeyOwner | null) | null>(null)
+  const owners = portOf('terminal.keys')
+  if (owners.ok) void here(owners.value.owners()).then((one) => (ownerOf = one))
   const presetChoices = $derived([
     ...presets.map((one) => ({ value: one.id, label: one.label() })),
     ...(shortcuts.preset === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
@@ -841,6 +851,12 @@
                 {#if reach}<small class="reach"
                     >{reach.text}{#if reach.change}
                       <button class="link" onclick={() => globalKeys.change()}>Change</button>{/if}</small
+                  >{/if}
+                {#if ownerOf?.(entry.id)}<small class="reach"
+                    >In a terminal this key {ownerOf(entry.id) === 'shell'
+                      ? 'goes to the terminal'
+                      : 'stays with Orden'}.
+                    <button class="link" onclick={() => goTo('terminal', 'Keys that are both')}>Change</button></small
                   >{/if}
                 {#if rebind.turnedDown?.id === entry.id}<small class="warn">{rebind.turnedDown.reason}</small>{/if}
               </span>

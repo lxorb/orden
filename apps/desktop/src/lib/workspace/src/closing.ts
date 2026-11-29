@@ -1,5 +1,3 @@
-import { mayStop } from '@orden/contracts'
-import { startup } from '../../launch/src/api'
 import { anythingRuns, GIVE_UP, settleUp, stillWriting, trayKeeper, writeOwed, written } from '../../parting/src/api'
 import { currentWindow, internal, isDesktop, isMobile, waited } from '../../platform/src/api'
 import { installStaged, ready, settledForInstaller } from '../../updates/src/api'
@@ -8,7 +6,6 @@ import { workspace } from './workspace.svelte'
 
 interface Quitting {
   quitAsked(): Promise<void>
-  answerQuitting(window: string): Promise<void>
   holdToQuit(): Promise<void>
 }
 export async function guardClose(quitting: () => Promise<Quitting>): Promise<void> {
@@ -31,7 +28,6 @@ export async function guardClose(quitting: () => Promise<Quitting>): Promise<voi
     })
     await own.listen('orden://quit-ask', () => void (async () => (await quitting()).quitAsked())())
     await own.listen('orden://quit-hold', () => void (async () => (await quitting()).holdToQuit())())
-    void startup.turn('right').then(async () => (await quitting()).answerQuitting(own.label))
   }
 }
 interface Closing {
@@ -57,7 +53,6 @@ async function onClose(event: Closing, window: Closable) {
   if (!runs && !workspace.writing && !stillWriting() && !ready() && !going) return
   event.preventDefault()
   if (going) return
-  if (runs && !(await mayStop('window'))) return
   await go()
   await window.destroy()
 }

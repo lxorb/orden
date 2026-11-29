@@ -6,7 +6,6 @@ import type { ChatPorts } from './chats'
 import type { FilePorts } from './files'
 import type { ImportPorts } from './import'
 import type { PreviewPorts } from './previews'
-import type { QuittingPorts, StopAskingPort, StopReason } from './quitting'
 import type { ReaderPorts } from './reader'
 import type { SettingsPorts, SettingsWindowPort } from './settings'
 import type { SharingPorts } from './sharing'
@@ -46,7 +45,6 @@ export type PortMap = AccountPorts &
   FilePorts &
   ImportPorts &
   PreviewPorts &
-  QuittingPorts &
   ReaderPorts &
   SettingsPorts &
   SharingPorts &
@@ -103,10 +101,6 @@ export function holdEdits(flush: () => void): () => void {
 }
 export function flushHeldEdits(): void {
   for (const flush of [...heldEdits]) flush()
-}
-export function mayStop(why: StopReason): Promise<boolean> {
-  const port = provided.get('quit.ask') as StopAskingPort | undefined
-  return port ? port.mayStop(why) : Promise.resolve(true)
 }
 export const syncStore = (): SyncStorePort | null => (provided.get('sync.store') as SyncStorePort | undefined) ?? null
 export const searching = (): SearchPort | null => (provided.get('search') as SearchPort | undefined) ?? null

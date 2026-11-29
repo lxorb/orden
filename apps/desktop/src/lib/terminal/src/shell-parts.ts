@@ -11,6 +11,18 @@ registerSettingFields({
 })
 registerSettingsPart({
   section: 'terminal',
+  title: 'Keys that are both',
+  card: false,
+  order: 0,
+  shown: () => isDesktop,
+  places: () =>
+    isDesktop
+      ? [{ label: 'Keys that are both', text: ['Shortcut', 'Conflict', 'Ask the first time', 'Ctrl', 'Alt'] }]
+      : [],
+  load: async () => partView((await import('./BothKeys.svelte')).default, () => ({})),
+})
+registerSettingsPart({
+  section: 'terminal',
   card: false,
   order: 1,
   shown: () => isDesktop,

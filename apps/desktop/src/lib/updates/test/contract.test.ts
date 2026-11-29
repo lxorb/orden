@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { asChannel, ready, restartToUpdate } from '../src/api'
 import { stageUpdate } from '../src/updater'
@@ -52,30 +51,15 @@ describe('an update', () => {
     expect(asChannel('nightly')).toBe('stable')
     expect(asChannel(undefined)).toBe('stable')
   })
-  test('is not restarted into when quitting is refused', async () => {
-    const asked: string[] = []
-    const unbind = providePort('quit.ask', {
-      mayStop: (why) => {
-        asked.push(why)
-        return Promise.resolve(false)
-      },
-    })
-    await restartToUpdate()
-    unbind()
-    expect(asked).toEqual(['restart'])
-    expect(ready()).toBe(false)
-  })
 })
 describe('after an install that failed', () => {
   test('the next Restart now tries again with the update it downloaded', async () => {
-    const unbind = providePort('quit.ask', { mayStop: () => Promise.resolve(true) })
     await stageUpdate('stable')
     world.installFails = true
     await restartToUpdate()
     expect(ready()).toBe(true)
     world.installFails = false
     await restartToUpdate()
-    unbind()
     expect([world.installs, world.relaunched, ready()]).toEqual([2, 1, false])
   })
 })

@@ -45,7 +45,6 @@ providePort('keys', {
   pressed: (id, event) => shortcuts.pressed(id, event),
   hint: (id) => shortcuts.hint(id),
 })
-providePort('quit.ask', { mayStop: async (why) => (await import('./quit-ports')).mayStop(why) })
 const DAY = 24 * 60 * 60 * 1000
 async function openPdfs(paths: readonly string[]) {
   const { showPdfs } = await (await import('./pdf/src/api')).handed()
@@ -118,7 +117,7 @@ export function start(): () => void {
   })
   const stopRecovery = recovery.start()
   const stopStrayDrops = guardDrops((paths) => void openPdfs(paths))
-  void (async () => (await closing()).guardClose(() => import('./quit-ports')))()
+  void (async () => (await closing()).guardClose(() => import('./quitting/src/api')))()
   const stopReloading = reloading.watch(async () => {
     ;(await closing()).settle()
     await workspace.writesSettled()

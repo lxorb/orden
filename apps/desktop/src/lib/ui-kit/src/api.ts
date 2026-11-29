@@ -63,7 +63,7 @@ export {
   showCombination,
   takenOf,
 } from './keys'
-export type { Keystroke, Platform, Taken } from './keys'
+export type { Combination, Keystroke, Platform, Taken } from './keys'
 export { opensAt, spelled, walk } from './list-keys'
 export { keepFocus, roving } from './roving'
 export { stepped } from './step'

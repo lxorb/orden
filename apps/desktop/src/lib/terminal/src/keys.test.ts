@@ -62,15 +62,18 @@ describe('on Windows and Linux', () => {
       ['k', 'app.palette.alt'],
       ['[', 'app.back'],
     ] as const) {
-      expect(routeKey(press(key, ctrl), 'win', command, false), key).toBe('ask')
-      expect(routeKey(press(key, ctrl), 'linux', command, false), key).toBe('ask')
+      expect(routeKey(press(key, ctrl), 'win', command, false, {}, true), key).toBe('ask')
+      expect(routeKey(press(key, ctrl), 'linux', command, false, {}, true), key).toBe('ask')
+      expect(routeKey(press(key, ctrl), 'linux', command, false), key).toBe('shell')
     }
     expect(routeKey(press('T', ctrlShift), 'win', 'app.new-kind', false)).toBe('app')
   })
   test('a command on a function key or Alt and an arrow is both too', () => {
-    expect(routeKey(press('F9'), 'win', 'app.scratchpad', false)).toBe('ask')
-    expect(routeKey(press('F2'), 'linux', 'app.print', false)).toBe('ask')
-    expect(routeKey(press('ArrowLeft', { altKey: true }), 'win', 'app.back', false)).toBe('ask')
+    expect(routeKey(press('F9'), 'win', 'app.scratchpad', false, {}, true)).toBe('ask')
+    expect(routeKey(press('F2'), 'linux', 'app.print', false, {}, true)).toBe('ask')
+    expect(routeKey(press('ArrowLeft', { altKey: true }), 'win', 'app.back', false, {}, true)).toBe('ask')
+    expect(routeKey(press('F9'), 'win', 'app.scratchpad', false)).toBe('app')
+    expect(routeKey(press('ArrowLeft', { altKey: true }), 'win', 'app.back', false)).toBe('shell')
     expect(routeKey(press('F6'), 'win', 'app.region-next', false)).toBe('app')
     expect(routeKey(press('F11'), 'linux', 'app.fullscreen', false)).toBe('app')
     expect(routeKey(press('F9'), 'win', null, false)).toBe('shell')
@@ -107,6 +110,27 @@ describe('on Windows and Linux', () => {
     expect(controlOf(' ')).toBe('\x00')
     expect(controlOf('[')).toBe('\x1b')
     expect(controlOf('/')).toBe('\x1f')
+  })
+  test('an answer kept for a command decides, and no answer is ever asked again for', () => {
+    const ways = { 'app.scratchpad': 'app', 'app.close': 'shell' } as const
+    expect(routeKey(press('n', ctrl), 'linux', 'app.scratchpad', false, ways, true)).toBe('app')
+    expect(routeKey(press('w', ctrl), 'linux', 'app.close', false, ways, true)).toBe('shell')
+    expect(routeKey(press('t', ctrl), 'linux', 'app.new-kind', false, ways, true)).toBe('ask')
+    expect(routeKey(press('t', ctrl), 'linux', 'app.new-kind', false, ways, false)).toBe('shell')
+  })
+  test('Ctrl+C stays the interrupt whatever is on it or was answered', () => {
+    const ways = { 'app.scratchpad': 'app' } as const
+    expect(routeKey(press('c', ctrl), 'linux', 'app.scratchpad', false, ways, true)).toBe('shell')
+    expect(routeKey(press('c', ctrl), 'mac', 'app.scratchpad', false, ways, true)).toBe('shell')
+  })
+  test('the terminal’s own copy is both when a command is put on it, and the terminal keeps it at first', () => {
+    expect(routeKey(press('C', ctrlShift), 'linux', 'app.scratchpad', false)).toBe('copy')
+    expect(routeKey(press('C', ctrlShift), 'linux', 'app.scratchpad', false, {}, true)).toBe('ask')
+    expect(routeKey(press('C', ctrlShift), 'linux', 'app.scratchpad', false, { 'app.scratchpad': 'app' })).toBe('app')
+  })
+  test('Find goes to the terminal’s find unless the shell was given the key', () => {
+    expect(routeKey(press('f', ctrl), 'linux', null, true, { 'edit.find': 'shell' })).toBe('shell')
+    expect(routeKey(press('f', cmd), 'mac', null, true, { 'edit.find': 'shell' })).toBe('find')
   })
   test('Ctrl+Shift+W is sent to nobody', () => {
     expect(routeKey(press('W', ctrlShift), 'win', 'app.close-window', false)).toBe('shell')
@@ -155,7 +179,7 @@ describe('the key an agent pastes a picture with', () => {
       for (const letter of 'abcdefghijklmnopqrstuvwxyz') {
         expect(routeKey(press(letter, alt), platform, null, false), letter).toBe('shell')
       }
-      expect(routeKey(press('k', alt), platform, 'app.ask-selection', false)).toBe('ask')
+      expect(routeKey(press('k', alt), platform, 'app.ask-selection', false, {}, true)).toBe('ask')
       for (const [letter, toward] of [
         ['h', 'left'],
         ['j', 'down'],

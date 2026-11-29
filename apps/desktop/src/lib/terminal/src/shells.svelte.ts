@@ -19,6 +19,7 @@ const SIZE_KEY = 'orden:terminal-size'
 const RESTORE_KEY = 'orden:terminal-restore'
 const WAYS_KEY = 'orden:terminal-keys'
 const THEMED_KEY = 'orden:terminal-themed'
+const ASK_KEY = 'orden:terminal-ask-keys'
 export type Way = 'app' | 'shell'
 export function waysOf(value: unknown): Record<string, Way> {
   if (!isRecord(value)) return {}
@@ -52,6 +53,7 @@ class Shells {
   restoring = $state(storedText(RESTORE_KEY) !== 'no')
   themed = $state(storedText(THEMED_KEY) !== 'no')
   ways = $state<Record<string, Way>>(waysOf(stored(WAYS_KEY)))
+  asksFirst = $state(storedText(ASK_KEY) !== 'no')
   private asked: Promise<Shell[]> | null = null
   ask(): Promise<Shell[]> {
     if (!isDesktop) return Promise.resolve([])
@@ -81,6 +83,14 @@ class Shells {
     this.ways = withOrWithout(this.ways, command, way)
     keepJson(WAYS_KEY, this.ways)
   }
+  forgetWays() {
+    this.ways = {}
+    keepJson(WAYS_KEY, this.ways)
+  }
+  setAsksFirst(on: boolean) {
+    this.asksFirst = on
+    keep(ASK_KEY, on ? 'yes' : 'no')
+  }
   setThemed(on: boolean) {
     this.themed = on
     keep(THEMED_KEY, on ? 'yes' : 'no')
@@ -96,7 +106,8 @@ class Shells {
     this.restoring = storedText(RESTORE_KEY) !== 'no'
     this.themed = storedText(THEMED_KEY) !== 'no'
     this.ways = waysOf(stored(WAYS_KEY))
+    this.asksFirst = storedText(ASK_KEY) !== 'no'
   }
 }
 export const shells = new Shells()
-heardElsewhere([SHELL_KEY, SIZE_KEY, RESTORE_KEY, WAYS_KEY, THEMED_KEY], () => shells.heard())
+heardElsewhere([SHELL_KEY, SIZE_KEY, RESTORE_KEY, WAYS_KEY, THEMED_KEY, ASK_KEY], () => shells.heard())

@@ -18,6 +18,7 @@ export type { Listed, Refused } from './online/calls'
 export { opens, rowOf } from './online/listing'
 export { type Destination, destinationOf, type Host, hostFor, said } from './remote/hosts'
 export const programJudge = () => import('./agent/free')
+export const terminalKeys = () => import('./both-rows')
 export const sessions = () => import('./sessions.svelte')
 const onlineMachine = () => import('./online/machine.svelte')
 export const hostPicking = () => import('./remote/picker.svelte')
