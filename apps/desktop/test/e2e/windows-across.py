@@ -130,7 +130,7 @@ def stale(browser: Browser, gone: bool) -> None:
         "()=>JSON.parse(localStorage.getItem('orden:workspace')).layout.frame.pane.tabs"
         ".find(t=>t.name.startsWith('Both'))"
     )
-    if not held.get("dirty") or held.get("base") != "# Both\n\nbase line\n":
+    if not held.get("dirty") or held.get("base") != "base line\n":
         wrong(f"the session does not say what the words were typed on: {held!r}")
     a.close(run_before_unload=False)
     b.wait_for_timeout(1500)
