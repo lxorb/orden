@@ -74,7 +74,7 @@
           aria-checked={row.checked === true}
           tabindex="-1"
           disabled={row.disabled}
-          onpointerenter={() => (cursor = Math.max(walkable.indexOf(index), 0))}
+          onpointermove={() => (cursor = Math.max(walkable.indexOf(index), 0))}
           onclick={() => choose(row)}
         >
           <span class="tick">{row.checked ? '✓' : ''}</span>

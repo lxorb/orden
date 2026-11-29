@@ -144,7 +144,7 @@
                     type="button"
                     class="found-row"
                     class:at={index === cursor}
-                    onmouseenter={() => (cursor = index)}
+                    onmousemove={() => (cursor = index)}
                     onclick={() => prompt.pick(option.id)}
                   >
                     {#if option.space}

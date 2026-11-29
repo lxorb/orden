@@ -488,7 +488,7 @@
               class:is-on={index === cursor}
               class:dim={dimmed(row)}
               style:--depth={row.kind === 'place' ? row.depth : 0}
-              onmouseenter={() => (cursor = index)}
+              onmousemove={() => (cursor = index)}
               onclick={(event) => pick(row, event)}
               use:middleOpens={(event) => opensTab(row) && pick(row, event)}
             >

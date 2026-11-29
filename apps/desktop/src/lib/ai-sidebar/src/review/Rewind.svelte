@@ -106,7 +106,7 @@
         class:is-on={lit === index}
         disabled={busy}
         onclick={() => void choose(choice)}
-        onpointerenter={() => (lit = index)}
+        onpointermove={() => (lit = index)}
       >
         <span class="orden-row-label">{LABELS[choice]()}</span>
         <kbd class="orden-row-meta">{index + 1}</kbd>
@@ -124,7 +124,7 @@
         class="orden-row is-short"
         class:is-on={lit === index}
         onclick={() => pick(index)}
-        onpointerenter={() => (lit = index)}
+        onpointermove={() => (lit = index)}
       >
         <span class="orden-row-label">{wordsOf(index)}</span>
       </button>

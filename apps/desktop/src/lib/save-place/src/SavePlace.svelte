@@ -106,7 +106,7 @@
               type="button"
               class="orden-row is-short"
               class:is-on={index === cursor}
-              onmouseenter={() => (cursor = index)}
+              onmousemove={() => (cursor = index)}
               onclick={() => pick(index)}
             >
               {#if option.space}

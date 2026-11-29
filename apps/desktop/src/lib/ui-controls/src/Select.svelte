@@ -175,7 +175,7 @@
           class:cursor={index === lit}
           class:chosen={option.value === value}
           class:danger={option.danger}
-          onmouseenter={() => (hovered = index)}
+          onmousemove={() => (hovered = index)}
           onclick={() => choose(option.value)}
         >
           {@render named(option)}

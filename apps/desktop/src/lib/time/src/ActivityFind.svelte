@@ -91,7 +91,7 @@
     class="orden-row is-short"
     class:is-on={one.id === chosen}
     class:lit={index === lit && (needle !== '' || focus)}
-    onpointerenter={() => (lit = index)}
+    onpointermove={() => (lit = index)}
     onclick={() => pick(one.id)}
   >
     <ActivityMark activity={one.id} size={16} />
@@ -106,7 +106,7 @@
     class="orden-row is-short create"
     class:lit={lit === shown.length}
     data-time-create
-    onpointerenter={() => (lit = shown.length)}
+    onpointermove={() => (lit = shown.length)}
     onclick={create}
   >
     <span class="plus" aria-hidden="true">+</span>

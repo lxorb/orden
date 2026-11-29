@@ -83,7 +83,7 @@ describe('a keystroke chooses nothing the keyboard did not walk to', () => {
     const source = readFileSync(join(import.meta.dirname, '../../ui-controls/src/Select.svelte'), {
       encoding: 'utf8',
     })
-    expect(source).toContain('onmouseenter={() => (hovered = index)}')
+    expect(source).toContain('onmousemove={() => (hovered = index)}')
     expect(source).not.toMatch(/onmouseenter=\{\(\) => \(walking/)
     expect(source).toContain('aria-activedescendant={open && walking.cursor !== null')
   })

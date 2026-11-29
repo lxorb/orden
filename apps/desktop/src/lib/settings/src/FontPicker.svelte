@@ -114,7 +114,7 @@
             event.preventDefault()
             choose(one.name)
           }}
-          onpointerenter={() => (active = at)}
+          onpointermove={() => (active = at)}
         >
           {one.name}
         </li>
