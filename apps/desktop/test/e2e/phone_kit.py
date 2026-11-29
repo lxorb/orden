@@ -57,8 +57,9 @@ PROBE = """(() => {
     return !!hit && (el === hit || el.contains(hit) || hit.contains(el))
   }
   const named = (el) => {
-    const kind = typeof el.className === 'string' && el.className.trim()
-      ? '.' + el.className.trim().split(/\\s+/).slice(0, 2).join('.') : ''
+    const kinds = typeof el.className === 'string'
+      ? el.className.trim().split(/\\s+/).filter((one) => one && !one.startsWith('svelte-')) : []
+    const kind = kinds.length ? '.' + kinds.slice(0, 2).join('.') : ''
     const words = (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 30)
     return `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${kind} "${words}"`
   }
@@ -494,6 +495,16 @@ def shade_press(words: str, shots: Path) -> bool:
     adb("shell", "cmd", "statusbar", "collapse")
     time.sleep(1)
     return found is not None
+COUNTED = (
+    "small target",
+    "touch targets on each other",
+    "clipped text",
+    "overlapping text",
+    "faint text",
+    "unnamed control",
+)
+def broad(known: Mapping[str, str]) -> list[str]:
+    return [words for words in known if words.startswith(COUNTED) and not re.search(r' at [^:]+: .*"', words)]
 class Phone:
     def __init__(
         self,
@@ -502,6 +513,8 @@ class Phone:
         known: Mapping[str, str] | None = None,
         ready: str = "!!window.ordenApp && !!window.ordenApp.workspace",
     ) -> None:
+        if broad(known or {}):
+            raise SystemExit(f"a known fault names no control, so it forgives every one: {broad(known or {})}")
         self.app = app
         self.ready = ready
         self.package = packages()[app]

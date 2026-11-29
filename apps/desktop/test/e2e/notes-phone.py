@@ -21,15 +21,30 @@ CARET = """(() => {
   const rect = drawn && drawn.height ? drawn : document.querySelector('.cm-cursor-primary, .cm-cursor')?.getBoundingClientRect()
   return rect && rect.height ? JSON.stringify([Math.round(rect.top), Math.round(rect.bottom)]) : null
 })()"""
-KNOWN = {"small target at note": "#2581"}
+BAR = [
+    "Bold",
+    "Italic",
+    "Strikethrough",
+    "Highlight",
+    "Code",
+    "Heading 2",
+    "Quote",
+    "Link",
+    "Clear formatting",
+    "Handwriting",
+]
+BARS = [*(f'button "{name}"' for name in BAR), 'button.swatch.bare "No colour"']
+KNOWN = {
+    **{f"small target at {where}: {one} is 28 by 44": "#2581" for where in ("note", "note dark") for one in BARS},
+    'small target at note dark: button.orden-fold-hinge "Fold" is 18 by 48': "lxorb/orden-issues#1889",
+}
 PHONE = phone_kit.Phone(__file__, "notes", known=KNOWN)
 say, wrong = PHONE.say, PHONE.wrong
 SEEDED: dict[str, str] = {}
 def typed(page: Page, words: str, mark: str, what: str) -> None:
-    size = phone_kit.screen()
     for round in range(4):
         page.evaluate("document.querySelector('.cm-content')?.focus()")
-        adb("shell", "input", "tap", str(size[0] // 2), str(size[1] // 3))
+        page.press(".cm-content .cm-line")
         time.sleep(2)
         adb("shell", "input", "text", words)
         time.sleep(3)

@@ -643,3 +643,70 @@ describe('a warm start the phone did not time (#2286)', () => {
     expect(kit).toContain('warm.append(self.warm_start(component))')
   })
 })
+const FORGIVING = `
+import json, sys, types
+
+api = types.ModuleType("playwright.sync_api")
+api.Page = type("Page", (), {"on": lambda self, event, handler: None})
+sys.modules["playwright"] = types.ModuleType("playwright")
+sys.modules["playwright.sync_api"] = api
+sys.path.insert(0, sys.argv[1])
+import phone_kit
+asked = json.loads(sys.argv[2])
+source = open(sys.argv[1] + "/notes-phone.py").read()
+held = {}
+exec(source[source.index("BAR = ["):source.index("PHONE = ")], held)
+print(json.dumps({
+  "broad": phone_kit.broad(dict.fromkeys(asked["keys"], "#1")),
+  "notes": phone_kit.broad(held["KNOWN"]),
+  "forgiven": [any(words in one for words in held["KNOWN"]) for one in asked["found"]],
+}))
+`
+describe('a fault a phone drive already knows (#2286)', () => {
+  const asked = (keys: string[], found: string[]) =>
+    JSON.parse(
+      execFileSync('python3', ['-c', FORGIVING, E2E, JSON.stringify({ keys, found })], { encoding: 'utf8' }),
+    ) as {
+      broad: string[]
+      notes: string[]
+      forgiven: boolean[]
+    }
+  test('names its control, so a new fault on the same screen still fails the drive', () => {
+    const said = asked(
+      [
+        'small target at note',
+        'faint text at note',
+        'small target at note: button "Bold" is 28 by 44',
+        'touch targets on each other at note: button "Bold" over button "Italic"',
+        'the note written on the phone never reached the server',
+      ],
+      [],
+    )
+    expect(said.broad).toEqual(['small target at note', 'faint text at note'])
+    expect(said.notes).toEqual([])
+  })
+  test('of the Notes drive forgives the phone bar of #2581, in both lights, and nothing in the note header', () => {
+    const said = asked(
+      [],
+      [
+        'small target at note: button "Bold" is 28 by 44',
+        'small target at note: button.swatch.bare "No colour" is 28 by 44',
+        'small target at note dark: button "Bold" is 28 by 44',
+        'small target at note: button "Handwriting" is 28 by 44',
+        'small target at note: button.act "Share" is 81 by 28',
+        'small target at note: button.act.icon "More" is 28 by 28',
+        'small target at note: button.icon "Add icon" is 57 by 24',
+        'small target at note: div.title "Title" is 272 by 44',
+        'small target at note: button "Bold" is 20 by 44',
+        'small target at note: button.orden-fold-hinge "Fold" is 18 by 48',
+        'small target at note dark: button.act "Share" is 81 by 28',
+      ],
+    )
+    expect(said.forgiven).toEqual([true, true, true, true, false, false, false, false, false, false, false])
+  })
+  test('is named without the class Svelte gives a component, which changes with its styles', () => {
+    const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
+    expect(kit).toContain(".filter((one) => one && !one.startsWith('svelte-'))")
+    expect(kit).toContain('if broad(known or {}):')
+  })
+})
