@@ -397,7 +397,9 @@
     border: 1px solid var(--card-colour, var(--line-strong));
     border-radius: var(--radius-md);
     background: var(--surface);
-    box-shadow: var(--shadow-sm);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 0%, transparent),
+      var(--shadow-sm);
     overflow: hidden;
     contain: strict;
     touch-action: none;
@@ -418,7 +420,9 @@
       var(--shadow-md);
   }
   .node.editing {
-    box-shadow: var(--shadow-md);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 0%, transparent),
+      var(--shadow-md);
   }
   .node.group {
     background: color-mix(in srgb, var(--card-colour, var(--muted)) 7%, transparent);

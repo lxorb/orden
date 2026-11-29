@@ -498,6 +498,7 @@
   }
   .option {
     cursor: default;
+    filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 0%, transparent));
     transition: filter var(--dur-base) var(--ease-out);
   }
   .option.picked {
