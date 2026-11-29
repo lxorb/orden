@@ -5,13 +5,20 @@ import type { EditorView } from '@orden/editor'
 import { views } from '../../panes/src/api'
 import { folderOf, isMarkdownPath, joinPath, nameOf, spaceRelative } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { storeAttachment, workspace } from '../../workspace/src/api'
+import { storeBeside, workspace } from '../../workspace/src/api'
 import { tools } from './tools.svelte'
 
 const two = (value: number) => String(value).padStart(2, '0')
 export function handwritingName(at: Date): string {
-  const clock = `${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}`
+  const milli = String(at.getMilliseconds()).padStart(3, '0')
+  const clock = `${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}${milli}`
   return `handwriting-${todayOf(at)}-${clock}.canvas`
+}
+export async function keptHandwriting(notePath: string, at: Date): Promise<string | null> {
+  const bytes = new TextEncoder().encode(blankCanvas())
+  const written = await storeBeside(bytes.slice().buffer, notePath, handwritingName(at))
+  if (written) void workspace.loadTree()
+  return written
 }
 export function placedAtCaret(view: EditorView, text: string) {
   const { doc, selection } = view.state
@@ -37,8 +44,7 @@ export async function handwrite(): Promise<void> {
   if (!view || view.state.readOnly) return
   const path = tab.path ?? (await workspace.save(tab))
   if (!path || !isMarkdownPath(path) || !canWriteAt(path)) return
-  const file = new File([blankCanvas()], handwritingName(new Date()), { type: 'application/json' })
-  const written = await storeAttachment(file, path)
+  const written = await keptHandwriting(path, new Date())
   if (!written) return
   placedAtCaret(
     view,
