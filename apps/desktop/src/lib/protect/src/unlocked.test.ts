@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Lock } from './protection.svelte'
-import { NEVER, unlocks } from './unlocked.svelte'
+import { unlocks } from './unlocked.svelte'
 
 const NOTE: Lock = { root: '/space', key: 'Plans.md', way: 'password' }
 const FOLDER: Lock = { root: '/space', key: 'Inside', way: 'device' }
 beforeEach(() => {
   vi.useFakeTimers()
   unlocks.lockAll()
-  unlocks.relock = 5
 })
 afterEach(() => vi.useRealTimers())
 describe('a lock', () => {
@@ -44,7 +43,7 @@ describe('a lock', () => {
   })
 })
 describe('locking again', () => {
-  test('waits the minutes chosen once the window is away', () => {
+  test('waits five minutes once the window is away (#1855)', () => {
     unlocks.unlock([NOTE])
     unlocks.away()
     vi.advanceTimersByTime(5 * 60_000 - 1)
@@ -60,22 +59,9 @@ describe('locking again', () => {
     vi.advanceTimersByTime(60 * 60_000)
     expect(unlocks.any).toBe(true)
   })
-  test('is at once where the reader chose so', () => {
-    unlocks.relock = 0
-    unlocks.unlock([NOTE])
-    unlocks.away()
-    expect(unlocks.any).toBe(false)
-  })
-  test('waits for a restart where the reader chose so', () => {
-    unlocks.relock = NEVER
-    unlocks.unlock([NOTE])
-    unlocks.away()
-    vi.advanceTimersByTime(24 * 60 * 60_000)
-    expect(unlocks.any).toBe(true)
-  })
 })
 describe('a proof of who reads', () => {
-  test('opens every other lock without asking for the minutes chosen', () => {
+  test('opens every other lock without asking for five minutes', () => {
     unlocks.unlock([NOTE])
     vi.advanceTimersByTime(5 * 60_000 - 1)
     expect(unlocks.stillProven([FOLDER])).toBe(true)
@@ -88,16 +74,8 @@ describe('a proof of who reads', () => {
     expect(unlocks.shut([FOLDER])).toBe(true)
     expect(unlocks.shut([NOTE])).toBe(false)
   })
-  test('opens nothing more where the reader chose to lock at once', () => {
-    unlocks.relock = 0
+  test('ends when everything locks', () => {
     unlocks.unlock([NOTE])
-    expect(unlocks.stillProven([FOLDER])).toBe(false)
-  })
-  test('lasts until everything locks where the reader chose never', () => {
-    unlocks.relock = NEVER
-    unlocks.unlock([NOTE])
-    vi.advanceTimersByTime(24 * 60 * 60_000)
-    expect(unlocks.stillProven([FOLDER])).toBe(true)
     unlocks.lockAll()
     expect(unlocks.stillProven([FOLDER])).toBe(false)
   })

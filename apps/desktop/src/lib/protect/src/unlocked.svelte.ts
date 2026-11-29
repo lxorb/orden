@@ -1,14 +1,7 @@
-import { heardElsewhere, movedTo, relativeTo, samePath, keep, storedText, isDesktop } from '../../platform/src/api'
+import { movedTo, relativeTo, samePath, isDesktop } from '../../platform/src/api'
 import type { Lock } from './protection.svelte'
 
-const RELOCK_KEY = 'orden:protect-relock'
-export const NEVER = -1
-export const RELOCK_MINUTES = [0, 1, 5, 15, 60, NEVER] as const
-export const DEFAULT_RELOCK = 5
-function readRelock(): number {
-  const said = Number(storedText(RELOCK_KEY))
-  return (RELOCK_MINUTES as readonly number[]).includes(said) && storedText(RELOCK_KEY) !== null ? said : DEFAULT_RELOCK
-}
+const RELOCK = 5 * 60_000
 const keyOf = (lock: Pick<Lock, 'root' | 'key'>) => `${lock.root}\u0000${lock.key}`
 class Unlocks {
   private opened = $state<ReadonlySet<string>>(new Set())
@@ -42,12 +35,10 @@ class Unlocks {
       : new Set([...this.agents].filter((one) => !keys.includes(one)))
     this.revision++
   }
-  relock = $state(readRelock())
   private timer: ReturnType<typeof setTimeout> | null = null
   private proven = false
   private grace: ReturnType<typeof setTimeout> | null = null
   private watching = false
-  private wasAway = false
   get any(): boolean {
     return this.open.size > 0
   }
@@ -70,10 +61,8 @@ class Unlocks {
   }
   private prove(): void {
     this.unprove()
-    this.proven = this.relock !== 0
-    if (this.proven && this.relock !== NEVER) {
-      this.grace = setTimeout(() => this.unprove(), this.relock * 60_000)
-    }
+    this.proven = true
+    this.grace = setTimeout(() => this.unprove(), RELOCK)
   }
   private unprove(): void {
     if (this.grace !== null) clearTimeout(this.grace)
@@ -94,11 +83,6 @@ class Unlocks {
     if (!this.open.size) return
     this.open = new Set()
     this.shutting()
-  }
-  setRelock(minutes: number): void {
-    if (!(RELOCK_MINUTES as readonly number[]).includes(minutes)) return
-    keep(RELOCK_KEY, String(minutes))
-    this.retime(minutes)
   }
   private remapped(to: (one: string) => string): void {
     this.agents = new Set([...this.agents].map(to))
@@ -122,28 +106,13 @@ class Unlocks {
       return samePath(at, from) ? keyOf({ root: to, key }) : one
     })
   }
-  heardRelock(): void {
-    this.retime(readRelock())
-  }
-  private retime(minutes: number): void {
-    if (minutes === this.relock) return
-    this.relock = minutes
-    if (this.proven) this.prove()
-    if (this.wasAway) this.away()
-  }
   away(): void {
     this.settle()
-    this.wasAway = true
-    if (!this.open.size || this.relock === NEVER) return
-    if (this.relock === 0) {
-      this.lockAll()
-      return
-    }
-    this.timer = setTimeout(() => this.lockAll(), this.relock * 60_000)
+    if (!this.open.size) return
+    this.timer = setTimeout(() => this.lockAll(), RELOCK)
   }
   back(): void {
     this.settle()
-    this.wasAway = false
   }
   private settle(): void {
     if (this.timer !== null) clearTimeout(this.timer)
@@ -172,4 +141,3 @@ class Unlocks {
   }
 }
 export const unlocks = new Unlocks()
-heardElsewhere([RELOCK_KEY], () => unlocks.heardRelock())

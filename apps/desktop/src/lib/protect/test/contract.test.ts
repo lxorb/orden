@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { AccountDouble } from '../../accounts/test/fakes'
 import './storage'
-import { DEFAULT_RELOCK, NEVER, protection, RELOCK_MINUTES, unlocks } from '../src/api'
+import { protection, unlocks } from '../src/api'
 import { scrypt } from '../src/scrypt'
 
 const signedIn = vi.hoisted(() => ({ account: null as AccountDouble | null }))
@@ -15,11 +15,6 @@ describe('the module stands on its own', () => {
     expect(typeof protection.locked).toBe('function')
     expect(protection.locked(null)).toBe(false)
     expect(typeof unlocks).toBe('object')
-  })
-  test('a lock comes back after a few minutes unless it is never to', () => {
-    expect(RELOCK_MINUTES).toContain(DEFAULT_RELOCK)
-    expect(RELOCK_MINUTES).toContain(NEVER)
-    expect(RELOCK_MINUTES.filter((one) => one !== NEVER).every((one) => one >= 0)).toBe(true)
   })
 })
 describe('passwords', () => {

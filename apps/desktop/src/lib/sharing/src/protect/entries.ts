@@ -5,7 +5,6 @@ import { busy } from '../../../ui-kit/src/api'
 import type { IconNode } from 'lucide'
 import type { MenuItem } from '../../../ui-kit/src/api'
 import { relativeTo, samePath, spaceHolding, within } from '../../../platform/src/api'
-import { protectionOn } from './gate'
 import { unlocks, protection } from '../../../protect/src/api'
 
 const unlocking = () => import('./unlocking')
@@ -52,7 +51,6 @@ export function protectEntries(path: string | null | undefined): ProtectRow[] {
           },
         ]
       : []
-  if (!protectionOn()) return lock
   if (heldOver(root, path).length) {
     return [
       ...lock,

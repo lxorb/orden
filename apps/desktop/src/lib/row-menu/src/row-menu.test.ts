@@ -21,7 +21,6 @@ const { rowMenu } = await import('./row-menu')
 const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { hiddenKinds } = await import('../../gates/src/api')
-const { PROTECTION_WORD } = await import('../../sharing/src/protect/gate')
 type Entry = import('../../workspace/src/api').Entry
 const entry = (path: string, is_dir: boolean, children: Entry[] = []): Entry => ({
   name: path.split('/').pop() ?? path,
@@ -44,7 +43,7 @@ function labels(entry: Entry): string[] {
   return rowMenu(entry).flatMap((one) => (one === null ? [] : [one.label]))
 }
 beforeEach(() => {
-  hiddenKinds.hidden = [PROTECTION_WORD]
+  hiddenKinds.hidden = []
   workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
   workspace.activeSpaceId = 's'
   workspace.tree = tree

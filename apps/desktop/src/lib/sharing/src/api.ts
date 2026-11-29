@@ -1,7 +1,5 @@
 export { joining } from './joining.svelte'
 export { lockAllEntry, LOCK_MARK, protectEntries } from './protect/entries'
-export { protectionOn } from './protect/gate'
-export { turnProtection } from './protect/protection-setting'
 export {
   canShare,
   canShareItem,
