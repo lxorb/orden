@@ -77,12 +77,21 @@ def drive(browser: Browser) -> None:
         page.locator(f'button.pick[data-tab="{ids["chat"]}"]').first.click()
         shows(page, "chat", f"the chat after space switch {turn}")
     by_overview(page, ids)
-def through_overview(page: Page, label: str) -> None:
+def overview(page: Page) -> None:
     page.keyboard.press("Alt")
     page.wait_for_timeout(60)
     page.keyboard.press("Alt")
     wait_for(page, "document.documentElement.hasAttribute('data-overview')", "the overview")
     page.wait_for_timeout(900)
+def all_spaces(page: Page) -> None:
+    overview(page)
+    page.get_by_role("combobox", name="Spaces").click()
+    page.get_by_role("option", name="All spaces").click()
+    page.wait_for_timeout(400)
+    page.keyboard.press("Escape")
+    wait_for(page, "!document.documentElement.hasAttribute('data-overview')", "the overview gone")
+def through_overview(page: Page, label: str) -> None:
+    overview(page)
     names = page.evaluate("() => [...document.querySelectorAll('.canvas .window')].map((one) => one.getAttribute('aria-label'))")
     say(f"the overview shows {names}")
     tile = page.locator(f'.canvas .window[aria-label="{label}"]').first
@@ -96,6 +105,7 @@ def through_overview(page: Page, label: str) -> None:
 def by_overview(page: Page, ids: dict) -> None:
     names = page.evaluate(f"() => {{ const ws = window.ordenApp.workspace; return Object.fromEntries({json.dumps(list(ids.items()))}.filter(([k]) => !['here', 'other'].includes(k)).map(([k, id]) => [k, ws.tabs.find((one) => one.id === id)?.shown])) }}")
     say(f"names {names}")
+    all_spaces(page)
     for turn in range(4):
         through_overview(page, names["food"])
         through_overview(page, names["note"])
