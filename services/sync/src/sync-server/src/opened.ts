@@ -5,6 +5,7 @@ const ASKED_AT_ONCE = 10
 export const OPEN_HEADER = 'x-orden-open'
 export const WRITTEN_HEADER = 'x-orden-written'
 export const ITEM_HEADER = 'x-orden-item'
+export const PUSHER_HEADER = 'x-orden-pusher'
 interface OpenAnswer {
   open: boolean
 }

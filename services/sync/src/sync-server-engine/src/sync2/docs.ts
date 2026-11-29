@@ -22,6 +22,7 @@ import {
   programShut,
   versionsFit,
   type Whoever,
+  whoIs,
 } from '../../../sync-server/src/api'
 import { noteKey } from '../notes'
 import { askRoom, ROOM_LATE, ROOM_PATIENCE } from '../rooms'
@@ -179,7 +180,7 @@ export async function pushDocs(
   const worker = async () => {
     for (let at = next++; at < docs.length; at = next++) {
       const doc = docs[at]
-      if (doc) answers[at] = await pushed(env, found.get(doc.id), doc, device, name)
+      if (doc) answers[at] = await pushed(env, found.get(doc.id), doc, device, name, whoIs(who))
     }
   }
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, docs.length) }, worker))
@@ -194,6 +195,7 @@ async function pushed(
   doc: PushDoc,
   device: string,
   name: string,
+  pusher: string,
 ): Promise<PushAnswer> {
   const note = found?.note
   if (!note || !DOCUMENT_KINDS.has(note.kind ?? 'note')) return refused(doc.id, 'gone')
@@ -217,6 +219,7 @@ async function pushed(
     }),
     ROOM_PATIENCE,
     found.whole,
+    pusher,
   )
   if (answer === ROOM_LATE || !answer?.ok) return refused(doc.id, 'gone')
   const said = roomAnswer(new Uint8Array(await answer.arrayBuffer()))
