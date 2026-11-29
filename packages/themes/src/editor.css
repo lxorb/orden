@@ -26,6 +26,10 @@
 @media (hover: none) {
   .cm-editor #write {
     --block-room: var(--space-5);
+    margin-inline-start: max(
+      calc(var(--touch-target) + var(--space-1)),
+      calc(50% - var(--measure) / 2 + var(--space-5))
+    );
   }
 }
 .cm-line[class*='orden-h'] {
@@ -1285,7 +1289,7 @@
 @media (hover: none) {
   .orden-fold-hinge {
     inset-inline-end: calc(var(--space-1) + var(--line-inset, 0px));
-    width: var(--touch-indent);
+    width: var(--touch-target);
     height: var(--touch-target);
     margin-top: calc(var(--touch-target) / -2);
     opacity: 1;
@@ -1478,6 +1482,24 @@
 .cm-line.orden-box-foldable > .orden-fold .orden-fold-hinge svg {
   width: 0.9em;
   height: 0.9em;
+}
+@media (hover: none) {
+  .cm-line.orden-box-foldable > .orden-fold {
+    display: inline;
+    margin: 0;
+  }
+  .cm-line.orden-box-foldable > .orden-fold .orden-fold-hinge {
+    position: absolute;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    margin-top: calc(var(--touch-target) / -2);
+    color: var(--muted);
+    opacity: 1;
+  }
+  .cm-line.orden-box-foldable > .orden-fold .orden-fold-hinge svg {
+    width: var(--touch-mark);
+    height: var(--touch-mark);
+  }
 }
 .cm-line.orden-box-head:not(.orden-box-foldable) > .orden-fold,
 .cm-line.orden-box-foldable .orden-folded {

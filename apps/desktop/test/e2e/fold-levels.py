@@ -27,7 +27,8 @@ The last words.
 SEED = """
 async (note) => {
   const ws = window.ordenApp.workspace
-  await ws.noteFrom(note, ws.activeSpace.root)
+  const path = await ws.noteFrom(note, ws.activeSpace.root)
+  await ws.writeNoteText(path, (await ws.noteText(path)) ?? '', note)
   await ws.loadTree()
   const found = ws.notes.find((one) => one.name.startsWith('Chapter'))
   await ws.openEntry(found.path, { activate: true })
