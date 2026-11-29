@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, test } from 'vitest'
-import { ORDEN_APPS } from '../app-build'
+import { ORDEN_APPS, SCHEMES } from '../app-build'
 
 interface Row {
   app: string
@@ -15,6 +16,11 @@ interface Ios {
   iosApp: (app: string) => Row
   configOf: (app: string) => { identifier: string; bundle: { iOS: { infoPlist: string } } }
   wrong: (app: string, info: Record<string, unknown>, files: string[]) => string[]
+  wrongPlist: (app: string, info: Record<string, unknown>) => string[]
+  readPlist: (xml: string) => Record<string, unknown>
+  linked: (app: string) => string[]
+  builtApps: () => string[]
+  SCHEMES: Record<string, string>
   RELEASED_ICONS: string
   SHARED_PLIST: string
   APP_PLIST: string
@@ -41,6 +47,7 @@ const IDS: Record<string, string> = {
 }
 const workflow = readFileSync(join(ROOT, '.github', 'workflows', 'publish-mobile.yml'), 'utf8')
 const job = workflow.slice(workflow.indexOf('\n  ios:\n'), workflow.indexOf('\n  publish:\n'))
+const publishIos = workflow.slice(workflow.indexOf('\n  publish-ios:\n'))
 function pixels(bytes: Uint8Array) {
   const png = Buffer.from(bytes)
   const size = png.readUInt32BE(16)
@@ -140,12 +147,14 @@ describe('the iPhone apps (#2286)', () => {
     }
   })
   test('put none of the new apps on a release until main says so, and no screenshot ever', () => {
-    const naming = /- name: Name the downloads for humans\n([\s\S]*?)(?=\n {6}- )/.exec(workflow)?.[1] ?? ''
+    const naming = /- name: Name the downloads for humans\n([\s\S]*?)(?=\n {6}- )/.exec(publishIos)?.[1] ?? ''
     expect(naming).toMatch(
-      /\*-ios-simulator\.app\.zip\)\n\s+app=\$\{name%-ios-simulator\.app\.zip\}\n\s+\[ "\$ROLLING" = true \] \|\| continue\n\s+case " \$RELEASED_APPS " in \*" \$app "\*\) ;; \*\) continue ;; esac/,
+      /\*-ios-simulator\.app\.zip\)\n\s+app=\$\{name%-ios-simulator\.app\.zip\}\n\s+case " \$RELEASED_APPS " in \*" \$app "\*\) ;; \*\) continue ;; esac/,
     )
     expect(naming.indexOf('*-ios-simulator.app.zip)')).toBeLessThan(naming.indexOf('  *.app.zip)'))
-    expect(naming).toMatch(/\*\.png\)\n\s+continue/)
+    expect(naming).toMatch(/\*\)\n\s+continue/)
+    expect(publishIos).toContain("pattern: 'orden-*ios'")
+    expect(publishIos).toContain("if: ${{ needs.version.outputs.rolling == 'true'")
   })
   test('ask the phone only for what each app uses, from one table, and the microphone just where Android keeps it', () => {
     expect(Object.keys(ios.ASKS).sort()).toEqual([...ORDEN_APPS].sort())
@@ -184,5 +193,41 @@ describe('the iPhone apps (#2286)', () => {
     }
     expect(readFileSync(ios.SHARED_PLIST, 'utf8')).toBe(ios.plistOf('orden'))
     expect(ios.APP_PLIST.startsWith(join(TAURI, 'gen', 'apple'))).toBe(true)
+  })
+  test('declare their own link scheme in the plist they are built with, from SCHEMES, so a cached link plugin build script cannot drop it (lxorb/orden-issues#1877)', () => {
+    expect(ios.SCHEMES).toEqual(SCHEMES)
+    expect(ios.builtApps().sort()).toEqual([...OWN].sort())
+    expect([...OWN].sort()).toEqual(['chat', 'notes', 'orden', 'todo', 'track'])
+    for (const app of OWN) {
+      const info = ios.readPlist(ios.plistOf(app))
+      expect(info.CFBundleURLTypes, app).toEqual([
+        { CFBundleURLName: SCHEMES[app], CFBundleURLSchemes: [SCHEMES[app]] },
+      ])
+      expect(ios.wrongPlist(app, info), app).toEqual([])
+      const built = {
+        ...info,
+        CFBundleIdentifier: IDS[app],
+        CFBundleName: ios.iosApp(app).name,
+        CFBundleIcons: { CFBundlePrimaryIcon: { CFBundleIconName: 'AppIcon' } },
+      }
+      expect(ios.wrong(app, built, ['AppIcon60x60@2x.png']), app).toEqual([])
+      expect(ios.wrongPlist(app, { ...info, CFBundleURLTypes: undefined }), app).toEqual([
+        `it opens no links, not ${SCHEMES[app]}://`,
+      ])
+      expect(ios.linked(app), app).toEqual([SCHEMES[app]])
+    }
+  })
+  test('read back the plist they write, as plutil would', () => {
+    expect(
+      ios.readPlist(
+        '<plist version="1.0">\n<dict>\n\t<key>A &amp; B</key>\n\t<string>x &lt; y</string>\n\t<key>On</key>\n\t<true/>\n\t<key>Off</key>\n\t<false/>\n\t<key>None</key>\n\t<array/>\n\t<key>N</key>\n\t<integer>3</integer>\n\t<key>Empty</key>\n\t<string></string>\n</dict>\n</plist>\n',
+      ),
+    ).toEqual({ 'A & B': 'x < y', On: true, Off: false, None: [], N: 3, Empty: '' })
+  })
+  test('are checked on every landing, on Linux, without a Mac', () => {
+    const said = execFileSync('node', [join(ROOT, 'scripts', 'ios-app.mjs'), '--plists'], { encoding: 'utf8' })
+    for (const app of OWN) expect(said, app).toContain(`${app}: ${SCHEMES[app]}://`)
+    const landcheck = readFileSync(join(ROOT, '.github', 'workflows', 'landcheck.yml'), 'utf8')
+    expect(landcheck).toContain('node scripts/ios-app.mjs --plists || f="$f ios-plists"')
   })
 })

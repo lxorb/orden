@@ -130,11 +130,19 @@ esac
   })
   describe.skipIf(process.platform === 'win32')("takes the last build's files off edge", () => {
     const mobile = repo('.github', 'workflows', 'publish-mobile.yml')
-    const mobileRun = () => {
-      const step = /- name: Take the last build's files off edge\n([\s\S]*?)(?=\n {6}- |$)/.exec(mobile)?.[1]
+    const mobileJob = (name: string) =>
+      new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n {2}[a-z-]+:\\n|$)`).exec(mobile)?.[1] ?? ''
+    const mobileRun = (job = 'publish') => {
+      const step = /- name: Take the last build's files off edge\n([\s\S]*?)(?=\n {6}- |$)/.exec(mobileJob(job))?.[1]
       return /run: (.*)/.exec(step ?? '')?.[1] ?? ''
     }
-    function prune(gh: { failFirst?: boolean; stuck?: boolean; phone?: boolean; built?: string[]; held?: string[] }) {
+    function prune(gh: {
+      failFirst?: boolean
+      stuck?: boolean
+      phone?: 'publish' | 'publish-ios'
+      built?: string[]
+      held?: string[]
+    }) {
       const at = mkdtempSync(join(tmpdir(), 'orden-prune-'))
       mkdirSync(join(at, 'bin'))
       mkdirSync(join(at, 'scripts'))
@@ -170,7 +178,7 @@ esac
       chmodSync(join(at, 'bin', 'gh'), 0o755)
       writeFileSync(join(at, 'bin', 'sleep'), '#!/bin/sh\n')
       chmodSync(join(at, 'bin', 'sleep'), 0o755)
-      const run = gh.phone ? mobileRun() : stepRun("Take the last build's files off edge")
+      const run = gh.phone ? mobileRun(gh.phone) : stepRun("Take the last build's files off edge")
       const ran = spawnSync('bash', ['-e', '-c', run], {
         cwd: at,
         encoding: 'utf8',
@@ -213,18 +221,39 @@ esac
       expect(status, said).toBe(0)
       expect(tried.trim().split('\n')).toEqual(['Orden-1.0.1-0-linux-x64.deb'])
     })
-    test("the phones' build takes off only the phones' old files", () => {
-      const { status, tried, said } = prune({
-        phone: true,
-        built: ['Orden-1.0.1-7-android.apk', 'Orden-1.0.1-7-ios-simulator.app.zip'],
+    test("the Android build takes off only Android's old files, and the iPhone build only the iPhone's", () => {
+      const android = prune({
+        phone: 'publish',
+        built: ['Orden-1.0.1-7-android.apk'],
         held: [...both, 'Orden-1.0.1-7-ios-simulator.app.zip'],
       })
-      expect(status, said).toBe(0)
-      expect(tried.trim().split('\n')).toEqual(['Orden-1.0.1-6-android.apk', 'Orden-1.0.1-6-ios-simulator.app.zip'])
+      expect(android.status, android.said).toBe(0)
+      expect(android.tried.trim().split('\n')).toEqual(['Orden-1.0.1-6-android.apk'])
+      const ios = prune({
+        phone: 'publish-ios',
+        built: ['Orden-1.0.1-7-ios-simulator.app.zip'],
+        held: [...both, 'Orden-1.0.1-7-ios-simulator.app.zip'],
+      })
+      expect(ios.status, ios.said).toBe(0)
+      expect(ios.tried.trim().split('\n')).toEqual(['Orden-1.0.1-6-ios-simulator.app.zip'])
+    })
+    test('the APKs go up once Android is built and its gates did not fail, whatever the iPhone builds did', () => {
+      const android = mobileJob('publish')
+      expect(android).toContain('needs: [version, android, gates]')
+      expect(android).toContain("needs.android.result == 'success'")
+      expect(android).toContain(`contains(fromJSON('["success", "skipped"]'), needs.gates.result)`)
+      expect(android).toContain("pattern: 'orden-*android'")
+      expect(mobileJob('publish-ios')).toContain('needs: [version, ios]')
+      expect(mobileJob('publish-ios')).toContain("pattern: 'orden-*ios'")
+      for (const job of ['publish', 'publish-ios']) {
+        const naming = /- name: Name the downloads for humans\n([\s\S]*?)(?=\n {6}- )/.exec(mobileJob(job))?.[1] ?? ''
+        expect(naming, job).toMatch(/\*\)\n\s+continue/)
+      }
     })
     test('the phones neither delete nor make a release, and roll on edge', () => {
       expect(mobile).not.toMatch(/gh release (delete|create) /)
-      expect(mobileRun()).toContain('prune-edge.sh "$TAG" phone')
+      expect(mobileRun()).toContain('prune-edge.sh "$TAG" android')
+      expect(mobileRun('publish-ios')).toContain('prune-edge.sh "$TAG" ios')
       for (const workflow of ['release.yml', 'publish-mobile.yml']) {
         expect(repo('.github', 'workflows', workflow), workflow).toContain('run: bash scripts/build-version.sh\n')
       }
