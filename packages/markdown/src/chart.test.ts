@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { chartFigure, chartSvg, readChart } from './chart'
+import { chartFigure, chartSvg } from './chart'
+import { readChart } from './chart-read'
 import { renderMarkdown } from './index'
 
 const SALES = `type: bar

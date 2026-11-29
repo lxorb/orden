@@ -1,6 +1,5 @@
 import { MOST_EMS } from '@orden/markdown/engines'
 import { mermaidSvg } from './mermaid-turns'
-import { chartFigure } from '@orden/markdown/chart'
 import { DIAGRAM_LANGUAGES } from '@orden/markdown/diagrams'
 import { loadMaths, mathsEngine } from '@orden/markdown/engines'
 import type { BaseAsk, NoteIndex } from '../wikilink/notes'
@@ -148,6 +147,7 @@ function keepDrawn(key: string, svg: string) {
     drawnLength -= one.length
   }
 }
+let charts: typeof import('@orden/markdown/chart') | null = null
 export class ChartWidget extends PictureWidget {
   constructor(private readonly code: string) {
     super()
@@ -158,7 +158,12 @@ export class ChartWidget extends PictureWidget {
   toDOM() {
     const host = document.createElement('div')
     host.className = 'orden-chart'
-    host.innerHTML = chartFigure(this.code) ?? ''
+    if (charts) host.innerHTML = charts.chartFigure(this.code) ?? ''
+    else
+      void import('@orden/markdown/chart').then((one) => {
+        charts = one
+        host.innerHTML = one.chartFigure(this.code) ?? ''
+      })
     return host
   }
 }

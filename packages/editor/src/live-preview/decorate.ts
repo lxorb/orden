@@ -24,7 +24,7 @@ import { bareHref, bareTarget, hrefOf, linkDestination, linkTitle } from '../lin
 import { enclosingNamed, linkAddress, linkBrackets } from '../nodes'
 import { tagTitle } from '../tag-press'
 import { calloutOf, writtenRightToLeft } from '@orden/markdown/callouts'
-import { readChart } from '@orden/markdown/chart'
+import { readChart } from '@orden/markdown/chart-read'
 import { onEngines } from '@orden/markdown/engines'
 import { readHighlight } from '@orden/markdown/highlights'
 import { blockIdOf, embedKind, linkTarget } from '@orden/markdown/links'
