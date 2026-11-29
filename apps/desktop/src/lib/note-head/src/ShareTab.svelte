@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import CloudOff from 'lucide/dist/esm/icons/cloud-off.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
   import Link from 'lucide/dist/esm/icons/link.mjs'
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
+  import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs'
   import UserRound from 'lucide/dist/esm/icons/user-round.mjs'
   import { settingsWindow, syncStore, workspaceView } from '@orden/contracts'
   import { account, type GivenRole, type MemberRole } from '../../accounts/src/api'
@@ -15,11 +17,16 @@
 
   const { path }: { path: string } = $props()
   const space = $derived(spaceHolding(workspaceView().spaces, path))
-  const synced = $derived(syncedIds(path) !== null)
-  const may = $derived(canShareItem(path))
-  const link = $derived(share.who?.link ?? null)
-  const subnotes = $derived(share.who?.subnotes ?? 0)
-  const inherited = $derived(share.who?.inherited ?? [])
+  const root = $derived(space?.root ?? null)
+  const starting = $derived(space !== null && account.syncable && !(syncStore()?.engineReady ?? true))
+  const remote = $derived(starting || root === null ? null : (syncStore()?.remoteIdFor(root) ?? null))
+  const synced = $derived(!starting && syncedIds(path) !== null)
+  const may = $derived(!starting && canShareItem(path))
+  let looked = $state(false)
+  const who = $derived(looked ? share.who : null)
+  const link = $derived(who?.link ?? null)
+  const subnotes = $derived(who?.subnotes ?? 0)
+  const inherited = $derived(who?.inherited ?? [])
   const ROLE_WORDS: Record<string, string> = { read: 'Can view', write: 'Can edit' }
   function openVia(id: string) {
     const at = syncStore()?.pathOf(id)
@@ -28,9 +35,17 @@
   const anyone = $derived(link?.mode === 'open')
   const said = new Copied()
   $effect(() => () => said.stop())
+  function lookAt(note: string) {
+    const here = spaceHolding(workspaceView().spaces, note)
+    if (here) void share.lookItem(here, note)
+  }
   $effect(() => {
-    const here = space
-    if (here && may) void share.lookItem(here, path)
+    const note = path
+    if (root === null || !may) return
+    untrack(() => {
+      lookAt(note)
+      looked = true
+    })
   })
   const ACCESS = [
     { value: 'approval', label: 'Only people invited' },
@@ -52,57 +67,77 @@
     <span class="title">Sign in to share</span>
     <button class="orden-button" type="button" onclick={() => settingsWindow().show('account')}>Sign in</button>
   </div>
-{:else if !synced}
+{:else if starting}
+  <div class="empty" role="status">
+    <span class="orden-badge"><Icon icon={RefreshCw} size="md" /></span>
+    <span class="title">Checking sync</span>
+  </div>
+{:else if space === null || remote === null}
   <div class="empty">
     <span class="orden-badge"><Icon icon={CloudOff} size="md" /></span>
     <span class="title">Turn on sync to share</span>
-    <button class="orden-button" type="button" onclick={() => settingsWindow().show('sync', space?.root ?? null)}>
+    <button class="orden-button" type="button" onclick={() => settingsWindow().show('sync', root)}>
       Sync this space
     </button>
   </div>
-{:else}
+{:else if !synced}
+  <div class="empty" role="status">
+    <span class="orden-badge"><Icon icon={RefreshCw} size="md" /></span>
+    <span class="title">This note has not synced yet</span>
+    <span class="said">You can share it once it has.</span>
+  </div>
+{:else if !may}
+  <div class="empty" role="status">
+    <span class="orden-badge"><Icon icon={Lock} size="md" /></span>
+    <span class="title">Only the owner and admins can share</span>
+    <span class="said">Ask them to share this note.</span>
+  </div>
+{:else if looked}
   {#if share.error}
-    <p class="wrong">{share.error}</p>
-  {/if}
-  {#if may}
-    <form
-      class="orden-field compose"
-      class:bad={share.wrongAddress}
-      onsubmit={(event) => {
-        event.preventDefault()
-        void share.invite()
-      }}
-    >
-      <input
-        bind:value={share.email}
-        oninput={() => (share.wrongAddress = false)}
-        type="text"
-        inputmode="email"
-        placeholder="Add people by email"
-        aria-label="Add people by email"
-        spellcheck="false"
-        autocapitalize="off"
-        autocomplete="off"
-      />
-      <Select
-        value={share.role === 'admin' ? 'write' : share.role}
-        options={ROLES}
-        onchange={(role: string) => (share.role = role as MemberRole)}
-        label="Role"
-        plain
-      />
-      {#if share.email.trim()}
-        <button type="submit" class="invite" disabled={share.busy}>Invite</button>
+    <p class="wrong">
+      {share.error}
+      {#if !share.who}
+        <button class="again" type="button" onclick={() => lookAt(path)} disabled={share.busy}>Try again</button>
       {/if}
-    </form>
+    </p>
   {/if}
-  <MemberRows store={share} manages={may} />
+  <form
+    class="orden-field compose"
+    class:bad={share.wrongAddress}
+    onsubmit={(event) => {
+      event.preventDefault()
+      void share.invite()
+    }}
+  >
+    <input
+      bind:value={share.email}
+      oninput={() => (share.wrongAddress = false)}
+      type="text"
+      inputmode="email"
+      placeholder="Add people by email"
+      aria-label="Add people by email"
+      spellcheck="false"
+      autocapitalize="off"
+      autocomplete="off"
+    />
+    <Select
+      value={share.role === 'admin' ? 'write' : share.role}
+      options={ROLES}
+      onchange={(role: string) => (share.role = role as MemberRole)}
+      label="Role"
+      plain
+    />
+    {#if share.email.trim()}
+      <button type="submit" class="invite" disabled={share.busy}>Invite</button>
+    {/if}
+  </form>
+  <MemberRows store={share} manages />
   {#each inherited as one (one.via.id)}
     <div class="via">
       <button class="via-head" type="button" onclick={() => openVia(one.via.id)}>
         via {shownName(nameOf(one.via.path))}
       </button>
-      {#each one.members as person (person.email ?? person.guest ?? person.name)}
+      {#each one.members as person, at (at)}
         <div class="via-person">
           <span class="via-name">{person.name ?? person.email ?? ''}</span>
           <span class="via-role">{ROLE_WORDS[person.role] ?? ''}</span>
@@ -116,37 +151,35 @@
       {/if}
     </div>
   {/each}
-  {#if may}
-    <p class="label">General access</p>
-    <div class="access">
-      <span class="orden-badge" class:is-on={anyone}><Icon icon={anyone ? Globe : Lock} size="md" /></span>
-      <div class="pick">
-        <Select
-          value={anyone ? 'open' : 'approval'}
-          options={ACCESS}
-          onchange={access}
-          label="General access"
-          plain
-          disabled={share.busy}
-        />
-      </div>
-      {#if anyone && link}
-        <Select
-          value={link.role}
-          options={ROLES}
-          onchange={(role: string) => void share.setLink(role as GivenRole, 'open')}
-          label="Role"
-          plain
-          disabled={share.busy}
-        />
-      {/if}
-      <button class="share-link" type="button" onclick={() => void copy()} disabled={share.busy}>
-        <Icon icon={Link} />{said.what ? 'Link copied' : 'Copy link'}
-      </button>
+  <p class="label">General access</p>
+  <div class="access">
+    <span class="orden-badge" class:is-on={anyone}><Icon icon={anyone ? Globe : Lock} size="md" /></span>
+    <div class="pick">
+      <Select
+        value={anyone ? 'open' : 'approval'}
+        options={ACCESS}
+        onchange={access}
+        label="General access"
+        plain
+        disabled={share.busy}
+      />
     </div>
-    {#if subnotes > 0}
-      <p class="subnotes">Includes {subnotes} {subnotes === 1 ? 'subnote' : 'subnotes'}</p>
+    {#if anyone && link}
+      <Select
+        value={link.role}
+        options={ROLES}
+        onchange={(role: string) => void share.setLink(role as GivenRole, 'open')}
+        label="Role"
+        plain
+        disabled={share.busy}
+      />
     {/if}
+    <button class="share-link" type="button" onclick={() => void copy()} disabled={share.busy}>
+      <Icon icon={Link} />{said.what ? 'Link copied' : 'Copy link'}
+    </button>
+  </div>
+  {#if subnotes > 0}
+    <p class="subnotes">Includes {subnotes} {subnotes === 1 ? 'subnote' : 'subnotes'}</p>
   {/if}
 {/if}
 
@@ -203,10 +236,25 @@
     gap: var(--space-3);
     padding: var(--space-4) var(--space-3) var(--space-2);
   }
+  .said {
+    margin-top: calc(-1 * var(--space-2));
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
   .title {
     color: var(--text-strong);
     font-size: var(--text-row);
     font-weight: var(--weight-strong);
+  }
+  .again {
+    margin-inline-start: var(--space-1);
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-weight: var(--weight-strong);
+    cursor: default;
   }
   .wrong {
     margin: 0 0 var(--space-2);

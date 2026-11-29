@@ -1,0 +1,177 @@
+import { mount, unmount } from 'svelte'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
+import { serveSyncStore } from '../../../../test/sync-store'
+
+interface World {
+  remote: string | null
+  ready: boolean
+  answer: unknown
+  asked: string[]
+}
+const world = vi.hoisted((): World => ({ remote: 'uni', ready: true, answer: null, asked: [] }))
+vi.mock('../../accounts/src/client', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../accounts/src/client')>()
+  return {
+    ...original,
+    api: {
+      sharing: (_token: string, id: string, item = '') => {
+        world.asked.push(`read ${id} about ${item}`)
+        return Promise.resolve(
+          world.answer ?? {
+            owner: { email: 'emil@example.com', name: 'Emil' },
+            item: { id: item, path: 'Analysis II/Analysis II.md' },
+            members: [{ email: 'ada@example.com', guest: null, name: 'Ada', role: 'write', pending: false }],
+            requests: [],
+            link: null,
+            seats: null,
+            subnotes: 3,
+            inherited: [],
+          },
+        )
+      },
+      notePublished: () => Promise.resolve({ published: null }),
+    },
+  }
+})
+const { account } = await import('../../accounts/src/api')
+const { workspace } = await import('../../workspace/src/api')
+const { default: NoteHead } = await import('./NoteHead.svelte')
+
+const ROOT = '/spaces/Uni'
+const FOLDER_NOTE = `${ROOT}/Analysis II/Analysis II.md`
+let stop: () => void = () => undefined
+let target: HTMLElement
+let close: (() => void) | undefined
+function owner(role: 'owner' | 'write' = 'owner') {
+  account.spaces = [{ id: 'uni', name: 'Uni', role, shared: role !== 'owner', sharedItems: [] } as never]
+}
+function serve() {
+  stop()
+  stop = serveSyncStore({
+    engineReady: world.ready,
+    remoteIdFor: (root) => (root === ROOT ? world.remote : null),
+    idOf: (path) => (path === FOLDER_NOTE && world.remote ? 'analysis' : null),
+  })
+}
+beforeEach(() => {
+  world.remote = 'uni'
+  world.ready = true
+  world.answer = null
+  world.asked = []
+  serve()
+  workspace.spaces = [{ id: 'uni', name: 'Uni', root: ROOT }]
+  account.token = 'session'
+  account.user = { id: 'u1', email: 'emil@example.com', name: 'Emil' }
+  owner()
+  target = document.createElement('div')
+  document.body.append(target)
+})
+afterEach(() => {
+  close?.()
+  close = undefined
+  target.remove()
+  stop()
+  account.spaces = []
+})
+async function draw(path = FOLDER_NOTE) {
+  const shown = mount(NoteHead, { target, props: { paneId: 'pane', path, kind: 'note' } })
+  close = () => void unmount(shown)
+  await settle()
+}
+function shareButton(): HTMLButtonElement {
+  const found = [...target.querySelectorAll<HTMLButtonElement>('.row button')].find((one) =>
+    one.textContent.includes('Share'),
+  )
+  if (!found) throw new Error('no Share button')
+  return found
+}
+const popover = () => target.querySelector<HTMLElement>('[role="dialog"][aria-label="Share"]')
+async function press() {
+  shareButton().click()
+  await settle()
+}
+
+describe('the Share popover of a folder note in a synced space', () => {
+  test('opens, asks the server once and shows who has access, with the note area left standing', async () => {
+    await draw()
+    await press()
+    await vi.waitFor(() => expect(popover()?.textContent).toContain('Ada'))
+    expect(world.asked).toEqual(['read uni about analysis'])
+    expect(popover()?.textContent).toContain('Includes 3 subnotes')
+    expect(shareButton().getAttribute('aria-expanded')).toBe('true')
+  })
+  test('opens every time it is pressed, and closes in between', async () => {
+    await draw()
+    for (let round = 1; round <= 4; round++) {
+      await press()
+      await vi.waitFor(() => expect(popover()?.textContent).toContain('Ada'))
+      expect(world.asked).toHaveLength(round)
+      await press()
+      expect(popover()).toBeNull()
+    }
+  })
+  test('that becomes shareable while open, as the space list arrives, reads once and shows the sheet', async () => {
+    account.spaces = []
+    await draw()
+    await press()
+    expect(popover()?.textContent).toContain('Only the owner and admins can share')
+    expect(world.asked).toEqual([])
+    owner()
+    await settle()
+    await vi.waitFor(() => expect(popover()?.textContent).toContain('Ada'))
+    expect(world.asked).toEqual(['read uni about analysis'])
+  })
+  test('keeps an answer it cannot draw inside the popover, and the header still opens again', async () => {
+    world.answer = {
+      owner: { email: 'emil@example.com', name: 'Emil' },
+      members: [],
+      requests: [],
+      link: null,
+      inherited: [{ via: null, members: [], link: null }],
+    }
+    await draw()
+    await press()
+    await vi.waitFor(() => expect(popover()?.textContent).toContain('This could not be shown'))
+    expect(popover()?.querySelector('[role="tab"]')).not.toBeNull()
+    world.answer = null
+    await press()
+    expect(popover()).toBeNull()
+    await press()
+    await vi.waitFor(() => expect(popover()?.textContent).toContain('Ada'))
+  })
+})
+
+describe('the Share popover says plainly what is possible', () => {
+  test('in a space that is not synced, and stays open', async () => {
+    world.remote = null
+    await draw()
+    await press()
+    expect(popover()?.textContent).toContain('Turn on sync to share')
+    await settle()
+    expect(popover()?.textContent).toContain('Turn on sync to share')
+    expect(world.asked).toEqual([])
+  })
+  test('while sync is still starting, instead of asking to turn it on', async () => {
+    world.ready = false
+    serve()
+    await draw()
+    await press()
+    expect(popover()?.textContent).toContain('Checking sync')
+    expect(popover()?.textContent).not.toContain('Turn on sync')
+  })
+  test('for a note that has not synced yet', async () => {
+    await draw(`${ROOT}/Fresh.md`)
+    await press()
+    expect(popover()?.textContent).toContain('This note has not synced yet')
+    expect(world.asked).toEqual([])
+  })
+  test('to a member who cannot share, without asking the server', async () => {
+    owner('write')
+    await draw()
+    await press()
+    expect(popover()?.textContent).toContain('Only the owner and admins can share')
+    await settle()
+    expect(world.asked).toEqual([])
+  })
+})
