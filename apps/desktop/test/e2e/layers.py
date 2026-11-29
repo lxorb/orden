@@ -154,7 +154,7 @@ def drive(browser, origin: str, name: str, width, height, agent, finger, token: 
             hurt("THE NOTE'S MENU DID NOT OPEN")
         look(page, name, "menu")
         if there and items:
-            page.locator("[role=menu].menu [role=menuitem]").first.click()
+            page.locator("[role=menu].menu [role=menuitem]:not([aria-haspopup])").first.click()
             page.wait_for_timeout(800)
             if page.locator("[role=menu].menu").count():
                 hurt("the menu did not close on a choice")
