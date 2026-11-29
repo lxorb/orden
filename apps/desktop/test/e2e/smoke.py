@@ -8,7 +8,7 @@ failures = DRIVE.failures
 ORIGIN = DRIVE.origin
 SHOTS = DRIVE.shots
 FILLER = "\n\n".join(f"Paragraph {n} of the body, here to make the note tall." for n in range(60))
-FIRST = f"# Smoke\n\nA line with **stout** in it, and *slanted* too.\n\n{FILLER}\n"
+FIRST = f"# Smoke\n\n## Smoke rises\n\nA line with **stout** in it, and *slanted* too.\n\n{FILLER}\n"
 SECOND = "# Second\n\nThe second note says quinine and nothing else.\n"
 SEED = """
 async ([first, second]) => {
@@ -90,7 +90,7 @@ def drive(browser: Browser) -> None:
           const size = (el) => (el ? parseFloat(getComputedStyle(el).fontSize) : 0)
           const content = document.querySelector('.cm-content')
           const lines = [...content.querySelectorAll('.cm-line')]
-          const head = lines.find((one) => one.textContent.includes('Smoke'))
+          const head = lines.find((one) => one.textContent.includes('Smoke rises'))
           const para = lines.find((one) => one.textContent.startsWith('Paragraph 1'))
           return [size(head), size(para)]
         }
