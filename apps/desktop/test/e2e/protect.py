@@ -35,8 +35,8 @@ def opened(browser: Browser):
     return context, page, where
 def drive(browser: Browser) -> None:
     context, page, where = opened(browser)
-    row = page.locator(f'.row[data-path="{where["path"]}"]')
-    row.click(button="right")
+    more = page.locator('[data-note-head] button[aria-label="More"]')
+    more.click()
     page.get_by_role("menuitem", name="Protect", exact=True).click()
     wait_for(page, "document.querySelector('input[type=password]')", "the password sheet")
     shot(page, "01-choose")
@@ -46,8 +46,8 @@ def drive(browser: Browser) -> None:
     page.get_by_role("button", name="Protect", exact=True).click()
     wait_for(page, f"({PROTECTED})({json.dumps(where)}) === 'password'", "the note protected", 30)
     say("protected with a password")
-    row.click(button="right")
-    page.get_by_role("menuitem", name="Lock", exact=True).click()
+    more.click()
+    page.get_by_role("menuitem", name="Lock with password", exact=True).click()
     wait_for(page, "document.querySelector('.locked input[type=password]')", "the lock screen")
     shot(page, "02-locked")
     if "secret words" in page.locator(".pane").first.inner_text():

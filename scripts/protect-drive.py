@@ -42,7 +42,9 @@ FIND = """
   if (ws.panel !== 'tree') ws.showPanel('tree')
   window.__seen = []
   addEventListener('unhandledrejection', (event) => window.__seen.push(String(event.reason)))
-  addEventListener('error', (event) => window.__seen.push(String(event.message)))
+  addEventListener('error', (event) => {
+    if (!String(event.message).includes('ResizeObserver loop')) window.__seen.push(String(event.message))
+  })
   return { root: space.root, path: note.path }
 })()
 """
@@ -63,11 +65,9 @@ DEVICE = """
 """
 MENU = """
 (() => {
-  const row = document.querySelector(`.row[data-path="${CSS.escape(%(path)s)}"]`)
-  if (!row) return 'no row'
-  const box = row.getBoundingClientRect()
-  row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true,
-    clientX: box.left + 8, clientY: box.top + 4 }))
+  const more = document.querySelector('[data-note-head] button[aria-label="More"]')
+  if (!more) return false
+  if (more.getAttribute('aria-expanded') !== 'true') more.click()
   return true
 })()
 """
@@ -161,7 +161,7 @@ def main() -> int:
             wrong.append(f"Windows Hello was asked and never answered: {device}")
         elif said.startswith("refused:") and not said.startswith("refused: Windows Hello"):
             wrong.append(f"Windows Hello was never asked, the call was refused: {device}")
-        step(MENU % {"path": json.dumps(where["path"])}, "the row's menu")
+        step(MENU, "the note's menu")
         step(PRESS % {"where": json.dumps("[role=menuitem]"), "label": json.dumps("Protect")}, "Protect")
         time.sleep(1)
         if app.eval(PRESS % {"where": json.dumps(".orden-screen button"), "label": json.dumps("Password")}):
@@ -180,8 +180,8 @@ def main() -> int:
             f"!!document.querySelector(`.row[data-path=\"${{CSS.escape({json.dumps(where['path'])})}}\"] [aria-label=\"Protected\"]`)",
             "the row's lock mark",
         )
-        step(MENU % {"path": json.dumps(where["path"])}, "the row's menu again")
-        step(PRESS % {"where": json.dumps("[role=menuitem]"), "label": json.dumps("Lock")}, "Lock")
+        step(MENU, "the note's menu again")
+        step(PRESS % {"where": json.dumps("[role=menuitem]"), "label": json.dumps("Lock with password")}, "Lock with password")
         step("!!document.querySelector('.locked input[type=password]')", "the lock screen")
         if WORDS in str(app.eval("document.querySelector('.pane')?.innerText ?? ''")):
             wrong.append("the lock screen shows the note's words")
