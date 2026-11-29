@@ -267,7 +267,11 @@ export class ReferenceDevice implements DeviceAdapter {
   }
   private shown(): TreeState {
     const state = treeState(structuredClone([...this.store.entries.values()]), this.store.cursor)
-    for (const { op } of this.store.outbox) applyOp(state, op, { role: 'owner', device: this.id })
+    for (const { op } of this.store.outbox) {
+      const plain = { ...op }
+      if (plain.t === 'create' || plain.t === 'mkdir') delete plain.mergeable
+      applyOp(state, plain, { role: 'owner', device: this.id })
+    }
     return state
   }
   private liveEntries(kind: 'note' | 'folder' | 'any'): TreeEntry[] {
@@ -495,8 +499,13 @@ export class ReferenceDevice implements DeviceAdapter {
   private async sendOps(link: Link, alive: () => boolean): Promise<boolean> {
     if (!this.store.outbox.length) return true
     const sent = this.store.outbox.filter((one) => one.sent)
-    const waiting = coalesce(this.store.outbox.filter((one) => !one.sent).map((one) => one.op))
+    const before = this.store.outbox.filter((one) => !one.sent).map((one) => one.op)
+    const waiting = coalesce(before)
     this.store.outbox = [...sent, ...waiting.map((op) => ({ op, sent: false }))]
+    const left = new Set(waiting.map((op) => op.id))
+    for (const op of before) {
+      if ((op.t === 'create' || op.t === 'mkdir') && !left.has(op.id) && !this.store.known.has(op.id)) this.drop(op.id)
+    }
     const batch = this.store.outbox.slice(0, OPS_BATCH)
     for (const one of batch) one.sent = true
     const reply = await link('ops', frame({ ops: batch.map((one) => ({ ...one.op })) }))
@@ -583,8 +592,10 @@ export class ReferenceDevice implements DeviceAdapter {
     }
   }
   private async pullDocs(link: Link, alive: () => boolean): Promise<boolean> {
+    const shown = this.shown().entries
     const wanted = [...this.store.entries.values()].filter((entry) => {
-      if (entry.deleted || !DOCUMENTS.has(entry.kind) || this.store.held.has(entry.id)) return false
+      if (shown.get(entry.id)?.deleted !== false || !DOCUMENTS.has(entry.kind) || this.store.held.has(entry.id))
+        return false
       if (this.hasPending(entry.id)) return false
       const stored = this.store.docs.get(entry.id)
       return !stored || entry.docSeq > stored.pulledTo
@@ -609,9 +620,10 @@ export class ReferenceDevice implements DeviceAdapter {
     if (!alive() || reply === null) return false
     const answer = pullResponseOf(unframe(reply))
     if (!answer) throw new Error(`${this.id}: pull answer unreadable`)
+    const now = this.shown().entries
     for (const doc of answer.docs) {
       if (!('update' in doc)) continue
-      if (this.hasPending(doc.id) || this.store.held.has(doc.id)) continue
+      if (this.hasPending(doc.id) || this.store.held.has(doc.id) || now.get(doc.id)?.deleted !== false) continue
       if (this.store.docs.get(doc.id) !== from.get(doc.id)) continue
       let stored = this.store.docs.get(doc.id)
       if (!stored) {

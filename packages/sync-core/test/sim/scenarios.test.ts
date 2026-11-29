@@ -80,3 +80,11 @@ describe('a device still holding words when every text looks settled (#2521)', (
     expect((await simulate({ seed: 1039008455 })).failures).toEqual([])
   })
 })
+describe('a device that heeds its own unsent deletes and coalesced creates, as the desktop client does (#2521)', () => {
+  test.each([1039011940, 1039012953, 1039307628, 1039025694])(
+    'seed %i loses no words and doubles none',
+    async (seed) => {
+      expect((await simulate({ seed })).failures).toEqual([])
+    },
+  )
+})
