@@ -1,4 +1,5 @@
 import { mount } from 'svelte'
+import { on } from 'svelte/events'
 import { viewport } from '../../ui-kit/src/api'
 import Tip from './Tip.svelte'
 
@@ -72,18 +73,18 @@ export function follow(node: HTMLElement, label: () => string, keys: () => strin
     checking = setInterval(() => !still() && leave(), CHECK)
     for (const [where, name, run, capture] of away) where.addEventListener(name, run, { capture, passive: true })
   }
-  const on: [string, () => void][] = [
+  const pointed: [string, () => void][] = [
     ['pointerenter', enter],
     ['pointerleave', leave],
     ['pointerdown', leave],
-    ['focusin', focus],
-    ['focusout', leave],
   ]
-  for (const [name, run] of on) node.addEventListener(name, run)
+  for (const [name, run] of pointed) node.addEventListener(name, run)
+  const focused = [on(node, 'focusin', focus), on(node, 'focusout', leave)]
   if (first.type === 'focusin') focus()
   else enter()
   return () => {
     leave()
-    for (const [name, run] of on) node.removeEventListener(name, run)
+    for (const [name, run] of pointed) node.removeEventListener(name, run)
+    for (const off of focused) off()
   }
 }

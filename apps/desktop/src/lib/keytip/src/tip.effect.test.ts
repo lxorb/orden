@@ -90,6 +90,15 @@ describe('a tooltip with a shortcut', () => {
     await hover(button('Back', 'app.back'))
     expect(tip.shown).toBeNull()
   })
+  test('goes without a state write inside a drawing when focus leaves a button Svelte takes away', async () => {
+    const { computed } = await import('../../../../test/effects/runes.svelte')
+    const back = button('Back', 'app.back')
+    await hover(back)
+    expect(tip.shown?.label).toBe('Back')
+    const drawing = computed(() => back.dispatchEvent(new FocusEvent('focusout')))
+    drawing()
+    expect(tip.shown).toBeNull()
+  })
   test('leaves no listener behind once its button goes', async () => {
     const back = button('Back', 'app.back')
     offs.pop()?.()
