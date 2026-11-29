@@ -4,7 +4,7 @@
   import { land as landSpring, resting as sprung, SHARE, spring, step } from '../../springs/src/api'
   import { stillness, keep, storedText } from '../../platform/src/api'
   import { zoomGlide } from '../../camera/src/api'
-  import { Select, trap } from '../../ui-controls/src/api'
+  import { trap } from '../../ui-controls/src/api'
   import {
     mayCarry,
     movingOf,
@@ -202,10 +202,15 @@
   let flyGoal: Camera | null = null
   let flyFrame = 0
   let flyLast = 0
-  function flyTo(goal: Camera) {
-    readZoom = goal.zoom
+  let landedFly: (() => void) | null = null
+  function flyTo(goal: Camera, reads = true, then: (() => void) | null = null) {
+    if (reads) readZoom = goal.zoom
+    restZoom = goal.zoom
+    landedFly = then
     if (stillness()) {
       camera = goal
+      landedFly = null
+      then?.()
       return
     }
     flyGoal = goal
@@ -222,9 +227,13 @@
     if (step.there) {
       flyGoal = null
       flyFrame = 0
+      const then = landedFly
+      landedFly = null
+      then?.()
     } else flyFrame = requestAnimationFrame(flying)
   }
   function landFlight() {
+    landedFly = null
     flyGoal = null
     cancelAnimationFrame(flyFrame)
     flyFrame = 0
@@ -273,26 +282,57 @@
   places.own(workspace.windowSlot)
   const ALL = 'orden:overview-spaces'
   let all = $state(showsAllAtFirst(storedText(ALL)))
-  function showAll(on: boolean) {
-    all = on
+  let fading = $state<readonly string[]>([])
+  let bubblesSeen = $state(untrack(() => all))
+  const SCOPE_MS = 420
+  async function showAll(on: boolean) {
+    if (on === all) return
     keep(ALL, on ? 'all' : 'this')
+    unmoved = false
+    if (on) {
+      fading = []
+      all = true
+      await laidOut()
+      requestAnimationFrame(() => (bubblesSeen = true))
+      flyTo(lookingAt(wholeOf(cellBoxes), screenRoom), false)
+      return
+    }
+    fading = shownKeys.filter((key) => key !== spaceKey)
+    all = false
+    bubblesSeen = false
+    aimAll()
+    const own = cellBoxes.filter((one) => one.key === spaceKey)
+    flyTo(lookingAt(wholeOf(own), screenRoom), false, () => (fading = []))
   }
   let sets = $state<{ frameOf: (key: string) => Frame | null } | null>(null)
   $effect(() => {
-    if (all && !sets) return whenLoaded(spaceSets, (one) => (sets = one.sets))
+    if (shown && !sets) return whenLoaded(spaceSets, (one) => (sets = one.sets))
   })
   const shownKeys = $derived.by((): string[] => {
-    const others = all && sets && workspace.activeSpaceId ? workspace.shownSpaces : []
-    const keys = others.map((one) => one.id).filter((key) => key !== spaceKey && sets?.frameOf(key))
+    const others = sets && workspace.activeSpaceId ? workspace.shownSpaces : []
+    const keys = others
+      .map((one) => one.id)
+      .filter((key) => key !== spaceKey && sets?.frameOf(key) && (all || fading.includes(key)))
     return [spaceKey, ...keys]
   })
   $effect(() => {
     const keys = shownKeys
     untrack(() => {
+      const before = shown ? places.at(spaceKey) : null
       if (byHand()) {
         arrange(keys)
         apartAll()
       } else if (shown) arrange(keys)
+      const after = places.at(spaceKey)
+      if (before && after && (before.x !== after.x || before.y !== after.y)) {
+        const dx = before.x - after.x
+        const dy = before.y - after.y
+        places.arrange(
+          Object.fromEntries(
+            Object.entries(places.every()).map(([key, box]) => [key, { ...box, x: box.x + dx, y: box.y + dy }]),
+          ),
+        )
+      }
       if (unmoved && shown && out) lookAtAll()
     })
   })
@@ -396,7 +436,7 @@
     }),
   )
   const cellsShown = $derived(
-    all
+    all || fading.length
       ? cellBoxes.map((one) => ({
           key: one.key,
           name: workspace.spaces.find((space) => space.id === one.key)?.name ?? '',
@@ -411,7 +451,7 @@
   const ZOOM_RESTS = 120
   $effect(() => {
     const zoom = camera.zoom
-    if (zoom === untrack(() => restZoom)) return
+    if (zoom === untrack(() => restZoom) || flyGoal) return
     if (stillness()) {
       restZoom = zoom
       return
@@ -767,7 +807,8 @@
       if (hands.has(tab.id)) continue
       const flight = flights.get(tab.id)
       if (out) {
-        flight?.aim(lying(slot), camera.zoom)
+        const leaving = fading.includes(cellOf.get(tab.id) ?? '')
+        flight?.aim(leaving ? { ...lying(slot), alpha: 0 } : lying(slot), camera.zoom)
         if (pushed[cellOf.get(tab.id) ?? '']) flight?.land()
       } else {
         const home = homeOf(tab, slot)
@@ -1398,7 +1439,9 @@
       style:--overview-space-names={Math.min(unzoom, SPACE_NAMES_MOST)}
     >
       {#if cellsShown.length}
-        <Cells bind:this={bubbles} cells={cellsShown} pushed={pushedNow} holding={held !== null} inside={insideOf} />
+        <div class="bubbles" style:opacity={bubblesSeen ? 1 : 0} style:--scope-ms="{stillness() ? 0 : SCOPE_MS}ms">
+          <Cells bind:this={bubbles} cells={cellsShown} pushed={pushedNow} holding={held !== null} inside={insideOf} />
+        </div>
       {/if}
       <svg class="seams" width="1" height="1">
         {#each laid.seams as seam (seam.id)}
@@ -1439,15 +1482,9 @@
 
     <div class="top" style:--overview-top="{barBottom > 0 ? barBottom : ROW}px" bind:this={top}>
       {#if spaces.length > 1}
-        <Select
-          value={all ? 'all' : 'this'}
-          options={[
-            { value: 'all', label: 'All spaces' },
-            { value: 'this', label: 'This space' },
-          ]}
-          onchange={(value) => showAll(value === 'all')}
-          label="Spaces"
-        />
+        <button class="orden-chip scope" type="button" aria-pressed={all} onclick={() => void showAll(!all)}
+          >{all ? 'Only this space' : 'All spaces'}</button
+        >
       {/if}
       <button class="orden-button is-quiet tidy" type="button" onclick={() => void tidy()}>Tidy up</button>
     </div>
@@ -1598,6 +1635,12 @@
     left: 0;
     overflow: visible;
     pointer-events: none;
+  }
+  .bubbles {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transition: opacity var(--scope-ms) var(--ease-in-out);
   }
   .seams path {
     fill: none;

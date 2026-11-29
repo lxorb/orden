@@ -100,8 +100,8 @@ def drive(browser: Browser) -> None:
     DRIVE.open(page)
     ids = page.evaluate(SEED)
     open_overview(page)
-    page.get_by_role("combobox", name="Spaces").click()
-    page.get_by_role("option", name="This space").click()
+    if page.get_by_role("button", name="Only this space").count():
+        page.get_by_role("button", name="Only this space").click()
     page.wait_for_timeout(600)
     close_overview(page)
     page.evaluate("async (id) => { await window.ordenApp.workspace.showSpace(id) }", ids["bee"])
@@ -112,9 +112,8 @@ def drive(browser: Browser) -> None:
     shot(page, "other-space")
     if "B1" not in visible and "B2" not in visible:
         wrong(f"the overview opened on nothing of the space worked in: {visible}")
-    page.get_by_role("combobox", name="Spaces").click()
-    page.get_by_role("option", name="All spaces").click()
-    page.wait_for_timeout(400)
+    page.get_by_role("button", name="All spaces").click()
+    page.wait_for_timeout(800)
     close_overview(page)
     page.evaluate("async (id) => { await window.ordenApp.workspace.showSpace(id) }", ids["home"])
     page.wait_for_timeout(400)
