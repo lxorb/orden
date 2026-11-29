@@ -316,14 +316,13 @@
   $effect(() => {
     if (onPhone) screens.keep(workspace.tabs.map((one) => one.id))
   })
-  const uncovered = $derived(!covered && !coveredRight && !palette && !menu.open && !fullscreen.on)
   function backAScreen() {
     const to = screens.back()
     if (!to) return
     if (to.tab === workspace.activeTabId) void workspace.walk(to.at, to.tab)
     else workspace.activate(to.tab)
   }
-  $effect(() => closeOnBack(onPhone && uncovered && screens.depth > 0, backAScreen))
+  $effect(() => closeOnBack(onPhone && screens.depth > 0, backAScreen, true))
   $effect(() => fullscreen.follow())
   $effect(() => {
     const host = middle

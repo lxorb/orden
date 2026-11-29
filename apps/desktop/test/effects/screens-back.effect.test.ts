@@ -29,15 +29,18 @@ function app(): { shown: Shown; stop: () => void } {
     watch(() => {
       if (onPhone()) screens.keep(shown.tabs.map((one) => one.id))
     })
-    const uncovered = computed(() => !shown.panel)
     watch(() =>
-      closeOnBack(onPhone() && uncovered() && screens.depth > 0, () => {
-        const to = screens.back()
-        if (!to) return
-        const tab = shown.tabs.find((one) => one.id === to.tab)
-        if (to.tab === shown.active && tab) tab.at = to.at
-        else shown.active = to.tab
-      }),
+      closeOnBack(
+        onPhone() && screens.depth > 0,
+        () => {
+          const to = screens.back()
+          if (!to) return
+          const tab = shown.tabs.find((one) => one.id === to.tab)
+          if (to.tab === shown.active && tab) tab.at = to.at
+          else shown.active = to.tab
+        },
+        true,
+      ),
     )
   })
   return { shown, stop }
@@ -96,7 +99,7 @@ test('a panel over the note closes first, and only the next Back leaves the note
   shown.panel = true
   flushSync()
   await settle()
-  expect(depth()).toBe(1)
+  expect(depth()).toBe(2)
   await back()
   expect([shown.panel, shown.active]).toEqual([false, 'b'])
   await settle()
@@ -134,9 +137,6 @@ test('on a desktop nothing of this enters the history', async () => {
 test('the window registers exactly this, on a phone only, under whatever covers the note', () => {
   const window = readFileSync(join(import.meta.dirname, '..', '..', 'src', 'App.svelte'), 'utf8')
   expect(window).toContain("const onPhone = $derived(viewport.device === 'phone')")
-  expect(window).toContain(
-    'const uncovered = $derived(!covered && !coveredRight && !palette && !menu.open && !fullscreen.on)',
-  )
-  expect(window).toContain('$effect(() => closeOnBack(onPhone && uncovered && screens.depth > 0, backAScreen))')
+  expect(window).toContain('$effect(() => closeOnBack(onPhone && screens.depth > 0, backAScreen, true))')
   expect(window).toContain('if (event.button === 3) workspace.goBack()')
 })

@@ -15,10 +15,11 @@ class BackStack {
   private at = 0
   private moving = false
   private queued = false
-  open(close: () => void): () => void {
+  open(close: () => void, under = false): () => void {
     this.listen()
     const layer = { id: this.next++, close }
-    this.layers.push(layer)
+    if (under) this.layers.unshift(layer)
+    else this.layers.push(layer)
     this.grow()
     return () => {
       const index = this.layers.indexOf(layer)
@@ -70,7 +71,7 @@ class BackStack {
   }
 }
 const backstack = new BackStack()
-export function closeOnBack(open: boolean, close: () => void): (() => void) | undefined {
+export function closeOnBack(open: boolean, close: () => void, under = false): (() => void) | undefined {
   if (!open || !viewport.touch) return
-  return backstack.open(close)
+  return backstack.open(close, under)
 }
