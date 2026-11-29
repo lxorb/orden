@@ -133,6 +133,7 @@ describe('a picture the account keeps, drawn for someone signed in', () => {
 describe('a picture the account keeps, in a build that asks its own origin', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
     vi.resetModules()
   })
   test('is fetched with the sign-in too, not read as a file beside the note', async () => {
@@ -151,5 +152,24 @@ describe('a picture the account keeps, in a build that asks its own origin', () 
     expect(asked).toEqual([hash])
     expect(own.imageUrl(`/i/${hash}.webp`).startsWith('blob:')).toBe(true)
     expect(own.isRemote('assets/pic.png')).toBe(false)
+  })
+  test('is known by its whole address on this origin too, as a canvas card asks for it', async () => {
+    const origin = 'http://127.0.0.1:8787'
+    vi.stubEnv('VITE_ORDEN_API', '')
+    vi.stubGlobal('location', { origin, href: `${origin}/` })
+    vi.resetModules()
+    const own = await import('./images')
+    const hash = '4d'.repeat(32)
+    const asked: string[] = []
+    own.fetchPicturesWith(async (one) => {
+      asked.push(one)
+      return new Blob([new Uint8Array([7])], { type: 'image/png' })
+    })
+    expect(own.isKeptPicture(`${origin}/i/${hash}.png`)).toBe(true)
+    expect(own.isKeptPicture(`https://elsewhere.example/i/${hash}.png`)).toBe(false)
+    own.imageUrl(`${origin}/i/${hash}.png`)
+    await new Promise((done) => setTimeout(done, 0))
+    expect(asked).toEqual([hash])
+    expect(own.imageUrl(`${origin}/i/${hash}.png`).startsWith('blob:')).toBe(true)
   })
 })

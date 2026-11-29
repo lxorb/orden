@@ -7,7 +7,10 @@ import { assetUrl, joinPath } from './tauri'
 const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 const KEPT = /^(?:https?:)?\/\/(?:www\.|api\.)?(?:nibeditor\.com|orden\.so)\/i\/([\da-f]{64}(?:\.\w+)?)$/i
 const AFAR = /^([a-z]+:)?\/\//i
-const OWN = new RegExp(`^${BASE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/i/([\\da-f]{64}(?:\\.\\w+)?)$`, 'i')
+const HOMES = (BASE ? [BASE] : ['', (globalThis as { location?: Location }).location?.origin ?? '']).map((one) =>
+  one.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+)
+const OWN = new RegExp(`^(?:${HOMES.join('|')})/i/([\\da-f]{64}(?:\\.\\w+)?)$`, 'i')
 const keptName = (read: string): string | undefined => KEPT.exec(read)?.[1] ?? OWN.exec(read)?.[1]
 export const isKeptPicture = (src: string): boolean => keptName(decodeTarget(src)) !== undefined
 export const isRemote = (src: string): boolean =>
