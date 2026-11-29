@@ -235,6 +235,17 @@
     text-decoration: underline wavy var(--danger) 1px;
     text-underline-offset: 0.2em;
   }
+  :global([data-touch]) button.crumb {
+    min-width: var(--touch-target);
+  }
+  :global([data-touch]) button.crumb,
+  :global([data-touch]) .icon,
+  :global([data-touch]) .title {
+    min-height: var(--touch-target);
+  }
+  :global([data-touch]) .bare {
+    opacity: 1;
+  }
   .said {
     margin: var(--space-1) 0 0;
     font: var(--text-sm) / 1.4 var(--font-ui);
