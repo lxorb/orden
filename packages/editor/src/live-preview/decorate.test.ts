@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest'
 import '@orden/markdown/eager'
 import { buildDecorations } from './decorate'
 import { FenceHeaderWidget } from './widgets'
+import { MathWidget } from './render'
 import { buildBlockDecorations } from './blocks'
 import { trustedMarkup } from '../markup'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
@@ -252,6 +253,20 @@ describe('extensions', () => {
   ])
   test('reveals math source when the caret enters it', () => {
     expect(revealedMeta('mass $E=mc^2$ here', 8)).toEqual(['$', '$'])
+  })
+  test('draws $$…$$ inside a line as display maths, in prose, a quote, a callout and a list item, and $…$ beside it inline', () => {
+    const proof = '0 \\le \\|a + t b\\|^2 = \\|a\\|^2 + 2t\\langle a, b\\rangle + t^2 \\|b\\|^2 .'
+    const formulas = (doc: string) =>
+      walk(doc, undefined, (text, spec) =>
+        spec.widget instanceof MathWidget
+          ? `${spec.widget.eq(new MathWidget(spec.widget.tex, true)) ? 'display' : 'inline'} ${spec.widget.tex} ${text}`
+          : undefined,
+      )
+    for (const lead of ['', '> ', '> [!proof] Beweis\n> ', '- ', '1. ']) {
+      const doc = `${lead}Let $t$ be real, then $$${proof}$$ holds.`
+      expect(formulas(doc), doc).toEqual(['inline t $t$', `display ${proof} $$${proof}$$`])
+    }
+    expect(revealedMeta('so $$x^2$$ here', 6)).toEqual(['$$', '$$'])
   })
   blocksOf([
     ['$$\nE = mc^2\n$$', ['$$\nE = mc^2\n$$']],

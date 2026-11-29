@@ -6,6 +6,7 @@ import { loadMaths, mathsEngine } from '@orden/markdown/engines'
 import { drawMaths } from './live-preview/render'
 import { noReveal } from './live-preview/reveal'
 import { ordenMarkdownParser } from './markdown/extensions'
+import { mathsOf } from './markdown/maths'
 
 export interface MathsSpan {
   from: number
@@ -19,19 +20,10 @@ function mathsNode(tree: Tree, pos: number): SyntaxNode | null {
       if (node.name === 'InlineMath' || node.name === 'BlockMath') return node
   return null
 }
-function texOf(read: (from: number, to: number) => string, node: SyntaxNode): string {
-  const text = read(node.from, node.to)
-  if (node.name === 'InlineMath') return text.slice(1, -1)
-  const closed = node.getChildren('MathMark').length > 1
-  let body = text.slice(2, closed ? -2 : undefined)
-  let quoted = false
-  for (let up = node.parent; up; up = up.parent) if (up.name === 'Blockquote') quoted = true
-  if (quoted) body = body.replace(/\n[ \t]*(?:>[ \t]?)*/g, '\n')
-  return body.trim()
-}
 function spanOf(read: (from: number, to: number) => string, node: SyntaxNode | null): MathsSpan | null {
   if (!node) return null
-  return { from: node.from, to: node.to, tex: texOf(read, node), block: node.name === 'BlockMath' }
+  const { tex, display } = mathsOf(read, node)
+  return { from: node.from, to: node.to, tex, block: display }
 }
 export function mathsAtCaret(state: EditorState): MathsSpan | null {
   if (state.readOnly || state.facet(noReveal)) return null

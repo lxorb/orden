@@ -61,7 +61,13 @@ describe('the formula the caret is in', () => {
 })
 describe('the formula in a table cell', () => {
   test('read by the note’s parser', () => {
-    expect(mathsInText('so $x^2$ here', 5)).toMatchObject({ from: 3, to: 8, tex: 'x^2' })
+    expect(mathsInText('so $x^2$ here', 5)).toMatchObject({ from: 3, to: 8, tex: 'x^2', block: false })
+    expect(mathsInText('so $$x^2$$ here', 6)).toMatchObject({ from: 3, to: 10, tex: 'x^2', block: true })
+    expect(mathsInText('> [!proof] Beweis\n> $$\n> a \\le b\n> $$\n', 30)).toMatchObject({
+      tex: 'a \\le b',
+      block: true,
+    })
+    expect(mathsInText('- item\n  $$\n  x\n  $$\n', 14)).toMatchObject({ tex: 'x', block: true })
     const named = '$$\nx\n$$ ^id\n\nwords below\n'
     expect(mathsInText(named, 3)).toMatchObject({ from: 0, to: 7, tex: 'x' })
     expect(mathsInText(named, named.indexOf('below'))).toBeNull()

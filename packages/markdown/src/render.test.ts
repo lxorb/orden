@@ -274,10 +274,44 @@ describe('Typora extensions', () => {
       expect(html, doc).toContain('After.')
     }
   })
-  test('a one line block that is not the whole line is left alone; an empty pair of double dollars is not a formula', () => {
+  test('$$…$$ inside a line is display maths the paragraph holds; an empty pair of double dollars is not a formula', () => {
     const html = renderMarkdown('The sum $$E = mc^2$$ sits here.\n')
-    expect(html).not.toContain('math-block')
+    expect(html).toMatch(/^<p>The sum <span class="math-block" data-tex="E = mc\^2"><span class="katex-display">/)
+    expect(html).toContain('</span> sits here.</p>')
+    expect(html).not.toContain('math-inline')
     expect(renderMarkdown('$$$$\n')).not.toContain('math-block')
+    expect(renderMarkdown('Costs $$5 and $$6 in total.\n')).not.toContain('math-')
+  })
+  test('display maths is drawn in every container and shape, the formula read without the container', () => {
+    const proof = '0 \\le \\|a + t b\\|^2 = \\|a\\|^2 + 2t\\langle a, b\\rangle + t^2 \\|b\\|^2 .'
+    const forms = [
+      `> **Proof.** Let $t$ be real.\n> $$${proof}$$\n> So it holds.\n`,
+      `> Proof\n> $$\n> ${proof}\n> $$\n`,
+      `> [!proof] Beweis\n> Let $t$ be real. Then\n> $$${proof}$$\n`,
+      `> [!proof] Beweis\n> Let $t$ be real. Then $$${proof}$$ holds.\n`,
+      `> [!proof] Beweis\n> $$\n> ${proof}\n> $$\n`,
+      `> > $$\n> > ${proof}\n> > $$\n`,
+      `- Proof\n  $$${proof}$$\n- next\n`,
+      `- $$${proof}$$\n`,
+      `1. Proof\n   $$\n   ${proof}\n   $$\n`,
+      `- Proof, then $$${proof}$$ holds.\n`,
+      `- $$\n${proof}\n$$\n`,
+      `- item\n  > $$\n  > ${proof}\n  > $$\n`,
+    ]
+    const tex = `data-tex="${proof.replaceAll('<', '&lt;')}"`
+    for (const doc of forms) {
+      const html = renderMarkdown(doc)
+      expect(html.match(/class="math-block"/g), doc).toHaveLength(1)
+      expect(html, doc).toContain(tex)
+      expect(html, doc).toContain('katex-display')
+      expect(html.replace(/data-tex="[^"]*"/g, ''), doc).not.toContain('$')
+      expect(html, doc).not.toMatch(/<p>(?:(?!<\/p>)[\s\S])*<(?:div|pre)\b/)
+    }
+    const cell = renderMarkdown('| a | b |\n| - | - |\n| $$2t\\langle a, b\\rangle$$ | $t$ |\n')
+    expect(cell).toContain(
+      '<td><span class="math-block" data-tex="2t\\langle a, b\\rangle"><span class="katex-display">',
+    )
+    expect(cell).toContain('math-inline')
   })
   test('renders chemical equations; leaves a lone dollar alone', () => {
     const html = renderMarkdown('$\\ce{H2O}$')

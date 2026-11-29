@@ -226,6 +226,32 @@ describe('a fenced block', () => {
 test('display maths is its own block, holding the TeX as written', () => {
   expect(kind('maths')[0]?.tex.trim()).toBe('\\int_0^1 x^2\\,dx = \\frac{1}{3}')
 })
+test('display maths written inside a line, a quote, a callout or a list item is its own block too', () => {
+  const proof = '0 \\le \\|a + t b\\|^2 = \\|a\\|^2 + 2t\\langle a, b\\rangle + t^2 \\|b\\|^2 .'
+  const blocks = (source: string) => documentOf(source, 'Note.md').blocks
+  const shape = (block: Block | undefined): string =>
+    block?.kind === 'paragraph'
+      ? `p:${words(block.spans)}`
+      : block?.kind === 'maths'
+        ? `m:${block.tex}`
+        : String(block?.kind)
+  expect(blocks(`Then $$${proof}$$ holds.\n`).map(shape)).toEqual(['p:Then ', `m:${proof}`, 'p: holds.'])
+  expect(blocks(`$$${proof}$$ first.\n`).map(shape)).toEqual([`m:${proof}`, 'p: first.'])
+  for (const source of [
+    `> [!proof] Beweis\n> Then $$${proof}$$ holds.\n`,
+    `> [!proof] Beweis\n> Then\n> $$${proof}$$\n`,
+  ]) {
+    const quote = blocks(source)[0]
+    expect(quote?.kind === 'quote' && quote.blocks.map(shape).includes(`m:${proof}`), source).toBe(true)
+  }
+  const list = blocks(`- Proof, then $$${proof}$$ holds.\n- $$x$$\n`)[0]
+  expect(list?.kind === 'list' && words(list.items[0]?.spans ?? [])).toBe('Proof, then ')
+  expect(list?.kind === 'list' && list.items[0]?.blocks.map(shape)).toEqual([`m:${proof}`, 'p: holds.'])
+  expect(list?.kind === 'list' && list.items[1]?.spans).toEqual([])
+  expect(list?.kind === 'list' && list.items[1]?.blocks.map(shape)).toEqual(['m:x'])
+  const table = blocks('| a |\n| - |\n| $$x$$ |\n')[0]
+  expect(table?.kind === 'table' && table.rows[0]?.[0]).toEqual([{ text: 'x', maths: true, display: true }])
+})
 describe('lists', () => {
   const lists = kind('list')
   test('tell a bulleted one from a numbered one', () => {

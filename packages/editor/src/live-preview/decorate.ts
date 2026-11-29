@@ -16,6 +16,7 @@ import { equationsOf, numberEquations } from './blocks'
 import { dragging } from './dragging'
 import { blockMarkRevealed, lineRevealed, noReveal, overlaps, quietMarks, revealed } from './reveal'
 import { MathWidget, RENDERED_LANGUAGES } from './render'
+import { mathsOf } from '../markdown/maths'
 import { emojiFor } from '../emoji'
 import { HEADING_LEVEL, headingNumbersOf, numberHeadings } from '../headings'
 import { fenceCaption, fenceCode, fenceLanguage } from '../fence'
@@ -394,8 +395,8 @@ class Decorator {
   }
   private inlineMath(node: SyntaxNode): boolean {
     if (overlaps(this.state, node.from, node.to)) return true
-    const tex = this.state.doc.sliceString(node.from + 1, node.to - 1)
-    this.inlineWidget(node, new MathWidget(tex, false, undefined, equationsOf(this.state).labels), false)
+    const { tex, display } = mathsOf((from, to) => this.state.doc.sliceString(from, to), node)
+    this.inlineWidget(node, new MathWidget(tex, display, undefined, equationsOf(this.state).labels), false)
     return false
   }
   private blockMath(node: SyntaxNode): boolean {

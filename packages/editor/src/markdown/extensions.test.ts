@@ -159,6 +159,39 @@ describe('block math', () => {
           MathMark "$$""
     `)
   })
+  test('$$…$$ inside a line is display maths held by the line, a pair of dollars on each side', () => {
+    expect(tree('The sum $$E = mc^2$$ sits here.')).toMatchInlineSnapshot(`
+      "Document "The sum $$E = mc^2$$ sits here."
+        Paragraph "The sum $$E = mc^2$$ sits here."
+          InlineMath "$$E = mc^2$$"
+            MathMark "$$"
+            MathMark "$$""
+    `)
+    expect(names('Costs $$5 and $$6 in total.')).not.toContain('InlineMath')
+    expect(names('a $$ b $$ c')).not.toContain('InlineMath')
+    expect(names('a $$b\n$$ c')).not.toContain('InlineMath')
+  })
+  test('a formula over lines inside a quote keeps the quote marks of every line and ends with the quote', () => {
+    expect(tree('> $$\n> x\n> $$\n')).toMatchInlineSnapshot(`
+      "Document "> $$\\n> x\\n> $$\\n"
+        Blockquote "> $$\\n> x\\n> $$"
+          QuoteMark ">"
+          BlockMath "$$\\n> x\\n> $$"
+            MathMark "$$"
+            QuoteMark ">"
+            QuoteMark ">"
+            MathMark "$$""
+    `)
+    expect(tree('> $$\n> x\n\nafter\n')).toMatchInlineSnapshot(`
+      "Document "> $$\\n> x\\n\\nafter\\n"
+        Blockquote "> $$\\n> x"
+          QuoteMark ">"
+          BlockMath "$$\\n> x"
+            MathMark "$$"
+            QuoteMark ">"
+        Paragraph "after""
+    `)
+  })
   test('but prose about money is left where it is', () => {
     for (const doc of [
       'I paid\nCosts $$5 and $$6 in total.\n',

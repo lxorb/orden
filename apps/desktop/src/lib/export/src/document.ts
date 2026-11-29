@@ -29,6 +29,7 @@ export interface Span {
   height?: number
   zoom?: number
   maths?: boolean
+  display?: boolean
   note?: string
 }
 export type Align = 'left' | 'center' | 'right' | null
@@ -126,7 +127,9 @@ function spansOfToken(token: Token, marks: Marks): Span[] {
     case 'codespan':
       return [{ ...marks, code: true, text: (token as Tokens.Codespan).text }]
     case 'inlineMath':
-      return [{ ...marks, maths: true, text: String(token.text ?? '') }]
+      return [
+        { ...marks, maths: true, text: String(token.text ?? ''), ...(token.display === true && { display: true }) },
+      ]
     case 'footnoteRef':
       return [{ ...marks, note: String(token.id ?? ''), text: '' }]
     case 'wikilink':
@@ -161,6 +164,26 @@ function spansOfToken(token: Token, marks: Marks): Span[] {
     }
   }
 }
+const blank = (span: Span): boolean =>
+  !span.text.trim() && span.picture === undefined && span.note === undefined && span.maths !== true
+function prose(spans: Span[]): Block[] {
+  if (!spans.some((span) => span.display === true)) return spans.length ? [{ kind: 'paragraph', spans }] : []
+  const out: Block[] = []
+  let run: Span[] = []
+  const close = () => {
+    if (!run.every(blank)) out.push({ kind: 'paragraph', spans: run })
+    run = []
+  }
+  for (const span of spans) {
+    if (span.display !== true) run.push(span)
+    else {
+      close()
+      out.push({ kind: 'maths', tex: span.text })
+    }
+  }
+  close()
+  return out
+}
 function itemOf(token: Tokens.ListItem, notes: Footnote[]): Item {
   const own: Token[] = []
   const under: Token[] = []
@@ -170,9 +193,12 @@ function itemOf(token: Tokens.ListItem, notes: Footnote[]): Item {
       else own.push(child)
     } else under.push(child)
   }
+  const [first, ...rest] = prose(spansOf(own))
+  const lead = first?.kind === 'paragraph' ? first.spans : []
+  const held = first && first.kind !== 'paragraph' ? [first, ...rest] : rest
   return {
-    spans: spansOf(own),
-    blocks: blocksOf(under, notes),
+    spans: lead,
+    blocks: [...held, ...blocksOf(under, notes)],
     checked: token.task ? token.checked === true : null,
   }
 }
@@ -221,14 +247,12 @@ function blocksOf(tokens: readonly Token[], notes: Footnote[]): Block[] {
         out.push({ kind: 'heading', level: heading.depth, spans: spansOf(heading.tokens) })
         break
       }
-      case 'paragraph': {
-        const spans = spansOf((token as Tokens.Paragraph).tokens)
-        if (spans.length) out.push({ kind: 'paragraph', spans })
+      case 'paragraph':
+        out.push(...prose(spansOf((token as Tokens.Paragraph).tokens)))
         break
-      }
       case 'text': {
         const spans = spansOf((token as Tokens.Generic).tokens)
-        if (spans.length) out.push({ kind: 'paragraph', spans })
+        if (spans.length) out.push(...prose(spans))
         else if (String((token as Tokens.Generic).text ?? '').trim()) {
           out.push({ kind: 'paragraph', spans: [{ text: String((token as Tokens.Generic).text) }] })
         }
@@ -301,11 +325,9 @@ function blocksOf(tokens: readonly Token[], notes: Footnote[]): Block[] {
         for (const spans of paragraphsOfHtml(html)) out.push({ kind: 'paragraph', spans })
         break
       }
-      default: {
-        const spans = spansOf((token as Tokens.Generic).tokens)
-        if (spans.length) out.push({ kind: 'paragraph', spans })
+      default:
+        out.push(...prose(spansOf((token as Tokens.Generic).tokens)))
         break
-      }
     }
   }
   return out
