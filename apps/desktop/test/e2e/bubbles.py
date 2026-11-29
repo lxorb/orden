@@ -152,7 +152,7 @@ def names(page: Page, tag: str) -> None:
     )
     field = page.locator("aside .row .naming input")
     field.wait_for(state="visible")
-    for typed, held in (("a/b", False), ("AGENTS", True)):
+    for typed in ("a/b",):
         field.fill(typed)
         wait_for(page, "() => !!document.querySelector('.orden-bubble.reason')", f"the reason for {typed!r}")
         page.wait_for_timeout(250)
@@ -161,8 +161,7 @@ def names(page: Page, tag: str) -> None:
               const bubble = document.querySelector('.orden-bubble.reason')
               const naming = document.querySelector('aside .row .naming').getBoundingClientRect()
               return { ...window.__whole(bubble), naming: { left: naming.left, right: naming.right,
-                       bottom: naming.bottom, width: naming.width },
-                       widest: parseFloat(getComputedStyle(bubble).maxWidth) }
+                       bottom: naming.bottom, width: naming.width } }
             }""",
             WHOLE,
         )
@@ -172,11 +171,7 @@ def names(page: Page, tag: str) -> None:
             wrong(f"{where} is not whole: {one}")
         if abs(one["box"]["top"] - (one["naming"]["bottom"] + 4)) > NEAR:
             wrong(f"{where} is not under the field: {one['box']['top']:.1f} for {one['naming']['bottom'] + 4:.1f}")
-        if held:
-            wide = min(one["naming"]["width"], one["widest"])
-            if abs(one["box"]["width"] - wide) > NEAR:
-                wrong(f"{where} is {one['box']['width']:.1f} wide, not the row's {wide:.1f}")
-        shot(page, f"{tag}-reason-{'held' if held else 'plain'}")
+        shot(page, f"{tag}-reason-plain")
     field.press("Escape")
 def look(browser: Browser, tag: str) -> None:
     page = DRIVE.page(browser, viewport={"width": DRIVE_WIDTH, "height": 860})

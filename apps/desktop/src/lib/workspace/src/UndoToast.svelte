@@ -4,7 +4,7 @@
   import { toastDoor } from '../../ui-kit/src/api'
   import { back, unsynced } from '../../sync-client/src/api'
   import { undoToast } from '../../undo-toast/src/api'
-  import { failed, gateNote, reservedName, unread } from './notices.svelte'
+  import { failed, gateNote, unread } from './notices.svelte'
   import { workspace } from './workspace.svelte'
 
   const word = $derived({
@@ -27,11 +27,8 @@
   $effect(() => {
     if (undoToast.kind) untrack(() => failed.dismiss())
   })
-  const turn = $derived(
-    reservedName.root ? 'reserved' : failed.retry ? 'failed' : undoToast.kind ? 'undo' : unread.shown ? 'unread' : null,
-  )
+  const turn = $derived(failed.retry ? 'failed' : undoToast.kind ? 'undo' : unread.shown ? 'unread' : null)
   const up = {
-    reserved: () => turn === 'reserved',
     failed: () => turn === 'failed',
     undo: () => turn === 'undo',
     back: () => !!back.said,
@@ -99,7 +96,6 @@
   }
   $effect(() => () => {
     undoToast.dismiss()
-    reservedName.dismiss()
     unread.dismiss()
     failed.dismiss()
     back.dismiss()
@@ -109,14 +105,7 @@
 </script>
 
 {#if Toast}
-  {#if reservedName.root}
-    <Toast
-      words="AGENTS is this space's agent instructions"
-      actions={[{ label: 'Open', run: () => reservedName.open() }]}
-      ongone={() => reservedName.dismiss()}
-      {@attach kept('reserved')}
-    />
-  {:else if failed.retry}
+  {#if failed.retry}
     <Toast
       words={failed.undoing ? 'Not undone' : 'Not moved'}
       said={() => `${failed.undoing ? 'Not undone' : 'Not moved'}. Retry`}

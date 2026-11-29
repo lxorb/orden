@@ -25,11 +25,9 @@ export { MIME_TYPES, mimeOfPath, UNKNOWN_TYPE } from './mime'
 export { calm, dur, fade, fly, LAYER, scale, slide, stillness } from './motion'
 export { extensionOf, faultSaid, nameFault, nameToCommit, nameToWrite } from './naming'
 export {
-  AGENTS_NAME,
   copyName,
   draftName,
   endingOf,
-  isAgentsName,
   isReserved,
   nameFromContent,
   nameFromTitle,

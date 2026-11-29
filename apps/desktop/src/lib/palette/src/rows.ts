@@ -29,7 +29,6 @@ export type Row =
   | { kind: 'setting'; setting: PaletteSetting }
   | { kind: 'place'; line: number; text: string; depth: number; hint: string | null }
   | { kind: 'make'; make: NoteToMake }
-  | { kind: 'agents' }
   | { kind: 'address'; url: string; address: string }
   | { kind: 'host'; host: PaletteHost }
   | { kind: 'group'; group: string; hosts: readonly PaletteHost[] }

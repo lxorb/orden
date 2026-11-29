@@ -1,4 +1,4 @@
-import { nameFault, nameToWrite, isAgentsName } from '../../platform/src/api'
+import { nameFault, nameToWrite } from '../../platform/src/api'
 
 export interface NoteToMake {
   folder: string
@@ -14,12 +14,4 @@ export function noteToMake(term: string): NoteToMake | null {
   const folders = parts.every((part) => nameFault({ typed: part, extension: '', taken: [] }) === null)
   if (!folders || nameFault({ typed: last, extension: '.md', taken: [] })) return null
   return { folder: parts.join('/'), name: nameToWrite(last, '.md') }
-}
-export function namesAgents(term: string): boolean {
-  const last = term
-    .split(/[\\/]/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .at(-1)
-  return last !== undefined && isAgentsName(nameToWrite(last, '.md'))
 }

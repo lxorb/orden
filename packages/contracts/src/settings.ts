@@ -5,7 +5,7 @@ export interface SettingsWindowPort {
   at: 'access' | null
   historyOpen: boolean
   readonly space: string | null
-  show(section?: SettingsSectionId, space?: string | null, landsOnField?: boolean): void
+  show(section?: SettingsSectionId, space?: string | null): void
 }
 export interface SettingsAskPort {
   ask(system: string, said: string): Promise<string | null>

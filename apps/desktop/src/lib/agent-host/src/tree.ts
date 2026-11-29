@@ -91,7 +91,7 @@ export async function listNotes(call: Call): Promise<AgentAnswer> {
 export async function moveFile(call: Call): Promise<AgentAnswer> {
   const place = placeOf(call)
   const { relative: from, entry } = await named(place, need(call, 'path'))
-  const { movedIn, movedPath, ONTO_INSTRUCTIONS, ontoInstructions } = await automationMoving()
+  const { movedIn, movedPath } = await automationMoving()
   const to = movedPath(from, judgedForWriting(need(call, 'to')), entry.is_dir)
   if (to === from) return done({ from, to, space: place.space.id })
   if (entry.is_dir && to.startsWith(`${from}/`)) {
@@ -99,9 +99,6 @@ export async function moveFile(call: Call): Promise<AgentAnswer> {
   }
   if (await entryIn(place, to)) {
     throw new Refused('exists', `${to} is already there, and nothing is written over`)
-  }
-  if (ontoInstructions(place.space.root, from, to)) {
-    throw new Refused('bad_arguments', `${to} is this space's instructions: ${ONTO_INSTRUCTIONS}`)
   }
   const source = onDisk(place, from)
   readable(source, from)

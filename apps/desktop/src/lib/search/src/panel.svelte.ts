@@ -139,10 +139,7 @@ class Search {
     this.skipped.clear()
     const { fuzzyTerms } = await import('@orden/scan/search/fuzzy')
     const terms = this.replacing ? [] : fuzzyTerms(this.query)
-    const excluded = [
-      ...(this.archived ? workspace.excluded.of(root) : workspace.leftOutOf(root)),
-      workspace.instructionsName(root),
-    ]
+    const excluded = this.archived ? workspace.excluded.of(root) : workspace.leftOutOf(root)
     const { unsavedHits } = await import('./unsaved-hits')
     const unsaved = unsavedHits(this.query, workspace.activeSpaceId, MOST)
     const pad = this.replacing ? [] : await scratchpadHits(this.query, MOST)

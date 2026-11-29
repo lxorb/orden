@@ -111,7 +111,6 @@ await import('../../workspace-ports')
 const { providePort } = await import('@orden/contracts')
 providePort('settings.window', (await import('../../settings/src/api')).settings)
 const { panesOf } = await import('../../session/src/api')
-const { answeredCase } = await import('../../platform/src/space-paths')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const DEVICE = viewport.device
 const { pages } = await import('../../web-tab/src/pages.svelte')
@@ -3760,7 +3759,7 @@ describe('Settings', () => {
     expect(newKinds().map((one) => one.mark)).not.toContain('settings')
   })
 })
-describe('a space and its AGENTS.md', () => {
+describe('a space and its AGENTS.md, an ordinary note', () => {
   const entry = (path: string, children: Entry[] | null = null): Entry => ({
     name: path.split('/').at(-1) ?? '',
     path,
@@ -3788,135 +3787,33 @@ describe('a space and its AGENTS.md', () => {
   afterEach(() => {
     workspace.tree = null
   })
-  test('dropped against a pane side opens its settings tab and splits nothing', async () => {
-    await workspace.open('/space/a.md')
-    const [only] = workspace.panes.all
-    if (!only) throw new Error('nothing opened')
-    await workspace.dropNotes([AGENTS], { kind: 'pane', paneId: only.id, zone: 'right' })
-    expect(workspace.panes.count).toBe(1)
-    expect(workspace.tabsIn(only.id).map((tab) => tab.path ?? tab.kind)).toEqual(['/space/a.md', 'settings'])
-  })
-  test('is on the disk still, and in the listing that says so', () => {
-    expect(walked(workspace.tree)).toContain(AGENTS)
-    expect(workspace.entryAt(AGENTS)?.path).toBe(AGENTS)
-  })
-  test('has no row, is no note, and is not what a list of files offers', () => {
-    expect(walked(workspace.shownTree)).not.toContain(AGENTS)
-    expect(workspace.files.map((one) => one.path)).not.toContain(AGENTS)
-    expect(workspace.notes.map((one) => one.path)).not.toContain(AGENTS)
-  })
-  test('one in a folder is any other note', () => {
-    expect(walked(workspace.shownTree)).toContain(NESTED)
-    expect(workspace.notes.map((one) => one.path)).toContain(NESTED)
-  })
-  test('is left out of the picture of the space, and not of what an agent searches', () => {
-    expect(workspace.leftOut).toContain('AGENTS.md')
-    expect(workspace.leftOutOf('/space')).not.toContain('AGENTS.md')
-  })
-  test('is not among the recent notes', async () => {
+  test('has its row, is a note, is searched and is among the recent notes', async () => {
+    expect(walked(workspace.shownTree)).toContain(AGENTS)
+    expect(workspace.notes.map((one) => one.path)).toContain(AGENTS)
+    expect(workspace.shownFiles.map((one) => one.path)).toContain(AGENTS)
+    expect(workspace.leftOut).not.toContain('AGENTS.md')
     workspace.remember(AGENTS)
-    workspace.remember('/space/a.md')
     await Promise.resolve()
-    expect(workspace.recent).not.toContain(AGENTS)
-    expect(workspace.recent).toContain('/space/a.md')
+    expect(workspace.recent).toContain(AGENTS)
   })
-  test('opened from anywhere, it is the field and no tab', async () => {
+  test('opens as a tab of its own', async () => {
     const { settings } = await import('../../settings/src/api')
     await workspace.open(AGENTS)
-    expect(workspace.tabs.map((one) => one.path)).not.toContain(AGENTS)
-    expect(settings.open).toBe(true)
-    expect(settings.section).toBe('space')
-    expect(settings.space).toBe('/space')
-  })
-  test('opened behind the reader, it moves nothing', async () => {
-    const { settings } = await import('../../settings/src/api')
-    await workspace.open(AGENTS, { activate: false })
-    expect(workspace.tabs.map((one) => one.path)).not.toContain(AGENTS)
+    expect(workspace.active?.path).toBe(AGENTS)
     expect(settings.open).toBe(false)
   })
-  test('one in a folder opens as a note', async () => {
-    await workspace.open(NESTED)
-    expect(workspace.active?.path).toBe(NESTED)
-  })
-  test('a new file never takes the name, anywhere in the space', () => {
-    expect(workspace.freeName('/elsewhere', 'AGENTS.md')).toBe('AGENTS 2.md')
-    expect(workspace.freeName('/space/sub', 'agents.md')).toBe('agents 2.md')
-    expect(workspace.freeName('/elsewhere', 'AGENTS.canvas')).toBe('AGENTS.canvas')
-  })
-  test('words headed AGENTS step aside rather than becoming the setting', async () => {
+  test('its name is free like any other', async () => {
+    expect(workspace.freeName('/elsewhere', 'AGENTS.md')).toBe('AGENTS.md')
     Reflect.deleteProperty(notes, AGENTS)
-    const made = await workspace.noteFrom('# AGENTS\n', '/space')
-    expect(made).toBe('/space/AGENTS 2.md')
-    Reflect.deleteProperty(notes, '/space/AGENTS 2.md')
-  })
-  test('a link to a note of the name makes none, and a hint says where it is', async () => {
-    const { reservedName } = await import('./notices.svelte')
+    workspace.tree = entry('/space', [entry('/space/a.md')])
+    expect(await workspace.noteFrom('# AGENTS\n', '/space')).toBe('/space/AGENTS.md')
     Reflect.deleteProperty(notes, AGENTS)
-    await workspace.followLink(
-      { target: 'AGENTS', path: null, heading: null, block: null, page: null },
-      'plain',
-      '/space/a.md',
-    )
-    await vi.waitFor(() => expect(reservedName.root).toBe('/space'))
-    expect(sent.filter((one) => one.command === 'write_note')).toEqual([])
-    reservedName.dismiss()
   })
-  test('a note of the name dropped on the top of the space stays where it was', async () => {
-    const { reservedName } = await import('./notices.svelte')
+  test('one in a folder dropped on the top of the space moves there', async () => {
+    Reflect.deleteProperty(notes, AGENTS)
+    workspace.tree = entry('/space', [entry('/space/a.md'), entry('/space/sub', [entry(NESTED)])])
     await workspace.moveMany([NESTED], '/space')
-    await vi.waitFor(() => expect(reservedName.root).toBe('/space'))
-    expect(sent.filter((one) => one.command === 'rename_note')).toEqual([])
-    reservedName.dismiss()
-  })
-  test('between two folders it is the note it was', async () => {
-    workspace.tree = entry('/space', [entry('/space/sub', [entry(NESTED)]), entry('/space/other', [])])
-    await workspace.moveMany([NESTED], '/space/other')
     expect(sent.filter((one) => one.command === 'rename_note')).toHaveLength(1)
-  })
-  test('an agent’s move being undone puts one back on the top of the space', async () => {
-    await workspace.moveMany([NESTED], '/space', true)
-    expect(sent.filter((one) => one.command === 'rename_note')).toHaveLength(1)
-  })
-  describe('on a disk that sets case aside', () => {
-    const LOWER = '/space/agents.md'
-    beforeEach(() => {
-      answeredCase('/space', true)
-      notes[LOWER] = '# Lower'
-      workspace.tree = entry('/space', [entry(LOWER), entry('/space/a.md')])
-    })
-    afterEach(() => {
-      answeredCase('/space', null)
-    })
-    test('a root agents.md is the one file, so it has no row and is the field', async () => {
-      const { settings } = await import('../../settings/src/api')
-      expect(workspace.instructionsAt(LOWER)).toBe(true)
-      expect(walked(workspace.shownTree)).not.toContain(LOWER)
-      expect(workspace.files.map((one) => one.path)).not.toContain(LOWER)
-      await workspace.open(LOWER)
-      expect(workspace.tabs.map((one) => one.path)).not.toContain(LOWER)
-      expect(settings.section).toBe('space')
-    })
-    test('what a search leaves out is spelled as the listing spells it', () => {
-      expect(workspace.leftOut).toContain('agents.md')
-    })
-  })
-  describe('on a disk that tells case apart', () => {
-    const LOWER = '/space/agents.md'
-    beforeEach(() => {
-      answeredCase('/space', false)
-      notes[LOWER] = '# Lower'
-      workspace.tree = entry('/space', [entry(AGENTS), entry(LOWER)])
-    })
-    afterEach(() => {
-      answeredCase('/space', null)
-    })
-    test('a root agents.md is a note of its own beside the setting', async () => {
-      expect(workspace.instructionsAt(LOWER)).toBe(false)
-      expect(walked(workspace.shownTree)).toContain(LOWER)
-      expect(walked(workspace.shownTree)).not.toContain(AGENTS)
-      await workspace.open(LOWER)
-      expect(workspace.active?.path).toBe(LOWER)
-    })
   })
 })
 describe('the tab a pane comes back to', () => {

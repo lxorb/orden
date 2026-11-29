@@ -319,21 +319,11 @@ describe('a note or folder kept from agents', () => {
     protection.set('/Work', '/Work/Secret', null)
   })
 })
-describe('the space’s instructions, which a move does not make', () => {
-  test('refused with what to do instead, whatever note it was', async () => {
+describe('a move onto the name AGENTS.md', () => {
+  test('is a move like any other', async () => {
     held.set('/Work/Plan.md', '# Plan')
-    await expect(moveFile({ path: 'Plan.md', to: 'AGENTS.md' })).rejects.toThrow('write_note')
-    await expect(movedIn('/Work', 'Notes/AGENTS.md', 'AGENTS.md')).rejects.toThrow('instructions')
-    expect(moves.rename).not.toHaveBeenCalled()
-    expect(moves.moveMany).not.toHaveBeenCalled()
-  })
-  test('an Undo of a move off them puts them back', async () => {
-    await movedIn('/Work', 'Old.md', 'AGENTS.md', true)
-    expect(moves.rename).toHaveBeenCalledWith('/Work/Old.md', 'AGENTS.md')
-  })
-  test('and they may move off, or into a folder under the name', async () => {
-    await expect(movedIn('/Work', 'AGENTS.md', 'Old.md')).resolves.toBe('Old.md')
-    await expect(movedIn('/Work', 'Notes/AGENTS.md', 'Other/AGENTS.md')).resolves.toBe('Other/AGENTS.md')
+    await expect(movedIn('/Work', 'Plan.md', 'AGENTS.md')).resolves.toBe('AGENTS.md')
+    expect(moves.rename).toHaveBeenCalledWith('/Work/Plan.md', 'AGENTS.md')
   })
 })
 describe('files.write to a path with nothing there', () => {

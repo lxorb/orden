@@ -23,7 +23,7 @@
   import { FileMark } from '../../marks/src/api'
   import { Icon } from '../../glyphs/src/api'
   import { links } from '../../link-index/src/api'
-  import { AGENTS_NAME, shownName } from '../../platform/src/api'
+  import { shownName } from '../../platform/src/api'
   import { browse, RECENT } from './browse'
   import { candidates, headingCandidates, resting, rowKey, type World } from './kinds'
   import { lineAsked, modeOf } from './mode'
@@ -44,7 +44,7 @@
   import { isDesktop } from '../../platform/src/api'
   import { type PaletteHost, paletteKind, searching, webPages } from '@orden/contracts'
   import { shownAddress, visitKey } from '@orden/scan/visits'
-  import { notices, paletteWords, workspace, middleOpens } from '../../workspace/src/api'
+  import { paletteWords, workspace, middleOpens } from '../../workspace/src/api'
   import { fade, LAYER, scale } from '../../platform/src/api'
   import { wholeRows } from './whole-rows'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -120,9 +120,7 @@
       active: workspace.activeTabId,
       focused: workspace.active?.kind ?? null,
       recent: workspace.recent,
-      bookmarks: workspace.bookmarks.list.filter(
-        (one) => !(one.kind === 'note' && samePath(one.path, AGENTS_NAME, root ?? undefined)),
-      ),
+      bookmarks: workspace.bookmarks.list,
       commands,
       pages: browses ? visits.list() : [],
       settings: settingRows,
@@ -226,8 +224,6 @@
         return row.setting.label
       case 'make':
         return shownName(row.make.name)
-      case 'agents':
-        return "AGENTS is this space's agent instructions"
       case 'address':
         return row.address
       case 'place':
@@ -255,8 +251,6 @@
         return row.setting.where
       case 'make':
         return row.make.folder || null
-      case 'agents':
-        return null
       case 'host':
         return row.host.detail
       case 'group':
@@ -342,9 +336,6 @@
       workspace.openGraph()
     },
     showSetting: (section, label) => paletteKind('settings').show(section, label),
-    agents: () => {
-      if (root) void notices().then((one) => one.openInstructions(root))
-    },
     make: (note) => {
       if (root) void workspace.createNote(note.folder ? joinPath(root, note.folder) : root, note.name)
     },

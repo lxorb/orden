@@ -1,4 +1,4 @@
-import { log, isAgentsName, nameOf, samePath } from '../../platform/src/api'
+import { log, nameOf, samePath } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
 import { archivedRefused, workspace } from './workspace.svelte'
@@ -27,7 +27,7 @@ export async function moveToSpace(ids: readonly string[], space: string): Promis
   if (onlyTabs === null) return null
   const moved: Tab[] = []
   const refused: string[] = []
-  const files = new Map<string, boolean | 'said'>()
+  const files = new Map<string, boolean>()
   for (const tab of tabs) {
     const how = carried(movingOf(tab), ws.spaces)
     if (onlyTabs && away(tab)) {
@@ -35,9 +35,8 @@ export async function moveToSpace(ids: readonly string[], space: string): Promis
       continue
     }
     if (away(tab) && tab.path !== null) {
-      const went = await fileMoved(tab.path, target.root, files)
-      if (went !== true) {
-        if (went === false) refused.push(tab.id)
+      if (!(await fileMoved(tab.path, target.root, files))) {
+        refused.push(tab.id)
         continue
       }
     } else if (how === 'home') {
@@ -108,14 +107,9 @@ export async function tabsFollow(path: string): Promise<void> {
     space,
   )
 }
-async function fileMoved(path: string, root: string, done: Map<string, boolean | 'said'>) {
+async function fileMoved(path: string, root: string, done: Map<string, boolean>) {
   const before = done.get(path)
   if (before !== undefined) return before
-  if (isAgentsName(nameOf(path))) {
-    void import('./notices.svelte').then((one) => one.reservedName.tell(root))
-    done.set(path, 'said')
-    return 'said'
-  }
   const ok = await workspace.move(path, root, 'carries').then(
     () => true,
     (error: unknown) => {

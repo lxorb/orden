@@ -10,7 +10,7 @@ import { batch, fork, research, subtask } from './helpers'
 import { type Host, hostOf, sendHere } from './host'
 import { expand, type NoteCommand } from './notes'
 import { goal, loop } from './running'
-import { agents, init, memory, mention, outputStyle, skills } from './space'
+import { agents, mention, outputStyle, skills } from './space'
 import { ROWS, takenNames } from './table'
 import { tasks } from './tasks.svelte'
 import { planDay, showTasks } from './todos'
@@ -156,8 +156,6 @@ const RUNS: Record<string, Run> = {
   },
   mention: ({ args }, host) => mention(host, args),
   'add-space': ({ args }, host) => mention(host, args),
-  memory: ({ args, thread }, host) => memory(host, thread, args),
-  init: ({ thread }, host) => init(host, thread),
   skills: ({ args, thread }, host) => skills(host, thread, args),
   mcp: () => settingsWindow().show('agents'),
   shorter: () => void rewrite('shorter'),

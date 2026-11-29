@@ -23,7 +23,6 @@ function hands(): { asked: string[]; hands: Hands } {
       openGraph: say('graph'),
       showSetting: say('setting'),
       make: say('make'),
-      agents: say('agents'),
       goto: say('goto'),
       openHost: say('host'),
       openHosts: say('hosts'),
@@ -183,12 +182,5 @@ describe('another machine', () => {
     expect(choose({ kind: 'connect', wanted, said: 'emil@box:2222' }, undefined, hand)).toBe('close')
     expect(choose({ kind: 'group', group: 'Home', hosts: [host] }, undefined, hand)).toBe('close')
     expect(asked).toEqual(['host ["pi"]', `connect [${JSON.stringify(wanted)}]`, 'hosts [["pi"]]'])
-  })
-})
-describe('the row for a name a note cannot have', () => {
-  test('goes to the setting and shuts the palette', () => {
-    const { asked, hands: given } = hands()
-    expect(choose({ kind: 'agents' }, undefined, given)).toBe('close')
-    expect(asked).toEqual(['agents []'])
   })
 })

@@ -29,9 +29,6 @@ const HOLDS: Record<Mode, readonly Mode[]> = {
 export function noMoreThan(asked: Mode, held: Mode): Mode | null {
   return HOLDS[held].includes(asked) ? asked : null
 }
-export function actsAlone(mode: Mode): boolean {
-  return mode === 'auto' || mode === 'full'
-}
 export function modeOfGrant(supervision: 'unsupervised' | 'confirm' | 'autonomous'): Mode {
   if (supervision === 'confirm') return 'approve'
   return supervision === 'autonomous' ? 'full' : 'auto'

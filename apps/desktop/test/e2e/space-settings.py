@@ -38,7 +38,7 @@ LOOK = """
   const card = (title) => heads.find((one) => one.textContent.trim() === title)?.nextElementSibling ?? null
   const general = card('General')
   const members = card('Members')
-  const told = [...pane.querySelectorAll('.name')].find((one) => one.textContent.trim() === 'Agent instructions')
+  const told = [...pane.querySelectorAll('.name')].some((one) => one.textContent.trim() === 'Agent instructions')
   const name = pane.querySelector('input[aria-label="Space name"]')
   const icon = general?.querySelector('button[aria-label="Choose an icon"]')
   const rows = members ? [...members.querySelectorAll('.row.person')] : []
@@ -47,7 +47,7 @@ LOOK = """
     head: (pane.querySelector('h2') ?? document.querySelector('[role="region"][aria-label="Settings"] header h2'))?.textContent.trim() ?? null,
     heads: heads.map((one) => one.textContent.trim()),
     generalFirst: after(general, members),
-    toldAfter: after(members, told),
+    told,
     name: name ? { value: name.value, readonly: name.readOnly } : null,
     icon: icon ? { disabled: icon.disabled } : null,
     seats: members?.querySelector('.seats')?.textContent.trim() ?? null,
@@ -165,8 +165,8 @@ def the_same(seen: dict, label: str) -> None:
         wrong(f"[{label}] the cards are {seen['heads']}, not General then Members")
     if not seen["generalFirst"]:
         wrong(f"[{label}] General is not before Members")
-    if not seen["toldAfter"]:
-        wrong(f"[{label}] the agent instructions are not after Members")
+    if seen["told"]:
+        wrong(f"[{label}] the space still shows agent instructions")
     if not re.fullmatch(r"\d+ of \d+ places used", seen["seats"] or ""):
         wrong(f"[{label}] Members says {seen['seats']!r} rather than how many places are used")
     owner = seen["rows"][0] if seen["rows"] else {}

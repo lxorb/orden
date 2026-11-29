@@ -1,5 +1,5 @@
 import { log, onDisk } from '../../platform/src/api'
-import { askSheet, settingsWindow } from '@orden/contracts'
+import { askSheet } from '@orden/contracts'
 import { UNDO_LINGER, undoToast } from '../../undo-toast/src/api'
 
 class Lingering {
@@ -71,27 +71,6 @@ class Failed extends Lingering {
     super.dismiss()
   }
 }
-export function openInstructions(root: string) {
-  settingsWindow().show('space', root, true)
-}
-class ReservedName extends Lingering {
-  root = $state.raw<string | null>(null)
-  tell(root: string) {
-    undoToast.dismiss()
-    this.root = root
-    this.told()
-  }
-  open() {
-    const root = this.root
-    this.dismiss()
-    if (root !== null) openInstructions(root)
-  }
-  override dismiss() {
-    this.root = null
-    super.dismiss()
-  }
-}
 export const gateNote = new GateNote()
 export const unread = new Unread()
 export const failed = new Failed()
-export const reservedName = new ReservedName()

@@ -13,8 +13,6 @@ export function isReserved(name: string): boolean {
   const stem = (name.split('.')[0] ?? name).replace(/ +$/, '')
   return RESERVED.includes(stem.toUpperCase())
 }
-export const AGENTS_NAME = 'AGENTS.md'
-export const isAgentsName = (name: string): boolean => /^agents\.(md|markdown|mdown|mkd)$/i.test(name.trim())
 const OWN = /\.(md|markdown|mdown|mkd|canvas|pages|url|webloc|chat|base|term|application)$/i
 export const shownName = (name: string): string => name.replace(OWN, '') || name
 export const rowName = (name: string, isFolder: boolean): string => (isFolder ? name : shownName(name))

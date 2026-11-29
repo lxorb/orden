@@ -10,7 +10,6 @@ class SettingsWindow {
   error = $state<string | null>(null)
   at = $state<'access' | null>(null)
   private held = $state<{ id: string } | { root: string } | null>(null)
-  landsOnField = $state(false)
   asked = $state(0)
   get space(): string | null {
     const held = this.held
@@ -28,15 +27,14 @@ class SettingsWindow {
     if (on) workspace.openSettings()
     else workspace.closeSettings()
   }
-  show(section?: SettingsSectionId, space: string | null = null, landsOnField = false) {
-    if (!landsOnField) this.asked++
+  show(section?: SettingsSectionId, space: string | null = null) {
+    this.asked++
     this.error = null
     if (section === undefined && space === null && workspace.settingsTab !== null) {
       workspace.openSettings()
       return
     }
     this.space = space
-    this.landsOnField = landsOnField
     const moved = section === 'agents' || section === 'llm'
     this.at = moved ? 'access' : null
     this.section = moved ? 'ai' : (section ?? 'general')

@@ -366,7 +366,7 @@ describe('the rows of every space', () => {
     expect(tasks(store.of())).toEqual(['Work:Plan.md:Saved since'])
   })
 })
-test('a space’s AGENTS.md, which its settings edit makes no row, and one in a folder makes its rows', async () => {
+test('a space’s AGENTS.md makes its rows like any note, at the top and in a folder', async () => {
   const { store, answer, settled } = rig({
     [`${WORK}/AGENTS.md`]: '- [ ] Top\n',
     [`${WORK}/sub/AGENTS.md`]: '- [ ] Nested\n',
@@ -375,10 +375,8 @@ test('a space’s AGENTS.md, which its settings edit makes no row, and one in a 
   await settled()
   answer(WORK)
   await settled()
-  const said = [...new Set(store.of('Work').map((row) => row.file.path))]
-  expect(said).toEqual(['sub/AGENTS.md'])
-  store.saved(`${WORK}/AGENTS.md`, '- [ ] Again\n')
-  expect([...new Set(store.of('Work').map((row) => row.file.path))]).toEqual(['sub/AGENTS.md'])
+  const said = [...new Set(store.of('Work').map((row) => row.file.path))].sort()
+  expect(said).toEqual(['AGENTS.md', 'sub/AGENTS.md'])
 })
 test('the rows a view shows leave out every note that is protected and shut, and only those', async () => {
   const { store, answer, settled } = rig({

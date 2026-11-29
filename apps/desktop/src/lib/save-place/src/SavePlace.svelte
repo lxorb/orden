@@ -3,12 +3,12 @@
   import { cubicOut } from 'svelte/easing'
   import { FileMark, SpaceMark } from '../../marks/src/api'
   import { rank, overlays, selectAll } from '../../ui-kit/src/api'
-  import { LAYER, scale, isAgentsName, joinPath } from '../../platform/src/api'
+  import { LAYER, scale } from '../../platform/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { webPages } from '@orden/contracts'
   import { type Tab, offeredName } from '../../documents/src/api'
-  import { notices, workspace } from '../../workspace/src/api'
+  import { workspace } from '../../workspace/src/api'
   import { fileFor, placesFor, startingPlace } from './places'
 
   const {
@@ -64,11 +64,6 @@
     event.preventDefault()
     const folder = place?.id
     const file = fileFor(name, tab.note, title)
-    if (folder && isAgentsName(file)) {
-      const root = workspace.rootHolding(joinPath(folder, file))
-      if (root !== null) void notices().then((one) => one.reservedName.tell(root))
-      return
-    }
     onclose()
     void workspace.save(tab, folder, file).then((path) => {
       if (path !== null) onsaved?.()
