@@ -911,16 +911,6 @@
 .orden-table-resize:hover::after {
   opacity: 1;
 }
-.cm-line.orden-dim {
-  opacity: 0.26;
-  transition: opacity var(--dur-slow) var(--ease-out);
-}
-.orden-focus-mode .cm-line:not(.orden-dim) {
-  transition: opacity var(--dur-slow) var(--ease-out);
-}
-.orden-typewriter-mode #write {
-  padding-bottom: 55vh;
-}
 .orden-read-only .cm-cursorLayer,
 .orden-read-only .cm-dropCursor {
   display: none;

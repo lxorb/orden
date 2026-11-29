@@ -1,7 +1,6 @@
 import { Compartment, EditorState, type Extension, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, Direction, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { language as currentLanguage, syntaxTree } from '@codemirror/language'
-import type { SyntaxNode } from '@lezer/common'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { isExternal } from './external'
 import { fenceLanguage } from './languages'
@@ -10,7 +9,6 @@ import { noReveal, quietMarks } from './live-preview/reveal'
 import { numberEquations } from './live-preview/blocks'
 import { numberHeadings } from './headings'
 import { ordenMarkdownExtensions } from './markdown/extensions'
-import { enclosing } from './nodes'
 import { flushTableEdits } from './table/widget'
 import { smartPunctuation } from './typography'
 import { once } from './once'
@@ -19,9 +17,7 @@ import { wrapSelection } from './wrap'
 import { vimEffect, vimExtensions } from './vim'
 
 const preview = new Compartment()
-const focus = new Compartment()
 const marks = new Compartment()
-const typewriter = new Compartment()
 const punctuation = new Compartment()
 const language = new Compartment()
 const equations = new Compartment()
@@ -54,61 +50,12 @@ const parseGuard = EditorState.transactionExtender.of((transaction) => {
     effects: language.reconfigure(plain ? NO_LANGUAGE : markdownLanguageSupport()),
   }
 })
-const dim = Decoration.line({ class: 'orden-dim' })
-const focusPlugin = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet
-    constructor(view: EditorView) {
-      this.decorations = this.build(view)
-    }
-    update(update: ViewUpdate) {
-      if (update.docChanged || update.selectionSet || update.viewportChanged) this.decorations = this.build(update.view)
-    }
-    private build(view: EditorView): DecorationSet {
-      const { state } = view
-      const head = state.selection.main.head
-      const block = enclosingBlock(state, head)
-      const ranges = []
-      for (const { from, to } of view.visibleRanges) {
-        for (let pos = from; pos <= to;) {
-          const line = state.doc.lineAt(pos)
-          if (line.to < block.from || line.from > block.to) ranges.push(dim.range(line.from))
-          if (line.to >= state.doc.length) break
-          pos = line.to + 1
-        }
-      }
-      return Decoration.set(ranges, true)
-    }
-  },
-  { decorations: (plugin) => plugin.decorations },
-)
-function enclosingBlock(state: EditorView['state'], pos: number) {
-  let block: SyntaxNode | null = null
-  for (const node of enclosing(syntaxTree(state).resolveInner(pos, -1))) if (node.name !== 'Document') block = node
-  if (!block) {
-    const line = state.doc.lineAt(pos)
-    return { from: line.from, to: line.to }
-  }
-  return { from: block.from, to: block.to }
-}
-const typewriterPlugin = EditorView.updateListener.of((update) => {
-  if (!update.docChanged && !update.selectionSet) return
-  const view = update.view
-  const head = view.state.selection.main.head
-  const block = view.lineBlockAt(head)
-  const middle = view.scrollDOM.clientHeight / 2
-  const offset = block.top - view.scrollDOM.scrollTop - middle + block.height / 2
-  if (Math.abs(offset) < 1) return
-  view.scrollDOM.scrollTop += offset
-})
 export const modeExtensions = (length = 0, unwritable = false): Extension => [
   language.of(tooLongToParse(length) ? NO_LANGUAGE : markdownLanguageSupport()),
   seen,
   parseGuard,
   preview.of(previewFor(false)),
-  focus.of(focusFor(false)),
   marks.of(quietMarks.of(false)),
-  typewriter.of(typewriterFor(false)),
   punctuation.of(punctuationFor(false)),
   equations.of(numberEquations.of(false)),
   spelling.of(spellingFor(false)),
@@ -129,10 +76,6 @@ const readOnlyExtensions = (): Extension => [
 ]
 const readOnlyFor = once((on: boolean): Extension => (on ? readOnlyExtensions() : []))
 const previewFor = once((source: boolean): Extension => (source ? [] : livePreview()))
-const focusFor = once((on: boolean): Extension => (on ? [focusPlugin, editorClass('orden-focus-mode')] : []))
-const typewriterFor = once((on: boolean): Extension =>
-  on ? [typewriterPlugin, editorClass('orden-typewriter-mode')] : [],
-)
 const punctuationFor = once((on: boolean): Extension => (on ? smartPunctuation() : []))
 const headingNumbersFor = once((on: boolean): Extension =>
   on ? [editorClass('orden-numbered'), numberHeadings.of(true)] : [],
@@ -218,9 +161,7 @@ const spellingFor = (on: boolean, language?: string): Extension => spellings(`${
 export interface ModeSettings {
   source: boolean
   readOnly: boolean
-  focus: boolean
   quietMarks: boolean
-  typewriter: boolean
   punctuation: boolean
   numbers: boolean
   lineNumbers: boolean
@@ -236,9 +177,7 @@ export function modeEffects(settings: ModeSettings): StateEffect<unknown>[] {
   return [
     preview.reconfigure(previewFor(settings.source)),
     readOnly.reconfigure(readOnlyFor(settings.readOnly && !settings.source)),
-    focus.reconfigure(focusFor(settings.focus)),
     marks.reconfigure(quietMarks.of(settings.quietMarks)),
-    typewriter.reconfigure(typewriterFor(settings.typewriter)),
     punctuation.reconfigure(punctuationFor(settings.punctuation)),
     equations.reconfigure(numberEquations.of(settings.equationNumbers)),
     spelling.reconfigure(spellingFor(settings.spellcheck, settings.dictionary)),
@@ -270,14 +209,8 @@ export function setReadOnlyMode(view: EditorView, on: boolean) {
       : readOnly.reconfigure(readOnlyFor(false)),
   })
 }
-export function setFocusMode(view: EditorView, on: boolean) {
-  view.dispatch({ effects: focus.reconfigure(focusFor(on)) })
-}
 export function setQuietMarks(view: EditorView, on: boolean) {
   view.dispatch({ effects: marks.reconfigure(quietMarks.of(on)) })
-}
-export function setTypewriterMode(view: EditorView, on: boolean) {
-  view.dispatch({ effects: typewriter.reconfigure(typewriterFor(on)) })
 }
 export function setSmartPunctuation(view: EditorView, on: boolean) {
   view.dispatch({ effects: punctuation.reconfigure(punctuationFor(on)) })

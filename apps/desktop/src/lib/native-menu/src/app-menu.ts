@@ -279,8 +279,6 @@ export function appMenu(context: Context): MenuGroup[] {
           disabled: workspace.active?.kind !== 'note',
         }),
         go('app.source', 'Source mode', { checked: modes.sourceIn(view) }),
-        go('app.typewriter', 'Typewriter mode', { checked: modes.typewriter }),
-        go('app.focus', 'Focus mode', { checked: modes.focus }),
         {
           label: 'Fullscreen',
           ...keyed('app.fullscreen'),

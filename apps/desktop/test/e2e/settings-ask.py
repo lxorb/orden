@@ -37,12 +37,12 @@ class Model(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         told = next((one["content"] for one in body.get("messages", []) if one.get("role") == "system"), "")
         Model.told.append(told)
-        typewriter = idOf(told, "Typewriter mode")
+        brackets = idOf(told, "Close brackets and quotes")
         links = idOf(told, "New pages")
         words = json.dumps({
-            "say": "Typewriter mode is under Editor.",
-            "show": [typewriter],
-            "change": [{"id": typewriter, "to": True}, {"id": links, "to": "letter"}],
+            "say": "Close brackets and quotes is under Editor.",
+            "show": [brackets],
+            "change": [{"id": brackets, "to": False}, {"id": links, "to": "letter"}],
         })
         if body.get("stream"):
             self.send_response(200)
@@ -66,7 +66,7 @@ async (base) => {
 """
 SEARCH = '[aria-label=Settings] nav .search input'
 ASK = ".orden-setting.setting.ask"
-HELD = "() => ({ typewriter: window.ordenApp.modes.typewriter, links: window.ordenApp.modes.pagesPaper })"
+HELD = "() => ({ brackets: window.ordenApp.modes.closeBrackets, links: window.ordenApp.modes.pagesPaper })"
 def waited(page: Page, expression: str, what: str, patience: float = 20) -> bool:
     return DRIVE.waited(page, expression, what, patience)
 def drive(browser: Browser, scheme: str) -> None:
@@ -80,7 +80,7 @@ def drive(browser: Browser, scheme: str) -> None:
         page.context.close()
         return
     tag = f"{scheme}/"
-    question = "Where is typewriter mode? Turn it on, and make new pages Letter size"
+    question = "Where is closing brackets? Turn it off, and make new pages Letter size"
     page.locator(SEARCH).click()
     page.keyboard.type(question)
     if not waited(page, f"document.querySelector('{ASK}')", "the Ask AI row under the results"):
@@ -103,10 +103,10 @@ def drive(browser: Browser, scheme: str) -> None:
         page.context.close()
         return
     told = Model.told[-1] if Model.told else ""
-    if "Typewriter mode | switch" not in told or "New pages | choice" not in told:
+    if "Close brackets and quotes | switch" not in told or "New pages | choice" not in told:
         wrong("the agent was not told the settings it may change")
     said = page.locator(".asker .said").inner_text()
-    if "Typewriter mode is under Editor." not in said:
+    if "Close brackets and quotes is under Editor." not in said:
         wrong(f"the answer's words are missing: {said!r}")
     changes = page.locator(".asker .change").all_inner_texts()
     if len(changes) != 2:
@@ -117,8 +117,8 @@ def drive(browser: Browser, scheme: str) -> None:
         say("offered                -> two changes, none made yet")
     page.wait_for_timeout(400)
     shot(page, f"{tag}02-answer")
-    page.locator(".asker .change", has_text="Typewriter mode").locator("button", has_text="Change").click()
-    if not waited(page, f"({HELD})().typewriter === {json.dumps(not before['typewriter'])}", "Typewriter mode to change"):
+    page.locator(".asker .change", has_text="Close brackets and quotes").locator("button", has_text="Change").click()
+    if not waited(page, f"({HELD})().brackets === {json.dumps(not before['brackets'])}", "Close brackets and quotes to change"):
         wrong("confirming the change did not make it")
     page.locator(".asker .change", has_text="New pages").locator("button", has_text="Skip").click()
     page.wait_for_timeout(300)

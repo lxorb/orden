@@ -3,7 +3,6 @@ import {
   type ModeSettings,
   setCloseBrackets,
   setCodeLineNumbers,
-  setFocusMode,
   setHeadingNumbers,
   setLineHeight,
   setMeasure,
@@ -15,7 +14,6 @@ import {
   setSourceMode,
   setSpellcheck,
   setHighlightColour,
-  setTypewriterMode,
   setVim,
   onVimMode,
   type VimMode,
@@ -68,6 +66,8 @@ const STALE = [
   'undatedInToday',
   'silent',
   'strict',
+  'focus',
+  'typewriter',
 ]
 const OWED_KEY = 'orden:modes-owed'
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2]
@@ -90,9 +90,7 @@ export function frameChoice(value: unknown): Frame | null {
 }
 interface Saved {
   source: boolean
-  focus: boolean
   quietMarks: boolean
-  typewriter: boolean
   punctuation: boolean
   numbers: boolean
   lineNumbers: boolean
@@ -146,9 +144,7 @@ function measure(value: unknown, fallback: number): number {
 }
 export const DEFAULTS = {
   opensInSource: false,
-  focus: false,
   quietMarks: false,
-  typewriter: false,
   punctuation: false,
   numbers: false,
   lineNumbers: false,
@@ -215,9 +211,7 @@ interface Shown {
 }
 class Modes {
   opensInSource = $state(DEFAULTS.opensInSource)
-  focus = $state(DEFAULTS.focus)
   quietMarks = $state(DEFAULTS.quietMarks)
-  typewriter = $state(DEFAULTS.typewriter)
   punctuation = $state(DEFAULTS.punctuation)
   numbers = $state(DEFAULTS.numbers)
   lineNumbers = $state(DEFAULTS.lineNumbers)
@@ -353,9 +347,7 @@ class Modes {
     return {
       source: this.opensInSource,
       readOnly: false,
-      focus: this.focus,
       quietMarks: this.quietMarks,
-      typewriter: this.typewriter,
       punctuation: this.punctuation,
       numbers: this.numbers,
       lineNumbers: this.lineNumbers,
@@ -393,9 +385,6 @@ class Modes {
     this.opensInSource = !this.opensInSource
     opening.source = this.opensInSource
     this.persist()
-  }
-  toggleFocus(view?: EditorView) {
-    this.flip('focus', setFocusMode, view)
   }
   toggleQuietMarks(view?: EditorView) {
     this.quietMarks = !this.quietMarks
@@ -435,9 +424,6 @@ class Modes {
   private applyHand() {
     if (this.hand) document.documentElement.dataset.pointer = 'hand'
     else delete document.documentElement.dataset.pointer
-  }
-  toggleTypewriter(view?: EditorView) {
-    this.flip('typewriter', setTypewriterMode, view)
   }
   togglePunctuation(view?: EditorView) {
     this.flip('punctuation', setSmartPunctuation, view)
@@ -583,16 +569,7 @@ class Modes {
     if (shared) this.share({ [key]: value })
   }
   private flip(
-    key:
-      | 'focus'
-      | 'typewriter'
-      | 'punctuation'
-      | 'numbers'
-      | 'lineNumbers'
-      | 'spellcheck'
-      | 'closeBrackets'
-      | 'equationNumbers'
-      | 'rtl',
+    key: 'punctuation' | 'numbers' | 'lineNumbers' | 'spellcheck' | 'closeBrackets' | 'equationNumbers' | 'rtl',
     set: (view: EditorView, on: boolean) => void,
     view?: EditorView,
   ) {
@@ -675,9 +652,7 @@ class Modes {
   private state(): Saved {
     return {
       source: this.opensInSource,
-      focus: this.focus,
       quietMarks: this.quietMarks,
-      typewriter: this.typewriter,
       punctuation: this.punctuation,
       numbers: this.numbers,
       lineNumbers: this.lineNumbers,

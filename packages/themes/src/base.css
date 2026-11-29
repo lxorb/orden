@@ -2069,13 +2069,6 @@ select:focus-visible,
 #write .callout-quote {
   --callout-accent: var(--callout-quote);
 }
-.focus-mode #write > *:not(.is-focused) {
-  opacity: 0.28;
-  transition: opacity var(--dur-slow) var(--ease-out);
-}
-.focus-mode #write > .is-focused {
-  opacity: 1;
-}
 @media (max-width: 720px) {
   #write {
     padding-top: var(--space-5);

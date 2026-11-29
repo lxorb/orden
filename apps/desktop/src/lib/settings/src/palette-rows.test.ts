@@ -3,7 +3,7 @@ import type { Pane } from './fields'
 import { settingRows } from './palette-rows'
 
 let size = 16
-let focus = false
+let numbers = false
 let mode = 'dark'
 const PANES: Pane[] = [
   {
@@ -28,9 +28,9 @@ const PANES: Pane[] = [
           {
             kind: 'switch',
             hint: '',
-            label: 'Focus mode',
-            get: () => focus,
-            set: (to) => (focus = to),
+            label: 'Number headings',
+            get: () => numbers,
+            set: (to) => (numbers = to),
           },
         ],
       },
@@ -76,7 +76,7 @@ describe('every setting as a row', () => {
       'Appearance (Settings)',
       'Account (Settings)',
       'Text size (Editor)',
-      'Focus mode (Editor)',
+      'Number headings (Editor)',
       'Mode (Appearance)',
       'Display name (Account)',
     ])
@@ -98,14 +98,14 @@ describe('what a setting says it is set to', () => {
     expect(row('Text size')?.value()).toBe('16px')
   })
   test('is nothing for a switch, which draws its own, or a row with no control', () => {
-    expect(row('Focus mode')?.value()).toBeNull()
-    expect(row('Focus mode')?.switched()).toBe(false)
+    expect(row('Number headings')?.value()).toBeNull()
+    expect(row('Number headings')?.switched()).toBe(false)
     expect(row('Display name')?.value()).toBeNull()
     expect(row('Display name')?.switched()).toBeNull()
   })
   test('is flipped where it stands for a switch, and nothing to press on a row with no control', () => {
-    row('Focus mode')?.press?.()
-    expect(focus).toBe(true)
+    row('Number headings')?.press?.()
+    expect(numbers).toBe(true)
     expect(row('Text size')?.press).toBeNull()
   })
 })

@@ -379,7 +379,7 @@ vi.mock('../src/lib/commands/src/api', () => ({
 }))
 const ran: string[] = []
 const rows = {
-  focus: false,
+  numbers: false,
   accent: 'violet',
   languages: new Set(['en']),
 }
@@ -388,11 +388,11 @@ vi.mock('../src/lib/settings/src/declarations', () => ({
     Promise.resolve([
       {
         kind: 'switch',
-        key: 'editor.focusMode',
-        label: 'Focus mode',
-        hint: 'Dims every paragraph but the one being written.',
-        get: () => rows.focus,
-        set: (on: boolean) => (rows.focus = on),
+        key: 'editor.numberHeadings',
+        label: 'Number headings',
+        hint: 'Numbers every heading.',
+        get: () => rows.numbers,
+        set: (on: boolean) => (rows.numbers = on),
       },
       {
         kind: 'swatches',
@@ -966,10 +966,10 @@ describe('what asks the reader first', () => {
       code: 'bad_arguments',
     })
     answer = { status: 'ok', result: {} }
-    expect(await call('write_setting', { key: 'editor.focusMode', value: true })).toMatchObject({
-      result: { key: 'editor.focusMode', value: true, changed: true },
+    expect(await call('write_setting', { key: 'editor.numberHeadings', value: true })).toMatchObject({
+      result: { key: 'editor.numberHeadings', value: true, changed: true },
     })
-    expect(rows.focus).toBe(true)
+    expect(rows.numbers).toBe(true)
     expect(asked.find((one) => one.command === 'agents_ask')?.args).toMatchObject({
       category: 'settings',
     })

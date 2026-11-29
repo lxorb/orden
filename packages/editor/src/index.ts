@@ -138,7 +138,6 @@ export {
   setCloseBrackets,
   setCodeLineNumbers,
   setEquationNumbers,
-  setFocusMode,
   setHeadingNumbers,
   modeEffects,
   type ModeSettings,
@@ -153,7 +152,6 @@ export {
   setSmartPunctuation,
   setSourceMode,
   setSpellcheck,
-  setTypewriterMode,
 } from './modes'
 export { onVimMode, setVim, setVimCommands, type VimCommands, type VimMode } from './vim'
 export { flushTableEdits, tableMenuAt } from './table/widget'

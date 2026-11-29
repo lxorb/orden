@@ -454,12 +454,6 @@ const APP_ENTRIES: Shortcut[] = [
   }),
   app('view', 'app.graph', 'Graph', null, () => workspace.openGraph()),
   app('view', 'app.source', 'Source mode', 'Mod-/', (context) => modes.toggleSource(context.view)),
-  app('view', 'app.focus', 'Focus mode', 'F8', (context) => modes.toggleFocus(context.view), {
-    mac: 'Mod-Ctrl-o',
-  }),
-  app('view', 'app.typewriter', 'Typewriter mode', 'F9', (context) => modes.toggleTypewriter(context.view), {
-    mac: 'Mod-Ctrl-t',
-  }),
   app('view', 'app.reading', 'Reading', 'Mod-e', () => workspace.toggleReading()),
   {
     id: 'app.fullscreen',

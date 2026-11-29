@@ -167,12 +167,24 @@ describe('the glasses, which are gone (#2358)', () => {
 })
 describe('smart punctuation', () => {
   test('stays off for a reader who never chose', async () => {
-    localStorage.setItem('orden:modes', JSON.stringify({ focus: true }))
+    localStorage.setItem('orden:modes', JSON.stringify({ numbers: true }))
     expect((await restarted()).punctuation).toBe(false)
   })
   test('and stays on for one who turned it on', async () => {
     localStorage.setItem('orden:modes', JSON.stringify({ punctuation: true }))
     expect((await restarted()).punctuation).toBe(true)
+  })
+})
+describe('focus and typewriter mode, which are gone (lxorb/orden-issues#1859, lxorb/orden-issues#1860)', () => {
+  test('leave nothing behind, and what older builds wrote down is dropped quietly with the rest kept', async () => {
+    for (const on of [true, false, 'on']) {
+      localStorage.setItem('orden:modes', JSON.stringify({ focus: on, typewriter: on, vim: true }))
+      const back = await restarted()
+      expect(back.vim).toBe(true)
+      expect('focus' in back).toBe(false)
+      expect('typewriter' in back).toBe(false)
+      expect(localStorage.getItem('orden:modes')).not.toMatch(/"focus"|"typewriter"/)
+    }
   })
 })
 describe('ligatures, which are gone (#2454)', () => {
@@ -242,7 +254,7 @@ describe('modal editing', () => {
       expect(modes.vim).toBe(false)
     })
     test('on a machine whose entry was written before there was such a setting', async () => {
-      localStorage.setItem('orden:modes', JSON.stringify({ zoom: 1.1, focus: true }))
+      localStorage.setItem('orden:modes', JSON.stringify({ zoom: 1.1, numbers: true }))
       const store = await restarted()
       expect(store.vim).toBe(false)
     })
@@ -257,8 +269,8 @@ describe('modal editing', () => {
       expect(store.vim).toBe(false)
     })
     test('through a restart after every other mode was turned on', async () => {
-      modes.toggleFocus()
-      modes.toggleTypewriter()
+      modes.togglePunctuation()
+      modes.toggleNumbers()
       modes.toggleOpensInSource()
       modes.setConflicts('newest')
       const store = await restarted()

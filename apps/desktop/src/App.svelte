@@ -634,7 +634,6 @@
 <p class="orden-said" role="status" aria-live="polite">{said.words}</p>
 
 <main
-  class:focus={modes.focus}
   class:full={bare}
   class:flush
   class:fabbed={fabShown && !bare}

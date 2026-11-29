@@ -14,12 +14,10 @@ import {
   parsedFully,
   setCodeLineNumbers,
   setEquationNumbers,
-  setFocusMode,
   setHeadingNumbers,
   setReadOnlyMode,
   setRightToLeft,
   setSourceMode,
-  setTypewriterMode,
 } from './modes'
 import { reformatDocument } from './reformat'
 import { parsed } from '../test/parsed'
@@ -180,9 +178,7 @@ describe('source mode and read-only mode', () => {
 const DEFAULTS: ModeSettings = {
   source: false,
   readOnly: false,
-  focus: false,
   quietMarks: false,
-  typewriter: false,
   punctuation: true,
   numbers: false,
   lineNumbers: false,
@@ -203,8 +199,6 @@ const direction = (state: EditorState): string | undefined =>
     .at(-1)
 describe('the classes the stylesheet works from', () => {
   const modes: [string, (view: EditorView, on: boolean) => void, string][] = [
-    ['focus mode', setFocusMode, 'orden-focus-mode'],
-    ['typewriter mode', setTypewriterMode, 'orden-typewriter-mode'],
     ['numbered headings', setHeadingNumbers, 'orden-numbered'],
     ['code line numbers', setCodeLineNumbers, 'orden-line-numbers'],
     ['right to left', setRightToLeft, 'orden-rtl'],
@@ -229,12 +223,12 @@ describe('the classes the stylesheet works from', () => {
   })
   test('two modes at once keep both classes', () => {
     const { view } = surface('# Note')
-    setFocusMode(view, true)
-    setTypewriterMode(view, true)
-    expect(editorClasses(view.state)).toEqual(expect.arrayContaining(['orden-focus-mode', 'orden-typewriter-mode']))
-    setFocusMode(view, false)
-    expect(editorClasses(view.state)).toContain('orden-typewriter-mode')
-    expect(editorClasses(view.state)).not.toContain('orden-focus-mode')
+    setHeadingNumbers(view, true)
+    setCodeLineNumbers(view, true)
+    expect(editorClasses(view.state)).toEqual(expect.arrayContaining(['orden-numbered', 'orden-line-numbers']))
+    setHeadingNumbers(view, false)
+    expect(editorClasses(view.state)).toContain('orden-line-numbers')
+    expect(editorClasses(view.state)).not.toContain('orden-numbered')
   })
 })
 function numbersDrawn(state: EditorState, from = 0): string[] {

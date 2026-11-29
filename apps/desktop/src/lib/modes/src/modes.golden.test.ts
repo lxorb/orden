@@ -44,9 +44,7 @@ function held(store: Awaited<ReturnType<typeof restarted>>): string | null {
 const AWAY = {
   source: true,
   readOnly: true,
-  focus: true,
   quietMarks: true,
-  typewriter: true,
   punctuation: true,
   numbers: true,
   lineNumbers: true,
@@ -103,6 +101,7 @@ describe('what an older build wrote', () => {
     'translucency turned off': { translucent: false },
     'a canvas turning switch from before it was on': { canvasTurns: false },
     'the Strict CommonMark switch, which is gone': { strict: true },
+    'focus and typewriter mode, both gone': { focus: true, typewriter: true },
     'every stale key at once': {
       reading: true,
       properties: 'source',
