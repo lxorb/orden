@@ -122,36 +122,45 @@ const WAYS: [string, (item: Item) => void][] = [
 ]
 describe.each(CASES)('selecting the whole of %s', (_, spec) => {
   describe.each(WAYS)('by %s', (_, select) => {
-    test('selects the hidden marker with the words', () => {
+    test('selects the hidden marker with the words, not the line break', () => {
       const item = itemOf(spec)
       select(item)
       const { from, to } = item.view.state.selection.main
-      expect(from).toBe(item.from)
-      expect(to).toBeGreaterThanOrEqual(item.to)
+      expect([from, to]).toEqual([item.from, item.to])
     })
-    test('Backspace takes the item whole', () => {
+    test('Backspace empties the line and leaves the caret on it', () => {
       const item = itemOf(spec)
       select(item)
       press(item.view, 'Backspace')
-      expect(item.view.state.doc.toString()).toBe('intro\nend')
+      expect(item.view.state.doc.toString()).toBe('intro\n\nend')
+      expect(item.view.state.selection.main.head).toBe(item.from)
     })
-    test('Delete takes the item whole', () => {
+    test('Delete empties the line and leaves the caret on it', () => {
       const item = itemOf(spec)
       select(item)
       press(item.view, 'Delete')
-      expect(item.view.state.doc.toString()).toBe('intro\nend')
+      expect(item.view.state.doc.toString()).toBe('intro\n\nend')
+      expect(item.view.state.selection.main.head).toBe(item.from)
     })
-    test('cut takes the item whole and puts its Markdown on the clipboard', () => {
+    test('cut empties the line and puts the Markdown of the item on the clipboard', () => {
       const item = itemOf(spec)
       select(item)
-      expect(cutText(item.view).replace(/\n$/, '')).toBe(spec.line)
-      expect(item.view.state.doc.toString()).toBe('intro\nend')
+      expect(cutText(item.view)).toBe(spec.line)
+      expect(item.view.state.doc.toString()).toBe('intro\n\nend')
     })
-    test('copy carries the Markdown of the item', () => {
+    test('copy carries the Markdown of the item without the line break', () => {
       const item = itemOf(spec)
       select(item)
-      expect(copiedFlavours(item.view.state)?.text.replace(/\n$/, '')).toBe(spec.line)
+      expect(copiedFlavours(item.view.state)?.text).toBe(spec.line)
     })
+  })
+  test('select line pressed again goes on to take the next line', () => {
+    const item = itemOf(spec)
+    caretAtEnd(item)
+    selectLine(item.view)
+    selectLine(item.view)
+    const { from, to } = item.view.state.selection.main
+    expect([from, to]).toEqual([item.from, item.to + 1])
   })
 })
 describe.each(CASES)('a selection end never rests inside the hidden marker of %s', (_, spec) => {
@@ -212,5 +221,55 @@ describe.each(CASES)('selections of only the words of %s', (_, spec) => {
     item.view.dispatch({ selection: EditorSelection.range(item.to, item.words), userEvent: 'select.pointer' })
     press(item.view, 'Backspace')
     expect(item.view.state.doc.toString()).toBe(DOC(spec.line.slice(0, spec.line.indexOf(spec.words))))
+  })
+})
+describe.each(CASES)('a caret where the words of %s start', (_, spec) => {
+  const leansOnWords = (item: Item) => {
+    const { head, assoc } = item.view.state.selection.main
+    expect(head).toBe(item.words)
+    expect(assoc).toBeGreaterThanOrEqual(0)
+  }
+  test('put there by a click leans on the first letter, not on the marker', () => {
+    const item = itemOf(spec)
+    item.view.dispatch({ selection: EditorSelection.cursor(item.words, -1), userEvent: 'select.pointer' })
+    leansOnWords(item)
+  })
+  test('put inside the marker by a click lands on the first letter', () => {
+    for (let at = spans(spec).from; at < spans(spec).words; at++) {
+      const item = itemOf(spec)
+      item.view.dispatch({ selection: EditorSelection.cursor(at), userEvent: 'select.pointer' })
+      leansOnWords(item)
+    }
+  })
+  test('reached by Home leans on the first letter', () => {
+    const item = itemOf(spec)
+    caretAtEnd(item)
+    press(item.view, 'Home')
+    leansOnWords(item)
+  })
+  test('reached by ArrowLeft leans on the first letter', () => {
+    const item = itemOf(spec)
+    item.view.dispatch({ selection: EditorSelection.cursor(item.words + 1), userEvent: 'select' })
+    press(item.view, 'ArrowLeft')
+    leansOnWords(item)
+  })
+  test('reached by ArrowRight from the line above leans on the first letter', () => {
+    const item = itemOf(spec)
+    item.view.dispatch({ selection: EditorSelection.cursor(item.from - 1), userEvent: 'select' })
+    for (let step = 0; step < 6 && item.view.state.selection.main.head < item.words; step++) {
+      press(item.view, 'ArrowRight')
+    }
+    leansOnWords(item)
+  })
+  test('is put in the DOM before the first letter, not after the marker', () => {
+    const item = itemOf(spec)
+    item.view.focus()
+    item.view.dispatch({ selection: EditorSelection.cursor(item.words, -1), userEvent: 'select' })
+    const at = document.getSelection()
+    const node = at?.focusNode
+    expect(node?.nodeType).toBe(Node.TEXT_NODE)
+    expect(node?.textContent?.slice(at?.focusOffset ?? 0)).toMatch(
+      new RegExp(`^${spec.words.charAt(0).replace('[', '\\[')}`),
+    )
   })
 })

@@ -53,16 +53,24 @@ function hiddenRun(state: EditorState, line: Line): Run | null {
   if (start === null || at <= start) return null
   return { from: line.from + start, to: line.from + at }
 }
-const BOXED = /\[[ xX]\]/
-function caretAtWords(state: EditorState, run: Run): SelectionRange {
-  return EditorSelection.cursor(run.to, BOXED.test(state.sliceDoc(run.from, run.to)) ? -1 : 0)
-}
+const caretAtWords = (run: Run): SelectionRange => EditorSelection.cursor(run.to, 1)
 function outward(state: EditorState, pos: number, side: -1 | 1): number {
   const run = hiddenRun(state, state.doc.lineAt(pos))
   if (!run || pos <= run.from || pos >= run.to) return pos
   return side < 0 ? run.from : run.to
 }
-function kept(before: EditorState, after: EditorState, range: SelectionRange, at: number, pointer: boolean) {
+function withoutBreak(before: EditorState, after: EditorState, range: SelectionRange, at: number) {
+  const line = after.doc.lineAt(range.from)
+  const run = hiddenRun(after, line)
+  if (!run || range.from > run.from || range.to !== line.to + 1) return range
+  const was = before.selection.ranges[at] ?? before.selection.main
+  if (was.from === range.from && was.to === line.to) return range
+  return range.anchor < range.head
+    ? EditorSelection.range(range.from, line.to)
+    : EditorSelection.range(line.to, range.from)
+}
+function kept(before: EditorState, after: EditorState, picked: SelectionRange, at: number, pointer: boolean) {
+  const range = withoutBreak(before, after, picked, at)
   const line = after.doc.lineAt(range.head)
   const run = hiddenRun(after, line)
   if (!range.empty) {
@@ -74,14 +82,11 @@ function kept(before: EditorState, after: EditorState, range: SelectionRange, at
       else if (head > run.from) head = head < (pointer ? anchor : was) ? run.from : run.to
     }
     if (anchor === range.anchor && head === range.head) return range
-    return run && head === anchor && head === run.to ? caretAtWords(after, run) : EditorSelection.range(anchor, head)
+    return run && head === anchor && head === run.to ? caretAtWords(run) : EditorSelection.range(anchor, head)
   }
   if (!run || range.head > run.to || range.head < run.from) return range
-  if (range.head === run.to) {
-    const placed = caretAtWords(after, run)
-    return placed.assoc === range.assoc ? range : placed
-  }
-  return caretAtWords(after, run)
+  if (range.head === run.to) return range.assoc < 0 ? caretAtWords(run) : range
+  return caretAtWords(run)
 }
 function backOutOfWords(view: EditorView, toward: Direction): boolean {
   const { state } = view
@@ -436,16 +441,6 @@ function coveredLead(state: EditorState, line: Line): number | null {
   const mark = syntaxTree(state).resolveInner(line.from + (lead[1]?.length ?? 0), 1).name
   return mark === 'ListMark' || mark === 'HeaderMark' ? lead[0].length : null
 }
-function wholeLine(state: EditorState, line: Line, from: number, to: number) {
-  const run = hiddenRun(state, line)
-  if (!run || from > run.from || to < line.to) return null
-  const atEnd = line.number === state.doc.lines
-  return {
-    from: atEnd ? Math.max(0, line.from - 1) : line.from,
-    to: atEnd ? line.to : line.to + 1,
-    text: state.doc.sliceString(line.from, to),
-  }
-}
 export function coveredLines(
   state: EditorState,
   from: number,
@@ -455,7 +450,7 @@ export function coveredLines(
   const { doc } = state
   const first = doc.lineAt(from)
   let last = doc.lineAt(to)
-  if (last.number <= first.number) return wholeLine(state, first, from, to)
+  if (last.number <= first.number) return null
   const lead = coveredLead(state, first)
   if (lead === null || from > first.from + lead) return null
   if (to <= last.from + (coveredLead(state, last) ?? 0)) last = doc.line(last.number - 1)
