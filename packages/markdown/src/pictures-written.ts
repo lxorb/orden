@@ -1,0 +1,75 @@
+import { frontMatterBlock } from './front-matter'
+import { decodeTarget, embedKind, embedSize, encodeTarget, findLinks } from './links'
+
+interface PictureLink {
+  target: string
+  from: number
+  to: number
+  written: 'markdown' | 'wikilink' | 'tag'
+  alt: string
+}
+type PictureSource =
+  { kind: 'kept'; hash: string } | { kind: 'remote' } | { kind: 'data'; type: string } | { kind: 'local'; path: string }
+const KEPT =
+  /^(?:(?:https?:)?\/\/(?:www\.|api\.)?(?:nibeditor\.com|orden\.so))?\/i\/([\da-f]{64})(?:\.\w+)?(?:[?#].*)?$/i
+const COPY = /(?:^|\/)([\da-f]{64})\.[a-z\d]{1,5}$/i
+const AFAR = /^(?:[a-z][\w+.-]*:|\/\/)/i
+const DATA = /^data:(image\/[\w.+-]+)[;,]/i
+const DRIVE = /^[a-z]:[\\/]/i
+const TAG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
+export function pictureSource(target: string): PictureSource {
+  const read = target.trim()
+  const kept = KEPT.exec(read)?.[1]
+  if (kept) return { kind: 'kept', hash: kept.toLowerCase() }
+  const data = DATA.exec(read)?.[1]
+  if (data) return { kind: 'data', type: data.toLowerCase() }
+  if (AFAR.test(read) && !DRIVE.test(read)) return { kind: 'remote' }
+  const copy = COPY.exec(read)?.[1]
+  if (copy) return { kind: 'kept', hash: copy.toLowerCase() }
+  return { kind: 'local', path: read }
+}
+function picturish(target: string): boolean {
+  const source = pictureSource(target)
+  return source.kind === 'kept' || source.kind === 'data' || embedKind(target.split(/[?#]/)[0] ?? '') === 'image'
+}
+export function pictureLinks(text: string): PictureLink[] {
+  const body = frontMatterBlock(text)?.to ?? 0
+  const found: PictureLink[] = []
+  for (const link of findLinks(text, true)) {
+    if (!link.embed || link.from < body || !picturish(link.target)) continue
+    if (link.kind === 'wikilink') {
+      const alt = embedSize(link.alias) === null ? (link.alias ?? '') : ''
+      found.push({ target: link.target, from: link.from, to: link.to, written: 'wikilink', alt })
+    } else {
+      found.push({ target: link.target, from: link.targetFrom, to: link.targetTo, written: 'markdown', alt: '' })
+    }
+  }
+  for (const tag of text.matchAll(TAG)) {
+    const value = tag[1] ?? tag[2] ?? ''
+    const from = tag.index + tag[0].length - value.length - 1
+    if (from < body || !value || !picturish(value)) continue
+    found.push({ target: decodeTarget(value), from, to: from + value.length, written: 'tag', alt: '' })
+  }
+  return found.sort((one, other) => one.from - other.from)
+}
+function writtenOver(link: PictureLink, address: string): string {
+  if (link.written === 'tag') return address.replace(/"/g, '%22')
+  if (link.written === 'markdown') return encodeTarget(address)
+  return `![${link.alt.replace(/[\\[\]]/g, '\\$&')}](${encodeTarget(address)})`
+}
+export function pictureEdits(
+  text: string,
+  moved: ReadonlyMap<string, string>,
+): { from: number; to: number; insert: string }[] {
+  return pictureLinks(text).flatMap((link) => {
+    const address = moved.get(link.target)
+    return address === undefined ? [] : [{ from: link.from, to: link.to, insert: writtenOver(link, address) }]
+  })
+}
+export function picturesMoved(text: string, moved: ReadonlyMap<string, string>): string {
+  let out = text
+  for (const edit of pictureEdits(text, moved).reverse())
+    out = out.slice(0, edit.from) + edit.insert + out.slice(edit.to)
+  return out
+}
+export const pictureName = (target: string): string => target.split(/[\\/]/).at(-1)?.split(/[?#]/)[0] ?? target

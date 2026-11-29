@@ -43,6 +43,7 @@
     "./papers": "./src/papers.ts",
     "./plane": "./src/plane.ts",
     "./paths": "./src/paths.ts",
+    "./pictures-written": "./src/pictures-written.ts",
     "./pattern-cost": "./src/pattern-cost.ts",
     "./properties": "./src/properties.ts",
     "./property-edits": "./src/property-edits.ts",
