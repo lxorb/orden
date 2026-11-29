@@ -24,9 +24,9 @@ interface Row {
   reached?: boolean
   said: string
 }
-function judged(table: unknown, app: string, measured: Record<string, number>): Row[] {
-  const script = `import { judge } from ${JSON.stringify(pathToFileURL(join(ROOT, 'scripts', 'phone-budget.mjs')).href)}
-console.log(JSON.stringify(judge(JSON.parse(process.argv[1]), process.argv[2], JSON.parse(process.argv[3]))))`
+function judged(table: unknown, app: string, measured: Record<string, number>, how = 'judge'): Row[] {
+  const script = `import * as budget from ${JSON.stringify(pathToFileURL(join(ROOT, 'scripts', 'phone-budget.mjs')).href)}
+console.log(JSON.stringify(budget.${how}(JSON.parse(process.argv[1]), process.argv[2], JSON.parse(process.argv[3]))))`
   const said = execFileSync(
     'node',
     ['--input-type=module', '-e', script, JSON.stringify(table), app, JSON.stringify(measured)],
@@ -69,6 +69,15 @@ describe('a phone budget (#2286)', () => {
     expect(judged(table, 'notes', { coldStart: 1 })[0]).toMatchObject({ passed: false })
     expect(judged(table, 'chat', { apkBytes: 1 })[0]?.said).toContain('no budget')
   })
+  test('a measure with only a target is watched and said, never a gate', () => {
+    const watched = { track: { coldStartP50: { target: 1500 }, memoryPss: { most: 185, target: 220 } } }
+    const [total, ...rest] = judged(watched, 'track', { coldStartP50: 1700, memoryPss: 300 }, 'watch')
+    expect(rest).toEqual([])
+    expect(total).toMatchObject({ gate: 'coldStartP50', passed: true, reached: false })
+    expect(total?.said).toBe('coldStartP50 1,700, watched and not a gate, target 1,500 not reached')
+    expect(judged(watched, 'track', { coldStartP50: 1400 }, 'watch')[0]?.reached).toBe(true)
+    expect(judged(watched, 'track', { coldStartP50: 1400 })[0]).toMatchObject({ passed: false })
+  })
   test('is held for everything a drive measures, in every app that has a drive', () => {
     const kit = readFileSync(join(ROOT, 'apps', 'desktop', 'test', 'e2e', 'phone_kit.py'), 'utf8')
     const gates = [...new Set([...kit.matchAll(/self\.gates\["(\w+)"\]/g)].map((one) => one[1] ?? ''))]
@@ -77,8 +86,8 @@ describe('a phone budget (#2286)', () => {
         'backgroundCpu',
         'backgroundRequests',
         'backgroundWakeLocks',
-        'coldStartP50',
-        'coldStartP95',
+        'coldStartOverShownP50',
+        'coldStartOverShownP95',
         'flingsWithLongFrame',
         'framesInTime',
         'memoryGrowth',
@@ -88,8 +97,6 @@ describe('a phone budget (#2286)', () => {
       ].sort(),
     )
     const TARGETS: Record<string, number> = {
-      coldStartP50: 1500,
-      coldStartP95: 2500,
       warmP95: 600,
       framesInTime: 90,
       flingsWithLongFrame: 0,
@@ -104,10 +111,21 @@ describe('a phone budget (#2286)', () => {
     const NOT_REACHED: Record<string, string[]> = {
       notes: ['memoryPss', 'memoryGrowth'],
     }
+    const RELATIVE = ['coldStartOverShownP50', 'coldStartOverShownP95']
+    const WATCHED: Record<string, number> = { coldStartP50: 1500, coldStartP95: 2500 }
     for (const app of ORDEN_APPS) {
       if (!existsSync(join(ROOT, 'apps', 'desktop', 'test', 'e2e', `${app}-phone.py`))) continue
+      for (const [note, target] of Object.entries(WATCHED)) {
+        expect(held[app]?.[note], `${app} ${note}`).toEqual({ target })
+        expect(kit, note).toContain(`self.notes["${note}"]`)
+      }
       for (const gate of gates) {
         const budget = held[app]?.[gate]
+        if (RELATIVE.includes(gate)) {
+          expect(budget?.most, `${app} ${gate}`).toBeGreaterThan(1)
+          expect(budget?.target, `${app} ${gate}`).toBe(budget?.most)
+          continue
+        }
         expect(budget?.target, `${app} ${gate}`).toBe(TARGETS[gate])
         const floor = budget?.least !== undefined
         const bound = floor ? budget.least : budget?.most

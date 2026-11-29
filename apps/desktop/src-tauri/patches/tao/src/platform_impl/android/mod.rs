@@ -413,17 +413,16 @@ impl<T: 'static> EventLoop<T> {
             }
           */
         }
-        Some(EventSource::User) => {
-          while let Ok(event) = self.receiver.try_recv() {
-            call_event_handler!(
-              event_handler,
-              self.window_target(),
-              control_flow,
-              event::Event::UserEvent(event)
-            );
-          }
-        }
-        None => {}
+        Some(EventSource::User) | None => {}
+      }
+
+      while let Ok(event) = self.receiver.try_recv() {
+        call_event_handler!(
+          event_handler,
+          self.window_target(),
+          control_flow,
+          event::Event::UserEvent(event)
+        );
       }
 
       call_event_handler!(

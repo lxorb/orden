@@ -223,6 +223,22 @@ PAINTED = """(() => {
   const at = (mark) => (mark ? performance.timeOrigin + mark.startTime : null)
   return frame ? JSON.stringify([at(shell), at(frame)]) : null
 })()"""
+HEARD = """(() => {
+  if (window.__ordenDriveLinks) return Promise.resolve(window.__ordenDriveLinks.listening)
+  const heard = (window.__ordenDriveLinks = { links: [], popped: [], listening: 'not yet' })
+  addEventListener('popstate', (event) => heard.popped.push(JSON.stringify(event.state)))
+  const tauri = window.__TAURI_INTERNALS__
+  if (!tauri) return Promise.resolve((heard.listening = 'no Tauri on the page'))
+  const handler = tauri.transformCallback((event) => heard.links.push(event.payload))
+  return tauri.invoke('plugin:event|listen', { event: 'orden://open-url', target: { kind: 'Any' }, handler }).then(
+    () => (heard.listening = 'listening'),
+    (refused) => (heard.listening = `refused: ${refused}`),
+  )
+})()"""
+TOLD = """JSON.stringify({ ...window.__ordenDriveLinks, seen: document.visibilityState, depth: history.length,
+  state: history.state })"""
+DARK = "matchMedia('(prefers-color-scheme: dark)').matches"
+REFERENCE = "com.android.settings/.Settings"
 FLINGS = 5
 NIGHT = os.environ.get("ORDEN_PHONE_NIGHT") == "true"
 OPENS = 50
@@ -231,6 +247,8 @@ AWAY = 120
 WATCHED = 60
 STARTS = 20
 say = harness.say
+def over(tops: list[float], bottoms: list[float]) -> list[float]:
+    return [top / bottom for top, bottom in zip(tops, bottoms, strict=True)]
 def ranked(values: list[float], percent: float) -> float:
     held = sorted(values)
     return held[min(len(held) - 1, max(0, -(-len(held) * percent // 100) - 1))] if held else float("nan")
@@ -292,6 +310,10 @@ def launched(said: str) -> float:
     if took is None:
         raise SystemExit(f"am start did not say how long it took:\n{said}")
     return took
+def runner() -> str:
+    held = Path("/proc/cpuinfo").read_text(encoding="utf-8") if Path("/proc/cpuinfo").is_file() else ""
+    model = re.search(r"^model name\s*:\s*(.+)$", held, re.MULTILINE)
+    return f"{model.group(1).strip() if model else 'an unknown processor'}, {os.cpu_count()} processors"
 def packages() -> dict[str, str]:
     return {app: package for app, package, _, _ in ROW.findall(GRADLE.read_text(encoding="utf-8"))}
 def crashes(log: str, package: str) -> list[str]:
@@ -540,23 +562,42 @@ class Phone:
         return said
     def night(self, on: bool) -> None:
         adb("shell", "cmd", "uimode", "night", "yes" if on else "no")
-        time.sleep(3)
+        time.sleep(1)
+        if not self.resumed():
+            time.sleep(2)
+            return
+        until = time.monotonic() + 20
+        while time.monotonic() < until:
+            try:
+                if self.page.evaluate(DARK) == on:
+                    return
+            except (RuntimeError, OSError, AttributeError):
+                time.sleep(2)
+                return
+            time.sleep(0.5)
+        say(f"the page still says dark is {not on} 20 s after the phone was set to {'night' if on else 'day'}")
     def resumed(self) -> bool:
         said = adb("shell", "dumpsys", "activity", "activities", check=False)
         top = re.findall(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*", said)
         return any(f"{self.package}/" in one for one in top)
     def back(self) -> None:
         adb("shell", "input", "keyevent", "4")
-    def linked(self, link: str, shown: str, what: str) -> None:
+    def linked(self, link: str, shown: str, what: str) -> bool:
+        listening = self.page.evaluate(HEARD)
+        self.page.evaluate("window.__ordenDriveLinks.links.length = 0; window.__ordenDriveLinks.popped.length = 0")
         said = adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", shlex.quote(link), check=False)
         if "Error" in said or f"{self.package}/" not in said:
             self.wrong(f"Android handed {link} to no app of ours: {said.strip()[-300:]}")
-            return
+            return False
         try:
             self.page.wait_for(shown, what)
-            say(f"{link} from outside the app opened {what}")
         except SystemExit as gave:
-            self.wrong(str(gave))
+            told = self.page.evaluate(TOLD)
+            front = "in front" if self.resumed() else "not in front"
+            self.wrong(f"{gave}; the app is {listening} for links and {front}, its page says {told}")
+            return False
+        say(f"{link} from outside the app opened {what}; the page heard {self.page.evaluate(TOLD)}")
+        return True
     def steps_out(self, kept: Callable[[], Any]) -> None:
         pid = adb("shell", "pidof", self.package, check=False).strip()
         for press in range(1, 9):
@@ -840,13 +881,18 @@ class Phone:
         adb("uninstall", self.package, check=False)
         adb("install", str(apk))
         for _ in range(3):
+            adb("shell", "am", "start", "-W", "-n", REFERENCE)
             adb("shell", "am", "start", "-W", "-n", component)
             time.sleep(20)
-        shown, drawn = [], []
+        say(f"the runner: {runner()}")
+        shown, drawn, beside = [], [], []
         for turn in range(STARTS):
             adb("shell", "am", "force-stop", self.package)
+            adb("shell", "am", "force-stop", REFERENCE.split("/")[0])
             self.logs.append(adb("logcat", "-d", check=False))
             adb("logcat", "-c")
+            time.sleep(1)
+            beside.append(launched(adb("shell", "am", "start", "-W", "-n", REFERENCE)))
             time.sleep(1)
             shown.append(launched(adb("shell", "am", "start", "-W", "-n", component)))
             until = time.monotonic() + 60
@@ -857,11 +903,17 @@ class Phone:
             if not took:
                 raise SystemExit(f"cold start {turn + 1} of the release build never said it was fully drawn")
             drawn.append(took[0])
-            say(f"release cold start {turn + 1}: shown in {shown[-1]:.0f} ms, usable in {drawn[-1]:.0f} ms")
-        self.gates["coldStartP50"] = ranked(drawn, 50)
-        self.gates["coldStartP95"] = ranked(drawn, 95)
+            told = f"shown in {shown[-1]:.0f} ms, usable in {drawn[-1]:.0f} ms, the phone's Settings in {beside[-1]:.0f} ms"
+            say(f"release cold start {turn + 1}: {told}")
+        self.gates["coldStartOverShownP50"] = round(ranked(over(drawn, shown), 50), 2)
+        self.gates["coldStartOverShownP95"] = round(ranked(over(drawn, shown), 95), 2)
+        self.notes["coldStartP50"] = ranked(drawn, 50)
+        self.notes["coldStartP95"] = ranked(drawn, 95)
         self.notes["coldShownReleaseP50"] = ranked(shown, 50)
         self.notes["coldShownReleaseP95"] = ranked(shown, 95)
+        self.notes["coldReferenceP50"] = ranked(beside, 50)
+        self.notes["coldShownOverReferenceP50"] = round(ranked(over(shown, beside), 50), 2)
+        self.notes["coldStartOverReferenceP50"] = round(ranked(over(drawn, beside), 50), 2)
     def shot(self, name: str) -> None:
         self.shots.mkdir(parents=True, exist_ok=True)
         taken = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60, check=False)

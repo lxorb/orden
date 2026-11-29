@@ -194,7 +194,7 @@ jobs:
       - name: What was measured is within the app's budgets
         env:
           APP: ${{ matrix.app }}
-        run: node scripts/phone-budget.mjs "$APP" "--from=apps/desktop/test/e2e/shots/$APP-phone/gates.json"
+        run: node scripts/phone-budget.mjs "$APP" "--from=apps/desktop/test/e2e/shots/$APP-phone/gates.json" "--watch=apps/desktop/test/e2e/shots/$APP-phone/measured.json"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

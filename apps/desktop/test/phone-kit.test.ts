@@ -130,6 +130,7 @@ print(json.dumps({
   "drawn": phone_kit.fully_drawn(asked["log"], "so.orden.Orden"),
   "ranked": [phone_kit.ranked(asked["values"], one) for one in asked["percents"]],
   "launched": phone_kit.launched(asked["start"]),
+  "over": phone_kit.over([600, 1300, 900], [200, 500, 300]),
 }))
 `
 function measured(asked: { stats: string; values: number[]; percents: number[]; start: string; log: string }) {
@@ -140,6 +141,7 @@ function measured(asked: { stats: string; values: number[]; percents: number[]; 
     drawn: number[]
     ranked: number[]
     launched: number
+    over: number[]
   }
 }
 describe('what a phone drive measures (#2286)', () => {
@@ -197,6 +199,45 @@ describe('what a phone drive measures (#2286)', () => {
   test('the median and the 95th of twenty starts are the tenth and the nineteenth', () => {
     expect(measured(asked).ranked).toEqual([10, 19, 20])
     expect(measured(asked).launched).toBe(812)
+  })
+  test('a cold start is gated as how many times its own first frame the app takes to be usable, start by start', () => {
+    expect(measured(asked).over).toEqual([3, 2.6, 3])
+    const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
+    const timed = kit.slice(kit.indexOf('    def released('), kit.indexOf('    def shot('))
+    expect(timed).toContain('self.gates["coldStartOverShownP50"] = round(ranked(over(drawn, shown), 50), 2)')
+    expect(timed).toContain('self.gates["coldStartOverShownP95"] = round(ranked(over(drawn, shown), 95), 2)')
+    expect(timed).toContain('self.notes["coldStartP50"] = ranked(drawn, 50)')
+    expect(timed).toContain('beside.append(launched(adb("shell", "am", "start", "-W", "-n", REFERENCE)))')
+    const workflow = readFileSync(join(ROOT, '.github', 'workflows', 'phone.yml'), 'utf8')
+    expect(workflow).toContain('"--watch=apps/desktop/test/e2e/shots/$APP-phone/measured.json"')
+  })
+  test('a link from outside the app says, when it is not followed, whether its page heard it', () => {
+    const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
+    const linked = kit.slice(kit.indexOf('    def linked('), kit.indexOf('    def steps_out('))
+    expect(linked).toContain('listening = self.page.evaluate(HEARD)')
+    expect(linked).toContain('the app is {listening} for links and {front}, its page says {told}')
+    expect(kit).toContain("tauri.invoke('plugin:event|listen', { event: 'orden://open-url'")
+    expect(readFileSync(join(E2E, 'todo-phone.py'), 'utf8')).toContain(
+      '    if PHONE.linked("orden-todo://board", "!!document.querySelector(\'[data-todo-app=board]\')", "the board"):\n        PHONE.back()',
+    )
+  })
+  test('a message for the page sent while the phone tells the app of itself is handed over in the same turn, not the next', () => {
+    const tao = join(ROOT, 'apps', 'desktop', 'src-tauri', 'patches', 'tao')
+    const loop = readFileSync(join(tao, 'src', 'platform_impl', 'android', 'mod.rs'), 'utf8')
+    const turn = loop.slice(loop.indexOf("'event_loop: loop {"), loop.indexOf('event::Event::MainEventsCleared'))
+    expect(turn).toMatch(
+      / {8}Some\(EventSource::User\) \| None => \{\}\n {6}\}\n\n {6}while let Ok\(event\) = self\.receiver\.try_recv\(\) \{/,
+    )
+    expect(turn.match(/self\.receiver\.try_recv\(\)/g)).toHaveLength(1)
+    expect(readFileSync(join(ROOT, 'apps', 'desktop', 'src-tauri', 'Cargo.toml'), 'utf8')).toContain(
+      'tao = { path = "patches/tao" }',
+    )
+  })
+  test('the phone going dark is waited for on the page, not slept through', () => {
+    const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
+    const night = kit.slice(kit.indexOf('    def night('), kit.indexOf('    def resumed('))
+    expect(night).toContain('if self.page.evaluate(DARK) == on:')
+    expect(night).not.toContain('time.sleep(3)')
   })
 })
 const NIGHTLY = `
