@@ -1,6 +1,6 @@
 import type { MarkedExtension, Token, Tokens } from 'marked'
 import { blockMath, definitionList } from './blocks'
-import { calloutChevron, calloutIcon, calloutOf, opensCallout } from './callouts'
+import { calloutChevron, calloutIcon, calloutOf, opensCallout, writtenRightToLeft } from './callouts'
 import { emojiTable, loadEmoji, loadMaths, MOST_EMS, mathsEngine } from './engines'
 import { CodeBlocks, WORDS } from './fences'
 import { highlightTone, readHighlight } from './highlights'
@@ -194,8 +194,10 @@ export const callouts: MarkedExtension = {
       const head = found.foldable ? 'summary' : 'p'
       const open = found.foldable && !found.folded ? ' open' : ''
       const chevron = found.foldable ? calloutChevron() : ''
+      const marker = token.text.indexOf(']')
+      const dir = writtenRightToLeft(token.text.slice(marker + 1)) ? ' dir="rtl"' : ''
       return (
-        `<${box} class="callout${look}" data-callout="${escape(found.type)}"${open}>` +
+        `<${box} class="callout${look}" data-callout="${escape(found.type)}"${dir}${open}>` +
         `<${head} class="callout-title">` +
         `${chevron}${calloutIcon(found.look)}<span>${title}</span></${head}>\n` +
         `<div class="callout-body">\n${this.parser.parse(rest)}</div></${box}>\n`

@@ -63,6 +63,17 @@ PROOF_NOTE = (
     "> > Ein Callout im Callout.\n\n"
     "Danach.\n"
 )
+EDGES_NOTE = (
+    "# Edges\n\n"
+    "> [!warning] Outer\n"
+    "> Words of the outer one.\n"
+    "> > [!tip] Inner\n"
+    "> > The inner one ends both.\n\n"
+    "> [!note] \u0645\u0644\u0627\u062d\u0638\u0629\n"
+    "> \u0646\u0635 \u0639\u0631\u0628\u064a \u0647\u0646\u0627.\n\n"
+    "| a | b |\n| - | - |\n| $t^2$ | $$\\langle a, b\\rangle$$ |\n\n"
+    "Danach.\n"
+)
 SEED = """
 async (notes) => {
   const ws = window.ordenApp.workspace
@@ -87,7 +98,7 @@ def fresh(browser: Browser, scheme: str) -> Page:
         else None,
     )
     DRIVE.open(page)
-    say(f"the space holds {page.evaluate(SEED, [NOTE, ALIAS_NOTE, ODD_NOTE, FOLD_NOTE, PROOF_NOTE])}")
+    say(f"the space holds {page.evaluate(SEED, [NOTE, ALIAS_NOTE, ODD_NOTE, FOLD_NOTE, PROOF_NOTE, EDGES_NOTE])}")
     page.wait_for_timeout(400)
     return page
 def open_note(page: Page, starts: str) -> None:
@@ -239,6 +250,7 @@ def drive(browser: Browser, scheme: str) -> None:
         wrong("a type nothing knows was given an icon in the reading view")
     fold(page, scheme)
     proof(page, scheme)
+    edges(page, scheme)
     page.context.close()
 BOXES = """
 () => {
@@ -262,6 +274,37 @@ BOXES = """
   }
 }
 """
+EDGES = """
+() => {
+  const lines = [...document.querySelectorAll('.cm-content .cm-line')].filter((one) => one.getClientRects().length > 0)
+  const closing = lines.find((one) => one.classList.contains('orden-box-close'))
+  const rtl = lines.find((one) => one.dataset.callout === 'note')
+  const cells = [...document.querySelectorAll('.cm-content td')].filter((one) => one.getClientRects().length > 0)
+  return {
+    closing: closing ? getComputedStyle(closing).paddingBottom : null,
+    rtl: rtl ? { dir: getComputedStyle(rtl).direction, border: getComputedStyle(rtl).borderRightWidth } : null,
+    inline: cells.some((one) => one.querySelector('.orden-math-inline .katex')),
+    display: cells.some((one) => one.querySelector('.orden-math-block .katex-display')),
+    dollars: cells.some((one) => one.textContent.includes('$')),
+  }
+}
+"""
+def edges(page: Page, scheme: str) -> None:
+    open_note(page, "Edges")
+    found = page.evaluate(EDGES)
+    say(f"[{scheme}] edges: {json.dumps(found)}")
+    shot(page, f"15-edges-written-{scheme}")
+    page.evaluate("() => window.ordenApp.workspace.toggleReading()")
+    page.wait_for_timeout(1400)
+    shot(page, f"16-edges-reading-{scheme}")
+    page.evaluate("() => window.ordenApp.workspace.toggleReading()")
+    page.wait_for_timeout(800)
+    if not found["closing"] or found["closing"] == "0px":
+        wrong(f"the inner callout that ends the outer one leaves the outer box open: {found['closing']}")
+    if not found["rtl"] or found["rtl"]["dir"] != "rtl" or found["rtl"]["border"] != "3px":
+        wrong(f"a callout written right to left does not run right to left: {json.dumps(found['rtl'])}")
+    if not found["inline"] or not found["display"] or found["dollars"]:
+        wrong(f"the maths in a table is not drawn: {json.dumps(found)}")
 def proof(page: Page, scheme: str) -> None:
     open_note(page, "Beweis")
     page.locator(".cm-content .cm-line:visible", has_text="Danach.").first.click()

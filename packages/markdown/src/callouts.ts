@@ -93,4 +93,8 @@ export function calloutIcon(look: string | null): string {
   const parts = calloutIconParts(look)
   return parts ? iconMarkup(parts, 'callout-icon') : ''
 }
+const FIRST_LETTER = /\p{L}/u
+const RIGHT_TO_LEFT =
+  /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}\p{Script=Samaritan}\p{Script=Mandaic}]/u
+export const writtenRightToLeft = (text: string): boolean => RIGHT_TO_LEFT.test(FIRST_LETTER.exec(text)?.[0] ?? '')
 export const calloutChevron = (): string => iconMarkup(CHEVRON, 'callout-fold')

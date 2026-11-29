@@ -1,5 +1,8 @@
 import type { SyntaxNode } from '@lezer/common'
+import { loadMaths, mathsEngine } from '@orden/markdown/engines'
+import { drawMaths } from '../live-preview/render'
 import { ordenMarkdownParser } from '../markdown/extensions'
+import { mathsOf } from '../markdown/maths'
 import { bareHref, linkDestination } from '../links'
 import { linkAddress } from '../nodes'
 
@@ -24,7 +27,13 @@ const HIDDEN = new Set([
   'WikilinkMark',
 ])
 const SAFE_URL = /^(https?:\/\/|mailto:|#|\/|\.)/i
-export type Inline = { text: string } | { tag: string; href?: string; children: Inline[] }
+interface Maths {
+  tex: string
+  display: boolean
+  from: number
+  written: string
+}
+export type Inline = { text: string } | { tag: string; href?: string; children: Inline[]; maths?: Maths }
 function address(shown: Inline, holder: SyntaxNode): Inline {
   const written = 'text' in shown ? shown.text : ''
   if ((holder.name === 'Link' || holder.name === 'Image') && linkAddress(holder)) {
@@ -42,6 +51,7 @@ function walked(source: string, texts?: Written[]): Inline[] {
   if (!source) return []
   const top = ordenMarkdownParser.parse(source).topNode
   const paragraph = top.firstChild ?? top
+  if (paragraph.name === 'BlockMath' && !source.slice(paragraph.to).trim()) return [mathsAt(paragraph, source)]
   return walk(paragraph, source, paragraph.from, paragraph.to, false, texts)
 }
 export function parseInline(source: string): Inline[] {
@@ -65,6 +75,11 @@ export function renderInline(source: string): DocumentFragment {
   build(fragment, parseInline(source))
   return fragment
 }
+function mathsAt(node: SyntaxNode, source: string): Inline {
+  const { tex, display } = mathsOf((from, to) => source.slice(from, to), node)
+  const written = source.slice(node.from, node.to)
+  return { tag: 'maths', children: [], maths: { tex: tex.replace(/\\\|/g, '|'), display, from: node.from, written } }
+}
 function walk(
   node: SyntaxNode,
   source: string,
@@ -83,7 +98,9 @@ function walk(
     if (child.from >= to) break
     if (child.to <= at) continue
     if (child.from > at) out.push(words(source.slice(at, child.from), at))
-    if (child.name === 'Escape') {
+    if (child.name === 'InlineMath') {
+      out.push(mathsAt(child, source))
+    } else if (child.name === 'Escape') {
       out.push(words(source.slice(child.from + 1, child.to), child.from + 1))
     } else if (child.name === 'InlineCode') {
       const code = codeText(child, source)
@@ -125,10 +142,47 @@ function codeText(node: SyntaxNode, source: string): { text: string; from: numbe
   }
   return { text: source.slice(from, to).replace(/\\\|/g, '|'), from }
 }
+function drawn(host: HTMLElement, maths: Maths) {
+  const engine = mathsEngine()
+  if (engine) {
+    drawMaths(engine, maths.tex, maths.display, host)
+    return
+  }
+  host.textContent = maths.written
+  void loadMaths().then(() => {
+    const ready = mathsEngine()
+    if (ready && host.isConnected) drawMaths(ready, maths.tex, maths.display, host)
+  })
+}
+const MATHS = 'data-maths-from'
+export function shownInSource(
+  cell: HTMLElement,
+  source: string,
+  shown: number,
+  before: (node: Node) => number,
+): number {
+  if (shown >= cell.textContent.length) return source.length
+  let skipped = 0
+  for (const host of cell.querySelectorAll<HTMLElement>(`[${MATHS}]`)) {
+    const start = before(host)
+    const length = host.textContent.length
+    if (shown > start && shown < start + length) return Number(host.getAttribute(MATHS))
+    if (start + length <= shown) skipped += length
+  }
+  return sourceOffset(source, shown - skipped)
+}
 function build(parent: Node, nodes: Inline[]) {
   for (const node of nodes) {
     if ('text' in node) {
       parent.appendChild(document.createTextNode(node.text))
+      continue
+    }
+    if (node.maths) {
+      const host = document.createElement('span')
+      host.className = node.maths.display ? 'orden-math-block' : 'orden-math-inline'
+      host.setAttribute(MATHS, String(node.maths.from))
+      drawn(host, node.maths)
+      parent.appendChild(host)
       continue
     }
     const element = document.createElement(node.tag)

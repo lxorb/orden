@@ -48,6 +48,7 @@ import {
   caretRect,
   focusOffset,
   offsetAtPoint,
+  offsetOf,
   selectAtPoint,
   selectIn,
   selectionIn,
@@ -96,7 +97,7 @@ import {
   removedColumn,
   removedRow,
 } from './edits'
-import { sourceOffset } from './inline'
+import { shownInSource } from './inline'
 import { edited } from './widget'
 import { inlineShortcut, runInCell } from './shortcuts'
 
@@ -717,7 +718,7 @@ export class TableView {
         event.preventDefault()
         cell.focus()
         if (shown === null) selectAtPoint(cell, event.clientX, event.clientY)
-        else selectIn(cell, drawn ? sourceOffset(source, shown) : shown)
+        else selectIn(cell, drawn ? shownInSource(cell, source, shown, (node) => offsetOf(cell, node, 0)) : shown)
         pressed = caretOffset(cell)
       }
       this.trackPress(cell, at, pressed)

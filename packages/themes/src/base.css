@@ -1969,7 +1969,8 @@ select:focus-visible,
   margin: 1.5em 0;
   padding: 0.85em 1.1em;
   border-inline-start: 3px solid var(--callout-accent, var(--accent));
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  border-start-end-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
   background: color-mix(in srgb, var(--callout-accent, var(--accent)) 8%, transparent);
 }
 #write .callout-title {

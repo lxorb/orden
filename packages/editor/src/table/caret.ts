@@ -15,7 +15,7 @@ export function focusOffset(element: HTMLElement): number | null {
   return offsetOf(element, node, selection.focusOffset)
 }
 export const caretOffset = (element: HTMLElement): number => selectionIn(element)?.to ?? 0
-function offsetOf(element: HTMLElement, node: Node, offset: number): number {
+export function offsetOf(element: HTMLElement, node: Node, offset: number): number {
   const measured = document.createRange()
   measured.selectNodeContents(element)
   measured.setEnd(node, offset)

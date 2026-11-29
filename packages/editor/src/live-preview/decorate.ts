@@ -23,7 +23,7 @@ import { fenceCaption, fenceCode, fenceLanguage } from '../fence'
 import { bareHref, bareTarget, hrefOf, linkDestination, linkTitle } from '../links'
 import { enclosingNamed, linkAddress, linkBrackets } from '../nodes'
 import { tagTitle } from '../tag-press'
-import { calloutOf } from '@orden/markdown/callouts'
+import { calloutOf, writtenRightToLeft } from '@orden/markdown/callouts'
 import { readChart } from '@orden/markdown/chart'
 import { onEngines } from '@orden/markdown/engines'
 import { readHighlight } from '@orden/markdown/highlights'
@@ -366,13 +366,17 @@ class Decorator {
     }
     this.markLines(node, 'orden-callout')
     if (found.look) this.markLines(node, `orden-callout-${found.look}`)
-    this.markLines(node, '', false, { 'data-callout': found.type })
+    const from = first.from + opened
+    const to = first.from + first.text.indexOf(']', opened) + 1 + (found.foldable ? 1 : 0)
+    const rtl = writtenRightToLeft(doc.sliceString(to, Math.min(node.to, doc.length)))
+    this.markLines(node, '', false, { 'data-callout': found.type, dir: rtl ? 'rtl' : 'ltr' })
     this.addLineClass(first.from, 'orden-box-head')
     if (found.foldable) this.addLineClass(first.from, 'orden-box-foldable')
     const foot = lines.at(-1)
+    if (foot && outer?.has('orden-callout') && this.lineClasses.get(foot.from)?.has('orden-box-foot')) {
+      this.addLineClass(foot.from, 'orden-box-close')
+    }
     if (foot) this.addLineClass(foot.from, 'orden-box-foot')
-    const from = first.from + opened
-    const to = first.from + first.text.indexOf(']', opened) + 1 + (found.foldable ? 1 : 0)
     this.claimed.push({ from, to })
     if (lineRevealed(this.state, first.from)) this.marks.push(meta.range(from, to))
     else {
