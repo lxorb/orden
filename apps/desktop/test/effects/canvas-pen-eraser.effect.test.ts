@@ -76,6 +76,8 @@ function pointer(type: string, x: number, y: number, press: Press, id = 1) {
 }
 const PEN = { buttons: 1 }
 const MOVING = { button: -1, buttons: 1 }
+const ERASER_DOWN = { button: 5, buttons: 32 }
+const ERASER_MOVING = { button: -1, buttons: 32 }
 const LIFTED = { buttons: 0 }
 function scribble(at: { x: number; y: number }) {
   pointer('pointerdown', at.x, at.y, PEN)
@@ -112,4 +114,28 @@ test.each([
   expect(host.querySelector('.rubbing')).not.toBeNull()
   pointer('pointerup', 410, 400, LIFTED)
   expect(host.querySelector('.rubbing')).toBeNull()
+})
+test('a pen whose barrel button is held when it lands rubs out instead of writing (#1736)', () => {
+  pens.rubbing({ whole: true })
+  tools.choose('draw')
+  flushSync()
+  const before = store().canvas.ink.length
+  pointer('pointerdown', 130, 100, ERASER_DOWN)
+  pointer('pointermove', 132, 100, ERASER_MOVING)
+  expect(host.querySelector('.rubbing')).not.toBeNull()
+  pointer('pointerup', 132, 100, LIFTED)
+  expect(store().canvas.ink.some((one) => one.id === 'kept')).toBe(false)
+  expect(store().canvas.ink.length).toBe(before - 1)
+  expect(tools.which).toBe('draw')
+})
+test('a barrel button pressed in the middle of a stroke turns the pen into the eraser there (#1736)', () => {
+  pens.rubbing({ whole: true })
+  tools.choose('draw')
+  flushSync()
+  pointer('pointerdown', 130, 160, PEN)
+  pointer('pointermove', 130, 140, MOVING)
+  pointer('pointermove', 130, 120, ERASER_MOVING)
+  pointer('pointermove', 130, 100, ERASER_MOVING)
+  pointer('pointerup', 130, 100, LIFTED)
+  expect(store().canvas.ink.some((one) => one.id === 'kept')).toBe(false)
 })

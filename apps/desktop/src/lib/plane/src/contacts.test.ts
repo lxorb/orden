@@ -303,3 +303,31 @@ describe('the pen this glass has, learnt', () => {
     expect(stylus.line).toBe('chromeos g1 tilt reported plain unguessed')
   })
 })
+describe('a Samsung S Pen in the Android app, its side button handed over as the eraser tool (#1736)', () => {
+  const tablet = { penSeen: true, touch: true }
+  const landed = { pointerType: 'pen', button: 5, buttons: 32 }
+  const rubbing = { pointerType: 'pen', button: -1, buttons: 32 }
+  const writing = { pointerType: 'pen', button: -1, buttons: 1 }
+  const hovered = { pointerType: 'pen', button: -1, buttons: 0 }
+  test('lands as the eraser when the button is held before the tip touches', () => {
+    expect(penKind(landed, tablet)).toEqual({ kind: 'pen', eraser: true })
+    expect(penKind(rubbing, tablet)).toEqual({ kind: 'pen', eraser: true })
+  })
+  test('turns into the eraser when the button goes down in the middle of a stroke, once', () => {
+    const held = new Contacts()
+    held.came(1, { pen: true, eraser: penKind({ ...writing, button: 0 }, tablet).eraser })
+    expect(held.turned(1, { pen: true, eraser: penKind(writing, tablet).eraser })).toBeNull()
+    expect(held.turned(1, { pen: true, eraser: penKind(rubbing, tablet).eraser })).toEqual({
+      eraser: true,
+      first: false,
+    })
+    expect(held.turned(1, { pen: true, eraser: penKind(rubbing, tablet).eraser })).toBeNull()
+  })
+  test('hovers as a pen with no contact, the button bits taken off', () => {
+    expect(hovering(hovered)).toBe(true)
+    expect(penKind(hovered, tablet)).toEqual({ kind: 'pen', eraser: false })
+  })
+  test('writes as a pen when the button is not held, which is all Chrome itself reports while it touches', () => {
+    expect(penKind({ pointerType: 'pen', button: 0, buttons: 1 }, tablet)).toEqual({ kind: 'pen', eraser: false })
+  })
+})

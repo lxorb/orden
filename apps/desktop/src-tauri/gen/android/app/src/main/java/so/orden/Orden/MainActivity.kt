@@ -13,6 +13,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.view.MotionEvent
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -116,6 +117,22 @@ class MainActivity : TauriActivity() {
       @Suppress("DEPRECATION") super.onBackPressed()
     } else {
       moveTaskToBack(true)
+    }
+  }
+
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean = penned(event) { super.dispatchTouchEvent(it) }
+
+  override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+    if (PenButton.swallowed(event.actionMasked, event.actionButton)) return true
+    return penned(event) { super.dispatchGenericMotionEvent(it) }
+  }
+
+  private inline fun penned(event: MotionEvent, pass: (MotionEvent) -> Boolean): Boolean {
+    val rubbing = PenButton.erasing(event) ?: return pass(event)
+    try {
+      return pass(rubbing)
+    } finally {
+      rubbing.recycle()
     }
   }
 

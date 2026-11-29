@@ -440,7 +440,7 @@ jobs:
         run: |
           ./gradlew :app:testUniversalReleaseUnitTest --console=plain
           grep -h -o '<testsuite name="[^"]*" tests="[0-9]*"' app/build/test-results/testUniversalReleaseUnitTest/*.xml
-          for suite in AlarmListTest ChatPushesTest TrackTimerTest TextSizeTest RenderGoneTest; do
+          for suite in AlarmListTest ChatPushesTest TrackTimerTest TextSizeTest RenderGoneTest PenButtonTest; do
             ls "app/build/test-results/testUniversalReleaseUnitTest/TEST-so.orden.Orden.$suite.xml"
           done
 
