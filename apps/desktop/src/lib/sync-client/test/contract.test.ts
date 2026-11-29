@@ -13,6 +13,7 @@ import {
   Clock,
   crowded,
   markersIn,
+  ownUnsent,
   pass,
   ReferenceAccount,
   type Report,
@@ -850,6 +851,27 @@ describe('words whose push the account answers as moved while the text stays the
     expect(report.failures).toEqual([])
     expect(markersIn(textOf(report, 'Plan.md'))).toContain('mk811z')
   })
+})
+describe('its own unsent deletes and coalesced creates, the ways the reference device lost words (#2521)', () => {
+  ownUnsent((script, faults) =>
+    simulate({
+      seed: 7,
+      devices: 2,
+      faults,
+      script,
+      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+    }),
+  )
+  test.each([1039011940, 1039012953, 1039307628, 1039025694])(
+    'seed %i loses no words and doubles none',
+    async (seed) => {
+      const report = await simulate({
+        seed,
+        device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+      })
+      expect(report.failures).toEqual([])
+    },
+  )
 })
 describe('ports', () => {
   test('a port bound by the shell is what the module reads', () => {

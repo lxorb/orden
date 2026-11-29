@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Action } from './adapters'
 import { markersIn } from './checks'
+import type { Faults } from './network'
 import type { Report, Step } from './run'
 
 export const settle: Step = { t: 'wait', ticks: 40 }
@@ -140,5 +141,56 @@ export function roads(run: (script: readonly Step[]) => Promise<Report>, every =
     ])
     expect(report.failures).toEqual([])
     expect(textOf(report, 'Plan.md')).toContain('mk801z')
+  })
+}
+export const SLOW: Faults = { drop: 0, duplicate: 0, lostReply: 0, delay: [10, 10] }
+export function ownUnsent(run: (script: readonly Step[], faults: Faults) => Promise<Report>): void {
+  const day = (device: number, words: string) => act(device, { t: 'append-day', name: '2026-09-30.md', words })
+  test.each([3, 13, 19, 25])(
+    "the day note deleted here %i ticks into a pass is never refilled with this device's day words",
+    async (ticks) => {
+      const report = await run(
+        [
+          day(1, 'mk1z'),
+          pass(1),
+          settle,
+          pass(0),
+          day(0, 'mk2z'),
+          settle,
+          pass(0),
+          { t: 'wait', ticks },
+          act(0, { t: 'delete', target: 0.3 }),
+          settle,
+          pass(0),
+          settle,
+          pass(1),
+          settle,
+        ],
+        SLOW,
+      )
+      expect(report.failures).toEqual([])
+    },
+  )
+  test('a day note moved into a new folder and deleted with it before either was sent goes with it', async () => {
+    const report = await run(
+      [
+        day(1, 'mk1z'),
+        pass(1),
+        settle,
+        pass(0),
+        act(0, { t: 'mkdir', folder: null, name: 'Work' }),
+        day(0, 'mk2z'),
+        act(0, { t: 'move', target: 0.3, folder: 0 }),
+        settle,
+        act(0, { t: 'delete', target: 0 }),
+        settle,
+        pass(0),
+        settle,
+        pass(1),
+        settle,
+      ],
+      SLOW,
+    )
+    expect(report.failures).toEqual([])
   })
 }

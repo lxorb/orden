@@ -3,7 +3,7 @@ import { frame, type Op } from '../../src/wire'
 import { type Plant, ReferenceAccount } from './account'
 import { judge, ledger, markersIn } from './checks'
 import { CALM, Clock } from './network'
-import { act, pass, PLAN, roads, settle, textOf } from './roads'
+import { act, ownUnsent, pass, PLAN, roads, settle, textOf } from './roads'
 import { type Report, type Step, simulate } from './run'
 
 function run(script: readonly Step[], plant?: Plant): Promise<Report> {
@@ -81,6 +81,7 @@ describe('a device still holding words when every text looks settled (#2521)', (
   })
 })
 describe('a device that heeds its own unsent deletes and coalesced creates, as the desktop client does (#2521)', () => {
+  ownUnsent((script, faults) => simulate({ seed: 7, devices: 2, faults, script }))
   test.each([1039011940, 1039012953, 1039307628, 1039025694])(
     'seed %i loses no words and doubles none',
     async (seed) => {
