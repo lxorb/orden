@@ -10,13 +10,13 @@ import { remembering, WORTH_REMEMBERING } from './tags'
 
 const ESCAPED_IN_ERROR: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
 const TEX_LABEL = /\\label\s*\{[^}]*\}/g
-function math(written: string, display: boolean): string {
+function math(written: string, display: boolean, own = display): string {
   const tex = written.replace(TEX_LABEL, '')
   const engine = mathsEngine()
   const escaped = () => tex.replace(/[&<>]/g, (c) => ESCAPED_IN_ERROR[c] ?? c)
   if (!engine) {
     void loadMaths()
-    return display ? `<pre>${escaped()}</pre>` : `<code>${escaped()}</code>`
+    return own ? `<pre>${escaped()}</pre>` : `<code>${escaped()}</code>`
   }
   try {
     return engine.renderToString(tex, {
@@ -26,7 +26,7 @@ function math(written: string, display: boolean): string {
       maxSize: MOST_EMS,
     })
   } catch {
-    return display ? `<pre class="math-error">${escaped()}</pre>` : `<code>${escaped()}</code>`
+    return own ? `<pre class="math-error">${escaped()}</pre>` : `<code>${escaped()}</code>`
   }
 }
 const CLOSERS = new WeakMap<Token[], number>()
@@ -127,12 +127,14 @@ export const scripts: MarkedExtension = remembering({
     },
   ],
 })
-function drawing(token: Tokens.Generic, display: boolean): string {
+function drawing(token: Tokens.Generic, own: boolean): string {
   const tex = String(token.text ?? '')
-  const tag = display ? 'div' : 'span'
+  const display = own || token.display === true
+  const tag = own ? 'div' : 'span'
   const named = display ? 'math-block' : 'math-inline'
-  return `<${tag} class="${named}" data-tex="${escape(tex)}">${math(tex, display)}</${tag}>`
+  return `<${tag} class="${named}" data-tex="${escape(tex)}">${math(tex, display, own)}</${tag}>`
 }
+const DISPLAY_IN_LINE = /^\$\$(?![\s$])((?:\\[^\n]|[^\\\n$]|\$(?!\$))+?)(?<!\s)\$\$/
 export const maths: MarkedExtension = remembering({
   extensions: [
     {
@@ -144,6 +146,8 @@ export const maths: MarkedExtension = remembering({
       level: 'inline',
       start: (src: string) => src.indexOf('$'),
       tokenizer(src: string) {
+        const pair = DISPLAY_IN_LINE.exec(src)
+        if (pair) return { type: 'inlineMath', raw: pair[0], text: pair[1], display: true }
         const match = /^\$(?!\s)((?:\\.|[^$\\])+?)(?<!\s)\$(?!\d)/.exec(src)
         if (!match) return undefined
         return { type: 'inlineMath', raw: match[0], text: match[1] }

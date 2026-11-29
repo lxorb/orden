@@ -64,13 +64,8 @@ describe('block decorations', () => {
   test('a table of its own still renders', () => {
     expect(state(`${PROSE}${TABLE}`).field(blockDecorations).decorations.size).toBe(1)
   })
-  test('an equation or a diagram with something before it is left as source too', () => {
-    for (const doc of [
-      '> $$\n> x = 1\n> $$\n',
-      '- item\n\n  $$\n  x = 1\n  $$\n',
-      '> ```mermaid\n> graph TD\n> ```\n',
-      '- item\n\n  ```mermaid\n  graph TD\n  ```\n',
-    ]) {
+  test('a diagram with something before it is left as source too', () => {
+    for (const doc of ['> ```mermaid\n> graph TD\n> ```\n', '- item\n\n  ```mermaid\n  graph TD\n  ```\n']) {
       expect(state(doc, doc.length - 1).field(blockDecorations).decorations.size, doc).toBe(0)
     }
   })
@@ -463,5 +458,47 @@ describe('front matter', () => {
     expect(shown.field(blockDecorations).decorations.size).toBe(1)
     const gone = shown.update({ effects: keptCoverEffect(null) }).state
     expect(gone.field(blockDecorations).decorations.size).toBe(0)
+  })
+})
+describe('display maths inside a container', () => {
+  const PROOF = '0 \\le \\|a + t b\\|^2 = \\|a\\|^2 + 2t\\langle a, b\\rangle + t^2 \\|b\\|^2 .'
+  const formulas = (doc: string, cursor = doc.length) => {
+    const out: { tex: string; display: boolean; covers: string }[] = []
+    parsed(state(doc).update({ selection: EditorSelection.cursor(cursor) }).state)
+      .field(blockDecorations)
+      .decorations.between(0, doc.length, (from, to, value) => {
+        const widget = (value.spec as { widget?: unknown }).widget
+        if (widget instanceof MathWidget) {
+          out.push({
+            tex: widget.tex,
+            display: widget.eq(new MathWidget(widget.tex, true)),
+            covers: doc.slice(from, to),
+          })
+        }
+      })
+    return out
+  }
+  test.each([
+    ['a quote, one line', `> **Proof.** Let $t$ be real.\n> $$${PROOF}$$\n> So it holds.`, `$$${PROOF}$$`],
+    ['a quote, over lines', `> Proof\n> $$\n> ${PROOF}\n> $$`, `$$\n> ${PROOF}\n> $$`],
+    ['a callout, one line', `> [!proof] Beweis\n> Let $t$ be real. Then\n> $$${PROOF}$$`, `$$${PROOF}$$`],
+    ['a callout, over lines', `> [!proof] Beweis\n> $$\n> ${PROOF}\n> $$`, `$$\n> ${PROOF}\n> $$`],
+    ['a quote in a quote', `> > $$\n> > ${PROOF}\n> > $$`, `$$\n> > ${PROOF}\n> > $$`],
+    ['a list item, on its own line', `- Proof\n  $$${PROOF}$$\n- next`, `$$${PROOF}$$`],
+    ['a list item, as the item', `- $$${PROOF}$$`, `$$${PROOF}$$`],
+    ['a numbered item, over lines', `1. Proof\n   $$\n   ${PROOF}\n   $$`, `$$\n   ${PROOF}\n   $$`],
+    ['a list item whose formula lines are not indented', `- $$\n${PROOF}\n$$`, `$$\n${PROOF}\n$$`],
+    ['a quote in a list item', `- item\n  > $$\n  > ${PROOF}\n  > $$`, `$$\n  > ${PROOF}\n  > $$`],
+  ])('%s is drawn, its formula read without the container', (_, written, covers) => {
+    const doc = `${written}\n\nparked`
+    expect(formulas(doc)).toEqual([{ tex: PROOF, display: true, covers }])
+  })
+  test('the caret on the formula shows its source again', () => {
+    const doc = `> [!proof] Beweis\n> $$${PROOF}$$\n\nparked`
+    expect(formulas(doc, doc.indexOf('\\le'))).toEqual([])
+  })
+  test('a formula standing alone still takes its whole lines as a block', () => {
+    const doc = `$$\n${PROOF}\n$$\n\nparked`
+    expect(formulas(doc)).toEqual([{ tex: PROOF, display: true, covers: `$$\n${PROOF}\n$$` }])
   })
 })

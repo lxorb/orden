@@ -6,6 +6,7 @@ import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { parseWikilink, shownSpan } from '@orden/markdown/links'
 import { tagAt } from '@orden/markdown/tags'
 import { commentStateAt } from './comment-state'
+import { insideContainers } from './fences'
 import { markTags } from './tags'
 import {
   BACKSLASH,
@@ -164,6 +165,16 @@ function closingDollar(cx: InlineContext, pos: number): number {
   closings.set(cx, { from: pos, until: cx.end, at: -1 })
   return -1
 }
+function closingPair(cx: InlineContext, pos: number): number {
+  const first = cx.char(pos + 2)
+  if (first === DOLLAR || isSpace(first)) return -1
+  for (let i = pos + 2; i < cx.end - 1; i++) {
+    const code = cx.char(i)
+    if (code === NEWLINE || (code === BACKSLASH && cx.char(++i) === NEWLINE)) return -1
+    if (code === DOLLAR && cx.char(i + 1) === DOLLAR) return isSpace(cx.char(i - 1)) ? -1 : i
+  }
+  return -1
+}
 const InlineMath: MarkdownConfig = {
   defineNodes: [
     { name: 'InlineMath', style: markTags.math },
@@ -175,7 +186,14 @@ const InlineMath: MarkdownConfig = {
       triggers: '$',
       before: 'Escape',
       parse(cx, next, pos) {
-        if (next !== DOLLAR || cx.char(pos + 1) === DOLLAR) return -1
+        if (next !== DOLLAR) return -1
+        if (cx.char(pos + 1) === DOLLAR) {
+          const pair = closingPair(cx, pos)
+          if (pair < 0) return -1
+          return cx.addElement(
+            cx.elt('InlineMath', pos, pair + 2, [cx.elt('MathMark', pos, pos + 2), cx.elt('MathMark', pair, pair + 2)]),
+          )
+        }
         if (isSpace(cx.char(pos + 1))) return -1
         const close = closingDollar(cx, pos)
         if (close < 0 || isDigit(cx.char(close + 1))) return -1
@@ -215,7 +233,8 @@ const BlockMath: MarkdownConfig = {
         const from = cx.lineStart + line.pos
         const marks = [cx.elt('MathMark', from, from + 2)]
         let to = from + 2
-        while (cx.nextLine()) {
+        while (cx.nextLine() && (insideContainers(cx, line) || line.text.trim() !== '')) {
+          marks.push(...line.markers)
           if (CLOSES_MATH.test(line.text.slice(line.pos))) {
             const close = cx.lineStart + line.pos
             marks.push(cx.elt('MathMark', close, close + 2))

@@ -15,6 +15,7 @@ import {
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 import { isExternal } from '../external'
 import { fenceCode, fenceLanguage } from '../fence'
+import { mathsOf } from '../markdown/maths'
 import { readChart } from '@orden/markdown/chart'
 import { htmlBlockCard } from '@orden/markdown/html-block'
 import { iframeCard } from '@orden/markdown/web-embed'
@@ -38,12 +39,7 @@ export const numberEquations = Facet.define<boolean, boolean>({
 })
 const TOC_MAX = 16
 const MEDIA: ReadonlySet<EmbedKind | null> = new Set<EmbedKind>(['image', 'audio', 'video'])
-function mathIn(doc: Text, node: { from: number; to: number }): string {
-  const first = doc.lineAt(node.from)
-  const last = doc.lineAt(node.to)
-  if (first.number === last.number) return doc.sliceString(node.from + 2, node.to - 2)
-  return doc.sliceString(first.to, last.from)
-}
+const mathIn = (doc: Text, node: SyntaxNode): string => mathsOf((from, to) => doc.sliceString(from, to), node).tex
 interface Equations {
   numbers: ReadonlyMap<number, number>
   labels: ReadonlyMap<string, number>
@@ -63,7 +59,7 @@ export function equationsOf(state: EditorState): Equations {
       if (node.name !== 'BlockMath') return node.type.is('Block')
       counter += 1
       numbers.set(node.from, counter)
-      const label = labelOf(mathIn(state.doc, node))
+      const label = labelOf(mathIn(state.doc, node.node))
       if (label !== undefined) labels.set(label, counter)
       return false
     },
@@ -116,15 +112,18 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
       if (node.to < region.from || node.from > region.to) return false
       switch (node.name) {
         case 'BlockMath': {
-          if (!standsAlone(state, node.from)) return true
           const span = found(node.from, node.to)
           if (span.revealed) return false
-          const tex = mathIn(doc, node).trim()
+          const widget = new MathWidget(
+            mathIn(doc, node.node),
+            true,
+            equations.numbers.get(node.from),
+            equations.labels,
+          )
           ranges.push(
-            Decoration.replace({
-              widget: new MathWidget(tex, true, equations.numbers.get(node.from), equations.labels),
-              block: true,
-            }).range(span.from, span.to),
+            standsAlone(state, node.from)
+              ? Decoration.replace({ widget, block: true }).range(span.from, span.to)
+              : Decoration.replace({ widget }).range(node.from, node.to),
           )
           return false
         }

@@ -21,7 +21,8 @@ function closerEnd(line: Line, mark: number, length: number): number {
   if (line.skipSpace(pos) === line.text.length) return pos
   return fenceName(line.text.slice(line.pos)) === null ? -1 : line.text.trimEnd().length
 }
-const insideContainers = (cx: BlockContext, line: Line): boolean => (line as Line & { depth: number }).depth >= cx.depth
+export const insideContainers = (cx: BlockContext, line: Line): boolean =>
+  (line as Line & { depth: number }).depth >= cx.depth
 interface LineReadingState {
   line: Line
   stack: object[]
