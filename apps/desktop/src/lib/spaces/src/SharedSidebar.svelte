@@ -84,9 +84,7 @@
           title={root.name}
           onclick={() => openRoot(root)}
         >
-          <span class="orden-badge is-quiet" aria-hidden="true">
-            <FileMark mark={fileMark(root.path)} />
-          </span>
+          <FileMark mark={fileMark(root.path)} />
           <span class="orden-row-label" dir="auto">{root.name}</span>
         </button>
         {#each below as note (note.id)}
@@ -98,9 +96,7 @@
             style:--depth={Math.max(1, depthOf(note.path) - base)}
             onclick={() => openNote(root, note)}
           >
-            <span class="orden-badge is-quiet" aria-hidden="true">
-              <FileMark mark={fileMark(note.path)} />
-            </span>
+            <FileMark mark={fileMark(note.path)} />
             <span class="orden-row-label" dir="auto">{note.title}</span>
           </button>
         {/each}
