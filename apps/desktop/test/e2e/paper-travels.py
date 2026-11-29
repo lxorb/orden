@@ -52,10 +52,10 @@ async ({ base64, name, root }) => {
   const importing = window.ordenApp.importing
   importing.root = root
   await importing.take([new File([bytes], name, { type: 'application/pdf' })])
-  if (importing.format !== 'pdf-pages') return { format: importing.format, error: importing.error }
+  const format = importing.format
+  if (format !== 'pdf-pages') return { format, error: importing.error }
   await importing.run()
-  await window.ordenApp.workspace.loadTree()
-  return { format: importing.format, error: importing.error }
+  return { format, error: importing.error }
 }
 """
 DARK_ON_SHEETS = """
@@ -153,6 +153,8 @@ def one_version(browser: Browser, worker: harness.Worker, version: int) -> None:
     made = owner.evaluate(IMPORT, {"base64": PAPER, "name": "Lecture.pdf", "root": root})
     if made.get("format") != "pdf-pages" or made.get("error"):
         raise SystemExit(f"[v{version}] the import did not make a page note: {made}")
+    harness.complete_import(owner)
+    owner.evaluate("() => window.ordenApp.workspace.loadTree()")
     path = wait_for(
         owner,
         "(name) => window.ordenApp.workspace.files.find((one) => one.path.endsWith('/' + name))?.path",
