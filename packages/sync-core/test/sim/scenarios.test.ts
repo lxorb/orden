@@ -81,6 +81,7 @@ describe('a device still holding words when every text looks settled (#2521)', (
   })
 })
 describe('a device that heeds its own unsent deletes and coalesced creates, as the desktop client does (#2521)', () => {
+  ownUnsent((script, faults) => simulate({ seed: 7, devices: 2, faults, script }))
   test.each([1039011940, 1039012953, 1039307628, 1039025694])(
     'seed %i loses no words and doubles none',
     async (seed) => {
