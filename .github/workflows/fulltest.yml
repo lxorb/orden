@@ -1,0 +1,116 @@
+name: fulltest
+run-name: fulltest ${{ inputs.ref || github.ref_name }} ${{ inputs.id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch, tag or commit to test; empty tests the branch the run is on
+        required: false
+        default: ''
+      id:
+        description: A word that names this run, so scratchpad/ghtest.sh finds the run it started
+        required: false
+        default: ''
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  part:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: desktop 1/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=1/8
+          - name: desktop 2/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=2/8
+          - name: desktop 3/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=3/8
+          - name: desktop 4/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=4/8
+          - name: desktop 5/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=5/8
+          - name: desktop 6/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=6/8
+          - name: desktop 7/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=7/8
+          - name: desktop 8/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=8/8
+          - name: editor
+            run: pnpm --filter @orden/editor test
+          - name: packages
+            run: pnpm -r --no-bail --no-sort --workspace-concurrency=2 --filter './packages/**' --filter '!@orden/editor' --filter @orden/desktop-electron test
+          - name: services
+            run: pnpm -r --no-bail --no-sort --workspace-concurrency=1 --filter './services/**' test
+          - name: clock
+            run: pnpm test:clock
+          - name: check
+            run: pnpm check
+          - name: eslint
+            run: NODE_OPTIONS=--max-old-space-size=12288 pnpm exec eslint .
+          - name: static
+            run: |
+              f=
+              pnpm exec prettier --check . || f="$f prettier"
+              pnpm knip || f="$f knip"
+              node scripts/modules.mjs --check || f="$f modules"
+              node scripts/app-modules.mjs --check || f="$f app-modules"
+              node scripts/modules.mjs --contracts ts || f="$f contracts"
+              node scripts/linux-manifest.mjs --check || f="$f linux-manifest"
+              echo "FAILED STEPS:${f:- none}"
+              [ -z "$f" ]
+          - name: budgets
+            run: cd apps/desktop && pnpm exec vitest run test/weight.test.ts
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-tags: true
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}
+
+  result:
+    needs: part
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          PARTS: ${{ needs.part.result }}
+        run: |
+          gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | test("(^|/ )result$") | not) | "\(.conclusion // .status)\t\(.name)"' | sort | tee table.txt
+          failed=$(awk -F'\t' '$1 ~ /^(failure|cancelled|timed_out)$/ {print $2}' table.txt | paste -sd, -)
+          { echo '| part | result |'; echo '|---|---|'; awk -F'\t' '{print "| " $2 " | " $1 " |"}' table.txt; } >>"$GITHUB_STEP_SUMMARY"
+          echo "FAILED PARTS: ${failed:-none}"
+          if [ "$PARTS" = success ] && [ -z "$failed" ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL"; exit 1; fi
