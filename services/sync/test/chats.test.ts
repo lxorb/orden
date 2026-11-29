@@ -482,6 +482,13 @@ describe('chats', () => {
       await say(logs.of(chat), writer, { t: 'typing', parent: 'msg00000001' })
       expect(owner.take()).toEqual([{ t: 'typing', who: `user:${ids.writer}`, parent: 'msg00000001' }])
     })
+    test('a device that closes is closed back, so a phone lets the socket go at once (lxorb/orden-issues#1508)', async () => {
+      const chat = await chatOfOwner()
+      const writer = await socketOf('writer', chat)
+      const closing = vi.spyOn(writer, 'close')
+      await hangUp(logs.of(chat), writer)
+      expect(closing.mock.calls).toEqual([[1000]])
+    })
     test('who is here is said as people come and go', async () => {
       const chat = await chatOfOwner()
       const owner = await socketOf('owner', chat)

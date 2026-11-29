@@ -56,6 +56,12 @@ describe('the devices', () => {
     const listed = await call<DevicesView>(env, '/v2/devices', { token: other.token })
     expect(listed.json.devices.find((one) => one.id === laptop.id)?.lastSeenAt).toBe(left)
   })
+  test('are closed back when they close, so a phone lets the socket go at once (lxorb/orden-issues#1508)', async () => {
+    const laptop = await computer(env, running, EMAIL, 'Laptop')
+    const closing = vi.spyOn(laptop.socket, 'close')
+    await hangUp(running.of(laptop.user).hub, running.of(laptop.user).state, laptop.socket)
+    expect(closing.mock.calls).toEqual([[1000]])
+  })
   test('leave out the ones that were ended', async () => {
     const laptop = await computer(env, running, EMAIL, 'Laptop')
     const desktop = await computer(env, running, EMAIL, 'Desktop')

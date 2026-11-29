@@ -1960,6 +1960,13 @@ describe('one device at a time (issue 1055)', () => {
     await say(running, phone, { t: 'start' })
     expect(running.host.link_?.take()).toEqual([])
   })
+  test('a device that closes is closed back, so a phone lets the socket go at once (lxorb/orden-issues#1508)', async () => {
+    const running = await machine(env, ID, user)
+    const laptop = await on(running, 'laptop')
+    const closing = vi.spyOn(laptop, 'close')
+    await running.machine.webSocketClose(laptop as unknown as WebSocket)
+    expect(closing.mock.calls).toEqual([[1000]])
+  })
   test('Take over hands it to the new device at once; the old one is told and can take it back', async () => {
     const running = await machine(env, ID, user)
     const laptop = await on(running, 'laptop')

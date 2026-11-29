@@ -70,6 +70,7 @@ export {
   within,
 } from './limits'
 export { deviceName } from './locks/device-name'
+export { closedBack } from './locks/closing'
 export { SocketLock } from './locks/sockets'
 export { ITEM_HEADER, OPEN_HEADER, openAnswer, openIn, sweepOpened, WRITTEN_HEADER } from './opened'
 export { LONGEST_PATH, staysInside } from './paths'

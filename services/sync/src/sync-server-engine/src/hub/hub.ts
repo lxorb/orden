@@ -1,5 +1,5 @@
 import { isWho } from '@orden/chats/wire'
-import { type Env, guestSignedIn, note, steadyEnv } from '../../../sync-server/src/api'
+import { closedBack, type Env, guestSignedIn, note, steadyEnv } from '../../../sync-server/src/api'
 import { rollOn } from '../sync2/rollout'
 import { markSeen, register } from './devices'
 import { type FromDevice, readFrame, say } from './frames'
@@ -94,7 +94,7 @@ export class AccountHub implements DurableObject {
     await this.hello(socket, me, frame)
   }
   async webSocketClose(socket: WebSocket): Promise<void> {
-    await this.gone(socket)
+    await closedBack(socket, () => this.gone(socket))
   }
   async webSocketError(socket: WebSocket): Promise<void> {
     await this.gone(socket)

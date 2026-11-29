@@ -4,6 +4,7 @@ import { clientFrameOf, isWho, type Refusal, type ServerFrame } from '@orden/cha
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 import {
   places,
+  closedBack,
   OPEN_HEADER,
   openAnswer,
   openIn,
@@ -222,7 +223,7 @@ export class ChatLog implements DurableObject {
     }
   }
   async webSocketClose(socket: WebSocket): Promise<void> {
-    await this.gone(socket)
+    await closedBack(socket, () => this.gone(socket))
   }
   async webSocketError(socket: WebSocket): Promise<void> {
     await this.gone(socket)

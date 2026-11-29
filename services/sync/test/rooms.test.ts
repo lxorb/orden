@@ -89,6 +89,13 @@ describe('a room', () => {
     expect(env.db.prepare('select deleted from notes where id = ?').get(noteId)).toEqual({ deleted: 1 })
     expect((await call(env, `/v1/notes/${noteId}`, { token })).json.content).toBe('# Together\nwritten after\n')
   })
+  test('closes back a device that closed, so its phone lets the socket go at once (lxorb/orden-issues#1508)', async () => {
+    const { room: made, state } = room(env)
+    const one = await arrive(made, state, { id: noteId, spaceId })
+    const closing = vi.spyOn(one.socket, 'close')
+    await made.webSocketClose(one.socket as unknown as WebSocket)
+    expect(closing.mock.calls).toEqual([[1000]])
+  })
   test('opens on the note as the store holds it', async () => {
     const { room: made, state } = room(env)
     const one = await arrive(made, state, { id: noteId, spaceId })

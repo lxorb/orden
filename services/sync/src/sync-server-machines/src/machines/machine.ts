@@ -1,5 +1,14 @@
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
-import { randomToken, note, askHub, SocketLock, stillSignedIn, steadyEnv, type Env } from '../../../sync-server/src/api'
+import {
+  randomToken,
+  note,
+  askHub,
+  closedBack,
+  SocketLock,
+  stillSignedIn,
+  steadyEnv,
+  type Env,
+} from '../../../sync-server/src/api'
 import { audit, type Detail, failureOf, type Step } from './audit'
 import { budgetLeft } from './budget'
 import { whyNotWake } from './gate'
@@ -356,7 +365,7 @@ export class Machine implements DurableObject {
     }
   }
   async webSocketClose(socket: WebSocket): Promise<void> {
-    await this.gone(socket)
+    await closedBack(socket, () => this.gone(socket))
   }
   async webSocketError(socket: WebSocket): Promise<void> {
     await this.gone(socket)

@@ -29,6 +29,7 @@ import {
   deviceIn,
   type Env,
   assetsNamedIn,
+  closedBack,
   fits,
   ITEM_HEADER,
   type Note,
@@ -592,13 +593,15 @@ export class NoteRoom implements DurableObject {
     if (answer) socket.send(answer)
   }
   async webSocketClose(socket: WebSocket) {
-    forget(this.awareness, announcedBy(socket), socket)
-    await this.woken()
-    await this.forgetSocket(socket)
-    if (this.ctx.getWebSockets().length <= 1) {
-      if (this.held) await this.unixed(this.held, socket)
-      await this.settle()
-    }
+    await closedBack(socket, async () => {
+      forget(this.awareness, announcedBy(socket), socket)
+      await this.woken()
+      await this.forgetSocket(socket)
+      if (this.ctx.getWebSockets().length <= 1) {
+        if (this.held) await this.unixed(this.held, socket)
+        await this.settle()
+      }
+    })
   }
   async webSocketError(socket: WebSocket) {
     forget(this.awareness, announcedBy(socket), socket)
