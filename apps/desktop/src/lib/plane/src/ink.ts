@@ -24,7 +24,7 @@ export const INK_STYLES: Record<InkTool, InkStyle> = {
     taper: 0,
     nib: null,
     grain: false,
-    size: 3,
+    size: 2,
   },
   fountain: {
     thinning: 0.75,

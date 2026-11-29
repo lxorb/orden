@@ -9,7 +9,7 @@ DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
 ACTUAL = '.cluster:visible button.actual'
 SCALE = "() => window.ordenApp.workspace.active?.camera?.scale ?? null"
-PEN = 3
+PEN = 2
 def reading(page: Page) -> str | None:
     found = page.locator(ACTUAL)
     return found.first.inner_text().strip() if found.count() else None

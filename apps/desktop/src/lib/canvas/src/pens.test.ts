@@ -228,7 +228,7 @@ describe('the dials', () => {
     expect(clampSize(0)).toBe(LEAST_WIDTH)
     expect(clampSize(1000)).toBe(MOST_WIDTH)
     expect(clampSize(4.44)).toBe(4.4)
-    expect(clampSize(Number.NaN)).toBe(3)
+    expect(clampSize(Number.NaN)).toBe(INK_STYLES.pen.size)
   })
   test('hold an eraser between what is aimable and what is a wipe', () => {
     expect(clampRub(1)).toBe(LEAST_RUB)
@@ -264,5 +264,19 @@ describe('which edge the bar springs to', () => {
   })
   test('falls back to the bottom for an edge nobody has heard of', () => {
     expect(readPens(JSON.stringify({ dock: 'sideways' })).dock).toBe('bottom')
+  })
+})
+describe('the pen a canvas or a page note starts with (#1738)', () => {
+  test('writes a fine line, about half a millimetre on A4 paper', () => {
+    expect(nibFor('pen').size).toBe(2)
+    expect(readPens(null).pens[0]).toMatchObject({ tool: 'pen', size: 2 })
+  })
+  test('is finer than the pencil and the highlighter it sits beside', () => {
+    const [pen, pencil, highlighter] = readPens(null).pens
+    expect(pen?.size).toBeLessThan(pencil?.size ?? 0)
+    expect(pen?.size).toBeLessThan(highlighter?.size ?? 0)
+  })
+  test('falls back to that width for a width that is no number', () => {
+    expect(clampSize(Number.NaN)).toBe(2)
   })
 })

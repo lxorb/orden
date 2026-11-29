@@ -36,7 +36,7 @@ export const MOST_RUB = 64
 export const RUB = 10
 export const STROKE_RUB = 2
 export function clampSize(value: number): number {
-  if (!Number.isFinite(value)) return 3
+  if (!Number.isFinite(value)) return INK_STYLES.pen.size
   return Math.min(MOST_WIDTH, Math.max(LEAST_WIDTH, Math.round(value * 10) / 10))
 }
 export function clampRub(value: number): number {
