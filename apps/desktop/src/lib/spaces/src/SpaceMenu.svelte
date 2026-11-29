@@ -11,12 +11,13 @@
   import { sharedWithYou } from '../../sharing/src/api'
   import { spendClick } from '../../ui-controls/src/api'
   import { trap } from '../../ui-controls/src/api'
+  import { withoutExtension } from '../../platform/src/api'
   import { type Space, workspace } from '../../workspace/src/api'
 
   const { close }: { close: () => void } = $props()
   function depthOf(path: string): number {
     const parts = path.split('/')
-    const name = parts.at(-1)?.replace(/\.[^.]+$/, '') ?? ''
+    const name = withoutExtension(parts.at(-1) ?? '')
     const heads = parts.length > 1 && (parts.at(-2) === name || /^_?index$/i.test(name))
     return parts.length - (heads ? 1 : 0)
   }

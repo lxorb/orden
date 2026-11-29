@@ -38,6 +38,7 @@ const ALLOWED = [
   /^#\s*(noqa|type:\s*ignore|pyright:|shellcheck\s|yaml-language-server:|fmt:\s*(off|on|skip)|-\*-\s*coding)/,
   /^#\s+on (amd64|arm64): sha256\/[0-9a-f]{64}$/,
   /^# (Maintainer|Contributor):/,
+  /^\/\/ swift-tools-version:\d/,
 ]
 function walk(dir: string, found: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

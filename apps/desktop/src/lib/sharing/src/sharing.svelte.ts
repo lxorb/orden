@@ -26,6 +26,7 @@ import {
   shownName,
   spaceHolding,
   within,
+  withoutExtension,
 } from '../../platform/src/api'
 import { type Origin, originOf, trustsHtml } from './trust'
 import type { NoteDoc } from '../../documents/src/api'
@@ -684,10 +685,10 @@ class SharedWithYou {
   }
   async follow(fromId: string, target: string, keep?: Keep) {
     const item = this.rootOf(fromId)
-    const wanted = target.split('#')[0]?.split('|')[0]?.trim().toLowerCase().replace(/\.md$/, '') ?? ''
+    const wanted = withoutExtension(target.split('#')[0]?.split('|')[0]?.trim().toLowerCase() ?? '')
     const tree = item ? this.trees[item.id] : undefined
     const note = tree?.notes.find(
-      (one) => one.title.toLowerCase() === wanted || one.path.toLowerCase().replace(/\.md$/, '') === wanted,
+      (one) => one.title.toLowerCase() === wanted || withoutExtension(one.path.toLowerCase()) === wanted,
     )
     if (!item || !note) {
       const file = target.split('#')[0]?.split('|')[0]?.trim() ?? ''
