@@ -55,7 +55,8 @@
     views,
   } from '../../panes/src/api'
   import { TAB_KINDS } from '../../tab-kinds/src/api'
-  import { isDesktop } from '../../platform/src/api'
+  import { isDesktop, isRemote } from '../../platform/src/api'
+  import { sharedWithYou } from '../../sharing/src/api'
   import Editor from './Editor.svelte'
   import Shown from './Shown.svelte'
   import { Handoff, Parked } from './editor-states'
@@ -274,6 +275,7 @@
     }
   }
   function resolveImage(src: string, from: Tab, wikilink = false): string {
+    if (from.note.shared !== null && !isRemote(src)) return sharedWithYou.picture(from.note.shared, src) ?? src
     return notePicture(src, from.path, from.doc, wikilink)
   }
   function nameBlock(path: string, line: number, from: Tab): Promise<string | null> {

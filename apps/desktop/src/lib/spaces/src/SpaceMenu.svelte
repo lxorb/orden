@@ -129,7 +129,7 @@
               style:--depth={depthOf(note.path)}
               onclick={() => {
                 close()
-                void sharedWithYou.openBelow(item, note)
+                void sharedWithYou.openBelow(item, note, (name, bytes, mime) => workspace.keepFile(name, bytes, mime))
               }}
             >
               <span class="orden-badge is-quiet" aria-hidden="true">
@@ -138,6 +138,21 @@
               <span class="orden-row-label">{note.title}</span>
             </button>
           {/each}
+          {#if sharedWithYou.mayMake(item)}
+            <button
+              class="orden-row below"
+              role="menuitem"
+              onclick={() => {
+                close()
+                void sharedWithYou.makeNote(item)
+              }}
+            >
+              <span class="orden-badge is-quiet" aria-hidden="true">
+                <svg viewBox="0 0 13 13"><path d="M6.5 2v9M2 6.5h9" /></svg>
+              </span>
+              <span class="orden-row-label">New note</span>
+            </button>
+          {/if}
         {/each}
       </div>
     {/each}

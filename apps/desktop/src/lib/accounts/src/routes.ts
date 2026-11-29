@@ -523,6 +523,20 @@ export const routes = {
   shared: (token: string) => request<{ shared: SharedItem[] }>('/v1/shared', { token }),
   sharedTree: (token: string, noteId: string) =>
     request<SharedTree>(`/v1/shared/${encodeURIComponent(noteId)}/tree`, { token }),
+  sharedFile: async (token: string, noteId: string, src: string): Promise<Uint8Array<ArrayBuffer>> => {
+    const response = await fetch(
+      `${BASE}/v1/shared/${encodeURIComponent(noteId)}/file?src=${encodeURIComponent(src)}`,
+      { headers: { authorization: `Bearer ${token}` } },
+    )
+    if (!response.ok) throw new ApiError(response.status, 'no such file')
+    return new Uint8Array(await response.arrayBuffer())
+  },
+  makeShared: (token: string, noteId: string, path: string, content: string) =>
+    request<{ note: RemoteNote; path: string }>(`/v1/shared/${encodeURIComponent(noteId)}/notes`, {
+      token,
+      body: { path, content },
+      device: true,
+    }),
   leaveShared: (token: string, noteId: string) =>
     request<{ ok: true }>(`/v1/shared/${encodeURIComponent(noteId)}`, {
       method: 'DELETE',

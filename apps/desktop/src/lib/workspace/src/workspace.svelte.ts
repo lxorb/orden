@@ -3126,10 +3126,15 @@ class Workspace {
     }
     return touched
   }
+  async keepFile(name: string, bytes: Uint8Array<ArrayBuffer>, mime: string): Promise<void> {
+    const dot = name.lastIndexOf('.')
+    const { deliver } = await import('../../files-out/src/api')
+    await deliver(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'bin', 'File', { bytes, mime })
+  }
   async followLink(jump: NoteJump, ask: LinkAsk = 'plain', from?: string | null) {
     const sharedFrom = from === undefined ? (this.active?.note.shared ?? null) : null
     if (sharedFrom !== null) {
-      await sharedWithYou.follow(sharedFrom, jump.target)
+      await sharedWithYou.follow(sharedFrom, jump.target, (name, bytes, mime) => this.keepFile(name, bytes, mime))
       return
     }
     const source = from === undefined ? (this.active?.path ?? null) : from

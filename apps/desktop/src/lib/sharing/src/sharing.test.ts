@@ -40,6 +40,8 @@ interface World {
   shared: SharedItem[]
   words: Record<string, string>
   trees: Record<string, SharedTree>
+  files: Record<string, string>
+  delivered: string[]
   followers: ((op: FileOp) => unknown)[]
   opened: { id: string; name: string; path: string; text: string }[]
   closed: string[]
@@ -66,6 +68,8 @@ const world = vi.hoisted((): World => ({
   shared: [],
   words: {},
   trees: {},
+  files: {},
+  delivered: [],
   followers: [],
   opened: [],
   closed: [],
@@ -124,6 +128,21 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       sharedTree: (_token: string, id: string) => {
         const tree = world.trees[id]
         return tree ? Promise.resolve(tree) : Promise.reject(new original.ApiError(404, 'no such note'))
+      },
+      sharedFile: (_token: string, id: string, src: string) => {
+        world.asked.push(`file ${src} from ${id}`)
+        const held = world.files[`${id} ${src}`]
+        return held === undefined
+          ? Promise.reject(new original.ApiError(404, 'no such file'))
+          : Promise.resolve(new TextEncoder().encode(held))
+      },
+      makeShared: (_token: string, id: string, path: string) => {
+        world.asked.push(`make ${path} in ${id}`)
+        if (world.refuse) return Promise.reject(new original.ApiError(world.refuseStatus, world.refuse))
+        const tree = world.trees[id]
+        const made = { id: `new-${path}`, path, title: path.replace(/\.md$/, ''), kind: 'note', updatedAt: 2 }
+        if (tree) world.trees[id] = { ...tree, notes: [...tree.notes, made] }
+        return Promise.resolve({ note: { id: made.id }, path })
       },
       readNote: (_token: string, id: string) => {
         world.asked.push(`words of ${id}`)
@@ -264,6 +283,8 @@ beforeEach(() => {
   world.notes = {}
   world.shared = []
   world.words = {}
+  world.files = {}
+  world.delivered = []
   world.opened = []
   world.closed = []
   world.showing = []
@@ -1434,5 +1455,106 @@ describe('a shared note with subnotes', () => {
     await sharedWithYou.follow('s1', 'Trip/../Other')
     expect(world.opened).toHaveLength(opened)
     expect(world.asked).toEqual([])
+  })
+  const deep = () =>
+    tree('r', [
+      ['r', 'Trip.md'],
+      ['s1', 'Days.md'],
+      ['s2', 'Food/Food.md'],
+      ['s3', 'Food/Lunch.md'],
+      ['s4', 'Plain/Note.md'],
+    ])
+  test('a subnote names the way down from the root, and each note on it opens', async () => {
+    world.shared = [sharedFile('r', 'Trip/Trip.md', 'Ada')]
+    world.trees = { r: deep() }
+    world.words = { r: '# Trip', s2: '# Food' }
+    await sharedWithYou.load()
+    await vi.waitFor(() => expect(sharedWithYou.trees.r).toBeDefined())
+    expect(sharedWithYou.crumbs('r')).toEqual([])
+    expect(sharedWithYou.crumbs('s1')).toEqual([
+      { name: 'Trip', id: 'r' },
+      { name: 'Days', id: null },
+    ])
+    expect(sharedWithYou.crumbs('s2')).toEqual([
+      { name: 'Trip', id: 'r' },
+      { name: 'Food', id: null },
+    ])
+    expect(sharedWithYou.crumbs('s3')).toEqual([
+      { name: 'Trip', id: 'r' },
+      { name: 'Food', id: 's2' },
+      { name: 'Lunch', id: null },
+    ])
+    expect(sharedWithYou.crumbs('s4')).toEqual([
+      { name: 'Trip', id: 'r' },
+      { name: 'Plain', id: null },
+      { name: 'Note', id: null },
+    ])
+    expect(sharedWithYou.crumbs('elsewhere')).toEqual([])
+    await sharedWithYou.openIn('s2')
+    expect(world.opened.at(-1)).toMatchObject({ id: 's2' })
+    await sharedWithYou.openIn('r')
+    expect(world.opened.at(-1)).toMatchObject({ id: 'r' })
+  })
+  test('a new note goes into a folder shared to write, and nowhere else', async () => {
+    world.shared = [
+      sharedFile('r', 'Trip/Trip.md', 'Ada', 'read'),
+      sharedFile('w', 'Work/Work.md', 'Ada', 'write'),
+      sharedFile('one', 'Alone.md', 'Ada', 'write'),
+    ]
+    world.trees = {
+      w: tree('w', [
+        ['w', 'Work.md'],
+        ['u', 'Untitled.md'],
+      ]),
+    }
+    await sharedWithYou.load()
+    await vi.waitFor(() => expect(sharedWithYou.trees.w).toBeDefined())
+    const [read, write, alone] = world.shared as [SharedItem, SharedItem, SharedItem]
+    expect([read, write, alone].map((one) => sharedWithYou.mayMake(one))).toEqual([false, true, false])
+    world.asked = []
+    await sharedWithYou.makeNote(read)
+    await sharedWithYou.makeNote(alone)
+    expect(world.asked).toEqual([])
+    await sharedWithYou.makeNote(write)
+    expect(world.asked).toContain('make Untitled 2.md in w')
+    expect(world.opened.at(-1)).toMatchObject({ id: 'new-Untitled 2.md', name: 'Untitled 2', text: '' })
+    expect(sharedWithYou.below(write).map((one) => one.path)).toContain('Untitled 2.md')
+  })
+  test('a file in the tree is handed out, and one the server refuses says No access', async () => {
+    const keep = (name: string, bytes: Uint8Array, mime: string) => {
+      world.delivered.push(`${name} ${mime} ${new TextDecoder().decode(bytes)}`)
+      return Promise.resolve()
+    }
+    world.shared = [sharedFile('r', 'Trip/Trip.md', 'Ada', 'read')]
+    world.trees = {
+      r: {
+        ...deep(),
+        notes: [...deep().notes, { id: 'f1', path: 'Food/menu.pdf', title: 'menu.pdf', kind: 'file', updatedAt: 1 }],
+      },
+    }
+    world.files = { 'r Food/menu.pdf': 'menu', 's1 ../assets/0123456789abcdef.pdf': 'kept' }
+    await sharedWithYou.load()
+    await vi.waitFor(() => expect(sharedWithYou.trees.r).toBeDefined())
+    const opened = world.opened.length
+    await sharedWithYou.openBelow(world.shared[0]!, sharedWithYou.below(world.shared[0]!).at(-1)!, keep)
+    await sharedWithYou.follow('s1', '../assets/0123456789abcdef.pdf#page=2', keep)
+    await sharedWithYou.follow('s1', '../../Secret/plan.pdf', keep)
+    expect(world.delivered).toEqual(['menu.pdf application/pdf menu', '0123456789abcdef.pdf application/pdf kept'])
+    expect(world.opened).toHaveLength(opened)
+    expect(world.asked).toContain('file ../../Secret/plan.pdf from s1')
+  })
+  test('a picture in a shared note is read from the server once, then shown', async () => {
+    const made = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:picture')
+    world.files = { 's1 ../assets/cat.png': 'png' }
+    expect(sharedWithYou.picture('s1', '../assets/cat.png')).toBeNull()
+    await vi.waitFor(() => expect(sharedWithYou.picture('s1', '../assets/cat.png')).toBe('blob:picture'))
+    expect(sharedWithYou.picture('s1', '../assets/dog.png')).toBeNull()
+    await Promise.resolve()
+    expect(sharedWithYou.picture('s1', '../assets/dog.png')).toBeNull()
+    expect(world.asked.filter((one) => one.startsWith('file '))).toEqual([
+      'file ../assets/cat.png from s1',
+      'file ../assets/dog.png from s1',
+    ])
+    made.mockRestore()
   })
 })

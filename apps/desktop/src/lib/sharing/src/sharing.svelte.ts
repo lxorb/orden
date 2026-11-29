@@ -21,6 +21,7 @@ import {
   joinPath,
   keepJson,
   nameOf,
+  picturesMoved,
   Shared,
   shownName,
   spaceHolding,
@@ -541,6 +542,30 @@ export async function shareThisFile(path: string) {
   shareAsk.path = path
 }
 const ASK_EVERY = 15_000
+const TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+}
+const endOf = (name: string) => /\.([^./]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
+const typeOf = (name: string) => TYPES[endOf(name)] ?? 'application/octet-stream'
+const NOTE_END = /\.(md|markdown|mdown|mkd|canvas|pages|base|chat)$/i
+const headsAt = (path: string, folder: string) => {
+  if (!path.startsWith(`${folder}/`)) return false
+  const name = path.slice(folder.length + 1)
+  const last = folder.slice(folder.lastIndexOf('/') + 1)
+  return /^_?index\.md$/i.test(name) || (/\.md$/i.test(name) && name.slice(0, -3) === last)
+}
+type Keep = (name: string, bytes: Uint8Array<ArrayBuffer>, mime: string) => Promise<unknown>
+interface SharedCrumb {
+  name: string
+  id: string | null
+}
 class SharedWithYou {
   items = $state<SharedItem[]>([])
   trees = $state<Record<string, SharedTree>>({})
@@ -553,6 +578,73 @@ class SharedWithYou {
   }
   below(item: SharedItem): SharedTreeNote[] {
     return (this.trees[item.id]?.notes ?? []).filter((one) => one.id !== item.id)
+  }
+  crumbs(id: string): SharedCrumb[] {
+    const item = this.rootOf(id)
+    const tree = item ? this.trees[item.id] : undefined
+    const note = tree?.notes.find((one) => one.id === id)
+    if (!item || !tree || !note || note.id === item.id) return []
+    const out: SharedCrumb[] = [{ name: item.name, id: item.id }]
+    const parts = note.path.split('/')
+    for (let at = 1; at < parts.length; at++) {
+      const folder = parts.slice(0, at).join('/')
+      const head = tree.notes.find((one) => one.kind !== 'file' && headsAt(one.path, folder))
+      if (head?.id === note.id) break
+      out.push({ name: head?.title ?? parts[at - 1] ?? folder, id: head?.id ?? null })
+    }
+    return [...out, { name: note.title, id: null }]
+  }
+  async openIn(id: string) {
+    const item = this.rootOf(id)
+    const note = item ? this.trees[item.id]?.notes.find((one) => one.id === id) : undefined
+    if (item?.id === id) await this.open(item)
+    else if (item && note) await this.openBelow(item, note)
+  }
+  mayMake(item: SharedItem): boolean {
+    const folder = item.path.slice(0, item.path.lastIndexOf('/'))
+    return item.role === 'write' && !!folder && headsAt(item.path, folder)
+  }
+  async makeNote(item: SharedItem) {
+    const token = account.token
+    if (!token || !this.mayMake(item)) return
+    const taken = new Set((this.trees[item.id]?.notes ?? []).map((one) => one.path.toLowerCase()))
+    let name = 'Untitled'
+    for (let count = 2; taken.has(`${name.toLowerCase()}.md`); count++) name = `Untitled ${String(count)}`
+    try {
+      const made = await api.makeShared(token, item.id, `${name}.md`, '')
+      const tree = await api.sharedTree(token, item.id).catch(() => null)
+      if (tree) this.trees = { ...this.trees, [item.id]: tree }
+      workspaceView().openShared({ ...item, id: made.note.id, path: made.path, name }, '')
+    } catch (error) {
+      sayNotice(message(error, 'That note could not be made.'))
+    }
+  }
+  private pictures = new Map<string, string | null>()
+  picture(fromId: string, src: string): string | null {
+    const key = `${fromId}\n${src}`
+    const held = this.pictures.get(key)
+    if (held !== undefined) return held
+    this.pictures.set(key, null)
+    const token = account.token
+    if (token) {
+      void api
+        .sharedFile(token, fromId, src)
+        .then((bytes) => {
+          this.pictures.set(key, URL.createObjectURL(new Blob([bytes], { type: typeOf(src) })))
+          picturesMoved()
+        })
+        .catch(() => undefined)
+    }
+    return null
+  }
+  async handOut(fromId: string, src: string, keep: Keep): Promise<boolean> {
+    const token = account.token
+    if (!token) return false
+    const bytes = await api.sharedFile(token, fromId, src).catch(() => null)
+    if (!bytes) return false
+    const name = nameOf(src) || 'file'
+    await keep(name, bytes, typeOf(name))
+    return true
   }
   private async lookTrees(items: readonly SharedItem[], token: string) {
     const found = await Promise.all(
@@ -568,9 +660,13 @@ class SharedWithYou {
     for (const [id, tree] of found) if (tree) trees[id] = tree
     this.trees = trees
   }
-  async openBelow(item: SharedItem, note: SharedTreeNote) {
+  async openBelow(item: SharedItem, note: SharedTreeNote, keep?: Keep) {
     const token = account.token
     if (!token || this.opening) return
+    if (note.kind === 'file') {
+      if (keep && !(await this.handOut(item.id, note.path, keep))) sayNotice('No access')
+      return
+    }
     const shown = { ...item, id: note.id, path: note.path, name: note.title }
     if (workspaceView().showingShared(note.id)) {
       workspaceView().openShared(shown, '')
@@ -586,7 +682,7 @@ class SharedWithYou {
       this.opening = null
     }
   }
-  async follow(fromId: string, target: string) {
+  async follow(fromId: string, target: string, keep?: Keep) {
     const item = this.rootOf(fromId)
     const wanted = target.split('#')[0]?.split('|')[0]?.trim().toLowerCase().replace(/\.md$/, '') ?? ''
     const tree = item ? this.trees[item.id] : undefined
@@ -594,11 +690,13 @@ class SharedWithYou {
       (one) => one.title.toLowerCase() === wanted || one.path.toLowerCase().replace(/\.md$/, '') === wanted,
     )
     if (!item || !note) {
+      const file = target.split('#')[0]?.split('|')[0]?.trim() ?? ''
+      if (item && keep && !NOTE_END.test(file) && endOf(file) && (await this.handOut(fromId, file, keep))) return
       sayNotice('No access')
       return
     }
     if (note.id === item.id) await this.open(item)
-    else await this.openBelow(item, note)
+    else await this.openBelow(item, note, keep)
   }
   private asking: ReturnType<typeof setInterval> | undefined
   private listed = 0
@@ -644,6 +742,8 @@ class SharedWithYou {
     this.listed += 1
     this.items = []
     this.trees = {}
+    for (const url of this.pictures.values()) if (url) URL.revokeObjectURL(url)
+    this.pictures.clear()
   }
   private keepAsking() {
     if (this.asking) return

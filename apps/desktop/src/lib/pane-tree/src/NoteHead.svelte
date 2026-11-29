@@ -7,12 +7,14 @@
   import { faultSaid, nameFault, nameOf, shownName } from '../../platform/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { readIcon } from '../../ui-kit/src/api'
+  import { sharedWithYou } from '../../sharing/src/api'
   import { titleOf, workspace } from '../../workspace/src/api'
 
   const { tab, view }: { tab: Tab; view: EditorView } = $props()
   const path = $derived(tab.note.path)
   const title = $derived(path === null ? (tab.note.name === UNTITLED ? '' : shownName(tab.note.name)) : titleOf(path))
   const editable = $derived(pageLock.editable(tab.note))
+  const crumbs = $derived(tab.note.shared === null ? [] : sharedWithYou.crumbs(tab.note.shared))
   const icon = $derived(path === null ? null : readIcon(chosenIcon(path)))
   const tint = $derived(path === null ? null : chosenTint(path))
   let field = $state<HTMLElement>()
@@ -78,6 +80,19 @@
 </script>
 
 <div class="head">
+  {#if crumbs.length}
+    <nav class="crumbs" aria-label="Path">
+      {#each crumbs as crumb, index (index)}
+        {#if index > 0}<span class="step" aria-hidden="true">›</span>{/if}
+        {#if crumb.id === null}
+          <span class="crumb" class:is-here={index === crumbs.length - 1}>{crumb.name}</span>
+        {:else}
+          {@const id = crumb.id}
+          <button type="button" class="crumb" onclick={() => void sharedWithYou.openIn(id)}>{crumb.name}</button>
+        {/if}
+      {/each}
+    </nav>
+  {/if}
   {#if path !== null && (icon !== null || editable)}
     <button
       type="button"
@@ -122,6 +137,43 @@
   .head {
     padding: 0 0 var(--space-3);
     cursor: auto;
+  }
+  .crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 0 0 var(--space-2) calc(-1 * var(--space-2));
+    font-family: var(--font-ui);
+  }
+  .crumb {
+    max-width: 16rem;
+    padding: var(--space-1) var(--space-2);
+    overflow: hidden;
+    border: none;
+    border-radius: var(--radius-row);
+    background: none;
+    color: var(--muted-strong);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    unicode-bidi: isolate;
+  }
+  @media (hover: hover) {
+    button.crumb:hover {
+      background: var(--surface-hover);
+      color: var(--text-strong);
+    }
+  }
+  button.crumb:active {
+    background: var(--surface-press);
+  }
+  .crumb.is-here {
+    color: var(--text-strong);
+    font-weight: var(--weight-strong);
+  }
+  .step {
+    color: var(--faint);
   }
   .icon {
     display: flex;
