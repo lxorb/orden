@@ -988,18 +988,10 @@ def drive_turning(browser) -> None:
         three_cards(page)
         box = plane(page)
         middle = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.evaluate("() => window.ordenApp.modes.setCanvasTurns(false)")
-        two_fingers(cdp, middle, 40)
-        page.wait_for_timeout(300)
-        if abs(page.evaluate(turn)) > 1e-6:
-            fail(f"two fingers turned the canvas with the setting off ({page.evaluate(turn)})")
-        else:
-            say("with the setting off, two fingers turned do not turn the canvas")
-        page.evaluate("() => window.ordenApp.modes.setCanvasTurns(true)")
         two_fingers(cdp, middle, 40)
         page.wait_for_timeout(400)
         got = page.evaluate(turn)
-        say(f"with the setting on, the canvas turned by {math_degrees(got):.1f} degrees")
+        say(f"two fingers turned the canvas by {math_degrees(got):.1f} degrees")
         if not 0.4 < got < 0.75:
             fail(f"two fingers turned forty degrees turned the canvas by {got} radians")
         shot(page, "canvas-turned")
@@ -1075,7 +1067,6 @@ def drive_turning(browser) -> None:
         else:
             say("Ctrl+Alt+R stands the canvas upright")
         shot(page, "canvas-upright-again")
-        page.evaluate("() => window.ordenApp.modes.setCanvasTurns(false)")
     finally:
         context.close()
 def math_degrees(radians: float) -> float:

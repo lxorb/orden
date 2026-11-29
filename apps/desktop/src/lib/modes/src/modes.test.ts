@@ -119,8 +119,6 @@ test.each([
   ['punctuation', false, () => modes.togglePunctuation(), true],
   ['vim', false, () => modes.toggleVim(), true],
   ['quietMarks', false, () => modes.toggleQuietMarks(), true],
-  ['canvasTurns', true, () => modes.setCanvasTurns(false), false],
-  ['canvasTurnSnaps', true, () => modes.setCanvasTurnSnaps(false), false],
   ['conflicts', 'both', () => modes.setConflicts('newest'), 'newest'],
 ] as const)('%s starts as %j and keeps a change across a restart', async (key, start, change, to) => {
   expect(modes[key]).toBe(start)
@@ -278,13 +276,17 @@ describe('modal editing', () => {
     expect(Object.values(VIM_WORDS)).toEqual(['NORMAL', 'INSERT', 'VISUAL', 'REPLACE'])
   })
 })
-describe('turning a canvas with two fingers (#351)', () => {
-  test('takes no off from an older build, which wrote it down for everybody', async () => {
-    localStorage.setItem('orden:modes', JSON.stringify({ canvasTurns: false, vim: true }))
+describe('turning a canvas with two fingers and its snap to right angles', () => {
+  test('are no settings any more: what older builds wrote down is dropped quietly (lxorb/orden-issues#1861)', async () => {
+    localStorage.setItem(
+      'orden:modes',
+      JSON.stringify({ canvasTurns: false, turnsCanvas: false, canvasTurnSnaps: false, vim: true }),
+    )
     const back = await restarted()
-    expect(back.canvasTurns).toBe(true)
     expect(back.vim).toBe(true)
-    expect(localStorage.getItem('orden:modes')).not.toContain('"canvasTurns"')
+    expect('canvasTurns' in back).toBe(false)
+    expect('canvasTurnSnaps' in back).toBe(false)
+    expect(localStorage.getItem('orden:modes')).not.toMatch(/canvasTurns|turnsCanvas|canvasTurnSnaps/)
   })
 })
 describe('the tasks with no start date in Today', () => {
@@ -488,7 +490,7 @@ describe('taking over what the account holds', () => {
   })
   test.each([
     [{ quietMarks: true }, 'quietMarks', true],
-    [{ canvasTurns: true }, 'canvasTurns', true],
+    [{ canvasTurns: false, canvasTurnSnaps: false, quietMarks: true }, 'quietMarks', true],
     [{ conflicts: 'newest' }, 'conflicts', 'newest'],
     [{ conflicts: 'vault' }, 'conflicts', 'both'],
     [{ undatedInToday: false, quietMarks: true }, 'quietMarks', true],
@@ -909,9 +911,9 @@ describe('another account in the same window (#2344)', () => {
     await signedIn('bob')
     expect(modes.hardBreaks).toBe(false)
     expect(modes.quietMarks).toBe(false)
-    modes.setCanvasTurns(false)
+    modes.setRemindBefore(15)
     await modes.adopt('bob')
-    expect(server.bob).toMatchObject({ canvasTurns: false })
+    expect(server.bob).toMatchObject({ remindBefore: 15 })
     line.offline = true
     await signedIn('alice')
     expect(modes.hardBreaks).toBe(true)

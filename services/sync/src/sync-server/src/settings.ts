@@ -47,8 +47,6 @@ const KNOWN: Record<string, Check> = {
   keepVersions: oneOf('keepVersions', KEEP_DAYS),
   conflicts: wordOf('conflicts', CONFLICT_RULES),
   remindBefore: oneOf('remindBefore', REMIND_BEFORE),
-  canvasTurns: switched('canvasTurns'),
-  canvasTurnSnaps: switched('canvasTurnSnaps'),
   highlightTone: (value) =>
     value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0)
       ? null
@@ -86,6 +84,8 @@ const RETIRED: ReadonlySet<string> = new Set([
   'glassesEffort',
   'ligatures',
   'silent',
+  'canvasTurns',
+  'canvasTurnSnaps',
 ])
 const SECRET_KEYS = new Set(['apiKey', 'headers', 'key', 'token', 'password'])
 function holdsSecret(value: unknown): boolean {

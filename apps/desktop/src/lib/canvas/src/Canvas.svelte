@@ -90,7 +90,6 @@
   import { trustsHtmlIn, pastesMarkup } from '../../sharing/src/api'
   import { loadUnlocking, pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { modes } from '../../modes/src/api'
   import type { Tab } from '../../documents/src/api'
   import { RightPan } from './right-pan'
   import { freeScroll, holdFreeScroll } from './free-scroll'
@@ -146,10 +145,6 @@
     askedFind++
   }
   function twist(x: number, y: number, by: number) {
-    if (!modes.canvasTurnSnaps) {
-      store.camera = turned(camera, width, height, x, y, by)
-      return
-    }
     if (turn !== twistedTo) twisted = unsnapped(turn)
     twisted = settledTurn(twisted + by)
     store.camera = turned(camera, width, height, x, y, snapped(twisted) - turn)
@@ -515,7 +510,6 @@
         store.camera = zoomed(camera, width, height, at.clientX - rect.left, at.clientY - rect.top, by)
       },
       (at, by) => {
-        if (!modes.canvasTurns) return
         const rect = element.getBoundingClientRect()
         twist(at.clientX - rect.left, at.clientY - rect.top, by)
       },
@@ -613,7 +607,6 @@
       editing: store.editing,
       scale: camera.scale,
       turn,
-      turns: modes.canvasTurns,
       inkBox: box,
       pen: { ...tools.ink, size: drawnWidth(tools.ink.size, camera.scale) },
       eraser: pens.eraser,

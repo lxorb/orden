@@ -139,21 +139,6 @@ describe('the spaces an account put away', () => {
     expect((await patch({ archivedSpaces: Array.from({ length: 101 }, (_, at) => `s${at}`) })).status).toBe(400)
   })
 })
-describe('turning a canvas with two fingers, on an account (#351)', () => {
-  test('is on or off', async () => {
-    expect((await patch({ canvasTurns: true })).json.settings.canvasTurns).toBe(true)
-    expect((await patch({ canvasTurns: false })).json.settings.canvasTurns).toBe(false)
-  })
-  test('is nothing else', async () => {
-    const refused = await patch({ canvasTurns: 'yes' })
-    expect(refused.status).toBe(400)
-    expect(refused.json.error).toBe('canvasTurns must be true or false')
-  })
-  test('and its snap to right angles is on or off (#487)', async () => {
-    expect((await patch({ canvasTurnSnaps: false })).json.settings.canvasTurnSnaps).toBe(false)
-    expect((await patch({ canvasTurnSnaps: 'no' })).status).toBe(400)
-  })
-})
 describe('modal editing on an account', () => {
   test('is on or off', async () => {
     expect((await patch({ vim: true })).json.settings.vim).toBe(true)
@@ -452,6 +437,8 @@ describe('a setting the app no longer has', () => {
     undatedInToday: false,
     ligatures: 'code',
     silent: true,
+    canvasTurns: false,
+    canvasTurnSnaps: true,
   }
   test('is taken from an older build and kept nowhere', async () => {
     for (const [name, value] of Object.entries(RETIRED)) {

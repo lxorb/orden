@@ -104,29 +104,6 @@ export function editorPane(view: EditorView | undefined): Pane {
         ],
       },
       {
-        title: 'Canvas',
-        fields: [
-          {
-            kind: 'switch',
-            key: 'editor.canvasRotation',
-            label: 'Rotate a canvas with two fingers',
-            words: ['canvas', 'rotate', 'turn', 'two fingers', 'pinch', 'concepts', 'trackpad'],
-            initial: DEFAULTS.canvasTurns,
-            get: () => modes.canvasTurns,
-            set: (on) => modes.setCanvasTurns(on),
-          },
-          {
-            kind: 'switch',
-            key: 'editor.canvasRotationSnaps',
-            label: 'Snap the rotation to right angles',
-            words: ['canvas', 'rotate', 'turn', 'snap', 'upright', 'right angle', 'straight'],
-            initial: DEFAULTS.canvasTurnSnaps,
-            get: () => modes.canvasTurnSnaps,
-            set: (on) => modes.setCanvasTurnSnaps(on),
-          },
-        ],
-      },
-      {
         title: 'Page notes',
         fields: [
           {
