@@ -219,6 +219,13 @@ describe('a picture must be let through', () => {
     expect(await sees(elsewhere, tokens.member)).toBe(true)
     expect(await sees(elsewhere, tokens.writer)).toBe(true)
   })
+  test('to the owner, when a recipient on an older app writes its own picture into the note it holds', async () => {
+    const theirs = await picture(tokens.friend)
+    expect(await sees(theirs, owner)).toBe(false)
+    await write(tokens.friend, noteId, `# Trip\n\n${shows(shown)}${shows(theirs)}`)
+    expect(await sees(theirs, owner)).toBe(true)
+    expect(await sees(theirs, tokens.member)).toBe(true)
+  })
   test('to an app token of someone who may see it', async () => {
     expect(await sees(shown, await connector(tokens.member))).toBe(true)
   })
@@ -256,6 +263,25 @@ describe('a picture an older app put up without naming a space', () => {
     await rooms.settle()
     expect(await sees(old, member)).toBe(false)
     expect(await sees(old, writer)).toBe(false)
+  })
+  test('must be refused when somebody else names the uploader in the room’s own headers', async () => {
+    const old = await picture(owner)
+    const uploader = (env.db.prepare('select user_id from spaces where id = ?').get(shared) as { user_id: string })
+      .user_id
+    const forged = { 'x-orden-pusher': uploader, 'x-orden-who': uploader, 'x-orden-item': 'no' }
+    const id = await note('Forged.md', '# Forged\n', shared, writer)
+    const read = await call(env, `/v1/notes/${id}`, { token: writer })
+    const put = await call(env, `/v1/notes/${id}`, {
+      method: 'PUT',
+      token: writer,
+      headers: forged,
+      body: { content: `# Forged\n\n${shows(old)}`, baseVersion: read.json.note.version },
+    })
+    expect(put.status, put.text).toBe(200)
+    await rooms.settle()
+    expect(await sees(old, member)).toBe(false)
+    expect(await sees(old, writer)).toBe(false)
+    expect(env.db.prepare('select count(*) as n from space_blobs where hash = ?').get(old)).toEqual({ n: 0 })
   })
   test('must be refused when somebody else makes a note there with its hash', async () => {
     const old = await picture(owner)
