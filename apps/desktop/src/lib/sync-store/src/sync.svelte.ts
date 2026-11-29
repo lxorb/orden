@@ -96,6 +96,7 @@ class Sync {
   }
   version = $state<1 | 2>(1)
   private v2: Runner | null = null
+  private engineUp = $state(false)
   private local: Runner | null = null
   get engine(): Runner | null {
     return this.v2
@@ -132,6 +133,7 @@ class Sync {
     if (!this.v2) return null
     const runner = this.v2
     this.v2 = null
+    this.engineUp = false
     this.unmirror?.()
     this.unmirror = null
     return runner.stop()
@@ -155,6 +157,7 @@ class Sync {
       }
       keep(VERSION, '2')
       this.v2 = runner
+      this.engineUp = true
       this.unmirror = $effect.root(() => {
         $effect(() => {
           const status = runner.status
@@ -376,6 +379,9 @@ class Sync {
   }
   get engineComing(): boolean {
     return this.version === 2 && !this.v2
+  }
+  get engineReady(): boolean {
+    return this.version !== 2 || this.engineUp
   }
   async pass(): Promise<boolean> {
     if (this.v2) return await this.v2.passNow()
@@ -712,7 +718,7 @@ function known(): Promise<void> {
 export const sync = new Sync()
 providePort('sync.store', {
   get engineReady() {
-    return !sync.engineComing
+    return sync.engineReady
   },
   get passing() {
     return sync.passing

@@ -55,7 +55,7 @@
     views,
   } from '../../panes/src/api'
   import { TAB_KINDS } from '../../tab-kinds/src/api'
-  import { isDesktop, isRemote } from '../../platform/src/api'
+  import { isDesktop, isRemote, log } from '../../platform/src/api'
   import { sharedWithYou } from '../../sharing/src/api'
   import Editor from './Editor.svelte'
   import Shown from './Shown.svelte'
@@ -159,6 +159,9 @@
   const view = $derived(
     stacking ? columnViews.get(pane.activeTabId ?? '') : shownKept === null ? undefined : keptViews.get(shownKept),
   )
+  function headFailed(error: unknown) {
+    log('error', `note head failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
+  }
   function takeColumn(id: string) {
     if (id === pane.activeTabId && workspace.panes.focusedId === pane.id) return
     workspace.focusPane(pane.id)
@@ -368,11 +371,13 @@
       {/snippet}
     </Door>
 
-    <Door open={headed && !stacking} load={() => noteHead()}>
-      {#snippet children(NoteHead)}
-        <NoteHead paneId={pane.id} path={tab?.path ?? ''} kind={tab?.kind ?? ''} />
-      {/snippet}
-    </Door>
+    <svelte:boundary onerror={headFailed}>
+      <Door open={headed && !stacking} load={() => noteHead()}>
+        {#snippet children(NoteHead)}
+          <NoteHead paneId={pane.id} path={tab?.path ?? ''} kind={tab?.kind ?? ''} />
+        {/snippet}
+      </Door>
+    </svelte:boundary>
 
     {#key tab?.id}
       <svelte:boundary failed={unreachable}>

@@ -5,7 +5,7 @@
   import { workspaceView } from '@orden/contracts'
   import { SHARED_MARK } from '../../ui-kit/src/api'
   import { pageLock } from '../../page-lock/src/api'
-  import { spaceHolding } from '../../platform/src/api'
+  import { log, spaceHolding } from '../../platform/src/api'
   import { isShared, isSharedItem, LOCK_MARK, shareAsk, syncedIds } from '../../sharing/src/api'
   import Icon from './Icon.svelte'
   import NoteMenu from './NoteMenu.svelte'
@@ -46,6 +46,9 @@
   }
   function outside(event: PointerEvent) {
     if (open !== null && box && !box.contains(event.target as Node)) open = null
+  }
+  function logged(error: unknown) {
+    log('error', `note head failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
   }
   function keyed(event: KeyboardEvent) {
     if (event.key === 'Escape' && open !== null) {
@@ -98,11 +101,22 @@
     </button>
   </div>
   {#if open === 'menu'}
-    <NoteMenu {paneId} {path} {kind} onclose={() => (open = null)} />
+    <svelte:boundary onerror={logged} {failed}>
+      <NoteMenu {paneId} {path} {kind} onclose={() => (open = null)} />
+    </svelte:boundary>
   {:else if open !== null}
-    <SharePopover {path} {kind} tab={open} ontab={pick} />
+    <svelte:boundary onerror={logged} {failed}>
+      <SharePopover {path} {kind} tab={open} ontab={pick} />
+    </svelte:boundary>
   {/if}
 </div>
+
+{#snippet failed(_error: unknown, retry: () => void)}
+  <div class="orden-layer broken" role="alert">
+    <span>This could not be shown</span>
+    <button class="orden-button" type="button" onclick={retry}>Try again</button>
+  </div>
+{/snippet}
 
 <style>
   .note-head {
@@ -139,6 +153,17 @@
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
+  }
+  .broken {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: 6px;
+    padding: var(--space-2) var(--space-3);
+    color: var(--text-strong);
+    font-family: var(--font-ui);
+    font-size: var(--text-row);
+    pointer-events: auto;
   }
   .chip {
     color: var(--muted);

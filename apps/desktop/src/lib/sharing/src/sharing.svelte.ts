@@ -1,3 +1,4 @@
+import { untrack } from 'svelte'
 import {
   api,
   ApiError,
@@ -329,7 +330,10 @@ class Share {
     if (!(await this.setLink('read', 'approval'))) return null
     return this.who?.link?.url ?? null
   }
-  private async about(space: WorkspaceSpace, item: { id: string; path: string } | null, open = true) {
+  private about(space: WorkspaceSpace, item: { id: string; path: string } | null, open = true): Promise<void> {
+    return untrack(() => this.reading(space, item, open))
+  }
+  private async reading(space: WorkspaceSpace, item: { id: string; path: string } | null, open: boolean) {
     const id = remoteIdFor(space.root)
     if (!id) return
     this.sheet += 1
@@ -443,7 +447,10 @@ class Share {
     if (done) await account.loadSpaces().catch(() => undefined)
     return done
   }
-  private async run(work: (asking: Asking) => Promise<Sharing>, about: string, goneIsDone = true): Promise<boolean> {
+  private run(work: (asking: Asking) => Promise<Sharing>, about: string, goneIsDone = true): Promise<boolean> {
+    return untrack(() => this.running(work, about, goneIsDone))
+  }
+  private async running(work: (asking: Asking) => Promise<Sharing>, about: string, goneIsDone: boolean) {
     const token = account.accountToken
     const id = this.spaceId
     if (!token || !id) return false
