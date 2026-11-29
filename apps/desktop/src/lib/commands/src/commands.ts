@@ -725,11 +725,6 @@ export function appCommands(view?: EditorView): Command[] {
       run: () => modes.toggleRightToLeft(view),
     },
     {
-      id: 'strict',
-      label: modes.strict ? 'Allow extended markdown' : 'Strict CommonMark only',
-      run: () => modes.toggleStrict(view),
-    },
-    {
       id: 'equation-numbers',
       label: modes.equationNumbers ? 'Stop numbering equations' : 'Number equations',
       run: () => modes.toggleEquationNumbers(view),

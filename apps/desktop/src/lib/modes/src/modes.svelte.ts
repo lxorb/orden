@@ -15,7 +15,6 @@ import {
   setSourceMode,
   setSpellcheck,
   setHighlightColour,
-  setStrictMode,
   setTypewriterMode,
   setVim,
   onVimMode,
@@ -66,6 +65,7 @@ const STALE = [
   'undatedToday',
   'undatedInToday',
   'silent',
+  'strict',
 ]
 const OWED_KEY = 'orden:modes-owed'
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2]
@@ -95,7 +95,6 @@ interface Saved {
   numbers: boolean
   lineNumbers: boolean
   rtl: boolean
-  strict: boolean
   equationNumbers: boolean
   zoom: number
   width: number
@@ -154,7 +153,6 @@ export const DEFAULTS = {
   numbers: false,
   lineNumbers: false,
   rtl: false,
-  strict: false,
   equationNumbers: false,
   zoom: 1,
   width: 48,
@@ -226,7 +224,6 @@ class Modes {
   numbers = $state(DEFAULTS.numbers)
   lineNumbers = $state(DEFAULTS.lineNumbers)
   rtl = $state(DEFAULTS.rtl)
-  strict = $state(DEFAULTS.strict)
   equationNumbers = $state(DEFAULTS.equationNumbers)
   zoom = $state(DEFAULTS.zoom)
   interfaceZoom = $state(1)
@@ -368,7 +365,6 @@ class Modes {
       numbers: this.numbers,
       lineNumbers: this.lineNumbers,
       rtl: this.rtl,
-      strict: this.strict,
       equationNumbers: this.equationNumbers,
       spellcheck: this.spellcheck,
       dictionary: this.dictionary,
@@ -608,7 +604,6 @@ class Modes {
       | 'lineNumbers'
       | 'spellcheck'
       | 'closeBrackets'
-      | 'strict'
       | 'equationNumbers'
       | 'rtl',
     set: (view: EditorView, on: boolean) => void,
@@ -620,9 +615,6 @@ class Modes {
   }
   toggleCloseBrackets(view?: EditorView) {
     this.flip('closeBrackets', setCloseBrackets, view)
-  }
-  toggleStrict(view?: EditorView) {
-    this.flip('strict', setStrictMode, view)
   }
   toggleEquationNumbers(view?: EditorView) {
     this.flip('equationNumbers', setEquationNumbers, view)
@@ -703,7 +695,6 @@ class Modes {
       numbers: this.numbers,
       lineNumbers: this.lineNumbers,
       rtl: this.rtl,
-      strict: this.strict,
       equationNumbers: this.equationNumbers,
       zoom: this.zoom,
       width: this.width,

@@ -2,14 +2,14 @@ import { Compartment, EditorState, type Extension, StateEffect, StateField } fro
 import { Decoration, type DecorationSet, Direction, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { language as currentLanguage, syntaxTree } from '@codemirror/language'
 import type { SyntaxNode } from '@lezer/common'
-import { commonmarkLanguage, markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { isExternal } from './external'
 import { fenceLanguage } from './languages'
 import { livePreview } from './live-preview'
 import { noReveal, quietMarks } from './live-preview/reveal'
 import { numberEquations } from './live-preview/blocks'
 import { numberHeadings } from './headings'
-import { ordenMarkdownExtensions, NoSetextHeadings } from './markdown/extensions'
+import { ordenMarkdownExtensions } from './markdown/extensions'
 import { enclosing } from './nodes'
 import { flushTableEdits } from './table/widget'
 import { smartPunctuation } from './typography'
@@ -32,41 +32,28 @@ const headingNumbers = new Compartment()
 const codeLineNumbers = new Compartment()
 const direction = new Compartment()
 const editorClass = (name: string): Extension => EditorView.editorAttributes.of({ class: name })
-const markdownFor = once((strict: boolean): Extension =>
-  markdown({
-    base: strict ? commonmarkLanguage : markdownLanguage,
+let markdownSupport: Extension | undefined
+const markdownLanguageSupport = (): Extension =>
+  (markdownSupport ??= markdown({
+    base: markdownLanguage,
     codeLanguages: fenceLanguage,
-    extensions: strict ? [NoSetextHeadings] : ordenMarkdownExtensions,
+    extensions: ordenMarkdownExtensions,
     addKeymap: false,
     pasteURLAsLink: false,
-  }),
-)
+  }))
 const PARSED_AT_MOST = 512 * 1024
 const NO_LANGUAGE: Extension = []
 export const tooLongToParse = (length: number): boolean => length > PARSED_AT_MOST
-const strictly = StateEffect.define<boolean>()
-const strictness = StateField.define<boolean>({
-  create: () => false,
-  update: (was, transaction) => {
-    for (const effect of transaction.effects) if (effect.is(strictly)) return effect.value
-    return was
-  },
-})
 const seen = StateField.define<boolean>({ create: () => false, update: () => true })
 const parseGuard = EditorState.transactionExtender.of((transaction) => {
   const was = transaction.startState
   const plain = tooLongToParse(transaction.newDoc.length)
   const crossed = plain !== tooLongToParse(was.doc.length)
-  const set = transaction.effects.some((effect) => effect.is(strictly))
-  if (!crossed && !set && was.field(seen, false) === true) return null
+  if (!crossed && was.field(seen, false) === true) return null
   return {
-    effects: language.reconfigure(plain ? NO_LANGUAGE : markdownFor(strictnessAfter(was, transaction.effects))),
+    effects: language.reconfigure(plain ? NO_LANGUAGE : markdownLanguageSupport()),
   }
 })
-function strictnessAfter(was: EditorState, effects: readonly StateEffect<unknown>[]): boolean {
-  for (const effect of effects) if (effect.is(strictly)) return effect.value
-  return was.field(strictness, false) ?? false
-}
 const dim = Decoration.line({ class: 'orden-dim' })
 const focusPlugin = ViewPlugin.fromClass(
   class {
@@ -115,8 +102,7 @@ const typewriterPlugin = EditorView.updateListener.of((update) => {
   view.scrollDOM.scrollTop += offset
 })
 export const modeExtensions = (length = 0, unwritable = false): Extension => [
-  language.of(tooLongToParse(length) ? NO_LANGUAGE : markdownFor(false)),
-  strictness,
+  language.of(tooLongToParse(length) ? NO_LANGUAGE : markdownLanguageSupport()),
   seen,
   parseGuard,
   preview.of(previewFor(false)),
@@ -239,7 +225,6 @@ export interface ModeSettings {
   numbers: boolean
   lineNumbers: boolean
   rtl: boolean
-  strict: boolean
   equationNumbers: boolean
   spellcheck: boolean
   dictionary?: string | undefined
@@ -249,8 +234,6 @@ export interface ModeSettings {
 export function modeEffects(settings: ModeSettings): StateEffect<unknown>[] {
   flushTableEdits()
   return [
-    strictly.of(settings.strict),
-    language.reconfigure(markdownFor(settings.strict)),
     preview.reconfigure(previewFor(settings.source)),
     readOnly.reconfigure(readOnlyFor(settings.readOnly && !settings.source)),
     focus.reconfigure(focusFor(settings.focus)),
@@ -266,12 +249,6 @@ export function modeEffects(settings: ModeSettings): StateEffect<unknown>[] {
     direction.reconfigure(directionFor(settings.rtl)),
     vimEffect(settings.vim),
   ]
-}
-export function setStrictMode(view: EditorView, on: boolean) {
-  flushTableEdits()
-  view.dispatch({
-    effects: [strictly.of(on), language.reconfigure(markdownFor(on))],
-  })
 }
 export const parsedFully = (state: EditorState): boolean => state.facet(currentLanguage) !== null
 export function setEquationNumbers(view: EditorView, on: boolean) {

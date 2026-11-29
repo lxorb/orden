@@ -36,7 +36,6 @@ const ASKS: Record<string, Category> = {
   numbers: 'settings',
   'line-numbers': 'settings',
   rtl: 'settings',
-  strict: 'settings',
   'equation-numbers': 'settings',
   wider: 'settings',
   narrower: 'settings',

@@ -960,3 +960,51 @@ describe('the widths a table keeps', () => {
     )
   })
 })
+test('a note written while Strict CommonMark was a setting renders every CommonMark block and span it has', () => {
+  const html = renderMarkdown(
+    [
+      '# Title',
+      '',
+      'Some *emphasis*, **strong**, `code`, a [link](https://a.test) and ![a picture](a.png).',
+      '',
+      '> A quote',
+      '',
+      '- one',
+      '- two',
+      '',
+      '1. first',
+      '2. second',
+      '',
+      '```js',
+      'let a = 1',
+      '```',
+      '',
+      '    indented code',
+      '',
+      'A hard  ',
+      'break and an \\*escape\\*.',
+      '',
+      '---',
+      '',
+      '## Two',
+    ].join('\n'),
+  )
+  for (const part of [
+    '>Title</h1>',
+    '<em>emphasis</em>',
+    '<strong>strong</strong>',
+    '<code>code</code>',
+    'href="https://a.test"',
+    'alt="a picture"',
+    '<blockquote>',
+    '<li>one</li>',
+    '<ol>',
+    'let a = 1',
+    'indented code',
+    '<br',
+    '*escape*',
+    '<hr',
+    '>Two</h2>',
+  ])
+    expect(html, part).toContain(part)
+})

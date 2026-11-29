@@ -53,8 +53,8 @@ const panes: Pane[] = [
         fields: [
           {
             kind: 'switch',
-            label: 'Strict CommonMark',
-            hint: 'Only the standard rules, no tables or footnotes.',
+            label: 'Smart punctuation',
+            hint: 'Turns straight quotes and dashes into typographic ones as you type.',
             get: () => false,
             set: () => undefined,
           },
@@ -87,7 +87,7 @@ describe('searching the settings', () => {
     ['deutsch', ['Language']],
     ['ms', ['Wait before saving']],
     ['nocturne', ['Mode']],
-    ['footnotes', ['Strict CommonMark']],
+    ['quotes', ['Smart punctuation']],
     ['limit', ['Storage']],
     ['ssh', ['Add host']],
     ['  DEUTSCH ', ['Language']],
