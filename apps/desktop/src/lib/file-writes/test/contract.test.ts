@@ -55,7 +55,13 @@ test('the module stands on its own reads the index, the documents, the platform 
 })
 test('only this module writes a file by save_asset, write_bytes or write_highlights, so every such file reaches sync', () => {
   const lib = join(import.meta.dirname, '../..')
-  const writers = ['file-writes/src/', 'web-backend/src/', 'sync-client/src/', 'crate/src/native.ts']
+  const writers = [
+    'file-writes/src/',
+    'web-backend/src/',
+    'sync-client/src/',
+    'crate/src/native.ts',
+    'platform/src/pictures-out.ts',
+  ]
   const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
     .map((path) => path.split('\\').join('/'))
     .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))
