@@ -145,6 +145,7 @@ def the_reading_view(page: Page) -> None:
     page.evaluate("() => window.ordenApp.workspace.toggleReading()")
     quiet(page)
 def a_note_with_no_cover(page: Page, round_: str) -> tuple[bytes, bytes]:
+    page.mouse.move(1, 819)
     open_note(page, "Plain")
     banner = page.evaluate(BANNER)
     is_true(not banner["there"], "a note with no cover was given a banner anyway")

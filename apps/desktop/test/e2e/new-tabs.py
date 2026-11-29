@@ -12,7 +12,9 @@ DESKTOP_AGENT = (
 SEED = """
 async () => {
   const ws = window.ordenApp.workspace
-  await ws.noteFrom('# Kestrel notes\\n\\nA kestrel hangs on the wind above the field.', undefined)
+  const text = '# Kestrel notes\\n\\nA kestrel hangs on the wind above the field.'
+  const path = await ws.noteFrom(text, undefined)
+  if (path) await ws.writeNoteText(path, (await ws.noteText(path)) ?? '', text)
   const first = ws.files.find((one) => one.name.startsWith('Kestrel'))
   if (first) await ws.openEntry(first.path, { activate: true })
   return ws.files.length
