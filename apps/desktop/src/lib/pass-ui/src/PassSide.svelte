@@ -121,7 +121,7 @@
     {@render row(Inbox, 'All items', { kind: 'all' }, live.length)}
     {#each pass.vaults as vault (vault.id)}
       {@const scope = { kind: 'vault' as const, vault: vault.id, folder: null }}
-      <div class="vault-row">
+      <div class="orden-row-line vault-row">
         <button
           class="orden-row vault"
           class:is-on={isOn(scope)}
@@ -136,7 +136,7 @@
           <span class="orden-row-meta count">{countIn(vault.id)}</span>
         </button>
         <button
-          class="orden-glyph more"
+          class="orden-glyph orden-row-act more"
           type="button"
           aria-label="Vault options"
           title="Vault options"
@@ -217,34 +217,12 @@
     margin: var(--space-3) 0 var(--space-1);
     padding: 0 var(--row-pad);
   }
-  .vault-row {
-    position: relative;
-    display: flex;
-  }
   .vault {
     --row-height-sm: 22px;
   }
   .vault-row .more {
-    position: absolute;
-    inset-inline-end: 2px;
-    top: 50%;
-    translate: 0 -50%;
     width: var(--row-height-sm);
     height: var(--row-height-sm);
-    opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
-  }
-  .vault-row:hover .more,
-  .more:focus-visible {
-    opacity: 1;
-  }
-  .vault-row:hover .count {
-    visibility: hidden;
-  }
-  :global([data-touch]) .vault-row .more {
-    opacity: 1;
-    position: static;
-    translate: none;
   }
   .invited,
   .issues {

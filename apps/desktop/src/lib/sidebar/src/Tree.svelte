@@ -924,6 +924,10 @@
     place-items: center;
     padding: 0 var(--space-1);
   }
+  .row > .twist {
+    max-width: none;
+    overflow: visible;
+  }
   .twist::before {
     content: '';
     position: absolute;

@@ -145,7 +145,7 @@
     >
       {#each rows as row (row.entry.path)}
         <li animate:flip={{ duration: dur(150) }} transition:slide={{ duration: dur(150), easing: cubicOut }}>
-          <div class="line" class:holds={row.holds}>
+          <div class="orden-row-line line">
             <button
               class="orden-row row"
               class:is-on={workspace.active?.path === row.markPath}
@@ -167,6 +167,15 @@
               {#if row.from}<span class="orden-row-meta">{row.from}</span>{/if}
             </button>
 
+            <button
+              class="orden-row-act end back"
+              title="Unarchive"
+              aria-label="Unarchive"
+              onclick={() => void unarchive(row.entry.path)}
+            >
+              <svg viewBox="0 0 13 13"><path d={UNARCHIVE_MARK} /></svg>
+            </button>
+
             {#if row.holds}
               <button
                 class="end twist"
@@ -177,15 +186,6 @@
                 <Twist open={archiveList.isUnfolded(row.entry.path)} />
               </button>
             {/if}
-
-            <button
-              class="end back"
-              title="Unarchive"
-              aria-label="Unarchive"
-              onclick={() => void unarchive(row.entry.path)}
-            >
-              <svg viewBox="0 0 13 13"><path d={UNARCHIVE_MARK} /></svg>
-            </button>
           </div>
         </li>
       {/each}
@@ -226,14 +226,7 @@
     padding: 0;
     overflow: hidden;
   }
-  .line {
-    position: relative;
-    display: flex;
-    align-items: center;
-  }
   .row {
-    flex: 1;
-    min-width: 0;
     padding-inline-start: calc(var(--row-pad) + var(--level, 0) * var(--row-indent));
   }
   .end {
@@ -248,32 +241,13 @@
     background: none;
     color: var(--muted);
     cursor: default;
-    transition:
-      opacity var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+    transition: color var(--dur-fast) var(--ease-out);
   }
   .end:hover {
     color: var(--text);
   }
   .end:active {
     transform: scale(0.94);
-  }
-  .back {
-    position: absolute;
-    inset-inline-end: 0;
-    background: var(--side-bar-bg-color);
-    opacity: 0;
-  }
-  .line:hover .back {
-    background: var(--item-hover-bg-color);
-  }
-  .line.holds .back {
-    inset-inline-end: var(--row-height-sm);
-  }
-  .line:hover .back,
-  .line:focus-within .back,
-  :global([data-touch]) .back {
-    opacity: 1;
   }
   svg {
     width: var(--icon-sm);
