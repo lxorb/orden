@@ -12,7 +12,8 @@ import { foreignCopy } from '@orden/sync-core'
 import { isChatTarget } from '@orden/markdown/links'
 import { moveTargets, type MoveTarget, movesInto, folderNote, nestedIn, entryAt } from '../../tree/src/api'
 import { hiddenKinds, type KindName } from '../../gates/src/api'
-import { kindLabel } from '../../new-here/src/api'
+import { kindLabel, newKinds } from '../../new-here/src/api'
+import { MARKS } from '../../marks/src/api'
 import { DIVIDER, type MenuEntry, viewport } from '../../ui-kit/src/api'
 import { archiveEntry, iconEntries, searchAgainEntry, webDataEntry } from './api'
 import { rowName, folderOf, isMarkdownPath, isPicturePath, relativeTo, joinPath, within } from '../../platform/src/api'
@@ -204,10 +205,12 @@ const MAKERS: Partial<Record<KindName, (folder?: string) => unknown>> = {
 export function newFileRows(inside?: string): MenuEntry[] {
   const into = inside ?? workspace.activeSpace?.root
   if (into !== undefined && !canWriteAt(into)) return []
+  const kinds = new Map(newKinds().map((one) => [one.kind, one]))
   return hiddenKinds.shown.flatMap((kind) => {
     const make = MAKERS[kind]
     if (!make) return []
     const run = inside ? () => void workspace.createInside(inside, make) : () => void make()
-    return [{ label: kindLabel(kind), run }]
+    const row = kinds.get(kind)
+    return [{ label: kindLabel(kind), ...(row ? { icon: row.icon ?? MARKS[row.mark] } : {}), run }]
   })
 }
