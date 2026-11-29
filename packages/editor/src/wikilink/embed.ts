@@ -7,7 +7,6 @@ import { embedKind, embedSize, isTabFile, pageFragment, parseWikilink, sectionOf
 import { iconElement } from '../icon'
 import { followAnchors } from '../links'
 import { pressedByKey } from '../press'
-import { openLightbox } from '../live-preview/image/lightbox'
 import { BaseWidget } from '../live-preview/render'
 import { OrdenWidget } from '../live-preview/widget'
 import { renderNote } from './preview'
@@ -197,7 +196,7 @@ export class EmbedImageWidget extends OrdenWidget {
     picture.addEventListener('dragstart', (event) => event.preventDefault())
     picture.addEventListener('dblclick', (event) => {
       event.preventDefault()
-      openLightbox(view, picture.src, picture.alt)
+      void import('../live-preview/image/lightbox').then((one) => one.openLightbox(view, picture.src, picture.alt))
     })
     picture.src = this.address
     return picture

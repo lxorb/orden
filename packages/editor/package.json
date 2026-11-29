@@ -9,9 +9,11 @@
     "./agent-hands": "./src/agent-hands.ts",
     "./flow": "./src/live-preview/flow.ts",
     "./menu": "./src/menu.ts",
+    "./mermaid": "./src/live-preview/mermaid-turns.ts",
     "./note-links": "./src/wikilink/note-links.ts",
     "./reformat": "./src/reformat.ts",
     "./review": "./src/review/marks.ts",
+    "./sequence": "./src/live-preview/sequence.ts",
     "./setext": "./src/markdown/setext.ts",
     "./task-days": "./src/task-days.ts"
   },

@@ -1,4 +1,5 @@
-import { mermaidSvg, sequenceToMermaid } from '@orden/editor'
+import { mermaidSvg } from '@orden/editor/mermaid'
+import { sequenceToMermaid } from '@orden/editor/sequence'
 import { flowSource, keepSafeLinks } from '@orden/editor/flow'
 import type { Scheme } from '../../theme/src/api'
 

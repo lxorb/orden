@@ -3,7 +3,6 @@ import type { EditorView } from '@codemirror/view'
 import { embedKind, embedSize } from '@orden/markdown/links'
 import { imageResolver } from '../../images'
 import { linkAt } from '../../wikilink/at'
-import { openLightbox } from './lightbox'
 import { imageAt } from './markup'
 
 export interface Picture {
@@ -29,7 +28,7 @@ export function pressedPicture(view: EditorView, target: EventTarget | null): Pi
 export const pictureUrl = (state: EditorState, picture: Picture): string =>
   state.facet(imageResolver)(picture.src, picture.wikilink)
 export function showPicture(view: EditorView, picture: Picture) {
-  openLightbox(view, pictureUrl(view.state, picture), picture.alt)
+  void import('./lightbox').then((one) => one.openLightbox(view, pictureUrl(view.state, picture), picture.alt))
 }
 export const deletePicture =
   (picture: Picture): StateCommand =>

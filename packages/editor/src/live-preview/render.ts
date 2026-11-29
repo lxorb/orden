@@ -1,11 +1,9 @@
 import { MOST_EMS } from '@orden/markdown/engines'
-import { mermaidSvg } from './mermaid-turns'
 import { DIAGRAM_LANGUAGES } from '@orden/markdown/diagrams'
 import { loadMaths, mathsEngine } from '@orden/markdown/engines'
 import type { BaseAsk, NoteIndex } from '../wikilink/notes'
 import { OrdenWidget } from './widget'
 import 'katex/dist/katex.min.css'
-import { sequenceToMermaid } from './sequence'
 
 const NO_LABELS: ReadonlyMap<string, number> = new Map()
 export function labelOf(tex: string): string | undefined {
@@ -114,6 +112,7 @@ export class DiagramWidget extends PictureWidget {
     try {
       if (this.language === 'flow') await drawFlowchart(host, this.code)
       else if (this.language === 'sequence') {
+        const { sequenceToMermaid } = await import('./sequence')
         await drawMermaid(host, sequenceToMermaid(this.code), true)
       } else await drawMermaid(host, this.code, true)
       keepDrawn(key, host.innerHTML)
@@ -218,6 +217,7 @@ export class BaseWidget extends OrdenWidget {
 const themeColour = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 async function drawMermaid(host: HTMLElement, code: string, shared = false) {
   const id = `orden-diagram-${diagramSeq++}`
+  const { mermaidSvg } = await import('./mermaid-turns')
   host.innerHTML = await mermaidSvg(id, code, {
     startOnLoad: false,
     securityLevel: 'strict',

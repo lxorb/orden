@@ -2,7 +2,6 @@ import { EditorSelection, type EditorState, type TransactionSpec } from '@codemi
 import { EditorView } from '@codemirror/view'
 import { pressedByPointer } from '../../press'
 import { OrdenWidget } from '../widget'
-import { openLightbox } from './lightbox'
 import { imageAt, type ImageSpan, type ImageSpec, imageMarkup, retag, sourceCaret, withZoom } from './markup'
 import { resizeTo } from './size'
 import { selectedImage, selectionOver } from './selection'
@@ -187,7 +186,7 @@ export class ImageWidget extends OrdenWidget {
       if (this.inToolbar(event) || frame.classList.contains('is-broken')) return
       event.preventDefault()
       const current = imageOfFrame(view, frame)
-      if (current) openLightbox(view, image.src, current.alt)
+      if (current) void import('./lightbox').then((one) => one.openLightbox(view, image.src, current.alt))
     })
     this.sync(frame, this.spec)
     this.mark(box)
@@ -259,7 +258,8 @@ export class ImageWidget extends OrdenWidget {
     })
     button('orden-image-open', 'Open image', icon(ICONS.open), (image) => {
       const picture = partsOf(frame)?.image
-      if (picture && !frame.classList.contains('is-broken')) openLightbox(view, picture.src, image.alt)
+      if (picture && !frame.classList.contains('is-broken'))
+        void import('./lightbox').then((one) => one.openLightbox(view, picture.src, image.alt))
     })
     const copy = button('orden-image-copy', 'Copy link', icon(ICONS.link), (image) => {
       navigator.clipboard
