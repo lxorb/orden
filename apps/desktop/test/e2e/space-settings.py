@@ -32,26 +32,23 @@ PHONE = {
 DESK = {"viewport": {"width": 1180, "height": 820}}
 LOOK = """
 () => {
-  const pane = document.querySelector('[role="region"][aria-label="Settings"] .pane')
+  const region = document.querySelector('[role="region"][aria-label="Settings"]')
+  const pane = region?.querySelector('.pane')
   if (!pane) return null
-  const heads = [...pane.querySelectorAll('h3')]
-  const card = (title) => heads.find((one) => one.textContent.trim() === title)?.nextElementSibling ?? null
-  const general = card('General')
-  const members = card('Members')
   const told = [...pane.querySelectorAll('.name')].some((one) => one.textContent.trim() === 'Agent instructions')
-  const name = pane.querySelector('input[aria-label="Space name"]')
-  const icon = general?.querySelector('button[aria-label="Choose an icon"]')
-  const rows = members ? [...members.querySelectorAll('.row.person')] : []
-  const after = (one, two) => !!one && !!two && !!(one.compareDocumentPosition(two) & Node.DOCUMENT_POSITION_FOLLOWING)
+  const named = [...pane.querySelectorAll('.orden-setting')].find((one) => one.querySelector('.what')?.textContent.trim() === 'Name')
+  const icon = pane.querySelector('button[aria-label="Choose an icon"]')
+  const rows = [...pane.querySelectorAll('.row.person')].filter((one) => !one.closest('[aria-hidden="true"]'))
+  const items = [...region.querySelectorAll('nav .item')].map((one) => one.textContent.trim())
   return {
-    head: (pane.querySelector('h2') ?? document.querySelector('[role="region"][aria-label="Settings"] header h2'))?.textContent.trim() ?? null,
-    heads: heads.map((one) => one.textContent.trim()),
-    generalFirst: after(general, members),
+    head: (pane.querySelector('h2') ?? region.querySelector('header h2'))?.textContent.trim() ?? null,
+    section: window.ordenApp.settings.section,
+    spaceNav: items.indexOf('General') >= 0 && items.indexOf('Members') > items.indexOf('General'),
     told,
-    name: name ? { value: name.value, readonly: name.readOnly } : null,
+    name: named ? { value: named.querySelector('.text')?.textContent.trim() ?? null, editable: !!named.querySelector('button[aria-label="Edit name"]') } : null,
     icon: icon ? { disabled: icon.disabled } : null,
-    seats: members?.querySelector('.seats')?.textContent.trim() ?? null,
-    bones: members ? members.querySelectorAll('.bone').length : -1,
+    seats: pane.querySelector('.seats')?.textContent.trim() ?? null,
+    bones: pane.querySelectorAll('.bone').length,
     rows: rows.map((row) => {
       const pick = row.querySelector('button[role="combobox"][aria-label="Role"]')
       return {
@@ -68,25 +65,18 @@ LOOK = """
 INSET = """
 () => {
   const pane = document.querySelector('[role="region"][aria-label="Settings"] .pane')
-  const card = (title) => [...(pane?.querySelectorAll('h3') ?? [])].find((one) => one.textContent.trim() === title)?.nextElementSibling ?? null
+  const card = pane?.querySelector('.card')
   const words = (el) => {
     const range = document.createRange()
     range.selectNodeContents(el)
     return range.getBoundingClientRect()
   }
-  const seen = []
-  for (const [title, picks] of [
-    ['General', [...(card('General')?.querySelectorAll('.what') ?? [])]],
-    ['Members', [card('Members')?.querySelector('.seats'), card('Members')?.querySelector('.row.person .who')]],
-  ]) {
-    const box = card(title)?.getBoundingClientRect()
-    for (const el of picks) {
-      if (!box || !el) continue
-      const at = words(el)
-      seen.push({ title, text: el.textContent.trim(), left: Math.round(at.left - box.left), right: Math.round(box.right - at.right) })
-    }
-  }
-  return seen
+  const box = card?.getBoundingClientRect()
+  const picks = [...(card?.querySelectorAll('.what, .seats, .row.person .who') ?? [])]
+  return picks.map((el) => {
+    const at = words(el)
+    return { title: window.ordenApp.settings.section, text: el.textContent.trim(), left: Math.round(at.left - box.left), right: Math.round(box.right - at.right) }
+  })
 }
 """
 class Worker(harness.Worker):
@@ -134,12 +124,19 @@ def through_the_menu(page: Page) -> None:
     item.click()
     page.evaluate("() => window.ordenApp.workspace.closePanel('left')")
     page.wait_for_timeout(300)
-def looked(page: Page, label: str, people: int) -> dict:
+def general(page: Page, label: str) -> dict:
     return wait_for(
         page,
-        f"() => {{ const seen = ({LOOK})(); return seen && seen.bones === 0 && seen.rows.length === {people + 1}"
-        " && seen.name ? seen : null }",
-        f"[{label}] the space section with its {people} members",
+        f"() => {{ const seen = ({LOOK})(); return seen && seen.section === 'space' && seen.name && seen.icon ? seen : null }}",
+        f"[{label}] the space's General page",
+    )
+def looked(page: Page, label: str, people: int) -> dict:
+    page.evaluate("() => window.ordenApp.settings.show('members', window.ordenApp.settings.space)")
+    return wait_for(
+        page,
+        f"() => {{ const seen = ({LOOK})(); return seen && seen.section === 'members' && seen.bones === 0"
+        f" && seen.rows.length === {people + 1} ? seen : null }}",
+        f"[{label}] the Members page with its {people} members",
     )
 def row(seen: dict, who: str) -> dict:
     found = [one for one in seen["rows"] if who in one["who"]]
@@ -157,21 +154,24 @@ def choose(page: Page, who: str, label: str) -> None:
     members(page).locator(".row.person", has_text=who).get_by_role("combobox", name="Role").click()
     page.get_by_role("listbox", name="Role").get_by_role("option", name=label).click()
 def members(page: Page):
-    return page.locator('[role="region"][aria-label="Settings"] .pane h3:text-is("Members") + .card')
-def the_same(seen: dict, label: str) -> None:
-    if seen["head"] != SPACE:
-        wrong(f"[{label}] the section is headed {seen['head']!r}, not the space's name {SPACE!r}")
-    if seen["heads"][:2] != ["General", "Members"]:
-        wrong(f"[{label}] the cards are {seen['heads']}, not General then Members")
-    if not seen["generalFirst"]:
-        wrong(f"[{label}] General is not before Members")
-    if seen["told"]:
+    return page.locator('[role="region"][aria-label="Settings"] .pane')
+def the_same(page: Page, label: str, people: int) -> tuple[dict, dict]:
+    told = general(page, label)
+    if told["head"] != SPACE:
+        wrong(f"[{label}] General is headed {told['head']!r}, not the space's name {SPACE!r}")
+    if not told["spaceNav"]:
+        wrong(f"[{label}] Settings does not list the space's General and then Members")
+    if told["told"]:
         wrong(f"[{label}] the space still shows agent instructions")
+    if told["name"]["value"] != SPACE:
+        wrong(f"[{label}] the Name row says {told['name']['value']!r}, not {SPACE!r}")
+    seen = looked(page, label, people)
     if not re.fullmatch(r"\d+ of \d+ places used", seen["seats"] or ""):
         wrong(f"[{label}] Members says {seen['seats']!r} rather than how many places are used")
     owner = seen["rows"][0] if seen["rows"] else {}
     if not owner.get("owner") or OWNER not in owner.get("who", ""):
         wrong(f"[{label}] the first row is {owner!r}, not the owner")
+    return told, seen
 def owner_side(browser: Browser, token: str, space_id: str, sent: list[tuple[str, str, str]]) -> None:
     page = fresh(browser, "owner", token, DESK)
     page.on(
@@ -182,13 +182,12 @@ def owner_side(browser: Browser, token: str, space_id: str, sent: list[tuple[str
     )
     arrived(page, "owner", space_id)
     through_the_menu(page)
-    seen = looked(page, "owner", 5)
-    the_same(seen, "owner")
+    told, seen = the_same(page, "owner", 5)
     if not seen["rows"][0]["you"]:
         wrong("[owner] the owner's own row does not say (you)")
-    if seen["name"]["readonly"]:
+    if not told["name"]["editable"]:
         wrong("[owner] the name cannot be changed")
-    if seen["icon"] is None or seen["icon"]["disabled"]:
+    if told["icon"]["disabled"]:
         wrong("[owner] the icon cannot be chosen")
     for one in (ADMIN, WRITER, READER, SAM, GUEST):
         if row(seen, one)["disabled"] is not False:
@@ -202,13 +201,15 @@ def owner_side(browser: Browser, token: str, space_id: str, sent: list[tuple[str
         wrong(f"[owner] the guest may be made {got}, which should be View, Write and Remove only")
     if row(seen, ADMIN)["role"] != "Admin":
         wrong(f"[owner] {ADMIN} shows as {row(seen, ADMIN)['role']!r}, not Admin")
-    say("the owner sees the space by name, General before Members, and every role open")
+    say("the owner sees the space by name, General then Members, and every role open")
     page.evaluate("() => document.activeElement?.blur?.()")
     DRIVE.shot(page, "ui2284-desktop-light")
     page.evaluate("() => window.ordenApp.theme.setScheme('dark')")
     page.wait_for_timeout(400)
     DRIVE.shot(page, "ui2284-desktop-dark")
     page.evaluate("() => window.ordenApp.theme.setScheme('light')")
+    page.evaluate("() => window.ordenApp.settings.show('space', window.ordenApp.settings.space)")
+    general(page, "owner")
     page.get_by_role("button", name="Choose an icon").click()
     try:
         page.locator('[role="dialog"][aria-label="Choose an icon"]').wait_for(state="visible", timeout=5_000)
@@ -218,6 +219,7 @@ def owner_side(browser: Browser, token: str, space_id: str, sent: list[tuple[str
     page.keyboard.press("Escape")
     page.evaluate("() => window.ordenApp.iconChoice?.close?.()")
     page.wait_for_timeout(300)
+    looked(page, "owner", 5)
     choose(page, SAM, "Admin")
     wait_for(page, f"() => ({LOOK})()?.rows.some((one) => one.who.includes({json.dumps(SAM)}) && one.role === 'Admin')", f"[owner] {SAM} to show as Admin")
     patched = [one for one in sent if one[0] == "PATCH" and "sam%40example.com" in one[1]]
@@ -235,9 +237,12 @@ def owner_side(browser: Browser, token: str, space_id: str, sent: list[tuple[str
     phone = fresh(browser, "owner phone", token, PHONE)
     root = arrived(phone, "owner phone", space_id)
     phone.evaluate("(root) => window.ordenApp.settings.show('space', root)", root)
-    looked(phone, "owner phone", 4)
+    general(phone, "owner phone")
     phone.wait_for_timeout(400)
     inside = phone.evaluate(INSET)
+    looked(phone, "owner phone", 4)
+    phone.wait_for_timeout(400)
+    inside += phone.evaluate(INSET)
     if len(inside) < 4:
         wrong(f"[owner phone] found only {inside} to measure in the cards")
     for one in inside:
@@ -251,14 +256,13 @@ def member_side(browser: Browser, label: str, token: str, space_id: str, names: 
     page = fresh(browser, label, token, DESK)
     root = arrived(page, label, space_id)
     page.evaluate("(root) => window.ordenApp.settings.show('space', root)", root)
-    seen = looked(page, label, 4)
-    the_same(seen, label)
+    told, seen = the_same(page, label, 4)
     if seen["rows"][0]["you"]:
         wrong(f"[{label}] the owner's row says (you)")
-    if seen["name"]["readonly"] == names:
-        wrong(f"[{label}] the name is {'readonly' if seen['name']['readonly'] else 'open'}")
-    if seen["icon"] is None or seen["icon"]["disabled"] == icons:
-        wrong(f"[{label}] the icon button is {seen['icon']!r}")
+    if told["name"]["editable"] != names:
+        wrong(f"[{label}] the name is {'open' if told['name']['editable'] else 'shut'}")
+    if told["icon"]["disabled"] == icons:
+        wrong(f"[{label}] the icon button is {told['icon']!r}")
     for one in seen["rows"][1:]:
         if one["disabled"] == manages:
             wrong(f"[{label}] the role of {one['who']} is {'shut' if one['disabled'] else 'open'}")
