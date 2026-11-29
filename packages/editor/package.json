@@ -10,6 +10,7 @@
     "./flow": "./src/live-preview/flow.ts",
     "./menu": "./src/menu.ts",
     "./note-links": "./src/wikilink/note-links.ts",
+    "./reformat": "./src/reformat.ts",
     "./review": "./src/review/marks.ts",
     "./setext": "./src/markdown/setext.ts",
     "./task-days": "./src/task-days.ts"

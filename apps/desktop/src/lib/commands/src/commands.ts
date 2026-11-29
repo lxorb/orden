@@ -29,7 +29,6 @@ import {
   moveBlockUp,
   pastePlain,
   redoEdit,
-  reformatDocument,
   reverseLines,
   selectWord,
   setHeading,
@@ -50,6 +49,7 @@ import {
   unfoldEverything,
   upperCase,
 } from '@orden/editor'
+import { reformatDocument } from '@orden/editor/reformat'
 import { account } from '../../accounts/src/api'
 import { busy, prompt, viewport, type MenuItem, DIVIDER, fullscreen } from '../../ui-kit/src/api'
 import { turnedOff, basesOn, hiddenKinds, type KindName, passOn, timeOn, todosOn } from '../../gates/src/api'
