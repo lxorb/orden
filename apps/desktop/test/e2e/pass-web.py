@@ -73,7 +73,8 @@ def face_in_corner(page: Page, small: str) -> None:
     wait_for(
         page,
         f"[...document.querySelectorAll('{CORNER} img')].some("
-        f"(img) => img.src.includes('/i/{small}') && img.complete && img.naturalWidth > 0)",
+        "(img) => img.src.startsWith('blob:') && img.complete && img.naturalWidth > 0)"
+        f" && performance.getEntriesByType('resource').some((one) => one.name.includes('/i/{small}'))",
         "the reader's face in the corner",
     )
     broken = page.evaluate(f"() => {BROKEN}")
@@ -90,8 +91,8 @@ def face_gone(page: Page) -> None:
     wait_for(page, f"document.querySelector({CORNER!r})", "the corner after unlocking", STRETCH)
     wait_for(
         page,
-        f"[...document.querySelectorAll('{CORNER} .orden-badge')].some("
-        "(one) => /^\\S$/.test(one.textContent.trim()) && !one.querySelector('img'))",
+        f"[...document.querySelectorAll('{CORNER} .avatar')].some("
+        "(one) => /^\\S$/.test(one.querySelector('.initial')?.textContent.trim() ?? '') && !one.querySelector('img'))",
         "the initial in the corner once the face fails to load",
     )
     broken = page.evaluate(f"() => {BROKEN}")

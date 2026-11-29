@@ -10,7 +10,8 @@ const AFAR = /^([a-z]+:)?\/\//i
 const OWN = new RegExp(`^${BASE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/i/([\\da-f]{64}(?:\\.\\w+)?)$`, 'i')
 const keptName = (read: string): string | undefined => KEPT.exec(read)?.[1] ?? OWN.exec(read)?.[1]
 export const isKeptPicture = (src: string): boolean => keptName(decodeTarget(src)) !== undefined
-export const isRemote = (src: string): boolean => AFAR.test(decodeTarget(src)) || src.startsWith('data:')
+export const isRemote = (src: string): boolean =>
+  AFAR.test(decodeTarget(src)) || src.startsWith('data:') || isKeptPicture(src)
 function remoteUrl(src: string) {
   const read = decodeTarget(src)
   const kept = keptName(read)

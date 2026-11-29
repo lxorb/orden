@@ -130,3 +130,26 @@ describe('a picture the account keeps, drawn for someone signed in', () => {
     expect(isKeptPicture(`https://example.com/i/${'5e'.repeat(32)}.png`)).toBe(false)
   })
 })
+describe('a picture the account keeps, in a build that asks its own origin', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+  test('is fetched with the sign-in too, not read as a file beside the note', async () => {
+    vi.stubEnv('VITE_ORDEN_API', '')
+    vi.resetModules()
+    const own = await import('./images')
+    const hash = '3c'.repeat(32)
+    const asked: string[] = []
+    own.fetchPicturesWith(async (one) => {
+      asked.push(one)
+      return new Blob([new Uint8Array([7])], { type: 'image/webp' })
+    })
+    expect(own.isRemote(`/i/${hash}.webp`)).toBe(true)
+    expect(own.imageUrl(`/i/${hash}.webp`).startsWith('data:image/gif')).toBe(true)
+    await new Promise((done) => setTimeout(done, 0))
+    expect(asked).toEqual([hash])
+    expect(own.imageUrl(`/i/${hash}.webp`).startsWith('blob:')).toBe(true)
+    expect(own.isRemote('assets/pic.png')).toBe(false)
+  })
+})
