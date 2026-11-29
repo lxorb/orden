@@ -107,7 +107,8 @@ def drive() -> None:
         request(f"/v1/spaces/{space}", here, {"icon": "Briefcase", "tint": "teal"}, method="PATCH")
         for bad in ("#7c6bf5", "Violet", "rgb(1, 2, 3)"):
             refused = request(f"/v1/spaces/{space}", here, {"tint": bad}, method="PATCH")
-            shows(f"{bad!r} leaves the colour as it was", refused["space"]["tint"], "teal")
+            shows(f"{bad!r} is refused with a 400", refused.get("status"), 400)
+            shows(f"and {bad!r} leaves the colour as it was", listed(here, space)["tint"], "teal")
         ahead = request(f"/v1/spaces/{space}", here, {"tint": "oxblood"}, method="PATCH")
         shows("but a colour a newer app named is carried", ahead["space"]["tint"], "oxblood")
         shows("and the other device reads it", listed(there, space)["tint"], "oxblood")
