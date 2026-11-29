@@ -216,7 +216,7 @@ export class NoteTaken extends Error {
     super('a note already lives there')
   }
 }
-function noteAt(env: Env, spaceId: string, path: string): Promise<Note | null> {
+export function noteAt(env: Env, spaceId: string, path: string): Promise<Note | null> {
   return env.DB.prepare('select * from notes where space_id = ? and path = ? and deleted = 0')
     .bind(spaceId, path)
     .first<Note>()

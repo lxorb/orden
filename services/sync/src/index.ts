@@ -60,6 +60,7 @@ import {
   spaces,
   join,
   expireRequests,
+  sharedBelow,
   sharedWithMe,
   time,
   inbox,
@@ -242,6 +243,7 @@ app.get('/v1/usage', async (context) => {
 app.route('/v1/ask', ask)
 app.route('/v1/blobs', blobs)
 app.route('/v1/shared', sharedWithMe)
+app.route('/v1/shared', sharedBelow)
 app.route('/v1/spaces', spaces)
 app.route('/v1/trash', trash)
 app.route('/v1/settings', settings)

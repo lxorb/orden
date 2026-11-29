@@ -1,0 +1,239 @@
+import { createHash } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import type { OpsResponse } from '@orden/sync-core'
+import { call, joined, type ShareView, signIn, testEnv, type TestEnv } from './harness'
+import { live } from './sync2'
+
+const OWNER = 'owner@example.com'
+const FRIEND = 'friend@example.com'
+const READER = 'reader@example.com'
+const SUB = 'sub@example.com'
+const ALONE = 'alone@example.com'
+interface TreeView {
+  notes: { id: string; path: string; kind: string }[]
+}
+let env: TestEnv
+let owner: string
+let space: string
+let other: string
+let counter = 0
+let ids: Record<string, string>
+let files: Record<string, { id: string; name: string; bytes: string }>
+let holders: Record<'friend' | 'reader' | 'guest' | 'sub' | 'alone' | 'stranger', string>
+async function made(into: string, op: Record<string, unknown>): Promise<string> {
+  counter += 1
+  const id = `entry-${String(counter)}`
+  const answer = await call<OpsResponse>(env, `/v2/spaces/${into}/ops`, {
+    token: owner,
+    body: { ops: [{ op: `op-${id}`, id, seen: 0, ...op }] },
+  })
+  expect(answer.json.results[0], answer.text).toMatchObject({ id })
+  return id
+}
+async function file(into: string, parent: string | null, seed: string, named?: string) {
+  const bytes = `%PDF ${seed}`
+  const hash = createHash('sha256').update(bytes).digest('hex')
+  await call(env, `/v2/blobs/${hash}`, {
+    method: 'PUT',
+    token: owner,
+    raw: new TextEncoder().encode(bytes),
+    headers: { 'content-type': 'application/pdf' },
+  })
+  const name = named ?? `${hash.slice(0, 16)}.pdf`
+  return { id: await made(into, { t: 'create', kind: 'file', parent, name, hash }), name, bytes }
+}
+async function note(path: string, content = '# Plan\n', into = space): Promise<string> {
+  const answer = await call(env, `/v1/spaces/${into}/notes`, { token: owner, body: { path, content } })
+  expect(answer.status, answer.text).toBe(201)
+  return answer.json.note.id
+}
+async function prepared(name: string): Promise<string> {
+  const id = (await call(env, '/v1/spaces', { token: owner, body: { name } })).json.space.id
+  await call(env, `/v2/spaces/${id}/prepare`, { token: owner, method: 'POST' })
+  return id
+}
+beforeEach(async () => {
+  env = testEnv()
+  live(env)
+  owner = await signIn(env, OWNER)
+  space = await prepared('Plans')
+  other = await prepared('Other')
+  const a = await made(space, { t: 'mkdir', parent: null, name: 'A' })
+  const c = await made(space, { t: 'mkdir', parent: a, name: 'C' })
+  const ab = await made(space, { t: 'mkdir', parent: null, name: 'AB' })
+  const assets = await made(space, { t: 'mkdir', parent: null, name: 'assets' })
+  const elsewhere = await made(other, { t: 'mkdir', parent: null, name: 'A' })
+  files = {
+    'A/doc.pdf': await file(space, a, 'doc', 'doc.pdf'),
+    'A/C/deep.pdf': await file(space, c, 'deep', 'deep.pdf'),
+    'AB/beside.pdf': await file(space, ab, 'beside', 'beside.pdf'),
+    'top.pdf': await file(space, null, 'top', 'top.pdf'),
+    shown: await file(space, assets, 'shown'),
+    hidden: await file(space, assets, 'hidden'),
+    sibling: await file(space, assets, 'sibling'),
+    'other:A/doc.pdf': await file(other, elsewhere, 'other', 'doc.pdf'),
+  }
+  ids = {
+    'A/A.md': await note('A/A.md'),
+    'A/B.md': await note('A/B.md', `See [it](../assets/${files.shown?.name ?? ''}).\n`),
+    'A/C/C.md': await note('A/C/C.md'),
+    'AB/AB.md': await note('AB/AB.md'),
+    'B.md': await note('B.md', `See [it](assets/${files.sibling?.name ?? ''}).\n`),
+    'other:A/A.md': await note('A/A.md', '# Plan\n', other),
+  }
+  const root = ids['A/A.md'] ?? ''
+  const link = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${root}`, {
+    method: 'PUT',
+    token: owner,
+    body: { role: 'write', mode: 'open' },
+  })
+  const key = /\/join\/([a-f0-9]+)/.exec(link.json.link?.url ?? '')?.[1] ?? ''
+  holders = {
+    friend: await joined(env, owner, space, FRIEND, 'write', { item: root }),
+    reader: await joined(env, owner, space, READER, 'read', { item: root }),
+    guest: (await call(env, `/v1/join/${key}`, { method: 'POST', body: { name: 'Ada' } })).json.token,
+    sub: await joined(env, owner, space, SUB, 'write', { item: ids['A/C/C.md'] ?? '' }),
+    alone: await joined(env, owner, space, ALONE, 'write', { item: ids['B.md'] ?? '' }),
+    stranger: await signIn(env, 'stranger@example.com'),
+  }
+})
+afterEach(() => env.close())
+const fetched = (token: string, via: string, src: string) =>
+  call(env, `/v1/shared/${ids[via] ?? via}/file?src=${encodeURIComponent(src)}`, { token })
+const makes = (token: string, via: string, path: string, content = '# New\n') =>
+  call<{ note: { id: string; path: string }; path: string; error: string }>(
+    env,
+    `/v1/shared/${ids[via] ?? via}/notes`,
+    { token, body: { path, content } },
+  )
+async function gets(token: string, via: string, src: string, bytes?: string): Promise<boolean> {
+  const answer = await fetched(token, via, src)
+  if (answer.status !== 200 && answer.status !== 404) throw new Error(`answered ${String(answer.status)}`)
+  if (answer.status === 200 && bytes !== undefined) expect(answer.text).toBe(bytes)
+  return answer.status === 200
+}
+describe('files under a shared folder note', () => {
+  test.each(['friend', 'reader', 'guest'] as const)(
+    'the %s gets each file in the folder, at any depth',
+    async (who) => {
+      const token = holders[who]
+      expect(await gets(token, 'A/A.md', 'doc.pdf', files['A/doc.pdf']?.bytes)).toBe(true)
+      expect(await gets(token, 'A/A.md', 'C/deep.pdf', files['A/C/deep.pdf']?.bytes)).toBe(true)
+      expect(await gets(token, 'A/C/C.md', 'deep.pdf')).toBe(true)
+      expect(await gets(token, 'A/C/C.md', '../doc.pdf')).toBe(true)
+      expect(await gets(token, 'A/B.md', `../assets/${files.shown?.name ?? ''}`, files.shown?.bytes)).toBe(true)
+    },
+  )
+  test.each(['friend', 'reader', 'guest'] as const)('the %s gets nothing beside or above the folder', async (who) => {
+    const token = holders[who]
+    expect(await gets(token, 'A/A.md', '../AB/beside.pdf')).toBe(false)
+    expect(await gets(token, 'A/A.md', '../top.pdf')).toBe(false)
+    expect(await gets(token, 'A/A.md', '/top.pdf')).toBe(false)
+    expect(await gets(token, 'A/A.md', '../../top.pdf')).toBe(false)
+    expect(await gets(token, 'A/A.md', `../assets/${files.hidden?.name ?? ''}`)).toBe(false)
+    expect(await gets(token, 'A/B.md', `../assets/${files.sibling?.name ?? ''}`)).toBe(false)
+    expect(await gets(token, 'AB/AB.md', 'beside.pdf')).toBe(false)
+    expect(await gets(token, 'B.md', `assets/${files.sibling?.name ?? ''}`)).toBe(false)
+    expect(await gets(token, 'other:A/A.md', 'doc.pdf')).toBe(false)
+  })
+  test('an attachment is reached through the note that shows it, and not through its sibling', async () => {
+    const shown = `../assets/${files.shown?.name ?? ''}`
+    expect(await gets(holders.friend, 'A/B.md', shown)).toBe(true)
+    expect(await gets(holders.friend, 'A/A.md', shown)).toBe(false)
+    expect(await gets(holders.friend, 'A/C/C.md', `../${shown}`)).toBe(false)
+  })
+  test('a wikilink name finds the file only where it may be read', async () => {
+    expect(await gets(holders.friend, 'A/A.md', 'deep.pdf')).toBe(true)
+    expect(await gets(holders.friend, 'A/A.md', 'beside.pdf')).toBe(false)
+    expect(await gets(holders.friend, 'A/A.md', 'top.pdf')).toBe(false)
+  })
+  test('a person holding only a subnote gets only its folder', async () => {
+    expect(await gets(holders.sub, 'A/C/C.md', 'deep.pdf')).toBe(true)
+    expect(await gets(holders.sub, 'A/C/C.md', '../doc.pdf')).toBe(false)
+    expect(await gets(holders.sub, 'A/A.md', 'doc.pdf')).toBe(false)
+    expect(await gets(holders.sub, 'A/B.md', `../assets/${files.shown?.name ?? ''}`)).toBe(false)
+  })
+  test('a note shared on its own reaches the attachment it shows and no folder', async () => {
+    expect(await gets(holders.alone, 'B.md', `assets/${files.sibling?.name ?? ''}`)).toBe(true)
+    expect(await gets(holders.alone, 'B.md', 'top.pdf')).toBe(false)
+    expect(await gets(holders.alone, 'B.md', `assets/${files.hidden?.name ?? ''}`)).toBe(false)
+    expect(await gets(holders.alone, 'A/A.md', 'doc.pdf')).toBe(false)
+  })
+  test('a stranger gets nothing, and the owner gets everything in the space', async () => {
+    for (const src of ['doc.pdf', 'C/deep.pdf', '../top.pdf']) {
+      expect(await gets(holders.stranger, 'A/A.md', src)).toBe(false)
+    }
+    expect(await gets(owner, 'A/A.md', '../top.pdf')).toBe(true)
+  })
+  test('a file moved out of the folder, a deleted file and a taken back share are refused', async () => {
+    expect(await gets(holders.friend, 'A/A.md', 'doc.pdf')).toBe(true)
+    await call(env, `/v2/spaces/${space}/ops`, {
+      token: owner,
+      body: { ops: [{ op: 'op-gone', t: 'delete', id: files['A/C/deep.pdf']?.id, seen: 0 }] },
+    })
+    expect(await gets(holders.friend, 'A/A.md', 'C/deep.pdf')).toBe(false)
+    await call(env, `/v1/spaces/${space}/share/members/${FRIEND}?item=${ids['A/A.md'] ?? ''}`, {
+      method: 'DELETE',
+      token: owner,
+    })
+    expect(await gets(holders.friend, 'A/A.md', 'doc.pdf')).toBe(false)
+    expect(await gets(holders.reader, 'A/A.md', 'doc.pdf')).toBe(true)
+  })
+  test('the shared tree lists the files in the folder and none beyond it', async () => {
+    const listed = await call<TreeView>(env, `/v1/shared/${ids['A/A.md'] ?? ''}/tree`, { token: holders.friend })
+    const kept = listed.json.notes.filter((one) => one.kind === 'file').map((one) => one.path)
+    expect(kept.sort()).toEqual(['C/deep.pdf', 'doc.pdf'])
+    const sub = await call<TreeView>(env, `/v1/shared/${ids['A/C/C.md'] ?? ''}/tree`, { token: holders.sub })
+    expect(sub.json.notes.filter((one) => one.kind === 'file').map((one) => one.path)).toEqual(['deep.pdf'])
+  })
+})
+describe('new notes in a shared folder', () => {
+  test.each(['friend', 'guest'] as const)('the %s with write makes one that the others see', async (who) => {
+    const answer = await makes(holders[who], 'A/A.md', 'C/New.md')
+    expect(answer.status, answer.text).toBe(201)
+    expect(answer.json.note.path).toBe('A/C/New.md')
+    expect(answer.json.path).toBe('C/New.md')
+    const id = answer.json.note.id
+    for (const token of [owner, holders.friend, holders.reader, holders.guest, holders.sub]) {
+      expect((await call(env, `/v1/notes/${id}`, { token })).status).toBe(200)
+    }
+    for (const token of [holders.alone, holders.stranger]) {
+      expect((await call(env, `/v1/notes/${id}`, { token })).status).toBe(404)
+    }
+    const listed = await call<TreeView>(env, `/v1/shared/${ids['A/A.md'] ?? ''}/tree`, { token: holders.reader })
+    expect(listed.json.notes.map((one) => one.path)).toContain('C/New.md')
+  })
+  test('someone holding a subnote makes one in its folder only', async () => {
+    expect((await makes(holders.sub, 'A/C/C.md', 'E.md')).json.note.path).toBe('A/C/E.md')
+    expect((await makes(holders.sub, 'A/A.md', 'E.md')).status).toBe(404)
+    expect((await makes(holders.sub, 'A/C/C.md', '../E.md')).status).toBe(400)
+  })
+  test('reading only, a stranger and a note shared alone make nothing', async () => {
+    expect((await makes(holders.reader, 'A/A.md', 'New.md')).status).toBe(403)
+    expect((await makes(holders.stranger, 'A/A.md', 'New.md')).status).toBe(404)
+    expect((await makes(holders.alone, 'B.md', 'New.md')).status).toBe(403)
+    expect((await makes(holders.friend, 'AB/AB.md', 'New.md')).status).toBe(404)
+    expect((await makes(holders.friend, 'other:A/A.md', 'New.md')).status).toBe(404)
+    const kept = env.db.prepare("select count(*) as n from notes where path like '%New.md'").get() as { n: number }
+    expect(kept.n).toBe(0)
+  })
+  test.each(['../X.md', '../../X.md', '/X.md', 'C/../../AB/X.md', '', 'C/', 'x.pdf', 'run.term', 'a//b.md'])(
+    'a path that leaves the folder or is no note is refused: %s',
+    async (path) => {
+      const answer = await makes(holders.friend, 'A/A.md', path)
+      expect(answer.status).toBe(400)
+      const outside = env.db
+        .prepare("select count(*) as n from notes where space_id = ? and path not like 'A/%' and path like '%X.md'")
+        .get(space) as { n: number }
+      expect(outside.n).toBe(0)
+    },
+  )
+  test('a taken place, and a taken back share, are refused', async () => {
+    expect((await makes(holders.friend, 'A/A.md', 'B.md')).status).toBe(409)
+    await call(env, `/v1/spaces/${space}/share/members/${FRIEND}?item=${ids['A/A.md'] ?? ''}`, {
+      method: 'DELETE',
+      token: owner,
+    })
+    expect((await makes(holders.friend, 'A/A.md', 'Later.md')).status).toBe(404)
+  })
+})

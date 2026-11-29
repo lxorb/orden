@@ -832,19 +832,19 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
   const root = found.note
   const { results } = await context.env.DB.prepare(
-    `select t.id, t.path, t.updated_at from notes r
+    `select t.id, t.path, t.updated_at, t.kind from notes r
        join notes t on t.space_id = r.space_id and t.deleted = 0 and ${inFolderOf('r', 't')}
       where r.id = ?2 and r.space_id = ?1 and t.id <> ?2
-        and ${under('?1', '?2', 't.id')} and not ${keptFrom('t', '?3')}
+        and (t.kind = 'file' or ${under('?1', '?2', 't.id')}) and not ${keptFrom('t', '?3')}
       order by t.path limit ?4`,
   )
     .bind(root.space_id, root.id, whoIs(who), MOST_IN_A_TREE)
-    .all<{ id: string; path: string; updated_at: number }>()
+    .all<{ id: string; path: string; updated_at: number; kind: string | null }>()
   const shut = await programShut(context.env, who)
   const folder = root.path.slice(0, root.path.lastIndexOf('/') + 1)
   const inside = (path: string) => path.slice(folder.length)
   const listed = [
-    { id: root.id, path: root.path, updated_at: root.updated_at },
+    { id: root.id, path: root.path, updated_at: root.updated_at, kind: root.kind ?? null },
     ...results.slice(0, MOST_IN_A_TREE - 1),
   ]
   listed.sort((one, other) => (one.path < other.path ? -1 : one.path > other.path ? 1 : 0))
@@ -858,7 +858,7 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
               id: one.id,
               path: inside(one.path),
               title: itemName(one.path),
-              kind: kindOfName(one.path),
+              kind: one.kind === 'file' ? 'file' : kindOfName(one.path),
               updatedAt: one.updated_at,
             },
           ],
