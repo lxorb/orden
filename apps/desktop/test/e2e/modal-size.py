@@ -103,18 +103,26 @@ FRAME = """
   const body = document.querySelector('[role="region"][aria-label="Settings"] .body')
   const rows = [...body.querySelectorAll('.orden-setting')]
   if (rows.some((row) => row.textContent.includes('Orden’s own'))) return 'real'
-  const mode = rows.find((row) => row.querySelector('.orden-segmented'))
-  if (!mode) return null
-  const row = mode.cloneNode(true)
+  const plain = rows.find((row) => row.querySelector('[role="switch"]') && row.querySelector('.name .what'))
+  if (!plain) return null
+  const scoped = [...plain.classList].filter((one) => one.startsWith('svelte-'))
+  const row = plain.cloneNode(true)
   row.dataset.stand = 'frame'
-  row.querySelector('.orden-segmented-thumb')?.remove()
-  row.querySelector('.orden-segmented')?.classList.remove('has-thumb')
-  row.querySelector('.name .what').firstChild.textContent = 'Frame'
-  const halves = [...row.querySelectorAll('.orden-segmented button')]
-  halves.slice(2).forEach((one) => one.remove())
-  halves[0].textContent = 'Orden’s own'
-  halves[1].textContent = 'The system’s'
-  mode.after(row)
+  row.querySelector('[role="switch"]').remove()
+  row.querySelector('.name .what').textContent = 'Frame'
+  const group = document.createElement('div')
+  group.classList.add('orden-segmented', ...scoped)
+  group.setAttribute('role', 'radiogroup')
+  for (const words of ['Orden’s own', 'The system’s']) {
+    const half = document.createElement('button')
+    half.type = 'button'
+    half.setAttribute('role', 'radio')
+    half.classList.add(...scoped)
+    half.textContent = words
+    group.append(half)
+  }
+  row.append(group)
+  plain.after(row)
   return 'stood in'
 }
 """
@@ -208,7 +216,7 @@ def settings(page, label: str) -> None:
     quiet(page, 40)
     frame = page.evaluate(FRAME)
     if frame is None:
-        wrong(f"[{label}] Appearance has no segmented row to stand in for Frame")
+        wrong(f"[{label}] Appearance has no setting row to stand in for Frame")
     else:
         unwrapped(page, f"[{label}] Frame ({frame})", f"{SETTINGS} .body")
     page.evaluate("() => { window.ordenApp.settings.open = false }")

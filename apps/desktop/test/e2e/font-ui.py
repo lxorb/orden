@@ -7,7 +7,7 @@ DRIVE = Drive(__file__)
 say, wrong, shot, waited = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.waited
 SCALE = 2
 LABELS = [
-    ("a segmented button", ".sheet .orden-segmented button"),
+    ("a mode choice", ".sheet .looks button .said"),
     ("a pane in Settings", ".sheet nav button"),
 ]
 def ink(png: bytes) -> tuple[int, int, int] | None:
