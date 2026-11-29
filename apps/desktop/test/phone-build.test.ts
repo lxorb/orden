@@ -109,7 +109,7 @@ describe('a phone budget (#2286)', () => {
     }
     const LOOSE = ['flingsWithLongFrame', 'backgroundRequests']
     const NOT_REACHED: Record<string, string[]> = {
-      notes: ['memoryPss', 'memoryGrowth'],
+      notes: ['memoryPss'],
     }
     const RELATIVE = ['coldStartOverShownP50', 'coldStartOverShownP95']
     const WATCHED: Record<string, number> = { coldStartP50: 1500, coldStartP95: 2500 }
