@@ -175,7 +175,7 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    width: var(--members-width, 240px);
+    width: min(var(--members-width, 240px), max(var(--panel-narrowest), 100% - var(--panes-floor)));
     min-width: 0;
     min-height: 0;
     border-inline-start: 1px solid var(--line);

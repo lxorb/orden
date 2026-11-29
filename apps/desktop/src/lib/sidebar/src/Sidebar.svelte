@@ -434,6 +434,7 @@
   let aside = $state<HTMLElement>()
   let asideWidth = $state(0)
   $effect(() => () => size.release())
+  $effect(() => size.dock(!shut && !viewport.touch))
   function onEdgeKey(event: KeyboardEvent) {
     if (viewport.touch) return
     if (size.step(event.key, aside)) event.preventDefault()
@@ -455,6 +456,7 @@
   ontransitioncancel={slid}
   inert={shut && !peek && !viewport.drawer}
   style:--panel-width={size.pixels !== null && !viewport.touch ? `${size.pixels}px` : undefined}
+  style:--panel-share={size.share}
 >
   <aside
     bind:this={aside}
@@ -798,7 +800,8 @@
     flex: none;
     display: flex;
     min-height: 0;
-    width: min(var(--panel-width, var(--sidebar-width)), var(--panel-room, 100vw));
+    --panel-cap: max(var(--panel-narrowest), var(--panel-room) * var(--panel-share, 1));
+    width: min(var(--panel-width, var(--sidebar-width)), var(--panel-cap, 100vw));
     transition:
       width var(--dur-base) var(--ease-out),
       visibility 0s;
@@ -859,7 +862,7 @@
   }
   aside {
     position: relative;
-    width: min(var(--panel-width, var(--sidebar-width)), var(--panel-room, 100vw));
+    width: min(var(--panel-width, var(--sidebar-width)), var(--panel-cap, 100vw));
     flex: none;
     display: flex;
     flex-direction: column;

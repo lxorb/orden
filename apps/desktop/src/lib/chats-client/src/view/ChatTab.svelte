@@ -179,7 +179,7 @@
 >
   {#if page}
     {@const open = page}
-    <div class="main" class:hidden={narrow && open.replying !== null}>
+    <div class="main" data-room class:hidden={narrow && open.replying !== null}>
       <ChatHead page={open} {space} named={lentName} membersOn={membersShown} onmembers={toggleMembers} />
       {#if open.ready}
         <Timeline
