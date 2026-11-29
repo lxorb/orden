@@ -42,7 +42,7 @@ def every_pane(page: Page) -> None:
         wrong(f"only {hinted} settings with an i were found across the panes")
 def the_sentence(page: Page) -> None:
     page.evaluate("() => window.ordenApp.settings.show('editor')")
-    row = page.locator(".orden-setting", has_text="Strict CommonMark").first
+    row = page.locator(".orden-setting", has_text="A single newline breaks the line").first
     glyph = row.locator(".explain button")
     label = glyph.get_attribute("aria-label")
     say(f"the glyph's name: {label!r}")

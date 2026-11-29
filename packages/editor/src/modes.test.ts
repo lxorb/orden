@@ -20,7 +20,6 @@ import {
   setRightToLeft,
   setSourceMode,
   setTypewriterMode,
-  tooLongToParse,
 } from './modes'
 import { reformatDocument } from './reformat'
 import { parsed } from '../test/parsed'
@@ -188,7 +187,6 @@ const DEFAULTS: ModeSettings = {
   numbers: false,
   lineNumbers: false,
   rtl: false,
-  strict: false,
   equationNumbers: false,
   spellcheck: false,
   closeBrackets: true,
@@ -378,11 +376,62 @@ describe('a document too long to parse', () => {
     expect(parsedFully(again)).toBe(false)
     expect(editorClasses(again)).toContain('orden-numbered')
   })
-  test('and strict mode on a short one is still strict', () => {
-    const strict = opened(SHORT).update({
-      effects: modeEffects({ ...DEFAULTS, strict: true }),
-    }).state
-    expect(parsedFully(strict)).toBe(true)
-    expect(tooLongToParse(strict.doc.length)).toBe(false)
+})
+describe('a note written while Strict CommonMark was a setting', () => {
+  const NOTE = [
+    '# Title',
+    '',
+    'Some *emphasis*, **strong**, `code`, a [link](https://a.test) and ![a picture](a.png).',
+    '',
+    '> A quote',
+    '',
+    '- one',
+    '- two',
+    '',
+    '1. first',
+    '2. second',
+    '',
+    '```js',
+    'let a = 1',
+    '```',
+    '',
+    '    indented code',
+    '',
+    'A hard  ',
+    'break, an \\*escape\\* and <span>html</span>.',
+    '',
+    '---',
+    '',
+    '## Two',
+  ].join('\n')
+  test('opens word for word and is parsed whole by the one parser', () => {
+    const made = EditorState.create({ doc: NOTE, extensions: modeExtensions(NOTE.length) })
+    const state = made.update({ effects: modeEffects(DEFAULTS) }).state
+    expect(state.doc.toString()).toBe(NOTE)
+    expect(parsedFully(state)).toBe(true)
+    const tree = ensureSyntaxTree(state, state.doc.length, 10_000)
+    const names = new Set<string>()
+    tree?.iterate({ enter: (node) => void names.add(node.name) })
+    for (const name of [
+      'ATXHeading1',
+      'ATXHeading2',
+      'Emphasis',
+      'StrongEmphasis',
+      'InlineCode',
+      'Link',
+      'Image',
+      'Blockquote',
+      'BulletList',
+      'OrderedList',
+      'FencedCode',
+      'CodeBlock',
+      'HardBreak',
+      'Escape',
+      'HTMLTag',
+      'HorizontalRule',
+    ])
+      expect(names, name).toContain(name)
+    expect(() => buildDecorations(state)).not.toThrow()
+    expect(state.update({ effects: modeEffects({ ...DEFAULTS, numbers: true }) }).state.doc.toString()).toBe(NOTE)
   })
 })

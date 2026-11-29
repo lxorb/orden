@@ -153,7 +153,6 @@ export {
   setSmartPunctuation,
   setSourceMode,
   setSpellcheck,
-  setStrictMode,
   setTypewriterMode,
 } from './modes'
 export { onVimMode, setVim, setVimCommands, type VimCommands, type VimMode } from './vim'

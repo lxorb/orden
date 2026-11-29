@@ -28,15 +28,6 @@ export function markdownGroups(view: EditorView | undefined): Group[] {
         },
         {
           kind: 'switch',
-          key: 'markdown.strictCommonMark',
-          label: 'Strict CommonMark',
-          hint: 'Only the standard markdown rules, no tables, task lists or footnotes.',
-          initial: DEFAULTS.strict,
-          get: () => modes.strict,
-          set: () => modes.toggleStrict(view),
-        },
-        {
-          kind: 'switch',
           key: 'markdown.smartPunctuation',
           label: 'Smart punctuation',
           hint: 'Turns straight quotes and dashes into typographic ones as you type.',

@@ -51,7 +51,6 @@ const AWAY = {
   numbers: true,
   lineNumbers: true,
   rtl: true,
-  strict: true,
   equationNumbers: true,
   zoom: 1.25,
   width: 60,
@@ -105,6 +104,7 @@ describe('what an older build wrote', () => {
     'the translucency switch': { translucent: true },
     'translucency turned off': { translucent: false },
     'a canvas turning switch from before it was on': { canvasTurns: false },
+    'the Strict CommonMark switch, which is gone': { strict: true },
     'every stale key at once': {
       reading: true,
       properties: 'source',
