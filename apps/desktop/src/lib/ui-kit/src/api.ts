@@ -89,7 +89,17 @@ export { edgePeek, GRACE } from './edge-peek.svelte'
 export type { Spelling, Walk } from './list-keys'
 export { DIVIDER, isSubmenu, walkableRows } from './menu-item'
 export type { MenuEntry, MenuGroup, MenuItem, MenuRow } from './menu-item'
-export { menu, POINTING, type TextField, textFieldOf, trim } from './menu.svelte'
+export {
+  aimsAt,
+  menu,
+  POINTING,
+  Submenu,
+  SUBMENU_AIM,
+  SUBMENU_DELAY,
+  type TextField,
+  textFieldOf,
+  trim,
+} from './menu.svelte'
 export { message } from './message'
 export { overlays } from './overlays'
 export { hang, partView, portal } from './portal'

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { Caps } from '../../keytip/src/api'
   import {
@@ -12,6 +13,7 @@
     trim,
     type MenuEntry,
     type MenuItem,
+    Submenu,
   } from '../../ui-kit/src/api'
   import { released, shortcutPassesBy } from './menu-release'
   import { spendClick } from '../../ui-controls/src/api'
@@ -31,7 +33,111 @@
     const rest = menu.items.filter((item) => !item?.danger)
     return trim([...rest, DIVIDER, ...danger])
   })
-  const marked = $derived(entries.some((item) => item?.icon))
+  interface Side {
+    items: MenuEntry[]
+    from: number
+    title: string
+  }
+  let sides = $state<Side[]>([])
+  const aims: Submenu<number>[] = []
+  let asking = 0
+  let entering: { level: number; keys: boolean } | null = null
+  const itemsOf = (level: number): MenuEntry[] => (level === 0 ? entries : (sides[level - 1]?.items ?? []))
+  const holderOf = (level: number) => element?.querySelector<HTMLElement>(`[data-level="${level}"]`) ?? null
+  const panelOf = (level: number) => holderOf(level + 1)?.parentElement ?? null
+  const focusFirst = (level: number) =>
+    holderOf(level)?.querySelector<HTMLElement>('.orden-row:not(:disabled)')?.focus()
+  const rowAt = (level: number, index: number) =>
+    holderOf(level)?.querySelector<HTMLElement>(`:scope > [data-at="${index}"]`) ?? null
+  function aimOf(level: number): Submenu<number> {
+    aims[level] ??= new Submenu<number>(
+      (index) => {
+        if (index === null) shut(level)
+        else void openSide(level, index)
+      },
+      () => panelOf(level)?.getBoundingClientRect(),
+    )
+    return aims[level]
+  }
+  function shut(level: number) {
+    if (sides.length > level) sides = sides.slice(0, level)
+    for (const [at, aim] of aims.entries()) if (at >= level) aim.reset()
+  }
+  function back(level: number) {
+    const from = sides[level]?.from
+    const had = !!panelOf(level)?.contains(document.activeElement)
+    shut(level)
+    if (had && from !== undefined) rowAt(level, from)?.focus()
+  }
+  async function openSide(level: number, index: number) {
+    const item = itemsOf(level)[index]
+    if (!item?.more || item.disabled) return
+    const asked = ++asking
+    const rows = trim(await item.more())
+    if (asked !== asking || !menu.open || itemsOf(level)[index] !== item) return
+    const pressed = entering?.level === level ? entering : null
+    entering = null
+    if (!rows.length) {
+      shut(level)
+      return
+    }
+    sides = [...sides.slice(0, level), { items: rows, from: index, title: item.label }]
+    for (const [at, aim] of aims.entries()) if (at > level) aim.reset()
+    if (!pressed?.keys) return
+    await tick()
+    focusFirst(level + 1)
+  }
+  function enter(level: number, index: number, keys: boolean) {
+    const aim = aimOf(level)
+    if (aim.open === index && sides[level]?.from === index) {
+      if (keys) focusFirst(level + 1)
+      return
+    }
+    entering = { level, keys }
+    aim.now(index)
+  }
+  function hovered(level: number, index: number, item: MenuItem, event: PointerEvent) {
+    if (viewport.touch || event.pointerType === 'touch') return
+    if (level === 0 && menu.keepFocus && !item.disabled) menu.lit = index
+    aimOf(level).hover(item.more && !item.disabled ? index : null, { x: event.clientX, y: event.clientY })
+  }
+  function stayIn(level: number) {
+    for (const [at, aim] of aims.entries()) if (at < level) aim.stay()
+  }
+  function left() {
+    for (const aim of aims) aim.leave()
+  }
+  $effect(() => {
+    if (menu.which) untrack(() => shut(0))
+  })
+  function place(node: HTMLElement, level: number) {
+    const from = sides[level - 1]?.from
+    const row = from === undefined ? null : rowAt(level - 1, from)
+    const parent = level === 1 ? element : panelOf(level - 2)
+    if (!row || !parent || !element) return
+    const at = row.getBoundingClientRect()
+    const edge = parent.getBoundingClientRect()
+    const home = element.getBoundingClientRect()
+    const { offsetWidth: width, offsetHeight: height } = node
+    const gap = 2
+    const right = edge.right + gap
+    const x = right + width > window.innerWidth - 8 ? Math.max(8, edge.left - gap - width) : right
+    const lift = node.querySelector<HTMLElement>('.orden-row')?.offsetTop ?? 0
+    const y = Math.max(8, Math.min(at.top - lift, window.innerHeight - height - 8))
+    node.style.left = `${x - home.left - element.clientLeft}px`
+    node.style.top = `${y - home.top - element.clientTop}px`
+  }
+  function layer(node: HTMLElement, level: number) {
+    const from = sides[level - 1]?.from
+    const row = from === undefined ? null : rowAt(level - 1, from)
+    return {
+      destroy: overlays.show(
+        () => back(level - 1),
+        () => [node, row],
+        null,
+      ),
+    }
+  }
   function insets(node: HTMLElement) {
     const style = getComputedStyle(node)
     const px = (name: string) => parseFloat(style.getPropertyValue(name)) || 0
@@ -106,10 +212,11 @@
       menu.show(at, rows, { title: item.label, sub: true })
     })
   }
-  function choose(item: MenuItem, event: MouseEvent) {
-    if (item.more && event.target instanceof Element && event.target.closest('[data-more]')) {
+  function choose(level: number, index: number, item: MenuItem, event: MouseEvent) {
+    if (item.more) {
       event.stopPropagation()
-      showMore(item, event.currentTarget as Element)
+      if (viewport.touch) showMore(item, event.currentTarget as Element)
+      else enter(level, index, event.detail === 0)
       return
     }
     if (item.keep) event.stopPropagation()
@@ -138,16 +245,24 @@
   $effect(() => {
     if (menu.open) spelling = { typed: '', typedAt: 0 }
   })
-  const rows = () => [...(element?.querySelectorAll<HTMLElement>('.orden-row:not(:disabled)') ?? [])]
   function onKey(event: KeyboardEvent) {
-    const list = rows()
+    const on = document.activeElement
+    const holder = (on instanceof Element ? on.closest<HTMLElement>('[data-level]') : null) ?? holderOf(0)
+    const level = Number(holder?.dataset.level ?? 0)
+    const list = [...(holder?.querySelectorAll<HTMLElement>(':scope > .orden-row:not(:disabled)') ?? [])]
     if (!list.length) return
-    const at = list.findIndex((row) => row === document.activeElement)
+    const at = list.findIndex((row) => row === on)
     const standing = list[at]
-    const item = entries[Number(standing?.dataset.at)]
+    const item = itemsOf(level)[Number(standing?.dataset.at)]
     if (standing && item?.more && event.key === 'ArrowRight') {
       event.preventDefault()
-      showMore(item, standing)
+      if (viewport.touch) showMore(item, standing)
+      else enter(level, Number(standing.dataset.at), true)
+      return
+    }
+    if (level > 0 && event.key === 'ArrowLeft') {
+      event.preventDefault()
+      back(level - 1)
       return
     }
     const moved = stepped(event.key, at < 0 ? null : at, list.length, true)
@@ -210,52 +325,75 @@
     role="menu"
     tabindex="-1"
     aria-label={menu.title ?? 'Menu'}
+    onpointerleave={left}
   >
     {#if sheet}
       <div class="grip" aria-hidden="true"></div>
       {#if menu.title}<p class="title">{menu.title}</p>{/if}
     {/if}
 
-    <div class="rows">
-      {#each entries as item, index (index)}
-        {#if item === null}
-          <hr />
-        {:else}
-          <button
-            class="orden-row"
-            role="menuitem"
-            class:danger={item.danger}
-            class:lit={index === menu.lit}
-            disabled={item.disabled}
-            data-at={index}
-            aria-haspopup={item.more ? 'menu' : undefined}
-            onclick={(event) => choose(item, event)}
-            onmousedown={(event) => menu.keepFocus && event.preventDefault()}
-            onpointermove={() => menu.keepFocus && !item.disabled && (menu.lit = index)}
-          >
-            {#if item.icon}
-              <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
-                {#each item.icon as [tag, attrs], at (at)}
-                  <svelte:element this={tag} {...attrs} />
-                {/each}
-              </svg>
-            {:else if marked}
-              <span class="mark" aria-hidden="true"></span>
-            {/if}
-            <span class="orden-row-label">{item.label}</span>
-            {#if item.checked}<span class="tick">✓</span>{/if}
-            {#if item.hint && !viewport.touch}<Caps shown={item.hint} />{/if}
-            {#if item.more}
-              <span class="more" data-more aria-hidden="true">
-                <svg viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" /></svg>
-              </span>
-            {/if}
-          </button>
-        {/if}
-      {/each}
+    <div class="rows" data-level="0">
+      {@render rowsOf(entries, 0)}
     </div>
+    {#each sides as side, at (side)}
+      <div
+        class="orden-layer side"
+        role="menu"
+        tabindex="-1"
+        aria-label={side.title}
+        use:place={at + 1}
+        use:layer={at + 1}
+        onpointermove={() => stayIn(at + 1)}
+      >
+        <div class="rows" data-level={at + 1}>
+          {@render rowsOf(side.items, at + 1)}
+        </div>
+      </div>
+    {/each}
   </div>
 {/if}
+
+{#snippet rowsOf(items: MenuEntry[], level: number)}
+  {@const marked = items.some((item) => item?.icon)}
+  {#each items as item, index (index)}
+    {#if item === null}
+      <hr />
+    {:else}
+      {@const opened = !!item.more && sides[level]?.from === index}
+      <button
+        class="orden-row"
+        role="menuitem"
+        class:danger={item.danger}
+        class:lit={(level === 0 && index === menu.lit) || opened}
+        disabled={item.disabled}
+        data-at={index}
+        aria-haspopup={item.more ? 'menu' : undefined}
+        aria-expanded={item.more ? opened : undefined}
+        onclick={(event) => choose(level, index, item, event)}
+        onmousedown={(event) => menu.keepFocus && event.preventDefault()}
+        onpointermove={(event) => hovered(level, index, item, event)}
+      >
+        {#if item.icon}
+          <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+            {#each item.icon as [tag, attrs], at (at)}
+              <svelte:element this={tag} {...attrs} />
+            {/each}
+          </svg>
+        {:else if marked}
+          <span class="mark" aria-hidden="true"></span>
+        {/if}
+        <span class="orden-row-label">{item.label}</span>
+        {#if item.checked}<span class="tick">✓</span>{/if}
+        {#if item.hint && !viewport.touch}<Caps shown={item.hint} />{/if}
+        {#if item.more}
+          <span class="more" data-more aria-hidden="true">
+            <svg viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" /></svg>
+          </span>
+        {/if}
+      </button>
+    {/if}
+  {/each}
+{/snippet}
 
 <style>
   .menu {
@@ -305,9 +443,21 @@
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
   }
-  .more:hover {
-    background: var(--surface-press);
+  .lit .more {
     color: var(--text);
+  }
+  .side {
+    position: absolute;
+    min-width: 11rem;
+    max-height: calc(100dvh - 16px);
+    padding: var(--space-1);
+    display: flex;
+    flex-direction: column;
+  }
+  .side > .rows {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .more svg {
     width: var(--icon-sm);

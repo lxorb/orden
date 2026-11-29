@@ -12,6 +12,13 @@
   import Shield from 'lucide/dist/esm/icons/shield.mjs'
   import ShieldOff from 'lucide/dist/esm/icons/shield-off.mjs'
   import Bot from 'lucide/dist/esm/icons/bot.mjs'
+  import BookOpen from 'lucide/dist/esm/icons/book-open.mjs'
+  import Code from 'lucide/dist/esm/icons/code.mjs'
+  import ChevronsDownUp from 'lucide/dist/esm/icons/chevrons-down-up.mjs'
+  import ListChevronsDownUp from 'lucide/dist/esm/icons/list-chevrons-down-up.mjs'
+  import ListChevronsUpDown from 'lucide/dist/esm/icons/list-chevrons-up-down.mjs'
+  import { tick } from 'svelte'
+  import { stepped, Submenu } from '../../ui-kit/src/api'
   import { Avatar } from '../../accounts-ui/src/api'
   import { type Update, updatesOf, importantOf, showUpdates } from '../../history/src/api'
   import Activity from './Activity.svelte'
@@ -27,7 +34,14 @@
   import Icon from './Icon.svelte'
 
   const { paneId, path, kind, onclose }: { paneId: string; path: string; kind: string; onclose: () => void } = $props()
-  const VIEW_IDS = ['reading', 'source', 'view.fold', 'view.fold-all', 'view.unfold-all']
+  const VIEW_ICONS: Record<string, IconNode> = {
+    reading: BookOpen,
+    source: Code,
+    'view.fold': ChevronsDownUp,
+    'view.fold-all': ListChevronsDownUp,
+    'view.unfold-all': ListChevronsUpDown,
+  }
+  const VIEW_IDS = Object.keys(VIEW_ICONS)
   const PROTECT_ICONS: Record<string, IconNode> = {
     protect: Shield,
     lock: KeyRound,
@@ -43,7 +57,20 @@
     run: () => void
   }
   let updates = $state<readonly Update[] | null>(null)
-  let activity = $state(false)
+  let element = $state<HTMLElement>()
+  let viewRow = $state<HTMLElement>()
+  type Opened = 'view' | 'activity'
+  const opened = new Submenu<Opened>(
+    (key) => {
+      if (key === 'view') void openView()
+    },
+    () => element?.querySelector('[data-side], .activity')?.getBoundingClientRect(),
+  )
+  const side = $derived(opened.open === 'view')
+  const activity = $derived(opened.open === 'activity')
+  const pointed = (key: Opened | null) => (event: PointerEvent) => {
+    if (event.pointerType !== 'touch') opened.hover(key, { x: event.clientX, y: event.clientY })
+  }
   const last = $derived(updates?.find((one) => one.kind === 'edited' || one.kind === 'created') ?? null)
   const words = $derived.by(() => {
     if (kind !== 'note' || !isMarkdownPath(path)) return null
@@ -63,7 +90,6 @@
     showUpdates(at)
   }
   let viewing = $state<readonly CommandExtension[] | null>(null)
-  let side = $state(false)
   const writes = $derived(canWriteAt(path))
   const held = $derived(pageLock.state(path))
   const archived = $derived(held === 'archived')
@@ -136,33 +162,68 @@
     return out
   })
   async function openView() {
-    side = true
     if (viewing !== null) return
     const commands = portOf('commands.app')
     const all = commands.ok ? await commands.value.rows(views.of(paneId)) : []
     viewing = VIEW_IDS.flatMap((id) => all.find((one) => one.id === id) ?? [])
   }
+  async function enterView(keys: boolean) {
+    opened.now('view')
+    if (!keys) return
+    await openView()
+    await tick()
+    element?.querySelector<HTMLElement>('[data-side] button:not(:disabled)')?.focus()
+  }
+  function onViewKey(event: KeyboardEvent) {
+    if (event.key !== 'ArrowRight') return
+    event.preventDefault()
+    void enterView(true)
+  }
+  function onSideKey(event: KeyboardEvent) {
+    const list = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('button:not(:disabled)')]
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      opened.now(null)
+      viewRow?.focus()
+      return
+    }
+    const at = list.findIndex((one) => one === document.activeElement)
+    const moved = stepped(event.key, at < 0 ? null : at, list.length, true)
+    if (moved === null) return
+    event.preventDefault()
+    list[moved]?.focus()
+  }
 </script>
 
-<div class="orden-layer menu" role="menu">
+<div class="orden-layer menu" role="menu" bind:this={element} onpointerleave={() => opened.leave()}>
   {#each rows.slice(0, 1) as row (row.id)}
     {@render item(row)}
   {/each}
   {#if kind === 'note'}
-    <div class="sub" onmouseleave={() => (side = false)} role="none">
+    <div class="sub" role="none">
       <button
+        bind:this={viewRow}
         class="orden-row item"
         class:is-picked={side}
         type="button"
         role="menuitem"
         aria-haspopup="menu"
-        onclick={() => void openView()}
-        onmouseenter={() => void openView()}
+        aria-expanded={side}
+        onclick={(event) => void enterView(event.detail === 0)}
+        onkeydown={onViewKey}
+        onpointermove={pointed('view')}
       >
         <Icon icon={Eye} size="md" /><span class="orden-row-label">View</span><Icon icon={ChevronRight} />
       </button>
       {#if side && viewing}
-        <div class="orden-layer menu side" role="menu">
+        <div
+          class="orden-layer menu side"
+          role="menu"
+          tabindex="-1"
+          data-side
+          onpointermove={() => opened.stay()}
+          onkeydown={onSideKey}
+        >
           {#each viewing as one (one.id)}
             <button
               class="orden-row item"
@@ -171,7 +232,7 @@
               disabled={one.disabled}
               onclick={done(one.run)}
             >
-              <span class="orden-row-label">{one.label}</span>
+              <Icon icon={VIEW_ICONS[one.id] ?? Eye} size="md" /><span class="orden-row-label">{one.label}</span>
               {#if one.checked}<span class="tick">✓</span>{/if}
               {#if one.hint}<span class="key">{one.hint}</span>{/if}
             </button>
@@ -184,8 +245,20 @@
     {@render item(row)}
   {/each}
   {#if last}
-    <div class="edited-at" role="none" onmouseenter={() => (activity = true)} onmouseleave={() => (activity = false)}>
-      <button class="edited" class:on={activity} type="button" onclick={done(() => showUpdates())}>
+    <div
+      class="edited-at"
+      role="none"
+      onpointermove={(event) => {
+        if (event.target instanceof Element && event.target.closest('.activity')) opened.stay()
+      }}
+    >
+      <button
+        class="edited"
+        class:on={activity}
+        type="button"
+        onclick={done(() => showUpdates())}
+        onpointermove={pointed('activity')}
+      >
         <span class="label">Last edited<Icon icon={ChevronRight} /></span>
         <span class="who">
           <Avatar
@@ -216,6 +289,7 @@
     role={row.toggles ? 'menuitemcheckbox' : 'menuitem'}
     aria-checked={row.toggles ? row.checked : undefined}
     onclick={row.run}
+    onpointermove={pointed(null)}
   >
     <Icon icon={row.icon} size="md" /><span class="orden-row-label">{row.label}</span>
     {#if row.toggles}<span class="orden-switch small" class:on={row.checked} aria-hidden="true"></span>{/if}
