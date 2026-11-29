@@ -103,8 +103,6 @@ describe('a phone budget (#2286)', () => {
     const LOOSE = ['flingsWithLongFrame', 'backgroundRequests']
     const NOT_REACHED: Record<string, string[]> = {
       notes: ['memoryPss', 'memoryGrowth'],
-      track: ['memoryGrowth'],
-      todo: ['memoryGrowth'],
     }
     for (const app of ORDEN_APPS) {
       if (!existsSync(join(ROOT, 'apps', 'desktop', 'test', 'e2e', `${app}-phone.py`))) continue
