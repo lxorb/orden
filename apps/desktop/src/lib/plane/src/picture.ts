@@ -15,7 +15,7 @@ import {
   writeFile,
   writtenPdf,
 } from '../../files-out/src/api'
-import { type Canvas, type CanvasNode } from '@orden/markdown/canvas'
+import { type Canvas, type CanvasNode, DEFAULT_INK } from '@orden/markdown/canvas'
 import { planeBox } from './edits'
 import { arrowAt, type Box, boxOf, edgeEnds, edgeMiddle, edgePath, isLineShape, shapeLine, shapePath } from './geometry'
 import { inkSvg } from './svg'
@@ -26,7 +26,7 @@ import { type Faces, faceOf, NO_FACES, pdfFaces } from './faces'
 import { message } from '../../ui-kit/src/api'
 import { choices } from '../../modes/src/api'
 import { stemOf } from '@orden/markdown/shown'
-import { isPaper, onPaper, paperPalette } from './ground'
+import { inkOnPaper, isPaper, onPaper, paperPalette } from './ground'
 
 const PADDING = 32
 function colourOf(node: { color?: string }, palette: Palette, fallback: string): string {
@@ -290,7 +290,7 @@ export function canvasSvg(
     `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${palette.bg ?? '#fff'}"/>`,
     drawnEdges(canvas, palette),
     nodes,
-    inkSvg(canvas.ink, palette),
+    inkSvg(inkOnPaper(canvas.ink, papers, paper[DEFAULT_INK]), palette),
     `</svg>`,
   ].join('')
 }

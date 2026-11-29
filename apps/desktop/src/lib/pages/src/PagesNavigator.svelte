@@ -1,7 +1,7 @@
 <script lang="ts">
   import { moved, removed, reshaped } from '@orden/markdown/pages'
   import { type Canvas, type PageNode, type Paper, PAPER_NAMES, type Pattern, PATTERNS } from '@orden/markdown/canvas'
-  import { paintSketch, readPalette } from '../../plane/src/api'
+  import { inkOnPaper, isPaper, paintSketch, paperInk, readPalette } from '../../plane/src/api'
   import {
     carryPage,
     DIVIDER,
@@ -149,7 +149,11 @@
   async function draw(page: PageNode, element: HTMLCanvasElement) {
     const canvas = store?.canvas
     if (!canvas) return
-    const sheet = sheetDrawn(page, canvas.ink, palette)
+    const sheet = sheetDrawn(
+      page,
+      isPaper(page) ? inkOnPaper(canvas.ink, [page], paperInk([page])) : canvas.ink,
+      palette,
+    )
     const was = drawnAs.get(element)
     if (was && sameSheet(was, sheet)) {
       drawing.get(page.id)?.abort()

@@ -60,8 +60,10 @@
     pickedBox,
     type Point,
     readPalette,
+    inkOnPaper,
     isPaper,
     onPaper,
+    paperInk,
     rubbedBetween,
     rubbedOut,
     sized,
@@ -126,6 +128,7 @@
   const sight = $derived(inSight(pages, camera, turnOf(camera) ? Math.hypot(width, height) : height))
   const near = $derived(pages.slice(sight.from, sight.to))
   const sheetsOfPaper = $derived(pages.filter(isPaper))
+  const inkOfPaper = $derived(paperInk(sheetsOfPaper))
   const STILL = 250
   let still = $state(true)
   $effect(() => {
@@ -438,8 +441,13 @@
   })
   const dragging = $derived(gesture?.kind === 'drag' ? gesture.offset : { x: 0, y: 0 })
   const shownInk = $derived(
-    dragging.x || dragging.y ? movedBy(canvas, store.picked, dragging.x, dragging.y).ink : canvas.ink,
+    inkOnPaper(
+      dragging.x || dragging.y ? movedBy(canvas, store.picked, dragging.x, dragging.y).ink : canvas.ink,
+      sheetsOfPaper,
+      inkOfPaper,
+    ),
   )
+  const liveShown = $derived(live && (inkOnPaper([live], sheetsOfPaper, inkOfPaper)[0] ?? live))
   const caught = $derived.by(() => {
     const wanted = new Set(store.picked)
     const strokes = canvas.ink.filter((one) => wanted.has(one.id)).map((one) => one.id)
@@ -1192,7 +1200,7 @@
     {/if}
   </div>
 
-  <CanvasInk ink={shownInk} {live} {camera} {width} {height} picked={new Set(store.picked)} {palette} />
+  <CanvasInk ink={shownInk} live={liveShown} {camera} {width} {height} picked={new Set(store.picked)} {palette} />
 
   <PagesZoom zoom={camera.scale} />
 

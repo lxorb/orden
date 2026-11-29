@@ -58,8 +58,10 @@
     inkColour,
     readPalette,
     isPicture,
+    inkOnPaper,
     isPaper,
     onPaper,
+    paperInk,
     facingSide,
     SIDES,
     sidePoint,
@@ -1252,6 +1254,9 @@
   const onFrame = $derived(store.canvas.nodes.some((node) => node.type === 'group' && picked.has(node.id)))
   const bare = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
   const papers = $derived(store.canvas.nodes.filter(isPaper))
+  const inkOfPaper = $derived(paperInk(papers))
+  const inkShown = $derived(inkOnPaper(shown.ink, papers, inkOfPaper))
+  const liveShown = $derived(live && (inkOnPaper([live], papers, inkOfPaper)[0] ?? live))
 </script>
 
 <svelte:window onblur={letGoOfSpace} />
@@ -1510,7 +1515,7 @@
       />
     </div>
 
-    <CanvasInk ink={shown.ink} {live} {camera} width={spanX} height={spanY} {picked} {palette} />
+    <CanvasInk ink={inkShown} live={liveShown} {camera} width={spanX} height={spanY} {picked} {palette} />
   </div>
 
   {#if bare}
