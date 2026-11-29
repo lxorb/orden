@@ -438,7 +438,6 @@ def check_lasso_held(page: Page, cdp, label: str) -> None:
 def check_upright(page: Page, cdp, label: str) -> None:
     import math
     say("--- paper stays upright ---")
-    page.evaluate("() => window.ordenApp.modes.setCanvasTurns(true)")
     box = surface(page)
     middle = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     def at(angle: float) -> list[dict]:
@@ -453,7 +452,6 @@ def check_upright(page: Page, cdp, label: str) -> None:
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     page.wait_for_timeout(300)
     turn = page.evaluate("() => window.ordenApp.pages.current.store.camera.turn ?? 0")
-    page.evaluate("() => window.ordenApp.modes.setCanvasTurns(false)")
     if turn:
         fail(f"[{label}] two fingers turned a page note by {turn}")
     else:

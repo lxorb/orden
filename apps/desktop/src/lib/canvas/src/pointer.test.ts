@@ -231,17 +231,13 @@ describe('two fingers turning the view (#351)', () => {
     ]
   }
   const turnedBy = (effects: Effect[]) => effects.reduce((all, one) => all + (one.do === 'turn' ? one.by : 0), 0)
-  test('turn it with them, past the deadband, where the setting is on', () => {
-    const { effects } = play(swung(40), context({ turns: true }))
+  test('turn it with them, past the deadband', () => {
+    const { effects } = play(swung(40), context())
     expect(turnedBy(effects)).toBeGreaterThan((30 * Math.PI) / 180)
     expect(turnedBy(effects)).toBeLessThanOrEqual((40 * Math.PI) / 180 + 1e-9)
   })
-  test('turn nothing at all where the setting is off', () => {
-    const { effects } = play(swung(40), context({ turns: false }))
-    expect(verbs(effects)).not.toContain('turn')
-  })
   test('and a pinch held a little crooked turns nothing', () => {
-    const { effects } = play(swung(4), context({ turns: true }))
+    const { effects } = play(swung(4), context())
     expect(verbs(effects)).not.toContain('turn')
   })
   test('a drag across a turned view moves what it carries the way the hand went', () => {

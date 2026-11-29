@@ -62,6 +62,8 @@ const STALE = [
   'frontMatter',
   'frontMatterDrawn',
   'canvasTurns',
+  'turnsCanvas',
+  'canvasTurnSnaps',
   'undatedToday',
   'undatedInToday',
   'silent',
@@ -113,8 +115,6 @@ interface Saved {
   conflicts: string
   keepVersions: number
   remindBefore: number
-  turnsCanvas: boolean
-  canvasTurnSnaps: boolean
   opencode: OpenCodeConfig
   highlightTone: number | null
   hardBreaks: boolean
@@ -171,8 +171,6 @@ export const DEFAULTS = {
   conflicts: DEFAULT_RULE,
   keepVersions: KEEP_MONTH,
   remindBefore: 0,
-  canvasTurns: true,
-  canvasTurnSnaps: true,
   opencode: {} as OpenCodeConfig,
   highlightTone: null as number | null,
   hardBreaks: false,
@@ -244,8 +242,6 @@ class Modes {
   conflicts = $state<ConflictRule>(DEFAULTS.conflicts)
   keepVersions = $state<number>(DEFAULTS.keepVersions)
   remindBefore = $state<number>(DEFAULTS.remindBefore)
-  canvasTurns = $state(DEFAULTS.canvasTurns)
-  canvasTurnSnaps = $state(DEFAULTS.canvasTurnSnaps)
   opencode = $state.raw<OpenCodeConfig>(DEFAULTS.opencode)
   highlightTone = $state<number | null>(DEFAULTS.highlightTone)
   hardBreaks = $state(DEFAULTS.hardBreaks)
@@ -290,7 +286,6 @@ class Modes {
         content: familyName(fonts.content),
         mono: familyName(fonts.mono),
       }
-      this.canvasTurns = on(saved.turnsCanvas, DEFAULTS.canvasTurns)
     }
     setHardBreaks(this.hardBreaks)
     setHighlightColour(this.highlight)
@@ -503,12 +498,6 @@ class Modes {
   setRemindBefore(minutes: number) {
     this.take('remindBefore', remindingOf(minutes))
   }
-  setCanvasTurns(on: boolean) {
-    this.take('canvasTurns', on)
-  }
-  setCanvasTurnSnaps(on: boolean) {
-    this.take('canvasTurnSnaps', on)
-  }
   async adopt(token: string): Promise<AccountSettings | null> {
     const asked = this.owed.sends
     const session = this.owed.session
@@ -549,8 +538,6 @@ class Modes {
     conflicts: { read: (value) => conflictRule(value) ?? undefined, start: DEFAULTS.conflicts },
     keepVersions: { read: keepingOf, start: DEFAULTS.keepVersions },
     remindBefore: { read: remindingOf, start: DEFAULTS.remindBefore },
-    canvasTurns: { read: flag, start: DEFAULTS.canvasTurns },
-    canvasTurnSnaps: { read: flag, start: DEFAULTS.canvasTurnSnaps },
     opencode: { read: openCodeOf, start: DEFAULTS.opencode },
     highlightTone: {
       read: toneOf,
@@ -713,8 +700,6 @@ class Modes {
       conflicts: this.conflicts,
       keepVersions: this.keepVersions,
       remindBefore: this.remindBefore,
-      turnsCanvas: this.canvasTurns,
-      canvasTurnSnaps: this.canvasTurnSnaps,
       opencode: this.opencode,
       highlightTone: this.highlightTone,
       hardBreaks: this.hardBreaks,

@@ -69,8 +69,6 @@ const AWAY = {
   conflicts: 'theirs',
   keepVersions: 365,
   remindBefore: 15,
-  turnsCanvas: false,
-  canvasTurnSnaps: false,
   highlightTone: 3,
   hardBreaks: true,
 }

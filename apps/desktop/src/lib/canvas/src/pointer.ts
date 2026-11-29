@@ -191,7 +191,6 @@ export interface Context {
   editing: string | null
   scale: number
   turn?: number
-  turns?: boolean
   inkBox: Box | null
   pen: { tool: InkTool; size: number; color: string; opacity: number }
   eraser: { whole: boolean; size: number; stroke: number }
@@ -606,8 +605,8 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
         effects.push({ do: 'zoom', at: middle, by: apart / one.apart })
       }
       const angle = angleOf(screens[0], screens[1])
-      const turning = one.turning || (!!context.turns && Math.abs(settledTurn(angle - one.began)) >= TURN_DEADBAND)
-      if (turning && context.turns) {
+      const turning = one.turning || Math.abs(settledTurn(angle - one.began)) >= TURN_DEADBAND
+      if (turning) {
         const by = settledTurn(angle - (one.turning ? one.angle : one.began))
         if (by) effects.push({ do: 'turn', at: middle, by })
       }

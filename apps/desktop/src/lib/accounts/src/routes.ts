@@ -232,8 +232,6 @@ export interface AccountSettings {
   mobileSeen?: boolean
   remindBefore?: number
   archivedSpaces?: string[]
-  canvasTurns?: boolean
-  canvasTurnSnaps?: boolean
   chatKeywords?: string[]
   chatHours?: { days: number[]; from: number; to: number } | null
   chatPreviews?: boolean
