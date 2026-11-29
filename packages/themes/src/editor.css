@@ -1402,9 +1402,64 @@
   box-shadow: inset 0 -2px 0 0 var(--accent);
 }
 .cm-line.orden-callout {
-  border-inline-start-color: var(--callout-accent, var(--blockquote-border-color));
-  background: color-mix(in srgb, var(--callout-accent, var(--bg)) 7%, var(--bg));
-  padding-inline-end: var(--space-3);
+  --line-inset: calc(1.1em + 3px);
+  --quote-text: var(--text);
+  border-inline-start: 3px solid var(--callout-accent, var(--accent));
+  padding-inline: 1.1em;
+  background: color-mix(in srgb, var(--callout-accent, var(--accent)) 8%, transparent);
+  color: var(--text);
+}
+.cm-line.orden-quote.orden-li {
+  padding-inline-start: calc(1.15em + 1.5em);
+}
+.cm-line.orden-callout.orden-li {
+  padding-inline-start: calc(1.1em + 1.5em);
+}
+.cm-line.orden-box-inner {
+  margin-inline: calc(1.1em + 3px) 1.1em;
+  box-shadow:
+    -1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
+    1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
+    calc(-1.1em - 3px) 0 0 0 var(--callout-outer, var(--accent));
+}
+.cm-line.orden-callout:hover {
+  border-inline-start-color: var(--callout-accent, var(--accent));
+}
+.cm-line.orden-box-head {
+  --quote-text: var(--callout-accent, var(--accent));
+  padding-top: 0.85em;
+  border-start-end-radius: var(--radius-md);
+  color: var(--callout-accent, var(--accent));
+  font-family: var(--font-ui);
+  font-size: 0.92em;
+  font-weight: 620;
+  letter-spacing: 0.005em;
+}
+.cm-line.orden-box-foot,
+.cm-line.orden-box-head:has(.orden-folded) {
+  padding-bottom: 0.85em;
+  border-end-end-radius: var(--radius-md);
+}
+.cm-line.orden-box-foldable > .orden-fold {
+  display: inline-flex;
+  vertical-align: -0.12em;
+  margin-inline-end: 0.35em;
+}
+.cm-line.orden-box-foldable > .orden-fold .orden-fold-hinge {
+  position: static;
+  width: 0.9em;
+  height: 0.9em;
+  margin: 0;
+  color: inherit;
+  opacity: 0.75;
+}
+.cm-line.orden-box-foldable > .orden-fold .orden-fold-hinge svg {
+  width: 0.9em;
+  height: 0.9em;
+}
+.cm-line.orden-box-head:not(.orden-box-foldable) > .orden-fold,
+.cm-line.orden-box-foldable .orden-folded {
+  display: none;
 }
 .cm-line.orden-callout-note {
   --callout-accent: var(--callout-note);
@@ -1448,18 +1503,17 @@
 .orden-callout-label {
   display: inline-flex;
   align-items: center;
-  color: var(--callout-accent, var(--muted-strong));
-  font-family: var(--font-ui);
-  font-size: 0.86em;
-  font-weight: 620;
-  gap: 0.32em;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  vertical-align: baseline;
+  color: var(--callout-accent, var(--accent));
+  gap: 0.45em;
+  margin-inline-end: 0.2em;
+  vertical-align: -0.12em;
+}
+.orden-callout-label:empty {
+  display: none;
 }
 .orden-callout-label .callout-icon {
-  width: 1.15em;
-  height: 1.15em;
+  width: 1.05em;
+  height: 1.05em;
   flex: none;
 }
 .orden-image-frame {

@@ -51,6 +51,18 @@ FOLD_NOTE = (
     "> [!info]+ Open to begin with\n> In front of the sign.\n\n"
     "> [!note] No sign at all\n> Always in front.\n"
 )
+PROOF_NOTE = (
+    "# Beweis\n\n"
+    "> [!proof]- Beweis (nicht auf den Slides)\n"
+    "> F\u00fcr alle $t \\in \\mathbb{R}$ gilt\n"
+    "> $$0 \\le \\|a + t b\\|^2 = \\|a\\|^2 + 2t\\langle a, b\\rangle + t^2 \\|b\\|^2 .$$\n"
+    "> - erstens\n"
+    "> - zweitens\n"
+    ">\n"
+    "> > [!tip] Innen\n"
+    "> > Ein Callout im Callout.\n\n"
+    "Danach.\n"
+)
 SEED = """
 async (notes) => {
   const ws = window.ordenApp.workspace
@@ -75,7 +87,7 @@ def fresh(browser: Browser, scheme: str) -> Page:
         else None,
     )
     DRIVE.open(page)
-    say(f"the space holds {page.evaluate(SEED, [NOTE, ALIAS_NOTE, ODD_NOTE, FOLD_NOTE])}")
+    say(f"the space holds {page.evaluate(SEED, [NOTE, ALIAS_NOTE, ODD_NOTE, FOLD_NOTE, PROOF_NOTE])}")
     page.wait_for_timeout(400)
     return page
 def open_note(page: Page, starts: str) -> None:
@@ -88,6 +100,8 @@ def open_note(page: Page, starts: str) -> None:
         starts,
     )
     wait_for(page, "window.orden && [...document.querySelectorAll('.cm-content')].find((one) => one.getClientRects().length > 0)", "the editor")
+    page.locator(".cm-content:visible").first.focus()
+    page.keyboard.press("Control+End")
     page.wait_for_timeout(700)
 WRITTEN = """
 () => {
@@ -122,6 +136,8 @@ READ = """
 def swept(page: Page) -> dict:
     found: dict = {}
     seen = -1
+    page.evaluate("() => [...document.querySelectorAll('.cm-scroller')].forEach((box) => { box.scrollTop = 0 })")
+    page.wait_for_timeout(350)
     while True:
         for name, one in page.evaluate(WRITTEN).items():
             found.setdefault(name, one)
@@ -222,10 +238,69 @@ def drive(browser: Browser, scheme: str) -> None:
     if next((one for one in odd_read if one["type"] == "recipe"), {}).get("icon"):
         wrong("a type nothing knows was given an icon in the reading view")
     fold(page, scheme)
+    proof(page, scheme)
     page.context.close()
+BOXES = """
+() => {
+  const head = [...document.querySelectorAll('.cm-content .cm-line[data-callout]')].find((one) => one.getClientRects().length > 0)
+  const box = [...document.querySelectorAll('.callout')].find((one) => one.getClientRects().length > 0)
+  const look = (one) => {
+    if (!one) return null
+    const style = getComputedStyle(one)
+    return { background: style.backgroundColor, border: style.borderLeftColor, width: style.borderLeftWidth }
+  }
+  const hinge = head?.querySelector('.orden-fold-hinge')
+  const title = box?.querySelector('.callout-title')
+  return {
+    written: look(head),
+    read: look(box),
+    writtenTitle: head ? getComputedStyle(head).color : null,
+    readTitle: title ? getComputedStyle(title).color : null,
+    chevron: hinge ? { shown: getComputedStyle(hinge).opacity !== '0', inside: hinge.getBoundingClientRect().left >= head.getBoundingClientRect().left } : null,
+    chip: [...document.querySelectorAll('.orden-folded')].some((one) => one.getClientRects().length > 0),
+    maths: document.querySelectorAll('.cm-content .orden-math-block').length,
+  }
+}
+"""
+def proof(page: Page, scheme: str) -> None:
+    open_note(page, "Beweis")
+    page.locator(".cm-content .cm-line:visible", has_text="Danach.").first.click()
+    page.wait_for_timeout(400)
+    shut = page.evaluate(BOXES)
+    say(f"[{scheme}] proof, written and shut: {json.dumps(shut)}")
+    shot(page, f"11-proof-written-shut-{scheme}")
+    page.locator(".cm-line[data-callout]:visible .orden-fold-hinge").first.click()
+    page.wait_for_timeout(600)
+    opened = page.evaluate(BOXES)
+    say(f"[{scheme}] proof, written and open: {json.dumps(opened)}")
+    shot(page, f"12-proof-written-open-{scheme}")
+    page.evaluate("() => window.ordenApp.workspace.toggleReading()")
+    page.wait_for_timeout(1400)
+    read = page.evaluate(BOXES)
+    shot(page, f"13-proof-reading-shut-{scheme}")
+    page.locator("details.callout:visible > summary").first.click()
+    page.wait_for_timeout(500)
+    shot(page, f"14-proof-reading-open-{scheme}")
+    say(f"[{scheme}] proof, read: {json.dumps(read)}")
+    page.evaluate("() => window.ordenApp.workspace.toggleReading()")
+    page.wait_for_timeout(800)
+    if not shut["written"] or not read["read"]:
+        wrong(f"the proof is not a callout in both modes: {json.dumps(shut)} {json.dumps(read)}")
+        return
+    for key in ("background", "border", "width"):
+        if shut["written"][key] != read["read"][key]:
+            wrong(f"the written callout's {key} is {shut['written'][key]}, the read one's {read['read'][key]}")
+    if shut["writtenTitle"] != read["readTitle"]:
+        wrong(f"the written title is {shut['writtenTitle']}, the read one {read['readTitle']}")
+    if not shut["chevron"] or not shut["chevron"]["shown"] or not shut["chevron"]["inside"]:
+        wrong(f"the written callout has no chevron in its title: {json.dumps(shut['chevron'])}")
+    if shut["chip"]:
+        wrong("a shut callout still shows a fold chip the reading view does not")
+    if opened["maths"] < 1:
+        wrong("the formula inside the opened callout is not drawn")
 FOLDED = """
 () => ({
-  marks: [...document.querySelectorAll('.orden-folded')].filter((one) => one.getClientRects().length > 0).length,
+  marks: [...document.querySelectorAll('.orden-fold-hinge[data-folded="true"]')].filter((one) => one.getClientRects().length > 0).length,
   shown: [...document.querySelectorAll('.cm-content .cm-line')].filter((one) => one.getClientRects().length > 0)
     .map((line) => line.textContent.trim())
     .filter((text) => text.length),
