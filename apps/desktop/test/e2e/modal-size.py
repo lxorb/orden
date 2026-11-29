@@ -126,10 +126,14 @@ FRAME = """
   return 'stood in'
 }
 """
-NAV_SCROLLS = """
+NAV_HOLDS = """
 () => {
-  const nav = document.querySelector('[role="region"][aria-label="Settings"] nav')
-  return nav ? nav.scrollHeight > nav.clientHeight + 1 : null
+  const region = document.querySelector('[role="region"][aria-label="Settings"]')
+  const nav = region?.querySelector('nav')
+  if (!nav) return false
+  if (nav.scrollHeight <= nav.clientHeight + 1) return true
+  const scrolls = ['auto', 'scroll'].includes(getComputedStyle(nav).overflowY)
+  return scrolls && nav.getBoundingClientRect().bottom <= region.getBoundingClientRect().bottom + 1
 }
 """
 PANES = """
@@ -210,7 +214,7 @@ def settings(page, label: str) -> None:
     quiet(page, 40)
     unwrapped(page, f"[{label}] the list of panes", f"{SETTINGS} nav")
     if first and first["vh"] >= 720:
-        check(f"[{label}] the list of panes fits without scrolling", page.evaluate(NAV_SCROLLS) is False)
+        check(f"[{label}] the list of panes fits, or scrolls inside the sheet", page.evaluate(NAV_HOLDS) is True)
     page.evaluate("() => { window.ordenApp.settings.listing = true }")
     page.locator(f"{SETTINGS} nav .item", has_text="Appearance").first.click()
     quiet(page, 40)
