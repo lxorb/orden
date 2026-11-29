@@ -50,6 +50,12 @@ describe('Escape', () => {
     expect(escapeLeaves(on(false, 'SELECT'))).toBe(false)
     expect(escapeLeaves(on(false, 'DIV', true))).toBe(false)
   })
+  test('is not a field’s that nobody can see', () => {
+    expect(escapeLeaves({ ...on(true, 'INPUT'), checkVisibility: () => false })).toBe(true)
+    const benumbed: Holder = { tagName: 'INPUT', closest: (selector) => (selector.includes('[inert]') ? {} : null) }
+    expect(escapeLeaves(benumbed)).toBe(true)
+    expect(escapeLeaves({ ...on(true, 'INPUT'), checkVisibility: () => true })).toBe(false)
+  })
 })
 describe('the bar a filled window keeps', () => {
   test('comes back at the top edge and nowhere else', () => {

@@ -174,6 +174,13 @@ describe('Escape', () => {
       expect(escapeLeaves(false, { tagName }), tagName).toBe(false)
     }
   })
+  test('in a field the full screen hides, which nobody can see holds it, leaves', () => {
+    const hidden = { tagName: 'INPUT', closest: () => null, checkVisibility: () => false }
+    const benumbed = { tagName: 'INPUT', closest: (selector: string) => (selector.includes('[inert]') ? {} : null) }
+    expect(escapeLeaves(true, hidden)).toBe(true)
+    expect(escapeLeaves(true, benumbed)).toBe(true)
+    expect(escapeLeaves(false, { tagName: 'INPUT', closest: () => null, checkVisibility: () => true })).toBe(false)
+  })
 })
 describe('what is kept of it', () => {
   test('and nothing about it is written down', () => {

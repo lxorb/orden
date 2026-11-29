@@ -1,3 +1,4 @@
+import { holdsKeys } from '../../ui-kit/src/api'
 export interface Filling {
   fills: string | null
   focusedId: string
@@ -11,12 +12,13 @@ export function stillFills(panes: Filling): boolean {
 }
 export interface Holder {
   closest(selector: string): unknown
+  checkVisibility?(options?: object): boolean
   readonly isContentEditable?: boolean
   readonly tagName?: string
 }
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 export function escapeLeaves(holder: Holder | null): boolean {
-  if (holder === null) return true
+  if (holder === null || !holdsKeys(holder)) return true
   if (holder.isContentEditable === true || FIELDS.has(holder.tagName ?? '')) return false
   return holder.closest('[data-pane]') === null
 }

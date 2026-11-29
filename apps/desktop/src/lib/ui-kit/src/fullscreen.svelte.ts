@@ -7,7 +7,15 @@ interface Panes {
 }
 export const IDLE = 2600
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
-export function escapeLeaves(spent: boolean, holder: { readonly tagName?: string } | null): boolean {
+export interface KeyHolder {
+  readonly tagName?: string
+  closest?(selector: string): unknown
+  checkVisibility?(options?: object): boolean
+}
+export const holdsKeys = (at: KeyHolder) =>
+  at.checkVisibility?.({ visibilityProperty: true }) !== false && !at.closest?.('[inert],[hidden]')
+export function escapeLeaves(spent: boolean, holder: KeyHolder | null): boolean {
+  if (holder && !holdsKeys(holder)) return true
   return !spent && !FIELDS.has(holder?.tagName ?? '')
 }
 const STIR = 400
