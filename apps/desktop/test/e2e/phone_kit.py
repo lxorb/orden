@@ -984,7 +984,7 @@ class Phone:
         raise SystemExit("the app never stayed up")
     def missing(self) -> str:
         if not shutil.which("adb") or adb("get-state", check=False).strip() != "device":
-            return "no Android device or emulator answers adb"
+            return "no Android device or emulator answers adb; phone drives run in .github/workflows/phone.yml, dispatched with app=<app>"
         if not self.apk.is_file():
             return f"no debug APK of {self.app} at {self.apk} (ORDEN_{self.app.upper()}_APK)"
         return ""

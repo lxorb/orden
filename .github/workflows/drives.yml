@@ -103,6 +103,12 @@ jobs:
         run: |
           python3 apps/desktop/test/e2e/run-all.py --jobs 2 --retries 1 ${ONLY:+--only "$ONLY"}
 
+      - name: The skipped drives
+        if: always()
+        env:
+          ONLY: ${{ inputs.only }}
+        run: python3 scripts/skipped-drives.py
+
       - name: The failed drives
         id: failed
         if: always()

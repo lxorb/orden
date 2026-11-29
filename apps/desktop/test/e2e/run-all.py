@@ -54,6 +54,11 @@ def known_of(drive: Path, status: str, why: str) -> tuple[str, str]:
     if gone:
         return status, "; ".join([why, *(f"no longer: {one}" for one in gone)]).strip("; ")
     return status, why
+def said_skipped(drive: Path) -> str:
+    log = LOGS / f"{drive.stem}.log"
+    said = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+    found = re.findall(r"^\s*SKIPPED: (.*)$", said, re.MULTILINE)
+    return found[-1].strip() if found else ""
 def kind_of(source: str) -> str:
     return "checks" if COUNTED.search(source) or WALKED.search(source) else "shows"
 def shots_of(drive: Path) -> str:
@@ -156,6 +161,8 @@ def main() -> int:
             code, took, why = run(one, budget(sources[one], said.patience), environment, echo)
             status = "pass" if code == 0 else ("timeout" if code == 124 and why else "FAIL")
             status, why = known_of(one, status, why)
+            if status == "pass" and (skip := said_skipped(one)):
+                status, why = "skipped", skip
             result = Result(one.name, status, took, kind_of(sources[one]), shots_of(one), why, code)
             with lock:
                 results[one.stem] = result
