@@ -1,0 +1,5 @@
+export const BACK_MARK = 'M8.2 2.2 3.9 6.5l4.3 4.3'
+export const MORE_MARK = 'M3 6.5h.1M6.5 6.5h.1M10 6.5h.1'
+export const DOWN_MARK = 'M3.7 5.2 6.5 8l2.8-2.8'
+export const NEXT_MARK = 'M4.8 2.2 9.1 6.5l-4.3 4.3'
+export const ADD_MARK = 'M6.5 2v9M2 6.5h9'

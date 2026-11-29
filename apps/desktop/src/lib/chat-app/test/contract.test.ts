@@ -38,10 +38,8 @@ describe('the Orden Chat shell', () => {
     )
     expect([...new Set(reached)].sort()).toEqual([
       'accounts',
-      'faces',
+      'phone-kit',
       'platform',
-      'status-choice',
-      'theme',
       'ui-controls',
       'ui-kit',
       'undo-toast',

@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Component } from 'svelte'
   import { account } from '../../accounts/src/api'
-  import { Avatar } from '../../faces/src/api'
-  import { BottomSheet, Select, SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
-  import { closeOnBack } from '../../ui-kit/src/api'
+  import { PhoneHeader, PushStack } from '../../phone-kit/src/api'
+  import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
+  import { closeOnBack, DIVIDER, menu } from '../../ui-kit/src/api'
   import { OwnUndo } from '../../undo-toast/src/api'
   import { type ChatNav, spaceGroups, WIDE } from './nav.svelte'
   import Settings from './Settings.svelte'
@@ -31,11 +31,21 @@
   let wide = $state(0)
   let settings = $state(false)
   const beside = $derived(wide >= WIDE)
-  const me = $derived({
-    name: account.name ?? '',
-    avatar: account.user?.avatar ?? null,
-    ...(account.user ? { key: account.user.id } : {}),
-  })
+  const here = $derived(account.spaces.find((one) => one.id === nav.space)?.name ?? 'Chats')
+  function spacesFrom(from: HTMLElement) {
+    const box = from.getBoundingClientRect()
+    const at = new MouseEvent('contextmenu', { clientX: box.left, clientY: box.bottom })
+    const row = (space: (typeof spaces)[number]) => ({
+      label: space.name,
+      checked: space.id === nav.space,
+      run: () => nav.show(space.id),
+    })
+    const [own, shared] = groups
+    menu.show(at, [...own.map(row), ...(own.length && shared.length ? [DIVIDER] : []), ...shared.map(row)], {
+      title: 'Spaces',
+      opener: from,
+    })
+  }
   $effect(() => {
     nav.beside = beside
   })
@@ -46,52 +56,49 @@
     if (signed) nav.settle(spaces.map((one) => one.id))
   })
   $effect(() => closeOnBack(signed && nav.deep && !beside && !settings, () => void nav.back()))
+  $effect(() => closeOnBack(signed && settings, () => (settings = false)))
 </script>
 
 <svelte:window bind:innerWidth={wide} />
+
+{#snippet list()}
+  <section class="list" data-chat-pane="list">
+    <PhoneHeader title={here} onswitch={spaces.length > 1 ? spacesFrom : undefined} onyou={() => (settings = true)} />
+    <ChatsPanel />
+  </section>
+{/snippet}
+{#snippet open(chat: string)}
+  <main class="open" data-chat-pane="chat">
+    {#key chat}
+      <ChatTab {chat} message={nav.message} />
+    {/key}
+  </main>
+{/snippet}
 
 {#if !signed}
   <SignIn name="Orden Chat" alone={false} onsignedin={() => account.settled()} />
 {:else}
   <div class="chat-app" class:beside data-chat-app={nav.chat === null ? 'list' : 'chat'}>
-    {#if beside || nav.chat === null}
-      <section class="list" data-chat-pane="list">
-        <div class="space">
-          <Select
-            plain
-            label="Space"
-            value={nav.space ?? ''}
-            options={spaces.map((space) => ({
-              value: space.id,
-              label: space.name,
-              divided: groups[0].length > 0 && space === groups[1][0],
-            }))}
-            onchange={(next: string) => nav.show(next)}
-          />
-          <button
-            type="button"
-            class="me"
-            aria-label="Settings"
-            aria-haspopup="dialog"
-            data-chat-settings-open
-            onclick={() => (settings = true)}><Avatar face={me} size={32} /></button
-          >
-        </div>
-        <ChatsPanel />
-      </section>
-    {/if}
-    {#if nav.chat !== null}
-      <main class="open" data-chat-pane="chat">
-        {#key nav.chat}
-          <ChatTab chat={nav.chat} message={nav.message} />
-        {/key}
-      </main>
-    {/if}
+    <PushStack shown={settings ? true : null} onback={() => (settings = false)} name="you">
+      {#snippet under()}
+        {#if beside}
+          <div class="pair">
+            {@render list()}
+            {#if nav.chat !== null}{@render open(nav.chat)}{/if}
+          </div>
+        {:else}
+          <PushStack shown={nav.chat} onback={() => void nav.back()} name="chat">
+            {#snippet under()}{@render list()}{/snippet}
+            {#snippet over(chat: string)}{@render open(chat)}{/snippet}
+          </PushStack>
+        {/if}
+      {/snippet}
+      {#snippet over()}
+        <Settings {quiet} {Blocked} onclose={() => (settings = false)} />
+      {/snippet}
+    </PushStack>
     <OwnUndo />
   </div>
-  <BottomSheet open={settings} label="Settings" onclose={() => (settings = false)}>
-    <Settings {quiet} {Blocked} onclose={() => (settings = false)} />
-  </BottomSheet>
   <SheetMenu />
   <SheetPrompt />
 {/if}
@@ -107,38 +114,19 @@
     font-family: var(--font-ui);
   }
   .list,
-  .open {
+  .open,
+  .pair {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
   }
+  .pair {
+    flex-direction: row;
+  }
   .beside .list {
     flex: 0 0 320px;
     border-inline-end: 1px solid var(--line);
-  }
-  .space {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    min-height: var(--touch-row, 56px);
-    padding: 0 var(--space-1) 0 var(--space-3);
-    font-size: var(--text-head, 1.125rem);
-    font-weight: var(--weight-strong);
-  }
-  .me {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--touch-target);
-    height: var(--touch-target);
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: none;
-    color: inherit;
   }
 </style>
