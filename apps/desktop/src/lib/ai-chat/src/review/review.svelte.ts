@@ -7,7 +7,7 @@ import { insideSpace, notePath, withinSpace, dur, onDisk, onceAFrame } from '../
 import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
 import { writeFile } from '../../../file-writes/src/api'
-import { answeringAt, onSend, onSent } from '../chat/sends'
+import { answeringAt, heldThread, onSend, onSent } from '../chat/sends'
 import { readOutside, SUMMED_OUTSIDE } from '../chat/transcript'
 import type { Thread, Turn } from '../../../ai-providers/src/api'
 import { cutForEdit, switchBranch as switchTail } from './branches'
@@ -21,6 +21,8 @@ import {
   providerOf,
   providersOf,
   type Reviewed,
+  reviewedAt,
+  reviewedTurns,
 } from './changes'
 import { markUnmade, redoFile, undoFile } from './file-ops'
 import { type FileChange, fileChangesOf, spaceNamed } from './files'
@@ -61,6 +63,8 @@ function wordsOf(turn: Turn): string {
 class Review {
   private version = $state(0)
   readonly kept = new SvelteSet<string>()
+  private readonly direct = new SvelteSet<string>()
+  private readonly judged = new Set<string>()
   readonly filesDone = new SvelteSet<string>()
   private readonly fading = new SvelteSet<string>()
   listing = $state<string | null>(null)
@@ -75,6 +79,7 @@ class Review {
   private puttingBack = false
   constructor() {
     onTracks((agent, path, was) => {
+      this.judge(agent, path)
       this.version++
       this.draw()
       if (was === undefined) this.follow(agent, path)
@@ -121,12 +126,15 @@ class Review {
     const agents = thread.helpers?.length ? undefined : providersOf(thread).map(agentOf)
     return changesOf(thread, this.edits(agents, deleted), answeringAt, this.kept)
   }
-  notes(thread: Reviewed): NoteChanges[] {
-    return byNote(this.changes(thread, false))
+  private shown(thread: Reviewed, deleted = false): Change[] {
+    return this.changes(thread, deleted).filter((one) => reviewedAt(thread, one.at))
   }
-  files(thread: Pick<Thread, 'turns'>): FileChange[] {
+  notes(thread: Reviewed): NoteChanges[] {
+    return byNote(this.shown(thread))
+  }
+  files(thread: Pick<Thread, 'turns'> & { mode?: Thread['mode'] }): FileChange[] {
     this.heard()
-    return fileChangesOf(thread.turns, this.filesDone)
+    return fileChangesOf(reviewedTurns(thread), this.filesDone)
   }
   plan(thread: Thread, turn: string): Plan | null {
     return planFor(thread, turn, this.changes(thread), this.filesDone)
@@ -167,10 +175,10 @@ class Review {
   }
   async undoAll(thread: Reviewed & Thread, files: readonly FileChange[]): Promise<void> {
     await this.undoFiles(thread, files)
-    await this.undo(this.changes(thread, false))
+    await this.undo(this.shown(thread))
   }
   keepAll(thread: Reviewed, files: readonly FileChange[]): void {
-    this.keep(this.changes(thread))
+    this.keep(this.shown(thread, true))
     this.keepFiles(files)
   }
   keepFiles(files: readonly FileChange[]): void {
@@ -192,6 +200,19 @@ class Review {
       ;(groups[`${change.agent}\n${now?.[0] ?? change.path}`] ??= []).push(change)
     }
     return Object.entries(groups)
+  }
+  private judge(agent: string, path: string): void {
+    const provider = providerOf(agent)
+    const track = tracksOf(agent).get(path)
+    if (!track || provider === null) return
+    for (const id of track.ids) {
+      if (this.judged.has(id)) continue
+      this.judged.add(id)
+      const at = track.madeAt(id)
+      const by = track.threadOf(id) ?? answeringAt(provider, at)
+      const thread = by ? heldThread(by) : null
+      if (thread && !reviewedAt(thread, at)) this.direct.add(id)
+    }
   }
   private heard(): number {
     return this.version
@@ -242,7 +263,7 @@ class Review {
     for (const edit of this.edits()) {
       if (edit.path !== path) continue
       const fading = this.fading.has(edit.id)
-      if (this.kept.has(edit.id) && !fading) continue
+      if ((this.kept.has(edit.id) || this.direct.has(edit.id)) && !fading) continue
       for (const spot of edit.spots) {
         marks.push({
           id: edit.id,

@@ -1,4 +1,4 @@
-import { rightsHolder, rightsKey, type Thread, type Turn } from '../../../ai-providers/src/api'
+import { type Mode, rightsHolder, rightsKey, type Thread, type Turn } from '../../../ai-providers/src/api'
 
 interface Spot {
   from: number
@@ -51,7 +51,21 @@ export function answered(turns: readonly Turn[], at: number): string | null {
   for (const turn of checkpoints(turns)) if (turn.at <= at) found = turn.id
   return found
 }
-export type Reviewed = Pick<Thread, 'id' | 'provider' | 'turns'> & { helpers?: readonly string[] }
+export type Reviewed = Pick<Thread, 'id' | 'provider' | 'turns'> & { mode?: Mode; helpers?: readonly string[] }
+type Sent = Pick<Thread, 'turns'> & { mode?: Mode }
+const reviewedIn = (mode: Mode | undefined) => mode !== 'auto' && mode !== 'full'
+export function reviewedAt(thread: Sent, at: number): boolean {
+  let mode = thread.mode
+  for (const turn of checkpoints(thread.turns)) if (turn.at <= at) mode = turn.mode ?? thread.mode
+  return reviewedIn(mode)
+}
+export function reviewedTurns(thread: Sent): Turn[] {
+  let reviewed = reviewedIn(thread.mode)
+  return thread.turns.filter((turn) => {
+    if (turn.role === 'you' && !turn.steered) reviewed = reviewedIn(turn.mode ?? thread.mode)
+    return reviewed
+  })
+}
 export function changesOf(
   thread: Reviewed,
   edits: readonly Edit[],
