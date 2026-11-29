@@ -475,8 +475,10 @@ describe('an account too full for a file', () => {
     await passed(made, phone)
     expect(bytesAt(phone, 'photo.png')).toEqual(picture(7))
   })
-  test('bytes refused for another reason wait too, and not as full', async () => {
+  test('bytes refused for another reason wait too, said once and not as full', async () => {
     const { made, state } = await filling({ 'Plan.md': 'one' })
+    const said: string[] = []
+    made.engine.on('said', (event) => said.push(event.words))
     state.full = true
     state.status = 400
     await made.disk.writeBytes(`${made.root}/photo.png`, picture(3))
@@ -486,6 +488,7 @@ describe('an account too full for a file', () => {
       expect(one?.finished).toBe(true)
       expect(one?.full).toBe(false)
     }
+    expect(said.filter((one) => one.includes('photo.png'))).toEqual(['The account would not take photo.png'])
     expect(made.engine.core.spaces.get(at.space)?.outbox).toHaveLength(1)
   })
   test('keeps a replacement back, and the rest of the space still syncs', async () => {

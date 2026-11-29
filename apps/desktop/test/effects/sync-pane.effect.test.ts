@@ -15,6 +15,8 @@ Element.prototype.animate = () =>
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { account } = await import('../../src/lib/accounts/src/api')
 const { syncPane } = await import('../../src/lib/settings/src/sync-pane')
+const { sync } = await import('../../src/lib/sync-store/src/api')
+const { syncTrouble } = await import('../../src/lib/sync-client/src/api')
 const { connectFake } = await import('../../src/lib/sync-client/test/fake-engine.svelte')
 const SyncPane = (await import('../../src/lib/settings/src/SyncPane.svelte')).default
 const PLAN = {
@@ -36,6 +38,7 @@ beforeEach(() => {
 const titles = () => syncPane().groups.map((group) => group.title)
 afterEach(() => {
   account.user = null
+  syncTrouble.forget()
   stop?.()
   stop = undefined
   void unmount(shown)
@@ -65,4 +68,17 @@ test('a press on a held note opens it in a tab of its own', async () => {
 })
 test('signed out, the pane has nothing to search or show', () => {
   expect(syncPane().groups).toEqual([])
+})
+test('says the last thing that went wrong under Last synced, beside a Sync now button', () => {
+  account.user = { id: 'me', email: 'me@example.com', name: null }
+  sync.status = 'idle'
+  const [status] = syncPane().groups
+  const row = status?.fields[0]
+  expect(row?.kind === 'value' && row.button && row.does).toBe('Sync now')
+  expect(status?.caption?.text).toMatch(/sync to your account|syncs to your account/)
+  syncTrouble.show('No room on the account for photo.png')
+  expect(syncPane().groups[0]?.caption?.text).toBe('No room on the account for photo.png.')
+  sync.status = 'offline'
+  expect(syncPane().groups[0]?.caption?.text).toMatch(/^Offline/)
+  sync.status = 'off'
 })

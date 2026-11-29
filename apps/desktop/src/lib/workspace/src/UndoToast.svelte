@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { focusEditor } from './focus'
   import { toastDoor } from '../../ui-kit/src/api'
-  import { back, unsynced } from '../../sync-client/src/api'
+  import { back, syncTrouble, unsynced } from '../../sync-client/src/api'
   import { undoToast } from '../../undo-toast/src/api'
   import { failed, gateNote, unread } from './notices.svelte'
   import { workspace } from './workspace.svelte'
@@ -34,6 +34,7 @@
     back: () => !!back.said,
     gate: () => !!gateNote.said,
     unsynced: () => !!unsynced.said,
+    trouble: () => !!syncTrouble.said,
   }
   let holding: { card: HTMLElement; name: keyof typeof up; from: HTMLElement | null } | null = null
   function handBack() {
@@ -101,6 +102,7 @@
     back.dismiss()
     gateNote.dismiss()
     unsynced.dismiss()
+    syncTrouble.dismiss()
   })
 </script>
 
@@ -141,5 +143,7 @@
       ongone={() => unsynced.dismiss()}
       {@attach kept('unsynced', unsynced)}
     />
+  {/if}{#if syncTrouble.said}
+    <Toast words={syncTrouble.said} ongone={() => syncTrouble.dismiss()} {@attach kept('trouble', syncTrouble)} />
   {/if}
 {/if}

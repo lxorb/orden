@@ -60,6 +60,7 @@ export class Engine implements AskedEngine {
   private readonly listeners: Listeners = {
     resurrected: new Set(),
     unsynced: new Set(),
+    said: new Set(),
     file: new Set(),
     placed: new Set(),
   }
@@ -70,6 +71,7 @@ export class Engine implements AskedEngine {
     this.held = new HeldList(core, names)
     core.events.resurrected = (event) => this.emit('resurrected', event)
     core.events.unsynced = (event) => this.emit('unsynced', event)
+    core.events.said = (words) => this.emit('said', { words })
     core.events.file = (event) => this.emit('file', event)
     core.events.placed = (event) => this.emit('placed', event)
     core.events.held = () => {

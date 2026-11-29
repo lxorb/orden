@@ -43,6 +43,7 @@ export {
 } from './store'
 export { deviceActivity, startHere } from './here'
 export { unsynced } from './unsynced.svelte'
+export { syncTrouble } from './trouble.svelte'
 export { watchFolders } from './watching'
 export type { Disk, FileKind, World } from './world'
 export const papersCarrying = () => import('./papers-carrying')

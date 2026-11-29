@@ -14,6 +14,7 @@ import {
 import { isPagesTarget } from '@orden/markdown/links'
 import type { Mirror } from '../../sync-mirror/src/api'
 import { type Carried, type Carrying, carryPapers, forgetLacking, paperFor } from './papers-carried'
+import { troubleToast } from './trouble.svelte'
 
 const EVERY = 3000
 const KEY = 'orden:papers-carried:'
@@ -53,6 +54,7 @@ function how(token: string, whose: string): Carrying {
     down: (id) => api.notePaper(token, id),
     carried,
     kept: () => void keepJson(KEY + whose, Object.fromEntries(carried)),
+    said: troubleToast,
   }
 }
 async function onDisk(path: string): Promise<boolean> {

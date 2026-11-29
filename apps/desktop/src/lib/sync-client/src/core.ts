@@ -58,6 +58,7 @@ export interface CoreEvents {
   resurrected: (event: { id: string; name: string; device: string }) => void
   held: () => void
   unsynced: (event: { id: string; name: string }) => void
+  said: (words: string) => void
   file: (event: { id: string; text: string }) => void
   placed: (event: { moved: number }) => void
 }

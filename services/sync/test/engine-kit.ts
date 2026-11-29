@@ -37,6 +37,7 @@ export interface Device {
     stamped(path: string, mtime: number, size: number): Promise<void>
     stop(): void
     on(type: 'unsynced', listener: (event: { name: string }) => void): () => void
+    on(type: 'said', listener: (event: { words: string }) => void): () => void
     held: {
       notes: readonly { id: string }[]
       answer(id: string, answer: string): Promise<string | undefined>

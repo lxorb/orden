@@ -1,5 +1,6 @@
 import type { Core, Holding } from './core'
-import { readFine, readRefused, saidUnsynced } from './project'
+import { shownName } from '../../platform/src/api'
+import { readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
 import { againstBytes, outgoingBytes } from './records'
 import type { Outboxed, SpaceState } from './places'
 import { put, type Change, type EntryRow } from './store'
@@ -261,6 +262,7 @@ function resting(core: Core, id: string, hash: string, room: Room): boolean {
   return false
 }
 function taken(core: Core, entry: EntryRow, hash: string, stored: boolean | 'full', room: Room): boolean {
+  const before = core.refusedBytes.get(entry.id)
   if (stored === true) {
     core.refusedBytes.delete(entry.id)
     return true
@@ -268,6 +270,9 @@ function taken(core: Core, entry: EntryRow, hash: string, stored: boolean | 'ful
   const full = stored === 'full'
   core.refusedBytes.set(entry.id, { at: core.world.now(), hash, full })
   if (full) room.full = true
+  if (before?.hash === hash && before.full === full) return false
+  const named = shownName(entry.name)
+  trouble(core, full ? `No room on the account for ${named}` : `The account would not take ${named}`)
   return false
 }
 export function waitsForBytes(core: Core, space: SpaceState, one: Outboxed): boolean {
@@ -311,6 +316,7 @@ async function readOnlyHere(core: Core, space: SpaceState, entry: EntryRow): Pro
   }
   entry.local_path = ''
   await core.commit([put('entries', { ...entry })])
+  readOnlyMoved(core, path)
   return true
 }
 function holdFile(core: Core, entry: EntryRow, mine: string, at = core.world.now()): Change[] {

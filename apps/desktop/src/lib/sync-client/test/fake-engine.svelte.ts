@@ -30,6 +30,7 @@ class FakeEngine implements Engine {
   private readonly listeners: Listeners = {
     resurrected: [],
     unsynced: [],
+    said: [],
     file: [],
     placed: [],
   }

@@ -1,7 +1,7 @@
 import { account } from '../../accounts/src/api'
 import { DEFAULTS, KEEP_MONTH, KEEP_YEAR, modes } from '../../modes/src/api'
 import { sync } from '../../sync-store/src/api'
-import { asking } from '../../sync-client/src/api'
+import { asking, syncTrouble } from '../../sync-client/src/api'
 import { when } from '../../ui-controls/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { Group, Pane } from './fields'
@@ -14,6 +14,7 @@ function standing(): string {
   if (sync.status === 'error') return `Not syncing: ${sync.lastError ?? 'sync stopped'}.`
   if (sync.status === 'offline') return 'Offline. Changes wait on this device until it is back online.'
   if (sync.status === 'off') return 'Sync is off on this device.'
+  if (syncTrouble.last) return `${syncTrouble.last}.`
   const count = workspace.spaces.length
   return count === 1 ? '1 space syncs to your account.' : `${count} spaces sync to your account.`
 }
@@ -28,6 +29,7 @@ function statusGroup(): Group {
         words: ['status', 'sync now', 'offline', 'spaces'],
         get: lastSynced,
         does: 'Sync now',
+        button: true,
         press: () => sync.nudge(),
       },
     ],

@@ -55,6 +55,7 @@ export type SettingControl =
       initial?: undefined
       get(): string
       does: string
+      button?: boolean
       press(): void
     }
 export type SettingField = SettingCommon & SettingControl

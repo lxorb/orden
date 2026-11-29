@@ -1,6 +1,7 @@
 import { readCanvas } from '@orden/markdown/canvas'
 import { pagesOf, paperOf } from '@orden/markdown/pages'
 import { ApiError } from '../../accounts/src/api'
+import { nameOf } from '../../platform/src/api'
 
 export interface Carried {
   path: string
@@ -20,16 +21,23 @@ export interface Carrying {
   down(id: string): Promise<Uint8Array | null>
   carried: Map<string, string>
   kept(): void
+  said(words: string): void
 }
 const lacking = new Map<string, number>()
 const ASK_AGAIN = 60_000
 const settled = new Set<string>()
 const refused = new Map<string, string>()
-const failing = new Map<string, { tries: number; until: number }>()
+const failing = new Map<string, { tries: number; until: number; said: boolean }>()
 function failingOf(id: string) {
-  const one = failing.get(id) ?? { tries: 0, until: 0 }
+  const one = failing.get(id) ?? { tries: 0, until: 0, said: false }
   failing.set(id, one)
   return one
+}
+function sayOnce(note: Carried, words: string, how: Carrying) {
+  const one = failingOf(note.id)
+  if (one.said) return
+  one.said = true
+  how.said(words)
 }
 let notSignedInUntil = 0
 const REFUSALS: ReadonlySet<number> = new Set([400, 413, 415])
@@ -51,6 +59,9 @@ export async function carryPapers(notes: readonly Carried[], how: Carrying): Pro
       const one = failingOf(note.id)
       one.tries += 1
       one.until = Date.now() + paperRetryDelay(one.tries)
+      if (error instanceof ApiError && error.status === 507) {
+        sayOnce(note, `No room on the account for ${nameOf(paperOf(note.path))}`, how)
+      }
     }
   }
 }
@@ -69,8 +80,13 @@ async function carryOne(note: Carried, how: Carrying): Promise<void> {
         await how.up(hash, bytes)
       } catch (error) {
         if (!(error instanceof ApiError && REFUSALS.has(error.status))) throw error
-        if (stamp === null) throw error
+        const words = `The account would not take ${nameOf(paper)}`
+        if (stamp === null) {
+          sayOnce(note, words, how)
+          throw error
+        }
         refused.set(note.id, stamp)
+        how.said(words)
         return
       }
       await how.hold(note.id, hash)

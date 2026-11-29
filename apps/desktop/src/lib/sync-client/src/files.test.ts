@@ -33,6 +33,7 @@ function fixture(bytes: string, role = 'owner') {
     foldsCase: false,
   } as never)
   const committed: Change[] = []
+  const said: string[] = []
   const downs: string[] = []
   const sent: string[] = []
   const answers: { replaced: unknown } = { replaced: { ok: true, seq: 2 } }
@@ -44,7 +45,7 @@ function fixture(bytes: string, role = 'owner') {
     unreadFor: new Map(),
     unsyncedTold: new Set(),
     by: new Map(),
-    events: {},
+    events: { said: (words: string) => said.push(words) },
     isHeld: (id: string) => held.has(id),
     hasPending: () => false,
     inHand: new Set<string>(),
@@ -81,7 +82,7 @@ function fixture(bytes: string, role = 'owner') {
       },
     },
   }
-  return { disk, entry, space, core, downs, held, sent, answers, committed }
+  return { disk, entry, space, core, downs, held, sent, answers, committed, said }
 }
 describe('a file at the place its own entry wants, with no entry holding it', () => {
   test('is that entry’s file, not a stranger the next scan names " 2" (#1630)', async () => {
@@ -156,21 +157,23 @@ describe('a file changed here in a space this account can only read', () => {
   }
   const text = async (disk: MemoryDisk, path: string) =>
     new TextDecoder().decode((await disk.readBytes(path)) ?? new Uint8Array())
-  test('sends nothing, goes to the trash, and the account’s file comes back', async () => {
-    const { disk, space, core, downs, sent, trashed } = changed('read')
+  test('sends nothing, goes to the trash, says so, and the account’s file comes back', async () => {
+    const { disk, space, core, downs, sent, trashed, said } = changed('read')
     expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
     expect(sent).toEqual([])
     expect(trashed).toEqual([`${ROOT}/App.application`])
     expect(await text(disk, `${ROOT}/App.application`)).toBe('from the account')
     expect(downs).toEqual(['a'])
+    expect(said).toEqual(['You can only read this space, so your change to App went to Recently deleted'])
   })
-  test('and when the account refuses it before this device knew, all the same', async () => {
-    const { disk, space, core, sent, answers, trashed } = changed('write')
+  test('and when the account refuses it before this device knew, it is said all the same', async () => {
+    const { disk, space, core, sent, answers, trashed, said } = changed('write')
     answers.replaced = { refused: 'role' }
     expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
     expect(sent).toEqual(['up hash:edited here', 'replace a hash:edited here'])
     expect(trashed).toEqual([`${ROOT}/App.application`])
     expect(await text(disk, `${ROOT}/App.application`)).toBe('from the account')
+    expect(said).toHaveLength(1)
   })
 })
 describe('a file changed here whose bytes the account says it lacks', () => {

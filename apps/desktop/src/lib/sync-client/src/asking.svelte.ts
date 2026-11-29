@@ -6,6 +6,7 @@ import { message, overlays } from '../../ui-kit/src/api'
 import { afterQuiet } from '../../platform/src/api'
 import { workspace } from './ports'
 import type { SyncStore } from './store'
+import { troubleToast } from './trouble.svelte'
 
 export interface Side {
   device: string
@@ -38,6 +39,7 @@ interface Unsynced {
 export interface EngineEvents {
   resurrected: Resurrected
   unsynced: Unsynced
+  said: { words: string }
   file: { id: string; text: string }
   placed: { moved: number }
 }
@@ -83,6 +85,7 @@ class Asking {
     const watching = overlays.watch(() => (this.clear = overlays.depth === 0))
     const heard = engine.on('resurrected', (event) => void resurrected(event))
     const unheard = engine.on('unsynced', (event) => void unsyncedToast(event.name))
+    const troubled = engine.on('said', (event) => troubleToast(event.words))
     const watched = $effect.root(() => {
       $effect(() => {
         if (this.held.length) untrack(() => void Promise.all([sheet(), askSheet('sync-mark')]))
@@ -104,6 +107,7 @@ class Asking {
       watched()
       heard()
       unheard()
+      troubled()
       watching()
       typing.cancel()
       window.removeEventListener('keydown', typed, true)

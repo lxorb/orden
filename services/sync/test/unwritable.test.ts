@@ -61,6 +61,8 @@ test('a note the disk refuses leaves its batch landed, and is written once it ca
   const desk = await newDevice('desk', (path) => refuses && path.endsWith('/blocked.md'))
   const told: string[] = []
   desk.engine.on('unsynced', (event) => told.push(event.name))
+  const said: string[] = []
+  desk.engine.on('said', (event) => said.push(event.words))
   for (let round = 0; round < 4; round += 1) {
     const outcome = await desk.engine.pass(at.space)
     expect(outcome?.finished).toBe(true)
@@ -71,6 +73,7 @@ test('a note the disk refuses leaves its batch landed, and is written once it ca
   const landed = placed(desk.engine.core).filter((one) => one.local_path)
   expect(landed.map((one) => one.name)).not.toContain('blocked.md')
   expect(landed).toHaveLength(30)
+  expect(said.filter((one) => one.startsWith('blocked was not written here'))).toHaveLength(1)
   refuses = false
   await desk.engine.pass(at.space)
   expect(desk.disk.files.get(`${desk.root}/blocked.md`)).toBe('pros and cons\n')

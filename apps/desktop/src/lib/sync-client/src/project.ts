@@ -1,4 +1,5 @@
-import { rowName } from '../../platform/src/api'
+import { shownPath } from '@orden/markdown/shown'
+import { rowName, shownName } from '../../platform/src/api'
 import type { Core } from './core'
 import type { Doc } from './docs'
 import { unixLines } from './kinds'
@@ -16,6 +17,12 @@ export function saidUnsynced(core: Core, entry: EntryRow): void {
   core.unsyncedTold.add(entry.id)
   core.events.unsynced?.({ id: entry.id, name: rowName(entry.name, entry.kind === 'folder') })
 }
+export function trouble(core: Core, words: string): void {
+  core.events.said?.(words)
+}
+export function readOnlyMoved(core: Core, path: string): void {
+  trouble(core, `You can only read this space, so your change to ${shownPath(path)} went to Recently deleted`)
+}
 export function readRefused(core: Core, entry: EntryRow): void {
   const times = (core.unreadFor.get(entry.id) ?? 0) + 1
   core.unreadFor.set(entry.id, times)
@@ -25,11 +32,14 @@ export function readFine(core: Core, id: string): void {
   core.unreadFor.delete(id)
   core.unsyncedTold.delete(id)
 }
-export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): void {
+export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, error: unknown): void {
   core.wanted(space.id).set(entry.id, { docSeq: doc.pulled, epoch: doc.epoch })
   const times = (core.unwrittenFor.get(entry.id) ?? 0) + 1
   core.unwrittenFor.set(entry.id, times)
   if (times >= READS_TO_TELL) saidUnsynced(core, entry)
+  if (times > 1) return
+  const why = error instanceof Error ? error.message : String(error)
+  trouble(core, `${shownName(entry.name)} was not written here: ${why}`)
 }
 export async function project(
   core: Core,
@@ -49,7 +59,7 @@ export async function project(
   const same = was !== null && unixLines(was) === unixLines(text)
   if (!entry.local_path && !same && was !== null) return []
   if (!entry.local_path && !same && (await core.world.disk.exists(full))) {
-    notWritten(core, space, entry, doc)
+    notWritten(core, space, entry, doc, new Error('its place on the disk will not read'))
     return []
   }
   if (was === null && entry.local_path && (await core.world.disk.exists(full))) {
@@ -71,8 +81,8 @@ export async function project(
   try {
     if (was?.trim()) await core.world.disk.keep(full, was)
     await core.world.disk.write(full, text)
-  } catch {
-    notWritten(core, space, entry, doc)
+  } catch (error) {
+    notWritten(core, space, entry, doc, error)
     return []
   }
   if (core.unwrittenFor.delete(entry.id)) readFine(core, entry.id)
@@ -97,6 +107,7 @@ export async function setAside(
     }
     await disk.trash(full)
     await disk.write(full, theirs)
+    readOnlyMoved(core, path)
   } catch {
     await disk.keep(full, text)
   }

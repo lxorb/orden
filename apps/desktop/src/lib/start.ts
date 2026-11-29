@@ -88,7 +88,10 @@ export function start(): () => void {
   if (__AI__) installAiRunner()
   recovery.restore()
   record.restore()
-  account.forgetWithSession(() => record.forgetEverything())
+  account.forgetWithSession(() => {
+    record.forgetEverything()
+    void import('./sync-client/src/api').then(({ syncTrouble }) => syncTrouble.forget())
+  })
   mark('stores restored')
   if (theme.offerContrast) settings.show('appearance')
   const stops = new Stops()

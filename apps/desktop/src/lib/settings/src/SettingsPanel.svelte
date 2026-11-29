@@ -16,7 +16,7 @@
   import { cubicOut } from 'svelte/easing'
   import { Swatches } from '../../ui-controls/src/api'
   import { account, readableSize, usage } from '../../accounts/src/api'
-  import { accelerator, Glyph, Hint, Switch, Select } from '../../ui-controls/src/api'
+  import { accelerator, EditRow, Glyph, Hint, Switch, Select } from '../../ui-controls/src/api'
   import DefaultBrowser from './DefaultBrowser.svelte'
   import FontPicker from './FontPicker.svelte'
   import { type SettingsPart, type SettingsPartHost, settingsPartsIn, whenLoaded } from '@orden/contracts'
@@ -564,6 +564,8 @@
         {/each}
       </span>
     </div>
+  {:else if field.kind === 'value' && field.button}
+    <EditRow label={field.label} value={field.get()} word={field.does} onedit={() => field.press()} />
   {:else if field.kind === 'value'}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="orden-setting setting pressable" title={field.does} onclick={() => field.press()}>

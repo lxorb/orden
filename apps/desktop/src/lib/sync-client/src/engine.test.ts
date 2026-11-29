@@ -745,18 +745,22 @@ describe('a push the account refuses', () => {
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'kept '), HERE)
     await one.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
     const pushes = () => one.routes.filter((route) => route === 'push').length
+    const told: string[] = []
+    one.engine.on('said', (event) => told.push(event.words))
     return {
       one,
       said,
       pushes,
+      told,
       later: (ms: number) => (clock += ms),
     }
   }
-  test('waits longer each time instead of asking every pass', async () => {
-    const { one, pushes, later } = await refusing('large')
+  test('waits longer each time instead of asking every pass, and says so once', async () => {
+    const { one, pushes, told, later } = await refusing('large')
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(1)
     expect(one.engine.waiting(SPACE)).toBe(false)
+    expect(told).toEqual(['Plan is too large to sync'])
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(1)
     later(2_001)
@@ -768,6 +772,7 @@ describe('a push the account refuses', () => {
     later(6_000)
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(3)
+    expect(told).toHaveLength(1)
     expect((await one.engine.core.doc(PLAN))?.text().startsWith('kept ')).toBe(true)
   })
   test('in a space this device may only read puts the edit in Recently deleted, and takes the owner’s words again (#2249)', async () => {
@@ -794,13 +799,14 @@ describe('a push the account refuses', () => {
     expect(reader.disk.files.get(file)).toBe(await textOn(account, PLAN))
     expect(reader.disk.files.get(file)?.startsWith('From the owner. ')).toBe(true)
   })
-  test('lowered to reading while offline with an edit, puts the edit in Recently deleted and keeps the owner’s words (#2249)', async () => {
-    const { one, pushes } = await refusing('role')
+  test('lowered to reading while offline with an edit, puts the edit in Recently deleted, says where, and keeps the owner’s words (#2249)', async () => {
+    const { one, pushes, told } = await refusing('role')
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(1)
     expect(one.disk.trashed.map((one) => one.path)).toEqual([`${ROOT}/Plan.md`])
     expect(one.disk.trashed[0]?.text.startsWith('kept ')).toBe(true)
     expect(one.disk.files.get(`${ROOT}/Plan.md`)).toBe(await textOn(one.account, PLAN))
+    expect(told).toEqual(['You can only read this space, so your change to Plan went to Recently deleted'])
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(1)
     expect(one.engine.waiting(SPACE)).toBe(false)

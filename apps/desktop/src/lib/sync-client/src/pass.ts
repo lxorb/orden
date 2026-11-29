@@ -1,4 +1,4 @@
-import { rowName } from '../../platform/src/api'
+import { rowName, shownName } from '../../platform/src/api'
 import { recoverLost, sendMade, settleFiles } from './files'
 import { emptiedGone, foldedInto } from './folded'
 import {
@@ -28,7 +28,7 @@ import { fileOfUpdates, holdsDocument, judge, shapeOf, turn, unixLines } from '.
 import { dropUnmade, made, unstackedNames } from './create'
 import { type Outboxed, settle, type SpaceState } from './places'
 import { keepingChange, keptHere } from './keeping'
-import { notWritten, project, setAside } from './project'
+import { notWritten, project, setAside, trouble } from './project'
 import { againstBytes, type Merging, type Outgoing, outgoingBytes } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { keepLosers, rejoin } from './rejoin'
@@ -537,8 +537,8 @@ async function pullDocs(
       changes.push(...core.docChanges(doc))
       try {
         changes.push(...(await foldedThenProjected(core, space, entry, doc)))
-      } catch {
-        notWritten(core, space, entry, doc)
+      } catch (error) {
+        notWritten(core, space, entry, doc, error)
       }
       if (!wanted.has(one.id)) brought += 1
     }
@@ -664,13 +664,14 @@ export function resting(core: Core, id: string): boolean {
   const one = refusals.get(core)?.get(id)
   return one !== undefined && one.until > core.world.now()
 }
-function refusedAgain(core: Core, id: string, why: DocRefusal): void {
+function refusedAgain(core: Core, entry: EntryRow, why: DocRefusal): void {
   const held = refusalsOf(core)
-  const before = held.get(id)
+  const before = held.get(entry.id)
   const one: Refusal = before?.why === why ? before : { why, times: 0, until: 0 }
   one.times += 1
   one.until = core.world.now() + Math.min(AGAIN * 4 ** (one.times - 1), LONGEST)
-  held.set(id, one)
+  held.set(entry.id, one)
+  if (why === 'large' && one.times === 1) trouble(core, `${shownName(entry.name)} is too large to sync`)
 }
 async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Promise<number | null> {
   const due = [...space.entries.values()].filter((entry) => pushable(core, entry))
@@ -697,7 +698,7 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
       if (out.update.byteLength > MOST_UPDATE_BYTES) {
         at += 1
         doc.land()
-        refusedAgain(core, doc.id, 'large')
+        if (entry) refusedAgain(core, entry, 'large')
         before.push(...core.docChanges(doc))
         continue
       }
@@ -739,7 +740,7 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
       }
       if ('refused' in one) {
         doc.land()
-        refusedAgain(core, one.id, one.refused)
+        refusedAgain(core, entry, one.refused)
         changes.push(...core.docChanges(doc))
         continue
       }
