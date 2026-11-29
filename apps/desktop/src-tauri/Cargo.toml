@@ -135,6 +135,7 @@ workspace = true
 [features]
 cef = []
 electron = []
+reminders-probe = ["orden-phone-reminders/probe"]
 
 [package.metadata.cef]
 tauri = "3.0.0-alpha.5"
@@ -177,6 +178,9 @@ percent-encoding.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 orden-secrets = { path = "crates/secrets" }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+orden-phone-reminders = { path = "crates/phone-reminders", features = ["phone"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
 orden-agent-web = { path = "crates/agent-web" }

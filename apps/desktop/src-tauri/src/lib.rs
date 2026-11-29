@@ -534,6 +534,8 @@ pub fn run_on(builder: tauri::Builder<Engine>) {
     ]);
     #[cfg(target_os = "android")]
     let builder = builder.invoke_handler(commands![]);
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(orden_phone_reminders::init());
     trace::mark("commands registered");
     #[cfg(desktop)]
     let ui = engine::take_ui_window(&mut context);

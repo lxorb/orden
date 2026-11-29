@@ -1,0 +1,6 @@
+{
+  "name": "phone-reminders",
+  "layer": "native",
+  "lang": "rust",
+  "dependsOn": []
+}

@@ -1,0 +1,4 @@
+/.tauri
+/permissions
+.build
+/ios/Sources/orden-phone-reminders/Built.swift

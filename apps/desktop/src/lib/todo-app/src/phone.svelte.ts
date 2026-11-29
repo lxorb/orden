@@ -1,11 +1,16 @@
 import { portOf } from '@orden/contracts'
 import { afterQuiet, answer, frameWord, heardLinks, method, wordSaid } from '../../platform/src/api'
 import type { Todo } from '../../tasks-model/src/api'
+import { alarmsHere, type PhoneAlarms } from './alarms'
 import { alarmsOf, askedOf, placeOf, pressesOf, sharedWords, widgetOf, type PhoneHost } from './phone'
 
 const KEPT = 'orden:todo-reminders'
 function spoken(run: (word: string) => void): void {
   void frameWord().then((word) => (word ? run(word) : void wordSaid().then(run)))
+}
+function said(alarms: PhoneAlarms | undefined, run: (word: string) => void): void {
+  if (alarms && !alarms.worded) run('')
+  else spoken(run)
 }
 function went(host: PhoneHost, link: string, command = ''): void {
   const place = placeOf(link)
@@ -39,14 +44,16 @@ export function followHanded(host: PhoneHost): () => void {
   }
 }
 export function followPresses(host: PhoneHost): () => void {
-  const taken = method('remindersTaken')
-  if (!taken) return () => undefined
+  const alarms = alarmsHere()
+  if (!alarms) return () => undefined
   const take = () =>
-    spoken((word) => {
-      for (const press of pressesOf(taken(word))) {
-        if (press.act === 'done') host.tick(press.id)
-        else if (press.act === 'open') host.open(press.id)
-      }
+    said(alarms, (word) => {
+      void alarms.taken(word).then((json) => {
+        for (const press of pressesOf(json)) {
+          if (press.act === 'done') host.tick(press.id)
+          else if (press.act === 'open') host.open(press.id)
+        }
+      })
     })
   const shown = () => {
     if (document.visibilityState === 'visible') take()
@@ -68,7 +75,7 @@ export class Reminders {
   }
 }
 export function watchPhone(todos: () => readonly Todo[], today: () => string, reminders: Reminders): () => void {
-  const alarms = method('reminders')
+  const alarms = alarmsHere()
   const widgets = method('widgets')
   if (!alarms && !widgets) return () => undefined
   let planned = ''
@@ -81,8 +88,8 @@ export function watchPhone(todos: () => readonly Todo[], today: () => string, re
     })
     const shown = widgetOf(held, today())
     if (plan === planned && shown === drawn) return
-    spoken((word) => {
-      if (alarms && plan !== planned) alarms(word, plan)
+    said(alarms, (word) => {
+      if (alarms && plan !== planned) alarms.plan(word, plan)
       if (widgets && shown !== drawn) widgets(word, shown)
       planned = plan
       drawn = shown

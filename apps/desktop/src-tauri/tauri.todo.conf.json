@@ -4,9 +4,25 @@
     "beforeBuildCommand": "pnpm build:todo",
     "frontendDist": "../dist-todo"
   },
+  "app": {
+    "security": {
+      "capabilities": [
+        "default",
+        "mobile",
+        {
+          "identifier": "todo-reminders",
+          "description": "On an iPhone, Orden Todo hands its reminders to the phone and reads back the Done and open presses. Only this app grants it, so no other app's page reaches the reminders plugin.",
+          "platforms": ["iOS"],
+          "windows": ["main"],
+          "permissions": ["orden-phone-reminders:allow-schedule", "orden-phone-reminders:allow-taken"]
+        }
+      ]
+    }
+  },
   "plugins": {
     "deep-link": {
       "mobile": [{ "scheme": ["orden-todo"], "appLink": false }]
-    }
+    },
+    "orden-phone-reminders": { "for": "todo" }
   }
 }

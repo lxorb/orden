@@ -263,6 +263,7 @@ jobs:
     env:
       APP: ${{ matrix.app }}
       VERSIONED: '{"version":"${{ needs.version.outputs.version }}"}'
+      PROBE: ${{ matrix.app == 'todo' && github.ref != 'refs/heads/unstable' && !startsWith(github.ref, 'refs/tags/') && 'reminders-probe' || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
@@ -288,6 +289,10 @@ jobs:
           save-if: ${{ matrix.app == 'orden' }}
 
       - run: pnpm install --frozen-lockfile
+
+      - name: The times Orden Todo's reminders are set for, in every zone
+        if: matrix.app == 'todo'
+        run: swift test --package-path apps/desktop/src-tauri/crates/phone-reminders/plan
 
       - name: The Xcode project
         env:
@@ -319,7 +324,8 @@ jobs:
           pnpm --filter @orden/desktop exec tauri ios build --target aarch64-sim \
             --config "src-tauri/tauri.$APP.conf.json" \
             --config "$IDENTIFIED" \
-            --config "$VERSIONED"
+            --config "$VERSIONED" \
+            ${PROBE:+--features "$PROBE"}
 
       - name: Build for a phone
         if: matrix.app == 'orden'
@@ -345,6 +351,8 @@ jobs:
           id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$BUILT/Info.plist")
           device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key)[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone"))] | last | .udid // empty')
           test -n "$device"
+          echo "DEVICE=$device" >>"$GITHUB_ENV"
+          echo "BUNDLE=$id" >>"$GITHUB_ENV"
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" "$BUILT"
@@ -370,6 +378,30 @@ jobs:
           if [ -n "$crashed" ]; then
             head -c 20000 $crashed
             echo "::error::$APP crashed on the simulator"
+            exit 1
+          fi
+
+      - name: Orden Todo's reminders reach the phone's pending list at their times
+        if: env.PROBE != ''
+        run: |
+          zone=America/St_Johns
+          SIMCTL_CHILD_TZ=$zone xcrun simctl launch --terminate-running-process "$DEVICE" "$BUNDLE" -ordenRemindersProbe
+          report="$(xcrun simctl get_app_container "$DEVICE" "$BUNDLE" data)/Library/Caches/orden-reminders-probe.json"
+          for _ in $(seq 45); do
+            [ -s "$report" ] && break
+            sleep 2
+          done
+          xcrun simctl io "$DEVICE" screenshot "shots/$APP-ios-reminders.png"
+          xcrun simctl terminate "$DEVICE" "$BUNDLE" || true
+          if [ ! -s "$report" ]; then
+            echo "::error::$APP wrote no reminders report within 90 seconds"
+            exit 1
+          fi
+          python3 scripts/ios-reminders-probe.py "$report" "$zone"
+          crashed=$(grep -l -F "$BUNDLE" ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null || true)
+          if [ -n "$crashed" ]; then
+            head -c 20000 $crashed
+            echo "::error::$APP crashed while it scheduled its reminders"
             exit 1
           fi
 

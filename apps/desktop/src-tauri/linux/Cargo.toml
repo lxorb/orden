@@ -142,6 +142,7 @@ workspace = true
 default = ["cef"]
 cef = ["dep:tauri-runtime-cef", "dep:cef"]
 electron = ["dep:tauri-runtime-electron", "tauri/devtools"]
+reminders-probe = ["orden-phone-reminders/probe"]
 
 [build-dependencies]
 tauri-build = "=3.0.0-alpha.4"
@@ -171,6 +172,9 @@ percent-encoding.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 orden-secrets = { path = "crates/secrets" }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+orden-phone-reminders = { path = "crates/phone-reminders", features = ["phone"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
 orden-agent-web = { path = "crates/agent-web" }

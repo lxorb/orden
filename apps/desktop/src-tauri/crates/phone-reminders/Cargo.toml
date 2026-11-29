@@ -1,0 +1,22 @@
+[package]
+name = "orden-phone-reminders"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+links = "orden-phone-reminders"
+
+[lints]
+workspace = true
+
+[features]
+phone = ["dep:tauri-plugin"]
+probe = ["phone"]
+
+[target.'cfg(target_os = "ios")'.dependencies]
+tauri.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"], optional = true }

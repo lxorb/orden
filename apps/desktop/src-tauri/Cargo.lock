@@ -3232,6 +3232,7 @@ dependencies = [
  "orden-mcp-client",
  "orden-notes",
  "orden-opencode",
+ "orden-phone-reminders",
  "orden-placement",
  "orden-pty",
  "orden-reminders",
@@ -3544,6 +3545,15 @@ dependencies = [
  "sha2",
  "tauri",
  "tempfile",
+]
+
+[[package]]
+name = "orden-phone-reminders"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]
