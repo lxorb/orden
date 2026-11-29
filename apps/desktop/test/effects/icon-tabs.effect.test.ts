@@ -78,8 +78,8 @@ async function strip() {
 const box = (id: string) => target.querySelector<HTMLElement>(`[data-box="${id}"]`)
 const width = (id: string) => parseFloat(box(id)?.style.width ?? '0')
 const along = (id: string) => /translateX\((-?[\d.]+)px\)/.exec(box(id)?.style.transform ?? '')?.[1]
-function point(id: string, how: 'pointerenter' | 'pointerleave') {
-  const event = new PointerEvent(how, { bubbles: false, pointerType: 'mouse' })
+function point(id: string, how: 'pointerenter' | 'pointermove' | 'pointerleave') {
+  const event = new PointerEvent(how, { bubbles: how === 'pointermove', pointerType: 'mouse' })
   box(id)?.dispatchEvent(event)
   flushSync()
 }
@@ -99,11 +99,20 @@ test('the pointer on one opens it out at once, and those in front of it stay whe
   const [, beta, gamma] = await strip()
   const before = along(beta ?? '')
   point(gamma ?? '', 'pointerenter')
+  point(gamma ?? '', 'pointermove')
   expect(box(gamma ?? '')?.classList.contains('icon')).toBe(false)
   expect(width(gamma ?? '')).toBeGreaterThanOrEqual(OPENED_LEAST)
   expect(along(beta ?? '')).toBe(before)
   point(gamma ?? '', 'pointerleave')
   expect(width(gamma ?? '')).toBe(WIDTH.icon)
+})
+test('one that slides under a pointer at rest, as a tab before it closes, stays an icon', async () => {
+  const [, , gamma] = await strip()
+  point(gamma ?? '', 'pointerenter')
+  expect(box(gamma ?? '')?.classList.contains('icon')).toBe(true)
+  expect(width(gamma ?? '')).toBe(WIDTH.icon)
+  point(gamma ?? '', 'pointermove')
+  expect(box(gamma ?? '')?.classList.contains('icon')).toBe(false)
 })
 test('two that would look the same each wear their first letter', async () => {
   const [, beta, gamma] = await strip()

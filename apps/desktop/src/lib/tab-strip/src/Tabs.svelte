@@ -773,8 +773,10 @@
           style:--w="{box.width}px"
           onpointerenter={(event) => {
             if (event.pointerType !== 'mouse') return
-            hovered = tab.id
             card(tab, event.currentTarget)
+          }}
+          onpointermove={(event) => {
+            if (event.pointerType === 'mouse') hovered = tab.id
           }}
           onpointerleave={() => {
             if (hovered === tab.id) hovered = null
