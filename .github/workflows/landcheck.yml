@@ -9,7 +9,7 @@ on:
         required: false
         default: ''
       base:
-        description: The branch it lands on
+        description: The branch it lands on, or a commit to compare against
         required: false
         default: unstable
       id:
@@ -40,14 +40,15 @@ jobs:
           BASE: ${{ inputs.base }}
         run: |
           git fetch -q origin "$BASE"
-          changed=$(git diff --name-only "origin/$BASE...HEAD")
+          base=$(git rev-parse FETCH_HEAD)
+          changed=$(git diff --name-only "$base...HEAD")
           echo "Changed against $BASE:"; echo "$changed"
           mods=$(node --input-type=module -e "const { findModules } = await import('./scripts/modules.mjs'); for (const m of findModules()) if (m.lang === 'ts') console.log(m.dir)" | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-)
           desk=(); pkgs=(); every=false
           while IFS= read -r f; do
             [ -n "$f" ] || continue
             case "$f" in
-              pnpm-lock.yaml | package.json | apps/desktop/package.json | apps/desktop/*.config.ts | apps/desktop/test/loads.ts | apps/desktop/test/effects/*.ts) every=true ;;
+              pnpm-lock.yaml | package.json | apps/desktop/package.json | apps/desktop/*.config.ts | apps/desktop/test/loads.ts | apps/desktop/test/chat-places.ts | apps/desktop/test/effects/jsdom-layout.ts | apps/desktop/src/lib/backend-ports.ts) every=true ;;
             esac
             case "$f" in
               apps/desktop/src/* | apps/desktop/test/*)
@@ -72,7 +73,7 @@ jobs:
             parts+=("$(jq -nc --arg name "$p" --arg cmd "pnpm --filter ./$p test" '{name: $name, cmd: $cmd}')")
           done
           parts+=("$(jq -nc '{name: "check", cmd: "pnpm check"}')")
-          lint=$({ echo "$changed"; git diff --name-only "origin/$BASE~30" "origin/$BASE"; } | grep -E '\.(ts|svelte|js|mjs|cjs)$' | sort -u |
+          lint=$({ echo "$changed"; git diff --name-only "$base~30" "$base"; } | grep -E '\.(ts|svelte|js|mjs|cjs)$' | sort -u |
             while IFS= read -r one; do [ -f "$one" ] && printf '%q ' "$one"; done)
           pretty=$(echo "$changed" | while IFS= read -r one; do [ -n "$one" ] && [ -f "$one" ] && printf '%q ' "$one"; done)
           budgets='f=
