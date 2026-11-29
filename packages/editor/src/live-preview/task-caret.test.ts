@@ -22,19 +22,19 @@ function shown(): EditorView {
 }
 const select = (view: EditorView, at: number) => view.dispatch({ selection: { anchor: at }, userEvent: 'select' })
 describe('the start of the words on a task line', () => {
-  test('a caret put there leans on the box, so it is drawn in the gap after it', () => {
+  test('a caret put there leans on the words, so it is drawn on the first letter', () => {
     const view = shown()
     const words = NOTE.indexOf('numcs')
     select(view, words)
     expect(view.state.selection.main.head).toBe(words)
-    expect(view.state.selection.main.assoc).toBe(-1)
+    expect(view.state.selection.main.assoc).toBeGreaterThanOrEqual(0)
   })
-  test('a caret put inside the hidden box mark lands there too, leaning on the box', () => {
+  test('a caret put inside the hidden box mark lands there too, leaning on the words', () => {
     const view = shown()
     const done = NOTE.indexOf('- [x]')
     select(view, done + 2)
     expect(view.state.selection.main.head).toBe(NOTE.indexOf('numcs', done))
-    expect(view.state.selection.main.assoc).toBe(-1)
+    expect(view.state.selection.main.assoc).toBe(1)
   })
   test('the space after the box is part of the box, not a letter before the words', () => {
     const view = shown()
