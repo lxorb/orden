@@ -352,9 +352,25 @@ class Decorator {
     const opened = first.text.indexOf('[!')
     const found = opened < 0 ? null : calloutOf(first.text.slice(opened))
     if (!found) return
+    const doc = this.state.doc
+    const lines = [...linesBetween(doc, node.from, Math.min(node.to, doc.length))]
+    const outer = this.lineClasses.get(first.from)
+    if (outer?.has('orden-callout')) {
+      const look = [...outer].find((one) => one.startsWith('orden-callout-'))?.slice('orden-callout-'.length)
+      const style = look ? { style: `--callout-outer:var(--callout-${look})` } : undefined
+      this.markLines(node, 'orden-box-inner', false, style)
+    }
+    for (const line of lines) {
+      const classes = this.lineClasses.get(line.from)
+      for (const one of classes ?? []) if (one.startsWith('orden-callout-')) classes?.delete(one)
+    }
     this.markLines(node, 'orden-callout')
     if (found.look) this.markLines(node, `orden-callout-${found.look}`)
     this.markLines(node, '', false, { 'data-callout': found.type })
+    this.addLineClass(first.from, 'orden-box-head')
+    if (found.foldable) this.addLineClass(first.from, 'orden-box-foldable')
+    const foot = lines.at(-1)
+    if (foot) this.addLineClass(foot.from, 'orden-box-foot')
     const from = first.from + opened
     const to = first.from + first.text.indexOf(']', opened) + 1 + (found.foldable ? 1 : 0)
     this.claimed.push({ from, to })
@@ -545,7 +561,8 @@ class Decorator {
   }
   private addLineAttrs(pos: number, attrs: Record<string, string>) {
     const carried = this.lineAttrs.get(pos)
-    if (carried) Object.assign(carried, attrs)
+    if (carried?.style && attrs.style) Object.assign(carried, attrs, { style: `${carried.style};${attrs.style}` })
+    else if (carried) Object.assign(carried, attrs)
     else this.lineAttrs.set(pos, { ...attrs })
   }
   private numberLines(from: number, to: number, fenced: boolean) {

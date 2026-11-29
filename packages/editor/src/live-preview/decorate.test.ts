@@ -296,6 +296,67 @@ describe('extensions', () => {
     ['> [!recipe]\n> flour and water', 'recipe'],
     ['> [!TLDR]\n> the short of it', 'tldr'],
   ])('%j', (input, wanted) => expect(lineAttrs(input)).toContain(wanted))
+  test('draws a callout as one box: a head line holding the title, a foot line, the fold sign on the head', () => {
+    const byLine = (doc: string) => {
+      const full = doc + PARK
+      const out: Record<number, string[]> = {}
+      walk(doc, undefined, (_, spec, from, to) => {
+        if (from !== to || spec.widget || !spec.class) return undefined
+        const number = full.slice(0, from).split('\n').length
+        out[number] = spec.class
+          .split(' ')
+          .filter((one) => one.startsWith('orden-box') || one.startsWith('orden-callout'))
+        return undefined
+      })
+      return out
+    }
+    expect(
+      byLine('> [!proof]- Beweis (nicht auf den Slides)\n> Let $t$ be real:\n> $$x$$\n> - a list\n> - inside'),
+    ).toEqual({
+      1: ['orden-callout', 'orden-box-head', 'orden-box-foldable'],
+      2: ['orden-callout'],
+      3: ['orden-callout'],
+      4: ['orden-callout'],
+      5: ['orden-callout', 'orden-box-foot'],
+    })
+    expect(byLine('> [!note] Plain\n> body')).toEqual({
+      1: ['orden-callout', 'orden-callout-note', 'orden-box-head'],
+      2: ['orden-callout', 'orden-callout-note', 'orden-box-foot'],
+    })
+    expect(byLine('> [!tip]+')).toEqual({
+      1: ['orden-callout', 'orden-callout-tip', 'orden-box-head', 'orden-box-foldable', 'orden-box-foot'],
+    })
+  })
+  test('a callout inside a callout wears its own look on its own lines', () => {
+    const doc = '> [!warning] Outer\n> words\n> > [!tip] Inner\n> > inner words\n>\n> after'
+    const looks = walk(doc, undefined, (_, spec, from, to) =>
+      from === to && !spec.widget && spec.class
+        ? `${doc.slice(from).split('\n')[0]}: ${spec.class
+            .split(' ')
+            .filter((one) => /^orden-callout-|^orden-box-(?:head|inner)/.test(one))
+            .join(' ')}`
+        : undefined,
+    )
+    expect(looks.filter((one) => one.startsWith('>'))).toEqual([
+      '> [!warning] Outer: orden-callout-warning orden-box-head',
+      '> words: orden-callout-warning',
+      '> > [!tip] Inner: orden-box-inner orden-callout-tip orden-box-head',
+      '> > inner words: orden-box-inner orden-callout-tip',
+      '>: orden-callout-warning',
+      '> after: orden-callout-warning',
+    ])
+  })
+  test('a callout inside a callout carries the look of the one around it, to draw that box beside it', () => {
+    const styles = (doc: string) =>
+      walk(doc, undefined, (_, spec, from, to) =>
+        from === to && !spec.widget && spec.attributes?.style ? spec.attributes.style : undefined,
+      )
+    expect(styles('> [!warning] Outer\n> > [!tip] Inner\n> > words')).toEqual([
+      '--callout-outer:var(--callout-warning)',
+      '--callout-outer:var(--callout-warning)',
+    ])
+    expect(styles('> [!proof] Outer\n> > [!tip] Inner')).toEqual([])
+  })
   test('leaves a quote that names no type a quote', () => {
     expect(lineClasses('> just a quote')).not.toContain('orden-callout')
   })
