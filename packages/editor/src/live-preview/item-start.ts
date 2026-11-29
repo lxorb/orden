@@ -57,19 +57,29 @@ const BOXED = /\[[ xX]\]/
 function caretAtWords(state: EditorState, run: Run): SelectionRange {
   return EditorSelection.cursor(run.to, BOXED.test(state.sliceDoc(run.from, run.to)) ? -1 : 0)
 }
-function kept(before: EditorState, after: EditorState, range: SelectionRange, at: number) {
+function outward(state: EditorState, pos: number, side: -1 | 1): number {
+  const run = hiddenRun(state, state.doc.lineAt(pos))
+  if (!run || pos <= run.from || pos >= run.to) return pos
+  return side < 0 ? run.from : run.to
+}
+function kept(before: EditorState, after: EditorState, range: SelectionRange, at: number, pointer: boolean) {
   const line = after.doc.lineAt(range.head)
   const run = hiddenRun(after, line)
+  if (!range.empty) {
+    const anchor = outward(after, range.anchor, range.anchor <= range.head ? -1 : 1)
+    const was = (before.selection.ranges[at] ?? before.selection.main).head
+    let head = range.head
+    if (run && head >= run.from && head < run.to) {
+      if (!pointer && was > run.to && was <= line.to) head = run.to
+      else if (head > run.from) head = head < (pointer ? anchor : was) ? run.from : run.to
+    }
+    if (anchor === range.anchor && head === range.head) return range
+    return run && head === anchor && head === run.to ? caretAtWords(after, run) : EditorSelection.range(anchor, head)
+  }
   if (!run || range.head > run.to || range.head < run.from) return range
   if (range.head === run.to) {
-    if (!range.empty) return range
     const placed = caretAtWords(after, run)
     return placed.assoc === range.assoc ? range : placed
-  }
-  const was = (before.selection.ranges[at] ?? before.selection.main).head
-  const sameLine = was >= line.from && was <= line.to
-  if (!range.empty) {
-    return sameLine && was > run.to ? EditorSelection.range(range.anchor, run.to) : range
   }
   return caretAtWords(after, run)
 }
@@ -117,7 +127,8 @@ const snapped = EditorState.transactionFilter.of((transaction) => {
   if (!asked && (transaction.docChanged || !transaction.selection)) return transaction
   if (!asked && !transaction.isUserEvent('select') && !placed(transaction)) return transaction
   const { startState, newSelection } = transaction
-  const ranges = newSelection.ranges.map((range, at) => kept(startState, transaction.state, range, at))
+  const pointer = transaction.isUserEvent('select.pointer')
+  const ranges = newSelection.ranges.map((range, at) => kept(startState, transaction.state, range, at, pointer))
   if (ranges.every((range, at) => range === newSelection.ranges[at])) return transaction
   return [
     transaction,
@@ -425,6 +436,16 @@ function coveredLead(state: EditorState, line: Line): number | null {
   const mark = syntaxTree(state).resolveInner(line.from + (lead[1]?.length ?? 0), 1).name
   return mark === 'ListMark' || mark === 'HeaderMark' ? lead[0].length : null
 }
+function wholeLine(state: EditorState, line: Line, from: number, to: number) {
+  const run = hiddenRun(state, line)
+  if (!run || from > run.from || to < line.to) return null
+  const atEnd = line.number === state.doc.lines
+  return {
+    from: atEnd ? Math.max(0, line.from - 1) : line.from,
+    to: atEnd ? line.to : line.to + 1,
+    text: state.doc.sliceString(line.from, to),
+  }
+}
 export function coveredLines(
   state: EditorState,
   from: number,
@@ -434,7 +455,7 @@ export function coveredLines(
   const { doc } = state
   const first = doc.lineAt(from)
   let last = doc.lineAt(to)
-  if (last.number <= first.number) return null
+  if (last.number <= first.number) return wholeLine(state, first, from, to)
   const lead = coveredLead(state, first)
   if (lead === null || from > first.from + lead) return null
   if (to <= last.from + (coveredLead(state, last) ?? 0)) last = doc.line(last.number - 1)
