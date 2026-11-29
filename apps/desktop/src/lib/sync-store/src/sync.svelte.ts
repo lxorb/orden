@@ -439,7 +439,7 @@ class Sync {
     return account.spaces.find((one) => one.id === spaceId)?.role === 'read'
   }
   pathOf(id: string): string | null {
-    if (this.v2) return null
+    if (this.v2) return this.v2.fileOf(id)
     for (const mirror of Object.values(this.mirrors)) {
       for (const [path, held] of Object.entries(mirror.notes)) {
         if (held.id === id) return joinPath(mirror.root, path)
