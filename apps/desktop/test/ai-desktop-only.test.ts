@@ -22,7 +22,6 @@ const WAYS_IN = [
   'Stop agents',
   'AI block',
   'Chat priorities',
-  'Draft replies',
   'Add an AI provider',
   'Quick question',
   'Selection to the AI panel',

@@ -24,18 +24,16 @@ describe('chat settings changed in another window', () => {
       sound: true,
     })
   })
-  test('keep its priority lessons when this window turns drafting on', () => {
+  test('keep its priority lessons when this window turns priorities off', () => {
     const lesson = { title: 'Lunch', from: 'Lucile', words: 'fire!', level: 'urgent' }
     anotherWindowWrote('orden:chat-priorities', {
       on: true,
-      drafting: false,
       assigned: {},
       lessons: [lesson],
     })
-    priorities.setDrafting(true)
+    priorities.setOn(false)
     expect(JSON.parse(localStorage.getItem('orden:chat-priorities') ?? '{}')).toMatchObject({
-      on: true,
-      drafting: true,
+      on: false,
       lessons: [lesson],
     })
   })

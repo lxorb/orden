@@ -1,15 +1,4 @@
-import {
-  type Assigned,
-  isLevel,
-  type Lesson,
-  type Level,
-  levelIn,
-  priorityAsk,
-  type Said,
-  type Suggestion,
-  suggestionAsk,
-  suggestionIn,
-} from '@orden/chats/priority'
+import { type Assigned, isLevel, type Lesson, type Level, levelIn, priorityAsk, type Said } from '@orden/chats/priority'
 import { account } from '../../accounts/src/api'
 import { heardElsewhere, isNumber, isRecord, isString, keepJson, stored } from '../../platform/src/api'
 
@@ -22,7 +11,6 @@ export interface Heard extends Said {
 }
 interface Kept {
   on: boolean
-  drafting: boolean
   assigned: Record<string, Assigned>
   lessons: Lesson[]
 }
@@ -31,10 +19,9 @@ function chatOfKey(key: string): string | null {
   return key.includes('\n') ? null : key
 }
 function keptOf(value: unknown): Kept {
-  const kept: Kept = { on: false, drafting: false, assigned: {}, lessons: [] }
+  const kept: Kept = { on: false, assigned: {}, lessons: [] }
   if (!isRecord(value)) return kept
   kept.on = value.on === true
-  kept.drafting = value.drafting === true
   if (isRecord(value.assigned)) {
     for (const [key, one] of Object.entries(value.assigned)) {
       const chat = chatOfKey(key)
@@ -60,8 +47,6 @@ export class Priorities {
   on = $state(false)
   assigned = $state.raw<Readonly<Record<string, Assigned>>>({})
   lessons = $state.raw<readonly Lesson[]>([])
-  drafting = $state(false)
-  suggestions = $state.raw<Readonly<Record<string, Suggestion & { at: number }>>>({})
   private ask: () => Asker | null = () => null
   constructor() {
     this.restore()
@@ -69,15 +54,12 @@ export class Priorities {
   restore(): void {
     const kept = keptOf(stored(KEY))
     this.on = kept.on
-    this.drafting = kept.drafting
     this.assigned = kept.assigned
     this.lessons = kept.lessons
-    if (!this.drafting) this.suggestions = {}
   }
   forget(): void {
     this.assigned = {}
     this.lessons = []
-    this.suggestions = {}
     this.keep()
   }
   useAsker(ask: () => Asker | null): void {
@@ -86,7 +68,6 @@ export class Priorities {
   private keep(): void {
     keepJson(KEY, {
       on: this.on,
-      drafting: this.drafting,
       assigned: { ...this.assigned },
       lessons: [...this.lessons],
     } satisfies Kept)
@@ -94,38 +75,6 @@ export class Priorities {
   setOn(on: boolean): void {
     this.on = on
     this.keep()
-  }
-  setDrafting(on: boolean): void {
-    this.drafting = on
-    if (!on) this.suggestions = {}
-    this.keep()
-  }
-  async suggest(
-    chat: string,
-    title: string,
-    newest: readonly Heard[],
-    mine: readonly string[],
-    today: string,
-  ): Promise<Suggestion | null> {
-    const last = newest.at(-1)
-    const asker = this.ask()
-    if (!this.drafting || !asker || !last || last.mine) return null
-    if ((this.suggestions[chat]?.at ?? -1) >= last.at) return this.suggestions[chat] ?? null
-    const found = suggestionIn(await asker(suggestionAsk(title, newest, mine, today)))
-    if (!found) return null
-    this.suggestions = { ...this.suggestions, [chat]: { ...found, at: last.at } }
-    return found
-  }
-  settle(chat: string, part: 'reply' | 'todo' | 'all'): void {
-    const held = this.suggestions[chat]
-    if (!held) return
-    const next = {
-      ...held,
-      ...(part === 'reply' ? { reply: null } : {}),
-      ...(part === 'todo' ? { todo: null } : {}),
-    }
-    const rest = Object.fromEntries(Object.entries(this.suggestions).filter(([one]) => one !== chat))
-    this.suggestions = part === 'all' || (!next.reply && !next.todo) ? rest : { ...rest, [chat]: next }
   }
   levelOf(chat: string): Level | null {
     return this.assigned[chat]?.level ?? null

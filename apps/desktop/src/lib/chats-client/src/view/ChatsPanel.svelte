@@ -19,12 +19,10 @@
   import { faceOf, nameOf } from './people'
   import { saved } from './saved.svelte'
   import { store } from './source.svelte'
-  import { byPriority, isLevel, LEVELS, type Level, type Suggestion } from '@orden/chats/priority'
+  import { byPriority, isLevel, LEVELS, type Level } from '@orden/chats/priority'
   import { priorities } from '../priorities.svelte'
   import { startPriorities } from '../prioritise'
   import { levelWord } from '../level-words'
-  import type { Priority } from '@orden/markdown/task-line'
-  import { showQuickAdd } from '@orden/contracts'
   import { Mascot, type Mood } from '../../../mascot/src/api'
 
   let showing = $state<'chats' | 'activity' | 'saved'>('chats')
@@ -54,24 +52,6 @@
   function moved(entry: ChatEntry, value: string) {
     if (!isLevel(value)) return
     priorities.reassign(entry.id, value, { title: entry.name ?? '', from: '', words: '' })
-  }
-  function useDraft(entry: ChatEntry, reply: string) {
-    priorities.settle(entry.id, 'reply')
-    store().offer(entry.id, reply)
-    open(entry)
-  }
-  function priorityOf(value: number | undefined): Priority | undefined {
-    return value === 1 || value === 2 || value === 3 || value === 4 ? value : undefined
-  }
-  function addTodo(entry: ChatEntry, todo: NonNullable<Suggestion['todo']>) {
-    priorities.settle(entry.id, 'todo')
-    const priority = priorityOf(todo.priority)
-    showQuickAdd({
-      text: todo.title,
-      ...(todo.tags ? { tags: todo.tags } : {}),
-      ...(todo.due ? { due: todo.due } : {}),
-      ...(priority ? { fields: { priority } } : {}),
-    })
   }
   const mentions = $derived(here.reduce((sum, one) => sum + one.mentions, 0))
   const now = Date.now()
@@ -204,26 +184,6 @@
         />
       </span>
     </div>
-    {@const suggested = priorities.suggestions[one.entry.id]}
-    {#if suggested}
-      <div class="suggested">
-        {#if suggested.reply}
-          <p class="draft">{suggested.reply}</p>
-          <button
-            type="button"
-            class="orden-chip"
-            onclick={() => suggested.reply && useDraft(one.entry, suggested.reply)}>Use draft</button
-          >
-        {/if}
-        {#if suggested.todo}
-          <p class="draft">{suggested.todo.title}</p>
-          <button type="button" class="orden-chip" onclick={() => suggested.todo && addTodo(one.entry, suggested.todo)}
-            >Add as task</button
-          >
-        {/if}
-        <button type="button" class="orden-chip" onclick={() => priorities.settle(one.entry.id, 'all')}>Dismiss</button>
-      </div>
-    {/if}
   {/snippet}
 
   {#if showing === 'chats' && priorities.on && arranged === 'priority'}
@@ -396,24 +356,6 @@
   .ranked.unread .entry {
     color: var(--text-strong);
     font-weight: var(--weight-strong);
-  }
-  .suggested {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1);
-    margin: 0 0 var(--space-2) var(--space-5);
-    font-size: var(--text-sm);
-  }
-  .draft {
-    flex-basis: 100%;
-    margin: 0;
-    overflow: hidden;
-    color: var(--muted-strong);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
   }
   .level {
     flex: none;

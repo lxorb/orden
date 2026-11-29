@@ -1,4 +1,3 @@
-import { todayOf } from '@orden/bases'
 import type { Message, Who } from '@orden/chats'
 import { complete, ai } from '../../ai-providers/src/api'
 import { chatsOn } from '../../gates/src/api'
@@ -17,7 +16,7 @@ export function startPriorities(): void {
   started = true
   priorities.useAsker(asker)
   store().heard((chat, messages) => {
-    if (!chatsOn() || (!priorities.on && !priorities.drafting)) return
+    if (!chatsOn() || !priorities.on) return
     const me = store().me
     if (messages.every((one) => one.author === me)) return
     const entry = store().entry(chat)
@@ -55,6 +54,4 @@ async function considered(chat: string): Promise<void> {
   const title = store().entry(chat)?.name ?? ''
   const heard = heardOf(await store().history(chat, { limit: 30 }), store().me)
   await priorities.heard(chat, title, heard.slice(-8))
-  const mine = heard.filter((one) => one.mine && one.words).map((one) => one.words)
-  await priorities.suggest(chat, title, heard.slice(-10), mine, todayOf())
 }

@@ -56,6 +56,7 @@ describe('chat priorities', () => {
       'orden:chat-priorities',
       JSON.stringify({
         on: true,
+        drafting: true,
         assigned: {
           'orden\norden\nc': { level: 'urgent', by: 'ai', at: 1 },
           'mail\na@x.org\nd': { level: 'important', by: 'ai', at: 2 },
@@ -65,42 +66,7 @@ describe('chat priorities', () => {
     const priorities = new Priorities()
     expect(priorities.assigned).toEqual({ c: { level: 'urgent', by: 'ai', at: 1 } })
     expect(priorities.levelOf('c')).toBe('urgent')
-  })
-})
-describe('drafts and actions', () => {
-  test('off by default; on, a reply and a task are suggested once per message', async () => {
-    const priorities = new Priorities()
-    let asked = 0
-    let style = ''
-    priorities.useAsker(() => (messages) => {
-      asked++
-      style = messages[0]?.content ?? ''
-      return Promise.resolve('{"reply":"jo, 12i","todo":{"title":"Book a table","priority":2}}')
-    })
-    const key = 'c'
-    expect(await priorities.suggest(key, 'Lunch', [said('noon?', 3)], [], '2026-11-06')).toBeNull()
-    priorities.setDrafting(true)
-    const found = await priorities.suggest(key, 'Lunch', [said('noon?', 3)], ['jo passt'], '2026-11-06')
-    expect(found).toEqual({ reply: 'jo, 12i', todo: { title: 'Book a table', priority: 2 } })
-    await priorities.suggest(key, 'Lunch', [said('noon?', 3)], [], '2026-11-06')
-    expect(asked).toBe(1)
-    expect(style).toContain('- jo passt')
-    expect(new Priorities().drafting).toBe(true)
-    priorities.settle(key, 'reply')
-    expect(priorities.suggestions[key]).toMatchObject({
-      reply: null,
-      todo: { title: 'Book a table' },
-    })
-    priorities.settle(key, 'todo')
-    expect(priorities.suggestions[key]).toBeUndefined()
-  })
-  test('switched off, every suggestion goes', async () => {
-    const priorities = new Priorities()
-    priorities.useAsker(() => () => Promise.resolve('{"reply":"ok","todo":null}'))
-    priorities.setDrafting(true)
-    await priorities.suggest('k', 'T', [said('hi', 1)], [], '2026-11-06')
-    expect(Object.keys(priorities.suggestions)).toEqual(['k'])
-    priorities.setDrafting(false)
-    expect(priorities.suggestions).toEqual({})
+    priorities.setOn(true)
+    expect(JSON.parse(localStorage.getItem('orden:chat-priorities') ?? '{}')).not.toHaveProperty('drafting')
   })
 })

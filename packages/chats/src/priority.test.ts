@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { byPriority, levelIn, priorityAsk, suggestionAsk, suggestionIn } from './priority'
+import { byPriority, levelIn, priorityAsk } from './priority'
 
 describe('priorities', () => {
   test("a reply's level, however the model words it", () => {
@@ -33,33 +33,5 @@ describe('priorities', () => {
     expect(user?.content).toContain('message 12')
     expect(user?.content).not.toContain('message 11')
     expect(user?.content).toContain('Me: message 19')
-  })
-})
-describe('suggestions', () => {
-  test('a reply and a task out of what the model answers, whatever is around them', () => {
-    expect(
-      suggestionIn(
-        'Sure:\n```json\n{"reply":"klar, bis 12!","todo":{"title":"Table for 3","priority":2,"tags":["lunch","bad tag"],"due":"2026-11-07"}}\n```',
-      ),
-    ).toEqual({
-      reply: 'klar, bis 12!',
-      todo: { title: 'Table for 3', priority: 2, tags: ['lunch'], due: '2026-11-07' },
-    })
-    expect(suggestionIn('{"reply":null,"todo":null}')).toBeNull()
-    expect(suggestionIn('no json')).toBeNull()
-    expect(suggestionIn('{"reply":"ok","todo":{"title":"","due":"soon"}}')).toEqual({
-      reply: 'ok',
-      todo: null,
-    })
-  })
-  test("the ask carries the reader's own writing as the style", () => {
-    const [system] = suggestionAsk(
-      'Lunch',
-      [{ from: 'Lucile', words: 'noon?', mine: false }],
-      ['jo passt'],
-      '2026-11-06',
-    )
-    expect(system?.content).toContain('- jo passt')
-    expect(system?.content).toContain('Today is 2026-11-06')
   })
 })
