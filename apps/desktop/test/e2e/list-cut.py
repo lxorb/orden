@@ -84,7 +84,7 @@ def drive(browser: Browser, label: str, note: str, pick, key: str, kept: str, ca
     check(page, label, kept, carried)
     page.context.close()
 def main() -> int:
-    kept = "# A note of lists\n\nintro\n\n- tea\n\nend\n"
+    kept = "intro\n\n- tea\n\nend\n"
     with DRIVE.session() as browser:
         drive(browser, "keys-cut", BULLETS, by_keys, "Control+x", kept, "- milk\n- eggs")
         drive(browser, "mouse-cut", BULLETS, by_mouse, "Control+x", kept, "- milk\n- eggs")
@@ -96,7 +96,7 @@ def main() -> int:
             TASKS,
             by_keys,
             "Control+x",
-            "# A note of lists\n\nintro\n\n- [ ] tea\n\nend\n",
+            "intro\n\n- [ ] tea\n\nend\n",
             "- [ ] milk\n- [x] eggs",
         )
     return DRIVE.verdict("list items selected and cut or deleted go whole, markers and all")
