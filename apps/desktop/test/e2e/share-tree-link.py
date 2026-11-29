@@ -22,6 +22,7 @@ FILES = {
     "Lone.md": "# Lone\n\nA note on its own.\n",
 }
 ROWS = "[data-shared-sidebar] nav .orden-row"
+BACK = "Back to my space"
 PHONE = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 wrong: list[str] = []
 def failed(words: str) -> None:
@@ -72,7 +73,7 @@ def address(page: Page, label: str, path: str) -> None:
         say(f"[{label}] the address bar says {path}")
     except SystemExit:
         failed(f"[{label}] the address bar says {page.evaluate('() => location.pathname')}, not {path}")
-def sidebar(page: Page, label: str, names: list[str]) -> None:
+def sidebar(page: Page, label: str, names: list[str], buttons: tuple[str, ...] = ("Hide left sidebar",)) -> None:
     try:
         wait_for(page, f"(n) => document.querySelectorAll({json.dumps(ROWS)}).length === n", f"[{label}] the rows", len(names))
     except SystemExit:
@@ -89,9 +90,10 @@ def sidebar(page: Page, label: str, names: list[str]) -> None:
         failed(f"[{label}] the normal app is still round the shared notes: {chrome}")
     others = page.evaluate(
         "() => [...document.querySelectorAll('[data-shared-sidebar] button')]"
-        ".filter((one) => !one.matches('nav .orden-row')).map((one) => one.getAttribute('aria-label'))"
+        ".filter((one) => !one.matches('nav .orden-row'))"
+        ".map((one) => one.getAttribute('aria-label') ?? one.textContent.trim())"
     )
-    if others != ["Hide left sidebar"]:
+    if others != list(buttons):
         failed(f"[{label}] the sidebar has buttons beside its notes: {others}")
     say(f"[{label}] the sidebar lists {listed} and nothing else")
 def choose(page: Page, name: str) -> None:
@@ -182,11 +184,24 @@ def main() -> int:
         reader = device(browser, "reader", ORIGIN + link, reader_token)
         showing(reader, "reader", trip)
         address(reader, "reader", link)
-        sidebar(reader, "reader", names)
+        sidebar(reader, "reader", names, ("Hide left sidebar", BACK))
         DRIVE.shot(reader, "reader-folder")
         choose(reader, "Day one")
         showing(reader, "reader", ids["Trip/Day one.md"])
         address(reader, "reader", f"{link}/{ids['Trip/Day one.md']}")
+        reader.get_by_role("button", name=BACK).click()
+        try:
+            wait_for(
+                reader,
+                "() => location.pathname === '/' && !document.querySelector('[data-shared-sidebar]')"
+                " && !!document.querySelector('[data-sidebar]')"
+                " && !window.ordenApp.workspace.tabs.some((one) => one.note.shared)",
+                "[reader] the account's own space again",
+            )
+            say("[reader] Back to my space puts the link away and shows the account's own sidebar")
+            DRIVE.shot(reader, "reader-back")
+        except SystemExit as gave_up:
+            failed(str(gave_up))
 
         lone_link = link_to(worker, token, space["id"], ids["Lone.md"])
         lone = device(browser, "lone", ORIGIN + lone_link)

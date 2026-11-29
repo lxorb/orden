@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SharedItem, SharedTreeNote } from '../../accounts/src/api'
+  import { account, type SharedItem, type SharedTreeNote } from '../../accounts/src/api'
   import { fileMark, FileMark } from '../../marks/src/api'
   import { withoutExtension } from '../../platform/src/api'
   import { joining, sharedWithYou } from '../../sharing/src/api'
@@ -24,6 +24,10 @@
     const heads = parts.length > 1 && (parts.at(-2) === name || /^_?index$/i.test(name))
     return parts.length - (heads ? 1 : 0)
   }
+  function home() {
+    if (root) for (const one of [root, ...below]) workspace.closeShared(one.id)
+    joining.dismiss()
+  }
   function shown() {
     if (drawer) open = false
   }
@@ -40,7 +44,6 @@
 {#snippet toggle(label: string)}
   <button
     class="orden-glyph toggle"
-    class:reopen={!open}
     data-side-toggle="left"
     aria-label={label}
     title={label}
@@ -54,6 +57,12 @@
   </button>
 {/snippet}
 
+{#snippet back()}
+  {#if account.user}
+    <button class="orden-button is-quiet back" data-back-home onclick={home}>Back to my space</button>
+  {/if}
+{/snippet}
+
 {#if root && below.length}
   <div class="shared-sidebar" class:open class:drawer data-shared-sidebar>
     {#if open && drawer}
@@ -64,6 +73,7 @@
       <div class="head">
         {#if open}
           {@render toggle('Hide left sidebar')}
+          {@render back()}
         {/if}
       </div>
       <nav class="rows" aria-label="Shared notes" use:roving={{ current: '.is-on' }}>
@@ -97,9 +107,14 @@
       </nav>
     </aside>
     {#if !open}
-      {@render toggle('Show left sidebar')}
+      <div class="corner">
+        {@render toggle('Show left sidebar')}
+        {@render back()}
+      </div>
     {/if}
   </div>
+{:else if root && account.user}
+  <div class="corner alone">{@render back()}</div>
 {/if}
 
 <style>
@@ -158,6 +173,7 @@
     flex: none;
     display: flex;
     align-items: center;
+    gap: var(--space-1);
     min-height: var(--header-height);
     padding: 0 var(--space-1);
   }
@@ -179,14 +195,21 @@
   .toggle svg {
     stroke-width: 1.2;
   }
-  .reopen {
+  .corner {
     position: absolute;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
     top: calc(var(--inset-top) + (var(--header-height) - var(--leave-size)) / 2);
     inset-inline-start: calc(var(--inset-left) + var(--space-1));
     z-index: var(--z-float);
   }
-  .drawer .reopen {
+  .drawer .corner,
+  .corner.alone {
     position: fixed;
+  }
+  .back {
+    white-space: nowrap;
   }
   button:focus-visible {
     outline-offset: -1px;

@@ -55,6 +55,7 @@ afterEach(() => {
   close = undefined
   target.remove()
   account.guest = null
+  account.user = null
   account.token = null
   joining.link = null
   sharedWithYou.items = []
@@ -127,6 +128,48 @@ describe('a shared note with nothing inside (lxorb/orden-issues#1892)', () => {
     sharedWithYou.trees = { trip: { root: { id: 'trip', path: 'Trip/Trip.md' }, notes: notes.slice(0, 1) } }
     await draw()
     expect(target.querySelector('[data-shared-sidebar]')).toBeNull()
+    expect(target.querySelector('button')).toBeNull()
+  })
+})
+describe('the way back for an account that came by the link (lxorb/orden-issues#1892)', () => {
+  const back = () => [...target.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Back to my space')
+  beforeEach(() => {
+    account.guest = null
+    account.user = { id: 'u1', email: 'ada@example.com', name: 'Ada' }
+  })
+  test('sits beside the fold button, and takes the account back with the link put away', async () => {
+    const token = 'b'.repeat(32)
+    history.replaceState(null, '', `/join/${token}/day-1`)
+    joining.link = { token, root: 'trip' }
+    await draw()
+    expect(target.querySelector('.head')?.contains(back() ?? null)).toBe(true)
+    row('Day one')?.click()
+    await vi.waitFor(() => expect(workspace.active?.note.shared).toBe('day-1'))
+    back()?.click()
+    await settle()
+    expect(workspace.tabs.filter((one) => one.note.shared)).toEqual([])
+    expect(joining.link).toBeNull()
+    expect(location.pathname).toBe('/')
+  })
+  test('stays beside the fold button while the sidebar is folded', async () => {
+    await draw()
+    toggle()?.click()
+    await settle()
+    expect(target.querySelector('.corner')?.contains(back() ?? null)).toBe(true)
+  })
+  test('is there on its own beside a note with nothing inside', async () => {
+    sharedWithYou.trees = { trip: { root: { id: 'trip', path: 'Trip/Trip.md' }, notes: notes.slice(0, 1) } }
+    await draw()
+    expect(target.querySelector('[data-shared-sidebar]')).toBeNull()
+    expect([...target.querySelectorAll('button')]).toEqual([back()])
+  })
+})
+describe('an anonymous guest (lxorb/orden-issues#1892)', () => {
+  test('has no way back to a space it does not have', async () => {
+    await draw()
+    expect(target.textContent).not.toContain('Back to my space')
+    sharedWithYou.trees = { trip: { root: { id: 'trip', path: 'Trip/Trip.md' }, notes: notes.slice(0, 1) } }
+    await settle()
     expect(target.querySelector('button')).toBeNull()
   })
 })
