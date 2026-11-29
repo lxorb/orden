@@ -6,6 +6,7 @@ const OWNER = 'owner@example.com'
 const FRIEND = 'friend@example.com'
 const READER = 'reader@example.com'
 const MEMBER = 'member@example.com'
+const WRITER = 'writer@example.com'
 let env: TestEnv
 let owner: string
 let space: string
@@ -13,15 +14,15 @@ let other: string
 let shown: string
 let mine: string
 let elsewhere: string
-let tokens: Record<'friend' | 'reader' | 'member' | 'guest' | 'stranger', string>
+let tokens: Record<'friend' | 'reader' | 'member' | 'writer' | 'guest' | 'stranger', string>
 let seed = 0
 const kept = new Map<string, Uint8Array>()
-async function picture(token: string, type = 'image/png'): Promise<string> {
+async function picture(token: string, into?: string, type = 'image/png'): Promise<string> {
   seed += 1
   const bytes = new Uint8Array([137, 80, 78, 71, seed, 7, 7])
   const hash = createHash('sha256').update(bytes).digest('hex')
   kept.set(hash, bytes)
-  const put = await call(env, `/v1/blobs/${hash}`, {
+  const put = await call(env, `/v1/blobs/${hash}${into ? `?space=${into}` : ''}`, {
     method: 'PUT',
     token,
     raw: bytes,
@@ -53,8 +54,8 @@ beforeEach(async () => {
   owner = await signIn(env, OWNER)
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
   other = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Diary' } })).json.space.id
-  shown = await picture(owner)
-  elsewhere = await picture(owner)
+  shown = await picture(owner, space)
+  elsewhere = await picture(owner, other)
   noteId = await note('Trip.md', `# Trip\n\n${shows(shown)}`)
   await note('Secret.md', shows(elsewhere), other)
   const link = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${noteId}`, {
@@ -67,10 +68,11 @@ beforeEach(async () => {
     friend: await joined(env, owner, space, FRIEND, 'write', { item: noteId }),
     reader: await joined(env, owner, space, READER, 'read', { item: noteId }),
     member: await joined(env, owner, space, MEMBER, 'read'),
+    writer: await joined(env, owner, space, WRITER, 'write'),
     guest: (await call(env, `/v1/join/${key}`, { method: 'POST', body: { name: 'Ada' } })).json.token,
     stranger: await signIn(env, 'stranger@example.com'),
   }
-  mine = await picture(tokens.friend)
+  mine = await picture(tokens.friend, space)
 })
 afterEach(() => env.close())
 const publish = (id: string, method: 'PUT' | 'DELETE' = 'PUT') =>
@@ -137,6 +139,13 @@ describe('a picture must be refused', () => {
     expect(await sees(mine, tokens.reader)).toBe(false)
     expect(await sees(mine, tokens.guest)).toBe(false)
   })
+  test('to a writer of the whole space who writes the hash of a picture from another space of the owner', async () => {
+    await note('Planted.md', shows(elsewhere), space, tokens.writer)
+    expect(await sees(elsewhere, tokens.writer)).toBe(false)
+    expect(await sees(elsewhere, tokens.member)).toBe(false)
+    expect(await sees(elsewhere, tokens.friend)).toBe(false)
+    expect(await sees(elsewhere, owner)).toBe(true)
+  })
   test('through the AI connector of someone who holds nothing', async () => {
     const seen = await looked(await connector(tokens.stranger), shown)
     expect(seen?.type).toBe('text')
@@ -169,7 +178,7 @@ describe('a picture must be let through', () => {
     expect(answer.headers.get('cache-control')).toMatch(/^public/)
   })
   test('to anyone, on a published canvas', async () => {
-    const card = await picture(owner)
+    const card = await picture(owner, space)
     const board = await note(
       'Board.canvas',
       JSON.stringify({ nodes: [{ id: 'a', type: 'file', file: `https://orden.so/i/${card}.png` }], edges: [] }),
@@ -179,8 +188,8 @@ describe('a picture must be let through', () => {
     expect(await sees(card)).toBe(true)
   })
   test('to anyone signed in, when it is somebody’s face', async () => {
-    const small = await picture(owner, 'image/webp')
-    const large = await picture(owner, 'image/webp')
+    const small = await picture(owner, undefined, 'image/webp')
+    const large = await picture(owner, undefined, 'image/webp')
     await call(env, '/v2/me/avatar', { method: 'PUT', token: owner, body: { s: small, l: large } })
     expect(await sees(small, tokens.stranger)).toBe(true)
     expect(await sees(large, tokens.guest)).toBe(true)
@@ -195,6 +204,19 @@ describe('a picture must be let through', () => {
     const seen = await looked(await connector(tokens.member), shown)
     expect(seen?.type).toBe('image')
     expect(seen?.data).toBe(btoa(String.fromCharCode(...(kept.get(shown) ?? []))))
+  })
+  test('to the members, once its owner puts that picture into this space too', async () => {
+    await note('Planted.md', shows(elsewhere), space, tokens.writer)
+    expect(await sees(elsewhere, tokens.member)).toBe(false)
+    const again = await call(env, `/v1/blobs/${elsewhere}?space=${space}`, {
+      method: 'PUT',
+      token: owner,
+      raw: kept.get(elsewhere) ?? new Uint8Array(),
+      headers: { 'content-type': 'image/png' },
+    })
+    expect(again.status).toBeLessThan(300)
+    expect(await sees(elsewhere, tokens.member)).toBe(true)
+    expect(await sees(elsewhere, tokens.writer)).toBe(true)
   })
   test('to an app token of someone who may see it', async () => {
     expect(await sees(shown, await connector(tokens.member))).toBe(true)

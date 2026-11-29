@@ -27,6 +27,13 @@ describe('what the watch keeps', () => {
     expect(kept(engine, `${ROOT}/.trash/both.md`, false)).toBe(false)
     expect(kept(engine, `${ROOT}/.hidden.md`, false)).toBe(false)
   })
+  test('the copy of an account picture written beside a note is never sent up again', () => {
+    const hash = 'ab'.repeat(32)
+    expect(kept(engine, `${ROOT}/Trips/assets/${hash}.png`, false)).toBe(false)
+    expect(kept(engine, `${ROOT}/Trips/assets/${hash}`, false)).toBe(false)
+    expect(kept(engine, `${ROOT}/Trips/assets/${hash.slice(0, 16)}.png`, false)).toBe(true)
+    expect(kept(engine, `${ROOT}/Trips/${hash}.png`, false)).toBe(true)
+  })
 })
 describe('a launch scan', () => {
   const inside = 'shut/inside.md'

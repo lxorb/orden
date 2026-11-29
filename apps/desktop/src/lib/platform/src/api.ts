@@ -53,6 +53,7 @@ export {
   KEPT_HOME,
   keptShaped,
   movedTo,
+  isPictureCopy,
   nameOf,
   noteName,
   notePath,

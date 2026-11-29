@@ -1,5 +1,5 @@
 import { OWN_FILE as INBOX_PATH, syncDeletes } from '@orden/sync-core'
-import { fileBytes, sha256, deviceName, iCloud, onDisk } from '../../platform/src/api'
+import { fileBytes, sha256, deviceName, iCloud, isPictureCopy, onDisk } from '../../platform/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
 import { holderOf } from '@orden/markdown/pages'
@@ -119,6 +119,10 @@ async function holds(folder: string): Promise<readonly string[] | null> {
   return walk(tree) ? out : null
 }
 async function listed(root: string): Promise<{ path: string; dir: boolean }[] | null> {
+  const found = await listedAll(root)
+  return found?.filter((one) => one.dir || !isPictureCopy(one.path)) ?? null
+}
+async function listedAll(root: string): Promise<{ path: string; dir: boolean }[] | null> {
   const slashed = (path: string) => (windowsPath(root) ? path.replace(/\\/g, '/') : path)
   const base = slashed(root).replace(/\/+$/, '')
   const inside = (path: string): string | null => {
