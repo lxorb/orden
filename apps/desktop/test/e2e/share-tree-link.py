@@ -1,0 +1,206 @@
+import json
+import re
+import sys
+import time
+from playwright.sync_api import Browser, Page
+import harness
+from harness import CHATS_ON, Drive
+
+DRIVE = Drive(__file__, served=False)
+say = DRIVE.say
+SHOTS = DRIVE.shots
+ORIGIN = harness.worker_origin()
+PATIENCE = 40
+SYNCED = 60
+OWNER = "owner-tree@example.com"
+READER = "reader-tree@example.com"
+SPACE = "Travel"
+FILES = {
+    "Trip/Trip.md": "# Trip\n\nWhere we go and when.\n",
+    "Trip/Day one.md": "# Day one\n\nThe train at nine.\n",
+    "Trip/Day two.md": "# Day two\n\nUp the hill.\n",
+    "Lone.md": "# Lone\n\nA note on its own.\n",
+}
+ROWS = "[data-shared-sidebar] nav .orden-row"
+PHONE = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+wrong: list[str] = []
+def failed(words: str) -> None:
+    wrong.append(words)
+    print(f"  WRONG: {words}", flush=True)
+def wait_for(page: Page, script: str, what: str, arg: object = None, patience: float = PATIENCE):
+    until = time.monotonic() + patience
+    while time.monotonic() < until:
+        answer = page.evaluate(script, arg)
+        if answer:
+            return answer
+        page.wait_for_timeout(100)
+    raise SystemExit(f"gave up waiting for {what}")
+def device(browser: Browser, label: str, at: str, token: str | None = None, wide: bool = True) -> Page:
+    size = {"width": 1180, "height": 760} if wide else {"width": 390, "height": 780}
+    phone = {} if wide else {"has_touch": True, "is_mobile": True, "user_agent": PHONE}
+    context = browser.new_context(viewport=size, **phone)
+    context.add_init_script(CHATS_ON)
+    if token:
+        context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
+    page = context.new_page()
+    page.on("pageerror", lambda error: failed(f"[{label}] page error: {error}"))
+    page.goto(at, wait_until="domcontentloaded")
+    wait_for(page, "() => !!window.ordenApp", f"[{label}] the app")
+    return page
+def link_to(worker: harness.Worker, token: str, space: str, note: str) -> str:
+    worker.request(
+        f"/v1/spaces/{space}/share/link?item={note}",
+        token=token,
+        body={"role": "read", "mode": "open"},
+        method="PUT",
+    )
+    link = worker.request(f"/v1/spaces/{space}/share?item={note}", token=token)
+    found = re.search(r"/join/([a-f0-9]+)", link["link"]["url"])
+    if not found:
+        raise SystemExit(f"that is not a join link: {link}")
+    return f"/join/{found.group(1)}"
+def showing(page: Page, label: str, note: str) -> None:
+    wait_for(
+        page,
+        "(id) => window.ordenApp.workspace.active?.note.shared === id",
+        f"[{label}] {note} in front",
+        note,
+    )
+def address(page: Page, label: str, path: str) -> None:
+    try:
+        wait_for(page, "(path) => location.pathname === path", f"[{label}] the address {path}", path, 10)
+        say(f"[{label}] the address bar says {path}")
+    except SystemExit:
+        failed(f"[{label}] the address bar says {page.evaluate('() => location.pathname')}, not {path}")
+def sidebar(page: Page, label: str, names: list[str]) -> None:
+    try:
+        wait_for(page, f"(n) => document.querySelectorAll({json.dumps(ROWS)}).length === n", f"[{label}] the rows", len(names))
+    except SystemExit:
+        failed(f"[{label}] the sidebar does not list {names}")
+        return
+    listed = page.evaluate(f"() => [...document.querySelectorAll({json.dumps(ROWS)})].map((one) => one.textContent.trim())")
+    if listed != names:
+        failed(f"[{label}] the sidebar lists {listed}, not {names}")
+    chrome = page.evaluate(
+        "() => [...document.querySelectorAll('[data-chrome], [data-sidebar], [role=tablist], .strip')]"
+        ".map((one) => one.dataset.chrome ?? one.className)"
+    )
+    if chrome:
+        failed(f"[{label}] the normal app is still round the shared notes: {chrome}")
+    others = page.evaluate(
+        "() => [...document.querySelectorAll('[data-shared-sidebar] button')]"
+        ".filter((one) => !one.matches('nav .orden-row')).map((one) => one.getAttribute('aria-label'))"
+    )
+    if others != ["Hide left sidebar"]:
+        failed(f"[{label}] the sidebar has buttons beside its notes: {others}")
+    say(f"[{label}] the sidebar lists {listed} and nothing else")
+def choose(page: Page, name: str) -> None:
+    page.locator(ROWS, has_text=name).first.click()
+def main() -> int:
+    worker = harness.Worker(DRIVE)
+    with DRIVE.session() as browser:
+        worker.start()
+        token = worker.account(OWNER)
+        worker.request("/v1/me", token, {"name": "Emil"}, method="PATCH")
+        space = worker.request("/v1/spaces", token=token, body={"name": SPACE})["space"]
+        owner = device(browser, "owner", ORIGIN, token)
+        root = wait_for(
+            owner,
+            "(id) => { const space = window.ordenApp.workspace.spaces.find("
+            "  (one) => window.ordenApp.sync.remoteIdFor(one.root) === id);"
+            " if (!space) return null; window.ordenApp.workspace.showSpace(space.id); return space.root }",
+            "[owner] the space",
+            space["id"],
+            patience=SYNCED,
+        )
+        ids: dict[str, str] = {}
+        for name, text in FILES.items():
+            path = f"{root.rstrip('/')}/{name}"
+            owner.evaluate(
+                "async ([path, text]) => { await window.ordenApp.tasks().then((t) => t.writeFile(path, text)) }",
+                [path, text],
+            )
+            ids[name] = wait_for(
+                owner,
+                "(path) => window.ordenApp.sync.tracked(path)?.id ?? null",
+                f"[owner] {name} on the account",
+                path,
+                patience=SYNCED,
+            )
+        say(f"the owner holds {json.dumps(ids)}")
+        trip, day_two = ids["Trip/Trip.md"], ids["Trip/Day two.md"]
+        link = link_to(worker, token, space["id"], trip)
+        names = ["Trip", "Day one", "Day two"]
+
+        guest = device(browser, "guest", ORIGIN + link)
+        showing(guest, "guest", trip)
+        address(guest, "guest", link)
+        sidebar(guest, "guest", names)
+        DRIVE.shot(guest, "guest-folder")
+        choose(guest, "Day two")
+        showing(guest, "guest", day_two)
+        address(guest, "guest", f"{link}/{day_two}")
+        DRIVE.shot(guest, "guest-subnote")
+        guest.reload(wait_until="domcontentloaded")
+        wait_for(guest, "() => !!window.ordenApp", "[guest] the app again")
+        showing(guest, "guest", day_two)
+        address(guest, "guest", f"{link}/{day_two}")
+        sidebar(guest, "guest", names)
+        say("[guest] a reload is back on Day two")
+        choose(guest, "Trip")
+        showing(guest, "guest", trip)
+        address(guest, "guest", link)
+        guest.locator("[data-shared-sidebar] [data-side-toggle]").click()
+        try:
+            wait_for(guest, "() => document.querySelector('[data-shared-sidebar] aside')?.inert === true", "[guest] the folded sidebar")
+            guest.wait_for_timeout(600)
+            DRIVE.shot(guest, "guest-folded")
+            guest.locator("[data-shared-sidebar] [data-side-toggle]").click()
+            wait_for(guest, "() => document.querySelector('[data-shared-sidebar] aside')?.inert === false", "[guest] the sidebar back")
+        except SystemExit as gave_up:
+            failed(str(gave_up))
+
+        phone = device(browser, "phone", f"{ORIGIN}{link}/{day_two}", wide=False)
+        showing(phone, "phone", day_two)
+        address(phone, "phone", f"{link}/{day_two}")
+        DRIVE.shot(phone, "phone-subnote")
+        if not phone.evaluate("() => document.querySelector('[data-shared-sidebar] aside')?.inert === true"):
+            failed("[phone] the sidebar is open over the note it was asked to show")
+        phone.locator("[data-shared-sidebar] [data-side-toggle]").click()
+        try:
+            wait_for(phone, "() => document.querySelector('[data-shared-sidebar] aside')?.inert === false", "[phone] the sidebar")
+            phone.wait_for_timeout(400)
+            DRIVE.shot(phone, "phone-sidebar")
+            choose(phone, "Day one")
+            showing(phone, "phone", ids["Trip/Day one.md"])
+            wait_for(phone, "() => document.querySelector('[data-shared-sidebar] aside')?.inert === true", "[phone] the sidebar out of the way")
+            address(phone, "phone", f"{link}/{ids['Trip/Day one.md']}")
+        except SystemExit as gave_up:
+            failed(str(gave_up))
+
+        reader_token = worker.account(READER)
+        reader = device(browser, "reader", ORIGIN + link, reader_token)
+        showing(reader, "reader", trip)
+        address(reader, "reader", link)
+        sidebar(reader, "reader", names)
+        DRIVE.shot(reader, "reader-folder")
+        choose(reader, "Day one")
+        showing(reader, "reader", ids["Trip/Day one.md"])
+        address(reader, "reader", f"{link}/{ids['Trip/Day one.md']}")
+
+        lone_link = link_to(worker, token, space["id"], ids["Lone.md"])
+        lone = device(browser, "lone", ORIGIN + lone_link)
+        showing(lone, "lone", ids["Lone.md"])
+        address(lone, "lone", lone_link)
+        lone.wait_for_timeout(1500)
+        if lone.evaluate("() => !!document.querySelector('[data-shared-sidebar]')"):
+            failed("a note shared with nothing inside has a sidebar")
+        DRIVE.shot(lone, "lone-note")
+    if wrong:
+        print("\nFAILED", flush=True)
+        for one in wrong:
+            print(f"  - {one}", flush=True)
+        return 1
+    print("\na shared link keeps its address, and a shared folder note shows its notes beside it", flush=True)
+    return 0
+sys.exit(main())
