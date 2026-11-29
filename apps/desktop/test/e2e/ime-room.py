@@ -10,7 +10,7 @@ ELSEWHERE = """
 }
 """
 WORDS = "() => window.ordenApp.workspace.documentAt(window.ordenApp.workspace.active.path).live.text.toString()"
-SHOWN = "() => document.querySelector('.cm-content').innerText.trim()"
+SHOWN = "() => [...document.querySelectorAll('.cm-content .cm-line')].map((one) => one.innerText).join('\\n').trim()"
 def composing(page: Page, line: str, at: int, other: int, insert: str, expected: str, label: str) -> None:
     DRIVE.seed(page, line)
     DRIVE.open_note(page, line.split()[0])

@@ -96,8 +96,9 @@ def drive_heading(page: Page) -> None:
     shot(page, "02-heading")
     if state["active"] != "The plan.md":
         wrong(f"the note did not open: {state['active']}")
-    if state["caret"] != 4:
-        wrong(f"the link did not land on the heading: line {state['caret']}")
+    lines = (state["text"] or "").split("\n")
+    if "## Later" not in lines or state["caret"] != lines.index("## Later"):
+        wrong(f"the link did not land on the heading: line {state['caret']} of {lines!r}")
 def drive_making(page: Page) -> None:
     made = follow(page, "orden://new?name=From a link&content=# From a link%0A%0AWords.", "new")
     say(f"[new] {json.dumps({k: made[k] for k in ('active', 'names')})}")
