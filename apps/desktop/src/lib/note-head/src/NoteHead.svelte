@@ -79,7 +79,7 @@
     {/if}
     <button
       class="act"
-      class:on={open !== null && open !== 'menu'}
+      data-opened={open !== null && open !== 'menu' ? '' : undefined}
       type="button"
       aria-haspopup="dialog"
       aria-expanded={open !== null && open !== 'menu'}
@@ -89,7 +89,7 @@
     </button>
     <button
       class="act icon"
-      class:on={open === 'menu'}
+      data-opened={open === 'menu' ? '' : undefined}
       type="button"
       title="More"
       aria-label="More"
@@ -173,10 +173,6 @@
     width: 28px;
     padding: 0;
     justify-content: center;
-  }
-  .act.on {
-    background: var(--surface-hover);
-    color: var(--text-strong);
   }
   @media (hover: hover) {
     .act:hover,
