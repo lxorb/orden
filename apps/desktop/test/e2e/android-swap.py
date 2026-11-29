@@ -88,7 +88,7 @@ def composing(browser: Browser) -> None:
     say(f"composing across a swap: Bbb holds {json.dumps(words)}, context {json.dumps(context['text'])}")
     if context["text"] != words:
         wrong(f"after a composition across a swap the keyboard reads {context['text']!r}")
-    if words != "word# Bbb\n\nshort\n":
+    if words != "wordshort\n":
         wrong(f"the composition reached into the note swapped in: {words!r}")
     page.evaluate(opening, "Aaa")
     page.wait_for_timeout(250)

@@ -92,7 +92,7 @@ def drive_holding(browser: Browser) -> None:
     following = panel(page)
     say(f"[desktop] following the pane: {json.dumps(following, ensure_ascii=False)}")
     shot(page, "01-following")
-    if following["rows"] != ["The left note", "First part", "Second part"]:
+    if following["rows"] != ["First part", "Second part"]:
         wrong(f"the outline is not of the note being read: {following['rows']}")
     if following["held"] != "false":
         wrong("the panel says it is held before anybody held it")
@@ -108,7 +108,7 @@ def drive_holding(browser: Browser) -> None:
     shot(page, "02-held")
     if holding["active"] != "The right note.md":
         wrong(f"the pane being worked in is not the right note: {holding['active']}")
-    if holding["rows"] != ["The left note", "First part", "Second part"]:
+    if holding["rows"] != ["First part", "Second part"]:
         wrong(f"the held outline followed the other pane: {holding['rows']}")
     if holding["held"] != "true":
         wrong("the panel does not say it is held")
@@ -135,7 +135,7 @@ def drive_holding(browser: Browser) -> None:
     shot(page, "04-following-again")
     if freed["holding"] is not None:
         wrong("the panel still says it is holding something")
-    if freed["rows"] and freed["rows"][0] != freed["active"].replace(".md", ""):
+    if freed["active"] != "The right note.md" or freed["rows"] != ["Something else"]:
         wrong(f"the outline did not follow the pane again: {freed['rows']}")
     page.context.close()
 def drive_links(browser: Browser) -> None:

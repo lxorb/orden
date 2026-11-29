@@ -10,7 +10,7 @@ TABS = """() => window.ordenApp.workspace.tabs.filter((one) => one.kind === 'not
 def front(page: Page, name: str) -> None:
     wait_for(
         page,
-        f"window.orden?.dom.isConnected && window.orden.state.doc.toString().startsWith({json.dumps('# ' + name)})"
+        f"window.orden?.dom.isConnected && window.orden.state.doc.toString().startsWith({json.dumps(name + ' line 1 ')})"
         " && window.orden.scrollDOM.clientHeight > 0",
         f"{name} in front",
     )
