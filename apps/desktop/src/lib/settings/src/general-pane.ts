@@ -1,8 +1,7 @@
 import { settingFieldsIn } from '@orden/contracts'
 import { method, isDesktop, isMobile, platform } from '../../platform/src/api'
 import { usageChoice } from '../../usage/src/api'
-import { DEFAULTS, KEEP_MONTH, KEEP_YEAR, modes, REMIND_BEFORE } from '../../modes/src/api'
-import { account } from '../../accounts/src/api'
+import { DEFAULTS, modes, REMIND_BEFORE } from '../../modes/src/api'
 import { recovery } from '../../history/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, KEEP_DAYS, SNAPSHOT_MINUTES } from '../../snapshots/src/api'
 import { hasTray, residency } from '../../quitting/src/api'
@@ -104,21 +103,6 @@ function reminderFields(): Field[] {
       : []),
   ]
 }
-function accountVersionsField(): Field {
-  return {
-    kind: 'select',
-    key: 'sync.keepVersions',
-    label: 'Keep versions on the account for',
-    words: ['history', 'backup', 'sync', 'account', 'month', 'year'],
-    options: [
-      { value: String(KEEP_MONTH), label: 'A month' },
-      { value: String(KEEP_YEAR), label: 'A year' },
-    ],
-    initial: String(DEFAULTS.keepVersions),
-    get: () => String(modes.keepVersions),
-    set: (value) => modes.setKeepVersions(Number(value)),
-  }
-}
 function keptGroup(): Group {
   keptForGood.look()
   return {
@@ -169,7 +153,6 @@ export function generalPane(): Pane {
             get: () => String(recovery.days),
             set: (value) => recovery.setDays(Number(value)),
           },
-          ...(account.user ? [accountVersionsField()] : []),
         ],
       },
       ...(keptForGood.able ? [keptGroup()] : []),

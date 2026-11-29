@@ -9,6 +9,7 @@ import { experimentalPane } from './experimental-pane'
 import { browserPane } from './browser-pane'
 import { terminalPane } from './terminal-pane'
 import { opencodePane } from './opencode-pane'
+import { syncPane } from './sync-pane'
 import type { Field, Pane } from './fields'
 import { changed } from '../../usage/src/api'
 
@@ -42,6 +43,7 @@ function tallied(field: Field): Field {
 export function declaredPanes(view?: EditorView): Pane[] {
   const editor = editorPane(view)
   return [
+    syncPane(),
     generalPane(),
     { ...editor, groups: [...editor.groups, ...markdownGroups(view), ...spellingGroups(view)] },
     kindsPane(),

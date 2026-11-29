@@ -76,10 +76,6 @@ export const KEEP_MONTH = 30
 export const KEEP_YEAR = 365
 export const KEEP_VERSIONS: readonly number[] = [KEEP_MONTH, KEEP_YEAR]
 export const REMIND_BEFORE: readonly number[] = [0, 5, 15, 30, 60, -1]
-const ROLLBACK_STEPS: readonly number[] = [1, 7, 30, 90, 180, 365]
-export function rollbackSteps(keep: number): number[] {
-  return ROLLBACK_STEPS.filter((one) => one <= keep)
-}
 export const WIDTHS = [32, 38, 42, 48, 50, 60, 80] as const
 const FORMER_WIDTH = 42
 export const LINE_HEIGHTS = [1.5, 1.62, 1.72, 1.85, 2] as const

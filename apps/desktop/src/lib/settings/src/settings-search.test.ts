@@ -106,8 +106,8 @@ describe('searching the settings', () => {
 })
 describe('the hand-written panes the search knows about', () => {
   const source = readFileSync(join(import.meta.dirname, './places.ts'), 'utf8')
-  test('name the rescue that takes a space back, while how long versions are kept is a field under General', () => {
-    expect(source).not.toContain("label: 'History on the account'")
-    expect(source).toContain("label: 'Go back'")
+  test('name neither the sync log nor the rescue that took a whole space back, which are gone', () => {
+    expect(source).not.toContain("label: 'What synced'")
+    expect(source).not.toContain("label: 'Go back'")
   })
 })

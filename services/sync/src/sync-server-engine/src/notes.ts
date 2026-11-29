@@ -1,12 +1,10 @@
 import { type Context, Hono } from 'hono'
 import {
   byteLength,
-  countVersionsAt,
   type Env,
   fits,
   followOnlyNote,
   FRONT_REV,
-  holdVersion,
   hooks,
   hashNamed,
   keepPictures,
@@ -31,7 +29,6 @@ import {
   readBody,
   readFront,
   rememberOldPaths,
-  ROLLBACK_AT_ONCE,
   ROOM_AWAY,
   saidAs,
   saidOnce,
@@ -40,8 +37,6 @@ import {
   type Variables,
   under,
   versionAt,
-  versionKey,
-  versionsAt,
   versionsOf,
   webNoteIn,
   whoIs,
@@ -526,59 +521,6 @@ notes.get('/notes/:id/said/:hash', async (context) => {
   if (content === null) return context.json({ error: 'no such version' }, 404)
   return context.json({ content })
 })
-notes.post('/spaces/:spaceId/rollback', atLeast('write', 'spaceId'), async (context) => {
-  const space = spaceOf(context)
-  const body = await readBody(context)
-  const under = body.text('under', PATH_LIMIT) ?? ''
-  const at = body.count('at')
-  const dry = body.flag('dry') === true
-  if (body.problem) return context.json({ error: body.problem }, 400)
-  if (at === undefined || at <= 0) return context.json({ error: 'when to go back to' }, 400)
-  const folder = under.replace(/^\/+/, '')
-  const shut = await programShut(context.env, context.get('who'))
-  const changed = await versionsAt(context.env, space.id, folder, at, (path) => !shut?.(space.id, path))
-  const cut = changed.length >= ROLLBACK_AT_ONCE
-  const held = cut ? await countVersionsAt(context.env, space.id, folder, at) : changed.length
-  if (dry) {
-    return context.json({
-      notes: changed.length,
-      paths: changed.slice(0, SHOWN_PATHS).map((one) => one.path),
-      more: changed.length > SHOWN_PATHS,
-      partial: cut && held > changed.length,
-      left: Math.max(held - changed.length, 0),
-    })
-  }
-  const asking = whoIs(context.get('who'))
-  const device = await deviceOf(context)
-  let written = 0
-  let refused = 0
-  for (const one of changed) {
-    let note = await noteById(context.env, one.note_id)
-    if (!note) continue
-    const words = note.hash !== one.hash
-    const object = words ? await context.env.NOTES.get(versionKey(one.hash)) : null
-    if (words && !object) continue
-    if (note.deleted) {
-      note = await restoreNote(context.env, note, device)
-      if (note.deleted) continue
-    }
-    if (!object) {
-      written += 1
-      continue
-    }
-    const current = await context.env.NOTES.get(noteKey(note.space_id, note.id))
-    if (current) await holdVersion(context.env, note, await current.text(), asking)
-    const saved = await writeWords(context.env, note, await object.text(), note.path, {
-      who: asking,
-      device,
-    })
-    if (saved === UNREADABLE) refused += 1
-    else if (saved !== null && saved !== MOVED) written += 1
-  }
-  const left = Math.max(held - written - refused, 0)
-  return context.json({ notes: written, refused, partial: left > 0, left })
-})
-const SHOWN_PATHS = 40
 notes.put('/notes/:id', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
   if (!found) return context.json({ error: NO_SUCH_NOTE }, 404)

@@ -22,7 +22,6 @@
   import { type SettingsPart, type SettingsPartHost, settingsPartsIn, whenLoaded } from '@orden/contracts'
   import { Outward } from '../../ui-controls/src/api'
   import { Icon } from '../../glyphs/src/api'
-  import { localDate } from '../../platform/src/api'
   import { Addresses, Leaving, NameRow, Security } from '../../accounts-ui/src/api'
   import SyncPane from './SyncPane.svelte'
   import RecentlyDeleted from './RecentlyDeleted.svelte'
@@ -47,7 +46,6 @@
   import { offers } from './ask-settings'
   import { GROUP_NAMES, ICONS, sectionGroups } from './sections'
   import { type Place, search } from './settings-search'
-  import { sync } from '../../sync-store/src/api'
   import { isDesktop, openExternal } from '../../platform/src/api'
   import { theme } from '../../theme/src/api'
   import ThemeStore from './ThemeStore.svelte'
@@ -674,6 +672,7 @@
 
 {#snippet pane()}
   {#if current}
+    {#if current.id === 'sync'}<SyncPane />{/if}
     {#each current.groups as group, index (index)}
       {#if group.title}<h3>{group.title}</h3>{/if}
       {#if group.fields.length || (current.id === 'browser' && index === 0)}
@@ -723,14 +722,6 @@
           <p class="hint">
             {readableSize(usage.used)} of {readableSize(usage.limit)} used.
           </p>
-          <p class="hint">
-            {workspace.spaces.length === 1
-              ? '1 space syncs to your account.'
-              : `${workspace.spaces.length} spaces sync to your account.`}
-            {#if sync.lastSyncedAt}
-              Last synced {localDate(sync.lastSyncedAt, { timeStyle: 'medium' })}.
-            {/if}
-          </p>
         </div>
       </div>
 
@@ -763,19 +754,12 @@
     {@render keyboard()}
   {:else if settings.section === 'mobile'}
     {@render phone()}
-  {:else if settings.section === 'sync'}
-    <SyncPane />
   {:else if settings.section === 'ai' || settings.section === 'agents' || settings.section === 'llm'}
     {@render parts('ai')}
   {:else if settings.section === 'archived'}
     {@render parts(settings.section)}
   {:else if settings.section === 'space'}
     {@render parts('space')}
-    {#if account.user}
-      {#await import('./GoBack.svelte') then pane}
-        <pane.default />
-      {/await}
-    {/if}
   {:else if settings.section === 'members'}
     {@render parts('members')}
   {:else if settings.section === 'trash'}

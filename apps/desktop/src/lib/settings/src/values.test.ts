@@ -34,7 +34,6 @@ describe('a setting', () => {
         'settings/src/SettingsPanel.svelte',
         'accounts-ui/src/ProfileRows.svelte',
         'accounts-ui/src/Security.svelte',
-        'settings/src/SyncPane.svelte',
         'ai-sidebar/src/AiPane.svelte',
       ]),
     )

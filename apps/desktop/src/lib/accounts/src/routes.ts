@@ -592,18 +592,6 @@ export const routes = {
     request<{ said: string[] }>('/v1/notes/said', { token, body: { notes } }),
   saidAs: (token: string, id: string, hash: string) =>
     request<{ content: string }>(`/v1/notes/${id}/said/${hash}`, { token }),
-  rollback: (token: string, spaceId: string, at: number, under = '', dry = false) =>
-    request<{
-      notes: number
-      paths?: string[]
-      more?: boolean
-      partial?: boolean
-      left?: number
-    }>(`/v1/spaces/${spaceId}/rollback`, {
-      token,
-      body: { at, under, dry },
-      device: true,
-    }),
   deleteNote: (token: string, id: string) => request<{ ok: true }>(`/v1/notes/${id}`, { method: 'DELETE', token }),
   trash: (token: string) => request<TrashListing>('/v1/trash', { token }),
   restoreNote: (token: string, id: string) =>

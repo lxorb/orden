@@ -39,12 +39,6 @@ describe('what a program may reach', () => {
     expect(programMayReach('DELETE', '/v1/sessions', false)).toBe(false)
     expect(programMayReach('DELETE', '/v1/sessions/abc', false)).toBe(false)
   })
-  test('and a rollback, which writes versions rather than taking anything away', () => {
-    expect(programMayReach('POST', '/v1/spaces/abc/rollback', false)).toBe(true)
-    expect(programMayReach('POST', '/v1/spaces/abc/rollback', true)).toBe(false)
-    expect(programMayReach('POST', '/v1/spaces/abc/rollback/all', false)).toBe(false)
-    expect(programMayReach('GET', '/v1/spaces/abc/rollback', false)).toBe(false)
-  })
   test('and nothing of the hub: its socket, or the devices', () => {
     for (const [method, path] of [
       ['GET', '/v2/hub'],
@@ -130,37 +124,6 @@ describe('a token acting for somebody', () => {
     expect(put.status).toBe(200)
     const said = await call<ProgramView>(env, `/v1/notes/${note}`, { token })
     expect(said.json.content).toBe('# Two')
-  })
-  test('and puts a space back to how it read at a moment', async () => {
-    const before = Date.now()
-    await call<ProgramView>(env, `/v1/notes/${note}`, {
-      method: 'PUT',
-      token: program,
-      body: { content: '# Wrong', baseVersion: 1 },
-    })
-    const dry = await call<{ notes: number; paths: string[] }>(env, `/v1/spaces/${space}/rollback`, {
-      token: program,
-      body: { at: before, dry: true },
-    })
-    expect(dry.status).toBe(200)
-    expect(dry.json.notes).toBe(1)
-    expect(dry.json.paths).toEqual(['plan.md'])
-    const put = await call<{ notes: number; partial: boolean }>(env, `/v1/spaces/${space}/rollback`, {
-      token: program,
-      body: { at: before },
-    })
-    expect(put.status).toBe(200)
-    expect(put.json.notes).toBe(1)
-    const said = await call<ProgramView>(env, `/v1/notes/${note}`, { token })
-    expect(said.json.content).toBe('# One')
-  })
-  test('and a read-only token cannot, because a rollback writes', async () => {
-    const minted = await call<ProgramView>(env, '/v1/mcp/token', { token, body: {} })
-    const refused = await call<ProgramView>(env, `/v1/spaces/${space}/rollback`, {
-      token: minted.json.token ?? '',
-      body: { at: Date.now(), dry: true },
-    })
-    expect(refused.status).toBe(403)
   })
   test('and is refused everything else, in as many words', async () => {
     const me = await call<ProgramView>(env, '/v1/me', { token: program })

@@ -13,6 +13,8 @@ Element.prototype.animate = () =>
     effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
   }) as unknown as Animation
 const { workspace } = await import('../../src/lib/workspace/src/api')
+const { account } = await import('../../src/lib/accounts/src/api')
+const { syncPane } = await import('../../src/lib/settings/src/sync-pane')
 const { connectFake } = await import('../../src/lib/sync-client/test/fake-engine.svelte')
 const SyncPane = (await import('../../src/lib/settings/src/SyncPane.svelte')).default
 const PLAN = {
@@ -31,7 +33,9 @@ beforeEach(() => {
   shown = mount(SyncPane, { target })
   flushSync()
 })
+const titles = () => syncPane().groups.map((group) => group.title)
 afterEach(() => {
+  account.user = null
   stop?.()
   stop = undefined
   void unmount(shown)
@@ -39,15 +43,15 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 test('v1 keeps its rule for a note written on two devices', () => {
-  expect(target.textContent).toContain('When the same note was written twice')
-  expect(target.textContent).toContain('On two devices')
+  account.user = { id: 'me', email: 'me@example.com', name: null }
+  expect(titles()).toEqual(['', 'When a note changed on two devices', 'Version history'])
 })
 test('v2 has no rule, and lists the notes it holds', () => {
   const fake = connectFake([PLAN])
   stop = fake.stop
+  account.user = { id: 'me', email: 'me@example.com', name: null }
   flushSync()
-  expect(target.textContent).not.toContain('When the same note was written twice')
-  expect(target.textContent).not.toContain('On two devices')
+  expect(titles()).toEqual(['', 'Version history'])
   expect(target.textContent).toContain('Waiting for you')
   expect(target.querySelector('.held')?.textContent).toContain('Plan')
 })
@@ -59,16 +63,6 @@ test('a press on a held note opens it in a tab of its own', async () => {
   target.querySelector<HTMLButtonElement>('.held')?.click()
   await vi.waitFor(() => expect(opened).toHaveBeenCalledWith('/space/Plan.md'))
 })
-test('the passes are the store’s, and a new one is read as it is written', async () => {
-  const fake = connectFake([])
-  stop = fake.stop
-  fake.engine.spaces = [{ space_id: 's1', root: '/spaces/Work', cursor: 0, role: null, store: null }]
-  flushSync()
-  fake.engine.emit('pass', { at: 1_000, space: 's1', pulled: 3, pushed: 1, failed: null })
-  await vi.waitFor(() => expect(target.querySelector('.pass')).not.toBeNull())
-  const pass = target.querySelector('.pass')?.textContent ?? ''
-  expect(pass).toContain('3 down')
-  expect(pass).toContain('1 up')
-  expect(pass).toContain('Work')
-  expect(target.textContent).not.toContain('Clear the list')
+test('signed out, the pane has nothing to search or show', () => {
+  expect(syncPane().groups).toEqual([])
 })

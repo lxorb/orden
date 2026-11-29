@@ -17,13 +17,6 @@ export function places(): Place[] {
     },
     { section: 'account', label: 'Signed in on', text: ['End every other session'] },
     ...(account.user ? [{ section: 'account' as const, label: 'Delete account', text: [] }] : []),
-    {
-      section: 'sync',
-      label: 'When the same note was written twice',
-      text: ['Keep both copies', 'Let the newest win', 'Ask me each time'],
-    },
-    { section: 'sync', label: 'What synced', text: [] },
-    { section: 'space', label: 'Go back', text: ['This space, as it was'] },
     { section: 'appearance', label: 'Themes', text: ['Browse', 'Install'] },
     { section: 'shortcuts', label: 'Vim keys', text: ['vim'] },
   ]

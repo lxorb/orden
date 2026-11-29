@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
-import { familyName, KEEP_MONTH, KEEP_YEAR, rollbackSteps } from './modes.svelte'
+import { familyName } from './modes.svelte'
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -682,27 +682,6 @@ describe('what a picture or file pasted into a note was once set to', () => {
     api.settings = async () => ({ settings: { attachments: 'named' } })
     await store.adopt('token')
     expect('attachments' in store).toBe(false)
-  })
-})
-describe('how far back a bulk restore offers to go', () => {
-  test('is three steps while the account keeps a month', () => {
-    expect(rollbackSteps(KEEP_MONTH)).toEqual([1, 7, 30])
-  })
-  test('and reaches the year when the account keeps one', () => {
-    expect(rollbackSteps(KEEP_YEAR)).toEqual([1, 7, 30, 90, 180, 365])
-    expect(rollbackSteps(KEEP_YEAR).at(-1)).toBe(KEEP_YEAR)
-  })
-  test('and never past the horizon, whatever the horizon is', () => {
-    for (const keep of [1, 7, 29, 30, 100, 365, 4000]) {
-      for (const step of rollbackSteps(keep)) expect(step).toBeLessThanOrEqual(keep)
-    }
-    expect(rollbackSteps(0)).toEqual([])
-  })
-  test('and follows the setting, which is what puts the year in the row', () => {
-    modes.setKeepVersions(KEEP_YEAR)
-    expect(rollbackSteps(modes.keepVersions)).toContain(365)
-    modes.setKeepVersions(KEEP_MONTH)
-    expect(rollbackSteps(modes.keepVersions)).not.toContain(365)
   })
 })
 describe('the paper new page notes start on', () => {

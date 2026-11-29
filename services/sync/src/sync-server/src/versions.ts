@@ -152,23 +152,6 @@ export async function keepVersionNow(env: Env, noteId: string, content: string, 
     .run()
   await keepAtMost(env, noteId)
 }
-export async function holdVersion(
-  env: Env,
-  note: Pick<Note, 'id' | 'hash'>,
-  content: string,
-  person: string,
-): Promise<void> {
-  const newest = await env.DB.prepare('select at, hash from note_versions where note_id = ? order by at desc limit 1')
-    .bind(note.id)
-    .first<{ at: number; hash: string }>()
-  if (newest?.hash === note.hash) {
-    await env.DB.prepare('update note_versions set held = 1 where note_id = ? and at = ?')
-      .bind(note.id, newest.at)
-      .run()
-    return
-  }
-  await keepVersionNow(env, note.id, content, person)
-}
 async function keepAtMost(env: Env, noteId: string): Promise<void> {
   const held = await env.DB.prepare('select count(*) as many from note_versions where note_id = ?')
     .bind(noteId)
@@ -252,45 +235,6 @@ export async function saidAs(env: Env, noteId: string, hash: string): Promise<st
   const object = await env.NOTES.get(versionKey(hash))
   return object ? await object.text() : null
 }
-function folderPrefix(under: string): string {
-  const folder = under.replace(/\/+$/, '')
-  return folder ? `${folder}/` : ''
-}
-export async function versionsAt(
-  env: Env,
-  spaceId: string,
-  under: string,
-  at: number,
-  kept: (path: string) => boolean = () => true,
-): Promise<{ note_id: string; path: string; hash: string }[]> {
-  const prefix = folderPrefix(under)
-  const out: { note_id: string; path: string; hash: string }[] = []
-  let after = { path: '', id: '' }
-  for (let page = 0; page < MOST_PAGES && out.length < AT_ONCE; page++) {
-    const asked = AT_ONCE - out.length
-    const { results } = await env.DB.prepare(
-      `select v.note_id as note_id, n.path as path, v.hash as hash
-         from note_versions v
-         join notes n on n.id = v.note_id
-        where n.space_id = ?1 and substr(n.path, 1, length(?2)) = ?2 and v.at <= ?3
-          and (n.path > ?5 or (n.path = ?5 and v.note_id > ?6))
-          and (v.hash != n.hash or n.deleted = 1)
-          and (n.updated_at > ?3 or n.deleted = 1)
-          and (n.deleted = 0 or (n.deleted_at is not null and n.deleted_at > ?3))
-          and v.at = (select max(at) from note_versions where note_id = v.note_id and at <= ?3)
-        order by n.path, v.note_id
-        limit ?4`,
-    )
-      .bind(spaceId, prefix, at, asked, after.path, after.id)
-      .all<{ note_id: string; path: string; hash: string }>()
-    out.push(...results.filter((one) => kept(one.path)))
-    const last = results.at(-1)
-    if (!last || results.length < asked) break
-    after = { path: last.path, id: last.note_id }
-  }
-  return out
-}
-const MOST_PAGES = 20
 const HORIZON = "coalesce(json_extract(u.settings, '$.keepVersions'), ?2) * 86400000"
 const SHELF = 'case when at < ?3 then ?4 when at < ?5 then ?6 else ?7 end'
 export async function sweepVersions(env: Env, at: number): Promise<number> {
@@ -373,22 +317,6 @@ async function capVersions(env: Env): Promise<number> {
     }
   }
   return await forgetBodies(env, freed)
-}
-export const ROLLBACK_AT_ONCE = AT_ONCE
-export async function countVersionsAt(env: Env, spaceId: string, under: string, at: number): Promise<number> {
-  const prefix = folderPrefix(under)
-  const found = await env.DB.prepare(
-    `select count(*) as held from note_versions v
-       join notes n on n.id = v.note_id
-      where n.space_id = ?1 and substr(n.path, 1, length(?2)) = ?2 and v.at <= ?3
-        and (v.hash != n.hash or n.deleted = 1)
-        and (n.updated_at > ?3 or n.deleted = 1)
-        and (n.deleted = 0 or (n.deleted_at is not null and n.deleted_at > ?3))
-        and v.at = (select max(at) from note_versions where note_id = v.note_id and at <= ?3)`,
-  )
-    .bind(spaceId, prefix, at)
-    .first<{ held: number }>()
-  return found?.held ?? 0
 }
 export function forgetVersions(env: Env, noteId: string): D1PreparedStatement {
   return env.DB.prepare('delete from note_versions where note_id = ? returning hash').bind(noteId)

@@ -8,7 +8,6 @@ export {
   modes,
   type OpenCodeConfig,
   REMIND_BEFORE,
-  rollbackSteps,
   VIM_WORDS,
   WIDTHS,
 } from './modes.svelte'

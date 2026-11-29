@@ -150,22 +150,18 @@ export {
 } from './types'
 export { usage } from './usage'
 export {
-  countVersionsAt,
   deviceIn,
   forgetBodies,
   forgetVersions,
-  holdVersion,
   keepVersion,
   keepVersionNow,
   picturesOfVersion,
   presentVersion,
-  ROLLBACK_AT_ONCE,
   saidAs,
   saidOnce,
   sweepVersions,
   versionAt,
   versionKey,
-  versionsAt,
   versionPerson,
   versionsFit,
   versionsOf,

@@ -6,7 +6,6 @@ const OPEN_TO_PROGRAMS: readonly { method: string; path: RegExp; reads?: true }[
   { method: 'POST', path: /^\/v1\/spaces\/[^/]+\/notes$/ },
   { method: 'GET', path: /^\/v1\/notes\/[^/]+\/versions$/ },
   { method: 'GET', path: /^\/v1\/notes\/[^/]+\/versions\/[^/]+$/ },
-  { method: 'POST', path: /^\/v1\/spaces\/[^/]+\/rollback$/ },
   { method: 'GET', path: /^\/v2\/spaces\/[^/]+\/feed$/ },
   { method: 'POST', path: /^\/v2\/docs\/pull$/, reads: true },
 ]

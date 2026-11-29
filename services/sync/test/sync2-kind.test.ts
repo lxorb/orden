@@ -299,25 +299,6 @@ describe('a canvas written with something that is not one', () => {
     expect(said).toMatch(/canvas/)
     expect(said).not.toMatch(/name that says words/)
   })
-  test('a rollback that would put words into a canvas says it did not, and counts it apart', async () => {
-    const id = await made('Board.canvas', '')
-    await prepare()
-    const ago = 60 * 60 * 1000
-    env.db.prepare('update note_versions set at = at - ? where note_id = ?').run(ago, id)
-    env.db.prepare('update notes set updated_at = updated_at - ? where id = ?').run(ago, id)
-    const put = await call(env, `/v1/notes/${id}`, {
-      method: 'PUT',
-      token,
-      body: { content: writeCanvas(CARD), baseVersion: row(id).version },
-    })
-    expect(put.status, put.text).toBe(200)
-    const rolled = await call(env, `/v1/spaces/${space}/rollback`, {
-      token,
-      body: { at: Date.now() - 30 * 60 * 1000 },
-    })
-    expect(rolled.json).toMatchObject({ notes: 0, refused: 1, partial: false, left: 0 })
-    expect(readCanvas(await body(id)).nodes).toHaveLength(1)
-  })
 })
 describe('a note renamed to a canvas, saved on an old version', () => {
   test('is a conflict, as a note is, rather than a canvas merge that drops the save', async () => {
