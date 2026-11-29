@@ -15,8 +15,7 @@ def note(page, words):
     DRIVE.open_note(page, title)
     page.wait_for_timeout(250)
 def body(page):
-    whole = page.evaluate("() => window.orden.state.doc.toString()")
-    return whole.split("\n\n", 1)[1]
+    return page.evaluate("() => window.orden.state.doc.toString()")
 def caret(page, words, offset=0):
     page.evaluate(
         """([words, offset]) => {

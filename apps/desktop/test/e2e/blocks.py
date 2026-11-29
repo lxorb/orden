@@ -6,6 +6,8 @@ DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
 NOTE = """# A note of blocks
 
+## A heading of blocks
+
 The first paragraph, which has seven words here.
 
 The second paragraph, shorter.
@@ -203,11 +205,11 @@ def drive_menu(browser: Browser) -> None:
     if f"shorter. ^{name}" not in text:
         wrong(f"the block was not given the name the link points at: {name!r}")
     before = source(page)
-    press_mark(page, "A note of blocks")
+    press_mark(page, "A heading of blocks")
     choose(page, "Copy link")
     heading = page.evaluate("() => navigator.clipboard.readText()")
     say(f"[menu] the heading link: {heading!r}")
-    if heading != "[[A note of blocks#A note of blocks]]":
+    if heading != "[[A note of blocks#A heading of blocks]]":
         wrong(f"a heading is not linked by its own words: {heading!r}")
     if source(page) != before:
         wrong("linking to a heading wrote something into the note")
@@ -334,7 +336,7 @@ def drive_drop_line(browser: Browser) -> None:
                 wrong(f"[drop {label}] the block did not land right under the last one: {rows[-3:]}")
         if label == "gap" and row("quaestur:") != row(words) + 1:
             wrong(f"[drop {label}] the block did not land in the gap: {rows[:4]}")
-        if label == "top" and words not in rows[1]:
+        if label == "top" and words not in rows[0]:
             wrong(f"[drop {label}] the block did not land at the top: {rows[:3]}")
         if label == "middle" and row(words) != row("clean up the repo") + 1:
             wrong(f"[drop {label}] the block did not land under the middle one: {rows}")
@@ -351,6 +353,8 @@ def drive_finger(browser: Browser) -> None:
         wrong("a screen with no pointer draws a mark nobody can hover")
     page.context.close()
 KINDS = """# A note to reach
+
+## A heading to reach
 
 A paragraph to reach.
 
@@ -377,7 +381,7 @@ ON_THE_WAY = """
 }
 """
 def drive_gap(browser: Browser) -> None:
-    lines = ["A note to reach", "A paragraph to reach", "a bullet to reach", "a task to reach",
+    lines = ["A heading to reach", "A paragraph to reach", "a bullet to reach", "a task to reach",
              "a quote to reach", "a number to reach", "שורה בעברית"]
     for width in (1180, 480):
         page = fresh(browser, f"gap {width}", width=width, note=KINDS)
@@ -429,7 +433,7 @@ def drive_gap(browser: Browser) -> None:
                 shot(page, f"05-between-task-and-mark-{width}")
         page.mouse.move(goal["x"], goal["y"])
         page.mouse.down()
-        top = line_of(page, "A note to reach").bounding_box()
+        top = line_of(page, "A heading to reach").bounding_box()
         page.mouse.move(top["x"] + 40, top["y"] + 2, steps=12)
         page.mouse.up()
         page.wait_for_timeout(400)

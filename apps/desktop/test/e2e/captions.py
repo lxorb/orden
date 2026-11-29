@@ -6,6 +6,8 @@ DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
 NOTE = """# Blocks that say what they are
 
+Three blocks, two of them named.
+
 ```ts src/main.ts
 const answer = 41 + 1
 ```
