@@ -45,6 +45,13 @@ export function answeringAt(provider: string, at: number): string | null {
   }
   return null
 }
+export function heldThread(id: string): Thread | null {
+  for (let index = sends.length - 1; index >= 0; index--) {
+    const send = sends[index]
+    if (send?.thread === id && send.held) return send.held
+  }
+  return null
+}
 export function answering(): Thread[] {
   const threads = sends.flatMap((send) => (send.to === null && send.held ? [send.held] : []))
   return [...new Set(threads)]

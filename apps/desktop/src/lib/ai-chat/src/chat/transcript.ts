@@ -49,8 +49,8 @@ export function continuedWith(thread: Pick<Thread, 'turns' | 'provider'>, name: 
   return { kind: 'notice', code: 'model', text: `Continued with ${name}: it reads the whole chat again` }
 }
 export function youTurn(thread: Thread, draft: Draft, more: Partial<Turn> = {}): Turn {
-  const { effort } = thread
-  return { id: crypto.randomUUID(), role: 'you', at: Date.now(), draft, parts: [], effort, ...more }
+  const { effort, mode } = thread
+  return { id: crypto.randomUUID(), role: 'you', at: Date.now(), draft, parts: [], effort, mode, ...more }
 }
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const MARK = 'untrusted'

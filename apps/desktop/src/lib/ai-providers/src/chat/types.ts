@@ -80,6 +80,7 @@ export interface Turn {
   provider?: string
   model?: string
   effort?: Effort
+  mode?: Mode
   usage?: Usage
   replay?: Replay
   took?: number

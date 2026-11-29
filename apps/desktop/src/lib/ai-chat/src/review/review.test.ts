@@ -14,6 +14,7 @@ const fake = vi.hoisted(() => ({
   undone: { stack: [] as { kind: string; path: string; content: string }[] },
   unwritable: new Set<string>(),
   rewound: [] as string[],
+  held: new Map<string, Thread>(),
 }))
 vi.mock('../store/setup', () => ({
   engineOf: () => Promise.resolve({ rewound: (thread: Thread) => fake.rewound.push(thread.id) }),
@@ -101,6 +102,7 @@ vi.mock('../../../platform/src/on-disk', () => ({
 }))
 vi.mock('../chat/sends', () => ({
   answeringAt: (provider: string) => (provider.startsWith('p') ? `t-${provider}` : null),
+  heldThread: (id: string) => fake.held.get(id) ?? null,
   onSend: () => () => undefined,
   onSent: () => () => undefined,
 }))
@@ -131,22 +133,24 @@ class Viewer {
 }
 let made = 0
 let clock = 1_000
-function aThread(): Thread & { provider: string } {
+function aThread(mode: Thread['mode'] = 'approve'): Thread & { provider: string } {
   made++
   const provider = `p${String(made)}`
-  return {
+  const thread: Thread & { provider: string } = {
     id: `t-${provider}`,
     space: 's1',
     title: '',
     provider,
     model: 'm',
     effort: 'auto',
-    mode: 'full',
+    mode,
     turns: [],
     usage: { input: 0, cached: 0, output: 0, reasoning: 0, window: null },
     created: 0,
     updated: 0,
   }
+  fake.held.set(thread.id, thread)
+  return thread
 }
 async function message(
   thread: Thread,
@@ -162,6 +166,7 @@ async function message(
     at: clock,
     parts: [],
     draft: { text: words, attachments: [] },
+    mode: thread.mode,
   }
   thread.turns.push(turn)
   clock += 10
@@ -779,5 +784,87 @@ describe('Follow', () => {
     await review.undo([first])
     expect(fake.opened).toEqual([])
     review.toggleFollow(thread)
+  })
+})
+describe('each permission mode (lxorb/orden-issues#1871)', () => {
+  const tool = (id: string, verb: string, answer: object): Turn['parts'][number] => ({
+    kind: 'tool',
+    id,
+    verb,
+    args: {},
+    state: 'ok',
+    result: { text: JSON.stringify(answer), images: [], error: false },
+  })
+  const calls = () => [
+    tool('mv', 'move_file', { from: 'Old.md', to: 'New.md' }),
+    tool('rm', 'trash_file', { trashed: true, path: 'Gone.md' }),
+    tool('mk', 'create_note', { path: 'Made.md', created: true }),
+    tool('cv', 'edit_canvas', { path: 'Board.canvas' }),
+    tool('tb', 'add_row', { path: 'Table.base' }),
+    tool('st', 'write_setting', { key: 'theme' }),
+  ]
+  async function worked(mode: Thread['mode'], parts = calls()) {
+    const name = `${mode}-${String(clock)}.md`
+    fake.desk = deskWith({ [name]: 'one two' }, [name])
+    const note = fake.desk.panes[name]?.note
+    if (!note) throw new Error('open')
+    fake.documents = [note]
+    const viewer = new Viewer(note)
+    const thread = aThread(mode)
+    await message(thread, 'go', [{ path: name, at: { quote: 'two' }, replace: 'TWO' }], parts)
+    await settle()
+    return { thread, viewer, name }
+  }
+  for (const mode of ['approve', 'plan'] as const) {
+    test(`${mode}: note edits, moves and deletes wait for Keep, with their marks in the note`, async () => {
+      const { thread, viewer, name } = await worked(mode)
+      expect(review.notes(thread).map((one) => one.path)).toEqual([`/space/${name}`])
+      expect(review.files(thread).map((one) => one.id)).toEqual(['mv', 'rm'])
+      expect(reviewMarksOf(viewer.state)).toHaveLength(1)
+    })
+  }
+  for (const mode of ['auto', 'full'] as const) {
+    test(`${mode}: every change applies directly, with no Keep, no card and no marks`, async () => {
+      const { thread, viewer, name } = await worked(mode)
+      expect(fake.desk.panes[name]?.text).toBe('one TWO')
+      expect(review.notes(thread)).toEqual([])
+      expect(review.files(thread)).toEqual([])
+      expect(reviewMarksOf(viewer.state)).toEqual([])
+    })
+    test(`${mode}: a change made without review can still be rewound`, async () => {
+      const { thread, name } = await worked(mode, [])
+      await review.rewind(thread, 'go', 'notes', null)
+      expect(fake.desk.panes[name]?.text).toBe('one two')
+    })
+  }
+  test('new notes, canvases, tables and settings never ask for Keep in any mode', async () => {
+    for (const mode of ['approve', 'auto', 'full', 'plan'] as const) {
+      const thread = aThread(mode)
+      await message(thread, 'go', [], calls().slice(2))
+      expect(review.files(thread)).toEqual([])
+      expect(review.notes(thread)).toEqual([])
+    }
+  })
+  test('the mode a message was sent in decides, not the mode chosen later', async () => {
+    fake.desk = deskWith({ 'a.md': 'one', 'b.md': 'two' }, ['a.md', 'b.md'])
+    fake.documents = Object.values(fake.desk.panes).map((pane) => pane.note)
+    const thread = aThread('approve')
+    await message(thread, 'asked', [{ path: 'a.md', at: { quote: 'one' }, replace: 'ONE' }])
+    thread.mode = 'full'
+    await message(thread, 'trusted', [{ path: 'b.md', at: { quote: 'two' }, replace: 'TWO' }])
+    expect(review.notes(thread).map((one) => one.path)).toEqual(['/space/a.md'])
+    thread.mode = 'approve'
+    expect(review.notes(thread).map((one) => one.path)).toEqual(['/space/a.md'])
+  })
+  test('Keep and Undo on the card touch only what the card shows', async () => {
+    fake.desk = deskWith({ 'a.md': 'one', 'b.md': 'two' }, ['a.md', 'b.md'])
+    fake.documents = Object.values(fake.desk.panes).map((pane) => pane.note)
+    const thread = aThread('full')
+    await message(thread, 'trusted', [{ path: 'b.md', at: { quote: 'two' }, replace: 'TWO' }])
+    thread.mode = 'approve'
+    await message(thread, 'asked', [{ path: 'a.md', at: { quote: 'one' }, replace: 'ONE' }])
+    await review.undoAll(thread, review.files(thread))
+    expect(fake.desk.panes['a.md']?.text).toBe('one')
+    expect(fake.desk.panes['b.md']?.text).toBe('TWO')
   })
 })
