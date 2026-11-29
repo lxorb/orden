@@ -69,16 +69,15 @@ function folded(path: string): string | null {
   }
   return out.join('/')
 }
-const likeEscaped = (words: string): string => words.replace(/[\\%_]/g, '\\$&')
 async function spaceFileThere(env: Env, spaceId: string, note: string, target: string): Promise<boolean> {
   const beside = folded(`${folderOf(note)}/${target}`)
   const fromRoot = folded(target)
   const name = pictureName(target)
   const row = await env.DB.prepare(
     `select 1 as one from notes where space_id = ?1 and kind = 'file' and deleted = 0
-       and (path = ?2 or path = ?3 or path = ?4 or path like ?5 escape '\\') limit 1`,
+       and (path = ?2 or path = ?3 or path = ?4 or substr(path, -length(?5)) = ?5) limit 1`,
   )
-    .bind(spaceId, beside ?? '', fromRoot ?? '', name, `%/${likeEscaped(name)}`)
+    .bind(spaceId, beside ?? '', fromRoot ?? '', name, `/${name}`)
     .first()
   return row !== null
 }

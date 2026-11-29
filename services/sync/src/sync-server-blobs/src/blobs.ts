@@ -146,10 +146,10 @@ const DRESSING = new Set(['text/css', 'text/javascript'])
 async function publishedAnywhere(env: Env, hash: string): Promise<boolean> {
   const { results } = await env.DB.prepare(
     `select * from spaces s
-      where s.deleted = 0 and s.files like ?1
+      where s.deleted = 0 and instr(s.files, ?1) > 0
         and exists (select 1 from published_notes p where p.space_id = s.id) limit 50`,
   )
-    .bind(`%${hash}%`)
+    .bind(hash)
     .all<Space>()
   for (const space of results) {
     for (const file of readSpaceFiles(space.files)) {

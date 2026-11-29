@@ -8,6 +8,29 @@ const MIGRATIONS = readdirSync(FOLDER)
   .filter((name) => name.endsWith('.sql'))
   .sort()
   .map((name) => readFileSync(FOLDER + name, 'utf8'))
+const LONGEST_LIKE = 50
+const SPECIAL = /[\\^$.*+?()[\]{}|]/g
+const asciiLower = (words: string): string => words.replace(/[A-Z]/g, (one) => one.toLowerCase())
+const spelled = (value: unknown): string | null =>
+  typeof value === 'string' ? value : typeof value === 'number' || typeof value === 'bigint' ? `${value}` : null
+function likeAsD1(...args: unknown[]): number | null {
+  const [said, text, escape] = args.map(spelled)
+  if (typeof said !== 'string' || typeof text !== 'string') return null
+  if (new TextEncoder().encode(said).length > LONGEST_LIKE) throw new Error('LIKE or GLOB pattern too complex')
+  const chars = Array.from(asciiLower(said))
+  let source = ''
+  for (let at = 0; at < chars.length; at++) {
+    const one = chars[at] ?? ''
+    if (typeof escape === 'string' && one === escape) source += (chars[++at] ?? '').replace(SPECIAL, '\\$&')
+    else if (one === '%') source += '.*'
+    else if (one === '_') source += '.'
+    else source += one.replace(SPECIAL, '\\$&')
+  }
+  return new RegExp(`^${source}$`, 'su').test(asciiLower(text)) ? 1 : 0
+}
+interface Defines {
+  function(name: string, options: object, run: (...args: unknown[]) => number | null): void
+}
 type Loses = (sql: string) => boolean
 type Bound = (sql: string, count: number) => void
 type JustBefore = (sql: string) => void
@@ -201,6 +224,7 @@ export interface TestEnv extends Env {
 }
 export function testEnv(overrides: Partial<Env> = {}): TestEnv {
   const database = new DatabaseSync(':memory:')
+  ;(database as unknown as Defines).function('like', { deterministic: true, varargs: true }, likeAsD1)
   for (const migration of MIGRATIONS) database.exec(migration)
   let losing: RegExp | null = null
   let caught = 0
