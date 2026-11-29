@@ -243,6 +243,7 @@ FLINGS = 5
 NIGHT = os.environ.get("ORDEN_PHONE_NIGHT") == "true"
 OPENS = 50
 WARM = 10
+ROUNDS = 3
 AWAY = 120
 WATCHED = 60
 STARTS = 20
@@ -807,7 +808,7 @@ class Phone:
         return [one.split()[0] for one in listed if "sandboxed_process" in one and one.split()[0].isdigit()]
     def processes(self) -> list[str]:
         return [*adb("shell", "pidof", self.package, check=False).split(), *self.drawing()]
-    def weighs(self) -> tuple[float, float]:
+    def collect(self) -> None:
         for _ in range(3):
             try:
                 self.page.send("HeapProfiler.collectGarbage")
@@ -818,12 +819,15 @@ class Phone:
                 adb("shell", "run-as", self.package, "kill", "-10", pid, check=False)
                 time.sleep(1)
         time.sleep(2)
+    def weighs(self) -> tuple[float, float]:
         own, page = [], []
-        for _ in range(3):
+        for _ in range(ROUNDS):
+            self.collect()
             said = adb("shell", "dumpsys", "meminfo", check=False)
             own.append(pss(said, adb("shell", "pidof", self.package, check=False).split()))
             page.append(pss(said, self.drawing()))
-            time.sleep(2)
+        listed = lambda values: ", ".join(f"{one:.1f}" for one in values)
+        say(f"weighed {ROUNDS} times: the app {listed(own)}, its page {listed(page)} MB")
         return ranked(own, 50), ranked(page, 50)
     def memory(self, cycle: Callable[[], None]) -> None:
         time.sleep(5)
@@ -836,7 +840,8 @@ class Phone:
             cycle()
         time.sleep(10)
         after = self.weighs()
-        told = f"the app {held[0]:.0f}, {before[0]:.0f} then {after[0]:.0f} MB, its page {held[1]:.0f}, {before[1]:.0f} then {after[1]:.0f} MB"
+        told = f"the app {held[0]:.0f}, {before[0]:.0f} then {after[0]:.0f} MB"
+        told += f", its page {held[1]:.0f}, {before[1]:.0f} then {after[1]:.0f} MB"
         say(f"memory, garbage collected, after the main path, after {WARM} opens and closes and after {OPENS} more: {told}")
         if held[0] <= 0 or held[1] <= 0:
             raise SystemExit("the phone would not say how much memory the app and its page hold")
