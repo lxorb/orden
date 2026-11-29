@@ -5,7 +5,6 @@ import { declaredPanes } from './preferences'
 import { shortcuts, SHORTCUTS } from '../../shortcuts/src/api'
 import { showCombination } from '../../ui-kit/src/api'
 import { themeDeclarations } from './appearance-pane'
-import { relockField } from './general-pane'
 import { exportFields } from './export-fields'
 import type { Field } from './fields'
 
@@ -44,7 +43,7 @@ function shortcutFields(): Field[] {
 export async function declarations(view?: EditorView): Promise<Field[]> {
   await registered()
   const rows = declaredPanes(view).flatMap((pane) => pane.groups.flatMap((group) => group.fields))
-  const all = [...rows, ...(await themeDeclarations()), ...shortcutFields(), relockField(), ...exportFields()]
+  const all = [...rows, ...(await themeDeclarations()), ...shortcutFields(), ...exportFields()]
   const seen = new Set<string>()
   return all.filter((one) => {
     if (!one.key) return false

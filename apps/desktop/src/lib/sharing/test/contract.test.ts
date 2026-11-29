@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'vitest'
-import { joining, managesSpace, members, protectionOn, share } from '../src/api'
+import { joining, managesSpace, members, share } from '../src/api'
 import { addressesIn, isFull, looksLikeAddress } from '../src/sharing.svelte'
 
 describe('the module stands on its own', () => {
-  test('the invitation and the protection switch are there to read', () => {
+  test('the invitation is there to read', () => {
     expect(joining.invitation).toBeNull()
-    expect(typeof protectionOn()).toBe('boolean')
   })
 })
 describe('inviting', () => {

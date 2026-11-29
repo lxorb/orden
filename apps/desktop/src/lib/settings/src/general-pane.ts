@@ -3,8 +3,6 @@ import { method, isDesktop, isMobile, platform } from '../../platform/src/api'
 import { usageChoice } from '../../usage/src/api'
 import { DEFAULTS, KEEP_MONTH, KEEP_YEAR, modes, REMIND_BEFORE } from '../../modes/src/api'
 import { account } from '../../accounts/src/api'
-import { protectionOn, turnProtection } from '../../sharing/src/api'
-import { DEFAULT_RELOCK, NEVER, RELOCK_MINUTES, unlocks } from '../../protect/src/api'
 import { recovery } from '../../history/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, KEEP_DAYS, SNAPSHOT_MINUTES } from '../../snapshots/src/api'
 import { hasTray, residency } from '../../quitting/src/api'
@@ -24,22 +22,6 @@ function leftGroups(): Group[] {
   return formerGroups(leftBehind.left, leftBehind.said)
 }
 
-export function relockField(): Field {
-  return {
-    kind: 'select',
-    key: 'general.relockAfter',
-    label: 'Lock again after',
-    hint: 'How long Orden may be in the background before what you protected locks again.',
-    words: ['protect', 'lock', 'password', 'timeout'],
-    options: RELOCK_MINUTES.map((minutes) => ({
-      value: String(minutes),
-      label: minutes === NEVER ? 'Only when Orden closes' : minutes === 0 ? 'Right away' : `${minutes} min`,
-    })),
-    initial: String(DEFAULT_RELOCK),
-    get: () => String(unlocks.relock),
-    set: (value) => unlocks.setRelock(Number(value)),
-  }
-}
 function gpuGroup(): Group {
   void gpu.ask()
   return {
@@ -162,17 +144,6 @@ export function generalPane(): Pane {
       {
         title: '',
         fields: [
-          {
-            kind: 'switch',
-            key: 'general.protection',
-            label: 'Use protection',
-            hint: 'Adds Protect to note menus, to keep notes behind a password or this device’s lock.',
-            words: ['protect', 'lock', 'password', 'private', 'hide'],
-            initial: false,
-            get: () => protectionOn(),
-            set: (on) => void turnProtection(on),
-          },
-          ...(protectionOn() ? [relockField()] : []),
           {
             kind: 'switch',
             key: 'general.silentMode',

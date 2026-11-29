@@ -4,6 +4,7 @@ vi.mock('./synced', () => ({
   pushWays: () => Promise.resolve(),
   pushPassword: () => Promise.resolve(),
 }))
+localStorage.setItem('orden:protect-relock', '-1')
 const { protection, STORAGE_KEY } = await import('./protection.svelte')
 const { unlocks } = await import('./unlocked.svelte')
 const ROOT = '/space'
@@ -30,41 +31,24 @@ describe('protection set in another window', () => {
     expect(protection.password).not.toBeNull()
   })
 })
-describe('a shorter relock chosen in another window', () => {
+describe('a relock time an older Orden stored (#1855)', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     unlocks.lockAll()
-    unlocks.relock = 60
   })
   afterEach(() => {
     unlocks.lockAll()
     vi.useRealTimers()
     localStorage.clear()
   })
-  test('relocks this window, already away, by the new time', () => {
-    unlocks.unlock([{ root: ROOT, key: 'Plans.md', way: 'password' }])
-    unlocks.away()
-    anotherWindowWrote('orden:protect-relock', '1')
-    expect(unlocks.relock).toBe(1)
-    vi.advanceTimersByTime(61_000)
-    expect(unlocks.any).toBe(false)
-  })
-})
-describe('relocking right away, chosen in this window', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    unlocks.lockAll()
-    unlocks.relock = 60
-  })
-  afterEach(() => {
-    unlocks.lockAll()
-    vi.useRealTimers()
-    localStorage.clear()
-  })
-  test('ends the grace an unlock gave, so the next lock asks again', () => {
+  test('is ignored, here and from another window: locks come back after five minutes away', () => {
     const note = { root: ROOT, key: 'Plans.md', way: 'password' as const }
     unlocks.unlock([note])
-    unlocks.setRelock(0)
-    expect(unlocks.stillProven([{ root: ROOT, key: 'Other.md', way: 'password' }])).toBe(false)
+    anotherWindowWrote('orden:protect-relock', '-1')
+    unlocks.away()
+    vi.advanceTimersByTime(5 * 60_000 - 1)
+    expect(unlocks.any).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(unlocks.any).toBe(false)
   })
 })
