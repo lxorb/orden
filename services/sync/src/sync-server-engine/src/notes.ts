@@ -120,11 +120,12 @@ export async function addNote(
   device?: string,
   meta?: ItemMeta,
   maker: string | null = null,
+  vouch = false,
 ): Promise<Note> {
   const space = await env.DB.prepare('select prepared_at from spaces where id = ?')
     .bind(spaceId)
     .first<{ prepared_at: number | null }>()
-  if (space?.prepared_at) return await placeNote(env, spaceId, path, content, by, device, meta, maker)
+  if (space?.prepared_at) return await placeNote(env, spaceId, path, content, by, device, meta, maker, vouch)
   const note: Note = {
     id: newId(),
     space_id: spaceId,
@@ -166,7 +167,7 @@ export async function addNote(
   await env.NOTES.put(noteKey(spaceId, note.id), content)
   await keepVersion(env, note, content, by).catch(() => undefined)
   await keepWords(env, note, content, titleFrom(note.path, content)).catch(() => undefined)
-  await keepAssets(env, note, content)
+  await keepAssets(env, note, content, vouch)
   await hooks()
     .chats.linkPointer(env, note, content)
     .catch(() => undefined)
@@ -181,6 +182,7 @@ async function placeNote(
   device: string | undefined,
   meta: ItemMeta | undefined,
   maker: string | null,
+  vouch: boolean,
 ): Promise<Note> {
   const hash = await sha256(content)
   const document = DOCUMENT_KINDS.has(kindOfName(path))
@@ -205,7 +207,7 @@ async function placeNote(
   await env.NOTES.put(noteKey(spaceId, note.id), content)
   await keepVersion(env, note, content, by).catch(() => undefined)
   await keepWords(env, note, content, titleFrom(note.path, content)).catch(() => undefined)
-  await keepAssets(env, note, content)
+  await keepAssets(env, note, content, vouch)
   await hooks()
     .chats.linkPointer(env, note, content)
     .catch(() => undefined)
@@ -245,6 +247,7 @@ function besidePath(path: string): string {
 }
 const nameLength = (path: string) => path.length - path.lastIndexOf('/') - 1
 export interface Saving {
+  vouches?: boolean
   docBy?: string
   epoch?: number
   staysDeleted?: boolean
@@ -315,7 +318,7 @@ export async function saveNote(
   await followOnlyNote(env, note.space_id, [{ from: note.path, to: path }], []).catch(() => undefined)
   if (note.path !== path) await sharedTreeMoved(env, note.space_id).catch(() => undefined)
   await keepWords(env, updated, content, titleFrom(path, content)).catch(() => undefined)
-  await keepAssets(env, updated, content)
+  await keepAssets(env, updated, content, saving.vouches)
   await hooks()
     .chats.linkPointer(env, updated, content)
     .catch(() => undefined)
@@ -388,6 +391,7 @@ notes.post('/spaces/:spaceId/notes', atLeast('write', 'spaceId'), async (context
       device,
       undefined,
       whoIs(context.get('who')),
+      true,
     )
   } catch (error) {
     const won =
@@ -624,6 +628,7 @@ notes.put('/notes/:id', async (context) => {
     written = await writeWords(context.env, note, content, placed ? note.path : path, {
       name: deviceIn(said((name) => context.req.header(name), 'device')),
       device,
+      vouches: !found.only,
       ...(base === undefined ? {} : { base }),
     })
   } catch (error) {
@@ -733,6 +738,7 @@ export interface Writer {
   name: string
   device?: string
   base?: number
+  vouches?: boolean
 }
 export async function writeWords(
   env: Env,
@@ -749,6 +755,7 @@ export async function writeWords(
   }
   const saved = await saveNote(env, note, text, path, writer.name, {
     ...(writer.device === undefined ? {} : { docBy: writer.device }),
+    ...(writer.vouches ? { vouches: true } : {}),
   })
   if (saved) {
     await writtenPastRoom(env, note.id)
@@ -760,8 +767,13 @@ export async function writeWords(
   }
   return MOVED
 }
-export async function keepAssets(env: Env, note: { id: string; space_id: string }, content: string): Promise<boolean> {
-  const kept = await keepPictures(env, note, content)
+export async function keepAssets(
+  env: Env,
+  note: { id: string; space_id: string },
+  content: string,
+  vouch = false,
+): Promise<boolean> {
+  const kept = await keepPictures(env, note, content, vouch)
   if (!kept) return false
   const { results } = await env.DB.prepare(
     `select n.id from note_pictures p join notes n on n.hash = p.hash and n.space_id = ?2

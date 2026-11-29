@@ -38,12 +38,15 @@ const fileUnder = (space: string, item: string, file: string): string =>
       where under_root.id = ${item} and under_root.space_id = ${space} and under_root.deleted = 0
         and under_file.id = ${file} and under_file.deleted = 0 and under_file.kind = 'file'
         and ${inFolderOf('under_root', 'under_file')})`
-export const shownBy = (note: string, file: string): string =>
+export const shownBy = (note: string, file: string, holder: string): string =>
   `exists (
      select 1 from note_pictures shown join notes shown_note on shown_note.id = shown.note_id
        join notes shown_file on shown_file.space_id = shown_note.space_id and shown_file.hash = shown.hash
       where shown.note_id = ${note} and shown_note.deleted = 0 and shown_file.id = ${file}
-        and shown_file.deleted = 0 and ${hashNamed('shown_file')})`
+        and shown_file.deleted = 0 and ${hashNamed('shown_file')}
+        and (shown_file.made_by = ${holder}
+             or exists (select 1 from vouched_pictures vouched
+                         where vouched.note_id = shown.note_id and vouched.hash = shown.hash)))`
 export const holdsFile = (guest: boolean, holder: string, space: string, file: string): string => {
   const table = guest ? 'guest_members' : 'space_members'
   const who = guest ? 'guest_id' : 'email'

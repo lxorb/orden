@@ -29,6 +29,7 @@ import {
   deviceIn,
   type Env,
   fits,
+  ITEM_HEADER,
   type Note,
   note as noted,
   OPEN_HEADER,
@@ -89,6 +90,7 @@ interface Attached {
   v2?: boolean
   device?: string
   login?: string
+  item?: true
 }
 export interface Joining {
   writes: boolean
@@ -97,6 +99,7 @@ export interface Joining {
   device?: string
   login?: string
   epoch?: number
+  item?: boolean
 }
 const TOO_LARGE = 1009
 function heldIn(value: unknown): Held | null {
@@ -126,6 +129,9 @@ function announcedBy(socket: WebSocket): number[] {
 function mayWrite(socket: WebSocket): boolean {
   return attachedTo(socket)?.mayWrite === true
 }
+function itemOnly(socket: WebSocket): boolean {
+  return attachedTo(socket)?.item === true
+}
 function whoOf(socket: WebSocket): string {
   const held = attachedTo(socket)?.who
   return typeof held === 'string' ? held : ''
@@ -151,6 +157,7 @@ function attach(socket: WebSocket, change: Partial<Attached>) {
     ...(speaksV2(socket) ? { v2: true } : {}),
     ...(device === undefined ? {} : { device }),
     ...(login === undefined ? {} : { login }),
+    ...(itemOnly(socket) ? { item: true as const } : {}),
   }
   socket.serializeAttachment({ ...kept, ...change } satisfies Attached)
 }
@@ -160,6 +167,7 @@ function demote(socket: WebSocket, awareness: Awareness) {
   socket.close(NOW_READS, 'only reads this note now')
 }
 const PUSHED = 'push'
+const UNVOUCHED = 'unvouched'
 const REMEMBERED_PUSHES = 64
 interface Remembered {
   push: string
@@ -261,6 +269,7 @@ export class NoteRoom implements DurableObject {
   private settleAt: number | null = null
   private settling = ''
   private settlingDevice: string | undefined = undefined
+  private unvouched: number | null | undefined = undefined
   private readonly env: Env
   constructor(
     private readonly ctx: DurableObjectState,
@@ -276,6 +285,7 @@ export class NoteRoom implements DurableObject {
     unattended(this.awareness)
     const awareness = this.awareness
     this.state.doc.on('update', (update: Uint8Array, origin: unknown) => {
+      if (isSocket(origin) && itemOnly(origin)) this.unvouch()
       this.ctx.waitUntil(this.spread(update, origin))
     })
     awareness.on('update', (changed: AwarenessChange, origin: unknown) => {
@@ -306,6 +316,7 @@ export class NoteRoom implements DurableObject {
       await this.askSignIns()
       await this.arrive(held)
       await this.caughtUpWithEpoch(epochIn(request.headers.get('x-orden-epoch')))
+      if (asked !== 'pull' && request.headers.get(ITEM_HEADER) === 'yes') this.unvouch()
       if (asked === 'push') return octets(await this.push(body))
       if (asked === 'pull') return octets(await this.pull(body))
       return Response.json(await this.ingest(body))
@@ -321,6 +332,7 @@ export class NoteRoom implements DurableObject {
       ...(device ? { device } : {}),
       ...(login ? { login } : {}),
       ...(epoch === undefined ? {} : { epoch }),
+      ...(request.headers.get(ITEM_HEADER) === 'yes' ? { item: true } : {}),
     })
     return new Response(null, { status: 101, webSocket: pair[0] })
   }
@@ -336,6 +348,7 @@ export class NoteRoom implements DurableObject {
       ...(joining.v2 ? { v2: true } : {}),
       ...(joining.device ? { device: joining.device } : {}),
       ...(joining.login ? { login: joining.login } : {}),
+      ...(joining.item ? { item: true as const } : {}),
     } satisfies Attached)
     if (!(await this.settleInTime(server, held, joining))) return
     if (joining.who) {
@@ -687,6 +700,20 @@ export class NoteRoom implements DurableObject {
     })
     await this.settleSoon()
   }
+  private unvouch() {
+    const mark = Date.now() * 1000 + Math.floor(Math.random() * 1000)
+    this.unvouched = mark
+    this.ctx.waitUntil(this.ctx.storage.put(UNVOUCHED, mark))
+  }
+  private async vouchMark(): Promise<number | null> {
+    if (this.unvouched === undefined) this.unvouched = (await this.ctx.storage.get<number>(UNVOUCHED)) ?? null
+    return this.unvouched
+  }
+  private async vouched(mark: number | null) {
+    if (mark === null || this.unvouched !== mark) return
+    this.unvouched = null
+    await this.ctx.storage.delete(UNVOUCHED)
+  }
   private async settleSoon() {
     if (this.settleAt !== null && this.settleAt > Date.now()) return
     if (this.settleAt === null && (await this.ctx.storage.getAlarm()) !== null) return
@@ -742,6 +769,7 @@ export class NoteRoom implements DurableObject {
       )
       return false
     }
+    const mark = await this.vouchMark()
     const settled = this.written(held)
     const size = byteLength(settled)
     if (size > MAX_NOTE_BYTES) return false
@@ -767,12 +795,14 @@ export class NoteRoom implements DurableObject {
     }
     const saved = await saveNote(this.env, file, settled, file.path, this.settling, {
       staysDeleted: !!file.deleted,
+      vouches: mark === null,
       ...(this.settlingDevice === undefined ? {} : { versionBy: this.settlingDevice }),
     })
     if (!saved) {
       await this.settleSoon()
       return false
     }
+    await this.vouched(mark)
     held.version = saved.version
     held.hash = saved.hash
     await this.ctx.storage.put('note', held)
@@ -894,6 +924,7 @@ export class NoteRoom implements DurableObject {
       noted(`room ${held.noteId}`, new Error(`the file is a ${noteKind(file)} room now`), null)
       return false
     }
+    const mark = await this.vouchMark()
     const settled = this.written(held)
     const size = byteLength(settled)
     if (size > MAX_NOTE_BYTES) return false
@@ -920,12 +951,14 @@ export class NoteRoom implements DurableObject {
       const saved = await saveNote(this.env, file, settled, file.path, this.settling, {
         epoch: held.epoch ?? 0,
         staysDeleted: !!file.deleted,
+        vouches: mark === null,
         ...(this.settlingDevice === undefined ? {} : { docBy: this.settlingDevice }),
       })
       if (!saved) {
         await this.settleSoon()
         return false
       }
+      await this.vouched(mark)
       held.version = saved.version
       held.hash = saved.hash
       if (saved !== file) {

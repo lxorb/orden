@@ -18,7 +18,7 @@ let space: string
 let other: string
 let counter = 0
 let ids: Record<string, string>
-let files: Record<string, { id: string; name: string; bytes: string }>
+let files: Record<string, { id: string; name: string; bytes: string; hash: string }>
 let holders: Record<'friend' | 'reader' | 'guest' | 'sub' | 'alone' | 'stranger', string>
 async function made(into: string, op: Record<string, unknown>): Promise<string> {
   counter += 1
@@ -40,7 +40,7 @@ async function file(into: string, parent: string | null, seed: string, named?: s
     headers: { 'content-type': 'application/pdf' },
   })
   const name = named ?? `${hash.slice(0, 16)}.pdf`
-  return { id: await made(into, { t: 'create', kind: 'file', parent, name, hash }), name, bytes }
+  return { id: await made(into, { t: 'create', kind: 'file', parent, name, hash }), name, bytes, hash }
 }
 async function note(path: string, content = '# Plan\n', into = space): Promise<string> {
   const answer = await call(env, `/v1/spaces/${into}/notes`, { token: owner, body: { path, content } })
@@ -235,5 +235,59 @@ describe('new notes in a shared folder', () => {
       token: owner,
     })
     expect((await makes(holders.friend, 'A/A.md', 'Later.md')).status).toBe(404)
+  })
+})
+describe('an attachment a recipient names', () => {
+  const hidden = () => `../assets/${files.hidden?.name ?? ''}`
+  async function write(token: string, via: string, content: string): Promise<void> {
+    const id = ids[via] ?? via
+    const read = await call(env, `/v1/notes/${id}`, { token })
+    const written = await call(env, `/v1/notes/${id}`, {
+      method: 'PUT',
+      token,
+      body: { path: read.json.note.path, content, baseVersion: read.json.note.version },
+    })
+    expect(written.status, written.text).toBe(200)
+  }
+  const userOf = (email: string) =>
+    (env.db.prepare('select id from users where email = ?').get(email) as { id: string }).id
+  test.each(['friend', 'guest'] as const)(
+    'gives the %s nothing when they write its name into a note themselves',
+    async (who) => {
+      await write(holders[who], 'A/A.md', `See [it](${hidden()}).\n`)
+      const shown = env.db.prepare('select hash from note_pictures where note_id = ?').all(ids['A/A.md'] ?? '')
+      expect(shown).toContainEqual({ hash: files.hidden?.hash })
+      for (const token of [holders.friend, holders.reader, holders.guest]) {
+        expect(await gets(token, 'A/A.md', hidden())).toBe(false)
+      }
+      expect(await gets(owner, 'A/A.md', hidden())).toBe(true)
+    },
+  )
+  test('stays shut when the owner later saves the note with the name still in it', async () => {
+    await write(holders.friend, 'A/A.md', `See [it](${hidden()}).\n`)
+    await write(owner, 'A/A.md', `# Plan\n\nSee [it](${hidden()}).\n`)
+    expect(await gets(holders.friend, 'A/A.md', hidden())).toBe(false)
+  })
+  test('opens when the owner puts it in, stays open through a recipient edit, and shuts once taken out', async () => {
+    await write(owner, 'A/A.md', `See [it](${hidden()}).\n`)
+    expect(await gets(holders.reader, 'A/A.md', hidden(), files.hidden?.bytes)).toBe(true)
+    await write(holders.friend, 'A/A.md', `Still [it](${hidden()}).\n`)
+    expect(await gets(holders.reader, 'A/A.md', hidden())).toBe(true)
+    await write(owner, 'A/A.md', '# Gone\n')
+    await write(holders.friend, 'A/A.md', `Back [it](${hidden()}).\n`)
+    expect(await gets(holders.reader, 'A/A.md', hidden())).toBe(false)
+  })
+  test('opens to the recipient whose own file it is, and to nobody else through them', async () => {
+    env.db.prepare('update notes set made_by = ? where id = ?').run(userOf(FRIEND), files.hidden?.id ?? '')
+    await write(holders.friend, 'A/A.md', `Mine [it](${hidden()}).\n`)
+    expect(await gets(holders.friend, 'A/A.md', hidden(), files.hidden?.bytes)).toBe(true)
+    expect(await gets(holders.reader, 'A/A.md', hidden())).toBe(false)
+    expect(await gets(holders.guest, 'A/A.md', hidden())).toBe(false)
+  })
+  test('gives nothing when the name comes in through a new note a recipient makes', async () => {
+    const made = await makes(holders.friend, 'A/A.md', 'Planted.md', `![](../assets/${files.hidden?.name ?? ''})\n`)
+    expect(made.status, made.text).toBe(201)
+    expect(await gets(holders.friend, made.json.note.id, hidden())).toBe(false)
+    expect(await gets(holders.reader, made.json.note.id, hidden())).toBe(false)
   })
 })

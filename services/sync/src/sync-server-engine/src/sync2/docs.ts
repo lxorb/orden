@@ -24,7 +24,7 @@ import {
   type Whoever,
 } from '../../../sync-server/src/api'
 import { noteKey } from '../notes'
-import { askRoom, ROOM_LATE } from '../rooms'
+import { askRoom, ROOM_LATE, ROOM_PATIENCE } from '../rooms'
 import { seedOf, seedsAnything, snapshotKey } from '../rooms/epoch'
 import { noteKind } from '../rooms/kind'
 import { allows, reachedItem, reachedSpace } from '../spaces/space'
@@ -35,6 +35,7 @@ type Asking = Whoever & { program?: true }
 interface Reached {
   note: Note
   role: Role
+  whole: boolean
 }
 async function reachedNotes(env: Env, who: Asking, ids: readonly string[]): Promise<Map<string, Reached>> {
   const shut = await programShut(env, who)
@@ -54,12 +55,12 @@ async function reachedNotes(env: Env, who: Asking, ids: readonly string[]): Prom
     }
     const role = spaces.get(note.space_id) ?? null
     if (role) {
-      out.set(note.id, { note, role })
+      out.set(note.id, { note, role, whole: true })
       continue
     }
     if (note.deleted) continue
     const item = await reachedItem(env, who, note)
-    if (item) out.set(note.id, { note, role: item.role })
+    if (item) out.set(note.id, { note, role: item.role, whole: false })
   }
   return out
 }
@@ -214,6 +215,8 @@ async function pushed(
       device,
       name,
     }),
+    ROOM_PATIENCE,
+    found.whole,
   )
   if (answer === ROOM_LATE || !answer?.ok) return refused(doc.id, 'gone')
   const said = roomAnswer(new Uint8Array(await answer.arrayBuffer()))

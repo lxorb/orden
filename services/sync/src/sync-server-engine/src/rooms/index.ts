@@ -4,6 +4,7 @@ import {
   type Env,
   heldUnder,
   hooks,
+  ITEM_HEADER,
   keptFrom,
   NO_SUCH_NOTE,
   note,
@@ -32,7 +33,8 @@ reached as (
          case when sp.user_id = me.user_id then 'owner'
               when 'write' in (coalesce(ms.role, ''), coalesce(mi.role, ''),
                                coalesce(gs.role, ''), coalesce(gi.role, '')) then 'write'
-              else 'read' end as role
+              else 'read' end as role,
+         case when sp.user_id = me.user_id or ms.role = 'write' or gs.role = 'write' then 1 else 0 end as whole
     from me
     join notes n on n.id = ?3 and n.deleted = 0
     join spaces sp on sp.id = n.space_id and sp.deleted = 0
@@ -53,7 +55,8 @@ select (select coalesce(user_id, guest_id) from me) as who,
        (select path from reached) as path,
        (select epoch from reached) as epoch,
        (select kind from reached) as kind,
-       (select role from reached) as role`
+       (select role from reached) as role,
+       (select whole from reached) as whole`
 const TRY_AGAIN_IN = '1'
 async function reach(
   namespace: DurableObjectNamespace,
@@ -97,6 +100,7 @@ rooms.get('/:noteId', async (context) => {
       epoch: number | null
       kind: string | null
       role: string | null
+      whole: number | null
     }>()
   if (!allowed?.who) return context.json({ error: SIGN_IN }, 401)
   if (!allowed.space_id) return context.json({ error: NO_SUCH_NOTE }, 404)
@@ -121,6 +125,7 @@ rooms.get('/:noteId', async (context) => {
         epoch: allowed.epoch,
       }),
       'x-orden-write': allowed.role === 'write' || allowed.role === 'owner' ? 'yes' : 'no',
+      ...(allowed.whole === 1 ? {} : { [ITEM_HEADER]: 'yes' }),
       'x-orden-who': allowed.who,
       'x-orden-login': hash,
       'x-orden-epoch': String(allowed.epoch ?? 0),
@@ -164,6 +169,7 @@ export async function askRoom(
   ask: RoomAsk,
   body: Uint8Array,
   patience = ROOM_PATIENCE,
+  vouches = false,
 ): Promise<Response | typeof ROOM_LATE | null> {
   const namespace = env.ROOMS
   if (!namespace) return null
@@ -179,6 +185,7 @@ export async function askRoom(
             'x-orden-space': target.space_id,
             'x-orden-kind': noteKind(target),
             'x-orden-epoch': String(target.epoch ?? 0),
+            ...(vouches ? {} : { [ITEM_HEADER]: 'yes' }),
           },
           body,
         }),
@@ -194,10 +201,11 @@ export async function ingestInto(
   env: Env,
   target: Note,
   text: string,
-  writer: { name: string; device?: string; base?: number },
+  writer: { name: string; device?: string; base?: number; vouches?: boolean },
 ): Promise<Ingested | null> {
-  const body = new TextEncoder().encode(JSON.stringify({ text, ...writer }))
-  const answer = await askRoom(env, target, 'ingest', body)
+  const { vouches, ...said } = writer
+  const body = new TextEncoder().encode(JSON.stringify({ text, ...said }))
+  const answer = await askRoom(env, target, 'ingest', body, ROOM_PATIENCE, vouches)
   if (answer === ROOM_LATE || !answer?.ok) return null
   return await answer.json<Ingested>()
 }

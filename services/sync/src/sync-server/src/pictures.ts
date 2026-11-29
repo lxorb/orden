@@ -117,9 +117,13 @@ export async function keepPictures(
   env: Env,
   note: { id: string; space_id: string },
   content: string,
+  vouch = false,
 ): Promise<boolean> {
   try {
     const live = await htmlIsLive(env, note.space_id)
+    const { results: before } = await env.DB.prepare('select hash from note_pictures where note_id = ?')
+      .bind(note.id)
+      .all<{ hash: string }>()
     const row = await env.DB.prepare('select meta from notes where id = ?')
       .bind(note.id)
       .first<{ meta: string | null }>()
@@ -146,6 +150,18 @@ export async function keepPictures(
         `insert or ignore into note_pictures (note_id, hash)
            select ?1, value from json_each(?2)`,
       ).bind(note.id, JSON.stringify([...pictures])),
+      env.DB.prepare(
+        `delete from vouched_pictures
+          where note_id = ?1 and hash not in (select value from json_each(?2))`,
+      ).bind(note.id, JSON.stringify([...pictures])),
+      ...(vouch
+        ? [
+            env.DB.prepare(
+              `insert or ignore into vouched_pictures (note_id, hash)
+                 select ?1, value from json_each(?2)`,
+            ).bind(note.id, JSON.stringify([...pictures].filter((hash) => !before.some((one) => one.hash === hash)))),
+          ]
+        : []),
     ])
     return true
   } catch {

@@ -55,6 +55,7 @@ export function erased(): readonly (readonly [table: string, sql: string])[] {
     ['note_versions', `delete from note_versions where note_id in (${OWNED_NOTES})`],
     ['note_search', `delete from note_search where space_id in (${OWNED})`],
     ['note_pictures', `delete from note_pictures where note_id in (${OWNED_NOTES})`],
+    ['vouched_pictures', `delete from vouched_pictures where note_id in (${OWNED_NOTES})`],
     ['blog_paths', `delete from blog_paths where space_id in (${OWNED})`],
     ['form_answers', `delete from form_answers where space_id in (${OWNED})`],
     ['room_sockets', `delete from room_sockets where space_id in (${OWNED}) or who = ?1`],
@@ -141,6 +142,7 @@ const ACCOUNTS_AT_ONCE = 5
 const DRAINED: readonly (readonly [table: string, where: string, noted: string | null])[] = [
   ['note_versions', `note_id in (${OWNED_NOTES})`, `select distinct 'versions/' || hash, ?3 from note_versions`],
   ['note_pictures', `note_id in (${OWNED_NOTES})`, null],
+  ['vouched_pictures', `note_id in (${OWNED_NOTES})`, null],
   ['tree_ops', `space_id in (${OWNED})`, null],
   ['space_entries', `space_id in (${OWNED})`, null],
   ['web_chunks', 'user_id = ?1', `select 'web/' || user_id || '/chunks/' || name, ?3 from web_chunks`],

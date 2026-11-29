@@ -479,6 +479,14 @@ export class Tree {
           )
           .bind(JSON.stringify(piece)),
       )
+      out.push(
+        db
+          .prepare(
+            `insert or ignore into vouched_pictures (note_id, hash)
+             select json_extract(value, '$.id'), json_extract(value, '$.hash') from json_each(?1)`,
+          )
+          .bind(JSON.stringify(piece)),
+      )
     }
     for (const piece of chunks(ops, 200)) {
       out.push(

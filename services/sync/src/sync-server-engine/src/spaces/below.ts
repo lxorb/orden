@@ -80,9 +80,9 @@ async function fileFor(
     if (shut?.(file.space_id, file.path)) continue
     if (!found.only) return file
     const held = await env.DB.prepare(
-      `select 1 as held where ${shownBy('?1', '?2')} or ${holdsFile(guest, '?3', '?4', '?2')}`,
+      `select 1 as held where ${shownBy('?1', '?2', '?5')} or ${holdsFile(guest, '?3', '?4', '?2')}`,
     )
-      .bind(found.note.id, file.id, guest ? who.guest.id : who.user.email, file.space_id)
+      .bind(found.note.id, file.id, guest ? who.guest.id : who.user.email, file.space_id, whoIs(who))
       .first<{ held: number }>()
     if (held) return file
   }
