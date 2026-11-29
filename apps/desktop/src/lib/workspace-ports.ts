@@ -1,5 +1,4 @@
 import { providePort, type TimeSpaceSeen, whenPortProvided } from '@orden/contracts'
-import { archiveAgain, showArchive } from './archive/src/api'
 import { beginSetup } from './onboarding/src/api'
 import { pdfTabs } from './pages/src/api'
 import { askPlace } from './save-place/src/api'
@@ -36,8 +35,8 @@ serveWorkspace({
   askPlace,
   beginSetup,
   warmSearch: async (root) => (await searchWarmth()).forSpace(root),
-  showArchive: (path) => void showArchive(path),
-  archiveAgain,
+  showArchive: (path) => void import('./archive/src/api').then((one) => one.showArchive(path)),
+  archiveAgain: async (action) => (await import('./archive/src/api')).archiveAgain(action),
   rowsCopied,
   mayCarryBetween,
   papers: async () => (await import('./pdf/src/api')).papers(),

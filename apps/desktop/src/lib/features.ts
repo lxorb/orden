@@ -31,8 +31,6 @@ import { samePath, breathe, isDesktop } from './platform/src/api'
 import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
 import { paletteDoor } from './palette/src/api'
-import { loadGraph } from './graph-view/src/api'
-import { archive, loadArchive, showArchive, unarchive } from './archive/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
 import { warmCalls } from './accounts/src/api'
 import { focusEditor, noteCovers, notices, paneMoves } from './workspace/src/api'
@@ -56,6 +54,7 @@ import {
   undoToastNotice,
 } from './surfaces/src/api'
 
+const archiving = () => import('./archive/src/api')
 serveLinks({
   html: async (text, path) => {
     const [{ readingHtml }, { theme }, { trustsHtmlAt }] = await Promise.all([
@@ -111,7 +110,7 @@ if (__ORDEN_APP__ === 'orden')
     },
   })
 registerSurfaces({
-  graph: loadGraph,
+  graph: () => import('./graph-view/src/api').then((one) => one.loadGraph()),
   settings: () => Promise.all([loadSettingsPanel(), registered()]).then(([one]) => one),
   view: () => import('./views/src/api').then((one) => one.loadViewTab()),
   reading: () => import('./reading/src/api').then((one) => one.loadReading()),
@@ -224,7 +223,7 @@ registerSurfaces({
     : {}),
   'phone-tabs': () => import('./phone/src/api').then((one) => one.loadPhoneTabs()),
   'phone-you': () => import('./phone/src/api').then((one) => one.loadPhoneYou()),
-  archive: loadArchive,
+  archive: () => archiving().then((one) => one.loadArchive()),
   'note-head': () => import('./note-head/src/api').then((one) => one.loadNoteHead()),
   export: () => import('./export/src/api').then((one) => one.loadExportSheet()),
   'scratchpad-card': () => import('./scratchpad/src/api').then((one) => one.loadScratchpadCard()),
@@ -285,7 +284,11 @@ if (__ORDEN_APP__ === 'orden')
     },
     showData: async (path) => (await webDataSheet()).showWebData(path),
   })
-providePort('archive', { archive, unarchive, show: showArchive })
+providePort('archive', {
+  archive: async (paths) => (await archiving()).archive(paths),
+  unarchive: async (path) => (await archiving()).unarchive(path),
+  show: async (path) => (await archiving()).showArchive(path),
+})
 providePort('web.siteIcons', {
   held: async () => (await (await import('./icons/src/api')).siteIconSet()).siteIcons,
 })
