@@ -150,6 +150,6 @@ export {
   picturesDrawn,
   picturesMoved,
 } from './images'
-export { takeKeyboard } from './take-keyboard'
+export const takeKeyboard = (): Promise<void> => import('./take-keyboard').then((one) => one.takeKeyboard())
 export const stallWatch = () => import('./stalls')
 export const secrets = () => import('./secrets')
