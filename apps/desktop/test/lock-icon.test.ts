@@ -33,7 +33,7 @@ describe('a lock, wherever Orden draws one', () => {
     }
     const drawn = showing.filter((one) => one.at.endsWith('.svelte') && /['">](?:Unlock|Locked)['"<]/.test(one.text))
     expect(drawn.map((one) => one.at)).toEqual(
-      expect.arrayContaining(['page-lock/src/Unlocking.svelte', 'web-tab/src/WebBar.svelte']),
+      expect.arrayContaining(['note-head/src/NoteHead.svelte', 'web-tab/src/WebBar.svelte']),
     )
     for (const one of drawn) expect(one.text, one.at).toMatch(/\bLOCK_MARK\b|UNARCHIVE_MARK/)
   })

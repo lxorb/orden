@@ -8,6 +8,5 @@ describe('the module stands on its own', () => {
     const api = readFileSync(join(SRC, 'api.ts'), 'utf8')
     expect(api).toMatch(/export const pageLock = \{/)
     expect(api).toMatch(/export const LOCKED_KEY = 'locked'/)
-    expect(api).toMatch(/import\('\.\/Unlocking\.svelte'\)/)
   })
 })

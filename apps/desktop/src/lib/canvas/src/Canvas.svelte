@@ -89,7 +89,7 @@
   import { dur, fade } from '../../platform/src/api'
   import { rooms } from '../../collab/src/api'
   import { trustsHtmlIn, pastesMarkup } from '../../sharing/src/api'
-  import { loadUnlocking, pageLock } from '../../page-lock/src/api'
+  import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
   import { RightPan } from './right-pan'
@@ -1511,9 +1511,7 @@
     </p>
   {/if}
 
-  {#if lockState && tab.path}
-    {#await loadUnlocking() then Unlocking}<Unlocking.default path={tab.path} state={lockState} />{/await}
-  {:else if !(viewport.touch && viewport.typing)}
+  {#if !lockState && !(viewport.touch && viewport.typing)}
     <CanvasBar
       canundo={store.canUndo}
       canredo={store.canRedo}

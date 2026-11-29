@@ -88,7 +88,7 @@
   import { PagesStore } from './store.svelte'
   import { rooms } from '../../collab/src/api'
   import { trustsHtmlIn } from '../../sharing/src/api'
-  import { loadUnlocking, pageLock } from '../../page-lock/src/api'
+  import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { pages as pagesState } from './showing.svelte'
   import type { Tab } from '../../documents/src/api'
@@ -1216,9 +1216,7 @@
     />
   {/if}
 
-  {#if lockState && tab.path}
-    {#await loadUnlocking() then Unlocking}<Unlocking.default path={tab.path} state={lockState} />{/await}
-  {:else}
+  {#if !lockState}
     <CanvasBar
       canundo={store.canUndo}
       canredo={store.canRedo}

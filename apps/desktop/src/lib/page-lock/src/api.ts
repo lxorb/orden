@@ -55,4 +55,3 @@ export const pageLock = {
   editable: (note: { path: string | null; shared: string | null; reads?: boolean } | null | undefined): boolean =>
     canWriteIn(note) && state(note?.path) === null,
 }
-export const loadUnlocking = () => import('./Unlocking.svelte')
