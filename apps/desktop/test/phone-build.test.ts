@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -150,12 +150,25 @@ describe('a phone budget (#2286)', () => {
 })
 describe('what a push to unstable builds for phones (#2286)', () => {
   const job = workflow.slice(workflow.indexOf('\n  android:\n'), workflow.indexOf('\n  ios:\n'))
-  test('the whole Orden and every app with an overlay, from the one table', () => {
+  test('only the four phone apps a release carries, each with its overlay, and not the whole Orden (owner 2026-11-29)', () => {
+    expect(workflow).toMatch(/^ {2}RELEASED_APKS: 'notes todo chat track'$/m)
     expect(workflow).toContain(`node scripts/phone-apps.mjs --built | jq -c '["orden"] + .'`)
-    expect(job).toContain('app: ${{ fromJson(needs.version.outputs.apps) }}')
+    expect(workflow).toContain(
+      `echo "android=$(jq -c --arg released "$RELEASED_APKS" '. - (. - ($released | split(" ")))' <<<"$apps")" >>"$GITHUB_OUTPUT"`,
+    )
+    expect(job).toContain('app: ${{ fromJson(needs.version.outputs.android) }}')
+    expect(job).toContain("if: ${{ needs.version.outputs.android != '[]' && ")
     expect(job).toContain('ORG_GRADLE_PROJECT_ordenApp: ${{ matrix.app }}')
-    expect(job).toContain('--config "src-tauri/tauri.$APP.conf.json"')
+    const builds = [...job.matchAll(/tauri android build --apk((?:[^\n]*\\\n)*[^\n]*)/g)].map((one) => one[1] ?? '')
+    expect(builds).toHaveLength(1)
+    expect(builds[0]).toContain('--target aarch64 \\')
+    expect(builds[0]).not.toContain('x86_64')
+    expect(builds[0]).toContain('--config "src-tauri/tauri.$APP.conf.json"')
     expect(job).not.toMatch(/tauri\.(notes|todo|chat|track)\.conf\.json/)
+    expect(job).not.toContain("'orden'")
+    for (const app of ['notes', 'todo', 'chat', 'track']) {
+      expect(existsSync(join(ROOT, 'apps', 'desktop', 'src-tauri', `tauri.${app}.conf.json`)), app).toBe(true)
+    }
   })
   test('each app measured against its APK budget', () => {
     expect(job).toContain('node scripts/phone-budget.mjs "$APP" "apkBytes=$(stat -c %s "out/$APP-arm64-release.apk")"')
@@ -163,7 +176,7 @@ describe('what a push to unstable builds for phones (#2286)', () => {
   test('with one version and one version code for all of them, higher with every build', () => {
     expect(job).toContain('"version":"${{ needs.version.outputs.version }}"')
     expect(job).toContain('"versionCode":${{ needs.version.outputs.code }}')
-    expect(job.match(/--config "\$VERSIONED"/g)).toHaveLength(2)
+    expect(job.match(/--config "\$VERSIONED"/g)).toHaveLength(1)
     const earlier = versionOf('refs/heads/unstable', '2553')
     const later = versionOf('refs/heads/unstable', '2554')
     const tagged = versionOf('refs/tags/v0.22.6', '2555')
@@ -185,9 +198,74 @@ describe('what a push to unstable builds for phones (#2286)', () => {
     expect(job).toContain('if [ -z "$KEYSTORE" ] && [ "$REPOSITORY" = lxorb/orden ]; then')
     expect(job).toMatch(/if \[ -z "\$KEY_ALIAS" \]; then\s+echo "::error::ANDROID_KEY_ALIAS is not set[^\n]*\s+exit 1/)
   })
-  test('and puts none of the new apps on a release until main says so', () => {
-    expect(workflow).toMatch(/^env:\n {2}RELEASED_APPS: ''$/m)
-    const naming = /- name: Name the downloads for humans\n([\s\S]*?)(?=\n {6}- )/.exec(workflow)?.[1] ?? ''
-    expect(naming).toContain('case " $RELEASED_APPS " in *" $app "*) ;; *) continue ;; esac')
+  test('each APK checked against that key after it is built and before it leaves the job, which a publish waits for', () => {
+    const at = (text: string) => job.indexOf(text)
+    const key = at('- name: A key to sign with')
+    const built = at('- name: Build the app for arm64 phones')
+    const checked = at('- name: Each APK is signed with the key it was given, and only with it')
+    const handed = at('- uses: actions/upload-artifact@')
+    expect([key, built, checked, handed].every((one) => one >= 0)).toBe(true)
+    expect([key, built, checked, handed]).toEqual([key, built, checked, handed].sort((a, b) => a - b))
+    const check = job.slice(checked, job.indexOf('\n      - ', checked))
+    expect(check).toContain('-storepass:env STOREPASS')
+    expect(check).toContain('verify --print-certs "$apk"')
+    expect(check).toContain('if [ "$got" != "$want" ]; then')
+    expect(check).not.toMatch(/^ +if: /m)
+    expect(/\n {2}publish:\n {4}needs: \[version, android, gates\]\n/.test(workflow)).toBe(true)
+  })
+})
+const publishJob = /\n {2}publish:\n([\s\S]*?)(?=\n {2}[\w-]+:\n)/.exec(workflow)?.[1] ?? ''
+const releasedApks = /^ {2}RELEASED_APKS: '([^']*)'$/m.exec(workflow)?.[1] ?? ''
+function named(version: string, built: string[]) {
+  const step = /- name: Name the downloads for humans\n {8}run: \|\n([\s\S]*?)(?=\n {6}- )/.exec(publishJob)?.[1] ?? ''
+  const script = step.replace(/^ {10}/gm, '')
+  const at = mkdtempSync(join(tmpdir(), 'orden-apks-'))
+  for (const file of built) {
+    const [folder = '', name = ''] = file.split('/')
+    mkdirSync(join(at, 'artifacts', folder), { recursive: true })
+    writeFileSync(join(at, 'artifacts', folder, name), 'apk')
+  }
+  mkdirSync(join(at, 'artifacts'), { recursive: true })
+  const ran = spawnSync('bash', ['-e', '-c', script], {
+    cwd: at,
+    encoding: 'utf8',
+    env: { ...process.env, VERSION: version, RELEASED_APKS: releasedApks },
+  })
+  const uploads = existsSync(join(at, 'uploads')) ? readdirSync(join(at, 'uploads')).sort() : []
+  return { status: ran.status, uploads, said: ran.stdout + ran.stderr }
+}
+const FOUR = ['notes', 'todo', 'chat', 'track']
+const BUILT = [
+  ...FOUR.map((app) => `orden-${app}-android/${app}-arm64-release.apk`),
+  'orden-android/app-universal-release.apk',
+  'orden-android/app-arm64-release.apk',
+  'orden-android/app-x86_64-release.apk',
+  'orden-orden-android/orden-arm64-release.apk',
+  'orden-later-android/later-arm64-release.apk',
+]
+describe.skipIf(process.platform === 'win32')('what a release and edge carry for Android (owner 2026-11-29)', () => {
+  test('a release: exactly the four phone apps, by the names v0.23.2 carried by hand, and no whole Orden', () => {
+    expect(releasedApks).toBe('notes todo chat track')
+    const { status, uploads } = named('0.24.0', BUILT)
+    expect(status).toBe(0)
+    expect(uploads).toEqual(FOUR.map((app) => `Orden-0.24.0-${app}-android-arm64.apk`).sort())
+  })
+  test('edge: the same four, named by its version and build, so edge is the next release as it will ship', () => {
+    const { status, uploads } = named('0.24.1-2700', BUILT)
+    expect(status).toBe(0)
+    expect(uploads).toEqual(FOUR.map((app) => `Orden-0.24.1-2700-${app}-android-arm64.apk`).sort())
+  })
+  test('a build that lacks one of the four fails before anything is uploaded', () => {
+    const { status, said } = named(
+      '0.24.0',
+      BUILT.filter((file) => !file.includes('track')),
+    )
+    expect(status).not.toBe(0)
+    expect(said).toContain('no APK of track was built')
+  })
+  test('the release step uploads the named files and edge drops every other APK', () => {
+    expect(publishJob).toContain('run: gh release upload "$TAG" uploads/* --clobber')
+    expect(publishJob).toContain('bash scripts/prune-edge.sh "$TAG" android')
+    expect(publishJob).toContain("pattern: 'orden-*android'")
   })
 })

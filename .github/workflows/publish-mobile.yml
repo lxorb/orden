@@ -9,7 +9,7 @@ on:
         description: 'The platforms to build, space separated (android ios), or all'
         required: true
       apps:
-        description: 'The apps to build on each platform, space separated (orden and the apps with an overlay, such as notes), or all; only all of both, on unstable, publishes edge'
+        description: 'The apps to build on each platform, space separated (orden and the apps with an overlay, such as notes; Android builds only the apps in RELEASED_APKS), or all; only all of both, on unstable, publishes edge'
         required: true
 
 concurrency:
@@ -21,6 +21,7 @@ permissions:
 
 env:
   RELEASED_APPS: ''
+  RELEASED_APKS: 'notes todo chat track'
 
 jobs:
   version:
@@ -33,6 +34,7 @@ jobs:
       rolling: ${{ steps.decide.outputs.rolling }}
       code: ${{ steps.decide.outputs.code }}
       apps: ${{ steps.apps.outputs.apps }}
+      android: ${{ steps.apps.outputs.android }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -56,10 +58,11 @@ jobs:
           apps=$(node scripts/phone-apps.mjs --built | jq -c '["orden"] + .')
           apps=$(jq -c --arg only "$ONLY" "$FILTER" <<<"$apps")
           echo "apps=$apps" >>"$GITHUB_OUTPUT"
+          echo "android=$(jq -c --arg released "$RELEASED_APKS" '. - (. - ($released | split(" ")))' <<<"$apps")" >>"$GITHUB_OUTPUT"
 
   android:
     needs: version
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || contains(format(' {0} ', inputs.platforms), ' android ') }}
+    if: ${{ needs.version.outputs.android != '[]' && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || contains(format(' {0} ', inputs.platforms), ' android ')) }}
     name: android-${{ matrix.app }}
     runs-on: ubuntu-latest
     permissions:
@@ -67,7 +70,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJson(needs.version.outputs.apps) }}
+        app: ${{ fromJson(needs.version.outputs.android) }}
     env:
       APP: ${{ matrix.app }}
       ORG_GRADLE_PROJECT_ordenApp: ${{ matrix.app }}
@@ -97,7 +100,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
         with:
           toolchain: stable
-          targets: aarch64-linux-android,x86_64-linux-android
+          targets: aarch64-linux-android
           components: clippy
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
@@ -106,7 +109,7 @@ jobs:
           workspaces: |
             apps/desktop/src-tauri
           shared-key: android
-          save-if: ${{ matrix.app == 'orden' }}
+          save-if: ${{ matrix.app == 'notes' }}
 
       - run: pnpm install --frozen-lockfile
 
@@ -148,7 +151,7 @@ jobs:
           } >keystore.properties
 
       - name: The Firebase project, for the apps that carry push
-        if: matrix.app == 'orden' || matrix.app == 'chat'
+        if: matrix.app == 'chat'
         working-directory: apps/desktop/src-tauri/gen/android/app
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -156,19 +159,7 @@ jobs:
           [ -n "$GOOGLE_SERVICES_JSON" ] || exit 0
           printf '%s' "$GOOGLE_SERVICES_JSON" >google-services.json
 
-      - name: Build the whole Orden for every phone it runs on
-        if: matrix.app == 'orden'
-        env:
-          ORDEN_RELEASE: ${{ (needs.version.outputs.rolling == 'false' && !contains(needs.version.outputs.version, '-')) && 'stable' || ((startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/unstable') && 'unstable' || '') }}
-        run: |
-          pnpm --filter @orden/desktop exec tauri android build --apk \
-            --target aarch64 --target x86_64 \
-            --config "$VERSIONED"
-          mkdir -p out
-          cp apps/desktop/src-tauri/gen/android/app/build/outputs/apk/*/release/*.apk out/
-
       - name: Build the app for arm64 phones
-        if: matrix.app != 'orden'
         env:
           ORDEN_RELEASE: ${{ needs.version.outputs.rolling == 'false' && !contains(needs.version.outputs.version, '-') }}
         run: |
@@ -183,6 +174,25 @@ jobs:
       - name: The Firebase project leaves the tree once built in
         if: always()
         run: rm -f apps/desktop/src-tauri/gen/android/app/google-services.json
+
+      - name: Each APK is signed with the key it was given, and only with it
+        working-directory: apps/desktop/src-tauri/gen/android
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
+          prop() { grep "^$1=" keystore.properties | cut -d= -f2-; }
+          STOREPASS=$(prop storePassword)
+          export STOREPASS
+          want=$(keytool -exportcert -keystore "$(prop storeFile)" -alias "$(prop keyAlias)" -storepass:env STOREPASS | sha256sum | cut -d' ' -f1)
+          for apk in "$GITHUB_WORKSPACE"/out/*.apk; do
+            "$apksigner" verify --print-certs "$apk" >certs.txt
+            got=$(sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' certs.txt | sort -u)
+            echo "$(basename "$apk") is signed by $got, the key by $want"
+            if [ "$got" != "$want" ]; then
+              cat certs.txt
+              echo "::error::$(basename "$apk") is not signed with the key of keystore.properties alone"
+              exit 1
+            fi
+          done
 
       - name: The version every app of this build carries
         run: |
@@ -202,11 +212,10 @@ jobs:
           done
 
       - name: The APK is no larger than its budget
-        if: matrix.app != 'orden'
         run: node scripts/phone-budget.mjs "$APP" "apkBytes=$(stat -c %s "out/$APP-arm64-release.apk")"
 
       - name: Clippy for the phone
-        if: matrix.app == 'orden'
+        if: matrix.app == 'notes'
         run: |
           ndk="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           CC_aarch64_linux_android="$ndk/aarch64-linux-android24-clang" \
@@ -216,7 +225,7 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ${{ matrix.app == 'orden' && 'orden-android' || format('orden-{0}-android', matrix.app) }}
+          name: ${{ format('orden-{0}-android', matrix.app) }}
           if-no-files-found: error
           path: out/*.apk
 
@@ -452,21 +461,19 @@ jobs:
             case "$name" in
               *-arm64-release.apk)
                 app=${name%-arm64-release.apk}
-                case " $RELEASED_APPS " in *" $app "*) ;; *) continue ;; esac
-                name="$app-android-arm64.apk"
-                ;;
-              app-universal-release.apk)
-                name=android.apk
-                ;;
-              app-*-release.apk)
-                name=${name#app-}
-                name="android-${name%-release.apk}.apk"
+                case " $RELEASED_APKS " in *" $app "*) ;; *) continue ;; esac
                 ;;
               *)
                 continue
                 ;;
             esac
-            cp "$file" "uploads/Orden-$VERSION-$name"
+            cp "$file" "uploads/Orden-$VERSION-$app-android-arm64.apk"
+          done
+          for app in $RELEASED_APKS; do
+            if [ ! -f "uploads/Orden-$VERSION-$app-android-arm64.apk" ]; then
+              echo "::error::no APK of $app was built, and a release carries the APKs of $RELEASED_APKS"
+              exit 1
+            fi
           done
           ls -l uploads
 
