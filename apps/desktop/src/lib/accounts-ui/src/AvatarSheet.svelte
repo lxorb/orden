@@ -12,7 +12,7 @@
     wheeledZoom,
     zoomed,
   } from '../../accounts/src/api'
-  import { decode, prepared } from '../../accounts/src/api'
+  import { faceMaking } from '../../accounts/src/api'
   import { wearFace } from '../../accounts/src/api'
 
   const {
@@ -23,6 +23,7 @@
     onclose: () => void
   } = $props()
   const VIEW = 240
+  let made: Awaited<ReturnType<typeof faceMaking>> | null = null
   let bitmap = $state<ImageBitmap | null>(null)
   let turns = $state(0)
   let picture = $state<HTMLCanvasElement | null>(null)
@@ -35,21 +36,22 @@
   async function take(file: Blob) {
     wrong = null
     try {
-      const decoded = await decode(file)
+      made ??= await faceMaking()
+      const decoded = await made.decode(file)
       stopCamera()
       bitmap?.close()
       bitmap = decoded
       turns = 0
-      picture = prepared(decoded, 0)
+      picture = made.prepared(decoded, 0)
       crop = { zoom: 1, offset: { x: 0, y: 0 } }
     } catch (error) {
       wrong = message(error, 'that picture could not be opened')
     }
   }
   function turn() {
-    if (!bitmap) return
+    if (!bitmap || !made) return
     turns = (turns + 1) % 4
-    picture = prepared(bitmap, turns)
+    picture = made.prepared(bitmap, turns)
     crop = {
       zoom: crop.zoom,
       offset: clampOffset({ x: 0, y: 0 }, picture.width, picture.height, VIEW, crop.zoom),

@@ -2,7 +2,6 @@ import { account } from './account.svelte'
 import { sha256, withOrWithout } from '../../platform/src/api'
 import { dropAvatar, type OwnProfile, type ProfileChanges, saveAvatar, saveNick, saveProfile } from './calls'
 import type { Crop } from './crop'
-import { faceFrom } from './encode'
 import type { Face } from './face'
 
 function held(): string {
@@ -20,6 +19,7 @@ export async function changeProfile(changes: ProfileChanges): Promise<void> {
 }
 export async function wearFace(picture: HTMLCanvasElement, crop: Crop, view: number) {
   const token = held()
+  const { faceFrom } = await import('./encode')
   const { s, l } = await faceFrom(picture, crop, view)
   const [small, large] = await Promise.all([sha256(s.bytes), sha256(l.bytes)])
   worn(

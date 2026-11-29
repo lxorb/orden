@@ -26,7 +26,7 @@ export { readableSize, usage } from './usage.svelte'
 export { api, ApiError, BASE, faceUrl, fromServer, MCP_URL, request, turnedDown, warmCalls } from './client'
 export { readSeats } from './read'
 export { clampOffset, clampZoom, type Crop, MOST_ZOOM, type Point, scaleAt, wheeledZoom, zoomed } from './crop'
-export { decode, prepared } from './encode'
+export const faceMaking = () => import('./encode')
 export type { Face, Presence, Status } from './face'
 export { changeProfile, keepZone, nameIn, ownFace, removeFace, wearFace } from './mine'
 export { people } from './people.svelte'
