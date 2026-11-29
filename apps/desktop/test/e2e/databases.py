@@ -182,7 +182,7 @@ def the_builders(page: Page) -> None:
         wait_for(page, "!document.querySelector('.pop[role=dialog]')", f"the {label} layer shut")
     page.locator(".view-tab .heads .head:has-text('Tasks_count')").first.click(button="right")
     menu_row(page, "Add a column")
-    wait_for(page, "document.querySelector('[role=menu].menu')?.getAttribute('aria-label') === 'Add a column'", "the columns to add")
+    wait_for(page, "document.querySelector('.menu .side[role=menu][aria-label=\"Add a column\"]')", "the columns to add beside the menu")
     quiet(page)
     menu_row(page, "Rollup")
     wait_for(page, "document.querySelector('.pop[role=dialog] .rows')", "the rollup picker")
