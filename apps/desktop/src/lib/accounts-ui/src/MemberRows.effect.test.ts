@@ -120,7 +120,7 @@ describe('the people in a space', () => {
     draw({ store: storeWith(), manages: false })
     for (const one of ['ada', 'bob', 'cy', 'Windows wren', 'dee']) expect(picker(one)?.disabled).toBe(true)
   })
-  test('carry their heading and the people waiting in the Share sheet, and are setting rows in Settings', () => {
+  test('carry their heading where titled, and are setting rows in Settings, the people waiting too', () => {
     const asking = () => {
       const store = storeWith()
       Object.assign(store.who, { requests: [{ ...someone('eve@example.com'), at: 1 }] })
@@ -131,8 +131,8 @@ describe('the people in a space', () => {
     close?.()
     draw({ store: asking(), manages: true, titled: false })
     expect(target.querySelector('h3')).toBeNull()
-    expect(target.textContent).not.toContain('eve@example.com')
-    expect(rows()).toHaveLength(6)
+    expect(rowOf('eve@example.com').textContent).toContain('Accept')
+    expect(rows()).toHaveLength(7)
     for (const one of rows()) expect([...one.classList]).toEqual(expect.arrayContaining(['orden-setting', 'setting']))
   })
 })

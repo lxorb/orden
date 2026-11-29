@@ -69,4 +69,19 @@ describe('the members of a space in Settings', () => {
     expect(target.textContent).toContain('ada@example.com')
     expect(target.querySelector<HTMLButtonElement>('button[role="combobox"]')?.disabled).toBe(true)
   })
+  test('show whoever asked to join to the owner, with Accept and Decline', () => {
+    Object.assign(store, { manages: true, email: '', role: 'read', full: false, wrongAddress: false })
+    store.who = {
+      owner: { email: 'emil@example.com', name: 'Emil' },
+      item: null,
+      members: [],
+      requests: [{ email: 'grace@example.com', guest: null, name: 'Grace', role: 'read', at: 1 }],
+      link: { role: 'read', mode: 'approval' },
+    }
+    draw()
+    const asking = target.querySelector('.asking')
+    expect(asking?.textContent).toContain('grace@example.com')
+    const buttons = [...(asking?.querySelectorAll('button') ?? [])].map((one) => one.textContent.trim())
+    expect(buttons).toEqual(['Accept', 'Decline'])
+  })
 })

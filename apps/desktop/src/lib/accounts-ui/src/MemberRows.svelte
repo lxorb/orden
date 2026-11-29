@@ -84,11 +84,13 @@
     {/each}
   </div>
 {:else}
-  {#if titled && who.requests.length}
-    <h3>Waiting</h3>
+  {#if who.requests.length}
+    {#if titled}<h3>Waiting</h3>{/if}
     {#each who.requests as person (whoIs(person))}
       <div
         class="row person asking"
+        class:orden-setting={!titled}
+        class:setting={!titled}
         class:waiting={store.waiting(whoIs(person))}
         transition:fade={{ duration: dur(130) }}
       >
