@@ -57,8 +57,8 @@ def look(browser, theme: str, scheme: str) -> None:
     if open_box["ratio"] is not None and open_box["ratio"] < 1.8:
         wrong(f"[{label}] the open box's edge is too faint to see: contrast {open_box['ratio']:.2f}")
     caret, words = seen["caret"], seen["words"]
-    if caret is None or not (open_box["right"] + 1 < caret < words - 1):
-        wrong(f"[{label}] the caret at the start of the words is not in the gap after the box: box ends {open_box['right']}, caret {caret}, words {words}")
+    if caret is None or caret <= open_box["right"] + 1 or abs(caret - words) > 1.5:
+        wrong(f"[{label}] the caret at the start of the words is not on their first letter: box ends {open_box['right']}, caret {caret}, words {words}")
     shot(page, label)
     context.close()
 def main() -> int:
@@ -66,5 +66,5 @@ def main() -> int:
         for theme in ("default", "contrast", "glass", "wallpaper"):
             for scheme in ("light", "dark"):
                 look(browser, theme, scheme)
-    return DRIVE.verdict("a task's box shows in every look, open or done alike, and the caret waits in the gap after it")
+    return DRIVE.verdict("a task's box shows in every look, open or done alike, and the caret at its words is drawn on the first letter")
 raise SystemExit(main())

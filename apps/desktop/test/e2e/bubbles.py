@@ -94,18 +94,18 @@ def every_sentence(page: Page, tag: str, sections: tuple[str, ...]) -> int:
         shot(page, f"{tag}-{section}")
     say(f"[{tag}] {counted} sentences opened whole")
     return counted
-def the_vault_row(page: Page, tag: str) -> None:
+def the_long_row(page: Page, tag: str) -> None:
     page.evaluate("() => window.ordenApp.settings.show('ai')")
     page.wait_for_timeout(500)
-    glyph = page.locator(".orden-setting", has_text="vault").first.locator(".explain button")
+    glyph = page.locator(".orden-setting.asking", has_text="Instructions").first.locator(".explain button")
     glyph.hover()
-    wait_for(page, "() => !!document.querySelector('.orden-bubble.sentence')", "the vault's sentence")
+    wait_for(page, "() => !!document.querySelector('.orden-bubble.sentence')", "the task instructions' sentence")
     page.wait_for_timeout(250)
     one = page.evaluate("() => window.__whole(document.querySelector('.orden-bubble.sentence'))")
-    say(f"[{tag}] the vault's sentence: {one['box']['width']:.0f}x{one['box']['height']:.0f}, cut by {one['cut']}")
+    say(f"[{tag}] the task instructions' sentence: {one['box']['width']:.0f}x{one['box']['height']:.0f}, cut by {one['cut']}")
     if one["cut"] or one["box"]["height"] < 30:
-        wrong(f"[{tag}] the vault's sentence is cut: {one}")
-    shot(page, f"{tag}-vault")
+        wrong(f"[{tag}] the task instructions' sentence is cut: {one}")
+    shot(page, f"{tag}-instructions")
     page.mouse.move(5, 5)
 def at_the_foot(page: Page, tag: str) -> None:
     page.evaluate("() => window.ordenApp.settings.show('general')")
@@ -184,7 +184,7 @@ def look(browser: Browser, tag: str) -> None:
     at_the_foot(page, tag)
     page.evaluate("() => { window.ordenApp.account.user = { id: 'u1', email: 'wren@example.com', name: 'Wren' } }")
     counted += every_sentence(page, tag, ("sync", "account", "ai"))
-    the_vault_row(page, tag)
+    the_long_row(page, tag)
     if counted < 30:
         wrong(f"[{tag}] only {counted} sentences were opened")
     page.context.close()
