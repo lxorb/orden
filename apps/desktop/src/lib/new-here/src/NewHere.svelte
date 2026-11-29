@@ -6,7 +6,7 @@
   import { kindLines, offeredKinds, type NewKindRow, showOthers } from './new-kinds'
   import { kindOfLetter, letterIsOurs } from './new-kind-keys'
   import { countsOf, slotsOf } from './sun-slots'
-  import { MIDDLE, MIDDLE_KEY, RESTING, walked } from './sun-keys'
+  import { escaped, MIDDLE, MIDDLE_KEY, RESTING, walked } from './sun-keys'
   import { quarterOf } from './sun-shape'
   import { overlays, viewport } from '../../ui-kit/src/api'
   import { isDesktop, stillness } from '../../platform/src/api'
@@ -127,8 +127,9 @@
       return true
     }
     if (event.key === 'Escape') {
-      if (!dial.hub && dial.open === null) return false
-      dial.aim = RESTING
+      const next = escaped(dial.aim)
+      if (!next) return false
+      dial.aim = next
       return true
     }
     if (event.key === 'Enter') {

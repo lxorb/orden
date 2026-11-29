@@ -8,6 +8,7 @@ export interface Aim {
 export const RESTING: Aim = { hub: false, open: null, index: null }
 export const MIDDLE: Aim = { hub: true, open: null, index: null }
 export const MIDDLE_KEY = ' '
+export const escaped = (aim: Aim): Aim | null => (aim.open === null ? null : RESTING)
 const ARROWS: Readonly<Record<string, number>> = { ArrowUp: 0, ArrowRight: 90, ArrowDown: 180, ArrowLeft: 270 }
 const turnOf = (from: number, to: number): number => ((to - from + 540) % 360) - 180
 export function walked(aim: Aim, key: string, counts: readonly (number | null)[]): Aim | null {
