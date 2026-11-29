@@ -59,7 +59,7 @@ const desk: Desk = {
   linksOf: (path) => links.outgoing(path),
   backlinksOf: (path) => links.backlinks(path),
   metaOf: (path) => workspace.itemMeta.of(path),
-  snapshot: (path, content, source) => keepVersion(path, content, source),
+  snapshot: (path, content) => keepVersion(path, content),
   draftIn(id) {
     const tab = workspace.tabs.find((one) => one.id === id)
     return tab?.kind === 'note' && isDraft(tab.note) ? tab.note : null

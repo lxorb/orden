@@ -278,6 +278,22 @@ describe('writing through it', () => {
     expect(kept.length).toBeLessThan(4)
     expect(kept.at(-1)?.device).toMatch(/^program:[0-9a-f]{16}$/)
   })
+  test('a note a connector writes is the account’s in its versions and activity, never the connector’s', async () => {
+    env.db.prepare("update users set name = 'Ana Silva'").run()
+    const key = await connector(false)
+    await tool(key, 'write_note', { space: 'Work', path: 'plan.md', content: 'by the model' })
+    await tool(key, 'write_note', { space: 'Work', path: 'fresh.md', content: 'new from the model' })
+    for (const path of ['plan.md', 'fresh.md']) {
+      const { id } = env.db.prepare('select id from notes where path = ?').get(path) as { id: string }
+      const versions = await call<{ versions: { by: string }[] }>(env, `/v1/notes/${id}/versions`, { token })
+      expect(versions.json.versions.map((one) => one.by)).not.toContain('')
+      expect(versions.json.versions[0]?.by).toBe('Ana Silva')
+      const told = await call<{ events: { by: { name: string } | null }[] }>(env, `/v1/notes/${id}/activity`, {
+        token,
+      })
+      expect(told.json.events[0]?.by?.name).toBe('Ana Silva')
+    }
+  })
   test('a new note drops a first heading that is exactly its name, since its title is its name', async () => {
     const key = await connector(false)
     await tool(key, 'write_note', { space: 'Work', path: 'Road trip.md', content: '# Road trip\n\nPack.\n' })

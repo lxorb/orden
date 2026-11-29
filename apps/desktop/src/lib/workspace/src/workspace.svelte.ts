@@ -3004,17 +3004,17 @@ class Workspace {
     const holding = spaceHolding(this.spaces, path)
     return holding?.root ?? this.activeSpace?.root ?? null
   }
-  remove(asked: string, folder: boolean, source?: string): Promise<void> {
-    return this.undone.step(() => this.removing(asked, folder, source))
+  remove(asked: string, folder: boolean): Promise<void> {
+    return this.undone.step(() => this.removing(asked, folder))
   }
-  private async removing(asked: string, folder: boolean, source?: string) {
+  private async removing(asked: string, folder: boolean) {
     if (this.keepsArchived(asked) || !(await this.writableAt(asked))) return
     const { path, isFolder } = (await import('./binning')).widened(this, [asked], folder)[0] ?? {
       path: asked,
       isFolder: folder,
     }
     this.hideEntry(path)
-    await this.binned(path, isFolder, { source })
+    await this.binned(path, isFolder, {})
     await this.loadTree()
     await this.unnest(folderOf(path))
   }

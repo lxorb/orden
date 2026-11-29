@@ -162,13 +162,7 @@ function roomAnswer(bytes: Uint8Array): Record<string, unknown> {
   const value = unframe(bytes)
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 }
-export async function pushDocs(
-  env: Env,
-  who: Asking,
-  device: string,
-  name: string,
-  docs: readonly PushDoc[],
-): Promise<PushAnswer[]> {
+export async function pushDocs(env: Env, who: Asking, device: string, docs: readonly PushDoc[]): Promise<PushAnswer[]> {
   const found = await reachedNotes(
     env,
     who,
@@ -180,7 +174,7 @@ export async function pushDocs(
   const worker = async () => {
     for (let at = next++; at < docs.length; at = next++) {
       const doc = docs[at]
-      if (doc) answers[at] = await pushed(env, found.get(doc.id), doc, device, name, whoIs(who))
+      if (doc) answers[at] = await pushed(env, found.get(doc.id), doc, device, whoIs(who))
     }
   }
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, docs.length) }, worker))
@@ -194,7 +188,6 @@ async function pushed(
   found: Reached | undefined,
   doc: PushDoc,
   device: string,
-  name: string,
   pusher: string,
 ): Promise<PushAnswer> {
   const note = found?.note
@@ -215,7 +208,6 @@ async function pushed(
       update: doc.update,
       at: doc.at,
       device,
-      name,
     }),
     ROOM_PATIENCE,
     found.whole,
@@ -239,6 +231,6 @@ export async function keepDoc(env: Env, who: Asking, request: KeepRequest): Prom
   if (!found || !DOCUMENT_KINDS.has(found.note.kind ?? 'note')) return 'gone'
   if (!allows(found.role, 'write')) return 'role'
   if (!(await versionsFit(env, found.note.id, byteLength(request.text)))) return 'full'
-  await keepVersionNow(env, found.note.id, request.text, request.device)
+  await keepVersionNow(env, found.note.id, request.text, whoIs(who))
   return 'kept'
 }

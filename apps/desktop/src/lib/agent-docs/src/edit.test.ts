@@ -87,12 +87,12 @@ describe('an edit to an open note', () => {
     await edit([{ at: { selection: true }, replace: 'THAT' }])
     expect(pane.text).toBe('make THAT better')
   })
-  test('keeps the version before the agent’s first edit, once, and says whose', async () => {
+  test('keeps the version before the agent’s first edit, once, naming no agent', async () => {
     const { kept, edit } = onPlan('before')
     const agent = anAgent()
     await edit([{ at: { end: true }, insert_after: ' one' }], agent)
     await edit([{ at: { end: true }, insert_after: ' two' }], agent)
-    expect(kept).toEqual([{ path: '/space/plan.md', content: 'before', source: 'Claude Code' }])
+    expect(kept).toEqual([{ path: '/space/plan.md', content: 'before' }])
   })
   test('shows the agent’s caret where it wrote, gone after a few seconds', async () => {
     vi.useFakeTimers()
@@ -214,10 +214,7 @@ describe('an edit to a closed note', () => {
     await editNote(desk, agent, { path: 'log' }, [{ at: { task: 'one' }, replace: '- [x] one' }])
     await editNote(desk, agent, LOG, [{ at: { task: 'one' }, insert_after: '- [ ] two' }])
     expect(fileOf('log.md')).toBe('- [x] one\n- [ ] two\n')
-    expect(written.map((one) => one.keeping)).toEqual([
-      { snapshot: true, source: 'Claude Code' },
-      { snapshot: false, source: 'Claude Code' },
-    ])
+    expect(written.map((one) => one.keeping)).toEqual([{ snapshot: true }, { snapshot: false }])
   })
   test('says so when the write was refused, and nothing is recorded', async () => {
     const { desk, written, fileOf, refusing } = deskWith({ 'log.md': '- [ ] one\n' })

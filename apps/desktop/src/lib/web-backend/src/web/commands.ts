@@ -619,15 +619,11 @@ async function scanLinks(root: string): Promise<SpaceLinks> {
   }
 }
 const KEEP_SNAPSHOTS = 40
-async function snapshot(path: string, content: string, source: string | undefined) {
+async function snapshot(path: string, content: string) {
   const notePath = normalise(path)
-  const said = source ? { source: source.trim().slice(0, 64) } : {}
   const last = await snapshots.newest(notePath)
-  if (last?.content === content) {
-    if (source) await snapshots.put({ ...last, ...said })
-    return
-  }
-  await snapshots.put({ notePath, content, taken_at: now(), size: content.length, ...said })
+  if (last?.content === content) return
+  await snapshots.put({ notePath, content, taken_at: now(), size: content.length })
   const ids = await snapshots.idsOf(notePath)
   for (const id of ids.slice(0, Math.max(0, ids.length - KEEP_SNAPSHOTS))) {
     await snapshots.remove(id)
@@ -884,8 +880,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     if (!row) throw new Error('no such image')
     return `data:${assetType(path, row.type)};base64,${row.data}`
   },
-  snapshot_note: ({ path, content, source }) =>
-    snapshot(path, content, typeof source === 'string' ? source : undefined),
+  snapshot_note: ({ path, content }) => snapshot(path, content),
   list_snapshots: async ({ path }) =>
     (await snapshots.forNote(normalise(path)))
       .sort((a, b) => b.taken_at - a.taken_at)
@@ -893,7 +888,6 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
         path: String(row.id),
         taken_at: row.taken_at,
         size: row.size,
-        ...(row.source ? { source: row.source } : {}),
       })),
   async read_snapshot({ path }) {
     const id = Number(path)

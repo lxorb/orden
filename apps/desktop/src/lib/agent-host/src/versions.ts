@@ -40,7 +40,7 @@ export async function listVersions(call: Call): Promise<AgentAnswer> {
       version: idOf(one),
       at: new Date(one.at).toISOString(),
       size: one.size,
-      by: one.by || (one.path === null ? 'account' : 'this device'),
+      by: one.by || (one.path === null ? 'someone' : 'the user'),
     })),
     sharedSource(place, relative),
   )
@@ -59,8 +59,7 @@ export async function restoreVersion(call: Call): Promise<AgentAnswer> {
   const when = new Date(version.at).toISOString().slice(0, 16).replace('T', ' ')
   const question = await asked(call, 'deleting', `Put back ${shownPath(relative)} as it was at ${when}`)
   if (question) return question
-  const agent = call.caller.agent
-  await invoke('snapshot_note', { path, content: now, source: agent?.name }).catch(() => undefined)
+  await invoke('snapshot_note', { path, content: now }).catch(() => undefined)
   const wrote = await notes.writeNote(
     writerOf(call),
     { path: relative, space: place.space.id },

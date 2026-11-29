@@ -23,7 +23,6 @@ export interface SnapshotRow {
   content: string
   taken_at: number
   size: number
-  source?: string
 }
 interface StatRow {
   path: string

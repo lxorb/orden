@@ -214,7 +214,7 @@ class Mender {
     const target = await noteRow(this.env, keep.id)
     if (!target) return false
     if (kept) await this.kept(keep.id, kept)
-    return (await ingestInto(this.env, target, dropped, { name: 'Orden', device: MENDER })) !== null
+    return (await ingestInto(this.env, target, dropped, { device: MENDER })) !== null
   }
   private async kept(id: string, text: string): Promise<void> {
     const held = await this.env.DB.prepare('select 1 as one from note_versions where note_id = ? and hash = ? limit 1')

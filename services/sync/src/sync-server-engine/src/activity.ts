@@ -7,6 +7,7 @@ import {
   objectBody,
   objectIn,
   type Variables,
+  versionPerson,
   type Whoever,
 } from '../../sync-server/src/api'
 import { avatarIn } from './people/avatar'
@@ -115,10 +116,9 @@ async function activityOf(env: Env, noteId: string, before: number, limit: numbe
       .bind(noteId, before, limit + 1)
       .all<Row>(),
     env.DB.prepare(
-      `select v.at, 'edited' as kind, d.user_id, u.name, u.avatar, null as detail
+      `select v.at, 'edited' as kind, u.id as user_id, u.name, u.avatar, null as detail
          from note_versions v
-         left join devices d on d.id = v.device
-         left join users u on u.id = d.user_id
+         left join users u on u.id = ${versionPerson('v')}
         where v.note_id = ? and v.at < ? order by v.at desc limit ?`,
     )
       .bind(noteId, before, VERSIONS_READ)

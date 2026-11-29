@@ -191,7 +191,7 @@ class Moved extends Error {
 }
 async function written(env: Env, space: Writable, path: string, words: string, read: Note | null): Promise<string> {
   mayReach(space, path)
-  const put = await putNote(env, space, path, words, undefined, read)
+  const put = await putNote(env, space, path, words, undefined, read, undefined, space.me)
   if (put === MOVED) throw new Moved(path)
   if (typeof put === 'string') throw new Said(put)
   return put.path

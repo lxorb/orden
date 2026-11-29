@@ -37,7 +37,7 @@ class Device {
 async function arrive(
   made: NoteRoom,
   state: FakeState,
-  note: { id: string; spaceId: string; device?: string },
+  note: { id: string; spaceId: string; device?: string; who?: string },
 ): Promise<Device> {
   const device = new Device(await join(made, note))
   await say(made, state, device.socket, syncStep1(device.doc))
@@ -428,21 +428,21 @@ describe('a room', () => {
   function longAgo() {
     env.db.exec('update note_versions set at = at - 600000')
   }
-  test('says which device was typing when it settled', async () => {
+  test('says who was typing when it settled, never the name their device gave', async () => {
     const { room: made, state } = room(env)
-    const one = await arrive(made, state, { id: noteId, spaceId })
+    const one = await arrive(made, state, { id: noteId, spaceId, who: 'ada' })
     longAgo()
     one.awareness.setLocalStateField('who', { name: 'Ada’s Mac', accent: 'violet' })
     await say(made, state, one.socket, awarenessUpdate(one.awareness, [one.doc.clientID]))
     await say(made, state, one.socket, one.type(11, 'typed here\n'))
     await made.alarm()
     const kept = versionsOf(noteId)
-    expect(kept[0]?.by).toBe('Ada’s Mac')
+    expect(kept[0]?.by).toBe('ada')
   })
   test('and names the one of them who was typing, not the room', async () => {
     const { room: made, state } = room(env)
-    const one = await arrive(made, state, { id: noteId, spaceId })
-    const two = await arrive(made, state, { id: noteId, spaceId })
+    const one = await arrive(made, state, { id: noteId, spaceId, who: 'ada' })
+    const two = await arrive(made, state, { id: noteId, spaceId, who: 'bella' })
     longAgo()
     for (const [device, who] of [
       ['Ada’s Mac', one],
@@ -455,9 +455,9 @@ describe('a room', () => {
     await say(made, state, two.socket, two.type(11, 'from the phone\n'))
     await made.alarm()
     const kept = versionsOf(noteId)
-    expect(kept[0]?.by).toBe('Bella’s phone')
+    expect(kept[0]?.by).toBe('bella')
   })
-  test('and names nobody when nothing in the room said what it was', async () => {
+  test('and names nobody when nothing in the room said who it was', async () => {
     const { room: made, state } = room(env)
     const one = await arrive(made, state, { id: noteId, spaceId })
     longAgo()
@@ -643,7 +643,7 @@ describe('a reader in a room', () => {
   })
   test('cannot speak for somebody else’s caret, only for its own', async () => {
     const { room: made, state } = room(env)
-    const writer = await arrive(made, state, { id: noteId, spaceId })
+    const writer = await arrive(made, state, { id: noteId, spaceId, who: 'ada' })
     const other = await arrive(made, state, { id: noteId, spaceId })
     const reader = await reading(made, state)
     env.db.exec('update note_versions set at = at - 600000')
@@ -669,7 +669,7 @@ describe('a reader in a room', () => {
     const kept = env.db.prepare('select by from note_versions where note_id = ? order by at desc').all(noteId) as {
       by: string
     }[]
-    expect(kept[0]?.by).toBe('Ada Mac')
+    expect(kept[0]?.by).toBe('ada')
   })
   test('cannot make the room remember an unbounded list of carets', async () => {
     const { room: made, state } = room(env)

@@ -14,7 +14,6 @@ import {
   flag,
   maybe,
   need,
-  sourceOf,
   Refused,
   judged,
   judgedForWriting,
@@ -150,7 +149,7 @@ export async function trashFile(call: Call): Promise<AgentAnswer> {
   if (shown) readersView(call, 'trashing a file open in front of the reader')
   const question = await asked(call, null, `Move ${shownPath(relative)} to Recently deleted`, undefined, 'trashing')
   if (question) return question
-  await workspace.remove(path, entry.is_dir, sourceOf(call))
+  await workspace.remove(path, entry.is_dir)
   return done({ path: relative, trashed: true, space: place.space.id })
 }
 export async function createFolder(call: Call): Promise<AgentAnswer> {

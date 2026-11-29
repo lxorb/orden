@@ -16,30 +16,19 @@ pub struct Snapshot {
     taken_at: u64,
     size: u64,
     path: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    source: Option<String>,
 }
-const SOURCE: &str = "by";
-const LONGEST_SOURCE: usize = 64;
+const OLD_SOURCE: &str = "by";
 #[tauri::command(async)]
-pub fn snapshot_note(
-    app: AppHandle,
-    path: String,
-    content: String,
-    source: Option<String>,
-) -> Result<(), String> {
+pub fn snapshot_note(app: AppHandle, path: String, content: String) -> Result<(), String> {
     if content.trim().is_empty() {
         return Ok(());
     }
-    keep_in(&history_root(&app, &path)?, &path, &content, source.as_deref())
+    keep_in(&history_root(&app, &path)?, &path, &content)
 }
-fn keep_in(dir: &Path, path: &str, content: &str, source: Option<&str>) -> Result<(), String> {
+fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), String> {
     let mut existing = snapshot_files(dir);
     if let Some(last) = existing.last() {
         if fs::read_to_string(last).is_ok_and(|body| body == content) {
-            if let Some(source) = source {
-                name_source(last, source);
-            }
             return Ok(());
         }
     }
@@ -49,9 +38,6 @@ fn keep_in(dir: &Path, path: &str, content: &str, source: Option<&str>) -> Resul
     }
     let file = dir.join(format!("{taken_at}.md"));
     write_atomically(&file, content.as_bytes())?;
-    if let Some(source) = source {
-        name_source(&file, source);
-    }
     existing = snapshot_files(dir);
     if existing.len() > KEEP {
         for old in &existing[..existing.len() - KEEP] {
@@ -61,19 +47,8 @@ fn keep_in(dir: &Path, path: &str, content: &str, source: Option<&str>) -> Resul
     let _ = fs::write(dir.join(ORIGIN), path);
     Ok(())
 }
-fn name_source(snapshot: &Path, source: &str) {
-    let name: String = source.trim().chars().take(LONGEST_SOURCE).collect();
-    if !name.is_empty() {
-        let _ = fs::write(snapshot.with_extension(SOURCE), name);
-    }
-}
-fn source_of(snapshot: &Path) -> Option<String> {
-    let name = fs::read_to_string(snapshot.with_extension(SOURCE)).ok()?;
-    let name = name.trim();
-    (!name.is_empty()).then(|| name.to_owned())
-}
 fn drop_version(snapshot: &Path) -> bool {
-    let _ = fs::remove_file(snapshot.with_extension(SOURCE));
+    let _ = fs::remove_file(snapshot.with_extension(OLD_SOURCE));
     fs::remove_file(snapshot).is_ok()
 }
 #[tauri::command(async)]
@@ -88,7 +63,6 @@ fn listed(dir: &Path) -> Vec<Snapshot> {
             Some(Snapshot {
                 taken_at,
                 size: fs::metadata(&file).map_or(0, |one| one.len()),
-                source: source_of(&file),
                 path: file.to_string_lossy().to_string(),
             })
         })
@@ -321,32 +295,26 @@ mod tests {
         assert!(stale(&versions, NOW, u64::MAX).is_empty());
     }
     #[test]
-    fn a_version_kept_for_an_agent_says_whose() {
+    fn a_version_names_no_agent_even_one_an_older_app_named() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        keep_in(here, "/notes/a.md", "saved", None).expect("a save");
-        keep_in(here, "/notes/a.md", "before the agent", Some("Claude Code")).expect("kept");
-        let versions = listed(here);
-        let sources: Vec<Option<&str>> = versions.iter().map(|one| one.source.as_deref()).collect();
-        assert_eq!(sources, [Some("Claude Code"), None]);
+        keep_in(here, "/notes/a.md", "before the agent").expect("kept");
+        let first = snapshot_files(here).remove(0);
+        fs::write(first.with_extension("by"), "Claude Code").expect("an old name");
+        keep_in(here, "/notes/a.md", "saved").expect("a save");
+        let said = serde_json::to_string(&listed(here)).expect("the listing");
+        assert!(!said.contains("Claude Code"));
+        assert!(!said.contains("source"));
     }
     #[test]
-    fn the_same_words_as_the_last_version_are_that_version() {
+    fn the_names_older_apps_kept_beside_versions_go_with_them() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        keep_in(here, "/notes/a.md", "saved", None).expect("a save");
-        keep_in(here, "/notes/a.md", "saved", Some("Codex")).expect("kept");
-        let versions = listed(here);
-        assert_eq!(versions.len(), 1);
-        assert_eq!(versions[0].source.as_deref(), Some("Codex"));
-    }
-    #[test]
-    fn who_a_version_was_kept_for_goes_with_it() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let here = dir.path();
-        keep_in(here, "/notes/a.md", "first", Some("Claude Code")).expect("kept");
+        keep_in(here, "/notes/a.md", "first").expect("kept");
+        let first = snapshot_files(here).remove(0);
+        fs::write(first.with_extension("by"), "Claude Code").expect("an old name");
         for at in 0..KEEP {
-            keep_in(here, "/notes/a.md", &format!("save {at}"), None).expect("a save");
+            keep_in(here, "/notes/a.md", &format!("save {at}")).expect("a save");
         }
         let left = fs::read_dir(here)
             .expect("the folder")

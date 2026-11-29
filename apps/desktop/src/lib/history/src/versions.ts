@@ -6,7 +6,6 @@ interface Snapshot {
   taken_at: number
   size: number
   path: string
-  source?: string | null
 }
 export interface Version {
   at: number
@@ -21,7 +20,7 @@ export async function versionsOf(path: string): Promise<Version[]> {
     at: one.taken_at,
     size: one.size,
     path: one.path,
-    by: one.source ?? '',
+    by: '',
   }))
   const token = account.accountToken
   const id = sync.tracked(path)?.id

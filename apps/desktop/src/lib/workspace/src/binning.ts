@@ -13,13 +13,13 @@ interface Bins {
   loadTree(): Promise<void>
 }
 export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binning = {}): Promise<Kept | null> {
-  const { source, madeHere = false, settled = false } = how
+  const { madeHere = false, settled = false } = how
   if (!settled) await ws.savingSettled()
   const words = !isFolder && !isPdfTarget(path)
   let content: string | null = null
   if (words) {
     content = await invoke<string>('read_note', { path }).catch(() => null)
-    if (content) await invoke('snapshot_note', { path, content, source }).catch(() => undefined)
+    if (content) await invoke('snapshot_note', { path, content }).catch(() => undefined)
   }
   const unread = words && content === null && !keptAway.at(path)
   const toAccount =

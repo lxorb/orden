@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import {
   byteLength,
-  deviceIn,
   type Env,
   fits,
   folderOfNote,
@@ -16,7 +15,6 @@ import {
   programShut,
   PROTECTED,
   readBody,
-  said,
   sharesAloneAt,
   shownBy,
   type Variables,
@@ -131,16 +129,7 @@ sharedBelow.post('/:noteId/notes', async (context) => {
   const device = await deviceOf(context)
   let note: Note
   try {
-    note = await addNote(
-      context.env,
-      space.id,
-      path,
-      content,
-      deviceIn(said((name) => context.req.header(name), 'device')),
-      device,
-      undefined,
-      whoIs(who),
-    )
+    note = await addNote(context.env, space.id, path, content, whoIs(who), device, undefined, whoIs(who))
   } catch (error) {
     if (error instanceof NoteTaken || (await noteAt(context.env, space.id, path))) {
       return context.json({ error: TAKEN }, 409)

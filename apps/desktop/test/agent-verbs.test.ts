@@ -787,7 +787,7 @@ describe('the tree', () => {
     expect(await call('trash_file', { space: 'Home', path: 'Soup' })).toMatchObject({
       result: { path: 'Soup.md', trashed: true, space: 'home' },
     })
-    expect(workspace.remove).toHaveBeenCalledWith('/s/Home/Soup.md', false, 'Claude Code')
+    expect(workspace.remove).toHaveBeenCalledWith('/s/Home/Soup.md', false)
   })
   test('trashes a file the reader has in front only when the reader asks', async () => {
     expect(await call('trash_file', { path: 'Plan.md' })).toMatchObject({ code: 'by_hand' })
@@ -978,7 +978,6 @@ describe('what asks the reader first', () => {
       args: {
         path: '/s/Home/Soup.md',
         content: '# Soup\n\n- [ ] Buy milk\n',
-        source: 'Claude Code',
       },
     })
     expect(docs.writeNote).toHaveBeenCalledWith(
@@ -2117,6 +2116,13 @@ describe('to-dos and bases', () => {
     for (const text of ['One', 'Two', 'Three']) {
       expect(files.get('/s/Home/board.canvas')).toContain(text)
     }
+  })
+  test('a canvas an agent edits keeps the version before it, naming no agent', async () => {
+    files.set('/s/Home/board.canvas', '{"nodes":[],"edges":[]}')
+    asked.length = 0
+    await call('edit_canvas', { space: 'Home', path: 'board.canvas', ops: [{ op: 'add_card', text: 'Hi' }] })
+    const kept = asked.filter((one) => one.command === 'snapshot_note')
+    expect(kept.map((one) => one.args)).toEqual([{ path: '/s/Home/board.canvas', content: '{"nodes":[],"edges":[]}' }])
   })
   test('properties on several notes', async () => {
     expect(

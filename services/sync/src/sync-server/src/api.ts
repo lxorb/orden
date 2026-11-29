@@ -166,6 +166,7 @@ export {
   versionAt,
   versionKey,
   versionsAt,
+  versionPerson,
   versionsFit,
   versionsOf,
 } from './versions'

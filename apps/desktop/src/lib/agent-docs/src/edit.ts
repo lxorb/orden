@@ -287,7 +287,7 @@ function changeOpen(
   const track = trackOf(agent, note.path)
   const first = firstEdit(agent, note)
   const changes = track.applyOpen(open, planned.edits, track.nextId(agent.thread))
-  if (first && !note.draft) void desk.snapshot(note.path, text, agent.name)
+  if (first && !note.draft) void desk.snapshot(note.path, text)
   const last = planned.edits.at(-1)
   if (last) showAgent(open, agent, changes.mapPos(last.to, 1), desk.scheme(), desk.tabsShowing(open))
   return answer(note, open.live.text.toString(), planned, changes)
@@ -309,10 +309,7 @@ async function changeClosed(
   track.catchUp(null, before)
   const id = track.nextId(agent.thread)
   const snapshot = firstEdit(agent, note)
-  const wrote = await writeClosed(desk, note, before, planned.edits, {
-    snapshot,
-    source: agent.name,
-  })
+  const wrote = await writeClosed(desk, note, before, planned.edits, { snapshot })
   if (!wrote) {
     if (note.pad) return null
     if (snapshot) kept.delete(keyOf(agent.id, note.path))

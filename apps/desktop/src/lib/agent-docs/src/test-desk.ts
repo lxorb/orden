@@ -53,7 +53,7 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
   const documents = new Map<string, NoteDoc>()
   const drafts = new Map<string, NoteDoc>()
   const written: { changes: readonly Change[]; keeping: Keeping | undefined }[] = []
-  const kept: { path: string; content: string; source: string }[] = []
+  const kept: { path: string; content: string }[] = []
   let front: Pane | null = null
   const pad = { text: '', wrote: 0 }
   const refusing = { next: false }
@@ -92,8 +92,8 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
     frontView: (note) => (front?.note === note ? (front as unknown as EditorView) : null),
     linksOf: () => [],
     backlinksOf: () => [],
-    snapshot: (path, content, source) => {
-      kept.push({ path, content, source })
+    snapshot: (path, content) => {
+      kept.push({ path, content })
       return Promise.resolve()
     },
     scheme: () => 'dark',

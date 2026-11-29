@@ -122,14 +122,13 @@ export async function writeNoteText(
 type Undone = Extract<FileAction, { kind: 'replace' }>['notes'][number]
 export interface Keeping {
   snapshot?: boolean
-  source?: string
   undoable?: boolean
   anyFile?: boolean
   throughLocks?: boolean
 }
 async function keep(path: string, content: string, keeping: Keeping) {
   if (keeping.snapshot === false) return
-  await keepVersion(path, content, keeping.source)
+  await keepVersion(path, content)
 }
 export async function replaceInNotes(
   ws: HoldsNotes,
