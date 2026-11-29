@@ -16,7 +16,7 @@
   import { tick } from 'svelte'
   import { shortcuts } from '../../shortcuts/src/api'
   import { explorerOn } from '../../gates/src/api'
-  import { TurnButton } from '../../workspace/src/api'
+  import { TurnButton } from '../../ui-controls/src/api'
   import { crumbsOf, typedFolder } from './crumbs'
   import { dropInto, over } from './drag'
   import { sortMenu } from './menu'
