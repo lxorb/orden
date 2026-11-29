@@ -47,7 +47,8 @@ def drive(browser: Browser) -> None:
         say(f"ok   [zoomed] the bar reads {said}")
     shot(page, "zoomed")
     page.locator(ACTUAL).first.click()
-    page.wait_for_timeout(400)
+    DRIVE.waited(page, f"() => Math.abs(({SCALE})() - 1) <= 0.001", "the plane to glide back to 100%", 5)
+    page.wait_for_timeout(200)
     if abs(page.evaluate(SCALE) - 1) > 0.001 or reading(page) is not None:
         wrong(f"[back] pressing it did not put the plane at 100%: {page.evaluate(SCALE)}, {reading(page)!r}")
     else:

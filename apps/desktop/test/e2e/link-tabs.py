@@ -43,6 +43,13 @@ CATCH = """
 }
 """
 LEFT = "() => window.__left"
+LOCK = """
+(locked) => {
+  const ws = window.ordenApp.workspace
+  const note = ws.files.find((one) => one.name.startsWith('Kestrel'))
+  ws.itemMeta.set(note.path, { locked })
+}
+"""
 def web_tabs(state: dict) -> list[str]:
     return [one["address"] or "" for one in state["tabs"] if one["kind"] == "web"]
 def close_pages(page) -> None:
@@ -147,8 +154,9 @@ def the_menu(page) -> None:
     page.wait_for_timeout(300)
 def a_locked_note(page) -> None:
     say("--- a locked note ---")
-    page.evaluate("() => window.ordenApp.modes.toggleReadOnly(undefined)")
-    page.wait_for_timeout(400)
+    page.evaluate(LOCK, "true")
+    DRIVE.waited(page, "() => window.orden?.state.readOnly === true", "the note locked", 5)
+    page.wait_for_timeout(200)
     press(page, ".orden-link[data-href^='https']")
     state = page.evaluate(STATE)
     if state["active"]["address"] != "https://svelte.dev/docs":
@@ -156,8 +164,8 @@ def a_locked_note(page) -> None:
     else:
         say("plain click           -> the page, in front")
     close_pages(page)
-    page.evaluate("() => window.ordenApp.modes.toggleReadOnly(undefined)")
-    page.wait_for_timeout(400)
+    page.evaluate(LOCK, None)
+    DRIVE.waited(page, "() => window.orden?.state.readOnly === false", "the note unlocked", 5)
 def the_reading_view(page) -> None:
     say("--- the reading view ---")
     page.evaluate("() => window.ordenApp.workspace.toggleReading()")

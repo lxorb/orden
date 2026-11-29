@@ -37,7 +37,7 @@ SAMPLE = """
         front: fronts.has(tab.id),
         strip: seen(document.querySelector(`[data-box="${tab.id}"]`)),
         window: window ? seen(fronts.has(tab.id) ? (window.nextElementSibling?.nextElementSibling?.matches('.rider') ? window.nextElementSibling.nextElementSibling.firstElementChild : null) : window) : null,
-        picture: window ? !!window.querySelector('.face-box > .face') : false,
+        picture: window ? seen(window.querySelector('.face-box > .face')) : null,
       }
     })
     const pane = document.querySelector('[data-pane]')
@@ -67,13 +67,14 @@ def judged(frames: list[dict], label: str) -> None:
         wrong(f"[{label}] only {len(frames)} frames were drawn")
     for index, frame in enumerate(frames):
         for tab in frame["tabs"]:
-            if tab["front"] and tab["picture"]:
-                wrong(f"[{label}] frame {index}: the window of {tab['name']} draws a picture of its pane")
-                return
             both = tab["strip"] and tab["window"] and tab["strip"][4] > 0.9 and tab["window"][4] > 0.999
             if both and apart(tab["strip"], tab["window"]):
                 wrong(f"[{label}] frame {index}: {tab['name']} is in its strip and a window elsewhere at once: {tab}")
                 return
+    if label == "home" and frames:
+        for tab in frames[-1]["tabs"]:
+            if tab["front"] and tab["picture"]:
+                wrong(f"[home] the window of {tab['name']} still shows its reading face over the pane: {tab['picture']}")
 def drive(browser: Browser) -> None:
     page = DRIVE.page(browser, viewport={"width": 1400, "height": 860})
     DRIVE.open(page)

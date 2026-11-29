@@ -33,9 +33,10 @@ async ({ base64, name }) => {
   await importing.take([new File([bytes], name, { type: 'application/pdf' })])
   if (importing.format !== 'pdf-pages') return { format: importing.format, error: importing.error }
 
+  const { format, folder } = importing
   await importing.run()
   await window.ordenApp.workspace.loadTree()
-  return { format: importing.format, error: importing.error, folder: importing.folder }
+  return { format, error: importing.error, folder }
 }
 """
 SEED_PDF = """
