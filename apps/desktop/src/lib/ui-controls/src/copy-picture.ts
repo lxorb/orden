@@ -1,10 +1,11 @@
+import { pictureBytes } from '../../platform/src/api'
+
 export async function copyPicture(url: string): Promise<void> {
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(url) })])
 }
 async function pngOf(url: string): Promise<Blob> {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`${url} answered ${String(response.status)}`)
-  const blob = await response.blob()
+  const blob = await pictureBytes(url)
+  if (!blob) throw new Error(`${url} could not be read`)
   return blob.type === 'image/png' ? blob : drawn(blob)
 }
 async function drawn(blob: Blob): Promise<Blob> {

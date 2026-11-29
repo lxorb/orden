@@ -2,6 +2,7 @@ import type { RenderOptions } from '@orden/markdown'
 import { escapeAll } from '@orden/markdown/html'
 import { viewHtml } from '../../chat-kit/src/api'
 import { notePicture } from '../../link-index/src/api'
+import { isKeptPicture } from '../../platform/src/api'
 
 type LinkResolver = NonNullable<RenderOptions['resolveLink']>
 const MEDIA = /<(?:iframe|video|audio|source|picture|object|embed|image)\b[^>]*>/gi
@@ -56,7 +57,7 @@ function pictures(html: string, from: string | null, shown: ReadonlySet<string>)
     if (!src) return ''
     if (/^data:/i.test(src)) return whole
     const { here, host } = placeOf(src)
-    if (here) {
+    if (here || isKeptPicture(src)) {
       return `<img${attributes.replace(`src="${written}"`, () => `src="${escapeAll(notePicture(src, from, ''))}"`)}>`
     }
     if (shown.has(src)) return whole

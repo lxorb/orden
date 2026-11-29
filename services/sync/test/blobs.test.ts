@@ -1,7 +1,7 @@
 import { diagramKey } from '@orden/markdown/diagrams'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { createHash } from 'node:crypto'
-import { call, file, joined, signIn, type TestEnv, testEnv } from './harness'
+import { call, file, joined, signIn, stored, type TestEnv, testEnv } from './harness'
 import { QUOTA } from '../src/sync-server/src/storage'
 
 let env: TestEnv
@@ -208,22 +208,26 @@ describe('bytes under a hash that is not theirs', () => {
   })
 })
 describe('serving an image', () => {
-  test('hands it back to anyone with the hash, no session needed', async () => {
+  test('hands it back to the account that keeps it, and to nobody without a session', async () => {
     await upload(sized(64))
-    const response = await call(env, `/i/${sized(64).hash}.png`)
+    expect((await call(env, `/i/${sized(64).hash}.png`)).status).toBe(404)
+    const stranger = await signIn(env, 'stranger@b.dev')
+    expect((await call(env, `/i/${sized(64).hash}.png`, { token: stranger })).status).toBe(404)
+    const response = await call(env, `/i/${sized(64).hash}.png`, { token })
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('image/png')
   })
-  test('caches forever, since the name is the contents', async () => {
+  test('is kept by the browser only, for that sign-in, never by a shared cache', async () => {
     await upload(sized(64))
-    const response = await call(env, `/i/${sized(64).hash}.png`)
-    expect(response.headers.get('cache-control')).toContain('immutable')
+    const response = await call(env, `/i/${sized(64).hash}.png`, { token })
+    expect(response.headers.get('cache-control')).toMatch(/^private/)
+    expect(response.headers.get('vary')).toMatch(/authorization/i)
   })
   test('hands it back by its bare hash on every host a note may name it by, old ones too (#2451)', async () => {
     await upload(sized(64))
     for (const host of ['orden.so', 'api.orden.so', 'nibeditor.com', 'www.nibeditor.com']) {
       for (const name of [sized(64).hash, `${sized(64).hash}.png`, sized(64).hash.toUpperCase()]) {
-        const response = await call(env, `/i/${name}`, { host })
+        const response = await call(env, `/i/${name}`, { host, token })
         expect(response.status, `${host}/i/${name}`).toBe(200)
         expect(response.headers.get('content-type')).toBe('image/png')
       }
@@ -238,22 +242,22 @@ describe('serving an image', () => {
       headers: { 'content-type': 'application/octet-stream' },
     })
     expect(plain.status).toBeLessThan(300)
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(404)
+    expect((await call(env, `/i/${picture.hash}.png`, { token })).status).toBe(404)
     env.db.prepare("update blobs set type = 'image/png' where hash = ?").run(picture.hash)
-    const before = await call(env, `/i/${picture.hash}`)
+    const before = await call(env, `/i/${picture.hash}`, { token })
     expect(before.status).toBe(200)
     expect(before.headers.get('content-type')).toBe('image/png')
     env.db.prepare("update blobs set type = 'application/octet-stream' where hash = ?").run(picture.hash)
-    expect((await call(env, `/i/${picture.hash}`)).status).toBe(404)
+    expect((await call(env, `/i/${picture.hash}`, { token })).status).toBe(404)
     await upload(picture)
-    const after = await call(env, `/i/${picture.hash}.png`, { host: 'nibeditor.com' })
+    const after = await call(env, `/i/${picture.hash}.png`, { host: 'nibeditor.com', token })
     expect(after.status).toBe(200)
     expect(after.headers.get('content-type')).toBe('image/png')
     expect((await env.NOTES.get(`blobs/${picture.hash}`))?.httpMetadata?.contentType).toBe('image/png')
     expect(env.db.prepare('select type from blobs where hash = ?').all(picture.hash)).toEqual([{ type: 'image/png' }])
   })
   test('is a miss for something never stored', async () => {
-    expect((await call(env, `/i/${OTHER}.png`)).status).toBe(404)
+    expect((await call(env, `/i/${OTHER}.png`, { token })).status).toBe(404)
   })
 })
 describe('what an old site was dressed in', () => {
@@ -285,7 +289,7 @@ describe('giving an image back', () => {
     await upload(sized(2048))
     await upload(sized(2048), { token: other })
     await call(env, `/v1/blobs/${sized(2048).hash}`, { method: 'DELETE', token })
-    expect((await call(env, `/i/${sized(2048).hash}.png`)).status).toBe(200)
+    expect((await call(env, `/i/${sized(2048).hash}.png`, { token: other })).status).toBe(200)
   })
   for (const route of ['/v1/blobs', '/v2/blobs']) {
     test(`keeps the bytes for an account storing them on ${route} while the last other holder gives them back`, async () => {
@@ -374,7 +378,7 @@ describe('giving an image back', () => {
     for (const hash of [picture.hash, paper]) {
       expect((await call(env, `/v1/blobs/${hash}`, { method: 'DELETE', token })).status).toBe(200)
     }
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(200)
+    expect(await stored(env, picture.hash)).toBe(200)
     expect((await call(env, `/v1/notes/${pages}/paper`, { token: owner })).status).toBe(200)
     const ownerId = env.db.prepare("select id from users where email = 'owner@b.dev'").get() as {
       id: string
@@ -403,7 +407,7 @@ describe('giving an image back', () => {
     expect((await upload(picture, { token: stranger, type: 'application/pdf' })).status).toBe(201)
     await call(env, `/v1/blobs/${picture.hash}`, { method: 'DELETE', token })
     await call(env, `/v1/blobs/${picture.hash}`, { method: 'DELETE', token: stranger })
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(200)
+    expect(await stored(env, picture.hash)).toBe(200)
   })
   test('hands it over from a note the sweep has not read yet', async () => {
     const owner = await signIn(env, 'owner@b.dev')
@@ -425,7 +429,7 @@ describe('giving an image back', () => {
     env.db.prepare('delete from note_pictures where note_id = ?').run(note)
     env.db.prepare('update notes set front_rev = 1 where id = ?').run(note)
     await call(env, `/v1/blobs/${picture.hash}`, { method: 'DELETE', token })
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(200)
+    expect(await stored(env, picture.hash)).toBe(200)
     expect((await call(env, '/v1/usage', { token })).json.used).toBe(start)
   })
   test('keeps it rather than guessing while a space it writes in is unread', async () => {

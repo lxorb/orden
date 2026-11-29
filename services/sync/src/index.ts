@@ -139,6 +139,12 @@ const appOrigins = cors({
 app.use('/v1/*', appOrigins)
 app.use('/v2/*', appOrigins)
 app.route('/v1/auth', auth)
+app.use('/i/*', appOrigins, async (context, next) => {
+  const header = context.req.header('authorization')
+  const who = header ? ((await requireWhoever(context.env, header)) ?? (await asProgram(context.env, header))) : null
+  if (who) context.set('who', who)
+  await next()
+})
 app.route('/i', publicBlobs)
 app.route('/themes', themes)
 const anyOrigin = cors({

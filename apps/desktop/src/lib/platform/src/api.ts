@@ -135,14 +135,18 @@ export { identifier } from './identifier'
 export { factsOfLaunch, mark, markPainted, sendTrace, watchFirstInput } from './trace'
 export const iCloud = () => import('./icloud-placeholder')
 export {
+  fetchPicturesWith,
   heldPicture,
   holdPicture,
   imagePath,
   imageUrl,
+  isKeptPicture,
   isRemote,
   markPicture,
   onPicturesMoved,
+  pictureBytes,
   pictureNote,
+  picturesDrawn,
   picturesMoved,
 } from './images'
 export { takeKeyboard } from './take-keyboard'

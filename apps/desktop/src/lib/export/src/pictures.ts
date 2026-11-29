@@ -1,5 +1,5 @@
 import { sourcesOf } from '@orden/markdown/sources'
-import { fileBytes, mimeOfPath, parseDataUri, toBase64, isReserved } from '../../platform/src/api'
+import { fileBytes, mimeOfPath, parseDataUri, pictureBytes, toBase64, isReserved } from '../../platform/src/api'
 import { claimName, swapSources } from '../../files-out/src/api'
 
 export interface Picture {
@@ -44,12 +44,10 @@ function baseName(src: string): string {
   return /^\.*$/.test(last) ? '' : last
 }
 async function remoteBytes(src: string): Promise<{ mime: string; bytes: Uint8Array } | null> {
-  const response = await fetch(src).catch(() => null)
-  if (!response?.ok) return null
-  const buffer = await response.arrayBuffer().catch(() => null)
-  if (!buffer) return null
-  const mime = declaredMime(response.headers.get('content-type')) ?? mimeOf(src)
-  return { mime, bytes: new Uint8Array(buffer) }
+  const picture = await pictureBytes(src).catch(() => null)
+  const buffer = await picture?.arrayBuffer().catch(() => null)
+  if (!picture || !buffer) return null
+  return { mime: declaredMime(picture.type) ?? mimeOf(src), bytes: new Uint8Array(buffer) }
 }
 export type Resolve = (src: string) => string
 export async function readPictures(sources: readonly string[], resolve?: Resolve): Promise<Picture[]> {

@@ -298,7 +298,7 @@ describe('a diagram the app drew', () => {
     const answer = await call(env, `/i/${light}.svg`)
     expect(answer.status).toBe(200)
     expect(answer.headers.get('content-type')).toBe('image/svg+xml')
-    expect(answer.headers.get('cache-control')).toContain('immutable')
+    expect(answer.headers.get('cache-control')).toMatch(/^public/)
     expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
     const policy = answer.headers.get('content-security-policy') ?? ''
     expect(policy).toContain("default-src 'none'")

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { KEPT_FOR, sweepLeaving } from '../src/sync-server-accounts/src/account'
 import { codeAt } from '../src/sync-server-accounts/src/second'
-import { type Answer, call, file, joined, mail, signIn, type TestEnv, testEnv } from './harness'
+import { type Answer, call, file, joined, mail, signIn, stored, type TestEnv, testEnv } from './harness'
 
 interface LeavingView {
   resendIn?: number
@@ -578,8 +578,8 @@ describe('what is left', () => {
       })
     }
     expect((await leave()).status).toBe(200)
-    expect((await call(env, `/i/${both}.png`)).status).toBe(200)
-    expect((await call(env, `/i/${alone}.png`)).status).toBe(404)
+    expect(await stored(env, both)).toBe(200)
+    expect(await stored(env, alone)).toBe(404)
     expect(env.keys()).toContain(`blobs/${both}`)
     expect(env.keys()).not.toContain(`blobs/${alone}`)
   })
@@ -603,11 +603,11 @@ describe('what is left', () => {
       body: { path: 'with a picture.md', content: `![](https://orden.so/i/${pasted}.png)` },
     })
     expect((await leave()).status).toBe(200)
-    expect((await call(env, `/i/${pasted}.png`)).status).toBe(200)
+    expect(await stored(env, pasted)).toBe(200)
     expect(env.db.prepare('select user_id from blobs where hash = ?').all(pasted)).toEqual([
       { user_id: (await me(other)).json.user?.id },
     ])
-    expect((await call(env, `/i/${kept}.png`)).status).toBe(404)
+    expect(await stored(env, kept)).toBe(404)
   })
   test('a paper it hung on a page note in a space that stays is handed to that space’s owner', async () => {
     const other = await signIn(env, OTHER)
@@ -670,7 +670,7 @@ describe('what is left', () => {
     })
     expect(demoted.status).toBe(200)
     expect((await leave()).status).toBe(200)
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(200)
+    expect(await stored(env, picture.hash)).toBe(200)
     expect(env.db.prepare('select user_id from blobs where hash = ?').all(picture.hash)).toEqual([
       { user_id: (await me(other)).json.user?.id },
     ])
@@ -706,7 +706,7 @@ describe('what is left', () => {
           })
     expect(out.status).toBe(200)
     expect((await leave()).status).toBe(200)
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(200)
+    expect(await stored(env, picture.hash)).toBe(200)
     expect(env.db.prepare('select user_id from blobs where hash = ?').all(picture.hash)).toEqual([
       { user_id: (await me(other)).json.user?.id },
     ])
@@ -735,7 +735,7 @@ describe('what is left', () => {
     })
     expect((await leave()).status).toBe(200)
     expect((await leave(stranger)).status).toBe(200)
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(200)
+    expect(await stored(env, picture.hash)).toBe(200)
     expect(env.db.prepare('select user_id from blobs where hash = ?').all(picture.hash)).toEqual([
       { user_id: (await me(other)).json.user?.id },
     ])
@@ -770,7 +770,7 @@ describe('what is left', () => {
     await call(env, `/v1/spaces/${theirs}/share/me`, { method: 'DELETE', token })
     expect((await leave()).status).toBe(200)
     expect(env.db.prepare('select user_id from blobs where hash = ?').all(picture.hash)).toEqual([])
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(404)
+    expect(await stored(env, picture.hash)).toBe(404)
   })
   test('a paper it hung in a space it has since left is handed over too', async () => {
     const other = await signIn(env, OTHER)
@@ -947,7 +947,7 @@ describe('what is left', () => {
     })
     expect((await leave()).status).toBe(200)
     await call(env, `/v1/blobs/${picture.hash}`, { method: 'DELETE', token: stranger })
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(200)
+    expect(await stored(env, picture.hash)).toBe(200)
   })
   test.each([
     [
@@ -975,7 +975,7 @@ describe('what is left', () => {
     expect(made.status).toBe(201)
     await call(env, `/v1/spaces/${theirs}/share/me`, { method: 'DELETE', token })
     expect((await leave()).status).toBe(200)
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(200)
+    expect(await stored(env, picture.hash)).toBe(200)
   })
   test('a picture of its own is not handed to a big space it only reads', async () => {
     const other = await signIn(env, OTHER)
@@ -1010,7 +1010,7 @@ describe('what is left', () => {
     })
     expect((await leave()).status).toBe(200)
     expect(env.db.prepare('select user_id from blobs where hash = ?').all(picture.hash)).toEqual([])
-    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(404)
+    expect(await stored(env, picture.hash)).toBe(404)
   })
   test('a published note stops answering', async () => {
     const space = (await call<LeavingView>(env, '/v1/spaces', { token, body: { name: 'Site' } })).json.space?.id

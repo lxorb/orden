@@ -1,10 +1,10 @@
 import { door } from '@orden/markdown/door'
-import { deviceName, fetchInTime, isRecord, isString, parsed } from '../../platform/src/api'
+import { deviceName, fetchInTime, imageUrl, isRecord, isString, parsed } from '../../platform/src/api'
 
 export const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 const FACE_HASH = /^[a-f0-9]{64}$/
 export function faceUrl(hash: string | null | undefined): string | null {
-  return hash && FACE_HASH.test(hash) ? `${BASE}/i/${hash}.webp` : null
+  return hash && FACE_HASH.test(hash) ? imageUrl(`${BASE}/i/${hash}.webp`) : null
 }
 export class ApiError extends Error {
   constructor(

@@ -3,6 +3,7 @@ import { SIGN_IN, shownWords, type Env } from '../../../sync-server/src/api'
 import { challenge } from '../../../sync-server-chats/src/api'
 import { bearer } from './tokens'
 import { CHAT_TOOLS, callChatTool } from './chats'
+import { PICTURE_TOOLS, readPicture } from './pictures'
 import { callTaskTool, TASK_TOOLS } from './tasks'
 import { callTool, TOOLS } from './tools'
 
@@ -62,7 +63,7 @@ mcp.post('/', async (context) => {
       return reply({})
     case 'tools/list': {
       const closed = await closedGates(context.env, token.user_id)
-      const tools = [...TOOLS, ...TASK_TOOLS, ...CHAT_TOOLS].filter(
+      const tools = [...TOOLS, ...PICTURE_TOOLS, ...TASK_TOOLS, ...CHAT_TOOLS].filter(
         (tool) => !closed.some((gate) => gate.tools.has(tool.name)),
       )
       return reply({ tools })
@@ -74,6 +75,7 @@ mcp.post('/', async (context) => {
       const shut = (await closedGates(context.env, token.user_id)).find((gate) => gate.tools.has(name))
       if (shut) return reply({ content: [{ type: 'text', text: shut.off }], isError: true })
       try {
+        if (name === 'read_picture') return reply({ content: await readPicture(context.env, token, args) })
         const text = TASK_TOOLS.some((tool) => tool.name === name)
           ? await callTaskTool(context.env, token, name, args)
           : CHAT_TOOLS.some((tool) => tool.name === name)

@@ -4,6 +4,7 @@
   import FindBar from './FindBar.svelte'
   import { keyElsewhere, menu, scrollbar } from '../../ui-kit/src/api'
   import { modes } from '../../modes/src/api'
+  import { picturesDrawn } from '../../platform/src/api'
   import { placesIn, type Words } from '@orden/scan/search/find'
   import { inlineFiles } from './drawn'
   import { reachKey } from './reach'
@@ -101,6 +102,7 @@
       reach,
       links.locksSeen(),
       modes.hardBreaks,
+      picturesDrawn(),
     ]
     if (!reasons.length) return
     if (!drawn) {

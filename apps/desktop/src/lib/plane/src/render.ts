@@ -3,7 +3,7 @@ import { pageOfSubpath } from '@orden/markdown/canvas'
 import { embedKind, isTabFile, parseWikilink, sectionOf } from '@orden/markdown/links'
 import { BASE } from '../../accounts/src/api'
 import { accountAddress } from '../../workspace/src/api'
-import { isPicturePath, assetUrl, heldPicture, joinPath } from '../../platform/src/api'
+import { isPicturePath, assetUrl, heldPicture, imageUrl, joinPath, picturesDrawn } from '../../platform/src/api'
 import { enginesArrived } from './engines.svelte'
 import { links } from '../../link-index/src/api'
 import { pointer, withPictures } from '../../reading/src/api'
@@ -16,7 +16,7 @@ export function cardHtml(text: string, canvasPath: string | null, trusted: boole
     at = links.version
     cache.clear()
   }
-  const key = `${trusted ? 'own' : 'theirs'}\n${hardBreaks() ? 'br' : 'flow'}\n${enginesArrived()}\n${canvasPath ?? ''}\n${text}`
+  const key = `${trusted ? 'own' : 'theirs'}\n${hardBreaks() ? 'br' : 'flow'}\n${enginesArrived()}\n${String(picturesDrawn())}\n${canvasPath ?? ''}\n${text}`
   const held = cache.get(key)
   if (held !== undefined) return held
   const card = { text, path: canvasPath }
@@ -41,12 +41,13 @@ export function pageOfFile(node: { subpath?: string }): number {
 export function fileUrl(file: string, root: string | null): string {
   const held = heldPicture(file)
   if (held) return held
-  if (/^https?:\/\//i.test(file)) return file
+  if (/^https?:\/\//i.test(file)) return imageUrl(file)
   return root ? assetUrl(joinPath(root, file)) : file
 }
 export function keptByAccount(file: string, signedIn: boolean): string | null {
   if (!signedIn || !/^i\/[0-9a-f]{64}\.[a-z0-9]+$/i.test(file)) return null
-  return accountAddress(`${BASE}/${file}`)
+  const address = accountAddress(`${BASE}/${file}`)
+  return address ? imageUrl(address) : null
 }
 export type FileShown = 'picture' | 'sound' | 'film' | 'pdf' | 'file' | 'words'
 export function fileShown(file: string): FileShown {

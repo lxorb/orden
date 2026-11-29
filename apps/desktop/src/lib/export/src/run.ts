@@ -17,11 +17,12 @@ import {
   type Payload,
   printWithPictures,
   wholeSheet,
+  withKeptPictures,
   writtenPdf,
   zipOf,
 } from '../../files-out/src/api'
 import { DEFAULT_PAGE_SETUP } from '@orden/contracts'
-import { nameOf, invoke, isDesktop, isNative } from '../../platform/src/api'
+import { nameOf, invoke, isDesktop, isKeptPicture, isNative } from '../../platform/src/api'
 import { documentOf, picturesIn } from './document'
 import { type Exportable, EXPORT_FORMATS, EXPORT_VARIANTS, extensionFor, TEXTPACK } from '../../export-formats/src/api'
 import { toMarkdown } from './markdown'
@@ -173,7 +174,7 @@ async function payloadFor(id: OneFile, note: Note, options: RunOptions): Promise
         pieces: pageWith(await pageOf(note, options, []), await picturesFor(note, options, true)),
       }
     case 'html-bare':
-      return { text: await pageOf(note, { ...options, bare: true }), mime: 'text/html' }
+      return { text: await withKeptPictures(await pageOf(note, { ...options, bare: true })), mime: 'text/html' }
     case 'rtf': {
       const { toRtf } = await import('./rtf')
       const doc = documentOf(note.source, note.name)
@@ -220,6 +221,8 @@ function picturesWrittenIn(note: Note, options: RunOptions): Note {
   const source = options.picturesWritten?.(note.source) ?? note.source
   return source === note.source ? note : { ...note, source }
 }
+const keepsPictures = (note: Note): boolean =>
+  picturesIn(documentOf(note.source, note.name)).some((src) => isKeptPicture(src))
 export async function runExport(id: Exportable, given: Note, options: RunOptions = {}): Promise<string | null> {
   const note = await withKept(given)
   await loadFor(note.source)
@@ -227,7 +230,7 @@ export async function runExport(id: Exportable, given: Note, options: RunOptions
   if (id === 'jpg' || id === 'png') return exportPicture(id, note, options)
   const written = WRITES_PICTURES.has(id) ? picturesWrittenIn(note, options) : note
   if (id === 'textbundle') return exportBundle(written, options)
-  if (id === 'md-assets') return exportMarkdownWithPictures(written, options)
+  if (id === 'md-assets' || (id === 'md' && keepsPictures(written))) return exportMarkdownWithPictures(written, options)
   const payload = await payloadFor(id, written, options)
   return deliver(note.name, extensionFor(id), labelFor(id), payload)
 }

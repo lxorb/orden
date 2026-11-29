@@ -1,11 +1,12 @@
 import { drawing, viewHtml } from '../../../chat-kit/src/api'
+import { imageUrl, picturesDrawn } from '../../../platform/src/api'
 import { host } from './host'
 
 const MOST_KEPT = 2000
 const kept = new Map<string, string>()
 let keptAt = ''
 export function bodyHtml(body: string, from: string | null = null): string {
-  const at = `${String(host().linksVersion())} ${drawing.version}`
+  const at = `${String(host().linksVersion())} ${drawing.version} ${String(picturesDrawn())}`
   if (keptAt !== at) {
     kept.clear()
     keptAt = at
@@ -16,6 +17,7 @@ export function bodyHtml(body: string, from: string | null = null): string {
   const html = viewHtml(body, {
     escapeHtml: true,
     breaks: true,
+    resolvePicture: (src) => imageUrl(src),
     resolveLink: (link) => {
       if (!link.target) return null
       const found = host().linkTarget(from, link.target)

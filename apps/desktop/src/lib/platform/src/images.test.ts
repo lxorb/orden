@@ -1,5 +1,17 @@
-import { describe, expect, test } from 'vitest'
-import { heldPicture, holdPicture, imagePath, imageUrl, markPicture, onPicturesMoved, pictureNote } from './images'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import {
+  fetchPicturesWith,
+  heldPicture,
+  holdPicture,
+  imagePath,
+  imageUrl,
+  isKeptPicture,
+  markPicture,
+  onPicturesMoved,
+  pictureBytes,
+  pictureNote,
+  picturesDrawn,
+} from './images'
 
 const NOTE = '/Notes/Work/Plan.md'
 describe('where a picture a note points at lives', () => {
@@ -58,5 +70,63 @@ describe('a picture still on its way to the account', () => {
     stop()
     markPicture(hash, 'again')
     expect(told).toBe(2)
+  })
+})
+describe('a picture the account keeps, drawn for someone signed in', () => {
+  afterEach(() => {
+    fetchPicturesWith(null)
+    vi.unstubAllGlobals()
+  })
+  const settled = () => new Promise((done) => setTimeout(done, 0))
+  test('is fetched once with the sign-in, shown as nothing until it lands, then from the bytes', async () => {
+    const hash = '1a'.repeat(32)
+    const asked: string[] = []
+    fetchPicturesWith(async (one) => {
+      asked.push(one)
+      return new Blob([new Uint8Array([7])], { type: 'image/png' })
+    })
+    const before = picturesDrawn()
+    const pending = imageUrl(`https://orden.so/i/${hash}.png`, NOTE)
+    expect(pending.startsWith('data:image/gif')).toBe(true)
+    expect(imageUrl(`https://orden.so/i/${hash}.png`, NOTE)).toBe(pending)
+    await settled()
+    expect(asked).toEqual([hash])
+    expect(picturesDrawn()).toBeGreaterThan(before)
+    expect(imageUrl(`https://www.nibeditor.com/i/${hash}`, NOTE).startsWith('blob:')).toBe(true)
+  })
+  test('one the account refuses falls back to its address and is not asked for again at once', async () => {
+    const hash = '2b'.repeat(32)
+    let asked = 0
+    fetchPicturesWith(async () => {
+      asked++
+      return null
+    })
+    imageUrl(`https://orden.so/i/${hash}.png`, NOTE)
+    await settled()
+    expect(imageUrl(`https://orden.so/i/${hash}.png`, NOTE)).toBe(`https://orden.so/i/${hash}.png`)
+    await settled()
+    expect(asked).toBe(1)
+  })
+  test('is left to the browser while nobody is signed in', () => {
+    const hash = '3c'.repeat(32)
+    fetchPicturesWith(
+      async () => new Blob([]),
+      () => false,
+    )
+    expect(imageUrl(`https://orden.so/i/${hash}.png`, NOTE)).toBe(`https://orden.so/i/${hash}.png`)
+  })
+  test('hands its bytes to an export through the sign-in, not a bare fetch', async () => {
+    const hash = '4d'.repeat(32)
+    const bare = vi.fn(() => Promise.resolve(new Response('public', { status: 404 })))
+    vi.stubGlobal('fetch', bare)
+    fetchPicturesWith(async () => new Blob([new Uint8Array([1, 2])], { type: 'image/webp' }))
+    const bytes = await pictureBytes(`https://orden.so/i/${hash}.webp`)
+    expect(bytes?.type).toBe('image/webp')
+    expect(bytes?.size).toBe(2)
+    expect(bare).not.toHaveBeenCalled()
+  })
+  test('is told apart from pictures elsewhere on the web', () => {
+    expect(isKeptPicture(`https://orden.so/i/${'5e'.repeat(32)}.png`)).toBe(true)
+    expect(isKeptPicture(`https://example.com/i/${'5e'.repeat(32)}.png`)).toBe(false)
   })
 })

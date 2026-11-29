@@ -37,6 +37,6 @@ describe('a picture copied from its menu', () => {
   test('and says so when the picture could not be read', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 404 })))
     clipboard()
-    await expect(copyPicture('asset://space/gone.png')).rejects.toThrow('404')
+    await expect(copyPicture('asset://space/gone.png')).rejects.toThrow('could not be read')
   })
 })

@@ -24,6 +24,8 @@ import {
   letGo,
   reachedSpace,
   readSpaceFiles,
+  seesPicture,
+  shownInPublic,
   spellsADiagramName,
   stillThere,
   WRONG_BYTES,
@@ -40,7 +42,6 @@ const LIMITS: Record<string, number> = {
   'text/javascript': 512 * 1024,
   'image/svg+xml': 512 * 1024,
 }
-const DOCUMENTS = new Set(['application/pdf'])
 const HASH = /^[a-f0-9]{64}$/
 const STILL_READING = 'that file may still be in a note - try again tomorrow'
 function typeOf(header: string): string {
@@ -127,12 +128,15 @@ async function declaredType(env: Env, hash: string): Promise<string> {
     .first<{ type: string }>()
   return row?.type ?? BYTES
 }
-export const publicBlobs = new Hono<{ Bindings: Env }>()
-const DRESSING = new Set(['text/css', 'text/javascript'])
-async function dressesThisSite(env: Env, _host: string, hash: string): Promise<boolean> {
-  return publishedAnywhere(env, hash)
+async function keptType(env: Env, hash: string): Promise<string> {
+  const row = await env.DB.prepare('select type from blobs where hash = ? order by type = ? limit 1')
+    .bind(hash, BYTES)
+    .first<{ type: string }>()
+  return row?.type ?? BYTES
 }
-async function publishedAnywhere(env: Env, hash: string, _request?: Request): Promise<boolean> {
+export const publicBlobs = new Hono<{ Bindings: Env; Variables: Partial<Variables> }>()
+const DRESSING = new Set(['text/css', 'text/javascript'])
+async function publishedAnywhere(env: Env, hash: string): Promise<boolean> {
   const { results } = await env.DB.prepare(
     `select * from spaces s
       where s.deleted = 0 and s.files like ?1
@@ -150,22 +154,23 @@ async function publishedAnywhere(env: Env, hash: string, _request?: Request): Pr
 publicBlobs.get('/:name', async (context) => {
   const hash = context.req.param('name').split('.')[0]?.toLowerCase() ?? ''
   if (!HASH.test(hash)) return context.notFound()
+  const said = await keptType(context.env, hash)
+  const who = context.get('who')
+  const dressing = DRESSING.has(said)
+  const open = !dressing && (await shownInPublic(context.env, hash, said))
+  const seen = open || (!dressing && !!who && (await seesPicture(context.env, who, hash)))
+  const published = !seen && (await publishedAnywhere(context.env, hash))
+  if (!seen && !published) return context.notFound()
   const object = await context.env.NOTES.get(blobKey(hash))
   if (!object) return context.notFound()
   const stored = object.httpMetadata?.contentType ?? BYTES
   const type = stored === BYTES ? await declaredType(context.env, hash) : stored
-  if (type === BYTES) return context.notFound()
-  if (DOCUMENTS.has(type) && !(await publishedAnywhere(context.env, hash, context.req.raw))) {
-    return context.notFound()
-  }
-  if (DRESSING.has(type)) {
-    const host = new URL(context.req.url).host
-    if (!(await dressesThisSite(context.env, host, hash))) return context.notFound()
-  }
+  if (type === BYTES || (DRESSING.has(type) && !published)) return context.notFound()
   return new Response(object.body, {
     headers: {
       'content-type': type,
-      'cache-control': DOCUMENTS.has(type) ? 'private, no-cache' : 'public, max-age=31536000, immutable',
+      'cache-control': open || published ? 'public, max-age=300' : 'private, max-age=86400',
+      vary: 'authorization',
       etag: `"${hash}"`,
       'x-content-type-options': 'nosniff',
       ...(type === 'image/svg+xml' ? { 'content-security-policy': SVG_POLICY } : {}),

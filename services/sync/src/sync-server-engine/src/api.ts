@@ -19,6 +19,7 @@ export {
   writeWords,
 } from './notes'
 export { pad } from './pad'
+export { seesPicture, shownInPublic } from './seen'
 export { presentOwnProfile } from './people/profile'
 export { ownProfile, people } from './people/routes'
 export { rooms, roomsSignedOut } from './rooms'

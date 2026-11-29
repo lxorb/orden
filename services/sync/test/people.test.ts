@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/sync-server/src/crypto'
 import { presenceOf } from '../src/sync-server-engine/src/people/presence'
 import { profileChanges, statusIn } from '../src/sync-server-engine/src/people/profile'
-import { call, joined, mail, signIn, type TestEnv, testEnv } from './harness'
+import { call, joined, mail, signIn, stored, type TestEnv, testEnv } from './harness'
 import { connect, hangUp, hub, send } from './hub-fakes'
 import { invited } from './sync2'
 
@@ -236,7 +236,7 @@ describe('the routes', () => {
       body: { path: 'me.md', content: `![](https://orden.so/i/${small}.webp)` },
     })
     await call(env, '/v2/me/avatar', { method: 'DELETE', token: owner })
-    expect((await call(env, `/i/${small}.webp`)).status).toBe(200)
+    expect(await stored(env, small)).toBe(200)
     expect(env.db.prepare('select count(*) as n from blobs where hash = ?').get(small)).toEqual({
       n: 1,
     })

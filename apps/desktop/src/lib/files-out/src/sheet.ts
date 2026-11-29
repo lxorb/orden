@@ -1,6 +1,6 @@
 import { mapSources, sourcesOf } from '@orden/markdown/sources'
 import { busy } from '../../ui-kit/src/api'
-import { assetPath, invoke, isNative, mimeOfPath, pageBytes, toBase64 } from '../../platform/src/api'
+import { assetPath, invoke, isNative, mimeOfPath, pageBytes, pictureBytes, toBase64 } from '../../platform/src/api'
 import { type PaperInches, printInFrame, printsInFrame } from './frame'
 
 interface Placed {
@@ -25,7 +25,8 @@ export const SHEET_POLICY = contentPolicy(' asset: http://asset.localhost')
 export function localSources(html: string): string[] {
   return sourcesOf(html, (src) => assetPath(src) !== null || !/^(data:|https?:|\/\/)/i.test(src))
 }
-export async function inlineImages(html: string, resolve: (src: string) => string): Promise<string> {
+export async function inlineImages(given: string, resolve: (src: string) => string): Promise<string> {
+  const html = await withKeptPictures(given)
   const sources = localSources(html)
   if (!sources.length) return html
   return swapSources(html, await assetsOf(sources, resolve))
@@ -89,6 +90,24 @@ const swapped = (html: string, links: ReadonlyMap<string, string>): string =>
     const link = links.get(src)
     return link === undefined ? whole : `${before}${link}${after}`
   })
+const KEPT = /(?:^|\/)i\/[\da-f]{64}(?:\.\w+)?$/i
+const kept = (src: string): boolean => src.startsWith('blob:') || KEPT.test(src.replace(/[?#].*$/, ''))
+async function dataOf(bytes: Blob): Promise<string> {
+  return `data:${bytes.type || 'image/png'};base64,${toBase64(new Uint8Array(await bytes.arrayBuffer()))}`
+}
+export async function withKeptPictures(html: string): Promise<string> {
+  const found = new Set<string>()
+  for (const match of html.matchAll(PLACED)) if (match[2] && kept(match[2])) found.add(match[2])
+  if (!found.size) return html
+  const data = new Map<string, string>()
+  await Promise.all(
+    [...found].map(async (src) => {
+      const bytes = await pictureBytes(src)
+      if (bytes) data.set(src, await dataOf(bytes))
+    }),
+  )
+  return swapped(html, data)
+}
 async function pictureOf(path: string, mime: string): Promise<Blob | null> {
   if (isNative) {
     const bytes = await invoke<ArrayBuffer>('read_file', { path }).catch(() => null)
@@ -115,16 +134,21 @@ async function inlined(sources: readonly string[], resolve: (src: string) => str
   const found = await assetsOf(sources, resolve)
   return new Map([...found].map(([src, data]) => [src, new Blob([data])]))
 }
-export async function wholeSheet(html: string, resolve: ((src: string) => string) | undefined): Promise<string | Blob> {
+export async function wholeSheet(
+  given: string,
+  resolve: ((src: string) => string) | undefined,
+): Promise<string | Blob> {
+  const html = await withKeptPictures(given)
   const sources = resolve ? localOf(html) : []
   if (!resolve || !sources.length) return html
   return new Blob(placed(html, await inlined(sources, resolve)), { type: 'text/html' })
 }
 export async function printWithPictures(
-  html: string,
+  given: string,
   resolve: ((src: string) => string) | undefined,
   page?: PaperInches,
 ): Promise<void> {
+  const html = await withKeptPictures(given)
   const sources = resolve ? localOf(html) : []
   if (!resolve || !sources.length) {
     await printInFrame(html, page)
