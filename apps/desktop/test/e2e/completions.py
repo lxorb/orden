@@ -151,7 +151,6 @@ def name_of(path: str) -> str:
     return path.replace("\\", "/").split("/")[-1].removesuffix(".md")
 def headings_of(names: list[str]) -> list[tuple[str, str]]:
     return [
-        (names[0], "Today"),
         (names[0], "The plan for Monday"),
         (names[1], "Later"),
     ]

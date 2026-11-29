@@ -38,7 +38,7 @@ BANNER = """
   const host = document.querySelector('#write')
   const cover = host?.querySelector('.orden-cover')
   const picture = cover?.querySelector('img')
-  const heading = host?.querySelector('h1, .cm-line')
+  const heading = host?.querySelector('h1, p, .cm-line')
   return {
     there: !!cover,
     handle: !!cover?.querySelector('.orden-cover-drag'),

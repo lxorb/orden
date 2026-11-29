@@ -16,7 +16,7 @@ async (names) => {
   for (const one of [...ws.tabs]) ws.close(one.id)
 
   for (const name of names) {
-    const path = await ws.noteFrom(`# ${name}\\n\\nWords about ${name}.\\n`, root)
+    const path = await ws.noteFrom(`# ${name}\\n\\nWords about ${name}.\\n\\n## More on ${name}\\n`, root)
     await ws.open(path)
     ws.keep(ws.activeTabId)
   }

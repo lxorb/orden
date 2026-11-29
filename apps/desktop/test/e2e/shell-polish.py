@@ -36,7 +36,7 @@ async () => {
 
   if (ws.panel !== 'tree') ws.showPanel('tree')
 
-  await ws.noteFrom('# Deep work\\n\\nthe first line\\n', root)
+  await ws.noteFrom('# Deep work\\n\\nthe first line\\n\\n## Later on\\n', root)
   await ws.noteFrom('---\\nicon: notebook-pen\\n---\\n\\n# With Nina\\n\\nours\\n', root)
   await ws.openEntry(at('Deep work.md'))
 
