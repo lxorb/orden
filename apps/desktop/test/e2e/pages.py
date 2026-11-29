@@ -197,9 +197,9 @@ def check_opens(page: Page, label: str) -> None:
         fail(f"[{label}] the first page starts at y={one['y']} rather than the origin")
     scale = page.evaluate("() => window.ordenApp.pages.current.store.camera.scale")
     box = surface(page)
-    wanted = (box["width"] - 56) / 794
+    wanted = min((box["width"] - 56) / 794, 1.15, (box["height"] - 56) / (0.6 * 1123))
     if abs(scale - wanted) > 0.02:
-        fail(f"[{label}] the view opened at {scale:.3f} rather than fitted ({wanted:.3f})")
+        fail(f"[{label}] the view opened at {scale:.3f} rather than at reading size ({wanted:.3f})")
     if page.locator(".pages:visible .sheet").count() != 1:
         fail(f"[{label}] one page, {page.locator('.pages:visible .sheet').count()} sheets drawn")
     shot(page, f"{label}-one-page")
@@ -222,6 +222,11 @@ def check_refits(page: Page, label: str) -> None:
         )
     shot(page, f"{label}-refitted")
     store_call(page, "s.zoomBy(2)")
+    wait_for(
+        page,
+        "(() => { const s = window.ordenApp.pages.current.store; return Math.abs(s.zoomGoal() - s.camera.scale) < 1e-9 })()",
+        f"[{label}] the zoom to glide to its goal",
+    )
     theirs = page.evaluate("() => window.ordenApp.pages.current.store.camera.scale")
     page.evaluate("() => { window.ordenApp.workspace.panel = null }")
     page.wait_for_timeout(800)
@@ -229,16 +234,19 @@ def check_refits(page: Page, label: str) -> None:
     if abs(still - theirs) > 0.001:
         fail(f"[{label}] a zoom the reader chose was taken away by a resize ({theirs} -> {still})")
     store_call(page, "s.fitAgain()")
-    page.evaluate("() => { window.ordenApp.workspace.panel = 'outline' }")
-    page.wait_for_timeout(800)
-    after = page.evaluate(
+    fitted = page.evaluate(
         """() => {
           const s = window.ordenApp.pages.current.store
           return { scale: s.camera.scale, width: s.pane.width, widest: s.widest }
         }"""
     )
-    if after["widest"] * after["scale"] > after["width"]:
-        fail(f"[{label}] Fit did not hand the fitting back")
+    if abs(fitted["widest"] * fitted["scale"] - (fitted["width"] - 56)) > 2:
+        fail(f"[{label}] Fit width did not fit the page across the pane: {fitted}")
+    page.evaluate("() => { window.ordenApp.workspace.panel = 'outline' }")
+    page.wait_for_timeout(800)
+    after = page.evaluate("() => window.ordenApp.pages.current.store.camera.scale")
+    if abs(after - fitted["scale"]) > 0.001:
+        fail(f"[{label}] Fit width, a chosen zoom, was taken away by a resize ({fitted['scale']} -> {after})")
     page.evaluate("() => { window.ordenApp.workspace.panel = null }")
     page.wait_for_timeout(500)
 def check_pen(page: Page, cdp, label: str) -> None:
