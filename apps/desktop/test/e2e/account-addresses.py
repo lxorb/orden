@@ -26,7 +26,7 @@ def sign_in(page: Page, worker: harness.Worker) -> None:
         pass
 def confirmed(page: Page, worker: harness.Worker, button: str, address: str, name: str) -> None:
     page.get_by_role("button", name=button, exact=True).click()
-    page.locator(f'input[aria-label="{name}"]').fill(address)
+    page.get_by_label(name, exact=True).fill(address)
     already = len(worker.written())
     page.get_by_role("button", name="Send code").click()
     mailed = worker.waits_for_mail(
@@ -45,17 +45,19 @@ def drive(browser: Browser) -> None:
     page.evaluate("() => window.ordenApp.settings.show('account')")
     page.get_by_text("Second email").first.wait_for(timeout=10_000)
     shot(page, "account")
-    confirmed(page, worker, "Add a second email", WORK, "Second email")
+    confirmed(page, worker, "Edit second email", WORK, "Second email")
     DRIVE.wait_for(
         page, f"() => document.body.textContent.includes({WORK!r})", "the second address shown"
     )
+    page.get_by_role("button", name="Edit second email", exact=True).click()
     page.get_by_role("button", name="Make primary").wait_for(timeout=10_000)
     shot(page, "second-added")
+    page.get_by_role("button", name="Cancel", exact=True).click()
     rows = worker.query(f"select email from user_addresses where email = '{WORK}'")
     if len(rows) != 1:
         wrong(f"the Worker does not keep the second address: {rows}")
     already = len(worker.written())
-    confirmed(page, worker, "Change email", NEW, "New email")
+    confirmed(page, worker, "Edit email", NEW, "New email")
     DRIVE.wait_for(
         page,
         f"() => window.ordenApp.account.user?.email === {NEW!r}",
