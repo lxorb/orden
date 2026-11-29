@@ -114,7 +114,7 @@ async function notesCopied(entry: Entry, path: string) {
     const text = await invoke<string | null>('read_note', { path: at }).catch(() => null)
     if (text === null) continue
     const kept = (numbered ? withoutIds(at, text) : null) ?? text
-    const words = links.rebased(kept, note.path, at, entry.is_dir ? entry.path : undefined) ?? kept
+    const words = (await links.rebased(kept, note.path, at, entry.is_dir ? entry.path : undefined)) ?? kept
     if (words === text || protection.locked(at)) continue
     await writeInTurn(at, words).catch(() => undefined)
   }

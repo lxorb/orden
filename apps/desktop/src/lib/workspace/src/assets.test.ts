@@ -55,7 +55,7 @@ describe('a picture stored beside a note', () => {
       '/s/Work/Plan.md',
     )
     expect(src).toMatch(/^assets\/[0-9a-f]{16}\.png$/)
-    expect(links.rebased(`![](${src ?? ''})\n`, '/s/Work/Plan.md', '/s/Plan.md')).toBe(`![](Work/${src ?? ''})\n`)
+    expect(await links.rebased(`![](${src ?? ''})\n`, '/s/Work/Plan.md', '/s/Plan.md')).toBe(`![](Work/${src ?? ''})\n`)
   })
 })
 describe('a file pasted or dropped into a note', () => {

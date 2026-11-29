@@ -51,7 +51,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const words = (path: string) => ws.documentAt(path)?.text ?? invoke<string>('read_note', { path }).catch(() => null)
   const [fromContent, intoContent] = await Promise.all([words(from), words(into)])
   if (fromContent === null || intoContent === null) return
-  const joined = merged(intoContent, links.rebased(fromContent, from, into) ?? fromContent)
+  const joined = merged(intoContent, (await links.rebased(fromContent, from, into)) ?? fromContent)
   await invoke('snapshot_note', { path: into, content: intoContent }).catch(() => undefined)
   await writeFile(into, joined)
   keptLike(ws, from, into)

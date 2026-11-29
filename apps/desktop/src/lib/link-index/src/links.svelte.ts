@@ -29,7 +29,6 @@ import {
   withoutCode,
 } from '@orden/markdown/links'
 import { buildGraph, type NoteGraph } from '../../graph/src/api'
-import { retargetLinks } from './link-rewrite'
 import {
   shownName,
   folderOf,
@@ -94,6 +93,12 @@ interface Held {
 export const hearing = new Set<(path: string, content: string, arrived: boolean) => void>()
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, never rendered
 const indexing = new Set<(root: string, scans: readonly ScannedNote[]) => void>()
+export interface Rebasing {
+  was: string
+  now: string
+  kept: string | null
+  read: (source: string, link: { kind: LinkKind; target: string }) => string | null
+}
 export interface Retargeting {
   moved?: boolean
   only?: readonly string[]
@@ -809,20 +814,14 @@ class Links {
     return map
   })
   private readonly notesByPath = $derived.by(() => new Map(this.notes.map((one) => [one.path, one])))
-  rebased(text: string, from: string, to: string, along?: string): string | null {
+  async rebased(text: string, from: string, to: string, along?: string): Promise<string | null> {
     const was = this.otherHolding(from) === null ? this.relative(from) : null
     const now = this.otherHolding(to) === null ? this.relative(to) : null
     if (!was || !now || folderOf(was) === folderOf(now)) return null
     const kept = along === undefined ? null : this.relative(along)
     const read = (source: string, link: { kind: LinkKind; target: string }) =>
       this.resolveFrom(source, link, false) ?? fileNamed(this.files, source, link)
-    return retargetLinks(text, now, (link) => {
-      const there = read(was, link)
-      if (there === null || (kept !== null && (there === kept || there.startsWith(`${kept}/`)))) return null
-      if (link.kind === 'markdown') return stillReaches(now, link, there, false) ? null : there
-      const reaches = (written: string) => read(now, { kind: link.kind, target: written }) === there
-      return reaches(link.target) ? null : { path: there, reaches }
-    })
+    return (await import('./rebased')).rebased(text, { was, now, kept, read })
   }
   async leaving(text: string, from: string, to: string, along?: string) {
     return (await import('./leaving')).leaving(this, text, from, to, along)
