@@ -60,7 +60,7 @@ describe('what is owed to the account', () => {
   })
   test('counts every change, so a reader can tell one came in while it waited', () => {
     const before = owed.sends
-    owed.send({ silent: true })
+    owed.send({ quietMarks: true })
     expect(owed.sends).toBe(before + 1)
   })
 })

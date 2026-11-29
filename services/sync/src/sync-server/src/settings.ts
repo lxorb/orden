@@ -65,7 +65,6 @@ const KNOWN: Record<string, Check> = {
   chatPreviews: switched('chatPreviews'),
   chatSound: switched('chatSound'),
   quietMarks: switched('quietMarks'),
-  silent: switched('silent'),
   developer: switched('developer'),
   look: lookWrong,
   opencode: openCodeConfig,
@@ -86,6 +85,7 @@ const RETIRED: ReadonlySet<string> = new Set([
   'glassesModel',
   'glassesEffort',
   'ligatures',
+  'silent',
 ])
 const SECRET_KEYS = new Set(['apiKey', 'headers', 'key', 'token', 'password'])
 function holdsSecret(value: unknown): boolean {

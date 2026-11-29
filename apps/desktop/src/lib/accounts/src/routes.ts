@@ -252,7 +252,6 @@ export interface AccountSettings {
   linkFormat?: string
   properties?: string
   quietMarks?: boolean
-  silent?: boolean
   developer?: boolean
   opencode?: Readonly<Record<string, unknown>>
 }

@@ -142,21 +142,6 @@ export function generalPane(): Pane {
     label: 'General',
     groups: [
       {
-        title: '',
-        fields: [
-          {
-            kind: 'switch',
-            key: 'general.silentMode',
-            label: 'Silent mode',
-            hint: 'Hides the tips Orden shows while you get to know it.',
-            words: ['tips', 'hints', 'quiet', 'clean', 'onboarding'],
-            initial: DEFAULTS.silent,
-            get: () => modes.silent,
-            set: () => modes.toggleSilent(),
-          },
-        ],
-      },
-      {
         title: 'Version history',
         fields: [
           {
