@@ -119,12 +119,14 @@ def drive(browser: Browser) -> None:
     page.go_back()
     column(page, "list", "Back from a login")
     fits(page, "list of one")
+    depth = "() => history.state?.ordenDepth ?? 0"
+    at_list = page.evaluate(depth)
     page.locator(".pass [data-item]").first.click()
     column(page, "item", "a login tapped")
     page.locator(".pass main").get_by_role("button", name="Back", exact=True).click()
     column(page, "list", "the login's own Back")
     page.wait_for_timeout(400)
-    if page.evaluate("() => history.state?.ordenDepth ?? 0"):
+    if page.evaluate(depth) != at_list:
         wrong("the login's own Back left a step behind for the phone's Back")
     page.locator(".pass .column.list").get_by_role("button", name="Back", exact=True).click()
     column(page, "side", "the list's own Back")

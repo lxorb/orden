@@ -57,26 +57,34 @@ WEAR_A_FACE = """async () => {
     body: JSON.stringify({ s, l }),
   })
   if (!worn.ok) throw new Error('the face was refused: ' + worn.status)
-  return s
+  return [s, l]
+}"""
+FACE_IN = """async ([selector, hashes]) => {
+  for (const img of document.querySelectorAll(selector)) {
+    if (!img.src.startsWith('blob:') || !img.complete || !img.naturalWidth) continue
+    const bytes = await (await fetch(img.src)).arrayBuffer()
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    if (hashes.includes([...digest].map((one) => one.toString(16).padStart(2, '0')).join(''))) return true
+  }
+  return false
 }"""
 BROKEN = (
     "[...document.querySelectorAll('img')].filter("
     "(img) => img.complete && img.naturalWidth === 0 && img.getClientRects().length > 0"
     ").map((img) => img.getAttribute('src'))"
 )
-def wore_a_face(page: Page) -> str:
-    small = page.evaluate(WEAR_A_FACE)
+def wore_a_face(page: Page) -> list[str]:
+    faces = page.evaluate(WEAR_A_FACE)
     page.reload(wait_until="domcontentloaded")
-    say(f"the reader wears a face, {small[:12]}…")
-    return small
-def face_in_corner(page: Page, small: str) -> None:
-    wait_for(
-        page,
-        f"[...document.querySelectorAll('{CORNER} img')].some("
-        "(img) => img.src.startsWith('blob:') && img.complete && img.naturalWidth > 0)"
-        f" && performance.getEntriesByType('resource').some((one) => one.name.includes('/i/{small}'))",
-        "the reader's face in the corner",
-    )
+    say(f"the reader wears a face, {faces[0][:12]}…")
+    return faces
+def face_in_corner(page: Page, faces: list[str]) -> None:
+    until = time.monotonic() + PATIENCE
+    while not page.evaluate(FACE_IN, [f"{CORNER} img", faces]):
+        if time.monotonic() > until:
+            shot(page, "gave-up")
+            raise SystemExit("gave up waiting for the reader's face in the corner")
+        page.wait_for_timeout(200)
     broken = page.evaluate(f"() => {BROKEN}")
     if broken:
         wrong(f"Pass shows a broken picture: {broken}")
@@ -344,10 +352,10 @@ def main() -> int:
         page.goto(worker.origin, wait_until="domcontentloaded")
         named_as_pass(page)
         signed_in(page, worker)
-        small = wore_a_face(page)
+        faces = wore_a_face(page)
         set_up(page)
         corner(page)
-        face_in_corner(page, small)
+        face_in_corner(page, faces)
         made_login(page)
         locked_and_opened(page)
         came_back(page)

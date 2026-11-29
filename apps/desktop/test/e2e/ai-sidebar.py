@@ -562,7 +562,7 @@ def shape(browser: Browser, scheme: str) -> None:
     if page.locator(".ask .controls .mode").text_content().strip() != "Plan":
         wrong("a mode picked from its menu is not the one it says")
     page.locator(".ask .controls .mode").click()
-    menu_row(page, "Auto").click()
+    menu_row(page, "Approve").click()
     Model.thoughts = []
     Model.words = ["Large ", "answers."]
     page.locator('.ask .answer.last .acts button[aria-label="Ask again"]').click()

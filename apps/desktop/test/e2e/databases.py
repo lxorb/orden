@@ -189,14 +189,14 @@ def the_builders(page: Page) -> None:
     shot(page, "08-rollup-picker")
     page.keyboard.press("Escape")
     more_row(page, "Lock view")
-    wait_for(page, "document.querySelector('.view-tab .lock')", "the padlock of a locked view")
+    wait_for(page, "document.querySelector('.view-tab button.lock')", "the padlock of a locked view")
     page.locator(".view-tab .heads .head:has-text('status') .name").first.click()
-    wait_for(page, "document.querySelector('.view-tab .lock.shake')", "the padlock answering a change")
+    wait_for(page, "document.querySelector('.view-tab button.lock.shake')", "the padlock answering a change")
     if page.evaluate("!!document.querySelector('.view-tab .head .arrow')"):
         wrong("a locked view was sorted")
     shot(page, "09-locked")
-    page.locator(".view-tab .lock").click()
-    wait_for(page, "!document.querySelector('.view-tab .lock')", "the view unlocked")
+    page.locator(".view-tab button.lock").click()
+    wait_for(page, "!document.querySelector('.view-tab button.lock')", "the view unlocked")
 IN_SIGHT = """() => {
   const pop = document.querySelector('.pop[role=dialog]')
   if (!pop) return null

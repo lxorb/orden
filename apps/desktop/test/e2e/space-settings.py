@@ -194,11 +194,11 @@ def owner_side(browser: Browser, token: str, space_id: str, sent: list[tuple[str
             wrong(f"[owner] the role of {one} cannot be changed: {row(seen, one)!r}")
     for one in (WRITER, READER):
         got = choices(page, one)
-        if not {"View", "Write", "Admin", "Remove"} <= set(got):
+        if not {"Can view", "Can edit", "Admin", "Remove"} <= set(got):
             wrong(f"[owner] {one} may be made only {got}")
     got = choices(page, GUEST)
-    if "Admin" in got or not {"View", "Write", "Remove"} <= set(got):
-        wrong(f"[owner] the guest may be made {got}, which should be View, Write and Remove only")
+    if "Admin" in got or not {"Can view", "Can edit", "Remove"} <= set(got):
+        wrong(f"[owner] the guest may be made {got}, which should be Can view, Can edit and Remove only")
     if row(seen, ADMIN)["role"] != "Admin":
         wrong(f"[owner] {ADMIN} shows as {row(seen, ADMIN)['role']!r}, not Admin")
     say("the owner sees the space by name, General then Members, and every role open")

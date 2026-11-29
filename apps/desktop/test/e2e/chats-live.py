@@ -335,7 +335,7 @@ def main() -> int:
         took = came(
             owner,
             "() => [...document.querySelectorAll('.chat-tab .main .message .replies .count')]"
-            ".some((one) => one.textContent.trim() === '1')",
+            ".some((one) => one.textContent.trim() === '1 reply')",
             "[Emil] the reply's count",
         )
         if took is not None:
@@ -356,7 +356,7 @@ def main() -> int:
             say(f"Emil saw {picked} after {took:.2f}s")
         owner.click(".chat-tab .main .composer .cm-content")
         owner.keyboard.press("ArrowUp")
-        wait(owner, "() => !!document.querySelector('.chat-tab .main .composer .box.editing')", "[Emil] the edit")
+        wait(owner, "() => !!document.querySelector('.chat-tab .main .message.editing')", "[Emil] the edit")
         owner.keyboard.press("Control+a")
         owner.keyboard.type("Hello team, the second draft is up", delay=8)
         owner.keyboard.press("Enter")
