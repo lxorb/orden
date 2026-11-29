@@ -30,7 +30,8 @@ const MOST = 200
 const SHOWN = 50
 const VERSIONS_READ = 1000
 export function byOf(who: Whoever | undefined): string | null {
-  return who?.kind === 'user' ? who.user.id : null
+  if (!who) return null
+  return who.kind === 'user' ? who.user.id : who.guest.id
 }
 function noted(env: Env, done: readonly Done[]): D1PreparedStatement[] {
   const at = now()
@@ -109,17 +110,20 @@ export function folded(events: readonly NoteEvent[]): NoteEvent[] {
 async function activityOf(env: Env, noteId: string, before: number, limit: number) {
   const [kept, versions, first] = await Promise.all([
     env.DB.prepare(
-      `select a.at, a.kind, a.by_user as user_id, u.name, u.avatar, a.detail
-         from note_activity a left join users u on u.id = a.by_user
+      `select a.at, a.kind, coalesce(u.id, g.id) as user_id, coalesce(u.name, g.name) as name, u.avatar, a.detail
+         from note_activity a left join users u on u.id = a.by_user left join guests g on g.id = a.by_user
         where a.note_id = ? and a.at < ? order by a.at desc limit ?`,
     )
       .bind(noteId, before, limit + 1)
       .all<Row>(),
     env.DB.prepare(
-      `select v.at, 'edited' as kind, u.id as user_id, u.name, u.avatar, null as detail
-         from note_versions v
-         left join users u on u.id = ${versionPerson('v')}
-        where v.note_id = ? and v.at < ? order by v.at desc limit ?`,
+      `select v.at, 'edited' as kind, coalesce(u.id, g.id) as user_id, coalesce(u.name, g.name) as name, u.avatar,
+              null as detail
+         from (select v.at, ${versionPerson('v')} as person from note_versions v
+                where v.note_id = ? and v.at < ? order by v.at desc limit ?) v
+         left join users u on u.id = v.person
+         left join guests g on g.id = v.person
+        order by v.at desc`,
     )
       .bind(noteId, before, VERSIONS_READ)
       .all<Row>(),

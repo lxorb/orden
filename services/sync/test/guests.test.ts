@@ -167,6 +167,30 @@ describe('a link anybody may follow', () => {
     })
     expect(wrote.status).toBe(200)
   })
+  test('names that guest as whoever made the change, in versions and in activity, old rows too', async () => {
+    const { json } = await follow(await shareLink('write', 'open'))
+    env.db.exec('update note_versions set at = at - 600000')
+    await call(env, `/v1/notes/${note}`, { method: 'PUT', token: json.token, body: { content: 'from a guest' } })
+    await call(env, `/v1/notes/${note}`, {
+      method: 'PUT',
+      token: json.token,
+      body: { path: 'renamed.md', content: 'from a guest' },
+    })
+    env.db
+      .prepare("insert into note_versions (note_id, at, hash, size, by, device) values (?, 1, 'old', 1, 'iPad', ?)")
+      .run(note, `guest:${json.guest.id}`)
+    const name = json.guest.name
+    const versions = await call<{ versions: { by: string }[] }>(env, `/v1/notes/${note}/versions`, { token: owner })
+    expect(versions.json.versions.map((one) => one.by)).toEqual([name, 'Emil', name])
+    const told = await call<{ events: { kind: string; by: { id: string; name: string } | null }[] }>(
+      env,
+      `/v1/notes/${note}/activity`,
+      { token: owner },
+    )
+    expect(told.json.events.find((one) => one.kind === 'edited')?.by).toMatchObject({ id: json.guest.id, name })
+    expect(told.json.events.find((one) => one.kind === 'renamed')?.by).toMatchObject({ id: json.guest.id, name })
+    expect(told.json.events.at(-1)?.by).toMatchObject({ id: json.guest.id, name })
+  })
   test('refuses the keystroke when the link says read', async () => {
     const { json } = await follow(await shareLink('read', 'open'))
     expect((await call(env, `/v1/notes/${note}`, { token: json.token })).status).toBe(200)
