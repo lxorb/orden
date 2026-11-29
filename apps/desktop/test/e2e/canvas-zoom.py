@@ -9,6 +9,7 @@ DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
 ACTUAL = '.cluster:visible button.actual'
 SCALE = "() => window.ordenApp.workspace.active?.camera?.scale ?? null"
+PEN = 3
 def reading(page: Page) -> str | None:
     found = page.locator(ACTUAL)
     return found.first.inner_text().strip() if found.count() else None
@@ -73,13 +74,12 @@ def drive(browser: Browser) -> None:
     if not ink:
         wrong(f"[pen] no stroke was written: {json.dumps(written)[:200]}")
     else:
-        pen = 3
         drawn = ink[-1].get("size")
-        say(f"[pen] a pen of {pen} wrote a stroke {drawn} wide at 400%")
-        if not drawn or abs(drawn - round(pen / 4, 2)) > 0.011:
-            wrong(f"[pen] at 400% the stroke is {drawn} wide, not the pen's {pen} on the screen")
+        say(f"[pen] a pen of {PEN} wrote a stroke {drawn} wide at 400%")
+        if not drawn or abs(drawn - PEN) > 0.011:
+            wrong(f"[pen] at 400% the stroke is {drawn} wide, not the pen's {PEN} (#1739)")
         else:
-            say("ok   [pen] zoomed in, the stroke is as wide as it shows")
+            say("ok   [pen] zoomed in, the stroke is as wide as the pen")
     page.evaluate(
         "() => { const tab = window.ordenApp.workspace.active; tab.camera = { ...tab.camera, scale: 0.25 } }"
     )
@@ -93,11 +93,11 @@ def drive(browser: Browser) -> None:
     written = page.evaluate("() => JSON.parse(window.ordenApp.workspace.active.doc)")
     ink = written.get("orden", {}).get("ink", [])
     drawn = ink[-1].get("size") if len(ink) > 1 else None
-    say(f"[pen] a pen of 3 wrote a stroke {drawn} wide at 25%")
-    if not drawn or abs(drawn - 12) > 0.011:
-        wrong(f"[pen] at 25% the stroke is {drawn} wide, not the pen's 3 on the screen (#644)")
+    say(f"[pen] a pen of {PEN} wrote a stroke {drawn} wide at 25%")
+    if not drawn or abs(drawn - PEN) > 0.011:
+        wrong(f"[pen] at 25% the stroke is {drawn} wide, not the pen's {PEN} (#1739)")
     else:
-        say("ok   [pen] zoomed out, the stroke is as wide as it shows")
+        say("ok   [pen] zoomed out, the stroke is as wide as the pen")
     page.close()
 def png(width: int, height: int) -> str:
     raw = b"".join(b"\x00" + bytes((230, 90, 12)) * width for _ in range(height))

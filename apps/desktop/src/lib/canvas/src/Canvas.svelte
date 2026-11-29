@@ -80,7 +80,7 @@
   import { cursorFor, type Over } from './cursor'
   import { hand } from './hand.svelte'
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
-  import { drawnWidth, pens, shownWidth } from './pens.svelte'
+  import { pens } from './pens.svelte'
   import { hitAt, HANDLE, PORT, roomFor } from './hit'
   import { drives, type Effect, type Hit, type Input, type Machine, NOTHING, puts, start, step } from './pointer'
   import { NO_SNAP, snapMove, snapPoint, snapResize } from './snap'
@@ -611,7 +611,7 @@
       scale: camera.scale,
       turn,
       inkBox: box,
-      pen: { ...tools.ink, size: drawnWidth(tools.ink.size, camera.scale) },
+      pen: tools.ink,
       eraser: pens.eraser,
       lassoBox: pens.box,
       aspect: holdsShape,
@@ -1224,7 +1224,7 @@
       holding: machine.spacing,
       over,
       nib: {
-        size: drawnWidth(pens.current.size, camera.scale) * camera.scale,
+        size: pens.current.size * camera.scale,
         colour: inkColour(pens.current.colour, palette),
       },
       rub: { size: pens.whole ? pens.strokeRub : pens.rub, whole: pens.whole },
@@ -1234,10 +1234,7 @@
     if (gesture?.kind !== 'erase' || gesture.whole || !rubAt) return null
     return { at: rubAt, reach: pens.rub / camera.scale }
   })
-  const pickedWidth = $derived.by(() => {
-    const stroke = store.canvas.ink.find((one) => store.isPicked(one.id))
-    return stroke && shownWidth(stroke.size, camera.scale)
-  })
+  const pickedWidth = $derived(store.canvas.ink.find((one) => store.isPicked(one.id))?.size)
   const onFrame = $derived(store.canvas.nodes.some((node) => node.type === 'group' && picked.has(node.id)))
   const bare = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
   const papers = $derived(store.canvas.nodes.filter(isPaper))
@@ -1536,8 +1533,7 @@
       recent={pens.recent}
       grouping={onFrame ? 'ungroup' : store.picked.length > 1 ? 'group' : null}
       oncolour={colourPicked}
-      onsize={(size: number, drag: string) =>
-        store.edit(sized(store.canvas, store.picked, drawnWidth(size, camera.scale)), drag)}
+      onsize={(size: number, drag: string) => store.edit(sized(store.canvas, store.picked, size), drag)}
       onduplicate={() => run.duplicate(store)}
       ondelete={() => run.remove(store)}
       ongroup={() => (onFrame ? run.ungroup(store) : run.group(store))}

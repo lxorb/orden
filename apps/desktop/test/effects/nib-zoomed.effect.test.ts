@@ -15,6 +15,7 @@ Element.prototype.animate = () =>
 Element.prototype.hasPointerCapture = () => false
 const WIDE = 20
 let host: HTMLElement
+let tab: Tab
 let close: () => void
 beforeEach(() => {
   tools.choose('draw')
@@ -29,11 +30,13 @@ beforeEach(() => {
     },
     () => undefined,
   )
+  tab = new Tab(note, 'pane')
+  tab.camera = { x: 0, y: 0, scale: 1 }
   host = document.createElement('div')
   document.body.append(host)
   const shown = mount(Canvas, {
     target: host,
-    props: { tab: new Tab(note, 'pane'), focused: true },
+    props: { tab, focused: true },
   })
   close = () => void unmount(shown)
   flushSync()
@@ -46,9 +49,12 @@ function dot(): number {
   const svg = decodeURIComponent(host.querySelector<HTMLElement>('.canvas')?.style.cursor ?? '')
   return Number(/r="([\d.]+)"/.exec(svg)?.[1]) * 2
 }
-test('zoomed in, the dot stays the width the pen writes on the screen', () => {
-  expect(dot()).toBe(WIDE)
-  host.querySelector('.canvas')?.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true }))
+test.each([
+  [1, WIDE],
+  [2, WIDE * 2],
+  [0.5, WIDE / 2],
+])('at %sx the dot is as wide on the screen as the pen then writes', (scale, across) => {
+  tab.camera = { x: 0, y: 0, scale }
   flushSync()
-  expect(dot()).toBe(WIDE)
+  expect(dot()).toBe(across)
 })

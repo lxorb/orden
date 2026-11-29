@@ -35,14 +35,6 @@ export const LEAST_RUB = 2
 export const MOST_RUB = 64
 export const RUB = 10
 export const STROKE_RUB = 2
-export function drawnWidth(size: number, scale: number): number {
-  if (!(scale > 0) || !Number.isFinite(scale)) return size
-  return Math.max(0.1, Math.round((size / scale) * 100) / 100)
-}
-export function shownWidth(size: number, scale: number): number {
-  if (!(scale > 0) || !Number.isFinite(scale)) return size
-  return Math.round(size * scale * 10) / 10
-}
 export function clampSize(value: number): number {
   if (!Number.isFinite(value)) return 3
   return Math.min(MOST_WIDTH, Math.max(LEAST_WIDTH, Math.round(value * 10) / 10))

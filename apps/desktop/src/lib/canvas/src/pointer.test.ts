@@ -1061,3 +1061,17 @@ describe('a finger held on the bare plane, then moved', () => {
     expect(machine.gesture?.kind).not.toBe('lasso')
   })
 })
+describe('a pen writes at the width it is set to, whatever the zoom (#1739)', () => {
+  test.each([0.25, 1, 4])('at %sx', (scale) => {
+    const nib = { x: 0, y: 0, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }
+    const { effects } = play(
+      [
+        down({ pointer: 'pen', sample: nib }),
+        move({ x: 9, y: 0 }, { samples: [{ ...nib, x: 9, t: 5 }] }),
+        up({ x: 9, y: 0 }),
+      ],
+      context({ tool: 'draw', scale, pen: { tool: 'pen', size: 2, color: '#000', opacity: 1 } }),
+    )
+    expect(effects.find((one) => one.do === 'stroke')).toMatchObject({ stroke: { size: 2 } })
+  })
+})
