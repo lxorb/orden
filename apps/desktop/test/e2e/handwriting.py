@@ -17,7 +17,7 @@ KEYS = """
 CARET = """
 () => {
   const view = window.orden
-  const line = view.state.doc.line(3)
+  const line = view.state.doc.line(1)
   view.dispatch({ selection: { anchor: line.to } })
   view.focus()
 }
