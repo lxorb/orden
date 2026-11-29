@@ -12,7 +12,8 @@ MINE = 30
 TYPED = " the quick brown fox jumps over the lazy dog" * 5
 def tokens(prefix: str, count: int) -> str:
     return " ".join(f"{prefix}{at:02d}" for at in range(count))
-NOTE = f"# Drive\n\n{tokens('a', AROUND)}\n\n{tokens('w', MINE)}\n\n{tokens('b', AROUND)}\n"
+BODY = f"{tokens('a', AROUND)}\n\n{tokens('w', MINE)}\n\n{tokens('b', AROUND)}\n"
+NOTE = f"# Drive\n\n{BODY}"
 EDITS: list[str] = []
 for at in range(AROUND):
     EDITS += [f"a{at:02d}", f"w{at:02d}"] + ([f"b{at:02d}"] if at < 9 else [])
@@ -54,7 +55,7 @@ def expected(upper: set[str]) -> str:
         words = [f"{prefix}{at:02d}" for at in range(count)]
         return " ".join(word.upper() if word in upper else word for word in words)
     return (
-        f"# Drive\n\n{paragraph('a', AROUND)}\n\n{paragraph('w', MINE)}{TYPED}"
+        f"{paragraph('a', AROUND)}\n\n{paragraph('w', MINE)}{TYPED}"
         f"\n\n{paragraph('b', AROUND)}\n"
     )
 def capitals(words: str) -> set[str]:
@@ -82,8 +83,8 @@ def drive(page: Page) -> None:
         }""",
         NOTE,
     )
-    wait_for(page, f"{VIEW} && {VIEW}.state.doc.toString().startsWith('# Drive')", "the note")
-    end_of_mine = NOTE.index(f"w{MINE - 1:02d}") + 3
+    wait_for(page, f"{VIEW} && {VIEW}.state.doc.toString() === {json.dumps(BODY)}", "the note")
+    end_of_mine = BODY.index(f"w{MINE - 1:02d}") + 3
     page.evaluate(
         f"""(at) => {{
           const view = {VIEW}
@@ -143,7 +144,7 @@ def drive(page: Page) -> None:
         undone += words
         before = now
     say(f"Ctrl+Z took {steps.count('agent')} agent edits and {steps.count('reader')} typing steps")
-    if before != NOTE:
+    if before != BODY:
         wrong(f"Ctrl+Z all the way down did not reach the note as it was:\n{before!r}")
     if undone != list(reversed(agent["done"])):
         wrong("Ctrl+Z took the agent's edits back in some other order than newest first")

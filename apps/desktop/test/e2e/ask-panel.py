@@ -19,7 +19,7 @@ def landed(page: Page, expression: str, patience: float = 5) -> bool:
     return True
 MODEL = "fake-small"
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-HERONS = "# Herons\n\nA heron stands still in the shallows for a long time.\n\nThen it strikes.\n"
+HERONS = "# Herons\n\n## At the water\n\nA heron stands still in the shallows for a long time.\n\nThen it strikes.\n"
 HOVERING = (
     "# Hovering\n\n"
     + "".join(f"Filler line {one}.\n\n" for one in range(6))
@@ -142,7 +142,7 @@ def fresh(browser: Browser) -> Page:
 def the_sides(page: Page) -> None:
     sides = page.evaluate(SIDES)
     say(f"the sides as the window opens: {sides}")
-    if sides["right"] != ["outline", "links", "ask", "tasks"] or sides["open"]:
+    if sides["right"] != ["outline", "links", "ask", "tasks", "time"] or sides["open"]:
         wrong(f"the right side does not start homed and shut: {sides}")
     if page.locator("button.toggle.right").count() != 1:
         wrong("the right side's button is not in the bar")
