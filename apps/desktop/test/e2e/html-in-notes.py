@@ -99,7 +99,7 @@ def drive(browser, out: Path, scheme: str) -> None:
     page.evaluate(
         """() => {
           const view = window.orden
-          view.dispatch({ selection: { anchor: view.state.doc.line(4).to } })
+          view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('<p>Wind</p>') + '<p>Wind</p>'.length } })
           view.focus()
         }"""
     )

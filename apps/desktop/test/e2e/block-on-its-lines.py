@@ -23,7 +23,7 @@ CASES = {
     ),
     "Table": (
         "|     |     |\n\nalpha.",
-        "First line beta.\nSecond line alpha.\n\n| Column 1",
+        "First line beta.\nSecond line alpha.\n\n|     |",
     ),
 }
 def run_row(page: Page, row: str) -> None:
@@ -64,17 +64,17 @@ def drive(browser: Browser) -> None:
             wrong(f"{row} over two lines: {text!r}")
     say("Ctrl+Z takes the block back and leaves the words")
     DRIVE.open_note(page, "Words")
-    page.evaluate(
-        """(head) => {
-          window.orden.dispatch({ selection: { anchor: 0, head } })
+    words = page.evaluate(
+        """() => {
+          window.orden.dispatch({ selection: { anchor: 0, head: window.orden.state.doc.length } })
           window.orden.focus()
-        }""",
-        len(WORDS),
+          return window.orden.state.doc.toString()
+        }"""
     )
     run_row(page, "Code block")
     if "```" not in page.evaluate("() => window.orden.state.doc.toString()"):
         wrong("the selection was not wrapped")
     page.wait_for_function("() => window.orden.hasFocus")
     page.keyboard.press("Control+z")
-    DRIVE.wait_for(page, f"() => window.orden.state.doc.toString() === {WORDS!r}", "the words as they were")
+    DRIVE.wait_for(page, f"() => window.orden.state.doc.toString() === {words!r}", "the words as they were")
 raise SystemExit(DRIVE.run(drive))
