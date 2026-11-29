@@ -4,7 +4,8 @@ from harness import Drive
 
 DRIVE = Drive(__file__)
 say, wrong = DRIVE.say, DRIVE.wrong
-BETA = "# Beta\n\n## Intro\n\nsee [[#Later]], [[#^blk]] and [m](#later)\n\n## Later\n\nback to [[#Intro]]\n\npara ^blk\n"
+BODY = "## Intro\n\nsee [[#Later]], [[#^blk]] and [m](#later)\n\n## Later\n\nback to [[#Intro]]\n\npara ^blk\n"
+BETA = f"# Beta\n\n{BODY}"
 RUN = r"""
 async ([mode, beta]) => {
   const ws = window.ordenApp.workspace
@@ -16,9 +17,10 @@ async ([mode, beta]) => {
   await ws.openEntry(dir + '/Beta.md', { activate: true })
   for (let i = 0; i < 50 && !document.querySelector('.cm-content'); i++) await nap(100)
   await nap(400)
-  const at = beta.indexOf('## Later')
+  const text = (await ws.noteText(dir + '/Beta.md')) ?? ''
+  const at = text.indexOf('## Later')
   if (mode === 'split') await ws.splitAtCaret(at)
-  else await ws.extractSelection(at, beta.length)
+  else await ws.extractSelection(at, text.length)
   await nap(1500)
   const files = async () => {
     await ws.loadTree()
@@ -49,7 +51,7 @@ def drive(browser: Browser) -> None:
                 wrong(f"{mode}: the kept Beta.md does not hold {link}: {kept!r}")
         if "[[Beta#Intro]]" not in moved:
             wrong(f"{mode}: the moved Later.md does not point back with [[Beta#Intro]]: {moved!r}")
-        if undone.get("Beta.md") != BETA:
+        if undone.get("Beta.md") != BODY:
             wrong(f"{mode}: undo did not give Beta.md its words back: {undone.get('Beta.md')!r}")
         if "Later.md" in undone:
             wrong(f"{mode}: undo left Later.md behind")
