@@ -163,7 +163,11 @@ def signed_in(browser: Browser, token: str) -> None:
         wrong("signed in: the mark stayed after the uploads were let through")
     hashes = page.evaluate("() => [...window.ordenApp.workspace.active.doc.matchAll(/\\/i\\/([0-9a-f]{64})\\.png/g)].map((one) => one[1])")
     for hash in hashes:
-        status = page.evaluate("async (hash) => (await fetch(`/i/${hash}.png`)).status", hash)
+        status = page.evaluate(
+            "async (hash) => (await fetch(`/i/${hash}.png`, {"
+            " headers: { authorization: `Bearer ${window.ordenApp.account.token}` } })).status",
+            hash,
+        )
         if status != 200:
             wrong(f"signed in: the account does not hold {hash[:12]} ({status})")
     if hashes:

@@ -18,16 +18,23 @@ SPACE = "Faces"
 GONE = "f" * 64
 PATIENCE = 40
 MAIN_FOOT = "[data-sidebar] .foot"
-SHEET = "[role=dialog]"
+MEMBERS = '[role="region"][aria-label="Settings"] .pane .row.person'
 BROKEN = (
     "(where) => [...document.querySelectorAll(where + ' img')].filter("
     "  (img) => img.complete && img.naturalWidth === 0 && img.getClientRects().length > 0"
     ").map((img) => img.getAttribute('src'))"
 )
-DRAWN = (
-    "([where, hash]) => [...document.querySelectorAll(where + ' img')].some("
-    "  (img) => img.src.includes(hash) && img.complete && img.naturalWidth > 0)"
-)
+DRAWN = """async ([where, hashes]) => {
+  for (const img of document.querySelectorAll(where + ' img')) {
+    if (!img.complete || !img.naturalWidth) continue
+    if (hashes.some((hash) => img.src.includes(hash))) return true
+    if (!img.src.startsWith('blob:')) continue
+    const bytes = await (await fetch(img.src)).arrayBuffer()
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    if (hashes.includes([...digest].map((one) => one.toString(16).padStart(2, '0')).join(''))) return true
+  }
+  return false
+}"""
 INITIAL = (
     "([where, letter]) => [...document.querySelectorAll(where + ' .orden-badge, ' + where + ' .initial')]"
     ".some((one) => one.textContent.trim() === letter && !one.querySelector('img'))"
@@ -78,7 +85,7 @@ def signed_in(browser: Browser, token: str, label: str, gone: bool = False) -> P
     return page
 def wear_a_face(page: Page) -> dict:
     page.evaluate("() => window.ordenApp.settings.show('account')")
-    change = page.get_by_role("button", name="Change", exact=True)
+    change = page.get_by_role("button", name="Change picture", exact=True)
     change.wait_for(timeout=30_000)
     change.click()
     with page.expect_file_chooser() as chosen:
@@ -91,13 +98,13 @@ def wear_a_face(page: Page) -> dict:
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
     return face
-def show_share(page: Page) -> None:
+def show_members(page: Page) -> None:
     page.evaluate(
         "(name) => { const space = window.ordenApp.workspace.spaces.find((one) => one.name === name);"
-        " return window.ordenApp.share.show(space) }",
+        " window.ordenApp.settings.show('members', space.root) }",
         SPACE,
     )
-    page.get_by_role("dialog").wait_for(timeout=10_000)
+    page.locator(MEMBERS).first.wait_for(timeout=10_000)
 def main() -> int:
     worker = Worker()
     failures: list[str] = []
@@ -117,13 +124,14 @@ def main() -> int:
         face = wear_a_face(owner)
         letter = owner.evaluate("() => window.ordenApp.account.name.trim().charAt(0).toUpperCase()")
         say(f"the owner wears {face['s'][:12]}…, initial {letter}")
-        wait_for(owner, DRAWN, "the face drawn in the main sidebar", [MAIN_FOOT, face["s"]])
+        hashes = [face["s"], face["l"]]
+        wait_for(owner, DRAWN, "the face drawn in the main sidebar", [MAIN_FOOT, hashes])
         none_broken(owner, MAIN_FOOT, "the main sidebar")
-        show_share(owner)
-        wait_for(owner, DRAWN, "the face drawn on the Share sheet", [SHEET, face["s"]])
-        none_broken(owner, SHEET, "the Share sheet")
-        owner.locator(SHEET).screenshot(path=str(SHOTS / "share-face.png"))
-        owner.keyboard.press("Escape")
+        show_members(owner)
+        wait_for(owner, DRAWN, "the face drawn on the space's Members page", [MEMBERS, hashes])
+        none_broken(owner, MEMBERS, "the Members page")
+        owner.screenshot(path=str(SHOTS / "members-face.png"))
+        owner.evaluate("() => { window.ordenApp.settings.open = false }")
         owner.wait_for_timeout(300)
         owner.evaluate(
             "(gone) => { const account = window.ordenApp.account;"
@@ -136,15 +144,15 @@ def main() -> int:
         wait_for(gone, INITIAL, "the initial in the main sidebar when pictures fail", [MAIN_FOOT, letter])
         none_broken(gone, MAIN_FOOT, "the main sidebar when pictures fail")
         wait_for(gone, f"() => window.ordenApp.workspace.spaces.some((one) => one.name === {SPACE!r})", "the space")
-        show_share(gone)
-        wait_for(gone, INITIAL, "the initial on the Share sheet when pictures fail", [SHEET, letter])
-        none_broken(gone, SHEET, "the Share sheet when pictures fail")
-        gone.locator(SHEET).screenshot(path=str(SHOTS / "share-initial.png"))
+        show_members(gone)
+        wait_for(gone, INITIAL, "the initial on the Members page when pictures fail", [MEMBERS, letter])
+        none_broken(gone, MEMBERS, "the Members page when pictures fail")
+        gone.screenshot(path=str(SHOTS / "members-initial.png"))
     if failures:
         print("\nFAILED", flush=True)
         for one in failures:
             print(f"  - {one}", flush=True)
         return 1
-    print("\nno broken picture in the main sidebar or the Share sheet, loaded or failed", flush=True)
+    print("\nno broken picture in the main sidebar or the Members page, loaded or failed", flush=True)
     return 0
 sys.exit(main())

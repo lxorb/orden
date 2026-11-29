@@ -436,8 +436,10 @@ def drive_pane(browser: Browser) -> None:
             "() => [...document.querySelectorAll('.hint')].map((one) => one.textContent.trim())"
         )
         say(f"[pane] the pane says: {said}")
-        if not any("evice" in one or "ppareil" in one or "端末" in one for one in said):
-            wrong(f"[pane] the pane never says where the key went: {said}")
+        if "Set" not in said:
+            wrong(f"[pane] the pane never says the key is set: {said}")
+        if page.locator("input[type=password]").count():
+            wrong("[pane] the key field is still waiting after the key was set")
         if "sk-not-a-real-key" in page.content():
             wrong("[pane] the key is on the screen after being set")
     else:

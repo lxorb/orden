@@ -157,7 +157,7 @@ def desktop(page: Page, scheme: str) -> None:
     seen = shown(page, "the callout preview")
     if not seen or not seen["katex"]:
         wrong(f"[{scheme}] no preview in a callout: {seen}")
-    cell = page.locator(".orden-table td", has_text="pi").first
+    cell = page.locator(".orden-table tr", has_text="area").locator("td").nth(1)
     cell.click()
     page.wait_for_timeout(150)
     page.evaluate(
