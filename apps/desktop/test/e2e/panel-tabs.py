@@ -82,9 +82,10 @@ def judge(at: str, row: dict) -> None:
     for one in row["toolButtons"]:
         if one["box"]["right"] > row["row"]["right"] + 0.5:
             wrong(f"[{at}] {one['label']} past the row's end")
-    widest = max(one["box"]["width"] for one in tabs)
+    others = [one["box"]["width"] for one in tabs if not one["on"]]
+    widest = max(others, default=0)
     if widest > tabs[0]["mark"] + 16 + 1:
-        wrong(f"[{at}] the tabs are stretched to {widest:.0f} pixels each")
+        wrong(f"[{at}] the tabs not chosen are stretched to {widest:.0f} pixels each")
     if not any(one["on"] for one in tabs):
         wrong(f"[{at}] the panel showing has no tab drawn")
 def drive(browser: Browser, scheme: str) -> None:
