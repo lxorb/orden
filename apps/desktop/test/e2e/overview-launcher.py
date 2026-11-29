@@ -16,6 +16,7 @@ async () => {
   await ws.openEntry(near)
   ws.keep(ws.activeTabId)
   await ws.writesSettled()
+  localStorage.setItem('orden:overview-spaces', 'all')
   return other.id
 }
 """
