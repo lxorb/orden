@@ -36,12 +36,14 @@ graph TD
 
 The second chapter, so there is more than one to fold.
 """
+TOUCH = NOTE.replace("in it.\n", "in it.\n\n> [!tip]+ A tip that folds\n> Inside the tip.\n")
 OTHER = "# Elsewhere\n\nA second note, to come back from.\n"
 SEED = """
 async ([first, second]) => {
   const ws = window.ordenApp.workspace
   const root = ws.activeSpace.root
-  await ws.noteFrom(first, root)
+  const path = await ws.noteFrom(first, root)
+  await ws.writeNoteText(path, (await ws.noteText(path)) ?? '', first)
   await ws.noteFrom(second, root)
   await ws.loadTree()
   return ws.notes.map((one) => one.path)
@@ -58,7 +60,7 @@ STATE = """
 })
 """
 PLACEMENT = """
-() => [...document.querySelectorAll('.orden-fold-hinge')].map((hinge) => {
+() => [...document.querySelectorAll('.orden-fold-hinge')].filter((hinge) => hinge.getClientRects().length).map((hinge) => {
   const line = hinge.closest('.cm-line')
   const box = line.getBoundingClientRect()
   const mark = hinge.getBoundingClientRect()
@@ -183,7 +185,7 @@ def drive_motion(page: Page, label: str, selector: str, at: int) -> None:
     if back["tall"] < start["tall"] - 2:
         wrong(f"the lines did not grow all the way back: {back['tall']} of {start['tall']}px")
     shot(page, f"{at + 2}-open-after-moving")
-def fresh(browser: Browser, label: str, finger: bool, still: bool = False) -> Page:
+def fresh(browser: Browser, label: str, finger: bool, still: bool = False, note: str = NOTE) -> Page:
     context = browser.new_context(
         viewport={"width": 1180, "height": 820} if not finger else {"width": 420, "height": 880},
         color_scheme="light",
@@ -208,7 +210,7 @@ def fresh(browser: Browser, label: str, finger: bool, still: bool = False) -> Pa
         else None,
     )
     DRIVE.open(page)
-    say(f"[{label}] the space holds {page.evaluate(SEED, [NOTE, OTHER])}")
+    say(f"[{label}] the space holds {page.evaluate(SEED, [note, OTHER])}")
     page.wait_for_timeout(400)
     return page
 def open_chapter(page: Page, label: str) -> None:
@@ -390,22 +392,30 @@ def drive_pointer(browser: Browser) -> None:
     drive_motion(page, "desktop", ".cm-line.orden-h1", 19)
     page.context.close()
 def drive_finger(browser: Browser) -> None:
-    page = fresh(browser, "phone", finger=True)
+    page = fresh(browser, "phone", finger=True, note=TOUCH)
     open_chapter(page, "phone")
-    box = page.evaluate(
-        """() => {
-          const hinge = document.querySelector('.orden-fold-hinge')
-          const style = getComputedStyle(hinge)
+    boxes = page.evaluate(
+        """() => [...document.querySelectorAll('.orden-fold-hinge')].filter((hinge) => hinge.getClientRects().length).map((hinge) => {
+          const line = hinge.closest('.cm-line')
           const rect = hinge.getBoundingClientRect()
-          return { opacity: style.opacity, width: rect.width, height: rect.height }
-        }"""
+          return {
+            text: line.textContent.trim().slice(0, 22),
+            boxed: line.classList.contains('orden-box-foldable'),
+            opacity: getComputedStyle(hinge).opacity,
+            width: rect.width,
+            height: rect.height,
+          }
+        })"""
     )
-    say(f"[phone] the chevron: {json.dumps(box)}")
+    say(f"[phone] the chevrons: {json.dumps(boxes)}")
     shot(page, "20-phone-open")
-    if box["opacity"] != "1":
-        wrong("a screen with no pointer has no chevron to tap")
-    if box["height"] < 44:
-        wrong(f"the tap target is smaller than a thumb: {box['height']}px tall")
+    if not any(one["boxed"] for one in boxes):
+        wrong("the folding callout has no chevron")
+    for one in boxes:
+        if one["opacity"] != "1":
+            wrong(f"a screen with no pointer has no chevron to tap at {one['text']!r}")
+        if one["width"] < 47.5 or one["height"] < 47.5:
+            wrong(f"the tap target at {one['text']!r} is smaller than a thumb: {one['width']} by {one['height']}px")
     audit_placement(page, "phone", "at a thumb's size")
     page.locator(".orden-fold-hinge").first.tap()
     page.wait_for_timeout(700)

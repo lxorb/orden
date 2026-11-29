@@ -29,7 +29,7 @@ def folds(page: Page, count: int, what: str) -> None:
 def drive(browser: Browser) -> None:
     page = DRIVE.page(browser, viewport={"width": 1180, "height": 820})
     DRIVE.open(page)
-    DRIVE.seed(page, NOTE)
+    DRIVE.seed(page, NOTE, verbatim=True)
     DRIVE.open_note(page, "Chapter one")
     page.evaluate("() => window.ordenApp.modes.setVimKeys(true)")
     wait_for(page, "document.querySelector('.cm-editor.orden-vim')", "modal editing")

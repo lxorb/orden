@@ -618,19 +618,22 @@ class Drive:
         page.evaluate(
             "() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(() => go())))"
         )
-    def seed(self, page: Any, *texts: str, folder: str | None = None) -> list[str]:
+    def seed(self, page: Any, *texts: str, folder: str | None = None, verbatim: bool = False) -> list[str]:
         return page.evaluate(  # type: ignore[no-any-return]
             """
-            async ([texts, folder]) => {
+            async ([texts, folder, verbatim]) => {
               const ws = window.ordenApp.workspace
               const root = ws.activeSpace.root
               const into = folder ? `${root.replace(/\\/+$/, '')}/${folder}` : root
-              for (const text of texts) await ws.noteFrom(text, into)
+              for (const text of texts) {
+                const path = await ws.noteFrom(text, into)
+                if (verbatim && path) await ws.writeNoteText(path, (await ws.noteText(path)) ?? '', text)
+              }
               await ws.loadTree()
               return ws.notes.map((one) => one.name)
             }
             """,
-            [list(texts), folder],
+            [list(texts), folder, verbatim],
         )
     def open_note(self, page: Any, starts: str, patience: float = PATIENCE) -> None:
         page.evaluate(

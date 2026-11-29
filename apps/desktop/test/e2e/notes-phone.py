@@ -36,7 +36,6 @@ BAR = [
 BARS = [*(f'button "{name}"' for name in BAR), 'button.swatch.bare "No colour"']
 KNOWN = {
     **{f"small target at {where}: {one} is 28 by 44": "#2581" for where in ("note", "note dark") for one in BARS},
-    'small target at note dark: button.orden-fold-hinge "Fold" is 18 by 48': "lxorb/orden-issues#1889",
 }
 PHONE = phone_kit.Phone(__file__, "notes", known=KNOWN)
 say, wrong = PHONE.say, PHONE.wrong
