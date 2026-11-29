@@ -640,7 +640,7 @@
   class:tabbed={viewport.device === 'phone' && !!workspace.panel && !bare}
   inert={workspace.nothingToShow}
   style:height={pageHeight()}
-  style:--panel-room={docked ? `max(var(--panel-narrowest), (100vw - var(--panes-floor)) / ${docked})` : undefined}
+  style:--panel-room={docked ? 'calc(100vw - var(--panes-floor))' : undefined}
 >
   <h1 class="orden-said">{workspace.active?.shown ?? 'Orden'}</h1>
 

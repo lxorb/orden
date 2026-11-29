@@ -4,23 +4,30 @@ import { viewport } from '../../ui-kit/src/api'
 
 const STORAGE_KEY = 'orden:sidebar-width'
 const NARROWEST = 180
-const WIDEST = 520
+const NOTE_FLOOR = 320
+const USUAL = 252
+const docked = $state<Record<PanelSide, number>>({ left: 0, right: 0 })
 function keyFor(side: PanelSide, base: string): string {
   return side === 'right' && base === STORAGE_KEY ? `${STORAGE_KEY}-right` : base
 }
 function saved(side: PanelSide, base: string): number | null {
   const width = stored(keyFor(side, base))
-  return isNumber(width) && width >= NARROWEST && width <= WIDEST ? width : null
+  return isNumber(width) && Number.isFinite(width) && width >= NARROWEST ? width : null
 }
 function write(side: PanelSide, base: string, width: number | null) {
   if (width === null) forget(keyFor(side, base))
   else keepJson(keyFor(side, base), width)
 }
 const STEP = 16
-const clamped = (width: number) => Math.round(Math.min(WIDEST, Math.max(NARROWEST, width)))
+function spare(panel: HTMLElement): number {
+  const room =
+    panel.parentElement?.querySelector(':scope > [data-room]') ?? panel.ownerDocument.querySelector('[data-panes]')
+  const width = room?.getBoundingClientRect().width ?? 0
+  return Math.max(0, width - NOTE_FLOOR)
+}
 export class SidebarWidth {
   readonly narrowest = NARROWEST
-  readonly widest = WIDEST
+  widest = $state(Math.max(NARROWEST, (typeof window === 'undefined' ? 0 : window.innerWidth) - NOTE_FLOOR))
   pixels = $state<number | null>(null)
   constructor(
     private readonly which: () => PanelSide = () => 'left',
@@ -34,6 +41,25 @@ export class SidebarWidth {
   private get towards(): number {
     return this.side === 'right' ? -1 : 1
   }
+  get share(): number {
+    const mine = docked[this.side]
+    const total = docked.left + docked.right
+    return mine > 0 && total > 0 ? mine / total : 1
+  }
+  dock(on: boolean): () => void {
+    const side = this.side
+    docked[side] = on ? (this.pixels ?? USUAL) : 0
+    return () => {
+      docked[side] = 0
+    }
+  }
+  private measure(panel: HTMLElement | undefined): number {
+    if (panel) this.widest = Math.max(NARROWEST, Math.round(panel.getBoundingClientRect().width + spare(panel)))
+    return this.widest
+  }
+  private clamped(width: number): number {
+    return Math.round(Math.min(this.widest, Math.max(NARROWEST, width)))
+  }
   dragging = $state(false)
   private ending: (() => void) | null = null
   reset() {
@@ -42,8 +68,9 @@ export class SidebarWidth {
   }
   step(key: string, panel: HTMLElement | undefined): boolean {
     const from = this.pixels ?? panel?.getBoundingClientRect().width ?? NARROWEST
+    const widest = this.measure(panel)
     const put = (width: number) => {
-      this.pixels = clamped(width)
+      this.pixels = this.clamped(width)
       write(this.side, this.key, this.pixels)
       return true
     }
@@ -55,7 +82,7 @@ export class SidebarWidth {
       case 'Home':
         return put(NARROWEST)
       case 'End':
-        return put(WIDEST)
+        return put(widest)
       case 'Enter':
       case ' ':
         this.reset()
@@ -73,13 +100,14 @@ export class SidebarWidth {
     if (!(handle instanceof HTMLElement)) return
     const startX = event.clientX
     const from = panel.getBoundingClientRect().width
+    this.measure(panel)
     handle.setPointerCapture(event.pointerId)
     this.dragging = true
     document.body.style.cursor = 'col-resize'
     document.body.classList.add('orden-unselectable')
     const move = (moved: PointerEvent) => {
       const moving = (moved.clientX - startX) * this.towards
-      this.pixels = clamped(from + moving)
+      this.pixels = this.clamped(from + moving)
     }
     const stop = () => {
       if (!this.ending) return
