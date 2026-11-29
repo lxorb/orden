@@ -2,6 +2,7 @@ import { type EditorState, type Extension, Facet, StateField } from '@codemirror
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { OrdenWidget } from './live-preview/widget'
+import { measuring } from './measure-again'
 
 export type TitleMount = (host: HTMLElement, view: EditorView) => () => void
 const titleMount = Facet.define<TitleMount, TitleMount | null>({ combine: (values) => values.at(-1) ?? null })
@@ -61,4 +62,4 @@ export function upIntoTitle(view: EditorView): boolean {
   if (here && top && here.top - top.top > 2) return false
   return focusTitle(view)
 }
-export const noteTitle = (mount: TitleMount): Extension => [titleMount.of(mount), heads]
+export const noteTitle = (mount: TitleMount): Extension => [titleMount.of(mount), heads, measuring]

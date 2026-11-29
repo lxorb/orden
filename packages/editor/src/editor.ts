@@ -32,6 +32,7 @@ import {
 import { linkClicks, type LinkPress, linkOpener } from './links'
 import { tagClicks, tagOpener, type TagOpener } from './tag-press'
 import { coverMover, keptCoverExtension } from './live-preview/kept-cover'
+import { measuring } from './measure-again'
 import { noteTitle, type TitleMount, upIntoTitle } from './note-title'
 import { trustedMarkup } from './markup'
 import { wikilinks } from './wikilink'
@@ -145,6 +146,7 @@ export function editorState(options: StateOptions): EditorState {
       codeHighlighting,
       modeExtensions(text.length, options.readOnly === true),
       mathsPreview,
+      measuring,
       parseAhead,
       completionExtensions(),
       ...(onImage ? [imageHandling(onImage, options.carriedFiles)] : []),

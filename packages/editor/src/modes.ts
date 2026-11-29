@@ -5,6 +5,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { isExternal } from './external'
 import { fenceLanguage } from './languages'
 import { livePreview } from './live-preview'
+import { measureAgain } from './measure-again'
 import { noReveal, quietMarks } from './live-preview/reveal'
 import { numberEquations } from './live-preview/blocks'
 import { numberHeadings } from './headings'
@@ -230,7 +231,7 @@ export function setLineHeight(view: EditorView, height: number) {
   remeasure(view)
 }
 export function remeasure(view: EditorView) {
-  if (view.dom.isConnected) view.requestMeasure()
+  if (view.dom.isConnected) measureAgain(view)
 }
 export function setSpellcheck(view: EditorView, on: boolean, language?: string) {
   view.dispatch({ effects: spelling.reconfigure(spellingFor(on, language)) })
