@@ -126,15 +126,6 @@ describe('the formatting marks kept quiet on an account', () => {
     expect((await patch({ quietMarks: 'yes' })).status).toBe(400)
   })
 })
-describe('Silent mode on an account', () => {
-  test('is on or off', async () => {
-    expect((await patch({ silent: true })).json.settings.silent).toBe(true)
-    expect((await patch({ silent: false })).json.settings.silent).toBe(false)
-  })
-  test('is nothing else', async () => {
-    expect((await patch({ silent: 1 })).status).toBe(400)
-  })
-})
 describe('the spaces an account put away', () => {
   test('are a list of space ids', async () => {
     const kept = await patch({ archivedSpaces: ['a1B2-c3', 'x_9'] })
@@ -460,6 +451,7 @@ describe('a setting the app no longer has', () => {
     pull: 'app.palette',
     undatedInToday: false,
     ligatures: 'code',
+    silent: true,
   }
   test('is taken from an older build and kept nowhere', async () => {
     for (const [name, value] of Object.entries(RETIRED)) {

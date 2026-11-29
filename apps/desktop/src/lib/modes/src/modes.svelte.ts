@@ -65,6 +65,7 @@ const STALE = [
   'canvasTurns',
   'undatedToday',
   'undatedInToday',
+  'silent',
 ]
 const OWED_KEY = 'orden:modes-owed'
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2]
@@ -89,7 +90,6 @@ interface Saved {
   source: boolean
   focus: boolean
   quietMarks: boolean
-  silent: boolean
   typewriter: boolean
   punctuation: boolean
   numbers: boolean
@@ -149,7 +149,6 @@ export const DEFAULTS = {
   opensInSource: false,
   focus: false,
   quietMarks: false,
-  silent: false,
   typewriter: false,
   punctuation: false,
   numbers: false,
@@ -222,7 +221,6 @@ class Modes {
   opensInSource = $state(DEFAULTS.opensInSource)
   focus = $state(DEFAULTS.focus)
   quietMarks = $state(DEFAULTS.quietMarks)
-  silent = $state(DEFAULTS.silent)
   typewriter = $state(DEFAULTS.typewriter)
   punctuation = $state(DEFAULTS.punctuation)
   numbers = $state(DEFAULTS.numbers)
@@ -414,11 +412,6 @@ class Modes {
     this.persist()
     this.share({ quietMarks: this.quietMarks })
   }
-  toggleSilent() {
-    this.silent = !this.silent
-    this.persist()
-    this.share({ silent: this.silent })
-  }
   toggleHand() {
     this.hand = !this.hand
     this.applyHand()
@@ -573,7 +566,6 @@ class Modes {
       start: DEFAULTS.quietMarks,
       then: (on) => this.each(undefined, (one) => setQuietMarks(one, on)),
     },
-    silent: { read: flag, start: DEFAULTS.silent },
     hardBreaks: { read: flag, start: DEFAULTS.hardBreaks, then: setHardBreaks },
     mobileSeen: { read: (value) => (value === true ? true : undefined), start: DEFAULTS.mobileSeen },
   }
@@ -706,7 +698,6 @@ class Modes {
       source: this.opensInSource,
       focus: this.focus,
       quietMarks: this.quietMarks,
-      silent: this.silent,
       typewriter: this.typewriter,
       punctuation: this.punctuation,
       numbers: this.numbers,

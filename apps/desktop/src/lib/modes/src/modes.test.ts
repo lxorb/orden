@@ -64,7 +64,6 @@ interface Held {
   vim?: boolean
   mobileSeen?: boolean
   quietMarks?: boolean
-  silent?: boolean
   undatedInToday?: boolean
   canvasTurns?: boolean
   canvasTurnSnaps?: boolean
@@ -120,7 +119,6 @@ test.each([
   ['punctuation', false, () => modes.togglePunctuation(), true],
   ['vim', false, () => modes.toggleVim(), true],
   ['quietMarks', false, () => modes.toggleQuietMarks(), true],
-  ['silent', false, () => modes.toggleSilent(), true],
   ['canvasTurns', true, () => modes.setCanvasTurns(false), false],
   ['canvasTurnSnaps', true, () => modes.setCanvasTurnSnaps(false), false],
   ['conflicts', 'both', () => modes.setConflicts('newest'), 'newest'],
@@ -195,6 +193,22 @@ describe('ligatures, which are gone (#2454)', () => {
     expect(modes.vim).toBe(true)
     expect('ligatures' in modes).toBe(false)
     expect(localStorage.getItem('orden:modes')).not.toContain('ligatures')
+  })
+})
+describe('Silent mode, which is gone', () => {
+  test('leaves nothing behind, and what older builds wrote down is dropped quietly with the rest kept', async () => {
+    localStorage.setItem('orden:modes', JSON.stringify({ silent: true, vim: true }))
+    const back = await restarted()
+    expect(back.vim).toBe(true)
+    expect('silent' in back).toBe(false)
+    expect(localStorage.getItem('orden:modes')).not.toContain('silent')
+  })
+  test('and is not taken from an account that still holds it', async () => {
+    Object.assign(api, { settings: async () => ({ settings: { silent: true, vim: true } }) })
+    await modes.adopt('token')
+    expect(modes.vim).toBe(true)
+    expect('silent' in modes).toBe(false)
+    expect(localStorage.getItem('orden:modes')).not.toContain('silent')
   })
 })
 describe('modal editing', () => {
@@ -378,12 +392,12 @@ describe('taking over what the account holds', () => {
   }
   test('a change the account was not told of before a restart is sent first, not undone', async () => {
     const sent = sending()
-    api.settings = async () => ({ settings: { silent: false } })
-    modes.toggleSilent()
-    expect(modes.silent).toBe(true)
+    api.settings = async () => ({ settings: { quietMarks: false } })
+    modes.toggleQuietMarks()
+    expect(modes.quietMarks).toBe(true)
     modes = await restarted()
     await modes.adopt('token')
-    expect(sent).toEqual([expect.objectContaining({ silent: true })])
+    expect(sent).toEqual([expect.objectContaining({ quietMarks: true })])
   })
   test('keeps a change the account never heard across a restart, and sends it before reading', async () => {
     const sent: Held[] = []
@@ -474,11 +488,10 @@ describe('taking over what the account holds', () => {
   })
   test.each([
     [{ quietMarks: true }, 'quietMarks', true],
-    [{ silent: true }, 'silent', true],
     [{ canvasTurns: true }, 'canvasTurns', true],
     [{ conflicts: 'newest' }, 'conflicts', 'newest'],
     [{ conflicts: 'vault' }, 'conflicts', 'both'],
-    [{ undatedInToday: false, silent: true }, 'silent', true],
+    [{ undatedInToday: false, quietMarks: true }, 'quietMarks', true],
   ] as [Held, string, unknown][])('takes %j from the account as %s %j', async (settings, key, value) => {
     api.settings = async () => ({ settings })
     await modes.adopt('token')
@@ -496,7 +509,7 @@ describe('taking over what the account holds', () => {
     expect(removed).toEqual(['token'])
   })
   test('says nothing about modal editing unless the account does', async () => {
-    for (const settings of [{}, { silent: true }, { conflicts: 'ask' }] as Held[]) {
+    for (const settings of [{}, { quietMarks: true }, { conflicts: 'ask' }] as Held[]) {
       const store = await restarted()
       api.settings = async () => ({ settings })
       await store.adopt('token')
@@ -529,11 +542,11 @@ describe('taking over what the account holds', () => {
   test('carries up what was decided before the session came back', async () => {
     const patches = sending()
     api.settings = async () => ({ settings: {} })
-    modes.toggleSilent()
-    expect(modes.silent).toBe(true)
+    modes.toggleQuietMarks()
+    expect(modes.quietMarks).toBe(true)
     expect(patches).toEqual([])
     await modes.adopt('token')
-    expect(patches).toEqual([{ silent: true }])
+    expect(patches).toEqual([{ quietMarks: true }])
   })
   test('and keeps owing it where the account could not be reached', async () => {
     const patches: Held[] = []
@@ -544,16 +557,16 @@ describe('taking over what the account holds', () => {
     api.settings = async () => {
       throw new Error('offline')
     }
-    modes.toggleSilent()
+    modes.toggleQuietMarks()
     expect(await modes.adopt('token')).toBeNull()
-    expect(patches).toEqual([{ silent: true }])
+    expect(patches).toEqual([{ quietMarks: true }])
     api.saveSettings = async (_token: string, patch: Held) => {
       patches.push(patch)
       return { settings: {} }
     }
     api.settings = async () => ({ settings: {} })
     await modes.adopt('token')
-    expect(patches).toEqual([{ silent: true }, { silent: true }])
+    expect(patches).toEqual([{ quietMarks: true }, { quietMarks: true }])
   })
   test('owes nothing to the next account once the session that could not be reached signs out', async () => {
     const patches: [string, Held][] = []
@@ -564,7 +577,7 @@ describe('taking over what the account holds', () => {
     api.settings = async () => {
       throw new Error('offline')
     }
-    modes.toggleSilent()
+    modes.toggleQuietMarks()
     expect(await modes.adopt('first')).toBeNull()
     const { account } = await import('../../accounts/src/account.svelte')
     await account.signOut()
@@ -574,7 +587,7 @@ describe('taking over what the account holds', () => {
     }
     api.settings = async () => ({ settings: {} })
     await modes.adopt('second')
-    expect(patches).toEqual([['first', { silent: true }]])
+    expect(patches).toEqual([['first', { quietMarks: true }]])
   })
   test('takes nothing from an account whose answer comes after it signed out', async () => {
     const { release, settingsCall } = heldAnswer({ vim: true, quietMarks: true })
@@ -597,9 +610,9 @@ describe('taking over what the account holds', () => {
     }
     api.settings = async () => ({ settings: {} })
     modes.toggleHardBreaks()
-    modes.toggleSilent()
+    modes.toggleQuietMarks()
     await modes.adopt('token')
-    expect(patches.at(-1)).toEqual({ silent: modes.silent })
+    expect(patches.at(-1)).toEqual({ quietMarks: modes.quietMarks })
     expect(modes.hardBreaks).toBe(true)
     patches.length = 0
     modes.setVimKeys(true)
@@ -639,10 +652,10 @@ describe('taking over what the account holds', () => {
       const { viewport } = await import('../../ui-kit/src/viewport.svelte')
       viewport.device = 'phone'
       await modes.adopt('token')
-      modes.toggleSilent()
+      modes.toggleQuietMarks()
       const patches = sending()
       await modes.adopt('token')
-      expect(patches).toEqual([{ silent: modes.silent }, { mobileSeen: true }])
+      expect(patches).toEqual([{ quietMarks: modes.quietMarks }, { mobileSeen: true }])
     })
   })
 })
@@ -855,7 +868,7 @@ describe('another account in the same window (#2344)', () => {
     return { line, signedIn, done }
   }
   test('shows its own settings or the defaults and none of the last account’s, and the same account again keeps its own', async () => {
-    const server: Record<string, Record<string, unknown>> = { alice: {}, bob: { silent: true } }
+    const server: Record<string, Record<string, unknown>> = { alice: {}, bob: { quietMarks: true } }
     const { line, signedIn, done } = await accounts(server)
     const saved = () => JSON.parse(localStorage.getItem('orden:modes') ?? '{}') as Record<string, unknown>
     modes.apply(surface())
@@ -868,20 +881,20 @@ describe('another account in the same window (#2344)', () => {
     await signedIn('bob')
     expect(modes.vim).toBe(false)
     expect(modes.conflicts).toBe('both')
-    expect(modes.silent).toBe(true)
+    expect(modes.quietMarks).toBe(true)
     expect(told.calls).toContainEqual({ mode: 'vim', on: false })
-    expect(saved()).toMatchObject({ vim: false, conflicts: 'both', silent: true })
+    expect(saved()).toMatchObject({ vim: false, conflicts: 'both', quietMarks: true })
     modes.setVimKeys(true)
     await modes.adopt('bob')
     line.offline = true
     await signedIn('bob')
     expect(modes.vim).toBe(true)
-    expect(modes.silent).toBe(true)
+    expect(modes.quietMarks).toBe(true)
     line.offline = false
     await signedIn('alice')
     expect(modes.vim).toBe(true)
     expect(modes.conflicts).toBe('newest')
-    expect(modes.silent).toBe(false)
+    expect(modes.quietMarks).toBe(false)
     done()
   })
   test('what an account still owes from this device comes back with it and reaches it as it was, not as the next account left it', async () => {
@@ -890,24 +903,24 @@ describe('another account in the same window (#2344)', () => {
     await signedIn('alice')
     line.offline = true
     modes.toggleHardBreaks()
-    modes.toggleSilent()
+    modes.toggleQuietMarks()
     await new Promise((resolve) => setTimeout(resolve, 0))
     line.offline = false
     await signedIn('bob')
     expect(modes.hardBreaks).toBe(false)
-    expect(modes.silent).toBe(false)
+    expect(modes.quietMarks).toBe(false)
     modes.setCanvasTurns(false)
     await modes.adopt('bob')
     expect(server.bob).toMatchObject({ canvasTurns: false })
     line.offline = true
     await signedIn('alice')
     expect(modes.hardBreaks).toBe(true)
-    expect(modes.silent).toBe(true)
+    expect(modes.quietMarks).toBe(true)
     line.offline = false
     await modes.adopt('alice')
-    expect(server.alice).toEqual({ hardBreaks: true, silent: true })
+    expect(server.alice).toEqual({ hardBreaks: true, quietMarks: true })
     expect(modes.hardBreaks).toBe(true)
-    expect(modes.silent).toBe(true)
+    expect(modes.quietMarks).toBe(true)
     done()
   })
 })

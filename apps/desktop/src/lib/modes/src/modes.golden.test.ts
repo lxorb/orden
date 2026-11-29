@@ -37,8 +37,8 @@ function everything(): Record<string, string> {
   return out
 }
 function held(store: Awaited<ReturnType<typeof restarted>>): string | null {
-  store.toggleSilent()
-  store.toggleSilent()
+  store.toggleQuietMarks()
+  store.toggleQuietMarks()
   return localStorage.getItem(KEY)
 }
 const AWAY = {
@@ -46,7 +46,6 @@ const AWAY = {
   readOnly: true,
   focus: true,
   quietMarks: true,
-  silent: true,
   typewriter: true,
   punctuation: true,
   numbers: true,
