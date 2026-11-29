@@ -251,3 +251,111 @@ export function nodeAt(
   }
   return found
 }
+export const ZOOM_EASE = 0.08
+export const ZOOM_FOLLOW = 0.035
+const LONGEST_FRAME = 1 / 30
+const THERE = 0.003
+export const notchedWheel = (turn: { deltaY: number; deltaMode?: number }): boolean =>
+  (turn.deltaMode ?? 0) !== 0 || (Math.abs(turn.deltaY) >= 50 && Number.isInteger(turn.deltaY))
+export const wheelEase = (turn: { deltaY: number; deltaMode?: number }): number =>
+  notchedWheel(turn) ? ZOOM_EASE : ZOOM_FOLLOW
+export function glidedScale(from: number, to: number, seconds: number, ease = ZOOM_EASE): number {
+  const gap = Math.log(to / from)
+  if (Math.abs(gap) < THERE) return to
+  return from * Math.exp(gap * (1 - Math.exp(-Math.max(0, seconds) / ease)))
+}
+export interface Frames {
+  ask(run: (now: number) => void): number
+  drop(frame: number): void
+  now(): number
+}
+const shownFrames = (): Frames | null =>
+  typeof requestAnimationFrame === 'function'
+    ? {
+        ask: (run) => requestAnimationFrame(run),
+        drop: (frame) => cancelAnimationFrame(frame),
+        now: () => performance.now(),
+      }
+    : null
+export interface Glided<At> {
+  scale(): number
+  zoom(at: At, by: number): void
+  limit?(scale: number): number
+  still?(): boolean
+  frames?(): Frames | null
+}
+export interface ZoomGlide<At> {
+  toward(at: At, by: number, ease?: number): void
+  goal(): number
+  finish(): void
+  stop(): void
+}
+export function zoomGlide<At>(view: Glided<At>): ZoomGlide<At> {
+  let owed = 0
+  let at: At | null = null
+  let ease = ZOOM_EASE
+  let left = Number.NaN
+  let frame = 0
+  let last = 0
+  let asked: Frames | null = null
+  const ours = () => view.scale() === left
+  const apply = (where: At, by: number) => {
+    const before = view.scale()
+    view.zoom(where, by)
+    left = view.scale()
+    owed = left === before ? 0 : owed - Math.log(left / before)
+  }
+  const drop = () => {
+    if (frame) asked?.drop(frame)
+    frame = 0
+  }
+  const step = (now: number) => {
+    frame = 0
+    if (!owed || at === null || !ours()) {
+      owed = 0
+      return
+    }
+    const seconds = Math.min(LONGEST_FRAME, Math.max(0, (now - last) / 1000))
+    last = now
+    const goal = Math.exp(owed)
+    const by = glidedScale(1, goal, seconds, ease)
+    if (by !== 1) apply(at, by)
+    if (by === goal || Math.abs(owed) < 1e-12) owed = 0
+    if (owed && asked) frame = asked.ask(step)
+  }
+  return {
+    toward(where, by, how = ZOOM_EASE) {
+      if (!ours()) owed = 0
+      at = where
+      ease = how
+      const frames = view.still?.() ? null : view.frames ? view.frames() : shownFrames()
+      if (!frames) {
+        drop()
+        owed = 0
+        apply(where, by)
+        owed = 0
+        return
+      }
+      const scale = view.scale()
+      const wanted = scale * Math.exp(owed) * by
+      owed = Math.log((view.limit?.(wanted) ?? wanted) / scale)
+      left = scale
+      if (frame || !owed) return
+      asked = frames
+      last = frames.now()
+      frame = frames.ask(step)
+    },
+    goal() {
+      return ours() ? view.scale() * Math.exp(owed) : view.scale()
+    },
+    finish() {
+      drop()
+      if (owed && at !== null && ours()) apply(at, Math.exp(owed))
+      owed = 0
+    },
+    stop() {
+      drop()
+      owed = 0
+    },
+  }
+}

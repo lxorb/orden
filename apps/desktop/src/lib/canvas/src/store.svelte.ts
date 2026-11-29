@@ -1,12 +1,12 @@
 import { flushHeldEdits } from '@orden/contracts'
-import { type Camera, clampScale, CLOSEST, framingBox, turnOf } from '../../camera/src/api'
+import { type Camera, clampScale, CLOSEST, framingBox, turnOf, zoomed, zoomGlide } from '../../camera/src/api'
 import { owesWords } from '../../parting/src/api'
 import { type Canvas, canvasRuns, emptyCanvas, printStrokes, readCanvas, takeParsed } from '@orden/markdown/canvas'
 import { merged, stamped } from '@orden/markdown/canvas-merge'
 import { changesBetween, type Written, written } from './written'
 import { idSet, pickedBox, planeBox } from '../../plane/src/api'
 import { type KeptView, viewKept, viewOf } from './place'
-import { afterQuiet, idle } from '../../platform/src/api'
+import { afterQuiet, idle, stillness } from '../../platform/src/api'
 import { CanvasHistory } from './history'
 import type { Hand, PlaneSurface, Reachable, SharedPlane } from '@orden/markdown/plane'
 import type { NoteDoc, Tab } from '../../documents/src/api'
@@ -15,6 +15,12 @@ const PADDING = 48
 const WRITE_DELAY = 1_200
 const PRINTED_AT_ONCE = 10_000
 const FEW_PICKED = 16
+export interface Sighted {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 export class CanvasStore implements PlaneSurface {
   canvas = $state.raw<Canvas>(emptyCanvas())
   picked = $state.raw<string[]>([])
@@ -89,6 +95,24 @@ export class CanvasStore implements PlaneSurface {
   }
   protected get closest(): number {
     return CLOSEST
+  }
+  private readonly zoomer = zoomGlide<Sighted>({
+    scale: () => this.camera.scale,
+    zoom: (at, by) => this.zoomNow(at, by),
+    limit: (scale) => clampScale(scale, this.closest),
+    still: stillness,
+  })
+  zoomToward(at: Sighted, by: number, ease?: number) {
+    this.zoomer.toward(at, by, ease)
+  }
+  zoomGoal(): number {
+    return this.zoomer.goal()
+  }
+  stillZoom() {
+    this.zoomer.stop()
+  }
+  protected zoomNow(at: Sighted, by: number) {
+    this.camera = zoomed(this.camera, at.width, at.height, at.x, at.y, by, this.closest)
   }
   protected get keptView(): KeptView {
     return this.camera
@@ -338,6 +362,7 @@ export class CanvasStore implements PlaneSurface {
     if (this.picked.length) this.picked = []
   }
   fit(width: number, height: number) {
+    this.stillZoom()
     const box = planeBox(this.canvas)
     if (box) this.camera = this.framingTurned(box, width, height)
   }
@@ -369,6 +394,7 @@ export class CanvasStore implements PlaneSurface {
     this.frameOver(this.picked, width, height)
   }
   frameOver(ids: readonly string[], width: number, height: number) {
+    this.stillZoom()
     const box = pickedBox(this.canvas, ids) ?? pickedBox(this.canvas, this.endsOfEdges(ids))
     if (box) this.camera = this.framingTurned(box, width, height)
     else this.fit(width, height)

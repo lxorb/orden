@@ -1,4 +1,4 @@
-import { wheelPixels } from '../../camera/src/api'
+import { glidedScale, notchedWheel, wheelPixels, ZOOM_EASE, ZOOM_FOLLOW } from '../../camera/src/api'
 import type { Box } from './layout'
 
 export interface Camera {
@@ -62,17 +62,12 @@ export interface Turn {
 }
 const PINCH = 0.01
 const MOST = 40
-export const isNotch = (turn: Turn): boolean =>
-  turn.deltaMode !== 0 || (Math.abs(turn.deltaY) >= 50 && Number.isInteger(turn.deltaY))
+export const isNotch = (turn: Turn): boolean => notchedWheel(turn)
 const NOTCH = 0.002
 export const notched = (goal: number, turn: Turn): number =>
   Math.min(NEAREST, Math.max(FARTHEST, goal * Math.exp(-wheelPixels(turn).y * NOTCH)))
-const EASE = 0.08
-const FOLLOW = 0.035
-export function eased(camera: Camera, zoom: number, at: Point, seconds: number, ease = EASE): Camera {
-  const gap = Math.log(zoom / camera.zoom)
-  const next = Math.abs(gap) < 0.003 ? zoom : camera.zoom * Math.exp(gap * (1 - Math.exp(-seconds / ease)))
-  return zoomedAt(camera, at, next / camera.zoom)
+export function eased(camera: Camera, zoom: number, at: Point, seconds: number, ease = ZOOM_EASE): Camera {
+  return zoomedAt(camera, at, glidedScale(camera.zoom, zoom, seconds, ease) / camera.zoom)
 }
 function fingered(goal: number, turn: Turn): number {
   const step = Math.max(-MOST, Math.min(MOST, wheelPixels(turn).y))
@@ -80,7 +75,7 @@ function fingered(goal: number, turn: Turn): number {
   return Math.min(NEAREST, Math.max(FARTHEST, goal * Math.exp(-step * rate)))
 }
 export const aimed = (goal: number, turn: Turn): { zoom: number; ease: number } =>
-  isNotch(turn) ? { zoom: notched(goal, turn), ease: EASE } : { zoom: fingered(goal, turn), ease: FOLLOW }
+  isNotch(turn) ? { zoom: notched(goal, turn), ease: ZOOM_EASE } : { zoom: fingered(goal, turn), ease: ZOOM_FOLLOW }
 export function turned(camera: Camera, turn: Turn): Camera {
   return zoomedAt(camera, turn, fingered(camera.zoom, turn) / camera.zoom)
 }

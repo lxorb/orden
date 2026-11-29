@@ -12,7 +12,7 @@ import {
 import { type Camera, clampScale, PAPER_CLOSEST, zoomed } from '../../camera/src/api'
 import { type Canvas, canvasRuns, type PageNode, readCanvas, takeParsed } from '@orden/markdown/canvas'
 import { strokeBox } from '../../plane/src/api'
-import { type KeptView, CanvasStore } from '../../canvas/src/api'
+import { type KeptView, CanvasStore, type Sighted } from '../../canvas/src/api'
 import type { Highlight, PaperAt, PdfHeading } from '../../pdf/src/api'
 import { stillness } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
@@ -136,20 +136,29 @@ export class PagesStore extends CanvasStore {
   private fitTo(scale: number, keepTop: boolean) {
     if (!scale || !this.pane.height) return
     this.halt()
+    this.stillZoom()
     const down = this.pane.height / scale
     const y = keepTop ? this.top + down / 2 : down / 2 - MARGIN / scale
     this.camera = this.held({ x: 0, y, scale })
   }
   zoomBy(by: number) {
     const { width, height } = this.pane
-    this.theirs()
-    this.halt()
-    this.camera = this.held(zoomed(this.camera, width, height, width / 2, height / 2, by, PAPER_CLOSEST))
+    this.glideAt({ x: width / 2, y: height / 2 }, by)
   }
-  zoomAt(at: { x: number; y: number }, by: number) {
+  glideAt(at: { x: number; y: number }, by: number, ease?: number) {
     const { width, height } = this.pane
     this.theirs()
     this.halt()
+    this.zoomToward({ ...at, width, height }, by, ease)
+  }
+  zoomAt(at: { x: number; y: number }, by: number) {
+    this.theirs()
+    this.halt()
+    this.stillZoom()
+    this.zoomNow({ ...at, ...this.pane }, by)
+  }
+  protected override zoomNow(at: Sighted, by: number) {
+    const { width, height } = this.pane
     this.camera = this.held(zoomed(this.camera, width, height, at.x, at.y, by, PAPER_CLOSEST))
   }
   get fitted(): number {
@@ -169,6 +178,7 @@ export class PagesStore extends CanvasStore {
     if (!page || !this.pane.width || !this.pane.height) return
     this.theirs()
     this.halt()
+    this.stillZoom()
     const scale = clampScale(
       Math.min((this.pane.width - 2 * MARGIN) / page.width, (this.pane.height - 2 * MARGIN) / page.height),
     )
@@ -178,6 +188,7 @@ export class PagesStore extends CanvasStore {
     if (!this.pane.height) return
     this.theirs()
     this.halt()
+    this.stillZoom()
     const wanted = clampScale(scale, PAPER_CLOSEST)
     this.camera = this.held({
       ...this.camera,
@@ -205,6 +216,7 @@ export class PagesStore extends CanvasStore {
       y: page.y + down / 2 - MARGIN / this.camera.scale,
     })
     this.halt()
+    this.stillZoom()
     const from = this.camera.y
     if (stillness() || typeof requestAnimationFrame !== 'function' || from === wanted.y) {
       this.camera = wanted

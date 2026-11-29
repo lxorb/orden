@@ -32,6 +32,7 @@
     turned,
     turnOf,
     unsnapped,
+    wheelEase,
     zoomed,
   } from '../../camera/src/api'
   import { actualSize, canvasMenu, isPdfFile, place, pull, run } from './actions'
@@ -968,17 +969,14 @@
     if (held && pinching()) return
     const notched = !held && freeScroll.notched(event)
     if (notched && !wheelFrom) wheelFrom = camera
-    if (freeScroll.flipped && wheelFrom) store.camera = wheelFrom
+    if (freeScroll.flipped && wheelFrom) {
+      store.stillZoom()
+      store.camera = wheelFrom
+    }
     if (!notched) wheelFrom = null
     if (held || notched) {
-      store.camera = zoomed(
-        camera,
-        width,
-        height,
-        event.clientX - rect.left,
-        event.clientY - rect.top,
-        ctrlWheelZoom(event),
-      )
+      const at = { x: event.clientX - rect.left, y: event.clientY - rect.top, width, height }
+      store.zoomToward(at, ctrlWheelZoom(event), wheelEase(event))
       return
     }
     const by = freeScroll.wheel(event)
