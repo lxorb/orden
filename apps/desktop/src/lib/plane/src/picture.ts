@@ -26,6 +26,7 @@ import { type Faces, faceOf, NO_FACES, pdfFaces } from './faces'
 import { message } from '../../ui-kit/src/api'
 import { choices } from '../../modes/src/api'
 import { stemOf } from '@orden/markdown/shown'
+import { isPaper, onPaper, paperPalette } from './ground'
 
 const PADDING = 32
 function colourOf(node: { color?: string }, palette: Palette, fallback: string): string {
@@ -92,6 +93,7 @@ interface Look {
   size?: number
   fit?: boolean
   colour?: string
+  halo?: string
 }
 const SMALLEST_FIT = 4
 function plainCard(text: string, box: Box, palette: Palette, look: Look = {}): string {
@@ -107,20 +109,28 @@ function plainCard(text: string, box: Box, palette: Palette, look: Look = {}): s
         `<tspan x="${box.x + 12}" y="${box.y + 7 + size + index * step(size)}">${escapeAll(line)}</tspan>`,
     )
     .join('')
-  return `<text font-size="${size}" fill="${look.colour ?? palette.text ?? '#111'}" class="words">${spans}</text>`
+  const halo = look.halo ? ` paint-order="stroke" stroke="${look.halo}" stroke-width="3" stroke-linejoin="round"` : ''
+  return `<text font-size="${size}" fill="${look.colour ?? palette.text ?? '#111'}"${halo} class="words">${spans}</text>`
 }
 function lookOf(node: CanvasNode, palette: Palette): Look {
   if (node.type !== 'text') return {}
   return {
     ...(node.size ? { size: node.size } : {}),
     ...(node.fit ? { fit: true } : {}),
+    ...(node.bare ? { halo: palette.bg ?? '#fff' } : {}),
     ...(node.bare && node.color !== undefined ? { colour: colourOf(node, palette, palette.text ?? '#111') } : {}),
   }
 }
-function cardBody(node: CanvasNode, canvasPath: string | null, trusted: boolean): string {
+function groundless(palette: Palette): string {
+  const halo = palette.bg ?? '#fff'
+  return `color:${palette.text ?? '#111'};text-shadow:0 0 2px ${halo},0 0 1px ${halo};`
+}
+function cardBody(node: CanvasNode, canvasPath: string | null, trusted: boolean, palette: Palette): string {
   switch (node.type) {
-    case 'text':
-      return `<div class="card" xmlns="http://www.w3.org/1999/xhtml"${node.size ? ` style="font-size:${node.size}px"` : ''}>${asXml(cardHtml(node.text, canvasPath, trusted))}</div>`
+    case 'text': {
+      const look = `${node.bare ? groundless(palette) : ''}${node.size ? `font-size:${node.size}px` : ''}`
+      return `<div class="card" xmlns="http://www.w3.org/1999/xhtml"${look ? ` style="${look}"` : ''}>${asXml(cardHtml(node.text, canvasPath, trusted))}</div>`
+    }
     case 'link':
       return `<div class="card" xmlns="http://www.w3.org/1999/xhtml"><strong>${escapeAll(shownHost(node.url))}</strong><br/><span style="opacity:.6">${escapeAll(node.url)}</span></div>`
     case 'file':
@@ -142,7 +152,7 @@ function shapeWords(
 ): string {
   if (!node.text) return ''
   if (plain) return plainCard(node.text, box, palette)
-  return `<foreignObject x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"><div class="card" xmlns="http://www.w3.org/1999/xhtml" style="display:flex;flex-direction:column;justify-content:center;text-align:center">${asXml(cardHtml(node.text, canvasPath, trusted))}</div></foreignObject>`
+  return `<foreignObject x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"><div class="card" xmlns="http://www.w3.org/1999/xhtml" style="${groundless(palette)}display:flex;flex-direction:column;justify-content:center;text-align:center">${asXml(cardHtml(node.text, canvasPath, trusted))}</div></foreignObject>`
 }
 export function drawnNode(
   node: CanvasNode,
@@ -199,7 +209,7 @@ export function drawnNode(
   if (plain) {
     return `<g>${card}${plainCard(saidBy(node), box, palette, lookOf(node, palette))}</g>`
   }
-  return `<g>${card}<foreignObject x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}">${cardBody(node, canvasPath, trusted)}</foreignObject></g>`
+  return `<g>${card}<foreignObject x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}">${cardBody(node, canvasPath, trusted, palette)}</foreignObject></g>`
 }
 function saidBy(node: CanvasNode): string {
   switch (node.type) {
@@ -268,7 +278,11 @@ export function canvasSvg(
   const y = Math.round(shown.y - room)
   const width = Math.max(1, Math.round(shown.width + 2 * room))
   const height = Math.max(1, Math.round(shown.height + 2 * room))
-  const nodes = canvas.nodes.map((node) => drawnNode(node, palette, canvasPath, root, plain, trusted, faces)).join('')
+  const papers = canvas.nodes.filter(isPaper)
+  const paper = papers.length ? paperPalette() : palette
+  const nodes = canvas.nodes
+    .map((node) => drawnNode(node, onPaper(node, papers) ? paper : palette, canvasPath, root, plain, trusted, faces))
+    .join('')
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"`,
     ` viewBox="${x} ${y} ${width} ${height}" width="${width}" height="${height}">`,
@@ -378,8 +392,11 @@ export async function exportCanvasSvg(drawing: Drawing) {
   await writeFile(target, await pageBytes(whole))
   return target
 }
-export async function canvasPng(drawing: Drawing): Promise<{ blob: Blob; box: Box } | null> {
-  const { svg, whole } = await readySvg(drawing, chosenPalette(drawing), true)
+export async function canvasPng(
+  drawing: Drawing,
+  palette = chosenPalette(drawing),
+): Promise<{ blob: Blob; box: Box } | null> {
+  const { svg, whole } = await readySvg(drawing, palette, true)
   const blob = await svgToPng(svg, whole).catch(() => null)
   return blob ? { blob, box: viewOf(svg) } : null
 }

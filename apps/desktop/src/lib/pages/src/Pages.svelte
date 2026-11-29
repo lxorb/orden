@@ -59,6 +59,8 @@
     pickedBox,
     type Point,
     readPalette,
+    isPaper,
+    onPaper,
     rubbedBetween,
     rubbedOut,
     sized,
@@ -122,6 +124,7 @@
   const slot = $derived(store.slot)
   const sight = $derived(inSight(pages, camera, turnOf(camera) ? Math.hypot(width, height) : height))
   const near = $derived(pages.slice(sight.from, sight.to))
+  const sheetsOfPaper = $derived(pages.filter(isPaper))
   const STILL = 250
   let still = $state(true)
   $effect(() => {
@@ -1160,6 +1163,7 @@
         {trusted}
         root={workspace.rootHolding(tab.note.path)}
         picked={store.isPicked(node.id)}
+        paper={onPaper(node, sheetsOfPaper)}
         editing={store.editing === node.id}
         readOnly={store.readOnly}
         offset={store.isPicked(node.id) ? dragging : { x: 0, y: 0 }}

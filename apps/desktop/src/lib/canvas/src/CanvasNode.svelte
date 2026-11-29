@@ -40,6 +40,7 @@
     root,
     picked,
     dimmed = false,
+    paper = false,
     editing,
     readOnly = false,
     offset,
@@ -56,6 +57,7 @@
     root: string | null
     picked: boolean
     dimmed?: boolean
+    paper?: boolean
     editing: boolean
     readOnly?: boolean
     offset: { x: number; y: number }
@@ -264,6 +266,7 @@
   class:editing
   class:coloured={colour !== null}
   data-id={node.id}
+  data-theme={paper ? 'light' : undefined}
   style:left="{node.x}px"
   style:top="{node.y}px"
   style:width="{node.width}px"
@@ -456,6 +459,12 @@
     padding: 4px 6px;
     color: var(--card-colour, var(--text));
     font-size: var(--card-size, 16px);
+  }
+  .node.bare .card,
+  .node.shape .card.inside {
+    text-shadow:
+      0 0 2px var(--bg),
+      0 0 1px var(--bg);
   }
   .drawn {
     display: block;

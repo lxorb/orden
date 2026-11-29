@@ -31,6 +31,7 @@ export {
   withText,
 } from './edits'
 export { type Faces, pdfFaces } from './faces'
+export { isGroundless, isPaper, onPaper, paperPalette } from './ground'
 export {
   arrowAt,
   awayFromSegment,

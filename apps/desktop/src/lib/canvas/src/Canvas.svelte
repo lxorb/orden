@@ -57,6 +57,8 @@
     inkColour,
     readPalette,
     isPicture,
+    isPaper,
+    onPaper,
     facingSide,
     SIDES,
     sidePoint,
@@ -1238,6 +1240,7 @@
   })
   const onFrame = $derived(store.canvas.nodes.some((node) => node.type === 'group' && picked.has(node.id)))
   const bare = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
+  const papers = $derived(store.canvas.nodes.filter(isPaper))
 </script>
 
 <svelte:window onblur={letGoOfSpace} />
@@ -1328,6 +1331,7 @@
           root={workspace.rootHolding(tab.path)}
           picked={picked.has(node.id)}
           dimmed={narrowed && !picked.has(node.id)}
+          paper={onPaper(node, papers)}
           editing={store.editing === node.id}
           readOnly={store.readOnly}
           offset={STILL}
