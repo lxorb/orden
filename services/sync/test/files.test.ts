@@ -44,9 +44,10 @@ describe('a PDF as a blob', () => {
     await record([{ path: 'reading/paper.pdf', hash: PAPER }])
     expect((await call(env, `/i/${PAPER}.pdf`)).status).toBe(404)
   })
-  test('while a picture is served to whoever holds its hash, as it always was', async () => {
+  test('while a picture is served to the account that keeps it, and to nobody by its hash alone', async () => {
     await upload(PAPER, 'image/png')
-    const response = await call(env, `/i/${PAPER}.png`)
+    expect((await call(env, `/i/${PAPER}.png`)).status).toBe(404)
+    const response = await call(env, `/i/${PAPER}.png`, { token })
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('image/png')
   })

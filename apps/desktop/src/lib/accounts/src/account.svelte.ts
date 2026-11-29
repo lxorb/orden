@@ -1,9 +1,9 @@
 import { portOf } from '@orden/contracts'
-import { api, ApiError, fromServer } from './client'
+import { api, ApiError, BASE, fromServer } from './client'
 import type { Account, Guest, RemoteSpace } from './routes'
 import { arriving } from './arriving.svelte'
 import { usage } from './usage.svelte'
-import { heardElsewhere, pollDelay, forget, keep, storedText, waited } from '../../platform/src/api'
+import { fetchPicturesWith, heardElsewhere, pollDelay, forget, keep, storedText, waited } from '../../platform/src/api'
 import { called } from './person'
 
 const STORAGE_KEY = 'orden:session'
@@ -393,3 +393,12 @@ class Session {
   }
 }
 export const account = new Session()
+fetchPicturesWith(
+  async (hash) => {
+    const token = account.token
+    if (!token) return null
+    const response = await fetch(`${BASE}/i/${hash}`, { headers: { authorization: `Bearer ${token}` } })
+    return response.ok ? await response.blob() : null
+  },
+  () => !!account.token,
+)

@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { links } from '../../link-index/src/api'
+  import { picturesDrawn } from '../../platform/src/api'
   import { readingHtml, unreadableHtml } from '../../reading/src/api'
   import { trustsHtmlIn } from '../../sharing/src/api'
   import { noteBehind, protection } from '../../protect/src/api'
@@ -43,11 +44,12 @@
     const scheme = theme.current
     const trusted = trustsHtmlIn(tab.note)
     const locks = links.locksSeen()
+    const pictures = picturesDrawn()
     return {
       text,
       scheme,
       trusted,
-      key: `${locks}\u0000${scheme}\u0000${String(trusted)}\u0000${text}`,
+      key: `${locks}\u0000${String(pictures)}\u0000${scheme}\u0000${String(trusted)}\u0000${text}`,
     }
   })
   let awake = $state(false)

@@ -235,6 +235,9 @@ export interface Answer<T> {
   text: string
   headers: Headers
 }
+export async function stored(env: Env, hash: string): Promise<number> {
+  return (await env.NOTES.head(`blobs/${hash}`)) ? 200 : 404
+}
 export async function call<T = Reply>(env: Env, path: string, options: CallOptions = {}): Promise<Answer<T>> {
   const host = options.host ?? 'orden.so'
   const headers: Record<string, string> = {}

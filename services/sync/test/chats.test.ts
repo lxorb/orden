@@ -9,7 +9,7 @@ import { sweepChats } from '../src/sync-server-chats/src/chats/sweep'
 import { GRACE, NIGHTLY, sweepUnused } from '../src/sync-server-engine/src/unused'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
 import { chatLogs, type ChatSocket, fire, hangUp, open, say } from './chat-fakes'
-import { call, type ShareView, signIn, type TestEnv, testEnv } from './harness'
+import { call, type ShareView, signIn, stored, type TestEnv, testEnv } from './harness'
 import { connect, hubs } from './hub-fakes'
 import { doorway } from './room'
 
@@ -1018,7 +1018,7 @@ describe('chats', () => {
       const unused = () => env.db.prepare('select user_id, hash from unused_blobs order by user_id').all()
       const holders = (hash: string) =>
         env.db.prepare('select user_id from blobs where hash = ? order by user_id').all(hash)
-      const served = async (hash: string) => (await call(env, `/i/${hash}.png`)).status
+      const served = (hash: string) => stored(env, hash)
       async function posted(chat: string, hash: string, token = people.writer) {
         const post = postOf('see', { files: [file(hash)] })
         await send(token, chat, post)

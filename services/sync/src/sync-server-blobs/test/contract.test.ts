@@ -13,6 +13,10 @@ beforeEach(() => {
   env = testEnv()
   env.db.prepare('insert into users (id, email, created_at) values (?, ?, ?)').run(USER.id, USER.email, USER.created_at)
   app = new Hono<Routes>()
+  app.use('/i/*', async (context, next) => {
+    context.set('who', { kind: 'user', user: USER })
+    await next()
+  })
   app.use('/v1/*', async (context, next) => {
     context.set('user', USER)
     context.set('who', { kind: 'user', user: USER })
@@ -32,7 +36,7 @@ async function put(hash: string, bytes: Uint8Array, type = 'image/png'): Promise
   return await app.request(`/v1/blobs/${hash}`, { method: 'PUT', body: bytes, headers: { 'content-type': type } }, env)
 }
 describe('storing a blob', () => {
-  test('bytes are stored once under their hash and served immutable', async () => {
+  test('bytes are stored once under their hash and served privately to their keeper', async () => {
     const { bytes, hash } = png(1)
     const stored = await put(hash, bytes)
     expect(stored.status).toBe(201)
@@ -43,7 +47,7 @@ describe('storing a blob', () => {
     const served = await app.request(`/i/${hash}.png`, {}, env)
     expect(served.status).toBe(200)
     expect(served.headers.get('content-type')).toBe('image/png')
-    expect(served.headers.get('cache-control')).toContain('immutable')
+    expect(served.headers.get('cache-control')).toContain('private')
     expect(new Uint8Array(await served.arrayBuffer())).toEqual(bytes)
   })
   test('bytes that are not their hash, an unknown type and an empty body are refused', async () => {

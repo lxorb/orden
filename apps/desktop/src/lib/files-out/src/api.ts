@@ -14,6 +14,7 @@ export {
   SHEET_POLICY,
   swapSources,
   wholeSheet,
+  withKeptPictures,
   writtenPdf,
 } from './sheet'
 export { type Entry as ZipEntry, zipOf } from './zip'

@@ -11,7 +11,7 @@ import { DEVICES_COUNT_FOR, GRACE, NIGHTLY, sweepUnused } from '../src/sync-serv
 import { FRONT_REV } from '../src/sync-server/src/site/front'
 import type { Note } from '../src/sync-server/src/types'
 import { sweepVersions } from '../src/sync-server/src/versions'
-import { call, joined, type ShareView, signIn, type TestEnv, testEnv } from './harness'
+import { call, joined, type ShareView, signIn, stored, type TestEnv, testEnv } from './harness'
 import { FakeSocket } from './room'
 import { framed, type Live, live } from './sync2'
 
@@ -789,8 +789,8 @@ describe('what a purge stops paying for', () => {
     })
     await call(env, `/v1/notes/${id}`, { method: 'DELETE', token })
     expect((await call(env, `/v1/trash/notes/${id}`, { method: 'DELETE', token })).status).toBe(200)
-    expect((await call(env, `/i/${gone}.png`)).status).toBe(404)
-    expect((await call(env, `/i/${kept}.png`)).status).toBe(200)
+    expect(await stored(env, gone)).toBe(404)
+    expect(await stored(env, kept)).toBe(200)
   })
   test('keeps a picture an unread note of its own might show, and asks again later', async () => {
     const hash = await upload('maybe somewhere else', 'image/png')
@@ -809,11 +809,11 @@ describe('what a purge stops paying for', () => {
     env.db.prepare('update notes set front_rev = 1 where id = ?').run(old)
     await call(env, `/v1/notes/${id}`, { method: 'DELETE', token })
     await call(env, `/v1/trash/notes/${id}`, { method: 'DELETE', token })
-    expect((await call(env, `/i/${hash}.png`)).status).toBe(200)
+    expect(await stored(env, hash)).toBe(200)
     expect(env.db.prepare('select hash from unused_blobs').all()).toEqual([{ hash }])
     env.db.prepare('update notes set front_rev = ? where id = ?').run(FRONT_REV, old)
     expect(await sweepUnused(env, NIGHTLY, Date.now() + GRACE)).toBe(1)
-    expect((await call(env, `/i/${hash}.png`)).status).toBe(404)
+    expect(await stored(env, hash)).toBe(404)
   })
   test('a page note’s paper', async () => {
     const before = await used()
@@ -897,13 +897,13 @@ describe('a picture nothing shows any more', () => {
     const hash = await picture('one')
     await purgedAtNight(await shows('A.md', hash))
     expect(holds(hash)).toBe(1)
-    expect((await call(env, `/i/${hash}.png`)).status).toBe(200)
+    expect(await stored(env, hash)).toBe(200)
     await purgeExpired(env, Date.now() + GRACE - DAY)
     expect(holds(hash)).toBe(1)
     await purgeExpired(env, Date.now() + GRACE)
     expect(holds(hash)).toBe(0)
     expect(listed()).toBe(0)
-    expect((await call(env, `/i/${hash}.png`)).status).toBe(404)
+    expect(await stored(env, hash)).toBe(404)
   })
   test('stays when a note shows it again inside the grace', async () => {
     const hash = await picture('two')

@@ -27,7 +27,8 @@ vi.mock('./frame', async (importOriginal) => ({
     return Promise.resolve()
   },
 }))
-const { pageWith, printWithPictures, wholeSheet } = await import('./sheet')
+const { pageWith, printWithPictures, wholeSheet, withKeptPictures } = await import('./sheet')
+const { fetchPicturesWith } = await import('../../platform/src/api')
 const revoke = URL.revokeObjectURL.bind(URL)
 URL.revokeObjectURL = (link: string) => {
   world.revoked.push(link)
@@ -108,4 +109,21 @@ test('a page with its pictures, for an HTML file writes each picture in where it
   expect(await page.text()).toBe(
     '<img src="data:image/png;base64,AQ=="><img src="https://x.test/b.png"><img src="data:image/png;base64,AQ==">',
   )
+})
+describe('a picture the account keeps, on a page that leaves Orden', () => {
+  const hash = '9f'.repeat(32)
+  afterEach(() => fetchPicturesWith(null))
+  test('is written in as its own bytes, fetched with the sign-in, never as its address', async () => {
+    fetchPicturesWith(async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }))
+    const page = `<img src="https://orden.so/i/${hash}.png"><svg><image href="https://orden.so/i/${hash}.png"/></svg>`
+    const written = await withKeptPictures(page)
+    expect(written).not.toContain('/i/')
+    expect(written.match(/data:image\/png;base64,AQID/g)).toHaveLength(2)
+  })
+  test('goes into a PDF sheet the same way', async () => {
+    fetchPicturesWith(async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }))
+    const sheet = await wholeSheet(`<img src="https://orden.so/i/${hash}.png">`, resolve)
+    const text = typeof sheet === 'string' ? sheet : await sheet.text()
+    expect(text).toContain('data:image/png;base64,AQID')
+  })
 })
