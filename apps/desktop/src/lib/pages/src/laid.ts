@@ -16,6 +16,7 @@ export type TextCard = CanvasNode & { type: 'text' }
 export async function laidOut(
   cards: readonly TextCard[],
   context: { path: string | null; root: string | null; trusted: boolean },
+  schemeOf: (card: TextCard) => 'light' | 'dark' | 'app' = () => 'light',
 ): Promise<Map<string, Run[]>> {
   const laid = new Map<string, Run[]>()
   if (!cards.length || typeof document === 'undefined') return laid
@@ -24,7 +25,6 @@ export async function laidOut(
     import('../../canvas/src/api'),
   ])
   const stage = document.createElement('div')
-  stage.dataset.theme = 'light'
   stage.setAttribute('aria-hidden', 'true')
   stage.style.cssText = 'position:fixed;left:-100000px;top:0;width:0;height:0;visibility:hidden;pointer-events:none'
   document.body.append(stage)
@@ -33,6 +33,8 @@ export async function laidOut(
     for (const card of cards) {
       const host = document.createElement('div')
       host.style.cssText = 'position:absolute;left:0;top:0'
+      const scheme = schemeOf(card)
+      if (scheme !== 'app') host.dataset.theme = scheme
       stage.append(host)
       const component = mount(Card, {
         target: host,

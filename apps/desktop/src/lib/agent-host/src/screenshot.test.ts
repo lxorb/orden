@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import { Blob as Bytes } from 'node:buffer'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
+import type { Call } from '../../agent-verbs/src/api'
+
+const seen = vi.hoisted(() => ({ looks: [] as unknown[] }))
+vi.mock('../../agent-verbs/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../agent-verbs/src/api')>()),
+  sharedSource: () => null,
+  onDisk: (_place: unknown, relative: string) => `/s/${relative}`,
+}))
+vi.mock('./canvas', () => ({
+  isPlaneCall: (call: Call) => !String(call.args.path).endsWith('.md'),
+  canvasShown: (call: Call) =>
+    Promise.resolve({
+      canvas: { nodes: [], edges: [], ink: [] },
+      pages: String(call.args.path).endsWith('.pages'),
+      path: `/s/${String(call.args.path)}`,
+      root: '/s',
+      name: String(call.args.path),
+      source: null,
+    }),
+}))
+vi.mock('./notes', () => ({
+  at: (named: unknown) => named,
+  noteOf: () => ({ relative: 'Plan.md', place: { space: { root: '/s', id: 'Home', name: 'Home' } } }),
+}))
+vi.mock('./docs', () => ({ notes: { readNote: () => Promise.resolve({ text: '# Plan' }) } }))
+const WHOLE = { x: 0, y: 0, width: 10, height: 10 }
+vi.mock('../../plane/src/api', () => ({
+  paletteOf: (scheme: string) => ({ text: scheme }),
+  readPalette: (element: Element) => ({ text: element === document.documentElement ? 'window' : 'elsewhere' }),
+  drawingOf: (open: object) => ({ ...open, palette: { text: 'window' } }),
+  canvasPng: (_drawing: unknown, palette: unknown) => {
+    seen.looks.push(palette)
+    return Promise.resolve({ blob: new Blob(['png']), box: WHOLE })
+  },
+}))
+vi.mock('../../pages/src/api', () => ({
+  pagesOut: () =>
+    Promise.resolve({
+      pagesOutOf: (open: object) => ({ ...open, palette: { text: 'light' } }),
+      pagePng: (out: { palette: unknown; scheme?: string }) => {
+        seen.looks.push({ palette: out.palette, scheme: out.scheme })
+        return Promise.resolve({ bytes: new Uint8Array([1]), page: WHOLE })
+      },
+    }),
+}))
+providePort('export.notePicture', {
+  png: (_note, _width, look) => {
+    seen.looks.push(look)
+    return Promise.resolve(new Uint8Array([1]))
+  },
+})
+const { noteScreenshot } = await import('./screenshot')
+beforeEach(() => {
+  seen.looks = []
+  vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 10, height: 10, close: () => undefined }))
+  HTMLCanvasElement.prototype.getContext = (() => ({ drawImage: () => undefined })) as never
+  HTMLCanvasElement.prototype.toBlob = function (done: BlobCallback) {
+    done(new Bytes(['png']) as unknown as Blob)
+  }
+})
+const call = (args: Record<string, unknown>) => ({ args, caller: {} }) as unknown as Call
+describe('a screenshot of a note', () => {
+  test('is drawn in the window’s own theme when none is named, for a note, a canvas and a page note', async () => {
+    await noteScreenshot(call({ path: 'Plan.md' }))
+    await noteScreenshot(call({ path: 'Board.canvas' }))
+    await noteScreenshot(call({ path: 'Reading.pages' }))
+    expect(seen.looks).toEqual(['app', { text: 'window' }, { palette: { text: 'window' }, scheme: 'app' }])
+  })
+  test('is drawn dark when dark is asked, and light when light is', async () => {
+    for (const theme of ['dark', 'light']) {
+      seen.looks = []
+      await noteScreenshot(call({ path: 'Plan.md', theme }))
+      await noteScreenshot(call({ path: 'Board.canvas', theme }))
+      await noteScreenshot(call({ path: 'Reading.pages', theme }))
+      expect(seen.looks).toEqual([theme, { text: theme }, { palette: { text: theme }, scheme: theme }])
+    }
+  })
+  test('refuses a theme it does not know', async () => {
+    await expect(noteScreenshot(call({ path: 'Board.canvas', theme: 'sepia' }))).rejects.toMatchObject({
+      code: 'bad_arguments',
+    })
+  })
+})

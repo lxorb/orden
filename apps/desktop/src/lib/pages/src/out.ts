@@ -22,6 +22,9 @@ import {
   pdfFaces,
   inkSvg,
   type Box,
+  isPaper,
+  onPaper,
+  paperPalette,
 } from '../../plane/src/api'
 import { busy } from '../../ui-kit/src/api'
 import {
@@ -56,6 +59,7 @@ export interface PagesOut {
   trusted?: boolean
   laid?: ReadonlyMap<string, Run[]>
   faces?: Faces
+  scheme?: 'light' | 'dark' | 'app'
 }
 const allCards = (canvas: Canvas): CanvasNode[] => [
   ...new Set(pagesOf(canvas).flatMap((page) => cardsOn(canvas, page))),
@@ -73,11 +77,11 @@ export async function laidOf(given: PagesOut): Promise<PagesOut> {
   const out = await facedOf(given)
   if (out.laid) return out
   const cards = allCards(out.canvas).filter((node): node is TextCard => node.type === 'text' && !!node.text.trim())
-  const laid = await laidOut(cards, {
-    path: out.path,
-    root: out.root,
-    trusted: out.trusted ?? false,
-  })
+  const papers = out.canvas.nodes.filter(isPaper)
+  const scheme = out.scheme
+  const laid = await laidOut(cards, { path: out.path, root: out.root, trusted: out.trusted ?? false }, (card) =>
+    scheme === undefined || onPaper(card, papers) ? 'light' : scheme,
+  )
   return { ...out, laid }
 }
 export const pagesOutOf = (open: {
@@ -111,7 +115,7 @@ const cardsOn = (canvas: Canvas, page: PageNode): CanvasNode[] =>
       node.y + node.height > page.y &&
       node.y < page.y + page.height,
   )
-const paperPalette = (palette: Palette): Palette => ({
+const whitened = (palette: Palette): Palette => ({
   [DEFAULT_INK]: '#0b0d10',
   text: '#1a1d23',
   line: '#d6d9de',
@@ -160,16 +164,21 @@ export function pageSvg(
   ground = true,
 ): string {
   const strokes = inkOn(out.canvas, page).map((stroke) => moved(stroke, -page.x, -page.y))
-  const palette = paperPalette(out.palette)
+  const themed = out.scheme !== undefined
+  const palette = themed ? out.palette : whitened(out.palette)
+  const paperLook = themed ? paperPalette() : palette
+  const papers = out.canvas.nodes.filter(isPaper)
+  const sheet = page.file || !themed ? '#ffffff' : (palette.surface ?? '#ffffff')
   const ink = inkSvg(strokes, palette)
   const label = `Page ${index}`
   const ruling = page.file ? '' : rulingSvg(page.pattern, page.width, palette.dot ?? '')
   const cards = cardsOn(out.canvas, page)
-    .map((node) =>
-      plain && node.type === 'text'
-        ? laidSvg(node, out.laid?.get(node.id) ?? [], palette)
-        : drawnNode(node, palette, out.path, out.root, plain, out.trusted ?? false, out.faces),
-    )
+    .map((node) => {
+      const look = onPaper(node, papers) ? paperLook : palette
+      return plain && node.type === 'text'
+        ? laidSvg(node, out.laid?.get(node.id) ?? [], look)
+        : drawnNode(node, look, out.path, out.root, plain, out.trusted ?? false, out.faces)
+    })
     .join('')
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${page.width}" height="${page.height}"`,
@@ -177,7 +186,7 @@ export function pageSvg(
     `<title>${label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>`,
     cards ? `<style>${plain ? localFaces() : ''}${styles(palette)}</style>` : '',
     `<defs><clipPath id="sheet"><rect width="${page.width}" height="${page.height}"/></clipPath>${ruling}</defs>`,
-    ground ? `<rect width="${page.width}" height="${page.height}" fill="#ffffff"/>` : '',
+    ground ? `<rect width="${page.width}" height="${page.height}" fill="${sheet}"/>` : '',
     paper ? `<image href="${paper}" width="${page.width}" height="${page.height}" preserveAspectRatio="none"/>` : '',
     ruling ? `<rect width="${page.width}" height="${page.height}" fill="url(#ruling)"/>` : '',
     cards ? `<g clip-path="url(#sheet)"><g transform="translate(${-page.x} ${-page.y})">${cards}</g></g>` : '',
@@ -286,7 +295,7 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
   const carried = doc.getPageCount()
   const fonts = facesFor(lib, doc)
   const glyphs = new Set((await fonts({ weight: 400, italic: false, mono: false })).getCharacterSet())
-  const palette = paperPalette(out.palette)
+  const palette = whitened(out.palette)
   for (const [at, page] of pages.entries()) {
     const from = page.page !== undefined && page.page >= 1 && page.page <= carried ? page.page : null
     const copy = from === null ? undefined : used.has(from) ? (await doc.copyPages(doc, [from - 1]))[0] : kept[from - 1]
@@ -456,12 +465,15 @@ function laidSvg(card: TextCard, runs: readonly Run[], palette: Palette): string
   const look = frameOf(card, palette)
   const d = framePath(card.x, card.y, card.width, card.height)
   const frame = look
-    ? `<path d="${d}" fill="#ffffff"/>${look.wash ? `<path d="${d}" fill="${look.wash}" fill-opacity="0.09"/>` : ''}<path d="${d}" fill="none" stroke="${look.edge}"/>`
+    ? `<path d="${d}" fill="${palette.surface ?? '#ffffff'}"/>${look.wash ? `<path d="${d}" fill="${look.wash}" fill-opacity="0.09"/>` : ''}<path d="${d}" fill="none" stroke="${look.edge}"/>`
+    : ''
+  const halo = card.bare
+    ? ` paint-order="stroke" stroke="${escapeAll(palette.bg ?? '#ffffff')}" stroke-width="3" stroke-linejoin="round"`
     : ''
   const lines = runs
     .map(
       (run) =>
-        `<text font-family="${escapeAll(run.family)}" font-size="${run.size}" font-weight="${run.weight}"${run.italic ? ' font-style="italic"' : ''} fill="${escapeAll(run.colour)}" textLength="${round(run.width)}" lengthAdjust="spacingAndGlyphs"><tspan x="${round(card.x + run.x)}" y="${round(card.y + run.y)}">${escapeAll(run.text)}</tspan></text>`,
+        `<text font-family="${escapeAll(run.family)}" font-size="${run.size}" font-weight="${run.weight}"${run.italic ? ' font-style="italic"' : ''} fill="${escapeAll(run.colour)}"${halo} textLength="${round(run.width)}" lengthAdjust="spacingAndGlyphs"><tspan x="${round(card.x + run.x)}" y="${round(card.y + run.y)}">${escapeAll(run.text)}</tspan></text>`,
     )
     .join('')
   return `<g>${frame}<svg x="${card.x}" y="${card.y}" width="${card.width}" height="${card.height}" viewBox="${card.x} ${card.y} ${card.width} ${card.height}" overflow="hidden">${lines}</svg></g>`
