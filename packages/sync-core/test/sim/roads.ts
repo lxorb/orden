@@ -143,7 +143,7 @@ export function roads(run: (script: readonly Step[]) => Promise<Report>, every =
     expect(textOf(report, 'Plan.md')).toContain('mk801z')
   })
 }
-export const SLOW: Faults = { drop: 0, duplicate: 0, lostReply: 0, delay: [10, 10] }
+const SLOW: Faults = { drop: 0, duplicate: 0, lostReply: 0, delay: [10, 10] }
 export function ownUnsent(run: (script: readonly Step[], faults: Faults) => Promise<Report>): void {
   const day = (device: number, words: string) => act(device, { t: 'append-day', name: '2026-09-30.md', words })
   test.each([3, 13, 19, 25])(
