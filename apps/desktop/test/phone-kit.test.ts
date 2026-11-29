@@ -256,6 +256,83 @@ print(json.dumps({
   "awake": phone_kit.held_awake(asked["power"], "so.orden.Orden", "10192"),
 }))
 `
+const WEIGHING = `
+import json, sys, time, types
+
+api = types.ModuleType("playwright.sync_api")
+api.Page = type("Page", (), {"on": lambda self, event, handler: None})
+sys.modules["playwright"] = types.ModuleType("playwright")
+sys.modules["playwright.sync_api"] = api
+sys.path.insert(0, sys.argv[1])
+import phone_kit
+calls = []
+said = iter([
+  f"Total PSS by process:\\n {app * 1024:,}K: so.orden.Orden (pid 5619 / activities)\\n"
+  f" {page * 1024:,}K: com.google.android.webview:sandboxed_process0 (pid 5700)\\nTotal PSS by OOM adjustment:\\n"
+  for app, page in [(150, 60), (160, 40), (155, 50)]
+])
+def adb(*args, check=True):
+    calls.append(" ".join(args))
+    if args[:2] == ("shell", "dumpsys"):
+        return next(said)
+    if args[:2] == ("shell", "pidof"):
+        return "5619\\n"
+    if args[:2] == ("shell", "ps"):
+        return "PID NAME\\n5700 com.google.android.webview:sandboxed_process0\\n"
+    return ""
+class Page:
+    def send(self, method, params=None):
+        calls.append(" ".join([method, *(params or {}).values()]))
+        if method == sys.argv[2]:
+            raise RuntimeError("refused")
+        return {}
+phone_kit.adb = adb
+time.sleep = lambda seconds: calls.append(f"sleep {seconds}")
+phone_kit.harness.say = phone_kit.say = lambda words: None
+phone = phone_kit.Phone.__new__(phone_kit.Phone)
+phone.package, phone.page = "so.orden.Orden", Page()
+try:
+    weighed = phone.weighs()
+    print(json.dumps({"calls": [one for one in calls if not one.startswith("shell pidof") and not one.startswith("shell ps")], "weighed": [round(one) for one in weighed]}))
+except SystemExit as stopped:
+    print(json.dumps({"stopped": str(stopped)}))
+`
+function weighing(refused = ''): { calls: string[]; weighed: number[]; stopped?: string } {
+  return JSON.parse(execFileSync('python3', ['-c', WEIGHING, E2E, refused], { encoding: 'utf8' })) as {
+    calls: string[]
+    weighed: number[]
+    stopped?: string
+  }
+}
+const REMEMBERING = `
+import json, sys, time, types
+
+api = types.ModuleType("playwright.sync_api")
+api.Page = type("Page", (), {"on": lambda self, event, handler: None})
+sys.modules["playwright"] = types.ModuleType("playwright")
+sys.modules["playwright.sync_api"] = api
+sys.path.insert(0, sys.argv[1])
+import phone_kit
+time.sleep = lambda seconds: None
+phone_kit.say = lambda words: None
+phone = phone_kit.Phone.__new__(phone_kit.Phone)
+phone.gates, phone.notes = {}, {}
+opened, asked = [0], []
+weights = iter([(140.0, 45.0), (144.0, 47.0), (145.0, 48.0)])
+def weighs():
+    asked.append(opened[0])
+    return next(weights)
+phone.weighs = weighs
+phone.memory(lambda: opened.__setitem__(0, opened[0] + 1))
+print(json.dumps({"asked": asked, "gates": phone.gates, "notes": phone.notes}))
+`
+function remembering(): { asked: number[]; gates: Record<string, number>; notes: Record<string, number> } {
+  return JSON.parse(execFileSync('python3', ['-c', REMEMBERING, E2E], { encoding: 'utf8' })) as {
+    asked: number[]
+    gates: Record<string, number>
+    notes: Record<string, number>
+  }
+}
 describe('what a phone drive measures at night (#2286)', () => {
   const asked = {
     memory: [
@@ -296,34 +373,43 @@ describe('what a phone drive measures at night (#2286)', () => {
   test('the memory an app holds is the total the phone sums up, in megabytes, of the app and its page', () => {
     expect(said.pss).toEqual([200, 150, 0])
   })
-  test('it is weighed only after its page has collected its garbage, the app and its page apart', () => {
-    const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
-    const weighs = kit.slice(kit.indexOf('    def weighs('), kit.indexOf('    def memory('))
-    expect(weighs.indexOf('self.page.send("HeapProfiler.collectGarbage")')).toBeGreaterThan(-1)
-    expect(weighs.indexOf('self.page.send("HeapProfiler.collectGarbage")')).toBeLessThan(
-      weighs.indexOf('"dumpsys", "meminfo"'),
-    )
-    expect(weighs).toContain('would not collect its garbage before it is weighed')
-    const runtime = weighs.indexOf('"run-as", self.package, "kill", "-10", pid')
-    expect(runtime).toBeGreaterThan(-1)
-    expect(runtime).toBeLessThan(weighs.indexOf('"dumpsys", "meminfo"'))
-    for (const kept of ['memoryAppPss', 'memoryPagePss', 'memoryAppGrowth', 'memoryPageGrowth']) {
-      expect(kit, kept).toContain(`self.notes["${kept}"]`)
+  test('each of its three readings follows a collection of the app and its page, and the middle one is kept', () => {
+    const { calls, weighed } = weighing()
+    expect(weighed).toEqual([155, 50])
+    const reads = calls.flatMap((one, at) => (one === 'shell dumpsys meminfo' ? [at] : []))
+    expect(reads).toHaveLength(3)
+    let from = 0
+    for (const read of reads) {
+      expect(calls.slice(from, read)).toEqual([
+        'HeapProfiler.collectGarbage',
+        'HeapProfiler.collectGarbage',
+        'HeapProfiler.collectGarbage',
+        'shell run-as so.orden.Orden kill -10 5619',
+        'sleep 1',
+        'shell run-as so.orden.Orden kill -10 5619',
+        'sleep 1',
+        'sleep 2',
+      ])
+      from = read + 1
     }
   })
+  test('a page that will not collect its garbage stops the drive before it is weighed', () => {
+    expect(weighing('HeapProfiler.collectGarbage').stopped).toContain(
+      'would not collect its garbage before it is weighed',
+    )
+  })
   test('growth is counted from after the first opens and closes, which fill caches once, and the total from before them', () => {
-    const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
-    const memory = kit.slice(kit.indexOf('    def memory('), kit.indexOf('    def background('))
-    expect(kit).toContain('WARM = 10\n')
-    const held = memory.indexOf('held = self.weighs()')
-    const warmed = memory.indexOf('for _ in range(WARM):')
-    const before = memory.indexOf('before = self.weighs()')
-    expect(held).toBeGreaterThan(-1)
-    expect(warmed).toBeGreaterThan(held)
-    expect(before).toBeGreaterThan(warmed)
-    expect(memory).toContain('self.gates["memoryPss"] = round(sum(held), 0)')
-    expect(memory).toContain('self.gates["memoryGrowth"] = round(max(0.0, sum(after) - sum(before)), 0)')
-    expect(memory).toContain('self.notes["memoryPageWarming"]')
+    const { asked, gates, notes } = remembering()
+    expect(asked).toEqual([0, 10, 60])
+    expect(gates).toEqual({ memoryPss: 185, memoryGrowth: 2 })
+    expect(notes).toEqual({
+      memoryAppPss: 140,
+      memoryPagePss: 45,
+      memoryAppWarming: 4,
+      memoryPageWarming: 2,
+      memoryAppGrowth: 1,
+      memoryPageGrowth: 1,
+    })
   })
   test('the processor time it took is its user and system ticks, whatever its name holds', () => {
     expect(said.ticks).toEqual([200, 10, null])
