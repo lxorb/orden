@@ -75,6 +75,7 @@
     formatBar as formatBarDoor,
     fullscreenWayOut,
     guestCorner,
+    sharedSidebar,
     historySheet,
     iconPicker,
     joinSheet,
@@ -667,6 +668,12 @@
           </Region>
         {/if}
       </div>
+    {/if}
+
+    {#if alone.on}
+      {#await sharedSidebar() then SharedSidebar}
+        <SharedSidebar />
+      {/await}
     {/if}
 
     <div

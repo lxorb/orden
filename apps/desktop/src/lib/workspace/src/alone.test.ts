@@ -5,6 +5,7 @@ const world = vi.hoisted(() => ({
   guest: null as { id: string; name: string } | null,
   spaces: [] as { id: string }[],
   invitation: null as { note: string | null } | null,
+  link: null as { token: string; root: string } | null,
   active: null as { note: { shared?: string } } | null,
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
@@ -25,6 +26,9 @@ vi.mock('../../sharing/src/api', () => ({
     get invitation() {
       return world.invitation
     },
+    get link() {
+      return world.link
+    },
   },
 }))
 vi.mock('./workspace.svelte', () => ({
@@ -41,6 +45,7 @@ beforeEach(() => {
   world.guest = null
   world.spaces = []
   world.invitation = null
+  world.link = null
   world.active = null
 })
 const guest = { id: 'g1', name: 'Windows wren' }
@@ -64,7 +69,7 @@ describe('a guest a link gave one file to', () => {
   })
 })
 describe('everybody else keeps the app round the file', () => {
-  test('an account, whatever it opened', () => {
+  test('an account, whatever it opened from its own list', () => {
     world.user = { id: 'u1' }
     world.active = sharedCanvas
     world.invitation = { note: 'board.canvas' }
@@ -78,6 +83,20 @@ describe('everybody else keeps the app round the file', () => {
   })
   test('a link to a space, on its way', () => {
     world.invitation = { note: null }
+    expect(alone.on).toBe(false)
+  })
+})
+describe('a link to a note, walked by an account (lxorb/orden-issues#1892)', () => {
+  test('gives the account the note on its own too', () => {
+    world.user = { id: 'u1' }
+    world.link = { token: 'abc', root: 'note-1' }
+    world.active = sharedCanvas
+    expect(alone.on).toBe(true)
+  })
+  test('and the app back in front of anything that is not shared', () => {
+    world.user = { id: 'u1' }
+    world.link = { token: 'abc', root: 'note-1' }
+    world.active = { note: {} }
     expect(alone.on).toBe(false)
   })
 })

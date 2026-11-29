@@ -21,6 +21,7 @@ interface World {
   passes: number
   path: string
   shared: Record<string, unknown>[]
+  trees: Record<string, unknown>
   opened: { id: string; holding: boolean }[]
   holding: () => boolean
   withdrawn: { key: string; token: string | undefined }[]
@@ -40,6 +41,7 @@ const world = vi.hoisted((): World => ({
   passes: 0,
   path: '/',
   shared: [],
+  trees: {},
   opened: [],
   holding: () => false,
   withdrawn: [],
@@ -93,6 +95,8 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       me: () => Promise.resolve({ guest: { id: 'g1', name: 'Windows wren' } }),
       listSpaces: () => Promise.resolve({ spaces: [], deleted: [] }),
       shared: () => Promise.resolve({ shared: world.shared }),
+      sharedTree: (_token: string, id: string) =>
+        world.trees[id] ? Promise.resolve(world.trees[id]) : Promise.reject(new Error('no tree')),
       readNote: () => Promise.resolve({ content: '{}' }),
     },
   }
@@ -156,6 +160,7 @@ beforeEach(async () => {
   world.passes = 0
   world.path = `/join/${TOKEN}`
   world.shared = []
+  world.trees = {}
   world.opened = []
   world.withdrawn = []
   world.gate = null
@@ -221,9 +226,14 @@ describe('a mailed invitation', () => {
     expect(account.user?.email).toBe('ada@example.com')
     expect(world.asked.map((one) => one.options.token)).toEqual([undefined, 'session'])
   })
-  test('takes the token out of the address bar before anything else', async () => {
+  test('keeps the link in the address bar while the code is asked for', async () => {
     await joining.start()
+    expect(world.path).toBe(`/join/${TOKEN}`)
+  })
+  test('leaves the address bar to the app once the whole space is open', async () => {
+    await walkedIn()
     expect(world.path).toBe('/')
+    expect(joining.link).toBeNull()
   })
   test('brings the space down in one pass', async () => {
     await walkedIn()
@@ -551,7 +561,7 @@ describe('a link followed while the network is down', () => {
     await joining.start()
     expect(joining.step).toBe('unreached')
     expect(joining.error).toBe('the network is not there')
-    expect(world.path).toBe('/')
+    expect(world.path).toBe(`/join/${TOKEN}`)
     world.invitationDown = false
     await joining.retry()
     expect(joining.step).toBeNull()
@@ -690,5 +700,64 @@ describe('a guest a link gave one file to, coming back', () => {
     await account.restore()
     await joining.start()
     expect(world.opened).toEqual([])
+  })
+})
+const folder = { ...board, id: 'trip', path: 'Trip/Trip.md', name: 'Trip' }
+const tree = {
+  root: { id: 'trip', path: 'Trip/Trip.md' },
+  notes: [
+    { id: 'trip', path: 'Trip/Trip.md', title: 'Trip', kind: 'note', updatedAt: 1 },
+    { id: 'day-1', path: 'Trip/Day one.md', title: 'Day one', kind: 'note', updatedAt: 1 },
+    { id: 'day-2', path: 'Trip/Day two.md', title: 'Day two', kind: 'note', updatedAt: 1 },
+  ],
+}
+describe('a link to a folder note, in the address bar (lxorb/orden-issues#1892)', () => {
+  beforeEach(() => {
+    world.about = { ...open, note: 'Trip' }
+    world.through = { token: 'guest-session', guest: { id: 'g1', name: 'Windows wren' }, item: folder }
+    world.shared = [folder]
+    world.trees = { trip: tree }
+  })
+  test('stays there once the note is open, and holds the link it came by', async () => {
+    await joining.start()
+    expect(world.opened.map((one) => one.id)).toEqual(['trip'])
+    expect(world.path).toBe(`/join/${TOKEN}`)
+    expect(joining.link).toEqual({ token: TOKEN, root: 'trip' })
+  })
+  test('opens the note inside it names when loaded again, and not the folder note first', async () => {
+    world.path = `/join/${TOKEN}/day-1`
+    await joining.start()
+    expect(world.opened.map((one) => one.id)).toEqual(['day-1'])
+    expect(world.path).toBe(`/join/${TOKEN}/day-1`)
+    expect(joining.link).toEqual({ token: TOKEN, root: 'trip' })
+  })
+  test('opens the folder note when the note it names is not inside', async () => {
+    world.path = `/join/${TOKEN}/sibling`
+    await joining.start()
+    expect(world.opened.map((one) => one.id)).toEqual(['trip'])
+  })
+  test('comes back by the same link after the invitation in it was used up', async () => {
+    localStorage.setItem('orden:session', 'guest-session')
+    await account.restore()
+    await joining.start()
+    world.about = null
+    world.path = `/join/${TOKEN}/day-2`
+    world.opened = []
+    await joining.start()
+    expect(joining.step).toBeNull()
+    expect(world.opened.map((one) => one.id)).toEqual(['day-2'])
+    expect(joining.link).toEqual({ token: TOKEN, root: 'trip' })
+  })
+  test('is still a used up link to somebody who never opened it here', async () => {
+    world.about = null
+    await joining.start()
+    expect(joining.step).toBe('gone')
+    expect(world.opened).toEqual([])
+  })
+  test('gives the address bar back once the session is gone', async () => {
+    await joining.start()
+    joining.dismiss()
+    expect(world.path).toBe('/')
+    expect(joining.link).toBeNull()
   })
 })

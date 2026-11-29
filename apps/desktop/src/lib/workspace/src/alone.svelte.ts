@@ -5,8 +5,9 @@ import { workspace } from './workspace.svelte'
 
 class Alone {
   on = $derived(
-    !account.user &&
-      (!!joining.invitation?.note || (!!account.guest && !account.spaces.length && !!workspace.active?.note.shared)),
+    (!account.user && !!joining.invitation?.note) ||
+      (!!workspace.active?.note.shared &&
+        (!!joining.link || (!account.user && !!account.guest && !account.spaces.length))),
   )
   pane = $derived(this.on ? workspace.panes.focusedId : null)
 }

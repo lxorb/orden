@@ -5,7 +5,7 @@ import { message } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
 import { settling } from '../../sync-mirror/src/api'
 
-const PATH = /^\/join\/([a-f0-9]{16,128})$/
+const PATH = /^\/join\/([a-f0-9]{16,128})(?:\/([\w-]{1,128}))?\/?$/
 const WAITING_KEY = 'orden:waiting'
 const ASK_EVERY = 3000
 const QUICK_ASKS = 40
@@ -28,6 +28,7 @@ class Joining {
   error = $state<string | null>(null)
   closed = $state(false)
   arriving = $state(typeof location !== 'undefined' && PATH.test(location.pathname))
+  link = $state<{ token: string; root: string } | null>(null)
   private opened = $state(false)
   private landing = $state(false)
   get covering(): boolean {
@@ -40,6 +41,7 @@ class Joining {
     return this.step !== null && !this.aside
   }
   private token: string | null = null
+  private wanted: string | null = null
   private asking: ReturnType<typeof setTimeout> | undefined
   private asks = 0
   async start() {
@@ -50,7 +52,7 @@ class Joining {
     }
     this.opened = true
     this.token = found[1]
-    window.history.replaceState(null, '', '/')
+    this.wanted = found[2] ?? null
     await this.open(this.token)
   }
   async retry() {
@@ -67,8 +69,8 @@ class Joining {
       invitation = await api.invitation(token)
     } catch (error) {
       if (this.token !== token) return
-      if (refused(error)) this.ranOut()
-      else this.unreached(error)
+      if (!refused(error)) this.unreached(error)
+      else if (!(await (await import('./one-file')).backTo(token, this.wanted))) this.ranOut()
       return
     } finally {
       this.busy = false
@@ -163,13 +165,14 @@ class Joining {
     }
     if (joined.item) {
       this.stopAsking()
-      await (await import('./one-file')).landOn(joined.item)
+      await (await import('./one-file')).landOn(joined.item, this.token, this.wanted)
       this.arrived()
       this.arriving = false
       return
     }
     const space = joined.space
     if (!space) return
+    this.leave()
     this.arrived()
     await account.loadSpaces().catch(() => undefined)
     await syncStore()?.pass()
@@ -252,7 +255,12 @@ class Joining {
     }
     this.dismiss()
   }
+  leave() {
+    if (PATH.test(window.location.pathname)) window.history.replaceState(window.history.state, '', '/')
+  }
   dismiss() {
+    if (this.link || this.arriving) this.leave()
+    this.link = null
     this.arriving = false
     this.stopAsking()
     this.closed = false

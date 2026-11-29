@@ -151,6 +151,7 @@ export { default as SpaceBadge } from './SpaceBadge.svelte'
 export const spaceSound = latched(() => import('./SpaceSound.svelte'))
 export const soundMark = held(() => import('./SoundMark.svelte'))
 export const loadSpaceMenu = () => import('./SpaceMenu.svelte')
+export const loadSharedSidebar = () => import('./SharedSidebar.svelte')
 export const loadSpacePicker = () => import('./SpacePicker.svelte')
 export function toggleSpacePicker(): void {
   void import('./space-picker.svelte').then(({ spacePicker }) => spacePicker.toggle())

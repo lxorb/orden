@@ -1,11 +1,14 @@
 import { syncStore, workspaceView } from '@orden/contracts'
 import type { SharedItem } from '../../accounts/src/api'
 import { account } from '../../accounts/src/api'
-import { insideSpace, spaceHolding, waited } from '../../platform/src/api'
+import { insideSpace, keep, spaceHolding, storedText, waited } from '../../platform/src/api'
 import { sharedWithYou } from './sharing.svelte'
+import { openWithin } from './shared-tree'
+import { joining } from './joining.svelte'
 
 const LOOK = 150
 const PATIENCE = 20_000
+const SHOWN = 'orden:link-shown'
 function keptAt(item: SharedItem): string | null {
   const store = syncStore()
   const space = workspaceView().spaces.find((one) => store?.remoteIdFor(one.root) === item.space.id)
@@ -32,10 +35,32 @@ async function openWhereKept(item: SharedItem): Promise<boolean> {
   await view.openEntry(path)
   return true
 }
-export async function landOn(item: SharedItem): Promise<void> {
-  if (await openWhereKept(item)) return
-  await sharedWithYou.load()
+async function openShown(item: SharedItem, wanted: string | null) {
+  if (wanted && wanted !== item.id && (await openWithin(sharedWithYou, item, wanted))) return
   await sharedWithYou.open(item)
+}
+function hold(token: string, root: string) {
+  joining.link = { token, root }
+  keep(SHOWN, `${token} ${root}`)
+}
+export async function landOn(item: SharedItem, token: string | null = null, wanted: string | null = null) {
+  if (await openWhereKept(item)) {
+    joining.leave()
+    return
+  }
+  await sharedWithYou.load()
+  await openShown(item, wanted)
+  if (token) hold(token, item.id)
+}
+export async function backTo(token: string, wanted: string | null): Promise<boolean> {
+  const [kept, root] = (storedText(SHOWN) ?? '').split(' ')
+  if (kept !== token || !root || !account.signedIn) return false
+  await sharedWithYou.load()
+  const item = sharedWithYou.items.find((one) => one.id === root)
+  if (!item) return false
+  await openShown(item, wanted)
+  hold(token, root)
+  return true
 }
 export async function backToTheFile(): Promise<void> {
   if (account.user || account.spaces.length) return

@@ -1,0 +1,132 @@
+import { mount, unmount } from 'svelte'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
+
+const world = vi.hoisted(() => ({ read: [] as string[] }))
+vi.mock('../../accounts/src/client', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../accounts/src/client')>()
+  return {
+    ...original,
+    api: {
+      readNote: (_token: string, id: string) => {
+        world.read.push(id)
+        return Promise.resolve({ content: `# ${id}\n` })
+      },
+    },
+  }
+})
+const { account } = await import('../../accounts/src/api')
+const { joining, sharedWithYou } = await import('../../sharing/src/api')
+const { workspace } = await import('../../workspace/src/api')
+const { default: SharedSidebar } = await import('./SharedSidebar.svelte')
+
+const folder = {
+  id: 'trip',
+  path: 'Trip/Trip.md',
+  name: 'Trip',
+  role: 'read',
+  updatedAt: 1,
+  owner: { name: 'Emil', email: 'emil@example.com' },
+  space: { id: 'space-1', name: 'Plans' },
+} as const
+const notes = [
+  { id: 'trip', path: 'Trip/Trip.md', title: 'Trip', kind: 'note', updatedAt: 1 },
+  { id: 'day-1', path: 'Trip/Day one.md', title: 'Day one', kind: 'note', updatedAt: 1 },
+  { id: 'map', path: 'Trip/Map/Map.md', title: 'Map', kind: 'note', updatedAt: 1 },
+  { id: 'north', path: 'Trip/Map/North.md', title: 'North', kind: 'note', updatedAt: 1 },
+]
+let target: HTMLElement
+let close: (() => void) | undefined
+beforeEach(() => {
+  world.read = []
+  for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
+  account.token = 'guest-session'
+  account.user = null
+  account.guest = { id: 'g1', name: 'Windows wren' }
+  account.spaces = []
+  sharedWithYou.items = [{ ...folder }]
+  sharedWithYou.trees = { trip: { root: { id: 'trip', path: 'Trip/Trip.md' }, notes } }
+  workspace.openShared(folder, '# Trip\n')
+  target = document.createElement('div')
+  document.body.append(target)
+})
+afterEach(() => {
+  close?.()
+  close = undefined
+  target.remove()
+  account.guest = null
+  account.token = null
+  joining.link = null
+  sharedWithYou.items = []
+  sharedWithYou.trees = {}
+})
+async function draw() {
+  const shown = mount(SharedSidebar, { target })
+  close = () => void unmount(shown)
+  await settle()
+}
+const rows = () => [...target.querySelectorAll<HTMLButtonElement>('nav .orden-row')]
+const labels = () => rows().map((one) => one.textContent.trim())
+const on = () => target.querySelector('nav .is-on')?.textContent.trim()
+const row = (name: string) => rows().find((one) => one.textContent.trim() === name)
+const opened = () => target.querySelector('.shared-sidebar')?.classList.contains('open')
+const toggle = () => target.querySelector<HTMLButtonElement>('[data-side-toggle]')
+
+describe('the sidebar beside a shared folder note (lxorb/orden-issues#1892)', () => {
+  test('lists the folder note and every note inside it, nested, and nothing else', async () => {
+    await draw()
+    expect(labels()).toEqual(['Trip', 'Day one', 'Map', 'North'])
+    expect(rows().map((one) => one.style.getPropertyValue('--depth'))).toEqual(['', '1', '1', '2'])
+    expect(on()).toBe('Trip')
+    expect(target.querySelector('[role=tablist], [data-region=space], [data-spaces-open]')).toBeNull()
+    expect([...target.querySelectorAll('button')].filter((one) => !one.matches('nav .orden-row'))).toEqual([toggle()])
+  })
+  test('opens a note inside when it is chosen, and marks it as the one open', async () => {
+    await draw()
+    row('North')?.click()
+    await vi.waitFor(() => expect(workspace.active?.note.shared).toBe('north'))
+    await settle()
+    expect(world.read).toEqual(['north'])
+    expect(on()).toBe('North')
+    row('Trip')?.click()
+    await vi.waitFor(() => expect(workspace.active?.note.shared).toBe('trip'))
+    await settle()
+    expect(on()).toBe('Trip')
+  })
+  test('folds away with its one button, and comes back with it', async () => {
+    await draw()
+    expect(toggle()?.getAttribute('aria-label')).toBe('Hide left sidebar')
+    toggle()?.click()
+    await settle()
+    expect(opened()).toBe(false)
+    expect(toggle()?.getAttribute('aria-label')).toBe('Show left sidebar')
+    toggle()?.click()
+    await settle()
+    expect(opened()).toBe(true)
+    expect(toggle()?.getAttribute('aria-label')).toBe('Hide left sidebar')
+  })
+  test('follows the reader in the address bar, inside the link it came by', async () => {
+    const token = 'a'.repeat(32)
+    history.replaceState(null, '', `/join/${token}`)
+    joining.link = { token, root: 'trip' }
+    await draw()
+    row('Day one')?.click()
+    await vi.waitFor(() => expect(location.pathname).toBe(`/join/${token}/day-1`))
+    row('Trip')?.click()
+    await vi.waitFor(() => expect(location.pathname).toBe(`/join/${token}`))
+    joining.link = { token, root: 'another' }
+    row('North')?.click()
+    await vi.waitFor(() => expect(workspace.active?.note.shared).toBe('north'))
+    await settle()
+    expect(location.pathname).toBe(`/join/${token}`)
+    history.replaceState(null, '', '/')
+  })
+})
+describe('a shared note with nothing inside (lxorb/orden-issues#1892)', () => {
+  test('has no sidebar at all', async () => {
+    sharedWithYou.trees = { trip: { root: { id: 'trip', path: 'Trip/Trip.md' }, notes: notes.slice(0, 1) } }
+    await draw()
+    expect(target.querySelector('[data-shared-sidebar]')).toBeNull()
+    expect(target.querySelector('button')).toBeNull()
+  })
+})

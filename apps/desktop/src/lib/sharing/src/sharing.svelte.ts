@@ -27,7 +27,6 @@ import {
   shownName,
   spaceHolding,
   within,
-  withoutExtension,
 } from '../../platform/src/api'
 import { type Origin, originOf, trustsHtml } from './trust'
 import type { NoteDoc } from '../../documents/src/api'
@@ -562,14 +561,13 @@ const TYPES: Record<string, string> = {
 }
 const endOf = (name: string) => /\.([^./]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
 const typeOf = (name: string) => TYPES[endOf(name)] ?? 'application/octet-stream'
-const NOTE_END = /\.(md|markdown|mdown|mkd|canvas|pages|base|chat)$/i
 const headsAt = (path: string, folder: string) => {
   if (!path.startsWith(`${folder}/`)) return false
   const name = path.slice(folder.length + 1)
   const last = folder.slice(folder.lastIndexOf('/') + 1)
   return /^_?index\.md$/i.test(name) || (/\.md$/i.test(name) && name.slice(0, -3) === last)
 }
-type Keep = (name: string, bytes: Uint8Array<ArrayBuffer>, mime: string) => Promise<unknown>
+export type Keep = (name: string, bytes: Uint8Array<ArrayBuffer>, mime: string) => Promise<unknown>
 interface SharedCrumb {
   name: string
   id: string | null
@@ -612,20 +610,8 @@ class SharedWithYou {
     const folder = item.path.slice(0, item.path.lastIndexOf('/'))
     return item.role === 'write' && !!folder && headsAt(item.path, folder)
   }
-  async makeNote(item: SharedItem) {
-    const token = account.token
-    if (!token || !this.mayMake(item)) return
-    const taken = new Set((this.trees[item.id]?.notes ?? []).map((one) => one.path.toLowerCase()))
-    let name = 'Untitled'
-    for (let count = 2; taken.has(`${name.toLowerCase()}.md`); count++) name = `Untitled ${String(count)}`
-    try {
-      const made = await api.makeShared(token, item.id, `${name}.md`, '')
-      const tree = await api.sharedTree(token, item.id).catch(() => null)
-      if (tree) this.trees = { ...this.trees, [item.id]: tree }
-      workspaceView().openShared({ ...item, id: made.note.id, path: made.path, name }, '')
-    } catch (error) {
-      sayNotice(message(error, 'That note could not be made.'))
-    }
+  makeNote(item: SharedItem): Promise<void> {
+    return import('./shared-tree').then((one) => one.makeNote(this, item))
   }
   private pictures = new Map<string, string | null>()
   picture(fromId: string, src: string): string | null {
@@ -690,21 +676,8 @@ class SharedWithYou {
       this.opening = null
     }
   }
-  async follow(fromId: string, target: string, keep?: Keep) {
-    const item = this.rootOf(fromId)
-    const wanted = withoutExtension(target.split('#')[0]?.split('|')[0]?.trim().toLowerCase() ?? '')
-    const tree = item ? this.trees[item.id] : undefined
-    const note = tree?.notes.find(
-      (one) => one.title.toLowerCase() === wanted || withoutExtension(one.path.toLowerCase()) === wanted,
-    )
-    if (!item || !note) {
-      const file = target.split('#')[0]?.split('|')[0]?.trim() ?? ''
-      if (item && keep && !NOTE_END.test(file) && endOf(file) && (await this.handOut(fromId, file, keep))) return
-      sayNotice('No access')
-      return
-    }
-    if (note.id === item.id) await this.open(item)
-    else await this.openBelow(item, note, keep)
+  follow(fromId: string, target: string, keep?: Keep): Promise<void> {
+    return import('./shared-tree').then((one) => one.follow(this, fromId, target, keep))
   }
   private asking: ReturnType<typeof setInterval> | undefined
   private listed = 0
