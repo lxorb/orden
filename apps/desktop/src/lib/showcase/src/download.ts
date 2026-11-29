@@ -5,7 +5,7 @@ export const CAPTURE = 'https://eu.i.posthog.com/batch/'
 const ASKING = 2500
 const CRAWLER =
   /bot\b|bot\/|crawl|spider|slurp|preview|facebookexternalhit|embedly|headless|lighthouse|pingdom|uptime|monitor|curl\/|wget\/|python-|httpclient|go-http-client|okhttp|java\//i
-const BUTTONS = ['hero', 'footer'] as const
+const BUTTONS = ['hero', 'footer', 'apps'] as const
 interface Counter {
   POSTHOG_KEY?: string | undefined
 }

@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import {
   ageInWords,
+  ANDROID_APPS,
+  ANDROID_SECTION,
   APP_ORIGIN,
   appHomeAt,
   assetFor,
@@ -53,12 +55,15 @@ const IPHONE =
 const asset = (name: string) => `https://github.com/lxorb/orden/releases/download/v0.21.1/Orden-0.21.1-${name}`
 const NAMES = [
   'latest.json',
-  'Orden-0.21.1-android.apk',
+  'Orden-0.21.1-chat-android-arm64.apk',
   'Orden-0.21.1-linux-arm64.AppImage',
   'Orden-0.21.1-linux-arm64.deb',
   'Orden-0.21.1-linux-x64.AppImage',
   'Orden-0.21.1-linux-x64.rpm',
   'Orden-0.21.1-macos-universal.dmg',
+  'Orden-0.21.1-notes-android-arm64.apk',
+  'Orden-0.21.1-todo-android-arm64.apk',
+  'Orden-0.21.1-track-android-arm64.apk',
   'Orden-0.21.1-windows-arm64-setup.exe',
   'Orden-0.21.1-windows-arm64.msi',
   'Orden-0.21.1-windows-x64-setup.exe',
@@ -186,7 +191,7 @@ describe('the download button', () => {
     expect(downloadFor({ userAgent: WINDOWS, architecture: 'arm' }).href).toBe(link('windows-arm64'))
     expect(downloadFor({ userAgent: LINUX })).toEqual({ label: 'Download for Linux', href: link('linux-x64') })
     expect(downloadFor({ userAgent: LINUX_ARM }).href).toBe(link('linux-arm64'))
-    expect(downloadFor({ userAgent: ANDROID })).toEqual({ label: 'Download for Android', href: link('android') })
+    expect(downloadFor({ userAgent: ANDROID })).toEqual({ label: 'Download for Android', href: ANDROID_SECTION })
     expect(downloadFor({ userAgent: LINUX }, 'http://127.0.0.1:4791').href).toBe(
       'http://127.0.0.1:4791/download/linux-x64',
     )
@@ -258,7 +263,7 @@ describe('the download button', () => {
       ['Chromebook, platform said', { userAgent: LINUX, platform: 'Chrome OS' }, 'Download'],
     ]
     for (const [name, visitor, label] of real) expect(downloadFor(visitor).label, name).toBe(label)
-    expect(downloadFor({ userAgent: ANDROID }).href).toBe(`${SITE_ORIGIN}/download/android`)
+    expect(downloadFor({ userAgent: ANDROID }).href).toBe('#android')
   })
   test('finds the file of each platform in the latest release by its ending, and takes nothing but files of the release', () => {
     expect(assetFor('macos', ASSETS)).toBe(asset('macos-universal.dmg'))
@@ -266,7 +271,7 @@ describe('the download button', () => {
     expect(assetFor('windows-arm64', ASSETS)).toBe(asset('windows-arm64-setup.exe'))
     expect(assetFor('linux-x64', ASSETS)).toBe(asset('linux-x64.AppImage'))
     expect(assetFor('linux-arm64', ASSETS)).toBe(asset('linux-arm64.AppImage'))
-    expect(assetFor('android', ASSETS)).toBe(asset('android.apk'))
+    expect(assetFor('android', ASSETS)).toBe(asset('notes-android-arm64.apk'))
     expect(assetFor(null, ASSETS)).toBe(LATEST_RELEASE)
     expect(assetFor('macos', [])).toBe(LATEST_RELEASE)
     const elsewhere = releaseAssets({
@@ -275,7 +280,10 @@ describe('the download button', () => {
     expect(assetFor('macos', elsewhere)).toBe(LATEST_RELEASE)
     const split = releaseAssets({
       assets: [
-        'Orden-0.22.4-android.apk',
+        'Orden-0.22.4-chat-android-arm64.apk',
+        'Orden-0.22.4-notes-android-arm64.apk',
+        'Orden-0.22.4-todo-android-arm64.apk',
+        'Orden-0.22.4-track-android-arm64.apk',
         'Orden-0.22.4-linux-arm64.AppImage',
         'Orden-0.22.4-linux-arm64.deb',
         'Orden-0.22.4-linux-x64.AppImage',
@@ -302,6 +310,35 @@ describe('the download button', () => {
     expect(releaseAssets({ assets: [{ name: 1 }, null, 'x'] })).toEqual([])
     expect(releaseAssets('not json')).toEqual([])
     expect(LATEST_RELEASE_API).toBe('https://api.github.com/repos/lxorb/orden/releases/latest')
+  })
+  test('gives each Android app its own short link to the APK the release workflow names, with no version written in', () => {
+    const workflow = readFileSync(
+      new URL('../../../../../../.github/workflows/publish-mobile.yml', import.meta.url),
+      'utf8',
+    )
+    expect(workflow).toContain('"uploads/Orden-$VERSION-$app-android-arm64.apk"')
+    expect(/^ {2}RELEASED_APKS: '([^']*)'$/m.exec(workflow)?.[1]?.split(' ')).toEqual([...ANDROID_APPS])
+    expect(ANDROID_APPS).toEqual(['notes', 'todo', 'chat', 'track'])
+    for (const app of ANDROID_APPS) {
+      const platform = `android-${app}`
+      expect(isDownloadPlatform(platform), platform).toBe(true)
+      if (isDownloadPlatform(platform)) {
+        expect(DOWNLOAD_ENDINGS[platform]).toEqual([`-${app}-android-arm64.apk`])
+        expect(assetFor(platform, ASSETS)).toBe(asset(`${app}-android-arm64.apk`))
+      }
+    }
+    expect(DOWNLOAD_ENDINGS.android).toEqual(DOWNLOAD_ENDINGS['android-notes'])
+    for (const endings of Object.values(DOWNLOAD_ENDINGS))
+      for (const one of endings) expect(one).not.toMatch(/\d+\.\d+/)
+    const old = releaseAssets({
+      assets: [
+        {
+          name: 'Orden-0.23.0-android.apk',
+          browser_download_url: 'https://github.com/lxorb/orden/releases/download/v0.23.0/Orden-0.23.0-android.apk',
+        },
+      ],
+    })
+    expect(assetFor('android', old)).toBe(LATEST_RELEASE)
   })
 })
 describe('the age of the latest release', () => {
@@ -536,11 +573,13 @@ describe('the download short links on orden.so', () => {
     })
     await click('/download?from=footer')
     await click('/download/android?from=elsewhere')
+    await click('/download/android-track?from=apps')
     const later = sent
       .slice(1)
       .map(({ body: one }) => (one as { batch: { properties: Record<string, unknown> }[] }).batch[0]?.properties)
     expect(later[0]).toMatchObject({ platform: 'none', button: 'footer' })
     expect(later[1]).toMatchObject({ platform: 'android', button: 'other' })
+    expect(later[2]).toMatchObject({ platform: 'android-track', button: 'apps' })
     const ids = sent.map(({ body: one }) => (one as { batch: { distinct_id: string }[] }).batch[0]?.distinct_id)
     expect(new Set(ids).size).toBe(ids.length)
   })

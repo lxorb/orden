@@ -232,7 +232,8 @@ html:root[data-theme='light'] {
   width: min(760px, 100%);
   padding-top: clamp(96px, 16svh, 180px);
 }
-.growing-card {
+.growing-card,
+.apk-card {
   padding: clamp(28px, 4vw, 48px);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
@@ -272,6 +273,64 @@ html:root[data-theme='light'] {
   flex: none;
   width: 26px;
   height: 26px;
+}
+.android {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(760px, 100%);
+  padding-top: clamp(96px, 16svh, 180px);
+  scroll-margin-top: var(--space-6);
+}
+.apk-card {
+  width: 100%;
+  box-sizing: border-box;
+  padding-block: clamp(8px, 1.2vw, 16px);
+}
+.apks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.apk {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+}
+.apk + .apk {
+  border-top: 1px solid var(--line);
+}
+.apk-icon {
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+.apk-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.apk-name {
+  color: var(--text-strong);
+  font-size: clamp(18px, 1.6vw, 21px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.apk-note {
+  color: var(--muted-strong);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.apk-get {
+  flex: none;
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 26%, transparent);
+  font-size: 15px;
+  text-decoration: none;
 }
 .coda {
   position: relative;
@@ -335,6 +394,35 @@ html:root[data-theme='light'] {
   .demo {
     width: 390px;
     height: 844px;
+  }
+  .apk {
+    display: grid;
+    grid-template-columns: 48px 1fr auto;
+    gap: var(--space-2) var(--space-3);
+  }
+  .apk-icon {
+    width: 48px;
+    height: 48px;
+  }
+  .apk-text {
+    display: contents;
+  }
+  .apk-name {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .apk-note {
+    grid-column: 1 / -1;
+  }
+  .apk-get {
+    grid-row: 1;
+    grid-column: 3;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .apk-get > span {
+    display: none;
   }
   .coda-actions {
     flex-direction: column;

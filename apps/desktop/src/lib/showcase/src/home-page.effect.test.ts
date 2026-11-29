@@ -82,6 +82,21 @@ describe('the home page', () => {
     expect(apps).toHaveLength(2)
     for (const link of apps) expect(link.getAttribute('href')).toBe(`${location.origin}/`)
   })
+  test('sends an Android phone to the list of the four apps, each through its own counted short link', () => {
+    vi.stubGlobal('matchMedia', media(['(pointer: coarse)']))
+    vi.spyOn(Object.getPrototypeOf(navigator) as Navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
+    )
+    showHome(window)
+    const downloads = [...document.querySelectorAll<HTMLAnchorElement>('a[data-download]')]
+    expect(downloads.map((link) => link.getAttribute('href'))).toEqual(['#android', '#android'])
+    for (const link of downloads) expect(link.querySelector('[data-label]')?.textContent).toBe('Download for Android')
+    expect(document.getElementById('android')?.querySelectorAll('li.apk')).toHaveLength(4)
+    const apks = [...document.querySelectorAll<HTMLAnchorElement>('a[data-apk]')]
+    expect(apks.map((link) => link.getAttribute('href'))).toEqual(
+      ['notes', 'todo', 'chat', 'track'].map((app) => `${location.origin}/download/android-${app}?from=apps`),
+    )
+  })
   test('without its script still sends both buttons through the counted link, hero and footer apart', () => {
     const downloads = [...document.querySelectorAll<HTMLAnchorElement>('a[data-download]')]
     expect(downloads.map((link) => link.getAttribute('href'))).toEqual([
@@ -223,7 +238,7 @@ describe('the home page', () => {
   })
   test('keeps its words few', () => {
     const words = document.body.textContent
-      .replace(/Download|Try it out/g, '')
+      .replace(/Download|Try it out|Orden (?:Notes|Todo|Chat|Track)/g, '')
       .split(/\s+/)
       .filter(Boolean)
     expect(words.length).toBeLessThan(100)

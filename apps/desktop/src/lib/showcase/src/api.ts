@@ -14,6 +14,8 @@ export {
 export { CAPTURE, counts, DOWNLOAD_EVENT, downloadAnswer, isDownloadPath, seenIn } from './download'
 export {
   ageInWords,
+  ANDROID_APPS,
+  ANDROID_SECTION,
   APP_ORIGIN,
   appHomeAt,
   assetFor,

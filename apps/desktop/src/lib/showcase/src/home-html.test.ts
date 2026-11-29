@@ -4,6 +4,9 @@ import { describe, expect, test } from 'vitest'
 
 const PAGE = readFileSync(new URL('../../../../home.html', import.meta.url), 'utf8')
 const SHOWN = [...PAGE.matchAll(/data-scene="(\w+)"/g)].map((found) => found[1] ?? '')
+const ANDROID = /<section class="android" id="android">[\s\S]*?<\/section>/.exec(PAGE)?.[0] ?? ''
+const ICON =
+  /^\.\/src-tauri\/gen\/android\/app\/src\/(notes|todo|chat|track)\/res\/mipmap-xxxhdpi\/ic_launcher\.png\?no-inline$/
 const policy = () => /http-equiv="Content-Security-Policy"\s*content="([^"]*)"/.exec(PAGE)?.[1] ?? ''
 describe('the home page file', () => {
   test('names its one inline script by hash, and allows nothing else to run', () => {
@@ -27,14 +30,41 @@ describe('the home page file', () => {
     expect(head).toContain("matchMedia('(prefers-color-scheme: light)')")
     expect(head.indexOf('dataset.theme')).toBeLessThan(head.indexOf('type="module"'))
   })
-  test('loads no font file and no picture but the posters of its displays', () => {
+  test('loads no font file and no picture but the posters of its displays and the icons of the Android apps', () => {
     expect(PAGE).not.toMatch(/\.woff|\.jpe?g/)
     const pictures = [...PAGE.matchAll(/(?:src|srcset)="([^"]+)"/g)]
       .map((found) => found[1] ?? '')
       .filter((one) => !one.endsWith('.ts'))
-    expect(pictures.length).toBe(SHOWN.length * 4)
-    for (const one of pictures)
+    const icons = pictures.filter((one) => ICON.test(one))
+    expect(icons).toHaveLength(4)
+    expect(pictures.length).toBe(SHOWN.length * 4 + icons.length)
+    for (const one of pictures.filter((each) => !icons.includes(each)))
       expect(one).toMatch(/^\.\/src\/lib\/showcase\/posters\/[a-z]+-(?:desktop|phone)-(?:light|dark)\.webp$/)
+  })
+  test('lists the four Android apps by their names and generated launcher icons, each with its own short link and no version', () => {
+    const rows = [...ANDROID.matchAll(/<li class="apk">([\s\S]*?)<\/li>/g)].map((found) => found[1] ?? '')
+    expect(rows).toHaveLength(4)
+    const apps = ['notes', 'todo', 'chat', 'track']
+    const names = ['Orden Notes', 'Orden Todo', 'Orden Chat', 'Orden Track']
+    rows.forEach((row, at) => {
+      const app = apps[at] ?? ''
+      const icon = /src="([^"]+)"/.exec(row)?.[1] ?? ''
+      expect(icon).toBe(`./src-tauri/gen/android/app/src/${app}/res/mipmap-xxxhdpi/ic_launcher.png?no-inline`)
+      expect(existsSync(new URL(`../../../../${icon.slice(2, -'?no-inline'.length)}`, import.meta.url)), icon).toBe(
+        true,
+      )
+      expect(row).toContain(`<span class="apk-name">${names[at] ?? ''}</span>`)
+      const link = /<a\s+class="orden-button[^"]*"\s+data-apk="([a-z]+)"\s+href="([^"]+)"/.exec(row)
+      expect(link?.[1]).toBe(app)
+      expect(link?.[2]).toBe(`https://orden.so/download/android-${app}?from=apps`)
+      expect(row).toMatch(new RegExp(`aria-label="Download ${names[at] ?? ''} for Android"`))
+      expect(row).toMatch(/<svg\s+class="button-glyph"[^>]*aria-hidden="true"/)
+    })
+    expect(ANDROID).not.toMatch(/\d+\.\d+\.\d+|releases\/download|\.apk/)
+    expect(policy()).toContain("img-src 'self';")
+    const notes = [...ANDROID.matchAll(/<span class="apk-note">([^<]*)<\/span>/g)].map((found) => found[1])
+    expect(notes).toEqual(['Same id as the full Orden app, so installing it replaces it.'])
+    expect(rows[0]).toContain('apk-note')
   })
   test('gives every display a poster for each width and theme, and every poster is on disk', () => {
     for (const scene of SHOWN) {

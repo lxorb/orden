@@ -82,15 +82,20 @@ export const DOWNLOAD_ENDINGS = {
   macos: ['-macos-universal.dmg', '-macos-x64.dmg'],
   'linux-x64': ['-linux-x64.AppImage'],
   'linux-arm64': ['-linux-arm64.AppImage'],
-  android: ['-android.apk'],
+  android: ['-notes-android-arm64.apk'],
+  'android-notes': ['-notes-android-arm64.apk'],
+  'android-todo': ['-todo-android-arm64.apk'],
+  'android-chat': ['-chat-android-arm64.apk'],
+  'android-track': ['-track-android-arm64.apk'],
 } as const
 export type DownloadPlatform = keyof typeof DOWNLOAD_ENDINGS
 export const DOWNLOAD_PATH = '/download'
+export const ANDROID_APPS = ['notes', 'todo', 'chat', 'track'] as const
+export const ANDROID_SECTION = '#android'
 export function isDownloadPlatform(name: unknown): name is DownloadPlatform {
   return typeof name === 'string' && Object.hasOwn(DOWNLOAD_ENDINGS, name)
 }
-function platformOf(system: Exclude<System, 'ios'>, visitor: Visitor): DownloadPlatform {
-  if (system === 'android') return system
+function platformOf(system: Exclude<System, 'ios' | 'android'>, visitor: Visitor): DownloadPlatform {
   if (system === 'macos') {
     if (/^arm/i.test(visitor.architecture ?? '')) return 'macos-arm64'
     return /^x86/i.test(visitor.architecture ?? '') ? 'macos-x64' : 'macos'
@@ -101,6 +106,7 @@ export function downloadFor(visitor: Visitor, site = SITE_ORIGIN, app = `${APP_O
   const system = systemOf(visitor)
   if (system === 'ios') return { label: 'Open the web app', href: app }
   if (!system) return { label: 'Download', href: `${site}${DOWNLOAD_PATH}` }
+  if (system === 'android') return { label: LABELS.android, href: ANDROID_SECTION }
   return { label: LABELS[system], href: `${site}${DOWNLOAD_PATH}/${platformOf(system, visitor)}` }
 }
 export function assetFor(platform: DownloadPlatform | null, assets: readonly ReleaseAsset[]): string {

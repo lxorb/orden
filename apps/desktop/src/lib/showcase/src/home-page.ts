@@ -2,6 +2,7 @@ import { demoLoopSrc, isDemoLoopScene, isDemoReady, type DemoLoopScene, type Dem
 import {
   ageInWords,
   appHomeAt,
+  DOWNLOAD_PATH,
   downloadFor,
   LATEST_RELEASE_API,
   originsAt,
@@ -67,6 +68,8 @@ function offerDownload(view: Window, origins: Origins) {
   }
   paint()
   for (const link of view.document.querySelectorAll<HTMLAnchorElement>('a[data-app]')) link.href = `${origins.app}/`
+  for (const link of view.document.querySelectorAll<HTMLAnchorElement>('a[data-apk]'))
+    link.href = `${origins.site}${DOWNLOAD_PATH}/android-${link.dataset.apk ?? ''}?from=apps`
   const asked = (navigator as Agent).userAgentData?.getHighEntropyValues?.(['architecture'])
   asked?.then(
     ({ architecture }) => {
