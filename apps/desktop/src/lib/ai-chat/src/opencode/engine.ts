@@ -1,6 +1,6 @@
 import type { Draft, Engine, EngineEvent, ModelInfo, Part, Stop, Thread, Turn } from '../../../ai-providers/src/api'
 import type { Asking, Event, Message, PermissionRequest, Preset, Providers } from '../../../opencode-client/src/api'
-import { Feed } from '../../../opencode-client/src/api'
+import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
 import type { Setup } from '../chat/engine'
 import { errorText, modelTurn, youTurn } from '../chat/transcript'
 import { openCodeSessions } from './sessions.svelte'
@@ -15,6 +15,7 @@ export interface Wiring {
   providers(): Promise<Providers>
   ready(preset: Preset): Promise<void>
   follow(on: (event: Event) => void): Promise<unknown>
+  configured?(): string | undefined
 }
 export function presetOf(mode: Thread['mode']): Preset {
   return mode === 'auto' || mode === 'full' ? mode : 'approve'
@@ -59,7 +60,28 @@ export function createOpenCodeEngine(
     feed.load(session, messages, asked)
     loaded.add(session)
   }
+  async function startsOnKept(thread: Thread): Promise<void> {
+    const asked = modelOf(thread.model)
+    if (keeping.shown || thread.turns.length || (asked.providerID && asked.providerID !== 'opencode')) return
+    const given = await wiring.providers().catch(() => null)
+    if (!given) return
+    const hidden = (id: string): boolean => {
+      const { providerID = '', modelID = '' } = modelOf(id)
+      const entry = given.all.find((one) => one.id === providerID)?.models[modelID]
+      return keepsOf(providerID, entry ?? { id: modelID }) !== null
+    }
+    if (asked.modelID && !hidden(thread.model)) return
+    const connected = given.all.filter((one) => given.connected.includes(one.id))
+    const own = wiring.configured?.()
+    const picked = [
+      ...(own ? [own] : []),
+      ...connected.flatMap((one) => (given.default[one.id] ? [`${one.id}/${given.default[one.id] ?? ''}`] : [])),
+      ...connected.flatMap((one) => Object.keys(one.models).map((model) => `${one.id}/${model}`)),
+    ].find((one) => modelOf(one).modelID && !hidden(one))
+    if (picked) thread.model = picked
+  }
   async function run(thread: Thread, message: Draft, on: (event: EngineEvent) => void, signal: AbortSignal) {
+    await startsOnKept(thread)
     const you = youTurn(thread, message)
     thread.turns.push(you)
     if (!thread.title) thread.title = message.text.trim().split('\n')[0]?.slice(0, 80) ?? ''
@@ -159,14 +181,18 @@ export function createOpenCodeEngine(
       return given.all
         .filter((one) => given.connected.includes(one.id))
         .flatMap((provider) =>
-          Object.values(provider.models).map((model): ModelInfo => ({
-            id: `${provider.id}/${model.id}`,
-            name: model.name,
-            window: model.limit.context || null,
-            efforts: ['auto'],
-            images: false,
-            fast: false,
-          })),
+          Object.values(provider.models).map((model): ModelInfo => {
+            const keeps = keepsOf(provider.id, model)
+            return {
+              id: `${provider.id}/${model.id}`,
+              name: model.name,
+              window: model.limit.context || null,
+              efforts: ['auto'],
+              images: false,
+              fast: false,
+              ...(keeps ? { keeps } : {}),
+            }
+          }),
         )
     },
     async send(thread, message, on, signal) {

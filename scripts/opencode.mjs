@@ -12,6 +12,8 @@ const CRATE_SCHEMA = join(APP, 'crates/opencode/src/drive/schema.json')
 const CONFIG_SCHEMA = fileURLToPath(
   new URL('../apps/desktop/src/lib/opencode-client/src/config-schema.json', import.meta.url),
 )
+const POLICY = fileURLToPath(new URL('../apps/desktop/src/lib/opencode-client/src/data-policy.json', import.meta.url))
+const CATALOGUE = 'https://models.dev/api.json'
 const LICENSES = fileURLToPath(new URL('../apps/desktop/src/lib/opencode-client/src/licences.txt', import.meta.url))
 const REGISTRY = 'https://registry.npmjs.org'
 const PLATFORMS = {
@@ -133,6 +135,31 @@ async function bump() {
   return true
 }
 
+async function policy(from) {
+  const said = JSON.parse(readFileSync(POLICY, 'utf8'))
+  const all = from ? JSON.parse(readFileSync(from, 'utf8')) : await (await get(CATALOGUE)).json()
+  const models = all[said.provider]?.models ?? {}
+  const free = Object.values(models).filter(
+    (one) => one.status !== 'deprecated' && !one.cost?.input && !one.cost?.output,
+  )
+  const lines = [
+    ...free
+      .filter((one) => !(one.id in said.models))
+      .map((one) => `${one.name} (${one.id}) is free on OpenCode Zen and has no data policy in data-policy.json`),
+    ...Object.keys(said.models)
+      .filter((id) => !free.some((one) => one.id === id))
+      .map((id) => `${id} is in data-policy.json but not a free model in the catalogue`),
+  ]
+  for (const line of lines) console.log(`::warning title=OpenCode data policy::${line}`)
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const summary = lines.length
+      ? ['Free OpenCode Zen models to check against ' + said.source + ':', ...lines.map((line) => `- ${line}`)]
+      : [`Every free OpenCode Zen model has a data policy (checked ${said.checked}).`]
+    writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`, { flag: 'a' })
+  }
+  if (!lines.length) console.log(`Every free OpenCode Zen model has a data policy (checked ${said.checked})`)
+}
+
 const [command, ...rest] = process.argv.slice(2)
 if (command === 'fetch') {
   const triples = rest[0] === 'all' ? Object.keys(PLATFORMS) : rest
@@ -167,9 +194,13 @@ if (command === 'fetch') {
     process.exit(1)
   }
   console.log(`OpenCode ${pinned} is the newest`)
+} else if (command === 'policy') {
+  await policy(rest[0])
 } else if (command === 'bump') {
   const changed = await bump()
   if (process.env.GITHUB_OUTPUT) writeFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`, { flag: 'a' })
 } else {
-  throw new Error('usage: opencode.mjs fetch <triple>... | all, config <triple>, config-schema, licenses, newest, bump')
+  throw new Error(
+    'usage: opencode.mjs fetch <triple>... | all, config <triple>, config-schema, licenses, newest, bump, policy [catalogue.json]',
+  )
 }

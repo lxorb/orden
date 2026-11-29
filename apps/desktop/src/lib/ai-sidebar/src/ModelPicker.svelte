@@ -4,7 +4,8 @@
   import { cubicOut } from 'svelte/easing'
   import { region, dur, fly } from '../../platform/src/api'
   import { ordered, chat, tokens } from './chat-parts'
-  import { usable, ProviderMark, ai, type Effort } from '../../ai-providers/src/api'
+  import { usable, ProviderMark, ai, type Effort, type ModelInfo } from '../../ai-providers/src/api'
+  import { keeping, policySource } from '../../opencode-client/src/api'
   import { hostHere } from './host'
   import { effortWord } from './words'
   import { opencodeOn } from '../../gates/src/api'
@@ -15,10 +16,17 @@
   const provider = $derived(chat.provider)
   const model = $derived(chat.model)
   const providers = $derived(ai.providers.filter((one) => usable(one)))
-  const listed = $derived(provider ? (chat.models[provider.id] ?? []) : [])
+  const listed = $derived(
+    (provider ? (chat.models[provider.id] ?? []) : []).filter(
+      (one) => !one.keeps || keeping.shown || one.id === head?.model,
+    ),
+  )
   const openCode = $derived(opencodeOn())
   const prefixOf = (id: string) => id.slice(0, Math.max(0, id.indexOf('/')))
   const groups = $derived(openCode ? [...new Set(listed.map((one) => prefixOf(one.id)).filter(Boolean))] : [])
+  const said = (one: ModelInfo): string => `${one.keeps ?? ''} ${policySource}.`
+  let asking = $state<ModelInfo | null>(null)
+  let agree = $state<HTMLElement>()
   let named = $state<Record<string, string>>({})
   let chosen = $state<string | null>(null)
   const own = $derived(head ? prefixOf(head.model) : '')
@@ -37,10 +45,12 @@
   const shown = $derived.by(() => {
     const want = query.trim().toLowerCase()
     const all = list.length ? list : model ? [model] : []
-    return want
+    const found = want
       ? all.filter((one) => one.name.toLowerCase().includes(want) || one.id.toLowerCase().includes(want))
       : all
+    return [...found.filter((one) => !one.keeps), ...found.filter((one) => one.keeps)]
   })
+  const firstKept = $derived(shown.findIndex((one) => one.keeps))
   const label = $derived.by((): string[] => {
     if (!head) return []
     const name = [model?.name, head.model, provider?.name].find(Boolean) ?? ''
@@ -61,8 +71,27 @@
     requestAnimationFrame(() => field?.focus())
   })
   function pick(id: string | undefined) {
+    const info = shown.find((one) => one.id === id)
+    if (info?.keeps && info.id !== head?.model && !keeping.seen.includes(info.id)) {
+      asking = info
+      chat.popover = null
+      requestAnimationFrame(() => agree?.focus())
+      return
+    }
     if (provider && id !== undefined) void chat.chooseModel(provider.id, id)
     close()
+  }
+  function agreed() {
+    const info = asking
+    asking = null
+    if (!info || !provider) return
+    keeping.saw(info.id)
+    void chat.chooseModel(provider.id, info.id)
+    chat.focus()
+  }
+  function another() {
+    asking = null
+    chat.popover = 'model'
   }
   function onKey(event: KeyboardEvent) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -94,6 +123,7 @@
     title="Model and effort"
     onclick={() => (chat.popover = open ? null : 'model')}
   >
+    {#if model?.keeps}<span class="kept" title={said(model)}>{@render eye()}</span>{/if}
     <span dir="auto"
       >{#if label.some(Boolean)}<Facts line parts={label} />{:else}Model{/if}</span
     >
@@ -141,6 +171,7 @@
       {/if}
       <div class="models" role="listbox">
         {#each shown as one, index (one.id)}
+          {#if index === firstKept}<div class="kept-line" role="presentation">May keep or train on your data</div>{/if}
           <button
             class="orden-row model"
             class:lit={index === lit}
@@ -148,7 +179,9 @@
             aria-selected={one.id === head.model}
             onpointermove={() => (lit = index)}
             onclick={() => pick(one.id)}
+            title={one.keeps ? said(one) : undefined}
           >
+            {#if one.keeps}<span class="kept">{@render eye()}</span>{/if}
             <span class="orden-row-label">{one.name}</span>
             {#if one.window}<span class="window">{tokens(one.window, region())}</span>{/if}
             <span class="tick" aria-hidden="true">{one.id === head.model ? '✓' : ''}</span>
@@ -184,7 +217,44 @@
       {/if}
     </div>
   {/if}
+  {#if asking}
+    <div
+      class="notice orden-layer"
+      role="alertdialog"
+      aria-label="{asking.name} may keep what you send"
+      tabindex="-1"
+      onkeydown={(event) => {
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+        asking = null
+        chat.focus()
+      }}
+      transition:fly={{ y: 6, duration: dur(150), easing: cubicOut }}
+    >
+      <span class="kept">{@render eye()}</span>
+      <div class="words">
+        <strong>{asking.name} may keep what you send</strong>
+        <span>{asking.keeps} Leave private notes, passwords and keys out of chats with it.</span>
+        <span class="source">{policySource}</span>
+        <div class="choices">
+          <button class="orden-button" bind:this={agree} onclick={agreed}>Got it</button>
+          <button class="orden-button is-quiet" onclick={another}>Pick another model</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 </div>
+
+{#snippet eye()}
+  <svg class="eye" viewBox="0 0 24 24" aria-hidden="true"
+    ><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0" /><circle
+      cx="12"
+      cy="12"
+      r="3"
+    /></svg
+  >
+{/snippet}
 
 <style>
   .picker {
@@ -293,6 +363,66 @@
     color: var(--accent);
     font-size: var(--text-sm);
     text-align: end;
+  }
+  .kept {
+    display: inline-flex;
+    flex: none;
+    color: var(--muted);
+  }
+  .eye {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .kept-line {
+    margin: var(--space-1) var(--space-2) 2px;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  .notice {
+    position: absolute;
+    inset-inline: 0;
+    bottom: calc(100% + 8px);
+    z-index: var(--z-popover);
+    display: flex;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    outline: none;
+  }
+  .notice .eye {
+    width: 15px;
+    height: 15px;
+    margin-top: 2px;
+  }
+  .words {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    color: var(--text);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+  }
+  .words strong {
+    color: var(--text-strong);
+    font-weight: 600;
+  }
+  .source {
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: var(--space-1);
   }
   .line {
     display: flex;

@@ -1,0 +1,32 @@
+{
+  "source": "https://opencode.ai/docs/zen/",
+  "checked": "2026-11-29",
+  "provider": "opencode",
+  "unknown": "Not stated.",
+  "models": {
+    "big-pickle": {
+      "keeps": true,
+      "says": "May be used to improve the model during its free period. How long it is kept is not stated."
+    },
+    "tidepool-alpha-free": { "keeps": true, "says": "Kept and used to improve the model during its free period." },
+    "seaglass-alpha-free": { "keeps": true, "says": "Kept and used to improve the model during its free period." },
+    "iceman-free": { "keeps": true, "says": "Kept and used to improve the model during its free period." },
+    "flint-40b-free": {
+      "keeps": true,
+      "says": "Kept 30 days, and may be used to improve the model during its free period."
+    },
+    "nemotron-3.5-lightning-free": {
+      "keeps": true,
+      "says": "Logged by NVIDIA to improve its products. Trial use only: no personal or confidential data."
+    },
+    "nemotron-3.5-super-vl-free": {
+      "keeps": true,
+      "says": "Logged by NVIDIA to improve its products. Trial use only: no personal or confidential data."
+    },
+    "mimo-v2.6-flash-free": { "keeps": true, "says": "Not stated." },
+    "jev-1.13-free": { "keeps": true, "says": "Not stated." },
+    "deepseek-v4.1-flash-free": { "keeps": false, "says": "Zero retention, not used for training." },
+    "hy4-flash-free": { "keeps": false, "says": "Zero retention, not used for training." },
+    "beam-free": { "keeps": false, "says": "Not used for training, kept 30 days for safety." }
+  }
+}

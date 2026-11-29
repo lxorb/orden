@@ -1,6 +1,6 @@
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { EngineEvent, Thread } from '../../../ai-providers/src/api'
-import type { Event } from '../../../opencode-client/src/api'
+import { keeping, type Event, type Providers } from '../../../opencode-client/src/api'
 import { createOpenCodeEngine, modelOf, presetOf, type Wiring } from './engine'
 
 vi.stubGlobal('localStorage', new Map() as unknown)
@@ -39,7 +39,7 @@ function thread(more: Partial<Thread> = {}): Thread {
     ...more,
   }
 }
-function wired(script: (hear: (event: Event) => void) => void | Promise<void>) {
+function wired(script: (hear: (event: Event) => void) => void | Promise<void>, more: Partial<Wiring> = {}) {
   let hear: (event: Event) => void = () => undefined
   const calls: unknown[][] = []
   const wiring: Wiring = {
@@ -75,6 +75,7 @@ function wired(script: (hear: (event: Event) => void) => void | Promise<void>) {
       hear = on
       return Promise.resolve(() => undefined)
     },
+    ...more,
   }
   const engine = createOpenCodeEngine(
     { provider: () => null, instructions: () => Promise.resolve('Be brief.') },
@@ -88,6 +89,74 @@ async function sent(engine: ReturnType<typeof wired>['engine'], one: Thread, sig
   await engine.send(one, { text: 'How do herons hunt?', attachments: [] }, (event) => events.push(event), signal)
   return events
 }
+const limit = { context: 200000, output: 8000 }
+const zen: Providers = {
+  all: [
+    {
+      id: 'opencode',
+      name: 'OpenCode',
+      models: {
+        'big-pickle': { id: 'big-pickle', name: 'Big Pickle', limit, cost: { input: 0, output: 0 } },
+        'beam-free': { id: 'beam-free', name: 'Beam Free', limit, cost: { input: 0, output: 0 } },
+        'claude-sonnet-5': { id: 'claude-sonnet-5', name: 'Claude Sonnet 5', limit, cost: { input: 3, output: 15 } },
+      },
+    },
+    { id: 'anthropic', name: 'Anthropic', models: { claude: { id: 'claude', name: 'Claude', limit } } },
+  ],
+  connected: ['opencode', 'anthropic'],
+  default: { opencode: 'big-pickle', anthropic: 'claude' },
+}
+const quiet = (hear: (event: Event) => void) => {
+  hear(busy)
+  hear(idle)
+}
+const asked = (calls: unknown[][]) => calls.filter((call) => call[0] === 'prompt').map((call) => call[3])
+afterEach(() => keeping.show(false))
+describe('models that may keep or train on your data (lxorb/orden-issues#1868)', () => {
+  test('marks them in the model list with their policy', async () => {
+    const { engine } = wired(() => undefined, { providers: () => Promise.resolve(zen) })
+    const models = await engine.models({ id: 'p', kind: 'anthropic', name: 'P', model: 'm' })
+    expect(models.map((one) => [one.id, one.keeps ?? null])).toEqual([
+      [
+        'opencode/big-pickle',
+        'May be used to improve the model during its free period. How long it is kept is not stated.',
+      ],
+      ['opencode/beam-free', null],
+      ['opencode/claude-sonnet-5', null],
+      ['anthropic/claude', null],
+    ])
+  })
+  test('a new chat never starts on one while the switch is off, and takes the first default that is not', async () => {
+    const { engine, calls } = wired(quiet, { providers: () => Promise.resolve(zen) })
+    const one = thread({ model: '' })
+    await sent(engine, one)
+    expect(one.model).toBe('anthropic/claude')
+    expect(asked(calls)).toEqual([expect.objectContaining({ providerID: 'anthropic', modelID: 'claude' })])
+  })
+  test('a new chat left on one moves to the model chosen in Settings', async () => {
+    const { engine, calls } = wired(quiet, {
+      providers: () => Promise.resolve(zen),
+      configured: () => 'opencode/beam-free',
+    })
+    const one = thread({ model: 'opencode/big-pickle' })
+    await sent(engine, one)
+    expect(one.model).toBe('opencode/beam-free')
+    expect(asked(calls)).toEqual([expect.objectContaining({ providerID: 'opencode', modelID: 'beam-free' })])
+  })
+  test('a chat already on one keeps it after the switch is turned off', async () => {
+    const { engine, calls } = wired(quiet, { providers: () => Promise.resolve(zen) })
+    const one = thread({ model: 'opencode/big-pickle' })
+    keeping.show(true)
+    await sent(engine, one)
+    keeping.show(false)
+    await sent(engine, one)
+    expect(one.model).toBe('opencode/big-pickle')
+    expect(asked(calls)).toEqual([
+      expect.objectContaining({ providerID: 'opencode', modelID: 'big-pickle' }),
+      expect.objectContaining({ providerID: 'opencode', modelID: 'big-pickle' }),
+    ])
+  })
+})
 describe('the OpenCode engine (#2470)', () => {
   test('asks OpenCode with the preset, agent, model and instructions, and streams the answer into a model turn', async () => {
     const { engine, calls } = wired((hear) => {

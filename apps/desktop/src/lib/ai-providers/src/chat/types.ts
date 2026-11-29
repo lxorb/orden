@@ -15,6 +15,7 @@ export interface ModelInfo {
   output?: number
   thinking?: boolean
   compaction?: boolean
+  keeps?: string
 }
 export interface Usage {
   input: number

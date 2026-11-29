@@ -23,5 +23,6 @@ export async function openCodeWiring(): Promise<Wiring> {
       started = { preset, config: said }
     },
     follow: (on) => client.followEvents(on),
+    configured: () => (typeof modes.opencode.model === 'string' ? modes.opencode.model : undefined),
   }
 }

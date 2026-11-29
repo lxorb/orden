@@ -72,6 +72,7 @@ export interface ModelEntry {
   id: string
   name: string
   limit: { context: number; output: number }
+  cost?: { input: number; output: number }
 }
 export interface ProviderEntry {
   id: string

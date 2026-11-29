@@ -28,4 +28,6 @@ export {
 export { asksOf, Feed, partOf, turnOf, usageOf, verbOf } from './translate'
 export type { EngineStatus, Trouble } from './engine.svelte'
 export { engine, stoppedLine } from './engine.svelte'
+export type { Priced } from './data-policy.svelte'
+export { keeping, keepsOf, policySource } from './data-policy.svelte'
 export const configSchema = () => import('./config-schema.json')

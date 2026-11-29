@@ -5,8 +5,11 @@ import {
   type AuthMethod,
   configSchema,
   engine,
+  keeping,
+  keepsOf,
   opencode,
   openCodeStatus,
+  policySource,
   type Providers,
   reconfigureOpenCode,
   startOpenCode,
@@ -407,11 +410,18 @@ class Settings {
   private modelOptions(): SettingOption[] {
     const providers = this.providers
     if (!providers) return []
-    return providers.all
+    const all = providers.all
       .filter((one) => providers.connected.includes(one.id))
       .flatMap((one) =>
-        Object.values(one.models).map((model) => ({ value: `${one.id}/${model.id}`, label: model.name })),
+        Object.values(one.models).map((model) => ({
+          value: `${one.id}/${model.id}`,
+          label: model.name,
+          kept: keepsOf(one.id, model) !== null,
+        })),
       )
+    return [...all.filter((one) => !one.kept), ...(keeping.shown ? all.filter((one) => one.kept) : [])].map(
+      ({ value, label }) => ({ value, label }),
+    )
   }
   private chosen(key: string, options: SettingOption[]): SettingOption[] {
     const held = this.value(key)
@@ -445,6 +455,16 @@ class Settings {
         options: this.chosen('default_agent', agents),
         get: () => this.text('default_agent'),
         set: (value) => this.set('default_agent', value || undefined),
+      },
+      {
+        kind: 'switch',
+        key: 'opencode.keeping',
+        label: 'Models that may keep or train on your data',
+        hint: `Shows the free models whose provider may keep what you send or use it for training, below the others in the model picker. Off, they are hidden. From ${policySource}.`,
+        words: ['privacy', 'training', 'retention', 'free models'],
+        initial: false,
+        get: () => keeping.shown,
+        set: (on) => keeping.show(on),
       },
     ]
   }
