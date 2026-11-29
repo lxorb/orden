@@ -14,13 +14,13 @@ Element.prototype.animate = () =>
     onfinish: null,
   }) as unknown as Animation
 const { hovering } = await import('../../src/lib/tab-strip/src/hover-card.svelte')
-const { previewDelay } = await import('../../src/lib/tab-strip/src/preview-delay.svelte')
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')
 const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
 type Tab = import('../../src/lib/workspace/src/api').Tab
 function tab(id: string, shown: string): Tab {
   return { id, shown, kind: 'note', path: null, paneId: 'nowhere' } as unknown as Tab
 }
+const WAIT = 500
 const BOX = { left: 100, right: 300, bottom: 38 }
 const alpha = tab('a', 'Alpha')
 const beta = tab('b', 'Beta')
@@ -29,7 +29,6 @@ beforeEach(() => {
   vi.useFakeTimers()
 })
 afterEach(() => {
-  previewDelay.set(500)
   hovering.hush()
   hovering.leave('a')
   hovering.leave('b')
@@ -37,30 +36,26 @@ afterEach(() => {
   vi.useRealTimers()
   viewport.device = 'desktop'
 })
-test('waits the Tab preview delay before the first card, half a second, and is drawn', async () => {
-  expect(previewDelay.ms).toBe(500)
+test('waits half a second before the first card, and is drawn', async () => {
   hovering.enter({ tab: alpha, box: BOX })
-  await elapse(previewDelay.ms - 50)
+  await elapse(WAIT - 50)
   expect(shownFor()).toBeNull()
   await elapse(60)
   await settle()
   expect(shownFor()).toBe('Alpha')
   expect(document.querySelector('.card')?.textContent).toContain('Alpha')
 })
-test('waits as long as the setting says, two seconds at most', async () => {
-  previewDelay.set(5000)
-  expect(previewDelay.ms).toBe(2000)
-  previewDelay.set(1200)
+test('waits the same half second whatever an older build kept for it', async () => {
+  localStorage.setItem('orden:tab-preview-delay', '2000')
   hovering.enter({ tab: alpha, box: BOX })
-  await elapse(1150)
-  expect(shownFor()).toBeNull()
-  await elapse(60)
+  await elapse(WAIT + 10)
   await settle()
   expect(shownFor()).toBe('Alpha')
+  localStorage.removeItem('orden:tab-preview-delay')
 })
 test('moves to the tab beside at once, and goes once the pointer has left the strip', async () => {
   hovering.enter({ tab: alpha, box: BOX })
-  await elapse(previewDelay.ms + 10)
+  await elapse(WAIT + 10)
   await settle()
   hovering.leave('a')
   hovering.enter({ tab: beta, box: { ...BOX, left: 300, right: 500 } })
@@ -76,12 +71,12 @@ test('moves to the tab beside at once, and goes once the pointer has left the st
 })
 test('goes on a press, and says nothing more about the tab pressed', async () => {
   hovering.enter({ tab: alpha, box: BOX })
-  await elapse(previewDelay.ms + 10)
+  await elapse(WAIT + 10)
   await settle()
   window.dispatchEvent(new PointerEvent('pointerdown'))
   expect(shownFor()).toBeNull()
   hovering.enter({ tab: alpha, box: BOX })
-  await elapse(previewDelay.ms + 10)
+  await elapse(WAIT + 10)
   await settle()
   expect(shownFor()).toBeNull()
 })
@@ -89,7 +84,7 @@ test('never comes over a menu', async () => {
   const close = overlays.show(() => undefined)
   try {
     hovering.enter({ tab: alpha, box: BOX })
-    await elapse(previewDelay.ms + 10)
+    await elapse(WAIT + 10)
     await settle()
     expect(shownFor()).toBeNull()
   } finally {

@@ -5,7 +5,6 @@ import { overlays, viewport } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Anchor, type From, fromOf, REENTRY, siteOf, spot, whereOf } from './card'
-import { previewDelay } from './preview-delay.svelte'
 import TabCard from './TabCard.svelte'
 import { stillOf } from './thumb'
 
@@ -30,6 +29,7 @@ interface Box {
   right: number
   bottom: number
 }
+const PREVIEW_MS = 500
 const WIDE_REM = 16
 const WORDS_TALL = 72
 const STILL_TALL = 144
@@ -70,7 +70,7 @@ class Hovering {
     void this.stillFor(aim)
     const now = this.card !== null || aim.focused === true || this.slippedBack()
     if (now) void this.show(aim)
-    else this.timer = setTimeout(() => void this.show(aim), previewDelay.ms)
+    else this.timer = setTimeout(() => void this.show(aim), PREVIEW_MS)
   }
   leave(tabId: string) {
     if (this.hushed === tabId) this.hushed = null

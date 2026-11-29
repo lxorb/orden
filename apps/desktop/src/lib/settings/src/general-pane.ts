@@ -7,7 +7,7 @@ import { recovery } from '../../history/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, KEEP_DAYS, SNAPSHOT_MINUTES } from '../../snapshots/src/api'
 import { hasTray, residency } from '../../quitting/src/api'
 import { tabCycle } from '../../tab-cycle/src/api'
-import { fitTabs, iconTabs, PREVIEW_DELAY, previewDelay, unloadTabs } from '../../tab-strip/src/api'
+import { fitTabs, iconTabs, unloadTabs } from '../../tab-strip/src/api'
 import { swipeChoice } from '../../back-swipe/src/api'
 import { asChannel, switchWebChannel, updates, webChannel } from '../../updates/src/api'
 import type { Field, Group, Pane } from './fields'
@@ -216,19 +216,6 @@ export function generalPane(): Pane {
                   initial: false,
                   get: () => fitTabs.on,
                   set: (on) => fitTabs.set(on),
-                },
-                {
-                  kind: 'slider',
-                  key: 'general.tabPreviewDelay',
-                  label: 'Tab preview delay',
-                  words: ['hover', 'card', 'tooltip', 'preview', 'tabs'],
-                  min: PREVIEW_DELAY.least,
-                  max: PREVIEW_DELAY.most,
-                  step: PREVIEW_DELAY.step,
-                  unit: 'ms',
-                  initial: PREVIEW_DELAY.initial,
-                  get: () => previewDelay.ms,
-                  set: (value) => previewDelay.set(value),
                 },
               ] satisfies Field[])),
           ...(isMobile
