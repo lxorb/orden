@@ -16,19 +16,20 @@
     onpress,
     label,
   }: {
-    face: Face
-    size?: 16 | 20 | 24 | 32 | 80
+    face: Face | null
+    size?: 16 | 20 | 24 | 32 | 80 | 'row'
     presence?: Presence | null
     quiet?: boolean
     mark?: Snippet
     onpress?: ((event: MouseEvent) => void) | undefined
     label?: string
   } = $props()
-  const url = $derived(faceUrl(size > 32 ? face.avatar?.l : face.avatar?.s))
+  const url = $derived(face && faceUrl(size !== 'row' && size > 32 ? face.avatar?.l : face.avatar?.s))
   let failed = $state<string | null>(null)
   let loaded = $state<string | null>(null)
-  const fill = $derived(accentFor(face.key ?? face.name, theme.current))
-  const ink = $derived(inkOn(fill))
+  const pictured = $derived(!!url && loaded === url && failed !== url)
+  const fill = $derived(face && accentFor(face.key ?? face.name, theme.current))
+  const ink = $derived(fill && inkOn(fill))
   $effect(followTextZoom)
 </script>
 
@@ -36,12 +37,17 @@
   this={onpress ? 'button' : 'span'}
   class="avatar"
   class:pressable={!!onpress}
-  style:--size="{size}px"
+  style:--size={size === 'row' ? 'var(--row-height-sm)' : `${String(size)}px`}
   style:--fill={fill}
   style:--ink={ink}
-  {...onpress ? { type: 'button', 'aria-label': label ?? face.name, onclick: onpress } : { 'aria-hidden': 'true' }}
+  {...onpress
+    ? { type: 'button', 'aria-label': label ?? face?.name ?? '', onclick: onpress }
+    : { 'aria-hidden': 'true' }}
 >
-  <span class="face">
+  <span class="face" class:plain={pictured || !face}>
+    {#if !face}
+      <svg viewBox="0 0 14 14"><circle cx="7" cy="4.6" r="2.8" /><path d="M1.6 13a5.4 5.4 0 0 1 10.8 0" /></svg>
+    {/if}
     {#if url && failed !== url}
       <img
         src={url}
@@ -52,7 +58,7 @@
         onerror={() => (failed = url)}
       />
     {/if}
-    {#if !url || failed === url || loaded !== url}
+    {#if face && !pictured}
       <span class="initial">{initial(face.name)}</span>
     {/if}
   </span>
@@ -88,8 +94,21 @@
     background: var(--fill);
     color: var(--ink);
   }
+  .face.plain {
+    background: var(--surface-3);
+    color: var(--muted-strong);
+  }
   .face > * {
     grid-area: 1 / 1;
+  }
+  svg {
+    width: calc(var(--size) * 0.58);
+    height: calc(var(--size) * 0.58);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   img {
     width: 100%;

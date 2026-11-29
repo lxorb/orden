@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { account, arriving, AccountBadge } from '../../accounts/src/api'
+  import { account, arriving, ownFace } from '../../accounts/src/api'
+  import { Avatar } from '../../faces/src/api'
   import { showAccount } from '../../settings/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { showFeedback } from '../../surfaces/src/api'
@@ -31,7 +32,7 @@
     aria-haspopup="menu"
     onclick={onwho}
   >
-    <AccountBadge />
+    <Avatar face={ownFace()} size="row" />
     <span class="orden-row-label">{who ?? 'Sign in'}</span>
   </button>
 

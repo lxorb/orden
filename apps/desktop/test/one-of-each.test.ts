@@ -281,7 +281,6 @@ describe('the badge in front of a name', () => {
       .map((one) => one.name)
       .sort()
     expect(wearing).toEqual([
-      'lib/accounts/src/AccountBadge.svelte',
       'lib/agents/src/settings/AgentMark.svelte',
       'lib/agents/src/ui/PairingBubble.svelte',
       'lib/note-head/src/ShareTab.svelte',

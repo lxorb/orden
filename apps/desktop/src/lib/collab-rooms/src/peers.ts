@@ -1,8 +1,8 @@
 import type { Peer } from '@orden/editor'
 import type { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { accentColour, accentFor } from '../../theme/src/api'
-import { faceUrl } from '../../accounts/src/api'
+import { accentColour } from '../../theme/src/api'
+import { type Face, faceUrl } from '../../accounts/src/api'
 import { isNumber, isRecord, isString } from '../../platform/src/api'
 
 interface Named {
@@ -12,11 +12,8 @@ interface Named {
   id?: string
   face?: string
 }
-interface Someone {
+interface Someone extends Face {
   key: string
-  name: string
-  face: string | null
-  fill: string
 }
 export interface Seen {
   people: Someone[]
@@ -64,7 +61,7 @@ function namedIn(value: unknown): Named | null {
     ...(isString(face) && HASH.test(face) ? { face } : {}),
   }
 }
-function seenIn(here: readonly Here[], mine: Named | null, scheme: 'dark' | 'light'): Seen {
+function seenIn(here: readonly Here[], mine: Named | null): Seen {
   const self = mine?.id ?? mine?.person
   const people = new Map<string, Someone>()
   let own = 0
@@ -77,8 +74,7 @@ function seenIn(here: readonly Here[], mine: Named | null, scheme: 'dark' | 'lig
     people.set(key, {
       key,
       name: who.person ?? who.name,
-      face: faceUrl(who.face) ?? null,
-      fill: accentFor(key, scheme),
+      avatar: who.face ? { s: who.face, l: who.face } : null,
     })
   }
   return { people: [...people.values()], mine: own }
@@ -86,7 +82,6 @@ function seenIn(here: readonly Here[], mine: Named | null, scheme: 'dark' | 'lig
 export function whoElse(
   awareness: Awareness,
   doc: Y.Doc,
-  scheme: 'dark' | 'light',
 ): { here: Here[]; nameOf: (who: Named) => string; seen: Seen } {
   const here: Here[] = []
   for (const [id, state] of awareness.getStates()) {
@@ -102,7 +97,7 @@ export function whoElse(
   return {
     here,
     nameOf: (who) => (byPerson ? who.person : who.name) ?? who.name,
-    seen: seenIn(here, mine, scheme),
+    seen: seenIn(here, mine),
   }
 }
 export function peersIn(
@@ -110,7 +105,7 @@ export function peersIn(
   doc: Y.Doc,
   scheme: 'dark' | 'light',
 ): { present: number; carets: Peer[]; seen: Seen } {
-  const { here, nameOf, seen } = whoElse(awareness, doc, scheme)
+  const { here, nameOf, seen } = whoElse(awareness, doc)
   const carets: Peer[] = []
   for (const { id, who, said } of here) {
     if (!isRecord(said.caret)) continue
