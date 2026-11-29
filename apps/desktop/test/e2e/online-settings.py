@@ -175,6 +175,7 @@ MEASURE = """
       words: name.scrollWidth,
       lines: [...name.childNodes].filter((one) => one.textContent.trim()).length,
       text: name.textContent.replace(/\\s+/g, ' '),
+      top: box(name).top,
       bottom: box(name).bottom,
     },
     action: box(action) && {
@@ -250,9 +251,11 @@ def look(browser: Browser, kind: str, width: int, height: int, scheme: str) -> N
         check(f"[{name}] the row's name is as wide as its words", words["width"] >= words["words"] - 0.5)
         check(f"[{name}] the row's name is wider than a word", words["width"] >= 120)
         under = action["top"] >= words["bottom"] - 1 and words["width"] >= row["width"] * 0.8
+        middle = action["top"] + action["height"] / 2
+        beside = words["top"] <= middle <= words["bottom"] and words["width"] + action["width"] <= row["width"]
         check(
             f"[{name}] the row is a row, or its actions sit under its full-width facts ({row['height']:.0f}px)",
-            row["height"] <= 140 or under,
+            beside or under,
         )
         check(
             f"[{name}] {action['label']} is the small action at the row's end",
