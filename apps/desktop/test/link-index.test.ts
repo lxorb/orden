@@ -213,10 +213,10 @@ describe('backlinks', () => {
       ['a/x/img/pic.png', 'pic.png'],
     )
     const text = 'see [o](../Other.md), [[Plan]] and [[Into]] ![](img/pic.png)'
-    expect(links.rebased(text, at('a/x/From.md'), at('Into.md'))).toBe(
+    expect(await links.rebased(text, at('a/x/From.md'), at('Into.md'))).toBe(
       'see [o](a/Other.md), [[x/Plan]] and [[Into]] ![](a/x/img/pic.png)',
     )
-    expect(links.rebased(text, at('a/x/From.md'), at('a/x/Into.md'))).toBeNull()
+    expect(await links.rebased(text, at('a/x/From.md'), at('a/x/Into.md'))).toBeNull()
   })
   test('a markdown link from the top of the space reaches the note there', async () => {
     await space({

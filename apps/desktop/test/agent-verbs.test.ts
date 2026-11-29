@@ -405,7 +405,7 @@ vi.mock('../src/lib/commands/src/api', () => ({
       label: 'Export as PDF',
       run: () =>
         void import('../src/lib/platform/src/api').then(async ({ dialogAnswer }) => {
-          ran.push(`export-pdf:${(await dialogAnswer()?.(true)) ?? 'cancelled'}`)
+          ran.push(`export-pdf:${(await (await dialogAnswer())?.(true)) ?? 'cancelled'}`)
         }),
     },
   ],
