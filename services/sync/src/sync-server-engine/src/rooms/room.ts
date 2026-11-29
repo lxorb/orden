@@ -170,6 +170,8 @@ function demote(socket: WebSocket, awareness: Awareness) {
 }
 const PUSHED = 'push'
 const PLANTED = 'planted'
+const SCAN_GAP = 500
+const ITEM_BATCH = 'item-batch'
 function picturesIn(text: string): Set<string> {
   return new Set([...picturesOf(text, true), ...picturesOf(text), ...assetsNamedIn(text)])
 }
@@ -275,6 +277,9 @@ export class NoteRoom implements DurableObject {
   private settling = ''
   private settlingDevice: string | undefined = undefined
   private shown: Set<string> | null = null
+  private batch: 'item' | 'whole' | null = null
+  private scannedAt = 0
+  private batchMarked = false
   private planted: Set<string> | null = null
   private pushingItem = false
   private readonly env: Env
@@ -291,8 +296,8 @@ export class NoteRoom implements DurableObject {
   private listen() {
     unattended(this.awareness)
     const awareness = this.awareness
-    this.state.doc.on('beforeTransaction', () => {
-      if (this.shown === null && this.held) this.shown = picturesIn(this.written(this.held))
+    this.state.doc.on('beforeTransaction', (transaction: Y.Transaction) => {
+      this.turning(transaction.origin)
     })
     this.state.doc.on('update', (update: Uint8Array, origin: unknown) => {
       this.heard(origin)
@@ -648,6 +653,10 @@ export class NoteRoom implements DurableObject {
         await this.unixed(held)
         await this.caughtUp(held)
       }
+      await this.loadPlanted()
+      const unscanned = (await this.ctx.storage.get<boolean>(ITEM_BATCH)) === true
+      this.shown = unscanned ? new Set() : picturesIn(this.written(held))
+      this.batch = unscanned ? 'item' : null
       const waiting = this.ctx.getWebSockets()
       if (waiting.length) this.send(syncStep1(this.state.doc), null)
     })
@@ -715,28 +724,43 @@ export class NoteRoom implements DurableObject {
     })
     await this.settleSoon()
   }
+  private sourceOf(origin: unknown): 'item' | 'whole' {
+    return (isSocket(origin) ? itemOnly(origin) : origin === PUSHED && this.pushingItem) ? 'item' : 'whole'
+  }
+  private turning(origin: unknown) {
+    if (!this.held || this.batch === null || this.batch === this.sourceOf(origin)) return
+    if (Date.now() - this.scannedAt >= SCAN_GAP) this.scan()
+    else this.batch = 'item'
+  }
   private heard(origin: unknown) {
+    if (!this.held) return
+    this.batch ??= this.sourceOf(origin)
+    if (this.batch === 'item') this.markBatch()
+  }
+  private markBatch() {
+    if (this.batchMarked) return
+    this.batchMarked = true
+    this.ctx.waitUntil(this.ctx.storage.put(ITEM_BATCH, true))
+  }
+  private scan() {
     const held = this.held
-    if (!held) return
+    const batch = this.batch
+    this.batch = null
+    if (!held || batch === null) return
     const before = this.shown ?? new Set<string>()
     const now = picturesIn(this.written(held))
     this.shown = now
-    const item = isSocket(origin) ? itemOnly(origin) : origin === PUSHED && this.pushingItem
-    if (!item) return
-    const fresh = [...now].filter((one) => !before.has(one))
-    if (!fresh.length) return
+    this.scannedAt = Date.now()
+    if (batch !== 'item') return
     this.planted ??= new Set()
-    for (const one of fresh) this.planted.add(one)
-    this.ctx.waitUntil(this.keepPlanted())
+    for (const one of now) if (!before.has(one)) this.planted.add(one)
+    this.batchMarked = false
+    this.ctx.waitUntil(this.ctx.storage.put(PLANTED, [...this.planted]))
+    this.ctx.waitUntil(this.ctx.storage.delete(ITEM_BATCH).then(() => undefined))
   }
   private async loadPlanted() {
     const kept = await this.ctx.storage.get<string[]>(PLANTED)
     this.planted = new Set([...(kept ?? []), ...(this.planted ?? [])])
-  }
-  private async keepPlanted() {
-    const kept = await this.ctx.storage.get<string[]>(PLANTED)
-    const all = new Set([...(kept ?? []), ...(this.planted ?? [])])
-    await this.ctx.storage.put(PLANTED, [...all])
   }
   private async unplant(taken: readonly string[]) {
     if (!taken.length) return
@@ -803,6 +827,7 @@ export class NoteRoom implements DurableObject {
       return false
     }
     await this.loadPlanted()
+    this.scan()
     const settled = this.written(held)
     const planted = [...(this.planted ?? [])]
     const size = byteLength(settled)
@@ -960,6 +985,7 @@ export class NoteRoom implements DurableObject {
       return false
     }
     await this.loadPlanted()
+    this.scan()
     const settled = this.written(held)
     const planted = [...(this.planted ?? [])]
     const size = byteLength(settled)

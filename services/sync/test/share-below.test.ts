@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import type { OpsResponse } from '@orden/sync-core'
@@ -7,6 +7,18 @@ import * as Y from 'yjs'
 import { call, joined, type ShareView, signIn, testEnv, type TestEnv } from './harness'
 import { FakeSocket } from './room'
 import { live } from './sync2'
+
+const scans = vi.hoisted(() => ({ count: 0 }))
+vi.mock('../src/sync-server/src/pictures', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/sync-server/src/pictures')>()
+  return {
+    ...real,
+    picturesOf: (...args: Parameters<typeof real.picturesOf>) => {
+      scans.count += 1
+      return real.picturesOf(...args)
+    },
+  }
+})
 
 const OWNER = 'owner@example.com'
 const FRIEND = 'friend@example.com'
@@ -350,6 +362,68 @@ describe('one room, the owner and a recipient typing together', () => {
     expect(await gets(holders.friend, 'A/A.md', mine)).toBe(true)
     expect(await gets(holders.reader, 'A/A.md', hidden())).toBe(false)
     expect(await gets(holders.friend, 'A/A.md', hidden())).toBe(false)
+  })
+  test('a name typed one letter at a time is still the recipient’s', async () => {
+    const id = ids['A/A.md'] ?? ''
+    const ours = await enter(id, false)
+    const theirs = await enter(id, true)
+    for (const letter of `\n[it](${hidden()})\n`) await say(id, theirs, theirs.type(letter))
+    const mine = `../assets/${files.sibling?.name ?? ''}`
+    await say(id, ours, ours.type(`\n![](${mine})\n`))
+    await rooms.settle()
+    expect(await gets(holders.reader, 'A/A.md', hidden())).toBe(false)
+    expect(await gets(holders.reader, 'A/A.md', mine)).toBe(true)
+  })
+  test('quick turns between the two keep the recipient’s name shut', async () => {
+    const id = ids['A/A.md'] ?? ''
+    const ours = await enter(id, false)
+    const theirs = await enter(id, true)
+    await say(id, ours, ours.type('a'))
+    await say(id, theirs, theirs.type('b'))
+    await say(id, ours, ours.type('c'))
+    await say(id, theirs, theirs.type(`[it](${hidden()})`))
+    await say(id, ours, ours.type('d'))
+    await rooms.settle()
+    expect(await gets(holders.reader, 'A/A.md', hidden())).toBe(false)
+  })
+  test('a name a recipient typed stays theirs when the room is put to sleep before it saves', async () => {
+    const id = ids['A/A.md'] ?? ''
+    const theirs = await enter(id, true)
+    await say(id, theirs, theirs.type(`\n[it](${hidden()})\n`))
+    const held = rooms.of(id)
+    await (held.room as unknown as { state: { flushAll(): Promise<void> } }).state.flushAll()
+    held.state.takeAlarm()
+    held.state.aborted = 'evicted'
+    const ours = await enter(id, false)
+    await say(id, ours, ours.type('\nmore\n'))
+    await rooms.settle()
+    const shown = env.db.prepare('select hash from note_pictures where note_id = ?').all(id)
+    expect(shown).toContainEqual({ hash: files.hidden?.hash })
+    expect(await gets(holders.reader, 'A/A.md', hidden())).toBe(false)
+  })
+  test('in a long note, typing does not read the whole note for pictures on every letter', async () => {
+    const lines: string[] = []
+    for (let at = 0; at < 500; at++) {
+      lines.push(
+        `Line ${String(at)} with some words to carry it ![](https://orden.so/i/${at.toString(16).padStart(64, '0')}.png)`,
+      )
+    }
+    let words = lines.join('\n')
+    while (words.length < 50_000) words += ' filler words'
+    const id = (
+      await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path: 'A/Long.md', content: words } })
+    ).json.note.id
+    const ours = await enter(id, false)
+    const theirs = await enter(id, true)
+    const before = scans.count
+    for (let at = 0; at < 200; at++) await say(id, ours, ours.type('x'))
+    expect(scans.count - before).toBe(0)
+    await say(id, theirs, theirs.type(`[it](${hidden()})`))
+    expect(scans.count - before).toBeLessThanOrEqual(2)
+    for (let at = 0; at < 200; at++) await say(id, theirs, theirs.type('y'))
+    expect(scans.count - before).toBeLessThanOrEqual(2)
+    await rooms.settle()
+    expect(await gets(holders.reader, id, hidden())).toBe(false)
   })
   test('the owner typing the recipient’s name again in the same room opens nothing', async () => {
     const id = ids['A/A.md'] ?? ''
