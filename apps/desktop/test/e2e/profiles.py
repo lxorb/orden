@@ -18,6 +18,17 @@ SPACE = "Plans"
 NOTE = "plan.md"
 OPENING = "# Plan\n\nWhat we are doing.\n"
 PATIENCE = 40
+FACE_IN = """async ([selector, hashes]) => {
+  for (const img of document.querySelectorAll(selector)) {
+    if (!img.complete || !img.naturalWidth) continue
+    if (hashes.some((hash) => img.src.includes(hash))) return true
+    if (!img.src.startsWith('blob:')) continue
+    const bytes = await (await fetch(img.src)).arrayBuffer()
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    if (hashes.includes([...digest].map((one) => one.toString(16).padStart(2, '0')).join(''))) return true
+  }
+  return false
+}"""
 class Worker(harness.Worker):
     def __init__(self) -> None:
         super().__init__(DRIVE)
@@ -121,7 +132,7 @@ def main() -> int:
         say(f"{MEMBER} is in {SPACE}")
         owner = signed_in(browser, owner_token, "owner")
         owner.evaluate("() => window.ordenApp.settings.show('account')")
-        change = owner.get_by_role("button", name="Change", exact=True)
+        change = owner.get_by_role("button", name="Change picture", exact=True)
         change.wait_for(timeout=30_000)
         change.click()
         with owner.expect_file_chooser() as chosen:
@@ -154,28 +165,26 @@ def main() -> int:
         for row in held:
             if row["type"] not in ("image/webp", "image/jpeg") or row["size"] > 100 * 1024:
                 failures.append(f"a picture is {row['type']} at {row['size']} bytes")
-        foot = owner.locator(f".foot img[src*='{face['s']}']")
-        if not foot.count():
+        try:
+            wait_for(owner, FACE_IN, "[owner] the face on the panel's foot", [".foot img", [face["s"], face["l"]]])
+        except SystemExit:
             failures.append("the panel's foot does not wear the face")
         owner.keyboard.press("Escape")
         owner.wait_for_timeout(300)
         owner.evaluate(
             "(name) => { const space = window.ordenApp.workspace.spaces.find((one) => one.name === name);"
-            " return window.ordenApp.share.show(space) }",
+            " window.ordenApp.settings.show('members', space.root) }",
             SPACE,
         )
-        share = owner.get_by_role("dialog")
-        share.wait_for(timeout=10_000)
         drawn = wait_for(
             owner,
-            "(hash) => [...document.querySelectorAll('[role=dialog] img')].some("
-            "  (img) => img.src.includes(hash) && img.complete && img.naturalWidth > 0)",
-            "[owner] the face on the owner's row of the Share sheet",
-            face["s"],
+            FACE_IN,
+            "[owner] the face on the owner's row of the space's Members page",
+            [".row.person img", [face["s"], face["l"]]],
         )
         if drawn:
-            share.screenshot(path=str(SHOTS / "share-sheet-face.png"))
-            say("the Share sheet draws the owner's face")
+            owner.screenshot(path=str(SHOTS / "members-face.png"))
+            say("the Members page draws the owner's face")
         owner.keyboard.press("Escape")
         owner.wait_for_timeout(300)
         member = signed_in(browser, member_token, "member")
@@ -183,20 +192,10 @@ def main() -> int:
         open_note(member, "member", theirs, note["id"])
         open_note(owner, "owner", SPACE, note["id"])
         owner.evaluate("() => { window.orden.dispatch({ selection: { anchor: 4 } }); window.orden.focus() }")
-        wait_for(
-            member,
-            "() => [...document.querySelectorAll('img.cm-orden-caret-face')].some("
-            f"  (one) => one.src.includes({json.dumps(face['s'])}))",
-            "[member] the owner's face on the owner's caret",
-        )
+        wait_for(member, FACE_IN, "[member] the owner's face on the owner's caret", ["img.cm-orden-caret-face", [face["s"], face["l"]]])
         member.locator(".cm-editor").first.screenshot(path=str(SHOTS / "caret-face.png"))
         say("the member sees the owner's face on the owner's caret")
-        tab = wait_for(
-            member,
-            "() => [...document.querySelectorAll('.who.face img')].some("
-            f"  (one) => one.src.includes({json.dumps(face['s'])}))",
-            "[member] the owner's face on the tab",
-        )
+        tab = wait_for(member, FACE_IN, "[member] the owner's face on the tab", [".who.face img", [face["s"], face["l"]]])
         if tab:
             member.locator(".strip").first.screenshot(path=str(SHOTS / "tab-face.png"))
             say("and on the tab")
@@ -217,6 +216,6 @@ def main() -> int:
         for one in failures:
             print(f"  - {one}", flush=True)
         return 1
-    print("\na face set in one browser is on the Share sheet, a caret and a tab in another", flush=True)
+    print("\na face set in one browser is on the Members page, a caret and a tab in another", flush=True)
     return 0
 sys.exit(main())
