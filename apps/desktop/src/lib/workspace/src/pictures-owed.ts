@@ -7,6 +7,7 @@ export interface Owed {
   type: string
   bytes: ArrayBuffer
   whose: string
+  space?: string
 }
 const STORE = 'owed'
 const database = heldDatabase('orden-pictures-owed', 1, (request) => {
@@ -51,7 +52,7 @@ async function carry(one: Owed): Promise<void> {
   going.add(one.hash)
   clearTimeout(waiting.get(one.hash))
   try {
-    await api.putBlob(token, one.hash, one.type, one.bytes)
+    await api.putBlob(token, one.hash, one.type, one.bytes, {}, one.space)
     tries.delete(one.hash)
     markPicture(one.hash, null)
     await write((store) => store.delete(one.hash))

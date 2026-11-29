@@ -10,7 +10,7 @@ import {
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { keptMounts } from '../../web-backend/src/api'
 import { inForeignCopy } from '@orden/sync-core'
-import { keptShaped, samePath } from '../../platform/src/api'
+import { isPictureCopy, keptShaped, samePath } from '../../platform/src/api'
 import type { Engine } from './engine'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
@@ -33,7 +33,7 @@ export function kept(engine: Engine, path: string, dir: boolean): boolean {
   const inside = [...engine.core.spaces.values()]
     .map((space) => relative(space.row.root, path, engine.core.world.foldsCase))
     .find((one) => one !== null)
-  if (hidden(inside ?? path) || foreign(path)) return false
+  if (hidden(inside ?? path) || foreign(path) || (!dir && isPictureCopy(path))) return false
   return dir || holdsDocument(kindOfName(path)) || !!engine.core.world.blobs
 }
 let toldOfLimit = false

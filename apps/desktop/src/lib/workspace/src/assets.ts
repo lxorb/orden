@@ -4,6 +4,7 @@ import { holdPicture, sha256, spaceRelative } from '../../platform/src/api'
 import { saveAsset } from '../../file-writes/src/api'
 import { links } from '../../link-index/src/api'
 import { workspace } from './workspace.svelte'
+import { syncStore } from '@orden/contracts'
 
 function extensionFor(type: string, name: string): string {
   const fromName = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()
@@ -21,7 +22,9 @@ export async function storeImage(file: File, notePath: string | null): Promise<s
   if (whose) {
     if (!fits(bytes.byteLength)) throw new Error('That image does not fit in your storage.')
     holdPicture(hash, new Blob([bytes], { type }))
-    void import('./pictures-owed').then(({ owe }) => owe({ hash, type, bytes, whose }))
+    const root = notePath ? workspace.rootHolding(notePath) : null
+    const space = (root ? syncStore()?.remoteIdFor(root) : null) ?? undefined
+    void import('./pictures-owed').then(({ owe }) => owe({ hash, type, bytes, whose, ...(space ? { space } : {}) }))
     return `${BASE}/i/${hash}.${extension}`
   }
   if (!notePath) return null

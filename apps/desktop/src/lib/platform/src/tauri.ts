@@ -34,7 +34,15 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
   asking.set(call, { command, at: performance.now() })
   try {
     const { invoke } = await import('../../crate/src/api')
-    return await invoke<T>(command, args)
+    const path = typeof args?.path === 'string' ? args.path : null
+    if (path !== null && command === 'write_note' && typeof args?.content === 'string') {
+      const { goingOut } = await import('./pictures-out')
+      return await invoke<T>(command, { ...args, content: goingOut(path, args.content) })
+    }
+    const answer = await invoke<T>(command, args)
+    if (path === null || command !== 'read_note' || typeof answer !== 'string') return answer
+    const { comingIn } = await import('./pictures-out')
+    return comingIn(path, answer) as T
   } finally {
     asking.delete(call)
   }

@@ -139,7 +139,7 @@ describe('what a published note embeds', () => {
       [picture, 'image/png'],
       [paper, 'application/pdf'],
     ] as const) {
-      const put = await call(env, `/v1/blobs/${one.hash}`, {
+      const put = await call(env, `/v1/blobs/${one.hash}?space=${space}`, {
         method: 'PUT',
         token,
         raw: one.bytes,

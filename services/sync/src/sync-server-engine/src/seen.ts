@@ -15,6 +15,8 @@ const heldWithin = (user: string, space: string, note: string): string =>
       where tied.space_id = ${space}.id and tied.item <> '' and tied.role = 'write' and tied_user.id = ${user}
         and ${under('tied.space_id', 'tied.item', note)})`
 const kept = (hash: string, held: string): string => `exists (select 1 from blobs b where b.hash = ${hash} and ${held})`
+const homed = (space: string, hash: string): string =>
+  `exists (select 1 from space_blobs home where home.space_id = ${space}.id and home.hash = ${hash})`
 const vouched = (note: string, hash: string): string =>
   `exists (select 1 from vouched_pictures v where v.note_id = ${note} and v.hash = ${hash})`
 export async function seesPicture(env: Env, who: Who, hash: string): Promise<boolean> {
@@ -34,7 +36,7 @@ export async function seesPicture(env: Env, who: Who, hash: string): Promise<boo
        from note_pictures p
        join notes n on n.id = p.note_id
        join spaces sp on sp.id = n.space_id and sp.deleted = 0
-      where p.hash = ?1 and ${reaches}
+      where p.hash = ?1 and ${reaches} and ${homed('sp', 'p.hash')}
         and ${kept('p.hash', `(${heldBy('b.user_id', 'sp')} or ${heldWithin('b.user_id', 'sp', 'n.id')})`)}
       order by trusted desc
       limit ${MOST_TRIED}`,
@@ -62,7 +64,8 @@ export async function shownInPublic(env: Env, hash: string, type: string): Promi
        join published_notes pn on pn.note_id = p.note_id
        join notes n on n.id = p.note_id and n.space_id = pn.space_id and n.deleted = 0
        join spaces sp on sp.id = n.space_id and sp.deleted = 0
-      where p.hash = ?1 and ${vouched('p.note_id', 'p.hash')} and ${kept('p.hash', heldBy('b.user_id', 'sp'))}
+      where p.hash = ?1 and ${homed('sp', 'p.hash')} and ${vouched('p.note_id', 'p.hash')}
+        and ${kept('p.hash', heldBy('b.user_id', 'sp'))}
       limit ${MOST_TRIED}`,
   )
     .bind(hash)

@@ -184,3 +184,8 @@ export function coveredBy(keys: ReadonlySet<string>, at: string): string | null 
     path = path.slice(0, cut)
   }
 }
+const COPY_NAME = /^[0-9a-f]{64}(?:\.[0-9a-z]+)?$/i
+export function isPictureCopy(path: string): boolean {
+  const parts = path.replace(/\\/g, '/').split('/')
+  return parts.at(-2) === 'assets' && COPY_NAME.test(parts.at(-1) ?? '')
+}

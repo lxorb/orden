@@ -353,8 +353,9 @@ export const routes = {
     type: string,
     bytes: ArrayBuffer,
     headers: Record<string, string> = {},
+    space?: string,
   ) => {
-    const response = await fetch(`${BASE}/v1/blobs/${hash}`, {
+    const response = await fetch(`${BASE}/v1/blobs/${hash}${space ? `?space=${encodeURIComponent(space)}` : ''}`, {
       method: 'PUT',
       headers: { authorization: `Bearer ${token}`, 'content-type': type, ...headers },
       body: bytes,
