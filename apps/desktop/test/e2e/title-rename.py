@@ -20,10 +20,12 @@ async () => {
 }
 """
 SELECT = os.environ.get("SELECT") == "1"
+TITLE = ".orden-note-head [data-title]"
 def retitle(page, name, keys, leave="ArrowDown"):
     DRIVE.open_note(page, name)
-    line = page.locator(".cm-line").first
-    line.click()
+    title = page.locator(TITLE).filter(has_text=name).first
+    title.wait_for()
+    title.click()
     page.keyboard.press("End")
     for _ in range(len(name)):
         page.keyboard.press("Shift+ArrowLeft" if SELECT else "Backspace")
@@ -62,6 +64,10 @@ def drive(browser):
     retitle(page, "Odd", "Q3: plan/review?")
     got = page.evaluate(STATE)
     say("odd " + json.dumps(got))
+    if "Odd.md" not in got["files"] or any(one.startswith("Q3") for one in got["files"]):
+        wrong(f"a title with a slash was not refused: {got['files']}")
+    if " body" not in (got["out"].get("Odd.md") or ""):
+        wrong(f"words typed after a refused title were lost: {got['out'].get('Odd.md')!r}")
     retitle(page, "Shut", "Closed now", leave=None)
     page.evaluate("() => { const ws = window.ordenApp.workspace; const tab = ws.tabs.find((one) => one.id === ws.activeTabId); ws.close(tab.id) }")
     got = page.evaluate(STATE)
