@@ -28,6 +28,7 @@ import {
   byteLength,
   deviceIn,
   type Env,
+  assetsNamedIn,
   fits,
   ITEM_HEADER,
   type Note,
@@ -35,6 +36,7 @@ import {
   OPEN_HEADER,
   openAnswer,
   openIn,
+  picturesOf,
   pokeSpace,
   sha256,
   SIGNED_OUT,
@@ -167,7 +169,10 @@ function demote(socket: WebSocket, awareness: Awareness) {
   socket.close(NOW_READS, 'only reads this note now')
 }
 const PUSHED = 'push'
-const UNVOUCHED = 'unvouched'
+const PLANTED = 'planted'
+function picturesIn(text: string): Set<string> {
+  return new Set([...picturesOf(text, true), ...picturesOf(text), ...assetsNamedIn(text)])
+}
 const REMEMBERED_PUSHES = 64
 interface Remembered {
   push: string
@@ -269,7 +274,9 @@ export class NoteRoom implements DurableObject {
   private settleAt: number | null = null
   private settling = ''
   private settlingDevice: string | undefined = undefined
-  private unvouched: number | null | undefined = undefined
+  private shown: Set<string> | null = null
+  private planted: Set<string> | null = null
+  private pushingItem = false
   private readonly env: Env
   constructor(
     private readonly ctx: DurableObjectState,
@@ -284,8 +291,11 @@ export class NoteRoom implements DurableObject {
   private listen() {
     unattended(this.awareness)
     const awareness = this.awareness
+    this.state.doc.on('beforeTransaction', () => {
+      if (this.shown === null && this.held) this.shown = picturesIn(this.written(this.held))
+    })
     this.state.doc.on('update', (update: Uint8Array, origin: unknown) => {
-      if (isSocket(origin) && itemOnly(origin)) this.unvouch()
+      this.heard(origin)
       this.ctx.waitUntil(this.spread(update, origin))
     })
     awareness.on('update', (changed: AwarenessChange, origin: unknown) => {
@@ -316,10 +326,15 @@ export class NoteRoom implements DurableObject {
       await this.askSignIns()
       await this.arrive(held)
       await this.caughtUpWithEpoch(epochIn(request.headers.get('x-orden-epoch')))
-      if (asked !== 'pull' && request.headers.get(ITEM_HEADER) === 'yes') this.unvouch()
-      if (asked === 'push') return octets(await this.push(body))
       if (asked === 'pull') return octets(await this.pull(body))
-      return Response.json(await this.ingest(body))
+      await this.loadPlanted()
+      this.pushingItem = request.headers.get(ITEM_HEADER) === 'yes'
+      try {
+        if (asked === 'push') return octets(await this.push(body))
+        return Response.json(await this.ingest(body))
+      } finally {
+        this.pushingItem = false
+      }
     }
     const device = request.headers.get('x-orden-device-id')
     const login = request.headers.get('x-orden-login')
@@ -700,19 +715,37 @@ export class NoteRoom implements DurableObject {
     })
     await this.settleSoon()
   }
-  private unvouch() {
-    const mark = Date.now() * 1000 + Math.floor(Math.random() * 1000)
-    this.unvouched = mark
-    this.ctx.waitUntil(this.ctx.storage.put(UNVOUCHED, mark))
+  private heard(origin: unknown) {
+    const held = this.held
+    if (!held) return
+    const before = this.shown ?? new Set<string>()
+    const now = picturesIn(this.written(held))
+    this.shown = now
+    const item = isSocket(origin) ? itemOnly(origin) : origin === PUSHED && this.pushingItem
+    if (!item) return
+    const fresh = [...now].filter((one) => !before.has(one))
+    if (!fresh.length) return
+    this.planted ??= new Set()
+    for (const one of fresh) this.planted.add(one)
+    this.ctx.waitUntil(this.keepPlanted())
   }
-  private async vouchMark(): Promise<number | null> {
-    if (this.unvouched === undefined) this.unvouched = (await this.ctx.storage.get<number>(UNVOUCHED)) ?? null
-    return this.unvouched
+  private async loadPlanted() {
+    const kept = await this.ctx.storage.get<string[]>(PLANTED)
+    this.planted = new Set([...(kept ?? []), ...(this.planted ?? [])])
   }
-  private async vouched(mark: number | null) {
-    if (mark === null || this.unvouched !== mark) return
-    this.unvouched = null
-    await this.ctx.storage.delete(UNVOUCHED)
+  private async keepPlanted() {
+    const kept = await this.ctx.storage.get<string[]>(PLANTED)
+    const all = new Set([...(kept ?? []), ...(this.planted ?? [])])
+    await this.ctx.storage.put(PLANTED, [...all])
+  }
+  private async unplant(taken: readonly string[]) {
+    if (!taken.length) return
+    const gone = new Set(taken)
+    const kept = await this.ctx.storage.get<string[]>(PLANTED)
+    this.planted = new Set([...(this.planted ?? [])].filter((one) => !gone.has(one)))
+    const left = (kept ?? []).filter((one) => !gone.has(one))
+    if (left.length) await this.ctx.storage.put(PLANTED, left)
+    else await this.ctx.storage.delete(PLANTED)
   }
   private async settleSoon() {
     if (this.settleAt !== null && this.settleAt > Date.now()) return
@@ -769,8 +802,9 @@ export class NoteRoom implements DurableObject {
       )
       return false
     }
-    const mark = await this.vouchMark()
+    await this.loadPlanted()
     const settled = this.written(held)
+    const planted = [...(this.planted ?? [])]
     const size = byteLength(settled)
     if (size > MAX_NOTE_BYTES) return false
     if (leavesAPlane(held.kind, this.state.doc)) {
@@ -795,14 +829,15 @@ export class NoteRoom implements DurableObject {
     }
     const saved = await saveNote(this.env, file, settled, file.path, this.settling, {
       staysDeleted: !!file.deleted,
-      vouches: mark === null,
+      vouches: true,
+      unvouched: planted,
       ...(this.settlingDevice === undefined ? {} : { versionBy: this.settlingDevice }),
     })
     if (!saved) {
       await this.settleSoon()
       return false
     }
-    await this.vouched(mark)
+    await this.unplant(planted)
     held.version = saved.version
     held.hash = saved.hash
     await this.ctx.storage.put('note', held)
@@ -924,8 +959,9 @@ export class NoteRoom implements DurableObject {
       noted(`room ${held.noteId}`, new Error(`the file is a ${noteKind(file)} room now`), null)
       return false
     }
-    const mark = await this.vouchMark()
+    await this.loadPlanted()
     const settled = this.written(held)
+    const planted = [...(this.planted ?? [])]
     const size = byteLength(settled)
     if (size > MAX_NOTE_BYTES) return false
     if (leavesAPlane(held.kind, this.state.doc)) {
@@ -951,14 +987,15 @@ export class NoteRoom implements DurableObject {
       const saved = await saveNote(this.env, file, settled, file.path, this.settling, {
         epoch: held.epoch ?? 0,
         staysDeleted: !!file.deleted,
-        vouches: mark === null,
+        vouches: true,
+        unvouched: planted,
         ...(this.settlingDevice === undefined ? {} : { docBy: this.settlingDevice }),
       })
       if (!saved) {
         await this.settleSoon()
         return false
       }
-      await this.vouched(mark)
+      await this.unplant(planted)
       held.version = saved.version
       held.hash = saved.hash
       if (saved !== file) {

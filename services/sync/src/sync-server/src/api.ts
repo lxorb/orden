@@ -74,7 +74,16 @@ export { SocketLock } from './locks/sockets'
 export { ITEM_HEADER, OPEN_HEADER, openAnswer, openIn, sweepOpened, WRITTEN_HEADER } from './opened'
 export { LONGEST_PATH, staysInside } from './paths'
 export { folderOfNote, heldUnder, holdsFile, inFolderOf, sharesAloneAt, shownBy, under } from './under'
-export { forgetPictures, hashNamed, htmlIsLive, keepPictures, picturesOf, picturesOfMeta, RESTAMP } from './pictures'
+export {
+  assetsNamedIn,
+  forgetPictures,
+  hashNamed,
+  htmlIsLive,
+  keepPictures,
+  picturesOf,
+  picturesOfMeta,
+  RESTAMP,
+} from './pictures'
 export { programMayReach } from './programs'
 export {
   PROTECTED,

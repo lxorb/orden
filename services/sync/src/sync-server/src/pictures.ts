@@ -118,6 +118,7 @@ export async function keepPictures(
   note: { id: string; space_id: string },
   content: string,
   vouch = false,
+  unvouched: readonly string[] = [],
 ): Promise<boolean> {
   try {
     const live = await htmlIsLive(env, note.space_id)
@@ -131,6 +132,9 @@ export async function keepPictures(
     for (const hash of picturesOfMeta(metaFromText(row?.meta))) pictures.add(hash)
     for (const hash of await assetsShown(env, note.space_id, content)) pictures.add(hash)
     const shown = live ? pictures : new Set([...pictures, ...picturesOf(content, true)])
+    const blocked = new Set(unvouched.filter((one) => /^[0-9a-f]{64}$/.test(one)))
+    for (const hash of await assetsShown(env, note.space_id, unvouched.join(' '))) blocked.add(hash)
+    const vouched = [...pictures].filter((hash) => !blocked.has(hash) && !before.some((one) => one.hash === hash))
     await env.DB.batch([
       env.DB.prepare(
         `insert into unused_blobs (user_id, hash, since)
@@ -159,7 +163,7 @@ export async function keepPictures(
             env.DB.prepare(
               `insert or ignore into vouched_pictures (note_id, hash)
                  select ?1, value from json_each(?2)`,
-            ).bind(note.id, JSON.stringify([...pictures].filter((hash) => !before.some((one) => one.hash === hash)))),
+            ).bind(note.id, JSON.stringify(vouched)),
           ]
         : []),
     ])

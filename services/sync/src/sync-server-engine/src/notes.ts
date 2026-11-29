@@ -248,6 +248,7 @@ function besidePath(path: string): string {
 const nameLength = (path: string) => path.length - path.lastIndexOf('/') - 1
 export interface Saving {
   vouches?: boolean
+  unvouched?: readonly string[]
   docBy?: string
   epoch?: number
   staysDeleted?: boolean
@@ -318,7 +319,7 @@ export async function saveNote(
   await followOnlyNote(env, note.space_id, [{ from: note.path, to: path }], []).catch(() => undefined)
   if (note.path !== path) await sharedTreeMoved(env, note.space_id).catch(() => undefined)
   await keepWords(env, updated, content, titleFrom(path, content)).catch(() => undefined)
-  await keepAssets(env, updated, content, saving.vouches)
+  await keepAssets(env, updated, content, saving.vouches, saving.unvouched)
   await hooks()
     .chats.linkPointer(env, updated, content)
     .catch(() => undefined)
@@ -772,8 +773,9 @@ export async function keepAssets(
   note: { id: string; space_id: string },
   content: string,
   vouch = false,
+  unvouched: readonly string[] = [],
 ): Promise<boolean> {
-  const kept = await keepPictures(env, note, content, vouch)
+  const kept = await keepPictures(env, note, content, vouch, unvouched)
   if (!kept) return false
   const { results } = await env.DB.prepare(
     `select n.id from note_pictures p join notes n on n.hash = p.hash and n.space_id = ?2

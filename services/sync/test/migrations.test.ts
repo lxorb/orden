@@ -420,3 +420,27 @@ describe('0098, the pronouns a profile once held', () => {
     database.close()
   })
 })
+describe('0102, the pictures a recipient may fetch through a note', () => {
+  test('keeps every picture a recipient sees today, and no file a recipient could have named', () => {
+    const database = upTo('0101_published_notes.sql')
+    seed(database)
+    database.exec(
+      `insert into spaces (id, user_id, name, created_at, updated_at) values ('open', 'u', 'Open', 1, 1);
+       insert into notes (id, space_id, path, seq, updated_at, deleted, size, hash)
+         values ('shared', 'sp', 'A/A.md', 1, 1, 0, 1, 'a'), ('alone', 'open', 'B.md', 1, 1, 0, 1, 'b');
+       insert into space_members (space_id, email, item, role, created_at) values ('sp', 'f@b.c', 'shared', 'write', 1);
+       insert into blobs (hash, user_id, size, type, created_at)
+         values ('img', 'u', 1, 'image/png', 1), ('pdf', 'u', 1, 'application/pdf', 1);
+       insert into note_pictures (note_id, hash)
+         values ('shared', 'img'), ('shared', 'pdf'), ('alone', 'img'), ('alone', 'pdf');`,
+    )
+    database.exec(sql('0102_vouched_pictures.sql'))
+    const vouched = database.prepare('select note_id, hash from vouched_pictures order by note_id, hash').all()
+    expect(vouched).toEqual([
+      { note_id: 'alone', hash: 'img' },
+      { note_id: 'alone', hash: 'pdf' },
+      { note_id: 'shared', hash: 'img' },
+    ])
+    database.close()
+  })
+})

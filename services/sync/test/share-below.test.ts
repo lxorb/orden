@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { Awareness } from 'y-protocols/awareness'
+import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import type { OpsResponse } from '@orden/sync-core'
+import * as Y from 'yjs'
 import { call, joined, type ShareView, signIn, testEnv, type TestEnv } from './harness'
+import { FakeSocket } from './room'
 import { live } from './sync2'
 
 const OWNER = 'owner@example.com'
@@ -13,6 +17,7 @@ interface TreeView {
   notes: { id: string; path: string; kind: string }[]
 }
 let env: TestEnv
+let rooms: ReturnType<typeof live>
 let owner: string
 let space: string
 let other: string
@@ -54,7 +59,7 @@ async function prepared(name: string): Promise<string> {
 }
 beforeEach(async () => {
   env = testEnv()
-  live(env)
+  rooms = live(env)
   owner = await signIn(env, OWNER)
   space = await prepared('Plans')
   other = await prepared('Other')
@@ -98,6 +103,7 @@ beforeEach(async () => {
   }
 })
 afterEach(() => env.close())
+const hidden = () => `../assets/${files.hidden?.name ?? ''}`
 const fetched = (token: string, via: string, src: string) =>
   call(env, `/v1/shared/${ids[via] ?? via}/file?src=${encodeURIComponent(src)}`, { token })
 const makes = (token: string, via: string, path: string, content = '# New\n') =>
@@ -238,7 +244,6 @@ describe('new notes in a shared folder', () => {
   })
 })
 describe('an attachment a recipient names', () => {
-  const hidden = () => `../assets/${files.hidden?.name ?? ''}`
   async function write(token: string, via: string, content: string): Promise<void> {
     const id = ids[via] ?? via
     const read = await call(env, `/v1/notes/${id}`, { token })
@@ -289,5 +294,70 @@ describe('an attachment a recipient names', () => {
     expect(made.status, made.text).toBe(201)
     expect(await gets(holders.friend, made.json.note.id, hidden())).toBe(false)
     expect(await gets(holders.reader, made.json.note.id, hidden())).toBe(false)
+  })
+})
+describe('one room, the owner and a recipient typing together', () => {
+  class Device {
+    readonly doc = new Y.Doc()
+    readonly awareness = new Awareness(this.doc)
+    readonly socket = new FakeSocket()
+    type(words: string): Uint8Array {
+      const before = Y.encodeStateVector(this.doc)
+      const text = this.doc.getText(TEXT)
+      text.insert(text.length, words)
+      return syncUpdate(Y.encodeStateAsUpdate(this.doc, before))
+    }
+  }
+  async function enter(noteId: string, item: boolean): Promise<Device> {
+    const { room } = rooms.of(noteId)
+    const device = new Device()
+    await room.enter(
+      device.socket as unknown as WebSocket,
+      { noteId, spaceId: space, kind: 'words' },
+      { writes: true, who: item ? 'friend' : 'owner', epoch: 1, ...(item ? { item: true } : {}) },
+    )
+    await say(noteId, device, syncStep1(device.doc))
+    return device
+  }
+  async function say(noteId: string, device: Device, message: Uint8Array): Promise<void> {
+    const { room, state } = rooms.of(noteId)
+    await room.webSocketMessage(device.socket as unknown as WebSocket, message.slice().buffer)
+    await state.idle()
+    for (let round = 0; round < 12; round++) {
+      const said = device.socket.take()
+      if (!said.length) return
+      for (const one of said) {
+        const answer = receive(one, device.doc, device.awareness, 'room')
+        if (answer) {
+          await room.webSocketMessage(device.socket as unknown as WebSocket, answer.slice().buffer)
+          await state.idle()
+        }
+      }
+    }
+  }
+  test('each picture is judged by whose socket put it in', async () => {
+    const id = ids['A/A.md'] ?? ''
+    const ours = await enter(id, false)
+    const theirs = await enter(id, true)
+    const mine = `../assets/${files.sibling?.name ?? ''}`
+    await say(id, ours, ours.type(`\nMine ![](${mine})\n`))
+    await say(id, theirs, theirs.type(`\nTheirs [it](${hidden()})\n`))
+    await rooms.settle()
+    const shown = env.db.prepare('select hash from note_pictures where note_id = ?').all(id)
+    expect(shown).toContainEqual({ hash: files.sibling?.hash })
+    expect(shown).toContainEqual({ hash: files.hidden?.hash })
+    expect(await gets(holders.reader, 'A/A.md', mine, files.sibling?.bytes)).toBe(true)
+    expect(await gets(holders.friend, 'A/A.md', mine)).toBe(true)
+    expect(await gets(holders.reader, 'A/A.md', hidden())).toBe(false)
+    expect(await gets(holders.friend, 'A/A.md', hidden())).toBe(false)
+  })
+  test('the owner typing the recipient’s name again in the same room opens nothing', async () => {
+    const id = ids['A/A.md'] ?? ''
+    const ours = await enter(id, false)
+    const theirs = await enter(id, true)
+    await say(id, theirs, theirs.type(`\n[it](${hidden()})\n`))
+    await say(id, ours, ours.type(`\nalso [it](${hidden()})\n`))
+    await rooms.settle()
+    expect(await gets(holders.reader, 'A/A.md', hidden())).toBe(false)
   })
 })
