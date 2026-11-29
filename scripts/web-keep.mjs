@@ -103,7 +103,10 @@ function hold(one) {
   kept.push(one)
   for (const name of one.files) held.add(name)
 }
-const releaseBuilds = before.filter((one) => one.channel === 'stable' && releases.has(one.release))
+const releaseBuilds = [...releases].flatMap((release) => {
+  const all = before.filter((one) => one.channel === 'stable' && one.release === release)
+  return [...new Set([all[0], all.at(-1)])].filter(Boolean)
+})
 for (const one of releaseBuilds) hold(one)
 for (const one of before) {
   if (releaseBuilds.includes(one) || now - one.at > Number(days) * DAY) continue
