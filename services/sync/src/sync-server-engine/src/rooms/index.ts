@@ -5,6 +5,7 @@ import {
   heldUnder,
   hooks,
   ITEM_HEADER,
+  PUSHER_HEADER,
   keptFrom,
   NO_SUCH_NOTE,
   note,
@@ -170,6 +171,7 @@ export async function askRoom(
   body: Uint8Array,
   patience = ROOM_PATIENCE,
   vouches = false,
+  pusher = '',
 ): Promise<Response | typeof ROOM_LATE | null> {
   const namespace = env.ROOMS
   if (!namespace) return null
@@ -186,6 +188,7 @@ export async function askRoom(
             'x-orden-kind': noteKind(target),
             'x-orden-epoch': String(target.epoch ?? 0),
             ...(vouches ? {} : { [ITEM_HEADER]: 'yes' }),
+            ...(pusher ? { [PUSHER_HEADER]: pusher } : {}),
           },
           body,
         }),
@@ -201,11 +204,11 @@ export async function ingestInto(
   env: Env,
   target: Note,
   text: string,
-  writer: { name: string; device?: string; base?: number; vouches?: boolean },
+  writer: { name: string; device?: string; base?: number; vouches?: boolean; who?: string },
 ): Promise<Ingested | null> {
-  const { vouches, ...said } = writer
+  const { vouches, who, ...said } = writer
   const body = new TextEncoder().encode(JSON.stringify({ text, ...said }))
-  const answer = await askRoom(env, target, 'ingest', body, ROOM_PATIENCE, vouches)
+  const answer = await askRoom(env, target, 'ingest', body, ROOM_PATIENCE, vouches, who)
   if (answer === ROOM_LATE || !answer?.ok) return null
   return await answer.json<Ingested>()
 }

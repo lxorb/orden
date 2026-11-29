@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { call, joined, type ShareView, signIn, testEnv, type TestEnv } from './harness'
+import { live } from './sync2'
 
 const OWNER = 'owner@example.com'
 const FRIEND = 'friend@example.com'
@@ -220,5 +221,47 @@ describe('a picture must be let through', () => {
   })
   test('to an app token of someone who may see it', async () => {
     expect(await sees(shown, await connector(tokens.member))).toBe(true)
+  })
+})
+describe('a picture an older app put up without naming a space', () => {
+  let rooms: ReturnType<typeof live>
+  let shared: string
+  let member: string
+  let writer: string
+  beforeEach(async () => {
+    rooms = live(env)
+    shared = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Shared' } })).json.space.id
+    await call(env, `/v2/spaces/${shared}/prepare`, { token: owner, method: 'POST' })
+    member = await joined(env, owner, shared, 'member2@example.com', 'read')
+    writer = await joined(env, owner, shared, 'writer2@example.com', 'write')
+  })
+  test('must be let through to the members once its uploader writes it into a note there, through the room', async () => {
+    const old = await picture(owner)
+    const id = await note('Old.md', '# Old\n', shared)
+    expect(await sees(old, member)).toBe(false)
+    await write(owner, id, `# Old\n\n${shows(old)}`)
+    await rooms.settle()
+    expect(await sees(old, member)).toBe(true)
+  })
+  test('must be let through to the members once its uploader makes a note there with it', async () => {
+    const old = await picture(owner)
+    await note('New.md', shows(old), shared)
+    expect(await sees(old, member)).toBe(true)
+    expect(await sees(old, writer)).toBe(true)
+  })
+  test('must be refused when somebody else writes its hash into a note there, through the room', async () => {
+    const old = await picture(owner)
+    const id = await note('Theirs.md', '# Theirs\n', shared, writer)
+    await write(writer, id, `# Theirs\n\n${shows(old)}`)
+    await rooms.settle()
+    expect(await sees(old, member)).toBe(false)
+    expect(await sees(old, writer)).toBe(false)
+  })
+  test('must be refused when somebody else makes a note there with its hash', async () => {
+    const old = await picture(owner)
+    await note('Planted.md', shows(old), shared, writer)
+    expect(await sees(old, member)).toBe(false)
+    expect(await sees(old, writer)).toBe(false)
+    expect(await sees(old, owner)).toBe(true)
   })
 })

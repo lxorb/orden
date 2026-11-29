@@ -40,6 +40,7 @@ import {
   sha256,
   titleFrom,
   type Variables,
+  under,
   versionAt,
   versionKey,
   versionsAt,
@@ -167,7 +168,7 @@ export async function addNote(
   await env.NOTES.put(noteKey(spaceId, note.id), content)
   await keepVersion(env, note, content, by).catch(() => undefined)
   await keepWords(env, note, content, titleFrom(note.path, content)).catch(() => undefined)
-  await keepAssets(env, note, content, vouch)
+  await keepAssets(env, note, content, vouch, [], maker ? [maker] : [])
   await hooks()
     .chats.linkPointer(env, note, content)
     .catch(() => undefined)
@@ -207,7 +208,7 @@ async function placeNote(
   await env.NOTES.put(noteKey(spaceId, note.id), content)
   await keepVersion(env, note, content, by).catch(() => undefined)
   await keepWords(env, note, content, titleFrom(note.path, content)).catch(() => undefined)
-  await keepAssets(env, note, content, vouch)
+  await keepAssets(env, note, content, vouch, [], maker ? [maker] : [])
   await hooks()
     .chats.linkPointer(env, note, content)
     .catch(() => undefined)
@@ -249,6 +250,7 @@ const nameLength = (path: string) => path.length - path.lastIndexOf('/') - 1
 export interface Saving {
   vouches?: boolean
   unvouched?: readonly string[]
+  writers?: readonly string[]
   docBy?: string
   epoch?: number
   staysDeleted?: boolean
@@ -319,7 +321,7 @@ export async function saveNote(
   await followOnlyNote(env, note.space_id, [{ from: note.path, to: path }], []).catch(() => undefined)
   if (note.path !== path) await sharedTreeMoved(env, note.space_id).catch(() => undefined)
   await keepWords(env, updated, content, titleFrom(path, content)).catch(() => undefined)
-  await keepAssets(env, updated, content, saving.vouches, saving.unvouched)
+  await keepAssets(env, updated, content, saving.vouches, saving.unvouched, saving.writers)
   await hooks()
     .chats.linkPointer(env, updated, content)
     .catch(() => undefined)
@@ -630,6 +632,7 @@ notes.put('/notes/:id', async (context) => {
       name: deviceIn(said((name) => context.req.header(name), 'device')),
       device,
       vouches: !found.only,
+      who: whoIs(context.get('who')),
       ...(base === undefined ? {} : { base }),
     })
   } catch (error) {
@@ -740,6 +743,7 @@ export interface Writer {
   device?: string
   base?: number
   vouches?: boolean
+  who?: string
 }
 export async function writeWords(
   env: Env,
@@ -757,6 +761,7 @@ export async function writeWords(
   const saved = await saveNote(env, note, text, path, writer.name, {
     ...(writer.device === undefined ? {} : { docBy: writer.device }),
     ...(writer.vouches ? { vouches: true } : {}),
+    ...(writer.who ? { writers: [writer.who] } : {}),
   })
   if (saved) {
     await writtenPastRoom(env, note.id)
@@ -768,15 +773,32 @@ export async function writeWords(
   }
   return MOVED
 }
+async function homePictures(env: Env, note: { id: string; space_id: string }, writers: readonly string[]) {
+  await env.DB.prepare(
+    `insert or ignore into space_blobs (space_id, hash, created_at)
+       select distinct sp.id, p.hash, ?4 from note_pictures p
+         join spaces sp on sp.id = ?2 and sp.deleted = 0
+         join blobs b on b.hash = p.hash and b.user_id in (select value from json_each(?3))
+        where p.note_id = ?1
+          and (b.user_id = sp.user_id
+               or exists (select 1 from space_members w join users wu on wu.email = w.email
+                           where w.space_id = sp.id and wu.id = b.user_id and w.role = 'write'
+                             and (w.item = '' or ${under('w.space_id', 'w.item', '?1')})))`,
+  )
+    .bind(note.id, note.space_id, JSON.stringify(writers), now())
+    .run()
+}
 export async function keepAssets(
   env: Env,
   note: { id: string; space_id: string },
   content: string,
   vouch = false,
   unvouched: readonly string[] = [],
+  writers: readonly string[] = [],
 ): Promise<boolean> {
   const kept = await keepPictures(env, note, content, vouch, unvouched)
   if (!kept) return false
+  if (writers.length) await homePictures(env, note, writers).catch(() => undefined)
   const { results } = await env.DB.prepare(
     `select n.id from note_pictures p join notes n on n.hash = p.hash and n.space_id = ?2
       where p.note_id = ?1 and n.deleted = 1 and n.deleted_at is not null and ${hashNamed('n')}`,

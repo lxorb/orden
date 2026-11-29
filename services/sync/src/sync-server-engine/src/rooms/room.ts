@@ -32,6 +32,7 @@ import {
   closedBack,
   fits,
   ITEM_HEADER,
+  PUSHER_HEADER,
   type Note,
   note as noted,
   OPEN_HEADER,
@@ -171,6 +172,7 @@ function demote(socket: WebSocket, awareness: Awareness) {
 }
 const PUSHED = 'push'
 const PLANTED = 'planted'
+const WRITERS = 'writers'
 const SCAN_GAP = 500
 const ITEM_BATCH = 'item-batch'
 function picturesIn(text: string): Set<string> {
@@ -282,6 +284,7 @@ export class NoteRoom implements DurableObject {
   private scannedAt = 0
   private batchMarked = false
   private planted: Set<string> | null = null
+  private writers = new Set<string>()
   private pushingItem = false
   private readonly env: Env
   constructor(
@@ -335,6 +338,7 @@ export class NoteRoom implements DurableObject {
       if (asked === 'pull') return octets(await this.pull(body))
       await this.loadPlanted()
       this.pushingItem = request.headers.get(ITEM_HEADER) === 'yes'
+      this.wroteBy(request.headers.get(PUSHER_HEADER) ?? '')
       try {
         if (asked === 'push') return octets(await this.push(body))
         return Response.json(await this.ingest(body))
@@ -721,6 +725,7 @@ export class NoteRoom implements DurableObject {
     if (isSocket(origin)) {
       this.settling = deviceOf(origin, this.awareness)
       this.settlingDevice = deviceIdOf(origin)
+      if (mayWrite(origin)) this.wroteBy(whoOf(origin))
     }
     await this.state.record(update).catch((wrong: unknown) => {
       noted(`room ${this.held?.noteId ?? 'unknown'}`, wrong, null)
@@ -760,6 +765,20 @@ export class NoteRoom implements DurableObject {
     this.batchMarked = false
     this.ctx.waitUntil(this.ctx.storage.put(PLANTED, [...this.planted]))
     this.ctx.waitUntil(this.ctx.storage.delete(ITEM_BATCH).then(() => undefined))
+  }
+  private wroteBy(who: string) {
+    if (!who || this.writers.has(who)) return
+    this.writers.add(who)
+    this.ctx.waitUntil(this.ctx.storage.put(WRITERS, [...this.writers]))
+  }
+  private async takeWriters(): Promise<string[]> {
+    const kept = (await this.ctx.storage.get<string[]>(WRITERS)) ?? []
+    return [...new Set([...kept, ...this.writers])]
+  }
+  private async writersHeard(heard: readonly string[]) {
+    for (const one of heard) this.writers.delete(one)
+    if (this.writers.size) await this.ctx.storage.put(WRITERS, [...this.writers])
+    else await this.ctx.storage.delete(WRITERS)
   }
   private async loadPlanted() {
     const kept = await this.ctx.storage.get<string[]>(PLANTED)
@@ -833,6 +852,7 @@ export class NoteRoom implements DurableObject {
     this.scan()
     const settled = this.written(held)
     const planted = [...(this.planted ?? [])]
+    const writers = await this.takeWriters()
     const size = byteLength(settled)
     if (size > MAX_NOTE_BYTES) return false
     if (leavesAPlane(held.kind, this.state.doc)) {
@@ -859,6 +879,7 @@ export class NoteRoom implements DurableObject {
       staysDeleted: !!file.deleted,
       vouches: true,
       unvouched: planted,
+      writers,
       ...(this.settlingDevice === undefined ? {} : { versionBy: this.settlingDevice }),
     })
     if (!saved) {
@@ -866,6 +887,7 @@ export class NoteRoom implements DurableObject {
       return false
     }
     await this.unplant(planted)
+    await this.writersHeard(writers)
     held.version = saved.version
     held.hash = saved.hash
     await this.ctx.storage.put('note', held)
@@ -991,6 +1013,7 @@ export class NoteRoom implements DurableObject {
     this.scan()
     const settled = this.written(held)
     const planted = [...(this.planted ?? [])]
+    const writers = await this.takeWriters()
     const size = byteLength(settled)
     if (size > MAX_NOTE_BYTES) return false
     if (leavesAPlane(held.kind, this.state.doc)) {
@@ -1018,6 +1041,7 @@ export class NoteRoom implements DurableObject {
         staysDeleted: !!file.deleted,
         vouches: true,
         unvouched: planted,
+        writers,
         ...(this.settlingDevice === undefined ? {} : { docBy: this.settlingDevice }),
       })
       if (!saved) {
@@ -1025,6 +1049,7 @@ export class NoteRoom implements DurableObject {
         return false
       }
       await this.unplant(planted)
+      await this.writersHeard(writers)
       held.version = saved.version
       held.hash = saved.hash
       if (saved !== file) {
