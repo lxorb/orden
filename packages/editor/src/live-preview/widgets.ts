@@ -152,7 +152,7 @@ export class FenceHeaderWidget extends OrdenWidget {
     label.title = 'Set the language'
     label.textContent = this.language || 'plain'
     if (!this.language) label.classList.add('orden-fence-unset')
-    const edit = () => this.editLanguage(view, label, bar, info.at)
+    const edit = () => view.state.readOnly || this.editLanguage(view, label, bar, info.at)
     label.addEventListener('mousedown', (event) => {
       event.preventDefault()
       event.stopPropagation()

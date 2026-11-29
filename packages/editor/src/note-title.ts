@@ -38,7 +38,7 @@ const heads = StateField.define<DecorationSet>({
 })
 export function focusTitle(view: EditorView): boolean {
   const field = view.dom.querySelector<HTMLElement>('.orden-note-head [data-title]')
-  if (!field || field.getAttribute('aria-readonly') === 'true') return false
+  if (!field?.hasAttribute('contenteditable')) return false
   field.focus()
   const range = document.createRange()
   range.selectNodeContents(field)

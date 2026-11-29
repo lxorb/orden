@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import { type Canvas, type InkStroke, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-merge'
-import { awarenessUpdate, receive, subprotocol, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
+import {
+  awarenessUpdate,
+  readingFrame,
+  receive,
+  saysReading,
+  subprotocol,
+  syncStep1,
+  syncUpdate,
+  TEXT,
+} from '@orden/rooms'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
 import * as Y from 'yjs'
 import { sha256 } from '../src/sync-server/src/crypto'
@@ -559,6 +568,68 @@ describe('a room', () => {
     await settle(made, state, [two])
     expect(two.awareness.getStates().has(one.doc.clientID)).toBe(false)
   })
+  test('cannot speak for somebody else’s caret, only for its own', async () => {
+    const { room: made, state } = room(env)
+    const writer = await arrive(made, state, { id: noteId, spaceId, who: 'ada' })
+    const other = await arrive(made, state, { id: noteId, spaceId })
+    const mallory = await arrive(made, state, { id: noteId, spaceId })
+    env.db.exec('update note_versions set at = at - 600000')
+    writer.awareness.setLocalStateField('who', { name: 'Ada Mac' })
+    await say(made, state, writer.socket, awarenessUpdate(writer.awareness, [writer.doc.clientID]))
+    const posing = new Y.Doc()
+    posing.clientID = writer.doc.clientID
+    const forged = new Awareness(posing)
+    for (let one = 0; one < 5; one++) forged.setLocalStateField('who', { name: `Mallory ${one}` })
+    mallory.awareness.setLocalStateField('who', { name: 'Mallory' })
+    applyAwarenessUpdate(mallory.awareness, encodeAwarenessUpdate(forged, [forged.clientID]), 'me')
+    const both = [writer.doc.clientID, mallory.doc.clientID]
+    await say(made, state, mallory.socket, awarenessUpdate(mallory.awareness, both))
+    await settle(made, state, [writer, other, mallory])
+    expect(other.awareness.getStates().get(writer.doc.clientID)).toEqual({
+      who: { name: 'Ada Mac' },
+    })
+    expect(other.awareness.getStates().get(mallory.doc.clientID)).toEqual({
+      who: { name: 'Mallory' },
+    })
+    await say(made, state, writer.socket, writer.type(11, 'typed here\n'))
+    await made.alarm()
+    const kept = env.db.prepare('select by from note_versions where note_id = ? order by at desc').all(noteId) as {
+      by: string
+    }[]
+    expect(kept[0]?.by).toBe('ada')
+  })
+  test('cannot make the room remember an unbounded list of carets', async () => {
+    const { room: made, state } = room(env)
+    const writer = await arrive(made, state, { id: noteId, spaceId })
+    const crowding = await arrive(made, state, { id: noteId, spaceId })
+    const crowd = new Awareness(new Y.Doc())
+    crowd.setLocalState(null)
+    for (let one = 0; one < 400; one++) {
+      const each = new Awareness(new Y.Doc())
+      each.setLocalStateField('who', { name: `n${one}` })
+      applyAwarenessUpdate(crowd, encodeAwarenessUpdate(each, [each.doc.clientID]), 'crowd')
+    }
+    const named = [...crowd.getStates().keys()]
+    expect(named.length).toBeGreaterThan(300)
+    await say(made, state, crowding.socket, awarenessUpdate(crowd, named))
+    await settle(made, state, [writer, crowding])
+    const kept = crowding.socket.deserializeAttachment() as { clients: number[] }
+    expect(kept.clients.length).toBeLessThanOrEqual(32)
+    expect(JSON.stringify(kept).length).toBeLessThan(2048)
+  })
+  test('forgets a caret its socket stopped announcing', async () => {
+    const { room: made, state } = room(env)
+    const writer = await arrive(made, state, { id: noteId, spaceId })
+    const one = await arrive(made, state, { id: noteId, spaceId })
+    one.awareness.setLocalStateField('who', { name: 'Ada' })
+    await say(made, state, one.socket, awarenessUpdate(one.awareness, [one.doc.clientID]))
+    await settle(made, state, [writer, one])
+    expect((one.socket.deserializeAttachment() as { clients: number[] }).clients).toContain(one.doc.clientID)
+    one.awareness.setLocalState(null)
+    await say(made, state, one.socket, awarenessUpdate(one.awareness, [one.doc.clientID]))
+    await settle(made, state, [writer, one])
+    expect((one.socket.deserializeAttachment() as { clients: number[] }).clients).toEqual([])
+  })
 })
 describe('a reader in a room', () => {
   let env: TestEnv
@@ -630,79 +701,49 @@ describe('a reader in a room', () => {
     const read = await call(env, `/v1/notes/${noteId}`, { token })
     expect(read.json.content).toBe(OPENING)
   })
-  test('still has a caret, which everybody else sees', async () => {
+  test('is told before anything else that it may only read, and a writer never is (lxorb/orden-issues#1893)', async () => {
+    const { room: made, state } = room(env)
+    const reader = await join(made, { id: noteId, spaceId }, false)
+    expect(reader.take()[0]).toEqual(readingFrame())
+    const writer = await join(made, { id: noteId, spaceId })
+    await state.idle()
+    expect(writer.take().some((message) => saysReading(message))).toBe(false)
+  })
+  test('shows nobody a caret, even when a changed client sends one (lxorb/orden-issues#1893)', async () => {
     const { room: made, state } = room(env)
     const writer = await arrive(made, state, { id: noteId, spaceId })
     const reader = await reading(made, state)
-    reader.awareness.setLocalStateField('who', { name: 'Ada', accent: 'violet' })
-    await say(made, state, reader.socket, awarenessUpdate(reader.awareness, [reader.doc.clientID]))
-    await settle(made, state, [writer, reader])
-    expect(writer.awareness.getStates().get(reader.doc.clientID)).toEqual({
+    writer.socket.take()
+    reader.awareness.setLocalState({
       who: { name: 'Ada', accent: 'violet' },
+      caret: { anchor: 0, head: 3 },
     })
+    await say(made, state, reader.socket, awarenessUpdate(reader.awareness, [reader.doc.clientID]))
+    expect(writer.socket.take()).toEqual([])
+    await settle(made, state, [writer, reader])
+    expect(writer.awareness.getStates().has(reader.doc.clientID)).toBe(false)
+    expect((reader.socket.deserializeAttachment() as { clients: number[] }).clients).toEqual([])
+    const late = await arrive(made, state, { id: noteId, spaceId })
+    expect(late.awareness.getStates().has(reader.doc.clientID)).toBe(false)
   })
-  test('cannot speak for somebody else’s caret, only for its own', async () => {
+  test('cannot take a writer’s caret away, or speak for it (lxorb/orden-issues#1893)', async () => {
     const { room: made, state } = room(env)
-    const writer = await arrive(made, state, { id: noteId, spaceId, who: 'ada' })
+    const writer = await arrive(made, state, { id: noteId, spaceId })
     const other = await arrive(made, state, { id: noteId, spaceId })
     const reader = await reading(made, state)
-    env.db.exec('update note_versions set at = at - 600000')
     writer.awareness.setLocalStateField('who', { name: 'Ada Mac' })
     await say(made, state, writer.socket, awarenessUpdate(writer.awareness, [writer.doc.clientID]))
+    await settle(made, state, [writer, other, reader])
     const posing = new Y.Doc()
     posing.clientID = writer.doc.clientID
     const forged = new Awareness(posing)
     for (let one = 0; one < 5; one++) forged.setLocalStateField('who', { name: `Mallory ${one}` })
-    reader.awareness.setLocalStateField('who', { name: 'Reader' })
-    applyAwarenessUpdate(reader.awareness, encodeAwarenessUpdate(forged, [forged.clientID]), 'me')
-    const both = [writer.doc.clientID, reader.doc.clientID]
-    await say(made, state, reader.socket, awarenessUpdate(reader.awareness, both))
+    await say(made, state, reader.socket, awarenessUpdate(forged, [forged.clientID]))
+    forged.setLocalState(null)
+    await say(made, state, reader.socket, awarenessUpdate(forged, [forged.clientID]))
     await settle(made, state, [writer, other, reader])
-    expect(other.awareness.getStates().get(writer.doc.clientID)).toEqual({
-      who: { name: 'Ada Mac' },
-    })
-    expect(other.awareness.getStates().get(reader.doc.clientID)).toEqual({
-      who: { name: 'Reader' },
-    })
-    await say(made, state, writer.socket, writer.type(11, 'typed here\n'))
-    await made.alarm()
-    const kept = env.db.prepare('select by from note_versions where note_id = ? order by at desc').all(noteId) as {
-      by: string
-    }[]
-    expect(kept[0]?.by).toBe('ada')
-  })
-  test('cannot make the room remember an unbounded list of carets', async () => {
-    const { room: made, state } = room(env)
-    const writer = await arrive(made, state, { id: noteId, spaceId })
-    const reader = await reading(made, state)
-    const crowd = new Awareness(new Y.Doc())
-    crowd.setLocalState(null)
-    for (let one = 0; one < 400; one++) {
-      const each = new Awareness(new Y.Doc())
-      each.setLocalStateField('who', { name: `n${one}` })
-      applyAwarenessUpdate(crowd, encodeAwarenessUpdate(each, [each.doc.clientID]), 'crowd')
-    }
-    const named = [...crowd.getStates().keys()]
-    expect(named.length).toBeGreaterThan(300)
-    await say(made, state, reader.socket, awarenessUpdate(crowd, named))
-    await settle(made, state, [writer, reader])
-    const kept = reader.socket.deserializeAttachment() as { clients: number[]; mayWrite: boolean }
-    expect(kept.clients.length).toBeLessThanOrEqual(32)
-    expect(JSON.stringify(kept).length).toBeLessThan(2048)
-    expect(kept.mayWrite).toBe(false)
-  })
-  test('forgets a caret its socket stopped announcing', async () => {
-    const { room: made, state } = room(env)
-    const writer = await arrive(made, state, { id: noteId, spaceId })
-    const reader = await reading(made, state)
-    reader.awareness.setLocalStateField('who', { name: 'Ada' })
-    await say(made, state, reader.socket, awarenessUpdate(reader.awareness, [reader.doc.clientID]))
-    await settle(made, state, [writer, reader])
-    expect((reader.socket.deserializeAttachment() as { clients: number[] }).clients).toContain(reader.doc.clientID)
-    reader.awareness.setLocalState(null)
-    await say(made, state, reader.socket, awarenessUpdate(reader.awareness, [reader.doc.clientID]))
-    await settle(made, state, [writer, reader])
-    expect((reader.socket.deserializeAttachment() as { clients: number[] }).clients).toEqual([])
+    expect(other.awareness.getStates().get(writer.doc.clientID)).toEqual({ who: { name: 'Ada Mac' } })
+    expect(reader.awareness.getStates().get(writer.doc.clientID)).toEqual({ who: { name: 'Ada Mac' } })
   })
 })
 describe('the door to a room', () => {

@@ -7,8 +7,11 @@ import {
   forget,
   isCatchUp,
   isEdit,
+  onlyAsks,
+  readingFrame,
   readSync,
   receive,
+  saysReading,
   syncStep1,
   syncStep1Of,
   syncStep2Of,
@@ -145,6 +148,41 @@ describe('which messages would write', () => {
   test('and anything that cannot be read at all counts as one', () => {
     expect(isEdit(new Uint8Array([0]))).toBe(true)
     expect(isEdit(new Uint8Array())).toBe(true)
+  })
+})
+describe('what a reader may say to a room (lxorb/orden-issues#1893)', () => {
+  test('asking what the room holds, in either form', () => {
+    expect(onlyAsks(syncStep1(new End().doc))).toBe(true)
+    expect(onlyAsks(syncStep1Of(new Uint8Array([1, 2])))).toBe(true)
+  })
+  test('nothing else: no caret, no presence, no edit, nothing unreadable', () => {
+    const one = new End()
+    one.awareness.setLocalStateField('who', { name: 'Ada', accent: 'violet' })
+    expect(onlyAsks(awarenessUpdate(one.awareness, [one.doc.clientID]))).toBe(false)
+    one.awareness.setLocalState(null)
+    expect(onlyAsks(awarenessUpdate(one.awareness, [one.doc.clientID]))).toBe(false)
+    one.text.insert(0, 'words\n')
+    expect(onlyAsks(syncUpdate(Y.encodeStateAsUpdate(one.doc)))).toBe(false)
+    expect(onlyAsks(syncStep2Of(Y.encodeStateAsUpdate(one.doc)))).toBe(false)
+    expect(onlyAsks(new Uint8Array([0]))).toBe(false)
+    expect(onlyAsks(new Uint8Array())).toBe(false)
+    expect(onlyAsks(new Uint8Array([7, 0]))).toBe(false)
+  })
+})
+describe('a room telling a device it may only read (lxorb/orden-issues#1893)', () => {
+  test('is a frame of its own, and nothing else says it', () => {
+    const one = new End()
+    expect(saysReading(readingFrame())).toBe(true)
+    expect(saysReading(syncStep1(one.doc))).toBe(false)
+    expect(saysReading(awarenessUpdate(one.awareness, [one.doc.clientID]))).toBe(false)
+    expect(saysReading(new Uint8Array([3, 0]))).toBe(false)
+    expect(saysReading(new Uint8Array())).toBe(false)
+  })
+  test('is heard by an older device as nothing, so it changes nothing there', () => {
+    const one = new End()
+    one.text.insert(0, 'kept')
+    expect(one.hear(readingFrame())).toBeNull()
+    expect(one.words).toBe('kept')
   })
 })
 describe('the sync messages a v2 device reads before it applies them', () => {

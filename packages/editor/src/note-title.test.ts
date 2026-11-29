@@ -25,7 +25,9 @@ function made(doc: string, mount?: TitleMount): EditorView {
 const titled =
   (editable: boolean): TitleMount =>
   (host) => {
-    host.innerHTML = `<div data-title contenteditable="plaintext-only" aria-readonly="${String(!editable)}">Plan</div>`
+    host.innerHTML = editable
+      ? '<div data-title contenteditable="plaintext-only">Plan</div>'
+      : '<div data-title role="heading">Plan</div>'
     return () => undefined
   }
 describe('the title drawn above a note', () => {

@@ -84,3 +84,11 @@ test('a picture or a PDF dropped or pasted is not stored', async () => {
   expect(asked.stored).toBe(0)
   expect(asked.prompts).toBe(0)
 })
+test('never opens a card to type in, however it is asked (lxorb/orden-issues#1893)', () => {
+  const store = readOnlyBoard()
+  store.editing = 'card'
+  expect(store.editing).toBeNull()
+  store.readOnly = false
+  store.editing = 'card'
+  expect(store.editing).toBe('card')
+})

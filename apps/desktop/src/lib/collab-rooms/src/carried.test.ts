@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from 'vitest'
 import { SharedDoc } from '@orden/editor'
-import { awarenessUpdate, forget, readSync, receive, syncStep1, TEXT, unattended } from '@orden/rooms'
+import { awarenessUpdate, forget, readingFrame, readSync, receive, syncStep1, TEXT, unattended } from '@orden/rooms'
 import { ackFrame, epochFrame, NEW_EPOCH } from '@orden/sync-core'
-import { Awareness } from 'y-protocols/awareness'
+import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { Carrying } from './carried'
 import { relative } from './peers'
@@ -248,7 +248,7 @@ describe('a room carrying the engine’s document', () => {
     for (let carried = 0; carried < 3; carried++) join(one).room.leave()
     expect(one.doc._observers.has('destroy')).toBe(false)
   })
-  test('is seen at once by whoever stayed in the room when its socket comes back', () => {
+  test('is seen at once by whoever stayed in the room when the room greets its socket again', () => {
     const one = device(seeded('We ship.'))
     const { room, socket } = join(one)
     const hall = new Awareness(new Y.Doc())
@@ -262,12 +262,14 @@ describe('a room carrying the engine’s document', () => {
       for (const said of socket.take()) receive(said, hall.doc, hall, 'socket')
     }
     socket.arrive()
+    socket.wire.heard(syncStep1(hall.doc))
     speak()
     expect(stayed.getStates().has(one.doc.clientID)).toBe(true)
     socket.close(1006)
     forget(hall, [one.doc.clientID], 'socket')
     expect(stayed.getStates().has(one.doc.clientID)).toBe(false)
     socket.arrive()
+    socket.wire.heard(syncStep1(hall.doc))
     speak()
     expect(stayed.getStates().has(one.doc.clientID)).toBe(true)
     room.leave()
@@ -327,5 +329,54 @@ describe('a room carrying the engine’s document', () => {
     expect(socket.take().length).toBeGreaterThan(0)
     room.leave()
     expect(hands.at(-1)).toEqual([])
+  })
+})
+describe('a carried room for a note the room says may only be read (lxorb/orden-issues#1893)', () => {
+  test('sends no hand, no name and nothing another window of this app hands it', async () => {
+    const account = seeded('')
+    const server = new Server()
+    Y.applyUpdate(server.doc, account)
+    const one = device(account)
+    const room = new CarriedPlaneRoom({
+      noteId: 'board-1',
+      token: 'token',
+      who: { name: 'Laptop', accent: '#000' },
+      scheme: 'light',
+      onPeers: () => undefined,
+      gone: () => undefined,
+      refused: () => undefined,
+      shut: () => undefined,
+      holds: () => true,
+      surface: {
+        canvas: { nodes: [], edges: [], ink: [], at: {}, gone: {} },
+        shared: null,
+        arrived: () => undefined,
+        handsAre: () => undefined,
+        historyIs: () => undefined,
+      },
+      carrying: carrying(one),
+    })
+    const socket = sockets.opened.at(-1)
+    if (!socket) throw new Error('no socket')
+    const said: Uint8Array[] = []
+    const take = socket.take.bind(socket)
+    socket.take = () => {
+      const taken = take()
+      said.push(...taken)
+      return taken
+    }
+    socket.arrive()
+    socket.wire.heard(readingFrame())
+    await greet(server, socket)
+    expect(room.settled).toBe(true)
+    room.hand({ x: 10, y: 20 }, null)
+    const elsewhere = new Awareness(new Y.Doc())
+    elsewhere.setLocalStateField('who', { name: 'Second window', accent: '#fff' })
+    applyAwarenessUpdate(room.awareness, encodeAwarenessUpdate(elsewhere, [elsewhere.clientID]), 'relayed')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    socket.take()
+    expect(said.length).toBeGreaterThan(0)
+    expect(said.filter((message) => message[0] === 1)).toEqual([])
+    room.leave()
   })
 })

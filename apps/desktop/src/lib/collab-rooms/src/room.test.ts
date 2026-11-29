@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { SharedDoc, setPeers } from '@orden/editor'
-import { awarenessUpdate, receive, TEXT } from '@orden/rooms'
+import { awarenessUpdate, readingFrame, receive, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { Settling } from './apart'
@@ -301,10 +301,79 @@ describe('who the others see in the room', () => {
   test('wears the account’s picture once it is known, after the room was joined', () => {
     const { room, server, socket } = joining('one\n', 'one\n')
     socket.arrive()
+    for (const message of socket.take()) {
+      const back = server.answer(message)
+      if (back) socket.wire.heard(back)
+    }
     const face = 'a'.repeat(64)
     room.rename('Ada', { id: 'u1', face })
     for (const message of socket.take()) server.answer(message)
     expect(server.whoIsHere()).toEqual([{ name: 'Mac', accent: 'blue', person: 'Ada', id: 'u1', face }])
+    room.leave()
+  })
+})
+describe('what the room hears of who is here (lxorb/orden-issues#1893)', () => {
+  function talking(room: ReturnType<typeof joining>) {
+    const said: Uint8Array[] = []
+    const talk = () => {
+      for (const message of room.socket.take()) {
+        said.push(message)
+        const back = room.server.answer(message)
+        if (back) room.socket.wire.heard(back)
+      }
+    }
+    return { said, talk }
+  }
+  const presence = (said: readonly Uint8Array[]) => said.filter((one) => one[0] === 1)
+  test('nothing at all from a note the room says may only be read, while the others still show', async () => {
+    const joined = joining('one\n', 'one\n')
+    const { note, room, server, socket } = joined
+    const shown: unknown[][] = []
+    const announce = note.announce.bind(note)
+    note.announce = (effects) => {
+      for (const effect of effects) if (effect.is(setPeers)) shown.push([...effect.value])
+      announce(effects)
+    }
+    const { said, talk } = talking(joined)
+    socket.arrive()
+    socket.wire.heard(readingFrame())
+    talk()
+    await settled()
+    talk()
+    expect(room.settled).toBe(true)
+    room.moved(1, 3)
+    room.rename('Ada', { id: 'u1', face: 'a'.repeat(64) })
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    talk()
+    socket.drop()
+    socket.arrive()
+    socket.wire.heard(readingFrame())
+    talk()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    talk()
+    expect(said.length).toBeGreaterThan(0)
+    expect(presence(said)).toEqual([])
+    expect(server.whoIsHere()).toEqual([])
+    socket.wire.heard(server.somebodyAt(2))
+    expect(shown.at(-1)).toMatchObject([{ name: 'iPad', head: 2 }])
+    room.leave()
+  })
+  test('nothing before the room has answered, then who it is and where its caret is', async () => {
+    const joined = joining('one\n', 'one\n')
+    const { room, server, socket } = joined
+    const { said, talk } = talking(joined)
+    socket.arrive()
+    room.rename('Ada')
+    expect(presence(socket.take())).toEqual([])
+    socket.drop()
+    socket.arrive()
+    talk()
+    await settled()
+    room.moved(1, 3)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    talk()
+    expect(presence(said).length).toBeGreaterThan(0)
+    expect(server.whoIsHere()).toEqual([{ name: 'Mac', accent: 'blue', person: 'Ada' }])
     room.leave()
   })
 })

@@ -1,4 +1,4 @@
-import { awarenessUpdate, forget, isCatchUp, receive, syncStep1, syncUpdate } from '@orden/rooms'
+import { awarenessUpdate, forget, isCatchUp, receive, saysReading, syncStep1, syncUpdate } from '@orden/rooms'
 import { NOW_READS, shutOut, SIGNED_OUT } from '@orden/sync-core'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
@@ -34,6 +34,8 @@ export class RoomDoor {
   protected readonly socket: RoomSocket
   protected settled = false
   protected greeted = false
+  private answered = false
+  private reads = false
   private saying = new Map<string, () => unknown>()
   private timer: ReturnType<typeof setTimeout> | null = null
   constructor(
@@ -50,7 +52,7 @@ export class RoomDoor {
       opening.token,
       {
         opened: () => this.greet(),
-        heard: (message) => void this.hear(message),
+        heard: (message) => this.came(message),
         closed: (code, said) => this.went(code, said),
       },
       offers,
@@ -59,7 +61,7 @@ export class RoomDoor {
     this.doc.on('update', this.sendOut)
     this.awareness.on('update', ({ added, updated, removed }: AwarenessChange) => {
       const changed = [...added, ...updated, ...removed]
-      if (changed.length) this.socket.send(awarenessUpdate(this.awareness, changed))
+      if (changed.length && this.speaks()) this.socket.send(awarenessUpdate(this.awareness, changed))
       this.opening.present()
     })
     this.socket.start()
@@ -68,6 +70,7 @@ export class RoomDoor {
     return this.settled && this.socket.open
   }
   announce(field: string, value: () => unknown) {
+    if (this.reads) return
     this.saying.set(field, value)
     this.sayLater()
   }
@@ -107,9 +110,24 @@ export class RoomDoor {
     }, SAY_DELAY)
   }
   protected greet() {
+    this.answered = false
+    this.reads = false
     this.socket.send(this.question())
-    const here = this.awareness.getLocalState()
-    if (here) this.awareness.setLocalState(here)
+  }
+  private speaks(): boolean {
+    return this.answered && !this.reads
+  }
+  private came(message: Uint8Array) {
+    if (saysReading(message)) {
+      this.reads = true
+      return
+    }
+    if (!this.answered) {
+      this.answered = true
+      const here = this.awareness.getLocalState()
+      if (here) this.awareness.setLocalState(here)
+    }
+    void this.hear(message)
   }
   protected went(code: number, said: string) {
     if (code === REBUILT) {

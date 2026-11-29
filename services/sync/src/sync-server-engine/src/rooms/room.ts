@@ -4,6 +4,8 @@ import {
   awarenessUpdate,
   forget,
   isEdit,
+  onlyAsks,
+  readingFrame,
   unattended,
   receive,
   syncStep1,
@@ -367,6 +369,7 @@ export class NoteRoom implements DurableObject {
         }),
       )
     }
+    if (!joining.writes) server.send(readingFrame())
     server.send(syncStep1(this.state.doc))
     if (joining.v2 && joining.device) {
       for (const one of this.ctx.getWebSockets()) {
@@ -564,10 +567,10 @@ export class NoteRoom implements DurableObject {
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string) {
     if (typeof message === 'string') return
     const said = new Uint8Array(message)
-    if (!mayWrite(socket) && isEdit(said)) return
+    if (!mayWrite(socket) && !onlyAsks(said)) return
     await this.woken()
     if ((await this.askSignIns()).has(socket)) return
-    if (!mayWrite(socket) && isEdit(said)) return
+    if (!mayWrite(socket) && !onlyAsks(said)) return
     if (isEdit(said) && this.state.full()) {
       noted(`room ${this.held?.noteId ?? 'unknown'}`, new Error(TOO_LARGE_IN_A_ROOM), null)
       forget(this.awareness, announcedBy(socket), socket)

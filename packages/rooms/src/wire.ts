@@ -8,6 +8,7 @@ import type * as Y from 'yjs'
 export const TEXT = 'note'
 const SYNC = 0
 const AWARENESS = 1
+const READING = 3
 const STEP1 = 0
 const STEP2 = 1
 const UPDATE = 2
@@ -118,6 +119,16 @@ export function isCatchUp(message: Uint8Array): boolean {
   try {
     const decoder = decoding.createDecoder(message)
     return decoding.readVarUint(decoder) === SYNC && decoding.readVarUint(decoder) === STEP2
+  } catch {
+    return false
+  }
+}
+export const readingFrame = (): Uint8Array => framed(READING, () => undefined)
+export const saysReading = (message: Uint8Array): boolean => message.length === 1 && message[0] === READING
+export function onlyAsks(message: Uint8Array): boolean {
+  try {
+    const decoder = decoding.createDecoder(message)
+    return decoding.readVarUint(decoder) === SYNC && decoding.readVarUint(decoder) === STEP1
   } catch {
     return false
   }

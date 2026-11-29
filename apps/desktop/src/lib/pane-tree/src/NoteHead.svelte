@@ -22,11 +22,14 @@
   let said = $state<string | null>(null)
   let draft = $state('')
   $effect(() => {
+    if (!editable) editing = false
+  })
+  $effect(() => {
     if (!editing) draft = title
   })
   $effect(() => {
     const asked = workspace.titling
-    if (!field || path === null || asked !== path) return
+    if (!field || !editable || path === null || asked !== path) return
     workspace.titling = null
     field.focus()
     const range = document.createRange()
@@ -44,9 +47,6 @@
   function input() {
     editing = true
     said = faultOf(typed())
-  }
-  function refuse(event: Event) {
-    if (!editable) event.preventDefault()
   }
   let settling = false
   async function commit() {
@@ -93,7 +93,7 @@
       {/each}
     </nav>
   {/if}
-  {#if path !== null && (icon !== null || editable)}
+  {#if path !== null && editable}
     <button
       type="button"
       class="icon"
@@ -107,27 +107,30 @@
         <span class="add">Add icon</span>
       {/if}
     </button>
+  {:else if icon !== null}
+    <span class="icon shown"><span class="worn"><Icon {icon} {tint} /></span></span>
   {/if}
-  <div
-    class="title"
-    bind:this={field}
-    data-title
-    data-placeholder="Untitled"
-    contenteditable="plaintext-only"
-    bind:textContent={draft}
-    aria-readonly={!editable}
-    spellcheck="false"
-    dir="auto"
-    role="textbox"
-    aria-label="Title"
-    aria-invalid={said !== null}
-    tabindex={editable ? 0 : -1}
-    oninput={input}
-    onbeforeinput={refuse}
-    ondrop={refuse}
-    onkeydown={key}
-    onblur={() => void commit()}
-  ></div>
+  {#if editable}
+    <div
+      class="title"
+      bind:this={field}
+      data-title
+      data-placeholder="Untitled"
+      contenteditable="plaintext-only"
+      bind:textContent={draft}
+      spellcheck="false"
+      dir="auto"
+      role="textbox"
+      aria-label="Title"
+      aria-invalid={said !== null}
+      tabindex="0"
+      oninput={input}
+      onkeydown={key}
+      onblur={() => void commit()}
+    ></div>
+  {:else}
+    <div class="title" data-title data-placeholder="Untitled" dir="auto" role="heading" aria-level="1">{title}</div>
+  {/if}
   {#if said}
     <p class="said" role="status">{said}</p>
   {/if}
@@ -185,6 +188,9 @@
     color: var(--muted);
     cursor: pointer;
     border-radius: var(--radius-md);
+  }
+  .icon.shown {
+    cursor: auto;
   }
   .worn {
     display: block;
