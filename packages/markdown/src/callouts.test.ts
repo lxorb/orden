@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { calloutIcon, calloutIconParts, calloutOf } from './callouts'
+import { calloutIcon, calloutIconParts, calloutOf, writtenRightToLeft } from './callouts'
 import { renderMarkdown } from './index'
 
 describe('a callout’s opening line', () => {
@@ -95,5 +95,20 @@ describe('a callout’s icon', () => {
   })
   test('draws in the colour of the words around it', () => {
     expect(calloutIcon('note')).toContain('stroke="currentColor"')
+  })
+})
+describe('a callout written right to left', () => {
+  test('runs right to left in the reading view, by the first letter after its marker', () => {
+    expect(renderMarkdown('> [!note] ملاحظة\n> نص عربي\n')).toContain('data-callout="note" dir="rtl"')
+    expect(renderMarkdown('> [!note]\n> שלום\n')).toContain('dir="rtl"')
+    expect(renderMarkdown('> [!note] Beweis\n> نص\n')).not.toContain('dir=')
+    expect(renderMarkdown('> [!warning]- ملاحظة\n> نص\n')).toMatch(
+      /^<details class="callout callout-warning" data-callout="warning" dir="rtl">/,
+    )
+  })
+  test('is told apart by its first letter, whatever comes before it', () => {
+    expect(writtenRightToLeft(' 12. ملاحظة')).toBe(true)
+    expect(writtenRightToLeft('$x$ ملاحظة')).toBe(false)
+    expect(writtenRightToLeft('')).toBe(false)
   })
 })

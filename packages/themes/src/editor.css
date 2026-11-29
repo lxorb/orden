@@ -1422,6 +1422,28 @@
     1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
     calc(-1.1em - 3px) 0 0 0 var(--callout-outer, var(--accent));
 }
+.cm-line.orden-box-inner[dir='rtl'] {
+  box-shadow:
+    1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
+    -1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
+    calc(1.1em + 3px) 0 0 0 var(--callout-outer, var(--accent));
+}
+.cm-line.orden-box-foot.orden-box-close {
+  padding-bottom: 1.7em;
+  border-end-end-radius: 0;
+  border-image: linear-gradient(
+      var(--callout-accent, var(--accent)) calc(100% - 0.85em),
+      color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)) 0
+    )
+    1;
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--callout-accent, var(--accent)) 8%, var(--bg)),
+        color-mix(in srgb, var(--callout-accent, var(--accent)) 8%, var(--bg))
+      )
+      top / 100% calc(100% - 0.85em) no-repeat,
+    color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg));
+}
 .cm-line.orden-callout:hover {
   border-inline-start-color: var(--callout-accent, var(--accent));
 }

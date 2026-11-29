@@ -357,6 +357,33 @@ describe('extensions', () => {
     ])
     expect(styles('> [!proof] Outer\n> > [!tip] Inner')).toEqual([])
   })
+  test('a callout inside a callout that ends both closes the outer box under it', () => {
+    const closing = (doc: string) =>
+      walk(doc, undefined, (_, spec, from, to) =>
+        from === to && !spec.widget && spec.class?.split(' ').includes('orden-box-close')
+          ? doc.slice(from).split('\n')[0]
+          : undefined,
+      )
+    expect(closing('> [!warning] Outer\n> > [!tip] Inner\n> > last')).toEqual(['> > last'])
+    expect(closing('> [!warning] Outer\n> > [!tip] Inner\n> > words\n>\n> after')).toEqual([])
+    expect(closing('> [!warning] Alone\n> words')).toEqual([])
+  })
+  test('a callout written right to left runs right to left, its border on the right, one inside it by its own words', () => {
+    const directions = (doc: string) =>
+      walk(doc, undefined, (_, spec, from, to) =>
+        from === to && !spec.widget && spec.attributes?.dir
+          ? `${doc.slice(from).split('\n')[0]}: ${spec.attributes.dir}`
+          : undefined,
+      )
+    expect(directions('> [!note] ملاحظة\n> نص عربي')).toEqual(['> [!note] ملاحظة: rtl', '> نص عربي: rtl'])
+    expect(directions('> [!note]\n> שלום')).toEqual(['> [!note]: rtl', '> שלום: rtl'])
+    expect(directions('> [!note] Beweis\n> text')).toEqual(['> [!note] Beweis: ltr', '> text: ltr'])
+    expect(directions('> [!note] ملاحظة\n> > [!tip] Inner\n> > words')).toEqual([
+      '> [!note] ملاحظة: rtl',
+      '> > [!tip] Inner: ltr',
+      '> > words: ltr',
+    ])
+  })
   test('leaves a quote that names no type a quote', () => {
     expect(lineClasses('> just a quote')).not.toContain('orden-callout')
   })
