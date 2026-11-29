@@ -1,4 +1,5 @@
-import { glidedScale, notchedWheel, wheelPixels, ZOOM_EASE, ZOOM_FOLLOW } from '../../camera/src/api'
+import { glidedScale, notchedWheel, ZOOM_EASE, ZOOM_FOLLOW } from '../../camera/src/api'
+import { wheelPixels } from '../../ui-kit/src/api'
 import type { Box } from './layout'
 
 export interface Camera {

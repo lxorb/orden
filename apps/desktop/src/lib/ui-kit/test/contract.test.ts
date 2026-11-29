@@ -29,6 +29,7 @@ import {
   UNARCHIVE_MARK,
   walk,
   walkableRows,
+  wheelPixels,
   writtenIcon,
 } from '../src/api'
 import { deviceFor } from '../src/viewport.svelte'
@@ -214,5 +215,12 @@ describe('the viewport', () => {
     expect(busy.trouble).toBe('Could not save.')
     busy.clear()
     expect(busy.trouble).toBeNull()
+  })
+})
+describe('a wheel', () => {
+  test('that counts lines or pages is read in pixels', () => {
+    expect(wheelPixels({ deltaX: 2, deltaY: -3, deltaMode: 1 })).toEqual({ x: 80, y: -120 })
+    expect(wheelPixels({ deltaY: 1, deltaMode: 2 }, 600)).toEqual({ x: 0, y: 600 })
+    expect(wheelPixels({ deltaY: 7 })).toEqual({ x: 0, y: 7 })
   })
 })

@@ -3,7 +3,6 @@
   "layer": "shell",
   "dependsOn": [
     "contracts",
-    "camera",
     "editor",
     "platform",
     "save-place",

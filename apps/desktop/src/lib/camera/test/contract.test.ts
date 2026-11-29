@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { graphPoint, screenPoint, wheelPixels, zoomed } from '../src/api'
+import { graphPoint, screenPoint, zoomed } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
@@ -29,10 +29,5 @@ describe('a camera', () => {
     const still = graphPoint(closer, 400, 300, 120, 80)
     expect(still.x).toBeCloseTo(under.x, 9)
     expect(still.y).toBeCloseTo(under.y, 9)
-  })
-  test('a wheel that counts lines or pages is read in pixels', () => {
-    expect(wheelPixels({ deltaX: 2, deltaY: -3, deltaMode: 1 })).toEqual({ x: 80, y: -120 })
-    expect(wheelPixels({ deltaY: 1, deltaMode: 2 }, 600)).toEqual({ x: 0, y: 600 })
-    expect(wheelPixels({ deltaY: 7 })).toEqual({ x: 0, y: 7 })
   })
 })

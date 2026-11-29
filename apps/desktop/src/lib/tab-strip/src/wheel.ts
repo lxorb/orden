@@ -1,4 +1,4 @@
-import { wheelPixels } from '../../camera/src/api'
+import { wheelPixels } from '../../ui-kit/src/api'
 
 export interface Turn {
   deltaX: number

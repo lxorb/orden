@@ -1,5 +1,5 @@
 import { invoke, isDesktop, platform } from '../../platform/src/api'
-import { wheelPixels } from '../../camera/src/api'
+import { wheelPixels } from '../../ui-kit/src/api'
 
 const FRESH = 150
 const LEARNT = 1.5

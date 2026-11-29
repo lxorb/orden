@@ -1,4 +1,4 @@
-import { type Turned, wheelPixels } from '../../camera/src/api'
+import { type Turned, wheelPixels } from '../../ui-kit/src/api'
 
 export interface Point {
   x: number
