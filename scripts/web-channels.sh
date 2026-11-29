@@ -21,11 +21,20 @@ if [ -e "$stable/_unstable" ]; then
   exit 1
 fi
 
+listing="$stable/channels.txt"
+: >"$listing"
+if [ -d "$stable/assets" ]; then
+  while IFS= read -r -d '' file; do
+    echo "stable ${file#"$stable/assets/"}" >>"$listing"
+  done < <(find "$stable/assets" -type f -print0)
+fi
+
 added=0
 shared=0
 if [ -d "$unstable/assets" ]; then
   while IFS= read -r -d '' file; do
     name=${file#"$unstable/assets/"}
+    echo "unstable $name" >>"$listing"
     target="$stable/assets/$name"
     if [ -e "$target" ]; then
       if ! cmp -s "$file" "$target"; then

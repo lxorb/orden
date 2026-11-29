@@ -595,7 +595,7 @@ jobs:
 
       - name: Keep the assets of the builds before this one, for the pages still open on them
         continue-on-error: true
-        run: node scripts/web-keep.mjs apps/desktop/dist https://app.orden.so 7
+        run: node scripts/web-keep.mjs apps/desktop/dist https://app.orden.so 7 "$GITHUB_SHA"
 
       - name: Migrate the database
         run: pnpm --filter @orden/sync run migrate:remote
