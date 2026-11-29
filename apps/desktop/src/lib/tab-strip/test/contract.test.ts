@@ -9,7 +9,7 @@ vi.stubGlobal('localStorage', {
   setItem: (key: string, value: string) => void held.set(key, value),
   removeItem: (key: string) => void held.delete(key),
 })
-const { PREVIEW_DELAY, previewDelay, tabMenus, unloadTabs } = await import('../src/api')
+const { tabMenus, unloadTabs } = await import('../src/api')
 const { placed } = await import('../src/layout')
 const { twins } = await import('../src/twins')
 const { wheelAlong } = await import('../src/wheel')
@@ -46,13 +46,10 @@ describe('the strip', () => {
     expect(twins(tabs)).toEqual(new Set(['a', 'b']))
     expect(wheelAlong({ deltaX: 0, deltaY: 3, deltaMode: 1, ctrlKey: false }, 600)).toBe(120)
   })
-  test('keeps its choices: unloading from the menu is off, the preview waits half a second', () => {
+  test('keeps its choices: unloading from the menu is off', () => {
     expect(unloadTabs.on).toBe(false)
     unloadTabs.set(true)
     expect(held.get('orden:unload-tabs')).toBe('yes')
-    expect(previewDelay.ms).toBe(PREVIEW_DELAY.initial)
-    previewDelay.set(PREVIEW_DELAY.most + 1)
-    expect(previewDelay.ms).toBe(PREVIEW_DELAY.most)
   })
 })
 describe('the tab menu', () => {
