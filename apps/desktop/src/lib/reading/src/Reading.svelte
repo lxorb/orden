@@ -20,7 +20,11 @@
   import { blockIds, decodeFragment, decodeTarget, isTabFile, pageFragment } from '@orden/markdown/links'
   import { links, pressQueryRow } from '../../link-index/src/api'
 
-  const { tab, focused }: { tab: Tab; focused: boolean } = $props()
+  const {
+    tab,
+    focused,
+    head: mountHead,
+  }: { tab: Tab; focused: boolean; head?: (host: HTMLElement, tab: Tab) => () => void } = $props()
   const REDRAW = 200
   let scroller = $state<HTMLDivElement>()
   let root = $state<HTMLDivElement>()
@@ -51,6 +55,17 @@
       stop?.()
     }
   }
+  const head = document.createElement('div')
+  head.className = 'orden-note-head'
+  $effect(() => {
+    const shown = untrack(() => tab)
+    return mountHead?.(head, shown)
+  })
+  function placeHead(page: HTMLElement) {
+    const cover = page.querySelector(':scope > .orden-cover')
+    const after = cover ? cover.nextSibling : page.firstChild
+    if (head.parentNode !== page || head.previousSibling !== (cover ?? null)) page.insertBefore(head, after)
+  }
   const reach = $derived(reachKey(tab.doc, tab.path, links))
   const note = () =>
     untrack(() => {
@@ -69,6 +84,7 @@
     const kept = scroller?.scrollTop ?? 0
     html = next
     await tick()
+    if (surface) placeHead(surface)
     changed()
     requestAnimationFrame(() => {
       if (mine !== latest) return

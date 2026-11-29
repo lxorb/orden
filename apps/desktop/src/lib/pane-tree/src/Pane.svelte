@@ -257,6 +257,17 @@
       showEditorMenu(event, on, path)
     })
   }
+  function readingHead(host: HTMLElement, one: Tab): () => void {
+    let release: (() => void) | null = null
+    let gone = false
+    void import('./note-head').then(({ mountHead }) => {
+      if (!gone) release = mountHead(host, null, one)
+    })
+    return () => {
+      gone = true
+      release?.()
+    }
+  }
   async function saveImage(file: File, into: Tab): Promise<string | null> {
     if (!file.type.startsWith('image/')) return saveAttachment(file, into)
     try {
@@ -540,7 +551,11 @@
   {:else if one.kind === 'import'}
     {@render surface(importSurface, one, here)}
   {:else if one.reading}
-    {@render surface(readingSurface, one, here)}
+    {#await readingSurface() then Reading}
+      <Reading tab={one} focused={here && workspace.panes.focusedId === pane.id} head={readingHead} />
+    {:catch}
+      {@render unreachable()}
+    {/await}
   {/if}
 {/snippet}
 

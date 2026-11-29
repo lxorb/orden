@@ -10,10 +10,10 @@
   import { sharedWithYou } from '../../sharing/src/api'
   import { titleOf, workspace } from '../../workspace/src/api'
 
-  const { tab, view }: { tab: Tab; view: EditorView } = $props()
+  const { tab, view }: { tab: Tab; view: EditorView | null } = $props()
   const path = $derived(tab.note.path)
   const title = $derived(path === null ? (tab.note.name === UNTITLED ? '' : shownName(tab.note.name)) : titleOf(path))
-  const editable = $derived(pageLock.editable(tab.note))
+  const editable = $derived(view !== null && pageLock.editable(tab.note))
   const crumbs = $derived(tab.note.shared === null ? [] : sharedWithYou.crumbs(tab.note.shared))
   const icon = $derived(path === null ? null : readIcon(chosenIcon(path)))
   const tint = $derived(path === null ? null : chosenTint(path))
@@ -74,7 +74,7 @@
       event.preventDefault()
       if (event.key === 'Escape') revert()
       else void commit()
-      intoText(view)
+      if (view) intoText(view)
     }
   }
 </script>

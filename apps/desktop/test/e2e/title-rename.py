@@ -21,6 +21,28 @@ async () => {
 """
 SELECT = os.environ.get("SELECT") == "1"
 TITLE = ".orden-note-head [data-title]"
+READ = r"""
+() => {
+  const page = document.querySelector('article#write')
+  const head = page?.querySelector('.orden-note-head')
+  const title = head?.querySelector('[data-title]')
+  return {
+    title: title?.textContent ?? null,
+    editable: !!title?.hasAttribute('contenteditable'),
+    first: !!head && head === page.firstElementChild,
+    headings: page ? page.querySelectorAll('h1').length : -1,
+  }
+}
+"""
+def reading(page):
+    DRIVE.open_note(page, "Alpha")
+    page.evaluate("() => window.ordenApp.workspace.toggleReading()")
+    page.wait_for_function("() => !!document.querySelector('article#write .orden-note-head [data-title]')", timeout=15000)
+    got = page.evaluate(READ)
+    say("reading " + json.dumps(got))
+    if got["title"] != "Alpha" or got["editable"] or not got["first"] or got["headings"] != 0:
+        wrong(f"the reading view does not draw the note's title above its words as the editor does: {got}")
+    page.evaluate("() => window.ordenApp.workspace.toggleReading()")
 def retitle(page, name, keys, leave="ArrowDown"):
     DRIVE.open_note(page, name)
     title = page.locator(TITLE).filter(has_text=name).first
@@ -74,4 +96,5 @@ def drive(browser):
     say("closed " + json.dumps(got))
     if "Closed now.md" not in got["files"]:
         wrong(f"a title typed and the tab closed at once did not rename: {got['files']}")
+    reading(page)
 raise SystemExit(DRIVE.run(drive))

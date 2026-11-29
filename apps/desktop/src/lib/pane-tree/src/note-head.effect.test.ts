@@ -11,12 +11,15 @@ afterEach(() => {
   shut = null
   host.remove()
 })
-function headOf(reads: boolean): { note: NoteDoc; title: () => HTMLElement } {
+function headOf(
+  reads: boolean,
+  view: EditorView | null = {} as EditorView,
+): { note: NoteDoc; title: () => HTMLElement } {
   const note = new NoteDoc({ kind: 'note', path: null, name: 'Plan', text: '# Plan\n', dirty: false }, () => undefined)
   note.reads = reads
   host = document.createElement('div')
   document.body.append(host)
-  shut = mountHead(host, {} as EditorView, { note } as unknown as Tab)
+  shut = mountHead(host, view, { note } as unknown as Tab)
   flushSync()
   const title = () => {
     const found = host.querySelector<HTMLElement>('[data-title]')
@@ -46,5 +49,13 @@ describe('the title of a note this account may only read (lxorb/orden-issues#189
     flushSync()
     expect(title().getAttribute('contenteditable')).toBe('plaintext-only')
     expect(title().textContent).toBe('Plan')
+  })
+})
+describe('the title in the reading view, which has no editor (lxorb/orden-issues#1897)', () => {
+  test('is the same title, drawn as a heading that takes no caret, though the note may be written', () => {
+    const { title } = headOf(false, null)
+    expect(title().textContent).toBe('Plan')
+    expect(title().getAttribute('role')).toBe('heading')
+    expect(title().hasAttribute('contenteditable')).toBe(false)
   })
 })

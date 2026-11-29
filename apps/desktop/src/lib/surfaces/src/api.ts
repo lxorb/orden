@@ -48,7 +48,11 @@ export const explorerSurface = held(from('explorer') as TabShown)
 export const passSurface = held(from('pass') as TabShown)
 export const passFill = held(from('pass-fill') as Loaded<Component<{ bubble: unknown }>>)
 export const emptySurface = held(() => import('../../new-here/src/api').then((one) => one.loadNewHere()))
-export const readingSurface = held(from('reading') as TabShown)
+export const readingSurface = held(
+  from('reading') as Loaded<
+    Component<{ tab: Tab; focused: boolean; head?: (host: HTMLElement, tab: Tab) => () => void }>
+  >,
+)
 export const lockScreen = held(() => import('../../sharing/src/api').then((one) => one.loadLockScreen()))
 export const findBar = held(from('find-bar') as Loaded<Component<FindBarProps>>)
 export const takeoverBar = held(from('takeover-bar') as Loaded<Component<{ id: string; reason: string }>>)
