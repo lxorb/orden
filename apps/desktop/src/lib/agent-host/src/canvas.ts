@@ -153,15 +153,10 @@ export async function editCanvas(call: Call): Promise<AgentAnswer> {
   const named = nameOf(target, call)
   const question = await asked(call, null, `Edit the canvas ${shownPath(named)} in ${target.place.space.name}`)
   if (question) return question
-  const made = await edited(target, call.args.ops, call.caller.agent?.name, sizes)
+  const made = await edited(target, call.args.ops, sizes)
   return done({ path: target.relative, made })
 }
-async function edited(
-  target: Target,
-  ops: unknown,
-  source: string | undefined,
-  sizes: ReadonlyMap<string, number>,
-): Promise<string[]> {
+async function edited(target: Target, ops: unknown, sizes: ReadonlyMap<string, number>): Promise<string[]> {
   const drawn = await drawnAt(target)
   if (drawn) {
     const done = applied(drawn.canvas, ops, sizes)
@@ -185,7 +180,7 @@ async function edited(
     const mine = stamped(before, done.canvas, Date.now())
     const now = await invoke<string>('read_note', { path }).catch(() => was)
     const kept = now === was ? mine : merged(mine, parse(now))
-    await invoke('snapshot_note', { path, content: now, source }).catch(() => undefined)
+    await invoke('snapshot_note', { path, content: now }).catch(() => undefined)
     await writeFile(path, writeCanvas(kept))
     return done.made
   })

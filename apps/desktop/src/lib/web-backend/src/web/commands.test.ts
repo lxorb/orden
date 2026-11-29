@@ -209,15 +209,29 @@ describe('a name a disk could not hold', () => {
 describe('versions of a note', () => {
   const keep = (content: string, source?: string) =>
     webInvoke('snapshot_note', { path: '/Notes/Plane.canvas', content, source })
+  test('name no agent, even when an older app asks one be named or one was', async () => {
+    const { snapshots } = await import('./store')
+    await snapshots.put({
+      notePath: '/Notes/Plane.canvas',
+      content: 'old',
+      taken_at: 1,
+      size: 3,
+      source: 'Codex',
+    } as never)
+    await keep('plane', 'Claude Code')
+    const listed = await webInvoke<{ source?: string }[]>('list_snapshots', { path: '/Notes/Plane.canvas' })
+    expect(listed).toHaveLength(2)
+    expect(JSON.stringify(listed)).not.toMatch(/Claude Code|Codex|source/)
+  })
   test('are compared with the newest alone, and forty are kept', async () => {
     const { snapshots } = await import('./store')
     const every = vi.spyOn(snapshots, 'forNote')
     for (let one = 0; one < 45; one++) await keep(`plane ${String(one)}`)
-    await keep('plane 44', 'agent')
+    await keep('plane 44')
     expect(every).not.toHaveBeenCalled()
     expect(disk.snapshots).toHaveLength(40)
     expect(disk.snapshots.at(0)?.content).toBe('plane 5')
-    expect(disk.snapshots.at(-1)).toMatchObject({ content: 'plane 44', source: 'agent' })
+    expect(disk.snapshots.at(-1)).toMatchObject({ content: 'plane 44' })
   })
   test('are read back one at a time by the id the listing gave out', async () => {
     await keep('first')

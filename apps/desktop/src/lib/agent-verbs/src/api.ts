@@ -1,19 +1,5 @@
 export { answered, asked, readersOwn } from './asks'
-export {
-  type Call,
-  count,
-  done,
-  flag,
-  inTime,
-  maybe,
-  need,
-  needScope,
-  ranOut,
-  short,
-  sourceOf,
-  text,
-  writerOf,
-} from './call'
+export { type Call, count, done, flag, inTime, maybe, need, needScope, ranOut, short, text, writerOf } from './call'
 export { openedBy } from './front'
 export { answerOf, Refused } from './problem'
 export {

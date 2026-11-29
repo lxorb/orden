@@ -26,7 +26,6 @@ import * as Y from 'yjs'
 import {
   ASK_SIGNINS_EVERY,
   byteLength,
-  deviceIn,
   type Env,
   assetsNamedIn,
   closedBack,
@@ -199,11 +198,10 @@ interface Pushed {
   base: Uint8Array
   update: Uint8Array
   device?: string
-  name?: string
 }
 function pushedIn(value: unknown): Pushed | null {
   if (typeof value !== 'object' || value === null) return null
-  const { push, epoch, seq, base, update, device, name } = value as Record<string, unknown>
+  const { push, epoch, seq, base, update, device } = value as Record<string, unknown>
   if (typeof push !== 'string' || typeof epoch !== 'number' || typeof seq !== 'number') return null
   if (!(base instanceof Uint8Array) || !(update instanceof Uint8Array)) return null
   return {
@@ -213,7 +211,6 @@ function pushedIn(value: unknown): Pushed | null {
     base,
     update,
     ...(typeof device === 'string' ? { device } : {}),
-    ...(typeof name === 'string' ? { name } : {}),
   }
 }
 type Unnamed<T> = T extends unknown ? Omit<T, 'id'> : never
@@ -222,7 +219,6 @@ export type Ingested = { note: Note } | { conflict: true } | { refused: string }
 interface Ingesting {
   text: string
   base?: number
-  name?: string
   device?: string
 }
 function ingestIn(body: Uint8Array): Ingesting | null {
@@ -233,12 +229,11 @@ function ingestIn(body: Uint8Array): Ingesting | null {
     return null
   }
   if (typeof value !== 'object' || value === null) return null
-  const { text, base, name, device } = value as Record<string, unknown>
+  const { text, base, device } = value as Record<string, unknown>
   if (typeof text !== 'string') return null
   return {
     text,
     ...(typeof base === 'number' ? { base } : {}),
-    ...(typeof name === 'string' ? { name } : {}),
     ...(typeof device === 'string' ? { device } : {}),
   }
 }
@@ -257,18 +252,6 @@ interface Placed {
   epoch_base: string | null
   hash: string
   deleted: number
-}
-function deviceOf(socket: WebSocket, awareness: Awareness): string {
-  const states = awareness.getStates()
-  for (const client of announcedBy(socket)) {
-    const said: unknown = states.get(client)
-    if (typeof said !== 'object' || said === null) continue
-    const who: unknown = (said as { who?: unknown }).who
-    if (typeof who !== 'object' || who === null) continue
-    const name: unknown = (who as { name?: unknown }).name
-    if (typeof name === 'string' && name.trim()) return deviceIn(name)
-  }
-  return ''
 }
 export class NoteRoom implements DurableObject {
   private state: RoomState
@@ -338,10 +321,11 @@ export class NoteRoom implements DurableObject {
       if (asked === 'pull') return octets(await this.pull(body))
       await this.loadPlanted()
       this.pushingItem = request.headers.get(ITEM_HEADER) === 'yes'
-      this.wroteBy(request.headers.get(PUSHER_HEADER) ?? '')
+      const pusher = request.headers.get(PUSHER_HEADER) ?? ''
+      this.wroteBy(pusher)
       try {
-        if (asked === 'push') return octets(await this.push(body))
-        return Response.json(await this.ingest(body))
+        if (asked === 'push') return octets(await this.push(body, pusher))
+        return Response.json(await this.ingest(body, pusher))
       } finally {
         this.pushingItem = false
       }
@@ -723,7 +707,7 @@ export class NoteRoom implements DurableObject {
   private async spread(update: Uint8Array, origin: unknown) {
     this.send(syncUpdate(update), origin)
     if (isSocket(origin)) {
-      this.settling = deviceOf(origin, this.awareness)
+      this.settling = whoOf(origin)
       this.settlingDevice = deviceIdOf(origin)
       if (mayWrite(origin)) this.wroteBy(whoOf(origin))
     }
@@ -1083,7 +1067,7 @@ export class NoteRoom implements DurableObject {
     this.settlingDevice = undefined
     return true
   }
-  private async push(body: Uint8Array): Promise<Uint8Array> {
+  private async push(body: Uint8Array, pusher: string): Promise<Uint8Array> {
     const pushed = pushedIn(unframe(body))
     const held = this.held
     if (!pushed || !held) return frame({ refused: 'gone' } satisfies RoomAnswer)
@@ -1109,7 +1093,7 @@ export class NoteRoom implements DurableObject {
         return frame({ refused: 'gone' } satisfies RoomAnswer)
       }
     }
-    this.settling = deviceIn(pushed.name)
+    this.settling = pusher
     this.settlingDevice = pushed.device
     try {
       Y.applyUpdateV2(this.state.doc, pushed.update, PUSHED)
@@ -1140,7 +1124,7 @@ export class NoteRoom implements DurableObject {
       return frame({ refused: 'gone' })
     }
   }
-  private async ingest(body: Uint8Array): Promise<Ingested> {
+  private async ingest(body: Uint8Array, pusher: string): Promise<Ingested> {
     const asked = ingestIn(body)
     const held = this.held
     if (!asked || !held || (held.epoch ?? 0) < 1) return { refused: 'gone' }
@@ -1167,7 +1151,7 @@ export class NoteRoom implements DurableObject {
     }
     const update = ingested(held.kind, this.state.doc, held.noteId, current, text)
     if (!update && (lines === undefined || lines === held.lines)) return { note: row }
-    this.settling = deviceIn(asked.name)
+    this.settling = pusher
     this.settlingDevice = asked.device
     if (lines !== undefined) held.lines = lines
     if (update) Y.applyUpdateV2(this.state.doc, update, PUSHED)

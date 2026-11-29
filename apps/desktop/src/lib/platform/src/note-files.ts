@@ -3,9 +3,8 @@ import { oneWriteAt, windows } from './windows'
 
 export const readText = (path: string): Promise<string | null> =>
   invoke<string>('read_note', { path }).catch(() => null)
-export async function keepVersion(path: string, content: string, source?: string): Promise<void> {
-  const from = source === undefined ? {} : { source }
-  await invoke('snapshot_note', { path, content, ...from }).catch(() => undefined)
+export async function keepVersion(path: string, content: string): Promise<void> {
+  await invoke('snapshot_note', { path, content }).catch(() => undefined)
 }
 let ear: ((path: string) => void) | null = null
 export function hearNoteWrites(one: (path: string) => void): () => void {

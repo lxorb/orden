@@ -193,16 +193,38 @@ describe('the account keeps what a note said', () => {
     expect(new Set(said.map((one) => one.hash)).size).toBe(1)
     expect(env.keys().filter((key) => key === versionKey(said[0]?.hash ?? ''))).toHaveLength(1)
   })
-  test('with the device that sent it, where it said', async () => {
+  test('with the person who sent it, never the name the device gave itself', async () => {
+    env.db.prepare("update users set name = 'Ana Silva'").run()
     agedBy(env, 6 * 60 * 1000)
     await call(env, `/v1/notes/${note}`, {
       method: 'PUT',
       token,
       body: { content: '# Four', baseVersion: 1 },
-      headers: { 'x-orden-device': 'the laptop' },
+      headers: { 'x-orden-device': 'Claude Code' },
     })
     const held = await call<VersionView>(env, `/v1/notes/${note}/versions`, { token })
-    expect(held.json.versions?.[0]?.by).toBe('the laptop')
+    expect(held.json.versions?.map((one) => one.by)).toEqual(['Ana Silva', 'Ana Silva'])
+  })
+  test('and an older version a device, a connector or a session named is its person’s, where that is still known', async () => {
+    env.db.prepare("update users set name = 'Ana Silva'").run()
+    const key = (await call<{ token: string }>(env, '/v1/mcp/token', { token, body: { readOnly: false } })).json.token
+    const device = env.db.prepare('select id from users').get() as { id: string }
+    env.db
+      .prepare(
+        "insert into devices (id, user_id, name, platform, app, created_at, last_seen_at) values ('d1', ?, 'Mac', 'mac', 'orden', 1, 1)",
+      )
+      .run(device.id)
+    const insert = env.db.prepare(
+      'insert into note_versions (note_id, at, hash, size, by, device) values (?, ?, ?, 1, ?, ?)',
+    )
+    insert.run(note, 1, 'a', 'Claude Code', 'd1')
+    insert.run(note, 2, 'b', '', `program:${(await sha256(key)).slice(0, 16)}`)
+    insert.run(note, 3, 'c', 'OpenCode', `session:${(await sha256(token)).slice(0, 16)}`)
+    insert.run(note, 4, 'd', 'Codex', 'program:0123456789abcdef')
+    const held = await call<VersionView>(env, `/v1/notes/${note}/versions`, { token })
+    expect(held.json.versions?.slice(-4).map((one) => one.by)).toEqual(['', 'Ana Silva', 'Ana Silva', 'Ana Silva'])
+    const told = await call<{ events: { by: { name: string } | null }[] }>(env, `/v1/notes/${note}/activity`, { token })
+    expect(JSON.stringify(told.json)).not.toMatch(/Claude Code|OpenCode|Codex|Mac/)
   })
   test('and hands one back when asked for it', async () => {
     agedBy(env, 6 * 60 * 1000)
@@ -701,7 +723,7 @@ describe('putting a space back to a moment', () => {
     expect(asked.json.partial).toBe(false)
     expect(asked.json.left).toBe(0)
   })
-  test('and the version it writes says which device asked', async () => {
+  test('and the version it writes says who asked, never the device', async () => {
     agedBy(env, 6 * 60 * 1000)
     const done = await call<VersionView>(env, `/v1/spaces/${space}/rollback`, {
       token,
@@ -709,7 +731,8 @@ describe('putting a space back to a moment', () => {
       headers: { 'x-orden-device': 'the laptop' },
     })
     expect(done.json.notes).toBe(2)
-    expect(rows(env, first).at(-1)?.by).toBe('the laptop')
+    const asker = env.db.prepare('select id from users').get() as { id: string }
+    expect(rows(env, first).at(-1)?.by).toBe(asker.id)
   })
   test('or only one folder of it', async () => {
     const done = await call<VersionView>(env, `/v1/spaces/${space}/rollback`, {

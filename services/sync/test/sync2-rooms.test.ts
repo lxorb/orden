@@ -401,9 +401,10 @@ describe('a canvas on sync v2', () => {
   })
 })
 describe('the kept side', () => {
-  test('the side a modal answer let go of is kept as a version, named after its device', async () => {
+  test('the side a modal answer let go of is kept as a version, named after its person, never its device', async () => {
     const id = await made('Plan.md', 'one\n')
     await prepare()
+    env.db.prepare("update users set name = 'Ana Silva'").run()
     const kept = await call(env, '/v2/docs/keep', {
       token,
       body: { id, text: 'the words that lost\n', device: 'Laptop' },
@@ -411,7 +412,7 @@ describe('the kept side', () => {
     expect(kept.status).toBe(200)
     const versions = await call(env, `/v1/notes/${id}/versions`, { token })
     const newest = (versions.json as unknown as { versions: { at: number; by: string }[] }).versions[0]
-    expect(newest?.by).toBe('Laptop')
+    expect(newest?.by).toBe('Ana Silva')
     const words = await call(env, `/v1/notes/${id}/versions/${String(newest?.at)}`, { token })
     expect(words.json.content).toBe('the words that lost\n')
   })

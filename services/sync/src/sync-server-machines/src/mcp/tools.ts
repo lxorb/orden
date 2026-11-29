@@ -398,7 +398,7 @@ export async function putNote(
   }
   if (existing) {
     const saved = await writeWords(env, existing, content, path, {
-      name: '',
+      ...(maker ? { who: maker } : {}),
       ...(device === undefined ? {} : { device }),
       ...(read ? { base: read.version } : {}),
     })
@@ -409,7 +409,7 @@ export async function putNote(
     return { path: saved.path }
   }
   try {
-    const made = await addNote(env, space.id, path, untitled(path, content), '', device, meta, maker)
+    const made = await addNote(env, space.id, path, untitled(path, content), maker ?? '', device, meta, maker)
     await pokeNow(env, space.id, made.seq, device)
     return { path: made.path }
   } catch (error) {

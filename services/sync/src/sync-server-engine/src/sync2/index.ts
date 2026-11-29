@@ -2,7 +2,6 @@ import { heldName, keepRequestOf, opsRequestOf, pullRequestOf, pushRequestOf, ty
 import { indexRequestOf, searchRequestOf } from '@orden/scan/wire'
 import { Hono } from 'hono'
 import {
-  deviceIn,
   type Env,
   KEPT_FROM_TOKENS,
   laterOf,
@@ -14,7 +13,6 @@ import {
   pokeSpace,
   programKeptFrom,
   ROOM_AWAY,
-  said,
   TOO_MANY_CHANGES,
   type Variables,
 } from '../../../sync-server/src/api'
@@ -101,13 +99,7 @@ v2Docs.post('/push', async (context) => {
   if (!(await mayPushDocuments(context.env, whoseId(who)))) {
     return context.json({ error: TOO_MANY_CHANGES }, 429)
   }
-  const docs = await pushDocs(
-    context.env,
-    who,
-    await deviceOf(context),
-    deviceIn(said((name) => context.req.header(name), 'device')),
-    request.docs,
-  )
+  const docs = await pushDocs(context.env, who, await deviceOf(context), request.docs)
   return answer(context, { docs })
 })
 v2Docs.post('/keep', async (context) => {

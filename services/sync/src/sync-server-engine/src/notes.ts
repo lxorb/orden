@@ -2,7 +2,6 @@ import { type Context, Hono } from 'hono'
 import {
   byteLength,
   countVersionsAt,
-  deviceIn,
   type Env,
   fits,
   followOnlyNote,
@@ -34,7 +33,6 @@ import {
   rememberOldPaths,
   ROLLBACK_AT_ONCE,
   ROOM_AWAY,
-  said,
   saidAs,
   saidOnce,
   sha256,
@@ -390,7 +388,7 @@ notes.post('/spaces/:spaceId/notes', atLeast('write', 'spaceId'), async (context
       space.id,
       path,
       content,
-      deviceIn(said((name) => context.req.header(name), 'device')),
+      whoIs(context.get('who')),
       device,
       undefined,
       whoIs(context.get('who')),
@@ -550,7 +548,7 @@ notes.post('/spaces/:spaceId/rollback', atLeast('write', 'spaceId'), async (cont
       left: Math.max(held - changed.length, 0),
     })
   }
-  const asking = deviceIn(said((name) => context.req.header(name), 'device'))
+  const asking = whoIs(context.get('who'))
   const device = await deviceOf(context)
   let written = 0
   let refused = 0
@@ -569,9 +567,9 @@ notes.post('/spaces/:spaceId/rollback', atLeast('write', 'spaceId'), async (cont
       continue
     }
     const current = await context.env.NOTES.get(noteKey(note.space_id, note.id))
-    if (current) await holdVersion(context.env, note, await current.text(), '')
+    if (current) await holdVersion(context.env, note, await current.text(), asking)
     const saved = await writeWords(context.env, note, await object.text(), note.path, {
-      name: asking,
+      who: asking,
       device,
     })
     if (saved === UNREADABLE) refused += 1
@@ -629,7 +627,6 @@ notes.put('/notes/:id', async (context) => {
   let written: Awaited<ReturnType<typeof writeWords>>
   try {
     written = await writeWords(context.env, note, content, placed ? note.path : path, {
-      name: deviceIn(said((name) => context.req.header(name), 'device')),
       device,
       vouches: !found.only,
       who: whoIs(context.get('who')),
@@ -739,7 +736,6 @@ export const MOVED = 'moved'
 export const UNREADABLE = 'unreadable'
 const NOT_A_CANVAS = 'this note is a canvas - write a canvas into it'
 export interface Writer {
-  name: string
   device?: string
   base?: number
   vouches?: boolean
@@ -758,7 +754,7 @@ export async function writeWords(
     if (!answer || 'refused' in answer) return null
     return 'conflict' in answer ? MOVED : answer.note
   }
-  const saved = await saveNote(env, note, text, path, writer.name, {
+  const saved = await saveNote(env, note, text, path, writer.who ?? '', {
     ...(writer.device === undefined ? {} : { docBy: writer.device }),
     ...(writer.vouches ? { vouches: true } : {}),
     ...(writer.who ? { writers: [writer.who] } : {}),

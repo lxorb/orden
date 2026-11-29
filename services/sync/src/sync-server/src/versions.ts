@@ -30,6 +30,15 @@ export function versionKey(hash: string): string {
 export function presentVersion(version: Version) {
   return { at: version.at, size: version.size, by: version.by, hash: version.hash }
 }
+export function versionPerson(v: string): string {
+  const token = `substr(${v}.device, 9)`
+  const held = (table: string, kind: string) =>
+    `(select user_id from ${table} where ${v}.device like '${kind}:%'
+        and token_hash between ${token} and ${token} || 'g' limit 1)`
+  return `coalesce((select id from users where id = ${v}.by),
+                   (select user_id from devices where id = ${v}.device),
+                   ${held('mcp_tokens', 'program')}, ${held('sessions', 'session')})`
+}
 export function picturesOfVersion(content: string): string | null {
   try {
     return JSON.stringify([...picturesOf(content, true), ...assetsNamedIn(content)])
@@ -54,7 +63,7 @@ export async function keepVersion(
   env: Env,
   note: Pick<Note, 'id' | 'hash' | 'size'>,
   content: string,
-  by = '',
+  person = '',
   device: string | null = null,
 ): Promise<void> {
   let stored = false
@@ -93,7 +102,7 @@ export async function keepVersion(
         `update or ignore note_versions set at = ?4, hash = ?5, size = ?6, by = ?7, pictures = ?9
           where note_id = ?1 and at = ?2 and hash = ?3 and held = 0 and device is ?8`,
       )
-        .bind(note.id, mine.at, mine.hash, to, note.hash, note.size, by, device, pictures)
+        .bind(note.id, mine.at, mine.hash, to, note.hash, note.size, person, device, pictures)
         .run()
       if (!folded.meta.changes) continue
       await forgetBodies(env, [mine.hash])
@@ -103,7 +112,7 @@ export async function keepVersion(
       `insert or ignore into note_versions (note_id, at, hash, size, by, device, pictures)
        values (?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(note.id, Math.max(at, (last?.at ?? 0) + 1), note.hash, note.size, by, device, pictures)
+      .bind(note.id, Math.max(at, (last?.at ?? 0) + 1), note.hash, note.size, person, device, pictures)
       .run()
     if (!kept.meta.changes) continue
     await keepAtMost(env, note.id)
@@ -124,7 +133,7 @@ export async function versionsFit(env: Env, noteId: string, incoming: number): P
     .first<{ bytes: number }>()
   return (row?.bytes ?? 0) + incoming <= MOST_VERSION_BYTES
 }
-export async function keepVersionNow(env: Env, noteId: string, content: string, by: string): Promise<void> {
+export async function keepVersionNow(env: Env, noteId: string, content: string, person: string): Promise<void> {
   const hash = await sha256(content)
   const held = await env.DB.prepare('select 1 as one from note_versions where hash = ? limit 1')
     .bind(hash)
@@ -137,14 +146,7 @@ export async function keepVersionNow(env: Env, noteId: string, content: string, 
     `insert or ignore into note_versions (note_id, at, hash, size, by, held, pictures)
      values (?, ?, ?, ?, ?, 1, ?)`,
   )
-    .bind(
-      noteId,
-      Math.max(now(), (newest?.at ?? 0) + 1),
-      hash,
-      byteLength(content),
-      deviceIn(by),
-      picturesOfVersion(content),
-    )
+    .bind(noteId, Math.max(now(), (newest?.at ?? 0) + 1), hash, byteLength(content), person, picturesOfVersion(content))
     .run()
   await keepAtMost(env, noteId)
 }
@@ -152,7 +154,7 @@ export async function holdVersion(
   env: Env,
   note: Pick<Note, 'id' | 'hash'>,
   content: string,
-  by: string,
+  person: string,
 ): Promise<void> {
   const newest = await env.DB.prepare('select at, hash from note_versions where note_id = ? order by at desc limit 1')
     .bind(note.id)
@@ -163,7 +165,7 @@ export async function holdVersion(
       .run()
     return
   }
-  await keepVersionNow(env, note.id, content, by)
+  await keepVersionNow(env, note.id, content, person)
 }
 async function keepAtMost(env: Env, noteId: string): Promise<void> {
   const held = await env.DB.prepare('select count(*) as many from note_versions where note_id = ?')
@@ -216,7 +218,13 @@ export async function forgetBodies(env: Env, hashes: Iterable<string>): Promise<
   return gone
 }
 export async function versionsOf(env: Env, noteId: string): Promise<Version[]> {
-  const { results } = await env.DB.prepare('select * from note_versions where note_id = ? order by at desc limit ?')
+  const { results } = await env.DB.prepare(
+    `select v.note_id as note_id, v.at as at, v.hash as hash, v.size as size, coalesce(u.name, g.name, '') as by
+       from note_versions v
+       left join users u on u.id = ${versionPerson('v')}
+       left join guests g on g.id = v.by
+      where v.note_id = ? order by v.at desc limit ?`,
+  )
     .bind(noteId, MOST_SHOWN)
     .all<Version>()
   return results

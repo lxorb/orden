@@ -204,7 +204,7 @@ export async function ingestInto(
   env: Env,
   target: Note,
   text: string,
-  writer: { name: string; device?: string; base?: number; vouches?: boolean; who?: string },
+  writer: { device?: string; base?: number; vouches?: boolean; who?: string },
 ): Promise<Ingested | null> {
   const { vouches, who, ...said } = writer
   const body = new TextEncoder().encode(JSON.stringify({ text, ...said }))

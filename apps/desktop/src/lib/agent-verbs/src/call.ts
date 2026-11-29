@@ -45,9 +45,6 @@ export function ranOut(before: string): Refused {
 export function inTime(call: Call, before: string): void {
   if (call.deadline?.aborted) throw ranOut(before)
 }
-export function sourceOf(call: Call): string | undefined {
-  return call.caller.agent?.name
-}
 export function writerOf(call: Call): Writer {
   const caller = call.caller
   if (!caller.agent) return { id: 'cli', name: 'orden' }
