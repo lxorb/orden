@@ -313,6 +313,7 @@ def drive_desktop(browser: Browser) -> None:
         wrong(f"the card runs off the side: {rect} in {window}")
     if rect["top"] < 0 or rect["bottom"] > window["height"] + 1:
         wrong(f"the card runs off the bottom: {rect} in {window}")
+    page.set_viewport_size({"width": 1180, "height": 2000})
     page.evaluate(
         """async () => {
           const ws = window.ordenApp.workspace
