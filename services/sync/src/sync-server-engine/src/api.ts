@@ -58,6 +58,8 @@ export {
   hashOfBytes,
   held,
   holdsItsName,
+  homePicture,
+  keptPicture,
   NO_SUCH_FILE,
   spellsADiagramName,
   stillThere,

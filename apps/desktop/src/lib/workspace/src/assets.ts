@@ -12,8 +12,19 @@ function extensionFor(type: string, name: string): string {
   const fromType = type.split('/')[1]?.replace('+xml', '')
   return fromType && /^[a-z0-9]+$/.test(fromType) ? fromType : 'png'
 }
+export const uploadsPictures = (): boolean => !!account.accountToken && !!account.user?.id
 const fits = (size: number): boolean => !usage.full && (usage.limit <= 0 || usage.used + size <= usage.limit)
+interface KeptPicture {
+  address: string
+  uploaded: boolean
+}
 export async function storeImage(file: File, notePath: string | null): Promise<string | null> {
+  return (await keptPicture(file, notePath, false))?.address ?? null
+}
+export async function keepPicture(file: File, notePath: string | null): Promise<KeptPicture | null> {
+  return keptPicture(file, notePath, true)
+}
+async function keptPicture(file: File, notePath: string | null, landed: boolean): Promise<KeptPicture | null> {
   const bytes = await file.arrayBuffer()
   const hash = await sha256(bytes)
   const extension = extensionFor(file.type, file.name)
@@ -24,11 +35,18 @@ export async function storeImage(file: File, notePath: string | null): Promise<s
     holdPicture(hash, new Blob([bytes], { type }))
     const root = notePath ? workspace.rootHolding(notePath) : null
     const space = (root ? syncStore()?.remoteIdFor(root) : null) ?? undefined
-    void import('./pictures-owed').then(({ owe }) => owe({ hash, type, bytes, whose, ...(space ? { space } : {}) }))
-    return `${BASE}/i/${hash}.${extension}`
+    const owed = { hash, type, bytes, whose, ...(space ? { space } : {}) }
+    const owing = import('./pictures-owed')
+    const address = `${BASE}/i/${hash}.${extension}`
+    if (!landed) {
+      void owing.then(({ owe }) => owe(owed))
+      return { address, uploaded: false }
+    }
+    return { address, uploaded: await (await owing).oweLanded(owed) }
   }
   if (!notePath) return null
-  return storeBeside(bytes, notePath, `${hash.slice(0, 16)}.${extension}`)
+  const written = await storeBeside(bytes, notePath, `${hash.slice(0, 16)}.${extension}`)
+  return written === null ? null : { address: written, uploaded: true }
 }
 export function accountAddress(stored: string): string | null {
   if (!stored.startsWith(`${BASE}/i/`)) return null

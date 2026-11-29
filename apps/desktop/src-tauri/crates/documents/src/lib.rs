@@ -7,3 +7,4 @@ pub mod handed_pdfs;
 pub mod pandoc;
 #[cfg(desktop)]
 pub mod pdf;
+pub mod work_pictures;

@@ -1,0 +1,68 @@
+import { describe, expect, test } from 'vitest'
+import { pictureEdits, pictureLinks, pictureSource, picturesMoved } from './pictures-written'
+
+const HASH = 'ab'.repeat(32)
+const NOTE = [
+  '---',
+  'cover: front.png',
+  '---',
+  '# Plots',
+  '',
+  '![The plot](assets/fig%201.png)',
+  '![[fig2.png|300]] and ![[fig3.png|Cat]]',
+  '<img src="assets/f4.png" alt="x">',
+  `![](https://orden.so/i/${HASH}.png)`,
+  '![](https://example.com/x.png)',
+  '![](data:image/png;base64,iVBORw0KGgo=)',
+  '[only a link](assets/x.png)',
+  '![[Other note]]',
+  '![](paper.pdf)',
+  '',
+].join('\n')
+describe('the pictures a note shows', () => {
+  test('are its markdown pictures, picture embeds and picture tags, and nothing else', () => {
+    expect(pictureLinks(NOTE).map((one) => [one.written, one.target])).toEqual([
+      ['markdown', 'assets/fig 1.png'],
+      ['wikilink', 'fig2.png'],
+      ['wikilink', 'fig3.png'],
+      ['tag', 'assets/f4.png'],
+      ['markdown', `https://orden.so/i/${HASH}.png`],
+      ['markdown', 'https://example.com/x.png'],
+      ['markdown', 'data:image/png;base64,iVBORw0KGgo='],
+    ])
+  })
+  test('are told apart by where their bytes are', () => {
+    expect(pictureSource(`https://orden.so/i/${HASH}.png`)).toEqual({ kind: 'kept', hash: HASH })
+    expect(pictureSource(`/i/${HASH}.webp`)).toEqual({ kind: 'kept', hash: HASH })
+    expect(pictureSource(`assets/${HASH}.png`)).toEqual({ kind: 'kept', hash: HASH })
+    expect(pictureSource('https://example.com/x.png')).toEqual({ kind: 'remote' })
+    expect(pictureSource('data:image/png;base64,AA==')).toEqual({ kind: 'data', type: 'image/png' })
+    expect(pictureSource('assets/plot.png')).toEqual({ kind: 'local', path: 'assets/plot.png' })
+    expect(pictureSource('C:\\Users\\me\\plot.png')).toEqual({ kind: 'local', path: 'C:\\Users\\me\\plot.png' })
+    expect(pictureSource('/home/me/plot.png')).toEqual({ kind: 'local', path: '/home/me/plot.png' })
+  })
+})
+describe('a picture moved to its uploaded address', () => {
+  const moved = new Map([
+    ['assets/fig 1.png', 'https://orden.so/i/1.png'],
+    ['fig2.png', 'https://orden.so/i/2.png'],
+    ['fig3.png', 'https://orden.so/i/3.png'],
+    ['assets/f4.png', 'https://orden.so/i/4.png'],
+  ])
+  test('is written the way the editor writes a pasted picture, keeping its description', () => {
+    const after = picturesMoved(NOTE, moved)
+    expect(after).toContain('![The plot](https://orden.so/i/1.png)')
+    expect(after).toContain('![](https://orden.so/i/2.png) and ![Cat](https://orden.so/i/3.png)')
+    expect(after).toContain('<img src="https://orden.so/i/4.png" alt="x">')
+    expect(after).toContain('[only a link](assets/x.png)')
+    expect(after).toContain('cover: front.png')
+  })
+  test('changes only the pictures, as edits over the note', () => {
+    const edits = pictureEdits(NOTE, moved)
+    expect(edits).toHaveLength(4)
+    let out = NOTE
+    for (const edit of [...edits].reverse()) out = out.slice(0, edit.from) + edit.insert + out.slice(edit.to)
+    expect(out).toBe(picturesMoved(NOTE, moved))
+    expect(picturesMoved(NOTE, new Map())).toBe(NOTE)
+  })
+})

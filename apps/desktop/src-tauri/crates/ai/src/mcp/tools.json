@@ -1,7 +1,7 @@
 [
   {
     "name": "get_context",
-    "description": "Where the reader is: the space, every open tab (id, kind, title, path or url, pane, front, unsaved, preview), the selected tab and what is selected in it (a note's words, caret and lines on screen; a canvas's picked ids; a terminal's selection; a PDF's page), and whether they are typing. Each kind's tools take its tab id: notes, canvases, terminals, and web tabs through browser_ tools.",
+    "description": "Where the reader is: the space, every open tab (id, kind, title, path or url, pane, front, unsaved, preview), the selected tab and its selection (a note's words, caret and lines on screen; a canvas's picked ids; a terminal's selection; a PDF's page), and if they type. Each kind's tools take its tab id: notes, canvases, terminals, and web tabs through browser_ tools.",
     "inputSchema": { "type": "object", "properties": {} },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
@@ -631,7 +631,7 @@
   },
   {
     "name": "edit_note",
-    "description": "Change part of a note in one step the reader can undo, around what they type meanwhile. Each edit names a place with `at` and does exactly one of replace, insert_before, insert_after or delete there. A place that matches nothing or several is an error naming it: read the note again. `if_rev` refuses the call if the note changed since that read.",
+    "description": "Change part of a note in one step the reader can undo, around what they type meanwhile. Each edit names a place with `at` and does exactly one of replace, insert_before, insert_after or delete there. A place matching nothing or several is an error naming it: read the note again. `if_rev` refuses the call if the note changed since that read.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -678,7 +678,7 @@
   },
   {
     "name": "write_note",
-    "description": "Create a note, or replace its whole text. On an existing note it lands as the smallest edit, one undo step; for part of a note use edit_note.",
+    "description": "Create a note, or replace its whole text. On an existing note it lands as the smallest edit, one undo step; for part of a note use edit_note. A linked picture (a file in the space or your working folder, or data:) uploads like a paste; one not found refuses the write.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -939,7 +939,7 @@
   },
   {
     "name": "capture_to_note",
-    "description": "Put a page into a note, from one of your tabs or the reader's: its article as markdown with the source (clip), a screenshot kept beside the note (the tab as it shows; `full_page` for all of it), the page printed to a PDF on the reader's paper, or the link. Secret fields are grey in a screenshot, and a page holding a filled one is not printed. Into `note`, or a new one named after the page (in `folder`), under a heading if asked. Answers the note's path.",
+    "description": "Put a page into a note, from your tab or the reader's: its article as markdown with the source (clip), a screenshot uploaded like a paste (as the tab shows; `full_page` for all of it), the page as a PDF on the reader's paper, or the link. Secret fields are grey in a screenshot; a page holding a filled one is not printed. Into `note`, or a new one named after the page (in `folder`), under a heading if asked. Answers the note's path.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1094,7 +1094,7 @@
   },
   {
     "name": "workspace_tabs",
-    "description": "The reader's tabs. list, with `kind` online their online machine and its sessions, terminal all sessions here. open: a `path`, a `url` or a `view` (graph, scratchpad, settings at `section`). new: a tab of `kind` with no file (a note with `content`, a web tab with `url`, a terminal with `shell` and `cwd`, an online one). rename: a tab's `name`, a file's renamed with its links. save: an unsaved tab written at `path`. close, split, focus. move: a tab to `pane` (an id from list) or `toward` a side, at `at`. arrange: `layout` columns, rows, even or single. Tabs open behind the reader's and never move their screen, keyboard or scroll; `background` false, focus, split, move, arrange and closing the tab in front need workspace.focus, only when the reader asked to be shown it.",
+    "description": "The reader's tabs. list, with `kind` online their online machine and its sessions, terminal all sessions here. open: a `path`, `url` or `view` (graph, scratchpad, settings at `section`). new: a tab of `kind` with no file (a note with `content`, web with `url`, terminal with `shell` and `cwd`, online). rename: a tab's `name`; a file's is renamed with its links. save: an unsaved tab at `path`. close, split, focus. move: to `pane` (an id from list) or `toward` a side, at `at`. arrange: `layout` columns, rows, even or single. Tabs open behind the reader's and never move their screen, keys or scroll; `background` false, focus, split, move, arrange and closing the front tab need workspace.focus, only when the reader asked to see it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1357,7 +1357,7 @@
   },
   {
     "name": "explorer_tabs",
-    "description": "The reader's file explorer tabs, folders on this computer. op list; open a folder (path, absolute or ~/) in a tab behind; in a tab: go to a folder, select paths, and through it trash (to the system trash), move or copy paths into to, rename a path to name, mkdir name. Each change the reader can undo. In a space use the note tools.",
+    "description": "The reader's file explorer tabs, folders on this computer. op list; open a folder (path, absolute or ~/) in a tab behind; in a tab: go to a folder, select paths, trash (to the system trash), move or copy paths into to, rename a path to name, mkdir name. Each change can be undone. In a space use the note tools.",
     "inputSchema": {
       "type": "object",
       "properties": {

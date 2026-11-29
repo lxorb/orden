@@ -1993,6 +1993,10 @@ class Workspace {
       )
       if (protection.any) void account.looked.then(() => notesOnly(root), unfetched)
       void Promise.all([import('./pictures-owed'), account.looked]).then(([{ carryOwed }]) => carryOwed(), unfetched)
+      void Promise.all([import('./pictures-mended'), account.looked]).then(([{ mendPictures, mendWhenArrived }]) => {
+        mendWhenArrived(this)
+        return mendPictures(this, root).catch(unfetched)
+      }, unfetched)
       void services().warmSearch(root).catch(unfetched)
       void services().readPapers(root, this.files, this.tree).catch(unfetched)
     }

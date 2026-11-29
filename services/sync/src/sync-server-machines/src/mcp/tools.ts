@@ -32,6 +32,7 @@ import {
 } from '../../../sync-server-engine/src/api'
 export { type Space, spacesFor }
 import type { TokenRow } from './tokens'
+import { picturesWritten, Refusal } from './note-pictures'
 const MOST_NOTES = 1000
 const MOST_MATCHES = 50
 const MOST_SEARCHED = 300
@@ -91,7 +92,7 @@ export const TOOLS = [
   {
     name: 'write_note',
     description:
-      'Create or replace a note. Its title is its file name, so do not start a new note with a heading that repeats it. Refused while the token is read-only, and in a space that was shared to read.',
+      'Create or replace a note. Its title is its file name, so do not start a new note with a heading that repeats it. A picture goes in as ![description](data:image/png;base64,…): it is uploaded like a paste and written as its https://orden.so/i/ address, which read_picture shows. A picture named by a path on your own computer never reaches Orden, so the note is not saved. Refused while the token is read-only, and in a space that was shared to read.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -341,6 +342,14 @@ async function listBacklinks(env: Env, space: Space, args: Record<string, unknow
 export const hiddenPath = (path: string): boolean => path.split('/').some((part) => part.startsWith('.'))
 export const HIDDEN = (path: string): string =>
   `${path} is hidden: Orden does not write notes whose names or folders start with a dot.`
+async function noteNow(env: Env, space: Space, path: string): Promise<string> {
+  const row = await env.DB.prepare(
+    "select id from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
+  )
+    .bind(space.id, path)
+    .first<{ id: string }>()
+  return row ? noteBody(env, space.id, row.id) : ''
+}
 async function writeNote(
   env: Env,
   space: Space,
@@ -353,7 +362,8 @@ async function writeNote(
   if (hiddenPath(path)) return HIDDEN(path)
   const asked = text(args, 'content')
   if (asked === null) return 'The content has to be text.'
-  const put = await putNote(env, space, path, asked ?? '', device, undefined, undefined, maker)
+  const content = await picturesWritten(env, space.id, maker, path, asked ?? '', await noteNow(env, space, path))
+  const put = await putNote(env, space, path, content, device, undefined, undefined, maker)
   if (put === MOVED) return changedWhileWriting(path)
   if (typeof put === 'string') return put
   return `Saved ${put.path}.`
@@ -424,6 +434,14 @@ export async function callTool(
   name: string,
   args: Record<string, unknown>,
 ): Promise<string> {
+  try {
+    return await toolCalled(env, token, name, args)
+  } catch (error) {
+    if (error instanceof Refusal) return error.message
+    throw error
+  }
+}
+async function toolCalled(env: Env, token: TokenRow, name: string, args: Record<string, unknown>): Promise<string> {
   const userId = token.user_id
   const shut = async (spaces: readonly Space[]): Promise<Shut> => {
     const protectedFor = await shutFor(env, userId)

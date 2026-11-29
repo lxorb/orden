@@ -17,7 +17,7 @@ const WAITS = [2_000, 10_000, 30_000, 120_000, 600_000]
 export const NOT_YET = 'Not uploaded yet. Orden keeps trying.'
 export const FULL = 'Not uploaded, your storage is full. Orden keeps trying.'
 const tries = new Map<string, number>()
-const going = new Set<string>()
+const going = new Map<string, Promise<boolean>>()
 const waiting = new Map<string, ReturnType<typeof setTimeout>>()
 let resumed: Promise<void> | null = null
 function done<T>(request: IDBRequest<T>): Promise<T> {
@@ -46,10 +46,16 @@ async function write(change: (store: IDBObjectStore) => IDBRequest): Promise<voi
 }
 const isFull = (error: unknown): boolean =>
   (error instanceof ApiError && error.status === 507) || (error instanceof Error && /out of space/i.test(error.message))
-async function carry(one: Owed): Promise<void> {
+function carry(one: Owed): Promise<boolean> {
   const token = account.accountToken
-  if (going.has(one.hash) || !token || account.user?.id !== one.whose) return
-  going.add(one.hash)
+  if (!token || account.user?.id !== one.whose) return Promise.resolve(false)
+  const already = going.get(one.hash)
+  if (already) return already
+  const trip = upload(one, token).finally(() => going.delete(one.hash))
+  going.set(one.hash, trip)
+  return trip
+}
+async function upload(one: Owed, token: string): Promise<boolean> {
   clearTimeout(waiting.get(one.hash))
   try {
     await api.putBlob(token, one.hash, one.type, one.bytes, {}, one.space)
@@ -57,6 +63,7 @@ async function carry(one: Owed): Promise<void> {
     markPicture(one.hash, null)
     await write((store) => store.delete(one.hash))
     void usage.refresh()
+    return true
   } catch (error) {
     const tried = (tries.get(one.hash) ?? 0) + 1
     tries.set(one.hash, tried)
@@ -66,8 +73,7 @@ async function carry(one: Owed): Promise<void> {
     const wait = WAITS[Math.min(tried, WAITS.length) - 1] ?? 600_000
     const later = setTimeout(() => void carry(one), wait)
     waiting.set(one.hash, later)
-  } finally {
-    going.delete(one.hash)
+    return false
   }
 }
 async function again(): Promise<void> {
@@ -83,9 +89,16 @@ export function carryOwed(): Promise<void> {
   })()
   return resumed
 }
-export async function owe(one: Owed): Promise<void> {
+async function kept(one: Owed): Promise<void> {
   held(one)
   void carryOwed()
   await write((store) => store.put(one))
+}
+export async function owe(one: Owed): Promise<void> {
+  await kept(one)
   void carry(one)
+}
+export async function oweLanded(one: Owed): Promise<boolean> {
+  await kept(one)
+  return carry(one)
 }

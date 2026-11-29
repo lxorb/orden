@@ -44,7 +44,9 @@ export const blankTabs = () => import('./blank-tabs.svelte')
 export const outsideHearing = () => import('./outside.svelte')
 export { howFor, linkAsk, middleOpens, type Press, type TabAsk, tabAsk } from './new-tab'
 export { carvable, mergeable } from './composing'
-export { accountAddress, storeAttachment, storeBeside, storeImage } from './assets'
+export { accountAddress, keepPicture, storeAttachment, storeBeside, storeImage, uploadsPictures } from './assets'
+export type { FoundPicture } from './pictures-found'
+export const picturesFound = () => import('./pictures-found')
 export { pull, pullable, REACH } from './pull.svelte'
 export const paneMoves = () => import('./pane-moves')
 export const noteCovers = () => import('./note-cover')

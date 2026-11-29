@@ -140,7 +140,28 @@ const workspace = {
     workspace.fileOps.tell({ op: 'moved', from, to, kind, root: '/s/Home' }),
   ),
 }
-vi.mock('../src/lib/workspace/src/api', () => ({ workspace }))
+const pictures = vi.hoisted(() => ({
+  bytes: new Map<string, Uint8Array>(),
+  work: new Map<string, Uint8Array>(),
+  kept: [] as { name: string; type: string; note: string | null; address: string }[],
+  uploaded: true,
+}))
+vi.mock('../src/lib/workspace/src/api', async () => {
+  const { holdPicture, sha256 } = await import('../src/lib/platform/src/api')
+  return {
+    workspace,
+    picturesFound: () => import('../src/lib/workspace/src/pictures-found'),
+    uploadsPictures: () => true,
+    keepPicture: async (file: File, note: string | null) => {
+      const bytes = await file.arrayBuffer()
+      const hash = await sha256(bytes)
+      holdPicture(hash, new Blob([bytes], { type: file.type }))
+      const address = `https://orden.so/i/${hash}.${file.name.split('.').pop() ?? 'png'}`
+      pictures.kept.push({ name: file.name, type: file.type, note, address })
+      return { address, uploaded: pictures.uploaded }
+    },
+  }
+})
 const asked: { command: string; args: Record<string, unknown> }[] = []
 let answer: Record<string, unknown> = { status: 'ok', result: {} }
 const PAGE = {
@@ -193,6 +214,15 @@ function crate(command: string, args: Record<string, unknown> = {}): Promise<unk
       return Promise.resolve(captured)
     case 'save_asset':
       return Promise.resolve(`files/${String(args.name)}`)
+    case 'read_asset': {
+      const bytes = pictures.bytes.get(path)
+      if (!bytes) return Promise.reject(new Error('not there'))
+      return Promise.resolve(`data:application/octet-stream;base64,${Buffer.from(bytes).toString('base64')}`)
+    }
+    case 'agent_work_picture': {
+      const bytes = pictures.work.get(String(args.target))
+      return bytes ? Promise.resolve(bytes.slice().buffer) : Promise.reject(new Error('not there'))
+    }
     case 'agents_log':
       return Promise.resolve(log)
     case 'pty_spawn':
@@ -255,6 +285,9 @@ vi.mock('../src/lib/link-index/src/api', () => {
     }
     outgoing() {
       return []
+    }
+    fileFor() {
+      return null
     }
     retarget(...args: unknown[]) {
       indexed.push({ root: this.root, asked: 'retarget', args })
@@ -539,6 +572,10 @@ beforeEach(() => {
   reads({})
   forgetIndexes()
   hiddenKinds.hidden = [EXPERIMENTAL_WORD, BASES_WORD]
+  pictures.bytes.clear()
+  pictures.work.clear()
+  pictures.kept.length = 0
+  pictures.uploaded = true
   vi.clearAllMocks()
 })
 describe('the verbs', () => {
@@ -2683,5 +2720,134 @@ describe('undoing the last file action', () => {
     } finally {
       protection.set('/s/Home', '/s/Home/Private', null)
     }
+  })
+})
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
+function picture(path: string, bytes = PNG) {
+  files.set(path, '')
+  pictures.bytes.set(path, bytes)
+}
+const KEPT = /https:\/\/orden\.so\/i\/[0-9a-f]{64}\.png/
+describe('a picture an agent writes into a note (lxorb/orden-issues#1872)', () => {
+  test('from its own working folder, linked as assets/…, is uploaded and linked by its address', async () => {
+    pictures.work.set('assets/fig1.png', PNG)
+    const answered = await call('write_note', {
+      path: 'Analysis II/Grundlagen6',
+      content: '# Grundlagen 6\n\n![Plot](assets/fig1.png)\n',
+    })
+    expect(answered).toMatchObject({ status: 'ok' })
+    const written = files.get('/s/Work/Analysis II/Grundlagen6.md') ?? ''
+    expect(written).toMatch(new RegExp(`!\\[Plot\\]\\(${KEPT.source}\\)`))
+    expect(written).not.toContain('assets/fig1.png')
+    expect(pictures.kept).toMatchObject([{ type: 'image/png', note: '/s/Work/Analysis II/Grundlagen6.md' }])
+  })
+  test('kept in the space is uploaded the way a paste is, and the file stays', async () => {
+    picture('/s/Work/assets/plot.png')
+    const answered = await call('append_note', {
+      path: 'Plan',
+      content: '![](../Work/assets/plot.png) and ![[plot.png]]',
+    })
+    expect(answered).toMatchObject({ status: 'ok' })
+    const sent = JSON.stringify(docs.editNote.mock.calls.at(-1)?.[2])
+    expect(sent).toMatch(KEPT)
+    expect(sent).not.toContain('plot.png')
+    expect(files.has('/s/Work/assets/plot.png')).toBe(true)
+  })
+  test('that Orden cannot find refuses the write, names the picture and says how to add it', async () => {
+    const answered = await call('write_note', { path: 'Lost', content: '![](assets/nowhere.png)\n' })
+    expect(answered).toMatchObject({ status: 'error', code: 'not_found' })
+    expect(JSON.stringify(answered)).toContain('assets/nowhere.png')
+    expect(JSON.stringify(answered)).toContain('working folder')
+    expect(files.has('/s/Work/Lost.md')).toBe(false)
+    const edited = await call('edit_note', {
+      path: 'Plan',
+      edits: [{ at: { end: true }, insert_after: '![](plots/gone.png)' }],
+    })
+    expect(edited).toMatchObject({ status: 'error', code: 'not_found' })
+    expect(docs.editNote).not.toHaveBeenCalled()
+  })
+  test('in an edit is carried in the edit itself', async () => {
+    pictures.work.set('chart.png', PNG)
+    const answered = await call('edit_note', {
+      path: 'Plan',
+      edits: [{ at: { end: true }, insert_after: 'Here:\n\n<img src="chart.png" alt="Chart">' }],
+    })
+    expect(answered).toMatchObject({ status: 'ok' })
+    const edits = docs.editNote.mock.calls.at(-1)?.[2] as { insert_after: string }[]
+    expect(edits[0]?.insert_after).toMatch(new RegExp(`<img src="${KEPT.source}" alt="Chart">`))
+  })
+  test('as a data: address is uploaded and not kept in the note as text', async () => {
+    const answered = await call('create_note', {
+      path: 'Inline',
+      content: `![x](data:image/png;base64,${base64(PNG)})\n`,
+    })
+    expect(answered).toMatchObject({ status: 'ok' })
+    expect(files.get('/s/Work/Inline.md')).toMatch(KEPT)
+    expect(files.get('/s/Work/Inline.md')).not.toContain('data:')
+  })
+  test('the note already shows is left as it is, so an older broken one does not lock the note', async () => {
+    files.set('/s/Work/Plan.md', '# Plan\n\n![](assets/old.png)\n')
+    const answered = await call('write_note', { path: 'Plan', content: '# Plan\n\n![](assets/old.png)\n\nMore.\n' })
+    expect(answered).toMatchObject({ status: 'ok' })
+    expect(pictures.kept).toEqual([])
+  })
+  test('bytes that are not a picture are refused', async () => {
+    pictures.work.set('notes.png', new TextEncoder().encode('just words'))
+    expect(await call('write_note', { path: 'Plan', content: '![](notes.png)' })).toMatchObject({
+      status: 'error',
+      code: 'bad_arguments',
+    })
+  })
+})
+describe('an account picture an agent links (lxorb/orden-issues#1872)', () => {
+  test('that this account shows is written, and put into the note’s space again', async () => {
+    await call('write_note', { path: 'First', content: `![](data:image/png;base64,${base64(PNG)})\n` })
+    const address = KEPT.exec(files.get('/s/Work/First.md') ?? '')?.[0] ?? ''
+    expect(address).not.toBe('')
+    pictures.kept.length = 0
+    expect(await call('write_note', { path: 'Copy', content: `![](${address})\n` })).toMatchObject({ status: 'ok' })
+    expect(files.get('/s/Work/Copy.md')).toContain(address)
+    expect(pictures.kept).toMatchObject([{ note: '/s/Work/Copy.md' }])
+  })
+  test('that is not in Orden is refused', async () => {
+    const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }))
+    try {
+      const made = `https://orden.so/i/${'9'.repeat(64)}.png`
+      expect(await call('write_note', { path: 'Made up', content: `![](${made})\n` })).toMatchObject({
+        status: 'error',
+        code: 'not_found',
+      })
+      expect(files.has('/s/Work/Made up.md')).toBe(false)
+    } finally {
+      fetched.mockRestore()
+    }
+  })
+})
+describe('a picture an agent writes, end to end (lxorb/orden-issues#1872)', () => {
+  test('is uploaded, linked by its address, and the note draws it from those bytes', async () => {
+    pictures.work.set('assets/plot.png', PNG)
+    expect(await call('append_note', { path: 'Plan', content: '![The plot](assets/plot.png)' })).toMatchObject({
+      status: 'ok',
+    })
+    const sent = (docs.editNote.mock.calls.at(-1)?.[2] as { insert_after: string }[])[0]?.insert_after ?? ''
+    const address = KEPT.exec(sent)?.[0] ?? ''
+    expect(sent).toBe(`![The plot](${address})`)
+    const { imageUrl, pictureBytes } = await import('../src/lib/platform/src/api')
+    expect(imageUrl(address)).toMatch(/^blob:/)
+    const drawn = await pictureBytes(address)
+    expect(new Uint8Array((await drawn?.arrayBuffer()) ?? new ArrayBuffer(0))).toEqual(PNG)
+  })
+  test('says so when the upload has not landed yet, rather than that it is done everywhere', async () => {
+    pictures.uploaded = false
+    pictures.work.set('plot.png', PNG)
+    const answered = await call('write_note', { path: 'Waiting', content: '![](plot.png)\n' })
+    expect(answered).toMatchObject({ status: 'ok', result: { pictures_waiting: [expect.stringMatching(KEPT)] } })
+  })
+  test('as a screenshot of a page is uploaded like a paste', async () => {
+    reads({ html: undefined, png: base64(PNG) })
+    await call('capture_to_note', { tab: 'a1', as: 'screenshot' })
+    expect(files.get('/s/Work/A page.md')).toMatch(new RegExp(`!\\[\\]\\(${KEPT.source}\\)`))
+    expect(pictures.kept).toMatchObject([{ type: 'image/png', note: '/s/Work/A page.md' }])
   })
 })

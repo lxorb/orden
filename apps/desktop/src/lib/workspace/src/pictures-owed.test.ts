@@ -112,3 +112,32 @@ describe('a picture inserted while signed in', () => {
     expect(putsOf('e5'.repeat(32))).toBe(0)
   })
 })
+describe('a picture an agent adds', () => {
+  test('is answered only once its upload landed, and is drawn from this device meanwhile', async () => {
+    const { owing, platform } = await fresh()
+    const hash = 'f6'.repeat(32)
+    const lands: ((value: unknown) => void)[] = []
+    let open = false
+    state.put = () => (open ? Promise.resolve({ hash, stored: true }) : new Promise((resolve) => lands.push(resolve)))
+    let answered: boolean | null = null
+    const going = owing.oweLanded(owed(hash)).then((landed) => (answered = landed))
+    await vi.waitFor(() => expect(putsOf(hash)).toBe(1))
+    expect(platform.imageUrl(`https://orden.so/i/${hash}.png`)).toMatch(/^blob:/)
+    expect(answered).toBeNull()
+    open = true
+    for (const land of lands) land({ hash, stored: true })
+    await going
+    expect(answered).toBe(true)
+    expect(putsOf(hash)).toBe(1)
+  })
+  test('is answered as not landed when the upload fails, and is still owed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { owing } = await fresh()
+    const hash = '07'.repeat(32)
+    state.put = () => Promise.reject(new Error('Failed to fetch'))
+    expect(await owing.oweLanded(owed(hash))).toBe(false)
+    state.put = () => Promise.resolve({ hash, stored: true })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(putsOf(hash)).toBe(2)
+  })
+})

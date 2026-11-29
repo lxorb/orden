@@ -21,6 +21,7 @@ import {
   hashOfBytes,
   held,
   holdsItsName,
+  homePicture,
   letGo,
   reachedSpace,
   readSpaceFiles,
@@ -63,7 +64,7 @@ blobs.put('/:hash', async (context) => {
   const typed = async () => (await context.env.NOTES.head(blobKey(hash)))?.httpMetadata?.contentType !== BYTES
   const asked = context.req.query('space')
   if (mine && (type === BYTES || (await typed()))) {
-    await homeIn(context.env, user, asked, hash)
+    await homePicture(context.env, user, asked, hash)
     return context.json({ hash, stored: false })
   }
   const body = await context.req.arrayBuffer()
@@ -82,7 +83,7 @@ blobs.put('/:hash', async (context) => {
     await context.env.DB.prepare('update blobs set type = ?1 where hash = ?2 and type = ?3')
       .bind(type, hash, BYTES)
       .run()
-    await homeIn(context.env, user, asked, hash)
+    await homePicture(context.env, user, asked, hash)
     return context.json({ hash, stored: false })
   }
   if (!(await fits(context.env, user.id, body.byteLength))) {
@@ -105,22 +106,9 @@ blobs.put('/:hash', async (context) => {
     }
   }
   if (!(await stillThere(context.env, hash))) await put()
-  await homeIn(context.env, user, asked, hash)
+  await homePicture(context.env, user, asked, hash)
   return context.json({ hash, stored: true }, 201)
 })
-async function homeIn(env: Env, user: Variables['user'], space: string | undefined, hash: string): Promise<void> {
-  if (!space) return
-  await env.DB.prepare(
-    `insert or ignore into space_blobs (space_id, hash, created_at)
-       select sp.id, ?2, ?5 from spaces sp
-        where sp.id = ?1 and sp.deleted = 0
-          and (sp.user_id = ?3
-               or exists (select 1 from space_members m where m.space_id = sp.id and m.email = ?4
-                            and (m.item = '' or m.role = 'write')))`,
-  )
-    .bind(space, hash, user.id, user.email, now())
-    .run()
-}
 async function drawnFrom(env: Env, who: Whoever, hash: string, said: string): Promise<boolean> {
   const preimage = new URLSearchParams(said)
   const spaceId = preimage.get('space')

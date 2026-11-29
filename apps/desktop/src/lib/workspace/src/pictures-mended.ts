@@ -1,0 +1,76 @@
+import { embedKind } from '@orden/markdown/links'
+import { pictureEdits, pictureLinks, pictureName, pictureSource } from '@orden/markdown/pictures-written'
+import { type Change, changeOf } from '@orden/scan/search/replace'
+import { links } from '../../link-index/src/api'
+import { afterQuiet, joinPath, log, samePath, withinSpace } from '../../platform/src/api'
+import { storeImage, uploadsPictures } from './assets'
+import { type HoldsNotes, noteText, replaceInNotes } from './note-text'
+import { findPicture, pictureFile } from './pictures-found'
+
+const ARRIVALS_SETTLE = 2_000
+const localPicture = (target: string): boolean =>
+  embedKind(target.split(/[?#]/)[0] ?? '') === 'image' && pictureSource(target).kind === 'local'
+function brokenIn(root: string): string[] {
+  return links
+    .held()
+    .filter((note) => {
+      const path = joinPath(root, note.path)
+      return note.links.some((link) => link.embed && localPicture(link.target) && links.reachedOf(path, link) === null)
+    })
+    .map((note) => joinPath(root, note.path))
+}
+function beingWritten(ws: HoldsNotes, path: string): boolean {
+  const open = ws.documentAt(path)
+  return open !== null && (open.dirty || open.shared !== null)
+}
+async function mended(root: string, path: string, before: string): Promise<Change | null> {
+  const moved = new Map<string, string>()
+  for (const link of pictureLinks(before)) {
+    const source = pictureSource(link.target)
+    if (source.kind !== 'local' || moved.has(link.target)) continue
+    const kind = link.written === 'wikilink' ? 'wikilink' : 'markdown'
+    if (links.reachedOf(path, { kind, target: link.target }) !== null) continue
+    const found = await findPicture(root, path, source.path, (name, from) => links.fileFor(name, from))
+    if (!found || (found.inside !== null && !uploadsPictures())) continue
+    const file = pictureFile(found.bytes, pictureName(source.path))
+    if (typeof file === 'string') continue
+    const address = await storeImage(file, path).catch(() => null)
+    if (address) moved.set(link.target, address)
+  }
+  return moved.size ? changeOf(path, before, pictureEdits(before, moved)) : null
+}
+export async function mendPictures(ws: HoldsNotes, root: string, only?: readonly string[]): Promise<number> {
+  await links.scanned()
+  if (!samePath(links.rootOf(), root)) return 0
+  const changes: Change[] = []
+  for (const path of only ?? brokenIn(root)) {
+    if (!samePath(ws.activeSpace?.root, root)) return 0
+    if (beingWritten(ws, path)) continue
+    const before = await noteText(ws, path)
+    if (before === null) continue
+    const change = await mended(root, path, before).catch((error: unknown) => {
+      log('warn', `pictures of ${path} not mended - ${String(error)}`)
+      return null
+    })
+    if (change) changes.push(change)
+  }
+  const fresh = changes.filter((change) => !beingWritten(ws, change.path))
+  return fresh.length ? replaceInNotes(ws, fresh, { undoable: false }) : 0
+}
+let hearing = false
+export function mendWhenArrived(ws: HoldsNotes): void {
+  if (hearing) return
+  hearing = true
+  const waiting = new Set<string>()
+  const mend = afterQuiet(() => {
+    const root = ws.activeSpace?.root
+    const paths = [...waiting].filter((path) => root !== undefined && withinSpace(root, path) !== null)
+    waiting.clear()
+    if (root !== undefined && paths.length) void mendPictures(ws, root, paths)
+  }, ARRIVALS_SETTLE)
+  links.hearSaves((path, content, arrived) => {
+    if (!arrived || !pictureLinks(content).some((link) => localPicture(link.target))) return
+    waiting.add(path)
+    mend()
+  })
+}

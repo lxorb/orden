@@ -73,6 +73,44 @@ async function keepBlob(env: Env, user: string, hash: string, size: number, type
   if (!there) await env.NOTES.delete(blobKey(hash))
   return false
 }
+export async function homePicture(
+  env: Env,
+  user: { id: string; email: string },
+  space: string | undefined,
+  hash: string,
+): Promise<void> {
+  if (!space) return
+  await env.DB.prepare(
+    `insert or ignore into space_blobs (space_id, hash, created_at)
+       select sp.id, ?2, ?5 from spaces sp
+        where sp.id = ?1 and sp.deleted = 0
+          and exists (select 1 from blobs b where b.hash = ?2 and b.user_id = ?3)
+          and (sp.user_id = ?3
+               or exists (select 1 from space_members m where m.space_id = sp.id and m.email = ?4
+                            and (m.item = '' or m.role = 'write')))`,
+  )
+    .bind(space, hash, user.id, user.email, now())
+    .run()
+}
+export async function keptPicture(
+  env: Env,
+  user: { id: string; email: string },
+  bytes: ArrayBuffer,
+  type: string,
+  space?: string,
+): Promise<string | null> {
+  const hash = await hashOfBytes(bytes)
+  const put = () => env.NOTES.put(blobKey(hash), bytes, { httpMetadata: { contentType: type } })
+  const { mine, there } = await held(env, user.id, hash)
+  if (!mine) {
+    if (!(await fits(env, user.id, bytes.byteLength))) return null
+    if (!there || !(await holdsItsName(env, hash, bytes.byteLength))) await put()
+    if (!(await keepBlob(env, user.id, hash, bytes.byteLength, type))) return null
+  }
+  if (!(await stillThere(env, hash))) await put()
+  await homePicture(env, user, space, hash)
+  return hash
+}
 export async function held(env: Env, user: string, hash: string): Promise<{ mine: boolean; there: boolean }> {
   const row = await env.DB.prepare('select max(user_id = ?) as mine, count(*) as rows from blobs where hash = ?')
     .bind(user, hash)

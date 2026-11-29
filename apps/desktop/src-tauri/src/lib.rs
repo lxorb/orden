@@ -62,6 +62,7 @@ macro_rules! commands {
             orden_documents::assets::read_asset,
             orden_documents::assets::read_file,
             orden_documents::assets::save_asset,
+            orden_documents::work_pictures::agent_work_picture,
             orden_notes::highlights::read_highlights,
             orden_notes::highlights::write_highlights,
             orden_notes::papers::read_paper_text,
