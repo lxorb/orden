@@ -1268,12 +1268,11 @@ describe('a pass that fails partway through', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
-  test('says what the account said, on the light and in the log', async () => {
+  test('says what the account said, on the light', async () => {
     accountWithNotes()
     await signIn()
     account.settled()
     await sync.pass()
-    const { record } = await import('../src/lib/sync-mirror/src/api')
     const real = fake.api.changes
     fake.api.changes = () => Promise.reject(new Error('the account is having a day'))
     try {
@@ -1283,7 +1282,6 @@ describe('a pass that fails partway through', () => {
     }
     expect(sync.status).toBe('error')
     expect(sync.lastError).toBe('the account is having a day')
-    expect(record.passes[0]?.failed).toBe('the account is having a day')
     expect(sync.passing).toBe(false)
   })
   test('signs out when the account says the session is finished', async () => {

@@ -6,7 +6,7 @@ import {
   type HeldAnswer,
   type HeldNotes,
 } from '../src/asking.svelte'
-import type { Answers, LogRow, Query, SpaceRow } from '../src/store'
+import type { Answers, Query, SpaceRow } from '../src/store'
 
 class FakeHeld implements HeldNotes {
   notes = $state<Held[]>([])
@@ -26,11 +26,9 @@ class FakeHeld implements HeldNotes {
 type Listeners = { [T in keyof EngineEvents]: ((event: EngineEvents[T]) => void)[] }
 class FakeEngine implements Engine {
   readonly held = new FakeHeld()
-  log: LogRow[] = []
   spaces: SpaceRow[] = []
   private readonly listeners: Listeners = {
     resurrected: [],
-    pass: [],
     unsynced: [],
     file: [],
     placed: [],
@@ -40,7 +38,6 @@ class FakeEngine implements Engine {
       Promise.resolve(
         queries.map((query) => {
           if (query.t === 'get') return null
-          if (query.table === 'log') return this.log
           return query.table === 'spaces' ? this.spaces : []
         }) as Answers<Q>,
       ),
@@ -54,7 +51,6 @@ class FakeEngine implements Engine {
     }
   }
   emit<T extends keyof EngineEvents>(type: T, event: EngineEvents[T]) {
-    if (type === 'pass') this.log = [...this.log, event as LogRow]
     const listening: ((event: EngineEvents[T]) => void)[] = this.listeners[type]
     for (const listener of [...listening]) listener(event)
   }

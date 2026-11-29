@@ -1,7 +1,6 @@
 import {
   answerOf,
   changeOf,
-  LOG_ROWS,
   patchOf,
   queryOf,
   rowOf,
@@ -20,6 +19,7 @@ import { keptForGood } from '../../kept-for-good/src/api'
 const SCHEMA = 1
 const NAMES = Object.keys(TABLES) as TableName[]
 const BY_SPACE = 'space'
+const RETIRED_LOG = 'log'
 const BY_AGE = 'age'
 const nameOf = (account: string) => `orden-sync:${account}`
 export async function openWeb(account: string, made?: string): Promise<SyncStore> {
@@ -94,10 +94,7 @@ async function database(account: string): Promise<IDBDatabase> {
 function made(db: IDBDatabase): void {
   for (const name of NAMES) {
     const spec = TABLES[name]
-    const store =
-      spec.key === null
-        ? db.createObjectStore(name, { autoIncrement: true })
-        : db.createObjectStore(name, { keyPath: spec.key })
+    const store = db.createObjectStore(name, { keyPath: spec.key })
     if (name === 'outbox') {
       store.createIndex(BY_SPACE, ['space_id', 'made_at'])
       store.createIndex(BY_AGE, 'made_at')
@@ -105,6 +102,7 @@ function made(db: IDBDatabase): void {
       store.createIndex(BY_SPACE, spec.space)
     }
   }
+  db.createObjectStore(RETIRED_LOG, { autoIncrement: true }).createIndex(BY_SPACE, 'space')
 }
 function started(db: IDBDatabase, made?: string): Promise<Opened> {
   const found: { device?: unknown; clean?: unknown } = {}
@@ -168,7 +166,6 @@ async function written(db: IDBDatabase, changes: readonly Change[]): Promise<num
   if (checked.length === 0) return []
   const counts = checked.map(() => 0)
   const tables = [...new Set(checked.map((change) => change.table))]
-  let logged = false
   await settled(db, tables, (tx) => {
     checked.forEach((change, at) => {
       const store = tx.objectStore(change.table)
@@ -176,7 +173,6 @@ async function written(db: IDBDatabase, changes: readonly Change[]): Promise<num
         case 'put': {
           store.put(rowOf(change.table, change.row))
           counts[at] = 1
-          logged ||= change.table === 'log'
           return
         }
         case 'patch': {
@@ -208,7 +204,6 @@ async function written(db: IDBDatabase, changes: readonly Change[]): Promise<num
         }
       }
     })
-    if (logged) trim(tx.objectStore('log'))
   })
   if (checked.some(unsent)) void keptForGood.ask()
   return counts
@@ -223,21 +218,6 @@ function spaceKeys(store: IDBObjectStore, table: TableName, space: string): IDBR
   const index = store.index(BY_SPACE)
   if (table !== 'outbox') return index.getAllKeys(space)
   return index.getAllKeys(IDBKeyRange.bound([space, -Infinity], [space, Infinity]))
-}
-function trim(log: IDBObjectStore): void {
-  const counted = log.count()
-  counted.onsuccess = () => {
-    let over = counted.result - LOG_ROWS
-    if (over <= 0) return
-    const walking = log.openCursor()
-    walking.onsuccess = () => {
-      const cursor = walking.result
-      if (!cursor || over <= 0) return
-      cursor.delete()
-      over -= 1
-      cursor.continue()
-    }
-  }
 }
 function settled(
   db: IDBDatabase,

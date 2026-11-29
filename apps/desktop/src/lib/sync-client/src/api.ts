@@ -23,7 +23,6 @@ export {
   forgetSyncStore,
   get,
   type HeldRow,
-  type LogRow,
   type MetaRow,
   type Opened,
   openSyncStore,

@@ -1,5 +1,4 @@
-import { shownPath } from '@orden/markdown/shown'
-import { rowName, shownName } from '../../platform/src/api'
+import { rowName } from '../../platform/src/api'
 import type { Core } from './core'
 import type { Doc } from './docs'
 import { unixLines } from './kinds'
@@ -26,14 +25,11 @@ export function readFine(core: Core, id: string): void {
   core.unreadFor.delete(id)
   core.unsyncedTold.delete(id)
 }
-export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, error: unknown): Change[] {
+export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): void {
   core.wanted(space.id).set(entry.id, { docSeq: doc.pulled, epoch: doc.epoch })
   const times = (core.unwrittenFor.get(entry.id) ?? 0) + 1
   core.unwrittenFor.set(entry.id, times)
   if (times >= READS_TO_TELL) saidUnsynced(core, entry)
-  if (times > 1) return []
-  const failed = `${shownName(entry.name)} not written: ${error instanceof Error ? error.message : String(error)}`
-  return [put('log', { at: core.world.now(), space: space.id, pulled: null, pushed: null, failed })]
 }
 export async function project(
   core: Core,
@@ -53,7 +49,8 @@ export async function project(
   const same = was !== null && unixLines(was) === unixLines(text)
   if (!entry.local_path && !same && was !== null) return []
   if (!entry.local_path && !same && (await core.world.disk.exists(full))) {
-    return notWritten(core, space, entry, doc, new Error('its place on the disk will not read'))
+    notWritten(core, space, entry, doc)
+    return []
   }
   if (was === null && entry.local_path && (await core.world.disk.exists(full))) {
     readRefused(core, entry)
@@ -74,16 +71,13 @@ export async function project(
   try {
     if (was?.trim()) await core.world.disk.keep(full, was)
     await core.world.disk.write(full, text)
-  } catch (error) {
-    return notWritten(core, space, entry, doc, error)
+  } catch {
+    notWritten(core, space, entry, doc)
+    return []
   }
   if (core.unwrittenFor.delete(entry.id)) readFine(core, entry.id)
   entry.local_path = path
   return await wrote(core, entry, text)
-}
-export function readOnlyLine(core: Core, space: SpaceState, path: string): Change {
-  const failed = `you can only read this space, so your change to ${shownPath(path)} went to Recently deleted`
-  return put('log', { at: core.world.now(), space: space.id, pulled: null, pushed: null, failed })
 }
 export async function setAside(
   core: Core,
@@ -91,7 +85,7 @@ export async function setAside(
   path: string,
   text: string,
   theirs: string,
-): Promise<Change[]> {
+): Promise<void> {
   const disk = core.world.disk
   const full = core.world.join(space.row.root, path)
   try {
@@ -103,9 +97,7 @@ export async function setAside(
     }
     await disk.trash(full)
     await disk.write(full, theirs)
-    return [readOnlyLine(core, space, path)]
   } catch {
     await disk.keep(full, text)
-    return []
   }
 }

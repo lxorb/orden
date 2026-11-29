@@ -5,7 +5,7 @@ import type { Excerpt } from '@orden/sync-core'
 import { message, overlays } from '../../ui-kit/src/api'
 import { afterQuiet } from '../../platform/src/api'
 import { workspace } from './ports'
-import type { LogRow, SyncStore } from './store'
+import type { SyncStore } from './store'
 
 export interface Side {
   device: string
@@ -39,7 +39,6 @@ export interface EngineEvents {
   resurrected: Resurrected
   unsynced: Unsynced
   file: { id: string; text: string }
-  pass: LogRow
   placed: { moved: number }
 }
 export interface ForeignCopies {

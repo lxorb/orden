@@ -802,12 +802,7 @@ class Runner {
         this.status = 'idle'
         return
       }
-      void import('./papers-carrying').then(({ carryNow }) =>
-        carryNow(
-          () => pageNotes(engine),
-          (note, failed) => void engine.said(note.space, failed),
-        ),
-      )
+      void import('./papers-carrying').then(({ carryNow }) => carryNow(() => pageNotes(engine)))
       this.lastSyncedAt = Date.now()
       this.status = offline ? 'offline' : 'idle'
       if (moved) this.sayRows()

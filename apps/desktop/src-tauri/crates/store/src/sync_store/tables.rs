@@ -27,7 +27,7 @@ const fn maybe(name: &'static str, kind: Kind) -> Column {
 const fn always(name: &'static str, kind: Kind) -> Column {
     Column { name, kind, required: true }
 }
-pub const TABLES: [Table; 10] = [
+pub const TABLES: [Table; 9] = [
     Table {
         name: "meta",
         key: Some("key"),
@@ -135,19 +135,6 @@ pub const TABLES: [Table; 10] = [
             maybe("applied", Kind::Integer),
         ],
     },
-    Table {
-        name: "log",
-        key: None,
-        space: Some("space"),
-        order: "rowid",
-        columns: &[
-            always("at", Kind::Integer),
-            maybe("space", Kind::Text),
-            maybe("pulled", Kind::Integer),
-            maybe("pushed", Kind::Integer),
-            maybe("failed", Kind::Text),
-        ],
-    },
 ];
 pub fn table(name: &str) -> Result<&'static Table, String> {
     TABLES
@@ -174,6 +161,8 @@ mod tests {
     use super::{table, Kind, TABLES};
     use crate::sync_store::store::migrated;
     use rusqlite::Connection;
+
+    const RETIRED: [&str; 1] = ["log"];
 
     #[test]
     fn the_list_is_what_the_migrations_make() {
@@ -209,7 +198,7 @@ mod tests {
                 row.get(0)
             })
             .expect("the tables");
-        assert_eq!(usize::try_from(count).ok(), Some(TABLES.len()));
+        assert_eq!(usize::try_from(count).ok(), Some(TABLES.len() + RETIRED.len()));
     }
     #[test]
     fn a_name_nobody_made_is_refused() {
@@ -217,6 +206,6 @@ mod tests {
         assert!(table("sqlite_master").is_err());
         assert!(table("docs; drop table docs").is_err());
         assert!(table("docs").and_then(|docs| docs.column("id; --")).is_err());
-        assert!(table("log").and_then(super::Table::keyed).is_err());
+        assert!(RETIRED.iter().all(|name| table(name).is_err()));
     }
 }

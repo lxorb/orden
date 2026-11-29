@@ -63,13 +63,6 @@ export interface WebRow {
   version: number | null
   applied: number | null
 }
-export interface LogRow {
-  at: number
-  space: string | null
-  pulled: number | null
-  pushed: number | null
-  failed: string | null
-}
 export interface Rows {
   meta: MetaRow
   spaces: SpaceRow
@@ -80,11 +73,9 @@ export interface Rows {
   held: HeldRow
   files: FileStateRow
   web: WebRow
-  log: LogRow
 }
 export type TableName = keyof Rows
-export type KeyedTable = Exclude<TableName, 'log'>
-export type SpacedTable = 'entries' | 'outbox' | 'log'
+export type SpacedTable = 'entries' | 'outbox'
 interface Keys {
   meta: 'key'
   spaces: 'space_id'
@@ -103,7 +94,7 @@ interface Column {
   required: boolean
 }
 export interface TableSpec {
-  key: string | null
+  key: string
   space: string | null
   columns: readonly Column[]
 }
@@ -187,20 +178,8 @@ export const TABLES: Readonly<Record<TableName, TableSpec>> = {
       maybe('applied', 'integer'),
     ],
   },
-  log: {
-    key: null,
-    space: 'space',
-    columns: [
-      always('at', 'integer'),
-      maybe('space', 'text'),
-      maybe('pulled', 'integer'),
-      maybe('pushed', 'integer'),
-      maybe('failed', 'text'),
-    ],
-  },
 }
-export const LOG_ROWS = 1000
-export interface Get<T extends KeyedTable = KeyedTable> {
+export interface Get<T extends TableName = TableName> {
   t: 'get'
   table: T
   key: string
@@ -210,10 +189,10 @@ export interface Scan<T extends TableName = TableName> {
   table: T
   space?: string
 }
-export type Query = { [T in KeyedTable]: Get<T> }[KeyedTable] | { [T in TableName]: Scan<T> }[TableName]
+export type Query = { [T in TableName]: Get<T> }[TableName] | { [T in TableName]: Scan<T> }[TableName]
 export type Answer<Q> = Q extends Get<infer T> ? Rows[T] | null : Q extends Scan<infer T> ? Rows[T][] : never
 export type Answers<Q extends readonly Query[]> = { -readonly [I in keyof Q]: Answer<Q[I]> }
-export const get = <T extends KeyedTable>(table: T, key: string): Get<T> => ({
+export const get = <T extends TableName>(table: T, key: string): Get<T> => ({
   t: 'get',
   table,
   key,
@@ -229,7 +208,7 @@ export interface Put<T extends TableName = TableName> {
   table: T
   row: Rows[T]
 }
-export interface Patch<T extends KeyedTable = KeyedTable> {
+export interface Patch<T extends TableName = TableName> {
   t: 'patch'
   table: T
   key: string
@@ -237,7 +216,7 @@ export interface Patch<T extends KeyedTable = KeyedTable> {
 }
 export interface Delete {
   t: 'delete'
-  table: KeyedTable
+  table: TableName
   key: string
 }
 export interface Clear {
@@ -246,19 +225,19 @@ export interface Clear {
   space: string
 }
 export type Change =
-  { [T in TableName]: Put<T> }[TableName] | { [T in KeyedTable]: Patch<T> }[KeyedTable] | Delete | Clear
+  { [T in TableName]: Put<T> }[TableName] | { [T in TableName]: Patch<T> }[TableName] | Delete | Clear
 export const put = <T extends TableName>(table: T, row: Rows[T]): Put<T> => ({
   t: 'put',
   table,
   row,
 })
-export const patch = <T extends KeyedTable>(table: T, key: string, set: Partial<Omit<Rows[T], Keys[T]>>): Patch<T> => ({
+export const patch = <T extends TableName>(table: T, key: string, set: Partial<Omit<Rows[T], Keys[T]>>): Patch<T> => ({
   t: 'patch',
   table,
   key,
   set,
 })
-export const remove = (table: KeyedTable, key: string): Delete => ({ t: 'delete', table, key })
+export const remove = (table: TableName, key: string): Delete => ({ t: 'delete', table, key })
 export const clear = (table: SpacedTable, space: string): Clear => ({ t: 'clear', table, space })
 export interface Opened {
   device: string
@@ -351,7 +330,7 @@ export function rowOf<T extends TableName>(table: T, value: unknown): Rows[T] {
   for (const column of spec.columns) row[column.name] = checked(table, column, given[column.name])
   return row as unknown as Rows[T]
 }
-export function patchOf(table: KeyedTable, set: unknown): Record<string, unknown> {
+export function patchOf(table: TableName, set: unknown): Record<string, unknown> {
   if (typeof set !== 'object' || set === null) {
     throw new StoreError(`a patch of ${table} is not an object`)
   }
@@ -377,7 +356,6 @@ export function changeOf(change: Change): Change {
       patchOf(change.table, change.set)
       return change
     case 'delete':
-      if (spec.key === null) throw new StoreError(`${change.table} rows have no key`)
       return change
     case 'clear':
       if (spec.space === null) throw new StoreError(`${change.table} rows belong to no space`)
@@ -386,9 +364,6 @@ export function changeOf(change: Change): Change {
 }
 export function queryOf(query: Query): Query {
   const spec = tableNamed(query.table)
-  if (query.t === 'get' && spec.key === null) {
-    throw new StoreError(`${query.table} rows have no key`)
-  }
   if (query.t === 'scan' && query.space !== undefined && spec.space === null) {
     throw new StoreError(`${query.table} rows belong to no space`)
   }

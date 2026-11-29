@@ -36,7 +36,7 @@ describe('the tables', () => {
       .prepare("select name from sqlite_master where type = 'table' order by name")
       .all()
       .map((row) => String(row.name))
-    expect(made).toEqual(Object.keys(TABLES).sort())
+    expect(made).toEqual([...Object.keys(TABLES), 'log'].sort())
     for (const [name, spec] of Object.entries(TABLES)) {
       const columns = db.prepare(`pragma table_info(${name})`).all() as unknown as Made[]
       expect(
@@ -103,7 +103,6 @@ describe('a change', () => {
   test('names a table the store has, and one that fits the change', () => {
     const odd = [
       { t: 'put', table: 'nothing', row: {} },
-      { t: 'delete', table: 'log', key: '1' },
       { t: 'clear', table: 'files', space: 's' },
     ] as unknown as Change[]
     for (const one of odd) expect(() => changeOf(one)).toThrow()
@@ -121,8 +120,6 @@ describe('a question and its answer', () => {
     expect(queryOf(scanSpace('entries', 's'))).toBeTruthy()
     const odd = { t: 'scan', table: 'files', space: 's' } as unknown as Query
     expect(() => queryOf(odd)).toThrow('belong to no space')
-    const keyless = { t: 'get', table: 'log', key: '1' } as unknown as Query
-    expect(() => queryOf(keyless)).toThrow('no key')
   })
   test('what a store says it opened and counted is checked too', () => {
     const opened = { device: 'd', wasClean: false, schema: 1, recovered: false }
@@ -135,6 +132,6 @@ describe('a question and its answer', () => {
   })
 })
 test('every table name is one TABLES has', () => {
-  const names: TableName[] = ['meta', 'spaces', 'entries', 'written', 'docs', 'outbox', 'held', 'files', 'web', 'log']
+  const names: TableName[] = ['meta', 'spaces', 'entries', 'written', 'docs', 'outbox', 'held', 'files', 'web']
   expect(Object.keys(TABLES)).toEqual(names)
 })

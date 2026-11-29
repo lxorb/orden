@@ -537,8 +537,8 @@ async function pullDocs(
       changes.push(...core.docChanges(doc))
       try {
         changes.push(...(await foldedThenProjected(core, space, entry, doc)))
-      } catch (error) {
-        changes.push(...notWritten(core, space, entry, doc, error))
+      } catch {
+        notWritten(core, space, entry, doc)
       }
       if (!wanted.has(one.id)) brought += 1
     }
@@ -648,11 +648,9 @@ interface Refusal {
   why: DocRefusal
   times: number
   until: number
-  said: boolean
 }
 const AGAIN = 2_000
 const LONGEST = 30 * 60_000
-const GONE_SAID = 3
 const refusals = new WeakMap<Core, Map<string, Refusal>>()
 function refusalsOf(core: Core): Map<string, Refusal> {
   let held = refusals.get(core)
@@ -666,36 +664,16 @@ export function resting(core: Core, id: string): boolean {
   const one = refusals.get(core)?.get(id)
   return one !== undefined && one.until > core.world.now()
 }
-function refusedAgain(core: Core, id: string, why: DocRefusal): boolean {
+function refusedAgain(core: Core, id: string, why: DocRefusal): void {
   const held = refusalsOf(core)
   const before = held.get(id)
-  const one: Refusal = before?.why === why ? before : { why, times: 0, until: 0, said: false }
+  const one: Refusal = before?.why === why ? before : { why, times: 0, until: 0 }
   one.times += 1
   one.until = core.world.now() + Math.min(AGAIN * 4 ** (one.times - 1), LONGEST)
   held.set(id, one)
-  if (one.said || (why === 'gone' && one.times < GONE_SAID)) return false
-  one.said = true
-  return true
-}
-const REFUSED: Record<DocRefusal, string> = {
-  role: 'you can only read this space',
-  large: 'that note is too large',
-  gone: 'no such note',
-}
-function refusalRows(core: Core, space: SpaceState, said: Set<DocRefusal>): Change[] {
-  return [...said].map((why) =>
-    put('log', {
-      at: core.world.now(),
-      space: space.id,
-      pulled: null,
-      pushed: null,
-      failed: REFUSED[why],
-    }),
-  )
 }
 async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Promise<number | null> {
   const due = [...space.entries.values()].filter((entry) => pushable(core, entry))
-  const said = new Set<DocRefusal>()
   let pushed = 0
   let at = 0
   while (at < due.length) {
@@ -719,7 +697,7 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
       if (out.update.byteLength > MOST_UPDATE_BYTES) {
         at += 1
         doc.land()
-        if (refusedAgain(core, doc.id, 'large')) said.add('large')
+        refusedAgain(core, doc.id, 'large')
         before.push(...core.docChanges(doc))
         continue
       }
@@ -739,8 +717,7 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
       before.push(...core.docChanges(doc))
     }
     if (!going.length) {
-      if (before.length || said.size) await core.commit([...before, ...refusalRows(core, space, said)])
-      said.clear()
+      if (before.length) await core.commit(before)
       continue
     }
     await core.commit([...before, core.counterRow()])
@@ -757,14 +734,12 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
       if ('refused' in one && one.refused === 'role') {
         doc.land()
         refusals.get(core)?.delete(one.id)
-        const aside = await readOnly(core, space, entry, doc)
-        if (!aside.told) said.add(one.refused)
-        changes.push(...aside.changes)
+        changes.push(...(await readOnly(core, space, entry, doc)))
         continue
       }
       if ('refused' in one) {
         doc.land()
-        if (refusedAgain(core, one.id, one.refused)) said.add(one.refused)
+        refusedAgain(core, one.id, one.refused)
         changes.push(...core.docChanges(doc))
         continue
       }
@@ -785,27 +760,18 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
       }
       changes.push(...core.docChanges(doc))
     }
-    await core.commit([...changes, ...refusalRows(core, space, said)])
-    said.clear()
+    await core.commit(changes)
     if (!alive()) return null
   }
   return pushed
 }
-async function readOnly(
-  core: Core,
-  space: SpaceState,
-  entry: EntryRow,
-  doc: Doc,
-): Promise<{ changes: Change[]; told: boolean }> {
+async function readOnly(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<Change[]> {
   const local = doc.text()
   doc.letPendingGo(core.freshClient())
   const theirs = doc.text()
   const lost = entry.local_path !== '' && local.trim() !== '' && local !== theirs
-  const aside = lost ? await setAside(core, space, entry.local_path, local, theirs) : []
-  return {
-    changes: [...aside, ...core.docChanges(doc), ...(await project(core, space, entry, doc))],
-    told: aside.length > 0,
-  }
+  if (lost) await setAside(core, space, entry.local_path, local, theirs)
+  return [...core.docChanges(doc), ...(await project(core, space, entry, doc))]
 }
 async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, epoch: number): Promise<Change[]> {
   const reply = await ask(core, space, 'pull', {

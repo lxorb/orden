@@ -1,6 +1,5 @@
 import type { Core, Holding } from './core'
-import { shownName } from '../../platform/src/api'
-import { readFine, readOnlyLine, readRefused, saidUnsynced } from './project'
+import { readFine, readRefused, saidUnsynced } from './project'
 import { againstBytes, outgoingBytes } from './records'
 import type { Outboxed, SpaceState } from './places'
 import { put, type Change, type EntryRow } from './store'
@@ -95,7 +94,7 @@ export async function sendMade(
     }
     const stored = await blobs.up(read.hash, read.bytes, space.id)
     if (!alive() || stored === null) return null
-    if (!(await taken(core, space, entry, read.hash, stored, room))) {
+    if (!taken(core, entry, read.hash, stored, room)) {
       waiting.add(op.id)
       continue
     }
@@ -150,7 +149,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       if (resting(core, entry.id, here.hash, room)) continue
       const stored = await blobs.up(here.hash, here.bytes, space.id)
       if (!alive() || stored === null) return false
-      if (!(await taken(core, space, entry, here.hash, stored, room))) {
+      if (!taken(core, entry, here.hash, stored, room)) {
         continue
       }
       const answer = await blobs.replace(space.id, entry.id, here.hash, entry.file_key ?? '')
@@ -241,7 +240,7 @@ export async function recoverLost(core: Core, space: SpaceState, alive: () => bo
       if (!here || typeof here === 'string' || here.hash !== entry.file_key) continue
       const stored = await blobs.up(here.hash, here.bytes, space.id)
       if (!alive() || stored === null) return false
-      await taken(core, space, entry, here.hash, stored, room)
+      taken(core, entry, here.hash, stored, room)
     }
   }
   return true
@@ -261,15 +260,7 @@ function resting(core: Core, id: string, hash: string, room: Room): boolean {
   core.refusedBytes.delete(id)
   return false
 }
-async function taken(
-  core: Core,
-  space: SpaceState,
-  entry: EntryRow,
-  hash: string,
-  stored: boolean | 'full',
-  room: Room,
-): Promise<boolean> {
-  const before = core.refusedBytes.get(entry.id)
+function taken(core: Core, entry: EntryRow, hash: string, stored: boolean | 'full', room: Room): boolean {
   if (stored === true) {
     core.refusedBytes.delete(entry.id)
     return true
@@ -277,12 +268,6 @@ async function taken(
   const full = stored === 'full'
   core.refusedBytes.set(entry.id, { at: core.world.now(), hash, full })
   if (full) room.full = true
-  if (before?.hash !== hash || before.full !== full) {
-    const named = shownName(entry.name)
-    const failed = full ? `no room on the account for ${named}` : `the account would not take ${named}`
-    const row = { at: core.world.now(), space: space.id, pulled: null, pushed: null, failed }
-    await core.commit([put('log', row)])
-  }
   return false
 }
 export function waitsForBytes(core: Core, space: SpaceState, one: Outboxed): boolean {
@@ -325,7 +310,7 @@ async function readOnlyHere(core: Core, space: SpaceState, entry: EntryRow): Pro
     return false
   }
   entry.local_path = ''
-  await core.commit([put('entries', { ...entry }), readOnlyLine(core, space, path)])
+  await core.commit([put('entries', { ...entry })])
   return true
 }
 function holdFile(core: Core, entry: EntryRow, mine: string, at = core.world.now()): Change[] {

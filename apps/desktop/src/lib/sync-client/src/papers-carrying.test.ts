@@ -27,18 +27,17 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
 const { ApiError } = await import('../../accounts/src/api')
 const { carryNow } = await import('./papers-carrying')
 const NOTES = () => [{ path: '/s/Lecture.pages', id: 'n1', writes: true, space: 'Work' }]
-const said = () => undefined
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
 test('a new sign-in carries at once what the old session was refused or failed at', async () => {
   world.answer = () => Promise.reject(new ApiError(401, 'signed out'))
-  await carryNow(NOTES, said)
+  await carryNow(NOTES)
   expect(world.puts).toBe(1)
   vi.setSystemTime(Date.now() + 3_001)
-  await carryNow(NOTES, said)
+  await carryNow(NOTES)
   expect(world.puts).toBe(1)
   world.account.token = 'second'
   world.answer = () => Promise.resolve({})
   vi.setSystemTime(Date.now() + 3_001)
-  await carryNow(NOTES, said)
+  await carryNow(NOTES)
   expect(world.puts).toBe(2)
 })

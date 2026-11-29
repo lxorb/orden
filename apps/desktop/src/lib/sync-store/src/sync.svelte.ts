@@ -487,7 +487,6 @@ class Sync {
         arriving.arrived()
         void workspace().arrived(path)
         void this.refresh(path, joined)
-        this.pulled += 1
       },
       save: () => this.save(),
       holdingWrites: (from, run, stalled) => workspace().holdingWrites(from, run, stalled),
@@ -503,10 +502,7 @@ class Sync {
       },
       wanted: open,
       rule: modes.conflicts,
-      clashed: (clash) => {
-        record.clash(clash)
-        this.clashed += 1
-      },
+      clashed: (clash) => record.clash(clash),
       held: record.held,
       asked: new Set(record.clashes.map((one) => one.id)),
       kept: (path) => workspace().archivedIn(mirror.root, path),
@@ -522,23 +518,10 @@ class Sync {
     if (id !== undefined) rooms.letGoUnreached(id)
     workspace().reload(path, content)
   }
-  private pulled = 0
-  private pushed = 0
-  private clashed = 0
   private notWritten(path: string) {
     if (this.toldUnwritten.has(path)) return
     this.toldUnwritten.add(path)
     void import('../../sync-client/src/api').then(({ unsynced }) => unsynced.show(path.split(/[\\/]/).pop() ?? path))
-  }
-  private noted(mirror: Mirror, began: number, failed: string | null) {
-    record.wrote({
-      at: began,
-      space: rootedAt(workspace().spaces, mirror.root)?.name ?? mirror.root,
-      pulled: this.pulled,
-      pushed: this.pushed,
-      clashed: this.clashed,
-      failed,
-    })
   }
   async run(): Promise<boolean> {
     if (this.v2) return await this.v2.passNow()
@@ -564,25 +547,17 @@ class Sync {
           const mirror = mirrors.get(root)
           if (!mirror) return
           if (rootedAt(workspace().spaces, mirror.root) === undefined) return
-          this.pulled = 0
-          this.pushed = 0
-          this.clashed = 0
-          const began = Date.now()
           const waiting = this.waiting(mirror, joined)
           if (await pull(mirror, token, joined, waiting)) {
             moved = true
             if (samePath(mirror.root, workspace().activeSpace?.root)) shown = true
           }
-          if (this.reads(mirror.spaceId)) {
-            this.noted(mirror, began, null)
-            return
-          }
+          if (this.reads(mirror.spaceId)) return
           const sending = {
             held: record.held,
             asked: new Set(record.clashes.map((one) => one.id)),
             ...(waiting.rule ? { rule: waiting.rule } : {}),
             ...(waiting.clashed ? { clashed: waiting.clashed } : {}),
-            sent: () => (this.pushed += 1),
             refused: (path: string) => this.notWritten(joinPath(mirror.root, path)),
             folded: ({ kept, gone }: Folded) => {
               void this.refresh(kept, joined)
@@ -592,24 +567,12 @@ class Sync {
           }
           if (await push(mirror, token, joined, sending)) moved = true
           mirror.dropped = false
-          this.noted(mirror, began, null)
         },
       )
       void import('../../sync-client/src/api')
         .then((one) => one.papersCarrying())
         .then(({ carryNow, mirroredPages }) =>
-          carryNow(
-            () => mirroredPages(Object.values(this.mirrors), workspace().spaces, (id) => this.reads(id)),
-            (note, failed) =>
-              record.wrote({
-                at: Date.now(),
-                space: note.space,
-                pulled: 0,
-                pushed: 0,
-                clashed: 0,
-                failed,
-              }),
-          ),
+          carryNow(() => mirroredPages(Object.values(this.mirrors), workspace().spaces, (id) => this.reads(id))),
         )
       if (shown) await workspace().loadTree()
       if (moved) await workspace().leaveTheWelcomeNote()
@@ -620,15 +583,6 @@ class Sync {
       this.status = Object.keys(this.mirrors).length ? 'idle' : 'off'
     } catch (error) {
       this.save()
-      const said = error instanceof Error ? error.message : String(error)
-      record.wrote({
-        at: Date.now(),
-        space: '',
-        pulled: this.pulled,
-        pushed: this.pushed,
-        clashed: this.clashed,
-        failed: said,
-      })
       if (mine !== this.generation) return moved
       if (account.signedOutBy(error)) {
         this.status = 'offline'

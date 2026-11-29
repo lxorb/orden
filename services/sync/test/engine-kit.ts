@@ -11,7 +11,7 @@ export interface Core {
 }
 export interface Device {
   root: string
-  store: { rows(table: 'log'): { failed: string | null }[]; open(): unknown }
+  store: { open(): unknown }
   disk: {
     bytes: Map<string, Uint8Array>
     files: Map<string, string>

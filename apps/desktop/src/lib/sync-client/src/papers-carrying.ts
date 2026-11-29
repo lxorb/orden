@@ -28,7 +28,7 @@ function carriedFor(whose: string): Map<string, string> {
   }
   return record.carried
 }
-function how(token: string, whose: string, said: Carrying['said'] = () => undefined): Carrying {
+function how(token: string, whose: string): Carrying {
   const carried = carriedFor(whose)
   return {
     exists: onDisk,
@@ -53,7 +53,6 @@ function how(token: string, whose: string, said: Carrying['said'] = () => undefi
     down: (id) => api.notePaper(token, id),
     carried,
     kept: () => void keepJson(KEY + whose, Object.fromEntries(carried)),
-    said,
   }
 }
 async function onDisk(path: string): Promise<boolean> {
@@ -84,14 +83,14 @@ export function mirroredPages(
   }
   return out
 }
-export function carryNow(notes: () => Carried[], said: Carrying['said']): Promise<void> {
+export function carryNow(notes: () => Carried[]): Promise<void> {
   const token = account.token
   const whose = account.user?.id
   if (!token || !whose || carrying || Date.now() - lastAt < EVERY) return Promise.resolve()
   lastAt = Date.now()
   if (token !== lastToken) forgetLacking()
   lastToken = token
-  carrying = carryPapers(notes(), how(token, whose, said)).finally(() => (carrying = null))
+  carrying = carryPapers(notes(), how(token, whose)).finally(() => (carrying = null))
   return carrying
 }
 export async function paperFromAccount(id: string, note: string | null): Promise<Uint8Array | null> {

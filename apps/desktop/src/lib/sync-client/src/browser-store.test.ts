@@ -16,7 +16,6 @@ import {
   type EntryRow,
   type FileStateRow,
   type HeldRow,
-  type LogRow,
   type MetaRow,
   type OutboxRow,
   type SpaceRow,
@@ -151,18 +150,6 @@ describe('the browser sync store', () => {
     expect((await store.read([get('written', 'n')]))[0]?.text).toBe(text)
     await store.close()
   })
-  test('keeps the newest thousand rows of the log', async () => {
-    const store = await openWeb(account())
-    const rows = Array.from({ length: 1200 }, (_, at) =>
-      put('log', { at, space: 's', pulled: 1, pushed: null, failed: null }),
-    )
-    await store.write(rows)
-    const [kept] = await store.read([scanSpace('log', 's')])
-    expect(kept).toHaveLength(1000)
-    expect(kept[0]?.at).toBe(200)
-    expect(kept.at(-1)?.at).toBe(1199)
-    await store.close()
-  })
   test('is gone after signing out', async () => {
     const name = account()
     const store: SyncStore = await openWeb(name)
@@ -196,7 +183,6 @@ test('is what the engine opens in a browser, and every table takes its row', asy
   const held: HeldRow = { id: 'n', remote: bytes, remote_sv: bytes, device: 'Laptop', at: 3 }
   const blob: FileStateRow = { hash: 'h', state: 'wanted' }
   const web: WebRow = { key: 'k', fence: 1, version: 2, applied: null }
-  const log: LogRow = { at: 4, space: 's', pulled: 1, pushed: 0, failed: null }
   const counts = await store.write([
     put('meta', meta),
     put('spaces', space),
@@ -206,9 +192,8 @@ test('is what the engine opens in a browser, and every table takes its row', asy
     put('held', held),
     put('files', blob),
     put('web', web),
-    put('log', log),
   ])
-  expect(counts).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1])
+  expect(counts).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
   expect(
     await store.read([
       get('meta', 'note'),
@@ -219,9 +204,8 @@ test('is what the engine opens in a browser, and every table takes its row', asy
       get('held', 'n'),
       get('files', 'h'),
       get('web', 'k'),
-      scan('log'),
     ]),
-  ).toEqual([meta, space, written, doc, op, held, blob, web, [log]])
+  ).toEqual([meta, space, written, doc, op, held, blob, web])
   await store.close()
   await forgetSyncStore(name)
   const fresh = await openSyncStore(name)

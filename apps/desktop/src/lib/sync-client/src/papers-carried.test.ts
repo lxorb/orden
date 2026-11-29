@@ -30,7 +30,6 @@ function world(files: Record<string, string | Uint8Array>, account: Record<strin
   const asked: string[] = []
   const kept = vi.fn()
   const stamps = new Map<string, string>()
-  const said: string[] = []
   const how: Carrying = {
     exists: (path) => Promise.resolve(disk.has(path)),
     stamp: (path) => Promise.resolve(stamps.get(path) ?? null),
@@ -58,9 +57,8 @@ function world(files: Record<string, string | Uint8Array>, account: Record<strin
     },
     carried: new Map(),
     kept,
-    said: (note, failed) => said.push(`${note.space}: ${failed}`),
   }
-  return { disk, sent, asked, how, kept, stamps, said }
+  return { disk, sent, asked, how, kept, stamps }
 }
 beforeEach(() => forgetLacking())
 describe('carrying a page note’s paper', () => {
@@ -164,23 +162,21 @@ describe('a paper the account will not take', () => {
   }
   beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
   afterEach(() => void vi.useRealTimers())
-  test.each([413, 415, 400])('is not read or sent again after a %i, and is said once', async (status) => {
-    const { how, count, said } = refusing(() => Promise.reject(new ApiError(status, 'no')))
+  test.each([413, 415, 400])('is not read or sent again after a %i', async (status) => {
+    const { how, count } = refusing(() => Promise.reject(new ApiError(status, 'no')))
     await passes(5, how)
     vi.setSystemTime(Date.now() + 24 * 60 * 60_000)
     await passes(5, how)
     expect(count).toEqual({ reads: 1, ups: 1 })
-    expect(said).toEqual(['Work: the account would not take Lecture.pages.pdf'])
     expect(how.carried.has('n1')).toBe(false)
   })
-  test('goes again once the file changes, and is said again if refused again', async () => {
+  test('goes again once the file changes', async () => {
     let answer: () => Promise<void> = () => Promise.reject(new ApiError(413, 'too big'))
-    const { how, count, stamps, said } = refusing(() => answer())
+    const { how, count, stamps } = refusing(() => answer())
     await passes(3, how)
     stamps.set('/s/Lecture.pages.pdf', 'second')
     await passes(3, how)
     expect(count.ups).toBe(2)
-    expect(said).toHaveLength(2)
     answer = () => Promise.resolve()
     stamps.set('/s/Lecture.pages.pdf', 'third')
     await passes(3, how)
@@ -194,7 +190,7 @@ describe('a paper the account will not take', () => {
     ['a 403', () => new ApiError(403, 'read only for now')],
   ])('waits longer each time after %s, then goes', async (_, error) => {
     let answer: () => Promise<void> = () => Promise.reject(error())
-    const { how, count, said } = refusing(() => answer())
+    const { how, count } = refusing(() => answer())
     await passes(3, how)
     expect(count.ups).toBe(1)
     vi.setSystemTime(Date.now() + paperRetryDelay(1))
@@ -208,16 +204,14 @@ describe('a paper the account will not take', () => {
     await passes(3, how)
     expect(count.ups).toBe(3)
     expect(how.carried.has('n1')).toBe(true)
-    expect(said).toEqual([])
   })
-  test('a full account is said once and tried again, since room can be made', async () => {
+  test('a full account is tried again, since room can be made', async () => {
     let answer: () => Promise<void> = () => Promise.reject(new ApiError(507, 'out of space'))
-    const { how, count, said } = refusing(() => answer())
+    const { how, count } = refusing(() => answer())
     await passes(3, how)
     vi.setSystemTime(Date.now() + paperRetryDelay(1))
     await passes(3, how)
     expect(count.ups).toBe(2)
-    expect(said).toEqual(['Work: no room on the account for Lecture.pages.pdf'])
     vi.setSystemTime(Date.now() + paperRetryDelay(2))
     answer = () => Promise.resolve()
     await passes(1, how)
@@ -241,23 +235,21 @@ describe('a paper the account will not take', () => {
     )
     expect(sent.map((one) => one.id)).toEqual(['b'])
   })
-  test('with nothing to say whether the file changed is tried again later, said once', async () => {
-    const { how, count, stamps, said } = refusing(() => Promise.reject(new ApiError(413, 'no')))
+  test('with nothing to say whether the file changed is tried again later', async () => {
+    const { how, count, stamps } = refusing(() => Promise.reject(new ApiError(413, 'no')))
     stamps.clear()
     await passes(3, how)
     expect(count.ups).toBe(1)
     vi.setSystemTime(Date.now() + paperRetryDelay(1))
     await passes(3, how)
     expect(count.ups).toBe(2)
-    expect(said).toEqual(['Work: the account would not take Lecture.pages.pdf'])
   })
   test('is only what the blob store says: a 400 naming the note clears by itself', async () => {
-    const { how, count, said } = refusing(() => Promise.resolve())
+    const { how, count } = refusing(() => Promise.resolve())
     let hold: () => Promise<void> = () => Promise.reject(new ApiError(400, 'not pages yet'))
     how.hold = () => hold()
     await passes(3, how)
     expect(count.ups).toBe(1)
-    expect(said).toEqual([])
     vi.setSystemTime(Date.now() + paperRetryDelay(1))
     hold = () => Promise.resolve()
     await passes(1, how)

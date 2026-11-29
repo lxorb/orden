@@ -22,7 +22,7 @@ import { Engine, relative } from './engine'
 import { Refused } from './transport'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
-import { put, scan, StoreError, type Change } from './store'
+import { put, StoreError, type Change } from './store'
 import { GONE_KEPT, numbersRow, wantedRow } from './records'
 import type { World } from './world'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
@@ -745,21 +745,18 @@ describe('a push the account refuses', () => {
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'kept '), HERE)
     await one.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
     const pushes = () => one.routes.filter((route) => route === 'push').length
-    const logged = async () => (await one.engine.core.store.read([scan('log')]))[0].flatMap((row) => row.failed ?? [])
     return {
       one,
       said,
       pushes,
-      logged,
       later: (ms: number) => (clock += ms),
     }
   }
-  test('waits longer each time instead of asking every pass, and says so once', async () => {
-    const { one, pushes, logged, later } = await refusing('large')
+  test('waits longer each time instead of asking every pass', async () => {
+    const { one, pushes, later } = await refusing('large')
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(1)
     expect(one.engine.waiting(SPACE)).toBe(false)
-    expect(await logged()).toEqual(['that note is too large'])
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(1)
     later(2_001)
@@ -771,7 +768,6 @@ describe('a push the account refuses', () => {
     later(6_000)
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(3)
-    expect(await logged()).toHaveLength(1)
     expect((await one.engine.core.doc(PLAN))?.text().startsWith('kept ')).toBe(true)
   })
   test('in a space this device may only read puts the edit in Recently deleted, and takes the owner’s words again (#2249)', async () => {
@@ -798,14 +794,13 @@ describe('a push the account refuses', () => {
     expect(reader.disk.files.get(file)).toBe(await textOn(account, PLAN))
     expect(reader.disk.files.get(file)?.startsWith('From the owner. ')).toBe(true)
   })
-  test('lowered to reading while offline with an edit, puts the edit in Recently deleted, says where, and keeps the owner’s words (#2249)', async () => {
-    const { one, pushes, logged } = await refusing('role')
+  test('lowered to reading while offline with an edit, puts the edit in Recently deleted and keeps the owner’s words (#2249)', async () => {
+    const { one, pushes } = await refusing('role')
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(1)
     expect(one.disk.trashed.map((one) => one.path)).toEqual([`${ROOT}/Plan.md`])
     expect(one.disk.trashed[0]?.text.startsWith('kept ')).toBe(true)
     expect(one.disk.files.get(`${ROOT}/Plan.md`)).toBe(await textOn(one.account, PLAN))
-    expect(await logged()).toEqual(['you can only read this space, so your change to Plan went to Recently deleted'])
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(1)
     expect(one.engine.waiting(SPACE)).toBe(false)
@@ -820,27 +815,6 @@ describe('a push the account refuses', () => {
     expect(await textOn(one.account, PLAN)).toContain('kept We ship')
     expect(one.engine.waiting(SPACE)).toBe(false)
   })
-  test('says `gone` only once it has come back three times', async () => {
-    const { one, logged, later } = await refusing('gone')
-    for (const wait of [0, 2_001, 8_001]) {
-      later(wait)
-      expect(await logged()).toEqual([])
-      await one.engine.pass(SPACE)
-    }
-    expect(await logged()).toEqual(['no such note'])
-  })
-})
-test('a line said from beside the passes reaches the log and whoever has it open', async () => {
-  const one = await device()
-  const heard: (string | null)[] = []
-  one.engine.on('pass', (row) => heard.push(row.failed))
-  await one.engine.said(SPACE, 'the account would not take Lecture.pages.pdf')
-  const [rows] = await one.engine.core.store.read([scan('log')])
-  expect(rows.at(-1)).toMatchObject({
-    space: SPACE,
-    failed: 'the account would not take Lecture.pages.pdf',
-  })
-  expect(heard).toEqual(['the account would not take Lecture.pages.pdf'])
 })
 describe('an outbox folded while offline', () => {
   test('a note iCloud took off this Mac is no delete, by the watcher or a scan', async () => {
@@ -1833,12 +1807,10 @@ describe('notes pushed together that are larger than one request may carry', () 
       expect((await textOn(account, note.id)).length).toBeGreaterThan(note.id === 's1' ? 10 : big)
     }
   })
-  test('one too large to send is left here and said, and the rest still arrive', async () => {
-    const { account, one } = await grown({ b1: 9 * 1024 * 1024 })
+  test('one too large to send is left here, and the rest still arrive', async () => {
+    const { account } = await grown({ b1: 9 * 1024 * 1024 })
     expect(await textOn(account, 'b1')).toBe('# Big 1\n')
     for (const id of ['b2', 'b3', 's1']) expect((await textOn(account, id)).length).toBeGreaterThan(10)
-    const [log] = await one.engine.core.store.read([scan('log')])
-    expect(log.some((row) => row.failed === 'that note is too large')).toBe(true)
   })
 })
 describe('a note another device renames', () => {

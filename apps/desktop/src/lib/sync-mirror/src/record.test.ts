@@ -53,24 +53,9 @@ beforeEach(() => {
   record.restore()
 })
 function held(clashes: Clash[]) {
-  localStorage.setItem(KEY, JSON.stringify({ passes: [], clashes }))
+  localStorage.setItem(KEY, JSON.stringify({ clashes }))
   record.restore()
 }
-describe('the log', () => {
-  test('keeps a pass that moved something and skips one that moved nothing', () => {
-    record.wrote({ at: 1, space: 'Work', pulled: 0, pushed: 0, clashed: 0, failed: null })
-    expect(record.passes).toHaveLength(0)
-    record.wrote({ at: 2, space: 'Work', pulled: 3, pushed: 0, clashed: 0, failed: null })
-    expect(record.passes).toHaveLength(1)
-  })
-  test('and clearing it leaves what is still waiting to be answered', () => {
-    record.clash(aClash('Plan.md'))
-    record.wrote({ at: 2, space: 'Work', pulled: 3, pushed: 0, clashed: 0, failed: null })
-    record.clear()
-    expect(record.passes).toHaveLength(0)
-    expect(record.clashes).toHaveLength(1)
-  })
-})
 describe('a path read back out of storage', () => {
   test('is settled when a space holds it', async () => {
     held([aClash('/Work/Plan.md')])
@@ -181,7 +166,6 @@ describe('signing out', () => {
     expect(stored()).toContain('what the other device wrote')
     record.forgetEverything()
     expect(record.clashes).toHaveLength(0)
-    expect(record.passes).toHaveLength(0)
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 })

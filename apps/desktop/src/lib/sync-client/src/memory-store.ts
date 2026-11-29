@@ -1,7 +1,6 @@
 import {
   answerOf,
   changeOf,
-  LOG_ROWS,
   patchOf,
   queryOf,
   rowOf,
@@ -26,14 +25,11 @@ function copied(row: Row): Row {
 }
 interface Tables {
   keyed: Map<TableName, Map<string, Row>>
-  log: Row[]
 }
 function emptyTables(): Tables {
   const keyed = new Map<TableName, Map<string, Row>>()
-  for (const name of Object.keys(TABLES) as TableName[]) {
-    if (TABLES[name].key !== null) keyed.set(name, new Map())
-  }
-  return { keyed, log: [] }
+  for (const name of Object.keys(TABLES) as TableName[]) keyed.set(name, new Map())
+  return { keyed }
 }
 export class MemoryStore {
   private tables = emptyTables()
@@ -78,7 +74,7 @@ export class MemoryStore {
   }
   private rowsOf(table: TableName): Map<string, Row> {
     const rows = this.tables.keyed.get(table)
-    if (!rows) throw new StoreError(`${table} rows have no key`)
+    if (!rows) throw new StoreError(`the sync store has no table ${table}`)
     return rows
   }
   private read<const Q extends readonly Query[]>(queries: Q): Answers<Q> {
@@ -93,8 +89,7 @@ export class MemoryStore {
   }
   private scanned(table: TableName, space: string | undefined): Row[] {
     const spec = TABLES[table]
-    const all =
-      spec.key === null ? this.tables.log : [...this.rowsOf(table).values()].sort((a, b) => order(table, a, b))
+    const all = [...this.rowsOf(table).values()].sort((a, b) => order(table, a, b))
     if (space === undefined || spec.space === null) return all
     const column = spec.space
     return all.filter((row) => row[column] === space)
@@ -114,7 +109,7 @@ function order(table: TableName, a: Row, b: Row): number {
     const age = Number(a.made_at) - Number(b.made_at)
     if (age !== 0) return age
   }
-  const key = TABLES[table].key ?? ''
+  const key = TABLES[table].key
   return String(a[key]) < String(b[key]) ? -1 : String(a[key]) > String(b[key]) ? 1 : 0
 }
 function applied(tables: Tables, change: Change): number {
@@ -122,11 +117,6 @@ function applied(tables: Tables, change: Change): number {
   switch (change.t) {
     case 'put': {
       const row = rowOf(change.table, change.row) as unknown as Row
-      if (spec.key === null) {
-        tables.log.push(copied(row))
-        if (tables.log.length > LOG_ROWS) tables.log.splice(0, tables.log.length - LOG_ROWS)
-        return 1
-      }
       tables.keyed.get(change.table)?.set(String(row[spec.key]), copied(row))
       return 1
     }
@@ -142,11 +132,6 @@ function applied(tables: Tables, change: Change): number {
     case 'clear': {
       const column = spec.space
       if (column === null) return 0
-      if (spec.key === null) {
-        const before = tables.log.length
-        tables.log = tables.log.filter((row) => row[column] !== change.space)
-        return before - tables.log.length
-      }
       const rows = tables.keyed.get(change.table)
       let count = 0
       for (const [key, row] of rows ?? []) {

@@ -5,23 +5,8 @@ import type { FileOp } from '../../file-ops/src/api'
 import type { Answer, Clash } from './conflicts'
 
 const STORAGE_KEY = 'orden:sync-log'
-const KEPT = 60
-interface Pass {
-  at: number
-  space: string
-  pulled: number
-  pushed: number
-  clashed: number
-  failed: string | null
-}
 interface Saved {
-  passes?: unknown
   clashes?: unknown
-}
-function isPass(value: unknown): value is Pass {
-  if (!value || typeof value !== 'object') return false
-  const one = value as Partial<Pass>
-  return typeof one.at === 'number' && typeof one.space === 'string'
 }
 function isClash(value: unknown): value is Clash {
   if (!value || typeof value !== 'object') return false
@@ -29,19 +14,12 @@ function isClash(value: unknown): value is Clash {
   return typeof one.path === 'string' && typeof one.id === 'string' && typeof one.at === 'number'
 }
 class Record {
-  passes = $state<Pass[]>([])
   clashes = $state<Clash[]>([])
   readonly waiting = $derived(this.clashes.length)
   restore() {
     const held: unknown = stored(STORAGE_KEY)
     const saved: Saved = isRecord(held) ? held : {}
-    this.passes = Array.isArray(saved.passes) ? saved.passes.filter(isPass).slice(0, KEPT) : []
     this.clashes = Array.isArray(saved.clashes) ? saved.clashes.filter(isClash) : []
-  }
-  wrote(pass: Pass) {
-    if (!pass.pulled && !pass.pushed && !pass.clashed && !pass.failed) return
-    this.passes = [pass, ...this.passes].slice(0, KEPT)
-    this.persist()
   }
   clash(clash: Clash) {
     const same = (one: Clash) => one.id === clash.id || one.path === clash.path
@@ -133,17 +111,12 @@ class Record {
     this.clashes = this.clashes.filter((one) => one.path !== path)
     this.persist()
   }
-  clear() {
-    this.passes = []
-    this.persist()
-  }
   forgetEverything() {
-    this.passes = []
     this.clashes = []
     forget(STORAGE_KEY)
   }
   private persist() {
-    keepJson(STORAGE_KEY, { passes: this.passes, clashes: this.clashes })
+    keepJson(STORAGE_KEY, { clashes: this.clashes })
   }
 }
 export const record = new Record()

@@ -34,7 +34,7 @@ import { pass, type Passed, pullNow, resting, settleDisk } from './pass'
 import { project, wrote } from './project'
 import { keepLosers, rejoin } from './rejoin'
 import { againstBytes } from './records'
-import { put, type Change, type EntryRow, type LogRow, type SyncStore } from './store'
+import { type Change, type EntryRow, type SyncStore } from './store'
 import type { World } from './world'
 
 type Listeners = { [T in keyof EngineEvents]: Set<(event: EngineEvents[T]) => void> }
@@ -59,7 +59,6 @@ export class Engine implements AskedEngine {
   readonly held: HeldList
   private readonly listeners: Listeners = {
     resurrected: new Set(),
-    pass: new Set(),
     unsynced: new Set(),
     file: new Set(),
     placed: new Set(),
@@ -111,38 +110,14 @@ export class Engine implements AskedEngine {
     const listening: Set<(event: EngineEvents[T]) => void> = this.listeners[type]
     for (const listener of [...listening]) listener(event)
   }
-  async said(spaceId: string, failed: string): Promise<void> {
-    const at = this.core.world.now()
-    const row: LogRow = { at, space: spaceId, pulled: null, pushed: null, failed }
-    await this.core.commit([put('log', row)]).catch(() => undefined)
-    this.emit('pass', row)
-  }
   async pass(spaceId: string): Promise<Passed | null> {
     const space = this.core.spaces.get(spaceId)
     if (!space) return null
-    const began = this.core.world.now()
-    let passed: Passed | null = null
-    let failed: string | null = null
     try {
-      passed = await this.core.use(() => (isLocal(space.id) ? localPass(this.core, space) : pass(this.core, space)))
-    } catch (error) {
-      failed = error instanceof Error ? error.message : String(error)
-      throw error
+      return await this.core.use(() => (isLocal(space.id) ? localPass(this.core, space) : pass(this.core, space)))
     } finally {
-      if (failed !== null || (passed && (passed.pulled || passed.pushed))) {
-        const row: LogRow = {
-          at: began,
-          space: space.id,
-          pulled: passed?.pulled ?? 0,
-          pushed: passed?.pushed ?? 0,
-          failed,
-        }
-        await this.core.commit([put('log', row)]).catch(() => undefined)
-        this.emit('pass', row)
-      }
       if (this.core.held.size || this.held.notes.length) await this.held.refresh()
     }
-    return passed
   }
   waiting(spaceId: string): boolean {
     const space = this.core.spaces.get(spaceId)

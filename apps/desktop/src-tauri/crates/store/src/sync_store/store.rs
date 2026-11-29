@@ -15,7 +15,6 @@ use orden_base::paths::{cannot, made};
 
 const MIGRATIONS: [&str; 1] = [include_str!("1.sql")];
 const PATIENCE: Duration = Duration::from_secs(5);
-const LOG_ROWS: i64 = 1000;
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Opened {
@@ -161,14 +160,9 @@ impl Store {
     pub fn write(&mut self, changes: &[Change], parts: &[&[u8]]) -> Result<Vec<usize>, Failed> {
         let batch = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut counts = Vec::with_capacity(changes.len());
-        let mut logged = false;
         for change in changes {
             counts.push(match change {
-                Change::Put { table: name, row } => {
-                    let table = table(name)?;
-                    logged |= table.key.is_none();
-                    put(&batch, table, row, parts)?
-                }
+                Change::Put { table: name, row } => put(&batch, table(name)?, row, parts)?,
                 Change::Patch { table: name, key, set } => {
                     patch(&batch, table(name)?, key, set, parts)?
                 }
@@ -186,13 +180,6 @@ impl Store {
                     run(&batch, &sql, vec![Sql::Text(space.clone())])?
                 }
             });
-        }
-        if logged {
-            run(
-                &batch,
-                "delete from log where rowid <= (select max(rowid) from log) - ?1",
-                vec![Sql::Integer(LOG_ROWS)],
-            )?;
         }
         batch.commit()?;
         Ok(counts)
@@ -657,20 +644,6 @@ mod tests {
             .expect("written");
         let (answer, _) = read(&mut store, json!([{ "t": "get", "table": "written", "key": "n" }]));
         assert_eq!(answer[0]["text"], text);
-    }
-    #[test]
-    fn the_log_keeps_its_newest_thousand_rows() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let mut store = opened(&dir.path().join("a.db"));
-        let rows: Vec<Json> = (0..1200)
-            .map(|at| json!({ "t": "put", "table": "log", "row": { "at": at, "space": "s", "pulled": 1 } }))
-            .collect();
-        store.write(&changes(Json::Array(rows)), &[]).expect("logged");
-        let (answer, _) = read(&mut store, json!([{ "t": "scan", "table": "log", "space": "s" }]));
-        let kept = answer[0].as_array().expect("rows");
-        assert_eq!(kept.len(), 1000);
-        assert_eq!(kept[0]["at"], 200, "the oldest went first");
-        assert_eq!(kept[999]["at"], 1199);
     }
     const CHILD: &str = "sync_store::store::tests::a_child_writes_and_waits_to_be_killed";
     const CHILD_STORE: &str = "ORDEN_SYNC_STORE_CHILD";

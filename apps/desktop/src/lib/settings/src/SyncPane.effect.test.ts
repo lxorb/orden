@@ -34,7 +34,6 @@ vi.mock('../../foreign/src/api', () => ({
 vi.mock('../../sync-mirror/src/api', async (original) => ({
   ...(await original<typeof import('../../sync-mirror/src/api')>()),
   record: {
-    passes: [],
     get clashes() {
       return world.clashes
     },

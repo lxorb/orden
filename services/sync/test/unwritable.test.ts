@@ -71,7 +71,6 @@ test('a note the disk refuses leaves its batch landed, and is written once it ca
   const landed = placed(desk.engine.core).filter((one) => one.local_path)
   expect(landed.map((one) => one.name)).not.toContain('blocked.md')
   expect(landed).toHaveLength(30)
-  expect(desk.store.rows('log').some((row) => row.failed?.startsWith('blocked not written'))).toBe(true)
   refuses = false
   await desk.engine.pass(at.space)
   expect(desk.disk.files.get(`${desk.root}/blocked.md`)).toBe('pros and cons\n')

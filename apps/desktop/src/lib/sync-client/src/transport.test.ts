@@ -28,15 +28,13 @@ describe('the engine over the network', () => {
       full: false,
     })
     expect(device.engine.waiting(SPACE)).toBe(true)
-    expect(device.store.rows('log')).toEqual([])
     expect(device.disk.files.get(`${device.root}/Plan.md`)).toBe('We ship on Monday.\n')
   })
-  test('a refusal is said and written in the log, never read as offline', async () => {
+  test('a refusal is never read as offline', async () => {
     const device = await made(() => Promise.resolve(Response.json({ error: 'session ended' }, { status: 401 })))
     const passing = device.engine.pass(SPACE)
     await expect(passing).rejects.toBeInstanceOf(Refused)
     await expect(passing).rejects.toMatchObject({ status: 401, message: 'session ended' })
-    expect(device.store.rows('log')).toEqual([expect.objectContaining({ space: SPACE, failed: 'session ended' })])
   })
   test('a request names the session and the device and carries the framed body', async () => {
     const asked: Request[] = []

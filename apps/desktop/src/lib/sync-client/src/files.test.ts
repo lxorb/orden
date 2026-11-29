@@ -156,25 +156,21 @@ describe('a file changed here in a space this account can only read', () => {
   }
   const text = async (disk: MemoryDisk, path: string) =>
     new TextDecoder().decode((await disk.readBytes(path)) ?? new Uint8Array())
-  const said = (committed: Change[]) =>
-    committed.flatMap((one) => (one.t === 'put' && one.table === 'log' ? [one.row.failed ?? ''] : []))
-  test('sends nothing, goes to the trash, says so, and the account’s file comes back', async () => {
-    const { disk, space, core, downs, sent, committed, trashed } = changed('read')
+  test('sends nothing, goes to the trash, and the account’s file comes back', async () => {
+    const { disk, space, core, downs, sent, trashed } = changed('read')
     expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
     expect(sent).toEqual([])
     expect(trashed).toEqual([`${ROOT}/App.application`])
     expect(await text(disk, `${ROOT}/App.application`)).toBe('from the account')
     expect(downs).toEqual(['a'])
-    expect(said(committed)).toEqual(['you can only read this space, so your change to App went to Recently deleted'])
   })
-  test('and when the account refuses it before this device knew, it is said all the same', async () => {
-    const { disk, space, core, sent, answers, committed, trashed } = changed('write')
+  test('and when the account refuses it before this device knew, all the same', async () => {
+    const { disk, space, core, sent, answers, trashed } = changed('write')
     answers.replaced = { refused: 'role' }
     expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
     expect(sent).toEqual(['up hash:edited here', 'replace a hash:edited here'])
     expect(trashed).toEqual([`${ROOT}/App.application`])
     expect(await text(disk, `${ROOT}/App.application`)).toBe('from the account')
-    expect(said(committed)).toHaveLength(1)
   })
 })
 describe('a file changed here whose bytes the account says it lacks', () => {
