@@ -27,7 +27,7 @@
   import Icon from './Icon.svelte'
 
   const { paneId, path, kind, onclose }: { paneId: string; path: string; kind: string; onclose: () => void } = $props()
-  const VIEW_IDS = ['reading', 'source', 'focus', 'typewriter', 'view.fold', 'view.fold-all', 'view.unfold-all']
+  const VIEW_IDS = ['reading', 'source', 'view.fold', 'view.fold-all', 'view.unfold-all']
   const PROTECT_ICONS: Record<string, IconNode> = {
     protect: Shield,
     lock: KeyRound,

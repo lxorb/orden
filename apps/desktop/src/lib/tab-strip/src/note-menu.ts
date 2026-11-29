@@ -4,7 +4,7 @@ import { views } from '../../panes/src/api'
 
 const GROUPS: readonly (readonly string[])[] = [
   ['reading'],
-  ['source', 'focus', 'typewriter'],
+  ['source'],
   ['view.fold', 'view.fold-all', 'view.fold-more', 'view.fold-less', 'view.unfold-all'],
 ]
 export async function noteMenu(paneId: string): Promise<MenuEntry[]> {

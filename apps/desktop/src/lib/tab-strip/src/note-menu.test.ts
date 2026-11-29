@@ -17,7 +17,7 @@ describe("a note's dots", () => {
     expect(labels(await noteMenu(workspace.panes.focusedId))).toEqual([
       ...['Version history', 'Export', '-'],
       ...['Reading', '-'],
-      ...['Source mode', 'Focus mode', 'Typewriter mode', '-'],
+      ...['Source mode', '-'],
       ...['Fold', 'Fold everything', 'Fold more', 'Fold less', 'Unfold everything'],
     ])
   })

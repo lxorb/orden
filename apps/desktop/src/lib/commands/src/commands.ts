@@ -684,8 +684,6 @@ export function appCommands(view?: EditorView): Command[] {
       disabled: workspace.active?.kind !== 'note',
     }),
     keyed('source', modes.sourceIn(view) ? 'Leave source mode' : 'Source mode', 'app.source', {}, view),
-    keyed('focus', modes.focus ? 'Leave focus mode' : 'Focus mode', 'app.focus', {}, view),
-    keyed('typewriter', modes.typewriter ? 'Leave typewriter mode' : 'Typewriter mode', 'app.typewriter', {}, view),
     ...(viewport.touch
       ? []
       : [

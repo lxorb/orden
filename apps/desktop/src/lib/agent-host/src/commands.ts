@@ -30,8 +30,6 @@ const ASKS: Record<string, Category> = {
   'custom-css': 'settings',
   snippets: 'settings',
   source: 'settings',
-  focus: 'settings',
-  typewriter: 'settings',
   punctuation: 'settings',
   numbers: 'settings',
   'line-numbers': 'settings',

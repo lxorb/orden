@@ -673,11 +673,11 @@ describe('what a reader is shown', () => {
     expect(shortcuts.hint('app.new')).toBe('Ctrl+Alt+S')
   })
   test('reaches the menus and the palette', async () => {
-    shortcuts.set('app.focus', 'Mod-Alt-9')
+    shortcuts.set('app.source', 'Mod-Alt-9')
     const { appCommands } = await import('../../commands/src/api')
     const appMenu = await (await import('../../native-menu/src/api')).appMenuRows()
     const { isSubmenu } = await import('../../ui-kit/src/api')
-    const command = appCommands().find((one) => one.id === 'focus')
+    const command = appCommands().find((one) => one.id === 'source')
     expect(command?.hint).toBe('Ctrl+Alt+9')
     const view = appMenu({ onpalette: () => undefined, onhistory: () => undefined }).find(
       (group) => group.id === 'view',
@@ -939,8 +939,6 @@ describe('on a Mac', () => {
   const MAC: [id: string, mac: string | null, elsewhere: string][] = [
     ['app.fullscreen', 'Mod-Ctrl-f', 'F11'],
     ['app.fill-tab', 'Mod-Ctrl-Shift-f', 'Shift-F11'],
-    ['app.focus', 'Mod-Ctrl-o', 'F8'],
-    ['app.typewriter', 'Mod-Ctrl-t', 'F9'],
     ['app.next-note.alt', 'Mod-Shift-]', 'Mod-PageDown'],
     ['app.previous-note.alt', 'Mod-Shift-[', 'Mod-PageUp'],
     ['app.note-1', 'Mod-1', 'Mod-Alt-1'],
@@ -1021,7 +1019,7 @@ describe('on a Mac', () => {
     expect(shortcuts.hint('format.code')).toBe('⌃`')
     expect(shortcuts.hint('app.next-note.alt')).toBe('⇧⌘]')
     expect(shortcuts.hint('paragraph.bullet-list')).toBeUndefined()
-    expect(appCommands().find((one) => one.id === 'focus')?.hint).toBe('⌃⌘O')
+    expect(appCommands().find((one) => one.id === 'fullscreen')?.hint).toBe('⌃⌘F')
   })
 })
 describe('off a Mac', () => {
@@ -1032,7 +1030,7 @@ describe('off a Mac', () => {
     expect(shortcuts.hint('app.note-1')).toBe('Ctrl+Alt+1')
     expect(shortcuts.hint('tree.delete')).toBe('Del')
     expect(shortcuts.pressed('tree.delete.alt', press('Backspace'))).toBe(true)
-    expect(appCommands().find((one) => one.id === 'focus')?.hint).toBe('F8')
+    expect(appCommands().find((one) => one.id === 'fullscreen')?.hint).toBe('F11')
   })
 })
 describe('the palette scope key', () => {

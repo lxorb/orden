@@ -122,7 +122,7 @@ describe('choosing the rest', () => {
     let on = false
     const press = () => (on = !on)
     const { asked, hands: with_ } = hands()
-    expect(choose({ kind: 'setting', setting: setting('Focus mode', 'Editor', { press }) }, key(), with_)).toBe('stay')
+    expect(choose({ kind: 'setting', setting: setting('Vim keys', 'Editor', { press }) }, key(), with_)).toBe('stay')
     expect(on).toBe(true)
     expect(asked).toEqual([])
   })
