@@ -18,7 +18,7 @@
 </script>
 
 {#if open}
-  <div class="shade" aria-hidden="true" transition:fade={{ duration: dur(160) }} onclick={onclose}></div>
+  <div class="orden-scrim shade" aria-hidden="true" transition:fade={{ duration: dur(130) }} onclick={onclose}></div>
   <div
     class="sheet"
     role="dialog"
@@ -30,7 +30,7 @@
     onkeydown={escaped}
     use:trap
     use:pullsAway={onclose}
-    transition:fly={{ y: 320, duration: dur(220), easing: cubicOut }}
+    transition:fly={{ y: 480, duration: dur(210), easing: cubicOut }}
   >
     <span class="grip" aria-hidden="true"></span>
     {@render children()}
@@ -39,12 +39,7 @@
 
 <style>
   .shade {
-    position: fixed;
-    inset: 0;
     z-index: var(--z-sheet);
-    border: none;
-    padding: 0;
-    background: rgb(0 0 0 / 0.4);
   }
   .sheet {
     position: fixed;
@@ -57,18 +52,19 @@
     margin: 0 auto;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: var(--space-2) var(--space-4) max(var(--space-4), var(--inset-bottom, 0px));
-    border-radius: 24px 24px 0 0;
+    padding: var(--space-2) var(--space-4) var(--touch-bottom);
+    border-top: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background: var(--surface);
     color: var(--text);
     box-shadow: var(--shadow-lg);
   }
   .grip {
     display: block;
-    width: 36px;
-    height: 4px;
-    margin: var(--space-1) auto var(--space-3);
-    border-radius: 2px;
-    background: var(--line);
+    width: var(--space-6);
+    height: var(--space-1);
+    margin: 0 auto var(--space-3);
+    border-radius: var(--space-1);
+    background: var(--line-strong);
   }
 </style>

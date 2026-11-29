@@ -67,8 +67,8 @@
   }
   .title {
     margin: 0;
-    font-size: 1.125rem;
-    font-weight: 650;
+    font-size: var(--text-head);
+    font-weight: var(--weight-strong);
     overflow-wrap: anywhere;
   }
   .detail {
