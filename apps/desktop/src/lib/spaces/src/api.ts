@@ -5,8 +5,7 @@ import { canTrustAgain, canWriteAt, isShared, managesSpace, roleOf, trustAgain }
 import { hearSidebarParts, registerSettingsPart, type SettingPlace, settingsWindow } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { type Space, spaceChanges, workspace } from '../../workspace/src/api'
-import { writeFile } from '../../file-writes/src/api'
-import { AGENTS_NAME, joinPath, samePath } from '../../platform/src/api'
+import { samePath } from '../../platform/src/api'
 
 export const spaceArchiving = () => import('./space-archive')
 export const spaceKept = () => import('./kept')
@@ -45,8 +44,6 @@ export async function madeSpace(name: string, made?: (space: Space) => void): Pr
   const space = await workspace.addSpace(name)
   if (!space) return
   made?.(space)
-  const { AGENTS_SEED } = await import('../../agents-seed/src/api')
-  await writeFile(joinPath(space.root, AGENTS_NAME), AGENTS_SEED).catch(() => undefined)
   await workspace.loadTree()
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()

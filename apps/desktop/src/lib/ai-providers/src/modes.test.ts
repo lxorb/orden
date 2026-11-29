@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { actsAlone, FIRST_MODE, MODES, modeIn, modeOfGrant, nextMode } from './modes'
+import { FIRST_MODE, MODES, modeIn, modeOfGrant, nextMode } from './modes'
 
 describe('the permission modes', () => {
   test('are Approve, Auto and Full permissions, least to most, and then Plan', () => {
@@ -22,9 +22,6 @@ describe('the permission modes', () => {
     }
     expect([...seen].sort()).toEqual(['approve', 'auto', 'plan'])
     expect(nextMode('full')).toBe('plan')
-  })
-  test('say which make changes without asking', () => {
-    expect(MODES.filter(actsAlone)).toEqual(['auto', 'full'])
   })
   test('are what an outside agent’s grant supervises its helper as', () => {
     expect(modeOfGrant('confirm')).toBe('approve')

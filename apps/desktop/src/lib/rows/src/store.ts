@@ -1,6 +1,6 @@
 import type { Row } from '@orden/bases'
 import { type ScannedNote, type SpaceLinks, scanNote } from '@orden/scan/note'
-import { AGENTS_NAME, insideSpace, isMarkdownPath, pathKey, samePath, within } from '../../platform/src/api'
+import { insideSpace, isMarkdownPath, pathKey, samePath, within } from '../../platform/src/api'
 import { scanRows } from '@orden/bases/scan'
 import { type FileOp } from '../../file-ops/src/api'
 import { movedRows, type NoteRead, rowsOf } from '@orden/bases/rows'
@@ -152,7 +152,6 @@ export class RowsStore {
     return held.flat
   }
   private rowsIn(held: Held, read: NoteRead): Row[] {
-    if (samePath(read.path, AGENTS_NAME, held.root)) return []
     const meta = this.host.meta?.(held.root, read.path) ?? null
     const rows = rowsOf(held.name, {
       ...read,

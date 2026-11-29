@@ -1,45 +1,10 @@
-import { canWriteAt } from '../../../sharing/src/api'
-import { samePath } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
-import { writeIfAbsent } from '../../../file-writes/src/api'
 import type { Thread } from '../../../ai-providers/src/api'
 import { found, foundNamed, fromOthers, rootOfSpace } from './found'
-import { type Host, sendHere } from './host'
-import { type Held, setRemembers, STYLES } from './instructions'
+import type { Host } from './host'
+import { type Held, STYLES } from './instructions'
 import { commandName } from './notes'
 
-const AGENTS = 'AGENTS.md'
-function rootOf(thread: Thread | null): string | null {
-  const space = thread ? workspace.spaces.find((one) => one.id === thread.space) : null
-  return space?.root ?? workspace.activeSpace?.root ?? null
-}
-export async function memory(host: Host, thread: Thread | null, args: string): Promise<void> {
-  const word = args.trim().toLowerCase()
-  if (word === 'on' || word === 'off') {
-    setRemembers(word === 'on')
-    if (thread) host.line(thread, `Memory: ${word === 'on' ? '✓' : '✕'}`)
-    return
-  }
-  const root = rootOf(thread)
-  if (!root) return
-  const path = `${root}/${AGENTS}`
-  if (canWriteAt(path) && (await writeIfAbsent(path, '# AGENTS\n\n## Memory\n'))) {
-    if (samePath(root, workspace.activeSpace?.root)) await workspace.loadTree()
-    await workspace.fileCame(path, 'file')
-    const { sync } = await import('../../../sync-store/src/api')
-    sync.nudge()
-  }
-  await workspace.open(path)
-}
-const INIT = [
-  'Write AGENTS.md at the root of this space: the instructions an assistant should follow here.',
-  'First look around with your tools: the folders and what goes in each, the tags in use, the templates, how notes are named and linked, the languages they are written in, and the habits they show.',
-  'Then write it as a short note in sections (Layout, Conventions, Memory, with an empty Memory section for later),',
-  'with create_note, or with edit_note to improve the one that is there. Change no other note.',
-].join(' ')
-export function init(host: Host, thread: Thread | null): void {
-  sendHere(host, thread, INIT, { mode: 'auto' })
-}
 export function mention(host: Host, thing: string): void {
   const { panel } = host
   if (panel.text !== undefined) panel.text = `@${thing.trim().replace(/^@/, '')}`

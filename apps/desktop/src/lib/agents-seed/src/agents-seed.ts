@@ -1,5 +1,3 @@
-import { AGENTS_NAME } from '../../platform/src/api'
-
 export const AGENTS_SEED = `# AGENTS
 
 These are my notes. Write in the language and style they are written in, and ask before deleting, moving or renaming any of them.
@@ -8,5 +6,5 @@ These are my notes. Write in the language and style they are written in, and ask
 `
 export function isUntouchedAgents(path: string, content: string): boolean {
   const name = path.split(/[\\/]/u).at(-1) ?? ''
-  return name === AGENTS_NAME && content === AGENTS_SEED
+  return name === 'AGENTS.md' && content === AGENTS_SEED
 }

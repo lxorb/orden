@@ -2,9 +2,6 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 import { providePort, registerSettingsPart } from '@orden/contracts'
 
-vi.mock('../../src/lib/settings/src/SpacePane.svelte', async () => ({
-  default: (await import('./Drawn.svelte')).default,
-}))
 const SettingsPanel = (await import('../../src/lib/settings/src/SettingsPanel.svelte')).default
 const { settings } = await import('../../src/lib/settings/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
@@ -46,11 +43,11 @@ async function open() {
   flushSync()
   await vi.waitFor(() => {
     flushSync()
-    expect(document.querySelector('.drawn')).not.toBeNull()
+    expect(document.querySelector('[role="region"][aria-label="Settings"] .pane .part')).not.toBeNull()
   })
   return document.querySelector<HTMLElement>('[role="region"][aria-label="Settings"] .pane')
 }
-test('the space section is headed by the space, shows its parts in their order, and the agent instructions after', async () => {
+test('the space section is headed by the space and shows its parts in their order', async () => {
   part('Places', 1)
   const pane = await open()
   await vi.waitFor(() => {
@@ -61,12 +58,10 @@ test('the space section is headed by the space, shows its parts in their order, 
   })
   expect(pane?.querySelector('h2')?.textContent).toBe('Plans')
   expect([...(pane?.querySelectorAll('h3') ?? [])].map((one) => one.textContent)).toEqual(['Places'])
-  const last = pane?.querySelectorAll('.part')[1]
-  const drawn = pane?.querySelector('.drawn')
-  expect(last && drawn && last.compareDocumentPosition(drawn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
-test('with only the General part, the space section still shows the agent instructions', async () => {
+test('with only the General part, the space section shows that and no agent instructions', async () => {
   const pane = await open()
-  expect(pane?.querySelector('.drawn')).not.toBeNull()
   expect(pane?.querySelectorAll('.part')).toHaveLength(1)
+  expect(pane?.querySelector('textarea')).toBeNull()
+  expect(pane?.textContent).not.toContain('Agent instructions')
 })

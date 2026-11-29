@@ -21,7 +21,6 @@ beforeEach(async () => {
   hard.reset()
   hard.folders.add(`${ROOT}/a`)
   hard.folders.add(`${ROOT}/b`)
-  hard.files.set(`${ROOT}/AGENTS.md`, 'the instructions')
   hard.files.set(`${ROOT}/a/AGENTS.md`, 'a note')
   hard.files.set(`${ROOT}/a/x.md`, 'the x in a')
   workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
@@ -30,49 +29,18 @@ beforeEach(async () => {
   workspace.undone.stack = []
   await workspace.loadTree()
 })
-describe('a nested AGENTS.md moved to the top under another name', () => {
-  test('moves, and the space keeps its instructions', async () => {
-    await expect(movedIn(ROOT, 'a/AGENTS.md', 'X.md')).resolves.toBe('X.md')
-    expect(hard.files.get(`${ROOT}/AGENTS.md`)).toBe('the instructions')
-    expect(hard.files.get(`${ROOT}/X.md`)).toBe('a note')
+describe('a note called AGENTS.md', () => {
+  test('moves to the top of the space under its name like any note', async () => {
+    await expect(movedIn(ROOT, 'a/AGENTS.md', 'AGENTS.md')).resolves.toBe('AGENTS.md')
+    expect(hard.files.get(`${ROOT}/AGENTS.md`)).toBe('a note')
     expect(hard.files.has(`${ROOT}/a/AGENTS.md`)).toBe(false)
   })
-  test('with no instructions at the top, does not become them on the way', async () => {
-    hard.files.delete(`${ROOT}/AGENTS.md`)
-    await workspace.loadTree()
-    await movedIn(ROOT, 'a/AGENTS.md', 'X.md')
-    expect(hard.files.has(`${ROOT}/AGENTS.md`)).toBe(false)
-    expect(hard.files.get(`${ROOT}/X.md`)).toBe('a note')
-  })
-  test('moves though the name in its own folder is taken', async () => {
-    hard.files.set(`${ROOT}/a/X.md`, 'in the way')
-    hard.files.set(`${ROOT}/X 2.md`, 'in the way too')
-    await workspace.loadTree()
-    await expect(movedIn(ROOT, 'a/AGENTS.md', 'X.md')).resolves.toBe('X.md')
-    expect(hard.files.get(`${ROOT}/AGENTS.md`)).toBe('the instructions')
-    expect(hard.files.get(`${ROOT}/X.md`)).toBe('a note')
-    expect(hard.files.get(`${ROOT}/a/X.md`)).toBe('in the way')
-    expect(hard.files.get(`${ROOT}/X 2.md`)).toBe('in the way too')
-    expect(hard.files.has(`${ROOT}/a/AGENTS.md`)).toBe(false)
+  test('a note moved to the top may take the name', async () => {
+    await expect(movedIn(ROOT, 'a/x.md', 'agents.md')).resolves.toBe('agents.md')
+    expect(hard.files.get(`${ROOT}/agents.md`)).toBe('the x in a')
   })
 })
-describe('a move that ends at the top under the reserved name', () => {
-  test.each([
-    ['a/AGENTS.md', 'AGENTS.markdown'],
-    ['a/AGENTS.md', 'agents.md'],
-    ['a/x.md', 'AGENTS.markdown'],
-    ['a/x.md', 'agents.md'],
-  ])('%s to %s is refused, and nothing moves', async (from, to) => {
-    hard.files.set(`${ROOT}/x.md`, 'the x at the top')
-    await workspace.loadTree()
-    const before = new Map(hard.files)
-    await expect(movedIn(ROOT, from, to)).rejects.toThrow('instructions')
-    expect(hard.files).toEqual(before)
-  })
-  test('the instructions may still be respelled', async () => {
-    await expect(movedIn(ROOT, 'AGENTS.md', 'agents.md')).resolves.toBe('agents.md')
-    expect(hard.files.get(`${ROOT}/agents.md`)).toBe('the instructions')
-  })
+describe('moveMany', () => {
   test('a refusal moveMany gives is an error, not a success', async () => {
     const refused = vi.spyOn(workspace, 'moveMany').mockResolvedValue(false)
     try {
@@ -83,30 +51,11 @@ describe('a move that ends at the top under the reserved name', () => {
     }
     expect(hard.files.get(`${ROOT}/a/x.md`)).toBe('the x in a')
   })
-})
-describe('moveMany', () => {
   test('answers whether it moved', async () => {
     await expect(workspace.moveMany([`${ROOT}/a/x.md`], `${ROOT}/b`)).resolves.toBe(true)
-    await expect(workspace.moveMany([`${ROOT}/a/AGENTS.md`], ROOT)).resolves.toBe(false)
   })
 })
 describe('the stop on the way', () => {
-  test('is never the instructions, with none at the top', async () => {
-    hard.files.delete(`${ROOT}/AGENTS.md`)
-    hard.files.set(`${ROOT}/x.md`, 'the x at the top')
-    hard.files.set(`${ROOT}/b/x.md`, 'the x in b')
-    await workspace.loadTree()
-    const invoked = vi.spyOn(hard, 'invoke')
-    await expect(movedIn(ROOT, 'x.md', 'b/AGENTS.md')).resolves.toBe('b/AGENTS.md')
-    const renames = invoked.mock.calls
-      .filter(([command]) => command === 'rename_note')
-      .map(([, args]) => (args as { to: string }).to)
-    invoked.mockRestore()
-    expect(renames).not.toContain(`${ROOT}/AGENTS.md`)
-    expect(hard.files.get(`${ROOT}/b/AGENTS.md`)).toBe('the x at the top')
-    expect(hard.files.get(`${ROOT}/b/x.md`)).toBe('the x in b')
-    expect(hard.files.has(`${ROOT}/x.md`)).toBe(false)
-  })
   test('is a free name where both ends of the two-step are taken', async () => {
     hard.files.set(`${ROOT}/b/x.md`, 'the x in b')
     hard.files.set(`${ROOT}/a/y.md`, 'the y in a')
@@ -139,29 +88,5 @@ describe('a move under a new name', () => {
     expect(hard.files.get(`${ROOT}/b/y.md`)).toBe('the x in a')
     expect(hard.files.get(`${ROOT}/b/x.md`)).toBe('the x in b')
     expect(hard.files.has(`${ROOT}/a/x.md`)).toBe(false)
-  })
-})
-describe('a tile of a nested AGENTS.md let go of over the top of the space', () => {
-  const letGo = async (into: string) => {
-    workspace.bookmarks.put(ROOT, [{ kind: 'note', path: 'a/AGENTS.md', text: '' }])
-    await (await (await import('../../workspace/src/api')).essentials()).unkeepInto(0, into)
-  }
-  test('keeps its tile, and does not take the place of the instructions', async () => {
-    await letGo(ROOT)
-    expect(workspace.bookmarks.of(ROOT)).toHaveLength(1)
-    expect(hard.files.get(`${ROOT}/AGENTS.md`)).toBe('the instructions')
-    expect(hard.files.get(`${ROOT}/a/AGENTS.md`)).toBe('a note')
-  })
-  test('with none at the top, does not become them', async () => {
-    hard.files.delete(`${ROOT}/AGENTS.md`)
-    await workspace.loadTree()
-    await letGo(ROOT)
-    expect(workspace.bookmarks.of(ROOT)).toHaveLength(1)
-    expect(hard.files.has(`${ROOT}/AGENTS.md`)).toBe(false)
-  })
-  test('into a folder it moves as ever', async () => {
-    await letGo(`${ROOT}/b`)
-    expect(workspace.bookmarks.of(ROOT)).toHaveLength(0)
-    expect(hard.files.get(`${ROOT}/b/AGENTS.md`)).toBe('a note')
   })
 })

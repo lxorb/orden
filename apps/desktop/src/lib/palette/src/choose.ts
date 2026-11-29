@@ -16,7 +16,6 @@ export interface Hands {
   openGraph(view: string | undefined): void
   showSetting(section: SettingsSectionId, landing: string | null): void
   make(note: NoteToMake): void
-  agents(): void
   goto(line: number): void
   openHost(id: string): void
   openHosts(ids: readonly string[]): void
@@ -60,9 +59,6 @@ export function choose(row: Row, press: Press | undefined, hands: Hands): Chosen
       return openBookmark(row, ask, hands)
     case 'make':
       hands.make(row.make)
-      return 'close'
-    case 'agents':
-      hands.agents()
       return 'close'
     case 'place':
       hands.goto(row.line)

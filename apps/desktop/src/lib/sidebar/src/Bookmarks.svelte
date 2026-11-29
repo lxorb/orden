@@ -68,7 +68,6 @@
     const found = new Map<string, Entry>()
     const walk = (entries: readonly Entry[]) => {
       for (const entry of entries) {
-        if (workspace.instructionsAt(entry.path)) continue
         found.set(entry.path, entry)
         if (entry.children.length) walk(entry.children)
       }

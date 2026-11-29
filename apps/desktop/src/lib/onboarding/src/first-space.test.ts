@@ -53,7 +53,6 @@ const { workspace } = await import('../../workspace/src/api')
 const { firstSpace } = await import('./first-space.svelte')
 const { insideFolder, pickedFolder } = await import('../../import/src/sources')
 const { WELCOME, WELCOME_NAME, WELCOME_SPACE, isUntouchedWelcome } = await import('@orden/contracts')
-const { AGENTS_NAME } = await import('../../platform/src/api')
 const { AGENTS_SEED, isUntouchedAgents } = await import('../../agents-seed/src/api')
 const FRESH = {
   native: true,
@@ -119,15 +118,15 @@ describe('a fresh start', () => {
     expect(workspace.spaces).toHaveLength(1)
     expect(notes.has(welcome)).toBe(false)
   })
-  test('and the space gets its AGENTS.md', async () => {
+  test('and the space gets no AGENTS.md', async () => {
     await firstSpace.start(FRESH)
-    expect(notes.get(`/spaces/${WELCOME_SPACE}/${AGENTS_NAME}`)).toBe(AGENTS_SEED)
+    expect(notes.has(`/spaces/${WELCOME_SPACE}/AGENTS.md`)).toBe(false)
   })
 })
 describe('the AGENTS.md, untouched', () => {
   test('is not writing, but one word in it is', () => {
-    expect(isUntouchedAgents(`/spaces/Journal/${AGENTS_NAME}`, AGENTS_SEED)).toBe(true)
-    expect(isUntouchedAgents(`/spaces/Journal/${AGENTS_NAME}`, `${AGENTS_SEED}- tea\n`)).toBe(false)
+    expect(isUntouchedAgents(`/spaces/Journal/AGENTS.md`, AGENTS_SEED)).toBe(true)
+    expect(isUntouchedAgents(`/spaces/Journal/AGENTS.md`, `${AGENTS_SEED}- tea\n`)).toBe(false)
     expect(isUntouchedAgents(`/spaces/Journal/Other.md`, AGENTS_SEED)).toBe(false)
   })
 })

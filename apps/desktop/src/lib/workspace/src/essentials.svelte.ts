@@ -96,7 +96,6 @@ export async function unkeepInto(at: number, folder: string) {
   const path = insideSpace(root, mark.path)
   const moves = !samePath(folderOf(path), folder)
   if (moves && !(canWriteAt(path) && canWriteAt(folder))) return
-  if (moves && workspace.refusedAsInstructions([path], folder)) return
   await workspace.undone.batch(async () => {
     keepAs(
       root,

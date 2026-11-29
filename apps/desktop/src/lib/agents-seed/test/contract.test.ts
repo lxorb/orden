@@ -1,8 +1,7 @@
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-vi.mock('../../platform/src/api', () => ({ AGENTS_NAME: 'AGENTS.md' }))
 const { AGENTS_SEED, isUntouchedAgents } = await import('../src/api')
-describe('the AGENTS.md a new space starts with', () => {
+describe('the AGENTS.md older versions started a space with', () => {
   test('asks to be written to in the notes own style and before anything is deleted', () => {
     expect(AGENTS_SEED.startsWith('# AGENTS\n')).toBe(true)
     expect(AGENTS_SEED).toContain('ask before deleting')

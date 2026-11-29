@@ -1,7 +1,7 @@
 import { foldName } from '@orden/markdown/links'
-import { endingOf, isAgentsName, MOST_NAME } from '@orden/markdown/note-name'
+import { endingOf, MOST_NAME } from '@orden/markdown/note-name'
 
-export type NameFault = 'empty' | 'separator' | 'control' | 'dots' | 'agents' | 'long' | 'taken'
+export type NameFault = 'empty' | 'separator' | 'control' | 'dots' | 'long' | 'taken'
 const SEPARATOR = /[\\/]/
 const CONTROL = /\p{Cc}/u
 export interface Naming {
@@ -10,16 +10,13 @@ export interface Naming {
   taken: readonly string[]
   current?: string | undefined
 }
-export function nameFault({ typed, extension, taken, current }: Naming): NameFault | null {
+export function nameFault({ typed, extension, taken }: Naming): NameFault | null {
   const name = typed.trim()
   if (!name) return 'empty'
   if (SEPARATOR.test(name)) return 'separator'
   if (CONTROL.test(name)) return 'control'
   if (/^\.+$/.test(name)) return 'dots'
   if (Array.from(nameToWrite(name, extension)).length > MOST_NAME + extension.length) return 'long'
-  if (isAgentsName(nameToWrite(name, extension)) && !(current && isAgentsName(current))) {
-    return 'agents'
-  }
   const written = foldName(nameToWrite(name, extension))
   const paired = written.replace(/\.pages(\.pdf)?$/i, (_, pdf) => (pdf ? '.pages' : '.pages.pdf'))
   return taken.some((one) => [written, paired].includes(foldName(one))) ? 'taken' : null
@@ -52,8 +49,6 @@ export function faultSaid(fault: NameFault | null): string | null {
       return 'A name holds at most 200 characters'
     case 'taken':
       return 'That name is taken'
-    case 'agents':
-      return "AGENTS is this space's agent instructions"
     case 'empty':
     case null:
       return null

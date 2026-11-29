@@ -5,9 +5,9 @@ import { GOAL_CLEAR, ROWS, takenNames } from './table'
 
 const KINDS: readonly ProviderKind[] = ['anthropic', 'openai', 'compatible', 'chatgpt', 'claude-code', 'codex']
 describe('the command table', () => {
-  test('holds 63 commands and 46 synonyms', () => {
-    expect(ROWS).toHaveLength(63)
-    expect(ROWS.flatMap((one) => one.synonyms)).toHaveLength(46)
+  test('holds 61 commands and 43 synonyms', () => {
+    expect(ROWS).toHaveLength(61)
+    expect(ROWS.flatMap((one) => one.synonyms)).toHaveLength(43)
   })
   test("takes clear first among /goal clear's words", () => {
     expect(GOAL_CLEAR[0]).toBe('clear')

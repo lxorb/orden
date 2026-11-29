@@ -50,8 +50,6 @@ import {
   within,
   spaceHolding,
   withinSpace,
-  AGENTS_NAME,
-  isAgentsName,
   nameFromContent,
   shownName,
   afterQuiet,
@@ -198,9 +196,6 @@ import { agentMarks } from './agent-marks.svelte'
 import { filesUnder, SpaceFiles } from './space-files.svelte'
 import { services } from './services'
 
-function isInstructions(root: string, path: string): boolean {
-  return samePath(path, joinPath(root, AGENTS_NAME), root)
-}
 export interface TreeOptions {
   showHidden: boolean
 }
@@ -511,21 +506,9 @@ class Workspace {
   leftOutOf(root: string): string[] {
     return [...this.excluded.of(root), ...this.archive.keysOf(root)]
   }
-  notSearched(root: string): string[] {
-    return [...this.leftOutOf(root), this.instructionsName(root)]
-  }
   get leftOut(): string[] {
     const root = this.activeSpace?.root
-    return root === undefined ? [] : this.notSearched(root)
-  }
-  instructionsName(root: string): string {
-    const tree = samePath(this.tree?.path, root) ? this.tree : null
-    const listed = tree?.children.find((one) => !one.is_dir && isInstructions(root, one.path))
-    return listed?.name ?? AGENTS_NAME
-  }
-  instructionsAt(path: string): boolean {
-    const root = this.rootHolding(path)
-    return root !== null && isInstructions(root, path)
+    return root === undefined ? [] : this.leftOutOf(root)
   }
   private readonly picked = new Selection()
   private readonly saving = new Saving(this)
@@ -673,27 +656,19 @@ class Workspace {
     const tab = this.panelTab
     return tab?.kind === 'note' && !this.protection.locked(tab.path) ? tab.doc : ''
   }
-  readonly files = $derived.by((): Entry[] => {
-    const out = filesUnder(this.tree)
-    const root = this.tree?.path
-    return root === undefined ? out : out.filter((one) => !isInstructions(root, one.path))
-  })
+  readonly files = $derived.by((): Entry[] => filesUnder(this.tree))
   readonly notes = $derived(this.files.filter((one) => !isTabFile(one.name)))
-  private readonly unlisted = (root: string, path: string) => isInstructions(root, path) || isChatTarget(path)
-  readonly shownFiles = $derived.by((): Entry[] => {
-    const root = this.tree?.path
-    return root === undefined ? [] : this.files.filter((one) => !this.unlisted(root, one.path))
-  })
+  readonly shownFiles = $derived.by((): Entry[] =>
+    this.tree === null ? [] : this.files.filter((one) => !isChatTarget(one.path)),
+  )
   listedIn(tree: Entry): Entry[] {
-    return filesUnder(tree).filter((one) => !this.unlisted(tree.path, one.path))
+    return filesUnder(tree).filter((one) => !isChatTarget(one.path))
   }
   readonly spaceFiles = new SpaceFiles(this)
   readonly shownTree = $derived.by((): Entry | null => {
     const coming = this.tree && arriving.coming.size ? withComing(this.tree, [...arriving.coming]) : this.tree
     if (!coming) return null
-    const root = coming.path
-    const unlisted = this.unlisted
-    const listed = withoutRows(coming, (entry) => !entry.is_dir && unlisted(root, entry.path))
+    const listed = withoutRows(coming, (entry) => !entry.is_dir && isChatTarget(entry.path))
     return orderedTree(this.unkept(this.unarchived(listed)), (folder) => this.arranged.listOf(folder))
   })
   inEssentials(path: string): boolean {
@@ -891,7 +866,6 @@ class Workspace {
             ? { ...draft, kind: 'pages', path, name: nameOf(path), dirty: false, doc }
             : { ...draft, dirty: false, doc }
         }
-        if (draft.path && !draft.dirty && this.instructionsAt(draft.path)) return null
         const away = viewport.touch || (!!draft.path && draft.address !== undefined)
         if (draft.kind === 'web' && !isDesktop && away) return null
         if (draft.path && !(await this.opens(draft.path))) {
@@ -2120,13 +2094,6 @@ class Workspace {
       await services().scratchpad.open()
       return
     }
-    if (this.instructionsAt(path) && !this.opened.at(path)) {
-      if (options.activate !== false) {
-        const root = this.rootHolding(path)
-        if (root !== null) (await import('./notices.svelte')).openInstructions(root)
-      }
-      return
-    }
     this.showTab(await this.opened.opening(path, () => this.openNote(path, options)), options)
   }
   private async openNote(path: string, options: OpenHow & { blank?: boolean }): Promise<NoteDoc | null> {
@@ -2448,11 +2415,7 @@ class Workspace {
   }
   get recent(): string[] {
     return this.device.recent.filter(
-      (path) =>
-        !isChatTarget(path) &&
-        !this.outside(path) &&
-        !this.instructionsAt(path) &&
-        !(this.archive.any && this.archive.has(path)),
+      (path) => !isChatTarget(path) && !this.outside(path) && !(this.archive.any && this.archive.has(path)),
     )
   }
   remember(path: string) {
@@ -2520,20 +2483,10 @@ class Workspace {
     const root = this.activeSpace?.root
     return root ? linkedFiles(this.tree, root, carriedRows(transfer)) : []
   }
-  refusedAsInstructions(paths: string[], intoFolder: string): boolean {
-    const refused =
-      paths.some((path) => isAgentsName(nameOf(path))) && this.spaces.some((one) => samePath(one.root, intoFolder))
-    if (refused) void import('./notices.svelte').then((one) => one.reservedName.tell(intoFolder))
-    return refused
-  }
   moveMany(paths: string[], intoFolder: string, undoing = false): Promise<boolean> {
     return this.undone.step(() => this.movingMany(paths, intoFolder, undoing))
   }
   private async movingMany(paths: string[], intoFolder: string, undoing: boolean): Promise<boolean> {
-    if (!undoing && this.refusedAsInstructions(paths, intoFolder)) {
-      this.clearSelection()
-      return false
-    }
     if (!(await this.writableAt(intoFolder, ...paths))) {
       const copying =
         !undoing &&
@@ -2885,7 +2838,6 @@ class Workspace {
     const has = (name: string) => taken.has(pathKey(joinPath(dir, name), dir))
     return (candidate) =>
       has(candidate) ||
-      isAgentsName(candidate) ||
       (/\.pages$/i.test(candidate) && has(`${candidate}.pdf`)) ||
       (/\.pages\.pdf$/i.test(candidate) && has(candidate.slice(0, -'.pdf'.length)))
   }
@@ -3239,10 +3191,6 @@ class Workspace {
     const path = insideSpace(root, safe)
     if (await onDisk(path)) return path
     if (!(await this.writableAt(path))) return null
-    if (isAgentsName(nameOf(path))) {
-      void import('./notices.svelte').then((one) => one.reservedName.tell(root))
-      return null
-    }
     await writeFile(path, '')
     await this.loadTree()
     return path
@@ -3479,7 +3427,7 @@ class Workspace {
   }
   async openAside(path: string) {
     const from = this.panes.focusedId
-    if (viewport.touch || this.instructionsAt(path) || !this.panes.splittable('row', from)) {
+    if (viewport.touch || !this.panes.splittable('row', from)) {
       await this.openEntry(path)
       return
     }
@@ -3605,7 +3553,7 @@ providePort('workspace.notes', {
     return workspace.activeSpace?.root ?? null
   },
   documentAt: (path) => workspace.documentAt(path),
-  leftOut: (root) => workspace.notSearched(root),
+  leftOut: (root) => workspace.leftOutOf(root),
   openAt: async (path, line) => {
     await workspace.open(path)
     workspace.goto = { path, line }

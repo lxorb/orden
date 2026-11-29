@@ -100,7 +100,6 @@
   $effect(() => () => {
     store.close()
     rebind.forget()
-    settings.landsOnField = false
   })
   $effect(() => {
     if (settings.section !== 'account') leaving = false
@@ -772,9 +771,6 @@
     {@render parts(settings.section)}
   {:else if settings.section === 'space'}
     {@render parts('space')}
-    {#await import('./SpacePane.svelte') then pane}
-      <pane.default />
-    {/await}
     {#if account.user}
       {#await import('./GoBack.svelte') then pane}
         <pane.default />

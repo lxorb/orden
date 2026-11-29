@@ -51,8 +51,6 @@ export const ROWS: readonly Row[] = [
   row('modes', 'deep-research', ['research'], 'A cited report', '<question>'),
   row('context', 'mention', ['add', 'attach'], 'Attach something', '<thing>'),
   row('context', 'add-space', ['add-dir'], 'Reach another space', '<space>'),
-  row('context', 'memory', ['memories', 'instructions', 'rules'], 'Instructions and memory'),
-  row('context', 'init', [], 'Write AGENTS.md'),
   row('context', 'skills', ['commands', 'prompts'], 'Your own commands', '[name]'),
   row('context', 'mcp', ['tools'], 'Tools'),
   row('words', 'shorter', [], 'Shorter'),

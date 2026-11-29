@@ -31,7 +31,6 @@ import {
 import { buildGraph, type NoteGraph } from '../../graph/src/api'
 import { retargetLinks } from './link-rewrite'
 import {
-  AGENTS_NAME,
   shownName,
   folderOf,
   insideSpace,
@@ -241,9 +240,6 @@ class Links {
   lockedAt: (path: string) => boolean = () => false
   locksSeen: () => string = () => ''
   private others = new Map<string, OtherSpace | 'reading'>()
-  private isInstructions(relative: string): boolean {
-    return samePath(relative, AGENTS_NAME, this.root ?? undefined)
-  }
   private get archived(): ReadonlySet<string> {
     return this.root === null ? NOTHING : this.archivedIn(this.root)
   }
@@ -255,7 +251,7 @@ class Links {
       headings: note.headings,
       blocks: note.blocks,
       aliases: note.aliases,
-      ...(coveredBy(archived, note.path) === null && !this.isInstructions(note.path) ? {} : { archived: true }),
+      ...(coveredBy(archived, note.path) === null ? {} : { archived: true }),
     }))
   })
   private readonly seen = $derived.by((): ScannedNote[] => {
@@ -273,7 +269,7 @@ class Links {
     const counts = new Map<string, number>()
     const archived = this.archived
     for (const note of this.seen) {
-      if (coveredBy(archived, note.path) !== null || this.isInstructions(note.path)) continue
+      if (coveredBy(archived, note.path) !== null) continue
       const under: string[] = []
       for (const tag of note.tags) {
         const parts = tag.split('/').filter(Boolean)

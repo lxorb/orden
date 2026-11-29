@@ -1,7 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { hang } from '../../ui-kit/src/api'
-  import { notices } from '../../workspace/src/api'
   import { dur, fly } from '../../platform/src/api'
   import { faultSaid, nameFault, nameToCommit } from '../../platform/src/api'
   import { caretAtEnd, selectAll, selectStem } from '../../ui-kit/src/api'
@@ -11,7 +10,6 @@
     extension?: string
     current?: string | undefined
     taken?: readonly string[]
-    space?: string | undefined
     appending?: boolean
     oncommit: (name: string) => void
     oncancel: () => void
@@ -24,7 +22,6 @@
     extension = '',
     current,
     taken = [],
-    space,
     appending = false,
     oncommit,
     oncancel,
@@ -43,21 +40,12 @@
   })
   const reason = $derived(faultSaid(fault))
   let settled = false
-  function leave(event?: FocusEvent) {
-    if (settled || (event?.relatedTarget && event.relatedTarget === hint)) return
+  function leave() {
+    if (settled) return
     settled = true
-    const told = fault === 'agents' ? space : undefined
     const name = nameToCommit({ typed, extension, taken, was: value, current })
     if (name === null) oncancel()
     else oncommit(name)
-    if (told) void notices().then((one) => one.reservedName.tell(told))
-  }
-  let field = $state<HTMLInputElement>()
-  let hint = $state<HTMLButtonElement>()
-  function follow() {
-    const told = space
-    escape()
-    if (told) void notices().then((one) => one.openInstructions(told))
   }
   function escape() {
     if (settled) return
@@ -80,7 +68,6 @@
     enterkeyhint="done"
     aria-label="Name"
     aria-invalid={amiss}
-    bind:this={field}
     use:caret
     onblur={leave}
     onkeydown={(event) => {
@@ -93,46 +80,11 @@
         escape()
       } else if (event.key === 'Tab') {
         event.preventDefault()
-        hint?.focus()
       }
     }}
   />
 
-  {#if fault === 'agents' && space}
-    <span
-      class="orden-bubble is-pressable reason held"
-      aria-live="polite"
-      use:hang={{ side: 'below', gap: 4, stretch: true }}
-      transition:fly={{ y: -4, duration: dur(120), easing: cubicOut }}
-    >
-      <button
-        bind:this={hint}
-        type="button"
-        class="go"
-        onpointerdown={(event) => event.preventDefault()}
-        onclick={(event) => {
-          event.stopPropagation()
-          follow()
-        }}
-        onblur={(event) => {
-          if (event.relatedTarget !== field) leave()
-        }}
-        onkeydown={(event) => {
-          event.stopPropagation()
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            follow()
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            escape()
-          } else if (event.key === 'Tab') {
-            event.preventDefault()
-            field?.focus()
-          }
-        }}>{reason}</button
-      >
-    </span>
-  {:else if reason}
+  {#if reason}
     <span
       class="orden-bubble reason"
       aria-live="polite"
@@ -167,15 +119,5 @@
   .reason {
     position: fixed;
     z-index: var(--z-bubble);
-  }
-  .go {
-    padding: 0;
-    border: none;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    text-decoration: underline;
-    cursor: pointer;
   }
 </style>

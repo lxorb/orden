@@ -61,7 +61,6 @@ export function rowKey(row: Row): string | null {
       return `hosts:${row.group}`
     case 'place':
     case 'make':
-    case 'agents':
     case 'address':
     case 'connect':
       return null

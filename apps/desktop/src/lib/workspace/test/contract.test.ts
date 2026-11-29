@@ -348,9 +348,7 @@ describe('the files of every space', () => {
         asked.push(String(args?.root))
         if (args?.root !== THERE.root) return Promise.reject(new Error('no such folder'))
         const trip = `${THERE.root}/Trip/Trip.md`
-        return Promise.resolve(
-          row(THERE.root, [row(`${THERE.root}/Trip`, [row(trip)]), row(`${THERE.root}/AGENTS.md`)]) as T,
-        )
+        return Promise.resolve(row(THERE.root, [row(`${THERE.root}/Trip`, [row(trip)])]) as T)
       },
     })
     try {

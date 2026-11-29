@@ -1,5 +1,5 @@
 import { visitKey } from '@orden/scan/visits'
-import { namesAgents, type NoteToMake, noteToMake } from './new-note'
+import { type NoteToMake, noteToMake } from './new-note'
 import type { Row } from './rows'
 
 export function makeable(term: string, taken: ReadonlySet<string>): NoteToMake | null {
@@ -24,6 +24,5 @@ export function withOffers(
   const offers: Row[] = address && !goes ? [{ kind: 'address', url: address.url, address: address.shown }] : []
   const written = /^(https?:\/\/|www\.)/i.test(term.trim())
   const out = written ? [...offers, ...found] : [...found, ...offers]
-  if (namesAgents(term)) return [...out, { kind: 'agents' }]
   return make ? [...out, { kind: 'make', make }] : out
 }
