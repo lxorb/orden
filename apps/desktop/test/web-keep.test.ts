@@ -238,23 +238,27 @@ describe('a page left open on an older build after newer deploys (lxorb/orden-is
     expect(loads(e2.edge, live)).not.toEqual([])
     expect(loads(r1.release, live)).not.toEqual([])
   })
-  test('the release built twice for one main keeps both, so a page of either still loads', async () => {
+  test('the release built again for one main keeps its first and its last build, never every one', async () => {
     const r1 = site('r1', 'e1')
     let live = await ship(r1, null, 'm1')
     const first = site('r2a', 'e2')
     live = await ship(first, live, 'm2')
-    const again = site('r2b', 'e3')
+    const between = site('r2b', 'e3')
+    live = await ship(between, live, 'm2')
+    const again = site('r2c', 'e4')
     live = await ship(again, live, 'm2')
-    for (let at = 0; at < 3; at += 1) live = await ship(site('r2b', `e${4 + at}`), live, 'm2')
+    for (let at = 0; at < 3; at += 1) live = await ship(site('r2c', `e${5 + at}`), live, 'm2')
     process.env.ORDEN_WEB_KEEP_MOST = '1'
     try {
-      live = await ship(site('r2b', 'e9'), live, 'm2')
+      live = await ship(site('r2d', 'e9'), live, 'm2')
     } finally {
       delete process.env.ORDEN_WEB_KEEP_MOST
     }
     expect(loads(first.release, live)).toEqual([])
     expect(loads(again.release, live)).toEqual([])
+    expect(loads(between.release, live)).not.toEqual([])
     expect(loads(r1.release, live)).toEqual([])
+    expect(kept(live).builds.filter((one) => one.release === 'm2')).toHaveLength(3)
   })
   test('a site that still has the kept list of before, a file per name, is carried over', async () => {
     const a = build(A)
@@ -305,5 +309,6 @@ describe('the workflows that deploy app.orden.so', () => {
       read('check.yml').indexOf('scripts/web-keep.mjs'),
     )
     expect(edge.indexOf('scripts/web-channels.sh')).toBeLessThan(edge.indexOf('scripts/web-keep.mjs'))
+    expect(edge).toContain('bash "$GITHUB_WORKSPACE/scripts/web-channels.sh" apps/desktop/dist')
   })
 })

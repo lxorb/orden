@@ -111,7 +111,7 @@ jobs:
             rm -rf "$RUNNER_TEMP/release-dist"
             cp -R apps/desktop/dist "$RUNNER_TEMP/release-dist"
           fi
-          bash scripts/web-channels.sh apps/desktop/dist "$GITHUB_WORKSPACE/apps/desktop/dist"
+          bash "$GITHUB_WORKSPACE/scripts/web-channels.sh" apps/desktop/dist "$GITHUB_WORKSPACE/apps/desktop/dist"
 
       - name: Keep the assets of the builds before this one, for the pages still open on them
         id: keep
