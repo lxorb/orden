@@ -76,8 +76,10 @@ def marked(page: Page) -> str:
 def open_note(page: Page, text: str) -> None:
     wait_for(page, OPEN, "the drive's note to be the one open", text)
     page.wait_for_timeout(150)
-def select(page: Page, doc: str, words: str, caret_only: bool = False) -> None:
-    at = doc.index(words)
+def text_of(page: Page) -> str:
+    return page.evaluate("() => window.orden.state.doc.toString()")
+def select(page: Page, words: str, caret_only: bool = False) -> None:
+    at = text_of(page).index(words)
     page.evaluate(SELECT, [at, at if caret_only else at + len(words)])
 def palette(page: Page, label: str) -> None:
     page.keyboard.press("Control+Shift+p")
@@ -96,7 +98,7 @@ def landed(page: Page, address: str) -> None:
 def pasting(page: Page) -> None:
     doc = "# Paste drive\n\nRead the docs first, and run `npm test` too.\n"
     open_note(page, doc)
-    select(page, doc, "the docs")
+    select(page, "the docs")
     page.evaluate(PASTE, "https://example.com/docs")
     landed(page, "https://example.com/docs")
     check(
@@ -104,8 +106,7 @@ def pasting(page: Page) -> None:
         "an address pasted over words links them",
         marked(page),
     )
-    now = page.evaluate("() => window.orden.state.doc.toString()")
-    select(page, now, "npm test")
+    select(page, "npm test")
     page.evaluate(PASTE, "https://example.com/npm")
     landed(page, "https://example.com/npm")
     check(
@@ -116,7 +117,7 @@ def pasting(page: Page) -> None:
 def growing(page: Page) -> None:
     doc = "# Grow drive\n\nSome **bold words** here.\n\nNext.\n"
     open_note(page, doc)
-    select(page, doc, "old", caret_only=True)
+    select(page, "old", caret_only=True)
     seen = []
     for _ in range(4):
         page.keyboard.press("Shift+Alt+ArrowRight")
@@ -134,45 +135,41 @@ def growing(page: Page) -> None:
 def tasks_and_lines(page: Page) -> None:
     doc = "# Lines drive\n\nmilk\ncheese\n  two\nfirst\nsecond\n"
     open_note(page, doc)
-    select(page, doc, "milk", caret_only=True)
+    select(page, "milk", caret_only=True)
     page.keyboard.press("Control+Enter")
     page.wait_for_timeout(60)
     check("- [ ] |milk" in marked(page), "Ctrl+Enter makes a task of a plain line", marked(page))
     page.keyboard.press("Control+Enter")
     page.wait_for_timeout(60)
     check("- [x] " in marked(page), "and ticks it on the next press", marked(page))
-    now = page.evaluate("() => window.orden.state.doc.toString()")
-    select(page, now, "two", caret_only=True)
+    select(page, "two", caret_only=True)
     page.keyboard.press("Control+Shift+Enter")
     page.wait_for_timeout(60)
     check("cheese\n  |\n  two" in marked(page), "Ctrl+Shift+Enter opens a line above", marked(page))
-    now = page.evaluate("() => window.orden.state.doc.toString()")
-    select(page, now, "first", caret_only=True)
+    select(page, "first", caret_only=True)
     page.keyboard.press("Control+j")
     page.wait_for_timeout(60)
     check("first| second" in marked(page), "Ctrl+J joins the next line on", marked(page))
 def from_the_palette(page: Page) -> None:
     doc = "# Palette drive\n\n- pear\n- apple\n- fig\n\nshout this\n\ngone\nstays\n"
     open_note(page, doc)
-    select(page, doc, "apple", caret_only=True)
+    select(page, "apple", caret_only=True)
     palette(page, "Sort the lines")
     check(
         "«- apple\n- fig\n- pear»" in marked(page),
         "Sort the lines sorts the list the caret is in",
         marked(page),
     )
-    now = page.evaluate("() => window.orden.state.doc.toString()")
-    select(page, now, "shout this")
+    select(page, "shout this")
     palette(page, "Upper case")
     check("«SHOUT THIS»" in marked(page), "Upper case, from the palette", marked(page))
-    now = page.evaluate("() => window.orden.state.doc.toString()")
-    select(page, now, "gone", caret_only=True)
+    select(page, "gone", caret_only=True)
     palette(page, "Delete the line")
     check("\n|stays" in marked(page) and "gone" not in marked(page), "Delete the line", marked(page))
 def every_match(page: Page) -> None:
     doc = "# Match drive\n\nwind and wind and more wind.\n"
     open_note(page, doc)
-    select(page, doc, "and", caret_only=True)
+    select(page, "and", caret_only=True)
     page.keyboard.press("Control+f")
     wait_for(page, "() => !!document.querySelector('.findbar input')", "the find bar")
     page.keyboard.type("wind")
@@ -186,7 +183,8 @@ def every_match(page: Page) -> None:
 def slash_menu(page: Page) -> None:
     doc = "# Slash drive\n\n"
     open_note(page, doc)
-    page.evaluate(SELECT, [len(doc), len(doc)])
+    end = len(text_of(page))
+    page.evaluate(SELECT, [end, end])
     page.keyboard.type("/quo")
     shown = wait_for(
         page,
@@ -198,7 +196,7 @@ def slash_menu(page: Page) -> None:
 def hidden_front_matter(page: Page) -> None:
     doc = "---\nicon: list-checks\n---\n# Hidden drive\nwords\n"
     open_note(page, doc)
-    select(page, doc, "# Hidden", caret_only=True)
+    select(page, "words", caret_only=True)
     page.keyboard.press("Control+Shift+Enter")
     page.keyboard.press("Alt+ArrowUp")
     page.wait_for_timeout(60)

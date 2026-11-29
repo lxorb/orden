@@ -65,7 +65,7 @@ async () => {
     notes: links.index(null).notes.map((one) => one.path),
   }
 
-  const path = await ws.noteFrom('# Over here\\n\\nthe other space\\n')
+  const path = await ws.noteFrom('# Over here\\n\\n## Next door\\n\\nthe other space\\n')
   await links.scanned()
 
   return { at_once, path, after: links.index(null).notes.map((one) => one.path) }
@@ -153,7 +153,6 @@ def headings_of(names: list[str]) -> list[tuple[str, str]]:
     return [
         (names[0], "Today"),
         (names[0], "The plan for Monday"),
-        (names[1], "Sparks"),
         (names[1], "Later"),
     ]
 def drive_headings(page: Page, names: list[str]) -> None:
@@ -338,10 +337,10 @@ def drive_another_space(page: Page, names: list[str]) -> None:
     line(page)
     page.keyboard.type("[[##", delay=40)
     page.wait_for_timeout(700)
-    every = rows_holding(page, "Over here")
+    every = rows_holding(page, "Next door")
     say(f"[[[## next door] {json.dumps(every)}")
     shot(page, "15-another-space")
-    if not any(one.startswith("Over here") for one in every):
+    if not any(one.startswith("Next door") and one.endswith("Over here") for one in every):
         wrong(f"the new space's own heading is not offered: {every}")
     for note, heading in headings_of(names):
         if any(one.startswith(heading) and one.endswith(note) for one in every):

@@ -211,7 +211,11 @@ def fresh(
             page, "window.orden && document.querySelector('.cm-content')", f"[{label}] the editor"
         )
         page.wait_for_timeout(700)
-        if page.evaluate("() => window.orden.state.doc.toString().startsWith('# Glance')"):
+        if page.evaluate(
+            "(wanted) => window.ordenApp.workspace.active?.note?.name?.startsWith(wanted)"
+            " && window.orden.state.doc.toString().includes('[[Everything]]')",
+            open_note,
+        ):
             return page
         say(f"[{label}] the pane holds another note; asking again")
     raise SystemExit(f"[{label}] {open_note} never arrived in the pane")

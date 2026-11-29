@@ -38,7 +38,7 @@ def is_true(claim: bool, what: str) -> None:
     if not claim:
         wrong(what)
 def the_card(page: Page) -> None:
-    page.locator("#write .cm-line", has_text="Where the words").click()
+    page.locator("#write .cm-line", has_text="Under one").click()
     quiet(page)
     page.locator(NUMBERS).first.hover()
     wait_for(page, "document.querySelector('.orden-footnote-preview')", "the footnote's card")
