@@ -26,10 +26,26 @@
 @media (hover: none) {
   .cm-editor #write {
     --block-room: var(--space-5);
-    margin-inline-start: max(
-      calc(var(--touch-target) + var(--space-1)),
-      calc(50% - var(--measure) / 2 + var(--space-5))
-    );
+    --fold-room: calc(var(--touch-target) + var(--space-1));
+    --fold-short: max(0px, var(--fold-room) - max(var(--block-room), 50cqi - var(--measure) / 2 + var(--space-5)));
+    margin-inline-start: max(var(--fold-room), calc(50% - var(--measure) / 2 + var(--space-5)));
+  }
+  .cm-editor #write > .cm-line:where(#write[dir='ltr'] > [dir='rtl'], #write[dir='rtl'] > [dir='ltr']) {
+    --fold-start: var(--fold-short);
+  }
+  .cm-editor
+    #write
+    > .cm-line:where(#write[dir='ltr'] > [dir='rtl'], #write[dir='rtl'] > [dir='ltr']):has(> .orden-fold)
+    + .cm-line:not(:where(#write[dir='ltr'] > [dir='rtl'], #write[dir='rtl'] > [dir='ltr'])),
+  .cm-editor
+    #write
+    > .cm-line:not(:where(#write[dir='ltr'] > [dir='rtl'], #write[dir='rtl'] > [dir='ltr'])):has(
+      + .cm-line:where(#write[dir='ltr'] > [dir='rtl'], #write[dir='rtl'] > [dir='ltr']) > .orden-fold
+    ) {
+    --fold-end: var(--fold-short);
+  }
+  .cm-editor #write > .cm-line:not(.orden-box-inner) {
+    margin-inline: var(--fold-start, 0px) var(--fold-end, 0px);
   }
 }
 .cm-line[class*='orden-h'] {
@@ -1288,11 +1304,19 @@
 }
 @media (hover: none) {
   .orden-fold-hinge {
+    --fold-up: calc(var(--touch-target) / 2);
+    --fold-down: calc(var(--touch-target) / 2);
     inset-inline-end: calc(var(--space-1) + var(--line-inset, 0px));
     width: var(--touch-target);
-    height: var(--touch-target);
-    margin-top: calc(var(--touch-target) / -2);
+    height: calc(var(--fold-up) + var(--fold-down));
+    margin-top: calc(-1 * var(--fold-up));
     opacity: 1;
+  }
+  .cm-line:has(> .orden-fold) + .cm-line > .orden-fold > .orden-fold-hinge {
+    --fold-up: min(calc(var(--touch-target) / 2), 0.5lh - 1px);
+  }
+  .cm-line:has(+ .cm-line > .orden-fold) > .orden-fold > .orden-fold-hinge {
+    --fold-down: min(calc(var(--touch-target) / 2), 0.5lh - 1px);
   }
   .orden-fold-hinge svg {
     width: var(--touch-mark);
@@ -1420,7 +1444,7 @@
   padding-inline-start: calc(1.1em + 1.5em);
 }
 .cm-line.orden-box-inner {
-  margin-inline: calc(1.1em + 3px) 1.1em;
+  margin-inline: calc(1.1em + 3px + var(--fold-start, 0px)) calc(1.1em + var(--fold-end, 0px));
   box-shadow:
     -1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
     1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
@@ -1491,8 +1515,8 @@
   .cm-line.orden-box-foldable > .orden-fold .orden-fold-hinge {
     position: absolute;
     width: var(--touch-target);
-    height: var(--touch-target);
-    margin-top: calc(var(--touch-target) / -2);
+    height: calc(var(--fold-up) + var(--fold-down));
+    margin-top: calc(-1 * var(--fold-up));
     color: var(--muted);
     opacity: 1;
   }

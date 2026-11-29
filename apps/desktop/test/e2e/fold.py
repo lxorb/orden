@@ -1,5 +1,6 @@
 import json
 from playwright.sync_api import Browser, Page
+import phone_kit
 from harness import Drive
 
 DRIVE = Drive(__file__)
@@ -36,7 +37,20 @@ graph TD
 
 The second chapter, so there is more than one to fold.
 """
-TOUCH = NOTE.replace("in it.\n", "in it.\n\n> [!tip]+ A tip that folds\n> Inside the tip.\n")
+RIGHT_TO_LEFT = """The last words of the chapter in English run long enough to reach the far edge of a phone.
+## פרק בעברית
+שורה בעברית מתחת לכותרת, ארוכה מספיק כדי לגלוש לשורה נוספת בטלפון.
+
+- פריט ברשימה
+  - ילד של הפריט
+- פריט שני
+
+"""
+TOUCH = (
+    NOTE.replace("in it.\n", "in it.\n\n> [!tip]+ A tip that folds\n> Inside the tip.\n")
+    .replace("  - another child\n", "    - a grandchild of it\n  - another child\n")
+    .replace("# Chapter two", RIGHT_TO_LEFT + "# Chapter two")
+)
 OTHER = "# Elsewhere\n\nA second note, to come back from.\n"
 SEED = """
 async ([first, second]) => {
@@ -65,16 +79,65 @@ PLACEMENT = """
   const box = line.getBoundingClientRect()
   const mark = hinge.getBoundingClientRect()
   const row = Number.parseFloat(getComputedStyle(line).lineHeight) || box.height
+  const rtl = getComputedStyle(line).direction === 'rtl'
 
   return {
     kind: [...line.classList].filter((one) => one.startsWith('orden-')).join(' ') || 'plain',
     text: line.textContent.trim().slice(0, 22),
-    gap: Math.round(box.left - mark.right),
-    left: Math.round(box.left),
+    rtl,
+    gap: Math.round(rtl ? mark.left - box.right : box.left - mark.right),
+    left: Math.round(rtl ? box.right : box.left),
     into: Math.round(mark.top + mark.height / 2 - box.top),
     row: Math.round(row),
   }
 })
+"""
+THUMBS = """
+() => {
+  const edges = (rect) => ({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom })
+  const shown = [...document.querySelectorAll('.orden-fold-hinge')].filter((hinge) => hinge.getClientRects().length)
+  const hinges = shown.map((hinge) => {
+    const line = hinge.closest('.cm-line')
+    const box = line.getBoundingClientRect()
+    const rect = hinge.getBoundingClientRect()
+    return {
+      ...edges(rect),
+      text: line.textContent.trim().slice(0, 22),
+      boxed: line.classList.contains('orden-box-foldable'),
+      rtl: getComputedStyle(line).direction === 'rtl',
+      opacity: getComputedStyle(hinge).opacity,
+      width: rect.width,
+      height: rect.height,
+      row: Number.parseFloat(getComputedStyle(line).lineHeight) || box.height,
+      line: [box.left, box.right],
+    }
+  })
+  const words = []
+  for (const line of document.querySelectorAll('.cm-content .cm-line')) {
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim() || node.parentElement.closest('.orden-fold')) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) {
+        if (rect.width && rect.height) words.push({ ...edges(rect), text: node.textContent.trim().slice(0, 22) })
+      }
+    }
+  }
+  return { hinges, words }
+}
+"""
+REVEAL = """
+(() => {
+  const [words, step] = %s
+  const line = [...document.querySelectorAll('.cm-content .cm-line')].find((one) => one.textContent.includes(words))
+  if (!line) {
+    document.querySelector('.cm-scroller').scrollTop += step
+    return false
+  }
+  line.scrollIntoView({ block: 'center' })
+  return true
+})()
 """
 MOTION = """
 (selector) => {
@@ -126,14 +189,17 @@ def audit_placement(page: Page, label: str, what: str) -> None:
     if len(rows) < 4:
         wrong(f"[{label}] too few chevrons {what} to compare: {len(rows)}")
         return
-    gaps = sorted({one["gap"] for one in rows})
-    if len(gaps) != 1:
-        wrong(f"[{label}] the chevrons {what} do not stand in one column: gaps {gaps}")
-    if gaps[0] < 4:
-        wrong(f"[{label}] a chevron {what} is on its block, not beside it: gaps {gaps}")
-    edges = sorted({one["left"] for one in rows})
-    if len(edges) != 1:
-        wrong(f"[{label}] the lines {what} do not share a left edge: {edges}")
+    for rtl in sorted({one["rtl"] for one in rows}):
+        side = "right" if rtl else "left"
+        column = [one for one in rows if one["rtl"] == rtl]
+        gaps = sorted({one["gap"] for one in column})
+        if len(gaps) != 1:
+            wrong(f"[{label}] the chevrons {what} on the {side} do not stand in one column: gaps {gaps}")
+        if gaps[0] < 4:
+            wrong(f"[{label}] a chevron {what} on the {side} is on its block, not beside it: gaps {gaps}")
+        edges = sorted({one["left"] for one in column})
+        if len(edges) != 1:
+            wrong(f"[{label}] the lines {what} do not share a {side} edge: {edges}")
     for one in rows:
         if not 0 <= one["into"] <= one["row"] + 24:
             wrong(
@@ -187,7 +253,7 @@ def drive_motion(page: Page, label: str, selector: str, at: int) -> None:
     shot(page, f"{at + 2}-open-after-moving")
 def fresh(browser: Browser, label: str, finger: bool, still: bool = False, note: str = NOTE) -> Page:
     context = browser.new_context(
-        viewport={"width": 1180, "height": 820} if not finger else {"width": 420, "height": 880},
+        viewport={"width": 1180, "height": 820} if not finger else {"width": 390, "height": 844},
         color_scheme="light",
         has_touch=finger,
         is_mobile=finger,
@@ -391,32 +457,57 @@ def drive_pointer(browser: Browser) -> None:
     drive_motion(page, "desktop", ".cm-line.orden-code-open", 16)
     drive_motion(page, "desktop", ".cm-line.orden-h1", 19)
     page.context.close()
-def drive_finger(browser: Browser) -> None:
-    page = fresh(browser, "phone", finger=True, note=TOUCH)
-    open_chapter(page, "phone")
-    boxes = page.evaluate(
-        """() => [...document.querySelectorAll('.orden-fold-hinge')].filter((hinge) => hinge.getClientRects().length).map((hinge) => {
-          const line = hinge.closest('.cm-line')
-          const rect = hinge.getBoundingClientRect()
-          return {
-            text: line.textContent.trim().slice(0, 22),
-            boxed: line.classList.contains('orden-box-foldable'),
-            opacity: getComputedStyle(hinge).opacity,
-            width: rect.width,
-            height: rect.height,
-          }
-        })"""
-    )
-    say(f"[phone] the chevrons: {json.dumps(boxes)}")
-    shot(page, "20-phone-open")
-    if not any(one["boxed"] for one in boxes):
-        wrong("the folding callout has no chevron")
+def reveal(page: Page, words: str, step: int = 200) -> None:
+    DRIVE.waited(page, REVEAL % json.dumps([words, step]), f"the line {words!r} on screen", 10)
+    page.wait_for_timeout(400)
+def thumbs(page: Page, where: str) -> list[dict]:
+    seen = page.evaluate(THUMBS)
+    boxes = seen["hinges"]
+    say(f"[phone] the chevrons {where}: {json.dumps(boxes)}")
     for one in boxes:
         if one["opacity"] != "1":
             wrong(f"a screen with no pointer has no chevron to tap at {one['text']!r}")
-        if one["width"] < 47.5 or one["height"] < 47.5:
-            wrong(f"the tap target at {one['text']!r} is smaller than a thumb: {one['width']} by {one['height']}px")
+        if one["width"] < 47.5:
+            wrong(f"the tap target at {one['text']!r} is narrower than a thumb: {one['width']}px")
+        if one["height"] < min(47.5, one["row"] - 3):
+            wrong(f"the tap target at {one['text']!r} is lower than its row: {one['height']} of {one['row']}px")
+        if one["rtl"] and one["left"] < one["line"][1] + 3:
+            wrong(f"the chevron of {one['text']!r}, written right to left, is not beside its right edge")
+    for at, one in enumerate(boxes):
+        for other in boxes[at + 1 :]:
+            if meet(one, other, 1):
+                wrong(f"the touch targets of {one['text']!r} and {other['text']!r} overlap")
+        for words in seen["words"]:
+            if meet(one, words, 1):
+                wrong(f"the chevron of {one['text']!r} covers the words {words['text']!r}")
+    probed = json.loads(page.evaluate(phone_kit.PROBE))
+    for found in probed["crowded"]:
+        if "orden-fold" in found:
+            wrong(f"touch targets on each other {where}: {found}")
+    for found in probed["overlapping"]:
+        if "cm-line" in found:
+            wrong(f"overlapping text {where}: {found}")
+    return boxes
+def drive_finger(browser: Browser) -> None:
+    page = fresh(browser, "phone", finger=True, note=TOUCH)
+    open_chapter(page, "phone")
+    top = thumbs(page, "at the top")
+    shot(page, "20-phone-open")
     audit_placement(page, "phone", "at a thumb's size")
+    reveal(page, "a child of it")
+    shot(page, "22-phone-nested")
+    reveal(page, "פרק בעברית")
+    low = thumbs(page, "by the lines written right to left")
+    shot(page, "23-phone-right-to-left")
+    audit_placement(page, "phone", "beside lines written both ways")
+    boxes = top + low
+    if not any(one["boxed"] for one in boxes):
+        wrong("the folding callout has no chevron")
+    if not any(one["rtl"] for one in boxes):
+        wrong("the lines written right to left have no chevron")
+    if not any(stacked(one, other) for one in top for other in top if one is not other):
+        wrong("no two chevrons stand closer than a thumb, so their touch targets were never tried")
+    reveal(page, "Chapter one", -200)
     page.locator(".orden-fold-hinge").first.tap()
     page.wait_for_timeout(700)
     tapped = state(page)
@@ -425,6 +516,13 @@ def drive_finger(browser: Browser) -> None:
     if tapped["marks"] != 1:
         wrong("a tap folded nothing")
     page.context.close()
+def stacked(one: dict, other: dict) -> bool:
+    apart = abs(one["top"] + one["bottom"] - other["top"] - other["bottom"]) / 2
+    return meet({**one, "top": 0, "bottom": 1}, {**other, "top": 0, "bottom": 1}, 0) and apart < 47.5
+def meet(one: dict, other: dict, by: float) -> bool:
+    wide = min(one["right"], other["right"]) - max(one["left"], other["left"])
+    tall = min(one["bottom"], other["bottom"]) - max(one["top"], other["top"])
+    return wide > by and tall > by
 def drive_still(browser: Browser) -> None:
     page = fresh(browser, "still", finger=False, still=True)
     open_chapter(page, "still")
