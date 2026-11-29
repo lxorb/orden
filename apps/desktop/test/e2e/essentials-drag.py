@@ -105,6 +105,12 @@ def walk(browser: Browser, reduced: bool) -> None:
         grid.wait_for(state="visible", timeout=PATIENCE * 1000)
         box = grid.bounding_box()
         assert box
+        on_top = page.evaluate(
+            "([x, y]) => { const one = document.elementFromPoint(x, y); return one?.closest('.tiles') ? 'tiles' : `${one?.tagName}.${one?.className}` }",
+            [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2],
+        )
+        if on_top != "tiles":
+            wrong(f"{tag}the open Essentials lie under {on_top}, which takes the drop")
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=6)
         page.mouse.up()
         page.wait_for_timeout(40)

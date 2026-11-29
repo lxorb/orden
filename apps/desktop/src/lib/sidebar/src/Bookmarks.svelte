@@ -169,6 +169,22 @@
     void reckoning().then((one) => one.keepRows(rows, at, (path) => byPath.get(path)))
   }
   let dragging = $state<number | null>(null)
+  let grid = $state<HTMLUListElement>()
+  let raised = $state(false)
+  $effect(() => {
+    if (!offered || tiles.length) {
+      raised = false
+      return
+    }
+    const watch = (event: DragEvent) => {
+      const box = grid?.getBoundingClientRect()
+      if (!box) return
+      if (event.clientY < box.top) raised = true
+      else if (event.clientY > box.bottom) raised = false
+    }
+    window.addEventListener('dragover', watch, true)
+    return () => window.removeEventListener('dragover', watch, true)
+  })
   function open(row: Row, how: OpenHow) {
     const mark = row.mark
     switch (mark.kind) {
@@ -346,9 +362,11 @@
     {#if tiles.length || offered}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <ul
+        bind:this={grid}
         class="orden-tiles tiles"
         class:is-taking={(landing?.at ?? null) !== null && !tiles.length}
         class:is-floating={!tiles.length}
+        class:is-raised={raised}
         data-bookmark-drop
         aria-label="Essentials"
         onkeydown={(event) => hands?.gridKey(event)}
@@ -458,6 +476,10 @@
     position: absolute;
     inset: 0 0 auto;
     margin-block: 0;
+  }
+  .tiles.is-floating.is-raised {
+    z-index: var(--z-raised);
+    background: var(--side-ground, var(--side-bar-bg-color));
   }
   .tiles.is-floating .is-empty {
     height: calc(2 * var(--space-1) + 1lh);
