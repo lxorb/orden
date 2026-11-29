@@ -66,7 +66,16 @@ def show_space(page: Page, label: str, space_id: str) -> str:
         space_id,
         patience=SYNCED,
     )
+    page.evaluate(CHATS_HERE, root)
     return str(root)
+CHATS_HERE = """
+(root) => {
+  const key = 'orden:space-chats'
+  const kept = JSON.parse(localStorage.getItem(key) || '{}')
+  localStorage.setItem(key, JSON.stringify({ ...kept, [root]: true }))
+  dispatchEvent(new StorageEvent('storage', { key }))
+}
+"""
 CHAT_PATH = """
 async (name) => {
   const { chats } = await window.ordenApp.chats()
