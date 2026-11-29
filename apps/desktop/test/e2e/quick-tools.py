@@ -107,7 +107,8 @@ def scratchpad(page: Page) -> None:
     page.keyboard.press("Control+Shift+X")
     wait_for(page, "!!document.activeElement?.closest('[data-scratchpad-card]')", "the keyboard in the card")
     page.keyboard.press("Control+Shift+X")
-    wait_for(page, f"!document.querySelector('{CARD}')", "the card put away")
+    shown = f"[...document.querySelectorAll('{CARD}')].some((one) => one.checkVisibility())"
+    wait_for(page, f"!{shown}", "the card put away")
     say(f"the key again put the card away over {page.evaluate(ACTIVE)}")
     page.keyboard.press("Control+Shift+F")
     wait_for(page, "document.querySelector('.find input')", "the search field")
