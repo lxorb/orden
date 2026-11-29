@@ -64,8 +64,12 @@ async function readable(root: string, how: Rewrite): Promise<((path: string) => 
 function rewrittenBefore(ws: MarksNotes, root: string, how: Rewrite): boolean {
   return Object.values(ws.itemMeta.itemsOf(root)).some((meta) => how.key in meta)
 }
-export const dropSetext = (ws: HoldsNotes & MarksNotes, root: string, signedIn: () => boolean, waits = AFTER_THE_LAUNCH) =>
-  rewriteOnce(ws, root, signedIn, SETEXT, waits)
+export const dropSetext = (
+  ws: HoldsNotes & MarksNotes,
+  root: string,
+  signedIn: () => boolean,
+  waits = AFTER_THE_LAUNCH,
+) => rewriteOnce(ws, root, signedIn, SETEXT, waits)
 export async function rewriteOnce(
   ws: HoldsNotes & MarksNotes,
   root: string,

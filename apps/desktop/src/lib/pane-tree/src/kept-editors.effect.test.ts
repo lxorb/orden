@@ -84,11 +84,11 @@ function opened(): { one: string; two: string; shell: string; paneId: string } {
   return { one, two, shell, paneId: workspace.panes.focusedId }
 }
 const lines = (one: Element): string | null =>
-  one.querySelector('.cm-content') ? [...one.querySelectorAll('.cm-content .cm-line')].map((line) => line.textContent).join('') : null
+  one.querySelector('.cm-content')
+    ? [...one.querySelectorAll('.cm-content .cm-line')].map((line) => line.textContent).join('')
+    : null
 function written(): string {
-  return [...target.querySelectorAll<HTMLElement>('.editor')]
-    .map((one) => lines(one) ?? '')
-    .join('|')
+  return [...target.querySelectorAll<HTMLElement>('.editor')].map((one) => lines(one) ?? '').join('|')
 }
 async function drawn(paneId: string): Promise<EditorView> {
   shown = mount(Pane, { target, props: { pane: workspace.panes.focused } })

@@ -66,15 +66,15 @@ function opened(): { one: string; two: string; shell: string; paneId: string } {
   return { one, two, shell, paneId: workspace.panes.focusedId }
 }
 const lines = (one: Element): string | null =>
-  one.querySelector('.cm-content') ? [...one.querySelectorAll('.cm-content .cm-line')].map((line) => line.textContent).join('') : null
+  one.querySelector('.cm-content')
+    ? [...one.querySelectorAll('.cm-content .cm-line')].map((line) => line.textContent).join('')
+    : null
 function seen(): string {
   const card = target.querySelector('.card')
   const kept = [...(card?.children ?? [])].filter(
     (one) => one.matches('.front, .editor') && !(one as HTMLElement).hidden,
   )
-  return kept
-    .map((one) => lines(one) ?? one.querySelector('.counted')?.textContent ?? '')
-    .join('|')
+  return kept.map((one) => lines(one) ?? one.querySelector('.counted')?.textContent ?? '').join('|')
 }
 async function drawn(shell: string, beside = false) {
   shown = beside ? mount(Beside, { target }) : mount(PaneTree, { target, props: { frame: workspace.panes.frame } })

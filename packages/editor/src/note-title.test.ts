@@ -15,14 +15,19 @@ afterEach(() => {
 function made(doc: string, mount?: TitleMount): EditorView {
   const parent = document.createElement('div')
   document.body.append(parent)
-  const view = new EditorView({ state: EditorState.create({ doc, extensions: mount ? [noteTitle(mount)] : [] }), parent })
+  const view = new EditorView({
+    state: EditorState.create({ doc, extensions: mount ? [noteTitle(mount)] : [] }),
+    parent,
+  })
   open.push(view)
   return view
 }
-const titled = (editable: boolean): TitleMount => (host) => {
-  host.innerHTML = `<div data-title contenteditable="plaintext-only" aria-readonly="${String(!editable)}">Plan</div>`
-  return () => undefined
-}
+const titled =
+  (editable: boolean): TitleMount =>
+  (host) => {
+    host.innerHTML = `<div data-title contenteditable="plaintext-only" aria-readonly="${String(!editable)}">Plan</div>`
+    return () => undefined
+  }
 describe('the title drawn above a note', () => {
   test('is drawn once, first, kept while the words change, and let go with the editor', () => {
     let mounted = 0

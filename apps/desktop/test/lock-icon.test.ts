@@ -18,7 +18,8 @@ describe('a lock, wherever Orden draws one', () => {
   test('is never drawn by a module of its own', () => {
     const own = files
       .filter(
-        (one) => /\bconst [A-Z_]*LOCK[A-Z_]* = '[Mm]\s*[\d.-]/.test(one.text) || one.text.includes('icons/lock-keyhole'),
+        (one) =>
+          /\bconst [A-Z_]*LOCK[A-Z_]* = '[Mm]\s*[\d.-]/.test(one.text) || one.text.includes('icons/lock-keyhole'),
       )
       .map((one) => one.at)
     expect(own).toEqual([])

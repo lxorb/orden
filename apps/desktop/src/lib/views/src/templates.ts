@@ -67,7 +67,10 @@ export async function templateWords(path: string, title: string): Promise<string
   const text = await workspace.noteText(path).catch(() => null)
   if (text === null) return ''
   const now = nowHere()
-  return bodyFor(title, withoutTemplateKeys(fillTemplate(text, { title, today: now.slice(0, 10), time: now.slice(11, 16) })))
+  return bodyFor(
+    title,
+    withoutTemplateKeys(fillTemplate(text, { title, today: now.slice(0, 10), time: now.slice(11, 16) })),
+  )
 }
 export async function pickTemplate(): Promise<void> {
   const space = workspace.activeSpace

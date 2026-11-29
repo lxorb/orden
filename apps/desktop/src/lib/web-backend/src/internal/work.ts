@@ -389,7 +389,9 @@ function crateDisk(folder: string): WorkDisk {
         heard({
           ...news,
           changes: news.changes.map((one) =>
-            one.kind === 'renamed' ? { ...one, path: back(one.path), from: back(one.from) } : { ...one, path: back(one.path) },
+            one.kind === 'renamed'
+              ? { ...one, path: back(one.path), from: back(one.from) }
+              : { ...one, path: back(one.path) },
           ),
         }),
       )

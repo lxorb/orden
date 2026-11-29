@@ -1,7 +1,16 @@
 import { carving, merged, type Split } from '../../link-format/src/api'
 import { links, type Retargeting } from '../../link-index/src/api'
 import { bodyFor } from '@orden/markdown/note-name'
-import { folderOf, isMarkdownPath, nameOf, samePath, shownName, withinSpace, invoke, joinPath } from '../../platform/src/api'
+import {
+  folderOf,
+  isMarkdownPath,
+  nameOf,
+  samePath,
+  shownName,
+  withinSpace,
+  invoke,
+  joinPath,
+} from '../../platform/src/api'
 import { type Tab, UNTITLED } from '../../documents/src/api'
 import { writeFile } from '../../file-writes/src/api'
 import type { FileActions } from '../../file-undo/src/api'

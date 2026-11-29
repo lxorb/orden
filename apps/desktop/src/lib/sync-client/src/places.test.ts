@@ -398,13 +398,10 @@ describe('two entries of one name beside one that holds its number', () => {
 describe('the names a space shows for what the account holds', () => {
   const named = (root: string, platform: string) => {
     const entries = [row('Q', 'note', null, 'What? Now.md', ''), row('C', 'note', null, 'Q1: costs.md', '')]
-    const space = new SpaceState(
-      { space_id: 's', root, cursor: 9, role: 'owner', store: null },
-      entries,
-      [],
-      'd',
-      { platform, foldsCase: true } as never,
-    )
+    const space = new SpaceState({ space_id: 's', root, cursor: 9, role: 'owner', store: null }, entries, [], 'd', {
+      platform,
+      foldsCase: true,
+    } as never)
     return [...space.paths().values()].sort()
   }
   test('are the names themselves in a space Orden keeps, on every platform', () => {
