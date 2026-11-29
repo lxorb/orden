@@ -95,7 +95,8 @@ const TOP_TITLE = /^# +(\S.*?)[ \t]*$/
 export function bodyFor(name: string, text: string): string {
   const matter = frontMatterLines(text)
   const closed = matter ? text.indexOf('\n', matter.close) : -1
-  const from = matter ? (closed === -1 ? text.length : closed + 1) : 0
+  let from = matter ? (closed === -1 ? text.length : closed + 1) : 0
+  if (matter) from += /^(\s*\n)*/.exec(text.slice(from))?.[0].length ?? 0
   const end = text.indexOf('\n', from)
   const line = text.slice(from, end === -1 ? text.length : end).replace(/\r$/, '')
   if (TOP_TITLE.exec(line)?.[1] !== name) return text
