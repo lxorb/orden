@@ -99,7 +99,7 @@ def tab(name: str) -> str:
     return f'.tab:has(.label:text-is("{name}")) .pick'
 def tooltips(page: Page) -> None:
     say("the tooltips")
-    keyed(page, "header .toggle", "Hide left sidebar", "Ctrl+Shift+L")
+    keyed(page, '[data-side-toggle="left"]', "Hide left sidebar", "Ctrl+Shift+L")
     keyed(page, ".tabs .new", "New tab", "Ctrl+T")
     keyed(page, ".tab.active .shut", "Close", "Ctrl+W")
     page.evaluate("() => window.ordenApp.workspace.movePanel('outline', 'left')")
@@ -109,10 +109,10 @@ def tooltips(page: Page) -> None:
     keyed(page, '.foot button[aria-label="Settings"]', "Settings", "Ctrl+,")
     page.evaluate("() => window.ordenApp.shortcuts.set('app.sidebar', 'Mod-Alt-j')")
     page.wait_for_timeout(60)
-    keyed(page, "header .toggle", "Hide left sidebar", "Ctrl+Alt+J")
+    keyed(page, '[data-side-toggle="left"]', "Hide left sidebar", "Ctrl+Alt+J")
     page.evaluate("() => window.ordenApp.shortcuts.set('app.sidebar', null)")
     page.wait_for_timeout(60)
-    if title(page, "header .toggle") != "Hide left sidebar":
+    if title(page, '[data-side-toggle="left"]') != "Hide left sidebar":
         wrong("a key taken away still shows in the sidebar toggle's tooltip")
     page.evaluate("() => window.ordenApp.shortcuts.reset('app.sidebar')")
     page.locator('.cm-line:has-text("Words about")').first.dblclick()

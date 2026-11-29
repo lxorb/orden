@@ -348,7 +348,7 @@ TREE_MARKS = """
 """
 SEGMENTED = """
 () => {
-  const track = document.querySelector('.orden-segmented')
+  const track = document.querySelector('[data-region="panels"].orden-segmented')
   if (!track) return { none: true }
 
   const raised = track.querySelector('.orden-segmented-thumb') ?? track.querySelector('button.on')
@@ -726,18 +726,13 @@ def drive(browser: Browser, label: str, viewport: dict[str, int], scheme: str) -
                 bool(one["label"]),
                 f"[{label}] and says it in a word too ({one['label']!r})",
             )
-        page.evaluate("() => window.ordenApp.settings.show()")
-        page.wait_for_timeout(600)
-        page.evaluate(
-            "() => { window.ordenApp.settings.section = 'appearance';"
-            " window.ordenApp.settings.listing = false }"
-        )
+        page.evaluate("() => window.ordenApp.workspace.movePanel('outline', 'left')")
         page.wait_for_timeout(700)
         segment = page.evaluate(SEGMENTED)
         say(f"[{label}] the segmented control: {segment}")
-        check(not segment["none"], f"[{label}] the appearance pane draws a segmented control")
+        check(not segment["none"], f"[{label}] the sidebar's panel switcher draws a segmented control")
         if not segment["none"]:
-            page.locator(".orden-segmented").first.screenshot(
+            page.locator('[data-region="panels"].orden-segmented').first.screenshot(
                 path=str(SHOTS / f"segmented-{label}.png")
             )
             say(f"[{label}] wrote segmented-{label}.png")
@@ -751,10 +746,6 @@ def drive(browser: Browser, label: str, viewport: dict[str, int], scheme: str) -
                 f"[{label}] and lifted far enough out of it to see ({segment['ratio']})",
             )
             check(segment["shadow"], f"[{label}] and casts the shadow that says so")
-        page.evaluate(
-            "() => window.ordenApp.settings.hide?.() ?? (window.ordenApp.settings.open = false)"
-        )
-        page.wait_for_timeout(300)
     finally:
         page.context.close()
 def main() -> int:
