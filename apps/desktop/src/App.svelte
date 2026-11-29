@@ -803,11 +803,11 @@
 {#snippet notices()}
   <div class="notices" data-notices data-region="notices" class:over={noticesOver} class:above={tabOverview.open}>
     <Region name="notices">
-      <Door open={usage.warning} load={loadStorageWarning}>
-        {#snippet children({ default: StorageWarning })}
+      {#if usage.warning}
+        {#await loadStorageWarning() then { default: StorageWarning }}
           <StorageWarning />
-        {/snippet}
-      </Door>
+        {/await}
+      {/if}
       {#if undoToastNotice.asked}
         {#await undoToastNotice.asked then UndoToast}
           <UndoToast />
