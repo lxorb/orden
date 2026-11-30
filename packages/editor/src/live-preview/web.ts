@@ -1,5 +1,5 @@
 import { embedClicks } from '../web-frame'
-import { OrdenWidget } from './widget'
+import { OrdenWidget, roomFor } from './widget'
 
 export class WebEmbedWidget extends OrdenWidget {
   constructor(private readonly card: string) {
@@ -13,8 +13,9 @@ export class WebEmbedWidget extends OrdenWidget {
     holder.innerHTML = this.card
     const card = holder.firstElementChild
     if (!(card instanceof HTMLElement)) return holder
-    this.onDestroy(card, embedClicks(card))
-    return card
+    const room = roomFor(card)
+    this.onDestroy(room, embedClicks(card))
+    return room
   }
   override ignoreEvent() {
     return true

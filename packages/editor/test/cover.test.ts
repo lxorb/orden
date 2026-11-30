@@ -100,6 +100,10 @@ describe("the cover's stylesheets", () => {
     for (const selector of ['#write .orden-cover-block', '.orden-toc'])
       expect(body(sheet('editor.css'), selector), selector).not.toMatch(/\bmargin/)
   })
+  test('make every block in the text hold the margins of what it draws inside the box the editor measures', () => {
+    expect(body(sheet('editor.css'), ':where(.cm-content > :not(.cm-line))')).toMatch(/\bdisplay\s*:\s*flow-root\b/)
+    expect(body(sheet('editor.css'), '.orden-chart')).not.toMatch(/\bmargin/)
+  })
   test('make the block hold its margins inside the box the editor measures', () => {
     const block = body(sheet('editor.css'), '#write .orden-cover-block')
     expect(block).toMatch(/\bdisplay\s*:\s*flow-root\b/)

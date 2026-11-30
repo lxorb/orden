@@ -2024,6 +2024,9 @@
 #write .orden-cover-block {
   display: flow-root;
 }
+:where(.cm-content > :not(.cm-line)) {
+  display: flow-root;
+}
 #write .orden-cover {
   position: relative;
   animation: settle-in var(--dur-base) var(--ease-out);
@@ -2060,7 +2063,7 @@
   outline: none;
 }
 .orden-chart {
-  margin: 0.4em 0;
+  padding: 0.4em 0;
   white-space: normal;
   animation: settle-in var(--dur-base) var(--ease-out);
 }

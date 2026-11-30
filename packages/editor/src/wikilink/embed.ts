@@ -8,7 +8,7 @@ import { iconElement } from '../icon'
 import { followAnchors } from '../links'
 import { pressedByKey } from '../press'
 import { BaseWidget } from '../live-preview/render'
-import { OrdenWidget } from '../live-preview/widget'
+import { OrdenWidget, roomFor } from '../live-preview/widget'
 import { renderNote } from './preview'
 import type { LinkSpan } from './at'
 import {
@@ -93,7 +93,7 @@ export class EmbedWidget extends OrdenWidget {
     pressedByKey(caption, () => open())
     frame.append(caption)
     this.fill(view, frame, body, true)
-    return frame
+    return roomFor(frame)
   }
   override updateDOM(dom: HTMLElement, view: EditorView, previous: EmbedWidget) {
     const same =
@@ -102,9 +102,10 @@ export class EmbedWidget extends OrdenWidget {
       previous.link.heading === this.link.heading &&
       previous.link.block === this.link.block &&
       previous.link.alias === this.link.alias
+    const frame = dom.querySelector<HTMLElement>('.orden-embed')
     const body = dom.querySelector<HTMLElement>('.orden-embed-body')
-    if (!same || !body) return false
-    this.fill(view, dom, body, false)
+    if (!same || !frame || !body) return false
+    this.fill(view, frame, body, false)
     return true
   }
   private fill(view: EditorView, frame: HTMLElement, body: HTMLElement, first: boolean) {
@@ -293,10 +294,11 @@ export class EmbedFileWidget extends OrdenWidget {
       open(event)
     })
     pressedByKey(card, () => open())
+    const room = roomFor(card)
     const drawing = this.drawing()
     const draw = view.state.facet(noteIndex).drawFile
-    if (drawing !== null && draw !== undefined) this.onDestroy(card, draw(card, drawing))
-    return card
+    if (drawing !== null && draw !== undefined) this.onDestroy(room, draw(card, drawing))
+    return room
   }
   override ignoreEvent() {
     return true

@@ -2,7 +2,7 @@ import { type Transaction, type EditorState, type Range, StateEffect, StateField
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 import { opensFence } from '../fence'
 import { pressedByKey } from '../press'
-import { OrdenWidget } from '../live-preview/widget'
+import { OrdenWidget, roomFor } from '../live-preview/widget'
 import type { RunLine } from './protocol'
 
 export type RunStatus = 'running' | 'done' | 'stopped' | 'timeout'
@@ -118,6 +118,7 @@ class RunPanelWidget extends OrdenWidget {
     host.className = 'orden-run-panel'
     host.dataset.status = panel.status
     host.contentEditable = 'false'
+    const room = roomFor(host)
     const bar = document.createElement('div')
     bar.className = 'orden-run-bar'
     host.append(bar)
@@ -134,7 +135,7 @@ class RunPanelWidget extends OrdenWidget {
     tick()
     if (panel.status === 'running') {
       const ticker = window.setInterval(tick, 100)
-      this.onDestroy(host, () => window.clearInterval(ticker))
+      this.onDestroy(room, () => window.clearInterval(ticker))
       const stop = document.createElement('button')
       stop.className = 'orden-run-stop'
       stop.type = 'button'
@@ -191,7 +192,7 @@ class RunPanelWidget extends OrdenWidget {
       note.textContent = `Only the first ${MAX_RUN_LINES} lines are kept`
       output.append(note)
     }
-    return host
+    return room
   }
   override ignoreEvent() {
     return true

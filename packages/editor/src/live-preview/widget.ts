@@ -33,3 +33,9 @@ export abstract class OrdenWidget extends WidgetType {
   }
 }
 const TEARDOWN = new WeakMap<HTMLElement, (() => void)[]>()
+export function roomFor(inner: HTMLElement): HTMLElement {
+  const room = document.createElement('div')
+  room.className = 'orden-block-room'
+  room.append(inner)
+  return room
+}
