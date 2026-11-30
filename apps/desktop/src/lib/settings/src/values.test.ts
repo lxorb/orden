@@ -96,6 +96,8 @@ describe('Settings > Account', () => {
     const picture = markup.slice(markup.indexOf('class="profile"'), markup.indexOf('{@render children'))
     expect(picture).not.toMatch(/<button\b/)
     expect(picture).toMatch(/<Avatar[\s\S]*?popup="menu"[\s\S]*?onpress=\{change\}/)
+    expect(picture).toMatch(/class="edit"[^>]*><Mark node=\{Pencil\} \/>/)
+    expect(rows).toMatch(/label: 'Take photo', icon: Camera/)
   })
 })
 const SHARED = /\b(orden-chip|orden-button|orden-action|orden-glyph|orden-tag|orden-row|orden-setting)\b/

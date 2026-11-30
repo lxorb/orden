@@ -2,6 +2,7 @@
   import { DIVIDER, dropOver, message, portal, viewport, menu } from '../../ui-kit/src/api'
   import Camera from 'lucide/dist/esm/icons/camera.mjs'
   import ImagePlus from 'lucide/dist/esm/icons/image-plus.mjs'
+  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
   import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import { account } from '../../accounts/src/api'
   import { chooseFiles, PICTURES } from '../../ui-controls/src/api'
@@ -130,7 +131,7 @@
         popup="menu"
         onpress={change}
       />
-      <span class="edit" aria-hidden="true"><Mark node={Camera} /></span>
+      <span class="edit" aria-hidden="true"><Mark node={Pencil} /></span>
     </span>
     <span class="who">
       <b>{account.name ?? ''}</b>
