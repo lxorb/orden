@@ -257,8 +257,11 @@
     font-size: 4.6rem;
     line-height: 1;
     stroke: currentColor;
-    stroke-width: 1.3;
     color: var(--text-strong);
+  }
+  .icon .worn :global(svg :is(path, rect, circle, ellipse, line, polyline, polygon)) {
+    vector-effect: none;
+    stroke-width: 1.6;
   }
   .worn :global(.emoji) {
     font-size: 0.78em;
