@@ -15,6 +15,7 @@ ORIGIN = harness.worker_origin()
 OWNER = "owner@example.com"
 WRITER = "writer@example.com"
 ALONE = "alone@example.com"
+LATER = "later@example.com"
 SPACE = "Notes"
 NOTE = "together.md"
 OPENING = "# Together\n\nthe first line\n"
@@ -34,6 +35,27 @@ THUMB = {
     ),
 }
 PATIENCE = 40
+ROWS_ONE_LINE = """(root) => {
+  const rows = [...root.querySelectorAll('.row.person')]
+  const wrong = rows.flatMap((row) => {
+    const items = [...row.children]
+      .flatMap((one) => (getComputedStyle(one).display === 'contents' ? [...one.children] : [one]))
+      .map((one) => one.getBoundingClientRect())
+      .filter((one) => one.width && one.height)
+    const box = row.getBoundingClientRect()
+    const said = []
+    items.forEach((one, at) => {
+      const before = items[at - 1]
+      if (!before) return
+      if (one.left < before.right - 1) said.push('runs out of order')
+      if (one.top >= before.bottom || one.bottom <= before.top) said.push('breaks onto another line')
+    })
+    if (items.length < 3) said.push(`holds ${items.length} parts`)
+    else if (box.right - items[items.length - 1].right > 24) said.push('leaves its role off the right')
+    return said.length ? [`${row.innerText.replace(/\\s+/g, ' ').trim()}: ${[...new Set(said)].join(', ')}`] : []
+  })
+  return { rows: rows.length, wrong }
+}"""
 request = harness.request
 class Worker(harness.Worker):
     def __init__(self) -> None:
@@ -207,6 +229,16 @@ def invite(page: Page, scope, address: str) -> None:
     scope.get_by_label("Add people by email").fill(address)
     scope.get_by_role("button", name="Invite").click()
     scope.get_by_text(address).first.wait_for(timeout=10_000)
+def rows_one_line(page: Page, scope, label: str, wrong, least: int) -> None:
+    until = time.monotonic() + 10
+    seen = scope.evaluate(ROWS_ONE_LINE)
+    while (seen["wrong"] or seen["rows"] < least) and time.monotonic() < until:
+        page.wait_for_timeout(100)
+        seen = scope.evaluate(ROWS_ONE_LINE)
+    if seen["rows"] < least:
+        wrong(f"[{label}] shows {seen['rows']} people, not {least}")
+    for one in seen["wrong"]:
+        wrong(f"[{label}] a person's row is not one line of face, name and role: {one}")
 def let_in(page: Page, label: str, keeps: bool = False) -> None:
     if keeps:
         keep = page.get_by_role("button", name="Keep them")
@@ -384,6 +416,7 @@ def main() -> int:
         invite(owner, pane, WRITER)
         pane.get_by_text("Invited").first.wait_for(timeout=10_000)
         owner.wait_for_timeout(200)
+        rows_one_line(owner, pane, "members", wrong, 2)
         pane.screenshot(path=str(SHOTS / "members-invited.png"))
         say(f"Settings > Members lists {WRITER} as invited")
         token = worker.waits_for_mail(
@@ -567,6 +600,7 @@ def main() -> int:
             wrong("the Share button did not open on the Share tab")
         invite(owner, popover, ALONE)
         owner.wait_for_timeout(200)
+        rows_one_line(owner, popover, "share invited", wrong, 2)
         popover.screenshot(path=str(SHOTS / "share-a-note-invited.png"))
         dismiss(owner)
         if popover.count() and popover.is_visible():
@@ -745,6 +779,16 @@ def main() -> int:
             wrong(f"the owner reads {seen!r} over the guest's caret, not Grace")
         else:
             say("the name the guest chose in the corner is the name over their caret")
+        popover = open_the_note_share(owner, f"/{SOLO}/{ITEM}")
+        invite(owner, popover, LATER)
+        for scheme in ("light", "dark"):
+            owner.emulate_media(color_scheme=scheme)
+            rows_one_line(owner, popover, f"share people {scheme}", wrong, 4)
+            owner.wait_for_timeout(250)
+            popover.screenshot(path=str(SHOTS / f"share-people-{scheme}.png"))
+        owner.emulate_media(color_scheme="light")
+        dismiss(owner)
+        say("the Share popover draws the owner, a member, a guest and an invite each on one line, light and dark")
         pocket = fresh(browser, "pocket", at=f"{ORIGIN}/join/{note_link}", device=THUMB)
         let_in(pocket, "pocket")
         landed_alone(pocket, "pocket", one["id"], wrong)

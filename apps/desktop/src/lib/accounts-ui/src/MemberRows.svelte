@@ -73,7 +73,7 @@
 {#if !who}
   <div aria-hidden="true">
     {#each [0, 1, 2] as row (row)}
-      <div class="row person">
+      <div class="row person orden-setting">
         <span class="bone face"></span>
         <span class="name">
           <span class="bone words"></span>
@@ -88,8 +88,7 @@
     {#if titled}<h3>Waiting</h3>{/if}
     {#each who.requests as person (whoIs(person))}
       <div
-        class="row person asking"
-        class:orden-setting={!titled}
+        class="row person asking orden-setting"
         class:setting={!titled}
         class:waiting={store.waiting(whoIs(person))}
         transition:fade={{ duration: dur(130) }}
@@ -115,7 +114,7 @@
 
   {#if titled}<h3>Who has access</h3>{/if}
 
-  <div class="row person" class:orden-setting={!titled} class:setting={!titled}>
+  <div class="row person orden-setting" class:setting={!titled}>
     {@render face(faceOf(who.owner, called(who.owner)), pressFor(who.owner))}
     <span class="name">
       <span class="named"
@@ -129,8 +128,7 @@
 
   {#each who.members as person (whoIs(person))}
     <div
-      class="row person"
-      class:orden-setting={!titled}
+      class="row person orden-setting"
       class:setting={!titled}
       class:waiting={store.waiting(whoIs(person))}
       transition:fade={{ duration: dur(130) }}
@@ -176,6 +174,7 @@
   .more {
     all: unset;
     box-sizing: border-box;
+    flex: 1 1 0;
     min-width: 0;
     cursor: pointer;
     border-radius: var(--radius-sm);
