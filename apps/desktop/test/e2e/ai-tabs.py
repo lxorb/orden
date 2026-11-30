@@ -2,7 +2,7 @@ import http.server
 import json
 import sys
 from playwright.sync_api import Browser, Page
-from harness import Drive, choose_kind
+from harness import Drive
 
 DRIVE = Drive(__file__)
 say, wrong, shot = DRIVE.say, DRIVE.wrong, DRIVE.shot
@@ -59,7 +59,6 @@ CHATS = """
   .filter((one) => one.kind === 'chat')
   .map((one) => ({ id: one.id, name: one.name, thread: one.address ?? null }))
 """
-ACTIVE = "() => window.ordenApp.workspace.active?.id ?? null"
 SAID = "() => [...document.querySelectorAll('.ask.wide .said .bubble')].map((one) => one.textContent.trim())"
 def waited(page: Page, expression: str, what: str, patience: float = 30) -> bool:
     return DRIVE.waited(page, expression, what, patience)
@@ -124,32 +123,11 @@ def drive(browser: Browser, scheme: str) -> None:
     page.wait_for_timeout(400)
     if len(page.evaluate(CHATS)) != 2:
         wrong(f"dragging a chat that has a tab made another: {page.evaluate(CHATS)}")
-    page.keyboard.press("Control+KeyT")
-    waited(page, "document.querySelector('[data-new-here] [data-kind=ai]')", "the new tab's kinds")
-    choose_kind(page, "ai")
-    if not waited(page, f"({CHATS})().length === 3", "a new AI chat tab"):
-        wrong(f"New AI chat made no chat tab: {page.evaluate(CHATS)}")
-    waited(page, "document.activeElement?.matches('.ask.wide textarea')", "the new chat's field")
-    if page.evaluate(SAID):
-        wrong(f"a new AI chat tab is not empty: {page.evaluate(SAID)}")
-    shot(page, f"{tag}04-new-ai-chat")
-    Model.words = ["Owls ", "hoot."]
-    send(page, ".ask.wide textarea", "Why do owls hoot?")
-    active = page.evaluate(ACTIVE)
-    made = next((one for one in page.evaluate(CHATS) if one["id"] == active), None)
-    if not waited(page, f"({CHATS})().some((one) => one.id === {json.dumps(active)} && one.thread && one.name === 'Why do owls hoot?')", "the new chat named"):
-        wrong(f"the new chat's tab did not take its chat's name: {made}")
-    shot(page, f"{tag}05-new-chat-answered")
-    page.locator(f'.pick[data-tab="{second["id"] if second else first["id"]}"]').click()
-    waited(page, f"({SAID})().some((one) => one.includes('Where do kestrels hover?'))", "the kestrel chat back")
-    page.locator(f'.pick[data-tab="{active}"]').click()
-    if not waited(page, f"({SAID})().some((one) => one.includes('Why do owls hoot?'))", "the owl chat back"):
-        wrong(f"the new chat's tab lost its chat: {page.evaluate(SAID)}")
     page.context.close()
 def main() -> int:
     with DRIVE.session() as browser:
         for scheme in ("light", "dark"):
             say(f"--- {scheme} ---")
             drive(browser, scheme)
-    return DRIVE.verdict("an AI chat opens as its own tab, dragged from the side or made from a new tab")
+    return DRIVE.verdict("an AI chat opens as its own tab, dragged from the side")
 raise SystemExit(main())

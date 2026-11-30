@@ -1,6 +1,6 @@
 import { may } from '@orden/chats'
 import { account } from '../../accounts/src/api'
-import { hiddenKinds } from '../../gates/src/api'
+import { chatsMadeHere } from '../../gates/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { nameOf, samePath, shownName, spaceHolding } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -29,7 +29,7 @@ export async function sendToChat(note: string, quote?: { text: string; heading?:
     placeholder: 'Chat',
     options: [
       ...open.map((one) => ({ id: one.id, label: one.name ?? '', mark: 'chat' as const })),
-      ...(space && hiddenKinds.offers('chat') ? [{ id: NEW, label: 'New chat' }] : []),
+      ...(space && chatsMadeHere() ? [{ id: NEW, label: 'New chat' }] : []),
     ],
   })
   if (!chosen) return

@@ -20,8 +20,8 @@ describe('note types and experimental switches, across windows', () => {
   test('changed in another window are the ones this window builds on', async () => {
     const { hiddenKinds, KINDS_KEY } = await import('./gates.svelte')
     hiddenKinds.restore()
-    localStorage.setItem(KINDS_KEY, JSON.stringify(['experimental', 'chat']))
+    localStorage.setItem(KINDS_KEY, JSON.stringify(['experimental', 'canvas']))
     told(KINDS_KEY)
-    expect(hiddenKinds.hidden).toEqual(['experimental', 'chat'])
+    expect(hiddenKinds.hidden).toEqual(['experimental', 'canvas'])
   })
 })

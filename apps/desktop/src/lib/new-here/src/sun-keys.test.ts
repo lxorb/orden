@@ -26,9 +26,9 @@ describe('the arrows on the sun', () => {
     expect(walked({ ...notes, index: 1 }, 'ArrowLeft', counts)).toEqual({ ...notes, index: 0 })
   })
   test('turn with the quarter, so clockwise is down on the right and up on the left', () => {
-    const chats = { hub: false, open: 1, index: null }
+    const right = { hub: false, open: 1, index: null }
     expect(walked({ hub: false, open: 3, index: null }, 'ArrowUp', counts)).toEqual({ hub: false, open: 3, index: 0 })
-    expect(walked(chats, 'ArrowDown', counts)).toEqual({ ...chats, index: 0 })
+    expect(walked(right, 'ArrowDown', counts)).toEqual({ ...right, index: 0 })
   })
   test('outward pick the middle option, inward go back to the middle', () => {
     expect(walked({ hub: false, open: 0, index: null }, 'ArrowUp', counts)).toEqual({ hub: false, open: 0, index: 1 })

@@ -161,10 +161,10 @@ def heading_key(page) -> None:
         say(f"Control+1 again        -> {page.evaluate(LINE)!r}")
 QUARTERS = [
     ["New note", "New canvas", "New notebook"],
-    ["New AI chat"],
     ["Online terminal"],
     ["New web page", "Pass"],
 ]
+OFFERED = [one for quarter in QUARTERS for one in quarter]
 def chooser(page) -> None:
     say("--- Ctrl+T ---")
     before = len(page.evaluate(STATE)["tabs"])
@@ -185,7 +185,7 @@ def chooser(page) -> None:
         wrong(f"the kinds are not in their quarters: {new['quarters']}")
     else:
         say(f"the quarters           -> {new['quarters']}")
-    if new["letters"] != ["N", "C", "P", "Q", "O", "W", "K"]:
+    if new["letters"] != ["N", "C", "P", "O", "W", "K"]:
         wrong(f"the options do not wear their letters: {new['letters']}")
     settles(page, f"() => ({CALLED})().title === 'New tab'")
     called = page.evaluate(CALLED)
@@ -341,7 +341,7 @@ def nothing_open(page) -> None:
         say("every tab closed       -> nothing open, and nothing made")
     settles(page, "() => !!document.activeElement?.closest('[data-new-here]')")
     here = page.evaluate(HERE)
-    if here["kinds"] != [one for quarter in QUARTERS for one in quarter]:
+    if here["kinds"] != OFFERED:
         wrong(f"the empty pane does not offer the kinds: {here['kinds']}")
     else:
         say(f"the kinds              -> {here['kinds']}")
@@ -418,7 +418,7 @@ def small(page) -> None:
     page.set_viewport_size({"width": 820, "height": 520})
     page.wait_for_timeout(500)
     fits = page.evaluate(FITS)
-    if not fits or not fits["inside"] or fits["kinds"] != 7:
+    if not fits or not fits["inside"] or fits["kinds"] != len(OFFERED):
         wrong(f"the sun does not fit a small window with every kind: {fits}")
     else:
         say(f"a small window         -> the sun fits, {fits['kinds']} kinds")
@@ -426,7 +426,7 @@ def small(page) -> None:
     page.set_viewport_size({"width": 1440, "height": 900})
     page.wait_for_timeout(500)
     fits = page.evaluate(FITS)
-    if not fits or fits["labels"] != 7:
+    if not fits or fits["labels"] != len(OFFERED):
         wrong(f"a large window again does not name every option: {fits}")
     else:
         say("a large window again   -> every option named")

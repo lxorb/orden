@@ -13,6 +13,3 @@ export function chatToTab(): void {
   const side = workspace.sideOf('ask')
   if (workspace.openOn(side) === 'ask') workspace.closePanel(side)
 }
-export function newChatTab(): void {
-  workspace.openChat()
-}

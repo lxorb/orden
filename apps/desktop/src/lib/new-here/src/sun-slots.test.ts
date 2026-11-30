@@ -6,20 +6,14 @@ const shown = (slots: ReturnType<typeof slotsOf<{ line: string; kind: string }>>
   slots.map((slot) => [slot.line, slot.kinds.map((one) => one.kind)])
 
 describe('the groups on the sun', () => {
-  test('each keep a quarter of their own: notes up, chats right, terminals down, the browser left', () => {
-    const slots = slotsOf([
-      line('notes', 'note', 'canvas'),
-      line('chats', 'ai'),
-      line('terminals', 'terminal'),
-      line('browser', 'web'),
-    ])
+  test('each keep a third of their own: notes up, terminals down on the right, the browser down on the left', () => {
+    const slots = slotsOf([line('notes', 'note', 'canvas'), line('terminals', 'terminal'), line('browser', 'web')])
     expect(shown(slots)).toEqual([
       ['notes', ['note', 'canvas']],
-      ['chats', ['ai']],
       ['terminals', ['terminal']],
       ['browser', ['web']],
     ])
-    expect(countsOf(slots)).toEqual([2, 1, 1, 1])
+    expect(countsOf(slots)).toEqual([2, 1, 1])
   })
   test('leave a missing or empty group out entirely, so the groups left share the whole circle (#2557)', () => {
     expect(shown(slotsOf([line('notes', 'note'), line('browser', 'web')]))).toEqual([
@@ -34,20 +28,20 @@ describe('the groups on the sun', () => {
     expect(slotsOf([[], []])).toEqual([])
   })
   test('give the apps a place after the groups with a home', () => {
-    expect(shown(slotsOf([line('notes', 'note'), line('chats', 'ai'), line('apps', 'pass')]))).toEqual([
+    expect(shown(slotsOf([line('notes', 'note'), line('browser', 'web'), line('apps', 'pass')]))).toEqual([
       ['notes', ['note']],
-      ['chats', ['ai']],
+      ['browser', ['web']],
       ['apps', ['pass']],
     ])
   })
-  test('and with none free, join the apps to the last quarter', () => {
+  test('and with none free, join the apps to the last third', () => {
     const slots = slotsOf([
       line('notes', 'note'),
-      line('chats', 'ai'),
       line('terminals', 'terminal'),
       line('browser', 'web'),
       line('apps', 'pass'),
     ])
-    expect(shown(slots)[3]).toEqual(['browser', ['web', 'pass']])
+    expect(shown(slots)).toHaveLength(3)
+    expect(shown(slots)[2]).toEqual(['browser', ['web', 'pass']])
   })
 })

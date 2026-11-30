@@ -90,7 +90,6 @@ registerTabKind('chat', async () => (await import('../src/lib/chats-client/src/a
 const { workspace } = await import('../src/lib/workspace/src/api')
 const { sync } = await import('../src/lib/sync-store/src/api')
 const { account } = await import('../src/lib/accounts/src/account.svelte')
-const { newKinds, offeredKinds } = await import('../src/lib/new-here/src/api')
 const { busy } = await import('../src/lib/ui-kit/src/busy.svelte')
 await import('../src/lib/chats-client/src/view/host-here')
 const { makeChat, nameChat, openChat } = await import('../src/lib/chats-client/src/view/open')
@@ -143,16 +142,12 @@ describe('a new chat', () => {
   test('is nowhere while no space has chats on, and opening one says how to turn it on', async () => {
     account.spaces = remote(false)
     const said = vi.spyOn(busy, 'failed')
-    expect(newKinds().map((one) => one.kind)).not.toContain('chat')
-    expect(offeredKinds().map((one) => one.kind)).not.toContain('chat')
     await makeChat()
     openChat('/space/Team.chat')
     expect(chatsView.naming).toBeNull()
     expect(asked.spaces).toEqual([])
     expect(workspace.tabs).toHaveLength(0)
     expect(said).toHaveBeenCalledWith('Chats are off. The owner or an admin of a space turns them on in its settings.')
-    account.spaces = remote(true)
-    expect(newKinds().map((one) => one.kind)).toContain('chat')
   })
   test('is not made in a space whose chats are off while another space has them on', async () => {
     account.spaces = [
@@ -160,29 +155,13 @@ describe('a new chat', () => {
       { id: 'other', name: 'Other', role: 'owner', shared: false, chats: true } as never,
     ]
     const said = vi.spyOn(busy, 'failed')
-    expect(newKinds().map((one) => one.kind)).not.toContain('chat')
     expect(await makeChat('/space', 'Team')).toBeNull()
     expect(asked.spaces).toEqual([])
     expect(said).toHaveBeenCalledWith(
       'Chats are off in this space. Its owner or an admin turns them on in Settings, Space.',
     )
   })
-  test("from Ctrl+T's M is named in the Chats list first, never the file list, and the name places it (#2269)", async () => {
-    workspace.panel = null
-    newKinds()
-      .find((one) => one.kind === 'chat')
-      ?.make()
-    await vi.waitFor(() => expect(chatsView.naming).toBe('/space'))
-    expect(workspace.panel).toBe('chats')
-    expect(workspace.naming).toBeNull()
-    expect(asked.spaces).toEqual([])
-    expect(files.has('/space/Chat.chat')).toBe(false)
-    expect(workspace.tabs).toHaveLength(0)
-    await named('Launch')
-    expect(asked.spaces).toEqual(['remote-space'])
-    pointerAt('/space/Launch.chat')
-  })
-  test("from the Chats panel's plus the same, the Chats panel staying (#2269)", async () => {
+  test("from the Chats panel's plus is named in the Chats list first, the Chats panel staying (#2269)", async () => {
     workspace.panel = 'chats'
     await makeChat()
     expect(workspace.panel).toBe('chats')
@@ -231,7 +210,6 @@ describe('a new chat', () => {
   })
   test('in a space shared to be read is not offered, and asks for no name', async () => {
     readOnly.add('/space')
-    expect(offeredKinds().map((one) => one.kind)).not.toContain('chat')
     await makeChat()
     expect(chatsView.naming).toBeNull()
     expect(asked.spaces).toEqual([])

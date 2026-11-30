@@ -25,9 +25,6 @@ export const chatTabKind: TabKindParts = {
   open: async (path, how) => {
     ;(await chatOpening()).openChat(path, how)
   },
-  make: async (folder, name) => {
-    await (await chatOpening()).makeChat(folder, name)
-  },
 }
 export const chatVerbs = () =>
   __ORDEN_APP__ === 'orden' ? hosted().then(() => import('./agent-verbs').then((one) => one.chatVerbs)) : elsewhere()

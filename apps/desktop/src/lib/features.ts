@@ -297,7 +297,6 @@ if (__ORDEN_APP__ === 'orden') {
   registerCommands('terminal.', async () => (await import('./terminal/src/api')).terminalCommands)
 }
 if (__AI__) {
-  registerCommand('ai.tab', async () => (await (await import('./ai-chat/src/api')).chatReveal()).newChatTab)
   registerCommand('ai.threads', async () => {
     const { chat } = await (await import('./ai-chat/src/api')).chatStore()
     return () => chat.showThreads()

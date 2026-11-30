@@ -3,6 +3,7 @@ export {
   basesOn,
   chatsIn,
   chatsInSpace,
+  chatsMadeHere,
   chatsOn,
   chatSpaces,
   chosenOn,

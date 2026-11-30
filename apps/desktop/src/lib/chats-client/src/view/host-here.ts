@@ -2,7 +2,7 @@ import { webPages } from '@orden/contracts'
 import { showProfile } from '../../../accounts-ui/src/api'
 import { chatReplies } from '../../../ai-chat/src/api'
 import { isRetiredChat } from '../../../documents/src/api'
-import { hiddenKinds } from '../../../gates/src/api'
+import { chatsMadeHere } from '../../../gates/src/api'
 import { links } from '../../../link-index/src/api'
 import { pickedLink } from '../../../link-format/src/api'
 import { chosenIcon, chosenTint } from '../../../marks/src/api'
@@ -45,7 +45,7 @@ hostChats({
   },
   makesIn: () => {
     const root = workspace.activeSpace?.root
-    return root && hiddenKinds.offers('chat') && canWriteAt(root) ? root : null
+    return root && chatsMadeHere() && canWriteAt(root) ? root : null
   },
   freeName: (dir, name) => workspace.freeName(dir, name),
   loadTree: () => void workspace.loadTree(),

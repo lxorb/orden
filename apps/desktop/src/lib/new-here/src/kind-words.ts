@@ -4,8 +4,6 @@ const NAMES: Record<KindName, string> = {
   note: 'Note',
   canvas: 'Canvas',
   pages: 'Notebook',
-  chat: 'Chat',
-  ai: 'AI chat',
   terminal: 'Terminal',
   remote: 'Remote',
   online: 'Online terminal',

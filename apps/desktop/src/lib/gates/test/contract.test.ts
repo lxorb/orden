@@ -13,7 +13,7 @@ const gates = await import('../src/api')
 const { shownOf } = await import('../src/gates.svelte')
 describe('the kinds and the experiments that are on', () => {
   test('the gated kinds stay chosen whatever is hidden, the rest follow the hidden list', () => {
-    expect(gates.chosenOn('chat', ['chat'])).toBe(true)
+    expect(gates.chosenOn('pass', ['pass'])).toBe(true)
     expect(gates.chosenOn('canvas', ['canvas'])).toBe(false)
     expect(shownOf(['note', 'canvas'], ['note', 'canvas'])).toEqual(['note'])
   })

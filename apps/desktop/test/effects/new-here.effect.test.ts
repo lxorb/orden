@@ -1,4 +1,4 @@
-import { providePort, registerCommand } from '@orden/contracts'
+import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import NewHere from '../../src/lib/new-here/src/NewHere.svelte'
@@ -8,15 +8,17 @@ import { tabOverview, workspace } from '../../src/lib/workspace/src/api'
 import { idle, settle } from './settle'
 
 const nothing = () => Promise.resolve()
+const asked: string[] = []
 providePort('terminal.making', {
   open: nothing,
   shells: () => Promise.resolve([]),
   warm: nothing,
   pickHost: nothing,
-  online: nothing,
+  online: () => {
+    asked.push('online')
+    return Promise.resolve()
+  },
 })
-const asked: string[] = []
-registerCommand('ai.tab', () => Promise.resolve(() => void asked.push('ai')))
 await import('../../src/lib/web-tab/src/api')
 Element.prototype.scrollIntoView = () => undefined
 const SOON = { timeout: 3000 }
@@ -80,15 +82,15 @@ function click(on: Element | null, held: MouseEventInit = {}) {
   flushSync()
 }
 
-test('puts each group in the quarter its arrow points to, the apps joining the browser when none is free', () => {
+test('puts notes, terminals and the browser in even thirds, the apps joining the browser, and no chats (lxorb/orden-issues#1948)', () => {
   makers()
   here()
   expect(quarters()).toEqual([
     [0, 'notes', ['note', 'canvas', 'pages']],
-    [1, 'chats', ['ai']],
-    [2, 'terminals', ['online']],
-    [3, 'browser', ['web', 'pass']],
+    [1, 'terminals', ['online']],
+    [2, 'browser', ['web', 'pass']],
   ])
+  expect(quarter('chats')).toBeNull()
 })
 test('draws no wedge for a group that is not here, the groups left sharing the circle (#2557)', () => {
   makers()
@@ -152,16 +154,16 @@ test('makes a lone kind straight from its quarter, with Enter or a click', async
   asked.length = 0
   here()
   press('ArrowRight')
-  expect(opened()).toBe('chats')
+  expect(opened()).toBe('terminals')
   press('Enter')
-  await vi.waitFor(() => expect(asked).toEqual(['ai']), SOON)
+  await vi.waitFor(() => expect(asked).toEqual(['online']), SOON)
 })
 test('and a click on the quarter of a lone kind makes it too', async () => {
   makers()
   asked.length = 0
   here()
-  click(quarter('chats'))
-  await vi.waitFor(() => expect(asked).toEqual(['ai']), SOON)
+  click(quarter('terminals'))
+  await vi.waitFor(() => expect(asked).toEqual(['online']), SOON)
 })
 test('lets go of everything with Escape, and Space picks the middle again', () => {
   makers()
@@ -226,7 +228,6 @@ test('wears each letter, which a screen reader is told as its key', () => {
     'N',
     'C',
     'P',
-    'Q',
     'O',
     'W',
     'K',

@@ -7,8 +7,17 @@ vi.stubGlobal('localStorage', {
   removeItem: (key: string) => void store.delete(key),
 })
 const { providePort, registered } = await import('@orden/contracts')
-const { hiddenKinds, KINDS_KEY, EXPERIMENTAL_WORD, chatsIn, chatsInSpace, chatsOn, chatSpaces, kindsHere, receive } =
-  await import('../src/lib/gates/src/api')
+const {
+  hiddenKinds,
+  KINDS_KEY,
+  EXPERIMENTAL_WORD,
+  chatsIn,
+  chatsInSpace,
+  chatsMadeHere,
+  chatsOn,
+  chatSpaces,
+  receive,
+} = await import('../src/lib/gates/src/api')
 const { runnable, SHORTCUTS } = await import('../src/lib/shortcuts/src/registry')
 const { experimentalPane } = await import('../src/lib/settings/src/experimental-pane')
 const { generalPane } = await import('../src/lib/settings/src/general-pane')
@@ -56,7 +65,7 @@ describe('Chats, a setting of each space', () => {
     expect(chatsOn()).toBe(false)
     expect(runnable('app.chats')).toBe(false)
     expect(shown()).toEqual([])
-    expect(kindsHere()).not.toContain('chat')
+    expect(chatsMadeHere()).toBe(false)
     expect(titles()).not.toContain('Chats')
   })
   test('follows the flag of each space the account lists, not the device', () => {
@@ -69,9 +78,9 @@ describe('Chats, a setting of each space', () => {
     expect(chatsIn('/spaces/Team/Plans/thesis.chat')).toBe(true)
     expect(chatsIn('/spaces/Home')).toBe(false)
     expect(chatsIn('/elsewhere')).toBe(false)
-    expect(kindsHere()).toContain('chat')
+    expect(chatsMadeHere()).toBe(true)
     view.activeRoot = '/spaces/Home'
-    expect(kindsHere()).not.toContain('chat')
+    expect(chatsMadeHere()).toBe(false)
     expect(titles()).toContain('Chats')
     expect(labels(generalPane())).toContain('Hours')
     account.spaces = [space('s_team', false), space('s_home', false)]

@@ -1,4 +1,4 @@
-import { providePort, registerCommand } from '@orden/contracts'
+import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
@@ -15,7 +15,6 @@ providePort('terminal.making', {
   pickHost: noting('remote'),
   online: noting('online'),
 })
-registerCommand('ai.tab', () => Promise.resolve(() => void noting('ai')()))
 await import('../../web-tab/src/api')
 const { kindLines, newKinds } = await import('./new-kinds')
 const { workspace } = await import('../../workspace/src/api')
@@ -45,13 +44,12 @@ function makers(): string[] {
   return made
 }
 describe('the kinds a new tab can be', () => {
-  test('are the four, an AI chat, an online terminal and Pass, in the order a reader is offered them', () => {
-    expect(newKinds().map((one) => one.kind)).toEqual(['note', 'canvas', 'pages', 'ai', 'online', 'pass', 'web'])
+  test('are the three, an online terminal and Pass, in the order a reader is offered them, and never a chat', () => {
+    expect(newKinds().map((one) => one.kind)).toEqual(['note', 'canvas', 'pages', 'online', 'pass', 'web'])
   })
-  test('stand in groups: notes, chats, terminals, the browser, then the apps', () => {
+  test('stand in groups: notes, terminals, the browser, then the apps', () => {
     expect(kindLines(newKinds()).map((line) => line.map((one) => one.kind))).toEqual([
       ['note', 'canvas', 'pages'],
-      ['ai'],
       ['online'],
       ['web'],
       ['pass'],
@@ -62,14 +60,13 @@ describe('the kinds a new tab can be', () => {
       'New note',
       'New canvas',
       'New notebook',
-      'New AI chat',
       'Online terminal',
       'Pass',
       'New web page',
     ])
   })
   test('each wears the mark its own files wear', () => {
-    expect(newKinds().map((one) => one.mark)).toEqual(['note', 'canvas', 'pages', 'chat', 'terminal', 'key', 'web'])
+    expect(newKinds().map((one) => one.mark)).toEqual(['note', 'canvas', 'pages', 'terminal', 'key', 'web'])
   })
   test('leave the website out on a phone', () => {
     viewport.device = 'phone'
@@ -83,7 +80,7 @@ describe('the kinds a new tab can be', () => {
     const made = makers()
     for (const one of newKinds()) one.make()
     await vi.waitFor(() =>
-      expect([...made].sort()).toEqual(['ai', 'canvas', 'note', 'online', 'pages', 'web https://www.google.com/']),
+      expect([...made].sort()).toEqual(['canvas', 'note', 'online', 'pages', 'web https://www.google.com/']),
     )
   })
   test('a web page opens the search engine this device chose', async () => {
@@ -110,7 +107,7 @@ describe('the kinds a new tab can be', () => {
   })
   test('each answers a letter of its own', () => {
     const letters = newKinds().map((one) => one.letter)
-    expect(letters).toEqual(['n', 'c', 'p', 'q', 'o', 'k', 'w'])
+    expect(letters).toEqual(['n', 'c', 'p', 'o', 'k', 'w'])
     expect(new Set(letters).size).toBe(letters.length)
   })
 })

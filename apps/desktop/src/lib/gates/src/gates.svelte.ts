@@ -5,18 +5,7 @@ import { viewport } from '../../ui-kit/src/api'
 
 export const KINDS_KEY = 'orden:hidden-kinds'
 export type KindName =
-  | 'note'
-  | 'canvas'
-  | 'pages'
-  | 'chat'
-  | 'ai'
-  | 'terminal'
-  | 'remote'
-  | 'online'
-  | 'explorer'
-  | 'pass'
-  | 'web'
-  | 'private'
+  'note' | 'canvas' | 'pages' | 'terminal' | 'remote' | 'online' | 'explorer' | 'pass' | 'web' | 'private'
 export type OrdenApp = typeof __ORDEN_APP__
 const WHOLE = __ORDEN_APP__ === 'orden'
 const APP_PANELS: readonly string[] = ['tasks', 'chats', 'time']
@@ -30,8 +19,6 @@ export function kindsHere(app: OrdenApp = __ORDEN_APP__): KindName[] {
   const web = !viewport.touch
   const here: KindName[] = ['note', 'canvas', 'pages']
   if (app !== 'orden') return here
-  if (account.accountToken && chatsIn(workspaceView().activeRoot)) here.push('chat')
-  if (__AI__ && web) here.push('ai')
   if (isDesktop) here.push('terminal', 'remote')
   here.push('online')
   if (isDesktop && explorerOn()) here.push('explorer')
@@ -40,7 +27,7 @@ export function kindsHere(app: OrdenApp = __ORDEN_APP__): KindName[] {
   if (web && isDesktop) here.push('private')
   return here
 }
-const GATED: readonly KindName[] = ['chat', 'explorer', 'pass']
+const GATED: readonly KindName[] = ['explorer', 'pass']
 export function gated(kind: KindName): boolean {
   return GATED.includes(kind)
 }
@@ -91,6 +78,9 @@ export function chatsIn(path: string | null | undefined): boolean {
   if (chatSpaces.everywhere) return true
   const holder = path ? spaceHolding(workspaceView().spaces, path) : null
   return !!holder && chatsInSpace(syncStore()?.remoteIdFor(holder.root) ?? null)
+}
+export function chatsMadeHere(app: OrdenApp = __ORDEN_APP__): boolean {
+  return app === 'orden' && !!account.accountToken && chatsIn(workspaceView().activeRoot)
 }
 export function chatsOn(app: OrdenApp = __ORDEN_APP__): boolean {
   if (app === 'chat') return true

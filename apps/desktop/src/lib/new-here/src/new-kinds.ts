@@ -1,17 +1,15 @@
-import { portOf, runCommand, tabKindLoaded, webPages } from '@orden/contracts'
+import { portOf, runCommand, webPages } from '@orden/contracts'
 import type { IconNode } from 'lucide'
 import type { FileMark } from '@orden/contracts'
 import { hiddenKinds, type KindName, kindsHere } from '../../gates/src/api'
 import { kindLabel } from './kind-words'
 import { menu, type MenuEntry } from '../../ui-kit/src/api'
-import { canWriteAt } from '../../sharing/src/api'
 import { workspace } from '../../workspace/src/api'
 
-type KindLine = 'notes' | 'chats' | 'terminals' | 'browser' | 'apps'
-const LINES: readonly KindLine[] = ['notes', 'chats', 'terminals', 'browser', 'apps']
+type KindLine = 'notes' | 'terminals' | 'browser' | 'apps'
+const LINES: readonly KindLine[] = ['notes', 'terminals', 'browser', 'apps']
 const LINE_TITLES: Record<KindLine, string> = {
   notes: 'Notes',
-  chats: 'Chats',
   terminals: 'Terminals',
   browser: 'Browser',
   apps: 'Apps',
@@ -42,18 +40,8 @@ export function newKinds(): NewKindRow[] {
 }
 export function offeredKinds(): NewKindRow[] {
   const shown = hiddenKinds.shown
-  const root = workspace.activeSpace?.root
-  const chats = !root || canWriteAt(root)
-  return newKinds().filter((one) => shown.includes(one.kind) && (chats || one.kind !== 'chat'))
+  return newKinds().filter((one) => shown.includes(one.kind))
 }
-const SPARK: IconNode = [
-  [
-    'path',
-    {
-      d: 'M12 3.7c.74 4.8 3.5 7.56 8.3 8.3-4.8.74-7.56 3.5-8.3 8.3-.74-4.8-3.5-7.56-8.3-8.3 4.8-.74 7.56-3.5 8.3-8.3z',
-    },
-  ],
-]
 const ROWS: Record<KindName, () => NewKindRow> = {
   note: () => ({
     kind: 'note',
@@ -78,27 +66,6 @@ const ROWS: Record<KindName, () => NewKindRow> = {
     mark: 'pages',
     letter: 'p',
     make: (paneId) => inPane(paneId, () => workspace.newPages()),
-  }),
-  chat: () => ({
-    kind: 'chat',
-    line: 'chats',
-    label: () => kindLabel('chat'),
-    mark: 'chat',
-    letter: 'm',
-    make: (paneId) => {
-      inPane(paneId, () => tabKindLoaded('chat').then((one) => one.make?.()))
-    },
-  }),
-  ai: () => ({
-    kind: 'ai',
-    line: 'chats',
-    label: () => kindLabel('ai'),
-    mark: 'chat',
-    icon: SPARK,
-    letter: 'q',
-    make: (paneId) => {
-      inPane(paneId, () => runCommand('ai.tab'))
-    },
   }),
   explorer: () => ({
     kind: 'explorer',
