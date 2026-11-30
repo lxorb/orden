@@ -87,9 +87,12 @@ describe('the names a drive points at', () => {
     const selectors = new Set<string>()
     for (const found of text.matchAll(ASKED)) if (!caught(found, 2).includes('://')) selectors.add(caught(found, 2))
     for (const found of text.matchAll(HELD)) selectors.add(`.${caught(found, 2)}`)
-    const own = new Set(
-      [...text.matchAll(/setAttribute\(\s*["'`]data-([a-z][\w-]*)/g)].map((found) => `[data-${caught(found)}]`),
-    )
+    const own = new Set([
+      ...[...text.matchAll(/setAttribute\(\s*["'`]data-([a-z][\w-]*)/g)].map((found) => `[data-${caught(found)}]`),
+      ...[...text.matchAll(/\bdataset\.([A-Za-z]\w*)\s*=[^=]/g)].map(
+        (found) => `[data-${caught(found).replace(/[A-Z]/g, (one) => `-${one.toLowerCase()}`)}]`,
+      ),
+    ])
     const stale = [...selectors]
       .map((one) => ({ one, gone: forgotten(one).filter((name) => !own.has(name)) }))
       .filter((found) => found.gone.length)
