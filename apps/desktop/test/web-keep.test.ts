@@ -46,7 +46,11 @@ function deployed(dist: string | null, status = 404): Promise<string> {
 function keep(dist: string, origin: string, ...more: string[]): Promise<{ status: number | null; said: string }> {
   return new Promise((done) => {
     const ran = spawn('node', [join(ROOT, 'scripts', 'web-keep.mjs'), dist, origin, ...more], {
-      env: { ...process.env, GITHUB_OUTPUT: join(dist, 'output') },
+      env: {
+        ...process.env,
+        GITHUB_OUTPUT: join(dist, 'output'),
+        ...(process.env.ORDEN_TEST_CLOCK ? { ORDEN_TEST_CLOCK: new Date().toISOString() } : {}),
+      },
     })
     let said = ''
     ran.stdout.on('data', (chunk: Buffer) => (said += chunk.toString()))
