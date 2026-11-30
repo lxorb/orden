@@ -85,9 +85,11 @@ def overview(page: Page) -> None:
     page.wait_for_timeout(900)
 def all_spaces(page: Page) -> None:
     overview(page)
-    page.get_by_role("combobox", name="Spaces").click()
-    page.get_by_role("option", name="All spaces").click()
-    page.wait_for_timeout(400)
+    scope = page.locator("button.scope")
+    if scope.get_attribute("aria-pressed") != "true":
+        scope.click()
+    wait_for(page, "document.querySelector('button.scope')?.getAttribute('aria-pressed') === 'true'", "all spaces in the overview")
+    page.wait_for_timeout(600)
     page.keyboard.press("Escape")
     wait_for(page, "!document.documentElement.hasAttribute('data-overview')", "the overview gone")
 def through_overview(page: Page, label: str) -> None:

@@ -330,13 +330,23 @@ AS_PHONE = """
   root.toggleAttribute('data-narrow', true)
 }
 """
-WITH_SOMEBODY = """
+WITH_LINK = """
 () => {
   const app = window.ordenApp
   const tab = app.workspace.tabs.find((one) => one.path && one.path.endsWith('.md'))
   if (!tab) return null
 
-  app.rooms.heard(tab.note.key, 1, { people: [{ key: 'nina', name: 'Nina', face: null, fill: '#7a5cff' }], mine: 0 })
+  const mirror = Object.values(app.sync.mirrors).find((one) => tab.path.startsWith(one.root + '/'))
+  if (!mirror) return null
+
+  const name = tab.path.slice(mirror.root.length + 1)
+  app.sync.mirrors = {
+    ...app.sync.mirrors,
+    [mirror.root]: { ...mirror, notes: { ...mirror.notes, [name]: { id: 'note-linked', version: 1, hash: '' } } },
+  }
+  app.account.spaces = app.account.spaces.map((one) =>
+    one.id === mirror.spaceId ? { ...one, linkedItems: ['note-linked'] } : one,
+  )
   return tab.path
 }
 """
@@ -704,7 +714,7 @@ def drive(browser: Browser, label: str, viewport: dict[str, int], scheme: str) -
         check(len(shared) >= 2, f"[{label}] the shared spaces say so at all")
         page.evaluate("() => document.querySelector('.catch')?.click()")
         page.wait_for_timeout(400)
-        say(f"[{label}] somebody else joined {page.evaluate(WITH_SOMEBODY)}")
+        say(f"[{label}] anyone with the link reaches {page.evaluate(WITH_LINK)}")
         page.wait_for_timeout(400)
         rows = page.evaluate(TREE_MARKS)
         for one in rows:
