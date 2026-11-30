@@ -1,5 +1,5 @@
 import type { Event, Logged, Message, Post, Who } from '@orden/chats'
-import { MOST_BEHIND, MOST_PAGE, RECEIPTS_UP_TO, TYPING_EVERY } from '@orden/chats/limits'
+import { MOST_BEHIND, MOST_PAGE, TYPING_EVERY } from '@orden/chats/limits'
 import { clientFrameOf, isWho, type Refusal, type ServerFrame } from '@orden/chats/wire'
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 import {
@@ -259,9 +259,6 @@ export class ChatLog implements DurableObject {
       }
     }
     say(socket, { t: 'here', who: this.here() })
-    if (this.showsReceipts()) {
-      for (const place of this.readPlaces(me.who)) say(socket, { t: 'read', ...place })
-    }
   }
   private async unseenNow(user: string): Promise<boolean> {
     const held = await this.env.DB.prepare('select availability from users where id = ?')
@@ -596,23 +593,10 @@ export class ChatLog implements DurableObject {
     sql.exec('delete from mentioned where who = ? and seq <= ?', who, Math.min(to, was))
     this.flushSoon()
     const frame: ServerFrame = { t: 'read', who, seq: to }
-    const shown = this.showsReceipts()
-    for (const socket of this.ctx.getWebSockets()) {
-      if (socket === from) continue
-      const them = attachedTo(socket)
-      if (them?.hello && (them.who === who || shown)) say(socket, frame)
+    for (const socket of this.ctx.getWebSockets(who)) {
+      if (socket !== from && attachedTo(socket)?.hello) say(socket, frame)
     }
     await this.plan()
-  }
-  private showsReceipts(): boolean {
-    const known = this.reachers?.list.length ?? 0
-    return known > 0 && known <= RECEIPTS_UP_TO
-  }
-  private readPlaces(but: Who): { who: Who; seq: number }[] {
-    return this.sql
-      .exec<{ who: string; read_seq: number }>('select who, read_seq from members where read_seq > 0 and who <> ?', but)
-      .toArray()
-      .map((one) => ({ who: one.who as Who, seq: one.read_seq }))
   }
   private eventsPage(query: URLSearchParams) {
     const limit = Math.max(1, Math.min(wholeIn(query.get('limit')) ?? 200, MOST_PAGE))

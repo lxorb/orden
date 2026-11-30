@@ -20,7 +20,6 @@ function rows(messages: Message[], more: Partial<Rowing> = {}): Item[] {
     me: EMIL,
     readAtOpen: null,
     dayOf,
-    reads: new Map(),
     ...more,
   })
 }
@@ -29,9 +28,7 @@ function said(items: Item[]): string[] {
     if (item.kind === 'day') return `day ${item.day}`
     if (item.kind === 'new') return 'new'
     const what = item.head ? `head ${item.message.author.slice(5)}` : 'more'
-    return `${what} ${item.message.id}${item.pending ? ' pending' : ''}${
-      item.seen.length ? ` seen ${item.seen.map((who) => who.slice(5)).join(',')}` : ''
-    }`
+    return `${what} ${item.message.id}${item.pending ? ' pending' : ''}`
   })
 }
 describe('rows', () => {
@@ -85,32 +82,11 @@ describe('rows', () => {
     const outbox = [message(0, EMIL, 1, { id: 'out1' })]
     expect(said(rows(list, { outbox, readAtOpen: 0 }))).toEqual(['day 2026-10-02', 'head emil m1', 'more out1 pending'])
   })
-  test('receipts sit under the newest message each person has read', () => {
-    const list = [message(1, EMIL, 0), message(2, LUCILE, 1), message(4, EMIL, 2)]
-    const reads = new Map<Who, number>([
-      [LUCILE, 3],
-      [MIA, 4],
-      [EMIL, 4],
-    ])
-    expect(said(rows(list, { reads }))).toEqual([
-      'day 2026-10-02',
-      'head emil m1',
-      'head lucile m2 seen lucile',
-      'head emil m4 seen mia',
-    ])
-  })
-  test('nobody who read to before the first message drawn is drawn', () => {
-    const reads = new Map<Who, number>([[LUCILE, 3]])
-    expect(said(rows([message(5, EMIL, 0)], { reads }))).toEqual(['day 2026-10-02', 'head emil m5'])
-  })
   test('a long window takes time in step with its length', () => {
     const people = [EMIL, LUCILE, MIA]
     const many = Array.from({ length: 16_000 }, (_, at) =>
       message(at + 1, people[at % 3] ?? EMIL, at * 7, { deleted: at % 50 === 0 }),
     )
-    const reads = new Map<Who, number>(people.map((who, at) => [who, 4_000 * (at + 1)]))
-    expect(growth((size) => rows(many.slice(0, size), { reads, readAtOpen: size / 2 }), 4_000)).toBeLessThan(
-      GROWS_AT_MOST,
-    )
+    expect(growth((size) => rows(many.slice(0, size), { readAtOpen: size / 2 }), 4_000)).toBeLessThan(GROWS_AT_MOST)
   })
 })

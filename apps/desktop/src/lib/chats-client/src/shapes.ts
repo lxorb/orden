@@ -33,7 +33,6 @@ export interface ChatMember {
 export interface Presence {
   here: readonly Who[]
   typing: readonly { who: Who; parent?: string }[]
-  reads: ReadonlyMap<Who, number>
 }
 export interface Draft {
   body: string
@@ -112,7 +111,6 @@ export interface Chats {
   entry(chat: string): ChatEntry | null
   message(chat: string, id: string): Promise<Message | null>
   markRead(chat: string, seq: number): Promise<void>
-  receipts: boolean
   open(chat: string): ChatView
   send(chat: string, event: Event): Promise<void>
   post(chat: string, draft: Draft): Promise<string>

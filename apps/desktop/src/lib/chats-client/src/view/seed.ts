@@ -130,8 +130,6 @@ export function seeded(now = Date.now()): { store: FixtureChats; thesis: string;
   })
   say(later(19), PAUL, 'Seen the voice note, agree with all of it', { quote: quoted })
   say(later(20), PAUL, '🎉🎉')
-  store.readTo(thesis, LUCILE, store.must(thesis).state.seq)
-  store.readTo(thesis, MIA, store.must(thesis).state.seq - 2)
   at = now - 3 * 60 * MINUTE
   store.speak(general, LUCILE, 'Lunch at 12?')
   at = now - 2 * 60 * MINUTE

@@ -538,7 +538,7 @@ describe('chats', () => {
       await appear('offline')
       expect(writer.takeOf('here').at(-1)?.who).toEqual([`user:${ids.writer}`])
     })
-    test('read places follow the reader’s devices, and everybody sees them in a small chat', async () => {
+    test('read places follow the reader’s own devices and reach nobody else (lxorb/orden-issues#1899)', async () => {
       const chat = await chatOfOwner()
       await send(people.owner, chat, postOf('one'), postOf('two'))
       const owner = await socketOf('owner', chat)
@@ -546,12 +546,14 @@ describe('chats', () => {
       const phone = await socketOf('writer', chat)
       for (const one of [owner, laptop, phone]) one.take()
       await say(logs.of(chat), laptop, { t: 'read', seq: 2 })
-      const read = { t: 'read', who: `user:${ids.writer}`, seq: 2 }
-      expect(phone.take()).toEqual([read])
-      expect(owner.take()).toEqual([read])
+      await say(logs.of(chat), owner, { t: 'read', seq: 1 })
+      expect(phone.take()).toEqual([{ t: 'read', who: `user:${ids.writer}`, seq: 2 }])
+      expect(owner.take()).toEqual([])
       expect(laptop.take()).toEqual([])
       const late = await socketOf('reader', chat)
-      expect(late.takeOf('read')).toContainEqual(read)
+      expect(late.takeOf('read')).toEqual([])
+      const again = await socketOf('writer', chat)
+      expect(again.takeOf('read')).toEqual([])
     })
     test('taking somebody out closes their socket', async () => {
       const chat = await chatOfOwner()

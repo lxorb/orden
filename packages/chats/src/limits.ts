@@ -18,7 +18,6 @@ export const EVENTS_A_MINUTE = 600
 export const BURST_POSTS = 10
 export const BURST_SECONDS = 10
 export const MOST_MEMBERS = 200
-export const RECEIPTS_UP_TO = 10
 export const MENTIONS_ONLY_PAST = 10
 export const ASK_EVERYONE_PAST = 10
 export const TYPING_EVERY = 3000

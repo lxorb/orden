@@ -57,7 +57,6 @@
       me: page.me,
       readAtOpen: null,
       dayOf,
-      reads: new Map(),
     }).filter((item) => item.kind === 'message'),
   )
   const canPost = $derived(may(page.view.role, 'post', page.view.meta.posting))
@@ -104,7 +103,6 @@
         {message}
         {head}
         {pending}
-        seen={[]}
         {page}
         {space}
         column={width - 96}

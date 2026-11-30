@@ -27,7 +27,6 @@ async function opened(account: Account, readSeq = 0, cache = new MemoryCache()) 
     token: () => null,
     device: () => Promise.resolve(null),
     members: () => Promise.resolve([]),
-    receipts: () => true,
     profile: () => undefined,
     release: () => true,
     seen: (message) => message,

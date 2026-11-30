@@ -1,5 +1,5 @@
 import { type Who } from '@orden/chats'
-import { RECEIPTS_UP_TO, TYPING_EVERY, TYPING_SHOWN } from '@orden/chats/limits'
+import { TYPING_EVERY, TYPING_SHOWN } from '@orden/chats/limits'
 import type { ChatEntry, ChatMember, ChatView, MessageList, Presence, RepliesView, Shown } from './shapes'
 import { type ChatCache, isMain, type OutboxRow } from './cache'
 import type { Change, ChatEngine } from './engine'
@@ -19,7 +19,6 @@ export interface Host {
   token(): string | null
   device(): Promise<string | null>
   members(chat: string): Promise<ChatMember[]>
-  receipts(): boolean
   profile(who: Who): void
   release(chat: string): boolean
   seen: Seen
@@ -215,15 +214,12 @@ class Replies extends Listing implements RepliesView {
 }
 export class View extends Listing implements ChatView {
   members = $state.raw<ChatMember[]>([])
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed
-  presence = $state.raw<Presence>({ here: [], typing: [], reads: new Map<Who, number>() })
+  presence = $state.raw<Presence>({ here: [], typing: [] })
   lineAt = $state(0)
   private socket: ChatSocket | null = null
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who is told; nothing renders from it
   private readonly replying = new Set<Replies>()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- `presence` is what renders
-  private readonly reads = new Map<Who, number>()
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- likewise
   private readonly typists = new Map<string, { who: Who; parent?: string; until: number }>()
   private typingTimer: ReturnType<typeof setTimeout> | undefined
   private typedAt = 0
@@ -334,12 +330,7 @@ export class View extends Listing implements ChatView {
       behind: (seq) => engine.behind(this.chat, seq),
       typing: (who, parent) => this.typing(who, parent),
       read: (who, seq) => {
-        if (who === this.host.me()) {
-          engine.readTo(this.chat, seq)
-          return
-        }
-        this.reads.set(who, seq)
-        this.drawPresence()
+        if (who === this.host.me()) engine.readTo(this.chat, seq)
       },
       here: (who) => {
         this.presence = { ...this.presence, here: who }
@@ -373,13 +364,7 @@ export class View extends Listing implements ChatView {
     const now = Date.now()
     for (const [key, one] of this.typists) if (one.until <= now) this.typists.delete(key)
     const typing = [...this.typists.values()].map(({ who, parent }) => (parent ? { who, parent } : { who }))
-    const shown = this.host.receipts() && this.members.length <= RECEIPTS_UP_TO
-    this.presence = {
-      here: this.presence.here,
-      typing,
-      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed
-      reads: shown ? new Map(this.reads) : new Map<Who, number>(),
-    }
+    this.presence = { here: this.presence.here, typing }
     clearTimeout(this.typingTimer)
     const next = [...this.typists.values()].reduce((low, one) => Math.min(low, one.until), Infinity)
     if (Number.isFinite(next)) {

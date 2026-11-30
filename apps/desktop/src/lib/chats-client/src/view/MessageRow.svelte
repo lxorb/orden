@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Message, Who } from '@orden/chats'
+  import type { Message } from '@orden/chats'
   import { chatLinkOf } from '@orden/chats/links'
   import type { Shown } from '../shapes'
   import { cubicOut } from 'svelte/easing'
@@ -29,7 +29,6 @@
     message,
     head,
     pending,
-    seen,
     page,
     space,
     column,
@@ -46,7 +45,6 @@
     message: Shown
     head: boolean
     pending: boolean
-    seen: Who[]
     page: ChatPage
     space: string | null
     column: number
@@ -66,7 +64,6 @@
   const mine = $derived(page.me !== null && message.author === page.me)
   const arrived = $derived(message.seq > arrivedAfter)
   const rises = $derived((arrived && !mine) || (pending && mine))
-  const SEEN_FACES = 2
   const callable = $derived(
     page.members.flatMap((one) =>
       [one.nick, one.name]
@@ -294,15 +291,6 @@
       <span class="refused">
         <button type="button" class="orden-chip" onclick={() => page.retry(message.id)}>Try again</button>
         <button type="button" class="orden-chip is-quiet" onclick={() => page.discard(message.id)}>Delete</button>
-      </span>
-    {/if}
-
-    {#if seen.length}
-      <span class="seen" use:tip={() => seen.map((who) => nameOf(who, page.members, space)).join(', ')}>
-        {#each seen.slice(0, SEEN_FACES) as who (who)}
-          <span class="face"><Avatar face={faceOf(who, page.members, space)} size={16} /></span>
-        {/each}
-        {#if seen.length > SEEN_FACES}<span class="more">+{localNumber(seen.length - SEEN_FACES)}</span>{/if}
       </span>
     {/if}
   </div>
@@ -651,17 +639,6 @@
       opacity: 0.7;
     }
   }
-  @keyframes waited-whole {
-    from {
-      opacity: 0;
-    }
-  }
-  :global([data-touch]) .seen {
-    animation-name: waited-whole;
-  }
-  :global([data-touch]) .seen :global(.initial) {
-    visibility: hidden;
-  }
   :global([data-touch]) .message:not(.lit) .hover-time {
     visibility: hidden;
   }
@@ -669,27 +646,5 @@
     display: inline-flex;
     gap: var(--space-1);
     margin-top: var(--space-1);
-  }
-  .seen {
-    position: absolute;
-    right: calc(var(--space-2) - var(--message-end));
-    bottom: 1px;
-    display: flex;
-    align-items: center;
-    animation: waited var(--dur-base) var(--ease-out) both;
-  }
-  .seen .face {
-    display: inline-flex;
-    border-radius: 50%;
-    box-shadow: 0 0 0 1.5px var(--bg);
-  }
-  .seen .face + .face {
-    margin-inline-start: -5px;
-  }
-  .seen .more {
-    margin-inline-start: 2px;
-    color: var(--muted);
-    font-size: 10px;
-    font-variant-numeric: tabular-nums;
   }
 </style>

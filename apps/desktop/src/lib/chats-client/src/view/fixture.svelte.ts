@@ -18,7 +18,6 @@ import {
   type Who,
 } from '@orden/chats'
 import type { ChatCategory } from '@orden/chats/wire'
-import { SvelteMap } from 'svelte/reactivity'
 import type {
   ChatEntry,
   ChatMember,
@@ -45,7 +44,6 @@ interface Held {
   ordered: Message[]
   at: Map<string, number>
   members: ChatMember[]
-  reads: SvelteMap<Who, number>
   pending: Shown[]
   scheduled: Scheduled[]
   views: Set<FixtureView | FixtureReplies>
@@ -64,7 +62,6 @@ export class FixtureChats implements Chats {
   readonly me: Who
   list = $state.raw<ChatEntry[]>([])
   ready = true
-  receipts = true
   readonly blocked: readonly Who[] = []
   hides = (): boolean => false
   block = (): Promise<boolean> => Promise.resolve(false)
@@ -117,7 +114,6 @@ export class FixtureChats implements Chats {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- an index into `ordered`
       at: new Map(),
       members,
-      reads: new SvelteMap(),
       pending: [],
       scheduled: [],
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who to tell
@@ -167,10 +163,6 @@ export class FixtureChats implements Chats {
     held.members = members
     this.setEntry(chat, { ...held.entry, members: members.length })
     for (const view of held.views) view.refresh()
-  }
-  readTo(chat: string, who: Who, seq: number): void {
-    this.must(chat).reads.set(who, seq)
-    for (const view of this.must(chat).views) view.refresh()
   }
   typing(chat: string, who: Who, on: boolean, parent?: string): void {
     const held = this.must(chat)
@@ -488,7 +480,7 @@ class FixtureView implements ChatView {
   atEnd = $state(true)
   loading = $state(true)
   members = $state.raw<ChatMember[]>([])
-  presence = $state.raw<Presence>({ here: [], typing: [], reads: new Map() })
+  presence = $state.raw<Presence>({ here: [], typing: [] })
   lineAt = $state(0)
   private low = 0
   private high = Infinity
@@ -549,11 +541,7 @@ class FixtureView implements ChatView {
     this.atEnd = to >= all.length
     this.pending = held.pending.filter(isMain)
     this.members = held.members
-    this.presence = {
-      here: [this.store.me],
-      typing: [...held.typing],
-      reads: held.members.length <= 10 ? new Map(held.reads) : new Map(),
-    }
+    this.presence = { here: [this.store.me], typing: [...held.typing] }
     for (const listener of this.listeners) listener()
   }
   watch(listener: () => void): () => void {

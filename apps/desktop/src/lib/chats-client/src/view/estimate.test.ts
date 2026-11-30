@@ -10,7 +10,6 @@ function row(more: Partial<Message> = {}, head = true): Item {
     key: 'm',
     head,
     pending: false,
-    seen: [],
     message: messageOf(1, { id: 'm', at: 0, author: 'user:emil', body: 'hello', ...more }),
   }
 }

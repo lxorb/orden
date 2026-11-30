@@ -17,7 +17,7 @@ import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
 import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { account } from '../../accounts/src/api'
 import type { ChatPlaces } from '@orden/contracts'
-import { samePath, within, keep, keepJson, stored, storedText, isNative, joinPath } from '../../platform/src/api'
+import { samePath, within, keepJson, stored, isNative, joinPath } from '../../platform/src/api'
 import type { ChatEntry, ChatMember, Chats, ChatView, Draft, HistoryAsk, Hit, Offer, Scheduled } from './shapes'
 import { type ChatCache, isMain, MemoryCache } from './cache'
 import { type Seen, seenBy } from './hidden'
@@ -30,7 +30,6 @@ import { forgetMoves, keepOwnPointer, ownPointer, ownPointers, startedFor } from
 import { type Host, View } from './view.svelte'
 import { dayOf } from './view/when'
 
-const RECEIPTS = 'orden:chat-receipts'
 const BLOCKED = 'orden:chat-blocked'
 const HIDDEN_COUNTED = 500
 const WIKILINK = /\[\[([^\]|#^]+)/g
@@ -424,7 +423,6 @@ class ChatsStore implements Chats {
         return hub.device ?? (await deviceId().catch(() => null))
       },
       members: (chat) => this.members(chat),
-      receipts: () => storedText(RECEIPTS) !== 'off',
       profile: (who) => {
         if (!who.startsWith('user:')) return
         void import('../../accounts/src/api').then(({ people }) => people.refresh(who.slice(5)))
@@ -797,12 +795,6 @@ class ChatsStore implements Chats {
   }
   chatAt(path: string): Promise<string | null> {
     return readPointer(path)
-  }
-  get receipts(): boolean {
-    return storedText(RECEIPTS) !== 'off'
-  }
-  set receipts(on: boolean) {
-    keep(RECEIPTS, on ? 'on' : 'off')
   }
   async pointerMoved(from: string | null, to: string | null): Promise<void> {
     const before = [...this.places].find(([, place]) => from !== null && place.path === from)

@@ -439,7 +439,6 @@
               message={item.message}
               head={item.head}
               pending={item.pending}
-              seen={item.seen}
               {page}
               {space}
               {column}

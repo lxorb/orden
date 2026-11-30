@@ -54,7 +54,6 @@ export class ChatPage {
       me: this.me,
       readAtOpen: this.view.lineAt,
       dayOf,
-      reads: this.view.presence.reads,
     }),
   )
   older(): Promise<void> {

@@ -16,7 +16,6 @@ function rows(messages: Message[], outbox: Message[] = []): Item[] {
     me: EMIL,
     readAtOpen: null,
     dayOf: (at) => new Date(at).toISOString().slice(0, 10),
-    reads: new Map(),
   })
 }
 describe('scrolling', () => {
