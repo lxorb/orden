@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type { RemoteSpace } from './routes'
 
 const server = vi.hoisted(() => ({
   resendIn: 30,
@@ -248,6 +249,21 @@ describe('a code that is accepted', () => {
     expect(usage.limit).toBe(0)
     expect(usage.full).toBe(false)
     expect(usage.warning).toBe(false)
+  })
+})
+describe('the status choice', () => {
+  const space = (chats: boolean, people: string[]): RemoteSpace =>
+    ({ id: 's', name: 'S', role: 'owner', shared: true, chats, people }) as never
+  test('shows only with a space that has chats and somebody else in it (lxorb/orden-issues#1928)', () => {
+    account.spaces = []
+    expect(account.statusShown).toBe(false)
+    account.spaces = [space(true, [])]
+    expect(account.statusShown).toBe(false)
+    account.spaces = [space(false, ['u2'])]
+    expect(account.statusShown).toBe(false)
+    account.spaces = [space(false, ['u2']), space(true, ['u3'])]
+    expect(account.statusShown).toBe(true)
+    account.spaces = []
   })
 })
 describe('the storage warning', () => {

@@ -157,21 +157,23 @@
       onedit={() => open('status')}
     />
 
-    <div class="orden-setting setting">
-      <span class="name"
-        ><span class="orden-named"
-          >Status<Hint
-            text="What the others see of you on every device. Do not disturb silences chat notifications; Offline hides that you are here."
-          /></span
-        ></span
-      >
-      <Select
-        value={availabilityOf(user)}
-        options={AVAILABILITIES.map((one) => ({ value: one, label: AVAILABILITY_WORDS[one] }))}
-        label="Status"
-        onchange={(value: string) => void kept(() => chooseAvailability(readAvailability(value)))}
-      />
-    </div>
+    {#if account.statusShown}
+      <div class="orden-setting setting">
+        <span class="name"
+          ><span class="orden-named"
+            >Status<Hint
+              text="What the others see of you on every device. Do not disturb silences chat notifications; Offline hides that you are here."
+            /></span
+          ></span
+        >
+        <Select
+          value={availabilityOf(user)}
+          options={AVAILABILITIES.map((one) => ({ value: one, label: AVAILABILITY_WORDS[one] }))}
+          label="Status"
+          onchange={(value: string) => void kept(() => chooseAvailability(readAvailability(value)))}
+        />
+      </div>
+    {/if}
   </div>
   {#if wrong}<p class="wrong">{wrong}</p>{/if}
 

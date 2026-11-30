@@ -1,7 +1,7 @@
 <script lang="ts">
   import MessageSquareWarning from 'lucide/dist/esm/icons/message-square-warning.mjs'
   import NotepadText from 'lucide/dist/esm/icons/notepad-text.mjs'
-  import { account, arriving, ownFace } from '../../accounts/src/api'
+  import { account, arriving, availabilityOf, ownFace } from '../../accounts/src/api'
   import { Avatar } from '../../faces/src/api'
   import { showAccount } from '../../settings/src/api'
   import { dur, fade } from '../../platform/src/api'
@@ -35,7 +35,7 @@
   disabled={account.restoring}
   onclick={show}
 >
-  <Avatar face={ownFace()} size="row" />
+  <Avatar face={ownFace()} size="row" status={account.statusShown ? availabilityOf(account.user) : null} />
 </button>
 
 <style>

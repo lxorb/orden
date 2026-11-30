@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { account } from '../../accounts/src/api'
   import { statusChoice } from '../../status-choice/src/api'
   import { method } from '../../platform/src/api'
@@ -37,11 +38,12 @@
     onclose()
     void account.leave()
   }
+  onMount(() => account.listOnce())
 </script>
 
 <div class="settings" data-todo-settings>
   <h2>Settings</h2>
-  {#if account.user}
+  {#if account.user && account.statusShown}
     <h3>Status</h3>
     {#await statusChoice() then { default: StatusChoice }}
       <StatusChoice />

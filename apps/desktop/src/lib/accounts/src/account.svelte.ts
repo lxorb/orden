@@ -43,6 +43,12 @@ class Session {
   listed = $state(false)
   deletedSpaces = $state<string[]>([])
   private chatsKept = new Kept<readonly string[]>(CHAT_SPACES, idsIn)
+  get statusShown(): boolean {
+    return this.spaces.some((one) => one.chats === true && (one.people?.length ?? 0) > 0)
+  }
+  listOnce(): void {
+    if (this.token && !this.listed) void this.loadSpaces().catch(() => undefined)
+  }
   get chatSpaces(): readonly string[] {
     if (!this.listed) return this.token ? this.chatsKept.value : []
     return this.spaces.filter((one) => one.chats === true).map((one) => one.id)

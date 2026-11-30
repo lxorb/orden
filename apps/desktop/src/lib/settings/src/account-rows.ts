@@ -38,7 +38,7 @@ function learnMore(): MenuEntry[] {
   ]
 }
 function availabilityRow(at: MouseEvent): MenuEntry[] {
-  if (!account.user) return []
+  if (!account.user || !account.statusShown) return []
   const now = availabilityOf(account.user)
   return [
     {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { account, arriving, ownFace } from '../../accounts/src/api'
+  import { account, arriving, availabilityOf, ownFace } from '../../accounts/src/api'
   import { Avatar } from '../../faces/src/api'
   import { showAccount } from '../../settings/src/api'
   import { dur, fade } from '../../platform/src/api'
@@ -32,7 +32,7 @@
     aria-haspopup="menu"
     onclick={onwho}
   >
-    <Avatar face={ownFace()} size="row" />
+    <Avatar face={ownFace()} size="row" status={account.statusShown ? availabilityOf(account.user) : null} />
     <span class="orden-row-label">{who ?? 'Sign in'}</span>
   </button>
 

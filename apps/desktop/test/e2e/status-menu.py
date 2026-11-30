@@ -10,6 +10,8 @@ say = DRIVE.say
 SHOTS = DRIVE.shots
 ORIGIN = harness.worker_origin()
 PATIENCE = 40
+OWNER = "status@example.com"
+MEMBER = "member@example.com"
 WORDS = {"online": "Online", "away": "Away", "dnd": "Do not disturb", "offline": "Offline"}
 DETAILS = {"dnd": "You won’t get notifications", "offline": "You’ll appear offline"}
 ROWS = """(level) => [...document.querySelectorAll(`[data-level="${level}"] > .orden-row`)].map((row) => ({
@@ -54,10 +56,7 @@ def opened(browser: Browser, token: str, scheme: str) -> Page:
     return page
 
 
-def look(page: Page, worker: Worker, token: str, status: str, scheme: str, failures: list[str]) -> None:
-    worker.request("/v2/me/profile", token, {"availability": status}, method="PUT")
-    page.evaluate("() => window.ordenApp.account.reread()")
-    wait_for(page, "(want) => window.ordenApp.account.user?.availability === want", f"[{scheme}] {status}", status)
+def closed(page: Page, scheme: str) -> None:
     for _ in range(3):
         if not page.evaluate("() => !!document.querySelector('[role=\"menu\"]')"):
             break
@@ -65,6 +64,48 @@ def look(page: Page, worker: Worker, token: str, status: str, scheme: str, failu
         page.wait_for_timeout(300)
     page.mouse.click(5, 5)
     wait_for(page, "() => !document.querySelector('[role=\"menu\"]')", f"[{scheme}] the last menu to close")
+
+
+def painted(page: Page, scheme: str) -> None:
+    page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
+    wait_for(page, "(want) => window.ordenApp.theme.current === want", f"the {scheme} theme", scheme)
+    page.wait_for_timeout(200)
+
+
+def foot(page: Page, name: str) -> None:
+    painted(page, "dark" if name.endswith("dark") else "light")
+    box = page.locator(".foot").bounding_box()
+    if box:
+        page.screenshot(
+            path=str(SHOTS / f"{name}.png"),
+            clip={"x": box["x"], "y": box["y"] - 8, "width": box["width"], "height": box["height"] + 16},
+        )
+
+
+def alone(page: Page, scheme: str, failures: list[str]) -> None:
+    closed(page, scheme)
+    if page.locator(".foot .dot").count():
+        failures.append(f"[{scheme}] the footer avatar wears a status with no shared space that has chats")
+    foot(page, f"status-foot-none-{scheme}")
+    page.locator(".foot .who").click()
+    page.locator('[data-level="0"] > .orden-row').first.wait_for(timeout=10_000)
+    page.wait_for_timeout(300)
+    first = page.evaluate(ROWS, 0)[0]
+    if first["label"] != "Account":
+        failures.append(f"[{scheme}] the menu starts with {first['label']!r} with no shared space that has chats")
+    closed(page, scheme)
+    say(f"[{scheme}] no status anywhere without a shared space that has chats")
+
+
+def look(page: Page, worker: Worker, token: str, status: str, scheme: str, failures: list[str]) -> None:
+    worker.request("/v2/me/profile", token, {"availability": status}, method="PUT")
+    page.evaluate("() => window.ordenApp.account.reread()")
+    wait_for(page, "(want) => window.ordenApp.account.user?.availability === want", f"[{scheme}] {status}", status)
+    closed(page, scheme)
+    worn = wait_for(page, "() => document.querySelector('.foot .dot')?.dataset.status ?? null", f"[{scheme}] the footer mark")
+    if worn != status:
+        failures.append(f"[{scheme}] the footer avatar wears {worn!r}, not {status!r}")
+    foot(page, f"status-foot-{status}-{scheme}")
     page.locator(".foot .who").click()
     page.locator('[data-level="0"] > .orden-row').first.wait_for(timeout=10_000)
     page.wait_for_timeout(500)
@@ -97,6 +138,8 @@ def look(page: Page, worker: Worker, token: str, status: str, scheme: str, failu
     top_edge = min(one["y"] for one in held) - 16
     right = max(one["x"] + one["width"] for one in held) + 16
     bottom = max(one["y"] + one["height"] for one in held) + 16
+    if page.evaluate("() => window.ordenApp.theme.current") != scheme:
+        failures.append(f"[{scheme} {status}] the page went {page.evaluate('() => window.ordenApp.theme.current')}")
     page.screenshot(
         path=str(SHOTS / f"status-menu-{status}-{scheme}.png"),
         clip={"x": max(0, left), "y": max(0, top_edge), "width": right - max(0, left), "height": bottom - max(0, top_edge)},
@@ -109,10 +152,22 @@ def main() -> int:
     failures: list[str] = []
     with DRIVE.session() as browser:
         worker.start()
-        token = worker.account("status@example.com")
+        token = worker.account(OWNER)
+        member = worker.account(MEMBER)
         worker.request("/v1/me", token, {"name": "Wren Hale"}, method="PATCH")
+        space = worker.request("/v1/spaces", token, {"name": "Plans"})["space"]["id"]
+        worker.request(f"/v1/spaces/{space}/share/invite", token, {"email": MEMBER, "role": "write"})
+        link = worker.waits_for_mail(MEMBER, r"/join/([a-f0-9]+)", "the invitation").group(1)
+        worker.request(f"/v1/join/{link}", member, {})
         for scheme in ("light", "dark"):
+            worker.request(f"/v2/chats/spaces/{space}", token, {"on": False}, method="PUT")
             page = opened(browser, token, scheme)
+            page.evaluate("() => window.ordenApp.account.loadSpaces()")
+            wait_for(page, "() => window.ordenApp.account.listed", f"[{scheme}] the spaces")
+            alone(page, scheme, failures)
+            worker.request(f"/v2/chats/spaces/{space}", token, {"on": True}, method="PUT")
+            page.evaluate("() => window.ordenApp.account.loadSpaces()")
+            wait_for(page, "() => window.ordenApp.account.statusShown", f"[{scheme}] the status to show")
             for status in ("online", "dnd", "offline"):
                 look(page, worker, token, status, scheme, failures)
             page.context.close()
@@ -121,7 +176,7 @@ def main() -> int:
         for one in failures:
             print(f"  - {one}", flush=True)
         return 1
-    print("\nthe status menu draws one coloured mark a row, the current status first and set apart", flush=True)
+    print("\nthe status shows only with a shared space that has chats, one coloured mark a row and on the avatar", flush=True)
     return 0
 
 
