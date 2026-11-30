@@ -40,6 +40,7 @@ describe('the Orden Chat shell', () => {
       'accounts',
       'faces',
       'platform',
+      'status-choice',
       'theme',
       'ui-controls',
       'ui-kit',

@@ -13,6 +13,6 @@
     "ui-controls",
     "ui-kit",
     "undo-toast",
-    "accounts-ui"
+    "status-choice"
   ]
 }

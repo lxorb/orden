@@ -1,5 +1,15 @@
 {
   "name": "chat-app",
   "layer": "features",
-  "dependsOn": ["accounts", "chats", "faces", "platform", "theme", "ui-controls", "ui-kit", "undo-toast", "accounts-ui"]
+  "dependsOn": [
+    "accounts",
+    "chats",
+    "faces",
+    "platform",
+    "theme",
+    "ui-controls",
+    "ui-kit",
+    "undo-toast",
+    "status-choice"
+  ]
 }

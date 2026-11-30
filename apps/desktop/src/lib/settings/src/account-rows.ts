@@ -10,12 +10,12 @@ import Settings from 'lucide/dist/esm/icons/settings.mjs'
 import Shield from 'lucide/dist/esm/icons/shield.mjs'
 import { settingsWindow } from '@orden/contracts'
 import { account, AVAILABILITY_INK, AVAILABILITY_WORDS, availabilityOf } from '../../accounts/src/api'
+import { availabilityParts } from '../../status-choice/src/api'
 import { openExternal } from '../../platform/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { DIVIDER, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
 import { SOURCE_URL } from '../../updates/src/api'
 
-const availabilityParts = () => import('../../accounts-ui/src/api').then((ui) => ui.availabilityParts())
 const LICENCE_URL = `${SOURCE_URL}/blob/main/LICENSE`
 function learnMore(): MenuEntry[] {
   return [

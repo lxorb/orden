@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Component } from 'svelte'
   import { account } from '../../accounts/src/api'
+  import { statusChoice } from '../../status-choice/src/api'
   import { theme } from '../../theme/src/api'
   import { segmented } from '../../ui-kit/src/api'
 
@@ -42,7 +43,7 @@
   <h2>Settings</h2>
   {#if account.user}
     <h3>Status</h3>
-    {#await import('../../accounts-ui/src/api').then((ui) => ui.statusChoice()) then { default: StatusChoice }}
+    {#await statusChoice() then { default: StatusChoice }}
       <StatusChoice />
     {/await}
   {/if}

@@ -1,0 +1,5 @@
+{
+  "name": "status-choice",
+  "layer": "foundation",
+  "dependsOn": ["accounts", "ui-kit"]
+}
