@@ -20,6 +20,8 @@ FILES = {
     "Trip/Day one.md": "# Day one\n\nThe train at nine.\n",
     "Trip/Day two.md": "# Day two\n\nUp the hill.\n",
     "Lone.md": "# Lone\n\nA note on its own.\n",
+    "Empty/Empty.md": "",
+    "Empty/Inside.md": "# Inside\n\nWords inside.\n",
 }
 ROWS = "[data-shared-sidebar] nav .orden-row"
 BACK = "Back to my space"
@@ -211,6 +213,18 @@ def main() -> int:
         if lone.evaluate("() => !!document.querySelector('[data-shared-sidebar]')"):
             failed("a note shared with nothing inside has a sidebar")
         DRIVE.shot(lone, "lone-note")
+
+        empty_link = link_to(worker, token, space["id"], ids["Empty/Empty.md"])
+        empty = device(browser, "empty", ORIGIN + empty_link)
+        showing(empty, "empty", ids["Empty/Empty.md"])
+        try:
+            wait_for(empty, "() => !!document.querySelector('[data-shared-folder] nav .orden-row')", "[empty] the folder view")
+            say("[empty] a folder with no words of its own shows what is in it")
+            DRIVE.shot(empty, "empty-folder")
+            empty.locator("[data-shared-folder] nav .orden-row", has_text="Inside").first.click()
+            showing(empty, "empty", ids["Empty/Inside.md"])
+        except SystemExit as gave_up:
+            failed(str(gave_up))
     if wrong:
         print("\nFAILED", flush=True)
         for one in wrong:

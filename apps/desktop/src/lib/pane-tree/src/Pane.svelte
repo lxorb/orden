@@ -81,6 +81,7 @@
     pagesSurface,
     passSurface,
     readingSurface,
+    sharedFolder,
     settingsSurface,
     terminalSurface,
     timeSurface,
@@ -127,8 +128,10 @@
   )
   const stacking = $derived(columns.length > 1 && columns.some((one) => one.id === tab?.id))
   const KEPT = 6
+  const emptyFolder = (one: Tab) =>
+    !!one.note.shared && !one.note.text.trim() && (sharedWithYou.trees[one.note.shared]?.notes.length ?? 0) > 1
   const inEditor = (one: Tab) =>
-    one.kind === 'note' && !one.coming && !one.reading && !protection.locked(noteBehind(one))
+    one.kind === 'note' && !one.coming && !one.reading && !protection.locked(noteBehind(one)) && !emptyFolder(one)
   const keepsAlive = (one: Tab) => !one.coming && !protection.locked(noteBehind(one))
   const handoff = new Handoff()
   const parked = new Parked<Tab>((one) => untrack(() => one.paneId === pane.id && workspace.tabs.includes(one)))
@@ -497,7 +500,13 @@
 {/snippet}
 
 {#snippet own(one: Tab, here: boolean)}
-  {#if one.kind === 'graph'}
+  {#if emptyFolder(one)}
+    {#await sharedFolder() then Folder}
+      <Folder tab={one} />
+    {:catch}
+      {@render unreachable()}
+    {/await}
+  {:else if one.kind === 'graph'}
     {#await graphSurface() then Graph}
       <Graph
         graph={picture}
