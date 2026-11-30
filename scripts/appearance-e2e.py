@@ -110,9 +110,6 @@ def pressed(held: dict, command: str) -> None:
     time.sleep(1.5)
 def frame_said(held: dict) -> str:
     return str(ran(held, "document.documentElement.dataset.frame") or "")
-def framed_as(held: dict, wanted: str) -> None:
-    if frame_said(held) != wanted:
-        pressed(held, "window-frame")
 def shot(pid: int, name: str) -> None:
     SHOTS.mkdir(parents=True, exist_ok=True)
     subprocess.run(
@@ -156,22 +153,11 @@ def drive(app: pathlib.Path, given: str | None) -> None:
         if backdrop_of(hwnd) == DWMSBT_TABBEDWINDOW:
             wrong("the window came up with a material behind it, which is not the default")
         shot(process.pid, "01-orden-frame")
-        pressed(held, "window-frame")
-        framed = frame_of(hwnd)
-        if framed - bare < 20:
-            wrong(f"the system's frame added {framed - bare}px, which is no titlebar")
-        else:
-            say(f"the system's frame: {framed - bare}px more than before, which is its titlebar")
-        if frame_said(held) != "system":
-            wrong("the root does not say which frame is on, so the shell cannot read it")
-        if ran(held, "!!document.querySelector('header .controls')"):
-            wrong("Orden is still drawing its own window buttons under the system's titlebar")
-        else:
-            say("and Orden's own window buttons are gone from the bar")
-        shot(process.pid, "02-system-frame")
-        framed_as(held, "orden")
-        if frame_of(hwnd) != bare:
-            wrong(f"going back to Orden's own frame left {frame_of(hwnd) - bare}px of the system's")
+        if asked(held, "commands.run", {"id": "window-frame"}).get("ok"):
+            wrong("the window-frame command runs on Windows, where the frame is always Orden's own")
+        time.sleep(1.0)
+        if frame_of(hwnd) != bare or frame_said(held) != "orden":
+            wrong(f"the frame changed to {frame_said(held)!r}, {frame_of(hwnd) - bare}px more")
         pressed(held, "theme:glass")
         if backdrop_of(hwnd) == DWMSBT_TABBEDWINDOW:
             wrong("glass put a material behind the window")
@@ -201,13 +187,18 @@ def drive(app: pathlib.Path, given: str | None) -> None:
             " return JSON.stringify(rows.filter((one) => /Frame|Translucency|Material/.test(one))) })()",
         )
         say(f"the pane shows {pane}")
-        if not pane or "Frame" not in str(pane) or "Translucency" in str(pane) or "Material" in str(pane):
-            wrong(f"the Appearance pane should show the Frame row and no Translucency or Material: {pane}")
+        if pane is None or any(word in str(pane) for word in ("Frame", "Translucency", "Material")):
+            wrong(f"the Appearance pane should show no Frame, Translucency or Material row: {pane}")
         shot(process.pid, "03b-the-pane")
         ran(held, "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))")
         time.sleep(0.8)
         pressed(held, "theme:default")
-        framed_as(held, "system")
+        ran(
+            held,
+            "(() => { const kept = JSON.parse(localStorage.getItem('orden:modes') || '{}'); kept.frame = 'system';"
+            " localStorage.setItem('orden:modes', JSON.stringify(kept)); return true })()",
+        )
+        time.sleep(1.5)
     finally:
         ended(process, gentle=True)
     endpoint.unlink(missing_ok=True)
@@ -218,12 +209,13 @@ def drive(app: pathlib.Path, given: str | None) -> None:
         held = waited_for(endpoint)
         time.sleep(3.5)
         hwnd = window_of(process.pid)
-        if frame_said(held) != "system" or frame_of(hwnd) - bare < 20:
-            wrong(f"the system's frame was not there after a restart: {frame_of(hwnd)}px")
+        if frame_said(held) != "orden" or frame_of(hwnd) != bare:
+            wrong(f"a kept choice of the system's frame came back on Windows: {frame_said(held)!r}, {frame_of(hwnd)}px")
         else:
-            say("after a restart the system's frame is still on")
+            say("after a restart a kept choice of the system's frame is let be")
+        if not ran(held, "!!document.querySelector('header .controls')"):
+            wrong("after a restart Orden draws none of its own window buttons")
         shot(process.pid, "04-remembered")
-        framed_as(held, "orden")
     finally:
         ended(process, gentle=True)
 def main() -> int:
@@ -241,7 +233,7 @@ def main() -> int:
         for one in failures:
             print(f"  - {one}")
         return 1
-    print("\nthe frame is the reader's and is remembered, and glass puts no material behind the window")
+    print("\nthe frame is always Orden's own, and glass puts no material behind the window")
     return 0
 if __name__ == "__main__":
     raise SystemExit(main())

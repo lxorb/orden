@@ -1,5 +1,4 @@
-import { DEFAULTS, type FontPlace, INTERFACE_ZOOMS, modes } from '../../modes/src/api'
-import { isDesktop, platform } from '../../platform/src/api'
+import { choosesFrame, DEFAULTS, type FontPlace, INTERFACE_ZOOMS, modes } from '../../modes/src/api'
 import { SCHEME_CHOICES, SCHEME_NAMES, WALLPAPER_THEME, wallpaper } from '../../theme-looks/src/api'
 import {
   appSettings,
@@ -155,8 +154,8 @@ function ownFields(): Field[] {
   return theme.settings.filter((one) => one.own === true && (one.when?.() ?? true)).map((one) => themeField(one))
 }
 export function appearancePane(): Pane {
-  const zooms = isDesktop && platform() === 'linux'
-  if (zooms) void modes.askInterfaceZoom().catch(() => undefined)
+  const linux = choosesFrame()
+  if (linux) void modes.askInterfaceZoom().catch(() => undefined)
   return {
     id: 'appearance',
     label: 'Appearance',
@@ -236,7 +235,7 @@ export function appearancePane(): Pane {
           },
         ],
       },
-      ...(isDesktop
+      ...(linux
         ? ([
             {
               title: 'Window',
@@ -245,31 +244,37 @@ export function appearancePane(): Pane {
                   kind: 'segmented',
                   key: 'appearance.frame',
                   label: 'Frame',
-                  words: ['title bar', 'window'],
+                  words: ['title bar', 'window', 'decorations', 'tiling'],
                   options: [
                     { value: 'orden', label: 'Orden’s own' },
                     { value: 'system', label: 'The system’s' },
                   ],
                   initial: DEFAULTS.frame,
                   get: () => modes.frame,
-                  set: (value) => modes.setFrame(value),
+                  set: (value) => void modes.setFrame(value),
                 },
-                ...(zooms
-                  ? ([
-                      {
-                        kind: 'select',
-                        label: 'Zoom',
-                        words: ['scale', 'interface', 'ui', 'sidebar', 'bigger', 'smaller'],
-                        options: INTERFACE_ZOOMS.map((one) => ({
-                          value: String(one),
-                          label: `${String(Math.round(one * 100))}%`,
-                        })),
-                        initial: '1',
-                        get: () => String(modes.interfaceZoom),
-                        set: (value) => void modes.setInterfaceZoom(Number(value)),
-                      },
-                    ] satisfies Field[])
-                  : []),
+                {
+                  kind: 'value',
+                  label: 'Restart to change the frame',
+                  words: ['frame', 'restart', 'relaunch'],
+                  shown: () => modes.worn !== modes.frame,
+                  get: () => 'The window keeps its frame until Orden restarts',
+                  does: 'Restart',
+                  button: true,
+                  press: () => void import('@tauri-apps/plugin-process').then((one) => one.relaunch()),
+                },
+                {
+                  kind: 'select',
+                  label: 'Zoom',
+                  words: ['scale', 'interface', 'ui', 'sidebar', 'bigger', 'smaller'],
+                  options: INTERFACE_ZOOMS.map((one) => ({
+                    value: String(one),
+                    label: `${String(Math.round(one * 100))}%`,
+                  })),
+                  initial: '1',
+                  get: () => String(modes.interfaceZoom),
+                  set: (value) => void modes.setInterfaceZoom(Number(value)),
+                },
               ],
             },
           ] satisfies Group[])

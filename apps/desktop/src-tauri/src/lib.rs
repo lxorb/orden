@@ -757,10 +757,12 @@ fn ready(
     #[cfg(desktop)]
     engine_started(handle);
     #[cfg(desktop)]
+    orden_system::appearance::read_chosen(handle);
+    #[cfg(desktop)]
     if let Some(config) = ui {
         let config = orden_placement::placement::restored(handle, config);
         trace::mark("window placement");
-        let building = engine::ui_window(app, &config)?;
+        let building = orden_system::appearance::own_frame(engine::ui_window(app, &config)?);
         if let Some(at) = orden_placement::placement::away() {
             let window = orden_placement::placement::built_away(building, at)?;
             orden_crashes::stall::watch_page(handle, window.as_ref(), "the window's");

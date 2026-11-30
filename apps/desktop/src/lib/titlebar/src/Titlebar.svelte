@@ -49,7 +49,7 @@
   const shape = new WindowState()
   const maximized = $derived(shape.maximized)
   const mac = isDesktop && platform() === 'macos'
-  const lights = $derived(mac && modes.frame === 'orden' && !shape.fullscreen)
+  const lights = $derived(mac && !shape.fullscreen)
   $effect(() => {
     if (lights) document.documentElement.dataset.lights = ''
     else delete document.documentElement.dataset.lights
@@ -57,7 +57,7 @@
   const sideHolds = $derived(!!workspace.openOn('left') && !viewport.drawer && workspace.panes.fills === null)
   const listless = $derived(workspace.restored && !workspace.spaces.length && !workspace.tabs.length)
   const cornered = $derived(lights && !(workspace.panel && !viewport.drawer))
-  const bare = $derived(!(isDesktop && !mac && modes.frame === 'orden'))
+  const bare = $derived(!(isDesktop && !mac && modes.worn === 'orden'))
   $effect(() => (isDesktop ? shape.follow(currentWindow) : undefined))
   const only = $derived(workspace.panes.count === 1 || workspace.panes.fills ? workspace.panes.focused : null)
   const strips = $derived(only ?? topRow(workspace.panes.frame))
@@ -126,7 +126,7 @@
 
 {#snippet windowButtons()}
   {#if isDesktop && !mac}
-    {#if modes.frame === 'orden'}
+    {#if modes.worn === 'orden'}
       <div class="controls" data-overview-keeps>
         <button onclick={minimize} aria-label="Minimize">
           <svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg>

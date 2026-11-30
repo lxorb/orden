@@ -37,6 +37,7 @@ import {
   currentWindow,
   invoke,
   isDesktop,
+  platform,
 } from '../../platform/src/api'
 import { opening } from '../../documents/src/api'
 
@@ -84,6 +85,7 @@ export type Frame = (typeof FRAMES)[number]
 export function frameChoice(value: unknown): Frame | null {
   return FRAMES.find((one) => one === value) ?? null
 }
+export const choosesFrame = (): boolean => isDesktop && platform() === 'linux'
 interface Saved {
   source: boolean
   quietMarks: boolean
@@ -221,6 +223,7 @@ class Modes {
   spellLanguages = $state<string[]>([])
   alwaysOnTop = $state(DEFAULTS.alwaysOnTop)
   frame = $state<Frame>(DEFAULTS.frame)
+  worn = $state<Frame>(DEFAULTS.frame)
   hand = $state(DEFAULTS.hand)
   headingColours = $state(DEFAULTS.headingColours)
   fonts = $state<Record<FontPlace, string>>({ ...DEFAULTS.fonts })
@@ -265,7 +268,7 @@ class Modes {
       this.conflicts = conflictRule(saved.conflicts) ?? DEFAULTS.conflicts
       this.keepVersions = keepingOf(saved.keepVersions) ?? DEFAULTS.keepVersions
       this.remindBefore = remindingOf(saved.remindBefore) ?? this.remindBefore
-      this.frame = frameChoice(saved.frame) ?? DEFAULTS.frame
+      this.frame = (choosesFrame() ? frameChoice(saved.frame) : null) ?? DEFAULTS.frame
       this.opencode = openCodeOf(saved.opencode) ?? DEFAULTS.opencode
       if (isPaper(saved.pagesPaper)) this.pagesPaper = saved.pagesPaper
       const tone = toneOf(saved.highlightTone)
@@ -281,7 +284,7 @@ class Modes {
     setHighlightColour(this.highlight)
     this.applyZoom()
     if (this.alwaysOnTop) this.applyAlwaysOnTop()
-    this.applyFrame()
+    void this.applyFrame()
     this.applyHand()
     this.applyHeadingColours()
     this.applyFonts()
@@ -309,17 +312,30 @@ class Modes {
       })
       .catch(() => undefined)
   }
-  setFrame(value: string) {
+  setFrame(value: string): Promise<boolean> {
     const wanted = frameChoice(value)
-    if (!wanted || wanted === this.frame) return
+    if (!wanted || wanted === this.frame || !choosesFrame()) return Promise.resolve(false)
     this.frame = wanted
-    this.applyFrame()
     this.persist()
+    return this.applyFrame()
   }
-  private applyFrame() {
-    document.documentElement.dataset.frame = this.frame
-    if (!isDesktop) return
-    void invoke('set_frame', { system: this.frame === 'system' }).catch(() => undefined)
+  private applyFrame(): Promise<boolean> {
+    const wanted = this.frame
+    if (!choosesFrame()) {
+      this.wear(wanted)
+      return Promise.resolve(false)
+    }
+    return invoke<boolean>('set_frame', { system: wanted === 'system' }).then(
+      (system) => {
+        if (this.frame === wanted) this.wear(system ? 'system' : 'orden')
+        return this.worn !== this.frame
+      },
+      () => false,
+    )
+  }
+  private wear(frame: Frame) {
+    this.worn = frame
+    document.documentElement.dataset.frame = frame
   }
   private applyAlwaysOnTop() {
     void currentWindow()

@@ -1,0 +1,117 @@
+name: frame
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - apps/desktop/src/lib/modes/**
+      - apps/desktop/src/lib/titlebar/**
+      - apps/desktop/src-tauri/crates/system/src/appearance.rs
+      - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/window.rs
+      - scripts/frame-drive.py
+      - scripts/frame-wm.sh
+      - scripts/appearance-e2e.py
+      - .github/workflows/frame.yml
+  push:
+    branches: ['tmp/ci-*']
+    paths:
+      - apps/desktop/src-tauri/crates/system/src/appearance.rs
+      - scripts/frame-drive.py
+      - scripts/frame-wm.sh
+      - .github/workflows/frame.yml
+  workflow_dispatch:
+
+concurrency:
+  group: frame-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frame:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - runner: macos-26
+            target: aarch64-apple-darwin
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      IDENTIFIER: so.orden.Orden.probe.frame
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: ./.github/actions/desktop-setup
+        with:
+          target: ${{ matrix.target }}
+
+      - name: The probe
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: |
+          config='{"identifier":"'"$IDENTIFIER"'","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
+          if [ "$RUNNER_OS" = macOS ]; then
+            bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --bundles app --ignore-version-mismatches --config "$config"
+            app=$(ls -d apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -1)
+            echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
+          else
+            bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle --ignore-version-mismatches --config "$config"
+            bash scripts/cef-beside.sh apps/desktop/src-tauri/target/${{ matrix.target }}/release
+            exe=orden
+            [ "$RUNNER_OS" = Windows ] && exe=orden.exe
+            echo "EXE=$PWD/apps/desktop/src-tauri/target/${{ matrix.target }}/release/$exe" >>"$GITHUB_ENV"
+          fi
+
+      - name: Window managers
+        if: runner.os == 'Linux'
+        run: |
+          bash scripts/ci-apt.sh xvfb x11-utils x11-apps xdotool imagemagick dbus-x11 openbox i3-wm sway xwayland
+          sandbox="$(dirname "$EXE")/chrome-sandbox"
+          if [ -f "$sandbox" ]; then
+            sudo chown root:root "$sandbox"
+            sudo chmod 4755 "$sandbox"
+          fi
+
+      - name: On Linux the frame is the reader's, under a stacking and two tiling window managers
+        if: runner.os == 'Linux'
+        run: |
+          failed=""
+          for wm in openbox i3 sway; do
+            echo "::group::$wm"
+            OUT=frame dbus-run-session -- bash scripts/frame-wm.sh "$wm" \
+              python3 scripts/frame-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --wm "$wm" --out frame || failed="$failed $wm"
+            echo "::endgroup::"
+          done
+          [ -z "$failed" ] || { echo "::error::the frame failed under:$failed"; exit 1; }
+
+      - name: On macOS the frame is always Orden's own
+        if: runner.os == 'macOS'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/frame"
+          "$RUNNER_TEMP/frame/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/frame/bin/python" scripts/frame-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out frame
+
+      - name: On Windows the frame is always Orden's own
+        if: runner.os == 'Windows'
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python scripts/appearance-e2e.py --app "$(cygpath -w "$EXE")" --identifier "$IDENTIFIER"
+
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frame-${{ matrix.runner }}
+          path: frame
+          if-no-files-found: ignore

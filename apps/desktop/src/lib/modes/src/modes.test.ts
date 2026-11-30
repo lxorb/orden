@@ -700,24 +700,19 @@ describe('the paper new notebooks start on', () => {
     expect((await restarted()).pagesPaper).toBe('a4')
   })
 })
-describe('the window’s own frame', () => {
-  test('is Orden’s own until somebody says otherwise', () => {
+describe('the window’s own frame, away from a Linux desktop', () => {
+  test('is Orden’s own, said on the root', () => {
     expect(modes.frame).toBe('orden')
+    expect(modes.worn).toBe('orden')
     expect(root.dataset.frame).toBe('orden')
   })
-  test('is remembered, and said on the root for the shell to read', async () => {
-    modes.setFrame('system')
-    expect(modes.frame).toBe('system')
-    expect(root.dataset.frame).toBe('system')
-    const again = await restarted()
-    expect(again.frame).toBe('system')
-    expect(root.dataset.frame).toBe('system')
-  })
-  test('and a word nobody wrote leaves it alone', async () => {
-    modes.setFrame('nonsense')
+  test('cannot be changed, and a kept choice of the system’s is let be', async () => {
+    expect(await modes.setFrame('system')).toBe(false)
     expect(modes.frame).toBe('orden')
-    localStorage.setItem('orden:modes', JSON.stringify({ frame: 'nonsense' }))
-    expect((await restarted()).frame).toBe('orden')
+    localStorage.setItem('orden:modes', JSON.stringify({ frame: 'system' }))
+    const again = await restarted()
+    expect(again.frame).toBe('orden')
+    expect(root.dataset.frame).toBe('orden')
   })
 })
 describe('translucency, a switch older builds kept', () => {

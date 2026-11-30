@@ -29,15 +29,6 @@ pub fn hold(window: &tauri::WebviewWindow) {
     }
 }
 #[cfg(target_os = "macos")]
-pub fn refresh(window: &tauri::Window) {
-    use tauri::Manager as _;
-    let Ok(pointer) = window.ns_window() else {
-        return;
-    };
-    let pointer = pointer as usize;
-    let _ = window.run_on_main_thread(move || native::refresh(pointer as *mut std::ffi::c_void));
-}
-#[cfg(target_os = "macos")]
 mod native {
     use std::cell::Cell;
     use std::ffi::{c_void, CString};
@@ -223,16 +214,6 @@ mod native {
                 std::ptr::from_ref::<AnyClass>(class),
             );
         }
-    }
-    #[allow(unsafe_code)]
-    pub fn refresh(pointer: *mut c_void) {
-        if pointer.is_null() {
-            return;
-        }
-        let Some(window) = (unsafe { Retained::retain(pointer.cast::<NSWindow>()) }) else {
-            return;
-        };
-        place(&window);
     }
     #[allow(unsafe_code)]
     pub fn hold(pointer: *mut c_void) {

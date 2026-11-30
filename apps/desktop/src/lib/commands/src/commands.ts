@@ -65,7 +65,7 @@ import { newSpace, shareSpace } from '../../spaces/src/api'
 import { canShare, canShareItem, canWriteAt, shareThisFile, lockAllEntry, protectEntries } from '../../sharing/src/api'
 import { archiveEntry } from '../../row-menu/src/api'
 import { updates, ISSUES_URL, SOURCE_URL } from '../../updates/src/api'
-import { modes } from '../../modes/src/api'
+import { choosesFrame, modes } from '../../modes/src/api'
 import { runEntry, shortcuts } from '../../shortcuts/src/api'
 import { internal, invoke, isDesktop, isNative, openExternal, isMarkdownPath, samePath } from '../../platform/src/api'
 import { exportSpace } from '../../web-backend/src/api'
@@ -736,12 +736,15 @@ export function appCommands(view?: EditorView): Command[] {
     keyed('zoom-in', 'Zoom in', 'app.zoom-in'),
     keyed('zoom-out', 'Zoom out', 'app.zoom-out'),
     keyed('zoom-reset', 'Actual size', 'app.zoom-reset'),
-    ...(isDesktop
+    ...(choosesFrame()
       ? [
           {
             id: 'window-frame',
             label: 'Window frame',
-            run: () => modes.setFrame(modes.frame === 'system' ? 'orden' : 'system'),
+            run: () =>
+              void modes.setFrame(modes.frame === 'system' ? 'orden' : 'system').then((restart) => {
+                if (restart) void import('../../settings/src/api').then((one) => one.settings.show('appearance'))
+              }),
           },
         ]
       : []),
