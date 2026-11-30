@@ -70,7 +70,7 @@ def opened(context) -> Page | None:
         wrong("the PDF never reached the space")
         return None
     page.evaluate("(path) => window.ordenApp.workspace.openPdf(path, 1)", pdf)
-    wait_for(page, "window.ordenApp.pages.current?.store.count === 1", "the page note")
+    wait_for(page, "window.ordenApp.pages.current?.store.count === 1", "the notebook")
     wait_for(page, "[...document.querySelectorAll('.pages .sheet .words span')].filter((one) => one.getClientRects().length > 0).length >= 4", "the page's words", 20)
     return page
 def typed(page: Page, term: str) -> None:
@@ -111,4 +111,4 @@ def drive(browser: Browser) -> None:
         wrong(f"a changed word should start the count over, the bar says {count!r}")
     shot(page, "changed-word")
     context.close()
-raise SystemExit(DRIVE.run(drive, "a page note's find meets a PDF word broken over a line end, and a changed word marks nothing as current"))
+raise SystemExit(DRIVE.run(drive, "a notebook's find meets a PDF word broken over a line end, and a changed word marks nothing as current"))

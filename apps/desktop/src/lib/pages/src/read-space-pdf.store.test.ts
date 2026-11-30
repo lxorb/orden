@@ -103,7 +103,7 @@ describe('a PDF in a space shared to be read', () => {
     const held = JSON.parse(tab?.note.text ?? '{}') as { nodes?: { file?: string }[] }
     expect(held.nodes?.map((one) => one.file)).toEqual(['paper.pdf', 'paper.pdf'])
   })
-  test('does not take in the page note an older build made beside it', async () => {
+  test('does not take in the notebook an older build made beside it', async () => {
     current().files.set(NOTE, BESIDE)
     await workspace.openPdf(PAPER)
     await workspace.openPages(NOTE)
@@ -115,7 +115,7 @@ describe('a PDF in a space shared to be read', () => {
     expect(changes()).toEqual([])
     expect(workspace.tabs.find((one) => one.path === PAPER)?.kind).toBe('pdf')
   })
-  test('held by a page note, opens that note, read as it is', async () => {
+  test('held by a notebook, opens that note, read as it is', async () => {
     const held = `${ROOT}/Lecture.pages.pdf`
     const holder = `${ROOT}/Lecture.pages`
     current().files.set(held, '%PDF paper')
@@ -126,7 +126,7 @@ describe('a PDF in a space shared to be read', () => {
     expect(workspace.tabs.map((one) => `${one.kind} ${one.path}`)).toEqual([`pages ${holder}`])
     expect(changes()).toEqual([])
   })
-  test('with an older build’s page note beside it, opens that note, read as it is', async () => {
+  test('with an older build’s notebook beside it, opens that note, read as it is', async () => {
     current().files.set(NOTE, BESIDE)
     await workspace.loadTree()
     current().sent.length = 0
@@ -134,7 +134,7 @@ describe('a PDF in a space shared to be read', () => {
     expect(workspace.tabs.map((one) => `${one.kind} ${one.path}`)).toEqual([`pages ${NOTE}`])
     expect(changes()).toEqual([])
   })
-  test('comes back from an older sitting as the page note beside it', async () => {
+  test('comes back from an older sitting as the notebook beside it', async () => {
     current().files.set(NOTE, BESIDE)
     await workspace.loadTree()
     current().sent.length = 0
@@ -142,7 +142,7 @@ describe('a PDF in a space shared to be read', () => {
     expect(workspace.tabs.map((one) => `${one.kind} ${one.path}`)).toEqual([`pages ${NOTE}`])
     expect(changes()).toEqual([])
   })
-  test('is turned into its page note where the space may be written', async () => {
+  test('is turned into its notebook where the space may be written', async () => {
     readOnly.clear()
     await workspace.openPdf(PAPER)
     expect(current().files.has(NOTE)).toBe(true)

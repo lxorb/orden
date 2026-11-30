@@ -82,7 +82,7 @@ def drive(browser: Browser, scheme: str) -> None:
     rows = typed(page, "svel")
     say(f"[{scheme}] 'svel' -> {rows}")
     first = rows[0] if rows else {}
-    check(f"[{scheme}] a web note is found by its name", "Svelte docs" in (first.get("words") or ""))
+    check(f"[{scheme}] a web page is found by its name", "Svelte docs" in (first.get("words") or ""))
     check(f"[{scheme}] and marked as saved", first.get("badge") == "Saved")
     check(f"[{scheme}] with the letters typed drawn stronger", first.get("marked") == "Svel")
     shot(page, f"{scheme}-by-name")
@@ -109,5 +109,5 @@ def main() -> int:
     with DRIVE.session() as browser:
         drive(browser, "light")
         drive(browser, "dark")
-    return DRIVE.verdict("Ctrl+T finds the space's web notes and opens them")
+    return DRIVE.verdict("Ctrl+T finds the space's web pages and opens them")
 raise SystemExit(main())

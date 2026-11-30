@@ -89,7 +89,7 @@ def opened(page: Page, label: str, device: str | None = None) -> None:
         if page.evaluate(f"() => !!({there})"):
             break
     else:
-        raise SystemExit(f"[{label}] no page note ever opened")
+        raise SystemExit(f"[{label}] no notebook ever opened")
     page.wait_for_selector(".pages:visible", timeout=15000)
     page.wait_for_timeout(400)
 def surface(page: Page) -> dict:
@@ -186,7 +186,7 @@ def check_opens(page: Page, label: str) -> None:
     say("--- the first page ---")
     pages = pages_of(page)
     if len(pages) != 1:
-        fail(f"[{label}] a new page note has {len(pages)} pages rather than one")
+        fail(f"[{label}] a new notebook has {len(pages)} pages rather than one")
         return
     one = pages[0]
     if (one["width"], one["height"]) != (794, 1123):
@@ -290,9 +290,9 @@ def check_pen(page: Page, cdp, label: str) -> None:
 def check_lasso(page: Page, cdp, label: str) -> None:
     say("--- the lasso, and what the bar offers ---")
     if page.locator(".cluster:visible .bar button[aria-label='Add']").count():
-        fail(f"[{label}] a page note's bar offers Add, and nothing on paper answers to it")
+        fail(f"[{label}] a notebook's bar offers Add, and nothing on paper answers to it")
     if page.locator(".cluster:visible .bar button[aria-label^='Zoom']").count():
-        fail(f"[{label}] a page note's bar still has its zoom buttons")
+        fail(f"[{label}] a notebook's bar still has its zoom buttons")
     tool(page, "d")
     box = surface(page)
     x0, y0 = box["x"] + box["width"] / 2 - 120, box["y"] + 320
@@ -381,7 +381,7 @@ def check_print(page: Page, label: str) -> None:
     try:
         page.wait_for_function("() => !!window.__printed", timeout=30000)
     except Exception:  # noqa: BLE001 - said below
-        fail(f"[{label}] Ctrl+P on a page note handed nothing to the print engine")
+        fail(f"[{label}] Ctrl+P on a notebook handed nothing to the print engine")
         return
     sheets = page.evaluate("() => (window.__printed.match(/<img /g) || []).length")
     if sheets != count:
@@ -461,7 +461,7 @@ def check_upright(page: Page, cdp, label: str) -> None:
     page.wait_for_timeout(300)
     turn = page.evaluate("() => window.ordenApp.pages.current.store.camera.turn ?? 0")
     if turn:
-        fail(f"[{label}] two fingers turned a page note by {turn}")
+        fail(f"[{label}] two fingers turned a notebook by {turn}")
     else:
         say(f"[{label}] two fingers turning the paper leave it upright")
     store_call(page, "s.fitAgain()")
@@ -695,7 +695,7 @@ def check_papers(page: Page, label: str) -> None:
     page.wait_for_selector(".pages:visible", timeout=15000)
     held = pages_of(page)
     if not held:
-        fail(f"[{label}] no page note opened for the paper check")
+        fail(f"[{label}] no notebook opened for the paper check")
         return
     first = held[0]
     for paper, width in (("letter", 816), ("long", 794), ("a4", 794)):
@@ -736,14 +736,14 @@ def check_papers(page: Page, label: str) -> None:
         "letter",
     )
     if not made:
-        fail(f"[{label}] no page note was made for the default-paper check")
+        fail(f"[{label}] no notebook was made for the default-paper check")
     else:
         if made["kept"] != "letter":
             fail(f"[{label}] the setting did not keep Letter: {made}")
         if made["paper"] != "letter" or made["width"] != 816:
-            fail(f"[{label}] a new page note ignored the setting: {made}")
+            fail(f"[{label}] a new notebook ignored the setting: {made}")
         else:
-            say(f"[{label}] a new page note on the chosen paper: {made}")
+            say(f"[{label}] a new notebook on the chosen paper: {made}")
     shot(page, f"{label}-new-on-letter")
     page.evaluate("() => window.ordenApp.modes.setPagesPaper('a4')")
 def paper_menu(page: Page, at: int, disabled: bool = False) -> list[str]:
@@ -790,10 +790,10 @@ def check_counter(page: Page, label: str) -> None:
         }"""
     )
     if bar is None:
-        fail(f"[{label}] there is no status bar over a page note, so no page counter either")
+        fail(f"[{label}] there is no status bar over a notebook, so no page counter either")
     else:
         if bar["counter"] is None:
-            fail(f"[{label}] the status bar over a page note has no page counter in it")
+            fail(f"[{label}] the status bar over a notebook has no page counter in it")
         elif bar["counter"]["width"] < 8 or bar["counter"]["top"] > bar["inside"]:
             fail(f"[{label}] the page counter is not in view: {bar}")
         say(f"[{label}] the bar and its counter: {bar}")
@@ -942,7 +942,7 @@ def check_as_canvas(page: Page, label: str) -> None:
         page.wait_for_timeout(800)
         kind = page.evaluate("() => window.ordenApp.workspace.active?.kind ?? null")
     if kind != "canvas":
-        fail(f"[{label}] a renamed page note opens as {kind!r} rather than a canvas")
+        fail(f"[{label}] a renamed notebook opens as {kind!r} rather than a canvas")
         return
     after = file_of(page)
     if after != before:
@@ -1058,13 +1058,13 @@ def check_paper(page: Page, label: str) -> None:
         }"""
     )
     if not opened_note:
-        fail(f"[{label}] the import wrote no page note for the paper")
+        fail(f"[{label}] the import wrote no notebook for the paper")
         return
     beside = page.evaluate(
         "() => window.ordenApp.workspace.files.filter((one) => one.name.startsWith('Lecture 4')).map((one) => one.name)"
     )
     if beside != ["Lecture 4.pages"]:
-        fail(f"[{label}] the import shows {beside} in the list rather than the page note alone")
+        fail(f"[{label}] the import shows {beside} in the list rather than the notebook alone")
     say(f"[{label}] the note the import made: {opened_note}")
     page.wait_for_selector(".pages:visible", timeout=15000)
     page.wait_for_timeout(3500)

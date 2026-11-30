@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { syncDeletes } from './deletes'
 
 describe('what sync takes off this disk', () => {
-  test('goes outright where the account keeps it: a note, a canvas, a web note', () => {
+  test('goes outright where the account keeps it: a note, a canvas, a web page', () => {
     expect(syncDeletes('/s/Notes/2026-10-24.md', 'file')).toBe(true)
     expect(syncDeletes('/s/Notes/Board.canvas', 'file')).toBe(true)
     expect(syncDeletes('/s/Notes/Docs.url', 'file')).toBe(true)

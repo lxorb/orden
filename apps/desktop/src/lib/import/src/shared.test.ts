@@ -217,7 +217,7 @@ describe('what a share becomes', () => {
     expect(written('')).toEqual(['a.md', 'a.png'])
     expect(written('/assets/')).toEqual(['a.md', 'assets/a.png'])
   })
-  test('a PDF on its own is its page note, as one imported is (#400)', () => {
+  test('a PDF on its own is its notebook, as one imported is (#400)', () => {
     const plan = sharedPlan(
       arrived({ items: [item({ name: 'Lecture 4.pdf', mime: 'application/pdf', size: 4 })] }),
       new Map([[0, bytes('%PDF')]]),

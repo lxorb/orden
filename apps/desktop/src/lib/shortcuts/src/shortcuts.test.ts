@@ -838,7 +838,7 @@ describe('a question on the side, and the scratchpad', () => {
     }
   })
 })
-describe('a page note’s zoom', () => {
+describe('a notebook’s zoom', () => {
   test('is on the keys the plane’s Fit is on, one modifier over', () => {
     expect(registry.shortcuts.keyFor('pages.zoom.in')).toBe('Mod-Alt-=')
     expect(registry.shortcuts.keyFor('pages.zoom.out')).toBe('Mod-Alt--')

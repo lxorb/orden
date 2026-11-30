@@ -35,7 +35,7 @@ async function tapped(canvas: Canvas, x: number, y: number) {
   }
   return { size: sheet.getSize(), at: { x: middle(0), y: middle(1) } }
 }
-describe('a page note as a PDF', () => {
+describe('a notebook as a PDF', () => {
   test('puts a page without a paper on a sheet of its size in points', async () => {
     const { size, at } = await tapped(emptyPages(), 200, 300)
     expect(size.width).toBeCloseTo(595.5, 1)

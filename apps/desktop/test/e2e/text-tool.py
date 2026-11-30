@@ -65,8 +65,8 @@ def drive(browser: Browser) -> None:
         page.wait_for_timeout(700)
         if page.evaluate("() => !!window.ordenApp.workspace.active?.path?.endsWith('.pages')"):
             break
-    wait_for(page, "!![...document.querySelectorAll('.pages .cluster')].find((one) => one.getClientRects().length > 0)", "the page note")
+    wait_for(page, "!![...document.querySelectorAll('.pages .cluster')].find((one) => one.getClientRects().length > 0)", "the notebook")
     page.wait_for_timeout(600)
-    typed(page, "page note", ".pages:visible", "() => window.ordenApp.pages.current?.store.part()")
+    typed(page, "notebook", ".pages:visible", "() => window.ordenApp.pages.current?.store.part()")
     page.close()
-raise SystemExit(DRIVE.run(drive, "words are typed straight onto a canvas and a page note"))
+raise SystemExit(DRIVE.run(drive, "words are typed straight onto a canvas and a notebook"))

@@ -756,13 +756,13 @@ describe('an import into a space that already holds an earlier copy', () => {
     expect(landed.paths).toEqual(['/Other/Brain/Home 3.md'])
   })
 })
-describe('a page note and its paper', () => {
-  test('a PDF named as a page note’s paper steps aside from the note already there', () => {
+describe('a notebook and its paper', () => {
+  test('a PDF named as a notebook’s paper steps aside from the note already there', () => {
     const stamped = restamped(planOf([file('Report.pages.pdf')]), new Set(['Report.pages']), '')
     expect(stamped.files[0]?.path).toBe('Report.pages 2.pdf')
     expect(stamped.stepped).toBe(1)
   })
-  test('a page note steps aside from a PDF already there under its paper’s name', () => {
+  test('a notebook steps aside from a PDF already there under its paper’s name', () => {
     const stamped = restamped(planOf([file('Report.pages')]), new Set(['report.pages.pdf']), '')
     expect(stamped.files[0]?.path).toBe('Report 2.pages')
   })
@@ -782,7 +782,7 @@ describe('a page note and its paper', () => {
       'Tasks 2/Report.pages',
     ])
   })
-  test('a PDF steps aside from a page note the file list does not show', async () => {
+  test('a PDF steps aside from a notebook the file list does not show', async () => {
     onDisk.add('/Other/Report.pages')
     const landed = await applyImport(planOf([file('Report.pages.pdf')]), {
       root: '/Other',

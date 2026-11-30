@@ -135,7 +135,7 @@ def canvas_pictures(browser: Browser) -> None:
         wrong(f"the printed sheet has paper of {fill}")
     context.close()
 def page_note_at_once(browser: Browser) -> None:
-    say("a page note exported straight after a stroke has the stroke")
+    say("a notebook exported straight after a stroke has the stroke")
     page = DRIVE.page(browser, viewport={"width": 1280, "height": 860})
     DRIVE.open(page)
     page.evaluate("async () => { const ws = window.ordenApp.workspace; await ws.createPages(ws.activeSpace.root) }")

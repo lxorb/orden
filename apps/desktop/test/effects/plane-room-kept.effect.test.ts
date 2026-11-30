@@ -126,7 +126,7 @@ function handsOn(tab: Tab): string[] {
 }
 test.each([
   ['a canvas', 'canvas'],
-  ['a page note', 'pages'],
+  ['a notebook', 'pages'],
 ] as const)(
   '%s stays in its room, still showing the other device’s hand, when the account is read again',
   async (_, kind) => {

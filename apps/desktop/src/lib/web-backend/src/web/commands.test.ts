@@ -538,7 +538,7 @@ describe('the tree', () => {
     const tree = await treeOf()
     expect(tree.children.map((one) => one.name)).toEqual(['Work', 'a.md', 'b.md'])
   })
-  test('shows a page note, which is a file in the space like any other', async () => {
+  test('shows a notebook, which is a file in the space like any other', async () => {
     await write('/Notes/Journal.pages')
     await write('/Notes/Board.canvas')
     await write('/Notes/a.md')
@@ -596,7 +596,7 @@ describe('the tree', () => {
     await expect(webInvoke('read_note', { path: '/Notes/shot.png' })).rejects.toThrow()
   })
 })
-describe("a page note's paper", () => {
+describe("a notebook's paper", () => {
   const note = '/Notes/Lecture.pages'
   const paper = '/Notes/Lecture.pages.pdf'
   const held = (path: string) => ({ path, type: 'application/pdf', data: 'JVBERg==', modified: 1 })
@@ -730,7 +730,7 @@ describe("a PDF's highlights", () => {
     await expect(highlight('/Notes/Idea.md', '{}')).rejects.toThrow()
   })
 })
-describe('a page note and a PDF of its paper’s name', () => {
+describe('a notebook and a PDF of its paper’s name', () => {
   const pdf = (path: string) => webInvoke('write_bytes', { path, base64: btoa('%PDF mine') })
   beforeEach(async () => {
     await write('/Notes/A/Report.pages', '{}')
@@ -738,7 +738,7 @@ describe('a page note and a PDF of its paper’s name', () => {
     await write('/Notes/B/Blank.pages', '{}')
     await pdf('/Notes/B/slides.pdf')
   })
-  test('a page note is not renamed or copied where its paper would go', async () => {
+  test('a notebook is not renamed or copied where its paper would go', async () => {
     for (const command of ['rename_note', 'copy_path']) {
       await expect(
         webInvoke(command, { from: '/Notes/A/Report.pages', to: '/Notes/B/Report.pages' }),
@@ -748,7 +748,7 @@ describe('a page note and a PDF of its paper’s name', () => {
     expect(disk.files.has('/Notes/A/Report.pages')).toBe(true)
     expect(disk.files.has('/Notes/B/Report.pages')).toBe(false)
   })
-  test('nor a PDF where a page note would take it for its paper', async () => {
+  test('nor a PDF where a notebook would take it for its paper', async () => {
     for (const command of ['rename_note', 'copy_path']) {
       await expect(
         webInvoke(command, { from: '/Notes/B/slides.pdf', to: '/Notes/B/Blank.pages.pdf' }),
@@ -758,7 +758,7 @@ describe('a page note and a PDF of its paper’s name', () => {
     expect(disk.assets.has('/Notes/B/slides.pdf')).toBe(true)
     expect(disk.assets.has('/Notes/B/Blank.pages.pdf')).toBe(false)
   })
-  test('unless it is a PDF being turned into its page note, which says so', async () => {
+  test('unless it is a PDF being turned into its notebook, which says so', async () => {
     await rename('/Notes/B/slides.pdf', '/Notes/B/Blank.pages.pdf', { hold: true })
     expect(disk.assets.has('/Notes/B/Blank.pages.pdf')).toBe(true)
   })
@@ -787,7 +787,7 @@ describe('a pasted picture', () => {
     await expect(save('/Notes/Work/Plan.md', '../../Other/assets')).rejects.toThrow()
     expect([...disk.assets.keys()]).toEqual([])
   })
-  test('steps aside from a name a page note would take for its paper', async () => {
+  test('steps aside from a name a notebook would take for its paper', async () => {
     await write('/Notes/Report.pages', '{}')
     const written = await webInvoke<string>('save_asset', {
       notePath: '/Notes/Read me.md',
@@ -1036,7 +1036,7 @@ describe('reading a whole space for the link index', () => {
     const found = await scan()
     expect(found.files).toEqual(['Board.canvas'])
   })
-  test('reads a page note written before as a plane, and keeps it among the files', async () => {
+  test('reads a notebook written before as a plane, and keeps it among the files', async () => {
     await write('/Notes/Idea.md', '# idea')
     const card = { id: 'a', type: 'file', x: 0, y: 0, width: 1, height: 1, file: 'Idea.md' }
     await write('/Notes/Book.pages', JSON.stringify({ nodes: [card], edges: [] }))
@@ -1080,7 +1080,7 @@ describe('a note kept away', () => {
     )
     return asked
   }
-  test('keeps a canvas and a page note among the files, so links to them reach them', async () => {
+  test('keeps a canvas and a notebook among the files, so links to them reach them', async () => {
     away({ yes: true }, ['/Notes/Board.canvas', '/Notes/Book.pages', '/Notes/Plan.md'])
     await write('/Notes/a.md', 'see [[Board.canvas]] and [[Book.pages]]')
     const found = await scan()

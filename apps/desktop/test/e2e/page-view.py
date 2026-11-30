@@ -68,10 +68,10 @@ def drive(browser: Browser) -> None:
         page.wait_for_timeout(700)
         if page.evaluate("() => !!window.ordenApp.workspace.active?.path?.endsWith('.pages')"):
             break
-    wait_for(page, "!![...document.querySelectorAll('.pages')].find((one) => one.getClientRects().length > 0)", "the page note")
+    wait_for(page, "!![...document.querySelectorAll('.pages')].find((one) => one.getClientRects().length > 0)", "the notebook")
     page.wait_for_timeout(600)
     pages = page.evaluate("() => window.ordenApp.workspace.active.path")
-    check(page, "page note", pages, ".pages:visible", other)
+    check(page, "notebook", pages, ".pages:visible", other)
     page.evaluate("() => window.ordenApp.pages.current?.store.fitAgain()")
     page.wait_for_timeout(300)
     box = page.locator(".pages:visible").first.bounding_box()
@@ -91,13 +91,13 @@ def drive(browser: Browser) -> None:
     page.wait_for_timeout(600)
     again = camera(page)
     if near(back, left) and near(again, left):
-        say(f"ok   [page note] scrolled, not zoomed: kept, back and after a restart ({left})")
+        say(f"ok   [notebook] scrolled, not zoomed: kept, back and after a restart ({left})")
     else:
-        wrong(f"[page note] scrolled, not zoomed: left at {left}, back {back}, restarted {again}")
+        wrong(f"[notebook] scrolled, not zoomed: left at {left}, back {back}, restarted {again}")
     page.evaluate("async () => { const ws = window.ordenApp.workspace; await ws.createCanvas(ws.activeSpace.root, 'Board.canvas') }")
     wait_for(page, "!![...document.querySelectorAll('.canvas')].find((one) => one.getClientRects().length > 0)", "the canvas")
     page.wait_for_timeout(600)
     board = page.evaluate("() => window.ordenApp.workspace.active.path")
     check(page, "canvas", board, ".canvas:visible", other)
     page.close()
-raise SystemExit(DRIVE.run(drive, "a page note and a canvas come back where they were left"))
+raise SystemExit(DRIVE.run(drive, "a notebook and a canvas come back where they were left"))

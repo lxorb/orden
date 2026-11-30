@@ -88,7 +88,7 @@ describe('rows of the file explorer, carried where files are taken', () => {
     expect(outsideRows(hidden)).toEqual(['/home/me/Downloads/a.png', '/home/me/b.pdf'])
     carriedNothing()
   })
-  test('a note leaves PDFs alone, to open as page notes, and takes them along with other files', () => {
+  test('a note leaves PDFs alone, to open as notebooks, and takes them along with other files', () => {
     const pdfs = transfer()
     carryFromExplorer(pdfs, ['/home/me/a.pdf', '/home/me/B.PDF'], false)
     expect(carriedIntoNotes.carries(pdfs)).toBe(false)

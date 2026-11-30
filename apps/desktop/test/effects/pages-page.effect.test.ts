@@ -52,7 +52,7 @@ afterEach(() => {
   target.remove()
 })
 const canvas = () => target.querySelector<HTMLCanvasElement>('.sheet canvas:not(.close)')
-describe('a page note page over a PDF', () => {
+describe('a notebook page over a PDF', () => {
   test('an edit that hands the page in again as a new object keeps its canvas and asks for nothing', async () => {
     asked[0]?.settle({ image: bitmap(1588, 2246), width: 794, height: 1123 })
     await settle()

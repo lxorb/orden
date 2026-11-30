@@ -80,7 +80,7 @@ beforeEach(() => {
   told.listed = []
   asked.length = 0
 })
-test('the papers page notes hold are read for, though the list leaves them out, for the notes it shows', async () => {
+test('the papers notebooks hold are read for, though the list leaves them out, for the notes it shows', async () => {
   const listed = [tree.children[0]!, tree.children[2]!.children[0]!, tree.children[3]!]
   const held = await heldPapers('/space', listed)
   expect(held.map((one) => [one.path, one.modified])).toEqual([
@@ -92,7 +92,7 @@ test('the papers page notes hold are read for, though the list leaves them out, 
     args: { root: '/space', options: { papers: true } },
   })
 })
-describe('the page notes the pass reports', () => {
+describe('the notebooks the pass reports', () => {
   const listed = [tree.children[0]!, tree.children[2]!.children[0]!, tree.children[3]!]
   test('are the notes of the list, and the folders it read', () => {
     expect(walkedOf('/space', tree)).toEqual({

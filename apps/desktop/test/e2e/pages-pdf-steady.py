@@ -107,7 +107,7 @@ def dark_share(png: bytes, box: dict, scale: float) -> float:
 def blackness(page, frames: list[tuple[bytes, dict]], label: str) -> None:
     box = page.locator(".pages:visible").first.bounding_box()
     if not box:
-        wrong(f"{label}: no page note to look at")
+        wrong(f"{label}: no notebook to look at")
         return
     css = page.evaluate("() => innerWidth")
     worst = 0.0
@@ -122,11 +122,11 @@ def blackness(page, frames: list[tuple[bytes, dict]], label: str) -> None:
             black += 1
             if black <= 3:
                 (DRIVE.shots / f"black-{label}-{at}.png").write_bytes(png)
-    say(f"{label}: {len(frames)} frames recorded, {black} with the page note mostly black (worst {worst:.0%})")
+    say(f"{label}: {len(frames)} frames recorded, {black} with the notebook mostly black (worst {worst:.0%})")
     if not frames:
         wrong(f"{label}: no frames were recorded")
     if black:
-        wrong(f"{label}: {black} of {len(frames)} frames showed the page note black")
+        wrong(f"{label}: {black} of {len(frames)} frames showed the notebook black")
 def drive(browser: Browser) -> None:
     context = browser.new_context(viewport={"width": 1280, "height": 860}, device_scale_factor=1.5)
     page = context.new_page()
@@ -148,16 +148,16 @@ def drive(browser: Browser) -> None:
     page.wait_for_timeout(300)
     started = page.evaluate("() => performance.now()")
     page.evaluate("(path) => { void window.ordenApp.workspace.openPdf(path, 1) }", pdf)
-    wait_for(page, "window.ordenApp.pages.current?.store.count === 2", "the page note", 60)
+    wait_for(page, "window.ordenApp.pages.current?.store.count === 2", "the notebook", 60)
     wait_for(page, f"({DRAWN.strip()})()", "both pages drawn", 120)
     drawn = page.evaluate("() => performance.now()")
     page.wait_for_timeout(1500)
     opening = page.evaluate(SINCE, started)
     say(f"open: both pages drawn after {drawn - started:.0f} ms; the main thread was held at most {opening['blocked']:.0f} ms, the longest frame gap {opening['gap']:.0f} ms")
     if drawn - started > open_limit:
-        wrong(f"opening the page note took {drawn - started:.0f} ms to draw its pages")
+        wrong(f"opening the notebook took {drawn - started:.0f} ms to draw its pages")
     if opening["blocked"] > block_limit:
-        wrong(f"opening the page note held the main thread {opening['blocked']:.0f} ms")
+        wrong(f"opening the notebook held the main thread {opening['blocked']:.0f} ms")
     shot(page, "opened")
     cdp = context.new_cdp_session(page)
     frames = Frames(cdp) if cdp else None
@@ -232,4 +232,4 @@ def drive(browser: Browser) -> None:
         blackness(page, zoomed, "zoom")
     shot(page, "zoomed")
     context.close()
-raise SystemExit(DRIVE.run(drive, "a page note with a heavy PDF opens, edits and zooms without holding the app or showing black"))
+raise SystemExit(DRIVE.run(drive, "a notebook with a heavy PDF opens, edits and zooms without holding the app or showing black"))

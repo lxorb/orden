@@ -25,7 +25,7 @@ describe('a PDF’s name', () => {
     workspace.tabs = []
     await workspace.loadTree()
   })
-  test('is taken where a page note would take the PDF for its paper', () => {
+  test('is taken where a notebook would take the PDF for its paper', () => {
     expect(workspace.freeName(ROOT, 'Report.pages.pdf')).toBe('Report.pages 2.pdf')
   })
   test('and only where that note is', () => {

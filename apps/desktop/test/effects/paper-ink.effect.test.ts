@@ -72,7 +72,7 @@ describe('words without a card of their own, in dark mode', () => {
     expect(onWhite(token('light', '--text'))).toBeGreaterThan(7)
     expect(onWhite(token('dark', '--text'))).toBeLessThan(1.5)
   })
-  test('on a PDF page of a page note take the light ink of paper; on a blank page, the window’s', () => {
+  test('on a PDF page of a notebook take the light ink of paper; on a blank page, the window’s', () => {
     const one = emptyPages('a4')
     const two = added(one, one.nodes[0]!.id).canvas
     const [paper, blank] = two.nodes.filter((node): node is PageNode => node.type === 'page')

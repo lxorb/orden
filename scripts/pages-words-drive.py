@@ -350,7 +350,7 @@ def main() -> int:
         app.eval("await orden.workspace.loadTree(); return true")
         app.eval(f"await orden.workspace.openPdf({json.dumps(pdf)}, 1); return true")
         if not app.until("document.querySelectorAll('.pages .sheet .words span').length >= 60", 60):
-            raise SystemExit(f"the page note never showed the PDF's words: {app.eval(LOOKED)}")
+            raise SystemExit(f"the notebook never showed the PDF's words: {app.eval(LOOKED)}")
         time.sleep(1)
         inner = app.eval(INNER)
         touchy = app.eval("'ontouchstart' in window")
@@ -422,15 +422,15 @@ def main() -> int:
             before = app.eval(sheet)
             engine.wheel(screen(host["x"], host["y"]), -120)
             after = app.eval(sheet)
-            print(f"a mouse wheel over the page note, with two-finger pans heard: {before} -> {after}", flush=True)
+            print(f"a mouse wheel over the notebook, with two-finger pans heard: {before} -> {after}", flush=True)
             if after["top"] >= before["top"]:
-                wrong.append(f"a mouse wheel no longer scrolls a page note: {before} -> {after}")
+                wrong.append(f"a mouse wheel no longer scrolls a notebook: {before} -> {after}")
             before = after
             engine.wheel(screen(host["x"], host["y"]), 120, ctrl=True)
             after = app.eval(sheet)
             print(f"Ctrl and the wheel, as a touchpad's pinch comes: {before} -> {after}", flush=True)
             if after["width"] <= before["width"]:
-                wrong.append(f"Ctrl and the wheel no longer zoom a page note: {before} -> {after}")
+                wrong.append(f"Ctrl and the wheel no longer zoom a notebook: {before} -> {after}")
         for wanted in (8, 16, 32):
             first = app.eval(CLOSE)
             for _ in range(40):

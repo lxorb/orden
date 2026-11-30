@@ -5,7 +5,7 @@ import * as Y from 'yjs'
 import { MINE } from './docs'
 import { joinsAs, judge, readable, turn } from './kinds'
 
-describe('a web note changed on two devices', () => {
+describe('a web page changed on two devices', () => {
   const when = new Date('2026-10-01T10:00:00Z')
   const base = writeShortcut('https://docs.example.com/a', 'Docs', when, 'https://docs.example.com/')
   const here = writeShortcut('https://docs.example.com/b', 'Docs B', when, 'https://docs.example.com/')

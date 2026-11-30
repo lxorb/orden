@@ -68,7 +68,7 @@ def drive(browser: Browser) -> None:
         wrong("the PDF never reached the space")
         return
     page.evaluate("(path) => window.ordenApp.workspace.openPdf(path, 1)", pdf)
-    wait_for(page, "window.ordenApp.pages.current?.store.count === 1", "the page note")
+    wait_for(page, "window.ordenApp.pages.current?.store.count === 1", "the notebook")
     page.wait_for_timeout(1500)
     page.evaluate(ZOOM, 4)
     wait_for(page, f"({SHOWN.strip()})() !== null", "a close-up of the page at 400%", patience=15)
@@ -91,4 +91,4 @@ def drive(browser: Browser) -> None:
     if page.evaluate(SHOWN) is not None:
         wrong("fitted again, the page still holds a close-up it does not need")
     context.close()
-raise SystemExit(DRIVE.run(drive, "a page note zoomed in on a dense screen is drawn sharp where it is seen"))
+raise SystemExit(DRIVE.run(drive, "a notebook zoomed in on a dense screen is drawn sharp where it is seen"))

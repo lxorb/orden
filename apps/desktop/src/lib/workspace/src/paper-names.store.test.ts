@@ -15,7 +15,7 @@ disk.current = new Disk(true)
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 const ROOT = '/space'
-describe('a page note’s name', () => {
+describe('a notebook’s name', () => {
   beforeEach(async () => {
     const one = disk.current!
     one.reset()
@@ -28,7 +28,7 @@ describe('a page note’s name', () => {
   test('is taken where its paper would land on a PDF already there', () => {
     expect(workspace.freeName(ROOT, 'Report.pages')).toBe('Report 2.pages')
   })
-  test('and only a page note’s is', () => {
+  test('and only a notebook’s is', () => {
     expect(workspace.freeName(ROOT, 'Report.md')).toBe('Report.md')
   })
 })

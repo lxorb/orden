@@ -189,7 +189,7 @@ describe('a tab saved into a space shared to be read', () => {
     expect(tab.path).toBeNull()
     expect(writes()).toEqual([])
   })
-  test('keeps no web tab as a web note there', async () => {
+  test('keeps no web tab as a web page there', async () => {
     workspace.openWebsite()
     const tab = workspace.active
     if (!tab) throw new Error('no web tab')

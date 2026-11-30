@@ -75,7 +75,7 @@ describe('the icon a note is given (#1210)', () => {
     expect(kept('/space/titled.md')).toEqual({ icon: 'file-text' })
   })
 })
-describe('the icon a web note is given', () => {
+describe('the icon a web page is given', () => {
   test('is written into its file, and taken away again', async () => {
     await setFileIcon('/space/Docs.url', 'rocket', 'violet')
     const chosen = written('/space/Docs.url') ?? ''
@@ -88,7 +88,7 @@ describe('the icon a web note is given', () => {
     expect(written('/space/Docs.url')).toBe(SPACE['/space/Docs.url'])
   })
 })
-describe('the icon an open web note is given', () => {
+describe('the icon an open web page is given', () => {
   test('is written where it belongs, and the tab holds what the file says', async () => {
     await workspace.open('/space/Docs.url')
     expect(workspace.tabs.some((one) => one.path === '/space/Docs.url')).toBe(true)

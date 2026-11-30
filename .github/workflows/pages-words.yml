@@ -79,7 +79,7 @@ jobs:
               ;;
           esac
 
-      - name: A PDF's words chosen and kept sharp in a page note
+      - name: A PDF's words chosen and kept sharp in a notebook
         timeout-minutes: 15
         run: |
           drive=(scripts/pages-words-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -92,7 +92,7 @@ jobs:
               ;;
           esac
 
-      - name: A page note over a heavy PDF opens, edits and zooms without holding the window or showing black
+      - name: A notebook over a heavy PDF opens, edits and zooms without holding the window or showing black
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: |

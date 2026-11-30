@@ -48,7 +48,7 @@ describe('a name already in the folder', () => {
     const taken = beside('U\u0308bersicht.md')
     expect(nameFault({ typed: 'Übersicht', extension: '.md', taken })).toBe('taken')
   })
-  test('and so is a name a page note and its paper would share', () => {
+  test('and so is a name a notebook and its paper would share', () => {
     expect(nameFault({ typed: 'Lecture.pages', extension: '.pdf', taken: beside('Lecture.pages') })).toBe('taken')
     expect(nameFault({ typed: 'lecture.pages.pdf', extension: '.pdf', taken: beside('Lecture.pages') })).toBe('taken')
     expect(nameFault({ typed: 'Report', extension: '.pages', taken: beside('Report.pages.pdf') })).toBe('taken')

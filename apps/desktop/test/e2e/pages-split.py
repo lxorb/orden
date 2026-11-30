@@ -69,22 +69,22 @@ def drive(browser: Browser) -> None:
         f"{root}/Heads.md",
     )
     page.evaluate("(path) => window.ordenApp.workspace.openPdf(path, 1)", f"{root}/Six.pdf")
-    wait_for(page, "window.ordenApp.pages.current?.store.count === 6", "the page note")
+    wait_for(page, "window.ordenApp.pages.current?.store.count === 6", "the notebook")
     page.evaluate("() => { window.ordenApp.workspace.panel = 'outline' }")
     page.evaluate("() => window.ordenApp.workspace.split('row')")
-    wait_for(page, "[...document.querySelectorAll('.pages')].filter((one) => one.getClientRects().length > 0).length === 2", "the page note in two panes")
+    wait_for(page, "[...document.querySelectorAll('.pages')].filter((one) => one.getClientRects().length > 0).length === 2", "the notebook in two panes")
     page.evaluate("(path) => window.ordenApp.workspace.openEntry(path, { activate: true })", f"{root}/Heads.md")
     page.wait_for_timeout(800)
     state = page.evaluate(STATE)
     if state["navigator"] or state["counter"] or state["headings"] != ["Alpha", "Beta"]:
-        wrong(f"[note] beside a page note, the note in front does not fill the Outline and the bar: {state}")
+        wrong(f"[note] beside a notebook, the note in front does not fill the Outline and the bar: {state}")
     else:
         say(f"ok   [note] the note in front fills the Outline and the bar: {state}")
     page.locator(".pages:visible").first.click(position={"x": 200, "y": 300})
-    if DRIVE.waited(page, f"(() => {{ const seen = ({STATE})(); return seen.navigator && seen.counter === '1 / 6' }})()", "the page note left in front to fill the Outline and the bar", patience=10):
-        say(f"ok   [pages] the page note left in front fills them again: {page.evaluate(STATE)}")
+    if DRIVE.waited(page, f"(() => {{ const seen = ({STATE})(); return seen.navigator && seen.counter === '1 / 6' }})()", "the notebook left in front to fill the Outline and the bar", patience=10):
+        say(f"ok   [pages] the notebook left in front fills them again: {page.evaluate(STATE)}")
     else:
         say(f"  it shows {page.evaluate(STATE)}")
         shot(page, "lost")
     context.close()
-raise SystemExit(DRIVE.run(drive, "the Outline and the bar follow the tab in front, beside a page note"))
+raise SystemExit(DRIVE.run(drive, "the Outline and the bar follow the tab in front, beside a notebook"))

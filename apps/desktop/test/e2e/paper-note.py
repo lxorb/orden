@@ -81,7 +81,7 @@ DARK_ON_SHEET = """
 """
 def drawn(page: Page, label: str, pages: int) -> None:
     page.wait_for_selector(".pages:visible", timeout=15000)
-    DRIVE.waited(page, f"window.ordenApp.pages.current?.store.count === {pages}", f"[{label}] the page note")
+    DRIVE.waited(page, f"window.ordenApp.pages.current?.store.count === {pages}", f"[{label}] the notebook")
     dark: list[int] = []
     for number in range(1, pages + 1):
         page.evaluate("(number) => window.ordenApp.pages.current?.store.turnTo(number)", number)
@@ -140,7 +140,7 @@ def opened_in_place(page: Page) -> str | None:
     wait_for(
         page,
         "window.ordenApp.workspace.active?.path?.endsWith('/Reading/Optics.pages')",
-        "the PDF to open as its page note",
+        "the PDF to open as its notebook",
     )
     only_the_note(page, "in place", "Reading", "Optics.pages")
     drawn(page, "in place", 2)
@@ -181,7 +181,7 @@ def ink_kept(page: Page, cdp, path: str) -> None:
     before = page.evaluate(f"() => {ink}")
     stroke(page, cdp)
     if page.evaluate(f"() => {ink}") != before + 1:
-        wrong("a pen stroke on the page note left no ink")
+        wrong("a pen stroke on the notebook left no ink")
         return
     page.evaluate("() => window.ordenApp.pages.current?.store.part()")
     page.wait_for_timeout(600)
@@ -216,7 +216,7 @@ def exported(page: Page) -> None:
     wait_for(
         page,
         "window.ordenApp.workspace.active?.path?.endsWith('/Exported.pages')",
-        "the exported PDF to open as a page note",
+        "the exported PDF to open as a notebook",
     )
     drawn(page, "exported", 2)
     inked = page.evaluate(
@@ -247,5 +247,5 @@ def drive(browser: Browser) -> None:
         ink_kept(page, cdp, path)
         exported(page)
 raise SystemExit(
-    DRIVE.run(drive, "a PDF is one page note, drawn, written on, kept and exported")
+    DRIVE.run(drive, "a PDF is one notebook, drawn, written on, kept and exported")
 )

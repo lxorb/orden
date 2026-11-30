@@ -12,7 +12,7 @@ describe('roomKindOf', () => {
   test('a canvas somebody shared on its own is a plane', () => {
     expect(roomKindOf({ path: null, shared: 'note-1', kind: 'canvas' })).toBe('plane')
   })
-  test('so is a page note, and a shared note is words', () => {
+  test('so is a notebook, and a shared note is words', () => {
     expect(roomKindOf({ path: null, shared: 'note-1', kind: 'pages' })).toBe('plane')
     expect(roomKindOf({ path: null, shared: 'note-1', kind: 'note' })).toBe('words')
   })

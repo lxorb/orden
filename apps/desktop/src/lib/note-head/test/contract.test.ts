@@ -34,7 +34,7 @@ describe('the export tab', () => {
     expect(rest).toContain('epub')
     expect(rest).not.toContain('copy')
   })
-  test('a canvas and a page note offer only their drawing formats', () => {
+  test('a canvas and a notebook offer only their drawing formats', () => {
     expect(outsFor('canvas')).toEqual({ first: ['png', 'svg', 'pdf'], rest: [] })
     expect(outsFor('pages')).toEqual({ first: ['pdf', 'png', 'svg'], rest: [] })
   })

@@ -379,7 +379,7 @@ describe('opening a canvas whose file is not JSON', () => {
     expect(workspace.active?.kind).toBe('canvas')
   })
 })
-describe('opening a page note whose file is not JSON', () => {
+describe('opening a notebook whose file is not JSON', () => {
   test('opens nothing, says so, and leaves the file as it was', async () => {
     const words =
       '{"nodes":[{"id":"p","type":"file","file":"Lecture.pages.pdf","x":0,"y":0,"width":10,"height":10}],"edges":[],}'
@@ -417,7 +417,7 @@ describe('renaming a row that exists', () => {
     workspace.startRenaming('/space')
     expect(workspace.naming).toBeNull()
   })
-  test('a page note renamed to a canvas is shown as the canvas it now is', async () => {
+  test('a notebook renamed to a canvas is shown as the canvas it now is', async () => {
     const plane = '{"nodes":[{"id":"a","type":"text","text":"A card","x":0,"y":0,"width":200,"height":80}],"edges":[]}'
     files.set('/space/Deck.pages', plane)
     await workspace.loadTree()
@@ -610,7 +610,7 @@ describe('a PDF opened with Orden', () => {
     plane.nodes.push({ id: 'ink', type: 'text', text: 'marked', x: 0, y: 0, width: 9, height: 9 })
     tab.note.replace(JSON.stringify(plane))
   }
-  test('opens as a page note nobody has saved, and the space is left as it was', async () => {
+  test('opens as a notebook nobody has saved, and the space is left as it was', async () => {
     const was = [...files.entries()].sort()
     const listed = rows()
     const tab = await opened()
@@ -636,7 +636,7 @@ describe('a PDF opened with Orden', () => {
     expect(sheet.asked).toEqual(['Save changes to Paper?'])
     expect(workspace.tabs.some((one) => one.id === tab.id)).toBe(true)
   })
-  test('saved, it is a page note in the space holding the paper', async () => {
+  test('saved, it is a notebook in the space holding the paper', async () => {
     const tab = await opened()
     drawnOn(tab)
     expect(await workspace.save(tab, '/space')).toBe('/space/Paper.pages')
@@ -696,8 +696,8 @@ const BESIDE = JSON.stringify({
     ink: [{ id: 'k1', tool: 'fountain', color: '1', size: 2, points: [0, 10, 0.5, 40, 60, 0.5] }],
   },
 })
-describe('a PDF becomes the page note that holds it', () => {
-  test('dropped on the list on its own, it lands as its page note', async () => {
+describe('a PDF becomes the notebook that holds it', () => {
+  test('dropped on the list on its own, it lands as its notebook', async () => {
     await workspace.bringIn([dropped('Lecture 4.pdf', '%PDF lecture')], '/space/Work')
     expect(rows()).toContain('/space/Work/Lecture 4.pages')
     expect(rows()).not.toContain('/space/Work/Lecture 4.pdf')
@@ -720,7 +720,7 @@ describe('a PDF becomes the page note that holds it', () => {
     expect(rows()).toContain('/space/Course/Reading.pdf')
     expect(files.has('/space/Course/Reading.pages')).toBe(false)
   })
-  test('one already in the space becomes its page note the first time it opens', async () => {
+  test('one already in the space becomes its notebook the first time it opens', async () => {
     files.set('/space/Work/Paper.pdf', '%PDF paper')
     await workspace.loadTree()
     await workspace.openEntry('/space/Work/Paper.pdf')
@@ -731,7 +731,7 @@ describe('a PDF becomes the page note that holds it', () => {
     expect(files.has('/space/Work/Paper.pdf')).toBe(false)
     expect(files.get('/space/Work/Paper.pages.pdf')).toBe('%PDF paper')
   })
-  test('and its paper, asked for again, is that page note', async () => {
+  test('and its paper, asked for again, is that notebook', async () => {
     files.set('/space/Paper.pages', BESIDE.replaceAll('Lecture.pdf', 'Paper.pages.pdf'))
     files.set('/space/Paper.pages.pdf', '%PDF paper')
     await workspace.loadTree()
@@ -739,7 +739,7 @@ describe('a PDF becomes the page note that holds it', () => {
     expect(workspace.active?.path).toBe('/space/Paper.pages')
     expect(rows()).toEqual(['/space/Work', '/space/Work/Plan.md', '/space/Beta.md', '/space/Paper.pages'])
   })
-  test('a page note an older build made beside its PDF takes the PDF in, ink and all', async () => {
+  test('a notebook an older build made beside its PDF takes the PDF in, ink and all', async () => {
     files.set('/space/Lecture.pdf', '%PDF lecture')
     files.set('/space/Lecture.pages', BESIDE)
     await workspace.loadTree()
@@ -749,7 +749,7 @@ describe('a PDF becomes the page note that holds it', () => {
     expect(files.get('/space/Lecture.pages.pdf')).toBe('%PDF lecture')
     expect(files.get('/space/Lecture.pages')).toBe(BESIDE)
   })
-  test('the same when it is the page note that is opened', async () => {
+  test('the same when it is the notebook that is opened', async () => {
     files.set('/space/Lecture.pdf', '%PDF lecture')
     files.set('/space/Lecture.pages', BESIDE)
     await workspace.loadTree()
@@ -758,7 +758,7 @@ describe('a PDF becomes the page note that holds it', () => {
     expect(files.get('/space/Lecture.pages.pdf')).toBe('%PDF lecture')
     expect(files.get('/space/Lecture.pages')).toBe(BESIDE)
   })
-  test("somebody's own page note of that name is left alone, and the PDF steps aside", async () => {
+  test("somebody's own notebook of that name is left alone, and the PDF steps aside", async () => {
     const own = BESIDE.replaceAll('Lecture.pdf', 'Other.pdf')
     files.set('/space/Lecture.pdf', '%PDF lecture')
     files.set('/space/Lecture.pages', own)
@@ -783,7 +783,7 @@ describe('a PDF becomes the page note that holds it', () => {
     expect(workspace.tabs).toEqual([])
     expect(unread.shown).toBe(true)
   })
-  test('a page note renamed takes its paper with it', async () => {
+  test('a notebook renamed takes its paper with it', async () => {
     await workspace.bringIn([dropped('Week 1.pdf', '%PDF week')], '/space')
     await workspace.rename('/space/Week 1.pages', 'Optics.pages')
     expect(files.has('/space/Week 1.pages.pdf')).toBe(false)

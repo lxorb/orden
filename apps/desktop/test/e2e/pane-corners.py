@@ -62,7 +62,7 @@ def page_note(page: Page) -> None:
         if page.evaluate(f"() => !!({there})"):
             break
     else:
-        wrong("no page note ever opened")
+        wrong("no notebook ever opened")
     page.wait_for_selector(".pages:visible", timeout=15000)
     wait_for(page, "!!document.querySelector('footer[data-region=\"status\"] .page')", "the counter")
 def right_open(page: Page) -> None:

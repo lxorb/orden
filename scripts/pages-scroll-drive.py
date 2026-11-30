@@ -57,7 +57,7 @@ def main() -> int:
         drive = ink.Drive(app, process.pid, hand, pointer, args.out)
         box = drive.opened("pages", "Scroll")
         if not box:
-            raise SystemExit("the page note never opened")
+            raise SystemExit("the notebook never opened")
         time.sleep(0.8)
         drive.where = drive.inner()
         hand.move(*drive.screen(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2))
@@ -75,7 +75,7 @@ def main() -> int:
                 print(f"::notice::{label}: no wheel event reached the app on this machine, so the scroll was not measured", flush=True)
                 continue
             if not isinstance(before, (int, float)) or not isinstance(after, (int, float)) or after >= before - 100:
-                wrong.append(f"{label} did not scroll a page note down ({before} -> {after})")
+                wrong.append(f"{label} did not scroll a notebook down ({before} -> {after})")
     except (SystemExit, Exception) as error:
         traceback.print_exc()
         wrong.append(str(error))

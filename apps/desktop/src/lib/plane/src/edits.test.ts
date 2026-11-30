@@ -53,7 +53,7 @@ describe('moving cards', () => {
   test('leaves the canvas exactly as it was when nothing is picked', () => {
     expect(movedBy(canvas, [], 40, 40)).toBe(canvas)
   })
-  test('moves ink alone by as little as asked, as a page note zoomed far in drags it', () => {
+  test('moves ink alone by as little as asked, as a notebook zoomed far in drags it', () => {
     const stroke: InkStroke = {
       id: 's',
       tool: 'pen',

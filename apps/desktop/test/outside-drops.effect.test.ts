@@ -97,7 +97,7 @@ beforeEach(() => {
 afterEach(() => stop())
 const at = { x: 40, y: 60 }
 describe('a file dropped on Orden from another app, as Linux hands it over', () => {
-  test('a PDF let go of where nothing takes files opens as a page note, its bytes unread', async () => {
+  test('a PDF let go of where nothing takes files opens as a notebook, its bytes unread', async () => {
     under = place('pane')
     hearing(under as HTMLElement)
     const outside = drops()

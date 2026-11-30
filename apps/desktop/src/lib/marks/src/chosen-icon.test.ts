@@ -200,7 +200,7 @@ describe('a chat', () => {
     expect(chosenTint('/Work/Team.chat')).toBeNull()
   })
 })
-describe('a page note made from a PDF', () => {
+describe('a notebook made from a PDF', () => {
   test('in the open space is known from its listing, with nothing asked of the disk', () => {
     open('/Work')
     asked.length = 0
@@ -265,7 +265,7 @@ describe('a page note made from a PDF', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(sourceMark('note', '/Home/Written.md').mark).toBe('note')
   })
-  test('a file that is not a page note is never asked about', () => {
+  test('a file that is not a notebook is never asked about', () => {
     open('/Work')
     asked.length = 0
     expect(holdsPaper('/Home/Plan.md')).toBe(false)

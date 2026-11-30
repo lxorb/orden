@@ -62,7 +62,7 @@ made_sketch = run(
 )
 if made_sketch != "done":
     sys.exit(f"::error::the app put no Sketch.pages in the space: {made_sketch}")
-print(f"pdf mark: two PDFs and a blank page note put in {root}")
+print(f"pdf mark: two PDFs and a blank notebook put in {root}")
 LISTED = "void orden.workspace.loadTree(), "
 if not until(
     f"{LISTED}!!orden.workspace.entryAt({json.dumps(str(leaflet))}) && !!orden.workspace.entryAt({json.dumps(str(sketch))})"
@@ -72,7 +72,7 @@ if not until(
 made = str(folder / "Lecture.pages")
 run(f"orden.workspace.openPdf({json.dumps(str(lecture))}); true")
 if not until(f"{LISTED}orden.workspace.entryAt({json.dumps(made)})?.path ?? null"):
-    sys.exit("::error::opening the PDF made no page note")
+    sys.exit("::error::opening the PDF made no notebook")
 print(f"pdf mark: Lecture.pdf opened, and is {made} now, holding its paper: {run(f"orden.invoke('path_exists', {{ path: {json.dumps(str(folder / 'Lecture.pages.pdf'))} }})")}")
 time.sleep(1.5)
 pdf_mark, made_mark, blank_mark = mark(str(leaflet)), mark(made), mark(str(sketch))
@@ -85,16 +85,16 @@ failures = []
 if not (pdf_mark and made_mark and blank_mark):
     failures.append(f"a row wore no mark to compare: {[bool(pdf_mark), bool(made_mark), bool(blank_mark)]}")
 else:
-    print(f"pdf mark: the page note made from the PDF wears the PDF's mark: {made_mark == pdf_mark}")
-    print(f"pdf mark: the blank page note wears another: {blank_mark != pdf_mark}")
+    print(f"pdf mark: the notebook made from the PDF wears the PDF's mark: {made_mark == pdf_mark}")
+    print(f"pdf mark: the blank notebook wears another: {blank_mark != pdf_mark}")
     if made_mark != pdf_mark:
-        failures.append("the page note made from a PDF does not wear the PDF's mark in the file list")
+        failures.append("the notebook made from a PDF does not wear the PDF's mark in the file list")
     if blank_mark == pdf_mark:
-        failures.append("the blank page note wears the PDF's mark")
+        failures.append("the blank notebook wears the PDF's mark")
 if tab_mark is None:
-    failures.append("the page note's tab wore no mark")
+    failures.append("the notebook's tab wore no mark")
 elif tab_mark != pdf_mark:
-    failures.append("the page note's tab does not wear the PDF's mark")
+    failures.append("the notebook's tab does not wear the PDF's mark")
 else:
     print("pdf mark: its tab wears the PDF's mark too")
 run(f"(() => {{ for (const tab of orden.workspace.tabs) if (tab.path === {json.dumps(made)}) orden.workspace.close(tab.id); return true }})()")
@@ -124,9 +124,9 @@ else:
         failures.append(f"the note did not open in a tab of the other space: {front!r} in front, listed {listed}")
     print(f"pdf mark: opened from another space, its tab wears the PDF's mark: {away_mark == pdf_mark}")
     if not elsewhere_tab:
-        failures.append("the page note never opened in a tab of the other space")
+        failures.append("the notebook never opened in a tab of the other space")
     elif away_mark != pdf_mark:
-        failures.append("opened from another space, the page note's tab does not wear the PDF's mark")
+        failures.append("opened from another space, the notebook's tab does not wear the PDF's mark")
 for failure in failures:
     print(f"::error::pdf mark: {failure}")
 sys.exit(1 if failures else 0)

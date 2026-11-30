@@ -512,19 +512,19 @@ def main() -> int:
         if why:
             wrong.append(why)
         elif not waited(lambda: pages_tabs() > before):
-            wrong.append(f"a PDF dropped on a note opened no page note ({pages_tabs()} page tabs, {before} before)")
+            wrong.append(f"a PDF dropped on a note opened no notebook ({pages_tabs()} page tabs, {before} before)")
         elif pdfs_in_space():
             wrong.append(f"a PDF dropped on a note was put in the space: {pdfs_in_space()}")
         else:
-            print("note: the PDF opened as a page note and the space is untouched", flush=True)
+            print("note: the PDF opened as a notebook and the space is untouched", flush=True)
         before = pages_tabs()
         name, why = dropped("strip", ".tabs", 0.92)
         if why:
             print(f"::notice::{why}", flush=True)
         elif not waited(lambda: pages_tabs() > before):
-            wrong.append(f"a PDF dropped on the tab strip opened no page note ({pages_tabs()} page tabs, {before} before)")
+            wrong.append(f"a PDF dropped on the tab strip opened no notebook ({pages_tabs()} page tabs, {before} before)")
         else:
-            print("strip: the PDF opened as a page note", flush=True)
+            print("strip: the PDF opened as a notebook", flush=True)
         name, why = dropped("list", "[data-space-rest]")
         if why:
             wrong.append(why)

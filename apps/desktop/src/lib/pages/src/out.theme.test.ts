@@ -64,7 +64,7 @@ const out = (canvas: Canvas, scheme?: 'light' | 'dark' | 'app') => ({
 const colourOf = (svg: string, words: string) =>
   new RegExp(`style="color:([^;]+);[^"]*"[^>]*>(?:<[^>]+>)*${words}`).exec(svg)?.[1]
 const groundOf = (svg: string) => /<rect width="[\d.]+" height="[\d.]+" fill="([^"]+)"\/>/.exec(svg)?.[1]
-describe('a page note drawn in the dark, as the reader sees it', () => {
+describe('a notebook drawn in the dark, as the reader sees it', () => {
   test('keeps a PDF page white and its bare words in the dark ink of paper', () => {
     const canvas = note()
     const [paper] = pages(canvas)
@@ -89,7 +89,7 @@ describe('a page note drawn in the dark, as the reader sees it', () => {
     expect(Object.fromEntries(layout.schemes)).toEqual({ 'on-paper': 'light', 'on-blank': 'app' })
   })
 })
-describe('a page note saved out', () => {
+describe('a notebook saved out', () => {
   test('stays white paper with dark words, whatever the window shows', async () => {
     const canvas = note()
     const [, blank] = pages(canvas)

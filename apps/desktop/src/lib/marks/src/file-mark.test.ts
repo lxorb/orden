@@ -59,7 +59,7 @@ describe('the mark a file wears', () => {
     expect(fileMark('canvas')).toBe('file')
     expect(fileMark('pages')).toBe('file')
   })
-  test('a page note is its own mark', () => {
+  test('a notebook is its own mark', () => {
     expect(fileMark('Lecture 4.pages')).toBe('pages')
     expect(fileMark('Lecture 4.PAGES')).toBe('pages')
     expect(fileMark('Lecture 4.pages.canvas')).toBe('canvas')

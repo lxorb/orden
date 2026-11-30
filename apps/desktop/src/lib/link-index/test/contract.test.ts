@@ -99,7 +99,7 @@ describe('the link index', () => {
     )
     expect(await index.rebased(inner, '/s/Work/Sub/x.md', '/s/Copied/Sub/x.md')).toContain('[y](../../Work/Sub/y.md)')
   })
-  test('a page note carries its paper through renames, moves into a folder, their undoing and its removal', async () => {
+  test('a notebook carries its paper through renames, moves into a folder, their undoing and its removal', async () => {
     const before = '![[Paper.pages.pdf]]\n[[Paper.pages.pdf#page=2]]\n[p](Paper.pages.pdf)'
     const card = (file: string) =>
       JSON.stringify({ nodes: [{ id: 'c', type: 'file', file, x: 0, y: 0, width: 9, height: 9 }], edges: [] })

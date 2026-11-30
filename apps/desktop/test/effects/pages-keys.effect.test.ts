@@ -52,12 +52,12 @@ afterEach(() => {
 })
 function store(): CanvasStore {
   const found = CanvasStore.drawing(tab.note, [tab])
-  if (!found) throw new Error('no page note store')
+  if (!found) throw new Error('no notebook store')
   return found
 }
 function press(key: string, ctrlKey = false): KeyboardEvent {
   const plane = host.querySelector<HTMLElement>('.pages')
-  if (!plane) throw new Error('no page note')
+  if (!plane) throw new Error('no notebook')
   const event = new KeyboardEvent('keydown', {
     key,
     code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
@@ -107,7 +107,7 @@ test('Ctrl+F with the find bar up takes the caret back to its field, the word ch
   expect(document.activeElement).toBe(field)
   expect([field.selectionStart, field.selectionEnd]).toEqual([0, 'kestrel'.length])
 })
-test('a page note finds only what it draws: a label on a link between its cards is not listed', () => {
+test('a notebook finds only what it draws: a label on a link between its cards is not listed', () => {
   const page = store().canvas.nodes[0]
   if (!page) throw new Error('no page')
   const card = (id: string, y: number) => ({
@@ -137,7 +137,7 @@ test('a page note finds only what it draws: a label on a link between its cards 
 })
 test('Escape lets go of words chosen on a PDF page', () => {
   const plane = host.querySelector<HTMLElement>('.pages')
-  if (!plane) throw new Error('no page note')
+  if (!plane) throw new Error('no notebook')
   const words = document.createElement('div')
   words.className = 'words live'
   words.textContent = 'kestrel over the hill'

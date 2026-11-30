@@ -78,4 +78,4 @@ def drive(browser: Browser) -> None:
         page.keyboard.press("Escape")
         zooms(page, kind)
         page.context.close()
-raise SystemExit(DRIVE.run(drive, "on a Mac, Cmd+= and Cmd+- zoom a canvas or a page note, Shift+1 fits it, and none of them touch the words being written"))
+raise SystemExit(DRIVE.run(drive, "on a Mac, Cmd+= and Cmd+- zoom a canvas or a notebook, Shift+1 fits it, and none of them touch the words being written"))

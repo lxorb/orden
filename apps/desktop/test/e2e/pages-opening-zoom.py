@@ -60,4 +60,4 @@ def drive(browser: Browser) -> None:
     DRIVE.shots.mkdir(parents=True, exist_ok=True)
     for name, width, height, agent in SIZES:
         sized(browser, name, width, height, agent)
-raise SystemExit(DRIVE.run(drive, "a page note opens at a size that reads well on a laptop, a wide monitor, a portrait screen and a phone"))
+raise SystemExit(DRIVE.run(drive, "a notebook opens at a size that reads well on a laptop, a wide monitor, a portrait screen and a phone"))

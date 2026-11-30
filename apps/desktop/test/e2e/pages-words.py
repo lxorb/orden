@@ -94,7 +94,7 @@ def opened(context) -> Page | None:
         wrong("the PDF never reached the space")
         return None
     page.evaluate("(path) => window.ordenApp.workspace.openPdf(path, 1)", pdf)
-    wait_for(page, "window.ordenApp.pages.current?.store.count === 1", "the page note")
+    wait_for(page, "window.ordenApp.pages.current?.store.count === 1", "the notebook")
     wait_for(page, "[...document.querySelectorAll('.pages .sheet .words span')].filter((one) => one.getClientRects().length > 0).length >= 60", "the page's words", 20)
     page.evaluate(COPIED)
     return page
@@ -210,9 +210,9 @@ def drive(browser: Browser) -> None:
         " const element = node.nodeType === 1 ? node : node.parentElement;"
         " return { text: String(s), inside: !!element?.closest('.pages .sheet .words') } }"
     )
-    say(f"{MOD}+A in the page note chose {len((whole or {}).get('text', ''))} letters, inside the page: {(whole or {}).get('inside')}")
+    say(f"{MOD}+A in the notebook chose {len((whole or {}).get('text', ''))} letters, inside the page: {(whole or {}).get('inside')}")
     if not whole or not whole["inside"] or "Line 1:" not in whole["text"] or "Line 60:" not in whole["text"]:
-        wrong(f"{MOD}+A in the page note did not choose the page's words alone: {whole and {**whole, 'text': whole['text'][:120]}}")
+        wrong(f"{MOD}+A in the notebook did not choose the page's words alone: {whole and {**whole, 'text': whole['text'][:120]}}")
     page.evaluate("() => getSelection().removeAllRanges()")
     for beyond in (6, 40):
         page.evaluate("() => getSelection().removeAllRanges()")
@@ -283,7 +283,7 @@ def drive(browser: Browser) -> None:
         stretch = seen["shown"] / seen["pixels"]
         say(f"at {got * 100:.0f}%: the close-up is {seen['pixels']} pixels for {seen['shown']:.0f} on screen ({stretch:.2f}x)")
         if got < scale:
-            wrong(f"asked for {scale * 100}%, the page note stopped at {got * 100:.0f}%")
+            wrong(f"asked for {scale * 100}%, the notebook stopped at {got * 100:.0f}%")
         if stretch > 1.15:
             wrong(f"at {got * 100:.0f}% the words are stretched {stretch:.2f}x")
         shot(page, f"zoom-{scale * 100}")
@@ -295,4 +295,4 @@ def drive(browser: Browser) -> None:
         if not chosen.strip() or chosen not in "Line 1: the kestrel hangs above the field.":
             wrong(f"at 3200% a drag over words chose {chosen!r}")
     context.close()
-raise SystemExit(DRIVE.run(drive, "a PDF's words in a page note can be chosen and copied, and stay sharp at any zoom"))
+raise SystemExit(DRIVE.run(drive, "a PDF's words in a notebook can be chosen and copied, and stay sharp at any zoom"))

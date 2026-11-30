@@ -10,7 +10,7 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
       : Promise.reject(new Error('not a PDF')),
 }))
 describe('papers', () => {
-  test('each becomes its page note, byte for byte', async () => {
+  test('each becomes its notebook, byte for byte', async () => {
     const plan = await readPdfPages([file('Lecture 4.pdf', '%PDF-1.7')])
     expect(plan.files).toEqual([{ kind: 'file', path: 'Lecture 4.pdf', bytes: expect.any(Uint8Array), pages: true }])
     expect(plan.lost).toEqual([])

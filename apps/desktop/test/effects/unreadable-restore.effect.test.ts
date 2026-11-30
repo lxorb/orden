@@ -41,7 +41,7 @@ test('a canvas that no longer reads is not reopened as a blank plane', async () 
   expect(disk.current.files.get(BOARD)).toBe(broken)
 })
 const LECTURE = '/spaces/Work/Lecture.pages'
-test('a page note that does not read is not opened as a blank one, nor put back as one', async () => {
+test('a notebook that does not read is not opened as a blank one, nor put back as one', async () => {
   const { Disk } = await import('../disk')
   disk.current = new Disk()
   const good = '{"nodes":[{"id":"a","type":"text","text":"precious"}],"edges":[]}'

@@ -174,27 +174,27 @@ def drive(browser: Browser, scheme: str) -> None:
         wrong("the unsaved note came back without its dot")
     say("reloaded               -> the unsaved note back, words and dot")
     DRIVE.shot(page, f"{scheme}-07-restart")
-    say(f"--- {scheme}: one tab per web note ---")
+    say(f"--- {scheme}: one tab per web page ---")
     page.evaluate(
         """async () => {
           const ws = window.ordenApp.workspace
           await ws.createWebsite(ws.activeSpace.root, 'Svelte.url')
         }"""
     )
-    wait_for(page, "(window.ordenApp.workspace.active?.path ?? '').endsWith('Svelte.url')", "the web note")
+    wait_for(page, "(window.ordenApp.workspace.active?.path ?? '').endsWith('Svelte.url')", "the web page")
     page.evaluate("() => window.ordenApp.workspace.split('row')")
     page.wait_for_timeout(400)
     tabs = state(page)["tabs"]
     held = [one for one in tabs if (one["path"] or "").endswith("Svelte.url")]
     loose = [one for one in tabs if one["kind"] == "web" and one["path"] is None]
     if len(held) != 1 or not loose:
-        wrong(f"a split of a web note is not one tab and a copy: {tabs}")
+        wrong(f"a split of a web page is not one tab and a copy: {tabs}")
     else:
-        say("split of a web note    -> the note once, an unsaved web tab beside it")
+        say("split of a web page    -> the note once, an unsaved web tab beside it")
     page.close()
 def main() -> int:
     with DRIVE.session() as browser:
         for scheme in ("light", "dark"):
             drive(browser, scheme)
-    return DRIVE.verdict("a tab with no file waits for a place, and a web note is open once")
+    return DRIVE.verdict("a tab with no file waits for a place, and a web page is open once")
 raise SystemExit(main())

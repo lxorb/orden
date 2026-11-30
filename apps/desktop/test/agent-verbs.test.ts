@@ -1534,7 +1534,7 @@ describe('a page into a note', () => {
     ).toMatchObject({ code: 'not_granted' })
     expect(capture()).toBeUndefined()
   })
-  test('a reader tab whose web page is kept from agents is neither captured nor named by address', async () => {
+  test('a reader tab whose web note is kept from agents is neither captured nor named by address', async () => {
     const { protection } = await import('../src/lib/protect/src/protection.svelte')
     const { readerTabs } = await import('../src/lib/agent-host/src/tabs')
     protection.set('/s/Work', '/s/Work/Docs.url', 'password')

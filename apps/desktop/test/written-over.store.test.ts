@@ -52,7 +52,7 @@ describe('a draft saved into a space that is not on screen', () => {
     expect(files().get('/home/Plan.md')).toBe('# Plan\nwords that were here first\n')
     expect(files().get('/home/Plan 2.md')).toBe('# Plan\nthe draft\n')
   })
-  test('steps past a PDF there that a page note of its name would take for its paper', async () => {
+  test('steps past a PDF there that a notebook of its name would take for its paper', async () => {
     files().set('/home/Report.pages.pdf', '%PDF-1.7\n')
     workspace.openBlank()
     const tab = workspace.active
@@ -75,7 +75,7 @@ describe('a website kept into a space that is not on screen', () => {
     workspace.activeSpaceId = 'home'
     await workspace.loadTree()
   })
-  test('steps past a web note of the same name on another site there', async () => {
+  test('steps past a web page of the same name on another site there', async () => {
     workspace.openWebsite()
     const tab = workspace.active
     if (!tab) throw new Error('no tab')
@@ -143,7 +143,7 @@ describe('a file made beside one the list does not show', () => {
     expect(files().get('/home/.gitignore')).toBe('secrets/\n')
     expect(files().get('/home/.gitignore 2')).toBe('node_modules/\n')
   })
-  test('a page note made in a dot folder steps past a PDF there it would take for its paper', async () => {
+  test('a notebook made in a dot folder steps past a PDF there it would take for its paper', async () => {
     files().set('/home/.dir/Untitled.pages.pdf', '%PDF-1.7\n')
     await workspace.loadTree()
     await workspace.createPages('/home/.dir', 'Untitled.pages')
@@ -151,7 +151,7 @@ describe('a file made beside one the list does not show', () => {
     expect(files().has('/home/.dir/Untitled.pages')).toBe(false)
     expect(files().has('/home/.dir/Untitled 2.pages')).toBe(true)
   })
-  test('a paper dropped into a dot folder steps past the page note there it would belong to', async () => {
+  test('a paper dropped into a dot folder steps past the notebook there it would belong to', async () => {
     files().set('/home/.dir/Lecture.pages', '{}\n')
     await workspace.loadTree()
     const bytes = new TextEncoder().encode('%PDF-1.7\n')

@@ -156,7 +156,7 @@ describe('a Firefox tab', () => {
     const mail = planned(wrapped, null).spaces[0]?.files[0]
     expect(mail?.kind === 'note' && readShortcut(mail.text)?.icon).toBe('data:image/png;base64,iVBORw0KGgo=')
   })
-  test('pinned in two windows is one Essential, one web note', () => {
+  test('pinned in two windows is one Essential, one web page', () => {
     const pinned = { ...page('https://mail.example.com/', 'Mail'), pinned: true }
     const twice = { windows: [{ tabs: [pinned] }, { tabs: [pinned] }] }
     const [space] = planned(twice, null).spaces

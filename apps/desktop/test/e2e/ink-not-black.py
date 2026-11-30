@@ -66,4 +66,4 @@ def drive(browser: Browser) -> None:
     for scheme in ("light", "dark"):
         for kind in KINDS:
             drawn(browser, scheme, kind)
-raise SystemExit(DRIVE.run(drive, "one stroke on a page note or a canvas, light or dark, leaves the surface its own colour"))
+raise SystemExit(DRIVE.run(drive, "one stroke on a notebook or a canvas, light or dark, leaves the surface its own colour"))

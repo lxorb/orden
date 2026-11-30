@@ -63,7 +63,7 @@ function world(files: Record<string, string | Uint8Array>, account: Record<strin
   return { disk, sent, asked, how, kept, stamps, said }
 }
 beforeEach(() => forgetLacking())
-describe('carrying a page note’s paper', () => {
+describe('carrying a notebook’s paper', () => {
   test('sends it up once, named by its bytes', async () => {
     const { sent, how, kept } = world({
       '/s/Lecture.pages': WITH_PAPER,
@@ -87,7 +87,7 @@ describe('carrying a page note’s paper', () => {
     expect(asked).toEqual(['n1'])
     expect(disk.get('/s/Lecture.pages.pdf')).toBe(PDF)
   })
-  test('never asks about a page note of blank sheets', async () => {
+  test('never asks about a notebook of blank sheets', async () => {
     const { asked, how } = world({ '/s/Sketch.pages': BLANK })
     await carryPapers([{ path: '/s/Sketch.pages', id: 'n2', writes: true, space: 'Work' }], how)
     expect(asked).toEqual([])
@@ -309,7 +309,7 @@ test('a paper that did not go up waits half a minute, doubling to ten', () => {
   expect(paperRetryDelay(2)).toBe(60_000)
   expect(paperRetryDelay(20)).toBe(600_000)
 })
-test('a page note names a paper only where a page is drawn on one', () => {
+test('a notebook names a paper only where a page is drawn on one', () => {
   expect(namesAPaper(WITH_PAPER)).toBe(true)
   expect(namesAPaper(BLANK)).toBe(false)
   expect(namesAPaper(null)).toBe(false)

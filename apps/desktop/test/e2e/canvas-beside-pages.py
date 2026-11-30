@@ -23,13 +23,13 @@ def drive(browser: Any) -> None:
     page.evaluate("() => window.ordenApp.workspace.split('right')")
     page.wait_for_timeout(500)
     page.evaluate("() => window.ordenApp.workspace.createPages()")
-    wait_for(page, "!!window.ordenApp.workspace.active?.path?.endsWith('.pages')", "a page note beside it")
+    wait_for(page, "!!window.ordenApp.workspace.active?.path?.endsWith('.pages')", "a notebook beside it")
     page.wait_for_selector(".pages:visible", timeout=15000)
     page.wait_for_timeout(800)
     shown = page.evaluate("() => [[...document.querySelectorAll('.canvas')].filter((one) => one.getClientRects().length > 0).length, [...document.querySelectorAll('.pages')].filter((one) => one.getClientRects().length > 0).length]")
-    say(f"canvases and page notes drawn {shown}")
+    say(f"canvases and notebooks drawn {shown}")
     if shown[0] < 1 or shown[1] < 1:
-        wrong(f"wanted a canvas beside a page note, drew {shown}")
+        wrong(f"wanted a canvas beside a notebook, drew {shown}")
         return
     box = page.locator(".canvas:visible").first.bounding_box()
     say(f"canvas box {box}")
@@ -40,13 +40,13 @@ def drive(browser: Any) -> None:
     pressed = page.evaluate(PRESSED)
     say(f"the canvas bar after r: {pressed!r}")
     if "Rectangle" not in pressed:
-        wrong(f"the rectangle chosen on the canvas did not stay chosen beside a page note: {pressed!r}")
+        wrong(f"the rectangle chosen on the canvas did not stay chosen beside a notebook: {pressed!r}")
         return
     paper = page.locator(".pages:visible").first.bounding_box()
     page.mouse.click(paper["x"] + paper["width"] / 2, paper["y"] + paper["height"] / 2)
     page.wait_for_timeout(400)
     later = page.evaluate(PRESSED)
-    say(f"the canvas bar once the page note is used: {later!r}")
+    say(f"the canvas bar once the notebook is used: {later!r}")
     if "Rectangle" in later:
-        wrong("the page note took up a tool it has not got")
+        wrong("the notebook took up a tool it has not got")
 raise SystemExit(DRIVE.run(drive))

@@ -266,7 +266,7 @@ describe('which edge the bar springs to', () => {
     expect(readPens(JSON.stringify({ dock: 'sideways' })).dock).toBe('bottom')
   })
 })
-describe('the pen a canvas or a page note starts with (#1738)', () => {
+describe('the pen a canvas or a notebook starts with (#1738)', () => {
   test('writes a fine line, about half a millimetre on A4 paper', () => {
     expect(nibFor('pen').size).toBe(2)
     expect(readPens(null).pens[0]).toMatchObject({ tool: 'pen', size: 2 })

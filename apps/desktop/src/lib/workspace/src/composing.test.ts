@@ -182,7 +182,7 @@ describe('a merge that may not be made', () => {
     expect(sent).toEqual([])
     expect(disk.has(A)).toBe(true)
   })
-  test('leaves a page note and its paper alone', async () => {
+  test('leaves a notebook and its paper alone', async () => {
     const page = `${SPACE}/Lecture.pages`
     const ws = space({ [page]: '{"pages":[]}', [B]: '# b\n' })
     await mergeInto(ws, page, B)

@@ -88,7 +88,7 @@ def drive(browser: Browser) -> None:
         wrong("the PDF never reached the space")
         return
     page.evaluate("(path) => window.ordenApp.workspace.openPdf(path, 1)", pdf)
-    wait_for(page, "window.ordenApp.pages.current?.store.count === 2", "the page note", patience=60)
+    wait_for(page, "window.ordenApp.pages.current?.store.count === 2", "the notebook", patience=60)
     page.wait_for_timeout(800)
     page.evaluate(INK)
     page.wait_for_timeout(300)

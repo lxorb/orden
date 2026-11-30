@@ -129,7 +129,7 @@ describe('a row that chose nothing', () => {
     for (const stroke of strokes(MARKS.file)) expect(body).toContain(stroke)
   })
 })
-describe('a page note', () => {
+describe('a notebook', () => {
   test('made from a PDF wears the PDF mark', () => {
     papers.add('Lecture.pages')
     const body = drawn('pages', 'Lecture.pages')

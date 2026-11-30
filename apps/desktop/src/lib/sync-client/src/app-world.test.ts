@@ -117,8 +117,8 @@ describe('a move the engine makes', () => {
     expect(notes.has('/s/Moved.md')).toBe(true)
   })
 })
-describe('a PDF another device turned into its page note', () => {
-  test('moves to the paper of the page note beside it', async () => {
+describe('a PDF another device turned into its notebook', () => {
+  test('moves to the paper of the notebook beside it', async () => {
     notes.set('/s/X.pages', '{}')
     const telling = {
       holdingWrites: (_from: string, run: () => Promise<void>) => run(),
@@ -172,7 +172,7 @@ describe('a PDF another device renamed, with its highlights', () => {
     })
   })
 })
-describe('a page note another device renamed', () => {
+describe('a notebook another device renamed', () => {
   test('moves the note and its paper', async () => {
     notes.set('/s/X.pages', '{}')
     notes.set('/s/X.pages.pdf', '%PDF')
@@ -187,7 +187,7 @@ describe('a page note another device renamed', () => {
     expect(notes.has('/s/X.pages.pdf')).toBe(false)
   })
 })
-describe('a highlighted PDF another device turned into its page note', () => {
+describe('a highlighted PDF another device turned into its notebook', () => {
   test('keeps the highlights', async () => {
     notes.set('/s/T.pdf', '%PDF')
     notes.set('/s/T.pdf.highlights.json', '{"version":1}')

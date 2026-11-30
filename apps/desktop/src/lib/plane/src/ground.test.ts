@@ -82,7 +82,7 @@ const shape: CanvasNode = { id: 's', type: 'shape', shape: 'rect', x: 100, y: 10
 describe('the ground under words without a card', () => {
   const nodes = [pdfPage, blankPage, pdfCard, picture]
   const papers = nodes.filter(isPaper)
-  test('is paper on a PDF page of a page note and on a PDF card of a canvas, and on nothing else', () => {
+  test('is paper on a PDF page of a notebook and on a PDF card of a canvas, and on nothing else', () => {
     expect(papers.map((one) => one.id)).toEqual(['p1', 'f'])
     expect(onPaper(at('a', 100, 100), papers)).toBe(true)
     expect(onPaper(at('b', 1100, 100), papers)).toBe(true)

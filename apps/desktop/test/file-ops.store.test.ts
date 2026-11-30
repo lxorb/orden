@@ -670,7 +670,7 @@ describe('a note renamed while a canvas showing it is drawn on and not yet writt
     expect(saved().map((one) => one.file)).toEqual([undefined, 'Road.md'])
   })
 })
-describe('a page note at the top of the space, its paper moved', () => {
+describe('a notebook at the top of the space, its paper moved', () => {
   const page = (file: string) =>
     JSON.stringify({
       nodes: [{ id: 'f', type: 'file', file, x: 0, y: 0, width: 250, height: 60 }],

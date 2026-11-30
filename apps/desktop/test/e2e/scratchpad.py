@@ -165,7 +165,7 @@ def over_a_drawing(browser: Browser) -> None:
     page = opened(browser, "light", phone=True)
     note = page.evaluate(COLUMN, "[data-panes]")
     say(f"[phone] a note's column: {note}")
-    for kind, make in (("canvas", "createCanvas"), ("page note", "createPages")):
+    for kind, make in (("canvas", "createCanvas"), ("notebook", "createPages")):
         page.evaluate(f"() => window.ordenApp.workspace.{make}()")
         wait_for(page, "document.querySelector('.cluster')", f"the {kind}'s bar")
         page.wait_for_timeout(400)
@@ -200,7 +200,7 @@ def over_a_drawing(browser: Browser) -> None:
         pad_on_phone(page)
         page.wait_for_timeout(600)
         back = page.evaluate(UNDER)
-        kinds = {"canvas": "canvas", "page note": "pages"}
+        kinds = {"canvas": "canvas", "notebook": "pages"}
         if page.evaluate("() => window.ordenApp.workspace.active?.kind") != kinds[kind] or not back["barSeen"]:
             wrong(f"[phone] putting the scratchpad away did not give the {kind} back: {back}")
         shot(page, f"light/07-the-{kind.replace(' ', '-')}-again")

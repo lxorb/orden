@@ -234,7 +234,7 @@ jobs:
           . scripts/stop-app.sh && stop_app /usr/share/Orden/orden
           rm -rf "$HOME/.config/so.orden.Orden" "$HOME/.local/share/so.orden.Orden"
           dbus-run-session -- bash scripts/wayland-launch.sh /usr/bin/orden
-      - name: A page note made from a PDF wears the PDF's mark, under sway
+      - name: A notebook made from a PDF wears the PDF's mark, under sway
         if: always()
         env:
           OUT: wayland-out/pdf-mark

@@ -23,7 +23,7 @@ function ofPages(count: number, path?: string) {
 beforeEach(() => {
   localStorage.clear()
 })
-describe('a page note', () => {
+describe('a notebook', () => {
   test('opens on one page, as large as most of the page still in sight allows', () => {
     const { store } = opened()
     expect(store.count).toBe(1)
@@ -128,7 +128,7 @@ describe('the view held to the column', () => {
     expect(store.camera.x).toBeCloseTo(0, 6)
   })
 })
-describe('the zoom a page note opens at', () => {
+describe('the zoom a notebook opens at', () => {
   const at = (width: number, height: number) =>
     opened(blankPages(), `/space/At ${String(width)}.pages`, { width, height }).store
   test('on a laptop, the page as wide as most of it in sight allows', () => {
@@ -280,7 +280,7 @@ describe('a glide to a page that is still going', () => {
     vi.stubGlobal('localStorage', memoryStorage())
   })
 })
-describe('a page note zooms smoothly', () => {
+describe('a notebook zooms smoothly', () => {
   function played() {
     const waiting = new Map<number, FrameRequestCallback>()
     let next = 0

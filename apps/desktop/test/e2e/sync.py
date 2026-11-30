@@ -252,9 +252,9 @@ def page_note(browser, token: str, space: str) -> None:
     )
     made = request(f"/v1/spaces/{space}/notes", token, {"path": "Journal.pages", "content": paper})
     landed = made.get("note", {}).get("path")
-    say(f"the account took the page note as {landed!r}")
+    say(f"the account took the notebook as {landed!r}")
     if landed != "Journal.pages":
-        say("FAILED: the account would not take a page note")
+        say("FAILED: the account would not take a notebook")
         return
     context, page = opened(browser, "pages", 1280, 860, DESKTOP_AGENT, False, token)
     try:
@@ -268,7 +268,7 @@ def page_note(browser, token: str, space: str) -> None:
         )
         say("and a second device found it in its tree")
     except Exception as error:
-        say(f"FAILED: the page note never reached a second device: {error}")
+        say(f"FAILED: the notebook never reached a second device: {error}")
     finally:
         context.close()
 def main() -> int:
@@ -288,7 +288,7 @@ def main() -> int:
         ]:
             say(f"--- {one[0]} ---")
             remote = drive(browser, worker, out, token, user, *one) or remote
-        say("--- a page note across two devices ---")
+        say("--- a notebook across two devices ---")
         if remote:
             page_note(browser, token, remote)
     say(f"shots in {out}")

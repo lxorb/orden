@@ -17,7 +17,7 @@ const NEWER = file([
   'Orden-Added=2026-09-05T00:00:00.000Z',
   'Orden-Home=https://docs.dev/',
 ])
-describe('two copies of a web note', () => {
+describe('two copies of a web page', () => {
   test('come to the newer one, with the mark and the first day only the older said', () => {
     const one = readShortcut(settleShortcuts(PATH, OLDER, NEWER, true))
     expect(one).toEqual({

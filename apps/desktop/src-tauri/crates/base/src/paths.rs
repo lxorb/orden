@@ -1580,7 +1580,7 @@ mod tests {
         let here = dir.path();
         let lecture = here.join("Lecture.pages");
         let report = here.join("Report.pages");
-        std::fs::write(&lecture, "{}").expect("a page note");
+        std::fs::write(&lecture, "{}").expect("a notebook");
         std::fs::write(paper_of(&lecture), b"%PDF lecture").expect("its paper");
         std::fs::write(paper_of(&report), b"%PDF mine").expect("somebody's own PDF");
         let never = |_: &Path, _: &Path| false;
@@ -1629,7 +1629,7 @@ mod tests {
         std::fs::create_dir_all(&mine).expect("A");
         std::fs::create_dir_all(&here).expect("B");
         let note = here.join("Report.pages");
-        std::fs::write(&note, "{}").expect("a page note of blank sheets");
+        std::fs::write(&note, "{}").expect("a notebook of blank sheets");
         let pdf = mine.join("Report.pages.pdf");
         std::fs::write(&pdf, b"%PDF mine").expect("somebody's own PDF");
         let never = |_: &Path, _: &Path| false;
@@ -1642,7 +1642,7 @@ mod tests {
             here.join("Report.pages 2.pdf")
         );
         let lecture = here.join("Lecture.pages");
-        std::fs::write(&lecture, "{}").expect("a page note of blank sheets");
+        std::fs::write(&lecture, "{}").expect("a notebook of blank sheets");
         let slides = here.join("slides.pdf");
         std::fs::write(&slides, b"%PDF slides").expect("a PDF");
         assert_eq!(
@@ -1698,7 +1698,7 @@ mod tests {
         let paper = here.join("Lecture.pages.pdf");
         std::fs::write(&paper, "%PDF").expect("a paper");
         assert!(!held_paper(&paper));
-        std::fs::write(here.join("Lecture.pages"), "{}").expect("its page note");
+        std::fs::write(here.join("Lecture.pages"), "{}").expect("its notebook");
         assert!(held_paper(&paper));
         std::fs::write(here.join("Lecture.pdf"), "%PDF").expect("a pdf");
         assert!(!held_paper(&here.join("Lecture.pdf")));
@@ -1716,7 +1716,7 @@ mod tests {
         let was = here.join("Lecture.pages");
         let now = here.join("Reading").join("Week 1.pages");
         std::fs::create_dir_all(here.join("Reading")).expect("a folder");
-        std::fs::write(&was, "{}").expect("a page note");
+        std::fs::write(&was, "{}").expect("a notebook");
         std::fs::write(paper_of(&was), "%PDF").expect("its paper");
         std::fs::write(highlights_of(&paper_of(&was)), "{}").expect("the paper's highlights");
         std::fs::rename(&was, &now).expect("the move");

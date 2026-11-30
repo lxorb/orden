@@ -43,7 +43,7 @@ async function marks(tab: string, icon: string) {
   await vi.dynamicImportSettled()
   flushSync()
 }
-test('the row of an open web note follows its tab’s mark, and keeps the last once it closes', async () => {
+test('the row of an open web page follows its tab’s mark, and keeps the last once it closes', async () => {
   workspace.spaces = [{ id: 'away', name: 'Away', root: ROOT }]
   file.text = writeShortcut(CHANNEL, 'Slack', new Date(0), CHANNEL, WRITTEN)
   const target = document.createElement('div')

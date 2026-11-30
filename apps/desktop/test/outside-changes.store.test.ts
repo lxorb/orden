@@ -430,7 +430,7 @@ describe('the highlights beside a PDF, changed by another program', () => {
 describe('a PDF changed by another program', () => {
   const stat = { size: 1, mtime: 1, id: null, dir: false }
   const AT = { file: 'Paper.pdf', note: '/s/Paper.pages', root: '/s' }
-  test('tells the page notes drawing it to draw it again, and nothing for its highlights', async () => {
+  test('tells the notebooks drawing it to draw it again, and nothing for its highlights', async () => {
     const { paperEdition } = await import('../src/lib/pdf/src/api')
     const before = paperEdition(AT)
     await heardChange({ kind: 'modified', path: '/s/Paper.pdf.highlights.json', ...stat })

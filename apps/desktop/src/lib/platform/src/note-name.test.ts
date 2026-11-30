@@ -139,7 +139,7 @@ describe('the name a document is listed under', () => {
     expect(shownName('Today.markdown')).toBe('Today')
     expect(shownName('Today.MKD')).toBe('Today')
   })
-  test('drops a canvas and a page note, the way it drops a note', () => {
+  test('drops a canvas and a notebook, the way it drops a note', () => {
     expect(shownName('Board.canvas')).toBe('Board')
     expect(shownName('Board.CANVAS')).toBe('Board')
     expect(shownName('Sketch.pages')).toBe('Sketch')

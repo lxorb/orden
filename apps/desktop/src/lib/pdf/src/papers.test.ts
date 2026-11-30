@@ -79,7 +79,7 @@ describe('a paper that has been read', () => {
     paperRead(`${ROOT}/papers/Ink.pdf`, 7, page('ink ink ink ink ink'))
     expect(found('ink').map((hit) => hit.page)).toEqual([1, 7])
   })
-  test('and the paper a page note holds is named as the note is (#400)', () => {
+  test('and the paper a notebook holds is named as the note is (#400)', () => {
     paperRead(`${ROOT}/papers/Kestrel study.pages.pdf`, 1, page('a kestrel study'))
     const [hit] = found('study').filter((one) => one.path.endsWith('.pages.pdf'))
     expect(hit?.name).toBe('Kestrel study.pages')
@@ -288,7 +288,7 @@ describe('a space read back before the file list has said anything', () => {
 })
 const settled = () => new Promise((done) => setTimeout(done, 0))
 const walked = (notes: string[], folders: string[] = [ROOT]) => ({ notes, folders })
-describe('the paper a page note holds', () => {
+describe('the paper a notebook holds', () => {
   const NOTE = `${ROOT}/Lecture.pages`
   const PAPER = `${ROOT}/Lecture.pages.pdf`
   beforeEach(async () => {

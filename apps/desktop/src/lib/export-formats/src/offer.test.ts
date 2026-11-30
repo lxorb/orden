@@ -155,7 +155,7 @@ describe('the menu, the palette and the shortcut settings', () => {
     expect(offeredIds()).toEqual([...offeredBy('canvas')])
     expect(menuLabels()).toEqual(['Export as PNG', 'Export as SVG', 'Export as PDF'])
   })
-  test('offer a paper what its page note offers', async () => {
+  test('offer a paper what its notebook offers', async () => {
     await only(() => workspace.openPdf('/space/paper.pdf'))
     expect(offeredIds()).toEqual([...offeredBy('pages')])
   })

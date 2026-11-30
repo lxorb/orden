@@ -567,7 +567,7 @@ describe('writing a canvas a piece at a time', () => {
     ['the spec example', read(SPEC_EXAMPLE)],
     ['a drawn plane', plane(3)],
     ['a plane with no icon colour and no times', { ...plane(1), iconColor: null, at: {}, gone: {} }],
-    ['a page note', emptyPages()],
+    ['a notebook', emptyPages()],
     [
       'words with no card round them',
       {
@@ -588,7 +588,7 @@ describe('writing a canvas a piece at a time', () => {
       },
     ],
     [
-      'a page note of a PDF',
+      'a notebook of a PDF',
       pagesFromPdf('paper.pdf', [
         { width: 600, height: 800 },
         { width: 600, height: 800 },

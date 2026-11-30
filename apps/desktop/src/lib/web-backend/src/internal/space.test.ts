@@ -125,7 +125,7 @@ describe('a space Orden keeps, through the file commands', () => {
     expect(await keyAt(folder, 'Done/cat.png')).toBe(cat)
     expect(await folder.at('Work')).toBeNull()
   })
-  test('a PDF takes its highlights along, and a page note its paper', async () => {
+  test('a PDF takes its highlights along, and a notebook its paper', async () => {
     const { folder } = await mounted()
     await webInvoke('write_bytes', { path: `${WEB}/Paper.pdf`, base64: 'AQI=' })
     await webInvoke('write_highlights', { path: `${WEB}/Paper.pdf`, content: '[1]' })

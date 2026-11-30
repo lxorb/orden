@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { secondWebTabs } from './open'
 
 const tab = (kind: string, path: string | null, note: object) => ({ kind, path, note })
-describe('a second tab over a web note', () => {
+describe('a second tab over a web page', () => {
   const site = {}
   const note = {}
   test('is found against the tab that was open before it', () => {

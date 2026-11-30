@@ -120,7 +120,7 @@ A `.deb` or an `.rpm` install, from a repository or from one file, also updates 
 ### Canvas and pen
 
 - Infinite **canvas** with cards, connectors, groups, shapes and ink
-- **Page notes**: A4, Letter or endless pages in a column, with thumbnails
+- **Notebooks**: A4, Letter or endless pages in a column, with thumbnails
 - **Import a PDF as pages** to write on, and export it back with the ink on it
 - Open **JSON Canvas** files, the same ones Obsidian reads
 - **Pen** support with pressure and tilt: three pens, an eraser and a lasso

@@ -208,7 +208,7 @@ def main() -> int:
         say(
             f"the fixed work took {bench:.1f} ms against {REFERENCE:.1f} on the reference machine, so a long task"
             f" is one over {line:.0f} ms, and the first page is due in {turned_in:.0f} ms when the PDF"
-            f" turns into its page note and in {again_in:.0f} ms when that note opens again"
+            f" turns into its notebook and in {again_in:.0f} ms when that note opens again"
         )
         opened = page.evaluate(OPEN, {"path": path, "count": PAGES, "patience": 60000})
         page.wait_for_timeout(SETTLE)
@@ -252,7 +252,7 @@ def main() -> int:
         if long:
             say(f"FAILED: {len(long)} long tasks {what}")
             failed = True
-    timed("turned into its page note", opened, turned_in)
+    timed("turned into its notebook", opened, turned_in)
     held("while the PDF opened and settled", opened["started"], ended["started"])
     if ended["last"] is None:
         say(f"FAILED: the last page was never drawn, {ended['mounted']} sheets were on the page")
@@ -264,8 +264,8 @@ def main() -> int:
     if mounted > 40:
         say("FAILED: the sheets out of sight are still in the document")
         failed = True
-    timed("its page note opened again", reopened, again_in)
-    held("while the page note opened again", reopened["started"], float("inf"))
+    timed("its notebook opened again", reopened, again_in)
+    held("while the notebook opened again", reopened["started"], float("inf"))
     say(f"the page list holds {listed['count']} thumbnails, and {bottom['count']} scrolled to its end, the last page {bottom['last']}")
     if listed["count"] > 40 or bottom["count"] > 40:
         say("FAILED: the page list holds thumbnails far out of sight")

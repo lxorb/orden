@@ -1278,7 +1278,7 @@ describe('whether a file can be shared from here', () => {
     account.spaces = [remote('space-1', 'owner'), { ...remote('space-2', 'write', true), admin: true }]
     expect(canShareItem('Theirs/plan.md')).toBe(true)
   })
-  test('never, for a web note, whose site profile stays with the one who made it (#2475)', async () => {
+  test('never, for a web page, whose site profile stays with the one who made it (#2475)', async () => {
     world.notes = { ...world.notes, 'Notes/Docs.url': 'note-3', 'Notes/Mail.URL': 'note-4' }
     expect(canShareItem('Notes/Docs.url')).toBe(false)
     expect(canShareItem('Notes/Mail.URL')).toBe(false)

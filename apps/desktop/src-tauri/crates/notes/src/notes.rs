@@ -447,7 +447,7 @@ mod tests {
         fs::create_dir_all(dir.path().join("A")).expect("A");
         fs::create_dir_all(dir.path().join("B")).expect("B");
         let source = dir.path().join("A/Report.pages");
-        fs::write(&source, "{}").expect("the page note");
+        fs::write(&source, "{}").expect("the notebook");
         fs::write(dir.path().join("A/Report.pages.pdf"), b"%PDF ours").expect("its paper");
         let theirs = dir.path().join("B/Report.pages.pdf");
         fs::write(&theirs, b"%PDF theirs").expect("somebody's PDF");
@@ -464,9 +464,9 @@ mod tests {
         fs::create_dir_all(dir.path().join("B")).expect("B");
         let source = dir.path().join("A/Report.pages.pdf");
         fs::write(&source, b"%PDF mine").expect("somebody's PDF");
-        fs::write(dir.path().join("B/Report.pages"), "{}").expect("a page note");
+        fs::write(dir.path().join("B/Report.pages"), "{}").expect("a notebook");
         let error = copied(&source, &dir.path().join("B/Report.pages.pdf"))
-            .expect_err("a PDF a page note would hold to be refused");
+            .expect_err("a PDF a notebook would hold to be refused");
         assert!(error.contains("already there"), "{error}");
         assert!(!dir.path().join("B/Report.pages.pdf").exists());
     }
@@ -475,9 +475,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let source = dir.path().join("Old.pdf");
         fs::write(&source, b"%PDF old").expect("a PDF");
-        fs::write(dir.path().join("Report.pages"), "{}").expect("a page note");
+        fs::write(dir.path().join("Report.pages"), "{}").expect("a notebook");
         let error = copied(&source, &dir.path().join("Report.pages.pdf"))
-            .expect_err("a PDF a page note would hold to be refused");
+            .expect_err("a PDF a notebook would hold to be refused");
         assert!(error.contains("already there"), "{error}");
         assert!(!dir.path().join("Report.pages.pdf").exists());
     }
@@ -808,7 +808,7 @@ mod tests {
         fs::write(&pdf, "%PDF").expect("the PDF");
         fs::write(dir.path().join("A.pdf.highlights.json"), "{}").expect("its highlights");
         let note = dir.path().join("Lecture.pages");
-        fs::write(&note, "{}").expect("the page note");
+        fs::write(&note, "{}").expect("the notebook");
         fs::write(dir.path().join("Lecture.pages.pdf"), "%PDF").expect("its paper");
         fs::write(dir.path().join("Lecture.pages.pdf.highlights.json"), "{}")
             .expect("the paper's highlights");
@@ -835,7 +835,7 @@ mod tests {
     fn a_page_note_is_refused_over_a_pdf_of_its_paper_name_however_it_moves() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let was = dir.path().join("X.pages");
-        fs::write(&was, "{}").expect("the page note");
+        fs::write(&was, "{}").expect("the notebook");
         fs::write(dir.path().join("Y.pages.pdf"), "%PDF").expect("somebody's own PDF");
         for alone in [false, true] {
             assert!(super::renamed(&was, &dir.path().join("Y.pages"), false, alone).is_err());

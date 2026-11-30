@@ -152,13 +152,13 @@ def one_version(browser: Browser, worker: harness.Worker, version: int) -> None:
     root = space_root(owner, f"v{version}-owner", space["id"])
     made = owner.evaluate(IMPORT, {"base64": PAPER, "name": "Lecture.pdf", "root": root})
     if made.get("format") != "pdf-pages" or made.get("error"):
-        raise SystemExit(f"[v{version}] the import did not make a page note: {made}")
+        raise SystemExit(f"[v{version}] the import did not make a notebook: {made}")
     harness.complete_import(owner)
     owner.evaluate("() => window.ordenApp.workspace.loadTree()")
     path = wait_for(
         owner,
         "(name) => window.ordenApp.workspace.files.find((one) => one.path.endsWith('/' + name))?.path",
-        f"[v{version}-owner] the page note in the list",
+        f"[v{version}-owner] the notebook in the list",
         NOTE,
     )
     inside = path[len(root) :]
@@ -168,7 +168,7 @@ def one_version(browser: Browser, worker: harness.Worker, version: int) -> None:
         note = wait_for(
             owner,
             "(path) => window.ordenApp.sync.tracked(path)?.id ?? null",
-            f"[v{version}-owner] the page note on the account",
+            f"[v{version}-owner] the notebook on the account",
             path,
             patience=SYNCED,
         )
@@ -191,7 +191,7 @@ def one_version(browser: Browser, worker: harness.Worker, version: int) -> None:
     wait_for(
         second,
         "(path) => window.ordenApp.workspace.files.some((one) => one.path === path)",
-        f"[v{version}-second] the page note in the list",
+        f"[v{version}-second] the notebook in the list",
         there + inside,
         patience=SYNCED,
     )
@@ -235,6 +235,6 @@ def main() -> int:
         for one in wrong:
             print(f"  - {one}", flush=True)
         return 1
-    print("\na page note's paper goes with it, to another device and to a guest", flush=True)
+    print("\na notebook's paper goes with it, to another device and to a guest", flush=True)
     return 0
 sys.exit(main())

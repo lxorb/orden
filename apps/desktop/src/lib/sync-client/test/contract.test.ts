@@ -782,7 +782,7 @@ describe('one note made apart on several devices with the same words (#2433)', (
     ])
   })
 })
-describe('a web note another member of a shared space made (#2475)', () => {
+describe('a web page another member of a shared space made (#2475)', () => {
   async function fed(owns: boolean) {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const extra = (seq: number, id: string, name: string, own: boolean) => ({

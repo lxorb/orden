@@ -71,7 +71,7 @@ def drive(browser: Browser) -> None:
     looked(page, "a canvas")
     page.evaluate("() => window.ordenApp.workspace.createPages()")
     page.wait_for_timeout(1500)
-    looked(page, "a page note")
+    looked(page, "a notebook")
     page.keyboard.press("Control+Shift+P")
     wait_for(page, "() => !!document.querySelector('.palette ul li')", "the palette")
     page.wait_for_timeout(300)

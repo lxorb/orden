@@ -92,7 +92,7 @@ def drive(browser: Browser) -> None:
         [f"{pdf}.highlights.json", json.dumps(MARKS)],
     )
     page.evaluate("(path) => window.ordenApp.workspace.openPdf(path, 1)", pdf)
-    wait_for(page, "window.ordenApp.pages.current?.store.count === 3", "the page note")
+    wait_for(page, "window.ordenApp.pages.current?.store.count === 3", "the notebook")
     page.evaluate("() => { window.ordenApp.workspace.panel = 'outline' }")
     want = [title for title, _, _ in HEADINGS]
     if waited(page, f"JSON.stringify(({ROWS})()) === {json.dumps(json.dumps(want, separators=(',', ':')))}", "the PDF's contents beside its pages", patience=15):

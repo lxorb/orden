@@ -145,7 +145,7 @@ def drive_look(browser: Browser) -> None:
     if by["Rocket"]["letter"] is not None:
         wrong("a note with an icon wears a letter instead")
     if not by["Svelte docs"]["picture"]:
-        wrong("the web note does not wear its favicon")
+        wrong("the web page does not wear its favicon")
     if page.evaluate(ROWS) != ["Later"]:
         wrong(f"what is only words is not a row under the grid: {page.evaluate(ROWS)}")
     for width in (200, 252, 360, 480):

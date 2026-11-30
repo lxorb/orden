@@ -222,7 +222,7 @@ mod tests {
         std::fs::create_dir_all(here.join("Reading")).expect("a folder");
         std::fs::write(here.join("Idea.md"), "").expect("a note");
         std::fs::write(here.join("Board.canvas"), "{}").expect("a canvas");
-        std::fs::write(here.join("Journal.pages"), "{}").expect("a page note");
+        std::fs::write(here.join("Journal.pages"), "{}").expect("a notebook");
         std::fs::write(here.join("Svelte docs.url"), "[InternetShortcut]").expect("a website");
         std::fs::write(here.join("Team.chat"), "{}").expect("a chat");
         std::fs::write(here.join("Build.term"), "{}").expect("an online terminal");
@@ -252,7 +252,7 @@ mod tests {
     fn a_page_note_is_listed_and_the_paper_it_holds_is_not() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        std::fs::write(here.join("Lecture.pages"), "{}").expect("a page note");
+        std::fs::write(here.join("Lecture.pages"), "{}").expect("a notebook");
         std::fs::write(here.join("Lecture.pages.pdf"), "%PDF").expect("its paper");
         std::fs::write(here.join("Orphan.pages.pdf"), "%PDF").expect("a paper with no note");
         let top = read(here, &options());

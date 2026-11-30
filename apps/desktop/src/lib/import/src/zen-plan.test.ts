@@ -63,7 +63,7 @@ describe("Zen's spaces as Orden's", () => {
     expect(paths).toContain('Docs 2.md')
     expect(paths).toContain('Docs 3.md')
   })
-  test('makes each tab a web note: its page, where it was pinned, its mark as a picture', () => {
+  test('makes each tab a web page: its page, where it was pinned, its mark as a picture', () => {
     const [home, work] = spaces()
     const news = home?.files.find((one) => one.path === 'News today.url')
     const mail = home?.files.find((one) => one.path === 'Mail.url')

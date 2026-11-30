@@ -16,7 +16,7 @@ SURFACES = {
         "scale": "() => window.ordenApp.workspace.active?.camera?.scale ?? 1",
         "camera": "() => window.ordenApp.workspace.active?.camera ?? { x: 0, y: 0, scale: 1 }",
     },
-    "page note": {
+    "notebook": {
         "make": "() => window.ordenApp.workspace.createPages()",
         "element": ".pages",
         "scale": "() => window.ordenApp.pages.current.store.camera.scale",
@@ -103,4 +103,4 @@ def drive(browser: Browser) -> None:
             one(page, cdp, name, how)
     finally:
         context.close()
-raise SystemExit(DRIVE.run(drive, "a trackpad's pinch zooms a canvas and a page note with the fingers"))
+raise SystemExit(DRIVE.run(drive, "a trackpad's pinch zooms a canvas and a notebook with the fingers"))

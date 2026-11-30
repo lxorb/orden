@@ -41,7 +41,7 @@ describe('the space a web tab is from', () => {
     { id: 'work', name: 'Work', root: '/spaces/Work' },
     { id: 'home', name: 'Home', root: '/spaces/Home' },
   ]
-  test('is its file’s for a page kept as a web note', () => {
+  test('is its file’s for a page kept as a web page', () => {
     expect(fromOf('/spaces/Home/Recipes/Soup.url', null, spaces, 'work')).toEqual({
       id: 'home',
       name: 'Home',

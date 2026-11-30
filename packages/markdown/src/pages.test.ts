@@ -47,7 +47,7 @@ function strays(canvas: ReturnType<typeof emptyCanvas>): string[] {
   const ink = canvas.ink.filter((stroke) => off(stroke.id, stroke.points[0]))
   return [...nodes, ...ink].map((one) => one.id)
 }
-describe('a page note as a file', () => {
+describe('a notebook as a file', () => {
   test('a blank one is one A4 page', () => {
     const canvas = readCanvas(blankPages())
     const pages = pagesOf(canvas)
@@ -369,7 +369,7 @@ describe('which page a thing is on', () => {
     expect(pageShowing([], 0, 600)).toBe(0)
   })
 })
-describe('a page note with many pages and strokes', () => {
+describe('a notebook with many pages and strokes', () => {
   interface Box {
     x: number
     y: number
@@ -558,7 +558,7 @@ describe('a page out of a PDF', () => {
     expect(pageCount(emptyCanvas())).toBe(0)
   })
 })
-test('the paper a page note holds: is the note with .pdf after it; names the note it belongs to, and nothing else does', () => {
+test('the paper a notebook holds: is the note with .pdf after it; names the note it belongs to, and nothing else does', () => {
   expect(paperOf('/s/Lecture 4.pages')).toBe('/s/Lecture 4.pages.pdf')
   expect(holderOf('/s/Lecture 4.pages.pdf')).toBe('/s/Lecture 4.pages')
   expect(holderOf('/s/Lecture 4.PAGES.PDF')).toBe('/s/Lecture 4.PAGES')

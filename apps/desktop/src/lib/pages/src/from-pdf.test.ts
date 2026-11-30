@@ -55,7 +55,7 @@ test('a PDF whose move happened and then failed (#537) is kept in its note: the 
   expect(files.get('/s/Lecture.pages.pdf')).toBe('%PDF')
   expect(files.has('/s/Lecture.pages')).toBe(true)
 })
-describe('a PDF, as the page note that holds it', () => {
+describe('a PDF, as the notebook that holds it', () => {
   test('is a note of its name, in its folder, and the bytes move under the note', async () => {
     const { files, moves, how } = disk({ '/s/Week/Lecture.pdf': '%PDF' })
     expect(await asPageNote('/s/Week/Lecture.pdf', how)).toBe('/s/Week/Lecture.pages')
@@ -106,7 +106,7 @@ describe('a PDF, as the page note that holds it', () => {
     expect([...files.keys()]).toEqual(['/s/Lecture.pdf'])
   })
 })
-describe('a page note an older build made beside its PDF, opened', () => {
+describe('a notebook an older build made beside its PDF, opened', () => {
   test('takes the PDF in', async () => {
     const { files, how } = disk({ '/s/Lecture.pdf': '%PDF', '/s/Lecture.pages': BESIDE })
     expect(await adoptBeside('/s/Lecture.pages', how)).toBe(true)
@@ -127,7 +127,7 @@ describe('a page note an older build made beside its PDF, opened', () => {
     expect(second.moves).toEqual([])
   })
 })
-describe('a PDF from outside every space, as a page note nobody has saved', () => {
+describe('a PDF from outside every space, as a notebook nobody has saved', () => {
   const sizes = () =>
     Promise.resolve([
       { width: 794, height: 1123 },
@@ -157,7 +157,7 @@ describe('a PDF from outside every space, as a page note nobody has saved', () =
 })
 describe('a PDF with no pages', () => {
   const none = () => Promise.resolve([])
-  test('is not turned into a page note, and stays where it was', async () => {
+  test('is not turned into a notebook, and stays where it was', async () => {
     const { files, moves, how } = disk({ '/s/Empty.pdf': '%PDF' })
     await expect(asPageNote('/s/Empty.pdf', { ...how, sizes: none })).rejects.toThrow(/no pages/)
     expect(moves).toEqual([])

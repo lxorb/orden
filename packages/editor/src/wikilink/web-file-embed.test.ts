@@ -41,7 +41,7 @@ describe('a file that opens in its own tab, embedded in a note, in Live Preview'
   test('a .webloc is drawn as a link, not as the text of its property list', () => {
     expect(drawnAsNotes('![[Soup.webloc]]')).toEqual([])
   })
-  test('a page note is drawn as a link, not as a note that cannot be found', () => {
+  test('a notebook is drawn as a link, not as a note that cannot be found', () => {
     expect(drawnAsNotes('![[Sketch.pages]]')).toEqual([])
   })
   test('a web link named without its extension is drawn as a link too', () => {

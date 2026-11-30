@@ -585,7 +585,7 @@ mod tests {
     fn a_pdf_restores_beside_a_page_note_of_its_name() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let base = dir.path();
-        std::fs::write(base.join("Report.pages"), "{}").expect("a page note");
+        std::fs::write(base.join("Report.pages"), "{}").expect("a notebook");
         let target = restore_target(base, &entry("1-0", "Report.pages.pdf", "Report.pages.pdf"))
             .expect("a place");
         assert_eq!(target, base.join("Report.pages 2.pdf"));

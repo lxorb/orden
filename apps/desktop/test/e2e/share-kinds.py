@@ -156,13 +156,13 @@ def main() -> int:
             "async ([root, name]) => { await window.ordenApp.workspace.createPages(root, name) }",
             [root, DECK],
         )
-        wait_for(owner, "() => window.ordenApp.workspace.active?.kind === 'pages'", "[owner] the page note")
+        wait_for(owner, "() => window.ordenApp.workspace.active?.kind === 'pages'", "[owner] the notebook")
         deck_path = owner.evaluate("() => window.ordenApp.workspace.active.path")
         try:
             deck = wait_for(
                 owner,
                 "(path) => window.ordenApp.sync.tracked(path)?.id ?? null",
-                "[owner] the page note on the account",
+                "[owner] the notebook on the account",
                 deck_path,
                 patience=SYNCED,
             )
@@ -174,16 +174,16 @@ def main() -> int:
             )
             say(f"[owner] {deck_path} is not on the account: {json.dumps(said)}")
             raise
-        wait_for(owner, f"() => !!({SURFACE})()?.shared", "[owner] the page note in its room")
+        wait_for(owner, f"() => !!({SURFACE})()?.shared", "[owner] the notebook in its room")
         say(f"the owner holds {deck_path} as {deck}")
         guest = device(browser, "guest", link_to(worker, token, space["id"], deck))
         wait_for(guest, "() => !!window.ordenApp.workspace.active?.note.shared", "[guest] the shared tab")
         kind = guest.evaluate("() => window.ordenApp.workspace.active.kind")
         if kind != "pages":
-            failed(f"a page note shared on its own opened as a {kind}")
+            failed(f"a notebook shared on its own opened as a {kind}")
         else:
             try:
-                wait_for(guest, f"() => !!({SURFACE})()?.shared", "[guest] the page note in its room")
+                wait_for(guest, f"() => !!({SURFACE})()?.shared", "[guest] the notebook in its room")
                 say("the guest is on the paper, in its room")
                 crosses(owner, "owner", guest, "guest")
                 crosses(guest, "guest", owner, "owner")
@@ -249,6 +249,6 @@ def main() -> int:
         for one in wrong:
             print(f"  - {one}", flush=True)
         return 1
-    print("\na page note and a chat shared on their own each open as themselves, and carry", flush=True)
+    print("\na notebook and a chat shared on their own each open as themselves, and carry", flush=True)
     return 0
 sys.exit(main())

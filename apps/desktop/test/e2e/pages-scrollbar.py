@@ -59,11 +59,11 @@ def scheme(browser: Browser, colour: str) -> None:
     dragged = page.evaluate(CAMERA_Y)
     say(f"{colour}: dragging the thumb 120 px moved the view {y:.0f} -> {dragged:.0f}")
     if dragged <= y + 50:
-        wrong(f"{colour}: dragging the thumb did not scroll the page note")
+        wrong(f"{colour}: dragging the thumb did not scroll the notebook")
     page.screenshot(path=str(DRIVE.shots / f"bar-{colour}.png"))
     page.context.close()
 def drive(browser: Browser) -> None:
     DRIVE.shots.mkdir(parents=True, exist_ok=True)
     for colour in ("light", "dark"):
         scheme(browser, colour)
-raise SystemExit(DRIVE.run(drive, "a page note longer than its pane shows Orden's own scroll bar, which follows the view and drags it"))
+raise SystemExit(DRIVE.run(drive, "a notebook longer than its pane shows Orden's own scroll bar, which follows the view and drags it"))

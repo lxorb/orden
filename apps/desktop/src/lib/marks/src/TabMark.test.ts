@@ -47,7 +47,7 @@ describe('a tab wearing the mark of what it holds', () => {
     for (const stroke of rocket) expect(body).toContain(stroke)
     expect(body).not.toContain(strokes(MARKS.note)[0])
   })
-  test('and so do the canvas, the page note and the PDF', () => {
+  test('and so do the canvas, the notebook and the PDF', () => {
     for (const [kind, path] of [
       ['canvas', 'Board.canvas'],
       ['pages', 'Lecture.pages'],

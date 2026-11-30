@@ -80,7 +80,7 @@ describe('the bar under the note', () => {
     expect(hasStatusBar('graph')).toBe(false)
     expect(hasStatusBar('canvas')).toBe(false)
   })
-  test('and drawn over a page note, which is where the page counter lives', () => {
+  test('and drawn over a notebook, which is where the page counter lives', () => {
     expect(hasStatusBar('pages')).toBe(true)
   })
   test('and stays where nothing is open', () => {

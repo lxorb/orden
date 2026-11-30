@@ -5,7 +5,7 @@ import { inSight } from '../src/sight'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
-test('the module stands on its own loads only which page note each tab shows, and the rest through doors', () => {
+test('the module stands on its own loads only which notebook each tab shows, and the rest through doors', () => {
   const api = readFileSync(join(SRC, 'api.ts'), 'utf8')
   const loaded = [...api.matchAll(/^(?:import|export) \{[^}]*\} from '([^']+)'/gm)].map((one) => one[1])
   expect(loaded).toEqual(['./showing.svelte'])

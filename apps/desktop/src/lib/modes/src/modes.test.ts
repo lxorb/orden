@@ -684,7 +684,7 @@ describe('what a picture or file pasted into a note was once set to', () => {
     expect('attachments' in store).toBe(false)
   })
 })
-describe('the paper new page notes start on', () => {
+describe('the paper new notebooks start on', () => {
   test('is A4 until somebody says otherwise', () => {
     expect(modes.pagesPaper).toBe('a4')
   })

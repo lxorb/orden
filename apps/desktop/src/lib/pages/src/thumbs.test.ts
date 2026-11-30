@@ -5,7 +5,7 @@ import { sameSheet, sheetDrawn, shelvesOf, shownOf, thumbSize } from './thumbs'
 const A4 = { width: 794, height: 1123 }
 const WIDE = { width: 1123, height: 794 }
 const SHELF = { least: 88, gap: 8, edge: 1 }
-describe('the page list of a long page note', () => {
+describe('the page list of a long notebook', () => {
   test('lays its thumbnails out as the grid does, two to a row in a sidebar', () => {
     const shelves = shelvesOf([A4, WIDE, WIDE, WIDE, A4], 192, SHELF)
     expect(shelves.columns).toBe(2)

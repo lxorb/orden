@@ -35,7 +35,7 @@ beforeEach(() => {
   workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
   workspace.activeSpaceId = 's'
 })
-test('a web note another window has open is shown there, not opened here', async () => {
+test('a web page another window has open is shown there, not opened here', async () => {
   other.postMessage({ window: 'other', held: [[MAIL, 1]] })
   await vi.waitFor(() => expect(heldElsewhere(MAIL)).toBe(true))
   await workspace.openWeb(MAIL)

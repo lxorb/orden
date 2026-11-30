@@ -32,7 +32,7 @@ def moved(page: Page, label: str, act) -> None:
     after = page.evaluate(CAMERA_Y)
     say(f"{label}: the view went {before:.0f} -> {after:.0f}")
     if after <= before + 100:
-        wrong(f"{label} did not scroll a five page note down")
+        wrong(f"{label} did not scroll a five notebook down")
 def by_wheel(browser: Browser) -> None:
     page = DRIVE.page(browser, viewport={"width": 1100, "height": 760})
     DRIVE.open(page)
@@ -68,9 +68,9 @@ def by_wheel(browser: Browser) -> None:
     page.evaluate("() => window.ordenApp.pages.current?.store.turnTo(1)")
     page.wait_for_timeout(500)
     shown = page.evaluate("() => [...document.querySelectorAll('.pages')].map((one) => one.getClientRects().length > 0)")
-    say(f"page notes mounted, shown: {shown}")
+    say(f"notebooks mounted, shown: {shown}")
     page.mouse.move(*middle)
-    moved(page, "a mouse wheel with another page note and a canvas kept behind", wheel)
+    moved(page, "a mouse wheel with another notebook and a canvas kept behind", wheel)
     page.context.close()
 def by_touch(browser: Browser) -> None:
     page = DRIVE.page(browser, viewport={"width": 1100, "height": 760}, user_agent=TOUCH_AGENT, has_touch=True)
@@ -90,4 +90,4 @@ def by_touch(browser: Browser) -> None:
 def drive(browser: Browser) -> None:
     by_wheel(browser)
     by_touch(browser)
-raise SystemExit(DRIVE.run(drive, "a page note of five pages scrolls by a mouse wheel, a trackpad and a finger"))
+raise SystemExit(DRIVE.run(drive, "a notebook of five pages scrolls by a mouse wheel, a trackpad and a finger"))

@@ -246,11 +246,11 @@ def main() -> int:
         print(f"paper marks: {app.eval(MARKS % started)}", flush=True)
         print(f"open: both pages drawn {drawn_ok} after {drawn - started:.0f} ms; {opening}", flush=True)
         if not drawn_ok:
-            wrong.append("the page note never drew both pages")
+            wrong.append("the notebook never drew both pages")
         elif drawn - started > open_limit:
-            wrong.append(f"opening the page note took {drawn - started:.0f} ms to draw its pages")
+            wrong.append(f"opening the notebook took {drawn - started:.0f} ms to draw its pages")
         if isinstance(opening, dict) and opening["blocked"] > block_limit:
-            wrong.append(f"opening the page note held the window {opening['blocked']:.0f} ms")
+            wrong.append(f"opening the notebook held the window {opening['blocked']:.0f} ms")
         app.eval("document.querySelector('.pages').focus(); return true")
         sheet = app.eval(SHEET)
         css = app.eval("return innerWidth")
@@ -279,7 +279,7 @@ def main() -> int:
         after = app.eval(INKED)
         editing = app.eval(SINCE % from_edit)
         if not (isinstance(after, int) and isinstance(before, int) and after - before == 12):
-            unverified.append(f"the twelve strokes written to the page note were not all read back: {before} -> {after}")
+            unverified.append(f"the twelve strokes written to the notebook were not all read back: {before} -> {after}")
         dark = app.eval(DARK)
         print(f"edit: {after - before if isinstance(after, int) and isinstance(before, int) else after} strokes; {editing}; dark share of drawn canvases {dark}", flush=True)
         if isinstance(editing, dict):
@@ -296,7 +296,7 @@ def main() -> int:
                 (args.shots / f"black-edit-{at}.png").write_bytes(png)
             print(f"edit frames: {len(frames)}, {black} mostly black (worst {worst:.0%})", flush=True)
             if black:
-                wrong.append(f"while editing, {black} of {len(frames)} frames showed the page note black")
+                wrong.append(f"while editing, {black} of {len(frames)} frames showed the notebook black")
         from_zoom = app.eval("return performance.now()")
         if recording:
             recording.start()
@@ -336,7 +336,7 @@ def main() -> int:
                 (args.shots / f"black-zoom-{at}.png").write_bytes(png)
             print(f"zoom frames: {len(frames)}, {black} mostly black (worst {worst:.0%})", flush=True)
             if black:
-                wrong.append(f"while zooming, {black} of {len(frames)} frames showed the page note black")
+                wrong.append(f"while zooming, {black} of {len(frames)} frames showed the notebook black")
     finally:
         if tools:
             tools.close()

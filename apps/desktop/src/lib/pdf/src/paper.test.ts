@@ -242,7 +242,7 @@ describe('a paper shown on cards', () => {
     forgetPaper(CARD)
   })
 })
-describe('a paper a page note shows', () => {
+describe('a paper a notebook shows', () => {
   const NOTE = { file: 'Scan.pdf', note: '/s/Scan.pages', root: '/s' }
   test('stays open while another pane shows it, and closes with the last of them', async () => {
     const one = new PapersHeld()
@@ -261,7 +261,7 @@ describe('a paper a page note shows', () => {
     await settle()
     expect(held.closed).toBe(closed + 1)
   })
-  test('shared from the account is closed once its page note lets go', async () => {
+  test('shared from the account is closed once its notebook lets go', async () => {
     const shared = { ...NOTE, shared: 'from-account' }
     const papers = new PapersHeld()
     papers.keep([shared])

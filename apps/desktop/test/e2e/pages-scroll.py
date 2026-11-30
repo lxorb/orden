@@ -111,7 +111,7 @@ def drive(browser: Browser) -> None:
         wrong("the PDF never reached the space")
         return
     page.evaluate("(path) => window.ordenApp.workspace.openPdf(path, 1)", pdf)
-    wait_for(page, f"window.ordenApp.pages.current?.store.count === {PAGES}", "the page note", 60)
+    wait_for(page, f"window.ordenApp.pages.current?.store.count === {PAGES}", "the notebook", 60)
     if not os.environ.get("ORDEN_SCROLL_BEFORE"):
         wait_for(page, "[...document.querySelectorAll('.pages .sheet .words span')].filter((one) => one.getClientRects().length > 0).length >= 60", "the first page's words", 30)
     page.wait_for_timeout(1500)
@@ -140,11 +140,11 @@ def drive(browser: Browser) -> None:
     on = [got for label, got in runs if label == "words"]
     off = [got for label, got in runs if label == "no words"]
     if any(abs(got["moved"]) < 200 for got in on + off):
-        wrong(f"the wheel did not move the page note: {[got['moved'] for got in on + off]}")
+        wrong(f"the wheel did not move the notebook: {[got['moved'] for got in on + off]}")
     mean_on = sum(got["mean"] for got in on) / len(on)
     mean_off = sum(got["mean"] for got in off) / len(off)
     say(f"scrolling with words costs {mean_on / mean_off:.2f}x a frame of scrolling without them")
     if mean_on > mean_off * RATIO:
         wrong(f"a frame of scrolling takes {mean_on:.1f} ms with a PDF's words and {mean_off:.1f} ms without them")
     context.close()
-raise SystemExit(DRIVE.run(drive, "a long PDF in a page note scrolls as smoothly with its words as without them"))
+raise SystemExit(DRIVE.run(drive, "a long PDF in a notebook scrolls as smoothly with its words as without them"))

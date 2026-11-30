@@ -1068,7 +1068,7 @@ class Drive:
                 time.sleep(3)
                 opened = len(self.tabs_like("one.kind === 'pages'")) > pages
                 drops = self.site.fresh().get("drops", []) if kind == "web" else []
-                one["system file"] = {"how": how, "page note opened": opened, "page took": any(pdf.name in drop.get("files", []) for drop in drops)}
+                one["system file"] = {"how": how, "notebook opened": opened, "page took": any(pdf.name in drop.get("files", []) for drop in drops)}
                 self.close_like("one.kind === 'pages'")
                 waited = self.answering()
                 if waited is None or waited > 2:
@@ -1108,8 +1108,8 @@ class Drive:
             self.unmeasurable(3, "an address dragged onto the tab strip", "no address or no strip on screen")
         if web["system file"] and note["system file"]:
             w, n = web["system file"], note["system file"]
-            self.row(3, "a PDF from the system let go on the pane is taken (a page note, or the page's own drop)", w, n,
-                     n["page note opened"] is True and (w["page took"] is True or w["page note opened"] is True))
+            self.row(3, "a PDF from the system let go on the pane is taken (a notebook, or the page's own drop)", w, n,
+                     n["notebook opened"] is True and (w["page took"] is True or w["notebook opened"] is True))
         else:
             self.unmeasurable(3, "a PDF from the system dropped on the pane", "no drop target or no system drag on this machine")
     def scroll_to(self, kind: str, y: float) -> None:

@@ -31,7 +31,7 @@ describe('the panels a tab fills', () => {
     expect(fills('outline', tab('note'))).toBe(false)
     expect(fills('outline', tab('note', { markdown: false, headings: 3 }))).toBe(false)
   })
-  test('take it beside a page note and a PDF, whose pages it shows', () => {
+  test('take it beside a notebook and a PDF, whose pages it shows', () => {
     expect(fills('outline', tab('pages'))).toBe(true)
     expect(fills('outline', tab('pdf'))).toBe(true)
   })

@@ -289,7 +289,7 @@ describe('previewing every kind of file', () => {
     await look(OTHER_SITE)
     expect(paths()).toEqual(['/space/a.md', OTHER_SITE, '/space/c.md'])
   })
-  test('a plane, a page note and a paper are previews like the rest', async () => {
+  test('a plane, a notebook and a paper are previews like the rest', async () => {
     await look(PLANE)
     expect(paths()).toEqual([PLANE])
     await look(DECK)
@@ -312,7 +312,7 @@ describe('previewing every kind of file', () => {
     expect(paths()).toEqual([SITE, '/space/a.md'])
     expect(workspace.tabs[0]?.id).toBe(tab.id)
   })
-  test('the same for a paper, whose page note is the tab that is kept', async () => {
+  test('the same for a paper, whose notebook is the tab that is kept', async () => {
     await look(PAPER, PAPER_PAGES)
     await workspace.openPdf(PAPER)
     expect(workspace.previewTabId).toBeNull()
@@ -2088,7 +2088,7 @@ describe('a new tab', () => {
     await Promise.all([workspace.save(tab), workspace.save(tab)])
     expect(written().map((one) => one.path)).toEqual(['/space/Example.url'])
   })
-  test('a website kept under the name of a web note on its own site is that note', async () => {
+  test('a website kept under the name of a web page on its own site is that note', async () => {
     notes['/space/Example.url'] =
       '[InternetShortcut]\r\nURL=https://www.example.com/\r\nTitle=Example\r\nOrden-Added=2026-09-01T00:00:00.000Z\r\nOrden-Icon=data:kept\r\n'
     const tab = website()
@@ -2483,7 +2483,7 @@ describe('a canvas that comes back after a restart', () => {
     expect(tab?.note.text).toBe('{ "nodes": [], "edges": [] }\n')
     expect(tab?.note.dirty).toBe(true)
   })
-  test('a paper from an older sitting comes back as its page note', async () => {
+  test('a paper from an older sitting comes back as its notebook', async () => {
     notes['/space/paper.pages'] = BESIDE_PAPER
     await workspace.applyLayout(laidOut([draft('/space/paper.pdf', { kind: 'pdf' })]))
     expect(workspace.tabs.find((one) => one.path === '/space/paper.pdf')).toBeUndefined()
@@ -2620,7 +2620,7 @@ describe('what a document is called on screen', () => {
     await workspace.openCanvas('/space/plan.canvas')
     expect(workspace.active?.shown).toBe('plan')
   })
-  test('is the page note a paper opens', async () => {
+  test('is the notebook a paper opens', async () => {
     notes['/space/paper.pages'] = BESIDE_PAPER
     await workspace.openPdf('/space/paper.pdf')
     expect(workspace.active?.path).toBe('/space/paper.pages')
@@ -3321,7 +3321,7 @@ describe('a tab asked for with a modifier', () => {
     expect(await made('sub/')).toEqual([])
     expect(await made('..')).toEqual([])
   })
-  test('a paper followed the same way opens behind too, as its page note', async () => {
+  test('a paper followed the same way opens behind too, as its notebook', async () => {
     notes['/space/paper.pages'] = BESIDE_PAPER
     await workspace.open('/space/a.md')
     const reading = workspace.active
@@ -3384,7 +3384,7 @@ describe('the space a tab belongs to', () => {
     const tab = workspace.tabs[0]!
     expect(workspace.spaceOf(tab.note)).toBe('w')
   })
-  test('is, for a web note, the space holding its file, whichever is on screen', async () => {
+  test('is, for a web page, the space holding its file, whichever is on screen', async () => {
     notes['/work/Mail.url'] = '[InternetShortcut]\r\nURL=https://mail.example.com/\r\n'
     workspace.activeSpaceId = 'h'
     await workspace.openWeb('/work/Mail.url')
@@ -3405,7 +3405,7 @@ describe('the space a tab belongs to', () => {
     expect(tab.path).toBe('/work/Plan.md')
   })
 })
-describe('a web note', () => {
+describe('a web page', () => {
   const SITE = '/space/Site.url'
   beforeEach(() => {
     onePane()
@@ -3578,7 +3578,7 @@ describe('an essential', () => {
     expect(strip()).toEqual([])
   })
 })
-describe('an essential of a web note with web data of its own', () => {
+describe('an essential of a web page with web data of its own', () => {
   const SITE = '/space/site.url'
   const OWN = '3f9a0c17e2b4d685'
   const strip = () => workspace.tabsIn(workspace.panes.focusedId).map((tab) => tab.path)
@@ -3653,7 +3653,7 @@ describe('an essential asked for in a tab', () => {
     expect(workspace.tabs).toHaveLength(2)
   })
 })
-describe('the words of the paper a page note holds', () => {
+describe('the words of the paper a notebook holds', () => {
   const papers = () => import('../../pdf/src/api').then((pdf) => pdf.papers())
   const hits = async (root: string) => {
     const { searchPapers } = await papers()

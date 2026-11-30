@@ -88,7 +88,7 @@ const at = (x: number, y: number) => {
   const camera = tab.camera ?? { x: 0, y: 0, scale: 1 }
   return { x: (x - camera.x) * camera.scale, y: (y - camera.y) * camera.scale }
 }
-test.each([0.25, 0.5, 1, 2, 4])('a pen writes as wide as it is set at %sx, as page notes do (#1739)', (scale) => {
+test.each([0.25, 0.5, 1, 2, 4])('a pen writes as wide as it is set at %sx, as notebooks do (#1739)', (scale) => {
   tools.choose('draw')
   tab.camera = { x: 0, y: 0, scale }
   flushSync()

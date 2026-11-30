@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { inRooms, roomKind, roomKindOf, rooms } from '../src/api'
 
 describe('which room a note needs', () => {
-  test('a note is words, a canvas or a page note a plane, a web address none', () => {
+  test('a note is words, a canvas or a notebook a plane, a web address none', () => {
     expect(roomKind('/Notes/plan.md')).toBe('words')
     expect(roomKind('/Boards/board.canvas')).toBe('plane')
     expect(roomKind('/Decks/talk.pages')).toBe('plane')

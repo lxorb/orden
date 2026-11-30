@@ -173,4 +173,4 @@ def drive(_browser: object) -> None:
     last = seen(asked, back["id"], f"{home}?read=4")
     if last != "cookie:who=apart":
         wrong(f"taken out of the Essentials, the tab saw {last}")
-raise SystemExit(DRIVE.run(drive, "a web note keeps its own web data in the Essentials", browser=False))
+raise SystemExit(DRIVE.run(drive, "a web page keeps its own web data in the Essentials", browser=False))

@@ -1018,7 +1018,7 @@ describe('a note only one side changed', () => {
     expect(fake.calls).toContain('createNote fresh.md')
   })
 })
-describe('a page note', () => {
+describe('a notebook', () => {
   const paper = (id: string) =>
     `{
 	"nodes": [{ "id": "p1", "type": "page", "x": 0, "y": 0, "width": 794, "height": 1123 }],
@@ -1335,7 +1335,7 @@ describe('a note deleted on another device', () => {
     expect([...fake.trash.keys()]).toEqual([])
     expect(live()).toEqual([])
   })
-  test('but a page note goes to this device’s trash, which keeps its paper beside it', async () => {
+  test('but a notebook goes to this device’s trash, which keeps its paper beside it', async () => {
     const { mirror, id } = await paired('Lecture.pages', '{}')
     fake.deleteRemote(id)
     await pull(mirror, 'token', NOBODY)
@@ -1643,7 +1643,7 @@ describe('a note renamed on another device', () => {
     expect(fake.disk.get(`${ROOT}/Two.md`)).toBe('# Another two\n')
     expect(fake.remote.get(id)?.deleted).toBe(false)
   })
-  test('takes a page note’s paper with it rather than leaving it behind', async () => {
+  test('takes a notebook’s paper with it rather than leaving it behind', async () => {
     const { mirror, id } = await paired('Journal.pages', '{}\n')
     fake.disk.set(`${ROOT}/Journal.pages.pdf`, 'paper')
     fake.renameRemote(id, 'Diary.pages')
@@ -1653,7 +1653,7 @@ describe('a note renamed on another device', () => {
     expect(fake.disk.has(`${ROOT}/Journal.pages.pdf`)).toBe(false)
   })
 })
-describe('a web note both sides changed', () => {
+describe('a web page both sides changed', () => {
   const site = (url: string, extra = '') =>
     `[InternetShortcut]\r\nURL=${url}\r\nTitle=Docs\r\nOrden-Added=2026-09-01T00:00:00.000Z\r\n${extra}`
   const BASE = site('https://docs.dev/')
@@ -1698,7 +1698,7 @@ describe('a web note both sides changed', () => {
     expect(fake.remote.get(id)?.content).toBe(settled)
   })
 })
-describe('a web note’s old copies', () => {
+describe('a web page’s old copies', () => {
   const site = (url: string, extra = '') =>
     `[InternetShortcut]\r\nURL=${url}\r\nTitle=Docs\r\nOrden-Added=2026-09-01T00:00:00.000Z\r\n${extra}`
   const COPY = 'Docs (from another device 2026-10-01).url'

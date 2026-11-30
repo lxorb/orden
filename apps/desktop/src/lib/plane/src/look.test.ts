@@ -41,7 +41,7 @@ test('a canvas never looked at is framed whole, but never drawn larger than it i
   expect(framed?.width).toBeGreaterThan(2000)
   expect(lookedAt(emptyCanvas(), { kind: 'camera', camera: null, width: 400, height: 200 })).toBeNull()
 })
-test('a page note window shows the top of its first page at a readable size', () => {
+test('a notebook window shows the top of its first page at a readable size', () => {
   const pages = board(page('two', 1163), page('one', 0))
   expect(lookedAt(pages, { kind: 'top', width: 300, height: 200 })).toEqual({ x: -397, y: 0, width: 300, height: 200 })
   expect(lookedAt(pages, { kind: 'top', width: 1588, height: 1000 })).toEqual({

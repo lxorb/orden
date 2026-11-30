@@ -1062,7 +1062,7 @@ describe('a finger held on the bare plane, then moved', () => {
     expect(machine.gesture?.kind).not.toBe('lasso')
   })
 })
-describe('how far an eraser reaches, on a canvas and on a page note alike (#1737)', () => {
+describe('how far an eraser reaches, on a canvas and on a notebook alike (#1737)', () => {
   const eraser = { whole: false, size: 24, stroke: 3 }
   test('is the area width for the area eraser, finger or pen', () => {
     expect(rubReach(eraser, false, false)).toBe(24)

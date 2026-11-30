@@ -26,7 +26,7 @@ beforeEach(() => {
   workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
   workspace.activeSpaceId = 's'
 })
-test('a web note on the phone opens in the browser, not in Orden', async () => {
+test('a web page on the phone opens in the browser, not in Orden', async () => {
   await workspace.openWeb(SITE)
   expect(handed).toEqual(['https://example.com/site'])
   expect(workspace.tabs).toEqual([])

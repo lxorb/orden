@@ -187,7 +187,7 @@ mod tests {
     fn an_attachment_never_pairs_with_a_page_note_or_its_paper() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        std::fs::write(here.join("Report.pages"), "{}").expect("a blank page note");
+        std::fs::write(here.join("Report.pages"), "{}").expect("a blank notebook");
         std::fs::write(here.join("Lecture.pages.pdf"), b"%PDF mine").expect("a PDF");
         assert_eq!(
             stored(here, "Report.pages.pdf", b"%PDF dropped", false),
@@ -208,9 +208,9 @@ mod tests {
     fn an_attachment_stepped_aside_is_still_the_one_copy() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        std::fs::write(here.join("Report.pages"), "{}").expect("a blank page note");
+        std::fs::write(here.join("Report.pages"), "{}").expect("a blank notebook");
         std::fs::write(here.join("X.pdf.highlights.json"), "[]").expect("leftovers");
-        std::fs::write(here.join("Lecture.pages"), "{}").expect("a page note");
+        std::fs::write(here.join("Lecture.pages"), "{}").expect("a notebook");
         std::fs::write(here.join("Lecture.pages.pdf"), b"%PDF paper").expect("its paper");
         for _ in 0..2 {
             assert_eq!(

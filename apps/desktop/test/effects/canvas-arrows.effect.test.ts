@@ -19,7 +19,7 @@ const SURFACES = [
     Store: CanvasStore,
   },
   {
-    surface: 'page note',
+    surface: 'notebook',
     kind: 'pages',
     name: 'Lecture.pages',
     blank: () => blankPages(),
