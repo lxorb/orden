@@ -552,10 +552,6 @@
     font-weight: var(--weight-strong);
   }
   .day span {
-    padding: 1px var(--space-2);
-    border: 1px solid var(--line);
-    border-radius: 99px;
-    background: var(--bg);
     font-variant-numeric: tabular-nums;
   }
   .day::before,
