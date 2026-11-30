@@ -1,7 +1,7 @@
 cask "orden" do
-  version "0.23.2"
-  sha256 arm:   "be86287c4e1fc404968d0f947daf831d6ebd5bda3e7bff991272eca96cd82a80",
-         intel: "a611d8415fe72c531af2e9fc66130c043d9d406d808f3cd27489aaab63f26891"
+  version "0.23.3"
+  sha256 arm:   "60c283882e07e35d1ae13d61b56498aafad49a31805222033ffd9c92de3f78e8",
+         intel: "3ba90c57e9f7126337d6296202d1cd35059c94e4824266a6aa00be9c3cb1fc19"
 
   on_arm do
     url "https://github.com/lxorb/orden/releases/download/v#{version}/Orden-#{version}-macos-arm64.dmg",

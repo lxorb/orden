@@ -1,7 +1,7 @@
 name: orden
 title: Orden
 base: core24
-version: '0.23.2'
+version: '0.23.3'
 summary: Markdown editor with live preview
 description: |
   Orden is a small markdown editor that formats what you
@@ -62,11 +62,11 @@ parts:
     plugin: dump
     source-type: deb
     source:
-      - on amd64: https://github.com/lxorb/orden/releases/download/v0.23.2/Orden-0.23.2-linux-x64.deb
-      - on arm64: https://github.com/lxorb/orden/releases/download/v0.23.2/Orden-0.23.2-linux-arm64.deb
-    #   on amd64: sha256/51e9da19f4f3d28fa2ce5c59bb5fe2d4cd53d2f36abce4cd55b3f34e03b9fd46
-    #   on arm64: sha256/55196b1625ab39679dd303834b8cfee47cb7034526fb7ddf1954838362dfdf3f
-    source-checksum: sha256/51e9da19f4f3d28fa2ce5c59bb5fe2d4cd53d2f36abce4cd55b3f34e03b9fd46
+      - on amd64: https://github.com/lxorb/orden/releases/download/v0.23.3/Orden-0.23.3-linux-x64.deb
+      - on arm64: https://github.com/lxorb/orden/releases/download/v0.23.3/Orden-0.23.3-linux-arm64.deb
+    #   on amd64: sha256/7b65239d256b587058fe8057452f2604d8d6e5b8bb9b52fa765db209856bf525
+    #   on arm64: sha256/33ea0cee939b64ee9a083124d472e38a4ef4e47613490604523854789af12359
+    source-checksum: sha256/7b65239d256b587058fe8057452f2604d8d6e5b8bb9b52fa765db209856bf525
     override-build: |
       craftctl default
 
