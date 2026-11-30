@@ -1,4 +1,5 @@
 import { agentVerbNames, type AgentHeard, providePort, runAgentVerb, type WebLent, webPages } from '@orden/contracts'
+import { bodyFor } from '@orden/markdown/note-name'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { answerThreadSpaces, callerOf, type Caller, READER } from '../src/lib/automation/src/api'
 import { AGENT_WINDOW_VERBS } from '../src/lib/agent-protocol/src/api'
@@ -1437,8 +1438,10 @@ describe('a page into a note', () => {
         untrusted: 'https://docs.example/a',
       })
       const clip = await (await webNotes()).clipNote(PAGE, new Date())
-      expect(files.get('/s/Work/A page.md')).toBe(clip)
-      expect(clip).toContain('source: https://docs.example/a')
+      expect(files.get('/s/Work/A page.md')).toBe(bodyFor('A page', clip))
+      expect(clip).toContain('# A page\n')
+      expect(files.get('/s/Work/A page.md')).toContain('source: https://docs.example/a')
+      expect(files.get('/s/Work/A page.md')).not.toContain('# A page')
       expect(capture()).toMatchObject({ agent: 'claude-code', tab: 'w1', shape: 'clip' })
     } finally {
       vi.useRealTimers()
@@ -1534,7 +1537,7 @@ describe('a page into a note', () => {
     ).toMatchObject({ code: 'not_granted' })
     expect(capture()).toBeUndefined()
   })
-  test('a reader tab whose web note is kept from agents is neither captured nor named by address', async () => {
+  test('a reader tab whose web page is kept from agents is neither captured nor named by address', async () => {
     const { protection } = await import('../src/lib/protect/src/protection.svelte')
     const { readerTabs } = await import('../src/lib/agent-host/src/tabs')
     protection.set('/s/Work', '/s/Work/Docs.url', 'password')
