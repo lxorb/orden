@@ -9,6 +9,9 @@ const MOST_ALIASES = 10
 const MOST_TAGS = 40
 const MOST_LINKS = 200
 const LONGEST_SUMMARY = 300
+const LONGEST_ICON = 2048
+const LONGEST_TINT = 64
+const ONE_HEADING = /^ {0,3}#{1,6}[ \t]/
 export interface NoteFront {
   publish?: boolean
   permalink?: string
@@ -22,6 +25,9 @@ export interface NoteFront {
   order?: number
   tags?: string[]
   links?: string[]
+  icon?: string
+  tint?: string
+  only?: string
 }
 function flag(value: string | null): boolean | undefined {
   if (value === null) return undefined
@@ -117,6 +123,16 @@ export function frontOf(written: string): NoteFront | null {
   if (links.length) front.links = links
   const summary = firstWords(source)
   if (summary) front.summary = summary
+  const icon = frontMatterValue(written, 'icon')?.trim()
+  if (icon && icon.length <= LONGEST_ICON) front.icon = icon
+  const tint = frontMatterValue(written, 'icon-color')?.trim()
+  if (tint && tint.length <= LONGEST_TINT) front.tint = tint
+  const lines = stripFrontMatter(written)
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '')
+  const [first] = lines
+  if (first === undefined) front.only = ''
+  else if (lines.length === 1 && ONE_HEADING.test(first)) front.only = first.slice(0, LONGEST_TEXT)
   return Object.keys(front).length ? front : null
 }
 export function readFront(raw: string | null): NoteFront {
@@ -154,6 +170,9 @@ export function readFront(raw: string | null): NoteFront {
       .slice(0, key === 'tags' ? MOST_TAGS : MOST_LINKS)
     if (kept.length) front[key] = kept
   }
+  if (typeof held.icon === 'string' && held.icon.length <= LONGEST_ICON) front.icon = held.icon
+  if (typeof held.tint === 'string' && held.tint.length <= LONGEST_TINT) front.tint = held.tint
+  if (typeof held.only === 'string') front.only = held.only.slice(0, LONGEST_TEXT)
   return front
 }
 function titleIn(path: string, front: NoteFront): string {
@@ -170,7 +189,7 @@ function titleIn(path: string, front: NoteFront): string {
 export function titleFrom(path: string, source: string): string {
   return titleIn(path, frontOf(source) ?? {})
 }
-export const FRONT_REV = 3
+export const FRONT_REV = 4
 export function writeFront(source: string): string {
   return JSON.stringify(frontOf(source) ?? {})
 }

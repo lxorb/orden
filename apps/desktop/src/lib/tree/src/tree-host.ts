@@ -1,5 +1,10 @@
 import type { Entry, OpenHow } from '@orden/contracts'
 
+export interface TreeLook {
+  icon?: string
+  tint?: string
+  bare?: boolean
+}
 export interface TreeHost {
   readonly own: boolean
   readonly root: string | undefined
@@ -12,6 +17,7 @@ export interface TreeHost {
   listAt(root: string): number | null
   setListAt(root: string, top: number): void
   showMenu(event: MouseEvent, entry: Entry, title: string): void
+  look?(path: string): TreeLook | null
   isSelected(path: string): boolean
   select(path: string): void
   toggleSelect(path: string): void

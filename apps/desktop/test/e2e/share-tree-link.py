@@ -18,7 +18,9 @@ SPACE = "Travel"
 FILES = {
     "Trip/Trip.md": "# Trip\n\nWhere we go and when.\n",
     "Trip/Day one.md": "# Day one\n\nThe train at nine.\n",
-    "Trip/Day two.md": "# Day two\n\nUp the hill.\n",
+    "Trip/Day two.md": "---\nicon: \U0001F680\nicon-color: red\n---\n# Day two\n\nUp the hill.\n",
+    "Trip/Map/Map.md": "",
+    "Trip/Map/North.md": "# North\n\nThe hill.\n",
     "Lone.md": "# Lone\n\nA note on its own.\n",
     "Empty/Empty.md": "",
     "Empty/Inside.md": "# Inside\n\nWords inside.\n",
@@ -29,7 +31,7 @@ LOOKS = """(rows) => rows.map((row) => {
   const label = row.querySelector('.orden-row-label').getBoundingClientRect()
   const twist = row.querySelector('.twist')
   return {
-    name: row.textContent.trim(),
+    name: row.querySelector('.orden-row-label').textContent.trim(),
     level: row.style.getPropertyValue('--level'),
     indent: getComputedStyle(row).paddingInlineStart,
     twist: twist ? (twist.getBoundingClientRect().left > label.left ? 'right' : 'left') : 'none',
@@ -94,7 +96,9 @@ def sidebar(page: Page, label: str, names: list[str], buttons: tuple[str, ...] =
     except SystemExit:
         failed(f"[{label}] the sidebar does not list {names}")
         return
-    listed = page.evaluate(f"() => [...document.querySelectorAll({json.dumps(ROWS)})].map((one) => one.textContent.trim())")
+    listed = page.evaluate(
+        f"() => [...document.querySelectorAll({json.dumps(ROWS)})].map((one) => one.querySelector('.orden-row-label').textContent.trim())"
+    )
     if listed != names:
         failed(f"[{label}] the sidebar lists {listed}, not {names}")
     chrome = page.evaluate(
@@ -121,7 +125,7 @@ def same_rows(owner: Page, root: str, other: Page, label: str) -> None:
         show.first.click()
     owner.wait_for_timeout(600)
     try:
-        wait_for(owner, f"() => document.querySelectorAll({json.dumps(selector)}).length === 3", "[owner] Trip open in the sidebar")
+        wait_for(owner, f"() => document.querySelectorAll({json.dumps(selector)}).length === 4", "[owner] Trip open in the sidebar")
     except SystemExit as gave_up:
         failed(str(gave_up))
         return
@@ -173,7 +177,7 @@ def main() -> int:
         say(f"the owner holds {json.dumps(ids)}")
         trip, day_two = ids["Trip/Trip.md"], ids["Trip/Day two.md"]
         link = link_to(worker, token, space["id"], trip)
-        names = ["Trip", "Day one", "Day two"]
+        names = ["Trip", "Map", "Day one", "Day two"]
 
         guest = device(browser, "guest", ORIGIN + link)
         showing(guest, "guest", trip)

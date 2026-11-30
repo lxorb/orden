@@ -1,6 +1,6 @@
 import type { Entry } from '@orden/contracts'
 import type { SharedItem, SharedTree, SharedTreeNote } from '../../accounts/src/api'
-import { folderNote, nestedIn, orderedTree } from '../../tree/src/api'
+import { folderNote, nestedIn, orderedTree, type TreeLook } from '../../tree/src/api'
 
 const LISTED = /\.(md|markdown|mdown|mkd|canvas|pages|base|url|webloc|term|pdf)$/i
 interface Made {
@@ -19,6 +19,7 @@ export interface SharedEntries {
   notes: ReadonlyMap<string, SharedTreeNote>
   paths: ReadonlyMap<string, string>
   folders: ReadonlyMap<string, Entry>
+  looks: ReadonlyMap<string, TreeLook>
 }
 function listed(path: string, paths: ReadonlySet<string>): boolean {
   if (path.split('/').some((part) => part.startsWith('.')) || !LISTED.test(path)) return false
@@ -69,13 +70,18 @@ export function sharedEntries(item: SharedItem, tree: SharedTree): SharedEntries
   const paths = new Map<string, string>()
   const byPath = new Map(inside.map((one) => [`${holder.path}/${one.path.slice(base.length)}`, one]))
   const dirs = new Map<string, Entry>()
+  const looks = new Map<string, TreeLook>()
+  const said = tree.folders ?? {}
   const walk = (entry: Entry) => {
     if (entry.is_dir) dirs.set(entry.path, entry)
     const note = byPath.get(entry.path)
     if (note) {
       notes.set(entry.path, note)
       paths.set(note.id, entry.path)
+      looks.set(entry.path, note)
     }
+    const look = entry.is_dir ? said[entry.path.slice(holder.path.length + 1)] : undefined
+    if (look) looks.set(entry.path, look)
     entry.children.forEach(walk)
   }
   walk(ordered)
@@ -87,6 +93,7 @@ export function sharedEntries(item: SharedItem, tree: SharedTree): SharedEntries
     notes,
     paths,
     folders: dirs,
+    looks,
   }
 }
 export function noteAt(entries: SharedEntries, path: string): SharedTreeNote | null {

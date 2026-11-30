@@ -95,6 +95,23 @@ describe('the shared tree a recipient sees, as entries for the sidebar tree (lxo
       ['Lose.pages.pdf', false],
     ])
   })
+  test('carries the looks the owner sees, a folder without a folder note by its own', () => {
+    const looked: SharedTree = {
+      ...tree,
+      notes: tree.notes.map((one) =>
+        one.path === 'Lose/_index.md' ? { ...one, icon: 'star', tint: 'red', bare: true } : one,
+      ),
+      folders: { Leer2: { icon: 'leaf' }, Grundlagen7: { icon: 'book', tint: 'green' } },
+    }
+    const entries = sharedEntries(item, looked)
+    expect(entries.looks.get('shared:Analysis II.md/Analysis II/Lose/_index.md')).toMatchObject({
+      icon: 'star',
+      tint: 'red',
+      bare: true,
+    })
+    expect(entries.looks.get('shared:Analysis II.md/Analysis II/Grundlagen7')).toEqual({ icon: 'book', tint: 'green' })
+    expect([...entries.looks.keys()].some((one) => one.endsWith('/Leer2'))).toBe(false)
+  })
   test('is one row and no folder for a note shared on its own', () => {
     const lone = { root: { id: 'Lone.md', path: 'Lone.md' }, notes: [note('Lone.md')] }
     const entries = sharedEntries({ ...item, id: 'Lone.md', path: 'Lone.md' }, lone)

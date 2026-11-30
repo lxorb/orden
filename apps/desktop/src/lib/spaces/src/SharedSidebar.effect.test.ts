@@ -37,7 +37,8 @@ const folder = {
 const notes = [
   { id: 'trip', path: 'Trip/Trip.md', title: 'Trip', kind: 'note', updatedAt: 1 },
   { id: 'day-1', path: 'Trip/Day one.md', title: 'Day one', kind: 'note', updatedAt: 1 },
-  { id: 'map', path: 'Trip/Map/Map.md', title: 'Map', kind: 'note', updatedAt: 1 },
+  { id: 'day-2', path: 'Trip/Day two.md', title: 'Day two', kind: 'note', updatedAt: 1, icon: '🚀', tint: 'red' },
+  { id: 'map', path: 'Trip/Map/Map.md', title: 'Map', kind: 'note', updatedAt: 1, bare: true },
   { id: 'north', path: 'Trip/Map/North.md', title: 'North', kind: 'note', updatedAt: 1 },
   { id: 'sketch', path: 'Trip/Map/Sketch.pages', title: 'Sketch', kind: 'pages', updatedAt: 1 },
   { id: 'sketch-paper', path: 'Trip/Map/Sketch.pages.pdf', title: 'Sketch.pages', kind: 'file', updatedAt: 1 },
@@ -75,27 +76,34 @@ async function draw() {
   await settle()
 }
 const rows = () => [...target.querySelectorAll<HTMLButtonElement>('[role=tree] .row')]
-const labels = () => rows().map((one) => one.textContent.trim())
+const labels = () => rows().map((one) => one.querySelector('.orden-row-label')?.textContent.trim())
 const levels = () => rows().map((one) => one.style.getPropertyValue('--level'))
 const on = () => target.querySelector('[role=tree] .is-on')?.textContent.trim()
 const twist = (name: string) => row(name)?.querySelector<HTMLElement>('.twist')
-const row = (name: string) => rows().find((one) => one.textContent.trim() === name)
+const row = (name: string) => rows().find((one) => one.querySelector('.orden-row-label')?.textContent.trim() === name)
 const opened = () => target.querySelector('.shared-sidebar')?.classList.contains('open')
 const toggle = () => target.querySelector<HTMLButtonElement>('[data-side-toggle]')
 
 describe('the sidebar beside a shared folder note (lxorb/orden-issues#1892)', () => {
   test('is the sidebar tree itself: the folder note heads its folder, nested, and nothing else', async () => {
     await draw()
-    expect(labels()).toEqual(['Trip', 'Map', 'Day one'])
-    expect(levels()).toEqual(['0', '1', '1'])
+    expect(labels()).toEqual(['Trip', 'Map', 'Day one', 'Day two'])
+    expect(levels()).toEqual(['0', '1', '1', '1'])
     expect(row('Map')?.getAttribute('aria-expanded')).toBe('false')
     expect(row('Map')?.lastElementChild).toBe(twist('Map'))
     twist('Map')?.click()
-    await vi.waitFor(() => expect(labels()).toEqual(['Trip', 'Map', 'North', 'Sketch', 'Day one']))
-    expect(levels()).toEqual(['0', '1', '2', '2', '1'])
+    await vi.waitFor(() => expect(labels()).toEqual(['Trip', 'Map', 'North', 'Sketch', 'Day one', 'Day two']))
+    expect(levels()).toEqual(['0', '1', '2', '2', '1', '1'])
     expect(on()).toBe('Trip')
     expect(target.querySelector('[role=tablist], [data-region=space], [data-spaces-open]')).toBeNull()
     expect([...target.querySelectorAll('button')].filter((one) => !one.matches('[role=tree] .row'))).toEqual([toggle()])
+  })
+  test('wears the icons the owner sees: a chosen icon, and a folder for a folder note with no words', async () => {
+    await draw()
+    const mark = (name: string) => row(name)?.querySelector('.mark')?.innerHTML
+    expect(mark('Day two')).not.toBe(mark('Day one'))
+    expect(mark('Map')).not.toBe(mark('Trip'))
+    expect(mark('Map')).not.toBe(mark('Day one'))
   })
   test('lets nothing be dragged, renamed or dropped on', async () => {
     await draw()

@@ -2,7 +2,7 @@ import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
 import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
 import type { Entry } from '@orden/contracts'
 import type { SharedItem } from '../../accounts/src/api'
-import type { TreeHost } from '../../tree/src/api'
+import type { TreeHost, TreeLook } from '../../tree/src/api'
 import { sharedWithYou } from '../../sharing/src/api'
 import { menu, type MenuEntry } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -66,6 +66,9 @@ export class SharedHost implements TreeHost {
       items.push({ label: 'New note', icon: FilePlus, run: () => void sharedWithYou.makeNote(item) })
     }
     if (items.length) menu.show(event, items, { title })
+  }
+  look(path: string): TreeLook | null {
+    return this.entries()?.looks.get(path) ?? null
   }
   isSelected(): boolean {
     return false

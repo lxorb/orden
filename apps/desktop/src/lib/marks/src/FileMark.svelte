@@ -11,13 +11,15 @@
     mark,
     path,
     url,
+    worn: given,
   }: {
     mark: FileMark
     path?: string | undefined
     url?: string | undefined
+    worn?: { icon?: string; tint?: string } | null | undefined
   } = $props()
-  const chosen = $derived(path === undefined ? null : readIcon(chosenIcon(path)))
-  const tint = $derived(path === undefined ? null : chosenTint(path))
+  const chosen = $derived(path === undefined ? readIcon(given?.icon ?? null) : readIcon(chosenIcon(path)))
+  const tint = $derived(path === undefined ? (given?.tint ?? null) : chosenTint(path))
   const term = $derived(
     path !== undefined && isTermTarget(path)
       ? (workspace.tabs.find((one) => one.path !== null && samePath(one.path, path)) ?? {

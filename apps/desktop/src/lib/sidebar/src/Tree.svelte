@@ -353,10 +353,12 @@
     return workspace.naming?.appending ? `${name} ` : name
   }
   function markOf(entry: Entry, own: Entry | null): Mark {
-    if (own) return fileMark(own.name)
-    if (!host.own && entry.paper) return 'pdf'
-    if (!host.own && entry.is_dir) return entry.children.length ? 'folder' : 'file'
-    return entry.is_dir ? 'file' : fileMark(entry.name)
+    const mark = own ? fileMark(own.name) : entry.is_dir ? 'file' : fileMark(entry.name)
+    if (host.own) return mark
+    if (entry.paper) return 'pdf'
+    if (entry.is_dir && !own) return entry.children.length ? 'folder' : 'file'
+    if (mark !== 'note' || !host.look?.(markPath(entry, own))?.bare) return mark
+    return own && nestedIn(entry).length ? 'folder' : 'file'
   }
   function labelOf(entry: Entry): string {
     return rowName(entry.name, entry.is_dir)
@@ -864,7 +866,11 @@
       ondrop={(event) => drop(event, entry)}
       onpointerenter={() => entry.evicted && keptAway.ahead(entry.path)}
     >
-      <FileMark mark={markOf(entry, own)} path={host.own ? markPath(entry, own) : undefined} />
+      <FileMark
+        mark={markOf(entry, own)}
+        path={host.own ? markPath(entry, own) : undefined}
+        worn={host.own ? undefined : host.look?.(markPath(entry, own))}
+      />
       {@render label(name)}
       {#if entry.evicted}
         {#await import('./CloudMark.svelte') then mark}<mark.default path={entry.path} />{/await}

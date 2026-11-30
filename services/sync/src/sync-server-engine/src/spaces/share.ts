@@ -42,6 +42,7 @@ import { avatarIn } from '../people/avatar'
 import { isChatPointer } from '../rooms/kind'
 import { roomsRevoked } from '../rooms'
 import { readArranged } from './arranged'
+import { looksOf } from './tree-looks'
 import { placeText } from './seen'
 import {
   atLeast,
@@ -828,6 +829,15 @@ sharedWithMe.get('/', async (context) => {
   return context.json({ shared: results.map(presentShared) })
 })
 const MOST_IN_A_TREE = 2000
+interface TreeNote {
+  id: string
+  path: string
+  updated_at: number
+  kind: string | null
+  meta: string | null
+  front: string | null
+  front_rev: number | null
+}
 function treeRow(path: string, kind: string, paths: ReadonlySet<string>): boolean {
   if (path.split('/').some((part) => part.startsWith('.')) || isChatTarget(path)) return false
   if (kind !== 'file') return true
@@ -849,44 +859,64 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
   const root = found.note
   const { results } = await context.env.DB.prepare(
-    `select t.id, t.path, t.updated_at, t.kind from notes r
+    `select t.id, t.path, t.updated_at, t.kind, t.meta, t.front, t.front_rev from notes r
        join notes t on t.space_id = r.space_id and t.deleted = 0 and ${inFolderOf('r', 't')}
       where r.id = ?2 and r.space_id = ?1 and t.id <> ?2
         and (t.kind = 'file' or ${under('?1', '?2', 't.id')}) and not ${keptFrom('t', '?3')}
       order by t.path limit ?4`,
   )
     .bind(root.space_id, root.id, whoIs(who), MOST_IN_A_TREE)
-    .all<{ id: string; path: string; updated_at: number; kind: string | null }>()
+    .all<TreeNote>()
   const shut = await programShut(context.env, who)
   const folder = root.path.slice(0, root.path.lastIndexOf('/') + 1)
-  const space = await context.env.DB.prepare('select arranged from spaces where id = ?')
+  const space = await context.env.DB.prepare('select arranged, icons, tints from spaces where id = ?')
     .bind(root.space_id)
-    .first<{ arranged: string | null }>()
+    .first<{ arranged: string | null; icons: string | null; tints: string | null }>()
+  const own = await context.env.DB.prepare('select meta, front, front_rev from notes where id = ?')
+    .bind(root.id)
+    .first<Pick<TreeNote, 'meta' | 'front' | 'front_rev'>>()
   const inside = (path: string) => path.slice(folder.length)
-  const listed = [
-    { id: root.id, path: root.path, updated_at: root.updated_at, kind: root.kind ?? null },
+  const listed: TreeNote[] = [
+    {
+      id: root.id,
+      path: root.path,
+      updated_at: root.updated_at,
+      kind: root.kind ?? null,
+      meta: own?.meta ?? null,
+      front: own?.front ?? null,
+      front_rev: own?.front_rev ?? null,
+    },
     ...results.slice(0, MOST_IN_A_TREE - 1),
   ]
   listed.sort((one, other) => (one.path < other.path ? -1 : one.path > other.path ? 1 : 0))
   const paths = new Set(listed.map((one) => inside(one.path)))
+  const shown = listed.filter(
+    (one) =>
+      one.path.startsWith(folder) &&
+      !shut?.(root.space_id, one.path) &&
+      (one.id === root.id || treeRow(inside(one.path), one.kind ?? '', paths)),
+  )
+  const looks = await looksOf(context.env, root.space_id, shown, space?.icons ?? null, space?.tints ?? null)
+  const file = inside(root.path)
+  const heads =
+    !!folder && (/^_?index\.md$/i.test(file) || file.replace(/\.md$/i, '') === folder.slice(0, -1).split('/').pop())
+  const folders = Object.fromEntries(
+    [...looks.folders].flatMap(([key, look]) =>
+      !heads ? [] : `${key}/` === folder ? [['', look]] : key.startsWith(folder) ? [[inside(key), look]] : [],
+    ),
+  )
   return context.json({
     root: { id: root.id, path: inside(root.path) },
     arranged: arrangedWithin(space?.arranged ?? '{}', folder),
-    notes: listed.flatMap((one) =>
-      !one.path.startsWith(folder) ||
-      shut?.(root.space_id, one.path) ||
-      (one.id !== root.id && !treeRow(inside(one.path), one.kind ?? '', paths))
-        ? []
-        : [
-            {
-              id: one.id,
-              path: inside(one.path),
-              title: itemName(one.path),
-              kind: one.kind === 'file' ? 'file' : kindOfName(one.path),
-              updatedAt: one.updated_at,
-            },
-          ],
-    ),
+    ...(Object.keys(folders).length ? { folders } : {}),
+    notes: shown.map((one) => ({
+      id: one.id,
+      path: inside(one.path),
+      title: itemName(one.path),
+      kind: one.kind === 'file' ? 'file' : kindOfName(one.path),
+      updatedAt: one.updated_at,
+      ...looks.notes.get(one.id),
+    })),
   })
 })
 sharedWithMe.delete('/:noteId', async (context) => {
