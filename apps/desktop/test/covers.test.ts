@@ -38,6 +38,8 @@ const NEVER_OVER_A_PAGE: Record<string, string> = {
     'the tab overview, which holds every page still as its picture while it is up (`holdStill` in web-tab/src/pages.svelte.ts)',
   'lib/overview/src/Overview.svelte .rider':
     'the tab overview, which holds every page still as its picture while it is up (`holdStill` in web-tab/src/pages.svelte.ts)',
+  'lib/overview/src/Overview.svelte .blank':
+    'the tab overview, which holds every page still as its picture while it is up (`holdStill` in web-tab/src/pages.svelte.ts)',
   'lib/overview/src/Overview.svelte .window.is-front': 'the same, stacked over its neighbours: see .window',
   'lib/overview/src/Overview.svelte .window.is-held': 'the same, stacked over its neighbours: see .window',
   'lib/overview/src/Overview.svelte .closer.is-front': 'the same, stacked over its neighbours: see .closer',
