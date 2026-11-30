@@ -6,8 +6,7 @@ import { fileShown } from './render'
 
 export const isPaper = (node: CanvasNode): boolean =>
   (node.type === 'page' && !!node.file) || (node.type === 'file' && fileShown(node.file) === 'pdf')
-export const isGroundless = (node: CanvasNode): boolean =>
-  (node.type === 'text' && !!node.bare) || node.type === 'shape'
+const isGroundless = (node: CanvasNode): boolean => (node.type === 'text' && !!node.bare) || node.type === 'shape'
 export function onPaper(node: CanvasNode, papers: readonly CanvasNode[]): boolean {
   if (!isGroundless(node)) return false
   const x = node.x + node.width / 2

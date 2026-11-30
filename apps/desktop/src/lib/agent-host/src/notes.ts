@@ -90,7 +90,7 @@ function spaceOfTab(tab: Tab): string {
 export function at({ place, relative, tab }: { place: Place; relative: string; tab?: string }) {
   return { path: relative, space: place.space.id, ...(tab === undefined ? {} : { tab }) }
 }
-export function notePathOf(named: { place: Place; relative: string; tab?: string }): string | null {
+function notePathOf(named: { place: Place; relative: string; tab?: string }): string | null {
   return named.tab === undefined || named.relative ? onDisk(named.place, named.relative) : null
 }
 async function picturesFor(named: ReturnType<typeof noteOf>, texts: string[]): Promise<Carried> {

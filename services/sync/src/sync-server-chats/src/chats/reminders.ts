@@ -10,8 +10,8 @@ interface App {
 }
 export const MOST_REMINDERS = 200
 export const KEPT_AFTER = 7 * 24 * 60 * 60 * 1000
-export const TRY_AGAIN_AFTER = 300_000
-export const MOST_TRIES = 4
+const TRY_AGAIN_AFTER = 300_000
+const MOST_TRIES = 4
 const FURTHEST = 400 * 24 * 60 * 60 * 1000
 const AT_ONCE = 200
 const ID = /^[0-9A-Za-z_-]{8,64}$/

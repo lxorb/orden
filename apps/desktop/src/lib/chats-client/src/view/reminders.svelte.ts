@@ -22,7 +22,7 @@ export interface Ringing {
   leads: () => boolean
 }
 const LONGEST_WAIT = 2 ** 31 - 1
-export function reminderOf(value: unknown): Reminder | null {
+function reminderOf(value: unknown): Reminder | null {
   if (!isRecord(value)) return null
   const { id, chat, message, author, seq, line, at, sentAt } = value
   if (!isString(id) || !isString(chat) || !isString(message) || !isWho(author)) return null

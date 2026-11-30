@@ -57,7 +57,7 @@ function walked(source: string, texts?: Written[]): Inline[] {
 export function parseInline(source: string): Inline[] {
   return walked(source)
 }
-export function sourceOffset(source: string, shown: number): number {
+function sourceOffset(source: string, shown: number): number {
   const texts: Written[] = []
   walked(source, texts)
   const drawn = texts.reduce((sum, one) => sum + one.text.length, 0)

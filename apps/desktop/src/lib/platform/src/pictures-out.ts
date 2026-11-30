@@ -9,7 +9,7 @@ const OWN = [...HOSTS.map((host) => `(?:https?:)?//${escaped(host)}`), escaped(B
 const ADDRESS = new RegExp(`(?:${OWN})/i/([0-9a-fA-F]{64})((?:\\.[0-9a-zA-Z]+)?)(?![0-9a-zA-Z])`, 'g')
 const COPY = /(?<![\w./-])(?:\.\/)?assets\/([0-9a-f]{64})((?:\.[0-9a-z]+)?)(?![0-9a-z./])/gi
 const HOLDS_PICTURES = /\.(md|markdown|mdown|mkd|canvas)$/i
-export const holdsPictures = (path: string): boolean => HOLDS_PICTURES.test(path)
+const holdsPictures = (path: string): boolean => HOLDS_PICTURES.test(path)
 export const writtenOut = (text: string): string =>
   text.replace(ADDRESS, (_whole, hash: string, ending: string) => `assets/${hash.toLowerCase()}${ending}`)
 export const readIn = (text: string): string =>

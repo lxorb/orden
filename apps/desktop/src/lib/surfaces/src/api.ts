@@ -60,9 +60,6 @@ export const agentRows = held(
   from('agent-rows') as Loaded<Component<{ open: string | null; onopen: (agent: string) => void }>>,
 )
 export const agentSession = held(from('agent-session') as Loaded<Component<{ agent: string }>>)
-export const sparkMark = held(
-  from('spark') as Loaded<Component<{ colour: string; turning?: boolean; paused?: boolean }>>,
-)
 export const searchPanel = held(
   from('search-panel') as Loaded<Component<{ ongoto?: ((line: number) => void) | undefined }>>,
 )

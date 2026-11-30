@@ -2,7 +2,7 @@ import RotateCcw from 'lucide/dist/esm/icons/rotate-ccw.mjs'
 import { menu, type MenuItem } from '../../ui-kit/src/api'
 import type { Default } from './defaults'
 
-export function resetRow(one: Default): MenuItem {
+function resetRow(one: Default): MenuItem {
   return {
     label: `Reset to default (${one.said})`,
     icon: RotateCcw,

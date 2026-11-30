@@ -6,10 +6,10 @@ import { host } from './host'
 import { nameOf } from './people'
 import { store } from './source.svelte'
 
-export function forwardTargets(list: readonly ChatEntry[]): ChatEntry[] {
+function forwardTargets(list: readonly ChatEntry[]): ChatEntry[] {
   return list.filter((one) => one.path !== null && may(one.role, 'post', one.meta.posting))
 }
-export function forwarded(message: Message, author: string, from: string): string {
+function forwarded(message: Message, author: string, from: string): string {
   const words = message.body.trim() || message.files.map((one) => one.name).join('\n')
   const quoted = words
     .split('\n')

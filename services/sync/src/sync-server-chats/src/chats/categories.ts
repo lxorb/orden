@@ -13,7 +13,7 @@ export interface CategoryRow {
   name: string
   place: number
 }
-export const NO_SUCH_CATEGORY = 'no such category'
+const NO_SUCH_CATEGORY = 'no such category'
 export const CHATS_OFF = 'chats are off in this space'
 const TOO_MANY = `a space holds at most ${MOST_CATEGORIES} categories`
 const HELD = `with me as (select ?1 as user_id, ?2 as email, ?3 as guest_id),

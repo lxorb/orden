@@ -277,14 +277,14 @@ const shownFrames = (): Frames | null =>
         now: () => performance.now(),
       }
     : null
-export interface Glided<At> {
+interface Glided<At> {
   scale(): number
   zoom(at: At, by: number): void
   limit?(scale: number): number
   still?(): boolean
   frames?(): Frames | null
 }
-export interface ZoomGlide<At> {
+interface ZoomGlide<At> {
   toward(at: At, by: number, ease?: number): void
   goal(): number
   finish(): void

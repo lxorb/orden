@@ -5,8 +5,6 @@ export {
   CLOSEST,
   framing,
   framingBox,
-  type Frames,
-  type Glided,
   glidedScale,
   graphPoint,
   heldGestures,
@@ -29,6 +27,5 @@ export {
   zoomed,
   ZOOM_EASE,
   ZOOM_FOLLOW,
-  type ZoomGlide,
   zoomGlide,
 } from './camera'

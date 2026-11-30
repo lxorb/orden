@@ -57,7 +57,7 @@ function wrong(value: unknown): string | null {
   }
   return null
 }
-export function readBookmarks(raw: string): Bookmark[] {
+function readBookmarks(raw: string): Bookmark[] {
   const held = listIn(raw)
   if (!held) return []
   return held.filter((one): one is Bookmark => wrong([one]) === null).slice(0, MOST)
@@ -75,7 +75,7 @@ function kept(sent: Bookmark[]): Bookmark[] {
     }
   })
 }
-export function holderOf(who: Whoever): string {
+function holderOf(who: Whoever): string {
   return who.kind === 'user' ? `user:${who.user.id}` : `guest:${who.guest.id}`
 }
 export async function ownBookmarks(env: Env, who: Whoever, spaceIds: readonly string[]) {

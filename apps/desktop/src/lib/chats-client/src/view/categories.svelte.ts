@@ -50,7 +50,7 @@ export function placeBefore(categories: readonly ChatCategory[], moving: string,
   if (after === undefined) return (prior ?? 0) + 1
   return prior === undefined ? after - 1 : (prior + after) / 2
 }
-export function makeCategoryHere(): void {
+function makeCategoryHere(): void {
   chatsView.naming = null
   chatsView.renaming = null
   chatsView.renamingCategory = null
