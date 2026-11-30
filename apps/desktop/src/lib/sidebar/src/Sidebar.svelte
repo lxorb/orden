@@ -702,6 +702,7 @@
                 data-space-rest
                 class:dropping={rootDrop}
                 oncontextmenu={showSpaceMenu}
+                use:longPress={showSpaceMenu}
                 onclick={() => workspace.cancelNaming()}
                 use:dropOver={overRoot}
                 ondragleave={() => dropTarget.clear()}
@@ -1068,6 +1069,7 @@
   .rest {
     flex: 1;
     min-height: var(--space-6);
+    margin-bottom: calc(-1 * var(--space-4));
   }
   .rest.dropping {
     box-shadow: inset 0 0 0 1px var(--accent);

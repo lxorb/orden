@@ -110,6 +110,13 @@
     }
     return [...rows.slice(0, 1), moving, ...rows.slice(1)]
   }
+  function emptyMenu(event: MouseEvent) {
+    if (showing !== 'chats' || (event.target as Element | null)?.closest('button, input, a, .head, label')) return
+    const rows = listMenu(writes)
+    if (!rows.length) return
+    event.preventDefault()
+    menu.show(event, rows)
+  }
   function rowMenu(event: MouseEvent, chat: ChatEntry) {
     event.preventDefault()
     menu.show(event, rowRows(chat))
@@ -266,7 +273,8 @@
   />
 {/snippet}
 
-<div class="chats">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="chats" oncontextmenu={emptyMenu} use:longPress={emptyMenu}>
   <label class="orden-field find">
     <Glyph name="hash" />
     <input bind:value={chatsView.query} type="search" aria-label="Search" placeholder="Search" />
@@ -343,17 +351,7 @@
         >{/if}
     </button>
 
-    <div
-      class="list"
-      role="list"
-      oncontextmenu={(event) => {
-        if ((event.target as Element).closest('.entry, .head, input')) return
-        const rows = listMenu(writes)
-        if (!rows.length) return
-        event.preventDefault()
-        menu.show(event, rows)
-      }}
-    >
+    <div class="list" role="list">
       {#each groups as group (group.category?.id ?? '')}
         {@const category = group.category}
         {@const folded = category !== null && folding.has(category.id)}
@@ -491,7 +489,12 @@
   .chats {
     --glyph-size: var(--icon-md);
     display: flex;
+    flex: 1;
     flex-direction: column;
+  }
+  :global([data-panel]) > .chats {
+    margin-bottom: calc(-1 * var(--space-4));
+    padding-bottom: var(--space-4);
   }
   .find {
     --glyph-size: 14px;
@@ -500,9 +503,7 @@
   }
   .list {
     display: flex;
-    flex: 1;
     flex-direction: column;
-    min-height: var(--space-7);
   }
   .group {
     display: flex;
