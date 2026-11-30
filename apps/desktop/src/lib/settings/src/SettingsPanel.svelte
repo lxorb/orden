@@ -57,8 +57,7 @@
   import { offers } from './ask-settings'
   import { GROUP_NAMES, ICONS, sectionGroups } from './sections'
   import { type Place, search } from './settings-search'
-  import { isDesktop, openExternal } from '../../platform/src/api'
-  import { theme } from '../../theme/src/api'
+  import { openExternal } from '../../platform/src/api'
   import ThemeStore from './ThemeStore.svelte'
   import { store } from '../../theme-looks/src/api'
   import { type Field, type PictureSide, preferences } from './preferences'
@@ -1154,13 +1153,6 @@
     <span class="name">Themes</span>
     <button class="orden-chip" onclick={() => store.show()}>Browse</button>
   </div>
-
-  {#if isDesktop}
-    <div class="orden-setting setting">
-      <span class="name">Reload themes and custom CSS</span>
-      <button class="orden-chip" onclick={() => theme.reload()}>Reload</button>
-    </div>
-  {/if}
 {/snippet}
 
 <style>

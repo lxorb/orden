@@ -20,14 +20,7 @@ export function places(): Place[] {
     { section: 'appearance', label: 'Themes', text: ['Browse', 'Install'] },
     { section: 'shortcuts', label: 'Vim keys', text: ['vim'] },
   ]
-  if (isDesktop) {
-    all.push({
-      section: 'appearance',
-      label: 'Reload themes and custom CSS',
-      text: ['Custom'],
-    })
-    all.push({ section: 'browser', label: 'Default browser', text: ['Make default'] })
-  }
+  if (isDesktop) all.push({ section: 'browser', label: 'Default browser', text: ['Make default'] })
   for (const part of settingsPartsIn()) {
     if (!part.shown()) continue
     for (const place of part.places?.() ?? []) {

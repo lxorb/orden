@@ -10,7 +10,8 @@ ORIGIN = DRIVE.origin
 SHOTS = DRIVE.shots
 APP = harness.APP
 REGISTRY = "https://orden.so/themes"
-WORN = ["github", "newsprint"]
+SHOOT = [("newsprint", None), ("graphite", "blue"), ("graphite", "orange")]
+GONE = {"github", "pixyll"}
 DESKTOP_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"
     " Chrome/140.0.0.0 Safari/537.36"
@@ -26,6 +27,25 @@ async () => {
   return ws.files.length
 }
 """
+WEAR = """
+async ([id, scheme, accent]) => {
+  const store = window.ordenApp.themeStore
+  await store.load(true)
+  const one = store.themes.find((theme) => theme.id === id)
+  if (one && !store.installed(id)) await store.install(one)
+  const theme = window.ordenApp.theme
+  theme.select(`file:${id}`)
+  theme.setScheme(scheme)
+  if (accent) theme.setAccent(accent)
+  await new Promise((done) => setTimeout(done, 300))
+  return {
+    id: theme.id,
+    scheme: document.documentElement.dataset.theme,
+    accent: getComputedStyle(document.body).getPropertyValue('--accent').trim(),
+    own: theme.accentIsTheme,
+  }
+}
+"""
 def fetch(url: str) -> str:
     ask = urllib.request.Request(url, headers={"user-agent": DESKTOP_AGENT})
     with urllib.request.urlopen(ask, timeout=30) as answer:
@@ -36,14 +56,18 @@ def main() -> int:
     except Exception as why:  # noqa: BLE001 - a scratch drive says what it could not reach
         say(f"the catalogue could not be read: {why}")
         return 1
-    themes = index.get("themes", index if isinstance(index, list) else [])
-    say(f"the catalogue holds {len(themes)}: {', '.join(one['id'] for one in themes)}")
-    sheets: dict[str, str] = {}
-    for one in WORN:
-        sheets[one] = fetch(f"{REGISTRY}/{one}/theme.css")
-        say(f"{one}: {len(sheets[one])} bytes of stylesheet")
+    themes = {one["id"]: one for one in index.get("themes", [])}
+    say(f"the catalogue holds {len(themes)}: {', '.join(themes)}")
+    if GONE & set(themes):
+        DRIVE.wrong(f"the catalogue still holds {', '.join(sorted(GONE & set(themes)))}")
+    for name in ("newsprint", "graphite"):
+        if set(themes.get(name, {}).get("variants", [])) != {"light", "dark"}:
+            DRIVE.wrong(f"{name} is not light and dark")
+    if any("--accent" in palette for palette in themes.get("graphite", {}).get("palettes", {}).values()):
+        DRIVE.wrong("graphite still sets an accent of its own")
+    seen: dict[tuple[str, str], set[str]] = {}
     with DRIVE.session() as browser:
-        for name, sheet in sheets.items():
+        for name, accent in SHOOT:
             for scheme in ("light", "dark"):
                 context = browser.new_context(
                     viewport={"width": 1280, "height": 820},
@@ -52,15 +76,24 @@ def main() -> int:
                     device_scale_factor=2,
                 )
                 page = context.new_page()
-                page.on("pageerror", lambda error: say(f"page error: {error}"))
+                page.on("pageerror", lambda error: DRIVE.wrong(f"page error: {error}"))
                 DRIVE.open(page)
-                page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
                 page.evaluate(SEED)
                 page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
-                page.add_style_tag(content=sheet)
-                page.wait_for_timeout(900)
-                page.screenshot(path=str(SHOTS / f"{name}-{scheme}.png"))
-                say(f"shot {name}-{scheme}.png")
+                worn = page.evaluate(WEAR, [name, scheme, accent])
+                say(f"{name} {scheme} {accent or 'own accent'}: {worn}")
+                if worn["id"] != f"file:{name}" or worn["scheme"] != scheme:
+                    DRIVE.wrong(f"{name} is not worn in its {scheme}")
+                if worn["own"] != (accent is None):
+                    DRIVE.wrong(f"{name} {'hides' if accent else 'offers'} the accent setting")
+                seen.setdefault((name, scheme), set()).add(worn["accent"])
+                page.wait_for_timeout(600)
+                label = f"{name}-{scheme}" + (f"-{accent}" if accent else "")
+                page.screenshot(path=str(SHOTS / f"{label}.png"))
+                say(f"shot {label}.png")
                 context.close()
+    for scheme in ("light", "dark"):
+        if len(seen.get(("graphite", scheme), set())) != 2:
+            DRIVE.wrong(f"graphite in its {scheme} does not follow the accent")
     return DRIVE.verdict()
 sys.exit(main())

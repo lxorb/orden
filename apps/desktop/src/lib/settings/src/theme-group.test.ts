@@ -31,11 +31,13 @@ describe('the Theme group in Appearance', () => {
     expect(theme?.title).toBe('Theme')
     expect(theme?.fields.slice(0, 2).map((one) => one.key)).toEqual(['appearance.style', 'appearance.mode'])
   })
-  test('holds Browse themes and Reload right below Mode', () => {
+  test('holds Browse themes right below Mode, and no Reload', () => {
     expect(PANEL).toMatch(
       /\{@render row\(field\)\}\s*\{#if field\.key === 'appearance\.mode'\}\{@render themeTools\(\)\}\{\/if\}/,
     )
-    expect(named(snippet('themeTools'))).toEqual(['Themes', 'Reload themes and custom CSS'])
+    expect(named(snippet('themeTools'))).toEqual(['Themes'])
+    expect(PANEL).not.toMatch(/Reload themes|theme\.reload\(\)/)
+    expect(places().map((one) => one.label)).not.toContain('Reload themes and custom CSS')
   })
   test('leaves no group of its own for themes, custom CSS or import', () => {
     const titles = appearancePane().groups.map((one) => one.title)
@@ -48,7 +50,7 @@ describe('the Theme group in Appearance', () => {
     const linked = places()
       .filter((one) => one.section === 'appearance')
       .map((one) => one.label)
-    expect(linked).toEqual(expect.arrayContaining(['Themes', 'Reload themes and custom CSS']))
+    expect(linked).toContain('Themes')
     for (const label of linked) expect(rows).toContain(label)
   })
   test('imports no theme from Chrome or Firefox, in the app or its crate', () => {

@@ -2,6 +2,7 @@ import { untrack } from 'svelte'
 import { FIRST_LOOK, SHARED, theme } from '../../../theme/src/api'
 import { LookSync } from './look-sync'
 import { OwedMark } from './owed-mark'
+import { unretired } from './store.svelte'
 
 const HOLDER = 'orden:look-holder'
 let started = false
@@ -32,7 +33,7 @@ export async function syncLook(): Promise<void> {
       css: '',
     }),
     look: () => theme.look(),
-    wear: (look) => theme.wearLook(look),
+    wear: (look) => theme.wearLook(unretired(look)),
     read: async (token) => (await api.settings(token)).settings,
     save: (token, look) =>
       api.saveSettings(token, { look }).catch((error: unknown) => {

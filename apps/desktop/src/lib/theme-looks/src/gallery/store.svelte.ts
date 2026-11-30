@@ -3,12 +3,18 @@ import { log, keepJson, stored, stringList, invoke } from '../../../platform/src
 import { isBuiltIn, theme, stamped } from '../../../theme/src/api'
 import { indexUrl, isNewer, readIndex, type StoreTheme, styleUrl } from './registry'
 import { review } from './validate'
+import type { Look } from '@orden/sync-core'
 
 type Order = 'newest' | 'name'
 const FRESH_FOR = 5 * 60 * 1000
 export const PAINT = 'orden:themes'
-export const GIVEN_THEMES = ['graphite', 'rose', 'warm-paper'] as const
+export const GIVEN_THEMES = ['graphite', 'mono', 'newsprint', 'rose', 'solar', 'warm-paper'] as const
+export const RETIRED_THEMES = ['github', 'pixyll'] as const
 const GIVEN_KEY = 'orden:themes-given'
+const isRetired = (id: string): boolean => RETIRED_THEMES.some((one) => one === id)
+export function unretired(look: Look): Look {
+  return isRetired(look.theme.replace(/^file:/, '')) ? { ...look, theme: 'default', css: '' } : look
+}
 function matches(one: StoreTheme, needle: string): boolean {
   return [one.name, one.author, one.description, ...one.tags].some((text) => text.toLowerCase().includes(needle))
 }
@@ -67,7 +73,7 @@ class Store {
       const body: unknown = await response.json()
       performance.clearMarks(`${PAINT}:index`)
       performance.mark(`${PAINT}:index`)
-      this.themes = readIndex(body).filter((one) => !isBuiltIn(one.id))
+      this.themes = readIndex(body).filter((one) => !isBuiltIn(one.id) && !isRetired(one.id))
       this.fetchedAt = Date.now()
     } catch (error) {
       this.error = message(error, 'could not reach the theme store')
@@ -107,6 +113,7 @@ class Store {
   }
   async keepUp() {
     await theme.reload()
+    await this.retire()
     await this.load()
     if (this.error) {
       log('warn', `themes: could not keep up: ${this.error}`)
@@ -132,6 +139,15 @@ class Store {
     }
     keepJson(GIVEN_KEY, given)
     if (wrote) await theme.reload()
+  }
+  private async retire() {
+    const gone = RETIRED_THEMES.filter((id) => this.installed(id))
+    for (const id of gone) {
+      await invoke('remove_theme', { id }).catch((error: unknown) =>
+        log('warn', `themes: could not retire ${id}: ${String(error)}`),
+      )
+    }
+    if (gone.length) await theme.reload()
   }
   use(id: string) {
     const file = theme.installed.get(id)

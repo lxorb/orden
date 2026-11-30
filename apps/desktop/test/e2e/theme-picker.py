@@ -9,7 +9,7 @@ failures = DRIVE.failures
 ORIGIN = DRIVE.origin
 SHOTS = DRIVE.shots
 APP = harness.APP
-INSTALL = ["github", "rose", "solar", "graphite", "newsprint", "mono"]
+INSTALL = ["mono", "rose", "solar", "graphite", "newsprint", "warm-paper"]
 SEED = """
 async () => {
   const ws = window.ordenApp.workspace
@@ -113,19 +113,19 @@ def main() -> int:
             and abs(box["x"] - near["x"]) < 400,
         )
         shot("1-open-from-button")
-        card("GitHub").hover()
+        card("Mono").hover()
         now = state()
-        check("pointing at GitHub puts it on the app", now["id"] == "file:github")
+        check("pointing at Mono puts it on the app", now["id"] == "file:mono")
         check("and writes nothing down", now["kept"] == "default")
-        shot("2-pointing-github")
+        shot("2-pointing-mono")
         card("Rose").hover()
         check("pointing at Rose tries Rose", state()["id"] == "file:rose")
         shot("3-pointing-rose")
         card("Newsprint").hover()
         now = state()
         check(
-            "a light-only theme is shown in its light",
-            now["id"] == "file:newsprint" and now["scheme"] == "light",
+            "Newsprint has a dark and is shown in it",
+            now["id"] == "file:newsprint" and now["scheme"] == "dark",
         )
         shot("4-pointing-newsprint")
         timing = page.evaluate(TIMED, "Solar")

@@ -45,8 +45,9 @@ vi.mock('../../../platform/src/tauri', () => ({
     return Promise.resolve('')
   },
 }))
-const { arrange, GIVEN_THEMES, store } = await import('./store.svelte')
+const { arrange, GIVEN_THEMES, RETIRED_THEMES, store, unretired } = await import('./store.svelte')
 const { theme } = await import('../../../theme/src/theme.svelte')
+const { stamped } = await import('../../../theme/src/stamp')
 function entry(patch: Record<string, unknown> = {}) {
   return {
     id: 'warm-paper',
@@ -304,6 +305,56 @@ describe('keeping up with the catalogue', () => {
     serving(given())
     await store.keepUp()
     expect(folder.files.size).toBe(GIVEN_THEMES.length)
+  })
+})
+describe('the stock themes', () => {
+  const given = () => GIVEN_THEMES.map((id) => entry({ id, name: id }))
+  test('every stock theme is given, so none waits for an Install press', () => {
+    expect([...GIVEN_THEMES].sort()).toEqual(['graphite', 'mono', 'newsprint', 'rose', 'solar', 'warm-paper'])
+    expect(GIVEN_THEMES.filter((id) => (RETIRED_THEMES as readonly string[]).includes(id))).toEqual([])
+  })
+  test('a reader given the first three before gets the rest, and not a removed one again', async () => {
+    localStorage.setItem('orden:themes-given', JSON.stringify(['graphite', 'rose', 'warm-paper']))
+    serving(given())
+    await store.keepUp()
+    expect([...folder.files.keys()].sort()).toEqual(['mono', 'newsprint', 'solar'])
+  })
+})
+describe('a retired theme', () => {
+  const copy = (id: string, name: string) =>
+    stamped({ id, name, author: 'Orden', version: '2.0.0' }, PAIR.replace('#fff', '#f6f8fa'))
+  test('is taken out of the folder, and the reader wearing it falls back to Classic, told to the account', async () => {
+    folder.files.set('github', copy('github', 'GitHub'))
+    folder.files.set('pixyll', sheet('#fefefe'))
+    await theme.reload()
+    theme.select('file:github')
+    expect(theme.id).toBe('file:github')
+    const told = vi.fn()
+    const stop = theme.picked(told)
+    serving([entry({ id: 'github', name: 'GitHub' }), entry({ id: 'pixyll', name: 'Pixyll' })])
+    await store.keepUp()
+    stop()
+    expect(folder.files.has('github')).toBe(false)
+    expect(folder.files.get('pixyll')).toBe(sheet('#fefefe'))
+    expect(theme.id).toBe('default')
+    expect(theme.look().theme).toBe('default')
+    expect(told).toHaveBeenCalled()
+    expect(store.themes).toEqual([])
+    expect(store.error).toBe(null)
+  })
+  test('named by the account is worn as Classic and never written back', async () => {
+    const look = {
+      theme: 'file:pixyll',
+      scheme: 'light' as const,
+      values: {},
+      css: copy('pixyll', 'Pixyll'),
+    }
+    expect(unretired(look)).toEqual({ ...look, theme: 'default', css: '' })
+    await theme.wearLook(unretired(look))
+    expect(folder.files.size).toBe(0)
+    expect(theme.id).toBe('default')
+    const kept = { ...look, theme: 'file:rose' }
+    expect(unretired(kept)).toBe(kept)
   })
 })
 describe('the light and dark switch', () => {
