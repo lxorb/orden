@@ -1,4 +1,5 @@
 import type { NotesFrom } from '@orden/contracts'
+import { systemOf, type Visitor } from '../../showcase/src/api'
 
 export const STEPS = [
   'account',
@@ -28,6 +29,11 @@ export interface Reach {
   heard: boolean
   connected: boolean
   mcpFound: boolean
+  linux: boolean
+}
+export function onLinux(native: string | null, visitor: Visitor | null): boolean {
+  if (native !== null) return native === 'linux'
+  return visitor !== null && systemOf(visitor) === 'linux'
 }
 export function offersApiKey(code: Coding): boolean {
   return code !== 'no'
@@ -39,8 +45,9 @@ export function shows(step: Step, answers: Answers, reach: Reach): boolean {
     case 'heard':
       return !(reach.phone && reach.heard)
     case 'browser':
-    case 'code':
       return !reach.phone
+    case 'code':
+      return !reach.phone && !reach.linux
     case 'import':
       return !reach.phone && answers.browser !== null && reach.importable(answers.browser)
     case 'ai':

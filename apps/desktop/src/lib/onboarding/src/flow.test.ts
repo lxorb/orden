@@ -8,6 +8,7 @@ import {
   markdownStyleFor,
   matching,
   offersApiKey,
+  onLinux,
   phoneBringing,
   phoneFirst,
   phoneName,
@@ -35,6 +36,7 @@ const reach = (change: Partial<Reach> = {}): Reach => ({
   heard: false,
   connected: false,
   mcpFound: true,
+  linux: false,
   ...change,
 })
 function walk(given: Answers, at: Reach): Step[] {
@@ -85,6 +87,42 @@ describe('the setup', () => {
     expect(stepAfter('ai', answers(), reach({ mcpFound: false }))).toBe('welcome')
     expect(walk(answers({ browser: 'chrome' }), reach({ mcpFound: false }))).not.toContain('mcp')
     expect(stepAfter('code', answers({ code: 'no' }), reach({ signIns: false }))).toBe('mcp')
+  })
+})
+const LINUX = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+const FIREFOX_LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0'
+const ANDROID =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+const IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+const MAC =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15'
+const WINDOWS =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+describe('the setup on Linux', () => {
+  test('takes it that people write code and does not ask', () => {
+    expect(walk(answers({ code: 'yes' }), reach({ linux: true }))).not.toContain('code')
+    expect(walk(answers({ code: 'yes' }), reach({ linux: true }))).toContain('ai')
+    expect(walk(answers(), reach())).toContain('code')
+  })
+  test('is the Linux app, or a browser on a Linux computer', () => {
+    expect(onLinux('linux', null)).toBe(true)
+    expect(onLinux(null, { userAgent: LINUX })).toBe(true)
+    expect(onLinux(null, { userAgent: FIREFOX_LINUX, touchPoints: 0, coarse: false })).toBe(true)
+  })
+  test('is never Android, iOS, Windows or macOS', () => {
+    for (const native of ['android', 'ios', 'windows', 'macos']) {
+      expect(onLinux(native, { userAgent: LINUX })).toBe(false)
+    }
+    for (const userAgent of [ANDROID, IPHONE, MAC, WINDOWS]) expect(onLinux(null, { userAgent })).toBe(false)
+    expect(onLinux(null, { userAgent: MAC, touchPoints: 5 })).toBe(false)
+    expect(onLinux(null, null)).toBe(false)
+  })
+  test('does not take an Android browser for Linux, though its user agent says Linux', () => {
+    expect(ANDROID).toContain('Linux')
+    expect(onLinux(null, { userAgent: ANDROID, touchPoints: 5, coarse: true })).toBe(false)
+    expect(onLinux(null, { userAgent: LINUX, touchPoints: 5, coarse: true })).toBe(false)
+    expect(onLinux(null, { userAgent: LINUX, platform: 'Android' })).toBe(false)
   })
 })
 describe('the setup on a phone', () => {

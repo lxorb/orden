@@ -171,3 +171,45 @@ describe('the answer to whether one writes code', () => {
     expect(hiddenKinds.hidden).toEqual([])
   })
 })
+describe('the setup on Linux', () => {
+  async function opened(linux: boolean) {
+    vi.resetModules()
+    const [{ setup }, { modes }, { hiddenKinds }] = await Promise.all([
+      import('./setup-state.svelte'),
+      import('../../modes/src/api'),
+      import('../../gates/src/api'),
+    ])
+    hiddenKinds.hidden = ['terminal', 'remote', 'online']
+    if (!modes.quietMarks) modes.toggleQuietMarks()
+    setup.linux = linux
+    setup.begin(true)
+    const walked = [setup.step]
+    while (setup.step !== 'welcome') {
+      setup.next(setup.step)
+      walked.push(setup.step)
+    }
+    return { setup, modes, hiddenKinds, walked }
+  }
+  test('answers yes for people, with everything a yes turns on, and does not ask', async () => {
+    const { setup, modes, hiddenKinds, walked } = await opened(true)
+    expect(walked).not.toContain('code')
+    expect(setup.answers.code).toBe('yes')
+    await vi.waitFor(() => expect(hiddenKinds.hidden).toEqual([]))
+    expect(modes.quietMarks).toBe(false)
+  })
+  test('still asks everywhere else, and turns nothing on before the answer', async () => {
+    const { setup, hiddenKinds, walked } = await opened(false)
+    expect(walked).toContain('code')
+    expect(setup.answers.code).toBeNull()
+    expect(hiddenKinds.hidden).toEqual(['terminal', 'remote', 'online'])
+  })
+  test('takes yes for a setup an older Orden left open before the question', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ step: 'heard', answers: {} }))
+    vi.resetModules()
+    const [{ gate }, { setup }] = await Promise.all([import('./gate.svelte'), import('./setup-state.svelte')])
+    setup.linux = true
+    gate.restore()
+    setup.resume()
+    expect(setup.answers.code).toBe('yes')
+  })
+})

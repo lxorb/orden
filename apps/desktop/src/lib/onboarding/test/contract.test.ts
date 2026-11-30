@@ -23,6 +23,7 @@ const reach = (here: ReadonlySet<Importer>): Reach => ({
   heard: true,
   connected: false,
   mcpFound: false,
+  linux: false,
 })
 const answers = { browser: 'chrome', notes: null, code: null }
 describe('what the setup asks of import', () => {

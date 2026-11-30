@@ -31,6 +31,18 @@ export interface Visitor {
   platform?: string | undefined
   coarse?: boolean
 }
+interface Hinted {
+  userAgentData?: { platform?: string }
+}
+export function visitorOf(view: Window): Visitor {
+  const { navigator } = view
+  return {
+    userAgent: navigator.userAgent,
+    touchPoints: navigator.maxTouchPoints,
+    platform: (navigator as Hinted).userAgentData?.platform,
+    coarse: typeof view.matchMedia === 'function' && view.matchMedia('(pointer: coarse)').matches,
+  }
+}
 export interface ReleaseAsset {
   name: string
   url: string
@@ -60,7 +72,7 @@ function hinted(platform: string | undefined): System | null | undefined {
   const key = platform?.trim().toLowerCase() ?? ''
   return key in HINTS ? HINTS[key] : undefined
 }
-function systemOf({ userAgent, touchPoints = 0, platform, coarse = false }: Visitor): System | null {
+export function systemOf({ userAgent, touchPoints = 0, platform, coarse = false }: Visitor): System | null {
   const hint = hinted(platform)
   if (hint === 'android' || hint === 'ios') return hint
   if (/android/i.test(userAgent)) return 'android'

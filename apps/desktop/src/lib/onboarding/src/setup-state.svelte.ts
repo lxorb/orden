@@ -1,11 +1,12 @@
 import type { Importer } from '@orden/contracts'
 import { bringing, mcpImporting } from './bring'
 import { BROWSERS, type Preset, type PresetSetting } from './catalog'
-import { type Answers, firstStep, markdownStyleFor, type Reach, shows, type Step, stepAfter } from './flow'
+import { type Answers, firstStep, markdownStyleFor, onLinux, type Reach, shows, type Step, stepAfter } from './flow'
 import { gate } from './gate.svelte'
 import { heardBefore, keepProgress, readProgress, waitForAccount } from './kept'
 import { account } from '../../accounts/src/api'
-import { isMobile, isNative } from '../../platform/src/api'
+import { isMobile, isNative, platform } from '../../platform/src/api'
+import { visitorOf } from '../../showcase/src/api'
 import { stepped } from '../../usage/src/api'
 
 export interface Issue {
@@ -27,6 +28,7 @@ class Setup {
   signedIn = $state(false)
   signIns = $state(false)
   phone = $state(isMobile)
+  linux = $state(onLinux(isNative ? platform() : null, typeof window === 'undefined' ? null : visitorOf(window)))
   connected = $state(false)
   mcp = $state.raw<readonly unknown[]>([])
   mcpFound = $state(false)
@@ -44,6 +46,7 @@ class Setup {
     const kept = readProgress()
     if (kept === null || kept === 'done') return
     this.answers = kept.answers
+    this.assumeCoding()
     this.signedIn = kept.signedIn
     this.open(kept.step, kept.trail)
   }
@@ -73,7 +76,13 @@ class Setup {
     if (readProgress() === 'done' || this.showing) return
     this.signedIn = signedIn
     this.answers = blank()
+    this.assumeCoding()
     this.open(firstStep(this.answers, this.reach))
+  }
+  private assumeCoding() {
+    if (!this.linux || this.answers.code !== null) return
+    this.answers = { ...this.answers, code: 'yes' }
+    void settleCoding(true, true)
   }
   private open(step: Step, trail: Step[] = [step]) {
     this.step = step
@@ -120,6 +129,7 @@ class Setup {
       heard: heardBefore(),
       connected: this.connected,
       mcpFound: this.mcpFound,
+      linux: this.linux,
     }
   }
   private get earlier(): Step[] {
