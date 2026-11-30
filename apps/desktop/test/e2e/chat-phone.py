@@ -194,7 +194,7 @@ def holds() -> None:
     PHONE.look("message sheet")
     rows = page.evaluate(f"JSON.stringify([...document.querySelectorAll('{SHEET} button')].map((one) => one.textContent.trim()))")
     held = json.loads(rows)
-    if not {"Reply", "Copy", "Report", "Block Lucile"} <= set(held) or held[-2:] != ["Report", "Block Lucile"]:
+    if not {"Reply", "Copy text", "Report", "Block Lucile"} <= set(held) or held[-2:] != ["Report", "Block Lucile"]:
         wrong(f"holding a message offered {held}")
     if page.evaluate("document.querySelectorAll('[data-message-reactions] button').length") != 6:
         wrong("the held message offers no five quick reactions and a way to all")

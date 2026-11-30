@@ -143,15 +143,15 @@ def main() -> int:
         wait(page, f"() => ({BODIES})().includes('Reading it now')", "Lucile's live message")
         DRIVE.shot(page, "chat")
         rows = hold(page, "Reading it now")
-        if not {"Reply", "Copy", "Pin"} <= set(rows):
+        if not {"Reply", "Copy text", "Pin message"} <= set(rows):
             wrong(f"holding a message offered {rows}")
         DRIVE.shot(page, "held")
         page.go_back()
         wait(page, "() => !document.querySelector('[data-sheet-menu]')", "Back to close the message's menu")
         if page.evaluate("() => document.querySelector('[data-chat-app]')?.dataset.chatApp") != "chat":
             wrong("Back left the chat while its message menu was open")
-        if "Pin" in hold(page, "Reading it now"):
-            page.locator("[data-sheet-menu] button", has_text="Pin").tap()
+        if "Pin message" in hold(page, "Reading it now"):
+            page.locator("[data-sheet-menu] button", has_text="Pin message").tap()
         wait(page, "() => !document.querySelector('[data-sheet-menu]')", "the menu to close once a row is chosen")
         until = time.monotonic() + LIVE
         while time.monotonic() < until and pinned_in(worker, tokens[MEMBER], chats["Team talk"]) != ["Reading it now"]:
