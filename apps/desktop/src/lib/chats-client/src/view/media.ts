@@ -53,6 +53,28 @@ export function barsOf(samples: Float32Array, bars = WAVE_BARS): number[] {
   const loudest = out.reduce((high, one) => Math.max(high, one), -Infinity)
   return out.map((one) => (loudest > 0 ? Math.round((one / loudest) * 255) : 0))
 }
+export const VOICE_BARS = 40
+const VOICE_STEP = 5
+export function coarse(wave: readonly number[], bars = VOICE_BARS): number[] {
+  if (wave.length <= bars) return [...wave]
+  const out: number[] = []
+  for (let bar = 0; bar < bars; bar++) {
+    const from = Math.floor((bar * wave.length) / bars)
+    const to = Math.max(from + 1, Math.floor(((bar + 1) * wave.length) / bars))
+    out.push(Math.max(...wave.slice(from, to)))
+  }
+  return out
+}
+export function heardShare(at: number, seconds: number): number {
+  return seconds > 0 && Number.isFinite(at) ? Math.min(1, Math.max(0, at / seconds)) : 0
+}
+export function steppedTo(at: number, seconds: number, key: string): number | null {
+  if (key === 'ArrowRight' || key === 'ArrowUp') return Math.min(seconds, at + VOICE_STEP)
+  if (key === 'ArrowLeft' || key === 'ArrowDown') return Math.max(0, at - VOICE_STEP)
+  if (key === 'Home') return 0
+  if (key === 'End') return seconds
+  return null
+}
 export function seekAt(x: number, left: number, width: number): number {
   if (width <= 0) return 0
   return Math.min(1, Math.max(0, (x - left) / width))

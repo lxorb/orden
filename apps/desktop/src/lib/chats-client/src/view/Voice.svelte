@@ -3,7 +3,7 @@
   import type { FileRef } from '@orden/chats'
   import { WAVE_BARS } from '@orden/chats/limits'
   import { message as errorWords } from '../../../ui-kit/src/api'
-  import { seekAt } from './media'
+  import { coarse, heardShare, seekAt, steppedTo } from './media'
   import { Glyph } from '../../../chat-kit/src/api'
   import { fileUrl } from './urls.svelte'
   import { wordsInVoice } from '../voice'
@@ -15,32 +15,44 @@
   let at = $state(0)
   let length = $state(0)
   let rate = $state<(typeof RATES)[number]>(1)
-  let words = $state<string | null>(null)
+  let heard = $state<{ words: string } | { failed: string } | null>(null)
   let hearing = $state(false)
+  let dragging = $state(false)
   let bars = $state<HTMLElement>()
   const seconds = $derived(length > 0 ? length : (file.seconds ?? 0))
-  const wave = $derived(file.wave?.length ? file.wave : Array.from({ length: WAVE_BARS }, () => 40))
-  const done = $derived(seconds > 0 ? at / seconds : 0)
+  const wave = $derived(coarse(file.wave?.length ? file.wave : Array.from({ length: WAVE_BARS }, () => 40)))
+  const done = $derived(heardShare(at, seconds))
   function toggle() {
     if (!audio) return
     if (playing) audio.pause()
     else void audio.play()
   }
-  function seek(event: PointerEvent) {
-    if (!audio || !bars) return
-    const box = bars.getBoundingClientRect()
-    const to = seekAt(event.clientX, box.left, box.width) * seconds
-    if (Number.isFinite(to)) audio.currentTime = to
+  function jump(to: number) {
+    if (!Number.isFinite(to)) return
+    if (audio) audio.currentTime = to
     at = to
+  }
+  function seek(event: PointerEvent) {
+    if (!bars) return
+    const box = bars.getBoundingClientRect()
+    jump(seekAt(event.clientX, box.left, box.width) * seconds)
   }
   function drag(event: PointerEvent) {
     const node = bars
     if (event.button !== 0 || !node) return
     node.setPointerCapture(event.pointerId)
+    dragging = true
     seek(event)
     const move = (one: PointerEvent) => seek(one)
     node.addEventListener('pointermove', move)
-    node.addEventListener('lostpointercapture', () => node.removeEventListener('pointermove', move), { once: true })
+    node.addEventListener(
+      'lostpointercapture',
+      () => {
+        dragging = false
+        node.removeEventListener('pointermove', move)
+      },
+      { once: true },
+    )
   }
   function step() {
     rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? 1
@@ -49,13 +61,14 @@
   async function transcribe() {
     if (hearing) return
     hearing = true
+    heard = null
     try {
       const url = fileUrl(chat, file.hash)
       if (!url) return
       const bytes = await (await fetch(url)).arrayBuffer()
-      words = await wordsInVoice(bytes)
+      heard = { words: await wordsInVoice(bytes) }
     } catch (error) {
-      words = errorWords(error, 'Transcribe')
+      heard = { failed: errorWords(error, 'Transcribe') }
     } finally {
       hearing = false
     }
@@ -75,22 +88,31 @@
     aria-valuemin={0}
     aria-valuemax={Math.round(seconds)}
     aria-valuenow={Math.round(at)}
+    aria-valuetext={elapsed(at)}
     onpointerdown={drag}
     onkeydown={(event) => {
-      if (!audio) return
-      if (event.key === 'ArrowRight') audio.currentTime = Math.min(seconds, at + 5)
-      else if (event.key === 'ArrowLeft') audio.currentTime = Math.max(0, at - 5)
+      const to = steppedTo(at, seconds, event.key)
+      if (to === null) return
+      event.preventDefault()
+      jump(to)
     }}
   >
     {#each wave as bar, index (index)}
       <span class="bar" class:heard={index / wave.length < done} style:height="{Math.max(12, (bar / 255) * 100)}%"
       ></span>
     {/each}
+    <span class="head" class:gliding={playing && !dragging} class:held={dragging} style:left="{done * 100}%"></span>
   </div>
   <span class="time">{elapsed(playing || at > 0 ? at : seconds)}</span>
   <button type="button" class="rate" aria-label={`${rate}×`} onclick={step}>{rate}×</button>
-  <button type="button" class="words" class:busy={hearing} aria-label="Transcribe" onclick={() => void transcribe()}
-    ><Glyph name="words" /></button
+  <button
+    type="button"
+    class="words"
+    class:busy={hearing}
+    aria-label="Transcribe"
+    aria-busy={hearing}
+    disabled={hearing}
+    onclick={() => void transcribe()}><Glyph name="words" /></button
   >
   <audio
     bind:this={audio}
@@ -109,8 +131,15 @@
     }}
   ></audio>
 </div>
-{#if words !== null}
-  <p class="heard-words">{words}</p>
+{#if hearing}
+  <div class="heard-words loading" role="status" aria-label="Transcribing"><span></span><span></span></div>
+{:else if heard && 'words' in heard}
+  <p class="heard-words">{heard.words}</p>
+{:else if heard}
+  <p class="heard-failed" role="alert">
+    <span>{heard.failed}</span>
+    <button type="button" class="orden-chip" onclick={() => void transcribe()}>Retry</button>
+  </p>
 {/if}
 
 <style>
@@ -144,24 +173,52 @@
     transform: scale(0.92);
   }
   .bars {
+    position: relative;
     flex: 1;
     min-width: 0;
     height: 24px;
     display: flex;
     align-items: center;
-    gap: 1px;
+    gap: 2px;
     touch-action: none;
     cursor: pointer;
   }
   .bar {
     flex: 1;
-    min-width: 1px;
-    border-radius: 1px;
+    min-width: 2px;
+    border-radius: 2px;
     background: var(--line-strong);
     transition: background var(--dur-fast) var(--ease-out);
   }
   .bar.heard {
     background: var(--accent);
+  }
+  .head {
+    position: absolute;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--surface-2);
+    pointer-events: none;
+    transition: transform var(--dur-fast) var(--ease-spring);
+  }
+  .head.gliding {
+    transition:
+      left 250ms linear,
+      transform var(--dur-fast) var(--ease-spring);
+  }
+  .bars:hover .head,
+  .bars:focus-visible .head,
+  .head.held {
+    transform: scale(1.25);
+  }
+  :global([data-touch]) .head {
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
   }
   .time {
     flex: none;
@@ -188,6 +245,12 @@
   }
   .words.busy {
     opacity: 0.5;
+    animation: hearing 1s var(--ease-out) infinite alternate;
+  }
+  @keyframes hearing {
+    to {
+      opacity: 1;
+    }
   }
   .heard-words {
     max-width: 360px;
@@ -195,5 +258,48 @@
     color: var(--muted-strong);
     font-size: var(--text-sm);
     font-style: italic;
+  }
+  .loading {
+    display: grid;
+    gap: 6px;
+    padding: 3px 0;
+  }
+  .loading span {
+    height: 10px;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.3s linear infinite;
+  }
+  .loading span:last-child {
+    width: 60%;
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+  .heard-failed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: 360px;
+    margin: var(--space-1) 0 0;
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .head,
+    .head.gliding {
+      transition: none;
+    }
+    .loading span,
+    .words.busy {
+      animation: none;
+    }
   }
 </style>

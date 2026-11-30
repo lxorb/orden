@@ -1,6 +1,17 @@
 import type { FileRef } from '@orden/chats'
 import { describe, expect, test } from 'vitest'
-import { barsOf, fitted, gallery, galleryWidth, seekAt, sortFiles } from './media'
+import {
+  barsOf,
+  coarse,
+  fitted,
+  gallery,
+  galleryWidth,
+  heardShare,
+  seekAt,
+  sortFiles,
+  steppedTo,
+  VOICE_BARS,
+} from './media'
 
 const file = (type: string, more: Partial<FileRef> = {}): FileRef => ({
   hash: 'a'.repeat(64),
@@ -88,5 +99,23 @@ describe('sound', () => {
     expect(seekAt(150, 100, 200)).toBe(0.25)
     expect(seekAt(50, 100, 200)).toBe(0)
     expect(seekAt(500, 100, 200)).toBe(1)
+  })
+  test('a voice wave is drawn coarser, each bar the loudest of the samples under it (lxorb/orden-issues#1920)', () => {
+    const wave = Array.from({ length: 64 }, (_, at) => (at * 37) % 256)
+    const drawn = coarse(wave)
+    expect(drawn).toHaveLength(VOICE_BARS)
+    expect(VOICE_BARS).toBeLessThan(64)
+    expect(Math.max(...drawn)).toBe(Math.max(...wave))
+    expect(coarse([1, 9, 3, 4], 2)).toEqual([9, 4])
+    expect(coarse([5, 6], 40)).toEqual([5, 6])
+  })
+  test('the playhead sits at the share heard, inside the wave (lxorb/orden-issues#1920)', () => {
+    expect(heardShare(15, 60)).toBe(0.25)
+    expect([heardShare(-1, 60), heardShare(90, 60), heardShare(5, 0), heardShare(Number.NaN, 60)]).toEqual([0, 1, 0, 0])
+  })
+  test('arrow keys step the playhead five seconds, Home and End go to the ends (lxorb/orden-issues#1920)', () => {
+    expect([steppedTo(10, 42, 'ArrowRight'), steppedTo(10, 42, 'ArrowLeft')]).toEqual([15, 5])
+    expect([steppedTo(40, 42, 'ArrowRight'), steppedTo(2, 42, 'ArrowLeft')]).toEqual([42, 0])
+    expect([steppedTo(10, 42, 'Home'), steppedTo(10, 42, 'End'), steppedTo(10, 42, 'a')]).toEqual([0, 42, null])
   })
 })
