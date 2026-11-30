@@ -342,8 +342,8 @@ function undone(subtasks: unknown[]): unknown[] {
 }
 const STAMP = /^([0-9a-z]{9})-([0-9a-z]{4})-/
 function stampPast(now: string, held: string | undefined): string {
-  if (!newer(held, now)) return now
-  const [, time = '0', step = '0'] = STAMP.exec(held ?? '') ?? []
+  if (held === undefined || newer(now, held)) return now
+  const [, time = '0', step = '0'] = STAMP.exec(held) ?? []
   const at = parseInt(time, 36)
   const next = parseInt(step, 36) + 1
   return next < 36 ** 4 ? inboxStamp(at, next, 'mcp') : inboxStamp(at + 1, 0, 'mcp')

@@ -488,6 +488,22 @@ describe('bases, with Orden closed', () => {
     expect(answer).toMatchObject({ total: 1, groups: [{ rows: [{ path: 'Trip.md' }] }] })
   })
 })
+describe('changes within one millisecond', () => {
+  test('an update in the same millisecond as the add still lands', async () => {
+    const key = await connector(false)
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    try {
+      const made = JSON.parse(await tool(key, 'add_task', { title: 'Plan' })) as { id: string }
+      await tool(key, 'update_task', { id: made.id, title: 'Plan more' })
+      await tool(key, 'update_task', { id: made.id, description: 'And then some' })
+      expect((await json(key, 'list_tasks', {})).todos).toMatchObject([
+        { id: made.id, title: 'Plan more', description: 'And then some' },
+      ])
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+})
 describe('limits a device holds the todos to', () => {
   async function devicesRead(): Promise<{ sent: number; read: number }> {
     const page = await call<InboxPage>(env, '/v2/inbox', { token, method: 'GET' })
