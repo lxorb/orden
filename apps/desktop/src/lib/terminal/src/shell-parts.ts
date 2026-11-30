@@ -11,13 +11,6 @@ registerSettingFields({
 })
 registerSettingsPart({
   section: 'terminal',
-  card: true,
-  order: 0,
-  shown: () => isDesktop,
-  load: async () => partView((await import('./KeysLink.svelte')).default, () => ({})),
-})
-registerSettingsPart({
-  section: 'terminal',
   card: false,
   order: 1,
   shown: () => isDesktop,

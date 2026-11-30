@@ -40,14 +40,14 @@ function bothByDefault(platform: Platform): string[] {
   })
 }
 describe('Settings, Terminal', () => {
-  test('has no Warn before quitting, and no row of its own for each key that is both', () => {
+  test('has no Warn before quitting, and no row or card for the keys that are both', () => {
     const labels = fields().map((one) => one.label)
     expect(labels).toEqual(
       expect.arrayContaining(['Shell', 'Text size', 'Colours follow the theme', 'Restore history']),
     )
     expect(labels).not.toContain('Warn before quitting')
     expect(labels.filter((one) => one.endsWith(' in a terminal'))).toEqual([])
-    expect(settingsPartsIn('terminal').map((one) => one.title)).not.toContain('Keys that are both')
+    expect(settingsPartsIn('terminal').filter((one) => one.card)).toEqual([])
   })
   test('each say in one sentence what they do', () => {
     const all = preferences().flatMap((pane) => pane.groups.flatMap((group) => group.fields))
