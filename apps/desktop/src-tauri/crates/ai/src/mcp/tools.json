@@ -583,7 +583,7 @@
   },
   {
     "name": "note_screenshot",
-    "description": "PNG of a note, canvas or notebook's `page`, in the reader's theme unless `theme` names one. area: [x, y, width, height] in read_canvas's units (notes 800 px wide).",
+    "description": "PNG of a note, canvas or notebook's `page`, in `theme` or the reader's. area: [x, y, width, height] in read_canvas's units (notes 800 px wide).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1257,11 +1257,11 @@
         },
         "id": { "type": "string" },
         "other": { "type": "string", "description": "the block merged in" },
-        "from": { "type": "string", "description": "ISO 8601 date and time" },
-        "to": { "type": "string", "description": "ISO 8601 date and time" },
-        "start": { "type": "string", "description": "ISO 8601 date and time" },
-        "end": { "type": "string", "description": "ISO 8601 date and time" },
-        "at": { "type": "string", "description": "ISO 8601 date and time" },
+        "from": { "type": "string", "format": "date-time" },
+        "to": { "type": "string", "format": "date-time" },
+        "start": { "type": "string", "format": "date-time" },
+        "end": { "type": "string", "format": "date-time" },
+        "at": { "type": "string", "format": "date-time" },
         "activity": { "type": ["string", "null"], "description": "activity id or name; null for none" },
         "note": { "type": "string" },
         "tags": { "type": "array", "items": { "type": "string" } }
@@ -1298,9 +1298,9 @@
       "type": "object",
       "properties": {
         "range": { "type": "string", "enum": ["day", "week", "month", "year", "custom"] },
-        "at": { "type": "string", "description": "ISO 8601 date and time" },
-        "from": { "type": "string", "description": "ISO 8601 date and time" },
-        "to": { "type": "string", "description": "ISO 8601 date and time" }
+        "at": { "type": "string", "format": "date-time" },
+        "from": { "type": "string", "format": "date-time" },
+        "to": { "type": "string", "format": "date-time" }
       }
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false, "destructiveHint": false }
@@ -1312,8 +1312,8 @@
       "type": "object",
       "properties": {
         "op": { "type": "string", "enum": ["read"] },
-        "from": { "type": "string", "description": "ISO 8601 date and time" },
-        "to": { "type": "string", "description": "ISO 8601 date and time" },
+        "from": { "type": "string", "format": "date-time" },
+        "to": { "type": "string", "format": "date-time" },
         "kinds": {
           "type": "array",
           "items": { "type": "string", "enum": ["heart", "stress", "sleep", "spo2", "breath", "steps"] }
