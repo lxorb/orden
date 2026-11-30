@@ -11,6 +11,7 @@
   import { people } from '../../../accounts/src/api'
   import type { ChatPage } from './chat.svelte'
   import { Float, Glyph, type Box } from '../../../chat-kit/src/api'
+  import { Mascot } from '../../../mascot/src/api'
   import ChatMark from './ChatMark.svelte'
   import { firstLine } from './body'
   import { accountOf, faceOf, nameOf } from './people'
@@ -178,6 +179,7 @@
       type="button"
       class="orden-glyph"
       aria-label="Pinned"
+      aria-haspopup="dialog"
       use:tip={() => 'Pinned'}
       onclick={(event) => void showPins(event.currentTarget)}><Glyph name="pin" /></button
     >
@@ -214,7 +216,10 @@
           <span>{firstLine(one.body) || '…'}</span>
         </button>
       {:else}
-        <p class="none"><Glyph name="pin" /></p>
+        <div class="none">
+          <Mascot mood="sleepy" size={32} />
+          <p>Nothing pinned yet</p>
+        </div>
       {/each}
     {/if}
   </div>
@@ -357,11 +362,15 @@
     color: var(--muted-strong);
   }
   .none {
-    --glyph-size: 20px;
-    display: grid;
-    place-items: center;
-    margin: var(--space-4) 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-3);
+  }
+  .none p {
+    margin: 0;
     color: var(--muted);
-    opacity: 0.5;
+    text-align: center;
   }
 </style>

@@ -1,6 +1,7 @@
 import { layerHolds } from './portal'
 
 export const OPENED = 'data-opened'
+export const OPENS_WITHIN = 2000
 interface Open {
   close: () => void
   holds: Holds | null
@@ -25,8 +26,10 @@ class Overlays {
   private readonly stack: Open[] = []
   private shutBy: { holds: Holds; from: Opener | null }[] = []
   private clicking: Opener | null = null
+  private clickedAt = 0
+  private fresh = false
   private readonly watchers = new Set<() => void>()
-  show(close: () => void, holds?: Holds, from: Opener | null = this.clicking, keepsFocus = false): () => void {
+  show(close: () => void, holds?: Holds, from: Opener | null = this.opener(), keepsFocus = false): () => void {
     return this.push({ close, holds: holds ?? null, from, said: null, keepsFocus, peek: false })
   }
   peek(close: () => void, holds?: Holds): () => void {
@@ -76,8 +79,15 @@ class Overlays {
   get layers(): number {
     return this.stack.filter((one) => !one.peek).length
   }
+  private opener(): Opener | null {
+    const one = this.clicking
+    if (!one || this.fresh) return one
+    const popup = one.getAttribute?.('aria-haspopup')
+    return popup && popup !== 'false' && Date.now() - this.clickedAt < OPENS_WITHIN ? one : null
+  }
   pressed(press: Pointed) {
     this.shutBy = []
+    this.clicking = null
     const target = nodeOf(press)
     for (let at = this.stack.length - 1; at >= 0; at--) {
       const one = this.stack[at]
@@ -107,7 +117,9 @@ class Overlays {
       return
     }
     this.clicking = controlOf(target)
-    if (this.clicking) setTimeout(() => (this.clicking = null), 0)
+    this.clickedAt = Date.now()
+    this.fresh = true
+    setTimeout(() => (this.fresh = false), 0)
   }
   away() {
     for (let top = this.stack.at(-1); top?.holds && !top.keepsFocus; top = this.stack.at(-1)) this.shut(top)

@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { menu } from './menu.svelte'
-import { OPENED, overlays } from './overlays'
+import { OPENED, OPENS_WITHIN, overlays } from './overlays'
 
 const rows = [{ label: 'Rename', run: () => undefined }]
 function button(): HTMLButtonElement {
@@ -53,5 +53,75 @@ describe('the button a menu or popover opens from (#2622)', () => {
   test('is nothing for a menu at the pointer', () => {
     menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), rows)
     expect(menu.opener).toBeNull()
+  })
+})
+describe('a second press on the button that opened a popup closes it (lxorb/orden-issues#1907)', () => {
+  const down = (event: Event) => overlays.pressed(event)
+  const up = (event: MouseEvent) => overlays.clicked(event)
+  beforeEach(() => {
+    vi.useFakeTimers()
+    document.addEventListener('pointerdown', down, true)
+    document.addEventListener('click', up, true)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    while (overlays.escape());
+    document.removeEventListener('pointerdown', down, true)
+    document.removeEventListener('click', up, true)
+  })
+  function opener(popup: string | null, after: number | null) {
+    const button = document.body.appendChild(document.createElement('button'))
+    if (popup) button.setAttribute('aria-haspopup', popup)
+    const layer = document.body.appendChild(document.createElement('div'))
+    const state = { open: false, opened: 0 }
+    const show = () => {
+      state.open = true
+      state.opened++
+      overlays.show(
+        () => (state.open = false),
+        () => [layer],
+      )
+    }
+    button.addEventListener('click', () => (after === null ? show() : void setTimeout(show, after)))
+    return { button, state }
+  }
+  function press(one: HTMLElement) {
+    one.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    one.click()
+  }
+  test('when it opens at once', () => {
+    const { button, state } = opener(null, null)
+    press(button)
+    expect(state.open).toBe(true)
+    press(button)
+    expect([state.open, state.opened, button.hasAttribute(OPENED)]).toEqual([false, 1, false])
+  })
+  test('when it opens only after what it shows has loaded', () => {
+    const { button, state } = opener('dialog', 30)
+    press(button)
+    vi.advanceTimersByTime(60)
+    expect([state.open, button.hasAttribute(OPENED)]).toEqual([true, true])
+    press(button)
+    vi.advanceTimersByTime(60)
+    expect([state.open, state.opened, button.hasAttribute(OPENED)]).toEqual([false, 1, false])
+  })
+  test('a layer that comes later is not owned by a plain button pressed before it', () => {
+    const { button, state } = opener(null, 30)
+    press(button)
+    vi.advanceTimersByTime(60)
+    expect([state.open, button.hasAttribute(OPENED)]).toEqual([true, false])
+  })
+  test('nor by a popup button pressed long before it', () => {
+    const { button, state } = opener('dialog', OPENS_WITHIN + 10)
+    press(button)
+    vi.advanceTimersByTime(OPENS_WITHIN + 20)
+    expect([state.open, button.hasAttribute(OPENED)]).toEqual([true, false])
+  })
+  test('nor once another press came between', () => {
+    const { button, state } = opener('dialog', 30)
+    press(button)
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    vi.advanceTimersByTime(60)
+    expect([state.open, button.hasAttribute(OPENED)]).toEqual([true, false])
   })
 })
