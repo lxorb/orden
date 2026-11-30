@@ -361,6 +361,7 @@
           class="group"
           class:over={over === (category?.id ?? '')}
           role="listitem"
+          ondragenter={(event) => dragOver(event, category?.id ?? '')}
           ondragover={(event) => dragOver(event, category?.id ?? '')}
           ondragleave={() => (over = null)}
           ondrop={(event) => dropped(event, category)}
