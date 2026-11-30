@@ -237,7 +237,7 @@
 <style>
   .findbar {
     position: relative;
-    z-index: calc(var(--z-raised) + 1);
+    z-index: var(--z-lifted);
     flex: none;
     display: flex;
     flex-direction: column;
