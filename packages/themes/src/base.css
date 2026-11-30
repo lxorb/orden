@@ -1071,7 +1071,8 @@ select option {
 }
 :is(.orden-action, button.orden-setting, .orden-setting.pressable):is(:hover, :active):not(
     :disabled,
-    [aria-disabled='true']
+    [aria-disabled='true'],
+    :has(.orden-switch)
   ) {
   background: var(--row-lit, none);
   box-shadow:
