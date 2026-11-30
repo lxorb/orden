@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { keptInstructions } from '../../ai-chat/src/api'
+  import { TextSetting } from '../../ui-controls/src/api'
 
   interface Kept {
     readonly text: string
@@ -42,25 +43,25 @@
 
 <h3>Custom instructions</h3>
 <div class="card">
-  <div class="orden-setting setting tall">
-    <label class="name" for="ai-standing">Sent to the AI with every chat</label>
-    {#if draft}
-      <button class="orden-chip" onclick={clear}>Clear</button>
-    {/if}
-    <textarea
-      id="ai-standing"
-      class="orden-field is-value"
-      rows="4"
-      placeholder="For example: keep explanations short and concise."
-      value={draft}
-      disabled={!kept}
-      onfocus={() => (editing = true)}
-      oninput={(event) => typed(event.currentTarget.value)}
-      onblur={() => {
-        editing = false
-        keepDraft()
-      }}></textarea>
-  </div>
+  <TextSetting
+    label="Sent to the AI with every chat"
+    rows={4}
+    placeholder="For example: keep explanations short and concise."
+    value={draft}
+    disabled={!kept}
+    onfocus={() => (editing = true)}
+    ontext={typed}
+    onblur={() => {
+      editing = false
+      keepDraft()
+    }}
+  >
+    {#snippet end()}
+      {#if draft}
+        <button class="orden-chip" onclick={clear}>Clear</button>
+      {/if}
+    {/snippet}
+  </TextSetting>
 </div>
 
 <style>
@@ -76,17 +77,10 @@
     flex-direction: column;
     width: 100%;
   }
-  .tall {
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    padding-block: var(--space-2);
-  }
-  .name {
-    flex: 1;
-  }
-  textarea {
-    flex: 1 0 100%;
-    min-height: 6rem;
+  :global(.sheet.phone) .card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow: hidden;
   }
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Hint, Select } from '../../ui-controls/src/api'
+  import { Hint, Select, TextSetting } from '../../ui-controls/src/api'
   import { type Mode, MODES, modeWord } from '../../ai-providers/src/api'
   import { DEFAULT_ASK, rememberTaskAsk, rememberTaskMode, rememberTaskUses } from './chat-parts'
   import { TASK_TOOLS, type TaskTool, taskAsk, taskMode, taskUses } from './chat-parts'
@@ -48,21 +48,14 @@
       />
     </div>
   </div>
-  <label class="orden-setting setting asking">
-    {@render hinted(
-      'Instructions',
-      'What a task done with AI is asked to do. It still ticks the task when done, or asks in a comment.',
-    )}
-    <textarea
-      class="orden-field ask"
-      rows="3"
-      value={taskWords}
-      placeholder={DEFAULT_ASK}
-      oninput={(event) => {
-        taskWords = event.currentTarget.value
-        rememberTaskAsk(taskWords)
-      }}></textarea>
-  </label>
+  <TextSetting
+    label="Instructions"
+    hint="What a task done with AI is asked to do. It still ticks the task when done, or asks in a comment."
+    rows={3}
+    value={taskWords}
+    placeholder={DEFAULT_ASK}
+    ontext={(text: string) => rememberTaskAsk((taskWords = text))}
+  />
 </div>
 
 <h3>Permissions</h3>
@@ -110,17 +103,6 @@
   }
   .pressable {
     cursor: pointer;
-  }
-  .asking {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-1);
-  }
-  .ask {
-    min-height: 4.5rem;
-    padding: var(--space-1) var(--row-pad);
-    line-height: 1.45;
-    resize: vertical;
   }
   :global(.sheet.phone) .card {
     border: 1px solid var(--line);

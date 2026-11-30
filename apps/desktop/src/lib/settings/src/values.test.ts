@@ -59,6 +59,23 @@ describe('a setting', () => {
     )
     expect(bare).toEqual([])
   })
+  test('writes many lines under its name, across the whole row (lxorb/orden-issues#1940)', () => {
+    const STACKED = 'ui-controls/src/TextSetting.svelte'
+    const own = [...new Set([...PANES, ...FILES.filter((one) => one.path.startsWith('settings/'))])]
+      .filter((one) => one.path !== STACKED)
+      .filter((one) => /<textarea\b/.test(one.source.replace(/<EditSheet\b[\s\S]*?<\/EditSheet>/g, '')))
+      .map((one) => one.path)
+    expect(own).toEqual([])
+    expect(
+      FILES.filter((one) => /<TextSetting\b/.test(one.source))
+        .map((one) => one.path)
+        .sort(),
+    ).toEqual(['ai-sidebar/src/DoWithAiCard.svelte', 'ai-sidebar/src/StandingInstructions.svelte'])
+    const row = FILES.find((one) => one.path === STACKED)?.source ?? ''
+    expect(row).toMatch(/<label class="name"[\s\S]*<\/label\s*>[\s\S]*<textarea\b[^>]*class="orden-field"/)
+    expect(row).not.toMatch(/is-value/)
+    expect(styleOf(row)).toMatch(/\n {2}textarea \{[^}]*flex: 1 0 100%;[^}]*resize: vertical;/)
+  })
 })
 describe('the value box', () => {
   const base = readFileSync(join(THEMES, 'base.css'), 'utf8')
