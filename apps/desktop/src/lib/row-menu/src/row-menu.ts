@@ -1,5 +1,5 @@
+import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
 import Archive from 'lucide/dist/esm/icons/archive.mjs'
-import Copy from 'lucide/dist/esm/icons/copy.mjs'
 import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
 import Files from 'lucide/dist/esm/icons/files.mjs'
 import FolderInput from 'lucide/dist/esm/icons/folder-input.mjs'
@@ -51,7 +51,7 @@ export function rowMenu(entry: Entry): MenuEntry[] {
     ...archiveEntry(entry.path),
     {
       label: 'Duplicate',
-      icon: Copy,
+      icon: CopyPlus,
       hint: shortcuts.hint('tree.duplicate'),
       run: () => void workspace.duplicate(entry.path),
     },

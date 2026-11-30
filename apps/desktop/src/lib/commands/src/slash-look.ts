@@ -1,4 +1,6 @@
 import type { IconNode } from 'lucide'
+import SeparatorHorizontal from 'lucide/dist/esm/icons/separator-horizontal.mjs'
+import Minus from 'lucide/dist/esm/icons/minus.mjs'
 import AudioLines from 'lucide/dist/esm/icons/audio-lines.mjs'
 import Camera from 'lucide/dist/esm/icons/camera.mjs'
 import ChartColumn from 'lucide/dist/esm/icons/chart-column.mjs'
@@ -17,8 +19,6 @@ import MessageSquare from 'lucide/dist/esm/icons/message-square.mjs'
 import MessageSquareWarning from 'lucide/dist/esm/icons/message-square-warning.mjs'
 import Mic from 'lucide/dist/esm/icons/mic.mjs'
 import Pilcrow from 'lucide/dist/esm/icons/pilcrow.mjs'
-import ScissorsLineDashed from 'lucide/dist/esm/icons/scissors-line-dashed.mjs'
-import SeparatorHorizontal from 'lucide/dist/esm/icons/separator-horizontal.mjs'
 import Sigma from 'lucide/dist/esm/icons/sigma.mjs'
 import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs'
 import SquareCode from 'lucide/dist/esm/icons/square-code.mjs'
@@ -50,7 +50,7 @@ export const SLASH_LOOKS: ReadonlyMap<string, SlashLook> = new Map<string, Slash
   ['paragraph.callout', { group: BASIC, icon: MessageSquareWarning, markdown: '> [!NOTE]' }],
   ['paragraph.code-block', { group: BASIC, icon: SquareCode, markdown: '```' }],
   ['paragraph.table', { group: BASIC, icon: Table, markdown: '| |' }],
-  ['paragraph.rule', { group: BASIC, icon: SeparatorHorizontal, markdown: '---' }],
+  ['paragraph.rule', { group: BASIC, icon: Minus, markdown: '---' }],
   ['picture', { group: MEDIA, icon: Image }],
   ['photo', { group: MEDIA, icon: Camera }],
   ['record', { group: MEDIA, icon: Mic }],
@@ -59,7 +59,7 @@ export const SLASH_LOOKS: ReadonlyMap<string, SlashLook> = new Map<string, Slash
   ['paragraph.chart', { group: ADVANCED, icon: ChartColumn, markdown: '```chart' }],
   ['ai-block', { group: ADVANCED, icon: Sparkles, markdown: '```ai' }],
   ['paragraph.toc', { group: ADVANCED, icon: TableOfContents, markdown: '[toc]' }],
-  ['page-break', { group: ADVANCED, icon: ScissorsLineDashed }],
+  ['page-break', { group: ADVANCED, icon: SeparatorHorizontal }],
   ['format.link', { group: INLINE, icon: Link, markdown: '[]()' }],
   ['paragraph.footnote', { group: INLINE, icon: Superscript, markdown: '[^1]' }],
   ['format.comment', { group: INLINE, icon: MessageSquare, markdown: '<!-- -->' }],

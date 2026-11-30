@@ -3,6 +3,7 @@
   import type { Item } from '@orden/pass/types'
   import { hostOf } from '@orden/pass/urls'
   import { wifiUri } from '@orden/pass/wifi'
+  import Undo2 from 'lucide/dist/esm/icons/undo-2.mjs'
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
   import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs'
@@ -11,7 +12,6 @@
   import Link from 'lucide/dist/esm/icons/link.mjs'
   import Pin from 'lucide/dist/esm/icons/pin.mjs'
   import PinOff from 'lucide/dist/esm/icons/pin-off.mjs'
-  import RotateCcw from 'lucide/dist/esm/icons/rotate-ccw.mjs'
   import RotateCcwClock from 'lucide/dist/esm/icons/rotate-ccw-clock.mjs'
   import Share from 'lucide/dist/esm/icons/share.mjs'
   import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs'
@@ -21,7 +21,7 @@
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
   import { localDate, dur, fade } from '../../platform/src/api'
   import { iconChoice } from '../../icon-picker/src/api'
-  import { DIVIDER, menu, type MenuEntry, prompt, said } from '../../ui-kit/src/api'
+  import { DIVIDER, menu, type MenuEntry, prompt, said, TRASH_X } from '../../ui-kit/src/api'
   import { QrCode } from '../../ui-controls/src/api'
   import AliasPanel from './AliasPanel.svelte'
   import AttachmentsView from './AttachmentsView.svelte'
@@ -122,8 +122,8 @@
   function entries(from: Element): MenuEntry[] {
     if (trashed) {
       return [
-        { label: 'Restore', icon: RotateCcw, run: () => void pass.restore([item.id]) },
-        { label: 'Delete permanently', icon: Trash2, danger: true, run: () => void removeForGood() },
+        { label: 'Restore', icon: Undo2, run: () => void pass.restore([item.id]) },
+        { label: 'Delete permanently', icon: TRASH_X, danger: true, run: () => void removeForGood() },
       ]
     }
     return [

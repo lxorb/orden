@@ -14,6 +14,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 }))
 const { DIVIDER } = await import('../../ui-kit/src/api')
 const { asked, menuRows, readDialog, readMenu, readPermission, readSelect } = await import('./asked.svelte')
+const { PAGE_MARKS, pageMark } = await import('./page-marks')
 const { grants, siteOf } = await import('./permissions.svelte')
 beforeEach(() => {
   calls.length = 0
@@ -43,7 +44,7 @@ describe('a page’s context menu', () => {
         checked: false,
         does: 'open-image',
       },
-      { command: 100, label: 'Copy image', kind: 'command', enabled: true, checked: false },
+      { command: 100, label: 'Copy image', kind: 'command', enabled: true, checked: false, name: 'copy-image' },
       { command: -1, label: '', kind: 'separator', enabled: true, checked: false },
       { command: 101, label: 'Spell check', kind: 'check', enabled: false, checked: true },
       {
@@ -75,7 +76,7 @@ describe('a page’s context menu', () => {
     if (!menu) throw new Error('no menu')
     const picked: number[] = []
     const opened: string[] = []
-    const rows = menuRows(menu, (one) => picked.push(one), { open: (url) => opened.push(url) })
+    const rows = menuRows(menu, (one) => picked.push(one), { open: (url) => opened.push(url), mark: pageMark })
     expect(rows.map((one) => (one === DIVIDER ? '-' : one.label))).toEqual([
       'Open link in new tab',
       'Open image in new tab',
@@ -94,10 +95,41 @@ describe('a page’s context menu', () => {
     const inner = await sub.more?.()
     expect(inner?.map((one) => (one === DIVIDER ? '-' : [one.label, one.checked]))).toEqual([['Left to right', true]])
   })
+  test('gives each row the icon of what it does, and its kind’s when Chromium names nothing Orden knows', async () => {
+    const menu = readMenu(said)
+    if (!menu) throw new Error('no menu')
+    expect(menu.items.map((one) => one.name)).toEqual([null, null, 'copy-image', null, null, null])
+    const rows = menuRows(menu, () => undefined, { open: () => undefined, mark: pageMark })
+    const marks = rows.map((one) => (one === DIVIDER ? null : one.icon))
+    expect(marks).toEqual([
+      PAGE_MARKS['open-link'],
+      PAGE_MARKS['open-image'],
+      PAGE_MARKS['copy-image'],
+      null,
+      pageMark(null, 'check'),
+      pageMark(null, 'submenu'),
+    ])
+    expect(new Set([pageMark(null, 'command'), pageMark(null, 'check'), pageMark(null, 'submenu')]).size).toBe(3)
+    const inner = await rows[5]?.more?.()
+    expect(inner?.map((one) => one?.icon)).toEqual([pageMark(null, 'radio')])
+  })
+  test('every command the engine names has an icon of its own, and none is the globe', async () => {
+    const { readFileSync } = await import('node:fs')
+    const engine = readFileSync(
+      new URL('../../../../src-tauri/linux/tauri-runtime-cef/src/menu.rs', import.meta.url),
+      'utf8',
+    )
+    const named = [...engine.matchAll(/\(c"IDC_\w+", "([\w-]+)"\)/g)].map((one) => one[1] ?? '')
+    expect(named.length).toBeGreaterThan(40)
+    expect(named.filter((one) => !Object.hasOwn(PAGE_MARKS, one))).toEqual([])
+    const Globe = (await import('lucide/dist/esm/icons/globe.mjs')).default
+    expect(Object.values(PAGE_MARKS)).not.toContain(Globe)
+    expect(Object.values(PAGE_MARKS)).not.toContain(pageMark(null, 'command'))
+  })
   test('a new-tab row with nothing to open stays off', () => {
     const menu = readMenu({ ...said, link: null, image: null })
     if (!menu) throw new Error('no menu')
-    const rows = menuRows(menu, () => undefined, { open: () => undefined })
+    const rows = menuRows(menu, () => undefined, { open: () => undefined, mark: pageMark })
     expect(rows.slice(0, 2).map((one) => one !== DIVIDER && one.disabled)).toEqual([true, true])
   })
   test('with no page placed to show it over is dismissed at once', async () => {

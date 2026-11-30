@@ -21,7 +21,7 @@ import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-rig
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import { copyText } from '../../ui-controls/src/api'
 import { fileClipboard, workspace } from '../../workspace/src/api'
-import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
+import { DIVIDER, type MenuEntry, TRASH_X } from '../../ui-kit/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { carry, changeable, duplicate, newFolder, paste, removeForGood, trash } from './changes'
 import { type Entry, openWithSystem } from './commands'
@@ -130,7 +130,7 @@ export function rowMenu(view: ExplorerView, entry: Entry): MenuEntry[] {
             ? [
                 {
                   label: 'Delete for good',
-                  icon: Trash2,
+                  icon: TRASH_X,
                   hint: shortcuts.hint('explorer.delete'),
                   danger: true,
                   run: () => void removeForGood(view, paths),

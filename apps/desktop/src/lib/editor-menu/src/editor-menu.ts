@@ -1,3 +1,5 @@
+import SeparatorHorizontal from 'lucide/dist/esm/icons/separator-horizontal.mjs'
+import Minus from 'lucide/dist/esm/icons/minus.mjs'
 import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
 import ArrowDownToLine from 'lucide/dist/esm/icons/arrow-down-to-line.mjs'
 import ArrowDownWideNarrow from 'lucide/dist/esm/icons/arrow-down-wide-narrow.mjs'
@@ -30,10 +32,8 @@ import Pilcrow from 'lucide/dist/esm/icons/pilcrow.mjs'
 import Quote from 'lucide/dist/esm/icons/quote.mjs'
 import RemoveFormatting from 'lucide/dist/esm/icons/remove-formatting.mjs'
 import Repeat2 from 'lucide/dist/esm/icons/repeat-2.mjs'
-import ScissorsLineDashed from 'lucide/dist/esm/icons/scissors-line-dashed.mjs'
 import Scissors from 'lucide/dist/esm/icons/scissors.mjs'
 import Send from 'lucide/dist/esm/icons/send.mjs'
-import SeparatorHorizontal from 'lucide/dist/esm/icons/separator-horizontal.mjs'
 import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
 import SquareCode from 'lucide/dist/esm/icons/square-code.mjs'
 import StarOff from 'lucide/dist/esm/icons/star-off.mjs'
@@ -369,11 +369,11 @@ function editorMenu(
     },
     {
       label: 'Horizontal rule',
-      icon: SeparatorHorizontal,
+      icon: Minus,
       hint: shortcuts.hint('paragraph.rule'),
       run: run(insertHorizontalRule),
     },
-    { label: 'Page break', icon: ScissorsLineDashed, run: run(insertPageBreak) },
+    { label: 'Page break', icon: SeparatorHorizontal, run: run(insertPageBreak) },
     DIVIDER,
     ...composerEntries(view),
     DIVIDER,

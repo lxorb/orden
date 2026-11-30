@@ -1,10 +1,11 @@
+import FileDown from 'lucide/dist/esm/icons/file-down.mjs'
+import Quote from 'lucide/dist/esm/icons/quote.mjs'
 import AlarmClock from 'lucide/dist/esm/icons/alarm-clock.mjs'
 import BellOff from 'lucide/dist/esm/icons/bell-off.mjs'
 import Bookmark from 'lucide/dist/esm/icons/bookmark.mjs'
 import CalendarClock from 'lucide/dist/esm/icons/calendar-clock.mjs'
 import Clock from 'lucide/dist/esm/icons/clock.mjs'
 import Copy from 'lucide/dist/esm/icons/copy.mjs'
-import FileText from 'lucide/dist/esm/icons/file-text.mjs'
 import Forward from 'lucide/dist/esm/icons/forward.mjs'
 import Link from 'lucide/dist/esm/icons/link.mjs'
 import ListChecks from 'lucide/dist/esm/icons/list-checks.mjs'
@@ -13,7 +14,6 @@ import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import PinOff from 'lucide/dist/esm/icons/pin-off.mjs'
 import Pin from 'lucide/dist/esm/icons/pin.mjs'
 import Reply from 'lucide/dist/esm/icons/reply.mjs'
-import TextQuote from 'lucide/dist/esm/icons/text-quote.mjs'
 import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
 import { may, type Message, type Role } from '@orden/chats'
 import { copyText } from '../../../ui-controls/src/api'
@@ -91,12 +91,12 @@ export function messageMenu(
     { label: 'Copy link', icon: Link, run: () => void page.copyLink(message) },
     reminderRows(page, message),
     DIVIDER,
-    ...(canPost ? [{ label: 'Quote', icon: TextQuote, run: gestures.quote }] : []),
+    ...(canPost ? [{ label: 'Quote', icon: Quote, run: gestures.quote }] : []),
     ...(mine && may(role, 'edit-own', posting) && !message.poll
       ? [{ label: 'Edit message', icon: Pencil, run: gestures.edit }]
       : []),
     ...(host().addAsTask ? [{ label: 'Add as task', icon: ListChecks, run: () => page.addAsTask(message) }] : []),
-    ...(canKeep ? [{ label: 'Save as note', icon: FileText, run: () => void page.saveAsNote(message) }] : []),
+    ...(canKeep ? [{ label: 'Save as note', icon: FileDown, run: () => void page.saveAsNote(message) }] : []),
     ...removing,
     ...moderationRows(page, message),
   ]

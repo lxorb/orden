@@ -2,7 +2,7 @@
   import type { FileRef, Member, Poll } from '@orden/chats'
   import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
   import { createEditor, EditorView, modeEffects, setNoteIndex } from '@orden/editor'
-  import Calendar from 'lucide/dist/esm/icons/calendar.mjs'
+  import CalendarClock from 'lucide/dist/esm/icons/calendar-clock.mjs'
   import ChartColumn from 'lucide/dist/esm/icons/chart-column.mjs'
   import Clock from 'lucide/dist/esm/icons/clock.mjs'
   import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
@@ -329,7 +329,7 @@
     return [
       ...laterChoices(Date.now()).map((one) => ({ label: one.label, icon: Clock, run: () => pick(one.at) })),
       DIVIDER,
-      { label: 'Custom…', icon: Calendar, run: () => (custom = { at: from, pick }) },
+      { label: 'Custom…', icon: CalendarClock, run: () => (custom = { at: from, pick }) },
     ]
   }
   function scheduleAt(when: number) {

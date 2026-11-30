@@ -3,10 +3,9 @@
   import Folder from 'lucide/dist/esm/icons/folder.mjs'
   import Box from 'lucide/dist/esm/icons/box.mjs'
   import SquareCheck from 'lucide/dist/esm/icons/square-check-big.mjs'
-  import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import Undo from 'lucide/dist/esm/icons/undo-2.mjs'
   import { cubicOut } from 'svelte/easing'
-  import { DIVIDER, longPress, menu, SEARCH_MARK, segmented } from '../../ui-kit/src/api'
+  import { DIVIDER, longPress, menu, SEARCH_MARK, segmented, TRASH_X } from '../../ui-kit/src/api'
   import { Icon } from '../../glyphs/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { relativeStep } from '../../ui-controls/src/api'
@@ -89,7 +88,7 @@
       },
       { label: on ? 'Deselect' : 'Select', icon: SquareCheck, run: () => pick(item, !on) },
       DIVIDER,
-      { label: 'Delete forever', icon: Trash, danger: true, disabled: trash.busy, run: () => void trash.purge(item) },
+      { label: 'Delete forever', icon: TRASH_X, danger: true, disabled: trash.busy, run: () => void trash.purge(item) },
     ])
   }
 </script>

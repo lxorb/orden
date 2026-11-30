@@ -12,6 +12,8 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub does: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub items: Option<Vec<Item>>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -89,7 +91,7 @@ mod tests {
             "link": "https://a.example/", "image": null, "media": "none",
             "selection": "words", "editable": false, "keys": true, "misspelled": null, "suggestions": [],
             "items": [
-                { "command": 113, "label": "Copy", "kind": "command", "enabled": true, "checked": false },
+                { "command": 113, "label": "Copy", "kind": "command", "enabled": true, "checked": false, "name": "copy" },
                 { "command": 50100, "label": "Open link in new tab", "kind": "command", "enabled": true, "checked": false, "does": "open-link" },
                 { "command": 0, "label": "", "kind": "separator", "enabled": true, "checked": false },
                 { "command": 200, "label": "More", "kind": "submenu", "enabled": true, "checked": false,

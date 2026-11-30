@@ -40,6 +40,8 @@ pub struct ContextMenuItem {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub does: Option<&'static str>,
   #[serde(skip_serializing_if = "Option::is_none")]
+  pub name: Option<&'static str>,
+  #[serde(skip_serializing_if = "Option::is_none")]
   pub items: Option<Vec<ContextMenuItem>>,
 }
 
@@ -70,6 +72,99 @@ fn answered_by_the_app() -> &'static [(c_int, &'static str)] {
 
 fn does(command: c_int) -> Option<&'static str> {
   answered_by_the_app().iter().find(|(id, _)| *id == command).map(|(_, does)| *does)
+}
+
+const NAMED: &[(&CStr, &str)] = &[
+  (c"IDC_BACK", "back"),
+  (c"IDC_FORWARD", "forward"),
+  (c"IDC_RELOAD", "reload"),
+  (c"IDC_STOP", "stop"),
+  (c"IDC_PRINT", "print"),
+  (c"IDC_SAVE_PAGE", "save-page"),
+  (c"IDC_VIEW_SOURCE", "view-source"),
+  (c"IDC_CONTENT_CONTEXT_OPENLINKNEWTAB", "open-link"),
+  (c"IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW", "open-link-window"),
+  (c"IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD", "open-link-private"),
+  (c"IDC_CONTENT_CONTEXT_OPENLINKWITH", "open-link-with"),
+  (c"IDC_CONTENT_CONTEXT_SAVELINKAS", "save-link"),
+  (c"IDC_CONTENT_CONTEXT_COPYLINKLOCATION", "copy-link"),
+  (c"IDC_CONTENT_CONTEXT_COPYEMAILADDRESS", "copy-email"),
+  (c"IDC_CONTENT_CONTEXT_COPYLINKTEXT", "copy-link-text"),
+  (c"IDC_CONTENT_CONTEXT_COPYLINKTOTEXT", "copy-link-to-text"),
+  (c"IDC_CONTENT_CONTEXT_OPENIMAGENEWTAB", "open-image"),
+  (c"IDC_CONTENT_CONTEXT_SAVEIMAGEAS", "save-image"),
+  (c"IDC_CONTENT_CONTEXT_COPYIMAGE", "copy-image"),
+  (c"IDC_CONTENT_CONTEXT_COPYIMAGELOCATION", "copy-image-link"),
+  (c"IDC_CONTENT_CONTEXT_SEARCHWEBFORIMAGE", "search-image"),
+  (c"IDC_CONTENT_CONTEXT_SEARCHLENSFORIMAGE", "search-image"),
+  (c"IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH", "search-image"),
+  (c"IDC_CONTENT_CONTEXT_OPENAVNEWTAB", "open-media"),
+  (c"IDC_CONTENT_CONTEXT_SAVEAVAS", "save-media"),
+  (c"IDC_CONTENT_CONTEXT_COPYAVLOCATION", "copy-media-link"),
+  (c"IDC_CONTENT_CONTEXT_SAVEVIDEOFRAMEAS", "save-image"),
+  (c"IDC_CONTENT_CONTEXT_COPYVIDEOFRAME", "copy-image"),
+  (c"IDC_CONTENT_CONTEXT_PLAYPAUSE", "play"),
+  (c"IDC_CONTENT_CONTEXT_MUTE", "mute"),
+  (c"IDC_CONTENT_CONTEXT_LOOP", "loop"),
+  (c"IDC_CONTENT_CONTEXT_CONTROLS", "controls"),
+  (c"IDC_CONTENT_CONTEXT_PICTUREINPICTURE", "picture-in-picture"),
+  (c"IDC_CONTENT_CONTEXT_ROTATECW", "rotate-right"),
+  (c"IDC_CONTENT_CONTEXT_ROTATECCW", "rotate-left"),
+  (c"IDC_CONTENT_CONTEXT_SAVEPLUGINAS", "save-media"),
+  (c"IDC_CONTENT_CONTEXT_UNDO", "undo"),
+  (c"IDC_CONTENT_CONTEXT_REDO", "redo"),
+  (c"IDC_CONTENT_CONTEXT_CUT", "cut"),
+  (c"IDC_CONTENT_CONTEXT_COPY", "copy"),
+  (c"IDC_CONTENT_CONTEXT_PASTE", "paste"),
+  (c"IDC_CONTENT_CONTEXT_PASTE_AND_MATCH_STYLE", "paste-plain"),
+  (c"IDC_CONTENT_CONTEXT_DELETE", "delete"),
+  (c"IDC_CONTENT_CONTEXT_SELECTALL", "select-all"),
+  (c"IDC_CONTENT_CONTEXT_SEARCHWEBFOR", "search"),
+  (c"IDC_CONTENT_CONTEXT_GOTOURL", "go-to"),
+  (c"IDC_CONTENT_CONTEXT_TRANSLATE", "translate"),
+  (c"IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE", "translate"),
+  (c"IDC_CONTENT_CONTEXT_LANGUAGE_SETTINGS", "settings"),
+  (c"IDC_CONTENT_CONTEXT_INSPECTELEMENT", "inspect"),
+  (c"IDC_CONTENT_CONTEXT_INSPECTBACKGROUNDPAGE", "inspect"),
+  (c"IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE", "view-source"),
+  (c"IDC_CONTENT_CONTEXT_RELOADFRAME", "reload"),
+  (c"IDC_CONTENT_CONTEXT_EMOJI", "emoji"),
+  (c"IDC_CONTENT_CONTEXT_GENERATE_QR_CODE", "qr-code"),
+  (c"IDC_CONTENT_CONTEXT_EXIT_FULLSCREEN", "exit-full-screen"),
+  (c"IDC_CONTENT_CONTEXT_SHARING_SUBMENU", "share"),
+  (c"IDC_SEND_TAB_TO_SELF", "send"),
+  (c"IDC_ROUTE_MEDIA", "cast"),
+  (c"IDC_CONTENT_CONTEXT_GENERATEPASSWORD", "password"),
+  (c"IDC_CONTENT_CONTEXT_SHOWALLSAVEDPASSWORDS", "password"),
+  (c"IDC_CONTENT_CONTEXT_ACCESSIBILITY_LABELS_TOGGLE", "accessibility"),
+  (c"IDC_SPELLCHECK_MENU", "spelling"),
+  (c"IDC_CHECK_SPELLING_WHILE_TYPING", "spelling"),
+  (c"IDC_CONTENT_CONTEXT_SPELLING_TOGGLE", "spelling"),
+  (c"IDC_SPELLCHECK_SUGGESTION_0", "spelling-suggestion"),
+  (c"IDC_SPELLCHECK_SUGGESTION_1", "spelling-suggestion"),
+  (c"IDC_SPELLCHECK_SUGGESTION_2", "spelling-suggestion"),
+  (c"IDC_SPELLCHECK_SUGGESTION_3", "spelling-suggestion"),
+  (c"IDC_SPELLCHECK_SUGGESTION_4", "spelling-suggestion"),
+  (c"IDC_SPELLCHECK_ADD_TO_DICTIONARY", "add-to-dictionary"),
+  (c"IDC_WRITING_DIRECTION_MENU", "writing-direction"),
+  (c"IDC_WRITING_DIRECTION_DEFAULT", "writing-direction"),
+  (c"IDC_WRITING_DIRECTION_LTR", "left-to-right"),
+  (c"IDC_WRITING_DIRECTION_RTL", "right-to-left"),
+];
+
+fn named() -> &'static [(c_int, &'static str)] {
+  static IDS: OnceLock<Vec<(c_int, &'static str)>> = OnceLock::new();
+  IDS.get_or_init(|| {
+    NAMED
+      .iter()
+      .map(|(name, said)| (unsafe { cef_id_for_command_id_name(name.as_ptr()) }, *said))
+      .filter(|(id, _)| *id != -1)
+      .collect()
+  })
+}
+
+fn name(command: c_int) -> Option<&'static str> {
+  named().iter().find(|(id, _)| *id == command).map(|(_, said)| *said)
 }
 
 const MENU_KEY: c_int = 0x5D;
@@ -218,6 +313,7 @@ fn items(model: &MenuModel, depth: usize) -> Vec<ContextMenuItem> {
         enabled: model.is_enabled_at(index) != 0,
         checked: model.is_checked_at(index) != 0,
         does: does(model.command_id_at(index)),
+        name: name(model.command_id_at(index)),
         items,
       })
     })

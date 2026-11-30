@@ -1,3 +1,4 @@
+import CirclePlay from 'lucide/dist/esm/icons/circle-play.mjs'
 import ArrowDownWideNarrow from 'lucide/dist/esm/icons/arrow-down-wide-narrow.mjs'
 import ArrowUpNarrowWide from 'lucide/dist/esm/icons/arrow-up-narrow-wide.mjs'
 import Asterisk from 'lucide/dist/esm/icons/asterisk.mjs'
@@ -30,7 +31,6 @@ import SlidersHorizontal from 'lucide/dist/esm/icons/sliders-horizontal.mjs'
 import Snowflake from 'lucide/dist/esm/icons/snowflake.mjs'
 import SquareCheck from 'lucide/dist/esm/icons/square-check.mjs'
 import SquareFunction from 'lucide/dist/esm/icons/square-function.mjs'
-import Sun from 'lucide/dist/esm/icons/sun.mjs'
 import Tag from 'lucide/dist/esm/icons/tag.mjs'
 import Timer from 'lucide/dist/esm/icons/timer.mjs'
 import Type from 'lucide/dist/esm/icons/type.mjs'
@@ -326,7 +326,7 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
           place < frozen
             ? {
                 label: 'Unfreeze',
-                icon: Sun,
+                icon: CirclePlay,
                 run: () => kit.change((b, i) => setViewOrden(b, i, 'freeze', undefined)),
               }
             : {

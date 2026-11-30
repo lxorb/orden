@@ -1,8 +1,8 @@
 import { type PressedKey, webPages } from '@orden/contracts'
+import TextSearch from 'lucide/dist/esm/icons/text-search.mjs'
 import ClipboardPaste from 'lucide/dist/esm/icons/clipboard-paste.mjs'
 import Copy from 'lucide/dist/esm/icons/copy.mjs'
 import Eraser from 'lucide/dist/esm/icons/eraser.mjs'
-import Search from 'lucide/dist/esm/icons/search.mjs'
 import SquareDashedText from 'lucide/dist/esm/icons/square-dashed-text.mjs'
 import Unplug from 'lucide/dist/esm/icons/unplug.mjs'
 import type { Usage } from '@orden/online/load'
@@ -1339,7 +1339,7 @@ class Session {
       },
       DIVIDER,
       { label: 'Select all', icon: SquareDashedText, run: () => this.term.selectAll() },
-      { label: 'Find', icon: Search, hint: shortcuts.hint('edit.find'), run: () => (this.finding = true) },
+      { label: 'Find', icon: TextSearch, hint: shortcuts.hint('edit.find'), run: () => (this.finding = true) },
       { label: 'Clear', icon: Eraser, run: () => this.term.clear() },
       ...(this.detachable ? [DIVIDER, { label: 'Detach', icon: Unplug, run: () => this.detachSession() }] : []),
     ]

@@ -88,6 +88,7 @@ export { default as SharedMark } from './SharedMark.svelte'
 export { edgePeek, GRACE } from './edge-peek.svelte'
 export type { Spelling, Walk } from './list-keys'
 export { DIVIDER, isSubmenu, walkableRows } from './menu-item'
+export { TRASH_X } from './trash-x'
 export type { MenuAction, MenuEntry, MenuGroup, MenuItem, MenuRow } from './menu-item'
 export {
   aimsAt,

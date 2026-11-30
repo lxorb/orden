@@ -1,7 +1,3 @@
-import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
-import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs'
-import Globe from 'lucide/dist/esm/icons/globe.mjs'
-import Image from 'lucide/dist/esm/icons/image.mjs'
 import type { IconNode } from 'lucide'
 import { invoke, isRecord, isString, takeKeyboard } from '../../platform/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
@@ -16,6 +12,7 @@ interface MenuItemAsked {
   enabled: boolean
   checked: boolean
   does: Does | null
+  name: string | null
   items: MenuItemAsked[]
 }
 export interface MenuAsked {
@@ -78,6 +75,7 @@ function readItem(said: unknown): MenuItemAsked | null {
     enabled: said.enabled === true,
     checked: said.checked === true,
     does: DOES.find((one) => one === said.does) ?? null,
+    name: filled(said.name),
     items: Array.isArray(said.items) ? said.items.flatMap((one) => readItem(one) ?? []) : [],
   }
 }
@@ -154,9 +152,8 @@ export function onScreen(tab: string, at: Rect, zoom: number): Rect | null {
 }
 export interface OwnRows {
   open: (url: string) => void
+  mark: (name: string | null, kind: MenuItemAsked['kind']) => IconNode
 }
-const markOf = (one: MenuItemAsked): IconNode =>
-  one.kind === 'submenu' ? Ellipsis : one.does === 'open-link' ? AppWindow : one.does === 'open-image' ? Image : Globe
 export function menuRows(asked: MenuAsked, pick: (command: number) => void, own: OwnRows): MenuEntry[] {
   const rows = (items: readonly MenuItemAsked[]): MenuEntry[] =>
     items.map((one): MenuEntry => {
@@ -164,7 +161,7 @@ export function menuRows(asked: MenuAsked, pick: (command: number) => void, own:
       if (one.kind === 'submenu') {
         return {
           label: one.label,
-          icon: markOf(one),
+          icon: own.mark(one.name ?? one.does, one.kind),
           disabled: !one.enabled,
           run: () => undefined,
           more: () => Promise.resolve(rows(one.items)),
@@ -173,7 +170,7 @@ export function menuRows(asked: MenuAsked, pick: (command: number) => void, own:
       const opens = one.does === 'open-link' ? asked.link : one.does === 'open-image' ? asked.image : null
       return {
         label: one.label,
-        icon: markOf(one),
+        icon: own.mark(one.name ?? one.does, one.kind),
         disabled: !one.enabled || (one.does !== null && opens === null),
         ...(one.kind === 'command' ? {} : { checked: one.checked }),
         run: () => (opens === null ? pick(one.command) : own.open(opens)),
@@ -203,7 +200,7 @@ class Asked {
       return
     }
     this.closeMenu()
-    const { workspace } = await import('../../workspace/src/api')
+    const [{ workspace }, { pageMark }] = await Promise.all([import('../../workspace/src/api'), import('./page-marks')])
     const done = { tab: asked.tab, id: asked.id, which: -1 }
     const pick = (command: number | null) => {
       if (this.menuOpen !== done) return
@@ -215,6 +212,7 @@ class Asked {
         pick(null)
         workspace.openPage(url, 'behind', asked.tab)
       },
+      mark: pageMark,
     })
     this.menuOpen = done
     this.watchMenu()

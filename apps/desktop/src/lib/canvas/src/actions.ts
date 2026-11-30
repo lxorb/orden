@@ -1,3 +1,4 @@
+import Link from 'lucide/dist/esm/icons/link.mjs'
 import AlignCenterHorizontal from 'lucide/dist/esm/icons/align-center-horizontal.mjs'
 import AlignCenterVertical from 'lucide/dist/esm/icons/align-center-vertical.mjs'
 import AlignEndHorizontal from 'lucide/dist/esm/icons/align-end-horizontal.mjs'
@@ -19,7 +20,6 @@ import Frame from 'lucide/dist/esm/icons/frame.mjs'
 import Group from 'lucide/dist/esm/icons/group.mjs'
 import Image from 'lucide/dist/esm/icons/image.mjs'
 import Layers from 'lucide/dist/esm/icons/layers.mjs'
-import Link2 from 'lucide/dist/esm/icons/link-2.mjs'
 import Lock from 'lucide/dist/esm/icons/lock.mjs'
 import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
 import Maximize from 'lucide/dist/esm/icons/maximize.mjs'
@@ -740,7 +740,7 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
           { label: 'Card', icon: StickyNote, run: () => void place(store, 'text', at, putting) },
           { label: 'Note', icon: FileText, run: () => void place(store, 'file', at, putting) },
           { label: 'Picture', icon: Image, run: () => void place(store, 'picture', at, putting) },
-          { label: 'Link', icon: Link2, run: () => void place(store, 'link', at, putting) },
+          { label: 'Link', icon: Link, run: () => void place(store, 'link', at, putting) },
           { label: 'Frame', icon: Frame, run: () => void place(store, 'group', at, putting) },
         ]
       : [],
