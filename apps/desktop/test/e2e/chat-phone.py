@@ -39,7 +39,7 @@ CENTRE = """(([words]) => {
 })"""
 LEVEL = """JSON.stringify((() => {
   const box = document.querySelector('[data-chat-pane=chat] .composer .box')
-  const tool = box?.querySelector(".tool[aria-label='Attach something']")
+  const tool = box?.querySelector(".tool[aria-label='Add']")
   const words = box?.querySelector('.placeholder') ?? [...(box?.querySelectorAll('.cm-line') ?? [])].findLast((one) => one.textContent)
   if (!tool || !words) return null
   const range = document.createRange()
@@ -369,6 +369,7 @@ def seed(worker: harness.Worker) -> None:
         worker.request(f"/v1/join/{link}", tokens[email], {})
     chats = {}
     for name in ("Team talk", "Long talk"):
+        worker.chats_on(tokens[OWNER], space)
         chat = worker.request("/v2/chats", tokens[OWNER], {"space": space})["chat"]
         worker.request(
             f"/v1/spaces/{space}/notes",

@@ -89,6 +89,7 @@ def main() -> int:
             worker.request(f"/v1/spaces/{space['id']}/share/invite", tokens[OWNER], {"email": email, "role": "write"})
             link = worker.waits_for_mail(email, r"/join/([a-f0-9]+)", f"{email}'s invitation").group(1)
             worker.request(f"/v1/join/{link}", tokens[email], {})
+        worker.chats_on(tokens[OWNER], space["id"])
         chat = worker.request("/v2/chats", tokens[OWNER], {"space": space["id"]})["chat"]
         say(f"Team holds {chat}, shared with Lucile and Mia")
         key = worker.request("/v2/push/key", tokens[MEMBER])

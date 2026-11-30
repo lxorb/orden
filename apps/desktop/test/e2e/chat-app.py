@@ -92,6 +92,7 @@ def main() -> int:
         worker.request(f"/v1/join/{link}", tokens[MEMBER], {})
         chats = {}
         for space, name in (("Team", "Team talk"), ("Home", "Diary")):
+            worker.chats_on(tokens[OWNER], spaces[space])
             chat = worker.request("/v2/chats", tokens[OWNER], {"space": spaces[space]})["chat"]
             worker.request(
                 f"/v1/spaces/{spaces[space]}/notes",

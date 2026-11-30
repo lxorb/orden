@@ -285,7 +285,7 @@ def main() -> int:
         for email, name in NAMES.items():
             worker.request("/v1/me", tokens[email], {"name": name}, method="PATCH")
         space = worker.request("/v1/spaces", tokens[OWNER], {"name": SPACE})["space"]
-        worker.request(f"/v2/chats/spaces/{space['id']}", tokens[OWNER], {"on": True}, method="PUT")
+        worker.chats_on(tokens[OWNER], space["id"])
         for email, role in ((MEMBER, "write"), (READER, "read")):
             worker.request(
                 f"/v1/spaces/{space['id']}/share/invite", tokens[OWNER], {"email": email, "role": role}
@@ -335,7 +335,7 @@ def main() -> int:
         DRIVE.shot(member, "lucile-replies")
         row_of(member, "Hello team").hover()
         emoji = member.locator(".chat-tab [role=toolbar] button.emoji").first
-        picked = emoji.get_attribute("aria-label") or ""
+        picked = (emoji.text_content() or "").strip()
         emoji.click()
         took = came(
             owner,

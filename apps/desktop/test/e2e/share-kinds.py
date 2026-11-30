@@ -142,6 +142,7 @@ def main() -> int:
         token = worker.account(OWNER)
         worker.request("/v1/me", token, {"name": "Emil"}, method="PATCH")
         space = worker.request("/v1/spaces", token=token, body={"name": SPACE})["space"]
+        worker.chats_on(token, space["id"])
         owner = device(browser, "owner", ORIGIN, token)
         root = wait_for(
             owner,

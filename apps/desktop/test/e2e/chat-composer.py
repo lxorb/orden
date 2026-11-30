@@ -26,7 +26,7 @@ async () => {
 MEASURE = """
 () => {
   const box = document.querySelector('.chat-tab .composer .box')
-  const tool = box?.querySelector(".tool[aria-label='Attach something']")
+  const tool = box?.querySelector(".tool[aria-label='Add']")
   if (!box || !tool) return null
   const middle = (rect) => rect.top + rect.height / 2
   const inked = (node) => {

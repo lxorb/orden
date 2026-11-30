@@ -991,6 +991,8 @@ class Worker:
         timeout: float = 20,
     ) -> Any:
         return request(path, token, body, method, timeout)
+    def chats_on(self, token: str, space: str) -> None:
+        self.request(f"/v2/chats/spaces/{space}", token, {"on": True}, method="PUT")
     def account(self, email: str) -> str:
         token = uuid.uuid4().hex + uuid.uuid4().hex
         digest = hashlib.sha256(token.encode()).hexdigest()
