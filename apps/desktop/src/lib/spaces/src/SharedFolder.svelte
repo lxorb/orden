@@ -26,6 +26,7 @@
         disabled={!row.note}
         title={row.name}
         style:--depth={row.depth - 1}
+        style:padding-inline-start="calc(var(--row-pad) + var(--depth) * var(--row-indent))"
         onclick={() => open(row)}
       >
         <FileMark mark={row.mark ? fileMark(row.mark) : 'file'} />
@@ -54,8 +55,5 @@
   nav {
     display: flex;
     flex-direction: column;
-  }
-  nav .orden-row {
-    padding-inline-start: calc(var(--row-pad) + var(--depth, 0) * var(--row-indent));
   }
 </style>
