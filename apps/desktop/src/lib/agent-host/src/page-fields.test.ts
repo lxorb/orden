@@ -93,7 +93,7 @@ describe('the answer spaces of a printed page', () => {
     expect(blank?.question).toBe('Name:')
     expect(blank?.x).toBe(110)
   })
-  test('come in the units of the page note', () => {
+  test('come in the units of the notebook', () => {
     const read = scaled(fieldsOf(worksheet()), 2048 / 595)
     expect(read.size).toBeCloseTo((SIZE * 2048) / 595, 1)
     expect(read.fields[0]!.x).toBe(Math.round((72 * 2048) / 595))

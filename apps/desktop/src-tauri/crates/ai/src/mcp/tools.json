@@ -494,7 +494,7 @@
   },
   {
     "name": "list_notes",
-    "description": "The notes and folders in a space, one path a line, a folder ending in /: notes, canvases, page notes, PDFs, web notes and folders, empty ones too.",
+    "description": "The notes and folders in a space, one path a line, a folder ending in /: notes, canvases, notebooks, PDFs, web pages and folders, empty ones too.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -566,7 +566,7 @@
   },
   {
     "name": "read_canvas",
-    "description": "A canvas or page note as JSON Canvas: cards (ids, text, places), connections, a page note's pages and each card's page. A PDF page (`pages`, else 1-20) adds fontSize and fields (x, y, width, height from its corner, and question). Answer in a card cut to a field, short lines filling it.",
+    "description": "A canvas or notebook as JSON Canvas: cards (ids, text, places), connections, a notebook's pages and each card's page. A PDF page (`pages`, else 1-20) adds fontSize and fields (x, y, width, height from its corner, and question). Answer in a card cut to a field, short lines filling it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -574,7 +574,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a canvas or page note tab's id."
+          "description": "In place of path: a canvas or notebook tab's id."
         },
         "pages": { "type": "string" }
       }
@@ -583,7 +583,7 @@
   },
   {
     "name": "note_screenshot",
-    "description": "PNG of a note, canvas or page note's `page`, in the reader's theme unless `theme` names one. area: [x, y, width, height] in read_canvas's units (notes 800 px wide).",
+    "description": "PNG of a note, canvas or notebook's `page`, in the reader's theme unless `theme` names one. area: [x, y, width, height] in read_canvas's units (notes 800 px wide).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -868,7 +868,7 @@
   },
   {
     "name": "create_note",
-    "description": "Make a new note, canvas, page note or web note, never over an existing file. The kind is the path's ending (.md, .canvas, .pages, .url) or `kind`. `open` opens it behind the reader's tab.",
+    "description": "Make a new note, canvas, notebook or web page, never over an existing file. The kind is the path's ending (.md, .canvas, .pages, .url) or `kind`. `open` opens it behind the reader's tab.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -876,7 +876,7 @@
         "path": { "type": "string" },
         "kind": { "type": "string", "enum": ["note", "canvas", "pages", "web"] },
         "content": { "type": "string", "description": "A note's words, or a canvas's JSON." },
-        "url": { "type": "string", "description": "A web note's address." },
+        "url": { "type": "string", "description": "A web page's address." },
         "open": { "type": "boolean" }
       },
       "required": ["path"]
@@ -899,7 +899,7 @@
   },
   {
     "name": "edit_canvas",
-    "description": "Change a canvas or page note by ops, merged live with the reader's. In a page note `page` (from 1) on add_card or move puts x, y from its corner; add_page (after?), remove_page, move_page (to). Text cards take fontSize, fit, bare (no card), color by add_card or style, null clears; on a PDF page its fontSize, bare.",
+    "description": "Change a canvas or notebook by ops, merged live with the reader's. In a notebook `page` (from 1) on add_card or move puts x, y from its corner; add_page (after?), remove_page, move_page (to). Text cards take fontSize, fit, bare (no card), color by add_card or style, null clears; on a PDF page its fontSize, bare.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -907,7 +907,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a canvas or page note tab's id."
+          "description": "In place of path: a canvas or notebook tab's id."
         },
         "ops": {
           "type": "array",

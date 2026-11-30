@@ -22,7 +22,7 @@ function note(count: number): Canvas {
 function card(canvas: Canvas, id: string): CanvasNode | undefined {
   return canvas.nodes.find((one) => one.id === id)
 }
-describe('reading a page note', () => {
+describe('reading a notebook', () => {
   test('the pages in order, and each card on the page it starts on', () => {
     const three = note(3)
     const [, second] = pagesOf(three)
@@ -76,7 +76,7 @@ describe('changing one', () => {
     expect(card(gone, written.made[0] ?? '')).toBeUndefined()
     expect(pagesOf(applied(gone, [{ op: 'remove', id: last?.id }]).canvas)).toHaveLength(1)
   })
-  test('never the last page; pages only in a page note; a page that is there', () => {
+  test('never the last page; pages only in a notebook; a page that is there', () => {
     const one = note(1)
     const only = pagesOf(one)[0]?.id
     expect(refusal(() => applied(one, [{ op: 'remove_page', id: only }]))).toBe('bad_arguments')

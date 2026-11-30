@@ -64,7 +64,7 @@ beforeEach(() => {
 })
 const call = (args: Record<string, unknown>) => ({ args, caller: {} }) as unknown as Call
 describe('a screenshot of a note', () => {
-  test('is drawn in the window’s own theme when none is named, for a note, a canvas and a page note', async () => {
+  test('is drawn in the window’s own theme when none is named, for a note, a canvas and a notebook', async () => {
     await noteScreenshot(call({ path: 'Plan.md' }))
     await noteScreenshot(call({ path: 'Board.canvas' }))
     await noteScreenshot(call({ path: 'Reading.pages' }))

@@ -52,7 +52,7 @@ vi.spyOn(protection, 'agentsMay').mockImplementation((path) => !String(path).sta
 vi.spyOn(protection, 'locked').mockImplementation((path) => String(path).startsWith('/space/Finance'))
 const { workspaceTabs } = await import('./tabs')
 const { answerTheCrate } = await import('./crate')
-test('a copy of a locked web note made by a split stays behind its lock, for the reader and for agents', async () => {
+test('a copy of a locked web page made by a split stays behind its lock, for the reader and for agents', async () => {
   workspace.collapsePanes()
   workspace.tabs = []
   workspace.spaces = [{ id: 'one', name: 'One', root: '/space' }]

@@ -64,7 +64,7 @@ vi.spyOn(protection, 'agentsMay').mockImplementation((path) => path !== lockedWe
 const { answerTheCrate } = await import('./crate')
 const { workspaceTabs } = await import('./tabs')
 const { captureToNote } = await import('./capture')
-describe('a web note behind a lock shut to agents', () => {
+describe('a web page behind a lock shut to agents', () => {
   test('is not among the reader tabs an agent may drive', async () => {
     expect(await answerTheCrate('agent.reader_tabs', {})).toEqual([])
   })

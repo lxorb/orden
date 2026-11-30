@@ -48,7 +48,7 @@ function canvasOf(call: Call, writing: boolean): Target {
   const asked = need(call, 'path')
   const relative = writing ? judgedForWriting(asked) : judged(asked)
   if (!isCanvasTarget(relative) && !isPagesTarget(relative)) {
-    throw new Refused('bad_arguments', `${relative} is not a canvas or a page note`)
+    throw new Refused('bad_arguments', `${relative} is not a canvas or a notebook`)
   }
   const path = onDisk(place, relative)
   if (writing && !canWriteAt(path)) {
@@ -59,7 +59,7 @@ function canvasOf(call: Call, writing: boolean): Target {
 }
 const PLANES = kindsWhere((one) => one.plane)
 function canvasInTab(call: Call, writing: boolean): Target {
-  const { tab, place, relative } = namedTab(call, PLANES, 'a canvas or page note')
+  const { tab, place, relative } = namedTab(call, PLANES, 'a canvas or notebook')
   if (relative !== null) {
     const args = { ...call.args, tab: null, path: relative, space: place.space.id }
     return canvasOf({ ...call, args }, writing)

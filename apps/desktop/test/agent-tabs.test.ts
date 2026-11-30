@@ -466,7 +466,7 @@ describe('where the reader is', () => {
   })
 })
 describe('a tab of every kind, made behind the reader', () => {
-  test('a note with words, a canvas, a page note: behind, beside the selected tab', async () => {
+  test('a note with words, a canvas, a notebook: behind, beside the selected tab', async () => {
     expect(await call('workspace_tabs', { op: 'new', kind: 'note', content: 'Hello' })).toMatchObject({
       result: { id: 'new-note', unsaved: true },
     })
@@ -597,7 +597,7 @@ describe('a file of every kind', () => {
         .filter((one) => one.command === 'write_note')
         .map((one) => [String(one.args.path), String(one.args.content)]),
     )
-  test('a canvas, a page note and a web note, by ending or by kind', async () => {
+  test('a canvas, a notebook and a web page, by ending or by kind', async () => {
     expect(await call('create_note', { path: 'boards/Map.canvas' })).toMatchObject({
       result: { path: 'boards/Map.canvas', created: true },
     })
@@ -612,7 +612,7 @@ describe('a file of every kind', () => {
     expect(JSON.parse(files['/s/Work/Lecture.pages'] ?? '').nodes).toHaveLength(1)
     expect(files['/s/Work/Docs.url']).toContain('URL=https://docs.example/')
   })
-  test('never over a file, never a web note with no address', async () => {
+  test('never over a file, never a web page with no address', async () => {
     expect(await call('create_note', { path: 'Plan.md' })).toMatchObject({ code: 'exists' })
     expect(await call('create_note', { path: 'Docs.url' })).toMatchObject({
       code: 'bad_arguments',
@@ -622,7 +622,7 @@ describe('a file of every kind', () => {
     })
     expect(written()).toEqual({})
   })
-  test('never a page note beside a PDF it would take for its paper', async () => {
+  test('never a notebook beside a PDF it would take for its paper', async () => {
     expect(await call('create_note', { path: 'Report', kind: 'pages' })).toMatchObject({
       code: 'exists',
     })

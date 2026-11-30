@@ -95,7 +95,7 @@ function replaced(canvas: Canvas, card: CanvasNode): Canvas {
   return { ...canvas, nodes: canvas.nodes.map((node) => (node.id === card.id ? card : node)) }
 }
 const LEADING = 1.55
-const OPS = 'add_card, edit_text, style, move, connect, remove, and in a page note add_page, remove_page, move_page'
+const OPS = 'add_card, edit_text, style, move, connect, remove, and in a notebook add_page, remove_page, move_page'
 export function applied(
   canvas: Canvas,
   ops: unknown,
