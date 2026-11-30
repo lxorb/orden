@@ -110,7 +110,7 @@
     border-radius: var(--radius-md);
   }
   .files.over {
-    outline: 2px dashed var(--accent);
+    outline: var(--drop-ring);
     outline-offset: 2px;
   }
   .line {

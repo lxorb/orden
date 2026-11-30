@@ -116,6 +116,14 @@ describe('the ring a keyboard leaves', () => {
     expect(tokens).toContain('--focus-ring-offset:')
     expect(shared).toContain('outline: var(--focus-ring)')
   })
+  test('and the ring over a place a file may drop is one token too', () => {
+    const tokens = readFileSync(join(THEMES, 'tokens.css'), 'utf8')
+    expect(tokens).toContain('--drop-ring:')
+    const own = components
+      .filter((one) => rules(one.style).some((rule) => /outline:[^;]*dashed/.test(rule.declarations)))
+      .map((one) => one.name)
+    expect(own).toEqual([])
+  })
   test('is never left by a pointer press, only text fields keeping theirs', () => {
     const sheet = ['base.css', 'editor.css'].map((name) => readFileSync(join(THEMES, name), 'utf8')).join('\n')
     const POINTING = /^:root\[data-pointing\]\s*/

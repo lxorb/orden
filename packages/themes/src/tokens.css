@@ -73,6 +73,7 @@
   --selection-radius: 6px;
   --focus-ring: 2px solid var(--accent);
   --focus-ring-offset: -2px;
+  --drop-ring: 2px dashed var(--accent);
   --code-number-color: var(--muted);
   --code-number-rule: var(--line-strong);
   --code-number-gap: var(--space-2);

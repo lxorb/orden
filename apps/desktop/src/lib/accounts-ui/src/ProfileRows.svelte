@@ -328,7 +328,7 @@
     opacity: 1;
   }
   .picture.over {
-    outline: 2px dashed var(--accent);
+    outline: var(--drop-ring);
     outline-offset: 3px;
   }
   @media (hover: none) {
