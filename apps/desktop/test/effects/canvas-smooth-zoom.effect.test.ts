@@ -5,6 +5,7 @@ import { blankCanvas } from '@orden/markdown/canvas'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
 import { graphPoint } from '../../src/lib/camera/src/api'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
+import { idle } from './settle'
 
 Element.prototype.animate = () =>
   ({
@@ -95,4 +96,28 @@ test('quick notches add up and the canvas lands on all of them, with no step bac
     before = scale()
   }
   expect(scale()).toBeCloseTo(1.2 ** 3, 6)
+})
+const plane = () => host.querySelector<HTMLElement>('.plane')
+const rested = () => idle(260)
+test('at rest after a zoom the plane is no layer of its own, so it is drawn again sharp at the scale it rests at', async () => {
+  turned({ deltaY: -100, ctrlKey: true })
+  frame()
+  expect(plane()?.classList.contains('moving')).toBe(true)
+  for (let one = 0; one < 120 && waiting.size; one++) frame()
+  await rested()
+  flushSync()
+  expect(scale()).toBeCloseTo(1.2, 6)
+  expect(plane()?.classList.contains('moving')).toBe(false)
+  for (let one = 0; one < 10; one++) frame()
+  await rested()
+  flushSync()
+  expect(plane()?.classList.contains('moving')).toBe(false)
+})
+test('a pan alone keeps its layer, which is drawn at the scale it shows', async () => {
+  turned({ deltaY: 7.5 })
+  for (let one = 0; one < 10; one++) frame()
+  await rested()
+  flushSync()
+  expect(scale()).toBe(1)
+  expect(plane()?.classList.contains('moving')).toBe(true)
 })

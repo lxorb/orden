@@ -33,7 +33,7 @@
     palette: Palette
   } = $props()
   let element = $state<HTMLCanvasElement>()
-  const ratio = $derived(Math.min(2, pixelRatio.now))
+  const ratio = $derived(Math.min(3, pixelRatio.now))
   function paint() {
     if (!element) return
     paintFar(element, {

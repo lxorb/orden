@@ -29,7 +29,7 @@
   const FURTHEST = 1.8
   let below = $state<HTMLCanvasElement>()
   let above = $state<HTMLCanvasElement>()
-  const ratio = $derived(Math.min(2, pixelRatio.now))
+  const ratio = $derived(Math.min(3, pixelRatio.now))
   const wide = $derived(Math.max(1, width + 2 * MARGIN))
   const tall = $derived(Math.max(1, height + 2 * MARGIN))
   let painted = $state.raw<Camera | null>(null)

@@ -138,14 +138,17 @@
   let wheelFrom: Camera | null = null
   const STILL_AFTER = 180
   let moving = $state(false)
-  let raised = 0
+  let rastered = 0
   const looked = $derived(`${String(camera.x)} ${String(camera.y)} ${String(camera.scale)}`)
   $effect(() => {
     if (!looked) return
-    if (!moving) raised = untrack(() => camera.scale)
-    moving = true
+    const scale = camera.scale
+    untrack(() => {
+      if (!moving) rastered = scale
+      moving = true
+    })
     const stopping = setTimeout(() => {
-      if (camera.scale !== raised) moving = false
+      if (untrack(() => camera.scale) !== rastered) moving = false
     }, STILL_AFTER)
     return () => clearTimeout(stopping)
   })
