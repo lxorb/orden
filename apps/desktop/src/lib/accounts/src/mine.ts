@@ -1,6 +1,7 @@
 import { account } from './account.svelte'
 import { sha256, withOrWithout } from '../../platform/src/api'
 import { dropAvatar, type OwnProfile, type ProfileChanges, saveAvatar, saveNick, saveProfile } from './calls'
+import { type Availability, availabilityOf } from './availability'
 import type { Crop } from './crop'
 import type { Face } from './face'
 
@@ -16,6 +17,20 @@ function worn(token: string, profile: OwnProfile): void {
 export async function changeProfile(changes: ProfileChanges): Promise<void> {
   const token = held()
   worn(token, await saveProfile(token, changes))
+}
+export async function chooseAvailability(availability: Availability): Promise<void> {
+  const token = held()
+  const before = account.user
+  const was = availabilityOf(before)
+  if (before) account.user = { ...before, availability }
+  try {
+    worn(token, await saveProfile(token, { availability }))
+  } catch (error) {
+    if (account.user && before && account.accountToken === token) {
+      account.user = { ...account.user, availability: was }
+    }
+    throw error
+  }
 }
 export async function wearFace(picture: HTMLCanvasElement, crop: Crop, view: number) {
   const token = held()

@@ -14,6 +14,7 @@ export type FromHub =
   | { t: 'ai' }
   | { t: 'pass' }
   | { t: 'settings' }
+  | { t: 'me' }
   | ChatPoke
 type Fields = Record<string, unknown>
 const text = (fields: Fields, name: string, most: number): string | null => {

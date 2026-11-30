@@ -1,19 +1,21 @@
 import { api, request } from './client'
 import { isRecord, isString } from '../../platform/src/api'
+import type { Availability } from './availability'
 import type { Avatar, Presence, Status } from './face'
 import { type Person, readPerson, readPresence } from './read'
 
 export interface ProfileChanges {
   bio?: string | null
-  status?: Status | null
+  status?: Omit<Status, 'quiet'> | null
   zone?: string | null
-  hidden?: boolean
+  availability?: Availability
 }
 export interface OwnProfile {
   avatar: Avatar | null
   bio: string | null
   status: Status | null
   zone: string | null
+  availability?: Availability
   hidden: boolean
 }
 const ids = (list: readonly string[]) => list.map(encodeURIComponent).join(',')

@@ -1,6 +1,7 @@
 import type { Bookmark } from '@orden/contracts'
 import { ApiError, BASE, request } from './client'
 import { isRecord, isString, parsed } from '../../platform/src/api'
+import type { Availability } from './availability'
 import type { Avatar, Status } from './face'
 import { readSettings, saveSettings } from './settings'
 
@@ -13,6 +14,7 @@ export interface Account {
   bio?: string | null
   status?: Status | null
   zone?: string | null
+  availability?: Availability
   hidden?: boolean
   nicks?: Record<string, string>
 }

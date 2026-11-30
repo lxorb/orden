@@ -70,7 +70,13 @@ export function hearAccountSettings(): () => void {
   let stop: (() => void) | null = null
   const off = whenLoaded(
     () => import('./sync-client/src/api'),
-    ({ hub }) => (stop = accountSettings.hear(hub)),
+    ({ hub }) => {
+      const reread = () => void account.reread()
+      const offs = [accountSettings.hear(hub), hub.on('me', reread), hub.opened(reread)]
+      stop = () => {
+        for (const one of offs) one()
+      }
+    },
   )
   return () => {
     off()

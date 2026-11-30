@@ -498,6 +498,21 @@ describe('chats', () => {
       if (writer) await hangUp(logs.of(chat), writer)
       expect(owner.takeOf('here').at(-1)?.who).toEqual([`user:${ids.owner}`])
     })
+    test('somebody who appears offline is not here and types nothing, from their next socket or at once', async () => {
+      const chat = await chatOfOwner()
+      const writer = await socketOf('writer', chat)
+      const appear = (availability: string) =>
+        call(env, '/v2/me/profile', { method: 'PUT', token: people.owner, body: { availability } })
+      await appear('offline')
+      const owner = await socketOf('owner', chat)
+      expect(writer.takeOf('here').at(-1)?.who).toEqual([`user:${ids.writer}`])
+      await say(logs.of(chat), owner, { t: 'typing' })
+      expect(writer.takeOf('typing')).toEqual([])
+      await appear('dnd')
+      expect(writer.takeOf('here').at(-1)?.who.sort()).toEqual([`user:${ids.owner}`, `user:${ids.writer}`].sort())
+      await appear('offline')
+      expect(writer.takeOf('here').at(-1)?.who).toEqual([`user:${ids.writer}`])
+    })
     test('read places follow the reader’s devices, and everybody sees them in a small chat', async () => {
       const chat = await chatOfOwner()
       await send(people.owner, chat, postOf('one'), postOf('two'))

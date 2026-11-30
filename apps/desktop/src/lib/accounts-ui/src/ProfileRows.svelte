@@ -9,8 +9,14 @@
   import type { Status } from '../../accounts/src/api'
   import { changeProfile, removeFace } from '../../accounts/src/api'
   import { CLEARS, type Clears, clearsAt, stands } from '../../accounts/src/api'
+  import {
+    AVAILABILITIES,
+    AVAILABILITY_WORDS,
+    availabilityOf,
+    chooseAvailability,
+    readAvailability,
+  } from '../../accounts/src/api'
   import { EditRow, EditSheet, Hint } from '../../ui-controls/src/api'
-  import { Switch } from '../../ui-controls/src/api'
   import type { Snippet } from 'svelte'
 
   const { children }: { children?: Snippet } = $props()
@@ -38,14 +44,13 @@
       wrong = message(error, 'that did not work')
     }
   }
-  function withStatus(changes: Partial<Omit<Status, 'until'>>) {
+  function withStatus(changes: Partial<Pick<Status, 'emoji' | 'text'>>) {
     const next = {
       emoji: status?.emoji ?? '',
       text: status?.text ?? '',
-      quiet: status?.quiet ?? false,
       ...changes,
     }
-    const empty = !next.emoji.trim() && !next.text.trim() && !next.quiet
+    const empty = !next.emoji.trim() && !next.text.trim()
     void kept(() =>
       changeProfile({
         status: empty ? null : { ...next, until: clearsAt(clears, new Date()) },
@@ -133,37 +138,26 @@
       onedit={() => open('bio')}
     />
     <EditRow
-      label="Status"
+      label="Status message"
       value={status && (status.emoji || status.text) ? [status.emoji, status.text].filter(Boolean).join(' ') : null}
       empty="None"
       hint="What you are up to, shown to the others beside your name until it clears."
       onedit={() => open('status')}
     />
 
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="orden-setting setting pressable" onclick={() => withStatus({ quiet: !(status?.quiet ?? false) })}>
+    <div class="orden-setting setting">
       <span class="name"
         ><span class="orden-named"
-          >Do not disturb<Hint text="Silences chat notifications and shows the others you are busy." /></span
+          >Status<Hint
+            text="What the others see of you on every device. Do not disturb silences chat notifications; Offline hides that you are here."
+          /></span
         ></span
       >
-      <Switch
-        on={status?.quiet ?? false}
-        label="Do not disturb"
-        onchange={(on: boolean) => withStatus({ quiet: on })}
-      />
-    </div>
-
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div
-      class="orden-setting setting pressable"
-      onclick={() => void kept(() => changeProfile({ hidden: !(user.hidden ?? false) }))}
-    >
-      <span class="name"><span class="orden-named">Appear offline</span></span>
-      <Switch
-        on={user.hidden ?? false}
-        label="Appear offline"
-        onchange={(on: boolean) => void kept(() => changeProfile({ hidden: on }))}
+      <Select
+        value={availabilityOf(user)}
+        options={AVAILABILITIES.map((one) => ({ value: one, label: AVAILABILITY_WORDS[one] }))}
+        label="Status"
+        onchange={(value: string) => void kept(() => chooseAvailability(readAvailability(value)))}
       />
     </div>
   </div>
@@ -196,7 +190,7 @@
 
   <EditSheet
     open={editing === 'status'}
-    title="Status"
+    title="Status message"
     onsave={() => {
       editing = null
       withStatus({ emoji: draft.emoji, text: draft.text.trim() })
@@ -216,7 +210,7 @@
         class="orden-field"
         bind:value={draft.text}
         maxlength="100"
-        aria-label="Status"
+        aria-label="Status message"
         placeholder="What’s happening?"
         data-lands
       />
@@ -236,7 +230,7 @@
         onclick={() => {
           editing = null
           withStatus({ emoji: '', text: '' })
-        }}>Clear status</button
+        }}>Clear status message</button
       >
     {/if}
   </EditSheet>
@@ -307,20 +301,10 @@
     overflow: hidden;
   }
   :global(.sheet.phone) .setting {
-    position: relative;
     gap: var(--touch-gap);
     min-height: var(--touch-row);
     padding: var(--space-2) var(--touch-pad);
     font-size: var(--touch-text);
-  }
-  :global(.sheet.phone) .setting + .setting::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    inset-inline-start: var(--touch-pad);
-    inset-inline-end: 0;
-    height: 1px;
-    background: var(--line);
   }
   .said {
     display: flex;
@@ -332,9 +316,6 @@
   }
   .clear {
     align-self: flex-start;
-  }
-  .pressable {
-    cursor: default;
   }
   .wrong {
     margin: var(--space-2) 0 0;

@@ -1,5 +1,15 @@
 {
   "name": "track-app",
   "layer": "shell",
-  "dependsOn": ["contracts", "accounts", "platform", "theme", "ui-kit", "undo-toast", "sign-in", "ui-controls"]
+  "dependsOn": [
+    "contracts",
+    "accounts",
+    "platform",
+    "theme",
+    "ui-kit",
+    "undo-toast",
+    "sign-in",
+    "ui-controls",
+    "accounts-ui"
+  ]
 }

@@ -33,6 +33,12 @@
 
 <div class="settings" data-track-settings>
   <h2>Settings</h2>
+  {#if account.user}
+    <h3>Status</h3>
+    {#await import('../../accounts-ui/src/api').then((ui) => ui.statusChoice()) then { default: StatusChoice }}
+      <StatusChoice />
+    {/await}
+  {/if}
   <button type="button" class="orden-row" data-track-activities onclick={onactivities}>Activities and goals</button>
   <button
     type="button"

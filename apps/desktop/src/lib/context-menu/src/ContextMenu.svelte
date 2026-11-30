@@ -379,9 +379,12 @@
               <svelte:element this={tag} {...attrs} />
             {/each}
           </svg>
+        {:else if item.dot}
+          <span class="mark spot" aria-hidden="true"><span class="dot" style:background={item.dot}></span></span>
         {:else if marked}
           <span class="mark" aria-hidden="true"></span>
         {/if}
+        {#if item.icon && item.dot}<span class="dot" style:background={item.dot} aria-hidden="true"></span>{/if}
         <span class="orden-row-label">{item.label}</span>
         {#if item.checked}<span class="tick">✓</span>{/if}
         {#if item.hint && !viewport.touch}<Caps shown={item.hint} />{/if}
@@ -458,6 +461,22 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-inline-end: var(--space-2);
+    border-radius: 50%;
+  }
+  .spot {
+    display: grid;
+    place-items: center;
+  }
+  .spot .dot {
+    width: 10px;
+    height: 10px;
+    margin: 0;
   }
   .more svg {
     width: var(--icon-sm);

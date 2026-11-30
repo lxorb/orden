@@ -55,11 +55,14 @@ export class AccountHub implements DurableObject {
       case 'settings':
         this.others(headers, 'settings')
         return new Response(null, { status: 204 })
+      case 'me':
+        this.others(headers, 'me')
+        return new Response(null, { status: 204 })
       default:
         return new Response('not something a hub does', { status: 400 })
     }
   }
-  private others(headers: Headers, t: 'ai' | 'pass' | 'settings'): void {
+  private others(headers: Headers, t: 'ai' | 'pass' | 'settings' | 'me'): void {
     const from = headers.get('x-orden-from') ?? ''
     for (const { socket, attached } of everySocket(this.ctx)) {
       if (!attached.guest && attached.device !== from) say(socket, { t })

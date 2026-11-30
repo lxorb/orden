@@ -4,6 +4,10 @@ const MOST_OPEN = 200
 const AT_ONCE = 50
 export async function profileTold(env: Env, user: User, space?: string): Promise<void> {
   if (!env.CHATS) return
+  const held = await env.DB.prepare('select availability from users where id = ?')
+    .bind(user.id)
+    .first<{ availability: string }>()
+  const unseen = held?.availability === 'offline' ? 'yes' : 'no'
   const { results } = await env.DB.prepare(
     `select distinct chat_id as chat from chat_sockets
       where space_id in (
@@ -17,7 +21,12 @@ export async function profileTold(env: Env, user: User, space?: string): Promise
     .all<{ chat: string }>()
   for (const round of chunks(results, AT_ONCE)) {
     await Promise.all(
-      round.map((one) => hooks().chats.askChat(env, one.chat, 'profile', { 'x-orden-profile': `user:${user.id}` })),
+      round.map((one) =>
+        hooks().chats.askChat(env, one.chat, 'profile', {
+          'x-orden-profile': `user:${user.id}`,
+          'x-orden-unseen': unseen,
+        }),
+      ),
     )
   }
 }

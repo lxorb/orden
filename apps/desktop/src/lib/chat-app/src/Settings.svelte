@@ -40,6 +40,12 @@
 
 <div class="settings" data-chat-settings>
   <h2>Settings</h2>
+  {#if account.user}
+    <h3>Status</h3>
+    {#await import('../../accounts-ui/src/api').then((ui) => ui.statusChoice()) then { default: StatusChoice }}
+      <StatusChoice />
+    {/await}
+  {/if}
   <h3>Notifications</h3>
   {#each SWITCHES as one (one.id)}
     <button

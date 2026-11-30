@@ -84,12 +84,12 @@ describe('Settings > Account', () => {
   test('keeps a status in one line of its sheet, the emoji pressed beside the words (#2328)', () => {
     const status = /<div class="said">([\s\S]*?)<\/div>/.exec(markup)?.[1]
     expect(status).toMatch(/aria-label="Emoji"/)
-    expect(status).toMatch(/aria-label="Status"/)
+    expect(status).toMatch(/aria-label="Status message"/)
   })
   test('shows each value as words with an Edit button, and asks when a status clears in its sheet (#2328)', () => {
     expect(markup).toMatch(/<EditRow\s+label="Bio"/)
-    expect(markup).toMatch(/<EditRow\s+label="Status"/)
-    expect(markup).toMatch(/title="Status"[\s\S]*?Clear after/)
+    expect(markup).toMatch(/<EditRow\s+label="Status message"/)
+    expect(markup).toMatch(/title="Status message"[\s\S]*?Clear after/)
     expect(markup).not.toMatch(/onchange=\{\(event\) => void kept\(\(\) => changeProfile\(\{ bio/)
   })
   test('changes a picture with a chip and removes it with a danger chip', () => {

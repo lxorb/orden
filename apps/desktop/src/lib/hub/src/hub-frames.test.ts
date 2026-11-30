@@ -3,7 +3,14 @@ import { BEAT_ANSWER, readHubFrame } from './hub-frames'
 
 describe('readHubFrame', () => {
   test('reads every frame the hub sends', () => {
-    const frames = [{ t: 'poke', space: 's1', seq: 3 }, { t: 'terms' }, { t: 'ai' }, { t: 'pass' }]
+    const frames = [
+      { t: 'poke', space: 's1', seq: 3 },
+      { t: 'terms' },
+      { t: 'ai' },
+      { t: 'pass' },
+      { t: 'settings' },
+      { t: 'me' },
+    ]
     for (const frame of frames) expect(readHubFrame(JSON.stringify(frame))).toEqual(frame)
   })
   test('hands a chat’s poke on whole, for the chats to read', () => {

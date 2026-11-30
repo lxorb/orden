@@ -190,6 +190,14 @@ describe('a chat push', () => {
       vi.setSystemTime(until + 1)
       expect((await says(owner, mention())).map((one) => one.token)).toEqual(['writer-chat'])
     })
+    test('is not sent while they are on Do not disturb, on any device, and is again once they leave it', async () => {
+      const set = (availability: string) =>
+        call(env, '/v2/me/profile', { method: 'PUT', token: writer, body: { availability } })
+      await set('dnd')
+      expect(await says(owner, mention())).toEqual([])
+      await set('away')
+      expect((await says(owner, mention())).map((one) => one.token)).toEqual(['writer-chat'])
+    })
     test('is not sent when they asked for nothing from it', async () => {
       await call(env, `/v2/chats/${chat}/me`, { method: 'PUT', token: writer, body: { notify: 'nothing' } })
       expect(await says(owner, mention())).toEqual([])

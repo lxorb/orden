@@ -11,6 +11,7 @@ export type FromHub =
   | { t: 'ai' }
   | { t: 'pass' }
   | { t: 'settings' }
+  | { t: 'me' }
   | { t: 'chat'; said: Record<string, unknown> }
 export type HubType = FromHub['t']
 export type HubFrame<T extends HubType> = Extract<FromHub, { t: T }>
@@ -37,6 +38,8 @@ export function readHubFrame(said: string): FromHub | null {
       return { t: 'pass' }
     case 'settings':
       return { t: 'settings' }
+    case 'me':
+      return { t: 'me' }
     case 'chat':
       return { t: 'chat', said: one }
     default:

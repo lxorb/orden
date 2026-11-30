@@ -466,3 +466,26 @@ describe('0103, members who were in a space but still showed as invited', () => 
     database.close()
   })
 })
+describe('0106, one availability in place of Appear offline and Do not disturb', () => {
+  test('takes appear offline first, then a standing Do not disturb, and keeps every status line', () => {
+    const database = upTo('0105_homed_pictures.sql')
+    const later = Date.now() + 3_600_000
+    const user = database.prepare('insert into users (id, email, created_at, hidden, status) values (?, ?, 1, ?, ?)')
+    user.run('both', 'both@b.c', 1, JSON.stringify({ emoji: '', text: '', until: null, quiet: true }))
+    user.run('quiet', 'quiet@b.c', 0, JSON.stringify({ emoji: '🎧', text: 'Focus', until: later, quiet: true }))
+    user.run('ran-out', 'ran-out@b.c', 0, JSON.stringify({ emoji: '', text: 'Lunch', until: 5, quiet: true }))
+    user.run('plain', 'plain@b.c', 0, null)
+    user.run('hidden', 'hidden@b.c', 1, null)
+    database.exec(sql('0106_availability.sql'))
+    expect(
+      database.prepare('select id, availability, status is not null as kept from users order by id').all(),
+    ).toEqual([
+      { id: 'both', availability: 'offline', kept: 1 },
+      { id: 'hidden', availability: 'offline', kept: 0 },
+      { id: 'plain', availability: 'online', kept: 0 },
+      { id: 'quiet', availability: 'dnd', kept: 1 },
+      { id: 'ran-out', availability: 'online', kept: 1 },
+    ])
+    database.close()
+  })
+})

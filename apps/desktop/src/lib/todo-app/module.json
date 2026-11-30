@@ -12,6 +12,7 @@
     "theme",
     "ui-controls",
     "ui-kit",
-    "undo-toast"
+    "undo-toast",
+    "accounts-ui"
   ]
 }

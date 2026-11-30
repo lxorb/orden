@@ -38,6 +38,10 @@
     const id = accountOf(who)
     return id ? (people.of(id)?.presence ?? null) : null
   }
+  function quietOf(who: Who) {
+    const id = accountOf(who)
+    return id ? (people.of(id)?.status?.quiet ?? false) : false
+  }
   const listed = $derived(listedOf(page.view.members, (who) => nameOf(who, page.members, space), presenceOf))
   const groups = $derived(grouped(listed, filter))
   const laid = $derived(placed(linesOf(groups), HEIGHTS))
@@ -155,7 +159,12 @@
               onclick={(event) => press(event, row.member)}
               oncontextmenu={(event) => showMenu(event, row.member)}
             >
-              <Avatar face={faceOf(row.member.who, page.members, space)} size={32} presence={row.member.presence} />
+              <Avatar
+                face={faceOf(row.member.who, page.members, space)}
+                size={32}
+                presence={row.member.presence}
+                quiet={quietOf(row.member.who)}
+              />
               <span class="words">
                 <span class="name">{row.member.name}</span>
               </span>

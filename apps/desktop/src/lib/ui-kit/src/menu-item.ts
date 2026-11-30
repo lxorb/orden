@@ -3,6 +3,7 @@ import type { IconNode } from 'lucide'
 export interface MenuItem {
   label: string
   icon?: IconNode
+  dot?: string
   hint?: string | undefined
   command?: string
   checked?: boolean

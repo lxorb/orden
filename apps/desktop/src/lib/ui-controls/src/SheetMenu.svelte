@@ -28,6 +28,7 @@
           disabled={item.disabled}
           onclick={() => chosen(item)}
         >
+          {#if item.dot}<span class="dot" style:background={item.dot} aria-hidden="true"></span>{/if}
           <span class="label">{item.label}</span>
           {#if item.checked}<span class="tick" aria-hidden="true">✓</span>{/if}
         </button>
@@ -55,7 +56,15 @@
   .row:global(.is-danger) {
     color: var(--danger);
   }
+  .dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    margin-inline-end: var(--space-3);
+    border-radius: 50%;
+  }
   .label {
+    flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
   }

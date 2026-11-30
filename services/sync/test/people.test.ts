@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/sync-server/src/crypto'
 import { presenceOf } from '../src/sync-server-engine/src/people/presence'
-import { profileChanges, statusIn } from '../src/sync-server-engine/src/people/profile'
+import { availabilityAfter, profileChanges, seenPresence, statusIn } from '../src/sync-server-engine/src/people/profile'
 import { call, joined, mail, signIn, stored, type TestEnv, testEnv } from './harness'
 import { connect, hangUp, hub, send } from './hub-fakes'
 import { invited } from './sync2'
@@ -44,16 +44,44 @@ describe('a profile change', () => {
     expect(profileChanges({ hidden: 'yes' })).toEqual({ problem: 'hidden must be true or false' })
     expect(profileChanges({ status: 'busy' })).toEqual({ problem: 'status must be an object' })
   })
-  test('takes a status as an emoji, a line, an end and quiet', () => {
+  test('takes a status as an emoji, a line and an end, and an old quiet beside it', () => {
     expect(profileChanges({ status: { emoji: '🌴', text: ' On  leave ', until: 5000, quiet: true } })).toEqual({
-      changes: { status: { emoji: '🌴', text: 'On leave', until: 5000, quiet: true } },
+      changes: { status: { emoji: '🌴', text: 'On leave', until: 5000 }, quiet: true },
     })
+    expect(profileChanges({ status: { emoji: '', text: '', until: null, quiet: true } })).toEqual({
+      changes: { status: null, quiet: true },
+    })
+  })
+  test('takes one of four availabilities and refuses anything else', () => {
+    expect(profileChanges({ availability: 'dnd' })).toEqual({ changes: { availability: 'dnd' } })
+    expect(profileChanges({ availability: 'busy' })).toEqual({
+      problem: 'availability must be one of online, away, dnd, offline',
+    })
+  })
+})
+describe('an availability', () => {
+  test('is what was chosen, or what an older app’s switches say', () => {
+    expect(availabilityAfter('online', { availability: 'away' })).toBe('away')
+    expect(availabilityAfter('away', { bio: 'x' })).toBe('away')
+    expect(availabilityAfter('dnd', { hidden: true })).toBe('offline')
+    expect(availabilityAfter('offline', { hidden: false })).toBe('online')
+    expect(availabilityAfter('offline', { quiet: true })).toBe('offline')
+    expect(availabilityAfter('away', { quiet: true })).toBe('dnd')
+    expect(availabilityAfter('dnd', { quiet: false })).toBe('online')
+    expect(availabilityAfter('away', { quiet: false, hidden: false })).toBe('away')
+  })
+  test('shows the others offline, away or what the devices say', () => {
+    expect(seenPresence('offline', 'active')).toBe('offline')
+    expect(seenPresence('away', 'active')).toBe('away')
+    expect(seenPresence('away', null)).toBe('offline')
+    expect(seenPresence('dnd', 'active')).toBe('active')
+    expect(seenPresence('online', 'away')).toBe('away')
   })
 })
 describe('a status', () => {
   const kept = JSON.stringify({ emoji: '🍝', text: 'Lunch', until: 1000, quiet: false })
   test('stands until its time', () => {
-    expect(statusIn(kept, 999)).toEqual({ emoji: '🍝', text: 'Lunch', until: 1000, quiet: false })
+    expect(statusIn(kept, 999)).toEqual({ emoji: '🍝', text: 'Lunch', until: 1000 })
   })
   test('is gone at its time, with nothing run to take it away', () => {
     expect(statusIn(kept, 1000)).toBeNull()
@@ -132,6 +160,7 @@ describe('the routes', () => {
       zone: 'Europe/Zurich',
       status: { emoji: '🌴', text: 'Away', until: null, quiet: false },
       avatar: null,
+      availability: 'online',
       hidden: false,
       nicks: {},
     })
@@ -328,6 +357,37 @@ describe('the routes', () => {
     await call(env, '/v2/me/profile', { method: 'PUT', token: member, body: { hidden: true } })
     expect(await read(owner)).toBe('offline')
     expect(await read(member)).toBe('active')
+  })
+  test('an availability is the account’s, told to its devices, and the others see what it allows', async () => {
+    const memberId = await idOf(member)
+    env.db.prepare("insert into presence (user_id, state, at) values (?, 'active', 1)").run(memberId)
+    const told: string[] = []
+    env.HUB = {
+      idFromName: (name: string) => name,
+      get: () => ({
+        fetch: (request: Request) => {
+          told.push(request.headers.get('x-orden-hub') ?? '')
+          return Promise.resolve(new Response(null, { status: 204 }))
+        },
+      }),
+    } as unknown as DurableObjectNamespace
+    const choose = (availability: string) =>
+      call(env, '/v2/me/profile', { method: 'PUT', token: member, body: { availability } })
+    const shown = async () => (await seen(owner, [memberId]))[0]
+    await choose('away')
+    expect(told).toEqual(['me'])
+    expect((await call(env, '/v1/me', { token: member })).json.user).toMatchObject({ availability: 'away' })
+    expect(await shown()).toMatchObject({ presence: 'away', status: null })
+    await choose('dnd')
+    expect(await shown()).toMatchObject({ presence: 'active', status: { quiet: true } })
+    expect((await call(env, '/v1/me', { token: member })).json.user).toMatchObject({
+      availability: 'dnd',
+      hidden: false,
+      status: { quiet: true },
+    })
+    await choose('offline')
+    expect(await shown()).toMatchObject({ presence: 'offline', status: null })
+    expect((await call(env, '/v1/me', { token: member })).json.user).toMatchObject({ hidden: true })
   })
   test('a change is told to every chat open in the spaces the person is in', async () => {
     const memberId = await idOf(member)

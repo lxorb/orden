@@ -4,10 +4,11 @@ import type { AccountDouble } from '../test/fakes'
 vi.mock('./account.svelte', async () => ({
   account: (await import('../test/fakes')).accountDouble(),
 }))
-const server = vi.hoisted(() => ({ held: null as Promise<void> | null }))
+const server = vi.hoisted(() => ({ held: null as Promise<void> | null, refuses: false }))
 vi.mock('./calls', () => ({
   saveProfile: async (_token: string, changes: Record<string, unknown>) => {
     await server.held
+    if (server.refuses) throw new Error('refused')
     return changes
   },
   saveNick: async (_token: string, _space: string, nick: string) => {
@@ -17,7 +18,7 @@ vi.mock('./calls', () => ({
   saveAvatar: () => Promise.resolve({}),
   dropAvatar: () => Promise.resolve({ avatar: null }),
 }))
-const { changeProfile, nameIn } = await import('./mine')
+const { chooseAvailability, changeProfile, nameIn } = await import('./mine')
 const account = (await import('./account.svelte')).account as unknown as AccountDouble
 function hold(): () => void {
   let free: () => void = () => undefined
@@ -26,6 +27,7 @@ function hold(): () => void {
 }
 beforeEach(() => {
   server.held = null
+  server.refuses = false
   account.signInAs('a')
 })
 describe('what this account says of itself', () => {
@@ -49,5 +51,16 @@ describe('what this account says of itself', () => {
     free()
     await naming
     expect(account.user?.nicks).toBeUndefined()
+  })
+  test('as an availability shows at once, and goes back when the server refuses it', async () => {
+    const free = hold()
+    const choosing = chooseAvailability('dnd')
+    expect(account.user?.availability).toBe('dnd')
+    free()
+    await choosing
+    expect(account.user?.availability).toBe('dnd')
+    server.refuses = true
+    await expect(chooseAvailability('offline')).rejects.toThrow('refused')
+    expect(account.user?.availability).toBe('dnd')
   })
 })

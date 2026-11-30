@@ -140,13 +140,10 @@
     box-shadow: 0 0 0 2px var(--avatar-ring, var(--surface));
   }
   .dot.away {
-    background: var(--avatar-ring, var(--surface));
-    box-shadow:
-      0 0 0 2px var(--avatar-ring, var(--surface)),
-      inset 0 0 0 1.5px var(--muted);
+    background: var(--callout-warning);
   }
   .dot.quiet {
-    background: radial-gradient(circle at 30% 30%, var(--avatar-ring, var(--surface)) 34%, var(--callout-warning) 36%);
+    background: var(--danger);
   }
   .mark {
     position: absolute;

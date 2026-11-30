@@ -1,5 +1,5 @@
 import { type Hours, isHours, isKeywords, MUTED_FOR_GOOD } from '@orden/chats/notify'
-import { account, AccountOwed, type AccountSettings, stands } from '../../accounts/src/api'
+import { account, AccountOwed, type AccountSettings, availabilityOf } from '../../accounts/src/api'
 import { heardElsewhere, isBoolean, isRecord, keepJson, stored } from '../../platform/src/api'
 
 const KEY = 'orden.chat-hush'
@@ -105,7 +105,5 @@ export const hush = /* @__PURE__ */ new Hush()
 heardElsewhere([KEY], () => hush.heard())
 account.forgetWithSession(() => hush.forget())
 export function dndUntil(): number | null {
-  const status = account.user?.status
-  if (!status?.quiet || !stands(status, Date.now())) return null
-  return status.until ?? MUTED_FOR_GOOD
+  return account.user && availabilityOf(account.user) === 'dnd' ? MUTED_FOR_GOOD : null
 }

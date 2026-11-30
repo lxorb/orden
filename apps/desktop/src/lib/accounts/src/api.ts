@@ -28,7 +28,15 @@ export { readSeats } from './read'
 export { clampOffset, clampZoom, type Crop, MOST_ZOOM, type Point, scaleAt, wheeledZoom, zoomed } from './crop'
 export const faceMaking = () => import('./encode')
 export type { Face, Presence, Status } from './face'
-export { changeProfile, keepZone, nameIn, ownFace, removeFace, wearFace } from './mine'
+export {
+  AVAILABILITIES,
+  availabilityOf,
+  AVAILABILITY_INK,
+  AVAILABILITY_WORDS,
+  type Availability,
+  readAvailability,
+} from './availability'
+export { chooseAvailability, changeProfile, keepZone, nameIn, ownFace, removeFace, wearFace } from './mine'
 export { people } from './people.svelte'
 export { called } from './person'
 export { CLEARS, type Clears, clearsAt, stands } from './status'

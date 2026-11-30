@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import {
+  askHub,
   cleanPersonName,
   type Env,
   NOT_A_HASH,
@@ -15,6 +16,8 @@ import { noteUnusedBy } from '../unused'
 import { letGo } from '../used'
 import { avatarIn, isHash } from './avatar'
 import {
+  availabilityAfter,
+  availabilityIn,
   AVATAR_BYTES,
   NICK_LIMIT,
   presentOwnProfile,
@@ -51,7 +54,7 @@ people.get('/presence', async (context) => {
   for (const row of rows) presence[row.id] = presentProfile(row, row.state, 0, user.id).presence
   return context.json({ presence })
 })
-const COLUMN: Record<Exclude<keyof ProfileChanges, 'status' | 'hidden'>, string> = {
+const COLUMN: Record<Exclude<keyof ProfileChanges, 'status' | 'hidden' | 'quiet' | 'availability'>, string> = {
   bio: 'bio',
   zone: 'zone',
 }
@@ -73,15 +76,19 @@ people.put('/me/profile', async (context) => {
     sets.push('status = ?')
     values.push(changes.status === null ? null : JSON.stringify(changes.status))
   }
-  if (changes.hidden !== undefined) {
-    sets.push('hidden = ?')
-    values.push(changes.hidden ? 1 : 0)
+  const before = await ownProfile(context.env, user.id)
+  const was = availabilityIn(before?.availability)
+  const availability = availabilityAfter(was, changes)
+  if (availability !== was) {
+    sets.push('availability = ?')
+    values.push(availability)
   }
   if (sets.length) {
     await context.env.DB.prepare(`update users set ${sets.join(', ')} where id = ?`)
       .bind(...values, user.id)
       .run()
     await profileTold(context.env, user)
+    await askHub(context.env, user.id, 'me').catch(() => null)
   }
   return context.json({ profile: await own(context.env, user) })
 })

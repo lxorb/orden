@@ -55,6 +55,7 @@ interface Attached extends Person {
   login?: string
   hello: boolean
   typedAt: number
+  unseen: boolean
 }
 export type Answer = Extract<ServerFrame, { t: 'placed' } | { t: 'refused' }>
 const MOST_MESSAGES = 1000
@@ -92,6 +93,7 @@ function attachedTo(socket: WebSocket): Attached | null {
     ...(typeof one.login === 'string' && one.login ? { login: one.login } : {}),
     hello: one.hello === true,
     typedAt: typeof one.typedAt === 'number' ? one.typedAt : 0,
+    unseen: one.unseen === true,
   }
 }
 function attach(socket: WebSocket, attached: Attached): void {
@@ -142,7 +144,10 @@ export class ChatLog implements DurableObject {
     await this.askSignIns()
     if (ask === 'profile') {
       const who = headers.get('x-orden-profile')
-      if (isWho(who)) this.everyone({ t: 'profile', who })
+      if (isWho(who)) {
+        this.seenAs(who, headers.get('x-orden-unseen'))
+        this.everyone({ t: 'profile', who })
+      }
       return new Response(null, { status: 204 })
     }
     this.remember(headers.get('x-orden-chat'), headers.get('x-orden-space'))
@@ -182,8 +187,9 @@ export class ChatLog implements DurableObject {
   }
   async enter(server: WebSocket, person: Person, login?: string): Promise<void> {
     await this.writeSocketRow(person.id)
+    const unseen = !person.guest && (await this.unseenNow(person.id))
     this.ctx.acceptWebSocket(server, [person.who])
-    attach(server, { ...person, ...(login ? { login } : {}), hello: false, typedAt: 0 })
+    attach(server, { ...person, ...(login ? { login } : {}), hello: false, typedAt: 0, unseen })
     try {
       await this.writeSocketRow(person.id)
     } catch (error) {
@@ -257,8 +263,26 @@ export class ChatLog implements DurableObject {
       for (const place of this.readPlaces(me.who)) say(socket, { t: 'read', ...place })
     }
   }
+  private async unseenNow(user: string): Promise<boolean> {
+    const held = await this.env.DB.prepare('select availability from users where id = ?')
+      .bind(user)
+      .first<{ availability: string }>()
+    return held?.availability === 'offline'
+  }
+  private seenAs(who: Who, said: string | null): void {
+    if (said !== 'yes' && said !== 'no') return
+    const unseen = said === 'yes'
+    let changed = false
+    for (const socket of this.ctx.getWebSockets(who)) {
+      const them = attachedTo(socket)
+      if (!them || them.unseen === unseen) continue
+      attach(socket, { ...them, unseen })
+      changed = true
+    }
+    if (changed) this.sayHere()
+  }
   private typing(socket: WebSocket, me: Attached, parent: string | undefined): void {
-    if (me.role === 'read' || (me.role === 'write' && metaOf(this.sql).posting === 'owner')) return
+    if (me.unseen || me.role === 'read' || (me.role === 'write' && metaOf(this.sql).posting === 'owner')) return
     const now = Date.now()
     if (now - me.typedAt < TYPING_EVERY) return
     attach(socket, { ...me, typedAt: now })
@@ -273,7 +297,7 @@ export class ChatLog implements DurableObject {
     for (const socket of this.ctx.getWebSockets()) {
       if (socket === leaving) continue
       const one = attachedTo(socket)
-      if (one) who.add(one.who)
+      if (one && !one.unseen) who.add(one.who)
     }
     return [...who]
   }

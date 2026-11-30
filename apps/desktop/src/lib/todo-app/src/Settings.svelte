@@ -40,6 +40,12 @@
 
 <div class="settings" data-todo-settings>
   <h2>Settings</h2>
+  {#if account.user}
+    <h3>Status</h3>
+    {#await import('../../accounts-ui/src/api').then((ui) => ui.statusChoice()) then { default: StatusChoice }}
+      <StatusChoice />
+    {/await}
+  {/if}
   <button
     type="button"
     role="switch"

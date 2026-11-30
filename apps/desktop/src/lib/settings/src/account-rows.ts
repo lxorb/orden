@@ -9,12 +9,13 @@ import Scale from 'lucide/dist/esm/icons/scale.mjs'
 import Settings from 'lucide/dist/esm/icons/settings.mjs'
 import Shield from 'lucide/dist/esm/icons/shield.mjs'
 import { settingsWindow } from '@orden/contracts'
-import { account } from '../../accounts/src/api'
+import { account, AVAILABILITY_INK, AVAILABILITY_WORDS, availabilityOf } from '../../accounts/src/api'
 import { openExternal } from '../../platform/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { DIVIDER, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
 import { SOURCE_URL } from '../../updates/src/api'
 
+const availabilityParts = () => import('../../accounts-ui/src/api').then((ui) => ui.availabilityParts())
 const LICENCE_URL = `${SOURCE_URL}/blob/main/LICENSE`
 function learnMore(): MenuEntry[] {
   return [
@@ -30,8 +31,22 @@ function learnMore(): MenuEntry[] {
     { label: 'Licence', icon: Scale, run: () => void openExternal(LICENCE_URL) },
   ]
 }
+function availabilityRow(at: MouseEvent): MenuEntry[] {
+  if (!account.user) return []
+  const now = availabilityOf(account.user)
+  return [
+    {
+      label: AVAILABILITY_WORDS[now],
+      dot: AVAILABILITY_INK[now],
+      more: () => availabilityParts().then((parts) => parts.availabilityRows()),
+      run: () => void availabilityParts().then((parts) => menu.show(at, parts.availabilityRows(), { title: 'Status' })),
+    },
+    DIVIDER,
+  ]
+}
 export function accountRows(at: MouseEvent, more: MenuEntry[]): MenuEntry[] {
   return [
+    ...availabilityRow(at),
     { label: 'Account', icon: CircleUser, run: () => settingsWindow().show('account') },
     {
       label: 'Settings',

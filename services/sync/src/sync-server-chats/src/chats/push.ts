@@ -22,7 +22,8 @@ const OWED = `select t.id, t.user_id, t.kind, t.token, t.keys, t.zone, t.app,
   from push_targets t
   left join chat_reads r on r.chat_id = ?1 and r.who = t.user_id
  where t.app = 'chat' and t.user_id in (select value from json_each(?2)) and ${liveTarget('?3')}
-   and not exists (select 1 from chat_blocks b where b.user_id = t.user_id and b.blocked = ?4)`
+   and not exists (select 1 from chat_blocks b where b.user_id = t.user_id and b.blocked = ?4)
+   and not exists (select 1 from users u where u.id = t.user_id and u.availability = 'dnd')`
 function reasonFor(posted: Posted, id: string, notify: string | null): ChatPushReason | null {
   if (notify === 'nothing') return null
   if (posted.everyone || posted.named.some((who) => who === `user:${id}`)) return 'mention'
