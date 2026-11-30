@@ -3,7 +3,8 @@
   import { account } from '../../accounts/src/api'
   import { api, type RemoteSession, type SecondState } from '../../accounts/src/api'
   import { Copyable, EditRow, EditSheet, QrCode } from '../../ui-controls/src/api'
-  import { CopyButton } from '../../ui-controls/src/api'
+  import { CopyButton, Glyph } from '../../ui-controls/src/api'
+  import MonitorX from 'lucide/dist/esm/icons/monitor-x.mjs'
   import { localDate } from '../../platform/src/api'
 
   let factor = $state<SecondState | null>(null)
@@ -213,11 +214,12 @@
       {/if}
     </div>
   {/each}
+  {#if sessions.length > 1}
+    <button class="orden-action is-danger" onclick={() => void endOthers()}
+      ><Glyph node={MonitorX} />End every other session</button
+    >
+  {/if}
 </div>
-
-{#if sessions.length > 1}
-  <button class="orden-action is-danger" onclick={() => void endOthers()}> End every other session </button>
-{/if}
 
 <style>
   h3 {
@@ -296,7 +298,7 @@
     padding: var(--space-2) var(--touch-pad);
     font-size: var(--touch-text);
   }
-  :global(.sheet.phone) .setting + .setting::before {
+  :global(.sheet.phone) .setting + :is(.setting, .orden-action)::before {
     content: '';
     position: absolute;
     top: 0;

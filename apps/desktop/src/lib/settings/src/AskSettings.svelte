@@ -96,7 +96,7 @@
         <p class="said" dir="auto">{answer.say}</p>
       {/if}
       {#each answer.show as offer (offer.id)}
-        <button class="row" onclick={() => ongo(offer.section, offer.label)}>
+        <button class="orden-setting row" onclick={() => ongo(offer.section, offer.label)}>
           <span class="name">{offer.label}<small>{offer.where}</small></span>
           <svg class="chevron orden-mirror" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
         </button>
@@ -167,6 +167,7 @@
   }
   .row {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-2);
     width: 100%;

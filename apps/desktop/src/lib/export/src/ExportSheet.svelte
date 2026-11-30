@@ -55,7 +55,7 @@
 
   {#if chosen?.option}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="orden-setting option" onclick={() => (optioned = !optioned)}>
+    <div class="orden-setting pressable option" onclick={() => (optioned = !optioned)}>
       <span class="name">{chosen.option.label}</span>
       <Switch on={optioned} label={chosen.option.label} onchange={(on: boolean) => (optioned = on)} />
     </div>

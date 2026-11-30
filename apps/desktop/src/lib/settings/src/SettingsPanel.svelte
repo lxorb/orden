@@ -13,6 +13,8 @@
     Cross,
   } from '../../ui-kit/src/api'
   import { tick } from 'svelte'
+  import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
+  import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import { cubicOut } from 'svelte/easing'
   import { Swatches } from '../../ui-controls/src/api'
   import { account, readableSize, usage } from '../../accounts/src/api'
@@ -753,13 +755,15 @@
       <Security />
 
       <div class="card">
-        <button class="orden-action is-danger" onclick={() => void account.leave()}>Sign out</button>
+        <button class="orden-action" onclick={() => void account.leave()}><Glyph node={LogOut} />Sign out</button>
         {#if leaving}
           {#await import('../../accounts-ui/src/api') then ui}
             <ui.DeleteAccount onend={() => (leaving = false)} />
           {/await}
         {:else}
-          <button class="orden-action is-danger" onclick={() => (leaving = true)}>Delete account</button>
+          <button class="orden-action is-danger" onclick={() => (leaving = true)}
+            ><Glyph node={Trash} />Delete account</button
+          >
         {/if}
       </div>
     {:else if account.guest}
@@ -1277,6 +1281,12 @@
     padding-block: var(--space-3);
     position: relative;
   }
+  .sheet:not(.phone) .pane :global(.card .orden-action) {
+    font-size: var(--text-row);
+  }
+  .sheet:not(.phone) .pane :global(.card .orden-action:not(.is-danger)) {
+    color: var(--text-strong);
+  }
   .sheet:not(.phone)
     .pane
     :global(.card :is(.orden-setting, .orden-action) + :is(.orden-setting, .orden-action)::before) {
@@ -1790,6 +1800,7 @@
     scale: 0.97;
   }
   .sheet.phone {
+    --row-reach: 0px;
     display: flex;
     flex-direction: column;
     background: var(--bg);
@@ -1958,6 +1969,9 @@
   .sheet.phone .slider {
     order: 3;
     width: 100%;
+  }
+  .sheet.phone :global(:is(.orden-action, button.orden-setting, .orden-setting.pressable)) {
+    border-radius: 0;
   }
   .sheet.phone :global(.orden-action) {
     position: relative;

@@ -59,6 +59,7 @@ button {
     [role='option'],
     [role='switch'],
     .orden-setting.pressable,
+    .orden-action,
     .orden-row
   ):not(:disabled, [aria-disabled='true']) {
   cursor: pointer;
@@ -1029,8 +1030,10 @@ select option {
   font-size: var(--touch-text);
 }
 .orden-action {
+  --mark: 16px;
   display: flex;
   align-items: center;
+  gap: var(--space-3);
   width: 100%;
   min-height: 34px;
   padding: 6px 0;
@@ -1042,15 +1045,38 @@ select option {
   font-weight: var(--weight-row);
   text-align: start;
   cursor: default;
-  transition: color var(--dur-fast) var(--ease-out);
+}
+:is(.orden-action, button.orden-setting, .orden-setting.pressable) {
+  border-radius: var(--radius-md);
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 @media (hover: hover) {
-  .orden-action:hover:not(:disabled) {
+  :is(.orden-action, button.orden-setting, .orden-setting.pressable):hover:not(:disabled, [aria-disabled='true']) {
+    --row-lit: var(--surface-hover);
     color: var(--text-strong);
   }
   .orden-action.is-danger:hover:not(:disabled) {
+    --row-lit: color-mix(in srgb, var(--danger) 10%, transparent);
     color: var(--danger);
   }
+}
+:is(.orden-action, button.orden-setting, .orden-setting.pressable):active:not(:disabled, [aria-disabled='true']) {
+  --row-lit: var(--surface-press);
+}
+.orden-action.is-danger:active:not(:disabled) {
+  --row-lit: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+:is(.orden-action, button.orden-setting, .orden-setting.pressable):is(:hover, :active):not(
+    :disabled,
+    [aria-disabled='true']
+  ) {
+  background: var(--row-lit, none);
+  box-shadow:
+    calc(-1 * var(--row-reach, var(--space-2))) 0 0 var(--row-lit, transparent),
+    var(--row-reach, var(--space-2)) 0 0 var(--row-lit, transparent);
 }
 .orden-action.is-danger {
   color: var(--danger);
