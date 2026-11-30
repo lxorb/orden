@@ -117,6 +117,8 @@ def one_note(page: Page, engine: str, name: str) -> None:
     DRIVE.open_note(page, name)
     wait_for(page, "window.orden?.scrollDOM.clientHeight > 0", "the note")
     wait_for(page, "document.querySelector('.orden-note-head [data-title]')", "the head")
+    if name == "Grundlagen11" and not page.evaluate("() => window.orden.state.doc.toString().startsWith('# XI')"):
+        wrong("Grundlagen11 does not start with its heading")
     page.wait_for_timeout(500)
     page.evaluate(WRITES)
     watch(page, f"{engine} {name} opened", 3000)
@@ -168,6 +170,14 @@ def drive(browser: Browser, engine: str, origin: str) -> None:
     page = DRIVE.page(browser, viewport={"width": 1600, "height": 1040})
     DRIVE.open(page, origin=origin)
     DRIVE.seed(page, *NOTES.values())
+    page.evaluate(
+        """async (body) => {
+          const ws = window.ordenApp.workspace
+          const path = ws.notes.find((one) => one.name.startsWith('Grundlagen11')).path
+          await ws.writeNoteText(path, (await ws.noteText(path)) ?? '', body)
+        }""",
+        BODY,
+    )
     for name in NOTES:
         one_note(page, engine, name)
     page.close()
