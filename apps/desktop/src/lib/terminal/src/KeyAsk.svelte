@@ -31,8 +31,13 @@
   <p class="title"><span class="key">{asking.key}</span> is a key for both</p>
   <div class="choices">
     {#each choices as [way, who, does], at (way)}
-      <button type="button" class:primary={at === 0} {@attach at === 0 && first} onclick={() => onanswer(way)}
-        >{who}<small>{does}</small></button
+      <button
+        type="button"
+        class="orden-button"
+        class:is-quiet={at > 0}
+        class:is-soft={at > 0}
+        {@attach at === 0 && first}
+        onclick={() => onanswer(way)}>{who}<small>{does}</small></button
       >
     {/each}
   </div>
@@ -74,31 +79,11 @@
   }
   .choices button {
     flex: 1;
-    display: flex;
     flex-direction: column;
-    align-items: center;
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    cursor: default;
+    gap: 0;
   }
   .choices small {
-    color: var(--muted);
     font-size: var(--text-xs);
-    font-weight: inherit;
-  }
-  .choices .primary {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
-  .choices .primary small {
-    color: inherit;
     opacity: 0.85;
   }
   .foot {
