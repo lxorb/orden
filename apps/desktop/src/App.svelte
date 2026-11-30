@@ -715,7 +715,15 @@
       {/if}
 
       <div class="body">
-        <div class="panes" data-panes class:under-pad={padOver} inert={padOver} bind:clientWidth={panesWide}>
+        <div
+          class="panes"
+          data-panes
+          class:under-pad={padOver}
+          class:steady={workspace.panes.steady !== null}
+          style:--steady={workspace.panes.steady === null ? undefined : `${workspace.panes.steady}px`}
+          inert={padOver}
+          bind:clientWidth={panesWide}
+        >
           <Door open={busy.active || busy.trouble !== null} load={loadProgress}>
             {#snippet children({ default: Progress })}
               <Progress />
@@ -1037,6 +1045,12 @@
     display: flex;
     padding: 0 var(--right-inset, var(--card-inset)) 0 var(--left-inset, var(--card-inset));
     transition: padding var(--dur-base) var(--ease-out);
+  }
+  .panes.steady {
+    clip-path: inset(-100vh var(--right-inset, var(--card-inset)) -100vh -100vw);
+  }
+  .panes.steady > :global(*) {
+    flex: 0 0 var(--steady);
   }
   .document.left-shut {
     --left-inset: 0px;

@@ -64,7 +64,14 @@
   let wide = $state(0)
   let leadWide = $state(0)
   let endWide = $state(0)
-  const overPanes = $derived(endWide - wide + (panes || wide))
+  const kept = { panes: 0, over: 0 }
+  const strip = $derived.by(() => {
+    if (workspace.panes.steady === null) {
+      kept.panes = panes
+      kept.over = endWide - wide + (panes || wide)
+    }
+    return { ...kept }
+  })
   const title = $derived(scratchpadOn() ? 'Scratchpad' : (workspace.active?.shown ?? 'Orden'))
   const showing = $derived(viewport.touch && scratchpadOn() ? null : workspace.active)
   async function minimize() {
@@ -159,16 +166,18 @@
 
 <header
   class:lights={cornered}
+  class:steady={workspace.panes.steady !== null}
   data-chrome="top"
   data-theme={chrome.theme}
   bind:clientWidth={wide}
-  style:--panes-wide={panes ? `${panes}px` : undefined}
+  style:--panes-wide={strip.panes ? `${strip.panes}px` : undefined}
   style:--strip-lead={viewport.touch
     ? undefined
     : `max(0px, calc(var(--space-1) + var(--lights-start, 0px) + ${leadWide}px - var(--left-inset, var(--card-inset))))`}
   style:--strip-end={viewport.touch
     ? undefined
-    : `max(0px, calc(${overPanes}px - var(--right-inset, var(--card-inset))))`}
+    : `max(0px, calc(${strip.over}px - var(--right-inset, var(--card-inset))))`}
+  style:--steady-wide={workspace.panes.steady === null ? undefined : `${workspace.panes.steady}px`}
 >
   {#if viewport.touch}
     {#if phone && !listless}
@@ -284,6 +293,9 @@
   }
   .heads > :global(*) {
     flex: 1;
+  }
+  .steady .heads {
+    width: var(--steady-wide);
   }
   .overview,
   .search {

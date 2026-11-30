@@ -64,7 +64,7 @@
   } from '../../surfaces/src/api'
   import { bookmarkEntry, rowMenus } from '../../row-menu/src/api'
   import { DEEPEST, SHALLOWEST } from '../../space-kept/src/api'
-  import { SidebarWidth } from './sidebar-width.svelte'
+  import { holdPanes, letPanes, SidebarWidth } from './sidebar-width.svelte'
   import { dur, fly, keepJson, onceAFrame, stored } from '../../platform/src/api'
   import { chatsOn, hiddenKinds, timeOn } from '../../gates/src/api'
   import { canWriteAt } from '../../sharing/src/api'
@@ -210,9 +210,16 @@
     if (shut === wasShut) return
     wasShut = shut
     moving = !viewport.touch && dur(1) > 0
+    if (moving && !viewport.drawer) untrack(() => holdPanes(workspace.panes, side, column, shut))
   })
+  $effect(() => () => letPanes(workspace.panes, side))
+  const covering = $derived(
+    side === 'right' && !viewport.drawer && (moving || (workspace.panes.steady !== null && !shut)),
+  )
   function slid(event: TransitionEvent) {
-    if (event.target === event.currentTarget && event.propertyName === 'width') moving = false
+    if (event.target !== event.currentTarget || event.propertyName !== 'width') return
+    moving = false
+    if (event.type === 'transitionend') letPanes(workspace.panes, side)
   }
   const PANELS: { id: Panel; label: string; path: string; icon: IconNode }[] = [
     { id: 'tree', label: 'Files', path: FILES_MARK, icon: Folder },
@@ -474,6 +481,7 @@
   ontransitionend={slid}
   ontransitioncancel={slid}
   inert={shut && !peek && !viewport.drawer}
+  data-covers={covering ? '' : undefined}
   style:--panel-width={size.pixels !== null && !viewport.touch ? `${size.pixels}px` : undefined}
   style:--panel-share={size.share}
 >

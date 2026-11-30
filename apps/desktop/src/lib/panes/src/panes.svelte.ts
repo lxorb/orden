@@ -30,6 +30,7 @@ export class Panes {
   swapping = false
   used: string[] = []
   sliding = $state<string | null>(null)
+  steady = $state<number | null>(null)
   dragging = $state<Dragging | null>(null)
   landing = $state<Landing | null>(null)
   dragged(what: Dragging, ended?: () => void) {

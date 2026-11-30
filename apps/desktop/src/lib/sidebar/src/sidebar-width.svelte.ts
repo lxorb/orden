@@ -25,6 +25,42 @@ function spare(panel: HTMLElement): number {
   const width = room?.getBoundingClientRect().width ?? 0
   return Math.max(0, width - NOTE_FLOOR)
 }
+const SETTLES = 1000
+const sliding: Record<PanelSide, boolean> = { left: false, right: false }
+let loose: ReturnType<typeof setTimeout> | undefined
+interface Steady {
+  steady: number | null
+}
+function room(): { wide: number; style: CSSStyleDeclaration } | null {
+  const box = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('[data-panes]')
+  if (!box) return null
+  const style = getComputedStyle(box)
+  return { wide: box.clientWidth - padOf(style, 'left') - padOf(style, 'right'), style }
+}
+function padOf(style: CSSStyleDeclaration, side: PanelSide): number {
+  return parseFloat(side === 'left' ? style.paddingLeft : style.paddingRight) || 0
+}
+function keep(panes: Steady, wide: number) {
+  panes.steady = Math.max(panes.steady ?? 0, Math.ceil(wide))
+}
+export function holdPanes(panes: Steady, side: PanelSide, column: HTMLElement | undefined, shutting: boolean) {
+  const now = room()
+  if (!now || !column) return
+  sliding[side] = true
+  keep(panes, now.wide + (shutting ? column.getBoundingClientRect().width + padOf(now.style, side) : 0))
+  clearTimeout(loose)
+  loose = setTimeout(() => {
+    sliding.left = sliding.right = false
+    panes.steady = null
+  }, SETTLES)
+}
+export function letPanes(panes: Steady, side: PanelSide) {
+  if (!sliding[side]) return
+  sliding[side] = false
+  if (sliding.left || sliding.right) return
+  clearTimeout(loose)
+  panes.steady = null
+}
 export class SidebarWidth {
   readonly narrowest = NARROWEST
   widest = $state(Math.max(NARROWEST, (typeof window === 'undefined' ? 0 : window.innerWidth) - NOTE_FLOOR))

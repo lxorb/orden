@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('../../ui-kit/src/api', () => ({ viewport: { touch: false } }))
-const { SidebarWidth } = await import('./sidebar-width.svelte')
+const { holdPanes, letPanes, SidebarWidth } = await import('./sidebar-width.svelte')
 
 function sized<T extends HTMLElement>(element: T, width: number): T {
   element.getBoundingClientRect = () => ({ width }) as DOMRect
@@ -91,5 +91,52 @@ describe('a sidebar width', () => {
     expect(left.share).toBe(1)
     expect(right.share).toBe(1)
     leaving()
+  })
+})
+describe('the notes while a sidebar slides', () => {
+  function room(wide: number, left: number, right: number) {
+    const notes = document.createElement('div')
+    notes.setAttribute('data-panes', '')
+    notes.style.paddingLeft = `${String(left)}px`
+    notes.style.paddingRight = `${String(right)}px`
+    Object.defineProperty(notes, 'clientWidth', { value: wide + left + right })
+    document.body.append(notes)
+    return sized(document.createElement('div'), 260)
+  }
+  test('opening keeps the notes at the width they had, so they lay out once, at the end', () => {
+    const column = room(900, 0, 6)
+    const panes = { steady: null as number | null }
+    holdPanes(panes, 'left', column, false)
+    expect(panes.steady).toBe(900)
+    letPanes(panes, 'left')
+    expect(panes.steady).toBeNull()
+  })
+  test('closing lays the notes out once, at the start, at the width they end with', () => {
+    const column = room(900, 6, 6)
+    const panes = { steady: null as number | null }
+    holdPanes(panes, 'left', column, true)
+    expect(panes.steady).toBe(900 + 260 + 6)
+    letPanes(panes, 'left')
+  })
+  test('with both sidebars sliding the notes are let go when the last one stops', () => {
+    const column = room(700, 6, 6)
+    const panes = { steady: null as number | null }
+    holdPanes(panes, 'left', column, false)
+    holdPanes(panes, 'right', column, true)
+    expect(panes.steady).toBe(700 + 260 + 6)
+    letPanes(panes, 'left')
+    expect(panes.steady).toBe(966)
+    letPanes(panes, 'right')
+    expect(panes.steady).toBeNull()
+  })
+  test('a slide that never says it ended still lets the notes go', () => {
+    vi.useFakeTimers()
+    const column = room(800, 0, 0)
+    const panes = { steady: null as number | null }
+    holdPanes(panes, 'right', column, false)
+    expect(panes.steady).toBe(800)
+    vi.advanceTimersByTime(1000)
+    expect(panes.steady).toBeNull()
+    vi.useRealTimers()
   })
 })
