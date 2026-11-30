@@ -34,6 +34,7 @@ let owner: string
 let space: string
 let other: string
 let counter = 0
+let folderA = ''
 let ids: Record<string, string>
 let files: Record<string, { id: string; name: string; bytes: string; hash: string }>
 let holders: Record<'friend' | 'reader' | 'guest' | 'sub' | 'alone' | 'stranger', string>
@@ -77,6 +78,7 @@ beforeEach(async () => {
   other = await prepared('Other')
   const a = await made(space, { t: 'mkdir', parent: null, name: 'A' })
   const c = await made(space, { t: 'mkdir', parent: a, name: 'C' })
+  folderA = a
   const ab = await made(space, { t: 'mkdir', parent: null, name: 'AB' })
   const assets = await made(space, { t: 'mkdir', parent: null, name: 'assets' })
   const elsewhere = await made(other, { t: 'mkdir', parent: null, name: 'A' })
@@ -196,6 +198,25 @@ describe('files under a shared folder note', () => {
     })
     expect(await gets(holders.friend, 'A/A.md', 'doc.pdf')).toBe(false)
     expect(await gets(holders.reader, 'A/A.md', 'doc.pdf')).toBe(true)
+  })
+  test('the shared tree lists what the owner sees, in the order the owner arranged (lxorb/orden-issues#1931)', async () => {
+    await file(space, folderA, 'picture', 'abb-niveaulinien.png')
+    await file(space, folderA, 'paper', 'Grundlagen1.pages.pdf')
+    await file(space, folderA, 'loose', 'Loose.pages.pdf')
+    await note('A/Grundlagen1.pages', '{}')
+    env.db
+      .prepare('update spaces set arranged = ? where id = ?')
+      .run(JSON.stringify({ A: ['C', 'Grundlagen1.pages', 'B.md'], 'A/C': ['C.md'], AB: ['AB.md'] }), space)
+    const { json } = await call<TreeView & { arranged: Record<string, string[]> }>(
+      env,
+      `/v1/shared/${ids['A/A.md'] ?? ''}/tree`,
+      { token: holders.guest },
+    )
+    const paths = json.notes.map((one) => one.path)
+    expect(paths).toEqual(expect.arrayContaining(['Grundlagen1.pages', 'Loose.pages.pdf', 'doc.pdf', 'C/deep.pdf']))
+    expect(paths).not.toContain('abb-niveaulinien.png')
+    expect(paths).not.toContain('Grundlagen1.pages.pdf')
+    expect(json.arranged).toEqual({ '': ['C', 'Grundlagen1.pages', 'B.md'], C: ['C.md'] })
   })
   test('the shared tree lists the files in the folder and none beyond it', async () => {
     const listed = await call<TreeView>(env, `/v1/shared/${ids['A/A.md'] ?? ''}/tree`, { token: holders.friend })

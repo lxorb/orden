@@ -114,6 +114,7 @@ export interface SharedTreeNote {
 export interface SharedTree {
   root: { id: string; path: string }
   notes: SharedTreeNote[]
+  arranged?: Record<string, string[]>
 }
 export interface Invitation {
   kind: 'invite' | 'link'

@@ -1,5 +1,5 @@
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
-import { isBaseTarget, isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
+import { holderOf, isBaseTarget, isCanvasTarget, isChatTarget, isPagesTarget, isPdfTarget } from '@orden/markdown/links'
 import {
   accountAddress,
   arrived,
@@ -41,6 +41,7 @@ import { reachedNote } from '../notes'
 import { avatarIn } from '../people/avatar'
 import { isChatPointer } from '../rooms/kind'
 import { roomsRevoked } from '../rooms'
+import { readArranged } from './arranged'
 import { placeText } from './seen'
 import {
   atLeast,
@@ -827,6 +828,21 @@ sharedWithMe.get('/', async (context) => {
   return context.json({ shared: results.map(presentShared) })
 })
 const MOST_IN_A_TREE = 2000
+function treeRow(path: string, kind: string, paths: ReadonlySet<string>): boolean {
+  if (path.split('/').some((part) => part.startsWith('.')) || isChatTarget(path)) return false
+  if (kind !== 'file') return true
+  const holder = holderOf(path)
+  return isPdfTarget(path) && !(holder && paths.has(holder))
+}
+function arrangedWithin(raw: string, folder: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const [key, names] of Object.entries(readArranged(raw))) {
+    const at = `${key}/`
+    if (at === folder) out[''] = names
+    else if (at.startsWith(folder)) out[key.slice(folder.length)] = names
+  }
+  return out
+}
 sharedWithMe.get('/:noteId/tree', async (context) => {
   const who = context.get('who')
   const found = await reachedNote(context.env, who, context.req.param('noteId').slice(0, ID_LIMIT))
@@ -843,16 +859,23 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
     .all<{ id: string; path: string; updated_at: number; kind: string | null }>()
   const shut = await programShut(context.env, who)
   const folder = root.path.slice(0, root.path.lastIndexOf('/') + 1)
+  const space = await context.env.DB.prepare('select arranged from spaces where id = ?')
+    .bind(root.space_id)
+    .first<{ arranged: string | null }>()
   const inside = (path: string) => path.slice(folder.length)
   const listed = [
     { id: root.id, path: root.path, updated_at: root.updated_at, kind: root.kind ?? null },
     ...results.slice(0, MOST_IN_A_TREE - 1),
   ]
   listed.sort((one, other) => (one.path < other.path ? -1 : one.path > other.path ? 1 : 0))
+  const paths = new Set(listed.map((one) => inside(one.path)))
   return context.json({
     root: { id: root.id, path: inside(root.path) },
+    arranged: arrangedWithin(space?.arranged ?? '{}', folder),
     notes: listed.flatMap((one) =>
-      !one.path.startsWith(folder) || shut?.(root.space_id, one.path)
+      !one.path.startsWith(folder) ||
+      shut?.(root.space_id, one.path) ||
+      (one.id !== root.id && !treeRow(inside(one.path), one.kind ?? '', paths))
         ? []
         : [
             {

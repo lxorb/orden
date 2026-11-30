@@ -12,15 +12,13 @@
   import { sharedWithYou } from '../../sharing/src/api'
   import { spendClick } from '../../ui-controls/src/api'
   import { trap } from '../../ui-controls/src/api'
-  import { withoutExtension } from '../../platform/src/api'
+  import { sharedRows } from './shared-rows'
   import { type Space, workspace } from '../../workspace/src/api'
 
   const { close }: { close: () => void } = $props()
-  function depthOf(path: string): number {
-    const parts = path.split('/')
-    const name = withoutExtension(parts.at(-1) ?? '')
-    const heads = parts.length > 1 && (parts.at(-2) === name || /^_?index$/i.test(name))
-    return parts.length - (heads ? 1 : 0)
+  const rowsOf = (item: SharedItem) => {
+    const tree = sharedWithYou.trees[item.id]
+    return tree ? sharedRows(tree, () => true) : []
   }
   function choose(space: Space) {
     close()
@@ -123,22 +121,23 @@
 
             <RowMore onclick={(event: MouseEvent) => aboutShared(event, item)} />
           </div>
-          {#each sharedWithYou.below(item) as note (note.id)}
+          {#each rowsOf(item) as row (row.key)}
+            {@const note = row.note}
             <button
               class="orden-row below"
-              class:is-on={workspace.showingShared(note.id)}
+              class:is-on={!!note && workspace.showingShared(note.id)}
               role="menuitem"
-              title={note.title}
-              style:--depth={depthOf(note.path)}
+              title={row.name}
+              disabled={!note}
+              style:--depth={row.depth}
               onclick={() => {
+                if (!note) return
                 close()
                 void sharedWithYou.openBelow(item, note, (name, bytes, mime) => workspace.keepFile(name, bytes, mime))
               }}
             >
-              <span class="orden-badge is-quiet" aria-hidden="true">
-                <FileMark mark={fileMark(note.path)} />
-              </span>
-              <span class="orden-row-label">{note.title}</span>
+              <FileMark mark={row.mark ? fileMark(row.mark) : 'file'} />
+              <span class="orden-row-label">{row.name}</span>
             </button>
           {/each}
           {#if sharedWithYou.mayMake(item)}
