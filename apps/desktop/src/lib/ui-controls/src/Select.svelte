@@ -13,6 +13,7 @@
     label: string
     danger?: boolean
     note?: string
+    divided?: boolean
   }
   const {
     value,
@@ -141,6 +142,7 @@
             role="option"
             aria-selected={option.value === value}
             class:chosen={option.value === value}
+            class:divided={option.divided}
           >
             <button type="button" class:danger={option.danger} onclick={() => choose(option.value)}>
               {@render named(option)}
@@ -175,6 +177,7 @@
           class:cursor={index === lit}
           class:chosen={option.value === value}
           class:danger={option.danger}
+          class:divided={option.divided}
           onmousemove={() => (hovered = index)}
           onclick={() => choose(option.value)}
         >
@@ -281,6 +284,18 @@
   .sheet li {
     content-visibility: auto;
     contain-intrinsic-size: auto 30px;
+  }
+  li.divided {
+    position: relative;
+    content-visibility: visible;
+    margin-top: calc(var(--space-1) * 2 + 1px);
+  }
+  li.divided::before {
+    content: '';
+    position: absolute;
+    inset-inline: var(--space-1);
+    top: calc(-1 * var(--space-1) - 1px);
+    border-top: 1px solid var(--line);
   }
   .list li .text {
     flex: 1;

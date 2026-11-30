@@ -5,7 +5,9 @@ import { folderOf, forget, within } from './platform/src/api'
 import { workspace, howFor } from './workspace/src/api'
 import { ROOTS_MOVED, rootsMoved } from './workspace/src/roots-moved'
 import { hearWrites } from './file-writes/src/api'
+import { isShared } from './sharing/src/api'
 
+workspace.sharedRoot = isShared
 protection.seesFiles((path) =>
   workspace.files.filter((one) => within(folderOf(path), one.path) !== null).map((one) => one.path),
 )

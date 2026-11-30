@@ -351,9 +351,13 @@ class Workspace {
     await this.showSpace(id)
   }
   readonly archivedSpaces = new ArchivedSpaces(() => void this.leaveArchived())
+  sharedRoot = $state.raw<(root: string) => boolean>(() => false)
   get shownSpaces(): Space[] {
     const opened = this.openedArchived
-    return this.spaces.filter((one) => one.id === opened || !this.archivedSpaces.has(one.root))
+    return spaces.ownFirst(
+      this.spaces.filter((one) => one.id === opened || !this.archivedSpaces.has(one.root)),
+      this.sharedRoot,
+    )
   }
   setOf = $state.raw<(tab: Tab) => string | null>(() => null)
   archivedTab(tab: Tab): boolean {

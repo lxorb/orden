@@ -72,3 +72,24 @@ test('picking a space in the menu shows that space and shuts the menu', async ()
   expect(shown).toHaveBeenCalledWith('b')
   await vi.waitFor(() => expect(into.querySelector('button.name')?.getAttribute('aria-expanded')).toBe('false'))
 })
+test('the menu lists your own spaces first, then a line, then the shared ones, each in its own order', async () => {
+  const into = drawn()
+  workspace.spaces = [
+    { id: 'a', name: 'Home', root: '/a' },
+    { id: 'b', name: 'Work', root: '/b' },
+    { id: 'c', name: 'Club', root: '/c' },
+    { id: 'd', name: 'Desk', root: '/d' },
+  ]
+  workspace.sharedRoot = (root) => root === '/b' || root === '/d'
+  gone.push(() => (workspace.sharedRoot = () => false))
+  into.querySelector<HTMLButtonElement>('button.name')?.click()
+  await vi.waitFor(() => expect(into.querySelector('[data-spaces-open]')).not.toBeNull(), { timeout: 10_000 })
+  flushSync()
+  const spaces = [...into.querySelectorAll('[data-spaces-open] [data-space-drop], [data-shared-line]')].map((one) =>
+    one.hasAttribute('data-shared-line') ? '|' : one.getAttribute('data-space-drop'),
+  )
+  expect(spaces).toEqual(['a', 'c', '|', 'b', 'd'])
+  workspace.sharedRoot = () => false
+  flushSync()
+  expect(into.querySelector('[data-shared-line]')).toBeNull()
+})

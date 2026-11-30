@@ -5,7 +5,7 @@
   import { BottomSheet, Select, SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
   import { closeOnBack } from '../../ui-kit/src/api'
   import { OwnUndo } from '../../undo-toast/src/api'
-  import { type ChatNav, WIDE } from './nav.svelte'
+  import { type ChatNav, spaceGroups, WIDE } from './nav.svelte'
   import Settings from './Settings.svelte'
 
   const {
@@ -40,7 +40,8 @@
     nav.beside = beside
   })
   const signed = $derived(account.token !== null && account.guest === null)
-  const spaces = $derived(account.spaces)
+  const groups = $derived(spaceGroups(account.spaces))
+  const spaces = $derived(groups.flat())
   $effect(() => {
     if (signed) nav.settle(spaces.map((one) => one.id))
   })
@@ -60,7 +61,11 @@
             plain
             label="Space"
             value={nav.space ?? ''}
-            options={spaces.map((space) => ({ value: space.id, label: space.name }))}
+            options={spaces.map((space) => ({
+              value: space.id,
+              label: space.name,
+              divided: groups[0].length > 0 && space === groups[1][0],
+            }))}
             onchange={(next: string) => nav.show(next)}
           />
           <button

@@ -96,6 +96,10 @@ export async function loadSpaces(ws: HoldsSpaces) {
 export const sameName = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase()
 export const firstShown = (ws: HoldsSpaces): string | null =>
   (ws.spaces.find((one) => !ws.archivedSpaces.has(one.root)) ?? ws.spaces[0])?.id ?? null
+export const ownFirst = <One extends { root: string }>(
+  list: readonly One[],
+  shared: (root: string) => boolean,
+): One[] => [...list.filter((one) => !shared(one.root)), ...list.filter((one) => shared(one.root))]
 export function moveSpace(ws: HoldsSpaces, id: string, beforeId: string | null): boolean {
   const moving = ws.spaces.find((space) => space.id === id)
   if (!moving || id === beforeId) return false

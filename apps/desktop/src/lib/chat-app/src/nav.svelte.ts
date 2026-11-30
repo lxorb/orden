@@ -8,6 +8,9 @@ interface Listed {
   id: string
   space: string
 }
+export function spaceGroups<One extends { shared: boolean }>(spaces: readonly One[]): [One[], One[]] {
+  return [spaces.filter((one) => !one.shared), spaces.filter((one) => one.shared)]
+}
 export class ChatNav {
   space = $state<string | null>(storedText(SPACE))
   chat = $state<string | null>(null)

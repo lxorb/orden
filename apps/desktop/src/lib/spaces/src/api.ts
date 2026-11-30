@@ -61,21 +61,17 @@ async function moveSpace(id: string, beforeId: string | null) {
   const { sync } = await import('../../sync-store/src/api')
   void sync.pushSpaceOrder()
 }
-function canNudge(space: Space, by: -1 | 1): boolean {
-  if (roleOf(space.root) !== 'owner') return false
+function neighbour(space: Space, by: -1 | 1): Space | null {
   const shown = workspace.shownSpaces
   const at = shown.findIndex((one) => one.id === space.id)
-  const to = at + by
-  return at >= 0 && to >= 0 && to < shown.length
+  const next = at < 0 ? undefined : shown[at + by]
+  return next && workspace.sharedRoot(next.root) === workspace.sharedRoot(space.root) ? next : null
 }
+const canNudge = (space: Space, by: -1 | 1): boolean => roleOf(space.root) === 'owner' && neighbour(space, by) !== null
 async function nudgeSpace(space: Space, by: -1 | 1) {
-  const shown = workspace.shownSpaces
-  const at = shown.findIndex((one) => one.id === space.id)
-  if (at < 0) return
-  const to = at + by
-  if (to < 0 || to >= shown.length) return
-  const before = by === -1 ? shown[to] : shown[to + 1]
-  await moveSpace(space.id, before?.id ?? null)
+  const next = neighbour(space, by)
+  if (!next) return
+  await (by === -1 ? moveSpace(space.id, next.id) : moveSpace(next.id, space.id))
 }
 export function spaceMenu(space: Space): MenuEntry[] {
   const theirs = roleOf(space.root) !== 'owner'

@@ -28,7 +28,11 @@
   })
 </script>
 
-{#each shown as { space, at } (space.id)}
+{#each shown as { space, at }, index (space.id)}
+  {@const before = shown[index - 1]}
+  {#if before && workspace.sharedRoot(before.space.root) !== workspace.sharedRoot(space.root)}
+    <hr data-shared-line />
+  {/if}
   <div class="line" role="none">
     <button
       class="orden-row"
@@ -58,6 +62,11 @@
   .line .orden-row {
     flex: 1;
     min-width: 0;
+  }
+  hr {
+    margin: var(--space-1);
+    border: none;
+    border-top: 1px solid var(--line);
   }
   button:focus-visible {
     outline-offset: -1px;
