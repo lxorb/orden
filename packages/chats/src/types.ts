@@ -54,7 +54,7 @@ export type Event =
   | { kind: 'delete'; id: string; target: string }
   | { kind: 'react'; id: string; target: string; emoji: string; on: boolean }
   | { kind: 'pin'; id: string; target: string; on: boolean }
-  | { kind: 'vote'; id: string; target: string; answers: number[] }
+  | { kind: 'vote'; id: string; target: string; answers: number[]; close?: true }
   | { kind: 'meta'; id: string; topic?: string; posting?: Posting; slowmode?: number }
   | { kind: 'schedule'; id: string; sendAt: number; post: Post }
 export interface Placed {

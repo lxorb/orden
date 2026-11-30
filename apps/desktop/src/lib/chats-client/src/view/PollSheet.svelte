@@ -36,7 +36,7 @@
   }
 </script>
 
-<Sheet open title="Poll" {onclose}>
+<Sheet open title="Create poll" {onclose}>
   <div class="poll">
     <!-- svelte-ignore a11y_autofocus -->
     <input

@@ -267,6 +267,33 @@ describe('reactions, pins and votes', () => {
     )
     expect(message(state, 'm1').poll?.votes).toEqual({ [LUCILE]: [0, 1] })
   })
+  it('end at the first close by their author, keeping the votes cast before it', () => {
+    const state = stateOf(
+      log(
+        [
+          EMIL,
+          post('m1', '', {
+            poll: { question: 'Where', answers: ['A', 'B'], several: false, ends: 9000 },
+          }),
+        ],
+        [LUCILE, { kind: 'vote', id: 'v1', target: 'm1', answers: [0] }],
+        [LUCILE, { kind: 'vote', id: 'c1', target: 'm1', answers: [0], close: true }],
+        [EMIL, { kind: 'vote', id: 'c2', target: 'm1', answers: [], close: true }],
+        [MIA, { kind: 'vote', id: 'v2', target: 'm1', answers: [1] }],
+        [EMIL, { kind: 'vote', id: 'c3', target: 'm1', answers: [], close: true }],
+      ),
+    )
+    expect(message(state, 'm1').poll).toMatchObject({ ends: 4000, votes: { [LUCILE]: [0] } })
+  })
+  it('of a poll with no end take its close as the end', () => {
+    const state = stateOf(
+      log(
+        [EMIL, post('m1', '', { poll: { question: 'Where', answers: ['A', 'B'], several: true } })],
+        [EMIL, { kind: 'vote', id: 'c1', target: 'm1', answers: [1], close: true }],
+      ),
+    )
+    expect(message(state, 'm1').poll).toMatchObject({ ends: 2000, votes: { [EMIL]: [1] } })
+  })
 })
 describe('settings', () => {
   it('are last writer per key', () => {

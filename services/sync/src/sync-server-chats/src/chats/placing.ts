@@ -108,6 +108,7 @@ export function admit(sql: SqlStorage, event: Event, asker: Asker, at: number): 
     if (!poll || (poll.ends !== undefined && at > poll.ends)) return 'gone'
     if (event.answers.some((one) => one >= poll.answers.length)) return 'invalid'
     if (!poll.several && event.answers.length > 1) return 'invalid'
+    if (event.close && !mine) return 'role'
   }
   const post = event.kind === 'schedule' ? event.post : event.kind === 'post' ? event : null
   if (post) {

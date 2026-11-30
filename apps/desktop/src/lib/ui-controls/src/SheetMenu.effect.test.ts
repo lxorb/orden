@@ -59,12 +59,25 @@ test('a row with more rows behind it shows them in the same sheet', async () => 
       more: () => Promise.resolve([{ label: 'High', run: () => ran.push('high') }]),
     },
   ])
+  expect(rows()[0]?.querySelector('svg.more')).not.toBeNull()
   rows()[0]?.click()
   await Promise.resolve()
   flushSync()
   expect(rows().map((one) => one.textContent.trim())).toEqual(['High'])
   rows()[0]?.click()
   expect(ran).toEqual(['high'])
+})
+test('a row with an icon draws it before its label', () => {
+  opened([
+    {
+      label: 'Upload a file',
+      icon: [['path', { d: 'M4 4h16' }]],
+      run: () => undefined,
+    },
+    { label: 'Plain', icon: [], run: () => undefined },
+  ])
+  expect(rows()[0]?.querySelector('svg.mark path')?.getAttribute('d')).toBe('M4 4h16')
+  expect(rows()[1]?.querySelector('svg.mark')).toBeNull()
 })
 test('Escape closes it and runs nothing', () => {
   const ran: string[] = []

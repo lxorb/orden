@@ -2,10 +2,17 @@
   import type { FileRef, Member, Poll } from '@orden/chats'
   import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
   import { createEditor, EditorView, modeEffects, setNoteIndex } from '@orden/editor'
+  import Calendar from 'lucide/dist/esm/icons/calendar.mjs'
+  import ChartColumn from 'lucide/dist/esm/icons/chart-column.mjs'
+  import Clock from 'lucide/dist/esm/icons/clock.mjs'
+  import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
+  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+  import Send from 'lucide/dist/esm/icons/send.mjs'
+  import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import { onMount, untrack } from 'svelte'
   import { chooseFiles } from '../../../ui-controls/src/api'
   import { localDate, localNumber, dur, fade, scale, insideSpace, afterQuiet } from '../../../platform/src/api'
-  import { DIVIDER, longPress, menu } from '../../../ui-kit/src/api'
+  import { DIVIDER, longPress, menu, type MenuEntry } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
   import type { Scheduled } from '../shapes'
@@ -20,7 +27,7 @@
   import Recorder from './Recorder.svelte'
   import { store } from './source.svelte'
   import { tip } from './tips.svelte'
-  import { laterTimes } from './when'
+  import { laterChoices, tomorrowMorning } from './when'
 
   const {
     page,
@@ -52,6 +59,7 @@
   const attachments = new Attachments()
   let offered: string | null = null
   let dropped = $state<string | null>(null)
+  let rewriting = $state<{ held: Scheduled; before: string } | null>(null)
   function linkedNote(words: string): string | null {
     const target = /\[\[([^\]|#^]+)/.exec(words)?.[1]?.trim()
     const root = chatsHost().rootHolding(path)
@@ -154,6 +162,16 @@
   }
   async function send() {
     let words = text()
+    if (rewriting) {
+      const { held, before } = rewriting
+      if (!words.trim() && !held.post.files?.length && !held.post.poll) return
+      page.reschedule(held.post, words, held.sendAt)
+      waiting = waiting.map((one) => (one.id === held.id ? { ...one, post: { ...one.post, body: words } } : one))
+      rewriting = null
+      setText(before)
+      setTimeout(() => void lookWaiting(), 300)
+      return
+    }
     if (!attachments.ready) return
     if (!words.trim() && !attachments.refs.length) return
     const long = asFile(words, 'Text')
@@ -250,7 +268,8 @@
     }
     if (event.key === 'Escape') {
       spend()
-      if (aside) page.aside = null
+      if (rewriting) stopRewriting()
+      else if (aside) page.aside = null
       else if (page.editing) page.editing = null
       else onescape?.()
       return
@@ -280,32 +299,50 @@
     event.stopPropagation()
     attachments.add(long ? [long] : files)
   }
+  const schedulable = () =>
+    !parent && !aside && !rewriting && attachments.ready && (!!text().trim() || attachments.refs.length > 0)
   function attach(event: MouseEvent) {
     menu.show(event, [
       {
-        label: 'File',
+        label: 'Upload a file',
+        icon: Paperclip,
         run: () => void chooseFiles({ multiple: true }).then((files) => attachments.add(files)),
       },
-      ...(onpoll && !parent ? [DIVIDER, { label: 'Poll', run: () => onpoll((poll) => page.post('', { poll })) }] : []),
+      ...(onpoll && !parent
+        ? [{ label: 'Create poll', icon: ChartColumn, run: () => onpoll((poll) => page.post('', { poll })) }]
+        : []),
+      ...(parent
+        ? []
+        : [
+            {
+              label: 'Schedule message',
+              icon: Clock,
+              disabled: !schedulable(),
+              run: () => undefined,
+              more: () => Promise.resolve(whenRows(scheduleAt)),
+            },
+          ]),
     ])
   }
+  let custom = $state<{ at: number; pick: (at: number) => void } | null>(null)
+  function whenRows(pick: (at: number) => void, from = tomorrowMorning(Date.now())): MenuEntry[] {
+    return [
+      ...laterChoices(Date.now()).map((one) => ({ label: one.label, icon: Clock, run: () => pick(one.at) })),
+      DIVIDER,
+      { label: 'Custom…', icon: Calendar, run: () => (custom = { at: from, pick }) },
+    ]
+  }
+  function scheduleAt(when: number) {
+    if (!schedulable()) return
+    page.schedule(text(), when, attachments.refs)
+    attachments.clear()
+    setText('')
+    store().keepDraft(draftKey, '')
+    setTimeout(() => void lookWaiting(), 300)
+  }
   function later(event: MouseEvent) {
-    const words = text()
-    if (!words.trim()) return
-    const times = laterTimes(Date.now())
-    menu.show(
-      event,
-      times.map((when) => ({
-        label: localDate(when, { weekday: 'long', hour: 'numeric', minute: '2-digit' }),
-        run: () => {
-          page.schedule(words, when)
-          setText('')
-          store().keepDraft(draftKey, '')
-          setTimeout(() => void lookWaiting(), 300)
-        },
-      })),
-      { title: 'Send later' },
-    )
+    if (!schedulable()) return
+    menu.show(event, whenRows(scheduleAt), { title: 'Schedule message' })
   }
   let waiting = $state.raw<Scheduled[]>([])
   async function lookWaiting() {
@@ -315,23 +352,66 @@
         .catch(() => [])
   }
   onMount(() => void lookWaiting())
+  function rewrite(held: Scheduled) {
+    rewriting = { held, before: rewriting?.before ?? text() }
+    setText(held.post.body)
+    focus()
+  }
+  function stopRewriting() {
+    const before = rewriting?.before ?? ''
+    rewriting = null
+    setText(before)
+  }
+  function changed(held: Scheduled, change: Partial<Scheduled> | null) {
+    waiting = change
+      ? waiting.map((one) => (one.id === held.id ? { ...one, ...change } : one)).sort((a, b) => a.sendAt - b.sendAt)
+      : waiting.filter((one) => one.id !== held.id)
+    if (rewriting?.held.id === held.id) stopRewriting()
+    setTimeout(() => void lookWaiting(), 300)
+  }
+  function heldRows(held: Scheduled): MenuEntry[] {
+    return [
+      { label: 'Edit', icon: Pencil, run: () => rewrite(held) },
+      {
+        label: 'Change time',
+        icon: Clock,
+        run: () => undefined,
+        more: () =>
+          Promise.resolve(
+            whenRows((at) => {
+              page.reschedule(held.post, held.post.body, at)
+              changed(held, { sendAt: at })
+            }, held.sendAt),
+          ),
+      },
+      {
+        label: 'Send now',
+        icon: Send,
+        run: () => {
+          page.reschedule(held.post, held.post.body, null)
+          changed(held, null)
+        },
+      },
+      DIVIDER,
+      {
+        label: 'Delete',
+        icon: Trash,
+        danger: true,
+        run: () => {
+          page.remove(held.post.message)
+          changed(held, null)
+        },
+      },
+    ]
+  }
   function showWaiting(event: MouseEvent) {
     menu.show(
       event,
       waiting.map((one) => ({
         label: `${localDate(one.sendAt, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}  ${firstLine(one.post.body)}`,
+        icon: Clock,
         run: () => undefined,
-        more: () =>
-          Promise.resolve([
-            {
-              label: 'Delete',
-              danger: true,
-              run: () => {
-                page.remove(one.post.message)
-                waiting = waiting.filter((held) => held.id !== one.id)
-              },
-            },
-          ]),
+        more: () => Promise.resolve(heldRows(one)),
       })),
       { title: 'Scheduled' },
     )
@@ -352,6 +432,19 @@
         {aside.message.body.split('\n')[0]}
       </span>
       <button type="button" class="orden-glyph" aria-label="Cancel" onclick={() => (page.aside = null)}
+        ><Glyph name="close" /></button
+      >
+    </div>
+  {/if}
+
+  {#if rewriting}
+    <div class="aside" transition:fade={{ duration: dur(100) }}>
+      <Glyph name="clock" />
+      <span class="aside-words">
+        <strong>Editing scheduled message</strong>
+        {localDate(rewriting.held.sendAt, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
+      </span>
+      <button type="button" class="orden-glyph" aria-label="Cancel" onclick={stopRewriting}
         ><Glyph name="close" /></button
       >
     </div>
@@ -388,12 +481,8 @@
     {#if recording}
       <Recorder onsend={sendFile} ondone={() => ((recording = false), focus())} />
     {:else}
-      <button
-        type="button"
-        class="tool"
-        aria-label="Attach something"
-        use:tip={() => 'Attach something'}
-        onclick={attach}><Glyph name="attach" /></button
+      <button type="button" class="tool" aria-label="Add" aria-haspopup="menu" use:tip={() => 'Add'} onclick={attach}
+        ><Glyph name="attach" /></button
       >
       <div class="field">
         <div class="editor" bind:this={host}></div>
@@ -410,7 +499,7 @@
         use:tip={() => 'Emoji'}
         onclick={(event) => onpicker(event.currentTarget, insert)}><Glyph name="smile" /></button
       >
-      {#if empty && !attachments.list.length && !aside}
+      {#if empty && !attachments.list.length && !aside && !rewriting}
         <button
           type="button"
           class="tool"
@@ -420,13 +509,13 @@
           in:scale={{ start: 0.7, duration: dur(130) }}><Glyph name="mic" /></button
         >
       {:else}
-        {@const canLater = !parent && !aside && !attachments.list.length}
+        {@const canLater = !parent && !aside && !rewriting}
         <button
           type="button"
           class="send"
-          aria-label="Send"
+          aria-label={rewriting ? 'Save' : 'Send'}
           disabled={!attachments.ready}
-          use:tip={() => (canLater ? 'Send, right-click to send later' : 'Send')}
+          use:tip={() => (rewriting ? 'Save' : canLater ? 'Send, right-click to schedule' : 'Send')}
           onclick={() => void send()}
           oncontextmenu={(event) => {
             if (!canLater) return
@@ -471,6 +560,19 @@
     {/if}
   </div>
 </div>
+
+{#if custom}
+  {#await import('./ScheduleSheet.svelte') then { default: ScheduleSheet }}
+    <ScheduleSheet
+      at={custom.at}
+      onpick={(at: number) => {
+        custom?.pick(at)
+        custom = null
+      }}
+      onclose={() => (custom = null)}
+    />
+  {/await}
+{/if}
 
 <style>
   .composer {

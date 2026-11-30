@@ -37,6 +37,7 @@ export interface Presence {
 }
 export interface Draft {
   body: string
+  message?: string
   parent?: string
   quote?: string
   files?: FileRef[]
@@ -121,7 +122,7 @@ export interface Chats {
   remove(chat: string, message: string): Promise<void>
   react(chat: string, message: string, emoji: string, on: boolean): Promise<void>
   pin(chat: string, message: string, on: boolean): Promise<void>
-  vote(chat: string, message: string, answers: number[]): Promise<void>
+  vote(chat: string, message: string, answers: number[], close?: boolean): Promise<void>
   setMeta(chat: string, meta: Partial<Meta>): Promise<void>
   unsend(chat: string): Promise<string | null>
   retry(chat: string, message: string): Promise<void>

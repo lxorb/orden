@@ -10,7 +10,8 @@
   const { message, page, space, canVote }: { message: Shown; page: ChatPage; space: string | null; canVote: boolean } =
     $props()
   const poll = $derived(message.poll)
-  const ended = $derived(poll?.ends !== undefined && poll.ends < Date.now())
+  const ended = $derived(poll?.ends !== undefined && poll.ends <= Date.now())
+  const closable = $derived(!ended && canVote && message.author === page.me && !message.sending)
   const voters = $derived(Object.entries(poll?.votes ?? {}) as [Who, number[]][])
   const mine = $derived(page.me ? (poll?.votes[page.me] ?? []) : [])
   const counts = $derived((poll?.answers ?? []).map((_, index) => voters.filter(([, chose]) => chose.includes(index))))
@@ -49,12 +50,19 @@
         <span class="count">{localNumber(tally[index] ?? 0)}</span>
       </button>
     {/each}
-    {#if poll.ends !== undefined}
-      <p class="ends" class:ended>
-        <Glyph name="clock" />
-        {localDate(poll.ends, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
-      </p>
-    {/if}
+    <div class="foot">
+      <span class="voted">{localNumber(voters.length)} {voters.length === 1 ? 'voter' : 'voters'}</span>
+      {#if poll.ends !== undefined}
+        <span class="ends">
+          <Glyph name="clock" />
+          {ended ? 'Ended' : 'Ends'}
+          {localDate(poll.ends, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
+        </span>
+      {/if}
+      {#if closable}
+        <button type="button" class="end" onclick={() => page.closePoll(message)}>End poll</button>
+      {/if}
+    </div>
   </div>
 {/if}
 
@@ -128,16 +136,36 @@
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
-  .ends {
-    --glyph-size: 12px;
+  .foot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1);
-    margin: var(--space-2) 0 0;
+    gap: var(--space-1) var(--space-3);
+    margin-top: var(--space-2);
     color: var(--muted);
     font-size: var(--text-xs);
   }
-  .ends.ended {
-    text-decoration: line-through;
+  .ends {
+    --glyph-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .end {
+    margin-inline-start: auto;
+    padding: 2px var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    font: inherit;
+  }
+  @media (hover: hover) {
+    .end:hover {
+      border-color: var(--accent-line);
+    }
+  }
+  :global([data-touch]) .end {
+    min-height: var(--touch-target);
   }
 </style>

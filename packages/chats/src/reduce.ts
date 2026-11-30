@@ -19,6 +19,7 @@ interface Marks {
   pin?: Register<boolean>
   reactions: Map<string, Register<boolean> & { emoji: string; who: Who }>
   votes: Map<Who, Register<number[]> & { at: number }>
+  closed?: number
   children: Set<string>
 }
 export interface ChatState {
@@ -79,6 +80,9 @@ export function apply(state: ChatState, event: Logged): Message[] {
       if (newer(votes.get(event.author), event.seq)) {
         votes.set(event.author, { seq: event.seq, value: event.answers, at: event.at })
       }
+      const marks = marksOf(state, event.target)
+      const first = marks.closed === undefined || event.at < marks.closed
+      if (event.close && marks.post?.author === event.author && first) marks.closed = event.at
       return rebuilt(state, [event.target])
     }
     case 'meta':
@@ -164,7 +168,10 @@ function built(state: ChatState, id: string): Message | null {
   if (post.quote !== undefined) message.quote = post.quote
   if (post.preview) message.preview = post.preview
   if (post.via) message.via = post.via
-  if (post.poll) message.poll = { ...post.poll, votes: votesOf(post, marks) }
+  if (post.poll) {
+    const poll = { ...post.poll, ...endsOf(post, marks) }
+    message.poll = { ...poll, votes: votesOf({ ...post, poll }, marks) }
+  }
   return message
 }
 const wordings = (post: LoggedPost, marks: Marks): Version[] =>
@@ -186,6 +193,12 @@ function reactionsOf(marks: Marks): Record<string, Who[]> {
   const on = [...marks.reactions.values()].filter((one) => one.value).sort((a, b) => a.seq - b.seq)
   for (const one of on) reactions.set(one.emoji, [...(reactions.get(one.emoji) ?? []), one.who])
   return Object.fromEntries(reactions)
+}
+function endsOf(post: LoggedPost, marks: Marks): { ends?: number } {
+  const closed = marks.closed
+  const ends = post.poll?.ends
+  if (closed === undefined) return ends === undefined ? {} : { ends }
+  return { ends: ends === undefined ? closed : Math.min(ends, closed) }
 }
 function votesOf(post: LoggedPost, marks: Marks): Record<Who, number[]> {
   const poll = post.poll

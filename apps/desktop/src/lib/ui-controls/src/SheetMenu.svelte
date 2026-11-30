@@ -28,9 +28,19 @@
           disabled={item.disabled}
           onclick={() => chosen(item)}
         >
+          {#if item.icon?.length}
+            <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+              {#each item.icon as [tag, attrs], index (index)}
+                <svelte:element this={tag} {...attrs} />
+              {/each}
+            </svg>
+          {/if}
           {#if item.dot}<span class="dot" style:background={item.dot} aria-hidden="true"></span>{/if}
           <span class="label">{item.label}</span>
           {#if item.checked}<span class="tick" aria-hidden="true">✓</span>{/if}
+          {#if item.more}
+            <svg class="more" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5l4.5 4.5L6 12.5" /></svg>
+          {/if}
         </button>
       {/if}
     {/each}
@@ -55,6 +65,30 @@
   }
   .row:global(.is-danger) {
     color: var(--danger);
+  }
+  .mark {
+    flex: none;
+    width: var(--icon-md);
+    height: var(--icon-md);
+    margin-inline-end: var(--space-3);
+    color: var(--muted);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .row:global(.is-danger) .mark {
+    color: inherit;
+  }
+  .more {
+    flex: none;
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+    color: var(--muted);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
   }
   .dot {
     flex: none;

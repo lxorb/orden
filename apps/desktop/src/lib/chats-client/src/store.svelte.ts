@@ -450,7 +450,7 @@ class ChatsStore implements Chats {
       draft.body,
       members.map((one) => ({ who: one.who, name: one.name ?? '' })),
     )
-    const post: Post = { kind: 'post', id: newId(), message: newId(), body: draft.body }
+    const post: Post = { kind: 'post', id: newId(), message: draft.message ?? newId(), body: draft.body }
     if (draft.parent) post.parent = draft.parent
     if (draft.quote) post.quote = draft.quote
     if (draft.files?.length) post.files = draft.files.slice(0, MOST_FILES)
@@ -499,8 +499,8 @@ class ChatsStore implements Chats {
   pin(chat: string, message: string, on: boolean): Promise<void> {
     return this.send(chat, { kind: 'pin', id: newId(), target: message, on })
   }
-  vote(chat: string, message: string, answers: number[]): Promise<void> {
-    return this.send(chat, { kind: 'vote', id: newId(), target: message, answers })
+  vote(chat: string, message: string, answers: number[], close = false): Promise<void> {
+    return this.send(chat, { kind: 'vote', id: newId(), target: message, answers, ...(close ? { close } : {}) })
   }
   setMeta(chat: string, meta: Partial<Meta>): Promise<void> {
     return this.send(chat, { kind: 'meta', id: newId(), ...meta })

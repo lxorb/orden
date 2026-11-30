@@ -17,7 +17,17 @@ export function dayLine(at: number, now = Date.now()): string {
     ...(sameYear ? {} : { year: 'numeric' }),
   })
 }
-export function laterTimes(now: number): number[] {
+export interface Later {
+  label: string
+  at: number
+}
+export function tomorrowMorning(now: number): number {
+  const when = new Date(now)
+  when.setDate(when.getDate() + 1)
+  when.setHours(9, 0, 0, 0)
+  return when.getTime()
+}
+export function laterChoices(now: number): Later[] {
   const at = (days: number, hour: number) => {
     const when = new Date(now)
     when.setDate(when.getDate() + days)
@@ -25,7 +35,16 @@ export function laterTimes(now: number): number[] {
     return when.getTime()
   }
   const monday = (8 - new Date(now).getDay()) % 7 || 7
-  return [now + 60 * 60 * 1000, at(1, 9), at(monday, 9)]
+  const evening = at(0, 18)
+  const choices: Later[] = [{ label: `In ${stretch(1, 'hour')}`, at: now + 60 * 60 * 1000 }]
+  if (evening - now >= 2 * 60 * 60 * 1000) choices.push({ label: `Today at ${timeOf(evening)}`, at: evening })
+  const tomorrow = tomorrowMorning(now)
+  choices.push({ label: `Tomorrow at ${timeOf(tomorrow)}`, at: tomorrow })
+  if (monday > 1) {
+    const week = at(monday, 9)
+    choices.push({ label: `${localDate(week, { weekday: 'long' })} at ${timeOf(week)}`, at: week })
+  }
+  return choices
 }
 export function stretch(count: number, unit: 'hour' | 'day' | 'week'): string {
   try {

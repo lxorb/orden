@@ -329,7 +329,10 @@ export class ChatLog implements DurableObject {
       await this.schedule(person, event)
       return { t: 'placed', id: event.id, seq: 0, at: event.sendAt }
     }
-    return await this.placeNow(person, event.kind === 'schedule' ? event.post : event, at, from)
+    const now = event.kind === 'schedule' ? event.post : event
+    const answer = await this.placeNow(person, now, at, from)
+    if (now.kind === 'post') await this.unschedule(person.who, now.message, now)
+    return answer
   }
   private async placeNow(
     person: Person,
@@ -465,7 +468,7 @@ export class ChatLog implements DurableObject {
     )
     await this.plan()
   }
-  private async unschedule(who: Who, message: string): Promise<boolean> {
+  private async unschedule(who: Who, message: string, still?: Post): Promise<boolean> {
     const row = this.sql
       .exec<{ id: string; post: string }>(
         'select id, post from scheduled where message = ? and author = ?',
@@ -476,7 +479,11 @@ export class ChatLog implements DurableObject {
     if (row) {
       this.sql.exec('delete from scheduled where id = ?', row.id)
       this.sql.exec('delete from scheduled_tries where id = ?', row.id)
-      await this.heldNoMore(who, filesOfHeld(JSON.parse(row.post) as Post))
+      const kept = new Set(still ? filesOfHeld(still) : [])
+      await this.heldNoMore(
+        who,
+        filesOfHeld(JSON.parse(row.post) as Post).filter((hash) => !kept.has(hash)),
+      )
     }
     return row !== undefined
   }

@@ -1,4 +1,4 @@
-import type { Member, Message, Who } from '@orden/chats'
+import type { FileRef, Member, Message, Post, Who } from '@orden/chats'
 import { chatLink } from '@orden/chats/links'
 import { copyText } from '../../../ui-controls/src/api'
 import { host } from './host'
@@ -94,9 +94,24 @@ export class ChatPage {
     })
     if (!more.parent) this.aside = null
   }
-  schedule(text: string, sendAt: number): void {
+  schedule(text: string, sendAt: number, files: FileRef[] = []): void {
     const body = trimmed(text)
-    if (body) void store().schedule(this.id, { body }, sendAt)
+    if (body || files.length) void store().schedule(this.id, { body, ...(files.length ? { files } : {}) }, sendAt)
+  }
+  reschedule(held: Post, text: string, sendAt: number | null): void {
+    const body = trimmed(text)
+    if (!body && !held.files?.length && !held.poll) return
+    const draft: Draft = {
+      body,
+      message: held.message,
+      ...(held.parent ? { parent: held.parent } : {}),
+      ...(held.quote ? { quote: held.quote } : {}),
+      ...(held.files?.length ? { files: held.files } : {}),
+      ...(held.poll ? { poll: held.poll } : {}),
+      ...(held.preview ? { preview: held.preview } : {}),
+      ...(held.alsoToChat ? { alsoToChat: true } : {}),
+    }
+    void (sendAt === null ? store().post(this.id, draft) : store().schedule(this.id, draft, sendAt))
   }
   unsend(): Promise<string | null> {
     return store().unsend(this.id)
@@ -120,6 +135,10 @@ export class ChatPage {
   }
   vote(message: Message, answers: number[]): void {
     void store().vote(this.id, message.id, answers)
+  }
+  closePoll(message: Message): void {
+    const mine = this.me ? (message.poll?.votes[this.me] ?? []) : []
+    void store().vote(this.id, message.id, mine, true)
   }
   topic(topic: string): void {
     void store().setMeta(this.id, { topic })

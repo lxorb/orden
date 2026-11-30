@@ -273,7 +273,8 @@ export function eventOf(value: unknown): Event | null {
       return typeof value.on === 'boolean' ? { kind: 'pin', id, target, on: value.on } : null
     case 'vote': {
       const answers = listOf(value.answers, MOST_ANSWERS, answerOf)
-      return answers && { kind: 'vote', id, target, answers }
+      if (!answers || (value.close !== undefined && value.close !== true)) return null
+      return value.close ? { kind: 'vote', id, target, answers, close: true } : { kind: 'vote', id, target, answers }
     }
     default:
       return null

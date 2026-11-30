@@ -43,7 +43,8 @@ function logOf(seed: number, length: number): Logged[] {
       } else if (roll < 0.88) {
         event = { kind: 'pin', id, target, on: next() < 0.6 }
       } else if (about?.poll) {
-        event = { kind: 'vote', id, target, answers: next() < 0.2 ? [] : [pick([0, 1, 2])] }
+        const answers = next() < 0.2 ? [] : [pick([0, 1, 2])]
+        event = { kind: 'vote', id, target, answers, ...(next() < 0.15 ? { close: true as const } : {}) }
       } else {
         event = { kind: 'meta', id, topic: `topic ${String(seq)}` }
       }

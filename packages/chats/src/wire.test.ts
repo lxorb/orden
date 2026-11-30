@@ -74,6 +74,7 @@ const EVENTS: Event[] = [
   { kind: 'pin', id: 'e8', target: 'm1', on: true },
   { kind: 'vote', id: 'e9', target: 'm2', answers: [0] },
   { kind: 'vote', id: 'e10', target: 'm2', answers: [] },
+  { kind: 'vote', id: 'e15', target: 'm2', answers: [], close: true },
   { kind: 'meta', id: 'e11', topic: 'Chapters', posting: 'owner', slowmode: 30 },
   { kind: 'meta', id: 'e12', topic: '' },
   {
@@ -170,6 +171,7 @@ describe('events', () => {
     ['a pin with no answer', { kind: 'pin', id: 'e', target: 'm' }],
     ['a vote for answer eleven', { kind: 'vote', id: 'e', target: 'm', answers: [10] }],
     ['a vote of a fraction', { kind: 'vote', id: 'e', target: 'm', answers: [0.5] }],
+    ['a close that is not true', { kind: 'vote', id: 'e', target: 'm', answers: [], close: false }],
     ['settings that set nothing', { kind: 'meta', id: 'e' }],
     ['a posting nobody has', { kind: 'meta', id: 'e', posting: 'guests' }],
     ['a slowmode of a week', { kind: 'meta', id: 'e', slowmode: 7 * 24 * 3600 }],

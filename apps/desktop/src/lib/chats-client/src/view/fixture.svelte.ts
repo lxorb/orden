@@ -230,9 +230,13 @@ export class FixtureChats implements Chats {
   async send(chat: string, event: Event): Promise<void> {
     const held = this.must(chat)
     if (event.kind === 'schedule') {
-      held.scheduled.push({ id: event.post.message, sendAt: event.sendAt, post: event.post })
+      held.scheduled = [
+        ...held.scheduled.filter((one) => one.post.message !== event.post.message),
+        { id: event.post.message, sendAt: event.sendAt, post: event.post },
+      ]
       return
     }
+    if (event.kind === 'post') held.scheduled = held.scheduled.filter((one) => one.post.message !== event.message)
     if (event.kind === 'delete' && held.scheduled.some((one) => one.post.message === event.target)) {
       held.scheduled = held.scheduled.filter((one) => one.post.message !== event.target)
       return
@@ -255,7 +259,7 @@ export class FixtureChats implements Chats {
     return {
       kind: 'post',
       id: this.id(),
-      message: this.id(),
+      message: draft.message ?? this.id(),
       body: draft.body,
       ...(draft.parent ? { parent: draft.parent } : {}),
       ...(draft.quote ? { quote: draft.quote } : {}),
@@ -302,8 +306,8 @@ export class FixtureChats implements Chats {
   pin(chat: string, message: string, on: boolean): Promise<void> {
     return this.send(chat, { kind: 'pin', id: this.id(), target: message, on })
   }
-  vote(chat: string, message: string, answers: number[]): Promise<void> {
-    return this.send(chat, { kind: 'vote', id: this.id(), target: message, answers })
+  vote(chat: string, message: string, answers: number[], close = false): Promise<void> {
+    return this.send(chat, { kind: 'vote', id: this.id(), target: message, answers, ...(close ? { close } : {}) })
   }
   setMeta(chat: string, meta: Partial<Meta>): Promise<void> {
     return this.send(chat, { kind: 'meta', id: this.id(), ...meta })

@@ -393,6 +393,31 @@ describe('chats', () => {
         refused: 'gone',
       })
     })
+    test('only its author closes a poll, and no vote counts after', async () => {
+      const chat = await chatOfOwner()
+      const poll = postOf('', { poll: { question: 'When?', answers: ['Mon', 'Tue'], several: true } })
+      await send(people.writer, chat, poll)
+      const vote = (answers: number[], close?: true) => ({
+        kind: 'vote',
+        id: id(),
+        target: poll.message,
+        answers,
+        ...(close ? { close } : {}),
+      })
+      await send(people.guestWriter, chat, vote([0, 1]))
+      expect((await send(people.owner, chat, vote([], true))).results[0]).toMatchObject({ refused: 'role' })
+      at(210_000)
+      expect((await send(people.writer, chat, vote([1], true))).results[0]).toMatchObject({
+        seq: expect.any(Number),
+      })
+      at(211_000)
+      expect((await send(people.owner, chat, vote([0]))).results[0]).toMatchObject({ refused: 'gone' })
+      const [message] = (await state(people.owner, chat)).messages
+      expect(message?.poll).toMatchObject({
+        ends: T0 + 210_000,
+        votes: { [`guest:${ids.guestWriter}`]: [0, 1], [`user:${ids.writer}`]: [1] },
+      })
+    })
     test('ten posts in ten seconds is the most one person sends', async () => {
       const chat = await chatOfOwner()
       const posts = Array.from({ length: 11 }, (_, at) => postOf(`burst ${at}`))
@@ -809,6 +834,48 @@ describe('chats', () => {
         token: people.writer,
       })
       expect(left.json.scheduled).toEqual([])
+    })
+    test('held again under the same message it is changed, not doubled, and sent now it leaves nothing held', async () => {
+      const chat = await chatOfOwner()
+      const first = postOf('good morning')
+      await send(people.writer, chat, { kind: 'schedule', id: id(), sendAt: T0 + 300_000, post: first })
+      const changed = { ...first, id: id(), body: 'good evening' }
+      const again = { kind: 'schedule', id: id(), sendAt: T0 + 500_000, post: changed }
+      expect((await send(people.writer, chat, again)).results[0]).toEqual({ id: again.id, seq: 0, at: T0 + 500_000 })
+      expect(
+        (
+          await send(people.owner, chat, {
+            kind: 'schedule',
+            id: id(),
+            sendAt: T0 + 400_000,
+            post: postOf('x', { message: first.message }),
+          })
+        ).results[0],
+      ).toMatchObject({ refused: 'invalid' })
+      const listed = await call<{ scheduled: { id: string; sendAt: number; post: { body: string } }[] }>(
+        env,
+        `/v2/chats/${chat}/scheduled`,
+        { token: people.writer },
+      )
+      expect(listed.json.scheduled).toMatchObject([
+        { id: again.id, sendAt: T0 + 500_000, post: { body: 'good evening' } },
+      ])
+      expect(logs.of(chat).state.alarm).toBe(T0 + 500_000)
+      at(300_000)
+      await fire(logs.of(chat))
+      expect((await events(people.owner, chat)).events).toEqual([])
+      const later = postOf('see you')
+      await send(people.writer, chat, { kind: 'schedule', id: id(), sendAt: T0 + 900_000, post: later })
+      await send(people.writer, chat, { ...later, id: id(), body: 'see you now' })
+      at(500_000)
+      await fire(logs.of(chat))
+      at(900_000)
+      await fire(logs.of(chat))
+      expect((await events(people.owner, chat)).events).toMatchObject([
+        { message: later.message, body: 'see you now' },
+        { message: first.message, body: 'good evening' },
+      ])
+      expect(logs.of(chat).state.db.prepare('select * from scheduled').all()).toEqual([])
     })
     test('one whose author lost the space stays, refused', async () => {
       const chat = await chatOfOwner()

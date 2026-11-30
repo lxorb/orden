@@ -186,11 +186,13 @@ export async function fold(event: Logged, lookup: Lookup): Promise<Kept[]> {
         v.push([event.author, event.seq])
         votes[event.author] = answers
       }
+      const closes =
+        event.close && event.author === kept.message.author && (poll.ends === undefined || event.at < poll.ends)
       return [
         {
           upto: event.seq,
           marks: { ...kept.marks, v },
-          message: { ...kept.message, poll: { ...poll, votes } },
+          message: { ...kept.message, poll: { ...poll, votes, ...(closes ? { ends: event.at } : {}) } },
         },
       ]
     }
