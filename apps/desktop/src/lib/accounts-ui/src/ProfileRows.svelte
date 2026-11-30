@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { dropOver, message, portal, viewport, menu } from '../../ui-kit/src/api'
+  import { DIVIDER, dropOver, message, portal, viewport, menu } from '../../ui-kit/src/api'
+  import Camera from 'lucide/dist/esm/icons/camera.mjs'
+  import ImagePlus from 'lucide/dist/esm/icons/image-plus.mjs'
+  import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import { account } from '../../accounts/src/api'
   import { chooseFiles, PICTURES } from '../../ui-controls/src/api'
   import { type Box, Glyph } from '../../chat-kit/src/api'
@@ -16,7 +19,7 @@
     chooseAvailability,
     readAvailability,
   } from '../../accounts/src/api'
-  import { EditRow, EditSheet, Hint } from '../../ui-controls/src/api'
+  import { EditRow, EditSheet, Glyph as Mark, Hint } from '../../ui-controls/src/api'
   import type { Snippet } from 'svelte'
 
   const { children }: { children?: Snippet } = $props()
@@ -27,6 +30,7 @@
   let clears = $state<Clears>('today')
   let wrong = $state<string | null>(null)
   let picking = $state<Box | null>(null)
+  let over = $state(false)
   const camera = typeof navigator !== 'undefined' && (viewport.touch || !!navigator.mediaDevices)
   const CLEAR_WORDS: Record<Clears, string> = {
     '30m': '30 minutes',
@@ -66,16 +70,16 @@
     else source = { camera: true }
   }
   function change(event: MouseEvent) {
-    if (!camera) return void choose()
-    const opener = event.currentTarget as HTMLElement
-    const box = opener.getBoundingClientRect()
     menu.show(
-      new MouseEvent('contextmenu', { clientX: box.left, clientY: box.bottom }),
+      event,
       [
-        { label: 'Choose a picture', asks: true, run: () => void choose() },
-        { label: 'Take photo', asks: true, run: takePhoto },
+        { label: 'Upload picture', icon: ImagePlus, asks: true, run: () => void choose() },
+        ...(camera ? [{ label: 'Take photo', icon: Camera, asks: true, run: takePhoto }] : []),
+        ...(user?.avatar
+          ? [DIVIDER, { label: 'Remove picture', icon: Trash, danger: true, run: () => void kept(removeFace) }]
+          : []),
       ],
-      { title: 'Picture', opener },
+      { title: 'Picture', opener: event.currentTarget as HTMLElement },
     )
   }
   let editing = $state<'bio' | 'status' | null>(null)
@@ -98,32 +102,39 @@
 
 {#if user}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class="profile"
-    use:dropOver={(event) => event.preventDefault()}
-    ondrop={(event) => {
-      event.preventDefault()
-      given(event.dataTransfer?.files)
-    }}
-    onpaste={(event) => given(event.clipboardData?.files)}
-  >
-    <Avatar
-      face={{
-        name: account.name ?? '',
-        avatar: user.avatar ?? null,
-        key: user.id,
+  <div class="profile" onpaste={(event) => given(event.clipboardData?.files)}>
+    <span
+      class="picture"
+      class:over
+      use:dropOver={(event) => {
+        event.preventDefault()
+        over = true
       }}
-      size={80}
-    />
+      ondragleave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) over = false
+      }}
+      ondrop={(event) => {
+        event.preventDefault()
+        over = false
+        given(event.dataTransfer?.files)
+      }}
+    >
+      <Avatar
+        face={{
+          name: account.name ?? '',
+          avatar: user.avatar ?? null,
+          key: user.id,
+        }}
+        size={80}
+        label="Change picture"
+        popup="menu"
+        onpress={change}
+      />
+      <span class="edit" aria-hidden="true"><Mark node={Camera} /></span>
+    </span>
     <span class="who">
       <b>{account.name ?? ''}</b>
       {#if user.email}<small>{user.email}</small>{/if}
-    </span>
-    <span class="ends">
-      <button class="orden-chip" aria-haspopup={camera ? 'menu' : undefined} onclick={change}>Change picture</button>
-      {#if user.avatar}
-        <button class="orden-chip is-danger" onclick={() => void kept(removeFace)}>Remove</button>
-      {/if}
     </span>
   </div>
 
@@ -288,11 +299,54 @@
   .setting .name {
     flex: 1;
   }
-  .ends {
+  .picture {
+    position: relative;
     flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
+    display: grid;
+    border-radius: 50%;
+  }
+  .edit {
+    --mark: 22px;
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.42);
+    color: #fff;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  @media (hover: hover) {
+    .picture:hover .edit {
+      opacity: 1;
+    }
+  }
+  .picture:has(:focus-visible) .edit,
+  .picture.over .edit {
+    opacity: 1;
+  }
+  .picture.over {
+    outline: 2px dashed var(--accent);
+    outline-offset: 3px;
+  }
+  @media (hover: none) {
+    .edit {
+      --mark: 15px;
+      inset: auto -2px -2px auto;
+      width: 28px;
+      height: 28px;
+      background: var(--surface-3);
+      color: var(--text-strong);
+      box-shadow: 0 0 0 2px var(--surface);
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .edit {
+      transition: none;
+    }
   }
   :global(.sheet.phone) .card {
     border: 1px solid var(--line);

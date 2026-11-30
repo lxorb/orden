@@ -92,10 +92,10 @@ describe('Settings > Account', () => {
     expect(markup).toMatch(/title="Status message"[\s\S]*?Clear after/)
     expect(markup).not.toMatch(/onchange=\{\(event\) => void kept\(\(\) => changeProfile\(\{ bio/)
   })
-  test('changes a picture with a chip and removes it with a danger chip', () => {
+  test('changes a picture on the picture itself, with no chips beside it (lxorb/orden-issues#1910)', () => {
     const picture = markup.slice(markup.indexOf('class="profile"'), markup.indexOf('{@render children'))
-    const kinds = new Set([...picture.matchAll(/<button\s+class="([^"]+)"/g)].map((hit) => hit[1]))
-    expect([...kinds]).toEqual(['orden-chip', 'orden-chip is-danger'])
+    expect(picture).not.toMatch(/<button\b/)
+    expect(picture).toMatch(/<Avatar[\s\S]*?popup="menu"[\s\S]*?onpress=\{change\}/)
   })
 })
 const SHARED = /\b(orden-chip|orden-button|orden-action|orden-glyph|orden-tag|orden-row|orden-setting)\b/

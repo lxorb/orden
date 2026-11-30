@@ -15,6 +15,7 @@
     mark,
     onpress,
     label,
+    popup,
   }: {
     face: Face | null
     size?: 16 | 20 | 24 | 32 | 80 | 'row'
@@ -23,6 +24,7 @@
     mark?: Snippet
     onpress?: ((event: MouseEvent) => void) | undefined
     label?: string
+    popup?: 'menu'
   } = $props()
   const url = $derived(face && faceUrl(size !== 'row' && size > 32 ? face.avatar?.l : face.avatar?.s))
   let failed = $state<string | null>(null)
@@ -41,7 +43,7 @@
   style:--fill={fill}
   style:--ink={ink}
   {...onpress
-    ? { type: 'button', 'aria-label': label ?? face?.name ?? '', onclick: onpress }
+    ? { type: 'button', 'aria-label': label ?? face?.name ?? '', 'aria-haspopup': popup, onclick: onpress }
     : { 'aria-hidden': 'true' }}
 >
   <span class="face" class:plain={pictured || !face}>
