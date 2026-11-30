@@ -1,11 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { dayOf } from '../../../platform/src/api'
   import { DateField, Sheet, TimeField } from '../../../ui-controls/src/api'
 
   const { at, onpick, onclose }: { at: number; onpick: (at: number) => void; onclose: () => void } = $props()
   const two = (value: number) => String(value).padStart(2, '0')
   const start = new Date(untrack(() => at))
-  let day = $state(`${String(start.getFullYear())}-${two(start.getMonth() + 1)}-${two(start.getDate())}`)
+  let day = $state(dayOf(start))
   let clock = $state(`${two(start.getHours())}:${two(start.getMinutes())}`)
   const when = $derived.by(() => {
     const [year, month, date] = day.split('-').map(Number)
