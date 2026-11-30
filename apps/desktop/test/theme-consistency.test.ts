@@ -171,7 +171,11 @@ describe('what a side shows', () => {
           `export const ${door} = held\\(\\s*(?:from\\('([\\w-]+)'\\)|\\(\\) => import\\('\\.\\./\\.\\./([^']+)'\\))`,
         ).exec(surfaces) ?? []
       if (root) return `lib/${root}`
-      const body = new RegExp(`\\n\\s*'?${id ?? ''}'?: (?!waits)([^\\n]*),\\n`).exec(features)?.[1] ?? ''
+      const body = (new RegExp(`\\n\\s*'?${id ?? ''}'?: (?!waits)([^\\n]*),\\n`).exec(features)?.[1] ?? '').replace(
+        /\b(\w+)\(\)(?=\.then)/,
+        (call, name: string) =>
+          new RegExp(`const ${name} = \\(\\) => (import\\('\\./[^']+'\\))`).exec(features)?.[1] ?? call,
+      )
       const lazy =
         /import\('\.\/([^']+)'\)\.then\(\((?:api|one)\) => (?:\(\{ default: (?:api|one)\.(\w+) \}\)|(?:api|one)\.(\w+)\(\))\)/.exec(
           body,
