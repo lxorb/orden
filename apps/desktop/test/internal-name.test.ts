@@ -22,7 +22,7 @@ const MOST: Record<Kind, number> = {
   key: 49,
   variable: 2,
   dashed: 94,
-  word: 402,
+  word: 400,
 }
 describe('the old name inside the repo', () => {
   test('is looked for in the whole repo, so a checkout without git never passes by finding nothing', () => {
