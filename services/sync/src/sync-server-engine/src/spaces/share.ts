@@ -55,7 +55,7 @@ import {
 } from './space'
 
 const SAY_WHICH_ROLE = 'say whether they may write or read'
-export const NOT_ALONE = 'only notes, page notes, canvases and databases are shared or published on their own'
+export const NOT_ALONE = 'only notes, notebooks, canvases and databases are shared or published on their own'
 export function sharesAlone(path: string): boolean {
   return /\.(md|markdown|mdown|mkd)$/i.test(path) || isPagesTarget(path) || isCanvasTarget(path) || isBaseTarget(path)
 }

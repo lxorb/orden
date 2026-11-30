@@ -4,7 +4,7 @@ import type { Env, Whoever } from './types'
 const WEB_NOTE = /\.url$/i
 export const isWebNote = (note: { path: string; kind?: string | null }): boolean =>
   note.kind === 'url' || WEB_NOTE.test(note.path)
-export const WEB_NOTE_UNSHARED = 'a web note keeps its own browser profile, so it cannot be shared or published'
+export const WEB_NOTE_UNSHARED = 'a web page keeps its own browser profile, so it cannot be shared or published'
 export const webNoteIn = (n: string): string => `(${n}.kind = 'url' or ${n}.path like '%.url')`
 export const makerOf = (n: string): string =>
   `coalesce(${n}.made_by, (select user_id from devices where id = ${n}.updated_by),

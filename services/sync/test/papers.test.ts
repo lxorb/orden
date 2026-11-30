@@ -52,7 +52,7 @@ beforeEach(async () => {
   pages = (await note('Lecture.pages')).json.note.id
 })
 afterEach(() => env.close())
-describe('the paper a page note holds', () => {
+describe('the paper a notebook holds', () => {
   test('is the bytes it was given, for the account that holds the note', async () => {
     const one = paper()
     expect((await upload(one)).status).toBe(201)
@@ -79,7 +79,7 @@ describe('the paper a page note holds', () => {
     expect((await call(env, `/v1/notes/${pages}/paper`, { token: stranger })).status).toBe(404)
     expect((await call(env, `/v1/notes/${pages}/paper`)).status).toBe(401)
   })
-  test('is nothing for a page note that holds none', async () => {
+  test('is nothing for a notebook that holds none', async () => {
     expect((await call(env, `/v1/notes/${pages}/paper`, { token: owner })).status).toBe(404)
   })
   test('follows the note through a rename', async () => {
@@ -141,7 +141,7 @@ describe('the paper a page note holds', () => {
     expect((await upload(one, writer)).status).toBe(201)
     expect((await hold(pages, one.hash, writer)).status).toBe(200)
   })
-  test('is a page note’s alone', async () => {
+  test('is a notebook’s alone', async () => {
     const one = paper()
     await upload(one)
     const words = (await note('plan.md', '# Plan\n')).json.note.id
@@ -154,7 +154,7 @@ describe('the paper a page note holds', () => {
     expect((await hold(pages, one.hash, guest)).status).toBe(403)
   })
 })
-describe('a page note emptied from Recently deleted for good', () => {
+describe('a notebook emptied from Recently deleted for good', () => {
   test('holds no paper any more', async () => {
     const one = paper()
     await upload(one)

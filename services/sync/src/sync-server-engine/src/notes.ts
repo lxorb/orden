@@ -497,7 +497,7 @@ notes.put('/notes/:id/paper', async (context) => {
 })
 const PAPER_HASH = /^[a-f0-9]{64}$/
 const NO_PAPER = 'this note holds no paper'
-const NOT_PAGES = 'only a page note holds a paper'
+const NOT_PAGES = 'only a notebook holds a paper'
 export const MOST_ASKED = 100
 notes.post('/notes/said', async (context) => {
   const body = await objectBody(context)

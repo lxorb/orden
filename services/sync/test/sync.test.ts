@@ -363,7 +363,7 @@ describe('notes', () => {
     expect((await addNote('note.txt', 'x')).status).toBe(400)
     expect((await addNote('paper.pdf', 'x')).status).toBe(400)
   })
-  test('takes a page note, which is a canvas under another name', async () => {
+  test('takes a notebook, which is a canvas under another name', async () => {
     const paper = '{"nodes":[{"id":"p1","type":"page","x":0,"y":0,"width":794,"height":1123}],"edges":[]}\n'
     const created = await addNote('Paper/Journal.pages', paper)
     expect(created.status).toBe(201)
@@ -371,7 +371,7 @@ describe('notes', () => {
     const fetched = await call(env, `/v1/notes/${created.json.note.id}`, { token })
     expect(fetched.json.content).toBe(paper)
   })
-  test('a page note that changed comes back in the next catch-up', async () => {
+  test('a notebook that changed comes back in the next catch-up', async () => {
     const created = await addNote('Journal.pages', '{"nodes":[],"edges":[]}')
     await call(env, `/v1/notes/${created.json.note.id}`, {
       method: 'PUT',

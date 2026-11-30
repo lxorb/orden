@@ -227,7 +227,7 @@ describe('the bounds', () => {
       expect(await reads(reader, ids[path] ?? ''), path).toBe(404)
     }
   })
-  test('a terminal and a web note under the share stay shut', async () => {
+  test('a terminal and a web page under the share stay shut', async () => {
     const term = await make('A/run.md', '')
     env.db.prepare("update notes set path = 'A/run.term', name = 'run.term', kind = 'term' where id = ?").run(term)
     const web = await make('A/site.url', '[InternetShortcut]\nURL=https://example.com\n')

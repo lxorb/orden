@@ -63,7 +63,7 @@ describe('publishing one note (#2624)', () => {
     })
     expect((await state(note)).json).toEqual({ published: null })
   })
-  test('takes only notes, page notes, canvases and databases', async () => {
+  test('takes only notes, notebooks, canvases and databases', async () => {
     for (const path of ['Board.canvas', 'Paper.pages'])
       expect((await publish(await made(path, '{}'))).status, path).toBe(200)
     const site = await made(
@@ -220,7 +220,7 @@ describe('edits folded into one', () => {
   })
 })
 describe('what may be shared on its own (#2624)', () => {
-  test('a link or an invitation only for a note, page note, canvas, database or chat', async () => {
+  test('a link or an invitation only for a note, notebook, canvas, database or chat', async () => {
     env.db
       .prepare(
         `insert into notes (id, space_id, path, seq, updated_at, deleted, size, hash, kind)

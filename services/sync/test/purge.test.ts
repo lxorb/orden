@@ -815,7 +815,7 @@ describe('what a purge stops paying for', () => {
     expect(await sweepUnused(env, NIGHTLY, Date.now() + GRACE)).toBe(1)
     expect(await stored(env, hash)).toBe(404)
   })
-  test('a page note’s paper', async () => {
+  test('a notebook’s paper', async () => {
     const before = await used()
     const id = (
       await call(env, `/v1/spaces/${space}/notes`, {

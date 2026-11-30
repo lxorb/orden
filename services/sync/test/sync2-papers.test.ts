@@ -80,7 +80,7 @@ async function synced(files: Record<string, string | Uint8Array>) {
   await pass()
   return { device, pass }
 }
-test('a folder read for the first time holds the page note and not its paper', async () => {
+test('a folder read for the first time holds the notebook and not its paper', async () => {
   await synced({
     'Lecture.pages': PAGES,
     'Lecture.pages.pdf': PDF,
@@ -88,7 +88,7 @@ test('a folder read for the first time holds the page note and not its paper', a
   })
   expect(onAccount()).toEqual(['Lecture.pages pages', 'Report.pages.pdf file'])
 })
-test('a PDF turned into a page note leaves the tree as the note takes it in', async () => {
+test('a PDF turned into a notebook leaves the tree as the note takes it in', async () => {
   const { device, pass } = await synced({ 'Notes.md': 'words\n' })
   const at = (path: string) => `${device.root}/${path}`
   await device.disk.writeBytes(at('Week 1.pdf'), PDF)

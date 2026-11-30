@@ -551,7 +551,7 @@ describe('the quota', () => {
   })
 })
 describe('a writer who deletes their account', () => {
-  test('leaves the paper they gave the owner’s page note, handed to the owner', async () => {
+  test('leaves the paper they gave the owner’s notebook, handed to the owner', async () => {
     const owner = await signIn(env, 'owner@b.dev')
     const theirs = (
       await call<{ space: { id: string } }>(env, '/v1/spaces', {

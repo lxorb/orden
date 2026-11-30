@@ -37,7 +37,7 @@ async function created(name: string, token: string): Promise<string> {
   expect(answer.json.results[0]).toMatchObject({ id })
   return id
 }
-describe('a web note is never shared', () => {
+describe('a web page is never shared', () => {
   test('a share link, an invite or an admission for it is refused, and nothing is made', async () => {
     const web = await made('Notes/Docs.url', SITE)
     const link = await call(env, `/v1/spaces/${space}/share/link?item=${web}`, {
@@ -76,13 +76,13 @@ describe('a web note is never shared', () => {
     const member = await signIn(env, 'b@example.com')
     expect((await call(env, '/v1/join/old', { token: member })).status).toBe(404)
   })
-  test('a web note is never published on its own', async () => {
+  test('a web page is never published on its own', async () => {
     const web = await made('Notes/Docs.url', SITE)
     const asked = await call(env, `/v1/spaces/${space}/publish/${web}`, { method: 'PUT', token: owner, body: {} })
     expect(asked.status).toBe(422)
   })
 })
-describe('in a shared space, a web note stays with whoever made it', () => {
+describe('in a shared space, a web page stays with whoever made it', () => {
   test('another member never receives it, while the maker’s other device does', async () => {
     const member = await joined(env, owner, space, 'b@example.com', 'write')
     const second = await signIn(env, 'a@example.com')
@@ -115,7 +115,7 @@ describe('in a shared space, a web note stays with whoever made it', () => {
       'refused',
     )
   })
-  test('a member’s own web note stays theirs, and the owner does not receive it either', async () => {
+  test('a member’s own web page stays theirs, and the owner does not receive it either', async () => {
     const member = await joined(env, owner, space, 'b@example.com', 'write')
     const web = await made('Bank.url', SITE, member)
     expect((await call(env, `/v1/notes/${web}`, { token: member })).status).toBe(200)
@@ -134,7 +134,7 @@ describe('in a shared space, a web note stays with whoever made it', () => {
     expect(theirs.json.notes.find((note) => note.id === web)).toMatchObject({ deleted: false })
     expect((await feed(owner)).items.find((item) => item.id === web)).toMatchObject({ deleted: true })
   })
-  test('a web note from before, with no maker kept, belongs to the space’s owner', async () => {
+  test('a web page from before, with no maker kept, belongs to the space’s owner', async () => {
     const member = await joined(env, owner, space, 'b@example.com', 'write')
     const web = await made('Old.url', SITE, member)
     env.db.prepare('update notes set made_by = null, updated_by = null where id = ?').run(web)

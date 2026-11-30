@@ -609,7 +609,7 @@ describe('what is left', () => {
     ])
     expect(await stored(env, kept)).toBe(404)
   })
-  test('a paper it hung on a page note in a space that stays is handed to that space’s owner', async () => {
+  test('a paper it hung on a notebook in a space that stays is handed to that space’s owner', async () => {
     const other = await signIn(env, OTHER)
     const theirs = (await call<LeavingView>(env, '/v1/spaces', { token: other, body: { name: 'Theirs' } })).json.space
       ?.id
@@ -867,7 +867,7 @@ describe('what is left', () => {
     expect((await leave()).status).toBe(200)
     expect(env.db.prepare('select user_id from blobs where hash = ?').all(hash)).toEqual([])
   })
-  test.each(['a page note', 'a space'])('a paper in %s emptied for good is not handed over', async (what) => {
+  test.each(['a notebook', 'a space'])('a paper in %s emptied for good is not handed over', async (what) => {
     const other = await signIn(env, OTHER)
     const theirs = (await call<LeavingView>(env, '/v1/spaces', { token: other, body: { name: 'Theirs' } })).json.space
       ?.id
@@ -880,7 +880,7 @@ describe('what is left', () => {
       raw: bytes,
       headers: { 'content-type': 'application/pdf' },
     })
-    if (what === 'a page note') {
+    if (what === 'a notebook') {
       const pages = (
         await call<LeavingView>(env, `/v1/spaces/${theirs}/notes`, {
           token,

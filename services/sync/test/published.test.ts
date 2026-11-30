@@ -164,7 +164,7 @@ describe('what a published note embeds', () => {
     expect((await call(env, `/i/${picture.hash}.png`, { token })).status).toBe(200)
   })
 })
-describe('a published canvas and page note', () => {
+describe('a published canvas and notebook', () => {
   test('a canvas is its drawing, read only', async () => {
     const canvas = writeCanvas({
       ...emptyCanvas(),
@@ -200,7 +200,7 @@ describe('a published canvas and page note', () => {
     const page = await open('/p/far-a1')
     expect(page.text).toContain('viewBox="-900 -550 2000 1200" width="1000" height="600"')
   })
-  test('a page note is its pages', async () => {
+  test('a notebook is its pages', async () => {
     const pages = writeCanvas({
       ...emptyCanvas(),
       nodes: [{ id: 'p', type: 'page', paper: 'a4', pattern: 'lines', x: -397, y: 0, width: 794, height: 1123 }],
