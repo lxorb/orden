@@ -729,8 +729,7 @@ class Runner {
   private async run(): Promise<void> {
     const engine = this.current
     if (!engine) return
-    this.status = 'syncing'
-    this.lastError = null
+    if (this.status !== 'error') this.status = 'syncing'
     let offline = false as boolean
     let moved = false as boolean
     try {
@@ -798,6 +797,7 @@ class Runner {
       }
       this.quiet = moved ? 0 : Math.min(this.quiet + 1, 8)
       if (this.current !== engine) return
+      this.lastError = null
       if (this.local) {
         this.status = 'idle'
         return
@@ -811,6 +811,7 @@ class Runner {
     } catch (error) {
       if (this.current !== engine) return
       if (account().signedOutBy(error)) {
+        this.lastError = null
         this.status = 'offline'
         return
       }

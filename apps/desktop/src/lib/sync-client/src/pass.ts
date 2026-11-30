@@ -55,7 +55,10 @@ export async function pass(core: Core, space: SpaceState): Promise<Passed> {
   if (!unsent) return passed
   if (!(await sendOps(core, space, alive, unsent))) return passed
   if (!(await readFeed(core, space, alive))) return passed
-  await settleDisk(core, space, true)
+  const unsettled = await settleDisk(core, space, true).then(
+    () => null,
+    (error: unknown) => ({ error }),
+  )
   if (!alive()) return passed
   if (!(await settleFiles(core, space, alive, passed))) return passed
   if (!(await recoverLost(core, space, alive, passed))) return passed
@@ -73,6 +76,7 @@ export async function pass(core: Core, space: SpaceState): Promise<Passed> {
   if (pushed === null) return passed
   passed.pushed = pushed
   if (core.unfolded.size) await core.commit(await foldedLate(core, space))
+  if (unsettled) throw unsettled.error
   passed.finished = true
   return passed
 }
@@ -449,7 +453,14 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
     forget: (id) => forgets.push(...core.forgetChanges(id)),
     busy: (id) => core.inHand.has(id),
   })
-  await core.commit([...core.entryChanges(moved), ...forgets])
+  const wanted = space.paths()
+  const placed: Change[] = []
+  for (const entry of moved) {
+    if (entry.local_path || !wanted.has(entry.id) || !holdsDocument(entry.kind) || core.isHeld(entry.id)) continue
+    const doc = await core.doc(entry.id)
+    if (doc) placed.push(...(await project(core, space, entry, doc)))
+  }
+  await core.commit([...core.entryChanges(moved), ...forgets, ...placed])
   if (moved.length) core.events.placed?.({ moved: moved.length })
   if (space.emptied.size) await emptiedGone(space, core.world.disk, (root, path) => core.world.join(root, path))
 }
