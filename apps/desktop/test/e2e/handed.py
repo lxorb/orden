@@ -265,7 +265,7 @@ def shared_at_a_cold_start(page: Page) -> str:
     if not (state["name"] or "").startswith("A page worth keeping"):
         wrong(f"the shared note was not opened: {state['name']!r}")
     doc = state["doc"]
-    for wanted in ("source: https://example.test/a/plan", "date: 20", "# A page worth keeping"):
+    for wanted in ("source: https://example.test/a/plan", "date: 20"):
         if wanted not in doc:
             wrong(f"the note does not say {wanted!r}: {doc!r}")
     if "![](assets/shot.png)" not in doc:

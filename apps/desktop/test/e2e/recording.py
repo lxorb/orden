@@ -349,8 +349,9 @@ OPEN_OLD = """
 async (text) => {
   const ws = window.ordenApp.workspace
   const path = await ws.noteFrom(text, ws.activeSpace.root)
+  const kept = (await ws.noteText(path)) ?? ''
   await ws.openEntry(path, { activate: true })
-  return { kind: ws.active?.kind, path: ws.active?.path ?? '' }
+  return { kind: ws.active?.kind, path: ws.active?.path ?? '', kept }
 }
 """
 def old_meeting(browser: Browser) -> None:
@@ -362,7 +363,11 @@ def old_meeting(browser: Browser) -> None:
     say(f"the old meeting note opens as a {opened['kind']}: {opened['path']}")
     if opened["kind"] != "note":
         wrong(f"an old meeting note opened as a {opened['kind']}, not a note")
-    if said != OLD_MEETING:
+    if not opened["path"].endswith("/Meeting 2026-09-12 1432.md"):
+        wrong(f"the old meeting note is not named by its heading: {opened['path']}")
+    if opened["kept"] != OLD_MEETING.replace("# Meeting 2026-09-12 1432\n\n", "", 1):
+        wrong(f"the old meeting note was not kept as written, less the heading that names it:\n{opened['kept']}")
+    if said != opened["kept"]:
         wrong(f"the old meeting note was changed on opening:\n{said}")
     shot(page, "old-meeting")
     page.keyboard.press("Control+O")

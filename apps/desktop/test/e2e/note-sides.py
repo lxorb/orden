@@ -16,6 +16,8 @@ export:
   paper: A4
 ---
 
+A plan in two parts.
+
 # One
 
 The first part, which mentions Bern and Zug.[^1]
