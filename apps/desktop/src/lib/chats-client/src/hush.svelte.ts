@@ -1,4 +1,4 @@
-import { type Hours, isHours, isKeywords, MUTED_FOR_GOOD } from '@orden/chats/notify'
+import { type Hours, isHours, MUTED_FOR_GOOD } from '@orden/chats/notify'
 import { account, AccountOwed, type AccountSettings, availabilityOf } from '../../accounts/src/api'
 import { heardElsewhere, isBoolean, isRecord, keepJson, stored } from '../../platform/src/api'
 
@@ -8,7 +8,6 @@ export const WEEKDAYS = [1, 2, 3, 4, 5]
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 export const WORKING_HOURS: Hours = { days: WEEKDAYS, from: 9 * 60, to: 18 * 60 }
 class Hush {
-  keywords = $state<string[]>([])
   hours = $state<Hours | null>(null)
   previews = $state(true)
   sound = $state(false)
@@ -23,19 +22,6 @@ class Hush {
   heard() {
     const saved = stored(KEY)
     if (isRecord(saved)) this.took(saved)
-  }
-  setKeywords(line: string) {
-    const words = [
-      ...new Set(
-        line
-          .split(',')
-          .map((one) => one.trim())
-          .filter(Boolean),
-      ),
-    ]
-    if (!isKeywords(words) || words.join('\0') === this.keywords.join('\0')) return
-    this.keywords = words
-    this.changed({ chatKeywords: words })
   }
   setHours(hours: Hours | null) {
     if (hours !== null && !isHours(hours)) return
@@ -65,7 +51,6 @@ class Hush {
   }
   private taken(remote: AccountSettings) {
     this.took({
-      keywords: remote.chatKeywords,
       hours: remote.chatHours,
       previews: remote.chatPreviews,
       sound: remote.chatSound,
@@ -73,7 +58,6 @@ class Hush {
     this.persist()
   }
   private defaults() {
-    this.keywords = []
     this.hours = null
     this.previews = true
     this.sound = false
@@ -83,7 +67,6 @@ class Hush {
     this.taken(owed)
   }
   private took(value: Record<string, unknown>) {
-    if (isKeywords(value.keywords)) this.keywords = value.keywords
     if (value.hours === null || isHours(value.hours)) this.hours = value.hours
     if (isBoolean(value.previews)) this.previews = value.previews
     if (isBoolean(value.sound)) this.sound = value.sound
@@ -94,7 +77,6 @@ class Hush {
   }
   private persist() {
     keepJson(KEY, {
-      keywords: this.keywords,
       hours: this.hours,
       previews: this.previews,
       sound: this.sound,

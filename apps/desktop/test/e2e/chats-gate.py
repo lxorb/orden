@@ -30,8 +30,8 @@ def switch(page: Page, on: bool) -> None:
         "the switch",
     )
     page.wait_for_timeout(300)
-    keywords = page.evaluate("() => document.body.textContent.includes('My keywords')")
-    if keywords != on:
+    shown = page.evaluate("() => document.body.textContent.includes('When chats may notify you')")
+    if shown != on:
         wrong(f"with Chats {'on' if on else 'off'}, the chat settings are {'missing' if on else 'shown'}")
     shot(page, f"switch-{'on' if on else 'off'}")
     page.keyboard.press("Escape")

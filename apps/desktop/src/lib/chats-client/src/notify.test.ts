@@ -31,7 +31,6 @@ function world(log: Message[], change: Partial<Told> = {}, chosen: Partial<Chose
     authorOf: (_chat, id) => Promise.resolve(log.find((one) => one.id === id)?.author ?? null),
     nameOf: (_chat, who) => Promise.resolve(who === LUCILE ? 'Lucile' : 'Mia'),
     chosen: () => ({
-      keywords: [],
       hours: null,
       dndUntil: null,
       previews: true,

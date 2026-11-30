@@ -6,7 +6,7 @@ import { keyState } from './ai-key'
 import type { Env, Variables } from './types'
 import { KEEP_DAYS } from './versions'
 import { REMIND_BEFORE } from './push/reminders'
-import { isHours, isKeywords, LONGEST_KEYWORD, MOST_KEYWORDS } from '@orden/chats/notify'
+import { isHours } from '@orden/chats/notify'
 import { lookWrong } from '@orden/sync-core'
 import { askHub } from './hub/reach'
 
@@ -54,10 +54,6 @@ const KNOWN: Record<string, Check> = {
   hardBreaks: switched('hardBreaks'),
   linkFormat: wordOf('linkFormat', LINK_FORMATS),
   properties: wordOf('properties', PROPERTIES_MODES),
-  chatKeywords: (value) =>
-    isKeywords(value)
-      ? null
-      : `chatKeywords holds at most ${MOST_KEYWORDS} words of at most ${LONGEST_KEYWORD} characters`,
   chatHours: (value) =>
     value === null || isHours(value) ? null : 'chatHours must be days of the week and two minutes of the day, or null',
   chatPreviews: switched('chatPreviews'),
@@ -86,6 +82,7 @@ const RETIRED: ReadonlySet<string> = new Set([
   'silent',
   'canvasTurns',
   'canvasTurnSnaps',
+  'chatKeywords',
 ])
 const SECRET_KEYS = new Set(['apiKey', 'headers', 'key', 'token', 'password'])
 function holdsSecret(value: unknown): boolean {

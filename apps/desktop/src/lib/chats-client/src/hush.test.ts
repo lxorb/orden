@@ -20,14 +20,6 @@ vi.stubGlobal('localStorage', {
 })
 const { hush, WEEKDAYS } = await import('./hush.svelte')
 describe('hush', () => {
-  it('reads keywords off a line, each once, and tells the account', () => {
-    hush.setKeywords(' thesis, final draft,, thesis ,')
-    expect(hush.keywords).toEqual(['thesis', 'final draft'])
-    expect(saved.at(-1)).toEqual({ chatKeywords: ['thesis', 'final draft'] })
-    const before = saved.length
-    hush.setKeywords('thesis, final draft')
-    expect(saved).toHaveLength(before)
-  })
   it('keeps hours that read, and null for every hour', () => {
     hush.setHours({ days: WEEKDAYS, from: 540, to: 1080 })
     expect(saved.at(-1)).toEqual({ chatHours: { days: WEEKDAYS, from: 540, to: 1080 } })
@@ -38,20 +30,20 @@ describe('hush', () => {
   })
   it('takes over what the account holds, and only what reads', () => {
     hush.receive({
-      chatKeywords: ['deadline'],
       chatHours: { days: [0, 6], from: 600, to: 1200 },
       chatPreviews: false,
       chatSound: true,
     })
-    expect([hush.keywords, hush.hours, hush.previews, hush.sound]).toEqual([
-      ['deadline'],
-      { days: [0, 6], from: 600, to: 1200 },
-      false,
-      true,
-    ])
+    expect([hush.hours, hush.previews, hush.sound]).toEqual([{ days: [0, 6], from: 600, to: 1200 }, false, true])
     hush.receive({})
-    expect(hush.keywords).toEqual(['deadline'])
+    expect(hush.hours).toEqual({ days: [0, 6], from: 600, to: 1200 })
     hush.receive({ chatHours: null })
     expect(hush.hours).toBeNull()
+  })
+  it('passes over keywords an account kept from before, and keeps none (lxorb/orden-issues#1918)', () => {
+    hush.receive({ chatKeywords: ['deadline'], chatSound: false } as Parameters<typeof hush.receive>[0])
+    expect(hush.sound).toBe(false)
+    expect('keywords' in hush).toBe(false)
+    expect(JSON.parse(kept.get('orden.chat-hush') ?? '{}')).not.toHaveProperty('keywords')
   })
 })

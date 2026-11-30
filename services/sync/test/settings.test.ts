@@ -157,17 +157,15 @@ describe('modal editing on an account', () => {
   })
 })
 describe('what an account lets ping about its chats', () => {
-  test('keeps keywords, hours, previews and sound', async () => {
+  test('keeps hours, previews and sound', async () => {
     const hours = { days: [1, 2, 3, 4, 5], from: 540, to: 1080 }
     const set = await patch({
-      chatKeywords: ['thesis', 'final draft'],
       chatHours: hours,
       chatPreviews: false,
       chatSound: true,
     })
     expect(set.status).toBe(200)
     expect(set.json.settings).toEqual({
-      chatKeywords: ['thesis', 'final draft'],
       chatHours: hours,
       chatPreviews: false,
       chatSound: true,
@@ -175,10 +173,17 @@ describe('what an account lets ping about its chats', () => {
     const cleared = await patch({ chatHours: null })
     expect(cleared.json.settings.chatHours).toBeNull()
   })
+  test('lets go of the keywords an older app still sends, and no longer reads the ones it kept (lxorb/orden-issues#1918)', async () => {
+    const set = await patch({ chatKeywords: ['thesis'], chatSound: true })
+    expect(set.status).toBe(200)
+    expect(set.json.settings).toEqual({ chatSound: true })
+    env.db.prepare('update users set settings = ?').run(JSON.stringify({ chatKeywords: ['thesis'], chatSound: true }))
+    expect((await call(env, '/v1/settings', { token })).json.settings).toEqual({ chatSound: true })
+    await patch({ chatSound: false })
+    const held = env.db.prepare('select settings from users').get() as { settings: string }
+    expect(JSON.parse(held.settings)).toEqual({ chatKeywords: ['thesis'], chatSound: false })
+  })
   test('refuses what the decision could not read', async () => {
-    expect((await patch({ chatKeywords: 'thesis' })).status).toBe(400)
-    expect((await patch({ chatKeywords: [''] })).status).toBe(400)
-    expect((await patch({ chatKeywords: ['x'.repeat(61)] })).status).toBe(400)
     expect((await patch({ chatHours: { days: [8], from: 0, to: 60 } })).status).toBe(400)
     expect((await patch({ chatHours: { days: [1], from: 0, to: 1440 } })).status).toBe(400)
     expect((await patch({ chatPreviews: 'no' })).status).toBe(400)

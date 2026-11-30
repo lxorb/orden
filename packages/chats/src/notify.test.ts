@@ -6,8 +6,6 @@ import {
   type Hours,
   inHours,
   isHours,
-  isKeywords,
-  keywordIn,
   levelOf,
   MUTED_FOR_GOOD,
   owesPush,
@@ -27,7 +25,6 @@ function asked(change: {
   notify?: Notify | null
   mutedUntil?: number | null
   members?: number
-  keywords?: string[]
   hours?: Hours | null
   dndUntil?: number | null
   moment?: Asked['moment']
@@ -48,7 +45,6 @@ function asked(change: {
       members: change.members ?? 3,
     },
     hush: {
-      keywords: change.keywords ?? [],
       hours: change.hours ?? null,
       dndUntil: change.dndUntil ?? null,
     },
@@ -79,7 +75,6 @@ describe('decide', () => {
     ['level mentions, @here while away', { notify: 'mentions', mentions: ['here'], active: false }, 'level'],
     ['level mentions, a reply to you', { notify: 'mentions', repliesTo: ME }, 'show'],
     ['level mentions, a reply to somebody else', { notify: 'mentions', repliesTo: LUCILE }, 'level'],
-    ['level mentions, a keyword', { notify: 'mentions', keywords: ['figures'] }, 'show'],
     ['level all, naming nobody', { notify: 'all' }, 'show'],
     ['a big chat by default, nothing for you', { members: 11 }, 'level'],
     ['a big chat by default, naming you', { members: 11, mentions: [ME] }, 'show'],
@@ -122,24 +117,13 @@ describe('callOf', () => {
     repliesTo: repliesTo as 'user:me' | null,
   })
   it('names the strongest reason first', () => {
-    expect(callOf(heard([ME, 'everyone']), ME, true, [])).toBe('name')
-    expect(callOf(heard(['everyone', 'here']), ME, true, [])).toBe('everyone')
-    expect(callOf(heard(['here']), ME, true, [])).toBe('here')
-    expect(callOf(heard(['here']), ME, false, [])).toBeNull()
-    expect(callOf(heard([], 'hi', ME), ME, true, [])).toBe('reply')
-    expect(callOf(heard([], 'the thesis'), ME, true, ['Thesis'])).toBe('keyword')
-    expect(callOf(heard(['user:mia']), ME, true, [])).toBeNull()
-  })
-})
-describe('keywordIn', () => {
-  it('finds whole words in any case, phrases too', () => {
-    expect(keywordIn('Is the Deadline moved?', ['deadline'])).toBe('deadline')
-    expect(keywordIn('orden, again', ['orden'])).toBe('orden')
-    expect(keywordIn('an ordenly one', ['orden'])).toBeNull()
-    expect(keywordIn('see the final draft today', ['final draft'])).toBe('final draft')
-    expect(keywordIn('Grüße aus Zürich', ['zürich'])).toBe('zürich')
-    expect(keywordIn('c++ or rust', ['c++'])).toBe('c++')
-    expect(keywordIn('anything', ['', '  '])).toBeNull()
+    expect(callOf(heard([ME, 'everyone']), ME, true)).toBe('name')
+    expect(callOf(heard(['everyone', 'here']), ME, true)).toBe('everyone')
+    expect(callOf(heard(['here']), ME, true)).toBe('here')
+    expect(callOf(heard(['here']), ME, false)).toBeNull()
+    expect(callOf(heard([], 'hi', ME), ME, true)).toBe('reply')
+    expect(callOf(heard([], 'the thesis'), ME, true)).toBeNull()
+    expect(callOf(heard(['user:mia']), ME, true)).toBeNull()
   })
 })
 describe('inHours', () => {
@@ -174,14 +158,6 @@ describe('owesPush', () => {
   })
 })
 describe('checks', () => {
-  it('keeps keyword lists of words', () => {
-    expect(isKeywords(['thesis', 'final draft'])).toBe(true)
-    expect(isKeywords([])).toBe(true)
-    expect(isKeywords([''])).toBe(false)
-    expect(isKeywords(['x'.repeat(61)])).toBe(false)
-    expect(isKeywords(Array.from({ length: 51 }, (_, at) => `w${at}`))).toBe(false)
-    expect(isKeywords('thesis')).toBe(false)
-  })
   it('keeps hours inside a day and days of the week', () => {
     expect(isHours(WORKING)).toBe(true)
     expect(isHours({ days: [], from: 0, to: 0 })).toBe(true)

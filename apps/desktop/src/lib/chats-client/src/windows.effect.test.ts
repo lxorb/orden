@@ -11,16 +11,16 @@ function anotherWindowWrote(key: string, value: unknown) {
 }
 afterEach(() => localStorage.clear())
 describe('chat settings changed in another window', () => {
-  test('keep its keywords when this window turns the sound on', () => {
+  test('keep its hours when this window turns the sound on', () => {
+    const hours = { days: [1, 2], from: 60, to: 120 }
     anotherWindowWrote('orden.chat-hush', {
-      keywords: ['thesis'],
-      hours: null,
+      hours,
       previews: true,
       sound: false,
     })
     hush.setSound(true)
     expect(JSON.parse(localStorage.getItem('orden.chat-hush') ?? '{}')).toMatchObject({
-      keywords: ['thesis'],
+      hours,
       sound: true,
     })
   })

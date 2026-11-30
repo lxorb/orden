@@ -41,7 +41,7 @@ describe('Chats, until it is turned on', () => {
     expect(runnable('app.chats')).toBe(false)
     expect(shown()).toEqual([])
     expect(kindsHere()).not.toContain('chat')
-    expect(labels()).not.toContain('My keywords')
+    expect(labels()).not.toContain('Hours')
   })
   test('is off for someone who chose other features before, here and from the account', () => {
     store.set(KINDS_KEY, JSON.stringify([EXPERIMENTAL_WORD, 'terminal', TIME_WORD, PASS_WORD, 'chat']))
@@ -55,7 +55,7 @@ describe('Chats, until it is turned on', () => {
     expect(chatsOn()).toBe(true)
     expect(runnable('app.chats')).toBe(true)
     expect(kindsHere()).toContain('chat')
-    expect(labels()).toContain('My keywords')
+    expect(labels()).toContain('Hours')
     expect(JSON.parse(store.get(KINDS_KEY) ?? '[]')).toEqual([EXPERIMENTAL_WORD, CHATS_WORD])
     hiddenKinds.hidden = []
     hiddenKinds.restore()

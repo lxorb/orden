@@ -30,7 +30,6 @@ const world: NoticeWorld = {
     return (await chats.members(chat)).find((one) => one.who === who)?.name ?? ''
   },
   chosen: () => ({
-    keywords: hush.keywords,
     hours: hush.hours,
     dndUntil: dndUntil(),
     previews: hush.previews,

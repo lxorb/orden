@@ -57,7 +57,7 @@ def drive(browser: Browser) -> None:
     warned(page, "Chats", True)
     if not checked(page, "Chats"):
         wrong("confirming did not turn Chats on")
-    if not page.evaluate("() => document.body.textContent.includes('My keywords')"):
+    if not page.evaluate("() => document.body.textContent.includes('When chats may notify you')"):
         wrong("Chats is on, but its settings are not under it")
     say("confirmed, Chats is on with its settings under it")
     for label in FEATURES[1:]:
@@ -69,7 +69,7 @@ def drive(browser: Browser) -> None:
     kept = page.evaluate(KEPT)
     if kept != ["experimental"]:
         wrong(f"after turning each feature off, the account keeps {kept}")
-    if page.evaluate("() => document.body.textContent.includes('My keywords')"):
+    if page.evaluate("() => document.body.textContent.includes('When chats may notify you')"):
         wrong("the chat settings show with Chats off")
     shot(page, "each-off")
     say("each turns off on its own, and the warning stays accepted")

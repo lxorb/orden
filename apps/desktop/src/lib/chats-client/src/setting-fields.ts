@@ -15,16 +15,6 @@ export function chatsFields(): SettingField[] {
   const hours = hush.hours
   return [
     {
-      kind: 'text',
-      label: 'My keywords',
-      hint: 'Words that notify you whenever someone writes them in a chat, separated by commas.',
-      words: ['chat', 'notification', 'mention', 'highlight', 'alert'],
-      placeholder: 'None',
-      initial: '',
-      get: () => hush.keywords.join(', '),
-      set: (line) => hush.setKeywords(line),
-    },
-    {
       kind: 'select',
       label: 'Hours',
       hint: 'When chats may notify you; outside these hours they stay quiet.',

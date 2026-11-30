@@ -95,17 +95,17 @@ describe('the Chats view', () => {
   })
 })
 describe('what one account leaves behind (#2167)', () => {
-  test('its chat priorities, lessons and notification words go when it is forgotten', async () => {
+  test('its chat priorities, lessons and notification settings go when it is forgotten', async () => {
     const { priorities } = await import('../src/priorities.svelte')
     const { hush } = await import('../src/hush.svelte')
     priorities.reassign('c1', 'urgent', { title: 'Lab', from: 'Ada', words: 'the results are in' })
-    hush.receive({ chatKeywords: ['thesis'], chatHours: null, chatPreviews: false, chatSound: true })
+    hush.receive({ chatHours: { days: [1, 2], from: 60, to: 120 }, chatPreviews: false, chatSound: true })
     held.account?.signOut()
     expect([priorities.assigned, priorities.lessons]).toEqual([{}, []])
-    expect([hush.keywords, hush.hours, hush.previews, hush.sound]).toEqual([[], null, true, false])
+    expect([hush.hours, hush.previews, hush.sound]).toEqual([null, true, false])
   })
 })
-describe('the notification words, hours, previews and sound of another account (#2367)', () => {
+describe('the notification hours, previews and sound of another account (#2367)', () => {
   const kept = new Map<string, string>()
   beforeAll(() => {
     vi.stubGlobal('localStorage', {
@@ -120,45 +120,42 @@ describe('the notification words, hours, previews and sound of another account (
     held.account.token = `token-${who}`
     held.account.user = { id: who, email: `${who}@example.com` } as never
   }
-  const seen = (hush: { keywords: string[]; hours: unknown; previews: boolean; sound: boolean }) => [
-    hush.keywords,
-    hush.hours,
-    hush.previews,
-    hush.sound,
-  ]
+  const HOURS = { days: [1, 2], from: 60, to: 120 }
+  const LATER = { days: [3], from: 600, to: 660 }
+  const seen = (hush: { hours: unknown; previews: boolean; sound: boolean }) => [hush.hours, hush.previews, hush.sound]
   test('are the defaults for an account that never chose them, even where the last one left without this window hearing it, and its own again for the same account', async () => {
     const { hush } = await import('../src/hush.svelte')
-    server.settings = { 'token-alice': { chatKeywords: ['x'], chatSound: true } }
+    server.settings = { 'token-alice': { chatHours: HOURS, chatSound: true } }
     passedTo('alice')
     hush.receive(server.settings['token-alice'] ?? {})
-    expect(seen(hush)).toEqual([['x'], null, true, true])
+    expect(seen(hush)).toEqual([HOURS, true, true])
     passedTo('bob')
     hush.receive({})
-    expect(seen(hush)).toEqual([[], null, true, false])
+    expect(seen(hush)).toEqual([null, true, false])
     passedTo('alice')
     hush.receive(server.settings['token-alice'] ?? {})
-    expect(seen(hush)).toEqual([['x'], null, true, true])
+    expect(seen(hush)).toEqual([HOURS, true, true])
   })
   test('a change made offline reaches its own account when it signs in again, and never the next one', async () => {
     vi.useFakeTimers()
     const { hush } = await import('../src/hush.svelte')
-    server.settings = { 'token-alice': { chatKeywords: ['x'], chatSound: true }, 'token-bob': {} }
+    server.settings = { 'token-alice': { chatHours: HOURS, chatSound: true }, 'token-bob': {} }
     passedTo('alice')
     hush.receive(server.settings['token-alice'] ?? {})
     server.offline = true
-    hush.setKeywords('thesis, lab')
+    hush.setHours(LATER)
     await vi.advanceTimersByTimeAsync(0)
     server.offline = false
     passedTo('bob')
     hush.receive({})
     await vi.advanceTimersByTimeAsync(0)
-    expect(seen(hush)).toEqual([[], null, true, false])
+    expect(seen(hush)).toEqual([null, true, false])
     expect(server.settings['token-bob']).toEqual({})
     passedTo('alice')
     hush.receive(server.settings['token-alice'] ?? {})
     await vi.advanceTimersByTimeAsync(0)
-    expect(server.settings['token-alice']).toEqual({ chatKeywords: ['thesis', 'lab'], chatSound: true })
-    expect(seen(hush)).toEqual([['thesis', 'lab'], null, true, true])
+    expect(server.settings['token-alice']).toEqual({ chatHours: LATER, chatSound: true })
+    expect(seen(hush)).toEqual([LATER, true, true])
     vi.useRealTimers()
   })
 })
