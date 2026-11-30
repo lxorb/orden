@@ -3,7 +3,7 @@ import { resultsOf } from '@orden/chats/wire'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { MOST_BOUND } from '../src/sync-server/src/bound'
 import { chatLogs, fire } from './chat-fakes'
-import { call, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { call, chatsOn, type RpcView, signIn, testEnv, type TestEnv } from './harness'
 import { hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 9, 7, 12)
@@ -60,6 +60,7 @@ beforeEach(async () => {
   owner = await signIn(env, 'owner@example.com')
   await call(env, '/v1/me', { method: 'PATCH', token: owner, body: { name: 'Emil' } })
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Thesis' } })).json.space.id
+  await chatsOn(env, owner, space)
   for (const [role, email, step] of [
     ['write', 'lucile@example.com', 1],
     ['read', 'mia@example.com', 2],
@@ -284,6 +285,7 @@ describe('chats through the connector', () => {
   })
   test('a name two chats hold is asked about, and nothing lands in either', async () => {
     const other = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Private' } })).json.space.id
+    await chatsOn(env, owner, other)
     const second = (await call<{ chat: string }>(env, '/v2/chats', { token: owner, body: { space: other } })).json.chat
     await call(env, `/v1/spaces/${other}/notes`, {
       token: owner,

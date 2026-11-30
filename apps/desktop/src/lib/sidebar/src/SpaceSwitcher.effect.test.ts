@@ -6,8 +6,8 @@ const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/api')
 const SpaceSwitcher = (await import('./SpaceSwitcher.svelte')).default
 const { account } = await import('../../accounts/src/api')
-const { CHATS_WORD, EXPERIMENTAL_WORD, hiddenKinds } = await import('../../gates/src/api')
-hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD]
+const { chatSpaces } = await import('../../gates/src/api')
+chatSpaces.everywhere = true
 account.token = 'session'
 account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 2 }
 const gone: (() => void)[] = []

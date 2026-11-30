@@ -31,7 +31,8 @@ import {
   ONLY_THOSE_WHO_MANAGE,
 } from '../../../sync-server-engine/src/api'
 import { askChat, CHAT_AWAY, chatsMoved } from './ask'
-import { categoriesFor, changeCategory, dropCategory, fileChat, makeCategory } from './categories'
+import { categoriesFor, changeCategory, CHATS_OFF, dropCategory, fileChat, makeCategory } from './categories'
+import { turnChats } from './turned'
 import { INVALID, RATE } from './placing'
 import { askingOf, reachChat, type Reached } from './reach'
 import { reminders } from './reminders'
@@ -62,15 +63,15 @@ function passed(answer: Response | null): Response {
 const LISTED = `with me as (select ?1 as user_id, ?2 as email, ?3 as guest_id),
 held as (
   select sp.id as space_id, '' as item, 'owner' as role
-    from me join spaces sp on sp.user_id = me.user_id and sp.deleted = 0
+    from me join spaces sp on sp.user_id = me.user_id and sp.deleted = 0 and sp.chats = 1
   union all
   select m.space_id, m.item, m.role
     from me join space_members m on m.email = me.email
-    join spaces sp on sp.id = m.space_id and sp.deleted = 0
+    join spaces sp on sp.id = m.space_id and sp.deleted = 0 and sp.chats = 1
   union all
   select g.space_id, g.item, g.role
     from me join guest_members g on g.guest_id = me.guest_id and g.joined_at is not null
-    join spaces sp on sp.id = g.space_id and sp.deleted = 0
+    join spaces sp on sp.id = g.space_id and sp.deleted = 0 and sp.chats = 1
 ),
 found as (
   select ch.id as id, h.role as role from held h cross join chats ch on ch.space_id = h.space_id
@@ -170,6 +171,7 @@ chats.get('/', async (context) => {
   const named = rows.flatMap((one) => (one.category ? [one.category] : []))
   return context.json({ chats: rows, categories: await categoriesFor(context.env, askingOf(who), space, named) })
 })
+chats.put('/spaces/:space', turnChats)
 chats.post('/categories', makeCategory)
 chats.patch('/categories/:category', changeCategory)
 chats.delete('/categories/:category', dropCategory)
@@ -180,6 +182,7 @@ chats.post('/', async (context) => {
   const space = await reachedSpace(env, context.get('who'), asked.space)
   if (!space) return context.json({ error: NO_SUCH_SPACE }, 404)
   if (!allows(space.role, 'write')) return context.json({ error: refusal('write') }, 403)
+  if (space.chats !== 1) return context.json({ error: CHATS_OFF }, 403)
   const chat = `c_${newId().replaceAll('-', '')}`
   await env.DB.prepare('insert into chats (id, space_id, created_at) values (?, ?, ?)')
     .bind(chat, space.id, now())
@@ -239,6 +242,7 @@ chats.patch('/:chat', async (context) => {
     const target = await reachedSpace(env, context.get('who'), sent.space)
     if (!target) return context.json({ error: NO_SUCH_SPACE }, 404)
     if (!allows(target.role, 'write')) return context.json({ error: refusal('write') }, 403)
+    if (target.chats !== 1) return context.json({ error: CHATS_OFF }, 403)
     if (source.role !== 'owner' && target.user_id !== source.user_id) {
       return context.json({ error: refusal('owner') }, 403)
     }

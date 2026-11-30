@@ -1,7 +1,22 @@
 import { type Component, flushSync, mount, unmount } from 'svelte'
 import { afterAll, expect, test, vi } from 'vitest'
-import { registerSidebarPart } from '@orden/contracts'
+import { providePort, registerSidebarPart } from '@orden/contracts'
 
+const turned = vi.hoisted(() => [] as [string, boolean][])
+vi.mock('../../accounts/src/client', async (actual) => {
+  const real = await actual<typeof import('../../accounts/src/client')>()
+  const setSpaceChats = (_token: string, id: string, on: boolean) => {
+    turned.push([id, on])
+    return Promise.resolve({ chats: on })
+  }
+  return {
+    ...real,
+    api: new Proxy(real.api, {
+      get: (held, name, through) =>
+        name === 'setSpaceChats' ? setSpaceChats : (Reflect.get(held, name, through) as unknown),
+    }),
+  }
+})
 vi.mock('../../collab/src/api', () => ({ rooms: { present: {}, following: null } }))
 vi.mock('../../surfaces/src/api', () => ({
   askPanel: () => new Promise(() => undefined),
@@ -18,7 +33,7 @@ vi.mock('../../surfaces/src/api', () => ({
 const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { account } = await import('../../accounts/src/api')
-const { CHATS_WORD, EXPERIMENTAL_WORD, hiddenKinds } = await import('../../gates/src/api')
+const { chatSpaces } = await import('../../gates/src/api')
 const { spaceMenu } = await import('../../spaces/src/api')
 const Sidebar = (await import('./Sidebar.svelte')).default
 const SpaceSwitcher = (await import('./SpaceSwitcher.svelte')).default
@@ -36,12 +51,19 @@ function told(root: string, count: number) {
 }
 afterAll(() => {
   drop()
-  hiddenKinds.hidden = []
+  account.spaces = []
 })
+const IDS: Record<string, string> = { '/new': 's_new', '/held': 's_held' }
+providePort('sync.store', { remoteIdFor: (root: string) => IDS[root] ?? null } as never)
+const remote = (id: string, chats: boolean) =>
+  ({ id, name: id, role: 'owner', shared: false, chats, notes: 0, bookmarks: [], icons: {} }) as never
+vi.spyOn(account, 'loadSpaces').mockResolvedValue(undefined)
 viewport.device = 'desktop'
-hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD]
+chatSpaces.everywhere = false
 account.token = 'session'
 account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 2 }
+account.spaces = [remote('s_new', false), remote('s_held', true)]
+account.listed = true
 workspace.tabs = []
 workspace.spaces = [
   { id: 'new', name: 'New', root: '/new' },
@@ -60,7 +82,7 @@ function drawn<Props extends Record<string, unknown>>(component: Component<Props
   }
 }
 const tab = (into: HTMLElement) => into.querySelector('[data-tab="chats"]')
-test('a new space has no chats icon, so no icon strip, until chats are turned on for it', async () => {
+test('a space with chats off has no chats icon until its owner turns chats on for the space', async () => {
   workspace.activeSpaceId = 'new'
   workspace.panel = 'tree'
   const { into, gone } = drawn(Sidebar, { side: 'left' as const })
@@ -82,9 +104,20 @@ test('a new space has no chats icon, so no icon strip, until chats are turned on
     .find((one) => one && 'label' in one && one.label === 'Turn chats off')
     ?.run()
   await vi.waitFor(() => expect(tab(into)).toBeNull())
+  expect(turned).toEqual([
+    ['s_new', true],
+    ['s_new', false],
+  ])
   gone()
 })
-test('a space that already holds a chat shows chats, and a space with chats off shows no unread in the switcher', async () => {
+test('a member who does not manage the space has no chats switch in its menu', async () => {
+  account.spaces = [{ ...(remote('s_new', false) as object), role: 'write' } as never, remote('s_held', true)]
+  const labels = spaceMenu(workspace.spaces[0]!).map((one) => one && 'label' in one && one.label)
+  expect(labels).not.toContain('Turn chats on')
+  expect(labels).not.toContain('Turn chats off')
+  account.spaces = [remote('s_new', false), remote('s_held', true)]
+})
+test('a space whose chats are on shows chats, and a space with chats off shows no unread in the switcher', async () => {
   workspace.activeSpaceId = 'held'
   const { into, gone } = drawn(Sidebar, { side: 'left' as const })
   await vi.waitFor(() => expect(tab(into)).not.toBeNull())

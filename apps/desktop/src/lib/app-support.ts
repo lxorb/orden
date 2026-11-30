@@ -72,7 +72,8 @@ export function hearAccountSettings(): () => void {
     () => import('./sync-client/src/api'),
     ({ hub }) => {
       const reread = () => void account.reread()
-      const offs = [accountSettings.hear(hub), hub.on('me', reread), hub.opened(reread)]
+      const relist = () => void account.loadSpaces().catch(() => undefined)
+      const offs = [accountSettings.hear(hub), hub.on('me', reread), hub.on('chats', relist), hub.opened(reread)]
       stop = () => {
         for (const one of offs) one()
       }

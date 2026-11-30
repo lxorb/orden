@@ -23,7 +23,6 @@ vi.mock('../src/lib/ui-kit/src/prompt.svelte', () => ({
 const settings = await import('../src/lib/gates/src/api')
 const {
   basesOn,
-  chatsOn,
   EXPERIMENTAL_WORD,
   experimentalOn,
   explorerOn,
@@ -39,8 +38,8 @@ const { experimentalPane } = await import('../src/lib/settings/src/experimental-
 const { kindsPane } = await import('../src/lib/settings/src/kinds-pane')
 const { account } = await import('../src/lib/accounts/src/account.svelte')
 Object.defineProperty(account, 'accountToken', { get: () => 'token', configurable: true })
-const FEATURES = ['chats', 'explorer', 'opencode', 'passwordManager', 'timeTracker', 'databases'] as const
-const ON = [chatsOn, explorerOn, opencodeOn, passOn, timeOn, basesOn]
+const FEATURES = ['explorer', 'opencode', 'passwordManager', 'timeTracker', 'databases'] as const
+const ON = [explorerOn, opencodeOn, passOn, timeOn, basesOn]
 function fields() {
   return experimentalPane().groups.flatMap((group) => group.fields)
 }
@@ -73,14 +72,14 @@ describe('the Experimental section', () => {
   })
   test('asks once before the first feature, saying bugs will come, and Cancel changes nothing', async () => {
     asked.answer = false
-    feature('chats').set(true)
+    feature('databases').set(true)
     await vi.waitFor(() => expect(asked.titles).toEqual(['Turn on experimental features?']))
     expect(asked.details[0]).toContain('100%')
     expect(experimentalOn()).toBe(false)
     expect(hiddenKinds.hidden).toEqual([])
     asked.answer = true
-    feature('chats').set(true)
-    await vi.waitFor(() => expect(chatsOn()).toBe(true))
+    feature('databases').set(true)
+    await vi.waitFor(() => expect(basesOn()).toBe(true))
     expect(experimentalOn()).toBe(true)
     feature('timeTracker').set(true)
     expect(timeOn()).toBe(true)
@@ -91,34 +90,34 @@ describe('the Experimental section', () => {
     await vi.waitFor(() => expect(basesOn()).toBe(true))
     for (const name of FEATURES) feature(name).set(true)
     expect(ON.every((on) => on())).toBe(true)
-    expect(kindsHere()).toEqual(expect.arrayContaining(['chat', 'explorer', 'pass']))
+    expect(kindsHere()).toEqual(expect.arrayContaining(['explorer', 'pass']))
     for (const name of FEATURES) feature(name).set(false)
     expect(anyOn()).toBe(false)
-    expect(kindsHere()).not.toContain('chat')
+    expect(kindsHere()).not.toContain('pass')
     expect(hiddenKinds.hidden).toEqual([EXPERIMENTAL_WORD])
     feature('passwordManager').set(true)
     expect(passOn()).toBe(true)
     expect(asked.titles).toHaveLength(1)
   })
   test('accepting the warning leaves stale features from before off', async () => {
-    store.set(KINDS_KEY, JSON.stringify([settings.CHATS_WORD, settings.PASS_WORD, 'canvas']))
+    store.set(KINDS_KEY, JSON.stringify([settings.EXPLORER_WORD, settings.PASS_WORD, 'canvas']))
     hiddenKinds.restore()
     for (const name of FEATURES) expect(feature(name).get()).toBe(false)
     feature('timeTracker').set(true)
     await vi.waitFor(() => expect(timeOn()).toBe(true))
-    expect(chatsOn()).toBe(false)
+    expect(explorerOn()).toBe(false)
     expect(passOn()).toBe(false)
     expect(hiddenKinds.hidden).toEqual(expect.arrayContaining(['canvas', EXPERIMENTAL_WORD, settings.TIME_WORD]))
-    expect(hiddenKinds.hidden).not.toContain(settings.CHATS_WORD)
+    expect(hiddenKinds.hidden).not.toContain(settings.EXPLORER_WORD)
   })
   test('the features left Note types', async () => {
-    feature('chats').set(true)
+    feature('databases').set(true)
     await vi.waitFor(() => expect(experimentalOn()).toBe(true))
     for (const name of FEATURES) feature(name).set(true)
     const keys = kindsPane()
       .groups.flatMap((group) => group.fields)
       .map((one) => one.key)
-    for (const kind of ['chat', 'explorer', 'pass']) {
+    for (const kind of ['explorer', 'pass']) {
       expect(keys).not.toContain(`kinds.${kind}`)
     }
   })
@@ -134,12 +133,12 @@ describe('the Experimental section', () => {
     for (const name of FEATURES) expect(feature(name).get()).toBe(false)
   })
   test('follows the account, the warning and features alike', () => {
-    receive({ hiddenKinds: [EXPERIMENTAL_WORD, settings.CHATS_WORD] })
-    expect(chatsOn()).toBe(true)
-    expect(feature('chats').get()).toBe(true)
+    receive({ hiddenKinds: [EXPERIMENTAL_WORD, settings.EXPLORER_WORD] })
+    expect(explorerOn()).toBe(true)
+    expect(feature('explorer').get()).toBe(true)
     expect(passOn()).toBe(false)
-    receive({ hiddenKinds: [settings.CHATS_WORD] })
+    receive({ hiddenKinds: [settings.EXPLORER_WORD] })
     expect(anyOn()).toBe(false)
-    expect(feature('chats').get()).toBe(false)
+    expect(feature('explorer').get()).toBe(false)
   })
 })

@@ -4,7 +4,7 @@ import { reachAs } from '../src/sync-server-chats/src/chats/reach'
 import { forgetAccess } from '../src/sync-server/src/push/fcm'
 import { sendDue } from '../src/sync-server/src/push/reminders'
 import { chatLogs, hangUp, open } from './chat-fakes'
-import { call, type ShareView, signIn, type TestEnv, testEnv } from './harness'
+import { call, chatsOn, type ShareView, signIn, type TestEnv, testEnv } from './harness'
 import { hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 27, 12)
@@ -65,6 +65,7 @@ describe('a chat push', () => {
   }
   async function shared(name: string, ...emails: string[]) {
     const made: string = (await call(env, '/v1/spaces', { token: owner, body: { name } })).json.space.id
+    await chatsOn(env, owner, made)
     for (const email of emails) {
       await call(env, `/v1/spaces/${made}/share/invite`, { token: owner, body: { email, role: 'write' } })
     }

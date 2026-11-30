@@ -69,11 +69,7 @@ NEEDS = {
 RELEASE_IDENTIFIER = "so.orden.Orden"
 LAUNCHED = "orden: launch order finished"
 CHATS_ON = (
-    "try { const kept = JSON.parse(localStorage.getItem('orden:hidden-kinds') || '[]');"
-    " const list = Array.isArray(kept) ? kept : [];"
-    " const add = ['experimental', 'experimental-chats'].filter((one) => !list.includes(one));"
-    " if (add.length) localStorage.setItem('orden:hidden-kinds', JSON.stringify([...list, ...add])) }"
-    " catch {}"
+    "window.__ordenChatsEverywhere = true"
 )
 SIGNED_IN = (
     "() => { const account = window.ordenApp.account;"

@@ -14,14 +14,15 @@ export interface CategoryRow {
   place: number
 }
 export const NO_SUCH_CATEGORY = 'no such category'
+export const CHATS_OFF = 'chats are off in this space'
 const TOO_MANY = `a space holds at most ${MOST_CATEGORIES} categories`
 const HELD = `with me as (select ?1 as user_id, ?2 as email, ?3 as guest_id),
 whole as (
-  select sp.id as space_id from me join spaces sp on sp.user_id = me.user_id and sp.deleted = 0
+  select sp.id as space_id from me join spaces sp on sp.user_id = me.user_id and sp.deleted = 0 and sp.chats = 1
   union select m.space_id from me join space_members m on m.email = me.email and m.item = ''
-    join spaces sp on sp.id = m.space_id and sp.deleted = 0
+    join spaces sp on sp.id = m.space_id and sp.deleted = 0 and sp.chats = 1
   union select g.space_id from me join guest_members g on g.guest_id = me.guest_id and g.item = ''
-    and g.joined_at is not null join spaces sp on sp.id = g.space_id and sp.deleted = 0
+    and g.joined_at is not null join spaces sp on sp.id = g.space_id and sp.deleted = 0 and sp.chats = 1
 )
 select c.id as id, c.space_id as space, c.name as name, c.place as place
   from whole w join chat_categories c on c.space_id = w.space_id
@@ -61,6 +62,7 @@ async function writable(context: Context<App>, space: string) {
   const reached = await reachedSpace(context.env, context.get('who'), space)
   if (!reached) return { refused: context.json({ error: NO_SUCH_SPACE }, 404) }
   if (!allows(reached.role, 'write')) return { refused: context.json({ error: refusal('write') }, 403) }
+  if (reached.chats !== 1) return { refused: context.json({ error: CHATS_OFF }, 403) }
   return { space: reached.id }
 }
 async function held(env: Env, id: string): Promise<CategoryRow | null> {

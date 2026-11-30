@@ -6,7 +6,7 @@ import { type PullResponse, type PushResponse, seedUpdate } from '@orden/sync-co
 import * as Y from 'yjs'
 import { spacesFor } from '../src/sync-server-machines/src/mcp/tools'
 import { chatLogs } from './chat-fakes'
-import { call, joined, type RpcView, type ShareView, signIn, testEnv, type TestEnv } from './harness'
+import { call, chatsOn, joined, type RpcView, type ShareView, signIn, testEnv, type TestEnv } from './harness'
 import { hubs } from './hub-fakes'
 import { doorway } from './room'
 import { framed, live } from './sync2'
@@ -80,7 +80,9 @@ beforeEach(async () => {
   live(env)
   owner = await signIn(env, OWNER)
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
+  await chatsOn(env, owner, space)
   other = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Other' } })).json.space.id
+  await chatsOn(env, owner, other)
   ids = {}
   for (const path of PATHS) {
     const [into, at] = path.startsWith('other:') ? [other, path.slice(6)] : [space, path]

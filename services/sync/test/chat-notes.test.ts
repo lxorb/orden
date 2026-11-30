@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { chatLogs } from './chat-fakes'
-import { call, signIn, testEnv, type TestEnv } from './harness'
+import { call, chatsOn, signIn, testEnv, type TestEnv } from './harness'
 import { hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 9, 7, 12)
@@ -22,7 +22,9 @@ beforeEach(async () => {
   env.HUB = hubs(env).HUB
   owner = await signIn(env, 'owner@example.com')
   thesis = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Thesis' } })).json.space.id
+  await chatsOn(env, owner, thesis)
   notes = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Notes' } })).json.space.id
+  await chatsOn(env, owner, notes)
   for (const [email, step] of [
     ['lucile@example.com', 1],
     ['mia@example.com', 2],

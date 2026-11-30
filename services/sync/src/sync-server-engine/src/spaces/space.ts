@@ -360,6 +360,7 @@ export function presentSpace(
     role,
     admin,
     shared: shared || role !== 'owner',
+    chats: space.chats === 1,
     sharedItems: [...sharedItems],
     bookmarks: readBookmarks(space.bookmarks),
     icons: readIcons(space.icons),

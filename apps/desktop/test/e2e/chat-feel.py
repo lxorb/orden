@@ -19,8 +19,6 @@ async (empty) => {
   }
   useStore(made.store)
   window.__chats = made
-  const { keepChats } = await import('/src/lib/spaces/src/space-chats.svelte.ts')
-  if (root) keepChats(root, true)
 }
 """
 OPEN = """

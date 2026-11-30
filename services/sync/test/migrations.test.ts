@@ -489,3 +489,32 @@ describe('0106, one availability in place of Appear offline and Do not disturb',
     database.close()
   })
 })
+describe('0109, chats as a setting of each space', () => {
+  test('keeps chats on in every space that holds a chat, ended ones too, and off everywhere else', () => {
+    const database = upTo('0108_chat_categories.sql')
+    seed(database)
+    const space = database.prepare(
+      `insert into spaces (id, user_id, name, created_at, updated_at) values (?, 'u', ?, 1, 1)`,
+    )
+    space.run('ended', 'Ended')
+    space.run('empty', 'Empty')
+    const chat = database.prepare('insert into chats (id, space_id, created_at, ended_at) values (?, ?, 1, ?)')
+    chat.run('c1', 'sp', null)
+    chat.run('c2', 'ended', 5)
+    database.exec(sql('0109_space_chats.sql'))
+    expect(database.prepare('select id, chats from spaces order by id').all()).toEqual([
+      { id: 'empty', chats: 0 },
+      { id: 'ended', chats: 1 },
+      { id: 'sp', chats: 1 },
+    ])
+    expect(database.prepare('select id, space_id from chats order by id').all()).toEqual([
+      { id: 'c1', space_id: 'sp' },
+      { id: 'c2', space_id: 'ended' },
+    ])
+    database
+      .prepare(`insert into spaces (id, user_id, name, created_at, updated_at) values ('new', 'u', 'New', 1, 1)`)
+      .run()
+    expect(database.prepare(`select chats from spaces where id = 'new'`).get()).toEqual({ chats: 0 })
+    database.close()
+  })
+})

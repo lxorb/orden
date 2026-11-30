@@ -3,7 +3,16 @@ import { api, ApiError, BASE, fromServer } from './client'
 import type { Account, Guest, RemoteSpace } from './routes'
 import { arriving } from './arriving.svelte'
 import { usage } from './usage.svelte'
-import { fetchPicturesWith, heardElsewhere, pollDelay, forget, keep, storedText, waited } from '../../platform/src/api'
+import {
+  fetchPicturesWith,
+  heardElsewhere,
+  Kept,
+  pollDelay,
+  forget,
+  keep,
+  storedText,
+  waited,
+} from '../../platform/src/api'
 import { called } from './person'
 
 const STORAGE_KEY = 'orden:session'
@@ -11,6 +20,9 @@ const SETTINGS_HEARD = 'orden:settings-heard'
 const UNSETTLED = 'orden:unsettled'
 const SETTLING = 'orden:settling'
 const LEAVING = 'orden:leaving'
+const CHAT_SPACES = 'orden:chat-spaces'
+const idsIn = (saved: unknown): readonly string[] =>
+  Array.isArray(saved) ? saved.filter((one): one is string => typeof one === 'string') : []
 const locks = (): LockManager | null =>
   typeof navigator !== 'undefined' && 'locks' in navigator ? navigator.locks : null
 export type Step = 'email' | 'code' | 'second'
@@ -30,6 +42,11 @@ class Session {
   spaces = $state<RemoteSpace[]>([])
   listed = $state(false)
   deletedSpaces = $state<string[]>([])
+  private chatsKept = new Kept<readonly string[]>(CHAT_SPACES, idsIn)
+  get chatSpaces(): readonly string[] {
+    if (!this.listed) return this.token ? this.chatsKept.value : []
+    return this.spaces.filter((one) => one.chats === true).map((one) => one.id)
+  }
   open = $state(false)
   staying = $state(false)
   ask() {
@@ -341,6 +358,8 @@ class Session {
     this.spaces = listed.spaces
     this.deletedSpaces = listed.deleted
     this.listed = true
+    this.chatsKept.value = this.chatSpaces
+    this.chatsKept.write()
     const sharing = portOf('sharing.spaces')
     if (sharing.ok) await sharing.value.listed(() => this.token === token)
     if (this.token !== token) return
@@ -364,6 +383,8 @@ class Session {
     usage.reset()
     forget(STORAGE_KEY)
     forget(SETTINGS_HEARD)
+    forget(CHAT_SPACES)
+    this.chatsKept.value = []
     if (this.askingHere) forget(UNSETTLED)
     this.letGoOfSettling()
     this.stopResendTimer()

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { KEPT_AFTER, MOST_REMINDERS, sendChatReminders } from '../src/sync-server-chats/src/chats/reminders'
 import { forgetAccess } from '../src/sync-server/src/push/fcm'
 import { chatLogs } from './chat-fakes'
-import { call, type ShareView, signIn, type TestEnv, testEnv } from './harness'
+import { call, chatsOn, type ShareView, signIn, type TestEnv, testEnv } from './harness'
 import { hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 30, 12)
@@ -74,6 +74,7 @@ describe('a chat reminder', () => {
     owner = await signIn(env, 'owner@example.com')
     ownerId = (await call(env, '/v1/me', { token: owner })).json.user.id
     space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Thesis' } })).json.space.id
+    await chatsOn(env, owner, space)
     await call(env, `/v1/spaces/${space}/share/invite`, {
       token: owner,
       body: { email: 'writer@example.com', role: 'write' },

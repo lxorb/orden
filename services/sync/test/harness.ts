@@ -33,6 +33,7 @@ interface SpaceView {
   role: string
   admin: boolean
   shared: boolean
+  chats: boolean
   sharedItems: string[]
   onceShared?: boolean
   onceSharedItems?: string[]
@@ -258,6 +259,10 @@ export async function call<T = Reply>(env: Env, path: string, options: CallOptio
     // Blog responses are HTML.
   }
   return { status: response.status, json: json as T, text, headers: response.headers }
+}
+export async function chatsOn(env: Env, token: string, space: string, on = true): Promise<void> {
+  const answer = await call(env, `/v2/chats/spaces/${space}`, { method: 'PUT', token, body: { on } })
+  if (answer.status !== 200) throw new Error(`chats stayed ${on ? 'off' : 'on'}: ${answer.text}`)
 }
 export async function mail(work: () => Promise<unknown>): Promise<string> {
   const logged: string[] = []

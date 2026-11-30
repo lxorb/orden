@@ -14,7 +14,7 @@ vi.mock('../../accounts/src/client', async (actual) => ({
     },
   },
 }))
-const { CHATS_WORD, EXPERIMENTAL_WORD, hiddenKinds, kindsHere, panelHere, PASS_WORD, shownOf } =
+const { chatSpaces, EXPERIMENTAL_WORD, hiddenKinds, kindsHere, panelHere, PASS_WORD, shownOf } =
   await import('./gates.svelte')
 const { forgetDeveloper, hiddenOf, locked, mayHide, receive, setCoding, setKind, setWord } =
   await import('./kind-choice')
@@ -81,12 +81,12 @@ describe('the kinds a device has', () => {
     setWord(PASS_WORD, false)
     expect(kindsHere()).not.toContain('pass')
   })
-  test('take the chat in with an account, once Chats is turned on', () => {
+  test('take the chat in with an account, once chats are on where it is made', () => {
     token = 'token'
     expect(kindsHere()).not.toContain('chat')
-    setWord(EXPERIMENTAL_WORD, true)
-    setWord(CHATS_WORD, true)
+    chatSpaces.everywhere = true
     expect(kindsHere()).toContain('chat')
+    chatSpaces.everywhere = false
   })
   test('leave the web and the AI chat out on a phone', () => {
     viewport.device = 'phone'
@@ -225,11 +225,13 @@ describe('somebody who once said they write no code', () => {
 describe('an app that holds one part of Orden (#2286)', () => {
   test('Orden Notes offers notes, canvases and Pages, whatever else is switched on', () => {
     token = 'a'
-    hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD, PASS_WORD]
+    hiddenKinds.hidden = [EXPERIMENTAL_WORD, PASS_WORD]
+    chatSpaces.everywhere = true
     expect(kindsHere('orden')).toContain('chat')
     for (const app of ['notes', 'todo', 'chat', 'track'] as const) {
       expect(kindsHere(app), app).toEqual(['note', 'canvas', 'pages'])
     }
+    chatSpaces.everywhere = false
   })
   test('only the whole Orden has the todos, chats and time panels', () => {
     for (const panel of ['tasks', 'chats', 'time']) {

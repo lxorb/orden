@@ -4,7 +4,7 @@ import { subprotocol } from '@orden/rooms'
 import { type PullResponse } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { chatLogs } from './chat-fakes'
-import { call, joined, signIn, testEnv, type TestEnv } from './harness'
+import { call, chatsOn, joined, signIn, testEnv, type TestEnv } from './harness'
 import { hubs } from './hub-fakes'
 import { doorway } from './room'
 import { framed } from './sync2'
@@ -46,6 +46,7 @@ beforeEach(async () => {
   env.HUB = hubs(env).HUB
   owner = await signIn(env, 'owner@example.com')
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Big' } })).json.space.id
+  await chatsOn(env, owner, space)
   const make = async (path: string, content = 'x') =>
     (await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path, content } })).json.note.id
   root = await make('F0/F0.md')

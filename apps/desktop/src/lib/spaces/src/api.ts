@@ -26,6 +26,7 @@ export function settingsSpace(asked: string | null): Space | null {
 const generalPlaces = (): readonly SettingPlace[] => [
   { label: 'Name', text: ['Rename', 'Space name'] },
   { label: 'Icon', text: ['Choose an icon', 'Space icon'] },
+  { label: 'Chats', text: ['Chats', 'chat', 'messages'] },
 ]
 registerSettingsPart({
   section: 'space',

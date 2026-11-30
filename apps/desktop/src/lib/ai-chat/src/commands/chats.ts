@@ -56,7 +56,7 @@ async function chatInFront(): Promise<string | null> {
 }
 function chatsOff(host: Host, thread: Thread): boolean {
   if (chatsOn()) return false
-  host.line(thread, 'Chats are off. Turn them on in Settings.')
+  host.line(thread, 'Chats are off. The owner or an admin of a space turns them on in its settings.')
   return true
 }
 export async function reply(host: Host, thread: Thread, args: string): Promise<void> {

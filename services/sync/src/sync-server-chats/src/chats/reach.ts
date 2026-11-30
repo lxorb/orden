@@ -18,7 +18,7 @@ reached as (
               else 'read' end as role
     from me
     join chats ch on ch.id = ${chat} and ch.ended_at is null
-    join spaces sp on sp.id = ch.space_id and sp.deleted = 0
+    join spaces sp on sp.id = ch.space_id and sp.deleted = 0 and sp.chats = 1
     left join notes f on f.id = ch.file_id and f.space_id = ch.space_id and f.deleted = 0
     left join space_members ms on ms.space_id = sp.id and ms.email = me.email and ms.item = ''
     left join space_members mi on ${heldUnder('mi', false, 'me.email', 'sp.id', 'f.id')}
@@ -94,7 +94,7 @@ export function hubIdOf(who: string): string {
 }
 const PEOPLE = `with c as (
   select sp.id as space_id, sp.user_id as owner, f.id as file_id
-    from chats ch join spaces sp on sp.id = ch.space_id and sp.deleted = 0
+    from chats ch join spaces sp on sp.id = ch.space_id and sp.deleted = 0 and sp.chats = 1
     left join notes f on f.id = ch.file_id and f.space_id = ch.space_id and f.deleted = 0
    where ch.id = ?1 and ch.ended_at is null
 ),

@@ -43,8 +43,8 @@ vi.mock('./view/source.svelte', () => ({
   }),
 }))
 const { priorities } = await import('./priorities.svelte')
-const { EXPERIMENTAL_WORD, CHATS_WORD, hiddenKinds } = await import('../../gates/src/api')
-hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD]
+const { chatSpaces } = await import('../../gates/src/api')
+chatSpaces.everywhere = true
 const { heardOf, startPriorities } = await import('./prioritise')
 test('a burst of messages in one Orden chat is weighed once, not once a message', async () => {
   priorities.setOn(true)

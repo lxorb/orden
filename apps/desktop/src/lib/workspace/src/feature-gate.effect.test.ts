@@ -1,8 +1,8 @@
 import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test } from 'vitest'
 import {
+  chatSpaces,
   setWord,
-  CHATS_WORD,
   EXPERIMENTAL_WORD,
   EXPLORER_WORD,
   hiddenKinds,
@@ -63,13 +63,13 @@ describe('a feature turned on and off while the app runs', () => {
     flushSync()
     expect(workspace.tabs.some((one) => one.kind === 'channel')).toBe(false)
     expect(said).toEqual([])
-    setWord(CHATS_WORD, true)
+    chatSpaces.everywhere = true
     flushSync()
     workspace.openView('', 'Team', '/space/Team.chat', {}, 'channel')
     flushSync()
     expect(workspace.tabs.some((one) => one.kind === 'channel')).toBe(true)
     expect(said).toEqual(['run'])
-    setWord(CHATS_WORD, false)
+    chatSpaces.everywhere = false
     flushSync()
     expect(workspace.tabs.some((one) => one.kind === 'channel')).toBe(false)
     expect(said).toEqual(['run'])

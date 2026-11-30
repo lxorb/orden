@@ -47,7 +47,7 @@ vi.mock('./view/open', () => ({
 vi.mock('../../sharing/src/api', () => ({ isShared: () => false }))
 const verbs = await import('./agent-verbs')
 const { protection } = await import('../../protect/src/api')
-const { EXPERIMENTAL_WORD, CHATS_WORD, hiddenKinds } = await import('../../gates/src/api')
+const { chatSpaces } = await import('../../gates/src/api')
 const { answerOf } = await import('../../agent-verbs/src/api')
 const VERBS: Record<
   string,
@@ -83,7 +83,7 @@ let thesis: string
 let mine: string
 let hidden: string
 beforeEach(() => {
-  hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD]
+  chatSpaces.everywhere = true
   asked.length = 0
   opened.length = 0
   answer = { status: 'ok', result: {} }
@@ -101,7 +101,7 @@ beforeEach(() => {
 })
 describe('the chats an agent sees', () => {
   test('are none while Chats is off, and nothing is posted', async () => {
-    hiddenKinds.hidden = []
+    chatSpaces.everywhere = false
     for (const verb of Object.keys(VERBS)) {
       const answered = (await call(verb, {
         chat: 'thesis',

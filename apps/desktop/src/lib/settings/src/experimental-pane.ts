@@ -1,9 +1,6 @@
-import { settingFieldsIn } from '@orden/contracts'
 import {
   setWord,
   BASES_WORD,
-  CHATS_WORD,
-  chatsOn,
   EXPERIMENTAL_WORD,
   experimentalOn,
   EXPLORER_WORD,
@@ -13,10 +10,10 @@ import {
   TIME_WORD,
 } from '../../gates/src/api'
 import { prompt } from '../../ui-kit/src/api'
-import { isDesktop, isMobile } from '../../platform/src/api'
+import { isDesktop } from '../../platform/src/api'
 import type { Field, Pane } from './fields'
 
-const FEATURE_WORDS = [CHATS_WORD, EXPLORER_WORD, PASS_WORD, TIME_WORD, BASES_WORD, OPENCODE_WORD]
+const FEATURE_WORDS = [EXPLORER_WORD, PASS_WORD, TIME_WORD, BASES_WORD, OPENCODE_WORD]
 const EXPERIMENTAL_WORDS = ['experimental', 'beta', 'preview', 'labs', 'unstable', 'early', 'flags']
 async function turnFeature(word: string, on: boolean): Promise<void> {
   if (!on || experimentalOn()) {
@@ -57,10 +54,6 @@ function featureFields(one: Feature): Field[] {
     ...(one.more?.() ?? []),
   ]
 }
-function chatFields(): Field[] {
-  if (!chatsOn()) return []
-  return isMobile ? [] : settingFieldsIn('experimental', 'Chats')
-}
 function features(): Feature[] {
   const bases: Feature = {
     key: 'databases',
@@ -70,14 +63,6 @@ function features(): Feature[] {
     words: ['database', 'databases', 'base', 'bases', 'table', 'board', 'kanban', 'notion'],
   }
   return [
-    {
-      key: 'chats',
-      word: CHATS_WORD,
-      label: 'Chats',
-      hint: 'Adds chats with people, mail, Telegram, Slack, WhatsApp and Signal; turning it off keeps your messages.',
-      words: ['chat', 'chats', 'messages', 'mail', 'telegram', 'slack', 'whatsapp', 'signal'],
-      more: chatFields,
-    },
     ...(isDesktop
       ? [
           {

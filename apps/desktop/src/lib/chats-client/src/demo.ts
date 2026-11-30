@@ -1,16 +1,15 @@
 import type { Who } from '@orden/chats'
 import type { ChatsDemo, ChatsDemoPerson } from '@orden/contracts'
-import { CHATS_WORD, EXPERIMENTAL_WORD, hiddenKinds } from '../../gates/src/api'
+import { chatSpaces } from '../../gates/src/api'
 import { FixtureChats } from './view/fixture.svelte'
 import { openChat } from './view/open'
 import { useStore } from './view/source.svelte'
 
 const whoOf = (id: string): Who => `user:${id}`
-const OPENS = [EXPERIMENTAL_WORD, CHATS_WORD]
 export function demoChats(me: ChatsDemoPerson): ChatsDemo {
   const store = new FixtureChats(whoOf(me.id))
   const chatOf = (path: string) => store.list.find((one) => one.path === path)?.id ?? null
-  hiddenKinds.hidden = [...hiddenKinds.hidden.filter((word) => !OPENS.includes(word)), ...OPENS]
+  chatSpaces.everywhere = true
   useStore(store)
   return {
     add: (folder, name, members) => {

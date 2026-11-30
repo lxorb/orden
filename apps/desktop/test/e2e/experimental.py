@@ -3,7 +3,7 @@ from harness import Drive
 
 DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
-FEATURES = ["Chats", "Password manager", "Time tracker", "Databases"]
+FEATURES = ["Databases", "Password manager", "Time tracker"]
 KEPT = "() => JSON.parse(localStorage.getItem('orden:hidden-kinds') || '[]')"
 SHEET = "[role=dialog].sheet"
 def knob(page: Page, label: str):
@@ -50,16 +50,16 @@ def drive(browser: Browser) -> None:
         if checked(page, label) or locked(page, label):
             wrong(f"{label} is not off and free at first")
     say("one list, everything off, nothing locked, no master switch")
-    warned(page, "Chats", False)
-    if checked(page, "Chats") or page.evaluate(KEPT):
+    if knob(page, "Chats").count():
+        wrong("Chats is still an Experimental switch; it is a setting of each space now")
+    warned(page, "Databases", False)
+    if checked(page, "Databases") or page.evaluate(KEPT):
         wrong(f"Escape on the warning changed something: {page.evaluate(KEPT)}")
     say("Escape on the warning leaves everything off")
-    warned(page, "Chats", True)
-    if not checked(page, "Chats"):
-        wrong("confirming did not turn Chats on")
-    if not page.evaluate("() => document.body.textContent.includes('When chats may notify you')"):
-        wrong("Chats is on, but its settings are not under it")
-    say("confirmed, Chats is on with its settings under it")
+    warned(page, "Databases", True)
+    if not checked(page, "Databases"):
+        wrong("confirming did not turn Databases on")
+    say("confirmed, Databases is on")
     for label in FEATURES[1:]:
         flip(page, label, True)
     shot(page, "all-on")
@@ -69,8 +69,6 @@ def drive(browser: Browser) -> None:
     kept = page.evaluate(KEPT)
     if kept != ["experimental"]:
         wrong(f"after turning each feature off, the account keeps {kept}")
-    if page.evaluate("() => document.body.textContent.includes('When chats may notify you')"):
-        wrong("the chat settings show with Chats off")
     shot(page, "each-off")
     say("each turns off on its own, and the warning stays accepted")
     page.keyboard.press("Escape")

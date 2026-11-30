@@ -1,5 +1,6 @@
+import { syncStore, workspaceView } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { heardElsewhere, isDesktop, stored, stringList } from '../../platform/src/api'
+import { heardElsewhere, isDesktop, spaceHolding, stored, stringList } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
 
 export const KINDS_KEY = 'orden:hidden-kinds'
@@ -29,7 +30,7 @@ export function kindsHere(app: OrdenApp = __ORDEN_APP__): KindName[] {
   const web = !viewport.touch
   const here: KindName[] = ['note', 'canvas', 'pages']
   if (app !== 'orden') return here
-  if (account.accountToken && chatsOn()) here.push('chat')
+  if (account.accountToken && chatsIn(workspaceView().activeRoot)) here.push('chat')
   if (__AI__ && web) here.push('ai')
   if (isDesktop) here.push('terminal', 'remote')
   here.push('online')
@@ -71,14 +72,29 @@ export function experimentalOn(): boolean {
 function tried(word: string): boolean {
   return experimentalOn() && hiddenKinds.hidden.includes(word)
 }
-export const CHATS_WORD = 'experimental-chats'
 export const EXPLORER_WORD = 'experimental-explorer'
 export const PASS_WORD = 'experimental-pass'
 export const TIME_WORD = 'experimental-time'
 export const BASES_WORD = 'experimental-bases'
 export const OPENCODE_WORD = 'experimental-opencode'
+class ChatSpaces {
+  everywhere = $state(
+    typeof window !== 'undefined' && (window as { __ordenChatsEverywhere?: unknown }).__ordenChatsEverywhere === true,
+  )
+}
+export const chatSpaces = new ChatSpaces()
+export function chatsInSpace(id: string | null | undefined): boolean {
+  if (chatSpaces.everywhere) return true
+  return !!id && account.chatSpaces.includes(id)
+}
+export function chatsIn(path: string | null | undefined): boolean {
+  if (chatSpaces.everywhere) return true
+  const holder = path ? spaceHolding(workspaceView().spaces, path) : null
+  return !!holder && chatsInSpace(syncStore()?.remoteIdFor(holder.root) ?? null)
+}
 export function chatsOn(app: OrdenApp = __ORDEN_APP__): boolean {
-  return app === 'chat' || (app === 'orden' && tried(CHATS_WORD))
+  if (app === 'chat') return true
+  return app === 'orden' && (chatSpaces.everywhere || account.chatSpaces.length > 0)
 }
 export function explorerOn(): boolean {
   return tried(EXPLORER_WORD)

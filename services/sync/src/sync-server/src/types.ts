@@ -105,6 +105,7 @@ export interface Space {
   archived: string
   site: string
   sort: string
+  chats?: number
   prepared_at?: number | null
   mended_at?: number | null
   deleted_at: number | null

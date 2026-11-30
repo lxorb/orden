@@ -4,7 +4,7 @@ import { MOST_BLOCKED, mailReports, sweepReports } from '../src/sync-server-chat
 import { eraseAccount } from '../src/sync-server-engine/src/erase'
 import { forgetAccess } from '../src/sync-server/src/push/fcm'
 import { chatLogs, fire } from './chat-fakes'
-import { call, mail, type ShareView, signIn, type TestEnv, testEnv } from './harness'
+import { call, chatsOn, mail, type ShareView, signIn, type TestEnv, testEnv } from './harness'
 import { hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 27, 12)
@@ -91,6 +91,7 @@ describe('blocking and reporting in chats', () => {
     })
     owner = await signIn(env, 'owner@example.com')
     space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Thesis' } })).json.space.id
+    await chatsOn(env, owner, space)
     for (const email of ['writer@example.com', 'reader@example.com']) {
       await call(env, `/v1/spaces/${space}/share/invite`, { token: owner, body: { email, role: 'write' } })
     }

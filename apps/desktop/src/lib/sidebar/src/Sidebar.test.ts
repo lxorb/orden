@@ -18,7 +18,7 @@ const { workspace } = await import('../../workspace/src/api')
 type Entry = import('../../workspace/src/api').Entry
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { agentMarks } = await import('../../workspace/src/api')
-const { CHATS_WORD, EXPERIMENTAL_WORD, hiddenKinds, TIME_WORD } = await import('../../gates/src/api')
+const { chatSpaces, EXPERIMENTAL_WORD, hiddenKinds, TIME_WORD } = await import('../../gates/src/api')
 const Sidebar = (await import('./Sidebar.svelte')).default
 await (await import('../../../../test/sidebar-parts')).registerSidebarParts()
 const { loadPhoneTabs, loadPhoneYou } = await import('../../phone/src/api')
@@ -94,9 +94,9 @@ describe('the panel tabs', () => {
   })
   test('show a panel only where they offer its tab: chats wait for an account', () => {
     open('# Head\n')
-    hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD]
+    chatSpaces.everywhere = true
     const body = drawn('chats')
-    hiddenKinds.hidden = []
+    chatSpaces.everywhere = false
     expect(body).not.toContain('aria-label="Chats"')
     expect(body).not.toContain('data-panel="chats"')
   })

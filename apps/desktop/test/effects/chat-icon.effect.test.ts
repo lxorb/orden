@@ -19,7 +19,7 @@ const { GLYPHS } = await import('../../src/lib/chat-kit/src/api')
 const { elsewhere } = await import('../../src/lib/link-index/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { openChat } = await import('../../src/lib/chats-client/src/view/open')
-const { EXPERIMENTAL_WORD, CHATS_WORD, hiddenKinds } = await import('../../src/lib/gates/src/api')
+const { chatSpaces } = await import('../../src/lib/gates/src/api')
 const { setFileIcon } = await import('../../src/lib/icon-picker/src/file-icon')
 const { iconEntries } = await import('../../src/lib/row-menu/src/api')
 const { FileMark, TabMark } = await import('../../src/lib/marks/src/api')
@@ -29,7 +29,7 @@ iconLibrary.set = await loadIcons()
 let target: HTMLElement
 const mounted: ReturnType<typeof mount>[] = []
 beforeEach(() => {
-  hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD]
+  chatSpaces.everywhere = true
   target = document.createElement('div')
   document.body.append(target)
   elsewhere.clear()

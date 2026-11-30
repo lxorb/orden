@@ -27,7 +27,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => ({
     },
   },
 }))
-vi.mock('../../gates/src/api', () => ({ chatsOn: () => true }))
+vi.mock('../../gates/src/api', () => ({ chatsIn: () => true, chatsOn: () => true }))
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {

@@ -28,7 +28,10 @@ const MOST_READ = 200
 const MOST_FOUND = 50
 async function chatsStore(): Promise<Chats> {
   if (!chatsOn()) {
-    throw new Refused('not_found', 'chats are turned off; the reader turns them on in Settings, Experimental')
+    throw new Refused(
+      'not_found',
+      'chats are turned off; the owner or an admin of a space turns them on in Settings, Space',
+    )
   }
   const { chats } = await import('./store.svelte')
   for (let waited = 0; !chats.ready && waited < 8000; waited += 100) {

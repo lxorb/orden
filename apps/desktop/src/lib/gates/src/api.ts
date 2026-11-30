@@ -1,8 +1,10 @@
 export {
   BASES_WORD,
   basesOn,
-  CHATS_WORD,
+  chatsIn,
+  chatsInSpace,
   chatsOn,
+  chatSpaces,
   chosenOn,
   EXPERIMENTAL_WORD,
   experimentalOn,

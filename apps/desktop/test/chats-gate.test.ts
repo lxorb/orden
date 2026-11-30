@@ -6,69 +6,76 @@ vi.stubGlobal('localStorage', {
   setItem: (key: string, value: string) => void store.set(key, value),
   removeItem: (key: string) => void store.delete(key),
 })
-const { hiddenKinds, KINDS_KEY, CHATS_WORD, EXPERIMENTAL_WORD, TIME_WORD, PASS_WORD, chatsOn, kindsHere } =
+const { providePort, registered } = await import('@orden/contracts')
+const { hiddenKinds, KINDS_KEY, EXPERIMENTAL_WORD, chatsIn, chatsInSpace, chatsOn, chatSpaces, kindsHere, receive } =
   await import('../src/lib/gates/src/api')
-const { setWord, receive } = await import('../src/lib/gates/src/api')
 const { runnable, SHORTCUTS } = await import('../src/lib/shortcuts/src/registry')
 const { experimentalPane } = await import('../src/lib/settings/src/experimental-pane')
+const { generalPane } = await import('../src/lib/settings/src/general-pane')
 const { account } = await import('../src/lib/accounts/src/account.svelte')
 await import('../src/lib/chats-client/src/api')
-await (await import('@orden/contracts')).registered()
+await registered()
+const ROOTS: Record<string, string> = { '/spaces/Team': 's_team', '/spaces/Home': 's_home' }
+const view = { activeRoot: '/spaces/Team' as string | null }
+providePort('workspace.view', {
+  spaces: [
+    { id: 'team', name: 'Team', root: '/spaces/Team' },
+    { id: 'home', name: 'Home', root: '/spaces/Home' },
+  ],
+  get activeRoot() {
+    return view.activeRoot
+  },
+} as never)
+providePort('sync.store', { remoteIdFor: (root: string) => ROOTS[root] ?? null } as never)
+const space = (id: string, chats?: boolean) =>
+  ({ id, name: id, role: 'owner', shared: false, ...(chats === undefined ? {} : { chats }) }) as never
 beforeEach(() => {
   store.clear()
-  store.set(KINDS_KEY, JSON.stringify([EXPERIMENTAL_WORD]))
   hiddenKinds.restore()
+  chatSpaces.everywhere = false
+  view.activeRoot = '/spaces/Team'
+  account.spaces = [space('s_team', false), space('s_home')]
+  account.listed = true
   Object.defineProperty(account, 'accountToken', { get: () => 'token', configurable: true })
 })
-function field() {
-  const found = experimentalPane()
-    .groups.flatMap((group) => group.fields)
-    .find((one) => one.key === 'experimental.chats')
-  if (found?.kind !== 'switch') throw new Error('no switch for chats')
-  return found
-}
-function labels(): string[] {
-  return experimentalPane()
-    .groups.flatMap((group) => group.fields)
-    .map((one) => ('label' in one ? one.label : ''))
-}
+const labels = (pane: { groups: { fields: unknown[] }[] }): string[] =>
+  pane.groups.flatMap((group) => group.fields).map((one) => (one as { label?: string }).label ?? '')
+const titles = () => generalPane().groups.map((group) => group.title)
 const shown = () => SHORTCUTS.filter((one) => one.id === 'app.chats' && one.shown?.() !== false)
-describe('Chats, until it is turned on', () => {
-  test('is off, with no panel shortcut, new-tab kind or chat settings', () => {
+describe('Chats, a setting of each space', () => {
+  test('is no longer an Experimental switch', () => {
+    expect(labels(experimentalPane())).not.toContain('Chats')
+    expect(experimentalPane().groups.flatMap((group) => group.fields)).not.toContainEqual(
+      expect.objectContaining({ key: 'experimental.chats' }),
+    )
+  })
+  test('is off while no space has chats on, even for a reader who turned the old Experimental switch on', () => {
+    store.set(KINDS_KEY, JSON.stringify([EXPERIMENTAL_WORD, 'experimental-chats']))
+    hiddenKinds.restore()
+    receive({ hiddenKinds: [EXPERIMENTAL_WORD, 'experimental-chats'] })
     expect(chatsOn()).toBe(false)
-    expect(field().get()).toBe(false)
-    expect(field().initial).toBe(false)
     expect(runnable('app.chats')).toBe(false)
     expect(shown()).toEqual([])
     expect(kindsHere()).not.toContain('chat')
-    expect(labels()).not.toContain('Hours')
+    expect(titles()).not.toContain('Chats')
   })
-  test('is off for someone who chose other features before, here and from the account', () => {
-    store.set(KINDS_KEY, JSON.stringify([EXPERIMENTAL_WORD, 'terminal', TIME_WORD, PASS_WORD, 'chat']))
-    hiddenKinds.restore()
-    expect(chatsOn()).toBe(false)
-    receive({ hiddenKinds: [EXPERIMENTAL_WORD, 'terminal', TIME_WORD] })
-    expect(chatsOn()).toBe(false)
-  })
-  test('is there once Settings turns it on, kept for the next run, and gone when turned off', () => {
-    field().set(true)
+  test('follows the flag of each space the account lists, not the device', () => {
+    account.spaces = [space('s_team', true), space('s_home', false)]
     expect(chatsOn()).toBe(true)
     expect(runnable('app.chats')).toBe(true)
+    expect(chatsInSpace('s_team')).toBe(true)
+    expect(chatsInSpace('s_home')).toBe(false)
+    expect(chatsIn('/spaces/Team')).toBe(true)
+    expect(chatsIn('/spaces/Team/Plans/thesis.chat')).toBe(true)
+    expect(chatsIn('/spaces/Home')).toBe(false)
+    expect(chatsIn('/elsewhere')).toBe(false)
     expect(kindsHere()).toContain('chat')
-    expect(labels()).toContain('Hours')
-    expect(JSON.parse(store.get(KINDS_KEY) ?? '[]')).toEqual([EXPERIMENTAL_WORD, CHATS_WORD])
-    hiddenKinds.hidden = []
-    hiddenKinds.restore()
-    expect(chatsOn()).toBe(true)
-    field().set(false)
+    view.activeRoot = '/spaces/Home'
+    expect(kindsHere()).not.toContain('chat')
+    expect(titles()).toContain('Chats')
+    expect(labels(generalPane())).toContain('Hours')
+    account.spaces = [space('s_team', false), space('s_home', false)]
     expect(chatsOn()).toBe(false)
-    expect(runnable('app.chats')).toBe(false)
-    expect(JSON.parse(store.get(KINDS_KEY) ?? '[]')).toEqual([EXPERIMENTAL_WORD])
-  })
-  test('follows the account', () => {
-    receive({ hiddenKinds: [EXPERIMENTAL_WORD, CHATS_WORD] })
-    expect(chatsOn()).toBe(true)
-    setWord(CHATS_WORD, false)
-    expect(chatsOn()).toBe(false)
+    expect(titles()).not.toContain('Chats')
   })
 })

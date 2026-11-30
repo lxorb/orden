@@ -1,5 +1,6 @@
 import { settingFieldsIn } from '@orden/contracts'
 import { method, isDesktop, isMobile, platform } from '../../platform/src/api'
+import { chatsOn } from '../../gates/src/api'
 import { usageChoice } from '../../usage/src/api'
 import { DEFAULTS, modes, REMIND_BEFORE } from '../../modes/src/api'
 import { recovery } from '../../history/src/api'
@@ -221,6 +222,7 @@ export function generalPane(): Pane {
         title: 'Tasks',
         fields: [...settingFieldsIn('general', 'Add task'), ...reminderFields()],
       },
+      ...(chatsOn() && !isMobile ? [{ title: 'Chats', fields: settingFieldsIn('general', 'Chats') }] : []),
       ...(isDesktop && ['linux', 'windows'].includes(platform()) ? [gpuGroup()] : []),
       ...(isDesktop ? [privacyGroup()] : []),
       ...(isDesktop ? leftGroups() : []),

@@ -11,9 +11,9 @@ vi.stubGlobal('localStorage', {
   clear: () => kept.clear(),
 })
 const { spaceSets, workspace } = await import('../../../workspace/src/api')
-const { EXPERIMENTAL_WORD, CHATS_WORD, hiddenKinds } = await import('../../../gates/src/api')
+const { chatSpaces } = await import('../../../gates/src/api')
 const { openChat } = await import('./open')
-hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD]
+chatSpaces.everywhere = true
 const chatOf = (id: string | null) => workspace.tabs.find((one) => one.id === id && one.kind === 'channel')?.path
 test.each([false, true])(
   'a chat asked for in one space opens there while another space holds its tab, archived: %s (#2256)',

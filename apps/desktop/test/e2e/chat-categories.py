@@ -17,8 +17,6 @@ async () => {
   }
   useStore(made.store)
   window.__chats = made
-  const { keepChats } = await import('/src/lib/spaces/src/space-chats.svelte.ts')
-  if (root) keepChats(root, true)
 }
 """
 GROUPS = """() => [...document.querySelectorAll('.chats .group')].map((group) => [

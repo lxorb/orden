@@ -9,7 +9,7 @@ import { sweepChats } from '../src/sync-server-chats/src/chats/sweep'
 import { GRACE, NIGHTLY, sweepUnused } from '../src/sync-server-engine/src/unused'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
 import { chatLogs, type ChatSocket, fire, hangUp, open, say } from './chat-fakes'
-import { call, type ShareView, signIn, stored, type TestEnv, testEnv } from './harness'
+import { call, chatsOn, type ShareView, signIn, stored, type TestEnv, testEnv } from './harness'
 import { connect, hubs } from './hub-fakes'
 import { doorway } from './room'
 
@@ -118,6 +118,7 @@ describe('chats', () => {
     env.HUB = running.HUB
     const owner = await signIn(env, 'owner@example.com')
     spaceId = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Thesis' } })).json.space.id
+    await chatsOn(env, owner, spaceId)
     const tokens: Partial<People> = { owner }
     for (const [role, key, step] of [
       ['write', 'writer', 1],
@@ -1447,6 +1448,7 @@ describe('chats', () => {
       await chatFile('Thesis.chat', chatText({ v: 1, chat }))
       const elsewhere = (await call(env, '/v1/spaces', { token: people.stranger, body: { name: 'Mine' } })).json.space
         .id
+      await chatsOn(env, people.stranger, elsewhere)
       const copy = await call(env, `/v1/spaces/${elsewhere}/notes`, {
         token: people.stranger,
         body: { path: 'Copied.chat', content: chatText({ v: 1, chat }) },
@@ -1524,6 +1526,7 @@ describe('chats', () => {
       const writer = await socketOf('writer', chat)
       const elsewhere = (await call(env, '/v1/spaces', { token: people.owner, body: { name: 'Private' } })).json.space
         .id
+      await chatsOn(env, people.owner, elsewhere)
       const refused = await call(env, `/v2/chats/${chat}`, {
         method: 'PATCH',
         token: people.writer,
@@ -1550,6 +1553,7 @@ describe('chats', () => {
       })
       await send(people.owner, chat, postOf('between us'))
       const theirs = (await call(env, '/v1/spaces', { token: people.stranger, body: { name: 'Mine' } })).json.space.id
+      await chatsOn(env, people.stranger, theirs)
       const moved = await call(env, `/v2/chats/${chat}`, {
         method: 'PATCH',
         token: people.stranger,
@@ -1564,6 +1568,7 @@ describe('chats', () => {
     test('a writer moves it between the owner’s spaces, never out of them', async () => {
       const chat = await chatOfOwner()
       const theirs = (await call(env, '/v1/spaces', { token: people.writer, body: { name: 'Mine' } })).json.space.id
+      await chatsOn(env, people.writer, theirs)
       const refused = await call(env, `/v2/chats/${chat}`, {
         method: 'PATCH',
         token: people.writer,
@@ -1572,6 +1577,7 @@ describe('chats', () => {
       expect(refused.status).toBe(403)
       expect((await list(people.owner)).map((one) => one.space)).toEqual([spaceId])
       const next = (await call(env, '/v1/spaces', { token: people.owner, body: { name: 'Next' } })).json.space.id
+      await chatsOn(env, people.owner, next)
       await call(env, `/v1/spaces/${next}/share/invite`, {
         token: people.owner,
         body: { email: 'writer@example.com', role: 'write' },
@@ -1637,6 +1643,7 @@ describe('chats', () => {
       const chat = await chatOfOwner()
       const id = (await category(people.owner, 'Projects')).json.category.id
       const elsewhere = (await call(env, '/v1/spaces', { token: people.owner, body: { name: 'Other' } })).json.space.id
+      await chatsOn(env, people.owner, elsewhere)
       const foreign = (await category(people.owner, 'There', elsewhere)).json.category.id
       const file = (token: string, category: string | null, place: number | null = null) =>
         call(env, `/v2/chats/${chat}`, { method: 'PATCH', token, body: { category, place } })
@@ -1675,6 +1682,7 @@ describe('chats', () => {
       const id = (await category(people.owner, 'Projects')).json.category.id
       await call(env, `/v2/chats/${chat}`, { method: 'PATCH', token: people.owner, body: { category: id } })
       const elsewhere = (await call(env, '/v1/spaces', { token: people.owner, body: { name: 'Other' } })).json.space.id
+      await chatsOn(env, people.owner, elsewhere)
       await call(env, `/v2/chats/${chat}`, { method: 'PATCH', token: people.owner, body: { space: elsewhere } })
       expect((await listedWith(people.owner)).chats).toEqual([expect.objectContaining({ id: chat, category: null })])
     })

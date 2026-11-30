@@ -2,7 +2,7 @@ import type { OpenHow } from '@orden/contracts'
 import { chatLinkOf } from '@orden/chats/links'
 import { account } from '../../../accounts/src/api'
 import { busy } from '../../../ui-kit/src/api'
-import { chatsOn } from '../../../gates/src/api'
+import { chatsIn, chatsOn } from '../../../gates/src/api'
 import { chatsView } from './chats-view.svelte'
 import { host } from './host'
 import { store } from './source.svelte'
@@ -14,9 +14,10 @@ export function takeJump(path: string): string | undefined {
   jumps.delete(path)
   return message
 }
+const OFF_HERE = 'Chats are off in this space. Its owner or an admin turns them on in Settings, Space.'
 export function chatsAreOn(): boolean {
   if (chatsOn()) return true
-  busy.failed('Chats are off. Turn them on in Settings.')
+  busy.failed('Chats are off. The owner or an admin of a space turns them on in its settings.')
   return false
 }
 export { chatName }
@@ -59,6 +60,10 @@ export async function makeChat(folder?: string, named?: string): Promise<string 
   }
   const dir = folder ?? host().activeRoot()
   if (!dir || !host().canWrite(dir)) return null
+  if (__ORDEN_APP__ === 'orden' && !chatsIn(dir)) {
+    busy.failed(OFF_HERE)
+    return null
+  }
   if (named === undefined) {
     chatsView.renaming = null
     chatsView.naming = dir

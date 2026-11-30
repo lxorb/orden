@@ -13,9 +13,6 @@ async () => {
     made.store.add(name, [], { root: space.root, path: `${space.root}/${name}.chat`, space: 's_here' })
   }
   useStore(made.store)
-  const key = 'orden:space-chats'
-  localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) || '{}'), [space.root]: true }))
-  dispatchEvent(new StorageEvent('storage', { key }))
   return space.name
 }
 """

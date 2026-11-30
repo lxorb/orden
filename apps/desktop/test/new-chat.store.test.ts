@@ -95,7 +95,8 @@ const { busy } = await import('../src/lib/ui-kit/src/busy.svelte')
 await import('../src/lib/chats-client/src/view/host-here')
 const { makeChat, nameChat, openChat } = await import('../src/lib/chats-client/src/view/open')
 const { chatsView } = await import('../src/lib/chats-client/src/view/chats-view.svelte')
-const { EXPERIMENTAL_WORD, CHATS_WORD, hiddenKinds } = await import('../src/lib/gates/src/api')
+const { chatSpaces } = await import('../src/lib/gates/src/api')
+const remote = (chats: boolean) => [{ id: 'remote-space', name: 'Notes', role: 'owner', shared: false, chats } as never]
 let opened: { path: string | null; name: string; pointer: boolean }[] = []
 beforeEach(async () => {
   vi.restoreAllMocks()
@@ -107,7 +108,9 @@ beforeEach(async () => {
   asked.refused = false
   readOnly.clear()
   opened = []
-  hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD]
+  chatSpaces.everywhere = false
+  account.spaces = remote(true)
+  account.listed = true
   Object.defineProperty(account, 'accountToken', { get: () => 'token', configurable: true })
   vi.spyOn(sync, 'remoteIdFor').mockReturnValue('remote-space')
   vi.spyOn(sync, 'wrote').mockImplementation(() => undefined)
@@ -137,8 +140,8 @@ function pointerAt(path: string) {
 }
 const chatName = (path: string) => (path.split('/').pop() ?? '').replace(/\.chat$/, '')
 describe('a new chat', () => {
-  test('is nowhere while Chats is off, and opening one says how to turn it on', async () => {
-    hiddenKinds.hidden = []
+  test('is nowhere while no space has chats on, and opening one says how to turn it on', async () => {
+    account.spaces = remote(false)
     const said = vi.spyOn(busy, 'failed')
     expect(newKinds().map((one) => one.kind)).not.toContain('chat')
     expect(offeredKinds().map((one) => one.kind)).not.toContain('chat')
@@ -147,9 +150,22 @@ describe('a new chat', () => {
     expect(chatsView.naming).toBeNull()
     expect(asked.spaces).toEqual([])
     expect(workspace.tabs).toHaveLength(0)
-    expect(said).toHaveBeenCalledWith('Chats are off. Turn them on in Settings.')
-    hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD]
+    expect(said).toHaveBeenCalledWith('Chats are off. The owner or an admin of a space turns them on in its settings.')
+    account.spaces = remote(true)
     expect(newKinds().map((one) => one.kind)).toContain('chat')
+  })
+  test('is not made in a space whose chats are off while another space has them on', async () => {
+    account.spaces = [
+      ...remote(false),
+      { id: 'other', name: 'Other', role: 'owner', shared: false, chats: true } as never,
+    ]
+    const said = vi.spyOn(busy, 'failed')
+    expect(newKinds().map((one) => one.kind)).not.toContain('chat')
+    expect(await makeChat('/space', 'Team')).toBeNull()
+    expect(asked.spaces).toEqual([])
+    expect(said).toHaveBeenCalledWith(
+      'Chats are off in this space. Its owner or an admin turns them on in Settings, Space.',
+    )
   })
   test("from Ctrl+T's M is named in the Chats list first, never the file list, and the name places it (#2269)", async () => {
     workspace.panel = null

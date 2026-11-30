@@ -147,6 +147,7 @@ export interface RemoteSpace {
   role: SpaceRole
   admin?: boolean
   shared: boolean
+  chats?: boolean
   people?: string[]
   sharedItems?: string[]
   onceShared?: boolean
@@ -411,6 +412,8 @@ export const routes = {
   },
   reorderSpaces: (token: string, order: string[]) =>
     request<{ ok: true }>('/v1/spaces/order', { method: 'PUT', token, body: { order } }),
+  setSpaceChats: (token: string, id: string, on: boolean) =>
+    request<{ chats: boolean }>(`/v2/chats/spaces/${encodeURIComponent(id)}`, { method: 'PUT', token, body: { on } }),
   renameSpace: (token: string, id: string, name: string) =>
     request<{ space: RemoteSpace }>(`/v1/spaces/${id}`, { method: 'PATCH', token, body: { name } }),
   setSpaceIcon: (token: string, id: string, icon: string | null, tint: string | null = null) =>

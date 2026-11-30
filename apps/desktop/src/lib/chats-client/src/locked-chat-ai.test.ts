@@ -45,8 +45,8 @@ const store = {
 vi.mock('./view/source.svelte', () => ({ store: () => store }))
 vi.mock('./store.svelte', () => ({ chats: store }))
 const { priorities } = await import('./priorities.svelte')
-const { EXPERIMENTAL_WORD, CHATS_WORD, hiddenKinds } = await import('../../gates/src/api')
-hiddenKinds.hidden = [EXPERIMENTAL_WORD, CHATS_WORD]
+const { chatSpaces } = await import('../../gates/src/api')
+chatSpaces.everywhere = true
 const { startPriorities } = await import('./prioritise')
 const { chatPart } = await import('./context')
 test('a chat shut to agents is never weighed in the background nor caught up on by the chat', async () => {

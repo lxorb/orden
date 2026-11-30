@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { call, invitation, joined, mail, signIn, testEnv, type ShareView, type TestEnv } from './harness'
+import { call, chatsOn, invitation, joined, mail, signIn, testEnv, type ShareView, type TestEnv } from './harness'
 
 const OWNER = 'owner@example.com'
 const ADMIN = 'admin@example.com'
@@ -29,6 +29,7 @@ beforeEach(async () => {
   env = testEnv()
   owner = await signIn(env, OWNER)
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
+  await chatsOn(env, owner, space)
   note = (
     await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path: 'plan.md', content: '# Plan\n' } })
   ).json.note.id
