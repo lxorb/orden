@@ -91,17 +91,32 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
   const shown = { top: -1, height: -1, end: -1, needed: false, size: -1, offset: -1 }
   let seen: { top: number; height: number; end: number; thumb: Thumb | null } | null = null
   let held = false
+  let near = false
+  let laid = true
+  let pointer: { x: number; y: number } | null = null
+  let sensed: boolean | null = null
   let stopped = false
   const track = (slack = 0): Track => {
     const visible = surface.visible()
     return { content: surface.content(), visible, at: surface.at(), track: visible, least: LEAST, slack }
   }
   const measure = () => {
-    const { top, height, end, slack } = placed()
-    seen = { top, height, end, thumb: thumbFor(track(slack)) }
+    if (laid) {
+      laid = false
+      const { top, height, end, slack } = placed()
+      seen = { top, height, end, thumb: thumbFor(track(slack)) }
+    }
+    if (!pointer) return
+    const box = bar.getBoundingClientRect()
+    sensed = pointer.x >= box.left && pointer.x <= box.right && pointer.y >= box.top && pointer.y <= box.bottom
+    pointer = null
   }
   const paint = () => {
     if (!seen || stopped) return
+    if (sensed !== null) {
+      hovered(sensed)
+      sensed = null
+    }
     const { top, height, end } = seen
     if (shown.top !== top || shown.height !== height || shown.end !== end) {
       Object.assign(shown, { top, height, end })
@@ -121,10 +136,14 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
     if (shown.offset !== offset) thumb.style.transform = `translateY(${(shown.offset = offset)}px)`
   }
   const drawn: Drawing = { measure, paint }
-  const soon = () => {
+  const asked = () => {
     if (stopped) return
     drawing.add(drawn)
     frame()
+  }
+  const soon = () => {
+    laid = true
+    asked()
   }
   const dimming = afterQuiet(() => bar.classList.remove('is-lit'), IDLE)
   const easing = afterQuiet(
@@ -135,7 +154,24 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
     soon()
     bar.classList.add('is-lit')
     dimming.cancel()
-    if (!held) dimming()
+    if (!held && !near) dimming()
+  }
+  const hovered = (over: boolean) => {
+    if (over === near) return
+    near = over
+    if (near) {
+      bar.classList.add('is-lit')
+      dimming.cancel()
+    } else if (!held) dimming()
+  }
+  const moving = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return
+    pointer = { x: event.clientX, y: event.clientY }
+    asked()
+  }
+  const left = () => {
+    pointer = sensed = null
+    hovered(false)
   }
   const grab = (event: PointerEvent) => {
     const each = contentPerThumb(track())
@@ -160,6 +196,8 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
     thumb.addEventListener('pointercancel', done)
   }
   thumb.addEventListener('pointerdown', grab)
+  host.addEventListener('pointermove', moving, { passive: true })
+  host.addEventListener('pointerleave', left)
   soon()
   return {
     light,
@@ -175,6 +213,8 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
       dimming.cancel()
       easing.cancel()
       thumb.removeEventListener('pointerdown', grab)
+      host.removeEventListener('pointermove', moving)
+      host.removeEventListener('pointerleave', left)
       bar.remove()
     },
   }
