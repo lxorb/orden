@@ -70,17 +70,14 @@
   })
   const time = (used: number, limit: number) => `${hours(used)} / ${hours(limit)} h`
   const room = (used: number, limit: number) => `${bytes(used)} / ${bytes(limit)}`
-  const diskMeter = $derived(disk ? [meter('Disk', diskShare(disk), room(disk.used, disk.total), diskNear(disk))] : [])
   const meters = $derived.by(() => {
-    if (server) return diskMeter
-    if (!known || !share) return []
+    if (server || !known || !share) return []
     const { used, limit } = known
     return [
       meter('Hours', share.awakeS, time(used.awakeS, limit.awakeS), machine.near),
       meter('CPU', share.cpuS, time(used.cpuS, limit.cpuS)),
       meter('Home', share.homeBytes, room(used.homeBytes, limit.homeBytes)),
       meter('Web', share.egressBytes, room(used.egressBytes, limit.egressBytes)),
-      ...diskMeter,
     ]
   })
   const refusal = $derived(
@@ -97,6 +94,22 @@
           {#if summary}
             <small class="summary"><Facts parts={summary.about} /></small>
             {#if summary.cost.length}<small class="summary"><Facts parts={summary.cost} /></small>{/if}
+          {/if}
+          {#if disk}
+            <small class="disk">
+              <span class="words"><span>Disk</span> <span>{room(disk.used, disk.total)}</span></span>
+              <div
+                class="orden-meter"
+                class:is-near={diskNear(disk)}
+                role="meter"
+                aria-label="Disk"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(diskShare(disk) * 100)}
+              >
+                <div class="orden-meter-fill" style:width={`${diskShare(disk) * 100}%`}></div>
+              </div>
+            </small>
           {/if}
         </span>
         <div class="row">
@@ -188,6 +201,22 @@
   .setting .name small {
     font-size: var(--text-xs);
     color: var(--muted);
+  }
+  .disk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    margin-top: var(--space-1);
+  }
+  .disk .words {
+    display: flex;
+    gap: var(--space-2);
+    white-space: nowrap;
+  }
+  .disk .orden-meter {
+    flex: 0 1 8rem;
+    min-width: 3rem;
   }
   .row {
     flex: none;

@@ -187,6 +187,40 @@ MEASURE = """
       chip: action.classList.contains('orden-chip'),
     },
     meters,
+    disk: (() => {
+      const disk = name?.querySelector('small.disk')
+      if (!disk) return null
+      const fact = name.querySelector('small.summary')
+      const bar = disk.querySelector('.orden-meter')
+      const words = disk.querySelector('.words')
+      const tint = (one) => {
+        const probe = document.createElement('span')
+        probe.style.color = one
+        document.body.append(probe)
+        const seen = getComputedStyle(probe).color
+        probe.remove()
+        return seen
+      }
+      return {
+        size: getComputedStyle(disk).fontSize,
+        factSize: getComputedStyle(fact).fontSize,
+        color: getComputedStyle(words).color,
+        factColor: getComputedStyle(fact).color,
+        left: box(disk).left,
+        factLeft: box(fact).left,
+        bar: box(bar).height,
+        wordsHigh: box(words).height,
+        line: parseFloat(getComputedStyle(words).lineHeight) || parseFloat(getComputedStyle(words).fontSize) * 1.6,
+        within: box(bar).right <= box(name).right + 0.5 && box(words).right <= box(name).right + 0.5,
+        near: bar.classList.contains('is-near'),
+        fill: getComputedStyle(bar.firstElementChild).backgroundColor,
+        warning: tint('var(--callout-warning)'),
+        accent: tint('var(--accent)'),
+        text: disk.textContent.replace(/\\s+/g, ' ').trim(),
+      }
+    })(),
+    bare: [...(online?.querySelectorAll(':scope > .card') ?? [])].filter((one) => !one.querySelector('.orden-setting')).length,
+    diskMeters: [...(online?.querySelectorAll('.meter') ?? [])].filter((one) => one.textContent.includes('Disk')).length,
     past: past.map((one) => one.className || one.tagName),
     scrolls: pane.scrollWidth > pane.clientWidth,
   }
@@ -239,7 +273,8 @@ def look(browser: Browser, kind: str, width: int, height: int, scheme: str) -> N
         name = f"{kind}-{width}-{scheme}-{machine}"
         page.evaluate("() => window.ordenApp.settings.show('general')")
         page.evaluate("() => window.ordenApp.settings.show('terminal')")
-        DRIVE.wait_for(page, "document.querySelector('.online .meter')", f"[{name}] the meters")
+        drawn = ".online .meter" if machine == "cloud" else ".online .disk"
+        DRIVE.wait_for(page, f"document.querySelector('{drawn}')", f"[{name}] the machine")
         quiet(page)
         shot(page, name)
         seen = page.evaluate(MEASURE)
@@ -272,6 +307,31 @@ def look(browser: Browser, kind: str, width: int, height: int, scheme: str) -> N
         )
         if machine == "server":
             check(f"[{name}] the machine's cost this month is beside its price", "this month" in words["text"])
+            disk = seen["disk"]
+            check(f"[{name}] the disk is a row of the Machine card", bool(disk) and not seen["diskMeters"])
+            check(f"[{name}] no card of bars alone for the disk", seen["bare"] == 0)
+            if disk:
+                check(f"[{name}] the disk says Disk and its numbers ({disk['text']})", disk["text"] == "Disk 131 GB / 160 GB")
+                check(
+                    f"[{name}] the disk is as quiet as the machine's facts and lines up with them",
+                    disk["size"] == disk["factSize"]
+                    and disk["color"] == disk["factColor"]
+                    and abs(disk["left"] - disk["factLeft"]) <= 0.5,
+                )
+                check(
+                    f"[{name}] Disk and its numbers stay on one line ({disk['wordsHigh']:.0f}px)",
+                    disk["wordsHigh"] < disk["line"] * 1.5,
+                )
+                check(
+                    f"[{name}] the disk's bar is thinner than a line of its numbers and stays in the row ({disk['bar']:.0f}px)",
+                    disk["bar"] < disk["wordsHigh"] and disk["within"],
+                )
+                check(
+                    f"[{name}] nearly full, the disk's bar wears the warning colour",
+                    disk["near"] and disk["fill"] == disk["warning"] and disk["fill"] != disk["accent"],
+                )
+        else:
+            check(f"[{name}] a machine with no disk has no disk row", seen["disk"] is None)
         every = f"document.querySelectorAll('.online .orden-setting').length === {len(SESSIONS) + 1}"
         DRIVE.wait_for(page, every, f"[{name}] the sessions")
         listed = page.evaluate(ROWS)

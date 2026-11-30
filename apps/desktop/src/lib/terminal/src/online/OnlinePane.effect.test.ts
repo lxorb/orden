@@ -66,3 +66,28 @@ test('Settings > Online terminal shows its one machine and asks for no machine t
   await unmount(pane)
   target.remove()
 })
+test('the disk is a quiet row of the Machine card, warning only when nearly full (lxorb/orden-issues#1917)', async () => {
+  for (const [used, near] of [
+    [1e9, false],
+    [131e9, true],
+  ] as const) {
+    MACHINE.machine.disk = { used, total: 160e9 }
+    const target = document.createElement('div')
+    document.body.append(target)
+    const pane = mount(OnlinePane, { target })
+    await settle()
+    const share = String(Math.round((used / 160e9) * 100))
+    await vi.waitFor(() =>
+      expect(target.querySelector('.disk [role="meter"]')?.getAttribute('aria-valuenow')).toBe(share),
+    )
+    const row = target.querySelector('.online .orden-setting')
+    const disk = row?.querySelector('.name small.disk')
+    expect(disk?.textContent).toMatch(/Disk\s*\S+\sGB \/ 160\sGB/)
+    const bar = disk?.querySelector('.orden-meter[role="meter"]')
+    expect(bar?.classList.contains('is-near')).toBe(near)
+    expect(target.querySelectorAll('.orden-meter')).toHaveLength(1)
+    expect(target.querySelector('.meter')).toBe(null)
+    await unmount(pane)
+    target.remove()
+  }
+})
