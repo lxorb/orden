@@ -1,4 +1,5 @@
 import type { DialogJudge } from './dialog-answer'
+import { invoke } from './tauri'
 export const carryKeys = (storage: Storage): Promise<void> =>
   import('./former-keys').then((one) => one.carryKeys(storage))
 export { assetType } from './asset-route'
@@ -155,6 +156,6 @@ export {
   picturesDrawn,
   picturesMoved,
 } from './images'
-export const takeKeyboard = (): Promise<void> => import('./take-keyboard').then((one) => one.takeKeyboard())
+export const takeKeyboard = (): Promise<void> => invoke<undefined>('take_keyboard').catch(() => undefined)
 export const stallWatch = () => import('./stalls')
 export const secrets = () => import('./secrets')
