@@ -1,10 +1,31 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const Canvas = (await import('../../src/lib/canvas/src/Canvas.svelte')).default
 const { emptyCanvas, writeCanvas } = await import('@orden/markdown/canvas')
 const { NoteDoc, Tab } = await import('../../src/lib/documents/src/api')
 let close: (() => void) | undefined
+let now = 1000
+let next = 1
+const waiting = new Map<number, FrameRequestCallback>()
+beforeEach(() => {
+  waiting.clear()
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
+    waiting.set(next, run)
+    return next++
+  })
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => void waiting.delete(id))
+})
+function glided() {
+  for (let frame = 0; frame < 120 && waiting.size; frame += 1) {
+    now += 1000 / 60
+    const due = [...waiting.values()]
+    waiting.clear()
+    for (const run of due) run(now)
+    flushSync()
+  }
+}
 afterEach(() => {
   vi.restoreAllMocks()
   close?.()
@@ -49,9 +70,9 @@ function opened(file: string) {
   flushSync()
   const host = target.querySelector<HTMLElement>('.canvas')
   if (!host) throw new Error('no plane')
-  return { target, host }
+  return { target, host, tab }
 }
-function zoomedFarOut(host: HTMLElement) {
+function zoomedFarOut(host: HTMLElement, tab: { camera?: { scale: number } | undefined }) {
   for (let step = 0; step < 16; step += 1) {
     host.dispatchEvent(
       new KeyboardEvent('keydown', {
@@ -65,18 +86,20 @@ function zoomedFarOut(host: HTMLElement) {
     )
     flushSync()
   }
+  glided()
+  expect(tab.camera?.scale).toBeLessThan(0.1)
 }
 for (const [kind, file, tag] of [
   ['film', 'clip.webm', 'video'],
   ['sound', 'talk.mp3', 'audio'],
 ] as const) {
   test(`a ${kind} that plays keeps playing when the canvas is zoomed far out`, () => {
-    const { target, host } = opened(file)
+    const { target, host, tab } = opened(file)
     const player = target.querySelector(tag)
     if (!player) throw new Error(`no ${tag}`)
     player.dispatchEvent(new Event('play'))
     flushSync()
-    zoomedFarOut(host)
+    zoomedFarOut(host, tab)
     expect(target.querySelector('canvas[data-far]')).not.toBeNull()
     expect(player.isConnected).toBe(true)
     expect(target.querySelector(tag)).toBe(player)
@@ -86,9 +109,9 @@ for (const [kind, file, tag] of [
   })
 }
 test('a film that is not playing goes with the other cards when zoomed far out', () => {
-  const { target, host } = opened('clip.webm')
+  const { target, host, tab } = opened('clip.webm')
   expect(target.querySelector('video')).not.toBeNull()
-  zoomedFarOut(host)
+  zoomedFarOut(host, tab)
   expect(target.querySelector('canvas[data-far]')).not.toBeNull()
   expect(target.querySelector('video')).toBeNull()
 })
