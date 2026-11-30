@@ -25,13 +25,15 @@ export function routeKey(
   finds: boolean,
   ways: Readonly<Record<string, Way>> = {},
   asks = false,
+  mine: (id: string) => boolean = () => false,
 ): Route {
   const keys = keysOf(event)
   const acting = actingOf(command, finds)
   if (acting === null || NEITHER.has(acting) || typedByAltGr(keys, platform)) return shellRoute(event, platform)
   const both = bothOf(acting, keys, platform)
   if (both === null) return appRoute(acting)
-  if (asks && !both.locked && ways[acting] === undefined) return 'ask'
+  const typed = keys.alt && !keys.ctrl && !keys.meta && keys.key.length === 1
+  if (asks && !both.locked && ways[acting] === undefined && (!typed || mine(acting))) return 'ask'
   return wayOf(both, ways) === 'app' ? appRoute(acting) : shellRoute(event, platform)
 }
 const LETTERED: Readonly<Record<string, string>> = {

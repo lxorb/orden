@@ -1160,7 +1160,8 @@ class Session {
     const command = commandOf(event)
     const finds = shortcuts.pressed('edit.find', event)
     const platform = shortcuts.platform
-    const route = routeKey(event, platform, command, finds, shells.ways, shells.asksFirst)
+    const mine = (id: string) => shortcuts.changed(id)
+    const route = routeKey(event, platform, command, finds, shells.ways, shells.asksFirst, mine)
     if (route === 'ask') {
       event.preventDefault()
       event.stopPropagation()

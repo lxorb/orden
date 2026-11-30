@@ -179,7 +179,11 @@ describe('the key an agent pastes a picture with', () => {
       for (const letter of 'abcdefghijklmnopqrstuvwxyz') {
         expect(routeKey(press(letter, alt), platform, null, false), letter).toBe('shell')
       }
-      expect(routeKey(press('k', alt), platform, 'app.ask-selection', false, {}, true)).toBe('ask')
+      expect(routeKey(press('k', alt), platform, 'app.ask-selection', false, {}, true, () => true)).toBe('ask')
+      for (const letter of 'abcdefghijklmnopqrstuvwxyz') {
+        expect(routeKey(press(letter, alt), platform, 'pane.focus-down', false, {}, true), letter).toBe('shell')
+        expect(routeKey(press(letter, alt), platform, 'app.ask-selection', false, {}, true), letter).toBe('shell')
+      }
       for (const [letter, toward] of [
         ['h', 'left'],
         ['j', 'down'],
@@ -187,6 +191,9 @@ describe('the key an agent pastes a picture with', () => {
         ['l', 'right'],
       ] as const) {
         expect(routeKey(press(letter, alt), platform, `pane.focus-${toward}`, false)).toBe('shell')
+        expect(routeKey(press(letter, alt), platform, `pane.focus-${toward}`, false, {}, true)).toBe('shell')
+        const chosen = { [`pane.focus-${toward}`]: 'app' } as const
+        expect(routeKey(press(letter, alt), platform, `pane.focus-${toward}`, false, chosen, true)).toBe('app')
       }
       const both = { ctrlKey: true, altKey: true }
       expect(routeKey(press('k', both), platform, 'app.ask-selection', false)).toBe('app')

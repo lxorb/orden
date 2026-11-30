@@ -162,10 +162,9 @@ afterEach(async () => {
 test('a local terminal hands Alt+V to the shell as ESC and the letter, reading nothing', async () => {
   clipboard = { picture: new Uint8Array([1, 2, 3]) }
   const session = await local('img-1')
-  press(session, 'v', 'alt')
-  press(session, 'j', 'alt')
+  for (const letter of 'vhjkl') press(session, letter, 'alt')
   press(session, 'v', 'ctrl')
-  await vi.waitFor(() => expect(typed.join('')).toBe('\x1bv\x1bj\x16'))
+  await vi.waitFor(() => expect(typed.join('')).toBe('\x1bv\x1bh\x1bj\x1bk\x1bl\x16'))
   expect(heard).toEqual([])
   expect(reads.count).toBe(0)
   expect(carried).toEqual([])
