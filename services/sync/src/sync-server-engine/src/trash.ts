@@ -42,7 +42,7 @@ export function freeName(taken: Set<string>, wanted: string): string {
     if (!taken.has(candidate)) return candidate
   }
 }
-type DeletedNote = Note & { space_name: string }
+type DeletedNote = Note & { space_name: string; deleted_by: string | null }
 async function deletedSpaces(env: Env, userId: string): Promise<Space[]> {
   const { results } = await env.DB.prepare(
     `select * from spaces
@@ -53,13 +53,28 @@ async function deletedSpaces(env: Env, userId: string): Promise<Space[]> {
     .all<Space>()
   return results
 }
+function deleterOf(n: string): string {
+  const by = `${n}.updated_by`
+  const token = `substr(${by}, 9)`
+  const held = (table: string, column: string, kind: string) =>
+    `(select user_id from ${table} where ${by} like '${kind}:%'
+        and ${column} between ${token} and ${token} || 'g' limit 1)`
+  return `coalesce((select user_id from devices where id = ${by}),
+                   (select id from guests where ${by} like 'guest:%' and id = substr(${by}, 7)),
+                   ${held('sessions', 'token_hash', 'session')}, ${held('mcp_tokens', 'token_hash', 'program')},
+                   ${held('oauth_grants', 'access_hash', 'program')})`
+}
 async function deletedNotes(env: Env, userId: string): Promise<DeletedNote[]> {
   const { results } = await env.DB.prepare(
-    `select n.*, s.name as space_name from notes n
-       join spaces s on s.id = n.space_id
-      where s.user_id = ?1 and s.deleted = 0 and n.deleted = 1 and n.deleted_at is not null
-        and n.kind != 'file' and not ${keptFrom('n', '?1')}
-      order by n.deleted_at desc limit ?2`,
+    `select x.*, case when x.deleter is null or x.deleter = ?1 then null
+                      else coalesce((select coalesce(name, email) from users where id = x.deleter),
+                                    (select name from guests where id = x.deleter)) end as deleted_by
+       from (select n.*, s.name as space_name, ${deleterOf('n')} as deleter from notes n
+               join spaces s on s.id = n.space_id
+              where s.user_id = ?1 and s.deleted = 0 and n.deleted = 1 and n.deleted_at is not null
+                and n.kind != 'file' and not ${keptFrom('n', '?1')}
+              order by n.deleted_at desc limit ?2) x
+      order by x.deleted_at desc`,
   )
     .bind(userId, AT_ONCE)
     .all<DeletedNote>()
@@ -309,6 +324,7 @@ trash.get('/', async (context) => {
     path: note.path,
     deletedAt: note.deleted_at,
     purgeAt: (note.deleted_at ?? 0) + KEEP_FOR,
+    ...(note.deleted_by ? { deletedBy: note.deleted_by } : {}),
   }))
   const more = counted.length === AT_ONCE || notes.length === AT_ONCE
   if (more) return context.json({ spaces: counted, notes, more })

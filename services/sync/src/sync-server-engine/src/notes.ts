@@ -631,9 +631,9 @@ notes.delete('/notes/:id', async (context) => {
     note.space_id,
     context.env.DB.prepare(
       `update notes set deleted = 1, deleted_at = ?2, seq = ${TAKEN_SEQ}, version = version + 1,
-                        updated_at = ?2
+                        updated_at = ?2, updated_by = ?4
         where id = ?3`,
-    ).bind(note.space_id, at, note.id),
+    ).bind(note.space_id, at, note.id, device),
   )
   await followOnlyNote(context.env, note.space_id, [], [note.path]).catch(() => undefined)
   await sharedTreeMoved(context.env, note.space_id).catch(() => undefined)

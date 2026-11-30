@@ -108,6 +108,7 @@ const remote = {
     path: string
     deletedAt: number
     purgeAt: number
+    deletedBy?: string
   }[],
 }
 const apiCalls: string[] = []
@@ -203,7 +204,7 @@ describe('signed out', () => {
       kind: 'note',
       name: 'Idea.md',
       source: 'device',
-      detail: '/space',
+      detail: 'space',
     })
     const [item] = trash.items
     expect(item ? item.purgeAt - item.deletedAt : null).toBe(14 * DAY)
@@ -325,7 +326,7 @@ describe('signed out', () => {
     const asked = vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
     await trash.purge(only)
     expect(asked).toHaveBeenCalledOnce()
-    expect(asked.mock.calls[0]?.[0].title).toBe('Delete Idea?')
+    expect(asked.mock.calls[0]?.[0].title).toBe('Delete Idea forever?')
     expect(calls).toContain('purge_trash')
     expect(calls).not.toContain('restore_trash')
     expect(notes.has('/space/Idea.md')).toBe(false)
@@ -475,7 +476,20 @@ describe('signed in', () => {
     expect(trash.items.map((item) => [item.id, item.source, item.detail])).toEqual([
       ['note:n1', 'account', 'Work / notes'],
       ['space:s2', 'account', '3 notes'],
-      ['device:d1', 'device', '/space'],
+      ['device:d1', 'device', 'space'],
+    ])
+  })
+  test('names who deleted a note only when the account says somebody else did', async () => {
+    const at = Date.now()
+    const note = { spaceId: 's', spaceName: 'Team', deletedAt: at, purgeAt: at + 14 * DAY }
+    remote.notes = [
+      { ...note, id: 'n1', path: 'Plan.md', deletedBy: 'Lea' },
+      { ...note, id: 'n2', path: 'Mine.md' },
+    ]
+    await trash.load()
+    expect(trash.items.map((item) => [item.id, item.by ?? null])).toEqual([
+      ['note:n1', 'Lea'],
+      ['note:n2', null],
     ])
   })
   test('restoring and purging call the account', async () => {

@@ -230,6 +230,7 @@ export interface TrashListing {
     path: string
     deletedAt: number
     purgeAt: number
+    deletedBy?: string | null
   }[]
 }
 export interface AccountSettings {

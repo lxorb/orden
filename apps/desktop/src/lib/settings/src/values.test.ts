@@ -20,7 +20,7 @@ const PANES = FILES.filter((one) => one.source.includes('orden-setting'))
 const ROWS = PANES.filter((one) => !one.path.startsWith('views/'))
 const styleOf = (source: string) => /<style>([\s\S]*)<\/style>/.exec(source)?.[1] ?? ''
 const NOT_VALUES = [
-  /placeholder="Search (settings|shortcuts|commands)"/,
+  /placeholder="Search (settings|shortcuts|commands|recently deleted)"/,
   /class="title"/,
   /class="[^"]*\borden-title-field\b/,
   /rows="12"/,

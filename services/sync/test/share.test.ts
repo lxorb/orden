@@ -3,7 +3,18 @@ import { type PullResponse, type PushResponse, seedUpdate } from '@orden/sync-co
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import { MOST_IN_A_SPACE, MOST_MEMBERS } from '../src/sync-server-engine/src/spaces/share'
-import { call, invitation, joined, mail, signIn, testEnv, type JoinView, type ShareView, type TestEnv } from './harness'
+import {
+  call,
+  invitation,
+  joined,
+  mail,
+  signIn,
+  testEnv,
+  type JoinView,
+  type ShareView,
+  type TestEnv,
+  type TrashView,
+} from './harness'
 import { framed, live } from './sync2'
 
 const NO_FACE = { id: null, avatar: null }
@@ -1288,6 +1299,20 @@ describe('recently deleted in a shared space', () => {
       token: owner,
     })
     expect(back.status).toBe(200)
+  })
+  test('names who deleted a note when it was somebody else', async () => {
+    writer = await invite(WRITER, 'write')
+    env.db.prepare("update users set name = 'Wren' where email = ?").run(WRITER)
+    const mine = (
+      await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path: 'mine.md', content: '# Mine' } })
+    ).json.note.id
+    await call(env, `/v1/notes/${note}`, { method: 'DELETE', token: writer })
+    await call(env, `/v1/notes/${mine}`, { method: 'DELETE', token: owner })
+    const listed = (await call<TrashView>(env, '/v1/trash', { token: owner })).json.notes
+    expect(Object.fromEntries(listed.map((one) => [one.path, one.deletedBy ?? null]))).toEqual({
+      'plan.md': 'Wren',
+      'mine.md': null,
+    })
   })
   test('keeps the space itself the owner’s to restore', async () => {
     writer = await invite(WRITER, 'write')

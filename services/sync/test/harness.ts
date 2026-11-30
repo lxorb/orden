@@ -207,6 +207,7 @@ export interface TrashView {
     path: string
     deletedAt: number
     purgeAt: number
+    deletedBy?: string
   }[]
 }
 export interface RpcView {

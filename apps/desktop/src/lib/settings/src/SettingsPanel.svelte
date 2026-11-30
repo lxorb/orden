@@ -35,7 +35,6 @@
   import { Icon } from '../../glyphs/src/api'
   import { Addresses, Leaving, NameRow, Security } from '../../accounts-ui/src/api'
   import SyncPane from './SyncPane.svelte'
-  import RecentlyDeleted from './RecentlyDeleted.svelte'
   import { holdScroll } from '../../panes/src/api'
   import type { SettingsSectionId } from '@orden/contracts'
   import { settings } from './window.svelte'
@@ -814,7 +813,9 @@
   {:else if settings.section === 'members'}
     {@render parts('members')}
   {:else if settings.section === 'trash'}
-    <RecentlyDeleted />
+    {#await import('./RecentlyDeleted.svelte') then { default: RecentlyDeleted }}
+      <RecentlyDeleted />
+    {/await}
   {:else if settings.section === 'import'}
     {@render parts('import')}
   {/if}
@@ -1910,7 +1911,7 @@
   .sheet.phone .pane {
     gap: var(--space-4);
   }
-  .sheet.phone .pane h3 {
+  .sheet.phone .pane :global(h3) {
     margin: var(--space-3) 0 calc(-1 * var(--space-2)) 14px;
     font-size: 13px;
     color: var(--muted);
@@ -1920,7 +1921,7 @@
     padding-inline-start: 14px;
     background: var(--bg);
   }
-  .sheet.phone .card {
+  .sheet.phone .pane :global(.card) {
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface);

@@ -4,7 +4,8 @@ import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, insideSpace, rowName, samePath, within, invoke } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
-const KEEP_FOR = 14 * 24 * 60 * 60 * 1000
+const KEPT_DAYS = 14
+const KEEP_FOR = KEPT_DAYS * 24 * 60 * 60 * 1000
 export interface TrashItem {
   id: string
   kind: 'note' | 'folder' | 'space'
@@ -14,6 +15,7 @@ export interface TrashItem {
   purgeAt: number
   source: 'account' | 'device'
   ref: string
+  by?: string
   from?: string
   note?: { spaceId: string; path: string }
   arrived?: boolean
@@ -36,6 +38,7 @@ function kindOf(kind: string): TrashItem['kind'] {
   return kind === 'space' || kind === 'folder' ? kind : 'note'
 }
 class Trash {
+  readonly keptDays = KEPT_DAYS
   items = $state<TrashItem[]>([])
   busy = $state(false)
   error = $state<string | null>(null)
@@ -70,7 +73,7 @@ class Trash {
       ref: entry.id,
       kind: kindOf(entry.kind),
       name: entry.name,
-      detail: folderOf(entry.from),
+      detail: placeOf(entry.from.replace(/\\/g, '/')),
       deletedAt: entry.trashedAt,
       purgeAt: entry.trashedAt + KEEP_FOR,
       source: 'device' as const,
@@ -107,6 +110,7 @@ class Trash {
       deletedAt: note.deletedAt,
       purgeAt: note.purgeAt,
       source: 'account' as const,
+      ...(note.deletedBy ? { by: note.deletedBy } : {}),
       note: { spaceId: note.spaceId, path: note.path },
     }))
     return [...spaces, ...notes]
@@ -116,33 +120,35 @@ class Trash {
     const at = whereFrom(item.from)
     return at === null || canWriteAt(at)
   }
-  async restore(item: TrashItem) {
-    if (!this.restorable(item)) return
-    await this.act(async () => (await import('./restoring')).restored(item))
+  async restore(...items: TrashItem[]) {
+    const able = items.filter((item) => this.restorable(item))
+    if (!able.length) return
+    await this.act(async () => {
+      const { restored } = await import('./restoring')
+      for (const item of able) await restored(item)
+    })
   }
-  async purge(item: TrashItem) {
+  async purge(...items: TrashItem[]) {
+    const one = items.length === 1 ? items[0] : undefined
+    if (!items.length) return
     const sure = await prompt.confirm({
-      title: `Delete ${rowName(item.name, item.kind !== 'note')}?`,
-      confirmLabel: 'Delete now',
+      title: one
+        ? `Delete ${rowName(one.name, one.kind !== 'note')} forever?`
+        : `Delete ${items.length} items forever?`,
+      detail: 'This cannot be undone.',
+      confirmLabel: 'Delete forever',
       danger: true,
     })
     if (!sure) return
     await this.act(async () => {
-      if (item.source === 'device') {
-        await invoke('purge_trash', { id: item.ref })
-        return
-      }
-      const token = account.accountToken
-      if (!token) return
-      if (item.kind === 'space') await whileMore(() => api.purgeSpace(token, item.ref))
-      else await api.purgeNote(token, item.ref)
+      for (const item of items) await gone(item)
     })
   }
   async empty() {
     const sure = await prompt.confirm({
-      title: 'Empty Recently deleted?',
-      detail: 'Everything in it is gone for good.',
-      confirmLabel: 'Empty',
+      title: 'Delete everything forever?',
+      detail: 'Everything in Recently deleted is gone for good. This cannot be undone.',
+      confirmLabel: 'Delete all',
       danger: true,
     })
     if (!sure) return
@@ -173,9 +179,28 @@ class Trash {
   }
 }
 export const trash = new Trash()
+async function gone(item: TrashItem): Promise<void> {
+  if (item.source === 'device') {
+    await invoke('purge_trash', { id: item.ref })
+    return
+  }
+  const token = account.accountToken
+  if (!token) return
+  if (item.kind === 'space') await whileMore(() => api.purgeSpace(token, item.ref))
+  else await api.purgeNote(token, item.ref)
+}
 account.forgetWithSession(() => trash.forgetAccount())
+const placed = (from: string) => from.startsWith('/') || /^[A-Za-z]:[\\/]/.test(from)
+function placeOf(from: string): string {
+  for (const space of workspace.spaces) {
+    const inner = within(space.root, placed(from) ? from : insideSpace(folderOf(space.root), from))
+    if (inner === '') return ''
+    if (inner !== null) return [space.name, folderOf(inner)].filter(Boolean).join(' / ')
+  }
+  return folderOf(from)
+}
 function whereFrom(from: string): string | null {
-  if (from.startsWith('/') || /^[A-Za-z]:[\\/]/.test(from)) return from
+  if (placed(from)) return from
   for (const space of workspace.spaces) {
     const path = insideSpace(folderOf(space.root), from)
     if (samePath(path, space.root) || within(space.root, path) !== null) return path

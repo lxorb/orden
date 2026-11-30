@@ -1,5 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
+  import { Mascot } from '../../mascot/src/api'
   import { dur, slide } from '../../platform/src/api'
   import { roleOf } from '../../sharing/src/api'
   import { type Space, workspace } from '../../workspace/src/api'
@@ -18,14 +19,18 @@
     }
   }
   const theirs = (space: Space) => roleOf(space.root) !== 'owner'
+  const given = (space: Space) => ['write', 'read'].includes(roleOf(space.root) ?? '')
 </script>
 
-{#if archived.length}
-  <div class="card" data-archived-spaces>
-    {#each archived as space (space.id)}
-      <div class="row" transition:slide={{ duration: dur(180), easing: cubicOut }}>
-        <SpaceBadge {space} />
-        <span class="name">{space.name}</span>
+<div class="card" data-archived-spaces>
+  {#each archived as space (space.id)}
+    <div class="orden-setting row" transition:slide={{ duration: dur(180), easing: cubicOut }}>
+      <SpaceBadge {space} />
+      <span class="name">
+        <span class="title">{space.name}</span>
+        {#if given(space)}<small>Shared with you</small>{/if}
+      </span>
+      <span class="acts">
         <button
           class="orden-chip"
           disabled={busy || workspace.openedArchived === space.id}
@@ -37,12 +42,16 @@
         <button class="orden-chip is-danger" disabled={busy} onclick={() => void held(() => deleteSpace(space))}>
           {theirs(space) ? 'Leave' : 'Delete'}
         </button>
-      </div>
-    {/each}
-  </div>
-{:else}
-  <p class="hint">No archived spaces.</p>
-{/if}
+      </span>
+    </div>
+  {:else}
+    <div class="empty">
+      <Mascot mood="bored" size={40} />
+      <p class="said">No archived spaces</p>
+      <p class="hint">Archive a space from its menu to put it away without deleting it.</p>
+    </div>
+  {/each}
+</div>
 
 <style>
   .hint {
@@ -56,23 +65,41 @@
     flex-direction: column;
     width: 100%;
   }
-  .row {
+  .row .name {
     display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 44px;
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    color: var(--text);
-  }
-  .row + .row {
-    border-top: 1px solid var(--line);
-  }
-  .name {
-    flex: 1;
+    flex-direction: column;
+    gap: 2px;
     min-width: 0;
+  }
+  .title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .row small {
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-6) var(--space-4);
+    text-align: center;
+  }
+  .empty .said {
+    margin: var(--space-2) 0 0;
+    font-family: var(--font-ui);
+    font-size: var(--text-row);
+    font-weight: var(--weight-strong);
+    color: var(--text-strong);
   }
 </style>
