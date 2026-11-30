@@ -4,16 +4,21 @@ import { essentials, workspace } from '../../workspace/src/api'
 let hands: Awaited<ReturnType<typeof essentials>> | null = null
 void essentials().then((one) => (hands = one))
 const ATTRIBUTE = 'data-bookmark-drop'
+const tabOf = (tabId: string) => workspace.tabs.find((one) => one.id === tabId)
 function markOf(tabId: string): Bookmark | null {
-  const path = workspace.tabs.find((one) => one.id === tabId)?.path
+  const path = tabOf(tabId)?.path
   return path ? workspace.bookmarks.forEntry({ path, is_dir: false }) : null
+}
+function unsaved(tabId: string) {
+  const tab = tabOf(tabId)
+  return tab && hands?.keepable(tab) ? tab : null
 }
 export function overBookmarks(tabId: string, point: { x: number; y: number } | null): void {
   const under = point ? document.elementFromPoint(point.x, point.y) : null
   const zone = under?.closest<HTMLElement>(`[${ATTRIBUTE}]`)
   const landing = hands?.landing
   if (!landing) return
-  if (!point || !zone || !markOf(tabId)) {
+  if (!point || !zone || !(markOf(tabId) || unsaved(tabId))) {
     landing.clear()
     return
   }
@@ -21,12 +26,14 @@ export function overBookmarks(tabId: string, point: { x: number; y: number } | n
 }
 export function droppedOnBookmarks(tabId: string): boolean {
   if (!hands) return false
-  const { landing, place } = hands
+  const { landing, place, keepUnsaved } = hands
   const at = landing.at
   const after = landing.after
   landing.clear()
   const mark = markOf(tabId)
-  if (at === null || !mark) return false
-  place([mark], after ? at + 1 : at)
+  const tab = mark ? null : unsaved(tabId)
+  if (at === null || (!mark && !tab)) return false
+  if (mark) place([mark], after ? at + 1 : at)
+  else if (tab) void keepUnsaved(tab, after ? at + 1 : at)
   return true
 }

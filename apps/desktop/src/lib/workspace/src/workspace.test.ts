@@ -2140,6 +2140,64 @@ describe('a new tab', () => {
     expect(drafts[0]?.doc.length).toBeGreaterThan(0)
   })
 })
+describe('a tab with no file dropped on the Essentials', () => {
+  const TERM = JSON.stringify({ v: 1, machine: 'm1', session: 's1' })
+  const kinds: [string, () => Promise<InstanceType<typeof Tab>>][] = [
+    ['a note', () => Promise.resolve(blank('# Plan'))],
+    ['an empty note', () => Promise.resolve(blank())],
+    ['a plane', async () => (await workspace.newCanvas(), workspace.active!)],
+    ['a deck of pages', async () => (await workspace.newPages(), workspace.active!)],
+    ['an online terminal', () => Promise.resolve(workspace.openUnsaved('terminal', TERM, 'Server'))],
+    [
+      'a web page',
+      () => {
+        const tab = website()
+        tab.address = 'https://example.com/a'
+        pages.of(tab.id).title = 'Example'
+        return Promise.resolve(tab)
+      },
+    ],
+  ]
+  beforeEach(() => {
+    onePane()
+    inSpace('s', 'Notes')
+    workspace.tree = null
+    sent.length = 0
+    for (const one of workspace.bookmarks.list) workspace.bookmarks.toggle(one)
+    workspace.bookmarks.toggle({ kind: 'note', path: 'a.md', text: '' })
+    workspace.bookmarks.toggle({ kind: 'note', path: 'b.md', text: '' })
+  })
+  afterEach(() => {
+    for (const one of workspace.bookmarks.list) workspace.bookmarks.toggle(one)
+    workspace.activeSpaceId = null
+  })
+  for (const [kind, make] of kinds) {
+    test(`is saved in the space and kept where it was dropped: ${kind}`, async () => {
+      const { keepable, keepUnsaved } = await import('./essentials.svelte')
+      const tab = await make()
+      expect(keepable(tab)).toBe(true)
+      const path = await keepUnsaved(tab, 1)
+      expect(path?.startsWith('/space/')).toBe(true)
+      expect(tab.path).toBe(path)
+      const name = path!.slice('/space/'.length)
+      expect(workspace.bookmarks.list.map((one) => one.path)).toEqual(['a.md', name, 'b.md'])
+    })
+  }
+  test('a private page and an empty new tab are not taken', async () => {
+    const { keepable, keepUnsaved } = await import('./essentials.svelte')
+    workspace.openWebsite(true)
+    const quiet = workspace.active!
+    quiet.address = 'https://example.com/a'
+    workspace.openWebsite()
+    const nowhere = workspace.active!
+    for (const tab of [quiet, nowhere]) {
+      expect(keepable(tab)).toBe(false)
+      expect(await keepUnsaved(tab, 0)).toBeNull()
+      expect(tab.path).toBeNull()
+    }
+    expect(workspace.bookmarks.list.map((one) => one.path)).toEqual(['a.md', 'b.md'])
+  })
+})
 describe('closing a tab with unsaved words', () => {
   beforeEach(() => {
     onePane()

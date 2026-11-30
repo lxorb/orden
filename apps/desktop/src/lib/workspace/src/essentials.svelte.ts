@@ -5,6 +5,7 @@ import { workspace } from './workspace.svelte'
 import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, insideSpace, samePath } from '../../platform/src/api'
 import { filedUnder, MOST_BOOKMARKS, sameBookmark } from '../../space-kept/src/api'
+import { isUnsaved, type Tab } from '../../documents/src/api'
 
 class Landing {
   at = $state<number | null>(null)
@@ -82,6 +83,15 @@ export function place(marks: readonly Bookmark[], at: number) {
   const root = workspace.activeSpace?.root
   if (!marks.length || root === undefined) return
   keepAs(root, placed(workspace.bookmarks.of(root), marks, at))
+}
+export const keepable = (tab: Tab): boolean => isUnsaved(tab.note) && !tab.inPrivate && !tab.nowhere
+export async function keepUnsaved(tab: Tab, at: number): Promise<string | null> {
+  const root = workspace.activeSpace?.root
+  if (root === undefined || !keepable(tab) || workspace.bookmarks.of(root).length >= MOST_BOOKMARKS) return null
+  const path = await workspace.save(tab, root)
+  const mark = path === null ? null : workspace.bookmarks.forEntry({ path, is_dir: false })
+  if (mark) place([mark], at)
+  return path
 }
 function keepAs(root: string, after: Bookmark[]) {
   const before = [...workspace.bookmarks.of(root)]
