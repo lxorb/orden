@@ -53,8 +53,8 @@ describe('what a space offers', () => {
     expect(space).toContain("'Move down'")
   })
   test('but not for a space somebody else shared', () => {
-    const nudge = moduleBody(read('lib/spaces/src/api.ts'), 'function canNudge(space: Space, by: -1 | 1): boolean')
-    expect(nudge).toContain("roleOf(space.root) !== 'owner'")
+    const nudge = /const canNudge = [^\n]*/.exec(read('lib/spaces/src/api.ts'))?.[0] ?? ''
+    expect(nudge).toContain("roleOf(space.root) === 'owner' &&")
   })
   test('through the one menu the switcher opens, however it is asked for', () => {
     const switcher = read('lib/spaces/src/SpaceMenu.svelte')
