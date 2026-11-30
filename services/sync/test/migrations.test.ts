@@ -548,3 +548,29 @@ describe('0110, Essentials of each person', () => {
     database.close()
   })
 })
+describe('0111, no second factor', () => {
+  test('clears every stored secret and recovery code, and leaves the rest of the account', () => {
+    const database = upTo('0110_own_bookmarks.sql')
+    seed(database)
+    database.exec(`
+      insert into users (id, email, created_at, name) values ('t', 't@b.c', 1, 'Two');
+      update users set totp_secret = 'own:sealed', totp_at = 5, totp_step = 9 where id = 't';
+      insert into recovery_codes (user_id, code_hash, used_at) values ('t', '2.abc', null), ('t', '2.def', 3);
+      insert into cached (scope, key, value, until) values
+        ('second-half', 'h', 't', 9e15), ('second-pending', 'p', 't:secret', 9e15), ('leaving', 'l', 't', 9e15);
+      insert into limits (scope, key, count, until) values
+        ('second', 't', 2, 9e15), ('second-from', 'm', 2, 9e15), ('code-tries', 't@b.c', 2, 9e15);
+    `)
+    database.exec(sql('0111_no_second_factor.sql'))
+    expect(
+      database.prepare('select id, email, name, totp_secret, totp_at, totp_step from users order by id').all(),
+    ).toEqual([
+      { id: 't', email: 't@b.c', name: 'Two', totp_secret: null, totp_at: null, totp_step: null },
+      { id: 'u', email: 'a@b.c', name: null, totp_secret: null, totp_at: null, totp_step: null },
+    ])
+    expect(database.prepare(`select name from sqlite_master where name = 'recovery_codes'`).all()).toEqual([])
+    expect(database.prepare('select scope from cached').all()).toEqual([{ scope: 'leaving' }])
+    expect(database.prepare('select scope from limits').all()).toEqual([{ scope: 'code-tries' }])
+    database.close()
+  })
+})

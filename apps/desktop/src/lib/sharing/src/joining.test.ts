@@ -207,7 +207,7 @@ describe('a mailed invitation', () => {
   async function walkedIn() {
     await joining.start()
     world.through = { space }
-    expect(await account.code('123456')).toBe(true)
+    expect(await account.verify('123456')).toBe(true)
     const { settleLocalNotes } = await import('../../sync-mirror/src/settling')
     await settleLocalNotes()
     await joining.walkThrough()
@@ -243,25 +243,6 @@ describe('a mailed invitation', () => {
     await walkedIn()
     expect(account.settling).toBe(false)
     expect(account.syncable).toBe(true)
-  })
-})
-describe('a mailed invitation to an account that asks for a second code', () => {
-  beforeEach(() => {
-    world.about = invite
-    world.through = { second: true, holding: 'half' }
-  })
-  test('signs nobody in, and asks for the code out of the app', async () => {
-    await joining.start()
-    expect(account.signedIn).toBe(false)
-    expect(account.open).toBe(true)
-    expect(account.step).toBe('second')
-    expect(world.shown).toBeNull()
-  })
-  test('and keeps the link, which the account walks through once it is in', async () => {
-    await joining.start()
-    world.through = { space }
-    await joining.walkThrough()
-    expect(world.asked.map((one) => one.key)).toEqual([TOKEN, TOKEN])
   })
 })
 describe('a link anybody may follow', () => {

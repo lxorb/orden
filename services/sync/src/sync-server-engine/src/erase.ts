@@ -108,7 +108,6 @@ export function erased(): readonly (readonly [table: string, sql: string])[] {
     ['app_catalogues', 'delete from app_catalogues where user_id = ?1'],
     ['oauth_codes', 'delete from oauth_codes where user_id = ?1'],
     ['oauth_grants', 'delete from oauth_grants where user_id = ?1'],
-    ['recovery_codes', 'delete from recovery_codes where user_id = ?1'],
     ['login_codes', 'delete from login_codes where email = ?2'],
     ['mailed', 'delete from mailed where email = ?2'],
     ['mailed_days', 'delete from mailed_days where email = ?2'],

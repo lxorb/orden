@@ -47,12 +47,12 @@ describe('the first screen of a phone app (#2286)', () => {
   })
   test('tells the app once the code is taken, and not before', async () => {
     vi.useFakeTimers()
-    const code = account.code.bind(account)
+    const code = account.verify.bind(account)
     let signed = 0
     try {
       account.email = 'ada@example.com'
       account.step = 'code'
-      account.code = () => Promise.resolve(true)
+      account.verify = () => Promise.resolve(true)
       const target = opened({ alone: false, onsignedin: () => (signed += 1) })
       expect(target.querySelectorAll('.digits input')).toHaveLength(1)
       expect(target.querySelectorAll('.digits .box')).toHaveLength(6)
@@ -65,7 +65,7 @@ describe('the first screen of a phone app (#2286)', () => {
       await elapse(2000)
       expect(signed).toBe(1)
     } finally {
-      account.code = code
+      account.verify = code
       vi.useRealTimers()
     }
   })

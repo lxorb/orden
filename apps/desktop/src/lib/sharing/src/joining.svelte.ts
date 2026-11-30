@@ -146,10 +146,6 @@ class Joining {
       account.askForCode(joined.email, joined.resendIn ?? 0)
       return
     }
-    if (joined.second && joined.holding) {
-      account.askForSecond(joined.holding)
-      return
-    }
     if (joined.token) await account.arrive(joined.token, joined)
     else if (joined.guest) account.guest = joined.guest
     if (joined.user) await (await settling()).settleLocalNotes()

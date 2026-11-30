@@ -1,9 +1,6 @@
-import base64
 import functools
 import hashlib
-import hmac
 import os
-import struct
 import subprocess
 import tempfile
 import time
@@ -27,12 +24,6 @@ DESKTOP_AGENT = (
     " Chrome/140.0.0.0 Safari/537.36"
 )
 request = functools.partial(harness.request, refused=True)
-def totp(secret_hex: str, at: float | None = None) -> str:
-    step = int((at if at is not None else time.time()) // 30)
-    digest = hmac.new(bytes.fromhex(secret_hex), struct.pack(">Q", step), hashlib.sha1).digest()
-    offset = digest[19] & 15
-    value = struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF
-    return str(value % 1_000_000).zfill(6)
 class Worker(harness.Worker):
     def __init__(self) -> None:
         super().__init__(DRIVE, variables={"OPENAI_KEY_SECRET": "a secret for the drive"})
@@ -165,18 +156,6 @@ def drive(browser, worker: Worker, out: Path, token: str, user: str, name: str, 
     say(f"[{name}] sync is {passes}; the log says: {log[:3]}")
     page.evaluate("() => window.ordenApp.settings.show('account')")
     page.wait_for_timeout(900)
-    turn = page.query_selector('button[aria-label="Turn on two-factor authentication"]')
-    if turn:
-        turn.click()
-        page.get_by_role("button", name="Turn on", exact=True).click()
-        page.wait_for_selector(".copyable .value", timeout=20000)
-        shown = (page.text_content(".copyable .value") or "").strip()
-        padded = shown + "=" * (-len(shown) % 8)
-        page.fill('input[aria-label="Code from the app"]', totp(base64.b32decode(padded).hex()))
-        page.get_by_role("button", name="Confirm", exact=True).click()
-        page.wait_for_selector("ul.codes li", timeout=20000)
-        page.get_by_role("button", name="Done", exact=True).click()
-        page.wait_for_timeout(1500)
     say(f"[{name}] the account pane says: {pane_rows(page)}")
     shot("account")
     page.evaluate("() => window.ordenApp.settings.show('sync')")
@@ -192,21 +171,6 @@ def drive(browser, worker: Worker, out: Path, token: str, user: str, name: str, 
     say(f"[{name}] a rollback to five minutes ago would change {asked.get('notes')} note(s)")
     context.close()
     return remote
-def second_factor(worker: Worker, token: str) -> None:
-    begun = request("/v1/second", token, {})
-    if "secret" not in begun:
-        say(f"the second factor could not be begun: {begun}")
-        return
-    padded = begun["secret"] + "=" * (-len(begun["secret"]) % 8)
-    secret = base64.b32decode(padded).hex()
-    done = request("/v1/second/confirm", token, {"holding": begun["holding"], "code": totp(secret)})
-    say(f"the second factor is on, with {len(done.get('recovery', []))} recovery codes")
-    state = request("/v1/second", token)
-    say(f"and the pane would say: on={state.get('on')} codesLeft={state.get('codesLeft')}")
-    refused = request("/v1/second", token, {"code": "000000"}, method="DELETE")
-    say(f"a wrong code turning it off: {refused.get('status')} {refused.get('error')!r}")
-    off = request("/v1/second", token, {"code": totp(secret)}, method="DELETE")
-    say(f"the right one: on={off.get('on')}")
 def sessions(worker: Worker, token: str, user: str) -> None:
     other = worker.session(user, "another laptop")
     listed = request("/v1/sessions", token)
@@ -278,8 +242,6 @@ def main() -> int:
     with DRIVE.session() as browser:
         token, user = worker.account()
         say("an account with nothing in it; the app makes its own space")
-        say("--- the second factor ---")
-        second_factor(worker, token)
         worker.session(user, "another laptop")
         remote = ""
         for one in [

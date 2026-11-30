@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { KEPT_FOR, sweepLeaving } from '../src/sync-server-accounts/src/account'
-import { codeAt } from '../src/sync-server-accounts/src/second'
+import { NO_SECOND_FACTOR } from '../src/sync-server/src/api'
 import { type Answer, call, file, joined, mail, signIn, stored, type TestEnv, testEnv } from './harness'
 
 interface LeavingView {
   resendIn?: number
   second?: boolean
+  possible?: boolean
   ticket?: string
   ok?: boolean
   gone?: boolean
@@ -23,13 +24,12 @@ interface LeavingView {
   notes?: { id: string; path: string }[]
   members?: { email: string | null }[]
 }
-const KEPT = { OPENAI_KEY_SECRET: 'a secret for the tests' }
 const ME = 'leaving@example.com'
 const OTHER = 'staying@example.com'
 let env: TestEnv
 let token: string
 beforeEach(async () => {
-  env = testEnv(KEPT)
+  env = testEnv()
   token = await signIn(env, ME)
 })
 afterEach(() => env.close())
@@ -43,10 +43,10 @@ async function askToLeave(as = token): Promise<{ answer: Answer<LeavingView>; co
   if (!answer) throw new Error('step one answered nothing')
   return { answer, code: found ? `${found[1]}${found[2]}` : '', mailed }
 }
-function verify(code: string, second?: string, as = token) {
+function verify(code: string, as = token) {
   return call<LeavingView>(env, '/v1/account/delete/verify', {
     token: as,
-    body: { code, ...(second === undefined ? {} : { second }) },
+    body: { code },
   })
 }
 function confirm(ticket: string | undefined, as = token) {
@@ -58,7 +58,7 @@ function confirm(ticket: string | undefined, as = token) {
 }
 async function ask(as = token): Promise<Answer<LeavingView>> {
   const { code } = await askToLeave(as)
-  const { json } = await verify(code, undefined, as)
+  const { json } = await verify(code, as)
   return await confirm(json.ticket, as)
 }
 const A_DAY = 24 * 60 * 60 * 1000
@@ -82,20 +82,8 @@ function wrong(code: string): string {
 async function me(as = token) {
   return await call<LeavingView>(env, '/v1/me', { token: as })
 }
-async function enrol(): Promise<string> {
-  const begun = await call<LeavingView>(env, '/v1/second', { token, body: {} })
-  const row = env.db
-    .prepare("select value from cached where scope = 'second-pending' order by until desc limit 1")
-    .get() as { value: string }
-  const secret = row.value.split(':')[1] ?? ''
-  await call(env, '/v1/second/confirm', {
-    token,
-    body: { holding: begun.json.holding, code: await codeAt(secret, step()) },
-  })
-  return secret
-}
-function step(): number {
-  return Math.floor(Date.now() / 30_000)
+function hadSecondFactor(email = ME): void {
+  env.db.prepare("update users set totp_secret = 'sealed', totp_at = 1, totp_step = 1 where email = ?").run(email)
 }
 describe('the door', () => {
   test('a session alone deletes nothing', async () => {
@@ -106,7 +94,7 @@ describe('the door', () => {
   test('mails a fresh code to the account’s own address, saying what it is for', async () => {
     const { answer, code, mailed } = await askToLeave()
     expect(answer.status).toBe(200)
-    expect(answer.json.second).toBe(false)
+    expect(answer.json).not.toHaveProperty('second')
     expect(code).toMatch(/^\d{6}$/)
     expect(mailed).toContain(ME)
     expect(mailed).toContain('delete your Orden account')
@@ -194,23 +182,13 @@ describe('the door', () => {
     await askToLeave()
     expect((await verify(theirs.code)).status).toBe(400)
   })
-  test('with a second factor, the mailed code is half of it', async () => {
-    const secret = await enrol()
+  test('an account that once had a second factor needs the mailed code alone', async () => {
+    hadSecondFactor()
     const { answer, code } = await askToLeave()
-    expect(answer.json.second).toBe(true)
-    expect((await verify(code)).status).toBe(400)
-    expect((await verify(code, '000000')).status).toBe(400)
-    const right = await verify(code, await codeAt(secret, step()))
+    expect(answer.json).not.toHaveProperty('second')
+    const right = await verify(code)
     expect(right.status).toBe(200)
     expect((await confirm(right.json.ticket)).status).toBe(200)
-  })
-  test('with a second factor, a stolen session and the mailbox are not enough', async () => {
-    await enrol()
-    const { code } = await askToLeave()
-    for (const second of ['', '123456', 'aaaaa-bbbbb-ccccc-ddddd']) {
-      expect((await verify(code, second)).status).toBe(400)
-    }
-    expect((await me()).status).toBe(200)
   })
   test('is shut to a guest and to a program', async () => {
     const minted = await call<LeavingView>(env, '/v1/mcp/token', {
@@ -228,7 +206,7 @@ describe('the door', () => {
     const guest = (await call<LeavingView>(env, `/v1/join/${link}`, { method: 'POST', body: {} })).json.token
     for (const as of [program, guest ?? '']) {
       expect((await call(env, '/v1/account/delete/code', { token: as, body: {} })).status).toBe(403)
-      expect((await verify('123456', undefined, as)).status).toBe(403)
+      expect((await verify('123456', as)).status).toBe(403)
       expect((await confirm('x', as)).status).toBe(403)
     }
   })
@@ -364,20 +342,13 @@ describe('thirty days to change its mind', () => {
     expect((await me(session.token)).status).toBe(200)
     expect((await signInSaying(ME)).deletionCancelled).toBeUndefined()
   })
-  test('a sign-in that stops at the second factor cancels nothing until the factor is given', async () => {
-    const secret = await enrol()
-    const { code } = await askToLeave()
-    const { json } = await verify(code, await codeAt(secret, step()))
-    expect((await confirm(json.ticket)).status).toBe(200)
-    const half = await signInSaying(ME)
-    expect(half.token).toBeUndefined()
-    expect(held()?.delete_after).not.toBeNull()
-    env.db.exec('update users set totp_step = null')
-    const whole = await call<LeavingView>(env, '/v1/auth/second', {
-      body: { holding: half.holding, code: await codeAt(secret, step()) },
-    })
-    expect(whole.status).toBe(200)
-    expect(whole.json.deletionCancelled).toBe(true)
+  test('an account that once had a second factor signs in by email alone, and that cancels it', async () => {
+    hadSecondFactor()
+    await ask()
+    const session = await signInSaying(ME)
+    expect(session).not.toHaveProperty('second')
+    expect(session.token).toBeTruthy()
+    expect(session.deletionCancelled).toBe(true)
     expect(held()?.delete_after).toBeNull()
   })
   test('a sign-in to another account cancels nothing', async () => {
@@ -1027,5 +998,25 @@ describe('what is left', () => {
     expect((await call(env, page)).status).toBe(200)
     expect((await leave()).status).toBe(200)
     expect((await call(env, page)).status).toBe(404)
+  })
+})
+describe('an older app that still offers two-factor authentication', () => {
+  test('hears it cannot be turned on, and every step of it is refused in words', async () => {
+    const state = await call<LeavingView>(env, '/v1/second', { token })
+    expect(state.status).toBe(200)
+    expect(state.json).toEqual({ on: false, since: null, codesLeft: 0, possible: false })
+    for (const [path, method] of [
+      ['/v1/second', 'POST'],
+      ['/v1/second/confirm', 'POST'],
+      ['/v1/second/recovery', 'POST'],
+      ['/v1/second', 'DELETE'],
+    ] as const) {
+      const refused = await call<LeavingView>(env, path, { method, token, body: {} })
+      expect(refused.status, `${method} ${path}`).toBe(410)
+      expect(refused.json.error).toBe(NO_SECOND_FACTOR)
+    }
+    const half = await call<LeavingView>(env, '/v1/auth/second', { body: { holding: 'held', code: '123456' } })
+    expect(half.status).toBe(410)
+    expect(half.json.error).toBe(NO_SECOND_FACTOR)
   })
 })

@@ -12,7 +12,6 @@ const server = vi.hoisted(() => ({
   meIsAGuest: false,
   handedOver: null as string | null | undefined,
   codes: 0,
-  asksForSecond: false,
   asked: [] as string[],
   cancelled: false,
   spacesHeld: null as Promise<void> | null,
@@ -32,22 +31,11 @@ vi.mock('./client', async (importOriginal) => {
         if (server.refuse) {
           return Promise.reject(new original.ApiError(400, 'that code is not right'))
         }
-        if (server.asksForSecond) return Promise.resolve({ second: true, holding: 'held' })
         return Promise.resolve({
           token: 'session',
           user: { id: 'u1', email: 'me@example.com', name: null },
           ...(server.cancelled ? { deletionCancelled: true } : {}),
         })
-      },
-      verifySecond: (holding: string, _code: string) => {
-        server.asked.push(`verifySecond ${holding}`)
-        return server.refuse
-          ? Promise.reject(new original.ApiError(400, 'that code is not right'))
-          : Promise.resolve({
-              token: 'session',
-              user: { id: 'u1', email: 'me@example.com', name: null },
-              ...(server.cancelled ? { deletionCancelled: true } : {}),
-            })
       },
       me: () => {
         server.meCalls += 1
@@ -115,7 +103,6 @@ beforeEach(async () => {
   server.meIsAGuest = false
   server.handedOver = undefined
   server.codes = 0
-  server.asksForSecond = false
   server.asked.length = 0
   server.cancelled = false
   server.spacesHeld = null
@@ -203,14 +190,6 @@ describe('a code that is accepted', () => {
     await account.signOut()
     expect(account.staying).toBe(false)
   })
-  test('and so does the second half of a sign-in that cancelled one', async () => {
-    server.cancelled = true
-    server.asksForSecond = true
-    expect(await account.verify('123456')).toBe(false)
-    expect(account.staying).toBe(false)
-    expect(await account.second('654321')).toBe(true)
-    expect(account.staying).toBe(true)
-  })
   test('signing out forgets the session and everything about it', async () => {
     await account.verify('123456')
     account.settled()
@@ -282,32 +261,19 @@ describe('the storage warning', () => {
     expect(usage.warning).toBe(false)
   })
 })
-describe('six digits, on whichever half of the sign-in', () => {
-  test('are the emailed code while that is what is being asked for', async () => {
+describe('six digits', () => {
+  test('are the emailed code, and they alone sign in', async () => {
     expect(account.step).toBe('email')
-    expect(await account.code('123456')).toBe(true)
+    expect(await account.verify('123456')).toBe(true)
     expect(server.asked).toEqual(['verifyCode'])
     expect(account.signedIn).toBe(true)
   })
-  test('and the code out of the app once the account has asked for one', async () => {
-    server.asksForSecond = true
-    expect(await account.code('123456')).toBe(false)
-    expect(account.step).toBe('second')
-    expect(account.signedIn).toBe(false)
-    server.asksForSecond = false
-    expect(await account.code('654321')).toBe(true)
-    expect(server.asked).toEqual(['verifyCode', 'verifySecond held'])
-    expect(account.signedIn).toBe(true)
-  })
-  test('and a refused one leaves the second half where it was, to try again', async () => {
-    server.asksForSecond = true
-    await account.code('123456')
-    server.asksForSecond = false
+  test('and a refused one stays on the code, to try again', async () => {
+    account.askForCode('me@example.com', 0)
     server.refuse = true
-    expect(await account.code('000000')).toBe(false)
-    expect(account.step).toBe('second')
+    expect(await account.verify('000000')).toBe(false)
+    expect(account.step).toBe('code')
     expect(account.signedIn).toBe(false)
-    expect(server.asked).toEqual(['verifyCode', 'verifySecond held'])
   })
 })
 async function restore(): Promise<void> {

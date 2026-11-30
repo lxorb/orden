@@ -20,10 +20,8 @@ import {
   type User,
   type Variables,
   within,
-  WRONG_CODE,
 } from '../../sync-server/src/api'
 import { checkCode, sendCode, spendCode } from './auth'
-import { accepted, asksForSecond } from './second'
 
 const TAKEN = 'that address belongs to another account'
 const YOURS = 'that address is already yours'
@@ -101,7 +99,7 @@ addresses.post('/code', async (context) => {
   }
   const sent = await sendCode(env, email, machineOf(context.req), addressMessage)
   if ('error' in sent) return refusedMail(context, sent)
-  return context.json({ resendIn: sent.resendIn, second: await asksForSecond(env, user.id) })
+  return context.json({ resendIn: sent.resendIn })
 })
 addresses.post('/', async (context) => {
   const user = context.get('user')
@@ -109,7 +107,6 @@ addresses.post('/', async (context) => {
   const body = await readBody(context)
   const email = normaliseEmail(body.text('email', LONGEST_ADDRESS) ?? '')
   const code = body.text('code', 16) ?? ''
-  const second = body.text('second', 64) ?? ''
   const as = body.text('as', 16)
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!isEmail(email)) return context.json({ error: NOT_AN_EMAIL }, 400)
@@ -119,9 +116,6 @@ addresses.post('/', async (context) => {
   if (email === user.email) return context.json({ error: YOURS }, 409)
   const checked = await checkCode(env, email, code)
   if ('error' in checked) return context.json({ error: checked.error }, checked.status)
-  if ((await asksForSecond(env, user.id)) && !(await accepted(env, user.id, second, machineOf(context.req)))) {
-    return context.json({ error: WRONG_CODE }, 400)
-  }
   if (!(await spendCode(env, email))) return context.json({ error: TOOK_TOO_LONG }, 400)
   try {
     if (as === 'primary') await moved(env, user, email, false)

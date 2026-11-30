@@ -86,8 +86,8 @@ type Person = typeof LEAVING
 function seed(database: DatabaseSync, who: Person): void {
   const run = (sql: string, ...values: (string | number | null)[]) => database.prepare(sql).run(...values)
   run(
-    `insert into users (id, email, created_at, name, settings, totp_secret, totp_at)
-     values (?, ?, 1, 'Name', '{"vim":true}', 'sealed', 1)`,
+    `insert into users (id, email, created_at, name, settings)
+     values (?, ?, 1, 'Name', '{"vim":true}')`,
     who.id,
     who.email,
   )
@@ -149,10 +149,10 @@ function seed(database: DatabaseSync, who: Person): void {
   )
   run(
     `insert into cached (scope, key, value, until) values
-       ('models', ?1, '[]', 9e15), ('second-half', ?2, ?1, 9e15),
-       ('second-pending', ?3, ?1 || ':secret', 9e15)`,
+       ('models', ?1, '[]', 9e15), ('leaving', ?2, ?1, 9e15),
+       ('pending', ?3, ?1 || ':held', 9e15)`,
     who.id,
-    `half-${who.id}`,
+    `ticket-${who.id}`,
     `pending-${who.id}`,
   )
   run(
@@ -190,7 +190,6 @@ function seed(database: DatabaseSync, who: Person): void {
     `access-${who.id}`,
     `refresh-${who.id}`,
   )
-  run('insert into recovery_codes (user_id, code_hash) values (?, ?)', who.id, `recovery-${who.id}`)
   run(
     `insert into login_codes (email, code_hash, salt, expires_at, attempts, sent_at)
      values (?, 'hash', 'salt', 9e15, 0, 1)`,

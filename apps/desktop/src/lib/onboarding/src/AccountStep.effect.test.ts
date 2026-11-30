@@ -38,7 +38,7 @@ describe('a code taken in', () => {
     setup.begin(false)
     account.email = 'me@example.com'
     account.step = 'code'
-    account.code = answer
+    account.verify = answer
     const target = document.createElement('div')
     document.body.append(target)
     const made = mount(AccountStep, { target, props })
@@ -52,7 +52,7 @@ describe('a code taken in', () => {
   }
   test('moves setup on only while its step is still shown', async () => {
     vi.useFakeTimers()
-    const code = account.code.bind(account)
+    const code = account.verify.bind(account)
     try {
       entering(() => Promise.resolve(true))
       await elapse(0)
@@ -62,25 +62,25 @@ describe('a code taken in', () => {
       await elapse(2000)
       expect(setup.step).toBe(at)
     } finally {
-      account.code = code
+      account.verify = code
       vi.useRealTimers()
     }
   })
   test('on a phone app opens the app, with none of the steps a computer goes on to (#2286)', async () => {
     vi.useFakeTimers()
-    const code = account.code.bind(account)
+    const code = account.verify.bind(account)
     try {
       entering(() => Promise.resolve(true), { phone: true })
       await elapse(2000)
       expect(setup.showing).toBe(false)
       expect(localStorage.getItem('orden:setup')).toBe('"done"')
     } finally {
-      account.code = code
+      account.verify = code
       vi.useRealTimers()
     }
   })
   test('that cannot be checked clears the boxes to type it again', async () => {
-    const code = account.code.bind(account)
+    const code = account.verify.bind(account)
     try {
       const target = entering(() => Promise.reject(new Error('offline')))
       await vi.waitFor(() => {
@@ -88,7 +88,7 @@ describe('a code taken in', () => {
         expect(target.querySelector<HTMLInputElement>('.digits input')?.value).toBe('')
       })
     } finally {
-      account.code = code
+      account.verify = code
     }
   })
 })

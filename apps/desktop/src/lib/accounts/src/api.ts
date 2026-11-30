@@ -12,7 +12,6 @@ export type {
   RemoteSession,
   RemoteSpace,
   Seats,
-  SecondState,
   SharedItem,
   SharedTree,
   SharedTreeNote,

@@ -11,9 +11,8 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
     ...original,
     api: {
       ...original.api,
-      second: (token: string) => later(token, { possible: true, on: false, codesLeft: 0 }),
       sessions: (token: string) =>
-        Promise.resolve({
+        later(token, {
           sessions: [{ id: `s-${token}`, name: `Laptop of ${token}`, createdAt: 0, lastUsedAt: null, current: true }],
         }),
     },

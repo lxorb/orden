@@ -475,8 +475,6 @@ describe('a guest session', () => {
     },
     { what: 'the versions of a note', go: (token) => call(env, '/v1/notes/x/versions', { token }) },
     { what: 'one of them', go: (token) => call(env, '/v1/notes/x/versions/1', { token }) },
-    { what: 'the second factor', go: (token) => call(env, '/v1/second', { token }) },
-    { what: 'turning it off', go: (token) => call(env, '/v1/second', { method: 'DELETE', token }) },
     { what: 'the sessions', go: (token) => call(env, '/v1/sessions', { token }) },
     {
       what: 'ending every other one',

@@ -19,12 +19,10 @@ import {
   TRY_IN_AN_HOUR,
   type User,
   type Variables,
-  WRONG_CODE,
 } from '../../sync-server/src/api'
 import { eraseAccount } from '../../sync-server-engine/src/api'
 import { addresses } from './addresses'
 import { checkCode, endEverySession, sendCode, spendCode } from './auth'
-import { accepted, asksForSecond } from './second'
 
 const TICKETS = 'leaving'
 const TICKET_FOR = 5 * 60 * 1000
@@ -87,7 +85,6 @@ account.post('/delete/code', async (context) => {
   if ('error' in sent) return refusedMail(context, sent)
   return context.json({
     resendIn: sent.resendIn,
-    second: await asksForSecond(context.env, user.id),
     keptDays: KEPT_FOR / A_DAY,
   })
 })
@@ -95,19 +92,12 @@ account.post('/delete/verify', async (context) => {
   const user = context.get('user')
   const body = await readBody(context)
   const code = body.text('code', 16)
-  const second = body.text('second', 64)
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!(await mayLeave(context.env, user.id))) {
     return context.json({ error: TRY_IN_AN_HOUR }, 429)
   }
   const checked = await checkCode(context.env, user.email, code ?? '')
   if ('error' in checked) return context.json({ error: checked.error }, checked.status)
-  if (
-    (await asksForSecond(context.env, user.id)) &&
-    !(await accepted(context.env, user.id, second ?? '', machineOf(context.req)))
-  ) {
-    return context.json({ error: WRONG_CODE }, 400)
-  }
   if (!(await spendCode(context.env, user.email))) {
     return context.json({ error: TOOK_TOO_LONG }, 400)
   }

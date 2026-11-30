@@ -31,15 +31,8 @@ async function signIn(email) {
     if (sent.status !== 200) throw new Error(`sign-in: ${sent.json.error ?? sent.status}`)
     const code = (await prompt.question(`code mailed to ${email}: `)).replace(/\s/g, '')
     const verified = await ask('/v1/auth/verify', null, { email, code })
-    if (verified.status !== 200) throw new Error(`sign-in: ${verified.json.error}`)
-    if (verified.json.token) return verified.json.token
-    const second = (await prompt.question('authenticator code: ')).replace(/\s/g, '')
-    const done = await ask('/v1/auth/second', null, {
-      holding: verified.json.holding,
-      code: second,
-    })
-    if (done.status !== 200 || !done.json.token) throw new Error(`sign-in: ${done.json.error}`)
-    return done.json.token
+    if (verified.status !== 200 || !verified.json.token) throw new Error(`sign-in: ${verified.json.error}`)
+    return verified.json.token
   } finally {
     prompt.close()
   }

@@ -29,12 +29,7 @@ describe('what a program may reach', () => {
     expect(programMayReach('DELETE', '/v1/notes/abc', false)).toBe(false)
     expect(programMayReach('PUT', '/v1/spaces/abc/blog', false)).toBe(false)
   })
-  test('and nothing about the second factor or the sessions', () => {
-    for (const path of ['/v1/second', '/v1/second/confirm', '/v1/second/recovery']) {
-      expect(programMayReach('GET', path, false)).toBe(false)
-      expect(programMayReach('POST', path, false)).toBe(false)
-      expect(programMayReach('DELETE', path, false)).toBe(false)
-    }
+  test('and nothing about the sessions', () => {
     expect(programMayReach('GET', '/v1/sessions', false)).toBe(false)
     expect(programMayReach('DELETE', '/v1/sessions', false)).toBe(false)
     expect(programMayReach('DELETE', '/v1/sessions/abc', false)).toBe(false)

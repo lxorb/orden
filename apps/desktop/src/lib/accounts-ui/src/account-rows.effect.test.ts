@@ -13,7 +13,6 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
     },
     api: {
       ...original.api,
-      second: () => Promise.resolve({ possible: true, on: false, codesLeft: 0 }),
       sessions: () =>
         Promise.resolve({
           sessions: [

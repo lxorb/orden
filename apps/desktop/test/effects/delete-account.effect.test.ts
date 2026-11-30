@@ -85,7 +85,7 @@ afterEach(() => {
 })
 test('pressing it mails a code; a wrong one is said, and nothing is deleted', async () => {
   serve({
-    'POST /v1/account/delete/code': () => [200, { resendIn: 30, second: false }],
+    'POST /v1/account/delete/code': () => [200, { resendIn: 30 }],
     'POST /v1/account/delete/verify': () => [400, { error: 'that code is not right' }],
   })
   open()
@@ -102,13 +102,11 @@ test('pressing it mails a code; a wrong one is said, and nothing is deleted', as
   expect(host.textContent).not.toContain('Delete in 30 days')
   expect(account.user?.id).toBe('me')
 })
-test('the codes, the second one, the last question, and then signed out and quiet', async () => {
+test('the code, the last question, and then signed out and quiet', async () => {
   serve({
-    'POST /v1/account/delete/code': () => [200, { resendIn: 30, second: true, keptDays: 30 }],
+    'POST /v1/account/delete/code': () => [200, { resendIn: 30, keptDays: 30 }],
     'POST /v1/account/delete/verify': (body) =>
-      body?.code === '123456' && body.second === '654321'
-        ? [200, { ticket: 'earned' }]
-        : [400, { error: 'that code is not right' }],
+      body?.code === '123456' ? [200, { ticket: 'earned' }] : [400, { error: 'that code is not right' }],
     'DELETE /v1/account': (body) =>
       body?.ticket === 'earned' ? [200, { ok: true, deleteAfter: DAY }] : [400, { error: 'start again' }],
     ...SIGNED_OUT,
@@ -116,12 +114,11 @@ test('the codes, the second one, the last question, and then signed out and quie
   open()
   await settle()
   type('Code', '123456')
-  type('App code to delete', '654321')
   submit()
   await settle()
   expect(asked[1]).toEqual({
     route: 'POST /v1/account/delete/verify',
-    body: { code: '123456', second: '654321' },
+    body: { code: '123456' },
     token: 'Bearer session',
   })
   expect(asked.map((one) => one.route)).not.toContain('DELETE /v1/account')
@@ -151,7 +148,7 @@ test('the last question names the spaces other people lose, and only those', asy
     ({ id: name, name, role, shared }) as unknown as RemoteSpace
   account.spaces = [space('Plans', 'owner', true), space('Diary', 'owner', false), space('Theirs', 'write', true)]
   serve({
-    'POST /v1/account/delete/code': () => [200, { resendIn: 30, second: false, keptDays: 30 }],
+    'POST /v1/account/delete/code': () => [200, { resendIn: 30, keptDays: 30 }],
     'POST /v1/account/delete/verify': () => [200, { ticket: 'earned' }],
   })
   open()
@@ -177,7 +174,7 @@ async function deleteNow() {
   await settle()
 }
 const SESSION_GONE: Record<string, Answer> = {
-  'POST /v1/account/delete/code': () => [200, { resendIn: 30, second: false, keptDays: 30 }],
+  'POST /v1/account/delete/code': () => [200, { resendIn: 30, keptDays: 30 }],
   'POST /v1/account/delete/verify': () => [200, { ticket: 'earned' }],
   'DELETE /v1/account': () => [401, { error: 'sign in first' }],
   'GET /v1/me': () => [401, { error: 'sign in first' }],
@@ -218,7 +215,7 @@ test('a server that cannot say whether it went is not taken for a deleted accoun
   expect(ended).toBe(1)
 })
 test('Cancel ends it with nothing deleted', async () => {
-  serve({ 'POST /v1/account/delete/code': () => [200, { resendIn: 30, second: false }] })
+  serve({ 'POST /v1/account/delete/code': () => [200, { resendIn: 30 }] })
   open()
   await settle()
   press('Cancel')
@@ -266,7 +263,7 @@ test('a server that still deletes at once is not said to wait thirty days', asyn
   const space = (name: string) => ({ id: name, name, role: 'owner', shared: true }) as unknown as RemoteSpace
   account.spaces = [space('Plans')]
   serve({
-    'POST /v1/account/delete/code': () => [200, { resendIn: 30, second: false }],
+    'POST /v1/account/delete/code': () => [200, { resendIn: 30 }],
     'POST /v1/account/delete/verify': () => [200, { ticket: 'earned' }],
     'DELETE /v1/account': () => [200, { ok: true }],
     ...SIGNED_OUT,

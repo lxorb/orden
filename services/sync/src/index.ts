@@ -73,11 +73,10 @@ import {
   addressUndo,
   accountById,
   auth,
-  forgetHalfDone,
+  forgetExpired,
   left,
   presentUser,
   requireWhoever,
-  resealBorrowed,
   second,
   sessions,
   sweepLeaving,
@@ -376,8 +375,7 @@ function scheduled(event: ScheduledEvent, given: Env, context: ExecutionContext)
   context.waitUntil(sweepReports(env, at))
   context.waitUntil(sweepAudit(env, at))
   context.waitUntil(sweepCrashes(env, at))
-  context.waitUntil(forgetHalfDone(env, at))
-  context.waitUntil(resealBorrowed(env))
+  context.waitUntil(forgetExpired(env, at))
   context.waitUntil(sweepLeftovers(env))
   context.waitUntil(sweepLeaving(env, at))
   context.waitUntil(finishErasing(env))

@@ -13,7 +13,6 @@ export {
   newId,
   normaliseEmail,
   now,
-  randomBytes,
   randomCode,
   randomToken,
   sha256,
@@ -65,8 +64,6 @@ export {
   mayTellTheOwner,
   mayTranscribe,
   mayTryCode,
-  mayTrySecond,
-  mayTrySecondFrom,
   mayWritePassItems,
   within,
 } from './limits'
@@ -103,6 +100,7 @@ export { push as sendPush, type Target as PushTarget } from './push/send'
 export { push } from './push/targets'
 export { describeDestination, fallbackName, privateHost, redirectAllowed, sameRedirect } from './redirects'
 export {
+  NO_SECOND_FACTOR,
   NO_SUCH_NOTE,
   NO_SUCH_SPACE,
   NOT_A_HASH,
@@ -121,7 +119,6 @@ export {
   TRY_IN_AN_HOUR,
   WRONG_CODE,
 } from './refused'
-export { rounds } from './rounds'
 export { SAID, said, tokenIn } from './said'
 export { settings, shownWords } from './settings'
 export { ASK_SIGNINS_EVERY, SIGNED_OUT, stillSignedIn } from './signins'

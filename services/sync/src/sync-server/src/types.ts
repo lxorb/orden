@@ -43,7 +43,6 @@ export interface Env {
   POSTHOG_KEY?: string
   AI?: { run(model: string, input: unknown): Promise<unknown> }
   OPENAI_KEY_SECRET?: string
-  SECOND_FACTOR_SECRET?: string
   VAPID_PUBLIC_KEY?: string
   VAPID_PRIVATE_KEY?: string
   VAPID_SUBJECT?: string

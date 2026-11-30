@@ -14,10 +14,8 @@
     ),
   )
   let stage = $state<'codes' | 'sure'>('codes')
-  let second = $state(false)
   let keptDays = $state(0)
   let code = $state('')
-  let fromApp = $state('')
   let busy = $state(false)
   let wrong = $state<string | null>(null)
   let resendIn = $state(0)
@@ -29,11 +27,10 @@
     busy = true
     wrong = null
     try {
-      const sent = await request<{ resendIn: number; second: boolean; keptDays?: unknown }>('/v1/account/delete/code', {
+      const sent = await request<{ resendIn: number; keptDays?: unknown }>('/v1/account/delete/code', {
         token,
         body: {},
       })
-      second = sent.second
       keptDays = typeof sent.keptDays === 'number' && sent.keptDays > 0 ? sent.keptDays : 0
       countDown(sent.resendIn)
       field?.focus()
@@ -51,7 +48,7 @@
     try {
       const proved = await request<{ ticket: string }>('/v1/account/delete/verify', {
         token,
-        body: { code, ...(second ? { second: fromApp } : {}) },
+        body: { code },
       })
       ticket = proved.ticket
       stage = 'sure'
@@ -143,20 +140,6 @@
           spellcheck="false"
         />
       </label>
-      {#if second}
-        <label class="orden-setting setting" transition:fade={{ duration: dur(130) }}>
-          <span class="name">App code to delete</span>
-          <input
-            class="orden-field is-value code"
-            bind:value={fromApp}
-            placeholder="000000"
-            aria-label="App code to delete"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            spellcheck="false"
-          />
-        </label>
-      {/if}
       <div class="orden-setting setting">
         <button type="button" class="orden-chip resend" disabled={busy || resendIn > 0} onclick={() => void mail()}>
           {resendIn > 0 ? `Resend in ${resendIn}s` : 'Send a new code'}

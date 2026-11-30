@@ -40,7 +40,6 @@ ACCOUNT: dict[str, Any] = {
     "/v1/me": {"user": USER},
     "/v1/spaces": {"spaces": [], "deleted": []},
     "/v1/usage": {"used": 3_400_000, "limit": 1_000_000_000},
-    "/v1/second": {"on": False, "since": None, "codesLeft": 0, "possible": True},
     "/v1/sessions": {
         "sessions": [
             {"id": "a", "name": "Chrome on Windows", "createdAt": NOW - 86_400_000, "lastUsedAt": NOW, "current": True},

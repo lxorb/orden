@@ -13,8 +13,6 @@
   let address = $state('')
   let sent = $state(false)
   let code = $state('')
-  let asksApp = $state(false)
-  let fromApp = $state('')
   let busy = $state(false)
   let wrong = $state<string | null>(null)
   const LEFT = new Error('another account')
@@ -37,8 +35,6 @@
       address = ''
       sent = false
       code = ''
-      asksApp = false
-      fromApp = ''
       busy = false
       wrong = null
     })
@@ -49,7 +45,6 @@
     address = ''
     sent = false
     code = ''
-    fromApp = ''
     wrong = null
   }
   async function run(work: () => Promise<void>, fallback: string) {
@@ -67,15 +62,14 @@
   }
   const mail = () =>
     run(async () => {
-      const answer = await asked<{ second: boolean }>('/code', { body: { email: address } })
-      asksApp = answer.second
+      await asked('/code', { body: { email: address } })
       sent = true
     }, 'could not send the code')
   const confirm = () =>
     run(async () => {
       took(
         await asked<Held>('', {
-          body: { email: address, code, as: adding, ...(asksApp ? { second: fromApp } : {}) },
+          body: { email: address, code, as: adding },
         }),
       )
       adding = null
@@ -135,19 +129,6 @@
         spellcheck="false"
       /></label
     >
-    {#if asksApp}
-      <label
-        >App code<input
-          class="orden-field"
-          bind:value={fromApp}
-          placeholder="000000"
-          aria-label="App code"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          spellcheck="false"
-        /></label
-      >
-    {/if}
   {/if}
   {#if adding === 'primary'}
     <p class="note">You will sign in with the new address. The old one gets a link to undo it for 7 days.</p>

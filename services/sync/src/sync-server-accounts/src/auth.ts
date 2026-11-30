@@ -16,6 +16,7 @@ import {
   mailNotSent,
   mayTryCode,
   newId,
+  NO_SECOND_FACTOR,
   NOT_AN_EMAIL,
   normaliseEmail,
   now,
@@ -27,7 +28,6 @@ import {
   type Session,
   sha256,
   tokenIn,
-  TOOK_TOO_LONG,
   TRY_IN_AN_HOUR,
   type User,
   type Variables,
@@ -42,7 +42,6 @@ import {
   roomsSignedOut,
   startingVersion,
 } from '../../sync-server-engine/src/api'
-import { accepted, asksForSecond, halfWay, spendHalf, whoseHalf } from './second'
 
 const CODE_TTL = 10 * 60 * 1000
 const RESEND_GAP = 30 * 1000
@@ -115,15 +114,10 @@ async function claimWhatWasGuested(env: Env, user: User, held: string | null): P
   const guest = held ? await guestForToken(env, held) : null
   if (guest) await claimGuest(env, guest.id, user)
 }
-export async function signingIn(
-  env: Env,
-  address: string,
-  held: string | null = null,
-): Promise<{ second: true; holding: string } | { user: User }> {
+export async function signingIn(env: Env, address: string, held: string | null = null): Promise<User> {
   const user = await accountFor(env, address)
   await claimWhatWasGuested(env, user, held)
-  if (await asksForSecond(env, user.id)) return { second: true, holding: await halfWay(env, user) }
-  return { user }
+  return user
 }
 export async function sessionFor(env: Env, user: User, device = ''): Promise<Session> {
   const [token, profile] = await Promise.all([openSession(env, user.id, device), ownProfile(env, user.id)])
@@ -246,28 +240,19 @@ auth.post('/verify', async (context) => {
   const checked = await checkCode(context.env, address, code ?? '')
   if ('error' in checked) return context.json({ error: checked.error }, checked.status)
   if (!(await spendCode(context.env, address))) return context.json({ error: WRONG_CODE }, 400)
-  const signing = await signingIn(context.env, address, held ?? null)
-  if ('second' in signing) return context.json(signing)
-  return context.json(await sessionFor(context.env, signing.user, deviceOf(context)))
+  const user = await signingIn(context.env, address, held ?? null)
+  return context.json(await sessionFor(context.env, user, deviceOf(context)))
 })
 function deviceOf(context: { req: { header(name: string): string | undefined } }): string {
   return deviceIn(said((name) => context.req.header(name), 'device'))
 }
-auth.post('/second', async (context) => {
-  const body = await readBody(context)
-  const holding = body.text('holding', TOKEN_LIMIT)
-  const code = body.text('code', 64)
-  if (body.problem) return context.json({ error: body.problem }, 400)
-  const whose = holding ? await whoseHalf(context.env, holding) : null
-  if (!whose) return context.json({ error: TOOK_TOO_LONG }, 400)
-  if (!(await accepted(context.env, whose, code ?? '', machineOf(context.req)))) {
-    return context.json({ error: WRONG_CODE }, 400)
-  }
-  const user = await accountById(context.env, whose)
-  if (!user) return context.json({ error: WRONG_CODE }, 400)
-  await spendHalf(context.env, holding ?? '')
-  return context.json(await sessionFor(context.env, user, deviceOf(context)))
-})
+auth.post('/second', (context) => context.json({ error: NO_SECOND_FACTOR }, 410))
+export const second = new Hono<{ Bindings: Env; Variables: Variables }>()
+second.get('/', (context) => context.json({ on: false, since: null, codesLeft: 0, possible: false }))
+second.all('*', (context) => context.json({ error: NO_SECOND_FACTOR }, 410))
+export function forgetExpired(env: Env, at: number): Promise<unknown> {
+  return env.DB.prepare('delete from cached where until < ?').bind(at).run()
+}
 export function presentUser(user: User) {
   return { id: user.id, email: user.email, name: user.name }
 }

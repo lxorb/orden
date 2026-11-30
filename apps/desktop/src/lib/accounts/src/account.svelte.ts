@@ -25,7 +25,7 @@ const idsIn = (saved: unknown): readonly string[] =>
   Array.isArray(saved) ? saved.filter((one): one is string => typeof one === 'string') : []
 const locks = (): LockManager | null =>
   typeof navigator !== 'undefined' && 'locks' in navigator ? navigator.locks : null
-export type Step = 'email' | 'code' | 'second'
+export type Step = 'email' | 'code'
 export type Leaving = 'asked' | 'told' | 'kept'
 const TRIES = [400, 1200, 2500]
 const ASK_BEFORE_LEAVING = 3000
@@ -63,7 +63,6 @@ class Session {
   error = $state<string | null>(null)
   busy = $state(false)
   resendIn = $state(0)
-  private holding: string | null = null
   settling = $state(false)
   restoring = $state(false)
   private lookedFor: () => void = () => undefined
@@ -190,9 +189,6 @@ class Session {
       this.busy = false
     }
   }
-  async code(digits: string): Promise<boolean> {
-    return this.step === 'second' ? this.second(digits) : this.verify(digits)
-  }
   async verify(code: string): Promise<boolean> {
     this.busy = true
     this.error = null
@@ -205,10 +201,6 @@ class Session {
       return false
     } finally {
       this.busy = false
-    }
-    if (session.second && session.holding) {
-      this.askForSecond(session.holding)
-      return false
     }
     const { token, user } = session
     if (!token || !user) {
@@ -224,12 +216,6 @@ class Session {
     this.step = 'code'
     this.open = true
     this.startResendTimer(resendIn)
-  }
-  askForSecond(holding: string) {
-    this.holding = holding
-    this.error = null
-    this.step = 'second'
-    this.open = true
   }
   private async leaveFor(token: string, next: { user?: Account | null; guest?: Guest | null }) {
     const unanswered = !this.signedAs && this.token !== token ? this.token : null
@@ -269,23 +255,6 @@ class Session {
     arriving.begin()
     void import('../../kept-for-good/src/api').then((one) => one.keptForGood.ask())
     await this.loadSpaces().catch(() => undefined)
-  }
-  async second(code: string): Promise<boolean> {
-    if (!this.holding) return false
-    this.busy = true
-    this.error = null
-    let session
-    try {
-      session = await api.verifySecond(this.holding, code)
-    } catch (error) {
-      this.error = error instanceof ApiError ? error.message : 'could not reach the server'
-      return false
-    } finally {
-      this.busy = false
-    }
-    this.holding = null
-    await this.settleIn(session.token, session.user, session.deletionCancelled)
-    return true
   }
   async arrive(token: string, who: { user?: Account; guest?: Guest }, heard = false) {
     if (who.user) who = { ...who, user: await this.whole(token, who.user) }
@@ -397,7 +366,6 @@ class Session {
     this.token = null
     this.user = null
     this.guest = null
-    this.holding = null
     this.settling = false
     this.staying = false
     this.spaces = []

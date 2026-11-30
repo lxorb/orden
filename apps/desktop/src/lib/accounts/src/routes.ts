@@ -133,8 +133,6 @@ export interface Joined {
   item?: SharedItem
   waiting?: boolean
   declined?: boolean
-  second?: boolean
-  holding?: string
   code?: boolean
   email?: string
   resendIn?: number
@@ -197,12 +195,6 @@ export interface RemoteNote {
   deleted: boolean
   size: number
   hash: string
-}
-export interface SecondState {
-  on: boolean
-  since: number | null
-  codesLeft: number
-  possible: boolean
 }
 export interface RemoteSession {
   id: string
@@ -293,40 +285,11 @@ async function listen(
 export const routes = {
   requestCode: (email: string) => request<{ ok: true; resendIn: number }>('/v1/auth/code', { body: { email } }),
   verifyCode: (email: string, code: string, guest?: string) =>
-    request<{ token?: string; user?: Account; second?: boolean; holding?: string; deletionCancelled?: boolean }>(
-      '/v1/auth/verify',
-      {
-        body: { email, code, ...(guest ? { guest } : {}) },
-        device: true,
-      },
-    ),
-  verifySecond: (holding: string, code: string) =>
-    request<{ token: string; user: Account; deletionCancelled?: boolean }>('/v1/auth/second', {
-      body: { holding, code },
+    request<{ token?: string; user?: Account; deletionCancelled?: boolean }>('/v1/auth/verify', {
+      body: { email, code, ...(guest ? { guest } : {}) },
       device: true,
     }),
   signOut: (token: string) => request<{ ok: true }>('/v1/auth/signout', { method: 'POST', token }),
-  second: (token: string) => request<SecondState>('/v1/second', { token }),
-  beginSecond: (token: string) =>
-    request<{ holding: string; secret: string; uri: string }>('/v1/second', {
-      method: 'POST',
-      token,
-      body: {},
-    }),
-  confirmSecond: (token: string, holding: string, code: string) =>
-    request<{ on: true; recovery: string[] }>('/v1/second/confirm', {
-      method: 'POST',
-      token,
-      body: { holding, code },
-    }),
-  endSecond: (token: string, code: string) =>
-    request<{ on: false }>('/v1/second', { method: 'DELETE', token, body: { code } }),
-  freshRecovery: (token: string, code: string) =>
-    request<{ recovery: string[] }>('/v1/second/recovery', {
-      method: 'POST',
-      token,
-      body: { code },
-    }),
   sessions: (token: string) => request<{ sessions: RemoteSession[] }>('/v1/sessions', { token }),
   endSession: (token: string, id: string) =>
     request<{ ok: boolean }>(`/v1/sessions/${id}`, { method: 'DELETE', token }),

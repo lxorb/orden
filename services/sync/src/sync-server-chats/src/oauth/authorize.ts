@@ -1,6 +1,5 @@
 import { type Context, Hono } from 'hono'
 import {
-  WRONG_CODE,
   normaliseEmail,
   now,
   randomToken,
@@ -9,17 +8,9 @@ import {
   sameRedirect,
   type Env,
 } from '../../../sync-server/src/api'
-import {
-  accepted,
-  asksForSecond,
-  halfWay,
-  sendCode,
-  spendHalf,
-  verifyCode,
-  whoseHalf,
-} from '../../../sync-server-accounts/src/api'
+import { sendCode, verifyCode } from '../../../sync-server-accounts/src/api'
 import { type Client, clientFor, clientWasUsed } from './clients'
-import { codeStep, emailStep, page, refusal, secondStep } from './consent'
+import { codeStep, emailStep, page, refusal } from './consent'
 import {
   type Ask,
   askFrom,
@@ -132,26 +123,10 @@ authorize.post('/authorize', async (context) => {
     if ('error' in verified) {
       return page(context.env, codeStep(client, ask, { email, error: verified.error }))
     }
-    if (await asksForSecond(context.env, verified.user.id)) {
-      const holding = await halfWay(context.env, verified.user)
-      return page(context.env, secondStep(ask, { holding, write: form.write === '1' }))
-    }
     return await grant(context, client, ask, verified.user.id, form.write === '1')
-  }
-  if (form.action === 'second') {
-    const holding = form.holding ?? ''
-    const whose = holding && holding.length <= HOLDING_LIMIT ? await whoseHalf(context.env, holding) : null
-    if (!whose) return page(context.env, refusal('That took too long. Start again from the app.'), 400)
-    const write = form.write === '1'
-    if (!(await accepted(context.env, whose, form.code ?? '', machineOf(context.req)))) {
-      return page(context.env, secondStep(ask, { holding, write, error: WRONG_CODE }))
-    }
-    await spendHalf(context.env, holding)
-    return await grant(context, client, ask, whose, write)
   }
   return page(context.env, refusal('That is not something this page does.'), 400)
 })
-const HOLDING_LIMIT = 128
 async function grant(
   context: Context<{ Bindings: Env }>,
   client: Client,

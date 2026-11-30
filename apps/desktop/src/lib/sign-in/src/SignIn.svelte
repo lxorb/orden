@@ -27,7 +27,7 @@
   let field = $state<HTMLInputElement>()
   let submitted = $state('')
   let signed = $state(false)
-  const asking = $derived(account.step === 'code' || account.step === 'second')
+  const asking = $derived(account.step === 'code')
   const typed = $derived(/.+@.+\..+/.test(account.email.trim()))
   $effect(() => {
     if (!asking) setTimeout(() => field?.focus({ preventScroll: true }), 300)
@@ -49,7 +49,7 @@
     if (entered.length !== LENGTH || entered === submitted) return
     submitted = entered
     void account
-      .code(entered)
+      .verify(entered)
       .then((accepted) => {
         account.open = false
         if (!accepted) {
@@ -97,24 +97,16 @@
     </svg>
   {:else if asking}
     <div class="stack">
-      <p class="muted">
-        {#if account.step === 'second'}
-          Now the code from your authenticator app
-        {:else}
-          Code sent to <strong>{account.email}</strong>
-        {/if}
-      </p>
+      <p class="muted">Code sent to <strong>{account.email}</strong></p>
       <CodeBoxes bind:this={boxes} bind:value={entered} />
-      {#if account.step === 'code'}
-        <button
-          class="link"
-          type="button"
-          disabled={account.resendIn > 0 || account.busy}
-          onclick={() => account.requestCode()}
-        >
-          {account.resendIn > 0 ? `Resend in ${account.resendIn}s` : 'Send a new code'}
-        </button>
-      {/if}
+      <button
+        class="link"
+        type="button"
+        disabled={account.resendIn > 0 || account.busy}
+        onclick={() => account.requestCode()}
+      >
+        {account.resendIn > 0 ? `Resend in ${account.resendIn}s` : 'Send a new code'}
+      </button>
     </div>
   {:else}
     <form

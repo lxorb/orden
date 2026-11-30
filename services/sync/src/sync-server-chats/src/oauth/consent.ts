@@ -104,15 +104,3 @@ ${write}
 </form>
 <p class="where">Afterwards you go back to ${escape(describeDestination(ask.redirect_uri))}.</p>`
 }
-export function secondStep(ask: Ask, given: { holding: string; write: boolean; error?: string }): string {
-  return `<h1>Enter the code from your app</h1>
-<p>Or one of your recovery codes.</p>
-<form method="post" action="/oauth/authorize">
-${hidden(ask, { holding: given.holding, ...(given.write ? { write: '1' } : {}) })}
-<div class="field"><label for="code">Code</label>
-<input type="text" class="code" id="code" name="code" autocomplete="one-time-code" maxlength="32" required autofocus spellcheck="false"></div>
-${given.error ? sentence(given.error) : ''}
-<div class="actions"><button name="action" value="second">Allow</button><button class="quiet" name="action" value="deny" formnovalidate>Cancel</button></div>
-</form>
-<p class="where">Afterwards you go back to ${escape(describeDestination(ask.redirect_uri))}.</p>`
-}

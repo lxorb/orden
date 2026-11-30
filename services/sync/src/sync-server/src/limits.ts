@@ -77,15 +77,6 @@ const UTTERANCES_AN_HOUR = 600
 export function mayTranscribe(env: Env, userId: string): Promise<boolean> {
   return within(env, 'said', userId, UTTERANCES_AN_HOUR, AN_HOUR)
 }
-const SECOND_TRIES_AN_HOUR = 20
-export function mayTrySecond(env: Env, userId: string): Promise<boolean> {
-  return within(env, 'second', userId, SECOND_TRIES_AN_HOUR, AN_HOUR)
-}
-const SECOND_TRIES_FROM_ONE_MACHINE = 60
-export function mayTrySecondFrom(env: Env, machine: string | null): Promise<boolean> {
-  if (!machine) return Promise.resolve(true)
-  return within(env, 'second-from', machine, SECOND_TRIES_FROM_ONE_MACHINE, AN_HOUR)
-}
 const CODE_TRIES_AN_HOUR = 15
 export function mayTryCode(env: Env, address: string): Promise<boolean> {
   return within(env, 'code-tries', address, CODE_TRIES_AN_HOUR, AN_HOUR)

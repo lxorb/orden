@@ -15,13 +15,11 @@
   let boxes = $state<{ focus: () => void }>()
   let emailField = $state<HTMLInputElement>()
   let submitted = $state('')
-  let recovering = $state(false)
-  let recovery = $state('')
   $effect(() => {
     if (account.open && account.step === 'email') emailField?.focus()
   })
   $effect(() => {
-    if (account.step === 'code' || account.step === 'second') {
+    if (account.step === 'code') {
       entered = ''
       submitted = ''
       setTimeout(() => boxes?.focus(), 60)
@@ -30,7 +28,7 @@
   $effect(() => {
     if (entered.length !== LENGTH || entered === submitted) return
     submitted = entered
-    void account.code(entered).then((accepted) => {
+    void account.verify(entered).then((accepted) => {
       if (accepted) {
         void settling()
           .then((one) => one.settleLocalNotes())
@@ -109,35 +107,6 @@
         </button>
       </form>
       <Leaving />
-    {:else if account.step === 'second'}
-      <div class="code" in:fly={{ x: 14, duration: dur(200), easing: cubicOut }}>
-        <p class="sent">Now the code from your authenticator app</p>
-
-        <div class="boxes"><CodeBoxes bind:this={boxes} bind:value={entered} /></div>
-
-        {#if recovering}
-          <form
-            onsubmit={(event) => {
-              event.preventDefault()
-              void account.second(recovery)
-            }}
-          >
-            <input
-              bind:value={recovery}
-              type="text"
-              dir="ltr"
-              placeholder="Recovery code"
-              aria-label="Recovery code"
-              spellcheck="false"
-              autocapitalize="off"
-              autocorrect="off"
-            />
-            <button class="orden-button" type="submit" disabled={account.busy}>Continue</button>
-          </form>
-        {:else}
-          <button class="link" type="button" onclick={() => (recovering = true)}> Use a recovery code </button>
-        {/if}
-      </div>
     {:else}
       <div class="code" in:fly={{ x: 14, duration: dur(200), easing: cubicOut }}>
         <p class="sent">Code sent to <strong>{account.email}</strong></p>
