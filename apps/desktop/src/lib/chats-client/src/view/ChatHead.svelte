@@ -1,4 +1,9 @@
 <script lang="ts">
+  import BellIcon from 'lucide/dist/esm/icons/bell.mjs'
+  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+  import Pin from 'lucide/dist/esm/icons/pin.mjs'
+  import PinOff from 'lucide/dist/esm/icons/pin-off.mjs'
+  import Search from 'lucide/dist/esm/icons/search.mjs'
   import { host } from './host'
   import { may, type Message, type Notify } from '@orden/chats'
   import { LONGEST_TOPIC } from '@orden/chats/limits'
@@ -74,9 +79,10 @@
   }
   async function pinnedRows(): Promise<MenuEntry[]> {
     const list = await page.pinned()
-    if (!list.length) return [{ label: 'Nothing is pinned', disabled: true, run: () => undefined }]
+    if (!list.length) return [{ label: 'Nothing is pinned', icon: PinOff, disabled: true, run: () => undefined }]
     return list.map((one) => ({
       label: `${nameOf(one.author, page.members, space)}: ${firstLine(one.body) || '…'}`,
+      icon: Pin,
       run: () => void page.jump(one.id),
     }))
   }
@@ -87,12 +93,13 @@
   function showMore(event: MouseEvent) {
     const entry = page.entry
     menu.show(event, [
-      { label: 'Search this chat', run: () => page.search() },
-      { label: 'Pinned', run: () => undefined, more: pinnedRows },
+      { label: 'Search this chat', icon: Search, run: () => page.search() },
+      { label: 'Pinned', icon: Pin, run: () => undefined, more: pinnedRows },
       ...(entry
         ? [
             {
               label: 'Notifications',
+              icon: BellIcon,
               run: () => undefined,
               more: () => {
                 askToShow()
@@ -105,7 +112,7 @@
             },
           ]
         : []),
-      ...(canTopic ? [{ label: 'Topic', run: () => void askTopic() }] : []),
+      ...(canTopic ? [{ label: 'Topic', icon: Pencil, run: () => void askTopic() }] : []),
     ])
   }
   function keepTopic() {

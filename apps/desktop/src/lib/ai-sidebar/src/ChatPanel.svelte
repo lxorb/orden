@@ -1,4 +1,11 @@
 <script lang="ts">
+  import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
+  import Archive from 'lucide/dist/esm/icons/archive.mjs'
+  import Bell from 'lucide/dist/esm/icons/bell.mjs'
+  import FileDown from 'lucide/dist/esm/icons/file-down.mjs'
+  import GitBranch from 'lucide/dist/esm/icons/git-branch.mjs'
+  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { menu, dropOver, isTreeDrag } from '../../ui-kit/src/api'
@@ -74,13 +81,13 @@
   function titleMenu(event: MouseEvent) {
     const thread = chat.thread
     menu.show(event, [
-      { label: 'Rename', asks: true, run: () => void chat.rename() },
-      ...(thread ? [{ label: 'Follow', checked: following(thread), run: () => toggleFollow(thread) }] : []),
-      { label: 'Branch', run: () => chat.branch() },
-      { label: 'Save as a note', run: () => void chat.exportThread() },
-      ...(wide ? [] : [{ label: 'Open in new tab', run: chatToTab }]),
-      { label: 'Archive', run: () => chat.archive() },
-      { label: 'Delete', danger: true, run: () => void chat.remove() },
+      { label: 'Rename', icon: Pencil, asks: true, run: () => void chat.rename() },
+      ...(thread ? [{ label: 'Follow', icon: Bell, checked: following(thread), run: () => toggleFollow(thread) }] : []),
+      { label: 'Branch', icon: GitBranch, run: () => chat.branch() },
+      { label: 'Save as a note', icon: FileDown, run: () => void chat.exportThread() },
+      ...(wide ? [] : [{ label: 'Open in new tab', icon: AppWindow, run: chatToTab }]),
+      { label: 'Archive', icon: Archive, run: () => chat.archive() },
+      { label: 'Delete', icon: Trash2, danger: true, run: () => void chat.remove() },
     ])
   }
   function claim() {

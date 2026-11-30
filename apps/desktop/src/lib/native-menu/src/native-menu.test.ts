@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { DIVIDER, matchesCombination, type MenuGroup, type MenuItem, readCombination } from '../../ui-kit/src/api'
+import { DIVIDER, matchesCombination, type MenuGroup, type MenuAction, readCombination } from '../../ui-kit/src/api'
 import {
   changesBetween,
   chordFor,
@@ -36,7 +36,7 @@ const KEYS: Record<string, string> = {
   'format.bold': 'Mod-b',
   'format.clash': 'Mod-q',
 }
-const row = (label: string, command?: string, extra: Partial<MenuItem> = {}): MenuItem => ({
+const row = (label: string, command?: string, extra: Partial<MenuAction> = {}): MenuAction => ({
   label,
   ...(command ? { command } : {}),
   run: () => undefined,

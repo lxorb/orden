@@ -1,5 +1,6 @@
 <script lang="ts">
   import Folder from 'lucide/dist/esm/icons/folder.mjs'
+  import PinOff from 'lucide/dist/esm/icons/pin-off.mjs'
   import type { IconNode } from 'lucide'
   import { dropOver, explorerDragged, isExplorerDrag, menu, roving } from '../../ui-kit/src/api'
   import { nameOf, samePath, within } from '../../platform/src/api'
@@ -51,7 +52,7 @@
   function rowMenu(event: MouseEvent, path: string, pinned: boolean) {
     if (!pinned) return
     event.preventDefault()
-    menu.show(event, [{ label: 'Unpin', run: () => places.unpin(path) }])
+    menu.show(event, [{ label: 'Unpin', icon: PinOff, run: () => places.unpin(path) }])
   }
 </script>
 

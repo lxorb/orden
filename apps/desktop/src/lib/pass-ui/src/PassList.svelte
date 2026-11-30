@@ -3,8 +3,14 @@
   import { Mascot } from '../../mascot/src/api'
   import { blank } from '@orden/pass/envelope'
   import type { Item } from '@orden/pass/types'
+  import type { IconNode } from 'lucide'
+  import ArrowDownAZ from 'lucide/dist/esm/icons/arrow-down-a-z.mjs'
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import ArrowUpDown from 'lucide/dist/esm/icons/arrow-up-down.mjs'
+  import CalendarArrowDown from 'lucide/dist/esm/icons/calendar-arrow-down.mjs'
+  import CalendarArrowUp from 'lucide/dist/esm/icons/calendar-arrow-up.mjs'
+  import Clock from 'lucide/dist/esm/icons/clock.mjs'
+  import Layers from 'lucide/dist/esm/icons/layers.mjs'
   import ListChecks from 'lucide/dist/esm/icons/list-checks.mjs'
   import ListFilter from 'lucide/dist/esm/icons/list-filter.mjs'
   import Menu from 'lucide/dist/esm/icons/menu.mjs'
@@ -19,6 +25,7 @@
     subtitleOf,
     TYPE_FILTERS,
     filterName,
+    KIND_ICONS,
     scopeName,
     sortName,
     pass,
@@ -55,11 +62,23 @@
   const picked = $derived(ui.picked)
   const pickedSet = $derived(new Set(picked ?? []))
   let list = $state<HTMLElement>()
+  const SORT_ICONS: Record<(typeof SORTS)[number], IconNode> = {
+    recent: Clock,
+    title: ArrowDownAZ,
+    newest: CalendarArrowDown,
+    oldest: CalendarArrowUp,
+  }
+  function filterIcon(filter: (typeof TYPE_FILTERS)[number]): IconNode {
+    if (filter === 'all') return Layers
+    if (filter === 'other') return KIND_ICONS.custom
+    return KIND_ICONS[filter]
+  }
   function showFilters(event: MouseEvent) {
     menu.show(
       event,
       TYPE_FILTERS.map((filter) => ({
         label: filterName(filter),
+        icon: filterIcon(filter),
         hint: String(shown.counts[filter]),
         checked: view.filter === filter,
         run: () => ui.show({ filter }),
@@ -72,6 +91,7 @@
       event,
       SORTS.map((sort) => ({
         label: sortName(sort),
+        icon: SORT_ICONS[sort],
         checked: view.sort === sort,
         run: () => ui.show({ sort }),
       })),

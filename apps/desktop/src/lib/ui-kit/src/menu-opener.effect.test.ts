@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { menu } from './menu.svelte'
 import { OPENED, OPENS_WITHIN, overlays } from './overlays'
 
-const rows = [{ label: 'Rename', run: () => undefined }]
+const rows = [{ label: 'Rename', icon: [], run: () => undefined }]
 function button(): HTMLButtonElement {
   const made = document.body.appendChild(document.createElement('button'))
   made.setAttribute('aria-haspopup', 'menu')

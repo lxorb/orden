@@ -1,4 +1,14 @@
 <script lang="ts">
+  import Copy from 'lucide/dist/esm/icons/copy.mjs'
+  import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
+  import Download from 'lucide/dist/esm/icons/download.mjs'
+  import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
+  import MoveHorizontal from 'lucide/dist/esm/icons/move-horizontal.mjs'
+  import Printer from 'lucide/dist/esm/icons/printer.mjs'
+  import Scan from 'lucide/dist/esm/icons/scan.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+  import ZoomIn from 'lucide/dist/esm/icons/zoom-in.mjs'
+  import type { IconNode } from 'lucide'
   import {
     keyElsewhere,
     longPress,
@@ -654,8 +664,9 @@
     const { runRow } = await import('../../commands/src/api')
     await runRow(id)
   }
-  const command = (id: string, label: string): MenuEntry => ({
+  const command = (id: string, label: string, icon: IconNode): MenuEntry => ({
     label,
+    icon,
     run: () => void runCommandRow(id),
   })
   function pagesMenu(point: Point): MenuEntry[] {
@@ -667,6 +678,7 @@
         ? [
             {
               label: 'Copy',
+              icon: Copy,
               hint: shortcuts.hint('fixed.copy'),
               run: () => void copyText(chosen),
             },
@@ -676,16 +688,18 @@
         ? [
             {
               label: 'Duplicate',
+              icon: CopyPlus,
               hint: shortcuts.hint('canvas.duplicate'),
               run: duplicatePicked,
             },
-            { label: 'Delete', danger: true, run: deletePicked },
+            { label: 'Delete', icon: Trash2, danger: true, run: deletePicked },
           ]
         : [],
       page && writable
         ? [
             {
               label: 'Add a page after this',
+              icon: FilePlus,
               run: () => {
                 const at = store.addPage(page.id)
                 if (at) store.glideTo(at)
@@ -694,11 +708,11 @@
           ]
         : [],
       [
-        { label: 'Fit width', run: () => store.fitAgain() },
-        { label: 'Fit page', run: () => store.fitPage() },
-        { label: '100%', run: () => store.zoomTo(1) },
+        { label: 'Fit width', icon: MoveHorizontal, run: () => store.fitAgain() },
+        { label: 'Fit page', icon: Scan, run: () => store.fitPage() },
+        { label: '100%', icon: ZoomIn, run: () => store.zoomTo(1) },
       ],
-      [command('export-pdf', 'Export as PDF'), command('print', 'Print')],
+      [command('export-pdf', 'Export as PDF', Download), command('print', 'Print', Printer)],
     ]
     return groups.filter((one) => one.length).flatMap((one, index) => (index ? [DIVIDER, ...one] : one))
   }

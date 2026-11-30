@@ -1,4 +1,11 @@
 import type { Folder, Vault } from '@orden/pass/types'
+import FolderInput from 'lucide/dist/esm/icons/folder-input.mjs'
+import FolderPlus from 'lucide/dist/esm/icons/folder-plus.mjs'
+import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+import Share from 'lucide/dist/esm/icons/share.mjs'
+import Sticker from 'lucide/dist/esm/icons/sticker.mjs'
+import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+import Users from 'lucide/dist/esm/icons/users.mjs'
 import { iconChoice } from '../../icon-picker/src/api'
 import { DIVIDER, type MenuEntry, prompt } from '../../ui-kit/src/api'
 import { newId } from './rows'
@@ -37,18 +44,20 @@ async function deleteVault(ui: PassUi, vault: Vault): Promise<void> {
 export function vaultEntries(ui: PassUi, vault: Vault): MenuEntry[] {
   const share = () => (ui.sheet = { kind: 'share', vault: vault.id })
   return [
-    { label: 'Edit vault', run: () => (ui.sheet = { kind: 'vault', vault: vault.id }) },
-    { label: 'Share', run: share },
-    { label: 'Manage access', run: share },
-    { label: 'New folder', run: () => void newFolder(vault, null) },
+    { label: 'Edit vault', icon: Pencil, run: () => (ui.sheet = { kind: 'vault', vault: vault.id }) },
+    { label: 'Share', icon: Share, run: share },
+    { label: 'Manage access', icon: Users, run: share },
+    { label: 'New folder', icon: FolderPlus, run: () => void newFolder(vault, null) },
     {
       label: 'Move all items',
+      icon: FolderInput,
       disabled: pass.vaults.length < 2,
       run: () => void moveAll(ui, vault),
     },
     DIVIDER,
     {
       label: 'Delete vault',
+      icon: Trash2,
       danger: true,
       disabled: pass.vaults.length < 2,
       run: () => void deleteVault(ui, vault),
@@ -108,10 +117,10 @@ function chooseFolderIcon(vault: Vault, folder: Folder): void {
 }
 export function folderEntries(ui: PassUi, vault: Vault, folder: Folder): MenuEntry[] {
   return [
-    { label: 'Rename', run: () => void renameFolder(vault, folder) },
-    { label: 'Choose an icon', run: () => chooseFolderIcon(vault, folder) },
-    { label: 'New folder', run: () => void newFolder(vault, folder.id) },
+    { label: 'Rename', icon: Pencil, run: () => void renameFolder(vault, folder) },
+    { label: 'Choose an icon', icon: Sticker, run: () => chooseFolderIcon(vault, folder) },
+    { label: 'New folder', icon: FolderPlus, run: () => void newFolder(vault, folder.id) },
     DIVIDER,
-    { label: 'Delete folder', danger: true, run: () => void deleteFolder(ui, vault, folder) },
+    { label: 'Delete folder', icon: Trash2, danger: true, run: () => void deleteFolder(ui, vault, folder) },
   ]
 }

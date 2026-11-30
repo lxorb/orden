@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
-import { DIVIDER, isSubmenu, type MenuItem, type MenuRow } from '../../ui-kit/src/api'
+import { DIVIDER, isSubmenu, type MenuAction, type MenuRow } from '../../ui-kit/src/api'
 
 vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
@@ -25,7 +25,7 @@ describe('an action the palette, the menu bar and a key all offer', () => {
     appCommands()
       .find((one) => one.id === 'search-space')
       ?.run()
-    const rows = (all: readonly MenuRow[]): MenuItem[] =>
+    const rows = (all: readonly MenuRow[]): MenuAction[] =>
       all.flatMap((one) => (one === DIVIDER ? [] : isSubmenu(one) ? rows(one.rows) : [one]))
     const menu = appMenu({ onpalette: () => undefined, onhistory: () => undefined })
     rows(menu.flatMap((group) => group.rows))

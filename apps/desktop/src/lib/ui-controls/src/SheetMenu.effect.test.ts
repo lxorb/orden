@@ -18,11 +18,11 @@ function opened(items: Parameters<typeof menu.show>[1], title = 'Reading') {
 }
 test('a menu asked for by a part of the app opens as a sheet under its title, one button a row', () => {
   opened([
-    { label: 'Daily goal', checked: true, run: () => undefined },
-    { label: 'Weekly goal', checked: false, run: () => undefined },
+    { label: 'Daily goal', icon: [], checked: true, run: () => undefined },
+    { label: 'Weekly goal', icon: [], checked: false, run: () => undefined },
     DIVIDER,
-    { label: 'Archive', disabled: true, run: () => undefined },
-    { label: 'Delete', danger: true, run: () => undefined },
+    { label: 'Archive', icon: [], disabled: true, run: () => undefined },
+    { label: 'Delete', icon: [], danger: true, run: () => undefined },
   ])
   expect(document.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Reading')
   expect(
@@ -39,8 +39,8 @@ test('a menu asked for by a part of the app opens as a sheet under its title, on
 test('a row runs and the sheet closes, a row that keeps the menu leaves it open', async () => {
   const ran: string[] = []
   opened([
-    { label: 'Pin', keep: true, run: () => ran.push('pin') },
-    { label: 'Archive', run: () => ran.push('archive') },
+    { label: 'Pin', icon: [], keep: true, run: () => ran.push('pin') },
+    { label: 'Archive', icon: [], run: () => ran.push('archive') },
   ])
   rows()[0]?.click()
   flushSync()
@@ -55,8 +55,9 @@ test('a row with more rows behind it shows them in the same sheet', async () => 
   opened([
     {
       label: 'Priority',
+      icon: [],
       run: () => ran.push('never'),
-      more: () => Promise.resolve([{ label: 'High', run: () => ran.push('high') }]),
+      more: () => Promise.resolve([{ label: 'High', icon: [], run: () => ran.push('high') }]),
     },
   ])
   expect(rows()[0]?.querySelector('svg.more')).not.toBeNull()
@@ -81,7 +82,7 @@ test('a row with an icon draws it before its label', () => {
 })
 test('Escape closes it and runs nothing', () => {
   const ran: string[] = []
-  opened([{ label: 'Archive', run: () => ran.push('archive') }])
+  opened([{ label: 'Archive', icon: [], run: () => ran.push('archive') }])
   document.querySelector('[role=dialog]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   flushSync()
   expect([ran, menu.open]).toEqual([[], false])

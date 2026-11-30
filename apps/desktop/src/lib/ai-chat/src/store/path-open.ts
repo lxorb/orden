@@ -1,3 +1,4 @@
+import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
 import { reveal } from '../../../files-out/src/api'
 import { links } from '../../../link-index/src/api'
 import { fileMark } from '../../../marks/src/api'
@@ -56,7 +57,7 @@ export function pathMenu(event: MouseEvent, root: string | null): boolean {
   const path = said === null ? null : placeOf(said, chatHere(root), home)
   if (path === null) return false
   const rows: MenuEntry[] = []
-  if (opensHere(path)) rows.push({ label: 'Open in a new tab', run: () => void open(path, 'front') })
+  if (opensHere(path)) rows.push({ label: 'Open in a new tab', icon: AppWindow, run: () => void open(path, 'front') })
   if (!rows.length) return false
   menu.show(event, rows)
   return true

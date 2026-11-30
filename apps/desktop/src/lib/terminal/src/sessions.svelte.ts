@@ -1,4 +1,10 @@
 import { type PressedKey, webPages } from '@orden/contracts'
+import ClipboardPaste from 'lucide/dist/esm/icons/clipboard-paste.mjs'
+import Copy from 'lucide/dist/esm/icons/copy.mjs'
+import Eraser from 'lucide/dist/esm/icons/eraser.mjs'
+import Search from 'lucide/dist/esm/icons/search.mjs'
+import SquareDashedText from 'lucide/dist/esm/icons/square-dashed-text.mjs'
+import Unplug from 'lucide/dist/esm/icons/unplug.mjs'
 import type { Usage } from '@orden/online/load'
 import { FitAddon } from '@xterm/addon-fit'
 import { type ISearchOptions, SearchAddon } from '@xterm/addon-search'
@@ -1319,20 +1325,22 @@ class Session {
     const rows: MenuEntry[] = [
       {
         label: 'Copy',
+        icon: Copy,
         hint: hint('Ctrl-Shift-c', 'Mod-c'),
         disabled: !this.term.hasSelection(),
         run: () => this.copyChosen(),
       },
       {
         label: 'Paste',
+        icon: ClipboardPaste,
         hint: hint('Ctrl-Shift-v', 'Mod-v'),
         run: () => void this.pasteFromMenu(),
       },
       DIVIDER,
-      { label: 'Select all', run: () => this.term.selectAll() },
-      { label: 'Find', hint: shortcuts.hint('edit.find'), run: () => (this.finding = true) },
-      { label: 'Clear', run: () => this.term.clear() },
-      ...(this.detachable ? [DIVIDER, { label: 'Detach', run: () => this.detachSession() }] : []),
+      { label: 'Select all', icon: SquareDashedText, run: () => this.term.selectAll() },
+      { label: 'Find', icon: Search, hint: shortcuts.hint('edit.find'), run: () => (this.finding = true) },
+      { label: 'Clear', icon: Eraser, run: () => this.term.clear() },
+      ...(this.detachable ? [DIVIDER, { label: 'Detach', icon: Unplug, run: () => this.detachSession() }] : []),
     ]
     menu.show(event, rows)
   }

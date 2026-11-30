@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Shapes from 'lucide/dist/esm/icons/shapes.mjs'
   import { midnightOf } from '../../platform/src/api'
   import { DIVIDER, menu } from '../../ui-kit/src/api'
   import ActivityFind from './ActivityFind.svelte'
@@ -31,7 +32,9 @@
   let nameButton = $state<HTMLElement | null>(null)
   function showMenu(event: MouseEvent) {
     void import('./menu').then(({ trackingMenu }) =>
-      menu.show(event, [{ label: 'Activities', run: manage }, DIVIDER, ...trackingMenu()], { title: 'Time tracker' }),
+      menu.show(event, [{ label: 'Activities', icon: Shapes, run: manage }, DIVIDER, ...trackingMenu()], {
+        title: 'Time tracker',
+      }),
     )
   }
 </script>

@@ -1,3 +1,39 @@
+import AlignCenterHorizontal from 'lucide/dist/esm/icons/align-center-horizontal.mjs'
+import AlignCenterVertical from 'lucide/dist/esm/icons/align-center-vertical.mjs'
+import AlignEndHorizontal from 'lucide/dist/esm/icons/align-end-horizontal.mjs'
+import AlignEndVertical from 'lucide/dist/esm/icons/align-end-vertical.mjs'
+import AlignHorizontalSpaceAround from 'lucide/dist/esm/icons/align-horizontal-space-around.mjs'
+import AlignStartHorizontal from 'lucide/dist/esm/icons/align-start-horizontal.mjs'
+import AlignStartVertical from 'lucide/dist/esm/icons/align-start-vertical.mjs'
+import AlignVerticalSpaceAround from 'lucide/dist/esm/icons/align-vertical-space-around.mjs'
+import ArrowDown from 'lucide/dist/esm/icons/arrow-down.mjs'
+import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
+import BringToFront from 'lucide/dist/esm/icons/bring-to-front.mjs'
+import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
+import Download from 'lucide/dist/esm/icons/download.mjs'
+import Expand from 'lucide/dist/esm/icons/expand.mjs'
+import FileDown from 'lucide/dist/esm/icons/file-down.mjs'
+import FileText from 'lucide/dist/esm/icons/file-text.mjs'
+import Focus from 'lucide/dist/esm/icons/focus.mjs'
+import Frame from 'lucide/dist/esm/icons/frame.mjs'
+import Group from 'lucide/dist/esm/icons/group.mjs'
+import Image from 'lucide/dist/esm/icons/image.mjs'
+import Layers from 'lucide/dist/esm/icons/layers.mjs'
+import Link2 from 'lucide/dist/esm/icons/link-2.mjs'
+import Lock from 'lucide/dist/esm/icons/lock.mjs'
+import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
+import Maximize from 'lucide/dist/esm/icons/maximize.mjs'
+import Minus from 'lucide/dist/esm/icons/minus.mjs'
+import MoveHorizontal from 'lucide/dist/esm/icons/move-horizontal.mjs'
+import MoveLeft from 'lucide/dist/esm/icons/move-left.mjs'
+import MoveRight from 'lucide/dist/esm/icons/move-right.mjs'
+import RotateCcw from 'lucide/dist/esm/icons/rotate-ccw.mjs'
+import Search from 'lucide/dist/esm/icons/search.mjs'
+import SendToBack from 'lucide/dist/esm/icons/send-to-back.mjs'
+import StickyNote from 'lucide/dist/esm/icons/sticky-note.mjs'
+import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+import Ungroup from 'lucide/dist/esm/icons/ungroup.mjs'
+import ZoomIn from 'lucide/dist/esm/icons/zoom-in.mjs'
 import {
   bounds,
   type Box,
@@ -698,26 +734,29 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
   const putting = { colour: tools.colour, path: view.path }
   const arranging = arrangeRows(store, several, many)
   return sections(
-    locked ? [{ label: 'Unlock', run: () => run.unlock(store, locked) }] : [],
+    locked ? [{ label: 'Unlock', icon: LockOpen, run: () => run.unlock(store, locked) }] : [],
     view.bare
       ? [
-          { label: 'Card', run: () => void place(store, 'text', at, putting) },
-          { label: 'Note', run: () => void place(store, 'file', at, putting) },
-          { label: 'Picture', run: () => void place(store, 'picture', at, putting) },
-          { label: 'Link', run: () => void place(store, 'link', at, putting) },
-          { label: 'Frame', run: () => void place(store, 'group', at, putting) },
+          { label: 'Card', icon: StickyNote, run: () => void place(store, 'text', at, putting) },
+          { label: 'Note', icon: FileText, run: () => void place(store, 'file', at, putting) },
+          { label: 'Picture', icon: Image, run: () => void place(store, 'picture', at, putting) },
+          { label: 'Link', icon: Link2, run: () => void place(store, 'link', at, putting) },
+          { label: 'Frame', icon: Frame, run: () => void place(store, 'group', at, putting) },
         ]
       : [],
     picked
       ? [
-          { label: 'Duplicate', run: () => run.duplicate(store) },
-          { label: 'Delete', danger: true, run: () => run.remove(store) },
-          ...(onCard ? [{ label: 'Turn into a note', run: () => void run.toNote(store, view.path) }] : []),
-          { label: 'Group', run: () => run.group(store) },
-          ...(onFrame ? [{ label: 'Ungroup', run: () => run.ungroup(store) }] : []),
-          ...(onNode ? [{ label: 'Lock', run: () => run.lock(store) }] : []),
+          { label: 'Duplicate', icon: CopyPlus, run: () => run.duplicate(store) },
+          { label: 'Delete', icon: Trash2, danger: true, run: () => run.remove(store) },
+          ...(onCard
+            ? [{ label: 'Turn into a note', icon: FileDown, run: () => void run.toNote(store, view.path) }]
+            : []),
+          { label: 'Group', icon: Group, run: () => run.group(store) },
+          ...(onFrame ? [{ label: 'Ungroup', icon: Ungroup, run: () => run.ungroup(store) }] : []),
+          ...(onNode ? [{ label: 'Lock', icon: Lock, run: () => run.lock(store) }] : []),
           {
             label: 'Arrange',
+            icon: Layers,
             more: () => Promise.resolve(arranging),
             run: () => view.again(arranging, 'Arrange'),
           },
@@ -725,20 +764,23 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
       : [],
     onEdge
       ? [
-          { label: 'Arrow at the end', run: () => run.ends(store, false, true) },
-          { label: 'Arrow at the start', run: () => run.ends(store, true, false) },
-          { label: 'Arrows at both ends', run: () => run.ends(store, true, true) },
-          { label: 'No arrows', run: () => run.ends(store, false, false) },
+          { label: 'Arrow at the end', icon: MoveRight, run: () => run.ends(store, false, true) },
+          { label: 'Arrow at the start', icon: MoveLeft, run: () => run.ends(store, true, false) },
+          { label: 'Arrows at both ends', icon: MoveHorizontal, run: () => run.ends(store, true, true) },
+          { label: 'No arrows', icon: Minus, run: () => run.ends(store, false, false) },
         ]
       : [],
     [
-      { label: 'Find on the canvas', run: view.onfind },
-      { label: 'Fit the canvas', run: () => store.fit(view.width, view.height) },
-      ...(turnOf(store.camera) ? [{ label: 'Turn upright', run: () => void upright(store, view) }] : []),
+      { label: 'Find on the canvas', icon: Search, run: view.onfind },
+      { label: 'Fit the canvas', icon: Maximize, run: () => store.fit(view.width, view.height) },
+      ...(turnOf(store.camera)
+        ? [{ label: 'Turn upright', icon: RotateCcw, run: () => void upright(store, view) }]
+        : []),
       ...(picked
         ? [
             {
               label: 'Zoom to what is picked',
+              icon: ZoomIn,
               run: () => store.frame(view.width, view.height),
             },
           ]
@@ -747,40 +789,41 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
         ? [
             {
               label: view.narrowed ? 'Show the whole canvas' : 'Narrow to what is picked',
+              icon: view.narrowed ? Expand : Focus,
               run: view.onnarrow,
             },
           ]
         : []),
     ],
     [
-      { label: 'Export as PNG', run: () => void exportAs(store, view, 'png') },
-      { label: 'Export as SVG', run: () => void exportAs(store, view, 'svg') },
-      { label: 'Export as PDF', run: () => void exportAs(store, view, 'pdf') },
+      { label: 'Export as PNG', icon: Download, run: () => void exportAs(store, view, 'png') },
+      { label: 'Export as SVG', icon: Download, run: () => void exportAs(store, view, 'svg') },
+      { label: 'Export as PDF', icon: Download, run: () => void exportAs(store, view, 'pdf') },
     ],
   )
 }
 const arrangeRows = (store: CanvasStore, several: boolean, many: boolean): MenuEntry[] =>
   sections(
     [
-      { label: 'Bring to front', run: () => run.order(store, 'front') },
-      { label: 'Bring forward', run: () => run.order(store, 'forward') },
-      { label: 'Send backward', run: () => run.order(store, 'backward') },
-      { label: 'Send to back', run: () => run.order(store, 'back') },
+      { label: 'Bring to front', icon: BringToFront, run: () => run.order(store, 'front') },
+      { label: 'Bring forward', icon: ArrowUp, run: () => run.order(store, 'forward') },
+      { label: 'Send backward', icon: ArrowDown, run: () => run.order(store, 'backward') },
+      { label: 'Send to back', icon: SendToBack, run: () => run.order(store, 'back') },
     ],
     several
       ? [
-          { label: 'Align left', run: () => run.align(store, 'left') },
-          { label: 'Align centre', run: () => run.align(store, 'centre') },
-          { label: 'Align right', run: () => run.align(store, 'right') },
-          { label: 'Align top', run: () => run.align(store, 'top') },
-          { label: 'Align middle', run: () => run.align(store, 'middle') },
-          { label: 'Align bottom', run: () => run.align(store, 'bottom') },
+          { label: 'Align left', icon: AlignStartVertical, run: () => run.align(store, 'left') },
+          { label: 'Align centre', icon: AlignCenterVertical, run: () => run.align(store, 'centre') },
+          { label: 'Align right', icon: AlignEndVertical, run: () => run.align(store, 'right') },
+          { label: 'Align top', icon: AlignStartHorizontal, run: () => run.align(store, 'top') },
+          { label: 'Align middle', icon: AlignCenterHorizontal, run: () => run.align(store, 'middle') },
+          { label: 'Align bottom', icon: AlignEndHorizontal, run: () => run.align(store, 'bottom') },
         ]
       : [],
     many
       ? [
-          { label: 'Spread across', run: () => run.distribute(store, 'x') },
-          { label: 'Spread down', run: () => run.distribute(store, 'y') },
+          { label: 'Spread across', icon: AlignHorizontalSpaceAround, run: () => run.distribute(store, 'x') },
+          { label: 'Spread down', icon: AlignVerticalSpaceAround, run: () => run.distribute(store, 'y') },
         ]
       : [],
   )

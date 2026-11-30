@@ -1,3 +1,6 @@
+import Box from 'lucide/dist/esm/icons/box.mjs'
+import Globe from 'lucide/dist/esm/icons/globe.mjs'
+import type { IconNode } from 'lucide'
 import { menu, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { samePath, invoke } from '../../platform/src/api'
@@ -34,9 +37,11 @@ export async function showWebData(path: string): Promise<void> {
   const text = await textOf(path)
   const now: Where = readWebFile(path, text)?.own ? 'separate' : 'global'
   const said: Record<Where, string> = { global: 'Global', separate: 'Separate' }
+  const marks: Record<Where, IconNode> = { global: Globe, separate: Box }
   menu.replace(
     WHERE.map((where) => ({
       label: said[where],
+      icon: marks[where],
       checked: where === now,
       run: () => void choose(path, where),
     })),

@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { commandRowsLoaded, registerCommandRows } from '@orden/contracts'
-import type { MenuGroup, MenuItem, MenuRow } from '../../ui-kit/src/api'
+import type { MenuGroup, MenuAction, MenuRow } from '../../ui-kit/src/api'
 
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
@@ -22,8 +22,8 @@ function group(id: string): MenuGroup {
 function rows(id: string): MenuRow[] {
   return group(id).rows.filter((row) => row !== null)
 }
-function actions(id: string): MenuItem[] {
-  return rows(id).filter((row): row is MenuItem => row !== null && !isSubmenu(row))
+function actions(id: string): MenuAction[] {
+  return rows(id).filter((row): row is MenuAction => row !== null && !isSubmenu(row))
 }
 const labels = (id: string): string[] => actions(id).map((row) => row.label)
 describe('the shape of the menu', () => {
@@ -194,7 +194,7 @@ describe('the palette', () => {
   })
 })
 describe('where a key may stand in a menu', () => {
-  const act = (label: string, disabled = false): MenuItem => ({
+  const act = (label: string, disabled = false): MenuAction => ({
     label,
     disabled,
     run: () => undefined,

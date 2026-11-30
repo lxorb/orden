@@ -1,4 +1,9 @@
 <script lang="ts">
+  import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
+  import FolderOutput from 'lucide/dist/esm/icons/folder-output.mjs'
+  import FolderPlus from 'lucide/dist/esm/icons/folder-plus.mjs'
+  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import type { Bookmark, Entry, OpenHow } from '@orden/contracts'
   import {
     carried,
@@ -276,24 +281,27 @@
     const group = row.mark.kind === 'group'
     const icons = row.mark.kind === 'note' || row.mark.kind === 'folder' ? iconEntries(row.face, row.folder) : []
     return [
-      ...(row.mark.kind === 'note' && row.path ? [{ label: 'Open in new tab', run: () => pressed(row, 'front') }] : []),
+      ...(row.mark.kind === 'note' && row.path
+        ? [{ label: 'Open in new tab', icon: AppWindow, run: () => pressed(row, 'front') }]
+        : []),
       ...unloading,
       ...icons,
       ...(group
         ? [
-            { label: 'Rename', run: () => void renameGroup(row.mark) },
-            { label: 'Remove group', run: () => workspace.bookmarks.remove(row.mark) },
+            { label: 'Rename', icon: Pencil, run: () => void renameGroup(row.mark) },
+            { label: 'Remove group', icon: Trash2, run: () => workspace.bookmarks.remove(row.mark) },
           ]
         : bookmarkEntry(row.mark)),
       ...(row.mark.parent
         ? [
             {
               label: 'Out of the group',
+              icon: FolderOutput,
               run: () => workspace.bookmarks.moveInto(row.mark, null),
             },
           ]
         : []),
-      { label: 'New group', run: () => void newGroup() },
+      { label: 'New group', icon: FolderPlus, run: () => void newGroup() },
     ]
   }
   function showMenu(event: MouseEvent, row: Row) {

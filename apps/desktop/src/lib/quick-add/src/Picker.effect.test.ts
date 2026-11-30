@@ -11,7 +11,7 @@ test('the layer that catches a press beside the picker is a clear scrim, not a m
   shown = mount(Picker, {
     target: document.body,
     props: {
-      rows: [{ label: 'Today', run: () => undefined }],
+      rows: [{ label: 'Today', icon: [], run: () => undefined }],
       at: new DOMRect(10, 10, 40, 20),
       onclose: () => undefined,
     },

@@ -162,6 +162,7 @@ export {
   type TabKindParts,
   tabKindParts,
   type TabMenuEntry,
+  type MenuMark,
   type TabMenuItem,
   type TabStream,
   type TabUsage,

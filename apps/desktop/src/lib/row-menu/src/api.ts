@@ -1,6 +1,7 @@
 import Archive from 'lucide/dist/esm/icons/archive.mjs'
 import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
 import Database from 'lucide/dist/esm/icons/database.mjs'
+import Layers from 'lucide/dist/esm/icons/layers.mjs'
 import SearchCheck from 'lucide/dist/esm/icons/search-check.mjs'
 import Share from 'lucide/dist/esm/icons/share.mjs'
 import Sticker from 'lucide/dist/esm/icons/sticker.mjs'
@@ -59,6 +60,7 @@ export function stackEntries(paneId: string): MenuEntry[] {
   return [
     {
       label: workspace.stacked(paneId) ? 'Unstack tabs' : 'Stack tabs',
+      icon: Layers,
       checked: workspace.stacked(paneId),
       run: () => workspace.toggleStacked(paneId),
     },

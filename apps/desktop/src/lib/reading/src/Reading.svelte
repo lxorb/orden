@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Copy from 'lucide/dist/esm/icons/copy.mjs'
+  import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import { tick, untrack } from 'svelte'
   import { searching } from '@orden/contracts'
   import FindBar from './FindBar.svelte'
@@ -316,12 +318,14 @@
       [
         {
           label: 'Copy',
+          icon: Copy,
           hint: shortcuts.hint('fixed.copy'),
           disabled: (getSelection()?.toString() ?? '') === '',
           run: () => void navigator.clipboard.writeText(getSelection()?.toString() ?? ''),
         },
         {
           label: 'Leave reading',
+          icon: LogOut,
           hint: shortcuts.hint('app.reading'),
           run: () => workspace.toggleReading(tab.id),
         },

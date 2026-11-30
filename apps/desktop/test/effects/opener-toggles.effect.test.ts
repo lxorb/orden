@@ -116,7 +116,7 @@ test('a popup opened by no click has no button to be closed from', async () => {
 test('the menu a button opens knows the button, and one a right click opens does not', () => {
   const button = host.appendChild(document.createElement('button'))
   const dots = button.appendChild(document.createElement('svg'))
-  const items = [{ label: 'One', run: () => undefined }]
+  const items = [{ label: 'One', icon: [], run: () => undefined }]
   const click = new MouseEvent('click', { bubbles: true })
   Object.defineProperty(click, 'target', { value: dots })
   menu.show(click, items)

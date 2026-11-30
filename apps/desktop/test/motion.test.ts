@@ -16,7 +16,7 @@ const sources = componentFiles(SOURCE).map((path) => ({
   name: path.slice(SOURCE.length).replace(/\\/g, '/'),
   text: readFileSync(path, 'utf8'),
 }))
-const DURATION = /duration:\s*([^,}\n]+)/g
+const DURATION = /duration:(?!\s*[A-Z][a-z])\s*([^,}\n]+)/g
 const THROUGH_DUR = /^(dur\(|calm\(|LAYER\.(fade|rise)\b)/
 describe('the durations JavaScript hands out', () => {
   test('the scan finds them', () => {

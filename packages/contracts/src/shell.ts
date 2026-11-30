@@ -1,3 +1,5 @@
+import type { MenuMark } from './tab-kinds'
+
 export type FileMark =
   | 'note'
   | 'folder'
@@ -59,6 +61,7 @@ export const isTabKind = (value: unknown): value is TabKind =>
 export interface CommandExtension {
   readonly id: string
   readonly label: string
+  readonly icon?: MenuMark
   readonly hint?: string | undefined
   readonly also?: readonly string[]
   readonly byHand?: boolean

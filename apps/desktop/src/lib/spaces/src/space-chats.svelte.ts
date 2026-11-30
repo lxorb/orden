@@ -1,3 +1,5 @@
+import MessageSquare from 'lucide/dist/esm/icons/message-square.mjs'
+import MessageSquareOff from 'lucide/dist/esm/icons/message-square-off.mjs'
 import { sidebarPart } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { chatsOn } from '../../gates/src/api'
@@ -20,5 +22,11 @@ export function keepChats(root: string, on: boolean): void {
 }
 export const chatsRows = (root: string): MenuEntry[] =>
   allowed()
-    ? [{ label: chatsHere(root) ? 'Turn chats off' : 'Turn chats on', run: () => keepChats(root, !chatsHere(root)) }]
+    ? [
+        {
+          label: chatsHere(root) ? 'Turn chats off' : 'Turn chats on',
+          icon: chatsHere(root) ? MessageSquareOff : MessageSquare,
+          run: () => keepChats(root, !chatsHere(root)),
+        },
+      ]
     : []

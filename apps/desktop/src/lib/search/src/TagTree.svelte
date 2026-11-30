@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+  import Undo2 from 'lucide/dist/esm/icons/undo-2.mjs'
   import { cubicOut } from 'svelte/easing'
   import { DIVIDER, longPress, menu, type MenuEntry, roving, Twist } from '../../ui-kit/src/api'
   import { search } from './panel.svelte'
@@ -16,11 +19,11 @@
     return [
       ...(writes
         ? [
-            { label: 'Rename tag', run: () => void renameTag(node) },
-            { label: 'Delete tag', danger: true, run: () => void removeTag(node) },
+            { label: 'Rename tag', icon: Pencil, run: () => void renameTag(node) },
+            { label: 'Delete tag', icon: Trash2, danger: true, run: () => void removeTag(node) },
           ]
         : []),
-      ...(label ? [DIVIDER, { label, run: () => void workspace.undoFileAction() }] : []),
+      ...(label ? [DIVIDER, { label, icon: Undo2, run: () => void workspace.undoFileAction() }] : []),
     ]
   }
 </script>

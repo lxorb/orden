@@ -1,3 +1,10 @@
+import AtSign from 'lucide/dist/esm/icons/at-sign.mjs'
+import BellOff from 'lucide/dist/esm/icons/bell-off.mjs'
+import BellRing from 'lucide/dist/esm/icons/bell-ring.mjs'
+import Clock from 'lucide/dist/esm/icons/clock.mjs'
+import Volume2 from 'lucide/dist/esm/icons/volume-2.mjs'
+import VolumeX from 'lucide/dist/esm/icons/volume-x.mjs'
+import type { IconNode } from 'lucide'
 import type { Notify } from '@orden/chats'
 import { isMuted, levelOf, MUTED_FOR_GOOD } from '@orden/chats/notify'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
@@ -24,25 +31,28 @@ export function bellRows(
   change: (notify: Notify | null, mutedUntil: number | null) => void,
 ): MenuEntry[] {
   const level = ringOf(notify, null, members, now)
-  const levels: [Notify, string][] = [
-    ['all', 'All'],
-    ['mentions', 'Mentions'],
-    ['nothing', 'Nothing'],
+  const levels: [Notify, string, IconNode][] = [
+    ['all', 'All', BellRing],
+    ['mentions', 'Mentions', AtSign],
+    ['nothing', 'Nothing', BellOff],
   ]
-  const rows: MenuEntry[] = levels.map(([value, label]) => ({
+  const rows: MenuEntry[] = levels.map(([value, label, icon]) => ({
     label,
+    icon,
     checked: value === 'nothing' ? level === 'off' : level === value,
     run: () => change(value, muted),
   }))
   const mute: MenuEntry = isMuted(muted, now)
-    ? { label: 'Unmute', run: () => change(notify, null) }
+    ? { label: 'Unmute', icon: Volume2, run: () => change(notify, null) }
     : {
         label: 'Mute',
+        icon: VolumeX,
         run: () => change(notify, mutedUntil(null, Date.now())),
         more: () =>
           Promise.resolve(
             MUTE_HOURS.map((hours) => ({
               label: length(hours),
+              icon: Clock,
               run: () => change(notify, mutedUntil(hours, Date.now())),
             })),
           ),

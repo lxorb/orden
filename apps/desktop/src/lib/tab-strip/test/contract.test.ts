@@ -54,7 +54,7 @@ describe('the strip', () => {
 })
 describe('the tab menu', () => {
   test('loads the parts a kind registered before it is drawn', async () => {
-    const parts = { menu: () => [{ label: 'Open another', run: () => undefined }, null] }
+    const parts = { menu: () => [{ label: 'Open another', icon: [], run: () => undefined }, null] }
     const unregister = registerTabKind('terminal', () => Promise.resolve(parts))
     expect(tabKindParts('terminal')).not.toBe(parts)
     const menus = await tabMenus('terminal')

@@ -1,4 +1,10 @@
 <script lang="ts">
+  import Archive from 'lucide/dist/esm/icons/archive.mjs'
+  import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
+  import ArrowDown from 'lucide/dist/esm/icons/arrow-down.mjs'
+  import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
+  import Target from 'lucide/dist/esm/icons/target.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { tick } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fly } from '../../platform/src/api'
@@ -75,19 +81,21 @@
           : [
               ...(['day', 'week'] as const).map((per) => ({
                 label: per === 'day' ? 'Daily goal' : 'Weekly goal',
+                icon: Target,
                 checked: goal(per) !== null,
                 run: () => void askGoal(activity, per),
               })),
               DIVIDER,
-              ...(at > 0 ? [{ label: 'Move up', run: () => move(activity, -1) }] : []),
-              ...(at < live.length - 1 ? [{ label: 'Move down', run: () => move(activity, 1) }] : []),
+              ...(at > 0 ? [{ label: 'Move up', icon: ArrowUp, run: () => move(activity, -1) }] : []),
+              ...(at < live.length - 1 ? [{ label: 'Move down', icon: ArrowDown, run: () => move(activity, 1) }] : []),
               DIVIDER,
             ]),
         {
           label: activity.archived ? 'Unarchive' : 'Archive',
+          icon: activity.archived ? ArchiveRestore : Archive,
           run: () => time.changeActivity(activity.id, { archived: !activity.archived }),
         },
-        { label: 'Delete', danger: true, run: () => time.removeActivity(activity.id) },
+        { label: 'Delete', icon: Trash2, danger: true, run: () => time.removeActivity(activity.id) },
       ],
       { title: activity.name },
     )

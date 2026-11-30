@@ -1,4 +1,13 @@
 <script lang="ts">
+  import File from 'lucide/dist/esm/icons/file.mjs'
+  import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
+  import Grid3x3 from 'lucide/dist/esm/icons/grid-3x3.mjs'
+  import Grip from 'lucide/dist/esm/icons/grip.mjs'
+  import ScrollText from 'lucide/dist/esm/icons/scroll-text.mjs'
+  import Square from 'lucide/dist/esm/icons/square.mjs'
+  import TextAlignJustify from 'lucide/dist/esm/icons/text-align-justify.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+  import type { IconNode } from 'lucide'
   import { moved, removed, reshaped } from '@orden/markdown/pages'
   import { type Canvas, type PageNode, type Paper, PAPER_NAMES, type Pattern, PATTERNS } from '@orden/markdown/canvas'
   import { inkOnPaper, isPaper, paintSketch, paperInk, readPalette } from '../../plane/src/api'
@@ -225,6 +234,17 @@
     grid: 'Grid',
     dots: 'Dots',
   }
+  const PATTERN_ICONS: Record<Pattern, IconNode> = {
+    blank: Square,
+    lines: TextAlignJustify,
+    grid: Grid3x3,
+    dots: Grip,
+  }
+  const PAPER_ICONS: Record<Paper, IconNode> = {
+    a4: File,
+    letter: File,
+    long: ScrollText,
+  }
   const PAPER_WORDS: Record<Paper, string> = {
     a4: 'A4',
     letter: 'Letter',
@@ -236,9 +256,10 @@
   }
   function pageMenu(page: PageNode): MenuEntry[] {
     return [
-      { label: 'Add a page after this', run: () => add(page.id) },
+      { label: 'Add a page after this', icon: FilePlus, run: () => add(page.id) },
       {
         label: 'Delete this page',
+        icon: Trash2,
         danger: true,
         disabled: pages.length < 2,
         run: () => {
@@ -249,6 +270,7 @@
       DIVIDER,
       ...PAPER_NAMES.map((paper) => ({
         label: PAPER_WORDS[paper],
+        icon: PAPER_ICONS[paper],
         disabled: page.paper === paper,
         run: () => {
           const canvas = store?.canvas
@@ -258,6 +280,7 @@
       DIVIDER,
       ...PATTERNS.map((pattern) => ({
         label: WORDS[pattern],
+        icon: PATTERN_ICONS[pattern],
         disabled: page.pattern === pattern,
         run: () => {
           const canvas = store?.canvas

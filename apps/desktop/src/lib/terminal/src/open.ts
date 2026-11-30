@@ -2,6 +2,8 @@ import { identifier } from '../../platform/src/api'
 import type { MenuEntry } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
+import { TERMINAL_MARKS } from './marks'
+import { shellMark } from './naming'
 import { type Shell, shellName, shells } from './shells.svelte'
 import { hostIdOf, startingFolder, writeSpec } from './spec'
 
@@ -37,6 +39,7 @@ export async function shellRows(make: (shell: Shell) => void): Promise<MenuEntry
   const chosen = shells.chosen?.id
   return list.map((shell) => ({
     label: shellName(shell),
+    icon: TERMINAL_MARKS[shellMark(shell.id)],
     ...(shell.id === chosen ? { checked: true } : {}),
     run: () => make(shell),
   }))

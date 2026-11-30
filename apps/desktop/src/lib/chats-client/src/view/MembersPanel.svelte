@@ -1,4 +1,7 @@
 <script lang="ts">
+  import AtSign from 'lucide/dist/esm/icons/at-sign.mjs'
+  import CircleUser from 'lucide/dist/esm/icons/circle-user.mjs'
+  import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import type { Who } from '@orden/chats'
   import { cubicOut } from 'svelte/easing'
   import { closeOnBack, menu, type MenuEntry, overlays, viewport } from '../../../ui-kit/src/api'
@@ -64,14 +67,14 @@
     const entries: MenuEntry[] = []
     const one = page.members.find((it) => it.who === member.who)
     if (one && member.who !== page.me && page.view.role !== 'read')
-      entries.push({ label: 'Mention', run: () => onmention(mentionText(one)) })
+      entries.push({ label: 'Mention', icon: AtSign, run: () => onmention(mentionText(one)) })
     const id = accountOf(member.who)
     if (id && event.currentTarget instanceof Element) {
       const from = event.currentTarget
       const profile = host().showProfile
-      if (profile) entries.push({ label: 'Profile', run: () => profile(id, from, space) })
+      if (profile) entries.push({ label: 'Profile', icon: CircleUser, run: () => profile(id, from, space) })
     }
-    entries.push({ label: 'Copy name', run: () => void copyText(member.name) })
+    entries.push({ label: 'Copy name', icon: Copy, run: () => void copyText(member.name) })
     menu.show(event, entries)
   }
   function onEdgeKey(event: KeyboardEvent) {

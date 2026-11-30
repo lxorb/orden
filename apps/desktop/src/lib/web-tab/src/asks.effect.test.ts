@@ -5,7 +5,7 @@ const asked: { command: string; args: Record<string, unknown> }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
-    asked.push({ command, args })
+    if (command !== 'take_keyboard') asked.push({ command, args })
     return Promise.resolve(undefined)
   },
 }))

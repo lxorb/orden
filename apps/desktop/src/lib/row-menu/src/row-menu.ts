@@ -211,6 +211,6 @@ export function newFileRows(inside?: string): MenuEntry[] {
     if (!make) return []
     const run = inside ? () => void workspace.createInside(inside, make) : () => void make()
     const row = kinds.get(kind)
-    return [{ label: kindLabel(kind), ...(row ? { icon: row.icon ?? MARKS[row.mark] } : {}), run }]
+    return [{ label: kindLabel(kind), icon: row ? (row.icon ?? MARKS[row.mark]) : FilePlus, run }]
   })
 }

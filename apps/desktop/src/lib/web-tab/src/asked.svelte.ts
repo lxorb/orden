@@ -1,3 +1,8 @@
+import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
+import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs'
+import Globe from 'lucide/dist/esm/icons/globe.mjs'
+import Image from 'lucide/dist/esm/icons/image.mjs'
+import type { IconNode } from 'lucide'
 import { invoke, isRecord, isString, takeKeyboard } from '../../platform/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { ASKS, grants, siteOf, type Ask } from './permissions.svelte'
@@ -150,6 +155,8 @@ export function onScreen(tab: string, at: Rect, zoom: number): Rect | null {
 export interface OwnRows {
   open: (url: string) => void
 }
+const markOf = (one: MenuItemAsked): IconNode =>
+  one.kind === 'submenu' ? Ellipsis : one.does === 'open-link' ? AppWindow : one.does === 'open-image' ? Image : Globe
 export function menuRows(asked: MenuAsked, pick: (command: number) => void, own: OwnRows): MenuEntry[] {
   const rows = (items: readonly MenuItemAsked[]): MenuEntry[] =>
     items.map((one): MenuEntry => {
@@ -157,6 +164,7 @@ export function menuRows(asked: MenuAsked, pick: (command: number) => void, own:
       if (one.kind === 'submenu') {
         return {
           label: one.label,
+          icon: markOf(one),
           disabled: !one.enabled,
           run: () => undefined,
           more: () => Promise.resolve(rows(one.items)),
@@ -165,6 +173,7 @@ export function menuRows(asked: MenuAsked, pick: (command: number) => void, own:
       const opens = one.does === 'open-link' ? asked.link : one.does === 'open-image' ? asked.image : null
       return {
         label: one.label,
+        icon: markOf(one),
         disabled: !one.enabled || (one.does !== null && opens === null),
         ...(one.kind === 'command' ? {} : { checked: one.checked }),
         run: () => (opens === null ? pick(one.command) : own.open(opens)),

@@ -100,6 +100,8 @@ describe('tasks-views contract', () => {
       for (const one of imports) {
         const allowed =
           one.startsWith('./') ||
+          one === 'lucide' ||
+          one.startsWith('lucide/dist/esm/icons/') ||
           one === 'svelte' ||
           one === '@orden/contracts' ||
           one === '@orden/bases/language' ||

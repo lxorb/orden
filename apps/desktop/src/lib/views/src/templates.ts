@@ -1,3 +1,4 @@
+import FileText from 'lucide/dist/esm/icons/file-text.mjs'
 import { bodyFor } from '@orden/markdown/note-name'
 import type { Entry } from '@orden/contracts'
 import { protection } from '../../protect/src/api'
@@ -93,7 +94,7 @@ export async function pickTemplate(): Promise<void> {
   })
   menu.show(
     at,
-    found.map((one) => ({ label: shownName(one.name), run: () => void make(one.path) })),
+    found.map((one) => ({ label: shownName(one.name), icon: FileText, run: () => void make(one.path) })),
     { title: 'New note from template' },
   )
 }

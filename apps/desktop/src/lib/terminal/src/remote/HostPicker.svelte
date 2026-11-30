@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Pin from 'lucide/dist/esm/icons/pin.mjs'
+  import PinOff from 'lucide/dist/esm/icons/pin-off.mjs'
+  import Settings from 'lucide/dist/esm/icons/settings.mjs'
+  import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
   import { cubicOut } from 'svelte/easing'
   import { tick } from 'svelte'
   import { closeOnBack, longPress, menu, overlays, roving } from '../../../ui-kit/src/api'
@@ -78,14 +82,15 @@
     menu.show(event, [
       {
         label: host.pinned ? 'Unpin' : 'Pin',
+        icon: host.pinned ? PinOff : Pin,
         run: () => void remote.keep((kept) => withAbout(kept, host.id, { pinned: !host.pinned })),
       },
-      { label: 'Settings', run: () => hostPicker.manage() },
+      { label: 'Settings', icon: Settings, run: () => hostPicker.manage() },
     ])
   }
   function aboutGroup(event: MouseEvent, group: string) {
     event.preventDefault()
-    menu.show(event, [{ label: 'Open all', run: () => hostPicker.chooseGroup(group) }])
+    menu.show(event, [{ label: 'Open all', icon: SquareArrowOutUpRight, run: () => hostPicker.chooseGroup(group) }])
   }
 </script>
 

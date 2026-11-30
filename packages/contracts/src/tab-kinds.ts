@@ -1,7 +1,10 @@
 import type { TabKind } from './shell'
 
-export interface TabMenuItem {
+export type MenuMark = [tag: string, attrs: Record<string, string | number | undefined>][]
+interface TabMenuRow {
   readonly label: string
+  readonly icon?: MenuMark
+  readonly dot?: string
   readonly hint?: string | undefined
   readonly checked?: boolean
   readonly disabled?: boolean
@@ -9,6 +12,7 @@ export interface TabMenuItem {
   readonly more?: () => Promise<TabMenuEntry[]>
   readonly run: () => void
 }
+export type TabMenuItem = TabMenuRow & ({ readonly icon: MenuMark } | { readonly dot: string })
 export type TabMenuEntry = TabMenuItem | null
 export interface TabUsage {
   readonly cpu: number

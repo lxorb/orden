@@ -1,8 +1,25 @@
+import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
+import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
+import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs'
+import CircleOff from 'lucide/dist/esm/icons/circle-off.mjs'
+import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
+import EyeOff from 'lucide/dist/esm/icons/eye-off.mjs'
+import FolderInput from 'lucide/dist/esm/icons/folder-input.mjs'
+import Kanban from 'lucide/dist/esm/icons/kanban.mjs'
+import Link from 'lucide/dist/esm/icons/link.mjs'
+import Merge from 'lucide/dist/esm/icons/merge.mjs'
+import Palette from 'lucide/dist/esm/icons/palette.mjs'
+import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+import Plus from 'lucide/dist/esm/icons/plus.mjs'
+import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
+import Tag from 'lucide/dist/esm/icons/tag.mjs'
+import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import { type Base, type Group, groupName, type Row, type SelectOption, type Value } from '@orden/bases'
 import { copyText } from '../../ui-controls/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 import { asOneUndo, deleteTask, duplicateTask, linkToTask, writeEach } from './act'
+import { toneColour } from './chips'
 import { grouped } from './column-menu'
 import { bare } from './columns'
 import { forgottenGroup, renamedGroup, setHidden, setProperty } from './edit'
@@ -103,18 +120,20 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
   const valued = group.key !== null && name !== ''
   return [
     ...(ask.extra ?? []),
-    ...(option || unlisted ? [{ label: 'Rename', run: ask.rename }] : []),
+    ...(option || unlisted ? [{ label: 'Rename', icon: Pencil, run: ask.rename }] : []),
     ...(option
       ? [
-          grouped(event, 'Colour', () =>
+          grouped(event, 'Colour', Palette, () =>
             Promise.resolve([
               {
                 label: 'None',
+                icon: CircleOff,
                 checked: option.tone === undefined,
                 run: () => toneOption(kit, property, name, null),
               },
               ...TONES.map((one) => ({
                 label: one.label(),
+                dot: toneColour(one.tone) ?? 'currentColor',
                 checked: option.tone === one.tone,
                 run: () => toneOption(kit, property, name, one.tone),
               })),
@@ -124,13 +143,14 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
       : []),
     ...(unlisted && valued
       ? [
-          { label: 'Add as option', run: () => addAsOption(kit, property, name) },
+          { label: 'Add as option', icon: Plus, run: () => addAsOption(kit, property, name) },
           ...(options.length
             ? [
-                grouped(event, 'Merge into', () =>
+                grouped(event, 'Merge into', Merge, () =>
                   Promise.resolve(
                     options.map((one) => ({
                       label: one.value,
+                      icon: Tag,
                       run: () => mergeInto(kit, property, name, one.value),
                     })),
                   ),
@@ -141,12 +161,14 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
       : []),
     {
       label: 'Hide',
+      icon: EyeOff,
       run: () => kit.change((one, view) => setHidden(one, view, name, true)),
     },
     DIVIDER,
-    { label: 'Move left', disabled: at <= 0, run: () => ask.move(-1) },
+    { label: 'Move left', icon: ArrowLeft, disabled: at <= 0, run: () => ask.move(-1) },
     {
       label: 'Move right',
+      icon: ArrowRight,
       disabled: at === -1 || at >= names.length - 1,
       run: () => ask.move(1),
     },
@@ -155,6 +177,7 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
           DIVIDER,
           {
             label: 'Delete option',
+            icon: Trash2,
             danger: true,
             run: () => deleteOption(kit, property, name),
           },
@@ -176,15 +199,16 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
   const { kit, event, row, targets } = ask
   const path = notePath(row)
   return [
-    { label: 'Open', run: () => kit.choose(row) },
-    { label: 'Open in new tab', run: () => kit.open(row, 'tab') },
+    { label: 'Open', icon: SquareArrowOutUpRight, run: () => kit.choose(row) },
+    { label: 'Open in new tab', icon: AppWindow, run: () => kit.open(row, 'tab') },
     DIVIDER,
     ...(targets.length
       ? [
-          grouped(event, 'Move to', () =>
+          grouped(event, 'Move to', FolderInput, () =>
             Promise.resolve(
               targets.map((one) => ({
                 label: one.name,
+                icon: Kanban,
                 checked: one.here,
                 disabled: one.here,
                 run: () => ask.move(one.key),
@@ -195,6 +219,7 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
       : []),
     {
       label: 'Duplicate',
+      icon: CopyPlus,
       run: () => {
         if (row.task) void duplicateTask(row)
         else if (path) void workspace.duplicate(path)
@@ -202,6 +227,7 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
     },
     {
       label: 'Copy link',
+      icon: Link,
       run: () => {
         if (row.task) void linkToTask(row).then((link) => (link ? copyText(link) : undefined))
         else void copyText(noteLink(row))
@@ -210,6 +236,7 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
     DIVIDER,
     {
       label: 'Delete',
+      icon: Trash2,
       danger: true,
       run: () => {
         if (row.task) void deleteTask(row)

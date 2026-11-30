@@ -1,3 +1,14 @@
+import Bell from 'lucide/dist/esm/icons/bell.mjs'
+import BellOff from 'lucide/dist/esm/icons/bell-off.mjs'
+import CalendarDays from 'lucide/dist/esm/icons/calendar-days.mjs'
+import CalendarRange from 'lucide/dist/esm/icons/calendar-range.mjs'
+import CalendarSearch from 'lucide/dist/esm/icons/calendar-search.mjs'
+import CalendarX from 'lucide/dist/esm/icons/calendar-x.mjs'
+import Clock from 'lucide/dist/esm/icons/clock.mjs'
+import Flag from 'lucide/dist/esm/icons/flag.mjs'
+import Hash from 'lucide/dist/esm/icons/hash.mjs'
+import Timer from 'lucide/dist/esm/icons/timer.mjs'
+import TimerOff from 'lucide/dist/esm/icons/timer-off.mjs'
 import { addDays, weekday } from '@orden/bases'
 import type { Priority, Remind } from '@orden/markdown/task-line'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
@@ -18,6 +29,7 @@ export function dayRows(
 ): MenuEntry[] {
   const day = (due: string) => ({
     label: dayWords(due, today),
+    icon: CalendarDays,
     checked: current.due === due,
     run: () => set({ due }),
   })
@@ -26,10 +38,11 @@ export function dayRows(
     day(today),
     day(addDays(today, 1)),
     ...(weekend > addDays(today, 1) ? [day(weekend)] : []),
-    { ...day(addDays(today, (8 - weekday(today)) % 7 || 7)), label: 'Next week' },
+    { ...day(addDays(today, (8 - weekday(today)) % 7 || 7)), label: 'Next week', icon: CalendarRange },
     DIVIDER,
     {
       label: 'Pick a date…',
+      icon: CalendarSearch,
       asks: true,
       run: () => void ask('date', current.due).then((due) => due && set({ due })),
     },
@@ -37,17 +50,19 @@ export function dayRows(
       ? [
           {
             label: 'Set a time…',
+            icon: Clock,
             asks: true,
             run: () => void ask('time', current.time).then((time) => time && set({ due: current.due ?? today, time })),
           },
         ]
       : []),
-    ...(current.due ? [DIVIDER, { label: 'No date', run: () => set({ due: null, time: null }) }] : []),
+    ...(current.due ? [DIVIDER, { label: 'No date', icon: CalendarX, run: () => set({ due: null, time: null }) }] : []),
   ]
 }
 export const priorityRows = (current: Priority, set: (priority: Priority) => void): MenuEntry[] =>
   ([1, 2, 3, 4] as const).map((level) => ({
     label: `Priority ${level}`,
+    icon: Flag,
     checked: current === level,
     run: () => set(level),
   }))
@@ -60,6 +75,7 @@ export function remindRows(
   const has = (one: Remind) => current.some((held) => JSON.stringify(held) === JSON.stringify(one))
   const toggle = (one: Remind) => ({
     label: remindLabel(one, today),
+    icon: Bell,
     checked: has(one),
     run: () =>
       set(has(one) ? current.filter((held) => JSON.stringify(held) !== JSON.stringify(one)) : [...current, one]),
@@ -71,16 +87,17 @@ export function remindRows(
   return [
     ...timed.map(toggle),
     toggle(morning),
-    ...(current.length ? [DIVIDER, { label: 'Remove', run: () => set([]) }] : []),
+    ...(current.length ? [DIVIDER, { label: 'Remove', icon: BellOff, run: () => set([]) }] : []),
   ]
 }
 export const durationRows = (current: number | undefined, set: (minutes: number | null) => void): MenuEntry[] => [
   ...[15, 30, 45, 60, 90, 120].map((minutes) => ({
     label: durationLabel(minutes),
+    icon: Timer,
     checked: current === minutes,
     run: () => set(minutes),
   })),
-  ...(current === undefined ? [] : [DIVIDER, { label: 'Remove', run: () => set(null) }]),
+  ...(current === undefined ? [] : [DIVIDER, { label: 'Remove', icon: TimerOff, run: () => set(null) }]),
 ]
 export function tagRows(
   current: readonly string[],
@@ -90,6 +107,7 @@ export function tagRows(
   const all = [...new Set([...current, ...known])].sort((a, b) => a.localeCompare(b))
   return all.map((tag) => ({
     label: `#${tag}`,
+    icon: Hash,
     checked: current.includes(tag),
     run: () => set(current.includes(tag) ? current.filter((one) => one !== tag) : [...current, tag]),
   }))

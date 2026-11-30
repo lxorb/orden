@@ -1,3 +1,5 @@
+import Plus from 'lucide/dist/esm/icons/plus.mjs'
+import Sticker from 'lucide/dist/esm/icons/sticker.mjs'
 import type { TabKindParts, TabMenuEntry } from '@orden/contracts'
 import { iconChoice } from '../../icon-picker/src/api'
 import { iconEntries } from '../../row-menu/src/api'
@@ -13,17 +15,18 @@ function menu(id: string): TabMenuEntry[] {
   const tab = terminalOf(id)
   if (!tab) return []
   if (isOnlineTab(tab)) {
-    return [{ label: 'Open another', run: () => void openOnline(true) }, ...iconEntries(tab.path)]
+    return [{ label: 'Open another', icon: Plus, run: () => void openOnline(true) }, ...iconEntries(tab.path)]
   }
   const spec = readSpec(tab.doc)
   const beside = { folder: spec?.folder ?? null, beside: tab.id }
   return [
     {
       label: 'Open another',
+      icon: Plus,
       run: () => void openTerminal(spec?.shell, beside),
       more: () => shellRows((shell) => void openTerminal(shell.id, beside)),
     },
-    ...(spec ? [{ label: 'Choose an icon', run: () => iconChoice.terminal(tab.id) }] : []),
+    ...(spec ? [{ label: 'Choose an icon', icon: Sticker, run: () => iconChoice.terminal(tab.id) }] : []),
   ]
 }
 const specOf = (id: string) => {

@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test } from 'vitest'
-import { type IconNode, menu } from '../../ui-kit/src/api'
+import { type IconNode, menu, type MenuItem } from '../../ui-kit/src/api'
 
 const ContextMenu = (await import('./ContextMenu.svelte')).default
 const ICON: IconNode = [['circle', { cx: '12', cy: '12', r: '9' }]]
@@ -11,7 +11,7 @@ function open(items: { label: string; icon?: typeof ICON }[]) {
   shown = mount(ContextMenu, { target })
   menu.show(
     new MouseEvent('contextmenu', { clientX: 20, clientY: 20 }),
-    items.map((one) => ({ ...one, run: () => undefined })),
+    items.map((one) => ({ ...one, run: () => undefined }) as MenuItem),
   )
   flushSync()
   return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((row) => ({

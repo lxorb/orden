@@ -1,6 +1,6 @@
 import type { IconNode } from 'lucide'
 
-export interface MenuItem {
+export interface MenuAction {
   label: string
   icon?: IconNode
   dot?: string
@@ -14,6 +14,7 @@ export interface MenuItem {
   more?: () => Promise<MenuEntry[]>
   run: () => void
 }
+export type MenuItem = MenuAction & ({ icon: IconNode } | { dot: string })
 export const DIVIDER = null
 export type MenuEntry = MenuItem | typeof DIVIDER
 export interface MenuSubmenu {
@@ -21,7 +22,7 @@ export interface MenuSubmenu {
   disabled?: boolean
   rows: MenuRow[]
 }
-export type MenuRow = MenuItem | MenuSubmenu | typeof DIVIDER
+export type MenuRow = MenuAction | MenuSubmenu | typeof DIVIDER
 export function isSubmenu(row: MenuRow): row is MenuSubmenu {
   return row !== DIVIDER && 'rows' in row
 }

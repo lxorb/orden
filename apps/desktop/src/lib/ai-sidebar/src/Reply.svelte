@@ -1,4 +1,8 @@
 <script lang="ts">
+  import FileDown from 'lucide/dist/esm/icons/file-down.mjs'
+  import GitBranch from 'lucide/dist/esm/icons/git-branch.mjs'
+  import RotateCw from 'lucide/dist/esm/icons/rotate-cw.mjs'
+  import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs'
   import { untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import type { EditorView } from '@orden/editor'
@@ -134,17 +138,18 @@
     const listed = chat.models[provider.id] ?? []
     const rows: MenuEntry[] = listed.map((one) => ({
       label: one.name,
+      icon: Sparkles,
       checked: one.id === chat.head?.model,
       run: () => chat.retry({ provider: provider.id, id: one.id }),
     }))
-    menu.show(event, [{ label: 'Ask again', run: () => chat.retry() }, DIVIDER, ...rows], {
+    menu.show(event, [{ label: 'Ask again', icon: RotateCw, run: () => chat.retry() }, DIVIDER, ...rows], {
       title: 'Ask again',
     })
   }
   function moreMenu(event: MouseEvent) {
     menu.show(event, [
-      ...(answered ? [{ label: 'Save as a note', run: () => void saveAsNote() }] : []),
-      { label: 'Branch', run: () => chat.branch(undefined, turn.id) },
+      ...(answered ? [{ label: 'Save as a note', icon: FileDown, run: () => void saveAsNote() }] : []),
+      { label: 'Branch', icon: GitBranch, run: () => chat.branch(undefined, turn.id) },
     ])
   }
   const NOTICE_WORDS: Partial<Record<Notice['code'], string>> = {

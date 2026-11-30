@@ -1,3 +1,5 @@
+import Folder from 'lucide/dist/esm/icons/folder.mjs'
+import FolderInput from 'lucide/dist/esm/icons/folder-input.mjs'
 import type { MenuEntry } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
@@ -37,9 +39,10 @@ export function spaceEntry(tabs: readonly Tab[]): MenuEntry[] {
   return [
     {
       label: 'Move to space',
+      icon: FolderInput,
       asks: true,
       run: () => void whichSpace(spaces).then((space) => space && move(space)),
-      more: () => Promise.resolve(spaces.map((one) => ({ label: one.name, run: () => move(one.id) }))),
+      more: () => Promise.resolve(spaces.map((one) => ({ label: one.name, icon: Folder, run: () => move(one.id) }))),
     },
   ]
 }

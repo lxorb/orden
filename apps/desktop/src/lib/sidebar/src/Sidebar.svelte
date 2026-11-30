@@ -1,4 +1,14 @@
 <script lang="ts">
+  import Clock from 'lucide/dist/esm/icons/clock.mjs'
+  import Folder from 'lucide/dist/esm/icons/folder.mjs'
+  import Link from 'lucide/dist/esm/icons/link.mjs'
+  import ListTree from 'lucide/dist/esm/icons/list-tree.mjs'
+  import MessageSquare from 'lucide/dist/esm/icons/message-square.mjs'
+  import MoveVertical from 'lucide/dist/esm/icons/move-vertical.mjs'
+  import NotepadText from 'lucide/dist/esm/icons/notepad-text.mjs'
+  import Sparkle from 'lucide/dist/esm/icons/sparkle.mjs'
+  import SquareCheckBig from 'lucide/dist/esm/icons/square-check-big.mjs'
+  import type { IconNode } from 'lucide'
   import {
     ASK_MARK,
     carried,
@@ -204,14 +214,14 @@
   function slid(event: TransitionEvent) {
     if (event.target === event.currentTarget && event.propertyName === 'width') moving = false
   }
-  const PANELS: { id: Panel; label: string; path: string }[] = [
-    { id: 'tree', label: 'Files', path: FILES_MARK },
-    { id: 'outline', label: 'Outline', path: OUTLINE_MARK },
-    { id: 'tasks', label: 'Todos', path: TASKS_MARK },
-    { id: 'chats', label: 'Chats', path: CHATS_MARK },
-    { id: 'time', label: 'Time tracker', path: TIME_MARK },
-    { id: 'links', label: 'Links', path: LINKS_MARK },
-    { id: 'ask', label: 'Ask', path: ASK_MARK },
+  const PANELS: { id: Panel; label: string; path: string; icon: IconNode }[] = [
+    { id: 'tree', label: 'Files', path: FILES_MARK, icon: Folder },
+    { id: 'outline', label: 'Outline', path: OUTLINE_MARK, icon: ListTree },
+    { id: 'tasks', label: 'Todos', path: TASKS_MARK, icon: SquareCheckBig },
+    { id: 'chats', label: 'Chats', path: CHATS_MARK, icon: MessageSquare },
+    { id: 'time', label: 'Time tracker', path: TIME_MARK, icon: Clock },
+    { id: 'links', label: 'Links', path: LINKS_MARK, icon: Link },
+    { id: 'ask', label: 'Ask', path: ASK_MARK, icon: Sparkle },
   ]
   $effect(() => {
     ask?.spaces?.(workspace.spaces.map((one) => one.id))
@@ -221,10 +231,10 @@
       side,
       PANELS.map((one) => one.id),
     )
-    const pads: { id: Panel | 'scratchpad'; label: string; path: string }[] = padHere
-      ? [{ id: 'scratchpad', label: 'Scratchpad', path: SCRATCHPAD_MARK }]
+    const pads: { id: Panel | 'scratchpad'; label: string; path: string; icon: IconNode }[] = padHere
+      ? [{ id: 'scratchpad', label: 'Scratchpad', path: SCRATCHPAD_MARK, icon: NotepadText }]
       : []
-    const panelsHere: { id: Panel | 'scratchpad'; label: string; path: string }[] = held.flatMap((id) =>
+    const panelsHere: { id: Panel | 'scratchpad'; label: string; path: string; icon: IconNode }[] = held.flatMap((id) =>
       PANELS.filter((one) => one.id === id && offered(id)),
     )
     return [...panelsHere, ...pads]
@@ -259,6 +269,7 @@
       event,
       strip.behind.map((item) => ({
         label: item.label,
+        icon: item.icon,
         hint: shortcuts.hint(commandOf(item.id)),
         run: () => choose(item.id),
       })),
@@ -363,6 +374,7 @@
     return [
       {
         label: 'Move',
+        icon: MoveVertical,
         run: () => {
           void (async () => {
             const { prompt } = await import('../../ui-kit/src/api')

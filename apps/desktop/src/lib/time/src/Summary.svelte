@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CircleOff from 'lucide/dist/esm/icons/circle-off.mjs'
   import { overlays, segmented } from '../../ui-kit/src/api'
   import { menu } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
@@ -77,11 +78,17 @@
           .filter((one) => !one.archived || one.id === was)
           .map((one) => ({
             label: one.name,
+            dot: tintOf(one.id),
             checked: one.id === was,
             run: () => time.countAs(kind, place.key, one.id),
           })),
         null,
-        { label: 'No activity', checked: was === null, run: () => time.countAs(kind, place.key, null) },
+        {
+          label: 'No activity',
+          icon: CircleOff,
+          checked: was === null,
+          run: () => time.countAs(kind, place.key, null),
+        },
       ],
       { title: `Count as: ${place.name}` },
     )

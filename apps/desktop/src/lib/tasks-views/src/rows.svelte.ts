@@ -1,3 +1,16 @@
+import Calendar from 'lucide/dist/esm/icons/calendar.mjs'
+import CalendarRange from 'lucide/dist/esm/icons/calendar-range.mjs'
+import Circle from 'lucide/dist/esm/icons/circle.mjs'
+import CircleCheck from 'lucide/dist/esm/icons/circle-check.mjs'
+import CircleOff from 'lucide/dist/esm/icons/circle-off.mjs'
+import Flag from 'lucide/dist/esm/icons/flag.mjs'
+import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
+import Sun from 'lucide/dist/esm/icons/sun.mjs'
+import Sunrise from 'lucide/dist/esm/icons/sunrise.mjs'
+import Tag from 'lucide/dist/esm/icons/tag.mjs'
+import Target from 'lucide/dist/esm/icons/target.mjs'
+import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+import type { IconNode } from 'lucide'
 import { keyHint, keyPressed } from '@orden/contracts'
 import { dayAfter, PRIORITIES, PRIORITY_NAMES, type Todo, type TodoPatch } from '../../tasks-model/src/api'
 import { Selection } from '../../tree/src/api'
@@ -12,11 +25,11 @@ export interface RowsHost {
   open: (id: string | null) => void
   move?: (id: string, by: number) => Promise<void>
 }
-const DAYS: readonly [string, number | null][] = [
-  ['Today', 0],
-  ['Tomorrow', 1],
-  ['In a week', 7],
-  ['None', null],
+const DAYS: readonly [string, number | null, IconNode][] = [
+  ['Today', 0, Sun],
+  ['Tomorrow', 1, Sunrise],
+  ['In a week', 7, CalendarRange],
+  ['None', null, CircleOff],
 ]
 const rowOf = (event: Event): HTMLElement | null =>
   event.target instanceof Element ? event.target.closest<HTMLElement>('[data-todo]') : null
@@ -74,10 +87,14 @@ export class TodoRows {
     const today = this.host.shown.filter.today
     const days = (key: 'start' | 'deadline') => (): Promise<MenuEntry[]> =>
       Promise.resolve(
-        DAYS.map(([label, ahead]) => ({ label, run: set({ [key]: ahead === null ? null : dayAfter(today, ahead) }) })),
+        DAYS.map(([label, ahead, icon]) => ({
+          label,
+          icon,
+          run: set({ [key]: ahead === null ? null : dayAfter(today, ahead) }),
+        })),
       )
     const items: MenuEntry[] = [
-      ...(many ? [] : [{ label: 'Open', run: () => this.host.open(todo.id) }]),
+      ...(many ? [] : [{ label: 'Open', icon: SquareArrowOutUpRight, run: () => this.host.open(todo.id) }]),
       {
         label: done
           ? many
@@ -86,30 +103,36 @@ export class TodoRows {
           : many
             ? `Mark ${String(going.length)} as not done`
             : 'Mark as not done',
+        icon: done ? CircleCheck : Circle,
         run: () => void tickTodos(this.host.shown, going, done),
       },
       {
         label: 'Label',
+        icon: Tag,
         run: () => undefined,
         more: () =>
           Promise.resolve([
-            ...this.host.shown.labels.map((label) => ({ label, run: set({ labels: [label] }) })),
-            { label: 'No label', run: set({ labels: [] }) },
+            ...this.host.shown.labels.map((label) => ({ label, icon: Tag, run: set({ labels: [label] }) })),
+            { label: 'No label', icon: CircleOff, run: set({ labels: [] }) },
           ]),
       },
       {
         label: 'Priority',
+        icon: Flag,
         run: () => undefined,
         more: () =>
           Promise.resolve(
-            [...PRIORITIES].reverse().map((priority) => ({ label: PRIORITY_NAMES[priority], run: set({ priority }) })),
+            [...PRIORITIES]
+              .reverse()
+              .map((priority) => ({ label: PRIORITY_NAMES[priority], icon: Flag, run: set({ priority }) })),
           ),
       },
-      { label: 'Start date', run: () => undefined, more: days('start') },
-      { label: 'Deadline', run: () => undefined, more: days('deadline') },
+      { label: 'Start date', icon: Calendar, run: () => undefined, more: days('start') },
+      { label: 'Deadline', icon: Target, run: () => undefined, more: days('deadline') },
       DIVIDER,
       {
         label: many ? `Delete ${String(going.length)} todos` : 'Delete',
+        icon: Trash2,
         danger: true,
         hint: keyHint('tree.delete'),
         run: () => void this.remove(going),

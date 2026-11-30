@@ -6,7 +6,7 @@ import {
   DIVIDER,
   isSubmenu,
   type MenuGroup,
-  type MenuItem,
+  type MenuAction,
   type MenuRow,
 } from '../../ui-kit/src/api'
 import { ran } from '../../usage/src/api'
@@ -72,10 +72,10 @@ export interface MenuBarWords {
 export interface MenuBarSources {
   groups: MenuGroup[]
   file: { opening: MenuRow[]; closing: MenuRow[] }
-  settings: MenuItem | null
-  windowRows: MenuItem[]
-  helpRows: MenuItem[]
-  viewRows: MenuItem[]
+  settings: MenuAction | null
+  windowRows: MenuAction[]
+  helpRows: MenuAction[]
+  viewRows: MenuAction[]
   keyFor(command: string): string | null
   isWindowCommand(command: string): boolean
   words: MenuBarWords
@@ -237,7 +237,7 @@ export function describeMenuBar(sources: MenuBarSources): MenuBar {
   const runs = new Map<string, () => void>()
   const claim = claimer()
   const say = titled
-  const item = (row: MenuItem, id: string): NativeItem => {
+  const item = (row: MenuAction, id: string): NativeItem => {
     const key = row.command ? chordFor((one) => sources.keyFor(one), row.command) : null
     const accelerator = claim(key ? toAccelerator(key) : null)
     const standIn = row.command ? STAND_INS[row.command] : undefined
@@ -303,11 +303,11 @@ export function describeMenuBar(sources: MenuBarSources): MenuBar {
   ]
   const editRows = (rows: MenuRow[]): MenuRow[] => {
     const finding = rows.filter(
-      (row): row is MenuItem => row !== DIVIDER && !isSubmenu(row) && FINDING.includes(row.command ?? ''),
+      (row): row is MenuAction => row !== DIVIDER && !isSubmenu(row) && FINDING.includes(row.command ?? ''),
     )
     const first = finding[0]
     if (!first) return rows
-    const rest = rows.filter((row) => !finding.includes(row as MenuItem))
+    const rest = rows.filter((row) => !finding.includes(row as MenuAction))
     rest.splice(rows.indexOf(first), 0, { label: words.find, rows: finding })
     return rest
   }

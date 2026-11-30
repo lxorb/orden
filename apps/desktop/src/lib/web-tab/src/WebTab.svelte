@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
+  import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs'
   import { whenLoaded, settingsWindow } from '@orden/contracts'
   import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
@@ -503,6 +505,7 @@
     const { urls, at } = await pages.trail(tab.id)
     const rows = trailSteps(urls, at, forward).map(({ url, by }) => ({
       label: visited.titleOf(book, url) || shownAddress(url),
+      icon: forward ? ArrowRight : ArrowLeft,
       run: () => void pages.step(tab.id, forward ? 'forward' : 'back', by),
     }))
     menu.show(event, rows, { title: forward ? 'Forward' : 'Back' })

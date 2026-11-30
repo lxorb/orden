@@ -1,4 +1,9 @@
 <script lang="ts">
+  import AtSign from 'lucide/dist/esm/icons/at-sign.mjs'
+  import Globe from 'lucide/dist/esm/icons/globe.mjs'
+  import Mic from 'lucide/dist/esm/icons/mic.mjs'
+  import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
+  import Slash from 'lucide/dist/esm/icons/slash.mjs'
   import type { Entry } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
   import { Facts, Cross, DIVIDER, menu, overlays } from '../../ui-kit/src/api'
@@ -373,12 +378,12 @@
   }
   function plusMenu(event: MouseEvent) {
     menu.show(event, [
-      { label: 'Add photos and files', asks: true, run: chooseAndTake },
+      { label: 'Add photos and files', icon: Paperclip, asks: true, run: chooseAndTake },
       DIVIDER,
-      { label: 'Web search', checked: searching, run: toggleWeb },
-      ...(canDictate() ? [{ label: 'Dictate', run: () => void dictation.toggle(true) }] : []),
-      { label: 'Mention', run: () => typeAt('@') },
-      { label: 'Commands', disabled: !!chat.text.trim(), run: () => typeAt('/') },
+      { label: 'Web search', icon: Globe, checked: searching, run: toggleWeb },
+      ...(canDictate() ? [{ label: 'Dictate', icon: Mic, run: () => void dictation.toggle(true) }] : []),
+      { label: 'Mention', icon: AtSign, run: () => typeAt('@') },
+      { label: 'Commands', icon: Slash, disabled: !!chat.text.trim(), run: () => typeAt('/') },
     ])
   }
   function typeAt(mark: string) {

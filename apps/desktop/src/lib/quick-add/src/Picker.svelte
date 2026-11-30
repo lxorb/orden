@@ -78,6 +78,13 @@
           onclick={() => choose(row)}
         >
           <span class="tick">{row.checked ? '✓' : ''}</span>
+          {#if row.icon}
+            <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+              {#each row.icon as [tag, attrs], at (at)}
+                <svelte:element this={tag} {...attrs} />
+              {/each}
+            </svg>
+          {/if}
           <span class="orden-row-label">{row.label}</span>
         </button>
       </li>
@@ -111,5 +118,16 @@
     width: 1em;
     flex: none;
     color: var(--accent);
+  }
+  .mark {
+    flex: none;
+    width: var(--icon-md);
+    height: var(--icon-md);
+    color: var(--muted);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 </style>

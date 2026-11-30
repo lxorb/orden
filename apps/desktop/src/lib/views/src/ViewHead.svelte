@@ -1,4 +1,30 @@
 <script lang="ts">
+  import ChartColumn from 'lucide/dist/esm/icons/chart-column.mjs'
+  import ChartGantt from 'lucide/dist/esm/icons/chart-gantt.mjs'
+  import ClipboardList from 'lucide/dist/esm/icons/clipboard-list.mjs'
+  import Copy from 'lucide/dist/esm/icons/copy.mjs'
+  import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
+  import Database from 'lucide/dist/esm/icons/database.mjs'
+  import File from 'lucide/dist/esm/icons/file.mjs'
+  import FileDown from 'lucide/dist/esm/icons/file-down.mjs'
+  import FileText from 'lucide/dist/esm/icons/file-text.mjs'
+  import LayoutGrid from 'lucide/dist/esm/icons/layout-grid.mjs'
+  import LayoutTemplate from 'lucide/dist/esm/icons/layout-template.mjs'
+  import Link from 'lucide/dist/esm/icons/link.mjs'
+  import Lock from 'lucide/dist/esm/icons/lock.mjs'
+  import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
+  import Palette from 'lucide/dist/esm/icons/palette.mjs'
+  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+  import Plus from 'lucide/dist/esm/icons/plus.mjs'
+  import Rows2 from 'lucide/dist/esm/icons/rows-2.mjs'
+  import Rows3 from 'lucide/dist/esm/icons/rows-3.mjs'
+  import Rows4 from 'lucide/dist/esm/icons/rows-4.mjs'
+  import SquareKanban from 'lucide/dist/esm/icons/square-kanban.mjs'
+  import Table from 'lucide/dist/esm/icons/table.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+  import UnfoldVertical from 'lucide/dist/esm/icons/unfold-vertical.mjs'
+  import Zap from 'lucide/dist/esm/icons/zap.mjs'
+  import type { IconNode } from 'lucide'
   import { type Base, writeBase } from '@orden/bases'
   import { DIVIDER, menu, type MenuEntry, ORDER_MARK, segmented, viewport } from '../../ui-kit/src/api'
   import { relativeTo, shownName } from '../../platform/src/api'
@@ -69,10 +95,18 @@
     name: 'Rename',
   }
   const HEIGHTS = [
-    { lines: 1, label: 'Short' },
-    { lines: 2, label: 'Medium' },
-    { lines: 4, label: 'Tall' },
+    { lines: 1, label: 'Short', icon: Rows4 },
+    { lines: 2, label: 'Medium', icon: Rows3 },
+    { lines: 4, label: 'Tall', icon: Rows2 },
   ]
+  const LAYOUT_ICONS: Record<Layout, IconNode> = {
+    table: Table,
+    cards: LayoutGrid,
+    kanban: SquareKanban,
+    timeline: ChartGantt,
+    chart: ChartColumn,
+    form: ClipboardList,
+  }
   function linkTo(path: string): string {
     const root = workspace.activeSpace?.root ?? ''
     return `[[${relativeTo(root, path).replace(/\.md$/i, '')}]]`
@@ -80,9 +114,10 @@
   async function templateRows(chosen: string | undefined, pick: (link: string | null) => void): Promise<MenuEntry[]> {
     const found = await templates()
     return [
-      { label: 'Blank', checked: chosen === undefined, run: () => pick(null) },
+      { label: 'Blank', icon: File, checked: chosen === undefined, run: () => pick(null) },
       ...found.map((one) => ({
         label: shownName(one.name),
+        icon: FileText,
         checked: chosen === linkTo(one.path),
         run: () => pick(linkTo(one.path)),
       })),
@@ -107,6 +142,7 @@
         ? [
             ...views.map((one, at) => ({
               label: one.name ? one.name : title,
+              icon: LAYOUT_ICONS[layoutOf(one.type)],
               checked: at === live.at,
               run: () => (live.at = at),
             })),
@@ -114,18 +150,19 @@
           ]
         : []),
       ...(kit.writable && (kit.spec.builtin === undefined || views.length > 1)
-        ? [{ label: 'Rename', run: () => (renaming = true) }]
+        ? [{ label: 'Rename', icon: Pencil, run: () => (renaming = true) }]
         : []),
       ...(kit.writable
         ? [
-            { label: 'New view', run: () => kit.change((one, at) => addView(one, at, 'table')) },
-            { label: 'Duplicate view', run: () => kit.change((one, at) => addView(one, at)) },
+            { label: 'New view', icon: Plus, run: () => kit.change((one, at) => addView(one, at, 'table')) },
+            { label: 'Duplicate view', icon: CopyPlus, run: () => kit.change((one, at) => addView(one, at)) },
           ]
         : []),
       ...(kit.writable && views.length > 1
         ? [
             {
               label: 'Delete view',
+              icon: Trash2,
               danger: true,
               run: () => kit.change((one, at) => removeView(one, at)),
             },
@@ -136,6 +173,7 @@
             DIVIDER,
             {
               label: 'Copy to a base',
+              icon: Database,
               run: () => void copyToBase(writeBase(base), named),
             },
           ]
@@ -148,15 +186,17 @@
     return [
       {
         label: 'Colour',
+        icon: Palette,
         checked: view?.orden.colour !== undefined,
         run: () => (live.builder = { kind: 'colour' }),
       },
       ...(layout === 'table'
         ? [
-            grouped(event, 'Row height', () =>
+            grouped(event, 'Row height', UnfoldVertical, () =>
               Promise.resolve(
                 HEIGHTS.map((one) => ({
                   label: one.label,
+                  icon: one.icon,
                   checked: (view?.orden.lines ?? 1) === one.lines,
                   run: () =>
                     kit.change((b, at) => setViewOrden(b, at, 'lines', one.lines === 1 ? undefined : one.lines)),
@@ -169,6 +209,7 @@
         ? [
             {
               label: 'Automations',
+              icon: Zap,
               checked: Array.isArray(base.orden.kept.automations),
               run: () => (live.builder = { kind: 'automations' }),
             },
@@ -176,7 +217,7 @@
         : []),
       ...(notes
         ? [
-            grouped(event, 'Default template', () =>
+            grouped(event, 'Default template', LayoutTemplate, () =>
               templateRows(view?.orden.template ?? base.orden.template, (link) =>
                 kit.change((b, at) => setViewOrden(b, at, 'template', link ?? undefined)),
               ),
@@ -188,12 +229,14 @@
       DIVIDER,
       {
         label: view?.orden.locked ? 'Unlock view' : 'Lock view',
+        icon: view?.orden.locked ? LockOpen : Lock,
         run: () => kit.change((b, at) => setViewOrden(b, at, 'locked', view?.orden.locked ? undefined : true), true),
       },
       ...(kit.file !== null
         ? [
             {
               label: base.orden.locked ? 'Unlock base' : 'Lock base',
+              icon: base.orden.locked ? LockOpen : Lock,
               run: () => kit.change((b) => setBaseOrden(b, 'locked', base.orden.locked ? undefined : true), true),
             },
           ]
@@ -201,8 +244,8 @@
     ]
   }
   const csvRows = (): MenuEntry[] => [
-    { label: 'Copy as CSV', run: () => void copyCsv(live) },
-    { label: 'Save as CSV', run: () => void saveCsv(live, named) },
+    { label: 'Copy as CSV', icon: Copy, run: () => void copyCsv(live) },
+    { label: 'Save as CSV', icon: FileDown, run: () => void saveCsv(live, named) },
   ]
   function nameMenu(event: MouseEvent) {
     if (!base) return
@@ -216,6 +259,7 @@
       event,
       offered.map((one) => ({
         label: layoutName(one),
+        icon: LAYOUT_ICONS[one],
         run: () =>
           void kit
             .changed((b) => {
@@ -255,9 +299,10 @@
       [
         ...(kit.writable
           ? [
-              { label: 'Rename', run: () => (naming = at) },
+              { label: 'Rename', icon: Pencil, run: () => (naming = at) },
               {
                 label: 'Duplicate view',
+                icon: CopyPlus,
                 run: () => void kit.changed((b) => addView(b, at), at + 1).catch(() => undefined),
               },
             ]
@@ -266,6 +311,7 @@
           ? [
               {
                 label: 'Copy link',
+                icon: Link,
                 run: () => {
                   const root = workspace.activeSpace?.root ?? ''
                   void copyText(`![[${relativeTo(root, file)}#${one.name}]]`)
@@ -278,6 +324,7 @@
               DIVIDER,
               {
                 label: 'Delete view',
+                icon: Trash2,
                 danger: true,
                 run: () => {
                   const showing = live.at

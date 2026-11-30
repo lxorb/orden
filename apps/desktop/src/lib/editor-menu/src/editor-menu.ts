@@ -1,3 +1,51 @@
+import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
+import ArrowDownToLine from 'lucide/dist/esm/icons/arrow-down-to-line.mjs'
+import ArrowDownWideNarrow from 'lucide/dist/esm/icons/arrow-down-wide-narrow.mjs'
+import ArrowDown from 'lucide/dist/esm/icons/arrow-down.mjs'
+import ArrowLeftToLine from 'lucide/dist/esm/icons/arrow-left-to-line.mjs'
+import ArrowRightToLine from 'lucide/dist/esm/icons/arrow-right-to-line.mjs'
+import ArrowUpNarrowWide from 'lucide/dist/esm/icons/arrow-up-narrow-wide.mjs'
+import ArrowUpToLine from 'lucide/dist/esm/icons/arrow-up-to-line.mjs'
+import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
+import AudioLines from 'lucide/dist/esm/icons/audio-lines.mjs'
+import Bold from 'lucide/dist/esm/icons/bold.mjs'
+import ChevronsDownUp from 'lucide/dist/esm/icons/chevrons-down-up.mjs'
+import ChevronsUpDown from 'lucide/dist/esm/icons/chevrons-up-down.mjs'
+import ClipboardPaste from 'lucide/dist/esm/icons/clipboard-paste.mjs'
+import Code from 'lucide/dist/esm/icons/code.mjs'
+import Columns2 from 'lucide/dist/esm/icons/columns-2.mjs'
+import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
+import Copy from 'lucide/dist/esm/icons/copy.mjs'
+import Eraser from 'lucide/dist/esm/icons/eraser.mjs'
+import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
+import FileCode from 'lucide/dist/esm/icons/file-code.mjs'
+import Italic from 'lucide/dist/esm/icons/italic.mjs'
+import Link from 'lucide/dist/esm/icons/link.mjs'
+import IndentDecrease from 'lucide/dist/esm/icons/list-indent-decrease.mjs'
+import IndentIncrease from 'lucide/dist/esm/icons/list-indent-increase.mjs'
+import ListOrdered from 'lucide/dist/esm/icons/list-ordered.mjs'
+import List from 'lucide/dist/esm/icons/list.mjs'
+import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+import Pilcrow from 'lucide/dist/esm/icons/pilcrow.mjs'
+import Quote from 'lucide/dist/esm/icons/quote.mjs'
+import RemoveFormatting from 'lucide/dist/esm/icons/remove-formatting.mjs'
+import Repeat2 from 'lucide/dist/esm/icons/repeat-2.mjs'
+import ScissorsLineDashed from 'lucide/dist/esm/icons/scissors-line-dashed.mjs'
+import Scissors from 'lucide/dist/esm/icons/scissors.mjs'
+import Send from 'lucide/dist/esm/icons/send.mjs'
+import SeparatorHorizontal from 'lucide/dist/esm/icons/separator-horizontal.mjs'
+import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
+import SquareCode from 'lucide/dist/esm/icons/square-code.mjs'
+import StarOff from 'lucide/dist/esm/icons/star-off.mjs'
+import Star from 'lucide/dist/esm/icons/star.mjs'
+import Table from 'lucide/dist/esm/icons/table.mjs'
+import TextAlignCenter from 'lucide/dist/esm/icons/text-align-center.mjs'
+import TextAlignEnd from 'lucide/dist/esm/icons/text-align-end.mjs'
+import TextAlignStart from 'lucide/dist/esm/icons/text-align-start.mjs'
+import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+import Unlink from 'lucide/dist/esm/icons/unlink.mjs'
+import WandSparkles from 'lucide/dist/esm/icons/wand-sparkles.mjs'
+import type { IconNode } from 'lucide'
 import {
   type BlockKind,
   type BlockShape,
@@ -17,6 +65,7 @@ import {
   pasteHere,
   pasteIntoCell,
   type StateCommand,
+  type TableIcon,
   toggleBulletList,
   toggleOrderedList,
   setCalloutSign,
@@ -54,6 +103,20 @@ import { openExternal, isMarkdownPath, noteName, relativeTo } from '../../platfo
 import { shortcuts } from '../../shortcuts/src/api'
 import { unlocks } from '../../protect/src/api'
 
+const TABLE_ICONS: Record<TableIcon, IconNode> = {
+  'row-above': ArrowUpToLine,
+  'row-below': ArrowDownToLine,
+  'column-left': ArrowLeftToLine,
+  'column-right': ArrowRightToLine,
+  'align-left': TextAlignStart,
+  'align-centre': TextAlignCenter,
+  'align-right': TextAlignEnd,
+  'sort-up': ArrowUpNarrowWide,
+  'sort-down': ArrowDownWideNarrow,
+  duplicate: CopyPlus,
+  clear: Eraser,
+  delete: Trash2,
+}
 function runCommand(view: EditorView | undefined, command: StateCommand) {
   if (!view) return
   command({ state: view.state, dispatch: (transaction: Transaction) => view.dispatch(transaction) })
@@ -99,20 +162,22 @@ function blockEntries(view: EditorView | undefined, at: number | null, path: str
         spans.length > 1
           ? `${spans.length} blocks, ${words} words`
           : `${blockName(first?.kind ?? 'block')}, ${words} words`,
+      icon: Pilcrow,
       disabled: true,
       run: () => undefined,
     },
-    { label: 'Turn into', run: () => void turnInto(view, at) },
+    { label: 'Turn into', icon: Repeat2, run: () => void turnInto(view, at) },
     DIVIDER,
-    { label: 'Indent', run: () => indentBlocks(view, at) },
-    { label: 'Outdent', run: () => outdentBlocks(view, at) },
-    { label: 'Move up', run: () => moveBlocks(view, at, -1) },
-    { label: 'Move down', run: () => moveBlocks(view, at, 1) },
+    { label: 'Indent', icon: IndentIncrease, run: () => indentBlocks(view, at) },
+    { label: 'Outdent', icon: IndentDecrease, run: () => outdentBlocks(view, at) },
+    { label: 'Move up', icon: ArrowUp, run: () => moveBlocks(view, at, -1) },
+    { label: 'Move down', icon: ArrowDown, run: () => moveBlocks(view, at, 1) },
     ...calloutEntries(view),
     DIVIDER,
-    { label: 'Duplicate', run: () => duplicateBlocks(view, at) },
+    { label: 'Duplicate', icon: CopyPlus, run: () => duplicateBlocks(view, at) },
     {
       label: 'Copy link',
+      icon: Link,
       disabled: !name,
       run: () => {
         const targets = name ? blockTargets(view, at) : []
@@ -131,7 +196,7 @@ function blockEntries(view: EditorView | undefined, at: number | null, path: str
         )
       },
     },
-    { label: 'Delete', danger: true, run: () => deleteBlocks(view, at) },
+    { label: 'Delete', icon: Trash2, danger: true, run: () => deleteBlocks(view, at) },
     ...blockBookmark(view, at, path),
   ]
 }
@@ -142,11 +207,13 @@ function calloutEntries(view: EditorView): MenuEntry[] {
     DIVIDER,
     {
       label: 'Foldable',
+      icon: ChevronsUpDown,
       checked: sign !== '',
       run: () => runCommand(view, setCalloutSign('+')),
     },
     {
       label: 'Starts folded',
+      icon: ChevronsDownUp,
       checked: sign === '-',
       run: () => runCommand(view, setCalloutSign('-')),
     },
@@ -191,9 +258,10 @@ function blockBookmark(view: EditorView, at: number, path: string | null | undef
   )
   return [
     held
-      ? { label: 'Remove from Essentials', run: () => workspace.bookmarks.toggle(held) }
+      ? { label: 'Remove from Essentials', icon: StarOff, run: () => workspace.bookmarks.toggle(held) }
       : {
           label: spans.length > 1 ? 'Add blocks to Essentials' : 'Add block to Essentials',
+          icon: Star,
           run: () => {
             const said = blocksFor(view, at).map((one) => firstWords(view.state.doc.sliceString(one.from, one.to)))
             for (const [index, target] of blockTargets(view, at).entries()) {
@@ -204,8 +272,8 @@ function blockBookmark(view: EditorView, at: number, path: string | null | undef
         },
   ]
 }
-const rowsFor = (place: CommandPlace, on: object | undefined): MenuEntry[] =>
-  commandRows(place, on).map(({ label, run }) => ({ label, run }))
+const rowsFor = (place: CommandPlace, on: object | undefined, icon: IconNode): MenuEntry[] =>
+  commandRows(place, on).map(({ label, run }) => ({ label, icon, run }))
 function pasteInto(view: EditorView, cell: HTMLElement | null): void {
   if (!cell) {
     pasteHere(view)
@@ -231,18 +299,21 @@ function editorMenu(
   const clipboard: MenuEntry[] = [
     {
       label: 'Cut',
+      icon: Scissors,
       hint: shortcuts.hint('fixed.cut'),
       disabled: !selected || locked,
       run: cutSelection,
     },
     {
       label: 'Copy',
+      icon: Copy,
       hint: shortcuts.hint('fixed.copy'),
       disabled: !selected,
       run: copySelection,
     },
     {
       label: 'Paste',
+      icon: ClipboardPaste,
       hint: shortcuts.hint('fixed.paste'),
       disabled: locked,
       run: () => {
@@ -256,31 +327,35 @@ function editorMenu(
   return [
     ...clipboard,
     ...block,
-    ...(selected ? [DIVIDER, ...rowsFor('rewrite', view), ...rowsFor('send', view)] : []),
+    ...(selected ? [DIVIDER, ...rowsFor('rewrite', view, WandSparkles), ...rowsFor('send', view, Send)] : []),
     DIVIDER,
-    { label: 'Bold', hint: shortcuts.hint('format.bold'), run: run(toggleWrap('**')) },
-    { label: 'Italic', hint: shortcuts.hint('format.italic'), run: run(toggleWrap('*')) },
-    { label: 'Code', hint: shortcuts.hint('format.code'), run: run(toggleWrap('`')) },
-    { label: 'Link', hint: shortcuts.hint('format.link'), run: run(insertLink) },
+    { label: 'Bold', icon: Bold, hint: shortcuts.hint('format.bold'), run: run(toggleWrap('**')) },
+    { label: 'Italic', icon: Italic, hint: shortcuts.hint('format.italic'), run: run(toggleWrap('*')) },
+    { label: 'Code', icon: Code, hint: shortcuts.hint('format.code'), run: run(toggleWrap('`')) },
+    { label: 'Link', icon: Link, hint: shortcuts.hint('format.link'), run: run(insertLink) },
     {
       label: 'Clear formatting',
+      icon: RemoveFormatting,
       hint: shortcuts.hint('format.clear'),
       run: run(clearFormatting),
     },
     DIVIDER,
-    { label: 'Quote', hint: shortcuts.hint('paragraph.quote'), run: run(toggleQuote) },
+    { label: 'Quote', icon: Quote, hint: shortcuts.hint('paragraph.quote'), run: run(toggleQuote) },
     {
       label: 'Bulleted list',
+      icon: List,
       hint: shortcuts.hint('paragraph.bullet-list'),
       run: run(toggleBulletList),
     },
     {
       label: 'Numbered list',
+      icon: ListOrdered,
       hint: shortcuts.hint('paragraph.ordered-list'),
       run: run(toggleOrderedList),
     },
     {
       label: 'Table',
+      icon: Table,
       hint: shortcuts.hint('paragraph.table'),
       run: () => {
         if (view) insertTableToEdit(view)
@@ -288,27 +363,30 @@ function editorMenu(
     },
     {
       label: 'Code block',
+      icon: SquareCode,
       hint: shortcuts.hint('paragraph.code-block'),
       run: run(insertCodeFence),
     },
     {
       label: 'Horizontal rule',
+      icon: SeparatorHorizontal,
       hint: shortcuts.hint('paragraph.rule'),
       run: run(insertHorizontalRule),
     },
-    { label: 'Page break', run: run(insertPageBreak) },
+    { label: 'Page break', icon: ScissorsLineDashed, run: run(insertPageBreak) },
     DIVIDER,
     ...composerEntries(view),
     DIVIDER,
     {
       label: modes.sourceIn(view) ? 'Leave source mode' : 'Source mode',
+      icon: FileCode,
       hint: shortcuts.hint('app.source'),
       run: () => modes.toggleSource(view),
     },
   ]
 }
 function recordingEntries(view: EditorView | undefined, at: number | null): MenuEntry[] {
-  const rows = view && at !== null ? rowsFor('transcribe', { view, at }) : []
+  const rows = view && at !== null ? rowsFor('transcribe', { view, at }, AudioLines) : []
   return rows.length ? [DIVIDER, ...rows] : []
 }
 function linkEntries(view: EditorView | undefined, event: MouseEvent, path: string | null | undefined): MenuEntry[] {
@@ -321,30 +399,33 @@ function linkEntries(view: EditorView | undefined, event: MouseEvent, path: stri
   const jump = view && at !== null && link.hasAttribute('data-note') ? jumpAt(view.state, at) : null
   return [
     ...(jump && view ? noteEntries(jump, path ?? null, view.state) : []),
-    ...(href && webHref(href) !== null ? [{ label: 'Open in the browser', run: () => void openExternal(href) }] : []),
-    ...(href ? [{ label: 'Copy link address', run: () => void copyText(href) }] : []),
+    ...(href && webHref(href) !== null
+      ? [{ label: 'Open in the browser', icon: ExternalLink, run: () => void openExternal(href) }]
+      : []),
+    ...(href ? [{ label: 'Copy link address', icon: Link, run: () => void copyText(href) }] : []),
     ...(view && parts
       ? [
-          { label: 'Edit link', run: () => runCommand(view, editLink(parts.from)) },
+          { label: 'Edit link', icon: Pencil, run: () => runCommand(view, editLink(parts.from)) },
           ...(parts.words === null
             ? []
-            : [{ label: 'Remove link', run: () => runCommand(view, removeLink(parts.from)) }]),
+            : [{ label: 'Remove link', icon: Unlink, run: () => runCommand(view, removeLink(parts.from)) }]),
         ]
       : []),
     DIVIDER,
   ]
 }
 const noteEntries = (jump: NoteJump, from: string | null, state: EditorState): MenuEntry[] => [
-  { label: 'Open in new tab', run: () => void workspace.followLink(jump, 'behind', from) },
+  { label: 'Open in new tab', icon: AppWindow, run: () => void workspace.followLink(jump, 'behind', from) },
   ...(viewport.touch
     ? []
     : [
         {
           label: 'Open to the side',
+          icon: Columns2,
           run: () => void workspace.followLink(jump, 'aside', from),
         },
       ]),
-  { label: 'Copy link', run: () => void copyText(linkOf(jump, state)) },
+  { label: 'Copy link', icon: Link, run: () => void copyText(linkOf(jump, state)) },
 ]
 function linkOf(jump: NoteJump, state: EditorState): string {
   const fragment =
@@ -361,14 +442,16 @@ function pictureEntries(view: EditorView | undefined, event: MouseEvent): MenuEn
   return [
     {
       label: 'Copy picture',
+      icon: Copy,
       run: () => void copyPicture(pictureUrl(view.state, picture)).catch(() => undefined),
     },
-    { label: 'Open picture', run: () => showPicture(view, picture) },
+    { label: 'Open picture', icon: SquareArrowOutUpRight, run: () => showPicture(view, picture) },
     ...(view.state.readOnly
       ? []
       : [
           {
             label: 'Delete picture',
+            icon: Trash2,
             danger: true,
             run: () => runCommand(view, deletePicture(picture)),
           },
@@ -381,7 +464,8 @@ export function showEditorMenu(event: MouseEvent, view: EditorView | undefined, 
   const table = view ? tableMenuAt(event.target) : null
   if (table) {
     const clipboard = table.cell ? [DIVIDER, ...editorMenu(view, [], table.cell, table.picked)] : []
-    menu.show(event, [...table.entries, ...clipboard], { near: true, until: unlocks.held })
+    const entries = table.entries.map((one) => one && { ...one, icon: TABLE_ICONS[one.icon] })
+    menu.show(event, [...entries, ...clipboard], { near: true, until: unlocks.held })
     return
   }
   menu.show(

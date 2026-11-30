@@ -1,4 +1,8 @@
 <script lang="ts">
+  import ArrowUpDown from 'lucide/dist/esm/icons/arrow-up-down.mjs'
+  import EyeOff from 'lucide/dist/esm/icons/eye-off.mjs'
+  import Hash from 'lucide/dist/esm/icons/hash.mjs'
+  import X from 'lucide/dist/esm/icons/x.mjs'
   import { keyElsewhere, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
   import { type Answer, groupName, type Group, orderId, type Row, rowId, type Value, isWhen } from '@orden/bases'
   import { tick, untrack } from 'svelte'
@@ -28,6 +32,7 @@
   import BoardNew from './BoardNew.svelte'
   import { cardEntries, columnEntries, optionFor, renameOption } from './board-menus'
   import { toneColour, valueText } from './chips'
+  import { EDITOR_ICONS } from './column-menu'
   import { editorOf, displayName, keyWritten } from './columns'
   import { dragging, droppable, placeAmong, type Point } from './drag.svelte'
   import { dropInto, inTurn } from './drop'
@@ -151,6 +156,7 @@
     const name = groupName(group.key)
     const hide = {
       label: 'Hide',
+      icon: EyeOff,
       run: () => kit.change((one, at) => setHidden(one, at, name, true)),
     }
     if (!property || days) {
@@ -190,6 +196,7 @@
       const label = propertyName(one, displayName(base, one))
       return names.map((summary) => ({
         label: `${label}: ${summaryName(summary)}`,
+        icon: EDITOR_ICONS[kind],
         checked: summaries[one] === summary,
         run: () => kit.change((next, at) => setSummary(next, at, one, summaries[one] === summary ? null : summary)),
       }))
@@ -199,6 +206,7 @@
       [
         {
           label: 'Count',
+          icon: Hash,
           checked: !Object.keys(summaries).length,
           run: () =>
             kit.change((next, at) => Object.keys(summaries).reduce((one, key) => setSummary(one, at, key, null), next)),
@@ -325,9 +333,10 @@
       [
         {
           label: 'Remove sort',
+          icon: ArrowUpDown,
           run: () => shuffle(name, order, true),
         },
-        { label: 'Cancel', run: () => undefined },
+        { label: 'Cancel', icon: X, run: () => undefined },
       ],
       { title: 'Remove sort?' },
     )

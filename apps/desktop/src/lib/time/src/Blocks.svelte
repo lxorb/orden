@@ -1,4 +1,10 @@
 <script lang="ts">
+  import ArrowDownToLine from 'lucide/dist/esm/icons/arrow-down-to-line.mjs'
+  import ArrowUpToLine from 'lucide/dist/esm/icons/arrow-up-to-line.mjs'
+  import Merge from 'lucide/dist/esm/icons/merge.mjs'
+  import Replace from 'lucide/dist/esm/icons/replace.mjs'
+  import Split from 'lucide/dist/esm/icons/split.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { midnightOf } from '../../platform/src/api'
   import { localDate } from '../../platform/src/api'
   import { closeOnBack, DIVIDER, longPress, menu, type MenuEntry } from '../../ui-kit/src/api'
@@ -171,9 +177,9 @@
       menu.show(
         event,
         [
-          ...(run ? [{ label: `Merge ${String(run.length)} blocks`, run: () => mergeAll(run) }] : []),
+          ...(run ? [{ label: `Merge ${String(run.length)} blocks`, icon: Merge, run: () => mergeAll(run) }] : []),
           ...(run ? [DIVIDER] : []),
-          { label: `Delete ${String(many.length)} blocks`, danger: true, run: () => remove(many) },
+          { label: `Delete ${String(many.length)} blocks`, icon: Trash2, danger: true, run: () => remove(many) },
         ],
         { title: `${String(many.length)} blocks` },
       )
@@ -182,12 +188,12 @@
     const { before, after } = neighbours(id)
     const anchor = list?.querySelector(`[data-time-block="${CSS.escape(id)}"] [data-time-chip]`) ?? null
     const items: MenuEntry[] = [
-      { label: 'Change activity', run: () => changeOf(id, anchor) },
-      { label: 'Split', run: () => split(id) },
-      ...(before ? [{ label: 'Merge with previous', run: () => merge(id, before) }] : []),
-      ...(after ? [{ label: 'Merge with next', run: () => merge(id, after) }] : []),
+      { label: 'Change activity', icon: Replace, run: () => changeOf(id, anchor) },
+      { label: 'Split', icon: Split, run: () => split(id) },
+      ...(before ? [{ label: 'Merge with previous', icon: ArrowUpToLine, run: () => merge(id, before) }] : []),
+      ...(after ? [{ label: 'Merge with next', icon: ArrowDownToLine, run: () => merge(id, after) }] : []),
       DIVIDER,
-      { label: 'Delete', danger: true, run: () => remove([id]) },
+      { label: 'Delete', icon: Trash2, danger: true, run: () => remove([id]) },
     ]
     menu.show(event, items, { title: 'Block' })
   }

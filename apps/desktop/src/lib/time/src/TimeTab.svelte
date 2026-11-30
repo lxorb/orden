@@ -1,4 +1,7 @@
 <script lang="ts">
+  import HeartPulse from 'lucide/dist/esm/icons/heart-pulse.mjs'
+  import Shapes from 'lucide/dist/esm/icons/shapes.mjs'
+  import Watch from 'lucide/dist/esm/icons/watch.mjs'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dayOf, dur, fly, isDesktop, localDate, midnightOf } from '../../platform/src/api'
@@ -144,9 +147,9 @@
       menu.show(
         event,
         [
-          { label: 'Activities', run: manage },
-          { label: 'Import watch data (FIT)...', run: () => picking?.click() },
-          ...(isDesktop ? [{ label: 'Heart rate monitor...', run: () => (heartOpen = true) }] : []),
+          { label: 'Activities', icon: Shapes, run: manage },
+          { label: 'Import watch data (FIT)...', icon: Watch, run: () => picking?.click() },
+          ...(isDesktop ? [{ label: 'Heart rate monitor...', icon: HeartPulse, run: () => (heartOpen = true) }] : []),
           DIVIDER,
           ...trackingMenu(),
         ],

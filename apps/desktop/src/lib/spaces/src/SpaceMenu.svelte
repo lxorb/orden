@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import type { SharedItem } from '../../accounts/src/api'
   import { fileMark } from '../../marks/src/api'
   import { FileMark } from '../../marks/src/api'
@@ -34,6 +35,7 @@
       [
         {
           label: 'Remove from your list',
+          icon: LogOut,
           danger: true,
           run: () => void sharedWithYou.leave(item),
         },

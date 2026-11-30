@@ -1,3 +1,7 @@
+import ClipboardPaste from 'lucide/dist/esm/icons/clipboard-paste.mjs'
+import Copy from 'lucide/dist/esm/icons/copy.mjs'
+import Scissors from 'lucide/dist/esm/icons/scissors.mjs'
+import SquareDashedText from 'lucide/dist/esm/icons/square-dashed-text.mjs'
 import { copySelection, cutSelection } from '../../ui-controls/src/api'
 import {
   stepped,
@@ -50,18 +54,21 @@ export function fieldEntries(field: TextField): MenuEntry[] {
   return [
     {
       label: 'Cut',
+      icon: Scissors,
       hint: shortcuts.hint('fixed.cut'),
       disabled: !selected || locked || secret,
       run: cutSelection,
     },
     {
       label: 'Copy',
+      icon: Copy,
       hint: shortcuts.hint('fixed.copy'),
       disabled: !selected || secret,
       run: copySelection,
     },
     {
       label: 'Paste',
+      icon: ClipboardPaste,
       hint: shortcuts.hint('fixed.paste'),
       disabled: locked,
       run: () => void pasteInto(field),
@@ -69,6 +76,7 @@ export function fieldEntries(field: TextField): MenuEntry[] {
     DIVIDER,
     {
       label: 'Select all',
+      icon: SquareDashedText,
       hint: showCombination('Mod-a', shortcuts.platform),
       disabled: field.value === '',
       run: () => field.select(),

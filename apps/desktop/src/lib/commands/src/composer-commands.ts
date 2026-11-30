@@ -1,3 +1,7 @@
+import FileOutput from 'lucide/dist/esm/icons/file-output.mjs'
+import FileText from 'lucide/dist/esm/icons/file-text.mjs'
+import Merge from 'lucide/dist/esm/icons/merge.mjs'
+import Split from 'lucide/dist/esm/icons/split.mjs'
 import type { EditorView } from '@orden/editor'
 import type { Command } from './commands'
 import { type MenuEntry } from '../../ui-kit/src/api'
@@ -43,6 +47,7 @@ export function composerCommands(view?: EditorView): Command[] {
     {
       id: 'merge-into',
       label: 'Merge into…',
+      icon: Merge,
       disabled: !canMerge(path, view),
       run: () => {
         if (path) void merge(path)
@@ -51,6 +56,7 @@ export function composerCommands(view?: EditorView): Command[] {
     {
       id: 'split-at-caret',
       label: 'Split at caret',
+      icon: Split,
       disabled: !canWrite(path, view) || !hasRest(view),
       run: () => {
         if (view) void workspace.splitAtCaret(view.state.selection.main.head)
@@ -59,6 +65,7 @@ export function composerCommands(view?: EditorView): Command[] {
     {
       id: 'extract-selection',
       label: 'Extract selection',
+      icon: FileOutput,
       disabled: !canWrite(path, view) || !hasSelection(view),
       run: () => {
         if (!view) return
@@ -75,6 +82,7 @@ async function merge(path: string) {
 export function composerEntries(view?: EditorView): MenuEntry[] {
   return composerCommands(view).map((command) => ({
     label: command.label,
+    icon: command.icon ?? FileText,
     disabled: command.disabled ?? false,
     run: command.run,
   }))

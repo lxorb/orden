@@ -1,3 +1,5 @@
+import Ban from 'lucide/dist/esm/icons/ban.mjs'
+import Flag from 'lucide/dist/esm/icons/flag.mjs'
 import type { Message, Who } from '@orden/chats'
 import { DIVIDER, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import type { ChatPage } from './chat.svelte'
@@ -73,7 +75,7 @@ export function moderationRows(page: ChatPage, message: Message): MenuEntry[] {
   const name = nameOf(message.author, page.members, page.entry?.space ?? null)
   return [
     DIVIDER,
-    { label: 'Report', run: () => void reportMessage(page, message) },
-    { label: `Block ${name}`, danger: true, run: () => void blockPerson(page.id, message.author, name) },
+    { label: 'Report', icon: Flag, run: () => void reportMessage(page, message) },
+    { label: `Block ${name}`, icon: Ban, danger: true, run: () => void blockPerson(page.id, message.author, name) },
   ]
 }

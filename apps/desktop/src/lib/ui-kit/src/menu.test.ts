@@ -25,7 +25,7 @@ describe('what opens a menu', () => {
   })
 })
 describe('which menu is showing (#2481)', () => {
-  const row = (label: string) => ({ label, run: () => undefined })
+  const row = (label: string) => ({ label, icon: [], run: () => undefined })
   test('a submenu is still the menu it came from, a new menu is another, and a closed one is none', () => {
     const first = menu.show(press(), [row('Copy')])
     expect(first).toBeGreaterThan(0)
@@ -49,25 +49,25 @@ describe('which menu is showing (#2481)', () => {
 describe('a menu held by a signal', () => {
   test('closes when the signal goes, but a later menu stays', () => {
     const lock = new AbortController()
-    menu.show(press(), [{ label: 'Delete', run: () => undefined }], { until: lock.signal })
+    menu.show(press(), [{ label: 'Delete', icon: [], run: () => undefined }], { until: lock.signal })
     expect(menu.open).toBe(true)
     lock.abort()
     expect(menu.open).toBe(false)
     const again = new AbortController()
-    menu.show(press(), [{ label: 'Copy', run: () => undefined }], { until: again.signal })
-    menu.show(press(), [{ label: 'Paste', run: () => undefined }])
+    menu.show(press(), [{ label: 'Copy', icon: [], run: () => undefined }], { until: again.signal })
+    menu.show(press(), [{ label: 'Paste', icon: [], run: () => undefined }])
     again.abort()
     expect(menu.open).toBe(true)
   })
   test('never opens once its signal has gone', () => {
     const lock = new AbortController()
     lock.abort()
-    menu.show(press(), [{ label: 'Delete', run: () => undefined }], { until: lock.signal })
+    menu.show(press(), [{ label: 'Delete', icon: [], run: () => undefined }], { until: lock.signal })
     expect(menu.open).toBe(false)
   })
 })
 describe('the lines between the rows of a menu (#2374)', () => {
-  const row = (label: string) => ({ label, run: () => undefined })
+  const row = (label: string) => ({ label, icon: [], run: () => undefined })
   const [a, b, c, d] = ['A', 'B', 'C', 'D'].map(row)
   const drawn = (items: Parameters<typeof trim>[0]) =>
     trim(items).map((one) => (one === null ? '|' : (one as { label: string }).label))

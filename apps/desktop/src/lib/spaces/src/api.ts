@@ -1,3 +1,13 @@
+import Archive from 'lucide/dist/esm/icons/archive.mjs'
+import ArrowDown from 'lucide/dist/esm/icons/arrow-down.mjs'
+import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
+import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
+import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+import Settings from 'lucide/dist/esm/icons/settings.mjs'
+import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs'
+import Sticker from 'lucide/dist/esm/icons/sticker.mjs'
+import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+import UserPen from 'lucide/dist/esm/icons/user-pen.mjs'
 import { account } from '../../accounts/src/api'
 import { iconChoice } from '../../icon-picker/src/api'
 import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt } from '../../ui-kit/src/api'
@@ -76,33 +86,40 @@ async function nudgeSpace(space: Space, by: -1 | 1) {
 export function spaceMenu(space: Space): MenuEntry[] {
   const theirs = roleOf(space.root) !== 'owner'
   return trim([
-    ...(managesSpace(space.root) ? [{ label: 'Rename', run: () => void renameSpace(space) }] : []),
-    ...(canWriteAt(space.root) ? [{ label: 'Choose an icon', run: () => iconChoice.space(space.id) }] : []),
-    { label: 'Settings', run: () => settingsWindow().show('space', space.root) },
+    ...(managesSpace(space.root) ? [{ label: 'Rename', icon: Pencil, run: () => void renameSpace(space) }] : []),
+    ...(canWriteAt(space.root)
+      ? [{ label: 'Choose an icon', icon: Sticker, run: () => iconChoice.space(space.id) }]
+      : []),
+    { label: 'Settings', icon: Settings, run: () => settingsWindow().show('space', space.root) },
     ...(chats?.chatsRows(space.root) ?? []),
-    ...(canTrustAgain(space) ? [{ label: 'Trust this space again', run: () => void trustAgain(space) }] : []),
+    ...(canTrustAgain(space)
+      ? [{ label: 'Trust this space again', icon: ShieldCheck, run: () => void trustAgain(space) }]
+      : []),
     ...(theirs || isShared(space.root)
       ? [
           {
             label: 'Nickname',
+            icon: UserPen,
             run: () => void import('../../accounts-ui/src/api').then((one) => one.nameHere(space)),
           },
         ]
       : []),
     DIVIDER,
-    ...(canNudge(space, -1) ? [{ label: 'Move up', run: () => void nudgeSpace(space, -1) }] : []),
-    ...(canNudge(space, 1) ? [{ label: 'Move down', run: () => void nudgeSpace(space, 1) }] : []),
+    ...(canNudge(space, -1) ? [{ label: 'Move up', icon: ArrowUp, run: () => void nudgeSpace(space, -1) }] : []),
+    ...(canNudge(space, 1) ? [{ label: 'Move down', icon: ArrowDown, run: () => void nudgeSpace(space, 1) }] : []),
     DIVIDER,
     ...(workspace.shownSpaces.length > 1 && !workspace.archivedSpaces.has(space.root)
       ? [
           {
             label: 'Archive',
+            icon: Archive,
             run: () => void spaceArchiving().then((one) => one.archiveSpace(space)),
           },
         ]
       : []),
     {
       label: theirs ? 'Leave space' : 'Delete space',
+      icon: theirs ? LogOut : Trash2,
       danger: true,
       run: () => void deleteSpace(space),
     },

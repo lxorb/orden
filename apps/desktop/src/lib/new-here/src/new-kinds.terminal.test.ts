@@ -16,8 +16,8 @@ providePort('terminal.making', {
   },
   shells: (open) =>
     Promise.resolve([
-      { label: 'PowerShell', checked: true, run: () => open('pwsh') },
-      { label: 'Ubuntu', run: () => open('wsl:Ubuntu') },
+      { label: 'PowerShell', icon: [], checked: true, run: () => open('pwsh') },
+      { label: 'Ubuntu', icon: [], run: () => open('wsl:Ubuntu') },
     ]),
   warm: () => Promise.resolve(),
   pickHost: (pane) => {

@@ -1,3 +1,22 @@
+import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
+import ArrowLeftRight from 'lucide/dist/esm/icons/arrow-left-right.mjs'
+import BookOpen from 'lucide/dist/esm/icons/book-open.mjs'
+import Columns2 from 'lucide/dist/esm/icons/columns-2.mjs'
+import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
+import Locate from 'lucide/dist/esm/icons/locate.mjs'
+import Maximize2 from 'lucide/dist/esm/icons/maximize-2.mjs'
+import Minimize2 from 'lucide/dist/esm/icons/minimize-2.mjs'
+import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+import Pin from 'lucide/dist/esm/icons/pin.mjs'
+import Play from 'lucide/dist/esm/icons/play.mjs'
+import RotateCcw from 'lucide/dist/esm/icons/rotate-ccw.mjs'
+import RotateCw from 'lucide/dist/esm/icons/rotate-cw.mjs'
+import Rows2 from 'lucide/dist/esm/icons/rows-2.mjs'
+import Save from 'lucide/dist/esm/icons/save.mjs'
+import Square from 'lucide/dist/esm/icons/square.mjs'
+import SquarePen from 'lucide/dist/esm/icons/square-pen.mjs'
+import X from 'lucide/dist/esm/icons/x.mjs'
+import type { IconNode } from 'lucide'
 import { tabKindParts, webPages } from '@orden/contracts'
 import { isChatTarget } from '@orden/markdown/links'
 import { agentMarks } from '../../workspace/src/api'
@@ -26,13 +45,14 @@ function agentEntries(tab: Tab): MenuEntry[] {
   if (!worn || !act) return []
   return [
     worn.stopped
-      ? { label: 'Resume', run: () => act(tab.id, 'resume') }
-      : { label: 'Stop', run: () => act(tab.id, 'stop') },
+      ? { label: 'Resume', icon: Play, run: () => act(tab.id, 'resume') }
+      : { label: 'Stop', icon: Square, run: () => act(tab.id, 'stop') },
     DIVIDER,
   ]
 }
-const keyed = (label: string, id: string, run: () => void, more = {}): MenuEntry => ({
+const keyed = (label: string, icon: IconNode, id: string, run: () => void, more = {}): MenuEntry => ({
   label,
+  icon,
   hint: shortcuts.hint(id),
   run,
   ...more,
@@ -41,6 +61,7 @@ const when = (yes: boolean, ...rows: MenuEntry[]): MenuEntry[] => (yes ? rows : 
 function keepEntry(tab: Tab): MenuEntry[] {
   return when(tab.id === workspace.previewTabId, {
     label: 'Keep open',
+    icon: Pin,
     run: () => workspace.keep(tab.id),
   })
 }
@@ -48,20 +69,21 @@ function paneEntries(tab: Tab): MenuEntry[] {
   const entries = [
     ...when(
       workspace.canSplit('row', tab.id),
-      keyed('Split right', 'pane.split-right', () => workspace.split('row', tab.id)),
+      keyed('Split right', Columns2, 'pane.split-right', () => workspace.split('row', tab.id)),
     ),
     ...when(
       workspace.canSplit('column', tab.id),
-      keyed('Split down', 'pane.split-down', () => workspace.split('column', tab.id)),
+      keyed('Split down', Rows2, 'pane.split-down', () => workspace.split('column', tab.id)),
     ),
     ...when(
       workspace.canMoveToOtherPane(tab.id),
-      keyed('Move to other pane', 'pane.move-tab', () => moveToOtherPane(tab.id)),
+      keyed('Move to other pane', ArrowLeftRight, 'pane.move-tab', () => moveToOtherPane(tab.id)),
     ),
     ...when(
       !viewport.touch,
       keyed(
         workspace.panes.fills === null ? 'Full window' : 'Leave full window',
+        workspace.panes.fills === null ? Maximize2 : Minimize2,
         'app.fill-tab',
         () => void toggleFill(tab.id),
       ),
@@ -72,7 +94,9 @@ function paneEntries(tab: Tab): MenuEntry[] {
 function readingEntry(tab: Tab): MenuEntry[] {
   return when(
     tab.kind === 'note',
-    keyed(tab.reading ? 'Leave reading' : 'Reading', 'app.reading', () => workspace.toggleReading(tab.id)),
+    keyed(tab.reading ? 'Leave reading' : 'Reading', tab.reading ? SquarePen : BookOpen, 'app.reading', () =>
+      workspace.toggleReading(tab.id),
+    ),
     DIVIDER,
   )
 }
@@ -88,11 +112,11 @@ function tabEntries(tab: Tab): MenuEntry[] {
   return [
     ...when(
       renamesFromTab(tab),
-      keyed('Rename', 'tabs.rename', () => renameFromTab(tab.id)),
+      keyed('Rename', Pencil, 'tabs.rename', () => renameFromTab(tab.id)),
     ),
     ...when(
       duplicable(tab),
-      keyed('Duplicate', 'app.duplicate-tab', () => duplicateTab(tab.id)),
+      keyed('Duplicate', CopyPlus, 'app.duplicate-tab', () => duplicateTab(tab.id)),
     ),
     ...bookmarkAll(tab.path === null ? [] : [tab.path]),
   ]
@@ -102,26 +126,30 @@ function inListEntry(tab: Tab): MenuEntry[] {
   const path = tab.path
   if (path === null || root === undefined || withinSpace(root, path) === null) return []
   const label = tab.kind === 'channel' || isChatTarget(path) ? 'Show in Chats' : 'Show in the file list'
-  return [keyed(label, 'app.reveal', () => workspace.revealNote(path))]
+  return [keyed(label, Locate, 'app.reveal', () => workspace.revealNote(path))]
 }
 function closeEntries(tab: Tab, close: () => void, others: number, after: () => void): MenuEntry[] {
   const around = (label: string, id: string, how: 'right' | 'all') =>
-    keyed(label, id, () => void workspace.closeAround(tab.id, how), {
+    keyed(label, X, id, () => void workspace.closeAround(tab.id, how), {
       disabled: workspace.closesAround(tab.id, how) === 0,
     })
   return [
-    keyed('Close', 'app.close', close),
-    { label: 'Close others', disabled: others === 0, run: after },
+    keyed('Close', X, 'app.close', close),
+    { label: 'Close others', icon: X, disabled: others === 0, run: after },
     around(closeAfterLabel(), 'app.close-right', 'right'),
     around('Close all', 'app.close-all', 'all'),
     ...when(
       workspace.closed.any,
-      keyed('Reopen closed tab', 'app.reopen', () => void workspace.reopenClosed()),
+      keyed('Reopen closed tab', RotateCcw, 'app.reopen', () => void workspace.reopenClosed()),
     ),
   ]
 }
 function saveEntry(tab: Tab): MenuEntry[] {
-  return when(isUnsaved(tab.note), { label: 'Save', hint: shortcuts.saveHint, run: () => askPlace(tab.id) }, DIVIDER)
+  return when(
+    isUnsaved(tab.note),
+    { label: 'Save', icon: Save, hint: shortcuts.saveHint, run: () => askPlace(tab.id) },
+    DIVIDER,
+  )
 }
 function pickMenu(tabs: readonly Tab[], paneId: string): MenuEntry[] {
   const ids = tabs.map((one) => one.id)
@@ -133,6 +161,7 @@ function pickMenu(tabs: readonly Tab[], paneId: string): MenuEntry[] {
       web.length > 0,
       {
         label: 'Reload',
+        icon: RotateCw,
         run: () => {
           for (const one of web) void webPages().reload(one.id)
         },
@@ -141,7 +170,7 @@ function pickMenu(tabs: readonly Tab[], paneId: string): MenuEntry[] {
     ),
     ...when(
       tabs.every(duplicable),
-      keyed('Duplicate', 'app.duplicate-tab', () => duplicateMany(ids)),
+      keyed('Duplicate', CopyPlus, 'app.duplicate-tab', () => duplicateMany(ids)),
     ),
     ...bookmarkAll(tabs.flatMap((one) => (one.path === null ? [] : [one.path]))),
     ...movedToSpace(tabs),
@@ -158,7 +187,7 @@ function pickMenu(tabs: readonly Tab[], paneId: string): MenuEntry[] {
     ...when(
       workspace.canMoveToOtherPane(last?.id ?? ''),
       DIVIDER,
-      keyed('Move to other pane', 'pane.move-tab', () => moveManyToOtherPane(ids)),
+      keyed('Move to other pane', ArrowLeftRight, 'pane.move-tab', () => moveManyToOtherPane(ids)),
     ),
   ]
 }
@@ -175,7 +204,7 @@ export function trailMenu(tab: Tab): MenuEntry[] {
     .slice(0, tab.at)
     .map((path, at) => ({ label: shownName(nameOf(path)), at }))
     .reverse()
-    .map((row) => ({ label: row.label, run: () => void workspace.walk(row.at, tab.id) }))
+    .map((row) => ({ label: row.label, icon: ArrowLeft, run: () => void workspace.walk(row.at, tab.id) }))
 }
 export function tabMenu(tab: Tab, paneId: string): MenuEntry[] {
   const many = pickOf(tab, paneId)

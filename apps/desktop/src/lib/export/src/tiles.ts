@@ -11,7 +11,7 @@ import Image from 'lucide/dist/esm/icons/image.mjs'
 import Package from 'lucide/dist/esm/icons/package.mjs'
 import Type from 'lucide/dist/esm/icons/type.mjs'
 import type { IconNode } from 'lucide'
-import type { MenuItem } from '../../ui-kit/src/api'
+import type { MenuAction } from '../../ui-kit/src/api'
 import { PANDOC_FORMATS, EXPORT_FORMATS } from '../../export-formats/src/api'
 
 type Shelf = 'documents' | 'text' | 'web' | 'pictures' | 'other'
@@ -52,7 +52,7 @@ const KINDS: Record<string, Kind> = {
 }
 const ORDER = Object.keys(KINDS)
 const FOLDED = new Set(Object.values(KINDS).flatMap((one) => (one.option ? [`export-${one.option.id}`] : [])))
-export interface Choice extends MenuItem {
+export interface Choice extends MenuAction {
   id: string
 }
 export interface Tile {

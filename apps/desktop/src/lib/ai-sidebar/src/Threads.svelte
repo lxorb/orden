@@ -1,4 +1,10 @@
 <script lang="ts">
+  import Archive from 'lucide/dist/esm/icons/archive.mjs'
+  import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
+  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+  import Pin from 'lucide/dist/esm/icons/pin.mjs'
+  import PinOff from 'lucide/dist/esm/icons/pin-off.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { deletesTyped } from './typed-delete'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
@@ -54,10 +60,18 @@
   })
   function rowMenu(event: MouseEvent, one: ThreadHead) {
     menu.show(event, [
-      { label: 'Rename', asks: true, run: () => void chat.rename(undefined, one.id) },
-      { label: one.pinned ? 'Unpin' : 'Pin', run: () => void chat.pin(one.id, !one.pinned) },
-      { label: one.archived ? 'Unarchive' : 'Archive', run: () => toggleArchived(one) },
-      { label: 'Delete', danger: true, run: () => void chat.remove(one.id) },
+      { label: 'Rename', icon: Pencil, asks: true, run: () => void chat.rename(undefined, one.id) },
+      {
+        label: one.pinned ? 'Unpin' : 'Pin',
+        icon: one.pinned ? PinOff : Pin,
+        run: () => void chat.pin(one.id, !one.pinned),
+      },
+      {
+        label: one.archived ? 'Unarchive' : 'Archive',
+        icon: one.archived ? ArchiveRestore : Archive,
+        run: () => toggleArchived(one),
+      },
+      { label: 'Delete', icon: Trash2, danger: true, run: () => void chat.remove(one.id) },
     ])
   }
   function toggleArchived(one: ThreadHead) {

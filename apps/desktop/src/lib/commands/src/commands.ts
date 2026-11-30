@@ -51,7 +51,7 @@ import {
 } from '@orden/editor'
 import { reformatDocument } from '@orden/editor/reformat'
 import { account } from '../../accounts/src/api'
-import { busy, prompt, viewport, type MenuItem, DIVIDER, fullscreen } from '../../ui-kit/src/api'
+import { busy, prompt, viewport, type MenuAction, DIVIDER, fullscreen } from '../../ui-kit/src/api'
 import { turnedOff, basesOn, hiddenKinds, type KindName, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { composerCommands } from './composer-commands'
 import { links } from '../../link-index/src/api'
@@ -136,7 +136,7 @@ async function openThemesFolder() {
   await reveal(dir)
   await theme.reload()
 }
-export interface Command extends MenuItem {
+export interface Command extends MenuAction {
   id: string
   also?: readonly string[]
   byHand?: boolean

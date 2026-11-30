@@ -4,9 +4,20 @@
   import { hostOf } from '@orden/pass/urls'
   import { wifiUri } from '@orden/pass/wifi'
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
+  import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
   import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs'
   import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
+  import FolderInput from 'lucide/dist/esm/icons/folder-input.mjs'
+  import Link from 'lucide/dist/esm/icons/link.mjs'
   import Pin from 'lucide/dist/esm/icons/pin.mjs'
+  import PinOff from 'lucide/dist/esm/icons/pin-off.mjs'
+  import RotateCcw from 'lucide/dist/esm/icons/rotate-ccw.mjs'
+  import RotateCcwClock from 'lucide/dist/esm/icons/rotate-ccw-clock.mjs'
+  import Share from 'lucide/dist/esm/icons/share.mjs'
+  import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs'
+  import ShieldOff from 'lucide/dist/esm/icons/shield-off.mjs'
+  import Sticker from 'lucide/dist/esm/icons/sticker.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
   import { localDate, dur, fade } from '../../platform/src/api'
   import { iconChoice } from '../../icon-picker/src/api'
@@ -88,6 +99,7 @@
     return Promise.resolve([
       {
         label: 'Create secure link',
+        icon: Link,
         run: () => (ui.sheet = { kind: 'link', item: item.id }),
       },
     ])
@@ -110,34 +122,38 @@
   function entries(from: Element): MenuEntry[] {
     if (trashed) {
       return [
-        { label: 'Restore', run: () => void pass.restore([item.id]) },
-        { label: 'Delete permanently', danger: true, run: () => void removeForGood() },
+        { label: 'Restore', icon: RotateCcw, run: () => void pass.restore([item.id]) },
+        { label: 'Delete permanently', icon: Trash2, danger: true, run: () => void removeForGood() },
       ]
     }
     return [
       {
         label: item.pinned ? 'Unpin' : 'Pin',
+        icon: item.pinned ? PinOff : Pin,
         run: () => void pass.pin(item.id, !item.pinned),
       },
-      { label: 'Move to…', run: () => (ui.sheet = { kind: 'move', ids: [item.id] }) },
+      { label: 'Move to…', icon: FolderInput, run: () => (ui.sheet = { kind: 'move', ids: [item.id] }) },
       ...(sealed
         ? []
         : [
-            { label: 'Duplicate', run: () => void duplicated() },
-            { label: 'History', run: () => (ui.sheet = { kind: 'history', item: item.id }) },
+            { label: 'Duplicate', icon: CopyPlus, run: () => void duplicated() },
+            { label: 'History', icon: RotateCcwClock, run: () => (ui.sheet = { kind: 'history', item: item.id }) },
           ]),
-      ...(content.kind === 'custom' && linkable ? [{ label: 'Choose an icon', run: () => chooseIcon() }] : []),
-      ...(linkable ? [{ label: 'Share', more: shareEntries, run: () => shareShown(from) }] : []),
+      ...(content.kind === 'custom' && linkable
+        ? [{ label: 'Choose an icon', icon: Sticker, run: () => chooseIcon() }]
+        : []),
+      ...(linkable ? [{ label: 'Share', icon: Share, more: shareEntries, run: () => shareShown(from) }] : []),
       ...(content.kind === 'login'
         ? [
             {
               label: item.monitored ? 'Exclude from Monitor' : 'Include in Monitor',
+              icon: item.monitored ? ShieldOff : ShieldCheck,
               run: () => void pass.monitor(item.id, !item.monitored),
             },
           ]
         : []),
       DIVIDER,
-      { label: 'Move to trash', danger: true, run: () => void moveToTrash() },
+      { label: 'Move to trash', icon: Trash2, danger: true, run: () => void moveToTrash() },
     ]
   }
 </script>

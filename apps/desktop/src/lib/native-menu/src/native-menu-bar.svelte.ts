@@ -3,7 +3,7 @@ import type { EditorView } from '@orden/editor'
 import type { CheckMenuItem, Menu, MenuItem as TauriMenuItem, PredefinedMenuItem, Submenu } from '@tauri-apps/api/menu'
 import { takeKeyboard, currentWindow, invoke, afterQuiet, idle, onceAFrame } from '../../platform/src/api'
 import { hiddenKinds } from '../../gates/src/api'
-import { type MenuItem, fullscreen, held } from '../../ui-kit/src/api'
+import { type MenuAction, fullscreen, held } from '../../ui-kit/src/api'
 import {
   changesBetween,
   describeMenuBar,
@@ -70,7 +70,7 @@ function words(): MenuBarWords {
     find: 'Find',
   }
 }
-function entryRow(id: string, context: MenuBarContext, row: Partial<MenuItem> = {}): MenuItem {
+function entryRow(id: string, context: MenuBarContext, row: Partial<MenuAction> = {}): MenuAction {
   return {
     label: BY_ID.get(id)?.label() ?? id,
     command: id,
@@ -94,12 +94,12 @@ function fileRows(context: MenuBarContext): MenuBarSources['file'] {
     ],
   }
 }
-function stepRow(id: string, web: boolean, run: () => void): MenuItem {
+function stepRow(id: string, web: boolean, run: () => void): MenuAction {
   const label = BY_ID.get(id)?.label() ?? id
   return web ? { label, command: id, run } : { label, disabled: true, run }
 }
 const RELOADING = new Set(['web.reload', 'web.fresh', 'web.back', 'web.forward'])
-function reloadRows(context: MenuBarContext): MenuItem[] {
+function reloadRows(context: MenuBarContext): MenuAction[] {
   const web = workspace.active?.kind === 'web'
   const step = (how: 'reload' | 'fresh') => () => {
     const tab = workspace.active

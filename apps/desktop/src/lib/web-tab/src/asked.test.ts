@@ -217,7 +217,7 @@ test('the window takes over what it shows of a page, and listens for each', asyn
   ])
   expect(calls.at(-1)).toEqual({ command: 'web_page_ui', args: { kinds: ['menu', 'dialog', 'permission', 'select'] } })
 })
-test('a page asking for a sheet, a list or a menu hands the keyboard to the app, so Escape and the arrows are Orden’s', () => {
+test('a page asking for a sheet, a list or a menu hands the keyboard to the app, so Escape and the arrows are Orden’s', async () => {
   took = 0
   const dialog = readDialog({
     tab: 't',
@@ -232,7 +232,7 @@ test('a page asking for a sheet, a list or a menu hands the keyboard to the app,
   if (!dialog || !select) throw new Error('nothing asked')
   asked.heardDialog(dialog)
   asked.heardSelect(select)
-  expect(took).toBe(2)
+  await vi.waitFor(() => expect(took).toBe(2))
   asked.dialogGone('t', 40)
   asked.pickSelect(asked.selectOf('t') ?? select, null)
 })

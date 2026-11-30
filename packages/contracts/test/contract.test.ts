@@ -551,7 +551,7 @@ describe('registry', () => {
     expect(tabKindParts('terminal')).toBe(NO_TAB_KIND)
     expect(await tabKindLoaded('terminal')).toBe(NO_TAB_KIND)
     let loads = 0
-    const parts = { menu: () => [{ label: 'Open another', run: () => undefined }, null] }
+    const parts = { menu: () => [{ label: 'Open another', icon: [], run: () => undefined }, null] }
     const unregister = registerTabKind('terminal', () => {
       loads += 1
       return Promise.resolve(parts)

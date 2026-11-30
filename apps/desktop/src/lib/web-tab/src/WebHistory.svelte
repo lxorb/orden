@@ -1,6 +1,9 @@
 <script lang="ts">
   import Glyph from './Glyph.svelte'
   import { onMount, untrack } from 'svelte'
+  import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
+  import ListFilter from 'lucide/dist/esm/icons/list-filter.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { region, localDate } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
@@ -78,9 +81,9 @@
   function rowMenu(event: MouseEvent, visit: Visit) {
     event.preventDefault()
     menu.show(event, [
-      { label: 'Open in new tab', run: () => onopen(visit.url, 'behind') },
-      { label: 'More from this site', run: () => (typed = shownHost(visit.url)) },
-      { label: 'Remove from history', run: () => remove(visit) },
+      { label: 'Open in new tab', icon: AppWindow, run: () => onopen(visit.url, 'behind') },
+      { label: 'More from this site', icon: ListFilter, run: () => (typed = shownHost(visit.url)) },
+      { label: 'Remove from history', icon: Trash2, run: () => remove(visit) },
     ])
   }
   function rowKey(event: KeyboardEvent, visit: Visit, index: number) {

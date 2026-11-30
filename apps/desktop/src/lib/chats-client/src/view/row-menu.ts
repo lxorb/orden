@@ -1,3 +1,7 @@
+import Bell from 'lucide/dist/esm/icons/bell.mjs'
+import Link from 'lucide/dist/esm/icons/link.mjs'
+import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import { chatLink } from '@orden/chats/links'
 import { copyText } from '../../../ui-controls/src/api'
 import { DIVIDER, type MenuEntry } from '../../../ui-kit/src/api'
@@ -15,14 +19,15 @@ export function chatRowMenu(entry: ChatEntry): MenuEntry[] {
   const ring = (notify: ChatEntry['notify'], mutedUntil: number | null) =>
     void store().notifyFor(entry.id, notify, mutedUntil)
   return [
-    ...(writable ? [{ label: 'Rename', run: () => renaming(entry.id) }] : []),
+    ...(writable ? [{ label: 'Rename', icon: Pencil, run: () => renaming(entry.id) }] : []),
     {
       label: 'Notifications',
+      icon: Bell,
       run: () => undefined,
       more: () => Promise.resolve(bellRows(entry.notify, entry.mutedUntil, entry.members, Date.now(), ring)),
     },
-    { label: 'Copy link', run: () => void copyText(chatLink(entry.id)) },
-    ...(writable ? [DIVIDER, { label: 'Delete', danger: true, run: () => void deleted(path) }] : []),
+    { label: 'Copy link', icon: Link, run: () => void copyText(chatLink(entry.id)) },
+    ...(writable ? [DIVIDER, { label: 'Delete', icon: Trash2, danger: true, run: () => void deleted(path) }] : []),
   ]
 }
 function renaming(chat: string): void {

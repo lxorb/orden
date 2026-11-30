@@ -24,7 +24,7 @@ import {
 import { commandRows } from '@orden/contracts'
 import { HIGHLIGHT_COLOURS } from '@orden/markdown/highlights'
 import { account } from '../../accounts/src/api'
-import { DIVIDER, type MenuGroup, type MenuItem, type MenuRow, viewport, fullscreen } from '../../ui-kit/src/api'
+import { DIVIDER, type MenuGroup, type MenuAction, type MenuRow, viewport, fullscreen } from '../../ui-kit/src/api'
 import { copySelection, cutSelection } from '../../ui-controls/src/api'
 import { blockCommands } from '../../commands/src/api'
 import { isDesktop, isNative, openExternal } from '../../platform/src/api'
@@ -64,7 +64,7 @@ function exportRows(): MenuRow[] {
 function shut(): boolean {
   return protection.locked(workspace.active?.path)
 }
-function keyed(id: string): Pick<MenuItem, 'hint' | 'command'> {
+function keyed(id: string): Pick<MenuAction, 'hint' | 'command'> {
   return { hint: shortcuts.hint(id), command: id }
 }
 function run(view: EditorView | undefined, command: StateCommand) {
@@ -83,19 +83,19 @@ export function appMenu(context: Context): MenuGroup[] {
   const hasNote = !!workspace.active
   const selected = !!view && !view.state.selection.main.empty
   const writable = !!view && !view.state.readOnly
-  const edit = (id: string | null, label: string, command: StateCommand): MenuItem => ({
+  const edit = (id: string | null, label: string, command: StateCommand): MenuAction => ({
     label,
     ...(id ? keyed(id) : {}),
     disabled: !writable,
     run: () => run(view, command),
   })
-  const go = (id: string, label: string, more: Partial<MenuItem> = {}): MenuItem => ({
+  const go = (id: string, label: string, more: Partial<MenuAction> = {}): MenuAction => ({
     label,
     ...keyed(id),
     run: entry(id),
     ...more,
   })
-  const fold = (id: string, label: string, command: StateCommand): MenuItem => ({
+  const fold = (id: string, label: string, command: StateCommand): MenuAction => ({
     label,
     ...keyed(id),
     run: () => run(view, command),
@@ -105,7 +105,7 @@ export function appMenu(context: Context): MenuGroup[] {
     if (view) command(view)
   }
   const written = blockCommands(view)
-  const blocks = (...ids: string[]): MenuItem[] =>
+  const blocks = (...ids: string[]): MenuAction[] =>
     ids.flatMap((id) => {
       const found = written.find((one) => one.id === id)
       if (!found) return []

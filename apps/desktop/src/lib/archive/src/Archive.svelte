@@ -1,4 +1,7 @@
 <script lang="ts">
+  import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
+  import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
+  import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
   import type { Entry, OpenHow } from '@orden/contracts'
   import { flip } from 'svelte/animate'
   import { cubicOut } from 'svelte/easing'
@@ -83,10 +86,10 @@
   function rowMenu(row: Row): MenuEntry[] {
     const path = row.entry.path
     return [
-      { label: 'Open', run: () => void workspace.openRow(path) },
-      { label: 'Open in new tab', run: () => void workspace.openRow(path, howFor('behind')) },
+      { label: 'Open', icon: SquareArrowOutUpRight, run: () => void workspace.openRow(path) },
+      { label: 'Open in new tab', icon: AppWindow, run: () => void workspace.openRow(path, howFor('behind')) },
       DIVIDER,
-      { label: 'Unarchive', run: () => void unarchive(path) },
+      { label: 'Unarchive', icon: ArchiveRestore, run: () => void unarchive(path) },
     ]
   }
   let list = $state<HTMLElement | null>(null)

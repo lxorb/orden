@@ -32,7 +32,7 @@ describe('a menu that landed after the press that opened it was let go of', () =
     const run = vi.fn()
     const more = vi.fn(() => Promise.resolve([]))
     const press = new MouseEvent('contextmenu', { clientX: 10, clientY: 10, buttons: 2 })
-    menu.show(press, [{ label: 'Open', run, more }])
+    menu.show(press, [{ label: 'Open', icon: [], run, more }])
     const host = document.createElement('div')
     document.body.append(host)
     shown = mount(ContextMenu, { target: host })
@@ -50,7 +50,7 @@ describe('a menu that landed after the press that opened it was let go of', () =
   test('and a press made while the one that opened it is held does not end it', () => {
     const run = vi.fn()
     const press = new MouseEvent('contextmenu', { clientX: 10, clientY: 10, buttons: 2 })
-    menu.show(press, [{ label: 'Open', run }])
+    menu.show(press, [{ label: 'Open', icon: [], run }])
     const host = document.createElement('div')
     document.body.append(host)
     shown = mount(ContextMenu, { target: host })
