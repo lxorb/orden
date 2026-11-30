@@ -32,8 +32,10 @@ export class CanvasStore implements PlaneSurface {
   set editing(id: string | null) {
     const next = this.readOnly ? null : id
     if (this.#editing !== null && next !== this.#editing) flushHeldEdits()
+    if (next !== this.#editing) this.caret = null
     this.#editing = next
   }
+  caret = $state.raw<{ id: string; x: number; y: number } | null>(null)
   #shared = $state.raw<SharedPlane | null>(null)
   get shared(): SharedPlane | null {
     return this.#shared

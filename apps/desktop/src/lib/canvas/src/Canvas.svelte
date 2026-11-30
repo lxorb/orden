@@ -1007,7 +1007,9 @@
     if (touchMultiTapAt > 0 && performance.now() - touchMultiTapAt < 300) return
     if (tools.which !== 'select') return
     const point = planeAt(event)
-    void run.open(store, hitFor(point, false), point)
+    const hit = hitFor(point, false)
+    void run.open(store, hit, point)
+    if (hit.node && store.editing === hit.node) store.caret = { id: hit.node, x: event.clientX, y: event.clientY }
   }
   function onTapClick(event: MouseEvent) {
     const target = event.target
@@ -1352,6 +1354,7 @@
           dimmed={narrowed && !picked.has(node.id)}
           paper={onPaper(node, papers)}
           editing={store.editing === node.id}
+          caret={store.caret?.id === node.id ? store.caret : null}
           readOnly={store.readOnly}
           offset={STILL}
           scale={camera.scale}

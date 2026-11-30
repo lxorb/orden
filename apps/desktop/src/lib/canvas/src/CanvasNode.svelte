@@ -42,6 +42,7 @@
     dimmed = false,
     paper = false,
     editing,
+    caret = null,
     readOnly = false,
     offset,
     scale = 1,
@@ -59,6 +60,7 @@
     dimmed?: boolean
     paper?: boolean
     editing: boolean
+    caret?: { x: number; y: number } | null
     readOnly?: boolean
     offset: { x: number; y: number }
     scale?: number
@@ -159,8 +161,11 @@
       ...(onfollow ? { openNote: (jump: NoteJump, press?: LinkPress) => onfollow(jump, press, canvasPath) } : {}),
       openLink: followHref,
       shortcuts: shortcuts.forEditor,
+      selection: { anchor: typed.length },
     })
     if (readOnly) setReadOnlyMode(editor, true)
+    const clicked = caret ? editor.posAtCoords(caret) : null
+    if (clicked !== null) editor.dispatch({ selection: { anchor: clicked } })
     editor.focus()
     const release = holdEdits(hand)
     return {
