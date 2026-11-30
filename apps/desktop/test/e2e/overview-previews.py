@@ -50,8 +50,12 @@ SAMPLE = """
   const stateOf = (face) => {
     if (!face) return 'none'
     if (face.querySelector(':scope > .mark')) return 'mark'
-    if (face.querySelector('.read, .picture > svg, .screen, img.shot.is-drawn, .kept > *')) return 'preview'
-    return face.childElementCount ? 'other' : 'empty'
+    const drawn = face.querySelector('.read, .picture > svg, .screen, img.shot.is-drawn, .kept > *')
+    if (!drawn) return face.childElementCount ? 'other' : 'empty'
+    const box = face.getBoundingClientRect()
+    const inside = drawn.getBoundingClientRect()
+    const seen = inside.right > box.left && inside.left < box.right && inside.bottom > box.top && inside.top < box.bottom
+    return seen && (face.textContent.trim() || face.querySelector('img, svg, canvas')) ? 'preview' : 'blank'
   }
   let going = true
   const look = (at) => {
@@ -110,8 +114,8 @@ def drive(browser: Browser) -> None:
         state = last.get(tab["shown"], "none")
         if tab["kind"] == "web":
             say(f"web {tab['shown']!r}: {state} (a page's picture needs the desktop app's CEF)")
-        elif state == "mark":
-            wrong(f"the {tab['kind']} window {tab['shown']!r} shows only its mark, no preview")
+        elif state in ("mark", "blank"):
+            wrong(f"the {tab['kind']} window {tab['shown']!r} shows {'only its mark' if state == 'mark' else 'a blank picture'}, no preview")
         elif state == "none":
             wrong(f"the {tab['kind']} tab {tab['shown']!r} has no window")
     page.close()

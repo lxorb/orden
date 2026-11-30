@@ -1,26 +1,24 @@
-<script lang="ts" module>
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read as a window is drawn, never rendered
-  const drawnBefore = new Map<string, { key: string; html: string }>()
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read as a window is drawn, never rendered
-  const picturedBefore = new Map<string, { key: string; svg: string }>()
-</script>
-
 <script lang="ts">
-  import { links } from '../../link-index/src/api'
-  import { picturesDrawn } from '../../platform/src/api'
-  import { readingHtml, unreadableHtml } from '../../reading/src/api'
-  import { trustsHtmlIn } from '../../sharing/src/api'
+  import { untrack } from 'svelte'
   import { noteBehind, protection } from '../../protect/src/api'
   import { TabMark } from '../../marks/src/api'
-  import { theme } from '../../theme/src/api'
-  import { portOf, webPages } from '@orden/contracts'
-  import { workspace } from '../../workspace/src/api'
+  import { webPages } from '@orden/contracts'
   import type { Tab } from '../../documents/src/api'
   import { TAB_KINDS } from '../../tab-kinds/src/api'
   import { drawInto, type Face } from './faces'
   import { scrolledBack } from './mirror'
-  import { scrollbackOf, topOf } from './previews'
   import { later } from './later'
+  import {
+    keptPicture,
+    keptReading,
+    keptScreen,
+    pictureAsk,
+    pictureOf,
+    readingAsk,
+    readingOf,
+    screenOf,
+    sized,
+  } from './warm'
 
   const {
     tab,
@@ -28,81 +26,69 @@
     width,
     height,
     flying = false,
+    live = false,
   }: {
     tab: Tab
     face: Face | null
     width: number
     height: number
     flying?: boolean
+    live?: boolean
   } = $props()
   const how = $derived(TAB_KINDS[tab.kind].preview)
   const locked = $derived(protection.locked(noteBehind(tab)))
-  const LINE_HIGH = 18
-  const reading = $derived.by(() => {
-    if (how !== 'reading' || locked) return null
-    const text = topOf(tab.doc, tab.shown, Math.ceil(height / LINE_HIGH))
-    const scheme = theme.current
-    const trusted = trustsHtmlIn(tab.note)
-    const locks = links.locksSeen()
-    const pictures = picturesDrawn()
-    return {
-      text,
-      scheme,
-      trusted,
-      key: `${locks}\u0000${String(pictures)}\u0000${scheme}\u0000${String(trusted)}\u0000${text}`,
-    }
-  })
+  $effect(() => sized(tab.id, width, height))
+  const reading = $derived(how === 'reading' && !locked ? readingAsk(tab, height) : null)
   let awake = $state(false)
   later(() => (awake = true))
-  let made = $state('')
+  const first = untrack(() => ({
+    reading: keptReading(tab.id),
+    picture: keptPicture(tab.id),
+    screen: keptScreen(tab.id),
+    shot: TAB_KINDS[tab.kind].preview === 'photograph' ? (webPages().of(tab.id).shot ?? face?.shot ?? null) : null,
+    face,
+  }))
+  let made = $state(first.reading)
   $effect(() => {
     const asked = reading
     if (!asked || !awake) return
-    const known = drawnBefore.get(tab.id)
-    if (known?.key === asked.key) {
-      made = known.html
-      return
-    }
     let stale = false
-    void readingHtml({ text: asked.text, path: tab.path }, asked.scheme, asked.trusted)
-      .catch(() => unreadableHtml(asked.text))
-      .then((html) => {
-        drawnBefore.set(tab.id, { key: asked.key, html })
-        if (!stale) made = html
-      })
+    void readingOf(tab, asked).then((html) => {
+      if (!stale) made = html
+    })
     return () => {
       stale = true
     }
   })
-  let html = $state('')
+  let html = $state(first.reading)
   $effect.pre(() => {
     const now = made
     if (!flying && awake) html = now
   })
   const latestShot = $derived(how === 'photograph' ? (webPages().of(tab.id).shot ?? face?.shot ?? null) : null)
-  let shot = $state<string | null>(null)
+  let shot = $state<string | null>(first.shot)
   $effect.pre(() => {
     const now = latestShot
     if (!flying && awake) shot = now
   })
   let decodedShot = $state<string | null>(null)
-  let kept = $state.raw<Face | null>(null)
+  let kept = $state.raw<Face | null>(first.face)
   $effect.pre(() => {
     const now = face
     if (!flying && awake) kept = now
   })
-  let readScreen = $state.raw<{ text: string; cols: number } | null>(null)
+  let readScreen = $state.raw<{ text: string; cols: number } | null>(first.screen)
   $effect(() => {
     if (how !== 'scrollback' || locked || !awake) return
     let stale = false
-    void scrollbackOf(tab).then((one) => {
+    void screenOf(tab).then((one) => {
       if (!stale) readScreen = one
     })
     return () => {
       stale = true
     }
   })
-  let screen = $state.raw<{ text: string; cols: number } | null>(null)
+  let screen = $state.raw<{ text: string; cols: number } | null>(first.screen)
   $effect.pre(() => {
     const now = readScreen
     if (!flying && awake) screen = now
@@ -139,60 +125,20 @@
     const path = tab.path ?? ''
     return path.slice(0, path.lastIndexOf('/')).replace(/^\//, '')
   })
-  const pictured = $derived.by(() => {
-    if (how !== 'picture' || locked) return null
-    const camera = tab.camera ? { x: tab.camera.x, y: tab.camera.y, scale: tab.camera.scale } : null
-    const wide = Math.round(width)
-    const tall = Math.round(height)
-    const scheme = theme.current
-    return {
-      camera,
-      wide,
-      tall,
-      text: tab.doc,
-      key: `${scheme}\u0000${String(wide)}x${String(tall)}\u0000${JSON.stringify(camera)}\u0000${tab.doc}`,
-    }
-  })
-  let picture = $state('')
+  const pictured = $derived(how === 'picture' && !locked ? pictureAsk(tab, width, height) : null)
+  let picture = $state(first.picture)
   $effect(() => {
     const asked = pictured
     if (!asked || !awake) return
-    const known = picturedBefore.get(tab.id)
-    if (known?.key === asked.key) {
-      picture = known.svg
-      return
-    }
-    const port = portOf('canvas.pictures')
-    if (!port.ok) return
-    const path = tab.path
-    const root = workspace.spaces.find((one) => one.id === workspace.spaceOfTab(tab))?.root ?? null
     let stale = false
-    const seen = asked.camera || tab.kind === 'pages' || !path ? Promise.resolve(asked.camera) : port.value.view(path)
-    void seen
-      .catch(() => null)
-      .then((kept) =>
-        port.value.svg({
-          text: asked.text,
-          name: tab.shown,
-          path,
-          root,
-          note: path,
-          look:
-            tab.kind === 'pages'
-              ? { kind: 'top', width: asked.wide, height: asked.tall }
-              : { kind: 'camera', camera: kept, width: asked.wide, height: asked.tall },
-        }),
-      )
-      .catch(() => null)
-      .then((svg) => {
-        picturedBefore.set(tab.id, { key: asked.key, svg: svg ?? '' })
-        if (!stale) picture = svg ?? ''
-      })
+    void pictureOf(tab, asked).then((svg) => {
+      if (!stale) picture = svg
+    })
     return () => {
       stale = true
     }
   })
-  let shownPicture = $state('')
+  let shownPicture = $state(first.picture)
   $effect.pre(() => {
     const now = picture
     if (!flying && awake) shownPicture = now
@@ -210,7 +156,7 @@
 <div class="face" style:width="{width}px" style:height="{height}px">
   {#if locked || how === 'mark'}
     {@render mark()}
-  {:else if how === 'reading' && html}
+  {:else if how === 'reading'}
     <div class="read">
       <div class="title" dir="auto"><span class="title-mark"><TabMark {tab} /></span>{tab.shown}</div>
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- the note's own words, rendered by the same renderer the reading view uses, under the same trust -->
@@ -232,6 +178,8 @@
       style:scale={width / Math.max(kept.w, 1)}
       use:drawn={kept}
     ></div>
+  {:else if live}
+    <div class="clear"></div>
   {:else}
     {@render mark()}
   {/if}
@@ -243,6 +191,9 @@
     overflow: hidden;
     background: var(--bg);
     pointer-events: none;
+  }
+  .face:has(> .clear) {
+    background: transparent;
   }
   .read {
     height: 100%;

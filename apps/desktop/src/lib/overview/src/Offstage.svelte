@@ -13,6 +13,7 @@
     pagesSurface,
     timeSurface,
     importSurface,
+    settingsSurface,
     viewSurface,
   } from '../../surfaces/src/api'
   import { faces } from './faces.svelte'
@@ -31,8 +32,13 @@
   const SOONEST = 800
   const LONGEST = 2500
   const tried = new SvelteSet<string>()
+  const STALE = 5 * 60_000
+  const since = Date.now()
+  const asks = (tab: Tab) => TAB_KINDS[tab.kind].preview === 'drawn' && !tried.has(tab.id)
   const next = $derived(
-    tabs.find((tab) => TAB_KINDS[tab.kind].preview === 'drawn' && !tried.has(tab.id) && !faces.of(tab.id)) ?? null,
+    tabs.find((tab) => asks(tab) && !faces.of(tab.id)) ??
+      tabs.find((tab) => asks(tab) && (faces.of(tab.id)?.at ?? 0) < since - STALE) ??
+      null,
   )
   let current = $state<Tab | null>(null)
   let stage = $state<HTMLElement>()
@@ -80,32 +86,36 @@
 </script>
 
 {#if current}
-  <div class="offstage" style:width="{width}px" style:height="{height}px" inert aria-hidden="true" bind:this={stage}>
-    {#key current.id}
-      {#if current.kind === 'graph'}
-        {#await graphSurface() then Graph}<Graph
-            graph={without(links.pictureOf(workspace.graphSettings.here.attachments), workspace.leftOut)}
-            whole
-            current={workspace.relativeNote}
-            onopen={() => undefined}
-            onescape={() => undefined}
-          />{/await}
-      {:else if current.kind === 'pdf'}
-        {#await pagesSurface() then Pages}<Pages tab={current} focused={false} />{/await}
-      {:else if current.kind === 'view'}
-        {#await viewSurface() then ViewTab}<ViewTab tab={current} />{/await}
-      {:else if current.kind === 'channel'}
-        {#await chatSurface() then ChatTab}<ChatTab tab={current} />{/await}
-      {:else if current.kind === 'chat'}
-        {#await askPanel() then ChatPanel}<ChatPanel wide tab={current} />{/await}
-      {:else if current.kind === 'explorer'}
-        {#await explorerSurface() then ExplorerTab}<ExplorerTab tab={current} focused={false} />{/await}
-      {:else if current.kind === 'time'}
-        {#await timeSurface() then TimeTab}<TimeTab tab={current} />{/await}
-      {:else if current.kind === 'import'}
-        {#await importSurface() then ImportTab}<ImportTab tab={current} />{/await}
-      {/if}
-    {/key}
+  <div class="offstage" style:width="{width}px" style:height="{height}px" inert aria-hidden="true">
+    <div class="drawn" bind:this={stage}>
+      {#key current.id}
+        {#if current.kind === 'graph'}
+          {#await graphSurface() then Graph}<Graph
+              graph={without(links.pictureOf(workspace.graphSettings.here.attachments), workspace.leftOut)}
+              whole
+              current={workspace.relativeNote}
+              onopen={() => undefined}
+              onescape={() => undefined}
+            />{/await}
+        {:else if current.kind === 'pdf'}
+          {#await pagesSurface() then Pages}<Pages tab={current} focused={false} />{/await}
+        {:else if current.kind === 'view'}
+          {#await viewSurface() then ViewTab}<ViewTab tab={current} />{/await}
+        {:else if current.kind === 'channel'}
+          {#await chatSurface() then ChatTab}<ChatTab tab={current} />{/await}
+        {:else if current.kind === 'chat'}
+          {#await askPanel() then ChatPanel}<ChatPanel wide tab={current} />{/await}
+        {:else if current.kind === 'explorer'}
+          {#await explorerSurface() then ExplorerTab}<ExplorerTab tab={current} focused={false} />{/await}
+        {:else if current.kind === 'time'}
+          {#await timeSurface() then TimeTab}<TimeTab tab={current} />{/await}
+        {:else if current.kind === 'import'}
+          {#await importSurface() then ImportTab}<ImportTab tab={current} />{/await}
+        {:else if current.kind === 'settings'}
+          {#await settingsSurface() then SettingsPanel}<SettingsPanel />{/await}
+        {/if}
+      {/key}
+    </div>
   </div>
 {/if}
 
@@ -119,5 +129,11 @@
     overflow: hidden;
     background: var(--bg);
     pointer-events: none;
+  }
+  .drawn {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
   }
 </style>

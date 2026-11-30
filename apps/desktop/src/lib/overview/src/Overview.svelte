@@ -61,6 +61,8 @@
   import WindowFace from './WindowFace.svelte'
   import { READ_SCALE } from './previews'
   import { readsUp } from './reads'
+  import { atOnce, costOf } from './warm'
+  import { sizeOf as faceSize } from './faces'
 
   let shown = $state(false)
   let out = $state(false)
@@ -850,6 +852,7 @@
     }
     fly()
   }
+  const NO_FACE = { html: null, shot: null, w: 0, h: 0, at: 0 }
   let corner = 0
   const cardCorner = (): number =>
     parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--card-radius')) || 0
@@ -904,6 +907,11 @@
         later(() => faces.take(pane.id, tab, seen))
       }
       asPanes = asWindows
+      extras = atOnce(
+        untrack(() => windows).map(({ tab }) =>
+          asWindows[tab.id] && !readsUp(tab) ? 0 : costOf(tab, faceSize(faces.of(tab.id) ?? NO_FACE)),
+        ),
+      )
       const inherited = new Map<Element, string>()
       const riderCopies: Record<string, HTMLElement> = {}
       for (const id of Object.keys(asWindows)) {
@@ -1542,7 +1550,7 @@
       >
         <span class="face-box" style:scale={slot.w / face.w}>
           {#if (!live || readsUp(tab)) && index < extras}
-            <WindowFace {tab} face={faces.of(tab.id)} width={face.w} height={face.h} flying={facesFly} />
+            <WindowFace {tab} face={faces.of(tab.id)} width={face.w} height={face.h} flying={facesFly} live={!!live} />
           {/if}
         </span>
         <span class="chip" class:is-copy={!!tabsAsDrawn[tab.id]} aria-hidden="true">

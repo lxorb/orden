@@ -13,7 +13,9 @@ vi.mock('../../src/lib/surfaces/src/api', async (original) => {
     explorerSurface: drawn,
     timeSurface: drawn,
     graphSurface: drawn,
+    importSurface: drawn,
     pagesSurface: drawn,
+    settingsSurface: drawn,
     viewSurface: drawn,
   }
 })
@@ -32,7 +34,7 @@ afterEach(() => {
   if (shown) void unmount(shown)
   shown = undefined
 })
-test('every kind that is drawn from itself is drawn off the screen once, and kept as its window’s picture', async () => {
+test('every kind that is drawn from itself is drawn off the screen once, and kept as its window’s picture, not as the stage that hides it', async () => {
   const kinds = Object.entries(TAB_KINDS)
     .filter(([, traits]) => traits.preview === 'drawn')
     .map(([kind]) => kind as keyof typeof TAB_KINDS)
@@ -53,7 +55,10 @@ test('every kind that is drawn from itself is drawn off the screen once, and kep
     },
     { timeout: 20_000, interval: 25 },
   )
-  for (const tab of tabs) expect(faces.of(tab.id)?.html, tab.kind).toContain('drawn:')
+  for (const tab of tabs) {
+    expect(faces.of(tab.id)?.html, tab.kind).toContain('drawn:')
+    expect(faces.of(tab.id)?.html, tab.kind).not.toContain('offstage')
+  }
   target.remove()
 })
 test('a terminal’s window is its screen as it is now, not only what was written down of it', async () => {
