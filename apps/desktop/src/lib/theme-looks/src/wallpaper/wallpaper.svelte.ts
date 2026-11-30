@@ -1,5 +1,5 @@
 import { sayNotice, type Scheme } from '@orden/contracts'
-import { accentColour, theme, type ThemeValue } from '../../../theme/src/api'
+import { theme, type ThemeValue } from '../../../theme/src/api'
 import { chooseFiles, PICTURES } from '../../../ui-controls/src/api'
 import { fileBytes, forget, heardElsewhere, keepJson, afterQuiet, onceAFrame } from '../../../platform/src/api'
 import { message } from '../../../ui-kit/src/api'
@@ -27,7 +27,7 @@ function sharpLongest(blur: number, kept: boolean): number {
   const side = sharpSide(blur, screenSide(), devicePixels())
   return kept ? side : Math.min(MOVING, side)
 }
-const DIALS = ['blur', 'saturation', 'tint', 'tint-colour'] as const
+const DIALS = ['blur', 'saturation'] as const
 function dials(): Record<string, ThemeValue> {
   if (theme.id === WALLPAPER_THEME) return theme.values
   const kept: Record<string, ThemeValue> = {}
@@ -41,8 +41,7 @@ function blurDial(): number {
   return Number(dials().blur ?? 28)
 }
 function toneDial(): Tone {
-  const asked = toneOf(dials(), theme.accent)
-  return { ...asked, colour: accentColour(asked.colour, 'dark') }
+  return toneOf(dials())
 }
 class Wallpaper {
   held = $state<Record<Slot, Held | null>>({ main: heldWallpaper(), dark: heldDark() })
@@ -72,15 +71,12 @@ class Wallpaper {
     const slot: Slot = scheme === 'dark' ? 'dark' : 'main'
     const asking = ++this.asked
     try {
-      const original = await decode(picture)
-      const ratio = window.devicePixelRatio || 1
-      const size: [number, number] = [Math.round(original.width / ratio), Math.round(original.height / ratio)]
-      const copy = await copyOf(original)
+      const copy = await copyOf(await decode(picture))
       const source = await decode(copy)
       if (asking !== this.asked) return false
       this.sources[slot] = source
       void keepSource(copy, COPIES[slot])
-      await this.make(slot, source, [0.5, 0.5], size, true)
+      await this.make(slot, source, [0.5, 0.5], true)
       await this.wearSharp()
       this.write(slot)
       theme.rewear(WALLPAPER_THEME)
@@ -159,7 +155,7 @@ class Wallpaper {
       if (current && !(kept && sharpened)) continue
       const source = await this.sourceOf(slot)
       if (!source || asking !== this.asked) return
-      await this.make(slot, source, held.focus, held.size ?? [source.width, source.height], kept)
+      await this.make(slot, source, held.focus, kept)
       if (asking !== this.asked) return
     }
     await this.wearSharp(kept)
@@ -172,18 +168,12 @@ class Wallpaper {
     if (source) this.sources[slot] = source
     return source
   }
-  private async make(
-    slot: Slot,
-    source: Drawable,
-    focus: [number, number],
-    size: [number, number],
-    kept: boolean,
-  ): Promise<void> {
+  private async make(slot: Slot, source: Drawable, focus: [number, number], kept: boolean): Promise<void> {
     const blur = blurDial()
     const tone = toneDial()
     const side = screenSide()
     const least = sharpBelow(side)
-    let held = made(source, Math.max(blur, least), tone, side, focus, size)
+    let held = made(source, Math.max(blur, least), tone, side, focus)
     held = { ...held, blur }
     if (blur < least) {
       const copy = await sharp(source, blur, tone, side, sharpLongest(blur, kept))
@@ -282,8 +272,8 @@ $effect.root(() => {
   })
   $effect(() => {
     if (!following()) return
-    const { grain, fit, empty, content } = theme.values
-    if (said(JSON.stringify([grain, fit, empty, content, theme.accent]))) sheet()
+    const { grain, empty, ground } = theme.values
+    if (said(JSON.stringify([grain, empty, ground, theme.accent]))) sheet()
   })
   $effect(() => {
     if (theme.id !== WALLPAPER_THEME) {

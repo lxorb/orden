@@ -100,7 +100,7 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    background: var(--bg);
+    background: var(--page-ground, var(--bg));
     color: var(--text);
   }
   .frame.compact {

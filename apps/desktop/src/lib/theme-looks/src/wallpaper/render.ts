@@ -1,6 +1,6 @@
-import { hexOf, type Rgb, rgbOf, type Span } from '../../../ui-controls/src/api'
+import { hexOf, type Span } from '../../../ui-controls/src/api'
 import type { Held } from './held'
-import { blurred, fitted, measured, sideFor, toned, type Toning } from './pixels'
+import { blurred, fitted, measured, sideFor, toned } from './pixels'
 
 const COPY = 3200
 export interface Drawable {
@@ -60,45 +60,27 @@ function blobOf(canvas: HTMLCanvasElement, type: string, quality?: number): Prom
 }
 export interface Tone {
   saturation: number
-  tint: number
-  colour: string
-}
-function toningOf(tone: Tone): Toning {
-  return {
-    saturation: tone.saturation,
-    tint: tone.tint,
-    colour: rgbOf(tone.colour) ?? ([0, 0, 0] as Rgb),
-  }
 }
 export function toneKey(tone: Tone): string {
-  const colour = tone.tint > 0 ? tone.colour : ''
-  return `${tone.saturation.toFixed(2)} ${tone.tint.toFixed(2)} ${colour}`
+  return tone.saturation.toFixed(2)
 }
 function heldColours(pixels: Uint8ClampedArray): { span: Span; mean: string } {
   const { least, most, mean } = measured(pixels)
   return { span: { least, most }, mean: hexOf(mean) }
 }
-export function made(
-  source: Drawable,
-  blur: number,
-  tone: Tone,
-  screen: number,
-  focus: [number, number],
-  size: [number, number],
-): Held {
+export function made(source: Drawable, blur: number, tone: Tone, screen: number, focus: [number, number]): Held {
   const side = sideFor(blur, screen)
   const [width, height] = fitted(source.width, source.height, side)
   const { canvas, context } = drawn(source, width, height)
   const sigma = (blur * Math.max(width, height)) / Math.max(1, screen)
   const pixels = blurred(context.getImageData(0, 0, width, height).data, width, height, sigma)
-  toned(pixels, toningOf(tone))
+  toned(pixels, tone.saturation)
   context.putImageData(new ImageData(pixels, width, height), 0, 0)
   return {
     picture: canvas.toDataURL('image/png'),
     blur,
     tone: toneKey(tone),
     ...heldColours(pixels),
-    size,
     focus,
   }
 }
@@ -113,7 +95,7 @@ export async function sharp(
   const sigma = (blur * Math.max(width, height)) / Math.max(1, screen)
   const { canvas, context } = drawn(source, width, height, sigma)
   const image = context.getImageData(0, 0, width, height)
-  toned(image.data, toningOf(tone))
+  toned(image.data, tone.saturation)
   context.putImageData(image, 0, 0)
   return { picture: await blobOf(canvas, 'image/jpeg', 0.92), ...heldColours(image.data) }
 }

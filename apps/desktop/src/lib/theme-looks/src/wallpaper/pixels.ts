@@ -13,25 +13,17 @@ export function sharpSide(blur: number, screen: number, most: number): number {
   if (blur <= 0) return most
   return Math.min(most, Math.max(LARGEST, Math.round((2 * screen) / blur)))
 }
-export interface Toning {
-  saturation: number
-  tint: number
-  colour: Rgb
-}
 const GREY = [0.213, 0.715, 0.072] as const
-export function toned(pixels: Uint8ClampedArray, toning: Toning): void {
-  const { saturation, tint, colour } = toning
-  if (saturation === 1 && tint <= 0) return
-  const [tr, tg, tb] = colour
-  const keep = 1 - tint
+export function toned(pixels: Uint8ClampedArray, saturation: number): void {
+  if (saturation === 1) return
   for (let at = 0; at < pixels.length; at += 4) {
     const r = pixels[at] ?? 0
     const g = pixels[at + 1] ?? 0
     const b = pixels[at + 2] ?? 0
     const grey = GREY[0] * r + GREY[1] * g + GREY[2] * b
-    pixels[at] = (grey + (r - grey) * saturation) * keep + tr * tint
-    pixels[at + 1] = (grey + (g - grey) * saturation) * keep + tg * tint
-    pixels[at + 2] = (grey + (b - grey) * saturation) * keep + tb * tint
+    pixels[at] = grey + (r - grey) * saturation
+    pixels[at + 1] = grey + (g - grey) * saturation
+    pixels[at + 2] = grey + (b - grey) * saturation
   }
 }
 export function fitted(width: number, height: number, side: number): [number, number] {

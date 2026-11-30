@@ -1,20 +1,14 @@
-import type { ThemeSetting, ThemeValue } from '../../../theme/src/api'
-import { theme } from '../../../theme/src/api'
-import {
-  ACCENT_SWATCH,
-  contentOf,
-  contentSetting,
-  rangeSetting as range,
-  tintColourSetting,
-} from '../translucent-settings'
-import { type Dials, type Fit, FITS } from './look'
+import { theme, type ThemeSetting, type ThemeValue } from '../../../theme/src/api'
+import { rangeSetting as range } from '../translucent-settings'
+import { WALLPAPER_THEME } from './held'
+import { type Dials, TINT_INITIAL, tintOf } from './look'
+import type { Tone } from './render'
 
-const FIT_NAMES: Record<Fit, string> = {
-  fill: 'Fill',
-  fit: 'Fit',
-  tile: 'Tile',
-  centre: 'Centre',
+const CONTENT_TINT: Record<string, number> = { opaque: 100, tinted: TINT_INITIAL, clear: 0 }
+export function tintCarried(content: ThemeValue | undefined): number {
+  return CONTENT_TINT[String(content)] ?? TINT_INITIAL
 }
+
 export function wallpaperSettings(): ThemeSetting[] {
   return [
     range('blur', 'Blur', 'How much the picture is blurred.', 0, 60, 28, 'px'),
@@ -23,19 +17,16 @@ export function wallpaperSettings(): ThemeSetting[] {
       paint: (value) => ({ '--orden-dim': `${String(value)}%` }),
     },
     range('saturation', 'Saturation', 'How vivid the colours of the picture are.', 0, 200, 100, '%'),
-    range('tint', 'Tint', 'How strongly the tint colour lies over the picture.', 0, 100, 0, '%'),
-    tintColourSetting('tint-colour', () => Number(theme.values.tint ?? 0) > 0),
+    range(
+      'ground',
+      'Tint',
+      'How much of the theme’s own background lies over the picture under every page: none shows the picture through, all of it hides it.',
+      0,
+      100,
+      tintCarried(theme.keptFor(WALLPAPER_THEME, 'content')),
+      '%',
+    ),
     range('grain', 'Grain', 'Adds a film grain over the picture.', 0, 100, 0, '%'),
-    {
-      id: 'fit',
-      label: 'Fit',
-      hint: 'How the picture fills the window.',
-      own: true,
-      kind: 'choice',
-      options: FITS.map((value) => ({ value, label: FIT_NAMES[value] })),
-      initial: 'fill',
-      paint: () => ({}),
-    },
     {
       id: 'empty',
       label: 'Empty panes',
@@ -45,32 +36,17 @@ export function wallpaperSettings(): ThemeSetting[] {
       initial: true,
       paint: () => ({}),
     },
-    contentSetting(),
   ]
-}
-function isFit(value: unknown): value is Fit {
-  return FITS.includes(value as Fit)
 }
 export function dialsOf(values: Record<string, ThemeValue>): Dials {
   return {
     blur: Number(values.blur ?? 28),
     dim: Number(values.dim ?? 10),
     grain: Number(values.grain ?? 0),
-    fit: isFit(values.fit) ? values.fit : 'fill',
     empty: values.empty !== false,
-    content: contentOf(values.content),
+    tint: tintOf(Number(values.ground ?? TINT_INITIAL)),
   }
 }
-export interface Tone {
-  saturation: number
-  tint: number
-  colour: string
-}
-export function toneOf(values: Record<string, ThemeValue>, accent: string): Tone {
-  const chosen = String(values['tint-colour'] ?? ACCENT_SWATCH)
-  return {
-    saturation: Number(values.saturation ?? 100) / 100,
-    tint: Number(values.tint ?? 0) / 100,
-    colour: chosen === ACCENT_SWATCH ? accent : chosen,
-  }
+export function toneOf(values: Record<string, ThemeValue>): Tone {
+  return { saturation: Number(values.saturation ?? 100) / 100 }
 }

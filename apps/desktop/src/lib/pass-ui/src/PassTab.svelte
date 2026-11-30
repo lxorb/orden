@@ -206,7 +206,7 @@
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    background: var(--bg);
+    background: var(--page-ground, var(--bg));
   }
   .pass :global([data-scrolls] > *) {
     flex-shrink: 0;
@@ -228,7 +228,7 @@
   .side {
     flex: none;
     width: 236px;
-    background: var(--surface);
+    background: var(--page-ground, var(--surface));
     border-inline-end: 1px solid var(--line);
   }
   .list {

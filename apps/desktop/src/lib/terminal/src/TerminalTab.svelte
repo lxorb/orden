@@ -93,7 +93,7 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    background: var(--terminal-ground, var(--bg));
+    background: var(--page-ground, var(--bg));
   }
   .place {
     position: relative;

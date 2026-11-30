@@ -189,7 +189,7 @@
   .face {
     position: relative;
     overflow: hidden;
-    background: var(--bg);
+    background: var(--content-ground, var(--bg));
     pointer-events: none;
   }
   .face:has(> .clear) {

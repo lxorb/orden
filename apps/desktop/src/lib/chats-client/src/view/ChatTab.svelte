@@ -285,7 +285,7 @@
     width: 100%;
     height: 100%;
     min-height: 0;
-    background: var(--bg);
+    background: var(--page-ground, var(--bg));
     transition: box-shadow var(--dur-fast) var(--ease-out);
   }
   .chat-tab.dropping {

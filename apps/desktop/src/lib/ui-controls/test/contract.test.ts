@@ -1,22 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import {
-  AA,
-  alphaFor,
-  CONTENT_LEVELS,
-  hexOf,
-  inkFor,
-  layered,
-  linkOf,
-  luminance,
-  over,
-  percent,
-  POINTING,
-  ratio,
-  rgbOf,
-  tidyPath,
-} from '../src/api'
+import { AA, hexOf, inkFor, luminance, over, percent, POINTING, ratio, rgbOf, tidyPath } from '../src/api'
 import { putsAway } from '../src/sheet-pull'
 
 const SRC = join(import.meta.dirname, '../src')
@@ -52,14 +37,8 @@ describe('legibility', () => {
     expect(ratio(grey, white)).toBeLessThan(AA)
     expect(inkFor(white, [grey, black])).toEqual(black)
     expect(over(white, 0.5, black)).toEqual([127.5, 127.5, 127.5])
-    expect(linkOf([0, 0, 255], black)).toEqual(over([0, 0, 255], 0.7, black))
   })
-  test('a content level is an alpha, layers add up to the whole, and percent rounds', () => {
-    expect(CONTENT_LEVELS).toEqual(['opaque', 'tinted', 'clear'])
-    expect(alphaFor('opaque', 0.3)).toBe(1)
-    expect(alphaFor('clear', 0.3)).toBe(0.3)
-    expect(layered(1, 1)).toBe(1)
-    expect(layered(0.75, 0.5)).toBe(0.5)
+  test('percent rounds', () => {
     expect(percent(0.456)).toBe('46%')
   })
 })

@@ -328,7 +328,7 @@
     height: 100%;
     min-height: 0;
     overflow: auto;
-    background: var(--bg);
+    background: var(--page-ground, var(--bg));
   }
   .page {
     display: flex;

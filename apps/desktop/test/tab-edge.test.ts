@@ -114,14 +114,23 @@ function glass(): Seen[] {
   }
   return seen
 }
+function rimOf(css: string, scheme: Scheme, text: Rgb): Edge {
+  const statement = (/--card-edge:\s*([^;]+);/.exec(css) ?? /--card-edge:\s*([^;]+);/.exec(TOKENS))?.[1]?.trim() ?? ''
+  if (statement === 'var(--tab-edge)') return builtInEdge(scheme, text)
+  return edgeOf(text, statement, (name) =>
+    colour(said(blockOf(css, scheme), name) ?? said(blockOf(TOKENS, scheme), name)),
+  )
+}
 function wallpaper(): Seen[] {
   const anything: Span = { least: [0, 0, 0], most: [255, 255, 255] }
   return SCHEMES.map((scheme) => {
     const side = paletteOf(wallpaperCss, scheme)
     if (!side) throw new Error(`wallpaper.css states no ${scheme} palette`)
     const floor = floorFor(side, anything)
-    const frames = [...through(anything).map((under) => over(side.scrim, floor, under)), side.scrim]
-    return weakest(`wallpaper, ${scheme}`, frames, builtInEdge(scheme, side.text))
+    const chrome = [...through(anything).map((under) => over(side.scrim, floor, under)), side.scrim]
+    const paper = colour(said(blockOf(TOKENS, scheme), '--bg'))
+    const frames = [0, 0.25, 0.5, 0.75, 1].flatMap((tint) => chrome.map((frame) => over(paper, tint, frame)))
+    return weakest(`wallpaper, ${scheme}`, frames, rimOf(wallpaperCss, scheme, side.text))
   })
 }
 function rule(selector: string): string {

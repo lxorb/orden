@@ -15,7 +15,6 @@ export interface Held {
   tone?: string
   span?: Span
   mean?: string
-  size?: [number, number]
   focus: [number, number]
   dark?: Side
   light?: Side
@@ -52,14 +51,12 @@ function heldIn(text: string | null): Held | null {
   const light = sideOf(said.light)
   const span = spanOf(said.span)
   if (!span && (!dark || !light)) return null
-  const size = pairOf(said.size, 1, 1 << 15)
   return {
     picture: said.picture,
     blur: said.blur,
     ...(isString(said.tone) ? { tone: said.tone } : {}),
     ...(span ? { span } : {}),
     ...(isString(said.mean) && COLOUR.test(said.mean) ? { mean: said.mean } : {}),
-    ...(size ? { size } : {}),
     focus: pairOf(said.focus, 0, 1) ?? [0.5, 0.5],
     ...(dark && light ? { dark, light } : {}),
   }

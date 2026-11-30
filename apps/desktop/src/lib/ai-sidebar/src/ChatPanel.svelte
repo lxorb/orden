@@ -238,7 +238,7 @@
     --column: 48rem;
     --ground: var(--bg);
     height: 100%;
-    background: var(--bg);
+    background: var(--page-ground, var(--bg));
   }
   .main {
     flex: 1;

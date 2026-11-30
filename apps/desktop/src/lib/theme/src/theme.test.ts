@@ -945,7 +945,7 @@ describe('a dial being dragged', () => {
   })
 })
 describe('the wallpaper theme', () => {
-  const DIALS = ['blur', 'dim', 'saturation', 'tint', 'tint-colour', 'grain', 'fit', 'empty', 'content']
+  const DIALS = ['blur', 'dim', 'saturation', 'ground', 'grain', 'empty']
   const HELD = {
     picture: 'data:image/png;base64,iVBORw0KGgo=',
     blur: 28,
@@ -995,6 +995,17 @@ describe('the wallpaper theme', () => {
     expect(settingIds()).toContain('blur')
     await settled(pictured)
     expect(settingIds()).toEqual(['accent', ...DIALS])
+  })
+  test('keeps an older build’s Content choice for the Tint to read, and shows no Content or Fit (lxorb/orden-issues#1937)', async () => {
+    kept.setItem(
+      'orden:theme-settings',
+      JSON.stringify({ wallpaper: { content: 'opaque', fit: 'tile', tint: 0, 'tint-colour': 'accent', blur: 9 } }),
+    )
+    await worn(false)
+    expect(theme.keptFor('wallpaper', 'content')).toBe('opaque')
+    expect(theme.values.blur).toBe(9)
+    for (const gone of ['content', 'fit', 'tint', 'tint-colour']) expect(settingIds()).not.toContain(gone)
+    expect(settingIds()).toContain('ground')
   })
   test('is shown by the picker as it would be, and pointing away keeps nothing', async () => {
     kept.setItem('orden:wallpaper', JSON.stringify(HELD))

@@ -2,17 +2,7 @@ export { default as CanvasColours } from './CanvasColours.svelte'
 export { copySelection, copyText, cutSelection } from './clipboard'
 export { Copied, SAID_FOR } from './copied.svelte'
 export { copyPicture } from './copy-picture'
-export {
-  alphaFor,
-  CONTENT_INITIAL,
-  CONTENT_LEVELS,
-  layered,
-  linkOf,
-  paperFloor,
-  percent,
-  TERMINAL_CONTRAST,
-} from './content-ground'
-export type { ContentLevel, PaperInks } from './content-ground'
+export { percent, TERMINAL_CONTRAST } from './content-ground'
 export { default as Copyable } from './Copyable.svelte'
 export { default as CopyButton } from './CopyButton.svelte'
 export { default as Glyph } from './Glyph.svelte'

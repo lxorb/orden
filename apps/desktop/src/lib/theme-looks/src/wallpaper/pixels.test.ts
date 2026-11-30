@@ -83,26 +83,21 @@ describe('what the picture holds', () => {
 })
 describe('the tone baked into a picture', () => {
   const sunset = () => picture(2, 1, (x) => (x ? [240, 120, 40] : [20, 60, 200]))
-  test('is the picture as it is at full saturation and no tint', () => {
+  test('is the picture as it is at full saturation', () => {
     const pixels = sunset()
-    toned(pixels, { saturation: 1, tint: 0, colour: [255, 0, 0] })
+    toned(pixels, 1)
     expect(at(pixels, 2, 0, 0)).toEqual([20, 60, 200, 255])
   })
   test('greys it with no saturation, by the weights CSS greys with', () => {
     const pixels = sunset()
-    toned(pixels, { saturation: 0, tint: 0, colour: [0, 0, 0] })
+    toned(pixels, 0)
     const [r, g, b] = at(pixels, 2, 1, 0)
     expect(r).toBe(g)
     expect(g).toBe(b)
     expect(r).toBe(Math.round(0.213 * 240 + 0.715 * 120 + 0.072 * 40))
   })
-  test('is the tint itself with all of it, and a mix with some', () => {
-    const pixels = sunset()
-    toned(pixels, { saturation: 1, tint: 1, colour: [124, 107, 245] })
-    expect(at(pixels, 2, 0, 0)).toEqual([124, 107, 245, 255])
-    const half = sunset()
-    toned(half, { saturation: 1, tint: 0.5, colour: [0, 0, 0] })
-    expect(at(half, 2, 1, 0)).toEqual([120, 60, 20, 255])
+  test('never lays a colour over the picture, whatever the tint', () => {
+    expect(toned.length).toBe(2)
   })
 })
 describe('a picture sharp enough to want the screen’s own size', () => {

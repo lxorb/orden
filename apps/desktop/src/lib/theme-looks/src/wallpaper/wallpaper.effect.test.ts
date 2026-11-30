@@ -40,7 +40,7 @@ vi.mock('./render', () => ({
   copyOf: async () => new Blob(['copy']),
   made: (_source: unknown, blur: number) => {
     faked.blurs.push(blur)
-    return { picture: 'data:image/png;base64,', blur, tone: 'tone', size: [800, 600] }
+    return { picture: 'data:image/png;base64,', blur, tone: 'tone' }
   },
   sharp: async () => ({
     picture: new Blob(['sharp']),
@@ -55,7 +55,7 @@ vi.mock('./kept', () => ({
   forgetSource: async () => true,
 }))
 vi.mock('./settings', () => ({
-  toneOf: () => ({ saturation: 1, tint: 0, colour: '#000000' }),
+  toneOf: () => ({ saturation: 1 }),
 }))
 vi.mock('./sheet', () => ({ showPicture: () => undefined }))
 let made = 0

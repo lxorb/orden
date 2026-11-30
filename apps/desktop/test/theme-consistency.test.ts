@@ -140,9 +140,14 @@ describe('the paper a note is written on', () => {
   test('is the page itself, whole, under the scratchpad', () => {
     expect(ruleOf('lib/scratchpad/src/ScratchpadCard.svelte', 'card')).toContain('background: var(--bg);')
   })
-  test('is see-through under a pane alone', () => {
+  test('is see-through under a pane alone, and the overview’s picture of one', () => {
+    const panes = [
+      'lib/pane-tree/src/Pane.svelte',
+      'lib/overview/src/WindowFace.svelte',
+      'lib/overview/src/Offstage.svelte',
+    ]
     const offenders = components
-      .filter((one) => one.name !== 'lib/pane-tree/src/Pane.svelte' && /var\(--content-ground\b/.test(one.text))
+      .filter((one) => !panes.includes(one.name) && /var\(--content-ground\b/.test(one.text))
       .map((one) => one.name)
     expect(offenders, `these lay the see-through paper: ${offenders.join(', ')}`).toEqual([])
   })

@@ -3,6 +3,7 @@ import { SCHEME_CHOICES, SCHEME_NAMES, WALLPAPER_THEME, wallpaper } from '../../
 import {
   appSettings,
   builtIns,
+  type Scheme,
   type SchemeChoice,
   theme,
   SHARED,
@@ -127,10 +128,12 @@ export async function themeDeclarations(): Promise<Field[]> {
   }
   return fields
 }
-function pictureField(): Field {
-  const sides = (['light', 'dark'] as const).map((scheme): PictureSide => ({
-    label: SCHEME_NAMES[scheme],
-    current: theme.current === scheme,
+export function pictureField(): Field {
+  const split = wallpaper.owns('dark')
+  const schemes: Scheme[] = split ? ['light', 'dark'] : ['light']
+  const sides = schemes.map((scheme): PictureSide => ({
+    label: split ? SCHEME_NAMES[scheme] : 'Light and dark',
+    current: !split || theme.current === scheme,
     picture: () => wallpaper.of(scheme)?.picture ?? '',
     own: () => wallpaper.owns(scheme),
     focus: () => wallpaper.of(scheme)?.focus ?? [0.5, 0.5],
@@ -141,13 +144,16 @@ function pictureField(): Field {
   return {
     kind: 'picture',
     label: 'Picture',
-    hint: 'The picture behind the window, one for light and one for dark; drag it to move its centre.',
+    hint: 'The picture behind the window; dark can have its own. Drag it to move its centre.',
     words: ['wallpaper', 'background', 'image', 'photo', 'focal point'],
     get: () => wallpaper.of(theme.current)?.picture ?? '',
     set: (value) => {
       if (!value) wallpaper.clear(theme.current)
     },
     sides,
+    ...(!split && wallpaper.owns('light')
+      ? { more: { label: 'Add a picture for dark', choose: () => void wallpaper.choose('dark') } }
+      : {}),
   }
 }
 function ownFields(): Field[] {

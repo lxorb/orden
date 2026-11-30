@@ -8,8 +8,6 @@
   --wallpaper-base-2: #101218;
   --wallpaper-floor: var(--wallpaper-floor-dark, 53%);
   --wallpaper-ground: var(--wallpaper-ground-dark, #171d29);
-  --content-alpha: var(--wallpaper-paper-dark, 100%);
-  --terminal-alpha: var(--wallpaper-terminal-dark, 100%);
   --muted: #b6bec9;
   --muted-strong: #d2d8e1;
   --text: #e8edf4;
@@ -23,8 +21,6 @@
   --wallpaper-base-2: #f7f4ef;
   --wallpaper-floor: var(--wallpaper-floor-light, 51%);
   --wallpaper-ground: var(--wallpaper-ground-light, #ebedf3);
-  --content-alpha: var(--wallpaper-paper-light, 100%);
-  --terminal-alpha: var(--wallpaper-terminal-light, 100%);
   --muted: #454e5c;
   --muted-strong: #363f4d;
   --text: #13161b;
@@ -45,14 +41,13 @@
       color-mix(in srgb, var(--wallpaper-scrim) var(--wallpaper-floor), transparent),
       color-mix(in srgb, var(--wallpaper-scrim) var(--wallpaper-floor), transparent)
     ),
-    var(--wallpaper-grain, none),
-    var(--wallpaper-sharp, none) var(--wallpaper-position, center) / var(--wallpaper-size, cover)
-      var(--wallpaper-repeat, no-repeat),
-    var(--wallpaper-picture, var(--wallpaper-field)) var(--wallpaper-position, center) / var(--wallpaper-size, cover)
-      var(--wallpaper-repeat, no-repeat),
+    var(--wallpaper-grain, none), var(--wallpaper-sharp, none) var(--wallpaper-position, center) / cover no-repeat,
+    var(--wallpaper-picture, var(--wallpaper-field)) var(--wallpaper-position, center) / cover no-repeat,
     var(--wallpaper-mean, var(--wallpaper-ground));
+  --content-alpha: var(--wallpaper-tint, 50%);
   --content-ground: color-mix(in srgb, var(--bg) var(--content-alpha), transparent);
-  --terminal-ground: color-mix(in srgb, var(--bg) var(--terminal-alpha), transparent);
+  --page-ground: transparent;
+  --card-edge: var(--tab-edge);
   --content-link: color-mix(in srgb, var(--accent) 70%, var(--text-strong));
   --paper: var(--content-ground);
   --tab-frame: transparent;
@@ -70,13 +65,11 @@
   }
   :root[data-theme] {
     --content-ground: var(--bg);
-    --terminal-ground: var(--bg);
   }
 }
 @media (forced-colors: active) {
   :root {
     --shell-ground: var(--bg);
     --content-ground: var(--bg);
-    --terminal-ground: var(--bg);
   }
 }

@@ -137,6 +137,64 @@ def keep_shot(page: Any, name: str) -> None:
     if also:
         os.makedirs(also, exist_ok=True)
         shutil.copy(path, os.path.join(also, f"{name}.png"))
+TERMINAL = """async () => {
+  const ws = window.ordenApp.workspace
+  const spec = JSON.stringify({ shell: 'bash', folder: null, key: 'wallpaper-tint' })
+  await ws.openUnsaved('terminal', spec, 'Shell', null, true)
+  ws.showPanel('tree')
+}"""
+TERMINAL_READY = """async () => {
+  const { sessionOf } = await window.ordenApp.terminals()
+  const session = sessionOf(window.ordenApp.workspace.active)
+  if (!session?.term.element?.getElementsByClassName('xterm-screen')[0]?.getBoundingClientRect().width) return false
+  if (!session.written) {
+    session.written = true
+    await new Promise((done) => session.term.write('$ ls\\r\\nnotes  pictures  todo.md\\r\\n$ ', done))
+  }
+  return true
+}"""
+GROUNDS = """
+(selector) => {
+  const alpha = (said) => {
+    const parts = said.match(/[\\d.]+/g)?.map(Number) ?? []
+    return said.startsWith('rgba') || said.includes('/') ? (parts[3] ?? 1) : said === 'transparent' ? 0 : 1
+  }
+  const page = document.querySelector(selector)
+  const pane = page?.closest('.pane')
+  const card = pane?.querySelector(':scope > .card')
+  const ground = (one) => (one ? alpha(getComputedStyle(one).backgroundColor) : 0)
+  return page && pane ? { page: ground(page), pane: Math.max(ground(pane), ground(card)) } : null
+}
+"""
+def tints(page: Any, scheme: str) -> None:
+    initial = page.evaluate("() => window.ordenApp.theme.settings.find((one) => one.id === 'ground')?.initial")
+    say(f"{scheme}: the Tint starts at {initial}%")
+    page.evaluate(TAKE, [PICTURES["bright"]])
+    wait_for(page, f"{SHEET}.includes('--wallpaper-picture:')", "the picture in the sheet")
+    for tint in (0, initial, 90):
+        page.evaluate(f"() => window.ordenApp.theme.set('ground', {tint})")
+        wait_for(page, f"{SHEET}.includes('--wallpaper-tint: {tint}%;')", f"the tint at {tint}%")
+        DRIVE.open_note(page, "Under a picture")
+        page.wait_for_timeout(300)
+        keep_shot(page, f"tint-{tint}-{scheme}-note")
+        page.evaluate("() => window.ordenApp.settings.show('appearance')")
+        wait_for(page, "!!document.querySelector('.pane .sheet')", "Settings in a pane")
+        page.wait_for_timeout(300)
+        keep_shot(page, f"tint-{tint}-{scheme}-settings")
+        grounds = page.evaluate(GROUNDS, ".pane .sheet")
+        page.evaluate(TERMINAL)
+        wait_for(page, TERMINAL_READY, "the terminal's screen")
+        page.wait_for_timeout(300)
+        keep_shot(page, f"tint-{tint}-{scheme}-terminal")
+        terminal = page.evaluate(GROUNDS, ".pane .terminal")
+        for name, seen in (("Settings", grounds), ("the terminal", terminal)):
+            if not seen:
+                wrong(f"{scheme}, tint {tint}: {name} is not in a pane")
+                continue
+            laid = abs(seen["pane"] - tint / 100) < 0.02 and seen["page"] == 0
+            (say if laid else wrong)(f"{scheme}, tint {tint}: {name} lies on the pane's tint: {seen}")
+        page.evaluate("() => window.ordenApp.workspace.closeMany(window.ordenApp.workspace.tabs.filter((tab) => tab.kind !== 'note').map((tab) => tab.id))")
+    page.evaluate("() => window.ordenApp.theme.set('ground', 100)")
 def drive(browser: Any) -> None:
     for scheme in ("dark", "light"):
         page = DRIVE.page(browser, viewport={"width": 1240, "height": 760}, color_scheme=scheme, reduced_motion="reduce")
@@ -148,8 +206,10 @@ def drive(browser: Any) -> None:
         wait_for(page, "window.ordenApp.wallpaper", "the wallpaper store on the handle")
         page.evaluate("() => window.ordenApp.theme.select('wallpaper')")
         wait_for(page, f"{SHEET}.includes('--wallpaper-field')", "the wallpaper's sheet")
-        wait_for(page, "window.ordenApp.theme.settings.some((one) => one.id === 'content')", "the theme's dials")
-        page.evaluate("() => window.ordenApp.theme.set('content', 'opaque')")
+        wait_for(page, "window.ordenApp.theme.settings.some((one) => one.id === 'ground')", "the theme's dials")
+        gone = page.evaluate("() => window.ordenApp.theme.settings.filter((one) => ['content', 'fit'].includes(one.id)).map((one) => one.id)")
+        (wrong if gone else say)(f"{scheme}: the Content and Fit settings are gone: {gone or 'none left'}")
+        page.evaluate("() => window.ordenApp.theme.set('ground', 100)")
         page.wait_for_timeout(300)
         keep_shot(page, f"field-{scheme}")
         measure(page, f"{scheme}, the accent field")
@@ -163,6 +223,7 @@ def drive(browser: Any) -> None:
             page.wait_for_timeout(300)
             keep_shot(page, f"{picture}-{scheme}")
             measure(page, f"{scheme}, {picture}")
+        tints(page, scheme)
         page.evaluate("() => window.ordenApp.workspace.closeMany(window.ordenApp.workspace.tabs.map((tab) => tab.id))")
         page.wait_for_timeout(500)
         keep_shot(page, f"empty-{scheme}")

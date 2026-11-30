@@ -211,7 +211,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
+    background: var(--page-ground, var(--bg));
     font-family: var(--font-ui);
   }
   .top,

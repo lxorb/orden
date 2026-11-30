@@ -1586,7 +1586,7 @@
     min-width: 0;
     min-height: 0;
     overflow: clip;
-    background: var(--content-inner, var(--bg));
+    background: var(--page-ground, var(--bg));
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;

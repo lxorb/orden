@@ -1036,7 +1036,7 @@
     --tab-ground: var(--web-ground, var(--surface));
   }
   .tab.onterminal {
-    --tab-ground: var(--terminal-paper, var(--terminal-ground, var(--tab-paper)));
+    --tab-ground: var(--terminal-paper, var(--tab-paper));
   }
   .fill {
     position: absolute;

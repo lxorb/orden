@@ -31,7 +31,6 @@ describe('what was written down', () => {
       tone: '1.00 0.00 ',
       span: { least: [0, 10, 20], most: [250, 240, 230] },
       mean: '#808080',
-      size: [1920, 1080],
       focus: [0.25, 0.75],
     }
     write(made)

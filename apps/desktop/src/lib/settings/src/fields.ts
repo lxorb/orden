@@ -46,6 +46,7 @@ export type Field = Common &
         get(): string
         set(value: string): void
         sides: PictureSide[]
+        more?: { label: string; choose(): void }
       }
   )
 export interface Caption {

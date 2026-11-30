@@ -1,6 +1,6 @@
 import { wallpaperCss } from '@orden/themes/wallpaper'
 import { accentColour } from '../../../theme/src/api'
-import { linkOf, type PaperInks, over, type Rgb, rgbOf, type Span } from '../../../ui-controls/src/api'
+import { over, type Rgb, rgbOf, type Span } from '../../../ui-controls/src/api'
 import { PAPER, schemeTokens } from '../scheme-tokens'
 import { paletteOf, sheetColour } from './floors'
 import type { Scheme } from '@orden/contracts'
@@ -22,21 +22,14 @@ export function coloursOf(accent: string): Record<Scheme, Colours> {
   for (const scheme of ['dark', 'light'] as const) {
     const palette = paletteOf(wallpaperCss, scheme)
     if (!palette) throw new Error('wallpaper.css does not state its palette')
-    const read = schemeTokens(scheme, ['--bg', '--text-strong', '--canvas-5'])
+    const read = schemeTokens(scheme, ['--bg', '--canvas-5'])
     const bg = read['--bg'] ?? PAPER[scheme]
-    const strong = sheetColour(wallpaperCss, scheme, '--text-strong') ?? read['--text-strong'] ?? palette.text
     const tone = rgbOf(accentColour(accent, scheme)) ?? palette.text
-    const inks: PaperInks = {
-      bg,
-      text: palette.text,
-      muted: palette.ink,
-      link: linkOf(tone, strong),
-    }
     const base: [Rgb, Rgb] = [
       sheetColour(wallpaperCss, scheme, '--wallpaper-base-1') ?? bg,
       sheetColour(wallpaperCss, scheme, '--wallpaper-base-2') ?? bg,
     ]
-    sides[scheme] = { palette, inks, field: fieldOf(base, tone, read['--canvas-5'] ?? tone) }
+    sides[scheme] = { palette, field: fieldOf(base, tone, read['--canvas-5'] ?? tone) }
   }
   return sides
 }

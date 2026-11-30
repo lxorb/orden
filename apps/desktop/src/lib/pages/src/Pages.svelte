@@ -1265,7 +1265,7 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
-    background: var(--content-inner, var(--surface-2));
+    background: var(--page-ground, var(--surface-2));
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;

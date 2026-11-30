@@ -1,11 +1,20 @@
 import { wallpaperCss } from '@orden/themes/wallpaper'
 import { describe, expect, test } from 'vitest'
-import { accentColour } from '../../../theme/src/accents'
-import { alphaFor, BODY, layered, linkOf } from '../../../ui-controls/src/content-ground'
-import { AA, over, ratio, type Rgb, rgbOf, SHARP, type Span } from '../../../ui-controls/src/legibility'
+import { AA, over, ratio, type Rgb, SHARP, type Span } from '../../../ui-controls/src/legibility'
 import { type Palette, paletteOf } from './floors'
 import type { Held } from './held'
-import { aimFor, type Colours, type Dials, floorsOf, grained, grainOf, placement, wallpaperRule } from './look'
+import {
+  aimFor,
+  type Colours,
+  type Dials,
+  floorsOf,
+  grained,
+  grainOf,
+  placement,
+  TINT_INITIAL,
+  tintOf,
+  wallpaperRule,
+} from './look'
 
 const SIDES = ['dark', 'light'] as const
 type Side = (typeof SIDES)[number]
@@ -15,19 +24,9 @@ function palette(side: Side): Palette {
   return found
 }
 const PAPER: Record<Side, Rgb> = { dark: [14, 16, 19], light: [251, 252, 253] }
-const STRONG: Record<Side, Rgb> = { dark: [255, 255, 255], light: [5, 7, 10] }
 function colours(side: Side): Colours {
   const one = palette(side)
-  return {
-    palette: one,
-    inks: {
-      bg: PAPER[side],
-      text: one.text,
-      muted: one.ink,
-      link: linkOf(rgbOf(accentColour('violet', side))!, STRONG[side]),
-    },
-    field: { least: PAPER[side], most: one.text },
-  }
+  return { palette: one, field: { least: PAPER[side], most: one.text } }
 }
 const PICTURES: Record<string, Span> = {
   white: { least: [255, 255, 255], most: [255, 255, 255] },
@@ -69,18 +68,6 @@ describe('every end of every dial', () => {
                 }
               }
             }
-            for (const level of ['clear', 'tinted', 'opaque'] as const) {
-              const paper = alphaFor(level, floors.paper)
-              const terminal = layered(alphaFor(level, floors.terminal), paper)
-              for (const corner of [under.least, under.most]) {
-                const frame = over(sides.palette.scrim, floors.chrome, corner)
-                const ground = over(sides.inks.bg, paper, frame)
-                expect(ratio(sides.inks.text, ground)).toBeGreaterThanOrEqual(BODY)
-                expect(ratio(sides.inks.muted, ground)).toBeGreaterThanOrEqual(AA)
-                expect(ratio(sides.inks.link, ground)).toBeGreaterThanOrEqual(AA)
-                expect(paper + (1 - paper) * terminal).toBeGreaterThanOrEqual(paper)
-              }
-            }
           })
         }
       }
@@ -106,7 +93,7 @@ describe('every end of every dial', () => {
     expect(grainOf(0)).toBe('none')
     expect(grainOf(50)).toMatch(/^url\("data:image\/svg\+xml,/)
   })
-  test('a picture an older build made keeps its own floor and a careful paper', () => {
+  test('a picture an older build made keeps its own floor', () => {
     const older: Held = {
       picture: 'data:image/png;base64,AAAA',
       blur: 28,
@@ -116,64 +103,47 @@ describe('every end of every dial', () => {
     }
     const floors = floorsOf(older, 'dark', { blur: 28, grain: 0 }, colours('dark'), 0.5)
     expect(floors.chrome).toBe(0.52)
-    expect(floors.paper).toBeGreaterThan(0.5)
   })
 })
 describe('where the picture is laid', () => {
-  const one: Held = { ...held(PICTURES.white!), focus: [0.2, 0.75], size: [800, 600] }
-  test('fills at its focal point, fits there, tiles at its own size and centres on it', () => {
-    expect(placement(one, 'fill')).toEqual({
-      size: 'cover',
-      position: '20% 75%',
-      repeat: 'no-repeat',
-    })
-    expect(placement(one, 'fit')).toEqual({
-      size: 'contain',
-      position: '20% 75%',
-      repeat: 'no-repeat',
-    })
-    expect(placement(one, 'tile')).toEqual({
-      size: '800px 600px',
-      position: '0 0',
-      repeat: 'repeat',
-    })
-    expect(placement(one, 'centre')).toEqual({
-      size: '800px 600px',
-      position: 'calc(50% - 160px) calc(50% - 450px)',
-      repeat: 'no-repeat',
-    })
-  })
-  test('fills where it does not know its own size', () => {
-    expect(placement(held(PICTURES.white!), 'tile').size).toBe('cover')
+  test('always fills the window, centred on its focal point', () => {
+    expect(placement({ ...held(PICTURES.white!), focus: [0.2, 0.75] })).toBe('20% 75%')
+    expect(placement(null)).toBe('50% 50%')
+    expect(wallpaperCss).toContain('var(--wallpaper-position, center) / cover no-repeat')
+    expect(wallpaperCss).not.toMatch(/--wallpaper-(size|repeat)/)
   })
 })
 describe('the rule', () => {
-  const dials: Dials = { blur: 28, dim: 10, grain: 0, fit: 'fill', empty: true, content: 'tinted' }
+  const dials: Dials = { blur: 28, dim: 10, grain: 0, empty: true, tint: TINT_INITIAL }
   const both = { dark: colours('dark'), light: colours('light') }
   const fields = { dark: 0.53, light: 0.51 }
-  test('says the picture, each side’s floors and papers, and the dials', () => {
+  test('says the picture, each side’s floor, the tint and the dials', () => {
     const rule = wallpaperRule({ light: held(PICTURES.white!), dark: null }, dials, both, fields)
     expect(rule).toContain('--wallpaper-picture: url("data:image/png;base64,AAAA");')
-    for (const side of SIDES) {
-      expect(rule).toMatch(new RegExp(`--wallpaper-floor-${side}: \\d+%;`))
-      expect(rule).toMatch(new RegExp(`--wallpaper-paper-${side}: \\d+%;`))
-      expect(rule).toMatch(new RegExp(`--wallpaper-terminal-${side}: \\d+%;`))
-    }
+    for (const side of SIDES) expect(rule).toMatch(new RegExp(`--wallpaper-floor-${side}: \\d+%;`))
     expect(rule).toContain('--orden-dim: 10%;')
+    expect(rule).toContain(`--wallpaper-tint: ${TINT_INITIAL}%;`)
     expect(rule).toContain('--empty-ground: transparent;')
-    expect(rule).toContain('--content-inner: transparent;')
+    expect(rule).not.toMatch(/--wallpaper-(paper|terminal)-/)
     expect(rule).not.toContain(":root[data-theme='dark']")
   })
-  test('at Opaque lays the whole paper, and what stands on it paints its own', () => {
-    const rule = wallpaperRule(
-      { light: held(PICTURES.white!), dark: null },
-      { ...dials, content: 'opaque', empty: false },
-      both,
-      fields,
-    )
-    expect(rule).toContain('--wallpaper-paper-dark: 100%;')
-    expect(rule).toContain('--wallpaper-paper-light: 100%;')
-    expect(rule).not.toContain('--content-inner')
+  test('lays exactly the tint asked, from none to all, and nothing under it on any page', () => {
+    for (const tint of [0, 37, 100]) {
+      const rule = wallpaperRule({ light: held(PICTURES.white!), dark: null }, { ...dials, tint }, both, fields)
+      expect(rule).toContain(`--wallpaper-tint: ${tint}%;`)
+    }
+    expect(tintOf(-5)).toBe(0)
+    expect(tintOf(140)).toBe(100)
+    expect(tintOf(Number.NaN)).toBe(TINT_INITIAL)
+    expect(TINT_INITIAL).toBeGreaterThan(20)
+    expect(TINT_INITIAL).toBeLessThan(80)
+    expect(wallpaperCss).toContain('--content-alpha: var(--wallpaper-tint, 50%);')
+    expect(wallpaperCss).toContain('--content-ground: color-mix(in srgb, var(--bg) var(--content-alpha), transparent);')
+    expect(wallpaperCss).toContain('--page-ground: transparent;')
+    expect(wallpaperCss).not.toContain('--terminal-ground')
+  })
+  test('an empty pane shows the picture or the tinted paper', () => {
+    const rule = wallpaperRule({ light: held(PICTURES.white!), dark: null }, { ...dials, empty: false }, both, fields)
     expect(rule).toContain('--empty-ground: var(--content-ground);')
   })
   test('gives the dark side its own picture where it has one', () => {

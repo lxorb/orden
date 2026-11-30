@@ -607,6 +607,10 @@
             {/if}
           </span>
         {/each}
+        {#if field.more}
+          {@const more = field.more}
+          <button type="button" class="orden-chip" onclick={() => more.choose()}>{more.label}</button>
+        {/if}
       </span>
     </div>
   {:else if field.kind === 'value' && field.button}
@@ -1162,7 +1166,7 @@
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    background: var(--surface);
+    background: var(--page-ground, var(--surface));
   }
   nav {
     display: flex;
@@ -1170,7 +1174,7 @@
     gap: 0;
     padding: var(--space-5) var(--space-3);
     border-inline-end: 1px solid var(--line);
-    background: var(--bg);
+    background: var(--page-ground, var(--bg));
     overflow-y: auto;
   }
   nav > * {
@@ -1283,9 +1287,9 @@
   }
   .sheet:not(.phone) .pane :global(.card) {
     padding: var(--space-1) var(--space-5);
-    border: 1px solid var(--line);
+    border: 1px solid var(--card-edge);
     border-radius: var(--radius-lg);
-    background: var(--bg);
+    background: var(--page-ground, var(--bg));
   }
   .sheet:not(.phone) .pane :global(.card:empty) {
     display: none;
@@ -1806,7 +1810,7 @@
     --row-reach: 0px;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
+    background: var(--page-ground, var(--bg));
   }
   .sheet.phone > nav,
   .sheet.phone > .body {
