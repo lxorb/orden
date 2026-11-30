@@ -48,7 +48,7 @@ def opened(browser: Browser, token: str, scheme: str) -> Page:
     page.on("pageerror", lambda error: say(f"[{scheme}] page error: {error}"))
     page.goto(ORIGIN, wait_until="domcontentloaded")
     wait_for(page, "() => !!window.ordenApp && window.ordenApp.account.signedIn", "the session")
-    page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
+    page.evaluate("() => window.ordenApp.theme.setScheme('system')")
     page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
     page.locator(".foot .who").wait_for(state="visible", timeout=20_000)
     return page

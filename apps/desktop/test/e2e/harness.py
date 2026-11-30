@@ -157,6 +157,43 @@ def _hear_no_harmless() -> None:
         return listen(self, event, handler)
     Page.on = on  # type: ignore[method-assign]
 _hear_no_harmless()
+NAMED_SCHEME = re.compile(r"(?:^|[-_.])(dark|light)(?=[-_.]|$)")
+def drawn_scheme(page: Any) -> str:
+    try:
+        return str(
+            page.evaluate(
+                "() => document.documentElement.dataset.theme"
+                " || getComputedStyle(document.documentElement).colorScheme || ''"
+            )
+        )
+    except Exception:
+        return ""
+def scheme_mismatch(path: Any, drawn: str) -> str:
+    named = set(NAMED_SCHEME.findall(Path(str(path)).stem.lower())) if path else set()
+    if len(named) != 1:
+        return ""
+    wanted = named.pop()
+    other = "light" if wanted == "dark" else "dark"
+    if wanted in drawn.split() or other not in drawn.split():
+        return ""
+    return (
+        f"{Path(str(path)).name} is named {wanted} but the page draws {other}: an explicit scheme syncs to the"
+        " account's other sessions, so give each context its color_scheme and set the scheme to system"
+    )
+def _shots_show_their_scheme() -> None:
+    import playwright.sync_api as api
+    for kind, page_of in (("Page", lambda one: one), ("Locator", lambda one: one.page)):
+        cls = getattr(api, kind, None)
+        shoot = getattr(cls, "screenshot", None)
+        if shoot is None:
+            continue
+        def screenshot(self: Any, *args: Any, _shoot: Any = shoot, _page_of: Any = page_of, **options: Any) -> Any:
+            wrong = scheme_mismatch(options.get("path"), drawn_scheme(_page_of(self)))
+            if wrong:
+                raise SystemExit(wrong)
+            return _shoot(self, *args, **options)
+        cls.screenshot = screenshot
+_shots_show_their_scheme()
 def tool(package: Path, name: str) -> list[str]:
     shim = package / "node_modules" / ".bin" / (f"{name}.cmd" if os.name == "nt" else name)
     if shim.exists():
