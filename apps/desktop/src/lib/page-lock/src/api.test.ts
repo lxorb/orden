@@ -67,7 +67,7 @@ beforeEach(() => {
   answer = true
 })
 describe('a page locked', () => {
-  test('is a note, page note, canvas or web page, kept as locked in its synced meta, and told to the account', () => {
+  test('is a note, notebook, canvas or web page, kept as locked in its synced meta, and told to the account', () => {
     for (const path of ['/s/Plan.md', '/s/Deck.pages', '/s/Board.canvas', '/s/Site.url']) {
       expect(pageLock.lockable(path)).toBe(true)
       pageLock.lock(path)

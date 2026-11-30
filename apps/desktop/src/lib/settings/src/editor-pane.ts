@@ -1,5 +1,6 @@
 import type { EditorView } from '@orden/editor'
 import { DEFAULTS, modes } from '../../modes/src/api'
+import { formerNames } from '@orden/contracts'
 import type { Pane } from './fields'
 
 export function editorPane(view: EditorView | undefined): Pane {
@@ -84,12 +85,13 @@ export function editorPane(view: EditorView | undefined): Pane {
         ],
       },
       {
-        title: 'Page notes',
+        title: 'Notebooks',
         fields: [
           {
             kind: 'select',
             key: 'editor.newPages',
             label: 'New pages',
+            words: formerNames('pages'),
             options: [
               { value: 'a4', label: 'A4' },
               { value: 'letter', label: 'Letter' },

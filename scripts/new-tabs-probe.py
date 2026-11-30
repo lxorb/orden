@@ -266,7 +266,7 @@ def main() -> int:
         ran(port, secret, PRESS % ("t", "KeyT", "false"))
         time.sleep(1.0)
         menu = json.loads(str(ran(port, secret, MENU)))
-        if menu["rows"] != ["New note", "New canvas", "New web note", "New page note"]:
+        if menu["rows"] != ["New note", "New canvas", "New web page", "New notebook"]:
             wrong(f"Ctrl+T did not offer the kinds: {menu['rows']}")
         else:
             say(f"the chooser            -> {menu['rows']}")

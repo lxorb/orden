@@ -1516,7 +1516,7 @@ class Workspace {
       .then(({ pdf, root, move }) => pdf.asPageNote(path, root, move))
       .then((note) => this.lockedLikeItsPaper(note, path))
       .catch((error: unknown) => {
-        log('error', `open PDF as page note: ${path} - ${String(error)}`)
+        log('error', `open PDF as notebook: ${path} - ${String(error)}`)
         return null
       })
     this.pdfPageNotes.set(path, making)
@@ -1793,7 +1793,7 @@ class Workspace {
       .then(({ pdf, root, move }) => pdf.adoptBeside(path, root, move))
       .then((adopted) => adopted && this.lockedLikeItsPaper(path, `${path}.pdf`))
       .catch((error: unknown) => {
-        log('warn', `page note beside its PDF: ${path} - ${String(error)}`)
+        log('warn', `notebook beside its PDF: ${path} - ${String(error)}`)
       })
   }
   private async openDeck(path: string, page: number | null, how: OpenHow): Promise<NoteDoc | null> {

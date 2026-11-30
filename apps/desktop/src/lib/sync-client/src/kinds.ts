@@ -83,7 +83,7 @@ export function mergedOf(base: string, local: string, remote: string): string {
   }
   return fileOfUpdates('words', side(2, local), side(3, remote))
 }
-const LINK = 'web note.url'
+const LINK = 'web page.url'
 export interface Judged {
   verdict: Verdict
   resolution: string | null

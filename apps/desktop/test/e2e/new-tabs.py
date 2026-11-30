@@ -160,10 +160,10 @@ def heading_key(page) -> None:
     else:
         say(f"Control+1 again        -> {page.evaluate(LINE)!r}")
 QUARTERS = [
-    ["New note", "New canvas", "New page note"],
+    ["New note", "New canvas", "New notebook"],
     ["New AI chat"],
     ["Online terminal"],
-    ["New web note", "Pass"],
+    ["New web page", "Pass"],
 ]
 def chooser(page) -> None:
     say("--- Ctrl+T ---")
@@ -226,9 +226,9 @@ def chooser(page) -> None:
         or page.evaluate(NEW_TAB)["newTab"]
         or not address.startswith(("https://", "http://"))
     ):
-        wrong(f"a web note chosen on a new tab did not open the search engine in its place: {address!r} {state['tabs']}")
+        wrong(f"a web page chosen on a new tab did not open the search engine in its place: {address!r} {state['tabs']}")
     else:
-        say(f"New web note pressed   -> {address}, in its place")
+        say(f"New web page pressed   -> {address}, in its place")
     page.keyboard.press("Control+KeyW")
     page.wait_for_timeout(300)
 def unsaved(page) -> None:
@@ -236,8 +236,8 @@ def unsaved(page) -> None:
     files = page.evaluate(STATE)["files"]
     for kind, row in (
         ("canvas", "New canvas"),
-        ("pages", "New page note"),
-        ("web", "New web note"),
+        ("pages", "New notebook"),
+        ("web", "New web page"),
     ):
         page.keyboard.press("Control+KeyT")
         choose_kind(page, kind)
@@ -361,18 +361,18 @@ def nothing_open(page) -> None:
     for _ in range(3):
         page.keyboard.press("ArrowRight")
     page.wait_for_timeout(250)
-    if page.evaluate(HERE)["picked"] != "New page note":
+    if page.evaluate(HERE)["picked"] != "New notebook":
         wrong(f"the arrows do not walk the notes to the end: {page.evaluate(HERE)}")
     else:
-        say("ArrowRight x3          -> New page note, at the end")
+        say("ArrowRight x3          -> New notebook, at the end")
     page.screenshot(path=str(SHOTS / "nothing-open-notes.png"))
     page.keyboard.press("Enter")
     settles(page, "() => window.ordenApp.workspace.active?.kind === 'pages'", 4000)
     state = page.evaluate(STATE)
     if state["active"] != {"kind": "pages", "path": None}:
-        wrong(f"Enter did not make a page note: {state['active']}")
+        wrong(f"Enter did not make a notebook: {state['active']}")
     else:
-        say("Enter                  -> an unsaved page note")
+        say("Enter                  -> an unsaved notebook")
     held_over_the_buttons(page)
 def held_over_the_buttons(page) -> None:
     say("--- Ctrl+T over an empty pane ---")
@@ -385,9 +385,9 @@ def held_over_the_buttons(page) -> None:
     page.wait_for_timeout(800)
     page.keyboard.press("KeyP")
     if not settles(page, "() => window.ordenApp.workspace.active?.kind === 'pages'", 4000):
-        wrong(f"P over an empty pane made no page note: {page.evaluate(STATE)['active']}")
+        wrong(f"P over an empty pane made no notebook: {page.evaluate(STATE)['active']}")
     else:
-        say("P                      -> a page note")
+        say("P                      -> a notebook")
     page.evaluate(
         """() => {
           const ws = window.ordenApp.workspace

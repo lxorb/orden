@@ -19,7 +19,7 @@ providePort('web.sites', {
 const { webDataEntry } = await import('./api')
 const SITE = { path: '/s/Svelte docs.url', is_dir: false }
 describe('web data', () => {
-  test('is offered for a web note that may be written', () => {
+  test('is offered for a web page that may be written', () => {
     writable.yes = true
     const entries = webDataEntry(SITE)
     expect(entries.map((one) => one?.label)).toEqual(['Web data'])

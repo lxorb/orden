@@ -365,4 +365,5 @@ export {
   type TimeTabHeld,
   type TimeTabSeen,
 } from './time'
+export { FORMER_NAMES, formerNames } from './former-names'
 export { isUntouchedWelcome, WELCOME, WELCOME_NAME, WELCOME_PATH, WELCOME_SPACE } from './welcome'

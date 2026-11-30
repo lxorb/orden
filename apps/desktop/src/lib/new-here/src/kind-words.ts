@@ -3,7 +3,7 @@ import type { KindName } from '../../gates/src/api'
 const NAMES: Record<KindName, string> = {
   note: 'Note',
   canvas: 'Canvas',
-  pages: 'Page note',
+  pages: 'Notebook',
   chat: 'Chat',
   ai: 'AI chat',
   terminal: 'Terminal',
@@ -11,7 +11,7 @@ const NAMES: Record<KindName, string> = {
   online: 'Online terminal',
   explorer: 'File explorer',
   pass: 'Pass',
-  web: 'Web note',
+  web: 'Web page',
   private: 'Private tab',
 }
 const AS_NAMED = new Set<KindName>(['remote', 'online', 'explorer', 'pass'])

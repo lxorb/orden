@@ -98,7 +98,7 @@ describe('new note inside', () => {
   test('offers every kind, each made in the row', async () => {
     const row = rowMenu(plain).find((one) => one?.label === 'New note inside')
     const kinds = (await row?.more?.()) ?? []
-    expect(kinds.map((one) => one?.label)).toEqual(['New note', 'New canvas', 'New page note', 'New web note'])
+    expect(kinds.map((one) => one?.label)).toEqual(['New note', 'New canvas', 'New notebook', 'New web page'])
     expect(kinds.filter((one) => !one?.icon).map((one) => one?.label)).toEqual([])
     const made = (['createNote', 'createCanvas', 'createPages', 'createWebsite'] as const).map((name) =>
       vi.spyOn(workspace, name).mockResolvedValue(undefined),

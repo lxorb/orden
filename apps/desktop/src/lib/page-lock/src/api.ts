@@ -9,7 +9,7 @@ export const LOCKED_KEY = 'locked'
 export type PageState = 'locked' | 'archived' | null
 const KINDS: readonly [RegExp, string][] = [
   [/\.(md|markdown|mdown|mkd)$/i, 'note'],
-  [/\.pages$/i, 'page note'],
+  [/\.pages$/i, 'notebook'],
   [/\.canvas$/i, 'canvas'],
   [/\.(url|webloc)$/i, 'page'],
 ]

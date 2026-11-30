@@ -63,10 +63,10 @@ describe('the Note types pane', () => {
     expect(kinds?.groups.flatMap((group) => group.fields.map((one) => one.label))).toEqual([
       'Note',
       'Canvas',
-      'Page note',
+      'Notebook',
       'AI chat',
       'Online terminal',
-      'Web note',
+      'Web page',
     ])
     const fields = kinds?.groups.flatMap((group) => group.fields) ?? []
     for (const one of fields) expect(one.icon).toBeDefined()

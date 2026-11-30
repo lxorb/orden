@@ -80,7 +80,7 @@ describe('merge into another note', () => {
     openAt('/other/a.md')
     expect(mergeOffered()).toBe(false)
   })
-  test('is not offered for a page note, whose paper merging would delete', () => {
+  test('is not offered for a notebook, whose paper merging would delete', () => {
     openAt(`${SPACE}/Lecture.pages`)
     expect(mergeOffered()).toBe(false)
   })

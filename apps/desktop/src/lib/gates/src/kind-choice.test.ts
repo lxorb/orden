@@ -65,7 +65,7 @@ describe('a stored list of kinds turned off', () => {
     expect(hiddenOf(['something-new'])).toEqual(['something-new'])
   })
   test('drops what could be no kind', () => {
-    expect(hiddenOf(['Canvas', 3, '', 'web note', null, 'web'])).toEqual(['web'])
+    expect(hiddenOf(['Canvas', 3, '', 'web page', null, 'web'])).toEqual(['web'])
     expect(hiddenOf('canvas')).toEqual([])
     expect(hiddenOf(null)).toEqual([])
   })
@@ -102,7 +102,7 @@ describe('turning a kind off', () => {
   test('takes it out of the chooser and the file list, and nothing else', () => {
     setKind('canvas', false)
     expect(offeredKinds().map((one) => one.kind)).toEqual(['note', 'pages', 'ai', 'online', 'web'])
-    expect(newFileRows().map((one) => one?.label)).toEqual(['New note', 'New page note', 'New web note'])
+    expect(newFileRows().map((one) => one?.label)).toEqual(['New note', 'New notebook', 'New web page'])
     expect(newKinds().map((one) => one.kind)).toContain('canvas')
   })
   test('is undone by turning it on, and the default is stored as nothing', () => {

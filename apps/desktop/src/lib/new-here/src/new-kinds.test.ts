@@ -61,11 +61,11 @@ describe('the kinds a new tab can be', () => {
     expect(newKinds().map((one) => one.label())).toEqual([
       'New note',
       'New canvas',
-      'New page note',
+      'New notebook',
       'New AI chat',
       'Online terminal',
       'Pass',
-      'New web note',
+      'New web page',
     ])
   })
   test('each wears the mark its own files wear', () => {
@@ -86,7 +86,7 @@ describe('the kinds a new tab can be', () => {
       expect([...made].sort()).toEqual(['ai', 'canvas', 'note', 'online', 'pages', 'web https://www.google.com/']),
     )
   })
-  test('a web note opens the search engine this device chose', async () => {
+  test('a web page opens the search engine this device chose', async () => {
     const made = makers()
     const { searchEngine } = await import('../../web-tab/src/search-engine.svelte')
     searchEngine.choose('duckduckgo')
