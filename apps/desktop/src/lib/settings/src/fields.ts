@@ -14,6 +14,7 @@ export interface PictureSide {
 }
 interface Common extends SettingCommon {
   icon?: IconNode
+  shows?: (value: string) => string
 }
 export interface Segment {
   value: string

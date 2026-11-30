@@ -27,6 +27,7 @@
     type SettingsPart,
     type SettingsPartHost,
     settingsPartsIn,
+    type TerminalKeyRow,
     type TerminalKeys,
     whenLoaded,
   } from '@orden/contracts'
@@ -62,7 +63,8 @@
   import ThemeStore from './ThemeStore.svelte'
   import { store } from '../../theme-looks/src/api'
   import { type Field, type PictureSide, preferences } from './preferences'
-  import { modes } from '../../modes/src/api'
+  import { type Default, defaultOf, resettable } from './defaults'
+  import { shortcutField, vimField } from './shortcut-fields'
   import { workspace } from '../../workspace/src/api'
   import { dur, fly, slide } from '../../platform/src/api'
   import { rootedAt, waited } from '../../platform/src/api'
@@ -168,6 +170,7 @@
     field.options.length > 1 &&
     field.options.length <= 4 &&
     (!!field.hint || field.options.some((one) => one.note))
+  const offer = (field: Field) => resettable(() => defaultOf(field))
   const fraction = (field: Extract<Field, { kind: 'slider' }>, value: number) =>
     ((value - field.min) / (field.max - field.min)) * 100
   function dialled(field: Extract<Field, { kind: 'slider' }>, input: HTMLInputElement, kept: boolean) {
@@ -227,6 +230,25 @@
     ...presets.map((one) => ({ value: one.id, label: one.label() })),
     ...(shortcuts.preset === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
   ])
+  const presetDefault = (): Default | null => {
+    const chosen = presets.find((one) => one.id === 'default')
+    if (!chosen) return null
+    return {
+      said: chosen.label(),
+      held: shortcuts.preset === 'default',
+      locked: false,
+      reset: () => void choosePreset('default'),
+    }
+  }
+  const sharedDefault = (keys: TerminalKeys, row: TerminalKeyRow): Default | null =>
+    row.locked
+      ? null
+      : {
+          said: OWNERS.find(([value]) => value === row.initial)?.[1] ?? row.initial,
+          held: keys.wayOf(row) === row.initial,
+          locked: false,
+          reset: () => keys.give(row, null),
+        }
   async function choosePreset(id: string) {
     const preset = presets.find((one) => one.id === id)
     if (!preset) return
@@ -468,6 +490,7 @@
     <div
       class="orden-setting setting"
       class:pressable={!locked}
+      {@attach offer(field)}
       onclick={() => {
         if (!locked) field.set(!field.get())
       }}
@@ -477,7 +500,7 @@
     </div>
   {:else if field.kind === 'slider'}
     {@const held = field.get()}
-    <div class="orden-setting setting sliding">
+    <div class="orden-setting setting sliding" {@attach offer(field)}>
       {@render named(field, where)}
       <span class="value">{held}{field.unit ?? ''}</span>
       <input
@@ -495,7 +518,7 @@
     </div>
   {:else if field.kind === 'segmented'}
     {@const held = field.get()}
-    <div class="orden-setting setting">
+    <div class="orden-setting setting" {@attach offer(field)}>
       {@render named(field, where)}
       {#if field.key === 'appearance.mode' && !where}
         <div class="looks" role="radiogroup" aria-label={field.label}>
@@ -538,7 +561,7 @@
       {/if}
     </div>
   {:else if field.kind === 'swatches'}
-    <div class="orden-setting setting">
+    <div class="orden-setting setting" {@attach offer(field)}>
       {@render named(field, where)}
       <div class="orden-setting-value is-wrapping">
         <Swatches
@@ -607,7 +630,7 @@
     </div>
   {:else if field.kind === 'text'}
     {#if field.font}
-      <div class="orden-setting setting">
+      <div class="orden-setting setting" {@attach offer(field)}>
         {@render named(field, where)}
         <FontPicker
           value={field.get()}
@@ -618,7 +641,7 @@
         />
       </div>
     {:else}
-      <label class="orden-setting setting">
+      <label class="orden-setting setting" {@attach offer(field)}>
         {@render named(field, where)}
         <input
           class="orden-field is-value is-plain"
@@ -636,7 +659,7 @@
     {/if}
   {:else if field.kind === 'select'}
     {@const held = field.get()}
-    <div class="orden-setting setting">
+    <div class="orden-setting setting" {@attach offer(field)}>
       {@render named(field, where)}
       {#if listed(field) && !where}
         <div class="choices" role="radiogroup" aria-label={field.label}>
@@ -842,7 +865,7 @@
           {@const keys = terminalKeys}
           {#each shared as row (row.ids.join(' '))}
             {@const way = keys.wayOf(row)}
-            <div class="orden-setting setting shortcut shared">
+            <div class="orden-setting setting shortcut shared" {@attach resettable(() => sharedDefault(keys, row))}>
               <span class="key held">{row.keys}</span>
               <span class="name">
                 <span class="what"
@@ -897,7 +920,7 @@
   {/if}
 
   <div class="card">
-    <div class="orden-setting setting">
+    <div class="orden-setting setting" {@attach resettable(presetDefault)}>
       <span class="name"
         ><span class="what"
           >Shortcuts<Hint text="Which app’s keys Orden follows; any key below can still be changed." /></span
@@ -914,13 +937,7 @@
       </div>
     </div>
 
-    {@render row({
-      kind: 'switch',
-      key: 'shortcuts.vim',
-      label: 'Vim keys',
-      get: () => modes.vim,
-      set: (on) => modes.setVimKeys(on),
-    })}
+    {@render row(vimField())}
   </div>
 
   <label class="orden-field search">
@@ -948,7 +965,12 @@
               shown(key),
               accelerator(key, shortcuts.platform) !== null,
             )}
-            <div class="orden-setting setting shortcut">
+            <div
+              class="orden-setting setting shortcut"
+              {@attach resettable(() =>
+                entry.scope === 'fixed' ? null : defaultOf(shortcutField(entry), () => rebind.reset(entry.id)),
+              )}
+            >
               <span class="name">
                 <span class="what"
                   >{entry.label()}{#if entry.why}<Hint text={entry.why()} />{/if}</span

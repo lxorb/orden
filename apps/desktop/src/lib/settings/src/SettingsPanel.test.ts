@@ -51,3 +51,17 @@ describe('a pane', () => {
     expect(SOURCE).toContain('<div class="shortcut-list">')
   })
 })
+describe('a row that can hold a default', () => {
+  const rows = SOURCE.slice(SOURCE.indexOf('{#snippet row('), SOURCE.indexOf('{#snippet defaultBrowser()'))
+  const kinds = rows.split(/\{:else if field\.kind === '/).slice(1)
+  test('offers its reset on a right-click or a long press, whatever kind of control it is', () => {
+    const offering = kinds.filter((one) => one.includes('{@attach offer(field)}')).map((one) => one.split("'")[0])
+    expect(new Set(offering)).toEqual(new Set(['switch', 'slider', 'segmented', 'swatches', 'text', 'select']))
+    expect(kinds.find((one) => one.startsWith("text'"))?.match(/\{@attach offer\(field\)\}/g)).toHaveLength(2)
+  })
+  test('and so does every shortcut that can be changed, the preset and each key a terminal shares', () => {
+    expect(SOURCE).toContain('{@attach resettable(presetDefault)}')
+    expect(SOURCE).toContain('defaultOf(shortcutField(entry), () => rebind.reset(entry.id))')
+    expect(SOURCE).toContain('{@attach resettable(() => sharedDefault(keys, row))}')
+  })
+})
