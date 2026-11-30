@@ -289,7 +289,14 @@ export type {
   ScreenPreview,
   TerminalPreviewPort,
 } from './previews'
-export type { KeyOwner, TerminalLinesPort, TerminalPorts, TerminalShell } from './terminal'
+export type {
+  KeyOwner,
+  TerminalKeyRow,
+  TerminalKeys,
+  TerminalLinesPort,
+  TerminalPorts,
+  TerminalShell,
+} from './terminal'
 export type {
   PressedKey,
   SiteIcon,

@@ -1,3 +1,4 @@
+import type { TerminalKeys } from '@orden/contracts'
 import { BY_ID, offeredHere, SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
 import { type Platform, parseCombination, showCombination } from '../../ui-kit/src/api'
 import { type Both, bothOf, ON_THE_TERMINAL, wayOf } from './both'
@@ -80,4 +81,14 @@ export function keyOwner(id: string): Way | null {
   const keys = parseCombination(shortcuts.keyFor(id) ?? '', platform)
   const both = keys ? bothOf(id, keys, platform) : null
   return both ? wayOf(both, shells.ways) : null
+}
+export const terminalKeys: TerminalKeys = {
+  owner: keyOwner,
+  rows: bothRows,
+  wayOf: (row) => (row.locked ? 'shell' : (shells.ways[row.ids[0] ?? ''] ?? row.initial)),
+  give: (row, way) => {
+    for (const id of row.ids) shells.setWay(id, way)
+  },
+  asksFirst: () => shells.asksFirst,
+  setAsksFirst: (on) => shells.setAsksFirst(on),
 }

@@ -25,8 +25,26 @@ interface TerminalJudgePort {
   ) => Promise<boolean>
 }
 export type KeyOwner = 'app' | 'shell'
+export interface TerminalKeyRow {
+  readonly ids: readonly string[]
+  readonly keys: string
+  readonly label: string
+  readonly says: string
+  readonly initial: KeyOwner
+  readonly locked: boolean
+  readonly mine: boolean
+  readonly still: string | null
+}
+export interface TerminalKeys {
+  owner(command: string): KeyOwner | null
+  rows(): readonly TerminalKeyRow[]
+  wayOf(row: TerminalKeyRow): KeyOwner
+  give(row: TerminalKeyRow, way: KeyOwner | null): void
+  asksFirst(): boolean
+  setAsksFirst(on: boolean): void
+}
 interface TerminalKeysPort {
-  readonly owners: () => Promise<(command: string) => KeyOwner | null>
+  readonly keys: () => Promise<TerminalKeys>
 }
 interface TerminalGoingPort {
   readonly goTo: (tabId: string, folder: string) => Promise<boolean>

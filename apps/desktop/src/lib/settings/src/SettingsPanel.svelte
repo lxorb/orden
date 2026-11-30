@@ -18,13 +18,14 @@
   import { account, readableSize, usage } from '../../accounts/src/api'
   import { accelerator, EditRow, Glyph, Hint, Switch, Select } from '../../ui-controls/src/api'
   import DefaultBrowser from './DefaultBrowser.svelte'
+  import { doubles } from './doubles'
   import FontPicker from './FontPicker.svelte'
   import {
-    type KeyOwner,
     portOf,
     type SettingsPart,
     type SettingsPartHost,
     settingsPartsIn,
+    type TerminalKeys,
     whenLoaded,
   } from '@orden/contracts'
   import { Outward } from '../../ui-controls/src/api'
@@ -36,6 +37,7 @@
   import type { SettingsSectionId } from '@orden/contracts'
   import { settings } from './window.svelte'
   import {
+    BY_ID,
     CATEGORIES,
     doubleTaps,
     offeredHere,
@@ -90,6 +92,11 @@
   const places = $derived.by((): Place[] => {
     const all: Place[] = [
       ...paneRows(),
+      {
+        section: 'shortcuts',
+        label: 'Conflicts',
+        text: ['Conflicts', 'Keys that are both', 'Same key', 'Terminal', 'Shortcuts'],
+      },
       ...SHORTCUTS.filter(offeredHere).map((one): Place => ({
         section: 'shortcuts',
         label: one.label(),
@@ -205,9 +212,15 @@
   const here = whileHere()
   let presets = $state.raw<Preset[]>([])
   void here(shortcutPresets()).then((one) => (presets = one.PRESETS))
-  let ownerOf = $state.raw<((id: string) => KeyOwner | null) | null>(null)
-  const owners = portOf('terminal.keys')
-  if (owners.ok) void here(owners.value.owners()).then((one) => (ownerOf = one))
+  let terminalKeys = $state.raw<TerminalKeys | null>(null)
+  const keysPort = portOf('terminal.keys')
+  if (keysPort.ok) void here(keysPort.value.keys()).then((one) => (terminalKeys = one))
+  const clashes = $derived(doubles())
+  const shared = $derived(terminalKeys?.rows() ?? [])
+  const OWNERS = [
+    ['app', 'Orden'],
+    ['shell', 'Terminal'],
+  ] as const
   const presetChoices = $derived([
     ...presets.map((one) => ({ value: one.id, label: one.label() })),
     ...(shortcuts.preset === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
@@ -789,6 +802,97 @@
 {/snippet}
 
 {#snippet keyboard()}
+  {#if clashes.length || shared.length}
+    <section class="shortcut-group conflicts">
+      <h3>Conflicts</h3>
+      <div class="card">
+        {#each clashes as clash (clash.ids.join(' '))}
+          <div class="orden-setting setting shortcut double">
+            <span class="key held">{shown(clash.key)}</span>
+            <span class="name">
+              {#each clash.ids as id (id)}
+                <span class="what"
+                  >{BY_ID.get(id)?.label() ?? id}
+                  <button class="link" onclick={() => rebind.listen(id)}
+                    >{rebind.listening === id ? 'Press a key…' : 'Change key'}</button
+                  >{#if shortcuts.changed(id)}
+                    <button class="link" onclick={() => rebind.reset(id)}>Reset</button>{/if}</span
+                >
+                {#if rebind.turnedDown?.id === id}<small class="warn">{rebind.turnedDown.reason}</small>{/if}
+              {/each}
+              <small>Both run on this key; give one of them another.</small>
+            </span>
+          </div>
+          {#if rebind.clash && clash.ids.includes(rebind.clash.id)}
+            <div class="clash" transition:slide={{ duration: dur(160) }}>
+              <span>
+                {shown(rebind.clash.key) ?? ''} already runs {rebind.clash.holders
+                  .map((one) => one.label())
+                  .join(', ')}.
+              </span>
+              <button class="orden-chip" onclick={() => rebind.takeOver()}>Take it over</button>
+              <button class="orden-chip is-quiet" onclick={() => (rebind.clash = null)}>Cancel</button>
+            </div>
+          {/if}
+        {/each}
+        {#if terminalKeys && shared.length}
+          {@const keys = terminalKeys}
+          {#each shared as row (row.ids.join(' '))}
+            {@const way = keys.wayOf(row)}
+            <div class="orden-setting setting shortcut shared">
+              <span class="key held">{row.keys}</span>
+              <span class="name">
+                <span class="what"
+                  >{row.label}{#if row.mine}<small class="mine">your key</small>{/if}</span
+                >
+                <small>In a terminal: {row.says}</small>
+                {#if row.locked}<small>Always the terminal’s</small>
+                {:else if row.still && way === 'shell'}<small>Orden still has it on {row.still}</small>{/if}
+              </span>
+              <div class="orden-segmented" role="radiogroup" aria-label={row.keys} use:segmented>
+                {#each OWNERS as [value, said] (value)}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={way === value}
+                    class:on={way === value}
+                    disabled={row.locked}
+                    onclick={() => keys.give(row, value)}>{said}</button
+                  >
+                {/each}
+              </div>
+              <button
+                class="orden-glyph revert"
+                disabled={row.locked || way === row.initial}
+                title="Reset"
+                aria-label="Reset"
+                onclick={() => keys.give(row, null)}
+              >
+                <svg viewBox="0 0 16 16">
+                  <path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5M4.4 2.6v2.6h2.6" />
+                </svg>
+              </button>
+            </div>
+          {/each}
+          <div class="orden-setting setting">
+            <span class="name"
+              ><span class="what"
+                >Ask the first time<Hint
+                  text="The first press of a shared key in a terminal asks once; off uses the choice shown."
+                /></span
+              ></span
+            >
+            <Switch
+              on={keys.asksFirst()}
+              label="Ask the first time"
+              onchange={(on: boolean) => keys.setAsksFirst(on)}
+            />
+          </div>
+        {/if}
+      </div>
+    </section>
+  {/if}
+
   <div class="card">
     <div class="orden-setting setting">
       <span class="name"
@@ -852,11 +956,10 @@
                     >{reach.text}{#if reach.change}
                       <button class="link" onclick={() => globalKeys.change()}>Change</button>{/if}</small
                   >{/if}
-                {#if ownerOf?.(entry.id)}<small class="reach"
-                    >In a terminal this key {ownerOf(entry.id) === 'shell'
+                {#if terminalKeys?.owner(entry.id)}<small class="reach"
+                    >In a terminal this key {terminalKeys.owner(entry.id) === 'shell'
                       ? 'goes to the terminal'
-                      : 'stays with Orden'}.
-                    <button class="link" onclick={() => goTo('terminal', 'Keys that are both')}>Change</button></small
+                      : 'stays with Orden'}. Change it under Conflicts.</small
                   >{/if}
                 {#if rebind.turnedDown?.id === entry.id}<small class="warn">{rebind.turnedDown.reason}</small>{/if}
               </span>
@@ -1521,6 +1624,31 @@
   .clash span {
     flex: 1;
     min-width: 12rem;
+  }
+  .conflicts .key {
+    align-self: center;
+    order: -1;
+    min-width: 8rem;
+  }
+  .conflicts .setting.shortcut {
+    gap: var(--space-3);
+  }
+  .conflicts .name .link {
+    padding: 0;
+    margin-inline-start: var(--space-2);
+    border: none;
+    background: none;
+    font: inherit;
+    font-size: var(--text-xs);
+    color: var(--accent);
+    cursor: default;
+  }
+  .conflicts small.mine {
+    margin-inline-start: var(--space-2);
+    color: var(--accent);
+  }
+  .conflicts .orden-segmented {
+    flex: none;
   }
   .setting .name small.reach {
     overflow-wrap: anywhere;
