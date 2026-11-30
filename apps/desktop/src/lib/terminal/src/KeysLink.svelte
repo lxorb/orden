@@ -7,7 +7,7 @@
     <span class="what">Keys that are both</span>
     <small>Who gets a key that Orden and the terminal both use is chosen under Shortcuts, Conflicts.</small>
   </span>
-  <button class="orden-action" onclick={() => settingsWindow().show('shortcuts')}>Open</button>
+  <button class="orden-chip" onclick={() => settingsWindow().show('shortcuts')}>Open</button>
 </div>
 
 <style>
