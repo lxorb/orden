@@ -124,6 +124,7 @@ export function start(): () => void {
     return !workspace.writing && !busy.active
   })
   const stopLooking = updates.start()
+  joining.watch()
   void account.restore().then(() => joining.start())
   void warmDoors().catch(() => {
     // Answered by reloading.svelte.ts.

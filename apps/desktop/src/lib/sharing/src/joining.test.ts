@@ -742,3 +742,71 @@ describe('a link to a folder note, in the address bar (lxorb/orden-issues#1892)'
     expect(joining.link).toBeNull()
   })
 })
+describe('a link to a whole space that is slow to come (lxorb/orden-issues#1944)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    world.about = open
+    world.through = { token: 'guest-session', guest: { id: 'g1', name: 'Windows wren' }, space }
+    joining.arriving = true
+  })
+  afterEach(() => vi.useRealTimers())
+  async function servedStore(remoteIdFor: (root: string) => string | null) {
+    const { serveSyncStore } = await import('../../../../test/sync-store')
+    serveSyncStore({ pass: () => new Promise<void>(() => undefined), remoteIdFor })
+  }
+  async function ran(work: Promise<unknown>, most: number): Promise<boolean> {
+    const ended = { done: false }
+    void work.then(() => (ended.done = true))
+    for (let spent = 0; spent < most && !ended.done; spent += 500) {
+      await vi.dynamicImportSettled()
+      await vi.advanceTimersByTimeAsync(500)
+    }
+    await vi.dynamicImportSettled()
+    return ended.done
+  }
+  test('shows the space without waiting for every note in it to arrive', async () => {
+    await servedStore((root) => (root === '/Plans' ? 'space-1' : null))
+    expect(await ran(joining.start(), 1_000)).toBe(true)
+    expect(world.shown).toBe('here')
+    expect(joining.covering).toBe(false)
+    expect(world.path).toBe('/')
+  })
+  test('gives the app back when the space has not reached this device in time', async () => {
+    await servedStore(() => null)
+    expect(await ran(joining.start(), 25_000)).toBe(true)
+    expect(world.shown).toBeNull()
+    expect(joining.covering).toBe(false)
+    expect(joining.step).toBeNull()
+  })
+  test('says the link is taking too long when the join never answers, and can be closed', async () => {
+    world.gate = new Promise<void>(() => undefined)
+    expect(await ran(joining.start(), 29_000)).toBe(false)
+    expect(joining.step).toBeNull()
+    expect(joining.covering).toBe(true)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(joining.step).toBe('unreached')
+    expect(joining.shown).toBe(true)
+    expect(joining.error).toMatch(/too long/)
+    joining.dismiss()
+    expect(joining.covering).toBe(false)
+  })
+  test('says so when the link is never even looked at, and opens it when tried again', async () => {
+    joining.watch()
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(joining.step).toBeNull()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(joining.step).toBe('unreached')
+    expect(joining.covering).toBe(true)
+    expect(await ran(joining.retry(), 1_000)).toBe(true)
+    expect(world.shown).toBe('here')
+    expect(joining.step).toBeNull()
+    expect(joining.error).toBeNull()
+    expect(joining.covering).toBe(false)
+  })
+  test('never covers the app again once the space is open', async () => {
+    expect(await ran(joining.start(), 1_000)).toBe(true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(joining.step).toBeNull()
+    expect(joining.covering).toBe(false)
+  })
+})

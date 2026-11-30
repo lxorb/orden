@@ -34,11 +34,20 @@ def wait_for(page: Page, script: str, what: str, patience: int = PATIENCE):
             return answer
         page.wait_for_timeout(100)
     raise SystemExit(f"gave up waiting for {what}")
+SHELL = "[aria-label='Opening what was shared with you']"
+def lands(page: Page, label: str) -> None:
+    until = time.monotonic() + PATIENCE
+    while time.monotonic() < until:
+        if not page.locator(SHELL).count():
+            return
+        page.wait_for_timeout(200)
+    raise SystemExit(f"[{label}] the link kept its placeholder for {PATIENCE}s")
 def guest_through(browser: Browser, link: str, label: str) -> Page:
     page = browser.new_context(viewport={"width": 1180, "height": 760}).new_page()
     page.on("pageerror", lambda error: say(f"[{label}] page error: {error}"))
     page.goto(f"{ORIGIN}/join/{link}", wait_until="domcontentloaded")
     wait_for(page, "() => !!window.ordenApp?.account?.signedIn", f"[{label}] the guest session")
+    lands(page, label)
     return page
 def folder_of(page: Page, label: str, space_id: str, role: str) -> str:
     wait_for(
@@ -126,6 +135,7 @@ def member_of(browser: Browser, worker: Worker, link: str, label: str) -> Page:
     page = context.new_page()
     page.goto(f"{ORIGIN}/join/{link}", wait_until="domcontentloaded")
     wait_for(page, "() => !!window.ordenApp?.account?.user", f"[{label}] the member session")
+    lands(page, label)
     return page
 def tree_case(browser: Browser, worker: Worker, wrong) -> None:
     token = worker.owner("tree-owner@example.com", 2)
@@ -166,6 +176,12 @@ def tree_case(browser: Browser, worker: Worker, wrong) -> None:
     for who in ("guest", "member"):
         if trees[who] != shared:
             wrong(f"[{who}] holds another tree than the owner: {trees[who]} against {shared}")
+    for who in ("owner", "member", "guest"):
+        page = views[who]
+        page.goto(f"{ORIGIN}/join/{link}", wait_until="domcontentloaded")
+        wait_for(page, "() => !!window.ordenApp?.account?.signedIn", f"[{who}] the session by the link again")
+        lands(page, f"{who} again")
+        say(f"[{who}] opened the link again past its placeholder")
 def main() -> int:
     worker = Worker()
     failures: list[str] = []

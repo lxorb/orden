@@ -1,4 +1,3 @@
-import { syncStore, workspaceView } from '@orden/contracts'
 import { api, fromServer, type Invitation, type Joined, account } from '../../accounts/src/api'
 import { passing, pollDelay, forget, keep, storedText } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
@@ -9,6 +8,8 @@ const PATH = /^\/join\/([a-f0-9]{16,128})(?:\/([\w-]{1,128}))?\/?$/
 const WAITING_KEY = 'orden:waiting'
 const ASK_EVERY = 3000
 const QUICK_ASKS = 40
+const COVER_AT_MOST = 30_000
+const TOO_LONG = 'That link is taking too long to open'
 function askDelay(asked: number, hidden: boolean): number {
   if (asked < QUICK_ASKS && !hidden) return ASK_EVERY
   return pollDelay(Math.max(0, asked - QUICK_ASKS), hidden)
@@ -44,12 +45,24 @@ class Joining {
   private wanted: string | null = null
   private asking: ReturnType<typeof setTimeout> | undefined
   private asks = 0
+  private stall: ReturnType<typeof setTimeout> | undefined
+  watch() {
+    clearTimeout(this.stall)
+    this.stall = this.arriving ? setTimeout(() => this.stalled(), COVER_AT_MOST) : undefined
+  }
+  private stalled() {
+    this.stall = undefined
+    if (!this.covering || (this.step !== null && !this.landing)) return
+    this.error = TOO_LONG
+    this.step = 'unreached'
+  }
   async start() {
     const found = PATH.exec(window.location.pathname)
     if (!found?.[1]) {
       this.arriving = false
       return this.resume()
     }
+    this.watch()
     this.opened = true
     this.token = found[1]
     this.wanted = found[2] ?? null
@@ -57,8 +70,13 @@ class Joining {
   }
   async retry() {
     const token = this.token
-    if (this.step !== 'unreached' || !token || this.busy) return
+    if (this.step !== 'unreached' || this.busy) return
     this.error = null
+    if (!token) {
+      this.step = null
+      await this.start()
+      return
+    }
     if (this.invitation) await this.walkThrough()
     else await this.open(token)
   }
@@ -105,6 +123,7 @@ class Joining {
     if (!token || this.busy) return
     this.busy = true
     this.error = null
+    this.watch()
     let joined: Joined
     try {
       joined = await api.join(token, {
@@ -169,15 +188,14 @@ class Joining {
     const space = joined.space
     if (!space) return
     this.leave()
+    await (await import('./one-file')).landInSpace(space.id)
     this.arrived()
-    await account.loadSpaces().catch(() => undefined)
-    await syncStore()?.pass()
-    const here = workspaceView().spaces.find((one) => syncStore()?.remoteIdFor(one.root) === space.id)
-    if (here) await workspaceView().showSpace(here.id)
     this.arriving = false
   }
   private arrived() {
+    clearTimeout(this.stall)
     this.stopAsking()
+    this.error = null
     this.step = null
     this.closed = false
     this.token = null
@@ -258,6 +276,7 @@ class Joining {
     if (this.link || this.arriving) this.leave()
     this.link = null
     this.arriving = false
+    clearTimeout(this.stall)
     this.stopAsking()
     this.closed = false
     this.step = null

@@ -39,6 +39,22 @@ async function openShown(item: SharedItem, wanted: string | null) {
   if (wanted && wanted !== item.id && (await openWithin(sharedWithYou, item, wanted))) return
   await sharedWithYou.open(item)
 }
+function keptSpace(id: string) {
+  const store = syncStore()
+  return workspaceView().spaces.find((one) => store?.remoteIdFor(one.root) === id) ?? null
+}
+export async function landInSpace(id: string): Promise<void> {
+  await account.loadSpaces().catch(() => undefined)
+  const store = syncStore()
+  if (store) void store.pass().catch(() => false)
+  const until = Date.now() + PATIENCE
+  let space = keptSpace(id)
+  while (!space && Date.now() < until) {
+    await waited(LOOK)
+    space = keptSpace(id)
+  }
+  if (space) await workspaceView().showSpace(space.id)
+}
 function hold(token: string, root: string) {
   joining.link = { token, root }
   keep(SHOWN, `${token} ${root}`)
