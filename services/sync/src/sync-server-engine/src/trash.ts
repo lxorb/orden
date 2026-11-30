@@ -29,6 +29,7 @@ import { eraseRooms } from './rooms'
 import { snapshotKey } from './rooms/epoch'
 import { deviceOf } from './sync2/device'
 import { MOST_OWN_SPACES, presentSpace, TOO_MANY_SPACES } from './spaces/space'
+import { ownBookmarks } from './spaces/bookmarks'
 import { noteChatFiles, noteUnused, RIGHT_AFTER, NIGHTLY, sweepUnused } from './unused'
 import { readSpaceFiles } from './spaces/files'
 
@@ -333,7 +334,16 @@ trash.post('/spaces/:id/restore', async (context) => {
     .run()
   if (!back.meta.changes) return context.json({ error: TOO_MANY_SPACES }, 409)
   return context.json({
-    space: presentSpace({ ...space, deleted: 0, deleted_at: null, name, position, updated_at: at }, env),
+    space: presentSpace(
+      { ...space, deleted: 0, deleted_at: null, name, position, updated_at: at },
+      env,
+      'owner',
+      false,
+      0,
+      [],
+      false,
+      (await ownBookmarks(env, context.get('who'), [space.id])).get(space.id) ?? [],
+    ),
   })
 })
 trash.post('/notes/:id/restore', async (context) => {

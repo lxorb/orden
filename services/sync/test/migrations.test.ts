@@ -518,3 +518,33 @@ describe('0109, chats as a setting of each space', () => {
     database.close()
   })
 })
+describe('0110, Essentials of each person', () => {
+  test("gives everyone in a space with an account a copy of the space's list, and no guest one", () => {
+    const database = upTo('0109_space_chats.sql')
+    seed(database)
+    const list = JSON.stringify([{ kind: 'note', path: 'a.md', text: '' }])
+    database.exec(`
+      insert into users (id, email, created_at) values ('m', 'm@b.c', 1), ('r', 'r@b.c', 1), ('i', 'i@b.c', 1);
+      insert into spaces (id, user_id, name, created_at, updated_at, bookmarks) values ('none', 'm', 'None', 1, 1, '[]');
+      update spaces set bookmarks = '${list}', updated_at = 7 where id = 'sp';
+      insert into space_members (space_id, email, item, role, joined_at, created_at) values
+        ('sp', 'm@b.c', '', 'write', 1, 1),
+        ('sp', 'r@b.c', '', 'read', 1, 1),
+        ('sp', 'i@b.c', 'a.md', 'read', 1, 1),
+        ('sp', 'nobody@b.c', '', 'read', 1, 1),
+        ('none', 'r@b.c', '', 'write', 1, 1);
+      insert into guests (id, name, created_at) values ('g', 'Guest', 1);
+      insert into guest_members (space_id, guest_id, item, role, joined_at, created_at) values ('sp', 'g', '', 'write', 1, 1);
+    `)
+    database.exec(sql('0110_own_bookmarks.sql'))
+    expect(
+      database.prepare('select space_id, holder, bookmarks, updated_at from space_bookmarks order by holder').all(),
+    ).toEqual([
+      { space_id: 'sp', holder: 'user:m', bookmarks: list, updated_at: 7 },
+      { space_id: 'sp', holder: 'user:r', bookmarks: list, updated_at: 7 },
+      { space_id: 'sp', holder: 'user:u', bookmarks: list, updated_at: 7 },
+    ])
+    expect(database.prepare(`select bookmarks from spaces where id = 'sp'`).get()).toEqual({ bookmarks: list })
+    database.close()
+  })
+})

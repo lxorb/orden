@@ -13,7 +13,7 @@ import {
 import { spaceEnded } from '../rooms'
 import { facesIn } from '../people/seen'
 import { spaceArranged } from './arranged'
-import { bookmarks } from './bookmarks'
+import { bookmarks, ownBookmarks } from './bookmarks'
 import { spaceExcluded } from './excluded'
 import { spaceArchived } from './archived'
 import { spaceFiles } from './files'
@@ -93,6 +93,11 @@ spaces.get('/', async (context) => {
     results.map((one) => one.id),
   )
   const asking = context.get('who').program === true
+  const marks = await ownBookmarks(
+    context.env,
+    who,
+    results.map((one) => one.id),
+  )
   return context.json({
     spaces: results.map((one) => {
       const view = {
@@ -104,6 +109,7 @@ spaces.get('/', async (context) => {
           held.get(one.id) ?? 0,
           items.get(one.id) ?? [],
           one.role !== 'owner' && one.admin === 1,
+          marks.get(one.id) ?? [],
         ),
         people: faces.get(one.id) ?? [],
         onceShared: once.spaces.has(one.id),
@@ -186,6 +192,7 @@ spaces.patch('/:id', atLeast('write'), async (context) => {
       0,
       [],
       space.manages && space.role !== 'owner',
+      (await ownBookmarks(context.env, context.get('who'), [space.id])).get(space.id) ?? [],
     ),
   })
 })

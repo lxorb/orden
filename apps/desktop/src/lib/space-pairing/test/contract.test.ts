@@ -17,7 +17,7 @@ const world = vi.hoisted(() => ({
   stuck: false,
   binned: [] as string[],
   holder: 'u1',
-  adopted: [] as [string, string, boolean][],
+  adopted: [] as [string, string][],
   saved: [] as string[],
 }))
 vi.mock('../../accounts/src/api', () => ({
@@ -95,9 +95,9 @@ vi.mock('../../workspace/src/api', () => ({
     },
     applyIcon: () => null,
     bookmarks: {
-      adopt: (root: string, _theirs: unknown, who: string, readOnly = false) => {
-        world.adopted.push([root, who, readOnly])
-        return readOnly ? null : [{ kind: 'note', path: 'A.md', text: '' }]
+      adopt: (root: string, _theirs: unknown, who: string) => {
+        world.adopted.push([root, who])
+        return [{ kind: 'note', path: 'A.md', text: '' }]
       },
       said: () => undefined,
     },
@@ -260,13 +260,13 @@ describe('the Essentials of a paired space (#2556)', () => {
     world.holder = 'guest:g1'
     world.remote = [{ id: 'r1', name: 'Work', role: 'write' }]
     await pairSpaces('t', engine().pairing)
-    expect(world.adopted).toEqual([['/Work', 'guest:g1', false]])
+    expect(world.adopted).toEqual([['/Work', 'guest:g1']])
     expect(world.saved).toEqual(['r1'])
   })
-  test("are the account's own for a member who may only read, and nothing of this device is sent", async () => {
+  test('are kept by a member who may only read as their own, and sent like anybody else’s', async () => {
     world.remote = [{ id: 'r1', name: 'Work', role: 'read' }]
     await pairSpaces('t', engine().pairing)
-    expect(world.adopted).toEqual([['/Work', 'u1', true]])
-    expect(world.saved).toEqual([])
+    expect(world.adopted).toEqual([['/Work', 'u1']])
+    expect(world.saved).toEqual(['r1'])
   })
 })

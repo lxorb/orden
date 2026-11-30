@@ -95,7 +95,7 @@ const ROUTES: Route[] = [
   },
   {
     what: 'keeping bookmarks',
-    needs: 'write',
+    needs: 'read',
     go: (token) => call(env, `/v1/spaces/${space}/bookmarks`, { method: 'PUT', token, body: { bookmarks: [] } }),
   },
   {

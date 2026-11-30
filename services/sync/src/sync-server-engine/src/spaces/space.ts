@@ -24,7 +24,7 @@ import { type Column, fits, writeColumn } from './columns'
 import { spaceSeen } from './seen'
 import { dnsRecords } from './addresses'
 import { readArranged } from './arranged'
-import { readBookmarks } from './bookmarks'
+import type { Bookmark } from './bookmarks'
 import { readExcluded } from './excluded'
 import { readArchived } from './archived'
 import { readGraph } from './graph'
@@ -349,6 +349,7 @@ export function presentSpace(
   notes = 0,
   sharedItems: readonly string[] = [],
   admin = false,
+  bookmarks: readonly Bookmark[] = [],
 ) {
   return {
     id: space.id,
@@ -362,7 +363,7 @@ export function presentSpace(
     shared: shared || role !== 'owner',
     chats: space.chats === 1,
     sharedItems: [...sharedItems],
-    bookmarks: readBookmarks(space.bookmarks),
+    bookmarks: [...bookmarks],
     icons: readIcons(space.icons),
     tints: readTints(space.tints),
     graph: readGraph(space.graph),

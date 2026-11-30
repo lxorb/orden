@@ -70,6 +70,7 @@ export function erased(): readonly (readonly [table: string, sql: string])[] {
     ['chats', `delete from chats where space_id in (${OWNED})`],
     ['space_members', `delete from space_members where space_id in (${OWNED}) or email = ?2`],
     ['space_links', `delete from space_links where space_id in (${OWNED})`],
+    ['space_bookmarks', `delete from space_bookmarks where space_id in (${OWNED}) or holder = 'user:' || ?1`],
     ['space_requests', `delete from space_requests where space_id in (${OWNED}) or email = ?2`],
     ['guest_members', `delete from guest_members where space_id in (${OWNED})`],
     ['once_shared', `delete from once_shared where space_id in (${OWNED})`],

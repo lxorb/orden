@@ -78,7 +78,7 @@ async function client(
   await before(workspace, adoptKept)
   const said = remote(role)
   await adoptKept(ROOT, said, who)
-  workspace.bookmarks.adopt(ROOT, said.bookmarks, who, role === 'read')
+  workspace.bookmarks.adopt(ROOT, said.bookmarks, who)
   return {
     rows: workspace.shownTree?.children.map((one) => one.name),
     archived: [...workspace.archive.keysOf(ROOT)],
@@ -95,10 +95,9 @@ test('clients with the same synced data show the same tree: an account, a guest,
   expect(account.rows).toContain('Board.base')
   expect(await client('guest:g1', 'write')).toEqual(account)
   expect(
-    await client('u2', 'read', async (workspace, adoptKept) => {
+    await client('u2', 'read', async (_, adoptKept) => {
       const other = remote('owner', OTHER)
       await adoptKept(ROOT, other, 'other')
-      workspace.bookmarks.adopt(ROOT, other.bookmarks, 'other')
     }),
   ).toEqual(account)
   expect(

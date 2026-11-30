@@ -311,7 +311,7 @@ class Sync {
   async pushBookmarks(root: string) {
     const token = account.token
     const spaceId = this.remoteIdFor(root)
-    if (!token || spaceId === null || this.reads(spaceId)) return
+    if (!token || spaceId === null) return
     const list = workspace().bookmarksOf(root)
     const key = (b: (typeof list)[number], id = b.id) => JSON.stringify([b.kind, b.path, b.text, b.parent, b.view, id])
     const landed = await api

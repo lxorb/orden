@@ -730,7 +730,7 @@ describe('a space somebody shared', () => {
     await afterTheReconcileInterval(() => sync.pass())
     expect(fake.remote.local).toEqual(['trash_item /Theirs'])
   })
-  test('is never asked to keep the bookmarks of one shared to read', async () => {
+  test('keeps the bookmarks of one shared to read as the reader’s own', async () => {
     sharedWithMe('read')
     await signIn()
     account.settled()
@@ -738,7 +738,7 @@ describe('a space somebody shared', () => {
     fake.remote.calls = []
     workspace.bookmarks.toggle({ kind: 'note', path: 'Plan.md', text: '' })
     await afterTheReconcileInterval(() => sync.pass())
-    expect(fake.remote.calls).toEqual([])
+    expect(fake.remote.calls).toEqual(['saveBookmarks s-Theirs'])
   })
 })
 describe('the mirrors this machine remembers', () => {

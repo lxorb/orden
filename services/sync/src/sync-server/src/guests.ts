@@ -147,14 +147,23 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
       .bind(guestId, held.space_id, held.item)
       .run()
   }
+  await env.DB.prepare(
+    `update or ignore space_bookmarks set holder = 'user:' || ?2
+      where holder = 'guest:' || ?1 and space_id in (select space_id from space_members where email = ?3)`,
+  )
+    .bind(guestId, user.id, user.email)
+    .run()
   await forgetEmptyGuest(env, guestId)
 }
 export async function forgetEmptyGuest(env: Env, guestId: string): Promise<void> {
-  await env.DB.prepare(
-    'delete from guests where id = ? and not exists (select 1 from guest_members where guest_id = ?)',
-  )
-    .bind(guestId, guestId)
-    .run()
+  await env.DB.batch([
+    env.DB.prepare(
+      'delete from guests where id = ? and not exists (select 1 from guest_members where guest_id = ?)',
+    ).bind(guestId, guestId),
+    env.DB.prepare(
+      "delete from space_bookmarks where holder = 'guest:' || ?1 and not exists (select 1 from guests where id = ?1)",
+    ).bind(guestId),
+  ])
 }
 const WAITED_FOR = 30 * 24 * 60 * 60 * 1000
 export async function expireGuests(env: Env, at: number): Promise<number> {
