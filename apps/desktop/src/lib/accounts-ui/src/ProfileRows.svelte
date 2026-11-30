@@ -312,8 +312,8 @@
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: rgb(0 0 0 / 0.42);
-    color: #fff;
+    background: color-mix(in srgb, var(--bg) 58%, transparent);
+    color: var(--text-strong);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--dur-fast) var(--ease-out);
