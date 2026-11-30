@@ -166,7 +166,7 @@ export {
   setShortcutKeys,
   shortcutEffect,
 } from './shortcuts'
-export { caretLine, placeAt, showLine, type Spot, topLine } from './scroll'
+export { caretLine, placeAt, showLine, type Spot, spotOf, TOP, topLine, toSpot } from './scroll'
 export { EditorView } from '@codemirror/view'
 export { ChangeSet, EditorState, StateEffect, Text } from '@codemirror/state'
 export type { StateCommand, Transaction, TransactionSpec } from '@codemirror/state'

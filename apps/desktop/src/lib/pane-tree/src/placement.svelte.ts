@@ -1,4 +1,4 @@
-import { caretLine, documentOf, type EditorView, foldLines, topLine } from '@orden/editor'
+import { caretLine, documentOf, type EditorView, foldLines, spotOf, topLine } from '@orden/editor'
 import { untrack } from 'svelte'
 import { onceAFrame } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
@@ -20,6 +20,7 @@ class Placement {
       const tab = untrack(() => workspace.tabs.find((one) => one.id === id))
       if (tab?.path !== path || tab.note.arrivals !== arrivals) return
       if (documentOf(view) !== live) return
+      tab.spot = spotOf(view)
       workspace.noteView(
         id,
         view.state.selection.main.head,

@@ -208,6 +208,7 @@ export class Tab {
   cursor = $state<number | undefined>(undefined)
   scroll = $state<number | undefined>(undefined)
   anchor = $state<number | undefined>(undefined)
+  spot: { readonly line: number; readonly lift: number } | undefined = undefined
   line = $state<number | undefined>(undefined)
   folds = $state<readonly FoldLines[] | undefined>(undefined)
   trail = $state<readonly string[]>([])

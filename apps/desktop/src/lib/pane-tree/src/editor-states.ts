@@ -109,6 +109,9 @@ export class EditorStates {
     stale?.state.release()
     return !known
   }
+  unplace(tab: NoteTab) {
+    this.held.get(tab)?.state.unplace()
+  }
   keepOnly(tabs: readonly NoteTab[]) {
     const kept = new Set(tabs)
     for (const [tab, one] of this.held) {

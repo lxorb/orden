@@ -104,7 +104,7 @@ test('a pane left showing the tab it was switched from is told of with both tabs
   expect(said[0]).toContain('"frontHidden":true')
   flushSync()
   expect(unhidden()).toEqual([one])
-  expect(target.querySelector('.cm-content')?.textContent).toBe('The first note.')
+  expect(target.querySelector('.cm-content .cm-line')?.textContent).toBe('The first note.')
   lookAtFronts((now += LONG + 1))
   lookAtFronts((now += LONG + 1))
   expect(lines()).toHaveLength(before + 1)

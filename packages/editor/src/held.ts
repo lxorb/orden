@@ -73,6 +73,9 @@ export class HeldState implements DocView {
     const all = this.place ? [this.place, ...effects] : effects
     if (all.length) view.dispatch({ effects: [...all] })
   }
+  unplace() {
+    this.place = null
+  }
   take(view: StateView) {
     flushTableEdits()
     this.note.handOver(view, this, () => {

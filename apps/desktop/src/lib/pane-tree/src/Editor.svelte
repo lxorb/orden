@@ -20,10 +20,12 @@
     type StateOptions,
     setReadOnlyMode,
     shortcutEffect,
+    toSpot,
     trustedMarkupEffect,
   } from '@orden/editor'
   import { pickedLink } from '../../link-format/src/api'
   import { EditorStates, foldsKeyboard, type Handoff, type Parked } from './editor-states'
+  import { headOf } from './head-mount'
   import { firstScreen } from '../../first-screen/src/api'
   import { mark, onPicturesMoved, pictureNote } from '../../platform/src/api'
   import { modes } from '../../modes/src/api'
@@ -84,22 +86,6 @@
       release?.()
     }
   }
-  let mountNow: ((place: HTMLElement, current: EditorView, one: Tab) => () => void) | null = null
-  function headOf(one: Tab) {
-    return (place: HTMLElement, current: EditorView) => {
-      if (mountNow) return mountNow(place, current, one)
-      let release: (() => void) | null = null
-      let gone = false
-      void import('./note-head').then(({ mountHead }) => {
-        mountNow = mountHead
-        if (!gone) release = mountHead(place, current, one)
-      })
-      return () => {
-        gone = true
-        release?.()
-      }
-    }
-  }
   let host: HTMLDivElement
   const rise = firstScreen.rise()
   const states = new EditorStates()
@@ -138,7 +124,7 @@
     }
   }
   function placeOf(one: Tab): StateEffect<unknown> | null {
-    return one.anchor === undefined ? null : placeAt(one.anchor)
+    return one.anchor === undefined || one.spot ? null : placeAt(one.anchor)
   }
   function settingsOf(one: Tab) {
     const settings = modes.settingsFor(one)
@@ -255,10 +241,13 @@
     const trusted = trustsHtmlIn(showing.note)
     const cover = keptCoverOf(showing.path)
     untrack(() => {
+      const spot = switching ? showing.spot : undefined
+      if (spot) states.unplace(showing)
       modes.shows(current, showing, () => workspace.scheduleSession())
       states.show(current, showing, () => build(showing), fitting(showing, index, trusted, cover))
       if (switching) bar?.settle()
-      if (switching && showing.anchor === undefined && showing.scroll) {
+      if (spot) toSpot(current, spot)
+      else if (switching && showing.anchor === undefined && showing.scroll) {
         current.scrollDOM.scrollTop = showing.scroll
       }
       if (switching) onselection?.(current)

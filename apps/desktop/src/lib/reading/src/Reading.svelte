@@ -83,7 +83,7 @@
       return unreadableHtml(source.text)
     })
     if (mine !== latest) return
-    const kept = html !== '' && scroller && surface ? (held ?? spotIn(scroller, surface)) : null
+    const kept = html !== '' && scroller && surface ? (held ?? spotIn(scroller, surface)) : untrack(() => tab.spot)
     const sizes = surface ? sizesOf(surface) : []
     html = next
     await tick()
@@ -233,6 +233,7 @@
       const box = scroller
       if (!box) return
       const { section, offsets } = placeNow()
+      if (surface) tab.spot = spotIn(box, surface)
       workspace.notePlace(tab.id, box.scrollTop, positionOf(section, offsets, tab.doc.length))
     })
   }
