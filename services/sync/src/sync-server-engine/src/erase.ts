@@ -66,6 +66,7 @@ export function erased(): readonly (readonly [table: string, sql: string])[] {
       `delete from chat_sockets
         where chat_id in (${OWNED_CHATS}) or who = ?1`,
     ],
+    ['chat_categories', `delete from chat_categories where space_id in (${OWNED})`],
     ['chats', `delete from chats where space_id in (${OWNED})`],
     ['space_members', `delete from space_members where space_id in (${OWNED}) or email = ?2`],
     ['space_links', `delete from space_links where space_id in (${OWNED})`],

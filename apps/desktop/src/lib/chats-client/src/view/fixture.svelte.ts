@@ -17,6 +17,7 @@ import {
   ulid,
   type Who,
 } from '@orden/chats'
+import type { ChatCategory } from '@orden/chats/wire'
 import { SvelteMap } from 'svelte/reactivity'
 import type {
   ChatEntry,
@@ -431,6 +432,28 @@ export class FixtureChats implements Chats {
   }
   chatAt(path: string): Promise<string | null> {
     return Promise.resolve(this.list.find((one) => one.path === path)?.id ?? null)
+  }
+  categories = $state.raw<readonly ChatCategory[]>([])
+  makeCategory(space: string, name: string): Promise<string | null> {
+    const id = `k_${hexOf(this.random, 32)}`
+    const place = Math.max(0, ...this.categories.map((one) => one.place)) + 1
+    this.categories = [...this.categories, { id, space, name, place }]
+    return Promise.resolve(id)
+  }
+  changeCategory(id: string, change: { name?: string; place?: number }): Promise<boolean> {
+    this.categories = this.categories
+      .map((one) => (one.id === id ? { ...one, ...change } : one))
+      .sort((one, other) => one.place - other.place)
+    return Promise.resolve(true)
+  }
+  dropCategory(id: string): Promise<boolean> {
+    this.categories = this.categories.filter((one) => one.id !== id)
+    for (const one of this.list) if (one.category === id) this.setEntry(one.id, { ...one, category: null, place: null })
+    return Promise.resolve(true)
+  }
+  fileChat(chat: string, category: string | null, place: number | null): Promise<boolean> {
+    this.setEntry(chat, { ...this.must(chat).entry, category, place })
+    return Promise.resolve(true)
   }
 }
 function outboxMessage(post: Post, author: Who, at: number): Message {

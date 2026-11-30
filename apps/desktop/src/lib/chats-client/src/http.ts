@@ -1,5 +1,7 @@
 import { chatOf, type Event, type Notify, type Pointer, type Who } from '@orden/chats'
 import {
+  chatCategoryOf,
+  type ChatCategory,
   chatListOf,
   type ChatList,
   eventOf,
@@ -35,6 +37,16 @@ export const makeChat = async (space: string): Promise<Pointer | null> =>
 export const endChat = (chat: string): Promise<boolean> =>
   answered(chatPath(chat), { method: 'DELETE' }).catch(() => false)
 export const moveChat = (chat: string, space: string) => answered(chatPath(chat), { method: 'PATCH', body: { space } })
+export async function makeCategory(space: string, name: string): Promise<ChatCategory | null> {
+  const made = await ask('/v2/chats/categories', { body: { space, name } })
+  return isRecord(made) ? chatCategoryOf(made.category) : null
+}
+const categoryPath = (id: string) => `/v2/chats/categories/${encodeURIComponent(id)}`
+export const changeCategory = (id: string, change: { name?: string; place?: number }) =>
+  answered(categoryPath(id), { method: 'PATCH', body: change })
+export const dropCategory = (id: string) => answered(categoryPath(id), { method: 'DELETE' })
+export const fileChat = (chat: string, category: string | null, place: number | null) =>
+  answered(chatPath(chat), { method: 'PATCH', body: { category, place } })
 export async function eventsOf(
   chat: string,
   where: { after?: number; before?: number; around?: number },

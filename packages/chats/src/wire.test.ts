@@ -4,6 +4,7 @@ import { apply, chatState } from './reduce'
 import type { Event, FileRef, Logged, Message } from './types'
 import {
   type ChatPoke,
+  categoryNameOf,
   chatListOf,
   chatPokeOf,
   type ClientFrame,
@@ -342,6 +343,22 @@ describe('HTTP', () => {
       chats: [row],
     })
     expect(chatListOf({ chats: 'all' })).toBeNull()
+  })
+  it('reads the categories of the list and the category a chat is filed in', () => {
+    const kind = `k_${'a'.repeat(32)}`
+    const filed = { ...row, category: kind, place: 2 }
+    const category = { id: kind, space: 'space-1', name: 'Projects', place: 1 }
+    expect(
+      chatListOf(
+        wired({
+          chats: [filed, { ...row, category: null, place: null }],
+          categories: [category, { ...category, id: 'k_1' }, { ...category, name: ' ' }],
+        }),
+      ),
+    ).toEqual({ chats: [filed, row], categories: [category] })
+    expect(chatListOf(wired({ chats: [{ ...row, category: 'nope' }] }))).toEqual({ chats: [row] })
+    expect(categoryNameOf('  Two   words ')).toBe('Two words')
+    expect(categoryNameOf('x'.repeat(61))).toBeNull()
   })
   it('reads the name and the file of a chat’s pointer where the server sends them', () => {
     const named = { ...row, name: 'Thesis', file: 'note-1' }

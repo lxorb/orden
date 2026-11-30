@@ -2,7 +2,7 @@ import { chunks } from '../bound'
 import type { Env } from '../types'
 
 export type HubAsk =
-  'join' | 'poke' | 'revoke' | 'erase' | 'machine' | 'terms' | 'chat' | 'ai' | 'pass' | 'settings' | 'me'
+  'join' | 'poke' | 'revoke' | 'erase' | 'machine' | 'terms' | 'chat' | 'chats' | 'ai' | 'pass' | 'settings' | 'me'
 export const HUB_AWAY = 'sync is not answering - try again'
 const AT_ONCE = 50
 export async function askHub(

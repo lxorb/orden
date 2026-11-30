@@ -30,6 +30,7 @@ registerSidebarPart({
 })
 account.forgetWithSession(() => void chats.forget())
 hub.on('chat', (frame) => chats.poked(frame.said))
+hub.on('chats', () => chats.relisted())
 hub.opened(() => void chats.reconnected())
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => void chats.reconnected())

@@ -46,6 +46,11 @@ export class AccountHub implements DurableObject {
       case 'chat':
         this.chat(headers)
         return new Response(null, { status: 204 })
+      case 'chats': {
+        const space = headers.get('x-orden-space') ?? ''
+        for (const { socket } of everySocket(this.ctx)) if (space) say(socket, { t: 'chats', space })
+        return new Response(null, { status: 204 })
+      }
       case 'ai':
         this.others(headers, 'ai')
         return new Response(null, { status: 204 })

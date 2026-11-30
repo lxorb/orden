@@ -22,6 +22,7 @@ export interface ChatsView {
   showChat(path: string, name: string, how: OpenHow): boolean
   showChats(): void
   activeRoot(): string | null
+  spaceId(): string | null
   makesIn(): string | null
   freeName(dir: string, name: string): string
   loadTree(): void
@@ -74,6 +75,7 @@ const NOWHERE: ChatsView = {
   showChat: () => false,
   showChats: () => undefined,
   activeRoot: () => null,
+  spaceId: () => null,
   makesIn: () => null,
   freeName: (_dir, name) => name,
   loadTree: () => undefined,

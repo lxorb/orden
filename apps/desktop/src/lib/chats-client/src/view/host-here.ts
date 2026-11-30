@@ -14,6 +14,7 @@ import { shortcuts } from '../../../shortcuts/src/api'
 import { SidebarWidth } from '../../../sidebar/src/api'
 import { draggedTab } from '../../../ui-kit/src/api'
 import { followHref, followNoteFrom, workspace } from '../../../workspace/src/api'
+import { sync } from '../../../sync-store/src/api'
 import { chatsHere } from './here'
 import { hostChats } from './host'
 import NoteMark from './NoteMark.svelte'
@@ -38,6 +39,10 @@ hostChats({
   },
   showChats: () => workspace.showPanel('chats'),
   activeRoot: () => workspace.activeSpace?.root ?? null,
+  spaceId: () => {
+    const root = workspace.activeSpace?.root
+    return root ? sync.remoteIdFor(root) : null
+  },
   makesIn: () => {
     const root = workspace.activeSpace?.root
     return root && hiddenKinds.offers('chat') && canWriteAt(root) ? root : null

@@ -14,7 +14,7 @@ import {
   type Who,
 } from '@orden/chats'
 import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
-import { chatPokeOf, isWho } from '@orden/chats/wire'
+import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { account } from '../../accounts/src/api'
 import type { ChatPlaces } from '@orden/contracts'
 import { samePath, within, keep, keepJson, stored, storedText, isNative, joinPath } from '../../platform/src/api'
@@ -38,13 +38,18 @@ const LOOK_FIRST = 2000
 const LOOK_AGAIN = 30_000
 const HEARD_FIRST = 500
 const HEARD_LAST = 16_000
-function remoteFor(id: string): Remote {
+function remoteFor(id: string, heard: (categories: readonly ChatCategory[]) => void): Remote {
   const other = () => {
     const now = account.user?.id ?? account.guest?.id ?? null
     return now !== null && now !== id
   }
   return {
-    list: () => (other() ? Promise.resolve(null) : http.listChats()),
+    list: async () => {
+      if (other()) return null
+      const listed = await http.listChats()
+      if (listed?.categories) heard(listed.categories)
+      return listed
+    },
     events: (chat, after) => (other() ? Promise.resolve(null) : http.eventsOf(chat, { after })),
     state: (chat, before) => (other() ? Promise.resolve(null) : http.stateOf(chat, before)),
     post: (chat, events) => (other() ? Promise.resolve(null) : http.sendEvents(chat, events)),
@@ -64,6 +69,7 @@ function startOf(day: string): number {
 }
 class ChatsStore implements Chats {
   list = $state.raw<ChatEntry[]>([])
+  categories = $state.raw<readonly ChatCategory[]>([])
   ready = $state(false)
   blocked = $state.raw<readonly Who[]>([])
   private hidden = new Set<Who>()
@@ -104,7 +110,13 @@ class ChatsStore implements Chats {
       const { nativeCache } = await import('./native-cache')
       cache = nativeCache(id)
     }
-    const engine = new ChatEngine(cache, remoteFor(id), () => this.me)
+    const engine = new ChatEngine(
+      cache,
+      remoteFor(id, (categories) => {
+        if (this.account === id) this.categories = categories
+      }),
+      () => this.me,
+    )
     await engine.load().catch(() => undefined)
     if (this.account !== id) return
     this.cache = cache
@@ -270,6 +282,8 @@ class ChatsStore implements Chats {
         notify: row.notify,
         mutedUntil: row.mutedUntil,
         meta: row.meta,
+        category: row.category ?? null,
+        place: row.place ?? null,
       })
     }
     entries.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
@@ -745,6 +759,38 @@ class ChatsStore implements Chats {
     if (chat) keepOwnPointer(chat, place.path)
     await this.engine?.refresh()
     return place.path
+  }
+  async makeCategory(space: string, name: string): Promise<string | null> {
+    const made = await http.makeCategory(space, name).catch(() => null)
+    if (made) this.categories = [...this.categories.filter((one) => one.id !== made.id), made]
+    return made?.id ?? null
+  }
+  async changeCategory(id: string, change: { name?: string; place?: number }): Promise<boolean> {
+    const before = this.categories
+    this.categories = before.map((one) => (one.id === id ? { ...one, ...change } : one))
+    const done = await http.changeCategory(id, change).catch(() => false)
+    if (!done) this.categories = before
+    return done
+  }
+  async dropCategory(id: string): Promise<boolean> {
+    const before = { categories: this.categories, list: this.list }
+    this.categories = before.categories.filter((one) => one.id !== id)
+    this.list = before.list.map((one) => (one.category === id ? { ...one, category: null, place: null } : one))
+    const done = await http.dropCategory(id).catch(() => false)
+    if (!done) Object.assign(this, before)
+    void this.engine?.refresh().catch(() => false)
+    return done
+  }
+  async fileChat(chat: string, category: string | null, place: number | null): Promise<boolean> {
+    const before = this.list
+    this.list = before.map((one) => (one.id === chat ? { ...one, category, place } : one))
+    const done = await http.fileChat(chat, category, place).catch(() => false)
+    if (!done) this.list = before
+    void this.engine?.refresh().catch(() => false)
+    return done
+  }
+  relisted(): void {
+    void this.engine?.refresh().catch(() => false)
   }
   placedAt(chat: string): string | null {
     return this.places.get(chat)?.path ?? null

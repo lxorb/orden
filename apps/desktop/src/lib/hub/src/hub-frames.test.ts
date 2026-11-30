@@ -10,6 +10,7 @@ describe('readHubFrame', () => {
       { t: 'pass' },
       { t: 'settings' },
       { t: 'me' },
+      { t: 'chats', space: 's1' },
     ]
     for (const frame of frames) expect(readHubFrame(JSON.stringify(frame))).toEqual(frame)
   })

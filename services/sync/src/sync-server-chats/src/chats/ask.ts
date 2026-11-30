@@ -62,7 +62,9 @@ export async function chatsRevoked(
   }
 }
 export async function chatsMoved(env: Env, chat: string, space: string): Promise<void> {
-  await env.DB.prepare('update chats set space_id = ?, file_id = null where id = ?').bind(space, chat).run()
+  await env.DB.prepare('update chats set space_id = ?, file_id = null, category_id = null, place = null where id = ?')
+    .bind(space, chat)
+    .run()
   const { results } = await env.DB.prepare('select who from chat_sockets where chat_id = ?')
     .bind(chat)
     .all<{ who: string }>()

@@ -1516,6 +1516,100 @@ describe('chats', () => {
       expect((await list(people.owner)).map((one) => one.space)).toEqual([next])
     })
   })
+  describe('categories', () => {
+    async function category(token: string, name: string, space = spaceId) {
+      return await call<{ category: { id: string; space: string; name: string; place: number } }>(
+        env,
+        '/v2/chats/categories',
+        { token, body: { space, name } },
+      )
+    }
+    async function listedWith(token: string) {
+      const { json } = await call<{
+        chats: { id: string; category?: string | null; place?: number | null }[]
+        categories: { id: string; name: string; place: number }[]
+      }>(env, '/v2/chats', { token })
+      return json
+    }
+    test('writers of the whole space make, rename and order them; readers and strangers cannot', async () => {
+      const first = await category(people.writer, '  Projects  ')
+      expect(first.status).toBe(201)
+      expect(first.json.category).toMatchObject({ space: spaceId, name: 'Projects', place: 1 })
+      expect((await category(people.guestWriter, 'Guests')).status).toBe(201)
+      expect((await category(people.reader, 'No')).status).toBe(403)
+      expect((await category(people.guestReader, 'No')).status).toBe(403)
+      expect((await category(people.stranger, 'No')).status).toBe(404)
+      expect((await category(people.owner, '   ')).status).toBe(400)
+      const id = first.json.category.id
+      const renamed = await call(env, `/v2/chats/categories/${id}`, {
+        method: 'PATCH',
+        token: people.owner,
+        body: { name: 'Work', place: 5 },
+      })
+      expect(renamed.status).toBe(200)
+      expect(
+        (
+          await call(env, `/v2/chats/categories/${id}`, {
+            method: 'PATCH',
+            token: people.reader,
+            body: { name: 'Mine' },
+          })
+        ).status,
+      ).toBe(403)
+      for (const token of [people.reader, people.guestReader]) {
+        expect((await listedWith(token)).categories.map((one) => [one.name, one.place])).toEqual([
+          ['Guests', 2],
+          ['Work', 5],
+        ])
+      }
+      expect((await listedWith(people.stranger)).categories).toEqual([])
+    })
+    test('a chat is filed into one of its own space, and a deleted category lets its chats out', async () => {
+      const chat = await chatOfOwner()
+      const id = (await category(people.owner, 'Projects')).json.category.id
+      const elsewhere = (await call(env, '/v1/spaces', { token: people.owner, body: { name: 'Other' } })).json.space.id
+      const foreign = (await category(people.owner, 'There', elsewhere)).json.category.id
+      const file = (token: string, category: string | null, place: number | null = null) =>
+        call(env, `/v2/chats/${chat}`, { method: 'PATCH', token, body: { category, place } })
+      expect((await file(people.reader, id)).status).toBe(403)
+      expect((await file(people.owner, foreign)).status).toBe(404)
+      expect((await file(people.writer, id, 2)).status).toBe(200)
+      expect((await listedWith(people.reader)).chats).toEqual([expect.objectContaining({ category: id, place: 2 })])
+      expect((await call(env, `/v2/chats/categories/${id}`, { method: 'DELETE', token: people.reader })).status).toBe(
+        403,
+      )
+      expect((await call(env, `/v2/chats/categories/${id}`, { method: 'DELETE', token: people.writer })).status).toBe(
+        204,
+      )
+      const after = await listedWith(people.owner)
+      expect(after.chats).toEqual([expect.objectContaining({ id: chat, category: null, place: null })])
+      expect(after.categories.map((one) => one.name)).toEqual(['There'])
+    })
+    test('every change pokes everybody in the space through their hub', async () => {
+      running.asked.length = 0
+      const id = (await category(people.owner, 'Projects')).json.category.id
+      const told = () =>
+        running.asked
+          .filter((one) => one.ask === 'chats')
+          .map((one) => [one.id, one.headers.get('x-orden-space')])
+          .sort()
+      const everybody = [ids.owner, ids.writer, ids.reader, ids.guestWriter, ids.guestReader]
+        .map((one) => [one, spaceId])
+        .sort()
+      expect(told()).toEqual(everybody)
+      running.asked.length = 0
+      await call(env, `/v2/chats/categories/${id}`, { method: 'DELETE', token: people.owner })
+      expect(told()).toEqual(everybody)
+    })
+    test('moving a chat to another space takes it out of its category', async () => {
+      const chat = await chatOfOwner()
+      const id = (await category(people.owner, 'Projects')).json.category.id
+      await call(env, `/v2/chats/${chat}`, { method: 'PATCH', token: people.owner, body: { category: id } })
+      const elsewhere = (await call(env, '/v1/spaces', { token: people.owner, body: { name: 'Other' } })).json.space.id
+      await call(env, `/v2/chats/${chat}`, { method: 'PATCH', token: people.owner, body: { space: elsewhere } })
+      expect((await listedWith(people.owner)).chats).toEqual([expect.objectContaining({ id: chat, category: null })])
+    })
+  })
   describe('notifications', () => {
     test('what pings is the person’s per chat, and every device reads it back', async () => {
       const chat = await chatOfOwner()

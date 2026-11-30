@@ -43,23 +43,27 @@ export function hearJumps(hear: (path: string) => void): () => void {
 }
 export async function nameChat(typed: string): Promise<void> {
   const dir = chatsView.naming
+  const category = chatsView.category
   if (dir === null) return
   chatsView.naming = null
-  await makeChat(dir, typed)
+  chatsView.category = null
+  const path = await makeChat(dir, typed)
+  const chat = path && category ? await store().chatAt(path) : null
+  if (chat && category) await store().fileChat(chat, category, null)
 }
-export async function makeChat(folder?: string, named?: string): Promise<void> {
-  if (!chatsAreOn()) return
+export async function makeChat(folder?: string, named?: string): Promise<string | null> {
+  if (!chatsAreOn()) return null
   if (!account.accountToken) {
     account.ask()
-    return
+    return null
   }
   const dir = folder ?? host().activeRoot()
-  if (!dir || !host().canWrite(dir)) return
+  if (!dir || !host().canWrite(dir)) return null
   if (named === undefined) {
     chatsView.renaming = null
     chatsView.naming = dir
     host().showChats()
-    return
+    return null
   }
   const name = chatName(named.trim() || host().freeName(dir, `Chat.chat`))
   const path = await store()
@@ -67,8 +71,9 @@ export async function makeChat(folder?: string, named?: string): Promise<void> {
     .catch(() => null)
   if (!path) {
     busy.failed(`${name} could not be written.`)
-    return
+    return null
   }
   openChat(path)
   host().loadTree()
+  return path
 }

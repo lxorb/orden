@@ -7,7 +7,21 @@
   import { host } from './host'
   import { Glyph } from '../../../chat-kit/src/api'
   import { Select } from '../../../ui-controls/src/api'
-  import { chatName, makeChat, nameChat } from './open'
+  import { chatName, nameChat } from './open'
+  import type { ChatCategory } from '@orden/chats/wire'
+  import {
+    categoryMenu,
+    folding,
+    grouped,
+    inSpace,
+    listMenu,
+    makeChatIn,
+    MOVE_ICON,
+    moveRows,
+    namedCategory,
+    placeBefore,
+    renamedCategory,
+  } from './categories.svelte'
   import { chatsView } from './chats-view.svelte'
   import { unreadCount } from '../unread'
   import { messagesFor } from './found'
@@ -76,9 +90,53 @@
     }, 200)
     return () => clearTimeout(timer)
   })
+  const spaceHere = $derived(host().spaceId() ?? here[0]?.space ?? null)
+  const categories = $derived(inSpace(store().categories, spaceHere))
+  const groups = $derived(grouped(chats, categories))
+  const writes = $derived(host().makesIn() !== null)
+  let dragging: { kind: 'chat' | 'category'; id: string } | null = null
+  let over = $state<string | null>(null)
+  function rowRows(chat: ChatEntry) {
+    const rows = chatRowMenu(chat)
+    if (!writes || !categories.length) return rows
+    const moving = {
+      label: 'Move to category',
+      icon: MOVE_ICON,
+      run: () => undefined,
+      more: () => Promise.resolve(moveRows(chat, categories)),
+    }
+    return [...rows.slice(0, 1), moving, ...rows.slice(1)]
+  }
   function rowMenu(event: MouseEvent, chat: ChatEntry) {
     event.preventDefault()
-    menu.show(event, chatRowMenu(chat))
+    menu.show(event, rowRows(chat))
+  }
+  function dragStart(event: DragEvent, kind: 'chat' | 'category', id: string) {
+    if (!writes || !event.dataTransfer) return
+    dragging = { kind, id }
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', id)
+  }
+  function dragOver(event: DragEvent, target: string) {
+    if (!dragging) return
+    event.preventDefault()
+    over = target
+  }
+  function dropped(event: DragEvent, category: ChatCategory | null) {
+    const moving = dragging
+    dragging = null
+    over = null
+    if (!moving) return
+    event.preventDefault()
+    if (moving.kind === 'chat') {
+      const chat = chats.find((one) => one.id === moving.id)
+      if (chat && (chat.category ?? null) !== (category?.id ?? null))
+        void store().fileChat(chat.id, category?.id ?? null, null)
+      return
+    }
+    if (category && category.id !== moving.id) {
+      void store().changeCategory(moving.id, { place: placeBefore(categories, moving.id, category.id) })
+    }
   }
   function seen(node: HTMLElement, on: boolean) {
     const look = (yes: boolean) => {
@@ -110,6 +168,44 @@
     <span class="orden-row-label">{line}</span>
     <span class="orden-row-meta">{chat?.name ?? ''}</span>
   </button>
+{/snippet}
+
+{#snippet row(chat: ChatEntry)}
+  {@const muted = chat.mutedUntil !== null && chat.mutedUntil > now}
+  {@const count = unreadCount(chat, now)}
+  {@const unread = count > 0}
+  {@const on = host().isOpen(chat)}
+  {#if chatsView.renaming === chat.id}
+    {@render namer(
+      chat.name ?? 'Chat',
+      'Rename',
+      (typed) => {
+        if (chatsView.renaming === chat.id) void renamed(chat, typed)
+      },
+      () => (chatsView.renaming = null),
+    )}
+  {:else}<button
+      type="button"
+      class="orden-row entry"
+      class:unread
+      class:muted
+      class:is-on={on}
+      disabled={!host().opens(chat)}
+      draggable={writes}
+      use:seen={on}
+      onclick={() => open(chat)}
+      ondragstart={(event) => dragStart(event, 'chat', chat.id)}
+      oncontextmenu={(event) => rowMenu(event, chat)}
+      use:longPress={(event) => menu.show(event, rowRows(chat))}
+    >
+      <span class="orden-row-mark"><ChatMark path={chat.path} /></span>
+      <span class="orden-row-label">{chat.name ?? 'Chat'}</span>
+      {#if chat.mentions && !muted}
+        <CountBadge count={chat.mentions} />
+      {:else if unread}
+        <span class="orden-row-meta count">{localNumber(count)}</span>
+      {/if}
+    </button>{/if}
 {/snippet}
 
 {#snippet none(mood: Mood, words: string)}
@@ -214,69 +310,108 @@
       {#if savedHere.length}<span class="orden-row-meta">{localNumber(savedHere.length)}</span>{/if}
     </button>
 
-    <div class="section">
-      <p class="orden-section">Chats</p>
-      {#if host().makesIn()}
-        <button
-          type="button"
-          class="orden-glyph add"
-          aria-label="New chat"
-          title="New chat"
-          onclick={() => void makeChat()}><Glyph name="attach" /></button
+    <div
+      class="list"
+      role="list"
+      oncontextmenu={(event) => {
+        if ((event.target as Element).closest('.entry, .head, input')) return
+        const rows = listMenu(writes)
+        if (!rows.length) return
+        event.preventDefault()
+        menu.show(event, rows)
+      }}
+    >
+      {#each groups as group (group.category?.id ?? '')}
+        {@const category = group.category}
+        {@const folded = category !== null && folding.has(category.id)}
+        <div
+          class="group"
+          class:over={over === (category?.id ?? '')}
+          role="listitem"
+          ondragover={(event) => dragOver(event, category?.id ?? '')}
+          ondragleave={() => (over = null)}
+          ondrop={(event) => dropped(event, category)}
         >
-      {/if}
-    </div>
-    {#if chatsView.naming !== null}
-      {@render namer(
-        chatName(host().freeName(chatsView.naming, 'Chat.chat')),
-        'New chat',
-        (typed) => void nameChat(typed),
-        () => (chatsView.naming = null),
-      )}
-    {/if}
-    {#each chats as chat (chat.id)}
-      {@const muted = chat.mutedUntil !== null && chat.mutedUntil > now}
-      {@const count = unreadCount(chat, now)}
-      {@const unread = count > 0}
-      {@const on = host().isOpen(chat)}
-      {#if chatsView.renaming === chat.id}
-        {@render namer(
-          chat.name ?? 'Chat',
-          'Rename',
-          (typed) => {
-            if (chatsView.renaming === chat.id) void renamed(chat, typed)
-          },
-          () => (chatsView.renaming = null),
-        )}
-      {:else}<button
-          type="button"
-          class="orden-row entry"
-          class:unread
-          class:muted
-          class:is-on={on}
-          disabled={!host().opens(chat)}
-          use:seen={on}
-          onclick={() => open(chat)}
-          oncontextmenu={(event) => rowMenu(event, chat)}
-          use:longPress={(event) => menu.show(event, chatRowMenu(chat))}
-        >
-          <span class="orden-row-mark"><ChatMark path={chat.path} /></span>
-          <span class="orden-row-label">{chat.name ?? 'Chat'}</span>
-          {#if chat.mentions && !muted}
-            <CountBadge count={chat.mentions} />
-          {:else if unread}
-            <span class="orden-row-meta count">{localNumber(count)}</span>
+          {#if category === null}
+            <div class="divided">
+              <span class="line"></span>
+              {#if writes}
+                <button
+                  type="button"
+                  class="orden-glyph plus"
+                  aria-label="New chat"
+                  title="New chat"
+                  onclick={() => makeChatIn(null)}><Glyph name="plus" /></button
+                >
+              {/if}
+            </div>
+          {:else if chatsView.renamingCategory === category.id}
+            {@render namer(
+              category.name,
+              'Rename category',
+              (typed) => void renamedCategory(category, typed),
+              () => (chatsView.renamingCategory = null),
+            )}
+          {:else}
+            <div class="head" draggable={writes} ondragstart={(event) => dragStart(event, 'category', category.id)}>
+              <button
+                type="button"
+                class="fold"
+                aria-expanded={!folded}
+                onclick={() => folding.toggle(category.id)}
+                oncontextmenu={(event) => {
+                  if (!writes) return
+                  event.preventDefault()
+                  menu.show(event, categoryMenu(category, categories))
+                }}
+                use:longPress={(event) => writes && menu.show(event, categoryMenu(category, categories))}
+              >
+                <span class="chevron" class:folded><Glyph name="chevron" /></span>
+                <span class="name">{category.name}</span>
+              </button>
+              {#if writes}
+                <button
+                  type="button"
+                  class="orden-glyph plus"
+                  aria-label={`New chat in ${category.name}`}
+                  title="New chat"
+                  onclick={() => makeChatIn(category.id)}><Glyph name="plus" /></button
+                >
+              {/if}
+            </div>
           {/if}
-        </button>{/if}
-    {:else}
-      {#if chatsView.naming === null && store().ready}
+          {#if chatsView.naming !== null && chatsView.category === (category?.id ?? null)}
+            {@render namer(
+              chatName(host().freeName(chatsView.naming, 'Chat.chat')),
+              'New chat',
+              (typed) => void nameChat(typed),
+              () => {
+                chatsView.naming = null
+                chatsView.category = null
+              },
+            )}
+          {/if}
+          {#each folded ? group.chats.filter((one) => host().isOpen(one) || unreadCount(one, now) > 0) : group.chats as chat (chat.id)}
+            {@render row(chat)}
+          {/each}
+        </div>
+      {/each}
+      {#if chatsView.namingCategory}
+        {@render namer(
+          'New category',
+          'New category',
+          (typed) => void namedCategory(spaceHere, typed),
+          () => (chatsView.namingCategory = false),
+        )}
+      {/if}
+      {#if !chats.length && chatsView.naming === null && store().ready}
         {#if chatsView.query.trim()}
           {#if !hitsHere.length}{@render none('shrug', 'Nothing found')}{/if}
         {:else}
           {@render none('happy', 'No chats in this space yet')}
         {/if}
       {/if}
-    {/each}
+    </div>
   {:else}
     <button type="button" class="orden-row back" onclick={() => (showing = 'chats')}>
       <span class="orden-row-mark orden-mirror"><Glyph name="left" /></span>
@@ -315,18 +450,80 @@
     margin: 0 0 var(--space-2);
     color: var(--muted);
   }
-  .section {
+  .list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: var(--space-7);
+  }
+  .group {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius-row);
+  }
+  .group.over {
+    background: var(--accent-soft);
+  }
+  .divided {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: var(--space-1);
+    margin: var(--space-2) 0 var(--space-1);
+    padding-inline-start: var(--row-pad);
+  }
+  .divided .line {
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+  }
+  .plus {
+    --glyph-size: 18px;
+    width: 26px;
+    height: 26px;
+    color: var(--muted);
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    margin-top: var(--space-3);
+  }
+  .fold {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    min-height: var(--row-height-sm);
+    padding: 0 var(--space-1);
+    border: none;
+    background: none;
+    color: var(--muted);
+    font: var(--weight-strong) var(--text-xs) var(--font-ui);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: default;
+  }
+  .fold:hover {
+    color: var(--text-strong);
+  }
+  .fold .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chevron {
+    --glyph-size: 12px;
+    display: grid;
+    transition: rotate var(--dur-fast) var(--ease-out);
+  }
+  .chevron.folded {
+    rotate: -90deg;
+  }
+  :root:not([data-touch]) .head:not(:hover, :focus-within) .plus {
+    opacity: 0;
   }
   .namer {
     margin: 0 0 var(--space-1);
-  }
-  .add {
-    --glyph-size: 15px;
-    width: 24px;
-    height: 24px;
   }
   .entry {
     color: var(--muted);

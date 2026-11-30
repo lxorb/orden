@@ -1,5 +1,5 @@
 import type { Event, FileRef, Message, Meta, Notify, Poll, Post, Preview, Role, SearchQuery, Who } from '@orden/chats'
-import type { Refusal } from '@orden/chats/wire'
+import type { ChatCategory, Refusal } from '@orden/chats/wire'
 
 export interface Shown extends Message {
   sending: boolean
@@ -22,6 +22,8 @@ export interface ChatEntry {
   notify: Notify | null
   mutedUntil: number | null
   meta: Meta
+  category?: string | null
+  place?: number | null
 }
 export interface ChatMember {
   who: Who
@@ -143,4 +145,9 @@ export interface Chats {
   preview(url: string): Promise<Preview | null>
   make(folder: string, name: string): Promise<string | null>
   chatAt(path: string): Promise<string | null>
+  readonly categories: readonly ChatCategory[]
+  makeCategory(space: string, name: string): Promise<string | null>
+  changeCategory(id: string, change: { name?: string; place?: number }): Promise<boolean>
+  dropCategory(id: string): Promise<boolean>
+  fileChat(chat: string, category: string | null, place: number | null): Promise<boolean>
 }

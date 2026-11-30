@@ -72,9 +72,18 @@ export interface ChatRow {
   meta: Meta
   name?: string
   file?: string
+  category?: string | null
+  place?: number | null
+}
+export interface ChatCategory {
+  id: string
+  space: string
+  name: string
+  place: number
 }
 export interface ChatList {
   chats: ChatRow[]
+  categories?: ChatCategory[]
 }
 export interface NewChat {
   space: string
@@ -434,7 +443,23 @@ export function chatRowOf(value: unknown): ChatRow | null {
     meta,
     ...(isLine(value.name, LONGEST_NAME) ? { name: value.name } : {}),
     ...(isLine(value.file, LONGEST_DEVICE) ? { file: value.file } : {}),
+    ...(isCategoryId(value.category) ? { category: value.category } : {}),
+    ...(isPlace(value.place) ? { place: value.place } : {}),
   }
+}
+export const MOST_CATEGORIES = 50
+const LONGEST_CATEGORY = 60
+const isCategoryId = (value: unknown): value is string => typeof value === 'string' && /^k_[0-9a-f]{32}$/.test(value)
+const isPlace = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+export function categoryNameOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const name = value.replace(/\s+/g, ' ').trim()
+  return name && name.length <= LONGEST_CATEGORY && !/\p{Cc}/u.test(name) ? name : null
+}
+export function chatCategoryOf(value: unknown): ChatCategory | null {
+  if (!isRecord(value) || !isCategoryId(value.id) || !isLine(value.space, LONGEST_DEVICE)) return null
+  const name = categoryNameOf(value.name)
+  return name !== null && isPlace(value.place) ? { id: value.id, space: value.space, name, place: value.place } : null
 }
 export function chatListOf(value: unknown): ChatList | null {
   if (!isRecord(value) || !Array.isArray(value.chats)) return null
@@ -443,7 +468,13 @@ export function chatListOf(value: unknown): ChatList | null {
     const row = chatRowOf(one)
     if (row) chats.push(row)
   }
-  return { chats }
+  if (!Array.isArray(value.categories)) return { chats }
+  const categories: ChatCategory[] = []
+  for (const one of value.categories) {
+    const category = chatCategoryOf(one)
+    if (category) categories.push(category)
+  }
+  return { chats, categories }
 }
 export const newChatOf = (value: unknown): NewChat | null =>
   isRecord(value) && isLine(value.space, LONGEST_DEVICE) ? { space: value.space } : null

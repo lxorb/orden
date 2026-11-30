@@ -31,6 +31,7 @@ import {
   ONLY_THOSE_WHO_MANAGE,
 } from '../../../sync-server-engine/src/api'
 import { askChat, CHAT_AWAY, chatsMoved } from './ask'
+import { categoriesFor, changeCategory, dropCategory, fileChat, makeCategory } from './categories'
 import { INVALID, RATE } from './placing'
 import { askingOf, reachChat, type Reached } from './reach'
 import { safety } from './safety'
@@ -92,7 +93,7 @@ select ch.id as id, ch.space_id as space,
        ch.topic as topic, ch.posting as posting, ch.slowmode as slowmode,
        coalesce(r.read_seq, 0) as read_seq, coalesce(r.mentions, 0) as mentions,
        r.notify as notify, r.muted_until as muted_until,
-       pointer.id as file, pointer.path as path
+       pointer.id as file, pointer.path as path, ch.category_id as category, ch.place as place
   from found got cross join chats ch on ch.id = got.id
   left join notes pointer on pointer.id = ch.file_id and pointer.space_id = ch.space_id and pointer.deleted = 0
   left join chat_reads r on r.chat_id = ch.id
@@ -122,6 +123,8 @@ interface ListedRow {
   muted_until: number | null
   file: string | null
   path: string | null
+  category: string | null
+  place: number | null
 }
 const ROLES = ['read', 'read', 'write', 'owner'] as const
 function nameIn(path: string | null): string | null {
@@ -144,6 +147,8 @@ function rowOf(row: ListedRow) {
     mutedUntil: row.muted_until,
     name: nameIn(row.path),
     file: row.file,
+    category: row.category,
+    place: row.place,
     meta: {
       topic: row.topic,
       posting: row.posting === 'owner' ? 'owner' : 'writers',
@@ -159,8 +164,14 @@ export async function listed(env: Env, who: Whoever, space: string | null, most:
 }
 chats.get('/', async (context) => {
   const space = context.req.query('space') ?? null
-  return context.json({ chats: await listed(context.env, context.get('who'), space) })
+  const who = context.get('who')
+  const rows = await listed(context.env, who, space)
+  const named = rows.flatMap((one) => (one.category ? [one.category] : []))
+  return context.json({ chats: rows, categories: await categoriesFor(context.env, askingOf(who), space, named) })
 })
+chats.post('/categories', makeCategory)
+chats.patch('/categories/:category', changeCategory)
+chats.delete('/categories/:category', dropCategory)
 chats.post('/', async (context) => {
   const env = context.env
   const asked = newChatOf(await context.req.json().catch(() => null))
@@ -218,6 +229,7 @@ chats.patch('/:chat', async (context) => {
   if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
   const sent = (await context.req.json().catch(() => null)) as Record<string, unknown> | null
   if (!sent) return context.json({ error: NOT_THAT }, 400)
+  if (sent.category !== undefined) return await fileChat(context, { id: reached.chat, space: reached.space }, sent)
   if (typeof sent.space === 'string') {
     const source = await reachedSpace(env, context.get('who'), reached.space)
     if (!source || !allows(source.role, 'write')) {
