@@ -1,32 +1,31 @@
-import type { IconNode } from 'lucide'
-import BellOff from 'lucide/dist/esm/icons/bell-off.mjs'
-import CircleCheck from 'lucide/dist/esm/icons/circle-check.mjs'
-import EyeOff from 'lucide/dist/esm/icons/eye-off.mjs'
-import Moon from 'lucide/dist/esm/icons/moon.mjs'
 import {
   account,
   AVAILABILITIES,
+  AVAILABILITY_DETAILS,
   AVAILABILITY_INK,
+  AVAILABILITY_MARKS,
   AVAILABILITY_WORDS,
   type Availability,
   availabilityOf,
   chooseAvailability,
 } from '../../accounts/src/api'
-import type { MenuItem } from '../../ui-kit/src/api'
+import { DIVIDER, type MenuEntry, type MenuItem } from '../../ui-kit/src/api'
 
-export const AVAILABILITY_ICONS: Record<Availability, IconNode> = {
-  online: CircleCheck,
-  away: Moon,
-  dnd: BellOff,
-  offline: EyeOff,
-}
-export function availabilityRows(): MenuItem[] {
-  const now = availabilityOf(account.user)
-  return AVAILABILITIES.map((one) => ({
+export function availabilityRow(one: Availability): MenuItem {
+  const detail = AVAILABILITY_DETAILS[one]
+  return {
     label: AVAILABILITY_WORDS[one],
-    icon: AVAILABILITY_ICONS[one],
-    dot: AVAILABILITY_INK[one],
-    checked: one === now,
+    icon: AVAILABILITY_MARKS[one],
+    tint: AVAILABILITY_INK[one],
+    ...(detail ? { detail } : {}),
     run: () => void chooseAvailability(one).catch(() => undefined),
-  }))
+  }
+}
+export function availabilityRows(): MenuEntry[] {
+  const now = availabilityOf(account.user)
+  return [
+    { ...availabilityRow(now), apart: true },
+    DIVIDER,
+    ...AVAILABILITIES.filter((one) => one !== now).map(availabilityRow),
+  ]
 }

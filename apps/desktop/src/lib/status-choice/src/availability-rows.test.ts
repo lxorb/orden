@@ -15,19 +15,30 @@ vi.mock('../../accounts/src/api', async (actual) => ({
 }))
 const { availabilityRows } = await import('./availability-rows')
 
+const shown = () => availabilityRows().map((one) => (one ? [one.label, one.detail ?? ''] : '---'))
 describe('the status rows of the profile menu', () => {
-  test('are the four choices, each with its dot and icon, the current one ticked', () => {
-    const rows = availabilityRows()
-    expect(rows.map((one) => [one.label, one.checked])).toEqual([
-      ['Online', false],
-      ['Away', true],
-      ['Do not disturb', false],
-      ['Offline', false],
+  test('put the current status first, apart from the other three', () => {
+    expect(shown()).toEqual([
+      ['Away', ''],
+      '---',
+      ['Online', ''],
+      ['Do not disturb', 'You won’t get notifications'],
+      ['Offline', 'You’ll appear offline'],
     ])
-    expect(rows.every((one) => one.icon && one.dot)).toBe(true)
+    held.user = { id: 'a', availability: 'offline' }
+    expect(shown()[0]).toEqual(['Offline', 'You’ll appear offline'])
+  })
+  test('draw one coloured status mark each and no other icon', () => {
+    for (const one of availabilityRows()) {
+      if (!one) continue
+      expect(one.icon).toHaveLength(1)
+      expect(one.icon?.[0]?.[1]).toMatchObject({ fill: 'currentColor', stroke: 'none' })
+      expect(one.tint).toMatch(/^var\(--/)
+    }
   })
   test('choose the availability of the account', () => {
-    availabilityRows()[2]?.run()
+    held.user = { id: 'a', availability: 'away' }
+    availabilityRows()[3]?.run()
     expect(held.chosen).toEqual(['dnd'])
   })
 })

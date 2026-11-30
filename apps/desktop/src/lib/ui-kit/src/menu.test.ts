@@ -80,6 +80,11 @@ describe('the lines between the rows of a menu (#2374)', () => {
     expect(drawn([a, null, b, c])).toEqual(['A', 'B', 'C'])
     expect(drawn([a, b, null, c, null, d, row('E')])).toEqual(['A', 'B', 'C', 'D', 'E'])
   })
+  test('set off a single row only when it asks to stand apart, as the current status does (lxorb/orden-issues#1902)', () => {
+    const now = { ...a, apart: true }
+    expect(drawn([now, null, b, c, d])).toEqual(['A', '|', 'B', 'C', 'D'])
+    expect(drawn([now, null, b])).toEqual(['A', 'B'])
+  })
   test('and never stand first, last or twice', () => {
     expect(drawn([null, a, b, null, null, c, d, null])).toEqual(['A', 'B', '|', 'C', 'D'])
     expect(drawn([null, null])).toEqual([])

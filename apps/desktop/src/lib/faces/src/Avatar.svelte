@@ -1,17 +1,16 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { accentFor, inkOn } from '../../theme/src/api'
-  import { faceUrl } from '../../accounts/src/api'
+  import { AVAILABILITY_INK, AVAILABILITY_MARKS, faceUrl } from '../../accounts/src/api'
   import { initial } from '../../ui-kit/src/api'
   import { theme } from '../../theme/src/api'
-  import type { Face, Presence } from '../../accounts/src/api'
+  import type { Availability, Face } from '../../accounts/src/api'
   import { followTextZoom } from './text-zoom'
 
   const {
     face,
     size = 24,
-    presence = null,
-    quiet = false,
+    status = null,
     mark,
     onpress,
     label,
@@ -19,8 +18,7 @@
   }: {
     face: Face | null
     size?: 16 | 20 | 24 | 32 | 80 | 'row'
-    presence?: Presence | null
-    quiet?: boolean
+    status?: Availability | null
     mark?: Snippet
     onpress?: ((event: MouseEvent) => void) | undefined
     label?: string
@@ -64,8 +62,14 @@
       <span class="initial">{initial(face.name)}</span>
     {/if}
   </span>
-  {#if presence && presence !== 'offline'}
-    <span class="dot" class:away={presence === 'away' && !quiet} class:quiet></span>
+  {#if status}
+    <span class="dot" data-status={status} style:color={AVAILABILITY_INK[status]}>
+      <svg viewBox="3 3 18 18" aria-hidden="true">
+        {#each AVAILABILITY_MARKS[status] as [tag, attrs], at (at)}
+          <svelte:element this={tag} {...attrs} />
+        {/each}
+      </svg>
+    </span>
   {/if}
   {#if mark}
     <span class="mark">{@render mark()}</span>
@@ -138,14 +142,13 @@
     width: max(6px, calc(var(--size) * 0.3));
     height: max(6px, calc(var(--size) * 0.3));
     border-radius: 50%;
-    background: var(--success);
+    background: var(--avatar-ring, var(--surface));
     box-shadow: 0 0 0 2px var(--avatar-ring, var(--surface));
   }
-  .dot.away {
-    background: var(--callout-warning);
-  }
-  .dot.quiet {
-    background: var(--danger);
+  .dot svg {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
   .mark {
     position: absolute;

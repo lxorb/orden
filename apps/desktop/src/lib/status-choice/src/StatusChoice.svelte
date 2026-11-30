@@ -3,12 +3,13 @@
   import {
     account,
     AVAILABILITIES,
+    AVAILABILITY_DETAILS,
     AVAILABILITY_INK,
+    AVAILABILITY_MARKS,
     AVAILABILITY_WORDS,
     availabilityOf,
     chooseAvailability,
   } from '../../accounts/src/api'
-  import { AVAILABILITY_ICONS } from './availability-rows'
 
   const now = $derived(availabilityOf(account.user))
   onMount(() => void account.reread())
@@ -25,13 +26,14 @@
         data-status={one}
         onclick={() => void chooseAvailability(one).catch(() => undefined)}
       >
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-          {#each AVAILABILITY_ICONS[one] as [tag, attrs], at (at)}
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" style:color={AVAILABILITY_INK[one]}>
+          {#each AVAILABILITY_MARKS[one] as [tag, attrs], at (at)}
             <svelte:element this={tag} {...attrs} />
           {/each}
         </svg>
-        <span class="dot" style:background={AVAILABILITY_INK[one]} aria-hidden="true"></span>
-        <span class="words">{AVAILABILITY_WORDS[one]}</span>
+        <span class="words"
+          >{AVAILABILITY_WORDS[one]}{#if AVAILABILITY_DETAILS[one]}<small>{AVAILABILITY_DETAILS[one]}</small>{/if}</span
+        >
         {#if now === one}<span class="tick" aria-hidden="true">✓</span>{/if}
       </button>
     {/each}
@@ -53,23 +55,17 @@
     flex: none;
     width: var(--icon-md);
     height: var(--icon-md);
-    color: var(--muted);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .dot {
-    flex: none;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
   }
   .words {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
     overflow-wrap: anywhere;
+  }
+  small {
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
   .tick {
     flex: none;

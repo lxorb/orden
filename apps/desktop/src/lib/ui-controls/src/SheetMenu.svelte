@@ -29,14 +29,16 @@
           onclick={() => chosen(item)}
         >
           {#if item.icon?.length}
-            <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+            <svg class="mark" viewBox="0 0 24 24" aria-hidden="true" style:color={item.tint}>
               {#each item.icon as [tag, attrs], index (index)}
                 <svelte:element this={tag} {...attrs} />
               {/each}
             </svg>
           {/if}
           {#if item.dot}<span class="dot" style:background={item.dot} aria-hidden="true"></span>{/if}
-          <span class="label">{item.label}</span>
+          <span class="label"
+            >{item.label}{#if item.detail}<small class="detail">{item.detail}</small>{/if}</span
+          >
           {#if item.checked}<span class="tick" aria-hidden="true">✓</span>{/if}
           {#if item.more}
             <svg class="more" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5l4.5 4.5L6 12.5" /></svg>
@@ -100,7 +102,13 @@
   .label {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
     overflow-wrap: anywhere;
+  }
+  .detail {
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
   hr {
     width: 100%;

@@ -9,7 +9,7 @@
   import { dur, fly, localNumber } from '../../../platform/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { host } from './host'
-  import { people } from '../../../accounts/src/api'
+  import { people, type Presence, shownAvailability } from '../../../accounts/src/api'
   import type { ChatPage } from './chat.svelte'
   import { mentionText } from './compose'
   import { Glyph } from '../../../chat-kit/src/api'
@@ -41,9 +41,9 @@
     const id = accountOf(who)
     return id ? (people.of(id)?.presence ?? null) : null
   }
-  function quietOf(who: Who) {
+  function statusOf(who: Who, presence: Presence | null) {
     const id = accountOf(who)
-    return id ? (people.of(id)?.status?.quiet ?? false) : false
+    return shownAvailability(presence, id ? people.of(id)?.status : null)
   }
   const listed = $derived(listedOf(page.view.members, (who) => nameOf(who, page.members, space), presenceOf))
   const groups = $derived(grouped(listed, filter))
@@ -165,8 +165,7 @@
               <Avatar
                 face={faceOf(row.member.who, page.members, space)}
                 size={32}
-                presence={row.member.presence}
-                quiet={quietOf(row.member.who)}
+                status={statusOf(row.member.who, row.member.presence)}
               />
               <span class="words">
                 <span class="name">{row.member.name}</span>

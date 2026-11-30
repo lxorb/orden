@@ -31,10 +31,13 @@ export type { Face, Presence, Status } from './face'
 export {
   AVAILABILITIES,
   availabilityOf,
+  AVAILABILITY_DETAILS,
   AVAILABILITY_INK,
+  AVAILABILITY_MARKS,
   AVAILABILITY_WORDS,
   type Availability,
   readAvailability,
+  shownAvailability,
 } from './availability'
 export { chooseAvailability, changeProfile, keepZone, nameIn, ownFace, removeFace, wearFace } from './mine'
 export { people } from './people.svelte'

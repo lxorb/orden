@@ -75,6 +75,8 @@ function openerOf(event: MouseEvent): Element | null {
   if (typeof Element === 'undefined' || !(at instanceof Element)) return null
   return at.closest('button, [role="button"], a[href], [aria-haspopup]')
 }
+const standsApart = (one: unknown): boolean =>
+  typeof one === 'object' && one !== null && 'apart' in one && one.apart === true
 export function trim<T>(items: readonly (T | typeof DIVIDER)[]): (T | typeof DIVIDER)[] {
   const groups: T[][] = [[]]
   for (const item of items) {
@@ -84,7 +86,8 @@ export function trim<T>(items: readonly (T | typeof DIVIDER)[]): (T | typeof DIV
   const kept = groups.filter((group) => group.length)
   return kept.flatMap((group, at) => {
     const before = kept[at - 1]
-    return before && before.length > 1 && group.length > 1 ? [DIVIDER, ...group] : group
+    const parted = before && (before.length > 1 || standsApart(before[0])) && group.length > 1
+    return parted ? [DIVIDER, ...group] : group
   })
 }
 export const menu = new ContextMenu()

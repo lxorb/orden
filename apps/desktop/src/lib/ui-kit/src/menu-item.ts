@@ -4,6 +4,9 @@ export interface MenuAction {
   label: string
   icon?: IconNode
   dot?: string
+  tint?: string
+  detail?: string
+  apart?: boolean
   hint?: string | undefined
   command?: string
   checked?: boolean

@@ -1,16 +1,16 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test } from 'vitest'
 import { BASE } from '../../accounts/src/api'
-import type { Face } from '../../accounts/src/api'
+import type { Availability, Face } from '../../accounts/src/api'
 import Avatar from './Avatar.svelte'
 
 const SMALL = 'a'.repeat(64)
 const LARGE = 'b'.repeat(64)
 let shown: ReturnType<typeof mount> | undefined
-function drawn(face: Face | null, size: 16 | 24 | 80 | 'row' = 24): HTMLElement {
+function drawn(face: Face | null, size: 16 | 24 | 80 | 'row' = 24, status: Availability | null = null): HTMLElement {
   const target = document.createElement('div')
   document.body.append(target)
-  shown = mount(Avatar, { target, props: { face, size } })
+  shown = mount(Avatar, { target, props: { face, size, status } })
   flushSync()
   return target
 }
@@ -26,6 +26,17 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 describe('a person picture', () => {
+  test('wears the mark of the status it is given, in its colour, and none without one', () => {
+    for (const status of ['online', 'away', 'dnd', 'offline'] as const) {
+      const mark = drawn({ name: 'Ada' }, 24, status).querySelector<HTMLElement>('.dot')
+      expect(mark?.dataset.status).toBe(status)
+      expect(mark?.style.color).toMatch(/^var\(--/)
+      expect(mark?.querySelectorAll('path')).toHaveLength(1)
+      if (shown) void unmount(shown)
+      document.body.replaceChildren()
+    }
+    expect(drawn({ name: 'Ada' }).querySelector('.dot')).toBeNull()
+  })
   test('asks the server for the small picture by its hash, and the large one when drawn large', () => {
     expect(
       drawn({ name: 'Ada', avatar: { s: SMALL, l: LARGE } }, 'row')

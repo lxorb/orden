@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { availabilityOf, presenceOfMine, readAvailability } from './availability'
+import {
+  AVAILABILITIES,
+  AVAILABILITY_MARKS,
+  availabilityOf,
+  presenceOfMine,
+  readAvailability,
+  shownAvailability,
+} from './availability'
 
 const quiet = { emoji: '', text: '', until: null, quiet: true }
 describe('an availability', () => {
@@ -19,5 +26,21 @@ describe('an availability', () => {
     expect(presenceOfMine('dnd')).toBe('active')
     expect(presenceOfMine('away')).toBe('away')
     expect(presenceOfMine('offline')).toBe('offline')
+  })
+  test('of somebody else is shown only while they are here, and Do not disturb before Away', () => {
+    expect(shownAvailability('offline', quiet)).toBeNull()
+    expect(shownAvailability(null, null)).toBeNull()
+    expect(shownAvailability('away', quiet)).toBe('dnd')
+    expect(shownAvailability('away', null)).toBe('away')
+    expect(shownAvailability('active', null)).toBe('online')
+  })
+  test('has one filled shape each, Away a moon, Do not disturb a bar and Offline a ring cut out of it', () => {
+    for (const one of AVAILABILITIES) {
+      const [[tag, attrs]] = AVAILABILITY_MARKS[one] as [[string, Record<string, string>]]
+      expect([tag, attrs.fill, attrs.stroke]).toEqual(['path', 'currentColor', 'none'])
+    }
+    const holes = (one: (typeof AVAILABILITIES)[number]) =>
+      String(AVAILABILITY_MARKS[one][0]?.[1].d ?? '').split('M').length - 1
+    expect(AVAILABILITIES.map(holes)).toEqual([1, 1, 2, 2])
   })
 })

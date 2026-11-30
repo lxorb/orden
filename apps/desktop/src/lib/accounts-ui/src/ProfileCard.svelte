@@ -8,7 +8,7 @@
   import { openExternal } from '../../platform/src/api'
   import { Avatar } from '../../faces/src/api'
   import { card } from './card.svelte'
-  import { people } from '../../accounts/src/api'
+  import { people, shownAvailability } from '../../accounts/src/api'
   import { stands } from '../../accounts/src/api'
   import { farApart } from '../../accounts/src/api'
 
@@ -73,8 +73,7 @@
           key: shown.id,
         }}
         size={80}
-        presence={person?.presence ?? null}
-        quiet={status?.quiet ?? false}
+        status={shownAvailability(person?.presence ?? null, status)}
       />
       <div class="who">
         <strong class="name">{name}</strong>

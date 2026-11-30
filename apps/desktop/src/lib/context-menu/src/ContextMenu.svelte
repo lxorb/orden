@@ -374,7 +374,7 @@
         onpointermove={(event) => hovered(level, index, item, event)}
       >
         {#if item.icon}
-          <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="mark" viewBox="0 0 24 24" aria-hidden="true" style:color={item.tint}>
             {#each item.icon as [tag, attrs], at (at)}
               <svelte:element this={tag} {...attrs} />
             {/each}
@@ -385,7 +385,11 @@
           <span class="mark" aria-hidden="true"></span>
         {/if}
         {#if item.icon && item.dot}<span class="dot" style:background={item.dot} aria-hidden="true"></span>{/if}
-        <span class="orden-row-label">{item.label}</span>
+        {#if item.detail}
+          <span class="orden-row-label told">{item.label}<small class="detail">{item.detail}</small></span>
+        {:else}
+          <span class="orden-row-label">{item.label}</span>
+        {/if}
         {#if item.checked}<span class="tick">✓</span>{/if}
         {#if item.hint && !viewport.touch}<Caps shown={item.hint} />{/if}
         {#if item.more}
@@ -477,6 +481,17 @@
     width: 10px;
     height: 10px;
     margin: 0;
+  }
+  .told {
+    display: flex;
+    flex-direction: column;
+    padding-block: var(--space-1);
+  }
+  .detail {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
   }
   .more svg {
     width: var(--icon-sm);
