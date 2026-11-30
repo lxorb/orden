@@ -36,6 +36,7 @@ interface SpaceView {
   sharedItems: string[]
   onceShared?: boolean
   onceSharedItems?: string[]
+  linkedItems?: string[]
   bookmarks: BookmarkView[]
   icons: Record<string, string>
   tints: Record<string, string>

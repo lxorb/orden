@@ -111,9 +111,10 @@ describe('the mark that says shared', () => {
   test('and the file list says it on the note itself', () => {
     const tree = named('lib/sidebar/src/Tree.svelte')
     expect(tree.text).toMatch(/import \{[^}]*\bSharedMark\b[^}]*\} from '\.\.\/\.\.\/ui-kit\/src\/api'/)
-    expect(tree.text.match(/<SharedMark /g)).toHaveLength(2)
-    expect(tree.text).toContain('othersIn(')
-    expect(tree.text).toContain('isSharedItem(')
+    expect(tree.text.match(/<SharedMark /g)).toHaveLength(1)
+    expect(tree.text).toContain('hasOwnLink(')
+    expect(tree.text).not.toContain('othersIn(')
+    expect(tree.text).not.toContain('isSharedItem(')
   })
   test('and the switcher says it with the mark instead', () => {
     const switcher = named('lib/sidebar/src/SpaceSwitcher.svelte')

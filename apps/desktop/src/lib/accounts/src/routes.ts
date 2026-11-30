@@ -151,6 +151,7 @@ export interface RemoteSpace {
   sharedItems?: string[]
   onceShared?: boolean
   onceSharedItems?: string[]
+  linkedItems?: string[]
   notes: number
   bookmarks: Bookmark[]
   icons: Record<string, string>

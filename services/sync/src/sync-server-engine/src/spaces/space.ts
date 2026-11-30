@@ -301,6 +301,32 @@ export async function itemsSharedIn(env: Env, spaceIds: readonly string[]): Prom
   }
   return out
 }
+export async function itemsLinkedIn(env: Env, spaceIds: readonly string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>()
+  if (!spaceIds.length) return out
+  const found = await askInChunks(
+    spaceIds,
+    async (chunk) => {
+      const list = places(chunk.length)
+      const { results } = await env.DB.prepare(
+        `select space_id, item from space_links
+          where space_id in (${list}) and item <> '' and mode = 'open'
+         union select space_id, note_id as item from published_notes
+          where space_id in (${list})`,
+      )
+        .bind(...chunk, ...chunk)
+        .all<{ space_id: string; item: string }>()
+      return results
+    },
+    Math.floor(AT_A_TIME / 2),
+  )
+  for (const row of found) {
+    const held = out.get(row.space_id) ?? []
+    if (held.length < MOST_ITEMS && !held.includes(row.item)) held.push(row.item)
+    out.set(row.space_id, held)
+  }
+  return out
+}
 export async function notesAmong(env: Env, spaceIds: readonly string[]): Promise<Map<string, number>> {
   if (!spaceIds.length) return new Map<string, number>()
   const found = await askInChunks(spaceIds, async (chunk) => {

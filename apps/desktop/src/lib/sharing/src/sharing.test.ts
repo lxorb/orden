@@ -46,6 +46,7 @@ interface World {
   opened: { id: string; name: string; path: string; text: string }[]
   closed: string[]
   showing: string[]
+  listing: RemoteSpace[] | null
 }
 const world = vi.hoisted((): World => ({
   mirrors: {},
@@ -74,6 +75,7 @@ const world = vi.hoisted((): World => ({
   opened: [],
   closed: [],
   showing: [],
+  listing: null,
 }))
 vi.mock('../../accounts/src/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/client')>()
@@ -108,7 +110,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       acceptRequest: (_token: string, _id: string, email: string, item = '') => answer(`accept ${email}${about(item)}`),
       declineRequest: (_token: string, _id: string, email: string, item = '') =>
         answer(`decline ${email}${about(item)}`),
-      listSpaces: () => Promise.resolve({ spaces: account.spaces, deleted: [] }),
+      listSpaces: () => Promise.resolve({ spaces: world.listing ?? account.spaces, deleted: [] }),
       trustSpace: (_token: string, id: string) => {
         world.asked.push(`trust ${id}`)
         for (const one of account.spaces) {
@@ -214,12 +216,12 @@ import {
   canTrustAgain,
   canWriteAt,
   isShared,
+  hasOwnLink,
   isSharedItem,
   looksLikeAddress,
   managesSpace,
   members,
   originOfDocument,
-  othersIn,
   reachedByOthers,
   reachedAs,
   reachedByOthersIn,
@@ -288,6 +290,7 @@ beforeEach(() => {
   world.opened = []
   world.closed = []
   world.showing = []
+  world.listing = null
   rooms.present = {}
   rooms.seen = {}
   sharedWithYou.stop()
@@ -564,42 +567,56 @@ describe('what may be done before the account has listed its spaces', () => {
     expect(canWriteAt('Theirs/plan.md')).toBe(true)
   })
 })
-describe('whether somebody else is in a note', () => {
-  const open = (path: string, key: string) => ({ path, note: { key } })
-  const someone = (key: string) => ({ key, name: key, face: null, fill: '' })
-  test('is nobody until a room says there is', () => {
-    world.tabs = [open('Notes/plan.md', 'k1')]
-    expect(othersIn('Notes/plan.md')).toBe(false)
+describe('the people mark on a sidebar row (lxorb/orden-issues#1924)', () => {
+  const linked = (sharedItems: string[], linkedItems: string[], shared = false) =>
+    ({ ...remote('space-1', 'owner', shared, sharedItems), linkedItems }) as RemoteSpace
+  beforeEach(() => {
+    world.mirrors = { Notes: 'space-1' }
+    world.notes = {
+      'Notes/A/A.md': 'root',
+      'Notes/A/B.md': 'below',
+      'Notes/A/C.md': 'own-link',
+      'Notes/plan.md': 'invited',
+      'Notes/page.md': 'published',
+    }
   })
-  test('is somebody once a room holds another account', () => {
-    world.tabs = [open('Notes/plan.md', 'k1')]
-    rooms.present = { k1: 1 }
-    rooms.seen = { k1: { people: [someone('them')], mine: 0 } }
-    expect(othersIn('Notes/plan.md')).toBe(true)
+  test('shows on the note a link is set on, and not on the subnotes that inherit it', () => {
+    account.spaces = [linked([], ['root'])]
+    expect(hasOwnLink('Notes/A/A.md')).toBe(true)
+    expect(hasOwnLink('Notes/A/B.md')).toBe(false)
   })
-  test('is nobody while only the reader’s own other devices are in the room', () => {
-    world.tabs = [open('Notes/plan.md', 'k1')]
-    rooms.present = { k1: 3 }
-    rooms.seen = { k1: { people: [], mine: 3 } }
-    expect(othersIn('Notes/plan.md')).toBe(false)
+  test('shows on a subnote that has a link of its own', () => {
+    account.spaces = [linked([], ['root', 'own-link'])]
+    expect(hasOwnLink('Notes/A/C.md')).toBe(true)
+    expect(hasOwnLink('Notes/A/B.md')).toBe(false)
   })
-  test('and only about the note the room is for', () => {
-    world.tabs = [open('Notes/plan.md', 'k1'), open('Notes/other.md', 'k2')]
-    rooms.present = { k1: 2, k2: 1 }
-    rooms.seen = { k1: { people: [someone('them')], mine: 1 }, k2: { people: [], mine: 1 } }
-    expect(othersIn('Notes/plan.md')).toBe(true)
-    expect(othersIn('Notes/other.md')).toBe(false)
+  test('shows on a published note', () => {
+    account.spaces = [linked([], ['published'])]
+    expect(hasOwnLink('Notes/page.md')).toBe(true)
   })
-  test('is nobody for a note nothing has opened, which is most of them', () => {
-    rooms.present = { k1: 3 }
-    rooms.seen = { k1: { people: [someone('them')], mine: 0 } }
-    expect(othersIn('Notes/never-opened.md')).toBe(false)
+  test('does not show for a note shared only by invitation', () => {
+    account.spaces = [linked(['invited'], [])]
+    expect(isSharedItem('Notes/plan.md')).toBe(true)
+    expect(hasOwnLink('Notes/plan.md')).toBe(false)
   })
-  test('and a note open in two panes is still one answer', () => {
-    world.tabs = [open('Notes/plan.md', 'k1'), open('Notes/plan.md', 'k1')]
-    rooms.present = { k1: 1 }
-    rooms.seen = { k1: { people: [someone('them')], mine: 0 } }
-    expect(othersIn('Notes/plan.md')).toBe(true)
+  test('does not show for the notes of a space shared with its members', () => {
+    account.spaces = [linked([], [], true)]
+    expect(isShared('Notes')).toBe(true)
+    for (const path of Object.keys(world.notes)) expect(hasOwnLink(path)).toBe(false)
+  })
+  test('does not show for a note this machine holds no id for', () => {
+    account.spaces = [linked([], ['root'])]
+    expect(hasOwnLink('Notes/elsewhere.md')).toBe(false)
+  })
+  test('comes as a link is made and goes as it is taken back', async () => {
+    account.spaces = [linked([], [])]
+    world.listing = [linked([], ['root'])]
+    await share.showItem(local('Notes'), 'Notes/A/A.md')
+    await share.setLink('read', 'open')
+    expect(hasOwnLink('Notes/A/A.md')).toBe(true)
+    world.listing = [linked([], [])]
+    await share.revoke()
+    expect(hasOwnLink('Notes/A/A.md')).toBe(false)
   })
 })
 describe('where a document’s words came from', () => {

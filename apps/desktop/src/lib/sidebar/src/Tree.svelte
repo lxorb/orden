@@ -57,7 +57,7 @@
   } from '../../workspace/src/api'
   import NameField from './NameField.svelte'
   import { extensionOf, rowName, folderOf, samePath, dur } from '../../platform/src/api'
-  import { LOCK_MARK, canWriteAt, isSharedItem, othersIn } from '../../sharing/src/api'
+  import { LOCK_MARK, canWriteAt, hasOwnLink } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { syncMark } from '../../surfaces/src/api'
   import {
@@ -859,8 +859,7 @@
       {#if entry.evicted}
         {#await import('./CloudMark.svelte') then mark}<mark.default path={entry.path} />{/await}
       {/if}
-      {#if othersIn(opens)}<SharedMark label="Also open elsewhere" />
-      {:else if isSharedItem(opens)}<SharedMark />{/if}
+      {#if hasOwnLink(opens)}<SharedMark label="Anyone with the link" />{/if}
       {#if protection.any && workspace.activeSpace && protection.marked(workspace.activeSpace.root, entry.path)}<SharedMark
           label="Protected"
           icon={LOCK_MARK}

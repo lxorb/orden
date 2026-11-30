@@ -151,11 +151,10 @@ export function canShareItem(path: string | null | undefined): boolean {
   if (!space || !canShare(space)) return false
   return !!idOf(path)
 }
-export function othersIn(path: string): boolean {
-  for (const tab of workspaceView().tabs) {
-    if (tab.path === path && (rooms.seen[tab.note.key]?.people.length ?? 0) > 0) return true
-  }
-  return false
+export function hasOwnLink(path: string): boolean {
+  const id = idOf(path)
+  if (!id) return false
+  return account.spaces.some((one) => one.linkedItems?.includes(id))
 }
 function canWrite(root: string): boolean {
   const role = roleOf(root)

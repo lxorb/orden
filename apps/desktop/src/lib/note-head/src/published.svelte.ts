@@ -34,6 +34,7 @@ class Publishing {
     this.error = null
     try {
       this.keep(note, await run(token))
+      await account.loadSpaces().catch(() => undefined)
     } catch (error) {
       this.error = message(error, 'could not reach the server')
     } finally {

@@ -27,6 +27,7 @@ import {
   addSpace,
   atLeast,
   TOO_MANY_SPACES,
+  itemsLinkedIn,
   itemsSharedIn,
   notesAmong,
   onceSharedAmong,
@@ -78,6 +79,12 @@ spaces.get('/', async (context) => {
   const shared = await sharedAmong(context.env, own)
   const items = await itemsSharedIn(context.env, own)
   const once = await onceSharedAmong(context.env, own)
+  const linked = mine
+    ? await itemsLinkedIn(
+        context.env,
+        results.map((one) => one.id),
+      )
+    : new Map<string, string[]>()
   const together = results.filter((one) => one.user_id !== mine || shared.has(one.id)).map((one) => one.id)
   const faces = mine ? await facesIn(context.env, mine, together) : new Map<string, string[]>()
   const gone = await reachable(context.env, who, 1)
@@ -101,6 +108,7 @@ spaces.get('/', async (context) => {
         people: faces.get(one.id) ?? [],
         onceShared: once.spaces.has(one.id),
         onceSharedItems: once.items.get(one.id) ?? [],
+        linkedItems: linked.get(one.id) ?? [],
       }
       return asking ? withoutSetup(view) : view
     }),
