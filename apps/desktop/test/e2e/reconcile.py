@@ -38,14 +38,12 @@ SAYS = """
   panel: window.ordenApp?.workspace?.panel ?? null,
   signed: !!window.ordenApp?.account?.signedIn,
   running: !!window.ordenApp?.sync?.running,
-  reconciledAt: window.ordenApp?.sync?.reconciledAt ?? null,
-  pushed: window.ordenApp?.sync?.pushed ?? null,
-  pulled: window.ordenApp?.sync?.pulled ?? null,
-  clashed: window.ordenApp?.sync?.clashed ?? null,
+  lastSyncedAt: window.ordenApp?.sync?.lastSyncedAt ?? null,
   coming: window.ordenApp?.arriving?.coming?.size ?? null,
 })
 """
-def drive(browser, token: str) -> dict[str, object]:
+PASSED = "() => { const s = window.ordenApp?.sync; return !!s && !s.running && (s.lastSyncedAt ?? 0) > 0 }"
+def drive(browser, service: harness.Worker, token: str) -> dict[str, object]:
     context = browser.new_context(viewport={"width": 1280, "height": 860})
     context.add_init_script(WATCH)
     page = context.new_page()
@@ -93,28 +91,24 @@ def drive(browser, token: str) -> dict[str, object]:
         f"() => (window.ordenApp.workspace.notes?.length ?? 0) >= {NOTES}",
         "the space still holds every note",
     )
-    first_pass = when(
-        "() => { const s = window.ordenApp?.sync;"
-        " return !!s && ((s.pushed ?? 0) > 0 || (!s.running && (s.lastSyncedAt ?? 0) > 0)) }",
-        "the first pass is sending",
-        patience=420_000,
-    )
-    seen = -1
-    still = 0
-    until = time.monotonic() + WATCHED
-    while still < 20 and time.monotonic() < until:
-        now = page.evaluate("() => window.ordenApp?.sync?.pushed ?? 0")
-        if now != seen:
-            if now and (seen < 0 or now // 500 != seen // 500):
-                say(f"pushed {now} of {NOTES} at {round(page.evaluate('() => performance.now()'))}ms")
-            seen = now
-            still = 0
-        else:
-            still += 1
-        if now >= NOTES:
+    def sent() -> int:
+        return int(service.query("select count(*) as n from notes where deleted = 0")[0]["n"])
+    until = time.monotonic() + 420
+    while not (holds := sent()) and time.monotonic() < until:
+        if page.evaluate(PASSED):
             break
-        page.wait_for_timeout(500)
-    uploaded = page.evaluate("() => window.ordenApp?.sync?.pushed ?? 0")
+        page.wait_for_timeout(1000)
+    first_pass = page.evaluate("() => performance.now()")
+    say(f"the first pass is sending: {round(first_pass)}ms, the account holds {holds}  {page.evaluate(SAYS)}")
+    seen = holds
+    until = time.monotonic() + WATCHED
+    while seen < NOTES and time.monotonic() < until:
+        page.wait_for_timeout(1000)
+        now = sent()
+        if now // 500 != seen // 500:
+            say(f"the account holds {now} of {NOTES} at {round(page.evaluate('() => performance.now()'))}ms")
+        seen = now
+    uploaded = sent()
     say(f"the pass in flight has sent {uploaded} of {NOTES} in {WATCHED}s at most")
     if not uploaded:
         raise SystemExit("signing in with notes on the machine sent none of them")
@@ -130,16 +124,14 @@ def drive(browser, token: str) -> dict[str, object]:
         "longest": tasks[-1] if tasks else 0,
         "over50": len(tasks),
         "heap": round(held["heap"] / 1e6),
-        "pushed": told["pushed"],
-        "pulled": told["pulled"],
-        "clashed": told["clashed"],
+        "lastSyncedAt": told["lastSyncedAt"],
     }
 def main() -> int:
     service = harness.Worker(DRIVE)
     with DRIVE.session(args=["--enable-precise-memory-info"]) as browser:
         service.start()
         token = service.account(first.EMAIL)
-        found = drive(browser, token)
+        found = drive(browser, service, token)
     print()
     print(f"signing in with {NOTES} notes already on the machine:")
     for key, value in found.items():

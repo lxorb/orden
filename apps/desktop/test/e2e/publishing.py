@@ -67,6 +67,7 @@ TREE = """
 """
 ALLOWED = [
     "the page's own furniture: the way back, the byline, the offer to present, the footer",
+    "the app's own furniture: the note's head with its title and icon above the reading view",
     "the front matter, which became that furniture rather than a table on the page",
     "the mermaid diagram, which this drive publishes through the API rather than"
     " from the app, so nothing has drawn its picture and the fence stays code",
@@ -74,7 +75,7 @@ ALLOWED = [
 ]
 OWN_SCRIPT = "/s/"
 THEME_LINE = "orden:site-theme"
-CHROME = re.compile(r"^(?:p\.back|p\.by|footer)$")
+CHROME = re.compile(r"^(?:p\.back|p\.by|footer|div\.orden-note-head)$")
 PROPERTIES = "div.properties"
 def depth_of(line: str) -> int:
     return (len(line) - len(line.lstrip())) // 2

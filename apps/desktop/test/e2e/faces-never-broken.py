@@ -89,7 +89,7 @@ def wear_a_face(page: Page) -> dict:
     change.wait_for(timeout=30_000)
     change.click()
     with page.expect_file_chooser() as chosen:
-        page.get_by_role("menuitem", name="Choose a picture").click()
+        page.get_by_role("menuitem", name="Upload picture").click()
     chosen.value.set_files(str(picture()))
     page.get_by_role("dialog", name="Profile picture").wait_for(timeout=10_000)
     page.wait_for_selector(".window canvas", timeout=10_000)

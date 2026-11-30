@@ -136,7 +136,7 @@ def main() -> int:
         change.wait_for(timeout=30_000)
         change.click()
         with owner.expect_file_chooser() as chosen:
-            owner.get_by_role("menuitem", name="Choose a picture").click()
+            owner.get_by_role("menuitem", name="Upload picture").click()
         chosen.value.set_files(str(picture()))
         sheet = owner.get_by_role("dialog", name="Profile picture")
         sheet.wait_for(timeout=10_000)
