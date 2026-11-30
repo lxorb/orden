@@ -84,11 +84,14 @@
       release?.()
     }
   }
+  let mountNow: ((place: HTMLElement, current: EditorView, one: Tab) => () => void) | null = null
   function headOf(one: Tab) {
     return (place: HTMLElement, current: EditorView) => {
+      if (mountNow) return mountNow(place, current, one)
       let release: (() => void) | null = null
       let gone = false
       void import('./note-head').then(({ mountHead }) => {
+        mountNow = mountHead
         if (!gone) release = mountHead(place, current, one)
       })
       return () => {

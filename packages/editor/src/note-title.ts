@@ -1,5 +1,5 @@
 import { EditorSelection, EditorState, type Extension, Facet, type SelectionRange, StateField } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
+import { BlockType, Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { OrdenWidget } from './live-preview/widget'
 import { measuring } from './measure-again'
@@ -76,4 +76,23 @@ const caretUnderHead = EditorState.transactionFilter.of((transaction) => {
   const ranges = picked.ranges.map((range) => (behindHead(range) ? EditorSelection.cursor(0, 1) : range))
   return [transaction, { selection: EditorSelection.create(ranges, picked.mainIndex), sequential: true }]
 })
-export const noteTitle = (mount: TitleMount): Extension => [titleMount.of(mount), heads, measuring, caretUnderHead]
+const topShown = EditorView.scrollHandler.of((view, range) => {
+  const scroller = view.scrollDOM
+  if (scroller.scrollTop <= 0) return false
+  const whole = view.lineBlockAt(range.head)
+  const above = view.documentTop - scroller.getBoundingClientRect().top + scroller.scrollTop
+  if (above + whole.bottom > scroller.clientHeight) return false
+  const parts = typeof whole.type === 'number' ? [whole] : whole.type
+  const line =
+    parts.find((one) => one.type === BlockType.Text && one.from <= range.head && range.head <= one.to) ?? whole
+  if (above + line.top >= scroller.scrollTop) return false
+  scroller.scrollTop = 0
+  return true
+})
+export const noteTitle = (mount: TitleMount): Extension => [
+  titleMount.of(mount),
+  heads,
+  measuring,
+  caretUnderHead,
+  topShown,
+]
