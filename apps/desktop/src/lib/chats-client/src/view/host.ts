@@ -47,7 +47,7 @@ export interface ChatsView {
   membersWidth(): MembersWidth
   pressed(id: string, event: KeyboardEvent): boolean
   editorKeys(): KeyOverrides | undefined
-  keyTip(label: string, id: string): (node: HTMLElement) => (() => void) | undefined
+  keyTip(label: string | (() => string), id: string | null): (node: HTMLElement) => (() => void) | undefined
   chosenIcon(path: string): string | null
   chosenTint(path: string): string | null
   noteMark: Component<{ path: string }> | null

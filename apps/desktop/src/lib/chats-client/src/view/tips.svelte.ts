@@ -1,5 +1,5 @@
 import type { Box } from '../../../chat-kit/src/api'
-import { shortcuts } from '../../../shortcuts/src/api'
+import { host } from './host'
 
 export function boxOf(element: Element): Box {
   const box = element.getBoundingClientRect()
@@ -7,11 +7,11 @@ export function boxOf(element: Element): Box {
 }
 export function tip(node: HTMLElement, words: () => string) {
   let say = words
-  const off = shortcuts.tip(() => say())(node)
+  const off = host().keyTip(() => say(), null)(node)
   return {
     update(next: () => string) {
       say = next
     },
-    destroy: off,
+    destroy: () => off?.(),
   }
 }
