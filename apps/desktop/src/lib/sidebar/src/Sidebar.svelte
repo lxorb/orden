@@ -314,6 +314,13 @@
   })
   const held = $derived(workspace.held)
   const holdable = $derived(showing !== 'scratchpad' && workspace.holdable(showing))
+  const picking = $derived(!phoneTabs && mine.length > 1)
+  const tooled = $derived(
+    holdable ||
+      showing === 'links' ||
+      showing === 'search' ||
+      (sidebarPart(showing)?.tools ?? []).some((tool) => tool.shown?.() ?? true),
+  )
   function jump(line: number) {
     const tab = workspace.panelTab
     if (tab && tab.id !== workspace.activeTabId) workspace.activate(tab.id)
@@ -511,8 +518,13 @@
       </div>
     {/if}
 
-    <div class="switch" class:lone={mine.length < 2} bind:clientWidth={rowWidth}>
-      {#if !phoneTabs && mine.length > 1}
+    <div
+      class="switch"
+      class:lone={!picking}
+      hidden={side === 'left' && !picking && !tooled}
+      bind:clientWidth={rowWidth}
+    >
+      {#if picking}
         <div
           bind:this={tablist}
           class="orden-segmented has-names panels"
@@ -936,7 +948,10 @@
     gap: var(--space-1);
     padding: 0 var(--space-1) var(--space-2);
   }
-  .switch.lone::before {
+  .switch[hidden] {
+    display: none;
+  }
+  aside.right .switch.lone::before {
     content: '';
     height: calc(var(--row-height) + 6px);
   }

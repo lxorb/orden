@@ -49,18 +49,32 @@ describe('the panel tabs', () => {
     expect(strip('left')).toEqual([])
     expect(strip('right')).toEqual(['Outline', 'Links', 'Ask', 'Todos', 'Scratchpad'])
   })
-  test('is no picker at all for a side with one panel to choose, and the row keeps its height', () => {
+  test('is no picker and no empty row for a side with one panel to choose, on desktop and phone', () => {
     open('# Head\n')
+    for (const device of ['desktop', 'phone'] as const) {
+      const html = drawn('tree', device)
+      expect(html).not.toContain('role="tablist"')
+      expect(html).toMatch(/class="switch[^"]*"[^>]*\shidden/)
+    }
     viewport.device = 'desktop'
-    workspace.panel = 'tree'
-    const html = render(Sidebar, { props: { side: 'left' as const } }).body
-    expect(html).not.toContain('role="tablist"')
-    expect(html).toMatch(/class="switch[^"]*\blone\b/)
     workspace.movePanel('outline', 'left')
-    const two = render(Sidebar, { props: { side: 'left' as const } }).body
+    const two = drawn('tree')
+    const phone = drawn('tree', 'phone')
     workspace.right = [...panels.STARTS_RIGHT]
     expect(two).toContain('role="tablist"')
     expect(two).not.toMatch(/class="switch[^"]*\blone\b/)
+    expect(two).not.toMatch(/class="switch[^"]*"[^>]*\shidden/)
+    expect(phone).toMatch(/class="switch[^"]*"[^>]*\shidden/)
+  })
+  test('keeps the row without a picker only for the panel tools it holds', () => {
+    open('# Head\n')
+    workspace.right = panels.PANELS.filter((one) => one !== 'ask')
+    const html = drawn('ask')
+    workspace.right = [...panels.STARTS_RIGHT]
+    expect(html).not.toContain('role="tablist"')
+    expect(html).toMatch(/class="switch[^"]*\blone\b/)
+    expect(html).not.toMatch(/class="switch[^"]*"[^>]*\shidden/)
+    expect(html).toContain('data-tool="new-chat"')
   })
   test('and a panel moved over is on the other side, at the end of its strip', () => {
     open('# Head\n')

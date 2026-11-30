@@ -95,11 +95,11 @@ def walk(browser: Browser, reduced: bool) -> None:
         page.evaluate(MOVING)
         row(page, "Alpha.md").hover()
         page.mouse.down()
-        tabs = page.locator("aside:not(.right) .switch").first.bounding_box()
-        assert tabs
-        page.mouse.move(tabs["x"] + 40, tabs["y"] + tabs["height"] / 2, steps=6)
+        head = page.locator("aside:not(.right) .head").first.bounding_box()
+        assert head
+        page.mouse.move(head["x"] + 40, head["y"] + head["height"] - 2, steps=6)
         for nudge in (4, 8, 12):
-            page.mouse.move(tabs["x"] + 40 + nudge, tabs["y"] + tabs["height"] / 2)
+            page.mouse.move(head["x"] + 40 + nudge, head["y"] + head["height"] - 2)
             page.wait_for_timeout(60)
         grid = page.locator(".tiles")
         grid.wait_for(state="visible", timeout=PATIENCE * 1000)
