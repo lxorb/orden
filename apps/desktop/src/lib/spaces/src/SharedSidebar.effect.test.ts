@@ -19,6 +19,7 @@ const { account } = await import('../../accounts/src/api')
 const { joining, sharedWithYou } = await import('../../sharing/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { default: SharedSidebar } = await import('./SharedSidebar.svelte')
+const { default: SidebarToggle } = await import('../../titlebar/src/SidebarToggle.svelte')
 
 const folder = {
   id: 'trip',
@@ -62,7 +63,7 @@ afterEach(() => {
   sharedWithYou.trees = {}
 })
 async function draw() {
-  const shown = mount(SharedSidebar, { target })
+  const shown = mount(SharedSidebar, { target, props: { toggle: SidebarToggle } })
   close = () => void unmount(shown)
   await settle()
 }

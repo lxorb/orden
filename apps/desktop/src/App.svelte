@@ -103,7 +103,7 @@
   import { start } from './lib/start'
   import { chatStore, rewritingStore } from './lib/ai-chat/src/api'
   import { sync } from './lib/sync-store/src/api'
-  import { Titlebar } from './lib/titlebar/src/api'
+  import { SidebarToggle, Titlebar } from './lib/titlebar/src/api'
   import Region from './Region.svelte'
   import { choices, modes, watchTextSize } from './lib/modes/src/api'
   import { links } from './lib/link-index/src/api'
@@ -671,7 +671,7 @@
 
     {#if alone.on}
       {#await sharedSidebar() then SharedSidebar}
-        <SharedSidebar />
+        <SharedSidebar toggle={SidebarToggle} />
       {/await}
     {/if}
 

@@ -7,12 +7,16 @@
   const {
     side = 'left',
     unseen = false,
+    shows,
+    flip,
   }: {
     side?: PanelSide
     unseen?: boolean
+    shows?: boolean
+    flip?: () => void
   } = $props()
   let keyed = $state(false)
-  const open = $derived(side === 'right' ? workspace.rightShows !== null : !!workspace.openOn(side))
+  const open = $derived(shows ?? (side === 'right' ? workspace.rightShows !== null : !!workspace.openOn(side)))
   const label = $derived(
     side === 'left'
       ? open
@@ -24,6 +28,11 @@
   )
   let opened = false
   function pressed(event: MouseEvent & { currentTarget: HTMLElement }) {
+    if (flip) {
+      flip()
+      if (event.detail === 0) void handOn(event.currentTarget)
+      return
+    }
     workspace.toggleSidebar(side)
     opened = event.detail === 0 && open
     if (event.detail === 0) void handOn(event.currentTarget)
@@ -61,7 +70,8 @@
   class:right={side === 'right'}
   class:orden-said={unseen && !keyed}
   data-side-toggle={side}
-  {@attach shortcuts.tip(label, side === 'left' ? 'app.sidebar' : 'app.right-sidebar')}
+  {@attach !flip && shortcuts.tip(label, side === 'left' ? 'app.sidebar' : 'app.right-sidebar')}
+  title={flip ? label : undefined}
   aria-label={label}
   aria-pressed={open}
   onclick={pressed}

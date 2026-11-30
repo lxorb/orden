@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Component } from 'svelte'
   import { account, type SharedItem, type SharedTreeNote } from '../../accounts/src/api'
   import { fileMark, FileMark } from '../../marks/src/api'
   import { withoutExtension } from '../../platform/src/api'
@@ -6,6 +7,7 @@
   import { roving, viewport } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
 
+  const { toggle: Toggle }: { toggle: Component<{ shows: boolean; flip: () => void }> } = $props()
   const drawer = $derived(viewport.drawer || viewport.narrow)
   let open = $state(!(viewport.drawer || viewport.narrow))
   const current = $derived(workspace.active?.note.shared ?? null)
@@ -41,22 +43,6 @@
   }
 </script>
 
-{#snippet toggle(label: string)}
-  <button
-    class="orden-glyph toggle"
-    data-side-toggle="left"
-    aria-label={label}
-    title={label}
-    aria-pressed={open}
-    onclick={() => (open = !open)}
-  >
-    <svg viewBox="0 0 14 14">
-      <rect x="1" y="2.5" width="12" height="9" rx="1.5" />
-      <path d="M5.5 2.5v9" />
-    </svg>
-  </button>
-{/snippet}
-
 {#snippet back()}
   {#if account.user}
     <button class="orden-button is-quiet back" data-back-home onclick={home}>Back to my space</button>
@@ -67,12 +53,12 @@
   <div class="shared-sidebar" class:open class:drawer data-shared-sidebar>
     {#if open && drawer}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="scrim" onclick={() => (open = false)}></div>
+      <div class="orden-scrim" onclick={() => (open = false)}></div>
     {/if}
-    <aside aria-label={root.name} inert={!open}>
+    <aside aria-label={root.name} inert={!open} data-covers>
       <div class="head">
         {#if open}
-          {@render toggle('Hide left sidebar')}
+          <Toggle shows={open} flip={() => (open = !open)} />
           {@render back()}
         {/if}
       </div>
@@ -103,14 +89,14 @@
       </nav>
     </aside>
     {#if !open}
-      <div class="corner">
-        {@render toggle('Show left sidebar')}
+      <div class="corner" data-covers>
+        <Toggle shows={open} flip={() => (open = !open)} />
         {@render back()}
       </div>
     {/if}
   </div>
 {:else if root && account.user}
-  <div class="corner alone">{@render back()}</div>
+  <div class="corner alone" data-covers>{@render back()}</div>
 {/if}
 
 <style>
@@ -121,6 +107,7 @@
     min-height: 0;
     width: var(--sidebar-width);
     transition: width var(--dur-base) var(--ease-out);
+    --scrim-z: var(--z-drawer);
   }
   .shared-sidebar:not(.open) {
     width: 0;
@@ -159,12 +146,6 @@
       linear-gradient(var(--side-ground), var(--side-ground)),
       linear-gradient(var(--chrome-ground), var(--chrome-ground)), var(--bg);
   }
-  .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-drawer) - 1);
-    background: color-mix(in srgb, var(--bg) 62%, transparent);
-  }
   .head {
     flex: none;
     display: flex;
@@ -184,12 +165,6 @@
   }
   .below {
     padding-inline-start: calc(var(--row-pad) + var(--depth, 1) * var(--row-indent));
-  }
-  .toggle {
-    align-self: center;
-  }
-  .toggle svg {
-    stroke-width: 1.2;
   }
   .corner {
     position: absolute;
