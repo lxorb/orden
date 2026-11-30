@@ -1,4 +1,5 @@
 import { portOf } from '@orden/contracts'
+import { readWebFile } from '@orden/scan/shortcut'
 import { account, api } from '../../accounts/src/api'
 import { canWriteAt, canWriteIn } from '../../sharing/src/api'
 import { sync } from '../../sync-store/src/api'
@@ -54,4 +55,9 @@ export const pageLock = {
   unlock,
   editable: (note: { path: string | null; shared: string | null; reads?: boolean } | null | undefined): boolean =>
     canWriteIn(note) && state(note?.path) === null,
+  strayed(tab: { kind: string; path: string | null; address?: string | undefined; doc: string }): boolean {
+    if (tab.kind !== 'web' || !tab.path || !tab.address || state(tab.path) === null) return false
+    const saved = readWebFile(tab.path, tab.doc)?.url
+    return !!saved && saved !== tab.address
+  },
 }

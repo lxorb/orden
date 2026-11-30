@@ -1,7 +1,6 @@
-import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
-import FileDown from 'lucide/dist/esm/icons/file-down.mjs'
 import History from 'lucide/dist/esm/icons/rotate-ccw-clock.mjs'
 import Link from 'lucide/dist/esm/icons/link.mjs'
+import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
 import Maximize from 'lucide/dist/esm/icons/maximize.mjs'
 import Plus from 'lucide/dist/esm/icons/plus.mjs'
 import Printer from 'lucide/dist/esm/icons/printer.mjs'
@@ -16,7 +15,7 @@ import ZoomOut from 'lucide/dist/esm/icons/zoom-out.mjs'
 import { copyText } from '../../ui-controls/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
-import { openExternal } from '../../platform/src/api'
+import { LOCK_MARK } from '../../sharing/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
 import type { Page } from './pages.svelte'
 
@@ -47,7 +46,7 @@ export interface WebActions {
   fullScreen: () => void
   print: () => void
   find?: (() => void) | undefined
-  save: () => void
+  lock?: { locked: boolean; run: () => void } | undefined
   settings: () => void
 }
 export function webRows(page: Page, zoom: number, actions: WebActions): MenuEntry[] {
@@ -103,7 +102,6 @@ export function webRows(page: Page, zoom: number, actions: WebActions): MenuEntr
       ? [{ label: 'Find', icon: TextSearch, hint: shortcuts.hint('edit.find'), disabled: !has, run: actions.find }]
       : []),
     DIVIDER,
-    { label: 'Save as a note', icon: FileDown, disabled: !has, run: actions.save },
     {
       label: 'Copy link',
       icon: Link,
@@ -112,7 +110,13 @@ export function webRows(page: Page, zoom: number, actions: WebActions): MenuEntr
         if (url !== null) void copyText(url)
       },
     },
-    { label: 'Open in the browser', icon: ExternalLink, disabled: !has, run: () => void openExternal(url ?? '') },
+    ...(actions.lock
+      ? [
+          actions.lock.locked
+            ? { label: 'Unlock page', icon: LOCK_MARK, run: actions.lock.run }
+            : { label: 'Lock page', icon: LockOpen, run: actions.lock.run },
+        ]
+      : []),
     DIVIDER,
     { label: 'Settings', icon: Settings, run: actions.settings },
   ]

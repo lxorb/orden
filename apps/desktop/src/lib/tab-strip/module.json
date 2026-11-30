@@ -27,6 +27,7 @@
     "spaces",
     "marks",
     "gates",
-    "faces"
+    "faces",
+    "page-lock"
   ]
 }

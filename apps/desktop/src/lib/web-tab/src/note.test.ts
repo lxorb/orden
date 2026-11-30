@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { frontMatterValue } from '@orden/markdown/front-matter'
-import { clipNote, clipSource, keptBody, webTitleOf, webUrlOf } from './note'
+import { clipNote, keptBody, webTitleOf, webUrlOf } from './note'
 
 const WHEN = new Date('2026-09-12T08:30:00.000Z')
 const WAS = `---
@@ -74,24 +74,6 @@ describe('the note a clip is', () => {
   test('a title that is a paragraph is cut to a line', async () => {
     const note = await clipNote({ url: 'https://example.com/a', title: 'One\nTwo', html: '<p>x</p>' }, WHEN)
     expect(frontMatterValue(note, 'title')).toBe('One Two')
-  })
-})
-describe('a tab with no address is not a clip', () => {
-  test('refuses a blank address rather than writing an empty source', () => {
-    expect(clipSource('', null)).toBeNull()
-    expect(clipSource(null, null)).toBeNull()
-    expect(clipSource(undefined, '')).toBeNull()
-    expect(clipSource('   ', null)).toBeNull()
-  })
-  test('and anything that is not the web', () => {
-    expect(clipSource('javascript:alert(1)', null)).toBeNull()
-    expect(clipSource('file:///C:/notes/Idea.md', null)).toBeNull()
-    expect(clipSource('http://tauri.localhost/index.html', null)).toBeNull()
-  })
-  test('while a page that has an address clips from it, read first', () => {
-    expect(clipSource('https://a.example/read', 'https://a.example/tab')).toBe('https://a.example/read')
-    expect(clipSource('', 'https://a.example/tab')).toBe('https://a.example/tab')
-    expect(clipSource(null, 'https://a.example/tab')).toBe('https://a.example/tab')
   })
 })
 describe('the heading a clip wears', () => {

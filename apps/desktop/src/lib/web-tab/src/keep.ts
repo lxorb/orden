@@ -3,6 +3,7 @@ import { links } from '../../link-index/src/api'
 import { protection } from '../../protect/src/api'
 import { owes, writing } from '../../parting/src/api'
 import { canWriteAt } from '../../sharing/src/api'
+import { pageLock } from '../../page-lock/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
 import { aimWebloc, readWebFile, rewriteShortcut, writeShortcut } from '@orden/scan/shortcut'
 
@@ -19,7 +20,7 @@ owes(() => {
 })
 export function keepPage(kept: Kept) {
   if (!isWebAddress(kept.url)) return
-  if (!canWriteAt(kept.path)) return
+  if (!canWriteAt(kept.path) || pageLock.state(kept.path) !== null) return
   const said = readWebFile(kept.path, kept.text())
   if (!said) return
   const home = said.home ?? said.url
@@ -53,7 +54,7 @@ export function keepNow(path: string) {
   held.write()
 }
 async function writeFile(kept: Kept, home: string | null, icon: string | null): Promise<void> {
-  if (!canWriteAt(kept.path)) return
+  if (!canWriteAt(kept.path) || pageLock.state(kept.path) !== null) return
   const text = kept.text()
   const content = /\.webloc$/i.test(kept.path.trim()) ? aimWebloc(text, kept.url) : shortcutFor(kept, text, home, icon)
   if (content === text) return

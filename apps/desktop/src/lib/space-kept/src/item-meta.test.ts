@@ -179,6 +179,23 @@ describe('with an account that keeps metadata', () => {
     expect(account.sent).toEqual([['New.md', { icon: 'leaf' }]])
     expect(meta.of('/space/New.md')).toEqual({ icon: 'leaf' })
   })
+  test('a web page locked on one device is locked on the other, and unlocked there too (#1947)', async () => {
+    const account = new Account()
+    meta.describeBy(account)
+    await meta.fromEngine(ROOT)
+    localStorage.clear()
+    const other = new ItemMetaStore(rootOf)
+    other.describeBy(account)
+    await other.fromEngine(ROOT)
+    meta.set('/space/Docs.url', { locked: 'true' })
+    await vi.waitFor(() => expect(account.held['Docs.url']).toEqual({ locked: 'true' }))
+    await other.fromEngine(ROOT)
+    expect(other.valueOf('/space/Docs.url', 'locked')).toBe('true')
+    meta.set('/space/Docs.url', { locked: null })
+    await vi.waitFor(() => expect(account.held['Docs.url']).toBeUndefined())
+    await other.fromEngine(ROOT)
+    expect(other.valueOf('/space/Docs.url', 'locked')).toBeNull()
+  })
   test('an account that keeps none leaves this device its own', async () => {
     const account = new Account()
     account.keeps = false

@@ -365,7 +365,6 @@ macro_rules! desktop_commands {
             orden_web::web_tabs::web_scroll,
             orden_web::web_tabs::web_zoom,
             orden_web::web_tabs::web_print,
-            orden_web::web_lock::web_lock,
             orden_web::web_tabs::web_devtools,
             orden_web::page_carry::page_carry,
             orden_web::page_carry::page_carry_end,

@@ -81,8 +81,10 @@
   import type { Tab } from '../../documents/src/api'
   import { type Landing, inside, views } from '../../panes/src/api'
   import { isDraft } from '../../documents/src/api'
+  import { pageLock } from '../../page-lock/src/api'
 
   const { paneId, caption = false }: { paneId: string; caption?: boolean } = $props()
+  const dotted = (tab: Tab) => isDraft(tab.note) || pageLock.strayed(tab)
   const pane = $derived(workspace.panes.at(paneId))
   const tabs = $derived(workspace.tabsIn(paneId))
   const focused = $derived(workspace.panes.focusedId === paneId)
@@ -177,7 +179,7 @@
             reading: tab.reading,
             sound: tab.kind === 'web' && webPages().of(tab.id).playing,
             shared: !!tab.note.shared,
-            draft: isDraft(tab.note),
+            draft: dotted(tab),
             faces: Math.min(seen?.people.length ?? 0, 3),
             dots: Math.min(seen?.mine ?? rooms.present[tab.note.key] ?? 0, 3),
           }),
@@ -828,7 +830,10 @@
             <span class="face" class:hidden={!parts.mark} class:unloaded={tab.unloaded}
               ><TabMark {tab} />{#if icon && lettered.has(tab.id)}<span class="letter" aria-hidden="true"
                   >{initialOf(tab.shown)}</span
-                >{/if}{#if isDraft(tab.note) && (icon || !parts.title)}<UnsavedDot corner pressable />{/if}</span
+                >{/if}{#if dotted(tab) && (icon || !parts.title)}<UnsavedDot
+                  corner
+                  pressable={isDraft(tab.note)}
+                />{/if}</span
             >
             {#if tab.reading}
               <svg
@@ -851,8 +856,8 @@
               class:naming={tab.naming}
               use:autoDir={tab.shown}>{tab.shown}</span
             >
-            {#if isDraft(tab.note) && !icon && parts.title}
-              <UnsavedDot pressable />
+            {#if dotted(tab) && !icon && parts.title}
+              <UnsavedDot pressable={isDraft(tab.note)} />
             {/if}
             <Door open={tab.inPrivate} load={() => privateMark()}>
               {#snippet children(Private)}<Private />{/snippet}

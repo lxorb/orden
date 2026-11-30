@@ -21,7 +21,6 @@
   import { failedLook } from './failed'
   import { Mascot } from '../../mascot/src/api'
   import type { ZoomStep } from './bar-keys'
-  import { clipPage } from './clip'
   import { droppedOnPage, leftPage, overPage } from './carry-in'
   import { filling } from './filling.svelte'
   import {
@@ -73,14 +72,6 @@
   const OVERVIEW = '[data-opens="overview"], .orden-glyph.overview'
   const page = $derived(pages.of(tab.id))
   const locked = $derived(pageLock.state(tab.path))
-  let lockWorn = false
-  $effect(() => {
-    const on = locked !== null
-    const ready = page.live && !page.loading && page.url !== null
-    if (!ready || (!on && !lockWorn)) return
-    lockWorn = on
-    void invoke('web_lock', { tab: tab.id, on }).catch(() => undefined)
-  })
   const pictured = $derived(page.shot !== null)
   let hole = $state<HTMLElement>()
   let marked = $state(true)
@@ -392,7 +383,7 @@
     const url = page.url
     const icon = page.kept
     const path = tab.path
-    if (url === null || path === null) return
+    if (url === null || path === null || locked !== null) return
     untrack(() =>
       keepPage({
         path,
@@ -403,9 +394,6 @@
       }),
     )
   })
-  function clip() {
-    void clipPage(tab.id, space, { url: page.url, title: page.title })
-  }
   $effect(() => {
     if (address) marked = true
   })
@@ -533,7 +521,12 @@
     },
     print: () => void pages.print(tab.id),
     find: isDesktop ? () => (page.find.open = true) : undefined,
-    save: clip,
+    get lock() {
+      const path = tab.path
+      if (path === null || locked === 'archived' || (locked === null && !pageLock.lockable(path))) return undefined
+      const on = locked === 'locked'
+      return { locked: on, run: () => (on ? void pageLock.unlock(path) : pageLock.lock(path)) }
+    },
     settings: () => settingsWindow().show(),
   }
 </script>
@@ -553,7 +546,6 @@
       {book}
       onstep={(step: Step, press?: MouseEvent) => {
         const ask = press ? tabAsk(press) : 'plain'
-        if (locked !== null && (step === 'back' || step === 'forward')) return
         if (step === 'back') workspace.goBack(tab.id, ask)
         else if (step === 'forward') workspace.goForward(tab.id, ask)
         else if (step === 'reload' && ask !== 'plain' && page.url !== null) workspace.openPage(page.url, ask, tab.id)
@@ -572,7 +564,7 @@
 
         if (!page.inPrivate) visited.typed(book, url)
         const upgrade = upgradeOf(typed || said, url)
-        if (aside || locked !== null) {
+        if (aside) {
           const opened = workspace.openPage(url, 'front', tab.id)
           if (opened) pages.of(opened).upgrade = upgrade
           return

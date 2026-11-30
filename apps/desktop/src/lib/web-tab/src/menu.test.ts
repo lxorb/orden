@@ -17,7 +17,6 @@ const actions = {
   fullScreen: () => undefined,
   print: () => undefined,
   find: () => undefined,
-  save: () => undefined,
   settings: () => undefined,
 }
 function labels(url: string | null, zoom = 1): string[] {
@@ -36,9 +35,7 @@ test('is Chromes own menu, in Chromes own order', () => {
     'Full screen',
     'Print…',
     'Find',
-    'Save as a note',
     'Copy link',
-    'Open in the browser',
     'Settings',
   ])
 })
@@ -51,7 +48,6 @@ test('a tab with nowhere to go has no rows about a page', () => {
   const off = rows.filter((one) => one.disabled).map((one) => one.label)
   expect(off).toContain('Print…')
   expect(off).toContain('Find')
-  expect(off).toContain('Save as a note')
   expect(off).toContain('Copy link')
   expect(rows.find((one) => one.label === 'New tab')?.disabled).toBe(undefined)
 })
@@ -96,16 +92,28 @@ test('on the History page nothing about a site is offered', () => {
   const rows = webRows(page('orden://history'), 1, actions).flatMap((one) => (one === null ? [] : [one]))
   const named = (label: string) => rows.find((one) => one.label === label)
   expect(named('Print…')?.disabled).toBe(true)
-  expect(named('Save as a note')?.disabled).toBe(true)
   expect(named('History')?.disabled).toBeFalsy()
 })
-test('saving the page as a note is a row of the menu, and runs the clipper', () => {
-  let saved = 0
-  const rows = webRows(page('https://a.example/'), 1, { ...actions, save: () => (saved += 1) })
-  const row = rows.find((one) => one !== null && one.label === 'Save as a note')
-  expect(row && !row.disabled).toBe(true)
-  row?.run()
-  expect(saved).toBe(1)
+test('offers neither Save as a note nor Open in the browser (#1947)', () => {
+  expect(labels('https://a.example/')).not.toContain('Save as a note')
+  expect(labels('https://a.example/')).not.toContain('Open in the browser')
+})
+test('a page saved in a space is locked and unlocked from the menu, a page not saved has no such row (#1947)', () => {
+  let ran = 0
+  const run = () => (ran += 1)
+  const rowsOf = (lock: { locked: boolean; run: () => void } | undefined) =>
+    webRows(page('https://a.example/'), 1, { ...actions, lock }).flatMap((one) => (one === null ? [] : [one]))
+  const open = rowsOf({ locked: false, run })
+  expect(open.map((one) => one.label)).toContain('Lock page')
+  expect(open.map((one) => one.label)).not.toContain('Unlock page')
+  open.find((one) => one.label === 'Lock page')?.run()
+  const shut = rowsOf({ locked: true, run })
+  expect(shut.map((one) => one.label)).toContain('Unlock page')
+  shut.find((one) => one.label === 'Unlock page')?.run()
+  expect(ran).toBe(2)
+  const loose = rowsOf(undefined).map((one) => one.label)
+  expect(loose).not.toContain('Lock page')
+  expect(loose).not.toContain('Unlock page')
 })
 test('a web tab’s menu offers no Share, since a web note is never shared', () => {
   const rows = webRows(page('https://a.example/'), 1, actions)

@@ -117,3 +117,33 @@ describe('a page archived', () => {
     expect(pageLock.editable(note(null))).toBe(true)
   })
 })
+describe('a web page locked (#1947)', () => {
+  const SAVED = 'https://svelte.dev/docs'
+  const FILE = `[InternetShortcut]\r\nURL=${SAVED}\r\n`
+  const tab = (address: string | undefined, path = '/s/Docs.url', kind = 'web') => ({ kind, path, address, doc: FILE })
+  test('is marked unsaved while the open address is not the saved one, and no longer once back on it', () => {
+    pageLock.lock('/s/Docs.url')
+    expect(pageLock.strayed(tab(SAVED))).toBe(false)
+    expect(pageLock.strayed(tab('https://svelte.dev/docs/kit'))).toBe(true)
+    expect(pageLock.strayed(tab(SAVED))).toBe(false)
+  })
+  test('unlocked, is never marked, since its saved address follows the reading', () => {
+    expect(pageLock.strayed(tab('https://svelte.dev/docs/kit'))).toBe(false)
+  })
+  test('unlocked and locked again is marked again where it strays', async () => {
+    pageLock.lock('/s/Docs.url')
+    await pageLock.unlock('/s/Docs.url')
+    expect(pageLock.state('/s/Docs.url')).toBeNull()
+    expect(pageLock.strayed(tab('https://elsewhere.example/'))).toBe(false)
+    pageLock.lock('/s/Docs.url')
+    expect(pageLock.strayed(tab('https://elsewhere.example/'))).toBe(true)
+    expect(sent.map((one) => one.kind)).toEqual(['locked', 'unlocked', 'locked'])
+  })
+  test('a tab not yet anywhere, a note, or a page not saved is never marked', () => {
+    pageLock.lock('/s/Docs.url')
+    pageLock.lock('/s/Plan.md')
+    expect(pageLock.strayed(tab(undefined))).toBe(false)
+    expect(pageLock.strayed(tab('https://elsewhere.example/', '/s/Plan.md', 'note'))).toBe(false)
+    expect(pageLock.strayed({ kind: 'web', path: null, address: 'https://elsewhere.example/', doc: '' })).toBe(false)
+  })
+})

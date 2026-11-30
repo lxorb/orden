@@ -24,6 +24,10 @@ const readOnly = new Set<string>()
 vi.mock('../../sharing/src/api', () => ({
   canWriteAt: (path: string) => !readOnly.has(path),
 }))
+const lockedPaths = new Set<string>()
+vi.mock('../../page-lock/src/api', () => ({
+  pageLock: { state: (path: string) => (lockedPaths.has(path) ? 'locked' : null) },
+}))
 const { keepPage, keepNow } = await import('./keep')
 const { SAVE_AT_MOST, SAVE_DELAY } = await import('../../platform/src/backoff')
 const { settleUp, written: landed } = await import('../../parting/src/api')
@@ -42,6 +46,7 @@ beforeEach(() => {
   written.length = 0
   told.length = 0
   readOnly.clear()
+  lockedPaths.clear()
   vi.useFakeTimers()
 })
 test('writes the page the reading got to, and keeps where the note points', async () => {
@@ -227,4 +232,35 @@ test('a note in a space shared to be read is never written, nor its copy changed
   expect(written).toEqual([])
   expect(told).toEqual([])
   expect(text).toBe(FILE)
+})
+test('a locked page is read anywhere and its file still names the page it was locked on (#1947)', async () => {
+  lockedPaths.add(PATH)
+  let text = FILE
+  const read = (url: string) =>
+    keepPage({ path: PATH, text: () => text, url, icon: null, wrote: (next) => (text = next) })
+  read('https://svelte.dev/docs/kit')
+  read('https://elsewhere.example/')
+  await vi.advanceTimersByTimeAsync(SAVE_AT_MOST * 2)
+  keepNow(PATH)
+  settleUp()
+  await landed()
+  expect(written).toEqual([])
+  expect(text).toBe(FILE)
+})
+test('a write that was waiting when the page was locked is never made (#1947)', async () => {
+  kept('https://svelte.dev/docs/kit')
+  lockedPaths.add(PATH)
+  await vi.advanceTimersByTimeAsync(SAVE_AT_MOST * 2)
+  keepNow(PATH)
+  expect(written).toEqual([])
+})
+test('unlocked again, the file follows the reading as before (#1947)', async () => {
+  lockedPaths.add(PATH)
+  kept('https://svelte.dev/docs/kit')
+  await vi.advanceTimersByTimeAsync(2500)
+  expect(written).toHaveLength(0)
+  lockedPaths.delete(PATH)
+  kept('https://svelte.dev/docs/kit')
+  await vi.advanceTimersByTimeAsync(2500)
+  expect(said()).toContain('URL=https://svelte.dev/docs/kit')
 })

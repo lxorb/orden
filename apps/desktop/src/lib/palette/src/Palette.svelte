@@ -33,6 +33,7 @@
   import { frecency, MOST_PLACES, ranked } from '../../matching/src/api'
   import type { OpenTab, Row } from './rows'
   import { isDraft, scanHeadings } from '../../documents/src/api'
+  import { pageLock } from '../../page-lock/src/api'
   import { lookOf } from './trying'
   import { hiddenKinds } from '../../gates/src/api'
   import { relativeTo, samePath } from '../../platform/src/api'
@@ -270,7 +271,7 @@
   const tabOf = (row: Extract<Row, { kind: 'tab' }>) => workspace.shownTabs.find((one) => one.id === row.tab.id)
   const unsavedTab = (row: Extract<Row, { kind: 'tab' }>) => {
     const tab = tabOf(row)
-    return tab !== undefined && isDraft(tab.note)
+    return tab !== undefined && (isDraft(tab.note) || pageLock.strayed(tab))
   }
   const follows = (_value: unknown) => undefined
   $effect(() => {
