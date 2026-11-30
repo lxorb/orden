@@ -5,6 +5,14 @@ export const dayOf = (at: number): string => todayOf(new Date(at))
 export function timeOf(at: number): string {
   return localDate(at, { hour: 'numeric', minute: '2-digit' })
 }
+export function clockOf(at: number, locale = region()): string {
+  return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' })
+    .formatToParts(at)
+    .filter((part) => part.type !== 'dayPeriod')
+    .map((part) => part.value)
+    .join('')
+    .trim()
+}
 export function dayLine(at: number, now = Date.now()): string {
   const day = dayOf(at)
   if (day === dayOf(now)) return 'Today'

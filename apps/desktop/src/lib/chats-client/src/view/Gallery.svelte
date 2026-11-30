@@ -69,19 +69,13 @@
   .picture {
     padding: 0;
     border: none;
-    cursor: zoom-in;
+    cursor: pointer;
   }
   img {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform var(--dur-slow) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .picture:hover img {
-      transform: scale(1.02);
-    }
   }
   .grid {
     display: grid;

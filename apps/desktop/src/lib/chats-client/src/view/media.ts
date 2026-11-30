@@ -2,8 +2,8 @@ import type { FileRef } from '@orden/chats'
 import { WAVE_BARS } from '@orden/chats/limits'
 
 const GALLERY_MOST = 6
-export const PICTURE_TALLEST = 360
-export const PICTURE_WIDEST = 320
+export const PICTURE_TALLEST = 400
+export const PICTURE_WIDEST = 480
 export function isPicture(file: FileRef): boolean {
   return file.type.startsWith('image/')
 }
@@ -25,7 +25,7 @@ export function fitted(file: FileRef, column: number): { width: number; height: 
   const height = file.height ?? 0
   const widest = Math.min(column, PICTURE_WIDEST)
   if (width <= 0 || height <= 0) {
-    const side = Math.min(widest, 240)
+    const side = Math.min(widest, 320)
     return { width: side, height: side }
   }
   const scale = Math.min(1, widest / width, PICTURE_TALLEST / height)

@@ -4,7 +4,7 @@
   import type { Shown } from '../shapes'
   import { cubicOut } from 'svelte/easing'
   import { downloadStarted } from '../../../downloads/src/api'
-  import { dur, fly, localNumber } from '../../../platform/src/api'
+  import { dur, fade, fly, localNumber, scale, slide } from '../../../platform/src/api'
   import { host } from './host'
   import { Avatar } from '../../../faces/src/api'
   import { bodyHtml, firstLine, onlyEmoji } from './body'
@@ -23,7 +23,7 @@
   import { fileUrl } from './urls.svelte'
   import { tip } from './tips.svelte'
   import Voice from './Voice.svelte'
-  import { fullTime, timeOf } from './when'
+  import { clockOf, fullTime, timeOf } from './when'
 
   const {
     message,
@@ -154,7 +154,7 @@
         {...message.via ? { mark: agent } : {}}
       />
     {:else}
-      <time class="hover-time" use:tip={() => fullTime(message.at)}>{timeOf(message.at)}</time>
+      <time class="hover-time" use:tip={() => fullTime(message.at)}>{clockOf(message.at)}</time>
     {/if}
   </div>
 
@@ -170,10 +170,16 @@
           <span class="via" use:tip={() => message.via?.agent ?? ''}>✦</span>
         {/if}
         <time use:tip={() => fullTime(message.at)}>{timeOf(message.at)}</time>
-        {#if message.pinned}<span class="pinned" aria-label="Pinned"><Glyph name="pin" /></span>{/if}
+        {#if message.pinned}<span
+            class="pinned"
+            aria-label="Pinned"
+            transition:scale={{ start: 0.4, duration: dur(160) }}><Glyph name="pin" /></span
+          >{/if}
       </div>
     {:else if message.pinned}
-      <span class="pinned corner" aria-label="Pinned"><Glyph name="pin" /></span>
+      <span class="pinned corner" aria-label="Pinned" transition:scale={{ start: 0.4, duration: dur(160) }}
+        ><Glyph name="pin" /></span
+      >
     {/if}
 
     {#if message.quote !== undefined}
@@ -189,7 +195,7 @@
     {/if}
 
     {#if message.deleted}
-      <p class="deleted">Deleted</p>
+      <p class="deleted" in:fade={{ duration: dur(200) }}>Deleted</p>
     {:else}
       {#if editing}
         <EditInPlace
@@ -247,6 +253,7 @@
         <a
           class="preview"
           href={message.preview.url}
+          in:slide={{ duration: dur(200), easing: cubicOut }}
           onclick={(event) => {
             event.preventDefault()
             if (message.preview) host().followHref(message.preview.url, event)
@@ -277,7 +284,12 @@
     {/if}
 
     {#if message.replies > 0 && !inReplies}
-      <button type="button" class="replies" onclick={() => onreply(message)}>
+      <button
+        type="button"
+        class="replies"
+        onclick={() => onreply(message)}
+        transition:slide={{ duration: dur(180), easing: cubicOut }}
+      >
         <Glyph name="replies" />
         <span class="count">{localNumber(message.replies)} {message.replies === 1 ? 'reply' : 'replies'}</span>
         {#if message.lastReplyAt}<span class="last">{timeOf(message.lastReplyAt)}</span>{/if}
@@ -288,7 +300,7 @@
       <span class="sending" aria-label="Sending"><Glyph name="clock" /></span>
     {/if}
     {#if message.refused}
-      <span class="refused">
+      <span class="refused" transition:fade={{ duration: dur(160) }}>
         <button type="button" class="orden-chip" onclick={() => page.retry(message.id)}>Try again</button>
         <button type="button" class="orden-chip is-quiet" onclick={() => page.discard(message.id)}>Delete</button>
       </span>
@@ -306,7 +318,7 @@
     padding: 2px var(--message-end) 2px var(--space-2);
     color: var(--text);
     font-family: var(--font-ui);
-    font-size: var(--text-row);
+    font-size: calc(var(--text-row) + 1px);
     line-height: 1.45;
     transition: background var(--dur-fast) var(--ease-out);
   }
@@ -364,6 +376,7 @@
     font-size: var(--text-xs);
     line-height: 20px;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     transition: opacity var(--dur-fast) var(--ease-out);
   }
   .message:hover .hover-time,
@@ -463,7 +476,7 @@
     margin-top: var(--space-1);
     border-radius: var(--radius-md);
     object-fit: contain;
-    cursor: zoom-in;
+    cursor: pointer;
   }
   .body :global(:is(p, ul, ol, pre, blockquote, table, h1, h2, h3, h4, h5, h6)) {
     margin: 0;

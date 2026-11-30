@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
-  import { backOut } from 'svelte/easing'
-  import { dur, fly, scale, localNumber } from '../../../platform/src/api'
+  import { flip } from 'svelte/animate'
+  import { backOut, cubicOut } from 'svelte/easing'
+  import { dur, fly, scale, slide, localNumber } from '../../../platform/src/api'
   import type { ChatPage } from './chat.svelte'
   import { Glyph } from '../../../chat-kit/src/api'
   import { nameOf } from './people'
@@ -22,10 +23,20 @@
   } = $props()
   const list = $derived(Object.entries(message.reactions).filter(([, who]) => who.length))
   const named = (who: readonly Message['author'][]) => who.map((one) => nameOf(one, page.members, space)).join(', ')
+  function grow(node: Element) {
+    const duration = dur(180)
+    const shown = slide(node, { duration, easing: cubicOut })
+    if (duration === 0 || !shown.css) return shown
+    const drawn = shown.css
+    return {
+      ...shown,
+      css: (t: number, u: number) => `${drawn(t, u)};transform:scale(${0.6 + 0.4 * t});transform-origin:0 50%`,
+    }
+  }
 </script>
 
 {#if list.length}
-  <div class="reactions">
+  <div class="reactions" transition:grow>
     {#each list as [emoji, who] (emoji)}
       <button
         type="button"
@@ -36,12 +47,20 @@
         aria-label={`${emoji} ${named(who)}`}
         use:tip={() => named(who)}
         onclick={() => page.react(message, emoji)}
-        in:scale={{ start: 0.8, duration: dur(160), easing: backOut }}
+        in:scale={{ start: 0.5, duration: dur(220), easing: backOut }}
+        out:scale={{ start: 0.5, duration: dur(140), easing: cubicOut }}
+        animate:flip={{ duration: dur(180), easing: cubicOut }}
       >
         <span class="emoji">{emoji}</span>
-        {#key who.length}
-          <span class="count" in:fly={{ y: -5, duration: dur(150) }}>{localNumber(who.length)}</span>
-        {/key}
+        <span class="counter">
+          {#key who.length}
+            <span
+              class="count"
+              in:fly={{ y: 10, duration: dur(180), easing: cubicOut }}
+              out:fly={{ y: -10, duration: dur(180), easing: cubicOut }}>{localNumber(who.length)}</span
+            >
+          {/key}
+        </span>
       </button>
     {/each}
     {#if canReact}
@@ -66,63 +85,67 @@
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    border: none;
     border-radius: 99px;
-    background: var(--surface-2);
+    background: var(--surface-3);
     color: var(--muted-strong);
     font: inherit;
     font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
     font-variant-numeric: tabular-nums;
     cursor: default;
     transition:
       background var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-spring);
+  }
+  .chip.mine {
+    background: color-mix(in srgb, var(--accent) 32%, var(--surface-2));
+    color: var(--text-strong);
   }
   @media (hover: hover) {
     .chip:hover:not(:disabled) {
-      border-color: var(--line-strong);
-      background: var(--surface-hover);
+      background: var(--press);
+      color: var(--text);
+    }
+    .chip.mine:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--accent) 44%, var(--surface-2));
+      color: var(--text-strong);
     }
   }
   .chip:active:not(:disabled) {
-    transform: scale(0.94);
-  }
-  .chip.mine {
-    border-color: var(--accent-line);
-    background: var(--accent-soft);
-    color: var(--accent);
+    transform: scale(0.92);
   }
   .emoji {
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1;
   }
+  .counter {
+    display: inline-grid;
+    overflow: hidden;
+  }
   .count {
-    display: inline-block;
+    grid-area: 1 / 1;
     min-width: 1ch;
     text-align: center;
   }
   .more {
     --glyph-size: 15px;
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      background var(--dur-fast) var(--ease-out);
   }
   :global([data-touch]) .chip {
     justify-content: center;
     height: var(--touch-target);
     min-width: var(--touch-target);
-    border-width: 12px 2px;
-    border-color: transparent;
+    border: solid transparent;
+    border-width: 10px 2px;
     background-clip: padding-box;
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  :global([data-touch]) .chip.mine {
-    border-color: transparent;
-    box-shadow: inset 0 0 0 1px var(--accent-line);
-    color: var(--text-strong);
   }
   :global(.message:hover) .more,
   :global(.message:focus-within) .more,

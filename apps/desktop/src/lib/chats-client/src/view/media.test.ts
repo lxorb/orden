@@ -12,12 +12,12 @@ const file = (type: string, more: Partial<FileRef> = {}): FileRef => ({
 describe('pictures', () => {
   test('one is fitted inside the column and the caps, its shape kept', () => {
     expect(fitted(file('image/webp', { width: 1600, height: 1200 }), 800)).toEqual({
-      width: 320,
-      height: 240,
+      width: 480,
+      height: 360,
     })
     expect(fitted(file('image/webp', { width: 400, height: 2000 }), 800)).toEqual({
-      width: 72,
-      height: 360,
+      width: 80,
+      height: 400,
     })
     expect(fitted(file('image/webp', { width: 200, height: 100 }), 800)).toEqual({
       width: 200,
@@ -28,7 +28,7 @@ describe('pictures', () => {
       height: 225,
     })
   })
-  test('one is never wider than 320 or taller than 360 in any chat, so the chat around it stays in view (#2448)', () => {
+  test('one is never wider than 480 or taller than 400 in any chat, so the chat around it stays in view (#2448, lxorb/orden-issues#1906)', () => {
     for (const [width, height] of [
       [4000, 3000],
       [3000, 4000],
@@ -37,16 +37,16 @@ describe('pictures', () => {
       [320, 2400],
     ] as const) {
       const shown = fitted(file('image/png', { width, height }), 1400)
-      expect(shown.width).toBeLessThanOrEqual(320)
-      expect(shown.height).toBeLessThanOrEqual(360)
+      expect(shown.width).toBeLessThanOrEqual(480)
+      expect(shown.height).toBeLessThanOrEqual(400)
       expect(Math.abs(shown.width / shown.height - width / height)).toBeLessThan(0.05)
     }
-    expect(fitted(file('image/png', { width: 800, height: 600 }), 1400)).toEqual({ width: 320, height: 240 })
-    expect(galleryWidth(1400)).toBe(320)
+    expect(fitted(file('image/png', { width: 800, height: 600 }), 1400)).toEqual({ width: 480, height: 360 })
+    expect(galleryWidth(1400)).toBe(480)
     expect(galleryWidth(200)).toBe(200)
   })
   test('one whose size nobody stated is a square', () => {
-    expect(fitted(file('image/webp'), 800)).toEqual({ width: 240, height: 240 })
+    expect(fitted(file('image/webp'), 800)).toEqual({ width: 320, height: 320 })
   })
   test('a gallery is two across for two and four, three otherwise, six at most', () => {
     const many = (count: number) => Array.from({ length: count }, () => file('image/webp'))

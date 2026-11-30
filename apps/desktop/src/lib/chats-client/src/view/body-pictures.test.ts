@@ -4,8 +4,8 @@ import { expect, test } from 'vitest'
 import { PICTURE_TALLEST, PICTURE_WIDEST } from './media'
 
 const row = readFileSync(join(import.meta.dirname, 'MessageRow.svelte'), 'utf8')
-test('a picture written into a message is held to the same 320 by 360 as an attached one, and opens whole on a click (#2448)', () => {
-  expect([PICTURE_WIDEST, PICTURE_TALLEST]).toEqual([320, 360])
+test('a picture written into a message is held to the same 480 by 400 as an attached one, and opens whole on a click (#2448)', () => {
+  expect([PICTURE_WIDEST, PICTURE_TALLEST]).toEqual([480, 400])
   expect(row).toMatch(/style:--picture-widest="\{PICTURE_WIDEST\}px"/)
   expect(row).toMatch(/style:--picture-tallest="\{PICTURE_TALLEST\}px"/)
   const rule = /\.body :global\(img\) \{([^}]*)\}/.exec(row)?.[1] ?? ''

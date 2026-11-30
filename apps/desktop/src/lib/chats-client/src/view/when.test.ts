@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { laterChoices } from './when'
+import { clockOf, laterChoices } from './when'
 
 const local = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute).getTime()
 describe('times to send later', () => {
@@ -16,4 +18,16 @@ describe('times to send later', () => {
     const now = local(29, 21)
     expect(laterChoices(now).map((one) => one.at)).toEqual([now + 3_600_000, local(30, 9)])
   })
+})
+const at = new Date(2026, 10, 30, 22, 14).getTime()
+test('the time beside a follow-up message is the bare clock, with no AM or PM in a 12 hour region (lxorb/orden-issues#1906)', () => {
+  expect(clockOf(at, 'en-US')).toBe('10:14')
+  expect(clockOf(at, 'en-GB-u-hc-h23')).toBe('22:14')
+  expect(clockOf(at, 'ko-KR')).not.toMatch(/오/)
+  expect(clockOf(new Date(2026, 10, 30, 9, 5).getTime(), 'en-US')).toBe('9:05')
+})
+test('it is the only clock the gutter shows, and it never wraps (lxorb/orden-issues#1906)', () => {
+  const row = readFileSync(join(import.meta.dirname, 'MessageRow.svelte'), 'utf8')
+  expect(row).toMatch(/<time class="hover-time".*>\{clockOf\(message\.at\)\}<\/time>/)
+  expect(/\n {2}\.hover-time \{([^}]*)\}/.exec(row)?.[1]).toMatch(/white-space: nowrap/)
 })
