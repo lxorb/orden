@@ -1943,6 +1943,7 @@
     font-size: var(--text-base);
   }
   .sheet.phone :global(.orden-setting + .orden-setting::before),
+  .sheet.phone :global(.orden-setting + .orden-action::before),
   .sheet.phone :global(.orden-action + .setting::before),
   .sheet.phone :global(.orden-action + .orden-action::before) {
     content: '';

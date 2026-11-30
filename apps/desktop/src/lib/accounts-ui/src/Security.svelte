@@ -298,7 +298,7 @@
     padding: var(--space-2) var(--touch-pad);
     font-size: var(--touch-text);
   }
-  :global(.sheet.phone) .setting + :is(.setting, .orden-action)::before {
+  :global(.sheet.phone) .setting + .setting::before {
     content: '';
     position: absolute;
     top: 0;
