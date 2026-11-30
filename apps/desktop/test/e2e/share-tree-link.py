@@ -23,7 +23,20 @@ FILES = {
     "Empty/Empty.md": "",
     "Empty/Inside.md": "# Inside\n\nWords inside.\n",
 }
-ROWS = "[data-shared-sidebar] nav .orden-row"
+ROWS = "[data-shared-sidebar] [role=tree] .row"
+OWN_ROWS = "[data-sidebar] [role=tree] .row"
+LOOKS = """(rows) => rows.map((row) => {
+  const label = row.querySelector('.orden-row-label').getBoundingClientRect()
+  const twist = row.querySelector('.twist')
+  return {
+    name: row.textContent.trim(),
+    level: row.style.getPropertyValue('--level'),
+    indent: getComputedStyle(row).paddingInlineStart,
+    twist: twist ? (twist.getBoundingClientRect().left > label.left ? 'right' : 'left') : 'none',
+    icon: row.querySelector('.mark')?.innerHTML ?? '',
+    height: Math.round(row.getBoundingClientRect().height),
+  }
+})"""
 BACK = "Back to my space"
 PHONE = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 wrong: list[str] = []
@@ -92,12 +105,38 @@ def sidebar(page: Page, label: str, names: list[str], buttons: tuple[str, ...] =
         failed(f"[{label}] the normal app is still round the shared notes: {chrome}")
     others = page.evaluate(
         "() => [...document.querySelectorAll('[data-shared-sidebar] button')]"
-        ".filter((one) => !one.matches('nav .orden-row'))"
+        ".filter((one) => !one.matches('[role=tree] .row'))"
         ".map((one) => one.getAttribute('aria-label') ?? one.textContent.trim())"
     )
     if others != list(buttons):
         failed(f"[{label}] the sidebar has buttons beside its notes: {others}")
     say(f"[{label}] the sidebar lists {listed} and nothing else")
+def same_rows(owner: Page, root: str, other: Page, label: str) -> None:
+    trip = f"{root.rstrip('/')}/Trip"
+    owner.evaluate("(path) => { if (!window.ordenApp.workspace.isExpanded(path)) window.ordenApp.workspace.toggleFolder(path) }", trip)
+    selector = f'{OWN_ROWS}[data-path^="{trip}"]'
+    owner.evaluate("(path) => window.ordenApp.workspace.openRow(path)", f"{trip}/Trip.md")
+    show = owner.get_by_role("button", name="Show left sidebar")
+    if show.count():
+        show.first.click()
+    owner.wait_for_timeout(600)
+    try:
+        wait_for(owner, f"() => document.querySelectorAll({json.dumps(selector)}).length === 3", "[owner] Trip open in the sidebar")
+    except SystemExit as gave_up:
+        failed(str(gave_up))
+        return
+    mine = owner.locator(selector).evaluate_all(LOOKS)
+    theirs = other.locator(ROWS).evaluate_all(LOOKS)
+    if mine != theirs:
+        failed(f"[{label}] the shared tree is not drawn as the owner's: {json.dumps(theirs)} against {json.dumps(mine)}")
+        return
+    say(f"[{label}] every row matches the owner's sidebar: {json.dumps([[one['name'], one['level'], one['twist'], one['indent']] for one in mine])}")
+    for scheme in ("dark", "light"):
+        for page in (owner, other):
+            page.emulate_media(color_scheme=scheme)
+        owner.wait_for_timeout(500)
+        DRIVE.shot(owner, f"owner-{scheme}")
+        DRIVE.shot(other, f"{label}-{scheme}")
 def choose(page: Page, name: str) -> None:
     page.locator(ROWS, has_text=name).first.click()
 def main() -> int:
@@ -140,6 +179,7 @@ def main() -> int:
         showing(guest, "guest", trip)
         address(guest, "guest", link)
         sidebar(guest, "guest", names)
+        same_rows(owner, root, guest, "guest")
         DRIVE.shot(guest, "guest-folder")
         choose(guest, "Day two")
         showing(guest, "guest", day_two)
@@ -218,10 +258,10 @@ def main() -> int:
         empty = device(browser, "empty", ORIGIN + empty_link)
         showing(empty, "empty", ids["Empty/Empty.md"])
         try:
-            wait_for(empty, "() => !!document.querySelector('[data-shared-folder] nav .orden-row')", "[empty] the folder view")
+            wait_for(empty, "() => !!document.querySelector('[data-shared-folder] [role=tree] .row')", "[empty] the folder view")
             say("[empty] a folder with no words of its own shows what is in it")
             DRIVE.shot(empty, "empty-folder")
-            empty.locator("[data-shared-folder] nav .orden-row", has_text="Inside").first.click()
+            empty.locator("[data-shared-folder] [role=tree] .row", has_text="Inside").first.click()
             showing(empty, "empty", ids["Empty/Inside.md"])
         except SystemExit as gave_up:
             failed(str(gave_up))

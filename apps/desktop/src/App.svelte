@@ -39,8 +39,8 @@
     PadColumn,
     loadPullMark,
   } from './lib/frame/src/api'
-  import { Sidebar } from './lib/sidebar/src/api'
-  import { spaceKept } from './lib/spaces/src/api'
+  import { Sidebar, Tree } from './lib/sidebar/src/api'
+  import { spaceKept, treeView } from './lib/spaces/src/api'
   import { loadUpdateNotice, loadWhatsNew, updates } from './lib/updates/src/api'
   import { startup, Stops } from './lib/launch/src/api'
   import { renamed } from './lib/launch/src/renamed.svelte'
@@ -147,6 +147,7 @@
   }
   const canWriteHere = $derived(pageLock.editable(workspace.active?.note))
   const filled = $derived(workspace.panes.fills !== null)
+  treeView.shown = Tree
   const bare = $derived(fullscreen.on || alone.on)
   const flush = $derived(bare || filled)
   const built = { left: false, right: false }

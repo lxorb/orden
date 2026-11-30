@@ -155,6 +155,8 @@ export const soundMark = held(() => import('./SoundMark.svelte'))
 export const loadSpaceMenu = () => import('./SpaceMenu.svelte')
 export const loadSharedSidebar = () => import('./SharedSidebar.svelte')
 export const loadSharedFolder = () => import('./SharedFolder.svelte')
+export const loadSharedSection = () => import('./SharedSection.svelte')
+export { treeView } from './tree-view.svelte'
 export const loadSpacePicker = () => import('./SpacePicker.svelte')
 export function toggleSpacePicker(): void {
   void import('./space-picker.svelte').then(({ spacePicker }) => spacePicker.toggle())

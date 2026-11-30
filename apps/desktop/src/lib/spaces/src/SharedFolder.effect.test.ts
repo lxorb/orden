@@ -19,6 +19,10 @@ const { account } = await import('../../accounts/src/api')
 const { sharedWithYou } = await import('../../sharing/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { default: SharedFolder } = await import('./SharedFolder.svelte')
+const { default: Tree } = await import('../../sidebar/src/Tree.svelte')
+const { treeView } = await import('./tree-view.svelte')
+treeView.shown = Tree
+HTMLElement.prototype.scrollIntoView = () => undefined
 
 const folder = {
   id: 'analysis',
@@ -67,12 +71,12 @@ afterEach(() => {
   sharedWithYou.items = []
   sharedWithYou.trees = {}
 })
-const rows = () => [...target.querySelectorAll<HTMLButtonElement>('nav .orden-row')]
+const rows = () => [...target.querySelectorAll<HTMLButtonElement>('[role=tree] .row')]
 describe('a shared folder with no words of its own (lxorb/orden-issues#1931)', () => {
   test('shows what is in it, as the owner orders it, instead of an empty page', () => {
     expect(target.querySelector('h1')?.textContent).toBe('Analysis II')
     expect(rows().map((one) => one.textContent.trim())).toEqual(['Grundlagen2', 'Satz', 'Grundlagen1'])
-    expect(rows().map((one) => one.style.getPropertyValue('--depth'))).toEqual(['0', '1', '0'])
+    expect(rows().map((one) => one.style.getPropertyValue('--level'))).toEqual(['0', '1', '0'])
   })
   test('opens a note in it when it is chosen', async () => {
     rows()[1]?.click()

@@ -20,6 +20,10 @@ const { joining, sharedWithYou } = await import('../../sharing/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { default: SharedSidebar } = await import('./SharedSidebar.svelte')
 const { default: SidebarToggle } = await import('../../titlebar/src/SidebarToggle.svelte')
+const { default: Tree } = await import('../../sidebar/src/Tree.svelte')
+const { treeView } = await import('./tree-view.svelte')
+treeView.shown = Tree
+HTMLElement.prototype.scrollIntoView = () => undefined
 
 const folder = {
   id: 'trip',
@@ -35,6 +39,9 @@ const notes = [
   { id: 'day-1', path: 'Trip/Day one.md', title: 'Day one', kind: 'note', updatedAt: 1 },
   { id: 'map', path: 'Trip/Map/Map.md', title: 'Map', kind: 'note', updatedAt: 1 },
   { id: 'north', path: 'Trip/Map/North.md', title: 'North', kind: 'note', updatedAt: 1 },
+  { id: 'sketch', path: 'Trip/Map/Sketch.pages', title: 'Sketch', kind: 'pages', updatedAt: 1 },
+  { id: 'sketch-paper', path: 'Trip/Map/Sketch.pages.pdf', title: 'Sketch.pages', kind: 'file', updatedAt: 1 },
+  { id: 'picture', path: 'Trip/assets/picture.png', title: 'picture', kind: 'file', updatedAt: 1 },
 ]
 let target: HTMLElement
 let close: (() => void) | undefined
@@ -67,31 +74,40 @@ async function draw() {
   close = () => void unmount(shown)
   await settle()
 }
-const rows = () => [...target.querySelectorAll<HTMLButtonElement>('nav .orden-row')]
+const rows = () => [...target.querySelectorAll<HTMLButtonElement>('[role=tree] .row')]
 const labels = () => rows().map((one) => one.textContent.trim())
-const on = () => target.querySelector('nav .is-on')?.textContent.trim()
+const levels = () => rows().map((one) => one.style.getPropertyValue('--level'))
+const on = () => target.querySelector('[role=tree] .is-on')?.textContent.trim()
+const twist = (name: string) => row(name)?.querySelector<HTMLElement>('.twist')
 const row = (name: string) => rows().find((one) => one.textContent.trim() === name)
 const opened = () => target.querySelector('.shared-sidebar')?.classList.contains('open')
 const toggle = () => target.querySelector<HTMLButtonElement>('[data-side-toggle]')
 
 describe('the sidebar beside a shared folder note (lxorb/orden-issues#1892)', () => {
-  test('lists the folder note and every note inside it, nested, and nothing else', async () => {
+  test('is the sidebar tree itself: the folder note heads its folder, nested, and nothing else', async () => {
     await draw()
     expect(labels()).toEqual(['Trip', 'Map', 'Day one'])
-    expect(rows().map((one) => one.style.getPropertyValue('--depth'))).toEqual(['', '1', '1'])
+    expect(levels()).toEqual(['0', '1', '1'])
     expect(row('Map')?.getAttribute('aria-expanded')).toBe('false')
-    row('Map')?.querySelector<HTMLElement>('.fold')?.click()
-    await settle()
-    expect(labels()).toEqual(['Trip', 'Map', 'North', 'Day one'])
-    expect(rows().map((one) => one.style.getPropertyValue('--depth'))).toEqual(['', '1', '2', '1'])
+    expect(row('Map')?.lastElementChild).toBe(twist('Map'))
+    twist('Map')?.click()
+    await vi.waitFor(() => expect(labels()).toEqual(['Trip', 'Map', 'North', 'Sketch', 'Day one']))
+    expect(levels()).toEqual(['0', '1', '2', '2', '1'])
     expect(on()).toBe('Trip')
     expect(target.querySelector('[role=tablist], [data-region=space], [data-spaces-open]')).toBeNull()
-    expect([...target.querySelectorAll('button')].filter((one) => !one.matches('nav .orden-row'))).toEqual([toggle()])
+    expect([...target.querySelectorAll('button')].filter((one) => !one.matches('[role=tree] .row'))).toEqual([toggle()])
+  })
+  test('lets nothing be dragged, renamed or dropped on', async () => {
+    await draw()
+    expect(rows().some((one) => one.draggable)).toBe(false)
+    rows()[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }))
+    await settle()
+    expect(target.querySelector('input')).toBeNull()
   })
   test('opens a note inside when it is chosen, and marks it as the one open', async () => {
     await draw()
-    row('Map')?.querySelector<HTMLElement>('.fold')?.click()
-    await settle()
+    twist('Map')?.click()
+    await vi.waitFor(() => expect(row('North')).toBeDefined())
     row('North')?.click()
     await vi.waitFor(() => expect(workspace.active?.note.shared).toBe('north'))
     await settle()
@@ -124,8 +140,8 @@ describe('the sidebar beside a shared folder note (lxorb/orden-issues#1892)', ()
     row('Trip')?.click()
     await vi.waitFor(() => expect(location.pathname).toBe(`/join/${token}`))
     joining.link = { token, root: 'another' }
-    row('Map')?.querySelector<HTMLElement>('.fold')?.click()
-    await settle()
+    twist('Map')?.click()
+    await vi.waitFor(() => expect(row('North')).toBeDefined())
     row('North')?.click()
     await vi.waitFor(() => expect(workspace.active?.note.shared).toBe('north'))
     await settle()

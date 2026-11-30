@@ -12,14 +12,9 @@
   import { sharedWithYou } from '../../sharing/src/api'
   import { spendClick } from '../../ui-controls/src/api'
   import { trap } from '../../ui-controls/src/api'
-  import { sharedRows } from './shared-rows'
   import { type Space, workspace } from '../../workspace/src/api'
 
   const { close }: { close: () => void } = $props()
-  const rowsOf = (item: SharedItem) => {
-    const tree = sharedWithYou.trees[item.id]
-    return tree ? sharedRows(tree, () => true) : []
-  }
   function choose(space: Space) {
     close()
     if (space.id !== workspace.activeSpaceId) void workspace.showSpace(space.id)
@@ -121,25 +116,6 @@
 
             <RowMore onclick={(event: MouseEvent) => aboutShared(event, item)} />
           </div>
-          {#each rowsOf(item) as row (row.key)}
-            {@const note = row.note}
-            <button
-              class="orden-row below"
-              class:is-on={!!note && workspace.showingShared(note.id)}
-              role="menuitem"
-              title={row.name}
-              disabled={!note}
-              style:--depth={row.depth}
-              onclick={() => {
-                if (!note) return
-                close()
-                void sharedWithYou.openBelow(item, note, (name, bytes, mime) => workspace.keepFile(name, bytes, mime))
-              }}
-            >
-              <FileMark mark={row.mark ? fileMark(row.mark) : 'file'} />
-              <span class="orden-row-label">{row.name}</span>
-            </button>
-          {/each}
           {#if sharedWithYou.mayMake(item)}
             <button
               class="orden-row below"
@@ -163,7 +139,7 @@
 
 <style>
   .below {
-    padding-inline-start: calc(var(--row-pad) + var(--depth, 1) * var(--row-indent));
+    padding-inline-start: calc(var(--row-pad) + var(--row-indent));
   }
   .spaces {
     position: absolute;

@@ -18,3 +18,4 @@ export { byDefault, byName, orderedTree, type Row, shownNames } from './tree-ord
 export const formerOrder = () => import('./former-order')
 export { dropTarget, targetFor } from './drop-target.svelte'
 export { copiesInto, landsIn, type MoveTarget, moveTargets, movesInto, type Space } from './move-targets'
+export type { TreeHost } from './tree-host'

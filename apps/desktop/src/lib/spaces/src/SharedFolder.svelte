@@ -1,39 +1,27 @@
 <script lang="ts">
-  import { fileMark, FileMark } from '../../marks/src/api'
   import { sharedWithYou } from '../../sharing/src/api'
-  import { roving } from '../../ui-kit/src/api'
-  import { workspace } from '../../workspace/src/api'
-  import { type SharedRow, sharedRows } from './shared-rows'
+  import { sharedEntries } from './shared-entries'
+  import { SharedHost } from './shared-host.svelte'
+  import { treeView } from './tree-view.svelte'
 
   const { tab }: { tab: { note: { shared: string | null }; shown: string } } = $props()
   const id = $derived(tab.note.shared ?? '')
   const item = $derived(sharedWithYou.rootOf(id))
   const tree = $derived(sharedWithYou.trees[id])
-  const rows = $derived(tree ? sharedRows(tree, () => true) : [])
-  function open(row: SharedRow) {
-    if (!item || !row.note) return
-    void sharedWithYou.openBelow(item, row.note, (name, bytes, mime) => workspace.keepFile(name, bytes, mime))
-  }
+  const entries = $derived(item && tree ? sharedEntries(item, tree) : null)
+  const host = new SharedHost(
+    () => item,
+    () => entries,
+    true,
+  )
+  const Tree = $derived(treeView.shown)
 </script>
 
 <section class="folder" data-shared-folder aria-label={item?.name ?? tab.shown}>
   <h1 dir="auto">{item?.name ?? tab.shown}</h1>
-  <nav aria-label="In this folder" use:roving>
-    {#each rows as row (row.key)}
-      <button
-        class="orden-row"
-        class:is-quiet={!row.note}
-        disabled={!row.note}
-        title={row.name}
-        style:--depth={row.depth - 1}
-        style:padding-inline-start="calc(var(--row-pad) + var(--depth) * var(--row-indent))"
-        onclick={() => open(row)}
-      >
-        <FileMark mark={row.mark ? fileMark(row.mark) : 'file'} />
-        <span class="orden-row-label" dir="auto">{row.name}</span>
-      </button>
-    {/each}
-  </nav>
+  <div class="rows">
+    {#if Tree && entries?.inside}<Tree tree={entries.inside} {host} />{/if}
+  </div>
 </section>
 
 <style>
@@ -44,16 +32,12 @@
     padding: var(--space-6) var(--space-4);
   }
   h1,
-  nav {
+  .rows {
     max-width: var(--measure);
     margin-inline: auto;
   }
   h1 {
     margin-block: 0 var(--space-4);
     font-size: var(--text-2xl, 2rem);
-  }
-  nav {
-    display: flex;
-    flex-direction: column;
   }
 </style>

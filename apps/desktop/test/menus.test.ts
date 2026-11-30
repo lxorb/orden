@@ -150,8 +150,10 @@ describe('what a row of the file list offers', () => {
   })
   test('and the menu is the row menu, fetched by the press', () => {
     const door = tree.slice(tree.indexOf('function showRowMenu('), tree.indexOf('function openRowAt('))
-    expect(door).toContain('rowMenus().then(({ rowMenu })')
-    expect(door).toContain('menu.show(event, rowMenu(entry), { title })')
+    expect(door).toContain('host.showMenu(event, entry, title)')
+    const own = read('lib/sidebar/src/own-tree.ts')
+    expect(own).toContain('rowMenus().then(({ rowMenu })')
+    expect(own).toContain('menu.show(event, rowMenu(entry), { title })')
     expect(read('lib/features.ts')).toContain('one.rowMenus()')
   })
 })

@@ -47,7 +47,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { searching, sidebarPart } from '@orden/contracts'
   import { arriving } from '../../accounts/src/api'
-  import { chatsShownIn, chatsUnreadIn, newSpace } from '../../spaces/src/api'
+  import { chatsShownIn, chatsUnreadIn, loadSharedSection, newSpace } from '../../spaces/src/api'
   import { panels, type Panel, type PanelSide } from '../../session/src/api'
   import {
     archiveSection,
@@ -702,6 +702,10 @@
                 {#await archiveSection() then Archive}
                   <Archive onshown={(one: boolean) => (archived = one)} />
                 {/await}
+              {/if}
+
+              {#if workspace.active?.note.shared}
+                {#await loadSharedSection() then Shared}<Shared.default />{/await}
               {/if}
 
               <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
