@@ -37,7 +37,7 @@
   import { boundsOf, boxOutline, holds, moved as shifted, type Outline, outlineOf } from './outline'
   import { canWriteAt } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import type { Frame } from '../../panes/src/api'
+  import { type Frame, panesIn } from '../../panes/src/api'
   import { faces } from './faces.svelte'
   import { type Corners, drawn, Flight, paneDrawn, type Pose } from './flight'
   import { keptAt, readsBefore, roomFor, settled, stripLanding, stripPlace } from './free'
@@ -270,7 +270,21 @@
     const size = sizeOf(paneId)
     return size ? size.w / size.h : 16 / 10
   }
-  const tabsOf = (paneId: string) => workspace.tabsIn(paneId).map((tab) => tab.id)
+  const frontOf = $derived.by(() => {
+    if (!tabOverview.open && !shown) return new Map<string, string | null>()
+    const fronts = shownKeys.flatMap((key) => {
+      const one = frameOf(key)
+      return one ? panesIn(one).map((pane) => [pane.id, pane.activeTabId] as const) : []
+    })
+    return new Map(fronts)
+  })
+  const onStrip = (id: string) => !byId.get(id)?.essential
+  function tabsOf(paneId: string): string[] {
+    const strip = workspace.tabsIn(paneId).map((tab) => tab.id)
+    const front = frontOf.get(paneId)
+    if (!front || strip.includes(front) || byId.get(front)?.paneId !== paneId) return strip
+    return [front, ...strip]
+  }
   const laying = { tabsOf, shapeOf, sizeOf, named: CAPTION_ROOM }
   const scale = $derived.by(() => {
     const room = { x: 0, y: 0, w: screenRoom.w, h: screenRoom.h }
@@ -625,6 +639,7 @@
   let canvasNode = $state<HTMLElement>()
   let top = $state<HTMLElement>()
   let under = $state<HTMLElement>()
+  let blank = $state<HTMLElement>()
   let bar: HTMLElement | null = null
   let dimmed: HTMLElement[] = []
   let slides: HTMLElement[] = []
@@ -643,6 +658,7 @@
     for (const one of dimmed) one.style.setProperty('--overview-open', value)
     for (const one of slides) one.style.translate = `${(one.dataset.chrome === 'end' ? 100 : -100) * open}% 0`
     if (under) under.style.opacity = value
+    if (blank) blank.style.opacity = value
     if (top) {
       top.style.opacity = value
       top.style.translate = `-50% calc(-50% + ${(1 - open) * -8}px)`
@@ -913,7 +929,12 @@
     if (again) {
       onTheWay = true
       aimAll()
-    }
+    } else if (!untrack(() => windows.length)) void laidOut().then(standsEmpty)
+  }
+  function standsEmpty() {
+    if (!shown || !out || flights.size) return
+    onTheWay = true
+    aimAll()
   }
   function measure() {
     const measured: Record<string, { w: number; h: number }> = {}
@@ -991,7 +1012,7 @@
     if (at === null || at === document.body) holdKeys()
   }
   $effect(() => {
-    if (windows.length) queueMicrotask(keysLost)
+    if (windows.length || shown) queueMicrotask(keysLost)
   })
   function keptFromBehind(event: FocusEvent) {
     if (!shown || !tabOverview.open || overlays.depth > layers) return
@@ -1124,7 +1145,7 @@
         landing: null,
         from,
         goes:
-          together && tabs.length
+          together && tabs.length && ids.every(onStrip)
             ? spacesFor(
                 tabs.map((tab) => ({ ...movingOf(tab), at: workspace.spaceOfTab(tab) })),
                 workspace,
@@ -1191,8 +1212,10 @@
     if (hand.landing) void carry(ids, hand.landing, before)
     else if (box) {
       void settleApart(hand.from, false)
-      const own = lying.filter((one) => cellOf.get(one.id) === spaceKey)
-      const strip = ids.every((one) => cellOf.get(one) === spaceKey) ? stripLanding(own, hand.id, box) : null
+      const own = lying.filter((one) => cellOf.get(one.id) === spaceKey && onStrip(one.id))
+      const strip = ids.every((one) => cellOf.get(one) === spaceKey && onStrip(one))
+        ? stripLanding(own, hand.id, box)
+        : null
       const order = own
         .filter((one) => ids.includes(one.id))
         .sort(readsBefore)
@@ -1259,7 +1282,8 @@
   function drop(ids: readonly string[], landing: Landing & { kind: 'strip' }) {
     const id = ids[0]
     if (!id) return
-    const into = stripPlace(tabsOf(landing.paneId), id, landing.before)
+    const strip = workspace.tabsIn(landing.paneId).map((tab) => tab.id)
+    const into = stripPlace(strip, id, landing.before)
     if (into === null) return
     const fronts = workspace.panes.all.map((one) => [one.id, one.activeTabId] as const)
     const working = workspace.activeTabId
@@ -1489,6 +1513,10 @@
       <button class="orden-button is-quiet tidy" type="button" onclick={() => void tidy()}>Tidy up</button>
     </div>
 
+    <p class="blank" bind:this={blank} hidden={windows.length > 0 || cellsShown.length > 1 || (all && !sets)}>
+      {all ? 'No tabs open' : 'No tabs in this space'}
+    </p>
+
     {#each windows as { slot, tab }, index (tab.id)}
       {@const face = faceOf(slot, tab)}
       {@const live = asPanes[tab.id] && workspace.panes.at(tab.paneId)?.activeTabId === tab.id}
@@ -1608,6 +1636,18 @@
   }
   .tidy {
     white-space: nowrap;
+  }
+  .blank {
+    position: fixed;
+    z-index: var(--z-popover);
+    top: 50%;
+    left: 50%;
+    margin: 0;
+    translate: -50% -50%;
+    color: var(--muted);
+    font-size: var(--overview-cell-name);
+    opacity: 0;
+    pointer-events: none;
   }
   .under {
     --overview-caption: var(--text-base);
