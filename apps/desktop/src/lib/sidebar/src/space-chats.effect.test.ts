@@ -34,7 +34,7 @@ const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { account } = await import('../../accounts/src/api')
 const { chatSpaces } = await import('../../gates/src/api')
-const { spaceMenu } = await import('../../spaces/src/api')
+const { turnChats, turnsChats } = await import('../../spaces/src/space-chats.svelte')
 const Sidebar = (await import('./Sidebar.svelte')).default
 const SpaceSwitcher = (await import('./SpaceSwitcher.svelte')).default
 await (await import('../../../../test/sidebar-parts')).registerSidebarParts()
@@ -86,23 +86,18 @@ test('a space with chats off has no chats icon until its owner turns chats on fo
   workspace.activeSpaceId = 'new'
   workspace.panel = 'tree'
   const { into, gone } = drawn(Sidebar, { side: 'left' as const })
-  await vi.waitFor(() =>
-    expect(spaceMenu(workspace.spaces[0]!).map((one) => one && 'label' in one && one.label)).toContain('Turn chats on'),
-  )
+  const root = workspace.spaces[0]!.root
+  await vi.waitFor(() => expect(turnsChats(root)).toBe(true))
   flushSync()
   expect(tab(into)).toBeNull()
   expect(into.querySelector('.panels')).toBeNull()
-  spaceMenu(workspace.spaces[0]!)
-    .find((one) => one && 'label' in one && one.label === 'Turn chats on')
-    ?.run()
+  void turnChats(root, true)
   await vi.waitFor(() => expect(tab(into)).not.toBeNull())
   expect(into.querySelector('.panels')).not.toBeNull()
   expect(into.querySelector('[data-tab="chats"] .unread')).toBeNull()
   told('/new', 2)
   await vi.waitFor(() => expect(into.querySelector('[data-tab="chats"] .unread')).not.toBeNull())
-  spaceMenu(workspace.spaces[0]!)
-    .find((one) => one && 'label' in one && one.label === 'Turn chats off')
-    ?.run()
+  void turnChats(root, false)
   await vi.waitFor(() => expect(tab(into)).toBeNull())
   expect(turned).toEqual([
     ['s_new', true],
@@ -110,11 +105,9 @@ test('a space with chats off has no chats icon until its owner turns chats on fo
   ])
   gone()
 })
-test('a member who does not manage the space has no chats switch in its menu', async () => {
+test('a member who does not manage the space may not turn its chats', () => {
   account.spaces = [{ ...(remote('s_new', false) as object), role: 'write' } as never, remote('s_held', true)]
-  const labels = spaceMenu(workspace.spaces[0]!).map((one) => one && 'label' in one && one.label)
-  expect(labels).not.toContain('Turn chats on')
-  expect(labels).not.toContain('Turn chats off')
+  expect(turnsChats(workspace.spaces[0]!.root)).toBe(false)
   account.spaces = [remote('s_new', false), remote('s_held', true)]
 })
 test('a space whose chats are on shows chats, and a space with chats off shows no unread in the switcher', async () => {

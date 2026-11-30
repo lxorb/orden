@@ -34,50 +34,35 @@ const { account } = await import('../../accounts/src/account.svelte')
 const { spaceMenu } = await import('./api')
 const { workspace } = await import('../../workspace/src/api')
 providePort('workspace.view', { ...workspaceView(), spaces: workspace.spaces })
-const ICON = 'Choose an icon'
-function labels(id: string): string[] {
+function rows(id: string) {
   const space = workspace.spaces.find((one) => one.id === id)
   if (!space) throw new Error(id)
-  return spaceMenu(space).flatMap((one) => (one && 'label' in one ? [one.label] : []))
+  return spaceMenu(space).flatMap((one) => (one && 'label' in one ? [one] : []))
 }
+const labels = (id: string): string[] => rows(id).map((one) => one.label)
 beforeEach(() => {
   world.mirrors = { '/spaces/Theirs': 'remote-theirs', '/spaces/Mine': 'remote-mine' }
   account.listed = true
 })
-describe('choosing a space’s icon', () => {
-  test('is not offered to somebody the space was shared with to read', () => {
-    account.spaces = [
-      { id: 'remote-theirs', name: 'Theirs', role: 'read', shared: true, sharedItems: [] },
-      { id: 'remote-mine', name: 'Mine', role: 'owner', shared: false, sharedItems: [] },
-    ] as unknown as typeof account.spaces
-    expect(labels('theirs')).not.toContain(ICON)
-    expect(labels('mine')).toContain(ICON)
+const SETTINGS_ONLY = ['Rename', 'Choose an icon', 'Turn chats on', 'Turn chats off']
+describe('a space’s menu', () => {
+  test('leaves its name, its icon and its chats to Settings, for every role', () => {
+    for (const role of ['owner', 'admin', 'write', 'read']) {
+      account.spaces = [
+        { id: 'remote-theirs', name: 'Theirs', role, admin: role === 'admin', shared: true, sharedItems: [] },
+        { id: 'remote-mine', name: 'Mine', role: 'owner', shared: false, sharedItems: [] },
+      ] as unknown as typeof account.spaces
+      for (const id of ['theirs', 'mine']) {
+        expect(labels(id), `${role} ${id}`).toContain('Settings')
+        for (const gone of SETTINGS_ONLY) expect(labels(id), `${role} ${id}`).not.toContain(gone)
+      }
+    }
   })
-  test('is offered to somebody who may write there', () => {
+  test('gives every row of a space shared with one an icon', () => {
     account.spaces = [
       { id: 'remote-theirs', name: 'Theirs', role: 'write', shared: true, sharedItems: [] },
     ] as unknown as typeof account.spaces
-    expect(labels('theirs')).toContain(ICON)
-  })
-  test('is offered for a space that is on this computer only', () => {
-    world.mirrors = {}
-    account.listed = false
-    account.spaces = []
-    expect(labels('theirs')).toContain(ICON)
-  })
-})
-describe('renaming a space', () => {
-  const listing = (role: string, admin: boolean) => {
-    account.spaces = [
-      { id: 'remote-theirs', name: 'Theirs', role, admin, shared: true, sharedItems: [] },
-    ] as unknown as typeof account.spaces
-  }
-  test('is offered to its owner and to an admin, and not to somebody who only writes there', () => {
-    listing('write', true)
-    expect(labels('theirs')).toContain('Rename')
-    listing('write', false)
-    expect(labels('theirs')).not.toContain('Rename')
-    listing('owner', false)
-    expect(labels('theirs')).toContain('Rename')
+    expect(labels('theirs')).toEqual(['Settings', 'Nickname', 'Archive', 'Leave space'])
+    expect(rows('theirs').filter((one) => !('icon' in one))).toEqual([])
   })
 })

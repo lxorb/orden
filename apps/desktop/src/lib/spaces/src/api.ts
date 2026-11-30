@@ -2,16 +2,13 @@ import Archive from 'lucide/dist/esm/icons/archive.mjs'
 import ArrowDown from 'lucide/dist/esm/icons/arrow-down.mjs'
 import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
 import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
-import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import Settings from 'lucide/dist/esm/icons/settings.mjs'
 import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs'
-import Sticker from 'lucide/dist/esm/icons/sticker.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import UserPen from 'lucide/dist/esm/icons/user-pen.mjs'
 import { account } from '../../accounts/src/api'
-import { iconChoice } from '../../icon-picker/src/api'
 import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt } from '../../ui-kit/src/api'
-import { canTrustAgain, canWriteAt, isShared, managesSpace, roleOf, trustAgain } from '../../sharing/src/api'
+import { canTrustAgain, isShared, roleOf, trustAgain } from '../../sharing/src/api'
 import { hearSidebarParts, registerSettingsPart, type SettingPlace, settingsWindow } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { type Space, spaceChanges, workspace } from '../../workspace/src/api'
@@ -87,12 +84,7 @@ async function nudgeSpace(space: Space, by: -1 | 1) {
 export function spaceMenu(space: Space): MenuEntry[] {
   const theirs = roleOf(space.root) !== 'owner'
   return trim([
-    ...(managesSpace(space.root) ? [{ label: 'Rename', icon: Pencil, run: () => void renameSpace(space) }] : []),
-    ...(canWriteAt(space.root)
-      ? [{ label: 'Choose an icon', icon: Sticker, run: () => iconChoice.space(space.id) }]
-      : []),
     { label: 'Settings', icon: Settings, run: () => settingsWindow().show('space', space.root) },
-    ...(chats?.chatsRows(space.root) ?? []),
     ...(canTrustAgain(space)
       ? [{ label: 'Trust this space again', icon: ShieldCheck, run: () => void trustAgain(space) }]
       : []),
@@ -125,10 +117,6 @@ export function spaceMenu(space: Space): MenuEntry[] {
       run: () => void deleteSpace(space),
     },
   ])
-}
-async function renameSpace(space: Space) {
-  if (workspace.activeSpaceId !== space.id) await workspace.showSpace(space.id)
-  workspace.startRenaming(space.root)
 }
 export async function commitSpaceName(space: Space, name: string) {
   await workspace.renameSpace(space.id, name)

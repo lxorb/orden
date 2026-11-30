@@ -1,10 +1,8 @@
-import MessageSquare from 'lucide/dist/esm/icons/message-square.mjs'
-import MessageSquareOff from 'lucide/dist/esm/icons/message-square-off.mjs'
 import { sidebarPart, syncStore } from '@orden/contracts'
 import { account, api } from '../../accounts/src/api'
 import { chatsIn } from '../../gates/src/api'
 import { managesSpace } from '../../sharing/src/api'
-import { busy, type MenuEntry } from '../../ui-kit/src/api'
+import { busy } from '../../ui-kit/src/api'
 
 export const chatsHere = (root?: string): boolean => !!root && !!account.accountToken && chatsIn(root)
 export const unreadHere = (root?: string): number =>
@@ -26,15 +24,5 @@ export async function turnChats(root: string, on: boolean): Promise<void> {
   }
   await account.loadSpaces().catch(() => undefined)
 }
-export const chatsRows = (root: string): MenuEntry[] =>
-  turnsChats(root)
-    ? [
-        {
-          label: chatsHere(root) ? 'Turn chats off' : 'Turn chats on',
-          icon: chatsHere(root) ? MessageSquareOff : MessageSquare,
-          run: () => void turnChats(root, !chatsHere(root)),
-        },
-      ]
-    : []
 export const chatsShown = (root: string): boolean =>
   (__ORDEN_APP__ === 'orden' || __ORDEN_APP__ === 'chat') && !!account.user && !!spaceIdOf(root)

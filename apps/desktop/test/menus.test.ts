@@ -32,9 +32,10 @@ function moduleBody(text: string, signature: string): string {
 }
 describe('what a space offers', () => {
   const space = moduleBody(read('lib/spaces/src/api.ts'), 'export function spaceMenu(space: Space)')
-  test('the space itself: its name, its mark, who may reach it', () => {
-    for (const entry of ["'Rename'", "'Choose an icon'", "'Settings'"]) {
-      expect(space, entry).toContain(entry)
+  test('the space itself through its settings, where its name, its icon and its chats are changed', () => {
+    expect(space).toContain("'Settings'")
+    for (const entry of ["'Rename'", "'Choose an icon'", 'chatsRows']) {
+      expect(space, entry).not.toContain(entry)
     }
   })
   test('who may reach it is chosen in its settings, not shared or published from the menu', () => {

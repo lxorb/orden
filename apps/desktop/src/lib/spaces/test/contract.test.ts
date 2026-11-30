@@ -7,9 +7,11 @@ import { chatsUnreadBesides, chatsUnreadIn, SpaceBadge, spaceMenu } from '../src
 
 const SPACE = { id: 's', name: 'Notes', root: '/s' }
 describe('the spaces', () => {
-  test('offer to rename and delete a space of one’s own', () => {
+  test('offer to delete a space of one’s own and leave its name and icon to its settings', () => {
     const labels = spaceMenu(SPACE).flatMap((one) => (one && 'label' in one ? [one.label] : []))
-    expect(labels).toContain('Rename')
+    expect(labels).toContain('Settings')
+    expect(labels).not.toContain('Rename')
+    expect(labels).not.toContain('Choose an icon')
     expect(labels).toContain('Delete space')
     expect(labels).not.toContain('Leave space')
   })
