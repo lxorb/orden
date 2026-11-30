@@ -62,3 +62,11 @@ test('a row that answers a click is a button or says it is pressable, so it gets
   expect(files.length).toBeGreaterThan(100)
   expect(unlit).toEqual([])
 })
+test('a row lights and unlights at once, so moving down a list never shows two rows fading (lxorb/orden-issues#1953)', () => {
+  for (const rows of ['.orden-row', LIT]) {
+    const rule = new RegExp(`(?:^|\\n)${rows.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')} \\{([^}]*)\\}`, 'u').exec(BASE)
+    const fades = /transition:([^;]*);/u.exec(rule?.[1] ?? '')?.[1] ?? ''
+    expect(rule).not.toBeNull()
+    expect(fades).not.toMatch(/\b(background|color)\b/u)
+  }
+})

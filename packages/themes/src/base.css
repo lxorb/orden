@@ -473,10 +473,7 @@ select option {
   line-height: var(--leading-row);
   text-align: start;
   cursor: default;
-  transition:
-    background var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+  transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 .orden-row.is-short {
   min-height: var(--row-height-sm);
@@ -1048,10 +1045,7 @@ select option {
 }
 :is(.orden-action, button.orden-setting, .orden-setting.pressable) {
   border-radius: var(--radius-md);
-  transition:
-    background var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+  transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 @media (hover: hover) {
   :is(.orden-action, button.orden-setting, .orden-setting.pressable):hover:not(:disabled, [aria-disabled='true']) {

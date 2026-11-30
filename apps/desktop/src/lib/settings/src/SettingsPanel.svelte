@@ -1197,7 +1197,11 @@
   .rows {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+  }
+  .sheet:not(.phone) .item {
+    min-height: calc(var(--row-height) + 2px);
+    border-block: 1px solid transparent;
+    background-clip: padding-box;
   }
   .group + .group {
     margin-top: var(--space-5);
