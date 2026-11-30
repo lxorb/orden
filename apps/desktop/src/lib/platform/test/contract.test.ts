@@ -381,3 +381,31 @@ describe('links the phone opens the app with', () => {
     expect(heard).toEqual([])
   })
 })
+describe('a start on a machine an older version kept', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  test('carries what was kept under the old name as the platform loads, and lets the old language go', async () => {
+    const memory = new Map([
+      ['nib:theme-scheme', 'dark'],
+      ['nib:workspace', '{"tabs":[]}'],
+      ['orden:language', 'de'],
+      ['other', 'x'],
+    ])
+    vi.stubGlobal('localStorage', {
+      get length() {
+        return memory.size
+      },
+      key: (at: number) => [...memory.keys()][at] ?? null,
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => void memory.set(key, value),
+      removeItem: (key: string) => void memory.delete(key),
+      clear: () => memory.clear(),
+    })
+    vi.resetModules()
+    await import('../src/api')
+    expect(Object.fromEntries(memory)).toEqual({
+      other: 'x',
+      'orden:theme-scheme': 'dark',
+      'orden:workspace': '{"tabs":[]}',
+    })
+  })
+})

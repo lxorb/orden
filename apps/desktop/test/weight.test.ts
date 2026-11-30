@@ -296,6 +296,7 @@ describe('what the app evaluates before it draws anything', () => {
     ['/lib/workspace/src/drawer.svelte.ts', 'the drawers as the markup reads them'],
     ['/editor/src/run/door.ts', 'the door the Run button knocks on'],
     ['/editor/src/wikilink/block-namer.ts', 'the facet every editor is built with'],
+    ['/lib/platform/src/former-keys.ts', 'the carry of what an older version kept, before anything reads it'],
   ])('while %s (%s) is', (tail) => {
     expect(holds(tail), tail).toBe(true)
   })

@@ -25,18 +25,6 @@ class Held implements Storage {
     this.items.clear()
   }
 }
-test('what was kept under the old name is kept under the new one, and the old key goes', () => {
-  const held = new Held()
-  held.setItem('nib:theme-scheme', 'dark')
-  held.setItem('nib:workspace', '{"tabs":[]}')
-  held.setItem('other', 'x')
-  carryKeys(held)
-  expect(Object.fromEntries(held.items)).toEqual({
-    other: 'x',
-    'orden:theme-scheme': 'dark',
-    'orden:workspace': '{"tabs":[]}',
-  })
-})
 test('a key named with a dot after the old name is carried too, and a word that only starts like it is left', () => {
   const held = new Held()
   held.setItem('nib.chat-hush', '{}')

@@ -1,7 +1,6 @@
+export { carryKeys } from './former-keys'
 import type { DialogJudge } from './dialog-answer'
 import { invoke } from './tauri'
-export const carryKeys = (storage: Storage): Promise<void> =>
-  import('./former-keys').then((one) => one.carryKeys(storage))
 export { assetType } from './asset-route'
 export {
   BEAT_EVERY,
