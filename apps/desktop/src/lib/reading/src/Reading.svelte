@@ -13,12 +13,13 @@
   import { paint, rangeOf, wordsOf } from './find'
   import { headingOffsets, positionOf, type Section, sectionAt } from './places'
   import { readingHtml, tagAnchor, unreadableHtml } from './render'
+  import { carrySizes, showSpot, sizesOf, spotIn } from './spot'
   import { trustsHtmlIn } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { followHref, MIDDLE, opensLink, workspace, tabAsk } from '../../workspace/src/api'
   import { theme } from '../../theme/src/api'
   import type { Tab } from '../../documents/src/api'
-  import { loadEmbed, resolveFile, resolveNote, resolveRelative } from '@orden/editor'
+  import { loadEmbed, resolveFile, resolveNote, resolveRelative, type Spot } from '@orden/editor'
   import { blockIds, decodeFragment, decodeTarget, isTabFile, pageFragment } from '@orden/markdown/links'
   import { links, pressQueryRow } from '../../link-index/src/api'
 
@@ -82,16 +83,23 @@
       return unreadableHtml(source.text)
     })
     if (mine !== latest) return
-    const again = html !== ''
-    const kept = scroller?.scrollTop ?? 0
+    const kept = html !== '' && scroller && surface ? (held ?? spotIn(scroller, surface)) : null
+    const sizes = surface ? sizesOf(surface) : []
     html = next
     await tick()
-    if (surface) placeHead(surface)
+    if (surface) {
+      carrySizes(surface, sizes)
+      placeHead(surface)
+    }
     changed()
+    const place = () => {
+      if (kept) hold(kept)
+      else show(untrack(() => tab.anchor) ?? 0)
+    }
+    place()
     requestAnimationFrame(() => {
       if (mine !== latest) return
-      if (again && scroller && !headings().elements.length) scroller.scrollTop = kept
-      else show(untrack(() => tab.anchor) ?? 0)
+      place()
       undrawn?.()
       const papers = surface
         ? inlineFiles(
@@ -162,6 +170,10 @@
     const page = surface
     const { elements, offsets } = headings()
     if (!box) return
+    if (position <= 0) {
+      box.scrollTop = 0
+      return
+    }
     const { index, fraction } = sectionAt(position, offsets, tab.doc.length)
     const target = elements[index]
     if (target && !fraction) {
@@ -194,8 +206,27 @@
     const fraction = span > 0 ? Math.min(1, Math.max(0, (box.scrollTop - from) / span)) : 0
     return { section: { index, fraction }, offsets }
   }
+  let held: Spot | null = null
+  let heldAt = 0
+  function keep() {
+    if (!held || !scroller || !surface) return
+    showSpot(scroller, surface, held)
+    heldAt = scroller.scrollTop
+  }
+  function hold(spot: Spot) {
+    held = spot
+    keep()
+  }
+  $effect(() => {
+    const page = surface
+    if (!page) return
+    const sizes = new ResizeObserver(keep)
+    sizes.observe(page)
+    return () => sizes.disconnect()
+  })
   let scheduled = 0
   function moved() {
+    if (held && scroller && Math.abs(scroller.scrollTop - heldAt) > 1) held = null
     if (scheduled) return
     scheduled = requestAnimationFrame(() => {
       scheduled = 0

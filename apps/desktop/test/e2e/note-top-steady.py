@@ -23,6 +23,7 @@ NOTES = {
     "Grundlagen11": "# Grundlagen11\n\n" + BODY,
     "Grundlagen12": "---\ntags: [analysis]\n---\n\n# Grundlagen12\n\n" + BODY,
 }
+BOX = "(document.querySelector('article.orden-write')?.closest('.scroller') ?? window.orden.scrollDOM)"
 WRITES = """
 () => {
   if (window.__writes) return
@@ -32,7 +33,7 @@ WRITES = """
     configurable: true,
     get() { return own.get.call(this) },
     set(value) {
-      if (this.classList && this.classList.contains('cm-scroller')) {
+      if (this.classList && (this.classList.contains('cm-scroller') || this.classList.contains('orden-host'))) {
         const where = (new Error().stack || '').split('\\n').slice(2, 7).map((one) => one.trim()).join(' <- ')
         log.push({ value: Math.round(value), from: Math.round(own.get.call(this)), where })
       }
@@ -44,13 +45,20 @@ WRITES = """
 LOOKS = """(ms) => new Promise((done) => {
   const seen = []
   const start = performance.now()
-  const view = window.orden
+  const scroller = """ + BOX + """
+  const words = () => {
+    const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.data.includes('Unter einer')) return node.parentElement
+    }
+    return null
+  }
   const look = () => {
-    const box = view.scrollDOM.getBoundingClientRect().top
-    const head = view.dom.querySelector('.orden-note-head')
-    const first = [...view.contentDOM.querySelectorAll('.cm-line')].find((one) => one.textContent.includes('Unter einer'))
+    const box = scroller.getBoundingClientRect().top
+    const head = scroller.querySelector('.orden-note-head')
+    const first = words()
     const now = [
-      Math.round(view.scrollDOM.scrollTop),
+      Math.round(scroller.scrollTop),
       head ? Math.round(head.getBoundingClientRect().height) : -1,
       first ? Math.round(first.getBoundingClientRect().top - box) : -1,
     ]
@@ -62,7 +70,7 @@ LOOKS = """(ms) => new Promise((done) => {
   look()
 })"""
 def top(page: Page) -> float:
-    return float(page.evaluate("() => window.orden.scrollDOM.scrollTop"))
+    return float(page.evaluate(f"() => {BOX}.scrollTop"))
 def writes(page: Page) -> list[object]:
     return list(page.evaluate("() => (window.__writes || []).splice(0)"))
 def watch(page: Page, phase: str, ms: int) -> None:
@@ -78,7 +86,7 @@ def watch(page: Page, phase: str, ms: int) -> None:
         wrong(f"{phase}: the head was drawn empty: {samples}")
 def middle(page: Page) -> None:
     box = page.evaluate(
-        "() => { const r = window.orden.scrollDOM.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }"
+        f"() => {{ const r = {BOX}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }}"
     )
     page.mouse.move(box[0], box[1])
 def to_top(page: Page, phase: str) -> None:
@@ -87,7 +95,7 @@ def to_top(page: Page, phase: str) -> None:
     for _ in range(400):
         page.mouse.wheel(0, -60)
         page.wait_for_timeout(16)
-        heights.append(page.evaluate("() => document.querySelector('.orden-note-head')?.offsetHeight ?? -1"))
+        heights.append(page.evaluate(f"() => {BOX}.querySelector('.orden-note-head')?.offsetHeight ?? -1"))
         if top(page) <= 0:
             break
     if 0 in heights:
@@ -135,6 +143,27 @@ def one_note(page: Page, engine: str, name: str) -> None:
     page.wait_for_timeout(300)
     watch(page, f"{engine} {name} PageUp to the top", 3000)
     DRIVE.shot(page, f"{engine}-{name}")
+    DRIVE.reading(page)
+    wait_for(page, f"{BOX}.querySelector('.orden-note-head [data-title]')", "the head in reading mode")
+    page.wait_for_timeout(500)
+    watch(page, f"{engine} {name} reading opened", 3000)
+    for depth in (145, 600, 3000):
+        middle(page)
+        page.mouse.wheel(0, depth)
+        page.wait_for_timeout(400)
+        to_top(page, f"{engine} {name} reading down {depth}")
+        watch(page, f"{engine} {name} reading down {depth} and wheeled back", 3000)
+    page.evaluate(
+        """() => {
+          const note = window.ordenApp.workspace.active.note
+          const text = note.live.text.toString()
+          note.replace(text + '\\nWritten elsewhere.\\n', false)
+        }"""
+    )
+    watch(page, f"{engine} {name} reading, a change from elsewhere", 3000)
+    DRIVE.shot(page, f"{engine}-{name}-reading")
+    page.evaluate("() => window.ordenApp.workspace.toggleReading()")
+    wait_for(page, "window.orden?.scrollDOM.clientHeight > 0 && !document.querySelector('article.orden-write')", "editing again")
 def drive(browser: Browser, engine: str, origin: str) -> None:
     page = DRIVE.page(browser, viewport={"width": 1600, "height": 1040})
     DRIVE.open(page, origin=origin)

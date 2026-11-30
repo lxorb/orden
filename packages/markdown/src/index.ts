@@ -8,6 +8,7 @@ import { type PropertiesMode, propertiesSource, propertiesTable, readProperties 
 import { keptWidths, withoutComments } from './comments'
 import { type Cover, coverFigure, coverOf } from './cover'
 import { stripFrontMatter } from './front-matter'
+import { newlines as linesIn, sourceLines } from './source-lines'
 import { attributeUrl, escape, pathHref, safeHref, safeSrc } from './html'
 import { htmlBlockCard, ownMarkup } from './html-block'
 import {
@@ -63,6 +64,7 @@ export interface RenderOptions {
   breaks?: boolean
   locale?: string
   headings?: Heading[]
+  lines?: boolean
 }
 export { hardBreaks, setHardBreaks } from './breaks'
 export interface CodeBlock {
@@ -313,6 +315,7 @@ export function codeBlocks(source: string): CodeBlock[] {
 export const lexMarkdown = (source: string): Token[] => trusting.lexer(source)
 const needsOwn = (options: RenderOptions): boolean =>
   options.toc === true ||
+  options.lines === true ||
   options.code !== undefined ||
   options.resolveLink !== undefined ||
   options.resolveNoteHref !== undefined ||
@@ -328,6 +331,7 @@ function inside(options: RenderOptions): RenderOptions {
   delete rest.toc
   delete rest.cover
   delete rest.blockAnchors
+  delete rest.lines
   return rest
 }
 function anchored(words: string): string {
@@ -402,6 +406,7 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): str
   const marked = needsOwn(options) ? renderer(options, headings, embeds) : options.escapeHtml ? publishing : trusting
   const words = stripFrontMatter(source)
   const body = withoutComments(options.blockAnchors ? anchored(words) : withoutBlockIds(words), true)
+  if (options.lines) marked.use(sourceLines(body, linesIn(source.slice(0, source.length - words.length))))
   let html = parsedOrPlain(marked, body, options.breaks ?? hardBreaks())
   if (options.blockAnchors) html = blockAnchorsDrawn(html)
   html = markAbbreviations(html, collectAbbreviations(body))

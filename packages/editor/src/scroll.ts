@@ -13,3 +13,7 @@ export function showLine(view: EditorView, pos: number) {
   if (place) view.dispatch({ effects: place })
   else view.scrollDOM.scrollTop = 0
 }
+export interface Spot {
+  readonly line: number
+  readonly lift: number
+}

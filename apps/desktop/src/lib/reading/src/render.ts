@@ -44,6 +44,7 @@ export async function readingHtml(note: Note, scheme: Scheme, trusted: boolean, 
     renderMarkdown(note.text, {
       footnotes: true,
       blockAnchors: true,
+      lines: true,
       cover: keptCoverOf(note.path) ?? true,
       toc: true,
       escapeHtml: !trusted,
