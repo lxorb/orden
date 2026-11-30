@@ -37,6 +37,17 @@ CENTRE = """(([words]) => {
   const box = body.getBoundingClientRect()
   return JSON.stringify([box.left, box.top + Math.min(box.height / 2, 12), box.width, devicePixelRatio])
 })"""
+LEVEL = """JSON.stringify((() => {
+  const box = document.querySelector('[data-chat-pane=chat] .composer .box')
+  const tool = box?.querySelector(".tool[aria-label='Attach something']")
+  const words = box?.querySelector('.placeholder') ?? [...(box?.querySelectorAll('.cm-line') ?? [])].findLast((one) => one.textContent)
+  if (!tool || !words) return null
+  const range = document.createRange()
+  range.selectNodeContents(words)
+  const rect = [...range.getClientRects()].filter((one) => one.height > 0).at(-1)
+  const middle = (one) => one.top + one.height / 2
+  return rect ? middle(rect) - middle(tool.getBoundingClientRect()) : null
+})())"""
 KNOWN: dict[str, str] = {}
 PHONE = phone_kit.Phone(__file__, "chat", known=KNOWN, ready=f"!!{APP} && !!{APP}.chats")
 say, wrong = PHONE.say, PHONE.wrong
@@ -154,12 +165,19 @@ def opens(name: str = "Team talk") -> None:
     screen_is("chat", f"{name} to open")
     PHONE.page.wait_for(f"{BODIES}.length > 0", f"the messages of {name}")
     time.sleep(1)
+def level(what: str) -> None:
+    off = json.loads(str(PHONE.page.evaluate(LEVEL)))
+    say(f"{what}: {off}px from the middle of the composer's buttons")
+    if off is None or abs(off) > 1.5:
+        wrong(f"{what} sits {off}px off the middle of the composer's + and emoji buttons")
 def sends() -> None:
     page = PHONE.page
     page.wait_for(f"{BODIES}.includes('The draft is up')", "Lucile's message")
     PHONE.shot("6-chat")
     PHONE.look("chat")
+    level("the composer's placeholder")
     typed("Hello from the phone", COMPOSER, "a message typed in the composer")
+    level("the line typed in the composer")
     PHONE.above_keys("7-composer", COMPOSER, [SEND])
     page.press(SEND)
     page.wait_for(f"{BODIES}.includes('Hello from the phone')", "the message sent to show")

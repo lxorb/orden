@@ -581,16 +581,21 @@
     padding: 0 var(--space-4) 0;
   }
   .box {
+    --composer-tool: 32px;
+    --composer-line: 20px;
     align-items: flex-end;
     gap: var(--space-1);
     min-height: 42px;
     padding: 4px;
   }
+  :global([data-touch]) .box {
+    --composer-tool: var(--touch-target);
+    --composer-line: 24px;
+  }
   .field {
     position: relative;
     flex: 1;
     min-width: 0;
-    align-self: center;
   }
   .editor :global(.cm-editor) {
     height: auto;
@@ -604,15 +609,16 @@
   .editor :global(.cm-scroller) {
     overflow-y: auto;
     font-family: var(--font-ui);
-    line-height: 1.45;
+    line-height: var(--composer-line);
   }
   .editor :global(.cm-content:is(#write, .orden-write)) {
     max-width: none;
     margin: 0;
-    padding: 5px 0;
+    padding: calc((var(--composer-tool) - var(--composer-line)) / 2) 0;
     min-height: 0;
     font-family: var(--font-ui);
     font-size: var(--text-row);
+    line-height: var(--composer-line);
   }
   .editor :global(.cm-line) {
     padding: 0 var(--space-1);
@@ -622,27 +628,26 @@
   }
   .placeholder {
     position: absolute;
-    top: 5px;
+    top: calc((var(--composer-tool) - var(--composer-line)) / 2);
+    right: var(--space-1);
     left: var(--space-1);
+    overflow: hidden;
     color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
     pointer-events: none;
     font-size: var(--text-row);
-    line-height: 1.45;
+    line-height: var(--composer-line);
   }
   .tool,
   .send {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: var(--composer-tool);
+    height: var(--composer-tool);
     padding: 0;
     border: none;
     border-radius: var(--radius-md);
-  }
-  :global([data-touch]) .tool,
-  :global([data-touch]) .send {
-    width: var(--touch-target);
-    height: var(--touch-target);
   }
   :global([data-touch]) .also,
   :global([data-touch]) .waiting {
