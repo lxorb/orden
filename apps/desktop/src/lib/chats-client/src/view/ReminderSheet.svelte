@@ -1,12 +1,12 @@
 <script lang="ts">
+  import { dayOf } from '../../../platform/src/api'
   import { DateField, Sheet, TimeField } from '../../../ui-controls/src/api'
   import { atOf, remindTimes } from './remind-times'
 
   const { onpick, onclose }: { onpick: (at: number) => void; onclose: () => void } = $props()
   const now = new Date()
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-  const two = (value: number) => String(value).padStart(2, '0')
-  let day = $state(`${tomorrow.getFullYear()}-${two(tomorrow.getMonth() + 1)}-${two(tomorrow.getDate())}`)
+  let day = $state(dayOf(tomorrow))
   let clock = $state('09:00')
   const at = $derived(atOf(day, clock))
   const ready = $derived(at !== null && at > Date.now())
