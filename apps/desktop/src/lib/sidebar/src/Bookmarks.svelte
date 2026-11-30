@@ -182,8 +182,12 @@
       if (event.clientY < box.top) raised = true
       else if (event.clientY > box.bottom) raised = false
     }
+    window.addEventListener('dragenter', watch, true)
     window.addEventListener('dragover', watch, true)
-    return () => window.removeEventListener('dragover', watch, true)
+    return () => {
+      window.removeEventListener('dragenter', watch, true)
+      window.removeEventListener('dragover', watch, true)
+    }
   })
   function open(row: Row, how: OpenHow) {
     const mark = row.mark
