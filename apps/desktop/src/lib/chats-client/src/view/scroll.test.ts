@@ -1,7 +1,7 @@
 import type { Message, Who } from '@orden/chats'
 import { describe, expect, test } from 'vitest'
 import { messageOf } from '../test-account'
-import { atBottom, glides, ownSent } from './scroll'
+import { atBottom, glides, ownSent, type Pin, staysStuck } from './scroll'
 import { type Item, rowsOf } from './rows'
 
 const EMIL: Who = 'user:emil'
@@ -28,6 +28,28 @@ describe('scrolling', () => {
     expect(glides(1200, 400)).toBe(true)
     expect(glides(1201, 400)).toBe(false)
     expect(glides(0, 400)).toBe(false)
+  })
+})
+describe('staying at the bottom (lxorb/orden-issues#1952)', () => {
+  const box = (scrollTop: number, scrollHeight: number) => ({ scrollTop, clientHeight: 400, scrollHeight })
+  const pin = (more: Partial<Pin> = {}): Pin => ({ stuck: true, at: 600, when: 1000, felt: 0, ...more })
+  test('rows drawn taller than estimated under a stuck view do not let go of the bottom', () => {
+    expect(staysStuck(box(600, 1062), pin())).toBe(true)
+  })
+  test('rows drawn shorter for a moment pull the view up a little, and that does not let go either', () => {
+    expect(staysStuck(box(542, 1062), pin())).toBe(true)
+  })
+  test('the reader scrolling up lets go at once, by wheel, touch, key or press, however little', () => {
+    expect(staysStuck(box(542, 1062), pin({ felt: 1010 }))).toBe(false)
+    expect(staysStuck(box(590, 1062), pin({ felt: 1500 }))).toBe(false)
+  })
+  test('a jump far up lets go, whatever moved it', () => {
+    expect(staysStuck(box(0, 1062), pin())).toBe(false)
+    expect(staysStuck(box(399, 1062), pin())).toBe(false)
+  })
+  test('a view that was not stuck does not become stuck above the bottom', () => {
+    expect(staysStuck(box(600, 1062), pin({ stuck: false }))).toBe(false)
+    expect(staysStuck(box(996, 1400), pin({ stuck: false }))).toBe(true)
   })
 })
 describe('optimistic sends', () => {

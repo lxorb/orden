@@ -13,7 +13,7 @@
   import MessageSheet from './MessageSheet.svelte'
   import { type Swiping, swipeReply } from './swipe'
   import type { Item } from './rows'
-  import { atBottom, glides, ownSent } from './scroll'
+  import { atBottom, glides, ownSent, type Pin, staysStuck } from './scroll'
   import { dayLine } from './when'
   import { type Anchor, anchorAt, anchored, Heights } from './window'
 
@@ -45,6 +45,7 @@
   let width = $state(0)
   let version = $state(0)
   let stuck = $state(true)
+  const pin: Omit<Pin, 'stuck'> = { at: Number.POSITIVE_INFINITY, when: 0, felt: 0 }
   let lit = $state<string | null>(null)
   let gliding = false
   let glideEnds: ReturnType<typeof setTimeout> | undefined
@@ -119,11 +120,16 @@
           target.where === 'centre' ? rowTop - room / 2 + heights.heightOf(at) / 2 : rowTop - Math.min(120, room * 0.25)
         box.scrollTop = Math.max(0, y)
         stuck = atBottom(box)
+        pin.at = stuck ? box.scrollTop : Number.POSITIVE_INFINITY
         anchor = { key: target.key, offset: rowTop - box.scrollTop }
         target = null
       }
     } else if (stuck) {
-      if (!gliding) box.scrollTop = box.scrollHeight
+      if (!gliding) {
+        box.scrollTop = box.scrollHeight
+        pin.at = box.scrollTop
+        pin.when = performance.now()
+      }
     } else {
       const y = anchored(heights, keys, anchor)
       if (y !== null && Math.abs(y - box.scrollTop) >= 1) box.scrollTop = y
@@ -185,9 +191,15 @@
       if (!atBottom(box)) return
       endGlide()
     }
-    stuck = atBottom(box)
-    anchor = anchorAt(layout.heights, layout.keys, top)
+    const bottom = atBottom(box)
+    stuck = staysStuck(box, { ...pin, stuck })
+    pin.at = bottom ? box.scrollTop : stuck ? pin.at : Number.POSITIVE_INFINITY
     hovered = null
+    if (stuck && !bottom) {
+      settle()
+      return
+    }
+    anchor = anchorAt(layout.heights, layout.keys, top)
   }
   $effect(() => {
     const { from, to } = span
@@ -233,6 +245,9 @@
     if (newAt === undefined) return
     target = { key: 'new', where: 'line' }
     settle()
+  }
+  function felt() {
+    pin.felt = performance.now()
   }
   function endGlide() {
     gliding = false
@@ -406,15 +421,22 @@
     bind:clientHeight={room}
     bind:clientWidth={width}
     {onscroll}
-    onkeydown={onKey}
+    onkeydown={(event) => {
+      felt()
+      onKey(event)
+    }}
+    onpointerdown={felt}
     onpointermove={pointing}
     onpointerleave={() => (hovered = null)}
     onwheel={() => {
+      felt()
       if (gliding) endGlide()
     }}
     ontouchstart={() => {
+      felt()
       if (gliding) endGlide()
     }}
+    ontouchmove={felt}
     use:longPress={longPressed}
     role="log"
     aria-live="polite"
