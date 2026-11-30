@@ -36,3 +36,18 @@ describe('a row on a phone', () => {
     expect(SOURCE).toContain('.sheet.phone :global(.orden-setting + .orden-setting::before),')
   })
 })
+describe('a pane', () => {
+  const scrollers = [...SOURCE.matchAll(/\n {2}([^\n{}]+) \{([^}]*)\}/g)]
+    .filter((one) => /overflow(-y)?:\s*(auto|scroll)/.test(one[2] ?? ''))
+    .map((one) => one[1])
+  test('scrolls as one page, the list beside it on its own, with no box inside that scrolls', () => {
+    expect(scrollers).toEqual(['nav', '.body'])
+    expect(SOURCE.match(/data-scrolls/g)).toHaveLength(2)
+  })
+  test('shows every row of its Shortcuts cards, which are no scroll containers', () => {
+    const list = /\n {2}\.shortcut-list \{([^}]*)\}/.exec(SOURCE)?.[1]
+    expect(list).toBeDefined()
+    expect(list).not.toMatch(/overflow|max-height|flex:\s*1 1 0/)
+    expect(SOURCE).toContain('<div class="shortcut-list">')
+  })
+})

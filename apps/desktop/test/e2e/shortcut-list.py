@@ -13,7 +13,8 @@ MEASURE = """
     page: body.scrollHeight,
     list: list.clientHeight,
     held: list.scrollHeight,
-    top: list.scrollTop,
+    top: body.scrollTop,
+    flows: getComputedStyle(list).overflowY,
     rows: list.querySelectorAll('.orden-setting').length,
     groups: list.querySelectorAll('.shortcut-group').length,
     lines: [...document.querySelectorAll('[role="region"][aria-label="Settings"] .pane p.hint')].map(
@@ -25,12 +26,12 @@ MEASURE = """
 """
 ROW_IN_VIEW = """
 (label) => {
-  const list = document.querySelector('.shortcut-list')
-  const row = [...list.querySelectorAll('.orden-setting')].find((one) =>
+  const body = document.querySelector('[role="region"][aria-label="Settings"] .body')
+  const row = [...body.querySelectorAll('.shortcut-list .orden-setting')].find((one) =>
     one.querySelector('.name')?.textContent.trim().startsWith(label),
   )
   if (!row) return null
-  const box = list.getBoundingClientRect()
+  const box = body.getBoundingClientRect()
   const at = row.getBoundingClientRect()
   return { inside: at.top >= box.top - 1 && at.bottom <= box.bottom + 1, landed: row.classList.contains('landed') }
 }
@@ -38,10 +39,10 @@ ROW_IN_VIEW = """
 def bounded(page: Page, name: str) -> dict:
     seen = wait_for(page, MEASURE, "the shortcut list")
     say(f"{name}: {seen}")
-    if seen["page"] > seen["body"] + 2:
-        wrong(f"{name}: the page scrolls ({seen['page']} in {seen['body']})")
-    if seen["held"] <= seen["list"]:
-        wrong(f"{name}: the list does not scroll ({seen['held']} in {seen['list']})")
+    if seen["page"] <= seen["body"] + 2:
+        wrong(f"{name}: the page does not scroll ({seen['page']} in {seen['body']})")
+    if seen["held"] > seen["list"] + 2 or seen["flows"] in ("auto", "scroll"):
+        wrong(f"{name}: the list scrolls in a box of its own ({seen['held']} in {seen['list']}, {seen['flows']})")
     if seen["rows"] < 60:
         wrong(f"{name}: only {seen['rows']} shortcuts in the list")
     if seen["lines"]:
@@ -60,29 +61,32 @@ def drive(browser: Browser) -> None:
             page.wait_for_timeout(300)
         bounded(page, name)
         DRIVE.shot(page, f"{name}-list")
-        page.locator(".shortcut-list").evaluate("(list) => { list.scrollTop = 900 }")
+        page.locator("[role=region][aria-label=Settings] .body").evaluate("(body) => { body.scrollTop = 900 }")
         page.wait_for_timeout(200)
         sticky = page.evaluate(
             """() => {
-              const list = document.querySelector('.shortcut-list')
-              const top = list.getBoundingClientRect().top
-              return [...list.querySelectorAll('.shortcut-group h3')].some(
-                (one) => Math.abs(one.getBoundingClientRect().top - top) < 2,
-              )
+              const body = document.querySelector('[role="region"][aria-label="Settings"] .body')
+              const top = body.getBoundingClientRect().top
+              const pad = parseFloat(getComputedStyle(body).paddingTop)
+              return [...body.querySelectorAll('.shortcut-group h3')].some((one) => {
+                const at = one.getBoundingClientRect().top - top
+                return Math.abs(at) < 2 || Math.abs(at - pad) < 2
+              })
             }"""
         )
-        say(f"{name}: a group header holds at the top of the list: {sticky}")
+        say(f"{name}: a group header holds at the top of the page: {sticky}")
         if not sticky:
-            wrong(f"{name}: no group header stays at the top while the list scrolls")
+            wrong(f"{name}: no group header stays at the top while the page scrolls")
+        left = page.evaluate(MEASURE)["top"]
         page.evaluate("() => window.ordenApp.settings.show('editor')")
         page.wait_for_timeout(300)
         page.evaluate("() => window.ordenApp.settings.show('shortcuts')")
         page.evaluate("() => { window.ordenApp.settings.listing = false }")
         page.wait_for_timeout(400)
         top = page.evaluate(MEASURE)["top"]
-        say(f"{name}: back on Shortcuts the list is at {top}")
-        if abs(top - 900) > 2:
-            wrong(f"{name}: the list lost its place ({top})")
+        say(f"{name}: left Shortcuts at {left}, back on it the page is at {top}")
+        if left < 100 or abs(top - left) > 2:
+            wrong(f"{name}: the page lost its place ({top})")
         if name == "wide":
             hint = page.evaluate(
                 """() => [...document.querySelectorAll('.shortcut-list .orden-setting')]
@@ -105,7 +109,7 @@ def drive(browser: Browser) -> None:
             landed = wait_for(page, "() => (" + ROW_IN_VIEW + ")('Quit')", "the deep link")
             say(f"deep link to Quit: {landed}")
             if not landed["inside"]:
-                wrong("the deep link left Quit outside the list's view")
+                wrong("the deep link left Quit outside the page's view")
             row = page.locator(".shortcut-list .orden-setting.shortcut", has_text="New note").first
             key = row.locator("button.key")
             key.scroll_into_view_if_needed()
@@ -122,4 +126,4 @@ def drive(browser: Browser) -> None:
                 wrong(f"rebinding did not take: {shown!r}")
             row.locator(".revert").click()
         page.close()
-raise SystemExit(DRIVE.run(drive, "the shortcut list scrolls in its own box"))
+raise SystemExit(DRIVE.run(drive, "the shortcut list scrolls with the page, in no box of its own"))

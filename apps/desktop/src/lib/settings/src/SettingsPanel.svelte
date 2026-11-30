@@ -382,7 +382,6 @@
   {#if !stacked || !settings.listing}
     <div
       class="body"
-      class:filled={settings.section === 'shortcuts' && !query}
       data-scrolls
       data-scroll-key={query && !stacked ? 'search' : settings.section}
       bind:this={body}
@@ -935,7 +934,7 @@
     />
   </label>
 
-  <div class="shortcut-list" data-scrolls use:scrollbar>
+  <div class="shortcut-list">
     {#each keyGroups as group (group.id)}
       <section class="shortcut-group">
         <h3>{group.label}</h3>
@@ -1550,21 +1549,10 @@
   .setting.shortcut {
     gap: var(--space-2);
   }
-  .body.filled {
-    display: flex;
-    flex-direction: column;
-  }
-  .body.filled > .pane {
-    flex: 1 0 auto;
-  }
   .shortcut-list {
-    flex: 1 1 0;
-    min-height: 12rem;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    overflow-y: auto;
-    overscroll-behavior: contain;
   }
   .shortcut-group {
     display: flex;
