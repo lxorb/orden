@@ -39,6 +39,9 @@ describe('the chat push a phone receives', () => {
   ])('is refused with %s as %s', (key, value) => {
     expect(chatPushOf({ ...PUSH, [key]: value })).toBeNull()
   })
+  test('of a reminder is read back with its reason', () => {
+    expect(chatPushOf({ ...PUSH, title: 'Reminder', reason: 'reminder' })?.reason).toBe('reminder')
+  })
   test('is refused when it is not an object', () => {
     for (const one of [null, 'chat', 3, undefined]) expect(chatPushOf(one)).toBeNull()
   })

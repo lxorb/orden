@@ -7,7 +7,7 @@ import { LUCILE, seeded } from './seed'
 import { useStore } from './source.svelte'
 import { pulledBy, replies } from './swipe'
 
-const GESTURES = { reply: () => undefined, quote: () => undefined, edit: () => undefined }
+const GESTURES = { reply: () => undefined, quote: () => undefined, edit: () => undefined, forward: () => undefined }
 const labels = (rows: MenuEntry[]) => rows.flatMap((one) => (one === DIVIDER ? [] : [one.label]))
 function opened() {
   const { store, thesis } = seeded()

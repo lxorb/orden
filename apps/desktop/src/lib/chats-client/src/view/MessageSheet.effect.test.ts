@@ -21,11 +21,18 @@ function held() {
   const ran: string[] = []
   const closed = vi.fn()
   const more = vi.fn()
-  const rows = messageMenu(page, message, page.view.role, {
-    reply: () => ran.push('reply'),
-    quote: () => ran.push('quote'),
-    edit: () => ran.push('edit'),
-  })
+  const rows = messageMenu(
+    page,
+    message,
+    page.view.role,
+    {
+      reply: () => ran.push('reply'),
+      quote: () => ran.push('quote'),
+      edit: () => ran.push('edit'),
+      forward: () => ran.push('forward'),
+    },
+    true,
+  )
   shown = mount(MessageSheet, {
     target: document.body,
     props: { page, message, rows, canReact: true, onmore: more, onclose: closed },

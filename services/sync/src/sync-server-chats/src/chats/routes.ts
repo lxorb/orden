@@ -34,6 +34,7 @@ import { askChat, CHAT_AWAY, chatsMoved } from './ask'
 import { categoriesFor, changeCategory, dropCategory, fileChat, makeCategory } from './categories'
 import { INVALID, RATE } from './placing'
 import { askingOf, reachChat, type Reached } from './reach'
+import { reminders } from './reminders'
 import { safety } from './safety'
 
 interface App {
@@ -560,3 +561,4 @@ chats.get('/:chat/files/:hash', async (context) => {
   })
 })
 chats.route('/', safety)
+chats.route('/', reminders)

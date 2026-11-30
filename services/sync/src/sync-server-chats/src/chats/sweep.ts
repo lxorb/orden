@@ -27,6 +27,7 @@ export async function sweepChats(env: Env, at: number): Promise<number> {
     ).bind(at, ...ids),
     noteChatFiles(env, 'f.chat_id in (select value from json_each(?2))', at, JSON.stringify(ids)),
     env.DB.prepare(`delete from chat_reads where chat_id in (${list})`).bind(...ids),
+    env.DB.prepare(`delete from chat_reminders where chat_id in (${list})`).bind(...ids),
     env.DB.prepare(`delete from chat_files where chat_id in (${list})`).bind(...ids),
     env.DB.prepare(`delete from chat_sockets where chat_id in (${list})`).bind(...ids),
     env.DB.prepare(`delete from chats where id in (${list})`).bind(...ids),

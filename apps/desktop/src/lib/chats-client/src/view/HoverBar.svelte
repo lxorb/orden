@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
   import { dur, fade } from '../../../platform/src/api'
-  import { emojiRecent } from '../../../emoji/src/api'
   import { Glyph } from '../../../chat-kit/src/api'
+  import { quickReactions } from './quick-reactions.svelte'
   import { tip } from './tips.svelte'
 
   const {
@@ -12,7 +12,7 @@
     onreact,
     onpicker,
     onreply,
-    onquote,
+    onforward,
     onmenu,
   }: {
     message: Message
@@ -21,10 +21,10 @@
     onreact: (emoji: string) => void
     onpicker: (from: HTMLElement) => void
     onreply: () => void
-    onquote: () => void
+    onforward: () => void
     onmenu: (event: MouseEvent) => void
   } = $props()
-  const quick = $derived(emojiRecent.first(3))
+  const quick = $derived(quickReactions.first(3))
 </script>
 
 <div
@@ -36,7 +36,13 @@
 >
   {#if canPost}
     {#each quick as emoji (emoji)}
-      <button type="button" class="one emoji" aria-label={emoji} onclick={() => onreact(emoji)}>{emoji}</button>
+      <button
+        type="button"
+        class="one emoji"
+        aria-label={`React with ${emoji}`}
+        use:tip={() => `React with ${emoji}`}
+        onclick={() => onreact(emoji)}>{emoji}</button
+      >
     {/each}
     <button
       type="button"
@@ -48,10 +54,10 @@
     <button type="button" class="one" aria-label="Reply" use:tip={() => 'Reply'} onclick={onreply}
       ><Glyph name="reply" /></button
     >
-    <button type="button" class="one" aria-label="Quote" use:tip={() => 'Quote'} onclick={onquote}
-      ><Glyph name="quote" /></button
-    >
   {/if}
+  <button type="button" class="one" aria-label="Forward" use:tip={() => 'Forward'} onclick={onforward}
+    ><Glyph name="forward" /></button
+  >
   <button type="button" class="one" aria-label="More" use:tip={() => 'More'} onclick={(event) => onmenu(event)}
     ><Glyph name="more" /></button
   >
@@ -60,7 +66,7 @@
 <style>
   .bar {
     position: absolute;
-    right: max(var(--space-3), calc(100% - var(--readable, 100%) - 60px));
+    right: var(--space-3);
     z-index: var(--z-lifted);
     display: flex;
     gap: 1px;

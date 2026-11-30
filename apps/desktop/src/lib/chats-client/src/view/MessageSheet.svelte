@@ -6,6 +6,7 @@
   import { firstLine } from './body'
   import type { ChatPage } from './chat.svelte'
   import { nameOf } from './people'
+  import { quickReactions } from './quick-reactions.svelte'
 
   const {
     page,
@@ -24,7 +25,7 @@
   } = $props()
   const QUICK = ['👍', '❤️', '😂', '🎉', '🙏']
   const QUICK_SHOWN = 5
-  const quick = $derived([...new Set([...emojiRecent.first(QUICK_SHOWN), ...QUICK])].slice(0, QUICK_SHOWN))
+  const quick = $derived([...new Set([...quickReactions.first(QUICK_SHOWN), ...QUICK])].slice(0, QUICK_SHOWN))
   const shown = $derived(trim(rows))
   const reacted = (emoji: string) => !!message && !!page.me && (message.reactions[emoji] ?? []).includes(page.me)
   function react(emoji: string) {

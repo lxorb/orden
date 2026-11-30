@@ -55,6 +55,11 @@ class ChatPushesTest {
   }
 
   @Test
+  fun aReminderPushIsRead() {
+    assertEquals("reminder", ChatPushes.of(push + ("reason" to "reminder"))?.reason)
+  }
+
+  @Test
   fun thePressOpensTheChatAtTheMessage() {
     val link = ChatPushes.link(chat, "msg00000001")
     assertEquals("orden-chat://chat/$chat?message=msg00000001", link)

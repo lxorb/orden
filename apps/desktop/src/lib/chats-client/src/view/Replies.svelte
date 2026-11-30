@@ -8,6 +8,7 @@
   import type { ChatPage } from './chat.svelte'
   import Composer from './Composer.svelte'
   import { Glyph } from '../../../chat-kit/src/api'
+  import { forward } from './forward'
   import { messageMenu } from './message-menu'
   import MessageRow from './MessageRow.svelte'
   import { type Item, rowsOf } from './rows'
@@ -68,6 +69,7 @@
         reply: () => composer?.focus(),
         quote: () => composer?.focus(),
         edit: () => (page.editing = { id: message.id, replies: true }),
+        forward: () => void forward(page, message),
       }),
     )
   }

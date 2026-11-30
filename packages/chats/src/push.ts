@@ -3,7 +3,7 @@ import { isChatId } from './pointer'
 import type { Who } from './types'
 import { isWho } from './wire'
 
-export type ChatPushReason = 'mention' | 'reply' | 'direct' | 'all'
+export type ChatPushReason = 'mention' | 'reply' | 'direct' | 'all' | 'reminder'
 export interface ChatPush {
   kind: 'chat'
   v: '1'
@@ -20,7 +20,7 @@ export interface ChatPush {
   text: 'yes' | 'no'
 }
 export const LONGEST_PUSH_TEXT = 240
-const REASONS: readonly ChatPushReason[] = ['mention', 'reply', 'direct', 'all']
+const REASONS: readonly ChatPushReason[] = ['mention', 'reply', 'direct', 'all', 'reminder']
 const PREFIX = 'orden-chat://chat/'
 const MESSAGE = /^[0-9A-Za-z_-]{1,64}$/
 const WHOLE = /^\d{1,16}$/

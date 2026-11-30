@@ -31,7 +31,10 @@
   import { Avatar } from '../../../faces/src/api'
   import { firstLine } from './body'
   import { faceOf, nameOf } from './people'
+  import { remindWords } from './remind-times'
+  import { type Reminder, reminders } from './reminders.svelte'
   import { saved } from './saved.svelte'
+  import { tip } from './tips.svelte'
   import { store } from './source.svelte'
   import { byPriority, isLevel, LEVELS, type Level } from '@orden/chats/priority'
   import { priorities } from '../priorities.svelte'
@@ -149,7 +152,12 @@
     activity = await store().search('mentions:me')
     activityRead = true
   }
-  onMount(() => void lookActive())
+  const waitingHere = $derived(onlyHere(reminders.waiting, here))
+  const wentHere = $derived(onlyHere(reminders.went, here))
+  onMount(() => {
+    void lookActive()
+    void reminders.load()
+  })
   function open(chat: ChatEntry | undefined, message?: string) {
     if (chat) host().openEntry(chat, message)
   }
@@ -206,6 +214,29 @@
         <span class="orden-row-meta count">{localNumber(count)}</span>
       {/if}
     </button>{/if}
+{/snippet}
+
+{#snippet reminder(one: Reminder)}
+  {@const chat = chatOf(one.chat)}
+  <div class="reminder">
+    <button
+      type="button"
+      class="orden-row"
+      aria-label={`${one.line}: ${remindWords(one.at)}`}
+      onclick={() => open(chat, one.message)}
+    >
+      <span class="orden-row-mark"><Glyph name="clock" /></span>
+      <span class="orden-row-label">{one.line || (chat?.name ?? '')}</span>
+      <span class="orden-row-meta">{remindWords(one.at)}</span>
+    </button>
+    <button
+      type="button"
+      class="orden-glyph cancel"
+      aria-label={one.sentAt === null ? 'Cancel reminder' : 'Dismiss reminder'}
+      use:tip={() => (one.sentAt === null ? 'Cancel reminder' : 'Dismiss reminder')}
+      onclick={() => void reminders.cancel(one.id)}><Glyph name="close" /></button
+    >
+  </div>
 {/snippet}
 
 {#snippet none(mood: Mood, words: string)}
@@ -307,7 +338,9 @@
     <button type="button" class="orden-row" onclick={() => (showing = 'saved')}>
       <span class="orden-row-mark"><Glyph name="saved" /></span>
       <span class="orden-row-label">Saved</span>
-      {#if savedHere.length}<span class="orden-row-meta">{localNumber(savedHere.length)}</span>{/if}
+      {#if savedHere.length + waitingHere.length}<span class="orden-row-meta"
+          >{localNumber(savedHere.length + waitingHere.length)}</span
+        >{/if}
     </button>
 
     <div
@@ -418,16 +451,30 @@
       <span class="orden-row-label">{showing === 'activity' ? 'Activity' : 'Saved'}</span>
     </button>
     {#if showing === 'activity'}
+      {#if wentHere.length}
+        <p class="orden-section">Reminders</p>
+        {#each wentHere as one (one.id)}
+          {@render reminder(one)}
+        {/each}
+        <p class="orden-section">Mentions</p>
+      {/if}
       {#each onlyHere(activity, here) as one (`${one.chat}:${one.message.id}`)}
         {@render found(one.chat, one.message.id, one.message.author, firstLine(one.message.body))}
       {:else}
         {#if activityRead}{@render none('bored', 'No mentions yet')}{/if}
       {/each}
     {:else}
+      {#if waitingHere.length}
+        <p class="orden-section">Reminders</p>
+        {#each waitingHere as one (one.id)}
+          {@render reminder(one)}
+        {/each}
+        {#if savedHere.length}<p class="orden-section">Saved</p>{/if}
+      {/if}
       {#each savedHere as one (`${one.chat}:${one.message}`)}
         {@render found(one.chat, one.message, one.author, one.line)}
       {:else}
-        {@render none('sleepy', 'Nothing saved yet')}
+        {#if !waitingHere.length}{@render none('sleepy', 'Nothing saved yet')}{/if}
       {/each}
     {/if}
   {/if}
@@ -560,6 +607,21 @@
   }
   .back {
     color: var(--muted-strong);
+  }
+  .reminder {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .reminder .orden-row {
+    flex: 1;
+    min-width: 0;
+  }
+  .cancel {
+    --glyph-size: 14px;
+    flex: none;
+    width: 24px;
+    height: 24px;
   }
   .none {
     display: flex;

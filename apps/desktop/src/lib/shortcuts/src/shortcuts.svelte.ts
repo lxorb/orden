@@ -97,6 +97,7 @@ class Shortcuts {
   tip(label: string | (() => string), id: string | null = null): (node: HTMLElement) => () => void {
     const said = typeof label === 'string' ? () => label : label
     return (node) => {
+      owned.add(node)
       const keys = id ? parseCombination(this.keyFor(id) ?? '', this.platform) : null
       if (keys) node.setAttribute('aria-keyshortcuts', ariaKeys(keys))
       let off: (() => void) | undefined
@@ -115,6 +116,7 @@ class Shortcuts {
       node.addEventListener('focusin', wake)
       return () => {
         gone = true
+        owned.delete(node)
         stop()
         off?.()
       }
@@ -287,5 +289,17 @@ function usable(value: unknown): KeyOverrides {
   return kept
 }
 export const shortcuts = new Shortcuts()
+const owned = new WeakSet<Element>()
+const ICON = 'button[aria-label], [role="button"][aria-label]'
+function iconTip(event: Event): void {
+  if (event instanceof PointerEvent && event.pointerType !== 'mouse') return
+  const node = event.target instanceof Element ? event.target.closest(ICON) : null
+  if (!(node instanceof HTMLElement) || owned.has(node) || node.title || node.textContent.trim()) return
+  shortcuts.tip(() => node.getAttribute('aria-label') ?? '')(node)
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerover', iconTip, { capture: true, passive: true })
+  document.addEventListener('focusin', iconTip, { capture: true, passive: true })
+}
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') watchLayout(window)
 heardElsewhere([STORAGE_KEY, PRESET_KEY], () => shortcuts.restore())

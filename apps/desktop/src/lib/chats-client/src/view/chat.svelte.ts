@@ -6,6 +6,7 @@ import { chatsView } from './chats-view.svelte'
 import type { ChatEntry, ChatView, Draft, Shown } from '../shapes'
 import { trimmed } from './compose'
 import { type Item, rowsOf } from './rows'
+import { quickReactions } from './quick-reactions.svelte'
 import { saved } from './saved.svelte'
 import { store } from './source.svelte'
 import { dayOf } from './when'
@@ -127,6 +128,7 @@ export class ChatPage {
   react(message: Message, emoji: string): void {
     const me = this.me
     const on = !(me && message.reactions[emoji]?.includes(me))
+    if (on) quickReactions.reacted(emoji)
     void store().react(this.id, message.id, emoji, on)
   }
   pin(message: Message): void {

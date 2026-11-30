@@ -1,6 +1,7 @@
 const RING = 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0'
 export const GLYPHS = {
   reply: 'M20 18v-2a4 4 0 0 0-4-4H4m5 5-5-5 5-5',
+  forward: 'm15 17 5-5-5-5M4 18v-2a4 4 0 0 1 4-4h12',
   quote: 'M17 6H3M21 12H8M21 18H8M3 12v6',
   react: 'M22 11v1a10 10 0 1 1-9-10M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01M16 5h6M19 2v6',
   smile: `${RING}M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01`,

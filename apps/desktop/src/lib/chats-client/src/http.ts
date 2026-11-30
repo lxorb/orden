@@ -75,6 +75,12 @@ export const putBlock = (who: Who) => answered(`/v2/chats/blocks/${encodeURIComp
 export const dropBlock = (who: Who) => answered(`/v2/chats/blocks/${encodeURIComponent(who)}`, { method: 'DELETE' })
 export const sendReport = (chat: string, report: { message?: string; who?: Who; reason: string }) =>
   answered(`${chatPath(chat)}/reports`, { body: report })
+const reminderPath = (id: string) => `/v2/chats/reminders/${encodeURIComponent(id)}`
+export const listReminders = (): Promise<unknown> => ask('/v2/chats/reminders').catch(() => null)
+export const putReminder = (id: string, reminder: unknown): Promise<unknown> =>
+  ask(reminderPath(id), { method: 'PUT', body: reminder }).catch(() => null)
+export const dropReminder = (id: string): Promise<boolean> =>
+  answered(reminderPath(id), { method: 'DELETE' }).catch(() => false)
 export const postRead = (chat: string, seq: number, back = false) =>
   answered(`${chatPath(chat)}/read`, { body: { seq, back } })
 export const putMe = (chat: string, notify: Notify | null, mutedUntil: number | null) =>

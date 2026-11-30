@@ -52,7 +52,7 @@ const message = {
   mentions: [],
   deleted: false,
 }
-const gestures = { reply: () => undefined, quote: () => undefined, edit: () => undefined }
+const gestures = { reply: () => undefined, quote: () => undefined, edit: () => undefined, forward: () => undefined }
 const labels = () =>
   messageMenu(page as never, message as never, 'write', gestures).flatMap((row) =>
     row && 'label' in row ? [row.label] : [],

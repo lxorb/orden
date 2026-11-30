@@ -38,7 +38,7 @@ object ChatPushes {
   private val MESSAGE = Regex("^[0-9A-Za-z_-]{1,64}$")
   private val WHOLE = Regex("^\\d{1,16}$")
   private val WHO = Regex("^(user|guest|program):[0-9A-Za-z_-]{1,64}$")
-  private val REASONS = setOf("mention", "reply", "direct", "all")
+  private val REASONS = setOf("mention", "reply", "direct", "all", "reminder")
   private const val DAY_MINUTES = 1440
 
   fun of(data: Map<String, String>): ChatPush? {

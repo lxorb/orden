@@ -57,7 +57,26 @@ const notices = new ChatNotices(world, () => ({
 chats.heard((chat, messages) => {
   if (hub.leads) notices.arrived(chat, messages)
 })
+const ringing = import('./view/reminders.svelte').then(({ reminders }) => {
+  reminders.ringWith({
+    leads: () => hub.leads,
+    ring: (one) =>
+      show({
+        title: 'Reminder',
+        body: one.line,
+        tag: `reminder:${one.id}`,
+        opened: () => world.open(one.chat, one.message),
+      }),
+  })
+  return reminders
+})
+let remindersAsked = false
+account.forgetWithSession(() => (remindersAsked = false))
 chats.watch(() => {
   residency.chats = chats.list.length > 0
+  if (!remindersAsked && chats.ready) {
+    remindersAsked = true
+    void ringing.then((one) => one.load())
+  }
   for (const entry of chats.list) notices.read(entry.id, entry.readSeq)
 })

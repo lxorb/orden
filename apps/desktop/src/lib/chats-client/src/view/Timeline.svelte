@@ -7,6 +7,7 @@
   import { estimate, READABLE } from './estimate'
   import { Glyph } from '../../../chat-kit/src/api'
   import HoverBar from './HoverBar.svelte'
+  import { forward } from './forward'
   import { messageMenu } from './message-menu'
   import MessageRow from './MessageRow.svelte'
   import MessageSheet from './MessageSheet.svelte'
@@ -333,6 +334,7 @@
         reply: () => onreply(message),
         quote: () => onquote(message),
         edit: () => onedit(message),
+        forward: () => void forward(page, message),
       }),
     )
   }
@@ -361,11 +363,18 @@
   const heldRows = $derived.by(() => {
     const one = held
     return one
-      ? messageMenu(page, one, role, {
-          reply: () => onreply(one),
-          quote: () => onquote(one),
-          edit: () => onedit(one),
-        })
+      ? messageMenu(
+          page,
+          one,
+          role,
+          {
+            reply: () => onreply(one),
+            quote: () => onquote(one),
+            edit: () => onedit(one),
+            forward: () => void forward(page, one),
+          },
+          true,
+        )
       : []
   })
   function longPressed(event: MouseEvent) {
@@ -463,7 +472,7 @@
           onreact={(emoji: string) => page.react(hoveredMessage, emoji)}
           onpicker={(from: HTMLElement) => onpicker(hoveredMessage, from)}
           onreply={() => onreply(hoveredMessage)}
-          onquote={() => onquote(hoveredMessage)}
+          onforward={() => void forward(page, hoveredMessage)}
           onmenu={(event: MouseEvent) => showMenu(event, hoveredMessage)}
         />
       {/if}

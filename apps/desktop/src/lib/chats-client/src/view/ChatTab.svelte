@@ -20,7 +20,6 @@
   import Replies from './Replies.svelte'
   import { store } from './source.svelte'
   import Timeline from './Timeline.svelte'
-  import Tip from './Tip.svelte'
   import Told from './Told.svelte'
   import { boxOf } from './tips.svelte'
 
@@ -278,8 +277,6 @@
     onclose={() => (polling = null)}
   />
 {/if}
-
-<Tip />
 
 <style>
   .chat-tab {

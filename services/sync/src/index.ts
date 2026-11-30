@@ -107,6 +107,7 @@ import {
   mailReports,
   sweepReports,
   sweepChats,
+  sendChatReminders,
   oauth,
   oauthMetadata,
   expireClients,
@@ -358,6 +359,7 @@ function scheduled(event: ScheduledEvent, given: Env, context: ExecutionContext)
   const at = Date.now()
   if (event.cron === EVERY_MINUTE) {
     context.waitUntil(sendDue(env, at))
+    context.waitUntil(sendChatReminders(env, at))
     context.waitUntil(openWaitingIssues(env, at))
     context.waitUntil(mailReports(env))
     return
