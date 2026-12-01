@@ -279,15 +279,12 @@ def the_newline(page: Page) -> None:
     page.wait_for_timeout(500)
     def breaks() -> int:
         return page.evaluate("() => document.querySelectorAll('#write p br').length")
-    is_true(breaks() == 0, f"CommonMark to begin with, so no break: {breaks()}")
-    shot(page, "reading-commonmark")
-    page.evaluate("() => window.ordenApp.modes.toggleHardBreaks()")
-    page.wait_for_timeout(900)
-    is_true(breaks() == 2, f"the switch breaks the wrapped paragraph: {breaks()}")
+    is_true(breaks() == 2, f"each newline breaks the wrapped paragraph: {breaks()}")
+    is_true(
+        page.evaluate("() => !('hardBreaks' in window.ordenApp.modes)"),
+        "and no switch is left to turn it off",
+    )
     shot(page, "reading-hard-breaks")
-    page.evaluate("() => window.ordenApp.modes.toggleHardBreaks()")
-    page.wait_for_timeout(900)
-    is_true(breaks() == 0, "and puts it back")
     page.evaluate("() => window.ordenApp.workspace.toggleReading()")
     page.wait_for_timeout(400)
 def the_link(page: Page) -> None:

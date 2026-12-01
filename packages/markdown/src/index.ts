@@ -1,6 +1,5 @@
 import { Marked, Renderer, type Tokenizer } from 'marked'
 import { backpedal } from './backpedal'
-import { hardBreaks } from './breaks'
 import type { Token, Tokens } from 'marked'
 import { chartFigure } from './chart'
 import { captionIn, languageIn } from './code'
@@ -61,12 +60,10 @@ export interface RenderOptions {
   tagHref?: TagHref
   resolveEmbed?: EmbedResolver
   resolvePicture?: PictureResolver
-  breaks?: boolean
   locale?: string
   headings?: Heading[]
   lines?: boolean
 }
-export { hardBreaks, setHardBreaks } from './breaks'
 export interface CodeBlock {
   language: string
   code: string
@@ -392,9 +389,9 @@ function leafLines(token: Token): Set<string> {
   walk(token)
   return out
 }
-function parsedOrPlain(marked: Marked, body: string, breaks: boolean): string {
+function parsedOrPlain(marked: Marked, body: string): string {
   try {
-    return marked.parse(body, { async: false, breaks })
+    return marked.parse(body, { async: false, breaks: true })
   } catch (error) {
     if (!(error instanceof RangeError)) throw error
     return `<p>${escape(body)}</p>\n`
@@ -407,7 +404,7 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): str
   const words = stripFrontMatter(source)
   const body = withoutComments(options.blockAnchors ? anchored(words) : withoutBlockIds(words), true)
   if (options.lines) marked.use(sourceLines(body, linesIn(source.slice(0, source.length - words.length))))
-  let html = parsedOrPlain(marked, body, options.breaks ?? hardBreaks())
+  let html = parsedOrPlain(marked, body)
   if (options.blockAnchors) html = blockAnchorsDrawn(html)
   html = markAbbreviations(html, collectAbbreviations(body))
   if (options.toc) {

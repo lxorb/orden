@@ -127,7 +127,6 @@
       trustsHtmlIn(tab.note),
       reach,
       links.locksSeen(),
-      modes.hardBreaks,
       picturesDrawn(),
     ]
     if (!reasons.length) return

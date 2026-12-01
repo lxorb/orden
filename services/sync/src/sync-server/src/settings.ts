@@ -51,7 +51,6 @@ const KNOWN: Record<string, Check> = {
     value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0)
       ? null
       : 'highlightTone must be a whole number or null',
-  hardBreaks: switched('hardBreaks'),
   linkFormat: wordOf('linkFormat', LINK_FORMATS),
   properties: wordOf('properties', PROPERTIES_MODES),
   chatHours: (value) =>
@@ -83,6 +82,7 @@ const RETIRED: ReadonlySet<string> = new Set([
   'canvasTurns',
   'canvasTurnSnaps',
   'chatKeywords',
+  'hardBreaks',
 ])
 const SECRET_KEYS = new Set(['apiKey', 'headers', 'key', 'token', 'password'])
 function holdsSecret(value: unknown): boolean {

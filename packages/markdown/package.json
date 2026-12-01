@@ -9,7 +9,6 @@
     "./addresses": "./src/addresses.ts",
     "./article": "./src/article.ts",
     "./block-names": "./src/block-names.ts",
-    "./breaks": "./src/breaks.ts",
     "./callouts": "./src/callouts.ts",
     "./canvas": "./src/canvas.ts",
     "./chart": "./src/chart.ts",

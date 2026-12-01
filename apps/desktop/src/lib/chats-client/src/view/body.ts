@@ -16,7 +16,6 @@ export function bodyHtml(body: string, from: string | null = null): string {
   if (known !== undefined) return known
   const html = viewHtml(body, {
     escapeHtml: true,
-    breaks: true,
     resolvePicture: (src) => imageUrl(src),
     resolveLink: (link) => {
       if (!link.target) return null

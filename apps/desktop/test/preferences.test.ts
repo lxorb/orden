@@ -46,7 +46,7 @@ describe('the sentence behind a setting', () => {
   })
   test('still explains the words that explain nothing to somebody new', () => {
     expect(field('general', 'Smart dates').hint).toMatch(/dates/)
-    expect(field('editor', 'A single newline breaks the line').hint).toMatch(/standard markdown/)
+    expect(field('editor', 'Smart punctuation').hint).toMatch(/typographic/)
   })
 })
 describe('the Markdown settings', () => {

@@ -71,7 +71,7 @@ describe('a CSV as one note per row', () => {
   test("a paragraph's dollars, tildes and percent signs are its words", () => {
     const note = rowNote(['Name', 'Notes'], { Name: 'Dune', Notes: 'Costs $5-$10\nformat is %%d' })
     expect(note.text).toContain('Costs \\$5-\\$10\nformat is %\\%d')
-    expect(renderMarkdown(note.text)).toContain('Costs $5-$10\nformat is %%d')
+    expect(renderMarkdown(note.text)).toContain('Costs $5-$10<br>format is %%d')
   })
   test('and neither the name of that column nor its words open markup', () => {
     const note = rowNote(['Name', '<i>Notes</i>'], {

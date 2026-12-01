@@ -10,7 +10,6 @@ export interface Around {
   env: Env
   space: Space
   author: string | null
-  breaks: boolean
   listed: readonly Listed[]
   pages: ReadonlyMap<string, string>
   files: ReadonlyMap<string, string>

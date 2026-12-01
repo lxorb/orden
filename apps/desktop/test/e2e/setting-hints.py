@@ -42,11 +42,11 @@ def every_pane(page: Page) -> None:
         wrong(f"only {hinted} settings with an i were found across the panes")
 def the_sentence(page: Page) -> None:
     page.evaluate("() => window.ordenApp.settings.show('editor')")
-    row = page.locator(".orden-setting", has_text="A single newline breaks the line").first
+    row = page.locator(".orden-setting", has_text="Smart punctuation").first
     glyph = row.locator(".explain button")
     label = glyph.get_attribute("aria-label")
     say(f"the glyph's name: {label!r}")
-    if not label or "standard markdown" not in label:
+    if not label or "typographic" not in label:
         wrong(f"the glyph is named {label!r}")
     drawn = glyph.evaluate("(one) => one.querySelector('svg').innerHTML")
     say(f"the glyph: {drawn}")

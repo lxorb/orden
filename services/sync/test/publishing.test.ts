@@ -236,15 +236,12 @@ describe('a published note', () => {
   })
   describe('whether a single newline breaks the line', () => {
     const WRAPPED = 'A paragraph wrapped over'
-    test('is CommonMark for an account that has never said', async () => {
-      const answer = await published()
-      expect(answer.text).toContain(`${WRAPPED}\nthree lines in the file`)
-      expect(answer.text).not.toContain(`${WRAPPED}<br>`)
-    })
-    test('is the answer the author gave, once they have given one', async () => {
-      await call(env, '/v1/settings', { method: 'PATCH', token, body: { hardBreaks: true } })
+    test('is always yes, even for an author who once said no', async () => {
+      const said = await call(env, '/v1/settings', { method: 'PATCH', token, body: { hardBreaks: false } })
+      expect(said.status).toBe(200)
       const answer = await published()
       expect(answer.text).toContain(`${WRAPPED}<br>`)
+      expect(answer.text).not.toContain(`${WRAPPED}\nthree lines in the file`)
     })
   })
 })

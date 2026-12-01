@@ -247,7 +247,6 @@ export interface AccountSettings {
   keepVersions?: number
   conflicts?: string
   highlightTone?: number | null
-  hardBreaks?: boolean
   linkFormat?: string
   properties?: string
   quietMarks?: boolean

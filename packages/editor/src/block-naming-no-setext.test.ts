@@ -23,7 +23,7 @@ describe('naming a paragraph that holds a line of only = or - signs, which Orden
   test('the editor and the reading view read each note as one paragraph', () => {
     expect(nodeNames(EQUALS)).toEqual(['Document', 'Paragraph'])
     expect(nodeNames(DASH)).toEqual(['Document', 'Paragraph'])
-    expect(renderMarkdown(EQUALS)).toBe('<p>Intro\nline two\n===\nrest</p>\n')
+    expect(renderMarkdown(EQUALS)).toBe('<p>Intro<br>line two<br>===<br>rest</p>\n')
   })
   test('naming the words above a line of equals signs does not split the paragraph in two', () => {
     expect(renderMarkdown(named(EQUALS, 0).source)).toBe(renderMarkdown(EQUALS))

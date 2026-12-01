@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
+import { renderMarkdown } from '@orden/markdown'
 import { familyName } from './modes.svelte'
 import { memoryStorage } from '../../../../test/disk'
 
@@ -219,6 +220,26 @@ describe('Silent mode, which is gone', () => {
     expect(modes.vim).toBe(true)
     expect('silent' in modes).toBe(false)
     expect(localStorage.getItem('orden:modes')).not.toContain('silent')
+  })
+})
+describe('the switch for whether a single newline breaks the line, which is gone (lxorb/orden-issues#1960)', () => {
+  test('leaves a newline breaking the line for a device that had it off, and drops what older builds wrote down', async () => {
+    for (const hardBreaks of [false, true]) {
+      localStorage.setItem('orden:modes', JSON.stringify({ hardBreaks, vim: true }))
+      const back = await restarted()
+      expect(back.vim).toBe(true)
+      expect('hardBreaks' in back).toBe(false)
+      expect(localStorage.getItem('orden:modes')).not.toContain('hardBreaks')
+      expect(renderMarkdown('one\ntwo\n')).toContain('one<br>two')
+    }
+  })
+  test('and is not taken from an account that still holds it off', async () => {
+    Object.assign(api, { settings: async () => ({ settings: { hardBreaks: false, vim: true } }) })
+    await modes.adopt('token')
+    expect(modes.vim).toBe(true)
+    expect('hardBreaks' in modes).toBe(false)
+    expect(localStorage.getItem('orden:modes')).not.toContain('hardBreaks')
+    expect(renderMarkdown('one\ntwo\n')).toContain('one<br>two')
   })
 })
 describe('modal editing', () => {
@@ -619,15 +640,15 @@ describe('taking over what the account holds', () => {
     const patches: Held[] = []
     api.saveSettings = async (_token: string, patch: Held) => {
       patches.push(patch)
-      if ('hardBreaks' in patch) throw new ApiError(400, 'hardBreaks is refused')
+      if ('highlightTone' in patch) throw new ApiError(400, 'highlightTone is refused')
       return { settings: {} }
     }
     api.settings = async () => ({ settings: {} })
-    modes.toggleHardBreaks()
+    modes.setHighlightTone(2)
     modes.toggleQuietMarks()
     await modes.adopt('token')
     expect(patches.at(-1)).toEqual({ quietMarks: modes.quietMarks })
-    expect(modes.hardBreaks).toBe(true)
+    expect(modes.highlightTone).toBe(2)
     patches.length = 0
     modes.setVimKeys(true)
     await modes.adopt('token')
@@ -890,24 +911,24 @@ describe('another account in the same window (#2344)', () => {
     const { line, signedIn, done } = await accounts(server)
     await signedIn('alice')
     line.offline = true
-    modes.toggleHardBreaks()
+    modes.setHighlightTone(2)
     modes.toggleQuietMarks()
     await new Promise((resolve) => setTimeout(resolve, 0))
     line.offline = false
     await signedIn('bob')
-    expect(modes.hardBreaks).toBe(false)
+    expect(modes.highlightTone).toBeNull()
     expect(modes.quietMarks).toBe(false)
     modes.setRemindBefore(15)
     await modes.adopt('bob')
     expect(server.bob).toMatchObject({ remindBefore: 15 })
     line.offline = true
     await signedIn('alice')
-    expect(modes.hardBreaks).toBe(true)
+    expect(modes.highlightTone).toBe(2)
     expect(modes.quietMarks).toBe(true)
     line.offline = false
     await modes.adopt('alice')
-    expect(server.alice).toEqual({ hardBreaks: true, quietMarks: true })
-    expect(modes.hardBreaks).toBe(true)
+    expect(server.alice).toEqual({ highlightTone: 2, quietMarks: true })
+    expect(modes.highlightTone).toBe(2)
     expect(modes.quietMarks).toBe(true)
     done()
   })

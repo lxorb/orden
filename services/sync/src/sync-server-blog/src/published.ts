@@ -93,15 +93,14 @@ async function listedIn(env: Env, space: Space): Promise<Listed[]> {
     .map(({ published_slug, ...note }) => ({ note, slug: published_slug }))
 }
 async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Around> {
-  const owner = await env.DB.prepare('select name, settings from users where id = ?')
+  const owner = await env.DB.prepare('select name from users where id = ?')
     .bind(space.user_id)
-    .first<{ name: string | null; settings: string | null }>()
+    .first<{ name: string | null }>()
   const listed = await listedIn(env, space)
   return {
     env,
     space,
     author: byline ? (owner?.name ?? null) : null,
-    breaks: objectIn(owner?.settings)?.hardBreaks === true,
     listed,
     pages: pagesOf(listed),
     files: filesOf(readSpaceFiles(space.files)),

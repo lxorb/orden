@@ -1,4 +1,4 @@
-import { type EmbeddedNote, hardBreaks, renderMarkdown } from '@orden/markdown'
+import { type EmbeddedNote, renderMarkdown } from '@orden/markdown'
 import { pageOfSubpath } from '@orden/markdown/canvas'
 import { embedKind, isTabFile, parseWikilink, sectionOf } from '@orden/markdown/links'
 import { BASE } from '../../accounts/src/api'
@@ -16,7 +16,7 @@ export function cardHtml(text: string, canvasPath: string | null, trusted: boole
     at = links.version
     cache.clear()
   }
-  const key = `${trusted ? 'own' : 'theirs'}\n${hardBreaks() ? 'br' : 'flow'}\n${enginesArrived()}\n${String(picturesDrawn())}\n${canvasPath ?? ''}\n${text}`
+  const key = `${trusted ? 'own' : 'theirs'}\n${enginesArrived()}\n${String(picturesDrawn())}\n${canvasPath ?? ''}\n${text}`
   const held = cache.get(key)
   if (held !== undefined) return held
   const card = { text, path: canvasPath }

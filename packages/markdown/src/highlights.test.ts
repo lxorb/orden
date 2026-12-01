@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { growth, GROWS_AT_MOST } from '../../../scripts/growth'
 import { HIGHLIGHT_COLOURS, highlightTone, readHighlight, writeHighlight } from './highlights'
 import { highlight } from './extensions'
-import { renderMarkdown, setHardBreaks } from './index'
+import { renderMarkdown } from './index'
 
 describe('the colour a highlight names', () => {
   test('is the five emoji Obsidian writes, and nothing Orden invented; is read off the front of the words, with the space it was written with', () => {
@@ -38,36 +38,6 @@ describe('a coloured highlight rendered', () => {
     const html = renderMarkdown('==🟠 <img src=x onerror=alert(1)>==', { escapeHtml: true })
     expect(html).toContain('class="tone-2"')
     expect(html).not.toContain('<img')
-  })
-})
-describe('whether a single newline breaks the line', () => {
-  test('is CommonMark until somebody says otherwise; is the renderer’s own answer, so every caller gets it without asking', () => {
-    expect(renderMarkdown('one\ntwo\n')).not.toContain('<br>')
-    setHardBreaks(true)
-    try {
-      expect(renderMarkdown('one\ntwo\n')).toContain('<br>')
-    } finally {
-      setHardBreaks(false)
-    }
-  })
-  test('is overruled by a caller that says outright', () => {
-    expect(renderMarkdown('one\ntwo\n', { breaks: true })).toContain('<br>')
-    setHardBreaks(true)
-    try {
-      expect(renderMarkdown('one\ntwo\n', { breaks: false })).not.toContain('<br>')
-    } finally {
-      setHardBreaks(false)
-    }
-  })
-  test('leaves a blank line a paragraph either way', () => {
-    setHardBreaks(true)
-    try {
-      const html = renderMarkdown('one\n\ntwo\n')
-      expect(html).toContain('<p>one</p>')
-      expect(html).toContain('<p>two</p>')
-    } finally {
-      setHardBreaks(false)
-    }
   })
 })
 describe('a paragraph of highlights that never close', () => {

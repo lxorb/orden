@@ -37,7 +37,7 @@ describe('a Google Keep export', () => {
       ),
     ])
     const html = renderMarkdown(noteAt(plan, 'Prices.md'))
-    expect(html).toContain('Tickets $5-$10\nwait ~5 min or ~10 min, format is %%d\nrest')
+    expect(html).toContain('Tickets $5-$10<br>wait ~5 min or ~10 min, format is %%d<br>rest')
     expect(html).toContain('Pay $5-$10')
     expect(html).not.toContain('<sub>')
     expect(html).not.toContain('math')

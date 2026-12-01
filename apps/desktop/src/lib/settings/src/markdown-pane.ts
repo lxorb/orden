@@ -35,15 +35,6 @@ export function markdownGroups(view: EditorView | undefined): Group[] {
           get: () => modes.punctuation,
           set: () => modes.togglePunctuation(view),
         },
-        {
-          kind: 'switch',
-          key: 'markdown.newlineBreaks',
-          label: 'A single newline breaks the line',
-          hint: 'Off is standard markdown: two lines of one paragraph read as one; Obsidian calls it strict line breaks.',
-          initial: DEFAULTS.hardBreaks,
-          get: () => modes.hardBreaks,
-          set: () => modes.toggleHardBreaks(),
-        },
       ],
     },
     {

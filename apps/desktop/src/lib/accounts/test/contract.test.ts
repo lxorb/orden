@@ -342,7 +342,7 @@ describe('settings owed when the account signs out', () => {
     const owed = new AccountOwed('orden:test-owed-leaving')
     as('alice')
     offline = true
-    owed.send({ developer: true, hardBreaks: true })
+    owed.send({ developer: true, quietMarks: true })
     await owed.settle('alice')
     expect(owed.standing).toBe(true)
     await account.signOut()
@@ -355,7 +355,7 @@ describe('settings owed when the account signs out', () => {
     as('alice')
     expect(owed.standing).toBe(true)
     await owed.settle('alice')
-    expect(accounts.alice).toEqual({ developer: true, hardBreaks: true })
+    expect(accounts.alice).toEqual({ developer: true, quietMarks: true })
     expect(owed.standing).toBe(false)
   })
   test('another account signing in does not take on the last account’s local settings, and the last one gets its own back', async () => {

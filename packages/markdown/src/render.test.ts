@@ -28,29 +28,23 @@ test('titles: reads the first heading; is null when there is no heading', () => 
   expect(documentTitle('just text')).toBeNull()
 })
 describe('a single newline', () => {
-  test('is a space, which is what CommonMark says; is a line break when asked for; and asking does not change the next render that does not', () => {
-    expect(renderMarkdown('one\ntwo')).toContain('one\ntwo')
-    expect(renderMarkdown('one\ntwo')).not.toContain('<br>')
-    expect(renderMarkdown('one\ntwo', { breaks: true })).toContain('one<br>two')
-    renderMarkdown('one\ntwo', { breaks: true })
-    expect(renderMarkdown('one\ntwo')).not.toContain('<br>')
+  test('breaks the line, always: there is no switch and no option that makes it a space', () => {
+    expect(renderMarkdown('one\ntwo')).toContain('one<br>two')
+    expect(renderMarkdown('one\ntwo', { escapeHtml: true })).toContain('one<br>two')
+    expect(renderMarkdown('one\ntwo\nthree\n')).toBe('<p>one<br>two<br>three</p>\n')
   })
-  test('a blank line is still a paragraph either way', () => {
-    for (const options of [{}, { breaks: true }]) {
-      const html = renderMarkdown('one\n\ntwo', options)
-      expect(html).toContain('<p>one</p>')
-      expect(html).toContain('<p>two</p>')
-    }
+  test('a blank line is still a paragraph', () => {
+    const html = renderMarkdown('one\n\ntwo')
+    expect(html).toContain('<p>one</p>')
+    expect(html).toContain('<p>two</p>')
   })
-  test('and the two-space hard break still works either way; a list is still a list, not one item with breaks in it', () => {
+  test('the two-space and backslash hard breaks still work; a list is still a list, not one item with breaks in it', () => {
     expect(renderMarkdown('one  \ntwo')).toContain('one<br>two')
-    expect(renderMarkdown('one  \ntwo', { breaks: true })).toContain('one<br>two')
-    const html = renderMarkdown('- one\n- two\n', { breaks: true })
-    expect(html.match(/<li>/g)).toHaveLength(2)
+    expect(renderMarkdown('one\\\ntwo')).toContain('one<br>two')
+    expect(renderMarkdown('- one\n- two\n').match(/<li>/g)).toHaveLength(2)
   })
-  test('and a fence keeps its own newlines', () => {
-    const html = renderMarkdown('```\none\ntwo\n```\n', { breaks: true })
-    expect(html).not.toContain('<br>')
+  test('a fence keeps its own newlines', () => {
+    expect(renderMarkdown('```\none\ntwo\n```\n')).not.toContain('<br>')
   })
 })
 describe('GitHub-flavoured basics', () => {
@@ -944,8 +938,8 @@ describe('a named block, as a page holds it', () => {
 })
 describe('a line with = or - under it', () => {
   test.each([
-    ['text\n-', '<p>text\n-</p>\n'],
-    ['text\n=', '<p>text\n=</p>\n'],
+    ['text\n-', '<p>text<br>-</p>\n'],
+    ['text\n=', '<p>text<br>=</p>\n'],
     ['text\n- item', '<p>text</p>\n<ul>\n<li>item</li>\n</ul>\n'],
     ['text\n---', '<p>text</p>\n<hr>\n'],
     ['> text\n> ---', '<blockquote>\n<p>text</p>\n<hr>\n</blockquote>\n'],

@@ -14,7 +14,8 @@ use orden_base::paths::{chosen, in_spaces, inside, space_root, spaces_dir};
 const READ_AS: &str =
     "markdown_strict+pipe_tables+backtick_code_blocks+strikeout+task_lists+tex_math_dollars";
 const CONVERTING: Duration = Duration::from_secs(10 * 60);
-const WRITE_FROM: &str = "markdown+tex_math_dollars+pipe_tables+task_lists+footnotes+strikeout";
+const WRITE_FROM: &str =
+    "markdown+tex_math_dollars+pipe_tables+task_lists+footnotes+strikeout+hard_line_breaks";
 #[cfg_attr(not(windows), allow(unused_mut))]
 fn pandoc() -> Command {
     let mut command = Command::new(program());

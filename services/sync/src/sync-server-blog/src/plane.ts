@@ -109,7 +109,7 @@ function card(box: Box, html: string, filled: string | null, centred = false): s
   return `<g>${back}<foreignObject x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"><div class="card"${align}>${html}</div></foreignObject></g>`
 }
 function words(around: Around, from: string, text: string): string {
-  return renderMarkdown(text, { escapeHtml: true, breaks: around.breaks, ...resolvers(around, from) })
+  return renderMarkdown(text, { escapeHtml: true, ...resolvers(around, from) })
 }
 function shapeSvg(node: CanvasNode & { type: 'shape' }, box: Box, around: Around, from: string): string {
   const stroke = colour(node.color, 'var(--text)')

@@ -280,7 +280,6 @@ describe('what the app evaluates before it draws anything', () => {
     ['/lib/pane-tree/src/Editor.svelte', 'the editor'],
     ['/lib/sidebar/src/Tree.svelte', 'the file list'],
     ['/editor/src/editor.ts', "the editor's own state"],
-    ['/markdown/src/breaks.ts', 'the line-break switch the renderer reads'],
     ['/markdown/src/engines.ts', 'the holder the two heavy libraries arrive in'],
     ['/lib/surfaces/src/api.ts', 'the doors the sheets come through'],
     ['/lib/collab/src/rooms.svelte.ts', 'the store that joins a room'],

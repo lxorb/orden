@@ -1,11 +1,4 @@
-import {
-  documentTitle,
-  frontMatterValue,
-  hardBreaks,
-  lexMarkdown,
-  type Wikilink,
-  withoutComments,
-} from '@orden/markdown'
+import { documentTitle, frontMatterValue, lexMarkdown, type Wikilink, withoutComments } from '@orden/markdown'
 import { calloutOf } from '@orden/markdown/callouts'
 import { coverOf } from '@orden/markdown/cover'
 import { stripFrontMatter } from '@orden/markdown/front-matter'
@@ -154,7 +147,7 @@ function spansOfToken(token: Token, marks: Marks): Span[] {
       const nested = (token as Tokens.Generic).tokens
       if (nested?.length) return spansOf(nested, marks)
       const text = String((token as Tokens.Generic).text ?? '')
-      return [{ ...marks, text: SOFT_BREAK.test(text) ? ` ${text}` : text }]
+      return [{ ...marks, text }]
     }
     default: {
       const nested = (token as Tokens.Generic).tokens
@@ -448,16 +441,12 @@ function paragraphsOfHtml(source: string): Span[][] {
 }
 export const titleOf = (source: string, name: string): string =>
   frontMatterValue(source, 'title') ?? documentTitle(source) ?? stemOf(name)
-export interface DocumentOptions {
-  hardBreaks?: boolean
-}
-export function documentOf(source: string, name: string, options: DocumentOptions = {}): Doc {
+export function documentOf(source: string, name: string): Doc {
   const notes: Footnote[] = []
-  const hard = options.hardBreaks ?? hardBreaks()
   const body = withoutComments(withoutBlockIds(stripFrontMatter(source)))
   const cover = coverOf(source)
   const banner: Block[] = cover ? [{ kind: 'paragraph', spans: [{ text: '', picture: cover.src }] }] : []
-  const blocks = [...banner, ...flowed(blocksOf(lexMarkdown(body), notes), hard)]
+  const blocks = [...banner, ...flowed(blocksOf(lexMarkdown(body), notes))]
   return {
     title: titleOf(source, name),
     named: frontMatterValue(source, 'title') !== null || documentTitle(source) !== null,
@@ -465,44 +454,40 @@ export function documentOf(source: string, name: string, options: DocumentOption
     lang: frontMatterValue(source, 'lang') ?? 'en',
     date: frontMatterValue(source, 'date'),
     blocks,
-    notes: notes.map((note) => ({ ...note, spans: flowedSpans(note.spans, hard) })),
+    notes: notes.map((note) => ({ ...note, spans: flowedSpans(note.spans) })),
   }
 }
-function flowing(text: string, hard: boolean): string {
-  return text.replace(/[ \t]*\n[ \t]*/gu, hard ? '\n' : ' ')
-}
-const flowedSpans = (spans: Span[], hard: boolean): Span[] =>
-  spans.map((span) => (span.text === '\n' ? span : { ...span, text: flowing(span.text, hard) }))
-function flowed(blocks: Block[], hard: boolean): Block[] {
-  const spans = (one: Span[]) => flowedSpans(one, hard)
+const flowedSpans = (spans: Span[]): Span[] =>
+  spans.map((span) => (span.text === '\n' ? span : { ...span, text: span.text.replace(/[ \t]*\n[ \t]*/gu, '\n') }))
+function flowed(blocks: Block[]): Block[] {
   return blocks.map((block): Block => {
     switch (block.kind) {
       case 'heading':
       case 'paragraph':
-        return { ...block, spans: spans(block.spans) }
+        return { ...block, spans: flowedSpans(block.spans) }
       case 'quote':
-        return { ...block, blocks: flowed(block.blocks, hard) }
+        return { ...block, blocks: flowed(block.blocks) }
       case 'list':
         return {
           ...block,
           items: block.items.map((item) => ({
             ...item,
-            spans: spans(item.spans),
-            blocks: flowed(item.blocks, hard),
+            spans: flowedSpans(item.spans),
+            blocks: flowed(item.blocks),
           })),
         }
       case 'table':
         return {
           ...block,
-          head: block.head.map(spans),
-          rows: block.rows.map((row) => row.map(spans)),
+          head: block.head.map(flowedSpans),
+          rows: block.rows.map((row) => row.map(flowedSpans)),
         }
       case 'terms':
         return {
           ...block,
           entries: block.entries.map((entry) => ({
-            term: spans(entry.term),
-            details: entry.details.map(spans),
+            term: flowedSpans(entry.term),
+            details: entry.details.map(flowedSpans),
           })),
         }
       case 'code':
@@ -513,7 +498,6 @@ function flowed(blocks: Block[], hard: boolean): Block[] {
     }
   })
 }
-const SOFT_BREAK = /^[ \t]*\n[ \t]*$/
 const IMG_TAG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi
 function attributeOf(tag: string, name: string): string | null {
   const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag)

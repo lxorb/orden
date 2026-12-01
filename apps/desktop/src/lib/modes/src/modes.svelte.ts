@@ -19,7 +19,6 @@ import {
   type VimMode,
   type EditorView,
 } from '@orden/editor'
-import { setHardBreaks } from '@orden/markdown/breaks'
 import { highlightTone, type HighlightColour } from '@orden/markdown/highlights'
 import { SvelteMap } from 'svelte/reactivity'
 import { AccountOwed, api, type AccountSettings } from '../../accounts/src/api'
@@ -69,6 +68,7 @@ const STALE = [
   'strict',
   'focus',
   'typewriter',
+  'hardBreaks',
 ]
 const OWED_KEY = 'orden:modes-owed'
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2]
@@ -113,7 +113,6 @@ interface Saved {
   remindBefore: number
   opencode: OpenCodeConfig
   highlightTone: number | null
-  hardBreaks: boolean
 }
 export const VIM_WORDS: Record<VimMode, string> = {
   normal: 'NORMAL',
@@ -167,7 +166,6 @@ export const DEFAULTS = {
   remindBefore: 0,
   opencode: {} as OpenCodeConfig,
   highlightTone: null as number | null,
-  hardBreaks: false,
 }
 function on(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
@@ -237,7 +235,6 @@ class Modes {
   remindBefore = $state<number>(DEFAULTS.remindBefore)
   opencode = $state.raw<OpenCodeConfig>(DEFAULTS.opencode)
   highlightTone = $state<number | null>(DEFAULTS.highlightTone)
-  hardBreaks = $state(DEFAULTS.hardBreaks)
   constructor() {
     onVimMode((view, mode) => {
       if (mode) this.vimModes.set(view, mode)
@@ -280,7 +277,6 @@ class Modes {
         mono: familyName(fonts.mono),
       }
     }
-    setHardBreaks(this.hardBreaks)
     setHighlightColour(this.highlight)
     this.applyZoom()
     if (this.alwaysOnTop) this.applyAlwaysOnTop()
@@ -463,12 +459,6 @@ class Modes {
   get highlight(): HighlightColour {
     return highlightTone(this.highlightTone)
   }
-  toggleHardBreaks() {
-    this.hardBreaks = !this.hardBreaks
-    setHardBreaks(this.hardBreaks)
-    this.persist()
-    this.share({ hardBreaks: this.hardBreaks })
-  }
   toggleVim(view?: EditorView) {
     this.setVimKeys(!this.vim, view)
   }
@@ -547,7 +537,6 @@ class Modes {
       start: DEFAULTS.quietMarks,
       then: (on) => this.each(undefined, (one) => setQuietMarks(one, on)),
     },
-    hardBreaks: { read: flag, start: DEFAULTS.hardBreaks, then: setHardBreaks },
     mobileSeen: { read: (value) => (value === true ? true : undefined), start: DEFAULTS.mobileSeen },
   }
   private follow<K extends keyof Modes>(key: K, synced: Follow<Modes[K]> | undefined, value: unknown) {
@@ -689,7 +678,6 @@ class Modes {
       remindBefore: this.remindBefore,
       opencode: this.opencode,
       highlightTone: this.highlightTone,
-      hardBreaks: this.hardBreaks,
     }
   }
 }

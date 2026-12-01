@@ -39,7 +39,7 @@ describe('a Tomboy note', () => {
     )
     expect(markdown).toBe('Tickets \\$5-\\$10, wait \\~5 min or \\~10, **format is %\\%d** and `$x ~y %%z`\nrest')
     expect(renderMarkdown(markdown)).toBe(
-      '<p>Tickets $5-$10, wait ~5 min or ~10, <strong>format is %%d</strong> and <code>$x ~y %%z</code>\nrest</p>\n',
+      '<p>Tickets $5-$10, wait ~5 min or ~10, <strong>format is %%d</strong> and <code>$x ~y %%z</code><br>rest</p>\n',
     )
   })
   test('a link to another note is a wikilink', async () => {

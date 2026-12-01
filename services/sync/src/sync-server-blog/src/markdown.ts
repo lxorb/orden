@@ -103,7 +103,6 @@ export async function markdownNote(around: Around, note: Note, text: string): Pr
     escapeHtml: true,
     footnotes: true,
     toc: true,
-    breaks: around.breaks,
     cover: kept ? (keptSrc ? { ...kept, src: keptSrc } : false) : true,
     code: (code, language) =>
       isDiagram(language) ? (drawn.get(`${language}\n${code}`) ?? null) : blogFence(code, language),

@@ -19,7 +19,7 @@ describe('plain text, as a note may hold it', () => {
       'Tickets \\$5-\\$10\nwait \\~5 min or \\~10 min\nx\\^2 and format is %\\%d',
     )
     expect(renderMarkdown(plainWords('Tickets $5-$10, format is %%d\nrest'))).toBe(
-      '<p>Tickets $5-$10, format is %%d\nrest</p>\n',
+      '<p>Tickets $5-$10, format is %%d<br>rest</p>\n',
     )
   })
   test('two equals signs are the characters, not a highlight; a list item stays a list item, and a heading-like line is words', () => {
@@ -33,7 +33,7 @@ describe('plain text, as a note may hold it', () => {
     const NBSP = '\u00a0'
     expect(plainWords('   # x\n  > x\nfoo\n   ---')).toBe('   \\# x\n  \\> x\nfoo\n   \\---')
     expect(renderMarkdown(plainWords('   # x\n\n  > x\n\nfoo\n   ---'))).toBe(
-      '<p>   # x</p>\n<p>  &gt; x</p>\n<p>foo\n   ---</p>\n',
+      '<p>   # x</p>\n<p>  &gt; x</p>\n<p>foo<br>   ---</p>\n',
     )
     const indented = plainWords('Sum:\n\n    total $5 or ~10\n\n\tand a tab')
     expect(indented).toBe(`Sum:\n\n${NBSP.repeat(4)}total \\$5 or \\~10\n\n${NBSP.repeat(4)}and a tab`)
@@ -45,7 +45,7 @@ describe('plain text, as a note may hold it', () => {
     const NBSP = '\u00a0'
     const alone = plainWords('Steps\n\n\t* one [x]\n    - two')
     expect(alone).toBe(`Steps\n\n${NBSP.repeat(4)}\\* one \\[x\\]\n${NBSP.repeat(4)}\\- two`)
-    expect(renderMarkdown(alone)).toBe(`<p>Steps</p>\n<p>${NBSP.repeat(4)}* one [x]\n${NBSP.repeat(4)}- two</p>\n`)
+    expect(renderMarkdown(alone)).toBe(`<p>Steps</p>\n<p>${NBSP.repeat(4)}* one [x]<br>${NBSP.repeat(4)}- two</p>\n`)
     const nested = plainWords('- a\n    - b [x]\n\n    - c')
     expect(nested).toBe('- a\n    - b \\[x\\]\n\n    - c')
     expect(renderMarkdown(nested)).toContain('<li>a<ul>\n<li><p>b [x]</p>')
@@ -53,7 +53,7 @@ describe('plain text, as a note may hold it', () => {
   test('a bullet under an item that runs on to a second line still nests; a bare address still links', () => {
     const nested = plainWords('- a\n  more words\n    - b [x]')
     expect(nested).toBe('- a\n  more words\n    - b \\[x\\]')
-    expect(renderMarkdown(nested)).toContain('<li>a\nmore words<ul>\n<li>b [x]</li>')
+    expect(renderMarkdown(nested)).toContain('<li>a<br>more words<ul>\n<li>b [x]</li>')
     expect(plainWords('see https://a.test/~al/_x_/ now')).toBe('see https://a.test/~al/_x_/ now')
   })
 })

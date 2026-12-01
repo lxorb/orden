@@ -45,12 +45,6 @@ async ([note, prefix]) => {
   return written.name
 }
 """
-BREAKS = """
-() => {
-  if (!window.ordenApp.modes.hardBreaks) window.ordenApp.modes.toggleHardBreaks()
-  return window.ordenApp.modes.hardBreaks
-}
-"""
 PAGE = """
 (patch) => {
   window.ordenApp.choices.setPage(patch)
@@ -221,7 +215,6 @@ def drive(browser: Browser) -> None:
         " && window.ordenApp.workspace.active?.note?.name?.startsWith('Breaking')",
         "the note to be the one open",
     )
-    say(f"the line-break switch is on: {page.evaluate(BREAKS)}")
     page.wait_for_timeout(400)
     shot(page, "01-written")
     the_plain_text(page)

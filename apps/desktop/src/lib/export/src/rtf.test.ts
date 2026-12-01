@@ -281,8 +281,8 @@ describe('runs', () => {
     const out = toRtf(doc, [], PAPER)
     expect(out).toContain('HYPERLINK "https://orden.dev/a%22 \\\\l %22x"')
   })
-  test('flows a wrapped line, and keeps a break that was asked for', () => {
-    expect(RTF).not.toContain(', a\\line ')
+  test('breaks a wrapped line where it was wrapped, as it does a break that was asked for', () => {
+    expect(RTF).toContain(', a\\line ')
     expect(toRtf(documentOf('one  \ntwo\n', 'Break.md'), [], PAPER)).toContain('one\\line two')
   })
 })

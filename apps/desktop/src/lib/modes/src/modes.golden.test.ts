@@ -68,7 +68,6 @@ const AWAY = {
   keepVersions: 365,
   remindBefore: 15,
   highlightTone: 3,
-  hardBreaks: true,
 }
 beforeEach(() => {
   localStorage.clear()
