@@ -9,6 +9,7 @@ import {
   samePath,
   within,
   invoke,
+  log,
   oneWriteAt,
   readText,
   writeInTurn,
@@ -48,15 +49,12 @@ export async function undoLastFileAction(ws: PutsBack): Promise<void> {
   const action = ws.undone.last
   if (!action) return
   if (action.kind === 'many') {
-    const steps = [...action.steps]
-    for (let step = steps.at(-1); step; step = steps.at(-1)) {
-      if (!(await undoOne(ws, step))) {
-        if (steps.length < action.steps.length) action.steps = steps
-        await ws.loadTree()
-        await refused(ws, action)
-        return
-      }
-      steps.pop()
+    const left = await undoSteps(ws, action.steps)
+    if (left.length) {
+      action.steps = left
+      await ws.loadTree()
+      await refused(ws, action)
+      return
     }
   } else if (!(await undoOne(ws, action))) {
     await refused(ws, action)
@@ -65,6 +63,16 @@ export async function undoLastFileAction(ws: PutsBack): Promise<void> {
   ws.undone.drop()
   await ws.loadTree()
   ws.persist()
+}
+async function undoSteps(ws: PutsBack, steps: readonly FileAction[]): Promise<FileAction[]> {
+  const stayed: FileAction[] = []
+  for (let at = steps.length - 1; at >= 0; at -= 1) {
+    const step = steps[at]
+    if (!step || (await undoOne(ws, step))) continue
+    if (step.kind !== 'delete') return [...steps.slice(0, at + 1), ...stayed]
+    stayed.unshift(step)
+  }
+  return stayed
 }
 async function refused(ws: PutsBack, action: FileAction) {
   const { failed } = await import('./notices.svelte')
@@ -102,7 +110,7 @@ async function undoOne(ws: PutsBack, action: FileAction): Promise<boolean> {
         break
       }
       case 'many':
-        for (const step of [...action.steps].reverse()) if (!(await undoOne(ws, step))) return false
+        if ((await undoSteps(ws, action.steps)).length) return false
         break
       case 'keep': {
         const { moving } = await import('./list-landing.svelte')
@@ -137,10 +145,16 @@ async function undoOne(ws: PutsBack, action: FileAction): Promise<boolean> {
         await services().undoOutside(action)
         break
     }
-  } catch {
+  } catch (error) {
+    log('warn', `undo: ${action.kind} ${shownOf(action)} not taken back - ${String(error)}`)
     return false
   }
   return true
+}
+function shownOf(action: FileAction): string {
+  if (action.kind === 'delete' || action.kind === 'create') return action.path
+  if (action.kind === 'move' || action.kind === 'rename') return `${action.from} -> ${action.to}`
+  return ''
 }
 async function unimport(ws: PutsBack, action: Extract<FileAction, { kind: 'import' }>) {
   for (const path of action.paths) {

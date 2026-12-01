@@ -119,7 +119,7 @@ describe('an entry that cannot go back', () => {
   test('and a deletion with nothing kept says so rather than writing nothing', async () => {
     const ws = store({ kind: 'delete', path: '/s/paper.pdf', content: '' })
     await undoLastFileAction(ws)
-    expect(sent).toEqual([])
+    expect(sent.filter((one) => one.command !== 'write_log')).toEqual([])
     expect(ws.undone.stack).toHaveLength(1)
   })
   test('and a deletion the trash refuses falls back to the snapshot', async () => {
@@ -552,6 +552,32 @@ describe('a gesture of several', () => {
     await undoLastFileAction(ws)
     expect(ws.undone.stack).toEqual([{ kind: 'many', steps: [{ kind: 'delete', path: '/s/A/b.md', content: '# b' }] }])
     expect(ws.undone.ahead).toEqual([])
+  })
+  test('of a bulk delete brings back every note it can, and keeps only the one that would not come (lxorb/orden-issues#1957)', async () => {
+    refused.add('/s/b.md')
+    const ws = store({
+      kind: 'many',
+      steps: ['a', 'b', 'c', 'd'].map((name) => ({
+        kind: 'delete' as const,
+        path: `/s/${name}.md`,
+        content: `# ${name}`,
+      })),
+    })
+    await undoLastFileAction(ws)
+    expect(told.sort()).toEqual(['back /s/a.md', 'back /s/c.md', 'back /s/d.md'])
+    expect(ws.undone.stack).toEqual([{ kind: 'many', steps: [{ kind: 'delete', path: '/s/b.md', content: '# b' }] }])
+  })
+  test('of a move that will not go back stops there, keeping the steps before it', async () => {
+    refused.add('rename_note ')
+    const steps: FileAction[] = [
+      { kind: 'delete', path: '/s/a.md', content: '# a' },
+      { kind: 'move', from: '/s/c.md', to: '/s/W/c.md' },
+      { kind: 'delete', path: '/s/d.md', content: '# d' },
+    ]
+    const ws = store({ kind: 'many', steps: [...steps] })
+    await undoLastFileAction(ws)
+    expect(told).toEqual(['back /s/d.md'])
+    expect(ws.undone.stack).toEqual([{ kind: 'many', steps: steps.slice(0, 2) }])
   })
   test('done again asks for each step but the ones the others cause', async () => {
     const ws = store({

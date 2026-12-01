@@ -157,16 +157,26 @@ BURST = """async (plan) => {
   return { stack: ws.undone.stack.map((one) => one.kind), ahead: ws.undone.ahead.map((one) => one.kind),
     tabs: ws.tabs.filter((t) => t.path).map((t) => [t.path.slice(root.length + 1), (t.doc || '').slice(0, 20)]) }
 }"""
+FLAT = {f"n{i}.md": f"# n{i}\n\nwords of n{i}\n" for i in range(10)}
+FLAT["keep.md"] = "# keep\n\nwords of keep\n"
+FLAT_WANT = {path: f"words of {path[:-3]}" for path in FLAT}
+BULK = BURST.replace(
+    "for (const one of ['Big/n00.md', 'Big/n05.md', 'Big/Sub/s1.md'])", "for (const one of ['n0.md', 'n5.md'])"
+).replace(
+    "ws.remove(root + '/Big', true)",
+    "ws.removeMany(Array.from({ length: 10 }, (_, i) => root + '/n' + i + '.md'))",
+)
 def dupes(notes: dict[str, str] | None) -> list[str]:
     return sorted(one for one in (notes or {}) if re.search(r" \d+(\.md)?$|/[^/]* \d+/", one[:-3] if one.endswith(".md") else one))
-def burst(browser: Browser, worker: Worker, token: str, key: str, plan: list[str], present: bool) -> None:
+def burst(browser: Browser, worker: Worker, token: str, key: str, plan: list[str], present: bool, flat: bool = False) -> None:
     space = f"Stress {key}"
-    space_id = new_space(worker, token, space, BIG)
-    a, b = two(browser, worker, key, space, len(BIG))
-    seen = a.evaluate(BURST, plan)
+    seed, script, every = (FLAT, BULK, FLAT_WANT) if flat else (BIG, BURST, WANT)
+    space_id = new_space(worker, token, space, seed)
+    a, b = two(browser, worker, key, space, len(seed))
+    seen = a.evaluate(script, plan)
     say(f"[{key}] after the burst stack={seen['stack']} ahead={seen['ahead']} tabs={seen['tabs']}")
     passes([a, b, a, b])
-    want = WANT if present else {"keep.md": WANT["keep.md"]}
+    want = every if present else {"keep.md": every["keep.md"]}
     held = {"a": files(a, space), "b": files(b, space), "account": there(worker, token, space_id)}
     for where, notes in held.items():
         if notes is None:
@@ -189,6 +199,11 @@ SCENES = {
     "undo-mid-delete": lambda br, w, t: burst(br, w, t, "undo-mid-delete", ["delete", "5", "undo", "5", "undo"], True),
     "undo-redo-burst": lambda br, w, t: burst(br, w, t, "undo-redo-burst", ["delete", "400", "undo", "redo", "undo", "redo", "undo"], True),
     "redo-wins": lambda br, w, t: burst(br, w, t, "redo-wins", ["delete", "400", "undo", "30", "redo"], False),
+    "bulk-undo": lambda br, w, t: burst(br, w, t, "bulk-undo", ["delete", "undo"], True, True),
+    "bulk-undo-mid": lambda br, w, t: burst(br, w, t, "bulk-undo-mid", ["delete", "20", "undo"], True, True),
+    "bulk-undo-again": lambda br, w, t: burst(br, w, t, "bulk-undo-again", ["delete", "undo", "undo"], True, True),
+    "bulk-undo-redo": lambda br, w, t: burst(br, w, t, "bulk-undo-redo", ["delete", "undo", "redo", "undo"], True, True),
+    "bulk-undo-later": lambda br, w, t: burst(br, w, t, "bulk-undo-later", ["delete", "1500", "undo"], True, True),
 }
 def main() -> int:
     worker = Worker()
