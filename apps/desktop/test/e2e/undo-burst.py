@@ -166,6 +166,46 @@ BULK = BURST.replace(
     "ws.remove(root + '/Big', true)",
     "ws.removeMany(Array.from({ length: 10 }, (_, i) => root + '/n' + i + '.md'))",
 )
+MIXED = BULK.replace(
+    "if (step === 'delete')",
+    "if (step === 'rename') going.push(ws.rename(root + '/n1.md', 'm1.md'))\n"
+    "    else if (step === 'move') going.push(ws.move(root + '/n2.md', root + '/Box'))\n"
+    "    else if (step === 'delete')",
+)
+MIXED_SEED = {**FLAT, "Box/inside.md": "# inside\n\nwords of inside\n"}
+MIXED_WANT = {**FLAT_WANT, "Box/inside.md": "words of inside"}
+EDIT = """async (words) => {
+  const ws = window.ordenApp.workspace
+  await ws.loadTree()
+  const root = ws.activeSpace.root.replace(/\\/+$/, '')
+  await ws.openEntry(root + '/n5.md')
+  const note = ws.active.note
+  note.live.replace(note.text + words, true)
+  await ws.writeNow()
+}"""
+def mixed(browser: Browser, worker: Worker, token: str, key: str, plan: list[str]) -> None:
+    space = f"Stress {key}"
+    space_id = new_space(worker, token, space, MIXED_SEED)
+    a, b = two(browser, worker, key, space, len(MIXED_SEED))
+    b.evaluate(EDIT, "\nwritten on b mk777z\n")
+    seen = a.evaluate(MIXED, plan)
+    say(f"[{key}] after the burst stack={seen['stack']} ahead={seen['ahead']}")
+    passes([b, a, b, a, b])
+    want = {**MIXED_WANT, "n5.md": "mk777z"}
+    held = {"a": files(a, space), "b": files(b, space), "account": there(worker, token, space_id)}
+    for where, notes in held.items():
+        if notes is None:
+            failed(f"[{key}] {where} lacks the space")
+            continue
+        if sorted(notes) != sorted(want):
+            failed(f"[{key}] {where} holds {sorted(notes)}, wanted {sorted(want)}")
+        for path, words in want.items():
+            if path in notes and words not in (notes.get(path) or ""):
+                failed(f"[{key}] {where} has wrong words in {path}: {notes.get(path)!r:.80}")
+        if "words of n5" not in (notes.get("n5.md") or ""):
+            failed(f"[{key}] {where} lost the first words of n5.md")
+    a.context.close()
+    b.context.close()
 def dupes(notes: dict[str, str] | None) -> list[str]:
     return sorted(one for one in (notes or {}) if re.search(r" \d+(\.md)?$|/[^/]* \d+/", one[:-3] if one.endswith(".md") else one))
 def burst(browser: Browser, worker: Worker, token: str, key: str, plan: list[str], present: bool, flat: bool = False) -> None:
@@ -204,6 +244,7 @@ SCENES = {
     "bulk-undo-again": lambda br, w, t: burst(br, w, t, "bulk-undo-again", ["delete", "undo", "undo"], True, True),
     "bulk-undo-redo": lambda br, w, t: burst(br, w, t, "bulk-undo-redo", ["delete", "undo", "redo", "undo"], True, True),
     "bulk-undo-later": lambda br, w, t: burst(br, w, t, "bulk-undo-later", ["delete", "1500", "undo"], True, True),
+    "mixed-undo": lambda br, w, t: mixed(br, w, t, "mixed-undo", ["rename", "move", "delete", "undo", "undo", "undo"]),
 }
 def main() -> int:
     worker = Worker()

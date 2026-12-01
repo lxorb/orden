@@ -68,3 +68,39 @@ describe('ten notes deleted at once and brought back at once (lxorb/orden-issues
     },
   )
 })
+describe('renames, moves, deletes and undos in a row while the other device writes in the same notes', () => {
+  const typed = (device: number, note: number, words: string) => act(device, { t: 'type', note, at: 0.5, words })
+  const restoreEvery = NOTES.map((one) => act(0, { t: 'restore', id: one.id }))
+  test.each([1, 2, 3, 4, 5, 6, 7, 8])('seed %i keeps every note, every word and one name for each', async (seed) => {
+    const script: Step[] = [
+      ...ready,
+      typed(1, 0, 'mk601z'),
+      typed(1, 0.5, 'mk602z'),
+      pass(1),
+      act(0, { t: 'rename', target: 0, name: 'First.md' }),
+      act(0, { t: 'rename', target: 0, name: 'Second.md' }),
+      typed(1, 0.25, 'mk603z'),
+      act(0, { t: 'rename', target: 0, name: 'Third.md' }),
+      act(0, { t: 'mkdir', folder: null, name: 'Box' }),
+      pass(0),
+      act(0, { t: 'move', target: 0.3, folder: 0 }),
+      act(0, { t: 'move', target: 0.7, folder: 0 }),
+      pass(1),
+      act(0, { t: 'delete', target: 0.5 }),
+      act(0, { t: 'delete', target: 0.9 }),
+      typed(1, 0.9, 'mk604z'),
+      { t: 'wait', ticks: seed },
+      ...restoreEvery,
+      typed(1, 0.1, 'mk605z'),
+      ...after,
+      ...after,
+    ]
+    const report = await run(seed, script, ROUGH)
+    expect(report.failures).toEqual([])
+    const named = report.account.entries.filter((one) => one.kind !== 'folder').map((one) => one.name)
+    expect(new Set(named).size).toBe(named.length)
+    expect(named.filter((one) => one === 'Third.md')).toHaveLength(1)
+    const texts = Object.values(report.account.texts).join('\n')
+    for (const note of NOTES) expect(texts, note.id).toContain(`Words mk9${note.id.slice(1).padStart(2, '0')}z`)
+  })
+})
