@@ -3042,10 +3042,29 @@ class Workspace {
     return import('./binning').then((one) => one.bin(this, path, isFolder, how))
   }
   undoFileAction(only?: FileAction): Promise<void> {
+    const last = this.undone.last
+    const foreseen = this.undone.idle && (!only || only === last) ? this.foresee(last) : undefined
     return this.undone.turn(async () => {
       if (only && this.undone.last !== only) return
       await (await import('./undoing')).undoLastFileAction(this)
+      if (foreseen && this.undone.last === foreseen) await this.loadTree()
     })
+  }
+  private foresee(action: FileAction | undefined): FileAction | undefined {
+    const tree = this.tree
+    if (!action || !tree) return undefined
+    if (action.kind === 'many') {
+      for (const step of [...action.steps].reverse()) this.foresee(step)
+    } else if (action.kind === 'delete') {
+      if (!entryAt(tree, action.path) && entryAt(tree, folderOf(action.path))?.is_dir) {
+        this.showEntry(this.freshEntry(action.path, action.folder === true))
+      }
+    } else if (action.kind === 'create') {
+      this.hideEntry(action.path)
+    } else if (action.kind === 'move' || action.kind === 'rename') {
+      if (entryAt(tree, action.to) && !entryAt(tree, action.from)) this.tree = withMove(tree, action.to, action.from)
+    }
+    return action
   }
   redoFileAction(): Promise<void> {
     return this.undone.turn(async () => (await import('./redoing')).redoLastFileAction(this))

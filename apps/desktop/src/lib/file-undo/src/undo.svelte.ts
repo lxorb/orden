@@ -138,13 +138,18 @@ export class FileActions {
         if (open) this.#open -= 1
       }
     }
-    const going = joins ? run() : this.#queue.then(run, run)
-    if (!joins)
-      this.#queue = going.then(
-        () => undefined,
-        () => undefined,
-      )
+    if (joins) return run()
+    this.#waiting += 1
+    const going = this.#queue.then(run, run)
+    const done = () => {
+      this.#waiting -= 1
+    }
+    this.#queue = going.then(done, done)
     return going
+  }
+  #waiting = 0
+  get idle(): boolean {
+    return this.#waiting === 0
   }
   batch<T>(work: () => Promise<T>): Promise<T> {
     return this.step(work, true)

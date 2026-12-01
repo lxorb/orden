@@ -92,3 +92,24 @@ test('the tabs a folder delete closed open again when it is undone', async () =>
   await workspace.undoFileAction()
   expect(workspace.tabs.some((tab) => tab.path === NOTES[3])).toBe(true)
 })
+test('an undo shows in the tree the moment it is pressed, before its turn comes (lxorb/orden-issues#1957)', async () => {
+  await workspace.remove('/s/Big', true)
+  expect(workspace.entryAt('/s/Big')).toBeNull()
+  const undoing = workspace.undoFileAction()
+  expect(workspace.entryAt('/s/Big')?.is_dir).toBe(true)
+  await undoing
+  expect(back()).toBe(true)
+  await workspace.rename('/s/keep.md', 'kept.md')
+  const again = workspace.undoFileAction()
+  expect(workspace.entryAt('/s/keep.md')).not.toBeNull()
+  expect(workspace.entryAt('/s/kept.md')).toBeNull()
+  await again
+  expect(d.files.has('/s/keep.md')).toBe(true)
+})
+test('an undo that will not go puts the tree back as it is on the disk', async () => {
+  workspace.undone.record({ kind: 'delete', path: '/s/gone.pdf', content: '' })
+  const undoing = workspace.undoFileAction()
+  expect(workspace.entryAt('/s/gone.pdf')).not.toBeNull()
+  await undoing
+  expect(workspace.entryAt('/s/gone.pdf')).toBeNull()
+})
