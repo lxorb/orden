@@ -609,6 +609,7 @@
   }
   let onTheWay = $state(false)
   let extras = $state(0)
+  let faced = $state(0)
   let facesFly = $state(false)
   $effect(() => {
     if (onTheWay) {
@@ -907,7 +908,7 @@
         later(() => faces.take(pane.id, tab, seen))
       }
       asPanes = asWindows
-      extras = atOnce(
+      faced = atOnce(
         untrack(() => windows).map(({ tab }) =>
           asWindows[tab.id] && !readsUp(tab) ? 0 : costOf(tab, faceSize(faces.of(tab.id) ?? NO_FACE)),
         ),
@@ -979,6 +980,7 @@
     forgetLater()
     over = null
     extras = 0
+    faced = 0
     homes.clear()
     shown = false
     flights.clear()
@@ -1549,7 +1551,7 @@
         use:placed={tab.id}
       >
         <span class="face-box" style:scale={slot.w / face.w}>
-          {#if (!live || readsUp(tab)) && index < extras}
+          {#if (!live || readsUp(tab)) && (index < extras || index < faced)}
             <WindowFace {tab} face={faces.of(tab.id)} width={face.w} height={face.h} flying={facesFly} live={!!live} />
           {/if}
         </span>

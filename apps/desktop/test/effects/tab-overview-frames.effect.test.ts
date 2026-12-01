@@ -87,15 +87,22 @@ async function drawnNow() {
   await Promise.resolve()
   flushSync()
 }
-test('the windows set off on the first frame, their faces coming in after, marks standing in for what is not drawn yet', async () => {
+const words = () =>
+  [...document.querySelectorAll('.window .face .read .page')].filter((one) =>
+    one.textContent.includes('Some words of it.'),
+  ).length
+test('the windows set off on the first frame, which reads no note, their words coming in after', async () => {
   tabOverview.open = true
   flushSync()
   expect(drawn).toEqual([])
-  expect(document.querySelector('.window .face')).toBe(null)
+  expect(words()).toBe(0)
   frame()
   frame()
   expect(tabOverview.out.length).toBeGreaterThan(0)
-  await until(() => document.querySelector('.window .face .mark') !== null)
+  await until(() => drawn.length > 0)
+  for (const done of drawn.splice(0)) done()
+  for (let i = 0; i < 400 && waiting.size; i++) frame()
+  await until(() => words() > 0)
 })
 test('a web page whose picture is still being taken keeps the windows waiting a few frames at most', async () => {
   const { pages } = await import('../../src/lib/web-tab/src/pages.svelte')
@@ -214,7 +221,7 @@ test('a window chosen from behind the pane goes home as that pane in one move, a
   expect(frames).toBeGreaterThan(5)
   expect(pane?.getAttribute('style') ?? '').toBe('')
 })
-test('a picture that comes in while the windows fly is drawn once they are there, its mark till then', async () => {
+test('a picture that comes in while the windows fly is drawn once they are there, its empty page till then', async () => {
   tabOverview.open = true
   flushSync()
   await faces.read()
@@ -224,14 +231,13 @@ test('a picture that comes in while the windows fly is drawn once they are there
   expect(drawn.length).toBeGreaterThan(0)
   expect(tabOverview.out.length).toBeGreaterThan(0)
   const faceOf = () => document.querySelector('.window .face')
-  expect(faceOf()?.querySelector('.mark')).not.toBe(null)
+  expect(words()).toBe(0)
   for (const done of drawn.splice(0)) done()
   await Promise.resolve()
   await Promise.resolve()
   flushSync()
   frame()
-  expect(faceOf()?.querySelector('.read')).toBe(null)
-  expect(faceOf()?.querySelector('.mark')).not.toBe(null)
+  expect(words()).toBe(0)
   for (let i = 0; i < 200 && waiting.size; i++) frame()
   for (let i = 0; i < 5; i++) {
     frame()
@@ -239,7 +245,7 @@ test('a picture that comes in while the windows fly is drawn once they are there
   }
   expect(faceOf()?.querySelector('.read')?.textContent).toContain('Some words of it.')
 })
-test('a window drawn before is drawn again in the frames after the first, never read again', async () => {
+test('a window drawn before shows its words on the first frame, never read again', async () => {
   tabOverview.open = true
   flushSync()
   for (let i = 0; i < 5; i++) {
@@ -254,7 +260,7 @@ test('a window drawn before is drawn again in the frames after the first, never 
   tabOverview.open = true
   flushSync()
   expect(drawn).toEqual([])
-  expect(document.querySelector('.window .face .read')).toBe(null)
+  expect(words()).toBeGreaterThan(0)
   for (let i = 0; i < 10; i++) {
     frame()
     await idle(20)
@@ -423,7 +429,6 @@ test('the windows’ pictures come in together, in the frame after the windows l
     await idle(20)
     await drawnNow()
   }
-  const drawnNowCount = () => document.querySelectorAll('.window .face .read').length
   const seen: number[] = []
   let landed = -1
   for (let i = 0; i < 300 && waiting.size; i++) {
@@ -431,7 +436,7 @@ test('the windows’ pictures come in together, in the frame after the windows l
     frame()
     const after = [...document.querySelectorAll<HTMLElement>('.window')].map((one) => one.style.transform).join('|')
     if (before !== after) landed = i
-    seen.push(drawnNowCount())
+    seen.push(words())
   }
   const first = seen.findIndex((one) => one > 0)
   expect(first).toBeGreaterThan(landed)
