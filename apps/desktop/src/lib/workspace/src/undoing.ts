@@ -185,6 +185,8 @@ export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): 
     for (const note of action.notes) await writeBeside(note.path, note.content)
     return action.path
   }
+  const already = await cameBackAlready(action)
+  if (already !== null) return already
   if (!action.trashId) {
     if (!action.content && !(isMarkdownPath(action.path) && !action.folder)) {
       throw new Error('there is nothing to put back')
@@ -195,6 +197,12 @@ export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): 
   if (restored !== null) return action.trashedAt ? cameOver(action, restored) : restored || action.path
   if (!action.content) throw new Error('the deleted note is no longer in the trash')
   return writeBeside(action.path, action.content)
+}
+async function cameBackAlready(action: Extract<FileAction, { kind: 'delete' }>): Promise<string | null> {
+  if (!action.back || action.folder) return null
+  const { sync } = await import('../../sync-store/src/api')
+  const there = sync.pathOf(action.back)
+  return there !== null && (await onDisk(there)) ? there : null
 }
 async function cameOver(action: Extract<FileAction, { kind: 'delete' }>, restored: string) {
   const left = action.trashedAt

@@ -245,6 +245,8 @@ SCENES = {
     "bulk-undo-redo": lambda br, w, t: burst(br, w, t, "bulk-undo-redo", ["delete", "undo", "redo", "undo"], True, True),
     "bulk-undo-later": lambda br, w, t: burst(br, w, t, "bulk-undo-later", ["delete", "1500", "undo"], True, True),
     "mixed-undo": lambda br, w, t: mixed(br, w, t, "mixed-undo", ["rename", "move", "delete", "undo", "undo", "undo"]),
+    "mixed-undo-redo": lambda br, w, t: mixed(br, w, t, "mixed-undo-redo", ["rename", "undo", "redo", "undo", "move", "20", "undo", "delete", "undo"]),
+    "mixed-late-undo": lambda br, w, t: mixed(br, w, t, "mixed-late-undo", ["delete", "2500", "undo"]),
 }
 def main() -> int:
     worker = Worker()
