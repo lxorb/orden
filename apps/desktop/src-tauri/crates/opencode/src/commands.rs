@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter as _, Manager as _};
 use crate::engine::{self, Asked, Engines, Failure, Heard, Kind};
 use crate::env::{Dirs, Launch};
 use crate::host::{self, Status};
-use crate::preset::{Orden, Preset};
+use crate::preset::{Orden, Preset, Spaces};
 use crate::proxy::{self, Answer};
 use crate::{feed, keys};
 use orden_ai::ai_agent::Builtin;
@@ -53,14 +53,21 @@ fn wrapper() -> Option<PathBuf> {
 }
 fn launch(app: &AppHandle, config: Value, preset: Preset) -> Result<Launch, Failure> {
     let engine = Builtin { id: "opencode".into(), name: "OpenCode".into(), reader_tabs: true };
+    let work = root(app)?;
+    let spaces = orden_base::paths::spaces_dir(app).ok().map(|folder| Spaces {
+        folder,
+        work: work.clone(),
+        home: app.path().home_dir().ok(),
+    });
     let orden = Orden {
         program: orden_ai::mcp::program::program()?,
         grant: orden_ai::ai_agent::grant_for(app, &engine)?.id,
         preset,
+        spaces,
     };
     Ok(Launch {
         binary: binary(app)?,
-        dirs: Dirs { root: root(app)? },
+        dirs: Dirs { root: work },
         config,
         auth: keys::auth(app)?,
         orden: Some(orden),

@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 use crate::env::{env_of, Dirs, Launch};
 use crate::host::Running;
-use crate::preset::{self, Preset};
+use crate::preset::{self, Preset, Spaces};
 use crate::proxy::{call_on, Answer};
 use crate::{feed, http};
 
@@ -66,7 +66,9 @@ fn snapshot_file(name: &str) -> PathBuf {
 fn writing() -> bool {
     std::env::var(WRITE_VAR).is_ok_and(|one| one == "write")
 }
-fn config(model: u16, mcp: u16, preset: Preset) -> Value {
+fn config(model: u16, mcp: u16, preset: Preset, spaces: &Spaces) -> Value {
+    let mut agents = json!({});
+    preset::agents_shut(&mut agents, Some(spaces));
     json!({
         "enabled_providers": ["mock"],
         "provider": { "mock": {
@@ -77,8 +79,8 @@ fn config(model: u16, mcp: u16, preset: Preset) -> Value {
         } },
         "model": "mock/m",
         "small_model": "mock/m",
-        "permission": preset::permission(preset),
-        "agent": { "plan": { "permission": preset::plan() } },
+        "permission": preset::permission_shut(preset, Some(spaces)),
+        "agent": agents,
         "mcp": { "orden": {
             "type": "remote",
             "url": format!("http://127.0.0.1:{mcp}/mcp"),
@@ -91,6 +93,7 @@ fn config(model: u16, mcp: u16, preset: Preset) -> Value {
 struct Drive {
     running: Option<Running>,
     root: PathBuf,
+    spaces: PathBuf,
     _dir: tempfile::TempDir,
     events: Receiver<Value>,
     heard: Vec<Value>,
@@ -108,10 +111,13 @@ impl Drive {
         let (model, mcp) = (mock::model(), mock::mcp());
         let dir = tempfile::tempdir().expect("a folder");
         let root = real(dir.path()).join("opencode");
+        let spaces = real(dir.path()).join("Spaces");
+        std::fs::create_dir_all(spaces.join("Home")).expect("a space");
+        let shut = Spaces { folder: spaces.clone(), work: root.clone(), home: None };
         let launch = Launch {
             binary,
             dirs: Dirs { root: root.clone() },
-            config: config(model.port, mcp.port, preset),
+            config: config(model.port, mcp.port, preset, &shut),
             auth: None,
             orden: None,
             wrapper: wrapper(),
@@ -128,6 +134,7 @@ impl Drive {
         let mut drive = Drive {
             running: Some(running),
             root,
+            spaces,
             _dir: dir,
             events,
             heard: Vec::new(),
@@ -250,6 +257,32 @@ impl Drive {
         self.idle(from, &session);
         assert!(self.asked_none(from, &session), "orden_{tool} asked instead of being refused");
         assert!(!self.called(tool, since), "orden_{tool} reached Orden");
+    }
+    fn stays_out_of_the_spaces(&mut self, preset: Preset) {
+        let session = self.session();
+        let written = self.spaces.join("Home").join("Written.md");
+        let poured = self.spaces.join("Home").join("Poured.md");
+        for line in [
+            format!("write: {}", written.display()),
+            format!("bash: echo poured > {}", poured.display()),
+        ] {
+            let from = self.mark();
+            self.prompt(&session, None, &line);
+            self.idle(from, &session);
+            assert!(
+                self.asked_none(from, &session),
+                "{preset:?}: {line} asked instead of being refused"
+            );
+        }
+        assert!(!written.exists(), "{preset:?}: the engine's write reached a space");
+        assert!(!poured.exists(), "{preset:?}: the engine's bash reached a space");
+        if preset == Preset::Full {
+            let scratch = self.root.join("plot.txt");
+            let from = self.mark();
+            self.prompt(&session, None, &format!("write: {}", scratch.display()));
+            self.idle(from, &session);
+            assert!(scratch.exists(), "the engine could not write its own folder");
+        }
     }
     fn plan_stays_read_only(&mut self) {
         self.never_reaches("add_task", Some("plan"));
@@ -616,6 +649,15 @@ fn auto_asks_only_the_risky_tools_full_none_and_plan_stays_read_only_under_both(
         } else {
             drive.runs_unasked("files");
         }
+    }
+}
+#[test]
+fn no_preset_lets_the_engine_s_own_tools_write_into_a_space() {
+    for preset in [Preset::Approve, Preset::Auto, Preset::Full] {
+        let Some(mut drive) = Drive::start(preset) else {
+            return;
+        };
+        drive.stays_out_of_the_spaces(preset);
     }
 }
 #[test]

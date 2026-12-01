@@ -21,7 +21,15 @@ pub struct Orden {
     pub program: PathBuf,
     pub grant: String,
     pub preset: Preset,
+    pub spaces: Option<Spaces>,
 }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spaces {
+    pub folder: PathBuf,
+    pub work: PathBuf,
+    pub home: Option<PathBuf>,
+}
+pub const AGENTS: [&str; 4] = ["build", "plan", "general", "explore"];
 impl Preset {
     pub fn mode(self) -> Mode {
         match self {
@@ -39,6 +47,77 @@ fn offered() -> Vec<Hint> {
 }
 fn rules(pairs: Vec<(String, Value)>) -> Value {
     Value::Object(pairs.into_iter().collect::<Map<String, Value>>())
+}
+fn slashed(path: &Path) -> String {
+    let said = path.to_string_lossy().replace('\\', "/");
+    let said = said.strip_prefix("//?/").unwrap_or(&said);
+    said.trim_end_matches('/').to_owned()
+}
+fn bare(path: &str) -> &str {
+    let after_drive = match path.as_bytes() {
+        [letter, b':', ..] if letter.is_ascii_alphabetic() => &path[2..],
+        _ => path,
+    };
+    after_drive.trim_start_matches('/')
+}
+fn climbed(from: &Path, to: &Path) -> Option<String> {
+    let from: Vec<_> = from.components().collect();
+    let to: Vec<_> = to.components().collect();
+    let same = from.iter().zip(&to).take_while(|(one, other)| one == other).count();
+    if same == 0 || same == from.len() {
+        return None;
+    }
+    let ups = std::iter::repeat_n("..".to_owned(), from.len() - same);
+    let downs = to[same..].iter().map(|part| part.as_os_str().to_string_lossy().into_owned());
+    Some(ups.chain(downs).collect::<Vec<_>>().join("/"))
+}
+fn homed(spaces: &Spaces) -> Option<String> {
+    let rest = spaces.folder.strip_prefix(spaces.home.as_ref()?).ok()?;
+    let rest = slashed(rest);
+    (!rest.is_empty()).then_some(rest)
+}
+pub fn shut(spaces: &Spaces) -> Value {
+    let whole = slashed(&spaces.folder);
+    let tail = bare(&whole).to_owned();
+    let climbed = climbed(&spaces.work, &spaces.folder);
+    let homed = homed(spaces);
+    let mut said: Vec<String> = vec![tail.clone()];
+    said.extend(climbed.iter().cloned());
+    if let Some(rest) = &homed {
+        said.push(format!("~/{rest}"));
+        said.push(format!("$HOME/{rest}"));
+    }
+    let deny = |patterns: Vec<String>| {
+        Value::Object(patterns.into_iter().map(|one| (one, json!("deny"))).collect())
+    };
+    let mut edited = vec![format!("*{tail}/*")];
+    edited.extend(climbed.iter().map(|one| format!("*{one}/*")));
+    json!({
+        "external_directory": deny(vec![whole.clone(), format!("{whole}/*")]),
+        "edit": deny(edited),
+        "bash": deny(said.iter().map(|one| format!("*{one}*")).collect()),
+    })
+}
+fn with_shut(mut rules: Value, spaces: Option<&Spaces>) -> Value {
+    let Some(spaces) = spaces else {
+        return rules;
+    };
+    let Value::Object(closed) = shut(spaces) else {
+        return rules;
+    };
+    for (name, denied) in closed {
+        let held = rules.get(&name).cloned();
+        let mut merged = match held {
+            Some(Value::String(action)) => json!({ "*": action }),
+            Some(Value::Object(kept)) => Value::Object(kept),
+            _ => json!({}),
+        };
+        if let (Some(into), Value::Object(denied)) = (merged.as_object_mut(), denied) {
+            into.extend(denied);
+        }
+        rules[name] = merged;
+    }
+    rules
 }
 pub fn permission(preset: Preset) -> Value {
     let mut pairs: Vec<(String, Value)> = match preset {
@@ -76,6 +155,9 @@ pub fn permission(preset: Preset) -> Value {
     }
     rules(pairs)
 }
+pub fn permission_shut(preset: Preset, spaces: Option<&Spaces>) -> Value {
+    with_shut(permission(preset), spaces)
+}
 pub fn plan() -> Value {
     let mut pairs =
         vec![("edit".to_owned(), json!({ "*": "deny", ".opencode/plans/*.md": "allow" }))];
@@ -95,26 +177,176 @@ pub fn server(program: &Path) -> Value {
         "timeout": TOOL_MS,
     })
 }
+pub fn agents_shut(agents: &mut Value, spaces: Option<&Spaces>) {
+    if !agents.is_object() {
+        *agents = json!({});
+    }
+    let mut names: Vec<String> = AGENTS.iter().map(|one| (*one).to_owned()).collect();
+    if let Some(given) = agents.as_object() {
+        names.extend(given.keys().filter(|one| !AGENTS.contains(&one.as_str())).cloned());
+    }
+    for name in names {
+        if !agents[&name].is_object() {
+            agents[&name] = json!({});
+        }
+        let own = if name == "plan" {
+            plan()
+        } else {
+            agents[&name].get("permission").cloned().filter(Value::is_object).unwrap_or(json!({}))
+        };
+        agents[&name]["permission"] = with_shut(own, spaces);
+    }
+}
 pub fn joined(config: &mut Map<String, Value>, orden: &Orden) {
-    config.insert("permission".into(), permission(orden.preset));
+    let spaces = orden.spaces.as_ref();
+    config.insert("permission".into(), permission_shut(orden.preset, spaces));
     let mcp = config.entry("mcp").or_insert_with(|| json!({}));
     if !mcp.is_object() {
         *mcp = json!({});
     }
     mcp[SERVER] = server(&orden.program);
     let agents = config.entry("agent").or_insert_with(|| json!({}));
-    if !agents.is_object() {
-        *agents = json!({});
-    }
-    if !agents["plan"].is_object() {
-        agents["plan"] = json!({});
-    }
-    agents["plan"]["permission"] = plan();
+    agents_shut(agents, spaces);
 }
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn spaces() -> Spaces {
+        Spaces {
+            folder: PathBuf::from("/home/me/.local/share/so.orden.Orden/Spaces"),
+            work: PathBuf::from("/home/me/.local/share/so.orden.Orden/opencode"),
+            home: Some(PathBuf::from("/home/me")),
+        }
+    }
+    fn glob(text: &[char], pattern: &[char]) -> bool {
+        match pattern.split_first() {
+            None => text.is_empty(),
+            Some(('*', rest)) => (0..=text.len()).any(|at| glob(&text[at..], rest)),
+            Some(('?', rest)) => !text.is_empty() && glob(&text[1..], rest),
+            Some((one, rest)) => text.first() == Some(one) && glob(&text[1..], rest),
+        }
+    }
+    fn matches(text: &str, pattern: &str) -> bool {
+        let text: Vec<char> = text.replace('\\', "/").chars().collect();
+        let pattern = pattern.replace('\\', "/");
+        let head: Option<Vec<char>> = pattern.strip_suffix(" *").map(|one| one.chars().collect());
+        let pattern: Vec<char> = pattern.chars().collect();
+        head.is_some_and(|head| glob(&text, &head)) || glob(&text, &pattern)
+    }
+    fn rules_of(value: &Value) -> Vec<(String, String, String)> {
+        let Some(all) = value.as_object() else {
+            return Vec::new();
+        };
+        all.iter()
+            .flat_map(|(name, rule)| match rule {
+                Value::String(action) => vec![(name.clone(), "*".to_owned(), action.clone())],
+                Value::Object(each) => each
+                    .iter()
+                    .map(|(pattern, action)| {
+                        (name.clone(), pattern.clone(), action.as_str().unwrap_or("").to_owned())
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+    fn decided(config: &Value, agent: &str, permission: &str, pattern: &str) -> String {
+        let mut rules = rules_of(&config["permission"]);
+        rules.extend(rules_of(&config["agent"][agent]["permission"]));
+        rules
+            .into_iter()
+            .rev()
+            .find(|(name, said, _)| matches(permission, name) && matches(pattern, said))
+            .map_or_else(|| "ask".to_owned(), |(_, _, action)| action)
+    }
+    fn configured(preset: Preset) -> Value {
+        let orden = Orden {
+            program: PathBuf::from("/opt/Orden/orden"),
+            grant: "built-in:opencode".into(),
+            preset,
+            spaces: Some(spaces()),
+        };
+        let mut config = json!({
+            "agent": { "mine": { "permission": { "bash": "allow" } }, "plan": { "model": "x/y" } },
+        })
+        .as_object()
+        .cloned()
+        .expect("object");
+        joined(&mut config, &orden);
+        Value::Object(config)
+    }
+    #[test]
+    fn no_preset_lets_the_engine_s_own_tools_write_into_a_space_and_its_own_folder_stays_open() {
+        let folder = "/home/me/.local/share/so.orden.Orden/Spaces";
+        let note = format!("{folder}/Home/Analysis/Plan.md");
+        for preset in [Preset::Approve, Preset::Auto, Preset::Full] {
+            let config = configured(preset);
+            for agent in ["build", "plan", "general", "explore", "mine"] {
+                let said = |permission: &str, pattern: &str| {
+                    let action = decided(&config, agent, permission, pattern);
+                    assert_eq!(action, "deny", "{preset:?} {agent} {permission} {pattern}");
+                };
+                said("external_directory", &format!("{folder}/Home/Analysis/*"));
+                said("external_directory", &format!("{folder}/*"));
+                said("edit", note.trim_start_matches('/'));
+                said("edit", "../Spaces/Home/Plan.md");
+                for command in [
+                    format!("cat plot.md > {note}"),
+                    "rm -rf ../Spaces/Home".to_owned(),
+                    "cp abb.png ~/.local/share/so.orden.Orden/Spaces/Home/assets/".to_owned(),
+                    "mv a.md $HOME/.local/share/so.orden.Orden/Spaces/Home/a.md".to_owned(),
+                    format!("rm {folder}/Home/Plan.md"),
+                    format!("sudo tee {folder}/Home/Plan.md"),
+                ] {
+                    said("bash", &command);
+                }
+            }
+        }
+        let full = configured(Preset::Full);
+        for agent in ["build", "general"] {
+            assert_eq!(decided(&full, agent, "edit", "plot.py"), "allow");
+            assert_eq!(decided(&full, agent, "bash", "python plot.py > abb.png"), "allow");
+            assert_eq!(decided(&full, agent, "external_directory", "/tmp/cut/*"), "allow");
+        }
+        let auto = configured(Preset::Auto);
+        assert_eq!(decided(&auto, "build", "bash", "rm plot.png"), "ask");
+        assert_eq!(decided(&auto, "build", "bash", "python plot.py"), "allow");
+        let approve = configured(Preset::Approve);
+        assert_eq!(decided(&approve, "build", "edit", "plot.py"), "ask");
+        assert_eq!(decided(&full, "plan", "edit", "plot.py"), "deny");
+        assert_eq!(decided(&full, "plan", "edit", ".opencode/plans/one.md"), "allow");
+        assert_eq!(full["agent"]["plan"]["model"], "x/y");
+    }
+    #[test]
+    fn the_spaces_folder_is_named_every_way_a_command_can_reach_it() {
+        let windows = Spaces {
+            folder: PathBuf::from(r"C:\Users\me\AppData\Local\so.orden.Orden\Spaces"),
+            work: PathBuf::from(r"C:\Users\me\AppData\Local\so.orden.Orden\opencode"),
+            home: Some(PathBuf::from(r"C:\Users\me")),
+        };
+        let closed = shut(&windows);
+        let bash: Vec<&String> = closed["bash"].as_object().expect("bash").keys().collect();
+        assert!(bash
+            .iter()
+            .any(|one| one.contains("Users/me/AppData/Local/so.orden.Orden/Spaces")));
+        assert!(closed["external_directory"]
+            .as_object()
+            .expect("dirs")
+            .keys()
+            .all(|one| !one.contains('\\')));
+        let elsewhere = Spaces {
+            folder: PathBuf::from("/srv/notes"),
+            work: PathBuf::from("/home/me/.local/share/so.orden.Orden/opencode"),
+            home: Some(PathBuf::from("/home/me")),
+        };
+        let closed = shut(&elsewhere);
+        let bash: Vec<&String> = closed["bash"].as_object().expect("bash").keys().collect();
+        assert!(bash.contains(&&"*srv/notes*".to_owned()));
+        assert!(bash.iter().all(|one| !one.contains('~')), "{bash:?}");
+        assert_eq!(closed["external_directory"]["/srv/notes/*"], "deny");
+        assert_eq!(climbed(&spaces().work, &spaces().folder).as_deref(), Some("../Spaces"));
+    }
     fn action(rules: &Value, tool: &str) -> Value {
         rules[named(tool)].clone()
     }
@@ -156,6 +388,7 @@ mod tests {
             program: PathBuf::from("/opt/Orden/orden"),
             grant: "built-in:opencode".into(),
             preset: Preset::Full,
+            spaces: None,
         };
         let mut config = json!({
             "permission": { "*": "deny" },
