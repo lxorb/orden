@@ -20,11 +20,17 @@ async function fileOf(bytes: Uint8Array, name: string): Promise<File> {
   if (typeof file === 'string') throw new Refused('bad_arguments', file)
   return file
 }
+const SIGN_IN =
+  'nothing was written: pictures an agent adds are kept in the reader’s Orden account, and no one is signed in on this device'
+function signedIn(): void {
+  if (!uploadsPictures()) throw new Refused('failed', SIGN_IN)
+}
 async function kept(bytes: Uint8Array, name: string, note: string | null, carried: Carried): Promise<string> {
+  signedIn()
   const stored = await keepPicture(await fileOf(bytes, name), note).catch((error: unknown) => {
     throw new Refused('failed', error instanceof Error ? error.message : String(error))
   })
-  if (!stored) throw new Refused('failed', `${name} could not be kept: a note outside a space needs a sign-in`)
+  if (!stored?.address.startsWith(`${BASE}/i/`)) throw new Refused('failed', `${name} could not be kept: ${SIGN_IN}`)
   if (!stored.uploaded) carried.waiting.push(stored.address)
   return stored.address
 }
@@ -53,7 +59,6 @@ async function carriedOne(place: Place, note: string | null, target: string, car
   }
   const found = await foundPicture(place, note, source.path)
   if (!found) return false
-  if (found.inside !== null && !uploadsPictures()) return true
   carried.moved.set(target, await kept(found.bytes, pictureName(source.path), note, carried))
   return true
 }
@@ -79,7 +84,7 @@ export async function carryPictures(
     throw new Refused(
       'not_found',
       `nothing was written: these pictures are not in Orden and would show as not found: ${named}. ` +
-        'Link each as a picture file in the space or in your working folder, or write it as a data: address, or leave the link out',
+        'Add each with add_picture (its bytes, or a picture file in your working folder), or leave the link out',
     )
   }
   return carried
@@ -98,4 +103,25 @@ export function pictureNotes(carried: Carried): Record<string, unknown> {
         }
       : {}),
   }
+}
+interface Given {
+  data: string | null
+  file: string | null
+}
+export async function givenPicture(place: Place, note: string | null, given: Given, carried: Carried): Promise<string> {
+  signedIn()
+  if ((given.data === null) === (given.file === null)) {
+    throw new Refused('bad_arguments', 'give the picture as data (its bytes in base64, or a data: address) or as file')
+  }
+  if (given.data !== null) {
+    const written = given.data.trim()
+    const address = written.startsWith('data:') ? written : `data:application/octet-stream;base64,${written}`
+    const bytes = await decoded(address).catch(() => null)
+    if (!bytes?.byteLength) throw new Refused('bad_arguments', 'data is not a picture in base64 or a data: address')
+    return kept(bytes, 'picture', note, carried)
+  }
+  const file = given.file ?? ''
+  const found = await foundPicture(place, note, file)
+  if (!found) throw new Refused('not_found', `${file} is not a picture in your working folder`)
+  return kept(found.bytes, pictureName(file), note, carried)
 }

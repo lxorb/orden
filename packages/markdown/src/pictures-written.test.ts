@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { pictureEdits, pictureLinks, pictureSource, picturesMoved } from './pictures-written'
+import { sizedAlt } from './links'
+import { pictureEdits, pictureLinks, pictureSource, picturesMoved, pictureWritten } from './pictures-written'
 
 const HASH = 'ab'.repeat(32)
 const NOTE = [
@@ -64,5 +65,17 @@ describe('a picture moved to its uploaded address', () => {
     for (const edit of [...edits].reverse()) out = out.slice(0, edit.from) + edit.insert + out.slice(edit.to)
     expect(out).toBe(picturesMoved(NOTE, moved))
     expect(picturesMoved(NOTE, new Map())).toBe(NOTE)
+  })
+})
+describe('a picture a tool writes into a note (lxorb/orden-issues#1959)', () => {
+  test('carries its words and size the way the editor reads them back', () => {
+    const address = `https://orden.so/i/${HASH}.png`
+    const line = pictureWritten(address, ' The [x]\nplot ', 320, 200)
+    expect(line).toBe(`![The \\[x\\] plot|320x200](${address})`)
+    expect(pictureLinks(line).map((one) => one.target)).toEqual([address])
+    expect(sizedAlt('The \\[x\\] plot|320x200').size).toEqual({ width: 320, height: 200 })
+    expect(pictureWritten(address, 'Plot', 300)).toBe(`![Plot|300](${address})`)
+    expect(pictureWritten(address)).toBe(`![](${address})`)
+    expect(pictureWritten('assets/fig 1.png', 'a')).toBe('![a](assets/fig%201.png)')
   })
 })

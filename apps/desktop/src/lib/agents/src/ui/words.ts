@@ -46,6 +46,7 @@ const WORDS: Readonly<Record<string, string>> = {
   edit_note: WRITING,
   write_note: WRITING,
   append_note: WRITING,
+  add_picture: WRITING,
   set_property: WRITING,
   set_task: WRITING,
   list_tasks: READING,

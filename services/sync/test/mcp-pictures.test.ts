@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import type { OpsResponse } from '@orden/sync-core'
 import { call, joined, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { live } from './sync2'
 
 let env: TestEnv
 let token: string
@@ -86,5 +88,60 @@ describe('a picture an agent writes into a shared space (lxorb/orden-issues#1872
     })
     expect(await write('Mine.md', `![](https://orden.so/i/${hashOf(own)}.png)\n`)).toContain('Saved')
     expect((await call(env, `/i/${hashOf(own)}.png`, { token: member })).status).toBe(200)
+  })
+})
+async function fileInSpace(name: string, bytes: Uint8Array): Promise<void> {
+  live(env)
+  await call(env, `/v2/spaces/${space}/prepare`, { token, method: 'POST' })
+  const hash = hashOf(bytes)
+  await call(env, `/v2/blobs/${hash}`, { method: 'PUT', token, raw: bytes, headers: { 'content-type': 'image/png' } })
+  const answer = await call<OpsResponse>(env, `/v2/spaces/${space}/ops`, {
+    token,
+    body: { ops: [{ op: 'op-f', id: 'f-1', seen: 0, t: 'create', kind: 'file', parent: null, name, hash }] },
+  })
+  expect(answer.json.results[0], answer.text).toMatchObject({ id: 'f-1' })
+}
+describe('a picture linked by its file name in the space (lxorb/orden-issues#1959)', () => {
+  test('is stored and written as its address, never kept as the name', async () => {
+    const plot = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7])
+    await fileInSpace('abb-niveaulinien-g.png', plot)
+    expect(await write('Niveaulinien.md', '![Niveaulinien](abb-niveaulinien-g.png)\n')).toContain('Saved')
+    const text = await noteText('Niveaulinien.md')
+    expect(text).toContain(`![Niveaulinien](https://orden.so/i/${hashOf(plot)}.png)`)
+    expect(text).not.toContain('abb-niveaulinien-g.png')
+  })
+})
+describe('add_picture through the cloud connector (lxorb/orden-issues#1959)', () => {
+  const add = (args: Record<string, unknown>) => said('add_picture', { space: 'Work', path: 'Plot.md', ...args })
+  const address = `https://orden.so/i/${hashOf(PNG)}.png`
+  test('stores the bytes and writes the address with its words and size, at the end or after a heading', async () => {
+    expect(await write('Plot.md', '# Plots\n\nFirst.\n\n# Later\n\nLast.\n')).toContain('Saved')
+    expect(await add({ data: base64(PNG), alt: 'The plot', width: 320 })).toContain(address)
+    expect((await noteText('Plot.md')).endsWith(`Last.\n\n![The plot|320](${address})\n`)).toBe(true)
+    expect(await add({ data: `data:image/png;base64,${base64(PNG)}`, at: { heading: 'Plots' } })).toContain(address)
+    expect(await noteText('Plot.md')).toContain(`First.\n\n![](${address})\n\n# Later`)
+    const looked = await answered('read_picture', { address })
+    expect(looked.data).toBe(base64(PNG))
+  })
+  test('makes the note when there is none, and refuses what is not a picture or a place the note lacks', async () => {
+    expect(await add({ data: base64(PNG), at: { quote: 'nowhere' } })).toContain('does not say')
+    expect(await noteText('Plot.md')).toContain('No note at')
+    expect(await add({ data: base64(new TextEncoder().encode('words')) })).toContain('not a picture')
+    expect(await add({ data: base64(PNG), width: -3 })).toContain('whole number')
+    expect(await add({ data: base64(PNG) })).toContain('Added')
+    expect(await noteText('Plot.md')).toContain(`![](${address})`)
+  })
+  test('is refused to a token that may only read', async () => {
+    const reader = (await call(env, '/v1/mcp/token', { token, body: { readOnly: true } })).json.token
+    const response = await call<RpcView>(env, '/mcp', {
+      token: reader,
+      body: {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'add_picture', arguments: { space: 'Work', path: 'Plot.md', data: base64(PNG) } },
+      },
+    })
+    expect(response.json.result.content[0]?.text).toContain('may only read')
   })
 })

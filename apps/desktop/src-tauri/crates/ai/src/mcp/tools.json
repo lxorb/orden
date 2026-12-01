@@ -679,7 +679,7 @@
   },
   {
     "name": "write_note",
-    "description": "Create a note, or replace its whole text. On an existing note it lands as the smallest edit, one undo step; for part of a note use edit_note. A linked picture (a file in the space or your working folder, or data:) uploads like a paste; one not found refuses the write.",
+    "description": "Create a note, or replace its whole text. On an existing note it lands as the smallest edit, one undo step; for part of a note use edit_note, for a picture add_picture. A picture linked by name is stored too; one not found refuses the write.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -712,6 +712,24 @@
         "under": { "type": "string" }
       },
       "required": ["content"]
+    },
+    "annotations": { "openWorldHint": false, "destructiveHint": false }
+  },
+  {
+    "name": "add_picture",
+    "description": "The one way to put a picture in a note: stored in Orden, written as its https://orden.so/i/ address. data: base64 or data:; file: a picture in your working folder. After `at` (as edit_note) or at the end; width and height in pixels.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "space": { "type": "string" },
+        "path": { "type": "string" },
+        "data": { "type": "string" },
+        "file": { "type": "string" },
+        "alt": { "type": "string" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "at": { "type": "object" }
+      }
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },

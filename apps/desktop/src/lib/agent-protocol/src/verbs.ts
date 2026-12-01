@@ -52,6 +52,7 @@ export const AGENT_WINDOW_VERBS: Readonly<Record<string, Scope | null>> = {
   edit_note: 'notes.write',
   write_note: 'notes.write',
   append_note: 'notes.write',
+  add_picture: 'notes.write',
   set_property: 'notes.write',
   set_task: 'notes.write',
   list_tasks: 'notes.read',

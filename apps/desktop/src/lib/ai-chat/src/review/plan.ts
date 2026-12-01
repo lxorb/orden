@@ -21,7 +21,7 @@ export interface Plan {
 }
 const LOOKS =
   /^(read_|list_|search_|get_|pdf_highlights$|approval_status$|agent_status$|browser_(snapshot|read|find|screenshot|console|network|tabs|wait|downloads)$)/
-const EDITS = new Set(['edit_note', 'write_note', 'append_note', 'set_property', 'set_task'])
+const EDITS = new Set(['edit_note', 'write_note', 'append_note', 'add_picture', 'set_property', 'set_task'])
 const MOVES = new Set(['move_file', 'trash_file'])
 function madeBy(part: Extract<Part, { kind: 'tool' }>): Made | null {
   if (verbOf(part.verb) !== 'create_note') return null

@@ -32,7 +32,10 @@ import {
 } from '../../../sync-server-engine/src/api'
 export { type Space, spacesFor }
 import type { TokenRow } from './tokens'
-import { picturesWritten, Refusal } from './note-pictures'
+import { pictureKept, picturesWritten, Refusal } from './note-pictures'
+import { pictureWritten } from '@orden/markdown/pictures-written'
+import { headingRows } from '@orden/markdown/links'
+import { frontMatterBlock } from '@orden/markdown/front-matter'
 const MOST_NOTES = 1000
 const MOST_MATCHES = 50
 const MOST_SEARCHED = 300
@@ -92,7 +95,7 @@ export const TOOLS = [
   {
     name: 'write_note',
     description:
-      'Create or replace a note. Its title is its file name, so do not start a new note with a heading that repeats it. A picture goes in as ![description](data:image/png;base64,…): it is uploaded like a paste and written as its https://orden.so/i/ address, which read_picture shows. A picture named by a path on your own computer never reaches Orden, so the note is not saved. Refused while the token is read-only, and in a space that was shared to read.',
+      'Create or replace a note. Its title is its file name, so do not start a new note with a heading that repeats it. A picture goes in with add_picture, or as ![description](data:image/png;base64,…): it is uploaded like a paste and written as its https://orden.so/i/ address, which read_picture shows. A picture named by a path on your own computer never reaches Orden, so the note is not saved. Refused while the token is read-only, and in a space that was shared to read.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -101,6 +104,24 @@ export const TOOLS = [
         content: { type: 'string' },
       },
       required: ['space', 'path', 'content'],
+    },
+  },
+  {
+    name: 'add_picture',
+    description:
+      'Put a picture into a note, the one way a picture goes in: it is stored in Orden like a paste and written as its https://orden.so/i/ address. data is its bytes in base64 or a data: address. It goes after `at` ({heading}, {quote}, {start: true} or {end: true}), at the end when left out; alt says what it shows, width and height are pixels.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        space: { type: 'string' },
+        path: { type: 'string' },
+        data: { type: 'string' },
+        alt: { type: 'string' },
+        width: { type: 'integer' },
+        height: { type: 'integer' },
+        at: { type: 'object' },
+      },
+      required: ['space', 'path', 'data'],
     },
   },
 ]
@@ -368,6 +389,84 @@ async function writeNote(
   if (typeof put === 'string') return put
   return `Saved ${put.path}.`
 }
+const MOST_SIDE = 10_000
+function side(args: Record<string, unknown>, name: string): number | undefined | string {
+  const value = args[name]
+  if (value === undefined || value === null) return undefined
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MOST_SIDE
+    ? value
+    : `${name} is a whole number of pixels from 1 to ${String(MOST_SIDE)}.`
+}
+function paragraphEnd(body: string, at: number): number {
+  const blank = /\n[ \t]*\n/g
+  blank.lastIndex = at
+  return blank.exec(body)?.index ?? body.length
+}
+function between(body: string, at: number, line: string): string {
+  const head = body.slice(0, at).replace(/\s+$/, '')
+  const tail = body.slice(at).replace(/^\s+/, '')
+  return [head, line, tail].filter(Boolean).join('\n\n') + '\n'
+}
+function pictureAt(body: string, at: unknown, line: string): string | { text: string } {
+  const place = at && typeof at === 'object' && !Array.isArray(at) ? (at as Record<string, unknown>) : { end: true }
+  if (place.start === true) {
+    const matter = frontMatterBlock(body)?.to ?? 0
+    return { text: body.slice(0, matter) + between(body.slice(matter), 0, line) }
+  }
+  if (typeof place.heading === 'string' && place.heading.trim()) {
+    const wanted = place.heading.split('/').at(-1)?.trim().toLowerCase() ?? ''
+    const rows = headingRows(body)
+    const found = rows.filter((row) => row.text.trim().toLowerCase() === wanted)
+    const heading = found[0]
+    if (!heading || found.length > 1) {
+      return found.length ? `${found.length} headings are called ${place.heading}.` : `No heading ${place.heading}.`
+    }
+    const next = rows.find((row) => row.from > heading.from && row.level <= heading.level)
+    return { text: between(body, next?.from ?? body.length, line) }
+  }
+  if (typeof place.quote === 'string' && place.quote) {
+    const first = body.indexOf(place.quote)
+    if (first === -1) return `The note does not say ${place.quote}.`
+    if (body.includes(place.quote, first + 1)) return `The note says ${place.quote} more than once.`
+    return { text: between(body, paragraphEnd(body, first + place.quote.length), line) }
+  }
+  if (place.end === true || Object.keys(place).length === 0) return { text: between(body, body.length, line) }
+  return 'at is {heading}, {quote}, {start: true} or {end: true}.'
+}
+async function addPicture(
+  env: Env,
+  space: Space,
+  args: Record<string, unknown>,
+  device: string | undefined,
+  maker: string,
+): Promise<string> {
+  const path = cleanPath(text(args, 'path') ?? '')
+  if (!path) return 'That is not a note path.'
+  if (!MARKDOWN.test(path)) return `${path} is not a markdown note such as ideas/plan.md.`
+  if (hiddenPath(path)) return HIDDEN(path)
+  const data = text(args, 'data')
+  if (!data) return 'Give the picture as data: its bytes in base64, or a data: address.'
+  const width = side(args, 'width')
+  const height = side(args, 'height')
+  if (typeof width === 'string') return width
+  if (typeof height === 'string') return height
+  if (height !== undefined && width === undefined) return 'Give width with height.'
+  const read = await env.DB.prepare(
+    "select * from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
+  )
+    .bind(space.id, path)
+    .first<Note>()
+  const body = read ? await noteBody(env, space.id, read.id) : ''
+  const checked = pictureAt(body, args.at, '![]()')
+  if (typeof checked === 'string') return checked
+  const address = await pictureKept(env, space.id, maker, data)
+  const placed = pictureAt(body, args.at, pictureWritten(address, text(args, 'alt') ?? '', width, height))
+  if (typeof placed === 'string') return placed
+  const put = await putNote(env, space, path, placed.text, device, read, undefined, maker)
+  if (put === MOVED) return changedWhileWriting(path)
+  if (typeof put === 'string') return put
+  return `Added the picture to ${put.path} as ${address}.`
+}
 function changedWhileWriting(path: string): string {
   return `${path} changed while I was writing it. Read it again first.`
 }
@@ -484,7 +583,8 @@ async function toolCalled(env: Env, token: TokenRow, name: string, args: Record<
       const space = await askedSpace(env, userId, args)
       return typeof space === 'string' ? space : listBacklinks(env, space, args, await shut([space]))
     }
-    case 'write_note': {
+    case 'write_note':
+    case 'add_picture': {
       if (token.read_only) return 'This token may only read. Allow writing in Orden’s settings first.'
       const space = await askedSpace(env, userId, args)
       if (typeof space === 'string') return space
@@ -492,7 +592,9 @@ async function toolCalled(env: Env, token: TokenRow, name: string, args: Record<
       const path = cleanPath(text(args, 'path') ?? '')
       if (path && (await shutFor(env, userId))(space.id, path)) return PROTECTED(path)
       if (path && (await webNotesKeptFrom(env, userId, [space.id]))(space.id, path)) return `No note at ${path}.`
-      return writeNote(env, space, args, token.device, userId)
+      return name === 'write_note'
+        ? writeNote(env, space, args, token.device, userId)
+        : addPicture(env, space, args, token.device, userId)
     }
     default:
       return `No tool called ${name}.`

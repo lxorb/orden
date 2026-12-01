@@ -36,10 +36,10 @@ describe('the local server beside the connector', () => {
       }
     },
   )
-  test('the sixteen are every name the two share', () => {
+  test('the seventeen are every name the two share', () => {
     const theirs = new Set(TOOLS.map((tool) => tool.name))
     const shared = local.filter((tool) => theirs.has(tool.name)).map((tool) => tool.name)
     expect(shared.sort()).toEqual([...theirs].sort())
-    expect(shared).toHaveLength(16)
+    expect(shared).toHaveLength(17)
   })
 })

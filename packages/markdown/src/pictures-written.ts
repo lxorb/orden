@@ -72,4 +72,14 @@ export function picturesMoved(text: string, moved: ReadonlyMap<string, string>):
     out = out.slice(0, edit.from) + edit.insert + out.slice(edit.to)
   return out
 }
+const pixels = (value?: number): string => (value !== undefined && value > 0 ? String(Math.round(value)) : '')
+export function pictureWritten(target: string, alt = '', width?: number, height?: number): string {
+  const words = alt
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[\\[\]]/g, '\\$&')
+  const wide = pixels(width)
+  const size = wide ? `|${wide}${pixels(height) ? `x${pixels(height)}` : ''}` : ''
+  return `![${words}${size}](${encodeTarget(target)})`
+}
 export const pictureName = (target: string): string => target.split(/[\\/]/).at(-1)?.split(/[?#]/)[0] ?? target

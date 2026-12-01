@@ -979,6 +979,7 @@ pub mod window {
         ("edit_note", Some(Scope::NotesWrite)),
         ("write_note", Some(Scope::NotesWrite)),
         ("append_note", Some(Scope::NotesWrite)),
+        ("add_picture", Some(Scope::NotesWrite)),
         ("set_property", Some(Scope::NotesWrite)),
         ("set_task", Some(Scope::NotesWrite)),
         ("list_tasks", Some(Scope::NotesRead)),

@@ -2,6 +2,7 @@ import type { Draft, Engine, EngineEvent, ModelInfo, Part, Stop, Thread, Turn } 
 import type { Asking, Event, Message, PermissionRequest, Preset, Providers } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
 import type { Setup } from '../chat/engine'
+import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { errorText, modelTurn, youTurn } from '../chat/transcript'
 import { openCodeSessions } from './sessions.svelte'
 
@@ -158,10 +159,11 @@ export function createOpenCodeEngine(
     const stop = () => void wiring.abort(session).catch(() => undefined)
     signal.addEventListener('abort', stop, { once: true })
     try {
-      const system = (await setup.instructions?.(thread).catch(() => '')) ?? ''
+      const own = (await setup.instructions?.(thread).catch(() => '')) ?? ''
+      const system = [SYSTEM[thread.mode], OWN_TOOLS, own].filter(Boolean).join('\n\n')
       await wiring.prompt(session, message.text, {
         agent: agentOf(thread),
-        ...(system ? { system } : {}),
+        system,
         ...modelOf(thread.model),
       })
       const end = await ended

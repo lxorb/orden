@@ -1,6 +1,6 @@
 import { pictureLinks, pictureName, pictureSource, picturesMoved } from '@orden/markdown/pictures-written'
 import type { Env, User } from '../../../sync-server/src/api'
-import { homePicture, keptPicture, seesPicture } from '../../../sync-server-engine/src/api'
+import { blobKey, homePicture, keptPicture, seesPicture } from '../../../sync-server-engine/src/api'
 
 const PICTURES_AT = 'https://orden.so/i/'
 const BIG = 16 * 1024 * 1024
@@ -69,17 +69,29 @@ function folded(path: string): string | null {
   }
   return out.join('/')
 }
-async function spaceFileThere(env: Env, spaceId: string, note: string, target: string): Promise<boolean> {
+async function spaceFile(env: Env, spaceId: string, note: string, target: string): Promise<string | null> {
   const beside = folded(`${folderOf(note)}/${target}`)
   const fromRoot = folded(target)
   const name = pictureName(target)
   const row = await env.DB.prepare(
-    `select 1 as one from notes where space_id = ?1 and kind = 'file' and deleted = 0
-       and (path = ?2 or path = ?3 or path = ?4 or substr(path, -length(?5)) = ?5) limit 1`,
+    `select hash from notes where space_id = ?1 and kind = 'file' and deleted = 0 and hash != ''
+       and (path = ?2 or path = ?3 or path = ?4 or substr(path, -length(?5)) = ?5)
+     order by path = ?2 desc, path = ?3 desc, path = ?4 desc, length(path) limit 1`,
   )
     .bind(spaceId, beside ?? '', fromRoot ?? '', name, `/${name}`)
-    .first()
-  return row !== null
+    .first<{ hash: string }>()
+  return row?.hash ?? null
+}
+async function spacePicture(
+  env: Env,
+  user: User,
+  spaceId: string,
+  note: string,
+  target: string,
+): Promise<string | null> {
+  const hash = await spaceFile(env, spaceId, note, target)
+  const object = hash ? await env.NOTES.get(blobKey(hash)) : null
+  return object ? keptAddress(env, user, new Uint8Array(await object.arrayBuffer()), spaceId) : null
 }
 async function shownHere(env: Env, user: User, spaceId: string, hash: string): Promise<boolean> {
   const mine = await env.DB.prepare('select 1 as one from blobs where hash = ? and user_id = ? limit 1')
@@ -124,13 +136,20 @@ export async function picturesWritten(
       else moved.set(target, await keptAddress(env, user, bytes, spaceId))
       continue
     }
-    if (!(await spaceFileThere(env, spaceId, note, source.path))) missing.push(target)
+    const stored = await spacePicture(env, user, spaceId, note, source.path)
+    if (stored === null) missing.push(target)
+    else moved.set(target, stored)
   }
   if (missing.length) {
     throw new Refusal(
       `Not saved: these pictures are not in Orden and would show as not found: ${missing.join(', ')}. ` +
-        'A file on your own computer does not reach Orden: write each as ![description](data:image/png;base64,…), or leave the link out.',
+        'A file on your own computer does not reach Orden: add each with add_picture, or write it as ![description](data:image/png;base64,…), or leave the link out.',
     )
   }
   return moved.size ? picturesMoved(content, moved) : content
+}
+export async function pictureKept(env: Env, spaceId: string, userId: string, data: string): Promise<string> {
+  const bytes = bytesOf(data.trim())
+  if (!bytes?.byteLength) throw new Refusal('That is not a picture in base64 or a data: address.')
+  return keptAddress(env, await userOf(env, userId), bytes, spaceId)
 }

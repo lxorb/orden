@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { EngineEvent, Thread } from '../../../ai-providers/src/api'
 import { keeping, type Event, type Providers } from '../../../opencode-client/src/api'
+import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { createOpenCodeEngine, modelOf, presetOf, type Wiring } from './engine'
 
 vi.stubGlobal('localStorage', new Map() as unknown)
@@ -173,12 +174,28 @@ describe('the OpenCode engine (#2470)', () => {
       'prompt',
       S,
       'How do herons hunt?',
-      { agent: 'plan', system: 'Be brief.', providerID: 'anthropic', modelID: 'claude' },
+      { agent: 'plan', system: expect.stringContaining('Be brief.'), providerID: 'anthropic', modelID: 'claude' },
     ])
     expect(one.turns.map((turn) => turn.role)).toEqual(['you', 'model'])
     expect(one.turns[1]?.parts).toEqual([{ kind: 'text', text: 'By standing still.' }])
     expect(one.title).toBe('How do herons hunt?')
     expect(events.at(-1)).toEqual({ type: 'done', stop: 'end' })
+  })
+  test('tells OpenCode what the other engines are told, and that its own tools stay in its folder (lxorb/orden-issues#1959)', async () => {
+    for (const mode of ['approve', 'auto', 'full', 'plan'] as const) {
+      const { engine, calls } = wired((hear) => {
+        hear(busy)
+        hear(idle)
+      })
+      await sent(engine, thread({ mode }))
+      const prompt = calls.find((one) => one[0] === 'prompt')
+      const system = (prompt?.[3] as { system?: string } | undefined)?.system ?? ''
+      expect(system).toBe([SYSTEM[mode], OWN_TOOLS, 'Be brief.'].join('\n\n'))
+      expect(system).toContain('notes, notebooks and pictures, never of folders, files or paths')
+      if (mode !== 'plan') expect(system).toMatch(/edit_note[\s\S]*add_picture/)
+    }
+    expect(OWN_TOOLS).toContain('working folder')
+    expect(OWN_TOOLS).toContain('orden_add_picture')
   })
   test('shows a permission OpenCode asks as an asking tool with its id', async () => {
     let seen: Thread['turns'] = []

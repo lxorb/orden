@@ -7,7 +7,7 @@ const VERBS: Record<string, string> = Object.fromEntries(
     Searched: 'search_notes',
     Listed: 'list_notes list_spaces list_backlinks list_versions browser_tabs workspace_tabs bookmarks',
     Checked: 'get_context agent_status approval_status read_setting',
-    Edited: 'edit_note write_note append_note set_property set_task edit_canvas pdf_highlights',
+    Edited: 'edit_note write_note append_note add_picture set_property set_task edit_canvas pdf_highlights',
     Created: 'create_note create_folder capture_to_note attach_agent_log',
     Moved: 'move_file',
     Deleted: 'trash_file',

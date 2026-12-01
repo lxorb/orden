@@ -12,7 +12,7 @@ import { captureToNote } from './capture'
 import { runCommand } from './commands'
 import { listBacklinks, searchNotes } from './find'
 import { attachAgentLog } from './log'
-import { appendNote, createNote, editNote, readNote, setProperty, setTask, writeNote } from './notes'
+import { addPicture, appendNote, createNote, editNote, readNote, setProperty, setTask, writeNote } from './notes'
 import { pdfHighlights, readPdf } from './pdf'
 import { readSetting, writeSetting } from './settings'
 import { addRow, addTask, editBase, editRows, listTasks, queryBase, updateTask } from './tasks'
@@ -49,6 +49,7 @@ export const hostVerbs = verbsOf({
   edit_note: editNote,
   write_note: writeNote,
   append_note: appendNote,
+  add_picture: addPicture,
   set_property: setProperty,
   set_task: setTask,
   list_tasks: listTasks,

@@ -40,7 +40,8 @@ import { openFile } from './reader-view'
 import { createFile, fileKindOf } from './new-files'
 import { readable, seen } from '../../reader-verbs/src/api'
 import { notes } from './docs'
-import { carryPictures, type Carried, moved, pictured, pictureNotes } from './pictures'
+import { pictureWritten } from '@orden/markdown/pictures-written'
+import { carryPictures, type Carried, givenPicture, moved, pictured, pictureNotes } from './pictures'
 
 export function noteOf(call: Call, writing: boolean): { place: Place; relative: string; tab?: string } {
   if (maybe(call, 'tab') === SCRATCHPAD_TAB) {
@@ -199,6 +200,37 @@ export async function appendNote(call: Call): Promise<AgentAnswer> {
     ...(await madeOrChanged(place, relative, () => made(place, relative, words, null), added, call.deadline)),
     ...noted,
   })
+}
+const MOST_SIDE = 10_000
+function side(call: Call, name: string): number | undefined {
+  const sent = call.args[name]
+  if (sent === undefined || sent === null) return undefined
+  const value = Number(sent)
+  if (!Number.isInteger(value) || value < 1 || value > MOST_SIDE) {
+    throw new Refused('bad_arguments', `${name} is a whole number of pixels from 1 to ${String(MOST_SIDE)}`)
+  }
+  return value
+}
+export async function addPicture(call: Call): Promise<AgentAnswer> {
+  const named = noteOf(call, true)
+  const { place, relative } = named
+  const width = side(call, 'width')
+  const height = side(call, 'height')
+  if (height !== undefined && width === undefined) throw new Refused('bad_arguments', 'say width with height')
+  const where = call.args.at ?? { end: true }
+  if (!isRecord(where)) throw new Refused('bad_arguments', 'at is a place in the note, as edit_note takes it')
+  const question = await asked(call, null, `Add a picture to ${shownPath(relative)} in ${place.space.name}`)
+  if (question) return question
+  const carried: Carried = { moved: new Map(), waiting: [] }
+  const given = { data: maybe(call, 'data'), file: maybe(call, 'file') }
+  const address = await givenPicture(place, notePathOf(named), given, carried)
+  const line = pictureWritten(address, text(call, 'alt') ?? '', width, height)
+  const added = () =>
+    notes.editNote(writerOf(call), at(named), [{ at: where, insert_after: line }], undefined, call.deadline)
+  const answer = named.tab
+    ? await added()
+    : await madeOrChanged(place, relative, () => made(place, relative, line, null), added, call.deadline)
+  return done({ ...answer, picture: address, ...pictureNotes(carried) })
 }
 function yamlOf(value: unknown): string | null {
   if (value === null) return null

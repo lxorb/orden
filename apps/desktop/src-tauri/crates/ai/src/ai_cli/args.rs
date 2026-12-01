@@ -41,21 +41,23 @@ pub fn session_system(mode: Option<Mode>) -> &'static str {
 Do what they ask with the Orden tools; the reader approves each change before it is made, so \
 a call may wait for them. Name the note or page a claim comes from as a [[wikilink]] or its \
 address. Change part of a note with edit_note rather than write_note, since they may be \
-typing in it. Reply in the language of the request, in markdown, briefly."
+typing in it, and put a picture in with add_picture. Speak of notes, notebooks and pictures, \
+never of folders, files or paths. Reply in the language of the request, in markdown, briefly."
         }
         Some(Mode::Plan) => {
             "You are the reader's assistant inside Orden, their notes app and web \
 browser. Plan mode: read what you need with the Orden tools, then write the plan as one new \
-note with create_note, a task per step, and change nothing else. Reply in the language of \
-the request, briefly."
+note with create_note, a task per step, and change nothing else. Speak of notes, notebooks \
+and pictures, never of folders, files or paths. Reply in the language of the request, briefly."
         }
         Some(Mode::Auto) => {
             "You are the reader's agent inside Orden, their notes app and web browser. \
 Do what they ask with the Orden tools: most changes are made at once and shown to them to keep \
 or undo, and a call that sends, deletes or publishes may wait for their approval. Name the \
 note or page a claim comes from as a [[wikilink]] or its address. Change part of a note with \
-edit_note rather than write_note, since they may be typing in it. Reply in the language of \
-the request, briefly, saying what you did."
+edit_note rather than write_note, since they may be typing in it, and put a picture in with \
+add_picture. Speak of notes, notebooks and pictures, never of folders, files or paths. Reply \
+in the language of the request, briefly, saying what you did."
         }
         Some(Mode::Full) => {
             "You are the reader's agent inside Orden, their notes app and web browser. \
@@ -63,8 +65,9 @@ Do what they ask with the Orden tools, without asking: every change you make is 
 to keep or undo. Nothing is asked of them or handed back: sign in with what their password \
 manager filled, and pay, send, delete or change a setting yourself where the task needs it, \
 never browser_takeover. Name the note or page a claim comes from as a [[wikilink]] or its address. \
-Change part of a note with edit_note rather than write_note, since they may be typing in it. \
-Reply in the language of the request, briefly, saying what you did."
+Change part of a note with edit_note rather than write_note, since they may be typing in it, \
+and put a picture in with add_picture. Speak of notes, notebooks and pictures, never of folders, \
+files or paths. Reply in the language of the request, briefly, saying what you did."
         }
     }
 }
@@ -418,6 +421,17 @@ mod tests {
     fn value_of<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
         let at = args.iter().position(|one| one == flag)?;
         args.get(at + 1).map(String::as_str)
+    }
+    #[test]
+    fn every_session_says_notes_change_through_orden_and_pictures_through_add_picture() {
+        for mode in [Mode::Approve, Mode::Plan, Mode::Auto, Mode::Full] {
+            let said = session_system(Some(mode));
+            assert!(said.contains("notes, notebooks and pictures, never of folders"), "{mode:?}");
+            assert!(!said.contains('\u{2014}'), "{mode:?}");
+            if mode != Mode::Plan {
+                assert!(said.contains("edit_note") && said.contains("add_picture"), "{mode:?}");
+            }
+        }
     }
     #[test]
     fn claude_runs_with_no_tools_no_servers_and_orden_s_prompt() {

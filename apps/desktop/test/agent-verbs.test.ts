@@ -146,13 +146,14 @@ const pictures = vi.hoisted(() => ({
   work: new Map<string, Uint8Array>(),
   kept: [] as { name: string; type: string; note: string | null; address: string }[],
   uploaded: true,
+  signedIn: true,
 }))
 vi.mock('../src/lib/workspace/src/api', async () => {
   const { holdPicture, sha256 } = await import('../src/lib/platform/src/api')
   return {
     workspace,
     picturesFound: () => import('../src/lib/workspace/src/pictures-found'),
-    uploadsPictures: () => true,
+    uploadsPictures: () => pictures.signedIn,
     keepPicture: async (file: File, note: string | null) => {
       const bytes = await file.arrayBuffer()
       const hash = await sha256(bytes)
@@ -577,6 +578,7 @@ beforeEach(() => {
   pictures.work.clear()
   pictures.kept.length = 0
   pictures.uploaded = true
+  pictures.signedIn = true
   vi.clearAllMocks()
 })
 describe('the verbs', () => {
@@ -2858,5 +2860,58 @@ describe('a picture an agent writes, end to end (lxorb/orden-issues#1872)', () =
     await call('capture_to_note', { tab: 'a1', as: 'screenshot' })
     expect(files.get('/s/Work/A page.md')).toMatch(new RegExp(`!\\[\\]\\(${KEPT.source}\\)`))
     expect(pictures.kept).toMatchObject([{ type: 'image/png', note: '/s/Work/A page.md' }])
+  })
+})
+describe('a picture only ever goes into a note through Orden (lxorb/orden-issues#1959)', () => {
+  test('an OpenCode-style write of a name link ends as the stored picture, never as the name', async () => {
+    picture('/s/Work/abb-niveaulinien-g.png')
+    const answered = await call('write_note', {
+      path: 'Analysis II/Grundlagen11',
+      content: '# Grundlagen 11\n\n![Niveaulinien](abb-niveaulinien-g.png)\n',
+    })
+    expect(answered).toMatchObject({ status: 'ok' })
+    const written = files.get('/s/Work/Analysis II/Grundlagen11.md') ?? ''
+    expect(written).toMatch(new RegExp(`!\\[Niveaulinien\\]\\(${KEPT.source}\\)`))
+    expect(written).not.toContain('abb-niveaulinien-g.png')
+    expect(pictures.kept).toMatchObject([{ note: '/s/Work/Analysis II/Grundlagen11.md' }])
+  })
+  test('with no one signed in a name link is refused, even when the file is in the space', async () => {
+    pictures.signedIn = false
+    picture('/s/Work/assets/plot.png')
+    const answered = await call('write_note', { path: 'Signed out', content: '![](assets/plot.png)\n' })
+    expect(answered).toMatchObject({ status: 'error', code: 'failed' })
+    expect(JSON.stringify(answered)).toContain('signed in')
+    expect(files.has('/s/Work/Signed out.md')).toBe(false)
+    expect(pictures.kept).toEqual([])
+  })
+  test('add_picture stores bytes and writes the address with its words and size', async () => {
+    const answered = await call('add_picture', { path: 'Fresh', data: base64(PNG), alt: 'The plot', width: 320 })
+    expect(answered).toMatchObject({ status: 'ok', result: { picture: expect.stringMatching(KEPT) } })
+    expect(files.get('/s/Work/Fresh.md')).toMatch(new RegExp(`!\\[The plot\\|320\\]\\(${KEPT.source}\\)`))
+    expect(pictures.kept).toMatchObject([{ type: 'image/png', note: '/s/Work/Fresh.md' }])
+  })
+  test('add_picture takes a picture from the working folder and puts it where at says', async () => {
+    pictures.work.set('plots/fig.png', PNG)
+    const answered = await call('add_picture', { path: 'Plan', file: 'plots/fig.png', at: { heading: 'Plan' } })
+    expect(answered).toMatchObject({ status: 'ok' })
+    const edits = docs.editNote.mock.calls.at(-1)?.[2] as { at: unknown; insert_after: string }[]
+    expect(edits).toEqual([{ at: { heading: 'Plan' }, insert_after: expect.stringMatching(KEPT) }])
+    expect(edits[0]?.insert_after).toMatch(/^!\[\]\(/)
+  })
+  test('add_picture is refused without exactly one of data and file, signed out, or with bytes that are not a picture', async () => {
+    for (const args of [{}, { data: base64(PNG), file: 'fig.png' }, { data: base64(PNG), width: 0 }]) {
+      expect(await call('add_picture', { path: 'Plan', ...args }), JSON.stringify(args)).toMatchObject({
+        status: 'error',
+        code: 'bad_arguments',
+      })
+    }
+    expect(await call('add_picture', { path: 'Plan', file: 'missing.png' })).toMatchObject({ code: 'not_found' })
+    expect(await call('add_picture', { path: 'Plan', data: base64(new TextEncoder().encode('words')) })).toMatchObject({
+      code: 'bad_arguments',
+    })
+    pictures.signedIn = false
+    expect(await call('add_picture', { path: 'Plan', data: base64(PNG) })).toMatchObject({ code: 'failed' })
+    expect(docs.editNote).not.toHaveBeenCalled()
+    expect(pictures.kept).toEqual([])
   })
 })
