@@ -6,26 +6,44 @@ function gesture() {
   const until = new Promise<void>((go) => (end = go))
   return { until, end: () => end?.() }
 }
-describe('what an undo waits for', () => {
-  test('is nothing where no gesture is under way', async () => {
-    await expect(new FileActions().landed()).resolves.toBe(true)
-  })
-  test('is every gesture that overlapped, not only the first', async () => {
+describe('an undo asked for while a gesture is under way (lxorb/orden-issues#1957)', () => {
+  test('waits its turn behind every gesture before it, and never runs inside one', async () => {
     const actions = new FileActions()
     const first = gesture()
     const second = gesture()
-    const one = actions.batch(() => first.until)
-    const two = actions.batch(() => second.until)
-    let landed = false
-    void actions.landed().then(() => (landed = true))
+    const order: string[] = []
+    const one = actions.batch(async () => {
+      await first.until
+      order.push('first')
+    })
+    const two = actions.batch(async () => {
+      await second.until
+      order.push('second')
+    })
+    const undo = actions.turn(async () => void order.push('undo'))
     first.end()
     await one
     await Promise.resolve()
-    expect(landed).toBe(false)
+    expect(order).toEqual(['first'])
     second.end()
-    await two
+    await Promise.all([two, undo])
+    expect(order).toEqual(['first', 'second', 'undo'])
+  })
+  test('asked inside an open gesture still waits for it to end', async () => {
+    const actions = new FileActions()
+    const open = gesture()
+    const order: string[] = []
+    let undo: Promise<void> = Promise.resolve()
+    const batch = actions.batch(async () => {
+      undo = actions.turn(async () => void order.push('undo'))
+      await open.until
+      order.push('gesture')
+    })
     await Promise.resolve()
-    expect(landed).toBe(true)
+    open.end()
+    await batch
+    await undo
+    expect(order).toEqual(['gesture', 'undo'])
   })
 })
 describe("a file explorer's change outside the spaces (#1164)", () => {

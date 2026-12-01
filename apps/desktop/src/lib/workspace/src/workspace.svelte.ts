@@ -3038,23 +3038,13 @@ class Workspace {
     return import('./binning').then((one) => one.bin(this, path, isFolder, how))
   }
   undoFileAction(only?: FileAction): Promise<void> {
-    return this.turned(
-      () => void this.undoFileAction(only),
-      async () => {
-        if (only && this.undone.last !== only) return
-        await (await import('./undoing')).undoLastFileAction(this)
-      },
-    )
+    return this.undone.turn(async () => {
+      if (only && this.undone.last !== only) return
+      await (await import('./undoing')).undoLastFileAction(this)
+    })
   }
   redoFileAction(): Promise<void> {
-    return this.turned(
-      () => void this.redoFileAction(),
-      async () => (await import('./redoing')).redoLastFileAction(this),
-    )
-  }
-  private async turned(again: () => void, work: () => Promise<void>): Promise<void> {
-    if (await this.undone.landed()) return this.undone.step(work)
-    ;(await import('./notices.svelte')).failed.tell(again, true)
+    return this.undone.turn(async () => (await import('./redoing')).redoLastFileAction(this))
   }
   async arrived(path: string) {
     const waiting = this.tabs.filter((tab) => tab.coming && samePath(tab.path, path))

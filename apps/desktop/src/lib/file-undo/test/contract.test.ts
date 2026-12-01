@@ -24,14 +24,13 @@ describe('the record of what can be undone', () => {
     undone.record({ kind: 'create', path: '/s/new.md' })
     expect(undone.next).toBeUndefined()
   })
-  test('a batch is one step, and the record waits for it to land', async () => {
+  test('a batch is one step, recorded once it lands', async () => {
     const undone = new FileActions()
-    const { landed } = await undone.batch(async () => {
+    await undone.batch(async () => {
       undone.record({ kind: 'create', path: '/s/A.md' })
       undone.record({ kind: 'create', path: '/s/B.md' })
-      return { landed: undone.landed() }
+      expect(undone.stack).toHaveLength(0)
     })
-    expect(await landed).toBe(true)
     expect(undone.stack).toHaveLength(1)
     expect(undone.last?.kind).toBe('many')
   })

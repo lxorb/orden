@@ -6,7 +6,6 @@ export {
   type FileAction,
   FileActions,
   type Kept,
-  LANDS_WITHIN,
   type OutsideStep,
   type OutsideTicket,
   sidebarKey,

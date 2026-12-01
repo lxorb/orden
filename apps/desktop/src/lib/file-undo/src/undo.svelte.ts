@@ -84,7 +84,6 @@ export interface Copied {
 import { shownName, folderOf, nameOf, samePath } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 const KEPT = 20
-export const LANDS_WITHIN = 10_000
 export class FileActions {
   stack = $state<FileAction[]>([])
   get last(): FileAction | undefined {
@@ -115,9 +114,11 @@ export class FileActions {
       this.#next = false
     }
   }
-  step<T>(work: () => Promise<T>, open = false): Promise<T> {
-    this.#under += 1
-    const joins = this.#held !== null && (this.#next || this.#open > 0)
+  turn<T>(work: () => Promise<T>): Promise<T> {
+    return this.step(work, false, true)
+  }
+  step<T>(work: () => Promise<T>, open = false, alone = false): Promise<T> {
+    const joins = !alone && this.#held !== null && (this.#next || this.#open > 0)
     this.#next = false
     const run = async (): Promise<T> => {
       if (open) this.#open += 1
@@ -143,33 +144,10 @@ export class FileActions {
         () => undefined,
         () => undefined,
       )
-    return going.finally(() => this.#settled())
+    return going
   }
   batch<T>(work: () => Promise<T>): Promise<T> {
     return this.step(work, true)
-  }
-  #settled() {
-    this.#under -= 1
-    if (this.#under) return
-    this.#overdue = false
-    for (const go of this.#waiting.splice(0)) go()
-  }
-  #under = 0
-  #waiting: (() => void)[] = []
-  #overdue = false
-  landed(): Promise<boolean> {
-    if (!this.#under) return Promise.resolve(true)
-    if (this.#overdue) return Promise.resolve(false)
-    return new Promise((go) => {
-      const late = setTimeout(() => {
-        this.#overdue = true
-        go(false)
-      }, LANDS_WITHIN)
-      this.#waiting.push(() => {
-        clearTimeout(late)
-        go(true)
-      })
-    })
   }
   async follow(op: FileOp) {
     if (op.op !== 'moved' || (!op.heard && op.kind !== 'space')) return
