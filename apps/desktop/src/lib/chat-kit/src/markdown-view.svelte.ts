@@ -1,6 +1,6 @@
 import { DIAGRAM_LANGUAGES, fenceLanguages, RENDERED_LANGUAGES } from '@orden/editor'
 import { renderMarkdown, type RenderOptions } from '@orden/markdown'
-import { loadFor, loadMaths, mathsEngine, onEngines } from '@orden/markdown/engines'
+import { emojiTable, loadFor, loadMaths, mathsEngine, onEngines } from '@orden/markdown/engines'
 import { dollarMaths, settled } from '@orden/markdown/streamed'
 import { drawDiagram, fenceFrom } from '../../fences/src/api'
 import { loadParsers, type Parser } from '../../highlight/src/api'
@@ -21,6 +21,8 @@ onEngines(bump)
 const parsers = new Map<string, Parser>()
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- told through `version`
 const asked = new Set<string>()
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- told through `version`
+const coming = new Set<string>()
 const diagrams: Record<Scheme, Map<string, string>> = { light: new Map(), dark: new Map() }
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- told through `version`
 const drawingNow = new Set<string>()
@@ -44,8 +46,11 @@ export interface ViewOptions {
   live?: boolean
   draws?: (code: string, language: string) => boolean
 }
+const SHORTCODE = /:[a-z0-9_+-]+:/i
+function enginesWanted(source: string): boolean {
+  return (!mathsEngine() && source.includes('$')) || (!emojiTable() && SHORTCODE.test(source))
+}
 export function viewHtml(markdown: string, options: RenderOptions = {}, how: ViewOptions = {}): string {
-  void landing()
   const scheme = theme.current
   const spelled = dollarMaths(markdown)
   const source = how.live ? settled(spelled) : spelled
@@ -53,26 +58,37 @@ export function viewHtml(markdown: string, options: RenderOptions = {}, how: Vie
   const known = fenceFrom({ parsers, diagrams: drawn })
   const wanted: string[] = []
   const draws: { code: string; language: string; key: string }[] = []
+  let waits = enginesWanted(source)
   const fence = (code: string, language: string) => {
     if (DIAGRAM_LANGUAGES.has(language)) {
       if (how.draws && !how.draws(code, language)) return null
       const key = `${language}\n${code}`
+      if (!drawn.has(key)) waits = true
       if (!how.live && !drawn.has(key) && !drawingNow.has(`${scheme}\n${key}`)) draws.push({ code, language, key })
     } else if (language && !RENDERED_LANGUAGES.has(language) && !asked.has(language)) {
       wanted.push(language)
+      waits = true
+    } else if (coming.has(language)) {
+      waits = true
     }
     return known(code, language)
   }
   const html = renderMarkdown(source, { footnotes: true, ...options, code: fence })
   void loadFor(source).catch(() => undefined)
   if (wanted.length) {
-    for (const language of wanted) asked.add(language)
+    for (const language of wanted) {
+      asked.add(language)
+      coming.add(language)
+    }
     void loadParsers(wanted)
       .then((found) => {
         for (const [language, parser] of found) parsers.set(language, parser)
         if (found.size) bump()
       })
       .catch(() => undefined)
+      .then(() => {
+        for (const language of wanted) coming.delete(language)
+      })
   }
   for (const one of draws) {
     const key = `${scheme}\n${one.key}`
@@ -85,5 +101,6 @@ export function viewHtml(markdown: string, options: RenderOptions = {}, how: Vie
         bump()
       })
   }
+  if (waits) void landing()
   return html
 }

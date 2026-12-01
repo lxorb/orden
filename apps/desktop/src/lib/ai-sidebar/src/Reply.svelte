@@ -30,6 +30,7 @@
   import StepLine from './StepLine.svelte'
   import { type Block, blocksOf, foldOf } from './steps'
   import TaskRows from './TaskRows.svelte'
+  import { keepsSize } from './kept-size'
 
   interface Props {
     turn: Turn
@@ -48,8 +49,9 @@
   const worked = $derived(turn.took ? `Worked for ${lasted(turn.took, region())}` : 'Worked')
   const pictures = new SvelteSet<string>()
   const show = (src: string) => pictures.add(src)
+  const citable = $derived(sources.length)
   function drawn(text: string, still: boolean): string {
-    const source = citationLinks(text, sources.length)
+    const source = citationLinks(text, citable)
     const from = untrack(() => workspace.panelTab?.path ?? null)
     const html = answerHtml(source, {
       resolveLink: (link) => {
@@ -239,7 +241,7 @@
   </button>
 {/snippet}
 
-<div class="answer" class:last>
+<div class="answer" class:last {@attach keepsSize}>
   {#each fold.before as block (block.at)}
     {@render one(block)}
   {/each}
@@ -287,6 +289,13 @@
     flex-direction: column;
     gap: var(--space-2);
     min-width: 0;
+    contain-intrinsic-block-size: auto 200px;
+  }
+  :global([data-skips-unseen]) .answer:global(.kept-size) {
+    content-visibility: auto;
+    flex-shrink: 0;
+    padding-inline: var(--space-2);
+    margin-inline: calc(var(--space-2) * -1);
   }
   .worked {
     display: flex;

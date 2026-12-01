@@ -9,7 +9,7 @@
   import type { Place } from '../../windows/src/api'
   import { scrollbar } from '../../ui-kit/src/api'
   import { settingsWindow } from '@orden/contracts'
-  import type { ThreadHead } from '../../ai-providers/src/api'
+  import type { ThreadHead, Turn } from '../../ai-providers/src/api'
   import { beside, ordered, stateOf } from '../../ai-providers/src/api'
   import { chat, sourcesFor } from './chat-parts'
   import ChatRow from './ChatRow.svelte'
@@ -21,6 +21,7 @@
   import Reply from './Reply.svelte'
   import EditMessage from './EditMessage.svelte'
   import Queue from './Queue.svelte'
+  import { keepsSize, measureAgain } from './kept-size'
 
   const { ongoto, ready }: { ongoto?: ((line: number) => void) | undefined; ready: boolean } = $props()
   let talk = $state<HTMLElement>()
@@ -57,8 +58,7 @@
     const title = chat.threadOf(above)?.title ?? chat.every.find((one) => one.id === above)?.title
     return title === undefined ? null : { id: above, title }
   })
-  function attachedOf(index: number): string[] {
-    const draft = turns[index]?.draft
+  function attachedOf(draft: Turn['draft']): string[] {
     return (draft?.attachments ?? [])
       .filter((one) => !('cite' in one) && one.label !== 'selection')
       .map((one) => shownPath(one.label))
@@ -72,6 +72,7 @@
   const FIRST_TURNS = 40
   const MORE_TURNS = 20
   const NEAR_TOP = 600
+  const WIDTH_SETTLES = 200
   const starts: Record<string, number> = {}
   let moved = $state(0)
   const from = $derived.by(() => {
@@ -118,6 +119,8 @@
     if (!box) return
     let shown = box.clientHeight > 0
     let followed = atEnd
+    let wide = box.clientWidth
+    let again: ReturnType<typeof setTimeout> | undefined
     const sized = new ResizeObserver(() => {
       const now = box.clientHeight > 0
       if (!now && shown) followed = atEnd
@@ -126,9 +129,17 @@
         atEnd = true
       }
       shown = now
+      if (now && box.clientWidth !== wide) {
+        wide = box.clientWidth
+        clearTimeout(again)
+        again = setTimeout(() => measureAgain(box), WIDTH_SETTLES)
+      }
     })
     sized.observe(box)
-    return () => sized.disconnect()
+    return () => {
+      sized.disconnect()
+      clearTimeout(again)
+    }
   })
   let looked = $state(0)
   $effect(() => {
@@ -209,15 +220,17 @@
       {#if turn.role === 'you'}
         {@const words = turn.draft?.text ?? ''}
         {@const editing = !!thread && !running && chat.editing === turn.id}
+        {@const attached = attachedOf(turn.draft)}
         <div
           class="said"
           class:steered={turn.steered}
           class:editing
           in:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
+          {@attach keepsSize}
         >
-          {#if attachedOf(index).length}
+          {#if attached.length}
             <div class="went">
-              {#each attachedOf(index) as label, at (at)}
+              {#each attached as label, at (at)}
                 <span>{label}</span>
               {/each}
             </div>
@@ -350,6 +363,13 @@
     gap: 4px;
     min-width: 0;
     transition: opacity var(--dur-fast) var(--ease-out);
+    contain-intrinsic-block-size: auto 44px;
+  }
+  :global([data-skips-unseen]) .said:global(.kept-size) {
+    content-visibility: auto;
+    flex-shrink: 0;
+    padding-inline: var(--space-2);
+    margin-inline: calc(var(--space-2) * -1);
   }
   .held,
   .said > .bubble {

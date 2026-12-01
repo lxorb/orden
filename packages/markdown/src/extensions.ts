@@ -10,6 +10,8 @@ import { remembering, WORTH_REMEMBERING } from './tags'
 
 const ESCAPED_IN_ERROR: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
 const TEX_LABEL = /\\label\s*\{[^}]*\}/g
+const MATHS_KEPT = 4000
+const drawnMaths = new Map<string, string>()
 function math(written: string, display: boolean, own = display): string {
   const tex = written.replace(TEX_LABEL, '')
   const engine = mathsEngine()
@@ -18,13 +20,23 @@ function math(written: string, display: boolean, own = display): string {
     void loadMaths()
     return own ? `<pre>${escaped()}</pre>` : `<code>${escaped()}</code>`
   }
+  const key = `${display ? 'd' : 'i'}${tex}`
+  const held = drawnMaths.get(key)
+  if (held !== undefined) {
+    drawnMaths.delete(key)
+    drawnMaths.set(key, held)
+    return held
+  }
   try {
-    return engine.renderToString(tex, {
+    const drawn = engine.renderToString(tex, {
       displayMode: display,
       throwOnError: false,
       output: 'html',
       maxSize: MOST_EMS,
     })
+    drawnMaths.set(key, drawn)
+    if (drawnMaths.size > MATHS_KEPT) drawnMaths.delete(drawnMaths.keys().next().value ?? '')
+    return drawn
   } catch {
     return own ? `<pre class="math-error">${escaped()}</pre>` : `<code>${escaped()}</code>`
   }
