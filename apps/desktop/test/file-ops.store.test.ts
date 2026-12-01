@@ -20,7 +20,6 @@ await import('../src/lib/features')
 const { startup } = await import('../src/lib/launch/src/api')
 const { undoToast } = await import('../src/lib/undo-toast/src/api')
 const { failed } = await import('../src/lib/workspace/src/notices.svelte')
-const { LANDS_WITHIN } = await import('../src/lib/file-undo/src/api')
 const { keeping } = await import('../src/lib/file-ops/src/api')
 const { movedTo, within } = await import('../src/lib/platform/src/space-paths')
 type FileOp = import('../src/lib/file-ops/src/api').FileOp
@@ -174,6 +173,47 @@ describe('a write in the air while a file moves', () => {
     expect(note?.path).toBe(`${ROOT}/Plan.md`)
     expect(disk.current?.files.has(`${ROOT}/Work/Plan.md`)).toBe(false)
     expect(disk.current?.files.get(`${ROOT}/Plan.md`)).toBe('# Plan\ntyped before the undo\n')
+  })
+})
+describe('a delete while words are still being saved (lxorb/orden-issues#1957)', () => {
+  test('of another note does not wait for that save', async () => {
+    const one = disk.current
+    const original = one?.invoke
+    if (!one || !original) throw new Error('no disk')
+    await workspace.open(`${ROOT}/Idea.md`)
+    let land: () => void = () => undefined
+    const landed = new Promise<void>((resolve) => (land = resolve))
+    let asked: () => void = () => undefined
+    const writeAsked = new Promise<void>((resolve) => (asked = resolve))
+    one.invoke = async (command, args) => {
+      if (command === 'write_note' && args?.path === `${ROOT}/Idea.md`) {
+        asked()
+        await landed
+      }
+      return original(command, args)
+    }
+    try {
+      workspace.active?.note.live.replace('# Idea\ntyped and stuck\n', true)
+      const writing = workspace.writeNow()
+      await writeAsked
+      const began = Date.now()
+      await workspace.remove(`${ROOT}/Plan.md`, false)
+      expect(Date.now() - began).toBeLessThan(1000)
+      expect(one.files.has(`${ROOT}/Plan.md`)).toBe(false)
+      land()
+      await writing
+    } finally {
+      one.invoke = original
+    }
+  })
+  test('of the note itself keeps the words typed last, and the undo brings them back', async () => {
+    await workspace.open(`${ROOT}/Plan.md`)
+    workspace.active?.note.live.replace('# Plan\ntyped just before the delete\n', true)
+    await workspace.remove(`${ROOT}/Plan.md`, false)
+    expect(disk.current?.files.has(`${ROOT}/Plan.md`)).toBe(false)
+    await workspace.undoFileAction()
+    await workspace.writesSettled()
+    expect(disk.current?.files.get(`${ROOT}/Plan.md`)).toBe('# Plan\ntyped just before the delete\n')
   })
 })
 describe('a new note renamed', () => {
@@ -827,30 +867,22 @@ describe('an undo asked for while a move is on its way', () => {
     expect(one.files.has(`${ROOT}/Idea.md`)).toBe(false)
     expect(workspace.undone.stack).toHaveLength(2)
   })
-  test('that never lands gives up, says nothing was undone, and holds up no later one', async () => {
+  test('that lands late is waited for in order, never refused, and the undo then takes it back (lxorb/orden-issues#1957)', async () => {
     vi.useFakeTimers()
     try {
       workspace.undone.record({ kind: 'create', path: `${ROOT}/Idea.md` })
       const { one, gone, land } = await moving()
-      const before = workspace.undone.stack.length
       let over = false
-      void workspace.undoFileAction().then(() => (over = true))
-      await vi.advanceTimersByTimeAsync(LANDS_WITHIN - 1)
+      const undoing = workspace.undoFileAction().then(() => (over = true))
+      await vi.advanceTimersByTimeAsync(60_000)
       expect(over).toBe(false)
-      await vi.advanceTimersByTimeAsync(1)
-      expect(over).toBe(true)
-      expect(workspace.undone.stack).toHaveLength(before)
-      expect(one.files.has(`${ROOT}/Idea.md`)).toBe(true)
-      expect(failed.retry).not.toBeNull()
-      over = false
-      void workspace.redoFileAction().then(() => (over = true))
-      await vi.advanceTimersByTimeAsync(0)
-      expect(over).toBe(true)
+      expect(failed.retry).toBeNull()
       land()
-      await gone
-      failed.dismiss()
-      await workspace.undoFileAction()
+      await Promise.all([gone, undoing])
       expect(one.files.has(`${ROOT}/Plan.md`)).toBe(true)
+      expect(one.files.has(`${ROOT}/Work/Plan.md`)).toBe(false)
+      expect(one.files.has(`${ROOT}/Idea.md`)).toBe(true)
+      expect(workspace.undone.stack.map((step) => step.kind)).toEqual(['create'])
     } finally {
       failed.dismiss()
       vi.useRealTimers()

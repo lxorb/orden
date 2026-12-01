@@ -202,6 +202,17 @@ export class Saving {
     this.track(mine)
     return mine
   }
+  async settledUnder(paths: readonly string[]): Promise<void> {
+    const notes = paths.flatMap((one) => this.under(one))
+    for (const one of notes) {
+      if (!this.waiting.delete(one)) continue
+      void this.write(one).catch((error: unknown) => {
+        this.waiting.add(one)
+        log('error', `save: ${one.path ?? 'a draft'} - ${String(error)}`)
+      })
+    }
+    await Promise.all(notes.map((one) => this.busy.get(one) ?? Promise.resolve()))
+  }
   holdingUnder(from: string, run: () => Promise<void>): Promise<void> {
     return this.holding(this.under(from), run)
   }

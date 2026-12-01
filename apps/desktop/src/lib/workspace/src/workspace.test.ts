@@ -654,7 +654,7 @@ describe('selecting several rows', () => {
     const { failed } = await import('./notices.svelte')
     const told = vi.spyOn(failed, 'tell').mockImplementation(() => undefined)
     const { Saving } = await import('./saving.svelte')
-    const settling = vi.spyOn(Saving.prototype, 'settled')
+    const settling = vi.spyOn(Saving.prototype, 'settledUnder')
     let letGo: () => void = () => undefined
     const held = new Promise<void>((go) => (letGo = go))
     const binned: string[] = []

@@ -8,17 +8,20 @@ import { folderOf, invoke, isMarkdownPath, oneWriteAt, samePath, within } from '
 
 interface Bins {
   readonly fileOps: FileOps
-  savingSettled(): Promise<void>
+  savedUnder(paths: readonly string[]): Promise<void>
+  documentAt(path: string): { readonly text: string } | null
   rootHolding(path: string | null): string | null
   loadTree(): Promise<void>
 }
 export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binning = {}): Promise<Kept | null> {
   const { madeHere = false, settled = false } = how
-  if (!settled) await ws.savingSettled()
+  if (!settled) await ws.savedUnder([path])
   const words = !isFolder && !isPdfTarget(path)
   let content: string | null = null
   if (words) {
-    content = await invoke<string>('read_note', { path }).catch(() => null)
+    const onDisk = await invoke<string>('read_note', { path }).catch(() => null)
+    const open = ws.documentAt(path)?.text
+    content = open && open !== onDisk ? open : onDisk
     if (content) await invoke('snapshot_note', { path, content }).catch(() => undefined)
   }
   const unread = words && content === null && !keptAway.at(path)

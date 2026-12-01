@@ -2604,7 +2604,7 @@ class Workspace {
     if (!going.length) return
     for (const { path } of going) this.hideEntry(path)
     const stayed: string[] = []
-    await this.savingSettled()
+    await this.savedUnder(going.map(({ path }) => path))
     try {
       for (const { path, isFolder } of going) {
         try {
@@ -3033,6 +3033,10 @@ class Workspace {
   async savingSettled() {
     this.saving.wordsNow()
     await Promise.race([this.saving.settled(), waited(GIVE_UP)])
+  }
+  async savedUnder(paths: readonly string[]) {
+    this.saving.wordsNow()
+    await Promise.race([this.saving.settledUnder(paths), waited(GIVE_UP)])
   }
   bin(path: string, isFolder: boolean, how: Binning = {}): Promise<Kept | null> {
     return import('./binning').then((one) => one.bin(this, path, isFolder, how))
