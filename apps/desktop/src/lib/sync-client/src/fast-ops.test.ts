@@ -104,3 +104,41 @@ describe('renames, moves, deletes and undos in a row while the other device writ
     for (const note of NOTES) expect(texts, note.id).toContain(`Words mk9${note.id.slice(1).padStart(2, '0')}z`)
   })
 })
+describe('a delete the account refuses for an edit made elsewhere, and the undo of it (lxorb/orden-issues#1957)', () => {
+  const edited = (device: number) => act(device, { t: 'type', note: 0.5, at: 0.5, words: 'mk801z' })
+  const refused = (report: Report) => {
+    expect(report.failures).toEqual([])
+    const named = report.account.entries.map((one) => one.name)
+    expect(named.filter((one) => one.startsWith('Note 5'))).toEqual(['Note 5.md'])
+    const five = report.account.entries.find((one) => one.name === 'Note 5.md')
+    const text = report.account.texts[five?.id ?? ''] ?? ''
+    expect(text).toContain('Words mk905z')
+    expect(text).toContain('mk801z')
+    for (const device of devices) {
+      const paths = [...device.disk.files.keys()].filter((one) => one.includes('Note 5'))
+      expect(
+        paths.map((one) => one.split('/').pop()),
+        device.id,
+      ).toEqual(['Note 5.md'])
+    }
+  }
+  const head: Step[] = [...ready, edited(1), pass(1), settle]
+  test('undone once sync has brought the note back is one note under its own name', async () => {
+    const script = [...head, act(0, { t: 'delete', target: 0.5 }), pass(0), settle, act(0, { t: 'restore', id: 'n5' })]
+    refused(await run(7, [...script, ...after]))
+  })
+  test('undone while the refused delete is on its way is one note under its own name', async () => {
+    const script = [...head, act(0, { t: 'delete', target: 0.5 }), pass(0), act(0, { t: 'restore', id: 'n5' })]
+    refused(await run(7, [...script, ...after]))
+  })
+  test.each([1, 2, 3, 4, 5, 6])('seed %i, the network rough, is one note under its own name', async (seed) => {
+    const script = [
+      ...head,
+      act(0, { t: 'delete', target: 0.5 }),
+      pass(0),
+      { t: 'wait', ticks: seed * 2 } as const,
+      act(0, { t: 'restore', id: 'n5' }),
+    ]
+    refused(await run(seed, [...script, ...after, ...after], ROUGH))
+  })
+})

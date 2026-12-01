@@ -316,9 +316,11 @@ function itself(space: SpaceState, id: string, changes: Change[]): void {
     changes.push(put('outbox', one.row))
   }
 }
-export async function restored(core: Core, space: SpaceState, id: string, path: string): Promise<Change[] | null> {
+export async function restored(core: Core, space: SpaceState, id: string, asked: string): Promise<Change[] | null> {
   const top = space.entries.get(id)
   if (!top) return null
+  const live = space.shown().entries.get(id)?.deleted === false
+  const path = live && !here(space, top) ? await ownPlace(core, space, id, asked) : asked
   const holder = space.at(path)
   if (holder && (holder.id !== id || !here(space, top))) return holder.id === id ? [] : null
   const back: { entry: EntryRow; at: string }[] = []
@@ -428,6 +430,7 @@ export async function restored(core: Core, space: SpaceState, id: string, path: 
   const name = nameOf(path)
   if (
     !stays &&
+    !live &&
     now &&
     !now.deleted &&
     space.key(space.spelled(now.name)) !== space.key(name) &&
@@ -439,6 +442,19 @@ export async function restored(core: Core, space: SpaceState, id: string, path: 
   if (space.gone.delete(id)) changes.push(put('meta', goneRow(space.id, space.gone)))
   space.changed()
   return changes
+}
+async function ownPlace(core: Core, space: SpaceState, id: string, asked: string): Promise<string> {
+  const want = space.paths().get(id)
+  if (want === undefined || space.key(want) === space.key(asked) || space.at(want)) return asked
+  const full = (at: string) => core.world.join(space.row.root, at)
+  if (await core.world.disk.exists(full(want))) return asked
+  try {
+    await core.world.disk.mkdir(full(folderOf(want)))
+    await core.world.disk.move(full(asked), full(want), space.entries.get(id)?.kind === 'folder' ? 'folder' : 'file')
+  } catch {
+    return asked
+  }
+  return want
 }
 const unstacking = new WeakMap<SpaceState, Set<string>>()
 export function unstackedNames(core: Core, space: SpaceState): Change[] {

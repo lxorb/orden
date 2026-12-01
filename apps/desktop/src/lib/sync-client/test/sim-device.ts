@@ -318,6 +318,11 @@ export class EngineDevice implements DeviceAdapter {
         const item = this.trash.find((one) => one.ids.includes(action.id))
         if (!item) return
         this.trash = this.trash.filter((one) => one !== item)
+        const back = this.pathOf(engine, item.id)
+        if (back !== null && item.files.length === 1 && (await this.disk.exists(this.full(back)))) {
+          await engine.restored(this.full(back), item.id)
+          return
+        }
         const at = freeIn(this.taken(engine), folderOf(item.path), nameOf(item.path))
         const moved = (path: string) => `${at}${path.slice(item.path.length)}`
         for (const folder of item.folders) await this.disk.mkdir(this.full(moved(folder)))
