@@ -174,6 +174,8 @@ def tints(page: Any, scheme: str) -> None:
     for tint in (0, initial, 90):
         page.evaluate(f"() => window.ordenApp.theme.set('ground', {tint})")
         wait_for(page, f"{SHEET}.includes('--wallpaper-tint: {tint}%;')", f"the tint at {tint}%")
+        floor = page.evaluate(f"() => Number(/--wallpaper-floor-{scheme}: (\\d+)%;/.exec({SHEET})?.[1] ?? -1)")
+        (say if (floor == 0) == (tint == 0) else wrong)(f"{scheme}, tint {tint}: the readability scrim is {floor}%")
         DRIVE.open_note(page, "Under a picture")
         page.wait_for_timeout(300)
         keep_shot(page, f"tint-{tint}-{scheme}-note")

@@ -36,7 +36,7 @@ export interface Floors {
 export function floorsOf(
   held: Held | null,
   scheme: Scheme,
-  dials: Pick<Dials, 'blur' | 'grain'>,
+  dials: Pick<Dials, 'blur' | 'grain'> & Partial<Pick<Dials, 'tint'>>,
   colours: Colours,
   fieldFloor: number,
 ): Floors {
@@ -44,11 +44,12 @@ export function floorsOf(
   const known = held?.span
   const span = grained(known ?? (held ? ANY : colours.field), dials.grain)
   const aim = held ? aimFor(dials.blur) : AA
-  const chrome = held
+  const legible = held
     ? known
       ? floorFor(palette, span, aim)
       : (held[scheme]?.floor ?? floorFor(palette, span, aim))
     : Math.max(fieldFloor, floorFor(palette, span, aim))
+  const chrome = dials.tint !== undefined && tintOf(dials.tint) === 0 ? 0 : legible
   const mean = rgbOf(held?.mean ?? '') ?? middle(span)
   return { chrome, ground: hexOf(over(palette.scrim, chrome, mean)) }
 }

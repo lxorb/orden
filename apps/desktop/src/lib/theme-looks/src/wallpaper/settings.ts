@@ -20,7 +20,7 @@ export function wallpaperSettings(): ThemeSetting[] {
     range(
       'ground',
       'Tint',
-      'How much of the theme’s own background lies over the picture under every page: none shows the picture through, all of it hides it.',
+      'How much of the theme’s own background lies over the picture under every page: none shows the picture as it is, all of it hides it.',
       0,
       100,
       tintCarried(theme.keptFor(WALLPAPER_THEME, 'content')),

@@ -142,6 +142,31 @@ describe('the rule', () => {
     expect(wallpaperCss).toContain('--page-ground: transparent;')
     expect(wallpaperCss).not.toContain('--terminal-ground')
   })
+  test('at no tint the picture shows as it is: the readability scrim goes too, and any tint keeps it', () => {
+    const floorOf = (rule: string, side: Side) =>
+      Number(new RegExp(`--wallpaper-floor-${side}: (\\d+)%;`).exec(rule)?.[1] ?? Number.NaN)
+    for (const light of [PICTURES['black and white']!, PICTURES['a night sky']!]) {
+      const pictures = { light: held(light), dark: null }
+      const bare = wallpaperRule(pictures, { ...dials, tint: 0 }, both, fields)
+      const kept = wallpaperRule(pictures, { ...dials, tint: 1 }, both, fields)
+      const usual = wallpaperRule(pictures, dials, both, fields)
+      for (const side of SIDES) {
+        expect(floorOf(bare, side)).toBe(0)
+        expect(bare).toContain(`--wallpaper-ground-${side}: #808080;`)
+        expect(floorOf(kept, side)).toBeGreaterThan(0)
+        expect(floorOf(kept, side)).toBe(floorOf(usual, side))
+      }
+    }
+    for (const side of SIDES) {
+      const field = wallpaperRule({ light: null, dark: null }, { ...dials, tint: 0 }, both, fields)
+      expect(floorOf(field, side)).toBe(0)
+    }
+    const chrome = (said: object) =>
+      floorsOf(held(PICTURES.white!), 'dark', { blur: 28, grain: 0, ...said }, colours('dark'), 0.5).chrome
+    expect(chrome({ tint: -3 })).toBe(0)
+    expect(chrome({})).toBeGreaterThan(0)
+    expect(wallpaperCss).toMatch(/prefers-reduced-transparency[\s\S]*--wallpaper-floor: max\(85%/)
+  })
   test('an empty pane shows the picture or the tinted paper', () => {
     const rule = wallpaperRule({ light: held(PICTURES.white!), dark: null }, { ...dials, empty: false }, both, fields)
     expect(rule).toContain('--empty-ground: var(--content-ground);')
