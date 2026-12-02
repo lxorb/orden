@@ -5,7 +5,8 @@
   import { statusChoice } from '../../status-choice/src/api'
   import { accentColour, ACCENTS, theme } from '../../theme/src/api'
   import { segmented } from '../../ui-kit/src/api'
-  import PhoneHeader from './PhoneHeader.svelte'
+  import { leaveAsked } from './leave'
+  import PhonePage from './PhonePage.svelte'
 
   const {
     onback,
@@ -22,15 +23,10 @@
     { id: 'dark', label: 'Dark' },
   ] as const
   onMount(() => account.listOnce())
-  function leave() {
-    onback()
-    void account.leave()
-  }
 </script>
 
-<div class="page" data-phone-you-page>
-  <PhoneHeader title="Settings" {onback} />
-  <div class="body">
+<div class="you" data-phone-you-page>
+  <PhonePage title="Settings" {onback} name="you">
     <section class="card who" aria-label="Account">
       <Avatar face={ownFace()} size={80} />
       <span class="name">{account.user ? (account.name ?? '') : 'Not signed in'}</span>
@@ -56,8 +52,10 @@
               class:on={theme.scheme === one.id}
               aria-checked={theme.scheme === one.id}
               data-phone-scheme={one.id}
-              onclick={() => theme.setScheme(one.id)}>{one.label}</button
+              onclick={() => theme.setScheme(one.id)}
             >
+              {one.label}
+            </button>
           {/each}
         </div>
       </div>
@@ -80,53 +78,31 @@
       </div>
     </div>
     {@render children?.()}
-    <div class="card">
-      {@render after?.()}
-      {#if account.user}
-        <button type="button" class="orden-row is-danger" data-phone-leave onclick={leave}>Log out</button>
-      {/if}
-    </div>
-  </div>
+    {#if account.user !== null || after}
+      <div class="card">
+        {@render after?.()}
+        {#if account.user}
+          <button type="button" class="orden-row is-danger" data-phone-leave onclick={() => void leaveAsked(onback)}
+            >Log out</button
+          >
+        {/if}
+      </div>
+    {/if}
+  </PhonePage>
 </div>
 
 <style>
-  .page {
+  .you {
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
-  }
-  .body {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: var(--space-2) var(--space-4) var(--space-6);
-  }
-  .body :global(.orden-section) {
-    margin: var(--space-5) var(--space-1) var(--space-2);
-  }
-  .body :global(.card) {
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--card-radius);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  .body :global(.card + .card) {
-    margin-top: var(--space-5);
-  }
-  .body :global(.card > :not(:first-child)) {
-    box-shadow: inset 0 1px var(--line);
   }
   .who {
     align-items: center;
     gap: var(--space-1);
     padding: var(--space-5) var(--space-4);
     text-align: center;
-  }
-  .who :global(*) {
-    box-shadow: none;
   }
   .name {
     margin-top: var(--space-2);

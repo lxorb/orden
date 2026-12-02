@@ -31,7 +31,7 @@
     position: fixed;
     left: var(--space-4);
     right: var(--space-4);
-    bottom: calc(var(--inset-bottom, 0px) + 76px);
+    bottom: calc(var(--inset-bottom, 0px) + var(--touch-row) + var(--space-5));
     z-index: var(--z-sheet);
     max-width: 28rem;
     margin: 0 auto;
@@ -40,18 +40,17 @@
     justify-content: space-between;
     gap: var(--space-3);
     padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-    border-radius: 16px;
-    background: var(--text);
-    color: var(--bg);
-    box-shadow: var(--shadow-lg);
-    font-weight: 600;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-3);
+    color: var(--text);
+    box-shadow: var(--shadow-md);
+    font-size: var(--text-base);
   }
   .undo button {
-    min-width: 64px;
+    min-width: var(--touch-row);
     min-height: var(--touch-target);
-    border: none;
-    background: var(--bg);
-    color: var(--text);
-    font-weight: 650;
+    color: var(--text-strong);
+    font-weight: var(--weight-strong);
   }
 </style>

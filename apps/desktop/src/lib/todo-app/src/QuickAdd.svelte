@@ -26,7 +26,11 @@
     const patch = typedPatch(read)
     const dated = patch.start !== undefined || patch.deadline !== undefined
     const today = shown.filter.today
-    await addTodo(shown, read.title, nav.view === 'today' && !dated ? { ...patch, deadline: today } : patch)
+    await addTodo(
+      shown,
+      read.title,
+      nav.screen === 'list' && nav.view === 'today' && !dated ? { ...patch, deadline: today } : patch,
+    )
     nav.adding = null
   }
 </script>
@@ -55,8 +59,9 @@
   }
   h2 {
     margin: 0;
-    font-size: 1.125rem;
-    font-weight: 650;
+    color: var(--text-strong);
+    font-size: var(--text-head);
+    font-weight: var(--weight-strong);
   }
   label {
     min-height: var(--touch-target);

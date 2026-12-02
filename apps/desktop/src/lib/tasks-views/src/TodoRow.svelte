@@ -74,7 +74,7 @@
     use:rowMenu={(event: MouseEvent) => onmenu?.(event)}
     use:longPress={(event) => onmenu?.(event)}
   >
-    <span class="box">
+    <label class="box">
       <input
         class="tick orden-checkbox"
         type="checkbox"
@@ -85,7 +85,7 @@
         onchange={(event) => ontoggle(event.currentTarget.checked)}
       />
       <svg class="draw" viewBox="0 0 16 16" aria-hidden="true"><path pathLength="1" d="M3.8 8.3l2.7 2.7 5.6-6" /></svg>
-    </span>
+    </label>
     <button
       type="button"
       class="body"
@@ -297,11 +297,14 @@
     opacity: 1;
   }
   .swipe:global([data-armed][data-swipe='done']) .todo:not(.done) .tick {
+    --tick-line: var(--success);
     border-color: var(--success);
   }
   .swipe:global([data-ticked]) .todo:not(.done) .tick {
+    --tick-line: var(--success);
+    --tick-fill: color-mix(in srgb, var(--success) 14%, transparent);
     border-color: var(--success);
-    background: color-mix(in srgb, var(--success) 14%, transparent);
+    background: var(--tick-fill);
   }
   .swipe:global([data-ticked]) .box {
     animation: pop var(--dur-slow) var(--ease-spring);
@@ -364,10 +367,54 @@
   .tick {
     margin: 0;
   }
+  :global([data-touch]) .meta {
+    font-size: var(--text-sm);
+  }
+  :global([data-touch]) .box {
+    margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+  }
+  :global([data-touch]) .tick {
+    --box: var(--touch-mark);
+    width: var(--touch-target);
+    height: var(--touch-target);
+    border: none;
+    background: none;
+    transform: none;
+  }
+  :global([data-touch]) .swipe .todo .tick {
+    background: none;
+  }
+  :global([data-touch]) .tick::before {
+    content: '';
+    position: absolute;
+    inset: calc((var(--touch-target) - var(--box)) / 2);
+    border: 1.5px solid var(--tick-line, var(--muted));
+    border-radius: var(--radius-sm);
+    background: var(--tick-fill, transparent);
+    transition:
+      border-color var(--dur-fast) var(--ease-out),
+      background var(--dur-fast) var(--ease-out);
+  }
+  :global([data-touch]) .tick:checked {
+    --tick-line: var(--accent);
+    --tick-fill: var(--accent);
+  }
+  :global([data-touch]) .tick:checked::after {
+    inset-inline-start: calc(50% - var(--box) * 0.15);
+    top: calc(50% - var(--box) * 0.36);
+    width: calc(var(--box) * 0.3);
+    height: calc(var(--box) * 0.55);
+  }
+  :global([data-touch]) .draw {
+    inset: calc((var(--touch-target) - var(--box, var(--touch-mark))) / 2);
+    width: var(--touch-mark);
+    height: var(--touch-mark);
+  }
   .is-on .tick:not(:checked) {
     border-color: var(--muted);
   }
   .tick.toned:not(:checked) {
+    --tick-line: var(--tone);
     border-color: var(--tone);
   }
   .body {

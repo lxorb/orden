@@ -11,7 +11,7 @@
     type TodoPatch,
   } from '../../tasks-model/src/api'
   import { cubicOut } from 'svelte/easing'
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { dur, fly, slide } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { addTodo, doWithAi, patchTodo, removeTodo, typedPatch, type Typing } from './acts'
@@ -27,11 +27,18 @@
   import { rowKeys, TodoRows } from './rows.svelte'
   import TodoRow from './TodoRow.svelte'
 
+  const {
+    shown: given,
+    bare = false,
+    onopen,
+  }: { shown?: Shown; bare?: boolean; onopen?: (id: string) => void } = $props()
   startTodos()
-  const shown = new Shown(
-    shellWorld(() => todos.todos),
-    'board',
-  )
+  const shown =
+    untrack(() => given) ??
+    new Shown(
+      shellWorld(() => todos.todos),
+      'board',
+    )
   let field = $state<Typing>()
   let openId = $state<string | null>(null)
   let adding = $state<string | null>(null)
@@ -49,7 +56,7 @@
     shown,
     order: () => columns.flatMap((column) => column.todos),
     opened: () => openId,
-    open: (id) => (openId = id),
+    open: (id) => (onopen && id !== null ? onopen(id) : (openId = id)),
     move: async (id, by) => {
       const column = columns.find((one) => one.todos.some((todo) => todo.id === id))
       if (column) await carrying.step(column.key, id, by)
@@ -88,44 +95,46 @@
   }
 </script>
 
-<div class="board" data-todos-board>
-  <header class="bar">
-    <Filters {shown} />
-    <ChipPick
-      name="Group"
-      label="Group"
-      data-todos-group
-      value={shown.grouping}
-      options={GROUPINGS.map((one) => ({ value: one, label: GROUPING_NAMES[one] }))}
-      onchange={(next: string) => shown.setGrouping(next as Grouping)}
-    />
-    <ChipPick
-      name="Sort"
-      label="Sort"
-      data-todos-sort
-      value={shown.sort}
-      options={SORTS.map((sort) => ({ value: sort, label: SORT_NAMES[sort] }))}
-      onchange={(next: string) => shown.setSort(next as (typeof SORTS)[number])}
-    />
-    <form
-      class="adder"
-      onsubmit={(event) => {
-        event.preventDefault()
-        void add()
-      }}
-    >
-      <label class="orden-field">
-        <svg class="orden-field-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
-        <TodoField
-          bind:this={field}
-          labels={shown.labels}
-          placeholder="Add a todo"
-          aria-label="Add a todo"
-          data-todos-add
-        />
-      </label>
-    </form>
-  </header>
+<div class="board" class:bare data-todos-board>
+  {#if !bare}
+    <header class="bar">
+      <Filters {shown} />
+      <ChipPick
+        name="Group"
+        label="Group"
+        data-todos-group
+        value={shown.grouping}
+        options={GROUPINGS.map((one) => ({ value: one, label: GROUPING_NAMES[one] }))}
+        onchange={(next: string) => shown.setGrouping(next as Grouping)}
+      />
+      <ChipPick
+        name="Sort"
+        label="Sort"
+        data-todos-sort
+        value={shown.sort}
+        options={SORTS.map((sort) => ({ value: sort, label: SORT_NAMES[sort] }))}
+        onchange={(next: string) => shown.setSort(next as (typeof SORTS)[number])}
+      />
+      <form
+        class="adder"
+        onsubmit={(event) => {
+          event.preventDefault()
+          void add()
+        }}
+      >
+        <label class="orden-field">
+          <svg class="orden-field-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
+          <TodoField
+            bind:this={field}
+            labels={shown.labels}
+            placeholder="Add a todo"
+            aria-label="Add a todo"
+            data-todos-add
+          />
+        </label>
+      </form>
+    </header>
+  {/if}
 
   <div class="body">
     <div
@@ -150,8 +159,9 @@
             <span
               class="name"
               style:color={shown.grouping === 'priority' ? priorityTone(Number(column.key)) : undefined}
-              >{column.name}</span
             >
+              {column.name}
+            </span>
             <span class="count">{column.todos.length}</span>
             {#if column.takes}
               <button
@@ -208,7 +218,7 @@
                     taking={carrying.taking === todo.id}
                     ontoggle={(done: boolean) => void rows.tick(todo.id, done)}
                     picked={rows.picking.has(todo.id)}
-                    onopen={() => (openId = openId === todo.id ? null : todo.id)}
+                    onopen={() => (onopen ? onopen(todo.id) : (openId = openId === todo.id ? null : todo.id))}
                     onpick={(event: MouseEvent) => rows.click(event, todo.id)}
                     onmenu={(event: MouseEvent) => rows.menu(event, todo)}
                     onaway={() => void rows.remove([todo.id])}
@@ -279,6 +289,9 @@
     overflow: auto;
     padding: var(--space-3);
   }
+  .bare .columns {
+    padding: var(--space-1) var(--space-4) calc(var(--touch-row) + var(--space-6));
+  }
   .column {
     display: flex;
     flex: none;
@@ -328,6 +341,9 @@
     font-weight: var(--weight-row);
     font-variant-numeric: tabular-nums;
     text-align: center;
+  }
+  :global([data-touch]) .count {
+    font-size: var(--text-sm);
   }
   .plus {
     margin-inline-start: auto;

@@ -17,7 +17,7 @@ HOLD = "(async () => { window.ordenTodos = await window.ordenApp.todos(); return
 KEPT = (
     "JSON.stringify([document.querySelector('[data-todo-app]')?.dataset.todoApp ?? null,"
     " document.querySelector('[data-todos-phone]')?.dataset.todosPhone ?? null,"
-    " !!document.querySelector('[data-todos-sheet]')])"
+    " !!document.querySelector('[data-todo-page]')])"
 )
 LONG = f"""(async () => {{
   for (let at = 0; at < {ROWS}; at++) await {TODOS}.add({{ title: `Row ${{at}} of the long list`, labels: ['long'] }})
@@ -78,7 +78,7 @@ def signs_in(worker: harness.Worker) -> None:
     page.wait_for("window.ordenApp.account.syncable", "the account settled")
 def adds(words: str, title: str) -> None:
     page = PHONE.page
-    page.press("[data-todos-quick]")
+    page.press("[data-phone-add]")
     page.wait_for(f"!!document.querySelector({json.dumps(FIELD)})", "the quick add sheet")
     time.sleep(1)
     typed(words, FIELD, f"{words!r} typed into quick add")
@@ -87,6 +87,27 @@ def adds(words: str, title: str) -> None:
     page.wait_for(f"!!{held(title)}", f"{title!r} added from quick add")
     page.wait_for("!document.querySelector('[data-todos-quick-sheet]')", "quick add closing once the todo is added")
     PHONE.keys_down(f"after adding {title}")
+def swipes_back(gone: str, what: str) -> None:
+    page = PHONE.page
+    said = page.evaluate(
+        "(() => { const head = [...document.querySelectorAll('[data-push-over] [data-phone-header]')].at(-1); if (!head) return null;"
+        " const box = head.getBoundingClientRect();"
+        " return JSON.stringify([innerWidth, box.top + box.height / 2, devicePixelRatio]) })()"
+    )
+    if not said:
+        raise SystemExit(f"{what}: no pushed page to swipe")
+    wide, down, ratio = json.loads(said)
+    adb(
+        "shell",
+        "input",
+        "swipe",
+        str(int(wide * 0.3 * ratio)),
+        str(int(down * ratio)),
+        str(int(wide * 0.95 * ratio)),
+        str(int(down * ratio)),
+        "260",
+    )
+    page.wait_for(f"!document.querySelector({json.dumps(gone)})", what)
 def lists() -> None:
     page = PHONE.page
     page.wait_for("!!document.querySelector('[data-todos-empty]')", "the empty list")
@@ -112,16 +133,24 @@ def lists() -> None:
     PHONE.back()
     page.wait_for("!!document.querySelector('[data-todos-phone=today]')", "Back from Upcoming going to Today")
     page.press(f'[data-todo="{milk}"] .body')
-    page.wait_for("!!document.querySelector('[data-todos-sheet] [data-todo-editor]')", "the todo sheet")
+    page.wait_for("!!document.querySelector('[data-todo-page] [data-todo-editor]')", "the todo page")
     time.sleep(1)
-    PHONE.shot("6-sheet")
-    PHONE.look("todo sheet")
+    PHONE.shot("6-page")
+    PHONE.look("todo page")
+    if page.evaluate("document.activeElement !== document.body && !!document.activeElement?.matches('input, textarea')"):
+        wrong("the todo page opens with the keyboard up")
     page.evaluate("document.activeElement?.blur()")
     phone_kit.keys_gone(8)
     PHONE.back()
-    page.wait_for("!document.querySelector('[data-todos-sheet]')", "Back closing the todo sheet")
+    page.wait_for("!document.querySelector('[data-todo-page]')", "Back closing the todo page")
     if page.evaluate("document.querySelector('[data-todo-app]')?.dataset.todoApp") != "list":
-        wrong("Back from the todo sheet left the list")
+        wrong("Back from the todo page left the list")
+    page.press(f'[data-todo="{milk}"] .body')
+    page.wait_for("!!document.querySelector('[data-pushed=todo] [data-todo-page]')", "the todo page pushed again")
+    time.sleep(1)
+    swipes_back("[data-todo-page]", "a swipe to the right closing the todo page")
+    if page.evaluate("document.querySelector('[data-todo-app]')?.dataset.todoApp") != "list":
+        wrong("a swipe back from the todo page left the list")
 def reaches() -> None:
     until = time.monotonic() + 90
     titles: list[str] = []
@@ -238,25 +267,52 @@ def widget() -> None:
 def screens() -> None:
     page = PHONE.page
     page.press("[data-todos-sorting]")
-    page.wait_for("!!document.querySelector('[data-todo-sorting-sheet]')", "the sort and filter sheet")
+    page.wait_for("!!document.querySelector('[data-todo-sorting-page]')", "the sort and filter page")
     time.sleep(1)
     PHONE.shot("9-sort")
     PHONE.look("sort and filter")
     PHONE.back()
-    page.wait_for("!document.querySelector('[data-todo-sorting-sheet]')", "Back closing the sort sheet")
+    page.wait_for("!document.querySelector('[data-todo-sorting-page]')", "Back closing the sort page")
     page.press("[data-tab=board]")
     page.wait_for("!!document.querySelector('[data-todo-app=board]')", "the board")
     time.sleep(1)
     PHONE.shot("10-board")
+    if page.evaluate("document.querySelectorAll('[data-todos-board] [data-todos-show-done], [data-todos-board] [data-todos-group], [data-todos-board] [data-todos-add]').length"):
+        wrong("the phone board still carries the desktop board's filter bar")
+    page.press("[data-todos-column] [data-todo] .body")
+    page.wait_for("!!document.querySelector('[data-pushed=todo] [data-todo-page]')", "a card on the board pushing its todo page")
+    time.sleep(1)
+    PHONE.shot("10-board-card")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-todo-page]')", "Back closing the board's todo page")
+    page.press("[data-todos-sorting]")
+    page.wait_for("!!document.querySelector('[data-todo-sorting-page] [data-todo-group]')", "the board view page")
+    time.sleep(1)
+    PHONE.shot("10-board-view")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-todo-sorting-page]')", "Back closing the board view page")
     PHONE.back()
     page.wait_for("!!document.querySelector('[data-todo-app=list]')", "Back from the board going to the list")
-    page.press("[data-tab=settings]")
+    page.press("[data-phone-you]")
     page.wait_for("!!document.querySelector('[data-todo-settings]')", "Settings")
     time.sleep(1)
     PHONE.shot("11-settings")
     PHONE.look("settings")
     PHONE.back()
     page.wait_for("!document.querySelector('[data-todo-settings]')", "Back closing Settings")
+    page.press("[data-phone-you]")
+    page.wait_for("!!document.querySelector('[data-pushed=you] [data-todo-settings]')", "Settings pushed again")
+    time.sleep(1)
+    page.press("[data-phone-leave]")
+    page.wait_for("!!document.querySelector('[data-sheet-prompt=confirm]')", "Log out asking first")
+    time.sleep(1)
+    PHONE.shot("11-log-out")
+    PHONE.look("log out")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-sheet-prompt=confirm]')", "Back leaving the account signed in")
+    if not page.evaluate("window.ordenApp.account.token !== null && !!document.querySelector('[data-todo-settings]')"):
+        wrong("Back from the Log out question left the account or Settings")
+    swipes_back("[data-todo-settings]", "a swipe to the right closing Settings")
 def both_lights() -> None:
     page = PHONE.page
     PHONE.night(True)
@@ -266,14 +322,14 @@ def both_lights() -> None:
             wrong("the page does not hear that the phone went dark")
         PHONE.shot("12-dark-today")
         page.press("[data-todos-phone] [data-todo] .body")
-        page.wait_for("!!document.querySelector('[data-todos-sheet] [data-todo-editor]')", "the todo sheet")
+        page.wait_for("!!document.querySelector('[data-todo-page] [data-todo-editor]')", "the todo page")
         page.evaluate("document.activeElement?.blur()")
         phone_kit.keys_gone(8)
         time.sleep(1)
-        PHONE.look("todo sheet")
-        PHONE.shot("13-dark-sheet")
+        PHONE.look("todo page")
+        PHONE.shot("13-dark-page")
         PHONE.back()
-        page.wait_for("!document.querySelector('[data-todos-sheet]')", "Back closing the todo sheet")
+        page.wait_for("!document.querySelector('[data-todo-page]')", "Back closing the todo page")
     finally:
         PHONE.night(False)
 def long_list() -> None:
@@ -289,17 +345,17 @@ def long_list() -> None:
 def opens_and_closes() -> None:
     page = PHONE.page
     page.press("[data-todos-phone] [data-todo] .body")
-    page.wait_for("!!document.querySelector('[data-todos-sheet] [data-todo-editor]')", "the todo sheet")
+    page.wait_for("!!document.querySelector('[data-todo-page] [data-todo-editor]')", "the todo page")
     page.evaluate("document.activeElement?.blur()")
     phone_kit.keys_gone(8)
     for _ in range(3):
         PHONE.back()
         try:
-            page.wait_for("!document.querySelector('[data-todos-sheet]')", "Back closing the todo sheet", 6)
+            page.wait_for("!document.querySelector('[data-todo-page]')", "Back closing the todo page", 6)
             return
         except SystemExit:
             continue
-    raise SystemExit("three presses of Back did not close the todo sheet")
+    raise SystemExit("three presses of Back did not close the todo page")
 def today() -> None:
     page = PHONE.page
     page.wait_for("!!window.ordenApp && !!document.querySelector('[data-todo-app]')", "the app", 120)

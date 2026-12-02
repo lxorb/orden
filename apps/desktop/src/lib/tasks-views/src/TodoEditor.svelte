@@ -18,6 +18,7 @@
     onremove,
     onclose,
     onai,
+    bare = false,
   }: {
     todo: Todo
     knownLabels: readonly string[]
@@ -25,6 +26,7 @@
     onremove: () => void
     onclose: () => void
     onai?: () => void
+    bare?: boolean
   } = $props()
   let title = $state('')
   let description = $state('')
@@ -68,9 +70,14 @@
     refused = await onchange(patch)
   }
   function saveTitle() {
-    const next = title.trim()
+    const next = title.replace(/[\r\n]+/g, ' ').trim()
     title = next === '' ? todo.title : next
     if (next !== '' && next !== todo.title) void change({ title: next })
+  }
+  function titleKeys(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    event.currentTarget.blur()
   }
   function saveDescription() {
     if (description !== todo.description) void change({ description })
@@ -130,22 +137,29 @@
 
 <div class="editor" data-todo-editor={todo.id}>
   <div class="head">
-    <input
-      class="title orden-title-field"
-      type="text"
-      aria-label="Title"
-      bind:value={title}
-      onblur={saveTitle}
-      onkeydown={(event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          event.currentTarget.blur()
-        }
-      }}
-    />
-    <button type="button" class="close orden-glyph" aria-label="Close" title="Close" onclick={onclose}>
-      <Cross />
-    </button>
+    {#if bare}
+      <textarea
+        class="title whole orden-title-field"
+        aria-label="Title"
+        rows="1"
+        enterkeyhint="done"
+        bind:value={title}
+        use:fitting={title}
+        onblur={saveTitle}
+        onkeydown={titleKeys}></textarea>
+    {:else}
+      <input
+        class="title orden-title-field"
+        type="text"
+        aria-label="Title"
+        bind:value={title}
+        onblur={saveTitle}
+        onkeydown={titleKeys}
+      />
+      <button type="button" class="close orden-glyph" aria-label="Close" title="Close" onclick={onclose}>
+        <Cross />
+      </button>
+    {/if}
   </div>
 
   <textarea
@@ -329,12 +343,14 @@
     <p class="refused" role="alert">{refused}</p>
   {/if}
 
-  <div class="foot">
-    {#if __AI__ && onai && !todo.done}
-      <button type="button" class="ai orden-chip" data-todo-ai onclick={onai}>Do with AI</button>
-    {/if}
-    <button type="button" class="danger orden-action is-danger" onclick={onremove}>Delete todo</button>
-  </div>
+  {#if !bare}
+    <div class="foot">
+      {#if __AI__ && onai && !todo.done}
+        <button type="button" class="ai orden-chip" data-todo-ai onclick={onai}>Do with AI</button>
+      {/if}
+      <button type="button" class="danger orden-action is-danger" onclick={onremove}>Delete todo</button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -358,6 +374,11 @@
   .title {
     flex: 1;
     font-size: var(--text-base);
+  }
+  .whole {
+    overflow: hidden;
+    resize: none;
+    font-size: var(--text-head);
   }
   .close {
     width: var(--row-height-sm);
@@ -492,6 +513,50 @@
   .subtask .off:focus-visible,
   :global([data-touch]) .subtask .off {
     opacity: 1;
+  }
+  :global([data-touch]) .editor :global(:is(button, select, textarea, input:not([type='checkbox']))) {
+    min-height: var(--touch-target);
+  }
+  :global([data-touch]) .editor :global(button) {
+    min-width: var(--touch-target);
+  }
+  :global([data-touch]) :is(.name, .after) {
+    font-size: var(--text-sm);
+  }
+  :global([data-touch]) .description {
+    font-size: var(--text-row);
+  }
+  :global([data-touch]) :is(.chip, .new) {
+    font-size: var(--text-base);
+  }
+  :global([data-touch]) .chip {
+    padding-block: 0;
+  }
+  :global([data-touch]) .subtask .orden-checkbox {
+    --box: var(--touch-mark);
+    width: var(--touch-target);
+    height: var(--touch-target);
+    margin-inline-start: calc((var(--box) - var(--touch-target)) / 2);
+    border: none;
+    background: none;
+    transform: none;
+  }
+  :global([data-touch]) .subtask .orden-checkbox::before {
+    content: '';
+    position: absolute;
+    inset: calc((var(--touch-target) - var(--box)) / 2);
+    border: 1.5px solid var(--muted);
+    border-radius: var(--radius-sm);
+  }
+  :global([data-touch]) .subtask .orden-checkbox:checked::before {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+  :global([data-touch]) .subtask .orden-checkbox:checked::after {
+    inset-inline-start: calc(50% - var(--box) * 0.15);
+    top: calc(50% - var(--box) * 0.36);
+    width: calc(var(--box) * 0.3);
+    height: calc(var(--box) * 0.55);
   }
   .refused {
     margin: 0;

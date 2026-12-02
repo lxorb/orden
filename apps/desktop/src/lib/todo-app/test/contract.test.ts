@@ -5,6 +5,7 @@ import {
   backOf,
   countsOf,
   groupsOf,
+  pageOf,
   pickedTodos,
   placeOf,
   pressesOf,
@@ -49,6 +50,7 @@ describe('the Orden Todo shell', () => {
       'groupsOf',
       'inView',
       'loadTodoApp',
+      'pageOf',
       'pickedTodos',
       'placeOf',
       'pressesOf',
@@ -57,29 +59,45 @@ describe('the Orden Todo shell', () => {
     ])
     expect([VIEWS, WIDE]).toEqual([['today', 'upcoming', 'all'], 600])
   })
-  test('goes back one layer at a time: a sheet, the open todo, the board, the view, then out of the app', () => {
+  test('goes back one layer at a time: quick add, a settings page, a pushed page, the board, the view, then out', () => {
     const nav = new TodoNav()
     expect([nav.screen, nav.view, nav.deep, nav.back()]).toEqual(['list', 'today', false, false])
     nav.see('upcoming')
-    nav.open = 't1'
     nav.screen = 'board'
-    nav.adding = ''
-    nav.settings = true
+    nav.open = 't1'
     nav.sorting = true
+    nav.settings = true
+    nav.reminders = true
+    nav.adding = ''
     const seen: unknown[] = []
     while (nav.deep) {
       seen.push(backOf(nav))
       nav.back()
     }
     expect(seen).toEqual([
-      { sorting: false },
-      { settings: false },
       { adding: null },
+      { reminders: false },
+      { settings: false },
+      { sorting: false },
       { open: null },
       { screen: 'list' },
       { view: 'today' },
     ])
     expect(nav.back()).toBe(false)
+  })
+  test('every page is pushed over the root, and a todo sits beside the list on a wide screen instead', () => {
+    const nav = new TodoNav()
+    expect(pageOf(nav, false)).toBe(null)
+    nav.openTodo('t1')
+    expect([pageOf(nav, false), pageOf(nav, true)]).toEqual(['todo', null])
+    nav.screen = 'board'
+    expect(pageOf(nav, true)).toBe('todo')
+    nav.sorting = true
+    expect(pageOf(nav, false)).toBe('sorting')
+    nav.settings = true
+    expect(pageOf(nav, false)).toBe('you')
+    nav.openTodo('t2')
+    expect([nav.settings, nav.sorting, nav.open, pageOf(nav, false)]).toEqual([false, false, 't2', 'todo'])
   })
   test('quick add closes the open todo, and showing a screen lets go of it', () => {
     const nav = new TodoNav()

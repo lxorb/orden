@@ -1,121 +1,98 @@
 <script lang="ts">
-  import { SORTS } from '../../tasks-model/src/api'
+  import { GROUPING_NAMES, GROUPINGS, SORTS } from '../../tasks-model/src/api'
   import { type Shown, SORT_NAMES } from '../../tasks-views/src/api'
+  import { PhonePage } from '../../phone-kit/src/api'
 
-  const { shown }: { shown: Shown } = $props()
+  const { shown, board, onback }: { shown: Shown; board: boolean; onback: () => void } = $props()
   const label = $derived(shown.filter.label)
+  const TICK = 'M2.8 6.8 5.3 9.3l4.9-5.6'
 </script>
 
-<div class="sorting" data-todo-sorting-sheet>
-  <h2>Sort and filter</h2>
-  <p class="orden-section" id="todo-sort">Sort by</p>
-  <div class="picks" role="radiogroup" aria-labelledby="todo-sort">
-    {#each SORTS as one (one)}
-      <button
-        type="button"
-        role="radio"
-        class="orden-chip pick"
-        class:is-on={shown.sort === one}
-        aria-checked={shown.sort === one}
-        data-todo-sort={one}
-        onclick={() => shown.setSort(one)}>{SORT_NAMES[one]}</button
-      >
-    {/each}
-  </div>
-  <p class="orden-section" id="todo-label">Label</p>
-  <div class="picks" role="radiogroup" aria-labelledby="todo-label">
-    <button
-      type="button"
-      role="radio"
-      class="orden-chip pick"
-      class:is-on={label === null}
-      aria-checked={label === null}
-      data-todo-label=""
-      onclick={() => shown.setLabel(null)}>All labels</button
-    >
-    {#each shown.labels as one (one)}
-      <button
-        type="button"
-        role="radio"
-        class="orden-chip pick"
-        class:is-on={label === one}
-        aria-checked={label === one}
-        data-todo-label={one}
-        onclick={() => shown.setLabel(one)}>{one}</button
-      >
-    {/each}
-  </div>
-  <button
-    type="button"
-    role="switch"
-    class="orden-row line"
-    aria-checked={shown.showDone}
-    data-todo-show-done
-    onclick={() => shown.setShowDone(!shown.showDone)}
-  >
-    <span>Show done</span>
-    <span class="knob" class:on={shown.showDone} aria-hidden="true"></span>
+{#snippet pick(text: string, on: boolean, run: () => void, data: Record<string, string>)}
+  <button type="button" role="radio" class="orden-row pick" aria-checked={on} {...data} onclick={run}>
+    <span class="words">{text}</span>
+    {#if on}<svg viewBox="0 0 13 13" aria-hidden="true"><path d={TICK} /></svg>{/if}
   </button>
+{/snippet}
+
+<div class="sorting" data-todo-sorting-page>
+  <PhonePage title={board ? 'Board view' : 'Sort and filter'} {onback} name="sorting">
+    <h2 class="orden-section" id="todo-sort">Sort by</h2>
+    <div class="card" role="radiogroup" aria-labelledby="todo-sort">
+      {#each SORTS as one (one)}
+        {@render pick(SORT_NAMES[one], shown.sort === one, () => shown.setSort(one), { 'data-todo-sort': one })}
+      {/each}
+    </div>
+    {#if board}
+      <h2 class="orden-section" id="todo-group">Columns</h2>
+      <div class="card" role="radiogroup" aria-labelledby="todo-group">
+        {#each GROUPINGS as one (one)}
+          {@render pick(GROUPING_NAMES[one], shown.grouping === one, () => shown.setGrouping(one), {
+            'data-todo-group': one,
+          })}
+        {/each}
+      </div>
+    {/if}
+    <h2 class="orden-section">Show</h2>
+    <div class="card">
+      <button
+        type="button"
+        role="switch"
+        class="orden-row line"
+        aria-checked={shown.showDone}
+        data-todo-show-done
+        onclick={() => shown.setShowDone(!shown.showDone)}
+      >
+        <span>Done todos</span>
+        <span class="orden-switch" class:on={shown.showDone} aria-hidden="true"></span>
+      </button>
+      {#if board}
+        <button
+          type="button"
+          role="switch"
+          class="orden-row line"
+          aria-checked={shown.anyStart}
+          data-todo-any-start
+          onclick={() => shown.setAnyStart(!shown.anyStart)}
+        >
+          <span>Todos that start later</span>
+          <span class="orden-switch" class:on={shown.anyStart} aria-hidden="true"></span>
+        </button>
+      {/if}
+    </div>
+    <h2 class="orden-section" id="todo-label">Label</h2>
+    <div class="card" role="radiogroup" aria-labelledby="todo-label">
+      {@render pick('All labels', label === null, () => shown.setLabel(null), { 'data-todo-label': '' })}
+      {#each shown.labels as one (one)}
+        {@render pick(one, label === one, () => shown.setLabel(one), { 'data-todo-label': one })}
+      {/each}
+    </div>
+  </PhonePage>
 </div>
 
 <style>
   .sorting {
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
   }
-  h2 {
-    margin: 0;
-    font-size: 1.125rem;
-    font-weight: 650;
-  }
-  .orden-section {
-    margin: var(--space-2) 0 0;
-    padding: 0;
-  }
-  .picks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
+  .line,
   .pick {
-    min-height: var(--touch-target);
-    min-width: var(--touch-target);
-    padding-inline: var(--space-3);
+    justify-content: space-between;
+  }
+  .words {
+    min-width: 0;
     overflow-wrap: anywhere;
   }
-  .line {
-    min-height: var(--touch-target);
-    margin-top: var(--space-2);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-  .knob {
-    position: relative;
+  .pick svg {
     flex: none;
-    width: 44px;
-    height: 26px;
-    border-radius: 13px;
-    background: var(--line-strong);
-    transition: background var(--dur-fast) var(--ease-out);
-  }
-  .knob::after {
-    content: '';
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: var(--bg);
-    transition: translate var(--dur-fast) var(--ease-out);
-  }
-  .knob.on {
-    background: var(--accent);
-  }
-  .knob.on::after {
-    translate: 18px 0;
+    width: var(--touch-mark);
+    height: var(--touch-mark);
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 </style>
