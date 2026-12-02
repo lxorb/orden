@@ -8,6 +8,7 @@ import {
   isWebNote,
   type Note,
   objectIn,
+  type Shut,
   shutFor,
   siteOrigin,
   type Space,
@@ -79,8 +80,7 @@ async function textOf(env: Env, space: Space, note: Note): Promise<string> {
   const object = await env.NOTES.get(note.kind === 'file' ? blobKey(note.hash) : noteKey(space.id, note.id))
   return object ? object.text() : ''
 }
-async function listedIn(env: Env, space: Space): Promise<Listed[]> {
-  const shut = await shutFor(env, space.user_id)
+async function listedIn(env: Env, space: Space, shut: Shut): Promise<Listed[]> {
   const { results } = await env.DB.prepare(
     `select n.*, p.slug as published_slug from published_notes p
       join notes n on n.id = p.note_id and n.space_id = p.space_id
@@ -96,14 +96,16 @@ async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Around
   const owner = await env.DB.prepare('select name from users where id = ?')
     .bind(space.user_id)
     .first<{ name: string | null }>()
-  const listed = await listedIn(env, space)
+  const shut = await shutFor(env, space.user_id)
+  const listed = await listedIn(env, space, shut)
   return {
     env,
     space,
+    shut,
     author: byline ? (owner?.name ?? null) : null,
     listed,
     pages: pagesOf(listed),
-    files: filesOf(readSpaceFiles(space.files)),
+    files: filesOf(readSpaceFiles(space.files).filter((file) => !shut(space.id, file.path))),
   }
 }
 async function drawnOf(around: Around, note: Note, camera: Camera | null = null): Promise<Drawn | null> {
@@ -242,6 +244,7 @@ export async function previewPublished(
 }
 export async function publishesFile(env: Env, space: Space, file: SpaceFile): Promise<boolean> {
   const around = await aroundOf(env, space, false)
+  if (around.shut(space.id, file.path)) return false
   const wanted = blobUrl(file)
   for (const { note } of around.listed.slice(0, MOST_CHECKED)) {
     if (kindOf(note) === 'base') continue

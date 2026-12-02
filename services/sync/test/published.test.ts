@@ -284,3 +284,79 @@ describe('the Worker', () => {
     }
   })
 })
+describe('protected notes stay out of what is published (lxorb/orden-issues#1033)', () => {
+  const protect = async (ways: Record<string, string>) => {
+    const put = await call(env, `/v1/protected/spaces/${space}`, { method: 'PUT', token, body: { protected: ways } })
+    expect(put.status, put.text).toBe(200)
+  }
+  const ask = (note: string, method: 'PUT' | 'GET', tail = '') =>
+    call<{ error?: string }>(env, `/v1/spaces/${space}/publish/${note}${tail}`, {
+      method,
+      token,
+      ...(method === 'PUT' ? { body: {} } : {}),
+    })
+  test('a protected note is refused with a word why, and its preview too', async () => {
+    const diary = await addNote('Diary/Day.md', '# Day\n\nWhat I felt.\n')
+    const open = await addNote('Open.md', '# Open\n')
+    await protect({ Diary: 'password' })
+    const refused = await ask(diary, 'PUT')
+    expect(refused.status).toBe(422)
+    expect(refused.json.error).toBe('Protected notes are not published.')
+    expect((await ask(diary, 'GET', '/preview')).status).toBe(422)
+    expect((await ask(diary, 'GET')).json).toEqual({ published: null })
+    expect((await ask(open, 'PUT')).status).toBe(200)
+  })
+  test('a whole protected space publishes nothing', async () => {
+    const note = await addNote('Plan.md', '# Plan\n')
+    await protect({ '': 'device' })
+    expect((await ask(note, 'PUT')).status).toBe(422)
+  })
+  test('a note published before it was protected is gone, from its page and from every page that names it', async () => {
+    const diary = await addNote('Diary/Day.md', '# Day\n\nWhat I felt.\n')
+    publish(diary, 'day-a1')
+    publish(await addNote('Hub.md', '# Hub\n\nSee [[Day]].\n\n![[Diary/Day]]\n'), 'hub-a1')
+    expect((await open('/p/hub-a1')).text).toContain('href="/p/day-a1"')
+    expect((await open('/p/hub-a1')).text).toContain('What I felt.')
+    await protect({ 'Diary/Day.md': 'password' })
+    expect((await open('/p/day-a1')).status).toBe(404)
+    expect((await previewPublished(env, space, diary, {}, 'light', 'https://orden.so')).status).toBe(404)
+    const hub = await open('/p/hub-a1')
+    expect(hub.status).toBe(200)
+    expect(hub.text).not.toContain('/p/day-a1')
+    expect(hub.text).not.toContain('What I felt.')
+  })
+  test('pictures and files in a protected folder are neither shown nor served', async () => {
+    const picture = file(64, 3)
+    const paper = file(64, 4)
+    for (const [one, type] of [
+      [picture, 'image/png'],
+      [paper, 'application/pdf'],
+    ] as const) {
+      const put = await call(env, `/v1/blobs/${one.hash}?space=${space}`, {
+        method: 'PUT',
+        token,
+        raw: one.bytes,
+        headers: { 'content-type': type },
+      })
+      expect(put.status, put.text).toBe(201)
+    }
+    const files = [{ path: 'Diary/paper.pdf', hash: paper.hash }]
+    env.db.prepare('update spaces set files = ? where id = ?').run(JSON.stringify(files), space)
+    env.db
+      .prepare(
+        `insert into notes (id, space_id, path, seq, version, updated_at, deleted, size, hash, kind)
+         values ('photo-1', ?, 'Diary/photo.png', 98, 1, 1, 0, 64, ?, 'file')`,
+      )
+      .run(space, picture.hash)
+    const note = await addNote('Trip.md', `# Trip\n\n![shot](/i/${picture.hash}.png)\n\n![[paper.pdf]]\n`)
+    publish(note, 'trip-a1')
+    expect((await open('/p/trip-a1')).text).toContain(`href="/i/${paper.hash}.pdf"`)
+    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(200)
+    await protect({ Diary: 'password' })
+    const page = await open('/p/trip-a1')
+    expect(page.status).toBe(200)
+    expect(page.text).not.toContain(`href="/i/${paper.hash}.pdf"`)
+    expect((await call(env, `/i/${paper.hash}.pdf`)).status).toBe(404)
+    expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(404)
+  })
+})

@@ -559,6 +559,24 @@ describe('a space written out as Markdown and folders', () => {
     expect(disk.files.get('/picked/Disk/.Inbox.md')).toEqual(new TextEncoder().encode('- [ ] eggs'))
   })
 })
+describe('a space written out leaves out what it is told to (lxorb/orden-issues#1033)', () => {
+  test('writes nothing of a file left out, and still the rest', async () => {
+    const { exportSpaceTo } = await import('./export')
+    disk.dirs.add('/spaces/Kept')
+    disk.dirs.add('/spaces/Kept/Diary')
+    disk.files.set('/spaces/Kept/Diary/Day.md', 'what I felt')
+    disk.files.set('/spaces/Kept/Plan.md', 'ship it')
+    const asked: string[] = []
+    const left = (path: string) => {
+      asked.push(path)
+      return path.startsWith('Diary/')
+    }
+    await exportSpaceTo('/spaces/Kept', 'Kept', '/picked', () => null, left)
+    expect(asked).toContain('Diary/Day.md')
+    expect(disk.files.has('/picked/Kept/Diary/Day.md')).toBe(false)
+    expect(disk.files.get('/picked/Kept/Plan.md')).toEqual(new TextEncoder().encode('ship it'))
+  })
+})
 describe("a space written out keeps each note's own metadata (#1210)", () => {
   test("writes a note's icon and cover back as front matter, and leaves the rest as it is", async () => {
     const { exportSpaceTo } = await import('./export')
@@ -589,7 +607,14 @@ describe("a space written out for an agent's command (#1078)", () => {
       return Promise.resolve('/agent')
     })
     const opened = dialogs.opened
-    expect(await exportSpace('/spaces/Disk', 'Disk')).toBe('/agent/Disk')
+    expect(
+      await exportSpace(
+        '/spaces/Disk',
+        'Disk',
+        () => null,
+        () => false,
+      ),
+    ).toBe('/agent/Disk')
     expect(asked).toEqual([true])
     expect(dialogs.opened).toBe(opened)
     expect(disk.files.get('/agent/Disk/Plan.md')).toEqual(new TextEncoder().encode('ship it'))
@@ -602,7 +627,14 @@ describe("a space written out for an agent's command (#1078)", () => {
     await answerNextDialog(() => Promise.resolve(null))
     const files = disk.files.size
     const opened = dialogs.opened
-    expect(await exportSpace('/spaces/Disk', 'Disk')).toBeNull()
+    expect(
+      await exportSpace(
+        '/spaces/Disk',
+        'Disk',
+        () => null,
+        () => false,
+      ),
+    ).toBeNull()
     expect(disk.files.size).toBe(files)
     expect(dialogs.opened).toBe(opened)
   })
@@ -611,7 +643,14 @@ describe("a space written out for an agent's command (#1078)", () => {
     disk.dirs.add('/spaces/Disk')
     disk.files.set('/spaces/Disk/Plan.md', 'ship it')
     const opened = dialogs.opened
-    expect(await exportSpace('/spaces/Disk', 'Disk')).toBe('/shown/Disk')
+    expect(
+      await exportSpace(
+        '/spaces/Disk',
+        'Disk',
+        () => null,
+        () => false,
+      ),
+    ).toBe('/shown/Disk')
     expect(dialogs.opened).toBe(opened + 1)
   })
 })

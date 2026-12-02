@@ -1,5 +1,6 @@
 import { type Env, hooks, shutFor, type Space, under, type Variables } from '../../sync-server/src/api'
 import { reachedNote } from './notes'
+import { readSpaceFiles } from './spaces/files'
 
 type Who = Variables['who']
 const MOST_TRIED = 10
@@ -60,7 +61,7 @@ async function isAFace(env: Env, hash: string): Promise<boolean> {
 }
 export async function shownInPublic(env: Env, hash: string, type: string): Promise<boolean> {
   const { results } = await env.DB.prepare(
-    `select n.space_id, n.path, sp.user_id from note_pictures p
+    `select n.space_id, n.path, sp.user_id, sp.files from note_pictures p
        join published_notes pn on pn.note_id = p.note_id
        join notes n on n.id = p.note_id and n.space_id = pn.space_id and n.deleted = 0
        join spaces sp on sp.id = n.space_id and sp.deleted = 0
@@ -69,9 +70,23 @@ export async function shownInPublic(env: Env, hash: string, type: string): Promi
       limit ${MOST_TRIED}`,
   )
     .bind(hash)
-    .all<{ space_id: string; path: string; user_id: string }>()
-  for (const one of results) if (!(await shutFor(env, one.user_id))(one.space_id, one.path)) return true
+    .all<{ space_id: string; path: string; user_id: string; files: string }>()
+  for (const one of results) {
+    const shut = await shutFor(env, one.user_id)
+    if (shut(one.space_id, one.path)) continue
+    const at = await placesOf(env, one.space_id, one.files, hash)
+    if (!at.length || at.some((path) => !shut(one.space_id, path))) return true
+  }
   return type === SVG && (await drawnInPublic(env, hash))
+}
+async function placesOf(env: Env, spaceId: string, files: string, hash: string): Promise<string[]> {
+  const { results } = await env.DB.prepare(
+    "select path from notes where space_id = ? and hash = ? and kind = 'file' and deleted = 0 limit ?",
+  )
+    .bind(spaceId, hash, MOST_TRIED)
+    .all<{ path: string }>()
+  const beside = readSpaceFiles(files).filter((file) => file.hash === hash)
+  return [...results.map((row) => row.path), ...beside.map((file) => file.path)]
 }
 async function drawnInPublic(env: Env, hash: string): Promise<boolean> {
   const { results } = await env.DB.prepare(

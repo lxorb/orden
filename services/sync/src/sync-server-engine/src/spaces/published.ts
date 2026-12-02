@@ -10,8 +10,10 @@ import {
   now,
   objectBody,
   objectIn,
+  shutFor,
   siteOrigin,
   type Variables,
+  type Whoever,
 } from '../../../sync-server/src/api'
 import { byOf, keepDone } from '../activity'
 import { NOT_ALONE, sharesAlone } from './share'
@@ -90,6 +92,12 @@ function asked(value: unknown, held: PublishedOptions): PublishedOptions | null 
   if (typeof byline !== 'boolean' || typeof indexed !== 'boolean') return null
   return { byline, indexed }
 }
+const KEPT_UNPUBLISHED = 'Protected notes are not published.'
+async function keptBack(env: Env, spaceId: string, owner: string, who: Whoever, path: string): Promise<boolean> {
+  const users = new Set([owner, ...(who.kind === 'user' ? [who.user.id] : [])])
+  for (const one of users) if ((await shutFor(env, one))(spaceId, path)) return true
+  return false
+}
 const CAMERA = 'camera is x, y and scale, numbers, with width and height if given'
 function viewOf(path: string, sent: unknown, held: Camera | null): Camera | null | undefined {
   if (!isCanvasTarget(path) && !isPagesTarget(path)) return null
@@ -109,6 +117,9 @@ published.get('/:id/publish/:note/preview', manages(), async (context) => {
   const note = await noteIn(context.env, space.id, context.req.param('note'))
   if (!note) return context.json({ error: NO_SUCH_NOTE }, 404)
   if (!sharesAlone(note.path)) return context.json({ error: NOT_ALONE }, 422)
+  if (await keptBack(context.env, space.id, space.user_id, context.get('who'), note.path)) {
+    return context.json({ error: KEPT_UNPUBLISHED }, 422)
+  }
   const held = await publishedRow(context.env, space.id, note.id)
   const options = optionsOf(held?.options)
   const byline = context.req.query('byline')
@@ -125,6 +136,9 @@ published.put('/:id/publish/:note', manages(), async (context) => {
   const note = await noteIn(context.env, space.id, context.req.param('note'))
   if (!note) return context.json({ error: NO_SUCH_NOTE }, 404)
   if (!sharesAlone(note.path)) return context.json({ error: NOT_ALONE }, 422)
+  if (await keptBack(context.env, space.id, space.user_id, context.get('who'), note.path)) {
+    return context.json({ error: KEPT_UNPUBLISHED }, 422)
+  }
   const body = (await objectBody(context)) ?? {}
   const held = await publishedRow(context.env, space.id, note.id)
   const options = asked(body.options, held ? optionsOf(held.options) : optionsOf(null))

@@ -68,7 +68,7 @@ import { updates, ISSUES_URL, SOURCE_URL } from '../../updates/src/api'
 import { choosesFrame, modes } from '../../modes/src/api'
 import { runEntry, shortcuts } from '../../shortcuts/src/api'
 import { internal, invoke, isDesktop, isNative, openExternal, isMarkdownPath, samePath } from '../../platform/src/api'
-import { exportSpace } from '../../web-backend/src/api'
+import { exportUnprotected } from './space-out'
 import { SCHEME_CHOICES, SCHEME_NAMES } from '../../theme-looks/src/api'
 import { theme } from '../../theme/src/api'
 import { isUnsaved } from '../../documents/src/api'
@@ -484,8 +484,7 @@ function spaceCommands(): Command[] {
                 async () => {
                   await workspace.savingSettled()
                   const items = workspace.itemMeta.itemsOf(space.root)
-                  const metaOf = (path: string) => items[path] ?? null
-                  await exportSpace(space.root, space.name, metaOf)
+                  await exportUnprotected(space, (path: string) => items[path] ?? null)
                 },
                 'export-space',
               ),

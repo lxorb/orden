@@ -1,6 +1,7 @@
 import { api, account, type Published, type PublishedView, type PublishOptions } from '../../accounts/src/api'
 import { message } from '../../ui-kit/src/api'
 
+export const NOT_PUBLISHED = 'Protected notes are not published.'
 interface Held {
   published: Published | null
   known: boolean

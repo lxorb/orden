@@ -65,6 +65,7 @@ async function freeFolder(picked: string, name: string): Promise<string> {
   }
 }
 type MetaOf = (path: string) => ItemMeta | null
+export type LeftOut = (path: string) => boolean
 async function bytesOut(file: { path: string; read: () => Promise<Uint8Array> }, metaOf: MetaOf) {
   const bytes = await file.read()
   if (!/\.(md|markdown)$/i.test(file.path)) return bytes
@@ -80,18 +81,24 @@ export async function exportSpaceTo(
   name: string,
   picked: string,
   metaOf: MetaOf = () => null,
+  leftOut: LeftOut = () => false,
 ): Promise<string> {
   const into = await freeFolder(picked, name)
-  const files = await filesOf(root)
+  const files = (await filesOf(root)).filter((file) => !leftOut(file.path))
   for (const file of files) {
     const path = joinPath(into, diskPath(file.path))
     await crate('write_bytes', { path, bytes: await bytesOut(file, metaOf) })
   }
   return into
 }
-export async function exportSpace(root: string, name: string, metaOf: MetaOf = () => null): Promise<string | null> {
+export async function exportSpace(
+  root: string,
+  name: string,
+  metaOf: MetaOf,
+  leftOut: LeftOut,
+): Promise<string | null> {
   const given = await dialogAnswer()
   const picked = given ? await given(true) : await (await import('@tauri-apps/plugin-dialog')).open({ directory: true })
   if (typeof picked !== 'string') return null
-  return exportSpaceTo(root, name, picked, metaOf)
+  return exportSpaceTo(root, name, picked, metaOf, leftOut)
 }

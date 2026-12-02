@@ -3,7 +3,7 @@ import { clockOf, queryBase, readBase } from '@orden/bases/agent'
 import { linkContext } from '@orden/bases/links'
 import { noteRowsOf } from '@orden/scan/rows'
 import { metaFromText } from '@orden/sync-core'
-import { escape, type Note, shutFor } from '../../sync-server/src/api'
+import { escape, type Note } from '../../sync-server/src/api'
 import { noteKey } from '../../sync-server-engine/src/api'
 import { type Around, type Drawn, isMarkdown, linkTo, stemOf } from './around'
 import { titled } from './markdown'
@@ -12,8 +12,7 @@ const MOST_READ = 1000
 const AT_ONCE = 32
 const MOST_SHOWN = 500
 async function rowsOf(around: Around): Promise<Row[]> {
-  const { env, space } = around
-  const shut = await shutFor(env, space.user_id)
+  const { env, space, shut } = around
   const { results } = await env.DB.prepare(
     `select id, path, meta, size, updated_at from notes where space_id = ? and deleted = 0 and kind != 'file'
       order by path limit ?`,

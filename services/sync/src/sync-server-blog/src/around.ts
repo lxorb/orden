@@ -1,6 +1,6 @@
 import type { Wikilink } from '@orden/markdown'
 import { isPdfTarget } from '@orden/markdown/links'
-import { type Env, type Note, type Space, type SpaceFile } from '../../sync-server/src/api'
+import { type Env, type Note, type Shut, type Space, type SpaceFile } from '../../sync-server/src/api'
 
 export interface Listed {
   note: Note
@@ -9,6 +9,7 @@ export interface Listed {
 export interface Around {
   env: Env
   space: Space
+  shut: Shut
   author: string | null
   listed: readonly Listed[]
   pages: ReadonlyMap<string, string>

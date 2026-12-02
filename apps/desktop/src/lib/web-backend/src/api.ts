@@ -72,6 +72,7 @@ export const warmInternal = async (root: string): Promise<Warmth | null> =>
 export const exportSpace = async (
   root: string,
   name: string,
-  metaOf: (path: string) => ItemMeta | null = () => null,
-): Promise<string | null> => (await import('./internal/export')).exportSpace(root, name, metaOf)
+  metaOf: (path: string) => ItemMeta | null,
+  leftOut: (path: string) => boolean,
+): Promise<string | null> => (await import('./internal/export')).exportSpace(root, name, metaOf, leftOut)
 export const ownKeys = () => import('./own-keys')

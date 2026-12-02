@@ -7,8 +7,9 @@
   import { workspace } from '../../workspace/src/api'
   import { agoShort, copyText } from '../../ui-controls/src/api'
   import { canShareItem, syncedIds } from '../../sharing/src/api'
+  import { protection } from '../../protect/src/api'
   import Icon from './Icon.svelte'
-  import { publishing } from './published.svelte'
+  import { NOT_PUBLISHED, publishing } from './published.svelte'
 
   const { path, kind }: { path: string; kind: string } = $props()
   const drawn = $derived(kind === 'canvas' || kind === 'pages')
@@ -28,6 +29,7 @@
   }
   const ids = $derived(syncedIds(path))
   const may = $derived(canShareItem(path))
+  const kept = $derived(protection.covering(path).length > 0)
   const published = $derived(ids ? publishing.of(ids.note) : null)
   const busy = $derived(publishing.working !== null)
   let page = $state<string | null>(null)
@@ -39,7 +41,7 @@
     const stamp = published?.updatedAt ?? 0
     page = null
     missing = false
-    if (!here || !token || stamp < 0) return
+    if (!here || !token || stamp < 0 || kept) return
     let gone = false
     api
       .publishPreview(token, here.space, here.note, dark() ? 'dark' : 'light', published ? undefined : view())
@@ -60,7 +62,9 @@
 </script>
 
 <span class="anchor" bind:this={root} hidden></span>
-{#if publishing.error}
+{#if kept}
+  <p class="kept">{NOT_PUBLISHED}</p>
+{:else if publishing.error}
   <p class="wrong">{publishing.error}</p>
 {/if}
 {#if published}
@@ -81,13 +85,15 @@
     </a>
   </div>
 {/if}
-<div class="preview" class:small={!!published}>
-  {#if page}
-    <iframe title="Preview" srcdoc={page} sandbox="" tabindex="-1"></iframe>
-  {:else}
-    <span class="quiet">{missing ? 'No preview' : ''}</span>
-  {/if}
-</div>
+{#if !kept}
+  <div class="preview" class:small={!!published}>
+    {#if page}
+      <iframe title="Preview" srcdoc={page} sandbox="" tabindex="-1"></iframe>
+    {:else}
+      <span class="quiet">{missing ? 'No preview' : ''}</span>
+    {/if}
+  </div>
+{/if}
 {#if published}
   <div class="option">
     <span class="name">Show my name</span>
@@ -135,7 +141,7 @@
       Unpublish
     </button>
   </div>
-{:else}
+{:else if !kept}
   <button
     class="orden-button publish"
     type="button"
@@ -150,6 +156,11 @@
   .wrong {
     margin: 0 0 var(--space-2);
     color: var(--danger);
+    font-size: var(--text-sm);
+  }
+  .kept {
+    margin: 0;
+    color: var(--muted);
     font-size: var(--text-sm);
   }
   .live {
