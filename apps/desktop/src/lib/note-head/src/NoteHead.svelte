@@ -8,6 +8,7 @@
   import { log, spaceHolding } from '../../platform/src/api'
   import { isShared, isSharedItem, LOCK_MARK, shareAsk, syncedIds } from '../../sharing/src/api'
   import Icon from './Icon.svelte'
+  import { menuLeft, typedIn, unlockKeeping } from './focus-back'
   import NoteMenu from './NoteMenu.svelte'
   import SharePopover from './SharePopover.svelte'
   import { publishing } from './published.svelte'
@@ -15,6 +16,7 @@
   const { paneId, path, kind }: { paneId: string; path: string; kind: string } = $props()
   type Open = 'share' | 'publish' | 'export' | 'menu' | null
   let open = $state<Open>(null)
+  let typed = $state(false)
   let box = $state<HTMLElement | null>(null)
   const root = $derived(spaceHolding(workspaceView().spaces, path)?.root ?? null)
   const ids = $derived(syncedIds(path))
@@ -53,6 +55,7 @@
   function keyed(event: KeyboardEvent) {
     if (event.key === 'Escape' && open !== null) {
       event.stopPropagation()
+      if (open === 'menu') menuLeft(path, paneId, typed)
       open = null
     }
   }
@@ -67,7 +70,7 @@
         class="chip"
         type="button"
         title={held === 'locked' ? 'Unlock' : 'Unarchive'}
-        onclick={() => void pageLock.unlock(path, { ask: true })}
+        onclick={() => void unlockKeeping(path, paneId, { ask: true })}
       >
         <Icon icon={held === 'locked' ? LOCK_MARK : Archive} />{held === 'locked' ? 'Locked' : 'Archived'}
       </button>
@@ -95,6 +98,7 @@
       aria-label="More"
       aria-haspopup="menu"
       aria-expanded={open === 'menu'}
+      onpointerdown={() => (typed = typedIn(paneId))}
       onclick={toggleMenu}
     >
       <Icon icon={Ellipsis} />
@@ -102,7 +106,7 @@
   </div>
   {#if open === 'menu'}
     <svelte:boundary onerror={logged} {failed}>
-      <NoteMenu {paneId} {path} {kind} onclose={() => (open = null)} />
+      <NoteMenu {paneId} {path} {kind} {typed} onclose={() => (open = null)} />
     </svelte:boundary>
   {:else if open !== null}
     <svelte:boundary onerror={logged} {failed}>

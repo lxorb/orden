@@ -18,6 +18,7 @@
   import ListChevronsDownUp from 'lucide/dist/esm/icons/list-chevrons-down-up.mjs'
   import ListChevronsUpDown from 'lucide/dist/esm/icons/list-chevrons-up-down.mjs'
   import { tick } from 'svelte'
+  import { backOut } from 'svelte/easing'
   import { stepped, Submenu } from '../../ui-kit/src/api'
   import { Avatar } from '../../accounts-ui/src/api'
   import { type Update, updatesOf, importantOf, showUpdates } from '../../history/src/api'
@@ -28,12 +29,19 @@
   import { links } from '../../link-index/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { views } from '../../panes/src/api'
-  import { isMarkdownPath } from '../../platform/src/api'
+  import { isMarkdownPath, LAYER, scale } from '../../platform/src/api'
   import { canWriteAt, LOCK_MARK, protectEntries } from '../../sharing/src/api'
   import { noteCovers, workspace } from '../../workspace/src/api'
   import Icon from './Icon.svelte'
+  import { lockKeeping, unlockKeeping } from './focus-back'
 
-  const { paneId, path, kind, onclose }: { paneId: string; path: string; kind: string; onclose: () => void } = $props()
+  const {
+    paneId,
+    path,
+    kind,
+    typed,
+    onclose,
+  }: { paneId: string; path: string; kind: string; typed: boolean; onclose: () => void } = $props()
   const VIEW_ICONS: Record<string, IconNode> = {
     reading: BookOpen,
     source: Code,
@@ -127,13 +135,13 @@
     }
     if (held === 'locked') {
       out.push({
-        id: 'page-unlock',
+        id: 'page-lock',
         icon: LOCK_MARK,
         label: 'Unlock page',
-        run: done(() => void pageLock.unlock(path)),
+        run: () => void unlockKeeping(path, paneId, { now: false }),
       })
     } else if (pageLock.lockable(path)) {
-      out.push({ id: 'page-lock', icon: LockOpen, label: 'Lock page', run: done(() => pageLock.lock(path)) })
+      out.push({ id: 'page-lock', icon: LockOpen, label: 'Lock page', run: () => lockKeeping(path, typed) })
     }
     const archiving = portOf('archive')
     if (writes && archiving.ok) {
@@ -291,7 +299,9 @@
     onclick={row.run}
     onpointermove={pointed(null)}
   >
-    <Icon icon={row.icon} size="md" /><span class="orden-row-label">{row.label}</span>
+    {#key row.icon}<span class="mark" in:scale={{ duration: LAYER.rise, start: 0.5, easing: backOut }}
+        ><Icon icon={row.icon} size="md" /></span
+      >{/key}<span class="orden-row-label">{row.label}</span>
     {#if row.toggles}<span class="orden-switch small" class:on={row.checked} aria-hidden="true"></span>{/if}
   </button>
 {/snippet}
@@ -307,6 +317,10 @@
   }
   .item {
     color: var(--text);
+  }
+  .mark {
+    display: inline-flex;
+    flex: none;
   }
   .item :global(svg:first-child) {
     margin-inline-end: var(--space-1);

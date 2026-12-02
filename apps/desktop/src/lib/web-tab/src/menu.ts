@@ -113,8 +113,8 @@ export function webRows(page: Page, zoom: number, actions: WebActions): MenuEntr
     ...(actions.lock
       ? [
           actions.lock.locked
-            ? { label: 'Unlock page', icon: LOCK_MARK, run: actions.lock.run }
-            : { label: 'Lock page', icon: LockOpen, run: actions.lock.run },
+            ? { label: 'Unlock page', icon: LOCK_MARK, keep: true, run: actions.lock.run }
+            : { label: 'Lock page', icon: LockOpen, keep: true, run: actions.lock.run },
         ]
       : []),
     DIVIDER,

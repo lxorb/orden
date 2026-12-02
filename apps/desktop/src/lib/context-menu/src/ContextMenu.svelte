@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { cubicOut } from 'svelte/easing'
+  import { backOut, cubicOut } from 'svelte/easing'
   import { Caps } from '../../keytip/src/api'
   import {
     stepped,
@@ -20,7 +20,7 @@
   import { pullsAway } from '../../ui-controls/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { ran } from '../../usage/src/api'
-  import { dur, fade, fly, scale } from '../../platform/src/api'
+  import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
 
   let element = $state<HTMLDivElement>()
   let position = $state({ x: 0, y: 0 })
@@ -374,11 +374,19 @@
         onpointermove={(event) => hovered(level, index, item, event)}
       >
         {#if item.icon}
-          <svg class="mark" viewBox="0 0 24 24" aria-hidden="true" style:color={item.tint}>
-            {#each item.icon as [tag, attrs], at (at)}
-              <svelte:element this={tag} {...attrs} />
-            {/each}
-          </svg>
+          {#key item.keep ? item.icon : null}
+            <svg
+              class="mark"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              style:color={item.tint}
+              in:scale={{ duration: LAYER.rise, start: 0.5, easing: backOut }}
+            >
+              {#each item.icon as [tag, attrs], at (at)}
+                <svelte:element this={tag} {...attrs} />
+              {/each}
+            </svg>
+          {/key}
         {:else if item.dot}
           <span class="mark spot" aria-hidden="true"><span class="dot" style:background={item.dot}></span></span>
         {:else if marked}

@@ -37,6 +37,21 @@ def rows(page: Page) -> list[str]:
     )
 def pick(page: Page, label: str) -> None:
     page.get_by_role("menuitem", name=label, exact=True).click()
+def flip(page: Page, label: str, other: str, scheme: str) -> None:
+    listed = page.evaluate(
+        "() => [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((one) => one.textContent.trim())"
+    )
+    pick(page, label)
+    page.wait_for_timeout(500)
+    now = page.evaluate(
+        "() => [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((one) => one.textContent.trim())"
+    )
+    check(f"[{scheme}] {label} keeps the menu open", bool(now))
+    at = next((n for n, one in enumerate(listed) if one.startswith(label)), -1)
+    there = next((n for n, one in enumerate(now) if one.startswith(other)), -2)
+    check(f"[{scheme}] and its row turns into {other} in place", at == there and len(now) == len(listed))
+    page.keyboard.press("Escape")
+    wait_for(page, "!document.querySelector('[role=menu]')", "the dots' menu to close")
 def go(page: Page, url: str) -> None:
     field = page.locator(".webbar input.orden-field").first
     field.click()
@@ -69,7 +84,7 @@ def drive(browser: Browser, scheme: str) -> None:
     check(f"[{scheme}] no Open in the browser", not any("Open in the browser" in one for one in listed))
     check(f"[{scheme}] a Lock page row", any(one.startswith("Lock page") for one in listed))
     shot(page, f"{scheme}-01-menu")
-    pick(page, "Lock page")
+    flip(page, "Lock page", "Unlock page", scheme)
     settles(page, path, lambda one: one["locked"] == "true", f"[{scheme}] locked from the dots")
     go(page, AWAY)
     page.wait_for_timeout(2500)
@@ -83,12 +98,12 @@ def drive(browser: Browser, scheme: str) -> None:
     listed = rows(page)
     check(f"[{scheme}] an Unlock page row", any(one.startswith("Unlock page") for one in listed))
     shot(page, f"{scheme}-03-menu-locked")
-    pick(page, "Unlock page")
+    flip(page, "Unlock page", "Lock page", scheme)
     settles(page, path, lambda one: one["locked"] is None and one["saved"] == AWAY and not one["dot"], f"[{scheme}] unlocked, the saved page catches up and the dot goes")
     go(page, LATER)
     settles(page, path, lambda one: one["saved"] == LATER and not one["dot"], f"[{scheme}] unlocked, the saved page follows")
     rows(page)
-    pick(page, "Lock page")
+    flip(page, "Lock page", "Unlock page", scheme)
     settles(page, path, lambda one: one["locked"] == "true", f"[{scheme}] locked again")
     go(page, AWAY)
     page.wait_for_timeout(2500)

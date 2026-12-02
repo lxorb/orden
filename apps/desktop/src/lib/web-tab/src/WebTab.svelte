@@ -525,7 +525,17 @@
       const path = tab.path
       if (path === null || locked === 'archived' || (locked === null && !pageLock.lockable(path))) return undefined
       const on = locked === 'locked'
-      return { locked: on, run: () => (on ? void pageLock.unlock(path) : pageLock.lock(path)) }
+      const turned = () => menu.replace(webRows(page, page.zoom, actions))
+      return {
+        locked: on,
+        run: () => {
+          if (on) void pageLock.unlock(path).then(turned)
+          else {
+            pageLock.lock(path)
+            turned()
+          }
+        },
+      }
     },
     settings: () => settingsWindow().show(),
   }
