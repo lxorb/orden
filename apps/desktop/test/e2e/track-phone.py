@@ -348,7 +348,7 @@ def screens() -> None:
     time.sleep(1)
     PHONE.shot("7-stats")
     PHONE.look("stats")
-    page.press("[data-tab=settings]")
+    page.press("[data-phone-you]")
     page.wait_for("!!document.querySelector('[data-track-settings]')", "Settings")
     time.sleep(1)
     PHONE.shot("8-settings")
