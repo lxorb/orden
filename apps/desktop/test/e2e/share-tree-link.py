@@ -40,6 +40,13 @@ LOOKS = """(rows) => rows.map((row) => {
   }
 })"""
 BACK = "Back to my space"
+FIRST_LOOK = """(() => {
+  window.sideSeen = []
+  new MutationObserver(() => {
+    const side = document.querySelector('[data-shared-sidebar]')
+    if (side) window.sideSeen.push(side.classList.contains('open'))
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] })
+})()"""
 PHONE = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 wrong: list[str] = []
 def failed(words: str) -> None:
@@ -58,6 +65,7 @@ def device(browser: Browser, label: str, at: str, token: str | None = None, wide
     phone = {} if wide else {"has_touch": True, "is_mobile": True, "user_agent": PHONE}
     context = browser.new_context(viewport=size, **phone)
     context.add_init_script(CHATS_ON)
+    context.add_init_script(FIRST_LOOK)
     if token:
         context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
     page = context.new_page()
@@ -115,6 +123,16 @@ def sidebar(page: Page, label: str, names: list[str], buttons: tuple[str, ...] =
     if others != list(buttons):
         failed(f"[{label}] the sidebar has buttons beside its notes: {others}")
     say(f"[{label}] the sidebar lists {listed} and nothing else")
+def first_look(page: Page, label: str, wide: bool) -> None:
+    seen = page.evaluate("() => window.sideSeen")
+    if not seen:
+        failed(f"[{label}] no sidebar was ever drawn")
+    elif wide and not all(seen):
+        failed(f"[{label}] the sidebar was drawn folded before it opened: {seen}")
+    elif not wide and any(seen):
+        failed(f"[{label}] the sidebar was drawn open over the note: {seen}")
+    else:
+        say(f"[{label}] the sidebar was drawn {'open' if wide else 'shut'} from the first frame")
 def same_rows(owner: Page, root: str, other: Page, label: str) -> None:
     trip = f"{root.rstrip('/')}/Trip"
     owner.evaluate("(path) => { if (!window.ordenApp.workspace.isExpanded(path)) window.ordenApp.workspace.toggleFolder(path) }", trip)
@@ -183,6 +201,7 @@ def main() -> int:
         showing(guest, "guest", trip)
         address(guest, "guest", link)
         sidebar(guest, "guest", names)
+        first_look(guest, "guest", True)
         same_rows(owner, root, guest, "guest")
         DRIVE.shot(guest, "guest-folder")
         choose(guest, "Day two")
@@ -203,6 +222,14 @@ def main() -> int:
             wait_for(guest, "() => document.querySelector('[data-shared-sidebar] aside')?.inert === true", "[guest] the folded sidebar")
             guest.wait_for_timeout(600)
             DRIVE.shot(guest, "guest-folded")
+            guest.reload(wait_until="domcontentloaded")
+            showing(guest, "guest", trip)
+            wait_for(guest, "() => !!document.querySelector('[data-shared-sidebar]')", "[guest] the sidebar after a reload")
+            guest.wait_for_timeout(600)
+            if guest.evaluate("() => window.sideSeen.some(Boolean)"):
+                failed("[guest] the folded sidebar came back open after a reload")
+            else:
+                say("[guest] the sidebar folded for this link stays folded over a reload")
             guest.locator("[data-shared-sidebar] [data-side-toggle]").click()
             wait_for(guest, "() => document.querySelector('[data-shared-sidebar] aside')?.inert === false", "[guest] the sidebar back")
         except SystemExit as gave_up:
@@ -214,6 +241,7 @@ def main() -> int:
         DRIVE.shot(phone, "phone-subnote")
         if not phone.evaluate("() => document.querySelector('[data-shared-sidebar] aside')?.inert === true"):
             failed("[phone] the sidebar is open over the note it was asked to show")
+        first_look(phone, "phone", False)
         phone.locator("[data-shared-sidebar] [data-side-toggle]").click()
         try:
             wait_for(phone, "() => document.querySelector('[data-shared-sidebar] aside')?.inert === false", "[phone] the sidebar")
@@ -231,6 +259,7 @@ def main() -> int:
         showing(reader, "reader", trip)
         address(reader, "reader", link)
         sidebar(reader, "reader", names, ("Hide left sidebar", BACK))
+        first_look(reader, "reader", True)
         DRIVE.shot(reader, "reader-folder")
         choose(reader, "Day one")
         showing(reader, "reader", ids["Trip/Day one.md"])
