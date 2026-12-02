@@ -1,0 +1,79 @@
+import { portProvided } from '@orden/contracts'
+import { expect, test, vi } from 'vitest'
+import { account } from '../../src/lib/accounts/src/account.svelte'
+import { warmCalls } from '../../src/lib/accounts/src/client'
+import { followAccountLook } from '../../src/lib/look-sync/src/api'
+import { theme } from '../../src/lib/theme/src/api'
+import { settle } from './settle'
+
+vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+  isDesktop: false,
+  isNative: false,
+  invoke: (command: string) =>
+    Promise.resolve(command === 'list_themes' ? [] : command === 'read_custom_css' ? '' : undefined),
+}))
+window.matchMedia = (query: string) =>
+  ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }) as unknown as MediaQueryList
+await warmCalls()
+let held: Record<string, unknown> = {
+  look: { theme: 'file:rose', scheme: 'dark', values: { '*': { accent: 'red' } }, css: ':root { --bg: #200 }' },
+}
+const sent: Record<string, unknown>[] = []
+vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+  if (new URL(url).pathname !== '/v1/settings') return Promise.resolve(new Response('{}', { status: 404 }))
+  if (init.method === 'PATCH' && typeof init.body === 'string') {
+    const body = JSON.parse(init.body) as Record<string, unknown>
+    sent.push(body)
+    held = { ...held, ...body }
+  }
+  return Promise.resolve(new Response(JSON.stringify({ settings: held }), { status: 200 }))
+})
+async function until(done: () => boolean) {
+  for (let turn = 0; turn < 100 && !done(); turn++) await settle()
+}
+const accent = () => document.documentElement.style.getPropertyValue('--accent')
+const look = () => held.look as { theme: string; scheme: string; values: Record<string, Record<string, unknown>> }
+test('Todo, Chat and Track wear the account’s look, send what they pick and carry its theme back untouched (lxorb/orden-issues#1886)', async () => {
+  localStorage.clear()
+  theme.init()
+  expect(theme.kept.accent).toBe('green')
+  account.token = 'session'
+  account.user = { id: 'me', email: 'me@example.com', name: null }
+  void followAccountLook()
+  await until(() => theme.kept.accent === 'red')
+  expect(theme.kept.accent).toBe('red')
+  expect(theme.scheme).toBe('dark')
+  expect(accent()).toBe('#f2555a')
+  theme.setScheme('light')
+  await until(() => sent.length > 0)
+  expect(look().scheme).toBe('light')
+  expect(look().theme).toBe('file:rose')
+  expect(look().values['*']?.accent).toBe('red')
+  held = { look: { ...look(), values: { '*': { accent: 'blue' } } } }
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+  document.dispatchEvent(new Event('visibilitychange'))
+  await until(() => theme.kept.accent === 'blue')
+  expect(theme.kept.accent).toBe('blue')
+  expect(accent()).toBe('#1b6ed3')
+  expect(portProvided('theme.looks')).toBe(false)
+  for (const id of ['glass', 'wallpaper']) {
+    held = { look: { theme: id, scheme: 'dark', values: { '*': { accent: 'pink' }, glass: { tint: 40 } }, css: '' } }
+    document.dispatchEvent(new Event('visibilitychange'))
+    await until(() => theme.kept.id === id && theme.kept.accent === 'pink')
+    expect(theme.kept).toEqual({ id, scheme: 'dark', accent: 'pink' })
+    expect(accent()).toBe('#e56ba8')
+    theme.setAccent('teal')
+    await until(() => look().values['*']?.accent === 'teal')
+    expect(look()).toMatchObject({
+      theme: id,
+      scheme: 'dark',
+      values: { '*': { accent: 'teal' }, glass: { tint: 40 } },
+    })
+  }
+})

@@ -2,6 +2,7 @@ import json
 import re
 import sys
 import time
+from typing import Any
 from xml.etree import ElementTree
 import harness
 import phone_kit
@@ -37,6 +38,10 @@ LONG = f"""(() => {{
   {TIME}.addSpan({{ start: half, end: now - 60000, activity: walk, source: 'manual' }})
   return {TIME}.spans.length
 }})()"""
+LOOK = {"theme": "default", "scheme": "system", "values": {"*": {"accent": "red"}}, "css": ""}
+RED = ("#c01c28", "#f2555a")
+PINK = ("#c4287f", "#e56ba8")
+ACCENT = "getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()"
 TILE = "so.orden.Orden.TrackTile"
 WIDGET = "so.orden.Orden.TrackWidget"
 KNOWN: dict[str, str] = {}
@@ -401,8 +406,56 @@ def now() -> None:
     time.sleep(1)
 def seed(worker: harness.Worker) -> None:
     SEEDED["token"] = worker.account(EMAIL)
+    harness.request("/v1/settings", SEEDED["token"], {"look": LOOK}, "PATCH")
+def held_look(field: str, want: str, what: str) -> None:
+    until = time.monotonic() + 60
+    look: dict[str, Any] = {}
+    while time.monotonic() < until:
+        look = harness.request("/v1/settings", SEEDED["token"]).get("settings", {}).get("look") or {}
+        said = look.get("values", {}).get("*", {}).get("accent") if field == "accent" else look.get(field)
+        if said == want:
+            say(f"the account holds {field} {want} {what}")
+            return
+        time.sleep(2)
+    wrong(f"{what}, the account still holds {look}")
+def worn_again(look: dict[str, Any], worn: str, what: str) -> None:
+    adb("shell", "input", "keyevent", "3")
+    time.sleep(2)
+    harness.request("/v1/settings", SEEDED["token"], {"look": look}, "PATCH")
+    front()
+    try:
+        PHONE.page.wait_for(worn, what, 30)
+    except SystemExit as gave:
+        wrong(f"Track came back to the front without the account's new look: {gave}")
+def follows_the_account() -> None:
+    page = PHONE.page
+    try:
+        page.wait_for(f"{json.dumps(RED)}.includes({ACCENT})", "the account's red accent after signing in", 60)
+    except SystemExit as gave:
+        wrong(f"Track does not wear the account's accent: {gave}")
+    PHONE.shot("3-account-look")
+    page.press("[data-phone-you]")
+    page.wait_for("!!document.querySelector('[data-phone-scheme=dark]')", "the appearance choices in Settings")
+    time.sleep(1)
+    page.press('[data-phone-you-page] [aria-label="Blue"]')
+    held_look("accent", "blue", "once Blue was pressed in Track's Settings")
+    page.press("[data-phone-scheme=dark]")
+    held_look("scheme", "dark", "once Dark was pressed in Track's Settings")
+    page.press("[data-phone-scheme=system]")
+    held_look("scheme", "system", "once System was pressed again")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-track-settings]')", "Back closing Settings")
+    tinted = "document.documentElement.hasAttribute('data-tinted')"
+    glass = {"theme": "glass", "scheme": "system", "values": {"*": {"accent": "pink"}, "glass": {"tint": 40}}, "css": ""}
+    worn_again(glass, f"{tinted} && {json.dumps(PINK)}.includes({ACCENT})", "Glass with pink, picked elsewhere")
+    time.sleep(1)
+    PHONE.shot("3-account-glass")
+    PHONE.look("now in Glass")
+    worn_again(LOOK, f"!{tinted} && {json.dumps(RED)}.includes({ACCENT})", "Classic with red, picked elsewhere")
+    page.press("[data-tab=now]")
 def steps(worker: harness.Worker) -> None:
     signs_in(worker)
+    follows_the_account()
     times()
     reaches(worker)
     tile()

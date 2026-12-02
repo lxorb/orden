@@ -4,7 +4,6 @@
   "dependsOn": [
     "contracts",
     "theme",
-    "sync-client",
     "sync-core",
     "themes",
     "accounts",
@@ -13,6 +12,7 @@
     "ui-controls",
     "scan",
     "workspace",
-    "held-database"
+    "held-database",
+    "look-sync"
   ]
 }

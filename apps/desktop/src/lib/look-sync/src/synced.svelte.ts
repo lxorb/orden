@@ -1,19 +1,23 @@
+import { lookIn, type Look } from '@orden/sync-core'
 import { untrack } from 'svelte'
-import { FIRST_LOOK, SHARED, theme } from '../../../theme/src/api'
+import { FIRST_LOOK, SHARED, theme } from '../../theme/src/api'
+import { carried } from './carried'
 import { LookSync } from './look-sync'
 import { OwedMark } from './owed-mark'
-import { unretired } from './store.svelte'
 
 const HOLDER = 'orden:look-holder'
+export interface Following {
+  wearable?: (look: Look) => Look
+  picksNoTheme?: boolean
+  resumes?: boolean
+}
 let started = false
-export async function syncLook(): Promise<void> {
+export async function syncLook(following: Following = {}): Promise<void> {
   if (started) return
   started = true
-  const [{ account, api, turnedDown }, { hub }, { forget, keep, keepJson, stored, storedText }] = await Promise.all([
-    import('../../../accounts/src/api'),
-    import('../../../sync-client/src/api'),
-    import('../../../platform/src/api'),
-  ])
+  const [{ account, api, heardSettings, turnedDown }, { hub }, { forget, keep, keepJson, stored, storedText }] =
+    await Promise.all([import('../../accounts/src/api'), import('../../hub/src/api'), import('../../platform/src/api')])
+  const wearable = following.wearable ?? ((look: Look) => look)
   const looks = new LookSync({
     owing: new OwedMark('orden:look-owed', account, {
       read: stored,
@@ -32,8 +36,8 @@ export async function syncLook(): Promise<void> {
       values: { [SHARED]: { accent: FIRST_LOOK.accent } },
       css: '',
     }),
-    look: () => theme.look(),
-    wear: (look) => theme.wearLook(unretired(look)),
+    look: () => (following.picksNoTheme ? carried(theme.look(), lookIn(heardSettings()?.look)) : theme.look()),
+    wear: (look) => theme.wearLook(wearable(look)),
     read: async (token) => (await api.settings(token)).settings,
     save: (token, look) =>
       api.saveSettings(token, { look }).catch((error: unknown) => {
@@ -48,6 +52,10 @@ export async function syncLook(): Promise<void> {
   account.forgetWithSession(() => looks.forget())
   hub.on('settings', adopt)
   hub.opened(adopt)
+  if (following.resumes)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') adopt()
+    })
   $effect.root(() => {
     $effect(() => {
       const token = account.accountToken
@@ -56,4 +64,7 @@ export async function syncLook(): Promise<void> {
       })
     })
   })
+}
+export function followAccountLook(): Promise<void> {
+  return syncLook({ picksNoTheme: true, resumes: true })
 }
