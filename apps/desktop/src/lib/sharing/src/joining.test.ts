@@ -26,6 +26,7 @@ interface World {
   holding: () => boolean
   withdrawn: { key: string; token: string | undefined }[]
   gate: Promise<void> | null
+  treeGate: Promise<void> | null
   withdrawFails: 'network' | number | null
 }
 const world = vi.hoisted((): World => ({
@@ -46,6 +47,7 @@ const world = vi.hoisted((): World => ({
   holding: () => false,
   withdrawn: [],
   gate: null,
+  treeGate: null,
   withdrawFails: null,
 }))
 vi.mock('../../accounts/src/client', async (importOriginal) => {
@@ -95,8 +97,10 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       me: () => Promise.resolve({ guest: { id: 'g1', name: 'Windows wren' } }),
       listSpaces: () => Promise.resolve({ spaces: [], deleted: [] }),
       shared: () => Promise.resolve({ shared: world.shared }),
-      sharedTree: (_token: string, id: string) =>
-        world.trees[id] ? Promise.resolve(world.trees[id]) : Promise.reject(new Error('no tree')),
+      sharedTree: async (_token: string, id: string) => {
+        if (world.treeGate) await world.treeGate
+        return world.trees[id] ?? Promise.reject(new Error('no tree'))
+      },
       readNote: () => Promise.resolve({ content: '{}' }),
     },
   }
@@ -164,6 +168,7 @@ beforeEach(async () => {
   world.opened = []
   world.withdrawn = []
   world.gate = null
+  world.treeGate = null
   world.withdrawFails = null
   vi.resetModules()
   const contracts = await import('@orden/contracts')
@@ -734,6 +739,42 @@ describe('a link to a folder note, in the address bar (lxorb/orden-issues#1892)'
     await joining.start()
     expect(joining.step).toBe('gone')
     expect(world.opened).toEqual([])
+  })
+  test('holds the cover until the tree beside the note is here, so its sidebar is drawn open at once (lxorb/orden-issues#1966)', async () => {
+    let free: () => void = () => undefined
+    world.treeGate = new Promise<void>((go) => (free = go))
+    joining.arriving = true
+    const started = joining.start()
+    await vi.waitFor(() => expect(world.opened.map((one) => one.id)).toEqual(['trip']))
+    const { sharedWithYou } = await import('./sharing.svelte')
+    expect(joining.covering).toBe(true)
+    expect(joining.link).toBeNull()
+    expect(sharedWithYou.trees.trip).toBeUndefined()
+    free()
+    await started
+    expect(sharedWithYou.trees.trip).toEqual(tree)
+    expect(joining.link).toEqual({ token: TOKEN, root: 'trip' })
+    expect(joining.covering).toBe(false)
+  })
+  test('does not hold the note back for a tree that never comes (lxorb/orden-issues#1966)', async () => {
+    world.treeGate = new Promise<void>(() => undefined)
+    joining.arriving = true
+    await joining.start()
+    expect(world.opened.map((one) => one.id)).toEqual(['trip'])
+    expect(joining.step).toBeNull()
+    expect(joining.covering).toBe(false)
+    expect(joining.link).toEqual({ token: TOKEN, root: 'trip' })
+  })
+  test('puts away a tree still on its way when the session goes (lxorb/orden-issues#1966)', async () => {
+    let free: () => void = () => undefined
+    world.treeGate = new Promise<void>((go) => (free = go))
+    const started = joining.start()
+    await vi.waitFor(() => expect(world.opened.map((one) => one.id)).toEqual(['trip']))
+    const { sharedWithYou } = await import('./sharing.svelte')
+    sharedWithYou.forget()
+    free()
+    await started
+    expect(sharedWithYou.trees).toEqual({})
   })
   test('gives the address bar back once the session is gone', async () => {
     await joining.start()

@@ -18,6 +18,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
 const { account } = await import('../../accounts/src/api')
 const { joining, sharedWithYou } = await import('../../sharing/src/api')
 const { workspace } = await import('../../workspace/src/api')
+const { viewport } = await import('../../ui-kit/src/api')
 const { default: SharedSidebar } = await import('./SharedSidebar.svelte')
 const { default: SidebarToggle } = await import('../../titlebar/src/SidebarToggle.svelte')
 const { default: Tree } = await import('../../sidebar/src/Tree.svelte')
@@ -48,6 +49,7 @@ let target: HTMLElement
 let close: (() => void) | undefined
 beforeEach(() => {
   world.read = []
+  localStorage.clear()
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   account.token = 'guest-session'
   account.user = null
@@ -62,6 +64,8 @@ beforeEach(() => {
 afterEach(() => {
   close?.()
   close = undefined
+  viewport.device = 'desktop'
+  viewport.narrow = false
   target.remove()
   account.guest = null
   account.user = null
@@ -155,6 +159,85 @@ describe('the sidebar beside a shared folder note (lxorb/orden-issues#1892)', ()
     await settle()
     expect(location.pathname).toBe(`/join/${token}`)
     history.replaceState(null, '', '/')
+  })
+})
+describe('the sidebar of a shared link with notes inside, at first (lxorb/orden-issues#1966)', () => {
+  const again = async () => {
+    close?.()
+    await draw()
+  }
+  test('is open beside the note on a wide window', async () => {
+    await draw()
+    expect(opened()).toBe(true)
+    expect(target.querySelector('aside')?.inert).toBe(false)
+  })
+  test('keeps the reader folding it away for that link, and opening it again', async () => {
+    await draw()
+    toggle()?.click()
+    await settle()
+    await again()
+    expect(opened()).toBe(false)
+    toggle()?.click()
+    await settle()
+    await again()
+    expect(opened()).toBe(true)
+  })
+  test('is open for another link, whatever was chosen for this one', async () => {
+    await draw()
+    toggle()?.click()
+    await settle()
+    const other = { ...folder, id: 'other', path: 'Other/Other.md', name: 'Other' }
+    sharedWithYou.items = [{ ...folder }, other]
+    sharedWithYou.trees = {
+      ...sharedWithYou.trees,
+      other: {
+        root: { id: 'other', path: 'Other/Other.md' },
+        notes: [
+          { id: 'other', path: 'Other/Other.md', title: 'Other', kind: 'note', updatedAt: 1 },
+          { id: 'inner', path: 'Other/Inner.md', title: 'Inner', kind: 'note', updatedAt: 1 },
+        ],
+      },
+    }
+    workspace.openShared(other, '# Other\n')
+    await settle()
+    expect(labels()).toEqual(['Other', 'Inner'])
+    expect(opened()).toBe(true)
+  })
+  test('opens at once when the tree comes after the note, never shown folded first', async () => {
+    const trees = sharedWithYou.trees
+    sharedWithYou.trees = {}
+    const seen: boolean[] = []
+    const watch = new MutationObserver(() => {
+      const side = target.querySelector('.shared-sidebar')
+      if (side) seen.push(side.classList.contains('open'))
+    })
+    watch.observe(target, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] })
+    await draw()
+    expect(target.querySelector('[data-shared-sidebar]')).toBeNull()
+    sharedWithYou.trees = trees
+    await settle()
+    watch.disconnect()
+    expect(opened()).toBe(true)
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every(Boolean)).toBe(true)
+  })
+  test('stays shut on a phone, where it would cover the note, and its opening there is not kept', async () => {
+    viewport.device = 'phone'
+    await draw()
+    expect(opened()).toBe(false)
+    toggle()?.click()
+    await settle()
+    expect(opened()).toBe(true)
+    await again()
+    expect(opened()).toBe(false)
+    viewport.device = 'desktop'
+    await settle()
+    expect(opened()).toBe(true)
+  })
+  test('stays shut in a window as narrow as a phone', async () => {
+    viewport.narrow = true
+    await draw()
+    expect(opened()).toBe(false)
   })
 })
 describe('a shared note with nothing inside (lxorb/orden-issues#1892)', () => {

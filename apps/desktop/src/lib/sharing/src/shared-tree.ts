@@ -41,12 +41,8 @@ export async function follow(shared: SharedWithYou, fromId: string, target: stri
   else await shared.openBelow(item, note, keep)
 }
 export async function openWithin(shared: SharedWithYou, item: SharedItem, id: string): Promise<boolean> {
-  const token = account.token
-  if (!token) return false
-  const tree = shared.trees[item.id] ?? (await api.sharedTree(token, item.id).catch(() => null))
-  const note = tree?.notes.find((one) => one.id === id && one.kind !== 'file')
-  if (!tree || !note) return false
-  if (!shared.trees[item.id]) shared.trees = { ...shared.trees, [item.id]: tree }
+  const note = (await shared.treeOf(item))?.notes.find((one) => one.id === id && one.kind !== 'file')
+  if (!note) return false
   await shared.openBelow(item, note)
   return workspaceView().showingShared(id)
 }

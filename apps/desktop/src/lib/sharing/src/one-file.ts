@@ -8,6 +8,7 @@ import { joining } from './joining.svelte'
 
 const LOOK = 150
 const PATIENCE = 20_000
+const TREE_AT_MOST = 2000
 const SHOWN = 'orden:link-shown'
 function keptAt(item: SharedItem): string | null {
   const store = syncStore()
@@ -35,9 +36,14 @@ async function openWhereKept(item: SharedItem): Promise<boolean> {
   await view.openEntry(path)
   return true
 }
-async function openShown(item: SharedItem, wanted: string | null) {
+async function openNote(item: SharedItem, wanted: string | null) {
   if (wanted && wanted !== item.id && (await openWithin(sharedWithYou, item, wanted))) return
   await sharedWithYou.open(item)
+}
+async function openShown(item: SharedItem, wanted: string | null) {
+  const tree = sharedWithYou.treeOf(item)
+  await openNote(item, wanted)
+  await Promise.race([tree, waited(TREE_AT_MOST)])
 }
 function keptSpace(id: string) {
   const store = syncStore()
@@ -81,5 +87,5 @@ export async function backTo(token: string, wanted: string | null): Promise<bool
 export async function backToTheFile(): Promise<void> {
   if (account.user || account.spaces.length) return
   const [only, ...more] = sharedWithYou.items
-  if (only && !more.length) await sharedWithYou.open(only)
+  if (only && !more.length) await openShown(only, null)
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Component } from 'svelte'
   import { account } from '../../accounts/src/api'
+  import { forget, keep, storedText } from '../../platform/src/api'
   import { joining, sharedWithYou } from '../../sharing/src/api'
   import { viewport } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
@@ -9,10 +10,21 @@
   import { treeView } from './tree-view.svelte'
 
   const { toggle: Toggle }: { toggle: Component<{ shows: boolean; flip: () => void }> } = $props()
+  const SIDE = 'orden:shared-side:'
   const drawer = $derived(viewport.drawer || viewport.narrow)
-  let open = $state(!(viewport.drawer || viewport.narrow))
   const current = $derived(workspace.active?.note.shared ?? null)
   const root = $derived(current ? sharedWithYou.rootOf(current) : null)
+  let drawn = $state(false)
+  let chosen = $state<Record<string, boolean>>({})
+  const open = $derived(drawer ? drawn : !!root && (chosen[root.id] ?? storedText(SIDE + root.id) !== 'shut'))
+  function show(to: boolean) {
+    if (drawer) drawn = to
+    else if (root) {
+      chosen = { ...chosen, [root.id]: to }
+      if (to) forget(SIDE + root.id)
+      else keep(SIDE + root.id, 'shut')
+    }
+  }
   const tree = $derived(root ? sharedWithYou.trees[root.id] : undefined)
   const entries = $derived(root && tree ? sharedEntries(root, tree) : null)
   const host = new SharedHost(
@@ -20,7 +32,7 @@
     () => entries,
     false,
     () => {
-      if (drawer) open = false
+      if (drawer) drawn = false
     },
   )
   const Tree = $derived(treeView.shown)
@@ -46,12 +58,12 @@
   <div class="shared-sidebar" class:open class:drawer data-shared-sidebar>
     {#if open && drawer}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="orden-scrim" onclick={() => (open = false)}></div>
+      <div class="orden-scrim" onclick={() => show(false)}></div>
     {/if}
     <aside aria-label={root.name} inert={!open} data-covers>
       <div class="head">
         {#if open}
-          <Toggle shows={open} flip={() => (open = !open)} />
+          <Toggle shows={open} flip={() => show(!open)} />
           {@render back()}
         {/if}
       </div>
@@ -61,7 +73,7 @@
     </aside>
     {#if !open}
       <div class="corner" data-covers>
-        <Toggle shows={open} flip={() => (open = !open)} />
+        <Toggle shows={open} flip={() => show(!open)} />
         {@render back()}
       </div>
     {/if}

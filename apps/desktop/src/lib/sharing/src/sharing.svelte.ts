@@ -639,19 +639,32 @@ class SharedWithYou {
     await keep(name, bytes, typeOf(name))
     return true
   }
+  private looking = new Map<string, Promise<SharedTree | null>>()
+  private ask(id: string, token: string): Promise<SharedTree | null> {
+    const asked = api.sharedTree(token, id).catch(() => null)
+    this.looking.set(id, asked)
+    void asked.then((tree) => {
+      if (this.looking.get(id) !== asked) return
+      this.looking.delete(id)
+      if (tree && !this.trees[id]) this.trees = { ...this.trees, [id]: tree }
+    })
+    return asked
+  }
   private async lookTrees(items: readonly SharedItem[], token: string) {
-    const found = await Promise.all(
-      items.map(async (item) => {
-        try {
-          return [item.id, await api.sharedTree(token, item.id)] as const
-        } catch {
-          return [item.id, null] as const
-        }
-      }),
-    )
+    const listed = this.listed
+    const found = await Promise.all(items.map(async (item) => [item.id, await this.ask(item.id, token)] as const))
+    if (listed !== this.listed) return
     const trees: Record<string, SharedTree> = {}
     for (const [id, tree] of found) if (tree) trees[id] = tree
     this.trees = trees
+  }
+  async treeOf(item: SharedItem): Promise<SharedTree | null> {
+    const held = this.trees[item.id]
+    const token = account.token
+    if (held || !token) return held ?? null
+    if (!this.looking.has(item.id)) void this.ask(item.id, token)
+    while (this.looking.has(item.id) && !this.trees[item.id]) await this.looking.get(item.id)
+    return this.trees[item.id] ?? null
   }
   async openBelow(item: SharedItem, note: SharedTreeNote, keep?: Keep) {
     const token = account.token
@@ -721,6 +734,7 @@ class SharedWithYou {
     this.stop()
     this.listed += 1
     this.items = []
+    this.looking.clear()
     this.trees = {}
     for (const url of this.pictures.values()) if (url) URL.revokeObjectURL(url)
     this.pictures.clear()
