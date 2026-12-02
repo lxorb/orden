@@ -35,7 +35,7 @@ class Handler(pk.Handler):
         self.wfile.write(PAGE)
 BOX = "((s) => { const all = [...document.querySelectorAll(s)].filter((one) => { const b = one.getBoundingClientRect(); return b.width > 0 && b.height > 0 }); const one = all.at(-1); if (!one) return null; const b = one.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, typing: !!one.querySelector('input, textarea, [contenteditable=true]'), holds: one.contains(document.activeElement), focus: document.hasFocus() } })"
 TYPED = "((s) => { const one = [...document.querySelectorAll(s)].at(-1); const field = one && one.querySelector('input, textarea'); return field ? field.value : null })"
-PLACED = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent); return all.map(([id, one]) => ({ id, visible: !!one.sent.visible, away: !!one.sent.away, all: !!(one.sent.cut && one.sent.cut.all), hollows: one.sent.cut ? (one.sent.cut.hollows || []).length : 0, pictured: !!one.shot })) })()"
+PLACED = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent); return all.map(([id, one]) => ({ id, visible: !!one.sent.visible, away: !!one.sent.away, all: !!(one.sent.cut && one.sent.cut.all), hollows: one.sent.cut ? (one.sent.cut.hollows || []).length : 0, pictured: !!one.shot, grounded: !!one.grounded })) })()"
 PANE = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible && !one.sent.away); return all[0] ? all[0][1].sent.pane : null })()"
 rows: list[dict[str, Any]] = []
 def row(name: str, check: str, said: Any, ok: bool | None, why: str = "") -> None:
@@ -78,7 +78,7 @@ class Layers:
         self.drive.reset()
         self.drive.show(self.drive.ids["web"])
         return self.drive.focus_page()
-    def case(self, name: str, selector: str, opening: Callable[[], None], closing: Callable[[], None], takes: str = "auto") -> None:
+    def case(self, name: str, selector: str, opening: Callable[[], None], closing: Callable[[], None], takes: str = "auto", dims: bool = False) -> None:
         if not self.staged():
             row(name, "staged over a live web tab", None, None, "the page did not take the keyboard from a click")
             return
@@ -102,8 +102,12 @@ class Layers:
         under = None if self.inside(at, box) else self.live(at)
         placed = [one for one in (self.js(PLACED) or []) if isinstance(one, dict) and one.get("id") == self.drive.ids["web"]]
         one = placed[0] if placed else {}
-        row(name, "cuts round itself and leaves the page placed, as the tab menu does", one, bool(one) and one.get("visible") is True and not one.get("away") and not one.get("all"))
-        row(name, "leaves the page live around it", {"live before": before, "live while open": under}, under if before else None, "" if before else "the page was not seen live before it opened")
+        if dims:
+            row(name, "dims the page with the app: the page is shown as its picture under the backdrop", one, bool(one) and bool(one.get("pictured")) and bool(one.get("all") or one.get("away") or one.get("visible") is False))
+        else:
+            row(name, "cuts round itself and leaves the page placed, as the tab menu does", one, bool(one) and one.get("visible") is True and not one.get("away") and not one.get("all"))
+            row(name, "leaves the page live around it", {"live before": before, "live while open": under}, under if before else None, "" if before else "the page was not seen live before it opened")
+            row(name, "holds a picture of the page under it, so its shadow and its fade are drawn over the page", one, bool(one.get("pictured")) and bool(one.get("grounded")))
         if takes == "auto":
             takes = "text" if box.get("typing") else "keys"
         if takes == "text":
@@ -154,15 +158,15 @@ class Layers:
             if isinstance(pane, dict):
                 keys.move(*self.drive.screen.at(pane["x"] + pane["width"] / 2, pane["y"] + pane["height"] / 2))
         self.case("tab menu", ".orden-layer.menu", right_click_tab, escape)
-        self.case("command palette", ".orden-screen.palette", lambda: keys.chord("Mod-Shift-p"), escape)
-        self.case("space picker", ".orden-screen.picker", lambda: keys.chord("Mod-Shift-s" if MAC else "Mod-Space"), escape)
+        self.case("command palette", ".orden-screen.palette", lambda: keys.chord("Mod-Shift-p"), escape, dims=True)
+        self.case("space picker", ".orden-screen.picker", lambda: keys.chord("Mod-Shift-s" if MAC else "Mod-Space"), escape, dims=True)
         def new_space() -> None:
             keys.chord("Mod-Shift-p")
             time.sleep(0.8)
             keys.typed("newspac")
             time.sleep(0.6)
             keys.chord("Return")
-        self.case("prompt sheet", ".orden-screen.sheet", new_space, escape)
+        self.case("prompt sheet", ".orden-screen.sheet", new_space, escape, dims=True)
         self.case("site bubble in the web bar", ".site.orden-bubble", click('[data-opens="site"]'), escape, takes="none")
         three = self.drive.ids["three"]
         self.case("tab hover card", ".card.orden-bubble", hover(f'[data-tab="{three}"]'), away, takes="none")
