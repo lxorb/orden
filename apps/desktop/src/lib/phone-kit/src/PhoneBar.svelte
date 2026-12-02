@@ -7,18 +7,20 @@
     on,
     onpick,
     add = null,
+    onadd,
   }: {
     tabs: readonly { id: K; label: string; mark: string; dot?: boolean }[]
     on: K | null
     onpick: (id: K) => void
-    add?: { label: string; run: () => void } | null
+    add?: string | null
+    onadd?: (event: MouseEvent) => void
   } = $props()
 </script>
 
 {#if !viewport.typing}
   <div class="foot" data-phone-bar>
-    {#if add}
-      <button type="button" class="add" aria-label={add.label} data-phone-add onclick={add.run}>
+    {#if add && onadd}
+      <button type="button" class="add" aria-label={add} data-phone-add onclick={onadd}>
         <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
       </button>
     {/if}

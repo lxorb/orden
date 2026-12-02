@@ -1,32 +1,26 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { SOURCE } from './files'
-import { TAB_KINDS } from '../src/lib/tab-kinds/src/api'
+import { kindsWhere, TAB_KINDS } from '../src/lib/tab-kinds/src/api'
 
 const read = (name: string) => readFileSync(`${SOURCE}${name}`, 'utf8')
 const app = read('App.svelte')
-const shown = /const fabShown = \$derived\(viewport\.touch[^\n]*!ownBar\(workspace\.active\?\.kind\)/
-const plus = /\{#if fabShown[^}]*\}\s*<button class="fab"/
-function roomUnderThePlus(style: string, scroller: string): boolean {
-  for (const rule of style.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const [selectors, body] = [rule[1] ?? '', rule[2] ?? '']
-    if (!selectors.includes('main.fabbed')) continue
-    if (!selectors.split(',').some((one) => one.trim().endsWith(scroller))) continue
-    if (/padding-bottom:[^;]*var\(--touch-row\)/.test(body)) return true
-  }
-  return false
-}
-describe('the phone’s + button over Settings', () => {
-  test('is drawn over a Settings tab', () => {
-    expect(app).toMatch(shown)
-    expect(app).toMatch(plus)
-    expect(app).toMatch(/class:fabbed=\{fabShown/)
-    expect(TAB_KINDS.settings.ownBar).toBe(false)
+describe('the + button of a touch screen', () => {
+  test('stands over documents alone, never over Settings or another page of the app', () => {
+    expect(app).toMatch(
+      /const fabOver = \(kind[^\n]*\n[^\n]*TAB_KINDS\[kind\]\.fileDocument && !TAB_KINDS\[kind\]\.ownBar/,
+    )
+    expect(app).toMatch(/const fabShown = \$derived\([^)]*fabOver\(workspace\.active\?\.kind\)/)
+    expect(kindsWhere((one) => !one.fileDocument)).toEqual(
+      expect.arrayContaining(['settings', 'pass', 'time', 'explorer', 'import']),
+    )
+    expect(TAB_KINDS.note.fileDocument).toBe(true)
   })
-  test.each(['nav', '.body'])(
-    'leaves the end of the list and of a page, %s, scrollable out from under it',
-    (scroller) => {
-      expect(roomUnderThePlus(read('lib/settings/src/SettingsPanel.svelte'), `.sheet.phone ${scroller}`)).toBe(true)
-    },
-  )
+  test('is not drawn over a phone page: the phone list carries its own in the bottom bar', () => {
+    expect(app).toMatch(/const fabShown = \$derived\(\s*viewport\.touch && !onPhone/)
+    expect(read('lib/phone/src/PhoneTabs.svelte')).toContain("hiddenKinds.offers('note') ? 'New note' : null")
+  })
+  test('so Settings keeps no room for it', () => {
+    expect(read('lib/settings/src/SettingsPanel.svelte')).not.toContain('main.fabbed')
+  })
 })

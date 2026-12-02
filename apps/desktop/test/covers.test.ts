@@ -11,7 +11,6 @@ const RUNG =
   /z-index:[^;]*var\(--z-(?:popover|float|bar|drawer|screen|notice|cover|settings|store|sheet|menu|lightbox|stage|carried)\)/
 const NEVER_OVER_A_PAGE: Record<string, string> = {
   'App.svelte .fab': 'a touch screen only, which builds no native page',
-  'lib/phone/src/PhoneTabs.svelte .new': 'a phone only, which builds no native page',
   'lib/phone-kit/src/PhoneBar.svelte .add': 'a phone only, which builds no native page',
   'lib/ui-kit/src/Toast.svelte .toast.ios': 'an iPhone’s toast, a phone only, which builds no native page',
   'lib/phone/src/TabGrid.svelte .grid-sheet': 'a touch screen only, which builds no native page',

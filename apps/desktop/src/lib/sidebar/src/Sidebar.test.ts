@@ -446,7 +446,7 @@ describe('the tab bar on a phone', () => {
     viewport.device = 'desktop'
     return {
       tabs: [...html.matchAll(/data-tab="([a-z]+)"/g)].map(([, one]) => one ?? ''),
-      on: /data-tab="([a-z]+)"[^>]*aria-current="page"/.exec(html)?.[1] ?? null,
+      on: /<button[^>]*aria-current="page"[^>]*data-tab="([a-z]+)"/.exec(html)?.[1] ?? null,
     }
   }
   const strip = (device: typeof viewport.device) => {

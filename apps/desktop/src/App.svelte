@@ -291,10 +291,12 @@
       for (const stop of stops) stop()
     }
   })
-  $effect(() => (viewport.drawer && workspace.panel ? overlays.show(() => workspace.closePanel()) : undefined))
-  $effect(() => (viewport.drawer && rightOpen ? overlays.show(() => workspace.closeRight()) : undefined))
   const covered = $derived(!!workspace.panel)
   const coveredRight = $derived(rightOpen)
+  $effect(() => (viewport.drawer && covered ? overlays.show(() => workspace.closePanel(), undefined, null) : undefined))
+  $effect(() =>
+    viewport.drawer && coveredRight ? overlays.show(() => workspace.closeRight(), undefined, null) : undefined,
+  )
   $effect(() => closeOnBack(covered, () => workspace.closePanel()))
   $effect(() => closeOnBack(coveredRight, () => workspace.closeRight()))
   $effect(() =>
@@ -443,8 +445,11 @@
       })
     })
   }
-  const ownBar = (kind: TabKind | undefined) => kind !== undefined && TAB_KINDS[kind].ownBar
-  const fabShown = $derived(viewport.touch && !workspace.panel && !viewport.typing && !ownBar(workspace.active?.kind))
+  const fabOver = (kind: TabKind | undefined) =>
+    kind === undefined || (TAB_KINDS[kind].fileDocument && !TAB_KINDS[kind].ownBar)
+  const fabShown = $derived(
+    viewport.touch && !onPhone && !workspace.panel && !viewport.typing && fabOver(workspace.active?.kind),
+  )
   $effect(() => {
     paneCorners.draw = corners
     return () => {

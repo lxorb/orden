@@ -14,3 +14,10 @@ test('and never on the panel itself, which is what took the app away', () => {
   expect(app).not.toContain('closeOnBack(!!workspace.panel')
   expect(app).not.toContain('closeOnBack(!!workspace.rightPanel')
 })
+test('and its layer too, with no opener, so the tab that switched the panel is never drawn as pressed', () => {
+  expect(app).toContain('viewport.drawer && covered ? overlays.show(() => workspace.closePanel(), undefined, null)')
+  expect(app).toContain(
+    'viewport.drawer && coveredRight ? overlays.show(() => workspace.closeRight(), undefined, null)',
+  )
+  expect(app).not.toMatch(/workspace\.panel \? overlays\.show/)
+})

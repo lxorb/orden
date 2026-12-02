@@ -25,6 +25,10 @@ COVERED = """
   })
 }
 """
+PRESSED = """(name) => {
+  const one = document.querySelector(`[data-phone-tabs] [data-tab=${name}]`)
+  return one.hasAttribute('data-opened') || getComputedStyle(one).backgroundColor !== 'rgba(0, 0, 0, 0)'
+}"""
 SWIPE = """(selector) => {
   const row = document.querySelector(selector)
   const box = row.getBoundingClientRect()
@@ -40,6 +44,8 @@ def tab(page: Page, name: str) -> None:
     page.locator(f"[data-phone-tabs] [data-tab={name}]").tap()
     wait_for(page, f"window.ordenApp.workspace.panel === {name!r}", f"the {name} tab")
     page.wait_for_timeout(400)
+    if page.evaluate(PRESSED, name):
+        wrong(f"[phone] the {name} tab is still drawn pressed after the tap")
 def laptop(browser: Browser) -> None:
     page = DRIVE.page(browser, viewport={"width": 1280, "height": 820})
     DRIVE.open(page)

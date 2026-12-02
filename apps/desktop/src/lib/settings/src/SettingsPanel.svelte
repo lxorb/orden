@@ -1733,10 +1733,6 @@
   .sheet.phone .body {
     padding: var(--space-3) var(--space-4) calc(var(--space-6) + var(--touch-bottom));
   }
-  :global(main.fabbed) .sheet.phone nav,
-  :global(main.fabbed) .sheet.phone .body {
-    padding-bottom: calc(var(--space-4) + var(--touch-bottom) + var(--touch-row));
-  }
   .sheet.phone .pane {
     gap: var(--space-4);
   }
