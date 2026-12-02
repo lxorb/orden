@@ -319,11 +319,6 @@ html:root[data-theme='light'] {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.apk-note {
-  color: var(--muted-strong);
-  font-size: 15px;
-  line-height: 1.4;
-}
 .apk-get {
   flex: none;
   min-height: 40px;
@@ -410,9 +405,6 @@ html:root[data-theme='light'] {
   .apk-name {
     grid-row: 1;
     grid-column: 2;
-  }
-  .apk-note {
-    grid-column: 1 / -1;
   }
   .apk-get {
     grid-row: 1;

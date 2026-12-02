@@ -62,9 +62,7 @@ describe('the home page file', () => {
     })
     expect(ANDROID).not.toMatch(/\d+\.\d+\.\d+|releases\/download|\.apk/)
     expect(policy()).toContain("img-src 'self';")
-    const notes = [...ANDROID.matchAll(/<span class="apk-note">([^<]*)<\/span>/g)].map((found) => found[1])
-    expect(notes).toEqual(['Same id as the full Orden app, so installing it replaces it.'])
-    expect(rows[0]).toContain('apk-note')
+    expect(ANDROID).not.toContain('apk-note')
   })
   test('gives every display a poster for each width and theme, and every poster is on disk', () => {
     for (const scene of SHOWN) {
