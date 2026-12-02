@@ -1,9 +1,9 @@
 {
-  "version": "0.23.5-2590",
+  "version": "0.23.5-2591",
   "tag": "edge",
   "asset": "Orden",
   "hashes": {
-    "x86_64-linux": "sha256-NMlRAaeXMaBzndlKIARUzWeMjBRnIheemGLeDWG5CyY=",
-    "aarch64-linux": "sha256-w5rb+uMi0KtS1MyybUbx7VBmaOXrrZh8hv3RhX6ySP8="
+    "x86_64-linux": "sha256-NRjk+EbkC8mnppspk6+783yij8CT4Spirtc3LpQxPJY=",
+    "aarch64-linux": "sha256-rPdpunHBJyByRNvl3yKOkgohcTIWqhEogWUUu1uNnP0="
   }
 }
