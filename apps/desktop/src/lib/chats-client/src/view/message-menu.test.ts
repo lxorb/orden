@@ -39,9 +39,10 @@ describe('the menu of a message (lxorb/orden-issues#1904)', () => {
   test('gives every row an icon, and has no delete on somebody else’s message without the right', () => {
     const { page, theirs } = opened()
     const rows = messageMenu(page, theirs, 'write', GESTURES).filter((one): one is MenuItem => one !== DIVIDER)
-    expect(
-      rows.filter((one) => !one.icon && !['Report'].includes(one.label) && !one.label.startsWith('Block')),
-    ).toEqual([])
+    expect(rows.filter((one) => !one.icon)).toEqual([])
+    expect(rows.filter((one) => one.label === 'Report' || one.label.startsWith('Block')).map((one) => one.red)).toEqual(
+      [true, true],
+    )
     expect(rows.map((one) => one.label)).not.toContain('Delete message')
     page.close()
   })

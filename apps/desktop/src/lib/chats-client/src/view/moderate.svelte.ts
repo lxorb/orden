@@ -75,7 +75,13 @@ export function moderationRows(page: ChatPage, message: Message): MenuEntry[] {
   const name = nameOf(message.author, page.members, page.entry?.space ?? null)
   return [
     DIVIDER,
-    { label: 'Report', icon: Flag, run: () => void reportMessage(page, message) },
-    { label: `Block ${name}`, icon: Ban, danger: true, run: () => void blockPerson(page.id, message.author, name) },
+    { label: 'Report', icon: Flag, danger: true, red: true, run: () => void reportMessage(page, message) },
+    {
+      label: `Block ${name}`,
+      icon: Ban,
+      danger: true,
+      red: true,
+      run: () => void blockPerson(page.id, message.author, name),
+    },
   ]
 }

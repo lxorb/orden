@@ -364,6 +364,7 @@
         class="orden-row"
         role="menuitem"
         class:danger={item.danger}
+        class:red={item.red}
         class:lit={(level === 0 && index === menu.lit) || opened}
         disabled={item.disabled}
         data-at={index}
@@ -444,6 +445,10 @@
   button:focus:not(:disabled) {
     background: var(--surface-hover);
     color: var(--item-hover-text-color);
+  }
+  button.red:not(:disabled),
+  button.red:not(:disabled) .mark {
+    color: var(--danger);
   }
   .more {
     flex: none;

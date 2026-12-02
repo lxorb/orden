@@ -11,6 +11,7 @@ export interface MenuAction {
   command?: string
   checked?: boolean
   danger?: boolean
+  red?: boolean
   disabled?: boolean
   keep?: boolean
   asks?: boolean

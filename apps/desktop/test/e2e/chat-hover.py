@@ -134,9 +134,25 @@ def menu(page: Page) -> None:
             wrong(f"the menu has no {want!r}")
     if labels.count("-") < 2:
         wrong("the menu is not in groups")
-    bare = [one[0] for one in rows if one != "-" and not one[1] and one[0] != "Report" and not one[0].startswith("Block")]
+    bare = [one[0] for one in rows if one != "-" and not one[1]]
     if bare:
         wrong(f"menu rows without an icon: {bare}")
+    red = page.evaluate(
+        """() => {
+          const probe = document.createElement('span')
+          probe.style.color = 'var(--danger)'
+          document.body.append(probe)
+          const danger = getComputedStyle(probe).color
+          probe.remove()
+          return [...document.querySelectorAll('[role=menu] .rows[data-level="0"] [role=menuitem]')]
+            .filter((one) => /^(Report|Block )/.test(one.textContent.trim()))
+            .map((one) => [one.textContent.trim(), getComputedStyle(one).color === danger,
+              getComputedStyle(one.querySelector('svg')).color === danger])
+        }"""
+    )
+    say(f"report and block: {red}")
+    if len(red) != 2 or not all(one[1] and one[2] for one in red):
+        wrong(f"Report and Block are not red, label and icon: {red}")
     shot(page, "hover-3-menu")
     page.hover("[role=menu] .rows[data-level='0'] [role=menuitem]:has-text('Add a reminder')")
     if wait_for(page, "document.querySelectorAll('[role=menu]').length > 1", "the reminder times"):
@@ -195,6 +211,10 @@ def main() -> int:
                     every_icon_button(page, ".chat-tab .composer")
                     menu(page)
                     own_menu(page)
+                else:
+                    page.click(f"{BAR} [aria-label=\"More\"]")
+                    if wait_for(page, "document.querySelector('[role=menu]')", "the message menu"):
+                        shot(page, "hover-dark-3-menu")
             page.context.close()
     return DRIVE.verdict("the hover bar sits at its row's top right, every icon button says what it does, and the menu sets a reminder")
 raise SystemExit(main())
