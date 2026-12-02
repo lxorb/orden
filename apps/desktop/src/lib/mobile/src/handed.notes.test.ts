@@ -57,19 +57,17 @@ vi.mock('../../panes/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../panes/src/api')>()),
   views: { of: () => (world.open ? { state: { readOnly: false } } : null) },
 }))
-vi.mock('../../commands/src/api', () => ({
-  appCommands: () => [],
-  putPicture: () => undefined,
-  writeAtCaret: (_view: unknown, words: string) => void world.typed.push(words),
-}))
-vi.mock('../../ui-kit/src/api', async (original) => ({
-  ...(await original<typeof import('../../ui-kit/src/api')>()),
-  prompt: {
-    choose: (question: { options: { id: string }[] }) => {
-      world.asked.push(question)
-      return Promise.resolve(world.answer)
-    },
+vi.mock('../../commands/src/api', () => ({ appCommands: () => [] }))
+vi.mock('./share-notes', () => ({
+  askNotes: async (
+    _shared: unknown,
+    _bytes: unknown,
+    land: (chosen: { root: string; into: string; title: string }) => Promise<string | null>,
+  ) => {
+    world.asked.push({ options: [{ id: 'new' }] })
+    return { path: await land({ root: '/mine', into: '', title: 'a link' }), where: 'Mine' }
   },
+  sayNotes: () => Promise.resolve(),
 }))
 vi.mock('../../tasks-model/src/api', async (original) => ({
   ...(await original<typeof import('../../tasks-model/src/api')>()),
@@ -84,7 +82,7 @@ vi.mock('../../tasks-model/src/api', async (original) => ({
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    get spaces() {
+    get shownSpaces() {
       return world.spaces
     },
     activeSpace: { id: 'theirs', name: 'Theirs', root: '/theirs' },
@@ -98,7 +96,7 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 const { startHanded } = await import('./handed')
 const MINE = { id: 'mine', name: 'Mine', root: '/mine' }
-test('Orden Notes takes shared words as a note, offers no todo for them, and ticks none', async () => {
+test('Orden Notes asks where shared words go once, makes no todo of them, and ticks none', async () => {
   world.readOnly = []
   world.spaces = [MINE]
   world.handed = JSON.stringify({ command: 'quick-add', tick: '/mine/Inbox.md:3' })

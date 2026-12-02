@@ -6,8 +6,13 @@
   import { pullsAway } from './sheet-pull'
   import { trap } from './trap'
 
-  const { open, label, onclose, children }: { open: boolean; label: string; onclose: () => void; children: Snippet } =
-    $props()
+  const {
+    open,
+    label,
+    onclose,
+    lands = false,
+    children,
+  }: { open: boolean; label: string; onclose: () => void; lands?: boolean; children: Snippet } = $props()
   $effect(() => (open ? overlays.show(onclose) : undefined))
   $effect(() => closeOnBack(open, onclose))
   function escaped(event: KeyboardEvent) {
@@ -26,6 +31,7 @@
     aria-label={label}
     data-track-sheet
     data-covers
+    data-lands={lands ? '' : undefined}
     tabindex="-1"
     onkeydown={escaped}
     use:trap
@@ -58,6 +64,7 @@
     background: var(--surface);
     color: var(--text);
     box-shadow: var(--shadow-lg);
+    outline: none;
   }
   .grip {
     display: block;

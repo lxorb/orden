@@ -4,59 +4,19 @@ import { stemOf } from '@orden/markdown/shown'
 import { plainTaskWords, taskWords } from '@orden/markdown/task-line'
 import { asWords, OPENS_MARKUP } from '@orden/markdown/words'
 import type { Arrived, Shared, SharedItem } from '@orden/contracts'
+import { arrivedFrom, isNote, isPicture } from '../../share-sheet/src/api'
 import { busy } from '../../ui-kit/src/api'
-import { isPicturePath } from '../../platform/src/api'
 import { applyImport } from './apply'
 import { dayOf, noteText } from './meta'
 import { Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
 import { decoded } from './sources'
 
-const NOTES = /\.(md|markdown|mdown|mkd|txt|text)$/i
+export { arrivedFrom, isNote, isPicture }
 const ADDRESS = /https?:\/\/[^\s<>"')]+/
-export function arrivedFrom(json: string): Arrived | null {
-  if (!json) return null
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(json)
-  } catch {
-    return null
-  }
-  if (typeof parsed !== 'object' || parsed === null) return null
-  const held = parsed as Record<string, unknown>
-  const listed = Array.isArray(held.items) ? held.items : []
-  const items: SharedItem[] = []
-  for (const one of listed) {
-    if (typeof one !== 'object' || one === null) continue
-    const item = one as Record<string, unknown>
-    const text = typeof item.text === 'string' ? item.text : null
-    const size = typeof item.size === 'number' && Number.isFinite(item.size) ? item.size : 0
-    if (text === null && size <= 0) continue
-    items.push({
-      name: typeof item.name === 'string' ? item.name : '',
-      mime: typeof item.mime === 'string' ? item.mime : '',
-      size,
-      text,
-    })
-  }
-  if (!items.length) return null
-  return {
-    action: typeof held.action === 'string' ? held.action : '',
-    subject: typeof held.subject === 'string' ? held.subject : '',
-    items,
-  }
-}
-export function isPicture(item: SharedItem): boolean {
-  if (item.text !== null) return false
-  return item.mime.startsWith('image/') || isPicturePath(item.name)
-}
 function isPaper(item: SharedItem): boolean {
   if (item.text !== null) return false
   return item.mime === 'application/pdf' || /\.pdf$/i.test(item.name)
-}
-export function isNote(item: SharedItem): boolean {
-  if (item.text !== null) return false
-  return item.mime.includes('markdown') || NOTES.test(item.name)
 }
 export const sharedWords = (arrived: Arrived): string =>
   arrived.items
@@ -103,16 +63,21 @@ export function sharedPlan(
   bytes: ReadonlyMap<number, Uint8Array>,
   on: Date,
   folder: string,
+  into = '',
+  named = sharedTitle(arrived),
 ): ImportPlan {
+  const place = into.replace(/^\/+|\/+$/g, '')
+  const inside = (name: string) => (place ? `${place}/${name}` : name)
+  const up = place ? '../'.repeat(place.split('/').length) : ''
   const words = sharedWords(arrived)
   const address = ADDRESS.exec(words)?.[0] ?? null
   const [only] = arrived.items
   const paper = bytes.get(0)
   if (arrived.items.length === 1 && only && isPaper(only) && paper?.length && !words) {
-    const name = safeName(only.name.replace(/\.pdf$/i, '')) || 'Shared'
+    const name = named.trim() ? safeName(named) : sharedTitle(arrived)
     return {
       format: 'pdf-pages',
-      files: [{ kind: 'file', path: `${name}.pdf`, bytes: paper, pages: true }],
+      files: [{ kind: 'file', path: inside(`${name}.pdf`), bytes: paper, pages: true }],
       lost: [],
     }
   }
@@ -126,21 +91,22 @@ export function sharedPlan(
     const held = bytes.get(at)
     if (item.text !== null || !held?.length) return
     if (isNote(item)) {
-      const name = names.free(`${safeName(stemOf(item.name))}.md`)
-      notes.push({ kind: 'note', path: name, text: decoded(held) })
+      const own = arrived.items.length === 1 && named.trim() ? named : stemOf(item.name)
+      const name = names.free(`${safeName(own)}.md`)
+      notes.push({ kind: 'note', path: inside(name), text: decoded(held) })
       return
     }
     const name = safeName(item.name) || 'shared'
     const path = names.free(under ? `${under}/${name}` : name)
     beside.push({ kind: 'file', path, bytes: held })
-    embeds.push(embedFor(item, path))
+    embeds.push(embedFor(item, `${up}${path}`))
   })
   const body = [sharedMarkdown(arrived), ...embeds].filter(Boolean).join('\n\n')
   if (body) {
-    const title = sharedTitle(arrived)
+    const title = named.trim() ? safeName(named) : sharedTitle(arrived)
     about.push({
       kind: 'note',
-      path: names.free(`${title}.md`),
+      path: inside(names.free(`${title}.md`)),
       text: noteText(title, body, {
         date: dayOf(on.getTime()),
         ...(address ? { extra: [['source', address]] as const } : {}),
@@ -166,8 +132,9 @@ export async function landShared(
   bytes: ReadonlyMap<number, Uint8Array>,
   root: string,
   folder: string,
+  into = '',
 ): Promise<string | null> {
-  const plan = sharedPlan(shared, bytes, new Date(), folder)
+  const plan = sharedPlan(shared, bytes, new Date(), folder, into, shared.title)
   if (!plan.files.length) return null
   const landed = await busy.run('Importing', () => applyImport(plan, { root, folder: '' }))
   return landed.paths[0] ?? null

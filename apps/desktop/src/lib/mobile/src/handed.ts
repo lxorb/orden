@@ -1,25 +1,12 @@
-import { commandRowsLoaded, type ImportBringPort, portOf, type Shared } from '@orden/contracts'
+import { commandRowsLoaded, type ImportBringPort, portOf } from '@orden/contracts'
 import { assetFolder } from '../../modes/src/api'
-import { prompt } from '../../ui-kit/src/api'
-import {
-  fromBase64,
-  log,
-  insideAnyOf,
-  joinPath,
-  waited,
-  answer,
-  frameWord,
-  method,
-  onTheActivity,
-  wordSaid,
-} from '../../platform/src/api'
-import { appCommands, putPicture, writeAtCaret } from '../../commands/src/api'
+import { log, insideAnyOf, joinPath, answer, frameWord, method, onTheActivity, wordSaid } from '../../platform/src/api'
+import { appCommands } from '../../commands/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
+import { letGo, sharedBytes } from '../../share-sheet/src/api'
 import { watchWidgets } from './widgets.svelte'
 
-const SLICE = 256 * 1024
-const SHOWN = 160
 interface Asked {
   command: string
   open: string
@@ -110,107 +97,27 @@ async function taken(word: string): Promise<void> {
   if (!port || !shared) return
   let answered = true
   try {
-    const bytes = await carried(shared, word)
-    const root = await landing()
-    const where = await ask(shared, root)
-    if (where === 'kept') {
+    if (!(await writable())) {
       answered = false
       log('error', 'shared: no space may be written in, so the share is kept')
-    } else if (where === 'here') await intoTheOpenNote(shared, bytes)
-    else if (where === 'new' && root !== null) await intoANewNote(port, shared, bytes, root)
-    else if (where === 'task' && root !== null) await asATask(shared)
+      return
+    }
+    const bytes = await sharedBytes(shared, word)
+    const { askNotes, sayNotes } = await import('./share-notes')
+    const landed = await askNotes(shared, bytes, ({ root, into, title }) =>
+      port.landShared({ ...shared, title }, bytes, root, assetFolder(joinPath(root, `${title}.md`), root), into),
+    )
+    const path = landed?.path
+    if (path) await sayNotes(`Saved to ${landed.where}`, () => void workspace.open(path).catch(() => undefined))
   } catch (error) {
     log('error', `shared: ${error instanceof Error ? error.message : String(error)}`)
   } finally {
-    if (answered) method('sharedDone')?.(word)
+    if (answered) letGo(word, said)
   }
 }
-async function carried(shared: Shared, word: string): Promise<Map<number, Uint8Array>> {
-  const read = method('sharedBytes')
-  const held = new Map<number, Uint8Array>()
-  if (!read) return held
-  for (const [at, item] of shared.items.entries()) {
-    if (item.text !== null || item.size <= 0) continue
-    const parts: Uint8Array[] = []
-    let got = 0
-    while (got < item.size) {
-      const text = read(word, at, got, SLICE)
-      if (!text) break
-      const bytes = fromBase64(text)
-      if (!bytes.length) break
-      parts.push(bytes)
-      got += bytes.length
-      await waited()
-    }
-    if (!got) continue
-    const whole = new Uint8Array(got)
-    let put = 0
-    for (const part of parts) {
-      whole.set(part, put)
-      put += part.length
-    }
-    held.set(at, whole)
-  }
-  return held
-}
-async function landing(): Promise<string | null> {
+async function writable(): Promise<boolean> {
   const { canWriteAt } = await import('../../sharing/src/api')
-  const open = workspace.activeSpace?.root
-  if (open !== undefined && canWriteAt(open)) return open
-  return workspace.spaces.find((one) => canWriteAt(one.root))?.root ?? null
-}
-async function ask(shared: Shared, root: string | null): Promise<'new' | 'here' | 'task' | 'kept' | null> {
-  const tab = workspace.active
-  const view = views.of(workspace.panes.focusedId)
-  const into = tab?.kind === 'note' && !!view && !view.state.readOnly && shared.fitsInNote ? tab : null
-  const words = shared.items.every((one) => one.text !== null)
-  if (root === null && !into) return 'kept'
-  if (root !== null && !into && !words) return 'new'
-  const chosen = await prompt.choose({
-    title: 'Shared',
-    detail: summary(shared),
-    options: [
-      ...(root !== null ? [{ id: 'new', label: 'New note', primary: true }] : []),
-      ...(into ? [{ id: 'here', label: `Add to ${into.shown}` }] : []),
-      ...(root !== null && words && __ORDEN_APP__ === 'orden' ? [{ id: 'task', label: 'As a task' }] : []),
-    ],
-  })
-  if (chosen === 'new' || chosen === 'here' || chosen === 'task') return chosen
-  return null
-}
-async function asATask(shared: Shared) {
-  if (__ORDEN_APP__ !== 'orden') return
-  const { addTask } = await import('../../tasks-model/src/api')
-  await addTask(shared.task, { typed: false })
-}
-function summary(shared: Shared): string {
-  const words = shared.words.replace(/\s+/g, ' ').trim()
-  if (words) return words.length > SHOWN ? `${words.slice(0, SHOWN)}…` : words
-  return shared.items
-    .map((one) => one.name)
-    .filter(Boolean)
-    .join(', ')
-}
-async function intoANewNote(
-  port: ImportBringPort,
-  shared: Shared,
-  bytes: ReadonlyMap<number, Uint8Array>,
-  root: string,
-) {
-  const folder = assetFolder(joinPath(root, `${shared.title}.md`), root)
-  const first = await port.landShared(shared, bytes, root, folder)
-  if (first) await workspace.openEntry(first)
-}
-async function intoTheOpenNote(shared: Shared, bytes: ReadonlyMap<number, Uint8Array>) {
-  const view = views.of(workspace.panes.focusedId)
-  if (!view) return
-  if (shared.markdown) writeAtCaret(view, shared.markdown)
-  for (const [at, item] of shared.items.entries()) {
-    const held = bytes.get(at)
-    if (item.text !== null || !held?.length) continue
-    const file = new File([new Uint8Array(held)], item.name || 'shared', { type: item.mime })
-    await putPicture(view, file)
-  }
+  return workspace.shownSpaces.some((one) => canWriteAt(one.root))
 }
 export function startHanded(): () => void {
   if (!onTheActivity()) return () => undefined

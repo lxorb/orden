@@ -210,6 +210,63 @@ describe('what a share becomes', () => {
     const note = plan.files[0]
     expect(note?.kind === 'note' && note.text).toContain('![](assets/holiday.png)')
   })
+  test('into a folder chosen in the space, under a title typed over the one found, the picture still in the space assets', () => {
+    const plan = sharedPlan(
+      arrived({
+        subject: 'Found title',
+        items: [item({ text: 'Two huts' }), item({ name: 'hut.png', mime: 'image/png', size: 3 })],
+      }),
+      new Map([[1, bytes('png')]]),
+      day,
+      'assets',
+      'Trips/Alps/',
+      '  Huts to try  ',
+    )
+    expect(plan.files.map((one) => one.path)).toEqual(['Trips/Alps/Huts to try.md', 'assets/hut.png'])
+    const note = plan.files[0]
+    expect(note?.kind === 'note' && note.text).toContain('# Huts to try')
+    expect(note?.kind === 'note' && note.text).toContain('![](../../assets/hut.png)')
+  })
+  test('a shared note file and a paper go into the chosen folder too', () => {
+    const note = sharedPlan(
+      arrived({ items: [item({ name: 'plan.md', mime: 'text/markdown', size: 4 })] }),
+      new Map([[0, bytes('# Plan')]]),
+      day,
+      'assets',
+      'Work',
+    )
+    expect(note.files.map((one) => one.path)).toEqual(['Work/plan.md'])
+    const paper = sharedPlan(
+      arrived({ items: [item({ name: 'deck.pdf', mime: 'application/pdf', size: 3 })] }),
+      new Map([[0, bytes('pdf')]]),
+      day,
+      'assets',
+      'Work',
+    )
+    expect(paper.files.map((one) => one.path)).toEqual(['Work/deck.pdf'])
+    const typed = (mime: string, name: string) =>
+      sharedPlan(
+        arrived({ items: [item({ name, mime, size: 3 })] }),
+        new Map([[0, bytes('abc')]]),
+        day,
+        'assets',
+        '',
+        'Typed over',
+      ).files.map((one) => one.path)
+    expect(typed('application/pdf', 'deck.pdf')).toEqual(['Typed over.pdf'])
+    expect(typed('text/markdown', 'plan.md')).toEqual(['Typed over.md'])
+  })
+  test('a title typed empty keeps the one found', () => {
+    const plan = sharedPlan(
+      arrived({ subject: 'Found', items: [item({ text: 'x' })] }),
+      new Map(),
+      day,
+      'assets',
+      '',
+      ' ',
+    )
+    expect(plan.files.map((one) => one.path)).toEqual(['Found.md'])
+  })
   test('the folder the setting names, including the note’s own', () => {
     const one = arrived({ items: [item({ name: 'a.png', mime: 'image/png', size: 3 })] })
     const written = (folder: string) =>

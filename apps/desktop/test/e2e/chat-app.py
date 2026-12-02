@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import sys
@@ -77,6 +78,108 @@ def hold(page: Page, words: str) -> list[str]:
     page.evaluate(LIFT)
     page.wait_for_timeout(300)
     return rows
+BRIDGE = """
+(share) => {
+  const held = { shared: share, word: 'the frame', done: 0 }
+  window.__android = held
+  window.__ORDEN_SYSTEM__ = {
+    insets: () => '{"top":24,"right":0,"bottom":48,"left":0}',
+    askForTheFrame: () => window.__ordenFrame?.(held.word),
+    bars: () => undefined,
+    handed: () => '',
+    shared: (said) => (said === held.word ? held.shared : ''),
+    sharedBytes: (said, at, offset, length) => {
+      if (said !== held.word || at !== 1) return ''
+      const all = atob(held.picture ?? '')
+      const cut = all.slice(offset, offset + length)
+      return cut ? btoa(cut) : ''
+    },
+    sharedDone: (said) => {
+      if (said !== held.word) return
+      held.shared = ''
+      held.done++
+    },
+  }
+}
+"""
+PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg=="
+def shares(browser: Browser, worker: harness.Worker, token: str, team: str, chat: str) -> None:
+    words = "Shared into the team chat"
+    share = {
+        "action": "android.intent.action.SEND",
+        "subject": "",
+        "items": [
+            {"name": "", "mime": "text/plain", "size": 0, "text": words},
+            {"name": "dot.png", "mime": "image/png", "size": len(base64.b64decode(PICTURE))},
+        ],
+    }
+    for scheme in ("light", "dark"):
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            user_agent=PHONE_AGENT,
+            has_touch=True,
+            is_mobile=True,
+            color_scheme=scheme,
+        )
+        context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
+        context.add_init_script(f"({BRIDGE})({json.dumps(json.dumps(share))})")
+        context.add_init_script(f"window.__android.picture = {json.dumps(PICTURE)}")
+        page = context.new_page()
+        page.on("pageerror", lambda error: wrong(f"page error: {error}"))
+        page.goto(ORIGIN, wait_until="domcontentloaded")
+        wait(page, f"() => !!{APP} && {APP}.chats.ready", "the chats' store", patience=40)
+        wait(page, "() => !!document.querySelector('[data-share-sheet]')", "a share to open the share sheet")
+        page.locator(f"[data-share-space='{team}']").tap()
+        wait(page, f"() => !!document.querySelector('[data-share-place=\"{chat}\"]')", "Team's chat in the sheet")
+        page.locator(f"[data-share-place='{chat}']").tap()
+        page.wait_for_timeout(400)
+        DRIVE.shot(page, f"share-sheet-{scheme}")
+        if scheme == "dark":
+            page.locator("[data-share-cancel]").tap()
+            wait(page, "() => window.__android.done === 1", "Cancel to let the share go")
+            context.close()
+            continue
+        page.locator("[data-share-save]").tap()
+        wait(page, "() => !!document.querySelector('[data-share-told]')", "a toast saying the share was sent")
+        until = time.monotonic() + LIVE
+        while time.monotonic() < until and words not in said_in(worker, token, chat):
+            time.sleep(0.3)
+        if words not in said_in(worker, token, chat):
+            wrong("the shared words never reached the chat")
+        files = [one.get("files") for one in worker.request(f"/v2/chats/{chat}/state", token).get("messages", []) if one["body"] == words]
+        if not files or not files[0] or not files[0][0].get("name", "").startswith("dot."):
+            wrong(f"the shared picture did not go with the words: {files}")
+        page.locator("[data-share-told] button").tap()
+        wait(page, f"() => {APP}.nav.chat === {json.dumps(chat)}", "Open on the toast to open the chat")
+        context.set_offline(True)
+        offline = "Shared with no network"
+        page.evaluate(
+            """([words, size]) => {
+                 window.__android.shared = JSON.stringify({ items: [
+                   { name: '', mime: 'text/plain', size: 0, text: words },
+                   { name: 'later.png', mime: 'image/png', size },
+                 ] })
+                 window.__ordenHanded()
+               }""",
+            [offline, len(base64.b64decode(PICTURE))],
+        )
+        wait(page, "() => !!document.querySelector('[data-share-sheet]')", "an offline share to open the sheet")
+        page.wait_for_timeout(300)
+        page.locator("[data-share-save]").tap()
+        wait(page, "() => window.__android.done === 2", "the offline share to be taken")
+        wait(page, "() => document.querySelector('[data-share-told]')?.textContent.includes('Waiting to send')", "a toast saying the share waits")
+        context.set_offline(False)
+        until = time.monotonic() + 40
+        while time.monotonic() < until and offline not in said_in(worker, token, chat):
+            time.sleep(0.5)
+        carried = [one.get("files") or [] for one in worker.request(f"/v2/chats/{chat}/state", token).get("messages", []) if one["body"] == offline]
+        if len(carried) != 1 or len(carried[0]) != 1:
+            wrong(f"the picture shared offline did not go with its words: {carried}")
+        if said_in(worker, token, chat).count(offline) != 1:
+            wrong("words shared offline did not reach the chat once the network was back")
+        else:
+            say("a share goes to the chat chosen, with its picture, and offline once the network is back")
+        context.close()
 def main() -> int:
     worker = harness.Worker(DRIVE)
     with DRIVE.session() as browser:
@@ -192,7 +295,8 @@ def main() -> int:
             wrong(f"a push link opened {state}")
         wait(page, "() => document.querySelector('[data-chat-app]')?.dataset.chatApp === 'chat'", "the linked chat to open")
         context.close()
+        shares(browser, worker, tokens[OWNER], spaces["Team"], chats["Team talk"])
     return DRIVE.verdict(
-        "Orden Chat lists a space's chats, opens one, sends and hears live, opens a held message's menu, and sends what was written offline once"
+        "Orden Chat lists a space's chats, opens one, sends and hears live, opens a held message's menu, sends what was written offline once, and sends a share to the chat chosen"
     )
 sys.exit(main())

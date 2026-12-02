@@ -305,6 +305,7 @@ describe('the badge in front of a name', () => {
       .map((one) => one.name)
       .sort()
     expect(asking).toEqual([
+      'lib/mobile/src/NotesShare.svelte',
       'lib/palette/src/Palette.svelte',
       'lib/save-place/src/SavePlace.svelte',
       'lib/spaces/src/SpaceBadge.svelte',

@@ -8,6 +8,24 @@ export async function put(file: Blob): Promise<string> {
   if (!hash) throw new Error('the file did not go up')
   return hash
 }
+export async function refOf(file: File): Promise<FileRef> {
+  const ready = await prepared(file)
+  const [hash, preview] = await Promise.all([
+    put(ready.blob),
+    ready.preview ? put(ready.preview) : Promise.resolve(undefined),
+  ])
+  return {
+    hash,
+    name: ready.name,
+    size: ready.blob.size,
+    type: ready.type,
+    ...(ready.width ? { width: ready.width } : {}),
+    ...(ready.height ? { height: ready.height } : {}),
+    ...(preview ? { preview } : {}),
+    ...(ready.seconds ? { seconds: ready.seconds } : {}),
+    ...(ready.wave ? { wave: ready.wave } : {}),
+  }
+}
 export interface Attachment {
   id: number
   name: string
@@ -66,22 +84,7 @@ export class Attachments {
   }
   private async send(id: number, file: File): Promise<void> {
     try {
-      const ready = await prepared(file)
-      const [hash, preview] = await Promise.all([
-        put(ready.blob),
-        ready.preview ? put(ready.preview) : Promise.resolve(undefined),
-      ])
-      const ref: FileRef = {
-        hash,
-        name: ready.name,
-        size: ready.blob.size,
-        type: ready.type,
-        ...(ready.width ? { width: ready.width } : {}),
-        ...(ready.height ? { height: ready.height } : {}),
-        ...(preview ? { preview } : {}),
-        ...(ready.seconds ? { seconds: ready.seconds } : {}),
-        ...(ready.wave ? { wave: ready.wave } : {}),
-      }
+      const ref = await refOf(file)
       this.list = this.list.map((one) => (one.id === id ? { ...one, ref } : one))
     } catch {
       this.list = this.list.map((one) => (one.id === id ? { ...one, failed: true } : one))

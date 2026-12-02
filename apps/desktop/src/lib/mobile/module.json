@@ -12,6 +12,9 @@
     "space-kept",
     "workspace",
     "modes",
-    "panes"
+    "panes",
+    "marks",
+    "tree",
+    "share-sheet"
   ]
 }

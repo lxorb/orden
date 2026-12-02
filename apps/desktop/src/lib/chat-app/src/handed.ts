@@ -1,5 +1,7 @@
 import { answer, frameWord, heardLinks, method } from '../../platform/src/api'
+import { letGo } from '../../share-sheet/src/api'
 import type { ChatNav } from './nav.svelte'
+import type { ShareChats } from './share'
 
 export interface Handed {
   link: string
@@ -39,13 +41,26 @@ export async function openHanded(
   if (reply) await chats.post(nav.chat, { body: reply })
   return true
 }
-export function watchHanded(nav: ChatNav, chats: Store): () => void {
+export function watchHanded(nav: ChatNav, chats: Store & ShareChats): () => void {
   const hearing = heardLinks((link) => void openHanded({ link, reply: '' }, nav, chats))
   const read = method('handed')
   if (!read) return hearing
+  let asking = false
   const look = async () => {
     const said = await frameWord()
-    if (said) await openHanded(handedOf(read(said)), nav, chats)
+    if (!said) return
+    await openHanded(handedOf(read(said)), nav, chats)
+    const shared = asking ? '' : (method('shared')?.(said) ?? '')
+    if (!shared) return
+    asking = true
+    await import('./share')
+      .then((one) => one.askChat(shared, said, nav, chats))
+      .catch(() => undefined)
+      .finally(() => {
+        asking = false
+        letGo(said, shared)
+        if (method('shared')?.(said)) void look()
+      })
   }
   answer('__ordenHanded', () => void look())
   void look()

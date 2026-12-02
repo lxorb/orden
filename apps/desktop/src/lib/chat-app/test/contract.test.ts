@@ -25,6 +25,7 @@ describe('the Orden Chat shell', () => {
       'loadChatApp',
       'openHanded',
       'watchHanded',
+      'watchOutbox',
       'watchPhone',
     ])
     expect(WIDE).toBe(600)
@@ -38,8 +39,11 @@ describe('the Orden Chat shell', () => {
     )
     expect([...new Set(reached)].sort()).toEqual([
       'accounts',
+      'glyphs',
+      'held-database',
       'phone-kit',
       'platform',
+      'share-sheet',
       'ui-controls',
       'ui-kit',
       'undo-toast',

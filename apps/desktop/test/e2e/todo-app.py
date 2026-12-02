@@ -115,7 +115,26 @@ def add(page: Any, words: str) -> None:
     page.keyboard.type(words)
     page.keyboard.press("Enter")
     wait_for(page, "!document.querySelector('[data-todos-quick-sheet]')", "quick add closing once the todo is added")
-def phone(browser: Browser, server: Server, wide: int, dark: bool = False) -> Any:
+BRIDGE = """
+(share) => {
+  const held = { shared: share, word: 'the frame', done: 0 }
+  window.__android = held
+  window.__ORDEN_SYSTEM__ = {
+    insets: () => '{"top":24,"right":0,"bottom":24,"left":0}',
+    askForTheFrame: () => window.__ordenFrame?.(held.word),
+    bars: () => undefined,
+    handed: () => '{}',
+    shared: (said) => (said === held.word ? held.shared : ''),
+    sharedBytes: () => '',
+    sharedDone: () => {
+      held.shared = ''
+      held.done++
+    },
+  }
+}
+"""
+SHARED = {"action": "android.intent.action.SEND", "subject": "Huts in the Alps", "items": [{"text": "https://huts.example/list"}]}
+def phone(browser: Browser, server: Server, wide: int, dark: bool = False, share: bool = False) -> Any:
     context = DRIVE.context(
         browser,
         viewport={"width": wide, "height": 844},
@@ -127,11 +146,38 @@ def phone(browser: Browser, server: Server, wide: int, dark: bool = False) -> An
     )
     context.add_init_script(PHONE)
     context.route("https://orden.so/**", server.answer)
+    if share:
+        context.add_init_script(f"({BRIDGE})({json.dumps(json.dumps(SHARED))})")
     page = context.new_page()
     page.on("pageerror", lambda error: wrong(f"page error: {error}"))
     page.on("requestfailed", lambda request: "/assets/" in request.url and wrong(f"not loaded: {request.url}"))
     page.goto(f"{DRIVE.origin}/", wait_until="domcontentloaded")
     return page
+def shares(browser: Browser, server: Server, wide: int, dark: bool, tag: str) -> None:
+    look = phone(browser, server, wide, dark, share=True)
+    signed_in(look)
+    wait_for(look, "document.querySelector('[data-share-sheet]')", "a share to open the share sheet")
+    wait_for(look, "document.querySelectorAll('[data-share-place]').length > 1", "the labels in the sheet")
+    look.wait_for_timeout(500)
+    shots(look, f"{tag}-9-share")
+    looked(look, f"the share sheet {tag}")
+    if look.evaluate("() => document.activeElement?.matches('input')"):
+        wrong(f"{tag}: the share sheet opens with its title focused, so the keyboard covers it")
+    if tag != "iphone-light":
+        look.locator("[data-share-cancel]").tap()
+        wait_for(look, "window.__android.done === 1", "Cancel to let the share go")
+        look.context.close()
+        return
+    label = look.locator("[data-share-place]").nth(1).get_attribute("data-share-place")
+    look.locator("[data-share-place]").nth(1).tap()
+    look.locator("[data-share-save]").tap()
+    wait_for(look, "document.querySelector('[data-share-told]')", "a toast saying the todo was added")
+    made = look.evaluate("() => window.ordenTodos.todos.find((one) => one.title.startsWith('Huts in the Alps'))")
+    if not made or made["labels"] != [label]:
+        wrong(f"the share did not become a todo with the label {label}: {made}")
+    look.locator("[data-share-told] button").tap()
+    wait_for(look, "document.querySelector('[data-todos-sheet] [data-todo-editor]')", "Open on the toast to open the todo")
+    look.context.close()
 def back(page: Any, what: str, until: str) -> None:
     page.go_back()
     wait_for(page, until, what)
@@ -267,6 +313,7 @@ def drive(browser: Browser) -> None:
             wait_for(look, "document.querySelector('[data-todo-app=board]')", "the board")
             shots(look, f"{tag}-8-board")
             look.context.close()
+            shares(browser, server, wide, dark, tag)
     tablet = phone(browser, server, 800)
     signed_in(tablet)
     wait_for(tablet, f"{TODOS}.todos.length >= 8", "the seeded todos on a tablet")

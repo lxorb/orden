@@ -557,6 +557,61 @@ def exact(worker: harness.Worker) -> None:
         gap.mend()
         adb("reverse", f"tcp:{phone_kit.PORT}", f"tcp:{phone_kit.PORT}")
         gap.close()
+SHARED = "Huts along the alpine route"
+def shares(page: Page) -> None:
+    adb(
+        "shell",
+        "am",
+        "start",
+        "-W",
+        "-a",
+        "android.intent.action.SEND",
+        "-t",
+        "text/plain",
+        "--es",
+        "android.intent.extra.SUBJECT",
+        f"'{SHARED}'",
+        "--es",
+        "android.intent.extra.TEXT",
+        "'https://huts.example/route'",
+        "-n",
+        f"{PHONE.package}/{phone_kit.ACTIVITY}",
+    )
+    try:
+        page.wait_for("!!document.querySelector('[data-share-sheet]')", "a share opening the share sheet", 30)
+    except SystemExit as gave:
+        wrong(str(gave))
+        return
+    time.sleep(1)
+    PHONE.keys_down("when a share opens its sheet")
+    PHONE.shot("14-share-sheet")
+    title = page.evaluate("document.querySelector('[data-share-title]')?.value ?? ''")
+    if title != SHARED:
+        wrong(f"the sheet does not offer the subject as the title: {title!r}")
+    space = page.evaluate(
+        f"[...document.querySelectorAll('[data-share-space]')].find((one) => one.textContent.includes({json.dumps(SPACE)}))?.dataset.shareSpace ?? ''"
+    )
+    if not space:
+        wrong(f"the sheet does not offer the space {SPACE}")
+        return
+    page.press(f"[data-share-space='{space}']")
+    time.sleep(2)
+    rows = page.evaluate(
+        "[...document.querySelectorAll('[data-share-place]')].map((one) => [one.querySelector('.orden-row-label').textContent.trim(), one.classList.contains('is-on')])"
+    )
+    say(f"share: the rows of {SPACE}: {rows}")
+    if not rows or rows[0] != ["Top of space", True]:
+        wrong(f"the top of {SPACE} is not the first row, chosen: {rows}")
+    page.press("[data-share-save]")
+    page.wait_for(
+        f"{WS}.files.some((one) => one.path.endsWith({json.dumps(f'/{SHARED}.md')}))",
+        "the shared note written in the space chosen",
+        30,
+    )
+    page.wait_for("!!document.querySelector('[data-share-told]')", "a toast saying where the share went")
+    PHONE.shot("15-share-saved")
+    page.press("[data-share-told] button")
+    page.wait_for(f"({WS}.active?.name ?? '').startsWith({json.dumps(SHARED)})", "Open on the toast opening the note")
 def seed(worker: harness.Worker) -> None:
     token = worker.account(EMAIL)
     SEEDED["token"] = token
@@ -576,6 +631,7 @@ def steps(worker: harness.Worker) -> None:
     caret_stays_seen(page)
     syncs_up(page, worker, SEEDED["space"])
     PHONE.keys_down("after the last note")
+    shares(page)
     back_order()
     both_lights()
     long_list()

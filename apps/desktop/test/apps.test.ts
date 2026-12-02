@@ -79,7 +79,8 @@ describe('the apps one project builds (#2286)', () => {
     expect(adds('todo')).toEqual(['AddTodoTile'])
     expect(leaves('chat')).toEqual([...NOTES, ...REMINDERS, 'TodayWidget'].sort())
     expect(adds('chat')).toEqual(['ChatActionReceiver', 'ChatMessages'])
-    for (const app of ['track', 'todo', 'chat']) {
+    expect(read(ANDROID, 'src', 'chat', 'AndroidManifest.xml')).not.toContain('android.intent.action.SEND')
+    for (const app of ['track', 'todo']) {
       const removed = [
         ...read(ANDROID, 'src', app, 'AndroidManifest.xml').matchAll(
           /<intent-filter tools:node="remove">([\s\S]*?)<\/intent-filter>/g,

@@ -7,6 +7,7 @@ const hosted = () => (__ORDEN_APP__ === 'orden' ? import('./view/host-here') : P
 const elsewhere = (): Promise<never> => Promise.reject(new Error('only the full Orden keeps chats in files'))
 export const chatStore = () => import('./store.svelte')
 export const chatHosting = () => import('./view/host')
+export const chatFiles = () => import('./view/attachments.svelte')
 export const chatPlaces = () =>
   __ORDEN_APP__ === 'orden' ? import('./places-here.svelte').then((one) => one.placesHere) : elsewhere()
 export const chatOpening = () => hosted().then(() => import('./view/open'))

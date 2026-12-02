@@ -5,26 +5,24 @@ import { readShared } from '../../import/src/api'
 const world = vi.hoisted(() => ({
   readOnly: ['/theirs'] as string[],
   spaces: [] as { id: string; name: string; root: string }[],
-  answer: 'new',
-  asked: [] as { options: { id: string }[] }[],
+  chosen: null as { root: string; into: string; title: string; where: string } | null,
+  asked: 0,
+  said: [] as string[],
   shared: 'a link',
   done: 0,
-  open: false,
-  typed: [] as string[],
-  tasks: [] as { root?: string; typed?: boolean }[],
 }))
 vi.mock('../../sharing/src/api', () => ({
   canWriteAt: (path: string) => !world.readOnly.some((root) => path.startsWith(root)),
 }))
-const imported: { target: { root: string } }[] = []
+const imported: { title: string; root: string; folder: string; into: string | undefined }[] = []
 providePort('import.bring', {
   here: () => Promise.resolve(new Set()),
   browser: () => Promise.resolve([]),
   notes: () => Promise.resolve({ picked: false, trouble: null }),
   shared: (json) => Promise.resolve(readShared(json)),
-  landShared: (_shared, _bytes, root) => {
-    imported.push({ target: { root } })
-    return Promise.resolve(null)
+  landShared: (shared, _bytes, root, folder, into) => {
+    imported.push({ title: shared.title, root, folder, into })
+    return Promise.resolve(`${root}/${into ? `${into}/` : ''}${shared.title}.md`)
   },
 })
 vi.mock('../../platform/src/api', async (original) => ({
@@ -42,40 +40,29 @@ vi.mock('../../platform/src/api', async (original) => ({
   answer: () => undefined,
 }))
 vi.mock('./widgets.svelte', () => ({ watchWidgets: () => () => undefined }))
-vi.mock('../../panes/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../panes/src/api')>()),
-  views: { of: () => (world.open ? { state: { readOnly: false } } : null) },
-}))
-vi.mock('../../commands/src/api', () => ({
-  appCommands: () => [],
-  putPicture: () => undefined,
-  writeAtCaret: (_view: unknown, words: string) => void world.typed.push(words),
-}))
-vi.mock('../../ui-kit/src/api', async (original) => ({
-  ...(await original<typeof import('../../ui-kit/src/api')>()),
-  prompt: {
-    choose: (question: { options: { id: string }[] }) => {
-      world.asked.push(question)
-      return Promise.resolve(world.answer)
-    },
+vi.mock('./share-notes', () => ({
+  askNotes: async (
+    _shared: unknown,
+    _bytes: unknown,
+    land: (chosen: { root: string; into: string; title: string }) => Promise<string | null>,
+  ) => {
+    world.asked++
+    const { chosen } = world
+    return chosen && { path: await land(chosen), where: chosen.where }
+  },
+  sayNotes: (words: string) => {
+    world.said.push(words)
+    return Promise.resolve()
   },
 }))
-vi.mock('../../tasks-model/src/api', async (original) => ({
-  ...(await original<typeof import('../../tasks-model/src/api')>()),
-  addTask: (_text: string, options: { root?: string; typed?: boolean } = {}) => {
-    world.tasks.push(options)
-    return Promise.resolve({ path: `${options.root}/Inbox.md`, line: 0 })
-  },
-}))
+vi.mock('../../commands/src/api', () => ({ appCommands: () => [] }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    get spaces() {
+    get shownSpaces() {
       return world.spaces
     },
     activeSpace: { id: 'theirs', name: 'Theirs', root: '/theirs' },
-    get active() {
-      return world.open ? { kind: 'note', shown: 'Open' } : null
-    },
+    active: null,
     panes: { focusedId: 'a' },
     open: () => Promise.resolve(),
     openEntry: () => Promise.resolve(),
@@ -93,59 +80,42 @@ beforeEach(() => {
   imported.length = 0
   world.readOnly = ['/theirs']
   world.spaces = [THEIRS, MINE]
-  world.answer = 'new'
-  world.asked = []
+  world.chosen = { root: '/mine', into: '', title: 'a link', where: 'Mine' }
+  world.asked = 0
+  world.said = []
   world.shared = 'a link'
   world.done = 0
-  world.open = false
-  world.typed = []
-  world.tasks = []
 })
-describe('a share while the open space is shared to be read', () => {
-  test('makes its note in the first space that may be written in', async () => {
+describe('a share with a space that may be written in', () => {
+  test('asks where once and lands where it was told, then says so', async () => {
     await share()
     await vi.waitFor(() => expect(imported).toHaveLength(1))
-    expect(imported[0]?.target.root).toBe('/mine')
+    expect(world.asked).toBe(1)
+    expect(imported[0]).toEqual({ title: 'a link', root: '/mine', folder: 'assets', into: '' })
+    await vi.waitFor(() => expect(world.said).toEqual(['Saved to Mine']))
     expect(world.done).toBe(1)
   })
-  test("makes its task in the reader's one inbox, naming no space (#1157)", async () => {
-    world.answer = 'task'
-    await share()
-    await vi.waitFor(() => expect(world.tasks).toEqual([{ typed: false }]))
-  })
-  test("in the reader's own space, stays there", async () => {
-    world.readOnly = []
+  test('lands in the folder chosen, under the title as it was typed, its pictures in the space assets', async () => {
+    world.chosen = { root: '/mine', into: 'Trips/Alps', title: 'Huts to try', where: 'Alps' }
     await share()
     await vi.waitFor(() => expect(imported).toHaveLength(1))
-    expect(imported[0]?.target.root).toBe('/theirs')
+    expect(imported[0]).toEqual({ title: 'Huts to try', root: '/mine', folder: 'assets', into: 'Trips/Alps' })
+    await vi.waitFor(() => expect(world.said).toEqual(['Saved to Alps']))
+  })
+  test('cancelled, writes nothing and lets the share go', async () => {
+    world.chosen = null
+    await share()
+    await vi.waitFor(() => expect(world.done).toBe(1))
+    expect(imported).toEqual([])
+    expect(world.said).toEqual([])
   })
 })
 describe('a share with no space that may be written in', () => {
-  test('makes nothing and is kept, not let go of', async () => {
+  test('asks nothing, makes nothing and is kept, not let go of', async () => {
     world.spaces = [THEIRS]
     await share()
+    expect(world.asked).toBe(0)
     expect(imported).toEqual([])
-    expect(world.tasks).toEqual([])
-    expect(world.asked).toEqual([])
     expect(world.done).toBe(0)
-  })
-  test('is offered only for the note open to write in', async () => {
-    world.spaces = [THEIRS]
-    world.open = true
-    world.answer = 'here'
-    await share()
-    expect(world.asked.map((one) => one.options.map((option) => option.id))).toEqual([['here']])
-    expect(world.typed).toEqual(['a link'])
-    expect(world.done).toBe(1)
-  })
-})
-describe('words shared into the open note', () => {
-  test('open no markup there', async () => {
-    world.readOnly = []
-    world.open = true
-    world.answer = 'here'
-    world.shared = 'see <img src=x onerror=alert(1)>'
-    await share()
-    expect(world.typed).toEqual(['see \\<img src=x onerror=alert(1)>'])
   })
 })

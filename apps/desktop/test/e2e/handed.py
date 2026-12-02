@@ -241,29 +241,56 @@ def rows(page: Page) -> list[dict]:
              dim: one.classList.contains('dim'),
            }))"""
     )
+SHEET = "[data-share-sheet]"
+def sheet_rows(page: Page) -> list[dict]:
+    return page.evaluate(
+        """() => [...document.querySelectorAll('[data-share-place]')].map((one) => ({
+             id: one.dataset.sharePlace,
+             label: one.querySelector('.orden-row-label')?.textContent?.trim() ?? '',
+             on: one.classList.contains('is-on'),
+           }))"""
+    )
 def shared_at_a_cold_start(page: Page) -> str:
-    page.wait_for_selector(".sheet .orden-button", timeout=20000)
+    page.wait_for_selector(SHEET, timeout=20000)
     page.wait_for_timeout(500)
     shot(page, "01-the-sheet-asks-at-a-cold-start")
-    labels = page.evaluate(
-        """() => [...document.querySelectorAll('.sheet .orden-button')]
-             .map((one) => one.textContent.trim()).filter(Boolean)"""
-    )
-    say(f"[cold] the sheet offers {labels}")
-    if "New note" not in labels:
-        wrong(f"the sheet does not offer a note of its own: {labels}")
-    page.locator(".sheet").get_by_role("button", name="New note", exact=True).click()
+    if page.evaluate("() => document.activeElement?.matches('input')"):
+        wrong("the sheet opens with its title focused, so the keyboard covers it")
+    title = page.input_value("[data-share-title]")
+    count = page.evaluate("() => document.querySelector('[data-share-count]')?.textContent ?? ''")
+    thumb = page.evaluate("() => !!document.querySelector('[data-share-thumb]')")
+    spaces = page.evaluate("() => document.querySelectorAll('[data-share-space]').length")
+    listed = sheet_rows(page)
+    say(f"[cold] title {title!r}, count {count!r}, picture {thumb}, {spaces} spaces, rows {json.dumps(listed)}")
+    if title != "A page worth keeping":
+        wrong(f"the sheet does not offer the subject as the title: {title!r}")
+    if count != "1 text, 1 picture":
+        wrong(f"the sheet does not count what came: {count!r}")
+    if not thumb:
+        wrong("the sheet does not draw the shared picture")
+    if spaces < 1:
+        wrong("the sheet offers no space")
+    if not listed or listed[0]["label"] != "Top of space" or not listed[0]["on"]:
+        wrong(f"the top of the space is not the first row, chosen: {listed}")
+    page.click("[data-share-save]")
     wait_for(
         page,
         "window.ordenApp.workspace.notes.some((one) => one.name.startsWith('A page worth keeping'))",
         "the shared note to land",
         patience=30,
     )
+    page.wait_for_selector("[data-share-told]", timeout=10000)
+    told = page.evaluate("() => document.querySelector('[data-share-told]')?.textContent ?? ''")
+    say(f"[cold] the toast says {told!r}")
+    shot(page, "02-saved-with-a-toast")
+    if "Saved to" not in told:
+        wrong(f"the toast does not say where the share went: {told!r}")
+    page.locator("[data-share-told]").get_by_role("button", name="Open").click()
     page.wait_for_timeout(900)
     state = page.evaluate(STATE)
     say(f"[cold] {json.dumps(state)}")
     if not (state["name"] or "").startswith("A page worth keeping"):
-        wrong(f"the shared note was not opened: {state['name']!r}")
+        wrong(f"Open on the toast did not open the shared note: {state['name']!r}")
     doc = state["doc"]
     for wanted in ("source: https://example.test/a/plan", "date: 20"):
         if wanted not in doc:
@@ -292,7 +319,7 @@ def shared_at_a_cold_start(page: Page) -> str:
            }"""
     )
     say(f"[cold] the picture as the editor drew it: {json.dumps(drawn)}")
-    shot(page, "02-shared-at-a-cold-start")
+    shot(page, "03-shared-at-a-cold-start")
     if not drawn:
         wrong("the shared picture is not in the note at all")
     else:
@@ -302,39 +329,59 @@ def shared_at_a_cold_start(page: Page) -> str:
         if not drawn["complete"] or drawn["width"] < 1:
             wrong(f"the shared picture did not draw: {drawn}")
     return state["open"]
-def shared_while_it_is_open(page: Page) -> None:
+FOLDER = """
+async () => {
+  const ws = window.ordenApp.workspace
+  if (ws.tree?.children?.some((one) => one.is_dir && one.name === 'Trips')) return
+  const trips = await ws.noteFrom('# Trips\\n', ws.activeSpace.root)
+  await ws.createInside(trips, (folder) => ws.createNote(folder, 'Alps'))
+  await ws.loadTree()
+}
+"""
+def shared_into_a_folder(page: Page) -> None:
     page.evaluate(SEED, NOTE)
     wait_for(page, "window.orden", "the editor")
+    page.evaluate(FOLDER)
     page.wait_for_timeout(500)
-    page.evaluate(
-        "() => { const view = window.orden; view.dispatch({ selection: { anchor: view.state.doc.length } }); view.focus() }"
+    hand(page, SHARE_WORDS)
+    page.wait_for_selector(SHEET, timeout=10000)
+    page.wait_for_timeout(500)
+    listed = sheet_rows(page)
+    say(f"[folder] rows {json.dumps(listed)}")
+    trips = next((one for one in listed if one["label"] == "Trips"), None)
+    if not trips:
+        wrong(f"the sheet does not list the folder: {listed}")
+        return
+    if not next((one for one in listed if one["on"] and one["label"] == "Top of space"), None):
+        wrong(f"the place kept from the last share is not chosen: {listed}")
+    page.click(f"[data-share-place='{trips['id']}']")
+    page.fill("[data-share-title]", "One more thing to try")
+    shot(page, "04-a-folder-chosen")
+    page.click("[data-share-save]")
+    wait_for(
+        page,
+        "window.ordenApp.workspace.files.some((one) => /[\\/]Trips[\\/]One more thing to try\\.md$/.test(one.path))",
+        "the shared note to land in the folder chosen, under the title typed",
+        patience=30,
     )
     hand(page, SHARE_WORDS)
-    page.wait_for_selector(".sheet .orden-button", timeout=10000)
+    page.wait_for_selector(SHEET, timeout=10000)
     page.wait_for_timeout(500)
-    shot(page, "03-the-sheet-asks")
-    labels = page.evaluate(
-        """() => [...document.querySelectorAll('.sheet .orden-button')]
-             .map((one) => one.textContent.trim()).filter(Boolean)"""
-    )
-    say(f"[open] the sheet offers {labels}")
-    if not any(one.startswith("Add to") for one in labels):
-        wrong(f"the sheet does not offer the note in front of you: {labels}")
-    page.locator(".sheet").get_by_role("button", name="Add to Handed").click()
+    again = sheet_rows(page)
+    say(f"[folder] the next share starts on {json.dumps([one['label'] for one in again if one['on']])}")
+    if not next((one for one in again if one["on"] and one["label"] == "Trips"), None):
+        wrong(f"the next share does not start in the folder used last: {again}")
+    before = page.evaluate(STATE)
+    page.click("[data-share-cancel]")
     page.wait_for_timeout(900)
-    state = page.evaluate(STATE)
-    say(f"[open] {json.dumps(state)}")
-    shot(page, "04-added-to-the-open-note")
-    if not (state["name"] or "").startswith("Handed"):
-        wrong(f"the words went somewhere else: {state['name']!r}")
-    if "one more thing" not in state["doc"]:
-        wrong(f"the words did not land in the note: {state['doc']!r}")
-    if state["doc"].count("one more thing") != 1:
-        wrong(f"the words landed more than once: {state['doc']!r}")
+    after = page.evaluate(STATE)
+    if len(after["files"]) != len(before["files"]):
+        wrong("Cancel wrote the share anyway")
 def dismissing_it_does_nothing(page: Page) -> None:
     before = page.evaluate(STATE)
+    done = page.evaluate("() => window.__android.said.done")
     hand(page, SHARE_WORDS)
-    page.wait_for_selector(".sheet .orden-button", timeout=10000)
+    page.wait_for_selector(SHEET, timeout=10000)
     page.wait_for_timeout(400)
     page.keyboard.press("Escape")
     page.wait_for_timeout(900)
@@ -344,8 +391,41 @@ def dismissing_it_does_nothing(page: Page) -> None:
         wrong("dismissing the sheet wrote into the note anyway")
     if len(after["notes"]) != len(before["notes"]):
         wrong(f"dismissing the sheet made a note: {after['notes']}")
-    if not page.evaluate("() => window.__android.said.done >= 3"):
+    if not page.evaluate(f"() => window.__android.said.done > {done}"):
         wrong("the activity was never told it could let the dismissed share go")
+def the_sheet_looks(browser: Browser) -> None:
+    for scheme in ("light", "dark"):
+        for width in (390, 360):
+            context = browser.new_context(
+                service_workers="block",
+                viewport={"width": width, "height": 800},
+                color_scheme=scheme,
+                has_touch=True,
+                is_mobile=True,
+                user_agent=AGENT,
+            )
+            for one in (ACTIVITY, SPEECH, PICKERS):
+                context.add_init_script(f"({one})()")
+            page = context.new_page()
+            page.goto(ORIGIN, wait_until="domcontentloaded")
+            started(page)
+            page.evaluate(FOLDER)
+            page.wait_for_timeout(400)
+            page.evaluate(
+                """([shared, bytes]) => {
+                     window.__android.shared = shared
+                     window.__android.bytes = bytes
+                     window.__ordenHanded()
+                   }""",
+                [json.dumps(SHARE_LINK), {"1": base64.b64encode(SHARED_PICTURE).decode()}],
+            )
+            page.wait_for_selector(SHEET, timeout=20000)
+            page.wait_for_timeout(700)
+            shot(page, f"20-the-sheet-{scheme}-{width}")
+            wide = page.evaluate("() => document.documentElement.scrollWidth")
+            if wide > width:
+                wrong(f"the sheet is wider than a {width} px phone: {wide}")
+            context.close()
 def hand(page: Page, share: dict) -> None:
     page.evaluate(
         """([shared, bytes]) => {
@@ -588,7 +668,7 @@ def on_a_desktop(browser: Browser) -> None:
 def drive(browser: Browser) -> None:
     page = fresh(browser, finger=True, share=SHARE_LINK)
     note = shared_at_a_cold_start(page)
-    shared_while_it_is_open(page)
+    shared_into_a_folder(page)
     dismissing_it_does_nothing(page)
     a_tile_and_a_widget_row(page, note)
     what_the_widget_draws(page)
@@ -599,7 +679,9 @@ def main() -> int:
     with DRIVE.session() as browser:
         say("--- a phone ---")
         drive(browser)
+        say("--- the sheet, light and dark, at 390 and 360 ---")
+        the_sheet_looks(browser)
         say("--- a desktop ---")
         on_a_desktop(browser)
-    return DRIVE.verdict("what the phone hands over becomes a note, a command or a photograph")
+    return DRIVE.verdict("what the phone hands over becomes a note where the sheet says, a command or a photograph")
 raise SystemExit(main())

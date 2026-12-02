@@ -34,6 +34,7 @@ export interface ImportBringPort {
     bytes: ReadonlyMap<number, Uint8Array>,
     root: string,
     folder: string,
+    into?: string,
   ): Promise<string | null>
 }
 export interface McpImportPort {

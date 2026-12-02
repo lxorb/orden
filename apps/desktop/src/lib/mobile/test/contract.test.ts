@@ -9,6 +9,7 @@ const world = vi.hoisted(() => ({
   heard: new Map<string, unknown>(),
   opened: [] as string[],
   asked: [] as string[][],
+  said: [] as string[],
   done: [] as string[],
 }))
 vi.mock('../../platform/src/api', () => ({
@@ -28,12 +29,19 @@ vi.mock('../../platform/src/api', () => ({
 }))
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../tasks-model/src/api', () => ({ todos: { todos: [] } }))
-vi.mock('../../ui-kit/src/api', () => ({
-  prompt: {
-    choose: (question: { options: { id: string }[] }) => {
-      world.asked.push(question.options.map((one) => one.id))
-      return Promise.resolve('new')
-    },
+vi.mock('../src/share-notes', () => ({
+  askNotes: async (
+    shared: { title: string },
+    _bytes: unknown,
+    land: (chosen: { root: string; into: string; title: string }) => Promise<string | null>,
+  ) => {
+    world.asked.push([shared.title])
+    return { path: await land({ root: '/mine', into: 'Trips', title: 'Typed over' }), where: 'Trips' }
+  },
+  sayNotes: (words: string, onopen: () => void) => {
+    world.said.push(words)
+    onopen()
+    return Promise.resolve()
   },
 }))
 vi.mock('../../modes/src/api', () => ({
@@ -43,22 +51,18 @@ vi.mock('../../panes/src/api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   views: { of: () => null },
 }))
-vi.mock('../../commands/src/api', () => ({
-  appCommands: () => [],
-  putPicture: () => undefined,
-  writeAtCaret: () => undefined,
-}))
+vi.mock('../../commands/src/api', () => ({ appCommands: () => [] }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    spaces: [{ id: 'mine', name: 'Mine', root: '/mine' }],
+    shownSpaces: [{ id: 'mine', name: 'Mine', root: '/mine' }],
     activeSpace: { id: 'mine', name: 'Mine', root: '/mine' },
     active: null,
     panes: { focusedId: 'a' },
-    open: () => Promise.resolve(),
-    openEntry: (path: string) => {
+    open: (path: string) => {
       world.opened.push(path)
       return Promise.resolve()
     },
+    openEntry: () => Promise.resolve(),
   },
 }))
 const { startHanded } = await import('../src/api')
@@ -90,6 +94,7 @@ afterEach(() => {
   world.heard.clear()
   world.opened = []
   world.asked = []
+  world.said = []
   world.done = []
 })
 describe('the module stands on its own', () => {
@@ -105,8 +110,8 @@ describe('the handover', () => {
     stop()
     expect(world.done).toEqual([])
   })
-  test('a share of words chosen as a new note lands through the import port and opens', async () => {
-    const landed: { root: string; folder: string; words: string }[] = []
+  test('a share of words lands through the import port where the sheet says, and the toast opens it', async () => {
+    const landed: { root: string; folder: string; into: string | undefined; title: string }[] = []
     const unbind = providePort('import.bring', {
       here: () => Promise.resolve(new Set()),
       browser: () => Promise.resolve([]),
@@ -126,9 +131,9 @@ describe('the handover', () => {
               } satisfies Shared)
             : null,
         ),
-      landShared: (shared, _bytes, root, folder) => {
-        landed.push({ root, folder, words: shared.words })
-        return Promise.resolve('/mine/A link.md')
+      landShared: (shared, _bytes, root, folder, into) => {
+        landed.push({ root, folder, into, title: shared.title })
+        return Promise.resolve('/mine/Trips/Typed over.md')
       },
     })
     world.phone = true
@@ -136,9 +141,10 @@ describe('the handover', () => {
     const stop = startHanded()
     expect(world.heard.has('__ordenHanded')).toBe(true)
     await vi.waitFor(() => expect(world.done).toEqual(['word']))
-    expect(world.asked).toEqual([['new', 'task']])
-    expect(landed).toEqual([{ root: '/mine', folder: 'assets', words: 'a link' }])
-    expect(world.opened).toEqual(['/mine/A link.md'])
+    expect(world.asked).toEqual([['A link']])
+    expect(landed).toEqual([{ root: '/mine', folder: 'assets', into: 'Trips', title: 'Typed over' }])
+    expect(world.said).toEqual(['Saved to Trips'])
+    expect(world.opened).toEqual(['/mine/Trips/Typed over.md'])
     stop()
     unbind()
   })

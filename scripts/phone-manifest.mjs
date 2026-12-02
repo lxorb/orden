@@ -14,7 +14,7 @@ const CARRIED = {
   notes: [...SHARED, ...NOTES, ...MICROPHONE, ...SHARING],
   track: [...SHARED, 'TrackTile', 'TrackReceiver', 'TrackWidget'],
   todo: [...SHARED, ...REMINDERS, `${ACTION}SEND`, 'AddTodoTile', 'TodayWidget'],
-  chat: [...SHARED, ...MICROPHONE, 'ChatMessages', 'ChatActionReceiver'],
+  chat: [...SHARED, ...MICROPHONE, ...SHARING, 'ChatMessages', 'ChatActionReceiver'],
 }
 const SCHEMES = { orden: 'orden', notes: 'orden', track: 'orden-track', todo: 'orden-todo', chat: 'orden-chat' }
 const EVERY = [...new Set(Object.values(CARRIED).flat())]

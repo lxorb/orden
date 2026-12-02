@@ -174,16 +174,17 @@ def shares() -> None:
     )
     try:
         page.wait_for(
-            f"document.querySelector({json.dumps(FIELD)})?.value === {json.dumps(words)}",
-            "text shared into Orden Todo filling quick add",
+            f"document.querySelector('[data-share-title]')?.value === {json.dumps(words)}",
+            "text shared into Orden Todo opening the share sheet with it as the title",
             30,
         )
     except SystemExit as gave:
         wrong(str(gave))
         return
     PHONE.shot("8-shared")
-    page.press("[data-todos-add-go]")
+    page.press("[data-share-save]")
     page.wait_for(f"!!{held(words)}", "the shared text added as a todo")
+    page.wait_for("!!document.querySelector('[data-share-told]')", "a toast saying the todo was added")
     PHONE.keys_down("after adding the shared text")
 def alarms() -> list[str]:
     said = adb("shell", "dumpsys", "alarm", check=False)
