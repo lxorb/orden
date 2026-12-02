@@ -284,7 +284,7 @@ def one(
     shot(page, f"{label}-{name}-context-{scheme}")
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
-    page.evaluate("() => window.ordenApp.settings.show()")
+    page.evaluate("(phone) => window.ordenApp.settings.show(phone ? 'general' : undefined)", device == "phone")
     page.wait_for_selector('[role="region"][aria-label="Settings"]', timeout=15000)
     page.wait_for_timeout(900)
     rows.update(measure(page, SETTINGS))

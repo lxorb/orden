@@ -115,7 +115,7 @@
   <div
     class="under"
     class:moving={dragged !== null && settle === 0}
-    style:transform="translateX({-UNDER_SHIFT * 100 * covered * side}%)"
+    style:transform={covered === 0 ? undefined : `translateX(${-UNDER_SHIFT * 100 * covered * side}%)`}
     style:transition-duration={settle ? `${settle}ms` : undefined}
     style:transition-timing-function={settle ? 'var(--ease-settle)' : undefined}
     inert={shown !== null}

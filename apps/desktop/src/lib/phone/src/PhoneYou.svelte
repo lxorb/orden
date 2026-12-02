@@ -1,24 +1,10 @@
 <script lang="ts">
-  import MessageSquareWarning from 'lucide/dist/esm/icons/message-square-warning.mjs'
-  import NotepadText from 'lucide/dist/esm/icons/notepad-text.mjs'
   import { account, arriving, ownFace, wornAvailability } from '../../accounts/src/api'
   import { Avatar } from '../../faces/src/api'
-  import { showAccount } from '../../settings/src/api'
+  import { settings } from '../../settings/src/api'
   import { dur, fade } from '../../platform/src/api'
-  import { showFeedback } from '../../surfaces/src/api'
 
-  const { scratchpad }: { scratchpad: () => void } = $props()
   const who = $derived(account.name)
-  function show(event: MouseEvent) {
-    showAccount(
-      event,
-      [
-        { label: 'Scratchpad', icon: NotepadText, run: scratchpad },
-        { label: 'Send feedback', icon: MessageSquareWarning, run: showFeedback },
-      ],
-      false,
-    )
-  }
 </script>
 
 {#if arriving.showing}
@@ -30,10 +16,9 @@
   class="you"
   class:looking={account.restoring}
   data-phone-you
-  aria-label={who ?? 'Sign in'}
-  aria-haspopup="menu"
+  aria-label={who ? `${who}, settings` : 'Settings'}
   disabled={account.restoring}
-  onclick={show}
+  onclick={() => (settings.open = true)}
 >
   <Avatar
     face={ownFace()}

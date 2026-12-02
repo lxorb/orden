@@ -3799,12 +3799,13 @@ describe('Settings', () => {
     expect(settings.section).toBe('appearance')
     vi.unstubAllGlobals()
   })
-  test('on a phone it stands over the note it was opened from, and closing it brings that note back', async () => {
+  test('on a phone it is pages over the note, never a tab, and closing it leaves that note', async () => {
     const { settings } = await import('../../settings/src/api')
     viewport.device = 'phone'
     await workspace.open('/space/a.md')
     settings.show('appearance')
-    expect(workspace.active?.kind).toBe('settings')
+    expect(settings.open).toBe(true)
+    expect(workspace.settingsTab).toBeNull()
     settings.open = false
     expect(workspace.active?.path).toBe('/space/a.md')
   })

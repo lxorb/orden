@@ -55,3 +55,23 @@ test('a tab too narrow for both, in a wide window, shows them one at a time too'
     if (was) Object.defineProperty(HTMLElement.prototype, 'clientWidth', was)
   }
 })
+test('a page pushed on a phone holds its pane alone: no header of its own, no list', () => {
+  settings.section = 'appearance'
+  settings.listing = false
+  shown = mount(SettingsPanel, { target: document.body, props: { paged: true } })
+  flushSync()
+  const sheet = document.querySelector('[role="region"][aria-label="Settings"]')
+  expect(sheet?.querySelector('header')).toBeNull()
+  expect(sheet?.querySelector('nav')).toBeNull()
+  expect(sheet?.querySelector('.body')).not.toBeNull()
+})
+test('and the search page holds the field alone, whose hits push their own page', () => {
+  settings.paged = { section: null, search: true }
+  shown = mount(SettingsPanel, { target: document.body, props: { paged: true, searching: true } })
+  flushSync()
+  const sheet = document.querySelector('[role="region"][aria-label="Settings"]')
+  expect(sheet?.querySelector('.search input')).not.toBeNull()
+  expect(sheet?.querySelector('.item')).toBeNull()
+  expect(sheet?.querySelector('.body')).toBeNull()
+  settings.paged = null
+})

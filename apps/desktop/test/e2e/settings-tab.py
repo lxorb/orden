@@ -83,25 +83,36 @@ def phone(browser: Browser) -> None:
     for side in ("light", "dark"):
         scheme(page, side)
         page.evaluate("() => window.ordenApp.settings.show()")
-        one_tab_in_front(page, f"phone {side}")
+        wait_for(page, "!!document.querySelector('[data-pushed=you]')", f"[phone {side}] the Settings page")
+        page.wait_for_timeout(400)
         shot(page, f"chromium-phone-{side}-list")
-        page.locator(f"{SHEET} nav .item").nth(1).click()
-        page.wait_for_timeout(300)
-        if not page.locator(f"{SHEET} .body").count():
-            wrong(f"[phone {side}] a row opened no page")
+        if page.evaluate(COUNT) != 0:
+            wrong(f"[phone {side}] Settings is a tab, not a page")
+        page.locator("[data-pushed=you] .orden-row", has_text="Editor").first.click()
+        wait_for(page, f"!!document.querySelector('[data-pushed=settings] {SHEET} .body')", "the Editor page")
+        page.wait_for_timeout(400)
         shot(page, f"chromium-phone-{side}-page")
-        page.locator(f"{SHEET} header [aria-label=Back]").click()
-        page.wait_for_timeout(300)
-        if not page.locator(f"{SHEET} nav").count():
-            wrong(f"[phone {side}] Back did not return to the list")
-        if page.locator(f"{SHEET} header").count():
-            wrong(f"[phone {side}] the list wears a second bar under the phone's own")
+        if page.locator("[data-pushed=settings] header").count() != 1:
+            wrong(f"[phone {side}] a settings page wears a second bar under the phone's own")
+        if side == "light":
+            page.locator("[data-pushed=settings] [data-phone-back]").click()
+        else:
+            page.go_back()
+        wait_for(page, "!document.querySelector('[data-pushed=settings]')", "Back to the Settings page")
+        if not page.locator("[data-pushed=you]").count():
+            wrong(f"[phone {side}] one Back left more than one page")
+        page.locator("[data-pushed=you] .orden-row", has_text="Search settings").first.click()
+        page.locator(f"[data-pushed=settings-search] {SHEET} .search input").fill("spell")
+        page.wait_for_timeout(400)
+        shot(page, f"chromium-phone-{side}-search")
+        if not page.locator(f"[data-pushed=settings-search] {SHEET} .card").count():
+            wrong(f"[phone {side}] the search on the Settings page finds nothing")
         page.evaluate("() => (window.ordenApp.settings.open = false)")
-        page.wait_for_timeout(300)
+        wait_for(page, "!document.querySelector('[data-pushed=you]')", "Settings closed")
         if page.evaluate(COUNT) != 0:
             wrong(f"[phone {side}] closing left the Settings tab")
     page.context.close()
 def drive(browser: Browser) -> None:
     desktop(browser)
     phone(browser)
-raise SystemExit(DRIVE.run(drive, "Settings opens as one tab, by every way in, on a desktop and a phone"))
+raise SystemExit(DRIVE.run(drive, "Settings opens as one tab, by every way in, on a desktop, and as pages on a phone"))

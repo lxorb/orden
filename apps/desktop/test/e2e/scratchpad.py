@@ -7,7 +7,7 @@ PLAN = "# Plan\n\nWhat we are doing this week, and why it matters.\n"
 RIGHT = 'header [data-side-toggle="right"]'
 PAD_TAB = '[data-tab="scratchpad"]'
 YOU = "[data-phone-you]"
-PAD_ITEM = '[role="menuitem"]:has-text("Scratchpad")'
+PAD_ITEM = "[data-pushed=you] [data-phone-scratchpad]"
 CARD = "[data-scratchpad-card] .cm-content"
 SHOWN = f"[...document.querySelectorAll('{CARD}')].find((one) => one.checkVisibility())"
 PHONE_AGENT = (

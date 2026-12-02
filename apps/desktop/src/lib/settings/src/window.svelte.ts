@@ -1,8 +1,10 @@
 import type { SettingsSectionId } from '@orden/contracts'
 import { connectors } from '../../accounts/src/api'
 import { rootedAt } from '../../platform/src/api'
+import { viewport } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 
+const paging = () => viewport.device === 'phone'
 class SettingsWindow {
   section = $state<SettingsSectionId>('general')
   listing = $state(true)
@@ -11,6 +13,7 @@ class SettingsWindow {
   at = $state<'access' | null>(null)
   private held = $state<{ id: string } | { root: string } | null>(null)
   asked = $state(0)
+  paged = $state<{ section: SettingsSectionId | null; search: boolean } | null>(null)
   get space(): string | null {
     const held = this.held
     if (held === null || 'root' in held) return held?.root ?? null
@@ -21,17 +24,18 @@ class SettingsWindow {
     this.held = root === null ? null : found ? { id: found.id } : { root }
   }
   get open(): boolean {
-    return workspace.settingsShown
+    return paging() ? this.paged !== null : workspace.settingsShown
   }
   set open(on: boolean) {
-    if (on) workspace.openSettings()
+    if (paging()) this.paged = on ? (this.paged ?? { section: null, search: false }) : null
+    else if (on) workspace.openSettings()
     else workspace.closeSettings()
   }
   show(section?: SettingsSectionId, space: string | null = null) {
     this.asked++
     this.error = null
-    if (section === undefined && space === null && workspace.settingsTab !== null) {
-      workspace.openSettings()
+    if (section === undefined && space === null && (paging() ? this.paged !== null : workspace.settingsTab !== null)) {
+      this.open = true
       return
     }
     this.space = space
@@ -40,7 +44,22 @@ class SettingsWindow {
     this.section = moved ? 'ai' : (section ?? 'general')
     this.listing = section === undefined
     connectors.freshToken = null
-    workspace.openSettings()
+    if (paging()) this.paged = { section: section === undefined ? null : this.section, search: false }
+    else workspace.openSettings()
+  }
+  page(section: SettingsSectionId) {
+    this.section = section
+    this.listing = false
+    this.error = null
+    this.paged = { section, search: this.paged?.search ?? false }
+  }
+  seek() {
+    this.paged = { section: null, search: true }
+  }
+  back() {
+    if (this.paged?.section) this.paged = { ...this.paged, section: null }
+    else if (this.paged?.search) this.paged = { section: null, search: false }
+    else this.paged = null
   }
 }
 export const settings = new SettingsWindow()

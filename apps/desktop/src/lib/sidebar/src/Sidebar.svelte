@@ -520,7 +520,7 @@
         <SpaceSwitcher />
         {#if phoneTabs}
           {#await phoneYou() then PhoneYou}
-            <PhoneYou scratchpad={() => pad?.toggle?.()} />
+            <PhoneYou />
           {/await}
         {/if}
       </div>

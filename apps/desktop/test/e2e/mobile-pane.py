@@ -12,6 +12,10 @@ LISTED = """
 () => [...document.querySelectorAll('[role="region"][aria-label="Settings"] nav button.item')]
   .map((one) => one.innerText.trim())
 """
+ROWS = """
+() => [...document.querySelectorAll('[data-pushed=you] .orden-row.next .orden-row-label')]
+  .map((one) => one.innerText.trim())
+"""
 SLID = """
 () => [...document.querySelectorAll('[role="region"][aria-label="Settings"] :is(.card, .group)')]
   .filter((one) => one.checkVisibility())
@@ -49,21 +53,29 @@ def phone(browser: Browser) -> None:
     )
     page = context.new_page()
     DRIVE.open(page)
-    sections = listed(page)
+    page.evaluate("() => window.ordenApp.settings.show()")
+    wait_for(page, "() => document.querySelectorAll('[data-pushed=you] .orden-row').length > 8", "the Settings page")
+    page.wait_for_timeout(500)
+    sections = page.evaluate(ROWS)
     say(f"[phone] sections: {sections}")
     if "Mobile" in sections:
         wrong("[phone] a Mobile section is offered (#2581)")
-    if "Shortcuts" not in sections:
+    if "Editor" not in sections:
         wrong("[phone] the other sections went with it")
     DRIVE.shot(page, "phone")
-    for name in [None, *sections]:
-        if name:
-            page.evaluate("() => { window.ordenApp.settings.listing = true }")
-            page.locator('[role="region"][aria-label="Settings"] nav button.item', has_text=name).first.click()
-            page.wait_for_timeout(400)
+    for at, name in enumerate(sections):
+        page.locator("[data-pushed=you] .orden-row.next").nth(at).tap()
+        wait_for(page, "() => !!document.querySelector('[data-pushed^=settings] [role=region]')", name)
+        wait_for(page, f"() => {LANDED}", "the settings' sheets")
+        page.wait_for_timeout(400)
         slid = page.evaluate(SLID)
         if slid:
-            wrong(f"[phone] a card in {name or 'the sections'} slides inside its frame: {slid}")
+            wrong(f"[phone] a card in {name} slides inside its frame: {slid}")
+        wide = page.evaluate("() => document.documentElement.scrollWidth - innerWidth")
+        if wide > 0:
+            wrong(f"[phone] {name} is {wide}px wider than the phone")
+        page.evaluate("() => window.ordenApp.settings.back()")
+        wait_for(page, "() => !document.querySelector('[data-pushed^=settings]')", f"back from {name}")
     context.close()
 def drive(browser: Browser) -> None:
     laptop(browser)

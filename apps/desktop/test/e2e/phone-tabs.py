@@ -169,10 +169,27 @@ def phone(browser: Browser, dark: bool) -> None:
     wait_for(page, "window.ordenApp.workspace.panel === 'tree'", "back on the notes")
     page.wait_for_timeout(300)
     page.locator("[data-phone-you]").tap()
-    page.locator('[role="menuitem"]:has-text("Settings")').wait_for(state="visible", timeout=5000)
+    page.locator("[data-pushed=you] [data-phone-you-page]").wait_for(state="visible", timeout=5000)
+    page.wait_for_timeout(400)
+    if page.locator('[role="menu"]').count():
+        wrong("[phone] the avatar opened a menu, not the Settings page")
+    if not page.locator("[data-pushed=you] [data-phone-scheme=dark]").count():
+        wrong("[phone] the Settings page has no Mode")
     DRIVE.shot(page, f"{tag}you")
-    page.locator('[role="menuitem"]:has-text("Settings")').tap()
-    wait_for(page, """document.querySelector('[role="region"][aria-label="Settings"]')""", "the settings")
+    page.locator("[data-pushed=you] button.orden-row", has_text="Editor").tap()
+    wait_for(page, """document.querySelector('[data-pushed=settings] [role="region"][aria-label="Settings"]')""", "the Editor page")
+    page.wait_for_timeout(400)
+    if page.locator("[data-pushed=settings] header").count() != 1:
+        wrong("[phone] a settings page has more than one header")
+    if page.locator("main button.fab").count():
+        wrong("[phone] the + button is over a settings page")
+    DRIVE.shot(page, f"{tag}settings-editor")
+    page.locator("[data-pushed=settings] [data-phone-back]").tap()
+    wait_for(page, "!document.querySelector('[data-pushed=settings]')", "back on the Settings page")
+    page.locator("[data-pushed=you] [data-phone-back]").first.tap()
+    wait_for(page, "!document.querySelector('[data-pushed=you]')", "back on the notes")
+    if not bar_seen(page):
+        wrong("[phone] back from Settings did not bring the tab bar")
     context.close()
 def drive(browser: Browser) -> None:
     laptop(browser)

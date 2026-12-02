@@ -311,8 +311,8 @@ describe('what hides a web page', () => {
   test('the row floats over the panes rather than taking room from them', () => {
     const app = read('App.svelte')
     const panes = app.slice(app.indexOf('class="panes"'))
-    const inPanes = panes.slice(0, panes.indexOf('\n        </div>'))
-    expect(inPanes).toContain('{#if !noticesOver}\n            {@render notices()}')
+    const inPanes = panes.slice(0, panes.indexOf('\n          </div>'))
+    expect(inPanes).toMatch(/\{#if !noticesOver\}\s*\{@render notices\(\)\}/)
     const style = app.slice(app.indexOf('<style>'))
     const row = style.slice(style.indexOf('  .notices {'))
     const rule = row.slice(0, row.indexOf('}'))
@@ -325,7 +325,7 @@ describe('what hides a web page', () => {
       /const noticesOver = \$derived\(viewport\.drawer \|\| \(panesWide > 0 && panesWide < NOTICE_ROOM\)\)/,
     )
     const main = app.slice(app.indexOf('<div class="middle"'), app.indexOf('</main>'))
-    const after = main.slice(main.lastIndexOf('\n  </div>'))
+    const after = main.slice(main.lastIndexOf('\n  {/snippet}'))
     expect(after).toContain('{#if noticesOver}')
     expect(after).toContain('{@render notices()}')
     const style = app.slice(app.indexOf('<style>'))

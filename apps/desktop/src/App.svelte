@@ -309,6 +309,7 @@
   })
   $effect(() => closeOnBack(menu.open, () => menu.hide()))
   $effect(() => closeOnBack(fullscreen.on, () => void fullscreen.leave()))
+  const phoneShell = () => import('./lib/phone/src/api').then((one) => one.loadPhoneShell())
   const screens = new Screens()
   const onPhone = $derived(viewport.device === 'phone')
   $effect(() => {
@@ -649,149 +650,158 @@
 >
   <h1 class="orden-said">{workspace.active?.shown ?? 'Orden'}</h1>
 
-  <div class="middle" bind:this={middle}>
-    {#if !bare && !filled}
+  {#snippet middleArea()}
+    <div class="middle" bind:this={middle}>
+      {#if !bare && !filled}
+        <div
+          class="panels"
+          data-chrome="start"
+          data-theme={chrome.theme}
+          inert={viewport.drawer && !workspace.panel}
+          class:open={!!workspace.panel}
+          class:held={drawer.held}
+          class:dragging={drawer.at !== null}
+          class:settling={drawer.settle !== null}
+          style:transform={drawer.at === null || viewport.narrow
+            ? undefined
+            : `translateX(${drawer.at - drawer.width}px)`}
+          style:--settle={drawer.settle === null ? undefined : `${drawer.settle}ms`}
+          ontransitionend={(event) => drawer.arrived(event)}
+        >
+          {#if keptLeft}
+            <Region name="left sidebar">
+              <Sidebar ongoto={goto} onmovesection={moveSectionTo} />
+            </Region>
+          {/if}
+        </div>
+      {/if}
+
+      {#if alone.on}
+        {#await sharedSidebar() then SharedSidebar}
+          <SharedSidebar toggle={SidebarToggle} />
+        {/await}
+      {/if}
+
       <div
-        class="panels"
-        data-chrome="start"
-        data-theme={chrome.theme}
-        inert={viewport.drawer && !workspace.panel}
+        class="document"
+        inert={viewport.narrow && viewport.drawer && !!workspace.panel && !bare}
         class:open={!!workspace.panel}
+        class:left-shut={leftShut}
+        class:right-shut={rightShut}
         class:held={drawer.held}
         class:dragging={drawer.at !== null}
         class:settling={drawer.settle !== null}
-        style:transform={drawer.at === null || viewport.narrow
-          ? undefined
-          : `translateX(${drawer.at - drawer.width}px)`}
+        style:transform={drawer.at === null || !viewport.narrow ? undefined : `translateX(${drawer.at}px)`}
         style:--settle={drawer.settle === null ? undefined : `${drawer.settle}ms`}
+        style:--shade={drawer.progress === null ? undefined : 1 - drawer.progress}
         ontransitionend={(event) => drawer.arrived(event)}
       >
-        {#if keptLeft}
-          <Region name="left sidebar">
-            <Sidebar ongoto={goto} onmovesection={moveSectionTo} />
-          </Region>
+        {#if (workspace.panel !== null || rightOpen) && !bare}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div
+            class="scrim"
+            class:over={rightOpen}
+            class:held={drawer.held || rightDrawer.held}
+            class:dragging={drawer.at !== null || rightDrawer.at !== null}
+            style:opacity={drawer.progress ?? rightDrawer.progress ?? undefined}
+            onclick={() => {
+              workspace.closePanel()
+              workspace.closeRight()
+            }}
+          ></div>
         {/if}
-      </div>
-    {/if}
 
-    {#if alone.on}
-      {#await sharedSidebar() then SharedSidebar}
-        <SharedSidebar toggle={SidebarToggle} />
-      {/await}
-    {/if}
-
-    <div
-      class="document"
-      inert={viewport.narrow && viewport.drawer && !!workspace.panel && !bare}
-      class:open={!!workspace.panel}
-      class:left-shut={leftShut}
-      class:right-shut={rightShut}
-      class:held={drawer.held}
-      class:dragging={drawer.at !== null}
-      class:settling={drawer.settle !== null}
-      style:transform={drawer.at === null || !viewport.narrow ? undefined : `translateX(${drawer.at}px)`}
-      style:--settle={drawer.settle === null ? undefined : `${drawer.settle}ms`}
-      style:--shade={drawer.progress === null ? undefined : 1 - drawer.progress}
-      ontransitionend={(event) => drawer.arrived(event)}
-    >
-      {#if (workspace.panel !== null || rightOpen) && !bare}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div
-          class="scrim"
-          class:over={rightOpen}
-          class:held={drawer.held || rightDrawer.held}
-          class:dragging={drawer.at !== null || rightDrawer.at !== null}
-          style:opacity={drawer.progress ?? rightDrawer.progress ?? undefined}
-          onclick={() => {
-            workspace.closePanel()
-            workspace.closeRight()
-          }}
-        ></div>
-      {/if}
-
-      {#if !bare}
-        {#if filled}
-          {#await fillBar() then FillBar}
-            <FillBar>{@render bar()}</FillBar>
-          {/await}
-        {:else}
-          {@render bar()}
-        {/if}
-      {/if}
-
-      <div class="body">
-        <div
-          class="panes"
-          data-panes
-          class:under-pad={padOver}
-          class:steady={workspace.panes.steady !== null}
-          style:--steady={workspace.panes.steady === null ? undefined : `${workspace.panes.steady}px`}
-          inert={padOver}
-          bind:clientWidth={panesWide}
-        >
-          <Door open={busy.active || busy.trouble !== null} load={loadProgress}>
-            {#snippet children({ default: Progress })}
-              <Progress />
-            {/snippet}
-          </Door>
-          {#if !noticesOver}
-            {@render notices()}
-          {/if}
-          <Region name="panes">
-            <PaneTree frame={workspace.panes.frame} />
-          </Region>
-          <Region name="first screen">
-            <FirstScreen />
-          </Region>
-          {#if historySheet.asked}
-            {#await historySheet.asked then History}
-              <History bind:open={settings.historyOpen} />
+        {#if !bare}
+          {#if filled}
+            {#await fillBar() then FillBar}
+              <FillBar>{@render bar()}</FillBar>
             {/await}
+          {:else}
+            {@render bar()}
+          {/if}
+        {/if}
+
+        <div class="body">
+          <div
+            class="panes"
+            data-panes
+            class:under-pad={padOver}
+            class:steady={workspace.panes.steady !== null}
+            style:--steady={workspace.panes.steady === null ? undefined : `${workspace.panes.steady}px`}
+            inert={padOver}
+            bind:clientWidth={panesWide}
+          >
+            <Door open={busy.active || busy.trouble !== null} load={loadProgress}>
+              {#snippet children({ default: Progress })}
+                <Progress />
+              {/snippet}
+            </Door>
+            {#if !noticesOver}
+              {@render notices()}
+            {/if}
+            <Region name="panes">
+              <PaneTree frame={workspace.panes.frame} />
+            </Region>
+            <Region name="first screen">
+              <FirstScreen />
+            </Region>
+            {#if historySheet.asked}
+              {#await historySheet.asked then History}
+                <History bind:open={settings.historyOpen} />
+              {/await}
+            {/if}
+          </div>
+
+          {#if !bare && !filled && viewport.touch}
+            <Region name="scratchpad column">
+              <PadColumn />
+            </Region>
+          {/if}
+
+          {#if (workspace.right.length || padDocked) && !bare && !filled}
+            <div
+              class="panels right"
+              data-chrome="end"
+              data-theme={chrome.theme}
+              inert={viewport.drawer && !rightOpen}
+              class:open={rightOpen}
+              class:held={rightDrawer.held}
+              class:dragging={rightDrawer.at !== null}
+              class:settling={rightDrawer.settle !== null}
+              style:transform={rightDrawer.at === null
+                ? undefined
+                : `translateX(${rightDrawer.width - rightDrawer.at}px)`}
+              style:--settle={rightDrawer.settle === null ? undefined : `${rightDrawer.settle}ms`}
+              ontransitionend={(event) => rightDrawer.arrived(event)}
+            >
+              {#if keptRight}
+                <Region name="right sidebar">
+                  <Sidebar side="right" ongoto={goto} onmovesection={moveSectionTo} />
+                </Region>
+              {/if}
+            </div>
           {/if}
         </div>
 
-        {#if !bare && !filled && viewport.touch}
-          <Region name="scratchpad column">
-            <PadColumn />
-          </Region>
-        {/if}
-
-        {#if (workspace.right.length || padDocked) && !bare && !filled}
-          <div
-            class="panels right"
-            data-chrome="end"
-            data-theme={chrome.theme}
-            inert={viewport.drawer && !rightOpen}
-            class:open={rightOpen}
-            class:held={rightDrawer.held}
-            class:dragging={rightDrawer.at !== null}
-            class:settling={rightDrawer.settle !== null}
-            style:transform={rightDrawer.at === null
-              ? undefined
-              : `translateX(${rightDrawer.width - rightDrawer.at}px)`}
-            style:--settle={rightDrawer.settle === null ? undefined : `${rightDrawer.settle}ms`}
-            ontransitionend={(event) => rightDrawer.arrived(event)}
-          >
-            {#if keptRight}
-              <Region name="right sidebar">
-                <Sidebar side="right" ongoto={goto} onmovesection={moveSectionTo} />
-              </Region>
-            {/if}
-          </div>
+        {#if fullscreen.on && workspace.active?.kind !== 'web'}
+          {#await fullscreenWayOut() then WayOut}
+            <WayOut />
+          {/await}
+        {:else if alone.on && account.guest}
+          {#await guestCorner() then Corner}
+            <Corner />
+          {/await}
         {/if}
       </div>
-
-      {#if fullscreen.on && workspace.active?.kind !== 'web'}
-        {#await fullscreenWayOut() then WayOut}
-          <WayOut />
-        {/await}
-      {:else if alone.on && account.guest}
-        {#await guestCorner() then Corner}
-          <Corner />
-        {/await}
-      {/if}
     </div>
-  </div>
+  {/snippet}
+  {#if onPhone}
+    {#await phoneShell() then Shell}
+      <Shell.default under={middleArea} />
+    {/await}
+  {:else}
+    {@render middleArea()}
+  {/if}
 
   {#if noticesOver}
     {@render notices()}

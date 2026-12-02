@@ -33,7 +33,7 @@
   <div class="body">
     <section class="card who" aria-label="Account">
       <Avatar face={ownFace()} size={80} />
-      <span class="name">{account.name ?? ''}</span>
+      <span class="name">{account.user ? (account.name ?? '') : 'Not signed in'}</span>
       {#if account.user?.email}<span class="mail">{account.user.email}</span>{/if}
     </section>
     {#if account.user && account.statusShown}
@@ -82,7 +82,9 @@
     {@render children?.()}
     <div class="card">
       {@render after?.()}
-      <button type="button" class="orden-row is-danger" data-phone-leave onclick={leave}>Log out</button>
+      {#if account.user}
+        <button type="button" class="orden-row is-danger" data-phone-leave onclick={leave}>Log out</button>
+      {/if}
     </div>
   </div>
 </div>

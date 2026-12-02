@@ -502,10 +502,10 @@ describe('the head of a phone screen', () => {
       expect(drawn('tree', device), device).toContain('data-region="foot"')
     }
     viewport.device = 'desktop'
-    const you = render(PhoneYou, { props: { scratchpad: () => undefined } }).body
+    const you = render(PhoneYou).body
     expect(you).toContain('data-phone-you')
-    expect(you).toContain('aria-label="Sign in"')
-    expect(you).toContain('aria-haspopup="menu"')
+    expect(you).toContain('aria-label="Settings"')
+    expect(you).not.toContain('aria-haspopup')
   })
   test('and the new note button stands on the notes alone, over the tab bar', () => {
     open('# Head\n')

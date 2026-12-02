@@ -34,7 +34,7 @@ def ask(page: Page, finger: bool) -> None:
         page.locator(BUG).click()
         return
     page.locator(YOU).tap()
-    item = page.locator('[role="menuitem"]:has-text("Send feedback")')
+    item = page.locator("[data-pushed=you] [data-phone-feedback]")
     item.wait_for(state="visible", timeout=5000)
     item.tap()
 def reports(worker: harness.Worker) -> list[dict]:

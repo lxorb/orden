@@ -64,6 +64,7 @@
   import { dur, fly, slide } from '../../platform/src/api'
   import { rootedAt, waited } from '../../platform/src/api'
 
+  const { paged = false, searching = false }: { paged?: boolean; searching?: boolean } = $props()
   let refused = $state<string | null>(null)
   let leaving = $state(false)
   const LIT = 1400
@@ -150,6 +151,10 @@
     return () => cancelAnimationFrame(frame)
   })
   function go(section: SettingsSectionId) {
+    if (paged) {
+      settings.page(section)
+      return
+    }
     query = ''
     settings.section = section
     settings.listing = false
@@ -292,20 +297,21 @@
   $effect(() => {
     if (settings.section === 'shortcuts') globalKeys.follow()
   })
-  const enter = (x: number) => (stacked ? { x, duration: dur(200), easing: cubicOut } : { duration: dur(0) })
-  $effect.pre(() => closeOnBack(stacked && !settings.listing, () => (settings.listing = true)))
+  const enter = (x: number) => (stacked && !paged ? { x, duration: dur(200), easing: cubicOut } : { duration: dur(0) })
+  $effect.pre(() => closeOnBack(stacked && !settings.listing && !paged, () => (settings.listing = true)))
 </script>
 
 <div
   bind:this={sheet}
   class="sheet"
   class:phone={stacked}
+  class:paged
   bind:clientWidth={width}
   role="region"
   aria-label="Settings"
   data-region="editor"
 >
-  {#if stacked && !settings.listing}
+  {#if stacked && !settings.listing && !paged}
     <header class="bar">
       <button class="orden-glyph" aria-label="Back" onclick={() => (settings.listing = true)}>
         <svg class="orden-mirror" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" /></svg>
@@ -315,7 +321,7 @@
     </header>
   {/if}
 
-  {#if !stacked || settings.listing}
+  {#if searching || (!paged && (!stacked || settings.listing))}
     <nav data-scrolls use:scrollbar in:fly={enter(-24)}>
       {#if !stacked}
         <h1>Settings</h1>
@@ -339,7 +345,7 @@
 
       {#if stacked && query}
         {@render results()}
-      {:else}
+      {:else if !searching}
         {#each GROUPS as group, index (index)}
           <section class="group">
             <h2 class="over">{GROUP_NAMES[index]}</h2>
@@ -362,7 +368,7 @@
     </nav>
   {/if}
 
-  {#if !stacked || !settings.listing}
+  {#if !searching && (paged || !stacked || !settings.listing)}
     <div
       class="body"
       data-scrolls
@@ -394,7 +400,9 @@
   {/if}
 </div>
 
-<ThemeStore />
+{#if !searching}
+  <ThemeStore />
+{/if}
 
 {#snippet asker()}
   {#if __AI__}

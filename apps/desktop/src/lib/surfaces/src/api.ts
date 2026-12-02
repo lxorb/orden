@@ -64,8 +64,8 @@ export const searchPanel = held(
   from('search-panel') as Loaded<Component<{ ongoto?: ((line: number) => void) | undefined }>>,
 )
 export const phoneTabsBar = held(from('phone-tabs') as Loaded<Component<{ unread?: boolean }>>)
-export const phoneYou = held(from('phone-you') as Loaded<Component<{ scratchpad: () => void }>>)
-export const settingsSurface = held(from('settings') as Shown)
+export const phoneYou = held(from('phone-you') as Shown)
+export const settingsSurface = held(from('settings') as Loaded<Component<{ paged?: boolean; searching?: boolean }>>)
 export const pagesNavigator = held(from('pages-navigator') as Shown)
 export const linksPanel = held(
   from('links') as Loaded<
