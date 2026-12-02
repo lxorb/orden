@@ -924,6 +924,9 @@
     border-inline-end: 0;
     border-inline-start: 1px solid var(--chrome-seam);
   }
+  :global([data-drawer][data-narrow]) aside {
+    border-inline: 0;
+  }
   .edge {
     position: absolute;
     top: 0;

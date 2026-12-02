@@ -225,6 +225,7 @@ registerSurfaces({
   'phone-you': () => import('./phone/src/api').then((one) => one.loadPhoneYou()),
   archive: () => archiving().then((one) => one.loadArchive()),
   'note-head': () => import('./note-head/src/api').then((one) => one.loadNoteHead()),
+  'note-head-rows': () => import('./note-head/src/api').then((one) => one.noteHeadRows()),
   export: () => import('./export/src/api').then((one) => one.loadExportSheet()),
   'scratchpad-card': () => import('./scratchpad/src/api').then((one) => one.loadScratchpadCard()),
   'crash-ask': () => import('./crash-reports/src/api').then((one) => one.loadCrashAsk()),

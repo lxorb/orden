@@ -1,4 +1,4 @@
-import { providePort } from '@orden/contracts'
+import { providePort, registerSurfaces } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test } from 'vitest'
 
@@ -8,6 +8,7 @@ providePort('commands.app', {
     return appCommands(view as Parameters<typeof appCommands>[0])
   },
 })
+registerSurfaces({ 'note-head-rows': () => import('../../src/lib/note-head/src/menu-rows') })
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
 const { menu } = await import('../../src/lib/ui-kit/src/api')
@@ -18,11 +19,13 @@ afterEach(() => {
   menu.open = false
   document.body.replaceChildren()
 })
-function bar() {
+function bar(saved = false) {
   workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
   workspace.activeSpaceId = 'work'
   workspace.tabs = []
+  if (saved) workspace.openBlank('Wren', '# Wren\n')
   workspace.openBlank('Kestrel', '# Kestrel\n\nA bird.\n')
+  if (saved) workspace.active!.note.path = '/spaces/Work/Kestrel.md'
   workspace.closePanel()
   const host = document.createElement('div')
   document.body.append(host)
@@ -65,5 +68,39 @@ test('and its menu holds the outline, the links, the history and the tab, each o
   } finally {
     workspace.closeRight()
     done()
+  }
+})
+test('a saved note on a phone has Share as its one action beside More, and the tab count goes into More', async () => {
+  viewport.device = 'phone'
+  const { host, done } = bar(true)
+  try {
+    expect(host.querySelector('header [data-phone-share]')).not.toBeNull()
+    expect(host.querySelector('header [data-tabs-button]')).toBeNull()
+    expect(host.querySelectorAll('header :is([data-phone-share], [data-phone-more], [data-tabs-button])')).toHaveLength(
+      2,
+    )
+    let shown = false
+    await showNoteMore(host.querySelector<HTMLButtonElement>('header [data-phone-more]')!, {
+      count: 2,
+      show: () => (shown = true),
+    })
+    const labels = menu.items.flatMap((one) => (one ? [one.label] : []))
+    expect(labels[0]).toBe('Tabs')
+    expect(menu.items[0]?.detail).toBe('2')
+    menu.items[0]?.run()
+    expect(shown).toBe(true)
+    expect(labels).toContain('Set cover')
+    expect(labels.filter((one) => one === 'Version history')).toHaveLength(1)
+    expect(new Set(labels).size).toBe(labels.length)
+  } finally {
+    done()
+  }
+  viewport.device = 'tablet'
+  const tablet = bar(true)
+  try {
+    expect(tablet.host.querySelector('header [data-tabs-button]')).not.toBeNull()
+    expect(tablet.host.querySelector('header [data-phone-share]')).toBeNull()
+  } finally {
+    tablet.done()
   }
 })

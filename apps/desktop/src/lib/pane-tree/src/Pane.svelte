@@ -54,7 +54,7 @@
     scrollKeyOf,
     views,
   } from '../../panes/src/api'
-  import { TAB_KINDS } from '../../tab-kinds/src/api'
+  import { HEADED_KINDS, TAB_KINDS } from '../../tab-kinds/src/api'
   import { isDesktop, isRemote, log } from '../../platform/src/api'
   import { sharedWithYou } from '../../sharing/src/api'
   import Editor from './Editor.svelte'
@@ -96,7 +96,6 @@
   import { usage } from '../../accounts/src/api'
 
   const { pane }: { pane: Pane } = $props()
-  const HEADED: ReadonlySet<string> = new Set(['note', 'pages', 'canvas', 'view'])
   const here = whileHere()
   const tab = $derived(workspace.showing(pane.id))
   const scrollKept = $derived(scrollKeyOf(tab, workspace.windowSlot))
@@ -104,7 +103,7 @@
   const locked = $derived(protection.locked(behind))
   const attachments = $derived(workspace.graphSettings.here.attachments)
   const picture = $derived.by(() => without(links.pictureOf(attachments), workspace.leftOut))
-  const headed = $derived(!!tab?.path && !locked && !tab.coming && HEADED.has(tab.kind))
+  const headed = $derived(!!tab?.path && !locked && !tab.coming && HEADED_KINDS.has(tab.kind))
   const held = $derived(workspace.heldIn(pane.id).filter((one) => !one.unloaded))
   $effect(() => {
     if (tab?.unloaded) tab.unloaded = false

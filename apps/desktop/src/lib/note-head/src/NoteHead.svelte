@@ -3,7 +3,8 @@
   import Archive from 'lucide/dist/esm/icons/archive.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
   import { workspaceView } from '@orden/contracts'
-  import { layerHolds, SHARED_MARK } from '../../ui-kit/src/api'
+  import { layerHolds, portal, SHARED_MARK, viewport } from '../../ui-kit/src/api'
+  import { BottomSheet } from '../../ui-controls/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { log, spaceHolding } from '../../platform/src/api'
   import { isShared, isSharedItem, LOCK_MARK, shareAsk, syncedIds } from '../../sharing/src/api'
@@ -18,6 +19,7 @@
   let open = $state<Open>(null)
   let typed = $state(false)
   let box = $state<HTMLElement | null>(null)
+  const phone = $derived(viewport.device === 'phone')
   const root = $derived(spaceHolding(workspaceView().spaces, path)?.root ?? null)
   const ids = $derived(syncedIds(path))
   const published = $derived(ids ? publishing.of(ids.note) : null)
@@ -108,10 +110,19 @@
     <svelte:boundary onerror={logged} {failed}>
       <NoteMenu {paneId} {path} {kind} {typed} onclose={() => (open = null)} />
     </svelte:boundary>
-  {:else if open !== null}
+  {:else if open !== null && !phone}
     <svelte:boundary onerror={logged} {failed}>
       <SharePopover {path} {kind} tab={open} ontab={pick} />
     </svelte:boundary>
+  {/if}
+  {#if phone}
+    <div use:portal>
+      <BottomSheet open={open !== null && open !== 'menu'} label="Share" onclose={() => (open = null)}>
+        <svelte:boundary onerror={logged} {failed}>
+          <SharePopover {path} {kind} tab={open === null || open === 'menu' ? 'share' : open} ontab={pick} sheet />
+        </svelte:boundary>
+      </BottomSheet>
+    </div>
   {/if}
 </div>
 
@@ -192,5 +203,8 @@
   }
   :global([data-touch]) .act.icon {
     width: var(--touch-target);
+  }
+  :global([data-device='phone']) .act {
+    display: none;
   }
 </style>

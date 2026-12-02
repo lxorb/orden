@@ -8,6 +8,7 @@
   import { askPlace } from '../../save-place/src/api'
   import { isDraft } from '../../documents/src/api'
   import { TopStrips } from '../../pane-tree/src/api'
+  import { HEADED_KINDS } from '../../tab-kinds/src/api'
   import { closeWindow, currentWindow, isDesktop, platform } from '../../platform/src/api'
   import { scratchpadOn, swipeOpens, tabOverview, toggleTabOverview, workspace } from '../../workspace/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -24,6 +25,7 @@
   const swiped = $derived(swipeOpens())
   const BACK_MARK = 'M8.2 2.2 3.9 6.5l4.3 4.3'
   const MORE_MARK = 'M3 6.5h.1M6.5 6.5h.1M10 6.5h.1'
+  const SHARE_MARK = 'M6.5 1.8v6.4M4 4.3l2.5-2.5L9 4.3M3.6 6.8v3.4a1 1 0 0 0 1 1h3.8a1 1 0 0 0 1-1V6.8'
   const phone = $derived(viewport.device === 'phone')
   const phoneDoor = () => import('../../phone/src/api')
   const touchTabs = $derived(viewport.touch)
@@ -44,7 +46,7 @@
     const from = event.currentTarget as HTMLElement
     void phoneDoor()
       .then((one) => one.noteMore())
-      .then((one) => one.showNoteMore(from))
+      .then((one) => one.showNoteMore(from, { count: tabCount, show: () => (grid = true) }))
   }
   const shape = new WindowState()
   const maximized = $derived(shape.maximized)
@@ -74,6 +76,11 @@
   })
   const title = $derived(scratchpadOn() ? 'Scratchpad' : (workspace.active?.shown ?? 'Orden'))
   const showing = $derived(viewport.touch && scratchpadOn() ? null : workspace.active)
+  const sharable = $derived(!!showing?.path && HEADED_KINDS.has(showing.kind))
+  function share() {
+    const path = showing?.path
+    if (path) void import('../../sharing/src/api').then((one) => one.shareThisFile(path))
+  }
   async function minimize() {
     if (isDesktop) await (await currentWindow()).minimize()
   }
@@ -205,7 +212,7 @@
       {/if}
     </h1>
 
-    {#if touchTabs && tabCount}
+    {#if touchTabs && tabCount && !phone}
       <button
         class="orden-glyph tabs"
         data-tabs-button
@@ -223,6 +230,11 @@
     {/if}
 
     {#if phone}
+      {#if sharable}
+        <button class="orden-glyph share" data-phone-share aria-label="Share" aria-haspopup="dialog" onclick={share}>
+          <svg viewBox="0 0 13 13"><path d={SHARE_MARK} /></svg>
+        </button>
+      {/if}
       {#if showing}
         <button class="orden-glyph more" data-phone-more aria-label="More" aria-haspopup="menu" onclick={showMore}>
           <svg viewBox="0 0 13 13"><path d={MORE_MARK} /></svg>

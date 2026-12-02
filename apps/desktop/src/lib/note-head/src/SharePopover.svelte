@@ -5,7 +5,13 @@
   import ShareTab from './ShareTab.svelte'
 
   type Tab = 'share' | 'publish' | 'export'
-  const { path, kind, tab, ontab }: { path: string; kind: string; tab: Tab; ontab: (tab: Tab) => void } = $props()
+  const {
+    path,
+    kind,
+    tab,
+    ontab,
+    sheet = false,
+  }: { path: string; kind: string; tab: Tab; ontab: (tab: Tab) => void; sheet?: boolean } = $props()
   const TABS: readonly [Tab, string][] = [
     ['share', 'Share'],
     ['publish', 'Publish'],
@@ -16,7 +22,13 @@
   }
 </script>
 
-<div class="orden-layer popover" role="dialog" aria-label="Share">
+<div
+  class="popover"
+  class:orden-layer={!sheet}
+  class:sheet
+  role={sheet ? undefined : 'dialog'}
+  aria-label={sheet ? undefined : 'Share'}
+>
   <div class="orden-segmented tabs" role="tablist">
     {#each TABS as [id, label] (id)}
       <button type="button" role="tab" class:on={tab === id} aria-selected={tab === id} onclick={() => ontab(id)}>
@@ -51,6 +63,11 @@
     color: var(--text);
     font-family: var(--font-ui);
     pointer-events: auto;
+  }
+  .popover.sheet {
+    width: auto;
+    margin: 0;
+    padding: 0;
   }
   .tabs {
     margin: 2px 0 var(--space-3);

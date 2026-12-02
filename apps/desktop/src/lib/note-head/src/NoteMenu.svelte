@@ -1,17 +1,7 @@
 <script lang="ts">
   import type { IconNode } from 'lucide'
-  import Archive from 'lucide/dist/esm/icons/archive.mjs'
-  import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
   import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs'
   import Eye from 'lucide/dist/esm/icons/eye.mjs'
-  import History from 'lucide/dist/esm/icons/rotate-ccw-clock.mjs'
-  import ImageIcon from 'lucide/dist/esm/icons/image.mjs'
-  import ImageOff from 'lucide/dist/esm/icons/image-off.mjs'
-  import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
-  import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
-  import Shield from 'lucide/dist/esm/icons/shield.mjs'
-  import ShieldOff from 'lucide/dist/esm/icons/shield-off.mjs'
-  import Bot from 'lucide/dist/esm/icons/bot.mjs'
   import BookOpen from 'lucide/dist/esm/icons/book-open.mjs'
   import Code from 'lucide/dist/esm/icons/code.mjs'
   import ChevronsDownUp from 'lucide/dist/esm/icons/chevrons-down-up.mjs'
@@ -25,15 +15,11 @@
   import Activity from './Activity.svelte'
   import { whenOf, wordsIn } from './said'
   import { type CommandExtension, portOf } from '@orden/contracts'
-  import { COVER_KEY } from '@orden/markdown/cover'
-  import { links } from '../../link-index/src/api'
-  import { pageLock } from '../../page-lock/src/api'
   import { views } from '../../panes/src/api'
   import { isMarkdownPath, LAYER, scale } from '../../platform/src/api'
-  import { canWriteAt, LOCK_MARK, protectEntries } from '../../sharing/src/api'
-  import { noteCovers, workspace } from '../../workspace/src/api'
+  import { workspace } from '../../workspace/src/api'
   import Icon from './Icon.svelte'
-  import { lockKeeping, unlockKeeping } from './focus-back'
+  import { noteHeadRows, type Row } from './menu-rows'
 
   const {
     paneId,
@@ -50,20 +36,6 @@
     'view.unfold-all': ListChevronsUpDown,
   }
   const VIEW_IDS = Object.keys(VIEW_ICONS)
-  const PROTECT_ICONS: Record<string, IconNode> = {
-    protect: Shield,
-    lock: KeyRound,
-    agents: Bot,
-    unprotect: ShieldOff,
-  }
-  interface Row {
-    id: string
-    icon: IconNode
-    label: string
-    checked?: boolean
-    toggles?: boolean
-    run: () => void
-  }
   let updates = $state<readonly Update[] | null>(null)
   let element = $state<HTMLElement>()
   let viewRow = $state<HTMLElement>()
@@ -98,77 +70,13 @@
     showUpdates(at)
   }
   let viewing = $state<readonly CommandExtension[] | null>(null)
-  const writes = $derived(canWriteAt(path))
-  const held = $derived(pageLock.state(path))
-  const archived = $derived(held === 'archived')
-  const covered = $derived(links.coverOf(path) !== null || workspace.itemMeta.valueOf(path, COVER_KEY) !== null)
   function done(run: () => void) {
     return () => {
       onclose()
       run()
     }
   }
-  const rows = $derived.by(() => {
-    const out: Row[] = [
-      {
-        id: 'history',
-        icon: History,
-        label: 'Version history',
-        run: done(() => showUpdates()),
-      },
-    ]
-    if (kind === 'note' && isMarkdownPath(path) && writes && !archived) {
-      out.push({
-        id: 'cover',
-        icon: ImageIcon,
-        label: covered ? 'Change cover' : 'Set cover',
-        run: done(() => void noteCovers().then((one) => one.chooseCover(path))),
-      })
-      if (covered) {
-        out.push({
-          id: 'uncover',
-          icon: ImageOff,
-          label: 'Remove cover',
-          run: done(() => void noteCovers().then((one) => one.removeCover(path))),
-        })
-      }
-    }
-    if (held === 'locked') {
-      out.push({
-        id: 'page-lock',
-        icon: LOCK_MARK,
-        label: 'Unlock page',
-        run: () => void unlockKeeping(path, paneId, { now: false }),
-      })
-    } else if (pageLock.lockable(path)) {
-      out.push({ id: 'page-lock', icon: LockOpen, label: 'Lock page', run: () => lockKeeping(path, typed) })
-    }
-    const archiving = portOf('archive')
-    if (writes && archiving.ok) {
-      out.push(
-        archived
-          ? {
-              id: 'unarchive',
-              icon: ArchiveRestore,
-              label: 'Unarchive',
-              run: done(() => void archiving.value.unarchive(path)),
-            }
-          : { id: 'archive', icon: Archive, label: 'Archive', run: done(() => void archiving.value.archive([path])) },
-      )
-    }
-    for (const entry of protectEntries(path)) {
-      if (entry.id === 'lock-all') continue
-      const toggles = entry.id === 'agents'
-      out.push({
-        id: `protect-${entry.id}`,
-        icon: PROTECT_ICONS[entry.id] ?? Shield,
-        label: entry.id === 'lock' ? 'Lock with password' : entry.label,
-        ...(toggles ? { toggles, checked: entry.checked === true } : {}),
-        run: toggles ? entry.run : done(entry.run),
-      })
-    }
-    return out
-  })
+  const rows = $derived(noteHeadRows(path, kind, { paneId, typed }, done))
   async function openView() {
     if (viewing !== null) return
     const commands = portOf('commands.app')

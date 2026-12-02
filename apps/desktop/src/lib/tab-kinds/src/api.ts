@@ -85,6 +85,7 @@ export const TAB_KINDS = {
   settings: { ...PLAIN, ...APART, mark: 'settings', single: true },
   import: { ...PLAIN, ...APART, mark: 'import' },
 } as const satisfies Record<TabKind, TabKindTraits>
+export const HEADED_KINDS: ReadonlySet<string> = new Set<TabKind>(['note', 'pages', 'canvas', 'view'])
 const KINDS = Object.keys(TAB_KINDS) as readonly TabKind[]
 export function kindsWhere(trait: (traits: TabKindTraits) => boolean): TabKind[] {
   return KINDS.filter((kind) => trait(TAB_KINDS[kind]))

@@ -17,6 +17,25 @@ def open_note(page: Page, name: str) -> None:
     page.locator("[data-panel=tree]").get_by_text(name).first.tap()
     wait_for(page, f"{SHOWN} === {name!r} && window.ordenApp.workspace.panel === null", name)
     page.wait_for_timeout(400)
+def on_phone(page: Page) -> bool:
+    return page.evaluate("window.ordenApp.viewport?.device") == "phone"
+def tabs_count(page: Page) -> str:
+    if not on_phone(page):
+        return page.locator("[data-tabs-button]").inner_text().strip()
+    page.locator("[data-phone-more]").tap()
+    row = page.locator('[role="menuitem"]:has-text("Tabs")')
+    row.wait_for(state="visible", timeout=5000)
+    said = row.locator(".detail").inner_text().strip()
+    page.evaluate("() => window.ordenApp.overlays.escape()")
+    page.wait_for_timeout(300)
+    return said
+def open_grid(page: Page) -> None:
+    if on_phone(page):
+        page.locator("[data-phone-more]").tap()
+        page.locator('[role="menuitem"]:has-text("Tabs")').tap()
+    else:
+        page.locator("[data-tabs-button]").tap()
+    page.locator("[data-tab-grid]").wait_for(state="visible", timeout=5000)
 def swipe(page: Page, selector: str, dx: int) -> None:
     box = page.locator(selector).first.bounding_box()
     if not box:
@@ -63,9 +82,11 @@ def phone(browser: Browser, dark: bool, width: int, height: int) -> None:
     say(f"[{tag}] {page.evaluate('window.ordenApp.viewport?.device')} tabs: {held}")
     if not {"Groceries", "Ideas", "Trip"} <= set(held):
         wrong(f"[{tag}] opening three notes left {held}")
-    count = page.locator("[data-tabs-button]").inner_text().strip()
+    count = tabs_count(page)
     if count != str(len(held)):
-        wrong(f"[{tag}] the tabs button says {count!r} for {len(held)} tabs")
+        wrong(f"[{tag}] the tabs say {count!r} for {len(held)} tabs")
+    if on_phone(page) and page.locator("[data-tabs-button]").count():
+        wrong(f"[{tag}] a phone's note bar still has the tabs button beside Share and More")
     DRIVE.shot(page, f"{tag}note")
     swipe(page, "header h1.title", 120)
     wait_for(page, f"{SHOWN} === 'Ideas'", "the tab before, by a swipe to the right")
@@ -73,8 +94,7 @@ def phone(browser: Browser, dark: bool, width: int, height: int) -> None:
     wait_for(page, f"{SHOWN} === 'Trip'", "the next tab, by a swipe to the left")
     if page.evaluate("window.ordenApp.workspace.panel") is not None:
         wrong(f"[{tag}] a swipe across the title pulled the notes list in")
-    page.locator("[data-tabs-button]").tap()
-    page.locator("[data-tab-grid]").wait_for(state="visible", timeout=5000)
+    open_grid(page)
     page.wait_for_timeout(400)
     cards = page.locator("[data-tab-grid] [data-tab-card]").count()
     if cards != len(held):
@@ -92,8 +112,7 @@ def phone(browser: Browser, dark: bool, width: int, height: int) -> None:
     page.locator("[data-tab-grid] [data-tab-card]").filter(has_text="Groceries").locator(".page").tap()
     wait_for(page, f"{SHOWN} === 'Groceries'", "the card tapped")
     wait_for(page, "!document.querySelector('[data-tab-grid]')", "the grid gone")
-    page.locator("[data-tabs-button]").tap()
-    page.locator("[data-tab-grid]").wait_for(state="visible", timeout=5000)
+    open_grid(page)
     page.locator("[data-tab-grid] .bar .plus").tap()
     wait_for(
         page,
@@ -104,8 +123,7 @@ def phone(browser: Browser, dark: bool, width: int, height: int) -> None:
     wait_for(page, "window.ordenApp.workspace.active?.doc?.includes('Kestrel')", "the new note written")
     if not {"Groceries", "Trip"} <= set(names(page)):
         wrong(f"[{tag}] a new note put the others away: {names(page)}")
-    page.locator("[data-tabs-button]").tap()
-    page.locator("[data-tab-grid]").wait_for(state="visible", timeout=5000)
+    open_grid(page)
     page.locator("[data-tab-grid] .done").tap()
     wait_for(page, "!document.querySelector('[data-tab-grid]')", "Done shuts the grid")
     context.close()
