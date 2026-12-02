@@ -655,7 +655,7 @@ import phone_kit
 asked = json.loads(sys.argv[2])
 source = open(sys.argv[1] + "/notes-phone.py").read()
 held = {}
-exec(source[source.index("BAR = ["):source.index("PHONE = ")], held)
+exec(source[source.index("KNOWN"):source.index("PHONE = ")], held)
 print(json.dumps({
   "broad": phone_kit.broad(dict.fromkeys(asked["keys"], "#1")),
   "notes": phone_kit.broad(held["KNOWN"]),
@@ -685,7 +685,7 @@ describe('a fault a phone drive already knows (#2286)', () => {
     expect(said.broad).toEqual(['small target at note', 'faint text at note'])
     expect(said.notes).toEqual([])
   })
-  test('of the Notes drive forgives the phone bar of #2581, in both lights, and nothing in the note header', () => {
+  test('of the Notes drive is none: the phone bar is whole since #2581, so a small button there fails again', () => {
     const said = asked(
       [],
       [
@@ -702,7 +702,8 @@ describe('a fault a phone drive already knows (#2286)', () => {
         'small target at note dark: button.act "Share" is 81 by 28',
       ],
     )
-    expect(said.forgiven).toEqual([true, true, true, true, false, false, false, false, false, false, false])
+    expect(said.forgiven).toEqual(Array(11).fill(false))
+    expect(readFileSync(join(E2E, 'notes-phone.py'), 'utf8')).toContain('KNOWN: dict[str, str] = {}')
   })
   test('is named without the class Svelte gives a component, which changes with its styles', () => {
     const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')

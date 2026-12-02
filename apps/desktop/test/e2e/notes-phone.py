@@ -21,22 +21,7 @@ CARET = """(() => {
   const rect = drawn && drawn.height ? drawn : document.querySelector('.cm-cursor-primary, .cm-cursor')?.getBoundingClientRect()
   return rect && rect.height ? JSON.stringify([Math.round(rect.top), Math.round(rect.bottom)]) : null
 })()"""
-BAR = [
-    "Bold",
-    "Italic",
-    "Strikethrough",
-    "Highlight",
-    "Code",
-    "Heading 2",
-    "Quote",
-    "Link",
-    "Clear formatting",
-    "Handwriting",
-]
-BARS = [*(f'button "{name}"' for name in BAR), 'button.swatch.bare "No colour"']
-KNOWN = {
-    **{f"small target at {where}: {one} is 28 by 44": "#2581" for where in ("note", "note dark") for one in BARS},
-}
+KNOWN: dict[str, str] = {}
 PHONE = phone_kit.Phone(__file__, "notes", known=KNOWN)
 say, wrong = PHONE.say, PHONE.wrong
 SEEDED: dict[str, str] = {}
