@@ -4,7 +4,7 @@ import { keepsRow } from '../fold'
 
 export type Item<M extends Message = Message> =
   | { kind: 'day'; key: string; day: string; at: number }
-  | { kind: 'new'; key: 'new' }
+  | { kind: 'new'; key: 'new'; at: number | null }
   | { kind: 'message'; key: string; message: M; head: boolean; pending: boolean }
 export interface Rowing<M extends Message = Message> {
   messages: readonly M[]
@@ -29,7 +29,9 @@ export function rowsOf<M extends Message>(rowing: Rowing<M>): Item<M>[] {
       head = true
     }
     if (!lined && !pending && message.author !== me && message.seq > (readAtOpen ?? 0)) {
-      items.push({ kind: 'new', key: 'new' })
+      const day = items.at(-1)?.kind === 'day'
+      if (day) items.pop()
+      items.push({ kind: 'new', key: 'new', at: day ? message.at : null })
       lined = true
       head = true
     }

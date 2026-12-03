@@ -3,7 +3,7 @@
   import type { FileRef } from '@orden/chats'
   import { WAVE_BARS } from '@orden/chats/limits'
   import { message as errorWords } from '../../../ui-kit/src/api'
-  import { coarse, heardShare, seekAt, steppedTo } from './media'
+  import { barsIn, coarse, heardShare, seekAt, steppedTo } from './media'
   import { Glyph } from '../../../chat-kit/src/api'
   import { fileUrl } from './urls.svelte'
   import { wordsInVoice } from '../voice'
@@ -20,7 +20,10 @@
   let dragging = $state(false)
   let bars = $state<HTMLElement>()
   const seconds = $derived(length > 0 ? length : (file.seconds ?? 0))
-  const wave = $derived(coarse(file.wave?.length ? file.wave : Array.from({ length: WAVE_BARS }, () => 40)))
+  let wide = $state(0)
+  const wave = $derived(
+    coarse(file.wave?.length ? file.wave : Array.from({ length: WAVE_BARS }, () => 40), barsIn(wide)),
+  )
   const done = $derived(heardShare(at, seconds))
   function toggle() {
     if (!audio) return
@@ -82,6 +85,7 @@
   <div
     class="bars"
     bind:this={bars}
+    bind:clientWidth={wide}
     role="slider"
     tabindex="0"
     aria-label={file.name}

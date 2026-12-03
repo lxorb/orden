@@ -33,5 +33,6 @@ test('a message of emoji alone is as tall as its big emoji (lxorb/orden-issues#1
 })
 test('a day and the New line are their own heights', () => {
   expect(estimate({ kind: 'day', key: 'd', day: '2026-10-07', at: 0 }, 800)).toBe(36)
-  expect(estimate({ kind: 'new', key: 'new' }, 800)).toBe(22)
+  expect(estimate({ kind: 'new', key: 'new', at: null }, 800)).toBe(24)
+  expect(estimate({ kind: 'new', key: 'new', at: 0 }, 800)).toBe(32)
 })

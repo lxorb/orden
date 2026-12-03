@@ -1,6 +1,7 @@
 import type { FileRef } from '@orden/chats'
 import { describe, expect, test } from 'vitest'
 import {
+  barsIn,
   barsOf,
   coarse,
   fitted,
@@ -108,6 +109,10 @@ describe('sound', () => {
     expect(Math.max(...drawn)).toBe(Math.max(...wave))
     expect(coarse([1, 9, 3, 4], 2)).toEqual([9, 4])
     expect(coarse([5, 6], 40)).toEqual([5, 6])
+  })
+  test('a wave draws only the bars its width holds, 2px each and 2px apart (lxorb/orden-issues#1967)', () => {
+    for (const wide of [40, 100, 118, 157]) expect(barsIn(wide) * 4 - 2).toBeLessThanOrEqual(wide)
+    expect([barsIn(0), barsIn(158), barsIn(400)]).toEqual([VOICE_BARS, VOICE_BARS, VOICE_BARS])
   })
   test('the playhead sits at the share heard, inside the wave (lxorb/orden-issues#1920)', () => {
     expect(heardShare(15, 60)).toBe(0.25)

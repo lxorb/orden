@@ -10,7 +10,7 @@ export const READABLE = 760
 const CHARACTER = 7.7
 export function estimate(item: Item, width: number): number {
   if (item.kind === 'day') return 36
-  if (item.kind === 'new') return 22
+  if (item.kind === 'new') return item.at === null ? 24 : 32
   return messageHeight(item.message, item.head, width)
 }
 function messageHeight(message: Message, head: boolean, width: number): number {

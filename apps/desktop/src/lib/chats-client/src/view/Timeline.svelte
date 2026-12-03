@@ -464,7 +464,10 @@
           {#if item.kind === 'day'}
             <div class="day" role="separator"><span>{dayLine(item.at)}</span></div>
           {:else if item.kind === 'new'}
-            <div class="new" role="separator"><span>New messages</span></div>
+            <div class="new" role="separator">
+              {#if item.at !== null}<span class="date">{dayLine(item.at)}</span>{/if}
+              <span class="end"><span class="tag">New</span></span>
+            </div>
           {:else}
             <MessageRow
               message={item.message}
@@ -582,24 +585,38 @@
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
   }
-  .day span {
+  .day span,
+  .date {
     font-variant-numeric: tabular-nums;
   }
   .day::before,
   .day::after,
-  .new::after {
+  .new:has(.date)::before,
+  .end::before {
     content: '';
     flex: 1;
     height: 1px;
-    background: var(--line);
+    background: var(--rule, var(--line));
   }
   .new {
-    padding-top: var(--space-1);
-    color: var(--accent);
+    --rule: var(--danger);
+    padding-inline: 0;
   }
-  .new::after {
-    background: var(--accent-line);
-    order: -1;
+  .new:not(:has(.date)) {
+    padding-top: var(--space-1);
+  }
+  .end {
+    flex: 1;
+    display: flex;
+    align-items: center;
+  }
+  .tag {
+    margin-inline-end: var(--space-2);
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--danger);
+    color: var(--bg);
+    line-height: 16px;
   }
   .jump {
     --glyph-size: 14px;

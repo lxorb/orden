@@ -52,7 +52,7 @@ MEASURE = """
 """
 DAY = """
 () => {
-  const span = document.querySelector('.chat-tab .day span')
+  const span = document.querySelector('.chat-tab .day span, .chat-tab .new .date')
   if (!span) return null
   const style = getComputedStyle(span)
   return { border: style.borderTopWidth, background: style.backgroundColor, radius: style.borderTopLeftRadius, words: span.textContent }

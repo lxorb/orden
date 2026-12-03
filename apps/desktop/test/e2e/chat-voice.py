@@ -65,6 +65,18 @@ def voice(page: Page, scheme: str, prefix: str) -> None:
     say(f"the wave has {count} bars, each {width:.1f}px wide")
     if count >= 64 or width < 2:
         wrong(f"the wave is still fine grained: {count} bars of {width:.1f}px")
+    room = page.evaluate(
+        f"""() => {{
+          const voice = document.querySelector('{VOICE}')
+          const last = [...voice.querySelectorAll('.bar')].at(-1).getBoundingClientRect()
+          const bars = voice.querySelector('.bars').getBoundingClientRect()
+          const time = voice.querySelector('.time').getBoundingClientRect()
+          return {{ wave: time.left - last.right, box: time.left - bars.right }}
+        }}"""
+    )
+    say(f"room left of the time: {room}")
+    if room["wave"] < 7.5 or abs(room["wave"] - room["box"]) > 0.5:
+        wrong(f"the time does not stand 8px clear of the wave: {room}")
     if abs(head_at(page)) > 0.02:
         wrong(f"the playhead starts at {head_at(page):.2f}, not at the start")
     shot(page, f"{prefix}-{scheme}-1-voice")

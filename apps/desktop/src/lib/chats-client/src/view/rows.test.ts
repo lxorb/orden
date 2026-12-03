@@ -26,7 +26,7 @@ function rows(messages: Message[], more: Partial<Rowing> = {}): Item[] {
 function said(items: Item[]): string[] {
   return items.map((item) => {
     if (item.kind === 'day') return `day ${item.day}`
-    if (item.kind === 'new') return 'new'
+    if (item.kind === 'new') return item.at === null ? 'new' : `new ${dayOf(item.at)}`
     const what = item.head ? `head ${item.message.author.slice(5)}` : 'more'
     return `${what} ${item.message.id}${item.pending ? ' pending' : ''}`
   })
@@ -63,6 +63,15 @@ describe('rows', () => {
       'head lucile m3',
     ])
     expect(said(rows(list, { readAtOpen: 3 }))).not.toContain('new')
+  })
+  test('the New line and the day it starts are one line', () => {
+    const list = [message(1, LUCILE, 0), message(2, LUCILE, DAY / MINUTE)]
+    expect(said(rows(list, { readAtOpen: 1 }))).toEqual([
+      'day 2026-10-02',
+      'head lucile m1',
+      'new 2026-10-03',
+      'head lucile m2',
+    ])
   })
   test('a deleted message goes, unless replies hang from it', () => {
     const list = [

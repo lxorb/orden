@@ -32,6 +32,29 @@ def wait_for(page: Page, expression: str, what: str, patience: float = 30) -> bo
 def shot(page: Page, name: str) -> None:
     DRIVE.settled(page)
     DRIVE.shot(page, name)
+NEW_LINE = """() => {
+  const row = document.querySelector('.chat-tab .new')
+  const date = row?.querySelector('.date')
+  if (!date) return null
+  const probe = document.createElement('span')
+  probe.style.color = 'var(--danger)'
+  document.body.append(probe)
+  const danger = getComputedStyle(probe).color
+  probe.remove()
+  const box = row.getBoundingClientRect()
+  const said = date.getBoundingClientRect()
+  const content = row.closest('.content').getBoundingClientRect()
+  const days = [...document.querySelectorAll('.chat-tab .day')].map((one) => one.textContent.trim())
+  return {
+    day: date.textContent.trim(),
+    single: !days.includes(date.textContent.trim()),
+    off: said.left + said.width / 2 - box.left - box.width / 2,
+    gap: Math.max(box.left - content.left, content.right - box.right),
+    red: getComputedStyle(row, '::before').backgroundColor === danger
+      && getComputedStyle(row.querySelector('.end'), '::before').backgroundColor === danger
+      && getComputedStyle(row.querySelector('.tag')).backgroundColor === danger,
+  }
+}"""
 def rows(page: Page) -> int:
     return page.evaluate("() => document.querySelectorAll('.chat-tab .message').length")  # type: ignore[no-any-return]
 def composer_type(page: Page, words: str) -> None:
@@ -47,6 +70,10 @@ def desktop(page: Page, scheme: str) -> None:
     if not wait_for(page, "document.querySelectorAll('.chat-tab .message').length > 4", "the chat's rows"):
         return
     wait_for(page, "document.querySelector('.chat-tab .new')", "the New line")
+    line = page.evaluate(NEW_LINE)
+    say(f"[{scheme}] the New line: {line}")
+    if not line or line["day"] != "Today" or not line["single"] or abs(line["off"]) > 1 or line["gap"] > 1 or not line["red"]:
+        wrong(f"[{scheme}] the New line is not one red line across with Today in its middle and New at its end: {line}")
     wait_for(page, "document.querySelector('.chats .entry')", "the Chats panel's rows")
     shot(page, f"{scheme}-01-chat")
     page.evaluate("() => { const box = document.querySelector('.chat-tab .scroller'); box.scrollTop = 0 }")

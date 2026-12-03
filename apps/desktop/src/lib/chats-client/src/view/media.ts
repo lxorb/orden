@@ -55,6 +55,9 @@ export function barsOf(samples: Float32Array, bars = WAVE_BARS): number[] {
 }
 export const VOICE_BARS = 40
 const VOICE_STEP = 5
+export function barsIn(wide: number): number {
+  return wide > 0 ? Math.max(1, Math.min(VOICE_BARS, Math.floor((wide + 2) / 4))) : VOICE_BARS
+}
 export function coarse(wave: readonly number[], bars = VOICE_BARS): number[] {
   if (wave.length <= bars) return [...wave]
   const out: number[] = []
