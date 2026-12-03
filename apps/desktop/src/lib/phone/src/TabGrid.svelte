@@ -1,12 +1,13 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { closeOnBack, Cross, portal } from '../../ui-kit/src/api'
-  import { dur, fade, fly } from '../../platform/src/api'
+  import { dur, fly } from '../../platform/src/api'
   import { TabMark } from '../../marks/src/api'
   import { TAB_KINDS } from '../../tab-kinds/src/api'
   import type { Tab } from '../../documents/src/api'
   import { workspace, writeNew } from '../../workspace/src/api'
   import { tabsAway } from './swipe'
+  import { easeOut, PUSH_MS } from '../../phone-kit/src/api'
 
   const { onclose }: { onclose: () => void } = $props()
   const PLUS_MARK = 'M12 5v14M5 12h14'
@@ -53,6 +54,14 @@
   function keyed(event: KeyboardEvent) {
     if (event.key === 'Escape') onclose()
   }
+  function pushed(node: HTMLElement) {
+    const side = getComputedStyle(node).direction === 'rtl' ? -1 : 1
+    return {
+      duration: dur(PUSH_MS),
+      easing: easeOut,
+      css: (_t: number, u: number) => `transform: translateX(${u * 100 * side}%)`,
+    }
+  }
   function preview(tab: Tab): string | null {
     return TAB_KINDS[tab.kind].editor ? tab.doc.trimStart().slice(0, PREVIEW) : null
   }
@@ -67,7 +76,7 @@
   data-tab-grid
   data-turns-pages
   use:portal
-  transition:fade={{ duration: dur(160) }}
+  transition:pushed|global
 >
   <div class="cards">
     {#each tabs as tab (tab.id)}
@@ -132,6 +141,7 @@
     display: flex;
     flex-direction: column;
     background: var(--surface);
+    box-shadow: var(--push-shadow);
     touch-action: pan-y;
   }
   .cards {
