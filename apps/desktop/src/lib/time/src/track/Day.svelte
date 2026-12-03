@@ -114,7 +114,7 @@
   }
   .only .all {
     margin-inline-start: auto;
-    color: var(--muted);
+    color: var(--muted-strong);
     font-weight: 500;
   }
   .blocks {

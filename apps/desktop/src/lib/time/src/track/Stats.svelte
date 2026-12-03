@@ -187,7 +187,7 @@
   .share {
     min-width: 3.2em;
     text-align: end;
-    color: var(--muted);
+    color: var(--muted-strong);
   }
   .bar {
     flex: 1;

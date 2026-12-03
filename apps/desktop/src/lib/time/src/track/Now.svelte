@@ -161,7 +161,7 @@
   }
   .since {
     font-size: var(--text-sm);
-    color: var(--muted);
+    color: var(--muted-strong);
     font-variant-numeric: tabular-nums;
   }
   .tick {
@@ -282,7 +282,7 @@
     overflow-wrap: anywhere;
   }
   .at {
-    color: var(--muted);
+    color: var(--muted-strong);
   }
   .at,
   .long {
