@@ -76,3 +76,66 @@ describe('a rename heard while its note is already gone from this disk (lxorb/or
     expect(note.local_path).toBe('')
   })
 })
+describe('a rename heard after its note already reached the new name on this disk (lxorb/orden-issues#1869)', () => {
+  test('takes the note where it stands, without moving onto it or throwing', async () => {
+    const note = row('n', 'note', null, 'New.md', 'Old.md')
+    const { disk, space, core } = setUp([note], { 'New.md': '# New.md\n' })
+    disk.move = async (from: string) => {
+      if (await disk.exists(`${ROOT}/New.md`)) throw new Error('something already lives there')
+      throw new Error(`nothing to rename at ${from}`)
+    }
+    await settleDisk(core as never, space, true)
+    expect(note.local_path).toBe('New.md')
+    expect([...disk.files]).toEqual([[`${ROOT}/New.md`, '# New.md\n']])
+  })
+  test('a file of its own at the new name stays and the note keeps its place', async () => {
+    const note = row('n', 'note', null, 'New.md', 'Old.md')
+    const { disk, space, core } = setUp([note], { 'Old.md': 'mine\n', 'New.md': 'other\n' })
+    await settleDisk(core as never, space, true)
+    expect(note.local_path).toBe('Old.md')
+    expect(disk.files.get(`${ROOT}/New.md`)).toBe('other\n')
+  })
+})
+describe('a rename settled twice at once, or while the person renames the note (lxorb/orden-issues#1869)', () => {
+  function slowMoves(disk: MemoryDisk) {
+    const move = disk.move.bind(disk)
+    const moves: string[] = []
+    disk.move = async (from: string, to: string) => {
+      moves.push(`${from} > ${to}`)
+      await Promise.resolve()
+      if (await disk.exists(to)) throw new Error('something already lives there')
+      if (!(await disk.exists(from))) throw new Error('nothing to rename')
+      await move(from, to)
+      for (let at = 0; at < 20; at += 1) await Promise.resolve()
+    }
+    return moves
+  }
+  test('a note and a folder are each moved once, and no note inside loses its place', async () => {
+    const note = row('n', 'note', null, 'New.md', 'Old.md')
+    const folder = row('f', 'folder', null, 'After', 'Before')
+    const inside = row('i', 'note', 'f', 'in.md', 'Before/in.md')
+    const { disk, space, core } = setUp([note, folder, inside], { 'Old.md': 'mine\n', 'Before/in.md': 'typed\n' })
+    const moves = slowMoves(disk)
+    await Promise.all([1, 2, 3].map(() => settleDisk(core as never, space, true)))
+    expect([note.local_path, folder.local_path, inside.local_path]).toEqual(['New.md', 'After', 'After/in.md'])
+    expect(moves.sort()).toEqual(['/r/Before > /r/After', '/r/Old.md > /r/New.md'])
+    expect([...disk.files].sort()).toEqual([
+      ['/r/After/in.md', 'typed\n'],
+      ['/r/New.md', 'mine\n'],
+    ])
+  })
+  test('a note the person takes elsewhere while settling moves it keeps the place they gave it', async () => {
+    const note = row('n', 'note', null, 'New.md', 'Old.md')
+    const { disk, space, core } = setUp([note], { 'Old.md': 'mine\n' })
+    const move = disk.move.bind(disk)
+    disk.move = async (from: string) => {
+      core.inHand.set('n', 1)
+      await move(from, `${ROOT}/Theirs.md`)
+      note.local_path = 'Theirs.md'
+      throw new Error('nothing to rename')
+    }
+    await settleDisk(core as never, space, true)
+    expect(note.local_path).toBe('Theirs.md')
+    expect([...disk.files]).toEqual([['/r/Theirs.md', 'mine\n']])
+  })
+})

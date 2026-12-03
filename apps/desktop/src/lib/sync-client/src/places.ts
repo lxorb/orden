@@ -126,6 +126,7 @@ export class SpaceState {
   keeping: Keeping = emptyKeeping()
   lostCheckedAt = -Infinity
   readonly emptied = new Set<string>()
+  readonly settling = new Set<string>()
   private shownCache: TreeState | null = null
   private pathsCache: Map<string, string> | null = null
   private placedCache: Map<string, { folder: string; names: string[] }> | null = null
@@ -510,14 +511,26 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     }
     unplaced += 1
   }
+  const inHand = how.busy ?? (() => false)
+  const busy = (id: string) => inHand(id) || space.settling.has(id)
+  const lostFrom = async (entry: EntryRow, from: string) => {
+    if (await how.disk.exists(full(from))) return
+    if (entry.local_path === from && !inHand(entry.id)) lost(entry)
+  }
   const moves = async (entry: EntryRow, to: string) => {
-    const kind = entry.kind === 'folder' ? 'folder' : 'file'
+    const from = entry.local_path
+    const ids = [entry, ...(entry.kind === 'folder' ? space.inside(from) : [])].map((one) => one.id)
+    if (!from || from === to || inHand(entry.id) || ids.some((id) => space.settling.has(id))) return false
+    for (const id of ids) space.settling.add(id)
     try {
-      await how.disk.move(full(entry.local_path), full(to), kind)
+      await how.disk.move(full(from), full(to), entry.kind === 'folder' ? 'folder' : 'file')
+      carry(space, entry, to, moved)
       return true
     } catch {
-      if (!(await how.disk.exists(full(entry.local_path)))) lost(entry)
+      await lostFrom(entry, from)
       return false
+    } finally {
+      for (const id of ids) space.settling.delete(id)
     }
   }
   const removes = async (path: string, kind: FileKind) => {
@@ -555,7 +568,6 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       else if (!(await strays(one.local_path))) await removes(one.local_path, 'folder')
     }
   }
-  const busy = how.busy ?? (() => false)
   const loose = space.looseIds()
   const looked = (): EntryRow[] => {
     if (!loose) return [...space.entries.values()]
@@ -608,7 +620,6 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       if (space.key(want).startsWith(space.key(`${entry.local_path}${SEP}`))) {
         const out = aside(entry.local_path, entry.id)
         if (!(await moves(entry, out))) continue
-        carry(space, entry, out, moved)
         progress += 1
         continue
       }
@@ -617,13 +628,12 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       if (holder && holder !== entry) {
         const out = aside(holder.local_path, holder.id)
         if (!(await moves(holder, out))) continue
-        carry(space, holder, out, moved)
       } else if (!holder && (await how.disk.exists(full(want)))) {
+        if (!busy(entry.id)) await lostFrom(entry, entry.local_path)
         continue
       }
       if (!(await makes(folderOf(want)))) continue
       if (!(await moves(entry, want))) continue
-      carry(space, entry, want, moved)
       progress += 1
       if (entry.kind === 'folder') arriving.delete(space.key(want))
     }
