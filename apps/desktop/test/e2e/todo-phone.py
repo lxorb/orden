@@ -87,27 +87,6 @@ def adds(words: str, title: str) -> None:
     page.wait_for(f"!!{held(title)}", f"{title!r} added from quick add")
     page.wait_for("!document.querySelector('[data-todos-quick-sheet]')", "quick add closing once the todo is added")
     PHONE.keys_down(f"after adding {title}")
-def swipes_back(gone: str, what: str) -> None:
-    page = PHONE.page
-    said = page.evaluate(
-        "(() => { const head = [...document.querySelectorAll('[data-push-over] [data-phone-header]')].at(-1); if (!head) return null;"
-        " const box = head.getBoundingClientRect();"
-        " return JSON.stringify([innerWidth, box.top + box.height / 2, devicePixelRatio]) })()"
-    )
-    if not said:
-        raise SystemExit(f"{what}: no pushed page to swipe")
-    wide, down, ratio = json.loads(said)
-    adb(
-        "shell",
-        "input",
-        "swipe",
-        str(int(wide * 0.3 * ratio)),
-        str(int(down * ratio)),
-        str(int(wide * 0.95 * ratio)),
-        str(int(down * ratio)),
-        "260",
-    )
-    page.wait_for(f"!document.querySelector({json.dumps(gone)})", what)
 def lists() -> None:
     page = PHONE.page
     page.wait_for("!!document.querySelector('[data-todos-empty]')", "the empty list")
@@ -148,7 +127,7 @@ def lists() -> None:
     page.press(f'[data-todo="{milk}"] .body')
     page.wait_for("!!document.querySelector('[data-pushed=todo] [data-todo-page]')", "the todo page pushed again")
     time.sleep(1)
-    swipes_back("[data-todo-page]", "a swipe to the right closing the todo page")
+    PHONE.swipes_back("[data-todo-page]", "a swipe to the right closing the todo page")
     if page.evaluate("document.querySelector('[data-todo-app]')?.dataset.todoApp") != "list":
         wrong("a swipe back from the todo page left the list")
 def reaches() -> None:
@@ -317,7 +296,7 @@ def screens() -> None:
         said = harness.request("/v1/settings", SEEDED["token"]).get("settings", {}).get("remindBefore")
     if said != 30:
         wrong(f"a reminder time picked on the phone reached the account as {said}")
-    swipes_back("[data-todo-reminders-page]", "a swipe to the right closing Reminders")
+    PHONE.swipes_back("[data-todo-reminders-page]", "a swipe to the right closing Reminders")
     if not page.evaluate("!!document.querySelector('[data-todo-settings]')"):
         wrong("a swipe back from Reminders took Settings with it")
     page.press("[data-phone-leave]")
@@ -329,7 +308,7 @@ def screens() -> None:
     page.wait_for("!document.querySelector('[data-sheet-prompt=confirm]')", "Back leaving the account signed in")
     if not page.evaluate("window.ordenApp.account.token !== null && !!document.querySelector('[data-todo-settings]')"):
         wrong("Back from the Log out question left the account or Settings")
-    swipes_back("[data-todo-settings]", "a swipe to the right closing Settings")
+    PHONE.swipes_back("[data-todo-settings]", "a swipe to the right closing Settings")
 def both_lights() -> None:
     page = PHONE.page
     PHONE.night(True)
