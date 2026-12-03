@@ -1,3 +1,4 @@
+export { Coast } from './coast'
 export {
   type Camera,
   clampScale,

@@ -113,13 +113,19 @@
     fill: var(--edge-colour, var(--muted));
     transition: fill var(--dur-fast) var(--ease-out);
   }
-  .edge.picked .line,
-  .edge:hover .line {
+  .edge.picked .line {
     stroke: var(--accent);
   }
-  .edge.picked .head,
-  .edge:hover .head {
+  .edge.picked .head {
     fill: var(--accent);
+  }
+  @media (hover: hover) {
+    .edge:hover .line {
+      stroke: var(--accent);
+    }
+    .edge:hover .head {
+      fill: var(--accent);
+    }
   }
   .words {
     fill: var(--text-strong);

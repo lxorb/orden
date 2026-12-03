@@ -22,6 +22,7 @@
   import CanvasFar from './CanvasFar.svelte'
   import {
     type Camera,
+    Coast,
     ctrlWheelZoom,
     graphPoint,
     heldGestures,
@@ -102,7 +103,7 @@
   import { CanvasStore } from './store.svelte'
   import { tools } from './tools.svelte'
   import { followNote, workspace } from '../../workspace/src/api'
-  import { dur, fade } from '../../platform/src/api'
+  import { dur, fade, stillness } from '../../platform/src/api'
   import { rooms } from '../../collab/src/api'
   import { trustsHtmlIn, pastesMarkup } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
@@ -768,6 +769,32 @@
     }
   }
   let lastPen = false
+  function gone() {
+    pointing = null
+    arrow = null
+    window.clearTimeout(floating)
+    if (machine.gesture) return
+    over = null
+    nearPort = null
+    if (machine.hovered !== null) machine = { ...machine, hovered: null }
+  }
+  const PEN_GONE = 1_500
+  let floating = 0
+  function penFloats() {
+    window.clearTimeout(floating)
+    floating = window.setTimeout(gone, PEN_GONE)
+  }
+  $effect(() => () => window.clearTimeout(floating))
+  const coast = new Coast({
+    camera: () => camera,
+    pan: (dx, dy) => (store.camera = panned(camera, dx, dy)),
+    still: stillness,
+  })
+  $effect(() => () => coast.stop())
+  function coastOn(id: number, at: number) {
+    if (machine.gesture === null) coast.release(id, at)
+    else coast.forget()
+  }
   const right = new RightPan()
   const GRACE = 160
   let doubting: { id: number; timer: number } | null = null
@@ -789,6 +816,7 @@
     const pen = kind === 'pen'
     note('down', event)
     if (contacts.echo(event)) return
+    coast.stop()
     lastPen = pen
     if (event.button === 2 && !pen) {
       if (right.down(event)) capture(event.pointerId)
@@ -854,16 +882,16 @@
     if (hovering(event) && host?.hasPointerCapture(event.pointerId)) {
       host.releasePointerCapture(event.pointerId)
     }
-    const floating = hovering(event) || !contacts.has(event.pointerId)
+    const afloat = hovering(event) || !contacts.has(event.pointerId)
     const ours = drives(machine, event.pointerId)
-    if (!floating) stopDoubting(event.pointerId)
+    if (!afloat) stopDoubting(event.pointerId)
     const point = planeAt(event)
     arrow = { clientX: event.clientX, clientY: event.clientY }
     if (store.shared) pointing = point
     const kind = kindOf(event).kind
     const coarse = kind === 'touch'
     lastPen = kind === 'pen'
-    const drawing = ours && !floating && machine.gesture?.kind === 'draw' ? machine.gesture : null
+    const drawing = ours && !afloat && machine.gesture?.kind === 'draw' ? machine.gesture : null
     const samples = drawing
       ? (typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [event]).map((one) =>
           sampleOf(one, began),
@@ -879,7 +907,8 @@
       const before = samples.length > 1 ? samples[samples.length - 2] : laid[laid.length - (samples.length ? 1 : 2)]
       predicted = leadPoint(before, nib, guessed)
     }
-    if (!floating) repairPen(event, point)
+    if (!afloat) repairPen(event, point)
+    else if (kind === 'pen') penFloats()
     if (ours && holding && Math.hypot(point.x - held.x, point.y - held.y) * camera.scale > A_TWITCH) {
       stopHolding()
     }
@@ -899,6 +928,9 @@
       hit: found,
     })
     if (ours && machine.gesture?.kind === 'draw' && !holding) waitForHold(point)
+    if (machine.gesture?.kind === 'pan' && machine.gesture.id === event.pointerId && kind !== 'mouse') {
+      coast.track(event.pointerId, event.clientX, event.clientY, event.timeStamp)
+    }
   }
   function onPointerUp(event: PointerEvent) {
     note('up', event)
@@ -926,6 +958,9 @@
       screen: screenAt(event),
       hit: hitFor(point, event.pointerType === 'touch'),
     })
+    coastOn(event.pointerId, event.timeStamp)
+    if (event.pointerType === 'touch') gone()
+    else if (event.pointerType === 'pen') penFloats()
     if (wasInk) {
       const moved = carriedInk
       carriedInk = { dx: 0, dy: 0, scale: 1, turn: 0, about: STILL }
@@ -978,12 +1013,15 @@
       predicted = []
       carriedInk = { dx: 0, dy: 0, scale: 1, turn: 0, about: STILL }
     }
+    coast.forget()
     send({ kind: 'cancel', id: event.pointerId })
+    gone()
   }
   function onWheel(event: WheelEvent) {
     const element = host
     if (!element) return
     event.preventDefault()
+    coast.stop()
     const rect = element.getBoundingClientRect()
     const held = event.ctrlKey || event.metaKey
     if (held && pinching()) return
@@ -1280,10 +1318,7 @@
   onpointermove={onPointerMove}
   onpointerup={onPointerUp}
   onpointercancel={onPointerCancel}
-  onpointerleave={(event) => {
-    if (event.pointerType === 'mouse') pointing = null
-    arrow = null
-  }}
+  onpointerleave={gone}
   onclick={onTapClick}
   ondblclick={onDoubleClick}
   onkeydown={onKeyDown}
@@ -1634,7 +1669,6 @@
       opacity var(--dur-fast) var(--ease-out),
       scale var(--dur-fast) var(--ease-out);
   }
-  .port:hover,
   .port.near {
     opacity: 1;
   }
