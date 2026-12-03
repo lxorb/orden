@@ -596,6 +596,27 @@ class Phone:
         return any(f"{self.package}/" in one for one in top)
     def back(self) -> None:
         adb("shell", "input", "keyevent", "4")
+    def swipes_back(self, gone: str, what: str) -> None:
+        page = self.page
+        said = page.evaluate(
+            "(() => { const head = [...document.querySelectorAll('[data-push-over] [data-phone-header]')].at(-1); if (!head) return null;"
+            " const box = head.getBoundingClientRect();"
+            " return JSON.stringify([innerWidth, box.top + box.height / 2, devicePixelRatio]) })()"
+        )
+        if not said:
+            raise SystemExit(f"{what}: no pushed page to swipe")
+        wide, down, ratio = json.loads(said)
+        adb(
+            "shell",
+            "input",
+            "swipe",
+            str(int(wide * 0.3 * ratio)),
+            str(int(down * ratio)),
+            str(int(wide * 0.95 * ratio)),
+            str(int(down * ratio)),
+            "260",
+        )
+        page.wait_for(f"!document.querySelector({json.dumps(gone)})", what)
     def linked(self, link: str, shown: str, what: str) -> bool:
         listening = self.page.evaluate(HEARD)
         self.page.evaluate("window.__ordenDriveLinks.links.length = 0; window.__ordenDriveLinks.popped.length = 0")

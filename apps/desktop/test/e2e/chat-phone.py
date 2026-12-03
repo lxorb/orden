@@ -282,6 +282,13 @@ def blocks(worker: harness.Worker) -> None:
         wrong("Unblock never reached the account")
     PHONE.back()
     page.wait_for("!document.querySelector('[data-pushed=blocked]')", "Back closing Blocked people")
+    press_text("[data-chat-settings] .orden-row", "Blocked people", "Blocked people once more")
+    page.wait_for("!!document.querySelector('[data-pushed=blocked] [data-chat-blocked], [data-pushed=blocked] [data-phone-page]')", "Blocked people pushed again")
+    time.sleep(1)
+    PHONE.swipes_back("[data-pushed=blocked]", "a swipe to the right closing Blocked people")
+    time.sleep(1)
+    if not page.evaluate("!!document.querySelector('[data-pushed=you] [data-chat-settings]')"):
+        wrong("a swipe back from Blocked people took Settings with it")
     PHONE.back()
     page.wait_for("!document.querySelector('[data-chat-settings]')", "Back closing Settings")
     opens()

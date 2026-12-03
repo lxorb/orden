@@ -46,6 +46,7 @@
     let state: 'maybe' | 'swipe' | null = null
     const start = (event: TouchEvent) => {
       if (event.touches.length !== 1 || dragged !== null) return
+      if (event.target instanceof Element && event.target.closest('[data-push-over]') !== node) return
       const touch = event.touches[0]
       if (!touch || keepsTouch(document.elementFromPoint(touch.clientX, touch.clientY), node)) return
       startX = lastX = touch.clientX
@@ -129,6 +130,7 @@
       style:transition-duration={settle ? `${settle}ms` : undefined}
       transition:pushed
       use:follows
+      data-push-over
       data-pushed={name || undefined}
     >
       {@render over(held)}
