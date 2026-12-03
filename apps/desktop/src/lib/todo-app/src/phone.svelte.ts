@@ -1,11 +1,10 @@
-import { portOf } from '@orden/contracts'
 import { afterQuiet, answer, frameWord, heardLinks, method, wordSaid } from '../../platform/src/api'
 import type { Todo } from '../../tasks-model/src/api'
 import { letGo } from '../../share-sheet/src/api'
 import { alarmsHere, type PhoneAlarms } from './alarms'
 import { alarmsOf, askedOf, placeOf, pressesOf, widgetOf, type PhoneHost } from './phone'
+import type { Reminders } from './remind.svelte'
 
-const KEPT = 'orden:todo-reminders'
 function spoken(run: (word: string) => void): void {
   void frameWord().then((word) => (word ? run(word) : void wordSaid().then(run)))
 }
@@ -70,18 +69,6 @@ export function followPresses(host: PhoneHost): () => void {
   take()
   return () => document.removeEventListener('visibilitychange', shown)
 }
-export class Reminders {
-  on = $state(true)
-  constructor() {
-    const storage = portOf('sync.storage')
-    this.on = (storage.ok ? storage.value.text(KEPT) : null) !== 'off'
-  }
-  set(on: boolean): void {
-    this.on = on
-    const storage = portOf('sync.storage')
-    if (storage.ok) storage.value.keepText(KEPT, on ? 'on' : 'off')
-  }
-}
 export function watchPhone(todos: () => readonly Todo[], today: () => string, reminders: Reminders): () => void {
   const alarms = alarmsHere()
   const widgets = method('widgets')
@@ -91,7 +78,7 @@ export function watchPhone(todos: () => readonly Todo[], today: () => string, re
   const tell = afterQuiet(() => {
     const held = todos()
     const plan = JSON.stringify({
-      reminders: reminders.on ? alarmsOf(held, Date.now()) : [],
+      reminders: reminders.on ? alarmsOf(held, Date.now(), reminders.before) : [],
       words: { done: 'Done', snooze: 'Snooze', channel: 'Reminders' },
     })
     const shown = widgetOf(held, today())
@@ -106,7 +93,7 @@ export function watchPhone(todos: () => readonly Todo[], today: () => string, re
   const stop = $effect.root(() => {
     $effect(() => {
       const seen = [
-        reminders.on,
+        reminders.before,
         today(),
         ...todos().map((one) => [one.id, one.title, one.start, one.deadline, one.done].join('\n')),
       ]

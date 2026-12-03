@@ -303,6 +303,23 @@ def screens() -> None:
     page.press("[data-phone-you]")
     page.wait_for("!!document.querySelector('[data-pushed=you] [data-todo-settings]')", "Settings pushed again")
     time.sleep(1)
+    page.press("[data-todo-reminders] button")
+    page.wait_for("!!document.querySelector('[data-pushed=reminders] [data-todo-reminders-page]')", "Reminders pushed over Settings")
+    time.sleep(1)
+    PHONE.shot("11-reminders")
+    PHONE.look("reminders")
+    page.press("[data-todo-remind-at='30']")
+    page.wait_for("document.querySelector(`[data-todo-remind-at='30']`).getAttribute('aria-checked') === 'true'", "a reminder time picked")
+    until = time.monotonic() + 30
+    said = None
+    while time.monotonic() < until and said != 30:
+        time.sleep(1)
+        said = harness.request("/v1/settings", SEEDED["token"]).get("settings", {}).get("remindBefore")
+    if said != 30:
+        wrong(f"a reminder time picked on the phone reached the account as {said}")
+    swipes_back("[data-todo-reminders-page]", "a swipe to the right closing Reminders")
+    if not page.evaluate("!!document.querySelector('[data-todo-settings]')"):
+        wrong("a swipe back from Reminders took Settings with it")
     page.press("[data-phone-leave]")
     page.wait_for("!!document.querySelector('[data-sheet-prompt=confirm]')", "Log out asking first")
     time.sleep(1)

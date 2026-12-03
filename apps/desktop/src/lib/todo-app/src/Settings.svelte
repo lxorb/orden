@@ -1,27 +1,20 @@
 <script lang="ts">
-  import { method } from '../../platform/src/api'
-  import { YouPage } from '../../phone-kit/src/api'
+  import { NextRow, PushStack, YouPage } from '../../phone-kit/src/api'
   import { closeOnBack } from '../../ui-kit/src/api'
-  import { REMIND_AT } from './phone'
-  import type { Reminders } from './phone.svelte'
+  import type { TodoNav } from './nav.svelte'
+  import { remindWords } from './phone'
+  import type { Reminders } from './remind.svelte'
+  import RemindPage from './RemindPage.svelte'
 
   const {
+    nav,
     reminders,
     onrefresh,
     onclose,
-  }: { reminders: Reminders; onrefresh: () => Promise<unknown>; onclose: () => void } = $props()
-  const exact = method('exactAlarms')
-  let late = $state(exact ? !exact() : false)
+  }: { nav: TodoNav; reminders: Reminders; onrefresh: () => Promise<unknown>; onclose: () => void } = $props()
   let syncing = $state(false)
   $effect(() => closeOnBack(true, onclose))
-  $effect(() => {
-    if (!exact) return
-    const seen = () => {
-      if (document.visibilityState === 'visible') late = !exact()
-    }
-    document.addEventListener('visibilitychange', seen)
-    return () => document.removeEventListener('visibilitychange', seen)
-  })
+  $effect(() => closeOnBack(nav.reminders, () => (nav.reminders = false)))
   function sync() {
     syncing = true
     void onrefresh()
@@ -30,37 +23,28 @@
   }
 </script>
 
-<div class="settings" data-todo-settings>
-  <YouPage onback={onclose}>
-    <h2 class="orden-section">Todos</h2>
-    <div class="card">
-      <button
-        type="button"
-        role="switch"
-        class="orden-row line"
-        aria-checked={reminders.on}
-        data-todo-reminders
-        onclick={() => reminders.set(!reminders.on)}
-      >
-        <span class="words">
-          <span>Reminders</span>
-          <span class="orden-row-meta">At {REMIND_AT}:00 on the day a todo is due or starts</span>
-        </span>
-        <span class="orden-switch" class:on={reminders.on} aria-hidden="true"></span>
-      </button>
-      {#if reminders.on && late}
-        <button type="button" class="orden-row" data-todo-exact onclick={() => method('askExactAlarms')?.()}>
-          Let reminders ring on time
-        </button>
-      {/if}
+<PushStack shown={nav.reminders ? true : null} onback={() => (nav.reminders = false)} name="reminders">
+  {#snippet under()}
+    <div class="settings" data-todo-settings>
+      <YouPage onback={onclose}>
+        <h2 class="orden-section">Todos</h2>
+        <div class="card">
+          <span class="row" data-todo-reminders>
+            <NextRow label="Reminders" value={remindWords(reminders.before)} onclick={() => (nav.reminders = true)} />
+          </span>
+        </div>
+        {#snippet after()}
+          <button type="button" class="orden-row" disabled={syncing} data-todo-sync onclick={sync}
+            >{syncing ? 'Syncing' : 'Sync now'}</button
+          >
+        {/snippet}
+      </YouPage>
     </div>
-    {#snippet after()}
-      <button type="button" class="orden-row" disabled={syncing} data-todo-sync onclick={sync}>
-        {syncing ? 'Syncing' : 'Sync now'}
-      </button>
-    {/snippet}
-  </YouPage>
-</div>
+  {/snippet}
+  {#snippet over()}
+    <RemindPage {reminders} onback={() => (nav.reminders = false)} />
+  {/snippet}
+</PushStack>
 
 <style>
   .settings {
@@ -69,16 +53,7 @@
     display: flex;
     flex-direction: column;
   }
-  .line {
-    justify-content: space-between;
-    height: auto;
-    padding-block: var(--space-2);
-    text-align: start;
-  }
-  .words {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    min-width: 0;
+  .row {
+    display: contents;
   }
 </style>

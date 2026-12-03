@@ -10,6 +10,8 @@ import {
   placeOf,
   pressesOf,
   REMIND_AT,
+  REMIND_BEFORE,
+  remindWords,
   sharedWords,
   TodoNav,
   VIEWS,
@@ -39,6 +41,7 @@ describe('the Orden Todo shell', () => {
   test('is doors and pure parts, so loading the api draws nothing', async () => {
     expect(Object.keys(await import('../src/api')).sort()).toEqual([
       'REMIND_AT',
+      'REMIND_BEFORE',
       'TodoNav',
       'VIEWS',
       'WIDE',
@@ -54,6 +57,7 @@ describe('the Orden Todo shell', () => {
       'pickedTodos',
       'placeOf',
       'pressesOf',
+      'remindWords',
       'sharedWords',
       'widgetOf',
     ])
@@ -207,6 +211,12 @@ describe('reminders and the widget', () => {
       [starts.id, 'Paint', 'Starts today', new Date(2026, 11, 2, REMIND_AT).toString()],
     ])
     expect(plan[0]?.path).toBe(tomorrow.id)
+  })
+  test('ring before that hour as the account says, with the choices the account keeps', () => {
+    const plan = alarmsOf([todo({ deadline: '2026-11-29' })], now, 30)
+    expect(plan.map((one) => new Date(one.at).toString())).toEqual([new Date(2026, 10, 29, 8, 30).toString()])
+    expect(REMIND_BEFORE).toEqual([-1, 0, 5, 15, 30, 60])
+    expect(REMIND_BEFORE.map(remindWords)).toEqual(['Off', 'At 9:00', 'At 8:55', 'At 8:45', 'At 8:30', 'At 8:00'])
   })
   test('the widget lists what is left for today, at most five, each ticked by its id', () => {
     const list = Array.from({ length: 7 }, (_, at) => todo({ title: `t${String(at)}`, deadline: TODAY }))

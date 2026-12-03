@@ -10,11 +10,9 @@
     "sign-in",
     "tasks-model",
     "tasks-views",
-    "theme",
     "ui-controls",
     "ui-kit",
     "undo-toast",
-    "status-choice",
     "share-sheet"
   ]
 }

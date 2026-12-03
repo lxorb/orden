@@ -3,6 +3,7 @@ import type { TodoScreen, TodoView } from './nav.svelte'
 import { dayFor, inView } from './views'
 
 export const REMIND_AT = 9
+export const REMIND_BEFORE: readonly number[] = [-1, 0, 5, 15, 30, 60]
 const MOST = 5
 const LINK = /^orden-todo:\/\/([a-z]+)\/?$/
 interface Asked {
@@ -60,12 +61,17 @@ export function sharedWords(json: string): string {
     .filter((one, at, all) => one && all.indexOf(one) === at)
     .join(' ')
 }
-export function alarmsOf(todos: readonly Todo[], now: number, hour = REMIND_AT): Alarm[] {
+export function remindWords(before: number): string {
+  if (before < 0) return 'Off'
+  const at = new Date(2000, 0, 1, REMIND_AT, -before)
+  return `At ${String(at.getHours())}:${String(at.getMinutes()).padStart(2, '0')}`
+}
+export function alarmsOf(todos: readonly Todo[], now: number, before = 0): Alarm[] {
   return todos.flatMap((one) => {
     const day = one.done ? null : dayFor(one)
     if (day === null) return []
     const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
-    const at = new Date(year, month - 1, date, hour).getTime()
+    const at = new Date(year, month - 1, date, REMIND_AT, -before).getTime()
     if (!(at > now)) return []
     const body = one.deadline === day ? 'Due today' : 'Starts today'
     return [{ id: one.id, at, title: one.title, body, space: '', path: one.id, hash: '', line: 0 }]

@@ -10,8 +10,9 @@
   import { OwnUndo } from '../../undo-toast/src/api'
   import { pageOf, type TodoPage as Page, type TodoScreen, TodoNav, WIDE } from './nav.svelte'
   import type { PhoneHost } from './phone'
-  import { followHanded, followPresses, Reminders, watchPhone } from './phone.svelte'
+  import { followHanded, followPresses, watchPhone } from './phone.svelte'
   import QuickAdd from './QuickAdd.svelte'
+  import { followReminders, Reminders } from './remind.svelte'
   import Settings from './Settings.svelte'
   import Sorting from './Sorting.svelte'
   import TodoList from './TodoList.svelte'
@@ -71,6 +72,7 @@
   })
   $effect(() => (signed ? followHanded(host) : undefined))
   $effect(() => (signed ? followPresses(host) : undefined))
+  $effect(() => (signed && account.accountToken ? followReminders(reminders) : undefined))
   $effect(() =>
     signed
       ? watchPhone(
@@ -144,7 +146,7 @@
       {/snippet}
       {#snippet over(at: Page)}
         {#if at === 'you'}
-          <Settings {reminders} onrefresh={() => todos.exchange()} onclose={back} />
+          <Settings {nav} {reminders} onrefresh={() => todos.exchange()} onclose={back} />
         {:else if at === 'sorting'}
           <Sorting shown={here} board={nav.screen === 'board'} onback={back} />
         {:else if held}
