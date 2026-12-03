@@ -26,6 +26,15 @@ LIVE = 20
 APP = "window.ordenApp"
 ROWS = "() => [...document.querySelectorAll('[data-chat-pane=list] .orden-row .orden-row-name, [data-chat-pane=list] .orden-row .name')].map((one) => one.textContent.trim())"
 LISTED = f"() => {APP}.chats.list.filter((one) => one.space === {APP}.nav.space).map((one) => one.name)"
+UNCOVERED = """() => {
+  const list = document.querySelector('[data-chat-pane=list]')
+  if (!list) return null
+  if (!list.closest('[inert]')) return 'it is not inert'
+  for (let x = 4; x < innerWidth; x += 24)
+    for (let y = 4; y < innerHeight; y += 24)
+      if (list.contains(document.elementFromPoint(x, y))) return `a touch at ${x}, ${y} lands on it`
+  return null
+}"""
 BODIES = "() => [...document.querySelectorAll('[data-chat-pane=chat] .message .body')].map((one) => one.textContent.trim())"
 MENU = "() => [...document.querySelectorAll('[data-sheet-menu] button')].map((one) => one.textContent.trim())"
 HOLD = """(words) => {
@@ -231,8 +240,10 @@ def main() -> int:
         page.locator("[data-chat-pane=list]").get_by_text("Team talk", exact=True).first.tap()
         wait(page, "() => document.querySelector('[data-chat-app]')?.dataset.chatApp === 'chat'", "the chat to open")
         wait(page, f"() => ({BODIES})().includes('The draft is up')", "Lucile's earlier message")
-        if page.evaluate("() => !!document.querySelector('[data-chat-pane=list]')"):
-            wrong("on a phone the list stayed beside the open chat")
+        page.wait_for_timeout(600)
+        left = page.evaluate(UNCOVERED)
+        if left:
+            wrong(f"on a phone the list is still reachable under the open chat: {left}")
         page.locator("[data-chat-pane=chat] .composer .cm-content").tap()
         page.keyboard.type("Hello from the phone", delay=8)
         page.keyboard.press("Enter")
