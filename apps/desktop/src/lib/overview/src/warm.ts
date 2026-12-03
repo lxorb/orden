@@ -108,7 +108,7 @@ export function sized(id: string, w: number, h: number) {
   if (w > 0 && h > 0) sizes.set(id, { w, h })
 }
 const shut = (tab: Tab) => tab.inPrivate || protection.locked(noteBehind(tab))
-export async function warmed(tabs: readonly Tab[]): Promise<void> {
+export async function warmed(tabs: readonly Tab[], open: readonly Tab[] = tabs): Promise<void> {
   for (const tab of tabs) {
     if (shut(tab)) continue
     const how = TAB_KINDS[tab.kind].preview
@@ -120,7 +120,7 @@ export async function warmed(tabs: readonly Tab[]): Promise<void> {
     await new Promise((go) => setTimeout(go, 0))
   }
   for (const id of [...readings.keys(), ...pictures.keys(), ...screens.keys()]) {
-    if (tabs.some((tab) => tab.id === id)) continue
+    if (open.some((tab) => tab.id === id)) continue
     readings.delete(id)
     pictures.delete(id)
     screens.delete(id)

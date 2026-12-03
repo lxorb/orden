@@ -23,13 +23,15 @@ function warmable(tab: Tab): boolean {
   const how = TAB_KINDS[tab.kind].preview
   return how === 'scrollback' || ((how === 'reading' || how === 'picture') && tab.doc !== '')
 }
-function warmSoon(tabs: readonly Tab[]) {
+const inFront = (tab: Tab, fronts: ReadonlySet<string>): boolean =>
+  TAB_KINDS[tab.kind].preview === 'picture' && fronts.has(tab.id)
+function warmSoon(tabs: readonly Tab[], open: readonly Tab[]) {
   clearTimeout(warmTimer)
   warmTimer = setTimeout(() => {
     const go = () => {
       if (overviewOpen()) return
       void faces.read()
-      warming = warming.then(() => import('./warm').then((one) => one.warmed(tabs))).catch(() => undefined)
+      warming = warming.then(() => import('./warm').then((one) => one.warmed(tabs, open))).catch(() => undefined)
     }
     idly(go)
   }, WARM_QUIET)
@@ -154,8 +156,10 @@ $effect.root(() => {
   })
   $effect(() => {
     if (!workspace.restored) return
-    const tabs = workspace.tabs.filter(warmable)
-    untrack(() => warmSoon(tabs))
+    const open = [...workspace.tabs]
+    const fronts = new Set(workspace.panes.all.map((pane) => pane.activeTabId ?? ''))
+    const tabs = open.filter((tab) => !inFront(tab, fronts) && warmable(tab))
+    untrack(() => warmSoon(tabs, open))
   })
   let names = new Map<string, string>()
   $effect(() => {

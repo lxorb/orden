@@ -1,9 +1,12 @@
 import type { PlaneShown } from '@orden/contracts'
-import { readCanvas } from '@orden/markdown/canvas'
+import { type InkStroke, readCanvas } from '@orden/markdown/canvas'
 import { settled } from '@orden/markdown/pages'
 import { lookedAt, seenIn } from './look'
 import { pdfFaces } from './faces'
 import { readPalette } from './palette'
+import { strokeBox } from './ink'
+import { inkPathOf } from './svg'
+import { nextTask } from '../../platform/src/api'
 import { canvasSvg, type Drawing } from './picture'
 
 export function drawingOf(open: {
@@ -22,14 +25,26 @@ export function drawingOf(open: {
     trusted: open.trusted ?? false,
   }
 }
+const AT_A_TIME = 6
+async function unhurried(strokes: readonly InkStroke[], work: (stroke: InkStroke) => unknown) {
+  let began = performance.now()
+  for (const stroke of strokes) {
+    work(stroke)
+    if (performance.now() - began < AT_A_TIME) continue
+    await nextTask()
+    began = performance.now()
+  }
+}
 export async function planeSvg(plane: PlaneShown): Promise<string | null> {
   const drawing = drawingOf(plane)
   if (!drawing.canvas.nodes.length && !drawing.canvas.ink.length) return null
   const look = plane.look
   const whole = look?.kind === 'top' ? settled(drawing.canvas) : drawing.canvas
+  await unhurried(whole.ink, strokeBox)
   const view = look ? lookedAt(whole, look) : null
   if (look && !view) return null
   const canvas = view ? seenIn(whole, view) : whole
+  await unhurried(canvas.ink, inkPathOf)
   const faces = await pdfFaces(canvas.nodes, { note: plane.note, root: drawing.root })
   const holder = document.createElement('div')
   holder.innerHTML = canvasSvg(canvas, drawing.palette, drawing.path, drawing.root, true, false, faces, view)

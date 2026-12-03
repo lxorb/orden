@@ -6,7 +6,7 @@
   import { Fingers } from './fingers'
   import { graphFilter, type Keeps } from './filter'
   import { type GraphColours, Layout, paint, radiusOf } from '../../graph-drawing/src/api'
-  import { type Camera, framing, graphPoint, nodeAt, zoomed } from '../../camera/src/api'
+  import { type Camera, Coast, framing, graphPoint, nodeAt, panned, zoomed } from '../../camera/src/api'
   import { wheelPixels } from '../../ui-kit/src/api'
   import { relativeTo, stillness } from '../../platform/src/api'
   import { parseQuery } from '@orden/scan/search/query'
@@ -57,6 +57,14 @@
   let lastY = 0
   let travelled = 0
   const fingers = new Fingers()
+  const coast = new Coast({
+    camera: () => camera,
+    pan: (dx, dy) => {
+      camera = panned(camera, dx, dy)
+      schedule()
+    },
+    still: stillness,
+  })
   let carding = $state(false)
   let at = $state<number | null>(null)
   let playing = $state(false)
@@ -138,6 +146,7 @@
     return () => element.removeEventListener('wheel', onWheel)
   })
   onDestroy(() => {
+    coast.stop()
     if (frame) cancelAnimationFrame(frame)
   })
   let laidOut: { graph: NoteGraph; by: string } | null = null
@@ -355,6 +364,7 @@
       return
     }
     if (event.button !== 0) return
+    coast.stop()
     canvas?.setPointerCapture(event.pointerId)
     fingers.press(event.pointerId, { x: event.clientX, y: event.clientY })
     if (fingers.pinching) {
@@ -410,11 +420,8 @@
     }
     if (panning) {
       touched = true
-      camera = {
-        x: camera.x - (event.clientX - lastX) / camera.scale,
-        y: camera.y - (event.clientY - lastY) / camera.scale,
-        scale: camera.scale,
-      }
+      camera = panned(camera, event.clientX - lastX, event.clientY - lastY)
+      if (event.pointerType !== 'mouse') coast.track(event.pointerId, event.clientX, event.clientY, event.timeStamp)
       travelled += Math.abs(event.clientX - lastX) + Math.abs(event.clientY - lastY)
       lastX = event.clientX
       lastY = event.clientY
@@ -443,6 +450,8 @@
     const wasClick = travelled <= A_CLICK
     holding = -1
     panning = false
+    if (event.type === 'pointerup') coast.release(event.pointerId, event.timeStamp)
+    else coast.forget()
     if (event.type === 'pointerup' && wasHolding >= 0 && wasClick) open(wasHolding, tabAsk(event))
   }
   function onDoubleClick(event: MouseEvent) {
@@ -458,6 +467,7 @@
     const surface = canvas
     if (!surface) return
     event.preventDefault()
+    coast.stop()
     touched = true
     const box = surface.getBoundingClientRect()
     camera = zoomed(

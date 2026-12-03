@@ -41,6 +41,12 @@ describe('an overview window shows its tab at once, before any later work', () =
     expect(faceOf(canvas).querySelector('.picture svg')?.textContent).toBe('Board drawn')
     expect(faceOf(terminal).querySelector('.screen')?.textContent).toBe('$ make\nall built')
   })
+  test('a picture made of a tab is kept while the tab is in front and not drawn again', async () => {
+    const board = tabOf('canvas', '{"nodes":[],"edges":[]}', 'Kept')
+    await warmed([board])
+    await warmed([], [board])
+    expect(faceOf(board).querySelector('.picture svg')?.textContent).toBe('Kept drawn')
+  })
   test('an empty note is its page with its title, not a mark', () => {
     const face = faceOf(tabOf('note', '', 'Empty'))
     expect(marked(face)).toBe(false)

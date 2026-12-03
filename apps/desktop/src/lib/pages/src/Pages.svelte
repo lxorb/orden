@@ -50,6 +50,7 @@
   import PagesZoom from './PagesZoom.svelte'
   import {
     type Camera,
+    Coast,
     ctrlWheelZoom,
     graphPoint,
     heldGestures,
@@ -85,7 +86,7 @@
   import { freshId, type InkPoint, type InkStroke } from '@orden/markdown/canvas'
   import { copyText, tick } from '../../ui-controls/src/api'
   import { pageAt } from '@orden/markdown/pages'
-  import { samePath } from '../../platform/src/api'
+  import { samePath, stillness } from '../../platform/src/api'
   import {
     type Highlight,
     loadHighlights,
@@ -482,6 +483,26 @@
   }
   const inside = (point: Point, box: { x: number; y: number; width: number; height: number }): boolean =>
     point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height
+  const coast = new Coast({
+    camera: () => camera,
+    pan: (dx, dy) => slid(dx, dy),
+    still: stillness,
+  })
+  $effect(() => () => coast.stop())
+  function slid(dx: number, dy: number) {
+    store.camera = store.held({ ...camera, x: camera.x - dx / camera.scale, y: camera.y - dy / camera.scale })
+  }
+  const PEN_GONE = 1_500
+  let floating = 0
+  function gone() {
+    window.clearTimeout(floating)
+    pointing = null
+  }
+  function penFloats() {
+    window.clearTimeout(floating)
+    floating = window.setTimeout(gone, PEN_GONE)
+  }
+  $effect(() => () => window.clearTimeout(floating))
   let doubting: { id: number; timer: number; event: PointerEvent } | null = null
   function stopDoubting(id?: number) {
     if (!doubting || (id !== undefined && doubting.id !== id)) return
@@ -498,6 +519,7 @@
   function onpointerdown(event: PointerEvent) {
     if (event.target instanceof Element && event.target.closest('.orden-scrollbar')) return
     if (contacts.echo(event)) return
+    const coasted = coast.stop()
     endDoubting()
     tools.used()
     const { kind, eraser } = kindOf(event)
@@ -563,7 +585,7 @@
         screen,
         from: camera,
         moved: false,
-        onSlot: !!slot && writable && inside(point, slot),
+        onSlot: !coasted && !!slot && writable && inside(point, slot),
       }
       return
     }
@@ -777,18 +799,13 @@
   function onpointermove(event: PointerEvent) {
     stopDoubting(event.pointerId)
     pointing = planeAt(event)
+    if (event.pointerType === 'pen' && hovering(event)) penFloats()
     if (hovering(event) && host?.hasPointerCapture(event.pointerId)) {
       host.releasePointerCapture(event.pointerId)
     }
     if (right.holds(event)) {
       const by = right.move(event)
-      if (by) {
-        store.camera = store.held({
-          ...camera,
-          x: camera.x - by.dx / camera.scale,
-          y: camera.y - by.dy / camera.scale,
-        })
-      }
+      if (by) slid(by.dx, by.dy)
       return
     }
     const one = gesture
@@ -847,6 +864,7 @@
         y: one.from.y - (screen.y - one.screen.y) / camera.scale,
       }
       store.camera = store.held({ ...camera, ...wanted })
+      if (event.pointerType !== 'mouse') coast.track(event.pointerId, event.clientX, event.clientY, event.timeStamp)
       const moved = one.moved || Math.hypot(screen.x - one.screen.x, screen.y - one.screen.y) > A_TWITCH
       if (moved !== one.moved) gesture = { ...one, moved }
       return
@@ -923,6 +941,9 @@
       return
     }
     if (one?.id === event.pointerId) finish()
+    if (one?.kind === 'pan' && one.moved && one.id === event.pointerId) coast.release(event.pointerId, event.timeStamp)
+    if (event.pointerType === 'touch') gone()
+    else if (event.pointerType === 'pen') penFloats()
   }
   function onpointercancel(event: PointerEvent) {
     const one = gesture
@@ -936,6 +957,8 @@
   function cancelled(event: PointerEvent) {
     contacts.went(event.pointerId)
     right.cancel(event.pointerId)
+    coast.forget()
+    gone()
     const one = gesture
     const mine = one?.kind === 'pinch' ? one.ids.includes(event.pointerId) : one?.id === event.pointerId
     if (!mine) return
@@ -1030,6 +1053,7 @@
   })
   function onwheel(event: WheelEvent) {
     event.preventDefault()
+    coast.stop()
     store.halt()
     if (event.ctrlKey || event.metaKey) {
       if (!pinching()) store.glideAt(screenAt(event), ctrlWheelZoom(event), wheelEase(event))
@@ -1142,9 +1166,7 @@
   {onpointermove}
   {onpointerup}
   {onpointercancel}
-  onpointerleave={(event) => {
-    if (event.pointerType === 'mouse') pointing = null
-  }}
+  onpointerleave={gone}
   {onwheel}
   {onkeydown}
   onkeyup={(event) => tools.released(event)}
