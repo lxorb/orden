@@ -3,7 +3,7 @@
   import type { SharedItem } from '../../accounts/src/api'
   import { fileMark } from '../../marks/src/api'
   import { FileMark } from '../../marks/src/api'
-  import { arrive, letGo, LIST_STEP, longPress, menu, roving, SharedMark } from '../../ui-kit/src/api'
+  import { arrive, letGo, LIST_STEP, longPress, menu, roving, SharedMark, viewport } from '../../ui-kit/src/api'
   import RowMore from './RowMore.svelte'
   import { newSpace, spaceMenu } from './api'
   import SpaceList from './SpaceList.svelte'
@@ -15,6 +15,8 @@
   import { type Space, workspace } from '../../workspace/src/api'
 
   const { close }: { close: () => void } = $props()
+  const phone = $derived(viewport.device === 'phone')
+  const SHEET = { y: 480, ms: 210 }
   function choose(space: Space) {
     close()
     if (space.id !== workspace.activeSpaceId) void workspace.showSpace(space.id)
@@ -64,8 +66,9 @@
       return true
     },
   }}
-  transition:arrive={{ y: -LIST_STEP }}
+  transition:arrive={phone ? SHEET : { y: -LIST_STEP }}
 >
+  {#if phone}<span class="grip" aria-hidden="true"></span>{/if}
   {#if typing}
     <SpaceList {typing} {choose} {about} />
   {/if}
@@ -151,6 +154,29 @@
     max-height: 60vh;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  :global([data-device='phone']) .spaces {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: var(--z-sheet);
+    max-height: 80%;
+    padding: var(--space-2) var(--space-2) var(--touch-bottom);
+    border: none;
+    border-top: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background: var(--surface);
+  }
+  :global([data-device='phone']) .catch {
+    z-index: calc(var(--z-sheet) - 1);
+    background: color-mix(in srgb, var(--bg) var(--scrim-ink, 62%), transparent);
+  }
+  .grip {
+    display: block;
+    width: var(--space-6);
+    height: var(--space-1);
+    margin: 0 auto var(--space-3);
+    border-radius: var(--space-1);
+    background: var(--line-strong);
   }
   .catch {
     position: fixed;

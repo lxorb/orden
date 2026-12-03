@@ -297,3 +297,18 @@ describe('the undo', () => {
     undo.mockRestore()
   })
 })
+describe('on a touch screen', () => {
+  test('a row opens in a new tab from its menu, a folder without a note of its own does not', () => {
+    viewport.device = 'phone'
+    try {
+      expect(labels(loose)[0]).toBe('Open in new tab')
+      expect(labels(nested)[0]).toBe('Open in new tab')
+      expect(labels(plain)).not.toContain('Open in new tab')
+      writable.yes = false
+      expect(labels(loose)[0]).toBe('Open in new tab')
+    } finally {
+      viewport.device = 'desktop'
+    }
+    expect(labels(loose)).not.toContain('Open in new tab')
+  })
+})

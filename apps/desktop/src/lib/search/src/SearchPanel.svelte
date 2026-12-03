@@ -3,7 +3,7 @@
   import { cubicOut } from 'svelte/easing'
   import { shownName, relativeTo, dur, fly } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { ARCHIVE_MARK, roving, SEARCH_MARK } from '../../ui-kit/src/api'
+  import { ARCHIVE_MARK, roving, SEARCH_MARK, viewport } from '../../ui-kit/src/api'
   import { hitKey, search } from './panel.svelte'
   import { OPERATORS } from '@orden/scan/search/query'
   import { searchWarmth, type Warming } from './api'
@@ -168,7 +168,7 @@
   }
   async function openHit(hit: Hit, press: MouseEvent) {
     const ask = tabAsk(press)
-    const how = howFor(ask)
+    const how = howFor(ask, viewport.touch ? { preview: true } : {})
     if (hit.page !== undefined) {
       await workspace.openPdf(hit.path, hit.page, how)
       return
@@ -216,27 +216,28 @@
         autofocus
       />
 
-      {#if search.asks && search.hits.length}
-        <span class="found" transition:fly={{ x: 6, duration: dur(130), easing: cubicOut }}>
-          {search.hits.length}
-        </span>
-      {/if}
+      <span class="ends">
+        {#if search.asks && search.hits.length}
+          <span class="found" transition:fly={{ x: 6, duration: dur(130), easing: cubicOut }}>
+            {search.hits.length}
+          </span>
+        {/if}
 
-      {#if searchMark}
-        {@const kept = workspace.bookmarks.has(searchMark)}
-        <button
-          class="star"
-          class:on={kept}
-          title={kept ? 'Remove from Essentials' : 'Add to Essentials'}
-          aria-label={kept ? 'Remove from Essentials' : 'Add to Essentials'}
-          aria-pressed={kept}
-          onclick={() => workspace.bookmarks.toggle(searchMark)}
-          transition:fly={{ x: 6, duration: dur(130), easing: cubicOut }}
-        >
-          <svg viewBox="0 0 13 13"><path d={STAR} /></svg>
-        </button>
-      {/if}
-
+        {#if searchMark}
+          {@const kept = workspace.bookmarks.has(searchMark)}
+          <button
+            class="star"
+            class:on={kept}
+            title={kept ? 'Remove from Essentials' : 'Add to Essentials'}
+            aria-label={kept ? 'Remove from Essentials' : 'Add to Essentials'}
+            aria-pressed={kept}
+            onclick={() => workspace.bookmarks.toggle(searchMark)}
+            transition:fly={{ x: 6, duration: dur(130), easing: cubicOut }}
+          >
+            <svg viewBox="0 0 13 13"><path d={STAR} /></svg>
+          </button>
+        {/if}
+      </span>
       {#if suggestions.length}
         <Suggest
           id="orden-search-values"
@@ -404,22 +405,23 @@
     transform: translateY(-50%);
     pointer-events: none;
   }
-  .found {
+  .ends {
     position: absolute;
-    top: 50%;
-    inset-inline-end: 32px;
-    transform: translateY(-50%);
+    inset-block: 0;
+    inset-inline-end: 5px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    pointer-events: none;
+  }
+  .found {
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
-    pointer-events: none;
   }
   .star {
-    position: absolute;
-    top: 50%;
-    inset-inline-end: 5px;
-    transform: translateY(-50%);
+    pointer-events: auto;
     width: calc(var(--row-height) - 6px);
     height: calc(var(--row-height) - 6px);
     display: grid;
@@ -439,7 +441,7 @@
     color: var(--text);
   }
   .star:active {
-    transform: translateY(-50%) scale(0.88);
+    transform: scale(0.88);
   }
   .star.on {
     color: var(--accent);
@@ -620,7 +622,17 @@
     stroke-linejoin: round;
   }
   :global([data-touch]) .query.wide {
-    padding-inline-end: 68px;
+    padding-inline-end: calc(var(--touch-target) + 2.5rem);
+  }
+  :global([data-touch]) .find {
+    padding-inline: var(--space-2);
+  }
+  :global([data-touch]) .ends {
+    inset-inline-end: 0;
+  }
+  :global([data-touch]) .star {
+    width: var(--touch-target);
+    height: var(--touch-target);
   }
   :global([data-touch]) .swap,
   :global([data-touch]) .apply {

@@ -1,6 +1,6 @@
 import { providePort, registerSurfaces } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 
 providePort('commands.app', {
   rows: async (view) => {
@@ -11,7 +11,7 @@ providePort('commands.app', {
 registerSurfaces({ 'note-head-rows': () => import('../../src/lib/note-head/src/menu-rows') })
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
-const { menu } = await import('../../src/lib/ui-kit/src/api')
+const { menu, prompt } = await import('../../src/lib/ui-kit/src/api')
 const { Titlebar } = await import('../../src/lib/titlebar/src/api')
 const { showNoteMore } = await (await import('../../src/lib/phone/src/api')).noteMore()
 afterEach(() => {
@@ -33,7 +33,7 @@ function bar(saved = false) {
   flushSync()
   return { host, done: () => void unmount(shown, { outro: false }) }
 }
-test("a phone's note bar has one More button in place of the search and the side's toggle", () => {
+test("a phone's note bar has one More button in place of the search and the side's toggle, a tablet's beside them", () => {
   viewport.device = 'phone'
   const { host, done } = bar()
   try {
@@ -46,7 +46,7 @@ test("a phone's note bar has one More button in place of the search and the side
   viewport.device = 'tablet'
   const tablet = bar()
   try {
-    expect(tablet.host.querySelector('header [data-phone-more]')).toBeNull()
+    expect(tablet.host.querySelector('header [data-phone-more]')).not.toBeNull()
     expect(tablet.host.querySelector('header .search')).not.toBeNull()
   } finally {
     tablet.done()
@@ -99,8 +99,46 @@ test('a saved note on a phone has Share as its one action beside More, and the t
   const tablet = bar(true)
   try {
     expect(tablet.host.querySelector('header [data-tabs-button]')).not.toBeNull()
-    expect(tablet.host.querySelector('header [data-phone-share]')).toBeNull()
+    expect(tablet.host.querySelector('header [data-phone-share]')).not.toBeNull()
   } finally {
     tablet.done()
+  }
+})
+test.each(['phone', 'tablet'] as const)(
+  'a canvas and a notebook carry Share and More in the header bar (%s)',
+  (device) => {
+    viewport.device = device
+    for (const kind of ['canvas', 'pages'] as const) {
+      const { host, done } = bar(true)
+      try {
+        Object.defineProperty(workspace.active!.note, 'kind', { value: kind, configurable: true })
+        flushSync()
+        expect(host.querySelector('header [data-phone-share]')).not.toBeNull()
+        expect(host.querySelector('header [data-phone-more]')).not.toBeNull()
+      } finally {
+        done()
+      }
+    }
+  },
+)
+test('a tap on the name asks for a new one, a swipe across it does not', async () => {
+  viewport.device = 'phone'
+  const { host, done } = bar(true)
+  const asked = vi.spyOn(prompt, 'ask').mockResolvedValue(null)
+  const name = host.querySelector<HTMLElement>('header [data-renames]')!
+  const press = (dx: number) => {
+    const at = (type: string, clientX: number) =>
+      name.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, clientY: 20 }))
+    at('pointerdown', 100)
+    at('pointerup', 100 + dx)
+  }
+  try {
+    press(30)
+    press(2)
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1))
+    expect(asked.mock.calls[0]?.[0]).toMatchObject({ value: 'Kestrel' })
+  } finally {
+    asked.mockRestore()
+    done()
   }
 })

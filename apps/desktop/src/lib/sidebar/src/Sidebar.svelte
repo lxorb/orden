@@ -511,6 +511,73 @@
       onkeydown={onEdgeKey}
     ></div>
 
+    {#snippet tools()}
+      <div class="tools" bind:clientWidth={toolsWidth}>
+        {#if holdable || showing === 'links'}
+          {#if holdable}
+            <button
+              class="orden-glyph tool"
+              class:active={held}
+              title={held ? 'Follow the open note' : 'Stay on this note'}
+              aria-label={held ? 'Follow the open note' : 'Stay on this note'}
+              aria-pressed={held}
+              onclick={() => workspace.holdPanel(held ? null : (workspace.panelTab?.id ?? null))}
+            >
+              <svg viewBox="0 0 13 13"><path d={HOLD_MARK} /></svg>
+            </button>
+          {/if}
+          {#if showing === 'links'}
+            {#if graphing}
+              <button
+                class="orden-glyph depth"
+                title="Depth"
+                aria-label="Depth"
+                onclick={() =>
+                  workspace.graphSettings.set({
+                    depth: depth >= DEEPEST ? SHALLOWEST : depth + 1,
+                  })}
+                transition:fly={{ x: 10, duration: dur(130), easing: cubicOut }}
+              >
+                {depth}
+              </button>
+            {/if}
+            <button
+              class="orden-glyph tool"
+              class:active={graphing}
+              title="Graph"
+              aria-label="Graph"
+              aria-pressed={graphing}
+              onclick={() => graph(!graphing)}
+            >
+              <svg viewBox="0 0 13 13"><path d={GRAPH_MARK} /></svg>
+            </button>
+          {/if}
+        {/if}
+        {#if showing === 'search'}
+          <button
+            class="orden-glyph tool"
+            title="Sort"
+            aria-label="Sort"
+            aria-haspopup="menu"
+            onclick={(event) => showTabMenu(event, 'search', 'Search')}
+          >
+            <svg viewBox="0 0 13 13"><path d={ORDER_MARK} /></svg>
+          </button>
+        {/if}
+        {#each (sidebarPart(showing)?.tools ?? []).filter((tool) => tool.shown?.() ?? true) as tool (tool.id)}
+          <button
+            class="orden-glyph tool"
+            data-tool={tool.id}
+            {@attach shortcuts.tip(tool.label, tool.command ?? null)}
+            aria-label={tool.label}
+            onclick={() => tool.run()}
+          >
+            <svg viewBox="0 0 13 13"><path d={tool.mark} /></svg>
+          </button>
+        {/each}
+      </div>
+    {/snippet}
+
     {#if side === 'left'}
       <div class="head" data-region="space">
         {#if viewport.drawer || (!viewport.touch && !shut)}
@@ -519,6 +586,7 @@
 
         <SpaceSwitcher />
         {#if phoneTabs}
+          {@render tools()}
           {#await phoneYou() then PhoneYou}
             <PhoneYou />
           {/await}
@@ -529,7 +597,7 @@
     <div
       class="switch"
       class:lone={!picking}
-      hidden={side === 'left' && !picking && !tooled}
+      hidden={side === 'left' && !picking && (phoneTabs || !tooled)}
       bind:clientWidth={rowWidth}
     >
       {#if picking}
@@ -596,70 +664,7 @@
         </div>
       {/if}
 
-      <div class="tools" bind:clientWidth={toolsWidth}>
-        {#if holdable || showing === 'links'}
-          {#if holdable}
-            <button
-              class="orden-glyph tool"
-              class:active={held}
-              title={held ? 'Follow the open note' : 'Stay on this note'}
-              aria-label={held ? 'Follow the open note' : 'Stay on this note'}
-              aria-pressed={held}
-              onclick={() => workspace.holdPanel(held ? null : (workspace.panelTab?.id ?? null))}
-            >
-              <svg viewBox="0 0 13 13"><path d={HOLD_MARK} /></svg>
-            </button>
-          {/if}
-          {#if showing === 'links'}
-            {#if graphing}
-              <button
-                class="orden-glyph depth"
-                title="Depth"
-                aria-label="Depth"
-                onclick={() =>
-                  workspace.graphSettings.set({
-                    depth: depth >= DEEPEST ? SHALLOWEST : depth + 1,
-                  })}
-                transition:fly={{ x: 10, duration: dur(130), easing: cubicOut }}
-              >
-                {depth}
-              </button>
-            {/if}
-            <button
-              class="orden-glyph tool"
-              class:active={graphing}
-              title="Graph"
-              aria-label="Graph"
-              aria-pressed={graphing}
-              onclick={() => graph(!graphing)}
-            >
-              <svg viewBox="0 0 13 13"><path d={GRAPH_MARK} /></svg>
-            </button>
-          {/if}
-        {/if}
-        {#if showing === 'search'}
-          <button
-            class="orden-glyph tool"
-            title="Sort"
-            aria-label="Sort"
-            aria-haspopup="menu"
-            onclick={(event) => showTabMenu(event, 'search', 'Search')}
-          >
-            <svg viewBox="0 0 13 13"><path d={ORDER_MARK} /></svg>
-          </button>
-        {/if}
-        {#each (sidebarPart(showing)?.tools ?? []).filter((tool) => tool.shown?.() ?? true) as tool (tool.id)}
-          <button
-            class="orden-glyph tool"
-            data-tool={tool.id}
-            {@attach shortcuts.tip(tool.label, tool.command ?? null)}
-            aria-label={tool.label}
-            onclick={() => tool.run()}
-          >
-            <svg viewBox="0 0 13 13"><path d={tool.mark} /></svg>
-          </button>
-        {/each}
-      </div>
+      {#if !phoneTabs}{@render tools()}{/if}
     </div>
 
     <div class="stack" bind:this={stack}>
@@ -1009,6 +1014,12 @@
   .tools {
     flex: none;
     margin-inline-start: auto;
+  }
+  .head .tools:not(:empty) ~ :global(.coming) {
+    display: none;
+  }
+  .head .tools ~ :global(.you) {
+    margin-inline-start: 0;
   }
   .holding {
     margin: 0;

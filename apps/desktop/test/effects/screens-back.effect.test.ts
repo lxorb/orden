@@ -17,24 +17,30 @@ const depth = () => (history.state as { ordenDepth?: number } | null)?.ordenDept
 function app(): { shown: Shown; stop: () => void } {
   const shown = reactive<Shown>({ tabs: [{ id: 'a', at: 0 }], active: 'a', panel: false })
   const screens = new Screens()
+  let wasListed = false
   const stop = root(() => {
     const onPhone = computed(() => viewport.device === 'phone')
     const active = computed(() => shown.tabs.find((one) => one.id === shown.active) ?? null)
-    watch(() => closeOnBack(shown.panel, () => (shown.panel = false)))
     watch(() => {
       if (!onPhone()) return
       const tab = active()
+      const listed = shown.panel
       screens.seen(tab ? { tab: tab.id, at: tab.at } : null)
+      if (listed || wasListed) screens.clear()
+      wasListed = listed
     })
     watch(() => {
       if (onPhone()) screens.keep(shown.tabs.map((one) => one.id))
     })
     watch(() =>
       closeOnBack(
-        onPhone() && screens.depth > 0,
+        onPhone() && !shown.panel && screens.depth >= 0,
         () => {
           const to = screens.back()
-          if (!to) return
+          if (!to) {
+            shown.panel = true
+            return
+          }
           const tab = shown.tabs.find((one) => one.id === to.tab)
           if (to.tab === shown.active && tab) tab.at = to.at
           else shown.active = to.tab
@@ -62,23 +68,17 @@ beforeEach(async () => {
 afterEach(() => {
   viewport.device = 'desktop'
 })
-test('on a phone Back goes through the notes opened one after another, then has nothing left to take', async () => {
+test('on a phone Back from a note shows the list, and from the list there is nothing left to take', async () => {
   const { shown, stop } = app()
   flushSync()
-  expect(depth()).toBe(0)
-  opened(shown, 'b')
-  opened(shown, 'c')
-  await settle()
   expect(depth()).toBe(1)
   await back()
-  expect(shown.active).toBe('b')
-  await back()
-  expect(shown.active).toBe('a')
+  expect([shown.panel, shown.active]).toEqual([true, 'a'])
   await settle()
   expect(depth()).toBe(0)
   stop()
 })
-test('a step inside a note’s tab is gone back through before the tab before it', async () => {
+test('notes followed one from another are gone back through, then the list', async () => {
   const { shown, stop } = app()
   flushSync()
   opened(shown, 'b')
@@ -86,26 +86,28 @@ test('a step inside a note’s tab is gone back through before the tab before it
   if (tab) tab.at = 1
   flushSync()
   await settle()
+  expect(depth()).toBe(1)
   await back()
   expect([shown.active, tab?.at]).toEqual(['b', 0])
   await back()
-  expect(shown.active).toBe('a')
+  expect([shown.active, shown.panel]).toEqual(['a', false])
+  await back()
+  expect(shown.panel).toBe(true)
   stop()
 })
-test('a panel over the note closes first, and only the next Back leaves the note', async () => {
+test('a note opened from the list starts anew: one Back and the list is there again', async () => {
   const { shown, stop } = app()
   flushSync()
   opened(shown, 'b')
   shown.panel = true
   flushSync()
+  shown.tabs.push({ id: 'c', at: 0 })
+  shown.active = 'c'
+  shown.panel = false
+  flushSync()
   await settle()
-  expect(depth()).toBe(2)
   await back()
-  expect([shown.panel, shown.active]).toEqual([false, 'b'])
-  await settle()
-  expect(depth()).toBe(1)
-  await back()
-  expect(shown.active).toBe('a')
+  expect([shown.active, shown.panel]).toEqual(['c', true])
   stop()
 })
 test('a note closed on the way is passed over', async () => {
@@ -117,9 +119,7 @@ test('a note closed on the way is passed over', async () => {
   flushSync()
   await settle()
   await back()
-  expect(shown.active).toBe('a')
-  await settle()
-  expect(depth()).toBe(0)
+  expect([shown.active, shown.panel]).toEqual(['a', false])
   stop()
 })
 test('on a desktop nothing of this enters the history', async () => {
@@ -137,6 +137,6 @@ test('on a desktop nothing of this enters the history', async () => {
 test('the window registers exactly this, on a phone only, under whatever covers the note', () => {
   const window = readFileSync(join(import.meta.dirname, '..', '..', 'src', 'App.svelte'), 'utf8')
   expect(window).toContain("const onPhone = $derived(viewport.device === 'phone')")
-  expect(window).toContain('$effect(() => closeOnBack(onPhone && screens.depth > 0, backAScreen, true))')
+  expect(window).toContain('closeOnBack(listBehind && screens.depth >= 0, backAScreen, true)')
   expect(window).toContain('if (event.button === 3) workspace.goBack()')
 })

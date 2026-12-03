@@ -30,6 +30,11 @@ export function showing(sides: Sides, next: Panel): Sides {
   }
   return { ...sides, panel: sides.panel === next ? null : next }
 }
+export function oneAtATime(before: Sides, next: Sides): Sides {
+  if (!next.panel || !next.rightPanel) return next
+  const left = before.panel === null || (before.rightPanel !== null && next.panel !== before.panel)
+  return left ? { ...next, rightPanel: null } : { ...next, panel: null }
+}
 export function closing(sides: Sides, side: PanelSide): Sides {
   return side === 'right' ? { ...sides, rightPanel: null } : { ...sides, panel: null }
 }

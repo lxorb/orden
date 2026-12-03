@@ -10,11 +10,19 @@ PHONE_AGENT = (
 SHOWN = "window.ordenApp.workspace.active?.shown"
 def names(page: Page) -> list[str]:
     return page.evaluate("() => window.ordenApp.workspace.tabs.map((tab) => tab.shown)")
+OPENED = """(name) => {
+  const { workspace } = window.ordenApp
+  const at = workspace.files.find((one) => one.path.endsWith(`/${name}.md`))
+  if (!at || workspace.tabs.length === 0 || workspace.active?.path === null) return false
+  void workspace.openEntry(at.path, { beside: true })
+  return true
+}"""
 def open_note(page: Page, name: str) -> None:
     page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
     wait_for(page, "window.ordenApp.workspace.panel === 'tree'", "the notes")
     page.wait_for_timeout(300)
-    page.locator("[data-panel=tree]").get_by_text(name).first.tap()
+    if not page.evaluate(OPENED, name):
+        page.locator("[data-panel=tree]").get_by_text(name).first.tap()
     wait_for(page, f"{SHOWN} === {name!r} && window.ordenApp.workspace.panel === null", name)
     page.wait_for_timeout(400)
 def on_phone(page: Page) -> bool:
@@ -23,7 +31,7 @@ def tabs_count(page: Page) -> str:
     if not on_phone(page):
         return page.locator("[data-tabs-button]").inner_text().strip()
     page.locator("[data-phone-more]").tap()
-    row = page.locator('[role="menuitem"]:has-text("Tabs")')
+    row = page.locator('[role="menuitem"]').first
     row.wait_for(state="visible", timeout=5000)
     said = row.locator(".detail").inner_text().strip()
     page.evaluate("() => window.ordenApp.overlays.escape()")
@@ -32,7 +40,7 @@ def tabs_count(page: Page) -> str:
 def open_grid(page: Page) -> None:
     if on_phone(page):
         page.locator("[data-phone-more]").tap()
-        page.locator('[role="menuitem"]:has-text("Tabs")').tap()
+        page.locator('[role="menuitem"]').first.tap()
     else:
         page.locator("[data-tabs-button]").tap()
     page.locator("[data-tab-grid]").wait_for(state="visible", timeout=5000)
@@ -126,6 +134,13 @@ def phone(browser: Browser, dark: bool, width: int, height: int) -> None:
     open_grid(page)
     page.locator("[data-tab-grid] .done").tap()
     wait_for(page, "!document.querySelector('[data-tab-grid]')", "Done shuts the grid")
+    if not on_phone(page):
+        page.locator("header .search").tap()
+        page.locator(".palette .field svg").wait_for(state="visible", timeout=5000)
+        page.wait_for_timeout(400)
+        if page.evaluate("() => getComputedStyle(document.querySelector('.palette .field')).boxShadow") != "none":
+            wrong(f"[{tag}] the search of the header bar wears a ring across the whole screen")
+        DRIVE.shot(page, f"{tag}search")
     context.close()
 def laptop(browser: Browser) -> None:
     page = DRIVE.page(browser, viewport={"width": 1280, "height": 820})

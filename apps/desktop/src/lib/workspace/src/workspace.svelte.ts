@@ -772,7 +772,7 @@ class Workspace {
     this.right = panels.rightFrom(state.right, state.known)
     if (!this.panelChosen) {
       this.panel = panels.leftPanelFrom(state.panel, this.rightHere)
-      this.rightPanel = state.rightPanel ?? null
+      this.rightPanel = viewport.touch && this.panel ? null : (state.rightPanel ?? null)
     }
     this.lastRight ??= state.lastRight ?? null
     this.activeSpaceId = state.activeSpace ?? this.shownSpaces[0]?.id ?? this.spaces[0]?.id ?? null
@@ -1557,9 +1557,21 @@ class Workspace {
   }
   private arrive(tab: Tab, how: OpenHow) {
     const activate = how.activate !== false
+    const here = this.replacedHere(how)
     this.add(tab, activate, this.openedFrom(how, tab.paneId))
-    if (how.preview && !viewport.touch) this.previewIn(tab)
+    if (here) this.takePlaceOf(here, tab)
+    else if (how.preview && !viewport.touch) this.previewIn(tab)
     if (activate) this.dropScaffolding(tab)
+  }
+  private replacedHere(how: OpenHow): Tab | null {
+    if (!viewport.touch || !how.preview || how.activate === false) return null
+    const tab = this.showing(this.panes.focusedId)
+    return tab && tab.path !== null && tab.essential === null && TAB_KINDS[tab.kind].fileDocument ? tab : null
+  }
+  private takePlaceOf(was: Tab, tab: Tab) {
+    const at = this.tabsIn(was.paneId).findIndex((one) => one.id === was.id)
+    this.tabs = this.placed(tab, tab.paneId, at)
+    this.close(was.id, false)
   }
   private replaceablePreview(): Tab | null {
     return (
@@ -2137,6 +2149,19 @@ class Workspace {
     }
     const note = this.document({ kind: 'note', path, name: nameOf(path), text: doc, dirty: false })
     if (unwritten) note.onDisk = null
+    const here = this.replacedHere(options)
+    if (here?.kind === 'note') {
+      this.flush()
+      const was = here.note
+      here.note = note
+      this.walked(here, path)
+      this.placeAt(here, path)
+      here.reading = false
+      this.saving.closed(was)
+      this.remember(path)
+      this.persist()
+      return note
+    }
     const tab = new Tab(note, this.panes.focusedId)
     this.walked(tab, path)
     this.placeAt(tab, path)
@@ -3248,7 +3273,8 @@ class Workspace {
       covered: services().scratchpad.on,
     }
   }
-  private set sides(next: Sides) {
+  private set sides(asked: Sides) {
+    const next = viewport.touch ? panels.oneAtATime(this.sides, asked) : asked
     this.panel = next.panel
     this.rightPanel = next.rightPanel
     if (next.panel) this.lastLeft = next.panel
@@ -3341,9 +3367,7 @@ class Workspace {
       return
     }
     if (this.unfill() && this.openOn(side)) return
-    this.panel = this.panel ? null : this.reopens
-    this.panelChosen = true
-    this.persist()
+    this.sides = { ...this.sides, panel: this.panel ? null : this.reopens }
   }
   split(along: Along, tabId?: string) {
     if (viewport.touch) return

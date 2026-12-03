@@ -436,6 +436,9 @@
     transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
   >
     <div class="field orden-field">
+      {#if viewport.touch}
+        <svg class="orden-field-mark mag" viewBox="0 0 13 13" aria-hidden="true"><path d={SEARCH_MARK} /></svg>
+      {/if}
       <input
         bind:this={input}
         bind:value={query}
@@ -542,7 +545,7 @@
                 >
               {:else if row.kind === 'setting' && row.setting.value()}
                 <span class="value">{row.setting.value()}</span>
-              {:else if hint}
+              {:else if hint && !viewport.touch}
                 <Caps shown={hint} />
               {/if}
             </button>
@@ -695,6 +698,15 @@
     max-height: calc(100dvh - var(--keyboard));
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
     padding-top: var(--inset-top);
+  }
+  :global([data-touch]) .palette .field {
+    border-color: var(--line);
+    box-shadow: none;
+  }
+  .mag {
+    flex: none;
+    margin-inline-start: var(--touch-pad);
+    stroke: currentColor;
   }
   :global([data-touch]) .field input {
     min-height: var(--touch-row);

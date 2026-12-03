@@ -8,7 +8,7 @@
   import { askPlace } from '../../save-place/src/api'
   import { isDraft } from '../../documents/src/api'
   import { TopStrips } from '../../pane-tree/src/api'
-  import { HEADED_KINDS } from '../../tab-kinds/src/api'
+  import { HEADED_KINDS, TAB_KINDS } from '../../tab-kinds/src/api'
   import { closeWindow, currentWindow, isDesktop, platform } from '../../platform/src/api'
   import { scratchpadOn, swipeOpens, tabOverview, toggleTabOverview, workspace } from '../../workspace/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -17,9 +17,11 @@
 
   const {
     onpalette,
+    onback = () => workspace.toggleSidebar(),
     panes = 0,
   }: {
     onpalette: () => void
+    onback?: () => void
     panes?: number
   } = $props()
   const swiped = $derived(swipeOpens())
@@ -30,6 +32,7 @@
   const phoneDoor = () => import('../../phone/src/api')
   const touchTabs = $derived(viewport.touch)
   const tabCount = $derived(workspace.tabsIn(workspace.panes.focusedId).length)
+  const TAP = 10
   let grid = $state(false)
   let pressed: { x: number; y: number } | null = null
   function turned(event: PointerEvent) {
@@ -38,15 +41,26 @@
     if (!from || !touchTabs) return
     const dx = event.clientX - from.x
     const dy = event.clientY - from.y
+    const on = event.target
     void phoneDoor()
       .then((one) => one.tabSwipe())
-      .then((one) => one.turnTab(dx, dy))
+      .then((one) => {
+        if (one.turnTab(dx, dy) || Math.hypot(dx, dy) > TAP) return
+        if (on instanceof Element && on.closest('[data-renames]')) rename()
+      })
+  }
+  function rename() {
+    const tab = showing
+    if (tab)
+      void phoneDoor()
+        .then((one) => one.renaming())
+        .then((one) => one.renameShown(tab))
   }
   function showMore(event: MouseEvent) {
     const from = event.currentTarget as HTMLElement
     void phoneDoor()
       .then((one) => one.noteMore())
-      .then((one) => one.showNoteMore(from, { count: tabCount, show: () => (grid = true) }))
+      .then((one) => one.showNoteMore(from, phone ? { count: tabCount, show: () => (grid = true) } : null))
   }
   const shape = new WindowState()
   const maximized = $derived(shape.maximized)
@@ -76,6 +90,9 @@
   })
   const title = $derived(scratchpadOn() ? 'Scratchpad' : (workspace.active?.shown ?? 'Orden'))
   const showing = $derived(viewport.touch && scratchpadOn() ? null : workspace.active)
+  const renamable = $derived(
+    !!showing && TAB_KINDS[showing.kind].fileDocument && (showing.path !== null || isDraft(showing.note)),
+  )
   const sharable = $derived(!!showing?.path && HEADED_KINDS.has(showing.kind))
   function share() {
     const path = showing?.path
@@ -188,7 +205,7 @@
 >
   {#if viewport.touch}
     {#if phone && !listless}
-      <button class="orden-glyph back" data-phone-back aria-label="Back" onclick={() => workspace.toggleSidebar()}>
+      <button class="orden-glyph back" data-phone-back aria-label="Back" onclick={onback}>
         <svg viewBox="0 0 13 13"><path d={BACK_MARK} /></svg>
       </button>
     {:else}
@@ -204,7 +221,22 @@
       onpointercancel={() => (pressed = null)}
     >
       {#if showing}<TabMark tab={showing} />{:else if scratchpadOn()}<FileMark mark="note" />{/if}
-      <span class="name">{title}</span>
+      {#if renamable}
+        <button
+          type="button"
+          class="name renames"
+          data-renames
+          aria-label="Rename {title}"
+          aria-haspopup="dialog"
+          onkeydown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            rename()
+          }}>{title}</button
+        >
+      {:else}
+        <span class="name">{title}</span>
+      {/if}
       {#if showing && isDraft(showing.note)}
         <button class="orden-glyph" aria-label="Save" onclick={() => askPlace(showing.id)}
           ><UnsavedDot pressable /></button
@@ -229,19 +261,20 @@
       {/await}
     {/if}
 
-    {#if phone}
-      {#if sharable}
-        <button class="orden-glyph share" data-phone-share aria-label="Share" aria-haspopup="dialog" onclick={share}>
-          <svg viewBox="0 0 13 13"><path d={SHARE_MARK} /></svg>
-        </button>
-      {/if}
-      {#if showing}
-        <button class="orden-glyph more" data-phone-more aria-label="More" aria-haspopup="menu" onclick={showMore}>
-          <svg viewBox="0 0 13 13"><path d={MORE_MARK} /></svg>
-        </button>
-      {/if}
-    {:else}
+    {#if !phone}
       {@render searchGlyph()}
+    {/if}
+    {#if sharable}
+      <button class="orden-glyph share" data-phone-share aria-label="Share" aria-haspopup="dialog" onclick={share}>
+        <svg viewBox="0 0 13 13"><path d={SHARE_MARK} /></svg>
+      </button>
+    {/if}
+    {#if showing}
+      <button class="orden-glyph more" data-phone-more aria-label="More" aria-haspopup="menu" onclick={showMore}>
+        <svg viewBox="0 0 13 13"><path d={MORE_MARK} /></svg>
+      </button>
+    {/if}
+    {#if !phone}
       {@render rightToggle()}
     {/if}
     {@render windowButtons()}
@@ -384,12 +417,30 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  .renames {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .renames:active {
+    color: var(--accent);
+  }
   :global([data-touch]) header {
     height: auto;
     background: none;
+    box-shadow: inset 0 -1px var(--line);
     padding-top: var(--inset-top);
     padding-inline-end: var(--inset-right);
     padding-inline-start: calc(var(--inset-left) + (var(--row-height) - var(--icon-lg)) / 2);
+  }
+  :global([data-device='phone']) header {
+    box-shadow: none;
   }
   .tabs .count {
     min-width: calc(var(--icon-lg) + 2px);

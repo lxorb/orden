@@ -25,9 +25,6 @@ def tapped(page, name: str) -> None:
     row.wait_for(state="visible")
     row.tap()
     wait_for(page, f"{WS}.panel === null && {WS}.active?.path?.endsWith('/{name}.md')", f"{name} opened from the list")
-def gone_back(page, to: str, what: str) -> None:
-    page.go_back()
-    wait_for(page, f"{WS}.active?.path?.endsWith('/{to}.md')", what)
 DEPTH = "(history.state?.ordenDepth ?? 0)"
 def walked(browser: Browser) -> None:
     page = DRIVE.page(
@@ -42,29 +39,27 @@ def walked(browser: Browser) -> None:
     for name in ("Alpha", "Beta", "Gamma"):
         if not held(page, f"/{name}.md"):
             wrong(f"no note named {name} to walk through")
-    first = page.evaluate(f"{WS}.active.id")
-    if page.evaluate(DEPTH) != 0:
-        wrong("a phone that has opened nothing yet already holds a step for Back")
     for name in ("Alpha", "Beta", "Gamma"):
         tapped(page, name)
-    wait_for(page, f"{DEPTH} === 1", "Back having a note to go back to")
-    gone_back(page, "Beta", "Back from the third note showing the second")
-    gone_back(page, "Alpha", "Back again showing the first")
+    tabs = page.evaluate(f"{WS}.tabs.length")
+    for name in ("Alpha", "Beta"):
+        tapped(page, name)
+    if page.evaluate(f"{WS}.tabs.length") != tabs:
+        wrong("a tap in the list opened a tab beside the one shown")
+    wait_for(page, f"{DEPTH} === 1", "Back having the list to go back to")
     page.go_back()
-    wait_for(page, f"{WS}.active?.id === {first!r}", "Back once more showing the note the phone started on")
+    wait_for(page, f"{WS}.panel === 'tree' && {WS}.active?.path?.endsWith('/Beta.md')", "Back from a note showing the list")
     wait_for(page, f"{DEPTH} === 0", "nothing left for Back but leaving the app")
-    if page.evaluate(f"{WS}.tabs.length") < 4:
-        wrong("going back closed a note")
-    for name in ("Alpha", "Beta", "Gamma"):
-        tapped(page, name)
-    beta = page.evaluate(f"{WS}.tabs.find((one) => one.path?.endsWith('/Beta.md')).id")
-    page.evaluate(f"(id) => {WS}.close(id)", beta)
-    wait_for(page, f"!{WS}.tabs.some((one) => one.id === {beta!r})", "the second note closed")
-    gone_back(page, "Alpha", "Back from the third note passing over the closed second")
-    page.evaluate(f"() => {WS}.showPanel('tree')")
-    wait_for(page, f"{WS}.panel === 'tree'", "the notes list")
+    page.evaluate(f"() => {WS}.showPanel('search')")
+    wait_for(page, f"{DEPTH} === 1", "Back having the notes to go back to")
     page.go_back()
-    wait_for(page, f"{WS}.panel === null && {WS}.active?.path?.endsWith('/Alpha.md')", "Back closing the list before it leaves the note")
+    wait_for(page, f"{WS}.panel === 'tree'", "Back from Search showing the notes")
+    row = page.locator(f'{TREE}[data-path$="/Gamma.md"]')
+    row.click(button="right")
+    page.locator('[role="menuitem"]:has-text("Open in new tab")').tap()
+    wait_for(page, f"{WS}.active?.path?.endsWith('/Gamma.md')", "Gamma in a tab of its own")
+    if page.evaluate(f"{WS}.tabs.length") != tabs + 1:
+        wrong("Open in new tab opened none")
     page.context.close()
 def drive(browser: Browser) -> None:
     page = DRIVE.page(

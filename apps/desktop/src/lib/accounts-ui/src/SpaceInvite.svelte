@@ -87,6 +87,14 @@
     gap: var(--space-1);
     padding: 3px 3px 3px var(--space-3);
   }
+  :global([data-device='phone']) .compose {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  :global([data-device='phone']) .compose input {
+    flex: 1 0 100%;
+    min-height: var(--touch-target);
+  }
   .compose.bad {
     border-color: var(--danger);
   }

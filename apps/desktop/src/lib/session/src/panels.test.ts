@@ -4,6 +4,7 @@ import {
   leftPanelFrom,
   mayLiveOn,
   moving,
+  oneAtATime,
   openOn,
   PANELS,
   panelsOn,
@@ -200,5 +201,17 @@ describe('which tabs go behind More', () => {
       drawn: ['outline', 'links', 'ask'],
       behind: ['properties', 'footnotes', 'agents'],
     })
+  })
+})
+describe('one sidebar at a time', () => {
+  test('is the one that was just opened', () => {
+    expect(oneAtATime(at('tree'), at('tree', 'outline'))).toEqual(at(null, 'outline'))
+    expect(oneAtATime(at(null, 'outline'), at('tree', 'outline'))).toEqual(at('tree'))
+    expect(oneAtATime(at('tree', 'outline'), at('search', 'outline'))).toEqual(at('search'))
+    expect(oneAtATime(at('tree', 'outline'), at('tree', 'links'))).toEqual(at(null, 'links'))
+  })
+  test('and nothing else is touched', () => {
+    expect(oneAtATime(at('tree'), at(null))).toEqual(at(null))
+    expect(oneAtATime(at('tree'), at('search'))).toEqual(at('search'))
   })
 })

@@ -168,9 +168,10 @@ def back_order() -> None:
     page.wait_for(f"{WS}.panel === 'tree'", "the notes list")
     time.sleep(1)
     PHONE.look("list")
-    PHONE.back()
-    if still_here("from the notes list over a note") and page.evaluate(f"{WS}.panel !== null"):
-        wrong("Back did not close the notes list over a note")
+    page.evaluate(f"{WS}.closePanel()")
+    time.sleep(1)
+    back_shows(f"{WS}.panel === 'tree'", "Back from a note showing the notes list")
+    still_here("from a note to the notes list")
     asks(PHONE.page)
     PHONE.keys_down("over the prompt sheet")
     history = (
@@ -306,29 +307,37 @@ def opens(name: str) -> None:
     page.press(item)
     page.wait_for(f"{WS}.panel === null && !!{WS}.active?.path?.endsWith('/{name}.md')", f"{name} open")
     PHONE.keys_down(f"after opening {name}")
-def back_shows(name: str, what: str) -> None:
+def back_shows(said: str, what: str) -> None:
     PHONE.back()
     try:
-        PHONE.page.wait_for(f"!!{WS}.active?.path?.endsWith('/{name}.md')", what, 20)
+        PHONE.page.wait_for(said, what, 20)
     except SystemExit as gave:
         wrong(str(gave))
 def walks_back() -> None:
     page = PHONE.page
+    opens("Alpha")
     tabs = page.evaluate(f"{WS}.tabs.length")
-    for name in ("Alpha", "Beta", "Gamma"):
+    for name in ("Beta", "Gamma"):
         opens(name)
+    if page.evaluate(f"{WS}.tabs.length") != tabs:
+        wrong("a tap in the list opened a tab beside the one shown")
     if page.evaluate(DEPTH) < 1:
-        wrong("three notes opened in a row and Back has no note to go back to")
-    back_shows("Beta", "Back from the third note showing the second")
-    back_shows("Alpha", "Back again showing the first")
+        wrong("a note opened from the list has nothing for Back")
+    back_shows(f"{WS}.panel === 'tree'", "Back from a note showing the list")
+    if not page.evaluate(f"!!{WS}.active?.path?.endsWith('/Gamma.md')"):
+        wrong("Back from a note closed it")
+    page.evaluate(f"{WS}.showPanel('search')")
+    time.sleep(1)
+    back_shows(f"{WS}.panel === 'tree'", "Back from Search showing the notes")
+    opens("Beta")
     if not PHONE.resumed():
         wrong("Back through the notes left the app")
         PHONE.again()
-    if page.evaluate(f"{WS}.tabs.length") < tabs + 3:
-        wrong("going back closed a note")
 def kept() -> str:
     return str(PHONE.page.evaluate(f"JSON.stringify([{WS}.active?.id ?? null, {WS}.active?.doc?.length ?? null])"))
 def both_lights() -> None:
+    PHONE.page.evaluate(f"{WS}.closePanel()")
+    time.sleep(1)
     PHONE.night(True)
     try:
         if not PHONE.look("note")["dark"]:

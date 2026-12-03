@@ -29,6 +29,10 @@ export class Screens {
     const kept = this.behind.filter((one) => open.includes(one.tab))
     if (kept.length !== this.behind.length) this.set(kept)
   }
+  clear(): void {
+    this.returning = null
+    this.set([])
+  }
   back(): Screen | null {
     const to = this.behind.at(-1) ?? null
     if (!to) return null

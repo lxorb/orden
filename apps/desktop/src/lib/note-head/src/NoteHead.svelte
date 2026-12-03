@@ -196,15 +196,11 @@
       color: var(--text-strong);
     }
   }
-  :global([data-touch]) .act,
   :global([data-touch]) .chip {
     height: var(--touch-target);
     min-width: var(--touch-target);
   }
-  :global([data-touch]) .act.icon {
-    width: var(--touch-target);
-  }
-  :global([data-device='phone']) .act {
+  :global([data-touch]) .act {
     display: none;
   }
 </style>

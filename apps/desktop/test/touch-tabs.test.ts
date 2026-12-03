@@ -37,7 +37,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   },
 }))
 vi.stubGlobal('localStorage', memoryStorage())
-const { workspace } = await import('../src/lib/workspace/src/api')
+const { howFor, workspace } = await import('../src/lib/workspace/src/api')
 await import('../src/lib/workspace-ports')
 const { viewport } = await import('../src/lib/ui-kit/src/viewport.svelte')
 const { tabSwipe } = await import('../src/lib/phone/src/api')
@@ -87,12 +87,67 @@ describe('a phone and a tablet', () => {
     expect(workspace.active?.shown).toBe('Three')
     expect(workspace.closed.any).toBe(false)
   })
-  test('a note tapped in the list is a tab of its own, not a preview the next one replaces', async () => {
+  const tap = (path: string) => workspace.openEntry(path, { preview: true })
+  test.each(['phone', 'tablet'] as const)(
+    'a note tapped in the list takes the place of the one shown (%s)',
+    async (device) => {
+      viewport.device = device
+      await workspace.open('/space/One.md')
+      await tap('/space/Two.md')
+      await tap('/space/Three.md')
+      expect(open()).toEqual(['Three'])
+      expect(workspace.active?.trail).toEqual(['/space/One.md', '/space/Two.md', '/space/Three.md'])
+      expect(workspace.previewTabId).toBeNull()
+    },
+  )
+  test('so does a canvas, and a note after it, where the tab before stood', async () => {
     viewport.device = 'phone'
-    await workspace.open('/space/One.md', { preview: true })
-    await workspace.open('/space/Two.md', { preview: true })
+    await workspace.open('/space/One.md')
+    await workspace.open('/space/Two.md')
+    workspace.activate(workspace.tabs[0]?.id ?? '')
+    await tap('/space/Plan.canvas')
+    expect(open()).toEqual(['Plan', 'Two'])
+    expect(workspace.active?.kind).toBe('canvas')
+    await tap('/space/Three.md')
+    expect(open()).toEqual(['Three', 'Two'])
+  })
+  test('a tap on a note that is a tab already shows that tab, and a tap asked for a new tab opens one', async () => {
+    viewport.device = 'phone'
+    await workspace.open('/space/One.md')
+    await workspace.open('/space/Two.md')
+    await tap('/space/One.md')
     expect(open()).toEqual(['One', 'Two'])
-    expect(workspace.previewTabId).toBeNull()
+    await workspace.openEntry('/space/Three.md', howFor('front'))
+    expect(open()).toHaveLength(3)
+  })
+  test('what was written in the note that gave way is saved', async () => {
+    viewport.device = 'phone'
+    await workspace.open('/space/One.md')
+    workspace.active?.note.live.edit([{ from: 0, to: 0, insert: 'New words ' }])
+    await tap('/space/Two.md')
+    expect(open()).toEqual(['Two'])
+    await vi.waitFor(() => expect(notes.get('/space/One.md')).toBe('New words # One'))
+  })
+  test('a draft with words never gives way', async () => {
+    viewport.device = 'tablet'
+    workspace.openBlank()
+    workspace.active?.note.live.edit([{ from: 0, to: 0, insert: 'Words' }])
+    await tap('/space/One.md')
+    expect(workspace.tabs).toHaveLength(2)
+  })
+  test('opening one sidebar closes the other', () => {
+    viewport.device = 'tablet'
+    workspace.panel = null
+    workspace.rightPanel = null
+    workspace.right = ['outline', 'links']
+    workspace.showPanel('tree')
+    workspace.showPanel('outline')
+    expect([workspace.panel, workspace.rightPanel]).toEqual([null, 'outline'])
+    workspace.toggleSidebar()
+    expect([workspace.panel, workspace.rightPanel]).toEqual(['tree', null])
+    workspace.toggleSidebar('right')
+    expect(workspace.panel).toBeNull()
+    workspace.closeRight()
   })
   test('a canvas and a paper open beside the note', async () => {
     viewport.device = 'phone'

@@ -1,4 +1,5 @@
 import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
+import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
 import Archive from 'lucide/dist/esm/icons/archive.mjs'
 import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
 import Files from 'lucide/dist/esm/icons/files.mjs'
@@ -30,6 +31,7 @@ export function rowMenu(entry: Entry): MenuEntry[] {
   const inside = entry.is_dir && nestedIn(entry).length > 0
   if (!canWriteAt(entry.path)) return readOnlyMenu(entry)
   return [
+    ...openEntry(entry),
     ...compareEntry(entry).flatMap((one) => [one, DIVIDER]),
     ...(holds && hiddenKinds.offers('note')
       ? [
@@ -61,10 +63,22 @@ export function rowMenu(entry: Entry): MenuEntry[] {
 }
 function readOnlyMenu(entry: Entry): MenuEntry[] {
   return [
+    ...openEntry(entry),
     ...compareEntry(entry).flatMap((one) => [one, DIVIDER]),
     ...wallpaperEntry(entry),
     ...webDataEntry(entry),
     ...searchAgainEntry(entry.path),
+  ]
+}
+function openEntry(entry: Entry): MenuEntry[] {
+  if (!viewport.touch || (entry.is_dir && !folderNote(entry))) return []
+  return [
+    {
+      label: 'Open in new tab',
+      icon: AppWindow,
+      run: () => void workspace.openRow(entry.path, howFor('front')),
+    },
+    DIVIDER,
   ]
 }
 function wallpaperEntry(entry: Entry): MenuEntry[] {

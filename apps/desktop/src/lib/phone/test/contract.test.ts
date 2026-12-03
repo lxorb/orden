@@ -8,6 +8,7 @@ describe('the phone shell', () => {
       'loadPhoneYou',
       'loadTabGrid',
       'noteMore',
+      'renaming',
       'tabSwipe',
     ])
   })

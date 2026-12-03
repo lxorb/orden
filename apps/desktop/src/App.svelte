@@ -297,7 +297,7 @@
   $effect(() =>
     viewport.drawer && coveredRight ? overlays.show(() => workspace.closeRight(), undefined, null) : undefined,
   )
-  $effect(() => closeOnBack(covered, () => workspace.closePanel()))
+  $effect(() => closeOnBack(covered && !onPhone, () => workspace.closePanel()))
   $effect(() => closeOnBack(coveredRight, () => workspace.closeRight()))
   $effect(() =>
     closeOnBack(palette, () => {
@@ -311,22 +311,31 @@
   $effect(() => closeOnBack(fullscreen.on, () => void fullscreen.leave()))
   const phoneShell = () => import('./lib/phone/src/api').then((one) => one.loadPhoneShell())
   const screens = new Screens()
+  let wasListed = false
   const onPhone = $derived(viewport.device === 'phone')
   $effect(() => {
     if (!onPhone) return
     const tab = workspace.active
+    const listed = covered
     screens.seen(tab ? { tab: tab.id, at: tab.at } : null)
+    if (listed || wasListed) screens.clear()
+    wasListed = listed
   })
   $effect(() => {
     if (onPhone) screens.keep(workspace.tabs.map((one) => one.id))
   })
   function backAScreen() {
     const to = screens.back()
-    if (!to) return
+    if (!to) {
+      workspace.toggleSidebar()
+      return
+    }
     if (to.tab === workspace.activeTabId) void workspace.walk(to.at, to.tab)
     else workspace.activate(to.tab)
   }
-  $effect(() => closeOnBack(onPhone && screens.depth > 0, backAScreen, true))
+  const listBehind = $derived(onPhone && !covered && !bare && !alone.on && workspace.spaces.length > 0)
+  $effect(() => closeOnBack(listBehind && screens.depth >= 0, backAScreen, true))
+  $effect(() => closeOnBack(onPhone && covered && workspace.panel !== 'tree', () => workspace.showPanel('tree')))
   $effect(() => fullscreen.follow())
   $effect(() => {
     const host = middle
@@ -889,6 +898,7 @@
   <Region name="title bar">
     <Titlebar
       panes={panesWide}
+      onback={backAScreen}
       onpalette={() => {
         palette = true
       }}
