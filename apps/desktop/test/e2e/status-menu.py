@@ -102,9 +102,7 @@ def look(page: Page, worker: Worker, token: str, status: str, scheme: str, failu
     page.evaluate("() => window.ordenApp.account.reread()")
     wait_for(page, "(want) => window.ordenApp.account.user?.availability === want", f"[{scheme}] {status}", status)
     closed(page, scheme)
-    worn = wait_for(page, "() => document.querySelector('.foot .dot')?.dataset.status ?? null", f"[{scheme}] the footer mark")
-    if worn != status:
-        failures.append(f"[{scheme}] the footer avatar wears {worn!r}, not {status!r}")
+    wait_for(page, "(want) => document.querySelector('.foot .dot')?.dataset.status === want", f"[{scheme}] the footer mark {status}", status)
     foot(page, f"status-foot-{status}-{scheme}")
     page.locator(".foot .who").click()
     page.locator('[data-level="0"] > .orden-row').first.wait_for(timeout=10_000)
@@ -147,6 +145,28 @@ def look(page: Page, worker: Worker, token: str, status: str, scheme: str, failu
     say(f"[{scheme}] {status}: {[row['label'] for row in side]}")
 
 
+def choosing(page: Page, scheme: str, failures: list[str]) -> None:
+    closed(page, scheme)
+    painted(page, scheme)
+    page.evaluate("() => window.ordenApp.settings.show('account')")
+    choice = page.get_by_role("combobox", name="Status", exact=True)
+    choice.wait_for(state="visible", timeout=20_000)
+    choice.scroll_into_view_if_needed()
+    choice.click()
+    page.wait_for_timeout(400)
+    marks = page.evaluate("() => [...document.querySelectorAll('[role=option] .glyph')].map((one) => getComputedStyle(one).color)")
+    if len(set(marks)) != 4:
+        failures.append(f"[{scheme}] the Status options wear {marks}")
+    box = choice.bounding_box()
+    if box:
+        page.screenshot(
+            path=str(SHOTS / f"status-select-{scheme}.png"),
+            clip={"x": box["x"] - 24, "y": box["y"] - 190, "width": box["width"] + 48, "height": 390},
+        )
+    page.keyboard.press("Escape")
+    say(f"[{scheme}] the Status select wears {marks}")
+
+
 def main() -> int:
     worker = Worker()
     failures: list[str] = []
@@ -170,6 +190,7 @@ def main() -> int:
             wait_for(page, "() => window.ordenApp.account.statusShown", f"[{scheme}] the status to show")
             for status in ("online", "dnd", "offline"):
                 look(page, worker, token, status, scheme, failures)
+            choosing(page, scheme, failures)
             page.context.close()
     if failures:
         print("\nFAILED", flush=True)

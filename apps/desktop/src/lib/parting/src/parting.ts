@@ -46,6 +46,11 @@ export function keptInTray(hide: (() => Promise<boolean>) | null): void {
 export function trayKeeper(): (() => Promise<boolean>) | null {
   return tray
 }
+const tucked = new Set<() => void>()
+export const onTuckedAway = (run: () => void) => void tucked.add(run)
+export function tuckedAway(): void {
+  for (const run of tucked) run()
+}
 const running = new Set<() => boolean>()
 export const runs = (any: () => boolean) => void running.add(any)
 export const anythingRuns = () => [...running].some((any) => any())

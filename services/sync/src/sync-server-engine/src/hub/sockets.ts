@@ -4,7 +4,9 @@ export interface Attached {
   session: string
   guest: boolean
   active: boolean
+  closed: boolean
   hello: boolean
+  at: number
 }
 const OPEN = 1
 export function attachedTo(socket: WebSocket): Attached | null {
@@ -18,7 +20,9 @@ export function attachedTo(socket: WebSocket): Attached | null {
     session: typeof one.session === 'string' ? one.session : '',
     guest: one.guest === true,
     active: one.active !== false,
+    closed: one.closed === true,
     hello: one.hello === true,
+    at: typeof one.at === 'number' ? one.at : 0,
   }
 }
 export function attach(socket: WebSocket, attached: Attached): void {

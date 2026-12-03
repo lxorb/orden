@@ -6,7 +6,10 @@ const MOST_NAME = 120
 const MOST_PLATFORM = 24
 const MOST_APP = 32
 export type FromDevice =
-  { t: 'hello'; device: string; name: string; platform: string; app: string } | { t: 'active' } | { t: 'idle' }
+  | { t: 'hello'; device: string; name: string; platform: string; app: string }
+  | { t: 'active' }
+  | { t: 'idle' }
+  | { t: 'closed' }
 export type FromHub =
   | { t: 'poke'; space: string; seq: number }
   | { t: 'machine'; state: 'asleep' | 'starting' | 'awake' | 'stopping' }
@@ -41,6 +44,7 @@ export function readFrame(said: string): FromDevice | null {
   switch (fields.t) {
     case 'active':
     case 'idle':
+    case 'closed':
       return { t: fields.t }
     case 'hello': {
       const device = matching(fields, 'device', DEVICE)

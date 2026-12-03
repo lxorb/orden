@@ -1,5 +1,6 @@
 import { portOf } from '@orden/contracts'
 import { api, ApiError, BASE, fromServer } from './client'
+import type { Presence } from './face'
 import type { Account, Guest, RemoteSpace } from './routes'
 import { arriving } from './arriving.svelte'
 import { usage } from './usage.svelte'
@@ -39,6 +40,7 @@ class Session {
   token = $state<string | null>(null)
   user = $state<Account | null>(null)
   guest = $state<Guest | null>(null)
+  here = $state<Presence>('active')
   spaces = $state<RemoteSpace[]>([])
   listed = $state(false)
   deletedSpaces = $state<string[]>([])

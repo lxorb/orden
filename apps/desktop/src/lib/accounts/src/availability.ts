@@ -45,6 +45,11 @@ export function availabilityOf(
   if (user.availability) return readAvailability(user.availability)
   return user.hidden ? 'offline' : user.status?.quiet ? 'dnd' : 'online'
 }
+export function wornAvailability(user: Parameters<typeof availabilityOf>[0], here: Presence): Availability {
+  const chosen = availabilityOf(user)
+  if (here === 'offline') return 'offline'
+  return chosen === 'online' && here === 'away' ? 'away' : chosen
+}
 export function presenceOfMine(availability: Availability): Presence {
   return availability === 'offline' ? 'offline' : availability === 'away' ? 'away' : 'active'
 }

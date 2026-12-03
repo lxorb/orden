@@ -42,3 +42,29 @@ test('the open list hangs outside the card that would clip it, and still chooses
   expect(onchange).toHaveBeenCalledWith('addy')
   expect(trigger?.getAttribute('aria-expanded')).toBe('false')
 })
+test('an option drawn with an icon shows it in the list and, chosen, on the control', () => {
+  const host = document.body.appendChild(document.createElement('div'))
+  const shown = mount(Select, {
+    target: host,
+    props: {
+      value: 'here',
+      options: [
+        { value: 'here', label: 'Here', icon: [['path', { d: 'M1 1h2' }]], tint: 'green' },
+        { value: 'gone', label: 'Gone', icon: [['path', { d: 'M3 3h2' }]], tint: 'gray' },
+      ],
+      label: 'Status',
+      onchange,
+    },
+    intro: false,
+  })
+  expect(host.querySelector('.trigger .glyph path')?.getAttribute('d')).toBe('M1 1h2')
+  host.querySelector<HTMLButtonElement>('[role="combobox"]')?.click()
+  flushSync()
+  const glyphs = [...document.querySelectorAll<HTMLElement>('[role="option"] .glyph')]
+  expect(glyphs.map((one) => [one.style.color, one.querySelector('path')?.getAttribute('d')])).toEqual([
+    ['green', 'M1 1h2'],
+    ['gray', 'M3 3h2'],
+  ])
+  void unmount(shown)
+  host.remove()
+})

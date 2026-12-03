@@ -2,7 +2,6 @@ import { IDLE_AFTER, INPUT_EVERY } from '../../platform/src/api'
 
 export interface SystemInput {
   idleMs: number
-  front: boolean
 }
 export interface ActivityWorld {
   now(): number
@@ -13,14 +12,13 @@ export interface ActivityWorld {
 export function readSystemInput(value: unknown): SystemInput | null {
   if (typeof value !== 'object' || value === null) return null
   const said = value as Record<string, unknown>
-  return typeof said.idleMs === 'number' && typeof said.front === 'boolean'
-    ? { idleMs: said.idleMs, front: said.front }
-    : null
+  return typeof said.idleMs === 'number' ? { idleMs: said.idleMs } : null
 }
 export class Activity {
   active = true
+  closed = false
   private last: number
-  private readonly heard = new Set<(active: boolean) => void>()
+  private readonly heard = new Set<() => void>()
   private stops: (() => void)[] = []
   constructor(private readonly world: ActivityWorld) {
     this.last = world.now()
@@ -37,37 +35,46 @@ export class Activity {
       this.stops = []
     }
   }
-  changed(run: (active: boolean) => void): () => void {
+  changed(run: () => void): () => void {
     this.heard.add(run)
     return () => this.heard.delete(run)
   }
   touched(): void {
     this.last = this.world.now()
-    this.become(true)
+    this.become(true, false)
+  }
+  close(): void {
+    this.become(this.active, true)
   }
   async check(): Promise<void> {
     const system = await this.world.system().catch(() => null)
-    if (system?.front) this.last = Math.max(this.last, this.world.now() - system.idleMs)
-    this.become(this.world.now() - this.last < IDLE_AFTER)
+    if (system) this.last = Math.max(this.last, this.world.now() - system.idleMs)
+    this.become(this.world.now() - this.last < IDLE_AFTER, this.closed)
   }
-  private become(active: boolean): void {
-    if (active === this.active) return
+  private become(active: boolean, closed: boolean): void {
+    if (active === this.active && closed === this.closed) return
     this.active = active
-    for (const run of this.heard) run(active)
+    this.closed = closed
+    for (const run of this.heard) run()
   }
 }
 export function listenForInput(heard: () => void): () => void {
   if (typeof window === 'undefined') return () => undefined
   let at = 0
-  const input = () => {
+  const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel('orden:input') : null
+  if (others) others.onmessage = () => heard()
+  const input = (event: Event) => {
     const now = Date.now()
+    if (event.type === 'focus' && event.target !== window) return
     if (now - at < 1000) return
     at = now
+    others?.postMessage(0)
     heard()
   }
-  const kinds = ['keydown', 'pointerdown', 'pointermove', 'wheel'] as const
+  const kinds = ['keydown', 'pointerdown', 'pointermove', 'wheel', 'focus'] as const
   for (const kind of kinds) window.addEventListener(kind, input, { capture: true, passive: true })
   return () => {
     for (const kind of kinds) window.removeEventListener(kind, input, { capture: true })
+    others?.close()
   }
 }

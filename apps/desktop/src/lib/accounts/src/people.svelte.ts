@@ -1,7 +1,7 @@
 import { account } from './account.svelte'
 import { PRESENCE_EVERY } from '../../platform/src/api'
 import { fetchNicks, fetchPeople, fetchPresence } from './calls'
-import { availabilityOf, presenceOfMine } from './availability'
+import { presenceOfMine, wornAvailability } from './availability'
 import type { Presence } from './face'
 import type { Person } from './read'
 
@@ -19,7 +19,7 @@ class People {
       bio: user.bio ?? null,
       status: user.status ?? null,
       zone: user.zone ?? null,
-      presence: presenceOfMine(availabilityOf(user)),
+      presence: presenceOfMine(wornAvailability(user, account.here)),
     }
   })
   private readonly asked = new Set<string>()

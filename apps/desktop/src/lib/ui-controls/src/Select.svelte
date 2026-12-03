@@ -7,6 +7,8 @@
   import { hang } from '../../ui-kit/src/api'
   import { viewport } from '../../ui-kit/src/api'
   import { dur, fade, fly } from '../../platform/src/api'
+  import type { IconNode } from 'lucide'
+  import Glyph from './Glyph.svelte'
 
   interface Option {
     value: string
@@ -14,6 +16,8 @@
     danger?: boolean
     note?: string
     divided?: boolean
+    icon?: IconNode
+    tint?: string
   }
   const {
     value,
@@ -102,7 +106,12 @@
   $effect(() => closeOnBack(open && viewport.touch, close))
 </script>
 
+{#snippet mark(option: Option | undefined)}
+  {#if option?.icon}<span class="glyph" style:color={option.tint}><Glyph node={option.icon} /></span>{/if}
+{/snippet}
+
 {#snippet named(option: Option)}
+  {@render mark(option)}
   <span class="text"
     >{option.label}{#if option.note}<span class="mark" title={option.note} aria-hidden="true">*</span>{/if}</span
   >
@@ -124,6 +133,7 @@
     onclick={() => (open ? close() : show())}
     onkeydown={onKey}
   >
+    {@render mark(current)}
     <span class="text">{current?.label ?? placeholder}</span>
     <svg class="chevron" viewBox="0 0 10 10"><path d="M2 4l3 3 3-3" /></svg>
   </button>
@@ -227,6 +237,11 @@
     font-size: 0.78em;
     line-height: 1;
     vertical-align: super;
+  }
+  .glyph {
+    --mark: var(--icon-sm);
+    flex: none;
+    display: inline-flex;
   }
   .chevron {
     flex: none;

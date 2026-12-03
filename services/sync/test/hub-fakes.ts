@@ -15,6 +15,7 @@ Object.assign(globalThis, { WebSocketRequestResponsePair: Pair })
 export class HubSocket {
   readonly said: FromHub[] = []
   readyState = 1
+  beatAt: Date | null = null
   closedWith: { code: number | undefined; reason: string | undefined } | null = null
   private attachment: unknown = null
   constructor(readonly tags: string[] = []) {}
@@ -93,6 +94,9 @@ export class HubState {
   }
   getWebSockets(tag?: string): HubSocket[] {
     return this.sockets.filter((one) => tag === undefined || one.tags.includes(tag))
+  }
+  getWebSocketAutoResponseTimestamp(socket: HubSocket): Date | null {
+    return socket.beatAt
   }
   getTags(socket: HubSocket): string[] {
     return socket.tags

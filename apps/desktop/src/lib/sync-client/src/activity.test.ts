@@ -34,7 +34,7 @@ describe('activity', () => {
   test('goes idle five minutes after the last input, and comes back on the next', async () => {
     const one = activity()
     const said: boolean[] = []
-    one.changed((active) => said.push(active))
+    one.changed(() => said.push(one.active))
     one.start()
     now += IDLE_AFTER - INPUT_EVERY
     await one.check()
@@ -47,17 +47,30 @@ describe('activity', () => {
     await one.check()
     expect(said).toEqual([false, true])
   })
-  test('counts typing into a web page, which the system hears while Orden is in front', async () => {
+  test('counts what the system hears anywhere on the computer, web pages and other apps alike', async () => {
     const one = activity()
     one.start()
     now += IDLE_AFTER + 1
-    system = { idleMs: 2_000, front: true }
+    system = { idleMs: 2_000 }
     await one.check()
     expect(one.active).toBe(true)
     now += IDLE_AFTER + 1
-    system = { idleMs: 2_000, front: false }
+    system = { idleMs: IDLE_AFTER + 1 }
     await one.check()
     expect(one.active).toBe(false)
+  })
+  test('closed to the tray stays closed until Orden is used again, whatever the computer hears', async () => {
+    const one = activity()
+    const said: boolean[] = []
+    one.changed(() => said.push(one.closed))
+    one.start()
+    one.close()
+    system = { idleMs: 0 }
+    await one.check()
+    expect(one.closed).toBe(true)
+    heard?.()
+    expect(one.closed).toBe(false)
+    expect(said).toEqual([true, false])
   })
   test('checks on its own clock once started, and stops', async () => {
     const one = activity()
@@ -73,7 +86,7 @@ describe('activity', () => {
   })
 })
 test('the system’s answer is read, and anything else is nothing', () => {
-  expect(readSystemInput({ idleMs: 5, front: true })).toEqual({ idleMs: 5, front: true })
+  expect(readSystemInput({ idleMs: 5, front: true })).toEqual({ idleMs: 5 })
   expect(readSystemInput(null)).toBeNull()
   expect(readSystemInput({ idleMs: '5', front: true })).toBeNull()
 })

@@ -38,7 +38,6 @@ function kindOf(kind: string): TrashItem['kind'] {
   return kind === 'space' || kind === 'folder' ? kind : 'note'
 }
 class Trash {
-  readonly keptDays = KEPT_DAYS
   items = $state<TrashItem[]>([])
   busy = $state(false)
   error = $state<string | null>(null)

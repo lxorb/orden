@@ -3,10 +3,11 @@ import type { Presence } from './profile'
 
 export interface Held {
   active: boolean
+  closed?: boolean
   guest: boolean
 }
 export function presenceOf(sockets: readonly Held[]): Presence {
-  const theirs = sockets.filter((one) => !one.guest)
+  const theirs = sockets.filter((one) => !one.guest && !one.closed)
   if (!theirs.length) return 'offline'
   return theirs.some((one) => one.active) ? 'active' : 'away'
 }

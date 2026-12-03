@@ -6,6 +6,7 @@ import {
   presenceOfMine,
   readAvailability,
   shownAvailability,
+  wornAvailability,
 } from './availability'
 
 const quiet = { emoji: '', text: '', until: null, quiet: true }
@@ -26,6 +27,17 @@ describe('an availability', () => {
     expect(presenceOfMine('dnd')).toBe('active')
     expect(presenceOfMine('away')).toBe('away')
     expect(presenceOfMine('offline')).toBe('offline')
+  })
+  test('worn by my own avatar follows the connection and the keyboard, but never turns into Do not disturb', () => {
+    const worn = (['online', 'away', 'dnd', 'offline'] as const).map((availability) =>
+      (['active', 'away', 'offline'] as const).map((here) => wornAvailability({ availability }, here)),
+    )
+    expect(worn).toEqual([
+      ['online', 'away', 'offline'],
+      ['away', 'away', 'offline'],
+      ['dnd', 'dnd', 'offline'],
+      ['offline', 'offline', 'offline'],
+    ])
   })
   test('of somebody else is shown only while they are here, and Do not disturb before Away', () => {
     expect(shownAvailability('offline', quiet)).toBeNull()

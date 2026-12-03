@@ -141,7 +141,6 @@
     <div class="empty">
       <Mascot mood="bored" size={40} />
       <p class="said">Nothing deleted lately</p>
-      <p class="hint">What you delete waits here for {trash.keptDays} days, so you can bring it back.</p>
     </div>
   </div>
 {:else if trash.items.length}

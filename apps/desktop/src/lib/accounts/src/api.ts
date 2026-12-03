@@ -37,6 +37,7 @@ export {
   type Availability,
   readAvailability,
   shownAvailability,
+  wornAvailability,
 } from './availability'
 export { chooseAvailability, changeProfile, keepZone, nameIn, ownFace, removeFace, wearFace } from './mine'
 export { people } from './people.svelte'

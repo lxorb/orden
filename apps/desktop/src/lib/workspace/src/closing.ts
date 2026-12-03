@@ -1,4 +1,13 @@
-import { anythingRuns, GIVE_UP, settleUp, stillWriting, trayKeeper, writeOwed, written } from '../../parting/src/api'
+import {
+  anythingRuns,
+  GIVE_UP,
+  settleUp,
+  stillWriting,
+  trayKeeper,
+  tuckedAway,
+  writeOwed,
+  written,
+} from '../../parting/src/api'
 import { currentWindow, internal, isDesktop, isMobile, waited } from '../../platform/src/api'
 import { installStaged, ready, settledForInstaller } from '../../updates/src/api'
 import { agentMarks } from './agent-marks.svelte'
@@ -42,7 +51,11 @@ async function onClose(event: Closing, window: Closable) {
   const hide = agentMarks.holding ? agentMarks.hide : trayKeeper()
   if (hide) {
     event.preventDefault()
-    if ((await hide()) || going) return
+    if (await hide()) {
+      tuckedAway()
+      return
+    }
+    if (going) return
     await go()
     await window.destroy()
     return

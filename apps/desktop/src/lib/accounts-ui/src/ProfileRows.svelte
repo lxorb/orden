@@ -15,6 +15,8 @@
   import { CLEARS, type Clears, clearsAt, stands } from '../../accounts/src/api'
   import {
     AVAILABILITIES,
+    AVAILABILITY_INK,
+    AVAILABILITY_MARKS,
     AVAILABILITY_WORDS,
     availabilityOf,
     chooseAvailability,
@@ -168,7 +170,12 @@
         >
         <Select
           value={availabilityOf(user)}
-          options={AVAILABILITIES.map((one) => ({ value: one, label: AVAILABILITY_WORDS[one] }))}
+          options={AVAILABILITIES.map((one) => ({
+            value: one,
+            label: AVAILABILITY_WORDS[one],
+            icon: AVAILABILITY_MARKS[one],
+            tint: AVAILABILITY_INK[one],
+          }))}
           label="Status"
           onchange={(value: string) => void kept(() => chooseAvailability(readAvailability(value)))}
         />

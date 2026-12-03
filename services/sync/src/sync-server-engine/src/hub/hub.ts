@@ -8,6 +8,8 @@ import { type Attached, attach, attachedTo, everySocket, socketOf } from './sock
 
 const BEAT = 'beat'
 const BEAT_ANSWER = 'ok'
+const QUIET = 150_000
+const WHO = 'who'
 export interface Joining {
   device: string
   who: string
@@ -88,18 +90,17 @@ export class AccountHub implements DurableObject {
       if (old !== server) old.close(4000, 'this device connected again')
     }
     this.ctx.acceptWebSocket(server, [joining.device])
-    attach(server, { ...joining, active: true, hello: false })
+    attach(server, { ...joining, active: true, closed: false, hello: false, at: Date.now() })
   }
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string): Promise<void> {
     if (typeof message !== 'string') return
-    const me = attachedTo(socket)
+    const held = attachedTo(socket)
     const frame = readFrame(message)
-    if (!me || !frame) return
-    if (frame.t === 'active' || frame.t === 'idle') {
-      await this.activity(socket, me, frame.t === 'active')
-      return
-    }
-    await this.hello(socket, me, frame)
+    if (!held || !frame) return
+    const me = { ...held, at: Date.now() }
+    attach(socket, me)
+    if (frame.t === 'hello') await this.hello(socket, me, frame)
+    else await this.activity(socket, me, frame.t)
   }
   async webSocketClose(socket: WebSocket): Promise<void> {
     await closedBack(socket, () => this.gone(socket))
@@ -107,8 +108,34 @@ export class AccountHub implements DurableObject {
   async webSocketError(socket: WebSocket): Promise<void> {
     await this.gone(socket)
   }
-  alarm(): void {
-    // Nothing to do; see above.
+  async alarm(): Promise<void> {
+    const now = Date.now()
+    let swept = false
+    for (const { socket, attached } of everySocket(this.ctx)) {
+      if (now - this.heardFrom(socket, attached) <= QUIET) continue
+      socket.close(4408, 'went quiet')
+      await this.gone(socket)
+      swept = true
+    }
+    const left = everySocket(this.ctx).filter(({ attached }) => !attached.guest)
+    if (left.length) {
+      const oldest = left.reduce(
+        (least, { socket, attached }) => Math.min(least, this.heardFrom(socket, attached)),
+        now,
+      )
+      await this.ctx.storage.setAlarm(oldest + QUIET + 1000)
+      return
+    }
+    const who = await this.ctx.storage.get(WHO)
+    if (!swept && typeof who === 'string') await keepPresence(this.env, who, 'offline')
+  }
+  private heardFrom(socket: WebSocket, attached: Attached): number {
+    const beat = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0
+    return Math.max(attached.at, beat)
+  }
+  private async watch(who: string): Promise<void> {
+    if ((await this.ctx.storage.get(WHO)) !== who) await this.ctx.storage.put(WHO, who)
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + QUIET + 1000)
   }
   private async hello(socket: WebSocket, me: Attached, frame: Extract<FromDevice, { t: 'hello' }>): Promise<void> {
     if (frame.device !== me.device) return
@@ -126,11 +153,14 @@ export class AccountHub implements DurableObject {
     }
     attach(socket, { ...me, hello: true })
     await this.present(me.who)
+    await this.watch(me.who)
     await rollOn(this.env, me.who).catch((error: unknown) => note('sync rollout', error, null))
   }
-  private async activity(socket: WebSocket, me: Attached, active: boolean): Promise<void> {
-    if (me.active === active) return
-    attach(socket, { ...me, active })
+  private async activity(socket: WebSocket, me: Attached, said: 'active' | 'idle' | 'closed'): Promise<void> {
+    const active = said === 'active'
+    const closed = said === 'closed'
+    if (me.active === active && me.closed === closed) return
+    attach(socket, { ...me, active, closed })
     if (!me.guest) await this.present(me.who)
   }
   private async gone(socket: WebSocket): Promise<void> {

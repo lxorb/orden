@@ -76,11 +76,12 @@ describe('a poke', () => {
     expect(laptop.socket.take()).toEqual([{ t: 'poke', space, seq: 1 }])
   })
   test('is one request per account, with nothing stored to make it', async () => {
+    const before = new Map(running.of(laptop.user).state.kept)
     const work = later()
     await pokeSpace(env, work, space, 3, laptop.id)
     await work.done()
     expect(running.asked.filter((one) => one.ask === 'poke').map((one) => one.id)).toEqual([laptop.user])
-    expect(running.of(laptop.user).state.kept.size).toBe(0)
+    expect(running.of(laptop.user).state.kept).toEqual(before)
   })
   test('never fails the write it is about', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)

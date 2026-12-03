@@ -1,6 +1,7 @@
 import { hub } from './hub.svelte'
 import { Activity, listenForInput, readSystemInput } from './activity'
 import { keepZone } from '../../accounts/src/api'
+import { onTuckedAway } from '../../parting/src/api'
 import { invoke, isDesktop } from './ports'
 
 let made: Activity | null = null
@@ -24,8 +25,9 @@ export function startHere(): void {
   started = true
   const activity = deviceActivity()
   const say = () => {
-    if (hub.leads) hub.send({ t: activity.active ? 'active' : 'idle' })
+    if (hub.leads) hub.send({ t: activity.closed ? 'closed' : activity.active ? 'active' : 'idle' })
   }
+  onTuckedAway(() => activity.close())
   activity.changed(say)
   hub.opened(() => {
     say()
