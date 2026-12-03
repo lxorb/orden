@@ -42,10 +42,8 @@ def drive(browser: Browser) -> None:
         page.evaluate("() => window.ordenApp.workspace.showPanel('chats')")
         if not DRIVE.waited(page, "document.querySelectorAll('.chats .entry').length >= 6", "the chats", 30):
             return
-        if page.locator(".chats .orden-section", has_text="Chats").count():
-            wrong(f"[{scheme}] the CHATS heading is still there")
-        if page.locator(".chats .divided .line").count() != 1:
-            wrong(f"[{scheme}] no divider line above the chats")
+        if page.locator(".chats .orden-section", has_text="Chats").count() != 1:
+            wrong(f"[{scheme}] no Chats heading above the chats")
         page.locator(".chats .list").click(button="right", position={"x": 120, "y": 5})
         if not DRIVE.waited(page, "[...document.querySelectorAll('[role=menuitem]')].some((one) => one.textContent.includes('New category'))", "the list's menu", 5):
             return

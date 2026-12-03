@@ -810,6 +810,22 @@ select option {
   user-select: none;
   -webkit-user-select: none;
 }
+.orden-glyph.is-add {
+  width: 26px;
+  height: 26px;
+  margin-block: calc(-1 * var(--space-2));
+  margin-inline-end: calc(-1 * var(--space-1));
+}
+.orden-glyph.is-add > svg {
+  width: 18px;
+  height: 18px;
+}
+[data-touch] .orden-glyph.is-add {
+  width: var(--touch-target);
+  height: var(--touch-target);
+  margin-block: calc((var(--space-3) - var(--touch-target)) / 2);
+  margin-inline-end: calc((18px - var(--touch-target)) / 2);
+}
 .orden-section:first-child {
   margin-top: 0;
 }

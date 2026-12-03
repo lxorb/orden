@@ -216,7 +216,7 @@
       <span class="orden-row-mark"><ChatMark path={chat.path} /></span>
       <span class="orden-row-label">{chat.name ?? 'Chat'}</span>
       {#if chat.mentions && !muted}
-        <CountBadge count={chat.mentions} />
+        <CountBadge count={chat.mentions} red />
       {:else if unread}
         <span class="orden-row-meta count">{localNumber(count)}</span>
       {/if}
@@ -365,15 +365,11 @@
           ondrop={(event) => dropped(event, category)}
         >
           {#if category === null}
-            <div class="divided">
-              <span class="line"></span>
+            <div class="orden-section">
+              Chats
               {#if writes}
-                <button
-                  type="button"
-                  class="orden-glyph plus"
-                  aria-label="New chat"
-                  title="New chat"
-                  onclick={() => makeChatIn(null)}><Glyph name="plus" /></button
+                <button type="button" class="orden-glyph is-add" aria-label="New chat" onclick={() => makeChatIn(null)}
+                  ><Glyph name="plus" /></button
                 >
               {/if}
             </div>
@@ -404,9 +400,8 @@
               {#if writes}
                 <button
                   type="button"
-                  class="orden-glyph plus"
+                  class="orden-glyph is-add"
                   aria-label={`New chat in ${category.name}`}
-                  title="New chat"
                   onclick={() => makeChatIn(category.id)}><Glyph name="plus" /></button
                 >
               {/if}
@@ -513,28 +508,14 @@
   .group.over {
     background: var(--accent-soft);
   }
-  .divided {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    margin: var(--space-2) 0 var(--space-1);
-    padding-inline-start: var(--row-pad);
-  }
-  .divided .line {
-    flex: 1;
-    height: 1px;
-    background: var(--line);
-  }
-  .plus {
-    --glyph-size: 18px;
-    width: 26px;
-    height: 26px;
-    color: var(--muted);
+  .group > .orden-section {
+    margin-top: var(--space-3);
   }
   .head {
     display: flex;
     align-items: center;
     margin-top: var(--space-3);
+    padding-inline-end: var(--row-pad);
   }
   .fold {
     display: flex;
@@ -568,18 +549,34 @@
   .chevron.folded {
     rotate: -90deg;
   }
-  :root:not([data-touch]) .head:not(:hover, :focus-within) .plus {
+  :root:not([data-touch]) .head:not(:hover, :focus-within) .is-add {
     opacity: 0;
   }
   .namer {
     margin: 0 0 var(--space-1);
   }
   .entry {
+    position: relative;
     color: var(--muted);
   }
   .entry.unread {
     color: var(--text-strong);
     font-weight: var(--weight-strong);
+  }
+  .entry.is-on {
+    color: var(--text-strong);
+  }
+  .entry.unread:not(.muted, .is-on)::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    inset-inline-start: calc(-1 * var(--space-1));
+    width: var(--space-1);
+    height: var(--space-2);
+    border-start-end-radius: var(--space-1);
+    border-end-end-radius: var(--space-1);
+    background: var(--text-strong);
+    translate: 0 -50%;
   }
   .entry.muted {
     opacity: 0.55;

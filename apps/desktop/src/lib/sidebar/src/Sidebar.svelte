@@ -690,7 +690,20 @@
               />
 
               {#if marksListed || (workspace.archive.any && archived)}
-                <p class="orden-section">Workspace</p>
+                <div class="orden-section">
+                  Workspace
+                  {#if !phoneTabs && hiddenKinds.offers('note') && canWriteAt(workspace.activeSpace?.root ?? '')}
+                    <button
+                      class="orden-glyph is-add"
+                      aria-label="New note"
+                      onclick={() => workspace.createNote()}
+                      oncontextmenu={showSpaceMenu}
+                      use:longPress={showSpaceMenu}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+                    </button>
+                  {/if}
+                </div>
               {/if}
               <Tree tree={listing} />
 

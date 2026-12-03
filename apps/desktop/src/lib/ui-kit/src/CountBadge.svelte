@@ -1,11 +1,16 @@
 <script lang="ts">
   import { localNumber } from '../../platform/src/api'
 
-  const { count, most = 99, corner = false }: { count: number; most?: number; corner?: boolean } = $props()
+  const {
+    count,
+    most = 99,
+    corner = false,
+    red = false,
+  }: { count: number; most?: number; corner?: boolean; red?: boolean } = $props()
 </script>
 
 {#if count > 0}
-  <span class="count" class:corner>{count > most ? `${localNumber(most)}+` : localNumber(count)}</span>
+  <span class="count" class:corner class:red>{count > most ? `${localNumber(most)}+` : localNumber(count)}</span>
 {/if}
 
 <style>
@@ -19,6 +24,10 @@
     font: var(--weight-strong) var(--text-xs) / var(--tall) var(--font-ui);
     text-align: center;
     font-variant-numeric: tabular-nums;
+  }
+  .red {
+    background: var(--danger);
+    color: var(--bg);
   }
   .corner {
     --tall: 13px;
