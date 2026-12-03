@@ -211,9 +211,13 @@ test('the card in the terminal offers the first owner first, and Esc puts it awa
   })
   flushSync()
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('.ask button')]
-  expect(buttons.map((one) => one.textContent.trim())).toEqual(['Terminaldeletes the word behind', 'OrdenClose note'])
+  expect([...document.querySelectorAll('.ask > *')].map((one) => one.textContent)).toEqual([
+    'Ctrl+W',
+    'Terminal',
+    'Orden',
+  ])
+  expect(buttons.map((one) => one.title)).toEqual(['deletes the word behind', 'Close note'])
   expect(document.activeElement).toBe(buttons[0])
-  expect(document.querySelector('.ask .title')?.textContent).toBe('Ctrl+W is a key for both')
   buttons[1]?.click()
   document.querySelector('.ask')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   expect(answers).toEqual(['app', null])

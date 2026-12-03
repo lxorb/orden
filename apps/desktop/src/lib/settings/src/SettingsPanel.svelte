@@ -811,7 +811,6 @@
                 >
                 {#if rebind.turnedDown?.id === id}<small class="warn">{rebind.turnedDown.reason}</small>{/if}
               {/each}
-              <small>Both run on this key; give one of them another.</small>
             </span>
           </div>
           {#if rebind.clash && clash.ids.includes(rebind.clash.id)}
@@ -833,12 +832,7 @@
             <div class="orden-setting setting shortcut shared" {@attach resettable(() => sharedDefault(keys, row))}>
               <span class="key held">{row.keys}</span>
               <span class="name">
-                <span class="what"
-                  >{row.label}{#if row.mine}<small class="mine">your key</small>{/if}</span
-                >
-                <small>In a terminal: {row.says}</small>
-                {#if row.locked}<small>Always the terminal’s</small>
-                {:else if row.still && way === 'shell'}<small>Orden still has it on {row.still}</small>{/if}
+                <span class="what">{row.label}</span>
               </span>
               <div class="orden-segmented" role="radiogroup" aria-label={row.keys} use:segmented>
                 {#each OWNERS as [value, said] (value)}
@@ -848,6 +842,7 @@
                     aria-checked={way === value}
                     class:on={way === value}
                     disabled={row.locked}
+                    title={value === 'shell' ? row.says : row.label}
                     onclick={() => keys.give(row, value)}>{said}</button
                   >
                 {/each}
@@ -866,13 +861,7 @@
             </div>
           {/each}
           <div class="orden-setting setting">
-            <span class="name"
-              ><span class="what"
-                >Ask the first time<Hint
-                  text="The first press of a shared key in a terminal asks once; off uses the choice shown."
-                /></span
-              ></span
-            >
+            <span class="name"><span class="what">Ask the first time</span></span>
             <Switch
               on={keys.asksFirst()}
               label="Ask the first time"
@@ -945,11 +934,6 @@
                 {#if reach}<small class="reach"
                     >{reach.text}{#if reach.change}
                       <button class="link" onclick={() => globalKeys.change()}>Change</button>{/if}</small
-                  >{/if}
-                {#if terminalKeys?.owner(entry.id)}<small class="reach"
-                    >In a terminal this key {terminalKeys.owner(entry.id) === 'shell'
-                      ? 'goes to the terminal'
-                      : 'stays with Orden'}. Change it under Conflicts.</small
                   >{/if}
                 {#if rebind.turnedDown?.id === entry.id}<small class="warn">{rebind.turnedDown.reason}</small>{/if}
               </span>
@@ -1479,6 +1463,8 @@
     align-self: center;
     order: -1;
     min-width: 8rem;
+    padding-inline-start: 0;
+    text-align: start;
   }
   .conflicts .setting.shortcut {
     gap: var(--space-3);
@@ -1492,10 +1478,6 @@
     font-size: var(--text-xs);
     color: var(--accent);
     cursor: default;
-  }
-  .conflicts small.mine {
-    margin-inline-start: var(--space-2);
-    color: var(--accent);
   }
   .conflicts .orden-segmented {
     flex: none;

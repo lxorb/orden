@@ -1,7 +1,7 @@
 import type { TerminalKeys } from '@orden/contracts'
 import { BY_ID, offeredHere, SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
-import { type Platform, parseCombination, showCombination } from '../../ui-kit/src/api'
-import { type Both, bothOf, ON_THE_TERMINAL, wayOf } from './both'
+import { parseCombination, showCombination } from '../../ui-kit/src/api'
+import { type Both, bothOf, ON_THE_TERMINAL } from './both'
 import { shells, type Way } from './shells.svelte'
 
 export interface BothRow {
@@ -11,8 +11,6 @@ export interface BothRow {
   says: string
   initial: Way
   locked: boolean
-  mine: boolean
-  still: string | null
 }
 function inTerminal(id: string): boolean {
   const entry = BY_ID.get(id)
@@ -37,19 +35,9 @@ function joined(parts: readonly string[]): string {
   if (unique.length > 3) return `${unique[0] ?? ''} to ${unique.at(-1) ?? ''}`
   return unique.join(', ')
 }
-function stillOn(id: string, taken: ReadonlySet<string>, platform: Platform): string | null {
-  const label = labelOf(id)
-  for (const one of SHORTCUTS) {
-    if (one.id === id || taken.has(one.id) || !inTerminal(one.id) || one.label() !== label) continue
-    const key = shortcuts.keyFor(one.id)
-    if (key) return showCombination(key, platform)
-  }
-  return null
-}
 export function bothRows(): BothRow[] {
   const platform = shortcuts.platform
   const found = bothNow()
-  const taken = new Set(found.map((one) => one.id))
   const groups = new Map<string, Both[]>()
   for (const one of found) {
     const stem = `${stemOf(one.id)} ${one.initial} ${String(one.rank)}`
@@ -70,20 +58,10 @@ export function bothRows(): BothRow[] {
         says: joined(members.map((one) => one.says)),
         initial: first.initial,
         locked: members.some((one) => one.locked),
-        mine: members.some((one) => shortcuts.changed(one.id)),
-        still: members.length === 1 ? stillOn(first.id, taken, platform) : null,
       }
     })
 }
-export function keyOwner(id: string): Way | null {
-  if (!inTerminal(id)) return null
-  const platform = shortcuts.platform
-  const keys = parseCombination(shortcuts.keyFor(id) ?? '', platform)
-  const both = keys ? bothOf(id, keys, platform) : null
-  return both ? wayOf(both, shells.ways) : null
-}
 export const terminalKeys: TerminalKeys = {
-  owner: keyOwner,
   rows: bothRows,
   wayOf: (row) => (row.locked ? 'shell' : (shells.ways[row.ids[0] ?? ''] ?? row.initial)),
   give: (row, way) => {

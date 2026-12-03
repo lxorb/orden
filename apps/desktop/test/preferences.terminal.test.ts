@@ -26,13 +26,17 @@ const { parseCombination } = await import('../src/lib/ui-kit/src/api')
 await import('../src/lib/web-tab/src/api')
 await import('../src/lib/terminal-ports')
 await (await import('@orden/contracts')).registered()
-const { bothRows, keyOwner } = await terminalKeys()
+const { bothRows, terminalKeys: keys } = await terminalKeys()
 type Platform = import('../src/lib/ui-kit/src/api').Platform
 const fields = () =>
   preferences()
     .find((pane) => pane.id === 'terminal')
     ?.groups.flatMap((group) => group.fields) ?? []
 const rowOf = (keys: string) => bothRows().find((row) => row.keys === keys)
+const wayOf = (id: string) => {
+  const row = bothRows().find((one) => one.ids.includes(id))
+  return row ? keys.wayOf(row) : null
+}
 function bothByDefault(platform: Platform): string[] {
   return SHORTCUTS.filter((one) => one.scope === 'app' && one.run).flatMap((one) => {
     const keys = parseCombination(defaultKeyFor(one, platform) ?? '', platform)
@@ -75,15 +79,11 @@ describe('the keys that are both, found from the shortcuts as they are', () => {
     for (const never of ['Ctrl+Shift+T', 'Ctrl+Tab', 'Ctrl+,', 'Ctrl+Alt+N', 'Ctrl+Shift+W'])
       expect(keys).not.toContain(never)
   })
-  test('say where Orden still has a command the terminal was given', () => {
-    expect(rowOf('Ctrl+Space')?.still).toBe('Ctrl+Shift+Space')
-    expect(rowOf('Ctrl+N')?.still).toBe('Ctrl+Shift+X')
-  })
   test('carry the answers kept before, and take the default for the rest', () => {
-    expect(keyOwner('app.scratchpad')).toBe('app')
-    expect(keyOwner('space.switcher')).toBe('shell')
-    expect(keyOwner('app.new-kind')).toBe('shell')
-    expect(keyOwner('app.settings')).toBe(null)
+    expect(wayOf('app.scratchpad')).toBe('app')
+    expect(wayOf('space.switcher')).toBe('shell')
+    expect(wayOf('app.new-kind')).toBe('shell')
+    expect(wayOf('app.settings')).toBe(null)
   })
   test('follow a key the reader put on a command, and drop the one it left', () => {
     shortcuts.set('app.random-note', 'Alt-t')
@@ -92,7 +92,6 @@ describe('the keys that are both, found from the shortcuts as they are', () => {
     try {
       expect(rowOf('Alt+T')).toMatchObject({
         label: 'Random note',
-        mine: true,
         initial: 'shell',
         says: 'swaps two words',
       })
@@ -109,12 +108,11 @@ describe('the keys that are both, found from the shortcuts as they are', () => {
     const port = portOf('terminal.keys')
     if (!port.ok) throw new Error('no port')
     const keys = await port.value.keys()
-    expect(keys.owner('app.scratchpad')).toBe('app')
     const row = keys.rows().find((one) => one.ids.includes('app.scratchpad'))
     if (!row) throw new Error('no Ctrl+N row')
     expect(keys.wayOf(row)).toBe('app')
     keys.give(row, 'shell')
-    expect(keys.owner('app.scratchpad')).toBe('shell')
+    expect(wayOf('app.scratchpad')).toBe('shell')
     keys.give(row, null)
     expect(keys.wayOf(row)).toBe('shell')
     expect(shells.ways['app.scratchpad']).toBeUndefined()

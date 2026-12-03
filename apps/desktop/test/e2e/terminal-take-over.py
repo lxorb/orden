@@ -33,6 +33,42 @@ BAR = """() => {
     height: box.height,
   }
 }"""
+ASK = """async () => {
+  const { sessionOf } = await window.ordenApp.terminals()
+  const session = sessionOf(window.ordenApp.workspace.active)
+  session.keyAsk = {
+    id: 'app.close', key: 'Ctrl+W', label: 'Close note', says: 'deletes the word behind', initial: 'shell', locked: false, rank: 0,
+    pressed: { key: 'w', code: 'KeyW', ctrl: true, shift: false, alt: false, repeat: false, down: true },
+  }
+}"""
+def asked(page, name: str) -> None:
+    page.evaluate(ASK)
+    page.locator(".terminal .ask").wait_for(state="visible", timeout=10_000)
+    for scheme in ("light", "dark"):
+        page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
+        wait_for(page, f"() => window.ordenApp.theme.current === '{scheme}'", f"the {scheme} theme")
+        page.wait_for_timeout(400)
+        DRIVE.shot(page, f"key-ask-{name}-{scheme}")
+    words = page.locator(".terminal .ask").inner_text().split()
+    box = page.locator(".terminal .ask").bounding_box()
+    say(f"[{name}] the key card says {words} in {box}")
+    if words != ["Ctrl+W", "Terminal", "Orden"]:
+        wrong(f"[{name}] the key card says {words}")
+    if not box or box["height"] > 60 or box["x"] < 0 or box["x"] + box["width"] > page.viewport_size["width"]:
+        wrong(f"[{name}] the key card is not one line inside the terminal: {box}")
+    page.keyboard.press("Escape")
+    wait_for(page, "() => !document.querySelector('.terminal .ask')", "the key card to go")
+def conflicts(page) -> None:
+    page.evaluate("() => window.ordenApp.settings.show('shortcuts')")
+    page.locator(".conflicts").wait_for(state="visible", timeout=10_000)
+    for scheme in ("light", "dark"):
+        page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
+        wait_for(page, f"() => window.ordenApp.theme.current === '{scheme}'", f"the {scheme} theme")
+        page.wait_for_timeout(400)
+        DRIVE.shot(page, f"conflicts-{scheme}")
+    lines = page.locator(".conflicts .shared .name small").count()
+    if lines:
+        wrong(f"{lines} explaining lines stand under the Conflicts rows")
 def drive(browser: Browser) -> None:
     for name, width, height in (("wide", 1280, 820), ("phone", 390, 844)):
         page = DRIVE.page(browser, viewport={"width": width, "height": height})
@@ -55,5 +91,8 @@ def drive(browser: Browser) -> None:
         page.wait_for_timeout(400)
         if page.evaluate(BAR) is not None:
             wrong(f"[{name}] the bar stayed once the tab types again")
+        asked(page, name)
+        if name == "wide":
+            conflicts(page)
         page.context.close()
 raise SystemExit(DRIVE.run(drive, "a terminal another window types in shows Take over"))

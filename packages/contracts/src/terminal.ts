@@ -32,11 +32,8 @@ export interface TerminalKeyRow {
   readonly says: string
   readonly initial: KeyOwner
   readonly locked: boolean
-  readonly mine: boolean
-  readonly still: string | null
 }
 export interface TerminalKeys {
-  owner(command: string): KeyOwner | null
   rows(): readonly TerminalKeyRow[]
   wayOf(row: TerminalKeyRow): KeyOwner
   give(row: TerminalKeyRow, way: KeyOwner | null): void
