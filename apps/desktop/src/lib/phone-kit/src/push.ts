@@ -35,12 +35,14 @@ export function claims(across: number, down: number): 'swipe' | 'scroll' | null 
   if (across > CLAIM && across > Math.abs(down)) return 'swipe'
   return null
 }
-export function keepsTouch(from: Element | null, stop: Element): boolean {
+export function keepsTouch(from: Element | null, stop: Element, atEdge = false): boolean {
   for (let node = from; node && node !== stop; node = node.parentElement) {
-    if (node.hasAttribute('data-turns-pages')) return true
+    if (node.hasAttribute('data-turns-pages') && !atEdge) return true
     const style = getComputedStyle(node)
-    const action = style.touchAction
-    if (action !== 'auto' && action !== 'manipulation' && !action.includes('pan-')) return true
+    const actions = style.touchAction.split(' ')
+    const free = actions.some((one) => one === 'auto' || one === 'manipulation')
+    const across = actions.some((one) => one.startsWith('pan-') && one !== 'pan-y')
+    if (!free && !across && (!atEdge || !actions.includes('pan-y'))) return true
     if (node.scrollWidth <= node.clientWidth + 1) continue
     if (style.overflowX === 'auto' || style.overflowX === 'scroll') return true
   }

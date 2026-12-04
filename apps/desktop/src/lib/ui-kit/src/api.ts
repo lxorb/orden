@@ -1,7 +1,7 @@
 import { readied } from './doors.svelte'
 export { closeOnBack } from './backstack.svelte'
 export { type Screen, Screens } from './back-screens.svelte'
-export { pullOf, pulls, swipes, turnOf, type Turned, wheelPixels } from './gestures'
+export { atBackEdge, BACK_EDGE, pullOf, pulls, swipes, turnOf, type Turned, wheelPixels } from './gestures'
 export { busy } from './busy.svelte'
 export { reloading } from './reloading.svelte'
 export { held, type Latched, latched } from './doors.svelte'

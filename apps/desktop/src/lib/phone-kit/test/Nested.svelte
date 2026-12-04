@@ -19,7 +19,8 @@
   {#snippet over()}
     <PushStack shown={inner ? true : null} onback={() => shut('inner')} name="inner">
       {#snippet under()}<p data-first>first</p>{/snippet}
-      {#snippet over()}<p data-second>second</p>{/snippet}
+      {#snippet over()}<p data-second>second</p>
+        <p data-own>row</p>{/snippet}
     </PushStack>
   {/snippet}
 </PushStack>

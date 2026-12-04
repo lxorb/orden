@@ -12,12 +12,12 @@ function touched(kind: string, target: Element, x: number): void {
   Object.assign(event, { touches: kind === 'touchend' ? [] : [touch] })
   target.dispatchEvent(event)
 }
-function swiped(target: Element): void {
+function swiped(target: Element, from = 100): void {
   document.elementFromPoint = () => target
-  touched('touchstart', target, 20)
-  touched('touchmove', target, 60)
-  touched('touchmove', target, 200)
-  touched('touchend', target, 200)
+  touched('touchstart', target, from)
+  touched('touchmove', target, from + 40)
+  touched('touchmove', target, from + 180)
+  touched('touchend', target, from + 180)
 }
 beforeEach(() => {
   closed = []
@@ -27,7 +27,8 @@ beforeEach(() => {
     (one) =>
       new Proxy(styles(one), {
         get: (held, key) => {
-          const value: unknown = key === 'touchAction' ? 'auto' : Reflect.get(held, key, held)
+          const value: unknown =
+            key === 'touchAction' ? (one.hasAttribute('data-own') ? 'pan-y' : 'auto') : Reflect.get(held, key, held)
           return typeof value === 'function' ? (value.bind(held) as unknown) : value
         },
       }),
@@ -59,5 +60,15 @@ describe('a page pushed over a pushed page', () => {
     swiped(first)
     await elapse(600)
     expect(closed).toEqual(['inner', 'outer'])
+  })
+  test('leaves a swipe to a row that moves sideways itself, but not one from the edge', async () => {
+    const own = at('[data-own]')
+    if (!own) throw new Error('the row is not drawn')
+    swiped(own)
+    await elapse(600)
+    expect(closed).toEqual([])
+    swiped(own, 10)
+    await elapse(600)
+    expect(closed).toEqual(['inner'])
   })
 })

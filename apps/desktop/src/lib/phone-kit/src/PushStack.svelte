@@ -1,6 +1,7 @@
 <script lang="ts" generics="T extends string | number | boolean | object">
   import type { Snippet } from 'svelte'
   import { dur } from '../../platform/src/api'
+  import { atBackEdge } from '../../ui-kit/src/api'
   import { claims, easeOut, goesBack, keepsTouch, PUSH_MS, settleMs, UNDER_SHIFT } from './push'
 
   const {
@@ -48,7 +49,9 @@
       if (event.touches.length !== 1 || dragged !== null) return
       if (event.target instanceof Element && event.target.closest('[data-push-over]') !== node) return
       const touch = event.touches[0]
-      if (!touch || keepsTouch(document.elementFromPoint(touch.clientX, touch.clientY), node)) return
+      if (!touch) return
+      const under = document.elementFromPoint(touch.clientX, touch.clientY)
+      if (keepsTouch(under, node, atBackEdge(touch.clientX, side))) return
       startX = lastX = touch.clientX
       startY = touch.clientY
       lastAt = event.timeStamp

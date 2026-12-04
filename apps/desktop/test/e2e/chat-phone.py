@@ -218,7 +218,7 @@ def replies() -> None:
         said = page.wait_for(f"{CENTRE}({json.dumps(['The draft is up'])})", "the message to swipe")
         left, top, _, ratio = json.loads(said)
         start, down = int((left + 20) * ratio), int(top * ratio)
-        adb("shell", "input", "swipe", str(start), str(down), str(start + int(160 * ratio)), str(down), "500")
+        adb("shell", "input", "swipe", str(start), str(down), str(phone_kit.screen()[0] - 12), str(down), "500")
         try:
             page.wait_for("!!document.querySelector('[aria-label=Replies]')", "a swipe to the right opening the replies", 8)
             break
@@ -227,6 +227,8 @@ def replies() -> None:
     else:
         raise SystemExit("three swipes to the right opened no replies")
     time.sleep(1)
+    if page.evaluate(SCREEN) != "chat":
+        wrong("a swipe to the right on a message took the chat away with it")
     PHONE.shot("9-replies")
     PHONE.keys_down("over the replies")
     PHONE.look("replies")

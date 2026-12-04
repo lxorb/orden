@@ -1,4 +1,4 @@
-import { turnOf } from '../../../ui-kit/src/api'
+import { atBackEdge, turnOf } from '../../../ui-kit/src/api'
 
 const MOST = 80
 const SLOP = 12
@@ -28,7 +28,10 @@ export function swipeReply(
       ? null
       : target?.closest('[data-message]')
     row = touch && found instanceof HTMLElement ? found : null
-    if (!touch || !row) return
+    if (!touch || !row || atBackEdge(touch.clientX)) {
+      row = null
+      return
+    }
     from = { x: touch.clientX, y: touch.clientY }
     last = { x: 0, y: 0 }
     going = false

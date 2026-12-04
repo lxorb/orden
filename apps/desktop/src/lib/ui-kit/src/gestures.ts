@@ -1,4 +1,8 @@
 const TURN = 56
+export const BACK_EDGE = 32
+export function atBackEdge(x: number, side: 1 | -1 = 1): boolean {
+  return (side === 1 ? x : window.innerWidth - x) <= BACK_EDGE
+}
 export function turnOf(dx: number, dy: number): -1 | 0 | 1 {
   if (Math.abs(dx) < TURN || Math.abs(dx) < Math.abs(dy) * 2) return 0
   return dx < 0 ? 1 : -1
