@@ -1,5 +1,12 @@
 #[path = "engine_electron/dialogs.rs"]
 pub(crate) mod file_dialogs;
+#[cfg(target_os = "macos")]
+#[allow(
+    unsafe_code,
+    reason = "Launch Services is told of the core's own bundle with one plain call that takes its address"
+)]
+#[path = "engine_electron/known.rs"]
+mod known;
 #[path = "engine_electron/menu.rs"]
 pub(crate) mod menu_bar;
 #[cfg(target_os = "macos")]
@@ -9,6 +16,13 @@ pub(crate) mod menu_bar;
 )]
 #[path = "engine_electron/quit_key.rs"]
 pub(crate) mod quit_key;
+#[cfg(windows)]
+#[allow(
+    unsafe_code,
+    reason = "the name toasts show is written to the registry with one plain call that takes a wide string"
+)]
+#[path = "engine_electron/toasts.rs"]
+mod toasts;
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -31,17 +45,23 @@ pub(crate) fn runtime() -> tauri_runtime_electron::Electron {
         std::env::var(tauri_runtime_electron::wire::PIPE_ENV).ok().filter(|pipe| !pipe.is_empty());
     std::env::remove_var(tauri_runtime_electron::wire::PIPE_ENV);
     let Some(pipe) = pipe else {
+        #[cfg(target_os = "macos")]
+        known::hand_to_the_shell();
         eprintln!(
             "Orden's core is started by its Electron shell: {} does not name the shell's pipe",
             tauri_runtime_electron::wire::PIPE_ENV
         );
         std::process::exit(2);
     };
+    #[cfg(target_os = "macos")]
+    known::made_known();
     tauri_runtime_electron::Electron::default()
         .pipe(pipe)
         .shell(SHELL.get_or_init(tauri_runtime_electron::Shell::default).clone())
 }
 pub(crate) fn shell_heard(app: &tauri::AppHandle) {
+    #[cfg(windows)]
+    toasts::named(app);
     let Some(shell) = SHELL.get() else {
         return;
     };

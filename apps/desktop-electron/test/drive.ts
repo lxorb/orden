@@ -643,6 +643,76 @@ function trayRows(run: Launched): (Point & { text: string })[] {
     .filter((match) => match !== null)
     .map((match) => ({ x: Number(match[1]), y: Number(match[2]), text: match[3]! }))
 }
+const NOTICE_GROUP = 'orden.notices'
+const REMINDER_GROUP = 'orden.reminders'
+const toastsOf = (): string[] =>
+  uia(`
+    [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
+    foreach ($one in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('${IDENTIFIER}')) { $one.Group + ' ' + $one.Tag }
+  `)
+    .split(/\r?\n/)
+    .filter(Boolean)
+const NOTICE_CENTRE = [
+  'tell application "System Events"',
+  'tell process "NotificationCenter"',
+  'set told to ""',
+  'repeat with shown in windows',
+  'repeat with one in (entire contents of shown)',
+  'try',
+  'set said to ""',
+  'try',
+  'set said to (description of one as text)',
+  'end try',
+  'try',
+  'set said to said & " " & (value of one as text)',
+  'end try',
+  'set told to told & (role of one) & " | " & said & " | " & (name of actions of one as text) & linefeed',
+  'end try',
+  'end repeat',
+  'end repeat',
+  'return told',
+  'end tell',
+  'end tell',
+]
+function noticeInSystem(title: string): { seen: string; press?: () => void } | null {
+  if (win) {
+    const listed = toastsOf()
+    return listed.some((one) => one.startsWith(NOTICE_GROUP)) ? { seen: listed.join(' / ') } : null
+  }
+  if (mac) {
+    const told = osa(...NOTICE_CENTRE)
+    const row = told.split('\n').find((one) => one.includes(title) && one.includes('AXPress'))
+    if (!row) return null
+    return {
+      seen: row,
+      press: () => {
+        osa(
+          'tell application "System Events"',
+          'tell process "NotificationCenter"',
+          'repeat with shown in windows',
+          'repeat with one in (entire contents of shown)',
+          'try',
+          `if ((description of one as text) contains "${title}" or (value of one as text) contains "${title}") and (name of actions of one as text) contains "AXPress" then`,
+          'perform action "AXPress" of one',
+          'return "pressed"',
+          'end if',
+          'end try',
+          'end repeat',
+          'end repeat',
+          'return "none"',
+          'end tell',
+          'end tell',
+        )
+      },
+    }
+  }
+  const said = spawnSync('dunstctl', ['history'], { encoding: 'utf8' })
+  const history = JSON.parse(said.stdout || '{"data":[[]]}') as {
+    data: { summary: { data: string }; appname: { data: string } }[][]
+  }
+  const found = history.data[0]?.find((one) => one.summary.data === title)
+  return found ? { seen: `${found.appname.data}: ${found.summary.data}` } : null
+}
 async function trayStep(
   run: Launched,
   visible: () => Promise<boolean>,
@@ -1188,6 +1258,69 @@ if (runs.first) {
     await run.page(`document.querySelector('#drive-words')?.remove(); return true`)
     return done
   })
+  await step('a notice reaches the system, and a click on it reaches the page', async () => {
+    const title = `${MARKER} notice`
+    await run.page(`
+      window.__notices = []
+      const internals = window.__TAURI_INTERNALS__
+      await internals.invoke('plugin:event|listen', {
+        event: 'orden://notice',
+        target: { kind: 'Any' },
+        handler: internals.transformCallback((said) => window.__notices.push(said.payload)),
+      })
+      return true`)
+    const id = '00ff00ff00ff0d01'
+    const shown = await answerOf(run, 'notice_show', {
+      notice: { id, tag: 'drive-notice', title, body: 'A notice of the drive', from: '', silent: true, reply: null },
+    })
+    if (shown.error) throw new Error(`notice_show: ${shown.error}`)
+    const on = await until('the notice in the system', 30000, async () => noticeInSystem(title)).catch(
+      (error: unknown) => {
+        throw new Error(
+          `${String(error)}: ${mac ? osa(...NOTICE_CENTRE).slice(0, 3000) : win ? toastsOf().join(' / ') : ''}`,
+        )
+      },
+    )
+    desktop(join(out, 'notice.png'))
+    const done: Record<string, unknown> = { seen: on.seen }
+    if (win)
+      done.named = uia(
+        `(Get-ItemProperty 'HKCU:\\Software\\Classes\\AppUserModelId\\${IDENTIFIER}' -ErrorAction SilentlyContinue).DisplayName`,
+      )
+    if (!on.press) return done
+    on.press()
+    done.heard = await until('the click in the page', 15000, async () =>
+      run.page<unknown[] | null>(`return window.__notices.length ? window.__notices : null`),
+    )
+    if (!JSON.stringify(done.heard).includes(`"id":"${id}","act":"open"`))
+      throw new Error(`the page heard ${JSON.stringify(done.heard)}`)
+    return done
+  })
+  if (win)
+    await step('a reminder set for the next minute rings', async () => {
+      const at = (Math.floor(Date.now() / 60000) + 2) * 60000
+      const set = await answerOf(run, 'reminders_set', {
+        reminders: [
+          {
+            id: '00ff00ff00ff0e01',
+            at,
+            title: `${MARKER} reminder`,
+            body: 'It rings',
+            space: 'S',
+            path: 'Plan.md',
+            hash: 'h',
+            line: 1,
+          },
+        ],
+        words: { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '1 h', tomorrow: 'Tomorrow' },
+      })
+      if (set.value !== true) throw new Error(`reminders_set answered ${JSON.stringify(set)}`)
+      const rang = await until('the reminder to ring', at - Date.now() + 60000, async () =>
+        toastsOf().find((one) => one.startsWith(REMINDER_GROUP)),
+      )
+      desktop(join(out, 'reminder.png'))
+      return { at, rang, late: Date.now() - at }
+    })
   await step('what the shell cannot do yet is refused without a crash', async () => {
     const tried = await run.page<Record<string, unknown>>(`
       const invoke = window.__TAURI_INTERNALS__.invoke

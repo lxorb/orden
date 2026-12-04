@@ -66,7 +66,7 @@ jobs:
 
       - name: System dependencies
         if: runner.os == 'Linux'
-        run: bash scripts/ci-apt.sh --no-install-recommends libdbus-1-dev libwayland-dev xvfb dbus-x11 openbox xdotool imagemagick x11-utils xdg-desktop-portal xdg-desktop-portal-gtk
+        run: bash scripts/ci-apt.sh --no-install-recommends libdbus-1-dev libwayland-dev xvfb dbus-x11 openbox xdotool imagemagick x11-utils xdg-desktop-portal xdg-desktop-portal-gtk dunst
 
       - name: Frontend
         run: |
@@ -98,7 +98,11 @@ jobs:
                 'openbox --sm-disable & sleep 2; XDG_CURRENT_DESKTOP=GNOME /usr/libexec/xdg-desktop-portal & sleep 2; node test/drive.ts --shell dist/orden-electron/electron --home "$RUNNER_TEMP/home" --arg=--no-sandbox'
               ;;
             Windows) node test/drive.ts --shell dist/orden-electron/electron.exe ;;
-            macOS) node test/drive.ts --shell dist/orden-electron/Electron.app/Contents/MacOS/Electron ;;
+            macOS)
+              launchctl enable "gui/$(id -u)/com.apple.notificationcenterui.agent"
+              launchctl bootstrap "gui/$(id -u)" /System/Library/LaunchAgents/com.apple.notificationcenterui.plist || pgrep -x NotificationCenter
+              node test/drive.ts --shell dist/orden-electron/Electron.app/Contents/MacOS/Electron
+              ;;
           esac
 
       - name: Package
