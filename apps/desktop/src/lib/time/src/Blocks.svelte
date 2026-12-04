@@ -64,7 +64,7 @@
   let selecting = $state(false)
   const order = $derived(blocks.map((one) => one.id))
   const only = $derived(picking.paths.length === 1 ? (picking.paths[0] ?? null) : null)
-  const totalOf = (day: number) => rangeTotals(time.spans, minutes, day, daysAfter(day, 1), now, { untracked }).ms
+  const totalOf = (day: number) => rangeTotals(kept, minutes, day, daysAfter(day, 1), now, { untracked }).ms
   const round = (at: number) => Math.round(at / STEP) * STEP
   $effect(() => {
     const live = order

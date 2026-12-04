@@ -315,6 +315,9 @@ def drive(browser: Browser) -> None:
     page.locator('[data-track-row="Reading"]').tap()
     wait_for(page, "document.querySelector('[data-track-spent]') && document.querySelectorAll('[data-track-spent] [data-time-block]').length === 2", "the time of one activity over the week, pushed in")
     checked(page, "the time of one activity")
+    told = page.locator("[data-track-spent] .head .total").first.inner_text().strip()
+    if told != "1h":
+        wrong(f"the time of Reading heads today with {told!r}, the whole day's time, not Reading's hour")
     DRIVE.shot(page, "6b-spent")
     page.go_back()
     wait_for(page, "!document.querySelector('[data-track-spent]')", "Back closing the time of one activity")

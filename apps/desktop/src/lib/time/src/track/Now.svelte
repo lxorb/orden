@@ -256,7 +256,7 @@
   .tiles {
     flex: none;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(calc(var(--touch-row) + var(--space-6)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--touch-row) + var(--space-5)), 1fr));
     gap: var(--space-2);
   }
   .tile {
