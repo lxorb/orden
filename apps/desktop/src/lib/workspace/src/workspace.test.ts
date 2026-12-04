@@ -619,7 +619,7 @@ describe('selecting several rows', () => {
   test('moving several skips what a moving folder already takes along', async () => {
     const moved: string[] = []
     const spy = vi.spyOn(workspace, 'move').mockImplementation(async (from: string) => void moved.push(from))
-    await workspace.moveMany(['/space/f', '/space/f/b.md', '/space/a.md'], '/space/elsewhere')
+    await workspace.moveMany(['/space/f', '/space/f/b.md', '/space/a.md'], '/space/elsewhere', false, true)
     expect(moved).toEqual(['/space/f', '/space/a.md'])
     expect(workspace.selection).toEqual([])
     spy.mockRestore()
@@ -630,7 +630,7 @@ describe('selecting several rows', () => {
       removed.push([path, isFolder])
       return null
     })
-    await workspace.removeMany(['/space/f', '/space/f/c.md', '/space/d.md'])
+    await workspace.removeMany(['/space/f', '/space/f/c.md', '/space/d.md'], true)
     expect(removed).toEqual([
       ['/space/f', true],
       ['/space/d.md', false],
@@ -639,7 +639,7 @@ describe('selecting several rows', () => {
   })
   test('and deleting several is one step to undo', async () => {
     const spy = vi.spyOn(workspace, 'bin').mockResolvedValue({ content: '' })
-    await workspace.removeMany(['/space/a.md', '/space/d.md'])
+    await workspace.removeMany(['/space/a.md', '/space/d.md'], true)
     expect(workspace.undone.last).toEqual({
       kind: 'many',
       steps: [
@@ -669,7 +669,7 @@ describe('selecting several rows', () => {
     workspace.select('/space/a.md')
     workspace.toggleSelect('/space/f')
     workspace.toggleSelect('/space/d.md')
-    const going = workspace.removeMany([...workspace.selection])
+    const going = workspace.removeMany([...workspace.selection], true)
     await vi.waitFor(() => expect(binned).toEqual(['/space/a.md']))
     expect(workspace.entryAt('/space/a.md')).toBeNull()
     expect(workspace.entryAt('/space/f')).toBeNull()

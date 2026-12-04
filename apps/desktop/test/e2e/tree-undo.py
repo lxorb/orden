@@ -138,6 +138,8 @@ def drive(browser: Browser) -> None:
         row(page, "Work/Ideas.md").click(modifiers=["Alt"])
         row(page, "Work/Ideas.md").focus()
         page.keyboard.press("Delete")
+        page.locator('[role="dialog"][aria-label="Delete 2 files?"]').wait_for(state="visible", timeout=PATIENCE * 1000)
+        page.keyboard.press("Enter")
         two = but("Plan.md", "Work/Ideas.md")
         until(page, two, "two deleted at once")
         recorded(page, "two deleted at once")

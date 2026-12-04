@@ -33,6 +33,24 @@ describe('the Browser rows', () => {
     expect(found('search address')).toEqual([])
   })
 })
+describe('the rows that ask before several files change', () => {
+  test('are found by a search, and turning one back on asks again', async () => {
+    expect(found('confirm')).toEqual(
+      expect.arrayContaining(
+        ['moving', 'copying', 'deleting', 'archiving', 'restoring'].map((one) => `Ask before ${one}`),
+      ),
+    )
+    const { modes } = await import('../src/lib/modes/src/api')
+    const row = preferences()
+      .flatMap((pane) => pane.groups.flatMap((group) => group.fields))
+      .find((field) => field.key === 'general.confirmDelete')
+    if (row?.kind !== 'switch') throw new Error('no row')
+    modes.setConfirm('confirmDelete', false)
+    expect(row.get()).toBe(false)
+    row.set(true)
+    expect(modes.confirmDelete).toBe(true)
+  })
+})
 describe('the hardware acceleration row', () => {
   test('asks the graphics state once, however often the panes are built', async () => {
     for (let pass = 0; pass < 5; pass++) preferences()

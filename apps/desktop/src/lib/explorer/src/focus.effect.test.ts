@@ -39,6 +39,7 @@ vi.mock('./commands', () => ({
   searchBelow: () => Promise.resolve({ found: 0, cut: false, cancelled: false }),
 }))
 const { workspace } = await import('../../workspace/src/api')
+const { prompt } = await import('../../ui-kit/src/api')
 const ExplorerTab = (await import('./ExplorerTab.svelte')).default
 const { viewOf } = await import('./view.svelte')
 let target: HTMLElement
@@ -100,6 +101,8 @@ test('the last row put in the trash leaves the keyboard on the row before, and t
   expect(focusedName()).toBe('beta.txt')
   key('a', { ctrlKey: true })
   key('Delete')
+  await vi.waitFor(() => expect(prompt.title).toBe('Delete 2 files?'))
+  prompt.submit()
   await settle()
   expect(disk).toEqual([])
   expect(document.activeElement?.classList.contains('rows')).toBe(true)

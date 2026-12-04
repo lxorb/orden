@@ -15,7 +15,7 @@ export interface ExplorerShowPort {
   show(path: string): Promise<boolean>
 }
 export interface ExplorerCarryPort {
-  carry(paths: readonly string[], into: string, how: 'copy' | 'move'): Promise<void>
+  carry(paths: readonly string[], into: string, how: 'copy' | 'move'): Promise<boolean>
 }
 export interface ArchivePort {
   archive(paths: readonly string[]): Promise<void>

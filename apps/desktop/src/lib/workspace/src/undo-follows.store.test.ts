@@ -111,7 +111,7 @@ describe('an undo that will not go', () => {
 describe('a move onto a name taken', () => {
   test('is said, and the rest of the selection goes', async () => {
     await fresh({ '/s/a/x.md': 'x from a', '/s/a/y.md': 'y', '/s/b/x.md': 'x from b' })
-    const moved = await workspace.moveMany(['/s/a/x.md', '/s/a/y.md'], '/s/b')
+    const moved = await workspace.moveMany(['/s/a/x.md', '/s/a/y.md'], '/s/b', false, true)
     expect(moved).toBe(false)
     expect(failed.retry).not.toBe(null)
     expect(d.files.get('/s/b/x.md')).toBe('x from b')

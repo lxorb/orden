@@ -295,7 +295,7 @@ describe('a chat deleted on any path', () => {
       await expect(workspace.remove(STUCK, false)).rejects.toThrow()
       expect(ended).toEqual([])
       workspace.tree = entry(ROOT, [entry(TEAM), entry(STUCK)])
-      await workspace.removeMany([STUCK, TEAM])
+      await workspace.removeMany([STUCK, TEAM], true)
       expect(ended).toEqual([[TEAM]])
     } finally {
       done()

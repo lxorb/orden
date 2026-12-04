@@ -5,13 +5,13 @@ import { endChat } from './http'
 import { chatsUnder } from './pointers'
 import { chats } from './store.svelte'
 
-export async function mayDelete(paths: readonly string[]): Promise<boolean> {
+export async function mayDelete(paths: readonly string[]): Promise<boolean | null> {
   const asked = paths.filter((path) => isChatTarget(path))
   const full = chats.list.filter(
     (one) => one.lastSeq > 0 && asked.some((path) => one.path !== null && samePath(one.path, path)),
   )
   const [one] = full
-  if (!one) return true
+  if (!one) return null
   const many = full.length > 1
   return prompt.confirm({
     title: many ? `Delete ${String(full.length)} chats with messages?` : `Delete ${one.name ?? 'this chat'}?`,

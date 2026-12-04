@@ -362,7 +362,7 @@ describe('from the review', () => {
     for (let at = 0; at < 70; at++) files[`/s/n${String(at)}.md`] = 'n\n'
     await fresh({ ...files, '/s/in/keep.md': 'k\n' })
     const paths = Object.keys(files)
-    await workspace.moveMany(paths, '/s/in')
+    await workspace.moveMany(paths, '/s/in', false, true)
     for (const path of paths) {
       await heardChange(renamed(path, `/s/in/${path.slice(3)}`))
     }

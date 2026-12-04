@@ -12,7 +12,7 @@ export {
 } from './folder-notes'
 export { rowIds } from './row-ids'
 export { outermost, Selection } from './selection.svelte'
-export { entryAt, withComing, withEntry, withMove, withoutEntry, withoutRows } from './tree-edits'
+export { entryAt, filesIn, withComing, withEntry, withMove, withoutEntry, withoutRows } from './tree-edits'
 export { anyOpen, type FlatRow, flatRows, heldRows, rowIndex, standsOpen } from './tree-flat'
 export { byDefault, byName, orderedTree, type Row, shownNames } from './tree-order'
 export const formerOrder = () => import('./former-order')

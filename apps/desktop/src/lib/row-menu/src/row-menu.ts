@@ -17,7 +17,7 @@ import { kindLabel, newKinds } from '../../new-here/src/api'
 import { MARKS } from '../../marks/src/api'
 import { DIVIDER, type MenuEntry, viewport } from '../../ui-kit/src/api'
 import { archiveEntry, iconEntries, searchAgainEntry, webDataEntry } from './api'
-import { rowName, folderOf, isMarkdownPath, isPicturePath, relativeTo, joinPath, within } from '../../platform/src/api'
+import { folderOf, isMarkdownPath, isPicturePath, relativeTo, joinPath, within } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { workspace, howFor } from '../../workspace/src/api'
@@ -58,7 +58,7 @@ export function rowMenu(entry: Entry): MenuEntry[] {
       run: () => void workspace.duplicate(entry.path),
     },
     DIVIDER,
-    { label: 'Delete', icon: Trash, danger: true, run: () => void removeRow(entry, marked, inside) },
+    { label: 'Delete', icon: Trash, danger: true, run: () => void removeRow(entry, inside) },
   ]
 }
 function readOnlyMenu(entry: Entry): MenuEntry[] {
@@ -162,36 +162,24 @@ async function moveInto(paths: string[], targets: MoveTarget[]) {
   const into = await prompt.find({ title: 'Move to', options: targets })
   if (into) await workspace.moveMany(paths, into)
 }
-async function removeRow(entry: Entry, marked: Entry, inside: boolean) {
+async function removeRow(entry: Entry, inside: boolean) {
   if (workspace.keepsArchived(entry.path)) {
     await refuseDeleting([entry.path])
     return
   }
-  if (!inside) {
-    if (await chatsKept([entry.path])) return
-    await workspace.remove(entry.path, entry.is_dir)
-    return
-  }
-  const { prompt } = await import('../../ui-kit/src/api')
-  const sure = await prompt.confirm({
-    title: `Delete ${rowName(marked.name, marked.is_dir)}?`,
-    detail: 'The notes inside it go too.',
-    confirmLabel: 'Delete',
-    danger: true,
-  })
-  if (sure) await workspace.remove(entry.path, true)
+  if (inside) await removeAsking([entry.path])
+  else if ((await chatsGoing([entry.path])) !== false) await workspace.remove(entry.path, entry.is_dir)
 }
-async function chatsKept(paths: readonly string[]): Promise<boolean> {
+async function chatsGoing(paths: readonly string[]): Promise<boolean | null> {
   const chats = portOf('chats')
   const going = [...new Set([...paths, ...workspace.files.map((one) => one.path)])].filter(
     (path) => isChatTarget(path) && paths.some((one) => within(one, path) !== null),
   )
-  if (!chats.ok || !going.length) return false
-  return !(await chats.value.mayDelete(going))
+  return chats.ok && going.length ? chats.value.mayDelete(going) : null
 }
 export async function removeAsking(paths: readonly string[]) {
-  if (await chatsKept(paths)) return
-  await workspace.removeMany([...paths])
+  const chats = await chatsGoing(paths)
+  if (chats !== false) await workspace.removeMany([...paths], chats !== null)
 }
 export async function refuseDeleting(paths: readonly string[]) {
   const root = workspace.activeSpace?.root ?? ''

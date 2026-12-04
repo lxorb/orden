@@ -164,7 +164,7 @@ BULK = BURST.replace(
     "for (const one of ['Big/n00.md', 'Big/n05.md', 'Big/Sub/s1.md'])", "for (const one of ['n0.md', 'n5.md'])"
 ).replace(
     "ws.remove(root + '/Big', true)",
-    "ws.removeMany(Array.from({ length: 10 }, (_, i) => root + '/n' + i + '.md'))",
+    "ws.removeMany(Array.from({ length: 10 }, (_, i) => root + '/n' + i + '.md'), true)",
 )
 MIXED = BULK.replace(
     "if (step === 'delete')",

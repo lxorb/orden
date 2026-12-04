@@ -59,9 +59,11 @@ class FileClipboard {
     const outside = this.paths.filter((one) => !inSpace(one))
     const explorer = portOf('explorer.carry')
     if (outside.length && explorer.ok) {
-      const cut = this.cut
+      const { paths, cut } = this
       if (cut) this.hold([], false)
-      return explorer.value.carry(this.paths, into, cut ? 'move' : 'copy')
+      const went = await explorer.value.carry(paths, into, cut ? 'move' : 'copy')
+      if (cut && !went && !this.paths.length) this.hold(paths, true)
+      return
     }
     const away = this.paths.flatMap((one) => {
       const entry = workspace.entryAt(one) === null && inSpace(one) ? this.held.get(one) : undefined
@@ -72,8 +74,10 @@ class FileClipboard {
     )
     if (!paths.length) return
     if (!this.cut) return workspace.carrying(away, () => workspace.copyMany(paths, into))
+    const cut = { paths: this.paths, held: this.held }
     this.hold([], false)
-    return workspace.carrying(away, () => workspace.moveMany(paths, into))
+    const went = await workspace.carrying(away, () => workspace.moveMany(paths, into))
+    if (!went && !this.paths.length) Object.assign(this, { ...cut, cut: true })
   }
 }
 export const fileClipboard = new FileClipboard()

@@ -14,6 +14,8 @@ function inFolder(tree: Entry, path: string, change: (children: Entry[]) => Entr
     children: tree.children.map((child) => (child.is_dir ? inFolder(child, path, change) : child)),
   }
 }
+export const filesIn = (entry: Entry | null): number =>
+  entry?.is_dir ? entry.children.reduce((sum, child) => sum + filesIn(child), 0) : 1
 export const withEntry = (tree: Entry, entry: Entry): Entry =>
   inFolder(tree, folderOf(entry.path), (children) => [...children.filter((child) => child.path !== entry.path), entry])
 export const withoutEntry = (tree: Entry, path: string): Entry =>

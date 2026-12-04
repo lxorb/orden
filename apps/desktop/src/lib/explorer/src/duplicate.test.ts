@@ -15,10 +15,19 @@ vi.mock('./commands', () => ({
   },
 }))
 vi.mock('./open', () => ({ inASpace: () => false }))
+const asked: string[] = []
+vi.mock('../../ui-kit/src/prompt.svelte', () => ({
+  prompt: {
+    confirmTicking: (question: { title: string }) => {
+      asked.push(question.title)
+      return Promise.resolve({ ticked: false })
+    },
+  },
+}))
 const { duplicate } = await import('./changes')
 const view = (search: boolean) =>
   ({
-    listing: { path: '/home/me', own: false, spaces: false },
+    listing: { path: '/home/me', own: false, spaces: false, entries: [] },
     search: search ? { root: '/home/me' } : null,
     reload: () => Promise.resolve(),
     tell: vi.fn(),
@@ -36,6 +45,7 @@ test('a file found below is duplicated beside itself, not into the folder search
     '/home/me/old/bank.txt -> /home/me/old',
     '/home/me/top.txt -> /home/me',
   ])
+  expect(asked).toEqual(['Duplicate 4 files?'])
 })
 test('a file in the folder shown is duplicated into it', async () => {
   sent.length = 0

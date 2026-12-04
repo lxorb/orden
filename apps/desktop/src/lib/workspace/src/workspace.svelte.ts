@@ -1,6 +1,6 @@
 import { mayLeaveShared, sharedWithYou } from '../../sharing/src/api'
 import { untrack } from 'svelte'
-import { noteId } from '../../modes/src/api'
+import { type Confirming, modes, noteId } from '../../modes/src/api'
 import {
   askSheet,
   type Entry,
@@ -178,6 +178,7 @@ import {
   flatRows,
   standsOpen,
   entryAt,
+  filesIn,
   withComing,
   withEntry,
   withMove,
@@ -2040,15 +2041,20 @@ class Workspace {
     keepJson(TREE_KEY, this.treeOptions)
     void this.loadTree()
   }
-  move(from: string, intoFolder: string, how?: 'follows' | 'nests' | 'carries'): Promise<void> {
-    return this.undone.step(() => this.moving(from, intoFolder, how))
+  move(from: string, intoFolder: string, how?: 'follows' | 'nests' | 'carries', asked = false): Promise<void> {
+    return this.undone.step(() => this.moving(from, intoFolder, how, asked))
   }
-  private async moving(from: string, intoFolder: string, how?: 'follows' | 'nests' | 'carries') {
+  private async moving(
+    from: string,
+    intoFolder: string,
+    how: 'follows' | 'nests' | 'carries' | undefined,
+    asked: boolean,
+  ) {
     const name = nameOf(from)
     const target = joinPath(intoFolder, name)
     if (samePath(target, from) || within(from, intoFolder) !== null) return
     if (!(await this.writableAt(from, intoFolder))) return
-    if (!(await mayLeaveShared([from], intoFolder))) return
+    if (!asked && (await mayLeaveShared([from], intoFolder)) === false) return
     const leaving = spaceHolding(this.spaces, from)
     const away =
       leaving && within(leaving.root, intoFolder) === null
@@ -2516,20 +2522,34 @@ class Workspace {
     const root = this.activeSpace?.root
     return root ? linkedFiles(this.tree, root, carriedRows(transfer)) : []
   }
-  moveMany(paths: string[], intoFolder: string, undoing = false): Promise<boolean> {
-    return this.undone.step(() => this.movingMany(paths, intoFolder, undoing))
+  private asksFor(kind: Confirming, paths: readonly string[]): boolean {
+    const files = (path: string) => Math.max(1, filesIn(this.entryAt(path)))
+    return modes[kind] && outermost([...paths]).reduce((sum, path) => sum + files(path), 0) > 1
   }
-  private async movingMany(paths: string[], intoFolder: string, undoing: boolean): Promise<boolean> {
+  private async mayChange(verb: 'Copy' | 'Duplicate', paths: readonly string[], to?: string): Promise<boolean> {
+    if (!this.asksFor('confirmCopy', paths)) return true
+    return (await import('./asking')).mayChangePaths(verb, paths, to)
+  }
+  async moveMany(paths: string[], intoFolder: string, undoing = false, asked = undoing): Promise<boolean> {
+    const going = paths.filter((path) => !samePath(folderOf(path), intoFolder))
+    if (asked || !this.asksFor('confirmMove', going)) {
+      return this.undone.step(() => this.movingMany(paths, intoFolder, undoing))
+    }
+    const may = await (await import('./asking')).mayMove(going, intoFolder)
+    if (may === false) return false
+    return this.undone.step(() => this.movingMany(paths, intoFolder, undoing, may !== null))
+  }
+  private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked = undoing): Promise<boolean> {
     if (!(await this.writableAt(intoFolder, ...paths))) {
       const copying =
         !undoing &&
         (await this.writableAt(intoFolder)) &&
         (await this.asksOwnCopy(outermost(paths).map((one) => nameOf(one))))
-      if (copying) await this.copyMany(paths, intoFolder)
+      if (copying) await this.copyMany(paths, intoFolder, true)
       this.clearSelection()
       return false
     }
-    if (!undoing && !(await mayLeaveShared(paths, intoFolder))) {
+    if (!asked && (await mayLeaveShared(paths, intoFolder)) === false) {
       this.clearSelection()
       return false
     }
@@ -2537,7 +2557,7 @@ class Workspace {
     await this.nestFor(intoFolder, paths)
     for (const path of outermost(paths)) {
       await this.undone
-        .within(() => this.move(path, intoFolder))
+        .within(() => this.move(path, intoFolder, undefined, true))
         .catch((error: unknown) => {
           log('warn', `${path} not moved into ${intoFolder} - ${String(error)}`)
           stayed.push(path)
@@ -2546,7 +2566,7 @@ class Workspace {
     this.clearSelection()
     if (!stayed.length) return true
     const { failed } = await import('./notices.svelte')
-    failed.tell(() => void this.moveMany(stayed, intoFolder, undoing))
+    failed.tell(() => void this.moveMany(stayed, intoFolder, undoing, true))
     return false
   }
   private async nestFor(intoFolder: string, arriving: string[]) {
@@ -2556,8 +2576,9 @@ class Workspace {
     await this.undone.within(() => this.move(nesting, intoFolder, 'nests'))
     this.device.expand(intoFolder)
   }
-  async copyMany(paths: string[], intoFolder: string) {
+  async copyMany(paths: string[], intoFolder: string, asked = false) {
     if (!(await this.writableAt(intoFolder))) return
+    if (!asked && !(await this.mayChange('Copy', paths, intoFolder))) return
     await this.nestFor(intoFolder, paths)
     const { copyRows } = await import('./copying')
     const rows = outermost(paths).map((from) => ({ from, into: intoFolder }))
@@ -2588,15 +2609,22 @@ class Workspace {
     })
   }
   async duplicateMany(paths: string[]) {
+    const writable = await this.writableOf(paths)
+    if (!(await this.mayChange('Duplicate', writable))) return
     const { copyRows } = await import('./copying')
-    const rows = outermost(await this.writableOf(paths)).map((from) => ({
+    const rows = outermost(writable).map((from) => ({
       from,
       into: folderOf(from),
     }))
     await this.copied(await copyRows(this, rows), null)
   }
-  async bringIn(files: readonly PickedFile[], intoFolder: string) {
+  async bringIn(files: readonly PickedFile[], intoFolder: string, asked = false) {
     if (!(await this.writableAt(intoFolder))) return
+    if (!asked && files.length > 1 && modes.confirmCopy) {
+      const { mayChange } = await import('./asking')
+      const rows = files.map(({ name }) => ({ name, folder: false, files: 1 }))
+      if (!(await mayChange('Copy', rows, { to: intoFolder }))) return
+    }
     await this.nestFor(intoFolder, [])
     const { bringIn } = await import('./copying')
     await this.copied(await bringIn(this, files, intoFolder), intoFolder)
@@ -2620,7 +2648,12 @@ class Workspace {
     const { sync } = await import('../../sync-store/src/api')
     sync.nudge()
   }
-  removeMany(paths: string[]): Promise<void> {
+  async removeMany(paths: string[], asked = false): Promise<void> {
+    const going = this.deletable(paths)
+    if (!asked && this.asksFor('confirmDelete', going)) {
+      const writable = await this.writableOf(going)
+      if (!(await (await import('./asking')).mayChangePaths('Delete', writable))) return
+    }
     return this.undone.step(() => this.removingMany(paths))
   }
   private async removingMany(paths: string[]) {
@@ -2647,7 +2680,7 @@ class Workspace {
     }
     if (!stayed.length) return
     const { failed } = await import('./notices.svelte')
-    failed.tell(() => void this.removeMany(stayed))
+    failed.tell(() => void this.removeMany(stayed, true))
   }
   private async writableAt(...paths: string[]): Promise<boolean> {
     const { canWriteAt } = await import('../../sharing/src/api')

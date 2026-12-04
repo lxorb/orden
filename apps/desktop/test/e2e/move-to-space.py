@@ -95,7 +95,7 @@ def drive(browser: Browser, worker: harness.Worker, token: str, ids: dict[str, s
     desk.keyboard.type(" Typed before the move.")
     desk.wait_for_timeout(3000)
     desk.evaluate(
-        "async ([from, into]) => { await window.ordenApp.workspace.moveMany(from, into) }",
+        "async ([from, into]) => { await window.ordenApp.workspace.moveMany(from, into, false, true) }",
         [[f"{home_root}/{name}" for name in MOVED], work_root],
     )
     check("desk, at once", shown(desk, "Home"), shown(desk, "Work"))
@@ -132,7 +132,7 @@ def drive(browser: Browser, worker: harness.Worker, token: str, ids: dict[str, s
     other.context.close()
     try:
         desk.evaluate(
-            "async ([from, into]) => { await window.ordenApp.workspace.moveMany(from, into) }",
+            "async ([from, into]) => { await window.ordenApp.workspace.moveMany(from, into, false, true) }",
             [[f"{work_root}/{name}" for name in MOVED], home_root],
         )
     except Exception as error:  # noqa: BLE001 - a refused move is the finding, not a crash

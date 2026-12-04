@@ -74,7 +74,7 @@ test('a folder with something left in it stays, and the space itself is never ta
   expect(d.folders.has('/s')).toBe(true)
 })
 test('every visible thing of a folder deleted together goes as the folder, once', async () => {
-  await workspace.removeMany(['/s/B/one.md', '/s/B/two.md'])
+  await workspace.removeMany(['/s/B/one.md', '/s/B/two.md'], true)
   expect(held.binned).toEqual(['/s/B'])
   expect(d.folders.has('/s/B')).toBe(false)
 })

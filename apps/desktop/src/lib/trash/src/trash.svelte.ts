@@ -2,7 +2,7 @@ import { account, api } from '../../accounts/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, insideSpace, rowName, samePath, within, invoke } from '../../platform/src/api'
-import { workspace } from '../../workspace/src/api'
+import { fileAsking, workspace } from '../../workspace/src/api'
 
 const KEPT_DAYS = 14
 const KEEP_FOR = KEPT_DAYS * 24 * 60 * 60 * 1000
@@ -119,13 +119,19 @@ class Trash {
     const at = whereFrom(item.from)
     return at === null || canWriteAt(at)
   }
-  async restore(...items: TrashItem[]) {
+  async restore(...items: TrashItem[]): Promise<boolean> {
     const able = items.filter((item) => this.restorable(item))
-    if (!able.length) return
+    if (!able.length) return true
+    if (able.length > 1) {
+      const { mayChange } = await fileAsking()
+      const rows = able.map(({ name, kind }) => ({ name, folder: kind !== 'note', files: kind === 'note' ? 1 : 0 }))
+      if (!(await mayChange('Restore', rows))) return false
+    }
     await this.act(async () => {
       const { restored } = await import('./restoring')
       for (const item of able) await restored(item)
     })
+    return true
   }
   async purge(...items: TrashItem[]) {
     const one = items.length === 1 ? items[0] : undefined

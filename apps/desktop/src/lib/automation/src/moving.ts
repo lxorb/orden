@@ -15,7 +15,7 @@ export async function movedIn(root: string, from: string, to: string, undoing = 
   }
   const into = folder ? insideSpace(root, folder) : root
   const carried = async (path: string) => {
-    if (!(await workspace.moveMany([path], into, undoing))) {
+    if (!(await workspace.moveMany([path], into, undoing, true))) {
       throw new Error(`the move of ${from} to ${to} was refused`)
     }
   }

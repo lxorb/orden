@@ -35,7 +35,7 @@ function renaming(chat: string): void {
   chatsView.renaming = chat
 }
 async function deleted(path: string): Promise<void> {
-  if (await mayDelete([path])) await host().remove(path)
+  if ((await mayDelete([path])) !== false) await host().remove(path)
 }
 export async function renamed(entry: ChatEntry, typed: string): Promise<void> {
   chatsView.renaming = null

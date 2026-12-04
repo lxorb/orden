@@ -511,7 +511,7 @@ function sharedRootsAt(path: string): { root: string; id: string; space: string 
     return at ? [{ root: at, id, space }] : []
   })
 }
-export async function mayLeaveShared(paths: readonly string[], intoFolder: string): Promise<boolean> {
+export async function mayLeaveShared(paths: readonly string[], intoFolder: string): Promise<boolean | null> {
   const { coveringRoots } = await import('./subtree')
   for (const path of paths) {
     const roots = sharedRootsAt(path)
@@ -537,7 +537,7 @@ export async function mayLeaveShared(paths: readonly string[], intoFolder: strin
       confirmLabel: 'Move out',
     })
   }
-  return true
+  return null
 }
 class ShareAsk {
   path = $state<string | null>(null)

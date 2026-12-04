@@ -38,7 +38,18 @@ const workspace = {
   loadTree: vi.fn(() => Promise.resolve()),
 }
 const fileClipboard = { paths: [] as string[], cut: false, hold: vi.fn() }
-vi.mock('../../workspace/src/api', () => ({ workspace, fileClipboard }))
+const many: string[] = []
+let sure = true
+const fileAsking = () =>
+  Promise.resolve({
+    rowOf: (path: string, folder: boolean) => ({ name: path, folder, files: 1 }),
+    mayChange: (verb: string, rows: unknown[], places: { from?: string | null; to?: string }) => {
+      if (rows.length < 2) return Promise.resolve(true)
+      many.push(`${verb} ${rows.length} ${places.from ?? ''} ${places.to ?? ''}`.trim())
+      return Promise.resolve(sure)
+    },
+  })
+vi.mock('../../workspace/src/api', () => ({ workspace, fileClipboard, fileAsking }))
 const asked: string[] = []
 let answer: string | null = 'keep'
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
@@ -50,7 +61,8 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
     confirm: () => Promise.resolve(true),
   },
 }))
-const { carry, freeName, paste, renameMany, renamePath, removeForGood, takenNames, trash } = await import('./changes')
+const { carry, duplicate, freeName, paste, renameMany, renamePath, removeForGood, takenNames, trash } =
+  await import('./changes')
 function view(path = '/home/me/Downloads') {
   return {
     listing: { path, own: false, spaces: false, entries: [], parent: null, cut: false },
@@ -65,6 +77,8 @@ beforeEach(() => {
   recorded.length = 0
   asked.length = 0
   answer = 'keep'
+  many.length = 0
+  sure = true
   vi.clearAllMocks()
 })
 describe("a file explorer's changes", () => {
@@ -142,7 +156,7 @@ describe("a file explorer's changes", () => {
     const inside = view('/home/me/Orden/Work')
     inside.listing.spaces = true
     await trash(inside as never, ['/home/me/Orden/Work/plan.md'])
-    expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'])
+    expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'], false)
     expect(crate.trashPaths).not.toHaveBeenCalled()
   })
   test('change nothing in a folder of Orden’s own', async () => {
@@ -185,6 +199,7 @@ describe("a file explorer's changes", () => {
     answer = null
     await carry(view() as never, ['/home/me/Music/a.txt', '/home/me/Music/b.txt'], '/home/me/Downloads', 'copy')
     expect(asked).toEqual(['2 names are already here'])
+    expect(many).toEqual([])
     expect(crate.transfer).not.toHaveBeenCalled()
   })
   test('copy out of a space, and move out of one as that copy and the file list’s delete', async () => {
@@ -198,7 +213,7 @@ describe("a file explorer's changes", () => {
       ['/home/me/Orden/Work/plan.md'],
       false,
     )
-    expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'])
+    expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'], true)
     expect(recorded).toEqual([
       {
         kind: 'outside',
@@ -230,7 +245,7 @@ describe("a file explorer's changes", () => {
       ['/home/me/Orden/Work/plan.md'],
       false,
     )
-    expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'])
+    expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'], true)
     expect(recorded).toEqual([
       {
         kind: 'outside',
@@ -249,7 +264,11 @@ describe("a file explorer's changes", () => {
   })
   test('bring a file from outside into a space as an import, and a move trashes the original', async () => {
     await carry(null, ['/home/me/Downloads/a.txt'], '/home/me/Orden/Work', 'move')
-    expect(workspace.bringIn).toHaveBeenCalledWith([expect.objectContaining({ name: 'a.txt' })], '/home/me/Orden/Work')
+    expect(workspace.bringIn).toHaveBeenCalledWith(
+      [expect.objectContaining({ name: 'a.txt' })],
+      '/home/me/Orden/Work',
+      true,
+    )
     expect(crate.trashPaths).toHaveBeenCalledWith(['/home/me/Downloads/a.txt'])
     expect(crate.transfer).not.toHaveBeenCalled()
   })
@@ -316,5 +335,52 @@ describe("a file explorer's changes", () => {
     expect(workspace.rename).toHaveBeenCalledTimes(3)
     expect(workspace.rename).toHaveBeenLastCalledWith('/home/me/Orden/Work/c.md', 'z.md')
     expect(view_.tell).toHaveBeenCalledWith('locked')
+  })
+  describe('asked about more than one file', () => {
+    const two = ['/home/me/Downloads/a.zip', '/home/me/Downloads/b.zip']
+    beforeEach(() => {
+      sure = false
+    })
+    test('trash nothing until it is confirmed', async () => {
+      await trash(view() as never, two)
+      expect(many).toEqual(['Delete 2'])
+      expect(crate.trashPaths).not.toHaveBeenCalled()
+      sure = true
+      await trash(view() as never, two)
+      expect(crate.trashPaths).toHaveBeenCalledWith(two)
+    })
+    test('carry nothing until it is confirmed, and a paste that was not keeps what was cut', async () => {
+      await carry(view() as never, two, '/home/me/Music', 'move')
+      expect(many).toEqual(['Move 2 /home/me/Downloads /home/me/Music'])
+      fileClipboard.paths = [...two]
+      fileClipboard.cut = true
+      fileClipboard.hold.mockImplementationOnce(() => {
+        fileClipboard.paths = []
+      })
+      await paste(view() as never, '/home/me/Music')
+      fileClipboard.paths = []
+      fileClipboard.cut = false
+      expect(fileClipboard.hold).toHaveBeenLastCalledWith(two, true)
+      expect(crate.transfer).not.toHaveBeenCalled()
+    })
+    test('duplicate across folders with one question', async () => {
+      sure = true
+      await duplicate(view() as never, two)
+      expect(many).toEqual(['Duplicate 2'])
+      expect(crate.transfer).toHaveBeenCalledTimes(1)
+    })
+    test('leave a move of only what is in a space to the file list, which asks itself', async () => {
+      const inside = ['/home/me/Orden/Work/a.md', '/home/me/Orden/Work/b.md']
+      await carry(null, inside, '/home/me/Orden/Work/Done', 'move')
+      expect(many).toEqual([])
+      expect(workspace.moveMany).toHaveBeenCalledWith(inside, '/home/me/Orden/Work/Done', false, false)
+    })
+    test('and an agent, which has its own question, is not asked twice', async () => {
+      await carry(view() as never, two, '/home/me/Music', 'copy', { fenced: true })
+      await trash(view() as never, two, true)
+      expect(many).toEqual([])
+      expect(crate.transfer).toHaveBeenCalledTimes(1)
+      expect(crate.trashPaths).toHaveBeenCalledTimes(1)
+    })
   })
 })

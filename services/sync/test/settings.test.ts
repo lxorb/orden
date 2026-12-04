@@ -126,6 +126,18 @@ describe('the formatting marks kept quiet on an account', () => {
     expect((await patch({ quietMarks: 'yes' })).status).toBe(400)
   })
 })
+describe('whether an account is asked before several files change at once', () => {
+  const KINDS = ['confirmMove', 'confirmCopy', 'confirmDelete', 'confirmArchive', 'confirmRestore']
+  test('is on or off for each kind', async () => {
+    for (const kind of KINDS) {
+      expect((await patch({ [kind]: false })).json.settings[kind]).toBe(false)
+      expect((await patch({ [kind]: true })).json.settings[kind]).toBe(true)
+    }
+  })
+  test('is nothing else', async () => {
+    for (const kind of KINDS) expect((await patch({ [kind]: 'no' })).status).toBe(400)
+  })
+})
 describe('the spaces an account put away', () => {
   test('are a list of space ids', async () => {
     const kept = await patch({ archivedSpaces: ['a1B2-c3', 'x_9'] })

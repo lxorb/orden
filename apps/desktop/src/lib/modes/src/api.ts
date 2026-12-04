@@ -1,5 +1,6 @@
 export {
   choosesFrame,
+  type Confirming,
   DEFAULTS,
   type FontPlace,
   INTERFACE_ZOOMS,

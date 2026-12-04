@@ -31,7 +31,15 @@ vi.mock('./changes', () => ({
   takenNames: () => new Set(),
 }))
 const record = vi.fn()
-vi.mock('../../workspace/src/api', () => ({ workspace: { undone: { record } } }))
+const asking = { sure: true, asked: [] as string[] }
+const fileAsking = () =>
+  Promise.resolve({
+    mayChange: (verb: string, rows: unknown[]) => {
+      asking.asked.push(`${verb} ${rows.length}`)
+      return Promise.resolve(asking.sure)
+    },
+  })
+vi.mock('../../workspace/src/api', () => ({ workspace: { undone: { record } }, fileAsking }))
 const { WRITTEN_AT_ONCE, writeInto } = await import('./drag')
 const view = { reload: () => Promise.resolve(), tell: vi.fn() }
 describe('a file from another app dropped on a file explorer', () => {
@@ -71,5 +79,14 @@ describe('a file from another app dropped on a file explorer', () => {
     expect(written).toEqual([])
     expect(record).not.toHaveBeenCalled()
     expect(view.tell).toHaveBeenCalled()
+  })
+  test('several wait for the question, and none is written when it is not confirmed', async () => {
+    written.length = 0
+    asking.asked = []
+    asking.sure = false
+    await writeInto(view as never, [new File([], 'a.txt'), new File([], 'b.txt')], '/home/me')
+    asking.sure = true
+    expect(asking.asked).toEqual(['Copy 2'])
+    expect(written).toEqual([])
   })
 })

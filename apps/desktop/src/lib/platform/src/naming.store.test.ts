@@ -193,6 +193,8 @@ function memoryStorage(): Storage {
 vi.stubGlobal('localStorage', memoryStorage())
 const { nameFault } = await import('./naming')
 const { workspace } = await import('../../workspace/src/api')
+const { modes } = await import('../../modes/src/api')
+modes.confirmCopy = false
 await import('../../workspace-ports')
 const { sync } = await import('../../sync-store/src/api')
 const { unread } = await import('../../workspace/src/notices.svelte')

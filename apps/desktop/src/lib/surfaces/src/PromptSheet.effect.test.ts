@@ -60,3 +60,27 @@ describe('a find with many answers', () => {
     expect(await picked).toBe('app-250')
   })
 })
+describe('a confirm that can be told not to ask again', () => {
+  const buttons = () => [...target.querySelectorAll<HTMLButtonElement>('.row button')]
+  test('has its tick, Cancel and a red confirm button the keyboard starts on', async () => {
+    const answer = prompt.confirmTicking({
+      title: 'Delete 5 files?',
+      confirmLabel: 'Delete',
+      danger: true,
+      lands: true,
+      tick: "Don't ask again",
+    })
+    flushSync()
+    expect(buttons().map((one) => one.textContent.trim())).toEqual(['Cancel', 'Delete'])
+    expect(buttons()[1]?.classList.contains('is-danger')).toBe(true)
+    expect(document.activeElement).toBe(buttons()[1])
+    target.querySelector<HTMLInputElement>('.row input[type=checkbox]')?.click()
+    buttons()[1]?.click()
+    expect(await answer).toEqual({ ticked: true })
+  })
+  test('a plain confirm has no tick', () => {
+    void prompt.confirm({ title: 'Sure?' })
+    flushSync()
+    expect(target.querySelector('.row input')).toBeNull()
+  })
+})

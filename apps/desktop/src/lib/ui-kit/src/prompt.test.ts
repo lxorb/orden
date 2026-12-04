@@ -40,6 +40,23 @@ describe('asks that come while another is open', () => {
     prompt.pick('b')
     expect(await ticking).toEqual({ id: 'b', ticked: true })
   })
+  test('a ticking confirm says whether it was ticked, and nothing when it is dismissed', async () => {
+    const asked = () => prompt.confirmTicking({ title: 'Delete 2 files?', tick: "Don't ask again" })
+    const first = asked()
+    expect(prompt.mode).toBe('confirm')
+    expect(prompt.tick).toBe("Don't ask again")
+    prompt.ticked = true
+    prompt.submit()
+    expect(await first).toEqual({ ticked: true })
+    const second = asked()
+    expect(prompt.ticked).toBe(false)
+    prompt.submit()
+    expect(await second).toEqual({ ticked: false })
+    const third = asked()
+    prompt.ticked = true
+    prompt.dismiss()
+    expect(await third).toBeNull()
+  })
 })
 describe('an ask held by a signal', () => {
   test('is taken away when the signal goes, open or still waiting, and the next one comes up', async () => {

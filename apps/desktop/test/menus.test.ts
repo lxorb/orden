@@ -137,11 +137,10 @@ describe('what a row of the file list offers', () => {
     expect(row).toContain('const marked = own ?? entry')
     expect(body(tree, 'function markPath(entry: Entry, own: Entry | null)')).toContain('own?.path ?? entry.path')
   })
-  test('and deleting asks first where something is nested under it', () => {
+  test('and deleting asks as deleting several does where something is nested under it', () => {
     const removing = moduleBody(source, 'async function removeRow(')
-    expect(removing).toContain('prompt.confirm')
-    expect(removing).toContain("'The notes inside it go too.'")
-    expect(removing).toContain('workspace.remove(entry.path, true)')
+    expect(removing).toContain('if (inside) await removeAsking([entry.path])')
+    expect(removing).not.toContain('prompt.confirm')
   })
   test('through the menu a pointer opens and the one a finger opens', () => {
     const drawn = tree.slice(tree.indexOf('data-path={entry.path}'))

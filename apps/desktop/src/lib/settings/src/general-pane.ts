@@ -2,7 +2,7 @@ import { settingFieldsIn } from '@orden/contracts'
 import { method, isDesktop, isMobile, platform } from '../../platform/src/api'
 import { chatsOn } from '../../gates/src/api'
 import { usageChoice } from '../../usage/src/api'
-import { DEFAULTS, modes, REMIND_BEFORE } from '../../modes/src/api'
+import { type Confirming, DEFAULTS, modes, REMIND_BEFORE } from '../../modes/src/api'
 import { recovery } from '../../history/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, KEEP_DAYS, SNAPSHOT_MINUTES } from '../../snapshots/src/api'
 import { hasTray, residency } from '../../quitting/src/api'
@@ -58,6 +58,24 @@ function privacyGroup(): Group {
       },
     ],
   }
+}
+const CONFIRMED: [Confirming, string][] = [
+  ['confirmMove', 'Ask before moving'],
+  ['confirmCopy', 'Ask before copying'],
+  ['confirmDelete', 'Ask before deleting'],
+  ['confirmArchive', 'Ask before archiving'],
+  ['confirmRestore', 'Ask before restoring'],
+]
+function confirmFields(): Field[] {
+  return CONFIRMED.map(([kind, label]) => ({
+    kind: 'switch',
+    key: `general.${kind}`,
+    label,
+    words: ['confirm', 'confirmation', 'ask', 'several', 'many', 'multiple', 'files', 'modal'],
+    initial: DEFAULTS[kind],
+    get: () => modes[kind],
+    set: (on) => modes.setConfirm(kind, on),
+  }))
 }
 function reminderFields(): Field[] {
   const exact = method('exactAlarms')
@@ -218,6 +236,7 @@ export function generalPane(): Pane {
           ...settingFieldsIn('general', 'Tabs'),
         ],
       },
+      { title: 'Several files at once', fields: confirmFields() },
       {
         title: 'Tasks',
         fields: [...settingFieldsIn('general', 'Add task'), ...reminderFields()],

@@ -911,6 +911,23 @@ describe('another account in the same window (#2344)', () => {
     expect(modes.quietMarks).toBe(true)
     done()
   })
+  test('asking before several files change is turned off for one kind on every device of the account, and on for the next account', async () => {
+    const server: Record<string, Record<string, unknown>> = {}
+    const { signedIn, done } = await accounts(server)
+    await signedIn('alice')
+    modes.setConfirm('confirmMove', false)
+    await modes.adopt('alice')
+    expect(server.alice).toEqual({ confirmMove: false })
+    await signedIn('bob')
+    expect(modes.confirmMove).toBe(true)
+    await signedIn('alice')
+    expect(modes.confirmMove).toBe(false)
+    expect(modes.confirmDelete).toBe(true)
+    modes.setConfirm('confirmMove', true)
+    await modes.adopt('alice')
+    expect(server.alice).toEqual({ confirmMove: true })
+    done()
+  })
 })
 describe('the line width', () => {
   test('a device that kept the former default gets the wider one, and a width chosen by hand stays (#2626)', async () => {

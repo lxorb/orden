@@ -54,7 +54,7 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
   test('deletes a folder with a chat in it without asking, and ends no chat', async () => {
     const removing = vi.spyOn(workspace, 'removeMany').mockResolvedValue(undefined)
     await removeAsking(['/s/Trip'])
-    expect(removing).toHaveBeenCalledWith(['/s/Trip'])
+    expect(removing).toHaveBeenCalledWith(['/s/Trip'], false)
     removing.mockRestore()
     const ended = await chatsEnding(['/s/Trip/Plans.chat'])
     expect(ended).not.toThrow()

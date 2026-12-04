@@ -88,7 +88,7 @@ async function changed(
     tell(words)
   }
   try {
-    if (op === 'trash') await trash(view, paths)
+    if (op === 'trash') await trash(view, paths, true)
     else if (op === 'rename') {
       const [path] = paths
       if (path === undefined || paths.length > 1) throw new Refused('bad_arguments', 'rename one path')
@@ -101,7 +101,7 @@ async function changed(
     } else if (to) {
       const { listFolder } = await import('./commands')
       await listFolder(to)
-      await carry(view, paths, to, op === 'move' ? 'move' : 'copy', true)
+      await carry(view, paths, to, op === 'move' ? 'move' : 'copy', { fenced: true })
     }
   } catch (error) {
     if (error instanceof Refused) throw error

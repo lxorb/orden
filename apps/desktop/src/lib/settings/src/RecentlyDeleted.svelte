@@ -70,8 +70,7 @@
     chosen = on ? shown.map((item) => item.id) : []
   }
   async function restoreChosen() {
-    await trash.restore(...picked)
-    chosen = []
+    if (await trash.restore(...picked)) chosen = []
   }
   async function purgeChosen() {
     await trash.purge(...picked)

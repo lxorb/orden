@@ -20,6 +20,7 @@ export { keptCoverOf, setCoverPosition } from './kept-cover'
 export { type HoldsNotes, type Keeping, noteText, replaceInNotes, writeNoteText } from './note-text'
 export { isHiddenTabs, ownerOf } from './sets'
 export { movingOf, spacesFor } from './space-move'
+export const fileAsking = () => import('./asking')
 export const spaceMoving = () => import('./moving-space')
 export const spaceSets = () => import('./sets.svelte')
 export const essentials = () => import('./essentials.svelte')

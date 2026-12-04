@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 
 const LIB = fileURLToPath(new URL('../..', import.meta.url))
 const PASS = ['pass-sync', 'pass-ui', 'pass-links'].map((one) => join(LIB, one, 'src'))
-const ASKS = /\b(?:prompt\.(?:ask|confirm|choose|chooseTicking|find)|menu\.show)\(/g
+const ASKS = /\b(?:prompt\.(?:ask|confirm|confirmTicking|choose|chooseTicking|find)|menu\.show)\(/g
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)

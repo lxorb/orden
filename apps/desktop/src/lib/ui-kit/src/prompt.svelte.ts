@@ -16,6 +16,9 @@ interface Confirm extends Held {
   danger?: boolean
   lands?: boolean
 }
+interface ConfirmTicking extends Confirm {
+  tick: string
+}
 interface Choice {
   id: string
   label: string
@@ -69,16 +72,25 @@ class Prompt {
       this.danger = false
     }, options.until) as Promise<string | null>
   }
+  private confirming(options: Confirm) {
+    this.mode = 'confirm'
+    this.title = options.title
+    this.detail = options.detail ?? ''
+    this.value = ''
+    this.confirmLabel = options.confirmLabel ?? 'Confirm'
+    this.danger = options.danger ?? false
+    this.lands = options.lands ?? false
+  }
   confirm(options: Confirm): Promise<boolean> {
-    return this.show(() => {
-      this.mode = 'confirm'
-      this.title = options.title
-      this.detail = options.detail ?? ''
-      this.value = ''
-      this.confirmLabel = options.confirmLabel ?? 'Confirm'
-      this.danger = options.danger ?? false
-      this.lands = options.lands ?? false
-    }, options.until).then((answer) => answer !== null)
+    return this.show(() => this.confirming(options), options.until).then((answer) => answer !== null)
+  }
+  async confirmTicking(options: ConfirmTicking): Promise<{ ticked: boolean } | null> {
+    const answer = await this.show(() => {
+      this.confirming(options)
+      this.tick = options.tick
+      this.ticked = false
+    }, options.until)
+    return answer === null ? null : { ticked: this.ticked }
   }
   private chosen(options: Choose) {
     this.mode = 'choose'

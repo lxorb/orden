@@ -1,7 +1,7 @@
 import { toArchive, toRestore } from './archive-plan'
 import { relativeTo, insideSpace, withinSpace, coveredBy } from '../../platform/src/api'
 import type { FileAction } from '../../file-undo/src/api'
-import { workspace } from '../../workspace/src/api'
+import { fileAsking, workspace } from '../../workspace/src/api'
 
 type Archiving = Extract<FileAction, { kind: 'archive' | 'unarchive' }>
 function place(path: string): { root: string; at: string } | null {
@@ -15,14 +15,15 @@ export async function archive(paths: readonly string[]): Promise<void> {
   if (!root) return
   const at = paths.flatMap((path) => place(path)?.at ?? [])
   const fresh = toArchive(at, workspace.archive.keysOf(root))
-  if (fresh.length) await done({ kind: 'archive', root, archived: fresh, restored: [], closed: [] })
+  if (!fresh.length || !(await mayChange('Archive', root, fresh))) return
+  await done({ kind: 'archive', root, archived: fresh, restored: [], closed: [] })
 }
 export async function unarchive(path: string): Promise<void> {
   const found = place(path)
   if (!found) return
   const { root, at } = found
   const plan = toRestore(workspace.archive.keysOf(root), at, (folder) => childrenOf(root, folder))
-  if (!plan.restore.length) return
+  if (!plan.restore.length || !(await mayChange('Unarchive', root, [at]))) return
   await done({
     kind: 'unarchive',
     root,
@@ -30,6 +31,13 @@ export async function unarchive(path: string): Promise<void> {
     restored: plan.restore,
     closed: [],
   })
+}
+async function mayChange(verb: 'Archive' | 'Unarchive', root: string, at: readonly string[]): Promise<boolean> {
+  const { mayChangePaths } = await fileAsking()
+  return mayChangePaths(
+    verb,
+    at.map((one) => insideSpace(root, one)),
+  )
 }
 export async function archiveAgain(action: Archiving): Promise<void> {
   await done({ ...action, closed: [] })

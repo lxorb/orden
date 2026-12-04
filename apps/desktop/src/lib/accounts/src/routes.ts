@@ -252,6 +252,11 @@ export interface AccountSettings {
   quietMarks?: boolean
   developer?: boolean
   opencode?: Readonly<Record<string, unknown>>
+  confirmMove?: boolean
+  confirmCopy?: boolean
+  confirmDelete?: boolean
+  confirmArchive?: boolean
+  confirmRestore?: boolean
 }
 export interface KeyState {
   set: boolean

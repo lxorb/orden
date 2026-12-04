@@ -18,7 +18,7 @@ export interface ChatsPort {
   part(chat: string, wanted: ChatPartWanted): Promise<ChatPart | null>
   offer(chat: string, text: string, parent?: string): Promise<void>
   openLink(uri: string, how?: OpenHow): Promise<void>
-  mayDelete(paths: readonly string[]): Promise<boolean>
+  mayDelete(paths: readonly string[]): Promise<boolean | null>
   ending?(paths: readonly string[]): Promise<() => void>
 }
 export interface ChatsDemoPerson {

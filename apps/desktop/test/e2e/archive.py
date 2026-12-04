@@ -91,6 +91,8 @@ def drive(browser: Browser) -> None:
     shot(page, "03-undone")
     row_menu(page, "Plan.md", "Archive")
     row_menu(page, "Old", "Archive")
+    page.locator('.sheet[role=dialog] button[type=submit]', has_text="Archive").click()
+    page.wait_for_timeout(500)
     listed = tree(page)
     say(f"after archiving Old: {listed}")
     if any(one in listed for one in ("Old", "Notes.md", "Taxes.md", "Trip.md")):

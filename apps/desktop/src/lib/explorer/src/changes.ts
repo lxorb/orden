@@ -1,7 +1,7 @@
 import type { PickedFile } from '@orden/contracts'
 import { freePath } from '@orden/markdown/paths'
 import { message, prompt } from '../../ui-kit/src/api'
-import { fileClipboard, workspace } from '../../workspace/src/api'
+import { fileAsking, fileClipboard, workspace } from '../../workspace/src/api'
 import { folderOf, nameOf, invoke, joinPath } from '../../platform/src/api'
 import type { OutsideStep } from '../../file-undo/src/api'
 import {
@@ -86,11 +86,27 @@ export async function renamePath(view: ExplorerView, from: string, name: string)
 }
 const stayedSaid = (failed: readonly Failed[] | undefined): string | null =>
   failed?.length ? failed.map((one) => one.why).join('; ') : null
-export async function trash(view: ExplorerView, paths: readonly string[]) {
+type Verb = 'Move' | 'Copy' | 'Duplicate' | 'Delete'
+async function mayChange(view: ExplorerView | null, verb: Verb, paths: readonly string[], to?: string) {
+  const { mayChange: may, rowOf } = await fileAsking()
+  const folders = new Set(view?.listing?.entries.filter((one) => one.folder).map((one) => view.pathOf(one.name)))
+  const from = verb === 'Move' ? commonFolder(paths) : null
+  return may(
+    verb,
+    paths.map((path) => rowOf(path, folders.has(path))),
+    { from, ...(to === undefined ? {} : { to }) },
+  )
+}
+function commonFolder(paths: readonly string[]): string | null {
+  const [first, ...rest] = new Set(paths.map((path) => folderOf(path)))
+  return rest.length ? null : (first ?? null)
+}
+export async function trash(view: ExplorerView, paths: readonly string[], asked = false) {
   if (!paths.length || !changeable(view)) return
   const { inside, outside } = split(paths)
+  if (!asked && outside.length && !(await mayChange(view, 'Delete', paths))) return
   await workspace.undone.batch(async () => {
-    if (inside.length) await workspace.removeMany(inside)
+    if (inside.length) await workspace.removeMany(inside, asked || outside.length > 0)
     if (!outside.length) return
     try {
       record([{ op: 'trashed', tickets: await trashPaths(outside) }])
@@ -105,8 +121,10 @@ export async function trash(view: ExplorerView, paths: readonly string[]) {
 export async function removeForGood(view: ExplorerView, paths: readonly string[]) {
   if (!paths.length || !changeable(view)) return
   const { inside, outside } = split(paths)
-  if (inside.length) await trash(view, inside)
-  if (!outside.length) return
+  if (!outside.length) {
+    await trash(view, inside)
+    return
+  }
   const sure = await prompt.confirm({
     title: outside.length === 1 ? 'Delete 1 item for good?' : `Delete ${outside.length} items for good?`,
     detail: 'This cannot be undone.',
@@ -114,6 +132,7 @@ export async function removeForGood(view: ExplorerView, paths: readonly string[]
     danger: true,
   })
   if (!sure) return
+  await trash(view, inside, true)
   try {
     await deleteForGood(outside)
   } catch (error) {
@@ -128,11 +147,13 @@ export async function paste(view: ExplorerView, into?: string) {
   if (!folder || !paths.length || !changeable(view)) return
   const cut = fileClipboard.cut
   if (cut) fileClipboard.hold([], false)
-  await carry(view, paths, folder, cut ? 'move' : 'copy')
+  const went = await carry(view, paths, folder, cut ? 'move' : 'copy')
+  if (cut && !went && !fileClipboard.paths.length) fileClipboard.hold(paths, true)
 }
 export async function duplicate(view: ExplorerView, paths: readonly string[]) {
   const folder = view.listing?.path
   if (!folder || !paths.length || !changeable(view)) return
+  if (!(await mayChange(view, 'Duplicate', paths))) return
   const beside = new Map<string, string[]>()
   for (const path of paths) {
     const at = (view.search ? parentOf(path) : null) ?? folder
@@ -141,7 +162,7 @@ export async function duplicate(view: ExplorerView, paths: readonly string[]) {
     else beside.set(at, [path])
   }
   await workspace.undone.batch(async () => {
-    for (const [at, some] of beside) await carry(view, some, at, 'copy')
+    for (const [at, some] of beside) await carry(view, some, at, 'copy', { asked: true })
   })
 }
 export async function carry(
@@ -149,24 +170,33 @@ export async function carry(
   sources: readonly string[],
   folder: string,
   how: 'copy' | 'move',
-  fenced = false,
-) {
+  { fenced = false, asked = fenced }: { fenced?: boolean; asked?: boolean } = {},
+): Promise<boolean> {
   const { inside, outside } = split(sources)
   const tell = (said: string) => view?.tell(said)
+  const into = inASpace(folder)
+  const names = into ? [] : await clashesIn([...inside, ...outside], folder).catch(() => [])
+  const clash = names.length ? await clashFor(names) : 'keep'
+  if (clash === null) return false
+  const mixed = !into || outside.length > 0
+  if (!asked && mixed && !names.length) {
+    if (!(await mayChange(view, how === 'move' ? 'Move' : 'Copy', sources, folder))) return false
+  }
+  const settled = asked || mixed
+  let went = true
   await workspace.undone.batch(async () => {
-    if (inASpace(folder)) {
-      if (inside.length)
-        await (how === 'move' ? workspace.moveMany(inside, folder) : workspace.copyMany(inside, folder))
+    if (into) {
+      if (inside.length && how === 'move') went = await workspace.moveMany(inside, folder, false, settled)
+      else if (inside.length) await workspace.copyMany(inside, folder, settled)
       if (outside.length) await bringInto(outside, folder, how === 'move', tell)
       return
     }
-    const clash = await clashFor([...inside, ...outside], folder)
-    if (clash === null) return
     const staying = how === 'move' ? inside : []
     const stayed = await across([...outside, ...inside], folder, { how, clash, staying, fenced }, tell)
-    if (stayed.length) await workspace.removeMany(stayed)
+    if (stayed.length) await workspace.removeMany(stayed, true)
   })
   await view?.reload()
+  return went
 }
 interface Carrying {
   how: 'copy' | 'move'
@@ -206,9 +236,7 @@ async function across(
   if (failed) tell(`${nameOf(failed.path)}: ${failed.why}`)
   return kept.map((one) => one.from)
 }
-async function clashFor(sources: readonly string[], folder: string): Promise<Clash | null> {
-  const names = await clashesIn(sources, folder).catch(() => [])
-  if (!names.length) return 'keep'
+async function clashFor(names: readonly string[]): Promise<Clash | null> {
   const [only, ...more] = names
   const answer = await prompt.choose({
     title:
@@ -237,7 +265,7 @@ async function bringInto(paths: readonly string[], folder: string, moving: boole
     }
   }
   if (!brought.length) return
-  await workspace.bringIn(brought, folder)
+  await workspace.bringIn(brought, folder, true)
   if (moving && whole.length) record([{ op: 'trashed', tickets: await trashPaths(whole) }])
 }
 async function gather(path: string, under: string, into: PickedFile[]) {

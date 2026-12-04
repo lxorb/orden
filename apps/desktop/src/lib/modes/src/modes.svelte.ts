@@ -86,7 +86,8 @@ export function frameChoice(value: unknown): Frame | null {
   return FRAMES.find((one) => one === value) ?? null
 }
 export const choosesFrame = (): boolean => isDesktop && platform() === 'linux'
-interface Saved {
+export type Confirming = 'confirmMove' | 'confirmCopy' | 'confirmDelete' | 'confirmArchive' | 'confirmRestore'
+interface Saved extends Record<Confirming, boolean> {
   source: boolean
   quietMarks: boolean
   punctuation: boolean
@@ -164,6 +165,11 @@ export const DEFAULTS = {
   remindBefore: 0,
   opencode: {} as OpenCodeConfig,
   highlightTone: null as number | null,
+  confirmMove: true,
+  confirmCopy: true,
+  confirmDelete: true,
+  confirmArchive: true,
+  confirmRestore: true,
 }
 function on(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
@@ -232,6 +238,11 @@ class Modes {
   remindBefore = $state<number>(DEFAULTS.remindBefore)
   opencode = $state.raw<OpenCodeConfig>(DEFAULTS.opencode)
   highlightTone = $state<number | null>(DEFAULTS.highlightTone)
+  confirmMove = $state(DEFAULTS.confirmMove)
+  confirmCopy = $state(DEFAULTS.confirmCopy)
+  confirmDelete = $state(DEFAULTS.confirmDelete)
+  confirmArchive = $state(DEFAULTS.confirmArchive)
+  confirmRestore = $state(DEFAULTS.confirmRestore)
   constructor() {
     onVimMode((view, mode) => {
       if (mode) this.vimModes.set(view, mode)
@@ -483,6 +494,9 @@ class Modes {
   setRemindBefore(minutes: number) {
     this.take('remindBefore', remindingOf(minutes))
   }
+  setConfirm(kind: Confirming, on: boolean) {
+    this.take(kind, on)
+  }
   async adopt(token: string): Promise<AccountSettings | null> {
     const asked = this.owed.sends
     const session = this.owed.session
@@ -520,6 +534,11 @@ class Modes {
       start: DEFAULTS.quietMarks,
       then: (on) => this.each(undefined, (one) => setQuietMarks(one, on)),
     },
+    confirmMove: { read: flag, start: DEFAULTS.confirmMove },
+    confirmCopy: { read: flag, start: DEFAULTS.confirmCopy },
+    confirmDelete: { read: flag, start: DEFAULTS.confirmDelete },
+    confirmArchive: { read: flag, start: DEFAULTS.confirmArchive },
+    confirmRestore: { read: flag, start: DEFAULTS.confirmRestore },
   }
   private follow<K extends keyof Modes>(key: K, synced: Follow<Modes[K]> | undefined, value: unknown) {
     if (synced) this.take(key, synced.read(value), false, (one) => synced.then?.(one))
@@ -659,6 +678,11 @@ class Modes {
       remindBefore: this.remindBefore,
       opencode: this.opencode,
       highlightTone: this.highlightTone,
+      confirmMove: this.confirmMove,
+      confirmCopy: this.confirmCopy,
+      confirmDelete: this.confirmDelete,
+      confirmArchive: this.confirmArchive,
+      confirmRestore: this.confirmRestore,
     }
   }
 }

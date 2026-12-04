@@ -11,7 +11,7 @@ import {
   message,
 } from '../../ui-kit/src/api'
 import { invoke, joinPath, platform } from '../../platform/src/api'
-import { workspace } from '../../workspace/src/api'
+import { fileAsking, workspace } from '../../workspace/src/api'
 import type { OutsideStep } from '../../file-undo/src/api'
 import { carry, changeable, freeName, takenNames } from './changes'
 import { listFolder } from './commands'
@@ -75,6 +75,11 @@ export async function writeInto(view: ExplorerView, files: readonly PickedFile[]
     await workspace.bringIn(files, folder)
     await view.reload()
     return
+  }
+  if (files.length > 1) {
+    const { mayChange } = await fileAsking()
+    const rows = files.map(({ name }) => ({ name, folder: false, files: 1 }))
+    if (!(await mayChange('Copy', rows, { to: folder }))) return
   }
   const listing = await listFolder(folder).catch(() => null)
   if (!listing) return

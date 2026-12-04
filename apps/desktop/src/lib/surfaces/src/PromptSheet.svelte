@@ -169,10 +169,10 @@
       {/if}
 
       <div class="row">
+        {#if prompt.tick}
+          <TickBox label={prompt.tick} checked={prompt.ticked} onchange={(on: boolean) => (prompt.ticked = on)} />
+        {/if}
         {#if prompt.mode === 'choose'}
-          {#if prompt.tick}
-            <TickBox label={prompt.tick} checked={prompt.ticked} onchange={(on: boolean) => (prompt.ticked = on)} />
-          {/if}
           {#each answers as option (option.id)}
             <button
               type="button"
