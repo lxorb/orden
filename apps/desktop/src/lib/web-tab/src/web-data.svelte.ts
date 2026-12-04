@@ -1,7 +1,11 @@
 import { door } from '@orden/markdown/door'
 export const HISTORY = 'orden:web-visits'
+const OWN = 'note_'
 export function ownStore(own: string | null | undefined): string | null {
-  return own ? `note_${own}` : null
+  return own ? `${OWN}${own}` : null
+}
+export function ownOf(store: string): string | null {
+  return (store.startsWith(OWN) && store.slice(OWN.length)) || null
 }
 export function freshOwn(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(8))

@@ -173,6 +173,16 @@ fn a_store_s_profile_is_a_direct_child_of_the_root_and_never_the_interface_s() {
     assert!(!STORE_PROFILE.contains(['/', '\\']));
 }
 #[test]
+fn a_profile_names_the_store_it_holds_and_the_shared_profile_none() {
+    let profiles = Profiles::under(Path::new("/config"));
+    let note = StoreName::parse(Some("note_3f9a0c17e2b4d685")).expect("a name").expect("named");
+    assert_eq!(StoreName::of_profile(&profiles.of(Some(&note))), Some(note));
+    assert_eq!(StoreName::of_profile(&profiles.of(None)), None);
+    assert_eq!(StoreName::of_profile(&profiles.app()), None);
+    assert_eq!(StoreName::of_profile(Path::new("")), None);
+    assert_eq!(StoreName::of_profile(&profiles.root().join(format!("{STORE_PROFILE}..."))), None);
+}
+#[test]
 fn a_store_name_is_one_plain_folder_with_a_known_prefix() {
     assert_eq!(StoreName::parse(None).expect("none"), None);
     assert_eq!(StoreName::parse(Some("")).expect("none"), None);

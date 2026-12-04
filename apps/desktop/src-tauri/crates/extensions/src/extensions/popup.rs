@@ -171,7 +171,7 @@ pub async fn extension_popup_open(
         .map_err(|error| format!("that popup could not be opened: {error}"));
         let made = made.map(|view| {
             *SHOWN.held() = Some(label.clone());
-            sent(&view, &address, over.as_deref());
+            sent(&building, &view, &address, over.as_deref());
             Some(label)
         });
         let _ = sending.try_send(made);
@@ -266,7 +266,10 @@ fn failed(app: &AppHandle, view: &Webview, id: &str, elsewhere: bool) {
 fn blank() -> Result<Url, String> {
     "about:blank".parse().map_err(|_| "no blank page to start from".to_string())
 }
+const CLOSES: &str = "__ordenPopupCloses";
 const TARGET: &str = r"(() => {
+  const closes = globalThis[CLOSES]
+  if (typeof closes === 'function') window.close = () => closes('')
   const want = WANTED, tabs = globalThis.chrome && chrome.tabs, windows = globalThis.chrome && chrome.windows
   if (!tabs || typeof tabs.query !== 'function') return
   const query = tabs.query.bind(tabs), own = tabs.getCurrent ? tabs.getCurrent.bind(tabs) : () => Promise.resolve(undefined)
@@ -275,12 +278,13 @@ const TARGET: &str = r"(() => {
     const others = all.filter((one) => !self || one.id !== self.id)
     return others.find((one) => want && one.url === want) ?? (others.length === 1 ? others[0] : null)
   }, () => null))
+  const told = { url: want, active: true, highlighted: true, selected: true, pinned: false, discarded: false, autoDiscardable: true, frozen: false, incognito: false, index: 0, groupId: -1, windowId: windows ? windows.WINDOW_ID_NONE : -1, status: 'complete' }
   const either = (promise, done) => {
     if (typeof done !== 'function') return promise
     promise.then((value) => done(value), () => done())
   }
   tabs.query = (info, done) => either(info && (info.currentWindow || info.lastFocusedWindow) ? theTab().then((one) => {
-    if (!one) return query(info)
+    if (!one) return want && info.active !== false ? [{ ...told }] : query(info)
     const { currentWindow, lastFocusedWindow, ...rest } = info
     return query({ ...rest, windowId: one.windowId })
   }) : query(info), done)
@@ -296,15 +300,32 @@ const TARGET: &str = r"(() => {
   }
 })()";
 fn targeting(over: Option<&str>) -> String {
-    TARGET.replace("WANTED", &serde_json::Value::from(over.unwrap_or_default()).to_string())
+    TARGET
+        .replace("CLOSES", &serde_json::Value::from(CLOSES).to_string())
+        .replace("WANTED", &serde_json::Value::from(over.unwrap_or_default()).to_string())
 }
-fn sent(view: &Webview, address: &Url, over: Option<&str>) {
-    let (view, address, source) = (view.clone(), address.clone(), targeting(over));
+fn closes_itself(name: Option<&str>) -> bool {
+    name == Some(CLOSES)
+}
+fn sent(app: &AppHandle, view: &Webview, address: &Url, over: Option<&str>) {
+    let (app, view, address, source) =
+        (app.clone(), view.clone(), address.clone(), targeting(over));
     std::thread::spawn(move || {
         let patience = Duration::from_secs(2);
         let call = |method: &str, params: serde_json::Value| {
             orden_web::engine::devtools::call(&view, None, method, &params, patience)
         };
+        let label = view.label().to_owned();
+        let _ = orden_web::engine::devtools::hear(&view, move |method, _, params| {
+            if method == "Runtime.bindingCalled"
+                && closes_itself(params.get("name").and_then(serde_json::Value::as_str))
+            {
+                let (closing, label) = (app.clone(), label.clone());
+                let _ = app.run_on_main_thread(move || went(&closing, &label));
+            }
+        });
+        let _ = call("Runtime.enable", serde_json::json!({}));
+        let _ = call("Runtime.addBinding", serde_json::json!({ "name": CLOSES }));
         let _ = call("Page.enable", serde_json::json!({}));
         let _ =
             call("Page.addScriptToEvaluateOnNewDocument", serde_json::json!({ "source": source }));
@@ -491,6 +512,36 @@ mod tests {
         assert!(targeting(None).contains(r#"const want = """#));
         assert!(TARGET.contains("info.currentWindow || info.lastFocusedWindow"));
         assert!(TARGET.contains("windowId: one.windowId"));
+    }
+    #[test]
+    fn a_popup_that_closes_itself_closes_its_panel_instead_of_leaving_it_black() {
+        let told = targeting(Some("https://example.com/CLOSES"));
+        assert!(told.contains(r#"const closes = globalThis["__ordenPopupCloses"]"#), "{told}");
+        assert!(told.contains("window.close = () => closes('')"));
+        assert!(told.contains(r#"const want = "https://example.com/CLOSES""#), "{told}");
+        assert!(closes_itself(Some(CLOSES)));
+        assert!(!closes_itself(Some("__ordenOther")) && !closes_itself(None));
+        let source = include_str!("popup.rs").replace('\r', "");
+        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        let body = code.split("\nfn sent(").nth(1).unwrap_or_default();
+        let body = body.split("\n}\n").next().unwrap_or(body);
+        let heard = body.find("devtools::hear(").expect("the popup's own close is heard");
+        let kept = body.find("\"Runtime.enable\"").expect("its close outlives the page's process");
+        let bound = body.find("\"Runtime.addBinding\"").expect("the popup is given its close");
+        let scripted = body.find("Page.addScriptToEvaluateOnNewDocument").expect("its script");
+        let navigated = body.find("view.navigate(address)").expect("its page");
+        assert!(heard < kept && kept < bound && bound < scripted && scripted < navigated);
+        assert!(body.contains("went(&closing, &label)"));
+    }
+    #[test]
+    fn a_popup_over_a_page_chromium_names_no_tab_for_is_still_told_that_page() {
+        assert!(TARGET.contains(
+            "if (!one) return want && info.active !== false ? [{ ...told }] : query(info)"
+        ));
+        let told = TARGET.split("const told = ").nth(1).and_then(|rest| rest.lines().next());
+        let told = told.unwrap_or_default();
+        assert!(told.starts_with("{ url: want, active: true,"), "{told}");
+        assert!(!told.contains(" id:"), "a tab Chromium does not know has no id: {told}");
     }
     #[test]
     fn the_panel_under_the_button_is_as_large_as_the_popup_at_every_scale_the_two_can_have() {

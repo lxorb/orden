@@ -14,6 +14,9 @@ on:
       - apps/desktop/src/lib/web-tab/src/WebTab.svelte
       - scripts/extensions-store-drive.py
       - scripts/extensions-web-data-drive.py
+      - scripts/extensions-signin-drive.py
+      - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/cef_impl/client/unhosted.rs
+      - apps/desktop/src/lib/web-tab/src/handed.ts
       - apps/desktop/src-tauri/crates/web/src/engine.rs
       - scripts/devtools.py
       - scripts/native_app.py
@@ -122,6 +125,17 @@ jobs:
         timeout-minutes: 20
         run: |
           drive=(scripts/extensions-web-data-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out extensions-store/web-data)
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) "$RUNNER_TEMP/store/bin/python" "${drive[@]}" ;;
+          esac
+
+      - name: An extension's sign-in tab opens with its page in the extension's own web data and signs it in, its popup's panel goes, and uBlock Origin Lite's popup names its site
+        if: ${{ success() || failure() }}
+        timeout-minutes: 20
+        run: |
+          drive=(scripts/extensions-signin-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out extensions-store/signin)
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;

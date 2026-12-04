@@ -8,8 +8,9 @@
 //! own, tab strip, address bar and all, which a desktop shows as Chromium (lxorb/orden#1148);
 //! and with no client the browser is one nothing hears of and shutdown waits on. Its window
 //! is taken off the screen as it is made, before it has an address; its first navigation is
-//! where the address is, which is handed to [`crate::Cef::on_unhosted_tab`] - the
-//! application opens it where it opens pages (lxorb/orden#1161) - and the navigation
+//! where the address is, which is handed to [`crate::Cef::on_unhosted_tab`] with the profile
+//! it was opened in - the application opens it where it opens pages of that profile
+//! (lxorb/orden#1161, lxorb/orden-issues#1731) - and the navigation
 //! cancelled and the browser closed, so the page never runs in it.
 
 use std::sync::Arc;
@@ -51,7 +52,7 @@ wrap_request_handler! {
       }
       log::info!("a window Chrome opened by itself, handed over as a tab: {address}");
       if let (Some(handler), Ok(url)) = (&self.handler, url::Url::parse(&address)) {
-        handler(url);
+        handler(url, profile_of(browser));
       }
       if let Some(host) = browser.host() {
         host.close_browser(1);
@@ -59,6 +60,15 @@ wrap_request_handler! {
       1
     }
   }
+}
+
+fn profile_of(browser: &Browser) -> std::path::PathBuf {
+  browser
+    .host()
+    .and_then(|host| host.request_context())
+    .map(|context| CefString::from(&context.cache_path()).to_string())
+    .unwrap_or_default()
+    .into()
 }
 
 wrap_client! {

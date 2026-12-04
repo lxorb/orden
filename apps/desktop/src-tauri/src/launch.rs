@@ -196,6 +196,27 @@ pub fn hand_over(app: &AppHandle, handed: Handed, arrived: Vec<String>) {
         }
     }
 }
+const KEPT: &str = "orden://open-page-kept";
+#[derive(Clone, serde::Serialize)]
+struct Kept {
+    url: String,
+    store: String,
+}
+pub fn hand_over_kept(app: &AppHandle, url: String, store: String) {
+    let Some(pending) = app.try_state::<Pending>() else {
+        return;
+    };
+    let launched = pending.0.lock().is_ok_and(|waiting| waiting.launched);
+    match receiver(&seen(app, &pending, Handed::Pages), launched) {
+        Handover::To(label) => {
+            if let Some(window) = app.get_window(&label) {
+                bring_forward(&window);
+            }
+            let _ = app.emit_to(label.as_str(), KEPT, Kept { url, store });
+        }
+        Handover::Hold | Handover::HoldAndOpen => hand_over(app, Handed::Pages, vec![url]),
+    }
+}
 pub fn brought_up(window: &tauri::Window) {
     if orden_placement::placement::away().is_none() {
         let _ = window.show();
