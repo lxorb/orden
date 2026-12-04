@@ -652,59 +652,64 @@ const toastsOf = (): string[] =>
   `)
     .split(/\r?\n/)
     .filter(Boolean)
-const NOTICE_CENTRE = [
-  'tell application "System Events"',
-  'tell process "NotificationCenter"',
-  'set told to ""',
-  'repeat with shown in windows',
-  'repeat with one in (entire contents of shown)',
-  'try',
-  'set said to ""',
-  'try',
-  'set said to (description of one as text)',
-  'end try',
-  'try',
-  'set said to said & " " & (value of one as text)',
-  'end try',
-  'set told to told & (role of one) & " | " & said & " | " & (name of actions of one as text) & linefeed',
-  'end try',
-  'end repeat',
-  'end repeat',
-  'return told',
-  'end tell',
-  'end tell',
-]
-function noticeInSystem(title: string): { seen: string; press?: () => void } | null {
+function centre(words = '', act = 'AXPress'): string {
+  return osa(
+    'tell application "System Events"',
+    'tell process "NotificationCenter"',
+    'set told to ""',
+    'repeat with shown in windows',
+    'repeat with one in (entire contents of shown)',
+    'set {r, n, d, v, a} to {"", "", "", "", ""}',
+    'try',
+    'set r to (role of one) as text',
+    'end try',
+    'try',
+    'set n to (name of one) as text',
+    'end try',
+    'try',
+    'set d to (description of one) as text',
+    'end try',
+    'try',
+    'set v to (value of one) as text',
+    'end try',
+    'try',
+    'set a to (name of actions of one) as text',
+    'end try',
+    'set said to r & " | " & n & " | " & d & " | " & v & " | " & a',
+    `if "${words}" is not "" and said contains "${words}" and a contains "${act}" then`,
+    `perform action "${act}" of one`,
+    'return "did " & said',
+    'end if',
+    'set told to told & said & linefeed',
+    'end repeat',
+    'end repeat',
+    'return told',
+    'end tell',
+    'end tell',
+  )
+}
+async function centreUp(): Promise<boolean> {
+  if (spawnSync('pgrep', ['-x', 'NotificationCenter']).status === 0) return false
+  const user = `gui/${process.getuid?.() ?? 501}`
+  spawnSync('launchctl', ['enable', `${user}/com.apple.notificationcenterui.agent`])
+  spawnSync('launchctl', ['bootstrap', user, '/System/Library/LaunchAgents/com.apple.notificationcenterui.plist'])
+  await until(
+    'the Notification Center of the system',
+    20000,
+    async () => spawnSync('pgrep', ['-x', 'NotificationCenter']).status === 0,
+  )
+  return true
+}
+function noticeInSystem(title: string): { seen: string; press?: () => string } | null {
   if (win) {
     const listed = toastsOf()
     return listed.some((one) => one.startsWith(NOTICE_GROUP)) ? { seen: listed.join(' / ') } : null
   }
   if (mac) {
-    const told = osa(...NOTICE_CENTRE)
-    const row = told.split('\n').find((one) => one.includes(title) && one.includes('AXPress'))
-    if (!row) return null
-    return {
-      seen: row,
-      press: () => {
-        osa(
-          'tell application "System Events"',
-          'tell process "NotificationCenter"',
-          'repeat with shown in windows',
-          'repeat with one in (entire contents of shown)',
-          'try',
-          `if ((description of one as text) contains "${title}" or (value of one as text) contains "${title}") and (name of actions of one as text) contains "AXPress" then`,
-          'perform action "AXPress" of one',
-          'return "pressed"',
-          'end if',
-          'end try',
-          'end repeat',
-          'end repeat',
-          'return "none"',
-          'end tell',
-          'end tell',
-        )
-      },
-    }
+    const row = centre()
+      .split('\n')
+      .find((one) => one.includes(title))
+    return row ? { seen: row, press: () => centre(title) } : null
   }
   const said = spawnSync('dunstctl', ['history'], { encoding: 'utf8' })
   const history = JSON.parse(said.stdout || '{"data":[[]]}') as {
@@ -1269,26 +1274,52 @@ if (runs.first) {
         handler: internals.transformCallback((said) => window.__notices.push(said.payload)),
       })
       return true`)
-    const id = '00ff00ff00ff0d01'
-    const shown = await answerOf(run, 'notice_show', {
-      notice: { id, tag: 'drive-notice', title, body: 'A notice of the drive', from: '', silent: true, reply: null },
-    })
-    if (shown.error) throw new Error(`notice_show: ${shown.error}`)
+    const done: Record<string, unknown> = {}
+    if (mac) done.centreStarted = await centreUp()
+    const show = async (id: string): Promise<void> => {
+      const shown = await answerOf(run, 'notice_show', {
+        notice: { id, tag: 'drive-notice', title, body: 'A notice of the drive', from: '', silent: true, reply: null },
+      })
+      if (shown.error) throw new Error(`notice_show: ${shown.error}`)
+    }
+    let id = '00ff00ff00ff0d01'
+    await show(id)
+    if (mac) {
+      const asked = await until('the notice or the question whether it may be shown', 30000, async () => {
+        const told = centre()
+        return told.includes(title) ? 'none' : told.includes('Options') && told
+      })
+      if (asked !== 'none') {
+        done.asked = asked
+          .split('\n')
+          .filter((one) => one.includes('Orden') || one.includes('Options'))
+          .join(' / ')
+        done.options = centre('Options')
+        await sleep(1000)
+        done.allowed = await until('Allow in the question', 10000, async () => {
+          const did = centre('Allow')
+          return did.startsWith('did') && did
+        })
+        await sleep(2000)
+        id = '00ff00ff00ff0d02'
+        await show(id)
+      }
+    }
     const on = await until('the notice in the system', 30000, async () => noticeInSystem(title)).catch(
       (error: unknown) => {
         throw new Error(
-          `${String(error)}: ${mac ? osa(...NOTICE_CENTRE).slice(0, 3000) : win ? toastsOf().join(' / ') : ''}`,
+          `${String(error)}: ${JSON.stringify(done)} ${mac ? centre().slice(0, 3000) : win ? toastsOf().join(' / ') : ''}`,
         )
       },
     )
     desktop(join(out, 'notice.png'))
-    const done: Record<string, unknown> = { seen: on.seen }
+    done.seen = on.seen
     if (win)
       done.named = uia(
         `(Get-ItemProperty 'HKCU:\\Software\\Classes\\AppUserModelId\\${IDENTIFIER}' -ErrorAction SilentlyContinue).DisplayName`,
       )
     if (!on.press) return done
-    on.press()
+    done.pressed = on.press()
     done.heard = await until('the click in the page', 15000, async () =>
       run.page<unknown[] | null>(`return window.__notices.length ? window.__notices : null`),
     )
@@ -1296,7 +1327,7 @@ if (runs.first) {
       throw new Error(`the page heard ${JSON.stringify(done.heard)}`)
     return done
   })
-  if (win)
+  if (win || mac)
     await step('a reminder set for the next minute rings', async () => {
       const at = (Math.floor(Date.now() / 60000) + 2) * 60000
       const set = await answerOf(run, 'reminders_set', {
@@ -1316,10 +1347,18 @@ if (runs.first) {
       })
       if (set.value !== true) throw new Error(`reminders_set answered ${JSON.stringify(set)}`)
       const rang = await until('the reminder to ring', at - Date.now() + 60000, async () =>
-        toastsOf().find((one) => one.startsWith(REMINDER_GROUP)),
+        win
+          ? toastsOf().find((one) => one.startsWith(REMINDER_GROUP))
+          : centre()
+              .split('\n')
+              .find((one) => one.includes(`${MARKER} reminder`)),
       )
-      desktop(join(out, 'reminder.png'))
-      return { at, rang, late: Date.now() - at }
+      const late = Date.now() - at
+      for (const second of [1, 3, 6]) {
+        await sleep(second === 1 ? 1000 : 2500)
+        desktop(join(out, `reminder-${second}s.png`))
+      }
+      return { at, rang, late }
     })
   await step('what the shell cannot do yet is refused without a crash', async () => {
     const tried = await run.page<Record<string, unknown>>(`
