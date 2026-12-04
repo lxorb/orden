@@ -126,6 +126,10 @@
     top: var(--space-2);
     right: var(--space-2);
   }
+  .bare .shut {
+    top: 0;
+    right: 0;
+  }
   .acts {
     display: flex;
     flex-wrap: wrap;
