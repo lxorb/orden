@@ -30,6 +30,8 @@ interface WindowOptions {
   skipTaskbar?: boolean
   hasShadow?: boolean
   backgroundColor?: string
+  titleBarStyle?: 'default' | 'hidden'
+  trafficLightPosition?: { x: number; y: number }
 }
 export interface Script {
   script: string

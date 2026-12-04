@@ -34,6 +34,28 @@ interface Shown extends Page {
   win: BrowserWindow
 }
 const NONE: [number, number] = [0, 0]
+const REGION = 'data-tauri-drag-region'
+export const THROUGH = 'data-drag-through'
+const CLICKABLE = [
+  'a',
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'label',
+  'summary',
+  '[contenteditable]:not([contenteditable="false"])',
+  '[tabindex]:not([tabindex="-1"])',
+  ...['button', 'link', 'menuitem', 'tab', 'checkbox', 'radio', 'switch', 'option'].map((role) => `[role="${role}"]`),
+].join(', ')
+export const REGIONS = [
+  `:is([${REGION}=""], [${REGION}="true"]) > :not([${THROUGH}], [${REGION}]),`,
+  `:is([${REGION}=""], [${REGION}="true"]) > [${THROUGH}] > :not([${REGION}]), [${REGION}="false"],`,
+  `[${REGION}="deep"] :is(${CLICKABLE}):not([${REGION}]) { app-region: no-drag }`,
+  `[${REGION}=""], [${REGION}="true"], [${REGION}="deep"] { app-region: drag }`,
+].join('\n')
+export const away = (env: NodeJS.ProcessEnv): boolean => !!env.ORDEN_OFF_SCREEN && env.ORDEN_OFF_SCREEN !== '0'
+const AWAY = away(process.env)
 function scaleOf(win: BrowserWindow): number {
   return screen.getDisplayMatching(win.getBounds()).scaleFactor
 }
@@ -100,7 +122,8 @@ export const windowCalls: Handlers<WindowValues, Held> = {
   minimize: ({ win }) => win.minimize(),
   restore: ({ win }) => win.restore(),
   show: (held) => {
-    held.win.show()
+    if (AWAY) held.win.showInactive()
+    else held.win.show()
     if (held.maximize) held.win.maximize()
     held.maximize = false
   },
@@ -120,7 +143,9 @@ export const windowCalls: Handlers<WindowValues, Held> = {
   setPosition: ({ win }, said) => win.setPosition(...logical(win, said, said.x, said.y)),
   setFullScreen: ({ win }, on) => win.setFullScreen(on),
   setSimpleFullScreen: ({ win }, on) => win.setSimpleFullScreen(on),
-  focus: ({ win }) => win.focus(),
+  focus: ({ win }) => {
+    if (!AWAY) win.focus()
+  },
   setFocusable: ({ win }, on) => win.setFocusable(on),
   setSkipTaskbar: ({ win }, on) => win.setSkipTaskbar(on),
   setIgnoreMouseEvents: ({ win }, on) => win.setIgnoreMouseEvents(on),
@@ -188,6 +213,8 @@ export class Windows {
         skipTaskbar: asked.skipTaskbar,
         hasShadow: asked.hasShadow,
         backgroundColor: asked.backgroundColor,
+        titleBarStyle: asked.titleBarStyle,
+        trafficLightPosition: asked.trafficLightPosition,
         useContentSize: true,
         show: false,
         icon: join(__dirname, 'icon.png'),
@@ -232,12 +259,20 @@ export class Windows {
       const { x, y } = physical(win, win.getBounds())
       tell({ kind: 'move', x, y })
     })
+    win.on('system-context-menu', (event, point) => {
+      event.preventDefault()
+      const inside = win.getContentBounds()
+      const dip = screen.screenToDipPoint(point)
+      const at = { x: Math.round(dip.x - inside.x), y: Math.round(dip.y - inside.y) }
+      for (const type of ['mouseDown', 'mouseUp'] as const)
+        win.webContents.sendInputEvent({ type, button: 'right', clickCount: 1, ...at })
+    })
     if (asked.show === false) {
       held.maximize = asked.maximized === true
       return
     }
     if (asked.maximized) win.maximize()
-    if (asked.focused === false) win.showInactive()
+    if (asked.focused === false || AWAY) win.showInactive()
     else win.show()
   }
   attach(said: Said<'webview-create'>): void {
@@ -254,6 +289,11 @@ export class Windows {
     contents.on('did-start-navigation', (event) => {
       if (event.isMainFrame && !event.isSameDocument)
         this.#send({ op: 'page', webview: said.webview, url: event.url, event: 'started' })
+    })
+    contents.on('dom-ready', () => {
+      void contents.insertCSS(REGIONS).catch((error: unknown) => {
+        console.error('the drag regions were not marked', error)
+      })
     })
     contents.on('did-finish-load', () => {
       this.#send({ op: 'page', webview: said.webview, url: contents.getURL(), event: 'finished' })

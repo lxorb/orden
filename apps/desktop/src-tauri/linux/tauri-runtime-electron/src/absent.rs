@@ -66,17 +66,6 @@ macro_rules! absent_from_builder {
             self
         }
         #[cfg(target_os = "macos")]
-        fn title_bar_style(self, _style: tauri_utils::TitleBarStyle) -> Self {
-            self
-        }
-        #[cfg(target_os = "macos")]
-        fn traffic_light_position<P: Into<tauri_runtime::dpi::Position>>(
-            self,
-            _position: P,
-        ) -> Self {
-            self
-        }
-        #[cfg(target_os = "macos")]
         fn hidden_title(self, _hidden: bool) -> Self {
             self
         }

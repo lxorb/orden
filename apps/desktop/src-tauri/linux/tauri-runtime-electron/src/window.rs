@@ -56,6 +56,25 @@ fn place(position: Position) -> Place {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn title_bar(style: tauri_utils::TitleBarStyle) -> crate::wire::TitleBar {
+    if matches!(style, tauri_utils::TitleBarStyle::Visible) {
+        crate::wire::TitleBar::Default
+    } else {
+        crate::wire::TitleBar::Hidden
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn spot(position: Position) -> crate::wire::Spot {
+    match position {
+        Position::Physical(position) => {
+            crate::wire::Spot { x: f64::from(position.x), y: f64::from(position.y) }
+        }
+        Position::Logical(position) => crate::wire::Spot { x: position.x, y: position.y },
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ElectronWindowDispatcher {
     pub(crate) raw: u32,
@@ -122,7 +141,28 @@ impl WindowBuilder for ElectronWindowBuilder {
         if let Some(color) = config.background_color {
             building = building.background_color(color);
         }
+        #[cfg(target_os = "macos")]
+        {
+            building = building.title_bar_style(config.title_bar_style);
+            if let Some(position) = &config.traffic_light_position {
+                building = building.traffic_light_position(
+                    tauri_runtime::dpi::LogicalPosition::new(position.x, position.y),
+                );
+            }
+        }
         building
+    }
+
+    #[cfg(target_os = "macos")]
+    fn title_bar_style(mut self, style: tauri_utils::TitleBarStyle) -> Self {
+        self.options.title_bar_style = Some(title_bar(style));
+        self
+    }
+
+    #[cfg(target_os = "macos")]
+    fn traffic_light_position<P: Into<Position>>(mut self, position: P) -> Self {
+        self.options.traffic_light_position = Some(spot(position.into()));
+        self
     }
 
     fn center(mut self) -> Self {

@@ -69,6 +69,23 @@ pub struct WindowOptions {
     pub has_shadow: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_bar_style: Option<TitleBar>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub traffic_light_position: Option<Spot>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TitleBar {
+    Default,
+    Hidden,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+pub struct Spot {
+    pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

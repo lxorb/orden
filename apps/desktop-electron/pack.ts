@@ -1,4 +1,5 @@
-import { chmod, cp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { chmod, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
@@ -10,6 +11,7 @@ if (!core) {
 }
 const mac = process.platform === 'darwin'
 const suffix = process.platform === 'win32' ? '.exe' : ''
+const ASKED = ['NSMicrophoneUsageDescription', 'NSCameraUsageDescription']
 const electron = dirname(createRequire(import.meta.url).resolve('electron/package.json'))
 const out = join(here, 'dist', 'orden-electron')
 const resources = mac ? join(out, 'Electron.app', 'Contents', 'Resources') : join(out, 'resources')
@@ -26,4 +28,19 @@ await writeFile(
 )
 await cp(core, join(resources, `orden-core${suffix}`))
 await chmod(join(resources, `orden-core${suffix}`), 0o755)
+if (mac) {
+  const tauri = await readFile(join(here, '..', 'desktop', 'src-tauri', 'Info.plist'), 'utf8')
+  for (const key of ASKED) {
+    const said = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(tauri)?.[1]
+    if (!said) throw new Error(`the Info.plist of the Tauri app says nothing for ${key}`)
+    const done = spawnSync('plutil', [
+      '-replace',
+      key,
+      '-string',
+      said,
+      join(out, 'Electron.app', 'Contents', 'Info.plist'),
+    ])
+    if (done.status !== 0) throw new Error(`plutil did not write ${key}: ${done.stderr.toString()}`)
+  }
+}
 console.error(mac ? join(out, 'Electron.app', 'Contents', 'MacOS', 'Electron') : join(out, `electron${suffix}`))

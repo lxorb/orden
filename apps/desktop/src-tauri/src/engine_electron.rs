@@ -8,6 +8,8 @@ use tauri_plugin_process as _;
 pub(crate) const NAME: &str = "Electron Chromium";
 const SHELL_BRINGS: [&str; 1] = ["check_update"];
 const SHELL_RESTARTS: [&str; 1] = ["extensions_restart"];
+#[cfg(target_os = "macos")]
+const LIGHTS: (f64, f64) = (12.0, 12.0);
 static SHELL: OnceLock<tauri_runtime_electron::Shell> = OnceLock::new();
 pub(crate) fn runtime() -> tauri_runtime_electron::Electron {
     let pipe =
@@ -98,9 +100,10 @@ pub(crate) fn ui_window<'a, M: tauri::Manager<orden_base::Engine>>(
 pub(crate) fn own_window<M: tauri::Manager<orden_base::Engine>>(
     building: tauri::WebviewWindowBuilder<'_, orden_base::Engine, M>,
 ) -> tauri::WebviewWindowBuilder<'_, orden_base::Engine, M> {
+    #[cfg(target_os = "macos")]
+    let building = building.traffic_light_position(tauri::LogicalPosition::new(LIGHTS.0, LIGHTS.1));
     building
         .initialization_script(orden_carry::kept::kept_script())
-        .initialization_script(crate::window_drag::SCRIPT)
         .initialization_script(orden_web::page_drag::SCRIPT)
         .initialization_script(orden_system::gpu::SCRIPT)
         .initialization_script(orden_web::page_scale::SCRIPT)

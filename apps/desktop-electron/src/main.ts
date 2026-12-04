@@ -1,10 +1,11 @@
-import { app, ipcMain, Menu, nativeTheme, protocol } from 'electron'
+import { app, ipcMain, Menu, nativeTheme, protocol, session } from 'electron'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Core } from './core'
 import { heardLaunch, launchOf, split } from './launch'
+import { guard } from './permissions'
 import { PRIVILEGED, Requests } from './schemes'
 import { cursor, Windows } from './windows'
 import type { Frame } from './wire'
@@ -142,6 +143,7 @@ async function begin(): Promise<void> {
       ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
       : null,
   )
+  guard(session.defaultSession)
   requests.serve()
   ipcMain.on('orden:scripts', (event) => {
     event.returnValue = event.senderFrame === event.sender.mainFrame ? windows.scriptsOf(event.sender.id) : []

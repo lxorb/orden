@@ -742,7 +742,7 @@
     use:longPress={showStripMenu}
   >
     <span class="measure" aria-hidden="true" bind:this={measurer}>Mm</span>
-    <div class="lane" class:shrinking style:width="max(100%, {span}px)">
+    <div class="lane" data-drag-through class:shrinking style:width="max(100%, {span}px)">
       {#each tabs as tab, at (tab.id)}
         {@const seen = rooms.seen[tab.note.key]}
         {@const faces = seen?.people.slice(0, 3) ?? []}

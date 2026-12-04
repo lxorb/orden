@@ -16,6 +16,7 @@ const FORMER =
     ),
   )?.[1] ?? ''
 const MARKER = `electron-shell-drive-${Date.now().toString(36)}`
+const FAKE_MEDIA = '--use-fake-device-for-media-stream'
 const FIRST_SCREEN = ['Use without an account', 'Skip', 'Continue', 'Done', 'Get started']
 const { values: asked } = parseArgs({
   options: {
@@ -208,10 +209,14 @@ function started(
   name: string,
   extra: string[] = [],
 ): { child: ChildProcess; log: string[]; exit: Promise<number | null> } {
-  const child = spawn(shell, [...(asked.app ? [asked.app] : []), '--remote-debugging-port=0', ...asked.arg, ...extra], {
-    env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+  const child = spawn(
+    shell,
+    [...(asked.app ? [asked.app] : []), '--remote-debugging-port=0', FAKE_MEDIA, ...asked.arg, ...extra],
+    {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  )
   const log: string[] = []
   for (const stream of [child.stdout, child.stderr])
     stream.on('data', (chunk: Buffer) => {
@@ -361,6 +366,127 @@ function oneCore(run: Launched): Running {
   if (cores.length !== 1) throw new Error(`${cores.length} cores run under the shell ${run.pid}`)
   return cores[0]!
 }
+const GESTURE = `
+import ctypes, json, subprocess, sys, time
+steps = json.loads(sys.argv[1])
+if sys.platform == "win32":
+    user = ctypes.windll.user32
+    try:
+        user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        pass
+    flags = {"down": 2, "up": 4, "rdown": 8, "rup": 16}
+    def move(x, y):
+        user.SetCursorPos(x, y)
+        user.mouse_event(1, 0, 0, 0, 0)
+    def press(kind):
+        user.mouse_event(flags[kind], 0, 0, 0, 0)
+else:
+    buttons = {"down": ["mousedown", "1"], "up": ["mouseup", "1"], "rdown": ["mousedown", "3"], "rup": ["mouseup", "3"]}
+    def move(x, y):
+        subprocess.run(["xdotool", "mousemove", str(x), str(y)], check=True)
+    def press(kind):
+        subprocess.run(["xdotool", *buttons[kind]], check=True)
+for step in steps:
+    if step[0] == "move":
+        move(round(step[1]), round(step[2]))
+    elif step[0] == "wait":
+        time.sleep(step[1] / 1000)
+    else:
+        press(step[0])
+`
+interface Point {
+  x: number
+  y: number
+}
+type Gesture = (['move', number, number] | ['wait', number] | ['down' | 'up' | 'rdown' | 'rup'])[]
+interface Placed extends Point {
+  width: number
+  height: number
+  maximized: boolean
+  scale: number
+  screen: Point & { width: number; height: number }
+}
+const handsOn = process.platform === 'linux' || process.platform === 'win32'
+function gesture(steps: Gesture): void {
+  const said = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', GESTURE, JSON.stringify(steps)], {
+    encoding: 'utf8',
+  })
+  if (said.status !== 0) throw new Error(`the pointer did not move: ${said.stderr || String(said.error)}`)
+}
+function dragged(from: Point, by: Point): Gesture {
+  const steps: Gesture = [['move', from.x, from.y], ['wait', 300], ['down'], ['wait', 250]]
+  for (let one = 1; one <= 12; one++)
+    steps.push(['move', from.x + (by.x * one) / 12, from.y + (by.y * one) / 12], ['wait', 40])
+  steps.push(['wait', 300], ['up'], ['wait', 1000])
+  return steps
+}
+function clicked(at: Point, times = 1, right = false): Gesture {
+  const steps: Gesture = [
+    ['move', at.x, at.y],
+    ['wait', 300],
+  ]
+  for (let one = 0; one < times; one++)
+    steps.push([right ? 'rdown' : 'down'], ['wait', 40], [right ? 'rup' : 'up'], ['wait', 80])
+  steps.push(['wait', 1200])
+  return steps
+}
+function desktop(name: string): void {
+  const file = join(out, name)
+  if (process.platform === 'linux') spawnSync('import', ['-window', 'root', file])
+  else if (process.platform === 'win32')
+    spawnSync('powershell', [
+      '-NoProfile',
+      '-Command',
+      `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save('${file}')`,
+    ])
+  else spawnSync('screencapture', ['-x', file])
+}
+const placed = (run: Launched): Promise<Placed> =>
+  run.page<Placed>(`
+    const invoke = window.__TAURI_INTERNALS__.invoke
+    const [at, size, maximized] = await Promise.all(
+      ['outer_position', 'outer_size', 'is_maximized'].map((one) => invoke('plugin:window|' + one, { label: 'main' })),
+    )
+    const scale = devicePixelRatio
+    return {
+      x: at.x, y: at.y, width: size.width, height: size.height, maximized, scale,
+      screen: {
+        x: (screen.availLeft ?? 0) * scale, y: (screen.availTop ?? 0) * scale,
+        width: screen.availWidth * scale, height: screen.availHeight * scale,
+      },
+    }`)
+const onScreen = async (run: Launched, client: Point): Promise<Point> => {
+  const at = await placed(run)
+  return { x: at.x + client.x * at.scale, y: at.y + client.y * at.scale }
+}
+const strip = (run: Launched): Promise<Point & { region: string }> =>
+  until('a free spot of a drag region', 10000, async () =>
+    run.page<(Point & { region: string }) | null>(`
+      const regions = [...document.querySelectorAll('[data-tauri-drag-region]')].filter((one) => one.getAttribute('data-tauri-drag-region') !== 'false')
+      for (const one of regions) {
+        const box = one.getBoundingClientRect()
+        if (box.width < 20 || box.height < 8) continue
+        const y = box.y + box.height / 2
+        for (let x = box.x + box.width - 20; x > box.x + 8; x -= 6)
+          if ([x - 18, x, x + 18].every((spot) => document.elementFromPoint(spot, y) === one)) {
+            const style = getComputedStyle(one)
+            return { x, y, region: style.getPropertyValue('app-region') || style.getPropertyValue('-webkit-app-region') }
+          }
+      }
+      return null`),
+  )
+const heard = (run: Launched): Promise<string[]> =>
+  run.page<string[]>(`
+    const heard = window.__heard ?? []
+    window.__heard = []
+    return heard`)
+const listen = (run: Launched): Promise<boolean> =>
+  run.page<boolean>(`
+    window.__heard = []
+    for (const kind of ['mousedown', 'mouseup', 'dblclick', 'contextmenu'])
+      window.addEventListener(kind, (event) => window.__heard.push(kind + ' ' + (event.target.className || event.target.tagName)), true)
+    return true`)
 await step('starts', async () => {
   const first = await launch('first')
   runs.first = first
@@ -382,13 +508,14 @@ await step('starts', async () => {
 if (runs.first) {
   const run = runs.first
   await step('a note is opened and edited', async () => {
-    const title = await run.page<string>(`
-      const editor = document.querySelector('.cm-content')
-      editor.focus()
-      getSelection().collapse(editor, 0)
-      return document.title`)
+    const { title, ...spot } = await run.page<Point & { title: string }>(`
+      const line = [...document.querySelectorAll('.cm-line')].find((one) => one.innerText.startsWith('Your notes'))
+      const box = line.getBoundingClientRect()
+      return { title: document.title, x: box.x + 40, y: box.y + box.height / 2 }`)
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await run.cdp.send('Input.dispatchMouseEvent', { type, ...spot, button: 'left', clickCount: 1 }, run.session)
     await sleep(500)
-    await run.cdp.send('Input.insertText', { text: `${MARKER} typed in the Electron shell\n\n` }, run.session)
+    await run.cdp.send('Input.insertText', { text: ` ${MARKER} typed in the Electron shell ` }, run.session)
     const file = await until('the note on disk', 30000, async () =>
       walked(spacesRoot).find((one) => one.endsWith('.md') && readFileSync(one, 'utf8').includes(MARKER)),
     )
@@ -404,6 +531,187 @@ if (runs.first) {
     const pid = await until('automation.json', 30000, async () => endpointPid())
     if (pid !== run.pid) throw new Error(`automation.json names ${pid}, the shell is ${run.pid}`)
     return { pid, core: oneCore(run).pid }
+  })
+  if (handsOn) {
+    await step(
+      'the window moves by its tab bar and resizes by its corner under the pointer of the system',
+      async () => {
+        await listen(run)
+        let at = await placed(run)
+        if (at.maximized) {
+          await run.page(
+            `await window.__TAURI_INTERNALS__.invoke('plugin:window|toggle_maximize', { label: 'main' }); return true`,
+          )
+          await sleep(1500)
+          at = await placed(run)
+        }
+        const done: Record<string, unknown> = { start: at }
+        const room = (one: Placed): Point => ({
+          x: one.screen.x + one.screen.width - (one.x + one.width),
+          y: one.screen.y + one.screen.height - (one.y + one.height),
+        })
+        if (room(at).x < 0 || room(at).y < 0) {
+          const from = await onScreen(run, await strip(run))
+          gesture(dragged(from, { x: at.screen.x + 10 - at.x, y: at.screen.y + 10 - at.y }))
+          at = await placed(run)
+          done.placed = at
+          if (room(at).x < 0 || room(at).y < 0)
+            throw new Error(`the window does not fit the screen: ${JSON.stringify(at)}`)
+        }
+        const win = process.platform === 'win32'
+        if (win && (room(at).x < 40 || room(at).y < 40)) {
+          const left = { x: -120, y: 0 }
+          gesture(dragged(await onScreen(run, await strip(run)), left))
+          const aside = await placed(run)
+          gesture(dragged({ x: aside.x + aside.width / 2, y: aside.y + 2 }, { x: 0, y: 160 }))
+          const lower = await placed(run)
+          gesture(dragged(await onScreen(run, await strip(run)), { x: 0, y: -90 }))
+          done.roomMade = { from: at, aside, lower, heard: await heard(run) }
+          at = await placed(run)
+          if (aside.x > -80 || lower.height > aside.height - 100 || room(at).x < 40 || room(at).y < 40)
+            throw new Error(`the window did not follow its tab bar or its top edge: ${JSON.stringify({ ...done, at })}`)
+        }
+        const least = { x: 520 * at.scale + 20, y: 400 * at.scale + 20 }
+        const shrink = {
+          x: win ? -160 : -Math.min(Math.max(200, at.width - at.screen.width * 0.75), at.width - least.x),
+          y: -Math.min(Math.max(120, at.height - at.screen.height * 0.6), at.height - least.y),
+        }
+        const corner = (one: Placed): Point => ({
+          x: one.x + one.width + (win ? 3 : -3),
+          y: one.y + one.height + (win ? 3 : -3),
+        })
+        gesture(dragged(corner(at), shrink))
+        const shrunk = await placed(run)
+        done.shrunk = { by: shrink, now: shrunk, heard: await heard(run) }
+        if (at.width - shrunk.width < -shrink.x * 0.6 || at.height - shrunk.height < -shrink.y * 0.6)
+          throw new Error(`the corner did not shrink the window: ${JSON.stringify(done)}`)
+        desktop('drag-shrunk.png')
+        const free = room(shrunk)
+        const by = {
+          x: free.x > 160 ? 140 : -Math.min(140, shrunk.x - shrunk.screen.x),
+          y: free.y > 100 ? 80 : -Math.min(80, shrunk.y - shrunk.screen.y),
+        }
+        const grip = await strip(run)
+        gesture(dragged(await onScreen(run, grip), by))
+        const moved = await placed(run)
+        done.moved = { grip, by, now: moved, heard: await heard(run) }
+        if (Math.abs(moved.x - shrunk.x - by.x) > 20 || Math.abs(moved.y - shrunk.y - by.y) > 20)
+          throw new Error(`the window did not follow its tab bar: ${JSON.stringify(done)}`)
+        desktop('drag-moved.png')
+        const space = room(moved)
+        const grow = { x: Math.min(120, space.x - 10), y: Math.min(80, space.y - 10) }
+        if (grow.x < 40 || grow.y < 30) throw new Error(`no room to grow the window: ${JSON.stringify(done)}`)
+        gesture(dragged(corner(moved), grow))
+        const grown = await placed(run)
+        done.grown = { by: grow, now: grown, heard: await heard(run) }
+        if (grown.width - moved.width < grow.x * 0.6 || grown.height - moved.height < grow.y * 0.6)
+          throw new Error(`the corner did not grow the window: ${JSON.stringify(done)}`)
+        desktop('drag-grown.png')
+        await run.shot('drag-grown-page.png')
+        return done
+      },
+    )
+    await step('a double click on the tab bar fills the screen and a second one gives the window back', async () => {
+      const before = await placed(run)
+      gesture(clicked(await onScreen(run, await strip(run)), 2))
+      const full = await until('the window to fill the screen', 8000, async () => {
+        const now = await placed(run)
+        return now.maximized && now
+      })
+      const first = await heard(run)
+      desktop('drag-maximized.png')
+      gesture(clicked(await onScreen(run, await strip(run)), 2))
+      const back = await until('the window to come back', 8000, async () => {
+        const now = await placed(run)
+        return !now.maximized && now
+      })
+      if (Math.abs(back.width - before.width) > 20 || Math.abs(back.height - before.height) > 20)
+        throw new Error(`the window came back at another size: ${JSON.stringify({ before, back })}`)
+      return { before, full, back, heard: { first, second: await heard(run) } }
+    })
+    await step('a button in the tab bar takes a click', async () => {
+      const target = await run.page<(Point & { label: string }) | null>(`
+        const buttons = [...document.querySelectorAll('[data-tauri-drag-region] button')]
+        for (const one of buttons.sort((a, b) => (b.getAttribute('aria-label') === 'New tab') - (a.getAttribute('aria-label') === 'New tab'))) {
+          const box = one.getBoundingClientRect()
+          const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+          if (box.width < 6 || box.height < 6 || !one.contains(document.elementFromPoint(at.x, at.y))) continue
+          window.__pressed = []
+          one.addEventListener('click', (event) => {
+            window.__pressed.push(event.isTrusted)
+            event.preventDefault()
+            event.stopImmediatePropagation()
+          }, { capture: true, once: true })
+          return { ...at, label: one.getAttribute('aria-label') ?? one.innerText }
+        }
+        return null`)
+      if (!target) throw new Error('no button in a drag region')
+      gesture(clicked(await onScreen(run, target)))
+      const pressed = await run.page<boolean[]>(`return window.__pressed`)
+      if (!pressed.includes(true))
+        throw new Error(`${target.label} did not hear the click: ${JSON.stringify(await heard(run))}`)
+      return { target, pressed, heard: await heard(run) }
+    })
+    await step('a right click on the tab bar reaches the page', async () => {
+      gesture(clicked(await onScreen(run, await strip(run)), 1, true))
+      const said = await heard(run)
+      await run.page(
+        `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true`,
+      )
+      if (!said.some((one) => one.startsWith('contextmenu'))) throw new Error(`the page heard ${JSON.stringify(said)}`)
+      return said
+    })
+  }
+  if (mac)
+    await step("the traffic lights sit in Orden's bar", async () => {
+      const at = await placed(run)
+      const facts = await run.page<{ outer: number; inner: number; regions: number }>(`
+        return { outer: outerHeight, inner: innerHeight, regions: document.querySelectorAll('[data-tauri-drag-region]').length }`)
+      const points = [at.x, at.y, at.width, 160 * at.scale].map((one) => Math.round(one / at.scale))
+      const shot = spawnSync('screencapture', ['-x', `-R${points.join(',')}`, join(out, 'titlebar.png')], {
+        encoding: 'utf8',
+      })
+      desktop('titlebar-screen.png')
+      if (facts.outer - facts.inner > 4)
+        throw new Error(`a title bar of the system sits above the page: ${JSON.stringify(facts)}`)
+      return { ...facts, at, captured: shot.status, said: shot.stderr }
+    })
+  await step('a page is refused its location and given the microphone', async () => {
+    const said = await run.page<Record<string, string>>(`
+      const location = await new Promise((done) =>
+        navigator.geolocation.getCurrentPosition(
+          () => done('given'),
+          (error) => done('refused ' + error.code),
+          { timeout: 15000 },
+        ),
+      )
+      let microphone
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        microphone = 'given ' + stream.getAudioTracks().length
+        for (const track of stream.getTracks()) track.stop()
+      } catch (error) {
+        microphone = 'refused ' + error.name
+      }
+      return {
+        location,
+        locationState: (await navigator.permissions.query({ name: 'geolocation' })).state,
+        microphone,
+        microphoneState: (await navigator.permissions.query({ name: 'microphone' })).state,
+      }`)
+    if (said.location !== 'refused 1' || said.locationState !== 'denied')
+      throw new Error(`the location was not refused: ${JSON.stringify(said)}`)
+    if (!said.microphone?.startsWith('given') || said.microphoneState !== 'granted')
+      throw new Error(`the microphone was not given: ${JSON.stringify(said)}`)
+    if (mac) {
+      const plist = join(bundle, 'Contents', 'Info.plist')
+      const asked = spawnSync('plutil', ['-extract', 'NSMicrophoneUsageDescription', 'raw', plist], {
+        encoding: 'utf8',
+      })
+      if (!asked.stdout.trim()) throw new Error(`${plist} does not say why Orden asks for the microphone`)
+      return { ...said, plist: asked.stdout.trim() }
+    }
+    return said
   })
   await step('what the shell cannot do yet is refused without a crash', async () => {
     const tried = await run.page<Record<string, unknown>>(`
@@ -526,6 +834,7 @@ if (last) {
   await step('a killed renderer is reported', async () => {
     const before = new Set(walked(crashFolder))
     void run.cdp.send('Page.crash', {}, run.session).catch(() => null)
+    const began = Date.now()
     const report = await until('the report of the ended page', 30000, async () =>
       walked(crashFolder)
         .filter((one) => !before.has(one) && one.endsWith('.json') && !one.endsWith('.ongoing.json'))
@@ -536,7 +845,7 @@ if (last) {
     if (!engine.startsWith('Electron')) throw new Error(`the report names the engine ${engine}`)
     await sleep(1000)
     const core = oneCore(run).pid
-    return { kind: report.kind, title: report.title, reason: report.reason, engine, core }
+    return { kind: report.kind, title: report.title, reason: report.reason, engine, core, ms: Date.now() - began }
   })
   await step('a killed shell takes the core with it', async () => {
     const running = family(run.pid)
