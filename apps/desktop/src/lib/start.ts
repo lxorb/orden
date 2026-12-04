@@ -165,6 +165,11 @@ export function start(): () => void {
       .turn('right')
       .then(() => import('./tasks-model/src/api'))
       .then(({ startTodos }) => startTodos())
+  if (__ORDEN_APP__ === 'orden')
+    void startup
+      .turn('right')
+      .then(() => import('./todo-reminders/src/api'))
+      .then((one) => one.startTodoReminders())
   void startup.turn('right').then(() => import('./scratchpad/src/api').then((one) => one.wakeScratchpad()))
   void startup.turn('right').then(blankTabs)
   void startup

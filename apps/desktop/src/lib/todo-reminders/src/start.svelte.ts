@@ -1,0 +1,70 @@
+import { runCommand } from '@orden/contracts'
+import { untrack } from 'svelte'
+import { modes } from '../../modes/src/api'
+import { askToShow, notify } from '../../notify/src/api'
+import { heldForLife, invoke, isDesktop } from '../../platform/src/api'
+import { startTodos, tickTask, todos } from '../../tasks-model/src/api'
+import { hearHere } from '../../windows/src/api'
+import type { Reminder } from './plan'
+import { type Host, Scheduler } from './scheduler'
+
+const WORDS = { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '60 min', tomorrow: 'Tomorrow' }
+const later = (run: () => void, ms: number) => {
+  const timer = setTimeout(run, ms)
+  return () => clearTimeout(timer)
+}
+function untilTomorrow(at: number): number {
+  const day = new Date(at)
+  const nine = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 9, 0)
+  return Math.max(1, Math.round((nine.getTime() - at) / 60_000))
+}
+const showTodos = () => void runCommand('views.todos')
+const host: Host = {
+  todos: () => (todos.openedFor === undefined ? null : todos.todos),
+  before: () => modes.remindBefore,
+  now: () => Date.now(),
+  async hand(plan: readonly Reminder[]) {
+    if (!isDesktop) {
+      if (plan.length) askToShow()
+      return false
+    }
+    const reminders = plan.map((one) => ({ ...one, tomorrow: untilTomorrow(one.at) }))
+    return invoke<boolean>('reminders_set', { reminders, words: WORDS })
+  },
+  show: (one) => notify(one.title, one.body, `todo-reminder-${one.id}`, showTodos),
+  later,
+}
+export async function answerPresses(): Promise<void> {
+  const said = await invoke<unknown>('reminders_taken').catch(() => [])
+  const presses = Array.isArray(said) ? (said as { act?: unknown; path?: unknown }[]) : []
+  for (const { act, path } of presses) {
+    if (typeof path !== 'string' || !path) continue
+    if (act === 'done') await tickTask(path, true)
+    else if (act === 'open') showTodos()
+  }
+  if (presses.length) await invoke('reminders_quietly').catch(() => undefined)
+}
+function lead(): Promise<never> {
+  const scheduler = new Scheduler(host)
+  $effect.root(() => {
+    $effect(() => {
+      const seen = [
+        modes.remindBefore,
+        todos.openedFor,
+        ...todos.todos.map((one) => [one.id, one.title, one.start, one.deadline, one.done].join('\n')),
+      ]
+      if (seen.length) untrack(() => scheduler.changed())
+    })
+  })
+  return new Promise<never>(() => undefined)
+}
+let started = false
+export function startTodoReminders(): void {
+  if (started) return
+  started = true
+  startTodos()
+  heldForLife('orden:todo-reminders', lead)
+  if (!isDesktop) return
+  void answerPresses()
+  void hearHere('orden://reminder', () => void answerPresses())
+}

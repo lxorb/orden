@@ -10,7 +10,8 @@
     "web-tab",
     "pass-sync",
     "tasks-model",
-    "quick-add"
+    "quick-add",
+    "todo-reminders"
   ],
   "chat": [
     "workspace",
@@ -62,7 +63,8 @@
     "automation",
     "quitting",
     "surfaces",
-    "history"
+    "history",
+    "todo-reminders"
   ],
   "track": [
     "workspace",
@@ -94,7 +96,8 @@
     "overview",
     "palette",
     "commands",
-    "tasks-model"
+    "tasks-model",
+    "todo-reminders"
   ],
   "todo": [
     "workspace",
@@ -127,6 +130,7 @@
     "palette",
     "commands",
     "shortcuts",
-    "link-index"
+    "link-index",
+    "todo-reminders"
   ]
 }

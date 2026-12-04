@@ -1,0 +1,85 @@
+import { afterAll, describe, expect, test, vi } from 'vitest'
+
+const world = vi.hoisted(() => ({
+  calls: [] as { command: string; args: Record<string, unknown> | undefined }[],
+  presses: [] as unknown[],
+}))
+vi.mock('../../platform/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+  isDesktop: true,
+  heldForLife: (_name: string, run: () => Promise<unknown>) => void run(),
+  invoke: (command: string, args?: Record<string, unknown>) => {
+    world.calls.push({ command, args })
+    if (command === 'reminders_taken') return Promise.resolve(world.presses.splice(0))
+    return Promise.resolve(command === 'reminders_set')
+  },
+}))
+vi.mock('../../windows/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../windows/src/api')>()),
+  hearHere: () => Promise.resolve(() => undefined),
+}))
+vi.mock('../../tasks-model/src/api', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../tasks-model/src/api')>()
+  const disk = new original.MemoryTodoDisk()
+  const todos = new original.TodoStore({
+    openDisk: () => Promise.resolve(disk as never),
+    now: () => Date.now(),
+    channel: () => null,
+    warn: () => undefined,
+    later: (run, ms) => {
+      const timer = setTimeout(run, ms)
+      return () => clearTimeout(timer)
+    },
+  })
+  await todos.opened({ owner: null, server: null, device: 'here' })
+  return {
+    ...original,
+    todos,
+    startTodos: () => undefined,
+    tickTask: async (id: string, done: boolean) => (await todos.update(id, { done })).ok,
+  }
+})
+const { todos } = await import('../../tasks-model/src/api')
+const { modes } = await import('../../modes/src/api')
+const { startTodoReminders } = await import('./api')
+const { answerPresses } = await import('./start.svelte')
+const tomorrow = new Date(Date.now() + 86_400_000)
+const DAY = [tomorrow.getFullYear(), tomorrow.getMonth() + 1, tomorrow.getDate()]
+  .map((one) => String(one).padStart(2, '0'))
+  .join('-')
+const nineMinus = (minutes: number) =>
+  new Date(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate(), 9, -minutes).getTime()
+const lastSet = () => {
+  const set = world.calls.filter((one) => one.command === 'reminders_set').at(-1)
+  return set ? (set.args?.reminders as { at: number; title: string; path: string }[]) : undefined
+}
+afterAll(() => modes.setRemindBefore(0))
+describe('desktop todo reminders', () => {
+  test('hand the system each todo reminder, and again on every change', async () => {
+    modes.setRemindBefore(0)
+    startTodoReminders()
+    const made = await todos.add({ title: 'Water the plants', deadline: DAY })
+    if (!made.ok) throw new Error(made.error.message)
+    await vi.waitFor(() =>
+      expect(lastSet()?.map((one) => [one.title, one.at])).toEqual([['Water the plants', nineMinus(0)]]),
+    )
+    modes.setRemindBefore(15)
+    await vi.waitFor(() => expect(lastSet()?.map((one) => one.at)).toEqual([nineMinus(15)]))
+    await todos.update(made.value.id, { title: 'Water the ferns' })
+    await vi.waitFor(() => expect(lastSet()?.map((one) => one.title)).toEqual(['Water the ferns']))
+    modes.setRemindBefore(-1)
+    await vi.waitFor(() => expect(lastSet()).toEqual([]))
+    modes.setRemindBefore(0)
+    await vi.waitFor(() => expect(lastSet()).toHaveLength(1))
+    await todos.remove(made.value.id)
+    await vi.waitFor(() => expect(lastSet()).toEqual([]))
+  })
+  test('take a Done pressed on the reminder as the todo done', async () => {
+    const made = await todos.add({ title: 'Call the bank', deadline: DAY })
+    if (!made.ok) throw new Error(made.error.message)
+    world.presses.push({ act: 'done', space: '', path: made.value.id, hash: '', line: 0 })
+    await answerPresses()
+    expect(todos.todo(made.value.id)?.done).toBe(true)
+    expect(world.calls.at(-1)?.command).toBe('reminders_quietly')
+  })
+})

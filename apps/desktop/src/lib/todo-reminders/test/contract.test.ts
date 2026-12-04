@@ -1,0 +1,49 @@
+import { describe, expect, test } from 'vitest'
+import { MOST, REMIND_AT, remindersOf } from '../src/api'
+
+type Todo = Parameters<typeof remindersOf>[0][number]
+
+const DAY = '2026-12-04'
+const DAWN = new Date(2026, 11, 4, 6, 0).getTime()
+const todo = (over: Partial<Todo>): Todo => ({
+  id: 'tw1',
+  title: 'Water the plants',
+  description: '',
+  labels: [],
+  start: null,
+  deadline: DAY,
+  priority: 0,
+  done: false,
+  doneAt: null,
+  subtasks: [],
+  repeat: null,
+  order: 0,
+  created: 0,
+  ...over,
+})
+describe('the reminders of the account todos', () => {
+  test('ring on the todo day, the setting minutes before nine', () => {
+    const [one] = remindersOf([todo({})], DAWN, 15)
+    expect(one?.at).toBe(new Date(2026, 11, 4, REMIND_AT, -15).getTime())
+    expect([one?.title, one?.body, one?.path]).toEqual(['Water the plants', 'Due today', 'tw1'])
+    expect(one?.id).toMatch(/^[0-9a-f]{16}$/)
+    expect(remindersOf([todo({ deadline: null, start: DAY })], DAWN, 0)[0]?.body).toBe('Starts today')
+  })
+  test('leave out done, undated and passed todos, and all of them when reminders are off', () => {
+    expect(remindersOf([todo({ done: true }), todo({ deadline: null })], DAWN, 0)).toEqual([])
+    expect(remindersOf([todo({})], new Date(2026, 11, 4, 10).getTime(), 0)).toEqual([])
+    expect(remindersOf([todo({})], DAWN, -1)).toEqual([])
+  })
+  test('name a moved day anew, so a todo moved to another day rings again', () => {
+    const first = remindersOf([todo({})], DAWN, 0)[0]?.id
+    expect(remindersOf([todo({ deadline: '2026-12-05' })], DAWN, 0)[0]?.id).not.toBe(first)
+  })
+  test('hand the soonest first and no more than the most', () => {
+    const many = Array.from({ length: MOST + 5 }, (_, at) =>
+      todo({ id: `t${String(at)}`, deadline: `2026-12-${String(5 + (at % 20)).padStart(2, '0')}` }),
+    )
+    const plan = remindersOf(many, DAWN, 0)
+    expect(plan).toHaveLength(MOST)
+    expect(plan.every((one, at) => at === 0 || (plan[at - 1]?.at ?? 0) <= one.at)).toBe(true)
+  })
+})
