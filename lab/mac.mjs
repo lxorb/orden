@@ -271,6 +271,7 @@ const CENTRE = (words, act) => `
 tell application "System Events"
   tell process "NotificationCenter"
     set told to ""
+    set holder to missing value
     repeat with shown in windows
       set told to told & "window " & (name of shown as text) & linefeed
       set everything to entire contents of shown
@@ -304,9 +305,18 @@ tell application "System Events"
           end try
         end if
         set said to r & " | " & n & " | " & d & " | " & v & " | " & t & " | " & a
-        if "${words}" is not "" and said contains "${words}" and a contains "${act}" then
-          perform action "${act}" of one
-          return "did " & said
+        if a contains "AXPress" and r is "AXGroup" then set holder to one
+        if "${act}" is "choice" and a contains "Name:${words}" & linefeed then
+          repeat with each in (actions of one)
+            if (name of each as text) starts with "Name:${words}" & linefeed then
+              perform each
+              return "did choice " & (name of each as text)
+            end if
+          end repeat
+        end if
+        if "${act}" is "group" and said contains "${words}" then
+          perform action "AXPress" of holder
+          return "did group for " & said
         end if
         set told to told & said & linefeed
       end repeat
@@ -336,16 +346,9 @@ try {
   shot('asked')
   say('dump 1', osa(CENTRE('', '')))
   say('ui', osa('tell application "System Events" to tell process "NotificationCenter" to get properties of every UI element of every UI element of every UI element of window 1'))
-  for (const [words, act] of [['Options', 'AXShowMenu'], ['Options', 'AXPress']]) {
-    say('try', words, act, osa(CENTRE(words, act)))
-    await sleep(1500)
-    shot('options-' + act)
-    const dump = osa(CENTRE('', ''))
-    say('dump after', act, dump)
-    if (dump.includes('Allow')) break
-  }
-  say('allow', osa(CENTRE('Allow', 'AXPress')))
+  say('allow', osa(CENTRE('Allow', 'choice')))
   await sleep(2000)
+  shot('allowed')
   say('dump after allow', osa(CENTRE('', '')))
   say('show 2', await show(2))
   for (let i = 0; i < 8; i++) {
@@ -353,10 +356,19 @@ try {
     const dump = osa(CENTRE('', ''))
     if (dump.includes('Lab notice 2')) { say('seen', dump); shot('seen'); break }
   }
-  say('press', osa(CENTRE('Lab notice 2', 'AXPress')))
+  say('press', osa(CENTRE('Lab notice 2', 'group')))
   await sleep(3000)
   say('got', await page(`return window.__got`))
-  say('remind', await page(`try { return { ok: await window.__TAURI_INTERNALS__.invoke('reminders_set', { reminders: [{ id: '00ff00ff00ff00f1', at: ${(Math.floor(Date.now() / 60000) + 2) * 60000}, title: 'Lab reminder', body: 'It rings', space: 'S', path: 'Plan.md', hash: 'h', line: 1 }], words: { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '1 h', tomorrow: 'Tomorrow' } }) } } catch (error) { return { error: String(error) } }`))
+  const at = (Math.floor(Date.now() / 60000) + 2) * 60000
+  say('remind', await page(`try { return { ok: await window.__TAURI_INTERNALS__.invoke('reminders_set', { reminders: [{ id: '00ff00ff00ff00f1', at: ${at}, title: 'Lab reminder', body: 'It rings', space: 'S', path: 'Plan.md', hash: 'h', line: 1 }], words: { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '1 h', tomorrow: 'Tomorrow' } }) } } catch (error) { return { error: String(error) } }`))
+  await sleep(Math.max(0, at - Date.now()))
+  for (let i = 0; i < 30; i++) {
+    await sleep(1000)
+    const dump = osa(CENTRE('', ''))
+    if (dump.includes('Lab reminder')) { say('rang', i, dump.split('\n').filter((l) => l.includes('Lab reminder') || l.includes('Name:')).join(' / ')); shot('rang'); break }
+  }
+  say('press reminder', osa(CENTRE('Lab reminder', 'group')))
+  await sleep(3000)
 } catch (error) {
   say('error', String(error?.stack ?? error))
 }
