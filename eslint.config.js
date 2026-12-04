@@ -443,6 +443,7 @@ export default tseslint.config(
       'apps/desktop/src-tauri/crates/carry/src/former.js',
       'apps/desktop/src-tauri/crates/agent-web/src/snapshot.js',
       'apps/desktop/src-tauri/crates/extensions/src/extensions/firefox/*.js',
+      'apps/desktop/src-tauri/crates/extensions/src/extensions/popup_target.js',
       'apps/desktop/src-tauri/crates/mcp-client/tests/fake-server.mjs',
       'packages/editor/src/frame-script.js',
     ],
@@ -451,6 +452,18 @@ export default tseslint.config(
   {
     files: ['apps/desktop/src-tauri/crates/extensions/src/extensions/firefox/*.js'],
     languageOptions: { globals: { ...globals.serviceworker, ...globals.webextensions } },
+  },
+  {
+    files: ['apps/desktop/src-tauri/crates/extensions/src/extensions/popup_target.js'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.webextensions,
+        ...Object.fromEntries(
+          ['ORDEN_CLOSES', 'ORDEN_ORIGIN', 'ORDEN_WINDOW', 'ORDEN_WANTED'].map((one) => [one, 'readonly']),
+        ),
+      },
+    },
   },
   {
     files: ['services/sync/src/**/*.ts'],

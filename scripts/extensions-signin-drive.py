@@ -10,6 +10,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import sys
 import time
 from typing import Any
 from devtools import Session, targets
@@ -37,10 +38,11 @@ BACKGROUND = (
     " chrome.storage.local.set({ signed: said.fork }).then(() => answer('signed')); return true })"
 )
 POPUP_JS = """Promise.all([chrome.tabs.query({ active: true, currentWindow: true }), chrome.storage.local.get('signed')]).then(([tabs, said]) => {
-  document.title = JSON.stringify({ tab: (tabs[0] && tabs[0].url) || null, signed: said.signed || null })
+  document.title = JSON.stringify({ tab: (tabs[0] && tabs[0].url) || null, id: (tabs[0] && tabs[0].id) ?? null, signed: said.signed || null, closes: typeof globalThis.__ordenPopupCloses })
 })
 document.getElementById('signin').onclick = () => chrome.tabs.create({ url: AUTHORIZE }).finally(() => window.close())
-document.getElementById('done').onclick = () => window.close()"""
+document.getElementById('done').onclick = () => window.close()
+document.getElementById('gone').onclick = () => chrome.tabs.getCurrent().then((own) => chrome.tabs.remove(own.id))"""
 PAGE = b"<!doctype html><title>a page</title><p style='font:20px sans-serif;margin:40px'>a page"
 AUTHORIZE = f"""<!doctype html><title>authorize</title>
 <body style="font:20px sans-serif;margin:40px;background:#fff;color:#123">
@@ -69,6 +71,12 @@ class Site(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 class Stop(Exception):
     pass
+class Away(Exception):
+    pass
+WORKERS = ("service_worker", "shared_worker", "worker", "background_page", "browser")
+UNREACHED = ("the store could not be reached", "the store did not hand out that extension")
+ALLOY_ONLY = sys.platform == "darwin"
+CHALLENGED = ("captcha", "verify you are human", "human verification")
 def free_port() -> int:
     with socket.socket() as one:
         one.bind(("127.0.0.1", 0))
@@ -79,7 +87,7 @@ def kept(config: pathlib.Path, authorize: str) -> None:
     folder.mkdir(parents=True)
     (folder / "manifest.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
     (folder / "background.js").write_text(BACKGROUND, encoding="utf-8")
-    (folder / "popup.html").write_text("<!doctype html><title>popup</title><body style='width:240px;height:90px'><button id='signin'>Sign in</button><button id='done'>Done</button><script src='popup.js'></script>", encoding="utf-8")
+    (folder / "popup.html").write_text("<!doctype html><title>popup</title><body style='width:240px;height:90px'><button id='signin'>Sign in</button><button id='done'>Done</button><button id='gone'>Gone</button><script src='popup.js'></script>", encoding="utf-8")
     (folder / "popup.js").write_text(POPUP_JS.replace("AUTHORIZE", json.dumps(authorize)), encoding="utf-8")
     entry = {"id": ID, "store": "chrome", "version": "1.0", "enabled": True, "pinned": True}
     (library / "library.json").write_text(json.dumps([entry]), encoding="utf-8")
@@ -95,6 +103,15 @@ class Drive:
         self.app: App | None = None
         self.after = "it started"
         self.shots = 0
+        self.skipped: list[str] = []
+    def outside(self, what: str, run: Any) -> bool:
+        try:
+            run()
+            return True
+        except Away as away:
+            self.skipped.append(f"{what}: {away}")
+            print(f"::warning::SKIPPED, not passed: {what}, for a reason outside Orden: {away}", flush=True)
+            return False
     def step(self, what: str) -> None:
         self.after = what
         print(f"step: {what}", flush=True)
@@ -152,7 +169,7 @@ class Drive:
     def target(self, wanted: str, seconds: float = 30) -> dict[str, Any]:
         until = time.monotonic() + seconds
         while time.monotonic() < until:
-            found = next((one for one in self.every() if one.get("type") == "page" and str(one.get("url", "")).startswith(wanted)), None)
+            found = next((one for one in self.every() if one.get("type") not in WORKERS and str(one.get("url", "")).startswith(wanted)), None)
             if found:
                 return found
             time.sleep(0.5)
@@ -219,14 +236,21 @@ def signed_in(drive: Drive, which: str, tab: str, url: str) -> None:
     store = drive.shown(tab)["store"]
     page = drive.popup(tab, ID)
     drive.told(page)
-    page.value("document.getElementById('done').click()")
+    closer = "gone" if which == "separate" and not ALLOY_ONLY else "done"
+    page.value(f"document.getElementById({json.dumps(closer)}).click()")
     page.close()
-    drive.closed_panel(f"the {which} popup closed itself")
+    drive.closed_panel(f"the {which} popup closed itself through its {closer} button")
     page = drive.popup(tab, ID)
     said = drive.told(page)
     if said.get("tab") != url:
         page.close()
         drive.fail(f"the popup over the {which} tab reads {said.get('tab')!r} as its tab, not {url!r}")
+    if not ALLOY_ONLY and not isinstance(said.get("id"), int):
+        page.close()
+        drive.fail(f"the popup over the {which} tab was not given Chromium's own tab for it: {said}")
+    if said.get("closes") != "undefined":
+        page.close()
+        drive.fail(f"the popup's page can reach the panel's close itself: {said}")
     if said.get("signed"):
         page.close()
         drive.fail(f"the popup in the {which} web data is signed in before it signed in: {said}")
@@ -252,6 +276,8 @@ def signed_in(drive: Drive, which: str, tab: str, url: str) -> None:
 def installed(drive: Drive, link: str, ext: str) -> None:
     said = drive.eval(f"return await window.__TAURI_INTERNALS__.invoke('extensions_install', {{ link: {json.dumps(link)} }}).then((one) => JSON.stringify(one), (error) => 'ERR ' + error)", 180)
     print(f"installed: {str(said)[:200]}", flush=True)
+    if isinstance(said, str) and said.startswith("ERR") and any(why in said for why in UNREACHED):
+        raise Away(f"{link} could not be downloaded: {said}")
     if not isinstance(said, str) or said.startswith("ERR") or ext not in said or '"pending":true' in said:
         drive.fail(f"{link} did not install and run: {said!r}")
 def ublock(drive: Drive, tab: str) -> None:
@@ -275,8 +301,12 @@ def proton(drive: Drive, tab: str) -> None:
     drive.closed_panel("Proton Pass's popup closed itself as it opened Proton's sign-in")
     drive.front("https://account.proton.me/")
     account = Session(drive.target("https://account.proton.me/"))
-    said = drawn(drive, account, "Proton's sign-in tab", lambda one: one.get("drawn", 0) >= 10 and one.get("words"))
+    said = drawn(drive, account, "Proton's sign-in tab", lambda one: str(one.get("href", "")).startswith("chrome-error") or (one.get("drawn", 0) >= 10 and one.get("words")))
     account.close()
+    words = str(said.get("words", "")).lower()
+    if str(said.get("href", "")).startswith("chrome-error") or any(one in words for one in CHALLENGED):
+        drive.shot("proton-away")
+        raise Away(f"Proton's sign-in page did not come up as itself: {said}")
     drive.shot("proton-signin-tab")
     print(f"Proton's sign-in tab: {said}", flush=True)
 def drive(it: Drive) -> None:
@@ -288,13 +318,16 @@ def drive(it: Drive) -> None:
     signed_in(it, "global", one, one_url)
     signed_in(it, "separate", two, two_url)
     it.shown(two)
-    it.step("Proton Pass and uBlock Origin Lite are installed from the Chrome Web Store while the tab in the note's own web data was the last one used")
-    installed(it, PASS_LINK, PASS)
-    installed(it, UBLOCK_LINK, UBLOCK)
-    three = it.opened(three_url)
-    print(f"the tab both run over: {it.shown(three)}", flush=True)
-    ublock(it, three)
-    proton(it, three)
+    it.step("uBlock Origin Lite is installed from the Chrome Web Store while the tab in the note's own web data was the last one used")
+    three: str | None = None
+    if it.outside("uBlock Origin Lite's install", lambda: installed(it, UBLOCK_LINK, UBLOCK)):
+        three = it.opened(three_url)
+        print(f"the tab it runs over: {it.shown(three)}", flush=True)
+        ublock(it, three)
+    it.step("Proton Pass is installed from the Chrome Web Store")
+    if it.outside("Proton Pass's install", lambda: installed(it, PASS_LINK, PASS)):
+        three = three or it.opened(three_url)
+        it.outside("Proton's sign-in page", lambda: proton(it, three))
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
@@ -321,7 +354,12 @@ def main() -> int:
     if wrong:
         print(f"::error::{wrong}", flush=True)
         return 1
-    print("an extension's sign-in opens a tab with its page in the extension's own web data, signs it in there, and its popup's panel goes; uBlock Origin Lite's popup names its site", flush=True)
+    print("an extension's sign-in opens a tab with its page in the extension's own web data, signs it in there, and its popup's panel goes", flush=True)
+    if it.skipped:
+        for one in it.skipped:
+            print(f"::warning::SKIPPED, not passed: {one}", flush=True)
+        return 0
+    print("uBlock Origin Lite's popup names its site, and Proton Pass's Sign in with Proton opens Proton's sign-in page", flush=True)
     return 0
 if __name__ == "__main__":
     raise SystemExit(main())

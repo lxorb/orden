@@ -1704,7 +1704,12 @@ class Workspace {
     this.showNote()
     this.persist()
   }
-  openPage(url: string, ask: TabAsk = 'plain', opener?: string, apart?: string | null): string | null {
+  openPage(
+    url: string,
+    ask: TabAsk = 'plain',
+    opener?: string,
+    kept?: { apart: string | null; inPrivate: boolean },
+  ): string | null {
     if (viewport.touch) return null
     const back = ask === 'behind' && !viewport.touch
     const from = this.tabs.find((one) => one.id === opener)
@@ -1722,9 +1727,9 @@ class Workspace {
     tab.address = url
     const pages = webPages()
     pages.named(tab.id, url, plainOrigin(url))
-    tab.inPrivate = from?.inPrivate === true
+    tab.inPrivate = kept ? kept.inPrivate : from?.inPrivate === true
     pages.privately(tab.id, tab.inPrivate)
-    tab.apart = apart ?? (from ? apartOf(from) : null)
+    tab.apart = kept ? kept.apart : from ? apartOf(from) : null
     tab.behind = from ? (from.path ?? from.behind) : null
     this.add(tab, !back, from?.id ?? this.openedFrom(howFor(ask), pane))
     if (!back) {

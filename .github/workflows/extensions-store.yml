@@ -2,7 +2,7 @@ name: extensions-store
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, unstable]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - apps/desktop/src-tauri/crates/extensions/**
@@ -16,7 +16,16 @@ on:
       - scripts/extensions-web-data-drive.py
       - scripts/extensions-signin-drive.py
       - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/cef_impl/client/unhosted.rs
+      - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/cef_impl/client/file_dialog.rs
+      - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/cef_impl/client/mod.rs
+      - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/folder_pick.rs
+      - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/runtime.rs
+      - apps/desktop/src-tauri/src/launch.rs
+      - apps/desktop/src-tauri/src/lib.rs
+      - apps/desktop/src-tauri/crates/web/src/web_stores.rs
       - apps/desktop/src/lib/web-tab/src/handed.ts
+      - apps/desktop/src/lib/web-tab/src/web-data.svelte.ts
+      - apps/desktop/src/lib/workspace/src/workspace.svelte.ts
       - apps/desktop/src-tauri/crates/web/src/engine.rs
       - scripts/devtools.py
       - scripts/native_app.py

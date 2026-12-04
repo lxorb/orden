@@ -3,18 +3,18 @@ import { beforeEach, expect, test, vi } from 'vitest'
 interface Opened {
   url: string
   ask: string
-  apart?: string | null
+  kept?: { apart: string | null; inPrivate: boolean }
 }
 const world = vi.hoisted(() => ({
   opened: [] as Opened[],
   waiting: [] as unknown,
-  heard: new Map<string, (event: { payload: unknown }) => void>(),
+  heard: null as ((event: { payload: unknown }) => void) | null,
   asked: [] as string[],
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    openPage: (url: string, ask: string, _opener?: string, apart?: string | null) => {
-      world.opened.push(apart === undefined ? { url, ask } : { url, ask, apart })
+    openPage: (url: string, ask: string, _opener?: string, kept?: { apart: string | null; inPrivate: boolean }) => {
+      world.opened.push(kept ? { url, ask, kept } : { url, ask })
       return 'tab'
     },
   },
@@ -30,21 +30,21 @@ vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     listen: (event: string, handler: (event: { payload: unknown }) => void) => {
       world.asked.push(`listen ${event}`)
-      world.heard.set(event, handler)
+      world.heard = handler
       return Promise.resolve(() => undefined)
     },
   }),
 }))
-const { hearPages, showKept, showPages } = await import('./handed')
+const { hearPages, showPages } = await import('./handed')
 beforeEach(() => {
   world.opened = []
   world.waiting = []
-  world.heard.clear()
+  world.heard = null
   world.asked = []
 })
 test('listens before it asks, so no page falls between the two', async () => {
   await hearPages()
-  expect(world.asked).toEqual(['listen orden://open-pages', 'listen orden://open-page-kept', 'take_startup_pages'])
+  expect(world.asked).toEqual(['listen orden://open-pages', 'take_startup_pages'])
 })
 test('the pages the app was started for open as tabs in front, in order', async () => {
   world.waiting = ['https://one.example/', 'https://two.example/a?b=1']
@@ -56,7 +56,7 @@ test('the pages the app was started for open as tabs in front, in order', async 
 })
 test('and so does a page that arrives while it runs', async () => {
   await hearPages()
-  world.heard.get('orden://open-pages')?.({ payload: ['http://three.example/'] })
+  world.heard?.({ payload: ['http://three.example/'] })
   expect(world.opened).toEqual([{ url: 'http://three.example/', ask: 'front' }])
 })
 test('nothing but a page on the web opens anything', () => {
@@ -79,22 +79,31 @@ test("an extension's own page it opened by itself is a tab too, and no other of 
   showPages([page, 'chrome-extension://not-an-id/welcome.html', 'chrome://settings/'])
   expect(world.opened).toEqual([{ url: page, ask: 'front' }])
 })
-test("a page an extension opened in a note's own web data opens in front in that web data", async () => {
+test("a page an extension opened in a note's own web data, or privately, opens in front where it was opened", async () => {
+  world.waiting = [{ url: 'https://account.example/authorize?app=x', store: 'note_3f9a0c17e2b4d685', private: false }]
   await hearPages()
-  world.heard.get('orden://open-page-kept')?.({
-    payload: { url: 'https://account.example/authorize?app=x', store: 'note_3f9a0c17e2b4d685' },
+  world.heard?.({
+    payload: [{ url: 'https://private.example/', store: null, private: true }, 'https://shared.example/'],
   })
-  showKept({ url: 'https://shared.example/', store: 'space_0-k3j9x2' })
   expect(world.opened).toEqual([
-    { url: 'https://account.example/authorize?app=x', ask: 'front', apart: '3f9a0c17e2b4d685' },
-    { url: 'https://shared.example/', ask: 'front', apart: null },
+    {
+      url: 'https://account.example/authorize?app=x',
+      ask: 'front',
+      kept: { apart: '3f9a0c17e2b4d685', inPrivate: false },
+    },
+    { url: 'https://private.example/', ask: 'front', kept: { apart: null, inPrivate: true } },
+    { url: 'https://shared.example/', ask: 'front' },
   ])
 })
-test('nothing but a page on the web opens in a web data of its own', () => {
-  showKept({ url: 'javascript:alert(1)', store: 'note_3f9a0c17e2b4d685' })
-  showKept({ url: 'https://fine.example/', store: 42 })
-  showKept({ url: 'https://fine.example/' })
-  showKept(['https://fine.example/'])
-  showKept(null)
+test('nothing but a page on the web opens where it was opened, and never in other web data than it names', () => {
+  showPages([
+    { url: 'javascript:alert(1)', store: 'note_3f9a0c17e2b4d685', private: false },
+    { url: 'https://fine.example/', store: 42, private: false },
+    { url: 'https://fine.example/', store: 'space_0-k3j9x2', private: false },
+    { url: 'https://fine.example/', store: 'note_3f9a0c17e2b4d685', private: true },
+    { url: 'https://fine.example/', store: 'note_3f9a0c17e2b4d685' },
+    { url: 'https://fine.example/' },
+    null,
+  ])
   expect(world.opened).toEqual([])
 })

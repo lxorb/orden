@@ -573,8 +573,8 @@ impl Cef {
   /// its own install. Chrome would put it in a window of its own, tab strip, address bar
   /// and all; the runtime takes that window off the screen as it is made, hands the address
   /// its first navigation goes to here with the cache path of the profile it was opened in,
-  /// for the application to open where it opens pages of that profile, and closes the
-  /// browser. On the browser process's UI thread.
+  /// empty for an incognito one, for the application to open where it opens pages of that
+  /// profile, and closes the browser. On the browser process's UI thread.
   #[must_use]
   pub fn on_unhosted_tab<F>(mut self, handler: F) -> Self
   where
