@@ -13,8 +13,7 @@ reached as (
   select ch.id as chat, sp.id as space,
          coalesce(me.user_id, me.guest_id) as id, (me.guest_id is not null) as guest,
          case when me.user_id is not null and sp.user_id = me.user_id then 'owner'
-              when 'write' in (coalesce(ms.role, ''), coalesce(mi.role, ''),
-                               coalesce(gs.role, ''), coalesce(gi.role, '')) then 'write'
+              when 'write' in (coalesce(ms.role, ''), coalesce(mi.role, ''), coalesce(gi.role, '')) then 'write'
               else 'read' end as role
     from me
     join chats ch on ch.id = ${chat} and ch.ended_at is null
@@ -22,11 +21,9 @@ reached as (
     left join notes f on f.id = ch.file_id and f.space_id = ch.space_id and f.deleted = 0
     left join space_members ms on ms.space_id = sp.id and ms.email = me.email and ms.item = ''
     left join space_members mi on ${heldUnder('mi', false, 'me.email', 'sp.id', 'f.id')}
-    left join guest_members gs on gs.space_id = sp.id and gs.guest_id = me.guest_id
-                              and gs.item = '' and gs.joined_at is not null
     left join guest_members gi on ${heldUnder('gi', true, 'me.guest_id', 'sp.id', 'f.id')}
    where (me.user_id is not null and sp.user_id = me.user_id) or ms.role is not null
-      or mi.role is not null or gs.role is not null or gi.role is not null
+      or mi.role is not null or gi.role is not null
 )`
 const TOKEN_ME = `me as (
   select u.id as user_id, u.email as email, null as guest_id
@@ -108,7 +105,7 @@ people as (
   union all
   select g.guest_id, 1, case g.role when 'write' then 2 else 1 end
     from c join guest_members g on g.space_id = c.space_id
-                               and (g.item = '' or ${under('g.space_id', 'g.item', 'c.file_id')})
+                               and g.item <> '' and ${under('g.space_id', 'g.item', 'c.file_id')}
                                and g.joined_at is not null
 )
 select id, guest, max(rank) as rank,

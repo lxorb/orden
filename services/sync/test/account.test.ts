@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { KEPT_FOR, sweepLeaving } from '../src/sync-server-accounts/src/account'
 import { NO_SECOND_FACTOR } from '../src/sync-server/src/api'
-import { type Answer, call, file, joined, mail, signIn, stored, type TestEnv, testEnv } from './harness'
+import { type Answer, call, file, joined, mail, signIn, stored, type TestEnv, testEnv, pastGuest } from './harness'
 
 interface LeavingView {
   resendIn?: number
@@ -197,14 +197,8 @@ describe('the door', () => {
     })
     const program = minted.json.token ?? ''
     const space = (await call<LeavingView>(env, '/v1/spaces', { token, body: { name: 'Open' } })).json.space?.id
-    const linked = await call<{ link: { url: string } }>(env, `/v1/spaces/${space}/share/link`, {
-      method: 'PUT',
-      token,
-      body: { role: 'write', mode: 'open' },
-    })
-    const link = /\/join\/([a-f0-9]+)/.exec(linked.json.link.url)?.[1]
-    const guest = (await call<LeavingView>(env, `/v1/join/${link}`, { method: 'POST', body: {} })).json.token
-    for (const as of [program, guest ?? '']) {
+    const guest = (await pastGuest(env, space ?? '')).token
+    for (const as of [program, guest]) {
       expect((await call(env, '/v1/account/delete/code', { token: as, body: {} })).status).toBe(403)
       expect((await verify('123456', as)).status).toBe(403)
       expect((await confirm('x', as)).status).toBe(403)
@@ -227,7 +221,7 @@ describe('thirty days to change its mind', () => {
       (await call<LeavingView>(env, `/v1/spaces/${mine}/notes`, { token, body: { path: 'shared.md', content: 'x' } }))
         .json.note?.id ?? ''
     await joined(env, token, mine, OTHER, 'read', { as: other })
-    const made = await call<{ link?: { url: string } }>(env, `/v1/spaces/${mine}/share/link`, {
+    const made = await call<{ link?: { url: string } }>(env, `/v1/spaces/${mine}/share/link?item=${note}`, {
       method: 'PUT',
       token,
       body: { role: 'read', mode: 'open' },
@@ -411,9 +405,7 @@ describe('thirty days to change its mind', () => {
     expect((await call<LeavingView>(env, '/v1/spaces', { token: other })).json.spaces?.map((one) => one.id)).toContain(
       mine,
     )
-    expect((await call<LeavingView>(env, '/v1/spaces', { token: guest })).json.spaces?.map((one) => one.id)).toEqual([
-      mine,
-    ])
+    expect((await call(env, `/v1/notes/${note}`, { token: guest })).status).toBe(200)
     expect(env.db.prepare('select count(*) as many from space_links where space_id = ?').get(mine)).toEqual({ many: 1 })
   })
   test('and after the day the space is gone for the member and the guest', async () => {
@@ -423,7 +415,7 @@ describe('thirty days to change its mind', () => {
     expect(
       (await call<LeavingView>(env, '/v1/spaces', { token: other })).json.spaces?.map((one) => one.id),
     ).not.toContain(mine)
-    expect((await call<LeavingView>(env, '/v1/spaces', { token: guest })).json.spaces ?? []).toEqual([])
+    expect((await call(env, `/v1/notes/${note}`, { token: guest })).status).not.toBe(200)
   })
   test('a space shared with it keeps it as a member until the day', async () => {
     const other = await signIn(env, OTHER)
@@ -497,7 +489,14 @@ describe('what is left', () => {
     const other = await signIn(env, OTHER)
     const theirs = (await call<LeavingView>(env, '/v1/spaces', { token: other, body: { name: 'Theirs' } })).json.space
       ?.id
-    const made = await call<{ link?: { url: string } }>(env, `/v1/spaces/${theirs}/share/link`, {
+    const note =
+      (
+        await call<LeavingView>(env, `/v1/spaces/${theirs}/notes`, {
+          token: other,
+          body: { path: 'a.md', content: 'x' },
+        })
+      ).json.note?.id ?? ''
+    const made = await call<{ link?: { url: string } }>(env, `/v1/spaces/${theirs}/share/link?item=${note}`, {
       method: 'PUT',
       token: other,
       body: { role: 'write', mode: 'approval' },
@@ -508,10 +507,9 @@ describe('what is left', () => {
       body: { email: ME },
     })
     const { id } = env.db.prepare('select id from guests where email = ?').get(ME) as { id: string }
-    await call(env, `/v1/spaces/${theirs}/share/guests/${id}`, { method: 'POST', token: other })
+    await call(env, `/v1/spaces/${theirs}/share/guests/${id}?item=${note}`, { method: 'POST', token: other })
     expect((await leave()).status).toBe(200)
-    const listed = await call<LeavingView>(env, '/v1/spaces', { token: asked.json.token })
-    expect(listed.json.spaces?.map((one) => one.id)).toEqual([theirs])
+    expect((await call(env, `/v1/notes/${note}`, { token: asked.json.token })).status).toBe(200)
     expect(env.db.prepare('select email from guests where id = ?').get(id)).toEqual({ email: null })
   })
   test('its own space goes for everybody it was shared with', async () => {

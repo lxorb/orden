@@ -17,9 +17,8 @@ export interface Reached {
 const reach = (pairs: string, machine: string) => `with ${pairs}
 select p.who as who, p.term as term, p.guest as guest,
        case when sp.user_id = p.who and p.guest = 0 then 'owner'
-            when 'write' in (coalesce(ms.role, ''), coalesce(mi.role, ''),
-                             coalesce(gs.role, ''), coalesce(gi.role, '')) then 'write'
-            when coalesce(ms.role, mi.role, gs.role, gi.role) is not null then 'read'
+            when 'write' in (coalesce(ms.role, ''), coalesce(mi.role, ''), coalesce(gi.role, '')) then 'write'
+            when coalesce(ms.role, mi.role, gi.role) is not null then 'read'
             else null end as role,
        (t.user_id = p.who and p.guest = 0) as owns,
        coalesce(n.deleted, 1) as deleted,
@@ -35,8 +34,6 @@ select p.who as who, p.term as term, p.guest as guest,
   left join users u on u.id = p.who and p.guest = 0
   left join space_members ms on ms.space_id = sp.id and ms.email = u.email and ms.item = ''
   left join space_members mi on ${heldUnder('mi', false, 'u.email', 'sp.id', 'n.id')}
-  left join guest_members gs on gs.space_id = sp.id and gs.guest_id = p.who and p.guest = 1
-                            and gs.item = '' and gs.joined_at is not null
   left join guest_members gi on p.guest = 1 and ${heldUnder('gi', true, 'p.who', 'sp.id', 'n.id')}`
 export const DOOR = reach(
   `me as (

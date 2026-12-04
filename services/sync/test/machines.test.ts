@@ -211,15 +211,13 @@ describe('the door', () => {
     const again = await call(env, '/v2/online/terms', { token: owner, body: { term: 'term-1' } })
     expect(again.json).toEqual(term)
   })
-  test('lets in all five holders as what they are, and nobody may type but the owner', async () => {
+  test('lets in the three holders as what they are, no guest of the whole space, and nobody may type but the owner', async () => {
     const { owner, writer, reader, guests, term } = await made()
     const seen: Record<string, { role: string; owns: string; guest: string; typing: string }> = {}
     for (const [name, token] of Object.entries({
       owner,
       writer,
       reader,
-      guestWrite: guests.write,
-      guestRead: guests.read,
     })) {
       door.asked.length = 0
       expect((await knock('term-1', token)).status, name).toBe(200)
@@ -233,12 +231,13 @@ describe('the door', () => {
         typing: asked?.headers.get('x-orden-typing') ?? '',
       }
     }
+    door.asked.length = 0
+    for (const token of [guests.write, guests.read]) await knock('term-1', token)
+    expect(door.asked).toEqual([])
     expect(seen).toEqual({
       owner: { role: 'owner', owns: 'yes', guest: 'no', typing: 'owner' },
       writer: { role: 'write', owns: 'no', guest: 'no', typing: 'owner' },
       reader: { role: 'read', owns: 'no', guest: 'no', typing: 'owner' },
-      guestWrite: { role: 'write', owns: 'no', guest: 'yes', typing: 'owner' },
-      guestRead: { role: 'read', owns: 'no', guest: 'yes', typing: 'owner' },
     })
     const types = (typing: 'owner' | 'writers') =>
       Object.fromEntries(
@@ -251,15 +250,11 @@ describe('the door', () => {
       owner: true,
       writer: false,
       reader: false,
-      guestWrite: false,
-      guestRead: false,
     })
     expect(types('writers')).toEqual({
       owner: true,
       writer: true,
       reader: false,
-      guestWrite: false,
-      guestRead: false,
     })
   })
   test('only the owner’s socket may wake the machine', async () => {
@@ -1029,7 +1024,7 @@ describe('a machine', () => {
         },
       }),
     )
-  test('revocation closes a socket at once, and a reader’s typing is taken away', async () => {
+  test('revocation closes a socket at once, and a guest of the whole space never stays', async () => {
     const running = await machine(env, ID, user)
     const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
     const guest = await join(running, {
@@ -1043,8 +1038,7 @@ describe('a machine', () => {
     expect(writer.closedWith?.code).toBe(4403)
     env.db.prepare("update guest_members set role = 'read' where guest_id = 'guest-write'").run()
     await revoke(running, 'guest-write', 'read')
-    expect(guest.closedWith).toBeNull()
-    expect(guest.of('role').at(-1)).toEqual({ t: 'role', type: false })
+    expect(guest.closedWith?.code).toBe(4403)
   })
   test('revocation leaves a socket the person still reaches the terminal by', async () => {
     const running = await machine(env, ID, user)

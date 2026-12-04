@@ -21,8 +21,6 @@ whole as (
   select sp.id as space_id from me join spaces sp on sp.user_id = me.user_id and sp.deleted = 0 and sp.chats = 1
   union select m.space_id from me join space_members m on m.email = me.email and m.item = ''
     join spaces sp on sp.id = m.space_id and sp.deleted = 0 and sp.chats = 1
-  union select g.space_id from me join guest_members g on g.guest_id = me.guest_id and g.item = ''
-    and g.joined_at is not null join spaces sp on sp.id = g.space_id and sp.deleted = 0 and sp.chats = 1
 )
 select c.id as id, c.space_id as space, c.name as name, c.place as place
   from whole w join chat_categories c on c.space_id = w.space_id
@@ -48,7 +46,7 @@ export async function categoriesFor(
 }
 const PEOPLE = `select sp.user_id as id from spaces sp where sp.id = ?1
   union select u.id from space_members m join users u on u.email = m.email where m.space_id = ?1
-  union select g.guest_id from guest_members g where g.space_id = ?1 and g.joined_at is not null`
+  union select g.guest_id from guest_members g where g.space_id = ?1 and g.item <> '' and g.joined_at is not null`
 export async function toldOfCategories(env: Env, space: string): Promise<void> {
   const { results } = await env.DB.prepare(PEOPLE).bind(space).all<{ id: string }>()
   await tellHubs(

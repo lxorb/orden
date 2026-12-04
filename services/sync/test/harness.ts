@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import app from '../src'
+import { newGuest } from '../src/sync-server/src/guests'
 import type { Env } from '../src/sync-server/src/types'
 import { type TestEnv, testEnv } from '../src/sync-server/test/fakes'
 
@@ -129,6 +130,7 @@ export interface Reply {
   waiting: boolean
   declined: boolean
   guest: { id: string; name: string }
+  item: { id: string; role: string }
   note: NoteView
   notes: NoteView[]
   content: string
@@ -287,6 +289,21 @@ export async function signIn(env: Env, email: string, guest?: string): Promise<s
   })
   if (verified.status !== 200) throw new Error(`sign-in failed: ${verified.text}`)
   return verified.json.token
+}
+export async function pastGuest(
+  env: TestEnv,
+  space: string,
+  role: 'write' | 'read' = 'write',
+  { waiting = false, email = null }: { waiting?: boolean; email?: string | null } = {},
+): Promise<{ token: string; id: string }> {
+  const made = await newGuest(env, 'Windows', email, email)
+  env.db
+    .prepare(
+      `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)
+       values (?, ?, '', ?, ?, ?)`,
+    )
+    .run(space, made.guest.id, role, waiting ? null : Date.now(), Date.now())
+  return { token: made.token, id: made.guest.id }
 }
 export function file(size: number, seed = 0): { bytes: Uint8Array; hash: string } {
   const bytes = new Uint8Array(size).fill(seed)

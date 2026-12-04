@@ -14,6 +14,7 @@ import {
   type ShareView,
   type TestEnv,
   type TrashView,
+  pastGuest,
 } from './harness'
 import { framed, live } from './sync2'
 
@@ -49,10 +50,8 @@ async function shareLink(role: 'write' | 'read', mode: 'open' | 'approval'): Pro
   if (!found?.[1]) throw new Error('no link was made')
   return found[1]
 }
-async function guestAt(role: 'write' | 'read', device = 'Windows'): Promise<string> {
-  const token = await shareLink(role, 'open')
-  const { json } = await call(env, `/v1/join/${token}`, { method: 'POST', body: { device } })
-  return json.token
+async function guestAt(role: 'write' | 'read'): Promise<string> {
+  return (await pastGuest(env, space, role)).token
 }
 async function guestOf(token: string): Promise<string> {
   return (await call(env, '/v1/me', { token })).json.guest.id
@@ -323,8 +322,18 @@ const HOLDERS: { as: string; role: 'read' | 'write' | 'owner'; guest?: true; tok
   { as: 'the owner', role: 'owner', token: () => owner },
   { as: 'a writer', role: 'write', token: () => writer },
   { as: 'a reader', role: 'read', token: () => reader },
-  { as: 'a guest who may write', role: 'write', guest: true, token: () => guestWriter },
-  { as: 'a guest who may read', role: 'read', guest: true, token: () => guestReader },
+  {
+    as: 'a guest of the whole space who could write (lxorb/orden-issues#1973)',
+    role: 'write',
+    guest: true,
+    token: () => guestWriter,
+  },
+  {
+    as: 'a guest of the whole space who could read (lxorb/orden-issues#1973)',
+    role: 'read',
+    guest: true,
+    token: () => guestReader,
+  },
 ]
 describe("a shared space's icon", () => {
   test("a member with full access sets it for everyone in the space, and the name stays the owner's", async () => {
@@ -377,18 +386,15 @@ describe('every route that names a space', () => {
     readingGuest = await guestOf(guestReader)
     const asking = await shareLink('read', 'approval')
     await call(env, `/v1/join/${asking}`, { method: 'POST', token: stranger })
-    const knocked = await call(env, `/v1/join/${asking}`, {
-      method: 'POST',
-      body: { name: 'Ada' },
-    })
-    waitingGuest = knocked.json.guest.id
+    waitingGuest = (await pastGuest(env, space, 'read', { waiting: true })).id
   })
   for (const route of ROUTES) {
     for (const holder of HOLDERS) {
-      const allowed = RANK[holder.role] >= RANK[route.needs] && !(route.accountsOnly && holder.guest)
+      const allowed = RANK[holder.role] >= RANK[route.needs] && !holder.guest
       test(`${allowed ? 'lets' : 'refuses'} ${holder.as} through ${route.what}`, async () => {
         const { status } = await route.go(holder.token())
         if (allowed) expect(status).toBeLessThan(400)
+        else if (holder.guest) expect([403, 404]).toContain(status)
         else expect(status).toBe(403)
       })
     }
@@ -458,9 +464,14 @@ describe('every route that names a space', () => {
   ]
   for (const item of ITEMS) {
     for (const holder of HOLDERS) {
-      const allowed = RANK[holder.role] >= RANK[item.needs]
+      const allowed = RANK[holder.role] >= RANK[item.needs] && !holder.guest
       test(`${allowed ? 'lets' : 'refuses'} ${holder.as} through ${item.what}`, async () => {
         const { status, result } = await item.go(holder.token())
+        if (holder.guest) {
+          if (status === 200) expect(result).toMatchObject({ refused: 'gone' })
+          else expect(status).toBe(404)
+          return
+        }
         expect(status).toBe(200)
         if (allowed) expect(result).not.toHaveProperty('refused')
         else expect(result).toMatchObject({ refused: 'role' })
@@ -869,7 +880,7 @@ describe('as many people as one space holds', () => {
     await guestAt('read')
     const token = await shareLink('read', 'approval')
     await call(env, `/v1/join/${token}`, { method: 'POST', token: stranger })
-    await call(env, `/v1/join/${token}`, { method: 'POST', body: { name: 'Wren' } })
+    await pastGuest(env, space, 'read', { waiting: true })
     expect((await shareView()).json.seats).toEqual({ used: 4, most: 10 })
   })
   test('an open link lets no account in when it is full', async () => {
@@ -879,15 +890,6 @@ describe('as many people as one space holds', () => {
     expect(joined.status).toBe(409)
     expect(joined.json.error).toBe(FULL)
     expect((await shareView()).json.members).toHaveLength(MOST_IN_A_SPACE - 1)
-  })
-  test('an open link lets no guest in when it is full, and keeps no guest for it', async () => {
-    const token = await shareLink('read', 'open')
-    fillMembers()
-    const guestsBefore = (env.db.prepare('select count(*) as n from guests').get() as { n: number }).n
-    const joined = await call(env, `/v1/join/${token}`, { method: 'POST', body: { device: 'Windows' } })
-    expect(joined.status).toBe(409)
-    expect(joined.json.error).toBe(FULL)
-    expect((env.db.prepare('select count(*) as n from guests').get() as { n: number }).n).toBe(guestsBefore)
   })
   test('somebody already in is still let in when it is full', async () => {
     const token = await shareLink('read', 'open')
@@ -950,11 +952,8 @@ describe('as many people as one space holds', () => {
     expect(held('space_requests')).toBe(MOST_MEMBERS)
   })
   test('lets a guest wait when it is full, and no waiting guest in', async () => {
-    const token = await shareLink('read', 'approval')
     fillGuests(MOST_IN_A_SPACE - 1)
-    const waiting = await call(env, `/v1/join/${token}`, { method: 'POST', body: { name: 'Wren' } })
-    expect(waiting.json.waiting).toBe(true)
-    const guest = await guestOf(waiting.json.token)
+    const guest = (await pastGuest(env, space, 'read', { waiting: true })).id
     const admitted = await call(env, `/v1/spaces/${space}/share/guests/${guest}`, {
       method: 'POST',
       token: owner,
@@ -967,9 +966,7 @@ describe('as many people as one space holds', () => {
     expect(joined.n).toBe(MOST_IN_A_SPACE - 1)
   })
   test('leaves a guest out who is declined just as they are let in elsewhere', async () => {
-    const token = await shareLink('read', 'approval')
-    const waiting = await call(env, `/v1/join/${token}`, { method: 'POST', body: { name: 'Wren' } })
-    const guest = await guestOf(waiting.json.token)
+    const guest = (await pastGuest(env, space, 'read', { waiting: true })).id
     env.justBefore(/update guest_members set declined_at/, () =>
       env.db.prepare('update guest_members set joined_at = ? where guest_id = ?').run(Date.now(), guest),
     )
@@ -977,21 +974,6 @@ describe('as many people as one space holds', () => {
     expect(
       env.db.prepare('select count(*) as n from guest_members where guest_id = ? and joined_at is not null').get(guest),
     ).toEqual({ n: 0 })
-  })
-  test('lets in no more guests than it holds when many come at once', async () => {
-    const token = await shareLink('read', 'open')
-    fillGuests(MOST_IN_A_SPACE - 2)
-    const guestsBefore = (env.db.prepare('select count(*) as n from guests').get() as { n: number }).n
-    const answers = await Promise.all(
-      [0, 1, 2].map(() => call(env, `/v1/join/${token}`, { method: 'POST', body: { device: 'Windows' } })),
-    )
-    const joined = env.db
-      .prepare('select count(*) as n from guest_members where space_id = ? and joined_at is not null')
-      .get(space) as { n: number }
-    expect(joined.n).toBe(MOST_IN_A_SPACE - 1)
-    expect(answers.filter((one) => one.status === 409)).toHaveLength(2)
-    const guestsAfter = (env.db.prepare('select count(*) as n from guests').get() as { n: number }).n
-    expect(guestsAfter - guestsBefore).toBe(1)
   })
   test('does not count a note shared on its own, and lets a full space share its notes', async () => {
     fillMembers()
@@ -1064,11 +1046,21 @@ describe('a share link', () => {
     })
     expect(wrote.status).toBe(200)
   })
-  test('says what it offers to somebody who has not signed in', async () => {
-    const token = await link('read', 'open')
-    const { json } = await call<JoinView>(env, `/v1/join/${token}`)
-    expect(json).toMatchObject({ kind: 'link', space: SHARED, role: 'read', asks: false })
-    expect(json.email).toBeNull()
+  test('says no more than the name of the space to somebody who has not signed in', async () => {
+    for (const mode of ['open', 'approval'] as const) {
+      const token = await link('read', mode)
+      const { json } = await call<JoinView>(env, `/v1/join/${token}`)
+      expect(json).toEqual({
+        kind: 'link',
+        space: SHARED,
+        note: null,
+        role: null,
+        email: null,
+        asks: false,
+        from: null,
+        signIn: true,
+      })
+    }
   })
   test('asks first when it is set to, and tells the owner somebody is waiting', async () => {
     const token = await link('read', 'approval')
@@ -1084,6 +1076,7 @@ describe('a share link', () => {
     const token = await link('read', 'approval')
     const { json } = await call(env, `/v1/join/${token}`, { method: 'POST', token: stranger })
     expect(json.waiting).toBe(true)
+    expect((json as unknown as JoinView).from).toBe('owner')
     expect(json.space).toBeUndefined()
   })
   test('lets somebody in once the owner accepts, at the role the link offered', async () => {
@@ -1208,12 +1201,15 @@ describe('a share link', () => {
     expect((await call(env, '/v1/join/deadbeef')).status).toBe(404)
     expect((await call(env, '/v1/join/deadbeef', { method: 'POST', token: stranger })).status).toBe(404)
   })
-  test('needs no session at all: it hands out a guest instead', async () => {
-    const token = await link('read', 'open')
-    const { status, json } = await call(env, `/v1/join/${token}`, { method: 'POST' })
-    expect(status).toBe(200)
-    expect(json.token).toBeTruthy()
-    expect(json.guest.name).toBeTruthy()
+  test('lets nobody in without an account, and makes no guest (lxorb/orden-issues#1973)', async () => {
+    for (const mode of ['open', 'approval'] as const) {
+      const token = await link('write', mode)
+      const { status, json } = await call(env, `/v1/join/${token}`, { method: 'POST', body: { name: 'Wren' } })
+      expect(status).toBe(403)
+      expect(json).toEqual({ error: 'sign in to join this space', signIn: true })
+    }
+    expect(env.db.prepare('select count(*) as n from guests').get()).toEqual({ n: 0 })
+    expect((await shareView()).json.requests).toEqual([])
   })
 })
 describe('a note written in a space somebody shared', () => {

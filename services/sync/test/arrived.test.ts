@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { subprotocol } from '@orden/rooms'
-import { call, invitation, mail, signIn, testEnv, type ShareView, type TestEnv } from './harness'
+import { call, invitation, mail, signIn, testEnv, type ShareView, type TestEnv, pastGuest } from './harness'
 
 const OWNER = 'owner@example.com'
 const ANN = 'ann@example.com'
@@ -88,7 +88,7 @@ describe('a person invited by mail is in, not invited, however they came in', ()
   })
   test('as a guest who then signs in with the invited address', async () => {
     await invitation(env, owner, space, ANN, 'write')
-    const guest = (await follow(await openLink('open', 'read'))).json.token
+    const guest = (await pastGuest(env, space, 'read')).token
     await signIn(env, ANN, guest)
     expect((await standing(ANN))?.pending).toBe(false)
   })

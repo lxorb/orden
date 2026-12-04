@@ -1,7 +1,7 @@
 import { subprotocol } from '@orden/rooms'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/sync-server/src/crypto'
-import { call, signIn, type TestEnv, testEnv } from './harness'
+import { call, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 
 const DEVICE = 'device-laptop'
 function doorway(): { HUB: DurableObjectNamespace; asked: { id: string; headers: Headers }[] } {
@@ -125,21 +125,13 @@ describe('the hub door', () => {
   test('lets a guest in to a hub of its own', async () => {
     const owner = await session('owner@example.com')
     const space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Shared' } })).json.space.id
-    const link = await call<{ link: { url: string } }>(env, `/v1/spaces/${space}/share/link`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'open' },
-    })
-    const joined = await call(env, `/v1/join/${/\/join\/([a-f0-9]+)/.exec(link.json.link.url)?.[1] ?? ''}`, {
-      method: 'POST',
-    })
-    const guest = joined.json.token
+    const { token: guest, id } = await pastGuest(env, space, 'read')
     const answer = await knock([subprotocol(guest), `orden.device.${DEVICE}`])
     expect(answer.status).toBe(200)
     const asked = door.asked.at(-1)
     expect(asked?.headers.get('x-orden-guest')).toBe('yes')
     expect(asked?.headers.get('x-orden-session')).toBe(await sha256(guest))
-    expect(asked?.id).toBe(joined.json.guest.id)
+    expect(asked?.id).toBe(id)
     expect(asked?.id).not.toBe(userId('owner@example.com'))
   })
   test('says to come back when there is no hub to reach', async () => {

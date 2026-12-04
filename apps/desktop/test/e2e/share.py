@@ -16,6 +16,9 @@ OWNER = "owner@example.com"
 WRITER = "writer@example.com"
 ALONE = "alone@example.com"
 LATER = "later@example.com"
+BY_LINK = "bylink@example.com"
+BY_LINK_TOO = "bylinktoo@example.com"
+ASKING = "asking@example.com"
 SPACE = "Notes"
 NOTE = "together.md"
 OPENING = "# Together\n\nthe first line\n"
@@ -256,6 +259,49 @@ def types_the_mailed_code(page: Page, worker, label: str, address: str, already:
     boxes.wait_for(timeout=15_000)
     boxes.fill(code)
     say(f"[{label}] typed the code mailed to {address}")
+def signs_in_by_link(page: Page, worker, label: str, address: str, wrong, shot: str | None = None) -> None:
+    field = page.get_by_role("dialog").locator("input[type=email]")
+    field.wait_for(state="visible", timeout=15_000)
+    page.wait_for_timeout(300)
+    if shot:
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(SHOTS / f"{shot}-{scheme}.png"))
+        page.emulate_media(color_scheme="light")
+    said = page.get_by_role("dialog").inner_text()
+    if SPACE not in said or "Emil" in said:
+        wrong(f"[{label}] the sign-in step says {said!r}")
+    held = page.evaluate(
+        "() => ({ signed: window.ordenApp.account.signedIn, spaces: window.ordenApp.account.spaces.length })"
+    )
+    if held != {"signed": False, "spaces": 0}:
+        wrong(f"[{label}] the link let somebody in before they signed in: {held}")
+    seen = page.evaluate("() => document.body.innerText")
+    if "Together" in seen or "the first line" in seen:
+        wrong(f"[{label}] the space is on screen before anybody signed in")
+    already = len(worker.written())
+    field.fill(address)
+    page.get_by_role("button", name="Continue").click()
+    types_the_mailed_code(page, worker, label, address, already)
+    let_in(page, label, keeps=True)
+    wait_for(
+        page,
+        f"() => window.ordenApp.account.user?.email === {json.dumps(address)}",
+        f"[{label}] the account of {address}",
+    )
+def link_says_only_the_name(link: str, wrong) -> None:
+    told = request(f"/v1/join/{link}")
+    if {key: value for key, value in told.items() if value} != {"kind": "link", "space": SPACE, "signIn": True}:
+        wrong(f"the link tells a stranger {told}")
+    try:
+        answer = request(f"/v1/join/{link}", None, {"device": "Windows"})
+        wrong(f"the link let a stranger in: {answer}")
+    except Exception as error:
+        if getattr(error, "code", None) != 403:
+            wrong(f"the link refused a stranger with {error!r}")
+        else:
+            say("the link tells a stranger the name of the space, and lets them no further")
 def asked_nothing(page: Page, label: str, wrong) -> None:
     for what, selector in (
         ("an address field", "input[type=email]"),
@@ -270,8 +316,8 @@ def rename(page: Page, name: str) -> None:
     page.evaluate("(name) => window.ordenApp.account.rename(name)", name)
     wait_for(
         page,
-        f"() => window.ordenApp.account.guest?.name === {json.dumps(name)}",
-        f"the guest to be called {name}",
+        f"() => window.ordenApp.account.user?.name === {json.dumps(name)}",
+        f"the person to be called {name}",
     )
 def show_space(page: Page, name: str) -> None:
     page.evaluate(
@@ -486,18 +532,21 @@ def main() -> int:
             wrong("choosing who the link lets in made a new link")
         close_members(owner)
         say("general access is Anyone with the link, who can edit")
+        link_says_only_the_name(link, wrong)
+        pocketed = fresh(browser, "pocketed", at=f"{ORIGIN}/join/{link}", device=THUMB)
+        pocketed.get_by_role("dialog").locator("input[type=email]").wait_for(state="visible", timeout=15_000)
+        pocketed.wait_for_timeout(400)
+        pocketed.screenshot(path=str(SHOTS / "link-sign-in-phone.png"))
+        pocketed.context.close()
         guest = fresh(browser, "guest", at=f"{ORIGIN}/join/{link}")
-        let_in(guest, "guest")
-        asked_nothing(guest, "guest", wrong)
+        signs_in_by_link(guest, worker, "guest", BY_LINK, wrong, "link-sign-in")
         mine = joined(guest, "guest", space["id"], "write")
-        say(f"the link put a guest in {SPACE}, to write")
-        if guest.evaluate("() => window.ordenApp.account.user"):
-            wrong("the link made an account rather than a guest")
-        named = guest.evaluate("() => window.ordenApp.account.guest?.name ?? null")
-        if not named or not re.fullmatch(r"[\w .+-]+ \w+", named):
-            wrong(f"the guest is called {named!r} rather than after its device")
-        else:
-            say(f"the guest is called {named!r}, after the device it arrived on")
+        settled(guest, "guest")
+        guest.screenshot(path=str(SHOTS / "link-signed-in.png"))
+        say(f"the link put {BY_LINK} in {SPACE}, to write, once signed in")
+        if guest.evaluate("() => window.ordenApp.account.guest"):
+            wrong("the link made a guest rather than a member")
+        named = BY_LINK.split("@")[0]
         open_the_note(guest, "guest", note["id"], mine, room=False)
         typed(guest, 0, "from a guest\n")
         agree(owner, guest, "from a guest")
@@ -516,17 +565,17 @@ def main() -> int:
         if "Ada" not in caret_names(owner):
             wrong(f"the rename never reached the owner: {caret_names(owner)!r}")
         else:
-            say("the name the guest chose is the name over their caret")
+            say("the name they chose is the name over their caret")
         owner.locator(".cm-editor").first.screenshot(path=str(SHOTS / "renamed-caret.png"))
         pane = open_members(owner)
         choose(owner, pane.locator(".access"), "Role", "Can view")
         link_is(owner_token, f"/v1/spaces/{space['id']}/share", "read", "open")
         close_members(owner)
         reader = fresh(browser, "reader", at=f"{ORIGIN}/join/{link}")
-        let_in(reader, "reader")
-        asked_nothing(reader, "reader", wrong)
+        signs_in_by_link(reader, worker, "reader", BY_LINK_TOO, wrong)
         here = joined(reader, "reader", space["id"], "read")
-        say("the same link put a second guest in the space, to read")
+        settled(reader, "reader")
+        say("the same link put a second person in the space, to read")
         open_the_note(reader, "reader", note["id"], here, room=False)
         wait_for(reader, "() => document.querySelector('.cm-content')?.textContent.includes('from a guest')", "[reader] the words")
         before = words(reader)
@@ -562,23 +611,18 @@ def main() -> int:
         close_members(owner)
         say("the owner set general access to only people invited")
         waiting = fresh(browser, "waiting", at=f"{ORIGIN}/join/{link}")
-        panel = waiting.get_by_role("dialog")
-        panel.wait_for(state="visible", timeout=15_000)
-        panel.get_by_label("Your name").fill("Grace")
-        waiting.wait_for_timeout(200)
-        waiting.screenshot(path=str(SHOTS / "guest-asked.png"))
-        panel.get_by_role("button", name="Ask to join").click()
+        signs_in_by_link(waiting, worker, "waiting", ASKING, wrong)
         waiting.get_by_text("Waiting for Emil").wait_for(timeout=15_000)
         waiting.wait_for_timeout(250)
         waiting.screenshot(path=str(SHOTS / "guest-waiting.png"))
-        say("the visitor gave a name and is waiting on a page that says so")
+        say("the visitor signed in and is waiting on a page that says so")
         if waiting.evaluate(
             "(id) => window.ordenApp.account.spaces.some((one) => one.id === id)",
             space["id"],
         ):
             wrong("somebody waiting to be let in already holds the space")
         pane = open_members(owner)
-        asking = pane.locator(".row.person.asking").filter(has_text="Grace")
+        asking = pane.locator(".row.person.asking").filter(has_text=ASKING)
         asking.wait_for(timeout=15_000)
         owner.wait_for_timeout(200)
         pane.screenshot(path=str(SHOTS / "owner-asked.png"))
@@ -869,14 +913,14 @@ def main() -> int:
         alone.wait_for_timeout(300)
         alone.screenshot(path=str(SHOTS / "shared-note-revoked.png"))
         say("the row went and the tab closed, with nothing asked")
-        say("nobody typed a code, and everybody who was let in was let in")
+        say("everybody who was let in was let in")
     if failures:
         print("\nFAILED", flush=True)
         for one in failures:
             print(f"  - {one}", flush=True)
         return 1
     print(
-        "\nevery way in opened by itself: a mailed link, two guests, one that asked"
+        "\nevery way in opened by itself: a mailed link, two who signed in, one that asked"
         " first, one note and one canvas",
         flush=True,
     )

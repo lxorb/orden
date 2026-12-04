@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { opened, sealed } from '../src/sync-server/src/ai-key'
-import { call, signIn, testEnv, type TestEnv } from './harness'
-import type { ShareView } from './harness'
+import { call, signIn, testEnv, type TestEnv, pastGuest } from './harness'
 
 const SECRET = 'a secret nobody in this repository knows'
 const KEY = 'sk-proj-abcdefghijklmnopqrstuvwxyz-4f2a'
@@ -395,17 +394,7 @@ describe('a guest', () => {
   async function guest(): Promise<string> {
     const space = await firstSpace(token)
     await noteIn(token, space, 'plan.md', '# Plan\n')
-    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
-      method: 'PUT',
-      token,
-      body: { role: 'read', mode: 'open' },
-    })
-    const link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
-    const followed = await call(env, `/v1/join/${link}`, {
-      method: 'POST',
-      body: { device: 'iPhone' },
-    })
-    return followed.json.token
+    return (await pastGuest(env, space, 'read')).token
   }
   test('cannot set a key, nor take one away', async () => {
     const as = await guest()

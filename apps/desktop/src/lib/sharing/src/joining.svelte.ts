@@ -121,6 +121,10 @@ class Joining {
     const token = this.token
     const again = this.step === 'waiting'
     if (!token || this.busy) return
+    if (this.invitation?.signIn && !account.user) {
+      this.askToSignIn()
+      return
+    }
     this.busy = true
     this.error = null
     this.watch()
@@ -152,6 +156,12 @@ class Joining {
     if (this.token !== token) return
     await this.landed(joined)
   }
+  private askToSignIn() {
+    this.stopAsking()
+    this.step = null
+    this.closed = false
+    account.ask()
+  }
   private async landed(joined: Joined) {
     this.landing = true
     try {
@@ -169,6 +179,7 @@ class Joining {
     else if (joined.guest) account.guest = joined.guest
     if (joined.user) await (await settling()).settleLocalNotes()
     if (joined.waiting) {
+      if (joined.from && this.invitation) this.invitation.from = joined.from
       this.wait()
       return
     }

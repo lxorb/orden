@@ -70,7 +70,7 @@ held as (
     join spaces sp on sp.id = m.space_id and sp.deleted = 0 and sp.chats = 1
   union all
   select g.space_id, g.item, g.role
-    from me join guest_members g on g.guest_id = me.guest_id and g.joined_at is not null
+    from me join guest_members g on g.guest_id = me.guest_id and g.item <> '' and g.joined_at is not null
     join spaces sp on sp.id = g.space_id and sp.deleted = 0 and sp.chats = 1
 ),
 found as (
@@ -89,7 +89,7 @@ select ch.id as id, ch.space_id as space,
           union select u.id from space_members m join users u on u.email = m.email
            where m.space_id = ch.space_id and (m.item = '' or ${under('m.space_id', 'm.item', 'ch.file_id')})
           union select g.guest_id from guest_members g
-           where g.space_id = ch.space_id and (g.item = '' or ${under('g.space_id', 'g.item', 'ch.file_id')})
+           where g.space_id = ch.space_id and g.item <> '' and ${under('g.space_id', 'g.item', 'ch.file_id')}
              and g.joined_at is not null)) as members,
        ch.last_seq as last_seq, ch.last_at as last_at, ch.last_by as last_by,
        ch.topic as topic, ch.posting as posting, ch.slowmode as slowmode,
@@ -357,7 +357,7 @@ people as (
   union all
   select g.guest_id, 1, case g.role when 'write' then 2 else 1 end
     from c join guest_members g on g.space_id = c.space_id
-                               and (g.item = '' or ${under('g.space_id', 'g.item', 'c.file_id')})
+                               and g.item <> '' and ${under('g.space_id', 'g.item', 'c.file_id')}
                                and g.joined_at is not null
 )
 select p.id as id, p.guest as guest, max(p.rank) as rank,

@@ -55,26 +55,17 @@ const REACHABLE = `select sp.*,
  where sp.deleted = ?3 and (sp.user_id = ?1 or m.role is not null)
  order by case when sp.user_id = ?1 then 0 else 1 end, sp.position, sp.created_at
  limit ?4`
-const GUEST_REACHABLE = `select sp.*, g.role as role
-  from spaces sp
-  join guest_members g on g.space_id = sp.id and g.guest_id = ?1 and g.item = ''
- where sp.deleted = ?2 and g.joined_at is not null
- order by sp.position, sp.created_at
- limit ?3`
-function reachable(env: Env, who: Whoever, deleted: 0 | 1) {
-  if (who.kind === 'guest') {
-    return env.DB.prepare(GUEST_REACHABLE)
-      .bind(who.guest.id, deleted, MOST_IN_ORDER)
-      .all<Space & { role: Role; admin?: number }>()
-  }
-  return env.DB.prepare(REACHABLE)
+async function reachable(env: Env, who: Whoever, deleted: 0 | 1) {
+  if (who.kind === 'guest') return []
+  const { results } = await env.DB.prepare(REACHABLE)
     .bind(who.user.id, who.user.email, deleted, MOST_IN_ORDER)
     .all<Space & { role: Role; admin?: number }>()
+  return results
 }
 spaces.get('/', async (context) => {
   const who = context.get('who')
   const mine = who.kind === 'user' ? who.user.id : null
-  const { results } = await reachable(context.env, who, 0)
+  const results = await reachable(context.env, who, 0)
   const own = results.filter((one) => one.user_id === mine).map((one) => one.id)
   const shared = await sharedAmong(context.env, own)
   const items = await itemsSharedIn(context.env, own)
@@ -118,7 +109,7 @@ spaces.get('/', async (context) => {
       }
       return asking ? withoutSetup(view) : view
     }),
-    deleted: gone.results.map((one) => one.id),
+    deleted: gone.map((one) => one.id),
   })
 })
 spaces.post('/', async (context) => {

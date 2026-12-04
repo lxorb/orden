@@ -1,5 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { call, chatsOn, invitation, joined, mail, signIn, testEnv, type ShareView, type TestEnv } from './harness'
+import {
+  call,
+  chatsOn,
+  invitation,
+  joined,
+  mail,
+  signIn,
+  testEnv,
+  type ShareView,
+  type TestEnv,
+  pastGuest,
+} from './harness'
 
 const OWNER = 'owner@example.com'
 const ADMIN = 'admin@example.com'
@@ -152,14 +163,7 @@ describe('an admin', () => {
       body: { role: 'admin', mode: 'open' },
     })
     expect(linked.status).toBe(400)
-    const open = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'open' },
-    })
-    const token = /\/join\/([a-f0-9]+)/.exec(open.json.link?.url ?? '')?.[1] ?? ''
-    const guest = (await call(env, `/v1/join/${token}`, { method: 'POST', body: { device: 'Windows' } })).json
-    const guestId = (await call(env, '/v1/me', { token: guest.token })).json.guest.id
+    const guestId = (await pastGuest(env, space, 'read')).id
     const guestAdmin = await call(env, `/v1/spaces/${space}/share/guests/${guestId}`, {
       method: 'PATCH',
       token: admin,
@@ -240,7 +244,7 @@ describe('a writer or a reader', () => {
     const link = (await view(owner)).json.link?.url ?? ''
     const token = /\/join\/([a-f0-9]+)/.exec(link)?.[1] ?? ''
     await call(env, `/v1/join/${token}`, { method: 'POST', token: await signIn(env, NEWCOMER) })
-    await call(env, `/v1/join/${token}`, { method: 'POST', body: { name: 'Wren' } })
+    await pastGuest(env, space, 'read', { waiting: true })
     expect((await view(owner)).json.requests).toHaveLength(2)
     for (const one of [writer, reader]) {
       const shown = await view(one)

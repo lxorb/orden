@@ -11,7 +11,7 @@ import { DEVICES_COUNT_FOR, GRACE, NIGHTLY, sweepUnused } from '../src/sync-serv
 import { FRONT_REV } from '../src/sync-server/src/site/front'
 import type { Note } from '../src/sync-server/src/types'
 import { sweepVersions } from '../src/sync-server/src/versions'
-import { call, joined, type ShareView, signIn, stored, type TestEnv, testEnv } from './harness'
+import { call, joined, signIn, stored, type TestEnv, testEnv, pastGuest } from './harness'
 import { FakeSocket } from './room'
 import { framed, type Live, live } from './sync2'
 
@@ -102,21 +102,16 @@ describe('a space purged from Recently deleted', () => {
     expect(env.db.prepare('select count(*) as many from note_versions where note_id = ?').get(id)).toEqual({ many: 0 })
   })
   test('takes away who it was shared with, and a guest that was in nothing else', async () => {
-    const shared = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
-      method: 'PUT',
-      token,
-      body: { role: 'read', mode: 'open' },
-    })
-    const link = /\/join\/([a-f0-9]+)/.exec(shared.json.link?.url ?? '')?.[1] ?? ''
-    const guest = await call(env, `/v1/join/${link}`, { method: 'POST' })
-    expect((await call(env, '/v1/me', { token: guest.json.token })).status).toBe(200)
+    await call(env, `/v1/spaces/${space}/share/link`, { method: 'PUT', token, body: { role: 'read', mode: 'open' } })
+    const guest = await pastGuest(env, space, 'read')
+    expect((await call(env, '/v1/me', { token: guest.token })).status).toBe(200)
     await purged()
     for (const table of ['space_members', 'space_links', 'space_requests', 'guest_members']) {
       expect(env.db.prepare(`select count(*) as many from ${table} where space_id = ?`).get(space), table).toEqual({
         many: 0,
       })
     }
-    expect((await call(env, '/v1/me', { token: guest.json.token })).status).toBe(401)
+    expect((await call(env, '/v1/me', { token: guest.token })).status).toBe(401)
   })
   test('ends its chats', async () => {
     env.db.prepare("insert into chats (id, space_id, created_at) values ('c_space', ?, 1)").run(space)

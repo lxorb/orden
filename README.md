@@ -131,7 +131,7 @@ A `.deb` or an `.rpm` install, from a repository or from one file, also updates 
 - **Live collaboration** on notes and canvases, like Google Docs
 - Named **carets**, and ink appearing as it is drawn
 - **Share** a space by email or link, read or write
-- **Guests** join by link, no account needed
+- **Guests** open a shared note by link, no account needed
 - **Publish** a space as a blog on your own domain
 
 ### Everywhere

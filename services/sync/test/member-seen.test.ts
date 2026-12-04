@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { call, joined, signIn, type ShareView, testEnv, type TestEnv } from './harness'
+import { call, joined, signIn, type ShareView, testEnv, type TestEnv, pastGuest } from './harness'
 
 const ZURICH = { city: 'Zurich', country: 'CH', clientTcpRtt: 12, asn: 3303 }
 const IP = '203.0.113.9'
@@ -51,14 +51,8 @@ describe('when a member was last in a space, and from where', () => {
   test('a plain member or a guest gets none of it', async () => {
     const member = await joined(env, owner, space, 'b@example.com', 'read')
     await opened(member, ZURICH)
-    const link = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'open' },
-    })
-    const found = /\/join\/([a-f0-9]+)/.exec(link.json.link?.url ?? '')?.[1] ?? ''
-    const guest = (await call(env, `/v1/join/${found}`, { method: 'POST', body: {} })).json.token
-    expect((await opened(guest, ZURICH)).status).toBe(200)
+    const guest = (await pastGuest(env, space, 'read')).token
+    expect((await opened(guest, ZURICH)).status).toBe(404)
     for (const one of await members(member)) {
       expect(one).not.toHaveProperty('since')
       expect(one).not.toHaveProperty('lastSeen')
@@ -68,7 +62,7 @@ describe('when a member was last in a space, and from where', () => {
     expect(asked.status).toBe(403)
     expect(asked.text).not.toMatch(/since|lastSeen|place|Zurich/)
     const shown = await members(owner)
-    expect(shown.find((one) => one.guest !== null)).toMatchObject({ place: 'Zurich, CH' })
+    expect(shown.find((one) => one.guest !== null)).toMatchObject({ pending: true, place: null })
   })
   test('an access keeps the city and country and nothing of the address', async () => {
     const member = await joined(env, owner, space, 'b@example.com', 'write')

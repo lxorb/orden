@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import json
 import sys
@@ -42,13 +43,49 @@ def lands(page: Page, label: str) -> None:
             return
         page.wait_for_timeout(200)
     raise SystemExit(f"[{label}] the link kept its placeholder for {PATIENCE}s")
-def guest_through(browser: Browser, link: str, label: str) -> Page:
-    page = browser.new_context(viewport={"width": 1180, "height": 760}).new_page()
-    page.on("pageerror", lambda error: say(f"[{label}] page error: {error}"))
+def left_outside(browser: Browser, worker: Worker, link: str, space_id: str, wrong) -> None:
+    token = uuid.uuid4().hex + uuid.uuid4().hex
+    guest = str(uuid.uuid4())
+    now = int(time.time() * 1000)
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    worker.sql(
+        f"insert into guests (id, name, created_at) values ('{guest}', 'Windows wren', {now});"
+        f"insert into guest_sessions (token_hash, guest_id, created_at, expires_at)"
+        f" values ('{digest}', '{guest}', {now}, {now + 3_600_000});"
+        f"insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)"
+        f" values ('{space_id}', '{guest}', '', 'write', {now}, {now});"
+    )
+    if request("/v1/spaces", token)["spaces"]:
+        wrong("[old guest] still lists the space it came into by the link")
+    for path in (f"/v1/spaces/{space_id}/changes?since=0", f"/v2/spaces/{space_id}/feed"):
+        try:
+            request(path, token)
+            wrong(f"[old guest] still reads {path}")
+        except Exception as error:
+            if getattr(error, "code", None) != 404:
+                wrong(f"[old guest] {path} answered {error!r}")
+    context = browser.new_context(viewport={"width": 1180, "height": 760})
+    context.add_init_script(
+        f"if (!localStorage.getItem('orden:session')) localStorage.setItem('orden:session', {json.dumps(token)})"
+    )
+    page = context.new_page()
     page.goto(f"{ORIGIN}/join/{link}", wait_until="domcontentloaded")
-    wait_for(page, "() => !!window.ordenApp?.account?.signedIn", f"[{label}] the guest session")
-    lands(page, label)
-    return page
+    field = page.get_by_role("dialog").locator("input[type=email]")
+    field.wait_for(state="visible", timeout=PATIENCE * 1000)
+    page.wait_for_timeout(400)
+    DRIVE.shot(page, "old-guest-sign-in")
+    say("[old guest] is asked to sign in, and reaches nothing until then")
+    address = f"was-{uuid.uuid4().hex[:6]}@example.com"
+    already = len(worker.written())
+    field.fill(address)
+    page.get_by_role("button", name="Continue").click()
+    code = worker.waits_for_mail(address, r"(\d{6}) is your Orden code", "[old guest] the code", already).group(1)
+    page.locator(".digits input").first.fill(code)
+    with contextlib.suppress(Exception):
+        page.get_by_role("button", name="Keep them").click(timeout=10_000)
+    folder_of(page, "old guest", space_id, "write")
+    say("[old guest] is back in the space with an account")
+    context.close()
 def folder_of(page: Page, label: str, space_id: str, role: str) -> str:
     wait_for(
         page,
@@ -82,13 +119,13 @@ def notes_on(token: str, space_id: str) -> dict[str, dict]:
     listed = request(f"/v1/spaces/{space_id}/changes?since=0", token)["notes"]
     return {one["path"]: one for one in listed if not one.get("deleted")}
 def guest_case(browser: Browser, worker: Worker, version: int, role: str, wrong) -> None:
-    label = f"owner on v{version}, guest who may {role}"
+    label = f"owner on v{version}, member who may {role}"
     token = worker.owner(f"owner-{version}-{role}@example.com", version)
     space = request("/v1/spaces", token, {"name": f"Shared {version} {role}"})["space"]
     request(f"/v1/spaces/{space['id']}/notes", token, {"path": "first.md", "content": "# First\n\nthere before\n"})
     request(f"/v1/spaces/{space['id']}/share/link", token, {"role": role, "mode": "open"}, method="PUT")
     link = worker.query(f"select token from space_links where space_id = '{space['id']}'")[0]["token"]
-    guest = guest_through(browser, link, label)
+    guest = member_of(browser, worker, link, label)
     name = folder_of(guest, label, space["id"], role)
     if not until_true(guest, lambda: "there before" in words_of(guest, name, "first.md")):
         wrong(f"[{label}] the note already in the space never reached the guest")
@@ -103,20 +140,20 @@ def guest_case(browser: Browser, worker: Worker, version: int, role: str, wrong)
         method="PUT",
     )
     guest.reload(wait_until="domcontentloaded")
-    wait_for(guest, "() => !!window.ordenApp?.account?.signedIn", f"[{label}] the guest session again")
+    wait_for(guest, "() => !!window.ordenApp?.account?.signedIn", f"[{label}] the session again")
     if not until_true(guest, lambda: "changed by the owner" in words_of(guest, name, "first.md")):
         wrong(f"[{label}] the owner's change never reached the guest after a reload")
     guest.evaluate(
         "async (name) => { const ws = window.ordenApp.workspace;"
         " const space = ws.spaces.find((one) => one.name === name);"
-        " await ws.noteFrom('# From the guest\\n\\nwritten by the guest\\n', space.root) }",
+        " await ws.noteFrom('# From the member\\n\\nwritten by the member\\n', space.root) }",
         name,
     )
-    sent = until_true(guest, lambda: any("From the guest" in path for path in notes_on(token, space["id"])), 40)
+    sent = until_true(guest, lambda: any("From the member" in path for path in notes_on(token, space["id"])), 40)
     if role == "write" and not sent:
         wrong(f"[{label}] the guest's note never reached the owner")
     if role == "read" and sent:
-        wrong(f"[{label}] a guest who may only read sent a note")
+        wrong(f"[{label}] a member who may only read sent a note")
     say(f"[{label}] took every change, and {'sent its own' if sent else 'sent nothing'}")
     guest.context.close()
 def tree_of(page: Page, name: str) -> list[str]:
@@ -165,7 +202,7 @@ def tree_case(browser: Browser, worker: Worker, wrong) -> None:
     mine = owner.new_page()
     mine.goto(ORIGIN, wait_until="domcontentloaded")
     wait_for(mine, "() => !!window.ordenApp?.account?.user", "[owner] the session")
-    views = {"owner": mine, "guest": guest_through(browser, link, "guest"), "member": member_of(browser, worker, link, "member")}
+    views = {"owner": mine, "member": member_of(browser, worker, link, "member")}
     trees = {}
     for who, page in views.items():
         name = folder_of(page, who, sid, "owner" if who == "owner" else "write")
@@ -173,10 +210,10 @@ def tree_case(browser: Browser, worker: Worker, wrong) -> None:
         trees[who] = tree_of(page, name)
         say(f"[{who}] {trees[who]}")
     shared = [one for one in trees["owner"] if not one.endswith(".url")]
-    for who in ("guest", "member"):
-        if trees[who] != shared:
-            wrong(f"[{who}] holds another tree than the owner: {trees[who]} against {shared}")
-    for who in ("owner", "member", "guest"):
+    if trees["member"] != shared:
+        wrong(f"[member] holds another tree than the owner: {trees['member']} against {shared}")
+    left_outside(browser, worker, link, sid, wrong)
+    for who in ("owner", "member"):
         page = views[who]
         page.goto(f"{ORIGIN}/join/{link}", wait_until="domcontentloaded")
         wait_for(page, "() => !!window.ordenApp?.account?.signedIn", f"[{who}] the session by the link again")

@@ -4,7 +4,7 @@ import { reachAs } from '../src/sync-server-chats/src/chats/reach'
 import { forgetAccess } from '../src/sync-server/src/push/fcm'
 import { sendDue } from '../src/sync-server/src/push/reminders'
 import { chatLogs, hangUp, open } from './chat-fakes'
-import { call, chatsOn, type ShareView, signIn, type TestEnv, testEnv } from './harness'
+import { call, chatsOn, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 import { hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 27, 12)
@@ -242,14 +242,7 @@ describe('a chat push', () => {
       expect(answer.status).toBe(400)
     })
     test('a guest has no target: the table takes none', async () => {
-      const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
-        method: 'PUT',
-        token: owner,
-        body: { role: 'write', mode: 'open' },
-      })
-      const link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
-      const walked = await call(env, `/v1/join/${link}`, { method: 'POST', body: { name: 'Guest' } })
-      const guest: string = walked.json.guest.id
+      const guest = (await pastGuest(env, space)).id
       const add = env.db.prepare(
         `insert into push_targets (id, user_id, kind, token, created_at, app)
          values ('g1', ?, 'fcm', 'guest-chat', 1, 'chat')`,

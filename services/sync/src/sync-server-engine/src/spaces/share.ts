@@ -272,7 +272,7 @@ function presentMember(member: MemberRow, manages: boolean) {
     ...whenAndWhere(member, manages),
   }
 }
-function presentGuest(guest: GuestRow, manages: boolean) {
+function presentGuest(guest: GuestRow, manages: boolean, item: string) {
   return {
     id: null,
     avatar: null,
@@ -280,7 +280,7 @@ function presentGuest(guest: GuestRow, manages: boolean) {
     guest: guest.guest_id,
     name: guest.name,
     role: guest.role,
-    pending: false,
+    pending: !item,
     ...whenAndWhere(guest, manages),
   }
 }
@@ -327,7 +327,7 @@ async function inheritedOf(env: Env, space: Reached, item: string) {
         via: { id: via.id, path: via.path },
         members: [
           ...members.map((one) => presentMember(one, space.manages)),
-          ...guests.filter((one) => one.joined_at !== null).map((one) => presentGuest(one, space.manages)),
+          ...guests.filter((one) => one.joined_at !== null).map((one) => presentGuest(one, space.manages, via.id)),
         ],
         link: link ? { role: link.role, mode: link.mode } : null,
       }
@@ -354,7 +354,7 @@ async function sharing(env: Env, space: Reached, scope: Scope) {
     item: scope.path === null ? null : { id: scope.id, path: scope.path },
     members: [
       ...members.map((one) => presentMember(one, space.manages)),
-      ...guests.filter((one) => one.joined_at !== null).map((one) => presentGuest(one, space.manages)),
+      ...guests.filter((one) => one.joined_at !== null).map((one) => presentGuest(one, space.manages, scope.id)),
     ],
     requests: [
       ...requests.map((one) => ({

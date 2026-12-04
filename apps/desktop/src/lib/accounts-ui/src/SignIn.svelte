@@ -40,7 +40,7 @@
       setTimeout(() => boxes?.focus(), 0)
     })
   })
-  const heading = $derived('Sign in')
+  const heading = $derived(joining.invitation?.signIn ? `Sign in to join ${joining.invitation.space}` : 'Sign in')
   function close() {
     account.open = false
     account.step = 'email'
@@ -77,7 +77,7 @@
     aria-label={heading}
     transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
   >
-    {#if joining.invitation}
+    {#if joining.invitation && !joining.invitation.signIn}
       <p class="shared">
         {joining.invitation.from ?? 'Somebody'} shared {joining.invitation.space} with you
       </p>

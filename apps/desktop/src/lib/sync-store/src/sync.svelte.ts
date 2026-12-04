@@ -400,7 +400,9 @@ class Sync {
     const token = account.token
     if (!token) return
     this.respell()
-    const missing = workspace().spaces.some((space) => !this.mirrors[space.root])
+    const held = new Set(Object.values(this.mirrors).map((one) => one.spaceId))
+    const missing =
+      workspace().spaces.some((space) => !this.mirrors[space.root]) || account.spaces.some((one) => !held.has(one.id))
     const due = Date.now() - this.reconciledAt >= RECONCILE_INTERVAL
     if (!missing && !due) return
     const mine = this.generation

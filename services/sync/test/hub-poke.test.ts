@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { pokeSpace } from '../src/sync-server/src/hub/poke'
-import { type TestEnv, testEnv } from './harness'
+import { pastGuest, type TestEnv, testEnv } from './harness'
 import { type Computer, computer, connect, type Hubs, hubs } from './hub-fakes'
 
 function later(): { waitUntil(work: Promise<unknown>): void; done(): Promise<unknown[]> } {
@@ -30,7 +30,7 @@ describe('a poke', () => {
     vi.useRealTimers()
     env.close()
   })
-  test('reaches the owner, a member and a guest, and not the device that wrote', async () => {
+  test('reaches the owner, a member and a guest of a note in it, and not the device that wrote', async () => {
     const member = await computer(env, running, 'member@example.com', 'Member')
     const stranger = await computer(env, running, 'stranger@example.com', 'Stranger')
     env.db
@@ -43,7 +43,7 @@ describe('a poke', () => {
     env.db
       .prepare(
         `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)
-         values (?, 'guest-1', '', 'read', 1, 1)`,
+         values (?, 'guest-1', 'note-1', 'read', 1, 1)`,
       )
       .run(space)
     const guest = connect(running.of('guest-1').hub, {
@@ -74,6 +74,13 @@ describe('a poke', () => {
     await work.done()
     expect(running.asked.map((one) => one.id)).not.toContain('guest-2')
     expect(laptop.socket.take()).toEqual([{ t: 'poke', space, seq: 1 }])
+  })
+  test('reaches no guest of the whole space, who has to sign in first (lxorb/orden-issues#1973)', async () => {
+    const guest = await pastGuest(env, space)
+    const work = later()
+    await pokeSpace(env, work, space, 1)
+    await work.done()
+    expect(running.asked.map((one) => one.id)).not.toContain(guest.id)
   })
   test('is one request per account, with nothing stored to make it', async () => {
     const before = new Map(running.of(laptop.user).state.kept)

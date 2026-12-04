@@ -148,6 +148,23 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
       .run()
   }
   await env.DB.prepare(
+    `insert into space_requests (space_id, email, item, role, created_at)
+     select g.space_id, ?2, '', g.role, g.created_at from guest_members g
+      where g.guest_id = ?1 and g.item = '' and g.joined_at is null and g.declined_at is null
+        and not exists (select 1 from spaces where id = g.space_id and user_id = ?3)
+        and not exists (select 1 from space_members m
+                         where m.space_id = g.space_id and m.email = ?2 and m.item = '')
+     on conflict(space_id, email, item) do nothing`,
+  )
+    .bind(guestId, user.email, user.id)
+    .run()
+  await env.DB.prepare(
+    `delete from guest_members
+      where guest_id = ? and item = '' and joined_at is null and declined_at is null`,
+  )
+    .bind(guestId)
+    .run()
+  await env.DB.prepare(
     `update or ignore space_bookmarks set holder = 'user:' || ?2
       where holder = 'guest:' || ?1 and space_id in (select space_id from space_members where email = ?3)`,
   )

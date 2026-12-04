@@ -3,13 +3,13 @@ import { MOST_BEHIND } from '@orden/chats/limits'
 import { chatListOf, eventsPageOf, resultsOf, statePageOf } from '@orden/chats/wire'
 import { subprotocol } from '@orden/rooms'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { reachAs } from '../src/sync-server-chats/src/chats/reach'
+import { reachAs, reaching } from '../src/sync-server-chats/src/chats/reach'
 import { sha256 } from '../src/sync-server/src/crypto'
 import { sweepChats } from '../src/sync-server-chats/src/chats/sweep'
 import { GRACE, NIGHTLY, sweepUnused } from '../src/sync-server-engine/src/unused'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
 import { chatLogs, type ChatSocket, fire, hangUp, open, say } from './chat-fakes'
-import { call, chatsOn, type ShareView, signIn, stored, type TestEnv, testEnv } from './harness'
+import { call, chatsOn, type ShareView, signIn, stored, type TestEnv, testEnv, pastGuest } from './harness'
 import { connect, hubs } from './hub-fakes'
 import { doorway } from './room'
 
@@ -19,19 +19,20 @@ interface People {
   owner: string
   writer: string
   reader: string
-  guestWriter: string
-  guestReader: string
+  linkWriter: string
+  linkReader: string
   stranger: string
 }
-async function guest(env: TestEnv, owner: string, spaceId: string, role: 'write' | 'read') {
+async function linked(env: TestEnv, owner: string, spaceId: string, role: 'write' | 'read') {
   const { json } = await call<ShareView>(env, `/v1/spaces/${spaceId}/share/link`, {
     method: 'PUT',
     token: owner,
     body: { role, mode: 'open' },
   })
   const link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
-  const walked = await call(env, `/v1/join/${link}`, { method: 'POST', body: { name: role } })
-  return { token: walked.json.token, id: walked.json.guest.id }
+  const token = await signIn(env, `link${role}@example.com`)
+  await call(env, `/v1/join/${link}`, { method: 'POST', token })
+  return token
 }
 let counter = 0
 const id = (prefix = 'ev') => `${prefix}${String(++counter).padStart(8, '0')}`
@@ -83,15 +84,14 @@ describe('chats', () => {
     return page
   }
   async function socketOf(who: keyof People, chat: string, since?: number, login?: string): Promise<ChatSocket> {
-    const guestly = who === 'guestWriter' || who === 'guestReader'
-    const person = { id: ids[who], guest: guestly }
+    const person = { id: ids[who], guest: false }
     const reached = await reachAs(env, person, chat)
     if (!reached) throw new Error(`${who} does not reach ${chat}`)
     return await open(
       logs.of(chat),
       {
         ...person,
-        who: guestly ? `guest:${person.id}` : `user:${person.id}`,
+        who: `user:${person.id}`,
         role: reached.role,
         device: `device-${who}`,
       },
@@ -107,6 +107,17 @@ describe('chats', () => {
     })
     if (made.status !== 201) throw new Error(made.text)
     return made.json.note.id
+  }
+  async function pointerGuest(chat: string): Promise<{ token: string; id: string; file: string }> {
+    const file = await chatFile(`${chat}.chat`, chatText({ v: 1, chat }))
+    const { json } = await call<ShareView>(env, `/v1/spaces/${spaceId}/share/link?item=${file}`, {
+      method: 'PUT',
+      token: people.owner,
+      body: { role: 'write', mode: 'open' },
+    })
+    const link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
+    const walked = await call(env, `/v1/join/${link}`, { method: 'POST', body: { name: 'Ada' } })
+    return { token: walked.json.token, id: walked.json.guest.id, file }
   }
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -129,24 +140,25 @@ describe('chats', () => {
       at(31_000 * step)
       tokens[key] = await signIn(env, email)
     }
-    const guestWriter = await guest(env, owner, spaceId, 'write')
-    const guestReader = await guest(env, owner, spaceId, 'read')
-    at(100_000)
+    at(93_000)
+    const linkWriter = await linked(env, owner, spaceId, 'write')
+    const linkReader = await linked(env, owner, spaceId, 'read')
+    at(124_000)
     const stranger = await signIn(env, 'stranger@example.com')
     people = {
       owner,
       writer: tokens.writer ?? '',
       reader: tokens.reader ?? '',
-      guestWriter: guestWriter.token,
-      guestReader: guestReader.token,
+      linkWriter,
+      linkReader,
       stranger,
     }
     ids = {
       owner: await userId(owner),
       writer: await userId(people.writer),
       reader: await userId(people.reader),
-      guestWriter: guestWriter.id,
-      guestReader: guestReader.id,
+      linkWriter: await userId(linkWriter),
+      linkReader: await userId(linkReader),
       stranger: await userId(stranger),
     }
     at(200_000)
@@ -161,9 +173,9 @@ describe('chats', () => {
       expect(made.status).toBe(201)
       expect(made.json).toEqual({ v: 1, chat: expect.stringMatching(/^c_[0-9a-f]{32}$/) })
       expect((await makeChat(people.writer)).status).toBe(201)
-      expect((await makeChat(people.guestWriter)).status).toBe(201)
+      expect((await makeChat(people.linkWriter)).status).toBe(201)
       expect((await makeChat(people.reader)).status).toBe(403)
-      expect((await makeChat(people.guestReader)).status).toBe(403)
+      expect((await makeChat(people.linkReader)).status).toBe(403)
       expect((await makeChat(people.stranger)).status).toBe(404)
     })
     test('everybody the space reaches lists it at their role, and nobody else', async () => {
@@ -172,8 +184,8 @@ describe('chats', () => {
         owner: 'owner',
         writer: 'write',
         reader: 'read',
-        guestWriter: 'write',
-        guestReader: 'read',
+        linkWriter: 'write',
+        linkReader: 'read',
       } as const
       for (const [who, role] of Object.entries(roles)) {
         const listed = await list(people[who as keyof People])
@@ -189,7 +201,7 @@ describe('chats', () => {
       const bare = await chatOfOwner()
       const named = await chatOfOwner()
       const file = await chatFile('Projects/Thesis talk.chat', chatText({ v: 1, chat: named }))
-      for (const token of [people.reader, people.guestReader]) {
+      for (const token of [people.reader, people.linkReader]) {
         const listed = await list(token)
         expect(listed.map((one) => [one.id, one.name, one.file]).sort()).toEqual(
           [
@@ -221,15 +233,15 @@ describe('chats', () => {
     test('its members are everybody the space reaches, by name and role, with no address', async () => {
       const chat = await chatOfOwner()
       const { json } = await call<{ members: { who: string; role: string }[] }>(env, `/v2/chats/${chat}/members`, {
-        token: people.guestReader,
+        token: people.linkReader,
       })
       expect(json.members.map((one) => one.who).sort()).toEqual(
         [
           `user:${ids.owner}`,
           `user:${ids.writer}`,
           `user:${ids.reader}`,
-          `guest:${ids.guestWriter}`,
-          `guest:${ids.guestReader}`,
+          `user:${ids.linkWriter}`,
+          `user:${ids.linkReader}`,
         ].sort(),
       )
       expect(json.members[0]).toMatchObject({ who: `user:${ids.owner}`, role: 'owner' })
@@ -237,13 +249,13 @@ describe('chats', () => {
     })
   })
   describe('who may do what (4.6)', () => {
-    test('writers post and readers are refused, guests at their role', async () => {
+    test('writers post and readers are refused, however they came in', async () => {
       const chat = await chatOfOwner()
-      for (const who of ['owner', 'writer', 'guestWriter'] as const) {
+      for (const who of ['owner', 'writer', 'linkWriter'] as const) {
         const { results } = await send(people[who], chat, postOf(`hello from ${who}`))
         expect(results[0], who).toMatchObject({ seq: expect.any(Number) })
       }
-      for (const who of ['reader', 'guestReader'] as const) {
+      for (const who of ['reader', 'linkReader'] as const) {
         const { results } = await send(people[who], chat, postOf('let me in'))
         expect(results[0], who).toMatchObject({ refused: 'role' })
       }
@@ -252,7 +264,7 @@ describe('chats', () => {
       expect(page.events.map((one) => one.author)).toEqual([
         `user:${ids.owner}`,
         `user:${ids.writer}`,
-        `guest:${ids.guestWriter}`,
+        `user:${ids.linkWriter}`,
       ])
     })
     test('edits are the author’s; deletes the author’s or the owner’s', async () => {
@@ -303,8 +315,8 @@ describe('chats', () => {
       const patch = (token: string, body: Record<string, unknown>) =>
         call(env, `/v2/chats/${chat}`, { method: 'PATCH', token, body })
       expect((await patch(people.writer, { posting: 'owner' })).json.error).toBe('role')
-      expect((await patch(people.guestWriter, { topic: 'Drafts' })).status).toBe(200)
-      expect((await patch(people.guestReader, { topic: 'Mine' })).json.error).toBe('role')
+      expect((await patch(people.linkWriter, { topic: 'Drafts' })).status).toBe(200)
+      expect((await patch(people.linkReader, { topic: 'Mine' })).json.error).toBe('role')
       expect((await patch(people.writer, { topic: 'Chapters' })).status).toBe(200)
       expect((await patch(people.owner, { posting: 'owner' })).status).toBe(200)
       expect((await send(people.writer, chat, postOf('may I?'))).results[0]).toMatchObject({
@@ -375,7 +387,7 @@ describe('chats', () => {
         answers,
       })
       await send(people.writer, chat, react(true), react(true), vote([1]))
-      await send(people.guestWriter, chat, react(true), vote([0]))
+      await send(people.linkWriter, chat, react(true), vote([0]))
       await send(people.writer, chat, react(false))
       expect((await send(people.writer, chat, vote([0, 1]))).results[0]).toMatchObject({
         refused: 'invalid',
@@ -384,10 +396,10 @@ describe('chats', () => {
         refused: 'role',
       })
       const [message] = (await state(people.owner, chat)).messages
-      expect(message?.reactions).toEqual({ '👍': [`guest:${ids.guestWriter}`] })
+      expect(message?.reactions).toEqual({ '👍': [`user:${ids.linkWriter}`] })
       expect(message?.poll?.votes).toEqual({
         [`user:${ids.writer}`]: [1],
-        [`guest:${ids.guestWriter}`]: [0],
+        [`user:${ids.linkWriter}`]: [0],
       })
       at(400_000)
       expect((await send(people.writer, chat, vote([0]))).results[0]).toMatchObject({
@@ -405,7 +417,7 @@ describe('chats', () => {
         answers,
         ...(close ? { close } : {}),
       })
-      await send(people.guestWriter, chat, vote([0, 1]))
+      await send(people.linkWriter, chat, vote([0, 1]))
       expect((await send(people.owner, chat, vote([], true))).results[0]).toMatchObject({ refused: 'role' })
       at(210_000)
       expect((await send(people.writer, chat, vote([1], true))).results[0]).toMatchObject({
@@ -416,7 +428,7 @@ describe('chats', () => {
       const [message] = (await state(people.owner, chat)).messages
       expect(message?.poll).toMatchObject({
         ends: T0 + 210_000,
-        votes: { [`guest:${ids.guestWriter}`]: [0, 1], [`user:${ids.writer}`]: [1] },
+        votes: { [`user:${ids.linkWriter}`]: [0, 1], [`user:${ids.writer}`]: [1] },
       })
     })
     test('ten posts in ten seconds is the most one person sends', async () => {
@@ -689,12 +701,32 @@ describe('chats', () => {
     })
     test('a guest taken out is closed out by the id the link gave them', async () => {
       const chat = await chatOfOwner()
-      const socket = await socketOf('guestWriter', chat)
-      await call(env, `/v1/spaces/${spaceId}/share/guests/${ids.guestWriter}`, {
+      const visitor = await pointerGuest(chat)
+      const reached = await reachAs(env, { id: visitor.id, guest: true }, chat)
+      if (!reached) throw new Error('the guest does not reach its chat')
+      const socket = await open(
+        logs.of(chat),
+        { id: visitor.id, guest: true, who: `guest:${visitor.id}`, role: reached.role, device: 'device-guest' },
+        { chat, space: reached.space },
+      )
+      await call(env, `/v1/spaces/${spaceId}/share/guests/${visitor.id}?item=${visitor.file}`, {
         method: 'DELETE',
         token: people.owner,
       })
       expect(socket.closed).toBe(true)
+    })
+    test('a guest of the whole space reaches no chat of it (lxorb/orden-issues#1973)', async () => {
+      const chat = await chatOfOwner()
+      const visitor = await pastGuest(env, spaceId)
+      expect(await list(visitor.token)).toEqual([])
+      expect(await reachAs(env, { id: visitor.id, guest: true }, chat)).toBeNull()
+      expect((await reaching(env, chat)).map((one) => one.id)).not.toContain(visitor.id)
+      expect((await call(env, `/v2/chats/${chat}/events`, { token: visitor.token })).status).toBe(404)
+      expect((await makeChat(visitor.token)).status).toBe(404)
+      const { json } = await call<{ members: { who: string }[] }>(env, `/v2/chats/${chat}/members`, {
+        token: people.owner,
+      })
+      expect(json.members.map((one) => one.who)).not.toContain(`guest:${visitor.id}`)
     })
   })
   describe('counted and poked', () => {
@@ -734,12 +766,12 @@ describe('chats', () => {
       const top = postOf('question')
       await send(people.writer, chat, top)
       await send(people.owner, chat, postOf('answer', { parent: top.message }))
-      await send(people.guestWriter, chat, postOf('all of you', { mentions: ['everyone'] }))
+      await send(people.linkWriter, chat, postOf('all of you', { mentions: ['everyone'] }))
       at(201_000)
       await fire(logs.of(chat))
       expect((await list(people.writer))[0]).toMatchObject({ mentions: 2 })
       expect((await list(people.reader))[0]).toMatchObject({ mentions: 1 })
-      expect((await list(people.guestWriter))[0]).toMatchObject({ mentions: 0 })
+      expect((await list(people.linkWriter))[0]).toMatchObject({ mentions: 0 })
     })
     test('@everyone and @here call everybody when they are the first thing a cold chat hears (#459)', async () => {
       const chat = await chatOfOwner()
@@ -748,7 +780,7 @@ describe('chats', () => {
       at(201_000)
       await fire(logs.of(chat))
       expect((await list(people.writer))[0]).toMatchObject({ mentions: 1 })
-      expect((await list(people.guestReader))[0]).toMatchObject({ mentions: 1 })
+      expect((await list(people.linkReader))[0]).toMatchObject({ mentions: 1 })
       ;(logs.of(chat).log as unknown as { reachers: unknown }).reachers = null
       at(202_000)
       await send(people.owner, chat, postOf('who is about', { mentions: ['here'] }))
@@ -766,7 +798,7 @@ describe('chats', () => {
         asks()
           .map((one) => one.id)
           .sort(),
-      ).toEqual([ids.writer, ids.reader, ids.guestWriter, ids.guestReader].sort())
+      ).toEqual([ids.writer, ids.reader, ids.linkWriter, ids.linkReader].sort())
       expect(
         asks()
           .find((one) => one.id === ids.writer)
@@ -990,7 +1022,7 @@ describe('chats', () => {
       const across = await call<{ hits: { chat: string; message: { body: string } }[] }>(
         env,
         '/v2/chats/search?q=tonight',
-        { token: people.guestReader },
+        { token: people.linkReader },
       )
       expect(across.json.hits.map((hit) => hit.chat)).toEqual([other, thesis])
       const outside = await call<{ hits: unknown[] }>(env, '/v2/chats/search?q=tonight', {
@@ -1039,7 +1071,7 @@ describe('chats', () => {
       const hash = await upload(people.writer, new Uint8Array([1, 2, 3, 4]))
       const post = postOf('look', { files: [file(hash)] })
       expect((await send(people.writer, chat, post)).results[0]).toMatchObject({ seq: 1 })
-      const read = await call(env, `/v2/chats/${chat}/files/${hash}`, { token: people.guestReader })
+      const read = await call(env, `/v2/chats/${chat}/files/${hash}`, { token: people.linkReader })
       expect(read.status).toBe(200)
       expect(read.text).toBe('\u0001\u0002\u0003\u0004')
       const outside = await call(env, `/v2/chats/${chat}/files/${hash}`, { token: people.stranger })
@@ -1326,9 +1358,10 @@ describe('chats', () => {
     })
     test('a guest holds no blobs, so attaches none', async () => {
       const chat = await chatOfOwner()
+      const visitor = await pointerGuest(chat)
       const hash = await upload(people.owner, new Uint8Array([9]))
-      const post = postOf('mine now', { files: [file(hash)] })
-      expect((await send(people.guestWriter, chat, post)).results[0]).toMatchObject({
+      expect((await send(visitor.token, chat, postOf('hello'))).results[0]).toMatchObject({ seq: expect.any(Number) })
+      expect((await send(visitor.token, chat, postOf('mine now', { files: [file(hash)] }))).results[0]).toMatchObject({
         refused: 'invalid',
       })
     })
@@ -1364,10 +1397,10 @@ describe('chats', () => {
         body: { email: 'stranger@example.com', role: 'write' },
       })
       expect((await remove(people.reader, chat)).status).toBe(403)
-      expect((await remove(people.guestReader, chat)).status).toBe(403)
+      expect((await remove(people.linkReader, chat)).status).toBe(403)
       expect((await remove(people.stranger, secret)).status).toBe(403)
       expect((await list(people.owner)).map((one) => one.id).sort()).toEqual([chat, secret].sort())
-      expect((await remove(people.guestWriter, chat)).status).toBe(204)
+      expect((await remove(people.linkWriter, chat)).status).toBe(204)
     })
     test('comes back with its pointer put back from Recently deleted', async () => {
       const chat = await chatOfOwner()
@@ -1610,9 +1643,9 @@ describe('chats', () => {
       const first = await category(people.writer, '  Projects  ')
       expect(first.status).toBe(201)
       expect(first.json.category).toMatchObject({ space: spaceId, name: 'Projects', place: 1 })
-      expect((await category(people.guestWriter, 'Guests')).status).toBe(201)
+      expect((await category(people.linkWriter, 'Guests')).status).toBe(201)
       expect((await category(people.reader, 'No')).status).toBe(403)
-      expect((await category(people.guestReader, 'No')).status).toBe(403)
+      expect((await category(people.linkReader, 'No')).status).toBe(403)
       expect((await category(people.stranger, 'No')).status).toBe(404)
       expect((await category(people.owner, '   ')).status).toBe(400)
       const id = first.json.category.id
@@ -1631,7 +1664,7 @@ describe('chats', () => {
           })
         ).status,
       ).toBe(403)
-      for (const token of [people.reader, people.guestReader]) {
+      for (const token of [people.reader, people.linkReader]) {
         expect((await listedWith(token)).categories.map((one) => [one.name, one.place])).toEqual([
           ['Guests', 2],
           ['Work', 5],
@@ -1669,7 +1702,7 @@ describe('chats', () => {
           .filter((one) => one.ask === 'chats')
           .map((one) => [one.id, one.headers.get('x-orden-space')])
           .sort()
-      const everybody = [ids.owner, ids.writer, ids.reader, ids.guestWriter, ids.guestReader]
+      const everybody = [ids.owner, ids.writer, ids.reader, ids.linkWriter, ids.linkReader]
         .map((one) => [one, spaceId])
         .sort()
       expect(told()).toEqual(everybody)
@@ -1726,8 +1759,8 @@ describe('chats', () => {
         ['owner', 'owner'],
         ['writer', 'write'],
         ['reader', 'read'],
-        ['guestWriter', 'write'],
-        ['guestReader', 'read'],
+        ['linkWriter', 'write'],
+        ['linkReader', 'read'],
       ] as const) {
         expect((await knock(people[who])).status, who).toBe(200)
         const told = door.asked.at(-1)

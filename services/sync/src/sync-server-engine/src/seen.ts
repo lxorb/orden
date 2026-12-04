@@ -31,7 +31,7 @@ export async function seesPicture(env: Env, who: Who, hash: string): Promise<boo
   const reaches =
     who.kind === 'user'
       ? `(sp.user_id = ?2 or exists (select 1 from space_members r where r.space_id = sp.id and r.email = ?3))`
-      : `exists (select 1 from guest_members r where r.space_id = sp.id and r.guest_id = ?2 and r.joined_at is not null)`
+      : `exists (select 1 from guest_members r where r.space_id = sp.id and r.guest_id = ?2 and r.item <> '' and r.joined_at is not null)`
   const { results } = await env.DB.prepare(
     `select p.note_id as id, ${vouched('p.note_id', 'p.hash')} and ${kept('p.hash', heldBy('b.user_id', 'sp'))} as trusted
        from note_pictures p

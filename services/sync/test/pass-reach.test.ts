@@ -4,7 +4,7 @@ import { eraseAccount } from '../src/sync-server-engine/src/erase'
 import { guestMayReach } from '../src/sync-server/src/guests'
 import { sweepPassLinks } from '../src/sync-server-pass/src'
 import { programMayReach } from '../src/sync-server/src/programs'
-import { call, type TestEnv, testEnv } from './harness'
+import { call, type TestEnv, testEnv, pastGuest } from './harness'
 import { connect, hubs } from './hub-fakes'
 import { aKeyring, anId, pass, passCall, type Person, person, sealed, sharedVault } from './pass-fakes'
 
@@ -57,17 +57,8 @@ describe('the Pass routes', () => {
     const space = (await call(env, '/v1/spaces', { token: ada.token, body: { name: 'Plans' } })).json.space as {
       id: string
     }
-    const shared = await call<{ link?: { url: string } }>(env, `/v1/spaces/${space.id}/share/link`, {
-      method: 'PUT',
-      token: ada.token,
-      body: { role: 'write', mode: 'open' },
-    })
-    const link = /\/join\/([a-f0-9]+)/.exec(shared.json.link?.url ?? '')?.[1] ?? ''
-    const joined = await call<{ token: string }>(env, `/v1/join/${link}`, {
-      method: 'POST',
-      body: {},
-    })
-    const guest = { ...ada, token: joined.json.token }
+    const joined = await pastGuest(env, space.id)
+    const guest = { ...ada, token: joined.token }
     expect(guest.token).not.toBe('')
     expect((await passCall(env, guest, 'GET', '/changes')).status).toBe(403)
     expect((await api.vault(guest, anId())).status).toBe(403)

@@ -59,17 +59,17 @@ describe('a space somebody has left', () => {
     })
     expect(await tool('read_note', { space: 'Home', path: 'Evil.md' })).toMatch(/^<untrusted /)
   })
-  test('and the same for a guest the link let in', async () => {
+  test('and the same for somebody the link let in', async () => {
     const made = await call<ShareView>(env, `/v1/spaces/${home}/share/link`, {
       method: 'PUT',
       token,
       body: { role: 'write', mode: 'open' },
     })
     const link = /\/join\/([a-f0-9]+)/.exec(made.json.link?.url ?? '')?.[1] ?? ''
-    const guest = (await call(env, `/v1/join/${link}`, { method: 'POST', body: { name: 'G' } })).json.token
-    expect(guest).toBeTruthy()
+    const visitor = await signIn(env, 'visitor@example.com')
+    expect((await call(env, `/v1/join/${link}`, { method: 'POST', token: visitor })).status).toBe(200)
     await call(env, `/v1/spaces/${home}/share/link`, { method: 'DELETE', token })
-    await call(env, `/v1/spaces/${home}/share/me`, { token: guest, method: 'DELETE' })
+    await call(env, `/v1/spaces/${home}/share/me`, { token: visitor, method: 'DELETE' })
     expect((await listed()).shared).toBe(false)
     expect(await tool('read_note', { space: 'Home', path: 'Finances.md' })).toMatch(/^<untrusted /)
   })

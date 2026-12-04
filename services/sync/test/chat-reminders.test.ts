@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { KEPT_AFTER, MOST_REMINDERS, sendChatReminders } from '../src/sync-server-chats/src/chats/reminders'
 import { forgetAccess } from '../src/sync-server/src/push/fcm'
 import { chatLogs } from './chat-fakes'
-import { call, chatsOn, type ShareView, signIn, type TestEnv, testEnv } from './harness'
+import { call, chatsOn, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 import { hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 30, 12)
@@ -117,13 +117,7 @@ describe('a chat reminder', () => {
   })
   test('is refused for a chat out of reach, for a guest, and when it is not well formed', async () => {
     expect((await put(stranger, reminderId(), asked(T0 + MINUTE))).status).toBe(404)
-    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'write', mode: 'open' },
-    })
-    const link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
-    const guest = (await call(env, `/v1/join/${link}`, { method: 'POST', body: { name: 'Guest' } })).json.token
+    const guest = (await pastGuest(env, space)).token
     expect((await put(guest, reminderId(), asked(T0 + MINUTE))).status).toBe(403)
     expect((await put(writer, 'short', asked(T0 + MINUTE))).status).toBe(400)
     expect((await put(writer, reminderId(), asked(T0 + MINUTE, { author: 'nobody' }))).status).toBe(400)

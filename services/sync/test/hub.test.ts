@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/sync-server/src/crypto'
 import { readFrame } from '../src/sync-server-engine/src/hub/frames'
-import { call, type ShareView, signIn, type TestEnv, testEnv } from './harness'
+import { call, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 import { computer, connect, hub, type Hubs, hubs, send } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 8, 30, 12)
@@ -150,18 +150,7 @@ describe('ending a device', () => {
   test('is what a guest signing out does, to that one sign-in', async () => {
     const owner = await signIn(env, 'host@example.com')
     const space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Shared' } })).json.space.id
-    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'open' },
-    })
-    const link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
-    const joined = await call(env, `/v1/join/${link}`, {
-      method: 'POST',
-      body: { device: 'Windows' },
-    })
-    const guest: string = joined.json.guest.id
-    const token: string = joined.json.token
+    const { id: guest, token } = await pastGuest(env, space, 'read')
     const hub = running.of(guest).hub
     const socket = connect(hub, {
       device: 'device-guest',

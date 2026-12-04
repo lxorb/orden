@@ -226,11 +226,14 @@ describe('the mail the service sends in a day', () => {
 describe('telling an owner that somebody is waiting', () => {
   let owner: string
   let space: string
+  let note: string
   let link: string
   beforeEach(async () => {
     owner = await signIn(env, 'owner@example.com')
     space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
-    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
+    note = (await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path: 'plan.md', content: '' } })).json
+      .note.id
+    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${note}`, {
       method: 'PUT',
       token: owner,
       body: { role: 'read', mode: 'approval' },
@@ -251,7 +254,7 @@ describe('telling an owner that somebody is waiting', () => {
     await mail(async () => {
       for (let at = 0; at < 5; at++) expect((await knock(`Someone ${at}`)).json.waiting).toBe(true)
     })
-    const sheet = await call<ShareView>(env, `/v1/spaces/${space}/share`, { token: owner })
+    const sheet = await call<ShareView>(env, `/v1/spaces/${space}/share?item=${note}`, { token: owner })
     expect(sheet.json.requests).toHaveLength(5)
   })
   test('again once the hour has passed', async () => {
@@ -266,11 +269,14 @@ describe('how many people may be waiting on one space', () => {
   const MONTH = 30 * 24 * 60 * 60 * 1000
   let owner: string
   let space: string
+  let note: string
   let link: string
   beforeEach(async () => {
     owner = await signIn(env, 'owner@example.com')
     space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
-    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
+    note = (await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path: 'plan.md', content: '' } })).json
+      .note.id
+    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${note}`, {
       method: 'PUT',
       token: owner,
       body: { role: 'read', mode: 'approval' },
@@ -283,12 +289,12 @@ describe('how many people may be waiting on one space', () => {
   function waiting(many: number, at = Date.now() - 60 * 60 * 1000) {
     const guest = env.db.prepare('insert into guests (id, name, created_at) values (?, ?, ?)')
     const member = env.db.prepare(
-      `insert into guest_members (space_id, guest_id, role, joined_at, created_at)
-       values (?, ?, 'read', null, ?)`,
+      `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)
+       values (?, ?, ?, 'read', null, ?)`,
     )
     for (let one = 0; one < many; one++) {
       guest.run(`guest-${one}`, `Someone ${one}`, at)
-      member.run(space, `guest-${one}`, at)
+      member.run(space, `guest-${one}`, note, at)
     }
   }
   test('stops at as many as the sheet can show the owner', async () => {
@@ -322,12 +328,12 @@ describe('how many people may be waiting on one space', () => {
     env.db.prepare('insert into guests (id, name, created_at) values (?, ?, ?)').run('resident', 'Resident', long)
     env.db
       .prepare(
-        `insert into guest_members (space_id, guest_id, role, joined_at, created_at)
-         values (?, 'resident', 'read', ?, ?)`,
+        `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)
+         values (?, 'resident', ?, 'read', ?, ?)`,
       )
-      .run(space, long, long)
+      .run(space, note, long, long)
     expect(await expireGuests(env, Date.now())).toBe(0)
-    const sheet = await call<ShareView>(env, `/v1/spaces/${space}/share`, { token: owner })
+    const sheet = await call<ShareView>(env, `/v1/spaces/${space}/share?item=${note}`, { token: owner })
     expect(sheet.json.members).toHaveLength(1)
   })
   test('lets go of a request an account made and nobody answered', async () => {
@@ -336,18 +342,21 @@ describe('how many people may be waiting on one space', () => {
     expect(await expireRequests(env, Date.now())).toBe(0)
     env.db.prepare('update space_requests set created_at = ?').run(Date.now() - MONTH - 1000)
     expect(await expireRequests(env, Date.now())).toBe(1)
-    const sheet = await call<ShareView>(env, `/v1/spaces/${space}/share`, { token: owner })
+    const sheet = await call<ShareView>(env, `/v1/spaces/${space}/share?item=${note}`, { token: owner })
     expect(sheet.json.requests).toEqual([])
   })
 })
 describe('how many guests one space holds', () => {
   let owner: string
   let space: string
+  let note: string
   let link: string
   beforeEach(async () => {
     owner = await signIn(env, 'owner@example.com')
     space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
-    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
+    note = (await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path: 'plan.md', content: '' } })).json
+      .note.id
+    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${note}`, {
       method: 'PUT',
       token: owner,
       body: { role: 'read', mode: 'open' },
@@ -358,12 +367,12 @@ describe('how many guests one space holds', () => {
     const at = options.at ?? Date.now()
     const guest = env.db.prepare('insert into guests (id, name, created_at) values (?, ?, ?)')
     const member = env.db.prepare(
-      `insert into guest_members (space_id, guest_id, role, joined_at, declined_at, created_at)
-       values (?1, ?2, 'read', ?3, ?4, ?5)`,
+      `insert into guest_members (space_id, guest_id, item, role, joined_at, declined_at, created_at)
+       values (?1, ?2, ?6, 'read', ?3, ?4, ?5)`,
     )
     for (let one = 0; one < many; one++) {
       guest.run(`guest-${one}`, `Someone ${one}`, at)
-      member.run(space, `guest-${one}`, options.joined ? at : null, options.joined ? null : at, at)
+      member.run(space, `guest-${one}`, options.joined ? at : null, options.joined ? null : at, at, note)
     }
   }
   function follow() {

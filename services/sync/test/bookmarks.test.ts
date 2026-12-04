@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { call, joined, type ShareView, signIn } from './harness'
+import { call, joined, pastGuest, signIn } from './harness'
 import { spaceField } from './space-field'
 
 const { at, put, listed, kept } = spaceField('bookmarks')
@@ -15,15 +15,6 @@ describe("a space's bookmarks", () => {
   })
 })
 describe('bookmarks belong to each person in the space', () => {
-  const guest = async () => {
-    const made = await call<ShareView>(at.env, `/v1/spaces/${at.space}/share/link`, {
-      method: 'PUT',
-      token: at.token,
-      body: { role: 'write', mode: 'open' },
-    })
-    const link = /\/join\/([a-f0-9]+)/.exec(made.json.link?.url ?? '')?.[1] ?? ''
-    return (await call(at.env, `/v1/join/${link}`, { method: 'POST', body: { device: 'Windows' } })).json.token
-  }
   test('two members keep their own, and neither sees what the other changed', async () => {
     const writer = await joined(at.env, at.token, at.space, 'c@d.dev', 'write')
     await put([note])
@@ -41,12 +32,10 @@ describe('bookmarks belong to each person in the space', () => {
     expect(await listed(reader)).toEqual([heading])
     expect(await listed()).toEqual([note])
   })
-  test("a guest never reads anybody's, and what a guest keeps stays the guest's", async () => {
+  test("a guest reads nobody's and keeps none", async () => {
     await put([note])
-    const visitor = await guest()
-    expect(await listed(visitor)).toEqual([])
-    expect((await put([folder], { as: visitor })).status).toBe(200)
-    expect(await listed(visitor)).toEqual([folder])
+    const visitor = (await pastGuest(at.env, at.space)).token
+    expect((await put([folder], { as: visitor })).status).toBe(404)
     expect(await listed()).toEqual([note])
   })
   test('the list a space held before is shown to nobody', async () => {

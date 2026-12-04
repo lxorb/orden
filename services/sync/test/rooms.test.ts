@@ -20,7 +20,7 @@ import { roomsRevoked } from '../src/sync-server-engine/src/rooms'
 import { MOST_DOCUMENT_BYTES, TOO_LARGE_IN_A_ROOM } from '../src/sync-server-engine/src/rooms/state'
 import { writesOf } from '../src/sync-server-engine/src/rooms/kind'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
-import { call, signIn, type ShareView, type TestEnv, testEnv } from './harness'
+import { call, signIn, type ShareView, type TestEnv, testEnv, pastGuest } from './harness'
 import { doorway, FakeSocket, type FakeState, join, room, running, say } from './room'
 
 const OPENING = '# Together\n'
@@ -840,8 +840,8 @@ describe('the door to a room', () => {
         body: { path: 'shared.md', content: 'together' },
       })
     ).json.note.id
-    async function guest(role: 'write' | 'read', mode: 'open' | 'approval'): Promise<string> {
-      const { json } = await call<ShareView>(env, `/v1/spaces/${spaceId}/share/link`, {
+    async function guest(role: 'write' | 'read', mode: 'open' | 'approval', item = noteId): Promise<string> {
+      const { json } = await call<ShareView>(env, `/v1/spaces/${spaceId}/share/link?item=${item}`, {
         method: 'PUT',
         token: owner,
         body: { role, mode },
@@ -873,7 +873,7 @@ describe('the door to a room', () => {
     const drawing = await call(env, `/rooms/${boardId}`, {
       headers: {
         upgrade: 'websocket',
-        'sec-websocket-protocol': subprotocol(await guest('write', 'open')),
+        'sec-websocket-protocol': subprotocol(await guest('write', 'open', boardId)),
       },
     })
     expect(drawing.status).toBe(200)
@@ -886,6 +886,15 @@ describe('the door to a room', () => {
       },
     })
     expect(waiting.status).toBe(404)
+    for (const role of ['write', 'read'] as const) {
+      const whole = await call(env, `/rooms/${noteId}`, {
+        headers: {
+          upgrade: 'websocket',
+          'sec-websocket-protocol': subprotocol((await pastGuest(env, spaceId, role)).token),
+        },
+      })
+      expect(whole.status, `a guest of the whole space, to ${role}`).toBe(404)
+    }
   })
   test('turns away a socket with no session', async () => {
     const answer = await call(env, '/rooms/whatever', {
@@ -1625,7 +1634,7 @@ describe('somebody who stops being in the space while the file is open', () => {
     expect(read.json.content).toBe(OPENING)
   })
   test('is a guest the same way, by the id the link handed out', async () => {
-    const { json } = await call<ShareView>(env, `/v1/spaces/${spaceId}/share/link`, {
+    const { json } = await call<ShareView>(env, `/v1/spaces/${spaceId}/share/link?item=${noteId}`, {
       method: 'PUT',
       token: owner,
       body: { role: 'write', mode: 'open' },
@@ -1637,14 +1646,14 @@ describe('somebody who stops being in the space while the file is open', () => {
     })
     const guestId = arrived.json.guest.id
     const socket = await open(guestId)
-    await call(env, `/v1/spaces/${spaceId}/share/guests/${guestId}`, {
+    await call(env, `/v1/spaces/${spaceId}/share/guests/${guestId}?item=${noteId}`, {
       method: 'DELETE',
       token: owner,
     })
     expect(socket.closed).toBe(true)
   })
   test('is a guest signing out, whose socket closes with the session', async () => {
-    const { json } = await call<ShareView>(env, `/v1/spaces/${spaceId}/share/link`, {
+    const { json } = await call<ShareView>(env, `/v1/spaces/${spaceId}/share/link?item=${noteId}`, {
       method: 'PUT',
       token: owner,
       body: { role: 'write', mode: 'open' },

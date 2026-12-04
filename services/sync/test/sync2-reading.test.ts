@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { indexed } from '@orden/scan/indexed'
 import { parseQuery } from '@orden/scan/search/query'
 import { indexAnswerOf, searchAnswerOf, type SearchRequest } from '@orden/scan/wire'
-import { call, signIn, type TestEnv, testEnv } from './harness'
+import { call, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 import { invited, live } from './sync2'
 
 let env: TestEnv
@@ -154,8 +154,8 @@ describe('the search', () => {
 })
 describe('who may ask', () => {
   const SECRET = 'the code is 4711'
-  async function linkGuest(item?: string): Promise<{ token: string; id: string }> {
-    const at = `/v1/spaces/${space}/share/link${item ? `?item=${item}` : ''}`
+  async function linkGuest(item: string): Promise<{ token: string; id: string }> {
+    const at = `/v1/spaces/${space}/share/link?item=${item}`
     const { json } = await call(env, at, {
       method: 'PUT',
       token,
@@ -173,16 +173,15 @@ describe('who may ask', () => {
     if (found.status !== 200) expect(found.text).not.toContain('4711')
     return { index: asked.status, search: found.status }
   }
-  test('a member and a guest of the space read both, at the read role', async () => {
+  test('a member of the space reads both, at the read role, and a guest of it neither', async () => {
     const id = await made('Plans.md', `# Plans\n\n${SECRET}\n`)
     const reader = await invited(env, token, space, 'reader@example.com', 'read')
-    const guest = await linkGuest()
-    for (const as of [reader, guest.token]) {
-      expect(indexAnswerOf((await index([id], as)).json)?.[0]).toMatchObject({ id })
-      expect(searchAnswerOf((await search({ q: '4711', limit: 10 }, as)).json)?.hits).toEqual([
-        expect.objectContaining({ id, text: SECRET }),
-      ])
-    }
+    expect(indexAnswerOf((await index([id], reader)).json)?.[0]).toMatchObject({ id })
+    expect(searchAnswerOf((await search({ q: '4711', limit: 10 }, reader)).json)?.hits).toEqual([
+      expect.objectContaining({ id, text: SECRET }),
+    ])
+    const guest = await pastGuest(env, space, 'read')
+    expect(await reaches(guest.token, id)).toEqual({ index: 404, search: 404 })
   })
   test("somebody handed one note reaches neither, not even that note's", async () => {
     const shared = await made('Shared.md', `# Shared\n\n${SECRET}\n`)
@@ -193,19 +192,15 @@ describe('who may ask', () => {
       expect(await reaches(as, shared)).toEqual({ index: 404, search: 404 })
     }
   })
-  test('a member or a guest let go of reaches nothing from then on', async () => {
+  test('a member let go of reaches nothing from then on', async () => {
     const id = await made('Plans.md', `# Plans\n\n${SECRET}\n`)
     const member = await invited(env, token, space, 'gone@example.com', 'read')
-    const guest = await linkGuest()
     expect(await reaches(member, id)).toEqual({ index: 200, search: 200 })
-    expect(await reaches(guest.token, id)).toEqual({ index: 200, search: 200 })
     await call(env, `/v1/spaces/${space}/share/members/gone@example.com`, {
       method: 'DELETE',
       token,
     })
-    await call(env, `/v1/spaces/${space}/share/guests/${guest.id}`, { method: 'DELETE', token })
     expect(await reaches(member, id)).toEqual({ index: 404, search: 404 })
-    expect(await reaches(guest.token, id)).toEqual({ index: 401, search: 401 })
   })
   test("another person's space is nobody else's, and none of it answers through this one", async () => {
     const id = await made('Plans.md', `# Plans\n\n${SECRET}\n`)

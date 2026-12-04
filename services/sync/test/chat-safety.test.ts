@@ -4,7 +4,7 @@ import { MOST_BLOCKED, mailReports, sweepReports } from '../src/sync-server-chat
 import { eraseAccount } from '../src/sync-server-engine/src/erase'
 import { forgetAccess } from '../src/sync-server/src/push/fcm'
 import { chatLogs, fire } from './chat-fakes'
-import { call, chatsOn, mail, type ShareView, signIn, type TestEnv, testEnv } from './harness'
+import { call, chatsOn, mail, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 import { hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 27, 12)
@@ -132,14 +132,7 @@ describe('blocking and reporting in chats', () => {
       expect(await blockedBy(writer)).toEqual([])
     })
     test('is not for a guest, who has no account to keep it', async () => {
-      const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
-        method: 'PUT',
-        token: owner,
-        body: { role: 'write', mode: 'open' },
-      })
-      const link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
-      const guest: string = (await call(env, `/v1/join/${link}`, { method: 'POST', body: { name: 'Guest' } })).json
-        .token
+      const guest = (await pastGuest(env, space)).token
       expect((await block(guest, who('owner'))).status).toBe(403)
       expect(env.db.prepare('select count(*) as many from chat_blocks').get()).toEqual({ many: 0 })
     })

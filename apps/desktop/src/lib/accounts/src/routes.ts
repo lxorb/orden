@@ -124,10 +124,11 @@ export interface Invitation {
   kind: 'invite' | 'link'
   space: string
   note: string | null
-  role: GivenRole
+  role: GivenRole | null
   email: string | null
   asks: boolean
   from: string | null
+  signIn?: boolean
 }
 export interface Joined {
   token?: string
@@ -136,6 +137,7 @@ export interface Joined {
   space?: RemoteSpace
   item?: SharedItem
   waiting?: boolean
+  from?: string | null
   declined?: boolean
   code?: boolean
   email?: string

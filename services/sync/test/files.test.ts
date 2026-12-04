@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { readSpaceFiles } from '../src/sync-server-engine/src/spaces/files'
-import { call, file, joined, type ShareView, signIn, type TestEnv, testEnv } from './harness'
+import { call, file, joined, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 
 let env: TestEnv
 let token: string
@@ -152,16 +152,6 @@ describe('what a space keeps beside its notes', () => {
 })
 describe('a space two people write in', () => {
   const writerIn = (email: string) => joined(env, token, space, email)
-  async function guestIn(): Promise<string> {
-    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link`, {
-      method: 'PUT',
-      token,
-      body: { role: 'write', mode: 'open' },
-    })
-    const link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1]
-    if (!link) throw new Error('no link was made')
-    return (await call(env, `/v1/join/${link}`, { method: 'POST', body: { device: 'Windows' } })).json.token
-  }
   async function put(hash: string, as: string, path: string) {
     await call(env, `/v1/blobs/${hash}`, {
       method: 'PUT',
@@ -234,8 +224,7 @@ describe('a space two people write in', () => {
   })
   test('drops nothing at all for a guest, who keeps no bytes anywhere', async () => {
     await put(PAPER, token, 'owner.pdf')
-    const guest = await guestIn()
-    await record([], guest)
+    await record([], (await pastGuest(env, space)).token)
     expect(readSpaceFiles(column())).toEqual([{ path: 'owner.pdf', hash: PAPER }])
   })
 })

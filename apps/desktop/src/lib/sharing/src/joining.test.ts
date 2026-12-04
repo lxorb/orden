@@ -4,10 +4,11 @@ interface World {
   about: {
     kind: 'invite' | 'link'
     space: string
-    role: 'write' | 'read'
+    role: 'write' | 'read' | null
     email: string | null
     asks: boolean
     from: string | null
+    signIn?: boolean
     note?: string | null
   } | null
   through: Record<string, unknown>
@@ -271,6 +272,59 @@ describe('a link anybody may follow', () => {
     await joining.start()
     expect(account.settling).toBe(false)
     expect(account.syncable).toBe(true)
+  })
+})
+describe('a link to a whole space, followed with no account (lxorb/orden-issues#1973)', () => {
+  const locked = { ...open, role: null, from: null, signIn: true }
+  beforeEach(() => {
+    world.about = locked
+    world.through = { space }
+  })
+  test('asks for the address first, and walks no link', async () => {
+    await joining.start()
+    expect(account.open).toBe(true)
+    expect(account.step).toBe('email')
+    expect(world.asked).toEqual([])
+    expect(joining.step).toBeNull()
+    expect(joining.covering).toBe(false)
+    expect(world.path).toBe(`/join/${TOKEN}`)
+  })
+  test('opens the space once signed in, walking the link as the account', async () => {
+    await joining.start()
+    account.email = 'ada@example.com'
+    await account.verify('123456')
+    await joining.walkThrough()
+    expect(world.asked).toEqual([{ key: TOKEN, options: expect.objectContaining({ token: 'session' }) as unknown }])
+    expect(world.shown).toBe('here')
+    expect(joining.step).toBeNull()
+  })
+  test('asks a guest to sign in too', async () => {
+    localStorage.setItem('orden:session', 'guest-session')
+    await account.restore()
+    expect(account.guest).not.toBeNull()
+    await joining.start()
+    expect(account.open).toBe(true)
+    expect(world.asked).toEqual([])
+  })
+  test('stops a guest still waiting to be let in, and asks them to sign in', async () => {
+    localStorage.setItem('orden:session', 'guest-session')
+    localStorage.setItem('orden:waiting', TOKEN)
+    world.path = '/'
+    await account.restore()
+    await joining.start()
+    expect(account.open).toBe(true)
+    expect(joining.step).toBeNull()
+    expect(world.asked).toEqual([])
+    expect(localStorage.getItem('orden:waiting')).toBeNull()
+  })
+  test('names who is waited on once the account has asked', async () => {
+    world.through = { waiting: true, from: 'Emil' }
+    await joining.start()
+    account.email = 'ada@example.com'
+    await account.verify('123456')
+    await joining.walkThrough()
+    expect(joining.step).toBe('waiting')
+    expect(joining.invitation?.from).toBe('Emil')
   })
 })
 describe('a link that asks first', () => {

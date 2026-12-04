@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/sync-server/src/crypto'
 import { presenceOf } from '../src/sync-server-engine/src/people/presence'
 import { availabilityAfter, profileChanges, seenPresence, statusIn } from '../src/sync-server-engine/src/people/profile'
-import { call, joined, mail, signIn, stored, type TestEnv, testEnv } from './harness'
+import { call, joined, mail, signIn, stored, type TestEnv, testEnv, pastGuest } from './harness'
 import { connect, hangUp, hub, send } from './hub-fakes'
 import { invited } from './sync2'
 
@@ -415,13 +415,7 @@ describe('the routes', () => {
     expect(asked).toEqual([{ chat: 'c_open', ask: 'profile', who: `user:${memberId}` }])
   })
   test('a guest reaches none of it', async () => {
-    const link = await call<PeopleReply>(env, `/v1/spaces/${space}/share/link`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'open' },
-    })
-    const token = /\/join\/([a-f0-9]+)/.exec(link.json.link.url)?.[1] ?? ''
-    const guest = (await call(env, `/v1/join/${token}`, { method: 'POST', body: {} })).json.token
+    const guest = (await pastGuest(env, space)).token
     expect((await call(env, '/v2/people?ids=x', { token: guest })).status).toBe(403)
     expect((await call(env, '/v2/me/profile', { method: 'PUT', token: guest, body: {} })).status).toBe(403)
   })

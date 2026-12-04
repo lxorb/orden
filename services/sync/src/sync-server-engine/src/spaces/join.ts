@@ -43,6 +43,7 @@ import {
 import { onceShared, presentSpace, type Given } from './space'
 
 const EXPIRED = 'that link has expired'
+const SIGN_IN_FIRST = 'sign in to join this space'
 const NO_LONGER_WAITING = 'that request has run out'
 async function askingAgain(context: Reply): Promise<boolean> {
   return (await objectBody(context))?.again === true
@@ -122,6 +123,9 @@ function landedOn(env: Env, found: Leads, role: Given | 'owner', owner: OwnerRow
       owner: owner ?? { name: null, email: '' },
     }),
   }
+}
+function needsAccount(found: Leads): boolean {
+  return found.kind === 'link' && !found.item
 }
 interface OwnerRow {
   name: string | null
@@ -248,6 +252,18 @@ export const join = new Hono<{ Bindings: Env; Variables: Variables }>()
 join.get('/:token', async (context) => {
   const found = await tokenLeadsTo(context.env, context.req.param('token'))
   if (!found) return context.json({ error: EXPIRED }, 404)
+  if (needsAccount(found)) {
+    return context.json({
+      kind: found.kind,
+      space: found.space.name,
+      note: null,
+      role: null,
+      email: null,
+      asks: false,
+      from: null,
+      signIn: true,
+    })
+  }
   const owner = await ownerOf(context.env, found.space)
   return context.json({
     kind: found.kind,
@@ -271,6 +287,7 @@ join.post('/:token', async (context) => {
     return await redeemInvitation(context, found)
   }
   if (who?.kind === 'user') return await asAnAccount(context, found, who.user)
+  if (needsAccount(found)) return context.json({ error: SIGN_IN_FIRST, signIn: true }, 403)
   if (who?.kind === 'guest') return await asAGuest(context, found, who.guest)
   if (await askingAgain(context)) return context.json({ error: NO_LONGER_WAITING }, 410)
   return await asNobody(context, found)
@@ -357,7 +374,8 @@ async function asAnAccount(context: Reply, found: Leads, user: User) {
       if (!there) return tooManyWaiting(context)
     }
     await tellTheOwner(context, found, personName(user))
-    return context.json({ waiting: true })
+    const host = await owner()
+    return context.json({ waiting: true, from: host ? personName(host) : null })
   }
   const role = await memberNow(context.env, found, user.email, found.role)
   if (!role) return await spaceIsFull(context, found)
