@@ -102,7 +102,12 @@ fn a_tab_chrome_s_own_ui_opens_is_handed_over_before_it_is_closed() {
     assert!(process.contains("super::unhosted::client(self.unhosted_tab_handler.clone())"));
     let unhosted = read(&root().join("src/cef_impl/client/unhosted.rs"));
     let browsing = unhosted.find("fn on_before_browse(").expect("its first navigation is heard");
-    let handing = unhosted.find("handler(url);").expect("the address is handed over");
+    let handing = unhosted
+        .find("handler(url, profile_of(browser));")
+        .expect("the address is handed over with the profile it was opened in");
+    assert!(
+        unhosted.contains("host.request_context()") && unhosted.contains("context.cache_path()")
+    );
     let closing = unhosted.find("host.close_browser(1);").expect("the browser is closed");
     assert!(browsing < handing && handing < closing);
     assert!(unhosted.contains("crate::platform::put_out_of_sight(host.window_handle());"));
@@ -118,6 +123,7 @@ fn a_tab_chrome_s_own_ui_opens_is_handed_over_before_it_is_closed() {
     }
     let runtime = read(&root().join("src/runtime.rs"));
     assert!(runtime.contains("pub fn on_unhosted_tab<F>(mut self, handler: F) -> Self"));
+    assert!(runtime.contains("F: Fn(url::Url, std::path::PathBuf) + Send + Sync + 'static,"));
     let engine = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/engine.rs"));
     assert!(engine.contains(".on_unhosted_tab(orden_extensions::extensions::tabs::opened)"));
 }

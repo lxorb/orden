@@ -77,7 +77,7 @@ pub type NativeWindowEventHandler = dyn Fn(&str, &dyn ActiveEventLoop, Arc<dyn w
   + Sync;
 
 /// The address of a tab Chrome's own UI opened, see [`Cef::on_unhosted_tab`].
-pub type UnhostedTabHandler = dyn Fn(url::Url) + Send + Sync;
+pub type UnhostedTabHandler = dyn Fn(url::Url, std::path::PathBuf) + Send + Sync;
 
 /// Customizes the CEF settings before initialization, see [`Cef::with_settings`].
 type SettingsCallback = dyn FnOnce(&mut cef::Settings) + Send + Sync;
@@ -572,12 +572,13 @@ impl Cef {
   /// extension's `chrome.tabs.create` or `chrome.windows.create`, the page it opens about
   /// its own install. Chrome would put it in a window of its own, tab strip, address bar
   /// and all; the runtime takes that window off the screen as it is made, hands the address
-  /// its first navigation goes to here, for the application to open where it opens pages,
-  /// and closes the browser. On the browser process's UI thread.
+  /// its first navigation goes to here with the cache path of the profile it was opened in,
+  /// for the application to open where it opens pages of that profile, and closes the
+  /// browser. On the browser process's UI thread.
   #[must_use]
   pub fn on_unhosted_tab<F>(mut self, handler: F) -> Self
   where
-    F: Fn(url::Url) + Send + Sync + 'static,
+    F: Fn(url::Url, std::path::PathBuf) + Send + Sync + 'static,
   {
     self.unhosted_tab_handler = Some(Arc::new(handler));
     self

@@ -651,8 +651,9 @@ fn engine_started(handle: &tauri::AppHandle<Engine>) {
         profile: engine::own_profile,
         call: engine::devtools::call,
     });
-    orden_extensions::extensions::tabs::start(handle, |app, urls| {
-        launch::hand_over(app, launch::Handed::Pages, urls);
+    orden_extensions::extensions::tabs::start(handle, |app, url, store| match store {
+        Some(store) => launch::hand_over_kept(app, url, store),
+        None => launch::hand_over(app, launch::Handed::Pages, vec![url]),
     });
     orden_extensions::extensions::preinstall(handle);
 }

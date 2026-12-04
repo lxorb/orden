@@ -38,6 +38,11 @@ impl StoreName {
         }
     }
     #[must_use]
+    pub fn of_profile(profile: &Path) -> Option<Self> {
+        let name = profile.file_name()?.to_str()?.strip_prefix(STORE_PROFILE)?;
+        Self::parse(Some(name)).ok().flatten()
+    }
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
