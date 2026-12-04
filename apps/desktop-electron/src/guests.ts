@@ -1,4 +1,9 @@
-import { app, ipcMain, session as sessions, webContents } from 'electron'
+import { app, ipcMain, session as sessions, shell, webContents } from 'electron'
+import type { DownloadItem } from 'electron'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { cleanName, folderOf, freePath, Kept, partitionOf, said as told } from './downloads'
+import type { Download } from './downloads'
 import type { IpcMainInvokeEvent, Session, WebContents, WebPreferences } from 'electron'
 import { pressedOf, readKeys } from './page-keys'
 import type { AppKey } from './page-keys'
@@ -118,6 +123,41 @@ function heedKeys(embedder: WebContents, guest: WebContents): void {
     if (webContents.getFocusedWebContents()?.hostWebContents?.id === embedder.id) pressedIn(embedder, event, input)
   })
 }
+let kept: Kept | null = null
+const items = new Map<number, DownloadItem>()
+function downloads(): Kept {
+  kept ??= new Kept(join(app.getPath('userData'), 'downloads.json'))
+  return kept
+}
+function saving(item: DownloadItem, embedder: WebContents | null, contents: number): void {
+  const folder = folderOf(process.env, app.getPath('downloads'))
+  mkdirSync(folder, { recursive: true })
+  const path = freePath(folder, cleanName(item.getFilename()))
+  item.setSavePath(path)
+  const total = item.getTotalBytes()
+  const one = downloads().start('', item.getURL(), path, total > 0 ? total : null)
+  items.set(one.id, item)
+  const tell = (): void => {
+    if (embedder && !embedder.isDestroyed())
+      embedder.send(SAID, 'orden://web-asks-download', { contents, ...told(one) })
+  }
+  tell()
+  item.on('updated', () => {
+    one.received = item.getReceivedBytes()
+    tell()
+  })
+  item.once('done', (_event, state) => {
+    items.delete(one.id)
+    one.received = item.getReceivedBytes()
+    downloads().settle(one, state === 'completed' ? 'done' : state === 'cancelled' ? 'cancelled' : 'failed')
+    tell()
+  })
+}
+function downloadOf(said: Said): Download {
+  const one = typeof said.id === 'number' ? downloads().find(said.id) : undefined
+  if (!one) throw new Error('no such download')
+  return one
+}
 const RUN_DIALOG = '-run-dialog'
 interface RunDialog {
   frame?: { url: string }
@@ -151,6 +191,9 @@ function housedSession(session: Session): void {
     if (asks === 'allow' || asks === 'deny') return asks === 'allow'
     return grants.has(`${originOf(details.requestingUrl ?? origin)} ${asks.join(' ')}`)
   })
+  session.on('will-download', (_event, item, contents) => {
+    saving(item, contents.hostWebContents ?? null, contents.id)
+  })
   session.setDevicePermissionHandler(() => false)
   session.setUserAgent(plainAgent(session.getUserAgent()))
 }
@@ -160,6 +203,10 @@ function guestOf(event: IpcMainInvokeEvent, id: unknown): WebContents {
   throw new Error('not a page of this window')
 }
 interface Said {
+  stores?: unknown
+  private?: unknown
+  clearing?: { since?: unknown; site?: unknown; cache?: unknown }
+  sites?: unknown
   contents?: number
   keys?: unknown
   id?: unknown
@@ -176,6 +223,25 @@ const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> =
   keys: (embedder, said) => {
     appKeys.set(embedder.id, readKeys(said.keys))
     if (TRACE) console.error(`keys: the app takes ${appKeys.get(embedder.id)?.length ?? 0} keys from its pages`)
+  },
+  downloads: () => downloads().list.map(told),
+  'download-open': (_embedder, said) => shell.openPath(downloadOf(said).path),
+  'download-saved': (_embedder, said) => downloadOf(said).path,
+  'download-cancel': (_embedder, said) => {
+    items.get(downloadOf(said).id)?.cancel()
+  },
+  clear: async (_embedder, said) => {
+    const stores = Array.isArray(said.stores) ? (said.stores as unknown[]) : [null]
+    const sites = Array.isArray(said.sites) ? said.sites.filter((one): one is string => typeof one === 'string') : []
+    const since = typeof said.clearing?.since === 'number' ? said.clearing.since : 0
+    const origins = since > 0 ? [...new Set(sites.flatMap((one) => originOf(one) || []))] : undefined
+    if (origins?.length === 0) return
+    const parts = said.private === true ? ['web-private'] : stores.map(partitionOf)
+    for (const part of parts) {
+      const session = sessions.fromPartition(part)
+      if (said.clearing?.site === true) await session.clearData(origins ? { origins } : {})
+      if (said.clearing?.cache === true) await session.clearCache()
+    }
   },
   answer: (embedder, said) => {
     const id = typeof said.id === 'number' ? said.id : -1

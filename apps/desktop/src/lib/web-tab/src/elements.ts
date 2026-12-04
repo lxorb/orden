@@ -71,8 +71,9 @@ export function failureOf(code: number): string | null {
   if (ABORTED.has(code)) return null
   return FAILURES.find(([codes]) => codes(code))?.[1] ?? 'other'
 }
+const PRIVATE = 'web-private'
 export function partitionOf(profile: unknown): string {
-  if (!isRecord(profile) || profile.private === true) return 'web-private'
+  if (!isRecord(profile) || profile.private === true) return PRIVATE
   return isString(profile.store) && profile.store
     ? `persist:web-${profile.store.replace(/[^\w-]/g, '_').slice(0, 80)}`
     : 'persist:web'
@@ -246,6 +247,9 @@ function close(tab: string): void {
   if (!one) return
   held.delete(tab)
   clearTimeout(one.leaving)
+  const privately = one.view.getAttribute('partition') === PRIVATE
+  if (privately && ![...held.values()].some((each) => each.view.getAttribute('partition') === PRIVATE))
+    void shell().web('clear', { private: true, clearing: { since: 0, site: true, cache: true } })
   one.moving = one.moving.then(() => one.view.remove())
 }
 async function found(args: Args): Promise<View> {
@@ -371,6 +375,11 @@ const ANSWERS: Record<string, (args: Args) => unknown> = {
     ;(await found(args)).openDevTools()
   },
   web_menu_pick: picked,
+  web_downloads: () => shell().web('downloads', {}),
+  web_download_open: (args) => shell().web('download-open', { id: args.id }),
+  web_download_saved: (args) => shell().web('download-saved', { id: args.id }),
+  web_download_cancel: (args) => shell().web('download-cancel', { id: args.id }),
+  web_clear: (args) => shell().web('clear', { stores: args.stores, clearing: args.clearing, sites: args.sites }),
   web_permission_answer: (args) => shell().web('answer', { id: args.id, allow: args.allow === true }),
   web_dialog_answer: (args) =>
     shell().web('answer', { id: args.id, allow: args.ok === true, text: isString(args.text) ? args.text : '' }),
@@ -407,6 +416,7 @@ const ASKED: Record<string, string> = {
   'orden://web-asks-open': 'orden://web-open',
   'orden://web-asks-permission': 'orden://web-permission',
   'orden://web-asks-dialog': 'orden://web-dialog',
+  'orden://web-asks-download': 'orden://web-download',
 }
 function tabOf(contents: unknown): string | null {
   for (const [tab, one] of held) {
@@ -427,7 +437,7 @@ export function heardFromShell(event: string, payload: unknown): void {
   if (!isRecord(payload)) return
   const { contents, ...rest } = payload
   const tab = tabOf(contents)
-  if (tab !== null) say(named, { ...rest, tab })
+  if (tab !== null || named === 'orden://web-download') say(named, { ...rest, tab: tab ?? '' })
   else if (isNumber(rest.id)) void shell().web('answer', { id: rest.id, allow: false })
 }
 export function into(tab: string): boolean {

@@ -43,7 +43,13 @@ const out = asked.out
 const sandbox = process.platform === 'linux' ? asked.home : undefined
 const home = sandbox ?? homedir()
 mkdirSync(out, { recursive: true })
-const env: NodeJS.ProcessEnv = { ...process.env, ORDEN_USAGE: 'off', ORDEN_ELECTRON_TRACE: '1' }
+const DOWNLOADS = join(out, 'downloads')
+const env: NodeJS.ProcessEnv = {
+  ...process.env,
+  ORDEN_USAGE: 'off',
+  ORDEN_ELECTRON_TRACE: '1',
+  ORDEN_DOWNLOADS_DIR: DOWNLOADS,
+}
 if (sandbox)
   Object.assign(env, {
     HOME: sandbox,
@@ -355,6 +361,28 @@ let spacesRoot = ''
 const ARGV = `${MARKER}-argv`
 const SECOND = `${MARKER}-second`
 const WEB_TITLE = 'A page in an element'
+const DOWNLOADED = 'Words fetched by a web page.'
+let siteAt: string | null = null
+async function sited(): Promise<string> {
+  if (siteAt) return siteAt
+  const site = createServer((asked, answer) => {
+    if (asked.url === '/file.txt') {
+      answer.setHeader('content-type', 'text/plain')
+      answer.setHeader('content-disposition', 'attachment; filename="fetched words.txt"')
+      answer.end(DOWNLOADED)
+      return
+    }
+    if (asked.url === '/cookie') answer.setHeader('set-cookie', 'kept=1; Max-Age=86400; Path=/')
+    answer.setHeader('content-type', 'text/html')
+    answer.end(
+      `<!doctype html><title>${WEB_TITLE}</title><body style="background:#1e1e1e;color:#eee"><script>window.born = performance.timeOrigin</script>${asked.url ?? ''}<p>lodestar one</p><p>lodestar two</p><p>lodestar three</p>`,
+    )
+  })
+  await new Promise<void>((ready) => site.listen(0, '127.0.0.1', ready))
+  site.unref()
+  siteAt = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`
+  return siteAt
+}
 const linked = (name: string, words: string): string =>
   `orden://new?name=${encodeURIComponent(name)}&content=${encodeURIComponent(words)}`
 const shown = (run: Launched, words: string): Promise<string> =>
@@ -1398,14 +1426,7 @@ if (runs.first) {
     return tried
   })
   await step('a web page opens in its tab as an element of the window, apart from the app', async () => {
-    const site = createServer((asked, answer) => {
-      answer.setHeader('content-type', 'text/html')
-      answer.end(
-        `<!doctype html><title>${WEB_TITLE}</title><body style="background:#1e1e1e;color:#eee"><script>window.born = performance.timeOrigin</script>${asked.url ?? ''}<p>lodestar one</p><p>lodestar two</p><p>lodestar three</p>`,
-      )
-    })
-    await new Promise<void>((ready) => site.listen(0, '127.0.0.1', ready))
-    const url = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`
+    const url = await sited()
     try {
       await handed(url)
       const placed = await until('the page in its tab', 60000, async () =>
@@ -1473,7 +1494,7 @@ if (runs.first) {
       if (refused !== 'refused') throw new Error('a page on a partition Orden does not name was let in')
       return { url, placed, first, again: again.born, refused }
     } finally {
-      site.close()
+      await run.shot('web-tab-end.png')
     }
   })
   await step("an app key pressed inside a web page is the app's", async () => {
@@ -1557,6 +1578,27 @@ if (runs.first) {
       throw new Error(`the page heard ${JSON.stringify({ closed, confirm, allowed })}`)
     return { alerted, confirmed, asked, allowed, tabs: [before, after] }
   })
+  await step("a web page's download lands in the downloads folder, and its cookie is kept", async () => {
+    const url = await sited()
+    const inPage = (code: string): string =>
+      `await document.querySelector('webview').executeJavaScript(${JSON.stringify(code)}, true)`
+    await run.page(`return ${inPage(`fetch(${JSON.stringify(`${url}cookie`)}).then(() => document.cookie)`)}`)
+    await run.page(`return ${inPage(`location.href = ${JSON.stringify(`${url}file.txt`)}, true`)}`)
+    const file = join(DOWNLOADS, 'fetched words.txt')
+    await until(
+      'the download on disk',
+      30000,
+      async () => existsSync(file) && readFileSync(file, 'utf8') === DOWNLOADED,
+    )
+    const listed = await until('the download done in the list', 15000, async () =>
+      run.page<unknown[] | null>(`
+        const all = await window.ordenShell.web('downloads', {})
+        return all.some((one) => one.name === 'fetched words.txt' && one.state === 'done') ? all : null`),
+    )
+    const cookie = await run.page<string>(`return ${inPage('document.cookie')}`)
+    if (!cookie.includes('kept=1')) throw new Error(`the page has no cookie: ${cookie}`)
+    return { file, listed, cookie }
+  })
   await step('a second launch hands its note to the first window', async () => {
     const code = await handed(linked('Second', SECOND))
     const text = await shown(run, SECOND)
@@ -1616,6 +1658,40 @@ await step('a note named on the command line opens at launch', async () => {
 })
 if (runs.again) {
   const run = runs.again
+  await step('a web tab comes back after the app was closed, with its cookie', async () => {
+    const before = await run.page<string | null>(
+      `return document.querySelector('.tab.active .pick[data-tab]')?.dataset.tab ?? null`,
+    )
+    const tab = await until('the web tab in the strip', 30000, async () =>
+      run.page<Point | null>(`
+        const one = [...document.querySelectorAll('.tab .pick[data-tab]')].find((each) => each.closest('.tab').innerText.includes(${JSON.stringify(WEB_TITLE)}))
+        if (!one) return null
+        const box = one.getBoundingClientRect()
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }`),
+    )
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await run.cdp.send('Input.dispatchMouseEvent', { type, ...tab, button: 'left', clickCount: 1 }, run.session)
+    const cookie = await until('the web tab again', 60000, async () =>
+      run.page<string | null>(`
+        const view = document.querySelector('webview')
+        if (!view) return null
+        try {
+          return await view.executeJavaScript('document.cookie')
+        } catch {
+          return null
+        }`),
+    )
+    const back = await run.page<Point | null>(`
+      const one = document.querySelector(${JSON.stringify(`.tab .pick[data-tab="${before ?? ''}"]`)})
+      if (!one) return null
+      const box = one.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }`)
+    if (back)
+      for (const type of ['mousePressed', 'mouseReleased'])
+        await run.cdp.send('Input.dispatchMouseEvent', { type, ...back, button: 'left', clickCount: 1 }, run.session)
+    if (!cookie.includes('kept=1')) throw new Error(`the cookie was not kept: ${cookie}`)
+    return { cookie }
+  })
   await step('a restart from the app comes back', async () => {
     const portFile = join(ownConfig, 'shell', 'DevToolsActivePort')
     const old = existsSync(portFile) ? readFileSync(portFile, 'utf8') : ''
