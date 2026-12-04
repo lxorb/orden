@@ -1,59 +1,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
-const TINT: &str = r#"(function () {
-  try {
-    var paint = document.createElement('canvas').getContext('2d')
-    function said(colour) {
-      if (!paint || !colour) return ''
-      paint.fillStyle = '#000000'
-      paint.fillStyle = colour
-      var first = paint.fillStyle
-      paint.fillStyle = '#ffffff'
-      paint.fillStyle = colour
-      return first === paint.fillStyle ? String(first) : ''
-    }
-    var theme = ''
-    var named = document.querySelectorAll('meta[name="theme-color" i]')
-    for (var at = 0; at < named.length && !theme; at++) {
-      var media = named[at].getAttribute('media')
-      if (media && !window.matchMedia(media).matches) continue
-      theme = said(named[at].getAttribute('content') || '')
-    }
-    var top = []
-    var pictured = false
-    var root = document.documentElement
-    var wide = root.clientWidth || window.innerWidth
-    var scheme = getComputedStyle(root).colorScheme || ''
-    var dark = /dark/.test(scheme) && (!/light/.test(scheme) || window.matchMedia('(prefers-color-scheme: dark)').matches)
-    var points = [0.08, 0.5, 0.92]
-    for (var point = 0; point < points.length; point++) {
-      var found = ''
-      var here = false
-      for (var one = document.elementFromPoint(Math.round(wide * points[point]), 1); one && one.nodeType === 1; one = one.parentElement) {
-        if (/^(img|video|canvas|iframe|picture|svg|embed|object)$/i.test(one.tagName)) {
-          here = true
-          break
-        }
-        var style = getComputedStyle(one)
-        if (style.backgroundImage && style.backgroundImage !== 'none') {
-          here = true
-          break
-        }
-        var ground = said(style.backgroundColor)
-        if (ground.charAt(0) === '#') {
-          found = ground
-          break
-        }
-      }
-      pictured = pictured || here
-      top.push(found || (here ? '' : dark ? '#121212' : '#ffffff'))
-    }
-    return { theme: theme, top: top, pictured: pictured }
-  } catch (error) {
-    return { theme: '', top: [], pictured: false }
-  }
-})()"#;
+const TINT: &str = include_str!("web_tint.js");
 const LONGEST: usize = 48;
 const POINTS: usize = 3;
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]

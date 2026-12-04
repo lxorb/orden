@@ -3,6 +3,8 @@ import type { ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createServer as createSecureServer } from 'node:https'
+import { tmpdir } from 'node:os'
 import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -19,6 +21,7 @@ const FORMER =
       'utf8',
     ),
   )?.[1] ?? ''
+const DRIVE_BORN = Date.now() - 1000
 const MARKER = `electron-shell-drive-${Date.now().toString(36)}`
 const FAKE_MEDIA = '--use-fake-device-for-media-stream'
 const FIRST_SCREEN = ['Use without an account', 'Skip', 'Continue', 'Done', 'Get started']
@@ -125,12 +128,19 @@ function processes(): Running[] {
       [
         '-NoProfile',
         '-Command',
-        'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress',
+        "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,@{n='Born';e={[DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds()}} | ConvertTo-Json -Compress",
       ],
       { encoding: 'utf8', maxBuffer: 1 << 26 },
     )
-    const all = JSON.parse(said.stdout) as { ProcessId: number; ParentProcessId: number; CommandLine: string | null }[]
-    return all.map((one) => ({ pid: one.ProcessId, parent: one.ParentProcessId, command: one.CommandLine ?? '' }))
+    const all = JSON.parse(said.stdout) as {
+      ProcessId: number
+      ParentProcessId: number
+      CommandLine: string | null
+      Born: number | null
+    }[]
+    return all
+      .filter((one) => (one.Born ?? 0) >= DRIVE_BORN)
+      .map((one) => ({ pid: one.ProcessId, parent: one.ParentProcessId, command: one.CommandLine ?? '' }))
   }
   const said = spawnSync('ps', ['-axo', 'pid=,ppid=,stat=,args='], { encoding: 'utf8', maxBuffer: 1 << 26 })
   return said.stdout
@@ -147,8 +157,10 @@ function x11Asked(pid: number): void {
 function family(root: number): Running[] {
   const all = processes()
   const found: Running[] = []
+  const seen = new Set([root])
   const walk = (parent: number): void => {
-    for (const one of all.filter((each) => each.parent === parent)) {
+    for (const one of all.filter((each) => each.parent === parent && !seen.has(each.pid))) {
+      seen.add(one.pid)
       found.push(one)
       walk(one.pid)
     }
@@ -1754,6 +1766,61 @@ if (runs.first) {
       return { tab, pane, before, after, placed, pageSeen, askOver }
     },
   )
+  await step("a web page's picture, its words and its site's certificate are read by the shell", async () => {
+    const contents = await run.page<number>(`return document.querySelector('webview').getWebContentsId()`)
+    const picture = await run.page<string>(
+      `return (await window.ordenShell.web('shot', { contents: ${contents}, quick: true })) ?? ''`,
+    )
+    const clip = await run.page<{ title?: string; html?: string }>(
+      `return await window.ordenShell.web('clip', { contents: ${contents}, selection: false })`,
+    )
+    const title = clip.title ?? ''
+    const keys = join(tmpdir(), `${MARKER}-cert`)
+    mkdirSync(keys, { recursive: true })
+    const made = spawnSync(
+      'openssl',
+      [
+        'req',
+        '-x509',
+        '-newkey',
+        'ec',
+        '-pkeyopt',
+        'ec_paramgen_curve:prime256v1',
+        '-nodes',
+        '-days',
+        '2',
+        '-keyout',
+        join(keys, 'key.pem'),
+        '-out',
+        join(keys, 'cert.pem'),
+        '-subj',
+        '/CN=127.0.0.1/O=Orden drive',
+      ],
+      { encoding: 'utf8' },
+    )
+    if (made.status !== 0) throw new Error(`no certificate for the drive: ${made.stderr}`)
+    const site = createSecureServer(
+      { key: readFileSync(join(keys, 'key.pem')), cert: readFileSync(join(keys, 'cert.pem')) },
+      (_asked, answer) => answer.end('secure'),
+    )
+    await new Promise<void>((ready) => site.listen(0, '127.0.0.1', ready))
+    try {
+      const address = `https://127.0.0.1:${(site.address() as AddressInfo).port}/`
+      const said = await run.page<{
+        separately: boolean
+        chain: { to: { name: string; organization: string[] }; root: boolean }[]
+      } | null>(`return await window.ordenShell.web('certificate', { address: ${JSON.stringify(address)} })`)
+      const first = said?.chain[0]
+      if (!picture.startsWith('data:image/jpeg;base64,') || title !== WEB_TITLE)
+        throw new Error(`the page was not read: ${JSON.stringify({ picture: picture.slice(0, 40), clip })}`)
+      if (first?.to.name !== '127.0.0.1' || first.to.organization[0] !== 'Orden drive' || !first.root)
+        throw new Error(`the certificate was not read: ${JSON.stringify(said)}`)
+      return { picture: picture.length, title, certificate: said }
+    } finally {
+      site.close()
+      rmSync(keys, { recursive: true, force: true })
+    }
+  })
   await step('a second launch hands its note to the first window', async () => {
     const code = await handed(linked('Second', SECOND))
     const text = await shown(run, SECOND)

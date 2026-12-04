@@ -431,6 +431,7 @@ export default tseslint.config(
       'apps/desktop/src-tauri/crates/web/src/web_lock.js',
       'apps/desktop/src-tauri/crates/web/src/web_bars.js',
       'apps/desktop/src-tauri/crates/web/src/web_pass.js',
+      'apps/desktop/src-tauri/crates/web/src/web_tint.js',
       'apps/desktop/src-tauri/src/window_drag.js',
       'apps/desktop/src-tauri/crates/web/src/page_drag.js',
       'apps/desktop/src-tauri/crates/system/src/gpu.js',

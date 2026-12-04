@@ -95,6 +95,15 @@ export function partitionOf(profile: unknown): string {
     ? `persist:web-${profile.store.replace(/[^\w-]/g, '_').slice(0, 80)}`
     : 'persist:web'
 }
+const LONGEST_TINT = 48
+const TINT_POINTS = 3
+const DRAWING_EVERY = 200
+const PAUSE =
+  "document.querySelectorAll('audio, video').forEach(function (one) { if (!one.paused) { one.pause(); one.setAttribute('data-orden-paused', '') } })"
+const PLAY =
+  "document.querySelectorAll('[data-orden-paused]').forEach(function (one) { one.removeAttribute('data-orden-paused'); one.play().catch(function () {}) })"
+let ground = ''
+const watched = new Map<string, ReturnType<typeof setInterval>>()
 const held = new Map<string, Held>()
 const holes = new Map<string, HTMLElement>()
 const ears = new Map<string, Set<Then>>()
@@ -145,9 +154,19 @@ export function place(tab: string): void {
   const placed = placeOf(holes.get(tab))
   if (placed === one.placed) return
   one.placed = placed
-  one.view.style.cssText = `${VIEW};${placed}`
+  one.view.style.cssText = viewStyle(placed)
 }
 const VIEW = 'position:absolute;border:0;pointer-events:auto'
+const viewStyle = (placed: string): string => `${VIEW};${ground ? `background:${ground};` : ''}${placed}`
+export function tintOf(said: unknown): { theme: string; top: string[]; pictured: boolean } {
+  const short = (one: unknown): string => (isString(one) && one.length <= LONGEST_TINT ? one : '')
+  if (!isRecord(said)) return { theme: '', top: [], pictured: false }
+  return {
+    theme: short(said.theme),
+    top: Array.isArray(said.top) ? said.top.slice(0, TINT_POINTS).map(short) : [],
+    pictured: said.pictured === true,
+  }
+}
 function moved(tab: string, view: View): void {
   try {
     say('orden://web-tab', {
@@ -235,6 +254,13 @@ function heed(tab: string, one: Held): void {
   })
   view.addEventListener('focus', focusMoved)
   view.addEventListener('blur', focusMoved)
+  view.addEventListener('page-favicon-updated', (event) => {
+    const icon = (event as Event & { favicons?: string[] }).favicons?.find((one) => /^(https?|data):/.test(one))
+    if (icon) say('orden://web-icon', { tab, icon })
+  })
+  view.addEventListener('focus', () => {
+    if (held.get(tab) === one) say('orden://web-chosen', { tab })
+  })
   view.addEventListener('render-process-gone', () => {
     say('orden://web-page', { tab, said: 'crashed' })
   })
@@ -247,7 +273,7 @@ function open(args: Args): undefined {
   view.setAttribute('partition', partitionOf(args.profile))
   view.setAttribute('allowpopups', '')
   view.dataset.webTab = tab
-  view.style.cssText = `${VIEW};${HIDDEN}`
+  view.style.cssText = viewStyle(HIDDEN)
   const revived = isRecord(args.revived) && isRecord(args.revived.place) ? args.revived.place : null
   const one: Held = {
     view,
@@ -266,7 +292,34 @@ function open(args: Args): undefined {
   place(tab)
   return undefined
 }
+function watchDrawing(tab: string, on: boolean, sharp: boolean): void {
+  clearInterval(watched.get(tab))
+  watched.delete(tab)
+  if (!on) return
+  let last = ''
+  let busy = false
+  watched.set(
+    tab,
+    setInterval(() => {
+      const one = held.get(tab)
+      if (!one || busy) return
+      busy = true
+      void shell()
+        .web('shot', { contents: one.view.getWebContentsId(), quick: true, sharp })
+        .then((picture) => {
+          if (!isString(picture) || picture === last || !watched.has(tab)) return
+          last = picture
+          say('orden://web-drew', { tab, picture })
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          busy = false
+        })
+    }, DRAWING_EVERY),
+  )
+}
 function close(tab: string): void {
+  watchDrawing(tab, false, false)
   const one = held.get(tab)
   if (!one) return
   held.delete(tab)
@@ -374,7 +427,42 @@ const ANSWERS: Record<string, (args: Args) => unknown> = {
   web_zoom: async (args) => {
     if (isNumber(args.factor) && args.factor > 0) (await found(args)).setZoomFactor(args.factor)
   },
-  web_shot: () => null,
+  web_shot: async (args) => {
+    if (!held.has(String(args.tab))) return null
+    const contents = (await found(args)).getWebContentsId()
+    return shell()
+      .web('shot', { contents, quick: args.quick === true })
+      .catch(() => null)
+  },
+  web_watch_drawing: (args) => {
+    watchDrawing(String(args.tab), args.on === true, args.sharp === true)
+  },
+  web_page_ui: () => undefined,
+  web_ground: (args) => {
+    if (!isString(args.ground) || !/^#[\da-f]{3,8}$/i.test(args.ground)) return
+    ground = args.ground
+    for (const one of held.values()) one.view.style.cssText = viewStyle(one.placed)
+  },
+  web_clip: async (args) =>
+    shell().web('clip', { contents: (await found(args)).getWebContentsId(), selection: args.selection === true }),
+  web_tint: async (args) =>
+    tintOf(
+      await shell()
+        .web('tint', { contents: (await found(args)).getWebContentsId() })
+        .catch(() => null),
+    ),
+  web_unfill: async (args) => {
+    await (
+      await found(args)
+    )
+      .executeJavaScript('document.fullscreenElement ? document.exitFullscreen().then(() => true) : false')
+      .catch(() => undefined)
+  },
+  web_pause: async (args) => {
+    await (await found(args)).executeJavaScript(args.paused === true ? PAUSE : PLAY).catch(() => undefined)
+    return true
+  },
+  web_certificate: (args) => shell().web('certificate', { address: args.address }),
   web_keys_app: (args) =>
     shell().web('keys', { keys: [...(Array.isArray(args.keys) ? (args.keys as unknown[]) : []), ...tabKeys()] }),
   web_keys_take: () => false,

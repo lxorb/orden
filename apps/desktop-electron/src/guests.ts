@@ -9,6 +9,7 @@ import { pressedOf, readKeys } from './page-keys'
 import type { AppKey } from './page-keys'
 import { asksOf, dialogOf } from './page-asks'
 import { own } from './permissions'
+import { certificateOf, heard as certified } from './certificates'
 
 const PARTITION = /^(persist:web(-[\w-]{1,80})?|web-private)$/
 const STARTS = new Set(['http:', 'https:', 'about:'])
@@ -74,6 +75,20 @@ const LEAVE_LASTS = 5000
 const going = new Map<number, Going>()
 const leaving = new Map<number, number>()
 const embedders = new Map<number, WebContents>()
+const ISOLATED = 1779
+const READER = process.env.ORDEN_PAGE_READER ?? ''
+const TINT = process.env.ORDEN_PAGE_TINT ?? ''
+const LONGEST_PAGE = 4_000_000
+const QUICK_QUALITY = 60
+const SHARP_QUALITY = 92
+async function shot(guest: WebContents, quick: boolean, sharp: boolean): Promise<string | null> {
+  const image = await guest.capturePage()
+  if (image.isEmpty()) return null
+  if (!quick) return image.toDataURL()
+  const { width } = image.getSize()
+  const small = sharp ? image : image.resize({ width: Math.max(1, Math.round(width / 2)) })
+  return `data:image/jpeg;base64,${small.toJPEG(sharp ? SHARP_QUALITY : QUICK_QUALITY).toString('base64')}`
+}
 const housedSessions = new WeakSet<Session>()
 const appKeys = new Map<number, AppKey[]>()
 export const SAID = 'orden:said'
@@ -255,6 +270,10 @@ function housedSession(session: Session): void {
     saving(item, contents.hostWebContents ?? null, contents.id)
   })
   session.setDevicePermissionHandler(() => false)
+  session.setCertificateVerifyProc((request, callback) => {
+    certified(request.hostname, request.verificationResult === 'net::OK', request.certificate)
+    callback(-3)
+  })
   session.setUserAgent(plainAgent(session.getUserAgent()))
 }
 function guestOf(event: IpcMainInvokeEvent, id: unknown): WebContents {
@@ -272,12 +291,27 @@ interface Said {
   id?: unknown
   allow?: unknown
   text?: unknown
+  address?: unknown
+  quick?: unknown
+  sharp?: unknown
+  selection?: unknown
 }
 const ofGuest: Record<string, (guest: WebContents, said: Said) => unknown> = {
   trail: (guest) => {
     const history = guest.navigationHistory
     return [history.getAllEntries().map((one) => one.url), history.getActiveIndex()]
   },
+  shot: (guest, said) => shot(guest, said.quick === true, said.sharp === true),
+  clip: (guest, said) =>
+    guest.executeJavaScriptInIsolatedWorld(ISOLATED, [
+      {
+        code: READER.replace('__SELECTION__', said.selection === true ? 'yes' : 'no').replace(
+          '__LONGEST__',
+          String(LONGEST_PAGE),
+        ),
+      },
+    ]),
+  tint: (guest) => guest.executeJavaScript(TINT),
 }
 const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> = {
   focus: (embedder, said) => {
@@ -289,6 +323,7 @@ const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> =
     appKeys.set(embedder.id, readKeys(said.keys))
     if (TRACE) console.error(`keys: the app takes ${appKeys.get(embedder.id)?.length ?? 0} keys from its pages`)
   },
+  certificate: (_embedder, said) => (typeof said.address === 'string' ? certificateOf(said.address) : null),
   downloads: () => downloads().list.map(told),
   'download-open': (_embedder, said) => shell.openPath(downloadOf(said).path),
   'download-saved': (_embedder, said) => downloadOf(said).path,

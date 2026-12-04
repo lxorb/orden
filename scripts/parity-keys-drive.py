@@ -532,10 +532,16 @@ return {{ one, two, three, web, left, right: right.id, keep: [...before, one, tw
         pane = self.js("(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? all[0][1].sent.pane : null })()")
         if not isinstance(pane, dict):
             raise SystemExit(f"the page has no place: {pane}")
-        image = self.screen.shot()
-        image.save(self.out / "page.png")
         right = self.screen.at(pane["x"] + pane["width"] - 14, pane["y"] + pane["height"] * 0.6)
         low = self.screen.at(pane["x"] + pane["width"] * 0.6, pane["y"] + pane["height"] - 24)
+        until = time.monotonic() + 15
+        while True:
+            image = self.screen.shot()
+            drawn = all(near(self.screen.colour(image, *start), MAGENTA) for start in (right, low))
+            if drawn or time.monotonic() > until:
+                break
+            time.sleep(0.5)
+        image.save(self.out / "page.png")
         for start in (right, low):
             if not near(self.screen.colour(image, *start), MAGENTA):
                 raise SystemExit(f"the page is not drawn where it was placed: {self.screen.colour(image, *start)} at {start}")
