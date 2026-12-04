@@ -87,6 +87,9 @@ def adds(words: str, title: str) -> None:
     page.wait_for(f"!!{held(title)}", f"{title!r} added from quick add")
     page.wait_for("!document.querySelector('[data-todos-quick-sheet]')", "quick add closing once the todo is added")
     PHONE.keys_down(f"after adding {title}")
+def into_view(selector: str) -> None:
+    PHONE.page.evaluate(f"document.querySelector({json.dumps(selector)})?.scrollIntoView({{ block: 'center' }})")
+    time.sleep(0.5)
 def lists() -> None:
     page = PHONE.page
     page.wait_for("!!document.querySelector('[data-todos-empty]')", "the empty list")
@@ -256,6 +259,7 @@ def screens() -> None:
     page.wait_for("!!document.querySelector('[data-todo-app=board]')", "the board")
     time.sleep(1)
     PHONE.shot("10-board")
+    PHONE.look("board")
     if page.evaluate("document.querySelectorAll('[data-todos-board] [data-todos-show-done], [data-todos-board] [data-todos-group], [data-todos-board] [data-todos-add]').length"):
         wrong("the phone board still carries the desktop board's filter bar")
     page.press("[data-todos-column] [data-todo] .body")
@@ -282,6 +286,7 @@ def screens() -> None:
     page.press("[data-phone-you]")
     page.wait_for("!!document.querySelector('[data-pushed=you] [data-todo-settings]')", "Settings pushed again")
     time.sleep(1)
+    into_view("[data-todo-reminders] button")
     page.press("[data-todo-reminders] button")
     page.wait_for("!!document.querySelector('[data-pushed=reminders] [data-todo-reminders-page]')", "Reminders pushed over Settings")
     time.sleep(1)
@@ -299,6 +304,7 @@ def screens() -> None:
     PHONE.swipes_back("[data-todo-reminders-page]", "a swipe to the right closing Reminders")
     if not page.evaluate("!!document.querySelector('[data-todo-settings]')"):
         wrong("a swipe back from Reminders took Settings with it")
+    into_view("[data-phone-leave]")
     page.press("[data-phone-leave]")
     page.wait_for("!!document.querySelector('[data-sheet-prompt=confirm]')", "Log out asking first")
     time.sleep(1)

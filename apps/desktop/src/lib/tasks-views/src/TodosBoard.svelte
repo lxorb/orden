@@ -290,7 +290,12 @@
     padding: var(--space-3);
   }
   .bare .columns {
-    padding: var(--space-1) var(--space-4) calc(var(--touch-row) + var(--space-6));
+    padding: var(--space-1) var(--space-4) var(--space-4);
+  }
+  @media (min-height: 30rem) {
+    .bare .columns {
+      padding-bottom: calc(var(--touch-row) + var(--space-6));
+    }
   }
   .column {
     display: flex;

@@ -370,6 +370,12 @@
   :global([data-touch]) .meta {
     font-size: var(--text-sm);
   }
+  :global([data-touch]) .priority {
+    color: color-mix(in srgb, var(--tone, var(--muted)) 50%, var(--text-strong));
+  }
+  :global([data-touch]) .body {
+    min-height: var(--touch-target);
+  }
   :global([data-touch]) .box {
     margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
   }

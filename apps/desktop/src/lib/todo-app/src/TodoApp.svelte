@@ -193,7 +193,7 @@
     min-width: 0;
     min-height: 0;
     overflow-y: auto;
-    padding: var(--space-3) var(--space-4) var(--space-4);
+    padding: var(--space-3) var(--space-4) calc(var(--touch-row) + var(--space-6));
     box-shadow: inset 1px 0 var(--line);
   }
   .none {

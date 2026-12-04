@@ -184,9 +184,6 @@
     flex-direction: column;
     gap: var(--space-2);
   }
-  .rows :global(.body) {
-    min-height: var(--touch-target);
-  }
   .empty {
     flex: 1;
     display: flex;

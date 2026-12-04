@@ -54,7 +54,7 @@
     bottom: var(--keyboard, 0px);
     z-index: var(--z-sheet);
     max-width: 640px;
-    max-height: calc(80% - var(--keyboard, 0px));
+    max-height: min(80%, calc(100% - var(--keyboard, 0px) - var(--inset-top, 0px) - var(--space-2)));
     margin: 0 auto;
     overflow-y: auto;
     overscroll-behavior: contain;

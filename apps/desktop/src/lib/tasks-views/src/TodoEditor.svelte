@@ -171,7 +171,7 @@
     use:fitting={description}
     onblur={saveDescription}></textarea>
 
-  <div class="fields">
+  <div class="fields" class:bare>
     <div class="field">
       <span class="name">Priority</span>
       <Select
@@ -400,6 +400,12 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
     gap: var(--space-3) var(--space-2);
+  }
+  .fields.bare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bare :global([aria-haspopup='listbox']) {
+    min-height: var(--touch-row);
   }
   .field,
   .group {

@@ -176,7 +176,7 @@ def shares(browser: Browser, server: Server, wide: int, dark: bool, tag: str) ->
     if not made or made["labels"] != [label]:
         wrong(f"the share did not become a todo with the label {label}: {made}")
     look.locator("[data-share-told] button").tap()
-    wait_for(look, "document.querySelector('[data-todos-sheet] [data-todo-editor]')", "Open on the toast to open the todo")
+    wait_for(look, "document.querySelector('[data-todo-page] [data-todo-editor]')", "Open on the toast to open the todo")
     look.context.close()
 def back(page: Any, what: str, until: str) -> None:
     page.go_back()
