@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -30,7 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/dl" "$RUNNER_TEMP/app"
-          gh run download 47275653359 -R lxorb/orden -n electron-shell-app-${{ matrix.os }} -D "$RUNNER_TEMP/dl"
+          gh run download 47285933815 -R lxorb/orden -n electron-shell-app-${{ matrix.os }} -D "$RUNNER_TEMP/dl"
           cd "$RUNNER_TEMP/app" && tar -xzf ../dl/*.tar.gz && cd -
           ls "$RUNNER_TEMP/app/orden-electron" | head
       - if: runner.os == 'Windows'
@@ -44,24 +44,8 @@ jobs:
           launchctl enable $U/com.apple.notificationcenterui.agent || true
           launchctl bootstrap $U /System/Library/LaunchAgents/com.apple.notificationcenterui.plist 2>&1 || true
           sleep 5
-          pgrep -lf NotificationCenter || echo no NotificationCenter process
-          mkdir -p "$RUNNER_TEMP/labout"; P="$RUNNER_TEMP/Probe.app"
-          mkdir -p "$P/Contents/MacOS"
-          swiftc -O -o "$P/Contents/MacOS/probe" lab/probe.swift
-          printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>so.orden.probe</string><key>CFBundleName</key><string>Probe</string><key>CFBundleExecutable</key><string>probe</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>' > "$P/Contents/Info.plist"
-          codesign --force --sign - "$P"
-          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$P"
-          dump() { osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get {role, description, name} of every UI element of every window' 2>&1 | cut -c1-1500; osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get entire contents of every window' 2>&1 | cut -c1-3000; }
-          echo "== child"
-          "$P/Contents/MacOS/probe" & PID=$!
-          sleep 6; dump; screencapture -x "$RUNNER_TEMP/labout/probe-child.png"
-          wait $PID
-          echo "== open"
-          open -W --stdout "$RUNNER_TEMP/open.out" --stderr "$RUNNER_TEMP/open.out" "$P" & PID=$!
-          sleep 6; dump; screencapture -x "$RUNNER_TEMP/labout/probe-open.png"
-          wait $PID; cat "$RUNNER_TEMP/open.out"
-          log show --last 4m --style compact --predicate 'process == "usernoted" OR process == "probe"' 2>/dev/null | grep -i -E 'probe|error|denied|author' | grep -v -i -E 'appintents|linkd|CoreAnalytics' | cut -c1-300 | tail -40
-          defaults read com.apple.ncprefs apps 2>/dev/null | grep -B2 -A10 -i probe | head -30 || true
+          ls "$RUNNER_TEMP/app/orden-electron/Electron.app/Contents/Frameworks"
+          node lab/mac.mjs "$RUNNER_TEMP/app/orden-electron/Electron.app/Contents/MacOS/Electron" mac
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb dbus-x11 openbox xdotool imagemagick dunst libnotify-bin >/dev/null
