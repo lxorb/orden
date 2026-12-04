@@ -97,8 +97,8 @@ def lists() -> None:
     PHONE.shot("4-empty")
     PHONE.look("empty list")
     adds("Buy milk", "Buy milk")
-    if page.evaluate(f"{held('Buy milk')}.deadline") != page.evaluate(f"{DAY}(0)"):
-        wrong("a todo added on Today with no day is not due today")
+    if page.evaluate(f"{held('Buy milk')}.start") != page.evaluate(f"{DAY}(0)"):
+        wrong("a todo added on Today with no day does not start today")
     adds("Call the dentist tomorrow", "Call the dentist")
     if page.evaluate(f"{held('Call the dentist')}.start") != page.evaluate(f"{DAY}(1)"):
         wrong("tomorrow written in words was not read as the start day")
@@ -358,6 +358,61 @@ def opens_and_closes() -> None:
         except SystemExit:
             continue
     raise SystemExit("three presses of Back did not close the todo page")
+RING = """((ahead, before) => { const at = new Date(); at.setDate(at.getDate() + ahead); at.setHours(9, -before, 0, 0);
+  const lead = new Date(at.getTime() - 45000); const two = (n) => String(n).padStart(2, '0');
+  return `${two(lead.getMonth() + 1)}${two(lead.getDate())}${two(lead.getHours())}${two(lead.getMinutes())}${lead.getFullYear()}.${two(lead.getSeconds())}` })"""
+def clock_to(stamp: str) -> None:
+    said = adb("shell", "date", stamp, check=False)
+    say(f"the phone's clock set to {stamp}: {said.strip()[:80]}")
+def rings() -> None:
+    page = PHONE.page
+    before = harness.request("/v1/settings", SEEDED["token"]).get("settings", {}).get("remindBefore", 0)
+    adb("shell", "settings", "put", "global", "auto_time", "0", check=False)
+    cases = [("open", 5), ("in the background", 6), ("closed", 7)]
+    for what, ahead in cases:
+        title = f"Ring {what}"
+        page.evaluate(f"{TODOS}.add({{ title: {json.dumps(title)}, deadline: {DAY}({ahead}) }})")
+    page.wait_for(f"!!{held('Ring closed')}", "the todos that should ring")
+    time.sleep(3)
+    (PHONE.shots / "alarms-ring.txt").write_text("\n".join(alarms()), encoding="utf-8")
+    try:
+        for what, ahead in cases:
+            title = f"Ring {what}"
+            stamp = page.evaluate(f"{RING}({ahead}, {before})") if PHONE.lives() else None
+            if what == "in the background":
+                adb("shell", "input", "keyevent", "3")
+                time.sleep(2)
+            if what == "closed":
+                adb("shell", "input", "keyevent", "3")
+                time.sleep(2)
+                adb("shell", "am", "kill", PHONE.package, check=False)
+                time.sleep(2)
+                alive = adb("shell", "pidof", PHONE.package, check=False).strip()
+                say(f"the app's process after am kill: {alive or 'gone'}")
+            if stamp is None:
+                wrong(f"no page to read the ring time for {what}")
+                continue
+            clock_to(stamp)
+            until = time.monotonic() + 150
+            while time.monotonic() < until and not phone_kit.notified(PHONE.package, title):
+                time.sleep(3)
+            if phone_kit.notified(PHONE.package, title):
+                say(f"the reminder rang with the app {what}")
+                adb("shell", "screencap", "-p", f"/sdcard/ring-{ahead}.png", check=False)
+                adb("pull", f"/sdcard/ring-{ahead}.png", str(PHONE.shots / f"ring-{ahead}.png"), check=False)
+            else:
+                (PHONE.shots / f"ring-{ahead}-notification.txt").write_text(
+                    adb("shell", "dumpsys", "notification", "--noredact", check=False), encoding="utf-8"
+                )
+                wrong(f"the reminder for a todo never rang with the app {what}")
+            if what == "closed":
+                PHONE.again()
+            else:
+                front()
+            page = PHONE.page
+    finally:
+        adb("shell", "date", time.strftime("%m%d%H%M%Y.%S", time.localtime()), check=False)
+        adb("shell", "settings", "put", "global", "auto_time", "1", check=False)
 def today() -> None:
     page = PHONE.page
     page.wait_for("!!window.ordenApp && !!document.querySelector('[data-todo-app]')", "the app", 120)
@@ -398,6 +453,7 @@ def steps(worker: harness.Worker) -> None:
         today()
         PHONE.memory(opens_and_closes)
         PHONE.background(PHONE.asked)
+    rings()
     PHONE.released()
 def main() -> int:
     return PHONE.run(

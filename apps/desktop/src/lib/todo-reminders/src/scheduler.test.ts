@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Todo } from '../../tasks-model/src/api'
-import type { Reminder } from './plan'
+import type { Reminder, Todo } from '../../tasks-model/src/api'
 import { type Host, QUIET, Scheduler } from './scheduler'
 
 const NINE = new Date(2026, 11, 4, 9, 0).getTime()

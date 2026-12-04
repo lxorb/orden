@@ -1,5 +1,4 @@
-import type { Todo } from '../../tasks-model/src/api'
-import { type Reminder, remindersOf, samePlan } from './plan'
+import { type Reminder, remindersOf, samePlan, type Todo } from '../../tasks-model/src/api'
 
 export const QUIET = 400
 const AT_MOST = 6 * 3_600_000

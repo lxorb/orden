@@ -1,7 +1,7 @@
-import type { Todo } from '../../tasks-model/src/api'
+import type { Todo } from './todo'
 
 export const REMIND_AT = 9
-export const MOST = 64
+export const REMINDERS_MOST = 64
 export interface Reminder {
   id: string
   at: number
@@ -20,7 +20,7 @@ function idOf(todo: string, at: number): string {
   }
   return value.toString(16).padStart(16, '0')
 }
-export function remindersOf(todos: readonly Todo[], now: number, before: number, most = MOST): Reminder[] {
+export function remindersOf(todos: readonly Todo[], now: number, before: number, most = REMINDERS_MOST): Reminder[] {
   if (before < 0) return []
   return todos
     .flatMap((one) => {

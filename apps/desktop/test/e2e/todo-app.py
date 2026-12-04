@@ -216,7 +216,7 @@ def drive(browser: Browser) -> None:
     looked(page, "empty list")
     shots(page, "1-empty")
     add(page, "Buy milk")
-    wait_for(page, f"{TODOS}.todos.some((one) => one.title === 'Buy milk' && one.deadline)", "a todo added on Today, due today")
+    wait_for(page, f"{TODOS}.todos.some((one) => one.title === 'Buy milk' && one.start)", "a todo added on Today, starting today")
     add(page, "Call the dentist tomorrow")
     wait_for(page, f"{TODOS}.todos.some((one) => one.title === 'Call the dentist' && one.start)", "a todo with a day read from its words")
     if page.evaluate("document.querySelector('[data-todos-view=today] .count').textContent") != "1":

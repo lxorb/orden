@@ -1,8 +1,7 @@
-import { sortedTodos, type Todo } from '../../tasks-model/src/api'
+import { REMIND_AT, remindersOf, sortedTodos, type Todo } from '../../tasks-model/src/api'
 import type { TodoScreen, TodoView } from './nav.svelte'
-import { dayFor, inView } from './views'
+import { inView } from './views'
 
-export const REMIND_AT = 9
 export const REMIND_BEFORE: readonly number[] = [-1, 0, 5, 15, 30, 60]
 const MOST = 5
 const LINK = /^orden-todo:\/\/([a-z]+)\/?$/
@@ -17,16 +16,6 @@ export interface PhoneHost {
   open(id: string): void
   tick(id: string): void
   go(to: TodoScreen | TodoView): void
-}
-interface Alarm {
-  id: string
-  at: number
-  title: string
-  body: string
-  space: string
-  path: string
-  hash: string
-  line: number
 }
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
 function read(json: string): unknown {
@@ -66,15 +55,10 @@ export function remindWords(before: number): string {
   const at = new Date(2000, 0, 1, REMIND_AT, -before)
   return `At ${String(at.getHours())}:${String(at.getMinutes()).padStart(2, '0')}`
 }
-export function alarmsOf(todos: readonly Todo[], now: number, before = 0): Alarm[] {
-  return todos.flatMap((one) => {
-    const day = one.done ? null : dayFor(one)
-    if (day === null) return []
-    const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
-    const at = new Date(year, month - 1, date, REMIND_AT, -before).getTime()
-    if (!(at > now)) return []
-    const body = one.deadline === day ? 'Due today' : 'Starts today'
-    return [{ id: one.id, at, title: one.title, body, space: '', path: one.id, hash: '', line: 0 }]
+export function planOf(todos: readonly Todo[], now: number, before: number): string {
+  return JSON.stringify({
+    reminders: remindersOf(todos, now, before),
+    words: { done: 'Done', snooze: 'Snooze', channel: 'Reminders' },
   })
 }
 export function pressesOf(json: string): { act: string; id: string }[] {

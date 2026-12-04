@@ -3,9 +3,8 @@ import { untrack } from 'svelte'
 import { modes } from '../../modes/src/api'
 import { askToShow, notify } from '../../notify/src/api'
 import { heldForLife, invoke, isDesktop } from '../../platform/src/api'
-import { startTodos, tickTask, todos } from '../../tasks-model/src/api'
+import { type Reminder, startTodos, tickTask, todos } from '../../tasks-model/src/api'
 import { hearHere } from '../../windows/src/api'
-import type { Reminder } from './plan'
 import { type Host, Scheduler } from './scheduler'
 
 const WORDS = { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '60 min', tomorrow: 'Tomorrow' }

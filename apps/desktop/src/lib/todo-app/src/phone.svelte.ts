@@ -2,7 +2,7 @@ import { afterQuiet, answer, frameWord, heardLinks, method, wordSaid } from '../
 import type { Todo } from '../../tasks-model/src/api'
 import { letGo } from '../../share-sheet/src/api'
 import { alarmsHere, type PhoneAlarms } from './alarms'
-import { alarmsOf, askedOf, placeOf, pressesOf, widgetOf, type PhoneHost } from './phone'
+import { askedOf, placeOf, planOf, pressesOf, widgetOf, type PhoneHost } from './phone'
 import type { Reminders } from './remind.svelte'
 
 function spoken(run: (word: string) => void): void {
@@ -77,10 +77,7 @@ export function watchPhone(todos: () => readonly Todo[], today: () => string, re
   let drawn = ''
   const tell = afterQuiet(() => {
     const held = todos()
-    const plan = JSON.stringify({
-      reminders: reminders.on ? alarmsOf(held, Date.now(), reminders.before) : [],
-      words: { done: 'Done', snooze: 'Snooze', channel: 'Reminders' },
-    })
+    const plan = planOf(held, Date.now(), reminders.before)
     const shown = widgetOf(held, today())
     if (plan === planned && shown === drawn) return
     said(alarms, (word) => {
