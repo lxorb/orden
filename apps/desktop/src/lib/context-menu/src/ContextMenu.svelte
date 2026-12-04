@@ -577,6 +577,7 @@
     border: none;
     border-top: 1px solid var(--line-strong);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: none;
   }
   .grip {
     flex: none;

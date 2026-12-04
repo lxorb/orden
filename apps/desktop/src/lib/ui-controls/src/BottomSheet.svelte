@@ -63,7 +63,7 @@
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background: var(--surface);
     color: var(--text);
-    box-shadow: var(--shadow-lg);
+    box-shadow: none;
     outline: none;
   }
   .grip {

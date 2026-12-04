@@ -165,6 +165,7 @@
     border-top: 1px solid var(--line-strong);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background: var(--surface);
+    box-shadow: none;
   }
   :global([data-device='phone']) .catch {
     z-index: calc(var(--z-sheet) - 1);
