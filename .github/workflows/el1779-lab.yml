@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -38,50 +38,30 @@ jobs:
           A="$RUNNER_TEMP/app/orden-electron"
           cmd //c ver
           node lab/notes.mjs "$A/electron.exe" plain
-          reg add 'HKCU\Software\Classes\AppUserModelId\so.orden.Orden.Electron' //v DisplayName //t REG_SZ //d 'Orden Electron' //f
-          node lab/notes.mjs "$A/electron.exe" registered
       - if: runner.os == 'macOS'
         run: |
-          sw_vers
-          A="$RUNNER_TEMP/app/orden-electron/Electron.app"
-          H="$A/Contents/Frameworks/Orden Core.app"
-          mkdir -p "$H/Contents/MacOS" "$H/Contents/Resources"
-          cp "$A/Contents/Resources/orden-core" "$H/Contents/MacOS/orden-core"
-          cp apps/desktop/src-tauri/icons/icon.icns "$H/Contents/Resources/icon.icns"
-          cat > "$H/Contents/Info.plist" <<'EOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-          <key>CFBundleIdentifier</key><string>so.orden.Orden.Electron.core</string>
-          <key>CFBundleName</key><string>Orden Electron</string>
-          <key>CFBundleDisplayName</key><string>Orden Electron</string>
-          <key>CFBundleExecutable</key><string>orden-core</string>
-          <key>CFBundlePackageType</key><string>APPL</string>
-          <key>CFBundleIconFile</key><string>icon</string>
-          <key>CFBundleVersion</key><string>0.0.0</string>
-          <key>CFBundleShortVersionString</key><string>0.0.0</string>
-          <key>LSUIElement</key><true/>
-          </dict></plist>
-          EOF
-          plutil -lint "$H/Contents/Info.plist"
-          codesign -dv "$H/Contents/MacOS/orden-core" 2>&1 | head -5
           U=gui/$(id -u)
-          ls /System/Library/LaunchAgents | grep -i -E 'notif|usernot' || true
           launchctl enable $U/com.apple.notificationcenterui.agent || true
           launchctl bootstrap $U /System/Library/LaunchAgents/com.apple.notificationcenterui.plist 2>&1 || true
-          launchctl kickstart -k $U/com.apple.notificationcenterui.agent 2>&1 || true
           sleep 5
-          launchctl print $U/com.apple.notificationcenterui.agent 2>&1 | grep -E 'state|pid|program' | head || true
           pgrep -lf NotificationCenter || echo no NotificationCenter process
-          osascript -e 'tell application "System Events" to get name of every process' | tr ',' '\n' | sed 's/^ //' | sort | tr '\n' ',' ; echo
-          logs() { log show --last 5m --style compact --predicate 'process == "usernoted" OR process == "orden-core" OR process == "NotificationCenter" OR subsystem == "com.apple.UserNotifications" OR subsystem == "com.apple.usernotificationsd"' 2>/dev/null | grep -i -E 'orden|not allowed|denied|authoriz|error' | grep -v -i -E 'appintents|linkd|CoreAnalytics' | cut -c1-400 | tail -80; defaults read com.apple.ncprefs apps 2>/dev/null | grep -B3 -A12 -i orden | head -40 || true; }
-          codesign --force --sign - "$H"
-          codesign -dv "$H" 2>&1 | head -6
-          ORDEN_ELECTRON_CORE="$H/Contents/MacOS/orden-core" node lab/notes.mjs "$A/Contents/MacOS/Electron" signed
-          logs
-          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$H"
-          ORDEN_ELECTRON_CORE="$H/Contents/MacOS/orden-core" node lab/notes.mjs "$A/Contents/MacOS/Electron" registered
-          logs
+          mkdir -p "$RUNNER_TEMP/labout"; P="$RUNNER_TEMP/Probe.app"
+          mkdir -p "$P/Contents/MacOS"
+          swiftc -O -o "$P/Contents/MacOS/probe" lab/probe.swift
+          printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>so.orden.probe</string><key>CFBundleName</key><string>Probe</string><key>CFBundleExecutable</key><string>probe</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>' > "$P/Contents/Info.plist"
+          codesign --force --sign - "$P"
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$P"
+          dump() { osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get {role, description, name} of every UI element of every window' 2>&1 | cut -c1-1500; osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get entire contents of every window' 2>&1 | cut -c1-3000; }
+          echo "== child"
+          "$P/Contents/MacOS/probe" & PID=$!
+          sleep 6; dump; screencapture -x "$RUNNER_TEMP/labout/probe-child.png"
+          wait $PID
+          echo "== open"
+          open -W --stdout "$RUNNER_TEMP/open.out" --stderr "$RUNNER_TEMP/open.out" "$P" & PID=$!
+          sleep 6; dump; screencapture -x "$RUNNER_TEMP/labout/probe-open.png"
+          wait $PID; cat "$RUNNER_TEMP/open.out"
+          log show --last 4m --style compact --predicate 'process == "usernoted" OR process == "probe"' 2>/dev/null | grep -i -E 'probe|error|denied|author' | grep -v -i -E 'appintents|linkd|CoreAnalytics' | cut -c1-300 | tail -40
+          defaults read com.apple.ncprefs apps 2>/dev/null | grep -B2 -A10 -i probe | head -30 || true
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb dbus-x11 openbox xdotool imagemagick dunst libnotify-bin >/dev/null
