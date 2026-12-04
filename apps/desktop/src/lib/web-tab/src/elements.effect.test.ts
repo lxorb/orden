@@ -11,7 +11,7 @@ vi.stubGlobal('ordenShell', {
   },
 })
 let shellSays: (event: string, payload: unknown) => void = () => undefined
-const { answer, failureOf, hear, hold, partitionOf, take, viewOf } = await import('./elements')
+const { answer, failureOf, hear, heardFromShell, hold, partitionOf, take, viewOf } = await import('./elements')
 const { internal } = await import('../../platform/src/tauri')
 const { elsewhere } = await import('../../windows/src/api')
 let attached = 0
@@ -203,6 +203,27 @@ describe('a web tab in the Electron build', () => {
     expect(fake.setAudioMuted).toHaveBeenCalledWith(true)
     expect(said).toEqual([{ tab: 't1', said: 'sound', playing: false, muted: true }])
     stop()
+  })
+  test("hands the shell's questions to its tab, and the answers back", async () => {
+    hold('t1', made('div'))
+    await answer('web_open', OPEN)
+    const asked: unknown[] = []
+    const stops = await Promise.all(
+      ['orden://web-permission', 'orden://web-open'].map((name) => hear(name, (one) => asked.push(one.payload))),
+    )
+    heardFromShell('orden://web-asks-permission', { contents: 7, id: 3, origin: 'https://a.test', asks: ['location'] })
+    heardFromShell('orden://web-asks-open', { contents: 7, url: 'https://a.test/new', behind: true })
+    heardFromShell('orden://web-asks-permission', { contents: 99, id: 4, origin: 'https://b.test', asks: ['camera'] })
+    expect(asked).toEqual([
+      { tab: 't1', id: 3, origin: 'https://a.test', asks: ['location'] },
+      { tab: 't1', url: 'https://a.test/new', behind: true },
+    ])
+    expect(shellAsked.at(-1)).toEqual({ command: 'answer', said: { id: 4, allow: false } })
+    await answer('web_permission_answer', { tab: 't1', id: 3, allow: true })
+    expect(shellAsked.at(-1)).toEqual({ command: 'answer', said: { id: 3, allow: true } })
+    await answer('web_dialog_answer', { tab: 't1', id: 5, ok: false, text: null })
+    expect(shellAsked.at(-1)).toEqual({ command: 'answer', said: { id: 5, allow: false, text: '' } })
+    for (const stop of stops) stop()
   })
   test('closed, is gone from the page', async () => {
     const hole = made('div')

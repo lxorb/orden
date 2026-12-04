@@ -2,7 +2,8 @@ import { app, ipcMain, session as sessions, webContents } from 'electron'
 import type { IpcMainInvokeEvent, Session, WebContents, WebPreferences } from 'electron'
 import { pressedOf, readKeys } from './page-keys'
 import type { AppKey } from './page-keys'
-import { guard, own } from './permissions'
+import { asksOf, dialogOf } from './page-asks'
+import { own } from './permissions'
 
 const PARTITION = /^(persist:web(-[\w-]{1,80})?|web-private)$/
 const STARTS = new Set(['http:', 'https:', 'about:'])
@@ -48,14 +49,61 @@ export const plainAgent = (agent: string): string => agent.replace(NAMED, '')
 const housedSessions = new WeakSet<Session>()
 const appKeys = new Map<number, AppKey[]>()
 export const SAID = 'orden:said'
+const TRACE = !!process.env.ORDEN_ELECTRON_TRACE
+interface Waiting {
+  embedder: WebContents
+  answer: (allow: boolean, text?: string) => void
+}
+const waiting = new Map<number, Waiting>()
+const granted = new WeakMap<Session, Set<string>>()
+let asking = 0
+function ask(embedder: WebContents, event: string, said: object, answer: Waiting['answer']): void {
+  const id = ++asking
+  waiting.set(id, { embedder, answer })
+  embedder.send(SAID, event, { ...said, id })
+}
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin
+  } catch {
+    return ''
+  }
+}
+function grantsOf(session: Session): Set<string> {
+  let found = granted.get(session)
+  if (!found) granted.set(session, (found = new Set()))
+  return found
+}
 function housed(embedder: WebContents, guest: WebContents): void {
   housedSession(guest.session)
-  guest.setWindowOpenHandler(() => ({ action: 'deny' }))
+  guest.setWindowOpenHandler(({ url, disposition }) => {
+    if (startsAt(url) && url !== 'about:blank')
+      embedder.send(SAID, 'orden://web-asks-open', {
+        contents: guest.id,
+        url,
+        behind: disposition === 'background-tab',
+      })
+    return { action: 'deny' }
+  })
   heedKeys(embedder, guest)
+  const dialogs: NodeJS.EventEmitter = guest
+  dialogs.removeAllListeners(RUN_DIALOG)
+  dialogs.on(RUN_DIALOG, (info: RunDialog, answer: (ok: boolean, text: string) => void) => {
+    const said = dialogOf({ url: info.frame?.url ?? '', message: info.messageText, type: info.dialogType })
+    if (!said) {
+      answer(false, '')
+      return
+    }
+    ask(embedder, 'orden://web-asks-dialog', { contents: guest.id, ...said, reload: false }, (ok, text) => {
+      answer(ok, text ?? '')
+    })
+  })
 }
 const keyed = new WeakSet<WebContents>()
 function pressedIn(embedder: WebContents, event: Electron.Event, input: Electron.Input): void {
   const pressed = pressedOf(appKeys.get(embedder.id) ?? [], input)
+  if (TRACE && input.type === 'keyDown')
+    console.error(`keys: ${input.key} ${input.code} in a page: ${pressed ? 'the app' : 'the page'}`)
   if (!pressed) return
   event.preventDefault()
   embedder.send(SAID, 'orden://web-key', pressed)
@@ -70,10 +118,40 @@ function heedKeys(embedder: WebContents, guest: WebContents): void {
     if (webContents.getFocusedWebContents()?.hostWebContents?.id === embedder.id) pressedIn(embedder, event, input)
   })
 }
+const RUN_DIALOG = '-run-dialog'
+interface RunDialog {
+  frame?: { url: string }
+  dialogType: string
+  messageText: string
+}
 function housedSession(session: Session): void {
   if (housedSessions.has(session)) return
   housedSessions.add(session)
-  guard(session)
+  const grants = grantsOf(session)
+  session.setPermissionRequestHandler((contents, permission, decide, details) => {
+    const asks = asksOf(permission, 'mediaTypes' in details ? (details.mediaTypes ?? []) : [])
+    const embedder = contents.hostWebContents
+    if (asks === 'allow' || asks === 'deny' || !embedder) {
+      decide(asks === 'allow')
+      return
+    }
+    const origin = originOf(details.requestingUrl)
+    const key = `${origin} ${asks.join(' ')}`
+    if (grants.has(key)) {
+      decide(true)
+      return
+    }
+    ask(embedder, 'orden://web-asks-permission', { contents: contents.id, origin, asks }, (allow) => {
+      if (allow) grants.add(key)
+      decide(allow)
+    })
+  })
+  session.setPermissionCheckHandler((_contents, permission, origin, details) => {
+    const asks = asksOf(permission, details.mediaType && details.mediaType !== 'unknown' ? [details.mediaType] : [])
+    if (asks === 'allow' || asks === 'deny') return asks === 'allow'
+    return grants.has(`${originOf(details.requestingUrl ?? origin)} ${asks.join(' ')}`)
+  })
+  session.setDevicePermissionHandler(() => false)
   session.setUserAgent(plainAgent(session.getUserAgent()))
 }
 function guestOf(event: IpcMainInvokeEvent, id: unknown): WebContents {
@@ -84,6 +162,9 @@ function guestOf(event: IpcMainInvokeEvent, id: unknown): WebContents {
 interface Said {
   contents?: number
   keys?: unknown
+  id?: unknown
+  allow?: unknown
+  text?: unknown
 }
 const ofGuest: Record<string, (guest: WebContents, said: Said) => unknown> = {
   trail: (guest) => {
@@ -94,6 +175,15 @@ const ofGuest: Record<string, (guest: WebContents, said: Said) => unknown> = {
 const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> = {
   keys: (embedder, said) => {
     appKeys.set(embedder.id, readKeys(said.keys))
+    if (TRACE) console.error(`keys: the app takes ${appKeys.get(embedder.id)?.length ?? 0} keys from its pages`)
+  },
+  answer: (embedder, said) => {
+    const id = typeof said.id === 'number' ? said.id : -1
+    const one = waiting.get(id)
+    if (one?.embedder.id !== embedder.id) return false
+    waiting.delete(id)
+    one.answer(said.allow === true, typeof said.text === 'string' ? said.text : undefined)
+    return true
   },
 }
 export function serve(): void {

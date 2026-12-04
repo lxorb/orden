@@ -1524,6 +1524,39 @@ if (runs.first) {
     gesture(keys('escape'))
     return { found, rows }
   })
+  await step("a web page's dialogs, questions and new windows are asked in the app", async () => {
+    const inPage = (code: string): string =>
+      `document.querySelector('webview').executeJavaScript(${JSON.stringify(code)}, true)`
+    const press = async (label: string): Promise<string> =>
+      until(`the ${label} button`, 15000, async () =>
+        run.page<string | null>(`
+          const one = [...document.querySelectorAll('.ask button')].find((each) => each.innerText.trim() === ${JSON.stringify(label)})
+          if (!one) return null
+          const said = one.closest('.ask').innerText.replace(/\\s+/g, ' ').slice(0, 120)
+          one.click()
+          return said`),
+      )
+    await run.page(`window.__alerted = ${inPage('alert("Orden asks first"), "closed"')}; return true`)
+    const alerted = await press('OK')
+    const closed = await run.page<string>(`return await window.__alerted`)
+    await run.page(`window.__confirmed = ${inPage('confirm("Leave it?")')}; return true`)
+    const confirmed = await press('Cancel')
+    const confirm = await run.page<boolean>(`return await window.__confirmed`)
+    await run.page(`window.__allowed = ${inPage('Notification.requestPermission()')}; return true`)
+    const asked = await press('Allow')
+    const allowed = await run.page<string>(`return await window.__allowed`)
+    const tabs = (): Promise<number> =>
+      run.page<number>(`return document.querySelectorAll('.tab .pick[data-tab]').length`)
+    const before = await tabs()
+    await run.page(`return ${inPage('window.open(location.origin + "/opened"), true')}`)
+    const after = await until('a tab for the new window', 15000, async () => {
+      const now = await tabs()
+      return now > before ? now : null
+    })
+    if (closed !== 'closed' || confirm || allowed !== 'granted')
+      throw new Error(`the page heard ${JSON.stringify({ closed, confirm, allowed })}`)
+    return { alerted, confirmed, asked, allowed, tabs: [before, after] }
+  })
   await step('a second launch hands its note to the first window', async () => {
     const code = await handed(linked('Second', SECOND))
     const text = await shown(run, SECOND)

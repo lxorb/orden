@@ -219,6 +219,7 @@ function open(args: Args): undefined {
   close(tab)
   const view = document.createElement('webview') as View
   view.setAttribute('partition', partitionOf(args.profile))
+  view.setAttribute('allowpopups', '')
   view.dataset.webTab = tab
   view.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0'
   const revived = isRecord(args.revived) && isRecord(args.revived.place) ? args.revived.place : null
@@ -370,6 +371,9 @@ const ANSWERS: Record<string, (args: Args) => unknown> = {
     ;(await found(args)).openDevTools()
   },
   web_menu_pick: picked,
+  web_permission_answer: (args) => shell().web('answer', { id: args.id, allow: args.allow === true }),
+  web_dialog_answer: (args) =>
+    shell().web('answer', { id: args.id, allow: args.ok === true, text: isString(args.text) ? args.text : '' }),
 }
 export async function answer(command: string, args: Args = {}): Promise<unknown> {
   const doing = ANSWERS[command]
@@ -399,6 +403,33 @@ export function hold(tab: string, hole: HTMLElement): () => void {
     }, LEFT_WAITS)
   }
 }
+const ASKED: Record<string, string> = {
+  'orden://web-asks-open': 'orden://web-open',
+  'orden://web-asks-permission': 'orden://web-permission',
+  'orden://web-asks-dialog': 'orden://web-dialog',
+}
+function tabOf(contents: unknown): string | null {
+  for (const [tab, one] of held) {
+    try {
+      if (one.view.getWebContentsId() === contents) return tab
+    } catch {
+      continue
+    }
+  }
+  return null
+}
+export function heardFromShell(event: string, payload: unknown): void {
+  const named = ASKED[event]
+  if (!named) {
+    say(event, payload)
+    return
+  }
+  if (!isRecord(payload)) return
+  const { contents, ...rest } = payload
+  const tab = tabOf(contents)
+  if (tab !== null) say(named, { ...rest, tab })
+  else if (isNumber(rest.id)) void shell().web('answer', { id: rest.id, allow: false })
+}
 export function into(tab: string): boolean {
   const view = held.get(tab)?.view
   view?.focus()
@@ -410,5 +441,5 @@ export function viewOf(tab: string): View | null {
 export function take(): void {
   internal.web = answer
   elsewhere.hear = hear
-  shell().heard(say)
+  shell().heard(heardFromShell)
 }
