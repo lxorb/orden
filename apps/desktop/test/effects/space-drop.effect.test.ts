@@ -159,6 +159,26 @@ describe('a tab held over the switcher', () => {
     over('pane')
     expect(list.hidden).toBe(true)
   })
+  test('laid far from the button, as a phone lays it at the bottom, stays open on the way to it', () => {
+    const { list } = switcher()
+    const far = (id: string, left: number, right: number) => {
+      const element = byId(id)
+      if (element)
+        element.getBoundingClientRect = () =>
+          ({ left, right, top: 0, bottom: 10, width: right - left, height: 10 }) as DOMRect
+    }
+    far('list', 300, 380)
+    far('home', 320, 360)
+    over('switcher')
+    vi.advanceTimersByTime(500)
+    under = byId('gap')
+    overSpaces(TAB, { x: 150, y: 5 })
+    expect(list.hidden).toBe(false)
+    under = byId('home')
+    expect(overSpaces(TAB, { x: 340, y: 5 })).toBe(true)
+    expect(droppedOnSpace(TAB)).toBe(true)
+    expect(moved).toEqual(['t1 to home'])
+  })
   test('let go of anywhere else, moves nothing', () => {
     switcher()
     over('switcher')

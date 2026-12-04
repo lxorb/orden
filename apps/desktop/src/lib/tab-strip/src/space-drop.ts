@@ -17,16 +17,25 @@ function underneath(point: { x: number; y: number }): Element | null {
   return document.elementsFromPoint(point.x, point.y).find((one) => !one.matches(CATCH)) ?? null
 }
 function nearList(point: { x: number; y: number }, button: HTMLElement): boolean {
-  return [button, document.querySelector(LIST)].some((one) => {
-    const box = one?.getBoundingClientRect()
-    return (
-      !!box &&
-      point.x >= box.left - NEAR &&
-      point.x <= box.right + NEAR &&
-      point.y >= box.top - NEAR &&
-      point.y <= box.bottom + NEAR
-    )
-  })
+  const spans = [button, document.querySelector(LIST)].reduce(
+    (span, one) => {
+      if (!one) return span
+      const box = one.getBoundingClientRect()
+      return {
+        left: Math.min(span.left, box.left),
+        right: Math.max(span.right, box.right),
+        top: Math.min(span.top, box.top),
+        bottom: Math.max(span.bottom, box.bottom),
+      }
+    },
+    { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity },
+  )
+  return (
+    point.x >= spans.left - NEAR &&
+    point.x <= spans.right + NEAR &&
+    point.y >= spans.top - NEAR &&
+    point.y <= spans.bottom + NEAR
+  )
 }
 function spacesFor(carried: Carried): Space[] {
   if ('paths' in carried) return spacesOfPaths(carried.paths)
