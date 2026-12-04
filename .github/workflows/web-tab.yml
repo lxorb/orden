@@ -15,6 +15,7 @@ on:
       - apps/desktop/src/lib/ui-kit/src/outside-drops.ts
       - scripts/web-tab-drive.py
       - scripts/web-switch-drive.py
+      - scripts/sites-drive.py
       - scripts/pane-front-drive.py
       - scripts/gesture-drive.py
       - scripts/edge-drive.py
@@ -120,6 +121,11 @@ jobs:
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
           esac
+
+      - name: Google's sites arrive in a web tab, and a refused page shows Orden's card
+        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' }}
+        timeout-minutes: 10
+        run: python scripts/sites-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
 
       - name: Fast switches between web tabs end on the last one
         if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' }}
