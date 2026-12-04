@@ -1,0 +1,86 @@
+name: el1779-lab
+on:
+  push:
+    branches: [tmp/el1779-lab]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lab:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          sparse-checkout: |
+            lab
+            apps/desktop/src-tauri/icons
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/dl" "$RUNNER_TEMP/app"
+          gh run download 47275653359 -R lxorb/orden -n electron-shell-app-${{ matrix.os }} -D "$RUNNER_TEMP/dl"
+          tar -xzf "$RUNNER_TEMP"/dl/*.tar.gz -C "$RUNNER_TEMP/app"
+          ls "$RUNNER_TEMP/app/orden-electron" | head
+      - if: runner.os == 'Windows'
+        run: |
+          A="$RUNNER_TEMP/app/orden-electron"
+          cmd //c ver
+          node lab/notes.mjs "$A/electron.exe" plain
+          reg add 'HKCU\Software\Classes\AppUserModelId\so.orden.Orden.Electron' //v DisplayName //t REG_SZ //d 'Orden Electron' //f
+          reg add 'HKCU\Software\Classes\AppUserModelId\so.orden.Orden.Electron' //v IconUri //t REG_SZ //d "$(cygpath -w "$A/resources/app/icon.png")" //f
+          node lab/notes.mjs "$A/electron.exe" registered
+      - if: runner.os == 'macOS'
+        run: |
+          sw_vers
+          A="$RUNNER_TEMP/app/orden-electron/Electron.app"
+          node lab/notes.mjs "$A/Contents/MacOS/Electron" resources
+          H="$A/Contents/Frameworks/Orden Core.app"
+          mkdir -p "$H/Contents/MacOS" "$H/Contents/Resources"
+          cp "$A/Contents/Resources/orden-core" "$H/Contents/MacOS/orden-core"
+          cp apps/desktop/src-tauri/icons/icon.icns "$H/Contents/Resources/icon.icns"
+          cat > "$H/Contents/Info.plist" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleIdentifier</key><string>so.orden.Orden.Electron.core</string>
+          <key>CFBundleName</key><string>Orden Electron</string>
+          <key>CFBundleDisplayName</key><string>Orden Electron</string>
+          <key>CFBundleExecutable</key><string>orden-core</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleIconFile</key><string>icon</string>
+          <key>CFBundleVersion</key><string>0.0.0</string>
+          <key>CFBundleShortVersionString</key><string>0.0.0</string>
+          <key>LSUIElement</key><true/>
+          </dict></plist>
+          EOF
+          plutil -lint "$H/Contents/Info.plist"
+          codesign -dv "$H/Contents/MacOS/orden-core" 2>&1 | head -5
+          ORDEN_ELECTRON_CORE="$H/Contents/MacOS/orden-core" node lab/notes.mjs "$A/Contents/MacOS/Electron" helper
+          log show --last 6m --style compact --predicate 'process == "usernoted" OR process == "orden-core" OR subsystem == "com.apple.UserNotifications"' 2>/dev/null | grep -i -E 'orden|bundle|denied|author' | tail -60
+          codesign --force --sign - "$H"
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$H"
+          ORDEN_ELECTRON_CORE="$H/Contents/MacOS/orden-core" node lab/notes.mjs "$A/Contents/MacOS/Electron" signed
+          log show --last 6m --style compact --predicate 'process == "usernoted" OR process == "orden-core" OR subsystem == "com.apple.UserNotifications"' 2>/dev/null | grep -i -E 'orden|bundle|denied|author' | tail -60
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb dbus-x11 openbox xdotool imagemagick dunst libnotify-bin >/dev/null
+          A="$RUNNER_TEMP/app/orden-electron"
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c "openbox --sm-disable & sleep 2; node lab/notes.mjs '$A/electron' nodaemon; dunst & sleep 2; node lab/notes.mjs '$A/electron' dunst"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: lab-${{ matrix.os }}
+          path: ${{ runner.temp }}/labout
+          retention-days: 3

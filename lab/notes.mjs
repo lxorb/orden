@@ -1,0 +1,292 @@
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const [shell, variant] = process.argv.slice(2)
+const ID = 'so.orden.Orden.Electron'
+const OUT = join(process.env.RUNNER_TEMP ?? '/tmp', 'labout')
+mkdirSync(OUT, { recursive: true })
+const win = process.platform === 'win32'
+const mac = process.platform === 'darwin'
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const say = (...what) => console.log(`[lab ${variant}]`, ...what.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))))
+async function until(what, ms, look) {
+  const end = Date.now() + ms
+  for (;;) {
+    const found = await look().catch(() => null)
+    if (found) return found
+    if (Date.now() > end) throw new Error('waited for ' + what)
+    await sleep(200)
+  }
+}
+class Cdp {
+  n = 0
+  waiting = new Map()
+  static async open(address) {
+    const one = new Cdp()
+    one.ws = new WebSocket(address)
+    await new Promise((ok, no) => {
+      one.ws.onopen = ok
+      one.ws.onerror = () => no(new Error('ws'))
+    })
+    one.ws.onmessage = ({ data }) => {
+      const said = JSON.parse(data)
+      if (!said.id) return
+      const w = one.waiting.get(said.id)
+      one.waiting.delete(said.id)
+      said.error ? w?.no(new Error(said.error.message)) : w?.ok(said.result)
+    }
+    return one
+  }
+  send(method, params = {}, sessionId) {
+    const id = ++this.n
+    return new Promise((ok, no) => {
+      this.waiting.set(id, { ok, no })
+      this.ws.send(JSON.stringify({ id, method, params, sessionId }))
+      setTimeout(() => no(new Error('no answer to ' + method)), 30000)
+    })
+  }
+}
+function run(program, args, input) {
+  const said = spawnSync(program, args, { encoding: 'utf8', input, timeout: 90000, maxBuffer: 1 << 24 })
+  return `${said.stdout ?? ''}${said.stderr ?? ''}${said.error ? String(said.error) : ''}`.trim()
+}
+const ps = (script) => run('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')])
+const osa = (...lines) => run('osascript', ['-'], lines.join('\n'))
+function shot(name) {
+  const file = join(OUT, `${variant}-${name}.png`)
+  if (win)
+    ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save('${file}')`)
+  else if (mac) run('screencapture', ['-x', file])
+  else run('import', ['-window', 'root', file])
+}
+const HISTORY = `
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
+foreach ($one in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('${ID}')) { 'history ' + $one.Group + ' ' + $one.Tag + ' ' + $one.Content.GetXml().Length }
+$n = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('${ID}')
+'setting ' + $n.Setting
+foreach ($one in $n.GetScheduledToastNotifications()) { 'scheduled ' + $one.Group + ' ' + $one.Tag + ' ' + $one.DeliveryTime }
+`
+const UIA = `
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$root = [System.Windows.Automation.AutomationElement]::RootElement
+$all = [System.Windows.Automation.Condition]::TrueCondition
+foreach ($top in $root.FindAll('Children', $all)) {
+  $c = $top.Current
+  'top [' + $c.Name + '] ' + $c.ClassName + ' ' + $c.ProcessId + ' ' + $c.BoundingRectangle
+  if ($c.Name -match 'notification' -or $c.ClassName -match 'CoreWindow|Toast') {
+    foreach ($in in $top.FindAll('Descendants', $all)) { $d = $in.Current; '  in [' + $d.Name + '] ' + $d.ClassName + ' ' + $d.ControlType.ProgrammaticName + ' ' + $d.BoundingRectangle }
+  }
+}
+`
+const NC = `
+tell application "System Events"
+  set out to ""
+  repeat with p in {"NotificationCenter", "UserNotificationCenter"}
+    if exists process p then
+      tell process p
+        set out to out & "process " & p & " windows " & (count of windows) & linefeed
+        repeat with w in windows
+          set out to out & "window " & (name of w as text) & linefeed
+          try
+            repeat with e in (entire contents of w)
+              set d to ""
+              try
+                set d to description of e
+              end try
+              set n to ""
+              try
+                set n to name of e as text
+              end try
+              set v to ""
+              try
+                set v to value of e as text
+              end try
+              set a to ""
+              try
+                set a to name of actions of e as text
+              end try
+              set out to out & "  " & (role of e) & " [" & n & "] [" & d & "] [" & v & "] {" & a & "}" & linefeed
+            end repeat
+          end try
+        end repeat
+      end tell
+    end if
+  end repeat
+  return out
+end tell`
+function look(name) {
+  shot(name)
+  if (win) say(name, '\n' + ps(HISTORY) + '\n' + ps(UIA))
+  else if (mac) say(name, '\n' + osa(NC))
+  else say(name, '\n' + run('dunstctl', ['history']).slice(0, 3000) + '\n' + run('dunstctl', ['count']))
+}
+function allow() {
+  if (!mac) return
+  say('allow', osa(`
+tell application "System Events"
+  tell process "NotificationCenter"
+    set out to ""
+    repeat with w in windows
+      repeat with e in (entire contents of w)
+        try
+          if (role of e) is "AXButton" and ((name of e as text) is "Allow" or (description of e as text) is "Allow") then
+            click e
+            set out to out & "clicked Allow" & linefeed
+          end if
+        end try
+      end repeat
+      repeat with e in (entire contents of w)
+        try
+          if (role of e) is "AXMenuButton" or ((role of e) is "AXButton" and ((name of e as text) is "Options" or (description of e as text) is "Options")) then
+            click e
+            delay 1
+            set out to out & "opened Options" & linefeed
+          end if
+        end try
+      end repeat
+    end repeat
+    return out
+  end tell
+end tell`))
+  say('after options', osa(NC))
+  say('allow2', osa(`
+tell application "System Events"
+  tell process "NotificationCenter"
+    set out to ""
+    repeat with w in windows
+      repeat with e in (entire contents of w)
+        try
+          if (name of e as text) is "Allow" then
+            click e
+            set out to out & "clicked " & (role of e) & linefeed
+          end if
+        end try
+      end repeat
+    end repeat
+    return out
+  end tell
+end tell`))
+}
+function press(words) {
+  if (win) {
+    say('press', ps(`
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace L -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
+$root = [System.Windows.Automation.AutomationElement]::RootElement
+$all = [System.Windows.Automation.Condition]::TrueCondition
+foreach ($in in $root.FindAll('Descendants', $all)) {
+  $d = $in.Current
+  if ($d.Name -like '*${words}*') {
+    $r = $d.BoundingRectangle
+    'found [' + $d.Name + '] ' + $d.ClassName + ' ' + $r
+    [L.U]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + 12)); Start-Sleep -Milliseconds 300
+    [L.U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 60; [L.U]::mouse_event(4, 0, 0, 0, 0)
+    break
+  }
+}`))
+  } else if (mac) {
+    say('press', osa(`
+tell application "System Events"
+  tell process "NotificationCenter"
+    set out to ""
+    repeat with w in windows
+      repeat with e in (entire contents of w)
+        try
+          set d to ""
+          try
+            set d to description of e as text
+          end try
+          set v to ""
+          try
+            set v to value of e as text
+          end try
+          if (d contains "${words}" or v contains "${words}") and (name of actions of e as text) contains "AXPress" then
+            perform action "AXPress" of e
+            set out to out & "pressed " & (role of e) & " " & d & linefeed
+            exit repeat
+          end if
+        end try
+      end repeat
+    end repeat
+    return out
+  end tell
+end tell`))
+  } else {
+    say('press', run('dunstctl', ['action', '0']))
+  }
+}
+
+const child = spawn(shell, ['--remote-debugging-port=0', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], {
+  env: { ...process.env, ORDEN_USAGE: 'off', ORDEN_ELECTRON_TRACE: '1' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+})
+const log = []
+for (const s of [child.stdout, child.stderr]) s.on('data', (c) => log.push(c.toString()))
+child.on('exit', (code) => say('shell exited', code))
+try {
+  const address = await until('devtools', 60000, async () => /DevTools listening on (ws:\S+)/.exec(log.join(''))?.[1])
+  const cdp = await until('ws', 30000, () => Cdp.open(address))
+  const target = await until('page', 90000, async () =>
+    (await cdp.send('Target.getTargets')).targetInfos.find((t) => t.type === 'page' && t.url.startsWith('tauri://localhost') && !t.url.includes('quick-add')),
+  )
+  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: target.targetId, flatten: true })
+  const page = async (code) => {
+    const said = await cdp.send('Runtime.evaluate', { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true }, sessionId)
+    if (said.exceptionDetails) throw new Error(said.exceptionDetails.exception?.description ?? said.exceptionDetails.text)
+    return said.result.value
+  }
+  await until('app', 90000, () => page(`return !!window.__TAURI_INTERNALS__ && document.querySelectorAll('button').length > 0`))
+  await sleep(3000)
+  say('listen', await page(`
+    window.__got = []
+    const t = window.__TAURI_INTERNALS__
+    for (const event of ['orden://notice', 'orden://reminder'])
+      await t.invoke('plugin:event|listen', { event, target: { kind: 'Any' }, handler: t.transformCallback((e) => window.__got.push(e)) })
+    return true`))
+  const show = (n, title) =>
+    page(`
+    try {
+      return { ok: await window.__TAURI_INTERNALS__.invoke('notice_show', { notice: { id: '00ff00ff00ff000${n}', tag: 'lab-${n}', title: ${JSON.stringify(title)}, body: 'Body of the lab notice ${n}', from: '', silent: false, reply: null } }) }
+    } catch (error) { return { error: String(error) } }`)
+  say('show 1', await show(1, 'Lab notice one'))
+  await sleep(5000)
+  look('after-show-1')
+  allow()
+  await sleep(3000)
+  look('after-allow')
+  say('show 2', await show(2, 'Lab notice two'))
+  await sleep(4000)
+  look('after-show-2')
+  press('Lab notice two')
+  await sleep(4000)
+  say('got', await page(`return window.__got`))
+  look('after-press')
+  if (win || mac) {
+    const at = (Math.floor(Date.now() / 60000) + 2) * 60000
+    say(
+      'remind',
+      at,
+      await page(`
+      try {
+        return { ok: await window.__TAURI_INTERNALS__.invoke('reminders_set', { reminders: [{ id: '00ff00ff00ff00f1', at: ${at}, title: 'Lab reminder', body: 'It rings', space: 'S', path: 'Plan.md', hash: 'h', line: 1 }], words: { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '1 h', tomorrow: 'Tomorrow' } }) }
+      } catch (error) { return { error: String(error) } }`),
+    )
+    await sleep(3000)
+    look('after-remind-set')
+    await sleep(Math.max(0, at - Date.now()) + 15000)
+    look('after-remind-due')
+    press('Lab reminder')
+    await sleep(4000)
+    say('got', await page(`return window.__got`))
+  }
+} catch (error) {
+  say('error', String(error?.stack ?? error))
+  look('error')
+}
+say('log tail', log.join('').slice(-4000))
+child.kill('SIGKILL')
+if (win) run('taskkill', ['/f', '/t', '/im', 'orden-core.exe'])
+else run('pkill', ['-9', '-f', 'orden-core'])
+await sleep(2000)
+process.exit(0)
