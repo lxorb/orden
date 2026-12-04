@@ -55,7 +55,7 @@
     views,
   } from '../../panes/src/api'
   import { HEADED_KINDS, TAB_KINDS } from '../../tab-kinds/src/api'
-  import { isDesktop, isRemote, log } from '../../platform/src/api'
+  import { inElectron, isDesktop, isRemote, log } from '../../platform/src/api'
   import { sharedWithYou } from '../../sharing/src/api'
   import Editor from './Editor.svelte'
   import Shown from './Shown.svelte'
@@ -142,7 +142,8 @@
     const notes = keeping ? held.filter(keepsAlive).map((one) => one.id) : []
     untrack(() => {
       recent = (front ? [front, ...recent.filter((id) => id !== front)] : recent).filter((id) => notes.includes(id))
-      const keep = recent.slice(0, KEPT)
+      const pages = inElectron ? held.filter((one) => one.kind === 'web' && keepsAlive(one)).map((one) => one.id) : []
+      const keep = [...new Set([...recent.slice(0, KEPT), ...pages])]
       alive = [...alive.filter((id) => keep.includes(id)), ...keep.filter((id) => !alive.includes(id))]
     })
   })

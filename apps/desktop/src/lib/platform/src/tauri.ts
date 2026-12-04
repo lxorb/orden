@@ -16,6 +16,7 @@ export function platform(): string {
 }
 export const isMobile = isNative && PHONES.has(platform())
 export const isDesktop = isNative && !isMobile
+export const inElectron = isDesktop && 'ordenShell' in window
 if (isNative) void import('../../crate/src/api')
 export const asking = new Map<number, { command: string; at: number }>()
 let calls = 0
@@ -23,10 +24,12 @@ export const internal: {
   routed: ((command: string, args?: Record<string, unknown>) => boolean) | null
   file: ((path: string) => string | null) | null
   flush: (() => Promise<void>) | null
-} = { routed: null, file: null, flush: null }
+  web: ((command: string, args?: Record<string, unknown>) => Promise<unknown>) | null
+} = { routed: null, file: null, flush: null, web: null }
 const SPACE_COMMANDS = new Set(['list_spaces', 'create_space', 'rename_space', 'delete_space'])
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!isNative) return needPort('backend.web').invoke<T>(command, args)
+  if (internal.web && command.startsWith('web_')) return internal.web(command, args) as Promise<T>
   if (internal.routed?.(command, args) || (isDesktop && SPACE_COMMANDS.has(command))) {
     return needPort('backend.internal').invoke<T>(command, args)
   }

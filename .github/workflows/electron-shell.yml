@@ -17,6 +17,12 @@ on:
       - scripts/canvas-pan-drive.py
       - scripts/turn-drive.py
       - scripts/hover-drive.py
+      - scripts/globals-drive.py
+      - scripts/worker-drive.py
+      - apps/desktop/src/lib/web-tab/**
+      - apps/desktop/src/lib/platform/src/tauri.ts
+      - apps/desktop/src/lib/windows/src/api.ts
+      - apps/desktop/src/lib/pane-tree/src/Pane.svelte
   workflow_dispatch:
     inputs:
       os:
@@ -205,6 +211,26 @@ jobs:
         env:
           OUT: wayland-out/watch
           WATCH: '1'
+        run: |
+          . scripts/stop-app.sh && stop_app "$SHELL_DIR"
+          rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
+          dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
+
+      - name: A web tab's page and its frame see nothing of the app, under sway
+        if: always()
+        env:
+          OUT: wayland-out/globals
+          GLOBALS: '1'
+        run: |
+          . scripts/stop-app.sh && stop_app "$SHELL_DIR"
+          rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
+          dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
+
+      - name: A web tab's worker answers, and again after a restart, under sway
+        if: always()
+        env:
+          OUT: wayland-out/worker
+          WORKER: '1'
         run: |
           . scripts/stop-app.sh && stop_app "$SHELL_DIR"
           rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"

@@ -1,0 +1,271 @@
+import type { Event as Heard } from '@tauri-apps/api/event'
+import { internal, isNumber, isRecord, isString } from '../../platform/src/api'
+import { elsewhere } from '../../windows/src/api'
+
+export interface View extends HTMLElement {
+  loadURL(url: string): Promise<void>
+  getURL(): string
+  getTitle(): string
+  isLoading(): boolean
+  canGoBack(): boolean
+  canGoForward(): boolean
+  goToOffset(offset: number): void
+  reload(): void
+  reloadIgnoringCache(): void
+  stop(): void
+  setZoomFactor(factor: number): void
+  getWebContentsId(): number
+  executeJavaScript(code: string): Promise<unknown>
+}
+interface Shell {
+  web(command: string, said: object): Promise<unknown>
+}
+type Then = (said: Heard<unknown>) => void
+type Args = Record<string, unknown>
+interface Held {
+  view: View
+  ready: Promise<void>
+  painted: boolean
+  place: { x: number; y: number } | null
+  moving: Promise<void>
+  leaving: ReturnType<typeof setTimeout> | undefined
+}
+const LEFT_WAITS = 300
+const READY_WAITS = 1500
+function within(asked: Promise<unknown>, patience: number): Promise<unknown> {
+  return Promise.race([asked, new Promise((go) => setTimeout(go, patience))])
+}
+const ABORTED = new Set([0, -1, -3, -301, -302])
+const FAILURES: [codes: (code: number) => boolean, failure: string][] = [
+  [(code) => code === -106 || code === -21, 'offline'],
+  [(code) => code === -105 || code === -137 || code === -6, 'unknown'],
+  [(code) => code === -7 || code === -118, 'slow'],
+  [(code) => (code <= -100 && code >= -102) || [-104, -109, -15, -324].includes(code), 'unreachable'],
+  [(code) => [-107, -113, -501].includes(code) || (code <= -200 && code >= -299), 'certificate'],
+  [(code) => [-10, -20, -22, -27].includes(code), 'blocked'],
+]
+export function failureOf(code: number): string | null {
+  if (ABORTED.has(code)) return null
+  return FAILURES.find(([codes]) => codes(code))?.[1] ?? 'other'
+}
+export function partitionOf(profile: unknown): string {
+  if (!isRecord(profile) || profile.private === true) return 'web-private'
+  return isString(profile.store) && profile.store
+    ? `persist:web-${profile.store.replace(/[^\w-]/g, '_').slice(0, 80)}`
+    : 'persist:web'
+}
+const held = new Map<string, Held>()
+const holes = new Map<string, HTMLElement>()
+const ears = new Map<string, Set<Then>>()
+let stash: HTMLElement | null = null
+let heard = 0
+function shell(): Shell {
+  return (window as unknown as { ordenShell: Shell }).ordenShell
+}
+function say(event: string, payload: unknown): void {
+  for (const then of ears.get(event) ?? []) then({ event, id: ++heard, payload })
+}
+function stashed(): HTMLElement {
+  if (stash?.isConnected) return stash
+  stash = document.createElement('div')
+  stash.dataset.webStash = ''
+  stash.style.cssText =
+    'position:fixed;left:0;top:0;width:100vw;height:100vh;visibility:hidden;pointer-events:none;contain:strict;z-index:-1'
+  document.body.append(stash)
+  return stash
+}
+function readied(view: View): Promise<void> {
+  return new Promise((ready) => view.addEventListener('dom-ready', () => ready(), { once: true }))
+}
+async function moving(one: Held, into: HTMLElement): Promise<void> {
+  const { view } = one
+  if (view.parentElement === into) return
+  if (view.isConnected) {
+    await within(one.ready, READY_WAITS)
+    const place = await within(
+      view.executeJavaScript('[scrollX, scrollY]').catch(() => null),
+      READY_WAITS,
+    )
+    if (Array.isArray(place) && isNumber(place[0]) && isNumber(place[1])) one.place = { x: place[0], y: place[1] }
+    const url = view.getURL()
+    view.remove()
+    if (url) view.setAttribute('src', url)
+  }
+  one.painted = false
+  one.ready = readied(view)
+  into.append(view)
+}
+function put(one: Held, into: HTMLElement): void {
+  clearTimeout(one.leaving)
+  one.leaving = undefined
+  one.moving = one.moving.then(() => moving(one, into)).catch(() => undefined)
+}
+function moved(tab: string, view: View): void {
+  say('orden://web-tab', {
+    tab,
+    url: view.getURL(),
+    title: view.getTitle(),
+    back: view.canGoBack(),
+    forward: view.canGoForward(),
+    loading: view.isLoading(),
+  })
+}
+function heed(tab: string, one: Held): void {
+  const { view } = one
+  const tell = () => {
+    if (held.get(tab) === one) moved(tab, view)
+  }
+  for (const name of ['did-start-loading', 'did-stop-loading', 'page-title-updated', 'did-navigate-in-page'])
+    view.addEventListener(name, tell)
+  view.addEventListener('did-navigate', (event) => {
+    tell()
+    say('orden://web-page', {
+      tab,
+      said: 'arrived',
+      url: (event as Event & { url: string }).url,
+      failure: null,
+      bare: false,
+    })
+  })
+  view.addEventListener('did-fail-load', (event) => {
+    const { errorCode, errorDescription, validatedURL, isMainFrame } = event as Event & {
+      errorCode: number
+      errorDescription: string
+      validatedURL: string
+      isMainFrame: boolean
+    }
+    const failure = isMainFrame ? failureOf(errorCode) : null
+    if (failure)
+      say('orden://web-page', {
+        tab,
+        said: 'arrived',
+        url: validatedURL,
+        failure,
+        bare: true,
+        reason: errorDescription,
+      })
+  })
+  view.addEventListener('did-finish-load', () => {
+    if (one.painted) return
+    one.painted = true
+    say('orden://web-painted', { tab })
+    const place = one.place
+    if (place) void view.executeJavaScript(`scrollTo(${place.x}, ${place.y})`).catch(() => undefined)
+  })
+  view.addEventListener('render-process-gone', () => {
+    say('orden://web-page', { tab, said: 'crashed' })
+  })
+}
+function open(args: Args): undefined {
+  const tab = String(args.tab)
+  const url = isString(args.url) ? args.url : 'about:blank'
+  close(tab)
+  const view = document.createElement('webview') as View
+  view.setAttribute('partition', partitionOf(args.profile))
+  view.dataset.webTab = tab
+  view.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0'
+  const revived = isRecord(args.revived) && isRecord(args.revived.place) ? args.revived.place : null
+  const one: Held = {
+    view,
+    painted: false,
+    place: revived && isNumber(revived.x) && isNumber(revived.y) ? { x: revived.x, y: revived.y } : null,
+    ready: readied(view),
+    moving: Promise.resolve(),
+    leaving: undefined,
+  }
+  heed(tab, one)
+  held.set(tab, one)
+  view.setAttribute('src', url)
+  const hole = holes.get(tab)
+  if (hole) put(one, hole)
+  else one.leaving = setTimeout(() => put(one, stashed()), LEFT_WAITS)
+  return undefined
+}
+function close(tab: string): void {
+  const one = held.get(tab)
+  if (!one) return
+  held.delete(tab)
+  clearTimeout(one.leaving)
+  one.moving = one.moving.then(() => one.view.remove())
+}
+async function found(args: Args): Promise<View> {
+  const one = held.get(String(args.tab))
+  if (!one) throw new Error('that page is not open')
+  await one.moving
+  await within(one.ready, READY_WAITS)
+  return one.view
+}
+async function trail(view: View): Promise<[string[], number]> {
+  const said = await shell().web('trail', { contents: view.getWebContentsId() })
+  if (Array.isArray(said) && Array.isArray(said[0]) && isNumber(said[1])) return [said[0].filter(isString), said[1]]
+  return [[view.getURL()], 0]
+}
+async function look(view: View): Promise<object> {
+  const [[urls, at], place] = await Promise.all([
+    trail(view),
+    view.executeJavaScript('[scrollX, scrollY]').catch(() => [0, 0]),
+  ])
+  const [x, y] = Array.isArray(place) ? place.map((one) => (isNumber(one) ? one : 0)) : [0, 0]
+  return { url: view.getURL(), x, y, trail: urls, at, edited: false }
+}
+function step(view: View, args: Args): void {
+  const by = isNumber(args.by) ? args.by : 1
+  if (args.step === 'back') view.goToOffset(-by)
+  else if (args.step === 'forward') view.goToOffset(by)
+  else if (args.step === 'reload') view.reload()
+  else if (args.step === 'fresh') view.reloadIgnoringCache()
+  else if (args.step === 'stop') view.stop()
+}
+const ANSWERS: Record<string, (args: Args) => unknown> = {
+  web_open: open,
+  web_place: () => undefined,
+  web_close: (args) => {
+    close(String(args.tab))
+  },
+  web_navigate: async (args) => {
+    const view = await found(args)
+    if (isString(args.url)) await view.loadURL(args.url).catch(() => undefined)
+  },
+  web_step: async (args) => step(await found(args), args),
+  web_trail: async (args) => trail(await found(args)),
+  web_look: async (args) => look(await found(args)),
+  web_zoom: async (args) => {
+    if (isNumber(args.factor) && args.factor > 0) (await found(args)).setZoomFactor(args.factor)
+  },
+  web_shot: () => null,
+}
+export async function answer(command: string, args: Args = {}): Promise<unknown> {
+  const doing = ANSWERS[command]
+  if (!doing) throw new Error(`the Electron build has no ${command} yet`)
+  return await doing(args)
+}
+export function hear(event: string, then: Then): Promise<() => void> {
+  let set = ears.get(event)
+  if (!set) ears.set(event, (set = new Set()))
+  set.add(then)
+  return Promise.resolve(() => {
+    set.delete(then)
+  })
+}
+export function hold(tab: string, hole: HTMLElement): () => void {
+  holes.set(tab, hole)
+  const one = held.get(tab)
+  if (one) put(one, hole)
+  return () => {
+    if (holes.get(tab) !== hole) return
+    holes.delete(tab)
+    const now = held.get(tab)
+    if (!now) return
+    clearTimeout(now.leaving)
+    now.leaving = setTimeout(() => {
+      if (held.get(tab) === now && !holes.has(tab)) put(now, stashed())
+    }, LEFT_WAITS)
+  }
+}
+export function viewOf(tab: string): View | null {
+  return held.get(tab)?.view ?? null
+}
+export function take(): void {
+  internal.web = answer
+  elsewhere.hear = hear
+}

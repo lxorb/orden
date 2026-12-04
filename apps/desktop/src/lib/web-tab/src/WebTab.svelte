@@ -5,7 +5,8 @@
   import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
-  import { dur, fade, invoke, isDesktop, openExternal } from '../../platform/src/api'
+  import { dur, fade, inElectron, invoke, isDesktop, openExternal } from '../../platform/src/api'
+  import { hold } from './elements'
   import { chrome, landed } from '../../theme/src/api'
   import { startup } from '../../launch/src/api'
   import { hiddenKinds, passOn } from '../../gates/src/api'
@@ -76,6 +77,9 @@
   const pictured = $derived(page.shot !== null)
   let hole = $state<HTMLElement>()
   let marked = $state(true)
+  $effect(() => {
+    if (inElectron && hole) return hold(tab.id, hole)
+  })
   $effect(() => {
     const slot = hole
     if (!slot) return
@@ -226,7 +230,7 @@
       }
       return
     }
-    const covered = coverOf(box)
+    const covered = inElectron ? { box, cut: null } : coverOf(box)
     const at = covered.box
     const cut = covered.cut
     last = at

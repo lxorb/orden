@@ -2,6 +2,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -352,6 +354,7 @@ let pids: number[] = []
 let spacesRoot = ''
 const ARGV = `${MARKER}-argv`
 const SECOND = `${MARKER}-second`
+const WEB_TITLE = 'A page in an element'
 const linked = (name: string, words: string): string =>
   `orden://new?name=${encodeURIComponent(name)}&content=${encodeURIComponent(words)}`
 const shown = (run: Launched, words: string): Promise<string> =>
@@ -1393,6 +1396,85 @@ if (runs.first) {
       throw new Error('the page is gone')
     await run.shot('refused.png')
     return tried
+  })
+  await step('a web page opens in its tab as an element of the window, apart from the app', async () => {
+    const site = createServer((asked, answer) => {
+      answer.setHeader('content-type', 'text/html')
+      answer.end(
+        `<!doctype html><title>${WEB_TITLE}</title><body style="background:#1e1e1e;color:#eee"><script>window.born = performance.timeOrigin</script>${asked.url ?? ''}`,
+      )
+    })
+    await new Promise<void>((ready) => site.listen(0, '127.0.0.1', ready))
+    const url = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`
+    try {
+      await handed(url)
+      const placed = await until('the page in its tab', 60000, async () =>
+        run.page<Record<string, unknown> | null>(`
+          const view = document.querySelector('webview')
+          const tab = [...document.querySelectorAll('.tab')].find((one) => one.innerText.includes(${JSON.stringify(WEB_TITLE)}))
+          if (!view || !tab) return null
+          const box = view.getBoundingClientRect()
+          const hole = view.parentElement.getBoundingClientRect()
+          return { partition: view.getAttribute('partition'), inHole: view.parentElement.classList.contains('hole'),
+            fits: Math.abs(box.width - hole.width) < 1 && Math.abs(box.height - hole.height) < 1 && box.width > 100 }`),
+      )
+      if (placed.partition !== 'persist:web' || placed.inHole !== true || placed.fits !== true)
+        throw new Error(`the page is not filling its hole on the shared web data: ${JSON.stringify(placed)}`)
+      const inside = (): Promise<Record<string, unknown>> =>
+        run.page(`return document.querySelector('webview').executeJavaScript(
+          '({ born: window.born, ipc: typeof window.ipc, internals: typeof window.__TAURI_INTERNALS__, shell: typeof window.ordenShell, agent: navigator.userAgent, node: typeof require })')`)
+      const first = await inside()
+      if (
+        first.ipc !== 'undefined' ||
+        first.internals !== 'undefined' ||
+        first.shell !== 'undefined' ||
+        first.node !== 'undefined'
+      )
+        throw new Error(`the page reaches the app: ${JSON.stringify(first)}`)
+      if (String(first.agent).includes('Electron')) throw new Error(`the page is told Electron: ${String(first.agent)}`)
+      await run.shot('web-tab.png')
+      const tabs = (): Promise<(Point & { web: boolean; active: boolean })[]> =>
+        run.page(`return [...document.querySelectorAll('.tab .pick[data-tab]')].map((one) => {
+          const box = one.getBoundingClientRect()
+          return { x: box.x + box.width / 2, y: box.y + box.height / 2, active: !!one.closest('.tab.active'),
+            web: one.closest('.tab').innerText.includes(${JSON.stringify(WEB_TITLE)}) }
+        })`)
+      const press = async (web: boolean): Promise<void> => {
+        const one = (await tabs()).find((each) => each.web === web)
+        if (!one) throw new Error(`no ${web ? 'web' : 'note'} tab in the strip: ${JSON.stringify(await tabs())}`)
+        for (const type of ['mousePressed', 'mouseReleased'])
+          await run.cdp.send(
+            'Input.dispatchMouseEvent',
+            { type, x: one.x, y: one.y, button: 'left', clickCount: 1 },
+            run.session,
+          )
+        await until(`the ${web ? 'web' : 'note'} tab chosen`, 10000, async () =>
+          (await tabs()).some((each) => each.web === web && each.active),
+        )
+        await sleep(800)
+      }
+      await press(false)
+      await press(true)
+      const again = await inside()
+      if (again.born !== first.born)
+        throw new Error(`the page loaded again after a tab switch: ${JSON.stringify(again)}`)
+      const refused = await run.page<string>(`
+        const view = document.createElement('webview')
+        view.setAttribute('partition', 'persist:orden')
+        view.setAttribute('src', ${JSON.stringify(url)})
+        view.style.cssText = 'position:fixed;left:0;top:0;width:50px;height:50px'
+        document.body.append(view)
+        const said = await new Promise((done) => {
+          view.addEventListener('dom-ready', () => done('attached'), { once: true })
+          setTimeout(() => done('refused'), 5000)
+        })
+        view.remove()
+        return said`)
+      if (refused !== 'refused') throw new Error('a page on a partition Orden does not name was let in')
+      return { url, placed, first, again: again.born, refused }
+    } finally {
+      site.close()
+    }
   })
   await step('a second launch hands its note to the first window', async () => {
     const code = await handed(linked('Second', SECOND))

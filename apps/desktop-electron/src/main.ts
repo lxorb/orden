@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Core } from './core'
 import { picked } from './dialogs'
+import { serve as serveGuests } from './guests'
 import { Hotkeys } from './hotkeys'
 import { heardLaunch, launchOf, split } from './launch'
 import { MenuBar } from './menu'
@@ -204,6 +205,7 @@ async function begin(): Promise<void> {
     MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null,
   )
   guard(session.defaultSession)
+  serveGuests()
   requests.serve()
   ipcMain.on('orden:scripts', (event) => {
     event.returnValue = event.senderFrame === event.sender.mainFrame ? windows.scriptsOf(event.sender.id) : []

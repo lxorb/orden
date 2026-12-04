@@ -13,6 +13,9 @@ if (process.isMainFrame) {
       ipcRenderer.send('orden:post', message)
     },
   })
+  contextBridge.exposeInMainWorld('ordenShell', {
+    web: (command: string, said: unknown) => ipcRenderer.invoke('orden:web', command, said),
+  })
   const scripts = ipcRenderer.sendSync('orden:scripts') as Script[]
   if (document.documentElement as HTMLElement | null) run(scripts)
   else {

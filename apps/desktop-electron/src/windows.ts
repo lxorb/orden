@@ -226,6 +226,7 @@ export class Windows {
           contextIsolation: true,
           sandbox: true,
           nodeIntegration: false,
+          webviewTag: true,
         },
       }),
     )
