@@ -50,10 +50,8 @@ interface Held {
   ready: Promise<void>
   painted: boolean
   place: { x: number; y: number } | null
-  moving: Promise<void>
-  leaving: ReturnType<typeof setTimeout> | undefined
+  placed: string
 }
-const LEFT_WAITS = 300
 const READY_WAITS = 1500
 function within(asked: Promise<unknown>, patience: number): Promise<unknown> {
   return Promise.race([asked, new Promise((go) => setTimeout(go, patience))])
@@ -81,7 +79,7 @@ export function partitionOf(profile: unknown): string {
 const held = new Map<string, Held>()
 const holes = new Map<string, HTMLElement>()
 const ears = new Map<string, Set<Then>>()
-let stash: HTMLElement | null = null
+let layer: HTMLElement | null = null
 let heard = 0
 let menus = 0
 function shell(): Shell {
@@ -90,41 +88,47 @@ function shell(): Shell {
 function say(event: string, payload: unknown): void {
   for (const then of ears.get(event) ?? []) then({ event, id: ++heard, payload })
 }
-function stashed(): HTMLElement {
-  if (stash?.isConnected) return stash
-  stash = document.createElement('div')
-  stash.dataset.webStash = ''
-  stash.style.cssText =
-    'position:fixed;left:0;top:0;width:100vw;height:100vh;visibility:hidden;pointer-events:none;contain:strict;z-index:-1'
-  document.body.append(stash)
-  return stash
+const LAYER = 'position:fixed;inset:0;pointer-events:none;z-index:var(--z-base, 0)'
+const HIDDEN = 'visibility:hidden'
+function layered(): HTMLElement {
+  if (layer?.isConnected) return layer
+  layer = document.createElement('div')
+  layer.dataset.webLayer = ''
+  layer.style.cssText = LAYER
+  document.body.append(layer)
+  return layer
 }
 function readied(view: View): Promise<void> {
   return new Promise((ready) => view.addEventListener('dom-ready', () => ready(), { once: true }))
 }
-async function moving(one: Held, into: HTMLElement): Promise<void> {
-  const { view } = one
-  if (view.parentElement === into) return
-  if (view.isConnected) {
-    await within(one.ready, READY_WAITS)
-    const place = await within(
-      view.executeJavaScript('[scrollX, scrollY]').catch(() => null),
-      READY_WAITS,
-    )
-    if (Array.isArray(place) && isNumber(place[0]) && isNumber(place[1])) one.place = { x: place[0], y: place[1] }
-    const url = view.getURL()
-    view.remove()
-    if (url) view.setAttribute('src', url)
-  }
-  one.painted = false
-  one.ready = readied(view)
-  into.append(view)
+export function placeOf(hole: Element | undefined): string {
+  if (!hole?.isConnected) return HIDDEN
+  const box = hole.getBoundingClientRect()
+  if (box.width < 1 || box.height < 1) return HIDDEN
+  const card = hole.closest('[data-pane]')
+  const outer = card?.getBoundingClientRect() ?? box
+  const cut = [
+    Math.max(0, outer.top - box.top),
+    Math.max(0, box.right - outer.right),
+    Math.max(0, box.bottom - outer.bottom),
+    Math.max(0, outer.left - box.left),
+  ]
+  const style = card ? getComputedStyle(card) : null
+  const round = `0 0 ${style?.borderBottomRightRadius ?? '0'} ${style?.borderBottomLeftRadius ?? '0'}`
+  return [
+    `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`,
+    `clip-path:inset(${cut.map((one) => `${one}px`).join(' ')} round ${round})`,
+  ].join(';')
 }
-function put(one: Held, into: HTMLElement): void {
-  clearTimeout(one.leaving)
-  one.leaving = undefined
-  one.moving = one.moving.then(() => moving(one, into)).catch(() => undefined)
+export function place(tab: string): void {
+  const one = held.get(tab)
+  if (!one) return
+  const placed = placeOf(holes.get(tab))
+  if (placed === one.placed) return
+  one.placed = placed
+  one.view.style.cssText = `${VIEW};${placed}`
 }
+const VIEW = 'position:absolute;border:0;pointer-events:auto'
 function moved(tab: string, view: View): void {
   try {
     say('orden://web-tab', {
@@ -222,40 +226,36 @@ function open(args: Args): undefined {
   view.setAttribute('partition', partitionOf(args.profile))
   view.setAttribute('allowpopups', '')
   view.dataset.webTab = tab
-  view.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0'
+  view.style.cssText = `${VIEW};${HIDDEN}`
   const revived = isRecord(args.revived) && isRecord(args.revived.place) ? args.revived.place : null
   const one: Held = {
     view,
     painted: false,
     place: revived && isNumber(revived.x) && isNumber(revived.y) ? { x: revived.x, y: revived.y } : null,
     ready: readied(view),
-    moving: Promise.resolve(),
-    leaving: undefined,
+    placed: HIDDEN,
     menu: null,
     playing: false,
   }
   heed(tab, one)
   held.set(tab, one)
   view.setAttribute('src', url)
-  const hole = holes.get(tab)
-  if (hole) put(one, hole)
-  else one.leaving = setTimeout(() => put(one, stashed()), LEFT_WAITS)
+  layered().append(view)
+  place(tab)
   return undefined
 }
 function close(tab: string): void {
   const one = held.get(tab)
   if (!one) return
   held.delete(tab)
-  clearTimeout(one.leaving)
   const privately = one.view.getAttribute('partition') === PRIVATE
   if (privately && ![...held.values()].some((each) => each.view.getAttribute('partition') === PRIVATE))
     void shell().web('clear', { private: true, clearing: { since: 0, site: true, cache: true } })
-  one.moving = one.moving.then(() => one.view.remove())
+  one.view.remove()
 }
 async function found(args: Args): Promise<View> {
   const one = held.get(String(args.tab))
   if (!one) throw new Error('that page is not open')
-  await one.moving
   await within(one.ready, READY_WAITS)
   return one.view
 }
@@ -397,19 +397,22 @@ export function hear(event: string, then: Then): Promise<() => void> {
     set.delete(then)
   })
 }
+const watching = new Map<string, ResizeObserver>()
 export function hold(tab: string, hole: HTMLElement): () => void {
   holes.set(tab, hole)
-  const one = held.get(tab)
-  if (one) put(one, hole)
+  watching.get(tab)?.disconnect()
+  const watch = new ResizeObserver(() => {
+    place(tab)
+  })
+  watch.observe(hole)
+  watching.set(tab, watch)
+  place(tab)
   return () => {
     if (holes.get(tab) !== hole) return
     holes.delete(tab)
-    const now = held.get(tab)
-    if (!now) return
-    clearTimeout(now.leaving)
-    now.leaving = setTimeout(() => {
-      if (held.get(tab) === now && !holes.has(tab)) put(now, stashed())
-    }, LEFT_WAITS)
+    watch.disconnect()
+    watching.delete(tab)
+    place(tab)
   }
 }
 const ASKED: Record<string, string> = {

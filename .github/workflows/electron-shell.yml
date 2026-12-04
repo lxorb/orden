@@ -22,7 +22,6 @@ on:
       - apps/desktop/src/lib/web-tab/**
       - apps/desktop/src/lib/platform/src/tauri.ts
       - apps/desktop/src/lib/windows/src/api.ts
-      - apps/desktop/src/lib/pane-tree/src/Pane.svelte
   workflow_dispatch:
     inputs:
       os:

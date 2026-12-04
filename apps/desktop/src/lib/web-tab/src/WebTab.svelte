@@ -6,7 +6,7 @@
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
   import { dur, fade, inElectron, invoke, isDesktop, openExternal } from '../../platform/src/api'
-  import { hold, into as intoPage } from './elements'
+  import { hold, into as intoPage, place } from './elements'
   import { chrome, landed } from '../../theme/src/api'
   import { startup } from '../../launch/src/api'
   import { hiddenKinds, passOn } from '../../gates/src/api'
@@ -218,6 +218,7 @@
     return look()
   }
   function look(): Promise<void> | undefined {
+    if (inElectron) place(tab.id)
     if (!isDesktop || !ready || own || !shown) return
     if (page.heldAt || (pages.still && !page.shown)) {
       told = ''
@@ -741,6 +742,7 @@
   {:else if isDesktop && page.openable}
     <div
       class="hole"
+      data-web-tab={tab.id}
       class:acted={worn !== null}
       class:resting={worn?.stopped}
       style:--agent={worn?.colour}

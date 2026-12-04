@@ -786,6 +786,20 @@ async function trayStep(
   if (done.absent || done.gone) throw new Error(`a tray icon nobody asked for: ${JSON.stringify(done)}`)
   return { ...done, icon }
 }
+const EVAL_SECRET = createHash('sha256').update(MARKER).digest('hex')
+mkdirSync(ownConfig, { recursive: true })
+writeFileSync(join(ownConfig, 'automation.json'), JSON.stringify({ port: 0, secret: EVAL_SECRET, eval: true, pid: 0 }))
+async function inApp<Value>(code: string): Promise<Value> {
+  const { port } = JSON.parse(readFileSync(join(ownConfig, 'automation.json'), 'utf8')) as { port: number }
+  const answer = await fetch(`http://127.0.0.1:${port}/`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${EVAL_SECRET}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ verb: 'eval', args: { code, yes: true }, rest: [] }),
+  })
+  const said = (await answer.json()) as { ok?: boolean; value?: Value; error?: string }
+  if (!said.ok) throw new Error(`the app's eval said ${JSON.stringify(said).slice(0, 300)}`)
+  return said.value as Value
+}
 await step('starts', async () => {
   const first = await launch('first')
   runs.first = first
@@ -1435,11 +1449,11 @@ if (runs.first) {
           const tab = [...document.querySelectorAll('.tab')].find((one) => one.innerText.includes(${JSON.stringify(WEB_TITLE)}))
           if (!view || !tab) return null
           const box = view.getBoundingClientRect()
-          const hole = view.parentElement.getBoundingClientRect()
-          return { partition: view.getAttribute('partition'), inHole: view.parentElement.classList.contains('hole'),
+          const hole = document.querySelector('.hole[data-web-tab="' + view.dataset.webTab + '"]').getBoundingClientRect()
+          return { partition: view.getAttribute('partition'), inLayer: view.parentElement.dataset.webLayer === '',
             fits: Math.abs(box.width - hole.width) < 1 && Math.abs(box.height - hole.height) < 1 && box.width > 100 }`),
       )
-      if (placed.partition !== 'persist:web' || placed.inHole !== true || placed.fits !== true)
+      if (placed.partition !== 'persist:web' || placed.inLayer !== true || placed.fits !== true)
         throw new Error(`the page is not filling its hole on the shared web data: ${JSON.stringify(placed)}`)
       const inside = (): Promise<Record<string, unknown>> =>
         run.page(`return document.querySelector('webview').executeJavaScript(
@@ -1599,6 +1613,83 @@ if (runs.first) {
     if (!cookie.includes('kept=1')) throw new Error(`the page has no cookie: ${cookie}`)
     return { file, listed, cookie }
   })
+  await step(
+    "a web page keeps its state when its tab moves to another pane, and Orden's layers draw over it",
+    async () => {
+      const url = await sited()
+      const inPage = (code: string): string =>
+        `await document.querySelector('webview[data-web-tab="' + window.__webTab + '"]').executeJavaScript(${JSON.stringify(code)}, true)`
+      const tab = await inApp<string>(`
+      const ws = orden.workspace
+      const one = ws.tabs.find((each) => each.kind === 'web' && (orden.pages.addressOf(each.id) ?? '').startsWith(${JSON.stringify(url)}))
+      if (!one) throw new Error('no web tab of the site')
+      ws.activate(one.id)
+      return one.id`)
+      await run.page(`window.__webTab = ${JSON.stringify(tab)}; return true`)
+      await until('the page shown', 15000, async () =>
+        run.page<boolean>(
+          `return getComputedStyle(document.querySelector('webview[data-web-tab="${tab}"]')).visibility !== 'hidden'`,
+        ),
+      )
+      const before = await run.page<{ born: number; typed: string }>(
+        `return ${inPage(
+          `document.body.style.background = '#00ff00'; document.body.insertAdjacentHTML('beforeend', '<input id="k">'); document.getElementById('k').value = 'typed words'; ({ born: window.born, typed: document.getElementById('k').value })`,
+        )}`,
+      )
+      const pane = await inApp<string>(`
+      const ws = orden.workspace
+      const right = ws.panes.split('row', ws.panes.focusedId)
+      if (!right) throw new Error('no pane to the right')
+      ws.moveTab(${JSON.stringify(tab)}, right.id)
+      ws.activate(${JSON.stringify(tab)})
+      return right.id`)
+      await sleep(1500)
+      const after = await run.page<{ born: number; typed: string }>(
+        `return ${inPage(`({ born: window.born, typed: document.getElementById('k')?.value })`)}`,
+      )
+      if (after.born !== before.born || after.typed !== before.typed)
+        throw new Error(`the page loaded again in the other pane: ${JSON.stringify({ before, after })}`)
+      const placed = await run.page<{
+        view: [number, number, number, number]
+        hole: [number, number, number, number]
+      }>(`
+      const view = document.querySelector('webview[data-web-tab="${tab}"]').getBoundingClientRect()
+      const hole = document.querySelector('.hole[data-web-tab="${tab}"]').getBoundingClientRect()
+      return { view: [view.x, view.y, view.width, view.height], hole: [hole.x, hole.y, hole.width, hole.height] }`)
+      if (placed.view.some((one, at) => !(Math.abs(one - (placed.hole[at] ?? Number.NaN)) <= 1)))
+        throw new Error(`the page is not over its hole: ${JSON.stringify(placed)}`)
+      await run.page(
+        `window.__asked = document.querySelector('webview[data-web-tab="${tab}"]').executeJavaScript('alert("Orden draws over the page"), "closed"', true); return true`,
+      )
+      const ask = await until("Orden's question over the page", 15000, async () =>
+        run.page<Point | null>(`
+        const one = [...document.querySelectorAll('.ask')].find((each) => each.innerText.includes('Orden draws over the page'))
+        if (!one) return null
+        const box = one.getBoundingClientRect()
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }`),
+      )
+      await sleep(500)
+      const ratio = await run.page<number>(`return devicePixelRatio`)
+      const { data } = (await run.cdp.send('Page.captureScreenshot', { format: 'png' }, run.session)) as {
+        data: string
+      }
+      const png = Buffer.from(data, 'base64')
+      writeFileSync(join(out, 'layer-over-page.png'), png)
+      const shot = pixels(png)
+      const green = (x: number, y: number): boolean => {
+        const [r = 0, g = 0, b = 0] = shot.at(Math.round(x * ratio), Math.round(y * ratio))
+        return g > 200 && r < 60 && b < 60
+      }
+      const pageSeen = green(placed.view[0] + 10, placed.view[1] + placed.view[3] - 10)
+      const askOver = !green(ask.x, ask.y)
+      await run.page(
+        `[...document.querySelectorAll('.ask button')].find((one) => one.innerText.trim() === 'OK')?.click(); return true`,
+      )
+      await run.page(`return await window.__asked`)
+      if (!pageSeen || !askOver) throw new Error(`page seen ${pageSeen}, Orden's question drawn over it ${askOver}`)
+      return { tab, pane, before, after, placed, pageSeen, askOver }
+    },
+  )
   await step('a second launch hands its note to the first window', async () => {
     const code = await handed(linked('Second', SECOND))
     const text = await shown(run, SECOND)

@@ -98,16 +98,18 @@ describe('a web tab in the Electron build', () => {
     internal.web = null
     elsewhere.hear = null
   })
-  test('is an element in its hole, on its own web data, and tells the strip where it is', async () => {
+  test("lies in the window's one layer over its hole, on its own web data, and tells the strip where it is", async () => {
     const hole = made('div')
+    vi.spyOn(hole, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 300, 200))
     const release = hold('t1', hole)
     const heard: unknown[] = []
     const stop = await hear('orden://web-tab', (said) => heard.push(said.payload))
     await answer('web_open', OPEN)
     const view = viewOf('t1')
-    await vi.waitFor(() => {
-      expect(view?.parentElement).toBe(hole)
-    })
+    expect(view?.parentElement?.dataset.webLayer).toBe('')
+    expect(view?.style.left).toBe('10px')
+    expect(view?.style.width).toBe('300px')
+    expect(view?.style.visibility).toBe('')
     expect(view?.getAttribute('partition')).toBe('persist:web-note_one')
     view?.dispatchEvent(new Event('page-title-updated'))
     expect(heard).toEqual([
@@ -128,24 +130,24 @@ describe('a web tab in the Electron build', () => {
     expect(shellAsked.at(-1)).toEqual({ command: 'trail', said: { contents: 7 } })
     await expect(answer('web_look', { tab: 't1' })).resolves.toMatchObject({ url: 'https://a.test/', y: 240, at: 1 })
   })
-  test('moved to another pane, opens again where it was', async () => {
+  test('moved to another pane, follows it without loading again, and hides with no hole', async () => {
     const one = made('div')
     const other = made('div')
+    vi.spyOn(one, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 200))
+    vi.spyOn(other, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 0, 300, 200))
     const leave = hold('t1', one)
     await answer('web_open', OPEN)
     const view = viewOf('t1')
-    await vi.waitFor(() => {
-      expect(view?.parentElement).toBe(one)
-    })
-    await view?.loadURL('https://a.test/later')
+    const layer = view?.parentElement
     const before = attached
-    hold('t1', other)
+    const leaveOther = hold('t1', other)
     leave()
-    await vi.waitFor(() => {
-      expect(view?.parentElement).toBe(other)
-    })
-    expect(view?.getAttribute('src')).toBe('https://a.test/later')
-    expect(attached).toBe(before + 1)
+    expect(view?.parentElement).toBe(layer)
+    expect(view?.style.left).toBe('400px')
+    expect(attached).toBe(before)
+    leaveOther()
+    expect(view?.style.visibility).toBe('hidden')
+    expect(view?.isConnected).toBe(true)
   })
   test('finds in the page and says what it found', async () => {
     hold('t1', made('div'))
