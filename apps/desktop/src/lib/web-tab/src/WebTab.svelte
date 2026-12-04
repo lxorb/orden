@@ -6,7 +6,7 @@
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
   import { dur, fade, inElectron, invoke, isDesktop, openExternal } from '../../platform/src/api'
-  import { hold } from './elements'
+  import { hold, into as intoPage } from './elements'
   import { chrome, landed } from '../../theme/src/api'
   import { startup } from '../../launch/src/api'
   import { hiddenKinds, passOn } from '../../gates/src/api'
@@ -86,6 +86,7 @@
     slot.tabIndex = page.live ? 0 : -1
     const into = (event: FocusEvent) => {
       if (!slot.matches(':focus-visible')) return
+      if (inElectron && intoPage(tab.id)) return
       const last = cameFromAfter(slot, event.relatedTarget)
       void invoke('keyboard_into', { tab: tab.id, last }).catch(() => undefined)
     }

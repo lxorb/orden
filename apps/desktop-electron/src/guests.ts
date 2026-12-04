@@ -1,5 +1,7 @@
 import { app, ipcMain, session as sessions, webContents } from 'electron'
 import type { IpcMainInvokeEvent, Session, WebContents, WebPreferences } from 'electron'
+import { pressedOf, readKeys } from './page-keys'
+import type { AppKey } from './page-keys'
 import { guard, own } from './permissions'
 
 const PARTITION = /^(persist:web(-[\w-]{1,80})?|web-private)$/
@@ -44,9 +46,29 @@ export function locked(prefs: WebPreferences): WebPreferences {
 }
 export const plainAgent = (agent: string): string => agent.replace(NAMED, '')
 const housedSessions = new WeakSet<Session>()
-function housed(guest: WebContents): void {
+const appKeys = new Map<number, AppKey[]>()
+export const SAID = 'orden:said'
+function housed(embedder: WebContents, guest: WebContents): void {
   housedSession(guest.session)
   guest.setWindowOpenHandler(() => ({ action: 'deny' }))
+  heedKeys(embedder, guest)
+}
+const keyed = new WeakSet<WebContents>()
+function pressedIn(embedder: WebContents, event: Electron.Event, input: Electron.Input): void {
+  const pressed = pressedOf(appKeys.get(embedder.id) ?? [], input)
+  if (!pressed) return
+  event.preventDefault()
+  embedder.send(SAID, 'orden://web-key', pressed)
+}
+function heedKeys(embedder: WebContents, guest: WebContents): void {
+  guest.on('before-input-event', (event, input) => {
+    pressedIn(embedder, event, input)
+  })
+  if (keyed.has(embedder)) return
+  keyed.add(embedder)
+  embedder.on('before-input-event', (event, input) => {
+    if (webContents.getFocusedWebContents()?.hostWebContents?.id === embedder.id) pressedIn(embedder, event, input)
+  })
 }
 function housedSession(session: Session): void {
   if (housedSessions.has(session)) return
@@ -56,16 +78,22 @@ function housedSession(session: Session): void {
 }
 function guestOf(event: IpcMainInvokeEvent, id: unknown): WebContents {
   const guest = typeof id === 'number' ? webContents.fromId(id) : undefined
-  if (guest?.hostWebContents === event.sender) return guest
+  if (guest && guest.hostWebContents?.id === event.sender.id) return guest
   throw new Error('not a page of this window')
 }
-interface Trail {
-  contents: number
+interface Said {
+  contents?: number
+  keys?: unknown
 }
-const asked: Record<string, (guest: WebContents, said: Trail) => unknown> = {
+const ofGuest: Record<string, (guest: WebContents, said: Said) => unknown> = {
   trail: (guest) => {
     const history = guest.navigationHistory
     return [history.getAllEntries().map((one) => one.url), history.getActiveIndex()]
+  },
+}
+const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> = {
+  keys: (embedder, said) => {
+    appKeys.set(embedder.id, readKeys(said.keys))
   },
 }
 export function serve(): void {
@@ -79,13 +107,20 @@ export function serve(): void {
       if (params.partition) housedSession(sessions.fromPartition(params.partition))
     })
     contents.on('did-attach-webview', (_attached, guest) => {
-      housed(guest)
+      housed(contents, guest)
     })
   })
   ipcMain.handle('orden:web', (event, command: unknown, said: unknown) => {
-    const doing = typeof command === 'string' ? asked[command] : undefined
-    if (!doing || typeof said !== 'object' || said === null) throw new Error(`the shell does no ${String(command)}`)
-    const trail = said as Trail
-    return doing(guestOf(event, trail.contents), trail)
+    const name = typeof command === 'string' ? command : ''
+    if (typeof said !== 'object' || said === null) throw new Error(`the shell was told nothing for ${name}`)
+    const told = said as Said
+    const forWindow = ofWindow[name]
+    if (forWindow) {
+      if (!own(event.sender.getURL())) throw new Error('only Orden itself hands its keys')
+      return forWindow(event.sender, told)
+    }
+    const forGuest = ofGuest[name]
+    if (!forGuest) throw new Error(`the shell does no ${name}`)
+    return forGuest(guestOf(event, told.contents), told)
   })
 }

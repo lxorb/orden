@@ -1,6 +1,8 @@
 import type { Event as Heard } from '@tauri-apps/api/event'
 import { internal, isNumber, isRecord, isString } from '../../platform/src/api'
 import { elsewhere } from '../../windows/src/api'
+import { appKeyOf, type AppKey } from './keys'
+import { shortcuts } from '../../shortcuts/src/api'
 
 export interface View extends HTMLElement {
   loadURL(url: string): Promise<void>
@@ -19,6 +21,7 @@ export interface View extends HTMLElement {
 }
 interface Shell {
   web(command: string, said: object): Promise<unknown>
+  heard(then: (event: string, payload: unknown) => void): void
 }
 type Then = (said: Heard<unknown>) => void
 type Args = Record<string, unknown>
@@ -220,6 +223,19 @@ function step(view: View, args: Args): void {
   else if (args.step === 'fresh') view.reloadIgnoringCache()
   else if (args.step === 'stop') view.stop()
 }
+const TAB_KEYS = [
+  'edit.find',
+  'edit.find-next',
+  'edit.find-next.alt',
+  'edit.find-previous',
+  'edit.find-previous.alt',
+  'web.devtools',
+  'web.devtools.alt',
+  'web.mute',
+]
+function tabKeys(): AppKey[] {
+  return TAB_KEYS.flatMap((id) => appKeyOf(shortcuts.keyFor(id), shortcuts.platform) ?? [])
+}
 const ANSWERS: Record<string, (args: Args) => unknown> = {
   web_open: open,
   web_place: () => undefined,
@@ -237,6 +253,9 @@ const ANSWERS: Record<string, (args: Args) => unknown> = {
     if (isNumber(args.factor) && args.factor > 0) (await found(args)).setZoomFactor(args.factor)
   },
   web_shot: () => null,
+  web_keys_app: (args) =>
+    shell().web('keys', { keys: [...(Array.isArray(args.keys) ? (args.keys as unknown[]) : []), ...tabKeys()] }),
+  web_keys_take: () => false,
 }
 export async function answer(command: string, args: Args = {}): Promise<unknown> {
   const doing = ANSWERS[command]
@@ -266,10 +285,16 @@ export function hold(tab: string, hole: HTMLElement): () => void {
     }, LEFT_WAITS)
   }
 }
+export function into(tab: string): boolean {
+  const view = held.get(tab)?.view
+  view?.focus()
+  return view !== undefined
+}
 export function viewOf(tab: string): View | null {
   return held.get(tab)?.view ?? null
 }
 export function take(): void {
   internal.web = answer
   elsewhere.hear = hear
+  shell().heard(say)
 }

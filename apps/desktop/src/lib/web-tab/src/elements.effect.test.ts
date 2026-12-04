@@ -6,7 +6,11 @@ vi.stubGlobal('ordenShell', {
     shellAsked.push({ command, said })
     return Promise.resolve([['https://a.test/', 'https://a.test/b'], 1])
   },
+  heard: (then: (event: string, payload: unknown) => void) => {
+    shellSays = then
+  },
 })
+let shellSays: (event: string, payload: unknown) => void = () => undefined
 const { answer, failureOf, hear, hold, partitionOf, take, viewOf } = await import('./elements')
 const { internal } = await import('../../platform/src/tauri')
 const { elsewhere } = await import('../../windows/src/api')
@@ -77,6 +81,14 @@ describe('a web tab in the Electron build', () => {
     expect(elsewhere.hear).toBe(hear)
     await expect(answer('web_shot', { tab: 't9' })).resolves.toBe(null)
     await expect(answer('web_cut', {})).rejects.toThrow('the Electron build has no web_cut yet')
+    const keys = [{ key: 'f', code: 'KeyF', ctrl: true, shift: false, alt: false, meta: false }]
+    await answer('web_keys_app', { keys })
+    expect(shellAsked.at(-1)).toMatchObject({ command: 'keys', said: { keys: expect.arrayContaining(keys) } })
+    const pressed: unknown[] = []
+    const stop = await hear('orden://web-key', (said) => pressed.push(said.payload))
+    shellSays('orden://web-key', { key: 'f', code: 'KeyF', ctrl: true, down: true })
+    expect(pressed).toEqual([{ key: 'f', code: 'KeyF', ctrl: true, down: true }])
+    stop()
     internal.web = null
     elsewhere.hear = null
   })

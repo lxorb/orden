@@ -15,6 +15,11 @@ if (process.isMainFrame) {
   })
   contextBridge.exposeInMainWorld('ordenShell', {
     web: (command: string, said: unknown) => ipcRenderer.invoke('orden:web', command, said),
+    heard: (then: (event: string, payload: unknown) => void) => {
+      ipcRenderer.on('orden:said', (_event, name: string, payload: unknown) => {
+        then(name, payload)
+      })
+    },
   })
   const scripts = ipcRenderer.sendSync('orden:scripts') as Script[]
   if (document.documentElement as HTMLElement | null) run(scripts)

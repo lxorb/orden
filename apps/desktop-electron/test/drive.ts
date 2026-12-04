@@ -1476,6 +1476,26 @@ if (runs.first) {
       site.close()
     }
   })
+  await step("an app key pressed inside a web page is the app's", async () => {
+    const finds = `[...document.querySelectorAll('.findbar')].filter((one) => one.getBoundingClientRect().width > 0).length`
+    const page = await run.page<Point | null>(`
+      const view = document.querySelector('webview')
+      if (!view) return null
+      const box = view.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }`)
+    if (!page) throw new Error('no web page to press keys in')
+    gesture(clicked(await onScreen(run, page)))
+    const focused = await until('the page to take the keyboard', 10000, async () =>
+      run.page<boolean>(`return document.activeElement?.localName === 'webview'`),
+    )
+    const before = await run.page<number>(`return ${finds}`)
+    gesture(keys(mac ? 'cmd+f' : 'control+f'))
+    const after = await until("the app's find bar", 10000, async () =>
+      run.page<number>(`return ${finds} > ${before} ? ${finds} : 0`),
+    )
+    gesture(keys('escape'))
+    return { focused, before, after }
+  })
   await step('a second launch hands its note to the first window', async () => {
     const code = await handed(linked('Second', SECOND))
     const text = await shown(run, SECOND)
