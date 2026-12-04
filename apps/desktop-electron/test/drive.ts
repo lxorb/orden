@@ -421,6 +421,14 @@ function dragged(from: Point, by: Point): Gesture {
   steps.push(['wait', 300], ['up'], ['wait', 1000])
   return steps
 }
+function crept(from: Point, by: Point): Gesture {
+  const steps: Gesture = [['move', from.x, from.y], ['wait', 300], ['down'], ['wait', 250]]
+  const far = Math.max(Math.abs(by.x), Math.abs(by.y))
+  for (let one = 1; one <= far; one++)
+    steps.push(['move', from.x + (by.x * one) / far, from.y + (by.y * one) / far], ['wait', 15])
+  steps.push(['wait', 300], ['up'], ['wait', 1000])
+  return steps
+}
 function clicked(at: Point, times = 1, right = false): Gesture {
   const steps: Gesture = [
     ['move', at.x, at.y],
@@ -473,6 +481,23 @@ const strip = (run: Launched): Promise<Point & { region: string }> =>
             const style = getComputedStyle(one)
             return { x, y, region: style.getPropertyValue('app-region') || style.getPropertyValue('-webkit-app-region') }
           }
+      }
+      return null`),
+  )
+const gap = (run: Launched): Promise<Point & { wide: number }> =>
+  until('a narrow free spot of the tab strip', 10000, async () =>
+    run.page<(Point & { wide: number }) | null>(`
+      const strip = document.querySelector('[data-strip][data-tauri-drag-region]')
+      const box = strip.getBoundingClientRect()
+      const y = box.y + box.height / 2
+      let from = null
+      for (let x = Math.ceil(box.x); x <= box.right; x++) {
+        const free = document.elementFromPoint(x, y) === strip
+        if (free && from === null) from = x
+        if (!free && from !== null) {
+          if (x - from >= 6 && x - from <= 14) return { x: (from + x - 1) / 2, y, wide: x - from }
+          from = null
+        }
       }
       return null`),
   )
@@ -607,6 +632,18 @@ if (runs.first) {
         if (grown.width - moved.width < grow.x * 0.6 || grown.height - moved.height < grow.y * 0.6)
           throw new Error(`the corner did not grow the window: ${JSON.stringify(done)}`)
         desktop('drag-grown.png')
+        const slim = { x: -(grown.width - 620 * grown.scale), y: 0 }
+        gesture(dragged(corner(grown), slim))
+        const slimmed = await placed(run)
+        const tight = await gap(run)
+        gesture(crept(await onScreen(run, tight), { x: 60, y: 30 }))
+        const crawled = await placed(run)
+        done.narrow = { slimmed, tight, crawled, heard: await heard(run) }
+        const off = Math.max(Math.abs(crawled.x - slimmed.x - 60), Math.abs(crawled.y - slimmed.y - 30))
+        if (slimmed.width > 660 * slimmed.scale || off > 20)
+          throw new Error(`a narrow window did not follow the gap beside its tab: ${JSON.stringify(done)}`)
+        desktop('drag-narrow.png')
+        gesture(dragged(corner(crawled), { x: Math.min(-slim.x, room(crawled).x - 12), y: 0 }))
         await run.shot('drag-grown-page.png')
         return done
       },

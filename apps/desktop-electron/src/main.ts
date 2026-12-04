@@ -16,10 +16,14 @@ const SPACES_DIR = 'ORDEN_SPACES_DIR'
 const SCHEME = 'orden'
 const given = split(process.argv, process.defaultApp)
 let code: number | null = null
+let begins: () => void = () => undefined
+const begun = new Promise<void>((resolve) => {
+  begins = resolve
+})
 let relaunch: string[] | null = null
 const core = new Core({
   identifier: IDENTIFIER,
-  heard: (frame) => void heard(frame),
+  heard: (frame) => void begun.then(() => heard(frame)),
   silent: () => {
     windows.alone = true
     requests.drop()
@@ -136,6 +140,7 @@ async function begin(): Promise<void> {
     core.kill()
     app.exit(1)
   })
+  core.start(program(), given.core, { ...process.env, [SPACES_DIR]: spaces() })
   await app.whenReady()
   if (app.isPackaged) app.setAsDefaultProtocolClient(SCHEME)
   Menu.setApplicationMenu(
@@ -154,7 +159,7 @@ async function begin(): Promise<void> {
     if (typeof message !== 'string' || !frame || frame !== event.sender.mainFrame || webview === undefined) return
     core.send({ op: 'post', webview, url: frame.url }, Buffer.from(message))
   })
-  core.start(program(), given.core, { ...process.env, [SPACES_DIR]: spaces() })
+  begins()
 }
 app.setName(NAME)
 app.setPath('userData', join(app.getPath('appData'), IDENTIFIER, 'shell'))

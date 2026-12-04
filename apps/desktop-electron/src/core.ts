@@ -38,30 +38,23 @@ export class Core {
       ? `\\\\.\\pipe\\orden-electron-${process.pid}-${randomUUID()}`
       : join(mkdtempSync(join(tmpdir(), 'orden-electron-')), 'shell.sock')
     this.#at = at
-    const served = twin
-      ? [this.#serve(at + TO_CORE, true, false), this.#serve(at + TO_SHELL, false, true)]
-      : [this.#serve(at, true, true)]
-    Promise.all(served).then(
-      () => {
-        const child = spawn(program, args, {
-          env: { ...env, [PIPE_ENV]: at },
-          stdio: ['ignore', 'inherit', 'inherit'],
-          windowsHide: true,
-        })
-        this.#child = child
-        child.on('error', (error) => {
-          console.error(`the core at ${program} could not be started`, error)
-          this.#gone(1)
-        })
-        child.on('exit', (code) => {
-          this.#gone(code ?? 1)
-        })
-      },
-      (error: unknown) => {
-        console.error('the pipe for the core could not be opened', error)
-        this.#hooks.left(1)
-      },
-    )
+    if (twin) {
+      this.#serve(at + TO_CORE, true, false)
+      this.#serve(at + TO_SHELL, false, true)
+    } else this.#serve(at, true, true)
+    const child = spawn(program, args, {
+      env: { ...env, [PIPE_ENV]: at },
+      stdio: ['ignore', 'inherit', 'inherit'],
+      windowsHide: true,
+    })
+    this.#child = child
+    child.on('error', (error) => {
+      console.error(`the core at ${program} could not be started`, error)
+      this.#gone(1)
+    })
+    child.on('exit', (code) => {
+      this.#gone(code ?? 1)
+    })
   }
   end(): void {
     for (const socket of this.#sockets) socket.destroy()
@@ -82,36 +75,38 @@ export class Core {
     if (this.#at && process.platform !== 'win32') rmSync(dirname(this.#at), { recursive: true, force: true })
     this.#hooks.left(code)
   }
-  #serve(at: string, speaks: boolean, hears: boolean): Promise<void> {
-    return new Promise((ready, failed) => {
-      const server = createServer((socket) => {
-        server.close()
-        this.#sockets.push(socket)
-        if (speaks) this.#to = socket
-        const frames = new Frames()
-        socket.on('data', (chunk) => {
-          if (!hears) return
-          try {
-            for (const frame of frames.take(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)) this.#take(frame)
-          } catch (error) {
-            console.error('the core said something that is no message', error)
-            this.end()
-          }
-        })
-        socket.on('error', () => {
-          socket.destroy()
-        })
-        socket.on('close', () => {
-          if (this.#silent) return
-          this.#silent = true
-          this.#to = null
-          this.#hooks.silent()
+  #serve(at: string, speaks: boolean, hears: boolean): void {
+    const server = createServer((socket) => {
+      server.close()
+      this.#sockets.push(socket)
+      if (speaks) this.#to = socket
+      const frames = new Frames()
+      socket.on('data', (chunk) => {
+        if (!hears) return
+        try {
+          for (const frame of frames.take(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)) this.#take(frame)
+        } catch (error) {
+          console.error('the core said something that is no message', error)
           this.end()
-        })
+        }
       })
-      server.on('error', failed)
-      server.listen(at, ready)
+      socket.on('error', () => {
+        socket.destroy()
+      })
+      socket.on('close', () => {
+        if (this.#silent) return
+        this.#silent = true
+        this.#to = null
+        this.#hooks.silent()
+        this.end()
+      })
     })
+    server.on('error', (error) => {
+      console.error('the pipe for the core could not be opened', error)
+      this.kill()
+      this.#hooks.left(1)
+    })
+    server.listen(at)
   }
   #take(frame: Frame): void {
     if (process.env.ORDEN_ELECTRON_TRACE) console.error('the core says', frame.head.op, frame.body.length)

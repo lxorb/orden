@@ -52,3 +52,15 @@ describe('the launch arguments', () => {
       })
   })
 })
+describe('the core', () => {
+  it('starts before Chromium has a process whose handles it could inherit', () => {
+    const main = readFileSync(join(import.meta.dirname, '..', 'src', 'main.ts'), 'utf8')
+    const core = readFileSync(join(import.meta.dirname, '..', 'src', 'core.ts'), 'utf8')
+    const begin = main.slice(main.indexOf('async function begin()'))
+    expect(begin.indexOf('core.start(')).toBeGreaterThan(0)
+    expect(begin.indexOf('core.start(')).toBeLessThan(begin.indexOf('await '))
+    const start = core.slice(core.indexOf('  start('), core.indexOf('  end()'))
+    expect(start).toContain('spawn(program')
+    expect(start).not.toMatch(/await|then\(/)
+  })
+})
