@@ -15,18 +15,26 @@ describe('the Orden Track shell', () => {
     ])
     expect(WIDE).toBe(600)
   })
-  test('goes back one layer at a time: a sheet, then the filter, then the screen, then out of the app', () => {
+  test('goes back one page at a time: an activity, the activities, Settings, the time of one activity, the screen, then out of the app', () => {
     const nav = new TrackNav()
     expect(nav.back()).toBe(false)
-    nav.showDay(DAY + 3_600_000, 'uni')
+    nav.showDay(DAY + 3_600_000)
+    nav.drill = { activity: 'uni', from: DAY, to: DAY + 86_400_000 }
     nav.settings = true
     nav.activities = true
+    nav.activity = 'uni'
     const seen: unknown[] = []
     while (nav.deep) {
       seen.push(backOf(nav))
       nav.back()
     }
-    expect(seen).toEqual([{ activities: false }, { settings: false }, { only: null }, { screen: 'now' }])
+    expect(seen).toEqual([
+      { activity: null },
+      { activities: false },
+      { settings: false },
+      { drill: null },
+      { screen: 'now' },
+    ])
     expect(nav.day).toBe(DAY)
     expect(nav.back()).toBe(false)
   })
@@ -39,11 +47,14 @@ describe('the Orden Track shell', () => {
     expect(linkIn('{"link":7}')).toBe('')
     expect(linkIn('not json')).toBe('')
   })
-  test('drops the activity filter when another screen is shown', () => {
+  test('closes every page over the screens when a screen is asked for, by a tab or a link', () => {
     const nav = new TrackNav()
-    nav.showDay(DAY, 'uni')
+    nav.drill = { activity: 'uni', from: DAY, to: DAY + 86_400_000 }
+    nav.settings = true
+    nav.activity = 'uni'
+    expect(nav.paged).toBe(true)
     nav.show('stats')
-    expect([nav.screen, nav.only]).toEqual(['stats', null])
+    expect([nav.screen, nav.drill, nav.settings, nav.activity, nav.paged]).toEqual(['stats', null, false, null, false])
   })
   test('opens the tracker where a time spec points: a day, a range of the stats, else today', () => {
     expect(specOf({ range: 'day', from: null, to: null, day: DAY + 5 })).toEqual({

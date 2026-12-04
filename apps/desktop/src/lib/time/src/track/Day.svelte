@@ -1,125 +1,163 @@
 <script lang="ts">
-  import { localDate, midnightOf } from '../../../platform/src/api'
-  import ActivityMark from '../ActivityMark.svelte'
-  import Blocks from '../Blocks.svelte'
-  import { daysAfter, stepped } from '../days'
-  import { nameOf, tintOf } from '../look'
-  import { watchedMinutes } from '../watched.svelte'
-  import { swipes } from '../../../ui-kit/src/api'
+  import { untrack } from 'svelte'
+  import { claims, goesBack, PUSH_MS, settleMs } from '../../../phone-kit/src/api'
+  import { dur, midnightOf } from '../../../platform/src/api'
+  import { stepped } from '../days'
+  import DayBlocks from './DayBlocks.svelte'
 
   const {
     now,
     day,
-    only = null,
     onday,
-    onall,
     onmanage,
-  }: {
-    now: number
-    day: number
-    only?: string | null
-    onday: (day: number) => void
-    onall: () => void
-    onmanage: () => void
-  } = $props()
+  }: { now: number; day: number; onday: (day: number) => void; onmanage: () => void } = $props()
+  const STRETCH = 0.25
   const today = $derived(midnightOf(now))
-  const to = $derived(daysAfter(day, 1))
-  const minutes = watchedMinutes(() => [day, to])
-  const dated = $derived(localDate(day, { weekday: 'short', day: 'numeric', month: 'short' }))
-  function turn(by: -1 | 1) {
-    const next = stepped('day', day, by)
-    if (next <= today) onday(next)
+  let held = $state(untrack(() => day))
+  let beside = $state<number | null>(null)
+  let by = $state<-1 | 1>(1)
+  let across = $state(0)
+  let settle = $state(0)
+  let wide = $state(0)
+  let pager = $state<HTMLElement>()
+  let landing: ReturnType<typeof setTimeout> | undefined
+  const side = $derived(pager && getComputedStyle(pager).direction === 'rtl' ? -1 : 1)
+  $effect(() => {
+    const to = day
+    untrack(() => {
+      if (to !== held && to !== beside) slide(to)
+    })
+  })
+  $effect(() => () => clearTimeout(landing))
+  function land(to: number | null) {
+    clearTimeout(landing)
+    if (to !== null) held = to
+    beside = null
+    across = 0
+    settle = 0
+    if (to !== null) pager?.closest('[data-track-pane]')?.scrollTo({ top: 0 })
+  }
+  function moveTo(to: number | null, ms: number, then: () => void = () => land(to)) {
+    clearTimeout(landing)
+    settle = ms
+    across = to === null ? 0 : -by * (wide || 1) * side
+    if (!ms || !wide) then()
+    else landing = setTimeout(then, ms)
+  }
+  function slide(to: number) {
+    land(beside)
+    by = to > held ? 1 : -1
+    beside = to
+    across = 0
+    requestAnimationFrame(() => {
+      if (beside === to) moveTo(to, dur(PUSH_MS))
+    })
+  }
+  function follows(node: HTMLElement) {
+    let startX = 0
+    let startY = 0
+    let lastX = 0
+    let lastAt = 0
+    let speed = 0
+    let state: 'maybe' | 'swipe' | null = null
+    let target: number | null = null
+    const start = (event: TouchEvent) => {
+      const touch = event.touches.length === 1 ? event.touches[0] : undefined
+      const from = event.target instanceof Element ? event.target : null
+      if (!touch || from?.closest('input, textarea, select, [contenteditable], [data-no-swipe], [data-covers]')) return
+      if (beside !== null) land(beside)
+      startX = lastX = touch.clientX
+      startY = touch.clientY
+      lastAt = event.timeStamp
+      speed = 0
+      state = 'maybe'
+    }
+    const move = (event: TouchEvent) => {
+      const touch = event.touches[0]
+      if (!state || !touch) return
+      const dx = (touch.clientX - startX) * side
+      if (state === 'maybe') {
+        const said = claims(Math.abs(dx), touch.clientY - startY)
+        if (said === 'scroll') state = null
+        if (said !== 'swipe') return
+        state = 'swipe'
+        settle = 0
+      }
+      const elapsed = event.timeStamp - lastAt
+      if (elapsed > 0) speed = ((touch.clientX - lastX) / elapsed) * side
+      lastX = touch.clientX
+      lastAt = event.timeStamp
+      const toward = dx < 0 ? 1 : -1
+      const next = stepped('day', held, toward)
+      target = next <= today ? next : null
+      by = toward
+      beside = target
+      across = (target === null ? dx * STRETCH : dx) * side
+      event.preventDefault()
+    }
+    const end = () => {
+      if (state !== 'swipe') {
+        state = null
+        return
+      }
+      state = null
+      const moved = Math.abs(across)
+      const goes = target !== null && goesBack(moved, wide, -by * speed)
+      const to = goes ? target : null
+      moveTo(to, dur(settleMs(moved, wide, goes)), () => {
+        land(to)
+        if (to !== null) onday(to)
+      })
+    }
+    node.addEventListener('touchstart', start, { passive: true })
+    node.addEventListener('touchmove', move, { passive: false })
+    node.addEventListener('touchend', end)
+    node.addEventListener('touchcancel', end)
+    return {
+      destroy() {
+        node.removeEventListener('touchstart', start)
+        node.removeEventListener('touchmove', move)
+        node.removeEventListener('touchend', end)
+        node.removeEventListener('touchcancel', end)
+      },
+    }
   }
 </script>
 
-<header class="when">
-  <button type="button" class="step" aria-label="Day before" data-track-before onclick={() => turn(-1)}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" /></svg>
-  </button>
-  <button type="button" class="date" aria-label="{dated}, back to today" data-track-date onclick={() => onday(today)}
-    >{day === today ? 'Today' : dated}</button
+<div class="pager" bind:this={pager} bind:clientWidth={wide} use:follows>
+  <div
+    class="track"
+    style:transform={across ? `translateX(${across}px)` : undefined}
+    style:transition={settle ? `transform ${settle}ms var(--ease-settle)` : undefined}
   >
-  <button
-    type="button"
-    class="step"
-    aria-label="Day after"
-    data-track-after
-    disabled={day >= today}
-    onclick={() => turn(1)}
-  >
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg>
-  </button>
-</header>
-{#if only !== null}
-  <button type="button" class="only" style:--tint={tintOf(only)} data-track-only onclick={onall}>
-    <ActivityMark activity={only} size={20} />
-    <span>{nameOf(only, 'Not set')}</span>
-    <span class="all">Show all</span>
-  </button>
-{/if}
-<div class="blocks" use:swipes={turn} data-track-day={day}>
-  <Blocks from={day} {to} {now} minutes={minutes.list} untracked single phone {only} {onmanage} />
+    <div class="page" data-track-day={held}>
+      <DayBlocks {now} day={held} {onmanage} />
+    </div>
+    {#if beside !== null}
+      <div class="page beside" style:inset-inline-start="{by * wide}px" inert aria-hidden="true">
+        <DayBlocks {now} day={beside} {onmanage} />
+      </div>
+    {/if}
+  </div>
 </div>
 
 <style>
-  .when {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .step,
-  .date {
-    min-height: var(--touch-row);
-    border: none;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .step {
-    width: var(--touch-row);
-    display: grid;
-    place-items: center;
-  }
-  .step:disabled {
-    color: var(--line);
-  }
-  .step svg {
-    width: 24px;
-    height: 24px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .date {
-    flex: 1;
-    font-size: 1.25rem;
-    font-weight: 650;
-  }
-  .only {
-    min-height: var(--touch-target);
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: 0 var(--space-3);
-    border: none;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--tint) 14%, var(--surface));
-    color: var(--text);
-    font: inherit;
-    font-weight: 600;
-    text-align: start;
-  }
-  .only .all {
-    margin-inline-start: auto;
-    color: var(--muted-strong);
-    font-weight: 500;
-  }
-  .blocks {
+  .pager {
     flex: 1;
     min-height: 0;
+    margin-inline: calc(-1 * var(--space-4));
+    overflow-x: clip;
     touch-action: pan-y;
+  }
+  .track {
+    position: relative;
+  }
+  .page {
+    padding-inline: var(--space-4);
+  }
+  .beside {
+    position: absolute;
+    top: 0;
+    width: 100%;
   }
 </style>

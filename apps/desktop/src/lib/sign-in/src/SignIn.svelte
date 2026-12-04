@@ -21,6 +21,7 @@
     onalone?: (() => void) | null
   } = $props()
   const WORDS = 'Log in or sign up'
+  const IN = 'You are logged in'
   const LENGTH = 6
   let entered = $state('')
   let boxes = $state<{ focus: () => void }>()
@@ -77,7 +78,7 @@
 {/snippet}
 
 <Screen
-  title={name ?? WORDS}
+  title={name ?? (signed ? IN : WORDS)}
   {head}
   back={asking && !signed ? changeEmail : back}
   primary={asking || signed
@@ -90,7 +91,7 @@
       }}
   quiet={signed || !alone || !onalone ? null : { label: 'Use without an account', onclick: onalone }}
 >
-  {#if name}<p class="what rise">{WORDS}</p>{/if}
+  {#if name}<p class="what rise" aria-live="polite">{signed ? IN : WORDS}</p>{/if}
   {#if signed}
     <svg class="tick" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.7 2.7L16 9.5" />

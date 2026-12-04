@@ -1,20 +1,18 @@
 <script lang="ts">
   import { NextRow, YouPage } from '../../phone-kit/src/api'
-  import { closeOnBack } from '../../ui-kit/src/api'
 
   const {
     reminders,
     onrefresh,
     onactivities,
-    onclose,
+    onback,
   }: {
     reminders: { readonly on: boolean; set(on: boolean): void }
     onrefresh: () => Promise<void>
     onactivities: () => void
-    onclose: () => void
+    onback: () => void
   } = $props()
   let syncing = $state(false)
-  $effect(() => closeOnBack(true, onclose))
   function sync() {
     syncing = true
     void onrefresh()
@@ -24,7 +22,7 @@
 </script>
 
 <div class="settings" data-track-settings>
-  <YouPage onback={onclose}>
+  <YouPage {onback}>
     <h2 class="orden-section">Tracking</h2>
     <div class="card">
       <span class="activities" data-track-activities>

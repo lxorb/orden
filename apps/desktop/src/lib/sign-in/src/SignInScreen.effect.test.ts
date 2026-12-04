@@ -45,7 +45,7 @@ describe('the first screen of a phone app (#2286)', () => {
     const todo = opened({ alone: false, onsignedin: () => undefined, onalone: () => (alone += 1) })
     expect(button(todo, 'Use without an account')).toBeUndefined()
   })
-  test('tells the app once the code is taken, and not before', async () => {
+  test('says the person is logged in once the code is taken, and tells the app after, not before', async () => {
     vi.useFakeTimers()
     const code = account.verify.bind(account)
     let signed = 0
@@ -62,6 +62,8 @@ describe('the first screen of a phone app (#2286)', () => {
       flushSync()
       await elapse(0)
       expect(signed).toBe(0)
+      expect(target.textContent).toContain('You are logged in')
+      expect(target.textContent).not.toContain('Log in or sign up')
       await elapse(2000)
       expect(signed).toBe(1)
     } finally {

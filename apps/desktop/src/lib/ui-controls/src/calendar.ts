@@ -122,6 +122,13 @@ export function clockWords(clock: string): string {
   if (!parts) return clock
   return localDate(new Date(2023, 0, 1, Number(parts[1]), Number(parts[2])), { hour: 'numeric', minute: '2-digit' })
 }
+export function hourWords(hour: number): string {
+  const parts = new Intl.DateTimeFormat(region(), { hour: 'numeric' }).formatToParts(new Date(2023, 0, 1, hour))
+  return parts
+    .filter((part) => part.type === 'hour' || part.type === 'dayPeriod')
+    .map((part) => part.value)
+    .join(' ')
+}
 export function clockAfter(clock: string, minutes: number): string {
   const parts = /^(\d{2}):(\d{2})/.exec(clock)
   const now = parts ? Number(parts[1]) * 60 + Number(parts[2]) : 0

@@ -47,7 +47,8 @@
     let state: 'maybe' | 'swipe' | null = null
     const start = (event: TouchEvent) => {
       if (event.touches.length !== 1 || dragged !== null) return
-      if (event.target instanceof Element && event.target.closest('[data-push-over]') !== node) return
+      const from = event.target instanceof Element ? event.target : null
+      if (from?.closest('[data-push-over]') !== node || node.contains(from.closest('[data-covers]'))) return
       const touch = event.touches[0]
       if (!touch) return
       const under = document.elementFromPoint(touch.clientX, touch.clientY)

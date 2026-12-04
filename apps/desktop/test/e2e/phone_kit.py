@@ -49,11 +49,20 @@ PROBE = """(() => {
     ' [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox],' +
     ' [role=radio], [role=switch], [role=treeitem], [onclick], [tabindex]:not([tabindex="-1"])'
   const style = (el) => getComputedStyle(el)
+  const clippedAway = (el, rect) => {
+    for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+      const flow = style(up)
+      if (flow.overflowX === 'visible' && flow.overflowY === 'visible') continue
+      const box = up.getBoundingClientRect()
+      if (rect.bottom <= box.top || rect.top >= box.bottom || rect.right <= box.left || rect.left >= box.right) return true
+    }
+    return false
+  }
   const seen = (el) => {
     const rect = el.getBoundingClientRect()
     const drawn = style(el)
     return rect.width > 0 && rect.height > 0 && drawn.visibility !== 'hidden' && rect.bottom > 0 &&
-      rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth
+      rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth && !clippedAway(el, rect)
   }
   const onTop = (el, rect = el.getBoundingClientRect()) => {
     const x = Math.min(innerWidth - 1, Math.max(0, rect.left + rect.width / 2))

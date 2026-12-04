@@ -53,7 +53,10 @@ export function pulls(node: HTMLElement, refresh: () => Promise<unknown>) {
   let from: number | null = null
   let pulled = 0
   let busy = false
-  const show = (px: number) => node.style.setProperty('--pulled', `${String(px)}px`)
+  const show = (px: number) => {
+    node.style.setProperty('--pulled', `${String(px)}px`)
+    node.style.setProperty('--pull-share', String(Math.min(1, px / PULL_AWAY)))
+  }
   const onStart = (event: TouchEvent) => {
     const touch = event.touches.length === 1 ? event.touches[0] : undefined
     from = touch && !busy && node.scrollTop <= 0 ? touch.clientY : null

@@ -330,9 +330,34 @@ def widgets() -> None:
     if stop is not None or title == "Walk":
         wrong(f"the widget still shows a timer after Stop: {title!r}")
     front()
+def held(selector: str) -> None:
+    said = PHONE.page.evaluate(
+        f"(() => {{ const one = document.querySelector({json.dumps(selector)}); if (!one) return null;"
+        " const rect = one.getBoundingClientRect();"
+        " return JSON.stringify([rect.left + rect.width / 2, rect.top + rect.height / 2, devicePixelRatio]) })()"
+    )
+    if not said:
+        raise SystemExit(f"nothing to hold at {selector}")
+    across, down, ratio = json.loads(said)
+    at = [str(int(across * ratio)), str(int(down * ratio))]
+    adb("shell", "input", "swipe", *at, *at, "900")
+def no_keys(what: str) -> None:
+    time.sleep(1)
+    if phone_kit.keys_top() is not None:
+        wrong(f"{what} raised the keyboard on its own")
+        PHONE.keys_down(what)
 def screens() -> None:
     page = PHONE.page
+    held('[data-track-tile="Walk"]')
+    page.wait_for("!!document.querySelector('[data-sheet-menu]')", "the menu of a held activity")
+    time.sleep(1)
+    PHONE.shot("4b-tile-menu")
+    PHONE.look("tile menu")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-sheet-menu]')", "Back closing the menu of an activity")
     say(f"the day before holds {page.evaluate(LONG)} spans")
+    page.evaluate("document.querySelector('[data-track-today]').scrollIntoView({ block: 'center' })")
+    time.sleep(1)
     page.press("[data-track-today]")
     page.wait_for("!!document.querySelector('[data-track=day] [data-time-block]')", "Day with today's blocks")
     time.sleep(1)
@@ -343,6 +368,15 @@ def screens() -> None:
     time.sleep(1)
     PHONE.shot("6-editor")
     PHONE.look("block editor")
+    no_keys("the block editor")
+    page.press("[data-time-editor] button.clock")
+    page.wait_for("!!document.querySelector('[data-clock-sheet]')", "the time wheels")
+    time.sleep(1)
+    PHONE.shot("6b-time")
+    PHONE.look("time wheels")
+    no_keys("choosing a time")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-clock-sheet]')", "Back closing the time wheels")
     PHONE.keys_down("over the block editor")
     PHONE.back()
     page.wait_for("!document.querySelector('[data-track-sheet]')", "Back closing the block editor")
@@ -358,6 +392,16 @@ def screens() -> None:
     time.sleep(1)
     PHONE.shot("8-settings")
     PHONE.look("settings")
+    page.evaluate("document.querySelector('[data-track-activities] button').scrollIntoView({ block: 'center' })")
+    time.sleep(1)
+    page.press("[data-track-activities] button")
+    page.wait_for("!!document.querySelector('[data-track-activities-page]')", "Activities and goals")
+    time.sleep(1)
+    PHONE.shot("8b-activities")
+    PHONE.look("activities")
+    no_keys("Activities and goals")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-track-activities-page]')", "Back closing Activities and goals")
     PHONE.back()
     page.wait_for("!document.querySelector('[data-track-settings]')", "Back closing Settings")
 def both_lights() -> None:

@@ -1,11 +1,17 @@
 <script lang="ts">
+  import ArrowDownToLine from 'lucide/dist/esm/icons/arrow-down-to-line.mjs'
+  import ArrowUpToLine from 'lucide/dist/esm/icons/arrow-up-to-line.mjs'
+  import SplitMark from 'lucide/dist/esm/icons/split.mjs'
+  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+  import type { IconNode } from 'lucide'
   import { cubicOut } from 'svelte/easing'
   import { dur, fade, midnightOf, slide } from '../../platform/src/api'
   import { TimeField } from '../../ui-controls/src/api'
   import { Cross } from '../../ui-kit/src/api'
+  import ActivityMark from './ActivityMark.svelte'
   import { atClock, clockOf, daysAfter } from './days'
   import { edited } from './edit'
-  import { length } from './look'
+  import { length, nameOf } from './look'
   import type { Span } from './records'
   import { resizeBlock } from './schedule'
   import { time } from './time.svelte'
@@ -20,6 +26,7 @@
     onmerge,
     ondelete,
     onclose,
+    onactivity,
   }: {
     span: Span
     now: number
@@ -30,7 +37,19 @@
     onmerge: (which: 'before' | 'after') => void
     ondelete: () => void
     onclose: () => void
+    onactivity?: ((event: MouseEvent) => void) | undefined
   } = $props()
+  const NEXT_MARK = 'M4.8 2.2 9.1 6.5l-4.3 4.3'
+  const acts = $derived([
+    { label: 'Split', icon: SplitMark, run: onsplit, danger: false },
+    ...(hasBefore
+      ? [{ label: 'Merge with previous', icon: ArrowUpToLine, run: () => onmerge('before'), danger: false }]
+      : []),
+    ...(hasAfter
+      ? [{ label: 'Merge with next', icon: ArrowDownToLine, run: () => onmerge('after'), danger: false }]
+      : []),
+    { label: 'Delete', icon: Trash2, run: ondelete, danger: true },
+  ] satisfies { label: string; icon: IconNode; run: () => void; danger: boolean }[])
   const end = $derived(span.end ?? now)
   function moved(which: 'start' | 'end', value: string) {
     const base = midnightOf(span.start)
@@ -47,26 +66,69 @@
 
 <div class="wrap" class:bare transition:slide={{ duration: dur(bare ? 0 : 200), easing: cubicOut }}>
   <div class="editor" data-time-editor transition:fade={{ duration: dur(200), easing: cubicOut }}>
+    {#if bare}
+      <div class="head">
+        <button
+          type="button"
+          class="orden-row what"
+          data-time-editor-activity
+          aria-haspopup="dialog"
+          onclick={onactivity}
+        >
+          <ActivityMark activity={span.activity} size={20} />
+          <span class="orden-row-label" dir="auto">{nameOf(span.activity, 'Choose activity')}</span>
+          <svg class="next" viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
+        </button>
+        <button type="button" class="orden-glyph" aria-label="Close" title="Close" onclick={onclose}><Cross /></button>
+      </div>
+    {/if}
     <div class="clocks">
-      <TimeField label="Start" value={clockOf(span.start)} onchange={(next: string) => moved('start', next)} />
+      <TimeField
+        label="Start"
+        value={clockOf(span.start)}
+        clearable={false}
+        onchange={(next: string) => moved('start', next)}
+      />
       <span class="to" aria-hidden="true">to</span>
       {#if span.end === null}
         <span class="orden-field is-value is-read nowish">now</span>
       {:else}
-        <TimeField label="End" value={clockOf(span.end)} onchange={(next: string) => moved('end', next)} />
+        <TimeField
+          label="End"
+          value={clockOf(span.end)}
+          clearable={false}
+          onchange={(next: string) => moved('end', next)}
+        />
       {/if}
       <span class="long">{length(end - span.start)}</span>
     </div>
-    <button type="button" class="orden-glyph shut" aria-label="Close" title="Close" onclick={onclose}><Cross /></button>
-    <div class="acts">
-      <button type="button" class="orden-chip" onclick={onsplit}>Split</button>
-      {#if hasBefore}<button type="button" class="orden-chip" onclick={() => onmerge('before')}
-          >Merge with previous</button
-        >{/if}
-      {#if hasAfter}<button type="button" class="orden-chip" onclick={() => onmerge('after')}>Merge with next</button
-        >{/if}
-      <button type="button" class="orden-action is-danger delete" onclick={ondelete}>Delete</button>
-    </div>
+    {#if bare}
+      <div class="list">
+        {#each acts as act (act.label)}
+          <button type="button" class="orden-row act" class:is-danger={act.danger} onclick={act.run}>
+            <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+              {#each act.icon as [tag, attrs], index (index)}
+                <svelte:element this={tag} {...attrs} />
+              {/each}
+            </svg>
+            <span class="orden-row-label">{act.label}</span>
+          </button>
+        {/each}
+      </div>
+    {:else}
+      <button type="button" class="orden-glyph shut" aria-label="Close" title="Close" onclick={onclose}
+        ><Cross /></button
+      >
+      <div class="acts">
+        <button type="button" class="orden-chip" onclick={onsplit}>Split</button>
+        {#if hasBefore}<button type="button" class="orden-chip" onclick={() => onmerge('before')}
+            >Merge with previous</button
+          >{/if}
+        {#if hasAfter}<button type="button" class="orden-chip" onclick={() => onmerge('after')}>Merge with next</button
+          >{/if}
+        <button type="button" class="orden-action is-danger delete" onclick={ondelete}>Delete</button>
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -81,8 +143,67 @@
     background: none;
     box-shadow: none;
   }
+  .bare .editor {
+    gap: var(--space-4);
+  }
   .bare :global(button) {
     min-height: var(--touch-target);
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .what {
+    flex: 1;
+    min-width: 0;
+    margin-inline-start: calc(-1 * var(--touch-pad));
+    color: var(--text-strong);
+    font-size: var(--text-head);
+    font-weight: var(--weight-strong);
+  }
+  .next {
+    flex: none;
+    width: var(--touch-mark);
+    height: var(--touch-mark);
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .bare .clocks {
+    padding-inline-end: 0;
+  }
+  .list {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--card-radius);
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .list > :not(:first-child) {
+    box-shadow: inset 0 1px var(--line);
+  }
+  .act {
+    --radius-row: 0px;
+  }
+  .act.is-danger {
+    color: var(--danger);
+  }
+  .mark {
+    flex: none;
+    width: var(--icon-md);
+    height: var(--icon-md);
+    color: var(--muted);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .is-danger .mark {
+    color: inherit;
   }
   .editor {
     position: relative;
@@ -125,10 +246,6 @@
     position: absolute;
     top: var(--space-2);
     right: var(--space-2);
-  }
-  .bare .shut {
-    top: 0;
-    right: 0;
   }
   .acts {
     display: flex;

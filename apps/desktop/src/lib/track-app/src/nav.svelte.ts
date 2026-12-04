@@ -4,23 +4,31 @@ import { midnightOf } from '../../platform/src/api'
 
 export type Screen = 'now' | 'day' | 'stats'
 export const WIDE = 600
+export interface Drill {
+  readonly activity: string
+  readonly from: number
+  readonly to: number
+}
 export interface TrackParts {
-  readonly Now: Component<{ now: number; onday: (at?: number) => void }>
-  readonly Day: Component<{
+  readonly Now: Component<{ now: number; onday: (at?: number) => void; onedit: (activity: string) => void }>
+  readonly Day: Component<{ now: number; day: number; onday: (day: number) => void; onmanage: () => void }>
+  readonly DayPick: Component<{
+    open: boolean
     now: number
     day: number
-    only?: string | null
-    onday: (day: number) => void
-    onall: () => void
-    onmanage: () => void
+    onpick: (day: number) => void
+    onclose: () => void
   }>
   readonly Stats: Component<{
     now: number
     range: TimeRange
     onrange: (range: TimeRange) => void
-    onpick: (activity: string | null, day: number) => void
+    onpick: (drill: Drill) => void
   }>
-  readonly Activities: Component<{ open: boolean; onclose: () => void }>
+  readonly Spent: Component<{ drill: Drill; now: number; onback: () => void; onedit: () => void; onmanage: () => void }>
+  readonly Activities: Component<{ onback: () => void; onopen: (activity: string) => void }>
+  readonly Activity: Component<{ activity: string; onback: () => void }>
+  readonly Asks: Component
   readonly reminders: { readonly on: boolean; set(on: boolean): void }
   ticking(): { readonly now: number }
   readSpec(text: string): TimeSpecSeen
@@ -30,14 +38,16 @@ export interface TrackParts {
 }
 export interface Shown {
   readonly screen: Screen
-  readonly only: string | null
+  readonly drill: Drill | null
   readonly settings: boolean
   readonly activities: boolean
+  readonly activity: string | null
 }
 export function backOf(shown: Shown): Partial<Shown> | null {
+  if (shown.activity !== null) return { activity: null }
   if (shown.activities) return { activities: false }
   if (shown.settings) return { settings: false }
-  if (shown.only !== null) return { only: null }
+  if (shown.drill !== null) return { drill: null }
   if (shown.screen !== 'now') return { screen: 'now' }
   return null
 }
@@ -56,21 +66,27 @@ export function specOf(spec: TimeSpecSeen): { screen: Screen; day: number | null
 export class TrackNav {
   screen = $state<Screen>('now')
   day = $state(midnightOf(Date.now()))
-  only = $state<string | null>(null)
   range = $state<TimeRange>({ kind: 'day' })
+  drill = $state<Drill | null>(null)
   settings = $state(false)
   activities = $state(false)
+  activity = $state<string | null>(null)
   get deep(): boolean {
     return backOf(this) !== null
   }
+  get paged(): boolean {
+    return this.drill !== null || this.settings || this.activities || this.activity !== null
+  }
   show(screen: Screen) {
     this.screen = screen
-    this.only = null
+    this.drill = null
+    this.settings = false
+    this.activities = false
+    this.activity = null
   }
-  showDay(day: number, only: string | null = null) {
+  showDay(day: number) {
+    this.show('day')
     this.day = midnightOf(day)
-    this.only = only
-    this.screen = 'day'
   }
   back(): boolean {
     const step = backOf(this)

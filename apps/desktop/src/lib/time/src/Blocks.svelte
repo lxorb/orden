@@ -302,7 +302,7 @@
                 <span class="long">{length(row.to - row.from)}</span>
               </div>
             </div>
-          {:else if row.kind === 'gap'}
+          {:else if row.kind === 'gap' && shownOnly === null}
             <div class="line gap">
               <span class="clock">{clock(row.from)}</span>
               <button
@@ -312,7 +312,7 @@
                 onclick={(event) => fill(event.currentTarget, row.from, row.to)}><span>+ Add</span></button
               >
             </div>
-          {:else}
+          {:else if row.kind === 'night'}
             <div class="line night" aria-hidden="true"><span class="clock"></span><span class="hair"></span></div>
           {/if}
         {/each}
@@ -321,12 +321,14 @@
             <span class="clock">{last.kind === 'block' && last.span.end === null ? 'now' : clock(last.to)}</span>
           </div>
         {/if}
-        <button
-          type="button"
-          class="orden-row is-short is-quiet add"
-          data-time-add
-          onclick={(event) => addAfter(event.currentTarget, one.day, one.rows)}>+ Add block</button
-        >
+        {#if shownOnly === null}
+          <button
+            type="button"
+            class="orden-row is-short is-quiet add"
+            data-time-add
+            onclick={(event) => addAfter(event.currentTarget, one.day, one.rows)}>+ Add block</button
+          >
+        {/if}
       </div>
     </section>
   {/each}
@@ -334,7 +336,7 @@
 {#if phone}
   {@const chosen = only !== null && open ? (blocks.find((one) => one.id === only) ?? null) : null}
   {@const near = chosen ? neighbours(chosen.id) : null}
-  <BottomSheet open={chosen !== null} label="Block" onclose={() => (open = false)}>
+  <BottomSheet open={chosen !== null} label="Block" onclose={() => (open = false)} lands>
     {#if chosen && near}
       <BlockEditor
         span={chosen.row.span}
@@ -346,16 +348,19 @@
         onmerge={(which: 'before' | 'after') => merge(chosen.id, which === 'before' ? near.before : near.after)}
         ondelete={() => remove([chosen.id])}
         onclose={() => (open = false)}
+        onactivity={(event: MouseEvent) => changeOf(chosen.id, event.currentTarget)}
       />
       <button type="button" class="orden-row is-quiet select" data-time-select onclick={() => pressed(chosen.id)}
         >Select blocks</button
       >
     {/if}
   </BottomSheet>
-  <BottomSheet open={asking !== null} label="Activity" onclose={() => (asking = null)}>
+  <BottomSheet open={asking !== null} label="Activity" onclose={() => (asking = null)} lands>
     {#if asking}
       {@const ask = asking}
+      <h2 class="sheet-title">Activity</h2>
       <ActivityFind
+        focus={false}
         chosen={ask.chosen}
         onpick={(activity: string) => {
           asking = null
@@ -408,12 +413,18 @@
     position: absolute;
     inset: calc((var(--touch-target) - 36px) / 2) 0;
     z-index: var(--z-under);
-    border-radius: 14px;
+    border-radius: 99px;
     background: color-mix(in srgb, var(--tint) 18%, transparent);
   }
   .phone :global(button[data-time-chip].none)::before {
     border: 1px dashed var(--line-strong);
     background: none;
+  }
+  .sheet-title {
+    margin: 0 0 var(--space-2);
+    color: var(--text-strong);
+    font-size: var(--text-head);
+    font-weight: var(--weight-strong);
   }
   .select {
     width: 100%;
@@ -424,19 +435,20 @@
     position: fixed;
     left: var(--space-4);
     right: var(--space-4);
-    bottom: calc(var(--inset-bottom, 0px) + 76px);
+    bottom: calc(var(--inset-bottom, 0px) + var(--touch-row) + var(--space-5));
     z-index: var(--z-raised);
     display: flex;
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
-    border-radius: 18px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
     background: var(--surface);
     box-shadow: var(--shadow-lg);
   }
   .picked .count {
     flex: 1;
-    font-weight: 650;
+    font-weight: var(--weight-strong);
     font-variant-numeric: tabular-nums;
   }
   .picked :global(button) {

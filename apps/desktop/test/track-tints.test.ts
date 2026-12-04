@@ -11,11 +11,16 @@ type Rgb = [number, number, number]
 type Palette = Record<string, Rgb>
 const SCHEMES = ['dark', 'light'] as const
 const CARDS: Record<string, Record<string, string[]>> = {
-  'Now.svelte': { '.hero': ['.since', ''], '.tile': [''], '.tile.on': [''], '.block': ['.at', ''] },
-  'Day.svelte': { '.only': ['.only .all', ''] },
-  'Stats.svelte': { '.row': ['.share', ''] },
+  'Now.svelte': { '.hero': ['.since', ''], '.tile': [''], '.tile.on': [''] },
 }
-const PLAIN: Record<string, string[]> = { 'Now.svelte': ['.tick.quiet', '.tile.add'], 'Stats.svelte': ['.range'] }
+const PLAIN: Record<string, string[]> = {
+  'Now.svelte': ['.tick.quiet', '.said', '.tile.add', '.long', '.words', '.hint'],
+  'Stats.svelte': ['.share', '.none'],
+  'ActivitiesPage.svelte': ['.goals', '.hint', '.empty'],
+  'ActivityPage.svelte': ['.hint'],
+  'Spent.svelte': ['.sum'],
+  'Asks.svelte': ['.what'],
+}
 const rgb = (hex: string): Rgb =>
   [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255) as unknown as Rgb
 const mixed = (one: Rgb, other: Rgb, share: number): Rgb =>

@@ -1,16 +1,20 @@
 <script lang="ts">
   import { midnightOf } from '../../../platform/src/api'
   import { BottomSheet, tick } from '../../../ui-controls/src/api'
+  import { arrive, longPress } from '../../../ui-kit/src/api'
   import ActivityFind from '../ActivityFind.svelte'
   import ActivityMark from '../ActivityMark.svelte'
   import { daysAfter, piecesIn, ticking as tickingText } from '../days'
   import { clock, length, nameOf, tintOf } from '../look'
   import { rangeTotals } from '../schedule'
   import { time } from '../time.svelte'
+  import { activityMenu } from './activity-menu'
 
-  const { now, onday }: { now: number; onday: (at?: number) => void } = $props()
+  const { now, onday, onedit }: { now: number; onday: (at?: number) => void; onedit: (activity: string) => void } =
+    $props()
   const MOST_RECENT = 5
   const MOST_TILES = 11
+  const STOP_MARK = 'M3.5 3.5h6v6h-6z'
   let adding = $state(false)
   const today = $derived(midnightOf(now))
   const tomorrow = $derived(daysAfter(today, 1))
@@ -37,22 +41,40 @@
     adding = false
     tap(activity)
   }
+  function held(node: HTMLElement, id: string) {
+    const made = longPress(node, (event) => {
+      const one = time.activity(id)
+      if (!one) return
+      tick()
+      activityMenu(event, one, () => onedit(one.id))
+    })
+    return { destroy: () => made.destroy() }
+  }
 </script>
 
 <section class="hero" class:idle={!running} style:--tint={tintOf(running?.activity ?? null)} data-track-running>
-  {#if running}
-    <span class="badge"><ActivityMark activity={running.activity} size={26} /></span>
-    <div class="what">
-      <span class="name">{nameOf(running.activity, 'Not set')}</span>
-      <span class="since">{clock(running.start)}</span>
+  {#key running?.id ?? null}
+    <div class="face" in:arrive>
+      {#if running}
+        <span class="badge"><ActivityMark activity={running.activity} size={24} /></span>
+        <div class="what">
+          <span class="name" dir="auto">{nameOf(running.activity, 'Not set')}</span>
+          <span class="since">Since {clock(running.start)}</span>
+        </div>
+        <button type="button" class="stop" aria-label="Stop" data-track-stop onclick={() => time.stop()}>
+          <svg viewBox="0 0 13 13" aria-hidden="true"><path d={STOP_MARK} /></svg>
+        </button>
+        <span class="tick" role="timer" aria-label="Running for">{tickingText(now - running.start)}</span>
+      {:else}
+        <span class="tick quiet" role="timer" aria-label="Nothing running">0:00</span>
+        <p class="said" data-track-idle>
+          {tiles.length
+            ? 'Nothing running. Touch an activity to start its timer.'
+            : 'Nothing tracked yet. Touch + below, name what you are doing, and its timer starts.'}
+        </p>
+      {/if}
     </div>
-    <span class="tick" role="timer" aria-label="Running for">{tickingText(now - running.start)}</span>
-    <button type="button" class="stop" aria-label="Stop" data-track-stop onclick={() => time.stop()}>
-      <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" rx="1.6" /></svg>
-    </button>
-  {:else}
-    <span class="tick quiet" role="timer" aria-label="Nothing running">0:00</span>
-  {/if}
+  {/key}
 </section>
 
 <div class="tiles" role="group" aria-label="Activities">
@@ -64,39 +86,18 @@
       style:--tint={tintOf(one.id)}
       aria-pressed={running?.activity === one.id}
       data-track-tile={one.name}
+      use:held={one.id}
+      oncontextmenu={(event) => event.preventDefault()}
       onclick={() => tap(one.id)}
     >
       <ActivityMark activity={one.id} size={24} />
-      <span>{one.name}</span>
+      <span class="label" dir="auto">{one.name}</span>
     </button>
   {/each}
   <button type="button" class="tile add" aria-label="Another activity" data-track-add onclick={() => (adding = true)}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+    <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 2v9M2 6.5h9" /></svg>
   </button>
 </div>
-
-{#if recent.length}
-  <ul class="recent" aria-label="Latest blocks">
-    {#each recent as piece (piece.span.id)}
-      <li>
-        <button
-          type="button"
-          class="block"
-          style:--tint={tintOf(piece.span.activity)}
-          data-track-recent={piece.span.id}
-          onclick={() => onday(piece.from)}
-        >
-          <ActivityMark activity={piece.span.activity} size={20} />
-          <span class="name">{nameOf(piece.span.activity, 'Not set')}</span>
-          <span class="at">{clock(piece.from)}</span>
-          <span class="long"
-            >{piece.span.end === null ? tickingText(now - piece.from) : length(piece.to - piece.from)}</span
-          >
-        </button>
-      </li>
-    {/each}
-  </ul>
-{/if}
 
 <button
   type="button"
@@ -105,6 +106,7 @@
   data-track-today
   onclick={() => onday()}
 >
+  <span class="words"><span>Today</span><span class="sum">{length(tracked)}</span></span>
   <span class="lane">
     {#each pieces as piece (piece.span.id)}
       <span
@@ -115,29 +117,69 @@
       ></span>
     {/each}
   </span>
-  <span class="sum">{length(tracked)}</span>
 </button>
 
-<BottomSheet open={adding} label="Activity" onclose={() => (adding = false)}>
-  <ActivityFind placeholder="Activity" onpick={picked} onescape={() => (adding = false)} />
+{#if recent.length}
+  <h2 class="orden-section">Latest</h2>
+  <ul class="recent" aria-label="Latest blocks">
+    {#each recent as piece (piece.span.id)}
+      <li>
+        <button
+          type="button"
+          class="orden-row block"
+          style:--tint={tintOf(piece.span.activity)}
+          data-track-recent={piece.span.id}
+          onclick={() => onday(piece.from)}
+        >
+          <ActivityMark activity={piece.span.activity} size={20} />
+          <span class="orden-row-label" dir="auto">{nameOf(piece.span.activity, 'Not set')}</span>
+          <span class="at">{clock(piece.from)}</span>
+          <span class="long"
+            >{piece.span.end === null ? tickingText(now - piece.from) : length(piece.to - piece.from)}</span
+          >
+        </button>
+      </li>
+    {/each}
+  </ul>
+{/if}
+
+<BottomSheet open={adding} label="Another activity" onclose={() => (adding = false)} lands={tiles.length > 0}>
+  <h2 class="title">{tiles.length ? 'Another activity' : 'Your first activity'}</h2>
+  {#if !time.activities.length}
+    <p class="hint">Type what you are doing, like Reading or Work, then press Enter to start its timer.</p>
+  {/if}
+  <ActivityFind
+    placeholder={time.activities.length ? 'Find or create an activity' : 'Name an activity'}
+    focus={!tiles.length}
+    onpick={picked}
+    onescape={() => (adding = false)}
+  />
 </BottomSheet>
 
 <style>
   .hero {
+    flex: none;
+    padding: var(--space-4);
+    border-radius: var(--card-radius);
+    background: color-mix(in srgb, var(--tint) 22%, var(--surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 40%, transparent);
+    transition:
+      background-color var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) var(--ease-out);
+  }
+  .hero.idle {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .face {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'badge what stop' 'tick tick tick';
     align-items: center;
     gap: var(--space-2) var(--space-3);
-    padding: var(--space-4);
-    border-radius: 24px;
-    background: color-mix(in srgb, var(--tint) 22%, var(--surface));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 40%, transparent);
   }
-  .hero.idle {
-    grid-template-areas: 'tick tick tick';
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line);
+  .idle .face {
+    grid-template-areas: 'tick tick tick' 'said said said';
   }
   .badge {
     grid-area: badge;
@@ -145,7 +187,7 @@
     place-items: center;
     width: var(--touch-target);
     height: var(--touch-target);
-    border-radius: 16px;
+    border-radius: calc(var(--touch-target) * var(--radius-third));
     background: color-mix(in srgb, var(--tint) 30%, var(--bg));
   }
   .what {
@@ -155,159 +197,188 @@
     min-width: 0;
   }
   .what .name {
-    font-size: 1.25rem;
-    font-weight: 650;
+    color: var(--text-strong);
+    font-size: var(--text-head);
+    font-weight: var(--weight-strong);
     overflow-wrap: anywhere;
   }
   .since {
-    font-size: var(--text-sm);
     color: var(--muted-strong);
+    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
   .tick {
     grid-area: tick;
-    font-size: clamp(2rem, 15vw, 3.5rem);
-    font-weight: 700;
+    padding: var(--space-2) 0;
+    color: var(--text-strong);
+    font-size: calc(var(--text-head) * 2.5);
+    font-weight: var(--weight-strong);
     line-height: 1.1;
-    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     text-align: center;
-    padding: var(--space-2) 0;
   }
   .tick.quiet {
     color: var(--muted);
   }
+  .said {
+    grid-area: said;
+    margin: 0;
+    color: var(--muted-strong);
+    font-size: var(--text-base);
+    text-align: center;
+  }
   .stop {
     grid-area: stop;
-    width: 52px;
-    height: 52px;
     display: grid;
     place-items: center;
+    width: var(--touch-row);
+    height: var(--touch-row);
+    padding: 0;
     border: none;
-    border-radius: 50%;
-    background: var(--text);
-    color: var(--bg);
+    border-radius: calc(var(--touch-row) * var(--radius-third));
+    background: var(--accent);
+    color: var(--accent-ink);
+    box-shadow: var(--shadow-sm);
     -webkit-tap-highlight-color: transparent;
-    transition: transform var(--dur-fast) var(--ease-out);
+    transition: transform var(--dur-fast) var(--ease-spring);
   }
   .stop:active {
     transform: scale(0.92);
   }
   .stop svg {
-    width: 22px;
-    height: 22px;
+    width: var(--touch-icon);
+    height: var(--touch-icon);
     fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
   }
   .tiles {
+    flex: none;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--touch-row) + var(--space-6)), 1fr));
     gap: var(--space-2);
   }
   .tile {
-    min-height: 76px;
     min-width: 0;
+    min-height: calc(var(--touch-row) + var(--space-5));
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--space-1);
     padding: var(--space-2) var(--space-1);
     border: none;
-    border-radius: 20px;
+    border-radius: var(--card-radius);
     background: color-mix(in srgb, var(--tint) 16%, var(--surface));
     color: var(--text);
     font: inherit;
-    font-size: var(--text-xs);
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
     -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
     transition:
-      transform var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
+      transform var(--dur-fast) var(--ease-spring),
+      background-color var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) var(--ease-out);
   }
-  .tile span:last-child {
+  .label {
+    display: -webkit-box;
     max-width: 100%;
-    overflow-wrap: anywhere;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: break-word;
+    hyphens: auto;
     text-align: center;
   }
   .tile:active {
-    transform: scale(0.94);
+    transform: scale(0.92);
   }
   .tile.on {
     background: color-mix(in srgb, var(--tint) 34%, var(--surface));
-    box-shadow:
-      inset 0 0 0 2px var(--tint),
-      0 6px 20px color-mix(in srgb, var(--tint) 35%, transparent);
+    box-shadow: inset 0 0 0 2px var(--tint);
   }
   .tile.add {
     background: none;
-    box-shadow: inset 0 0 0 1.5px var(--line);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
     color: var(--muted);
   }
   .tile.add svg {
-    width: 24px;
-    height: 24px;
+    width: var(--touch-icon);
+    height: var(--touch-icon);
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: 1.5;
     stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .recent {
-    list-style: none;
+    flex: none;
     margin: 0;
     padding: 0;
+    list-style: none;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    border-radius: var(--card-radius);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .recent > :not(:first-child) {
+    box-shadow: inset 0 1px var(--line);
   }
   .block {
-    width: 100%;
-    min-height: var(--touch-target);
-    display: flex;
-    align-items: center;
+    --radius-row: 0px;
     gap: var(--space-3);
-    padding: var(--space-1) var(--space-3);
-    border: none;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--tint) 10%, var(--surface));
-    color: var(--text);
-    font: inherit;
-    text-align: start;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .block .name {
-    flex: 1;
-    min-width: 0;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-  .at {
-    color: var(--muted-strong);
   }
   .at,
   .long {
+    flex: none;
+    color: var(--muted-strong);
+    font-size: var(--text-base);
     font-variant-numeric: tabular-nums;
   }
+  .long {
+    min-width: calc(var(--touch-row) + var(--space-2));
+    color: var(--text);
+    text-align: end;
+  }
   .strip {
-    margin-top: auto;
-    min-height: var(--touch-target);
+    flex: none;
+    align-items: stretch;
     display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
+    flex-direction: column;
+    gap: var(--space-2);
+    min-height: var(--touch-row);
+    padding: var(--space-3) var(--touch-pad);
     border: none;
-    border-radius: 18px;
+    border-radius: var(--card-radius);
     background: var(--surface);
     color: var(--text);
     font: inherit;
+    font-size: var(--text-base);
     -webkit-tap-highlight-color: transparent;
+  }
+  .strip:active {
+    background: var(--surface-press);
+  }
+  .words {
+    display: flex;
+    justify-content: space-between;
+    color: var(--muted-strong);
+  }
+  .sum {
+    color: var(--text-strong);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
   }
   .lane {
     position: relative;
-    flex: 1;
-    height: 14px;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--text) 8%, transparent);
+    height: var(--space-3);
+    border-radius: var(--space-3);
+    background: var(--surface-2);
     overflow: hidden;
   }
   .piece {
@@ -321,9 +392,14 @@
       background: Highlight;
     }
   }
-  .sum {
-    font-size: var(--text-md);
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
+  .title {
+    margin: 0 0 var(--space-2);
+    color: var(--text-strong);
+    font-size: var(--text-head);
+    font-weight: var(--weight-strong);
+  }
+  .hint {
+    margin: 0 0 var(--space-3);
+    color: var(--muted-strong);
   }
 </style>

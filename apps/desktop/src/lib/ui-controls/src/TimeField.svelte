@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { viewport } from '../../ui-kit/src/api'
   import { clockAfter, clockWords, readClock } from './calendar'
+  import ClockSheet from './ClockSheet.svelte'
 
   const {
     value,
@@ -8,6 +10,7 @@
     placeholder = '',
     disabled = false,
     autofocus = false,
+    clearable = true,
   }: {
     value: string
     onchange: (clock: string) => void
@@ -15,7 +18,9 @@
     placeholder?: string
     disabled?: boolean
     autofocus?: boolean
+    clearable?: boolean
   } = $props()
+  let open = $state(false)
   const shown = $derived(value ? clockWords(value) : '')
   function settle(field: HTMLInputElement) {
     const typed = field.value.trim()
@@ -47,23 +52,55 @@
   }
 </script>
 
-<input
-  class="orden-field is-value clock"
-  type="text"
-  inputmode="text"
-  autocomplete="off"
-  spellcheck="false"
-  aria-label={label}
-  {placeholder}
-  {disabled}
-  value={shown}
-  use:focusOnMount
-  onchange={(event) => settle(event.currentTarget)}
-  {onkeydown}
-/>
+{#if viewport.touch}
+  <button
+    type="button"
+    class="orden-field is-value clock"
+    class:empty={!shown}
+    aria-label="{label}{shown ? `, ${shown}` : ''}"
+    aria-haspopup="dialog"
+    {disabled}
+    use:focusOnMount
+    onclick={() => (open = true)}>{shown || placeholder || label}</button
+  >
+  <ClockSheet
+    {open}
+    {label}
+    {value}
+    {clearable}
+    onpick={(clock: string) => {
+      open = false
+      if (clock !== value) onchange(clock)
+    }}
+    onclose={() => (open = false)}
+  />
+{:else}
+  <input
+    class="orden-field is-value clock"
+    type="text"
+    inputmode="text"
+    autocomplete="off"
+    spellcheck="false"
+    aria-label={label}
+    {placeholder}
+    {disabled}
+    value={shown}
+    use:focusOnMount
+    onchange={(event) => settle(event.currentTarget)}
+    {onkeydown}
+  />
+{/if}
 
 <style>
   .clock {
     font-variant-numeric: tabular-nums;
+  }
+  button.clock {
+    min-height: var(--touch-target);
+    font-size: var(--text-row);
+    text-align: start;
+  }
+  .empty {
+    color: var(--muted);
   }
 </style>

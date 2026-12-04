@@ -6,6 +6,7 @@ const THUMB = 120
 const FLICK = 0.5
 const HEAD = 64
 const SETTLE = 220
+const PULLS = 'data-pulls-away'
 export function putsAway(pulled: number, height: number, speed: number): boolean {
   if (pulled <= TWITCH) return false
   if (speed >= FLICK) return true
@@ -22,6 +23,7 @@ export function pullsAway(node: HTMLElement, close: (() => void) | null) {
     const touch = event.touches.length === 1 ? event.touches[0] : undefined
     const target = event.target instanceof Element ? event.target : null
     if (!closing || !touch || target?.closest('button, a, input, textarea, select')) return
+    if (target && target.closest(`[${PULLS}]`) !== node) return
     if (touch.clientY - node.getBoundingClientRect().top > HEAD) return
     from = lastY = touch.clientY
     lastAt = event.timeStamp
@@ -52,6 +54,7 @@ export function pullsAway(node: HTMLElement, close: (() => void) | null) {
       if (away) closing?.()
     }, ms)
   }
+  node.setAttribute(PULLS, '')
   node.addEventListener('touchstart', onStart, { passive: true })
   node.addEventListener('touchmove', onMove, { passive: false })
   node.addEventListener('touchend', onEnd)

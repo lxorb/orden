@@ -1,6 +1,7 @@
 <script lang="ts">
   import { midnightOf } from '../../../platform/src/api'
   import { DateField } from '../../../ui-controls/src/api'
+  import { segmented } from '../../../ui-kit/src/api'
   import ActivityMark from '../ActivityMark.svelte'
   import { daysAfter, endOf, startOf } from '../days'
   import { length, nameOf, tintOf } from '../look'
@@ -19,7 +20,7 @@
     now: number
     range: StatsRange
     onrange: (range: StatsRange) => void
-    onpick: (activity: string | null, day: number) => void
+    onpick: (drill: { activity: string; from: number; to: number }) => void
   } = $props()
   type Kind = StatsRange['kind']
   const RANGES: readonly { id: Kind; label: string }[] = [
@@ -47,14 +48,13 @@
   }
 </script>
 
-<div class="ranges" role="tablist" aria-label="Range">
+<div class="orden-segmented ranges" role="radiogroup" aria-label="Range" use:segmented>
   {#each RANGES as one (one.id)}
     <button
       type="button"
-      role="tab"
-      class="range"
+      role="radio"
       class:on={range.kind === one.id}
-      aria-selected={range.kind === one.id}
+      aria-checked={range.kind === one.id}
       data-track-range={one.id}
       onclick={() => chosen(one.id)}>{one.label}</button
     >
@@ -67,28 +67,38 @@
   </div>
 {/if}
 <div class="pie" data-track-total={totals.ms}><Pie slices={totals.slices} ms={totals.ms} /></div>
-<ul class="rows">
-  {#each rows as row (row.activity)}
-    <li>
-      <button
-        type="button"
-        class="row"
-        style:--tint={tintOf(row.activity)}
-        data-track-row={nameOf(row.activity, 'Not set')}
-        onclick={() => onpick(row.activity, range.kind === 'custom' ? range.to : today)}
-      >
-        <ActivityMark activity={row.activity} size={20} />
-        <span class="name">{nameOf(row.activity, 'Not set')}</span>
-        <span class="ms">{length(row.ms)}</span>
-        <span class="share">{Math.round((row.ms / Math.max(totals.ms, 1)) * 100)}%</span>
-      </button>
-    </li>
-  {/each}
-</ul>
+{#if rows.length}
+  <ul class="card" aria-label="Activities">
+    {#each rows as row (row.activity)}
+      {@const activity = row.activity}
+      <li>
+        <button
+          type="button"
+          class="orden-row row"
+          style:--tint={tintOf(activity)}
+          data-track-row={nameOf(activity, 'Not set')}
+          disabled={activity === null}
+          onclick={() => activity !== null && onpick({ activity, from, to: Math.min(to, daysAfter(today, 1)) })}
+        >
+          <ActivityMark {activity} size={20} />
+          <span class="orden-row-label name" dir="auto">{nameOf(activity, 'Not set')}</span>
+          <span class="ms">{length(row.ms)}</span>
+          <span class="share">{Math.round((row.ms / Math.max(totals.ms, 1)) * 100)}%</span>
+        </button>
+      </li>
+    {/each}
+  </ul>
+{:else}
+  <p class="none">
+    Nothing tracked {range.kind === 'day' ? 'today' : range.kind === 'custom' ? 'in these days' : `this ${range.kind}`}.
+    Start a timer on Now, or add a block on Day.
+  </p>
+{/if}
 {#if goals.length}
-  <ul class="rows goals" aria-label="Goals">
+  <h2 class="orden-section">Goals</h2>
+  <ul class="card" aria-label="Goals">
     {#each goals as goal (goal.id)}
-      <li class="row" style:--tint={tintOf(goal.activity)}>
+      <li class="orden-row row goal" style:--tint={tintOf(goal.activity)}>
         <ActivityMark activity={goal.activity} size={20} />
         <div class="bar" style:--accent={tintOf(goal.activity)}>
           <div
@@ -102,7 +112,7 @@
             <div class="orden-meter-fill" style:width="{Math.min(1, done(goal.activity) / goal.ms) * 100}%"></div>
           </div>
         </div>
-        <span class="ms">{length(done(goal.activity))} / {length(goal.ms)}</span>
+        <span class="ms">{length(done(goal.activity))} of {length(goal.ms)}</span>
       </li>
     {/each}
   </ul>
@@ -110,28 +120,8 @@
 
 <style>
   .ranges {
-    display: flex;
-    gap: 4px;
-    padding: 4px;
-    border-radius: 14px;
-    background: var(--surface);
-  }
-  .range {
-    flex: 1;
-    min-width: 0;
-    min-height: var(--touch-target);
-    border: none;
-    border-radius: 10px;
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    font-weight: 600;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .range.on {
-    background: var(--bg);
-    color: var(--text);
-    box-shadow: var(--shadow-sm);
+    flex: none;
+    width: 100%;
   }
   .bounds {
     display: flex;
@@ -151,46 +141,48 @@
     place-items: center;
     padding: var(--space-2) 0;
   }
-  .rows {
-    list-style: none;
+  .card {
+    flex: none;
     margin: 0;
     padding: 0;
+    list-style: none;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    border-radius: var(--card-radius);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .card > :not(:first-child) {
+    box-shadow: inset 0 1px var(--line);
   }
   .row {
+    --radius-row: 0px;
     width: 100%;
-    display: flex;
-    align-items: center;
     gap: var(--space-3);
-    min-height: var(--touch-row);
-    padding: var(--space-1) var(--space-3);
-    border: none;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--tint) 12%, var(--surface));
-    color: var(--text);
-    font: inherit;
-    text-align: start;
-    -webkit-tap-highlight-color: transparent;
   }
   .name {
     flex: 1;
     min-width: 0;
-    font-weight: 600;
     overflow-wrap: anywhere;
   }
   .ms,
   .share {
+    flex: none;
+    font-size: var(--text-base);
     font-variant-numeric: tabular-nums;
   }
   .share {
-    min-width: 3.2em;
-    text-align: end;
+    min-width: calc(var(--touch-target) - var(--space-1));
     color: var(--muted-strong);
+    text-align: end;
   }
   .bar {
     flex: 1;
     min-width: 0;
+  }
+  .none {
+    margin: 0;
+    color: var(--muted-strong);
+    text-align: center;
   }
 </style>

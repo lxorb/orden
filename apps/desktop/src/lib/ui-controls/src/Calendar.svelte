@@ -214,9 +214,21 @@
     background: var(--accent);
     color: var(--accent-ink);
   }
-  :global([data-touch]) .day {
+  :global([data-touch]) .calendar {
+    padding-inline: 0;
+  }
+  :global([data-touch]) table {
+    width: 100%;
+  }
+  :global([data-touch]) .turn {
     width: var(--touch-target);
     height: var(--touch-target);
+  }
+  :global([data-touch]) .day {
+    width: 100%;
+    height: var(--touch-target);
+    margin: 0 auto;
+    max-width: var(--touch-target);
     font-size: var(--touch-text);
   }
 </style>
