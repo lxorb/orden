@@ -1,5 +1,6 @@
 import type { InkStroke } from '@orden/markdown/canvas'
 import { type Box, strokeBox } from '../../plane/src/api'
+import { hunksOf } from '@orden/markdown/canvas-merge'
 
 const CELL = 256
 const SPAN = 2 ** 21
@@ -72,5 +73,45 @@ export class InkGrid {
     })
     for (const stroke of this.#wide) if (meets(strokeBox(stroke), box)) out.push(stroke)
     return out
+  }
+}
+export function grewFrom(was: readonly InkStroke[], now: readonly InkStroke[]): boolean {
+  if (now.length < was.length) return false
+  for (let one = 0; one < was.length; one++) if (was[one] !== now[one]) return false
+  return true
+}
+export function changed(
+  was: readonly InkStroke[],
+  now: readonly InkStroke[],
+): { gone: InkStroke[]; added: InkStroke[] } {
+  if (grewFrom(was, now)) return { gone: [], added: now.slice(was.length) }
+  const hunks = hunksOf(was, now)
+  const before = hunks.flatMap((hunk) => hunk.was)
+  const after = hunks.flatMap((hunk) => hunk.is)
+  const had = new Set(before)
+  const has = new Set(after)
+  return {
+    gone: before.filter((stroke) => !has.has(stroke)),
+    added: after.filter((stroke) => !had.has(stroke)),
+  }
+}
+export class InkIndex {
+  #ink: readonly InkStroke[] = []
+  #grid = new InkGrid()
+  near(ink: readonly InkStroke[], box: Box): InkStroke[] {
+    this.#follow(ink)
+    return this.#grid.near(box)
+  }
+  #follow(ink: readonly InkStroke[]) {
+    if (ink === this.#ink) return
+    const { gone, added } = changed(this.#ink, ink)
+    this.#ink = ink
+    if (gone.length + added.length > ink.length) {
+      this.#grid = new InkGrid()
+      for (const stroke of ink) this.#grid.add(stroke)
+      return
+    }
+    for (const stroke of gone) this.#grid.remove(stroke)
+    for (const stroke of added) this.#grid.add(stroke)
   }
 }

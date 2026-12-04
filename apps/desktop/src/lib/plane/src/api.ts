@@ -18,6 +18,7 @@ export {
   removed,
   resizedPick,
   rubbedOut,
+  rubbedStroke,
   sized,
   subset,
   turnedInk,
@@ -31,7 +32,7 @@ export {
   withText,
 } from './edits'
 export { type Faces, pdfFaces } from './faces'
-export { inkOnPaper, isPaper, onPaper, paperInk, paperPalette } from './ground'
+export { inkOnPaper, isPaper, liveOnPaper, onPaper, paperInk, paperPalette } from './ground'
 export {
   arrowAt,
   awayFromSegment,
@@ -81,11 +82,10 @@ export {
   firstSeen,
   inkColour,
   inkKind,
-  origin,
   outlined,
   type Paintable,
+  outlinePicked,
   paintLive,
-  paintPicked,
   paintSketch,
   type Palette,
   pathOf,
@@ -95,6 +95,7 @@ export {
   type View,
   wipe,
 } from './paint'
+export { LiveInk, union } from './live'
 export { DEFAULT_INK, paletteOf, readPalette, shownColour, shownInk } from './palette'
 export {
   drawnNode,

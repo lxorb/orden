@@ -1,15 +1,18 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import type { Camera } from '../../camera/src/api'
-  import type { InkStroke } from '@orden/markdown/canvas'
-  import { type Palette, paintLive, type View } from '../../plane/src/api'
-  import { InkTiles } from './tiles'
+  import { type Camera, turnOf } from '../../camera/src/api'
+  import type { InkPoint, InkStroke } from '@orden/markdown/canvas'
+  import type { Palette, View } from '../../plane/src/api'
+  import { InkTiles, wantedBy } from './tiles'
+  import { LiveTiles } from './live-tiles'
+  import { TileShelf } from './shelf'
   import { pixelRatio } from '../../ui-controls/src/api'
   import { eachFrame } from './each-frame'
 
   const {
     ink,
     live = null,
+    ahead = [],
     camera,
     width,
     height,
@@ -18,6 +21,7 @@
   }: {
     ink: readonly InkStroke[]
     live?: InkStroke | null
+    ahead?: readonly InkPoint[]
     camera: Camera
     width: number
     height: number
@@ -25,86 +29,94 @@
     palette: Palette
   } = $props()
   const MARGIN = 240
-  const NEAREST = 0.55
-  const FURTHEST = 1.8
-  let below = $state<HTMLCanvasElement>()
-  let above = $state<HTMLCanvasElement>()
+  const STILL = 120
+  const MOVING_TIME = 3
+  const NEAREST = 0.4
+  const FURTHEST = 3
+  let below = $state<HTMLElement>()
+  let above = $state<HTMLElement>()
   const ratio = $derived(Math.min(3, pixelRatio.now))
-  const wide = $derived(Math.max(1, width + 2 * MARGIN))
-  const tall = $derived(Math.max(1, height + 2 * MARGIN))
-  let painted = $state.raw<Camera | null>(null)
-  const shift = $derived.by(() => {
-    if (!painted) return { x: 0, y: 0, k: 1 }
-    const k = camera.scale / painted.scale
-    return {
-      x: (painted.x - camera.x) * camera.scale,
-      y: (painted.y - camera.y) * camera.scale,
-      k,
-    }
-  })
-  const tiles = new InkTiles()
-  const contexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D | null>()
-  function contextOf(element: HTMLCanvasElement): CanvasRenderingContext2D | null {
-    const held = contexts.get(element)
-    if (held !== undefined) return held
-    const context = element.getContext('2d')
-    contexts.set(element, context)
-    return context
+  const turned = $derived(turnOf(camera) !== 0)
+  let able: boolean | null = null
+  const paints = (): boolean =>
+    (able ??= typeof Path2D === 'function' && document.createElement('canvas').getContext('2d') !== null)
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- the levels on screen, moved by hand, never rendered from
+  const shelves = new Set<TileShelf>()
+  const tiles = untrack(
+    () =>
+      new InkTiles((scale) => {
+        const made: TileShelf = new TileShelf(below ?? document.createElement('div'), ratio, scale, () => {
+          shelves.delete(made)
+        })
+        shelves.add(made)
+        place(made)
+        return made
+      }),
+  )
+  function place(shelf: TileShelf) {
+    const { x, y, scale } = camera
+    shelf.move(width / 2 - x * scale, height / 2 - y * scale, (scale * ratio) / shelf.scale)
   }
-  function rasterise() {
+  let pending = false
+  let held = ''
+  function reach(scale: number, view: View): string {
+    const wanted = wantedBy(view, scale)
+    const ends = (pick: (one: { across: number; down: number }) => number) => {
+      const all = wanted.map(pick)
+      const low = all.reduce((least, one) => Math.min(least, one), Infinity)
+      const high = all.reduce((most, one) => Math.max(most, one), -Infinity)
+      return `${low}:${high}`
+    }
+    return `${scale} ${ends((one) => one.across)} ${ends((one) => one.down)}`
+  }
+  const viewNow = (): View => {
+    const margin = still ? MARGIN : 0
+    return { camera, width: width + 2 * margin, height: height + 2 * margin, ratio }
+  }
+  function rasterise(scale: number) {
     untrack(() => {
-      const element = below
-      if (!element || !width || !height) return
-      const context = contextOf(element)
-      if (!context) return
-      const view: View = { camera, width: wide, height: tall, ratio }
-      const pending = tiles.paint(context, ink, view, palette, picked)
-      painted = { ...camera }
-      if (pending) {
-        stillAt = moves
-        filling ||= requestAnimationFrame(fill)
-      }
+      if (!below || !width || !height || !paints()) return
+      const view = viewNow()
+      pending = tiles.paint(ink, view, palette, picked, scale, still ? undefined : MOVING_TIME)
+      held = reach(scale, view)
+      for (const shelf of shelves) place(shelf)
+      if (pending) filling ||= requestAnimationFrame(fill)
     })
   }
+  const exact = () => camera.scale * ratio
+  function levelNow(): number {
+    const level = tiles.wanted
+    if (!level || still) return exact()
+    const k = exact() / level
+    return k < NEAREST || k > FURTHEST ? exact() : level
+  }
   let filling = 0
-  let stillAt = 0
   function fill() {
     filling = 0
-    if (moves !== stillAt) {
-      stillAt = moves
-      filling = requestAnimationFrame(fill)
-      return
-    }
-    rasterise()
+    const level = levelNow()
+    if (!still && level === tiles.scale) return
+    rasterise(level)
   }
-  let moves = 0
-  let looking = 0
-  function settle() {
-    moves += 1
-    if (looking) return
-    const look = () => {
-      const seen = moves
-      looking = requestAnimationFrame(() => {
-        if (moves !== seen) {
-          look()
-          return
-        }
-        looking = 0
-        rasterise()
-      })
-    }
-    look()
+  let still = true
+  let resting = 0
+  function moved() {
+    still = false
+    window.clearTimeout(resting)
+    resting = window.setTimeout(() => {
+      still = true
+      rasterise(exact())
+    }, STILL)
   }
   const follows = (_value: unknown) => undefined
   let everDrawn = false
-  const edited = eachFrame(rasterise)
+  const edited = eachFrame(() => rasterise(levelNow()))
   $effect(() => {
     follows(ink)
     follows(picked)
     follows(palette)
-    follows(wide)
-    follows(tall)
     follows(ratio)
+    follows(width)
+    follows(height)
     if (everDrawn) {
       edited.now()
       return
@@ -112,80 +124,84 @@
     everDrawn = true
     filling ||= requestAnimationFrame(fill)
   })
+  let was: Camera | null = null
   $effect(() => {
     const now = camera
-    const was = untrack(() => painted)
-    if (!was) {
-      rasterise()
+    follows(width)
+    follows(height)
+    for (const shelf of shelves) place(shelf)
+    const before = was
+    was = { ...now }
+    if (!before || !everDrawn) return
+    if (before.x === now.x && before.y === now.y && before.scale === now.scale) return
+    untrack(() => {
+      if (before.scale !== now.scale || !still) moved()
+      const level = levelNow()
+      if (level !== tiles.wanted || reach(level, viewNow()) !== held) filling ||= requestAnimationFrame(fill)
+    })
+  })
+  let wet: LiveTiles | null = null
+  let wetAt = ''
+  $effect(() => {
+    const one = live
+    const guessed = ahead
+    const into = above
+    const at = `${camera.x} ${camera.y} ${camera.scale} ${width} ${height} ${ratio}`
+    if (!one || !into || !paints()) {
+      if (!wet?.ink.stroke) return
+      untrack(() => rasterise(levelNow()))
+      wet.clear()
       return
     }
-    const k = now.scale / was.scale
-    const dx = (was.x - now.x) * now.scale
-    const dy = (was.y - now.y) * now.scale
-    if (Math.abs(dx) > MARGIN || Math.abs(dy) > MARGIN || k < NEAREST || k > FURTHEST) {
-      cancelAnimationFrame(looking)
-      looking = 0
-      rasterise()
-      return
+    if (wet && wetAt !== at) {
+      wet.remove()
+      wet = null
     }
-    if (!dx && !dy && k === 1) return
-    settle()
+    wetAt = at
+    if (!wet) {
+      const scale = camera.scale * ratio
+      const shelf = new TileShelf(into, ratio, scale)
+      place(shelf)
+      wet = new LiveTiles(shelf, scale)
+    }
+    wet.draw(one, guessed, palette)
   })
   $effect(() => () => {
-    cancelAnimationFrame(looking)
+    window.clearTimeout(resting)
     cancelAnimationFrame(filling)
     edited.cancel()
-  })
-  let inked = false
-  $effect(() => {
-    const element = above
-    const one = live
-    if (!element || (!one && !inked)) return
-    const context = contextOf(element)
-    if (!context) return
-    paintLive(context, one, { camera, width, height, ratio }, palette)
-    inked = one !== null
+    tiles.remove()
+    wet?.remove()
   })
 </script>
 
-<canvas
-  class="ink settled"
-  bind:this={below}
-  width={Math.round(wide * ratio)}
-  height={Math.round(tall * ratio)}
-  style:left="{-MARGIN}px"
-  style:top="{-MARGIN}px"
-  style:width="{wide}px"
-  style:height="{tall}px"
-  style:transform={shift.k === 1
-    ? `translate(${shift.x}px, ${shift.y}px)`
-    : `translate(${shift.x}px, ${shift.y}px) scale(${shift.k})`}
-  aria-hidden="true"
-></canvas>
+<div class="ink settled" class:turned bind:this={below} aria-hidden="true"></div>
 
-<canvas
-  class="ink live"
-  bind:this={above}
-  width={Math.max(1, Math.round(width * ratio))}
-  height={Math.max(1, Math.round(height * ratio))}
-  style:width="{width}px"
-  style:height="{height}px"
-  aria-hidden="true"
-></canvas>
+<div class="ink live" class:turned bind:this={above} aria-hidden="true"></div>
 
 <style>
   .ink {
     position: absolute;
     left: 0;
     top: 0;
+    width: 0;
+    height: 0;
     pointer-events: none;
     z-index: var(--z-drawn);
   }
-  .settled {
-    transform-origin: center;
+  .ink > :global(.level) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
     will-change: transform;
   }
-  .live {
-    z-index: var(--z-drawn);
+  .ink > :global(.level > canvas) {
+    position: absolute;
+  }
+  .ink:not(.turned) > :global(.level.exact > canvas) {
+    clip: rect(var(--tile-in), var(--tile-out), var(--tile-out), var(--tile-in));
   }
 </style>

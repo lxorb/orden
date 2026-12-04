@@ -93,6 +93,7 @@ export const INK_STYLES: Record<InkTool, InkStyle> = {
     size: 9,
   },
 }
+export const ribbons = (style: InkStyle): boolean => style.nib !== null
 export function inkOpacity(stroke: InkStroke): number {
   return stroke.opacity ?? INK_STYLES[stroke.tool].opacity
 }
@@ -127,7 +128,7 @@ export function penFelt(event: Reported & Felt, traits: PenTraits): { pressure: 
 export function outlineOf(stroke: InkStroke, finished = true): Point[] {
   const style = INK_STYLES[stroke.tool]
   const said = smoothed(stroke.points, stroke.size)
-  if (style.nib !== null) return ribbon(said, stroke.size, style)
+  if (ribbons(style)) return ribbon(said, stroke.size, style)
   const dot = stroke.points.length === 1
   const points = evenly(said).map((point) => [point.x, point.y, point.pressure])
   const taper = (style.taper * stroke.size) / style.size
@@ -143,35 +144,38 @@ export function outlineOf(stroke: InkStroke, finished = true): Point[] {
   return ring.map(([x, y]) => ({ x, y }))
 }
 const LEAD = 1
+const A_FRAME = 16
 const STRAIGHT_ENOUGH = 0.7
 export function leadPoint(
   before: InkPoint | undefined,
-  nib: InkPoint | undefined,
+  tip: InkPoint | undefined,
   guessed: readonly InkPoint[],
 ): InkPoint[] {
-  const guess = guessed[0]
-  if (!nib || !before || !guess) return []
-  const wasX = nib.x - before.x
-  const wasY = nib.y - before.y
+  if (!tip || !before) return []
+  const timed = tip.t > before.t
+  const guess = timed ? guessed.filter((one) => one.t - tip.t <= A_FRAME).at(-1) : guessed[0]
+  if (!guess) return []
+  const wasX = tip.x - before.x
+  const wasY = tip.y - before.y
   const step = Math.hypot(wasX, wasY)
   if (step === 0) return []
-  const aheadX = guess.x - nib.x
-  const aheadY = guess.y - nib.y
+  const aheadX = guess.x - tip.x
+  const aheadY = guess.y - tip.y
   const ahead = Math.hypot(aheadX, aheadY)
   if (ahead === 0) return []
   const along = (wasX * aheadX + wasY * aheadY) / (step * ahead)
   if (along < STRAIGHT_ENOUGH) return []
-  const most = step * LEAD
+  const most = timed ? (step / (tip.t - before.t)) * A_FRAME : step * LEAD
   const held = Math.min(1, most / ahead)
   return [
     {
       ...guess,
-      x: nib.x + aheadX * held,
-      y: nib.y + aheadY * held,
+      x: tip.x + aheadX * held,
+      y: tip.y + aheadY * held,
     },
   ]
 }
-const STEP = 1
+export const STEP = 1
 const MOST = 2000
 function evenly(points: readonly InkPoint[]): InkPoint[] {
   const first = points[0]
@@ -204,7 +208,7 @@ const COARSE = 1.2
 const MOST_ON_A_STEP = 8
 export function smoothed(points: readonly InkPoint[], size: number): readonly InkPoint[] {
   if (points.length < 3) return points
-  const most = Math.max(size * COARSE, STEP)
+  const most = coarseStep(size)
   let coarse = false
   for (let one = 1; one < points.length && !coarse; one++) {
     const from = points[one - 1]
@@ -218,18 +222,27 @@ export function smoothed(points: readonly InkPoint[], size: number): readonly In
     const to = points[one]
     if (!from || !to) continue
     out.push(from)
-    const span = Math.hypot(to.x - from.x, to.y - from.y)
-    if (span <= most) continue
-    const before = steering(points[one - 2], from, to)
-    const after = steering(points[one + 1], to, from)
-    const many = Math.min(MOST_ON_A_STEP, Math.ceil(span / most) - 1)
-    for (let at = 1; at <= many; at++) {
-      out.push(curved(before, from, to, after, at / (many + 1)))
-    }
+    bent(points[one - 2], from, to, points[one + 1], most, (point) => out.push(point))
   }
   const last = points[points.length - 1]
   if (last) out.push(last)
   return out
+}
+export const coarseStep = (size: number): number => Math.max(size * COARSE, STEP)
+export function bent(
+  came: InkPoint | undefined,
+  from: InkPoint,
+  to: InkPoint,
+  next: InkPoint | undefined,
+  most: number,
+  each: (point: InkPoint) => void,
+) {
+  const span = Math.hypot(to.x - from.x, to.y - from.y)
+  if (span <= most) return
+  const before = steering(came, from, to)
+  const after = steering(next, to, from)
+  const many = Math.min(MOST_ON_A_STEP, Math.ceil(span / most) - 1)
+  for (let at = 1; at <= many; at++) each(curved(before, from, to, after, at / (many + 1)))
 }
 function steering(came: InkPoint | undefined, from: InkPoint, to: InkPoint): InkPoint {
   if (!came) return mirrored(from, to)
@@ -268,7 +281,7 @@ function curved(before: InkPoint, from: InkPoint, to: InkPoint, after: InkPoint,
     y: here * from.y + there * to.y + leaving * fromY + arriving * toY,
   }
 }
-function between(from: InkPoint, to: InkPoint, share: number): InkPoint {
+export function between(from: InkPoint, to: InkPoint, share: number): InkPoint {
   const mix = (a: number, b: number) => a + (b - a) * share
   return {
     x: mix(from.x, to.x),
@@ -310,7 +323,7 @@ export function inkPath(ring: readonly Point[]): string {
   return out.join(' ')
 }
 const ORDEN_DEPTH = 0.16
-function ribbon(points: readonly InkPoint[], size: number, style: InkStyle): Point[] {
+export function ribbon(points: readonly InkPoint[], size: number, style: InkStyle): Point[] {
   const angle = ((style.nib ?? 0) * Math.PI) / 180
   const half = size / 2
   const ax = Math.cos(angle)

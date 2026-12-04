@@ -61,6 +61,7 @@
     isPicture,
     inkOnPaper,
     isPaper,
+    liveOnPaper,
     onPaper,
     paperInk,
     facingSide,
@@ -101,6 +102,8 @@
   import { NO_SNAP, snapMove, snapPoint, snapResize } from './snap'
   import { Trace } from './trace'
   import { CanvasStore } from './store.svelte'
+  import { InkIndex } from './ink-grid'
+  import { Rubbing } from './rub'
   import { tools } from './tools.svelte'
   import { followNote, workspace } from '../../workspace/src/api'
   import { dur, fade, stillness } from '../../platform/src/api'
@@ -379,11 +382,11 @@
     return cards.length === store.pickedSet.size && cards.every((node) => node.type === 'file' && isPicture(node.file))
   })
   const box = $derived(pickedBox(shown, store.picked))
-  const inked = $derived(new Set(store.canvas.ink.map((stroke) => stroke.id)))
+  const inked = $derived(store.picked.length ? new Set(store.canvas.ink.map((stroke) => stroke.id)) : null)
   const describes = $derived(
     `Canvas: ${store.canvas.nodes.length} cards, ${store.canvas.edges.length} links, ${store.canvas.ink.length} drawings`,
   )
-  const lassoed = $derived(store.picked.length > 0 && store.picked.every((id) => inked.has(id)))
+  const lassoed = $derived(!!inked && store.picked.every((id) => inked.has(id)))
   const porting = $derived(!gesture && store.editing === null && tools.which === 'select')
   const ported = $derived.by(() => {
     if (!porting) return null
@@ -447,13 +450,7 @@
   let predicted = $state.raw<InkPoint[]>([])
   const live = $derived.by(() => {
     if (gesture?.kind !== 'draw') return null
-    return {
-      id: 'live',
-      tool: gesture.stroke.tool,
-      color: gesture.stroke.color,
-      size: gesture.stroke.size,
-      points: [...gesture.stroke.points, ...predicted],
-    }
+    return { id: 'live', ...gesture.stroke }
   })
   const guides = $derived(
     dragSnap.guides.length ? dragSnap.guides : sizeSnap.guides.length ? sizeSnap.guides : pullSnap.guides,
@@ -552,10 +549,15 @@
     placed = true
     if (!store.framed) store.fit(width, height)
   }
+  let glass: { left: number; top: number } | null = null
+  function glassNow(): { left: number; top: number } {
+    if (glass) return glass
+    queueMicrotask(() => (glass = null))
+    return (glass = host?.getBoundingClientRect() ?? { left: 0, top: 0 })
+  }
   function planeAt(event: { clientX: number; clientY: number }): Point {
-    const element = host
-    if (!element) return { x: 0, y: 0 }
-    const rect = element.getBoundingClientRect()
+    if (!host) return { x: 0, y: 0 }
+    const rect = glassNow()
     return graphPoint(camera, width, height, event.clientX - rect.left, event.clientY - rect.top)
   }
   function pasteSpot(): Point {
@@ -563,8 +565,8 @@
     return graphPoint(camera, width, height, width / 2, height / 2)
   }
   function screenAt(event: { clientX: number; clientY: number }): Point {
-    const rect = host?.getBoundingClientRect()
-    return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) }
+    const rect = glassNow()
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
   const hitFor = (point: Point, coarse: boolean): Hit =>
     hitAt(
@@ -577,6 +579,7 @@
         ports: porting,
         coarse,
         lassoed,
+        near: (box: Box) => index.near(shown.ink, box),
       },
       point,
     )
@@ -638,8 +641,20 @@
       fingerDraws: hand.fingerDraws,
     })
     if (beginning && next.machine.gesture) gestures += 1
+    const erasing = machine.gesture?.kind === 'erase'
     machine = next.machine
+    store.holding = machine.gesture !== null
     for (const effect of next.effects) apply(effect, preview, aiming)
+    if (erasing && machine.gesture?.kind !== 'erase') rubOut()
+  }
+  const index = new InkIndex()
+  let rubs: Rubbing | null = null
+  let rubbed = $state(0)
+  function rubOut() {
+    const done = rubs
+    rubs = null
+    rubbed++
+    if (done?.touched) store.edit({ ...store.canvas, ink: [...done.over(store.canvas.ink)] }, `rub:${gestures}`)
   }
   function apply(effect: Effect, preview: Plane, aiming: Point | null) {
     switch (effect.do) {
@@ -698,13 +713,14 @@
         predicted = []
         break
       case 'rub':
-        run.rub(store, effect.ats, effect.reach, `rub:${gestures}`)
-        break
       case 'cut':
-        run.cut(store, effect.ats, effect.reach, `rub:${gestures}`)
+        if (store.readOnly) break
+        rubs ??= new Rubbing(index)
+        if (rubs.rub(store.canvas.ink, effect.ats, effect.reach, effect.do === 'rub')) rubbed++
         break
       case 'unrub':
-        store.takeBack(`rub:${gestures}`)
+        rubs = null
+        rubbed++
         break
       case 'catch':
         run.lasso(store, effect.lasso, pens.partly, effect.cards ?? false)
@@ -912,7 +928,7 @@
     if (ours && holding && Math.hypot(point.x - held.x, point.y - held.y) * camera.scale > A_TWITCH) {
       stopHolding()
     }
-    const wants = !machine.gesture || machine.gesture.kind === 'erase' || machine.gesture.kind === 'pull'
+    const wants = !machine.gesture || machine.gesture.kind === 'pull'
     const found = wants ? hitFor(point, coarse) : NOTHING
     if (!machine.gesture) {
       over = overOf(found)
@@ -1298,8 +1314,12 @@
   const bare = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
   const papers = $derived(store.canvas.nodes.filter(isPaper))
   const inkOfPaper = $derived(paperInk(papers))
-  const inkShown = $derived(inkOnPaper(shown.ink, papers, inkOfPaper))
-  const liveShown = $derived(live && (inkOnPaper([live], papers, inkOfPaper)[0] ?? live))
+  const inkShown = $derived.by(() => {
+    follows(rubbed)
+    const ink = rubs ? rubs.over(shown.ink) : shown.ink
+    return inkOnPaper(ink, papers, inkOfPaper)
+  })
+  const liveShown = $derived(live && liveOnPaper(live, papers, inkOfPaper))
 </script>
 
 <svelte:window onblur={letGoOfSpace} />
@@ -1556,7 +1576,16 @@
       />
     </div>
 
-    <CanvasInk ink={inkShown} live={liveShown} {camera} width={spanX} height={spanY} {picked} {palette} />
+    <CanvasInk
+      ink={inkShown}
+      live={liveShown}
+      ahead={predicted}
+      {camera}
+      width={spanX}
+      height={spanY}
+      {picked}
+      {palette}
+    />
   </div>
 
   {#if bare}

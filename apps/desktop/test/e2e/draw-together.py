@@ -87,7 +87,7 @@ def opened(page: Page, label: str, name: str, note_id: str) -> None:
         )
         raise
     page.evaluate(f"async () => {{ await window.ordenApp.workspace.openCanvas('/{SPACE}/{name}') }}")
-    wait_for(page, "() => !![...document.querySelectorAll('canvas.ink.settled')].find((one) => one.getClientRects().length > 0)", f"[{label}] the plane")
+    wait_for(page, "() => !![...document.querySelectorAll('.ink.settled')].find((one) => one.closest('.canvas')?.getClientRects().length > 0)", f"[{label}] the plane")
     wait_for(
         page,
         f"() => window.ordenApp.rooms.carries({json.dumps(note_id)})",
@@ -227,10 +227,16 @@ def watches(page: Page, at: tuple[float, float]) -> None:
         """([sx, sy]) => {
             window.__inked = null
             const host = [...document.querySelectorAll('div.canvas')].find((one) => one.getClientRects().length > 0)
-            const layer = [...document.querySelectorAll('canvas.ink.settled')].find((one) => one.getClientRects().length > 0)
-            const context = layer.getContext('2d', { willReadFrequently: true })
-
             const look = () => {
+                const layer = [...document.querySelectorAll('.ink.settled canvas')].find((one) => {
+                    const box = one.getBoundingClientRect()
+                    return box.width > 0 && sx >= box.left && sx < box.right && sy >= box.top && sy < box.bottom
+                })
+                if (!layer) {
+                    setTimeout(look, 1)
+                    return
+                }
+                const context = layer.getContext('2d')
                 const box = layer.getBoundingClientRect()
                 const scale = layer.width / box.width
                 const x = Math.max(0, Math.round((sx - box.left) * scale) - 30)
