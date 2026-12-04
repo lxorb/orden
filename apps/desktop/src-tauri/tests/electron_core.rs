@@ -7,7 +7,8 @@ use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 use tauri_runtime_electron::wire::{
-    Bounds, FromShell, Point, ToShell, Transport, WebviewCall, WindowCall, PIPE_ENV, PROTOCOL,
+    Bounds, FromShell, MenuRow, Picking, Point, StandIn, SystemItem, ToShell, Transport,
+    WebviewCall, WindowCall, PIPE_ENV, PROTOCOL,
 };
 
 const ORIGIN: &str = "tauri://localhost/";
@@ -82,12 +83,19 @@ fn until<R>(stream: &mut UnixStream, mut pick: impl FnMut(&ToShell) -> Option<R>
         }
     }
 }
-fn asked(stream: &mut UnixStream, webview: u32, key: &str, command: &str, callback: u32) -> String {
+fn told(
+    stream: &mut UnixStream,
+    webview: u32,
+    key: &str,
+    command: &str,
+    payload: Value,
+    callback: u32,
+) {
     let message = json!({
         "cmd": command,
         "callback": callback,
         "error": callback + 1,
-        "payload": { "channel": "stable" },
+        "payload": payload,
         "options": null,
         "__TAURI_INVOKE_KEY__": key,
     });
@@ -96,6 +104,8 @@ fn asked(stream: &mut UnixStream, webview: u32, key: &str, command: &str, callba
         &FromShell::Post { webview: Some(webview), url: ORIGIN.to_owned() },
         message.to_string().as_bytes(),
     );
+}
+fn answered(stream: &mut UnixStream, callback: u32) -> String {
     let (ok, failed) =
         (format!("runCallback({callback},"), format!("runCallback({},", callback + 1));
     until(stream, |message| match message {
@@ -105,7 +115,17 @@ fn asked(stream: &mut UnixStream, webview: u32, key: &str, command: &str, callba
         _ => None,
     })
 }
-
+fn asked(stream: &mut UnixStream, webview: u32, key: &str, command: &str, callback: u32) -> String {
+    told(stream, webview, key, command, json!({ "channel": "stable" }), callback);
+    answered(stream, callback)
+}
+fn made(stream: &mut UnixStream, webview: u32, key: &str, payload: Value, callback: u32) -> u64 {
+    told(stream, webview, key, "plugin:menu|new", payload, callback);
+    let said = answered(stream, callback);
+    let rest = said.split_once(&format!("runCallback({callback},")).expect("a made row").1;
+    let rest = rest.split_once('[').expect("a row's number and name").1;
+    rest.split_once(',').expect("a number").0.trim().parse().expect("a number")
+}
 #[test]
 fn without_a_shell_the_core_says_so_and_leaves() {
     let home = tempfile::tempdir().expect("a home");
@@ -116,7 +136,11 @@ fn without_a_shell_the_core_says_so_and_leaves() {
 }
 
 #[test]
-fn a_shell_is_greeted_a_command_answers_no_update_is_looked_for_and_a_restart_is_the_shell_s() {
+#[allow(
+    clippy::too_many_lines,
+    reason = "one start of the core serves every question of the shell"
+)]
+fn the_shell_is_greeted_and_dialogs_menus_spelling_and_a_restart_are_its_own() {
     let home = tempfile::tempdir().expect("a home");
     let at = home.path().join("shell.sock");
     let listener = UnixListener::bind(&at).expect("a socket");
@@ -149,19 +173,142 @@ fn a_shell_is_greeted_a_command_answers_no_update_is_looked_for_and_a_restart_is
     assert!(update.contains("runCallback(22,") && update.contains("its own updates"), "{update}");
     let plugin = asked(&mut stream, webview, &key, "plugin:updater|check", 31);
     assert!(plugin.contains("runCallback(32,"), "{plugin}");
-    let restart = json!({
-        "cmd": "plugin:process|restart",
-        "callback": 41,
-        "error": 42,
-        "payload": {},
-        "options": null,
-        "__TAURI_INVOKE_KEY__": key,
+    let away = home.path().join("Away");
+    std::fs::create_dir(&away).expect("a folder");
+    let file = away.join("Chosen.md");
+    let content = json!({ "path": file, "content": "words" });
+    told(&mut stream, webview, &key, "write_note", content.clone(), 51);
+    assert!(answered(&mut stream, 51).contains("runCallback(52,"));
+    let options = json!({ "options": { "defaultPath": "Chosen.md", "filters": [] } });
+    told(&mut stream, webview, &key, "plugin:dialog|save", options, 61);
+    let (id, window) = until(&mut stream, |message| match message {
+        ToShell::Pick { id, window, pick } if pick.picking == Picking::Save => Some((*id, *window)),
+        _ => None,
     });
-    write(
+    assert!(window.is_some());
+    write(&mut stream, &FromShell::Reply { id, value: json!([file]) }, &[]);
+    let saved = answered(&mut stream, 61);
+    assert!(saved.contains("runCallback(61,") && saved.contains("Chosen.md"), "{saved}");
+    told(&mut stream, webview, &key, "write_note", content, 71);
+    assert!(answered(&mut stream, 71).contains("runCallback(71,"));
+    assert_eq!(std::fs::read_to_string(&file).expect("the chosen file"), "words");
+    told(
         &mut stream,
-        &FromShell::Post { webview: Some(webview), url: ORIGIN.to_owned() },
-        restart.to_string().as_bytes(),
+        webview,
+        &key,
+        "plugin:dialog|open",
+        json!({ "options": { "directory": true } }),
+        81,
     );
+    let id = until(&mut stream, |message| match message {
+        ToShell::Pick { id, pick, .. } if pick.picking == Picking::Folder => Some(*id),
+        _ => None,
+    });
+    write(&mut stream, &FromShell::Reply { id, value: Value::Null }, &[]);
+    let none = answered(&mut stream, 81);
+    assert!(none.contains("runCallback(81,") && none.contains("null"), "{none}");
+    let item = made(
+        &mut stream,
+        webview,
+        &key,
+        json!({
+            "kind": "Check",
+            "options": { "id": "main/view.1", "text": "Reading", "checked": true, "accelerator": "Cmd+E" },
+            "handler": "__CHANNEL__:9001",
+        }),
+        101,
+    );
+    let quit = made(
+        &mut stream,
+        webview,
+        &key,
+        json!({
+            "kind": "Predefined",
+            "options": { "item": "Quit", "text": "Quit Orden" },
+            "handler": "__CHANNEL__:9002",
+        }),
+        111,
+    );
+    let view = made(
+        &mut stream,
+        webview,
+        &key,
+        json!({
+            "kind": "Submenu",
+            "options": {
+                "id": "main/view",
+                "text": "View",
+                "items": [[item, "Check"], [quit, "Predefined"]],
+            },
+            "handler": "__CHANNEL__:9003",
+        }),
+        121,
+    );
+    let menu = made(
+        &mut stream,
+        webview,
+        &key,
+        json!({
+            "kind": "Menu",
+            "options": { "items": [[view, "Submenu"]] },
+            "handler": "__CHANNEL__:9004",
+        }),
+        131,
+    );
+    told(&mut stream, webview, &key, "plugin:menu|set_as_app_menu", json!({ "rid": menu }), 141);
+    let rows = |checked: bool| {
+        vec![MenuRow::Submenu {
+            id: "main/view".to_owned(),
+            text: "View".to_owned(),
+            enabled: true,
+            rows: vec![
+                MenuRow::Item {
+                    id: "main/view.1".to_owned(),
+                    text: "Reading".to_owned(),
+                    enabled: true,
+                    checked: Some(checked),
+                    accelerator: Some("Cmd+E".to_owned()),
+                },
+                MenuRow::System {
+                    id: "row-1".to_owned(),
+                    item: SystemItem::Quit,
+                    text: Some("Quit Orden".to_owned()),
+                },
+            ],
+            role: None,
+        }]
+    };
+    let shown = until(&mut stream, |message| match message {
+        ToShell::Menu { rows } => Some(rows.clone()),
+        _ => None,
+    });
+    assert_eq!(shown, rows(true));
+    let unchecked = json!({ "rid": item, "kind": "Check", "checked": false });
+    told(&mut stream, webview, &key, "plugin:menu|set_checked", unchecked, 151);
+    let shown = until(&mut stream, |message| match message {
+        ToShell::Menu { rows } => Some(rows.clone()),
+        _ => None,
+    });
+    assert_eq!(shown, rows(false));
+    write(&mut stream, &FromShell::MenuPicked { id: "main/view.1".to_owned() }, &[]);
+    until(&mut stream, |message| match message {
+        ToShell::Eval { script, .. } if script.contains("9001") => Some(()),
+        _ => None,
+    });
+    let undo = json!({ "action": "selectAll" });
+    told(&mut stream, webview, &key, "hand_to_keyboard", undo, 161);
+    until(&mut stream, |message| match message {
+        ToShell::StandIn { action: StandIn::SelectAll } => Some(()),
+        _ => None,
+    });
+    let spelled = json!({ "languages": ["de-DE", "not a tag"] });
+    told(&mut stream, webview, &key, "spell_languages", spelled, 171);
+    let languages = until(&mut stream, |message| match message {
+        ToShell::Spelling { languages } => Some(languages.clone()),
+        _ => None,
+    });
+    assert_eq!(languages, ["de-DE"]);
+    told(&mut stream, webview, &key, "plugin:process|restart", json!({}), 41);
     let args = until(&mut stream, |message| match message {
         ToShell::Relaunch { args } => Some(args.clone()),
         _ => None,

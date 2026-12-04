@@ -10,6 +10,7 @@ on:
       - apps/desktop/src-tauri/linux/Cargo.lock
       - apps/desktop/src-tauri/src/lib.rs
       - apps/desktop/src-tauri/src/engine_electron.rs
+      - apps/desktop/src-tauri/src/engine_electron/**
       - apps/desktop/src-tauri/tests/electron_core.rs
       - scripts/linux-manifest.mjs
   pull_request:
@@ -21,6 +22,7 @@ on:
       - apps/desktop/src-tauri/linux/Cargo.lock
       - apps/desktop/src-tauri/src/lib.rs
       - apps/desktop/src-tauri/src/engine_electron.rs
+      - apps/desktop/src-tauri/src/engine_electron/**
       - apps/desktop/src-tauri/tests/electron_core.rs
       - scripts/linux-manifest.mjs
   schedule:

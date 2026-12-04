@@ -490,8 +490,10 @@ pub fn run_on(builder: tauri::Builder<Engine>) {
     #[cfg(desktop)]
     #[cfg(not(feature = "electron"))]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-    #[cfg(desktop)]
+    #[cfg(all(desktop, not(feature = "electron")))]
     let builder = builder.plugin(tauri_plugin_dialog::init());
+    #[cfg(all(desktop, feature = "electron"))]
+    let builder = builder.plugin(engine::file_dialogs::plugin());
     #[cfg(all(desktop, not(feature = "electron")))]
     let builder = builder
         .plugin(tauri_plugin_process::init())
@@ -654,11 +656,20 @@ fn engine_started(handle: &tauri::AppHandle<Engine>) {
     });
     orden_extensions::extensions::preinstall(handle);
 }
+#[cfg(all(any(windows, target_os = "macos"), feature = "electron"))]
+const SHELL_TRAY: Option<orden_agents::shell::ShellTray> = Some(engine::tray);
+#[cfg(all(any(windows, target_os = "macos"), not(feature = "electron")))]
+const SHELL_TRAY: Option<orden_agents::shell::ShellTray> = None;
 #[cfg(desktop)]
 fn first_of_all(handle: &tauri::AppHandle) {
     orden_crashes::crashes::start(handle, engine::NAME);
     #[cfg(feature = "electron")]
-    engine::shell_heard(handle);
+    {
+        engine::shell_heard(handle);
+        if let Err(error) = engine::plugins(handle) {
+            eprintln!("Orden's menus could not be handed to the shell: {error}");
+        }
+    }
     trace::mark("crash reports");
     orden_ai::mcp::home::name(orden_ai::mcp::home::Named {
         identifier: env!("ORDEN_IDENTIFIER"),
@@ -702,6 +713,8 @@ fn first_of_all(handle: &tauri::AppHandle) {
         page_up: launch::page_up,
         hold_stop: |app, key| hotkeys::hold(app, hotkeys::Which::StopAgents, key),
         quit: lifecycle::quit,
+        #[cfg(any(windows, target_os = "macos"))]
+        tray: SHELL_TRAY,
     });
     orden_system::updates::hand_lifecycle(orden_system::updates::Lifecycle {
         quit: lifecycle::quit,

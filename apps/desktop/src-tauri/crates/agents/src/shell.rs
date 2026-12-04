@@ -273,9 +273,48 @@ const STOP: &str = "orden-agents-stop";
 #[cfg(any(windows, target_os = "macos"))]
 const QUIT: &str = "orden-agents-quit";
 #[cfg(any(windows, target_os = "macos"))]
+const LINE: &str = "orden-agents-line";
+#[cfg(any(windows, target_os = "macos"))]
+pub struct TrayShown {
+    pub tooltip: String,
+    pub rows: Vec<(&'static str, Option<String>)>,
+}
+#[cfg(any(windows, target_os = "macos"))]
+pub type ShellTray = fn(&AppHandle, Option<TrayShown>);
+#[cfg(any(windows, target_os = "macos"))]
+fn tray_shown(words: &Words, agents: bool) -> TrayShown {
+    let mut rows = vec![(OPEN, Some(words.show.clone()))];
+    if agents {
+        rows.push((STOP, Some(words.stop.clone())));
+    }
+    rows.push((LINE, None));
+    rows.push((QUIT, Some(words.quit.clone())));
+    TrayShown { tooltip: "Orden".to_owned(), rows }
+}
+#[cfg(any(windows, target_os = "macos"))]
+pub fn picked(app: &AppHandle, row: Option<&str>) {
+    match row {
+        None | Some(OPEN) => open(app),
+        Some(STOP) => {
+            crate::stop::stop(app);
+        }
+        Some(QUIT) => {
+            if let Some(host) = crate::host() {
+                (host.quit)(app);
+            }
+        }
+        Some(_) => {}
+    }
+}
+#[cfg(any(windows, target_os = "macos"))]
 fn tray(app: &AppHandle, on: bool, agents: bool, words: &Words) {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
+    if let Some(shell) = crate::host().and_then(|host| host.tray) {
+        let on = on && orden_placement::placement::away().is_none();
+        shell(app, on.then(|| tray_shown(words, agents)));
+        return;
+    }
     if !on || orden_placement::placement::away().is_some() {
         let _ = app.remove_tray_by_id(TRAY);
         return;
@@ -291,18 +330,7 @@ fn tray(app: &AppHandle, on: bool, agents: bool, words: &Words) {
         .tooltip("Orden")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            OPEN => open(app),
-            STOP => {
-                crate::stop::stop(app);
-            }
-            QUIT => {
-                if let Some(host) = crate::host() {
-                    (host.quit)(app);
-                }
-            }
-            _ => {}
-        })
+        .on_menu_event(|app, event| picked(app, Some(event.id().as_ref())))
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,

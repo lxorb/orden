@@ -1,4 +1,4 @@
-export const PROTOCOL = 2
+export const PROTOCOL = 3
 export const SCHEMES = ['tauri', 'ipc', 'asset'] as const
 export const TO_CORE = '-to-core'
 export const TO_SHELL = '-to-shell'
@@ -133,6 +133,41 @@ export type Screens =
   | { which: 'primary' }
   | { which: 'point'; x: number; y: number }
   | { which: 'window'; window: number }
+export interface Pick {
+  picking: 'save' | 'file' | 'files' | 'folder' | 'folders'
+  title?: string
+  defaultPath?: string
+  filters: { name: string; extensions: string[] }[]
+  createDirectories: boolean
+}
+export interface TrayIcon {
+  tooltip: string
+  rows: { id: string; text: string | null }[]
+}
+export type SystemItem =
+  | 'separator'
+  | 'copy'
+  | 'cut'
+  | 'paste'
+  | 'select-all'
+  | 'undo'
+  | 'redo'
+  | 'minimize'
+  | 'maximize'
+  | 'fullscreen'
+  | 'hide'
+  | 'hide-others'
+  | 'show-all'
+  | 'close-window'
+  | 'quit'
+  | 'about'
+  | 'services'
+  | 'bring-all-to-front'
+export type MenuRow =
+  | { kind: 'item'; id: string; text: string; enabled: boolean; checked?: boolean; accelerator?: string }
+  | { kind: 'submenu'; id: string; text: string; enabled: boolean; rows: MenuRow[]; role?: 'window' | 'help' }
+  | { kind: 'system'; id: string; item: SystemItem; text?: string }
+export type StandIn = 'undo' | 'redo' | 'selectAll'
 export type ToShell =
   | { op: 'hello'; protocol: number; identifier: string; schemes: string[]; transport: 'post-message' | 'scheme' }
   | { op: 'window-create'; window: number; label: string; options: WindowOptions }
@@ -158,6 +193,12 @@ export type ToShell =
   | { op: 'theme'; theme: string | null }
   | { op: 'exit'; code: number }
   | { op: 'relaunch'; args: string[] }
+  | { op: 'pick'; id: number; window: number | null; pick: Pick }
+  | { op: 'hotkey'; id: number; accelerator: string; on: boolean }
+  | { op: 'tray'; tray: TrayIcon | null }
+  | { op: 'menu'; rows: MenuRow[] }
+  | { op: 'spelling'; languages: string[] }
+  | { op: 'stand-in'; action: StandIn }
 export type WindowChange =
   | { kind: 'close' }
   | { kind: 'closed' }
@@ -175,6 +216,12 @@ export type FromShell =
   | { op: 'opened'; urls: string[] }
   | { op: 'launched'; argv: string[]; cwd: string }
   | { op: 'gone'; webview: number; reason: string; code: number | null }
+  | { op: 'pressed'; accelerator: string }
+  | { op: 'tray-picked'; row: string | null }
+  | { op: 'menu-picked'; id: string }
+  | { op: 'quit'; by_key: boolean }
+  | { op: 'reopen'; visible: boolean }
+  | { op: 'layout' }
 export interface Frame {
   head: ToShell
   body: Buffer

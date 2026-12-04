@@ -1,12 +1,17 @@
-import { app, ipcMain, Menu, nativeTheme, protocol, session } from 'electron'
+import { app, ipcMain, Menu, nativeTheme, protocol, session, systemPreferences } from 'electron'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Core } from './core'
+import { picked } from './dialogs'
+import { Hotkeys } from './hotkeys'
 import { heardLaunch, launchOf, split } from './launch'
+import { MenuBar } from './menu'
 import { guard } from './permissions'
 import { PRIVILEGED, Requests } from './schemes'
+import { spell } from './spelling'
+import { TrayKeeper } from './tray'
 import { cursor, Windows } from './windows'
 import type { Frame } from './wire'
 
@@ -14,6 +19,9 @@ const IDENTIFIER = 'so.orden.Orden.Electron'
 const NAME = 'Orden Electron'
 const SPACES_DIR = 'ORDEN_SPACES_DIR'
 const SCHEME = 'orden'
+const MAC = process.platform === 'darwin'
+const ROWS_LEFT_OUT = 'NSFullScreenMenuItemEverywhere'
+const LAYOUT_CHANGED = 'com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged'
 const given = split(process.argv, process.defaultApp)
 let code: number | null = null
 let begins: () => void = () => undefined
@@ -40,6 +48,20 @@ const core = new Core({
 })
 const windows = new Windows(core.send)
 const requests = new Requests(core.send, (contents) => windows.pageOf(contents))
+const hotkeys = new Hotkeys((accelerator) => {
+  core.send({ op: 'pressed', accelerator })
+})
+const tray = new TrayKeeper((row) => {
+  core.send({ op: 'tray-picked', row })
+})
+const menuBar = new MenuBar({
+  picked: (id) => {
+    core.send({ op: 'menu-picked', id })
+  },
+  quit: (by_key) => {
+    core.send({ op: 'quit', by_key })
+  },
+})
 function program(): string {
   const named = process.env.ORDEN_ELECTRON_CORE
   if (named) return named
@@ -107,6 +129,26 @@ async function heard({ head, body }: Frame): Promise<void> {
     case 'relaunch':
       relaunch = head.args
       return
+    case 'pick':
+      return answered(head.id, () => picked(windows.windowOf(head.window), head.pick))
+    case 'hotkey':
+      return answered(head.id, () => hotkeys.hold(head.accelerator, head.on))
+    case 'tray':
+      return answered(null, () => {
+        tray.show(head.tray)
+      })
+    case 'menu':
+      return answered(null, () => {
+        if (MAC) menuBar.show(head.rows)
+      })
+    case 'spelling':
+      return answered(null, () => {
+        spell(session.defaultSession, head.languages)
+      })
+    case 'stand-in':
+      return answered(null, () => {
+        if (MAC) Menu.sendActionToFirstResponder(`${head.action}:`)
+      })
     case 'exit':
       code = head.code
       windows.alone = true
@@ -115,6 +157,7 @@ async function heard({ head, body }: Frame): Promise<void> {
   }
 }
 async function begin(): Promise<void> {
+  if (MAC) systemPreferences.registerDefaults({ [ROWS_LEFT_OUT]: false })
   app.on('window-all-closed', () => undefined)
   app.on('second-instance', (_event, argv, cwd, data) => {
     core.send({ op: 'launched', ...heardLaunch(data, argv, cwd, process.defaultApp) })
@@ -127,6 +170,16 @@ async function begin(): Promise<void> {
     event.preventDefault()
     core.send({ op: 'opened', urls: [pathToFileURL(path).href] })
   })
+  if (MAC) {
+    app.on('before-quit', (event) => {
+      if (!core.running) return
+      event.preventDefault()
+      core.send({ op: 'quit', by_key: false })
+    })
+    app.on('activate', (_event, visible) => {
+      core.send({ op: 'reopen', visible })
+    })
+  }
   app.on('will-quit', (event) => {
     if (!core.running) return
     event.preventDefault()
@@ -142,11 +195,14 @@ async function begin(): Promise<void> {
   })
   core.start(program(), given.core, { ...process.env, [SPACES_DIR]: spaces() })
   await app.whenReady()
+  if (MAC) {
+    systemPreferences.subscribeNotification(LAYOUT_CHANGED, () => {
+      core.send({ op: 'layout' })
+    })
+  } else spell(session.defaultSession, app.getPreferredSystemLanguages())
   if (app.isPackaged) app.setAsDefaultProtocolClient(SCHEME)
   Menu.setApplicationMenu(
-    process.platform === 'darwin'
-      ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
-      : null,
+    MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null,
   )
   guard(session.defaultSession)
   requests.serve()

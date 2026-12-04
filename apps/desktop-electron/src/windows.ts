@@ -183,6 +183,9 @@ export class Windows {
   pageOf(contents: number): number | undefined {
     return this.#byContents.get(contents)
   }
+  windowOf(window: number | null): BrowserWindow | undefined {
+    return window === null ? undefined : this.#windows.get(window)?.win
+  }
   scriptsOf(contents: number): Script[] {
     const page = this.#byContents.get(contents)
     return (page === undefined ? undefined : this.#pages.get(page)?.scripts) ?? []

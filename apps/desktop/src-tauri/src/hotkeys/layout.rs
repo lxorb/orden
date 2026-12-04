@@ -84,7 +84,15 @@ pub fn placed_here(accelerator: &str) -> String {
         None => accelerator.to_owned(),
     }
 }
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "electron"))]
+pub fn code_of(letter: char) -> u16 {
+    let layout = objc2::MainThreadMarker::new().and_then(|_| mac::Layout::now());
+    let typed = layout.and_then(|layout| {
+        KEYS.iter().map(|key| key.1).find(|code| layout.typed(*code) == Some(letter))
+    });
+    typed.or_else(|| KEYS.iter().find(|key| key.2 == letter).map(|key| key.1)).unwrap_or_default()
+}
+#[cfg(all(target_os = "macos", not(feature = "electron")))]
 pub fn watch(then: fn()) {
     mac::watch(then);
 }

@@ -16,4 +16,5 @@ await build({
   external: ['electron'],
   logLevel: 'warning',
 })
-await copyFile(join(here, '..', 'desktop', 'src-tauri', 'icons', 'icon.png'), join(out, 'icon.png'))
+for (const icon of ['icon.png', 'icon.ico', 'tray.png'])
+  await copyFile(join(here, '..', 'desktop', 'src-tauri', 'icons', icon), join(out, icon))

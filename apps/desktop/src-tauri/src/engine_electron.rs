@@ -1,13 +1,28 @@
+#[path = "engine_electron/dialogs.rs"]
+pub(crate) mod file_dialogs;
+#[path = "engine_electron/menu.rs"]
+pub(crate) mod menu_bar;
+#[cfg(target_os = "macos")]
+#[allow(
+    unsafe_code,
+    reason = "the keys held now are read with two plain calls of CoreGraphics that take numbers and answer numbers"
+)]
+#[path = "engine_electron/quit_key.rs"]
+pub(crate) mod quit_key;
+
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde_json::Value;
 use tauri::Manager as _;
 use tauri_plugin_process as _;
+use tauri_runtime_electron::wire::StandIn;
+use tauri_runtime_electron::Said;
 
 pub(crate) const NAME: &str = "Electron Chromium";
 const SHELL_BRINGS: [&str; 1] = ["check_update"];
 const SHELL_RESTARTS: [&str; 1] = ["extensions_restart"];
+const SHELL_STANDS_IN: &str = "hand_to_keyboard";
 #[cfg(target_os = "macos")]
 const LIGHTS: (f64, f64) = (12.0, 12.0);
 static SHELL: OnceLock<tauri_runtime_electron::Shell> = OnceLock::new();
@@ -34,11 +49,60 @@ pub(crate) fn shell_heard(app: &tauri::AppHandle) {
         orden_agents::endpoint::shown_by(pid);
     }
     let app = app.clone();
-    shell.on_launch(move |argv, cwd| {
-        use tauri_plugin_deep_link::DeepLinkExt as _;
-        app.deep_link().handle_cli_arguments(argv.iter());
-        crate::launch::second_launch_heard(&app, argv, cwd);
+    shell.on_said(move |said| match said {
+        Said::Launched { argv, cwd } => {
+            use tauri_plugin_deep_link::DeepLinkExt as _;
+            app.deep_link().handle_cli_arguments(argv.iter());
+            crate::launch::second_launch_heard(&app, argv, cwd);
+        }
+        Said::Pressed { accelerator } => crate::hotkeys::shell_pressed(&app, &accelerator),
+        #[cfg(any(windows, target_os = "macos"))]
+        Said::TrayPicked { row } => orden_agents::shell::picked(&app, row.as_deref()),
+        Said::MenuPicked { id } => menu_bar::picked(&id),
+        #[cfg(target_os = "macos")]
+        Said::Quit { by_key } => crate::lifecycle::shell_quits(&app, by_key),
+        #[cfg(target_os = "macos")]
+        Said::Layout => crate::hotkeys::layout_changed(&app),
+        #[cfg(not(target_os = "macos"))]
+        Said::Quit { .. } | Said::Layout => {}
+        #[cfg(not(any(windows, target_os = "macos")))]
+        Said::TrayPicked { .. } => {}
     });
+}
+pub(crate) fn shell() -> tauri_runtime::Result<&'static tauri_runtime_electron::Shell> {
+    SHELL.get().ok_or(tauri_runtime::Error::FailedToSendMessage)
+}
+pub(crate) fn plugins(app: &tauri::AppHandle) -> tauri::Result<()> {
+    app.plugin(menu_bar::plugin())
+}
+pub(crate) fn spelling(languages: Vec<String>) {
+    if let Err(error) = shell().and_then(|shell| shell.spelling(languages)) {
+        eprintln!("spelling: the shell could not be told: {error}");
+    }
+}
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn tray(_app: &tauri::AppHandle, shown: Option<orden_agents::shell::TrayShown>) {
+    use tauri_runtime_electron::wire::{Tray, TrayRow};
+
+    let tray = shown.map(|shown| Tray {
+        tooltip: shown.tooltip,
+        rows: shown
+            .rows
+            .into_iter()
+            .map(|(id, text)| TrayRow { id: id.to_owned(), text })
+            .collect(),
+    });
+    if let Err(error) = shell().and_then(|shell| shell.tray(tray)) {
+        eprintln!("tray: the shell could not be told: {error}");
+    }
+}
+fn stood_in(payload: &tauri::ipc::InvokeBody) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Json(said) = payload else {
+        return Err("no action was named".to_owned());
+    };
+    let action: StandIn = serde_json::from_value(said.get("action").cloned().unwrap_or_default())
+        .map_err(|error| error.to_string())?;
+    shell().and_then(|shell| shell.stand_in(action)).map_err(|error| error.to_string())
 }
 pub(crate) fn restart(app: &tauri::AppHandle) {
     let args =
@@ -69,6 +133,13 @@ pub(crate) fn kept(
     if SHELL_RESTARTS.contains(&command) {
         restart(invoke.message.webview_ref().app_handle());
         invoke.resolver.resolve(());
+        return None;
+    }
+    if command == SHELL_STANDS_IN {
+        match stood_in(invoke.message.payload()) {
+            Ok(()) => invoke.resolver.resolve(()),
+            Err(why) => invoke.resolver.reject(why),
+        }
         return None;
     }
     Some(invoke)

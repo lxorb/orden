@@ -10,10 +10,10 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::Manager as _;
 use tauri_runtime_electron::wire::{
-    Bounds, Ended, FromShell, PageEvent, Point, ToShell, Transport, WebviewCall, WindowCall,
-    WindowChange, PROTOCOL, SCHEMES,
+    Bounds, Ended, FromShell, MenuRow, PageEvent, Pick, Picking, Point, StandIn, SystemItem,
+    ToShell, Transport, Tray, TrayRow, WebviewCall, WindowCall, WindowChange, PROTOCOL, SCHEMES,
 };
-use tauri_runtime_electron::Electron;
+use tauri_runtime_electron::{Electron, Said};
 
 const ORIGIN: &str = "tauri://localhost";
 const SHELL_PID: u32 = 4242;
@@ -459,10 +459,13 @@ fn a_later_launch_a_page_that_ended_and_a_relaunch_cross_the_pipe() {
         .shell
         .send(&FromShell::Gone { webview: main, reason: Ended::Crashed, code: Some(11) }, &[]);
     let (heard, launches) = channel();
-    handle.on_launch(move |argv, cwd| {
-        let _ = heard.send((argv, cwd));
+    handle.on_said(move |said| {
+        let _ = heard.send(said);
     });
-    assert_eq!(launches.recv_timeout(PATIENCE).expect("a launch"), (argv, "/notes".to_owned()));
+    assert_eq!(
+        launches.recv_timeout(PATIENCE).expect("a launch"),
+        Said::Launched { argv, cwd: "/notes".to_owned() }
+    );
     let (label, why) = running.gone.recv_timeout(PATIENCE).expect("an ended page");
     assert_eq!(label, "main");
     assert!(why.contains("Crashed") && why.contains("Some(11)"), "{why}");
@@ -476,6 +479,118 @@ fn a_later_launch_a_page_that_ended_and_a_relaunch_cross_the_pipe() {
         ToShell::Relaunch { args } if args == &["--flag".to_owned()] => Some(()),
         _ => None,
     });
+    assert_eq!(running.ended(), 0);
+}
+
+#[test]
+fn what_is_pressed_or_picked_in_the_shell_is_heard_in_order() {
+    let handle = tauri_runtime_electron::Shell::default();
+    let running = started_with(Transport::PostMessage, &["main"], handle.clone());
+    let (heard, said) = channel();
+    handle.on_said(move |one| {
+        let _ = heard.send(one);
+    });
+    for message in [
+        json!({ "op": "pressed", "accelerator": "Control+Alt+K" }),
+        json!({ "op": "tray-picked", "row": null }),
+        json!({ "op": "tray-picked", "row": "open" }),
+        json!({ "op": "menu-picked", "id": "main/view.3" }),
+        json!({ "op": "quit", "by_key": true }),
+        json!({ "op": "layout" }),
+    ] {
+        running.shell.send(&serde_json::from_value(message).expect("a message"), &[]);
+    }
+    let heard: Vec<Said> =
+        (0..6).map(|_| said.recv_timeout(PATIENCE).expect("a message heard")).collect();
+    assert_eq!(
+        heard,
+        [
+            Said::Pressed { accelerator: "Control+Alt+K".to_owned() },
+            Said::TrayPicked { row: None },
+            Said::TrayPicked { row: Some("open".to_owned()) },
+            Said::MenuPicked { id: "main/view.3".to_owned() },
+            Said::Quit { by_key: true },
+            Said::Layout,
+        ]
+    );
+    assert_eq!(running.ended(), 0);
+}
+
+#[test]
+fn a_dialog_is_asked_over_its_window_and_answered_with_paths_or_with_nothing() {
+    let handle = tauri_runtime_electron::Shell::default();
+    let running = started_with(Transport::PostMessage, &["main"], handle.clone());
+    let pick = Pick {
+        picking: Picking::Save,
+        title: None,
+        default_path: Some("/notes/A.md".to_owned()),
+        filters: Vec::new(),
+        create_directories: true,
+    };
+    for answer in [json!(["/notes/B.md"]), Value::Null] {
+        let (asking, asked) = (handle.clone(), pick.clone());
+        let picked = std::thread::spawn(move || asking.pick("main", asked));
+        let (id, window, said) = running.shell.until(|message, _| match message {
+            ToShell::Pick { id, window, pick } => Some((*id, *window, pick.clone())),
+            _ => None,
+        });
+        assert!(window.is_some());
+        assert_eq!(said, pick);
+        running.shell.send(&FromShell::Reply { id, value: answer.clone() }, &[]);
+        let picked = picked.join().expect("the asking thread").expect("an answer");
+        assert_eq!(json!(picked), answer);
+    }
+    let asking = handle.clone();
+    let hanging = std::thread::spawn(move || asking.pick("nobody", pick));
+    running.shell.until(|message, _| match message {
+        ToShell::Pick { window: None, .. } => Some(()),
+        _ => None,
+    });
+    running.ended();
+    assert!(hanging.join().expect("the asking thread").is_err());
+}
+
+#[test]
+fn a_hotkey_a_tray_a_menu_and_the_languages_reach_the_shell() {
+    let handle = tauri_runtime_electron::Shell::default();
+    let running = started_with(Transport::PostMessage, &["main"], handle.clone());
+    let asking = handle.clone();
+    let held = std::thread::spawn(move || asking.hotkey("Control+Alt+K".to_owned(), true));
+    let id = running.shell.until(|message, _| match message {
+        ToShell::Hotkey { id, accelerator, on: true } if accelerator == "Control+Alt+K" => {
+            Some(*id)
+        }
+        _ => None,
+    });
+    running.shell.send(&FromShell::Reply { id, value: json!(true) }, &[]);
+    assert!(held.join().expect("the asking thread").expect("an answer"));
+    let rows = vec![
+        MenuRow::System { id: "a".to_owned(), item: SystemItem::HideOthers, text: None },
+        MenuRow::Item {
+            id: "b".to_owned(),
+            text: "Reading".to_owned(),
+            enabled: true,
+            checked: Some(false),
+            accelerator: None,
+        },
+    ];
+    let tray = Tray {
+        tooltip: "Orden".to_owned(),
+        rows: vec![TrayRow { id: "line".to_owned(), text: None }],
+    };
+    handle.menu(rows.clone()).expect("sent");
+    handle.tray(Some(tray.clone())).expect("sent");
+    handle.spelling(vec!["de-DE".to_owned()]).expect("sent");
+    handle.stand_in(StandIn::SelectAll).expect("sent");
+    for wanted in [
+        ToShell::Menu { rows },
+        ToShell::Tray { tray: Some(tray) },
+        ToShell::Spelling { languages: vec!["de-DE".to_owned()] },
+        ToShell::StandIn { action: StandIn::SelectAll },
+    ] {
+        running.shell.until(|message, _| (*message == wanted).then_some(()));
+    }
+    assert_eq!(serde_json::to_value(StandIn::SelectAll).expect("a name"), json!("selectAll"));
     assert_eq!(running.ended(), 0);
 }
 

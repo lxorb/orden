@@ -202,6 +202,14 @@ impl Context {
     }
 
     pub(crate) fn ask<A: DeserializeOwned>(&self, asked: impl FnOnce(u64) -> ToShell) -> Result<A> {
+        self.ask_within(Some(PATIENCE), asked)
+    }
+
+    pub(crate) fn ask_within<A: DeserializeOwned>(
+        &self,
+        patience: Option<Duration>,
+        asked: impl FnOnce(u64) -> ToShell,
+    ) -> Result<A> {
         let id = self.0.next_call.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = channel();
         held(&self.0.waiting).insert(id, tx);
@@ -213,7 +221,11 @@ impl Context {
             held(&self.0.waiting).remove(&id);
             return Err(error);
         }
-        let Ok(value) = rx.recv_timeout(PATIENCE) else {
+        let answered = match patience {
+            Some(patience) => rx.recv_timeout(patience).ok(),
+            None => rx.recv().ok(),
+        };
+        let Some(value) = answered else {
             held(&self.0.waiting).remove(&id);
             return Err(Error::FailedToReceiveMessage);
         };

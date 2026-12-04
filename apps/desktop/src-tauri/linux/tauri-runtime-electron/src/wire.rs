@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 pub const SCHEMES: [&str; 3] = ["tauri", "ipc", "asset"];
 pub const INVOKE_SCHEME: &str = "ipc";
 pub const PIPE_ENV: &str = "ORDEN_ELECTRON_PIPE";
@@ -189,6 +189,113 @@ pub enum Screens {
     Window { window: u32 },
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Filter {
+    pub name: String,
+    pub extensions: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Picking {
+    Save,
+    File,
+    Files,
+    Folder,
+    Folders,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Pick {
+    pub picking: Picking,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_path: Option<String>,
+    #[serde(default)]
+    pub filters: Vec<Filter>,
+    pub create_directories: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct TrayRow {
+    pub id: String,
+    pub text: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Tray {
+    pub tooltip: String,
+    pub rows: Vec<TrayRow>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum MenuRole {
+    Window,
+    Help,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum MenuRow {
+    Item {
+        id: String,
+        text: String,
+        enabled: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        checked: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        accelerator: Option<String>,
+    },
+    Submenu {
+        id: String,
+        text: String,
+        enabled: bool,
+        rows: Vec<MenuRow>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        role: Option<MenuRole>,
+    },
+    System {
+        id: String,
+        item: SystemItem,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum SystemItem {
+    Separator,
+    Copy,
+    Cut,
+    Paste,
+    SelectAll,
+    Undo,
+    Redo,
+    Minimize,
+    Maximize,
+    Fullscreen,
+    Hide,
+    HideOthers,
+    ShowAll,
+    CloseWindow,
+    Quit,
+    About,
+    Services,
+    BringAllToFront,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum StandIn {
+    Undo,
+    Redo,
+    SelectAll,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum ToShell {
@@ -256,6 +363,28 @@ pub enum ToShell {
     },
     Relaunch {
         args: Vec<String>,
+    },
+    Pick {
+        id: u64,
+        window: Option<u32>,
+        pick: Pick,
+    },
+    Hotkey {
+        id: u64,
+        accelerator: String,
+        on: bool,
+    },
+    Tray {
+        tray: Option<Tray>,
+    },
+    Menu {
+        rows: Vec<MenuRow>,
+    },
+    Spelling {
+        languages: Vec<String>,
+    },
+    StandIn {
+        action: StandIn,
     },
 }
 
@@ -336,6 +465,22 @@ pub enum FromShell {
         reason: Ended,
         code: Option<i32>,
     },
+    Pressed {
+        accelerator: String,
+    },
+    TrayPicked {
+        row: Option<String>,
+    },
+    MenuPicked {
+        id: String,
+    },
+    Quit {
+        by_key: bool,
+    },
+    Reopen {
+        visible: bool,
+    },
+    Layout,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

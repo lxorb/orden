@@ -1,10 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { clicked, crept, desktop, dragged, gesture, keys, mac, osa, pixels, uia, win } from './system.ts'
+import type { Gesture, Point } from './system.ts'
 
 const IDENTIFIER = 'so.orden.Orden.Electron'
 const TAURI = 'so.orden.Orden'
@@ -195,6 +197,7 @@ class Cdp {
     this.#socket.close()
   }
 }
+const documentPage = (url: string): boolean => url.startsWith('tauri://localhost') && !url.includes('quick-add')
 interface Launched {
   child: ChildProcess | null
   pid: number
@@ -243,7 +246,7 @@ async function attached(address: string, run: Pick<Launched, 'child' | 'pid' | '
     const { targetInfos } = (await cdp.send('Target.getTargets')) as {
       targetInfos: { targetId: string; type: string; url: string }[]
     }
-    return targetInfos.find((one) => one.type === 'page' && one.url.startsWith('tauri://localhost'))
+    return targetInfos.find((one) => one.type === 'page' && documentPage(one.url))
   })
   const { sessionId: session } = (await cdp.send('Target.attachToTarget', {
     targetId: target.targetId,
@@ -308,9 +311,13 @@ const runs: { first?: Launched; again?: Launched; back?: Launched } = {}
 function save(): void {
   writeFileSync(join(out, 'results.json'), JSON.stringify({ ...results, failed, pass: failed.length === 0 }, null, 1))
 }
+async function late(): Promise<never> {
+  await sleep(300000)
+  throw new Error('the step took more than five minutes')
+}
 async function step(name: string, run: () => Promise<unknown>): Promise<boolean> {
   try {
-    results[name] = (await run()) ?? true
+    results[name] = (await Promise.race([run(), late()])) ?? true
     console.error(`[drive] ${name}: ${JSON.stringify(results[name]).slice(0, 600)}`)
     save()
     return true
@@ -319,6 +326,7 @@ async function step(name: string, run: () => Promise<unknown>): Promise<boolean>
     failed.push(name)
     const latest = runs.back ?? runs.again ?? runs.first
     await Promise.race([latest?.shot(`failed-${failed.length}.png`).catch(() => null), sleep(5000)])
+    desktop(join(out, `failed-${failed.length}-desktop.png`))
     console.error(`[drive] ${name} FAILED: ${JSON.stringify(results[name])}`)
     save()
     return false
@@ -347,11 +355,10 @@ const shown = (run: Launched, words: string): Promise<string> =>
       const found = [...document.querySelectorAll('.cm-content')].find((one) => one.innerText.includes(${JSON.stringify(words)}))
       return found ? found.innerText.slice(0, 200) : null`),
   )
-const mac = process.platform === 'darwin'
 const bundle = resolve(shell, '..', '..', '..')
-async function handed(link: string): Promise<number | null> {
-  if (mac) return spawnSync('open', ['-a', bundle, link]).status
-  const second = started('second', [link])
+async function handed(link?: string): Promise<number | null> {
+  if (mac) return spawnSync('open', ['-a', bundle, ...(link ? [link] : [])]).status
+  const second = started('second', link ? [link] : [])
   const code = await Promise.race([second.exit, sleep(20000).then(() => 'still running' as const)])
   if (code === 'still running') second.child.kill('SIGKILL')
   if (code !== 0) throw new Error(`the second launch ended with ${String(code)}: ${second.log.join('').slice(-400)}`)
@@ -359,47 +366,13 @@ async function handed(link: string): Promise<number | null> {
 }
 async function pagesOf(run: Launched): Promise<number> {
   const { targetInfos } = (await run.cdp.send('Target.getTargets')) as { targetInfos: { type: string; url: string }[] }
-  return targetInfos.filter((one) => one.type === 'page' && one.url.startsWith('tauri://localhost')).length
+  return targetInfos.filter((one) => one.type === 'page' && documentPage(one.url)).length
 }
 function oneCore(run: Launched): Running {
   const cores = coresOf(run.pid)
   if (cores.length !== 1) throw new Error(`${cores.length} cores run under the shell ${run.pid}`)
   return cores[0]!
 }
-const GESTURE = `
-import ctypes, json, subprocess, sys, time
-steps = json.loads(sys.argv[1])
-if sys.platform == "win32":
-    user = ctypes.windll.user32
-    try:
-        user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-    except Exception:
-        pass
-    flags = {"down": 2, "up": 4, "rdown": 8, "rup": 16}
-    def move(x, y):
-        user.SetCursorPos(x, y)
-        user.mouse_event(1, 0, 0, 0, 0)
-    def press(kind):
-        user.mouse_event(flags[kind], 0, 0, 0, 0)
-else:
-    buttons = {"down": ["mousedown", "1"], "up": ["mouseup", "1"], "rdown": ["mousedown", "3"], "rup": ["mouseup", "3"]}
-    def move(x, y):
-        subprocess.run(["xdotool", "mousemove", str(x), str(y)], check=True)
-    def press(kind):
-        subprocess.run(["xdotool", *buttons[kind]], check=True)
-for step in steps:
-    if step[0] == "move":
-        move(round(step[1]), round(step[2]))
-    elif step[0] == "wait":
-        time.sleep(step[1] / 1000)
-    else:
-        press(step[0])
-`
-interface Point {
-  x: number
-  y: number
-}
-type Gesture = (['move', number, number] | ['wait', number] | ['down' | 'up' | 'rdown' | 'rup'])[]
 interface Placed extends Point {
   width: number
   height: number
@@ -407,50 +380,7 @@ interface Placed extends Point {
   scale: number
   screen: Point & { width: number; height: number }
 }
-const handsOn = process.platform === 'linux' || process.platform === 'win32'
-function gesture(steps: Gesture): void {
-  const said = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', GESTURE, JSON.stringify(steps)], {
-    encoding: 'utf8',
-  })
-  if (said.status !== 0) throw new Error(`the pointer did not move: ${said.stderr || String(said.error)}`)
-}
-function dragged(from: Point, by: Point): Gesture {
-  const steps: Gesture = [['move', from.x, from.y], ['wait', 300], ['down'], ['wait', 250]]
-  for (let one = 1; one <= 12; one++)
-    steps.push(['move', from.x + (by.x * one) / 12, from.y + (by.y * one) / 12], ['wait', 40])
-  steps.push(['wait', 300], ['up'], ['wait', 1000])
-  return steps
-}
-function crept(from: Point, by: Point): Gesture {
-  const steps: Gesture = [['move', from.x, from.y], ['wait', 300], ['down'], ['wait', 250]]
-  const far = Math.max(Math.abs(by.x), Math.abs(by.y))
-  for (let one = 1; one <= far; one++)
-    steps.push(['move', from.x + (by.x * one) / far, from.y + (by.y * one) / far], ['wait', 15])
-  steps.push(['wait', 300], ['up'], ['wait', 1000])
-  return steps
-}
-function clicked(at: Point, times = 1, right = false): Gesture {
-  const steps: Gesture = [
-    ['move', at.x, at.y],
-    ['wait', 300],
-  ]
-  for (let one = 0; one < times; one++)
-    steps.push([right ? 'rdown' : 'down'], ['wait', 40], [right ? 'rup' : 'up'], ['wait', 80])
-  steps.push(['wait', 1200])
-  return steps
-}
-function desktop(name: string): void {
-  const file = join(out, name)
-  if (process.platform === 'linux') spawnSync('import', ['-window', 'root', file])
-  else if (process.platform === 'win32')
-    spawnSync('powershell', [
-      '-NoProfile',
-      '-Command',
-      `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save('${file}')`,
-    ])
-  else spawnSync('screencapture', ['-x', file])
-}
-const placed = (run: Launched): Promise<Placed> =>
+const placedNow = (run: Launched): Promise<Placed> =>
   run.page<Placed>(`
     const invoke = window.__TAURI_INTERNALS__.invoke
     const [at, size, maximized] = await Promise.all(
@@ -464,6 +394,16 @@ const placed = (run: Launched): Promise<Placed> =>
         width: screen.availWidth * scale, height: screen.availHeight * scale,
       },
     }`)
+async function placed(run: Launched): Promise<Placed> {
+  let still = 0
+  let last = await placedNow(run)
+  return until('the window to come to rest', 15000, async () => {
+    const now = await placedNow(run)
+    still = JSON.stringify(now) === JSON.stringify(last) ? still + 1 : 0
+    last = now
+    return still >= 3 && now
+  })
+}
 const onScreen = async (run: Launched, client: Point): Promise<Point> => {
   const at = await placed(run)
   return { x: at.x + client.x * at.scale, y: at.y + client.y * at.scale }
@@ -512,6 +452,229 @@ const listen = (run: Launched): Promise<boolean> =>
     for (const kind of ['mousedown', 'mouseup', 'dblclick', 'contextmenu'])
       window.addEventListener(kind, (event) => window.__heard.push(kind + ' ' + (event.target.className || event.target.tagName)), true)
     return true`)
+interface Answer {
+  value?: unknown
+  error?: string
+}
+let questions = 0
+async function asking(run: Launched, command: string, payload: object): Promise<() => Promise<Answer | null>> {
+  const name = `answer${++questions}`
+  await run.page(`
+    window.__answers ??= {}
+    window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(payload)}).then(
+      (value) => (window.__answers.${name} = { value: value ?? null }),
+      (error) => (window.__answers.${name} = { error: String(error) }),
+    )
+    return true`)
+  return () => run.page<Answer | null>(`return window.__answers.${name} ?? null`)
+}
+async function answerOf(run: Launched, command: string, payload: object): Promise<Answer> {
+  return until(`an answer to ${command}`, 30000, await asking(run, command, payload))
+}
+function within(run: Launched): string[] {
+  return ['tell application "System Events"', `tell (first process whose unix id is ${run.pid})`]
+}
+function activate(pid: number): void {
+  osa(
+    'tell application "System Events"',
+    `set frontmost of (first process whose unix id is ${pid}) to true`,
+    'end tell',
+  )
+}
+function dialogUp(run: Launched, title: string): boolean {
+  if (mac)
+    return (
+      osa(
+        ...within(run),
+        'try',
+        'return count of sheets of window 1',
+        'on error',
+        'return 0',
+        'end try',
+        'end tell',
+        'end tell',
+      ) !== '0'
+    )
+  if (win)
+    return (
+      uia(
+        `[bool](Within $root.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, ${run.pid})))` +
+          ` | Where-Object { $_.Current.ClassName -eq '#32770' -and $_.Current.Name -eq '${title}' })`,
+      ) === 'True'
+    )
+  return spawnSync('xdotool', ['search', '--onlyvisible', '--name', title]).status === 0
+}
+async function ownFocus<Done>(run: Launched, work: () => Promise<Done>): Promise<Done> {
+  const emulated = (enabled: boolean): Promise<unknown> =>
+    run.cdp.send('Emulation.setFocusEmulationEnabled', { enabled }, run.session)
+  await emulated(false)
+  try {
+    return await work()
+  } finally {
+    await emulated(true)
+  }
+}
+async function dialog(
+  run: Launched,
+  command: 'save' | 'open',
+  options: { title: string; [option: string]: unknown },
+  hands: Gesture,
+  name: string,
+  accept = true,
+): Promise<Answer> {
+  const answer = await asking(run, `plugin:dialog|${command}`, { options })
+  await until(`the dialog ${options.title}`, 30000, async () => {
+    const early = await answer()
+    if (early) throw new Error(`the dialog ${options.title} answered ${JSON.stringify(early)} before it was seen`)
+    return dialogUp(run, options.title)
+  })
+  await sleep(mac ? 3500 : 1500)
+  if (hands.length) gesture(hands)
+  desktop(join(out, `dialog-${name}.png`))
+  for (let tries = 0; accept && tries < 3 && !(await answer()); tries++) {
+    gesture(keys('return'))
+    await sleep(1500)
+  }
+  return until(`the answer of the dialog ${options.title}`, 10000, answer).catch((error: unknown) => {
+    desktop(join(out, `dialog-${name}-stuck.png`))
+    throw error
+  })
+}
+async function elsewhere(): Promise<ChildProcess | null> {
+  if (mac) spawnSync('open', ['-a', 'TextEdit'])
+  else if (win) gesture(keys('cmd+d'))
+  else {
+    const other = spawn('xmessage', ['-center', 'Another app'], { stdio: 'ignore' })
+    await sleep(1500)
+    spawnSync('xdotool', ['search', '--onlyvisible', '--class', 'xmessage', 'windowactivate'])
+    return other
+  }
+  return null
+}
+function front(): string {
+  if (mac) return osa('tell application "System Events" to get name of first process whose frontmost is true')
+  if (win)
+    return uia(
+      `Add-Type 'using System;using System.Runtime.InteropServices;using System.Text;public class Front{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int GetClassName(IntPtr h,StringBuilder s,int n);}'; $s = New-Object System.Text.StringBuilder 200; [void][Front]::GetClassName([Front]::GetForegroundWindow(), $s, 200); "$s"`,
+    )
+  return spawnSync('xdotool', ['getactivewindow', 'getwindowname'], { encoding: 'utf8' }).stdout.trim()
+}
+const LAYOUT = `
+import Carbon
+let wanted = CommandLine.arguments[1]
+func named(_ one: TISInputSource) -> String { Unmanaged<CFString>.fromOpaque(TISGetInputSourceProperty(one, kTISPropertyInputSourceID)).takeUnretainedValue() as String }
+let all = TISCreateInputSourceList(nil, true).takeRetainedValue() as! [TISInputSource]
+let found = all.first { named($0) == wanted }!
+print(TISEnableInputSource(found), TISSelectInputSource(found))
+RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
+print(named(TISCopyCurrentASCIICapableKeyboardLayoutInputSource().takeRetainedValue()))
+`
+function layout(id: string): string {
+  const source = join(out, 'layout.swift')
+  writeFileSync(source, LAYOUT)
+  const said = spawnSync('swift', [source, id], { encoding: 'utf8' })
+  if (said.status !== 0) throw new Error(`the layout was not chosen: ${said.stderr}`)
+  return said.stdout.trim()
+}
+function trayIcon(run: Launched): Point | null {
+  const spot = (said: string): Point | null => {
+    const [x, y] = said.split(/[ ,]+/).map(Number)
+    return x !== undefined && y !== undefined && said ? { x, y } : null
+  }
+  if (mac) {
+    if (osa(...within(run), 'get (count of menu bars)', 'end tell', 'end tell') === '1') return null
+    const said = osa(
+      ...within(run),
+      'set {x, y} to position of menu bar item 1 of menu bar 2',
+      'set {w, h} to size of menu bar item 1 of menu bar 2',
+      'return ((x + w div 2) as text) & " " & ((y + h div 2) as text)',
+      'end tell',
+      'end tell',
+    )
+    return spot(said)
+  }
+  const shown = (name: string): Point | null => {
+    const said = uia(`
+      $trays = Tops | Where-Object { $_.Current.ClassName -in 'Shell_TrayWnd', 'TopLevelWindowForOverflowXamlIsland' } | ForEach-Object { Within $_ } | Where-Object { $_.Current.ClassName -like 'SystemTray*' }
+      $one = $trays | Where-Object { ($_.Current.Name -replace '[^A-Za-z ]', '').Trim() -eq '${name}' } | Select-Object -First 1
+      if ($one) { Middle $one } else { "none: $(($trays | ForEach-Object { $_.Current.Name }) -join ' / ')" }
+    `)
+    traysSeen = said
+    return said.startsWith('none') ? null : spot(said)
+  }
+  promoted = uia(`
+    Get-ChildItem 'HKCU:\\Control Panel\\NotifyIconSettings' -ErrorAction SilentlyContinue | ForEach-Object {
+      $said = Get-ItemProperty $_.PSPath
+      if ($said.ExecutablePath -like '*electron.exe') { Set-ItemProperty $_.PSPath -Name IsPromoted -Value 1 -Type DWord; 'promoted' }
+    }
+  `)
+  const icon = shown('Orden')
+  if (icon) return icon
+  const more = shown('Show Hidden Icons')
+  if (!more) return null
+  gesture(clicked(more))
+  const hidden = shown('Orden')
+  if (!hidden) gesture(keys('escape'))
+  return hidden
+}
+let traysSeen = ''
+let promoted = ''
+function trayRows(run: Launched): (Point & { text: string })[] {
+  const said = mac
+    ? osa(
+        ...within(run),
+        'set told to ""',
+        'repeat with one in menu items of menu 1 of menu bar item 1 of menu bar 2',
+        'set {x, y} to position of one',
+        'set {w, h} to size of one',
+        'set told to told & ((x + w div 2) as text) & " " & ((y + h div 2) as text) & " " & (name of one as text) & linefeed',
+        'end repeat',
+        'return told',
+        'end tell',
+        'end tell',
+      )
+    : uia(`
+        $items = $root.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::MenuItem)))
+        foreach ($one in $items) { "$(Middle $one) $($one.Current.Name)" }
+      `)
+  return said
+    .split(/\r?\n/)
+    .map((line) => /^(-?\d+) (-?\d+) (.*)$/.exec(line.trim()))
+    .filter((match) => match !== null)
+    .map((match) => ({ x: Number(match[1]), y: Number(match[2]), text: match[3]! }))
+}
+async function trayStep(
+  run: Launched,
+  visible: () => Promise<boolean>,
+  hide: () => Promise<void>,
+  done: Record<string, unknown>,
+): Promise<unknown> {
+  done.absent = trayIcon(run)
+  await answerOf(run, 'tray_keep', { on: true, words: { show: 'Open the drive', quit: 'Quit the drive' } })
+  await sleep(2000)
+  await hide()
+  const icon = await until('the tray icon', 30000, async () => trayIcon(run)).catch((error: unknown) => {
+    throw new Error(`${String(error)}: ${traysSeen} (${promoted})`)
+  })
+  desktop(join(out, 'tray.png'))
+  gesture(clicked(icon))
+  await until('the window after a click on the tray icon', 10000, visible)
+  await hide()
+  const again = await until('the tray icon', 20000, async () => trayIcon(run))
+  gesture(clicked(again, 1, true))
+  await sleep(1000)
+  desktop(join(out, 'tray-menu.png'))
+  done.rows = trayRows(run)
+  const row = (done.rows as (Point & { text: string })[]).find((one) => one.text === 'Open the drive')
+  if (!row) throw new Error(`the tray menu shows ${JSON.stringify(done)}`)
+  gesture(clicked(row))
+  await until('the window after a row of the tray menu', 10000, visible)
+  await answerOf(run, 'tray_keep', { on: false, words: { show: 'Open', quit: 'Quit' } })
+  await sleep(2000)
+  done.gone = trayIcon(run)
+  if (done.absent || done.gone) throw new Error(`a tray icon nobody asked for: ${JSON.stringify(done)}`)
+  return { ...done, icon }
+}
 await step('starts', async () => {
   const first = await launch('first')
   runs.first = first
@@ -557,117 +720,122 @@ if (runs.first) {
     if (pid !== run.pid) throw new Error(`automation.json names ${pid}, the shell is ${run.pid}`)
     return { pid, core: oneCore(run).pid }
   })
-  if (handsOn) {
-    await step(
-      'the window moves by its tab bar and resizes by its corner under the pointer of the system',
-      async () => {
-        await listen(run)
-        let at = await placed(run)
-        if (at.maximized) {
-          await run.page(
-            `await window.__TAURI_INTERNALS__.invoke('plugin:window|toggle_maximize', { label: 'main' }); return true`,
-          )
-          await sleep(1500)
-          at = await placed(run)
-        }
-        const done: Record<string, unknown> = { start: at }
-        const room = (one: Placed): Point => ({
-          x: one.screen.x + one.screen.width - (one.x + one.width),
-          y: one.screen.y + one.screen.height - (one.y + one.height),
-        })
-        if (room(at).x < 0 || room(at).y < 0) {
-          const from = await onScreen(run, await strip(run))
-          gesture(dragged(from, { x: at.screen.x + 10 - at.x, y: at.screen.y + 10 - at.y }))
-          at = await placed(run)
-          done.placed = at
-          if (room(at).x < 0 || room(at).y < 0)
-            throw new Error(`the window does not fit the screen: ${JSON.stringify(at)}`)
-        }
-        const win = process.platform === 'win32'
-        if (win && (room(at).x < 40 || room(at).y < 40)) {
-          const left = { x: -120, y: 0 }
-          gesture(dragged(await onScreen(run, await strip(run)), left))
-          const aside = await placed(run)
-          gesture(dragged({ x: aside.x + aside.width / 2, y: aside.y + 2 }, { x: 0, y: 160 }))
-          const lower = await placed(run)
-          gesture(dragged(await onScreen(run, await strip(run)), { x: 0, y: -90 }))
-          done.roomMade = { from: at, aside, lower, heard: await heard(run) }
-          at = await placed(run)
-          if (aside.x > -80 || lower.height > aside.height - 100 || room(at).x < 40 || room(at).y < 40)
-            throw new Error(`the window did not follow its tab bar or its top edge: ${JSON.stringify({ ...done, at })}`)
-        }
-        const least = { x: 520 * at.scale + 20, y: 400 * at.scale + 20 }
-        const shrink = {
-          x: win ? -160 : -Math.min(Math.max(200, at.width - at.screen.width * 0.75), at.width - least.x),
-          y: -Math.min(Math.max(120, at.height - at.screen.height * 0.6), at.height - least.y),
-        }
-        const corner = (one: Placed): Point => ({
-          x: one.x + one.width + (win ? 3 : -3),
-          y: one.y + one.height + (win ? 3 : -3),
-        })
-        gesture(dragged(corner(at), shrink))
-        const shrunk = await placed(run)
-        done.shrunk = { by: shrink, now: shrunk, heard: await heard(run) }
-        if (at.width - shrunk.width < -shrink.x * 0.6 || at.height - shrunk.height < -shrink.y * 0.6)
-          throw new Error(`the corner did not shrink the window: ${JSON.stringify(done)}`)
-        desktop('drag-shrunk.png')
-        const free = room(shrunk)
-        const by = {
-          x: free.x > 160 ? 140 : -Math.min(140, shrunk.x - shrunk.screen.x),
-          y: free.y > 100 ? 80 : -Math.min(80, shrunk.y - shrunk.screen.y),
-        }
-        const grip = await strip(run)
-        gesture(dragged(await onScreen(run, grip), by))
-        const moved = await placed(run)
-        done.moved = { grip, by, now: moved, heard: await heard(run) }
-        if (Math.abs(moved.x - shrunk.x - by.x) > 20 || Math.abs(moved.y - shrunk.y - by.y) > 20)
-          throw new Error(`the window did not follow its tab bar: ${JSON.stringify(done)}`)
-        desktop('drag-moved.png')
-        const space = room(moved)
-        const grow = { x: Math.min(120, space.x - 10), y: Math.min(80, space.y - 10) }
-        if (grow.x < 40 || grow.y < 30) throw new Error(`no room to grow the window: ${JSON.stringify(done)}`)
-        gesture(dragged(corner(moved), grow))
-        const grown = await placed(run)
-        done.grown = { by: grow, now: grown, heard: await heard(run) }
-        if (grown.width - moved.width < grow.x * 0.6 || grown.height - moved.height < grow.y * 0.6)
-          throw new Error(`the corner did not grow the window: ${JSON.stringify(done)}`)
-        desktop('drag-grown.png')
-        const slim = { x: -(grown.width - 620 * grown.scale), y: 0 }
-        gesture(dragged(corner(grown), slim))
-        const slimmed = await placed(run)
-        const tight = await gap(run)
-        gesture(crept(await onScreen(run, tight), { x: 60, y: 30 }))
-        const crawled = await placed(run)
-        done.narrow = { slimmed, tight, crawled, heard: await heard(run) }
-        const off = Math.max(Math.abs(crawled.x - slimmed.x - 60), Math.abs(crawled.y - slimmed.y - 30))
-        if (slimmed.width > 660 * slimmed.scale || off > 20)
-          throw new Error(`a narrow window did not follow the gap beside its tab: ${JSON.stringify(done)}`)
-        desktop('drag-narrow.png')
-        gesture(dragged(corner(crawled), { x: Math.min(-slim.x, room(crawled).x - 12), y: 0 }))
-        await run.shot('drag-grown-page.png')
-        return done
-      },
-    )
-    await step('a double click on the tab bar fills the screen and a second one gives the window back', async () => {
-      const before = await placed(run)
-      gesture(clicked(await onScreen(run, await strip(run)), 2))
-      const full = await until('the window to fill the screen', 8000, async () => {
-        const now = await placed(run)
-        return now.maximized && now
-      })
-      const first = await heard(run)
-      desktop('drag-maximized.png')
-      gesture(clicked(await onScreen(run, await strip(run)), 2))
-      const back = await until('the window to come back', 8000, async () => {
-        const now = await placed(run)
-        return !now.maximized && now
-      })
-      if (Math.abs(back.width - before.width) > 20 || Math.abs(back.height - before.height) > 20)
-        throw new Error(`the window came back at another size: ${JSON.stringify({ before, back })}`)
-      return { before, full, back, heard: { first, second: await heard(run) } }
+  await step('the window moves by its tab bar and resizes by its corner under the pointer of the system', async () => {
+    await listen(run)
+    let at = await placed(run)
+    if (at.maximized) {
+      await run.page(
+        `await window.__TAURI_INTERNALS__.invoke('plugin:window|toggle_maximize', { label: 'main' }); return true`,
+      )
+      await sleep(1500)
+      at = await placed(run)
+    }
+    const done: Record<string, unknown> = { start: at }
+    const room = (one: Placed): Point => ({
+      x: one.screen.x + one.screen.width - (one.x + one.width),
+      y: one.screen.y + one.screen.height - (one.y + one.height),
     })
-    await step('a button in the tab bar takes a click', async () => {
-      const target = await run.page<(Point & { label: string }) | null>(`
+    if (room(at).x < 0 || room(at).y < 0) {
+      const from = await onScreen(run, await strip(run))
+      gesture(dragged(from, { x: at.screen.x + 10 - at.x, y: at.screen.y + 10 - at.y }))
+      at = await placed(run)
+      done.placed = at
+      if (room(at).x < 0 || room(at).y < 0) throw new Error(`the window does not fit the screen: ${JSON.stringify(at)}`)
+    }
+    if (win && (room(at).x < 40 || room(at).y < 40)) {
+      const left = { x: -120, y: 0 }
+      gesture(dragged(await onScreen(run, await strip(run)), left))
+      const aside = await placed(run)
+      gesture(dragged({ x: aside.x + aside.width / 2, y: aside.y + 2 }, { x: 0, y: 160 }))
+      const lower = await placed(run)
+      gesture(dragged(await onScreen(run, await strip(run)), { x: 0, y: -90 }))
+      done.roomMade = { from: at, aside, lower, heard: await heard(run) }
+      at = await placed(run)
+      if (aside.x > -80 || lower.height > aside.height - 100 || room(at).x < 40 || room(at).y < 40)
+        throw new Error(`the window did not follow its tab bar or its top edge: ${JSON.stringify({ ...done, at })}`)
+    }
+    const least = { x: 520 * at.scale + 20, y: 400 * at.scale + 20 }
+    const shrink = {
+      x: win ? -160 : -Math.min(Math.max(200, at.width - at.screen.width * 0.75), at.width - least.x),
+      y: -Math.min(Math.max(120, at.height - at.screen.height * 0.6), at.height - least.y),
+    }
+    const corner = (one: Placed): Point => ({
+      x: one.x + one.width + (win ? 3 : -3),
+      y: one.y + one.height + (win ? 3 : -3),
+    })
+    gesture(dragged(corner(at), shrink))
+    let shrunk = await placed(run)
+    done.shrunk = { by: shrink, now: shrunk, heard: await heard(run) }
+    if (at.width - shrunk.width < -shrink.x * 0.6 || at.height - shrunk.height < -shrink.y * 0.6)
+      throw new Error(`the corner did not shrink the window: ${JSON.stringify(done)}`)
+    desktop(join(out, 'drag-shrunk.png'))
+    if (mac) {
+      gesture(dragged(await onScreen(run, await strip(run)), { x: 140, y: 60 }))
+      const from = shrunk
+      shrunk = await placed(run)
+      done.offTheEdge = { from, now: shrunk }
+    }
+    const free = room(shrunk)
+    const by = {
+      x: free.x > 160 ? 140 : -Math.min(140, shrunk.x - shrunk.screen.x),
+      y: free.y > 100 ? 80 : -Math.min(80, shrunk.y - shrunk.screen.y),
+    }
+    const grip = await strip(run)
+    gesture(dragged(await onScreen(run, grip), by))
+    const moved = await placed(run)
+    done.moved = { grip, by, now: moved, heard: await heard(run) }
+    if (Math.abs(moved.x - shrunk.x - by.x) > 20 || Math.abs(moved.y - shrunk.y - by.y) > 20)
+      throw new Error(`the window did not follow its tab bar: ${JSON.stringify(done)}`)
+    desktop(join(out, 'drag-moved.png'))
+    const space = room(moved)
+    const grow = { x: Math.min(120, space.x - 10), y: Math.min(80, space.y - 10) }
+    if (grow.x < 40 || grow.y < 30) throw new Error(`no room to grow the window: ${JSON.stringify(done)}`)
+    gesture(dragged(corner(moved), grow))
+    const grown = await placed(run)
+    done.grown = { by: grow, now: grown, heard: await heard(run) }
+    if (grown.width - moved.width < grow.x * 0.6 || grown.height - moved.height < grow.y * 0.6)
+      throw new Error(`the corner did not grow the window: ${JSON.stringify(done)}`)
+    desktop(join(out, 'drag-grown.png'))
+    const slim = { x: -(grown.width - 620 * grown.scale), y: 0 }
+    gesture(dragged(corner(grown), slim))
+    const slimmed = await placed(run)
+    const tight = await gap(run)
+    gesture(crept(await onScreen(run, tight), { x: 60, y: 30 }))
+    const crawled = await placed(run)
+    done.narrow = { slimmed, tight, crawled, heard: await heard(run) }
+    const off = Math.max(Math.abs(crawled.x - slimmed.x - 60), Math.abs(crawled.y - slimmed.y - 30))
+    if (slimmed.width > 660 * slimmed.scale || off > 20)
+      throw new Error(`a narrow window did not follow the gap beside its tab: ${JSON.stringify(done)}`)
+    desktop(join(out, 'drag-narrow.png'))
+    const widen = Math.min(-slim.x, room(crawled).x - 12)
+    gesture(dragged(corner(crawled), { x: widen, y: 0 }))
+    const widened = await placed(run)
+    done.widened = { by: widen, now: widened }
+    if (widened.width - crawled.width < widen * 0.6)
+      throw new Error(`the corner did not widen the narrow window: ${JSON.stringify(done)}`)
+    await run.shot('drag-grown-page.png')
+    return done
+  })
+  await step('a double click on the tab bar fills the screen and a second one gives the window back', async () => {
+    const before = await placed(run)
+    gesture(clicked(await onScreen(run, await strip(run)), 2))
+    const full = await until('the window to fill the screen', 8000, async () => {
+      const now = await placed(run)
+      return now.maximized && now
+    })
+    const first = await heard(run)
+    desktop(join(out, 'drag-maximized.png'))
+    gesture(clicked(await onScreen(run, await strip(run)), 2))
+    const back = await until('the window to come back', 8000, async () => {
+      const now = await placed(run)
+      return !now.maximized && now
+    })
+    if (Math.abs(back.width - before.width) > 20 || Math.abs(back.height - before.height) > 20)
+      throw new Error(`the window came back at another size: ${JSON.stringify({ before, back })}`)
+    return { before, full, back, heard: { first, second: await heard(run) } }
+  })
+  await step('a button in the tab bar takes a click', async () => {
+    const target = await run.page<(Point & { label: string }) | null>(`
         const buttons = [...document.querySelectorAll('[data-tauri-drag-region] button')]
         for (const one of buttons.sort((a, b) => (b.getAttribute('aria-label') === 'New tab') - (a.getAttribute('aria-label') === 'New tab'))) {
           const box = one.getBoundingClientRect()
@@ -682,23 +850,22 @@ if (runs.first) {
           return { ...at, label: one.getAttribute('aria-label') ?? one.innerText }
         }
         return null`)
-      if (!target) throw new Error('no button in a drag region')
-      gesture(clicked(await onScreen(run, target)))
-      const pressed = await run.page<boolean[]>(`return window.__pressed`)
-      if (!pressed.includes(true))
-        throw new Error(`${target.label} did not hear the click: ${JSON.stringify(await heard(run))}`)
-      return { target, pressed, heard: await heard(run) }
-    })
-    await step('a right click on the tab bar reaches the page', async () => {
-      gesture(clicked(await onScreen(run, await strip(run)), 1, true))
-      const said = await heard(run)
-      await run.page(
-        `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true`,
-      )
-      if (!said.some((one) => one.startsWith('contextmenu'))) throw new Error(`the page heard ${JSON.stringify(said)}`)
-      return said
-    })
-  }
+    if (!target) throw new Error('no button in a drag region')
+    gesture(clicked(await onScreen(run, target)))
+    const pressed = await run.page<boolean[]>(`return window.__pressed`)
+    if (!pressed.includes(true))
+      throw new Error(`${target.label} did not hear the click: ${JSON.stringify(await heard(run))}`)
+    return { target, pressed, heard: await heard(run) }
+  })
+  await step('a right click on the tab bar reaches the page', async () => {
+    gesture(clicked(await onScreen(run, await strip(run)), 1, true))
+    const said = await heard(run)
+    await run.page(
+      `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true`,
+    )
+    if (!said.some((one) => one.startsWith('contextmenu'))) throw new Error(`the page heard ${JSON.stringify(said)}`)
+    return said
+  })
   if (mac)
     await step("the traffic lights sit in Orden's bar", async () => {
       const at = await placed(run)
@@ -708,7 +875,7 @@ if (runs.first) {
       const shot = spawnSync('screencapture', ['-x', `-R${points.join(',')}`, join(out, 'titlebar.png')], {
         encoding: 'utf8',
       })
-      desktop('titlebar-screen.png')
+      desktop(join(out, 'titlebar-screen.png'))
       if (facts.outer - facts.inner > 4)
         throw new Error(`a title bar of the system sits above the page: ${JSON.stringify(facts)}`)
       return { ...facts, at, captured: shot.status, said: shot.stderr }
@@ -749,6 +916,277 @@ if (runs.first) {
       return { ...said, plist: asked.stdout.trim() }
     }
     return said
+  })
+  await step('dialogs of the system save a file, open one, choose a folder and are cancelled', () =>
+    ownFocus(run, async () => {
+      const folder = join(out, 'picked')
+      const chosen = join(out, 'chosen')
+      for (const one of [folder, chosen]) {
+        rmSync(one, { recursive: true, force: true })
+        mkdirSync(one, { recursive: true })
+      }
+      const name = `${MARKER}-saved.md`
+      const file = join(folder, name)
+      const other = join(chosen, 'Inside.md')
+      const opened = join(folder, 'Open me.md')
+      writeFileSync(opened, '# Open me\n')
+      const write = (path: string): Promise<Answer> => answerOf(run, 'write_note', { path, content: 'saved words' })
+      const done: Record<string, unknown> = { before: await write(file) }
+      if (!('error' in (done.before as Answer)))
+        throw new Error(`a file nobody chose was written: ${JSON.stringify(done)}`)
+      const all = mac ? 'cmd+a' : 'control+a'
+      done.saved = await dialog(
+        run,
+        'save',
+        {
+          title: 'Drive saves',
+          defaultPath: join(folder, 'Named.md'),
+          filters: [{ name: 'Markdown', extensions: ['md'] }],
+        },
+        [...keys(all), ['wait', 800], ['write', mac ? name : file], ['wait', 800]],
+        'saved',
+      )
+      if (!samePath(String((done.saved as Answer).value), file)) throw new Error(`saved as ${JSON.stringify(done)}`)
+      done.after = await write(file)
+      if (readFileSync(file, 'utf8') !== 'saved words')
+        throw new Error(`the chosen file was not written: ${JSON.stringify(done)}`)
+      done.cancelled = await dialog(
+        run,
+        'save',
+        { title: 'Drive cancels', defaultPath: other },
+        keys('escape'),
+        'cancelled',
+        false,
+      )
+      if ((done.cancelled as Answer).value !== null) throw new Error(`a cancelled dialog said ${JSON.stringify(done)}`)
+      done.opened = await dialog(
+        run,
+        'open',
+        { title: 'Drive opens', defaultPath: folder, filters: [{ name: 'Markdown', extensions: ['md'] }] },
+        mac
+          ? [
+              ...keys('cmd+shift+g'),
+              ['wait', 1500],
+              ['write', opened],
+              ['wait', 800],
+              ...keys('return'),
+              ['wait', 1500],
+            ]
+          : [...(win ? keys(all) : []), ['write', opened], ['wait', 500]],
+        'opened',
+      )
+      if (!samePath(String((done.opened as Answer).value), opened)) throw new Error(`opened ${JSON.stringify(done)}`)
+      done.outside = await write(other)
+      if (!('error' in (done.outside as Answer)))
+        throw new Error(`a file in a folder nobody chose was written: ${JSON.stringify(done)}`)
+      done.folder = await dialog(
+        run,
+        'open',
+        { title: 'Drive chooses', directory: true, defaultPath: chosen },
+        [],
+        'folder',
+      )
+      if (!samePath(String((done.folder as Answer).value), chosen)) throw new Error(`chose ${JSON.stringify(done)}`)
+      done.inside = await write(other)
+      if (readFileSync(other, 'utf8') !== 'saved words')
+        throw new Error(`the chosen folder cannot be written: ${JSON.stringify(done)}`)
+      return done
+    }),
+  )
+  await step('a hotkey brings up quick add from another app, and no longer once it is let go', async () => {
+    const done: Record<string, unknown> = {}
+    const held = (key: string | null): Promise<Answer> => answerOf(run, 'quick_add_key', { key })
+    const up = (): Promise<boolean> =>
+      run.page<boolean>(
+        `return await window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: 'orden-quick-add' }).catch(() => false)`,
+      )
+    const away = async (): Promise<void> => {
+      if (!(await up())) return
+      gesture(keys('escape'))
+      await until('quick add to go', 10000, async () => !(await up()))
+    }
+    done.held = await held('Control+Alt+K')
+    if ((done.held as Answer).value !== 'Control+Alt+K')
+      throw new Error(`the key was not held: ${JSON.stringify(done)}`)
+    done.before = front()
+    const other = await elsewhere()
+    await sleep(2500)
+    done.front =
+      process.platform === 'linux' &&
+      (await answerOf(run, 'plugin:window|is_minimized', { label: 'main' })).value === true
+        ? 'minimized'
+        : front()
+    gesture(keys('control+alt+k'))
+    await until('quick add', 20000, up)
+    await sleep(1500)
+    desktop(join(out, 'quick-add.png'))
+    const { targetInfos } = (await run.cdp.send('Target.getTargets')) as {
+      targetInfos: { url: string; targetId: string }[]
+    }
+    const quick = targetInfos.filter((one) => one.url.includes('quick-add'))
+    done.pages = quick.map((one) => one.url)
+    await away()
+    if (mac) {
+      await held('Control+Alt+Y')
+      done.layout = layout('com.apple.keylayout.German')
+      await sleep(2000)
+      gesture(keys('control+alt+16'))
+      await sleep(1500)
+      done.american = await up()
+      gesture(keys('control+alt+6'))
+      done.german = await until('quick add under a German layout', 10000, up).catch(String)
+      await away()
+      done.back = layout('com.apple.keylayout.US')
+      await sleep(1500)
+    }
+    done.gone = await held(null)
+    gesture(keys('control+alt+k'))
+    await sleep(2000)
+    done.after = await up()
+    other?.kill()
+    for (const one of quick) await run.cdp.send('Target.closeTarget', { targetId: one.targetId })
+    if (mac) activate(run.pid)
+    else await answerOf(run, 'raise_window', { label: 'main' })
+    if (done.front === done.before) throw new Error(`Orden was not left for another app: ${JSON.stringify(done)}`)
+    if (done.after) throw new Error(`the key still brings it up: ${JSON.stringify(done)}`)
+    if (mac && (done.german !== true || done.american))
+      throw new Error(`the key did not follow the layout: ${JSON.stringify(done)}`)
+    return done
+  })
+  if (win || mac)
+    await step('a hidden window comes back by its tray icon and by a row of its menu', async () => {
+      const done: Record<string, unknown> = {}
+      const visible = (): Promise<boolean> =>
+        run.page<boolean>(
+          `return await window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: 'main' })`,
+        )
+      const hide = async (): Promise<void> => {
+        const said = await answerOf(run, 'agents_hold', { hide: true })
+        if (said.value !== true || (await visible()))
+          throw new Error(`the window was not hidden: ${JSON.stringify(said)}`)
+      }
+      try {
+        return await trayStep(run, visible, hide, done)
+      } finally {
+        if (!(await visible().catch(() => true))) await handed()
+      }
+    })
+  if (mac)
+    await step('the menu bar is the one of the app and its rows and keys work', () =>
+      ownFocus(run, async () => {
+        const done: Record<string, unknown> = {}
+        activate(run.pid)
+        await sleep(1000)
+        const bar = (): string =>
+          osa(...within(run), 'get name of every menu bar item of menu bar 1', 'end tell', 'end tell')
+        done.bar = await until('the menu bar of the app', 15000, async () => {
+          const said = bar()
+          return said.includes('Paragraph') && said
+        })
+        const row = (menu: string, text: string, what: string): string =>
+          osa(
+            ...within(run),
+            `${what} menu item "${text}" of menu 1 of menu bar item "${menu}" of menu bar 1`,
+            'end tell',
+            'end tell',
+          )
+        const mark = (): string =>
+          osa(
+            ...within(run),
+            `get value of attribute "AXMenuItemMarkChar" of menu item "Source Mode" of menu 1 of menu bar item "View" of menu bar 1`,
+            'end tell',
+            'end tell',
+          )
+        done.app = osa(
+          ...within(run),
+          'get name of every menu item of menu 1 of menu bar item 2 of menu bar 1',
+          'end tell',
+          'end tell',
+        )
+        done.view = osa(
+          ...within(run),
+          'get name of every menu item of menu 1 of menu bar item "View" of menu bar 1',
+          'end tell',
+          'end tell',
+        )
+        desktop(join(out, 'menu-bar.png'))
+        done.before = mark()
+        row('View', 'Source Mode', 'click')
+        done.ticked = await until('the tick of Source Mode', 10000, async () => mark() !== done.before && mark())
+        row('View', 'Source Mode', 'click')
+        await until('the tick of Source Mode to go', 10000, async () => mark() === done.before)
+        await run.page(`document.querySelector('.cm-content').focus(); return true`)
+        const selection = (): Promise<string> => run.page<string>(`return String(getSelection())`)
+        const empty = await selection()
+        gesture(keys('cmd+a'))
+        await sleep(800)
+        done.selected = { empty, all: await selection() }
+        gesture(keys('cmd+q'))
+        await sleep(2500)
+        done.afterTap = { alive: alive([run.pid]).length, page: await pagesOf(run) }
+        if (done.afterTap === null || alive([run.pid]).length !== 1)
+          throw new Error(`a tap of Cmd+Q quit the app: ${JSON.stringify(done)}`)
+        if (String(done.view).includes('Enter Full Screen'))
+          throw new Error(`a row of the system is in the View menu: ${JSON.stringify(done.view)}`)
+        if (!(String(done.app).includes('Quit Orden') && (done.selected as { all: string }).all.length > 50))
+          throw new Error(`the rows or the keys are missing: ${JSON.stringify(done)}`)
+        return done
+      }),
+    )
+  await step('misspelt words are underlined, in the languages chosen', async () => {
+    const done: Record<string, unknown> = {}
+    const write = async (words: string): Promise<void> => {
+      await run.page(`
+        document.querySelector('#drive-words')?.remove()
+        const field = document.createElement('textarea')
+        field.id = 'drive-words'
+        field.spellcheck = true
+        field.style.cssText = 'position:fixed;left:20px;top:120px;width:560px;height:60px;z-index:99999;font:24px sans-serif;background:white;color:black'
+        document.body.append(field)
+        field.focus()
+        return true`)
+      await run.cdp.send('Input.insertText', { text: words }, run.session)
+    }
+    const underlined = async (): Promise<number> => {
+      const { data } = await run.cdp.send(
+        'Page.captureScreenshot',
+        { format: 'png', clip: { x: 20, y: 120, width: 560, height: 60, scale: 1 } },
+        run.session,
+      )
+      const shot = pixels(Buffer.from(data, 'base64'))
+      let red = 0
+      for (let y = 0; y < shot.height; y++)
+        for (let x = 0; x < shot.width; x++) {
+          const [r, g, b] = shot.at(x, y) as [number, number, number]
+          if (r > 150 && g < 120 && b < 120) red++
+        }
+      return red
+    }
+    const seen = async (words: string, wrong: boolean): Promise<number> => {
+      let red = 0
+      await until(`${words} ${wrong ? 'underlined' : 'left plain'}`, 60000, async () => {
+        await write(`${words} `)
+        await sleep(2000)
+        red = await underlined()
+        return wrong === red > 20
+      }).catch((error: unknown) => {
+        throw new Error(`${String(error)}: ${red} red pixels, ${JSON.stringify(done)}`)
+      })
+      return red
+    }
+    done.wrong = await seen('mispeltt', true)
+    await run.shot('spelling-wrong.png')
+    done.right = await seen('window', false)
+    if (process.platform === 'linux') {
+      done.germanInEnglish = await seen('Zusammenfassung', true)
+      done.told = await answerOf(run, 'spell_languages', { languages: ['de-DE'] })
+      done.germanInGerman = await seen('Zusammenfassung', false)
+      done.wrongInGerman = await seen('Zusamenfasung', true)
+      done.both = await answerOf(run, 'spell_languages', { languages: ['de-DE', 'en-US'] })
+      done.englishAndGerman = await seen('Zusammenfassung window', false)
+    }
+    await run.page(`document.querySelector('#drive-words')?.remove(); return true`)
+    return done
   })
   await step('what the shell cannot do yet is refused without a crash', async () => {
     const tried = await run.page<Record<string, unknown>>(`
@@ -804,13 +1242,17 @@ if (runs.first) {
     let stays = false
     if (process.platform === 'darwin') {
       await until('the window to close', 20000, async () => {
-        const { targetInfos } = (await run.cdp.send('Target.getTargets')) as { targetInfos: { type: string }[] }
-        return !targetInfos.some((one) => one.type === 'page')
+        return (await pagesOf(run)) === 0
       })
       await sleep(1000)
       stays = run.child?.exitCode === null
       if (!stays) throw new Error('on a Mac the app stays when its last window closes, and this one left')
-      run.child?.kill('SIGTERM')
+      spawnSync('open', ['-a', bundle])
+      await until('a window after the app was asked for again', 20000, async () => (await pagesOf(run)) === 1)
+      await sleep(4000)
+      activate(run.pid)
+      await sleep(1000)
+      gesture(keys('cmd+q', 1800))
     }
     const code = await Promise.race([run.exit, sleep(30000).then(() => 'still running' as const)])
     if (code !== 0) throw new Error(`the shell ended with ${String(code)}`)

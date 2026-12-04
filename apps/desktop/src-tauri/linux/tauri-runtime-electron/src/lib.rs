@@ -28,7 +28,7 @@ use tauri_utils::Theme;
 use url::Url;
 
 use pipe::{held, Context, Ends, Message, WebviewState, WindowState};
-pub use shell::Shell;
+pub use shell::{Said, Shell};
 pub use webview::ElectronWebviewDispatcher;
 pub use window::{ElectronWindowBuilder, ElectronWindowDispatcher};
 use wire::{
@@ -499,7 +499,26 @@ impl ElectronRuntime {
                 let urls = urls.iter().filter_map(|one| Url::parse(one).ok()).collect();
                 callback(RunEvent::Opened { urls });
             }
-            Message::Shell(FromShell::Launched { argv, cwd }, _) => self.shell.launched(argv, cwd),
+            Message::Shell(FromShell::Launched { argv, cwd }, _) => {
+                self.shell.said(Said::Launched { argv, cwd });
+            }
+            Message::Shell(FromShell::Pressed { accelerator }, _) => {
+                self.shell.said(Said::Pressed { accelerator });
+            }
+            Message::Shell(FromShell::TrayPicked { row }, _) => {
+                self.shell.said(Said::TrayPicked { row });
+            }
+            Message::Shell(FromShell::MenuPicked { id }, _) => {
+                self.shell.said(Said::MenuPicked { id });
+            }
+            Message::Shell(FromShell::Quit { by_key }, _) => self.shell.said(Said::Quit { by_key }),
+            Message::Shell(FromShell::Layout, _) => self.shell.said(Said::Layout),
+            Message::Shell(FromShell::Reopen { visible }, _) => {
+                #[cfg(target_os = "macos")]
+                callback(RunEvent::Reopen { has_visible_windows: visible });
+                #[cfg(not(target_os = "macos"))]
+                let _ = visible;
+            }
             Message::Shell(FromShell::Gone { webview, reason, code }, _) => {
                 self.gone(webview, reason, code);
             }

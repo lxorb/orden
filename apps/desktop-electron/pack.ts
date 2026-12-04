@@ -21,7 +21,8 @@ await mkdir(dirname(out), { recursive: true })
 await cp(join(electron, 'dist'), out, { recursive: true, verbatimSymlinks: true })
 await rm(join(resources, 'default_app.asar'), { force: true })
 await mkdir(app, { recursive: true })
-for (const file of ['main.cjs', 'preload.cjs', 'icon.png']) await cp(join(here, 'dist', file), join(app, file))
+for (const file of ['main.cjs', 'preload.cjs', 'icon.png', 'icon.ico', 'tray.png'])
+  await cp(join(here, 'dist', file), join(app, file))
 await writeFile(
   join(app, 'package.json'),
   JSON.stringify({ name: 'orden-electron', productName: 'Orden Electron', version: '0.0.0', main: 'main.cjs' }),

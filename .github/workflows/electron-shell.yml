@@ -8,6 +8,7 @@ on:
       - apps/desktop-electron/**
       - apps/desktop/src-tauri/linux/tauri-runtime-electron/**
       - apps/desktop/src-tauri/src/engine_electron.rs
+      - apps/desktop/src-tauri/src/engine_electron/**
   workflow_dispatch:
     inputs:
       os:
@@ -65,7 +66,7 @@ jobs:
 
       - name: System dependencies
         if: runner.os == 'Linux'
-        run: bash scripts/ci-apt.sh --no-install-recommends libdbus-1-dev libwayland-dev xvfb dbus-x11 openbox xdotool imagemagick
+        run: bash scripts/ci-apt.sh --no-install-recommends libdbus-1-dev libwayland-dev xvfb dbus-x11 openbox xdotool imagemagick x11-utils xdg-desktop-portal xdg-desktop-portal-gtk
 
       - name: Frontend
         run: |
@@ -91,8 +92,10 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             Linux)
+              mkdir -p "$HOME/.config/xdg-desktop-portal"
+              printf '[preferred]\ndefault=gtk\n' > "$HOME/.config/xdg-desktop-portal/portals.conf"
               xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c \
-                'openbox --sm-disable & sleep 2; node test/drive.ts --shell dist/orden-electron/electron --home "$RUNNER_TEMP/home" --arg=--no-sandbox'
+                'openbox --sm-disable & sleep 2; XDG_CURRENT_DESKTOP=GNOME /usr/libexec/xdg-desktop-portal & sleep 2; node test/drive.ts --shell dist/orden-electron/electron --home "$RUNNER_TEMP/home" --arg=--no-sandbox'
               ;;
             Windows) node test/drive.ts --shell dist/orden-electron/electron.exe ;;
             macOS) node test/drive.ts --shell dist/orden-electron/Electron.app/Contents/MacOS/Electron ;;
