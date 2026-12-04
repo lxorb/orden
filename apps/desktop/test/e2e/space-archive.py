@@ -26,6 +26,10 @@ SHEET = "[role=region][aria-label=Settings]"
 IN_SWITCHER = "() => !!document.querySelector('.orden-layer.spaces [data-archived-spaces]')"
 ARCHIVED_ROWS = f"""() => [...document.querySelectorAll('{SHEET} [data-archived-spaces] .row .name')]
   .map((one) => one.textContent.trim())"""
+NONE_ARCHIVED = f"""() => {{
+  const list = document.querySelector('{SHEET} [data-archived-spaces]')
+  return !!list && !list.querySelector('.row') && list.innerText.includes('No archived spaces')
+}}"""
 PICKER_ROWS = """() => [...document.querySelectorAll('.picker .orden-row-label')]
   .map((one) => one.textContent.trim())"""
 FOUND = """async () => {
@@ -120,7 +124,7 @@ def drive(browser: Browser) -> None:
     if archived != ["Old"]:
         wrong(f"Settings' Archived spaces holds {archived}, not Old")
     page.locator(f"{SHEET} [data-archived-spaces] .row", has_text="Old").get_by_role("button", name="Unarchive").click()
-    wait_for(page, f"!document.querySelector('{SHEET} [data-archived-spaces]')", "Old to leave Archived spaces")
+    wait_for(page, NONE_ARCHIVED, "Old to leave Archived spaces")
     page.evaluate("() => (window.ordenApp.settings.open = false)")
     switcher(page)
     rows = page.evaluate(SWITCHER_ROWS)
@@ -157,7 +161,7 @@ def drive(browser: Browser) -> None:
         "() => !window.ordenApp.workspace.spaces.some((one) => one.name === 'Old')",
         "Old deleted",
     )
-    wait_for(page, f"!document.querySelector('{SHEET} [data-archived-spaces]')", "Archived spaces empty")
+    wait_for(page, NONE_ARCHIVED, "Archived spaces empty")
     shot(page, "04-deleted")
     if page.evaluate("() => window.ordenApp.workspace.archivedSpaces.roots.length"):
         wrong("Old's archive mark outlived the space")
