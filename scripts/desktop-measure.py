@@ -13,6 +13,7 @@ import psutil
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import crash_told
+from fresh_app import fresh
 
 ROUNDS = int(os.environ.get("ROUNDS", "5"))
 SETTLE = float(os.environ.get("SETTLE", "10"))
@@ -219,7 +220,7 @@ class Build:
         time.sleep(2)
 
     def setup(self):
-        shutil.rmtree(self.config, ignore_errors=True)
+        fresh(self.config)
         began, endpoint, seen = self.start()
         crash_told.told(self.port, self.secret)
         time.sleep(5)

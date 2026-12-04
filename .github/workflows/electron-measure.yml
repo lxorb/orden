@@ -10,7 +10,6 @@ on:
       - apps/desktop/src-tauri/src/engine_electron.rs
       - apps/desktop/src-tauri/src/engine_electron/**
       - scripts/desktop-measure.py
-      - scripts/crash_told.py
   workflow_dispatch:
     inputs:
       os:

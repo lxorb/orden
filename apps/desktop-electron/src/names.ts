@@ -1,7 +1,7 @@
 const UNNAMED = 'so.orden.Orden.Electron'
 export function configured(config: string | undefined, key: 'identifier' | 'version'): string | undefined {
   try {
-    const said: unknown = JSON.parse(config || '{}')
+    const said: unknown = JSON.parse(config ?? '{}')
     const value = typeof said === 'object' && said !== null ? (said as Record<string, unknown>)[key] : undefined
     return typeof value === 'string' && value ? value : undefined
   } catch {
