@@ -593,6 +593,10 @@
   .add-gap:focus-visible {
     color: var(--muted-strong);
   }
+  .phone .add-gap {
+    height: var(--touch-target);
+    color: var(--muted-strong);
+  }
   .night .hair {
     height: 1px;
     margin: 4px 0;

@@ -232,6 +232,30 @@ def drive(browser: Browser) -> None:
     page.evaluate(SWIPE, [60, 300])
     wait_for(page, f"Number(document.querySelector('[data-track-day]').dataset.trackDay) < {day}", "a swipe right showing the day before")
     wait_for(page, "document.querySelectorAll('[data-time-block]').length === 1", "yesterday's block")
+    page.evaluate(
+        f"""() => {{
+          const walk = {TIME}.activities.find((one) => one.name === 'Walk').id
+          const day = new Date(); day.setHours(0, 0, 0, 0)
+          const H = 3600000
+          {TIME}.addSpan({{ start: day.getTime() - 13 * H, end: day.getTime() - 12 * H, activity: walk, source: 'manual' }})
+        }}"""
+    )
+    wait_for(page, "document.querySelectorAll('[data-time-gap]').length === 1", "an hour between yesterday's two blocks")
+    checked(page, "a gap on Day")
+    if page.evaluate("getComputedStyle(document.querySelector('[data-time-gap]')).color") == "rgba(0, 0, 0, 0)":
+        wrong("a gap on Day offers + Add in words that cannot be seen")
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        page.wait_for_timeout(300)
+        DRIVE.shot(page, f"5b-gap-{scheme}")
+    page.emulate_media(color_scheme="light")
+    page.evaluate(
+        f"""() => {{
+          const day = new Date(); day.setHours(0, 0, 0, 0)
+          {TIME}.removeSpan({TIME}.spans.find((one) => one.start === day.getTime() - 13 * 3600000).id)
+        }}"""
+    )
+    wait_for(page, "document.querySelectorAll('[data-time-block]').length === 1", "yesterday's one block again")
     page.locator("[data-track-after]").tap()
     wait_for(page, f"Number(document.querySelector('[data-track-day]').dataset.trackDay) === {day}", "the arrow going back to today")
     page.locator("[data-tab=stats]").tap()
