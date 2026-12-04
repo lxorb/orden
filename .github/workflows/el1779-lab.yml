@@ -43,9 +43,14 @@ jobs:
           U=gui/$(id -u)
           launchctl enable $U/com.apple.notificationcenterui.agent || true
           launchctl bootstrap $U /System/Library/LaunchAgents/com.apple.notificationcenterui.plist 2>&1 || true
-          sleep 5
-          ls "$RUNNER_TEMP/app/orden-electron/Electron.app/Contents/Frameworks"
-          node lab/mac.mjs "$RUNNER_TEMP/app/orden-electron/Electron.app/Contents/MacOS/Electron" mac
+          mkdir -p "$RUNNER_TEMP/labout"
+          P="$RUNNER_TEMP/Outer.app/Contents/Frameworks/Click.app"
+          mkdir -p "$P/Contents/MacOS"
+          swiftc -O -o "$P/Contents/MacOS/click" lab/click.swift
+          printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>so.orden.click</string><key>CFBundleName</key><string>Click</string><key>CFBundleExecutable</key><string>click</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>' > "$P/Contents/Info.plist"
+          codesign --force --sign - "$P"
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$P"
+          node lab/click.mjs "$P/Contents/MacOS/click"
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb dbus-x11 openbox xdotool imagemagick dunst libnotify-bin >/dev/null
