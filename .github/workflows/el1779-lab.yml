@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04]
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/dl" "$RUNNER_TEMP/app"
           gh run download 47275653359 -R lxorb/orden -n electron-shell-app-${{ matrix.os }} -D "$RUNNER_TEMP/dl"
-          tar -xzf "$RUNNER_TEMP"/dl/*.tar.gz -C "$RUNNER_TEMP/app"
+          if [ "$RUNNER_OS" = Windows ]; then tar --force-local -xzf "$(ls "$RUNNER_TEMP"/dl/*.tar.gz)" -C "$RUNNER_TEMP/app"; else tar -xzf "$RUNNER_TEMP"/dl/*.tar.gz -C "$RUNNER_TEMP/app"; fi
           ls "$RUNNER_TEMP/app/orden-electron" | head
       - if: runner.os == 'Windows'
         run: |
@@ -45,7 +45,6 @@ jobs:
         run: |
           sw_vers
           A="$RUNNER_TEMP/app/orden-electron/Electron.app"
-          node lab/notes.mjs "$A/Contents/MacOS/Electron" resources
           H="$A/Contents/Frameworks/Orden Core.app"
           mkdir -p "$H/Contents/MacOS" "$H/Contents/Resources"
           cp "$A/Contents/Resources/orden-core" "$H/Contents/MacOS/orden-core"
@@ -67,12 +66,15 @@ jobs:
           EOF
           plutil -lint "$H/Contents/Info.plist"
           codesign -dv "$H/Contents/MacOS/orden-core" 2>&1 | head -5
-          ORDEN_ELECTRON_CORE="$H/Contents/MacOS/orden-core" node lab/notes.mjs "$A/Contents/MacOS/Electron" helper
-          log show --last 6m --style compact --predicate 'process == "usernoted" OR process == "orden-core" OR subsystem == "com.apple.UserNotifications"' 2>/dev/null | grep -i -E 'orden|bundle|denied|author' | tail -60
+          osascript -e 'tell application "System Events" to get name of every process' | tr ',' '\n' | sed 's/^ //' | sort | tr '\n' ',' ; echo
+          logs() { log show --last 5m --style compact --predicate 'process == "usernoted" OR process == "orden-core" OR process == "NotificationCenter" OR subsystem == "com.apple.UserNotifications" OR subsystem == "com.apple.usernotificationsd"' 2>/dev/null | grep -i -E 'orden|not allowed|denied|authoriz|error' | grep -v -i -E 'appintents|linkd|CoreAnalytics' | cut -c1-400 | tail -80; defaults read com.apple.ncprefs apps 2>/dev/null | grep -B3 -A12 -i orden | head -40; }
           codesign --force --sign - "$H"
-          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$H"
+          codesign -dv "$H" 2>&1 | head -6
           ORDEN_ELECTRON_CORE="$H/Contents/MacOS/orden-core" node lab/notes.mjs "$A/Contents/MacOS/Electron" signed
-          log show --last 6m --style compact --predicate 'process == "usernoted" OR process == "orden-core" OR subsystem == "com.apple.UserNotifications"' 2>/dev/null | grep -i -E 'orden|bundle|denied|author' | tail -60
+          logs
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$H"
+          ORDEN_ELECTRON_CORE="$H/Contents/MacOS/orden-core" node lab/notes.mjs "$A/Contents/MacOS/Electron" registered
+          logs
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb dbus-x11 openbox xdotool imagemagick dunst libnotify-bin >/dev/null
