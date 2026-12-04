@@ -88,6 +88,14 @@
     cursor: default;
     transition: color var(--dur-fast) var(--ease-out);
   }
+  :global([data-touch]) button {
+    position: relative;
+  }
+  :global([data-touch]) button::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--touch-icon) - var(--touch-target)) / 2);
+  }
   button:hover {
     color: var(--text-strong);
   }

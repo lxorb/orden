@@ -713,7 +713,13 @@
               <Tree tree={listing} />
 
               {#if !workspace.files.length && !arriving.coming.size && hiddenKinds.offers('note') && canWriteAt(workspace.activeSpace?.root ?? '')}
-                <button class="empty" onclick={() => workspace.createNote()}>New note</button>
+                {#if phoneTabs}
+                  {#await import('../../mascot/src/api') then { Mascot }}
+                    <div class="bare"><Mascot mood="bored" size={40} /><span>No notes yet</span></div>
+                  {/await}
+                {:else}
+                  <button class="empty" onclick={() => workspace.createNote()}>New note</button>
+                {/if}
               {/if}
 
               {#if workspace.archive.any}
@@ -1117,6 +1123,16 @@
     box-shadow: inset 0 0 0 1px var(--accent);
     border-radius: var(--radius-row);
     background: var(--accent-soft);
+  }
+  .bare {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    color: var(--muted);
+    font-size: var(--touch-text);
   }
   .empty {
     width: 100%;
