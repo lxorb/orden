@@ -38,10 +38,11 @@ export function startsAt(src: string | undefined): boolean {
 export function lets(embedder: string, asked: Asked): boolean {
   return own(embedder) && PARTITION.test(asked.partition ?? '') && startsAt(asked.src)
 }
-export function locked(prefs: WebPreferences): WebPreferences {
+export function locked(prefs: WebPreferences, preload: string): WebPreferences {
   for (const one of LOOSE) Reflect.deleteProperty(prefs, one)
   Reflect.deleteProperty(prefs, 'preloadURL')
   return Object.assign(prefs, {
+    preload,
     nodeIntegration: false,
     nodeIntegrationInSubFrames: false,
     contextIsolation: true,
@@ -51,6 +52,28 @@ export function locked(prefs: WebPreferences): WebPreferences {
   })
 }
 export const plainAgent = (agent: string): string => agent.replace(NAMED, '')
+const PRESSES = new Set(['mouseDown', 'rawKeyDown', 'keyDown', 'touchStart', 'gestureTapDown', 'pointerDown'])
+const PRESS_LASTS = 5000
+export interface Pressed {
+  at: number
+  spent: number
+}
+export function spends(pressed: Pressed, now: number): boolean {
+  if (pressed.at < 0 || now - pressed.at >= PRESS_LASTS || pressed.spent === pressed.at) return false
+  pressed.spent = pressed.at
+  return true
+}
+interface Going {
+  url: string
+  type: string
+  by: number
+  at: number
+}
+const GOING_LASTS = 2000
+const LEAVE_LASTS = 5000
+const going = new Map<number, Going>()
+const leaving = new Map<number, number>()
+const embedders = new Map<number, WebContents>()
 const housedSessions = new WeakSet<Session>()
 const appKeys = new Map<number, AppKey[]>()
 export const SAID = 'orden:said'
@@ -81,14 +104,48 @@ function grantsOf(session: Session): Set<string> {
 }
 function housed(embedder: WebContents, guest: WebContents): void {
   housedSession(guest.session)
+  const id = guest.id
+  embedders.set(id, embedder)
+  guest.once('destroyed', () => {
+    embedders.delete(id)
+    going.delete(id)
+    leaving.delete(id)
+  })
+  const pressed: Pressed = { at: -1, spent: -1 }
+  guest.on('input-event', (_event, input) => {
+    if (PRESSES.has(input.type)) pressed.at = Date.now()
+  })
+  guest.on('before-input-event', (_event, input) => {
+    if (input.type === 'keyDown') pressed.at = Date.now()
+  })
   guest.setWindowOpenHandler(({ url, disposition }) => {
     if (startsAt(url) && url !== 'about:blank')
-      embedder.send(SAID, 'orden://web-asks-open', {
-        contents: guest.id,
+      embedder.send(SAID, spends(pressed, Date.now()) ? 'orden://web-asks-open' : 'orden://web-asks-blocked', {
+        contents: id,
         url,
         behind: disposition === 'background-tab',
       })
     return { action: 'deny' }
+  })
+  guest.on('will-prevent-unload', (event) => {
+    const until = leaving.get(id) ?? 0
+    leaving.delete(id)
+    if (Date.now() < until) {
+      event.preventDefault()
+      return
+    }
+    const went = going.get(id)
+    going.delete(id)
+    const fresh = went && Date.now() - went.at < GOING_LASTS ? went : null
+    const said = { kind: 'beforeunload', message: '', default: null, origin: originOf(guest.getURL()) || null }
+    ask(
+      embedder,
+      'orden://web-asks-dialog',
+      { contents: id, ...said, reload: fresh?.type === 'reload', going: fresh },
+      (leave) => {
+        if (leave) leaving.set(id, Date.now() + LEAVE_LASTS)
+      },
+    )
   })
   heedKeys(embedder, guest)
   const dialogs: NodeJS.EventEmitter = guest
@@ -260,14 +317,40 @@ const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> =
     return true
   },
 }
+function prompted(event: Electron.IpcMainEvent, message: unknown, value: unknown): void {
+  const guest = event.sender
+  const embedder = embedders.get(guest.id)
+  const said =
+    embedder && !embedder.isDestroyed() && event.senderFrame === guest.mainFrame
+      ? dialogOf({ url: guest.getURL(), message: String(message), type: 'prompt', defaultPrompt: String(value) })
+      : null
+  if (!embedder || !said) {
+    event.returnValue = null
+    return
+  }
+  ask(embedder, 'orden://web-asks-dialog', { contents: guest.id, ...said, reload: false }, (ok, text) => {
+    if (!guest.isDestroyed()) event.returnValue = ok ? (text ?? '') : null
+  })
+}
+function went(event: Electron.IpcMainEvent, url: unknown, type: unknown, by: unknown): void {
+  if (!embedders.has(event.sender.id) || event.senderFrame !== event.sender.mainFrame) return
+  going.set(event.sender.id, {
+    url: typeof url === 'string' ? url : '',
+    type: typeof type === 'string' ? type : 'push',
+    by: typeof by === 'number' ? by : 0,
+    at: Date.now(),
+  })
+}
 export function serve(): void {
+  ipcMain.on('orden:prompt', prompted)
+  ipcMain.on('orden:going', went)
   app.on('web-contents-created', (_event, contents) => {
     contents.on('will-attach-webview', (event, prefs, params) => {
       if (!lets(contents.getURL(), params)) {
         event.preventDefault()
         return
       }
-      locked(prefs)
+      locked(prefs, join(__dirname, 'page-preload.cjs'))
       if (params.partition) housedSession(sessions.fromPartition(params.partition))
     })
     contents.on('did-attach-webview', (_attached, guest) => {

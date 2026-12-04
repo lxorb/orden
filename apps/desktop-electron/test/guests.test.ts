@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: {}, ipcMain: {}, session: {}, webContents: {} }))
-const { lets, locked, plainAgent, startsAt } = await import('../src/guests')
+const { lets, locked, plainAgent, spends, startsAt } = await import('../src/guests')
 const OWN = 'tauri://localhost/index.html'
 describe('a web tab element', () => {
   it('is only let in by Orden itself', () => {
@@ -24,18 +24,22 @@ describe('a web tab element', () => {
     expect(startsAt('javascript:alert(1)')).toBe(false)
     expect(startsAt('about:srcdoc')).toBe(false)
   })
-  it('gets no preload, no Node and a sandbox whatever it asked for', () => {
-    const prefs = locked({
-      preload: '/tmp/x.js',
-      nodeIntegration: true,
-      nodeIntegrationInSubFrames: true,
-      contextIsolation: false,
-      sandbox: false,
-      webSecurity: false,
-      webviewTag: true,
-      allowRunningInsecureContent: true,
-    })
+  it("gets only the shell's own preload, no Node and a sandbox whatever it asked for", () => {
+    const prefs = locked(
+      {
+        preload: '/tmp/x.js',
+        nodeIntegration: true,
+        nodeIntegrationInSubFrames: true,
+        contextIsolation: false,
+        sandbox: false,
+        webSecurity: false,
+        webviewTag: true,
+        allowRunningInsecureContent: true,
+      },
+      '/app/page-preload.cjs',
+    )
     expect(prefs).toEqual({
+      preload: '/app/page-preload.cjs',
       nodeIntegration: false,
       nodeIntegrationInSubFrames: false,
       contextIsolation: true,
@@ -43,6 +47,17 @@ describe('a web tab element', () => {
       webSecurity: true,
       webviewTag: false,
     })
+  })
+  it('opens one new window per press of the person, and only for a while after it', () => {
+    const pressed = { at: -1, spent: -1 }
+    expect(spends(pressed, 1000)).toBe(false)
+    pressed.at = 1000
+    expect(spends(pressed, 1200)).toBe(true)
+    expect(spends(pressed, 1300)).toBe(false)
+    pressed.at = 2000
+    expect(spends(pressed, 7000)).toBe(false)
+    pressed.at = 8000
+    expect(spends(pressed, 12999)).toBe(true)
   })
   it("tells sites it is Chrome, not Electron or Orden's shell", () => {
     const agent =

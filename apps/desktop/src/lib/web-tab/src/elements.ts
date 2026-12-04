@@ -51,6 +51,25 @@ interface Held {
   painted: boolean
   place: { x: number; y: number } | null
   placed: string
+  doing: Doing | null
+}
+interface Doing {
+  at: number
+  reload: boolean
+  again: () => unknown
+}
+const DOING_LASTS = 2000
+const leaves = new Map<number, (() => unknown) | null>()
+function did(one: Held, reload: boolean, again: () => unknown): unknown {
+  one.doing = { at: Date.now(), reload, again }
+  return again()
+}
+function goneAgain(view: View, going: unknown): (() => unknown) | null {
+  if (!isRecord(going) || !isString(going.url)) return null
+  const { url, type, by } = going
+  if (type === 'reload') return () => view.reload()
+  if (type === 'traverse' && isNumber(by) && by !== 0) return () => view.goToOffset(by)
+  return url ? () => view.loadURL(url).catch(() => undefined) : null
 }
 const READY_WAITS = 1500
 function within(asked: Promise<unknown>, patience: number): Promise<unknown> {
@@ -236,6 +255,7 @@ function open(args: Args): undefined {
     place: revived && isNumber(revived.x) && isNumber(revived.y) ? { x: revived.x, y: revived.y } : null,
     ready: readied(view),
     placed: HIDDEN,
+    doing: null,
     menu: null,
     playing: false,
   }
@@ -255,11 +275,14 @@ function close(tab: string): void {
     void shell().web('clear', { private: true, clearing: { since: 0, site: true, cache: true } })
   one.view.remove()
 }
-async function found(args: Args): Promise<View> {
+async function heldOf(args: Args): Promise<Held> {
   const one = held.get(String(args.tab))
   if (!one) throw new Error('that page is not open')
   await within(one.ready, READY_WAITS)
-  return one.view
+  return one
+}
+async function found(args: Args): Promise<View> {
+  return (await heldOf(args)).view
 }
 async function trail(view: View): Promise<[string[], number]> {
   const said = await shell().web('trail', { contents: view.getWebContentsId() })
@@ -274,12 +297,13 @@ async function look(view: View): Promise<object> {
   const [x, y] = Array.isArray(place) ? place.map((one) => (isNumber(one) ? one : 0)) : [0, 0]
   return { url: view.getURL(), x, y, trail: urls, at, edited: false }
 }
-function step(view: View, args: Args): void {
+function step(one: Held, args: Args): void {
+  const { view } = one
   const by = isNumber(args.by) ? args.by : 1
-  if (args.step === 'back') view.goToOffset(-by)
-  else if (args.step === 'forward') view.goToOffset(by)
-  else if (args.step === 'reload') view.reload()
-  else if (args.step === 'fresh') view.reloadIgnoringCache()
+  if (args.step === 'back') did(one, false, () => view.goToOffset(-by))
+  else if (args.step === 'forward') did(one, false, () => view.goToOffset(by))
+  else if (args.step === 'reload') did(one, true, () => view.reload())
+  else if (args.step === 'fresh') did(one, true, () => view.reloadIgnoringCache())
   else if (args.step === 'stop') view.stop()
 }
 function acted(one: Held, act: Act): void {
@@ -287,8 +311,8 @@ function acted(one: Held, act: Act): void {
   const at = one.menu?.at ?? { x: 0, y: 0 }
   switch (act.act) {
     case 'step':
-      if (act.to === 'reload') view.reload()
-      else view.goToOffset(act.to === 'back' ? -1 : 1)
+      if (act.to === 'reload') did(one, true, () => view.reload())
+      else did(one, false, () => view.goToOffset(act.to === 'back' ? -1 : 1))
       return
     case 'edit':
       view[act.to]()
@@ -340,10 +364,11 @@ const ANSWERS: Record<string, (args: Args) => unknown> = {
     close(String(args.tab))
   },
   web_navigate: async (args) => {
-    const view = await found(args)
-    if (isString(args.url)) await view.loadURL(args.url).catch(() => undefined)
+    const one = await heldOf(args)
+    const url = args.url
+    if (isString(url)) await did(one, false, () => one.view.loadURL(url).catch(() => undefined))
   },
-  web_step: async (args) => step(await found(args), args),
+  web_step: async (args) => step(await heldOf(args), args),
   web_trail: async (args) => trail(await found(args)),
   web_look: async (args) => look(await found(args)),
   web_zoom: async (args) => {
@@ -383,8 +408,17 @@ const ANSWERS: Record<string, (args: Args) => unknown> = {
   web_download_cancel: (args) => shell().web('download-cancel', { id: args.id }),
   web_clear: (args) => shell().web('clear', { stores: args.stores, clearing: args.clearing, sites: args.sites }),
   web_permission_answer: (args) => shell().web('answer', { id: args.id, allow: args.allow === true }),
-  web_dialog_answer: (args) =>
-    shell().web('answer', { id: args.id, allow: args.ok === true, text: isString(args.text) ? args.text : '' }),
+  web_dialog_answer: async (args) => {
+    const again = isNumber(args.id) ? leaves.get(args.id) : undefined
+    if (isNumber(args.id)) leaves.delete(args.id)
+    const said = await shell().web('answer', {
+      id: args.id,
+      allow: args.ok === true,
+      text: isString(args.text) ? args.text : '',
+    })
+    if (said === true && args.ok === true) void again?.()
+    return said
+  },
 }
 export async function answer(command: string, args: Args = {}): Promise<unknown> {
   const doing = ANSWERS[command]
@@ -422,6 +456,16 @@ const ASKED: Record<string, string> = {
   'orden://web-asks-permission': 'orden://web-permission',
   'orden://web-asks-dialog': 'orden://web-dialog',
   'orden://web-asks-download': 'orden://web-download',
+  'orden://web-asks-blocked': 'orden://web-blocked',
+}
+function leaving(tab: string, said: Args): Args {
+  const one = held.get(tab)
+  if (!one || said.kind !== 'beforeunload' || !isNumber(said.id)) return said
+  const { going, ...rest } = said
+  const doing = one.doing && Date.now() - one.doing.at < DOING_LASTS ? one.doing : null
+  one.doing = null
+  leaves.set(said.id, doing?.again ?? goneAgain(one.view, going))
+  return doing ? { ...rest, reload: doing.reload } : rest
 }
 function tabOf(contents: unknown): string | null {
   for (const [tab, one] of held) {
@@ -442,7 +486,8 @@ export function heardFromShell(event: string, payload: unknown): void {
   if (!isRecord(payload)) return
   const { contents, ...rest } = payload
   const tab = tabOf(contents)
-  if (tab !== null || named === 'orden://web-download') say(named, { ...rest, tab: tab ?? '' })
+  if (tab !== null) say(named, { ...leaving(tab, rest), tab })
+  else if (named === 'orden://web-download') say(named, { ...rest, tab: '' })
   else if (isNumber(rest.id)) void shell().web('answer', { id: rest.id, allow: false })
 }
 let toldFocus: number | null = null

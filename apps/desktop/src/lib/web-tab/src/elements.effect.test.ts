@@ -4,7 +4,7 @@ const shellAsked: { command: string; said: object }[] = []
 vi.stubGlobal('ordenShell', {
   web: (command: string, said: object) => {
     shellAsked.push({ command, said })
-    return Promise.resolve([['https://a.test/', 'https://a.test/b'], 1])
+    return Promise.resolve(command === 'answer' ? true : [['https://a.test/', 'https://a.test/b'], 1])
   },
   heard: (then: (event: string, payload: unknown) => void) => {
     shellSays = then
@@ -225,6 +225,34 @@ describe('a web tab in the Electron build', () => {
     expect(shellAsked.at(-1)).toEqual({ command: 'answer', said: { id: 3, allow: true } })
     await answer('web_dialog_answer', { tab: 't1', id: 5, ok: false, text: null })
     expect(shellAsked.at(-1)).toEqual({ command: 'answer', said: { id: 5, allow: false, text: '' } })
+    for (const stop of stops) stop()
+  })
+  test('asks before a page is left, and on leave does again what was stopped', async () => {
+    hold('t1', made('div'))
+    await answer('web_open', OPEN)
+    const asked: unknown[] = []
+    const stops = await Promise.all(
+      ['orden://web-dialog', 'orden://web-blocked'].map((name) => hear(name, (one) => asked.push(one.payload))),
+    )
+    const unload = { contents: 7, kind: 'beforeunload', message: '', default: null, origin: 'https://a.test' }
+    fake.reload.mockClear()
+    await answer('web_step', { tab: 't1', step: 'reload' })
+    heardFromShell('orden://web-asks-dialog', { ...unload, id: 8, reload: false, going: null })
+    await answer('web_dialog_answer', { tab: 't1', id: 8, ok: true, text: null })
+    expect(fake.reload).toHaveBeenCalledTimes(2)
+    heardFromShell('orden://web-asks-dialog', { ...unload, id: 9, reload: false, going: { url: 'https://a.test/c' } })
+    await answer('web_dialog_answer', { tab: 't1', id: 9, ok: false, text: null })
+    expect(viewOf('t1')?.getURL()).toBe('https://a.test/')
+    heardFromShell('orden://web-asks-dialog', { ...unload, id: 10, reload: false, going: { url: 'https://a.test/c' } })
+    await answer('web_dialog_answer', { tab: 't1', id: 10, ok: true, text: null })
+    expect(viewOf('t1')?.getURL()).toBe('https://a.test/c')
+    heardFromShell('orden://web-asks-blocked', { contents: 7, url: 'https://a.test/pop', behind: false })
+    expect(asked).toEqual([
+      { tab: 't1', ...unload, contents: undefined, id: 8, reload: true },
+      { tab: 't1', ...unload, contents: undefined, id: 9, reload: false },
+      { tab: 't1', ...unload, contents: undefined, id: 10, reload: false },
+      { tab: 't1', url: 'https://a.test/pop', behind: false },
+    ])
     for (const stop of stops) stop()
   })
   test('closed, is gone from the page', async () => {

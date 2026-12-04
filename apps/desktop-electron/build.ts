@@ -6,7 +6,11 @@ const here = import.meta.dirname
 const out = join(here, 'dist')
 await mkdir(out, { recursive: true })
 await build({
-  entryPoints: { main: join(here, 'src', 'main.ts'), preload: join(here, 'src', 'preload.ts') },
+  entryPoints: {
+    main: join(here, 'src', 'main.ts'),
+    preload: join(here, 'src', 'preload.ts'),
+    'page-preload': join(here, 'src', 'page-preload.ts'),
+  },
   outdir: out,
   outExtension: { '.js': '.cjs' },
   bundle: true,

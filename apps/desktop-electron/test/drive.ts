@@ -1561,12 +1561,13 @@ if (runs.first) {
   })
   await step("a key pressed in a note is the note's while a web page is open", async () => {
     const finds = `[...document.querySelectorAll('.findbar')].filter((one) => one.getBoundingClientRect().width > 0).length`
-    await inApp(`
+    const was = await inApp<string | null>(`
       const ws = orden.workspace
       const note = ws.tabs.find((each) => each.kind === 'note')
       if (!note) throw new Error('no note tab')
+      const was = ws.activeTabId ?? null
       ws.activate(note.id)
-      return note.id`)
+      return was`)
     const spot = await until('the text of the note', 10000, async () =>
       run.page<Point | null>(`
         const line = [...document.querySelectorAll('.cm-content .cm-line')].find((one) => one.innerText.trim() && one.getBoundingClientRect().width > 40)
@@ -1584,9 +1585,11 @@ if (runs.first) {
       run.page<number>(`return ${finds} > ${before} ? ${finds} : 0`),
     )
     gesture(keys('escape'))
+    if (was) await inApp(`orden.workspace.activate(${JSON.stringify(was)}); return true`)
+    await sleep(800)
     return { before, after }
   })
-  await step("a web page's dialogs, questions and new windows are asked in the app", async () => {
+  await step("a web page's dialogs, questions, leaving and new windows are asked in the app", async () => {
     const inPage = (code: string): string =>
       `document.querySelector('webview').executeJavaScript(${JSON.stringify(code)}, true)`
     const press = async (label: string): Promise<string> =>
@@ -1607,17 +1610,51 @@ if (runs.first) {
     await run.page(`window.__allowed = ${inPage('Notification.requestPermission()')}; return true`)
     const asked = await press('Allow')
     const allowed = await run.page<string>(`return await window.__allowed`)
+    await run.page(`window.__prompted = ${inPage('prompt("Your name?", "Ada")')}; return true`)
+    const prompting = await press('OK')
+    const named = await run.page<string | null>(`return await window.__prompted`)
+    if (closed !== 'closed' || confirm || allowed !== 'granted' || named !== 'Ada')
+      throw new Error(`the page heard ${JSON.stringify({ closed, confirm, allowed, named })}`)
     const tabs = (): Promise<number> =>
       run.page<number>(`return document.querySelectorAll('.tab .pick[data-tab]').length`)
     const before = await tabs()
-    await run.page(`return ${inPage('window.open(location.origin + "/opened"), true')}`)
-    const after = await until('a tab for the new window', 15000, async () => {
+    await sleep(5500)
+    await run.page(`return ${inPage('window.open(location.origin + "/unasked"), true')}`)
+    const blocked = await until('the pop-up blocked strip', 15000, async () =>
+      run.page<string | null>(`
+        const one = [...document.querySelectorAll('.unplayable')].find((each) => each.innerText.includes('Pop-up blocked'))
+        return one && one.getBoundingClientRect().width > 0 ? one.innerText.replace(/\\s+/g, ' ') : null`),
+    )
+    if ((await tabs()) !== before) throw new Error('a window opened that no press of the person asked for')
+    await run.page(`document.querySelector('.unplayable [aria-label="Close"]')?.click(); return true`)
+    const address = (): Promise<string> => run.page<string>(`return document.querySelector('webview').getURL()`)
+    const was = await address()
+    await run.page(
+      `return ${inPage('onbeforeunload = (event) => { event.preventDefault(); event.returnValue = "" }, true')}`,
+    )
+    await run.page(`return ${inPage('location.href = location.origin + "/left", true')}`)
+    const stay = await press('Stay')
+    await sleep(1500)
+    const stayed = await address()
+    if (stayed !== was) throw new Error(`the page was left although the person stayed: ${stayed}`)
+    await run.page(`return ${inPage('location.href = location.origin + "/left", true')}`)
+    const leave = await press('Leave')
+    const left = await until('the page left', 15000, async () => {
+      const now = await address()
+      return now.endsWith('/left') ? now : null
+    })
+    const button = await run.page<Point>(`
+      await ${inPage(
+        `const one = document.createElement('button'); one.style.cssText = 'position:fixed;inset:0;opacity:0.5'; one.onclick = () => { open(location.origin + '/opened'); one.remove() }; document.body.append(one); true`,
+      )}
+      const box = document.querySelector('webview').getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }`)
+    gesture(clicked(await onScreen(run, button)))
+    const after = await until('a tab for the window a press opened', 15000, async () => {
       const now = await tabs()
       return now > before ? now : null
     })
-    if (closed !== 'closed' || confirm || allowed !== 'granted')
-      throw new Error(`the page heard ${JSON.stringify({ closed, confirm, allowed })}`)
-    return { alerted, confirmed, asked, allowed, tabs: [before, after] }
+    return { alerted, confirmed, asked, allowed, prompting, named, blocked, stay, leave, left, tabs: [before, after] }
   })
   await step("a web page's download lands in the downloads folder, and its cookie is kept", async () => {
     const url = await sited()
