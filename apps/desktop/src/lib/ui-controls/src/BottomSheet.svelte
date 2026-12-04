@@ -58,8 +58,9 @@
     margin: 0 auto;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: var(--space-2) var(--space-4) var(--touch-bottom);
+    padding: var(--space-2) var(--space-4) var(--space-4);
     border-top: 1px solid var(--line-strong);
+    border-bottom: var(--edge-bottom) solid var(--surface);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background: var(--surface);
     color: var(--text);

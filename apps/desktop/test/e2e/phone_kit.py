@@ -528,19 +528,26 @@ def shade_press(words: str, shots: Path) -> bool:
     time.sleep(1)
     return found is not None
 GESTURE_STRIP = 32
-IN_THE_STRIP = """((strip) => {
-  const floor = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inset-bottom')) || 0
-  const edge = innerHeight - Math.max(floor, strip)
-  return [...document.querySelectorAll('[data-phone-bar] button, [data-phone-add]')].flatMap((one) => {
+EDGE_FLOOR = 8
+IN_THE_STRIP = """((strip, floor) => {
+  const told = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inset-bottom')) || 0
+  const taps = 'button, a[href], input:not([type=hidden]), textarea, select, [role=button], [role=menuitem], [role=option], [role=tab], [role=switch]'
+  return [...document.querySelectorAll(taps)].flatMap((one) => {
     const box = one.getBoundingClientRect()
-    if (!box.width || !box.height) return []
+    if (!box.width || !box.height || box.bottom > innerHeight + 0.5) return []
+    const barred = !!one.closest('[data-phone-bar]')
+    const edge = innerHeight - Math.max(told, barred ? strip : floor)
     const middle = box.top + box.height / 2
-    return middle >= edge ? [`${(one.getAttribute('aria-label') || one.textContent || one.tagName).trim()} centred ${Math.round(innerHeight - middle)}px from the bottom`] : []
+    if (middle < edge) return []
+    const x = Math.min(innerWidth - 1, Math.max(0, box.left + box.width / 2))
+    const hit = document.elementFromPoint(x, middle)
+    if (!hit || !(one === hit || one.contains(hit))) return []
+    return [`${(one.getAttribute('aria-label') || one.textContent || one.tagName).trim().slice(0, 40)} centred ${Math.round(innerHeight - middle)}px from the bottom`]
   })
 })"""
 COUNTED = (
     "small target",
-    "bar target in the gesture strip",
+    "target in the gesture strip",
     "touch targets on each other",
     "clipped text",
     "overlapping text",
@@ -613,7 +620,7 @@ class Phone:
         self.count("clipped text", where, [*said["clipped"], *wide])
         self.count("overlapping text", where, said["overlapping"])
         self.count("header off the screen", where, self.page.evaluate(f"({HEADS})()"))
-        self.count("bar target in the gesture strip", where, self.page.evaluate(f"{IN_THE_STRIP}({GESTURE_STRIP})"))
+        self.count("target in the gesture strip", where, self.page.evaluate(f"{IN_THE_STRIP}({GESTURE_STRIP}, {EDGE_FLOOR})"))
         if not shape:
             self.count("small target", where, said["small"])
             self.count("touch targets on each other", where, said["crowded"])

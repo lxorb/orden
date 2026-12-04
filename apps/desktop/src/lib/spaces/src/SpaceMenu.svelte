@@ -160,9 +160,10 @@
     inset: auto 0 0;
     z-index: var(--z-sheet);
     max-height: 80%;
-    padding: var(--space-2) var(--space-2) var(--touch-bottom);
+    padding: var(--space-2) var(--space-2) var(--space-4);
     border: none;
     border-top: 1px solid var(--line-strong);
+    border-bottom: var(--edge-bottom) solid var(--surface);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background: var(--surface);
     box-shadow: none;
