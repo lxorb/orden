@@ -1,0 +1,145 @@
+name: electron-measure
+
+on:
+  push:
+    branches: [unstable, 'tmp/ci-*']
+    paths:
+      - .github/workflows/electron-measure.yml
+      - apps/desktop-electron/**
+      - apps/desktop/src-tauri/linux/tauri-runtime-electron/**
+      - apps/desktop/src-tauri/src/engine_electron.rs
+      - apps/desktop/src-tauri/src/engine_electron/**
+      - scripts/desktop-measure.py
+  workflow_dispatch:
+    inputs:
+      os:
+        description: 'The runners to measure on, as a JSON list'
+        default: '["ubuntu-24.04","windows-latest","macos-latest"]'
+
+concurrency:
+  group: electron-measure-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os || '["ubuntu-24.04","windows-latest","macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAURI_CONFIG: '{"identifier":"so.orden.Orden.Electron"}'
+      ORDEN_USAGE: 'off'
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          toolchain: stable
+
+      - name: The desktop manifest
+        run: bash scripts/linux-cef.sh
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          env-vars: ImageVersion
+          workspaces: apps/desktop/src-tauri
+          key: electron-measure
+          save-if: ${{ github.ref == 'refs/heads/unstable' }}
+
+      - name: System dependencies
+        if: runner.os == 'Linux'
+        run: bash scripts/ci-apt.sh --no-install-recommends libdbus-1-dev libwayland-dev xvfb dbus-x11 openbox
+
+      - name: Frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @orden/desktop build
+
+      - name: The core, as a release
+        run: cargo build --release --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --no-default-features --features electron
+
+      - name: The Electron build
+        working-directory: apps/desktop-electron
+        run: |
+          pnpm run electron
+          pnpm build
+          suffix=""
+          [ "$RUNNER_OS" = Windows ] && suffix=.exe
+          node pack.ts "../desktop/src-tauri/target/release/orden$suffix"
+
+      - name: The Tauri build of the edge release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tauri
+          case "$RUNNER_OS" in
+            Linux)
+              gh release download edge -R lxorb/orden -p '*-linux-x64.deb' -D tauri
+              bash scripts/ci-apt.sh ./tauri/*.deb
+              exe=/usr/bin/orden ;;
+            Windows)
+              gh release download edge -R lxorb/orden -p 'Orden-*-windows-x64-setup.exe' -D tauri
+              "$(ls tauri/*.exe)" //S
+              sleep 30
+              exe=$(find "$LOCALAPPDATA" -iname 'orden.exe' | head -1)
+              exe=$(cygpath -w "$exe") ;;
+            macOS)
+              gh release download edge -R lxorb/orden -p 'Orden-*-macos-arm64.dmg' -D tauri
+              hdiutil attach -nobrowse -mountpoint /tmp/orden-dmg tauri/*.dmg
+              cp -R /tmp/orden-dmg/*.app tauri/
+              hdiutil detach /tmp/orden-dmg
+              exe=$(ls -d "$PWD"/tauri/*.app/Contents/MacOS/* | head -1) ;;
+          esac
+          ls tauri
+          echo "TAURI_EXE=$exe" >> "$GITHUB_ENV"
+
+      - name: Start, memory and idle CPU, against Tauri's as the ceiling
+        env:
+          OUT: measure-out
+          ROUNDS: '5'
+        run: |
+          py=python3
+          [ "$RUNNER_OS" = Windows ] && py=python
+          $py -m pip install -q --break-system-packages psutil 2>/dev/null || $py -m pip install -q psutil
+          dist="$PWD/apps/desktop-electron/dist/orden-electron"
+          case "$RUNNER_OS" in
+            Linux)
+              id=$(grep -aoE '"identifier": ?"[^"]+"' "$(readlink -f "$TAURI_EXE")" | head -1 | sed -E 's/.*"([^"]+)"$/\1/')
+              spec=$($py -c 'import json,sys; print(json.dumps([{"name":"tauri","argv":[sys.argv[1]],"id":sys.argv[2]},{"name":"electron","argv":[sys.argv[3],"--no-sandbox"],"id":"so.orden.Orden.Electron"}]))' "$TAURI_EXE" "$id" "$dist/orden-electron")
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c 'openbox --sm-disable & sleep 2; "$0" scripts/desktop-measure.py "$1"' "$py" "$spec" ;;
+            Windows)
+              id=$(grep -aoE '"identifier": ?"[^"]+"' "$(cygpath -u "$TAURI_EXE")" | head -1 | sed -E 's/.*"([^"]+)"$/\1/')
+              spec=$($py -c 'import json,sys; print(json.dumps([{"name":"tauri","argv":[sys.argv[1]],"id":sys.argv[2]},{"name":"electron","argv":[sys.argv[3]],"id":"so.orden.Orden.Electron"}]))' "$TAURI_EXE" "$id" "$(cygpath -w "$dist/electron.exe")")
+              $py scripts/desktop-measure.py "$spec" ;;
+            macOS)
+              id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$(dirname "$(dirname "$TAURI_EXE")")/Info.plist")
+              spec=$($py -c 'import json,sys; print(json.dumps([{"name":"tauri","argv":[sys.argv[1]],"id":sys.argv[2]},{"name":"electron","argv":[sys.argv[3]],"id":"so.orden.Orden.Electron"}]))' "$TAURI_EXE" "$id" "$dist/Electron.app/Contents/MacOS/Electron")
+              $py scripts/desktop-measure.py "$spec" ;;
+          esac
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: electron-measure-${{ matrix.os }}
+          path: measure-out
+          retention-days: 14
+          if-no-files-found: ignore
