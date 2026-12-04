@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ app: {}, ipcMain: {}, webContents: {} }))
+vi.mock('electron', () => ({ app: {}, ipcMain: {}, session: {}, webContents: {} }))
 const { lets, locked, plainAgent, startsAt } = await import('../src/guests')
 const OWN = 'tauri://localhost/index.html'
 describe('a web tab element', () => {

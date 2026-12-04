@@ -1,4 +1,4 @@
-import { app, ipcMain, webContents } from 'electron'
+import { app, ipcMain, session as sessions, webContents } from 'electron'
 import type { IpcMainInvokeEvent, Session, WebContents, WebPreferences } from 'electron'
 import { guard, own } from './permissions'
 
@@ -43,12 +43,14 @@ export function locked(prefs: WebPreferences): WebPreferences {
   })
 }
 export const plainAgent = (agent: string): string => agent.replace(NAMED, '')
-const sessions = new WeakSet<Session>()
+const housedSessions = new WeakSet<Session>()
 function housed(guest: WebContents): void {
+  housedSession(guest.session)
   guest.setWindowOpenHandler(() => ({ action: 'deny' }))
-  const { session } = guest
-  if (sessions.has(session)) return
-  sessions.add(session)
+}
+function housedSession(session: Session): void {
+  if (housedSessions.has(session)) return
+  housedSessions.add(session)
   guard(session)
   session.setUserAgent(plainAgent(session.getUserAgent()))
 }
@@ -74,6 +76,7 @@ export function serve(): void {
         return
       }
       locked(prefs)
+      if (params.partition) housedSession(sessions.fromPartition(params.partition))
     })
     contents.on('did-attach-webview', (_attached, guest) => {
       housed(guest)

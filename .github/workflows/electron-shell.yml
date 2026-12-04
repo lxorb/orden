@@ -160,6 +160,8 @@ jobs:
           mkdir -p electron && tar -xzf packed/*.tar.gz -C electron
           echo "SHELL_BIN=$PWD/electron/orden-electron/orden-electron" >> "$GITHUB_ENV"
           echo "SHELL_DIR=$PWD/electron/orden-electron/" >> "$GITHUB_ENV"
+          sudo chown root:root electron/orden-electron/chrome-sandbox
+          sudo chmod 4755 electron/orden-electron/chrome-sandbox
           bash scripts/ci-apt.sh sway xwayland grim dbus python3-gi python3-pil gir1.2-glib-2.0 libgl1-mesa-dri libegl-mesa0 libxkbcommon-tools ffmpeg xsettingsd
 
       - name: The window moved by its strip and resized by its edge, under sway

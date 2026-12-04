@@ -101,14 +101,18 @@ function put(one: Held, into: HTMLElement): void {
   one.moving = one.moving.then(() => moving(one, into)).catch(() => undefined)
 }
 function moved(tab: string, view: View): void {
-  say('orden://web-tab', {
-    tab,
-    url: view.getURL(),
-    title: view.getTitle(),
-    back: view.canGoBack(),
-    forward: view.canGoForward(),
-    loading: view.isLoading(),
-  })
+  try {
+    say('orden://web-tab', {
+      tab,
+      url: view.getURL(),
+      title: view.getTitle(),
+      back: view.canGoBack(),
+      forward: view.canGoForward(),
+      loading: view.isLoading(),
+    })
+  } catch {
+    say('orden://web-tab', { tab, url: '', title: '', back: false, forward: false, loading: true })
+  }
 }
 function heed(tab: string, one: Held): void {
   const { view } = one
