@@ -32,11 +32,13 @@
     freeScroll,
     hand,
     holdFreeScroll,
+    InkIndex,
     inks,
     matches,
     pens,
     putWords,
     RightPan,
+    Rubbing,
     rubReach,
     run,
     takesOver,
@@ -73,10 +75,10 @@
     readPalette,
     inkOnPaper,
     isPaper,
+    liveOnPaper,
     onPaper,
     paperInk,
     rubbedBetween,
-    rubbedOut,
     sized,
     strokesInLasso,
     Stylus,
@@ -396,9 +398,15 @@
   $effect(() => () => {
     store.halt()
   })
+  let glass: { left: number; top: number } | null = null
+  function glassNow(): { left: number; top: number } {
+    if (glass) return glass
+    queueMicrotask(() => (glass = null))
+    return (glass = host?.getBoundingClientRect() ?? { left: 0, top: 0 })
+  }
   function screenAt(event: { clientX: number; clientY: number }): Point {
-    const box = host?.getBoundingClientRect()
-    return { x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0) }
+    const box = glassNow()
+    return { x: event.clientX - box.left, y: event.clientY - box.top }
   }
   function planeAt(event: { clientX: number; clientY: number }): Point {
     const at = screenAt(event)
@@ -439,22 +447,23 @@
     | { kind: 'pinch'; ids: [number, number]; screens: [Point, Point]; apart: number }
     | { kind: 'choose'; id: number; held: Chosen }
   let gesture = $state.raw<Gesture | null>(null)
+  $effect(() => {
+    store.holding = gesture !== null
+  })
   let predicted = $state.raw<InkPoint[]>([])
   let pointing = $state.raw<Point | null>(null)
   let driver = $state.raw<{ id: number; touch: boolean; screen: Point; since: number } | null>(null)
   const live = $derived.by(() => {
     if (gesture?.kind !== 'draw') return null
-    return { ...gesture.stroke, points: [...gesture.stroke.points, ...predicted] }
+    return gesture.stroke
   })
   const dragging = $derived(gesture?.kind === 'drag' ? gesture.offset : { x: 0, y: 0 })
-  const shownInk = $derived(
-    inkOnPaper(
-      dragging.x || dragging.y ? movedBy(canvas, store.picked, dragging.x, dragging.y).ink : canvas.ink,
-      sheetsOfPaper,
-      inkOfPaper,
-    ),
-  )
-  const liveShown = $derived(live && (inkOnPaper([live], sheetsOfPaper, inkOfPaper)[0] ?? live))
+  const shownInk = $derived.by(() => {
+    follows(rubbed)
+    const ink = dragging.x || dragging.y ? movedBy(canvas, store.picked, dragging.x, dragging.y).ink : canvas.ink
+    return inkOnPaper(rubbing ? rubbing.over(ink) : ink, sheetsOfPaper, inkOfPaper)
+  })
+  const liveShown = $derived(live && liveOnPaper(live, sheetsOfPaper, inkOfPaper))
   const caught = $derived.by(() => {
     const wanted = new Set(store.picked)
     const strokes = canvas.ink.filter((one) => wanted.has(one.id)).map((one) => one.id)
@@ -571,7 +580,7 @@
     if (one && driver?.touch && kind === 'touch' && driver.id !== event.pointerId) {
       if (!takesOver(one.kind, driver.since, event.timeStamp)) return
       store.halt()
-      if (one.kind === 'erase') store.takeBack(one.run)
+      if (one.kind === 'erase') unrub()
       predicted = []
       gesture = {
         kind: 'pinch',
@@ -991,7 +1000,10 @@
     const mine = one?.kind === 'pinch' ? one.ids.includes(event.pointerId) : one?.id === event.pointerId
     if (!mine) return
     const by = driver
-    if (one?.kind === 'erase' && by?.touch) store.takeBack(one.run)
+    if (one?.kind === 'erase') {
+      if (by?.touch) unrub()
+      else rubOut(one.run)
+    }
     gesture = null
     driver = null
     predicted = []
@@ -1006,7 +1018,7 @@
     one.x === other.x && one.y === other.y && one.scale === other.scale
   function dropTouch() {
     const one = gesture
-    if (one?.kind === 'erase') store.takeBack(one.run)
+    if (one?.kind === 'erase') unrub()
     gesture = null
     driver = null
     predicted = []
@@ -1019,6 +1031,10 @@
     if (!one) return
     if (one.kind === 'pan' || one.kind === 'pinch') {
       if (one.kind === 'pan' && one.onSlot && !one.moved) madePage()
+      return
+    }
+    if (one.kind === 'erase') {
+      rubOut(one.run)
       return
     }
     if (one.kind === 'draw') {
@@ -1036,8 +1052,22 @@
       store.edit(movedBy(canvas, store.picked, one.offset.x, one.offset.y))
     }
   }
+  const index = new InkIndex()
+  let rubbing: Rubbing | null = null
+  let rubbed = $state(0)
   function rub(ats: readonly Point[], by: { run: string; reach: number; whole: boolean }) {
-    store.edit(rubbedOut(canvas, ats, by.reach, by.whole), by.run)
+    if (store.readOnly) return
+    rubbing ??= new Rubbing(index)
+    if (rubbing.rub(canvas.ink, ats, by.reach, by.whole)) rubbed++
+  }
+  function unrub() {
+    rubbing = null
+    rubbed++
+  }
+  function rubOut(run: string) {
+    const done = rubbing
+    unrub()
+    if (done?.touched) store.edit({ ...canvas, ink: [...done.over(canvas.ink)] }, run)
   }
   function madePage() {
     const number = store.addPage()
@@ -1285,7 +1315,16 @@
     {/if}
   </div>
 
-  <CanvasInk ink={shownInk} live={liveShown} {camera} {width} {height} picked={new Set(store.picked)} {palette} />
+  <CanvasInk
+    ink={shownInk}
+    live={liveShown}
+    ahead={predicted}
+    {camera}
+    {width}
+    {height}
+    picked={store.pickedSet}
+    {palette}
+  />
 
   <PagesZoom zoom={camera.scale} />
 

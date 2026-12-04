@@ -4,6 +4,7 @@ import { holdsExtras, mergedExtras } from './canvas-extras'
 export const TOMBSTONE_KEPT = 90 * 24 * 60 * 60 * 1000
 const byId = <T extends Thing>(things: readonly T[]): Map<string, T> =>
   new Map(things.map((thing) => [thing.id, thing]))
+const exact = new WeakSet<Record<string, number>>()
 export function stamped(before: Canvas, after: Canvas, now: number): Canvas {
   const changed: string[] = []
   const removed: string[] = []
@@ -14,11 +15,17 @@ export function stamped(before: Canvas, after: Canvas, now: number): Canvas {
   diff(before.ink, after.ink, touched)
   const touchedIds = new Set(changed)
   const at = noTimes()
-  const stamp = (id: string) => {
-    const when = touchedIds.has(id) ? now : timeIn(before.at, id)
-    if (when !== undefined) at[id] = when
+  if (!removed.length && exact.has(before.at)) {
+    Object.assign(at, before.at)
+    for (const id of changed) at[id] = now
+  } else {
+    const stamp = (id: string) => {
+      const when = touchedIds.has(id) ? now : timeIn(before.at, id)
+      if (when !== undefined) at[id] = when
+    }
+    for (const things of [after.nodes, after.edges, after.ink]) for (const thing of things) stamp(thing.id)
   }
-  for (const thing of [...after.nodes, ...after.edges, ...after.ink]) stamp(thing.id)
+  exact.add(at)
   const gone = noTimes()
   for (const [id, since] of Object.entries(before.gone)) {
     if (at[id] !== undefined || now - since >= TOMBSTONE_KEPT) continue

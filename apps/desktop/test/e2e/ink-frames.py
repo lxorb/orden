@@ -259,6 +259,31 @@ BOARD = (
     "}"
 )
 RESULTS: dict[str, dict[str, float]] = {}
+BUDGETS: dict[str, dict[str, float]] = {
+    "write short": {"busy": 30, "script": 6, "gapMax": 250},
+    "write long": {"busy": 30, "script": 6, "gapMax": 250},
+    "rub area": {"busy": 40, "script": 14, "gapMax": 250},
+    "rub stroke": {"busy": 40, "script": 14, "gapMax": 250},
+    "pan": {"script": 15, "gapMax": 250},
+    "pinch": {"script": 10, "gapMax": 300},
+    "latency": {"p50": 50},
+    "save": {"longest": 300},
+    "rubbed save": {"longest": 300},
+    "write long counted": {"curves": 400, "cleared": 50_000, "pasted": 50_000},
+    "rub area counted": {"cleared": 200_000, "pasted": 50_000},
+    "pan counted": {"cleared": 300_000, "pasted": 50_000},
+    "pinch counted": {"cleared": 1_000_000, "pasted": 50_000},
+}
+def over_budget() -> None:
+    for surface in ("notebook", "canvas"):
+        for name, most in BUDGETS.items():
+            got = RESULTS.get(f"{surface} {name}")
+            if got is None:
+                wrong(f"[{surface} {name}] was never measured")
+                continue
+            for key, limit in most.items():
+                if got.get(key, 0) > limit:
+                    wrong(f"[{surface} {name}] {key} {got[key]:,.1f} is over its budget of {limit:,}")
 def top_functions(profile: dict[str, Any], most: int = 18) -> list[str]:
     nodes = {one["id"]: one for one in profile["nodes"]}
     own: dict[str, float] = {}
@@ -335,6 +360,9 @@ def counted(page: Page, label: str, script: str, args: Any = None) -> dict[str, 
     return each
 def saved(page: Page, cdp: Any, label: str) -> None:
     cdp.send("Emulation.setCPUThrottlingRate", {"rate": THROTTLE})
+    if PROFILE:
+        cdp.send("Profiler.enable")
+        cdp.send("Profiler.start")
     got = page.evaluate(
         """async () => {
           const longs = []
@@ -346,6 +374,11 @@ def saved(page: Page, cdp: Any, label: str) -> None:
         }"""
     )
     cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
+    if PROFILE:
+        profile = cdp.send("Profiler.stop")["profile"]
+        say(f"[{label} save] with what it calls:")
+        for line in inclusive(profile, 30):
+            say("    " + line)
     RESULTS[f"{label} save"] = {"longest": max(got, default=0), "sum": sum(got)}
     say(f"[{label}] saving after the last stroke: long tasks {[round(one) for one in got]}")
 def latency(page: Page, cdp: Any, label: str) -> None:
@@ -380,35 +413,46 @@ def press(page: Page, key: str) -> None:
     page.locator(".pages:visible, .canvas:visible").first.focus()
     page.keyboard.press(key)
     page.wait_for_timeout(200)
+HOME = "() => { const tab = window.ordenApp.workspace.active; window.__home ??= { ...tab.camera }; tab.camera = { ...window.__home } }"
+def home(page: Page) -> None:
+    page.evaluate(HOME)
+    page.wait_for_timeout(600)
 def surface(page: Page, cdp: Any, label: str) -> None:
+    page.evaluate("() => { window.__home = null }")
+    home(page)
     press(page, "d")
     timed(page, cdp, f"{label} write short", "() => window.__write(12, 12)")
     timed(page, cdp, f"{label} write long", "() => window.__write(1, 220)")
     saved(page, cdp, label)
     latency(page, cdp, label)
+    home(page)
     press(page, "e")
     timed(page, cdp, f"{label} rub area", "() => window.__rub(4, 40, false)")
     timed(page, cdp, f"{label} rub stroke", "() => window.__rub(4, 40, true)")
     saved(page, cdp, f"{label} rubbed")
+    home(page)
     press(page, "v")
     timed(page, cdp, f"{label} pan", "() => window.__pan(160, 14)")
-    page.evaluate("() => { const tab = window.ordenApp.workspace.active; tab.camera = { ...tab.camera, y: 300 } }")
-    page.wait_for_timeout(600)
+    home(page)
     timed(page, cdp, f"{label} pinch", "() => window.__pinch(160)")
-    page.evaluate("() => { const tab = window.ordenApp.workspace.active; tab.camera = { ...tab.camera, y: 300 } }")
-    page.wait_for_timeout(1200)
+    home(page)
     fling = page.evaluate("() => window.__fling()")
     RESULTS[f"{label} fling"] = fling
     say(f"[{label}] a fling: dragged {fling['dragged']:.0f} px, coasted {fling['coasted']:.0f} px in {fling['ms']:.0f} ms")
     if fling["coasted"] < fling["dragged"] * 0.5 or fling["ms"] < 400:
         wrong(f"[{label}] a fast scroll stops with the finger: {fling}")
+    home(page)
     press(page, "d")
     counted(page, f"{label} write long", "() => window.__write(1, 220)")
+    home(page)
     press(page, "e")
     counted(page, f"{label} rub area", "() => window.__rub(2, 40, false)")
+    home(page)
     press(page, "v")
     counted(page, f"{label} pan", "() => window.__pan(80, 14)")
+    home(page)
     counted(page, f"{label} pinch", "() => window.__pinch(80)")
+    home(page)
 def drive(browser: Browser) -> None:
     context = browser.new_context(**TABLET)
     context.add_init_script(COUNTING)
@@ -428,10 +472,14 @@ def drive(browser: Browser) -> None:
     say(f"a canvas with {many} strokes")
     wait_for(page, "!![...document.querySelectorAll('.canvas')].find((one) => one.getClientRects().length > 0)", "the canvas")
     page.evaluate("() => { const tab = window.ordenApp.workspace.active; tab.camera = { x: 0, y: 0, scale: 1 } }")
+    page.wait_for_timeout(1500)
+    press(page, "d")
+    page.evaluate("() => window.__write(1, 4)")
     page.wait_for_timeout(6000)
     surface(page, cdp, "canvas")
     shot(page, "canvas")
     DRIVE.shots.mkdir(parents=True, exist_ok=True)
     (DRIVE.shots / "results.json").write_text(json.dumps(RESULTS, indent=1), encoding="utf-8")
+    over_budget()
     context.close()
 raise SystemExit(DRIVE.run(drive, "the pen, the eraser, the zoom and the scroll keep to their frame budgets on a tablet"))

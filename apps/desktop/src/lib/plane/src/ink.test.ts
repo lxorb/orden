@@ -540,6 +540,16 @@ describe('the guess at where the nib is going', () => {
     expect(led!.x).toBeLessThanOrEqual(20)
     expect(led!.x).toBeGreaterThan(10)
   })
+  test('reaches as far as the hand moves in a frame, when the samples say when they were taken', () => {
+    const [led] = leadPoint(point(0, 0, 0.5, 100), point(4, 0, 0.5, 104), [
+      point(12, 0, 0.5, 110),
+      point(20, 0, 0.5, 116),
+      point(60, 0, 0.5, 140),
+    ])
+    expect(led?.x).toBe(20)
+    const [held] = leadPoint(point(0, 0, 0.5, 100), point(4, 0, 0.5, 104), [point(40, 0, 0.5, 112)])
+    expect(held?.x).toBe(20)
+  })
   test('is thrown away when it turns a corner', () => {
     expect(leadPoint(before, nib, [point(-20, 0)])).toEqual([])
     expect(leadPoint(before, nib, [point(10, 40)])).toEqual([])

@@ -56,7 +56,8 @@ export class CanvasStore implements PlaneSurface {
   private readonly note: NoteDoc
   private readonly history: CanvasHistory
   private at = -1
-  private readonly writing = afterQuiet(() => this.commit(), WRITE_DELAY)
+  holding = false
+  private readonly writing = afterQuiet(() => (this.holding ? this.writing() : this.commit()), WRITE_DELAY)
   private during: string | null = null
   private wrote: Written | null = null
   private opened: { canvas: Canvas; revision: number } | null = null
@@ -228,6 +229,7 @@ export class CanvasStore implements PlaneSurface {
     drawn.delete(this.mine)
   }
   part() {
+    this.holding = false
     flushHeldEdits()
     this.writing.flush()
     LEFT.set(this.tab, { note: this.note, revision: this.at, history: this.history })

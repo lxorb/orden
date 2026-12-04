@@ -262,25 +262,32 @@ function cutInk(canvas: Canvas, cut: (stroke: InkStroke) => InkStroke[]): Canvas
 export function rubbedOut(canvas: Canvas, ats: readonly Point[], reach: number, whole: boolean): Canvas {
   const way = bounds(ats.map((at) => ({ ...at, width: 0, height: 0 })))
   if (!way) return canvas
-  return cutInk(canvas, (stroke) => {
-    const box = strokeBox(stroke)
-    const room = reach + stroke.size / 2 + 1
-    const near = {
-      x: way.x - room,
-      y: way.y - room,
-      width: way.width + room * 2,
-      height: way.height + room * 2,
-    }
-    if (!overlaps(box, near)) return [stroke]
-    let pieces: InkStroke[] = [stroke]
-    for (const at of ats) {
-      if (!pieces.length) break
-      pieces = pieces.flatMap((piece) =>
-        !nearStroke(piece, at, reach) ? [piece] : whole ? [] : erased(piece, at, reach),
-      )
-    }
-    return pieces
-  })
+  return cutInk(canvas, (stroke) => rubbedStroke(stroke, ats, reach, whole, way))
+}
+export function rubbedStroke(
+  stroke: InkStroke,
+  ats: readonly Point[],
+  reach: number,
+  whole: boolean,
+  way: Box,
+): InkStroke[] {
+  const box = strokeBox(stroke)
+  const room = reach + stroke.size / 2 + 1
+  const near = {
+    x: way.x - room,
+    y: way.y - room,
+    width: way.width + room * 2,
+    height: way.height + room * 2,
+  }
+  if (!overlaps(box, near)) return [stroke]
+  let pieces: InkStroke[] = [stroke]
+  for (const at of ats) {
+    if (!pieces.length) break
+    pieces = pieces.flatMap((piece) =>
+      !nearStroke(piece, at, reach) ? [piece] : whole ? [] : erased(piece, at, reach),
+    )
+  }
+  return pieces
 }
 export function withText(canvas: Canvas, id: string, text: string): Canvas {
   const node = nodeById(canvas, id)

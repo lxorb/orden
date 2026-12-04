@@ -185,9 +185,12 @@ test('what a finger rubbed out comes back when the system cancels the touch as a
   tools.choose('erase')
   pointer('pointerdown', 5, 'touch', 150, 240, 1)
   for (let y = 244; y <= 260; y += 4) pointer('pointermove', 5, 'touch', 150, y, 1)
-  expect(drawn()).not.toBe(before)
   pointer('pointercancel', 5, 'touch', 150, 260, 0)
   expect(drawn()).toBe(before)
+  pointer('pointerdown', 6, 'touch', 150, 240, 1)
+  for (let y = 244; y <= 260; y += 4) pointer('pointermove', 6, 'touch', 150, y, 1)
+  pointer('pointerup', 6, 'touch', 150, 260, 0)
+  expect(drawn()).not.toBe(before)
 })
 test('a pen stroke the browser cancels while the pen tip still writes goes on, as on a canvas', () => {
   tools.choose('draw')

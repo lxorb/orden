@@ -5,12 +5,12 @@ import { INK_STYLES, inkOpacity, outlineOf, strokeBox, traceInk } from './ink'
 
 export type Paintable = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 const paths = new WeakMap<InkStroke, Path2D>()
-export function pathOf(stroke: InkStroke, finished = true): Path2D {
-  const held = finished ? paths.get(stroke) : undefined
+export function pathOf(stroke: InkStroke): Path2D {
+  const held = paths.get(stroke)
   if (held) return held
   const path = new Path2D()
-  traceInk(outlineOf(stroke, finished), path)
-  if (finished) paths.set(stroke, path)
+  traceInk(outlineOf(stroke), path)
+  paths.set(stroke, path)
   return path
 }
 export function outlined(stroke: InkStroke): boolean {
@@ -187,30 +187,21 @@ export function firstSeen(strokes: readonly InkStroke[]): Map<string, number> {
   }
   return order
 }
-export function paintPicked(
+export function outlinePicked(
   ctx: Paintable,
-  strokes: readonly InkStroke[],
+  strokes: Iterable<InkStroke>,
   picked: ReadonlySet<string>,
-  view: View,
+  width: number,
   palette: Palette,
 ) {
   if (!picked.size) return
-  const box = seen(view)
-  place(ctx, view)
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
   ctx.strokeStyle = palette.accent ?? '#4c6ef5'
-  ctx.lineWidth = 1.5 / view.camera.scale
-  for (const stroke of strokes) {
-    if (picked.has(stroke.id) && meets(strokeBox(stroke), box)) ctx.stroke(pathOf(stroke))
-  }
-  plain(ctx)
+  ctx.lineWidth = width
+  for (const stroke of strokes) if (picked.has(stroke.id)) ctx.stroke(pathOf(stroke))
 }
-export function paintLive(ctx: Paintable, stroke: InkStroke | null, view: View, palette: Palette) {
-  wipe(ctx, view.width * view.ratio, view.height * view.ratio)
-  if (!stroke) return
-  place(ctx, view)
+export function paintLive(ctx: Paintable, stroke: InkStroke, path: Path2D, palette: Palette) {
   inkStyle(ctx, stroke, palette)
-  ctx.fill(pathOf(stroke, false), 'nonzero')
-  plain(ctx)
+  ctx.fill(path, 'nonzero')
 }
