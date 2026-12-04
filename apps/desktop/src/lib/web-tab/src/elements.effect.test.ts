@@ -33,6 +33,12 @@ const fake = {
   setZoomFactor: vi.fn(),
   goToOffset: vi.fn(),
   reload: vi.fn(),
+  findInPage: vi.fn(),
+  stopFindInPage: vi.fn(),
+  setAudioMuted: vi.fn(),
+  isAudioMuted: () => true,
+  copy: vi.fn(),
+  inspectElement: vi.fn(),
 }
 Object.assign(HTMLUnknownElement.prototype, fake)
 new MutationObserver((changes) => {
@@ -140,6 +146,63 @@ describe('a web tab in the Electron build', () => {
     })
     expect(view?.getAttribute('src')).toBe('https://a.test/later')
     expect(attached).toBe(before + 1)
+  })
+  test('finds in the page and says what it found', async () => {
+    hold('t1', made('div'))
+    await answer('web_open', OPEN)
+    const said: unknown[] = []
+    const stop = await hear('orden://web-found', (one) => said.push(one.payload))
+    await answer('web_find', { tab: 't1', term: 'word', look: 'fresh' })
+    await answer('web_find', { tab: 't1', term: 'word', look: 'previous' })
+    expect(fake.findInPage.mock.calls).toEqual([
+      ['word', { forward: true, findNext: false }],
+      ['word', { forward: false, findNext: true }],
+    ])
+    const found = new Event('found-in-page')
+    Object.assign(found, { result: { matches: 4, activeMatchOrdinal: 2 } })
+    viewOf('t1')?.dispatchEvent(found)
+    expect(said).toEqual([{ tab: 't1', count: 4, at: 1 }])
+    await answer('web_find_stop', { tab: 't1' })
+    expect(fake.stopFindInPage).toHaveBeenCalledWith('clearSelection')
+    stop()
+  })
+  test("shows the page's menu in the app, and does what was picked there once", async () => {
+    hold('t1', made('div'))
+    await answer('web_open', OPEN)
+    const menus: { id: number; items: { command: number; name?: string }[] }[] = []
+    const stop = await hear('orden://web-menu', (one) => menus.push(one.payload as (typeof menus)[number]))
+    const asked = new Event('context-menu')
+    Object.assign(asked, {
+      params: {
+        x: 5,
+        y: 6,
+        linkURL: '',
+        srcURL: '',
+        mediaType: 'none',
+        isEditable: false,
+        selectionText: 'words',
+        misspelledWord: '',
+        dictionarySuggestions: [],
+        editFlags: {},
+      },
+    })
+    viewOf('t1')?.dispatchEvent(asked)
+    const [menu] = menus
+    const copy = menu?.items.find((one) => one.name === 'copy')
+    await answer('web_menu_pick', { tab: 't1', id: menu?.id, command: copy?.command })
+    await answer('web_menu_pick', { tab: 't1', id: menu?.id, command: copy?.command })
+    expect(fake.copy).toHaveBeenCalledTimes(1)
+    stop()
+  })
+  test('mutes and says so', async () => {
+    hold('t1', made('div'))
+    await answer('web_open', OPEN)
+    const said: unknown[] = []
+    const stop = await hear('orden://web-page', (one) => said.push(one.payload))
+    await answer('web_mute', { tab: 't1', muted: true })
+    expect(fake.setAudioMuted).toHaveBeenCalledWith(true)
+    expect(said).toEqual([{ tab: 't1', said: 'sound', playing: false, muted: true }])
+    stop()
   })
   test('closed, is gone from the page', async () => {
     const hole = made('div')

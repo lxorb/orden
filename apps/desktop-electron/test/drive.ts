@@ -1401,7 +1401,7 @@ if (runs.first) {
     const site = createServer((asked, answer) => {
       answer.setHeader('content-type', 'text/html')
       answer.end(
-        `<!doctype html><title>${WEB_TITLE}</title><body style="background:#1e1e1e;color:#eee"><script>window.born = performance.timeOrigin</script>${asked.url ?? ''}`,
+        `<!doctype html><title>${WEB_TITLE}</title><body style="background:#1e1e1e;color:#eee"><script>window.born = performance.timeOrigin</script>${asked.url ?? ''}<p>lodestar one</p><p>lodestar two</p><p>lodestar three</p>`,
       )
     })
     await new Promise<void>((ready) => site.listen(0, '127.0.0.1', ready))
@@ -1495,6 +1495,34 @@ if (runs.first) {
     )
     gesture(keys('escape'))
     return { focused, before, after }
+  })
+  await step("the page's find and its menu are the app's", async () => {
+    const page = await run.page<Point | null>(`
+      const view = document.querySelector('webview')
+      if (!view) return null
+      const box = view.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height * 0.75 }`)
+    if (!page) throw new Error('no web page to find in')
+    gesture(clicked(await onScreen(run, page)))
+    gesture(keys(mac ? 'cmd+f' : 'control+f'))
+    await until('the find field to take the keyboard', 10000, async () =>
+      run.page<boolean>(`return !!document.activeElement?.closest('.findbar')`),
+    )
+    await run.cdp.send('Input.insertText', { text: 'lodestar' }, run.session)
+    const found = await until('three matches', 15000, async () =>
+      run.page<string | null>(`
+        const said = [...document.querySelectorAll('.findbar')].map((one) => one.innerText).join(' ')
+        return / of 3\\b/.test(said) ? said.replace(/\\s+/g, ' ').slice(0, 80) : null`),
+    )
+    gesture(keys('escape'))
+    gesture(clicked(await onScreen(run, page), 1, true))
+    const rows = await until('the page menu', 10000, async () =>
+      run.page<string[] | null>(`
+        const rows = [...document.querySelectorAll('.menu[role="menu"] [role="menuitem"]')].map((one) => one.innerText.trim())
+        return ['Reload', 'Inspect'].every((name) => rows.some((one) => one.startsWith(name))) ? rows : null`),
+    )
+    gesture(keys('escape'))
+    return { found, rows }
   })
   await step('a second launch hands its note to the first window', async () => {
     const code = await handed(linked('Second', SECOND))

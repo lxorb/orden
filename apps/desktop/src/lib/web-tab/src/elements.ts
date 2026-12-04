@@ -1,6 +1,7 @@
 import type { Event as Heard } from '@tauri-apps/api/event'
 import { internal, isNumber, isRecord, isString } from '../../platform/src/api'
 import { elsewhere } from '../../windows/src/api'
+import { built, type Act, type Asked } from './element-menu'
 import { appKeyOf, type AppKey } from './keys'
 import { shortcuts } from '../../shortcuts/src/api'
 
@@ -18,6 +19,23 @@ export interface View extends HTMLElement {
   setZoomFactor(factor: number): void
   getWebContentsId(): number
   executeJavaScript(code: string): Promise<unknown>
+  findInPage(text: string, options: { forward: boolean; findNext: boolean }): number
+  stopFindInPage(action: 'clearSelection'): void
+  print(): Promise<void>
+  setAudioMuted(muted: boolean): void
+  isAudioMuted(): boolean
+  openDevTools(): void
+  inspectElement(x: number, y: number): void
+  undo(): void
+  redo(): void
+  cut(): void
+  copy(): void
+  paste(): void
+  delete(): void
+  selectAll(): void
+  replaceMisspelling(word: string): void
+  copyImageAt(x: number, y: number): void
+  downloadURL(url: string): void
 }
 interface Shell {
   web(command: string, said: object): Promise<unknown>
@@ -27,6 +45,8 @@ type Then = (said: Heard<unknown>) => void
 type Args = Record<string, unknown>
 interface Held {
   view: View
+  menu: { id: number; acts: Map<number, Act>; at: { x: number; y: number } } | null
+  playing: boolean
   ready: Promise<void>
   painted: boolean
   place: { x: number; y: number } | null
@@ -62,6 +82,7 @@ const holes = new Map<string, HTMLElement>()
 const ears = new Map<string, Set<Then>>()
 let stash: HTMLElement | null = null
 let heard = 0
+let menus = 0
 function shell(): Shell {
   return (window as unknown as { ordenShell: Shell }).ordenShell
 }
@@ -159,6 +180,35 @@ function heed(tab: string, one: Held): void {
     const place = one.place
     if (place) void view.executeJavaScript(`scrollTo(${place.x}, ${place.y})`).catch(() => undefined)
   })
+  view.addEventListener('found-in-page', (event) => {
+    const { matches, activeMatchOrdinal } = (
+      event as Event & { result: { matches?: number; activeMatchOrdinal?: number } }
+    ).result
+    say('orden://web-found', { tab, count: matches ?? 0, at: (activeMatchOrdinal ?? 0) - 1 })
+  })
+  const sound = (playing: boolean) => () => {
+    one.playing = playing
+    say('orden://web-page', { tab, said: 'sound', playing, muted: view.isAudioMuted() })
+  }
+  view.addEventListener('media-started-playing', sound(true))
+  view.addEventListener('media-paused', sound(false))
+  view.addEventListener('context-menu', (event) => {
+    const asked = (event as Event & { params: Asked }).params
+    const { items, acts } = built(asked, view.canGoBack(), view.canGoForward())
+    const id = ++menus
+    one.menu = { id, acts, at: { x: asked.x, y: asked.y } }
+    say('orden://web-menu', {
+      tab,
+      id,
+      x: asked.x,
+      y: asked.y,
+      zoom: 1,
+      link: asked.linkURL,
+      image: asked.mediaType === 'image' ? asked.srcURL : '',
+      keys: false,
+      items,
+    })
+  })
   view.addEventListener('render-process-gone', () => {
     say('orden://web-page', { tab, said: 'crashed' })
   })
@@ -179,6 +229,8 @@ function open(args: Args): undefined {
     ready: readied(view),
     moving: Promise.resolve(),
     leaving: undefined,
+    menu: null,
+    playing: false,
   }
   heed(tab, one)
   held.set(tab, one)
@@ -223,6 +275,44 @@ function step(view: View, args: Args): void {
   else if (args.step === 'fresh') view.reloadIgnoringCache()
   else if (args.step === 'stop') view.stop()
 }
+function acted(one: Held, act: Act): void {
+  const { view } = one
+  const at = one.menu?.at ?? { x: 0, y: 0 }
+  switch (act.act) {
+    case 'step':
+      if (act.to === 'reload') view.reload()
+      else view.goToOffset(act.to === 'back' ? -1 : 1)
+      return
+    case 'edit':
+      view[act.to]()
+      return
+    case 'write':
+      void navigator.clipboard.writeText(act.text).catch(() => undefined)
+      return
+    case 'spell':
+      view.replaceMisspelling(act.word)
+      return
+    case 'save':
+      view.downloadURL(act.url)
+      return
+    case 'copyImage':
+      view.copyImageAt(at.x, at.y)
+      return
+    case 'inspect':
+      view.inspectElement(at.x, at.y)
+      return
+    case 'print':
+      void view.print().catch(() => undefined)
+  }
+}
+function picked(args: Args): void {
+  const one = held.get(String(args.tab))
+  const menu = one?.menu
+  if (!one || !menu || menu.id !== args.id) return
+  one.menu = null
+  const act = isNumber(args.command) ? menu.acts.get(args.command) : undefined
+  if (act) acted(one, act)
+}
 const TAB_KEYS = [
   'edit.find',
   'edit.find-next',
@@ -256,6 +346,30 @@ const ANSWERS: Record<string, (args: Args) => unknown> = {
   web_keys_app: (args) =>
     shell().web('keys', { keys: [...(Array.isArray(args.keys) ? (args.keys as unknown[]) : []), ...tabKeys()] }),
   web_keys_take: () => false,
+  web_find: async (args) => {
+    if (!isString(args.term) || !args.term) return
+    const look = args.look
+    ;(await found(args)).findInPage(args.term, { forward: look !== 'previous', findNext: look !== 'fresh' })
+  },
+  web_find_stop: async (args) => {
+    ;(await found(args)).stopFindInPage('clearSelection')
+  },
+  web_print: async (args) => (await found(args)).print(),
+  web_mute: async (args) => {
+    const view = await found(args)
+    view.setAudioMuted(args.muted === true)
+    const one = held.get(String(args.tab))
+    say('orden://web-page', {
+      tab: args.tab,
+      said: 'sound',
+      playing: one?.playing ?? false,
+      muted: view.isAudioMuted(),
+    })
+  },
+  web_devtools: async (args) => {
+    ;(await found(args)).openDevTools()
+  },
+  web_menu_pick: picked,
 }
 export async function answer(command: string, args: Args = {}): Promise<unknown> {
   const doing = ANSWERS[command]
