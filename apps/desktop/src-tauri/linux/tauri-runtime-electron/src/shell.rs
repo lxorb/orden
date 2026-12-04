@@ -1,5 +1,8 @@
 use std::sync::{Arc, Mutex};
 
+use std::time::Duration;
+
+use serde_json::Value;
 use tauri_runtime::{Error, Result};
 
 use crate::pipe::{held, Context};
@@ -72,6 +75,30 @@ impl Shell {
         context.ask_within(None, |id| ToShell::Pick { id, window, pick })
     }
 
+    pub fn devtools(
+        &self,
+        label: &str,
+        method: &str,
+        params: Value,
+        patience: Duration,
+    ) -> std::result::Result<Value, String> {
+        let context = self.context().map_err(|error| error.to_string())?;
+        let webview = held(&context.0.webviews)
+            .iter()
+            .find(|(_, one)| one.label == label)
+            .map(|(raw, _)| *raw)
+            .ok_or_else(|| format!("the shell has no page named {label}"))?;
+        let said: Value = context
+            .ask_within(Some(patience), |id| ToShell::Devtools {
+                id,
+                webview,
+                method: method.to_owned(),
+                params,
+            })
+            .map_err(|error| format!("{method} was not answered: {error}"))?;
+        answered(said, method)
+    }
+
     pub fn on_said(&self, hearing: impl Fn(Said) + Send + Sync + 'static) {
         let hearing: Hearing = Arc::new(hearing);
         let waiting = {
@@ -108,5 +135,35 @@ impl Shell {
             hearing
         };
         hearing(said);
+    }
+}
+
+fn answered(said: Value, method: &str) -> std::result::Result<Value, String> {
+    match said {
+        Value::Object(mut said) => match said.remove("value") {
+            Some(value) => Ok(value),
+            None => Err(said
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("the shell made no DevTools call")
+                .to_owned()),
+        },
+        _ => Err(format!("the shell could not make the DevTools call {method}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    #[test]
+    fn a_devtools_answer_is_its_value_or_the_shell_s_error() {
+        assert_eq!(
+            super::answered(json!({ "value": { "data": "x" } }), "M"),
+            Ok(json!({ "data": "x" }))
+        );
+        assert_eq!(super::answered(json!({ "value": null }), "M"), Ok(json!(null)));
+        assert_eq!(super::answered(json!({ "error": "no" }), "M"), Err("no".to_owned()));
+        assert!(super::answered(json!(null), "M").unwrap_err().contains('M'));
     }
 }

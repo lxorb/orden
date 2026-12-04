@@ -1,5 +1,5 @@
 import { BrowserWindow, screen } from 'electron'
-import type { BrowserWindowConstructorOptions, Rectangle, WebContents } from 'electron'
+import type { BrowserWindowConstructorOptions, PrintToPDFOptions, Rectangle, WebContents } from 'electron'
 import { join } from 'node:path'
 import type {
   Bounds,
@@ -171,6 +171,32 @@ export const webviewCalls: Handlers<WebviewValues, Shown> = {
 function called<Target>(table: Table<Target>, target: Target, call: Call): unknown {
   return Object.hasOwn(table, call.method) ? table[call.method]?.(target, call.value) : null
 }
+export function printOptions(asked: unknown): PrintToPDFOptions {
+  const said = (typeof asked === 'object' && asked !== null ? asked : {}) as Record<string, unknown>
+  const inches = (key: string): number | undefined => (typeof said[key] === 'number' ? said[key] : undefined)
+  const width = inches('paperWidth')
+  const height = inches('paperHeight')
+  return {
+    landscape: said.landscape === true,
+    printBackground: said.printBackground === true,
+    displayHeaderFooter: said.displayHeaderFooter === true,
+    preferCSSPageSize: said.preferCSSPageSize === true,
+    ...(width && height ? { pageSize: { width, height } } : {}),
+    margins: {
+      top: inches('marginTop') ?? 0,
+      bottom: inches('marginBottom') ?? 0,
+      left: inches('marginLeft') ?? 0,
+      right: inches('marginRight') ?? 0,
+    },
+  }
+}
+async function printed(contents: WebContents, asked: unknown): Promise<{ value: unknown } | { error: string }> {
+  try {
+    return { value: { data: (await contents.printToPDF(printOptions(asked))).toString('base64') } }
+  } catch (error) {
+    return { error: String(error) }
+  }
+}
 export class Windows {
   alone = false
   readonly #windows = new Map<number, Held>()
@@ -321,6 +347,18 @@ export class Windows {
     const shown = this.#shown(said.webview)
     if (!shown) return null
     return shown.contents.mainFrame.executeJavaScript(said.script)
+  }
+  async devtools(said: Said<'devtools'>): Promise<{ value: unknown } | { error: string }> {
+    const shown = this.#shown(said.webview)
+    if (!shown) return { error: 'the shell has no such page' }
+    if (said.method === 'Page.printToPDF') return printed(shown.contents, said.params)
+    const tools = shown.contents.debugger
+    try {
+      if (!tools.isAttached()) tools.attach('1.3')
+      return { value: await tools.sendCommand(said.method, said.params ?? {}) }
+    } catch (error) {
+      return { error: String(error) }
+    }
   }
   screens(asked: Screens): Display[] {
     if (asked.which === 'all') return screen.getAllDisplays().map(displayed)

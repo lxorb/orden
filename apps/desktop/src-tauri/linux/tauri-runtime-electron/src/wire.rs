@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 pub const SCHEMES: [&str; 3] = ["tauri", "ipc", "asset"];
 pub const INVOKE_SCHEME: &str = "ipc";
 pub const PIPE_ENV: &str = "ORDEN_ELECTRON_PIPE";
@@ -385,6 +385,12 @@ pub enum ToShell {
     },
     StandIn {
         action: StandIn,
+    },
+    Devtools {
+        id: u64,
+        webview: u32,
+        method: String,
+        params: Value,
     },
 }
 

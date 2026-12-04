@@ -1821,6 +1821,24 @@ if (runs.first) {
       rmSync(keys, { recursive: true, force: true })
     }
   })
+  await step('a page is written to a PDF file through the DevTools of a hidden window', async () => {
+    const output = join(spacesRoot, `${MARKER}-print.pdf`)
+    const said = await inApp<{ error?: string }>(`try {
+      await orden.invoke('print_pdf', {
+        bytes: new TextEncoder().encode('<!doctype html><h1>Printed by the drive</h1>'),
+        output: ${JSON.stringify(output)},
+        page: { width: 8.27, height: 11.69, margin: 0.5, landscape: false },
+      })
+      return {}
+    } catch (error) {
+      return { error: String(error) }
+    }`)
+    const written = existsSync(output) ? readFileSync(output) : Buffer.alloc(0)
+    rmSync(output, { force: true })
+    if (said.error || written.subarray(0, 5).toString() !== '%PDF-')
+      throw new Error(`no PDF was written: ${JSON.stringify({ said, head: written.subarray(0, 16).toString() })}`)
+    return { bytes: written.length }
+  })
   await step('a second launch hands its note to the first window', async () => {
     const code = await handed(linked('Second', SECOND))
     const text = await shown(run, SECOND)

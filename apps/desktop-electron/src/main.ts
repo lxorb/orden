@@ -131,6 +131,8 @@ async function heard({ head, body }: Frame): Promise<void> {
       return
     case 'pick':
       return answered(head.id, () => picked(windows.windowOf(head.window), head.pick))
+    case 'devtools':
+      return answered(head.id, () => windows.devtools(head))
     case 'hotkey':
       return answered(head.id, () => hotkeys.hold(head.accelerator, head.on))
     case 'tray':

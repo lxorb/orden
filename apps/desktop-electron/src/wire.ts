@@ -1,4 +1,4 @@
-export const PROTOCOL = 3
+export const PROTOCOL = 4
 export const SCHEMES = ['tauri', 'ipc', 'asset'] as const
 export const TO_CORE = '-to-core'
 export const TO_SHELL = '-to-shell'
@@ -194,6 +194,7 @@ export type ToShell =
   | { op: 'exit'; code: number }
   | { op: 'relaunch'; args: string[] }
   | { op: 'pick'; id: number; window: number | null; pick: Pick }
+  | { op: 'devtools'; id: number; webview: number; method: string; params: unknown }
   | { op: 'hotkey'; id: number; accelerator: string; on: boolean }
   | { op: 'tray'; tray: TrayIcon | null }
   | { op: 'menu'; rows: MenuRow[] }

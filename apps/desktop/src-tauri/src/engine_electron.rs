@@ -268,13 +268,21 @@ pub(crate) mod devtools {
     use tauri::Webview;
 
     pub fn call(
-        _view: &Webview,
-        _session: Option<&str>,
-        _method: &str,
-        _params: &Value,
-        _patience: Duration,
+        view: &Webview,
+        session: Option<&str>,
+        method: &str,
+        params: &Value,
+        patience: Duration,
     ) -> Result<Value, String> {
-        Err("the Electron shell carries no DevTools calls yet".into())
+        if session.is_some() {
+            return Err("the Electron shell carries no DevTools sessions yet".into());
+        }
+        super::shell().map_err(|error| error.to_string())?.devtools(
+            view.label(),
+            method,
+            params.clone(),
+            patience,
+        )
     }
     pub fn tell(_view: &Webview, _session: Option<&str>, _said: Vec<(&'static str, Value)>) {}
     pub fn hear(
