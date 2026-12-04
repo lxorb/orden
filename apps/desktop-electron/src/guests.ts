@@ -105,6 +105,7 @@ function housed(embedder: WebContents, guest: WebContents): void {
   })
 }
 const keyed = new WeakSet<WebContents>()
+const focusedPages = new Map<number, number>()
 function pressedIn(embedder: WebContents, event: Electron.Event, input: Electron.Input): void {
   const pressed = pressedOf(appKeys.get(embedder.id) ?? [], input)
   if (TRACE && input.type === 'keyDown')
@@ -115,12 +116,14 @@ function pressedIn(embedder: WebContents, event: Electron.Event, input: Electron
 }
 function heedKeys(embedder: WebContents, guest: WebContents): void {
   guest.on('before-input-event', (event, input) => {
-    pressedIn(embedder, event, input)
+    if (focusedPages.get(embedder.id) === guest.id) pressedIn(embedder, event, input)
   })
   if (keyed.has(embedder)) return
   keyed.add(embedder)
+  const id = embedder.id
+  embedder.once('destroyed', () => focusedPages.delete(id))
   embedder.on('before-input-event', (event, input) => {
-    if (webContents.getFocusedWebContents()?.hostWebContents?.id === embedder.id) pressedIn(embedder, event, input)
+    if (focusedPages.has(id)) pressedIn(embedder, event, input)
   })
 }
 let kept: Kept | null = null
@@ -220,6 +223,11 @@ const ofGuest: Record<string, (guest: WebContents, said: Said) => unknown> = {
   },
 }
 const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> = {
+  focus: (embedder, said) => {
+    if (typeof said.contents === 'number') focusedPages.set(embedder.id, said.contents)
+    else focusedPages.delete(embedder.id)
+    if (TRACE) console.error(`keys: the page in focus is ${String(said.contents)}`)
+  },
   keys: (embedder, said) => {
     appKeys.set(embedder.id, readKeys(said.keys))
     if (TRACE) console.error(`keys: the app takes ${appKeys.get(embedder.id)?.length ?? 0} keys from its pages`)

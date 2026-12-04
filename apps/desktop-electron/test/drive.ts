@@ -1559,6 +1559,33 @@ if (runs.first) {
     gesture(keys('escape'))
     return { found, rows }
   })
+  await step("a key pressed in a note is the note's while a web page is open", async () => {
+    const finds = `[...document.querySelectorAll('.findbar')].filter((one) => one.getBoundingClientRect().width > 0).length`
+    await inApp(`
+      const ws = orden.workspace
+      const note = ws.tabs.find((each) => each.kind === 'note')
+      if (!note) throw new Error('no note tab')
+      ws.activate(note.id)
+      return note.id`)
+    const spot = await until('the text of the note', 10000, async () =>
+      run.page<Point | null>(`
+        const line = [...document.querySelectorAll('.cm-content .cm-line')].find((one) => one.innerText.trim() && one.getBoundingClientRect().width > 40)
+        if (!line) return null
+        const box = line.getBoundingClientRect()
+        return { x: box.x + 20, y: box.y + box.height / 2 }`),
+    )
+    gesture(clicked(await onScreen(run, spot)))
+    await until('the note to take the keyboard', 10000, async () =>
+      run.page<boolean>(`return !!document.activeElement?.closest('.cm-content')`),
+    )
+    const before = await run.page<number>(`return ${finds}`)
+    gesture(keys(mac ? 'cmd+f' : 'control+f'))
+    const after = await until("the note's find bar", 10000, async () =>
+      run.page<number>(`return ${finds} > ${before} ? ${finds} : 0`),
+    )
+    gesture(keys('escape'))
+    return { before, after }
+  })
   await step("a web page's dialogs, questions and new windows are asked in the app", async () => {
     const inPage = (code: string): string =>
       `document.querySelector('webview').executeJavaScript(${JSON.stringify(code)}, true)`

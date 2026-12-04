@@ -214,6 +214,8 @@ function heed(tab: string, one: Held): void {
       items,
     })
   })
+  view.addEventListener('focus', focusMoved)
+  view.addEventListener('blur', focusMoved)
   view.addEventListener('render-process-gone', () => {
     say('orden://web-page', { tab, said: 'crashed' })
   })
@@ -443,6 +445,20 @@ export function heardFromShell(event: string, payload: unknown): void {
   if (tab !== null || named === 'orden://web-download') say(named, { ...rest, tab: tab ?? '' })
   else if (isNumber(rest.id)) void shell().web('answer', { id: rest.id, allow: false })
 }
+let toldFocus: number | null = null
+function focusTold(): void {
+  const active = document.activeElement
+  let contents: number | null
+  try {
+    contents = active?.localName === 'webview' ? (active as View).getWebContentsId() : null
+  } catch {
+    contents = null
+  }
+  if (contents === toldFocus) return
+  toldFocus = contents
+  void shell().web('focus', { contents })
+}
+const focusMoved = (): void => queueMicrotask(focusTold)
 export function into(tab: string): boolean {
   const view = held.get(tab)?.view
   view?.focus()
@@ -455,4 +471,6 @@ export function take(): void {
   internal.web = answer
   elsewhere.hear = hear
   shell().heard(heardFromShell)
+  document.addEventListener('focusin', focusMoved)
+  document.addEventListener('focusout', focusMoved)
 }
