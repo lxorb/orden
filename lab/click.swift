@@ -1,6 +1,6 @@
 import AppKit
 import UserNotifications
-let mode = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "ls"
+let mode = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "lsapp"
 func note(_ s: String) {
   let line = "\(Date().timeIntervalSince1970) pid=\(getpid()) ppid=\(getppid()) mode=\(mode) \(s)\n"
   if let h = FileHandle(forWritingAtPath: "/tmp/clicklog") { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); h.closeFile() }

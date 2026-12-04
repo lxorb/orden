@@ -55,6 +55,6 @@ for (const [mode, ui] of [['alive', 'plain'], ['dies', 'plain']]) {
   console.log('[procs]', mode, spawnSync('pgrep', ['-lf', 'click'], { encoding: 'utf8' }).stdout.replace(/\n/g, ' | '))
   child.kill('SIGKILL')
   osa('tell application "System Events" to tell process "CoreServicesUIAgent" to try\nclick button 1 of window 1\nend try')
-  await sleep(2000)
+  await sleep(24000)
 }
 console.log('[log]\n' + spawnSync('cat', ['/tmp/clicklog'], { encoding: 'utf8' }).stdout)
