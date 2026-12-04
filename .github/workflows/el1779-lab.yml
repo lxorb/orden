@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/dl" "$RUNNER_TEMP/app"
           gh run download 47275653359 -R lxorb/orden -n electron-shell-app-${{ matrix.os }} -D "$RUNNER_TEMP/dl"
-          if [ "$RUNNER_OS" = Windows ]; then tar --force-local -xzf "$(ls "$RUNNER_TEMP"/dl/*.tar.gz)" -C "$RUNNER_TEMP/app"; else tar -xzf "$RUNNER_TEMP"/dl/*.tar.gz -C "$RUNNER_TEMP/app"; fi
+          cd "$RUNNER_TEMP/app" && tar -xzf ../dl/*.tar.gz && cd -
           ls "$RUNNER_TEMP/app/orden-electron" | head
       - if: runner.os == 'Windows'
         run: |
