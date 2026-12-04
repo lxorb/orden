@@ -12,7 +12,9 @@ const { pages } = await import('../../web-tab/src/pages.svelte')
 const { agentMarks } = await import('../../workspace/src/api')
 const { prompt } = await import('../../ui-kit/src/prompt.svelte')
 const { tabMenu } = await import('./menu')
-const { mayUnload, unload, unloadEntries, unloadPicked, unloadsAround } = await import('./unloading.svelte')
+const { mayUnload, pickedUnloadEntries, unload, unloadEntries, unloadPicked, unloadsAround } =
+  await import('./unloading.svelte')
+const { default: Moon } = await import('lucide/dist/esm/icons/moon.mjs')
 const { chosen } = await import('./picking.svelte')
 const { unloadTabs } = await import('./unload-choice.svelte')
 type Tab = import('../../workspace/src/api').Tab
@@ -59,6 +61,17 @@ describe('the setting', () => {
     const rows = labels(one)
     expect(rows).toEqual(expect.arrayContaining(['Unload tab', 'Unload other tabs', 'Unload tabs to the right']))
     expect(rows.indexOf('Unload tabs to the right')).toBeLessThan(rows.indexOf('Close'))
+  })
+  test('every unload row wears the moon, a tab put to sleep, wherever it is offered (lxorb/orden-issues#1977)', () => {
+    const [one, two] = three()
+    const rows = [...unloadEntries(one), ...pickedUnloadEntries([one, two])].flatMap((row) => (row ? [row] : []))
+    expect(rows.map((row) => row.label)).toEqual([
+      'Unload tab',
+      'Unload other tabs',
+      'Unload tabs to the right',
+      'Unload tabs',
+    ])
+    for (const row of rows) expect(row.icon, row.label).toBe(Moon)
   })
 })
 describe('what can be unloaded', () => {

@@ -36,7 +36,6 @@ export class DeviceView {
     expanded: new Kept(EXPANDED_KEY, booleans),
     listScroll: new Kept(LIST_AT_KEY, (saved) => recordOf(saved, isNumber)),
     expandedTags: new Kept(TAGS_KEY, booleans),
-    expandedGroups: new Kept(GROUPS_KEY, booleans),
     icons: new Kept(ICONS_KEY, strings),
     iconTints: new Kept(ICON_TINTS_KEY, strings),
   }
@@ -69,12 +68,6 @@ export class DeviceView {
   set expandedTags(next: Record<string, boolean>) {
     this.kept.expandedTags.value = next
   }
-  get expandedGroups(): Record<string, boolean> {
-    return this.kept.expandedGroups.value
-  }
-  set expandedGroups(next: Record<string, boolean>) {
-    this.kept.expandedGroups.value = next
-  }
   get icons(): Record<string, string> {
     return this.kept.icons.value
   }
@@ -84,6 +77,7 @@ export class DeviceView {
   reread(): void {
     for (const one of Object.values(this.kept)) one.reread()
     forget(ESSENTIALS_KEY)
+    forget(GROUPS_KEY)
     this.paneFollowsPointer = storedText(FOLLOWS_KEY) !== 'off'
   }
   remember(path: string) {
@@ -101,15 +95,6 @@ export class DeviceView {
   toggleFolder(path: string) {
     this.expanded = this.isExpanded(path) ? without(this.expanded, path) : { ...this.expanded, [path]: true }
     this.kept.expanded.write()
-  }
-  isGroupOpen(id: string): boolean {
-    return this.expandedGroups[id] === true
-  }
-  toggleGroup(id: string) {
-    this.expandedGroups = this.isGroupOpen(id)
-      ? without(this.expandedGroups, id)
-      : { ...this.expandedGroups, [id]: true }
-    this.kept.expandedGroups.write()
   }
   followPointer(on: boolean) {
     this.paneFollowsPointer = on

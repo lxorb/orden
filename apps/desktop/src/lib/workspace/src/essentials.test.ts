@@ -13,21 +13,19 @@ import {
 import { faceOf, initialOf } from '../../marks/src/api'
 import { isTile, MOST_BOOKMARKS } from '../../space-kept/src/api'
 
-const mark = (kind: Bookmark['kind'], parent?: string): Bookmark => ({
+const mark = (kind: Bookmark['kind']): Bookmark => ({
   kind,
   path: kind === 'search' || kind === 'graph' ? '' : 'a.md',
   text: '',
-  ...(parent ? { parent } : {}),
 })
 describe('which bookmarks are tiles', () => {
   test('a file at the top of the list', () => {
     expect(isTile(mark('note'))).toBe(true)
   })
-  test('and nothing that is only words, or that sits in a group', () => {
-    for (const kind of ['folder', 'heading', 'block', 'search', 'graph', 'group'] as const) {
+  test('and nothing that is only words', () => {
+    for (const kind of ['folder', 'heading', 'block', 'search', 'graph'] as const) {
       expect(isTile(mark(kind)), kind).toBe(false)
     }
-    expect(isTile(mark('note', 'g1'))).toBe(false)
   })
 })
 describe('what a tile wears', () => {
@@ -152,12 +150,7 @@ describe('an essential taken out of the Essentials', () => {
   })
 })
 describe('rows let go of over the bookmarks', () => {
-  const note = (path: string, parent?: string): Bookmark => ({
-    kind: 'note',
-    path,
-    text: '',
-    ...(parent ? { parent } : {}),
-  })
+  const note = (path: string): Bookmark => ({ kind: 'note', path, text: '' })
   const three = [note('a.md'), note('b.md'), note('c.md')]
   const paths = (list: Bookmark[]) => list.map((one) => one.path)
   test('are kept in front of the bookmark they landed on', () => {
@@ -170,14 +163,9 @@ describe('rows let go of over the bookmarks', () => {
   test('move one already kept rather than keeping it twice', () => {
     expect(paths(placed(three, [note('a.md')], 2))).toEqual(['b.md', 'a.md', 'c.md'])
   })
-  test('bring one out of its group', () => {
-    const list = placed([note('a.md'), note('c.md', 'g1')], [note('c.md')], 0)
-    expect(list[0]).toEqual(note('c.md'))
-  })
-  test('bring one out of its group with everything else it carries', () => {
-    const view = { kind: 'graph', path: '', text: 'Work', view: '{"filter":"tag:work"}' } as const
-    const newer = { ...view, parent: 'g1', later: 'kept' } as Bookmark
-    expect(placed(three, [newer], 0)[0]).toEqual({ ...view, later: 'kept' })
+  test('bring one in with everything it carries', () => {
+    const view = { kind: 'graph', path: '', text: 'Work', view: '{"filter":"tag:work"}', later: 'kept' } as Bookmark
+    expect(placed(three, [view], 0)[0]).toEqual(view)
   })
   test('take a selection in once, in its own order', () => {
     const list = placed(three, [note('x.md'), note('y.md'), note('x.md')], 0)

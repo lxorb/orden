@@ -26,28 +26,36 @@ export function isBookmark(value: unknown): value is Bookmark {
     BOOKMARK_KINDS.some((kind) => kind === value.kind) &&
     isString(value.path) &&
     isString(value.text) &&
-    (value.parent === undefined || isString(value.parent)) &&
     (value.view === undefined || (isString(value.view) && value.view.length <= LONGEST_VIEW))
   )
 }
 function idIn(value: unknown): string | null {
   return isString(value) && value.length > 0 && value.length <= LONGEST_ID ? value : null
 }
-function freeGroupId(taken: readonly Bookmark[]): string {
-  for (;;) {
-    const id = `g${Math.random().toString(36).slice(2, 8)}`
-    if (!taken.some((one) => one.kind === 'group' && one.path === id)) return id
+function ungrouped(list: readonly unknown[]): unknown[] {
+  const groupOf = (one: unknown) => (isRecord(one) && one.kind === 'group' && isString(one.path) ? one.path : null)
+  const groups = list.map(groupOf).filter((one): one is string => one !== null)
+  const parentOf = (one: unknown) =>
+    isRecord(one) && isString(one.parent) && groups.includes(one.parent) ? one.parent : null
+  const out: unknown[] = []
+  const seen: string[] = []
+  const take = (group: string | null) => {
+    if (group !== null && seen.includes(group)) return
+    if (group !== null) seen.push(group)
+    for (const one of list) {
+      if (parentOf(one) !== group) continue
+      const inner = groupOf(one)
+      if (inner === null) out.push(one)
+      else take(inner)
+    }
   }
-}
-export function filedUnder(mark: Bookmark, parent?: string | null): Bookmark {
-  const row = { ...mark }
-  if (parent) row.parent = parent
-  else delete row.parent
-  return row
+  take(null)
+  for (const group of groups) take(group)
+  return out
 }
 export function bookmarkList(value: unknown): Bookmark[] {
   if (!Array.isArray(value)) return []
-  return value
+  return ungrouped(value)
     .filter(isBookmark)
     .map((one) => {
       const id = POINTS_AT_A_FILE.has(one.kind) ? idIn(one.id) : null
@@ -55,7 +63,6 @@ export function bookmarkList(value: unknown): Bookmark[] {
         kind: one.kind,
         path: one.path,
         text: one.text,
-        ...(one.parent ? { parent: one.parent } : {}),
         ...(one.view ? { view: one.view } : {}),
         ...(id ? { id } : {}),
       }
@@ -83,7 +90,7 @@ function sameIds(one: readonly Bookmark[], other: readonly Bookmark[]): boolean 
   return one.length === other.length && one.every((mark, at) => mark.id === other[at]?.id)
 }
 export function isTile(mark: Bookmark): boolean {
-  return mark.kind === 'note' && !mark.parent
+  return mark.kind === 'note'
 }
 function fileOf(mark: Bookmark): string {
   const cut = mark.kind === 'block' ? mark.path.indexOf('#') : -1
@@ -172,43 +179,11 @@ export class Bookmarks {
     const rest = held.filter((_, at) => at !== from)
     this.put(root, [...rest.slice(0, to), mark, ...rest.slice(to)])
   }
-  addGroup(name: string): Bookmark | null {
-    const root = this.root()
-    const words = name.trim()
-    if (root === null || !words) return null
-    const held = this.of(root)
-    if (held.length >= MOST_BOOKMARKS) return null
-    const group: Bookmark = { kind: 'group', path: freeGroupId(held), text: words }
-    this.put(root, [...held, group])
-    return group
-  }
-  rename(mark: Bookmark, name: string) {
-    const root = this.root()
-    const words = name.trim()
-    if (root === null || mark.kind !== 'group' || !words) return
-    this.put(
-      root,
-      this.of(root).map((one) => (sameBookmark(one, mark) ? { ...one, text: words } : one)),
-    )
-  }
   remove(mark: Bookmark, root = this.root()) {
     if (root === null) return
-    const held = this.of(root)
-    const freed = held.find((one) => sameBookmark(one, mark))?.parent
     this.put(
       root,
-      held
-        .filter((one) => !sameBookmark(one, mark))
-        .map((one) => (mark.kind === 'group' && one.parent === mark.path ? filedUnder(one, freed) : one)),
-    )
-  }
-  moveInto(mark: Bookmark, parent: string | null) {
-    const root = this.root()
-    if (root === null) return
-    if (parent !== null && mark.kind === 'group' && this.holds(mark.path, parent)) return
-    this.put(
-      root,
-      this.of(root).map((one) => (sameBookmark(one, mark) ? filedUnder(one, parent) : one)),
+      this.of(root).filter((one) => !sameBookmark(one, mark)),
     )
   }
   moved(from: string, to: string, root = this.root(), into: string | null = root) {
@@ -222,7 +197,7 @@ export class Bookmarks {
         held,
         move,
         (one) => (POINTS_AT_A_FILE.has(one.kind) ? fileOf(one) : null),
-        ({ parent: _, ...one }, file) => ({
+        (one, file) => ({
           ...one,
           path: file + one.path.slice(fileOf(one).length),
         }),
@@ -257,15 +232,6 @@ export class Bookmarks {
     if (!kept || from === to) return
     this.spaces = { ...without(this.spaces, from), [to]: kept }
     this.write()
-  }
-  private holds(group: string, other: string): boolean {
-    const held = this.list
-    let at: string | undefined = other
-    for (let steps = 0; at !== undefined && steps <= MOST_BOOKMARKS; steps++) {
-      if (at === group) return true
-      at = held.find((one) => one.kind === 'group' && one.path === at)?.parent
-    }
-    return false
   }
   forEntry(entry: { path: string; is_dir: boolean }): Bookmark | null {
     const root = this.root()

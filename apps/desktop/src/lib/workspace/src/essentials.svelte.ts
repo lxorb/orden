@@ -4,7 +4,7 @@ import { moving } from './list-landing.svelte'
 import { workspace } from './workspace.svelte'
 import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, insideSpace, samePath } from '../../platform/src/api'
-import { filedUnder, MOST_BOOKMARKS, sameBookmark } from '../../space-kept/src/api'
+import { MOST_BOOKMARKS, sameBookmark } from '../../space-kept/src/api'
 import { isUnsaved, type Tab } from '../../documents/src/api'
 
 class Landing {
@@ -65,7 +65,6 @@ export function dropOnGrid(event: DragEvent, entry: (path: string) => Entry | un
   const from = workspace.bookmarks.indexOf(draggedBookmark(event.dataTransfer))
   const moving = from === null ? undefined : workspace.bookmarks.list[from]
   if (from === null || !moving) return
-  workspace.bookmarks.moveInto(moving, null)
   workspace.bookmarks.move(from, slotFor(from, at, after))
 }
 export function placed(held: readonly Bookmark[], marks: readonly Bookmark[], at: number) {
@@ -75,7 +74,6 @@ export function placed(held: readonly Bookmark[], marks: readonly Bookmark[], at
   const ahead = into - held.slice(0, into).filter(coming).length
   const come = marks
     .filter((mark, index) => marks.findIndex((other) => sameBookmark(mark, other)) === index)
-    .map((mark) => filedUnder(mark, null))
     .slice(0, MOST_BOOKMARKS - rest.length)
   return [...rest.slice(0, ahead), ...come, ...rest.slice(ahead)]
 }

@@ -34,12 +34,7 @@ async function bookmarkOf(call: Call, place: Place): Promise<Bookmark> {
   return { kind: entry.is_dir ? 'folder' : 'note', path, text: '' }
 }
 function shown(mark: Bookmark) {
-  return {
-    kind: mark.kind,
-    path: mark.path,
-    text: mark.text,
-    ...(mark.parent ? { group: mark.parent } : {}),
-  }
+  return { kind: mark.kind, path: mark.path, text: mark.text }
 }
 export async function bookmarks(call: Call): Promise<AgentAnswer> {
   const place = placeOf(call)
@@ -71,9 +66,8 @@ export async function bookmarks(call: Call): Promise<AgentAnswer> {
         held.find((one) => mark !== null && sameBookmark(one, mark)) ??
         held.find(
           (one) =>
-            one.kind !== 'group' &&
-            ((one.path !== '' && one.path === maybe(call, 'path')) ||
-              (one.kind === 'search' && one.text === maybe(call, 'query'))),
+            (one.path !== '' && one.path === maybe(call, 'path')) ||
+            (one.kind === 'search' && one.text === maybe(call, 'query')),
         )
       if (!found) return done({ removed: false })
       const question = await asked(call, null, `Take the bookmark ${found.text || shownPath(found.path)} away`)

@@ -96,8 +96,6 @@ function openBookmark(row: Extract<Row, { kind: 'bookmark' }>, ask: TabAsk, hand
     case 'note':
       if (row.path) hands.openEntry(row.path, how)
       break
-    case 'group':
-      return 'nothing'
   }
   return 'close'
 }

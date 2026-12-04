@@ -26,24 +26,18 @@ async ([plan, other]) => {
 }
 """
 ROWS = """
-() => [...document.querySelectorAll('.body .line')].map((line) => {
-  const row = line.querySelector('.row')
-  return {
-    label: row?.querySelector('.orden-row-label')?.textContent ?? '',
-    note: row?.querySelector('.orden-row-meta')?.textContent ?? null,
-    twist: !!line.querySelector('.twist'),
-    open: line.querySelector('.twist')?.getAttribute('aria-expanded') ?? null,
-    left: Math.round(
-      row?.querySelector('.orden-row-label')?.getBoundingClientRect().left ?? 0,
-    ),
-  }
-})
+() => [...document.querySelectorAll('.bookmarks .list .row')].map((row) => ({
+  label: row.querySelector('.orden-row-label')?.textContent ?? '',
+  note: row.querySelector('.orden-row-meta')?.textContent ?? null,
+  tall: Math.round(row.getBoundingClientRect().height),
+}))
 """
+MENU = "() => [...document.querySelectorAll('.rows .orden-row')].map((row) => row.textContent.trim())"
 TILES = "() => [...document.querySelectorAll('.tiles .tile')].map((one) => one.getAttribute('aria-label'))"
-def fresh(browser: Browser, label: str, finger: bool = False) -> Page:
+def fresh(browser: Browser, label: str, finger: bool = False, scheme: str = "light") -> Page:
     context = browser.new_context(
         viewport={"width": 1280, "height": 820} if not finger else {"width": 420, "height": 880},
-        color_scheme="light",
+        color_scheme=scheme,
         has_touch=finger,
         is_mobile=finger,
         **(
@@ -55,6 +49,7 @@ def fresh(browser: Browser, label: str, finger: bool = False) -> Page:
             }
         ),
     )
+    context.add_init_script("localStorage.setItem('orden:unload-tabs', 'yes')")
     page = context.new_page()
     page.on("pageerror", lambda error: wrong(f"[{label}] page error: {error}"))
     page.on(
@@ -76,65 +71,49 @@ def fresh(browser: Browser, label: str, finger: bool = False) -> Page:
     wait_for(page, "window.orden && document.querySelector('.cm-content')", f"[{label}] the editor")
     page.wait_for_timeout(600)
     return page
-def drive_groups(browser: Browser) -> None:
-    page = fresh(browser, "groups")
+def drive_old_groups(browser: Browser, scheme: str) -> None:
+    label = f"old groups {scheme}"
+    page = fresh(browser, label, scheme=scheme)
     page.evaluate(
         """() => {
           const ws = window.ordenApp.workspace
-          for (const name of ['The plan.md', 'Other.md']) {
-            const note = ws.notes.find((one) => one.name === name)
-            ws.bookmarks.toggle(ws.bookmarks.forEntry({ path: note.path, is_dir: false }))
-          }
-          const group = ws.bookmarks.addGroup('Work')
-          const plan = ws.bookmarks.list.find((one) => one.path.startsWith('The plan'))
-          ws.bookmarks.moveInto(plan, group.path)
-          ws.openGroup(group.path)
+          const path = (name) =>
+            ws.bookmarks.forEntry({ path: ws.notes.find((one) => one.name === name).path, is_dir: false }).path
+          ws.bookmarks.adopt(ws.activeSpace.root, [
+            { kind: 'note', path: path('Other.md'), text: '' },
+            { kind: 'group', path: 'g1', text: 'Work' },
+            { kind: 'search', path: '', text: 'tea' },
+            { kind: 'note', path: path('The plan.md'), text: '', parent: 'g1' },
+            { kind: 'heading', path: path('The plan.md'), text: 'Later', parent: 'g1' },
+          ], 'account')
+          if (ws.panel !== 'tree') ws.showPanel('tree')
         }"""
     )
-    page.wait_for_timeout(500)
+    page.wait_for_timeout(600)
     rows = page.evaluate(ROWS)
-    say(f"[groups] the list: {json.dumps(rows, ensure_ascii=False)}")
-    shot(page, "01-a-group")
-    names = [row["label"] for row in rows]
-    if names != ["Work", "The plan"]:
-        wrong(f"the list does not read as a group holding a note: {names}")
-    if page.evaluate(TILES) != ["Other"]:
-        wrong(f"the note at the top is not a tile: {page.evaluate(TILES)}")
-    group = rows[0]
-    inside = rows[1]
-    if not group["twist"] or group["open"] != "true":
-        wrong("the group has no twist that says it is open")
-    if inside["left"] <= group["left"]:
-        wrong(f"what is in the group does not step in: {inside['left']} vs {group['left']}")
-    page.locator(".body .twist").first.click()
+    tiles = page.evaluate(TILES)
+    say(f"[{label}] tiles {json.dumps(tiles)}, rows {json.dumps(rows, ensure_ascii=False)}")
+    if tiles != ["Other", "The plan"]:
+        wrong(f"[{label}] a note from an old group is not a tile in its place: {tiles}")
+    if [row["label"] for row in rows] != ["Later", "tea"]:
+        wrong(f"[{label}] the rows of an old group did not take its place: {rows}")
+    if page.evaluate("() => document.querySelectorAll('.bookmarks .twist').length"):
+        wrong(f"[{label}] a group twist is still drawn")
+    kept = page.evaluate("() => window.ordenApp.workspace.bookmarks.list")
+    if any(one["kind"] == "group" or "parent" in one for one in kept):
+        wrong(f"[{label}] a group is still kept: {kept}")
+    page.locator(".tiles .tile").first.click()
+    page.wait_for_timeout(500)
+    page.locator(".tiles .tile").first.click(button="right")
     page.wait_for_timeout(400)
-    shut = page.evaluate(ROWS)
-    say(f"[groups] shut: {json.dumps([row['label'] for row in shut])}")
-    shot(page, "02-shut")
-    if [row["label"] for row in shut] != ["Work"]:
-        wrong(f"shutting the group left its rows behind: {[row['label'] for row in shut]}")
-    kept = page.evaluate(
-        """() => ({
-          groups: JSON.parse(localStorage.getItem('orden:expanded-groups') ?? '{}'),
-          list: JSON.parse(localStorage.getItem('orden:bookmarks') ?? '{}'),
-        })"""
-    )
-    say(f"[groups] written down: {json.dumps(kept['groups'])}")
-    if json.dumps(kept["list"]).find("parent") < 0:
-        wrong("the group a bookmark is in did not travel with the bookmark")
-    page.evaluate(
-        """() => {
-          const ws = window.ordenApp.workspace
-          const group = ws.bookmarks.list.find((one) => one.kind === 'group')
-          ws.bookmarks.remove(group)
-        }"""
-    )
-    page.wait_for_timeout(400)
-    left = [row["label"] for row in page.evaluate(ROWS)] + page.evaluate(TILES)
-    say(f"[groups] after the group went: {json.dumps(left)}")
-    shot(page, "03-group-gone")
-    if sorted(left) != ["Other", "The plan"]:
-        wrong(f"taking the group out took its bookmarks with it: {left}")
+    menu = page.evaluate(MENU)
+    say(f"[{label}] the tile menu: {json.dumps(menu, ensure_ascii=False)}")
+    shot(page, f"01-no-groups-{scheme}")
+    if any("group" in one.lower() for one in menu):
+        wrong(f"[{label}] the menu still offers groups: {menu}")
+    if "Unload tab" not in menu:
+        wrong(f"[{label}] an open Essential does not offer Unload tab: {menu}")
+    page.keyboard.press("Escape")
     page.context.close()
 def drive_block(browser: Browser) -> None:
     page = fresh(browser, "block")
@@ -203,45 +182,30 @@ def drive_finger(browser: Browser) -> None:
         """() => {
           const ws = window.ordenApp.workspace
           const note = ws.notes.find((one) => one.name === 'The plan.md')
-          ws.bookmarks.toggle(ws.bookmarks.forEntry({ path: note.path, is_dir: false }))
-          const group = ws.bookmarks.addGroup('Work')
-          const plan = ws.bookmarks.list.find((one) => one.path.startsWith('The plan'))
-          ws.bookmarks.moveInto(plan, group.path)
-          ws.openGroup(group.path)
+          const path = ws.bookmarks.forEntry({ path: note.path, is_dir: false }).path
+          ws.bookmarks.toggle(ws.bookmarks.forHeading(path, 'Later'))
+          ws.bookmarks.toggle(ws.bookmarks.forSearch('tea'))
           if (ws.panel !== 'tree') ws.showPanel('tree')
         }"""
     )
     page.wait_for_timeout(700)
-    sizes = page.evaluate(
-        """() => [...document.querySelectorAll('.body .line')].map((line) => ({
-          label: line.querySelector('.orden-row-label')?.textContent ?? '',
-          tall: Math.round(line.getBoundingClientRect().height),
-          twist: Math.round(line.querySelector('.twist')?.getBoundingClientRect().height ?? 0),
-        }))"""
-    )
+    sizes = page.evaluate(ROWS)
     say(f"[phone] the rows: {json.dumps(sizes, ensure_ascii=False)}")
     shot(page, "20-phone")
+    if len(sizes) != 2:
+        wrong(f"[phone] the rows are not the two kept: {sizes}")
     for row in sizes:
         if row["tall"] < 44:
             wrong(f"a row is not a thumb tall: {row['label']!r} at {row['tall']}px")
-    page.locator(".body .twist").first.tap()
-    page.wait_for_timeout(500)
-    left = page.evaluate(
-        "() => [...document.querySelectorAll('.body .line .orden-row-label')]"
-        ".map((one) => one.textContent)"
-    )
-    say(f"[phone] after the tap: {json.dumps(left, ensure_ascii=False)}")
-    shot(page, "21-phone-shut")
-    if "The plan" in left:
-        wrong("a tap on the twist did not shut the group")
     page.context.close()
 def main() -> int:
     with DRIVE.session() as browser:
-        say("--- groups ---")
-        drive_groups(browser)
+        for scheme in ("light", "dark"):
+            say(f"--- old groups, {scheme} ---")
+            drive_old_groups(browser, scheme)
         say("--- a block ---")
         drive_block(browser)
         say("--- a finger ---")
         drive_finger(browser)
-    return DRIVE.verdict("bookmarks can be sorted into groups, and one can point at a block")
+    return DRIVE.verdict("groups kept from before give way to their bookmarks, and one can point at a block")
 raise SystemExit(main())

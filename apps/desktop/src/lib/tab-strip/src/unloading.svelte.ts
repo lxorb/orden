@@ -1,4 +1,4 @@
-import CirclePause from 'lucide/dist/esm/icons/circle-pause.mjs'
+import Moon from 'lucide/dist/esm/icons/moon.mjs'
 import { type TabKind, webPages } from '@orden/contracts'
 import { tick } from 'svelte'
 import { agentMarks } from '../../workspace/src/api'
@@ -90,7 +90,7 @@ export function unloadPicked(tabs: readonly Tab[]): Promise<void> {
 }
 export function pickedUnloadEntries(tabs: readonly Tab[]): MenuEntry[] {
   if (!unloadTabs.on || !tabs.some(mayUnload)) return []
-  return [{ label: 'Unload tabs', icon: CirclePause, run: () => void unloadPicked(tabs) }, DIVIDER]
+  return [{ label: 'Unload tabs', icon: Moon, run: () => void unloadPicked(tabs) }, DIVIDER]
 }
 function afterLabel(): string {
   return 'Unload tabs to the right'
@@ -98,18 +98,18 @@ function afterLabel(): string {
 export function unloadEntries(tab: Tab): MenuEntry[] {
   if (!unloadTabs.on) return []
   const rows: MenuEntry[] = []
-  if (mayUnload(tab)) rows.push({ label: 'Unload tab', icon: CirclePause, run: () => void unload(tab, 'tab') })
+  if (mayUnload(tab)) rows.push({ label: 'Unload tab', icon: Moon, run: () => void unload(tab, 'tab') })
   if (tab.essential !== null) return rows
   rows.push(
     {
       label: 'Unload other tabs',
-      icon: CirclePause,
+      icon: Moon,
       disabled: unloadsAround(tab, 'others').length === 0,
       run: () => void unload(tab, 'others'),
     },
     {
       label: afterLabel(),
-      icon: CirclePause,
+      icon: Moon,
       disabled: unloadsAround(tab, 'right').length === 0,
       run: () => void unload(tab, 'right'),
     },

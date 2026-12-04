@@ -2757,15 +2757,6 @@ class Workspace {
   toggleTag(path: string) {
     this.device.toggleTag(path)
   }
-  isGroupOpen(id: string): boolean {
-    return this.device.isGroupOpen(id)
-  }
-  toggleGroup(id: string) {
-    this.device.toggleGroup(id)
-  }
-  openGroup(id: string) {
-    if (!this.device.isGroupOpen(id)) this.device.toggleGroup(id)
-  }
   async openAtBlock(target: string, how: OpenHow = {}) {
     const root = this.activeSpace?.root
     if (!root) return

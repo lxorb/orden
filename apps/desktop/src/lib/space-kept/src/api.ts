@@ -1,6 +1,6 @@
 export { Archive } from './archive.svelte'
 export { ArchivedSpaces } from './archived-spaces.svelte'
-export { Bookmarks, filedUnder, isTile, MOST_BOOKMARKS, sameBookmark } from './bookmarks.svelte'
+export { Bookmarks, isTile, MOST_BOOKMARKS, sameBookmark } from './bookmarks.svelte'
 export { Excluded } from './excluded.svelte'
 export { FolderIcons } from './folder-icons.svelte'
 export {

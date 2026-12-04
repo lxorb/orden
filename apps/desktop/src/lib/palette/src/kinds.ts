@@ -253,7 +253,7 @@ function bookmarkCandidates(world: World, listed: readonly Entry[]): Candidate<R
   const out: Candidate<Row>[] = []
   const files = new Map(listed.map((one) => [one.path, one]))
   for (const mark of world.bookmarks) {
-    if (mark.kind === 'note' || mark.kind === 'group') continue
+    if (mark.kind === 'note') continue
     if (mark.kind === 'search' || mark.kind === 'graph') {
       out.push(
         candidate(

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { SOURCE, svelte, walk } from './files'
 
 const TREE = 'lib/sidebar/src/Tree.svelte'
-const OLDER = ['lib/archive/src/Archive.svelte', 'lib/sidebar/src/Bookmarks.svelte']
+const OLDER = ['lib/archive/src/Archive.svelte']
 const SHARED = [
   'lib/spaces/src/SharedSidebar.svelte',
   'lib/spaces/src/SharedFolder.svelte',

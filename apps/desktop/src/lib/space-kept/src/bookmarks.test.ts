@@ -83,6 +83,33 @@ describe('what counts as a bookmark', () => {
     const read = bookmarkList([{ kind: 'note', path: 'a.md', text: '', colour: 'red' }])
     expect(read).toEqual([note('a.md')])
   })
+  test('has no groups: one kept from before gives way to what it held, in the order they showed (lxorb/orden-issues#1977)', () => {
+    const group = (path: string, parent?: string) => ({
+      kind: 'group',
+      path,
+      text: path,
+      ...(parent ? { parent } : {}),
+    })
+    const under = (mark: Bookmark, parent: string) => ({ ...mark, parent })
+    const read = bookmarkList([
+      note('a.md'),
+      group('g1'),
+      search('tea'),
+      under(note('c.md'), 'g1'),
+      group('g2', 'g1'),
+      under(folder('Work'), 'g2'),
+      under(note('lost.md'), 'gone'),
+    ])
+    expect(read).toEqual([note('a.md'), note('c.md'), folder('Work'), search('tea'), note('lost.md')])
+    expect(bookmarkList([group('g1', 'g2'), group('g2', 'g1'), under(note('x.md'), 'g1')])).toEqual([note('x.md')])
+  })
+  test('and an account list from an older app with groups is taken without them, nothing lost', () => {
+    const marks = store()
+    const held = [{ kind: 'group', path: 'g1', text: 'Work' }, { ...note('b.md'), parent: 'g1' }, note('a.md')]
+    marks.adopt('/Notes', held as unknown as Bookmark[], 'account')
+    expect(marks.list).toEqual([note('b.md'), note('a.md')])
+    expect(BOOKMARK_KINDS).not.toContain('group')
+  })
   test('is capped, however long the stored list is', () => {
     const many = Array.from({ length: MOST_BOOKMARKS + 20 }, (_, at) => note(`${at}.md`))
     expect(bookmarkList(many)).toHaveLength(MOST_BOOKMARKS)
@@ -223,33 +250,21 @@ describe('changing the list around a graph view', () => {
     marks.remove(note('a.md'))
     expect(viewOf(marks)).toBe(graph.view)
   })
-  test('keeps the view when the view goes into a group and out again', () => {
+  test('keeps the view when it is moved', () => {
     const marks = store()
     marks.toggle(graph)
-    const group = marks.addGroup('Views')!
-    marks.moveInto(graph, group.path)
+    marks.toggle(note('a.md'))
+    marks.move(0, 1)
+    expect(marks.list.map((one) => one.kind)).toEqual(['note', 'graph'])
     expect(viewOf(marks)).toBe(graph.view)
-    marks.moveInto(graph, null)
-    expect(viewOf(marks)).toBe(graph.view)
-    expect(marks.list.find((one) => one.kind === 'graph')?.parent).toBeUndefined()
-  })
-  test('keeps the view when the group it sits in is removed', () => {
-    const marks = store()
-    const group = marks.addGroup('Views')!
-    marks.toggle(graph)
-    marks.moveInto(graph, group.path)
-    marks.remove(group)
-    expect(viewOf(marks)).toBe(graph.view)
-    expect(marks.list.find((one) => one.kind === 'graph')?.parent).toBeUndefined()
   })
   test('keeps a field this build does not know about', () => {
     const marks = store()
     const newer = { ...note('a.md'), later: 'kept' } as Bookmark
     marks.put('/Notes', [newer, note('b.md')])
-    const group = marks.addGroup('Group')!
-    marks.moveInto(newer, group.path)
+    marks.move(0, 1)
     marks.remove(note('b.md'))
-    expect(marks.list[0]).toEqual({ ...newer, parent: group.path })
+    expect(marks.list[0]).toEqual(newer)
   })
 })
 describe('a bookmark found by the id of what it points at (#1068)', () => {

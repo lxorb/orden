@@ -78,12 +78,12 @@ describe('what a space keeps beside its files', () => {
     spaces.set('/s', false)
     expect(spaces.has('/s')).toBe(false)
   })
-  test('a bookmark is the same by kind, place and words, and a tile is a note in no group', () => {
+  test('a bookmark is the same by kind, place and words, and a tile is a note', () => {
     const plan = { kind: 'note', path: 'Plan.md', text: 'Plan' } as const
     expect(sameBookmark(plan, { ...plan })).toBe(true)
     expect(sameBookmark(plan, { ...plan, kind: 'folder' })).toBe(false)
     expect(isTile(plan)).toBe(true)
-    expect(isTile({ ...plan, parent: 'g1' })).toBe(false)
+    expect(isTile({ ...plan, kind: 'folder' })).toBe(false)
   })
 })
 describe('a folder icon', () => {

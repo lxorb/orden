@@ -1,9 +1,5 @@
 <script lang="ts">
   import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
-  import FolderOutput from 'lucide/dist/esm/icons/folder-output.mjs'
-  import FolderPlus from 'lucide/dist/esm/icons/folder-plus.mjs'
-  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
-  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import type { Bookmark, Entry, OpenHow } from '@orden/contracts'
   import {
     carried,
@@ -19,7 +15,6 @@
     type MenuEntry,
     roving,
     SEARCH_MARK,
-    Twist,
   } from '../../ui-kit/src/api'
   import { onMount } from 'svelte'
   import { flip } from 'svelte/animate'
@@ -36,7 +31,7 @@
   import { rowName } from '../../platform/src/api'
   import { basesOn } from '../../gates/src/api'
   import { insideSpace, samePath } from '../../platform/src/api'
-  import { isTile, sameBookmark } from '../../space-kept/src/api'
+  import { isTile } from '../../space-kept/src/api'
   import { essentials, workspace, howFor, middleOpens, type TabAsk, tabAsk } from '../../workspace/src/api'
   import { tabLetters, tabUnloading } from '../../tab-strip/src/api'
 
@@ -52,7 +47,6 @@
   interface Row {
     mark: Bookmark
     at: number
-    depth: number
     label: string
     note: string | null
     path: string | null
@@ -80,9 +74,9 @@
     if (workspace.tree) walk(workspace.tree.children)
     return found
   })
-  function rowFor(mark: Bookmark, at: number, depth: number, root: string): Row | null {
-    const shared = { mark, at, depth }
-    if (mark.kind === 'group' || mark.kind === 'search' || mark.kind === 'graph') {
+  function rowFor(mark: Bookmark, at: number, root: string): Row | null {
+    const shared = { mark, at }
+    if (mark.kind === 'search' || mark.kind === 'graph') {
       return {
         ...shared,
         label: mark.text,
@@ -125,19 +119,7 @@
   const drawn = $derived.by((): Row[] => {
     const root = workspace.activeSpace?.root
     if (root === undefined) return []
-    const list = workspace.bookmarks.list
-    const out: Row[] = []
-    const walk = (parent: string | undefined, depth: number) => {
-      for (const [at, mark] of list.entries()) {
-        if ((mark.parent ?? undefined) !== parent) continue
-        const row = rowFor(mark, at, depth, root)
-        if (!row) continue
-        out.push(row)
-        if (mark.kind === 'group' && workspace.isGroupOpen(mark.path)) walk(mark.path, depth + 1)
-      }
-    }
-    walk(undefined, 0)
-    return out
+    return workspace.bookmarks.list.flatMap((mark, at) => rowFor(mark, at, root) ?? [])
   })
   const tiles = $derived(drawn.filter((row) => isTile(row.mark)))
   const rows = $derived(drawn.filter((row) => !isTile(row.mark)))
@@ -212,9 +194,6 @@
       case 'block':
         void workspace.openAtBlock(mark.path, how)
         break
-      case 'group':
-        workspace.toggleGroup(mark.path)
-        break
       case 'graph':
         workspace.graphSettings.take(mark.view)
         workspace.openGraph()
@@ -268,17 +247,10 @@
     if (from === null) return
     const moving = workspace.bookmarks.list[from]
     if (!moving) return
-    if (row.mark.kind === 'group' && !sameBookmark(moving, row.mark)) {
-      workspace.bookmarks.moveInto(moving, row.mark.path)
-      workspace.openGroup(row.mark.path)
-      return
-    }
-    workspace.bookmarks.moveInto(moving, row.mark.parent ?? null)
     workspace.bookmarks.move(from, row.at)
   }
   const titleOf = (row: Row) => (row.mark.kind === 'search' ? 'Search' : row.label)
   function rowMenu(row: Row, unloading: MenuEntry[] = []): MenuEntry[] {
-    const group = row.mark.kind === 'group'
     const icons = row.mark.kind === 'note' || row.mark.kind === 'folder' ? iconEntries(row.face, row.folder) : []
     return [
       ...(row.mark.kind === 'note' && row.path
@@ -286,22 +258,7 @@
         : []),
       ...unloading,
       ...icons,
-      ...(group
-        ? [
-            { label: 'Rename', icon: Pencil, run: () => void renameGroup(row.mark) },
-            { label: 'Remove group', icon: Trash2, run: () => workspace.bookmarks.remove(row.mark) },
-          ]
-        : bookmarkEntry(row.mark)),
-      ...(row.mark.parent
-        ? [
-            {
-              label: 'Out of the group',
-              icon: FolderOutput,
-              run: () => workspace.bookmarks.moveInto(row.mark, null),
-            },
-          ]
-        : []),
-      { label: 'New group', icon: FolderPlus, run: () => void newGroup() },
+      ...bookmarkEntry(row.mark),
     ]
   }
   function showMenu(event: MouseEvent, row: Row) {
@@ -315,20 +272,6 @@
     void tabUnloading().then(({ unloadEntries }) =>
       menu.show(event, rowMenu(row, unloadEntries(own)), { title: titleOf(row) }),
     )
-  }
-  async function newGroup() {
-    const { prompt } = await import('../../ui-kit/src/api')
-    const name = await prompt.ask({ title: 'New group', confirmLabel: 'Make' })
-    if (name) workspace.bookmarks.addGroup(name)
-  }
-  async function renameGroup(mark: Bookmark) {
-    const { prompt } = await import('../../ui-kit/src/api')
-    const name = await prompt.ask({
-      title: 'Rename',
-      value: mark.text,
-      confirmLabel: 'Rename',
-    })
-    if (name) workspace.bookmarks.rename(mark, name)
   }
   const rowAt = (element: HTMLElement) => drawn.find((one) => one.at === Number(element.dataset.at))
 </script>
@@ -346,19 +289,7 @@
       current: '.is-on',
       rows: '.tile, .row',
       label: (element) => element.getAttribute('aria-label') ?? element.textContent,
-      sideways: (key, element) => {
-        if (element.classList.contains('tile')) return hands?.along(key, element) ?? false
-
-        const row = rowAt(element)
-        if (row?.mark.kind !== 'group') return false
-
-        const open = workspace.isGroupOpen(row.mark.path)
-        if (key === 'ArrowRight' && !open) workspace.toggleGroup(row.mark.path)
-        else if (key === 'ArrowLeft' && open) workspace.toggleGroup(row.mark.path)
-        else return false
-
-        return true
-      },
+      sideways: (key, element) => element.classList.contains('tile') && (hands?.along(key, element) ?? false),
       remove: (element) => {
         const row = rowAt(element)
         if (row) workspace.bookmarks.remove(row.mark)
@@ -420,59 +351,43 @@
 
       <ul class="list">
         {#each rows as row (`${row.mark.kind}:${row.mark.path}:${row.mark.text}`)}
-          {@const showing = workspace.isGroupOpen(row.mark.path)}
           {@const lands = landing?.at === row.at}
           {@const text = row.label}
           <li>
-            <div class="line">
-              {#if row.mark.kind === 'group'}
-                <button
-                  class="twist"
-                  style:--level={row.depth}
-                  aria-expanded={showing}
-                  aria-label={row.label}
-                  onclick={() => workspace.toggleGroup(row.mark.path)}
-                >
-                  <span class="chevron"><Twist open={showing} /></span>
-                </button>
+            <button
+              class="orden-row row"
+              class:is-quiet={row.mark.kind === 'folder'}
+              class:is-on={row.active}
+              class:is-unloaded={row.unloaded}
+              class:above={lands && !landing.after}
+              class:below={lands && landing.after}
+              data-at={row.at}
+              {...letterOf(row)}
+              draggable="true"
+              onclick={(event) => pressed(row, tabAsk(event))}
+              ondblclick={(event) =>
+                tabAsk(event) === 'plain' && (row.mark.kind === 'note' ? keepAsTab(row) : open(row, {}))}
+              use:middleOpens={(event) => pressed(row, tabAsk(event))}
+              oncontextmenu={(event) => showMenu(event, row)}
+              use:longPress={(event) => showMenu(event, row)}
+              ondragstart={(event) => startDrag(event, row)}
+              use:dropOver={(event) => over(event, row)}
+              ondragleave={(event) => hands?.leaving(event)}
+              ondragend={endDrag}
+              ondrop={(event) => drop(event, row)}
+            >
+              {#if row.kind && row.face}
+                <FileMark mark={row.kind} path={row.face} />
+              {:else if row.kind}
+                <FileMark mark={row.kind} />
+              {:else if row.mark.kind === 'graph'}
+                <svg class="orden-row-mark" viewBox="0 0 13 13"><path d={GRAPH_MARK} /></svg>
+              {:else}
+                <svg class="orden-row-mark" viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
               {/if}
-              <button
-                class="orden-row row"
-                class:is-quiet={row.mark.kind === 'folder'}
-                class:is-on={row.active}
-                class:is-unloaded={row.unloaded}
-                class:above={lands && !landing.after}
-                class:below={lands && landing.after}
-                class:nested={row.mark.kind !== 'group'}
-                style:--level={row.depth}
-                data-at={row.at}
-                {...letterOf(row)}
-                draggable="true"
-                onclick={(event) => pressed(row, tabAsk(event))}
-                ondblclick={(event) =>
-                  tabAsk(event) === 'plain' && (row.mark.kind === 'note' ? keepAsTab(row) : open(row, {}))}
-                use:middleOpens={(event) => pressed(row, tabAsk(event))}
-                oncontextmenu={(event) => showMenu(event, row)}
-                use:longPress={(event) => showMenu(event, row)}
-                ondragstart={(event) => startDrag(event, row)}
-                use:dropOver={(event) => over(event, row)}
-                ondragleave={(event) => hands?.leaving(event)}
-                ondragend={endDrag}
-                ondrop={(event) => drop(event, row)}
-              >
-                {#if row.kind && row.face}
-                  <FileMark mark={row.kind} path={row.face} />
-                {:else if row.kind}
-                  <FileMark mark={row.kind} />
-                {:else if row.mark.kind === 'graph'}
-                  <svg class="orden-row-mark" viewBox="0 0 13 13"><path d={GRAPH_MARK} /></svg>
-                {:else if row.mark.kind !== 'group'}
-                  <svg class="orden-row-mark" viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
-                {/if}
-                {@render label(text)}
-                {#if row.note}<span class="orden-row-meta">{row.note}</span>{/if}
-              </button>
-            </div>
+              {@render label(text)}
+              {#if row.note}<span class="orden-row-meta">{row.note}</span>{/if}
+            </button>
           </li>
         {/each}
       </ul>
@@ -507,40 +422,12 @@
     margin: 0 0 var(--space-2);
     padding: 0;
   }
-  .line {
-    display: flex;
-    align-items: center;
-  }
-  .twist {
-    flex: none;
-    min-height: var(--row-height-sm);
-    display: flex;
-    align-items: center;
-    padding-inline-start: calc(var(--space-1) + var(--level, 0) * var(--row-indent));
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
-    color: var(--muted);
-    cursor: default;
-  }
-  .chevron {
-    display: block;
-    width: var(--icon-md);
-    height: var(--icon-md);
-    flex: none;
-  }
   .row {
-    --lead: 2px;
     position: relative;
-    flex: 1;
-    min-width: 0;
-    padding-inline-start: calc(var(--level, 0) * var(--row-indent) + var(--lead));
+    padding-inline-start: calc(var(--icon-md) + var(--space-1));
   }
   .row.is-unloaded > :global(.mark) {
     opacity: 0.45;
-  }
-  .row.nested {
-    --lead: calc(var(--icon-md) + var(--space-1));
   }
   .row.above::before,
   .row.below::after {

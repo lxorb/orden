@@ -112,7 +112,7 @@ describe('an essential dragged into a strip', () => {
     expect(tabs).toMatch(/use:dropOver=\{over\}/)
   })
   test('and a bookmark that is no note is no tab', async () => {
-    workspace.bookmarks.put('/space', [{ kind: 'group', path: 'g', text: 'Group' }])
+    workspace.bookmarks.put('/space', [{ kind: 'search', path: '', text: 'tea' }])
     const before = workspace.tabs.length
     expect(await droppedEssential(0, workspace.panes.focusedId, 0)).toBeNull()
     expect(workspace.tabs.length).toBe(before)

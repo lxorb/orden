@@ -417,14 +417,14 @@ describe('a move into another space', () => {
     const HOME = await twoSpaces()
     workspace.bookmarks.put(ROOT, [
       { kind: 'note', path: 'Work/Notes.md', text: '' },
-      { kind: 'group', path: 'Shelf', text: 'Shelf' },
-      { kind: 'heading', path: 'Idea.md', text: 'Why', parent: 'Shelf' },
+      { kind: 'search', path: '', text: 'Shelf' },
+      { kind: 'heading', path: 'Idea.md', text: 'Why' },
       { kind: 'note', path: 'Plan.md', text: '' },
     ])
     await workspace.move(`${ROOT}/Work`, HOME)
     await workspace.move(`${ROOT}/Idea.md`, HOME)
     expect(workspace.bookmarks.of(ROOT)).toEqual([
-      { kind: 'group', path: 'Shelf', text: 'Shelf' },
+      { kind: 'search', path: '', text: 'Shelf' },
       { kind: 'note', path: 'Plan.md', text: '' },
     ])
     expect(workspace.bookmarks.of(HOME)).toEqual([
