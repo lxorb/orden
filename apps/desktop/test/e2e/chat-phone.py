@@ -313,6 +313,40 @@ def linked() -> None:
     )
     PHONE.back()
     screen_is("list", "Back from the linked chat to show the list")
+def shares() -> None:
+    page = PHONE.page
+    words = "The route of the alpine huts"
+    adb(
+        "shell",
+        "am",
+        "start",
+        "-W",
+        "-a",
+        "android.intent.action.SEND",
+        "-t",
+        "text/plain",
+        "--es",
+        "android.intent.extra.TEXT",
+        f"'{words}'",
+        "-n",
+        f"{PHONE.package}/{phone_kit.ACTIVITY}",
+    )
+    page.wait_for("!!document.querySelector('[data-share-sheet]')", "a share opening the share sheet", 30)
+    time.sleep(1)
+    PHONE.keys_down("when a share opens its sheet")
+    PHONE.shot("share-sheet")
+    page.press(f"[data-share-space='{SEEDED['space']}']")
+    page.press(f"[data-share-place='{SEEDED['chat']}']")
+    page.press("[data-share-save]")
+    page.wait_for("!!document.querySelector('[data-share-told]')", "a toast saying where the share went")
+    PHONE.shot("share-sent")
+    page.press("[data-share-told] button")
+    page.wait_for(f"{APP}.nav.chat === {json.dumps(SEEDED['chat'])}", "Open on the toast opening the chat")
+    until = time.monotonic() + 30
+    while time.monotonic() < until and not any(one["body"] == words for one in said_in(SEEDED["chat"])):
+        time.sleep(1)
+    if sum(one["body"] == words for one in said_in(SEEDED["chat"])) != 1:
+        wrong("the shared words did not reach the chat once")
 def both_lights() -> None:
     page = PHONE.page
     PHONE.night(True)
@@ -411,6 +445,7 @@ def steps(worker: harness.Worker) -> None:
     blocks(worker)
     pushed()
     linked()
+    shares()
     both_lights()
     opens()
     PHONE.outlives_its_page()
