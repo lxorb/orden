@@ -273,7 +273,9 @@ tell application "System Events"
     set told to ""
     repeat with shown in windows
       set told to told & "window " & (name of shown as text) & linefeed
-      repeat with one in (entire contents of shown)
+      set everything to entire contents of shown
+      repeat with k from 1 to count of everything
+        set one to item k of everything
         set {r, n, d, v, a, t} to {"", "", "", "", "", ""}
         try
           set r to (role of one) as text
@@ -293,6 +295,14 @@ tell application "System Events"
         try
           set a to (name of actions of one) as text
         end try
+        if r is "" then
+          try
+            set r to (value of attribute "AXRole" of one) as text
+          end try
+          try
+            set d to (value of attribute "AXDescription" of one) as text
+          end try
+        end if
         set said to r & " | " & n & " | " & d & " | " & v & " | " & t & " | " & a
         if "${words}" is not "" and said contains "${words}" and a contains "${act}" then
           perform action "${act}" of one
