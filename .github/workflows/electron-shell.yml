@@ -10,6 +10,15 @@ on:
       - apps/desktop/src-tauri/src/engine_electron.rs
       - apps/desktop/src-tauri/src/engine_electron/**
       - scripts/wayland-launch.sh
+      - scripts/native_app.py
+      - scripts/probe_app.py
+      - scripts/parity-run.sh
+      - scripts/ink-black-drive.py
+      - scripts/canvas-pan-drive.py
+      - scripts/turn-drive.py
+      - scripts/explorer-keys-drive.py
+      - scripts/hover-drive.py
+      - scripts/layout-keys-drive.py
   workflow_dispatch:
     inputs:
       os:
@@ -38,7 +47,7 @@ jobs:
         shell: bash
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      TAURI_CONFIG: '{"identifier":"so.orden.Orden.Electron"}'
+      TAURI_CONFIG: '{"identifier":"so.orden.Orden.Electron.probe","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
       ORDEN_USAGE: 'off'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -130,7 +139,7 @@ jobs:
     permissions:
       contents: read
     env:
-      DRIVEN_ID: so.orden.Orden.Electron
+      DRIVEN_ID: so.orden.Orden.Electron.probe
       CLASS: orden-electron
       ORDEN_USAGE: 'off'
       XDG_SESSION_TYPE: wayland
@@ -208,5 +217,118 @@ jobs:
         with:
           name: electron-shell-native
           path: wayland-out
+          retention-days: 14
+          if-no-files-found: ignore
+
+  parity:
+    needs: shell
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os || '["ubuntu-24.04","windows-latest","macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      IDENTIFIER: so.orden.Orden.Electron.probe
+      ORDEN_USAGE: 'off'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: electron-shell-app-${{ matrix.os }}
+          path: packed
+
+      - name: The packed app and the drives' tools
+        run: |
+          mkdir -p electron && tar -xzf packed/*.tar.gz -C electron
+          dist="$PWD/electron/orden-electron"
+          case "$RUNNER_OS" in
+            Linux)
+              echo "EXE=$dist/orden-electron" >>"$GITHUB_ENV"
+              sudo chown root:root "$dist/chrome-sandbox"
+              sudo chmod 4755 "$dist/chrome-sandbox"
+              bash scripts/ci-apt.sh xvfb dbus-x11 openbox xdotool xclip at-spi2-core x11-xkb-utils xkb-data
+              python3 -m venv "$RUNNER_TEMP/parity"
+              "$RUNNER_TEMP/parity/bin/pip" install --quiet pillow mss numpy python-xlib
+              echo "PY=$RUNNER_TEMP/parity/bin/python" >>"$GITHUB_ENV"
+              ;;
+            Windows)
+              echo "EXE=$(cygpath -w "$dist/electron.exe")" >>"$GITHUB_ENV"
+              python -m pip install --quiet pillow mss numpy comtypes
+              echo "PY=python" >>"$GITHUB_ENV"
+              ;;
+            macOS)
+              echo "EXE=$dist/Electron.app/Contents/MacOS/Electron" >>"$GITHUB_ENV"
+              python3 -m venv "$RUNNER_TEMP/parity"
+              "$RUNNER_TEMP/parity/bin/pip" install --quiet pillow mss numpy pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices
+              echo "PY=$RUNNER_TEMP/parity/bin/python" >>"$GITHUB_ENV"
+              ;;
+          esac
+
+      - name: Ink
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: bash scripts/parity-run.sh scripts/ink-black-drive.py
+
+      - name: Canvas pan
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: bash scripts/parity-run.sh scripts/canvas-pan-drive.py
+
+      - name: Turn
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        run: |
+          if [ "$RUNNER_OS" != Windows ]; then
+            exec bash scripts/parity-run.sh scripts/turn-drive.py
+          fi
+          failed=0
+          for shell in powershell cmd; do
+            bash scripts/parity-run.sh scripts/turn-drive.py --shell "$shell" --out "parity/turn-$shell" || failed=1
+          done
+          exit $failed
+
+      - name: Explorer keys
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: bash scripts/parity-run.sh scripts/explorer-keys-drive.py
+
+      - name: Hover
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        timeout-minutes: 15
+        run: $PY scripts/hover-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
+
+      - name: Layout keys, QWERTY
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: bash scripts/parity-run.sh scripts/layout-keys-drive.py --layout qwerty --out parity/layout-qwerty
+
+      - name: Layout keys, a Latin layout other than QWERTY
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: bash scripts/parity-run.sh scripts/layout-keys-drive.py --layout latin --out parity/layout-latin
+
+      - name: Layout keys, Colemak as the second group
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        timeout-minutes: 15
+        run: bash scripts/parity-run.sh scripts/layout-keys-drive.py --layout second --out parity/layout-second
+
+      - name: Layout keys, Russian
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: bash scripts/parity-run.sh scripts/layout-keys-drive.py --layout ru --out parity/layout-ru
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: electron-shell-parity-${{ matrix.os }}
+          path: parity
           retention-days: 14
           if-no-files-found: ignore

@@ -1,4 +1,14 @@
-export const IDENTIFIER = 'so.orden.Orden.Electron'
+const UNNAMED = 'so.orden.Orden.Electron'
+export function configured(config: string | undefined, key: 'identifier' | 'version'): string | undefined {
+  try {
+    const said: unknown = JSON.parse(config || '{}')
+    const value = typeof said === 'object' && said !== null ? (said as Record<string, unknown>)[key] : undefined
+    return typeof value === 'string' && value ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+export const IDENTIFIER = configured(process.env.TAURI_CONFIG, 'identifier') ?? UNNAMED
 export const NAME = 'Orden Electron'
 export const CORE = 'orden-core'
 export const HELPER = `${CORE}.app`

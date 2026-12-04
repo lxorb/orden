@@ -2,9 +2,14 @@ import { spawnSync } from 'node:child_process'
 import { chmod, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { CORE, coreIn, IDENTIFIER, LAUNCHER, NAME, X11 } from './src/names.ts'
+import { configured, CORE, coreIn, IDENTIFIER, LAUNCHER, NAME, X11 } from './src/names.ts'
 
 const here = import.meta.dirname
+const TAURI = join(here, '..', 'desktop', 'src-tauri')
+const VERSION =
+  configured(process.env.TAURI_CONFIG, 'version') ??
+  configured(await readFile(join(TAURI, 'tauri.conf.json'), 'utf8'), 'version') ??
+  '0.0.0'
 const core = process.argv[2]
 if (!core) {
   console.error('usage: node pack.ts <core binary>')
@@ -42,11 +47,11 @@ if (linux) {
 if (mac) {
   const contents = dirname(dirname(placed))
   await mkdir(join(contents, 'Resources'), { recursive: true })
-  await cp(join(here, '..', 'desktop', 'src-tauri', 'icons', 'icon.icns'), join(contents, 'Resources', 'icon.icns'))
+  await cp(join(TAURI, 'icons', 'icon.icns'), join(contents, 'Resources', 'icon.icns'))
   await writeFile(join(contents, 'Info.plist'), helperPlist())
   const signed = spawnSync('codesign', ['--force', '--sign', '-', dirname(contents)])
   if (signed.status !== 0) throw new Error(`codesign did not seal the core's bundle: ${signed.stderr.toString()}`)
-  const tauri = await readFile(join(here, '..', 'desktop', 'src-tauri', 'Info.plist'), 'utf8')
+  const tauri = await readFile(join(TAURI, 'Info.plist'), 'utf8')
   for (const key of ASKED) {
     const said = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(tauri)?.[1]
     if (!said) throw new Error(`the Info.plist of the Tauri app says nothing for ${key}`)
@@ -68,8 +73,8 @@ function helperPlist(): string {
     ['CFBundleExecutable', CORE],
     ['CFBundlePackageType', 'APPL'],
     ['CFBundleIconFile', 'icon'],
-    ['CFBundleVersion', '0.0.0'],
-    ['CFBundleShortVersionString', '0.0.0'],
+    ['CFBundleVersion', VERSION],
+    ['CFBundleShortVersionString', VERSION],
   ]
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

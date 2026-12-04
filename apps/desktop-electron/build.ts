@@ -14,6 +14,7 @@ await build({
   format: 'cjs',
   target: 'node22',
   external: ['electron'],
+  define: { 'process.env.TAURI_CONFIG': JSON.stringify(process.env.TAURI_CONFIG ?? '') },
   logLevel: 'warning',
 })
 for (const icon of ['icon.png', 'icon.ico', 'tray.png'])

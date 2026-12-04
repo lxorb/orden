@@ -1,3 +1,4 @@
+from __future__ import annotations
 import json
 import os
 import pathlib
@@ -14,6 +15,16 @@ def config_of(identifier: str) -> pathlib.Path:
     if sys.platform == "darwin":
         return pathlib.Path.home() / "Library" / "Application Support" / identifier
     return pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / identifier
+ELECTRON_CORE = "orden-core"
+def electron_core(exe: pathlib.Path) -> pathlib.Path | None:
+    beside = [
+        exe.parent / "resources" / f"{ELECTRON_CORE}.exe",
+        exe.parent / "resources" / ELECTRON_CORE,
+        exe.parent.parent / "Frameworks" / f"{ELECTRON_CORE}.app" / "Contents" / "MacOS" / ELECTRON_CORE,
+    ]
+    return next((one for one in beside if one.is_file()), None)
+def versioned(exe: pathlib.Path) -> pathlib.Path:
+    return electron_core(exe) or exe
 def failed(said: Any) -> bool:
     return said in (None, False) or (isinstance(said, dict) and "error" in said)
 class App:

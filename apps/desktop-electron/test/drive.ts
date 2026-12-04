@@ -5,11 +5,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { X11 } from '../src/names.ts'
+import { IDENTIFIER, X11 } from '../src/names.ts'
 import { clicked, crept, desktop, dragged, gesture, keys, mac, osa, pixels, uia, win } from './system.ts'
 import type { Gesture, Point } from './system.ts'
 
-const IDENTIFIER = 'so.orden.Orden.Electron'
 const TAURI = 'so.orden.Orden'
 const FORMER =
   /const FORMER: &str = "(\w+)";/.exec(
@@ -134,7 +133,7 @@ function processes(): Running[] {
 }
 function x11Asked(pid: number): void {
   if (process.platform !== 'linux') return
-  const argv = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')
+  const argv = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split(/[\0\s]+/)
   if (!argv.includes(X11)) throw new Error(`the shell ${pid} runs without ${X11}: ${argv.join(' ')}`)
 }
 function family(root: number): Running[] {

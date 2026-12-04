@@ -10,6 +10,7 @@ on:
       - apps/desktop/src-tauri/src/engine_electron.rs
       - apps/desktop/src-tauri/src/engine_electron/**
       - scripts/desktop-measure.py
+      - scripts/crash_told.py
   workflow_dispatch:
     inputs:
       os:
@@ -37,7 +38,7 @@ jobs:
       run:
         shell: bash
     env:
-      TAURI_CONFIG: '{"identifier":"so.orden.Orden.Electron"}'
+      TAURI_CONFIG: '{"identifier":"so.orden.Orden.Electron","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
       ORDEN_USAGE: 'off'
       CARGO_PROFILE_RELEASE_LTO: thin
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
