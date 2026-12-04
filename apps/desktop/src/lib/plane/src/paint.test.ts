@@ -123,12 +123,11 @@ describe('where the plane lands on a layer', () => {
     expect(Number.isInteger(at.x)).toBe(true)
     expect(Number.isInteger(at.y)).toBe(true)
   })
-  test('the stroke under the pen is placed by the same rounding as the tiles', () => {
-    const { ctx, transforms } = context()
-    const at = view(10.37, -4.21, 1.3)
-    paintLive(ctx, stroke('live', 0), at, {})
-    const placed = transforms.find((one) => one[0] !== 1)
-    expect(placed?.slice(4)).toEqual([origin(at).x, origin(at).y])
+  test('the stroke under the pen is one fill of its own ink, however many pieces it is drawn in', () => {
+    const { ctx, fills } = context()
+    const path = new Path2D()
+    paintLive(ctx, stroke('live', 0, { tool: 'highlighter', color: 'yellow' }), path, { yellow: 'Y' })
+    expect(fills).toEqual([{ strokes: 0, colour: 'Y', alpha: 0.32, blend: 'multiply' }])
   })
 })
 describe('a thumbnail', () => {

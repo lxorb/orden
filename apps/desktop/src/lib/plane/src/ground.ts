@@ -43,5 +43,17 @@ export function inkOnPaper(
   )
   return out.some((stroke, at) => stroke !== strokes[at]) ? out : strokes
 }
+export function liveOnPaper(stroke: InkStroke, papers: readonly CanvasNode[], ink: string | undefined): InkStroke {
+  const [first] = stroke.points
+  if (!papers.length || ink === undefined || !first || stroke.color !== DEFAULT_INK) return stroke
+  let { x: left, x: right, y: top, y: bottom } = first
+  for (const { x, y } of stroke.points) {
+    if (x < left) left = x
+    if (x > right) right = x
+    if (y < top) top = y
+    if (y > bottom) bottom = y
+  }
+  return within((left + right) / 2, (top + bottom) / 2, papers) ? { ...stroke, color: ink } : stroke
+}
 export const paperInk = (papers: readonly CanvasNode[]): string | undefined =>
   papers.length ? paperPalette()[DEFAULT_INK] : undefined

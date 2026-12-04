@@ -32,6 +32,7 @@ export interface Where {
   ports: boolean
   coarse: boolean
   lassoed: boolean
+  near?: (box: Box) => InkStroke[]
 }
 export function hitAt(where: Where, point: Point): Hit {
   const unit = 1 / where.scale
@@ -54,7 +55,7 @@ export function hitAt(where: Where, point: Point): Hit {
   if (node) return { ...NOTHING, node: node.id }
   const edge = edgeAt(where.canvas, point, edgeReach)
   if (edge) return { ...NOTHING, edge }
-  const stroke = strokeAt(where.canvas.ink, point, 2 * unit + slack)
+  const stroke = strokeAt(where, point, 2 * unit + slack)
   if (stroke) {
     if (where.lassoed && where.box && within(where.box, point)) {
       return { ...NOTHING, ink: 'inside', stroke }
@@ -195,7 +196,18 @@ function curvePoints(curve: readonly [Point, Point, Point, Point]): Point[] {
   }
   return out
 }
-function strokeAt(ink: readonly InkStroke[], point: Point, reach: number): string | null {
+function strokeAt(where: Where, point: Point, reach: number): string | null {
+  const ink = where.canvas.ink
+  const room = reach + 1
+  const near = where.near?.({ x: point.x - room, y: point.y - room, width: 2 * room, height: 2 * room })
+  if (near) {
+    let top = -1
+    for (const stroke of near) {
+      if (!nearStroke(stroke, point, reach)) continue
+      top = Math.max(top, ink.lastIndexOf(stroke))
+    }
+    return ink[top]?.id ?? null
+  }
   for (let index = ink.length - 1; index >= 0; index--) {
     const stroke = ink[index]
     if (stroke && nearStroke(stroke, point, reach)) return stroke.id
