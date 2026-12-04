@@ -1,5 +1,5 @@
 use orden_base::handed::BACKGROUND_FLAG;
-use orden_base::labels::{document_windows, MAIN};
+use orden_base::labels::{document_windows, host, MAIN};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
@@ -119,11 +119,8 @@ fn second_launch(app: &AppHandle, argv: &[String], cwd: &str) {
     }
     let argv = &without_ours(argv);
     let reminder = argv.iter().any(|one| orden_reminders::reminders::link::is_reminder(one));
-    if let Some(window) = app.get_window(MAIN).filter(|_| !reminder) {
-        if orden_placement::placement::away().is_none() {
-            let _ = window.show();
-        }
-        bring_forward(&window);
+    if !reminder {
+        shown(app);
     }
     hand_over(app, Handed::Pages, handed_by(argv));
     let (app, argv, cwd) = (app.clone(), argv.clone(), cwd.to_owned());
@@ -204,6 +201,12 @@ pub fn brought_up(window: &tauri::Window) {
         let _ = window.show();
     }
     bring_forward(window);
+}
+pub fn shown(app: &AppHandle) {
+    match host(app) {
+        Some(window) => brought_up(&window),
+        None => open_for_what_waits(app),
+    }
 }
 pub fn open_for_what_waits(app: &AppHandle) {
     let launched = app

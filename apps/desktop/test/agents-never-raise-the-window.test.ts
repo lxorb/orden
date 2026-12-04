@@ -34,7 +34,6 @@ describe('an agent connecting and the reader’s window', () => {
     const second = launch.slice(launch.indexOf('fn second_launch(app: &AppHandle'))
     const quiet = second.indexOf('if in_background(argv) {\n        return;\n    }')
     expect(quiet).toBeGreaterThan(0)
-    expect(quiet).toBeLessThan(second.indexOf('window.show()'))
-    expect(quiet).toBeLessThan(second.indexOf('bring_forward('))
+    expect(quiet).toBeLessThan(second.indexOf('shown(app)'))
   })
 })

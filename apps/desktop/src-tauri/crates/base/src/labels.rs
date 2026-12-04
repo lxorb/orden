@@ -1,6 +1,7 @@
 use tauri::{AppHandle, Manager};
 
 pub const MAIN: &str = "main";
+pub const PRINT: &str = "print-";
 pub fn document_windows(app: &AppHandle) -> Vec<tauri::Window> {
     app.windows().into_values().filter(|window| is_document_window(window.label())).collect()
 }
@@ -12,6 +13,9 @@ pub fn is_document_window(label: &str) -> bool {
         || label
             .strip_prefix("orden-")
             .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+}
+pub fn kept_for_the_documents(label: &str) -> bool {
+    !is_document_window(label) && !label.starts_with(PRINT)
 }
 pub fn own_window(webview: &tauri::Webview) -> Result<String, String> {
     let label = webview.label();
@@ -30,7 +34,7 @@ pub fn from_the_app(webview: &tauri::Webview) -> Result<(), String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::is_document_window;
+    use super::{is_document_window, kept_for_the_documents};
 
     #[test]
     fn a_document_window_is_main_or_a_numbered_one() {
@@ -41,5 +45,13 @@ mod tests {
         assert!(!is_document_window("orden-"));
         assert!(!is_document_window("orden-2a"));
         assert!(!is_document_window("web-1"));
+    }
+    #[test]
+    fn a_helper_window_lives_for_the_documents_and_a_print_for_its_job() {
+        assert!(kept_for_the_documents("orden-quick-add"));
+        assert!(kept_for_the_documents("anything-else"));
+        assert!(!kept_for_the_documents("main"));
+        assert!(!kept_for_the_documents("orden-3"));
+        assert!(!kept_for_the_documents("print-12-1700000000-0"));
     }
 }

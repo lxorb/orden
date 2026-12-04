@@ -713,6 +713,7 @@ fn first_of_all(handle: &tauri::AppHandle) {
         page_up: launch::page_up,
         hold_stop: |app, key| hotkeys::hold(app, hotkeys::Which::StopAgents, key),
         quit: lifecycle::quit,
+        shown: launch::shown,
         #[cfg(any(windows, target_os = "macos"))]
         tray: SHELL_TRAY,
     });

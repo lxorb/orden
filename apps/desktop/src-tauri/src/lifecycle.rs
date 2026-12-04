@@ -139,11 +139,26 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             orden_explorer::explorer::watch::window_gone(app, &label);
             orden_ai::ai_cli::window_gone(app, &label);
             let now = state(app).now();
-            if (now == ASKING || now == CONFIRMING) && document_windows(app).is_empty() {
+            let documents = document_windows(app).len();
+            if (now == ASKING || now == CONFIRMING) && documents == 0 {
                 leave(app);
+            }
+            let tray = orden_agents::shell::in_tray();
+            if !helpers_stay(cfg!(target_os = "macos"), now, documents, tray) {
+                let_helpers_go(app);
             }
         }
         _ => {}
+    }
+}
+fn helpers_stay(mac: bool, now: u8, documents: usize, tray: bool) -> bool {
+    mac || tray || documents > 0 || now != RUNNING
+}
+fn let_helpers_go(app: &AppHandle) {
+    for (label, window) in app.windows() {
+        if orden_base::labels::kept_for_the_documents(&label) {
+            let _ = window.destroy();
+        }
     }
 }
 fn installer_may_start(closing: bool, now: u8, others: usize) -> bool {
@@ -449,7 +464,8 @@ fn on_exit(code: Option<i32>, now: u8, mac: bool) -> Exit {
 #[cfg(test)]
 mod tests {
     use super::{
-        installer_may_start, on_exit, Exit, Installer, ASKING, CONFIRMING, LEAVING, RUNNING,
+        helpers_stay, installer_may_start, on_exit, Exit, Installer, ASKING, CONFIRMING, LEAVING,
+        RUNNING,
     };
     use std::sync::Arc;
     use std::time::Duration;
@@ -552,6 +568,14 @@ mod tests {
         assert_eq!(on_exit(None, CONFIRMING, true), Exit::Pass);
         assert_eq!(on_exit(None, CONFIRMING, false), Exit::Pass);
         assert_eq!(on_exit(Some(0), CONFIRMING, true), Exit::Ask);
+    }
+    #[test]
+    fn the_last_window_closing_takes_quick_add_with_it_where_no_tray_keeps_the_app() {
+        assert!(!helpers_stay(false, RUNNING, 0, false));
+        assert!(helpers_stay(false, RUNNING, 1, false));
+        assert!(helpers_stay(false, RUNNING, 0, true));
+        assert!(helpers_stay(true, RUNNING, 0, false));
+        assert!(helpers_stay(false, LEAVING, 0, false));
     }
     #[test]
     fn a_restart_is_never_held() {

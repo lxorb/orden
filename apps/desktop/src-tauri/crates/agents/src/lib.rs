@@ -34,6 +34,7 @@ pub struct Host {
     pub page_up: fn(&AppHandle, &str) -> bool,
     pub hold_stop: fn(&AppHandle, Option<String>) -> Option<String>,
     pub quit: fn(&AppHandle),
+    pub shown: fn(&AppHandle),
     #[cfg(any(windows, target_os = "macos"))]
     pub tray: Option<shell::ShellTray>,
 }

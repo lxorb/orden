@@ -8,6 +8,7 @@ use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 
 use orden_base::clock;
+use orden_base::labels::PRINT;
 use orden_base::paths::{cannot, chosen};
 
 const SETTLE: Duration = Duration::from_millis(300);
@@ -134,7 +135,7 @@ where
     let (done, waited) = mpsc::channel::<Result<(), String>>();
     let print = Arc::new(Mutex::new(Some(print)));
     let building =
-        WebviewWindowBuilder::new(app, format!("print-{job}"), WebviewUrl::External(url));
+        WebviewWindowBuilder::new(app, format!("{PRINT}{job}"), WebviewUrl::External(url));
     let building = match ENGINE.get() {
         Some(engine) => (engine.profile)(building),
         None => building,

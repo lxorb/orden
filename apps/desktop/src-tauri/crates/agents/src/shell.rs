@@ -394,6 +394,8 @@ pub fn open(app: &AppHandle) {
     if let Some(window) = orden_base::labels::host(app) {
         let _ = window.show();
         orden_placement::placement::raised(&window);
+    } else if let Some(host) = crate::host() {
+        (host.shown)(app);
     }
     with(|shell| shell.hidden = None);
 }
