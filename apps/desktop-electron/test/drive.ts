@@ -643,6 +643,82 @@ function trayRows(run: Launched): (Point & { text: string })[] {
     .filter((match) => match !== null)
     .map((match) => ({ x: Number(match[1]), y: Number(match[2]), text: match[3]! }))
 }
+const NOTICE_GROUP = 'orden.notices'
+const REMINDER_GROUP = 'orden.reminders'
+const toastsOf = (): string[] =>
+  uia(`
+    [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
+    foreach ($one in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('${IDENTIFIER}')) { $one.Group + ' ' + $one.Tag }
+  `)
+    .split(/\r?\n/)
+    .filter(Boolean)
+function centre(words = '', act: '' | 'choice' = ''): string {
+  return osa(
+    'tell application "System Events"',
+    'tell process "NotificationCenter"',
+    'set told to ""',
+    'repeat with shown in windows',
+    'set everything to entire contents of shown',
+    'repeat with k from 1 to count of everything',
+    'set one to item k of everything',
+    'set {r, n, a} to {"", "", ""}',
+    'try',
+    'set r to (role of one) as text',
+    'end try',
+    'try',
+    'set n to (name of one) as text',
+    'end try',
+    'try',
+    'set a to (name of actions of one) as text',
+    'end try',
+    `if "${act}" is "choice" and a contains ("Name:${words}" & linefeed) then`,
+    'repeat with each in (actions of one)',
+    'set chosen to (name of each as text)',
+    `if chosen starts with ("Name:${words}" & linefeed) then`,
+    'perform each',
+    'return "did " & chosen',
+    'end if',
+    'end repeat',
+    'end if',
+    'set told to told & r & " | " & n & " | " & a & linefeed',
+    'end repeat',
+    'end repeat',
+    'return told',
+    'end tell',
+    'end tell',
+  )
+}
+async function centreUp(): Promise<boolean> {
+  if (spawnSync('pgrep', ['-x', 'NotificationCenter']).status === 0) return false
+  const user = `gui/${process.getuid?.() ?? 501}`
+  spawnSync('launchctl', ['enable', `${user}/com.apple.notificationcenterui.agent`])
+  spawnSync('launchctl', ['bootstrap', user, '/System/Library/LaunchAgents/com.apple.notificationcenterui.plist'])
+  await until(
+    'the Notification Center of the system',
+    20000,
+    async () => spawnSync('pgrep', ['-x', 'NotificationCenter']).status === 0,
+  )
+  return true
+}
+function noticeInSystem(title: string): string | null {
+  if (win) {
+    const listed = toastsOf()
+    return listed.some((one) => one.startsWith(NOTICE_GROUP)) ? listed.join(' / ') : null
+  }
+  if (mac) {
+    return (
+      centre()
+        .split('\n')
+        .find((one) => one.includes(title)) ?? null
+    )
+  }
+  const said = spawnSync('dunstctl', ['history'], { encoding: 'utf8' })
+  const history = JSON.parse(said.stdout || '{"data":[[]]}') as {
+    data: { summary: { data: string }; appname: { data: string } }[][]
+  }
+  const found = history.data[0]?.find((one) => one.summary.data === title)
+  return found ? `${found.appname.data}: ${found.summary.data}` : null
+}
 async function trayStep(
   run: Launched,
   visible: () => Promise<boolean>,
@@ -1188,6 +1264,82 @@ if (runs.first) {
     await run.page(`document.querySelector('#drive-words')?.remove(); return true`)
     return done
   })
+  await step('a notice reaches the system', async () => {
+    const title = `${MARKER} notice`
+    const done: Record<string, unknown> = {}
+    if (mac) done.centreStarted = await centreUp()
+    const show = async (id: string): Promise<void> => {
+      const shown = await answerOf(run, 'notice_show', {
+        notice: { id, tag: 'drive-notice', title, body: 'A notice of the drive', from: '', silent: true, reply: null },
+      })
+      if (shown.error) throw new Error(`notice_show: ${shown.error}`)
+    }
+    await show('00ff00ff00ff0d01')
+    if (mac) {
+      const asked = await until('the notice or the question whether it may be shown', 30000, async () => {
+        const told = centre()
+        return told.includes(title) ? 'none' : told.includes('Name:Allow') && told
+      })
+      if (asked !== 'none') {
+        done.asked = asked
+          .split('\n')
+          .filter((one) => one.includes('Orden'))
+          .join(' / ')
+        const allowed = centre('Allow', 'choice')
+        done.allowed = allowed
+        if (!allowed.startsWith('did')) throw new Error(`Allow was not taken: ${asked.slice(0, 2000)}`)
+        await sleep(2000)
+        await show('00ff00ff00ff0d02')
+      }
+    }
+    const on = await until('the notice in the system', 30000, async () => noticeInSystem(title)).catch(
+      (error: unknown) => {
+        throw new Error(
+          `${String(error)}: ${JSON.stringify(done)} ${mac ? centre().slice(0, 3000) : win ? toastsOf().join(' / ') : ''}`,
+        )
+      },
+    )
+    desktop(join(out, 'notice.png'))
+    done.seen = on
+    if (win)
+      done.named = uia(
+        `(Get-ItemProperty 'HKCU:\\Software\\Classes\\AppUserModelId\\${IDENTIFIER}' -ErrorAction SilentlyContinue).DisplayName`,
+      )
+    return done
+  })
+  if (win || mac)
+    await step('a reminder set for the next minute rings', async () => {
+      const at = (Math.floor(Date.now() / 60000) + 2) * 60000
+      const set = await answerOf(run, 'reminders_set', {
+        reminders: [
+          {
+            id: '00ff00ff00ff0e01',
+            at,
+            title: `${MARKER} reminder`,
+            body: 'It rings',
+            space: 'S',
+            path: 'Plan.md',
+            hash: 'h',
+            line: 1,
+          },
+        ],
+        words: { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '1 h', tomorrow: 'Tomorrow' },
+      })
+      if (set.value !== true) throw new Error(`reminders_set answered ${JSON.stringify(set)}`)
+      const rang = await until('the reminder to ring', at - Date.now() + 60000, async () =>
+        win
+          ? toastsOf().find((one) => one.startsWith(REMINDER_GROUP))
+          : centre()
+              .split('\n')
+              .find((one) => one.includes(`${MARKER} reminder`)),
+      )
+      const late = Date.now() - at
+      for (const second of [1, 3, 6]) {
+        await sleep(second === 1 ? 1000 : 2500)
+        desktop(join(out, `reminder-${second}s.png`))
+      }
+      return { at, rang, late }
+    })
   await step('what the shell cannot do yet is refused without a crash', async () => {
     const tried = await run.page<Record<string, unknown>>(`
       const invoke = window.__TAURI_INTERNALS__.invoke

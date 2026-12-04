@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { chmod, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { CORE, coreIn, IDENTIFIER, NAME } from './src/names.ts'
 
 const here = import.meta.dirname
 const core = process.argv[2]
@@ -10,7 +11,6 @@ if (!core) {
   process.exit(2)
 }
 const mac = process.platform === 'darwin'
-const suffix = process.platform === 'win32' ? '.exe' : ''
 const ASKED = ['NSMicrophoneUsageDescription', 'NSCameraUsageDescription']
 const electron = dirname(createRequire(import.meta.url).resolve('electron/package.json'))
 const out = join(here, 'dist', 'orden-electron')
@@ -25,11 +25,19 @@ for (const file of ['main.cjs', 'preload.cjs', 'icon.png', 'icon.ico', 'tray.png
   await cp(join(here, 'dist', file), join(app, file))
 await writeFile(
   join(app, 'package.json'),
-  JSON.stringify({ name: 'orden-electron', productName: 'Orden Electron', version: '0.0.0', main: 'main.cjs' }),
+  JSON.stringify({ name: 'orden-electron', productName: NAME, version: '0.0.0', main: 'main.cjs' }),
 )
-await cp(core, join(resources, `orden-core${suffix}`))
-await chmod(join(resources, `orden-core${suffix}`), 0o755)
+const placed = join(...coreIn(resources, process.platform))
+await mkdir(dirname(placed), { recursive: true })
+await cp(core, placed)
+await chmod(placed, 0o755)
 if (mac) {
+  const contents = dirname(dirname(placed))
+  await mkdir(join(contents, 'Resources'), { recursive: true })
+  await cp(join(here, '..', 'desktop', 'src-tauri', 'icons', 'icon.icns'), join(contents, 'Resources', 'icon.icns'))
+  await writeFile(join(contents, 'Info.plist'), helperPlist())
+  const signed = spawnSync('codesign', ['--force', '--sign', '-', dirname(contents)])
+  if (signed.status !== 0) throw new Error(`codesign did not seal the core's bundle: ${signed.stderr.toString()}`)
   const tauri = await readFile(join(here, '..', 'desktop', 'src-tauri', 'Info.plist'), 'utf8')
   for (const key of ASKED) {
     const said = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(tauri)?.[1]
@@ -44,4 +52,29 @@ if (mac) {
     if (done.status !== 0) throw new Error(`plutil did not write ${key}: ${done.stderr.toString()}`)
   }
 }
-console.error(mac ? join(out, 'Electron.app', 'Contents', 'MacOS', 'Electron') : join(out, `electron${suffix}`))
+function helperPlist(): string {
+  const said: [string, string][] = [
+    ['CFBundleIdentifier', `${IDENTIFIER}.core`],
+    ['CFBundleName', NAME],
+    ['CFBundleDisplayName', NAME],
+    ['CFBundleExecutable', CORE],
+    ['CFBundlePackageType', 'APPL'],
+    ['CFBundleIconFile', 'icon'],
+    ['CFBundleVersion', '0.0.0'],
+    ['CFBundleShortVersionString', '0.0.0'],
+  ]
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0"><dict>',
+    ...said.map(([key, value]) => `<key>${key}</key><string>${value}</string>`),
+    '<key>LSUIElement</key><true/>',
+    '</dict></plist>',
+    '',
+  ].join('\n')
+}
+console.error(
+  mac
+    ? join(out, 'Electron.app', 'Contents', 'MacOS', 'Electron')
+    : join(out, process.platform === 'win32' ? 'electron.exe' : 'electron'),
+)

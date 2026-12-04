@@ -13,10 +13,9 @@ import { PRIVILEGED, Requests } from './schemes'
 import { spell } from './spelling'
 import { TrayKeeper } from './tray'
 import { cursor, Windows } from './windows'
+import { coreIn, IDENTIFIER, NAME } from './names'
 import type { Frame } from './wire'
 
-const IDENTIFIER = 'so.orden.Orden.Electron'
-const NAME = 'Orden Electron'
 const SPACES_DIR = 'ORDEN_SPACES_DIR'
 const SCHEME = 'orden'
 const MAC = process.platform === 'darwin'
@@ -65,9 +64,9 @@ const menuBar = new MenuBar({
 function program(): string {
   const named = process.env.ORDEN_ELECTRON_CORE
   if (named) return named
-  const suffix = process.platform === 'win32' ? '.exe' : ''
-  const beside = join(process.resourcesPath, `orden-core${suffix}`)
+  const beside = join(...coreIn(process.resourcesPath, process.platform))
   if (existsSync(beside)) return beside
+  const suffix = process.platform === 'win32' ? '.exe' : ''
   return join(__dirname, '..', '..', 'desktop', 'src-tauri', 'target', 'debug', `orden${suffix}`)
 }
 function localData(): string {
@@ -218,6 +217,7 @@ async function begin(): Promise<void> {
   begins()
 }
 app.setName(NAME)
+if (process.platform === 'win32') app.setAppUserModelId(IDENTIFIER)
 app.setPath('userData', join(app.getPath('appData'), IDENTIFIER, 'shell'))
 protocol.registerSchemesAsPrivileged(PRIVILEGED)
 if (app.requestSingleInstanceLock(launchOf(process.argv, process.defaultApp, process.env, process.cwd()))) void begin()
