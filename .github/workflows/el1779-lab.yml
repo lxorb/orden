@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -39,7 +39,6 @@ jobs:
           cmd //c ver
           node lab/notes.mjs "$A/electron.exe" plain
           reg add 'HKCU\Software\Classes\AppUserModelId\so.orden.Orden.Electron' //v DisplayName //t REG_SZ //d 'Orden Electron' //f
-          reg add 'HKCU\Software\Classes\AppUserModelId\so.orden.Orden.Electron' //v IconUri //t REG_SZ //d "$(cygpath -w "$A/resources/app/icon.png")" //f
           node lab/notes.mjs "$A/electron.exe" registered
       - if: runner.os == 'macOS'
         run: |

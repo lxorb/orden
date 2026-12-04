@@ -131,6 +131,39 @@ def each(h, _):
 u.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, w.HWND, w.LPARAM)(each), 0)
 print("\\n".join(out))
 `
+const TREE = (pattern, act) => `
+$ProgressPreference = 'SilentlyContinue'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace L -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
+$root = [System.Windows.Automation.AutomationElement]::RootElement
+$all = [System.Windows.Automation.Condition]::TrueCondition
+foreach ($in in $root.FindAll('Descendants', $all)) {
+  $d = $in.Current
+  if ($d.Name -and ($d.Name -match '${pattern}')) {
+    'el [' + $d.Name + '] ' + $d.ClassName + ' ' + $d.ControlType.ProgrammaticName + ' ' + $d.BoundingRectangle + ' pid=' + $d.ProcessId
+    ${act}
+  }
+}
+`
+const winKey = (vk) => run('python', ['-c', `import ctypes,time\nu=ctypes.windll.user32\nu.keybd_event(0x5B,0,0,0)\nu.keybd_event(${vk},0,0,0)\ntime.sleep(0.05)\nu.keybd_event(${vk},0,2,0)\nu.keybd_event(0x5B,0,2,0)`])
+async function winProbe(show) {
+  say('tree before', ps(TREE('otif|isturb|Lab|Focus|Clear', '')))
+  winKey(0x4e)
+  await sleep(2500)
+  shot('center-open')
+  say('tree center', ps(TREE('otif|isturb|Lab|Focus|Clear', '')))
+  say('dnd toggle', ps(TREE('isturb', `try { $p = $in.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); 'state ' + $p.Current.ToggleState; $p.Toggle(); 'toggled to ' + $p.Current.ToggleState } catch { 'no toggle: ' + $_ }`)))
+  await sleep(1500)
+  shot('center-after-dnd')
+  run('python', ['-c', 'import ctypes,time\nu=ctypes.windll.user32\nu.keybd_event(0x1B,0,0,0)\nu.keybd_event(0x1B,0,2,0)'])
+  await sleep(1500)
+  say('show 3', await show(3, 'Lab notice three'))
+  for (let i = 0; i < 5; i++) {
+    await sleep(700)
+    shot('banner-' + i)
+  }
+  say('tree banner', ps(TREE('Lab notice three|New notification', `$r = $d.BoundingRectangle; if ($d.Name -match 'Lab notice three' -and -not $clicked) { $clicked = 1; [L.U]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep -Milliseconds 300; [L.U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 60; [L.U]::mouse_event(4, 0, 0, 0, 0); 'clicked' }`)))
+}
 const windowsNow = () => run('python', ['-c', ENUM])
 function look(name) {
   shot(name)
@@ -279,7 +312,16 @@ try {
     if (win) say('seq ' + i, windowsNow().split('\n').filter((l) => !/Chrome_WidgetWin_1|Progman|CASCADIA|#32770/.test(l)).join(' | '))
   }
   look('after-show-2')
-  press('Lab notice two')
+  if (win) {
+    await winProbe(show)
+    await sleep(3000)
+    say('got after banner', await page(`return window.__got`))
+    winKey(0x4e)
+    await sleep(2500)
+    say('tree center 2', ps(TREE('Lab notice', `$r = $d.BoundingRectangle; if (-not $clicked) { $clicked = 1; [L.U]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep -Milliseconds 300; [L.U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 60; [L.U]::mouse_event(4, 0, 0, 0, 0); 'clicked' }`)))
+    await sleep(3000)
+    shot('after-center-click')
+  } else press('Lab notice two')
   await sleep(4000)
   say('got', await page(`return window.__got`))
   look('after-press')
