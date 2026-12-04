@@ -9,6 +9,7 @@ on:
       - apps/desktop/src-tauri/linux/tauri-runtime-electron/**
       - apps/desktop/src-tauri/src/engine_electron.rs
       - apps/desktop/src-tauri/src/engine_electron/**
+      - scripts/wayland-launch.sh
   workflow_dispatch:
     inputs:
       os:
@@ -120,3 +121,77 @@ jobs:
           path: apps/desktop-electron/dist/orden-electron-*.tar.gz
           retention-days: 14
           compression-level: 0
+
+  native:
+    needs: shell
+    if: ${{ !cancelled() && contains(inputs.os || 'ubuntu-24.04', 'ubuntu-24.04') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      DRIVEN_ID: so.orden.Orden.Electron
+      CLASS: orden-electron
+      ORDEN_USAGE: 'off'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: electron-shell-app-ubuntu-24.04
+          path: packed
+
+      - name: The packed app, sway, Mesa and a session bus
+        run: |
+          mkdir -p electron && tar -xzf packed/*.tar.gz -C electron
+          echo "SHELL_BIN=$PWD/electron/orden-electron/electron" >> "$GITHUB_ENV"
+          bash scripts/ci-apt.sh sway xwayland grim dbus python3-gi python3-pil gir1.2-glib-2.0 libgl1-mesa-dri libegl-mesa0 libxkbcommon-tools ffmpeg xsettingsd
+
+      - name: The window moved by its strip and resized by its edge, under sway
+        if: always()
+        env:
+          OUT: wayland-out/drag
+          DRAG: '1'
+          IDLE: '1'
+        run: |
+          . scripts/stop-app.sh && stop_app "$SHELL_BIN"
+          rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
+          dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
+
+      - name: The first start asks about crash reports once, and the answer is kept
+        if: always()
+        env:
+          OUT: wayland-out/crash-ask
+          CRASH_ASK: '1'
+        run: |
+          . scripts/stop-app.sh && stop_app "$SHELL_BIN"
+          rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
+          dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
+
+      - name: The editor's text size changed from Settings, under sway
+        if: always()
+        env:
+          OUT: wayland-out/textsize
+          TEXTSIZE: '1'
+        run: |
+          . scripts/stop-app.sh && stop_app "$SHELL_BIN"
+          rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
+          dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
+
+      - name: A space watched past a folder nobody may read and past the limit, under sway
+        if: always()
+        env:
+          OUT: wayland-out/watch
+          WATCH: '1'
+        run: |
+          . scripts/stop-app.sh && stop_app "$SHELL_BIN"
+          rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
+          dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: electron-shell-native
+          path: wayland-out
+          retention-days: 14
+          if-no-files-found: ignore

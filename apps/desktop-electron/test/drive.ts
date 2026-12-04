@@ -644,7 +644,6 @@ function trayRows(run: Launched): (Point & { text: string })[] {
     .map((match) => ({ x: Number(match[1]), y: Number(match[2]), text: match[3]! }))
 }
 const NOTICE_GROUP = 'orden.notices'
-const REMINDER_GROUP = 'orden.reminders'
 const toastsOf = (): string[] =>
   uia(`
     [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
@@ -1307,39 +1306,58 @@ if (runs.first) {
       )
     return done
   })
-  if (win || mac)
-    await step('a reminder set for the next minute rings', async () => {
-      const at = (Math.floor(Date.now() / 60000) + 2) * 60000
-      const set = await answerOf(run, 'reminders_set', {
-        reminders: [
-          {
-            id: '00ff00ff00ff0e01',
-            at,
-            title: `${MARKER} reminder`,
-            body: 'It rings',
-            space: 'S',
-            path: 'Plan.md',
-            hash: 'h',
-            line: 1,
-          },
-        ],
-        words: { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '1 h', tomorrow: 'Tomorrow' },
-      })
-      if (set.value !== true) throw new Error(`reminders_set answered ${JSON.stringify(set)}`)
-      const rang = await until('the reminder to ring', at - Date.now() + 60000, async () =>
-        win
-          ? toastsOf().find((one) => one.startsWith(REMINDER_GROUP))
-          : centre()
-              .split('\n')
-              .find((one) => one.includes(`${MARKER} reminder`)),
-      )
-      const late = Date.now() - at
-      for (const second of [1, 3, 6]) {
-        await sleep(second === 1 ? 1000 : 2500)
-        desktop(join(out, `reminder-${second}s.png`))
-      }
-      return { at, rang, late }
-    })
+  await step('a to-do due tomorrow is handed on as a reminder at nine, and taken back once done', async () => {
+    const title = `${MARKER} to-do`
+    const id = `drive-${MARKER}`
+    const day = new Date()
+    const tomorrow = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)
+    const due = [tomorrow.getFullYear(), tomorrow.getMonth() + 1, tomorrow.getDate()]
+      .map((one, at) => String(one).padStart(at ? 2 : 4, '0'))
+      .join('-')
+    const at = new Date(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate(), 9, 0).getTime()
+    const put = (done: boolean) =>
+      run.page<boolean>(`
+        const now = Date.now()
+        const stamp = (Math.floor(now).toString(36).padStart(9, '0').slice(-9)) + '-0000-drive'
+        const fields = { kind: 'todo', title: ${JSON.stringify(title)}, deadline: ${JSON.stringify(due)}, done: ${String(done)}, order: 0, created: now }
+        const item = { id: ${JSON.stringify(id)}, fields, stamps: Object.fromEntries(Object.keys(fields).map((key) => [key, stamp])), dirty: [] }
+        const db = await new Promise((done, failed) => {
+          const asked = indexedDB.open('orden-todos')
+          asked.onsuccess = () => done(asked.result)
+          asked.onerror = () => failed(asked.error)
+        })
+        await new Promise((done, failed) => {
+          const tx = db.transaction('items', 'readwrite')
+          tx.objectStore('items').put(item)
+          tx.oncomplete = done
+          tx.onerror = () => failed(tx.error)
+        })
+        db.close()
+        const told = new BroadcastChannel('orden-todos:')
+        told.postMessage('changed')
+        told.close()
+        return true
+      `)
+    const kept = () => {
+      const file = join(ownConfig, 'reminders.json')
+      const list = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { title?: string; at?: number }[]) : []
+      return list.find((one) => one.title === title) ?? null
+    }
+    const scheduled = () =>
+      uia(
+        `[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
+        ([Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('${IDENTIFIER}').GetScheduledToastNotifications() | ForEach-Object { $_.Content.GetXml() }) -join ' / '`,
+      ).includes(title)
+    if (!(await put(false))) throw new Error('the to-do was not written')
+    const planned = await until('the reminder in reminders.json', 30000, async () => kept())
+    if (planned.at !== at)
+      throw new Error(`the reminder is at ${String(planned.at)}, not at nine tomorrow (${String(at)})`)
+    const system = win ? await until('the scheduled toast', 30000, async () => scheduled()) : null
+    if (!(await put(true))) throw new Error('the to-do was not ticked')
+    await until('the reminder to leave reminders.json', 30000, async () => !kept())
+    const left = win ? await until('the scheduled toast to go', 30000, async () => !scheduled()) : null
+    return { due, planned, system, left }
+  })
   await step('what the shell cannot do yet is refused without a crash', async () => {
     const tried = await run.page<Record<string, unknown>>(`
       const invoke = window.__TAURI_INTERNALS__.invoke
