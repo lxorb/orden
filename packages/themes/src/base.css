@@ -1092,6 +1092,9 @@ select option {
 .orden-action.is-danger {
   color: var(--danger);
 }
+.orden-row.is-danger {
+  color: var(--danger);
+}
 [data-touch] .orden-action {
   min-height: var(--touch-row);
   font-size: var(--touch-text);
