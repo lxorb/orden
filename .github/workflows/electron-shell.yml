@@ -96,7 +96,7 @@ jobs:
               mkdir -p "$HOME/.config/xdg-desktop-portal"
               printf '[preferred]\ndefault=gtk\n' > "$HOME/.config/xdg-desktop-portal/portals.conf"
               xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c \
-                'openbox --sm-disable & sleep 2; XDG_CURRENT_DESKTOP=GNOME /usr/libexec/xdg-desktop-portal & sleep 2; node test/drive.ts --shell dist/orden-electron/electron --home "$RUNNER_TEMP/home" --arg=--no-sandbox'
+                'openbox --sm-disable & sleep 2; XDG_CURRENT_DESKTOP=GNOME /usr/libexec/xdg-desktop-portal & sleep 2; node test/drive.ts --shell dist/orden-electron/orden-electron --home "$RUNNER_TEMP/home" --arg=--no-sandbox'
               ;;
             Windows) node test/drive.ts --shell dist/orden-electron/electron.exe ;;
             macOS) node test/drive.ts --shell dist/orden-electron/Electron.app/Contents/MacOS/Electron ;;
@@ -133,6 +133,7 @@ jobs:
       DRIVEN_ID: so.orden.Orden.Electron
       CLASS: orden-electron
       ORDEN_USAGE: 'off'
+      XDG_SESSION_TYPE: wayland
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
@@ -144,7 +145,8 @@ jobs:
       - name: The packed app, sway, Mesa and a session bus
         run: |
           mkdir -p electron && tar -xzf packed/*.tar.gz -C electron
-          echo "SHELL_BIN=$PWD/electron/orden-electron/electron" >> "$GITHUB_ENV"
+          echo "SHELL_BIN=$PWD/electron/orden-electron/orden-electron" >> "$GITHUB_ENV"
+          echo "SHELL_DIR=$PWD/electron/orden-electron/" >> "$GITHUB_ENV"
           bash scripts/ci-apt.sh sway xwayland grim dbus python3-gi python3-pil gir1.2-glib-2.0 libgl1-mesa-dri libegl-mesa0 libxkbcommon-tools ffmpeg xsettingsd
 
       - name: The window moved by its strip and resized by its edge, under sway
@@ -154,9 +156,22 @@ jobs:
           DRAG: '1'
           IDLE: '1'
         run: |
-          . scripts/stop-app.sh && stop_app "$SHELL_BIN"
+          . scripts/stop-app.sh && stop_app "$SHELL_DIR"
           rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
           dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
+          python3 - "$OUT/tree.json" <<'TREE'
+          import json, sys
+          shells = []
+          def walk(node):
+              if node.get("pid") and node.get("type") in ("con", "floating_con"):
+                  shells.append((node.get("shell"), node.get("name")))
+              for child in node.get("nodes", []) + node.get("floating_nodes", []):
+                  walk(child)
+          walk(json.load(open(sys.argv[1])))
+          print("windows at the end, by shell:", shells)
+          if not shells or any(shell != "xwayland" for shell, _ in shells):
+              sys.exit("::error::in a Wayland session the Electron build must run through Xwayland, as Tauri does")
+          TREE
 
       - name: The first start asks about crash reports once, and the answer is kept
         if: always()
@@ -164,7 +179,7 @@ jobs:
           OUT: wayland-out/crash-ask
           CRASH_ASK: '1'
         run: |
-          . scripts/stop-app.sh && stop_app "$SHELL_BIN"
+          . scripts/stop-app.sh && stop_app "$SHELL_DIR"
           rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
           dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
 
@@ -174,7 +189,7 @@ jobs:
           OUT: wayland-out/textsize
           TEXTSIZE: '1'
         run: |
-          . scripts/stop-app.sh && stop_app "$SHELL_BIN"
+          . scripts/stop-app.sh && stop_app "$SHELL_DIR"
           rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
           dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
 
@@ -184,7 +199,7 @@ jobs:
           OUT: wayland-out/watch
           WATCH: '1'
         run: |
-          . scripts/stop-app.sh && stop_app "$SHELL_BIN"
+          . scripts/stop-app.sh && stop_app "$SHELL_DIR"
           rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
           dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
 

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CORE_FLAGS, CORE_PREFIXES, heardLaunch, LINK_FLAG, launchOf, split } from '../src/launch'
+import { X11 } from '../src/names'
 
 const TAURI = join(import.meta.dirname, '..', '..', 'desktop', 'src-tauri')
 const read = (path: string): string => readFileSync(join(TAURI, path), 'utf8')
@@ -30,6 +31,12 @@ describe('the launch arguments', () => {
     expect(split(['Orden.exe', '--no-sandbox', '--url', 'https://example.com/?a=1', '--x'], false)).toEqual({
       shell: ['--no-sandbox'],
       core: ['--url', 'https://example.com/?a=1', '--x'],
+    })
+  })
+  it('keep the X11 switch of the Linux launcher with the shell, so a restart from the app starts on X11 again', () => {
+    expect(split(['/opt/orden/electron', X11, '--no-sandbox', 'orden://search'], false)).toEqual({
+      shell: [X11, '--no-sandbox'],
+      core: ['orden://search'],
     })
   })
   it('of a second launch travel with its folder and the token it was given', () => {

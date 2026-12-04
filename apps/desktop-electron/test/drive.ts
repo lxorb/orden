@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { X11 } from '../src/names.ts'
 import { clicked, crept, desktop, dragged, gesture, keys, mac, osa, pixels, uia, win } from './system.ts'
 import type { Gesture, Point } from './system.ts'
 
@@ -130,6 +131,11 @@ function processes(): Running[] {
     .map((line) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line))
     .filter((match) => match !== null && !match[3]!.startsWith('Z'))
     .map((match) => ({ pid: Number(match![1]), parent: Number(match![2]), command: match![4]! }))
+}
+function x11Asked(pid: number): void {
+  if (process.platform !== 'linux') return
+  const argv = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')
+  if (!argv.includes(X11)) throw new Error(`the shell ${pid} runs without ${X11}: ${argv.join(' ')}`)
 }
 function family(root: number): Running[] {
   const all = processes()
@@ -793,6 +799,7 @@ if (runs.first) {
   await step('the automation endpoint names the shell', async () => {
     const pid = await until('automation.json', 30000, async () => endpointPid())
     if (pid !== run.pid) throw new Error(`automation.json names ${pid}, the shell is ${run.pid}`)
+    x11Asked(pid)
     return { pid, core: oneCore(run).pid }
   })
   await step('the window moves by its tab bar and resizes by its corner under the pointer of the system', async () => {
@@ -1459,6 +1466,7 @@ if (runs.again) {
       const said = endpointPid()
       return said && said !== run.pid && alive([said]).length > 0 ? said : null
     })
+    x11Asked(pid)
     const address = await until('the DevTools of the shell after the restart', 30000, async () => {
       const said = existsSync(portFile) ? readFileSync(portFile, 'utf8') : ''
       const [port, path] = said.split(/\r?\n/)

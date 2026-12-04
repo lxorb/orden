@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { chmod, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { CORE, coreIn, IDENTIFIER, NAME } from './src/names.ts'
+import { CORE, coreIn, IDENTIFIER, LAUNCHER, NAME, X11 } from './src/names.ts'
 
 const here = import.meta.dirname
 const core = process.argv[2]
@@ -11,6 +11,7 @@ if (!core) {
   process.exit(2)
 }
 const mac = process.platform === 'darwin'
+const linux = process.platform === 'linux'
 const ASKED = ['NSMicrophoneUsageDescription', 'NSCameraUsageDescription']
 const electron = dirname(createRequire(import.meta.url).resolve('electron/package.json'))
 const out = join(here, 'dist', 'orden-electron')
@@ -31,6 +32,13 @@ const placed = join(...coreIn(resources, process.platform))
 await mkdir(dirname(placed), { recursive: true })
 await cp(core, placed)
 await chmod(placed, 0o755)
+if (linux) {
+  await writeFile(
+    join(out, LAUNCHER),
+    ['#!/bin/sh', 'here=$(dirname "$(readlink -f "$0")")', `exec "$here/electron" ${X11} "$@"`, ''].join('\n'),
+  )
+  await chmod(join(out, LAUNCHER), 0o755)
+}
 if (mac) {
   const contents = dirname(dirname(placed))
   await mkdir(join(contents, 'Resources'), { recursive: true })
@@ -76,5 +84,5 @@ function helperPlist(): string {
 console.error(
   mac
     ? join(out, 'Electron.app', 'Contents', 'MacOS', 'Electron')
-    : join(out, process.platform === 'win32' ? 'electron.exe' : 'electron'),
+    : join(out, process.platform === 'win32' ? 'electron.exe' : LAUNCHER),
 )
