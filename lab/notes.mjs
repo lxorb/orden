@@ -115,9 +115,26 @@ tell application "System Events"
   end repeat
   return out
 end tell`
+const ENUM = `
+import ctypes, ctypes.wintypes as w
+u = ctypes.windll.user32
+u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+out = []
+def each(h, _):
+    if u.IsWindowVisible(h):
+        c = ctypes.create_unicode_buffer(256); t = ctypes.create_unicode_buffer(256); r = w.RECT()
+        u.GetClassNameW(h, c, 256); u.GetWindowTextW(h, t, 256); u.GetWindowRect(h, ctypes.byref(r))
+        cloak = ctypes.c_int(0)
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(h, 14, ctypes.byref(cloak), 4)
+        out.append(f"win [{t.value}] {c.value} {r.left},{r.top},{r.right},{r.bottom} cloaked={cloak.value}")
+    return True
+u.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, w.HWND, w.LPARAM)(each), 0)
+print("\\n".join(out))
+`
+const windowsNow = () => run('python', ['-c', ENUM])
 function look(name) {
   shot(name)
-  if (win) say(name, '\n' + ps(HISTORY) + '\n' + ps(UIA))
+  if (win) say(name, '\n' + ps(HISTORY) + '\n' + windowsNow())
   else if (mac) say(name, '\n' + osa(NC))
   else say(name, '\n' + run('dunstctl', ['history']).slice(0, 3000) + '\n' + run('dunstctl', ['count']))
 }
@@ -256,7 +273,11 @@ try {
   await sleep(3000)
   look('after-allow')
   say('show 2', await show(2, 'Lab notice two'))
-  await sleep(4000)
+  for (let i = 0; i < 6; i++) {
+    await sleep(800)
+    shot('seq-' + i)
+    if (win) say('seq ' + i, windowsNow().split('\n').filter((l) => !/Chrome_WidgetWin_1|Progman|CASCADIA|#32770/.test(l)).join(' | '))
+  }
   look('after-show-2')
   press('Lab notice two')
   await sleep(4000)
