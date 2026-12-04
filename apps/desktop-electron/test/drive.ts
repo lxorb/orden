@@ -652,14 +652,17 @@ const toastsOf = (): string[] =>
   `)
     .split(/\r?\n/)
     .filter(Boolean)
-function centre(words = '', act = 'AXPress'): string {
+function centre(words = '', act: '' | 'choice' | 'group' = ''): string {
   return osa(
     'tell application "System Events"',
     'tell process "NotificationCenter"',
     'set told to ""',
+    'set holder to missing value',
     'repeat with shown in windows',
-    'repeat with one in (entire contents of shown)',
-    'set {r, n, d, v, a} to {"", "", "", "", ""}',
+    'set everything to entire contents of shown',
+    'repeat with k from 1 to count of everything',
+    'set one to item k of everything',
+    'set {r, n, a} to {"", "", ""}',
     'try',
     'set r to (role of one) as text',
     'end try',
@@ -667,20 +670,22 @@ function centre(words = '', act = 'AXPress'): string {
     'set n to (name of one) as text',
     'end try',
     'try',
-    'set d to (description of one) as text',
-    'end try',
-    'try',
-    'set v to (value of one) as text',
-    'end try',
-    'try',
     'set a to (name of actions of one) as text',
     'end try',
-    'set said to r & " | " & n & " | " & d & " | " & v & " | " & a',
-    `if "${words}" is not "" and said contains "${words}" and a contains "${act}" then`,
-    `perform action "${act}" of one`,
-    'return "did " & said',
+    'if a contains "AXPress" and r is "AXGroup" then set holder to one',
+    `if "${act}" is "choice" and a contains ("Name:${words}" & linefeed) then`,
+    'repeat with each in (actions of one)',
+    `if (name of each as text) starts with ("Name:${words}" & linefeed) then`,
+    'perform each',
+    'return "did " & (name of each as text)',
     'end if',
-    'set told to told & said & linefeed',
+    'end repeat',
+    'end if',
+    `if "${act}" is "group" and n contains "${words}" and holder is not missing value then`,
+    'perform action "AXPress" of holder',
+    'return "did press " & n',
+    'end if',
+    'set told to told & r & " | " & n & " | " & a & linefeed',
     'end repeat',
     'end repeat',
     'return told',
@@ -709,7 +714,7 @@ function noticeInSystem(title: string): { seen: string; press?: () => string } |
     const row = centre()
       .split('\n')
       .find((one) => one.includes(title))
-    return row ? { seen: row, press: () => centre(title) } : null
+    return row ? { seen: row, press: () => centre(title, 'group') } : null
   }
   const said = spawnSync('dunstctl', ['history'], { encoding: 'utf8' })
   const history = JSON.parse(said.stdout || '{"data":[[]]}') as {
@@ -1287,19 +1292,16 @@ if (runs.first) {
     if (mac) {
       const asked = await until('the notice or the question whether it may be shown', 30000, async () => {
         const told = centre()
-        return told.includes(title) ? 'none' : told.includes('Options') && told
+        return told.includes(title) ? 'none' : told.includes('Name:Allow') && told
       })
       if (asked !== 'none') {
         done.asked = asked
           .split('\n')
-          .filter((one) => one.includes('Orden') || one.includes('Options'))
+          .filter((one) => one.includes('Orden'))
           .join(' / ')
-        done.options = centre('Options')
-        await sleep(1000)
-        done.allowed = await until('Allow in the question', 10000, async () => {
-          const did = centre('Allow')
-          return did.startsWith('did') && did
-        })
+        const allowed = centre('Allow', 'choice')
+        done.allowed = allowed
+        if (!allowed.startsWith('did')) throw new Error(`Allow was not taken: ${asked.slice(0, 2000)}`)
         await sleep(2000)
         id = '00ff00ff00ff0d02'
         await show(id)
