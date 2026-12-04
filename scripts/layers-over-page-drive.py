@@ -37,6 +37,9 @@ BOX = "((s) => { const all = [...document.querySelectorAll(s)].filter((one) => {
 TYPED = "((s) => { const one = [...document.querySelectorAll(s)].at(-1); const field = one && one.querySelector('input, textarea'); return field ? field.value : null })"
 PLACED = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent); return all.map(([id, one]) => ({ id, visible: !!one.sent.visible, away: !!one.sent.away, all: !!(one.sent.cut && one.sent.cut.all), hollows: one.sent.cut ? (one.sent.cut.hollows || []).length : 0, pictured: !!one.shot, grounded: !!one.grounded })) })()"
 PANE = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible && !one.sent.away); return all[0] ? all[0][1].sent.pane : null })()"
+PERIOD = 0.3
+QUARTER = 0.075
+WINDOW = 1.0
 rows: list[dict[str, Any]] = []
 def row(name: str, check: str, said: Any, ok: bool | None, why: str = "") -> None:
     one = {"overlay": name, "check": check, "platform": PLATFORM, "said": said, "ok": ok}
@@ -57,15 +60,41 @@ class Layers:
         if not isinstance(pane, dict):
             return None
         return pane["x"] + pane["width"] - 54, pane["y"] + pane["height"] - 54
+    def looks(self, spot: tuple[float, float]) -> tuple[float, float, bool | None]:
+        began = time.monotonic()
+        one = self.drive.screen.colour(self.drive.screen.shot(), *spot)
+        return began, time.monotonic(), None if pk.near(one, pk.MAGENTA) else sum(one) > 382
     def live(self, at: tuple[float, float] | None) -> bool | None:
+        self.watched: dict[str, Any] = {}
         if at is None:
             return None
         spot = self.drive.screen.at(*at)
-        seen = set()
-        for _ in range(6):
-            seen.add(self.drive.screen.colour(self.drive.screen.shot(), *spot))
-            time.sleep(0.08)
-        return len({one for one in seen if not pk.near(one, pk.MAGENTA)}) > 1
+        first = self.looks(spot)
+        took = first[1] - first[0]
+        step = next(one for one in (QUARTER + PERIOD * (n // 2) + (PERIOD / 2) * (n % 2) for n in range(40)) if one >= took + 0.01)
+        window = max(WINDOW, 2 * step + took + 0.05)
+        shots = [first]
+        changed = None
+        while changed is None and shots[-1][0] - first[0] + step <= window:
+            time.sleep(max(0.0, first[0] + step * len(shots) - time.monotonic()))
+            shots.append(self.looks(spot))
+            lit = [one for one in shots if one[2] is not None]
+            if len({one[2] for one in lit}) > 1:
+                changed = round((shots[-1][1] - first[0]) * 1000)
+        self.watched = {"shot ms": round(took * 1000), "step ms": round(step * 1000), "window ms": round(window * 1000), "change seen after ms": changed, "shots": [[round((one[0] - first[0]) * 1000), round((one[1] - first[0]) * 1000), one[2]] for one in shots]}
+        return changed is not None
+    def old_schedule(self, at: tuple[float, float] | None) -> None:
+        if at is None:
+            return
+        spot = self.drive.screen.at(*at)
+        for turn in range(5):
+            shots = []
+            for _ in range(6):
+                shots.append(self.looks(spot))
+                time.sleep(0.08)
+            gaps = [round((shots[k + 1][0] - shots[k][0]) * 1000) for k in range(5)]
+            same = len({one[2] for one in shots if one[2] is not None}) < 2
+            row("probe", f"the old schedule, six shots 80 ms apart, on an idle live page (try {turn + 1})", {"ms between shots": gaps, "shot ms": [round((one[1] - one[0]) * 1000) for one in shots], "lit": [one[2] for one in shots], "all one colour": same}, None)
     def drawn(self, box: dict[str, Any]) -> list[Any]:
         image = self.drive.screen.shot()
         inset = min(10.0, box["width"] / 4, box["height"] / 4)
@@ -84,6 +113,7 @@ class Layers:
             return
         at = self.blink_at()
         before = self.live(at)
+        before_watch = self.watched
         opening()
         box = None
         until = time.monotonic() + 4
@@ -100,13 +130,14 @@ class Layers:
         hidden = [one for one in colours if pk.near(one, pk.MAGENTA, 30)]
         row(name, "is fully drawn above the page", {"box": box, "colours": colours}, not hidden)
         under = None if self.inside(at, box) else self.live(at)
+        under_watch = self.watched if not self.inside(at, box) else {}
         placed = [one for one in (self.js(PLACED) or []) if isinstance(one, dict) and one.get("id") == self.drive.ids["web"]]
         one = placed[0] if placed else {}
         if dims:
             row(name, "dims the page with the app: the page is shown as its picture under the backdrop", one, bool(one) and bool(one.get("pictured")) and bool(one.get("all") or one.get("away") or one.get("visible") is False))
         else:
             row(name, "cuts round itself and leaves the page placed, as the tab menu does", one, bool(one) and one.get("visible") is True and not one.get("away") and not one.get("all"))
-            row(name, "leaves the page live around it", {"live before": before, "live while open": under}, under if before else None, "" if before else "the page was not seen live before it opened")
+            row(name, "leaves the page live around it", {"live before": before, "live while open": under, "before": before_watch, "while open": under_watch}, under if before else None, "" if before else "the page was not seen live before it opened")
             row(name, "holds a picture of the page under it, so its shadow and its fade are drawn over the page", one, bool(one.get("pictured")) and bool(one.get("grounded")))
         if takes == "auto":
             takes = "text" if box.get("typing") else "keys"
@@ -127,7 +158,7 @@ class Layers:
         time.sleep(0.5)
         landed = self.drive.landed("web", token)
         after = self.live(self.blink_at())
-        row(name, "leaves the page live and taking typing", {"took a click": taken, "typed": landed, "live": after}, bool(taken and landed and after is not False))
+        row(name, "leaves the page live and taking typing", {"took a click": taken, "typed": landed, "live": after, "watch": self.watched}, bool(taken and landed and after is not False))
     def run(self) -> None:
         keys = self.drive.keys
         escape = lambda: keys.chord("Escape")  # noqa: E731
@@ -157,6 +188,8 @@ class Layers:
             pane = self.js(PANE)
             if isinstance(pane, dict):
                 keys.move(*self.drive.screen.at(pane["x"] + pane["width"] / 2, pane["y"] + pane["height"] / 2))
+        if self.staged():
+            self.old_schedule(self.blink_at())
         self.case("tab menu", ".orden-layer.menu", right_click_tab, escape)
         self.case("command palette", ".orden-screen.palette", lambda: keys.chord("Mod-Shift-p"), escape, dims=True)
         self.case("space picker", ".orden-screen.picker", lambda: keys.chord("Mod-Shift-s" if MAC else "Mod-Space"), escape, dims=True)
