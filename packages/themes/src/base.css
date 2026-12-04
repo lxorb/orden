@@ -365,6 +365,10 @@ select option {
   -webkit-backdrop-filter: blur(var(--scrim-blur, 3px));
   backdrop-filter: blur(var(--scrim-blur, 3px));
 }
+[data-touch] .orden-scrim {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .orden-scrim.is-clear {
   background: none;
   -webkit-backdrop-filter: none;
