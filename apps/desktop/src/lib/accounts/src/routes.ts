@@ -309,7 +309,8 @@ export const routes = {
       token,
       body: { name },
     }),
-  listSpaces: (token: string) => request<{ spaces: RemoteSpace[]; deleted: string[] }>('/v1/spaces', { token }),
+  listSpaces: (token: string) =>
+    request<{ spaces: RemoteSpace[]; deleted: string[]; locked?: string[] }>('/v1/spaces', { token }),
   createSpace: (token: string, name: string) =>
     request<{ space: RemoteSpace }>('/v1/spaces', { token, body: { name } }),
   usage: (token: string) => request<{ used: number; limit: number }>('/v1/usage', { token }),

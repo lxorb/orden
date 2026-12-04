@@ -6,6 +6,7 @@ const world = vi.hoisted(() => ({
   spaces: [] as { id: string; name: string; root: string }[],
   made: [] as string[],
   icons: [] as string[],
+  removed: [] as string[],
   ended: [] as string[],
   order: [] as string[],
   onMade: null as (() => Promise<void>) | null,
@@ -92,7 +93,10 @@ vi.mock('../../workspace/src/api', () => ({
         if (!world.spaces.some((space) => space.root === one.root)) world.spaces.push(one)
       }
     },
-    deleteSpace: () => Promise.resolve(),
+    deleteSpace: (id: string) => {
+      world.removed.push(id)
+      return Promise.resolve()
+    },
     adoptSpace: async (name: string, fresh: boolean, home?: string) => {
       world.adopted.push({ name, fresh })
       const existing = fresh ? undefined : world.spaces.find((one) => one.name === name)
@@ -151,6 +155,7 @@ beforeEach(() => {
   world.made = []
   world.adopted = []
   world.icons = []
+  world.removed = []
   world.ended = []
   world.online = true
   world.expired = false
@@ -234,6 +239,36 @@ describe('a space somebody shared that this device keeps', () => {
     const { pairs, pairing: held } = pairing()
     await pairSpaces('token-b', held)
     expect(pairs).toEqual([{ root: '/Team 2', spaceId: 'a-Team', shared: true }])
+  })
+})
+describe('a space a guest has to sign in for (lxorb/orden-issues#1973)', () => {
+  async function removedWith(locked: string[], unsent: boolean | null): Promise<string[]> {
+    world.spaces = [{ id: 'kept', name: 'Team', root: '/Team' }]
+    account.user = null
+    account.guest = { id: 'g1', name: 'Windows wren' }
+    account.token = 'guest-session'
+    account.spaces = []
+    account.deletedSpaces = []
+    account.lockedSpaces = locked
+    const { pairs, pairing: held } = pairing()
+    pairs.push({ root: '/Team', spaceId: 'team', shared: true })
+    await pairSpaces('guest-session', unsent === null ? held : { ...held, unsent: () => Promise.resolve(unsent) })
+    account.guest = null
+    account.lockedSpaces = []
+    return world.removed
+  }
+  test('stays on the device while it holds something unsent', async () => {
+    expect(await removedWith(['team'], true)).toEqual([])
+  })
+  test('goes once everything in it was sent', async () => {
+    expect(await removedWith(['team'], false)).toEqual(['kept'])
+  })
+  test('is not any space they were taken out of', async () => {
+    expect(await removedWith([], true)).toEqual(['kept'])
+    world.removed = []
+    expect(await removedWith(['another'], true)).toEqual(['kept'])
+    world.removed = []
+    expect(await removedWith(['team'], null)).toEqual(['kept'])
   })
 })
 describe('a round of pairing that starts before the window has read its spaces', () => {

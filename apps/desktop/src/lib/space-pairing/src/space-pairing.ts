@@ -87,6 +87,8 @@ async function pairOnce(token: string, pairing: SyncPairing): Promise<void> {
     untouched: await untouchedDefault(),
   })
   for (const root of plan.remove) {
+    const locked = mirrors.some((one) => samePath(one.root, root) && account.lockedSpaces.includes(one.spaceId))
+    if (locked && (await pairing.unsent?.(root))) continue
     if (!(await removed(root))) continue
     pairing.unpair(root)
     forgetHome(root)

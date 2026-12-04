@@ -2,7 +2,9 @@ import { forgetAccount, leaveSpaces, leftByAnother, leftGone } from '../../left-
 import { log, samePath, windows } from '../../platform/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { workspace } from './ports'
+import type { Core } from './core'
 import type { Engine } from './engine'
+import type { SpaceState } from './places'
 
 export function ownRoots(accountId: string | null): string[] {
   return workspace()
@@ -24,6 +26,14 @@ export async function unsentRoots(
     if (!space || !(await done(space.id)) || engine.waiting(space.id)) unsent.push(root)
   }
   return unsent
+}
+export function unsentIn(core: Core, space: SpaceState): boolean {
+  if (space.outbox.length) return true
+  for (const doc of core.docs.values()) doc.flush()
+  for (const entry of space.entries.values()) {
+    if (core.hasPending(entry.id) || core.isHeld(entry.id) || core.touched.has(entry.id)) return true
+  }
+  return false
 }
 export async function leaveUnsent(): Promise<boolean> {
   const answer = await prompt.choose({

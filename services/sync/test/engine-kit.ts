@@ -53,6 +53,7 @@ export interface Kit {
   }): Promise<Device>
   firstPass(core: Core, space: unknown, v1: unknown): Promise<boolean>
   mirrorsFrom(core: Core, listings: null): Promise<Record<string, { notes: Record<string, unknown> }>>
+  mirrorsAsSent(core: Core): Promise<Record<string, { notes: Record<string, unknown> }>>
   Engine: { start(world: unknown, store: unknown): Promise<Device['engine']> }
 }
 export async function kit(): Promise<Kit> {

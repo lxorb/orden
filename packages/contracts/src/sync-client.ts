@@ -32,6 +32,7 @@ export interface SyncAccountPort {
   readonly token: string | null
   readonly user: SyncUser | null
   readonly spaces: readonly SyncRemoteSpace[]
+  readonly lockedSpaces?: readonly string[]
   readonly signedIn: boolean
   loadSpaces(): Promise<unknown>
   recheck(): Promise<void>
@@ -204,6 +205,7 @@ export interface SyncPairing {
   pair(root: string, spaceId: string, shared: boolean): void
   unpair(root: string): void
   share(root: string, shared: boolean): void
+  unsent?(root: string): Promise<boolean>
 }
 export interface SyncPairingPort {
   pairSpaces(token: string, pairing: SyncPairing): Promise<void>

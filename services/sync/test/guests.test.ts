@@ -604,9 +604,17 @@ describe('a guest of the whole space, from before it asked for an account (lxorb
       }
     })
   }
-  test('lists no space, and is still somebody', async () => {
+  test('lists no space, only the id of the one it has to sign in for, and is still somebody', async () => {
     const { token, id } = await pastGuest(env, space)
-    expect((await rail(token)).json.spaces).toEqual([])
+    const listed = await call<{ spaces: unknown[]; locked?: string[] }>(env, '/v1/spaces', { token })
+    expect(listed.json).toEqual({ spaces: [], deleted: [], locked: [space] })
+    const waiting = await pastGuest(env, space, 'read', { waiting: true })
+    expect((await call(env, '/v1/spaces', { token: waiting.token })).json).toEqual({
+      spaces: [],
+      deleted: [],
+      locked: [],
+    })
+    expect((await call(env, '/v1/spaces', { token: owner })).json).not.toHaveProperty('locked')
     expect((await shared(token)).json.shared).toEqual([])
     expect((await call(env, '/v1/me', { token })).json.guest.id).toBe(id)
   })

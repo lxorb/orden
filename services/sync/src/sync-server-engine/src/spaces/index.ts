@@ -62,6 +62,16 @@ async function reachable(env: Env, who: Whoever, deleted: 0 | 1) {
     .all<Space & { role: Role; admin?: number }>()
   return results
 }
+async function lockedFor(env: Env, who: Whoever): Promise<string[]> {
+  if (who.kind === 'user') return []
+  const { results } = await env.DB.prepare(
+    `select g.space_id as id from guest_members g join spaces sp on sp.id = g.space_id and sp.deleted = 0
+      where g.guest_id = ? and g.item = '' and g.joined_at is not null limit ?`,
+  )
+    .bind(who.guest.id, MOST_IN_ORDER)
+    .all<{ id: string }>()
+  return results.map((one) => one.id)
+}
 spaces.get('/', async (context) => {
   const who = context.get('who')
   const mine = who.kind === 'user' ? who.user.id : null
@@ -110,6 +120,7 @@ spaces.get('/', async (context) => {
       return asking ? withoutSetup(view) : view
     }),
     deleted: gone.map((one) => one.id),
+    ...(who.kind === 'guest' ? { locked: await lockedFor(context.env, who) } : {}),
   })
 })
 spaces.post('/', async (context) => {

@@ -62,7 +62,7 @@ import { manages } from './manages'
 import type { Carried } from './papers-carried'
 import { holdsDocument, joinsAs, shapeOf, turn, unixLines } from './kinds'
 import { hub } from './hub.svelte'
-import { firstPass, mirrorsFrom, type V1Listing, type V1Space } from './migrate'
+import { firstPass, mirrorsAsSent, mirrorsFrom, type V1Listing, type V1Space } from './migrate'
 import {
   carriedFor,
   carriedGone,
@@ -73,12 +73,13 @@ import {
   localFirst,
   localSpaceId,
 } from './local'
-import { deviceOfSyncStore, forgetSyncStore, get, openSyncStore, put, remove } from './store'
+import { flushAll } from './pass'
+import { deviceOfSyncStore, forgetSyncStore, get, openSyncStore, put, remove, scan } from './store'
 import { eachDue, reachable, sentAll } from './rounds'
 import { Cadence, FALLBACK, NUDGE, nextPassIn } from './cadence'
 import { pairsFromV1 } from './v1-pairs'
 import { usage } from '../../accounts/src/api'
-import { dropLeft, leaveUnsent, leftHere, ownRoots, unsentRoots } from './left'
+import { dropLeft, leaveUnsent, leftHere, ownRoots, unsentIn, unsentRoots } from './left'
 
 type Light = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
 const ASKS_AT_MOST = 30_000
@@ -282,7 +283,41 @@ class Runner {
     }
     if (carried.size) await engine.core.commit(carriedRows(carried))
   }
+  handOver(guestId: string, userId: string): Promise<void> {
+    return this.inLane(() => this.handOverNow(`guest:${guestId}`, userId))
+  }
+  private async handOverNow(guest: string, userId: string): Promise<void> {
+    const giving = new AbortController()
+    const late = setTimeout(() => giving.abort(), SIGN_OUT_WAITS)
+    const lead = await leadSync(giving.signal, guest)
+    clearTimeout(late)
+    if (!lead) return
+    try {
+      const store = await openSyncStore(guest)
+      const engine = await Engine.start(
+        appWorld(() => null, this.telling),
+        store,
+      )
+      try {
+        await engine.core.commit(flushAll(engine.core))
+        const first = await store.read([scan('meta')])
+        const firsts = new Set(first[0].filter((row) => row.key.startsWith(FIRST)).map((row) => row.key))
+        const reached = new Set(account().spaces.map((one) => one.id))
+        const found = await mirrorsAsSent(engine.core, (id) => firsts.has(`${FIRST}${id}`) && reached.has(id))
+        if (!Object.keys(found).length) return
+        const mirrors = { ...found, ...mirrorsFor(stored(MIRRORS_KEY), userId) }
+        keepJson(MIRRORS_KEY, { account: userId, seen: true, mirrors })
+      } finally {
+        await engine.quit().catch(() => undefined)
+        engine.stop()
+        await store.close().catch(() => undefined)
+      }
+    } finally {
+      lead.release()
+    }
+  }
   private async running(user: { id: string }, live: () => boolean): Promise<Engine | null> {
+    this.firsts.clear()
     const store = await openSyncStore(user.id, true, madeDeviceId(user.id))
     const deviceId = () => hubDeviceOf(store.opened.device, user.id)
     const engine = await Engine.start(appWorld(tokenOf(user.id), this.telling, deviceId), store, {
@@ -746,7 +781,7 @@ class Runner {
         () => this.current === engine,
         async (id) => {
           const space = engine.core.spaces.get(id)
-          if (!space) return
+          if (!space || account().lockedSpaces?.includes(id)) return
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
             if (!(await localFirst(engine.core, space, carried))) return
@@ -891,6 +926,13 @@ class Runner {
         if (space.row.role === role) return
         space.row = { ...space.row, role }
         changes.push(put('spaces', { ...space.row }))
+      },
+      unsent: async (root) => {
+        await workspace()
+          .writesSettled()
+          .catch(() => undefined)
+        const space = spaceRooted(core.spaces.values(), root)
+        return !!space && (!(await this.firstDone(engine, space.id)) || unsentIn(core, space))
       },
     }
     if (this.accountId) {

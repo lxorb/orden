@@ -29,6 +29,7 @@ vi.mock('../../accounts/src/api', () => ({
     get deletedSpaces() {
       return world.deleted
     },
+    lockedSpaces: [],
     loadSpaces: () => Promise.resolve(),
   },
   api: {

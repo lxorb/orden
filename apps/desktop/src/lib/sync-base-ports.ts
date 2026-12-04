@@ -45,6 +45,9 @@ providePort('sync.account', {
   get spaces() {
     return account.spaces
   },
+  get lockedSpaces() {
+    return account.lockedSpaces
+  },
   get signedIn() {
     return account.signedIn
   },

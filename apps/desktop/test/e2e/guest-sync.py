@@ -3,6 +3,7 @@ import hashlib
 import json
 import sys
 import time
+import urllib.parse
 import urllib.request
 import uuid
 from playwright.sync_api import Browser, Page
@@ -27,6 +28,19 @@ class Worker(harness.Worker):
             + harness.session_row(hashlib.sha256(token.encode()).hexdigest(), user, now)
         )
         return token
+    def guest(self, space_id: str) -> str:
+        token = uuid.uuid4().hex + uuid.uuid4().hex
+        guest = str(uuid.uuid4())
+        now = int(time.time() * 1000)
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        self.sql(
+            f"insert into guests (id, name, created_at) values ('{guest}', 'Windows wren', {now});"
+            f"insert into guest_sessions (token_hash, guest_id, created_at, expires_at)"
+            f" values ('{digest}', '{guest}', {now}, {now + 3_600_000});"
+            f"insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)"
+            f" values ('{space_id}', '{guest}', '', 'write', {now}, {now});"
+        )
+        return token
 def wait_for(page: Page, script: str, what: str, patience: int = PATIENCE):
     until = time.monotonic() + patience
     while time.monotonic() < until:
@@ -43,18 +57,18 @@ def lands(page: Page, label: str) -> None:
             return
         page.wait_for_timeout(200)
     raise SystemExit(f"[{label}] the link kept its placeholder for {PATIENCE}s")
+def signs_in(page: Page, worker: Worker, label: str, address: str) -> None:
+    field = page.get_by_role("dialog").locator("input[type=email]")
+    field.wait_for(state="visible", timeout=PATIENCE * 1000)
+    already = len(worker.written())
+    field.fill(address)
+    page.get_by_role("button", name="Continue").click()
+    code = worker.waits_for_mail(address, r"(\d{6}) is your Orden code", f"[{label}] the code", already).group(1)
+    page.locator(".digits input").first.fill(code)
+    with contextlib.suppress(Exception):
+        page.get_by_role("button", name="Keep them").click(timeout=10_000)
 def left_outside(browser: Browser, worker: Worker, link: str, space_id: str, wrong) -> None:
-    token = uuid.uuid4().hex + uuid.uuid4().hex
-    guest = str(uuid.uuid4())
-    now = int(time.time() * 1000)
-    digest = hashlib.sha256(token.encode()).hexdigest()
-    worker.sql(
-        f"insert into guests (id, name, created_at) values ('{guest}', 'Windows wren', {now});"
-        f"insert into guest_sessions (token_hash, guest_id, created_at, expires_at)"
-        f" values ('{digest}', '{guest}', {now}, {now + 3_600_000});"
-        f"insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)"
-        f" values ('{space_id}', '{guest}', '', 'write', {now}, {now});"
-    )
+    token = worker.guest(space_id)
     if request("/v1/spaces", token)["spaces"]:
         wrong("[old guest] still lists the space it came into by the link")
     for path in (f"/v1/spaces/{space_id}/changes?since=0", f"/v2/spaces/{space_id}/feed"):
@@ -76,13 +90,7 @@ def left_outside(browser: Browser, worker: Worker, link: str, space_id: str, wro
     DRIVE.shot(page, "old-guest-sign-in")
     say("[old guest] is asked to sign in, and reaches nothing until then")
     address = f"was-{uuid.uuid4().hex[:6]}@example.com"
-    already = len(worker.written())
-    field.fill(address)
-    page.get_by_role("button", name="Continue").click()
-    code = worker.waits_for_mail(address, r"(\d{6}) is your Orden code", "[old guest] the code", already).group(1)
-    page.locator(".digits input").first.fill(code)
-    with contextlib.suppress(Exception):
-        page.get_by_role("button", name="Keep them").click(timeout=10_000)
+    signs_in(page, worker, "old guest", address)
     folder_of(page, "old guest", space_id, "write")
     say("[old guest] is back in the space with an account")
     context.close()
@@ -156,6 +164,98 @@ def guest_case(browser: Browser, worker: Worker, version: int, role: str, wrong)
         wrong(f"[{label}] a member who may only read sent a note")
     say(f"[{label}] took every change, and {'sent its own' if sent else 'sent nothing'}")
     guest.context.close()
+def cut_off(browser: Browser, worker: Worker, unsent: bool, wrong) -> None:
+    label = f"guest cut off with {'something' if unsent else 'nothing'} unsent"
+    tag = uuid.uuid4().hex[:6]
+    token = worker.owner(f"cut-owner-{tag}@example.com", 2)
+    sid = request("/v1/spaces", token, {"name": f"Cut {tag}"})["space"]["id"]
+    request(f"/v1/spaces/{sid}/notes", token, {"path": "plan.md", "content": "one\n\ntwo\n\nthree\n"})
+    lent = worker.owner(f"cut-lent-{tag}@example.com", 2)
+    request(f"/v1/spaces/{sid}/share/link", token, {"role": "write", "mode": "open"}, method="PUT")
+    link = worker.query(f"select token from space_links where space_id = '{sid}'")[0]["token"]
+    request(f"/v1/join/{link}", lent, {})
+    held = worker.guest(sid)
+    lending = {"on": True, "cut": False}
+    def through(route) -> None:
+        path = urllib.parse.urlparse(route.request.url).path
+        if lending["cut"] and path.startswith(("/v1/", "/v2/", "/rooms/")):
+            route.abort()
+        elif lending["on"] and (path.startswith(("/v1/spaces", "/v2/"))) and not path.startswith("/v2/hub"):
+            route.continue_(headers={**route.request.headers, "authorization": f"Bearer {lent}"})
+        else:
+            route.continue_()
+    context = browser.new_context(viewport={"width": 1180, "height": 760})
+    context.add_init_script(
+        f"if (!localStorage.getItem('orden:session')) localStorage.setItem('orden:session', {json.dumps(held)})"
+    )
+    context.route("**/*", through)
+    page = context.new_page()
+    page.on("pageerror", lambda error: say(f"[{label}] page error: {error}"))
+    page.goto(ORIGIN, wait_until="domcontentloaded")
+    wait_for(page, "() => !!window.ordenApp?.account?.guest", f"[{label}] the guest session")
+    name = folder_of(page, label, sid, "write")
+    if not until_true(page, lambda: "three" in words_of(page, name, "plan.md")):
+        raise SystemExit(f"[{label}] the guest never held the note")
+    root = page.evaluate(
+        "(name) => window.ordenApp.workspace.spaces.find((one) => one.name === name).root", name
+    )
+    until_true(page, lambda: page.evaluate("() => window.ordenApp.sync.status") == "idle", 20)
+    if unsent:
+        lending["cut"] = True
+        page.evaluate(
+            "async ([path, text]) => { await window.ordenApp.tasks().then((t) => t.writeFile(path, text)) }",
+            [f"{root}/plan.md", "one\n\ntwo\n\nthree, by the guest\n"],
+        )
+        page.wait_for_timeout(3000)
+    lending["on"] = False
+    lending["cut"] = False
+    until_true(page, lambda: page.evaluate("(id) => { void window.ordenApp.sync.pass(); return window.ordenApp.account.lockedSpaces.includes(id) }", sid), 60)
+    if not page.evaluate("(id) => window.ordenApp.account.lockedSpaces.includes(id)", sid):
+        raise SystemExit(f"[{label}] the space was never told to need a sign-in")
+    kept = "(root) => window.ordenApp.workspace.spaces.some((one) => one.root === root)"
+    if not unsent:
+        if not until_true(page, lambda: not page.evaluate(kept, root), 60):
+            wrong(f"[{label}] the copy stayed")
+        else:
+            say(f"[{label}] the copy went")
+        context.close()
+        return
+    page.wait_for_timeout(8000)
+    if not page.evaluate(kept, root):
+        wrong(f"[{label}] the copy went with its unsent words")
+    page.reload(wait_until="domcontentloaded")
+    wait_for(page, "() => !!window.ordenApp?.account?.guest", f"[{label}] the guest again")
+    page.wait_for_timeout(5000)
+    if not page.evaluate(kept, root) or "by the guest" not in words_of(page, name, "plan.md"):
+        wrong(f"[{label}] the unsent words are gone after a reload")
+    changes = notes_on(token, sid)
+    first = changes["plan.md"]
+    if "by the guest" in request(f"/v1/notes/{first['id']}", token)["content"]:
+        wrong(f"[{label}] a guest still wrote into the space")
+    request(
+        f"/v1/notes/{first['id']}",
+        token,
+        {"content": "one, by the owner\n\ntwo\n\nthree\n", "version": first["version"]},
+        method="PUT",
+    )
+    page.goto(f"{ORIGIN}/join/{link}", wait_until="domcontentloaded")
+    address = f"cut-{tag}@example.com"
+    signs_in(page, worker, label, address)
+    wait_for(page, "() => !!window.ordenApp.account.user", f"[{label}] the account")
+    def landed() -> bool:
+        said = request(f"/v1/notes/{first['id']}", token)["content"]
+        return "by the guest" in said and "by the owner" in said
+    if not until_true(page, landed, 90):
+        wrong(f"[{label}] what was unsent never reached the space: {request('/v1/notes/' + first['id'], token)['content']!r}")
+    else:
+        say(f"[{label}] what was unsent is in the space, beside what the owner wrote meanwhile")
+    if sorted(notes_on(token, sid)) != ["plan.md"]:
+        wrong(f"[{label}] the space holds {sorted(notes_on(token, sid))}")
+    spaces = page.evaluate("() => window.ordenApp.account.spaces.map((one) => [one.name, one.role])")
+    if [one for one in spaces if one[0].startswith("Cut")] != [[f"Cut {tag}", "write"]]:
+        wrong(f"[{label}] the account holds {spaces}")
+    DRIVE.shot(page, "cut-off-back")
+    context.close()
 def tree_of(page: Page, name: str) -> list[str]:
     return page.evaluate(
         "async (name) => { const ws = window.ordenApp.workspace;"
@@ -231,6 +331,8 @@ def main() -> int:
             for role in ("write", "read"):
                 guest_case(browser, worker, version, role, wrong)
         tree_case(browser, worker, wrong)
+        cut_off(browser, worker, True, wrong)
+        cut_off(browser, worker, False, wrong)
     print("\nall kept" if not failures else f"\n{len(failures)} thing(s) wrong", flush=True)
     return 1 if failures else 0
 sys.exit(main())

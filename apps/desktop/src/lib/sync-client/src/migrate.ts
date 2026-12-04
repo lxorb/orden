@@ -398,6 +398,25 @@ export async function mirrorsFrom(
   }
   return out
 }
+export async function mirrorsAsSent(
+  core: Core,
+  done: (space: string) => boolean = () => true,
+): Promise<Record<string, Mirror>> {
+  const found = await mirrorsFrom(core, null, done)
+  for (const mirror of Object.values(found)) {
+    const space = core.spaces.get(mirror.spaceId)
+    if (!space) continue
+    const pathOf = (id: string): string => {
+      const names: string[] = []
+      for (let at = space.entries.get(id); at; at = at.parent === null ? undefined : space.entries.get(at.parent)) {
+        names.unshift(at.name)
+      }
+      return names.join('/')
+    }
+    mirror.notes = Object.fromEntries(Object.values(mirror.notes).map((one) => [pathOf(one.id), one]))
+  }
+  return found
+}
 async function confirmed(core: Core, space: SpaceState): Promise<Record<string, Tracked>> {
   const notes: Record<string, Tracked> = {}
   for (const entry of space.entries.values()) {

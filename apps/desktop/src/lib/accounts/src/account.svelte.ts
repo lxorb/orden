@@ -22,6 +22,7 @@ const UNSETTLED = 'orden:unsettled'
 const SETTLING = 'orden:settling'
 const LEAVING = 'orden:leaving'
 const CHAT_SPACES = 'orden:chat-spaces'
+export const GUEST_WAS = 'orden:guest-was'
 const idsIn = (saved: unknown): readonly string[] =>
   Array.isArray(saved) ? saved.filter((one): one is string => typeof one === 'string') : []
 const locks = (): LockManager | null =>
@@ -44,6 +45,7 @@ class Session {
   spaces = $state<RemoteSpace[]>([])
   listed = $state(false)
   deletedSpaces = $state<string[]>([])
+  lockedSpaces = $state<string[]>([])
   private chatsKept = new Kept<readonly string[]>(CHAT_SPACES, idsIn)
   get statusShown(): boolean {
     return this.spaces.some((one) => one.chats === true && (one.people?.length ?? 0) > 0)
@@ -227,6 +229,9 @@ class Session {
     if (was && was !== now && !(this.guest && next.user)) this.forget()
     if (unanswered && !was) this.heardNoAccount()
   }
+  private guestWas() {
+    if (this.guest) keep(GUEST_WAS, this.guest.id)
+  }
   private get signedAs(): string | null {
     return this.user ? this.user.id : this.guest ? `guest:${this.guest.id}` : null
   }
@@ -243,6 +248,7 @@ class Session {
     if (staying) forget(LEAVING)
     user = await this.whole(token, user)
     await this.leaveFor(token, { user })
+    this.guestWas()
     this.guest = null
     this.holdSettling(user.id)
     keep(STORAGE_KEY, token)
@@ -261,6 +267,7 @@ class Session {
   async arrive(token: string, who: { user?: Account; guest?: Guest }, heard = false) {
     if (who.user) who = { ...who, user: await this.whole(token, who.user) }
     await this.leaveFor(token, who)
+    if (who.user) this.guestWas()
     this.stopResendTimer()
     if (who.user && !heard) this.holdSettling(who.user.id)
     keep(STORAGE_KEY, token)
@@ -334,6 +341,7 @@ class Session {
     if (this.token !== token) return
     this.spaces = listed.spaces
     this.deletedSpaces = listed.deleted
+    this.lockedSpaces = listed.locked ?? []
     this.listed = true
     this.chatsKept.value = this.chatSpaces
     this.chatsKept.write()
@@ -372,6 +380,7 @@ class Session {
     this.staying = false
     this.spaces = []
     this.deletedSpaces = []
+    this.lockedSpaces = []
     this.listed = false
     for (const clear of this.alsoForget) clear(kept)
   }

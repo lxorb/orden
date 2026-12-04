@@ -1,6 +1,7 @@
-import { api, type SpaceRole, account, arriving } from '../../accounts/src/api'
+import { api, type SpaceRole, account, arriving, GUEST_WAS } from '../../accounts/src/api'
 import {
   without,
+  forget,
   log,
   keep,
   keepJson,
@@ -119,6 +120,28 @@ class Sync {
     })
   }
   private begin() {
+    const was = account.user ? storedText(GUEST_WAS) : null
+    if (!account.user || was === null) {
+      this.beginNow()
+      return
+    }
+    const mine = this.generation
+    void this.handedOver(was, account.user.id).then(() => {
+      if (mine === this.generation) this.beginNow()
+    })
+  }
+  private async handedOver(guestId: string, userId: string): Promise<void> {
+    try {
+      const { runner } = await import('../../sync-client/src/api')
+      await known()
+      await runner.handOver(guestId, userId)
+    } catch (error) {
+      log('warn', `sync: what the guest here left unsent was not handed over - ${String(error)}`)
+    } finally {
+      forget(GUEST_WAS)
+    }
+  }
+  private beginNow() {
     if (this.wantsV2()) {
       this.startV2()
       return
