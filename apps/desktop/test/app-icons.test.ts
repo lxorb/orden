@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 
 type Bar = [number, number, number, number]
+type Point = [number, number]
+type Part = { corners: Point[]; r: number } | { circle: [number, number, number] }
 interface Icons {
   T: number
   GAP: number
@@ -11,18 +13,17 @@ interface Icons {
   WIDE: number
   SAFE: number
   SCALE: number
-  APPS: Record<string, { bars: Bar[]; ground: [string, string] | null }>
+  APPS: Record<string, { bars?: Bar[]; shape: Part[] }>
   densities: string[]
-  placed: (bars: Bar[]) => Bar[]
+  outlined: (app: string) => Part[]
   layers: (app: string, density: string) => Record<string, Uint8Array>
   resOf: (root: string, app: string) => string
   NOTICE: number
   LIVE: number
-  SMALL: number
   NOTICES: Record<string, string>
   WIDGETS: string[]
   SHADE: Record<'light' | 'dark', number[]>
-  small: (bars: Bar[]) => Bar[]
+  small: (app: string) => Part[]
   notice: (app: string) => string
   colours: (app: string) => Record<'light' | 'dark', Record<string, string>>
   values: (held: Record<string, string>) => string
@@ -30,60 +31,77 @@ interface Icons {
   TILE: number
   TILES: string
   TILED: string[]
-  tiles: () => Record<string, { ground: [string, string]; corner: number; bars: Bar[] }>
+  tiles: () => Record<string, { path: string }>
   tilesJson: () => string
 }
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const icons = (await import('../../../scripts/app-icons.mjs')) as unknown as Icons
 const { T, GAP, WIDE, SAFE, APPS } = icons
 const names = Object.keys(APPS)
-const apart = (one: Bar, other: Bar) =>
-  Math.max(one[0] - other[2], other[0] - one[2], one[1] - other[3], other[1] - one[3])
 const mark = readFileSync(join(ROOT, 'scripts/mark.mjs'), 'utf8')
 const said = (name: string) => Number(new RegExp(String.raw`const ${name} = (\d+)`).exec(mark)?.[1])
+const reachOf = (parts: Part[], [cx, cy]: Point) =>
+  Math.max(
+    ...parts.flatMap((part) =>
+      'circle' in part
+        ? [Math.hypot(part.circle[0] - cx, part.circle[1] - cy) + part.circle[2]]
+        : part.corners.map(([x, y]) => Math.hypot(x - cx, y - cy)),
+    ),
+  )
+const boundsOf = (parts: Part[]) => {
+  const points = parts.flatMap((part) =>
+    'circle' in part
+      ? [
+          [part.circle[0] - part.circle[2], part.circle[1] - part.circle[2]],
+          [part.circle[0] + part.circle[2], part.circle[1] + part.circle[2]],
+        ]
+      : part.corners,
+  )
+  return [
+    Math.min(...points.map(([x]) => x!)),
+    Math.min(...points.map(([, y]) => y!)),
+    Math.max(...points.map(([x]) => x!)),
+    Math.max(...points.map(([, y]) => y!)),
+  ]
+}
 describe('the launcher icons of Orden Notes, Todo, Chat and Track (#2286)', () => {
   test('are drawn with the bar of Orden’s own mark: its thickness, its gap and its corner', () => {
     expect(names).toEqual(['notes', 'todo', 'chat', 'track'])
     expect([T, GAP, icons.R]).toEqual([said('T'), said('GAP'), said('R')])
     expect(WIDE).toBe(said('B') - said('A'))
   })
-  test('have exactly four bars each, as wide together as the mark', () => {
-    for (const name of names) {
-      const bars = APPS[name]?.bars ?? []
-      expect(bars, name).toHaveLength(4)
-      expect(Math.max(...bars.map((bar) => bar[2])) - Math.min(...bars.map((bar) => bar[0])), name).toBe(WIDE)
-      for (const bar of bars) expect(Math.min(bar[2] - bar[0], bar[3] - bar[1]), name).toBe(T)
-    }
+  test('give Orden Notes the mark itself, bar for bar, only larger', () => {
+    const [a, b] = [said('A'), said('B')]
+    const m = b - T
+    const own = [
+      [a, a, m - GAP, a + T],
+      [m, a, b, m - GAP],
+      [a + T + GAP, m, b, b],
+      [a, a + T + GAP, a + T, b],
+    ].map((bar) => bar.map((value) => value - a))
+    expect(APPS.notes?.bars).toEqual(own)
   })
-  test('keep the mark’s gap wherever two bars meet, and never touch', () => {
-    for (const name of names) {
-      const bars = APPS[name]?.bars ?? []
-      let meeting = 0
-      for (const [at, one] of bars.entries()) {
-        for (const other of bars.slice(at + 1)) {
-          const between = apart(one, other)
-          expect(between, name).toBeGreaterThan(0)
-          if (between > T / 2) continue
-          meeting++
-          expect(between, name).toBe(GAP)
-        }
-      }
-      expect(meeting, name).toBeGreaterThanOrEqual(2)
-    }
+  test('show Todo a box with a tick, Chat a bubble with its tail and lines, Track a clock', () => {
+    const circles = (app: string) => APPS[app]!.shape.filter((part) => 'circle' in part).length
+    expect(APPS.todo?.shape).toHaveLength(2)
+    expect(APPS.todo?.shape[1] && 'corners' in APPS.todo.shape[1] && APPS.todo.shape[1].corners).toHaveLength(6)
+    expect(APPS.chat?.shape).toHaveLength(4)
+    expect(circles('chat')).toBe(0)
+    expect(APPS.track?.shape).toHaveLength(3)
+    expect(circles('track')).toBe(2)
+  })
+  test('keep the gap of the mark between the bubble of Chat and its tail', () => {
+    const [body, tail] = APPS.chat!.shape as { corners: Point[] }[]
+    const bottom = Math.max(...body!.corners.map(([, y]) => y))
+    const top = Math.min(...tail!.corners.map(([, y]) => y))
+    expect(top - bottom).toBe(GAP)
   })
   test('stay inside the circle no launcher cuts into', () => {
-    for (const name of names) {
-      for (const [x0, y0, x1, y1] of icons.placed(APPS[name]?.bars ?? [])) {
-        for (const [x, y] of [
-          [x0, y0],
-          [x1, y0],
-          [x0, y1],
-          [x1, y1],
-        ] as const) {
-          expect(Math.hypot(x - 512, y - 512), name).toBeLessThan(SAFE)
-        }
-      }
-    }
+    for (const name of names) expect(reachOf(icons.outlined(name), [512, 512]), name).toBeLessThan(SAFE)
+  })
+  test('all sit on the ground of the whole Orden', () => {
+    const grounds = names.map((name) => Buffer.from(icons.layers(name, 'mdpi')['ic_launcher_background.png']!))
+    for (const [at, ground] of grounds.entries()) expect(ground.equals(grounds[0]!), names[at]).toBe(true)
   })
   test('are in the project as every layer and size Android asks for, and are what the script draws', () => {
     for (const name of names) {
@@ -103,25 +121,6 @@ describe('the launcher icons of Orden Notes, Todo, Chat and Track (#2286)', () =
       }
     }
   })
-  test('draw a bar equally thick on all four, Orden Notes included', () => {
-    const thick = names.map((name) =>
-      icons.placed(APPS[name]?.bars ?? []).map((bar) => Math.min(bar[2] - bar[0], bar[3] - bar[1]).toFixed(3)),
-    )
-    expect(new Set(thick.flat()).size).toBe(1)
-    expect(Number(thick[0]?.[0])).toBeCloseTo(T * icons.SCALE, 3)
-  })
-  test('give Orden Notes the mark itself, bar for bar, only larger', () => {
-    const [a, b] = [said('A'), said('B')]
-    const m = b - T
-    const own = [
-      [a, a, m - GAP, a + T],
-      [m, a, b, m - GAP],
-      [a + T + GAP, m, b, b],
-      [a, a + T + GAP, a + T, b],
-    ].map((bar) => bar.map((value) => value - a))
-    expect(APPS.notes?.bars).toEqual(own)
-    expect(APPS.notes?.ground).toBeNull()
-  })
   test('leave the whole Orden, which is released, on the icon it has', () => {
     const res = icons.resOf(ROOT, 'orden')
     const own = existsSync(res) ? readdirSync(res).filter((one) => one.startsWith('mipmap')) : []
@@ -131,7 +130,7 @@ describe('the launcher icons of Orden Notes, Todo, Chat and Track (#2286)', () =
 const ANDROID = join(ROOT, 'apps/desktop/src-tauri/gen/android/app/src')
 const hexOf = (colour: number[]) => `#${colour.map((v) => v.toString(16).padStart(2, '0')).join('')}`
 describe('the notification icons, tiles and widgets of Orden Notes, Todo, Chat and Track (#2286)', () => {
-  test('show every notification with the four bars of its own app, and the Track tile with the same', () => {
+  test('show every notification with the icon of its own app, and the Track tile with the same', () => {
     const kotlin = readdirSync(join(ANDROID, 'main/java/so/orden/Orden'))
       .map((file) => readFileSync(join(ANDROID, 'main/java/so/orden/Orden', file), 'utf8'))
       .join('\n')
@@ -145,28 +144,18 @@ describe('the notification icons, tiles and widgets of Orden Notes, Todo, Chat a
       `android:icon="@drawable/${icons.NOTICES.track}"`,
     )
   })
-  test('draw the bars in white on nothing, inside the status bar icon’s live area, as thick on each and as far apart as on the launcher', () => {
+  test('draw the icon in white on nothing, its holes left open, inside the status bar icon’s live area', () => {
     const edge = (icons.NOTICE - icons.LIVE) / 2
-    const thick = new Set<string>()
     for (const app of Object.keys(icons.NOTICES)) {
       const kept = icons.notice(app)
       expect(kept.match(/android:fillColor="([^"]+)"/g), app).toEqual(['android:fillColor="#FFFFFFFF"'])
+      expect(kept, app).toContain('android:fillType="evenOdd"')
       expect(kept, app).not.toContain('strokeColor')
-      expect(kept.match(/M[\d.]+,[\d.]+/g), app).toHaveLength(4)
-      const bars = icons.small(APPS[app]?.bars ?? [])
-      for (const value of bars.flat()) {
+      for (const value of boundsOf(icons.small(app))) {
         expect(value, app).toBeGreaterThanOrEqual(edge - 1e-9)
         expect(value, app).toBeLessThanOrEqual(icons.NOTICE - edge + 1e-9)
       }
-      for (const bar of bars) thick.add(Math.min(bar[2] - bar[0], bar[3] - bar[1]).toFixed(6))
-      for (const [at, one] of bars.entries()) {
-        for (const other of bars.slice(at + 1)) {
-          const between = apart(one, other)
-          if (between < (T * icons.SMALL) / 2) expect(between / (T * icons.SMALL), app).toBeCloseTo(GAP / T, 6)
-        }
-      }
     }
-    expect([...thick]).toEqual([(T * icons.SMALL).toFixed(6)])
   })
   test('tint each app’s notifications with a colour of its icon that reads at 4.5 to 1 on the shade, light and dark', () => {
     for (const app of names) {
@@ -228,20 +217,17 @@ describe('the first screen of Orden Todo, Chat and Track (#2286)', () => {
   test('heads the log in with the tile of the app’s own icon, as the script draws it, and Notes with the mark', () => {
     expect(icons.TILED).toEqual(names.filter((one) => one !== 'notes'))
     expect(readFileSync(join(ROOT, icons.TILES), 'utf8')).toBe(icons.tilesJson())
-    for (const [app, tile] of Object.entries(icons.tiles())) {
-      expect(tile.ground, app).toEqual(APPS[app]?.ground)
-      const wide = Math.max(...tile.bars.map(([x, , w]) => x + w)) - Math.min(...tile.bars.map(([x]) => x))
-      expect(wide / icons.TILE, app).toBeCloseTo((WIDE * icons.SCALE) / ((1024 * 72) / 108), 2)
-      expect(Math.min(...tile.bars.map(([, , w, h]) => Math.min(w, h))) / tile.corner, app).toBeCloseTo(T / icons.R, 1)
-    }
+    for (const [app, tile] of Object.entries(icons.tiles())) expect(tile.path, app).toMatch(/^M[\d.]+,[\d.]+ /)
   })
-  test('draws the bars in the ink of the mark, which reads at 7 to 1 on every ground of the tile', () => {
-    const ink = /rect \{\s*fill: (#[0-9a-f]{6})/.exec(
+  test('draws the icon in the ink of the mark, which reads at 7 to 1 on the ground of the tile', () => {
+    const ink = /path \{\s*fill: (#[0-9a-f]{6})|rect,\s*path \{\s*fill: (#[0-9a-f]{6})/.exec(
       readFileSync(join(ROOT, 'apps/desktop/src/lib/sign-in/src/Mark.svelte'), 'utf8'),
-    )?.[1]
-    expect(ink).toBeTruthy()
-    for (const [app, tile] of Object.entries(icons.tiles())) {
-      for (const ground of tile.ground) expect(icons.contrast(ink ?? '', ground), app).toBeGreaterThanOrEqual(7)
-    }
+    )
+    const colour = ink?.[1] ?? ink?.[2]
+    expect(colour).toBeTruthy()
+    const tile = readFileSync(join(ROOT, 'apps/desktop/src/lib/sign-in/src/LogoTile.svelte'), 'utf8')
+    const grounds = /linear-gradient\(135deg, (#[0-9a-f]{6}), (#[0-9a-f]{6})\)/.exec(tile)?.slice(1) ?? []
+    expect(grounds).toHaveLength(2)
+    for (const ground of grounds) expect(icons.contrast(colour ?? '', ground)).toBeGreaterThanOrEqual(7)
   })
 })

@@ -7,47 +7,58 @@ export const T = 136
 export const GAP = 22
 export const R = 34
 export const WIDE = 528
-const ROWS_APART = 78
 const STEP = T + GAP
 const SEEN = (GRID * 72) / 108
 export const SAFE = (GRID * 33) / 108
 export const SCALE = (0.6 * SEEN) / WIDE
+const STROKE = 96
+const TICK = 100
+const MARK_BARS = [
+  [0, 0, WIDE - STEP, T],
+  [WIDE - T, 0, WIDE, WIDE - STEP],
+  [STEP, WIDE - T, WIDE, WIDE],
+  [0, STEP, T, WIDE],
+]
+const box = ([x0, y0, x1, y1], r = R) => ({
+  corners: [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ],
+  r,
+})
+const turned = (points, [ox, oy], degrees) => {
+  const a = (degrees * Math.PI) / 180
+  const [c, s] = [Math.cos(a), Math.sin(a)]
+  return points.map(([x, y]) => [ox + (x - ox) * c - (y - oy) * s, oy + (x - ox) * s + (y - oy) * c])
+}
+function elbow([cx, cy], thick, up, along, degrees) {
+  const h = thick / 2
+  const corners = [
+    [cx - h, cy - up],
+    [cx + h, cy - up],
+    [cx + h, cy - h],
+    [cx + h + along, cy - h],
+    [cx + h + along, cy + h],
+    [cx - h, cy + h],
+  ]
+  return { corners: turned(corners, [cx, cy], degrees), r: (R * thick) / T }
+}
+const disc = (cx, cy, radius) => ({ circle: [cx, cy, radius] })
 export const APPS = {
-  notes: {
-    bars: [
-      [0, 0, WIDE - STEP, T],
-      [WIDE - T, 0, WIDE, WIDE - STEP],
-      [STEP, WIDE - T, WIDE, WIDE],
-      [0, STEP, T, WIDE],
-    ],
-    ground: null,
-  },
-  todo: {
-    bars: [
-      [0, 0, 334, T],
-      [334 + GAP, 0, WIDE, T],
-      [0, T + ROWS_APART, 172, 2 * T + ROWS_APART],
-      [172 + GAP, T + ROWS_APART, WIDE, 2 * T + ROWS_APART],
-    ],
-    ground: ['#fbf9bc', '#fabaa8'],
-  },
+  notes: { bars: MARK_BARS, shape: MARK_BARS.map((bar) => box(bar)) },
+  todo: { shape: [box([0, 0, WIDE, WIDE]), elbow([215, 360], TICK, 150, 250, -45)] },
   chat: {
-    bars: [
-      [0, 0, WIDE - STEP, T],
-      [WIDE - T, 0, WIDE, 2 * T],
-      [STEP, 2 * T + GAP, WIDE, 3 * T + GAP],
-      [0, STEP, T, STEP + 424],
+    shape: [
+      box([0, 0, 560, 400]),
+      box([0, 400 + GAP, T, 400 + GAP + T]),
+      box([90, 105, 470, 175]),
+      box([90, 230, 330, 300]),
     ],
-    ground: ['#c9efbe', '#b8c5fa'],
   },
   track: {
-    bars: [
-      [0, 0, T, 2 * T + GAP],
-      [STEP, 0, WIDE, T],
-      [STEP, STEP, WIDE - T, STEP + T],
-      [0, 2 * STEP, WIDE - 2 * T, 2 * STEP + T],
-    ],
-    ground: ['#fdd9c4', '#e1b1ed'],
+    shape: [disc(0, 0, 300), disc(0, 0, 300 - STROKE), elbow([0, 0], STROKE, 150, 110, 0)],
   },
 }
 const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 }
@@ -66,34 +77,126 @@ function centre(bars) {
   }
   return [right / 2 + (wx / area - right / 2) / 4, bottom / 2 + (wy / area - bottom / 2) / 4]
 }
-function centred(bars, middle, scale) {
-  const [cx, cy] = centre(bars)
-  return bars.map(([x0, y0, x1, y1]) => [
-    middle + (x0 - cx) * scale,
-    middle + (y0 - cy) * scale,
-    middle + (x1 - cx) * scale,
-    middle + (y1 - cy) * scale,
-  ])
+function extent(shape) {
+  const points = shape.flatMap((part) =>
+    part.circle
+      ? [
+          [part.circle[0] - part.circle[2], part.circle[1] - part.circle[2]],
+          [part.circle[0] + part.circle[2], part.circle[1] + part.circle[2]],
+        ]
+      : part.corners,
+  )
+  return points.reduce(
+    ([x0, y0, x1, y1], [x, y]) => [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)],
+    [Infinity, Infinity, -Infinity, -Infinity],
+  )
 }
-export const placed = (bars) => centred(bars, GRID / 2, SCALE)
-function onBar(x, y, [x0, y0, x1, y1]) {
-  if (x < x0 || x > x1 || y < y0 || y > y1) return false
-  const r = R * SCALE
-  const cx = Math.min(Math.max(x, x0 + r), x1 - r)
-  const cy = Math.min(Math.max(y, y0 + r), y1 - r)
-  return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
+function middleOf(app) {
+  if (APPS[app].bars) return centre(APPS[app].bars)
+  const [x0, y0, x1, y1] = extent(APPS[app].shape)
+  return [(x0 + x1) / 2, (y0 + y1) / 2]
+}
+function outlines(app, middle, scale) {
+  const [cx, cy] = middleOf(app)
+  const at = ([x, y]) => [middle + (x - cx) * scale, middle + (y - cy) * scale]
+  return APPS[app].shape.map((part) => {
+    if (part.circle) {
+      const [x, y] = at(part.circle)
+      return { circle: [x, y, part.circle[2] * scale] }
+    }
+    return { corners: part.corners.map(at), r: part.r * scale }
+  })
+}
+export const outlined = (app) => outlines(app, GRID / 2, SCALE)
+function turns(corners) {
+  return corners.map((point, at) => {
+    const before = corners[(at + corners.length - 1) % corners.length]
+    const after = corners[(at + 1) % corners.length]
+    const into = [point[0] - before[0], point[1] - before[1]]
+    const out = [after[0] - point[0], after[1] - point[1]]
+    const lengthIn = Math.hypot(...into)
+    const lengthOut = Math.hypot(...out)
+    return {
+      point,
+      into: [into[0] / lengthIn, into[1] / lengthIn],
+      out: [out[0] / lengthOut, out[1] / lengthOut],
+      convex: into[0] * out[1] - into[1] * out[0] > 0,
+    }
+  })
+}
+function rounded({ corners, r }) {
+  return turns(corners).map(({ point, into, out, convex }) => {
+    const radius = convex ? r : 0
+    return {
+      from: [point[0] - into[0] * radius, point[1] - into[1] * radius],
+      to: [point[0] + out[0] * radius, point[1] + out[1] * radius],
+      centre: [point[0] - into[0] * radius + out[0] * radius, point[1] - into[1] * radius + out[1] * radius],
+      radius,
+    }
+  })
+}
+const ARC_STEPS = 24
+function traced(part) {
+  if (part.circle) {
+    const [cx, cy, radius] = part.circle
+    return Array.from({ length: ARC_STEPS * 4 }, (_, at) => {
+      const a = (at / (ARC_STEPS * 4)) * 2 * Math.PI
+      return [cx + radius * Math.cos(a), cy + radius * Math.sin(a)]
+    })
+  }
+  return rounded(part).flatMap(({ from, to, centre: [cx, cy], radius }) => {
+    if (!radius) return [from]
+    const start = Math.atan2(from[1] - cy, from[0] - cx)
+    let sweep = Math.atan2(to[1] - cy, to[0] - cx) - start
+    if (sweep > Math.PI) sweep -= 2 * Math.PI
+    if (sweep < -Math.PI) sweep += 2 * Math.PI
+    return Array.from({ length: ARC_STEPS + 1 }, (_, at) => {
+      const a = start + (sweep * at) / ARC_STEPS
+      return [cx + radius * Math.cos(a), cy + radius * Math.sin(a)]
+    })
+  })
+}
+function filler(parts) {
+  const edges = parts.flatMap((part) => {
+    const points = traced(part)
+    return points.map((point, at) => [point, points[(at + 1) % points.length]])
+  })
+  const rows = new Map()
+  return (x, y) => {
+    let crossings = rows.get(y)
+    if (!crossings) {
+      crossings = edges
+        .filter(([[, ay], [, by]]) => ay <= y !== by <= y)
+        .map(([[ax, ay], [bx, by]]) => ax + ((y - ay) / (by - ay)) * (bx - ax))
+      rows.set(y, crossings)
+    }
+    return crossings.filter((one) => one < x).length % 2 === 1
+  }
+}
+const n = (value) => String(Number(value.toFixed(3)))
+function pathOf(parts) {
+  return parts
+    .map((part) => {
+      if (part.circle) {
+        const [cx, cy, r] = part.circle
+        const arc = (x) => `A${n(r)},${n(r)} 0 1 1 ${n(x)},${n(cy)}`
+        return `M${n(cx + r)},${n(cy)} ${arc(cx - r)} ${arc(cx + r)} Z`
+      }
+      const turnsOf = rounded(part)
+      return [
+        `M${n(turnsOf[0].to[0])},${n(turnsOf[0].to[1])}`,
+        ...[...turnsOf.slice(1), turnsOf[0]].flatMap(({ from, to, radius }) => [
+          `L${n(from[0])},${n(from[1])}`,
+          ...(radius ? [`A${n(radius)},${n(radius)} 0 0 1 ${n(to[0])},${n(to[1])}`] : []),
+        ]),
+        'Z',
+      ].join(' ')
+    })
+    .join(' ')
 }
 function painter(app) {
-  const bars = placed(APPS[app].bars)
-  const ends = APPS[app].ground
-  const edge = (GRID - SEEN) / 2
-  const blend = (x, y) => {
-    const [from, to] = ends.map(rgb)
-    const along = Math.min(Math.max(((x - edge) / SEEN + (y - edge) / SEEN) / 2, 0), 1)
-    return from.map((value, at) => value + (to[at] - value) * along)
-  }
-  const ground = ends ? blend : (x, y) => wash(x, y, SEEN)
-  const inked = (x, y) => bars.some((bar) => onBar(x, y, bar))
+  const inked = filler(outlined(app))
+  const ground = (x, y) => wash(x, y, SEEN)
   return { ground, inked }
 }
 export function layers(app, density) {
@@ -156,69 +259,28 @@ export function ios(app) {
 export const TILE = 256
 export const TILES = 'apps/desktop/src/lib/sign-in/src/tiles.json'
 export const TILED = ['todo', 'chat', 'track']
-const tiled = (value) => Number(((value * TILE) / SEEN).toFixed(2))
+const TILE_SCALE = (SCALE * TILE) / SEEN
 export function tiles() {
-  const edge = (GRID - SEEN) / 2
-  return Object.fromEntries(
-    TILED.map((app) => [
-      app,
-      {
-        ground: APPS[app].ground,
-        corner: tiled(R * SCALE),
-        bars: placed(APPS[app].bars).map(([x0, y0, x1, y1]) => [
-          tiled(x0 - edge),
-          tiled(y0 - edge),
-          tiled(x1 - x0),
-          tiled(y1 - y0),
-        ]),
-      },
-    ]),
-  )
+  return Object.fromEntries(TILED.map((app) => [app, { path: pathOf(outlines(app, TILE / 2, TILE_SCALE)) }]))
 }
 export function tilesJson() {
-  const one = ([app, { ground, corner, bars }]) =>
-    [
-      `  "${app}": {`,
-      `    "ground": [${ground.map((colour) => `"${colour}"`).join(', ')}],`,
-      `    "corner": ${corner},`,
-      `    "bars": [`,
-      bars.map((bar) => `      [${bar.join(', ')}]`).join(',\n'),
-      `    ]`,
-      `  }`,
-    ].join('\n')
+  const one = ([app, { path }]) => [`  "${app}": {`, `    "path": "${path}"`, `  }`].join('\n')
   return `{\n${Object.entries(tiles()).map(one).join(',\n')}\n}\n`
 }
 export const NOTICE = 24
 export const LIVE = 20
 export const NOTICES = { todo: 'ic_reminder', chat: 'ic_chat', track: 'ic_track' }
 export const WIDGETS = ['notes', 'todo', 'track']
-const reach = Object.values(APPS)
-  .flatMap(({ bars }) => {
-    const [cx, cy] = centre(bars)
-    return bars.flatMap(([x0, y0, x1, y1]) => [cx - x0, x1 - cx, cy - y0, y1 - cy])
+const reach = Object.keys(APPS)
+  .flatMap((app) => {
+    const [cx, cy] = middleOf(app)
+    const [x0, y0, x1, y1] = extent(APPS[app].shape)
+    return [cx - x0, x1 - cx, cy - y0, y1 - cy]
   })
   .reduce((most, one) => Math.max(most, one), 0)
 export const SMALL = LIVE / 2 / reach
-export const small = (bars) => centred(bars, NOTICE / 2, SMALL)
-const n = (value) => String(Number(value.toFixed(3)))
-function outline([x0, y0, x1, y1]) {
-  const r = R * SMALL
-  const arc = (x, y) => `A${n(r)},${n(r)} 0 0 1 ${n(x)},${n(y)}`
-  return [
-    `M${n(x0 + r)},${n(y0)}`,
-    `H${n(x1 - r)}`,
-    arc(x1, y0 + r),
-    `V${n(y1 - r)}`,
-    arc(x1 - r, y1),
-    `H${n(x0 + r)}`,
-    arc(x0, y1 - r),
-    `V${n(y0 + r)}`,
-    arc(x0 + r, y0),
-    'Z',
-  ].join(' ')
-}
+export const small = (app) => outlines(app, NOTICE / 2, SMALL)
 export function notice(app) {
-  const path = small(APPS[app].bars).map(outline).join(' ')
   return `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="${NOTICE}dp"
@@ -227,7 +289,8 @@ export function notice(app) {
     android:viewportHeight="${NOTICE}">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="${path}" />
+        android:fillType="evenOdd"
+        android:pathData="${pathOf(small(app))}" />
 </vector>
 `
 }
@@ -251,8 +314,7 @@ export function contrast(one, other) {
   const [a, b] = [lightness(rgb(one)), lightness(rgb(other))].sort((p, q) => q - p)
   return (a + 0.05) / (b + 0.05)
 }
-const ENDS = { notes: [SKY, BLUSH] }
-const ends = (app) => ENDS[app] ?? APPS[app].ground.map(rgb)
+const ends = () => [SKY, BLUSH]
 const OWN = { notes: 0, todo: 1, chat: 0, track: 1 }
 function hsl([r, g, b]) {
   const [p, q, w] = [r / 255, g / 255, b / 255]

@@ -48,19 +48,19 @@ describe('the Orden mark in the setup', () => {
   })
 })
 describe('the tile on the first screen of a phone app (#2286)', () => {
-  test('shows Todo, Chat and Track their own four bars on their own ground', () => {
+  test('shows Todo, Chat and Track their own icon on the ground of the whole Orden', () => {
+    const ground = shown(LogoTile, { size: 88 }).firstElementChild as HTMLElement
+    const orden = ground.style.background
+    const ordenClass = ground.className
     for (const [app, tile] of Object.entries(tiles)) {
       const shownTile = shown(LogoTile, { size: 88, app }).firstElementChild as HTMLElement
       const svg = shownTile.querySelector('svg')
       expect(svg?.dataset.appMark, app).toBe(app)
-      const rects = [...(svg?.querySelectorAll('rect') ?? [])].map((one) =>
-        ['x', 'y', 'width', 'height'].map((name) => Number(one.getAttribute(name))),
-      )
-      expect(rects, app).toEqual(tile.bars)
-      expect(svg?.querySelector('rect')?.getAttribute('rx'), app).toBe(String(tile.corner))
-      expect(shownTile.classList.contains('own'), app).toBe(true)
-      expect(shownTile.style.getPropertyValue('--from'), app).toBe(tile.ground[0])
-      expect(shownTile.style.getPropertyValue('--to'), app).toBe(tile.ground[1])
+      expect(svg?.querySelectorAll('rect'), app).toHaveLength(0)
+      expect(svg?.querySelector('path')?.getAttribute('d'), app).toBe(tile.path)
+      expect(svg?.querySelector('path')?.getAttribute('fill-rule'), app).toBe('evenodd')
+      expect(shownTile.className, app).toBe(ordenClass)
+      expect(shownTile.style.background, app).toBe(orden)
       close?.()
       close = undefined
     }
@@ -69,7 +69,6 @@ describe('the tile on the first screen of a phone app (#2286)', () => {
     for (const app of ['orden', 'notes']) {
       const shownTile = shown(LogoTile, { size: 88, app }).firstElementChild as HTMLElement
       expect(shownTile.querySelector('svg')?.dataset.appMark, app).toBe('orden')
-      expect(shownTile.classList.contains('own'), app).toBe(false)
       expect(shownTile.querySelectorAll('rect'), app).toHaveLength(4)
       close?.()
       close = undefined

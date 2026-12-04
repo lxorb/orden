@@ -31,7 +31,7 @@ interface Ios {
 interface Icons {
   IOS_ICONS: Record<string, number>
   iosIcon: (app: string, size: number) => Uint8Array
-  APPS: Record<string, { ground: [string, string] | null }>
+  APPS: Record<string, unknown>
 }
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const TAURI = join(ROOT, 'apps', 'desktop', 'src-tauri')
@@ -108,7 +108,7 @@ describe('the iPhone apps (#2286)', () => {
       expect(size, name).toBe(side ? Number(side) * Number(scale) : 1024)
     }
   })
-  test('fill the whole square with the icon’s own ground and no alpha, so iOS rounds it and nothing shows through', () => {
+  test('fill the whole square with the ground of the whole Orden and no alpha, so iOS rounds it and nothing shows through', () => {
     const corners = new Set<string>()
     for (const app of Object.keys(icons.APPS)) {
       const { size, type, at } = pixels(icons.iosIcon(app, 40))
@@ -125,7 +125,7 @@ describe('the iPhone apps (#2286)', () => {
       expect(inked, app).toBe(true)
       corners.add(corner.join())
     }
-    expect(corners.size).toBe(Object.keys(icons.APPS).length)
+    expect(corners.size).toBe(1)
   })
   test('are each built for the simulator nightly or by hand, checked as built and started, and never on a push', () => {
     expect(workflow).toMatch(/^on:\n {2}push:\n {4}tags: \['v\*'\]\n {2}workflow_dispatch:/m)
