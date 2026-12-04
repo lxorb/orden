@@ -197,6 +197,11 @@ pub fn preinstall(app: &AppHandle) {
 fn browser(method: &str, params: Value) -> Result<Value, String> {
     orden_web::engine::extensions_cdp(method, &params, PATIENCE)
 }
+fn global(app: &AppHandle) -> impl FnMut(&str, Value) -> Result<Value, String> + '_ {
+    move |method, params| {
+        chromium::in_global(app, method, &params).unwrap_or_else(|| browser(method, params))
+    }
+}
 fn land(cdp: &mut impl FnMut(&str, Value) -> Result<Value, String>, one: &Kept, folder: &Path) {
     let problem =
         if manifest::fault(folder).is_some() { None } else { live::landed(cdp, one, folder) };
@@ -321,7 +326,7 @@ fn listed_as(
         one
     };
     let folder = library::folder_of(root, &one.id, &one.version);
-    land(&mut browser, &one, &folder);
+    land(&mut global(app), &one, &folder);
     let _ = listed(app);
     changed(app);
     Ok(shown(one, &folder))
@@ -352,7 +357,7 @@ pub async fn extensions_set(
                     if !may_wait(on, library::running(&folder), chromium::blocked()) {
                         return Err(why);
                     }
-                    turned(&mut browser, one, &folder, on);
+                    turned(&mut global(&app), one, &folder, on);
                 }
                 (Ok(()), None) => {}
             }
@@ -395,7 +400,7 @@ pub async fn extensions_remove(app: AppHandle, id: String) -> Result<(), String>
             Some(one) => {
                 let running = library::running(&library::folder_of(&root, &one.id, &one.version));
                 taken_out(
-                    &mut browser,
+                    &mut global(&app),
                     &id,
                     || chromium::remove(&app, &id),
                     || chromium::has(&app, &id),
@@ -848,5 +853,19 @@ mod tests {
         assert!(may_wait(false, false, false));
         assert!(may_wait(true, true, false));
         assert!(may_wait(true, false, false));
+    }
+    #[test]
+    fn every_load_and_removal_goes_through_the_global_web_data_first() {
+        let source = include_str!("extensions.rs").replace('\r', "");
+        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        assert_eq!(code.matches("&mut browser").count(), 0);
+        assert_eq!(code.matches("browser(method, params)").count(), 1);
+        assert_eq!(
+            code.matches("&mut global(&app)").count() + code.matches("&mut global(app)").count(),
+            3
+        );
+        let global = code.split("fn global(").nth(1).unwrap_or_default();
+        let global = global.split("\n}\n").next().unwrap_or_default();
+        assert!(global.contains("chromium::in_global(app, method, &params)"), "{global}");
     }
 }

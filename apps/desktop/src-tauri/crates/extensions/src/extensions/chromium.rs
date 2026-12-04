@@ -264,6 +264,59 @@ fn controlled<T>(
     }
     None
 }
+#[derive(Debug, PartialEq, Eq)]
+enum Route {
+    Load(PathBuf),
+    Remove(String),
+}
+fn routed(method: &str, params: &Value) -> Option<Route> {
+    match method {
+        "Extensions.loadUnpacked" => Some(Route::Load(PathBuf::from(params["path"].as_str()?))),
+        "Extensions.uninstall" => Some(Route::Remove(params["id"].as_str()?.to_owned())),
+        _ => None,
+    }
+}
+pub fn in_global(app: &AppHandle, method: &str, params: &Value) -> Option<Result<Value, String>> {
+    let route = routed(method, params)?;
+    controlled(app, None, |page| {
+        Some(match &route {
+            Route::Load(folder) => loaded(page, folder),
+            Route::Remove(id) if holds(page, id) => {
+                removed(app, None, page, id).map(|()| json!({}))
+            }
+            Route::Remove(_) => {
+                Err("Uninstall failed. Reason: could not find extension.".to_owned())
+            }
+        })
+    })
+}
+const DEVELOPER: &str =
+    "chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }).then(() => true)";
+const LOAD: &str = "chrome.developerPrivate.loadUnpacked({ failQuietly: true, populateError: true }).then((failed) => (failed ? { error: failed.error || 'it was refused' } : {}), (error) => ({ error: String((error && error.message) || error) }))";
+fn found_at(folder: &Path) -> String {
+    format!(
+        "chrome.developerPrivate.getExtensionsInfo({{ includeDisabled: true, includeTerminated: true }}).then((all) => (all.find((one) => one.path === {}) || {{}}).id || null)",
+        json!(folder.to_string_lossy())
+    )
+}
+fn loaded(page: &Webview, folder: &Path) -> Result<Value, String> {
+    if asked(page, DEVELOPER).is_none() {
+        return Err("Extensions.loadUnpacked: developer mode could not be turned on".to_owned());
+    }
+    orden_web::engine::pick_folder(page.label(), Some(folder))?;
+    let said = asked(page, LOAD);
+    let _ = orden_web::engine::pick_folder(page.label(), None);
+    match said.as_ref().map(|one| one.get("error")) {
+        None => return Err("Extensions.loadUnpacked: Chromium did not answer".to_owned()),
+        Some(Some(why)) => {
+            return Err(format!("Extensions.loadUnpacked: {}", why.as_str().unwrap_or_default()))
+        }
+        Some(None) => {}
+    }
+    asked(page, &found_at(folder))
+        .and_then(|id| id.as_str().map(|id| json!({ "id": id })))
+        .ok_or_else(|| "Chromium did not say which extension it loaded".to_owned())
+}
 pub fn blocked() -> bool {
     !worth_trying(ALLOY_ONLY, UNREACHABLE.load(Ordering::SeqCst))
 }
@@ -414,6 +467,36 @@ mod tests {
         );
         assert!(asked.contains("one.enabled || chrome.management.setEnabled(id, true)"));
         assert!(!asked.contains("setEnabled(id, false)"));
+    }
+    #[test]
+    fn loading_and_removing_go_through_the_global_web_data_s_own_page_not_the_one_last_used() {
+        let path = "/config/extensions/x/1.0";
+        assert_eq!(
+            routed("Extensions.loadUnpacked", &json!({ "path": path })),
+            Some(Route::Load(PathBuf::from(path)))
+        );
+        assert_eq!(
+            routed("Extensions.uninstall", &json!({ "id": "a".repeat(32) })),
+            Some(Route::Remove("a".repeat(32)))
+        );
+        assert_eq!(routed("Extensions.loadUnpacked", &json!({})), None);
+        assert_eq!(routed("Extensions.getExtensions", &json!({})), None);
+        let found = found_at(std::path::Path::new("/a \"b\"/1.0"));
+        assert!(found.contains("one.path === \"/a \\\"b\\\"/1.0\""), "{found}");
+        let source = include_str!("chromium.rs").replace('\r', "");
+        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        let body = code.split("pub fn in_global(").nth(1).unwrap_or_default();
+        let body = body.split("\n}\n").next().unwrap_or_default();
+        assert!(body.contains("controlled(app, None,"), "{body}");
+        let loading = code.split("fn loaded(").nth(1).unwrap_or_default();
+        let loading = loading.split("\n}\n").next().unwrap_or_default();
+        let (asks, loads, forgets) = (
+            loading.find("pick_folder(page.label(), Some(folder))").unwrap_or(usize::MAX),
+            loading.find("asked(page, LOAD)").unwrap_or(usize::MAX),
+            loading.find("pick_folder(page.label(), None)").unwrap_or(usize::MAX),
+        );
+        assert!(asks < loads && loads < forgets && forgets < usize::MAX, "{loading}");
+        assert!(!code.contains("set_focus"));
     }
     #[test]
     fn every_change_asks_each_web_data_through_a_page_opened_in_it() {

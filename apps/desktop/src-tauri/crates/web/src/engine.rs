@@ -44,6 +44,7 @@ pub struct Engine {
     pub fails: fn(Page, Fails) -> Page,
     pub zoom: fn(&PlatformWebview) -> f64,
     pub extensions_cdp: ExtensionsCdp,
+    pub pick_folder: fn(&str, Option<&std::path::Path>),
     pub history: fn(&PlatformWebview) -> Option<Entries>,
 }
 static ENGINE: std::sync::OnceLock<Engine> = std::sync::OnceLock::new();
@@ -74,6 +75,10 @@ pub fn extensions_cdp(
     patience: std::time::Duration,
 ) -> Result<Value, String> {
     (engine()?.extensions_cdp)(method, params, patience)
+}
+pub fn pick_folder(label: &str, folder: Option<&std::path::Path>) -> Result<(), String> {
+    (engine()?.pick_folder)(label, folder);
+    Ok(())
 }
 pub fn history(platform: &PlatformWebview) -> Option<Entries> {
     (engine().ok()?.history)(platform)

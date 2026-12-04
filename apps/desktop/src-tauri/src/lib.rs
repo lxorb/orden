@@ -704,6 +704,10 @@ fn first_of_all(handle: &tauri::AppHandle) {
         extensions_cdp: tauri_runtime_cef::extensions_cdp,
         #[cfg(feature = "electron")]
         extensions_cdp: engine::extensions_cdp,
+        #[cfg(not(feature = "electron"))]
+        pick_folder: tauri_runtime_cef::pick_folder_for,
+        #[cfg(feature = "electron")]
+        pick_folder: engine::pick_folder,
         history: engine::history::history,
     });
     engine::try_browser_pipe();
