@@ -19,6 +19,17 @@ SETTLE = float(os.environ.get("SETTLE", "10"))
 IDLE = float(os.environ.get("IDLE", "30"))
 OUT = pathlib.Path(os.environ.get("OUT", "measure-out"))
 MARK = "orden: launch order finished"
+STATE = os.environ.get("STATE", "blurred")
+STILL = {
+    "blurred": "document.activeElement?.blur()",
+    "focused": "await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' }).catch(() => null);"
+    " document.querySelector('.cm-content')?.focus()",
+}
+LOOKED = (
+    "(async () => { %s; await new Promise((done) => setTimeout(done, 500));"
+    " return { focus: document.hasFocus(), editing: !!document.querySelector('.cm-focused'),"
+    " animations: document.getAnimations().filter((one) => one.playState === 'running').length } })()"
+)
 LINUX = sys.platform.startswith("linux")
 
 
@@ -220,6 +231,10 @@ class Build:
         began, endpoint, seen = self.start()
         row = {"round": at, "endpoint": round(endpoint), "ready": round(seen["mark"] - began)}
         time.sleep(SETTLE)
+        if STATE == "focused" and LINUX and shutil.which("xdotool"):
+            for one in self.tree():
+                subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(one.pid), "windowactivate"], capture_output=True, check=False)
+        row["page"] = self.eval(LOOKED % STILL[STATE], 10)
         row["cpu"], row["cpu by"], row["busy threads"] = self.idle()
         samples = []
         for _ in range(3):
@@ -258,18 +273,19 @@ def main():
             try:
                 one.round(at)
             except Exception as error:
-                failed.append(f"{one.name} round {at}: {error}")
+                failed.append(f"{one.name}, round {at}, failed: {error}")
                 say(one.name, "round", at, "failed:", error)
                 if one.proc:
                     one.stop()
     ceiling, measured = builds[0], builds[1:]
-    summary = {"rounds": ROUNDS, "memory is": memory_name(ceiling.rows), "verdicts": {}}
+    summary = {"rounds": ROUNDS, "page while idle": STATE, "memory is": memory_name(ceiling.rows), "verdicts": {}}
     for one in builds:
         summary[one.name] = {"first start ready ms": one.first, "processes": [r["memory"]["processes"] for r in one.rows]}
         for metric, read in METRICS:
             values = [read(row) for row in one.rows]
             summary[one.name][metric] = values
             summary[one.name][f"median {metric}"] = round(statistics.median(values), 1) if values else None
+        summary[one.name]["page while idle"] = [row["page"] for row in one.rows]
         summary[one.name]["memory by kind, last round"] = one.rows[-1]["memory"]["by"] if one.rows else None
         summary[one.name]["cpu by kind"] = [row["cpu by"] for row in one.rows]
         summary[one.name]["busy threads, last round"] = one.rows[-1]["busy threads"] if one.rows else None
@@ -292,8 +308,13 @@ def main():
     (OUT / "summary.json").write_text(
         json.dumps({"summary": summary, "rows": {one.name: one.rows for one in builds}}, indent=2)
     )
+    alike = lambda row: ((row["page"] or {}).get("editing"), (row["page"] or {}).get("animations"))
+    first = alike(builds[0].rows[0]) if builds[0].rows else None
+    for one in builds:
+        if any(alike(row) != first for row in one.rows):
+            failed.append(f"{one.name}: the page did not rest as the others did: {[row['page'] for row in one.rows]}")
     for one in failed:
-        print(f"::error::a round failed: {one}")
+        print(f"::error::{one}")
     for one in worse:
         print(f"::error::{one}")
     sys.exit(1 if failed or worse else 0)

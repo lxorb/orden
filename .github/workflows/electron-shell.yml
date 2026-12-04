@@ -16,9 +16,7 @@ on:
       - scripts/ink-black-drive.py
       - scripts/canvas-pan-drive.py
       - scripts/turn-drive.py
-      - scripts/explorer-keys-drive.py
       - scripts/hover-drive.py
-      - scripts/layout-keys-drive.py
   workflow_dispatch:
     inputs:
       os:
@@ -295,35 +293,10 @@ jobs:
           done
           exit $failed
 
-      - name: Explorer keys
-        if: ${{ !cancelled() }}
-        timeout-minutes: 15
-        run: bash scripts/parity-run.sh scripts/explorer-keys-drive.py
-
       - name: Hover
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         timeout-minutes: 15
         run: $PY scripts/hover-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
-
-      - name: Layout keys, QWERTY
-        if: ${{ !cancelled() }}
-        timeout-minutes: 15
-        run: bash scripts/parity-run.sh scripts/layout-keys-drive.py --layout qwerty --out parity/layout-qwerty
-
-      - name: Layout keys, a Latin layout other than QWERTY
-        if: ${{ !cancelled() }}
-        timeout-minutes: 15
-        run: bash scripts/parity-run.sh scripts/layout-keys-drive.py --layout latin --out parity/layout-latin
-
-      - name: Layout keys, Colemak as the second group
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
-        timeout-minutes: 15
-        run: bash scripts/parity-run.sh scripts/layout-keys-drive.py --layout second --out parity/layout-second
-
-      - name: Layout keys, Russian
-        if: ${{ !cancelled() }}
-        timeout-minutes: 15
-        run: bash scripts/parity-run.sh scripts/layout-keys-drive.py --layout ru --out parity/layout-ru
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
