@@ -736,6 +736,9 @@
       <p class="site">{address}</p>
       <div class="rows">
         <button class="orden-button" onclick={() => void pages.step(tab.id, 'reload')}> Reload </button>
+        {#if inElectron && page.failure?.failure === 'certificate'}
+          <button class="orden-button is-quiet" onclick={() => void pages.proceed(tab.id)}> Continue </button>
+        {/if}
         <button class="orden-button is-quiet" onclick={() => void openExternal(address)}> Open in the browser </button>
       </div>
     </div>

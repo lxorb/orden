@@ -759,6 +759,12 @@ class Pages {
     page.upgrade = null
     await invoke('web_step', { tab: tabId, step, by }).catch(() => undefined)
   }
+  async proceed(tabId: string): Promise<void> {
+    const page = this.held.get(tabId)
+    if (!page?.crashed || page.failure?.failure !== 'certificate' || !page.url) return
+    if ((await invoke('web_proceed', { tab: tabId, address: page.url }).catch(() => false)) !== true) return
+    await this.step(tabId, 'reload')
+  }
   async trail(tabId: string): Promise<{ urls: string[]; at: number }> {
     const none = { urls: [], at: 0 }
     if (!isDesktop || !this.held.get(tabId)?.live) return none

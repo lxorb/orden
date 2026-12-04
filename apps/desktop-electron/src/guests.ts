@@ -4,12 +4,15 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanName, folderOf, freePath, Kept, partitionOf, said as told } from './downloads'
 import type { Download } from './downloads'
-import type { IpcMainInvokeEvent, Session, WebContents, WebPreferences } from 'electron'
+import type { IpcMainInvokeEvent, Session, WebContents, WebFrameMain, WebPreferences } from 'electron'
 import { pressedOf, readKeys } from './page-keys'
 import type { AppKey } from './page-keys'
 import { asksOf, dialogOf } from './page-asks'
 import { own } from './permissions'
 import { certificateOf, heard as certified } from './certificates'
+import { fillOf, passOf, pointerOf, selectOf, swipeOf } from './page-parts'
+import type { Told } from './page-parts'
+import { copyStores, merge, storeOf, usedLast, webOrigins } from './web-state'
 
 const PARTITION = /^(persist:web(-[\w-]{1,80})?|web-private)$/
 const STARTS = new Set(['http:', 'https:', 'about:'])
@@ -45,7 +48,7 @@ export function locked(prefs: WebPreferences, preload: string): WebPreferences {
   return Object.assign(prefs, {
     preload,
     nodeIntegration: false,
-    nodeIntegrationInSubFrames: false,
+    nodeIntegrationInSubFrames: true,
     contextIsolation: true,
     sandbox: true,
     webSecurity: true,
@@ -95,7 +98,7 @@ export const SAID = 'orden:said'
 const TRACE = !!process.env.ORDEN_ELECTRON_TRACE
 interface Waiting {
   embedder: WebContents
-  answer: (allow: boolean, text?: string) => void
+  answer: (allow: boolean, text?: string, said?: Said) => void
 }
 const waiting = new Map<number, Waiting>()
 const granted = new WeakMap<Session, Set<string>>()
@@ -292,9 +295,16 @@ interface Said {
   allow?: unknown
   text?: unknown
   address?: unknown
+  partition?: unknown
+  from?: unknown
+  into?: unknown
+  origins?: unknown
   quick?: unknown
   sharp?: unknown
   selection?: unknown
+  select?: unknown
+  frame?: unknown
+  index?: unknown
 }
 const ofGuest: Record<string, (guest: WebContents, said: Said) => unknown> = {
   trail: (guest) => {
@@ -312,6 +322,16 @@ const ofGuest: Record<string, (guest: WebContents, said: Said) => unknown> = {
       },
     ]),
   tint: (guest) => guest.executeJavaScript(TINT),
+  'pass-fill': (guest, said) => {
+    const fill = fillOf(said as Record<string, unknown>)
+    const frame = guest.mainFrame.framesInSubtree.find((one) => frameOf(one) === said.frame)
+    if (!frame) return false
+    return doing(frame, 'fill', { ...fill, doc: docs.get(frameOf(frame)) })
+  },
+  'select-pick': (guest, said) =>
+    typeof said.id === 'number' && (said.index === null || typeof said.index === 'number')
+      ? doing(guest.mainFrame, 'pick', { id: said.id, index: said.index })
+      : false,
 }
 const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> = {
   focus: (embedder, said) => {
@@ -322,6 +342,24 @@ const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> =
   keys: (embedder, said) => {
     appKeys.set(embedder.id, readKeys(said.keys))
     if (TRACE) console.error(`keys: the app takes ${appKeys.get(embedder.id)?.length ?? 0} keys from its pages`)
+  },
+  merge: (_embedder, said) => {
+    const from = storeOf(said.from)
+    if (!from) throw new Error('the shared store is merged into nothing')
+    return merge(from, null, webOrigins(said.origins), usedLast(from))
+  },
+  copy: (_embedder, said) => {
+    const [from, into] = copyStores(said.from, said.into)
+    return merge(from, into, webOrigins(said.origins), true)
+  },
+  proceed: (_embedder, said) => {
+    const host = secureHost(said.address)
+    if (typeof said.partition !== 'string' || !PARTITION.test(said.partition) || !host) return false
+    const session = sessions.fromPartition(said.partition)
+    let hosts = proceeding.get(session)
+    if (!hosts) proceeding.set(session, (hosts = new Set()))
+    hosts.add(host)
+    return true
   },
   certificate: (_embedder, said) => (typeof said.address === 'string' ? certificateOf(said.address) : null),
   downloads: () => downloads().list.map(told),
@@ -348,7 +386,7 @@ const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> =
     const one = waiting.get(id)
     if (one?.embedder.id !== embedder.id) return false
     waiting.delete(id)
-    one.answer(said.allow === true, typeof said.text === 'string' ? said.text : undefined)
+    one.answer(said.allow === true, typeof said.text === 'string' ? said.text : undefined, said)
     return true
   },
 }
@@ -376,9 +414,106 @@ function went(event: Electron.IpcMainEvent, url: unknown, type: unknown, by: unk
     at: Date.now(),
   })
 }
+const proceeding = new WeakMap<Session, Set<string>>()
+function secureHost(address: unknown): string {
+  try {
+    const url = new URL(String(address))
+    return url.protocol === 'https:' ? url.host : ''
+  } catch {
+    return ''
+  }
+}
+const frameOf = (frame: WebFrameMain): string => `${frame.processId}-${frame.routingId}`
+const docs = new Map<string, string>()
+const DOING_WAITS = 5000
+let doings = 0
+const doingNow = new Map<number, { frame: string; then: (done: boolean) => void }>()
+function doing(frame: WebFrameMain, what: string, asked: object): Promise<boolean> {
+  const id = ++doings
+  return new Promise((done) => {
+    const timer = setTimeout(() => {
+      doingNow.delete(id)
+      done(false)
+    }, DOING_WAITS)
+    doingNow.set(id, {
+      frame: frameOf(frame),
+      then: (one) => {
+        clearTimeout(timer)
+        doingNow.delete(id)
+        done(one)
+      },
+    })
+    frame.send('orden:do', id, what, asked)
+  })
+}
+interface Parts {
+  pass: boolean
+  select: boolean
+}
+const PARTS_WAIT = 10000
+const parts = new Map<number, Promise<Parts>>()
+function partsOf(guest: WebContents): Promise<Parts> {
+  const known = parts.get(guest.id)
+  if (known) return known
+  const embedder = embedders.get(guest.id) ?? guest.hostWebContents
+  const none = { pass: false, select: false }
+  if (!embedder || embedder.isDestroyed()) return Promise.resolve(none)
+  const id = guest.id
+  const asked = new Promise<Parts>((done) => {
+    const timer = setTimeout(() => {
+      parts.delete(id)
+      done(none)
+    }, PARTS_WAIT)
+    ask(embedder, 'orden://web-asks-parts', { contents: id }, (_allow, _text, said) => {
+      clearTimeout(timer)
+      done({ pass: said?.allow === true, select: said?.select === true })
+    })
+  })
+  parts.set(id, asked)
+  guest.once('destroyed', () => parts.delete(id))
+  return asked
+}
+function toldOf(guest: WebContents, frame: WebFrameMain, part: unknown, words: unknown): Told | null {
+  if (part === 'pass') {
+    const place = { frame: frameOf(frame), origin: frame.origin, url: frame.url, top: frame === guest.mainFrame }
+    const said = passOf(words, place)
+    if (said?.doc) docs.set(place.frame, said.doc)
+    return said
+  }
+  if (frame !== guest.mainFrame && part !== 'swipe') return null
+  const said =
+    part === 'swipe'
+      ? swipeOf(words)
+      : part === 'pointer'
+        ? pointerOf(words)
+        : part === 'select'
+          ? selectOf(words, guest.getZoomFactor())
+          : null
+  return said ? { event: `orden://web-${String(part)}`, said } : null
+}
+function pageSaid(event: Electron.IpcMainEvent, part: unknown, words: unknown): void {
+  const guest = event.sender
+  const embedder = embedders.get(guest.id)
+  const frame = event.senderFrame
+  if (!embedder || embedder.isDestroyed() || !frame) return
+  const said = toldOf(guest, frame, part, words)
+  if (said) embedder.send(SAID, 'orden://web-told', { contents: guest.id, ...said })
+}
 export function serve(): void {
   ipcMain.on('orden:prompt', prompted)
   ipcMain.on('orden:going', went)
+  ipcMain.on('orden:page', pageSaid)
+  app.on('certificate-error', (event, contents, url, _error, _certificate, callback) => {
+    const host = secureHost(url)
+    if (!host || !contents.hostWebContents || proceeding.get(contents.session)?.has(host) !== true) return
+    event.preventDefault()
+    callback(true)
+  })
+  ipcMain.handle('orden:parts', (event) => (embedders.has(event.sender.id) ? partsOf(event.sender) : null))
+  ipcMain.on('orden:done', (event, id: unknown, done: unknown) => {
+    const one = typeof id === 'number' ? doingNow.get(id) : undefined
+    if (one && event.senderFrame && frameOf(event.senderFrame) === one.frame) one.then(done === true)
+  })
   app.on('web-contents-created', (_event, contents) => {
     contents.on('will-attach-webview', (event, prefs, params) => {
       if (!lets(contents.getURL(), params)) {

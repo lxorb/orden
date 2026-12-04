@@ -24,7 +24,7 @@ describe('a web tab element', () => {
     expect(startsAt('javascript:alert(1)')).toBe(false)
     expect(startsAt('about:srcdoc')).toBe(false)
   })
-  it("gets only the shell's own preload, no Node and a sandbox whatever it asked for", () => {
+  it("gets only the shell's own preload in every frame, no Node and a sandbox whatever it asked for", () => {
     const prefs = locked(
       {
         preload: '/tmp/x.js',
@@ -41,7 +41,7 @@ describe('a web tab element', () => {
     expect(prefs).toEqual({
       preload: '/app/page-preload.cjs',
       nodeIntegration: false,
-      nodeIntegrationInSubFrames: false,
+      nodeIntegrationInSubFrames: true,
       contextIsolation: true,
       sandbox: true,
       webSecurity: true,

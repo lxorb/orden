@@ -51,6 +51,7 @@ interface Held {
   painted: boolean
   place: { x: number; y: number } | null
   placed: string
+  pass: boolean
   doing: Doing | null
 }
 interface Doing {
@@ -103,8 +104,10 @@ const PAUSE =
 const PLAY =
   "document.querySelectorAll('[data-orden-paused]').forEach(function (one) { one.removeAttribute('data-orden-paused'); one.play().catch(function () {}) })"
 let ground = ''
+let pageUi: unknown[] = []
 const watched = new Map<string, ReturnType<typeof setInterval>>()
 const held = new Map<string, Held>()
+const partitions = new Map<string, string>()
 const holes = new Map<string, HTMLElement>()
 const ears = new Map<string, Set<Then>>()
 let layer: HTMLElement | null = null
@@ -281,6 +284,7 @@ function open(args: Args): undefined {
     place: revived && isNumber(revived.x) && isNumber(revived.y) ? { x: revived.x, y: revived.y } : null,
     ready: readied(view),
     placed: HIDDEN,
+    pass: isRecord(args.profile) && args.profile.pass === true,
     doing: null,
     menu: null,
     playing: false,
@@ -323,6 +327,7 @@ function close(tab: string): void {
   const one = held.get(tab)
   if (!one) return
   held.delete(tab)
+  partitions.set(tab, one.view.getAttribute('partition') ?? '')
   const privately = one.view.getAttribute('partition') === PRIVATE
   if (privately && ![...held.values()].some((each) => each.view.getAttribute('partition') === PRIVATE))
     void shell().web('clear', { private: true, clearing: { since: 0, site: true, cache: true } })
@@ -437,7 +442,24 @@ const ANSWERS: Record<string, (args: Args) => unknown> = {
   web_watch_drawing: (args) => {
     watchDrawing(String(args.tab), args.on === true, args.sharp === true)
   },
-  web_page_ui: () => undefined,
+  web_page_ui: (args) => {
+    pageUi = Array.isArray(args.kinds) ? args.kinds : []
+  },
+  web_pass_fill: async (args) =>
+    shell().web('pass-fill', {
+      contents: (await found(args)).getWebContentsId(),
+      frame: args.frame,
+      origin: args.origin,
+      form: args.form,
+      values: args.values,
+      submit: args.submit === true,
+    }),
+  web_select_pick: async (args) =>
+    shell().web('select-pick', {
+      contents: (await found(args)).getWebContentsId(),
+      id: args.id,
+      index: isNumber(args.index) ? args.index : null,
+    }),
   web_ground: (args) => {
     if (!isString(args.ground) || !/^#[\da-f]{3,8}$/i.test(args.ground)) return
     ground = args.ground
@@ -463,6 +485,13 @@ const ANSWERS: Record<string, (args: Args) => unknown> = {
     return true
   },
   web_certificate: (args) => shell().web('certificate', { address: args.address }),
+  web_merge: (args) => shell().web('merge', { from: args.from, origins: args.origins }),
+  web_copy: (args) => shell().web('copy', { from: args.from, into: args.into, origins: args.origins }),
+  web_proceed: (args) =>
+    shell().web('proceed', {
+      address: args.address,
+      partition: held.get(String(args.tab))?.view.getAttribute('partition') ?? partitions.get(String(args.tab)),
+    }),
   web_keys_app: (args) =>
     shell().web('keys', { keys: [...(Array.isArray(args.keys) ? (args.keys as unknown[]) : []), ...tabKeys()] }),
   web_keys_take: () => false,
@@ -565,7 +594,22 @@ function tabOf(contents: unknown): string | null {
   }
   return null
 }
+function partsTold(payload: Args): void {
+  const tab = tabOf(payload.contents)
+  const one = tab === null ? undefined : held.get(tab)
+  void shell().web('answer', { id: payload.id, allow: one?.pass === true, select: !!one && pageUi.includes('select') })
+}
 export function heardFromShell(event: string, payload: unknown): void {
+  if (event === 'orden://web-told' || event === 'orden://web-asks-parts') {
+    if (!isRecord(payload)) return
+    if (event === 'orden://web-asks-parts') {
+      partsTold(payload)
+      return
+    }
+    const tab = tabOf(payload.contents)
+    if (tab !== null && isString(payload.event) && isRecord(payload.said)) say(payload.event, { ...payload.said, tab })
+    return
+  }
   const named = ASKED[event]
   if (!named) {
     say(event, payload)

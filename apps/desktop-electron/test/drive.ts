@@ -374,6 +374,7 @@ const ARGV = `${MARKER}-argv`
 const SECOND = `${MARKER}-second`
 const WEB_TITLE = 'A page in an element'
 const DOWNLOADED = 'Words fetched by a web page.'
+const PARTS_TITLE = 'Parts of a page'
 let siteAt: string | null = null
 async function sited(): Promise<string> {
   if (siteAt) return siteAt
@@ -382,6 +383,20 @@ async function sited(): Promise<string> {
       answer.setHeader('content-type', 'text/plain')
       answer.setHeader('content-disposition', 'attachment; filename="fetched words.txt"')
       answer.end(DOWNLOADED)
+      return
+    }
+    const login = `<form action="/in" method="post"><input name="username" autocomplete="username"><input name="password" type="password" autocomplete="current-password"><button>Sign in</button></form>`
+    if (asked.url === '/inner') {
+      answer.setHeader('content-type', 'text/html')
+      answer.end(`<!doctype html><title>Inner</title>${login}`)
+      return
+    }
+    if (asked.url === '/parts') {
+      const { port } = site.address() as AddressInfo
+      answer.setHeader('content-type', 'text/html')
+      answer.end(
+        `<!doctype html><title>${PARTS_TITLE}</title><body style="margin:0;height:200vh">${login}<select id="pick" style="margin:40px;font-size:20px"><option value="one">One</option><option value="two">Two</option><option value="three">Three</option></select><iframe src="http://localhost:${port}/inner" style="width:400px;height:160px"></iframe><p><a id="out" href="https://example.com/dragged" style="font-size:28px">A link to drag out</a></p>`,
+      )
       return
     }
     if (asked.url === '/cookie') answer.setHeader('set-cookie', 'kept=1; Max-Age=86400; Path=/')
@@ -403,6 +418,36 @@ const shown = (run: Launched, words: string): Promise<string> =>
       const found = [...document.querySelectorAll('.cm-content')].find((one) => one.innerText.includes(${JSON.stringify(words)}))
       return found ? found.innerText.slice(0, 200) : null`),
   )
+async function proceeds(run: Launched, address: string): Promise<string> {
+  const was = await inApp<string | null>(`return orden.workspace.active?.id ?? null`)
+  const tab = await inApp<string>(`return orden.workspace.openPage(${JSON.stringify(address)})`)
+  try {
+    await until("the page saying the site can't prove who it is", 30000, async () =>
+      run.page<boolean>(
+        `return [...document.querySelectorAll('.card button')].some((one) => one.innerText.trim() === 'Continue')`,
+      ),
+    )
+    await run.shot('certificate-failed.png')
+    await run.page(
+      `[...document.querySelectorAll('.card button')].find((one) => one.innerText.trim() === 'Continue').click(); return true`,
+    )
+    return await until('the site after Continue', 30000, async () =>
+      run.page<string | null>(`
+        const one = document.querySelector('webview[data-web-tab="${tab}"]')
+        try {
+          if (!one || one.isLoading()) return null
+        } catch {
+          return null
+        }
+        const said = await one.executeJavaScript('document.body.innerText').catch(() => '')
+        return said === 'secure' ? said : null`),
+    )
+  } finally {
+    await inApp(
+      `orden.workspace.close(${JSON.stringify(tab)}); if (${JSON.stringify(was)}) orden.workspace.activate(${JSON.stringify(was)}); return true`,
+    ).catch(() => undefined)
+  }
+}
 const bundle = resolve(shell, '..', '..', '..')
 async function handed(link?: string): Promise<number | null> {
   if (mac) return spawnSync('open', ['-a', bundle, ...(link ? [link] : [])]).status
@@ -1806,6 +1851,7 @@ if (runs.first) {
     await new Promise<void>((ready) => site.listen(0, '127.0.0.1', ready))
     try {
       const address = `https://127.0.0.1:${(site.address() as AddressInfo).port}/`
+      const proceeded = await proceeds(run, address)
       const said = await run.page<{
         separately: boolean
         chain: { to: { name: string; organization: string[] }; root: boolean }[]
@@ -1815,7 +1861,7 @@ if (runs.first) {
         throw new Error(`the page was not read: ${JSON.stringify({ picture: picture.slice(0, 40), clip })}`)
       if (first?.to.name !== '127.0.0.1' || first.to.organization[0] !== 'Orden drive' || !first.root)
         throw new Error(`the certificate was not read: ${JSON.stringify(said)}`)
-      return { picture: picture.length, title, certificate: said }
+      return { picture: picture.length, title, certificate: said, proceeded }
     } finally {
       site.close()
       rmSync(keys, { recursive: true, force: true })
@@ -1838,6 +1884,194 @@ if (runs.first) {
     if (said.error || written.subarray(0, 5).toString() !== '%PDF-')
       throw new Error(`no PDF was written: ${JSON.stringify({ said, head: written.subarray(0, 16).toString() })}`)
     return { bytes: written.length }
+  })
+  await step(
+    "a web page's forms, its select, swipes and pointer reach the app, also from a frame of another site, and a link is dragged out of it",
+    async () => {
+      const url = `${await sited()}parts`
+      const { port } = new URL(url)
+      const was = await inApp<string | null>(`return orden.workspace.active?.id ?? null`)
+      await run.page(`
+        window.__told = []
+        window.ordenShell.heard((event, said) => { if (event === 'orden://web-told') window.__told.push(said) })
+        return true`)
+      interface Told {
+        contents: number
+        event: string
+        said: Record<string, any>
+      }
+      const told = (): Promise<Told[]> => run.page<Told[]>(`return window.__told`)
+      const view = (tab: string): string => `document.querySelector('webview[data-web-tab="${tab}"]')`
+      const inPage = <Value>(tab: string, code: string): Promise<Value> =>
+        run.page<Value>(`return await ${view(tab)}.executeJavaScript(${JSON.stringify(code)})`)
+      const PASS = 'drive-pass'
+      await inApp(`await orden.invoke('web_open', { tab: '${PASS}', url: ${JSON.stringify(url)},
+        pane: { x: 0, y: 0, width: 10, height: 10 }, ground: null, revived: { place: null, trail: [], at: 0 },
+        profile: { store: null, private: false, pass: true } }); return true`)
+      const tab = await inApp<string>(`return orden.workspace.openPage(${JSON.stringify(url)})`)
+      try {
+        await until('the page shown', 30000, async () =>
+          run.page<boolean>(`const one = ${view(tab)}
+            try {
+              return !!one && getComputedStyle(one).visibility !== 'hidden' && !one.isLoading() && one.getTitle() === ${JSON.stringify(PARTS_TITLE)}
+            } catch {
+              return false
+            }`),
+        )
+        const passed = await run.page<number>(`return ${view(PASS)}.getWebContentsId()`)
+        const shown = await run.page<number>(`return ${view(tab)}.getWebContentsId()`)
+        const forms = await until('the forms of the page and of its frame', 30000, async () => {
+          const pass = (await told()).filter(
+            (one) => one.contents === passed && one.event === 'orden://pass-forms' && one.said.forms?.length,
+          )
+          const top = pass.find((one) => one.said.top === true)?.said
+          const framed = pass.find((one) => one.said.top === false)?.said
+          return top && framed ? { top, framed } : null
+        })
+        if (forms.framed.origin !== `http://localhost:${port}` || forms.framed.secure !== true)
+          throw new Error(`the frame's forms are told from the wrong place: ${JSON.stringify(forms.framed)}`)
+        const fill = (one: Record<string, any>, origin: string): Promise<{ value?: unknown; error?: string }> => {
+          const [form] = one.forms as { form: string; fields: { field: string; role: string }[] }[]
+          const field = form?.fields.find((each) => each.role === 'username')?.field ?? ''
+          return inApp(`try {
+            return { value: await orden.invoke('web_pass_fill', { tab: '${PASS}', frame: ${JSON.stringify(one.frame)},
+              origin: ${JSON.stringify(origin)}, form: ${JSON.stringify(form?.form)}, values: { ${JSON.stringify(field)}: 'drive-user' }, submit: false }) }
+          } catch (error) { return { error: String(error) } }`)
+        }
+        const filled = await fill(forms.top, forms.top.origin)
+        const framedFilled = await fill(forms.framed, forms.framed.origin)
+        const refused = await fill(forms.top, 'http://example.com')
+        const typed = await inPage<string>(PASS, `document.querySelector('[name=username]').value`)
+        if (filled.value !== true || framedFilled.value !== true || typed !== 'drive-user' || !refused.error)
+          throw new Error(`Pass did not fill: ${JSON.stringify({ filled, framedFilled, typed, refused })}`)
+        await inApp(`await orden.invoke('web_close', { tab: '${PASS}' }); return true`)
+        if ((await told()).some((one) => one.contents === shown && one.event.startsWith('orden://pass-')))
+          throw new Error('a page opened without Pass told its forms')
+        const box = await run.page<{ x: number; y: number; width: number; height: number }>(`
+          const box = ${view(tab)}.getBoundingClientRect()
+          return { x: box.x, y: box.y, width: box.width, height: box.height }`)
+        const pick = await inPage<Point>(
+          tab,
+          `(() => { const box = document.getElementById('pick').getBoundingClientRect(); return { x: box.x + 10, y: box.y + box.height / 2 } })()`,
+        )
+        const mouse = async (type: string, at: Point, more: object = {}): Promise<void> => {
+          await run.cdp.send(
+            'Input.dispatchMouseEvent',
+            { type, x: box.x + at.x, y: box.y + at.y, ...more },
+            run.session,
+          )
+        }
+        const finger = async (type: string, x: number): Promise<void> => {
+          await run.cdp.send(
+            'Input.dispatchTouchEvent',
+            { type, touchPoints: type === 'touchEnd' ? [] : [{ x: box.x + x, y: box.y + box.height - 60 }] },
+            run.session,
+          )
+        }
+        await finger('touchStart', 18)
+        for (let at = 1; at <= 6; at++) {
+          await finger('touchMove', 18 + at * 20)
+          await sleep(16)
+        }
+        await finger('touchEnd', 138)
+        await mouse('mouseMoved', { x: box.width / 3, y: box.height - 40 })
+        await sleep(500)
+        await mouse('mouseMoved', { x: 16, y: box.height - 40 })
+        const mine = async (): Promise<Told[]> => (await told()).filter((one) => one.contents === shown)
+        const heard = await until('a swipe and the pointer at the edge', 10000, async () => {
+          const swipe = (await mine()).find((one) => one.event === 'orden://web-swipe')
+          const pointer = (await mine()).find((one) => one.event === 'orden://web-pointer' && one.said.x < 0.1)
+          return swipe && pointer ? { swipe: swipe.said, pointer: pointer.said } : null
+        }).catch(async (error: unknown) => {
+          throw new Error(
+            `${String(error)}; told: ${JSON.stringify((await mine()).map((one) => [one.event, one.said]))}`,
+          )
+        })
+        await mouse('mouseMoved', pick)
+        await mouse('mousePressed', pick, { button: 'left', clickCount: 1 })
+        await mouse('mouseReleased', pick, { button: 'left', clickCount: 1 })
+        await until("Orden's choices for the page's select", 15000, async () =>
+          run.page<boolean>(`return !!document.querySelector('ul[aria-label="Choices"] li[role="option"]')`),
+        )
+        await run.shot('page-select.png')
+        await run.page(
+          `[...document.querySelectorAll('ul[aria-label="Choices"] li[role="option"]')].find((one) => one.innerText.trim() === 'Two').click(); return true`,
+        )
+        const chosen = await until('the choice in the page', 10000, async () => {
+          const value = await inPage<string>(tab, `document.getElementById('pick').value`)
+          return value === 'two' ? value : null
+        })
+        const link = await inPage<Point>(
+          tab,
+          `(() => { const box = document.getElementById('out').getBoundingClientRect(); return { x: box.x + 20, y: box.y + box.height / 2 } })()`,
+        )
+        await run.page(`
+          const well = document.createElement('div')
+          well.id = 'drive-well'
+          well.style.cssText = 'position:fixed;left:0;top:0;width:240px;height:80px;z-index:2147483647;background:#f0f'
+          well.addEventListener('dragover', (event) => event.preventDefault())
+          well.addEventListener('drop', (event) => {
+            event.preventDefault()
+            window.__dropped = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain')
+          })
+          document.body.append(well)
+          return true`)
+        const from = await onScreen(run, { x: box.x + link.x, y: box.y + link.y })
+        const into = await onScreen(run, { x: 120, y: 40 })
+        await ownFocus(run, async () => {
+          gesture(crept(from, { x: into.x - from.x, y: into.y - from.y }))
+          return true
+        })
+        const dropped = await until('the link dropped in the app', 10000, async () =>
+          run.page<string | null>(`return window.__dropped ?? null`),
+        ).finally(() => run.page(`document.getElementById('drive-well')?.remove(); return true`))
+        if (!dropped.includes('https://example.com/dragged')) throw new Error(`the drop held ${dropped}`)
+        return { forms, filled, framedFilled, refused: refused.error, chosen, heard, dropped }
+      } finally {
+        await run.shot('page-parts.png')
+        await inApp(
+          `orden.workspace.close(${JSON.stringify(tab)}); if (${JSON.stringify(was)}) orden.workspace.activate(${JSON.stringify(was)}); return true`,
+        ).catch(() => undefined)
+      }
+    },
+  )
+  await step("a tab's cookies and site storage are copied into another note's store", async () => {
+    const site = await sited()
+    const origin = new URL(site).origin
+    const store = `note_drive${Date.now().toString(36)}`
+    const opened = async (tab: string, from: string, url: string): Promise<void> => {
+      await inApp(`await orden.invoke('web_open', { tab: '${tab}', url: ${JSON.stringify(url)},
+        pane: { x: 0, y: 0, width: 10, height: 10 }, ground: null, revived: { place: null, trail: [], at: 0 },
+        profile: { store: ${JSON.stringify(from)}, private: false, pass: false } }); return true`)
+      await until(`the page in ${from}`, 30000, async () =>
+        run.page<boolean>(`const one = document.querySelector('webview[data-web-tab="${tab}"]')
+          return !!one && !one.isLoading() && one.getURL() === ${JSON.stringify(url)}`),
+      )
+    }
+    const inPage = <Value>(tab: string, code: string): Promise<Value> =>
+      run.page<Value>(
+        `return await document.querySelector('webview[data-web-tab="${tab}"]').executeJavaScript(${JSON.stringify(code)})`,
+      )
+    const shut = (tab: string): Promise<unknown> =>
+      inApp(`await orden.invoke('web_close', { tab: '${tab}' }); return true`)
+    await opened('drive-from', `${store}a`, `${site}cookie`)
+    await inPage('drive-from', `localStorage.setItem('carried', 'along'), true`)
+    await shut('drive-from')
+    const copied = await inApp<Record<string, number>>(
+      `return await orden.invoke('web_copy', { from: '${store}a', into: '${store}b', origins: [${JSON.stringify(origin)}] })`,
+    )
+    await opened('drive-into', `${store}b`, `${site}into`)
+    const seen = await inPage<{ cookie: string; kept: string | null }>(
+      'drive-into',
+      `({ cookie: document.cookie, kept: localStorage.getItem('carried') })`,
+    )
+    await shut('drive-into')
+    const refused = await inApp<string>(
+      `return await orden.invoke('web_copy', { from: '${store}a', into: 'space_x', origins: [] }).then(() => 'copied', (error) => String(error))`,
+    )
+    if (!seen.cookie.includes('kept=1') || seen.kept !== 'along' || copied.origins !== 1 || refused === 'copied')
+      throw new Error(`the web data was not copied: ${JSON.stringify({ copied, seen, refused })}`)
+    return { copied, seen, refused }
   })
   await step('a second launch hands its note to the first window', async () => {
     const code = await handed(linked('Second', SECOND))
