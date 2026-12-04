@@ -49,14 +49,22 @@ PROBE = """(() => {
     ' [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox],' +
     ' [role=radio], [role=switch], [role=treeitem], [onclick], [tabindex]:not([tabindex="-1"])'
   const style = (el) => getComputedStyle(el)
-  const clippedAway = (el, rect) => {
+  const shownPart = (el, rect = el.getBoundingClientRect()) => {
+    let [left, top, right, bottom] = [rect.left, rect.top, rect.right, rect.bottom]
     for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
       const flow = style(up)
       if (flow.overflowX === 'visible' && flow.overflowY === 'visible') continue
       const box = up.getBoundingClientRect()
-      if (rect.bottom <= box.top || rect.top >= box.bottom || rect.right <= box.left || rect.left >= box.right) return true
+      left = Math.max(left, box.left)
+      top = Math.max(top, box.top)
+      right = Math.min(right, box.right)
+      bottom = Math.min(bottom, box.bottom)
     }
-    return false
+    return { left, top, right, bottom }
+  }
+  const clippedAway = (el, rect) => {
+    const part = shownPart(el, rect)
+    return part.right <= part.left || part.bottom <= part.top
   }
   const seen = (el) => {
     const rect = el.getBoundingClientRect()
@@ -86,7 +94,7 @@ PROBE = """(() => {
     .map(([el, rect]) => `${named(el)} is ${Math.round(rect.width)} by ${Math.round(rect.height)}`)
   const taps = all
     .filter((el) => el.matches(TAPS) && !el.matches(':disabled, [aria-disabled=true]') && onTop(el))
-    .map((el) => [el, el.getBoundingClientRect()])
+    .map((el) => [el, shownPart(el)])
   const crowded = []
   for (let a = 0; a < taps.length; a++) {
     for (let b = a + 1; b < taps.length; b++) {
