@@ -9,7 +9,7 @@ import {
   prompt,
 } from '../../ui-kit/src/api'
 import { linkNotes, patchTodo, placeTodo, placeTodos } from './acts'
-import { type Shown, SORT_NAMES } from './shown.svelte'
+import { type Shown } from './shown.svelte'
 import { shownName } from '../../platform/src/api'
 import { shifted } from './glide'
 import { slotOf, type Spot, TodoDrag } from './todo-drag.svelte'
@@ -101,7 +101,6 @@ export class Carrying {
     if (sort === 'manual' || keepsSort(placed, sort)) return true
     const sure = await prompt.confirm({
       title: 'Switch to manual order?',
-      detail: `The todos are sorted by ${SORT_NAMES[sort].toLowerCase()}. To keep this order, they are sorted by hand from now on.`,
       confirmLabel: 'Switch',
     })
     if (sure) shown.setSort('manual')
