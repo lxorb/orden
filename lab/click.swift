@@ -1,17 +1,27 @@
 import AppKit
 import UserNotifications
-let mode = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "plain"
-final class D: NSObject, UNUserNotificationCenterDelegate {
-  func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler h: @escaping (UNNotificationPresentationOptions) -> Void) { print("willPresent", Thread.isMainThread); fflush(stdout); h([.banner, .list]) }
-  func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler h: @escaping () -> Void) { print("DIDRECEIVE", r.notification.request.identifier, Thread.isMainThread); fflush(stdout); h() }
+let mode = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "ls"
+func note(_ s: String) {
+  let line = "\(Date().timeIntervalSince1970) pid=\(getpid()) ppid=\(getppid()) mode=\(mode) \(s)\n"
+  if let h = FileHandle(forWritingAtPath: "/tmp/clicklog") { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); h.closeFile() }
+  else { FileManager.default.createFile(atPath: "/tmp/clicklog", contents: line.data(using: .utf8)) }
 }
-if mode != "plain" { _ = NSApplication.shared; NSApp.setActivationPolicy(.accessory); print("app made") }
+final class D: NSObject, UNUserNotificationCenterDelegate {
+  func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler h: @escaping (UNNotificationPresentationOptions) -> Void) { note("willPresent"); h([.banner, .list]) }
+  func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler h: @escaping () -> Void) { note("DIDRECEIVE \(r.notification.request.identifier) main=\(Thread.isMainThread)"); h() }
+}
+note("start")
 let d = D()
 let c = UNUserNotificationCenter.current()
 c.delegate = d
+if mode == "ls" || mode == "lsapp" {
+  if mode == "lsapp" { _ = NSApplication.shared; NSApp.setActivationPolicy(.accessory); DispatchQueue.main.asyncAfter(deadline: .now() + 20) { exit(0) }; NSApp.run() }
+  Thread.sleep(forTimeInterval: 20); note("end"); exit(0)
+}
 let s = DispatchSemaphore(value: 0)
-c.requestAuthorization(options: [.alert]) { ok, e in print("auth", ok, String(describing: e)); s.signal() }
+c.requestAuthorization(options: [.alert]) { ok, e in note("auth \(ok)"); s.signal() }
 _ = s.wait(timeout: .now() + 30)
 let ct = UNMutableNotificationContent(); ct.title = "Click probe \(mode)"; ct.body = "press me"
-c.add(UNNotificationRequest(identifier: "probe-\(mode)", content: ct, trigger: nil)) { e in print("add", String(describing: e)); fflush(stdout) }
-if mode == "loop" { DispatchQueue.main.asyncAfter(deadline: .now() + 40) { exit(0) }; NSApp.run() } else { Thread.sleep(forTimeInterval: 40) }
+c.add(UNNotificationRequest(identifier: "probe-\(mode)", content: ct, trigger: nil)) { e in note("add \(String(describing: e))") }
+Thread.sleep(forTimeInterval: mode == "dies" ? 1.5 : 30)
+note("end")

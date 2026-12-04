@@ -39,20 +39,22 @@ tell application "System Events"
     return "none"
   end tell
 end tell`)
-for (const mode of ['plain', 'app', 'loop']) {
-  const child = spawn(exe, [mode], { stdio: ['ignore', 'pipe', 'pipe'] })
-  const log = []
-  child.stdout.on('data', (c) => log.push(c.toString()))
-  child.stderr.on('data', (c) => log.push(c.toString()))
-  for (let i = 0; i < 20; i++) {
-    await sleep(1000)
-    if (mode === 'plain') { const a = act('Allow', 'choice'); if (a.startsWith('did')) { console.log('allow', a.split('\n')[0]); await sleep(2000) } }
+const dialog = () => osa('tell application "System Events" to get name of every window of process "CoreServicesUIAgent"')
+for (const [mode, ui] of [['alive', 'plain'], ['dies', 'plain']]) {
+  const child = spawn(exe, [mode], { stdio: 'ignore' })
+  let pressed = false
+  for (let i = 0; i < 20 && !pressed; i++) {
+    await sleep(700)
+    const a = act('Allow', 'choice'); if (a.startsWith('did')) { console.log('allow', a.split('\n')[0]) }
     const p = act(`Click probe ${mode}`, 'group')
-    if (p.startsWith('pressed')) { console.log(mode, p); break }
+    if (p.startsWith('pressed')) { console.log(mode, p); pressed = true }
   }
-  await sleep(4000)
+  await sleep(8000)
   spawnSync('screencapture', ['-x', `${process.env.RUNNER_TEMP}/labout/click-${mode}.png`])
-  console.log('[click]', mode, JSON.stringify(log.join('')))
+  console.log('[dialog]', mode, dialog())
+  console.log('[procs]', mode, spawnSync('pgrep', ['-lf', 'click'], { encoding: 'utf8' }).stdout.replace(/\n/g, ' | '))
   child.kill('SIGKILL')
   osa('tell application "System Events" to tell process "CoreServicesUIAgent" to try\nclick button 1 of window 1\nend try')
+  await sleep(2000)
 }
+console.log('[log]\n' + spawnSync('cat', ['/tmp/clicklog'], { encoding: 'utf8' }).stdout)
