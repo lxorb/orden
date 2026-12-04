@@ -7,6 +7,7 @@ os.environ["TAURI_ENV_PLATFORM"] = "android"
 import harness  # noqa: E402
 from harness import Drive  # noqa: E402
 from playwright.sync_api import Browser  # noqa: E402
+OWN_MARK = json.loads((harness.APP / "src" / "lib" / "sign-in" / "src" / "tiles.json").read_text(encoding="utf-8"))["track"]["path"]
 
 FOLDER = harness.APP / "dist-track"
 harness.build(FOLDER)
@@ -168,8 +169,9 @@ def drive(browser: Browser) -> None:
     wait_for(page, "window.ordenApp && document.querySelector('[data-sign-in] input[type=email]')", "the first screen")
     if page.locator("[data-sign-in]").get_attribute("aria-label") != "Orden Track":
         wrong("the first screen does not say which app it is")
-    if page.locator("[data-sign-in] svg[data-app-mark=track] rect").count() != 4:
-        wrong("the first screen is not headed by the four bars of the app's own icon")
+    drawn = page.locator("[data-sign-in] svg[data-app-mark=track] path").evaluate_all("(all) => all.map((one) => one.getAttribute('d'))")
+    if drawn != [OWN_MARK]:
+        wrong(f"the first screen is not headed by the app's own icon: {drawn}")
     if page.locator("[data-sign-in] button", has_text="Use without an account").count():
         wrong("Orden Track offers to go on without an account")
     carried = page.evaluate("() => ['workspace', 'terminals', 'chats', 'search'].filter((one) => one in window.ordenApp)")
