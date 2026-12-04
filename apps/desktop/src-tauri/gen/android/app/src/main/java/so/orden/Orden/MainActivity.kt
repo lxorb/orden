@@ -192,12 +192,13 @@ class MainActivity : TauriActivity() {
         insets.getInsets(
           WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         )
+      val gestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())
       val density = webView.resources.displayMetrics.density
       fun css(pixels: Int) = (pixels / density).toInt()
 
       edges =
         "{\"top\":${css(bars.top)},\"right\":${css(bars.right)}," +
-          "\"bottom\":${css(maxOf(0, bars.bottom - keys))},\"left\":${css(bars.left)}," +
+          "\"bottom\":${css(maxOf(0, maxOf(bars.bottom, gestures.bottom) - keys))},\"left\":${css(bars.left)}," +
           "\"keyboard\":${css(keys)}}"
       webView.evaluateJavascript("window.__ordenInsets?.()", null)
       insets

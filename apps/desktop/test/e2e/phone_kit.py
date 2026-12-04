@@ -517,8 +517,20 @@ def shade_press(words: str, shots: Path) -> bool:
     adb("shell", "cmd", "statusbar", "collapse")
     time.sleep(1)
     return found is not None
+GESTURE_STRIP = 32
+IN_THE_STRIP = """((strip) => {
+  const floor = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inset-bottom')) || 0
+  const edge = innerHeight - Math.max(floor, strip)
+  return [...document.querySelectorAll('[data-phone-bar] button, [data-phone-add]')].flatMap((one) => {
+    const box = one.getBoundingClientRect()
+    if (!box.width || !box.height) return []
+    const middle = box.top + box.height / 2
+    return middle >= edge ? [`${(one.getAttribute('aria-label') || one.textContent || one.tagName).trim()} centred ${Math.round(innerHeight - middle)}px from the bottom`] : []
+  })
+})"""
 COUNTED = (
     "small target",
+    "bar target in the gesture strip",
     "touch targets on each other",
     "clipped text",
     "overlapping text",
@@ -591,6 +603,7 @@ class Phone:
         self.count("clipped text", where, [*said["clipped"], *wide])
         self.count("overlapping text", where, said["overlapping"])
         self.count("header off the screen", where, self.page.evaluate(f"({HEADS})()"))
+        self.count("bar target in the gesture strip", where, self.page.evaluate(f"{IN_THE_STRIP}({GESTURE_STRIP})"))
         if not shape:
             self.count("small target", where, said["small"])
             self.count("touch targets on each other", where, said["crowded"])

@@ -54,7 +54,7 @@
   }
   .bar {
     display: flex;
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-1) var(--space-2) max(0px, calc(var(--space-2) - var(--inset-bottom, 0px)));
     background: var(--bg);
     box-shadow: inset 0 1px var(--line);
   }
