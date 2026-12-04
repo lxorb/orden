@@ -66,7 +66,7 @@
 {#snippet list()}
   <section class="list" data-chat-pane="list">
     <PhoneHeader title={here} onswitch={spaces.length > 1 ? spacesFrom : undefined} onyou={() => (settings = true)} />
-    <ChatsPanel />
+    <div class="rooms"><ChatsPanel /></div>
   </section>
 {/snippet}
 {#snippet open(chat: string)}
@@ -126,6 +126,15 @@
   }
   .pair {
     flex-direction: row;
+  }
+  .rooms {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0 var(--space-1) var(--space-4);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
   }
   .beside .list {
     flex: 0 0 320px;

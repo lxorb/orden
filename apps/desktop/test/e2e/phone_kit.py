@@ -23,6 +23,11 @@ SHOWN = re.compile(
     r"type=ime\s+frame=\[\d+,(\d+)\]\[\d+,(\d+)\](?:\s+visibleFrame=\S+)?\s+visible=true"
     r"|mType=ime\s+mFrame=\[\d+,(\d+)\]\[\d+,(\d+)\]\s+mVisible=true"
 )
+HEADS = """() => [...document.querySelectorAll('[data-phone-header], [data-chat-pane] header')]
+  .filter((one) => one.getBoundingClientRect().height > 0 && !one.closest('[inert]'))
+  .map((one) => [one, one.getBoundingClientRect()])
+  .filter(([, box]) => box.top < -1 || box.bottom > innerHeight + 1)
+  .map(([one, box]) => `${one.textContent.trim().replace(/\\s+/g, ' ').slice(0, 30)} stands from ${Math.round(box.top)} to ${Math.round(box.bottom)} on a screen ${innerHeight} tall`)"""
 WHERE = """((selectors) => {
   const root = document.documentElement
   const box = (one) => {
@@ -568,6 +573,7 @@ class Phone:
         wide = ["the page is wider than the screen"] if said["wide"] else []
         self.count("clipped text", where, [*said["clipped"], *wide])
         self.count("overlapping text", where, said["overlapping"])
+        self.count("header off the screen", where, self.page.evaluate(f"({HEADS})()"))
         if not shape:
             self.count("small target", where, said["small"])
             self.count("touch targets on each other", where, said["crowded"])

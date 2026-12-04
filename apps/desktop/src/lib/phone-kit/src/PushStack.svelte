@@ -147,7 +147,7 @@
     flex: 1;
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
     isolation: isolate;
   }
   .under,
