@@ -326,6 +326,9 @@ fn sent(app: &AppHandle, view: &Webview, address: &Url, over: Option<(Webview, S
         let _ =
             call("Page.addScriptToEvaluateOnNewDocument", serde_json::json!({ "source": source }));
         let _ = view.navigate(address);
+        if !is_shown(view.label()) {
+            orden_web::engine::devtools::let_go_of(view.label());
+        }
     });
 }
 fn measure(app: &AppHandle, view: &Webview) {
@@ -549,6 +552,10 @@ mod tests {
         assert!(
             heard < gone && gone < kept && kept < bound && bound < scripted && scripted < navigated
         );
+        let after = &body[navigated..];
+        let again = after.find("if !is_shown(view.label())").expect("closed while it was told");
+        let freed = after.find("devtools::let_go_of(view.label())").expect("its agent is let go");
+        assert!(again < freed, "{after}");
         assert!(body.contains("went(&closing, &label)"));
         let closing = code.split("\nfn closed(").nth(1).unwrap_or_default();
         let closing = closing.split("\n}\n").next().unwrap_or_default();

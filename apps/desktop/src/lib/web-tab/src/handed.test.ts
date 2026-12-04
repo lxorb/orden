@@ -99,11 +99,20 @@ test('nothing but a page on the web opens where it was opened, and never in othe
   showPages([
     { url: 'javascript:alert(1)', store: 'note_3f9a0c17e2b4d685', private: false },
     { url: 'https://fine.example/', store: 42, private: false },
-    { url: 'https://fine.example/', store: 'space_0-k3j9x2', private: false },
     { url: 'https://fine.example/', store: 'note_3f9a0c17e2b4d685', private: true },
     { url: 'https://fine.example/', store: 'note_3f9a0c17e2b4d685' },
     { url: 'https://fine.example/' },
     null,
   ])
   expect(world.opened).toEqual([])
+})
+test("a page opened in web data that is not a note's own opens in the global web data, not nowhere", () => {
+  showPages([
+    { url: 'https://space.example/', store: 'space_0-k3j9x2', private: false },
+    { url: 'https://site.example/', store: 'site_github.com', private: false },
+  ])
+  expect(world.opened).toEqual([
+    { url: 'https://space.example/', ask: 'front', kept: { apart: null, inPrivate: false } },
+    { url: 'https://site.example/', ask: 'front', kept: { apart: null, inPrivate: false } },
+  ])
 })

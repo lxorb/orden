@@ -122,6 +122,15 @@ pub fn keyed(folder: &Path, key: &[u8]) -> Result<(), String> {
     let written = serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
     fs::write(&path, written).map_err(|error| error.to_string())
 }
+pub fn id(folder: &Path) -> Option<String> {
+    use base64::Engine as _;
+
+    let text = fs::read_to_string(folder.join("manifest.json")).ok()?;
+    let manifest: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let key = manifest.get("key")?.as_str()?;
+    let key = base64::engine::general_purpose::STANDARD.decode(key).ok()?;
+    Some(super::crx::id_of_key(&key))
+}
 fn about(manifest: &Value, lookup: impl Fn(&str) -> Option<String>) -> About {
     let words = |field: &str| {
         let said = manifest.get(field).and_then(Value::as_str).unwrap_or_default();
@@ -214,7 +223,7 @@ fn message(folder: &Path, manifest: &Value, key: &str) -> Option<String> {
 mod tests {
     use serde_json::json;
 
-    use super::{about, fault, inside, OLD};
+    use super::{about, fault, id, inside, OLD};
 
     #[cfg(feature = "electron")]
     #[test]
@@ -246,6 +255,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn a_folder_s_id_is_the_one_chromium_gives_its_key() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let (own, key) = super::super::firefox::id_and_key("{a@b}");
+        let written = |manifest: serde_json::Value| {
+            std::fs::write(folder.path().join("manifest.json"), manifest.to_string())
+                .expect("a manifest");
+        };
+        written(json!({ "manifest_version": 3, "key": key }));
+        assert_eq!(id(folder.path()), Some(own));
+        written(json!({ "manifest_version": 3 }));
+        assert_eq!(id(folder.path()), None);
+        written(json!({ "key": "not base64 !" }));
+        assert_eq!(id(folder.path()), None);
+    }
     #[test]
     fn a_manifest_v3_extension_says_its_button_options_and_permissions() {
         let manifest = json!({

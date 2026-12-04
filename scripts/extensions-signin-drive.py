@@ -51,10 +51,10 @@ AUTHORIZE = f"""<!doctype html><title>authorize</title>
 DRAWN = """(() => {
   const words = (document.body?.innerText ?? '').replace(/\\s+/g, ' ').trim()
   const drawn = [...document.querySelectorAll('body *')].filter((one) => { const box = one.getBoundingClientRect(); return box.width > 0 && box.height > 0 }).length
-  return { href: location.href, title: document.title, words: words.slice(0, 160), drawn }
+  return { href: location.href, title: document.title, words: words.slice(0, 160), code: (words.match(/\\bERR_[A-Z_]+/) ?? [null])[0], drawn }
 })()"""
 PANEL = "document.querySelectorAll('.popup.orden-bubble').length"
-SHOWN = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? { tab: all[0][0], url: all[0][1].url, store: all[0][1].store ?? null } : null })()"
+SHOWN = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? { tab: all[0][0], url: all[0][1].url, store: all[0][1].store ?? null, private: all[0][1].inPrivate ?? false } : null })()"
 PASS = "ghmbeldphafepmbegfdlkpapadhbakde"
 PASS_LINK = f"https://chromewebstore.google.com/detail/proton-pass-free-password/{PASS}"
 UBLOCK = "ddkjiahejlhfcafbddmgiahcphecmpfh"
@@ -77,6 +77,7 @@ WORKERS = ("service_worker", "shared_worker", "worker", "background_page", "brow
 UNREACHED = ("the store could not be reached", "the store did not hand out that extension")
 ALLOY_ONLY = sys.platform == "darwin"
 CHALLENGED = ("captcha", "verify you are human", "human verification")
+OFFLINE = ("ERR_NAME_NOT_RESOLVED", "ERR_CONNECTION_", "ERR_INTERNET_DISCONNECTED", "ERR_TIMED_OUT", "ERR_NETWORK_CHANGED", "ERR_ADDRESS_UNREACHABLE")
 def free_port() -> int:
     with socket.socket() as one:
         one.bind(("127.0.0.1", 0))
@@ -233,7 +234,8 @@ def drawn(drive: Drive, page: Session, what: str, ready: Any) -> dict[str, Any]:
     raise AssertionError
 def signed_in(drive: Drive, which: str, tab: str, url: str) -> None:
     drive.step(f"the popup over the tab in the {which} web data reads that tab and opens a sign-in tab in that web data")
-    store = drive.shown(tab)["store"]
+    shown = drive.shown(tab)
+    store, private = shown["store"], shown["private"]
     page = drive.popup(tab, ID)
     drive.told(page)
     closer = "gone" if which == "separate" and not ALLOY_ONLY else "done"
@@ -259,8 +261,8 @@ def signed_in(drive: Drive, which: str, tab: str, url: str) -> None:
     drive.closed_panel(f"the {which} popup closed itself as it opened its sign-in tab")
     authorize = drive.base.replace("127.0.0.1", "localhost", 1) + "/authorize"
     shown = drive.front(authorize)
-    if shown.get("store") != store:
-        drive.fail(f"the sign-in tab opened in the web data {shown.get('store')!r}, not in {store!r}, where the extension that opened it runs")
+    if (shown.get("store"), shown.get("private")) != (store, private):
+        drive.fail(f"the sign-in tab opened in the web data {shown.get('store')!r} (private {shown.get('private')!r}), not in {store!r} (private {private!r}), where the extension that opened it runs")
     account = Session(drive.target(authorize))
     seen = drawn(drive, account, "the sign-in tab", lambda one: one.get("drawn", 0) >= 2 and str(one.get("title", "")).startswith("forked"))
     account.close()
@@ -304,9 +306,13 @@ def proton(drive: Drive, tab: str) -> None:
     said = drawn(drive, account, "Proton's sign-in tab", lambda one: str(one.get("href", "")).startswith("chrome-error") or (one.get("drawn", 0) >= 10 and one.get("words")))
     account.close()
     words = str(said.get("words", "")).lower()
-    if str(said.get("href", "")).startswith("chrome-error") or any(one in words for one in CHALLENGED):
+    failed = str(said.get("href", "")).startswith("chrome-error")
+    if (failed and str(said.get("code") or "").startswith(OFFLINE)) or any(one in words for one in CHALLENGED):
         drive.shot("proton-away")
         raise Away(f"Proton's sign-in page did not come up as itself: {said}")
+    if failed:
+        drive.shot("proton-error")
+        drive.fail(f"Proton's sign-in page failed in Orden itself: {said}")
     drive.shot("proton-signin-tab")
     print(f"Proton's sign-in tab: {said}", flush=True)
 def drive(it: Drive) -> None:

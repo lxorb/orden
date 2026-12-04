@@ -276,46 +276,116 @@ fn routed(method: &str, params: &Value) -> Option<Route> {
         _ => None,
     }
 }
-pub fn in_global(app: &AppHandle, method: &str, params: &Value) -> Option<Result<Value, String>> {
-    let route = routed(method, params)?;
-    controlled(app, None, |page| {
+#[derive(Debug, PartialEq, Eq)]
+enum Failed {
+    Said(String),
+    CannotRun(String),
+}
+pub fn in_global(
+    app: &AppHandle,
+    method: &str,
+    params: Value,
+    pipe: impl FnOnce(&str, Value) -> Result<Value, String>,
+) -> Result<Value, String> {
+    let Some(route) = routed(method, &params) else {
+        return pipe(method, params);
+    };
+    let answered = controlled(app, None, |page| {
         Some(match &route {
             Route::Load(folder) => loaded(page, folder),
             Route::Remove(id) if holds(page, id) => {
-                removed(app, None, page, id).map(|()| json!({}))
+                removed(app, None, page, id).map(|()| json!({})).map_err(Failed::Said)
             }
             Route::Remove(_) => {
-                Err("Uninstall failed. Reason: could not find extension.".to_owned())
+                Err(Failed::Said("Uninstall failed. Reason: could not find extension.".to_owned()))
             }
         })
-    })
+    });
+    settled(
+        answered,
+        || pipe(method, params),
+        |id| controlled(app, None, |page| Some(holds(page, id))),
+    )
+}
+fn settled(
+    answered: Option<Result<Value, Failed>>,
+    pipe: impl FnOnce() -> Result<Value, String>,
+    global_holds: impl FnOnce(&str) -> Option<bool>,
+) -> Result<Value, String> {
+    match answered {
+        None => pipe(),
+        Some(Ok(said)) => Ok(said),
+        Some(Err(Failed::Said(why))) => Err(why),
+        Some(Err(Failed::CannotRun(_))) => {
+            let said = pipe()?;
+            match said["id"].as_str() {
+                Some(id) if global_holds(id) == Some(false) => Err(format!(
+                    "Chromium loaded {id} through the browser pipe into other web data, not the global one"
+                )),
+                _ => Ok(said),
+            }
+        }
+    }
 }
 const DEVELOPER: &str =
     "chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }).then(() => true)";
-const LOAD: &str = "chrome.developerPrivate.loadUnpacked({ failQuietly: true, populateError: true }).then((failed) => (failed ? { error: failed.error || 'it was refused' } : {}), (error) => ({ error: String((error && error.message) || error) }))";
-fn found_at(folder: &Path) -> String {
-    format!(
-        "chrome.developerPrivate.getExtensionsInfo({{ includeDisabled: true, includeTerminated: true }}).then((all) => (all.find((one) => one.path === {}) || {{}}).id || null)",
-        json!(folder.to_string_lossy())
-    )
-}
-fn loaded(page: &Webview, folder: &Path) -> Result<Value, String> {
+const LOAD: &str = "chrome.developerPrivate.loadUnpacked({ failQuietly: true, populateError: true }).then((failed) => (failed ? { refused: failed.error || 'it was refused' } : {}), (error) => ({ unavailable: String((error && error.message) || error) }))";
+const FOUND: &str = "chrome.developerPrivate.getExtensionsInfo({ includeDisabled: true, includeTerminated: true }).then((all) => all.map((one) => ({ id: one.id, path: one.path || null })))";
+fn loaded(page: &Webview, folder: &Path) -> Result<Value, Failed> {
+    let cannot = |why: &str| Failed::CannotRun(format!("Extensions.loadUnpacked: {why}"));
     if asked(page, DEVELOPER).is_none() {
-        return Err("Extensions.loadUnpacked: developer mode could not be turned on".to_owned());
+        return Err(cannot("developer mode could not be turned on"));
     }
-    orden_web::engine::pick_folder(page.label(), Some(folder))?;
+    orden_web::engine::pick_folder(page.label(), Some(folder)).map_err(|why| cannot(&why))?;
     let said = asked(page, LOAD);
     let _ = orden_web::engine::pick_folder(page.label(), None);
-    match said.as_ref().map(|one| one.get("error")) {
-        None => return Err("Extensions.loadUnpacked: Chromium did not answer".to_owned()),
-        Some(Some(why)) => {
-            return Err(format!("Extensions.loadUnpacked: {}", why.as_str().unwrap_or_default()))
+    said_by_load(said.as_ref())?;
+    asked(page, FOUND)
+        .and_then(|all| which(&all, super::manifest::id(folder).as_deref(), folder))
+        .map(|id| json!({ "id": id }))
+        .ok_or_else(|| Failed::Said("Chromium did not say which extension it loaded".to_owned()))
+}
+fn said_by_load(said: Option<&Value>) -> Result<(), Failed> {
+    let why = |field: &str| {
+        said?
+            .get(field)
+            .map(|why| format!("Extensions.loadUnpacked: {}", why.as_str().unwrap_or_default()))
+    };
+    match (said, why("refused"), why("unavailable")) {
+        (None, _, _) => {
+            Err(Failed::CannotRun("Extensions.loadUnpacked: Chromium did not answer".to_owned()))
         }
-        Some(None) => {}
+        (_, Some(why), _) => Err(Failed::Said(why)),
+        (_, _, Some(why)) => Err(Failed::CannotRun(why)),
+        _ => Ok(()),
     }
-    asked(page, &found_at(folder))
-        .and_then(|id| id.as_str().map(|id| json!({ "id": id })))
-        .ok_or_else(|| "Chromium did not say which extension it loaded".to_owned())
+}
+fn which(all: &Value, expected: Option<&str>, folder: &Path) -> Option<String> {
+    let all = all.as_array()?;
+    let id = |one: &Value| one["id"].as_str().map(str::to_owned);
+    match expected {
+        Some(expected) => all.iter().filter_map(id).find(|one| one == expected),
+        None => all
+            .iter()
+            .find(|one| {
+                one["path"].as_str().is_some_and(|at| plain(Path::new(at)) == plain(folder))
+            })
+            .and_then(id),
+    }
+}
+fn plain(path: &Path) -> String {
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let text = real.to_string_lossy();
+    let text = text
+        .strip_prefix(r"\\?\UNC\")
+        .map(|rest| format!(r"\\{rest}"))
+        .or_else(|| text.strip_prefix(r"\\?\").map(str::to_owned))
+        .unwrap_or_else(|| text.to_string());
+    if cfg!(windows) {
+        text.replace('/', "\\").to_lowercase()
+    } else {
+        text
+    }
 }
 pub fn blocked() -> bool {
     !worth_trying(ALLOY_ONLY, UNREACHABLE.load(Ordering::SeqCst))
@@ -481,8 +551,6 @@ mod tests {
         );
         assert_eq!(routed("Extensions.loadUnpacked", &json!({})), None);
         assert_eq!(routed("Extensions.getExtensions", &json!({})), None);
-        let found = found_at(std::path::Path::new("/a \"b\"/1.0"));
-        assert!(found.contains("one.path === \"/a \\\"b\\\"/1.0\""), "{found}");
         let source = include_str!("chromium.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
         let body = code.split("pub fn in_global(").nth(1).unwrap_or_default();
@@ -497,6 +565,86 @@ mod tests {
         );
         assert!(asks < loads && loads < forgets && forgets < usize::MAX, "{loading}");
         assert!(!code.contains("set_focus"));
+    }
+    #[test]
+    fn the_extension_loaded_is_known_by_its_own_id_or_by_its_folder_however_that_folder_is_reached()
+    {
+        let home = tempfile::tempdir().expect("a home");
+        let real = folder(&home.path().join("real").join("x").join("1.0"));
+        let linked = home.path().join("linked");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(home.path().join("real"), &linked).expect("a link");
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_dir(home.path().join("real"), &linked).expect("a link");
+        let through_link = linked.join("x").join("1.0");
+        let (own, other) = ("a".repeat(32), "b".repeat(32));
+        let all = json!([
+            { "id": other, "path": home.path().join("elsewhere").to_string_lossy() },
+            { "id": own, "path": real.to_string_lossy() },
+        ]);
+        assert_eq!(which(&all, None, &through_link), Some(own.clone()));
+        assert_eq!(which(&all, None, &real), Some(own.clone()));
+        assert_eq!(which(&all, Some(&other), &through_link), Some(other.clone()));
+        assert_eq!(which(&all, Some(&"c".repeat(32)), &real), None);
+        assert_eq!(which(&all, None, &home.path().join("nowhere")), None);
+        assert_eq!(which(&json!(null), None, &real), None);
+    }
+    #[test]
+    fn what_the_global_page_cannot_do_goes_through_the_pipe_but_what_chromium_refuses_is_said() {
+        let refused = Failed::Said("Extensions.loadUnpacked: Manifest file is missing".to_owned());
+        let cannot = Failed::CannotRun("Extensions.loadUnpacked: developer mode".to_owned());
+        let id = "a".repeat(32);
+        let piped = || Ok(json!({ "id": "a".repeat(32) }));
+        let unused = || -> Result<Value, String> { panic!("the pipe is not asked") };
+        assert_eq!(
+            settled(Some(Err(refused)), unused, |_| panic!("nothing is checked")),
+            Err("Extensions.loadUnpacked: Manifest file is missing".to_owned())
+        );
+        assert_eq!(
+            settled(Some(Ok(json!({ "id": id }))), unused, |_| None),
+            Ok(json!({ "id": id }))
+        );
+        assert_eq!(settled(None, piped, |_| panic!("nothing is checked")), Ok(json!({ "id": id })));
+        let mut checked = Vec::new();
+        assert_eq!(
+            settled(Some(Err(cannot)), piped, |one| {
+                checked.push(one.to_owned());
+                Some(true)
+            }),
+            Ok(json!({ "id": id }))
+        );
+        assert_eq!(checked, std::slice::from_ref(&id));
+        let cannot = || Some(Err(Failed::CannotRun("no developer mode".to_owned())));
+        let elsewhere = settled(cannot(), piped, |_| Some(false)).expect_err("not claimed");
+        assert!(elsewhere.contains(&id) && elsewhere.contains("not the global"), "{elsewhere}");
+        assert_eq!(settled(cannot(), piped, |_| None), Ok(json!({ "id": id })));
+        assert_eq!(
+            settled(cannot(), || Err("Extensions.loadUnpacked: not allowed".to_owned()), |_| None),
+            Err("Extensions.loadUnpacked: not allowed".to_owned())
+        );
+    }
+    #[test]
+    fn a_load_chromium_tried_and_refused_is_final_and_one_the_page_could_not_start_is_not() {
+        assert_eq!(said_by_load(Some(&json!({}))), Ok(()));
+        assert_eq!(
+            said_by_load(Some(&json!({ "refused": "Manifest file is missing or unreadable" }))),
+            Err(Failed::Said(
+                "Extensions.loadUnpacked: Manifest file is missing or unreadable".to_owned()
+            ))
+        );
+        for unable in [
+            Some(
+                json!({ "unavailable": "Must be in developer mode to load unpacked extensions." }),
+            ),
+            Some(json!({ "unavailable": "File selection was canceled." })),
+            None,
+        ] {
+            assert!(
+                matches!(said_by_load(unable.as_ref()), Err(Failed::CannotRun(_))),
+                "{unable:?}"
+            );
+        }
+        assert!(LOAD.contains("refused:") && LOAD.contains("unavailable:"), "{LOAD}");
     }
     #[test]
     fn every_change_asks_each_web_data_through_a_page_opened_in_it() {

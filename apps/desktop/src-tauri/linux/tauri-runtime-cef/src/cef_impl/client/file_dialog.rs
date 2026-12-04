@@ -20,12 +20,15 @@ wrap_dialog_handler! {
       let Some(callback) = callback else {
         return 0;
       };
-      let Some(folder) = crate::folder_pick::picked(&self.label) else {
-        return 0;
-      };
-      let mut paths = CefStringList::new();
-      paths.append(&folder.to_string_lossy());
-      callback.cont(Some(&mut paths));
+      match crate::folder_pick::picked(&self.label) {
+        None => return 0,
+        Some(Some(folder)) => {
+          let mut paths = CefStringList::new();
+          paths.append(&folder.to_string_lossy());
+          callback.cont(Some(&mut paths));
+        }
+        Some(None) => callback.cancel(),
+      }
       1
     }
   }

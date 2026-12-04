@@ -15,8 +15,9 @@ const openable = (url: unknown): url is string => typeof url === 'string' && (is
 function kept(said: unknown): { url: string; apart: string | null; inPrivate: boolean } | null {
   if (!isRecord(said) || !openable(said.url) || typeof said.private !== 'boolean') return null
   if (said.store === null) return { url: said.url, apart: null, inPrivate: said.private }
-  const apart = typeof said.store === 'string' && !said.private ? ownOf(said.store) : null
-  return apart ? { url: said.url, apart, inPrivate: false } : null
+  return typeof said.store === 'string' && !said.private
+    ? { url: said.url, apart: ownOf(said.store), inPrivate: false }
+    : null
 }
 export function showPages(said: unknown) {
   if (!Array.isArray(said)) return

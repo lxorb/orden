@@ -198,9 +198,7 @@ fn browser(method: &str, params: Value) -> Result<Value, String> {
     orden_web::engine::extensions_cdp(method, &params, PATIENCE)
 }
 fn global(app: &AppHandle) -> impl FnMut(&str, Value) -> Result<Value, String> + '_ {
-    move |method, params| {
-        chromium::in_global(app, method, &params).unwrap_or_else(|| browser(method, params))
-    }
+    move |method, params| chromium::in_global(app, method, params, browser)
 }
 fn land(cdp: &mut impl FnMut(&str, Value) -> Result<Value, String>, one: &Kept, folder: &Path) {
     let problem =
@@ -859,13 +857,13 @@ mod tests {
         let source = include_str!("extensions.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
         assert_eq!(code.matches("&mut browser").count(), 0);
-        assert_eq!(code.matches("browser(method, params)").count(), 1);
+        assert_eq!(code.matches("fn browser(").count(), 1);
         assert_eq!(
             code.matches("&mut global(&app)").count() + code.matches("&mut global(app)").count(),
             3
         );
         let global = code.split("fn global(").nth(1).unwrap_or_default();
         let global = global.split("\n}\n").next().unwrap_or_default();
-        assert!(global.contains("chromium::in_global(app, method, &params)"), "{global}");
+        assert!(global.contains("chromium::in_global(app, method, params, browser)"), "{global}");
     }
 }
