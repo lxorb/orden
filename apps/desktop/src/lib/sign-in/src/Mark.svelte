@@ -23,7 +23,6 @@
     [0, 40],
   ]
   const own = $derived(Object.hasOwn(tiles, app) ? tiles[app as keyof typeof tiles] : null)
-  const { corner, bars } = $derived(own ?? ORDEN)
 </script>
 
 <svg
@@ -35,20 +34,31 @@
   aria-hidden="true"
   data-app-mark={own ? app : 'orden'}
 >
-  {#each bars as [x, y, width, height], at (at)}
-    <rect {x} {y} {width} {height} rx={corner} style:--dx="{FROM[at]?.[0]}px" style:--dy="{FROM[at]?.[1]}px" />
-  {/each}
+  {#if own}
+    <path d={own.path} fill-rule="evenodd" />
+  {:else}
+    {#each ORDEN.bars as [x, y, width, height], at (at)}
+      <rect {x} {y} {width} {height} rx={ORDEN.corner} style:--dx="{FROM[at]?.[0]}px" style:--dy="{FROM[at]?.[1]}px" />
+    {/each}
+  {/if}
 </svg>
 
 <style>
   .mark {
     display: block;
   }
-  rect {
+  rect,
+  path {
     fill: #1b2232;
   }
   .assemble rect {
     animation: snap 0.9s var(--ease-spring) both;
+  }
+  path {
+    transform-origin: 128px 128px;
+  }
+  .assemble path {
+    animation: settle 0.9s var(--ease-spring) both;
   }
   .assemble rect:nth-child(2) {
     animation-delay: 0.1s;
@@ -65,8 +75,15 @@
       transform: translate(var(--dx), var(--dy));
     }
   }
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .assemble rect {
+    .assemble rect,
+    .assemble path {
       animation: none;
     }
   }
