@@ -27,6 +27,10 @@ async (path) => {
   openChat(path)
 }
 """
+PHONE_AGENT = (
+    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko)"
+    " Chrome/140.0.0.0 Mobile Safari/537.36"
+)
 BOX = "document.querySelector('.chat-tab .scroller')"
 def wait_for(page: Page, expression: str, what: str, patience: float = 30) -> bool:
     return DRIVE.waited(page, expression, what, patience)
@@ -151,6 +155,25 @@ def phone(page: Page, scheme: str) -> None:
     page.evaluate("() => window.ordenApp.workspace.showPanel('chats')")
     if wait_for(page, "document.querySelector('.chats .entry')", "the Chats list on the phone"):
         shot(page, f"phone-{scheme}-4-list")
+def emoji_sheet(page: Page, scheme: str) -> None:
+    if not begin(page, scheme, panel=False):
+        return
+    if page.evaluate("() => document.documentElement.dataset.device") != "phone":
+        wrong("an Android phone's browser is not taken for a phone")
+        return
+    page.click(".chat-tab .composer button[aria-label=Emoji]")
+    if wait_for(page, "document.querySelector('[role=dialog][aria-label=Emoji] .cell')", "the emoji sheet on a phone"):
+        said = page.evaluate(
+            "() => { const cell = document.querySelector('[role=dialog][aria-label=Emoji] .cell').getBoundingClientRect();"
+            " return [Math.round(cell.width), Math.round(cell.height), document.activeElement?.tagName ?? ''] }"
+        )
+        if said[0] < 48 or said[1] < 48:
+            wrong(f"an emoji on a phone is {said[0]} by {said[1]}, smaller than a finger")
+        if said[2] == "INPUT":
+            wrong("the emoji sheet on a phone put the caret in its search and so raises the keyboard")
+        shot(page, f"phone-{scheme}-5-emoji")
+        page.keyboard.press("Escape")
+        wait_for(page, "!document.querySelector('[role=dialog][aria-label=Emoji]')", "the emoji sheet to close")
 def main() -> int:
     with DRIVE.session() as browser:
         for scheme in ("light", "dark"):
@@ -169,6 +192,17 @@ def main() -> int:
                 device_scale_factor=2,
             )
             phone(page, scheme)
+            page.context.close()
+            page = DRIVE.page(
+                browser,
+                viewport={"width": 390, "height": 844},
+                color_scheme=scheme,
+                has_touch=True,
+                is_mobile=True,
+                device_scale_factor=2,
+                user_agent=PHONE_AGENT,
+            )
+            emoji_sheet(page, scheme)
             page.context.close()
     return DRIVE.verdict("a chat sends at once, follows its reader, edits in place and never shifts")
 raise SystemExit(main())
