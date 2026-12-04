@@ -71,18 +71,9 @@ jobs:
             parts+=("$(jq -nc --arg cmd "pnpm --filter @orden/desktop exec vitest run --passWithNoTests $(printf '%q ' "${desk[@]}")" '{name: "desktop", cmd: $cmd}')")
           fi
           if [ "$every" != true ]; then
-            guards='cd apps/desktop
-          pnpm exec vitest run test/*.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/here.json" && exit 0
-          failed=$(jq -r ".testResults[] | select(.status == \"failed\") | .name" "$RUNNER_TEMP/here.json" | sed "s|^$PWD/||" | sort -u)
-          [ -n "$failed" ] || exit 1
-          echo "Failed here: $(echo $failed). Running them on the base $BASE_SHA to tell new failures from old ones."
-          git fetch -q --depth=1 origin "$BASE_SHA" && git -C .. checkout -q FETCH_HEAD -- :/ || exit 1
-          pnpm exec vitest run $failed --reporter=json --outputFile="$RUNNER_TEMP/base.json" >/dev/null 2>&1 || true
-          old=$( [ -f "$RUNNER_TEMP/base.json" ] && jq -r ".testResults[] | select(.status == \"failed\") | .name" "$RUNNER_TEMP/base.json" | sed "s|^$PWD/||" | sort -u || true)
-          new=$(comm -23 <(echo "$failed") <(echo "$old"))
-          [ -z "$old" ] || echo "::warning title=Guards already failing on the base::$(echo $old)"
-          [ -z "$new" ] || { echo "::error title=Guards this change breaks::$(echo $new)"; exit 1; }
-          echo "Every failing guard fails on the base too; not this change."'
+            guards='git fetch -q --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:scripts/guard-failures.mjs" >"$RUNNER_TEMP/guard-failures.mjs"
+          node "$RUNNER_TEMP/guard-failures.mjs" landcheck'
             parts+=("$(jq -nc --arg cmd "$guards" '{name: "desktop guards", cmd: $cmd}')")
           fi
           for p in $(printf '%s\n' "${pkgs[@]}" | sort -u); do
