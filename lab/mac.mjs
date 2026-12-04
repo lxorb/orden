@@ -350,14 +350,18 @@ try {
   await sleep(2000)
   shot('allowed')
   say('dump after allow', osa(CENTRE('', '')))
-  say('show 2', await show(2))
-  for (let i = 0; i < 8; i++) {
-    await sleep(700)
+  for (const n of [2, 3]) {
+    say('show ' + n, await show(n))
+    for (let i = 0; i < 6; i++) {
+      await sleep(1000)
+      shot(`n${n}-${i}`)
+    }
     const dump = osa(CENTRE('', ''))
-    if (dump.includes('Lab notice 2')) { say('seen', dump); shot('seen'); break }
+    say('dump ' + n, dump.split('\n').filter((l) => /Lab|Orden/.test(l)).join(' / '))
+    say('press ' + n, osa(CENTRE('Lab notice ' + n, 'group')).slice(0, 200))
+    await sleep(8000)
   }
-  say('press', osa(CENTRE('Lab notice 2', 'group')))
-  await sleep(3000)
+  say('logs', run('log', ['show', '--last', '3m', '--style', 'compact', '--predicate', 'process == "usernoted" OR process == "orden-core"']).split('\n').filter((l) => /orden|Orden|notice\.|00ff/.test(l) && !/appintents|linkd|CoreAnalytics/.test(l)).slice(-60).join('\n'))
   say('got', await page(`return window.__got`))
   const at = (Math.floor(Date.now() / 60000) + 2) * 60000
   say('remind', await page(`try { return { ok: await window.__TAURI_INTERNALS__.invoke('reminders_set', { reminders: [{ id: '00ff00ff00ff00f1', at: ${at}, title: 'Lab reminder', body: 'It rings', space: 'S', path: 'Plan.md', hash: 'h', line: 1 }], words: { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '1 h', tomorrow: 'Tomorrow' } }) } } catch (error) { return { error: String(error) } }`))
