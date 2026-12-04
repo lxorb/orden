@@ -29,7 +29,7 @@
     await addTodo(
       shown,
       read.title,
-      nav.screen === 'list' && nav.view === 'today' && !dated ? { ...patch, deadline: today } : patch,
+      nav.screen === 'list' && nav.view === 'today' && !dated ? { ...patch, start: today } : patch,
     )
     nav.adding = null
   }
