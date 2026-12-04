@@ -248,8 +248,8 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     spec = json.loads(sys.argv[1])
     builds = [Build(one["name"], one["argv"], one["id"]) for one in spec]
-    if len(builds) != 2:
-        sys.exit("give the build to beat first and the one measured second")
+    if len(builds) < 2:
+        sys.exit("give the build to beat first and the ones measured against it after")
     for one in builds:
         one.setup()
     failed = []
@@ -262,8 +262,8 @@ def main():
                 say(one.name, "round", at, "failed:", error)
                 if one.proc:
                     one.stop()
-    ceiling, measured = builds
-    summary = {"rounds": ROUNDS, "memory is": memory_name(measured.rows), "verdicts": {}}
+    ceiling, measured = builds[0], builds[1:]
+    summary = {"rounds": ROUNDS, "memory is": memory_name(ceiling.rows), "verdicts": {}}
     for one in builds:
         summary[one.name] = {"first start ready ms": one.first, "processes": [r["memory"]["processes"] for r in one.rows]}
         for metric, read in METRICS:
@@ -274,19 +274,20 @@ def main():
         summary[one.name]["cpu by kind"] = [row["cpu by"] for row in one.rows]
         summary[one.name]["busy threads, last round"] = one.rows[-1]["busy threads"] if one.rows else None
     worse = []
-    for metric, read in METRICS:
-        high = [read(row) for row in ceiling.rows]
-        mine = [read(row) for row in measured.rows]
-        if not high or not mine:
-            continue
-        beyond = min(mine) > max(high)
-        summary["verdicts"][metric] = {
-            ceiling.name: f"{min(high)} to {max(high)}",
-            measured.name: f"{min(mine)} to {max(mine)}",
-            "worse in every round": beyond,
-        }
-        if beyond:
-            worse.append(f"{metric}: {measured.name} {min(mine)} to {max(mine)}, {ceiling.name} {min(high)} to {max(high)}")
+    for one in measured:
+        for metric, read in METRICS:
+            high = [read(row) for row in ceiling.rows]
+            mine = [read(row) for row in one.rows]
+            if not high or not mine:
+                continue
+            beyond = min(mine) > max(high)
+            summary["verdicts"].setdefault(one.name, {})[metric] = {
+                ceiling.name: f"{min(high)} to {max(high)}",
+                one.name: f"{min(mine)} to {max(mine)}",
+                "worse in every round": beyond,
+            }
+            if beyond:
+                worse.append(f"{one.name} is above {ceiling.name} in every one of {ROUNDS} rounds, {metric}: {min(mine)} to {max(mine)} against {min(high)} to {max(high)}")
     print("[summary] " + json.dumps(summary), flush=True)
     (OUT / "summary.json").write_text(
         json.dumps({"summary": summary, "rows": {one.name: one.rows for one in builds}}, indent=2)
@@ -294,7 +295,7 @@ def main():
     for one in failed:
         print(f"::error::a round failed: {one}")
     for one in worse:
-        print(f"::error::{measured.name} is above {ceiling.name} in every one of {ROUNDS} rounds, {one}")
+        print(f"::error::{one}")
     sys.exit(1 if failed or worse else 0)
 
 
