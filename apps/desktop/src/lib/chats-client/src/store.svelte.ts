@@ -269,6 +269,7 @@ class ChatsStore implements Chats {
         space: row.space,
         root,
         path: place?.path ?? null,
+        file: row.file ?? null,
         name: place ? chatName(place.path) : this.where ? null : (row.name ?? null),
         role: row.role,
         members: row.members,

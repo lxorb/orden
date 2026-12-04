@@ -1,5 +1,5 @@
 {
   "name": "phone-kit",
   "layer": "foundation",
-  "dependsOn": ["accounts", "faces", "platform", "status-choice", "theme", "ui-kit"]
+  "dependsOn": ["accounts", "faces", "mascot", "platform", "status-choice", "theme", "ui-kit"]
 }

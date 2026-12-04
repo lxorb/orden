@@ -8,9 +8,10 @@ import MessageSquare from 'lucide/dist/esm/icons/message-square.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
 import { Kept } from '../../../platform/src/api'
-import { DIVIDER, type MenuEntry } from '../../../ui-kit/src/api'
+import { busy, DIVIDER, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import type { ChatEntry } from '../shapes'
 import { chatsView } from './chats-view.svelte'
+import { host } from './host'
 import { makeChat } from './open'
 import { store } from './source.svelte'
 
@@ -50,7 +51,38 @@ export function placeBefore(categories: readonly ChatCategory[], moving: string,
   if (after === undefined) return (prior ?? 0) + 1
   return prior === undefined ? after - 1 : (prior + after) / 2
 }
+async function makeCategoryThere(): Promise<void> {
+  const space = host().makesIn()
+  const name = (await prompt.ask({ title: 'New category', placeholder: 'Name' }))?.trim()
+  if (space && name && !(await store().makeCategory(space, name))) busy.failed(`${name} could not be made.`)
+}
+async function renameCategoryThere(category: ChatCategory): Promise<void> {
+  const name = (await prompt.ask({ title: 'Rename', value: category.name, confirmLabel: 'Rename' }))?.trim()
+  if (name && name !== category.name) await store().changeCategory(category.id, { name })
+}
+async function makeChatThere(category: string | null): Promise<void> {
+  const remote = host().remote
+  const space = host().makesIn()
+  if (!remote || !space) return
+  const name = (await prompt.ask({ title: 'New chat', placeholder: 'Name' }))?.trim()
+  if (!name) return
+  const chat = await remote.makeIn(space, name)
+  if (!chat) {
+    busy.failed(`${name} could not be made.`)
+    return
+  }
+  for (let waited = 0; waited < 8000 && !store().entry(chat); waited += 100) {
+    await new Promise((done) => setTimeout(done, 100))
+  }
+  if (category) await store().fileChat(chat, category, null)
+  const entry = store().entry(chat)
+  if (entry) host().openEntry(entry)
+}
 function makeCategoryHere(): void {
+  if (host().remote) {
+    void makeCategoryThere()
+    return
+  }
   chatsView.naming = null
   chatsView.renaming = null
   chatsView.renamingCategory = null
@@ -69,6 +101,10 @@ export async function renamedCategory(category: ChatCategory, typed: string): Pr
   if (name && name !== category.name) await store().changeCategory(category.id, { name })
 }
 export function makeChatIn(category: string | null): void {
+  if (host().remote) {
+    void makeChatThere(category)
+    return
+  }
   chatsView.category = category
   void makeChat()
 }
@@ -89,6 +125,10 @@ export function categoryMenu(category: ChatCategory, all: readonly ChatCategory[
       label: 'Rename',
       icon: Pencil,
       run: () => {
+        if (host().remote) {
+          void renameCategoryThere(category)
+          return
+        }
         chatsView.namingCategory = false
         chatsView.renamingCategory = category.id
       },

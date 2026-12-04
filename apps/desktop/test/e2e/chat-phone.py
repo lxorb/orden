@@ -160,6 +160,129 @@ def lists() -> None:
     page.wait_for("!document.querySelector('[data-chat-settings]')", "Back closing Settings")
     if page.evaluate(SCREEN) != "list":
         wrong("Back from Settings left the list")
+def hold_row(name: str) -> None:
+    page = PHONE.page
+    page.wait_for(f"{MARK}({json.dumps(['[data-chat-pane=list] .orden-row.entry', name])})", f"{name} in the list", 30)
+    time.sleep(0.6)
+    said = page.evaluate(
+        "(() => { const box = document.querySelector('[data-drive]').getBoundingClientRect();"
+        " return JSON.stringify([box.left + box.width / 2, box.top + box.height / 2, devicePixelRatio]) })()"
+    )
+    left, top, ratio = json.loads(said)
+    at = [str(int(left * ratio)), str(int(top * ratio))]
+    adb("shell", "input", "swipe", *at, *at, "900")
+    page.wait_for("!!document.querySelector('[data-sheet-menu]')", f"the menu of {name} held", 15)
+    time.sleep(1)
+def named(name: str) -> None:
+    page = PHONE.page
+    field = "[data-sheet-prompt=text] input"
+    page.wait_for(f"!!document.querySelector({json.dumps(field)})", "the sheet asking for a name")
+    if phone_kit.keys_come(15) is None:
+        page.press(field)
+        if phone_kit.keys_come(15) is None:
+            raise SystemExit("the keyboard never came up over the name")
+    page.evaluate(
+        f"(() => {{ const one = document.querySelector({json.dumps(field)}); one.value = '';"
+        " one.dispatchEvent(new Event('input', { bubbles: true })); return true })()"
+    )
+    adb("shell", "input", "text", name.replace(" ", "%s"))
+    page.wait_for(f"document.querySelector({json.dumps(field)})?.value === {json.dumps(name)}", "the name typed")
+    page.press("[data-sheet-confirm]")
+def listed_names() -> list[str]:
+    said = harness.request(f"/v2/chats?space={SEEDED['space']}", SEEDED["tokens"][MEMBER])
+    return sorted(one.get("name") or "" for one in said.get("chats", []))
+def until_listed(want: Any, what: str) -> None:
+    until = time.monotonic() + 30
+    while time.monotonic() < until and not want(listed_names()):
+        time.sleep(1)
+    if not want(listed_names()):
+        wrong(f"{what}: the account lists {listed_names()}")
+def places() -> None:
+    page = PHONE.page
+    for place, title in (("activity", "Activity"), ("saved", "Saved")):
+        page.press(f"[data-chat-place={place}]")
+        page.wait_for(f"!!document.querySelector('[data-pushed=kept] [data-phone-page={place}]')", f"{title} pushed")
+        time.sleep(1)
+        PHONE.shot(f"4-{place}")
+        PHONE.look(title)
+        if page.evaluate("document.querySelector('[data-pushed=kept] [data-phone-header] h1')?.textContent.trim()") != title:
+            wrong(f"{title} is not pushed under a header of its own")
+        PHONE.back()
+        page.wait_for("!document.querySelector('[data-pushed=kept]')", f"Back closing {title}")
+    if page.evaluate(SCREEN) != "list":
+        wrong("Back from Activity or Saved left the list")
+    find = "[data-chat-pane=list] input[type=search]"
+    page.evaluate("document.activeElement?.blur()")
+    phone_kit.keys_gone(8)
+    page.press(find)
+    if phone_kit.keys_come(15) is None:
+        wrong("the keyboard never came up over the list's search")
+    else:
+        adb("shell", "input", "text", "draft")
+        page.wait_for("!![...document.querySelectorAll('[data-chat-pane=list] .orden-row')].find((one) => one.textContent.includes('The draft is up'))", "a message found from the list")
+        PHONE.shot("4-search")
+    page.evaluate(
+        f"(() => {{ const one = document.querySelector({json.dumps(find)}); one.value = '';"
+        " one.dispatchEvent(new Event('input', { bubbles: true })); one.blur(); return true })()"
+    )
+    phone_kit.keys_gone(8)
+    hold_row("Team talk")
+    PHONE.shot("4-row-menu")
+    PHONE.look("row menu")
+    rows = json.loads(page.evaluate("JSON.stringify([...document.querySelectorAll('[data-sheet-menu] button')].map((one) => one.textContent.trim()))"))
+    if rows != ["Rename", "Notifications", "Copy link", "Delete"]:
+        wrong(f"holding a chat in the list offered {rows}")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-sheet-menu]')", "Back closing the row's menu")
+    if page.evaluate(SCREEN) != "list":
+        wrong("Back from a row's menu left the list")
+    hold_row("Long talk")
+    press_text("[data-sheet-menu] button", "Rename", "Rename in the row's menu")
+    named("Long talk renamed")
+    page.wait_for("(document.querySelector('[data-chat-pane=list]')?.textContent ?? '').includes('Long talk renamed')", "the chat renamed in the list", 30)
+    until_listed(lambda names: "Long talk renamed" in names, "a chat renamed from its menu")
+    page.evaluate("document.activeElement?.blur()")
+    phone_kit.keys_gone(8)
+    page.press("[data-chat-pane=list] .orden-glyph.is-add")
+    named("Planning")
+    screen_is("chat", "the new chat to open")
+    until_listed(lambda names: "Planning" in names, "a chat made on the phone")
+    page.evaluate("document.activeElement?.blur()")
+    phone_kit.keys_gone(8)
+    PHONE.back()
+    screen_is("list", "Back from the new chat")
+    hold_row("Planning")
+    press_text("[data-sheet-menu] button", "Delete", "Delete in the row's menu")
+    page.wait_for("!(document.querySelector('[data-chat-pane=list]')?.textContent ?? '').includes('Planning')", "the chat deleted from the list", 30)
+    until_listed(lambda names: "Planning" not in names, "a chat deleted from its menu")
+    say("Activity and Saved are pushed pages, the list's search raises the keyboard, a held chat renames and deletes, and + makes a chat")
+def inside() -> None:
+    page = PHONE.page
+    page.press("[data-chat-members]")
+    page.wait_for("!!document.querySelector('[data-pushed=deeper] aside.members')", "Members pushed")
+    time.sleep(1)
+    PHONE.shot("6-members")
+    PHONE.look("members")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-pushed=deeper]')", "Back closing Members")
+    page.press("[data-chat-pane=chat] [data-phone-more]")
+    page.wait_for("!!document.querySelector('[data-sheet-menu]')", "the chat's More")
+    time.sleep(1)
+    PHONE.shot("6-more")
+    PHONE.look("chat more")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-sheet-menu]')", "Back closing More")
+    page.press("[data-chat-pane=chat] .composer button[aria-label=Emoji]")
+    page.wait_for("!!document.querySelector('[role=dialog][aria-label=Emoji] .cell')", "the emoji sheet")
+    time.sleep(1)
+    if phone_kit.keys_top() is not None:
+        wrong("the emoji sheet raised the keyboard")
+    PHONE.shot("6-emoji")
+    PHONE.look("emoji")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[role=dialog][aria-label=Emoji]')", "Back closing the emoji sheet")
+    if page.evaluate(SCREEN) != "chat":
+        wrong("Back from the chat's sheets left the chat")
 def opens(name: str = "Team talk") -> None:
     press_text("[data-chat-pane=list] .orden-row", name, f"{name} in the list")
     screen_is("chat", f"{name} to open")
@@ -196,8 +319,9 @@ def holds() -> None:
     held = json.loads(rows)
     if not {"Reply", "Copy text", "Report", "Block Lucile"} <= set(held) or held[-2:] != ["Report", "Block Lucile"]:
         wrong(f"holding a message offered {held}")
-    if page.evaluate("document.querySelectorAll('[data-message-reactions] button').length") != 6:
-        wrong("the held message offers no five quick reactions and a way to all")
+    quick = json.loads(page.evaluate("JSON.stringify([...document.querySelectorAll('[data-message-reactions] button')].map((one) => one.getAttribute('aria-label')))"))
+    if len(quick) < 4 or quick[-1] != "More reactions":
+        wrong(f"the held message offers no quick reactions that fit one row and a way to all: {quick}")
     PHONE.back()
     sheet_closed("Back closing the message sheet")
     if page.evaluate(SCREEN) != "chat":
@@ -265,7 +389,7 @@ def blocks(worker: harness.Worker) -> None:
     page.wait_for(f"!{BODIES}.includes('Buy followers now')", "Sam's message hidden once blocked")
     if [one["blocked"] for one in worker.query("select blocked from chat_blocks")] != [f"user:{SEEDED['ids'][OTHER]}"]:
         wrong("the block never reached the account")
-    page.press("[data-chat-back]")
+    page.press("[data-chat-pane=chat] [data-phone-back]")
     screen_is("list", "the Back arrow of the chat to show the list")
     page.press("[data-phone-you]")
     page.wait_for("!!document.querySelector('[data-chat-settings]')", "Settings from the account button")
@@ -446,7 +570,9 @@ def steps(worker: harness.Worker) -> None:
     signs_in(worker)
     registers_push(worker)
     lists()
+    places()
     opens()
+    inside()
     sends()
     holds()
     replies()

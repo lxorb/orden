@@ -10,6 +10,7 @@ export interface ChatEntry {
   space: string
   root: string | null
   path: string | null
+  file?: string | null
   name: string | null
   role: Role
   members: number

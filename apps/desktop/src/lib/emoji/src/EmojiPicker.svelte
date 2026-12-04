@@ -2,13 +2,15 @@
   import { onMount } from 'svelte'
   import { windowFor } from '../../windows/src/api'
   import { Mascot } from '../../mascot/src/api'
+  import { viewport } from '../../ui-kit/src/api'
   import { emojiData, type EmojiData, findEmoji } from './data'
   import { emojiRecent } from './recent.svelte'
   import { inTone, type Tone, TONES } from './tones'
 
   const { onpick }: { onpick: (emoji: string) => void } = $props()
-  const ACROSS = 8
-  const CELL = 34
+  const CELL = viewport.touch ? 48 : 34
+  let wide = $state(0)
+  const ACROSS = $derived(viewport.touch ? Math.max(6, Math.floor((wide - 16) / CELL)) : 8)
   let data = $state.raw<EmojiData | null>(null)
   let failed = $state(false)
   let query = $state('')
@@ -19,7 +21,7 @@
   let field = $state<HTMLInputElement>()
   let toning = $state(false)
   onMount(() => {
-    field?.focus()
+    if (!viewport.touch) field?.focus()
     emojiData().then(
       (got) => (data = got),
       () => (failed = true),
@@ -90,7 +92,7 @@
   }
 </script>
 
-<div class="picker">
+<div class="picker" class:touch={viewport.touch} style:--cell="{CELL}px" style:--across={ACROSS}>
   <div class="bar">
     <label class="orden-field">
       <input
@@ -125,13 +127,19 @@
           onclick={() => {
             emojiRecent.setTone(tone as Tone)
             toning = false
-            field?.focus()
+            if (!viewport.touch) field?.focus()
           }}>{inTone('👋', tone as Tone, new Set(['👋']))}</button
         >
       {/each}
     </div>
   {/if}
-  <div class="grid" bind:this={scroller} bind:clientHeight={room} onscroll={() => (top = scroller?.scrollTop ?? 0)}>
+  <div
+    class="grid"
+    bind:this={scroller}
+    bind:clientWidth={wide}
+    bind:clientHeight={room}
+    onscroll={() => (top = scroller?.scrollTop ?? 0)}
+  >
     {#if failed}
       <p class="empty">That set is not here</p>
     {:else if !data}
@@ -173,13 +181,25 @@
     flex-direction: column;
     min-height: 0;
   }
-  :global(.float.sheet) .picker {
+  .picker.touch {
     width: 100%;
   }
   .bar {
     display: flex;
     gap: var(--space-1);
     padding: var(--space-2);
+  }
+  .touch .grid {
+    height: clamp(9rem, 100dvh - var(--keyboard, 0px) - 15rem, 22rem);
+  }
+  .touch .cell {
+    font-size: var(--touch-icon);
+  }
+  .touch .head {
+    display: flex;
+    align-items: flex-end;
+    padding: 0 0 var(--space-2);
+    font-size: var(--text-sm);
   }
   .tone {
     font-size: 18px;
@@ -196,11 +216,11 @@
   }
   .row {
     display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    height: 34px;
+    grid-template-columns: repeat(var(--across), 1fr);
+    height: var(--cell);
   }
   .head {
-    height: 34px;
+    height: var(--cell);
     margin: 0;
     padding-top: var(--space-3);
     color: var(--muted);
@@ -210,8 +230,8 @@
   .cell {
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: var(--cell);
+    height: var(--cell);
     padding: 0;
     border: none;
     border-radius: var(--radius-sm);

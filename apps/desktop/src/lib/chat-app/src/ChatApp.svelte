@@ -2,11 +2,11 @@
   import type { Component } from 'svelte'
   import User from 'lucide/dist/esm/icons/user.mjs'
   import { account } from '../../accounts/src/api'
-  import { PhoneHeader, PushStack } from '../../phone-kit/src/api'
+  import { PhoneHeader, PhonePage, PushStack } from '../../phone-kit/src/api'
   import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
   import { closeOnBack, DIVIDER, menu, SHARED_MARK } from '../../ui-kit/src/api'
   import { OwnUndo } from '../../undo-toast/src/api'
-  import { type ChatNav, spaceGroups, WIDE } from './nav.svelte'
+  import { type ChatNav, type Place, spaceGroups, WIDE } from './nav.svelte'
   import Settings from './Settings.svelte'
 
   const {
@@ -23,12 +23,15 @@
     }
     parts: {
       Blocked: Component
-      ChatsPanel: Component
-      ChatTab: Component<{ chat: string; message?: string | null }>
+      ChatsPanel: Component<{ phone?: { activity: () => void; saved: () => void } | null }>
+      ChatTab: Component<{ chat: string; message?: string | null; framed?: boolean }>
+      Kept: Component<{ which: Place; roomy?: boolean }>
       SignIn: Component<{ name: string; alone: boolean; onsignedin: () => void }>
     }
   } = $props()
-  const { Blocked, ChatsPanel, ChatTab, SignIn } = $derived(parts)
+  const { Blocked, ChatsPanel, ChatTab, Kept, SignIn } = $derived(parts)
+  const PLACES: Record<Place, string> = { activity: 'Activity', saved: 'Saved' }
+  const places = { activity: () => (nav.place = 'activity'), saved: () => (nav.place = 'saved') }
   let wide = $state(0)
   let settings = $state(false)
   const beside = $derived(wide >= WIDE)
@@ -57,22 +60,35 @@
   $effect(() => {
     if (signed) nav.settle(spaces.map((one) => one.id))
   })
-  $effect(() => closeOnBack(signed && nav.deep && !beside && !settings, () => void nav.back()))
   $effect(() => closeOnBack(signed && settings, () => (settings = false)))
+  $effect(() => closeOnBack(signed && nav.place !== null, () => (nav.place = null)))
 </script>
 
 <svelte:window bind:innerWidth={wide} />
 
 {#snippet list()}
   <section class="list" data-chat-pane="list">
-    <PhoneHeader title={here} onswitch={spaces.length > 1 ? spacesFrom : undefined} onyou={() => (settings = true)} />
-    <div class="rooms"><ChatsPanel /></div>
+    <PushStack shown={nav.place} onback={() => (nav.place = null)} name="kept">
+      {#snippet under()}
+        <PhoneHeader
+          title={here}
+          onswitch={spaces.length > 1 ? spacesFrom : undefined}
+          onyou={() => (settings = true)}
+        />
+        <div class="rooms"><ChatsPanel phone={places} /></div>
+      {/snippet}
+      {#snippet over(place: Place)}
+        <PhonePage title={PLACES[place]} onback={() => (nav.place = null)} name={place}>
+          <Kept which={place} roomy />
+        </PhonePage>
+      {/snippet}
+    </PushStack>
   </section>
 {/snippet}
 {#snippet open(chat: string)}
   <main class="open" data-chat-pane="chat">
     {#key chat}
-      <ChatTab {chat} message={nav.message} />
+      <ChatTab {chat} message={nav.message} framed />
     {/key}
   </main>
 {/snippet}

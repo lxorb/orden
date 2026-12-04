@@ -26,25 +26,22 @@
   import { unreadCount } from '../unread'
   import { messagesFor } from './found'
   import { chatRowMenu, renamed } from './row-menu'
-  import { CountBadge, longPress, menu, selectAll } from '../../../ui-kit/src/api'
-  import type { Who } from '@orden/chats'
-  import { Avatar } from '../../../faces/src/api'
+  import { CountBadge, longPress, menu, selectAll, viewport } from '../../../ui-kit/src/api'
   import { firstLine } from './body'
-  import { faceOf, nameOf } from './people'
-  import { remindWords } from './remind-times'
-  import { type Reminder, reminders } from './reminders.svelte'
+  import { reminders } from './reminders.svelte'
+  import HitRow from './HitRow.svelte'
+  import Kept from './Kept.svelte'
   import { saved } from './saved.svelte'
-  import { tip } from './tips.svelte'
   import { store } from './source.svelte'
   import { byPriority, isLevel, LEVELS, type Level } from '@orden/chats/priority'
   import { priorities } from '../priorities.svelte'
   import { startPriorities } from '../prioritise'
   import { levelWord } from '../level-words'
   import { Mascot, type Mood } from '../../../mascot/src/api'
+  import { EmptyState } from '../../../phone-kit/src/api'
 
+  const { phone = null }: { phone?: { activity: () => void; saved: () => void } | null } = $props()
   let showing = $state<'chats' | 'activity' | 'saved'>('chats')
-  let activity = $state.raw<Hit[]>([])
-  let activityRead = $state(false)
   let arranged = $state<'all' | 'priority'>('all')
   const here = $derived(host().here(store().list))
   const chats = $derived.by(() => {
@@ -155,35 +152,17 @@
     look(on)
     return { update: look }
   }
-  async function lookActive() {
-    activity = await store().search('mentions:me')
-    activityRead = true
-  }
   const waitingHere = $derived(onlyHere(reminders.waiting, here))
-  const wentHere = $derived(onlyHere(reminders.went, here))
-  onMount(() => {
-    void lookActive()
-    void reminders.load()
-  })
+  onMount(() => void reminders.load())
+  function see(which: 'activity' | 'saved') {
+    if (phone) phone[which]()
+    else showing = which
+  }
   function open(chat: ChatEntry | undefined, message?: string) {
     if (chat) host().openEntry(chat, message)
   }
   const chatOf = (id: string) => store().list.find((one) => one.id === id)
 </script>
-
-{#snippet found(chatId: string, message: string, author: Who, line: string)}
-  {@const chat = chatOf(chatId)}
-  <button
-    type="button"
-    class="orden-row"
-    aria-label={`${nameOf(author, [], chat?.space ?? null)}: ${line}`}
-    onclick={() => open(chat, message)}
-  >
-    <span class="orden-row-mark"><Avatar face={faceOf(author, [], chat?.space ?? null)} size={20} /></span>
-    <span class="orden-row-label">{line}</span>
-    <span class="orden-row-meta">{chat?.name ?? ''}</span>
-  </button>
-{/snippet}
 
 {#snippet row(chat: ChatEntry)}
   {@const muted = chat.mutedUntil !== null && chat.mutedUntil > now}
@@ -206,12 +185,12 @@
       class:muted
       class:is-on={on}
       disabled={!host().opens(chat)}
-      draggable={writes}
+      draggable={writes && !viewport.touch}
       use:seen={on}
       onclick={() => open(chat)}
       ondragstart={(event) => dragStart(event, 'chat', chat.id)}
       oncontextmenu={(event) => rowMenu(event, chat)}
-      use:longPress={(event) => menu.show(event, rowRows(chat))}
+      use:longPress={(event) => menu.show(event, rowRows(chat), { title: chat.name ?? 'Chat' })}
     >
       <span class="orden-row-mark"><ChatMark path={chat.path} /></span>
       <span class="orden-row-label">{chat.name ?? 'Chat'}</span>
@@ -223,34 +202,15 @@
     </button>{/if}
 {/snippet}
 
-{#snippet reminder(one: Reminder)}
-  {@const chat = chatOf(one.chat)}
-  <div class="reminder">
-    <button
-      type="button"
-      class="orden-row"
-      aria-label={`${one.line}: ${remindWords(one.at)}`}
-      onclick={() => open(chat, one.message)}
-    >
-      <span class="orden-row-mark"><Glyph name="clock" /></span>
-      <span class="orden-row-label">{one.line || (chat?.name ?? '')}</span>
-      <span class="orden-row-meta">{remindWords(one.at)}</span>
-    </button>
-    <button
-      type="button"
-      class="orden-glyph cancel"
-      aria-label={one.sentAt === null ? 'Cancel reminder' : 'Dismiss reminder'}
-      use:tip={() => (one.sentAt === null ? 'Cancel reminder' : 'Dismiss reminder')}
-      onclick={() => void reminders.cancel(one.id)}><Glyph name="close" /></button
-    >
-  </div>
-{/snippet}
-
 {#snippet none(mood: Mood, words: string)}
-  <div class="none">
-    <Mascot {mood} size={32} />
-    <p>{words}</p>
-  </div>
+  {#if phone}
+    <EmptyState {mood} {words} />
+  {:else}
+    <div class="none">
+      <Mascot {mood} size={32} />
+      <p>{words}</p>
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet namer(value: string, label: string, commit: (typed: string) => void, cancel: () => void)}
@@ -274,10 +234,16 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="chats" oncontextmenu={emptyMenu} use:longPress={emptyMenu}>
-  <label class="orden-field find">
-    <Glyph name="hash" />
-    <input bind:value={chatsView.query} type="search" aria-label="Search" placeholder="Search" />
+<div class="chats" class:phone={!!phone} oncontextmenu={emptyMenu} use:longPress={emptyMenu}>
+  <label class="orden-field find" class:phone>
+    <Glyph name={phone ? 'search' : 'hash'} />
+    <input
+      bind:value={chatsView.query}
+      type="search"
+      aria-label="Search"
+      placeholder={phone ? 'Search chats and messages' : 'Search'}
+      enterkeyhint="search"
+    />
   </label>
 
   {#if showing === 'chats' && priorities.on}
@@ -331,19 +297,12 @@
       {@render ranked(one)}
     {/each}
   {:else if showing === 'chats'}
-    <button
-      type="button"
-      class="orden-row"
-      onclick={() => {
-        showing = 'activity'
-        void lookActive()
-      }}
-    >
+    <button type="button" class="orden-row" data-chat-place="activity" onclick={() => see('activity')}>
       <span class="orden-row-mark"><Glyph name="mention" /></span>
       <span class="orden-row-label">Activity</span>
       <CountBadge count={mentions} />
     </button>
-    <button type="button" class="orden-row" onclick={() => (showing = 'saved')}>
+    <button type="button" class="orden-row" data-chat-place="saved" onclick={() => see('saved')}>
       <span class="orden-row-mark"><Glyph name="saved" /></span>
       <span class="orden-row-label">Saved</span>
       {#if savedHere.length + waitingHere.length}<span class="orden-row-meta"
@@ -381,7 +340,11 @@
               () => (chatsView.renamingCategory = null),
             )}
           {:else}
-            <div class="head" draggable={writes} ondragstart={(event) => dragStart(event, 'category', category.id)}>
+            <div
+              class="head"
+              draggable={writes && !viewport.touch}
+              ondragstart={(event) => dragStart(event, 'category', category.id)}
+            >
               <button
                 type="button"
                 class="fold"
@@ -444,38 +407,18 @@
       <span class="orden-row-mark orden-mirror"><Glyph name="left" /></span>
       <span class="orden-row-label">{showing === 'activity' ? 'Activity' : 'Saved'}</span>
     </button>
-    {#if showing === 'activity'}
-      {#if wentHere.length}
-        <p class="orden-section">Reminders</p>
-        {#each wentHere as one (one.id)}
-          {@render reminder(one)}
-        {/each}
-        <p class="orden-section">Mentions</p>
-      {/if}
-      {#each onlyHere(activity, here) as one (`${one.chat}:${one.message.id}`)}
-        {@render found(one.chat, one.message.id, one.message.author, firstLine(one.message.body))}
-      {:else}
-        {#if activityRead}{@render none('bored', 'No mentions yet')}{/if}
-      {/each}
-    {:else}
-      {#if waitingHere.length}
-        <p class="orden-section">Reminders</p>
-        {#each waitingHere as one (one.id)}
-          {@render reminder(one)}
-        {/each}
-        {#if savedHere.length}<p class="orden-section">Saved</p>{/if}
-      {/if}
-      {#each savedHere as one (`${one.chat}:${one.message}`)}
-        {@render found(one.chat, one.message, one.author, one.line)}
-      {:else}
-        {#if !waitingHere.length}{@render none('sleepy', 'Nothing saved yet')}{/if}
-      {/each}
-    {/if}
+    <Kept which={showing} />
   {/if}
   {#if showing === 'chats' && hitsHere.length}
     <p class="orden-section">Messages</p>
     {#each hitsHere as one (`${one.chat}:${one.message.id}`)}
-      {@render found(one.chat, one.message.id, one.message.author, firstLine(one.message.body))}
+      <HitRow
+        chat={one.chat}
+        author={one.message.author}
+        line={firstLine(one.message.body)}
+        roomy={!!phone}
+        onopen={() => open(chatOf(one.chat), one.message.id)}
+      />
     {/each}
   {/if}
 </div>
@@ -495,6 +438,18 @@
     --glyph-size: 14px;
     margin: 0 0 var(--space-2);
     color: var(--muted);
+  }
+  .phone :is(.orden-section, .head) > .is-add {
+    margin-block: 0;
+  }
+  .find.phone {
+    width: auto;
+    --glyph-size: var(--touch-mark);
+    min-height: var(--touch-target);
+    margin: var(--space-1) var(--space-2) var(--space-2);
+    border-color: transparent;
+    border-radius: var(--radius-md);
+    background: var(--surface);
   }
   .list {
     display: flex;
@@ -606,21 +561,6 @@
   }
   .back {
     color: var(--muted-strong);
-  }
-  .reminder {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-  }
-  .reminder .orden-row {
-    flex: 1;
-    min-width: 0;
-  }
-  .cancel {
-    --glyph-size: 14px;
-    flex: none;
-    width: 24px;
-    height: 24px;
   }
   .none {
     display: flex;

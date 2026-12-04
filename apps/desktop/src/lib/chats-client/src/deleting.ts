@@ -3,6 +3,7 @@ import { samePath } from '../../platform/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { endChat } from './http'
 import { chatsUnder } from './pointers'
+import type { ChatEntry } from './shapes'
 import { chats } from './store.svelte'
 
 export async function mayDelete(paths: readonly string[]): Promise<boolean | null> {
@@ -16,6 +17,16 @@ export async function mayDelete(paths: readonly string[]): Promise<boolean | nul
   return prompt.confirm({
     title: many ? `Delete ${String(full.length)} chats with messages?` : `Delete ${one.name ?? 'this chat'}?`,
     detail: `${many ? 'They hold' : 'It holds'} messages. Deleting takes ${many ? 'them' : 'it'} out of the space into Recently deleted, and the messages are kept with the chat.`,
+    confirmLabel: 'Delete',
+    danger: true,
+  })
+}
+export function mayDeleteChat(entry: ChatEntry): Promise<boolean> {
+  if (entry.lastSeq === 0) return Promise.resolve(true)
+  return prompt.confirm({
+    title: `Delete ${entry.name ?? 'this chat'}?`,
+    detail:
+      'It holds messages. Deleting takes it out of the space into Recently deleted, and the messages are kept with the chat.',
     confirmLabel: 'Delete',
     danger: true,
   })

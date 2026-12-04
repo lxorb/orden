@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
   import { emojiRecent } from '../../../emoji/src/api'
-  import { BottomSheet } from '../../../ui-controls/src/api'
-  import { DIVIDER, type MenuEntry, trim } from '../../../ui-kit/src/api'
+  import { BottomSheet, SheetRows } from '../../../ui-controls/src/api'
+  import { DIVIDER, menu, type MenuEntry, type MenuItem, trim } from '../../../ui-kit/src/api'
   import { firstLine } from './body'
   import type { ChatPage } from './chat.svelte'
+  import { TILED } from './message-menu'
   import { nameOf } from './people'
   import { quickReactions } from './quick-reactions.svelte'
 
@@ -25,8 +26,18 @@
   } = $props()
   const QUICK = ['👍', '❤️', '😂', '🎉', '🙏']
   const QUICK_SHOWN = 5
-  const quick = $derived([...new Set([...quickReactions.first(QUICK_SHOWN), ...QUICK])].slice(0, QUICK_SHOWN))
-  const shown = $derived(trim(rows))
+  let across = $state(0)
+  const fits = $derived(across ? Math.max(3, Math.floor((across + 8) / 56) - 1) : QUICK_SHOWN)
+  const quick = $derived(
+    [...new Set([...quickReactions.first(QUICK_SHOWN), ...QUICK])].slice(0, Math.min(QUICK_SHOWN, fits)),
+  )
+  const tiles = $derived(rows.filter((row): row is MenuItem => row !== DIVIDER && TILED.includes(row.label)))
+  const shown = $derived(trim(rows.filter((row) => row === DIVIDER || !TILED.includes(row.label))))
+  function picked(row: MenuItem) {
+    onclose()
+    if (row.more) void row.more().then((next) => menu.show(new MouseEvent('contextmenu'), next, { title: row.label }))
+    else row.run()
+  }
   const reacted = (emoji: string) => !!message && !!page.me && (message.reactions[emoji] ?? []).includes(page.me)
   function react(emoji: string) {
     if (!message) return
@@ -43,7 +54,7 @@
       <span>{firstLine(message.body)}</span>
     </p>
     {#if canReact}
-      <div class="quick" role="group" aria-label="React" data-message-reactions>
+      <div class="quick" role="group" aria-label="React" data-message-reactions bind:clientWidth={across}>
         {#each quick as emoji (emoji)}
           <button
             type="button"
@@ -59,27 +70,20 @@
         >
       </div>
     {/if}
-    <div class="rows" role="menu" data-sheet-menu data-message-sheet>
-      {#each shown as row, at (at)}
-        {#if row === DIVIDER}
-          <hr />
-        {:else}
-          <button
-            type="button"
-            class="orden-row row"
-            class:is-danger={row.danger}
-            role={row.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-            aria-checked={row.checked}
-            onclick={() => {
-              onclose()
-              row.run()
-            }}
-          >
-            <span class="label">{row.label}</span>
-            {#if row.checked}<span class="tick" aria-hidden="true">✓</span>{/if}
+    <div data-message-sheet>
+      <div class="tiles" role="menu" aria-label="Message actions">
+        {#each tiles as tile (tile.label)}
+          <button type="button" class="tile" role="menuitem" onclick={() => picked(tile)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {#each 'icon' in tile ? tile.icon : [] as [tag, attrs], index (index)}
+                <svelte:element this={tag} {...attrs} />
+              {/each}
+            </svg>
+            <span>{tile.label}</span>
           </button>
-        {/if}
-      {/each}
+        {/each}
+      </div>
+      <SheetRows items={shown} onpick={picked} />
     </div>
   {/if}
 </BottomSheet>
@@ -103,7 +107,6 @@
   }
   .quick {
     display: flex;
-    flex-wrap: wrap;
     gap: var(--space-2);
     margin-bottom: var(--space-3);
   }
@@ -126,26 +129,41 @@
   .emoji.more {
     color: var(--muted-strong);
   }
-  .rows {
+  .tiles {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+  .tile {
     display: flex;
     flex-direction: column;
-  }
-  .row {
-    min-height: var(--touch-target);
-    justify-content: space-between;
-    text-align: start;
-  }
-  .row:global(.is-danger) {
-    color: var(--danger);
-  }
-  .label {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  hr {
-    width: 100%;
-    margin: var(--space-1) 0;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-height: calc(var(--touch-row) + var(--space-2));
+    padding: var(--space-1);
     border: none;
-    border-top: 1px solid var(--line);
+    border-radius: var(--radius-row);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: center;
+    overflow-wrap: anywhere;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tile:active {
+    background: var(--surface-press);
+  }
+  .tile svg {
+    width: var(--touch-mark);
+    height: var(--touch-mark);
+    flex: none;
+    fill: none;
+    stroke: var(--muted-strong);
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 </style>

@@ -13,6 +13,7 @@
   import type { ChatPage } from './chat.svelte'
   import { mentionText } from './compose'
   import { Glyph } from '../../../chat-kit/src/api'
+  import { PhoneHeader } from '../../../phone-kit/src/api'
   import { membersOpen } from './members-open.svelte'
   import { accountOf, faceOf, nameOf } from './people'
   import { grouped, linesOf, type Listed, listedOf, placed, type Rank, visible } from './roster'
@@ -21,16 +22,19 @@
     page,
     space,
     sheet = false,
+    pushed = false,
     onmention,
     onclose,
   }: {
     page: ChatPage
     space: string | null
     sheet?: boolean
+    pushed?: boolean
     onmention: (words: string) => void
     onclose: () => void
   } = $props()
-  const HEIGHTS = { group: 36, member: 44 }
+  const HEIGHTS = $derived(viewport.touch ? { group: 48, member: 56 } : { group: 36, member: 44 })
+  const FILTERED_FROM = 8
   const SPARE = 8
   let panel = $state<HTMLElement>()
   let filter = $state('')
@@ -60,7 +64,9 @@
   $effect(() => closeOnBack(sheet, onclose))
   function press(event: MouseEvent, member: Listed) {
     const id = accountOf(member.who)
-    if (id && event.currentTarget instanceof Element) host().showProfile?.(id, event.currentTarget, space)
+    const profile = host().showProfile
+    if (!profile) showMenu(event, member)
+    else if (id && event.currentTarget instanceof Element) profile(id, event.currentTarget, space)
   }
   function showMenu(event: MouseEvent, member: Listed) {
     event.preventDefault()
@@ -75,7 +81,7 @@
       if (profile) entries.push({ label: 'Profile', icon: CircleUser, run: () => profile(id, from, space) })
     }
     entries.push({ label: 'Copy name', icon: Copy, run: () => void copyText(member.name) })
-    menu.show(event, entries)
+    menu.show(event, entries, { title: member.name })
   }
   function onEdgeKey(event: KeyboardEvent) {
     if (viewport.touch) return
@@ -93,10 +99,11 @@
   bind:this={panel}
   class="members"
   class:sheet
+  class:pushed
   class:resizing={width.dragging}
-  style:--members-width={sheet || width.pixels === null ? undefined : `${width.pixels}px`}
+  style:--members-width={sheet || pushed || width.pixels === null ? undefined : `${width.pixels}px`}
   aria-label="Members"
-  transition:fly={{ x: 24, duration: dur(190), easing: cubicOut }}
+  transition:fly={{ x: pushed ? 0 : 24, duration: dur(pushed ? 0 : 190), easing: cubicOut }}
   onkeydown={(event) => {
     if (event.key === 'Escape' && !event.defaultPrevented) {
       event.preventDefault()
@@ -104,7 +111,7 @@
     }
   }}
 >
-  {#if !sheet}
+  {#if !sheet && !pushed}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       class="edge"
@@ -121,22 +128,29 @@
       onkeydown={onEdgeKey}
     ></div>
   {/if}
-  <header class="top">
-    <input
-      class="orden-field look"
-      type="search"
-      aria-label="Filter"
-      placeholder="Filter"
-      bind:value={filter}
-      onkeydown={(event) => {
-        if (event.key === 'Escape' && filter) {
-          event.preventDefault()
-          filter = ''
-        }
-      }}
-    />
-    <button type="button" class="orden-glyph" aria-label="Close" onclick={onclose}><Glyph name="close" /></button>
-  </header>
+  {#if pushed}
+    <PhoneHeader title="Members" detail={page.entry?.name ?? ''} onback={onclose} />
+  {/if}
+  {#if !pushed || page.view.members.length >= FILTERED_FROM}
+    <header class="top">
+      <input
+        class="orden-field look"
+        type="search"
+        aria-label="Filter"
+        placeholder="Filter"
+        bind:value={filter}
+        onkeydown={(event) => {
+          if (event.key === 'Escape' && filter) {
+            event.preventDefault()
+            filter = ''
+          }
+        }}
+      />
+      {#if !pushed}
+        <button type="button" class="orden-glyph" aria-label="Close" onclick={onclose}><Glyph name="close" /></button>
+      {/if}
+    </header>
+  {/if}
   <div
     class="list orden-scrolls"
     role="list"
@@ -201,6 +215,23 @@
     width: min(320px, 100%);
     padding-bottom: var(--inset-bottom);
     box-shadow: var(--shadow-lg);
+  }
+  .members.pushed {
+    flex: 1;
+    width: auto;
+    border: none;
+    background: var(--bg);
+  }
+  .pushed .top {
+    height: auto;
+    padding: var(--space-2) var(--space-4);
+    border: none;
+  }
+  .pushed .group {
+    padding-inline: var(--space-2);
+  }
+  .pushed .member {
+    gap: var(--touch-gap);
   }
   .scrim {
     position: absolute;

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { chatOf, type FileRef, type Message, type Poll } from '@orden/chats'
   import { onDestroy, untrack } from 'svelte'
-  import { carriedFiles, carriesFiles, dropOver, isTreeDrag, viewport } from '../../../ui-kit/src/api'
+  import { carriedFiles, carriesFiles, closeOnBack, dropOver, isTreeDrag, viewport } from '../../../ui-kit/src/api'
   import { EmojiPicker } from '../../../emoji/src/api'
+  import { PushStack } from '../../../phone-kit/src/api'
   import { samePath } from '../../../platform/src/api'
   import type { Tab } from '../../../documents/src/api'
   import { host } from './host'
@@ -12,6 +13,7 @@
   import { Float, Glyph, type Box } from '../../../chat-kit/src/api'
   import Lightbox from './Lightbox.svelte'
   import MembersPanel from './MembersPanel.svelte'
+  import PhoneChatHead from './PhoneChatHead.svelte'
   import { membersOpen } from './members-open.svelte'
   import { isPicture, isVideo } from './media'
   import { onScreen } from '../on-screen'
@@ -27,7 +29,8 @@
     tab = null,
     chat = null,
     message = null,
-  }: { tab?: Tab | null; chat?: string | null; message?: string | null } = $props()
+    framed = false,
+  }: { tab?: Tab | null; chat?: string | null; message?: string | null; framed?: boolean } = $props()
   const path = $derived(tab?.path ?? null)
   const NARROWEST_BESIDE = 640
   let page = $state<ChatPage | null>(null)
@@ -53,9 +56,18 @@
   const lentName = $derived(tab?.note.shared ? chatName(tab.note.name) : null)
   const phone = $derived(viewport.device === 'phone')
   const narrow = $derived(phone || (width > 0 && width < NARROWEST_BESIDE))
+  const stacked = $derived(framed && narrow)
   const membersShown = $derived(
     !!page && (narrow ? sheetFor === page.id : membersOpen.shown(page.id)) && !(narrow && page.replying),
   )
+  const MEMBERS = 'members'
+  const deeper = $derived(stacked ? (page?.replying ?? (membersShown ? MEMBERS : null)) : null)
+  function shallower() {
+    if (page?.replying) page.replying = null
+    else sheetFor = null
+  }
+  const layered = $derived(deeper !== null)
+  $effect(() => closeOnBack(layered, shallower))
   function toggleMembers() {
     if (!page) return
     if (narrow) sheetFor = sheetFor === page.id ? null : page.id
@@ -162,6 +174,88 @@
   }
 </script>
 
+{#snippet replies(open: ChatPage, parent: string)}
+  {#key parent}
+    <Replies
+      page={open}
+      {parent}
+      {space}
+      {path}
+      width={narrow ? width : Math.min(420, Math.max(320, width * 0.36))}
+      pushed={stacked}
+      onclose={() => {
+        open.replying = null
+        if (!stacked) composer?.focus()
+      }}
+      onpicker={composePicker}
+      onfiles={openFiles}
+    />
+  {/key}
+{/snippet}
+{#snippet members(open: ChatPage)}
+  <MembersPanel
+    page={open}
+    {space}
+    sheet={narrow && !stacked}
+    pushed={stacked}
+    onmention={(words: string) => {
+      if (stacked) sheetFor = null
+      composer?.insert(words)
+    }}
+    onclose={() => {
+      if (narrow) sheetFor = null
+      else membersOpen.set(open.id, false)
+      if (!stacked) composer?.focus()
+    }}
+  />
+{/snippet}
+{#snippet room(open: ChatPage)}
+  <div class="main" data-room class:framed class:hidden={narrow && !stacked && open.replying !== null}>
+    {#if framed}
+      <PhoneChatHead page={open} {space} membersOn={membersShown} onmembers={toggleMembers} />
+    {:else}
+      <ChatHead page={open} {space} named={lentName} membersOn={membersShown} onmembers={toggleMembers} />
+    {/if}
+    {#if open.ready}
+      <Timeline
+        bind:this={timeline}
+        page={open}
+        {space}
+        onreply={(message: Message) => (open.replying = message.id)}
+        onquote={(message: Message) => {
+          open.aside = { kind: 'quote', message }
+          composer?.focus()
+        }}
+        onedit={(message: Message) => (open.editing = { id: message.id, replies: false })}
+        onpicker={reactPicker}
+        onfiles={openFiles}
+        oncompose={() => composer?.focus()}
+      />
+    {:else}
+      <div class="waiting" aria-busy="true" aria-label="Loading">
+        {#each [0.62, 0.38, 0.8, 0.5, 0.7] as wide, at (at)}
+          <div class="ghost" style:--wide={wide}>
+            <span class="ghost-face"></span>
+            <span class="ghost-lines"><i></i><i></i></span>
+          </div>
+        {/each}
+      </div>
+    {/if}
+    {#if open.view.role !== 'read'}
+      <Composer
+        bind:this={composer}
+        page={open}
+        {space}
+        {path}
+        onrows={() => timeline?.focusRows()}
+        onescape={() => void timeline?.toBottom()}
+        onpicker={composePicker}
+        onpoll={(send: (poll: Poll) => void) => (polling = send)}
+      />
+    {/if}
+  </div>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="chat-tab"
@@ -178,75 +272,17 @@
 >
   {#if page}
     {@const open = page}
-    <div class="main" data-room class:hidden={narrow && open.replying !== null}>
-      <ChatHead page={open} {space} named={lentName} membersOn={membersShown} onmembers={toggleMembers} />
-      {#if open.ready}
-        <Timeline
-          bind:this={timeline}
-          page={open}
-          {space}
-          onreply={(message: Message) => (open.replying = message.id)}
-          onquote={(message: Message) => {
-            open.aside = { kind: 'quote', message }
-            composer?.focus()
-          }}
-          onedit={(message: Message) => (open.editing = { id: message.id, replies: false })}
-          onpicker={reactPicker}
-          onfiles={openFiles}
-          oncompose={() => composer?.focus()}
-        />
-      {:else}
-        <div class="waiting" aria-busy="true" aria-label="Loading">
-          {#each [0.62, 0.38, 0.8, 0.5, 0.7] as wide, at (at)}
-            <div class="ghost" style:--wide={wide}>
-              <span class="ghost-face"></span>
-              <span class="ghost-lines"><i></i><i></i></span>
-            </div>
-          {/each}
-        </div>
-      {/if}
-      {#if open.view.role !== 'read'}
-        <Composer
-          bind:this={composer}
-          page={open}
-          {space}
-          {path}
-          onrows={() => timeline?.focusRows()}
-          onescape={() => void timeline?.toBottom()}
-          onpicker={composePicker}
-          onpoll={(send: (poll: Poll) => void) => (polling = send)}
-        />
-      {/if}
-    </div>
-    {#if open.replying}
-      {#key open.replying}
-        <Replies
-          page={open}
-          parent={open.replying}
-          {space}
-          {path}
-          width={narrow ? width : Math.min(420, Math.max(320, width * 0.36))}
-          onclose={() => {
-            open.replying = null
-            composer?.focus()
-          }}
-          onpicker={composePicker}
-          onfiles={openFiles}
-        />
-      {/key}
-    {/if}
-    {#if membersShown}
-      <MembersPanel
-        page={open}
-        {space}
-        sheet={narrow}
-        onmention={(words: string) => composer?.insert(words)}
-        onclose={() => {
-          if (narrow) sheetFor = null
-          else membersOpen.set(open.id, false)
-          composer?.focus()
-        }}
-      />
+    {#if stacked}
+      <PushStack shown={deeper} onback={shallower} name="deeper">
+        {#snippet under()}{@render room(open)}{/snippet}
+        {#snippet over(at: string)}
+          {#if at === MEMBERS}{@render members(open)}{:else}{@render replies(open, at)}{/if}
+        {/snippet}
+      </PushStack>
+    {:else}
+      {@render room(open)}
+      {#if open.replying}{@render replies(open, open.replying)}{/if}
+      {#if membersShown}{@render members(open)}{/if}
     {/if}
   {:else if missing}
     <p class="missing"><Glyph name="hash" /></p>
@@ -294,9 +330,13 @@
   .main {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     padding-bottom: var(--inset-bottom);
+  }
+  .main.framed {
+    padding-bottom: 0;
   }
   .main.hidden {
     display: none;

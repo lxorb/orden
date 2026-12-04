@@ -13,6 +13,7 @@ export const chatPlaces = () =>
 export const chatOpening = () => hosted().then(() => import('./view/open'))
 export const chatsDemo = () => (__ORDEN_APP__ === 'orden' ? hosted().then(() => import('./demo')) : elsewhere())
 export const chatDeleting = () => import('./deleting')
+export const chatsOnAccount = () => import('./account-chats')
 export const chatContext = () => (__ORDEN_APP__ === 'orden' ? import('./context') : elsewhere())
 export const wakeChats = () => import('./start.svelte')
 export const chatsCarried = async (path: string, folder: string) =>
@@ -20,6 +21,7 @@ export const chatsCarried = async (path: string, folder: string) =>
 export const loadChatTab = () => hosted().then(() => import('./view/ChatTab.svelte'))
 export const loadChatsPanel = () => hosted().then(() => import('./view/ChatsPanel.svelte'))
 export const loadBlocked = () => import('./view/Blocked.svelte')
+export const loadKept = () => import('./view/Kept.svelte')
 export const loadChatLinks = () =>
   __ORDEN_APP__ === 'orden' ? hosted().then(() => import('./view/ChatLinks.svelte')) : elsewhere()
 export const chatTabKind: TabKindParts = {

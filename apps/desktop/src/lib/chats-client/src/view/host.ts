@@ -57,6 +57,12 @@ export interface ChatsView {
   addAsTask: ((page: ChatPage, message: Message, space: string | null) => void) | null
   askOrden: ((chat: string, question: string, parent?: string) => Promise<void>) | null
   back: { shown(): boolean; go(): void } | null
+  remote: ChatsRemote | null
+}
+export interface ChatsRemote {
+  makeIn(space: string, name: string): Promise<string | null>
+  rename(entry: ChatEntry, name: string): Promise<boolean>
+  remove(entry: ChatEntry): Promise<boolean>
 }
 const FIXED: MembersWidth = {
   narrowest: 0,
@@ -110,6 +116,7 @@ const NOWHERE: ChatsView = {
   addAsTask: null,
   askOrden: null,
   back: null,
+  remote: null,
 }
 let held: ChatsView = NOWHERE
 export const host = (): ChatsView => held

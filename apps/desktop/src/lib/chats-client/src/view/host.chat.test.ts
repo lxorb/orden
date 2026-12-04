@@ -28,6 +28,20 @@ test('with no host every chat is here, nothing is a file, and nothing offers wha
   expect([host().saveAsNote, host().addAsTask, host().askOrden]).toEqual([null, null, null])
   expect(chatRowMenu(entry)).toEqual([])
 })
+test('a chat with no file here but one on the account is renamed and deleted through the account', () => {
+  const remote = { makeIn: vi.fn(), rename: vi.fn(), remove: vi.fn() }
+  undo = hostChats({ remote })
+  const words = (rows: ReturnType<typeof chatRowMenu>) => rows.map((one) => one?.label ?? '-')
+  expect(words(chatRowMenu({ ...entry, file: 'n1', role: 'write' }))).toEqual([
+    'Rename',
+    'Notifications',
+    'Copy link',
+    '-',
+    'Delete',
+  ])
+  expect(words(chatRowMenu({ ...entry, file: 'n1', role: 'read' }))).toEqual(['Notifications', 'Copy link'])
+  expect(chatRowMenu({ ...entry, role: 'write' })).toEqual([])
+})
 test('a note link in a message is drawn as words where no note can be found', () => {
   expect(bodyHtml('See [[Plans]] today')).toContain('Plans')
   expect(bodyHtml('See [[Plans]] today')).not.toContain('href="Plans')

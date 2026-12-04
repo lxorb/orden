@@ -9,12 +9,14 @@ import { clearPushed, tellQuiet, watchPush, watchTaken } from './lib/chat-push/s
 import {
   chatFiles,
   chatHosting,
+  chatsOnAccount,
   chatStore,
   dndUntil,
   hush,
   loadBlocked,
   loadChatsPanel,
   loadChatTab,
+  loadKept,
   wakeChats,
 } from './lib/chats-client/src/api'
 import { hub } from './lib/hub/src/api'
@@ -33,7 +35,7 @@ hub.start()
 const target = document.getElementById('app')
 if (!target) throw new Error('chat.html has no #app to mount into')
 const nav = new ChatNav()
-const [{ default: ChatApp }, { hostChats }, { chats }, panel, tab, signIn, blocked] = await Promise.all([
+const [{ default: ChatApp }, { hostChats }, { chats }, panel, tab, signIn, blocked, remote, kept] = await Promise.all([
   loadChatApp(),
   chatHosting(),
   chatStore(),
@@ -41,9 +43,14 @@ const [{ default: ChatApp }, { hostChats }, { chats }, panel, tab, signIn, block
   loadChatTab(),
   loadSignIn(),
   loadBlocked(),
+  chatsOnAccount(),
+  loadKept(),
   wakeChats(),
 ])
-hostChats(hostFor(nav, () => chats.list))
+const writes = (space: string) => account.spaces.some((one) => one.id === space && one.role !== 'read')
+hostChats(
+  hostFor(nav, () => chats.list, writes, { makeIn: remote.makeIn, rename: remote.rename, remove: remote.remove }),
+)
 const sharing = {
   get list() {
     return chats.list
@@ -69,7 +76,13 @@ const app = mount(ChatApp, {
   props: {
     nav,
     quiet: hush,
-    parts: { Blocked: blocked.default, ChatsPanel: panel.default, ChatTab: tab.default, SignIn: signIn.default },
+    parts: {
+      Blocked: blocked.default,
+      ChatsPanel: panel.default,
+      ChatTab: tab.default,
+      Kept: kept.default,
+      SignIn: signIn.default,
+    },
   },
 })
 markPainted('shell painted')

@@ -63,9 +63,9 @@ describe('the menu of a message (lxorb/orden-issues#1904)', () => {
     expect(times.every((one) => one !== DIVIDER && one.icon)).toBe(true)
     page.close()
   })
-  test('on a touch screen starts with reply and forward, since there is no hover bar', () => {
+  test('on a touch screen starts with reply, quote and forward, since there is no hover bar', () => {
     const { page, theirs } = opened()
-    expect(groups(messageMenu(page, theirs, page.view.role, GESTURES, true))[0]).toEqual(['Reply', 'Forward'])
+    expect(groups(messageMenu(page, theirs, page.view.role, GESTURES, true))[0]).toEqual(['Reply', 'Quote', 'Forward'])
     page.close()
   })
 })

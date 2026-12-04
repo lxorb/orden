@@ -25,6 +25,7 @@ import { askReminder } from './remind'
 import { remindTimes, remindWords } from './remind-times'
 import { reminders } from './reminders.svelte'
 
+export const TILED: readonly string[] = ['Reply', 'Quote', 'Forward', 'Copy text']
 export interface MessageGestures {
   reply: () => void
   quote: () => void
@@ -74,6 +75,7 @@ export function messageMenu(
       : []
   return [
     ...(touch && canPost ? [{ label: 'Reply', icon: Reply, run: gestures.reply }] : []),
+    ...(touch && canPost ? [{ label: 'Quote', icon: Quote, run: gestures.quote }] : []),
     ...(touch ? [{ label: 'Forward', icon: Forward, run: gestures.forward }, DIVIDER] : []),
     { label: 'Mark unread', icon: Mail, run: () => page.markUnread(message) },
     { label: 'Copy text', icon: Copy, run: () => void copyText(message.body) },
@@ -91,7 +93,7 @@ export function messageMenu(
     { label: 'Copy link', icon: Link, run: () => void page.copyLink(message) },
     reminderRows(page, message),
     DIVIDER,
-    ...(canPost ? [{ label: 'Quote', icon: Quote, run: gestures.quote }] : []),
+    ...(canPost && !touch ? [{ label: 'Quote', icon: Quote, run: gestures.quote }] : []),
     ...(mine && may(role, 'edit-own', posting) && !message.poll
       ? [{ label: 'Edit message', icon: Pencil, run: gestures.edit }]
       : []),

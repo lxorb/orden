@@ -3,7 +3,8 @@
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fly, localNumber } from '../../../platform/src/api'
-  import { closeOnBack, menu } from '../../../ui-kit/src/api'
+  import { closeOnBack, longPress, menu, viewport } from '../../../ui-kit/src/api'
+  import { PhoneHeader } from '../../../phone-kit/src/api'
   import type { Shown } from '../shapes'
   import type { ChatPage } from './chat.svelte'
   import Composer from './Composer.svelte'
@@ -11,6 +12,7 @@
   import { forward } from './forward'
   import { messageMenu } from './message-menu'
   import MessageRow from './MessageRow.svelte'
+  import MessageSheet from './MessageSheet.svelte'
   import { type Item, rowsOf } from './rows'
   import { atBottom, ownSent } from './scroll'
   import { dayOf } from './when'
@@ -21,6 +23,7 @@
     space,
     path,
     width,
+    pushed = false,
     onclose,
     onpicker,
     onfiles,
@@ -30,6 +33,7 @@
     space: string | null
     path: string | null
     width: number
+    pushed?: boolean
     onclose: () => void
     onpicker: (from: HTMLElement, insert: (emoji: string) => void) => void
     onfiles: (message: Message, index: number) => void
@@ -38,7 +42,7 @@
   let composer = $state<{ focus: () => void }>()
   const replies = page.view.replies(parent)
   onMount(() => {
-    composer?.focus()
+    if (!pushed || !page.messages.find((one) => one.id === parent)?.replies) composer?.focus()
     return () => replies.close()
   })
   let following = true
@@ -61,25 +65,49 @@
     }).filter((item) => item.kind === 'message'),
   )
   const canPost = $derived(may(page.view.role, 'post', page.view.meta.posting))
-  $effect(() => closeOnBack(true, onclose))
-  function showMenu(event: MouseEvent, message: Message) {
-    menu.show(
-      event,
-      messageMenu(page, message, page.view.role, {
+  $effect(() => closeOnBack(!pushed, onclose))
+  let held = $state<Message | null>(null)
+  const rowsFor = (message: Message) =>
+    messageMenu(
+      page,
+      message,
+      page.view.role,
+      {
         reply: () => composer?.focus(),
         quote: () => composer?.focus(),
         edit: () => (page.editing = { id: message.id, replies: true }),
         forward: () => void forward(page, message),
-      }),
+      },
+      viewport.touch,
     )
+  function showMenu(event: MouseEvent, message: Message) {
+    if (viewport.touch) {
+      event.preventDefault()
+      if (!message.deleted) held = message
+      return
+    }
+    menu.show(event, rowsFor(message))
+  }
+  const rowOf = (id: string) => scroller?.querySelector<HTMLElement>(`[data-message="${id}"]`) ?? null
+  function longPressed(event: MouseEvent) {
+    const id = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-message]') : null
+    const message = [replies.parent, ...replies.messages].find((one) => one?.id === id?.dataset.message)
+    if (message) showMenu(event, message)
+  }
+  function moreReactions() {
+    const message = held
+    held = null
+    const from = message && rowOf(message.id)
+    if (message && from) onpicker(from, (emoji) => page.react(message, emoji))
   }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside
   class="replies"
+  class:pushed
   aria-label="Replies"
-  transition:fly={{ x: 24, duration: dur(190), easing: cubicOut }}
+  transition:fly={{ x: pushed ? 0 : 24, duration: dur(pushed ? 0 : 190), easing: cubicOut }}
   onkeydown={(event) => {
     if (event.key === 'Escape' && !event.defaultPrevented) {
       event.preventDefault()
@@ -87,15 +115,20 @@
     }
   }}
 >
-  <header class="top">
-    <Glyph name="replies" />
-    <span class="title">Replies</span>
-    <span class="count">{localNumber(replies.messages.length)}</span>
-    <button type="button" class="orden-glyph" aria-label="Close" onclick={onclose}><Glyph name="close" /></button>
-  </header>
+  {#if pushed}
+    <PhoneHeader title="Replies" detail={page.entry?.name ?? ''} onback={onclose} />
+  {:else}
+    <header class="top">
+      <Glyph name="replies" />
+      <span class="title">Replies</span>
+      <span class="count">{localNumber(replies.messages.length)}</span>
+      <button type="button" class="orden-glyph" aria-label="Close" onclick={onclose}><Glyph name="close" /></button>
+    </header>
+  {/if}
   <div
     class="list orden-scrolls"
     bind:this={scroller}
+    use:longPress={(event) => viewport.touch && longPressed(event)}
     onscroll={() => {
       if (scroller) following = atBottom(scroller)
     }}
@@ -134,6 +167,15 @@
   {/if}
 </aside>
 
+<MessageSheet
+  {page}
+  message={held}
+  rows={held ? rowsFor(held) : []}
+  canReact={canPost}
+  onmore={moreReactions}
+  onclose={() => (held = null)}
+/>
+
 <style>
   .replies {
     display: flex;
@@ -142,6 +184,10 @@
     min-height: 0;
     border-inline-start: 1px solid var(--line);
     background: var(--surface);
+  }
+  .replies.pushed {
+    border: none;
+    background: var(--bg);
   }
   .top {
     --glyph-size: 15px;

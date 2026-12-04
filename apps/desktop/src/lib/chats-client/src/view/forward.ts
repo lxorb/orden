@@ -7,7 +7,7 @@ import { nameOf } from './people'
 import { store } from './source.svelte'
 
 function forwardTargets(list: readonly ChatEntry[]): ChatEntry[] {
-  return list.filter((one) => one.path !== null && may(one.role, 'post', one.meta.posting))
+  return list.filter((one) => host().opens(one) && may(one.role, 'post', one.meta.posting))
 }
 function forwarded(message: Message, author: string, from: string): string {
   const words = message.body.trim() || message.files.map((one) => one.name).join('\n')

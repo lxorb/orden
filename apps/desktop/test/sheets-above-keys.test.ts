@@ -33,7 +33,7 @@ test('the scan finds the sheets it is meant to hold', () => {
   expect(found).toContain('lib/accounts-ui/src/SignIn.svelte')
   expect(found).toContain('lib/ui-controls/src/Sheet.svelte')
   expect(found).toContain('lib/surfaces/src/PromptSheet.svelte')
-  expect(found).toContain('lib/chat-kit/src/Float.svelte')
+  expect(found).toContain('lib/ui-controls/src/BottomSheet.svelte')
   expect(found.length).toBeGreaterThan(10)
 })
 test('a sheet with a field in it, pinned to the bottom of a phone, sits on the keyboard and not under it', () => {

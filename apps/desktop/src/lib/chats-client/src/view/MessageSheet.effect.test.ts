@@ -41,7 +41,7 @@ function held() {
   return { page, message, ran, closed, more }
 }
 const buttons = (selector: string) => [...document.querySelectorAll<HTMLButtonElement>(`${selector} button`)]
-test('a held message opens a sheet: five quick reactions and a way to all of them, then its menu, Report and Block last', () => {
+test('a held message opens a sheet: five quick reactions, the four most used actions as tiles, then its menu with an icon on every row, Report and Block last', () => {
   const { page } = held()
   expect(document.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Message')
   const quick = buttons('[data-message-reactions]')
@@ -52,6 +52,14 @@ test('a held message opens a sheet: five quick reactions and a way to all of the
   expect(rows[0]).toBe('Reply')
   expect(rows.slice(-2)).toEqual(['Report', 'Block Lucile'])
   expect(document.querySelector('[data-message-sheet] hr + hr')).toBeNull()
+  const bare = buttons('[data-message-sheet]').filter((one) => !one.querySelector('svg'))
+  expect(bare.map((one) => one.textContent.trim())).toEqual([])
+  expect(buttons('[data-message-sheet] .tiles').map((one) => one.textContent.trim())).toEqual([
+    'Reply',
+    'Quote',
+    'Forward',
+    'Copy text',
+  ])
   page.close()
 })
 test('a quick reaction reacts and closes, a row closes and then runs, and the plus asks for the picker', () => {

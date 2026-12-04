@@ -36,7 +36,7 @@ UNCOVERED = """() => {
   return null
 }"""
 BODIES = "() => [...document.querySelectorAll('[data-chat-pane=chat] .message .body')].map((one) => one.textContent.trim())"
-MENU = "() => [...document.querySelectorAll('[data-sheet-menu] button')].map((one) => one.textContent.trim())"
+MENU = "() => [...document.querySelectorAll('[data-message-sheet] button')].map((one) => one.textContent.trim())"
 HOLD = """(words) => {
   const body = [...document.querySelectorAll('[data-chat-pane=chat] .message .body')].find((one) => one.textContent.includes(words))
   const box = body.getBoundingClientRect()

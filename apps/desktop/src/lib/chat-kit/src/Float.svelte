@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { fly, LAYER } from '../../platform/src/api'
+  import { BottomSheet } from '../../ui-controls/src/api'
   import { closeOnBack, overlays, viewport } from '../../ui-kit/src/api'
   import { type Box, placeNear } from './place'
 
@@ -34,24 +35,27 @@
         )
       : { left: 0, top: 0 },
   )
-  $effect(() => (at ? overlays.show(onclose, () => [layer]) : undefined))
-  $effect(() => closeOnBack(!!at, onclose))
+  $effect(() => (at && !sheet ? overlays.show(onclose, () => [layer]) : undefined))
+  $effect(() => closeOnBack(!!at && !sheet, onclose))
 </script>
 
-{#if at}
+{#if sheet}
+  <BottomSheet open={at !== null} {label} {onclose} lands>
+    <div class="sheeted">{@render children()}</div>
+  </BottomSheet>
+{:else if at}
   <div
     class="float orden-layer"
-    class:sheet
     bind:this={layer}
     bind:clientWidth={measuredWidth}
     bind:clientHeight={measuredHeight}
-    style:left={sheet ? undefined : `${place.left}px`}
-    style:top={sheet ? undefined : `${place.top}px`}
+    style:left="{place.left}px"
+    style:top="{place.top}px"
     style:--float-width={width}
     role="dialog"
     aria-label={label}
     tabindex="-1"
-    transition:fly={{ y: sheet ? 24 : 6, duration: LAYER.rise, easing: cubicOut }}
+    transition:fly={{ y: 6, duration: LAYER.rise, easing: cubicOut }}
   >
     {@render children()}
   </div>
@@ -71,14 +75,12 @@
     font-size: var(--text-row);
     color: var(--text);
   }
-  .float.sheet {
-    left: 0;
-    right: 0;
-    bottom: var(--keyboard, 0px);
-    width: auto;
-    max-width: none;
-    max-height: min(70dvh, calc(100dvh - var(--keyboard, 0px) - var(--inset-top)));
-    padding-bottom: max(0px, calc(var(--inset-bottom) - var(--keyboard, 0px)));
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  .sheeted {
+    display: flex;
+    flex-direction: column;
+    margin-inline: calc(-1 * var(--space-2));
+    font-family: var(--font-ui);
+    font-size: var(--text-row);
+    color: var(--text);
   }
 </style>

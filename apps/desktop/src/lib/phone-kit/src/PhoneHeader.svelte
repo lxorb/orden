@@ -6,6 +6,7 @@
 
   const {
     title,
+    detail = '',
     onback,
     onswitch,
     onmore,
@@ -14,6 +15,7 @@
     lead,
   }: {
     title: string
+    detail?: string
     onback?: (() => void) | undefined
     onswitch?: ((from: HTMLElement) => void) | undefined
     onmore?: ((from: HTMLElement) => void) | undefined
@@ -42,7 +44,9 @@
       <svg viewBox="0 0 13 13" aria-hidden="true"><path d={DOWN_MARK} /></svg>
     </button>
   {:else}
-    <h1 class="title"><span class="words">{title}</span></h1>
+    <h1 class="title" class:two={detail !== ''}>
+      <span class="words">{title}</span>{#if detail}<span class="detail">{detail}</span>{/if}
+    </h1>
   {/if}
   <span class="actions">
     {@render actions?.()}
@@ -99,6 +103,20 @@
   }
   .words {
     overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .title.two {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    line-height: var(--leading-row);
+  }
+  .detail {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-row);
     white-space: nowrap;
     text-overflow: ellipsis;
   }

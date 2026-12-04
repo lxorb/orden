@@ -8,6 +8,7 @@ interface Listed {
   id: string
   space: string
 }
+export type Place = 'activity' | 'saved'
 export function spaceGroups<One extends { shared: boolean }>(spaces: readonly One[]): [One[], One[]] {
   return [spaces.filter((one) => !one.shared), spaces.filter((one) => one.shared)]
 }
@@ -15,6 +16,7 @@ export class ChatNav {
   space = $state<string | null>(storedText(SPACE))
   chat = $state<string | null>(null)
   message = $state<string | null>(null)
+  place = $state<Place | null>(null)
   beside = $state(false)
   get deep(): boolean {
     return this.chat !== null
@@ -22,6 +24,7 @@ export class ChatNav {
   show(space: string): void {
     if (space === this.space) return
     this.space = space
+    this.place = null
     this.chat = null
     this.message = null
     keep(SPACE, space)
@@ -42,6 +45,10 @@ export class ChatNav {
     this.message = null
     return true
   }
+  home(): void {
+    this.place = null
+    this.back()
+  }
   follow(href: string, chats: readonly Listed[]): boolean {
     const link = chatPushLinkOf(href) ?? chatLinkOf(href)
     if (!link) return false
@@ -50,8 +57,17 @@ export class ChatNav {
     return held !== undefined
   }
 }
-export function hostFor(nav: ChatNav, chats: () => readonly Listed[]) {
+export function hostFor<Remote>(
+  nav: ChatNav,
+  chats: () => readonly Listed[],
+  writes: (space: string) => boolean = () => false,
+  remote: Remote | null = null,
+) {
   return {
+    spaceId: () => nav.space,
+    makesIn: () => (nav.space !== null && writes(nav.space) ? nav.space : null),
+    showChats: () => nav.home(),
+    remote,
     here: <T extends Listed>(listed: readonly T[]): T[] => listed.filter((one) => one.space === nav.space),
     opens: () => true,
     isOpen: (entry: Listed) => entry.id === nav.chat,
