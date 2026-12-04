@@ -463,7 +463,16 @@ class Page:
         raise SystemExit(f"gave up waiting for {what}; last: {last!r}")
     def where(self, selectors: list[str]) -> dict[str, Any]:
         return json.loads(self.evaluate(f"{WHERE}({json.dumps(selectors)})"))
+    def calm(self, patience: float = 10) -> None:
+        said = self.evaluate(
+            f"new Promise((done) => {{ const until = performance.now() + {int(patience * 1000)}; let last = performance.now(), calm = 0;"
+            " const step = (now) => { calm = now - last < 100 ? calm + 1 : 0; last = now;"
+            " if (calm >= 3 || now > until) done(calm >= 3); else requestAnimationFrame(step) }; requestAnimationFrame(step) })"
+        )
+        if not said:
+            say(f"the page drew no steady frames for {patience:.0f} s before a press")
     def press(self, selector: str) -> None:
+        self.calm()
         said = self.evaluate(
             f"(() => {{ const found = document.querySelector({json.dumps(selector)}); if (!found) return null;"
             " const rect = found.getBoundingClientRect();"
@@ -474,6 +483,7 @@ class Page:
         across, down, ratio = json.loads(said)
         adb("shell", "input", "tap", str(int(across * ratio)), str(int(down * ratio)))
     def tap(self, selector: str) -> None:
+        self.calm()
         said = self.where([selector])
         box = said["boxes"][selector]
         if not box:
