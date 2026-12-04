@@ -124,6 +124,19 @@ describe('the head of a published page', () => {
     expect(said).toContain('<meta property="og:image" content="https://orden.so/i/abc123.png">')
     expect(said).toContain('<meta name="author" content="Ada Lovelace">')
   })
+  test('draws no front matter among the words, an icon and a cover an older note still writes there included', async () => {
+    publish(
+      await addNote(
+        'Old.md',
+        '---\nicon: rocket\nicon-color: crimson\ncover: sea.png\nstation: Nord\n---\n\n# Old\n\nUp the hill.\n',
+      ),
+      'old-a1',
+    )
+    const said = (await call(env, '/p/old-a1')).text
+    const body = said.slice(said.indexOf('<body'))
+    expect(body).toContain('Up the hill.')
+    for (const one of ['icon: rocket', 'icon-color', 'crimson', 'station', 'Nord']) expect(body).not.toContain(one)
+  })
   test('takes the first picture for the card where the note names none, and no name when it is hidden', async () => {
     publish(await addNote('Pictured.md', '# Pictured\n\n![a shot](/i/def456.png)\n'), 'pictured-a1', { byline: false })
     const said = (await call(env, '/p/pictured-a1')).text
