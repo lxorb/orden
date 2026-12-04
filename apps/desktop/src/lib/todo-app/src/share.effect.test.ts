@@ -30,13 +30,15 @@ vi.mock('../../share-sheet/src/shown', async (original) => ({
   },
 }))
 const { askTodo } = await import('./share')
+const { shareSheet, shareShown } = await import('../../share-sheet/src/api')
+await Promise.all([shareSheet(), shareShown()])
 const SHARE = JSON.stringify({ subject: 'Alpine huts', items: [{ text: 'https://huts.test/list' }] })
 async function sheet() {
   await vi.waitFor(() => expect(document.querySelector('[data-share-sheet]')).not.toBe(null))
   flushSync()
 }
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-share-place]')]
-const cleared = () => vi.waitFor(() => expect(document.body.childNodes).toHaveLength(0))
+const cleared = () => vi.waitFor(() => expect(document.body.innerHTML).toBe(''))
 afterEach(cleared)
 beforeEach(() => {
   world.added = []

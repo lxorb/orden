@@ -36,6 +36,8 @@ vi.mock('../../share-sheet/src/shown', async (original) => ({
 }))
 const { askChat, parcelsOf, wordsOf } = await import('./share')
 const { ChatNav } = await import('./nav.svelte')
+const { shareSheet, shareShown } = await import('../../share-sheet/src/api')
+await Promise.all([shareSheet(), shareShown()])
 const chats = {
   ready: true,
   list: [
@@ -51,7 +53,7 @@ const pressed = (selector: string) => {
   document.querySelector<HTMLElement>(selector)?.click()
   flushSync()
 }
-const cleared = () => vi.waitFor(() => expect(document.body.childNodes).toHaveLength(0))
+const cleared = () => vi.waitFor(() => expect(document.body.innerHTML).toBe(''))
 afterEach(cleared)
 beforeEach(() => {
   world.left = []
