@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -66,8 +66,16 @@ jobs:
           EOF
           plutil -lint "$H/Contents/Info.plist"
           codesign -dv "$H/Contents/MacOS/orden-core" 2>&1 | head -5
+          launchctl print gui/$(id -u)/com.apple.notificationcenterui 2>&1 | head -30 || true
+          launchctl print-disabled gui/$(id -u) 2>&1 | grep -i -E 'notif|usernot' || true
+          launchctl enable gui/$(id -u)/com.apple.notificationcenterui || true
+          launchctl kickstart gui/$(id -u)/com.apple.notificationcenterui || true
+          sleep 3
+          pgrep -lf NotificationCenter || open /System/Library/CoreServices/NotificationCenter.app || true
+          sleep 3
+          pgrep -lf NotificationCenter || echo no NotificationCenter process
           osascript -e 'tell application "System Events" to get name of every process' | tr ',' '\n' | sed 's/^ //' | sort | tr '\n' ',' ; echo
-          logs() { log show --last 5m --style compact --predicate 'process == "usernoted" OR process == "orden-core" OR process == "NotificationCenter" OR subsystem == "com.apple.UserNotifications" OR subsystem == "com.apple.usernotificationsd"' 2>/dev/null | grep -i -E 'orden|not allowed|denied|authoriz|error' | grep -v -i -E 'appintents|linkd|CoreAnalytics' | cut -c1-400 | tail -80; defaults read com.apple.ncprefs apps 2>/dev/null | grep -B3 -A12 -i orden | head -40; }
+          logs() { log show --last 5m --style compact --predicate 'process == "usernoted" OR process == "orden-core" OR process == "NotificationCenter" OR subsystem == "com.apple.UserNotifications" OR subsystem == "com.apple.usernotificationsd"' 2>/dev/null | grep -i -E 'orden|not allowed|denied|authoriz|error' | grep -v -i -E 'appintents|linkd|CoreAnalytics' | cut -c1-400 | tail -80; defaults read com.apple.ncprefs apps 2>/dev/null | grep -B3 -A12 -i orden | head -40 || true; }
           codesign --force --sign - "$H"
           codesign -dv "$H" 2>&1 | head -6
           ORDEN_ELECTRON_CORE="$H/Contents/MacOS/orden-core" node lab/notes.mjs "$A/Contents/MacOS/Electron" signed
