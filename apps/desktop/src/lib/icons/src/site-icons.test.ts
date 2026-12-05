@@ -1,12 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AccountDouble } from '../../accounts/test/fakes'
+import { memoryStorage } from '../../../../test/disk'
 
 const kept = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => kept.get(key) ?? null,
-  setItem: (key: string, value: string) => void kept.set(key, value),
-  removeItem: (key: string) => void kept.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(kept))
 vi.mock('../../accounts/src/account.svelte', async () => ({
   account: (await import('../../accounts/test/fakes')).accountDouble(),
 }))

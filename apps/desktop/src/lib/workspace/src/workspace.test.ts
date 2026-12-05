@@ -162,6 +162,7 @@ async function preview(path: string) {
   return tab
 }
 beforeEach(() => {
+  workspace.device.reread()
   vi.useFakeTimers({ shouldAdvanceTime: true })
 })
 afterEach(async () => {

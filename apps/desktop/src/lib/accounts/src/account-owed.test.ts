@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 
 const server = vi.hoisted(() => ({
   sent: [] as Record<string, unknown>[],
@@ -6,11 +7,7 @@ const server = vi.hoisted(() => ({
   refuses: null as string | null,
 }))
 const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(held))
 vi.mock('./client', async (importOriginal) => {
   const original = await importOriginal<typeof import('./client')>()
   return {

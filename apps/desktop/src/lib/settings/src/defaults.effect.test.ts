@@ -1,13 +1,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 import '../../theme-ports'
 
 const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  clear: () => held.clear(),
-})
+vi.stubGlobal('localStorage', memoryStorage(held))
 Object.defineProperty(navigator, 'language', { configurable: true, value: 'en-US' })
 vi.doMock('../../platform/src/tauri', async (actual) => ({
   ...(await actual<typeof import('../../platform/src/tauri')>()),

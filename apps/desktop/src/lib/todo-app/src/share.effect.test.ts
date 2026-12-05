@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 
 const world = vi.hoisted(() => ({
   added: [] as { title: string; labels: readonly string[] }[],
@@ -7,11 +8,7 @@ const world = vi.hoisted(() => ({
   opened: [] as string[],
 }))
 const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(held))
 vi.mock('../../tasks-model/src/api', async (original) => ({
   ...(await original<typeof import('../../tasks-model/src/api')>()),
   todos: {

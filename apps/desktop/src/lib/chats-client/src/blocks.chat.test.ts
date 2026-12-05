@@ -1,5 +1,6 @@
 import type { Message, Who } from '@orden/chats'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 
 const ME: Who = 'user:me'
 const ANA: Who = 'user:ana'
@@ -10,11 +11,7 @@ const world = vi.hoisted(() => ({
   asked: [] as string[],
   kept: new Map<string, string>(),
 }))
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => world.kept.get(key) ?? null,
-  setItem: (key: string, value: string) => void world.kept.set(key, value),
-  removeItem: (key: string) => void world.kept.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(world.kept))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isNative: false,

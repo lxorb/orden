@@ -8,6 +8,11 @@ vi.stubGlobal('localStorage', {
   getItem: (key: string) => held.get(key) ?? null,
   setItem: (key: string, value: string) => void held.set(key, value),
   removeItem: (key: string) => void held.delete(key),
+  key: (index: number) => [...held.keys()][index] ?? null,
+  get length() {
+    return held.size
+  },
+  clear: () => held.clear(),
 })
 const { tabMenus, unloadTabs } = await import('../src/api')
 const { placed } = await import('../src/layout')

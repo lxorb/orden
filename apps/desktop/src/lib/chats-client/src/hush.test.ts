@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 
 const saved = vi.hoisted(() => [] as Record<string, unknown>[])
 vi.mock('../../accounts/src/account.svelte', () => ({
@@ -13,11 +14,7 @@ vi.mock('../../accounts/src/client', () => ({
   },
 }))
 const kept = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => kept.get(key) ?? null,
-  setItem: (key: string, value: string) => void kept.set(key, value),
-  removeItem: (key: string) => void kept.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(kept))
 const { hush, WEEKDAYS } = await import('./hush.svelte')
 describe('hush', () => {
   it('keeps hours that read, and null for every hour', () => {

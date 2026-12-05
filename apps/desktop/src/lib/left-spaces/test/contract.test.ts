@@ -5,8 +5,10 @@ vi.stubGlobal('localStorage', {
   getItem: (key: string) => held.get(key) ?? null,
   setItem: (key: string, value: string) => void held.set(key, value),
   removeItem: (key: string) => void held.delete(key),
-  key: () => null,
-  length: 0,
+  key: (index: number) => [...held.keys()][index] ?? null,
+  get length() {
+    return held.size
+  },
   clear: () => held.clear(),
 })
 const { forgetAccount, forgetHome, homeOf, keepHomes, leaveSpaces, leftBy, leftByAnother, leftGone, leftMoved } =
@@ -22,6 +24,8 @@ describe('the spaces this device left', () => {
     expect(leftByAnother('/s/none', 'a')).toBe(false)
   })
   test('follow a moved folder, drop a gone one, and forget an account’s marks', () => {
+    leaveSpaces('a', ['/s/one', '/s/two'])
+    leaveSpaces('b', ['/s/one', '/s/three'])
     leftMoved('/s/two', '/s/moved')
     expect(leftBy('/s/two')).toBe(null)
     expect(leftBy('/s/moved')).toBe('a')

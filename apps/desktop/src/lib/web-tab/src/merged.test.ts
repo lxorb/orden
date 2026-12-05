@@ -1,13 +1,10 @@
 import { getDomain } from 'tldts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Visit } from '@orden/scan/visits'
+import { memoryStorage } from '../../../../test/disk'
 
 const kept = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => kept.get(key) ?? null,
-  setItem: (key: string, value: string) => void kept.set(key, value),
-  removeItem: (key: string) => void kept.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(kept))
 const asked: { command: string; args: Record<string, unknown> }[] = []
 let failing: string | null = null
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({

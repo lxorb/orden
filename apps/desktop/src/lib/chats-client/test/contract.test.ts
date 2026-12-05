@@ -112,6 +112,11 @@ describe('the notification hours, previews and sound of another account (#2367)'
       getItem: (key: string) => kept.get(key) ?? null,
       setItem: (key: string, value: string) => void kept.set(key, value),
       removeItem: (key: string) => void kept.delete(key),
+      key: (index: number) => [...kept.keys()][index] ?? null,
+      get length() {
+        return kept.size
+      },
+      clear: () => kept.clear(),
     })
   })
   afterAll(() => vi.unstubAllGlobals())

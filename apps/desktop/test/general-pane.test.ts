@@ -1,12 +1,9 @@
 import { describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from './disk'
 
 const asked = vi.hoisted((): string[] => [])
 const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(held))
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', language: 'en' })
 vi.mock('../src/lib/platform/src/tauri', async (actual) => ({
   ...(await actual<typeof import('../src/lib/platform/src/tauri')>()),

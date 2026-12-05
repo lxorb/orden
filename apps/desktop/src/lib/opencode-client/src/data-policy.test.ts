@@ -4,13 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import policy from './data-policy.json'
+import { memoryStorage } from '../../../../test/disk'
 
 const shelf = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => shelf.get(key) ?? null,
-  setItem: (key: string, value: string) => void shelf.set(key, value),
-  removeItem: (key: string) => void shelf.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(shelf))
 const load = async () => {
   vi.resetModules()
   return import('./data-policy.svelte')

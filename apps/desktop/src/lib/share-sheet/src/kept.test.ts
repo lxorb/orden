@@ -1,12 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { KEPT, keepShared, lastShared, pathTo, placeFor, placeRows, type SharePlace, spaceFor } from './kept'
+import { memoryStorage } from '../../../../test/disk'
 
 const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(held))
 const TREE: SharePlace[] = [
   { id: '/home', label: 'Top of space' },
   {

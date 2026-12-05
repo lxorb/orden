@@ -1,12 +1,8 @@
 import { expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../../test/disk'
 
 const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => held.set(key, value),
-  removeItem: (key: string) => held.delete(key),
-  clear: () => held.clear(),
-})
+vi.stubGlobal('localStorage', memoryStorage(held))
 vi.mock('../../../accounts/src/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../accounts/src/client')>()),
   api: { signOut: () => Promise.resolve() },

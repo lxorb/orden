@@ -4,13 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { chatsEnding, portProvided, type PortName, showQuickAdd } from '@orden/contracts'
 import { leftOut } from '../app-build'
+import { memoryStorage } from './disk'
 
 const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(held))
 const LIB = join(fileURLToPath(new URL('..', import.meta.url)), 'src', 'lib')
 const WHOLE: readonly PortName[] = [
   'chats',

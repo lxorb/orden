@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../../test/disk'
 
 const disk = vi.hoisted(() => {
   const files = new Map<string, string | Uint8Array>()
@@ -176,11 +177,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
   },
 }))
 const said = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => said.get(key) ?? null,
-  setItem: (key: string, value: string) => void said.set(key, value),
-  removeItem: (key: string) => void said.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(said))
 const { internalInvoke } = await import('./route')
 const call = <T>(command: string, args: Record<string, unknown> = {}) => internalInvoke<T>(command, args)
 function workspace(...roots: string[]) {

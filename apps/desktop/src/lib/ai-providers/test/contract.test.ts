@@ -12,6 +12,11 @@ const kept = vi.hoisted(() => {
     getItem: (key: string) => held.get(key) ?? null,
     setItem: (key: string, value: string) => void held.set(key, value),
     removeItem: (key: string) => void held.delete(key),
+    key: (index: number) => [...held.keys()][index] ?? null,
+    get length() {
+      return held.size
+    },
+    clear: () => held.clear(),
   }
   Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true })
   return held

@@ -5,8 +5,10 @@ vi.stubGlobal('localStorage', {
   getItem: (key: string) => held.get(key) ?? null,
   setItem: (key: string, value: string) => void held.set(key, value),
   removeItem: (key: string) => void held.delete(key),
-  key: () => null,
-  length: 0,
+  key: (index: number) => [...held.keys()][index] ?? null,
+  get length() {
+    return held.size
+  },
   clear: () => held.clear(),
 })
 const gates = await import('../src/api')

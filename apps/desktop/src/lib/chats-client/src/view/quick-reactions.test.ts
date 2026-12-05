@@ -1,12 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../../test/disk'
 
 const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => held.set(key, value),
-  removeItem: (key: string) => held.delete(key),
-  clear: () => held.clear(),
-})
+vi.stubGlobal('localStorage', memoryStorage(held))
 const { FIRST_REACTIONS, quickReactions } = await import('./quick-reactions.svelte')
 beforeEach(() => quickReactions.forget())
 test('with nothing used yet, the quick reactions are the sensible first ones', () => {

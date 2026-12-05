@@ -4,13 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test, vi } from 'vitest'
 import { portProvided } from '@orden/contracts'
 import { leftOut } from '../app-build'
+import { memoryStorage } from './disk'
 
 const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(held))
 const LIB = join(fileURLToPath(new URL('..', import.meta.url)), 'src', 'lib')
 await import('../src/lib/sync-base-ports')
 await import('../src/lib/no-workspace-ports')

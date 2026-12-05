@@ -8,6 +8,11 @@ vi.stubGlobal('localStorage', {
   getItem: (key: string) => held.get(key) ?? null,
   setItem: (key: string, value: string) => void held.set(key, value),
   removeItem: (key: string) => void held.delete(key),
+  key: (index: number) => [...held.keys()][index] ?? null,
+  get length() {
+    return held.size
+  },
+  clear: () => held.clear(),
 })
 const A = `c_${'a'.repeat(32)}`
 const B = `c_${'b'.repeat(32)}`

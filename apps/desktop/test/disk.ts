@@ -153,8 +153,7 @@ export class Disk {
     return order(tree)
   }
 }
-export function memoryStorage(): Storage {
-  const store = new Map<string, string>()
+export function memoryStorage(store = new Map<string, string>()): Storage {
   return {
     get length() {
       return store.size

@@ -1,14 +1,8 @@
 import { expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 
 const kept = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => kept.get(key) ?? null,
-  setItem: (key: string, value: string) => void kept.set(key, value),
-  removeItem: (key: string) => void kept.delete(key),
-  key: () => null,
-  length: 0,
-  clear: () => kept.clear(),
-})
+vi.stubGlobal('localStorage', memoryStorage(kept))
 const { spaceSets, workspace } = await import('../../workspace/src/api')
 const { padTab, shown } = await import('./is.svelte')
 test.each([false, true])(

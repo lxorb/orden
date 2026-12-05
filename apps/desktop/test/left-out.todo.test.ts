@@ -4,13 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test, vi } from 'vitest'
 import { keyHint, keyPressed, portProvided, todoNotes } from '@orden/contracts'
 import { leftOut } from '../app-build'
+import { memoryStorage } from './disk'
 
 const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-})
+vi.stubGlobal('localStorage', memoryStorage(held))
 const opened = vi.hoisted(() => [] as string[])
 vi.mock('../src/lib/platform/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/platform/src/api')>()),
