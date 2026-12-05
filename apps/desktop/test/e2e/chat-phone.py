@@ -597,6 +597,7 @@ def steps(worker: harness.Worker) -> None:
     pushed()
     linked()
     shares()
+    PHONE.follows_look(SEEDED["tokens"][OWNER], open_within=10)
     both_lights()
     opens()
     PHONE.outlives_its_page()

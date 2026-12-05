@@ -725,6 +725,7 @@ def follows_the_account() -> None:
 def steps(worker: harness.Worker) -> None:
     signs_in(worker)
     follows_the_account()
+    PHONE.follows_look(SEEDED["token"])
     times()
     reaches(worker)
     tile()
