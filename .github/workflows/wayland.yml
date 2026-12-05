@@ -225,7 +225,7 @@ jobs:
           . scripts/stop-app.sh && stop_app /usr/share/Orden/orden
           rm -rf "$HOME/.config/so.orden.Orden" "$HOME/.local/share/so.orden.Orden"
           dbus-run-session -- bash scripts/wayland-launch.sh /usr/bin/orden
-      - name: A device's name refused for a note and a folder, under sway
+      - name: A device's name kept for a note and a folder, and given to no file on the disk, under sway
         if: always()
         env:
           OUT: wayland-out/reserved
