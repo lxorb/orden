@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::notices::{self, Notice};
-use crate::reminders::link::{self, Act};
+use crate::reminders::link;
 use crate::reminders::{macos, schedule, Planned};
 
 const ASKED: &str = "ORDEN_NOTIFY";
@@ -178,7 +178,7 @@ pub fn serve() {
         }
         None => false,
     };
-    std::process::exit(if done { 0 } else { 1 });
+    std::process::exit(i32::from(!done));
 }
 fn did(asked: Asked) -> bool {
     macos::say(asked.said);
@@ -309,16 +309,15 @@ pub(crate) fn clicked(response: &UNNotificationResponse) -> bool {
             });
             notice_link(id, nonce, typed.as_deref())
         }),
-        None => match macos::done_word(&action) {
-            Some(act) => {
+        None => {
+            if let Some(act) = macos::done_word(&action) {
                 let base = name.split('-').next().unwrap_or(&name);
                 base.split_once('.').map(|(id, nonce)| link::link(act, id, nonce))
-            }
-            None => {
+            } else {
                 macos::snoozed(&request, &action);
                 None
             }
-        },
+        }
     };
     let shell = shell.clone();
     std::thread::spawn(move || {
@@ -395,7 +394,7 @@ fn notice_read(url: &str) -> Option<Result<Pressed, &'static str>> {
     Some(Ok(Pressed { id, nonce, act, text }))
 }
 fn unhex(hex: &str) -> Option<String> {
-    if hex.len() % 2 != 0 {
+    if !hex.len().is_multiple_of(2) {
         return None;
     }
     let bytes: Option<Vec<u8>> = (0..hex.len())
