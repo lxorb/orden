@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+import mss
 from typing import Any, Callable
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -21,7 +22,7 @@ from native_app import config_of, endpoint, forward  # noqa: E402
 
 pk = importlib.import_module("parity-keys-drive")
 PLATFORM, MAC = pk.PLATFORM, pk.MAC
-BLINK = b"<div id=blink style='position:fixed;right:24px;bottom:24px;width:60px;height:60px;background:#000'></div><script>let on=false;setInterval(()=>{on=!on;document.getElementById('blink').style.background=on?'#fff':'#000'},150)</script>"
+BLINK = b"<div id=blink style='position:fixed;right:24px;bottom:24px;width:60px;height:60px;background:#000'></div><script>let on=false;const flips=[];setInterval(()=>{on=!on;document.getElementById('blink').style.background=on?'#fff':'#000';flips.push([Date.now(),on?1:0,document.visibilityState[0]]);if(flips.length>40)flips.shift();said.flips=flips},150)</script>"
 PAGE = pk.PAGE.replace(b"</script>", b"</script>" + BLINK, 1)
 class Handler(pk.Handler):
     def do_GET(self) -> None:  # noqa: N802 - the standard library's name
@@ -37,9 +38,9 @@ BOX = "((s) => { const all = [...document.querySelectorAll(s)].filter((one) => {
 TYPED = "((s) => { const one = [...document.querySelectorAll(s)].at(-1); const field = one && one.querySelector('input, textarea'); return field ? field.value : null })"
 PLACED = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent); return all.map(([id, one]) => ({ id, visible: !!one.sent.visible, away: !!one.sent.away, all: !!(one.sent.cut && one.sent.cut.all), hollows: one.sent.cut ? (one.sent.cut.hollows || []).length : 0, pictured: !!one.shot, grounded: !!one.grounded })) })()"
 PANE = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible && !one.sent.away); return all[0] ? all[0][1].sent.pane : null })()"
-PERIOD = 0.3
-QUARTER = 0.075
-WINDOW = 1.0
+WATCHED = 1.5
+STALE = 0.3
+SAMPLES = 8
 rows: list[dict[str, Any]] = []
 def row(name: str, check: str, said: Any, ok: bool | None, why: str = "") -> None:
     one = {"overlay": name, "check": check, "platform": PLATFORM, "said": said, "ok": ok}
@@ -60,41 +61,48 @@ class Layers:
         if not isinstance(pane, dict):
             return None
         return pane["x"] + pane["width"] - 54, pane["y"] + pane["height"] - 54
-    def looks(self, spot: tuple[float, float]) -> tuple[float, float, bool | None]:
+    def sampled(self, box: dict[str, int]) -> list[tuple[float, float, bool | None]]:
+        seen: list[tuple[float, float, bool | None]] = []
         began = time.monotonic()
-        one = self.drive.screen.colour(self.drive.screen.shot(), *spot)
-        return began, time.monotonic(), None if pk.near(one, pk.MAGENTA) else sum(one) > 382
-    def live(self, at: tuple[float, float] | None) -> bool | None:
-        self.watched: dict[str, Any] = {}
+        with mss.mss() as grabber:
+            while time.monotonic() - began < WATCHED:
+                at = time.time()
+                one = grabber.grab(box)
+                colour = one.pixel(one.width // 2, one.height // 2)
+                seen.append((at, time.time(), None if pk.near(colour, pk.MAGENTA) else sum(colour) > 382))
+                time.sleep(0.015)
+        return seen
+    def watch(self, at: tuple[float, float] | None) -> dict[str, Any]:
         if at is None:
-            return None
-        spot = self.drive.screen.at(*at)
-        first = self.looks(spot)
-        took = first[1] - first[0]
-        step = next(one for one in (QUARTER + PERIOD * (n // 2) + (PERIOD / 2) * (n % 2) for n in range(40)) if one >= took + 0.01)
-        window = max(WINDOW, 2 * step + took + 0.05)
-        shots = [first]
-        changed = None
-        while changed is None and shots[-1][0] - first[0] + step <= window:
-            time.sleep(max(0.0, first[0] + step * len(shots) - time.monotonic()))
-            shots.append(self.looks(spot))
-            lit = [one for one in shots if one[2] is not None]
-            if len({one[2] for one in lit}) > 1:
-                changed = round((shots[-1][1] - first[0]) * 1000)
-        self.watched = {"shot ms": round(took * 1000), "step ms": round(step * 1000), "window ms": round(window * 1000), "change seen after ms": changed, "shots": [[round((one[0] - first[0]) * 1000), round((one[1] - first[0]) * 1000), one[2]] for one in shots]}
-        return changed is not None
-    def old_schedule(self, at: tuple[float, float] | None) -> None:
-        if at is None:
-            return
-        spot = self.drive.screen.at(*at)
-        for turn in range(5):
-            shots = []
-            for _ in range(6):
-                shots.append(self.looks(spot))
-                time.sleep(0.08)
-            gaps = [round((shots[k + 1][0] - shots[k][0]) * 1000) for k in range(5)]
-            same = len({one[2] for one in shots if one[2] is not None}) < 2
-            row("probe", f"the old schedule, six shots 80 ms apart, on an idle live page (try {turn + 1})", {"ms between shots": gaps, "shot ms": [round((one[1] - one[0]) * 1000) for one in shots], "lit": [one[2] for one in shots], "all one colour": same}, None)
+            return {"live": None}
+        x, y = self.drive.screen.at(*at)
+        box = {"left": round(x) - 2, "top": round(y) - 2, "width": 5, "height": 5}
+        for _ in range(3):
+            seen = self.sampled(box)
+            if len(seen) >= SAMPLES:
+                break
+        flips = [(one[0] / 1000, one[1] == 1, one[2]) for one in pk.page_said("main", time.monotonic() + 0.35).get("flips", []) if len(one) == 3]
+        began = seen[0][0]
+        lags = []
+        for start, end, lit in seen:
+            if lit is None:
+                continue
+            states = [one[1] for one in flips if start <= one[0] <= end] + [one[1] for one in flips if one[0] <= start][-1:]
+            gone = [one[0] for one in flips if one[0] <= start]
+            if states and lit not in states and gone:
+                lags.append(start - gone[-1])
+        lit = [one for one in seen if one[2] is not None]
+        changes = [round((now[0] - began) * 1000) for was, now in zip(lit, lit[1:]) if now[2] != was[2]]
+        stale = round(max(lags, default=0) * 1000)
+        return {
+            "live": len(changes) >= 2 and stale <= STALE * 1000 if len(lit) >= SAMPLES and flips else None,
+            "stale ms": stale,
+            "samples": len(seen),
+            "slowest sample ms": round(max(one[1] - one[0] for one in seen) * 1000),
+            "screen changes ms": changes,
+            "page flips ms": [round((one[0] - began) * 1000) for one in flips if began <= one[0] <= began + WATCHED],
+            "page hidden": sorted({one[2] for one in flips if began <= one[0] <= began + WATCHED} - {"v"}),
+        }
     def drawn(self, box: dict[str, Any]) -> list[Any]:
         image = self.drive.screen.shot()
         inset = min(10.0, box["width"] / 4, box["height"] / 4)
@@ -112,8 +120,7 @@ class Layers:
             row(name, "staged over a live web tab", None, None, "the page did not take the keyboard from a click")
             return
         at = self.blink_at()
-        before = self.live(at)
-        before_watch = self.watched
+        before = self.watch(at)
         opening()
         box = None
         until = time.monotonic() + 4
@@ -129,15 +136,14 @@ class Layers:
         colours = self.drawn(box)
         hidden = [one for one in colours if pk.near(one, pk.MAGENTA, 30)]
         row(name, "is fully drawn above the page", {"box": box, "colours": colours}, not hidden)
-        under = None if self.inside(at, box) else self.live(at)
-        under_watch = self.watched if not self.inside(at, box) else {}
+        under = {"live": None} if self.inside(at, box) else self.watch(at)
         placed = [one for one in (self.js(PLACED) or []) if isinstance(one, dict) and one.get("id") == self.drive.ids["web"]]
         one = placed[0] if placed else {}
         if dims:
             row(name, "dims the page with the app: the page is shown as its picture under the backdrop", one, bool(one) and bool(one.get("pictured")) and bool(one.get("all") or one.get("away") or one.get("visible") is False))
         else:
             row(name, "cuts round itself and leaves the page placed, as the tab menu does", one, bool(one) and one.get("visible") is True and not one.get("away") and not one.get("all"))
-            row(name, "leaves the page live around it", {"live before": before, "live while open": under, "before": before_watch, "while open": under_watch}, under if before else None, "" if before else "the page was not seen live before it opened")
+            row(name, "leaves the page live around it", {"before": before, "while open": under}, under["live"] if before["live"] else None, "" if before["live"] else "the page was not seen live before it opened")
             row(name, "holds a picture of the page under it, so its shadow and its fade are drawn over the page", one, bool(one.get("pictured")) and bool(one.get("grounded")))
         if takes == "auto":
             takes = "text" if box.get("typing") else "keys"
@@ -149,16 +155,17 @@ class Layers:
             again = self.box(selector) or {}
             row(name, "holds the keyboard", {"focus": again.get("focus"), "holds": again.get("holds")}, bool(again.get("focus") and again.get("holds")))
         closing()
-        time.sleep(0.8)
+        shut = self.watch(at)
         gone = self.box(selector) is None
+        row(name, f"draws the page again within {round(STALE * 1000)} ms of each change once it closes", {"after": shut, "before": before}, shut["live"])
         row(name, "closes", {"gone": gone}, gone)
         token = self.drive.token()
         taken = self.drive.focus_page()
         self.drive.keys.typed(token)
         time.sleep(0.5)
         landed = self.drive.landed("web", token)
-        after = self.live(self.blink_at())
-        row(name, "leaves the page live and taking typing", {"took a click": taken, "typed": landed, "live": after, "watch": self.watched}, bool(taken and landed and after is not False))
+        after = self.watch(self.blink_at())
+        row(name, "leaves the page live and taking typing", {"took a click": taken, "typed": landed, "watch": after}, bool(taken and landed and after["live"] is not False))
     def run(self) -> None:
         keys = self.drive.keys
         escape = lambda: keys.chord("Escape")  # noqa: E731
@@ -189,7 +196,8 @@ class Layers:
             if isinstance(pane, dict):
                 keys.move(*self.drive.screen.at(pane["x"] + pane["width"] / 2, pane["y"] + pane["height"] / 2))
         if self.staged():
-            self.old_schedule(self.blink_at())
+            for turn in range(3):
+                row("probe", f"an idle live page (try {turn + 1})", self.watch(self.blink_at()), None)
         self.case("tab menu", ".orden-layer.menu", right_click_tab, escape)
         self.case("command palette", ".orden-screen.palette", lambda: keys.chord("Mod-Shift-p"), escape, dims=True)
         self.case("space picker", ".orden-screen.picker", lambda: keys.chord("Mod-Shift-s" if MAC else "Mod-Space"), escape, dims=True)
