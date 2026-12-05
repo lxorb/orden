@@ -26,6 +26,7 @@ export interface OrdenSystem {
   pushTaken(said: string): string
   trackState(said: string, json: string): void
   trackTaken(said: string): string
+  handOut(said: string, name: string, mime: string, text: string): boolean
   drawn(): void
 }
 export function method<K extends keyof OrdenSystem>(name: K): OrdenSystem[K] | undefined {

@@ -8,6 +8,7 @@ export { default as Spent } from './Spent.svelte'
 export { default as Stats } from './Stats.svelte'
 export const loadPlaces = () => import('./Places.svelte')
 export const loadTimeline = () => import('./Timeline.svelte')
+export const loadData = () => import('./data')
 export { readSpec } from '../spec'
 export { ticking } from '../watched.svelte'
 export { undone } from '../edit'

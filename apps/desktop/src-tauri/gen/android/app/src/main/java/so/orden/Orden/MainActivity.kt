@@ -1,6 +1,7 @@
 package so.orden.Orden
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -19,6 +20,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -90,6 +92,35 @@ class MainActivity : TauriActivity() {
   private val frame: String = UUID.randomUUID().toString()
 
   private val dictation by lazy { Dictation(this) }
+
+  private var handing: ByteArray? = null
+
+  private val saving =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      val bytes = handing
+      handing = null
+      val target = result.data?.data
+      val saved =
+        result.resultCode == RESULT_OK && target != null && bytes != null &&
+          runCatching { contentResolver.openOutputStream(target, "wt")?.use { it.write(bytes) } != null }
+            .getOrDefault(false)
+      tell("window.__ordenHandedOut?.($saved)")
+    }
+
+  private fun saveAs(name: String, mime: String, text: String) {
+    handing = text.toByteArray()
+    val asking =
+      Intent(Intent.ACTION_CREATE_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType(mime)
+        .putExtra(Intent.EXTRA_TITLE, name)
+    try {
+      saving.launch(asking)
+    } catch (gone: ActivityNotFoundException) {
+      handing = null
+      tell("window.__ordenHandedOut?.(false)")
+    }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge(
@@ -421,5 +452,12 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun trackTaken(said: String): String =
       if (said == frame) Track.taken(this@MainActivity) else "[]"
+
+    @JavascriptInterface
+    fun handOut(said: String, name: String, mime: String, text: String): Boolean {
+      if (said != frame) return false
+      runOnUiThread { saveAs(name.take(120), mime, text) }
+      return true
+    }
   }
 }

@@ -46,6 +46,7 @@ describe('Orden Track, which is the time tracker and nothing else (#2286)', () =
       'Now',
       'Spent',
       'Stats',
+      'loadData',
       'loadPlaces',
       'loadTimeline',
       'readSpec',

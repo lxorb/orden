@@ -2,6 +2,7 @@ import json
 import re
 import sys
 import time
+from collections.abc import Callable
 from typing import Any
 from xml.etree import ElementTree
 import harness
@@ -461,13 +462,13 @@ def stats_kinds() -> None:
     say(f"spans with an untracked hour and a website: {page.evaluate(SEEN)}")
     page.press("[data-tab=stats]")
     page.wait_for("!!document.querySelector('[data-track-total]')", "Stats")
-    page.press("[data-track-range=day]")
+    keep("[data-track-range=day]")
     title = titled("", "the day's title")
-    page.press("[data-track-step-before]")
+    keep("[data-track-step-before]")
     title = titled(title, "a touch on Before stepping to yesterday")
     if title != "Yesterday":
         wrong(f"one step back from today is titled {title!r}")
-    page.press("[data-track-untracked]")
+    keep("[data-track-untracked]")
     page.wait_for(
         "Number(document.querySelector('[data-track-total]')?.dataset.trackUntrackedMs) >= 3600000"
         " && !!document.querySelector('[data-track-row=Untracked]')",
@@ -476,8 +477,7 @@ def stats_kinds() -> None:
     time.sleep(1)
     PHONE.shot("7b-untracked")
     PHONE.look("stats untracked")
-    page.evaluate("document.querySelector('[data-track-places] button').scrollIntoView({ block: 'center' })")
-    page.press("[data-track-places] button")
+    keep("[data-track-places] button")
     page.wait_for("!!document.querySelector('[data-track-places-page] [data-track-place]')", "where time went")
     time.sleep(1)
     PHONE.shot("7c-places")
@@ -491,8 +491,7 @@ def stats_kinds() -> None:
     page.wait_for("!document.querySelector('[data-sheet-menu]')", "Back closing Count as")
     PHONE.back()
     page.wait_for("!document.querySelector('[data-track-places-page]')", "Back closing where time went")
-    page.evaluate("document.querySelector('[data-track-range=year]').scrollIntoView({ block: 'center' })")
-    page.press("[data-track-range=year]")
+    keep("[data-track-range=year]")
     title = titled("Yesterday", "a touch on Year")
     if not re.fullmatch(r"\d{4}", title):
         wrong(f"Year is titled {title!r}")
@@ -518,13 +517,14 @@ def stats_kinds() -> None:
         time.sleep(1)
         PHONE.shot("7g-year-dark")
         PHONE.look("stats year")
-        page.press("[data-track-places] button")
+        keep("[data-track-places] button")
         page.wait_for("!!document.querySelector('[data-track-places-page] [data-track-place]')", "where time went")
         time.sleep(1)
         PHONE.shot("7h-places-dark")
         PHONE.back()
         page.wait_for("!document.querySelector('[data-track-places-page]')", "Back closing where time went")
         page.press("[data-tab=day]")
+        page.wait_for("!!document.querySelector('[data-track=day]')", "Day")
         page.press("[data-track-timeline-open]")
         page.wait_for("!!document.querySelector('[data-track-timeline] [data-time-schedule]')", "the timeline")
         time.sleep(1)
@@ -550,13 +550,13 @@ def turned() -> None:
             sides(where)
             PHONE.shot(f"12-stats-turned-{rotation}")
             title = str(page.evaluate(TITLE))
-            page.press("[data-track-range=month]")
+            keep("[data-track-range=month]")
             title = titled(title, f"a touch on Month, turned to {rotation}")
-            page.press("[data-track-step-before]")
+            keep("[data-track-step-before]")
             titled(title, f"a touch on Before, turned to {rotation}")
-            page.press("[data-track-range=year]")
+            keep("[data-track-range=year]")
             page.wait_for(f"/^\\d{{4}}$/.test({TITLE})", f"a touch on Year, turned to {rotation}")
-            page.press("[data-track-places] button")
+            keep("[data-track-places] button")
             page.wait_for("!!document.querySelector('[data-track-places-page] [data-track-place]')", f"where time went, turned to {rotation}")
             time.sleep(1)
             PHONE.look(f"where time went turned to {rotation}")
@@ -575,6 +575,86 @@ def turned() -> None:
         finally:
             adb("shell", "settings", "put", "system", "user_rotation", "0")
         PHONE.settles(lambda across, down: across < down, f"the page did not turn back from rotation {rotation}")
+def documents() -> bool:
+    said = adb("shell", "dumpsys", "activity", "activities", check=False)
+    top = re.findall(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*", said)
+    return any("documentsui" in one for one in top)
+def picker(what: str) -> bool:
+    until = time.monotonic() + 20
+    while time.monotonic() < until:
+        if documents():
+            time.sleep(2)
+            return True
+        time.sleep(1)
+    wrong(f"{what} opened no system file screen")
+    return False
+def told(start: str, what: str) -> str:
+    said = PHONE.page.wait_for(
+        f"(() => {{ const one = document.querySelector('[data-track-told]')?.textContent.trim() ?? ''; return one.startsWith({json.dumps(start)}) ? one : '' }})()",
+        what,
+        40,
+    )
+    return str(said)
+def pressed_on_screen(name: str, match: Callable[[dict[str, str]], bool]) -> bool:
+    for _ in range(2):
+        nodes = drawn(name)
+        found = next((one for one in nodes if match(one)), None)
+        if found is not None:
+            adb("shell", "input", "tap", *centre(found))
+            return True
+        if phone_kit.keys_top() is not None:
+            adb("shell", "input", "keyevent", "4")
+            time.sleep(2)
+    return False
+def exported(node: dict[str, str]) -> bool:
+    return node.get("text", "").startswith("Time") and node.get("text", "").endswith(".json")
+def keep(selector: str) -> None:
+    page = PHONE.page
+    page.evaluate(f"document.querySelector({json.dumps(selector)}).scrollIntoView({{ block: 'center' }})")
+    time.sleep(1)
+    page.press(selector)
+def keeps() -> None:
+    page = PHONE.page
+    page.press("[data-phone-you]")
+    page.wait_for("!!document.querySelector('[data-track-settings]')", "Settings")
+    keep("[data-track-keep=json]")
+    if picker("Export as JSON"):
+        PHONE.shot("13-save")
+        if not pressed_on_screen("13-save", lambda one: one.get("text", "").lower() == "save" and one.get("enabled") == "true"):
+            wrong("the screen to save the export offers no Save")
+            PHONE.back()
+        else:
+            say(told("Saved", "the export saved where the phone asked"))
+            listed = adb("shell", "ls", "/storage/emulated/0/Download/", check=False).splitlines()
+            found = [one.strip() for one in listed if one.strip().startswith("Time") and one.strip().endswith(".json")]
+            say(f"exported files in Download: {found}")
+            if not found:
+                wrong("Export as JSON said it saved, and no Time.json is in Download")
+            elif '"orden-time"' not in adb("shell", "head", "-c", "200", f"/storage/emulated/0/Download/{found[0]}", check=False):
+                wrong(f"the saved {found[0]} does not hold the time as JSON")
+    keep("[data-track-keep=import]")
+    if picker("Import"):
+        PHONE.shot("13-open")
+        if pressed_on_screen("13-open", exported):
+            say(told("Imported", "the export picked again to import"))
+        else:
+            say("the file screen did not show the saved export to pick, so Import was only opened and closed")
+            PHONE.back()
+    keep("[data-track-keep=watch]")
+    if picker("Import watch data"):
+        PHONE.shot("13-watch")
+        PHONE.back()
+    until = time.monotonic() + 20
+    while time.monotonic() < until and not PHONE.resumed():
+        time.sleep(1)
+    if not PHONE.resumed():
+        wrong("Back from the file screen did not come back to Track")
+        front()
+    time.sleep(1)
+    PHONE.look("settings data")
+    PHONE.shot("13-data")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-track-settings]')", "Back closing Settings")
 def reaches(worker: harness.Worker) -> None:
     until = time.monotonic() + 90
     names: list[str] = []
@@ -653,6 +733,7 @@ def steps(worker: harness.Worker) -> None:
     screens()
     stats_kinds()
     turned()
+    keeps()
     PHONE.linked("orden-track://day", "document.querySelector('[data-track]')?.dataset.track === 'day'", "Day")
     both_lights()
     PHONE.page.press("[data-tab=now]")

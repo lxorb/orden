@@ -1,5 +1,6 @@
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 os.environ["ORDEN_APP"] = "track"
@@ -53,6 +54,7 @@ window.__ORDEN_SYSTEM__ = {
   trackState(said, json) { if (said === 'word') window.ordenPhone.states.push(JSON.parse(json)) },
   trackTaken(said) { const held = window.ordenPhone.asked; window.ordenPhone.asked = '[]'; return said === 'word' ? held : '[]' },
   handed(said) { const link = window.ordenPhone.link; window.ordenPhone.link = ''; return JSON.stringify({ command: '', open: '', tick: '', link }) },
+  handOut(said, name, mime, text) { window.ordenPhone.out = { name, mime, text }; setTimeout(() => window.__ordenHandedOut && window.__ordenHandedOut(true), 0); return said === 'word' },
 }
 """
 LAST = "window.ordenPhone.states[window.ordenPhone.states.length - 1]"
@@ -215,6 +217,33 @@ def stats_more(page: Any) -> None:
         }}"""
     )
     wait_for(page, "!document.querySelector('[data-track-places]')", "where time went hidden with nothing seen")
+def told(page: Any, words: str, what: str) -> None:
+    wait_for(page, f"document.querySelector('[data-track-told]')?.textContent.trim() === {json.dumps(words)}", what)
+def kept(page: Any) -> None:
+    page.locator("[data-phone-you]").tap()
+    page.locator("[data-track-settings]").wait_for(state="visible")
+    page.locator("[data-track-keep=json]").tap()
+    told(page, "Saved Time.json", "Export as JSON handed to the phone to save")
+    out = page.evaluate("window.ordenPhone.out")
+    if out["mime"] != "application/json" or '"orden-time"' not in out["text"]:
+        wrong(f"the phone was handed {out['name']} as {out['mime']}, not the time as JSON")
+    gone = page.evaluate(f"(() => {{ const one = {TIME}.spans.find((span) => span.end); {TIME}.removeSpan(one.id); return one.id }})()")
+    with page.expect_file_chooser() as chosen:
+        page.locator("[data-track-keep=import]").tap()
+    chosen.value.set_files(files=[{"name": out["name"], "mimeType": out["mime"], "buffer": out["text"].encode()}])
+    told(page, "Imported 1 entry", "the export imported again, bringing back the one block removed")
+    if not page.evaluate(f"{TIME}.spans.some((span) => span.id === {json.dumps(gone)})"):
+        wrong("Import did not bring back the removed block")
+    with page.expect_file_chooser() as chosen:
+        page.locator("[data-track-keep=watch]").tap()
+    if not chosen.value.is_multiple():
+        wrong("Import watch data takes one file at a time")
+    chosen.value.set_files(files=[{"name": "walk.fit", "mimeType": "application/octet-stream", "buffer": b"not a fit file"}])
+    told(page, "Imported 0 files, 1 could not be read", "a file that is not FIT data reported")
+    checked(page, "Settings at 360 after an import")
+    shots(page, "10b-data-360")
+    page.go_back()
+    wait_for(page, "!document.querySelector('[data-track-settings]')", "Back closing Settings at 360")
 def timeline(page: Any) -> None:
     page.locator("[data-track-timeline-open]").tap()
     page.locator("[data-track-timeline] [data-time-schedule]").wait_for(state="visible")
@@ -413,6 +442,13 @@ def drive(browser: Browser) -> None:
     page.locator("[data-track-settings]").wait_for(state="visible")
     checked(page, "Settings")
     DRIVE.shot(page, "7-settings")
+    with page.expect_download() as got:
+        page.locator("[data-track-keep=csv]").tap()
+    sheet = got.value
+    if not sheet.suggested_filename.endswith(".csv") or "Reading" not in Path(sheet.path()).read_text(encoding="utf-8"):
+        wrong(f"Export as CSV gave {sheet.suggested_filename} without the activities")
+    wait_for(page, "document.querySelector('[data-track-told]')?.textContent.includes('Saved')", "Export as CSV saying it saved")
+    shots(page, "7a-data")
     page.locator("[data-phone-scheme=dark]").tap()
     wait_for(page, "document.documentElement.dataset.theme === 'dark'", "the dark scheme")
     page.go_back()
@@ -500,6 +536,7 @@ def drive(browser: Browser) -> None:
     if fit[0] > fit[1] + 1:
         wrong(f"the five ranges need {fit[0]}px and have {fit[1]}px at 360")
     shots(page, "10-stats-360")
+    kept(page)
     phone.close()
 raise SystemExit(
     DRIVE.run(

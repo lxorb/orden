@@ -32,6 +32,12 @@ export interface TrackParts {
     onpick: (drill: Drill) => void
     onplaces: (span: Span) => void
   }>
+  loadData(): Promise<{
+    exportCsv(): Promise<string | null>
+    exportJson(): Promise<string | null>
+    importJson(): Promise<string | null>
+    importWatch(): Promise<string | null>
+  }>
   loadPlaces(): Promise<{ default: Component<{ span: Span; now: number; onback: () => void }> }>
   loadTimeline(): Promise<{ default: Component<{ day: number; title: string; now: number; onback: () => void }> }>
   readonly Spent: Component<{ drill: Drill; now: number; onback: () => void; onedit: () => void; onmanage: () => void }>

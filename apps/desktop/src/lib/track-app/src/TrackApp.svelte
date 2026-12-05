@@ -178,6 +178,7 @@
               {#snippet over()}
                 <Settings
                   reminders={screens.reminders}
+                  keeping={() => screens.loadData()}
                   onrefresh={() => screens.refreshed()}
                   onactivities={manage}
                   onback={() => (nav.settings = false)}
