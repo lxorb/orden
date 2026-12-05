@@ -28,7 +28,10 @@ vi.mock('../../web-backend/src/api', async (importOriginal) => ({
     return Promise.resolve(path)
   },
 }))
-vi.mock('../../downloads/src/api', () => ({ downloadStarted: () => undefined }))
+vi.mock('../../downloads/src/api', () => ({
+  downloadStarted: () => undefined,
+  giveOut: (_name: string, blob: Blob) => Promise.resolve(!!URL.createObjectURL(blob)),
+}))
 vi.mock('@tauri-apps/plugin-opener', () => ({
   revealItemInDir: (path: string) => {
     reached.push(`system ${path}`)

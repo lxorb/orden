@@ -31,7 +31,14 @@
 >
   <div class="orden-segmented tabs" role="tablist">
     {#each TABS as [id, label] (id)}
-      <button type="button" role="tab" class:on={tab === id} aria-selected={tab === id} onclick={() => ontab(id)}>
+      <button
+        type="button"
+        role="tab"
+        class:on={tab === id}
+        aria-selected={tab === id}
+        data-share-tab={id}
+        onclick={() => ontab(id)}
+      >
         {label}
       </button>
     {/each}

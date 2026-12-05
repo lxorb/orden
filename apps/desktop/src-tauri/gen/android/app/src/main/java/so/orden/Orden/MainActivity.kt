@@ -14,6 +14,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.util.Base64
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.JavascriptInterface
@@ -107,8 +108,8 @@ class MainActivity : TauriActivity() {
       tell("window.__ordenHandedOut?.($saved)")
     }
 
-  private fun saveAs(name: String, mime: String, text: String) {
-    handing = text.toByteArray()
+  private fun saveAs(name: String, mime: String, bytes: ByteArray) {
+    handing = bytes
     val asking =
       Intent(Intent.ACTION_CREATE_DOCUMENT)
         .addCategory(Intent.CATEGORY_OPENABLE)
@@ -454,9 +455,10 @@ class MainActivity : TauriActivity() {
       if (said == frame) Track.taken(this@MainActivity) else "[]"
 
     @JavascriptInterface
-    fun handOut(said: String, name: String, mime: String, text: String): Boolean {
+    fun handOut(said: String, name: String, mime: String, base64: String): Boolean {
       if (said != frame) return false
-      runOnUiThread { saveAs(name.take(120), mime, text) }
+      val bytes = runCatching { Base64.decode(base64, Base64.DEFAULT) }.getOrNull() ?: return false
+      runOnUiThread { saveAs(name.take(120), mime, bytes) }
       return true
     }
   }

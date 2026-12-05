@@ -13,6 +13,7 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 import harness
 
 PORT = 8799
@@ -73,8 +74,8 @@ PROBE = """(() => {
       rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth && !clippedAway(el, rect)
   }
   const onTop = (el, rect = el.getBoundingClientRect()) => {
-    const x = Math.min(innerWidth - 1, Math.max(0, rect.left + rect.width / 2))
-    const y = Math.min(innerHeight - 1, Math.max(0, rect.top + rect.height / 2))
+    const x = Math.min(innerWidth - 1, Math.max(0, (rect.left + rect.right) / 2))
+    const y = Math.min(innerHeight - 1, Math.max(0, (rect.top + rect.bottom) / 2))
     const hit = document.elementFromPoint(x, y)
     return !!hit && (el === hit || el.contains(hit) || hit.contains(el))
   }
@@ -129,6 +130,21 @@ PROBE = """(() => {
     }
     return rect.right > innerWidth + 1 || rect.left < -1
   }).map(([el]) => named(el))
+  const cut = all
+    .filter((el) => el.matches(TAPS) && !el.matches(':disabled, [aria-disabled=true]'))
+    .flatMap((el) => {
+      let up = el.parentElement
+      while (up && up !== document.body && !rolls(style(up).overflowX)) up = up.parentElement
+      if (!up || up === document.body || up.scrollWidth <= up.clientWidth + 1) return []
+      const rect = el.getBoundingClientRect()
+      const part = shownPart(el, rect)
+      if (!onTop(el, part)) return []
+      const box = up.getBoundingClientRect()
+      const hidden = up.scrollWidth - up.clientWidth
+      return hidden < rect.width && (rect.left < box.left - 1 || rect.right > box.right + 1)
+        ? [`${named(el)} is cut to ${Math.round(part.right - part.left)} of ${Math.round(rect.width)} by a sideways scroller`]
+        : []
+    })
   const lines = (el) => {
     const range = document.createRange()
     range.selectNodeContents(el)
@@ -216,6 +232,7 @@ PROBE = """(() => {
     small,
     crowded,
     clipped,
+    cut,
     overlapping,
     faint: [...faint.values()],
     unknown,
@@ -506,6 +523,14 @@ class Page:
         if not box:
             raise SystemExit(f"nothing to tap at {selector}")
         adb("shell", "input", "tap", str(screen()[0] // 2), str(int((box[0] + box[1]) / 2 * said["ratio"])))
+DOWNLOADS = "/storage/emulated/0/Download"
+def documents() -> bool:
+    said = adb("shell", "dumpsys", "activity", "activities", check=False)
+    top = re.findall(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*", said)
+    return any("documentsui" in one for one in top)
+def centre(node: dict[str, str]) -> tuple[str, str]:
+    left, top, right, bottom = (int(one) for one in re.findall(r"\d+", node.get("bounds", "")))
+    return str((left + right) // 2), str((top + bottom) // 2)
 FIRST = ".setup, [data-sign-in]"
 def alone(page: Page) -> None:
     page.wait_for(f"!!document.querySelector({json.dumps(FIRST)})", "the first screen")
@@ -640,7 +665,7 @@ class Phone:
         where = f"{name}{' ' + shape if shape else ''}{' dark' if said['dark'] else ''}"
         self.looks[where] = said
         wide = ["the page is wider than the screen"] if said["wide"] else []
-        self.count("clipped text", where, [*said["clipped"], *wide])
+        self.count("clipped text", where, [*said["clipped"], *said["cut"], *wide])
         self.count("overlapping text", where, said["overlapping"])
         self.count("header off the screen", where, self.page.evaluate(f"({HEADS})()"))
         self.count("target in the gesture strip", where, self.page.evaluate(f"{IN_THE_STRIP}({GESTURE_STRIP}, {EDGE_FLOOR})"))
@@ -673,6 +698,65 @@ class Phone:
         return any(f"{self.package}/" in one for one in top)
     def back(self) -> None:
         adb("shell", "input", "keyevent", "4")
+    def drawn(self, name: str) -> list[dict[str, str]]:
+        for _ in range(4):
+            said = adb("exec-out", "uiautomator", "dump", "/dev/tty", check=False)
+            if "<node" in said:
+                self.shots.mkdir(parents=True, exist_ok=True)
+                (self.shots / f"{name}.xml").write_text(said, encoding="utf-8")
+                root = ElementTree.fromstring(said[said.index("<") : said.rindex(">") + 1])
+                return [dict(one.attrib) for one in root.iter("node")]
+            time.sleep(2)
+        self.say(f"{name}: the phone would not describe its screen")
+        return []
+    def picker(self, what: str) -> bool:
+        until = time.monotonic() + 20
+        while time.monotonic() < until:
+            if documents():
+                time.sleep(2)
+                return True
+            time.sleep(1)
+        self.wrong(f"{what} opened no system file screen")
+        return False
+    def pressed_on_screen(self, name: str, match: Callable[[dict[str, str]], bool]) -> bool:
+        for _ in range(2):
+            found = next((one for one in self.drawn(name) if match(one)), None)
+            if found is not None:
+                adb("shell", "input", "tap", *centre(found))
+                return True
+            if keys_top() is not None:
+                adb("shell", "input", "keyevent", "4")
+                time.sleep(2)
+        return False
+    def saves_out(self, what: str, shot: str, named: Callable[[str], bool], holds: str, told: Callable[[], str] | None = None) -> str | None:
+        if not self.picker(what):
+            return None
+        self.shot(shot)
+        if not self.pressed_on_screen(shot, lambda one: one.get("text", "").lower() == "save" and one.get("enabled") == "true"):
+            self.wrong(f"the screen to save {what} offers no Save")
+            self.back()
+            return None
+        if told is not None:
+            self.say(told())
+        until = time.monotonic() + 30
+        found: list[str] = []
+        while time.monotonic() < until and not found:
+            listed = adb("shell", "ls", DOWNLOADS, check=False).splitlines()
+            found = [one.strip() for one in listed if named(one.strip())]
+            if not found:
+                time.sleep(1)
+        self.say(f"{what}: saved in Download as {found}")
+        if not found:
+            self.wrong(f"{what} went through the save screen, and nothing of it is in Download")
+            return None
+        def read() -> str:
+            return adb("shell", "head", "-c", "400", shlex.quote(f"{DOWNLOADS}/{found[0]}"), check=False)
+        until = time.monotonic() + 30
+        while time.monotonic() < until and holds not in read():
+            time.sleep(1)
+        if holds not in read():
+            self.wrong(f"the saved {found[0]} does not hold {holds!r}: {read()[:120]!r}")
+        return found[0]
     def swipes_back(self, gone: str, what: str) -> None:
         page = self.page
         said = page.evaluate(

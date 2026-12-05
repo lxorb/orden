@@ -286,6 +286,36 @@ def note_head(page: Page) -> None:
         elif json.loads(caret)[0] < head["title"][3]:
             wrong(f"a tap {what} draws the caret at {caret}, above the title's end at {head['title'][3]}")
         PHONE.keys_down(f"after the tap {what}")
+def exports(page: Page) -> None:
+    page.press("[data-phone-share]")
+    page.wait_for("!!document.querySelector('[data-share-tab=export]')", "Share opening its sheet")
+    time.sleep(1)
+    PHONE.look("share sheet")
+    page.press("[data-share-tab=export]")
+    page.wait_for("!!document.querySelector('[data-export-out=md]')", "the Export tab")
+    time.sleep(1)
+    PHONE.shot("16-export")
+    PHONE.look("export")
+    PHONE.night(True)
+    time.sleep(1)
+    PHONE.shot("16-export-dark")
+    PHONE.look("export")
+    PHONE.night(False)
+    time.sleep(1)
+    page.press("[data-export-out=md]")
+    PHONE.saves_out("Export as Markdown", "16-save", lambda one: one.startswith("Heron") and one.endswith(".md"), "heron")
+    until = time.monotonic() + 20
+    while time.monotonic() < until and not PHONE.resumed():
+        time.sleep(1)
+    if not PHONE.resumed():
+        wrong("saving the export did not come back to Notes")
+        adb("shell", "am", "start", "-W", "-n", f"{PHONE.package}/{phone_kit.ACTIVITY}")
+    time.sleep(1)
+    left = adb("shell", "run-as", PHONE.package, "find", ".", "-path", "*Exports*", check=False).strip()
+    if "Heron" in left:
+        wrong(f"the export was also kept in the app's own folder, where no one reaches it: {left}")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-share-tab]')", "Back closing the Share sheet")
 def opens_and_closes() -> None:
     page = PHONE.page
     path = page.evaluate(
@@ -647,6 +677,7 @@ def steps(worker: harness.Worker) -> None:
     PHONE.starts()
     heron()
     note_head(PHONE.page)
+    exports(PHONE.page)
     PHONE.shaped("note", kept, heron)
     if phone_kit.NIGHT:
         PHONE.memory(opens_and_closes)

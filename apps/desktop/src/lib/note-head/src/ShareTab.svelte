@@ -315,6 +315,14 @@
     font-weight: var(--weight-strong);
     cursor: default;
   }
+  :global([data-touch]) .access {
+    flex-wrap: wrap;
+  }
+  :global([data-touch]) .share-link {
+    flex: 1 0 100%;
+    justify-content: center;
+    height: var(--touch-target);
+  }
   @media (hover: hover) {
     .share-link:hover:not(:disabled) {
       border-color: var(--accent);

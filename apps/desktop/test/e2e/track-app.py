@@ -54,7 +54,7 @@ window.__ORDEN_SYSTEM__ = {
   trackState(said, json) { if (said === 'word') window.ordenPhone.states.push(JSON.parse(json)) },
   trackTaken(said) { const held = window.ordenPhone.asked; window.ordenPhone.asked = '[]'; return said === 'word' ? held : '[]' },
   handed(said) { const link = window.ordenPhone.link; window.ordenPhone.link = ''; return JSON.stringify({ command: '', open: '', tick: '', link }) },
-  handOut(said, name, mime, text) { window.ordenPhone.out = { name, mime, text }; setTimeout(() => window.__ordenHandedOut && window.__ordenHandedOut(true), 0); return said === 'word' },
+  handOut(said, name, mime, base64) { window.ordenPhone.out = { name, mime, text: new TextDecoder().decode(Uint8Array.from(atob(base64), (one) => one.charCodeAt(0))) }; setTimeout(() => window.__ordenHandedOut && window.__ordenHandedOut(true), 0); return said === 'word' },
 }
 """
 LAST = "window.ordenPhone.states[window.ordenPhone.states.length - 1]"

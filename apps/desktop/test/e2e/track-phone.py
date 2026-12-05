@@ -2,9 +2,7 @@ import json
 import re
 import sys
 import time
-from collections.abc import Callable
 from typing import Any
-from xml.etree import ElementTree
 import harness
 import phone_kit
 from phone_kit import adb
@@ -193,19 +191,8 @@ def shown() -> None:
     time.sleep(2)
     if phone_kit.notified(PHONE.package, "Reading"):
         wrong("Stop in the notification left the notification up")
-def drawn(name: str) -> list[dict[str, str]]:
-    for _ in range(4):
-        said = adb("exec-out", "uiautomator", "dump", "/dev/tty", check=False)
-        if "<node" in said:
-            (PHONE.shots / f"{name}.xml").write_text(said, encoding="utf-8")
-            root = ElementTree.fromstring(said[said.index("<") : said.rindex(">") + 1])
-            return [dict(one.attrib) for one in root.iter("node")]
-        time.sleep(2)
-    say(f"{name}: the phone would not describe its screen")
-    return []
-def centre(node: dict[str, str]) -> tuple[str, str]:
-    left, top, right, bottom = (int(one) for one in re.findall(r"\d+", node.get("bounds", "")))
-    return str((left + right) // 2), str((top + bottom) // 2)
+drawn = PHONE.drawn
+centre = phone_kit.centre
 def part(nodes: list[dict[str, str]], name: str) -> dict[str, str] | None:
     return next((one for one in nodes if one.get("resource-id", "").endswith(f":id/{name}")), None)
 def said(nodes: list[dict[str, str]], words: str) -> dict[str, str] | None:
@@ -575,19 +562,6 @@ def turned() -> None:
         finally:
             adb("shell", "settings", "put", "system", "user_rotation", "0")
         PHONE.settles(lambda across, down: across < down, f"the page did not turn back from rotation {rotation}")
-def documents() -> bool:
-    said = adb("shell", "dumpsys", "activity", "activities", check=False)
-    top = re.findall(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*", said)
-    return any("documentsui" in one for one in top)
-def picker(what: str) -> bool:
-    until = time.monotonic() + 20
-    while time.monotonic() < until:
-        if documents():
-            time.sleep(2)
-            return True
-        time.sleep(1)
-    wrong(f"{what} opened no system file screen")
-    return False
 def told(start: str, what: str) -> str:
     said = PHONE.page.wait_for(
         f"(() => {{ const one = document.querySelector('[data-track-told]')?.textContent.trim() ?? ''; return one.startsWith({json.dumps(start)}) ? one : '' }})()",
@@ -595,17 +569,6 @@ def told(start: str, what: str) -> str:
         40,
     )
     return str(said)
-def pressed_on_screen(name: str, match: Callable[[dict[str, str]], bool]) -> bool:
-    for _ in range(2):
-        nodes = drawn(name)
-        found = next((one for one in nodes if match(one)), None)
-        if found is not None:
-            adb("shell", "input", "tap", *centre(found))
-            return True
-        if phone_kit.keys_top() is not None:
-            adb("shell", "input", "keyevent", "4")
-            time.sleep(2)
-    return False
 def exported(node: dict[str, str]) -> bool:
     return node.get("text", "").startswith("Time") and node.get("text", "").endswith(".json")
 def keep(selector: str) -> None:
@@ -618,24 +581,17 @@ def keeps() -> None:
     page.press("[data-phone-you]")
     page.wait_for("!!document.querySelector('[data-track-settings]')", "Settings")
     keep("[data-track-keep=json]")
-    if picker("Export as JSON"):
-        PHONE.shot("13-save")
-        if not pressed_on_screen("13-save", lambda one: one.get("text", "").lower() == "save" and one.get("enabled") == "true"):
-            wrong("the screen to save the export offers no Save")
-            PHONE.back()
-        else:
-            say(told("Saved", "the export saved where the phone asked"))
-            listed = adb("shell", "ls", "/storage/emulated/0/Download/", check=False).splitlines()
-            found = [one.strip() for one in listed if one.strip().startswith("Time") and one.strip().endswith(".json")]
-            say(f"exported files in Download: {found}")
-            if not found:
-                wrong("Export as JSON said it saved, and no Time.json is in Download")
-            elif '"orden-time"' not in adb("shell", "head", "-c", "200", f"/storage/emulated/0/Download/{found[0]}", check=False):
-                wrong(f"the saved {found[0]} does not hold the time as JSON")
+    PHONE.saves_out(
+        "Export as JSON",
+        "13-save",
+        lambda one: one.startswith("Time") and one.endswith(".json"),
+        '"orden-time"',
+        lambda: told("Saved", "the export saved where the phone asked"),
+    )
     keep("[data-track-keep=import]")
-    if picker("Import"):
+    if PHONE.picker("Import"):
         PHONE.shot("13-open")
-        if pressed_on_screen("13-open", exported):
+        if PHONE.pressed_on_screen("13-open", exported):
             say(told("Imported", "the export picked again to import"))
         else:
             say("the file screen did not show the saved export to pick, so Import was only opened and closed")

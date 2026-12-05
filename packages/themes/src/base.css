@@ -1591,6 +1591,14 @@ select:focus-visible,
   min-height: var(--touch-target);
   font-size: var(--text-base);
 }
+[data-touch] .orden-segmented:not(.has-names) {
+  display: flex;
+  flex-wrap: wrap;
+}
+[data-touch] .orden-segmented:not(.has-names) > button {
+  flex: 1 1 0;
+  min-width: max-content;
+}
 .orden-slider {
   flex: none;
   height: 24px;

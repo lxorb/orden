@@ -1,3 +1,5 @@
+import { handOutDownloads } from '../../platform/src/api'
+
 export interface Press {
   target: Element | null
   x: number | null
@@ -20,6 +22,7 @@ let watching = false
 export function watchPresses(): void {
   if (watching || typeof window === 'undefined') return
   watching = true
+  handOutDownloads()
   window.addEventListener('pointerdown', heard, { capture: true, passive: true })
   window.addEventListener('click', heard, { capture: true, passive: true })
 }
@@ -35,3 +38,5 @@ export function downloadStarted(name: string, from: Origin = {}): void {
     () => undefined,
   )
 }
+export const giveOut = (name: string, blob: Blob): Promise<boolean> =>
+  import('./give-out').then((one) => one.giveOut(name, blob))

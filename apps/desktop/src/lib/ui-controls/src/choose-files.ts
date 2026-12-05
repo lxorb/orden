@@ -1,4 +1,26 @@
+import { isMobile, mimeOfPath } from '../../platform/src/api'
+
 export const PICTURES = 'image/*,.png,.jpg,.jpeg,.gif,.webp,.avif,.svg,.bmp'
+const WRITTEN: Readonly<Record<string, string>> = {
+  json: 'application/json',
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  txt: 'text/plain',
+  csv: 'text/csv',
+  html: 'text/html',
+  htm: 'text/html',
+  zip: 'application/zip',
+}
+export function typesOf(accept: string): string | undefined {
+  const types = new Set<string>()
+  for (const one of accept.split(',').map((part) => part.trim())) {
+    if (!one) continue
+    const type = one.startsWith('.') ? (WRITTEN[one.slice(1).toLowerCase()] ?? mimeOfPath(one)) : one
+    if (!type) return undefined
+    types.add(type)
+  }
+  return types.size ? [...types].join(',') : undefined
+}
 const SAME_ASKING = 1000
 interface Asking {
   accept?: string
@@ -23,7 +45,8 @@ function opened({ accept, multiple = false, camera = false, folder = false }: As
   return new Promise<File[]>((settle) => {
     const input = document.createElement('input')
     input.type = 'file'
-    if (accept !== undefined) input.accept = accept
+    const types = accept !== undefined && isMobile ? typesOf(accept) : accept
+    if (types !== undefined) input.accept = types
     input.multiple = multiple
     if (camera) input.capture = 'environment'
     input.webkitdirectory = folder

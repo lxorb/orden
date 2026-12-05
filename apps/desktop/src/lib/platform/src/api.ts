@@ -136,7 +136,19 @@ export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'
 export { dayOf, elapsed, localDate, localNumber, midnightOf, region, systemLocale } from './region'
 export { giveTabShown, whileShown } from './shown.svelte'
-export { answer, frameWord, heardLinks, method, NoWord, onTheActivity, wordSaid } from './mobile-bridge'
+export {
+  answer,
+  frameWord,
+  handOutDownloads,
+  handsOut,
+  heardLinks,
+  method,
+  NoWord,
+  onTheActivity,
+  wordSaid,
+} from './mobile-bridge'
+export const handOut = (name: string, blob: Blob): Promise<boolean | null> =>
+  import('./hand-out').then((one) => one.handOut(name, blob))
 export { startInsets, tintSystemBars } from './insets'
 export { identifier } from './identifier'
 export { factsOfLaunch, mark, markPainted, sendTrace, watchFirstInput } from './trace'

@@ -1,4 +1,4 @@
-import { downloadStarted } from '../../downloads/src/api'
+import { downloadStarted, giveOut } from '../../downloads/src/api'
 import {
   keep,
   storedText,
@@ -9,12 +9,15 @@ import {
   isNative,
   joinPath,
   dialogAnswer,
+  handOut,
+  handsOut,
 } from '../../platform/src/api'
 import { writeBytes, writeFile as writeText } from '../../file-writes/src/api'
 import { numbered } from '@orden/markdown/paths'
 import { stemOf } from '@orden/markdown/shown'
 import { fileNameFor, freeName } from './naming'
 import { reveal } from './reveal'
+import { zipOf } from './zip'
 
 export type Payload =
   | { text: string; mime: string }
@@ -59,13 +62,7 @@ export function download(name: string, payload: Payload) {
   handOver(name, blob)
 }
 export function handOver(name: string, blob: Blob) {
-  downloadStarted(name)
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  void giveOut(name, blob)
 }
 export async function writeFile(path: string, body: string | Uint8Array): Promise<void> {
   if (typeof body === 'string') return writeText(path, body)
@@ -132,6 +129,22 @@ async function saveOnPhone(file: string, payload: Payload): Promise<string> {
   await writePayload(target, payload)
   return target
 }
+async function packed(file: string, payload: Payload): Promise<{ name: string; blob: Blob }> {
+  if ('pieces' in payload) return { name: file, blob: payload.pieces }
+  if ('text' in payload) return { name: file, blob: new Blob([payload.text], { type: payload.mime }) }
+  if ('bytes' in payload) return { name: file, blob: new Blob([payload.bytes.slice()], { type: payload.mime }) }
+  const name = payload.folder ? `${file}.zip` : `${stemOf(file)}.zip`
+  const entries = payload.files
+    .filter((one) => insideFolder(one.path))
+    .map((one) => ({ path: payload.folder ? `${file}/${one.path}` : one.path, body: one.body }))
+  return { name, blob: new Blob([(await zipOf(entries)).slice()], { type: 'application/zip' }) }
+}
+async function handedOut(file: string, payload: Payload): Promise<string | null | undefined> {
+  const { name, blob } = await packed(file, payload)
+  const handed = await handOut(name, blob)
+  if (handed === null) return undefined
+  return handed ? name : null
+}
 export async function deliver(
   name: string,
   extension: string,
@@ -139,6 +152,10 @@ export async function deliver(
   payload: Payload,
 ): Promise<string | null> {
   const file = fileNameFor(name, extension)
+  if (handsOut()) {
+    const handed = await handedOut(file, payload)
+    if (handed !== undefined) return handed
+  }
   if (!isNative) {
     download(file, payload)
     return file

@@ -57,11 +57,11 @@
 
 <div class="rows">
   {#each first as id (id)}
-    {@render row(ICONS[id] ?? FileText, nameOf(id), endingOf(id), () => void run(id))}
+    {@render row(id, ICONS[id] ?? FileText, nameOf(id), endingOf(id), () => void run(id))}
   {/each}
   {#if more}
     {#each rest as id (id)}
-      {@render row(ICONS[id] ?? FileText, nameOf(id), endingOf(id), () => void run(id))}
+      {@render row(id, ICONS[id] ?? FileText, nameOf(id), endingOf(id), () => void run(id))}
     {/each}
   {:else if rest.length}
     <button class="orden-row out quiet" type="button" onclick={() => (more = true)}>
@@ -89,8 +89,8 @@
   </div>
 {/if}
 
-{#snippet row(icon: IconNode, name: string, ending: string, go: () => void)}
-  <button class="orden-row out" type="button" onclick={go}>
+{#snippet row(id: ExportId, icon: IconNode, name: string, ending: string, go: () => void)}
+  <button class="orden-row out" type="button" data-export-out={id} onclick={go}>
     <Icon {icon} size="md" /><span class="orden-row-label">{name}</span>{#if ending}<span class="ext">.{ending}</span
       >{/if}
   </button>

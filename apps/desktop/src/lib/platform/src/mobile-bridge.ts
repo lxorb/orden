@@ -1,4 +1,4 @@
-import { invoke, isNative } from './tauri'
+import { invoke, isMobile, isNative } from './tauri'
 
 export interface OrdenSystem {
   insets(): string
@@ -26,7 +26,7 @@ export interface OrdenSystem {
   pushTaken(said: string): string
   trackState(said: string, json: string): void
   trackTaken(said: string): string
-  handOut(said: string, name: string, mime: string, text: string): boolean
+  handOut(said: string, name: string, mime: string, base64: string): boolean
   drawn(): void
 }
 export function method<K extends keyof OrdenSystem>(name: K): OrdenSystem[K] | undefined {
@@ -36,6 +36,10 @@ export function method<K extends keyof OrdenSystem>(name: K): OrdenSystem[K] | u
   return typeof held === 'function' ? (held.bind(found) as OrdenSystem[K]) : undefined
 }
 export const onTheActivity = (): boolean => !!method('insets')
+export const handsOut = (): boolean => isMobile || !!method('handOut')
+export function handOutDownloads(): void {
+  if (typeof window !== 'undefined' && handsOut()) void import('./hand-out').then((one) => one.catchDownloads())
+}
 let word: Promise<string> | undefined
 let known: string | undefined
 let heard: (word: string) => void = () => undefined

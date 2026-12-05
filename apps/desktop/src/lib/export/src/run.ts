@@ -22,7 +22,7 @@ import {
   zipOf,
 } from '../../files-out/src/api'
 import { DEFAULT_PAGE_SETUP } from '@orden/contracts'
-import { nameOf, invoke, isDesktop, isKeptPicture, isNative } from '../../platform/src/api'
+import { nameOf, invoke, isDesktop, isKeptPicture } from '../../platform/src/api'
 import { documentOf, picturesIn } from './document'
 import { type Exportable, EXPORT_FORMATS, EXPORT_VARIANTS, extensionFor, TEXTPACK } from '../../export-formats/src/api'
 import { toMarkdown } from './markdown'
@@ -121,7 +121,7 @@ async function picturesFor(note: Note, options: RunOptions, whole: boolean): Pro
 async function exportBundle(note: Note, options: RunOptions): Promise<string | null> {
   const pictures = await picturesFor(note, options, false)
   const files = bundleFiles(note.source, pictures, options.link ? { link: options.link } : {})
-  if (isNative) {
+  if (isDesktop) {
     return deliver(note.name, 'textbundle', labelFor('textbundle'), { files, folder: true })
   }
   const bundle = fileNameFor(note.name, 'textbundle')
@@ -138,7 +138,7 @@ async function exportMarkdownWithPictures(note: Note, options: RunOptions): Prom
       .filter((file) => file.path !== 'info.json')
       .map((file) => (file.path === 'text.md' ? { ...file, path: fileNameFor(note.name, 'md') } : file))
   const beside = besideOf(pictures)
-  if (isNative) {
+  if (isDesktop) {
     const relink = (landed: ReadonlyMap<string, string>) => {
       const moved = pictures.map((picture) => {
         const path = landed.get(`assets/${picture.name}`)
