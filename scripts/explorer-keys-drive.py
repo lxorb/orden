@@ -89,6 +89,15 @@ def steps(drive: Drive) -> None:
     words = json.dumps({"folder": str(drive.folder), "back": [], "ahead": []})
     drive.run(f"orden.workspace.openUnsaved('explorer', {json.dumps(words)}, 'keys'); return true")
     if not until(lambda: drive.run("return document.querySelectorAll('.explorer .rows [data-index]').length") == 4, 20):
+        said = drive.run(
+            "const w = orden.workspace; const a = w.tabs.find((t) => t.id === w.panes.focused?.activeTabId);"
+            " return { tabs: w.tabs.map((t) => [t.kind, t.name, t.id]), active: a && [a.kind, a.name], focused: w.panes.focusedId,"
+            " panes: w.panes.all.map((p) => [p.id, p.activeTabId]), hidden: localStorage.getItem('orden:hidden-kinds'),"
+            " explorer: [...document.querySelectorAll('.explorer')].map((e) => e.outerHTML.slice(0, 600)),"
+            " rows: document.querySelectorAll('.explorer .rows [data-index]').length,"
+            " region: [...document.querySelectorAll('[data-region=editor]')].map((e) => e.className).slice(0, 5) }"
+        )
+        say(f"diag: {json.dumps(said)}")
         raise SystemExit("the explorer never listed its folder")
     forward(drive.app, drive.pid)
     time.sleep(0.5)
