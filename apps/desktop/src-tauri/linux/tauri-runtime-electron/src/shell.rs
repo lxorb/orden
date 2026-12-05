@@ -6,9 +6,17 @@ use serde_json::Value;
 use tauri_runtime::{Error, Result};
 
 use crate::pipe::{held, Context};
-use crate::wire::{MenuRow, Pick, StandIn, ToShell, Tray};
+use crate::wire::{AgentAnswer, AgentPage, AgentSaid, MenuRow, Pick, StandIn, ToShell, Tray};
 
 type Hearing = Arc<dyn Fn(Said) + Send + Sync>;
+type AgentHearing = Arc<dyn Fn(String, AgentSaid) + Send + Sync>;
+static AGENT_EARS: Mutex<Option<AgentHearing>> = Mutex::new(None);
+pub(crate) fn agent_heard(label: String, said: AgentSaid) {
+    let hearing = held(&AGENT_EARS).clone();
+    if let Some(hearing) = hearing {
+        hearing(label, said);
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Said {
@@ -97,6 +105,67 @@ impl Shell {
             })
             .map_err(|error| format!("{method} was not answered: {error}"))?;
         answered(said, method)
+    }
+
+    pub fn agent_page(
+        &self,
+        page: AgentPage,
+        patience: Duration,
+    ) -> std::result::Result<(), String> {
+        let context = self.context().map_err(|error| error.to_string())?;
+        let said: Value = context
+            .ask_within(Some(patience), |id| ToShell::AgentPage { id, page })
+            .map_err(|error| format!("the shell made no page: {error}"))?;
+        answered(said, "the page").map(|_| ())
+    }
+
+    pub fn agent_call(
+        &self,
+        label: &str,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+        patience: Duration,
+    ) -> std::result::Result<Value, String> {
+        let context = self.context().map_err(|error| error.to_string())?;
+        let said: Value = context
+            .ask_within(Some(patience), |id| ToShell::AgentCall {
+                id: Some(id),
+                label: label.to_owned(),
+                session: session.map(str::to_owned),
+                method: method.to_owned(),
+                params,
+            })
+            .map_err(|error| format!("{method} was not answered: {error}"))?;
+        answered(said, method)
+    }
+
+    pub fn agent_tell(
+        &self,
+        label: &str,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<()> {
+        self.tell(&ToShell::AgentCall {
+            id: None,
+            label: label.to_owned(),
+            session: session.map(str::to_owned),
+            method: method.to_owned(),
+            params,
+        })
+    }
+
+    pub fn agent_answer(&self, label: &str, number: u64, answer: AgentAnswer) -> Result<()> {
+        self.tell(&ToShell::AgentAnswer { label: label.to_owned(), number, answer })
+    }
+
+    pub fn agent_close(&self, label: &str) -> Result<()> {
+        self.tell(&ToShell::AgentClose { label: label.to_owned() })
+    }
+
+    pub fn on_agent(&self, hearing: impl Fn(String, AgentSaid) + Send + Sync + 'static) {
+        *held(&AGENT_EARS) = Some(Arc::new(hearing));
     }
 
     pub fn on_said(&self, hearing: impl Fn(Said) + Send + Sync + 'static) {

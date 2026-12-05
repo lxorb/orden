@@ -27,7 +27,15 @@ await mkdir(dirname(out), { recursive: true })
 await cp(join(electron, 'dist'), out, { recursive: true, verbatimSymlinks: true })
 await rm(join(resources, 'default_app.asar'), { force: true })
 await mkdir(app, { recursive: true })
-for (const file of ['main.cjs', 'preload.cjs', 'page-preload.cjs', 'icon.png', 'icon.ico', 'tray.png'])
+for (const file of [
+  'main.cjs',
+  'preload.cjs',
+  'page-preload.cjs',
+  'agent-preload.cjs',
+  'icon.png',
+  'icon.ico',
+  'tray.png',
+])
   await cp(join(here, 'dist', file), join(app, file))
 await writeFile(
   join(app, 'package.json'),

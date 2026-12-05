@@ -461,7 +461,7 @@ pub fn forget(label: &str) {
 pub fn labels() -> Vec<String> {
     HEARD.held().as_ref().map(|all| all.keys().cloned().collect()).unwrap_or_default()
 }
-const EVENTS: &str = concat!(
+pub const EVENTS: &str = concat!(
     "Network.requestWillBeSent|Network.responseReceived|Network.loadingFinished",
     "|Network.loadingFailed|Runtime.consoleAPICalled|Runtime.exceptionThrown",
     "|Runtime.executionContextCreated|Runtime.executionContextDestroyed",

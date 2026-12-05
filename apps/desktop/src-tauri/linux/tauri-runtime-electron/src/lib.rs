@@ -522,7 +522,10 @@ impl ElectronRuntime {
             Message::Shell(FromShell::Gone { webview, reason, code }, _) => {
                 self.gone(webview, reason, code);
             }
-            Message::Shell(FromShell::Welcome { .. } | FromShell::Reply { .. }, _) => {}
+            Message::Shell(
+                FromShell::Welcome { .. } | FromShell::Reply { .. } | FromShell::Agent { .. },
+                _,
+            ) => {}
             Message::Exit(code) => return Self::leaving(Some(code), callback),
             Message::Closed => return Step::Leave,
         }

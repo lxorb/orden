@@ -65,6 +65,7 @@ pub(crate) fn shell_heard(app: &tauri::AppHandle) {
     let Some(shell) = SHELL.get() else {
         return;
     };
+    windowless::hear();
     if let Some(pid) = shell.pid() {
         orden_agents::endpoint::shown_by(pid);
     }
@@ -322,25 +323,5 @@ pub(crate) mod history {
 pub(crate) mod renderer {
     pub(crate) fn run() {}
 }
-pub(crate) mod windowless {
-    use std::sync::Arc;
-
-    use orden_agent_web::quiet::{Owner, Said};
-    use tauri::AppHandle;
-
-    pub(crate) fn shared(_label: &str) -> Option<Arc<dyn orden_agent_web::engines::Windowless>> {
-        None
-    }
-    pub fn build(
-        _app: &AppHandle,
-        _owner: &Owner,
-        _store: Option<&str>,
-        _size: (u32, u32),
-        _going: Option<&str>,
-    ) -> Result<(), String> {
-        Err("the Electron shell makes no agent pages yet".into())
-    }
-    pub fn answer_dialog(_app: &AppHandle, _label: &str, _said: Said) -> Result<(), String> {
-        Err("the Electron shell makes no agent pages yet".into())
-    }
-}
+#[path = "engine_electron/windowless.rs"]
+pub(crate) mod windowless;

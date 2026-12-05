@@ -1,4 +1,4 @@
-export const PROTOCOL = 4
+export const PROTOCOL = 5
 export const SCHEMES = ['tauri', 'ipc', 'asset'] as const
 export const TO_CORE = '-to-core'
 export const TO_SHELL = '-to-shell'
@@ -200,6 +200,44 @@ export type ToShell =
   | { op: 'menu'; rows: MenuRow[] }
   | { op: 'spelling'; languages: string[] }
   | { op: 'stand-in'; action: StandIn }
+  | { op: 'agent-page'; id: number; page: AgentPage }
+  | { op: 'agent-call'; id: number | null; label: string; session: string | null; method: string; params: unknown }
+  | { op: 'agent-answer'; label: string; number: number; answer: AgentAnswer }
+  | { op: 'agent-close'; label: string }
+export interface AgentPage {
+  label: string
+  store: string | null
+  width: number
+  height: number
+  events: string[]
+  downloads: string
+  most: number
+}
+export interface AgentAnswer {
+  accept: boolean
+  text?: string | null
+  username?: string | null
+  password?: string | null
+  chosen?: number | null
+}
+export type AgentSaid =
+  | { kind: 'heard'; method: string; session: string | null; params: unknown }
+  | {
+      kind: 'dialog'
+      number: number
+      dialog: 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'sign-in' | 'certificate'
+      message: string
+      default: string | null
+      url: string
+      offered: string[]
+    }
+  | { kind: 'popup'; url: string }
+  | { kind: 'address'; url: string }
+  | { kind: 'title'; title: string }
+  | { kind: 'loading'; loading: boolean }
+  | { kind: 'download'; url: string; path: string; state: 'going' | 'done' | 'failed' | 'too-large' }
+  | { kind: 'refused'; text: string }
+  | { kind: 'closed' }
 export type WindowChange =
   | { kind: 'close' }
   | { kind: 'closed' }
@@ -223,6 +261,7 @@ export type FromShell =
   | { op: 'quit'; by_key: boolean }
   | { op: 'reopen'; visible: boolean }
   | { op: 'layout' }
+  | { op: 'agent'; label: string; said: AgentSaid }
 export interface Frame {
   head: ToShell
   body: Buffer

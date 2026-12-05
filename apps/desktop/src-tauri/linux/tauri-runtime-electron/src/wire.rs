@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 5;
 pub const SCHEMES: [&str; 3] = ["tauri", "ipc", "asset"];
 pub const INVOKE_SCHEME: &str = "ipc";
 pub const PIPE_ENV: &str = "ORDEN_ELECTRON_PIPE";
@@ -392,6 +392,85 @@ pub enum ToShell {
         method: String,
         params: Value,
     },
+    AgentPage {
+        id: u64,
+        page: AgentPage,
+    },
+    AgentCall {
+        id: Option<u64>,
+        label: String,
+        session: Option<String>,
+        method: String,
+        params: Value,
+    },
+    AgentAnswer {
+        label: String,
+        number: u64,
+        answer: AgentAnswer,
+    },
+    AgentClose {
+        label: String,
+    },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct AgentPage {
+    pub label: String,
+    pub store: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    pub events: Vec<String>,
+    pub downloads: String,
+    pub most: i64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct AgentAnswer {
+    pub accept: bool,
+    pub text: Option<String>,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub chosen: Option<usize>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum AgentSaid {
+    Heard {
+        method: String,
+        session: Option<String>,
+        params: Value,
+    },
+    Dialog {
+        number: u64,
+        dialog: String,
+        message: String,
+        default: Option<String>,
+        url: String,
+        #[serde(default)]
+        offered: Vec<String>,
+    },
+    Popup {
+        url: String,
+    },
+    Address {
+        url: String,
+    },
+    Title {
+        title: String,
+    },
+    Loading {
+        loading: bool,
+    },
+    Download {
+        url: String,
+        path: String,
+        state: String,
+    },
+    Refused {
+        text: String,
+    },
+    Closed,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -487,6 +566,10 @@ pub enum FromShell {
         visible: bool,
     },
     Layout,
+    Agent {
+        label: String,
+        said: AgentSaid,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

@@ -243,11 +243,25 @@ interface RunDialog {
   dialogType: string
   messageText: string
 }
-function housedSession(session: Session): void {
+export interface Agents {
+  owns: (contents: WebContents) => boolean
+  refused: (contents: WebContents, text: string) => void
+  download: (item: DownloadItem, contents: WebContents) => void
+}
+let agents: Agents | null = null
+export function forAgents(hooks: Agents): void {
+  agents = hooks
+}
+export function housedSession(session: Session): void {
   if (housedSessions.has(session)) return
   housedSessions.add(session)
   const grants = grantsOf(session)
   session.setPermissionRequestHandler((contents, permission, decide, details) => {
+    if (agents?.owns(contents)) {
+      agents.refused(contents, `Orden refused ${originOf(details.requestingUrl) || 'the page'} a permission`)
+      decide(false)
+      return
+    }
     const asks = asksOf(permission, 'mediaTypes' in details ? (details.mediaTypes ?? []) : [])
     const embedder = contents.hostWebContents
     if (asks === 'allow' || asks === 'deny' || !embedder) {
@@ -265,13 +279,15 @@ function housedSession(session: Session): void {
       decide(allow)
     })
   })
-  session.setPermissionCheckHandler((_contents, permission, origin, details) => {
+  session.setPermissionCheckHandler((contents, permission, origin, details) => {
+    if (contents && agents?.owns(contents)) return false
     const asks = asksOf(permission, details.mediaType && details.mediaType !== 'unknown' ? [details.mediaType] : [])
     if (asks === 'allow' || asks === 'deny') return asks === 'allow'
     return grants.has(`${originOf(details.requestingUrl ?? origin)} ${asks.join(' ')}`)
   })
   session.on('will-download', (_event, item, contents) => {
-    saving(item, contents.hostWebContents ?? null, contents.id)
+    if (agents?.owns(contents)) agents.download(item, contents)
+    else saving(item, contents.hostWebContents ?? null, contents.id)
   })
   session.setDevicePermissionHandler(() => false)
   session.setCertificateVerifyProc((request, callback) => {

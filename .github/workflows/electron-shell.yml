@@ -21,6 +21,7 @@ on:
       - scripts/parity-keys-drive.py
       - scripts/globals-drive.py
       - scripts/worker-drive.py
+      - scripts/agent-parity.py
       - apps/desktop/src/lib/web-tab/**
       - apps/desktop/src/lib/platform/src/tauri.ts
       - apps/desktop/src/lib/windows/src/api.ts
@@ -346,6 +347,18 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: bash scripts/parity-run.sh scripts/layout-keys-drive.py --layout ru --out parity/layout-ru
+
+      - name: Agent pages
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: |
+          mkdir -p parity
+          drive=(scripts/agent-parity.py --exe "$EXE" --identifier "$IDENTIFIER" --engine electron --out parity/agent-parity.json)
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- "$PY" "${drive[@]}"
+          else
+            "$PY" "${drive[@]}"
+          fi
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

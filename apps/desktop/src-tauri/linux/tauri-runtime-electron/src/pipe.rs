@@ -177,6 +177,9 @@ impl Context {
                                 let _ = waiting.send(value);
                             }
                         }
+                        Ok(FromShell::Agent { label, said }) => {
+                            crate::shell::agent_heard(label, said);
+                        }
                         Ok(message) => {
                             if reading.0.tx.send(Message::Shell(message, body)).is_err() {
                                 break;

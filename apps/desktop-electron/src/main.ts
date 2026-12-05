@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { AgentPages } from './agent-pages'
 import { Core } from './core'
 import { picked } from './dialogs'
 import { serve as serveGuests } from './guests'
@@ -47,6 +48,7 @@ const core = new Core({
   },
 })
 const windows = new Windows(core.send)
+const agents = new AgentPages(core.send)
 const requests = new Requests(core.send, (contents) => windows.pageOf(contents))
 const hotkeys = new Hotkeys((accelerator) => {
   core.send({ op: 'pressed', accelerator })
@@ -133,6 +135,16 @@ async function heard({ head, body }: Frame): Promise<void> {
       return answered(head.id, () => picked(windows.windowOf(head.window), head.pick))
     case 'devtools':
       return answered(head.id, () => windows.devtools(head))
+    case 'agent-page':
+      return answered(head.id, () => agents.open(head.page))
+    case 'agent-call':
+      return answered(head.id, () => agents.call(head.label, head.session, head.method, head.params))
+    case 'agent-answer':
+      agents.answer(head.label, head.number, head.answer)
+      return
+    case 'agent-close':
+      agents.close(head.label)
+      return
     case 'hotkey':
       return answered(head.id, () => hotkeys.hold(head.accelerator, head.on))
     case 'tray':
@@ -208,6 +220,7 @@ async function begin(): Promise<void> {
   )
   guard(session.defaultSession)
   serveGuests()
+  agents.serve()
   requests.serve()
   ipcMain.on('orden:scripts', (event) => {
     event.returnValue = event.senderFrame === event.sender.mainFrame ? windows.scriptsOf(event.sender.id) : []

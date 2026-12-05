@@ -18,7 +18,7 @@ from typing import Any
 import crash_told
 from fresh_app import ended, fresh
 
-CANNOT: dict[str, set[str]] = {"chromium": set()}
+CANNOT: dict[str, set[str]] = {"chromium": set(), "electron": set()}
 KNOWN: dict[str, dict[str, str]] = {}
 UNSUPPORTED = "unsupported_on_this_engine"
 STYLE = "<style>body{font:16px system-ui;margin:2rem;max-width:40rem}label{display:block;margin:.5rem 0}</style>"

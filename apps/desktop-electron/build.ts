@@ -25,6 +25,7 @@ await build({
     main: join(here, 'src', 'main.ts'),
     preload: join(here, 'src', 'preload.ts'),
     'page-preload': join(here, 'src', 'page-preload.ts'),
+    'agent-preload': join(here, 'src', 'agent-preload.ts'),
   },
   outdir: out,
   outExtension: { '.js': '.cjs' },
