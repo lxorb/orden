@@ -274,7 +274,7 @@ pub fn take_a_click(shell: &Path) -> ! {
 fn run_app() {
     if AnyClass::get(c"NSApplication").is_none() {
         let kit = NSBundle::bundleWithPath(&NSString::from_str(APPKIT));
-        let _ = kit.is_some_and(|kit| kit.load());
+        let _ = kit.is_some_and(|kit| unsafe { kit.load() });
     }
     note(&format!("appkit class {}", AnyClass::get(c"NSApplication").is_some()));
     let Some(class) = AnyClass::get(c"NSApplication") else {
