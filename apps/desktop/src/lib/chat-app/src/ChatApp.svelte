@@ -2,11 +2,11 @@
   import type { Component } from 'svelte'
   import User from 'lucide/dist/esm/icons/user.mjs'
   import { account } from '../../accounts/src/api'
-  import { PhoneHeader, PhonePage, PushStack } from '../../phone-kit/src/api'
+  import { EmptyState, PhoneHeader, PhonePage, PushStack } from '../../phone-kit/src/api'
   import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
   import { closeOnBack, DIVIDER, menu, SHARED_MARK } from '../../ui-kit/src/api'
   import { OwnUndo } from '../../undo-toast/src/api'
-  import { type ChatNav, type Place, spaceGroups, WIDE } from './nav.svelte'
+  import { type ChatNav, listWidth, type Place, spaceGroups, WIDE } from './nav.svelte'
   import Settings from './Settings.svelte'
 
   const {
@@ -62,25 +62,33 @@
   })
   $effect(() => closeOnBack(signed && settings, () => (settings = false)))
   $effect(() => closeOnBack(signed && nav.place !== null, () => (nav.place = null)))
+  $effect(() => closeOnBack(signed && beside && nav.chat !== null, () => void nav.back(), true))
 </script>
 
 <svelte:window bind:innerWidth={wide} />
 
 {#snippet list()}
-  <section class="list" data-chat-pane="list">
-    <PushStack shown={nav.place} onback={() => (nav.place = null)} name="kept">
+  <section class="list" data-chat-pane="list" style:flex-basis={beside ? `${listWidth(wide)}px` : undefined}>
+    <PushStack shown={settings ? true : null} onback={() => (settings = false)} name="you">
       {#snippet under()}
-        <PhoneHeader
-          title={here}
-          onswitch={spaces.length > 1 ? spacesFrom : undefined}
-          onyou={() => (settings = true)}
-        />
-        <div class="rooms"><ChatsPanel phone={places} /></div>
+        <PushStack shown={nav.place} onback={() => (nav.place = null)} name="kept">
+          {#snippet under()}
+            <PhoneHeader
+              title={here}
+              onswitch={spaces.length > 1 ? spacesFrom : undefined}
+              onyou={() => (settings = true)}
+            />
+            <div class="rooms"><ChatsPanel phone={places} /></div>
+          {/snippet}
+          {#snippet over(place: Place)}
+            <PhonePage title={PLACES[place]} onback={() => (nav.place = null)} name={place}>
+              <Kept which={place} roomy />
+            </PhonePage>
+          {/snippet}
+        </PushStack>
       {/snippet}
-      {#snippet over(place: Place)}
-        <PhonePage title={PLACES[place]} onback={() => (nav.place = null)} name={place}>
-          <Kept which={place} roomy />
-        </PhonePage>
+      {#snippet over()}
+        <Settings {quiet} {Blocked} onclose={() => (settings = false)} />
       {/snippet}
     </PushStack>
   </section>
@@ -97,24 +105,21 @@
   <SignIn name="Orden Chat" alone={false} onsignedin={() => account.settled()} />
 {:else}
   <div class="chat-app" class:beside data-chat-app={nav.chat === null ? 'list' : 'chat'}>
-    <PushStack shown={settings ? true : null} onback={() => (settings = false)} name="you">
-      {#snippet under()}
-        {#if beside}
-          <div class="pair">
-            {@render list()}
-            {#if nav.chat !== null}{@render open(nav.chat)}{/if}
-          </div>
+    {#if beside}
+      <div class="pair">
+        {@render list()}
+        {#if nav.chat !== null}
+          {@render open(nav.chat)}
         {:else}
-          <PushStack shown={nav.chat} onback={() => void nav.back()} name="chat">
-            {#snippet under()}{@render list()}{/snippet}
-            {#snippet over(chat: string)}{@render open(chat)}{/snippet}
-          </PushStack>
+          <main class="open none" data-chat-pane="none"><EmptyState mood="sleepy" words="No chat open" /></main>
         {/if}
-      {/snippet}
-      {#snippet over()}
-        <Settings {quiet} {Blocked} onclose={() => (settings = false)} />
-      {/snippet}
-    </PushStack>
+      </div>
+    {:else}
+      <PushStack shown={nav.chat} onback={() => void nav.back()} name="chat">
+        {#snippet under()}{@render list()}{/snippet}
+        {#snippet over(chat: string)}{@render open(chat)}{/snippet}
+      </PushStack>
+    {/if}
     <OwnUndo />
   </div>
   <SheetMenu />
@@ -153,7 +158,11 @@
     overscroll-behavior: contain;
   }
   .beside .list {
-    flex: 0 0 320px;
+    flex: none;
     border-inline-end: 1px solid var(--line);
+  }
+  .none {
+    align-items: center;
+    justify-content: center;
   }
 </style>

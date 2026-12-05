@@ -3,12 +3,18 @@ import { chatPushLinkOf } from '@orden/chats/push'
 import { keep, openExternal, storedText } from '../../platform/src/api'
 
 export const WIDE = 600
+const LIST_LEAST = 280
+const LIST_MOST = 400
+const LIST_SHARE = 0.36
 const SPACE = 'orden:chat-space'
 interface Listed {
   id: string
   space: string
 }
 export type Place = 'activity' | 'saved'
+export function listWidth(width: number): number {
+  return Math.round(Math.min(LIST_MOST, Math.max(LIST_LEAST, width * LIST_SHARE)))
+}
 export function spaceGroups<One extends { shared: boolean }>(spaces: readonly One[]): [One[], One[]] {
   return [spaces.filter((one) => !one.shared), spaces.filter((one) => one.shared)]
 }

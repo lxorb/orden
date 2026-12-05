@@ -48,6 +48,18 @@ LIFT = """() => {
   const [body, at] = window.__held
   body.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [at], bubbles: true, cancelable: true }))
 }"""
+SHAPES = ((390, 844), (360, 780), (600, 960), (900, 640), (1280, 800))
+WIDE, READABLE = 600, 760
+PANES = """() => {
+  const box = (selector) => {
+    const one = document.querySelector(selector)
+    if (!one) return null
+    const at = one.getBoundingClientRect()
+    return [Math.round(at.left), Math.round(at.width), !!one.closest('[inert]')]
+  }
+  const widest = Math.max(0, ...[...document.querySelectorAll('[data-chat-pane=chat] .message .main')].map((one) => one.getBoundingClientRect().width))
+  return { list: box('[data-chat-pane=list]'), chat: box('[data-chat-pane=chat]'), none: box('[data-chat-pane=none] [data-phone-empty]'), widest }
+}"""
 COUNT = 0
 def post(body: str) -> dict[str, Any]:
     global COUNT  # noqa: PLW0603 - ids of this run
@@ -189,6 +201,62 @@ def shares(browser: Browser, worker: harness.Worker, token: str, team: str, chat
         else:
             say("a share goes to the chat chosen, with its picture, and offline once the network is back")
         context.close()
+def list_width(width: int) -> int:
+    return round(min(400, max(280, width * 0.36)))
+def widths(browser: Browser, token: str, team: str) -> None:
+    for width, height in SHAPES:
+        for scheme in ("light", "dark"):
+            name = f"{width}-{scheme}"
+            context = browser.new_context(
+                viewport={"width": width, "height": height},
+                user_agent=PHONE_AGENT,
+                has_touch=True,
+                is_mobile=True,
+                color_scheme=scheme,
+            )
+            context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
+            page = context.new_page()
+            page.on("pageerror", lambda error: wrong(f"page error: {error}"))
+            page.goto(ORIGIN, wait_until="domcontentloaded")
+            wait(page, f"() => !!{APP} && {APP}.chats.ready", "the chats' store", patience=40)
+            page.evaluate(f"(space) => {APP}.nav.show(space)", team)
+            wait(page, "() => (document.querySelector('[data-chat-pane=list]')?.textContent ?? '').includes('Team talk')", f"Team's chats at {name}")
+            page.wait_for_timeout(500)
+            panes = page.evaluate(PANES)
+            beside = width >= WIDE
+            if beside and (panes["list"] is None or abs(panes["list"][1] - list_width(width)) > 1 or panes["none"] is None):
+                wrong(f"at {name} the list is not {list_width(width)} px beside an empty chat pane: {panes}")
+            if not beside and (panes["list"] is None or panes["list"][1] != width or panes["none"] is not None):
+                wrong(f"at {name} the list does not fill the phone alone: {panes}")
+            DRIVE.shot(page, f"wide-{name}-1-list")
+            page.locator("[data-chat-pane=list]").get_by_text("Team talk", exact=True).first.tap()
+            wait(page, f"() => ({BODIES})().includes('Reading it now')", f"the chat open at {name}")
+            page.wait_for_timeout(600)
+            panes = page.evaluate(PANES)
+            if beside and (panes["list"] is None or panes["list"][2] or panes["chat"] is None or panes["chat"][0] < panes["list"][1]):
+                wrong(f"at {name} the open chat does not sit beside a list still in reach: {panes}")
+            if panes["widest"] > READABLE + 1:
+                wrong(f"at {name} a message is {panes['widest']} px wide, wider than {READABLE} px to read")
+            DRIVE.shot(page, f"wide-{name}-2-chat")
+            page.locator("[data-chat-pane=chat] [data-chat-members]").tap()
+            wait(page, "() => !!document.querySelector('[data-chat-pane=chat] aside.members')", f"Members at {name}")
+            page.wait_for_timeout(600)
+            pushed = page.evaluate("() => !!document.querySelector('[data-pushed=deeper] aside.members')")
+            roomy = panes["chat"] is not None and panes["chat"][1] >= 640
+            if pushed == roomy:
+                wrong(f"at {name} Members is {'pushed over' if pushed else 'beside'} a chat {panes['chat']} wide")
+            if beside and page.evaluate("() => !!document.querySelector('[data-chat-pane=list]')?.closest('[inert]')"):
+                wrong(f"at {name} Members took the list out of reach")
+            DRIVE.shot(page, f"wide-{name}-3-members")
+            if beside and width == 1280 and scheme == "light":
+                page.locator("[data-chat-pane=chat] [data-chat-members]").tap()
+                wait(page, "() => !document.querySelector('aside.members')", "Members to close")
+                page.go_back()
+                wait(page, "() => !!document.querySelector('[data-chat-pane=none] [data-phone-empty]')", "Back to close the chat beside the list")
+                if page.evaluate("() => document.querySelector('[data-chat-app]')?.dataset.chatApp") != "list":
+                    wrong("Back beside the list left the chat marked open")
+            context.close()
+    say("from 390 to 1280 px the list fills a phone, and beside it grows with the screen next to an empty pane, a chat and its members")
 def main() -> int:
     worker = harness.Worker(DRIVE)
     with DRIVE.session() as browser:
@@ -307,6 +375,7 @@ def main() -> int:
         wait(page, "() => document.querySelector('[data-chat-app]')?.dataset.chatApp === 'chat'", "the linked chat to open")
         context.close()
         shares(browser, worker, tokens[OWNER], spaces["Team"], chats["Team talk"])
+        widths(browser, tokens[OWNER], spaces["Team"])
     return DRIVE.verdict(
         "Orden Chat lists a space's chats, opens one, sends and hears live, opens a held message's menu, sends what was written offline once, and sends a share to the chat chosen"
     )

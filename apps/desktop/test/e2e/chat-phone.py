@@ -13,6 +13,7 @@ NAMES = {OWNER: "Wren", MEMBER: "Lucile", OTHER: "Sam"}
 ROWS = 1000
 WRITERS = [f"reader{at}@example.com" for at in range(6)]
 BURST = 10
+LIVE = 15
 FIRST = "[data-sign-in]"
 MAIL = f"{FIRST} input[type=email]"
 DIGIT = f"{FIRST} .digits input"
@@ -310,6 +311,20 @@ def sends() -> None:
     if not any(one["body"] == "Hello from the phone" for one in said_in(SEEDED["chat"])):
         wrong("the message sent on the phone never reached the account")
     PHONE.keys_down("after sending")
+def hears() -> None:
+    page = PHONE.page
+    before = kept()
+    words = "Heard while open"
+    began = time.monotonic()
+    harness.request(f"/v2/chats/{SEEDED['chat']}/events", SEEDED["tokens"][MEMBER], {"events": [post(words)]})
+    try:
+        page.wait_for(f"{BODIES}.includes({json.dumps(words)})", "a message from another phone to show in the open chat", LIVE)
+        say(f"a message sent from another phone showed in the open chat after {time.monotonic() - began:.1f} s")
+    except SystemExit as gave:
+        wrong(str(gave))
+    if kept() != before:
+        wrong(f"the chat was left or opened again while a message came in: {before} became {kept()}")
+    PHONE.shot("7-heard")
 def holds() -> None:
     page = PHONE.page
     hold("The draft is up")
@@ -574,6 +589,7 @@ def steps(worker: harness.Worker) -> None:
     opens()
     inside()
     sends()
+    hears()
     holds()
     replies()
     reports(worker)
