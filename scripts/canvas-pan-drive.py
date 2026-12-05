@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 
@@ -18,6 +19,8 @@ from fresh_app import ended, fresh  # noqa: E402
 from native_app import config_of, endpoint, forward  # noqa: E402
 
 MOST_GAP = 80
+TRIES = 3
+STALL = 25
 MOST_CHANGES = 16
 SIDES = ["top", "right", "bottom", "left"]
 WATCH = (
@@ -30,8 +33,23 @@ WATCH = (
 SINCE = (
     "((from) => { const frames = window.__pan.frames.filter(([at]) => at >= from); let gap = 0;"
     " for (let i = 1; i < frames.length; i++) gap = Math.max(gap, frames[i][0] - frames[i - 1][0]);"
-    " return { frames: frames.length, gap: Math.round(gap), most: Math.max(0, ...frames.map(([, c]) => c)) } })(%s)"
+    " let at = 0; for (let i = 1; i < frames.length; i++) if (frames[i][0] - frames[i - 1][0] >= gap) at = frames[i - 1][0];"
+    " return { frames: frames.length, gap: Math.round(gap), most: Math.max(0, ...frames.map(([, c]) => c)), from: performance.timeOrigin + at } })(%s)"
 )
+class Stalls:
+    def __init__(self) -> None:
+        self.seen: list[tuple[float, float]] = []
+        threading.Thread(target=self.watch, daemon=True).start()
+    def watch(self) -> None:
+        last = time.time() * 1000
+        while True:
+            time.sleep(0.002)
+            now = time.time() * 1000
+            if now - last > STALL:
+                self.seen.append((last, now))
+            last = now
+    def within(self, start: float, end: float) -> float:
+        return sum(min(b, end) - max(a, start) for a, b in self.seen if a < end and b > start)
 def board() -> str:
     pick = random.Random(7)
     nodes, cards = [], []
@@ -110,17 +128,27 @@ def main() -> int:
         app.eval(WATCH)
         app.eval("(() => { window.__moves = 0; addEventListener('pointermove', () => { window.__moves += 1 }, { capture: true, passive: true }); return true })()")
         start = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        hand.move(*drive.screen(*start))
-        time.sleep(0.2)
-        hand.down()
-        time.sleep(0.1)
-        began = app.eval("performance.now()")
-        for step in range(1, 61):
-            hand.move(*drive.screen(start[0] - step * 10, start[1] - step * 3))
-            time.sleep(0.016)
-        seen = app.eval(SINCE % began)
-        hand.up()
-        print(f"panning {cards} nodes and 40 arrows: {seen}", flush=True)
+        stalls = Stalls()
+        for tried in range(1, TRIES + 1):
+            sign = 1 if tried % 2 else -1
+            hand.move(*drive.screen(*start))
+            time.sleep(0.2)
+            hand.down()
+            time.sleep(0.1)
+            began = app.eval("performance.now()")
+            for step in range(1, 61):
+                hand.move(*drive.screen(start[0] - sign * step * 10, start[1] - sign * step * 3))
+                time.sleep(0.016)
+            seen = app.eval(SINCE % began)
+            hand.up()
+            print(f"panning {cards} nodes and 40 arrows: {seen}", flush=True)
+            if not isinstance(seen, dict) or seen.get("gap", 0) <= MOST_GAP or not seen.get("from"):
+                break
+            frozen = stalls.within(seen["from"], seen["from"] + seen["gap"])
+            if frozen < seen["gap"] - MOST_GAP:
+                break
+            print(f"::notice::the runner itself stood still {frozen:.0f} ms of the {seen['gap']} ms gap, so the pan is tried again", flush=True)
+            time.sleep(1)
         if app.eval("window.__moves") == 0:
             print("::notice::no pointer move reached the app on this machine, so the pan was not measured", flush=True)
         elif not isinstance(seen, dict) or seen.get("frames", 0) < 20:
