@@ -1430,7 +1430,18 @@ if (runs.first) {
         `(Get-ItemProperty 'HKCU:\\Software\\Classes\\AppUserModelId\\${IDENTIFIER}' -ErrorAction SilentlyContinue).DisplayName`,
       )
     if (!mac) return done
-    done.pressed = centre(title, 'group')
+    let pressed = ''
+    for (let round = 0; round < 3 && !pressed.startsWith('did press'); round++) {
+      if (round) {
+        id = `00ff00ff00ff0d1${round}`
+        await show(id)
+      }
+      pressed = await until('the banner to press', 10000, async () => {
+        const said = centre(title, 'group')
+        return said.startsWith('did press') && said
+      }).catch(() => 'no banner')
+    }
+    done.pressed = pressed
     done.heard = await until('the click in the page', 20000, async () =>
       run.page<unknown[] | null>(`return window.__notices.length ? window.__notices : null`),
     ).catch((error: unknown) => {
