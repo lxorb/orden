@@ -1,3 +1,4 @@
+import http.server
 import json
 import os
 import pathlib
@@ -6,7 +7,9 @@ import shutil
 import statistics
 import subprocess
 import sys
+import threading
 import time
+import urllib.parse
 import urllib.request
 
 import psutil
@@ -32,6 +35,36 @@ LOOKED = (
     " animations: document.getAnimations().filter((one) => one.playState === 'running').length } })()"
 )
 LINUX = sys.platform.startswith("linux")
+OPENED = (
+    "(() => { window.__webAt = performance.now(); orden.workspace.openPage(%s); return true })()"
+)
+LOADED = (
+    "(() => { const one = orden.pages.each().find(([, page]) => page.title === %s && !page.loading);"
+    " return one ? performance.now() - window.__webAt : null })()"
+)
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        title = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("title", ["page"])[0]
+        body = (
+            "<!doctype html><meta charset=utf-8><title>%s</title>"
+            "<style>body{font:16px system-ui;margin:2rem}</style><h1>%s</h1>%s"
+            % (title, title, "<p>Words of a page measured in a web tab.</p>" * 200)
+        ).encode()
+        self.send_response(200)
+        self.send_header("content-type", "text/html; charset=utf-8")
+        self.send_header("cache-control", "no-store")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+SITE = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+threading.Thread(target=SITE.serve_forever, daemon=True).start()
 
 
 def say(*what):
@@ -202,6 +235,25 @@ class Build:
         busy.sort(reverse=True)
         return round(sum(by.values()), 2), dict(sorted(by.items(), key=lambda one: -one[1])), busy[:12]
 
+    def web(self, at):
+        title = f"measured {at} {secrets.token_hex(4)}"
+        url = f"http://127.0.0.1:{SITE.server_address[1]}/?{urllib.parse.urlencode({'title': title})}"
+        if self.eval(OPENED % json.dumps(url)) is not True:
+            raise RuntimeError(f"{self.name}: no web tab could be opened")
+        stop = time.monotonic() + 60
+        took = None
+        while time.monotonic() < stop and took is None:
+            took = self.eval(LOADED % json.dumps(title))
+            time.sleep(0.02)
+        if took is None:
+            raise RuntimeError(f"{self.name}: the web tab never showed its page's title")
+        time.sleep(SETTLE)
+        samples = []
+        for _ in range(3):
+            samples.append(self.memory())
+            time.sleep(3)
+        return round(took), sorted(samples, key=lambda s: s["rss"])[1]
+
     def stop(self):
         procs = self.tree()
         for one in procs:
@@ -242,6 +294,7 @@ class Build:
             samples.append(self.memory())
             time.sleep(3)
         row["memory"] = sorted(samples, key=lambda s: s["rss"])[1]
+        row["web ms"], row["web memory"] = self.web(at)
         say(self.name, json.dumps(row))
         self.rows.append(row)
         self.stop()
@@ -257,7 +310,18 @@ def memory_name(rows):
     return "PSS" if held.get("pss") else "USS" if held.get("uss") else "RSS"
 
 
-METRICS = [("ready ms", lambda row: row["ready"]), ("idle cpu %", lambda row: row["cpu"]), ("memory MB", memory_of)]
+def web_memory_of(row):
+    held = row["web memory"]
+    return held["pss"] or held["uss"] or held["rss"]
+
+
+METRICS = [
+    ("ready ms", lambda row: row["ready"]),
+    ("idle cpu %", lambda row: row["cpu"]),
+    ("memory MB", memory_of),
+    ("web tab open ms", lambda row: row["web ms"]),
+    ("memory with a web tab MB", web_memory_of),
+]
 
 
 def main():
