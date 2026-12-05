@@ -128,6 +128,12 @@ def pressed(spots: dict[str, tuple[int, int]], order: list[str]) -> float:
             time.sleep(max(0.0, started + at * WITHIN / SWITCHES - time.monotonic()))
         press(*spots[name])
     return (time.monotonic() - started) * 1000
+STATE = """
+const w = orden.workspace
+const picks = [...document.querySelectorAll('.pick[data-tab]')].map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.tab, Math.round(r.x), Math.round(r.y), Math.round(r.width)] })
+const body = [...document.body.children].map((e) => e.tagName + '.' + String(e.className).slice(0, 60))
+return { tabs: w.tabs.map((t) => [t.id, t.kind, t.shown, t.paneId]), panes: w.panes.all.map((p) => [p.id, p.activeTabId]), picks, body, active: String(document.activeElement?.className).slice(0, 80), dialogs: [...document.querySelectorAll('[role=dialog],[role=menu],[popover]')].map((e) => e.tagName + '.' + String(e.className).slice(0, 60)) }
+"""
 def burst(app: App, at: tuple[int, int], tabs: dict[str, str], order: list[str], spots: dict[str, tuple[int, int]] | None) -> list[str]:
     last, before = order[-1], order[-2]
     gap = round(WITHIN * 1000 / SWITCHES)
@@ -140,6 +146,7 @@ def burst(app: App, at: tuple[int, int], tabs: dict[str, str], order: list[str],
     if not isinstance(took, (int, float)) or took > WITHIN * 1000 + 400:
         return [f"the {SWITCHES} switches did not run within a second: {took}"]
     after = runs(watch.seen, stopped)
+    print(f"state: {json.dumps(app.eval(STATE, 20))}", flush=True)
     line = ", ".join(f"{name} at {round((when - stopped) * 1000)} ms" for when, name in after)
     print(f"{'pressed' if spots else 'told'}: {SWITCHES} switches in {round(took)} ms ending on {last}, then: {line}", flush=True)
     wrong: list[str] = []
@@ -212,6 +219,7 @@ def main() -> int:
         if len(spots) != len(tabs):
             wrong.append(f"the tabs have no place in the strip to press: {spots}")
         names = list(COLOURS)
+        print(f"spots {spots}; at {at}; state before: {json.dumps(app.eval(STATE, 20))}", flush=True)
         front = "blue"
         for frozen in (False, True):
             for way in (None, spots if len(spots) == len(tabs) else None):
