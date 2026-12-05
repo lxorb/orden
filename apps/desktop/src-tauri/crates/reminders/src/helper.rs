@@ -13,7 +13,7 @@ use block2::RcBlock;
 use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
-use objc2_foundation::{NSArray, NSError, NSString};
+use objc2_foundation::{NSArray, NSBundle, NSError, NSString};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationRequest,
     UNNotificationResponse, UNNotificationSound, UNTextInputNotificationResponse,
@@ -33,6 +33,7 @@ const ALLOWED_WITHIN: Duration = Duration::from_secs(600);
 const SETTLED_WITHIN: Duration = Duration::from_secs(5);
 const CLICK_WITHIN: Duration = Duration::from_secs(4);
 const KEPT: usize = 64;
+const APPKIT: &str = "/System/Library/Frameworks/AppKit.framework";
 const UNREAD: &str = "a notice link that does not read as one was left alone";
 
 #[link(name = "AppKit", kind = "framework")]
@@ -270,6 +271,10 @@ pub fn take_a_click(shell: &Path) -> ! {
     opened(shell, None)
 }
 fn run_app() {
+    if AnyClass::get(c"NSApplication").is_none() {
+        let kit = NSBundle::bundleWithPath(&NSString::from_str(APPKIT));
+        let _ = kit.is_some_and(|kit| kit.load());
+    }
     let Some(class) = AnyClass::get(c"NSApplication") else {
         return;
     };
