@@ -21,6 +21,7 @@ on:
       - scripts/parity-keys-drive.py
       - scripts/globals-drive.py
       - scripts/worker-drive.py
+      - scripts/explorer-keys-drive.py
       - scripts/agent-parity.py
       - scripts/flash-drive.py
       - apps/desktop/src/lib/web-tab/**
@@ -338,6 +339,11 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         timeout-minutes: 15
         run: $PY scripts/hover-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
+
+      - name: Explorer keys
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: bash scripts/parity-run.sh scripts/explorer-keys-drive.py
 
       - name: Layout keys, QWERTY
         if: ${{ !cancelled() }}
