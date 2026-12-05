@@ -419,6 +419,7 @@ pub fn answer_link(app: &AppHandle, url: &str) -> bool {
         eprintln!("notifications: a notice link that Orden did not make was left alone");
         return true;
     }
+    eprintln!("notifications: a click on notice {id} came back");
     notices::answered(app, &id, act, text);
     if let (notices::Act::Open, None, Some(host)) =
         (act, orden_base::labels::host(app), crate::reminders::host())

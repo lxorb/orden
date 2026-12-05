@@ -72,6 +72,14 @@ if (mac) {
     ])
     if (done.status !== 0) throw new Error(`plutil did not write ${key}: ${done.stderr.toString()}`)
   }
+  const schemes = spawnSync('plutil', [
+    '-replace',
+    'CFBundleURLTypes',
+    '-json',
+    JSON.stringify([{ CFBundleURLName: IDENTIFIER, CFBundleURLSchemes: ['orden'] }]),
+    join(out, 'Electron.app', 'Contents', 'Info.plist'),
+  ])
+  if (schemes.status !== 0) throw new Error(`plutil did not write the app's links: ${schemes.stderr.toString()}`)
 }
 function helperPlist(): string {
   const said: [string, string][] = [

@@ -1435,6 +1435,9 @@ if (runs.first) {
       run.page<unknown[] | null>(`return window.__notices.length ? window.__notices : null`),
     ).catch((error: unknown) => {
       desktop(join(out, 'notice-click.png'))
+      done.cores = spawnSync('ps', ['-axo', 'pid,ppid,command'], { encoding: 'utf8' })
+        .stdout.split('\n')
+        .filter((one) => one.includes('orden-core') || one.includes('CoreServicesUIAgent'))
       throw new Error(`${String(error)}: ${JSON.stringify(done)}`)
     })
     if (!JSON.stringify(done.heard).includes(`"id":"${id}","act":"open"`))
