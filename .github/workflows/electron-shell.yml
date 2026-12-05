@@ -22,6 +22,7 @@ on:
       - scripts/globals-drive.py
       - scripts/worker-drive.py
       - scripts/agent-parity.py
+      - scripts/flash-drive.py
       - apps/desktop/src/lib/web-tab/**
       - apps/desktop/src/lib/platform/src/tauri.ts
       - apps/desktop/src/lib/windows/src/api.ts
@@ -164,7 +165,7 @@ jobs:
           echo "SHELL_DIR=$PWD/electron/orden-electron/" >> "$GITHUB_ENV"
           sudo chown root:root electron/orden-electron/chrome-sandbox
           sudo chmod 4755 electron/orden-electron/chrome-sandbox
-          bash scripts/ci-apt.sh sway xwayland grim dbus python3-gi python3-pil gir1.2-glib-2.0 libgl1-mesa-dri libegl-mesa0 libxkbcommon-tools ffmpeg xsettingsd
+          bash scripts/ci-apt.sh sway xwayland grim dbus python3-gi python3-pil gir1.2-glib-2.0 libgl1-mesa-dri libegl-mesa0 libxkbcommon-tools ffmpeg xsettingsd wf-recorder
 
       - name: The window moved by its strip and resized by its edge, under sway
         if: always()
@@ -235,6 +236,16 @@ jobs:
         env:
           OUT: wayland-out/worker
           WORKER: '1'
+        run: |
+          . scripts/stop-app.sh && stop_app "$SHELL_DIR"
+          rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
+          dbus-run-session -- bash scripts/wayland-launch.sh "$SHELL_BIN" --no-sandbox
+
+      - name: Tabs switched in the dark without a white frame, under sway
+        if: always()
+        env:
+          OUT: wayland-out/flash
+          FLASH: '1'
         run: |
           . scripts/stop-app.sh && stop_app "$SHELL_DIR"
           rm -rf "$HOME/.config/$DRIVEN_ID" "$HOME/.local/share/$DRIVEN_ID"
