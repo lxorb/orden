@@ -1,6 +1,8 @@
 import { build } from 'esbuild'
 import type { Plugin } from 'esbuild'
-import { copyFile, mkdir, readFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { FiltersEngine } from '@ghostery/adblocker'
+import { ENGINE_FILE, LISTS, OPTIONS } from './src/blocking.ts'
 import { join } from 'node:path'
 
 const here = import.meta.dirname
@@ -44,3 +46,11 @@ await build({
 })
 for (const icon of ['icon.png', 'icon.ico', 'tray.png'])
   await copyFile(join(here, '..', 'desktop', 'src-tauri', 'icons', icon), join(out, icon))
+const lists = await Promise.all(
+  LISTS.map(async (url) => {
+    const answer = await fetch(url, { signal: AbortSignal.timeout(60000) })
+    if (!answer.ok) throw new Error(`the filter list ${url} answered ${answer.status}`)
+    return answer.text()
+  }),
+)
+await writeFile(join(out, ENGINE_FILE), FiltersEngine.parse(lists.join('\n'), OPTIONS).serialize())

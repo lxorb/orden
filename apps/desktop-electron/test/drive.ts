@@ -1568,6 +1568,21 @@ if (runs.first) {
       await run.shot('web-tab-end.png')
     }
   })
+  await step("a request a filter list names is blocked in a web page, and the page's own requests are not", async () => {
+    const url = await sited()
+    const inPage = (code: string): string =>
+      `await document.querySelector('webview').executeJavaScript(${JSON.stringify(code)}, true)`
+    const tried = (address: string): string =>
+      `fetch(${JSON.stringify(address)}, { mode: 'no-cors', cache: 'no-store' }).then(() => 'loaded', (error) => String(error))`
+    const listed = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js'
+    const own = await run.page<string>(`return ${inPage(tried(`${url}cookie`))}`)
+    const blocked = await run.page<string>(`return ${inPage(tried(listed))}`)
+    const told = await until('the shell to tell of the block', 10000, async () =>
+      run.log.join('').includes(`blocked: xhr ${listed}`) ? true : null,
+    )
+    if (own !== 'loaded' || blocked === 'loaded') throw new Error(`the page saw ${JSON.stringify({ own, blocked })}`)
+    return { own, blocked, told }
+  })
   await step("an app key pressed inside a web page is the app's", async () => {
     const finds = `[...document.querySelectorAll('.findbar')].filter((one) => one.getBoundingClientRect().width > 0).length`
     const page = await run.page<Point | null>(`

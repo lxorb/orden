@@ -15,6 +15,7 @@
     "check": "tsc --noEmit"
   },
   "devDependencies": {
+    "@ghostery/adblocker": "2.20.3",
     "@types/node": "^26.4.1",
     "electron": "45.5.0",
     "esbuild": "^0.28.1",
