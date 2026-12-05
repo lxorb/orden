@@ -13,6 +13,7 @@ import { certificateOf, heard as certified } from './certificates'
 import { fillOf, passOf, pointerOf, selectOf, swipeOf } from './page-parts'
 import type { Told } from './page-parts'
 import { copyStores, merge, storeOf, usedLast, webOrigins } from './web-state'
+import { block } from './blocking'
 
 const SIGNED_LASTS = 5000
 const PARTITION = /^(persist:web(-[\w-]{1,80})?|web-private)$/
@@ -321,6 +322,7 @@ export function housedSession(session: Session): void {
     else saving(item, contents.hostWebContents ?? null, contents.id)
   })
   session.setDevicePermissionHandler(() => false)
+  block(session)
   session.setCertificateVerifyProc((request, callback) => {
     certified(request.hostname, request.verificationResult === 'net::OK', request.certificate)
     callback(-3)

@@ -32,6 +32,7 @@ for (const file of [
   'preload.cjs',
   'page-preload.cjs',
   'agent-preload.cjs',
+  'blocking.bin',
   'icon.png',
   'icon.ico',
   'tray.png',
