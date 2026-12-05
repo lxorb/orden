@@ -1449,6 +1449,7 @@ if (runs.first) {
       done.cores = spawnSync('ps', ['-axo', 'pid,ppid,command'], { encoding: 'utf8' })
         .stdout.split('\n')
         .filter((one) => one.includes('orden-core') || one.includes('CoreServicesUIAgent'))
+      done.clickLog = spawnSync('cat', ['/tmp/orden-click.log'], { encoding: 'utf8' }).stdout
       throw new Error(`${String(error)}: ${JSON.stringify(done)}`)
     })
     if (!JSON.stringify(done.heard).includes(`"id":"${id}","act":"open"`))

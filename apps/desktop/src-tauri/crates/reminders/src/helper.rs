@@ -256,6 +256,7 @@ fn settled(centre: &UNUserNotificationCenter) {
     let _ = heard.recv_timeout(SETTLED_WITHIN);
 }
 pub fn take_a_click(shell: &Path) -> ! {
+    note(&format!("take_a_click bundled={} shell={}", macos::bundled(), shell.display()));
     let _ = SHELL.set(shell.to_path_buf());
     let waited = shell.to_path_buf();
     std::thread::spawn(move || {
@@ -275,6 +276,7 @@ fn run_app() {
         let kit = NSBundle::bundleWithPath(&NSString::from_str(APPKIT));
         let _ = kit.is_some_and(|kit| kit.load());
     }
+    note(&format!("appkit class {}", AnyClass::get(c"NSApplication").is_some()));
     let Some(class) = AnyClass::get(c"NSApplication") else {
         return;
     };
@@ -286,6 +288,7 @@ fn run_app() {
     let _: () = unsafe { msg_send![app, run] };
 }
 fn opened(shell: &Path, link: Option<&str>) -> ! {
+    note(&format!("opened {link:?}"));
     let mut open = Command::new("/usr/bin/open");
     match link {
         Some(link) => open.arg("-a").arg(shell).arg(link),
@@ -304,6 +307,7 @@ pub(crate) fn clicked(response: &UNNotificationResponse) -> bool {
     let request = response.notification().request();
     let name = request.identifier().to_string();
     let action = response.actionIdentifier().to_string();
+    note(&format!("clicked {name} {action}"));
     let link = match name.strip_prefix(notices::macos::PREFIX) {
         Some(named) => named.split_once('.').map(|(id, nonce)| {
             let typed = (action == notices::macos::SEND).then(|| {
@@ -463,5 +467,12 @@ mod tests {
         assert_eq!(notice_read("orden://notice?id=a%20a&n=bb&act=open"), Some(Err(UNREAD)));
         assert_eq!(notice_read("orden://notice?id=aa&n=bb&act=reply&t=zz"), Some(Err(UNREAD)));
         assert_eq!(notice_read("orden://notice?id=aa&id=cc&n=bb&act=open"), Some(Err(UNREAD)));
+    }
+}
+
+pub(crate) fn note(said: &str) {
+    use std::io::Write as _;
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/orden-click.log") {
+        let _ = writeln!(file, "{} pid={} {said}", std::process::id(), std::process::id());
     }
 }
