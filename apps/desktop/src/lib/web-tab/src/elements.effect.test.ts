@@ -225,6 +225,11 @@ describe('a web tab in the Electron build', () => {
     expect(shellAsked.at(-1)).toEqual({ command: 'answer', said: { id: 3, allow: true } })
     await answer('web_dialog_answer', { tab: 't1', id: 5, ok: false, text: null })
     expect(shellAsked.at(-1)).toEqual({ command: 'answer', said: { id: 5, allow: false, text: '' } })
+    await answer('web_dialog_answer', { tab: 't1', id: 6, ok: true, text: 'lovelace', user: 'ada' })
+    expect(shellAsked.at(-1)).toEqual({
+      command: 'answer',
+      said: { id: 6, allow: true, text: 'lovelace', user: 'ada' },
+    })
     for (const stop of stops) stop()
   })
   test("tells the shell a page's parts once the page can be named, even when asked before it is ready", async () => {
@@ -245,6 +250,27 @@ describe('a web tab in the Electron build', () => {
         allow: true,
       })
     })
+  })
+  test("hands on a page's question asked before the page can be named, once it can", async () => {
+    hold('t1', made('div'))
+    await answer('web_open', OPEN)
+    const asked: unknown[] = []
+    const stop = await hear('orden://web-dialog', (one) => asked.push(one.payload))
+    const ready = (HTMLUnknownElement.prototype as unknown as { getWebContentsId: () => number }).getWebContentsId
+    Object.assign(HTMLUnknownElement.prototype, {
+      getWebContentsId: () => {
+        throw new Error('The WebView must be attached to the DOM and the dom-ready event emitted')
+      },
+    })
+    const sign = { kind: 'sign-in', message: 'drive', default: null, origin: 'http://a.test', reload: false }
+    heardFromShell('orden://web-asks-dialog', { contents: 7, id: 31, ...sign })
+    expect(asked).toEqual([])
+    expect(shellAsked.some(({ said }) => (said as { id?: number }).id === 31)).toBe(false)
+    Object.assign(HTMLUnknownElement.prototype, { getWebContentsId: ready })
+    await vi.waitFor(() => {
+      expect(asked).toEqual([{ tab: 't1', id: 31, ...sign }])
+    })
+    stop()
   })
   test('asks before a page is left, and on leave does again what was stopped', async () => {
     hold('t1', made('div'))

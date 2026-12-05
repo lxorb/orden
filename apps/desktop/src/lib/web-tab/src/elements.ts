@@ -532,6 +532,7 @@ const ANSWERS: Record<string, (args: Args) => unknown> = {
       id: args.id,
       allow: args.ok === true,
       text: isString(args.text) ? args.text : '',
+      ...(isString(args.user) ? { user: args.user } : {}),
     })
     if (said === true && args.ok === true) void again?.()
     return said
@@ -594,18 +595,15 @@ function tabOf(contents: unknown): string | null {
   }
   return null
 }
-const PARTS_TRIES = 100
-const PARTS_AGAIN = 50
-function partsTold(payload: Args, tried = 0): void {
-  const tab = tabOf(payload.contents)
-  if (tab === null && tried < PARTS_TRIES) {
-    setTimeout(() => {
-      partsTold(payload, tried + 1)
-    }, PARTS_AGAIN)
-    return
-  }
-  const one = tab === null ? undefined : held.get(tab)
-  void shell().web('answer', { id: payload.id, allow: one?.pass === true, select: !!one && pageUi.includes('select') })
+function partsTold(payload: Args): void {
+  whenNamed(payload.contents, (tab) => {
+    const one = tab === null ? undefined : held.get(tab)
+    void shell().web('answer', {
+      id: payload.id,
+      allow: one?.pass === true,
+      select: !!one && pageUi.includes('select'),
+    })
+  })
 }
 export function heardFromShell(event: string, payload: unknown): void {
   if (event === 'orden://web-told' || event === 'orden://web-asks-parts') {
@@ -625,10 +623,34 @@ export function heardFromShell(event: string, payload: unknown): void {
   }
   if (!isRecord(payload)) return
   const { contents, ...rest } = payload
+  whenNamed(contents, (tab) => {
+    if (tab !== null) say(named, { ...leaving(tab, rest), tab })
+    else if (named === 'orden://web-download') say(named, { ...rest, tab: '' })
+    else if (isNumber(rest.id)) void shell().web('answer', { id: rest.id, allow: false })
+  })
+}
+const NAMING_TRIES = 100
+const NAMING_AGAIN = 50
+function whenNamed(contents: unknown, then: (tab: string | null) => void, tried = 0): void {
   const tab = tabOf(contents)
-  if (tab !== null) say(named, { ...leaving(tab, rest), tab })
-  else if (named === 'orden://web-download') say(named, { ...rest, tab: '' })
-  else if (isNumber(rest.id)) void shell().web('answer', { id: rest.id, allow: false })
+  if (tab === null && tried < NAMING_TRIES && heldBy(contents)) {
+    setTimeout(() => {
+      whenNamed(contents, then, tried + 1)
+    }, NAMING_AGAIN)
+    return
+  }
+  then(tab)
+}
+function heldBy(contents: unknown): boolean {
+  return isNumber(contents) && [...held.values()].some((one) => !nameable(one.view))
+}
+function nameable(view: View): boolean {
+  try {
+    view.getWebContentsId()
+    return true
+  } catch {
+    return false
+  }
 }
 let toldFocus: number | null = null
 function focusTold(): void {

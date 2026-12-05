@@ -166,6 +166,14 @@ function housed(embedder: WebContents, guest: WebContents): void {
       },
     )
   })
+  guest.on('login', (event, details, info, callback) => {
+    event.preventDefault()
+    const said = { kind: 'sign-in', message: info.realm, default: null, origin: originOf(details.url) || null }
+    ask(embedder, 'orden://web-asks-dialog', { contents: id, ...said, reload: false }, (ok, text, answered) => {
+      if (ok) callback(typeof answered?.user === 'string' ? answered.user : '', text ?? '')
+      else callback()
+    })
+  })
   heedKeys(embedder, guest)
   const dialogs: NodeJS.EventEmitter = guest
   dialogs.removeAllListeners(RUN_DIALOG)
@@ -311,6 +319,7 @@ interface Said {
   id?: unknown
   allow?: unknown
   text?: unknown
+  user?: unknown
   address?: unknown
   partition?: unknown
   from?: unknown

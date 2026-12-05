@@ -22,6 +22,7 @@ on:
       - scripts/globals-drive.py
       - scripts/worker-drive.py
       - scripts/explorer-keys-drive.py
+      - scripts/sign-in-drive.py
       - scripts/agent-parity.py
       - scripts/flash-drive.py
       - apps/desktop/src/lib/web-tab/**
@@ -344,6 +345,17 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: bash scripts/parity-run.sh scripts/explorer-keys-drive.py
+
+      - name: A page's sign-in is asked in Orden, signs in and cancels
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          drive=(scripts/sign-in-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- "$PY" "${drive[@]}"
+          else
+            "$PY" "${drive[@]}"
+          fi
 
       - name: Layout keys, QWERTY
         if: ${{ !cancelled() }}
