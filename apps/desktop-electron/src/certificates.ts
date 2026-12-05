@@ -6,7 +6,7 @@ export interface Party {
   name: string
   organization: string[]
 }
-export interface Link {
+interface Link {
   to: Party
   by: Party
   from: number
@@ -36,7 +36,7 @@ export function serialOf(hex: string): string {
   const whole = parseInt(even.slice(0, 2), 16) >= 0x80 ? `00${even}` : even
   return (whole.toUpperCase().match(/../g) ?? []).join(':')
 }
-export function linkOf(pem: string | Buffer): Link | null {
+function linkOf(pem: string | Buffer): Link | null {
   try {
     const one = new X509Certificate(pem)
     return {

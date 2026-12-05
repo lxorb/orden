@@ -11,7 +11,7 @@ export function configured(config: string | undefined, key: 'identifier' | 'vers
 export const IDENTIFIER = configured(process.env.TAURI_CONFIG, 'identifier') ?? UNNAMED
 export const NAME = 'Orden Electron'
 export const CORE = 'orden-core'
-export const HELPER = `${CORE}.app`
+const HELPER = `${CORE}.app`
 export const LAUNCHER = 'orden-electron'
 export const X11 = '--ozone-platform=x11'
 export function coreIn(resources: string, platform: NodeJS.Platform): string[] {

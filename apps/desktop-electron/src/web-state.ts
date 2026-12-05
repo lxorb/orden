@@ -103,7 +103,7 @@ export function written(cookie: Cookie, now: number): Record<string, unknown> {
     }).filter(([, one]) => one !== undefined),
   )
 }
-export function lastUsed(folder: string): number | null {
+function lastUsed(folder: string): number | null {
   let seen = 0
   const newest = (at: string, depth: number): number | null => {
     let best: number

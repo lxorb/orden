@@ -1,6 +1,6 @@
 import type { Session } from 'electron'
 
-export const OWN = [
+const OWN = [
   'media',
   'clipboard-read',
   'clipboard-sanitized-write',

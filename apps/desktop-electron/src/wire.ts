@@ -167,7 +167,7 @@ export type MenuRow =
   | { kind: 'item'; id: string; text: string; enabled: boolean; checked?: boolean; accelerator?: string }
   | { kind: 'submenu'; id: string; text: string; enabled: boolean; rows: MenuRow[]; role?: 'window' | 'help' }
   | { kind: 'system'; id: string; item: SystemItem; text?: string }
-export type StandIn = 'undo' | 'redo' | 'selectAll'
+type StandIn = 'undo' | 'redo' | 'selectAll'
 export type ToShell =
   | { op: 'hello'; protocol: number; identifier: string; schemes: string[]; transport: 'post-message' | 'scheme' }
   | { op: 'window-create'; window: number; label: string; options: WindowOptions }

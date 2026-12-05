@@ -132,7 +132,7 @@ function layered(): HTMLElement {
 function readied(view: View): Promise<void> {
   return new Promise((ready) => view.addEventListener('dom-ready', () => ready(), { once: true }))
 }
-export function placeOf(hole: Element | undefined): string {
+function placeOf(hole: Element | undefined): string {
   if (!hole?.isConnected) return HIDDEN
   const box = hole.getBoundingClientRect()
   if (box.width < 1 || box.height < 1) return HIDDEN
@@ -161,7 +161,7 @@ export function place(tab: string): void {
 }
 const VIEW = 'position:absolute;border:0;pointer-events:auto'
 const viewStyle = (placed: string): string => `${VIEW};${ground ? `background:${ground};` : ''}${placed}`
-export function tintOf(said: unknown): { theme: string; top: string[]; pictured: boolean } {
+function tintOf(said: unknown): { theme: string; top: string[]; pictured: boolean } {
   const short = (one: unknown): string => (isString(one) && one.length <= LONGEST_TINT ? one : '')
   if (!isRecord(said)) return { theme: '', top: [], pictured: false }
   return {

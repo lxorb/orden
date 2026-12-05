@@ -26,7 +26,7 @@ interface RunDialog {
   messageText: string
   defaultPromptText?: string
 }
-export function opensTo(url: string): boolean {
+function opensTo(url: string): boolean {
   if (url === 'about:blank') return true
   try {
     return OPENS.has(new URL(url).protocol)

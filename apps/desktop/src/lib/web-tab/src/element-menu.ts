@@ -13,7 +13,7 @@ export interface Asked {
     Record<'canUndo' | 'canRedo' | 'canCut' | 'canCopy' | 'canPaste' | 'canDelete' | 'canSelectAll', boolean>
   >
 }
-export interface Item {
+interface Item {
   command: number
   label: string
   kind: 'command' | 'separator'

@@ -18,7 +18,7 @@ export interface Download {
   total: number | null
   path: string
 }
-export function splitExtension(name: string): [string, string] {
+function splitExtension(name: string): [string, string] {
   const dot = name.lastIndexOf('.')
   if (dot <= 0) return [name, '']
   const [stem, ext] = [name.slice(0, dot), name.slice(dot)]
@@ -45,7 +45,7 @@ export function cleanName(suggested: string): string {
   if (stem.length <= room) return stem + ext
   return stem.slice(0, room).replace(/[. ]+$/, '') + ext
 }
-export function onDisk(path: string): boolean {
+function onDisk(path: string): boolean {
   try {
     lstatSync(path)
     return true

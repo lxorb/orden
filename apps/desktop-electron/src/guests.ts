@@ -94,7 +94,7 @@ async function shot(guest: WebContents, quick: boolean, sharp: boolean): Promise
 }
 const housedSessions = new WeakSet<Session>()
 const appKeys = new Map<number, AppKey[]>()
-export const SAID = 'orden:said'
+const SAID = 'orden:said'
 const TRACE = !!process.env.ORDEN_ELECTRON_TRACE
 interface Waiting {
   embedder: WebContents
