@@ -53,6 +53,7 @@ class Drive:
     def __init__(self, app: App, pid: int, folder: pathlib.Path) -> None:
         self.app, self.pid, self.folder = app, pid, folder
         self.real = False
+        self.since = time.monotonic()
     def run(self, code: str) -> Any:
         return self.app.eval(code)
     def on_disk(self) -> list[str]:
@@ -79,6 +80,7 @@ class Drive:
             )
         time.sleep(0.6)
 def settled(drive: Drive) -> None:
+    time.sleep(max(0.0, drive.since + crash_told.WATCH + 1 - time.monotonic()))
     told = 0
     stop = time.monotonic() + 30
     while told < 3 and time.monotonic() < stop:
