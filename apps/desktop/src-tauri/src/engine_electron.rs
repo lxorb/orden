@@ -42,6 +42,8 @@ const LIGHTS: (f64, f64) = (12.0, 12.0);
 static SHELL: OnceLock<tauri_runtime_electron::Shell> = OnceLock::new();
 pub(crate) fn runtime() -> tauri_runtime_electron::Electron {
     #[cfg(target_os = "macos")]
+    orden_reminders::helper::note(&format!("runtime start args={:?} pipe={}", std::env::args().collect::<Vec<_>>(), std::env::var_os("ORDEN_ELECTRON_PIPE").is_some()));
+    #[cfg(target_os = "macos")]
     orden_reminders::helper::serve();
     let pipe =
         std::env::var(tauri_runtime_electron::wire::PIPE_ENV).ok().filter(|pipe| !pipe.is_empty());

@@ -2,6 +2,8 @@
 use orden_lib as orden;
 
 fn main() {
+    #[cfg(all(target_os = "macos", feature = "electron"))]
+    orden_reminders::helper::note("main start");
     #[cfg(desktop)]
     if let Some(code) = orden::terminal_hold() {
         std::process::exit(code);

@@ -470,7 +470,7 @@ mod tests {
     }
 }
 
-pub(crate) fn note(said: &str) {
+pub fn note(said: &str) {
     use std::io::Write as _;
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/orden-click.log") {
         let _ = writeln!(file, "{} pid={} {said}", std::process::id(), std::process::id());
