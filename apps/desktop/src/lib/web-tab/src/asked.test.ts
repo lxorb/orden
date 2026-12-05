@@ -162,6 +162,17 @@ describe('a page’s alert, confirm and prompt', () => {
       { tab: 't', id: 5, ok: true, text: null },
     ])
   })
+  test('a sign-in hands back the user name and password, or nothing when cancelled', () => {
+    const signIn = readDialog({ ...base, id: 7, kind: 'sign-in', message: 'Staff' })
+    const again = readDialog({ ...base, id: 8, kind: 'sign-in' })
+    if (!signIn || !again) throw new Error('no dialog')
+    asked.answerDialog(signIn, true, 'secret', 'ada')
+    asked.answerDialog(again, false, 'secret', 'ada')
+    expect(calls.map((one) => one.args)).toEqual([
+      { tab: 't', id: 7, ok: true, text: 'secret', user: 'ada' },
+      { tab: 't', id: 8, ok: false, text: null },
+    ])
+  })
   test('goes when the page says so, unanswered', () => {
     const one = readDialog({ ...base, id: 6, kind: 'beforeunload' })
     if (!one) throw new Error('no dialog')

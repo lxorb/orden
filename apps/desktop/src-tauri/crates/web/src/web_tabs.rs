@@ -627,6 +627,7 @@ fn listening(app: &AppHandle, tab: &str, store: Option<String>, onward: Option<(
         std::thread::spawn(move || {
             crate::web_worlds::asking(&clearing, &hearing, &named, &holder);
             crate::downloads::follow(&clearing, &hearing, &holder);
+            crate::web_dialog::signing_in(&clearing, &hearing, &named, &holder);
             let cleared = crate::web_worlds::sent(&clearing, &address, &scripts);
             orden_base::trace::mark(&format!("web tab: {}", cleared.said()));
         });

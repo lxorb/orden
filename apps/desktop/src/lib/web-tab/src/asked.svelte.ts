@@ -29,7 +29,7 @@ export interface MenuAsked {
 export interface DialogAsked {
   tab: string
   id: number
-  kind: 'alert' | 'confirm' | 'prompt' | 'beforeunload'
+  kind: 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'sign-in'
   message: string
   default: string | null
   origin: string | null
@@ -59,7 +59,7 @@ const SHOWN_HERE = ['menu', 'dialog', 'permission', 'select'] as const
 const KINDS = ['command', 'check', 'radio', 'separator', 'submenu'] as const
 const DOES = ['open-link', 'open-image'] as const
 type Does = (typeof DOES)[number]
-const DIALOGS = ['alert', 'confirm', 'prompt', 'beforeunload'] as const
+const DIALOGS = ['alert', 'confirm', 'prompt', 'beforeunload', 'sign-in'] as const
 const number = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 const text = (value: unknown): string | null => (isString(value) ? value : null)
 const filled = (value: unknown): string | null => (isString(value) && value !== '' ? value : null)
@@ -260,11 +260,15 @@ class Asked {
     void takeKeyboard()
     this.dialogs = [...this.dialogs.filter((one) => !(one.tab === asked.tab && one.id === asked.id)), asked]
   }
-  answerDialog(asked: DialogAsked, ok: boolean, typed: string | null = null) {
+  answerDialog(asked: DialogAsked, ok: boolean, typed: string | null = null, user: string | null = null) {
     this.dialogGone(asked.tab, asked.id)
     const answer = asked.kind === 'alert' ? true : ok
-    const text = asked.kind === 'prompt' && answer ? (typed ?? '') : null
-    void invoke('web_dialog_answer', { tab: asked.tab, id: asked.id, ok: answer, text }).catch(() => undefined)
+    const typing = asked.kind === 'prompt' || asked.kind === 'sign-in'
+    const text = typing && answer ? (typed ?? '') : null
+    const signed = asked.kind === 'sign-in' && answer ? { user: user ?? '' } : {}
+    void invoke('web_dialog_answer', { tab: asked.tab, id: asked.id, ok: answer, text, ...signed }).catch(
+      () => undefined,
+    )
   }
   dialogGone(tab: string, id: number) {
     this.dialogs = this.dialogs.filter((one) => !(one.tab === tab && one.id === id))

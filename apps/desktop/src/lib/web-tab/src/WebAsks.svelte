@@ -18,6 +18,7 @@
   const permission = $derived(dialog ? null : asked.permissionOf(tab))
   const select = $derived(asked.selectOf(tab))
   let typed = $derived(dialog?.default ?? '')
+  let user = $derived(dialog?.default ?? '')
   function siteOf(origin: string | null): string {
     return origin ? plainOrigin(origin) : 'This page'
   }
@@ -36,8 +37,11 @@
       asked.answerDialog(one, false)
     } else if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      asked.answerDialog(one, true, typed)
+      answer(one)
     }
+  }
+  function answer(one: DialogAsked) {
+    asked.answerDialog(one, true, typed, user)
   }
   function focusFirst(node: HTMLElement) {
     queueMicrotask(() => node.querySelector<HTMLElement>('input, .orden-button.is-primary')?.focus())
@@ -141,6 +145,28 @@
         <button class="orden-button is-quiet" onclick={() => asked.answerDialog(one, false)}>{words.no}</button>
         <button class="orden-button is-primary" onclick={() => asked.answerDialog(one, true)}>{words.ok}</button>
       </div>
+    {:else if one.kind === 'sign-in'}
+      <p class="title">Sign in to {siteOf(one.origin)}</p>
+      <input
+        class="orden-field"
+        bind:value={user}
+        aria-label="User name"
+        placeholder="User name"
+        autocomplete="username"
+        spellcheck="false"
+      />
+      <input
+        class="orden-field"
+        type="password"
+        bind:value={typed}
+        aria-label="Password"
+        placeholder="Password"
+        autocomplete="current-password"
+      />
+      <div class="rows">
+        <button class="orden-button is-quiet" onclick={() => asked.answerDialog(one, false)}>Cancel</button>
+        <button class="orden-button is-primary" onclick={() => answer(one)}>Sign in</button>
+      </div>
     {:else}
       <p class="title">{siteOf(one.origin)} says</p>
       {#if one.message}<p class="said">{one.message}</p>{/if}
@@ -151,7 +177,7 @@
         {#if one.kind !== 'alert'}
           <button class="orden-button is-quiet" onclick={() => asked.answerDialog(one, false)}>Cancel</button>
         {/if}
-        <button class="orden-button is-primary" onclick={() => asked.answerDialog(one, true, typed)}>OK</button>
+        <button class="orden-button is-primary" onclick={() => answer(one)}>OK</button>
       </div>
     {/if}
   </div>

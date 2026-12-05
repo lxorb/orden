@@ -22,6 +22,7 @@ on:
       - scripts/native_app.py
       - scripts/outside-drop-drive.py
       - scripts/pinch-drive.py
+      - scripts/sign-in-drive.py
       - .github/workflows/web-tab.yml
   workflow_dispatch:
     inputs:
@@ -116,6 +117,17 @@ jobs:
       - name: A web tab, and the app still answers
         run: |
           drive=(scripts/web-tab-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: A page's sign-in is asked in Orden, signs in and cancels
+        if: ${{ !cancelled() && env.EXE != '' }}
+        timeout-minutes: 5
+        run: |
+          drive=(scripts/sign-in-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;

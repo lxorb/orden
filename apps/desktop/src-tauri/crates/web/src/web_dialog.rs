@@ -1,5 +1,11 @@
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex};
+
+use orden_base::Held as _;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter as _};
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter as _, Manager as _, Webview};
 
 pub const ASKED: &str = "orden://web-dialog";
 pub const GONE: &str = "orden://web-dialog-gone";
@@ -59,6 +65,77 @@ pub fn asking(
         }),
     )
 }
+static SIGNING_IN: LazyLock<Mutex<HashMap<u64, (String, String)>>> = LazyLock::new(Mutex::default);
+static NEXT: AtomicU64 = AtomicU64::new(1 << 40);
+pub fn signing_in(view: &Webview, app: &AppHandle, tab: &str, window: &str) {
+    let (page, app, tab, window) = (view.clone(), app.clone(), tab.to_owned(), window.to_owned());
+    let heard = crate::engine::devtools::hear(view, move |method, session, params| {
+        let (None, Some(request)) = (session, params["requestId"].as_str()) else {
+            return;
+        };
+        match method {
+            "Fetch.requestPaused" => answer_fetch(&page, "Fetch.continueRequest", request, None),
+            "Fetch.authRequired" => asked_sign_in(&page, &app, &tab, &window, request, params),
+            _ => {}
+        }
+    });
+    if heard.is_ok() {
+        let patterns = json!([{ "urlPattern": "*", "resourceType": "Document" }]);
+        let asked = json!({ "handleAuthRequests": true, "patterns": patterns });
+        let patience = std::time::Duration::from_secs(5);
+        if let Err(error) =
+            crate::engine::devtools::call(view, None, "Fetch.enable", &asked, patience)
+        {
+            eprintln!("a web tab's sign-ins cannot be asked: {error}");
+        }
+    }
+}
+fn asked_sign_in(
+    page: &Webview,
+    app: &AppHandle,
+    tab: &str,
+    window: &str,
+    request: &str,
+    params: &Value,
+) {
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let said = |at: &str| params.pointer(at).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let origin = Some(said("/authChallenge/origin")).filter(|one| !one.is_empty());
+    let dialog = Dialog {
+        tab: tab.to_owned(),
+        said: Said {
+            id,
+            kind: "sign-in".into(),
+            message: said("/authChallenge/realm"),
+            default: None,
+            origin,
+            reload: false,
+        },
+    };
+    SIGNING_IN.held().insert(id, (page.label().to_owned(), request.to_owned()));
+    if crate::web_page_ui::takes(window, "dialog") && app.emit_to(window, ASKED, dialog).is_ok() {
+        return;
+    }
+    SIGNING_IN.held().remove(&id);
+    answer_fetch(page, "Fetch.continueWithAuth", request, Some(signed_in(false, None, None)));
+}
+fn answer_fetch(page: &Webview, method: &'static str, request: &str, auth: Option<Value>) {
+    let mut said = json!({ "requestId": request });
+    if let Some(auth) = auth {
+        said["authChallengeResponse"] = auth;
+    }
+    crate::engine::devtools::tell(page, None, vec![(method, said)]);
+}
+fn signed_in(ok: bool, user: Option<String>, password: Option<String>) -> Value {
+    match user.filter(|_| ok) {
+        Some(user) => json!({
+            "response": "ProvideCredentials",
+            "username": user,
+            "password": password.unwrap_or_default(),
+        }),
+        None => json!({ "response": "CancelAuth" }),
+    }
+}
 #[tauri::command]
 pub fn web_dialog_answer(
     app: AppHandle,
@@ -66,8 +143,15 @@ pub fn web_dialog_answer(
     id: u64,
     ok: bool,
     text: Option<String>,
+    user: Option<String>,
 ) -> Result<(), String> {
     let _ = tab;
+    if let Some((label, request)) = SIGNING_IN.held().remove(&id) {
+        let page = app.get_webview(&label).ok_or("that page has closed")?;
+        let auth = signed_in(ok, user, text);
+        answer_fetch(&page, "Fetch.continueWithAuth", &request, Some(auth));
+        return Ok(());
+    }
     let answer = crate::engine::engine()?.dialog_answer;
     tauri::Manager::run_on_main_thread(&app, move || {
         answer(id, ok, text);
@@ -76,7 +160,20 @@ pub fn web_dialog_answer(
 }
 #[cfg(test)]
 mod tests {
-    use super::{read, Told, ASKED, GONE};
+    use super::{read, signed_in, Told, ASKED, GONE};
+
+    #[test]
+    fn a_sign_in_is_answered_with_its_user_name_and_password_or_cancelled() {
+        assert_eq!(
+            signed_in(true, Some("ada".into()), Some("pw".into())),
+            serde_json::json!({ "response": "ProvideCredentials", "username": "ada", "password": "pw" })
+        );
+        assert_eq!(
+            signed_in(false, Some("ada".into()), Some("pw".into())),
+            serde_json::json!({ "response": "CancelAuth" })
+        );
+        assert_eq!(signed_in(true, None, None), serde_json::json!({ "response": "CancelAuth" }));
+    }
 
     #[test]
     fn a_page_s_dialog_is_said_as_orden_web_dialog_and_its_going_as_orden_web_dialog_gone() {
