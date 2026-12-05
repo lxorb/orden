@@ -132,7 +132,16 @@ PROBE = """(() => {
   const lines = (el) => {
     const range = document.createRange()
     range.selectNodeContents(el)
-    return [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)
+    const shown = shownPart(el, { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity })
+    return [...range.getClientRects()]
+      .filter((rect) => rect.width > 0 && rect.height > 0)
+      .map((rect) => ({
+        left: Math.max(rect.left, shown.left),
+        top: Math.max(rect.top, shown.top),
+        right: Math.min(rect.right, shown.right),
+        bottom: Math.min(rect.bottom, shown.bottom),
+      }))
+      .filter((rect) => rect.right > rect.left && rect.bottom > rect.top)
   }
   const crossing = (one, other) =>
     lines(one).some((first) =>

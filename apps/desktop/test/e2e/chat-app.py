@@ -10,6 +10,7 @@ os.environ["TAURI_ENV_PLATFORM"] = "android"
 os.environ["ORDEN_WORKER_DIST"] = "dist-chat-worker"
 import harness  # noqa: E402
 from harness import Drive  # noqa: E402
+from phone_kit import PROBE  # noqa: E402
 from playwright.sync_api import Browser, BrowserContext, Page  # noqa: E402
 
 DRIVE = Drive(__file__, served=False)
@@ -201,6 +202,31 @@ def shares(browser: Browser, worker: harness.Worker, token: str, team: str, chat
         else:
             say("a share goes to the chat chosen, with its picture, and offline once the network is back")
         context.close()
+SCROLLED_UNDER = """
+<style>
+  body { margin: 0; font: 16px/20px sans-serif; }
+  header { position: absolute; inset: 0 0 auto; height: 40px; padding-top: 20px; box-sizing: border-box; background: #fff; }
+  section { position: absolute; inset: 40px 0 0; overflow-y: auto; }
+  section p { margin: 0; width: 120px; }
+  .over { position: absolute; top: 300px; left: 0; }
+  .under { position: absolute; top: 306px; left: 60px; }
+</style>
+<header><span>Team talk</span></header>
+<section><p>Hello from the phone</p><div style="height: 2000px"></div></section>
+"""
+def overlaps_seen(browser: Browser) -> None:
+    context = browser.new_context(viewport={"width": 320, "height": 640})
+    page = context.new_page()
+    page.set_content(SCROLLED_UNDER)
+    page.evaluate("() => { document.querySelector('section').scrollTop = 18 }")
+    said = json.loads(page.evaluate(PROBE))["overlapping"]
+    if said:
+        wrong(f"the phone drives call a line scrolled under a header text on text: {said}")
+    page.evaluate("() => document.body.insertAdjacentHTML('beforeend', '<span class=over>Overlap one</span><span class=under>Overlap two</span>')")
+    said = json.loads(page.evaluate(PROBE))["overlapping"]
+    if not any("Overlap one" in one and "Overlap two" in one for one in said):
+        wrong(f"the phone drives miss text drawn over text: {said}")
+    context.close()
 def list_width(width: int) -> int:
     return round(min(400, max(280, width * 0.36)))
 def widths(browser: Browser, token: str, team: str) -> None:
@@ -260,6 +286,7 @@ def widths(browser: Browser, token: str, team: str) -> None:
 def main() -> int:
     worker = harness.Worker(DRIVE)
     with DRIVE.session() as browser:
+        overlaps_seen(browser)
         worker.start()
         tokens = {email: worker.account(email) for email in NAMES}
         for email, name in NAMES.items():

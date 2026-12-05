@@ -104,8 +104,15 @@ describe('what a phone drive calls a crash (#2286)', () => {
   })
   test('text that wraps is compared line by line, so a heading under its own mark is not text on text', () => {
     const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
-    expect(kit).toContain('return [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)')
+    expect(kit).toContain('.filter((rect) => rect.width > 0 && rect.height > 0)')
     expect(kit).toContain('if (wide > 2 && tall > 2 && crossing(one, other)) overlapping.push(')
+  })
+  test('a line scrolled out of its scroller under a header is not text on text, as chat-app.py checks in a browser (lxorb/orden-issues#1995)', () => {
+    const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
+    expect(kit).toContain(
+      'const shown = shownPart(el, { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity })',
+    )
+    expect(readFileSync(join(E2E, 'chat-app.py'), 'utf8')).toContain('def overlaps_seen(')
   })
   test('the scan runs at the end of every drive, whatever its steps did', () => {
     const kit = readFileSync(join(E2E, 'phone_kit.py'), 'utf8')
