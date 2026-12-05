@@ -24,11 +24,14 @@ function lands(node: HTMLElement): HTMLElement | null {
   }
   return node.querySelector<HTMLElement>('[data-lands]:not(:disabled)')
 }
+const standing = (one: HTMLElement): boolean => one.isConnected && one.getClientRects().length > 0
 export const IN_A_PAGE = 'data-keyboard-in-page'
 export { POINTING }
 export function trap(node: HTMLElement, holds = true) {
   if (!holds) return { destroy: () => undefined }
   const from = document.documentElement.hasAttribute(IN_A_PAGE) ? null : document.activeElement
+  const around: HTMLElement[] = []
+  for (let at = from?.parentElement; at; at = at.parentElement) around.push(at)
   if (!node.contains(document.activeElement)) {
     const first = lands(node) ?? within(node)[0]
     if (first) first.focus()
@@ -73,9 +76,11 @@ export function trap(node: HTMLElement, holds = true) {
     destroy() {
       node.removeEventListener('keydown', onKey)
       if (!ours()) return
-      if (from instanceof HTMLElement && from.isConnected && from.getClientRects().length > 0) {
+      if (from instanceof HTMLElement && standing(from)) {
         from.focus()
+        return
       }
+      around.find((one) => standing(one) && one.hasAttribute('tabindex'))?.focus()
     },
   }
 }

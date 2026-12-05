@@ -7,6 +7,7 @@ interface Fake {
   tabIndex: number
   focused: number
   children: Fake[]
+  parentElement?: Fake
   focus(): void
   hasAttribute(name: string): boolean
   getAttribute(name: string): string | null
@@ -127,5 +128,21 @@ describe('the keyboard once the layer has gone', () => {
       held.destroy()
       expect(opener.focused).toBe(1)
     }
+  })
+  test('goes to the list that held a row the layer deleted, the nearest place around it that takes the keyboard', () => {
+    page()
+    const list = fake('DIV')
+    list.hasAttribute = (name) => name === 'tabindex'
+    const pane = fake('DIV')
+    pane.hasAttribute = (name) => name === 'tabindex'
+    list.parentElement = fake('SECTION')
+    list.parentElement.parentElement = pane
+    const opener = fake('BUTTON')
+    opener.parentElement = list
+    opener.focus()
+    const held = open(layer([fake('BUTTON')]))
+    opener.isConnected = false
+    held.destroy()
+    expect([opener.focused, list.focused, pane.focused]).toEqual([1, 1, 0])
   })
 })
