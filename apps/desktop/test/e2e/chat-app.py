@@ -61,6 +61,35 @@ PANES = """() => {
   const widest = Math.max(0, ...[...document.querySelectorAll('[data-chat-pane=chat] .message .main')].map((one) => one.getBoundingClientRect().width))
   return { list: box('[data-chat-pane=list]'), chat: box('[data-chat-pane=chat]'), none: box('[data-chat-pane=none] [data-phone-empty]'), widest }
 }"""
+CUT = """() => {
+  const rolls = (value) => value === 'auto' || value === 'scroll'
+  const named = (one) => `${one.tagName.toLowerCase()} ${(one.getAttribute('aria-label') || one.placeholder || one.textContent || '').trim().slice(0, 30)}`
+  const cut = []
+  for (const one of document.querySelectorAll('input, textarea, select, button, a[href], [role=button]')) {
+    const box = one.getBoundingClientRect()
+    if (!box.width || !box.height || one.closest('[inert], [aria-hidden=true]') || getComputedStyle(one).visibility === 'hidden') continue
+    let [left, top, right, bottom] = [0, 0, innerWidth, innerHeight]
+    let scrolls = false
+    for (let up = one.parentElement; up; up = up.parentElement) {
+      const flow = getComputedStyle(up)
+      if (rolls(flow.overflowX) || rolls(flow.overflowY)) scrolls = true
+      if (scrolls || (flow.overflowX === 'visible' && flow.overflowY === 'visible')) continue
+      const at = up.getBoundingClientRect()
+      ;[left, top, right, bottom] = [Math.max(left, at.left), Math.max(top, at.top), Math.min(right, at.right), Math.min(bottom, at.bottom)]
+    }
+    if (scrolls) continue
+    if (box.left < left - 1 || box.top < top - 1 || box.right > right + 1 || box.bottom > bottom + 1) cut.push(`${named(one)} is cut`)
+  }
+  const pen = document.createElement('canvas').getContext('2d')
+  for (const field of document.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+    if (field.value || !field.getBoundingClientRect().width || field.closest('[inert], [aria-hidden=true]')) continue
+    const drawn = getComputedStyle(field)
+    pen.font = `${drawn.fontStyle} ${drawn.fontWeight} ${drawn.fontSize} ${drawn.fontFamily}`
+    const room = field.clientWidth - parseFloat(drawn.paddingLeft) - parseFloat(drawn.paddingRight)
+    if (pen.measureText(field.placeholder).width > room + 1) cut.push(`the placeholder ${JSON.stringify(field.placeholder)} is cut`)
+  }
+  return cut
+}"""
 COUNT = 0
 def post(body: str) -> dict[str, Any]:
     global COUNT  # noqa: PLW0603 - ids of this run
@@ -229,6 +258,43 @@ def overlaps_seen(browser: Browser) -> None:
     context.close()
 def list_width(width: int) -> int:
     return round(min(400, max(280, width * 0.36)))
+def whole(page: Page, name: str) -> None:
+    cut = page.evaluate(CUT)
+    if cut:
+        wrong(f"at {name}: {cut}")
+def link_over_settings(browser: Browser, token: str, team: str, chat: str) -> None:
+    for width, height in ((390, 844), (1280, 800)):
+        context = browser.new_context(
+            viewport={"width": width, "height": height}, user_agent=PHONE_AGENT, has_touch=True, is_mobile=True
+        )
+        context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
+        page = context.new_page()
+        page.on("pageerror", lambda error: wrong(f"page error: {error}"))
+        page.goto(ORIGIN, wait_until="domcontentloaded")
+        wait(page, f"() => !!{APP} && {APP}.chats.ready", "the chats' store", patience=40)
+        page.evaluate(f"(space) => {APP}.nav.show(space)", team)
+        wait(page, "() => (document.querySelector('[data-chat-pane=list]')?.textContent ?? '').includes('Team talk')", "Team's chats")
+        page.locator("[data-phone-you]").tap()
+        wait(page, "() => !!document.querySelector('[data-chat-settings]')", f"Settings at {width}")
+        page.wait_for_timeout(500)
+        page.evaluate(f"(link) => {APP}.nav.follow(link, {APP}.chats.list)", f"orden-chat://chat/{chat}")
+        wait(page, f"() => ({BODIES})().includes('The draft is up')", f"a link followed from Settings opening its chat at {width}")
+        page.wait_for_timeout(600)
+        seen = "() => { const box = document.querySelector('[data-chat-pane=chat]').getBoundingClientRect(); const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2); return !!at?.closest('[data-chat-pane=chat]') }"
+        if not page.evaluate(seen):
+            wrong(f"at {width} a link followed while Settings is open opens its chat under Settings, out of sight")
+        if width >= WIDE and not page.evaluate("() => !!document.querySelector('[data-chat-settings]') && !document.querySelector('[data-chat-settings]').closest('[inert]')"):
+            wrong(f"at {width} a chat opened beside Settings closed it")
+        DRIVE.shot(page, f"link-over-settings-{width}")
+        page.go_back()
+        wait(page, f"() => {APP}.nav.chat === null", f"Back to close the linked chat at {width}")
+        page.wait_for_timeout(600)
+        if not page.evaluate("() => { const one = document.querySelector('[data-chat-settings]'); return !!one && !one.closest('[inert]') }"):
+            wrong(f"at {width} Back from the linked chat did not show Settings again")
+        page.go_back()
+        wait(page, "() => !document.querySelector('[data-chat-settings]')", f"Back to close Settings at {width}")
+        context.close()
+    say("a link followed while Settings is open shows its chat on top, and Back goes to Settings, then to the list")
 def widths(browser: Browser, token: str, team: str) -> None:
     for width, height in SHAPES:
         for scheme in ("light", "dark"):
@@ -254,6 +320,7 @@ def widths(browser: Browser, token: str, team: str) -> None:
                 wrong(f"at {name} the list is not {list_width(width)} px beside an empty chat pane: {panes}")
             if not beside and (panes["list"] is None or panes["list"][1] != width or panes["none"] is not None):
                 wrong(f"at {name} the list does not fill the phone alone: {panes}")
+            whole(page, f"{name} list")
             DRIVE.shot(page, f"wide-{name}-1-list")
             page.locator("[data-chat-pane=list]").get_by_text("Team talk", exact=True).first.tap()
             wait(page, f"() => ({BODIES})().includes('Reading it now')", f"the chat open at {name}")
@@ -263,6 +330,7 @@ def widths(browser: Browser, token: str, team: str) -> None:
                 wrong(f"at {name} the open chat does not sit beside a list still in reach: {panes}")
             if panes["widest"] > READABLE + 1:
                 wrong(f"at {name} a message is {panes['widest']} px wide, wider than {READABLE} px to read")
+            whole(page, f"{name} chat")
             DRIVE.shot(page, f"wide-{name}-2-chat")
             page.locator("[data-chat-pane=chat] [data-chat-members]").tap()
             wait(page, "() => !!document.querySelector('[data-chat-pane=chat] aside.members')", f"Members at {name}")
@@ -273,6 +341,7 @@ def widths(browser: Browser, token: str, team: str) -> None:
                 wrong(f"at {name} Members is {'pushed over' if pushed else 'beside'} a chat {panes['chat']} wide")
             if beside and page.evaluate("() => !!document.querySelector('[data-chat-pane=list]')?.closest('[inert]')"):
                 wrong(f"at {name} Members took the list out of reach")
+            whole(page, f"{name} members")
             DRIVE.shot(page, f"wide-{name}-3-members")
             if beside and width == 1280 and scheme == "light":
                 page.locator("[data-chat-pane=chat] [data-chat-members]").tap()
@@ -403,6 +472,7 @@ def main() -> int:
         context.close()
         shares(browser, worker, tokens[OWNER], spaces["Team"], chats["Team talk"])
         widths(browser, tokens[OWNER], spaces["Team"])
+        link_over_settings(browser, tokens[OWNER], spaces["Team"], chats["Team talk"])
     return DRIVE.verdict(
         "Orden Chat lists a space's chats, opens one, sends and hears live, opens a held message's menu, sends what was written offline once, and sends a share to the chat chosen"
     )

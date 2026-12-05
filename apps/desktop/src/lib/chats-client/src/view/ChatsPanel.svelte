@@ -237,13 +237,7 @@
 <div class="chats" class:phone={!!phone} oncontextmenu={emptyMenu} use:longPress={emptyMenu}>
   <label class="orden-field find" class:phone>
     <Glyph name={phone ? 'search' : 'hash'} />
-    <input
-      bind:value={chatsView.query}
-      type="search"
-      aria-label="Search"
-      placeholder={phone ? 'Search chats and messages' : 'Search'}
-      enterkeyhint="search"
-    />
+    <input bind:value={chatsView.query} type="search" aria-label="Search" placeholder="Search" enterkeyhint="search" />
   </label>
 
   {#if showing === 'chats' && priorities.on}

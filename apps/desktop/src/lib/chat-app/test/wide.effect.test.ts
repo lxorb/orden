@@ -75,6 +75,15 @@ describe('the list beside the chat', () => {
     flushSync()
     expect(at('[data-pushed=chat] [data-chat-pane=chat] [data-part]')?.dataset.part).toBe(CHAT)
   })
+  test('on a phone a chat opened while Settings is open is pushed over Settings, not under it', () => {
+    draw(390)
+    at('[data-phone-you]')?.click()
+    flushSync()
+    nav.open(CHAT, 'home')
+    flushSync()
+    expect(at('[data-pushed=chat] [data-chat-pane=chat] [data-part]')?.dataset.part).toBe(CHAT)
+    expect(at('[data-push-stack=chat] > .under [data-chat-settings]')?.closest('[aria-hidden=true]')).not.toBeNull()
+  })
   test("the system's Back closes Settings first, then the chat beside the list", async () => {
     viewport.device = 'tablet'
     draw(1280)
@@ -84,7 +93,7 @@ describe('the list beside the chat', () => {
     flushSync()
     await backPressed()
     flushSync()
-    expect([at('[data-push-stack=you] > .under')?.hasAttribute('inert'), nav.chat]).toEqual([false, CHAT])
+    expect([at('[data-push-stack=you] > .under')?.hasAttribute('aria-hidden'), nav.chat]).toEqual([false, CHAT])
     await backPressed()
     flushSync()
     expect(nav.chat).toBeNull()

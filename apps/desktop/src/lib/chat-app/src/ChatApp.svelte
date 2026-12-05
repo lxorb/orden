@@ -62,7 +62,7 @@
   })
   $effect(() => closeOnBack(signed && settings, () => (settings = false)))
   $effect(() => closeOnBack(signed && nav.place !== null, () => (nav.place = null)))
-  $effect(() => closeOnBack(signed && beside && nav.chat !== null, () => void nav.back(), true))
+  $effect(() => closeOnBack(signed && beside && nav.chat !== null, () => void nav.back()))
 </script>
 
 <svelte:window bind:innerWidth={wide} />

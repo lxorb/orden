@@ -267,7 +267,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
-    height: 44px;
+    min-height: 44px;
     padding: 0 var(--space-2);
     border-bottom: 1px solid var(--line);
   }
