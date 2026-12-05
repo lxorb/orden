@@ -227,6 +227,25 @@ describe('a web tab in the Electron build', () => {
     expect(shellAsked.at(-1)).toEqual({ command: 'answer', said: { id: 5, allow: false, text: '' } })
     for (const stop of stops) stop()
   })
+  test("tells the shell a page's parts once the page can be named, even when asked before it is ready", async () => {
+    hold('t1', made('div'))
+    await answer('web_open', { ...OPEN, profile: { ...OPEN.profile, pass: true } })
+    const ready = (HTMLUnknownElement.prototype as unknown as { getWebContentsId: () => number }).getWebContentsId
+    Object.assign(HTMLUnknownElement.prototype, {
+      getWebContentsId: () => {
+        throw new Error('The WebView must be attached to the DOM and the dom-ready event emitted')
+      },
+    })
+    heardFromShell('orden://web-asks-parts', { contents: 7, id: 21 })
+    expect(shellAsked.some(({ said }) => (said as { id?: number }).id === 21)).toBe(false)
+    Object.assign(HTMLUnknownElement.prototype, { getWebContentsId: ready })
+    await vi.waitFor(() => {
+      expect(shellAsked.find(({ said }) => (said as { id?: number }).id === 21)?.said).toMatchObject({
+        id: 21,
+        allow: true,
+      })
+    })
+  })
   test('asks before a page is left, and on leave does again what was stopped', async () => {
     hold('t1', made('div'))
     await answer('web_open', OPEN)

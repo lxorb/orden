@@ -594,8 +594,16 @@ function tabOf(contents: unknown): string | null {
   }
   return null
 }
-function partsTold(payload: Args): void {
+const PARTS_TRIES = 100
+const PARTS_AGAIN = 50
+function partsTold(payload: Args, tried = 0): void {
   const tab = tabOf(payload.contents)
+  if (tab === null && tried < PARTS_TRIES) {
+    setTimeout(() => {
+      partsTold(payload, tried + 1)
+    }, PARTS_AGAIN)
+    return
+  }
   const one = tab === null ? undefined : held.get(tab)
   void shell().web('answer', { id: payload.id, allow: one?.pass === true, select: !!one && pageUi.includes('select') })
 }

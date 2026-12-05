@@ -1948,6 +1948,15 @@ if (runs.first) {
           const top = pass.find((one) => one.said.top === true)?.said
           const framed = pass.find((one) => one.said.top === false)?.said
           return top && framed ? { top, framed } : null
+        }).catch(async (error: unknown) => {
+          const heard = (await told()).map((one) => ({
+            contents: one.contents,
+            event: one.event,
+            top: one.said.top,
+            origin: one.said.origin,
+            forms: one.said.forms?.length,
+          }))
+          throw new Error(`${String(error)}; told by the pages ${JSON.stringify({ passed, shown, heard })}`)
         })
         if (forms.framed.origin !== `http://localhost:${port}` || forms.framed.secure !== true)
           throw new Error(`the frame's forms are told from the wrong place: ${JSON.stringify(forms.framed)}`)
