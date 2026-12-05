@@ -38,7 +38,7 @@ export function spaceFor(
   for (const one of wanted) if (one && spaces.some((space) => space.id === one)) return one
   return spaces[0]?.id ?? null
 }
-export function* walk(places: readonly SharePlace[]): Generator<SharePlace> {
+function* walk(places: readonly SharePlace[]): Generator<SharePlace> {
   for (const one of places) {
     yield one
     if (one.children) yield* walk(one.children)

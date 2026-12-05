@@ -4,7 +4,7 @@ import { views } from '../../panes/src/api'
 
 const typing = new Set<string>()
 export const typedIn = (paneId: string): boolean => views.of(paneId)?.hasFocus ?? false
-export async function handBack(paneId: string): Promise<void> {
+async function handBack(paneId: string): Promise<void> {
   await tick()
   requestAnimationFrame(() => {
     const view = views.of(paneId)

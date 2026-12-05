@@ -1,7 +1,7 @@
 export const PUSH_MS = 210
 export const UNDER_SHIFT = 0.25
-export const SETTLE_MIN = 200
-export const SETTLE_MAX = 380
+const SETTLE_MIN = 200
+const SETTLE_MAX = 380
 const FLICK = 0.5
 const CLAIM = 10
 export function bezier(x1: number, y1: number, x2: number, y2: number): (x: number) => number {

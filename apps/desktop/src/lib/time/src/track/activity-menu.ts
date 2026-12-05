@@ -18,7 +18,7 @@ export function goalWords(activity: string, per: Per): string {
   const goal = time.goalFor(activity, per)
   return goal ? length(goal.ms) : ''
 }
-export async function rename(activity: Activity): Promise<void> {
+async function rename(activity: Activity): Promise<void> {
   const said = await prompt.ask({ title: 'Rename', value: activity.name, placeholder: 'Name', confirmLabel: 'Save' })
   if (said?.trim()) time.changeActivity(activity.id, { name: said })
 }
