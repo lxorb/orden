@@ -111,7 +111,8 @@ def the_page(app: App) -> tuple[str, tuple[float, float]]:
         time.sleep(0.5)
     inner = app.eval(INNER)
     if not isinstance(shown, dict) or not isinstance(inner, dict):
-        raise SystemExit(f"the page was never shown: {shown} {inner}")
+        pages = app.eval("return orden.pages.each().map(([id, one]) => ({ id, live: one.live, shown: one.shown, sent: one.sent, blank: one.blank, url: one.url })).concat([{ tabs: orden.workspace.tabs.map((t) => t.id), active: orden.workspace.activeTabId, sheets: [...document.querySelectorAll('.orden-screen')].map((n) => n.className) }])")
+        raise SystemExit(f"the page was never shown: {shown} {inner}; pages {json.dumps(pages)[:1500]}")
     pane = shown["pane"]
     across, down = pane["x"] + pane["width"] / 2, pane["y"] + pane["height"] / 2
     if sys.platform == "darwin":
