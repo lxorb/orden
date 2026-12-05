@@ -40,6 +40,18 @@ tell application "System Events"
   end tell
 end tell`)
 const dialog = () => osa('tell application "System Events" to get name of every window of process "CoreServicesUIAgent"')
+{
+  const child = spawn(exe, ['askdies'], { stdio: 'ignore' })
+  await new Promise((r) => child.on('exit', r))
+  console.log('askdies exited'); await sleep(3000)
+  spawnSync('screencapture', ['-x', `${process.env.RUNNER_TEMP}/labout/askdies.png`])
+  let a = 'none'
+  for (let i = 0; i < 15 && !a.startsWith('did'); i++) { await sleep(700); a = act('Allow', 'choice') }
+  console.log('[askdies allow]', a.split('\n')[0])
+  await sleep(3000)
+  console.log('[askdies banner]', act('Click probe askdies', 'none'))
+  const st = spawnSync(exe, ['status'], { encoding: 'utf8' })
+}
 for (const [mode, hold] of [['posta', 'hold'], ['postb', 'holdun']]) {
   const holder = spawn(exe, [hold], { stdio: 'ignore' })
   await sleep(1500)
