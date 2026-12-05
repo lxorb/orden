@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { everySurface } from '@orden/themes/write'
 import { emojiOutlines } from './emoji-outlines'
+import { woff2Faces } from './font-faces'
 import { dirOnWords } from './svelte-dir'
 import tauri from './src-tauri/tauri.conf.json'
 import { CSP } from './src/csp'
@@ -133,7 +134,7 @@ export default defineConfig(({ command, mode }) => {
       __CLAUDE_CODE__: JSON.stringify(!['off', '0', 'false'].includes(process.env.ORDEN_CLAUDE_CODE ?? '')),
       __DRIVEABLE__: JSON.stringify(command === 'serve' || mode === 'drive' || mode === 'development'),
     },
-    css: { postcss: { plugins: [everyPage] } },
+    css: { postcss: { plugins: [everyPage, woff2Faces] } },
     clearScreen: false,
     server: {
       port: 1420,

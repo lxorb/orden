@@ -31,7 +31,7 @@ describe('every page a note is on', () => {
   test('and the app’s build reads its stylesheets that way', () => {
     const config = readFileSync(CONFIG, 'utf8')
     expect(config).toContain("from '@orden/themes/write'")
-    expect(config).toContain('postcss: { plugins: [everyPage] }')
+    expect(config).toMatch(/postcss: \{ plugins: \[everyPage[,\]]/)
   })
   test('and nothing in the app writes the id onto a page for good', () => {
     const written = [...files(SOURCE), ...files(EDITOR)]

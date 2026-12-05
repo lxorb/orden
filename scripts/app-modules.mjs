@@ -12,21 +12,26 @@ export async function builtOf(app, platform = 'android') {
   const { build } = await import(pathToFileURL(createRequire(join(DESKTOP, 'package.json')).resolve('vite')).href)
   const built = await build({ root: DESKTOP, logLevel: 'silent', build: { write: false } })
   const held = new Map()
+  const parts = new Map()
   const rendered = []
+  const files = []
   let bytes = 0
   for (const output of [built].flat()) {
     for (const chunk of output.output) {
       bytes += Buffer.byteLength(chunk.type === 'chunk' ? chunk.code : chunk.source)
+      files.push(chunk.fileName)
       if (chunk.type !== 'chunk') continue
       for (const [id, { renderedLength }] of Object.entries(chunk.modules)) {
         const file = id.replace(/\\/g, '/')
         if (renderedLength > 0) rendered.push(file)
         const name = /\/src\/lib\/([^/]+)\//.exec(file)?.[1]
         if (name && renderedLength > 0) held.set(name, (held.get(name) ?? 0) + renderedLength)
+        const part = name ?? /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)/.exec(file)?.[1]
+        if (part) parts.set(part, (parts.get(part) ?? 0) + renderedLength)
       }
     }
   }
-  return { held, rendered, bytes }
+  return { held, parts, rendered, files, bytes }
 }
 export async function modulesOf(app, platform = 'android') {
   return (await builtOf(app, platform)).held
@@ -54,11 +59,18 @@ export const ICON_SET_DATA = {
   site: [],
   'simple-icons': ['/@iconify-json/simple-icons/'],
 }
+function heaviest(parts) {
+  return [...parts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([name, size]) => `${name} ${size}`)
+    .join(', ')
+}
 export async function check(app) {
   const kept = KEPT_OUT[app]
   if (!kept) return [`${app} has no list of modules to keep out`]
   try {
-    const { held, rendered, bytes } = await builtOf(app)
+    const { held, parts, rendered, files, bytes } = await builtOf(app)
     const sets = Object.entries(ICON_SET_DATA)
       .filter(
         ([id, marks]) =>
@@ -70,12 +82,17 @@ export async function check(app) {
     const weight = BUDGETS[app]?.webBytes
       ? judge(BUDGETS, app, { webBytes: bytes })
           .filter((row) => !row.passed)
-          .map((row) => `${app} ${row.said}`)
+          .map((row) => `${app} ${row.said}; heaviest: ${heaviest(parts)}`)
       : []
+    if (BUDGETS[app]?.webBytes) console.log(`${app} webBytes ${bytes.toLocaleString('en-US')}`)
+    const fallbacks = files
+      .filter((file) => /\.(ttf|otf|woff)$/.test(file))
+      .map((file) => `${app} ships ${file}; every webview loads woff2, so ship that alone`)
     return [
       ...kept.filter((name) => held.has(name)).map((name) => `${app} carries ${name} (${held.get(name)} bytes)`),
       ...sets,
       ...weight,
+      ...fallbacks,
     ]
   } catch (error) {
     return [`${app} does not build: ${error instanceof Error ? error.message : String(error)}`]
