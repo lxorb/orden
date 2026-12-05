@@ -120,28 +120,40 @@ for (let i = 0; i < ids.length; i++) {
 }
 return performance.now() - started
 """
-def pressed(spots: dict[str, tuple[int, int]], order: list[str]) -> float:
+PICK = (
+    "const b = document.querySelector('.pick[data-tab=\"%s\"]')?.getBoundingClientRect();"
+    " return b && b.width > 0 ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null"
+)
+def spot_of(app: App, tab: str, inner: dict[str, Any]) -> tuple[int, int] | None:
+    pick = app.eval(PICK % tab)
+    if not isinstance(pick, dict):
+        return None
+    return round(inner["x"] + pick["x"] * inner["ratio"]), round(inner["y"] + pick["y"] * inner["ratio"])
+def pressed(app: App, tabs: dict[str, str], inner: dict[str, Any], order: list[str]) -> float | str:
     press = presser()
     started = time.monotonic()
     for at, name in enumerate(order):
         if at:
             time.sleep(max(0.0, started + at * WITHIN / SWITCHES - time.monotonic()))
-        press(*spots[name])
+        spot = spot_of(app, tabs[name], inner)
+        if spot is None:
+            return f"the {name} tab had no place in the strip to press"
+        press(*spot)
     return (time.monotonic() - started) * 1000
-def burst(app: App, at: tuple[int, int], tabs: dict[str, str], order: list[str], spots: dict[str, tuple[int, int]] | None) -> list[str]:
+def burst(app: App, at: tuple[int, int], tabs: dict[str, str], order: list[str], inner: dict[str, Any] | None) -> list[str]:
     last, before = order[-1], order[-2]
     gap = round(WITHIN * 1000 / SWITCHES)
     code = BURST % (json.dumps([tabs[name] for name in order]), gap)
     with Watch(at) as watch:
         time.sleep(0.3)
-        took = pressed(spots, order) if spots else app.eval(code, 20)
+        took = pressed(app, tabs, inner, order) if inner else app.eval(code, 20)
         stopped = time.monotonic()
         time.sleep(WATCHED)
     if not isinstance(took, (int, float)) or took > WITHIN * 1000 + 400:
         return [f"the {SWITCHES} switches did not run within a second: {took}"]
     after = runs(watch.seen, stopped)
     line = ", ".join(f"{name} at {round((when - stopped) * 1000)} ms" for when, name in after)
-    print(f"{'pressed' if spots else 'told'}: {SWITCHES} switches in {round(took)} ms ending on {last}, then: {line}", flush=True)
+    print(f"{'pressed' if inner else 'told'}: {SWITCHES} switches in {round(took)} ms ending on {last}, then: {line}", flush=True)
     wrong: list[str] = []
     came = next((when for when, name in after if name == last), None)
     if came is None or came - stopped > ARRIVES:
@@ -201,20 +213,14 @@ def main() -> int:
         shown = named(reader()(*at))
         if shown != "blue":
             raise SystemExit(f"the pane shows {shown} at {at}, not the blue page in front")
-        spots: dict[str, tuple[int, int]] = {}
-        for name, tab in tabs.items():
-            pick = app.eval(
-                f"const b = document.querySelector('.pick[data-tab=\"{tab}\"]')?.getBoundingClientRect();"
-                " return b && b.width > 0 ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null"
-            )
-            if isinstance(pick, dict):
-                spots[name] = (round(inner["x"] + pick["x"] * inner["ratio"]), round(inner["y"] + pick["y"] * inner["ratio"]))
-        if len(spots) != len(tabs):
+        spots = {name: spot_of(app, tab, inner) for name, tab in tabs.items()}
+        placed = all(spots.values())
+        if not placed:
             wrong.append(f"the tabs have no place in the strip to press: {spots}")
         names = list(COLOURS)
         front = "blue"
         for frozen in (False, True):
-            for way in (None, spots if len(spots) == len(tabs) else None):
+            for way in (None, inner if placed else None):
                 start = names.index(front) + 1
                 order = [names[(start + one) % len(names)] for one in range(SWITCHES)]
                 if frozen:
@@ -226,6 +232,9 @@ def main() -> int:
                 time.sleep(0.5)
                 said = burst(app, at, tabs, order, way)
                 wrong += [f"{'frozen' if frozen else 'running'} pages, {'pressed' if way else 'told'}: {one}" for one in said]
+                gone = app.eval(f"const open = new Set(orden.workspace.tabs.map((t) => t.id)); return {json.dumps(list(tabs.values()))}.filter((id) => !open.has(id))")
+                if gone:
+                    raise SystemExit(f"{'pressed' if way else 'told'} switches closed tabs {gone}, so the rest cannot be judged")
                 front = order[-1]
                 time.sleep(1)
     finally:
