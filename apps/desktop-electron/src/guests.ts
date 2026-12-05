@@ -14,6 +14,7 @@ import { fillOf, passOf, pointerOf, selectOf, swipeOf } from './page-parts'
 import type { Told } from './page-parts'
 import { copyStores, merge, storeOf, usedLast, webOrigins } from './web-state'
 
+const SIGNED_LASTS = 5000
 const PARTITION = /^(persist:web(-[\w-]{1,80})?|web-private)$/
 const STARTS = new Set(['http:', 'https:', 'about:'])
 const NAMED = / (Electron|orden[\w.-]*)\/\S+/gi
@@ -166,12 +167,34 @@ function housed(embedder: WebContents, guest: WebContents): void {
       },
     )
   })
+  const signedLately = new Map<string, { said: [string, string] | null; at: number }>()
+  const signing = new Map<string, ((user?: string, password?: string) => void)[]>()
   guest.on('login', (event, details, info, callback) => {
     event.preventDefault()
-    const said = { kind: 'sign-in', message: info.realm, default: null, origin: originOf(details.url) || null }
-    ask(embedder, 'orden://web-asks-dialog', { contents: id, ...said, reload: false }, (ok, text, answered) => {
-      if (ok) callback(typeof answered?.user === 'string' ? answered.user : '', text ?? '')
+    const origin = originOf(details.url) || null
+    const key = `${origin ?? ''} ${info.realm}`
+    const lately = signedLately.get(key)
+    signedLately.delete(key)
+    if (lately && Date.now() - lately.at < SIGNED_LASTS) {
+      if (lately.said) callback(...lately.said)
       else callback()
+      return
+    }
+    const waiting = signing.get(key)
+    if (waiting) {
+      waiting.push(callback)
+      return
+    }
+    signing.set(key, [callback])
+    const said = { kind: 'sign-in', message: info.realm, default: null, origin }
+    ask(embedder, 'orden://web-asks-dialog', { contents: id, ...said, reload: false }, (ok, text, answered) => {
+      const user = typeof answered?.user === 'string' ? answered.user : ''
+      signedLately.set(key, { said: ok ? [user, text ?? ''] : null, at: Date.now() })
+      for (const one of signing.get(key) ?? []) {
+        if (ok) one(user, text ?? '')
+        else one()
+      }
+      signing.delete(key)
     })
   })
   heedKeys(embedder, guest)
