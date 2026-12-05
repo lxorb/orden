@@ -111,6 +111,8 @@ def the_page(app: App) -> tuple[str, tuple[float, float]]:
         time.sleep(0.5)
     inner = app.eval(INNER)
     if not isinstance(shown, dict) or not isinstance(inner, dict):
+        said = app.eval("return { pages: orden.pages.each().map(([id, one]) => [id, one.live, one.shown, one.sent, one.heldAt ?? null]), tabs: orden.workspace.tabs.map((t) => [t.id, t.kind, t.shown]), panes: orden.workspace.panes.all.map((p) => [p.id, p.activeTabId]), layers: [...document.querySelectorAll('[role=dialog], .orden-screen, .orden-scrim')].map((e) => e.className.slice(0, 80)), focus: document.hasFocus() }")
+        print(f"diag: {json.dumps(said)[:3000]}", flush=True)
         raise SystemExit(f"the page was never shown: {shown} {inner}")
     pane = shown["pane"]
     across, down = pane["x"] + pane["width"] / 2, pane["y"] + pane["height"] / 2
