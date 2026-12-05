@@ -10,6 +10,7 @@ import urllib.request
 TOLD = "orden:crash-reports-told"
 REPORTS = "orden:crash-reports"
 SETUP = "orden:setup"
+WATCH = 20.0
 CODE = f"""(() => {{
   const kept = localStorage.getItem({json.dumps(SETUP)})
   if (kept === null || kept.startsWith('{{')) localStorage.setItem({json.dumps(SETUP)}, '"done"')
@@ -51,13 +52,13 @@ def watched(port: int, secret: str, first: object, watch: float) -> None:
         if now == "answered":
             said.append(f"answered at {time.monotonic() - began:.1f} s")
     print(f"crash_told: {', '.join(said)}", flush=True)
-def tell(port: int, secret: str, watch: float = 20.0) -> bool:
+def tell(port: int, secret: str, watch: float = WATCH) -> bool:
     first = ask(port, secret, CODE)
     if first is None:
         return False
     watched(port, secret, first, watch)
     return True
-def told(port: int, secret: str, watch: float = 20.0) -> bool:
+def told(port: int, secret: str, watch: float = WATCH) -> bool:
     for _ in range(40):
         first = ask(port, secret, CODE)
         if first is not None:
