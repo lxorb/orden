@@ -106,6 +106,7 @@ let asking = 0
 function ask(embedder: WebContents, event: string, said: object, answer: Waiting['answer']): void {
   const id = ++asking
   waiting.set(id, { embedder, answer })
+  if (TRACE) console.error(`asks: ${id} ${event}`)
   embedder.send(SAID, event, { ...said, id })
 }
 function originOf(url: string): string {
@@ -384,6 +385,7 @@ const ofWindow: Record<string, (embedder: WebContents, said: Said) => unknown> =
   answer: (embedder, said) => {
     const id = typeof said.id === 'number' ? said.id : -1
     const one = waiting.get(id)
+    if (TRACE) console.error(`asks: ${id} answered ${said.allow === true}${one ? '' : ', not waiting'}`)
     if (one?.embedder.id !== embedder.id) return false
     waiting.delete(id)
     one.answer(said.allow === true, typeof said.text === 'string' ? said.text : undefined, said)

@@ -1658,18 +1658,39 @@ if (runs.first) {
           one.click()
           return said`),
       )
-    await run.page(`window.__alerted = ${inPage('alert("Orden asks first"), "closed"')}; return true`)
+    const asking = async (code: string): Promise<void> => {
+      await run.page(`window.__heard = null
+        ${inPage(code)}.then((value) => { window.__heard = { value } }, (error) => { window.__heard = { error: String(error) } })
+        return true`)
+    }
+    const heard = async <Value>(what: string): Promise<Value> => {
+      const said = await until(`the page to hear ${what}`, 15000, async () =>
+        run.page<{ value?: Value; error?: string } | null>(`return window.__heard`),
+      ).catch(async (error: unknown) => {
+        const shown = await run.page<string[]>(`
+          return [...document.querySelectorAll('[role="alertdialog"]')].map((one) => {
+            const said = one.innerText.replace(/\\s+/g, ' ').slice(0, 120)
+            const buttons = [...one.querySelectorAll('button')]
+            ;(buttons.find((each) => each.innerText.trim() === 'Cancel') ?? buttons.at(-1))?.click()
+            return said
+          })`)
+        throw new Error(`${String(error)}; asks on screen: ${JSON.stringify(shown)}`)
+      })
+      if (said.error !== undefined) throw new Error(`the page's ${what} failed: ${said.error}`)
+      return said.value as Value
+    }
+    await asking('alert("Orden asks first"), "closed"')
     const alerted = await press('OK')
-    const closed = await run.page<string>(`return await window.__alerted`)
-    await run.page(`window.__confirmed = ${inPage('confirm("Leave it?")')}; return true`)
+    const closed = await heard<string>('the alert closed')
+    await asking('confirm("Leave it?")')
     const confirmed = await press('Cancel')
-    const confirm = await run.page<boolean>(`return await window.__confirmed`)
-    await run.page(`window.__allowed = ${inPage('Notification.requestPermission()')}; return true`)
+    const confirm = await heard<boolean>('the confirm answer')
+    await asking('Notification.requestPermission()')
     const asked = await press('Allow')
-    const allowed = await run.page<string>(`return await window.__allowed`)
-    await run.page(`window.__prompted = ${inPage('prompt("Your name?", "Ada")')}; return true`)
+    const allowed = await heard<string>('the permission')
+    await asking('prompt("Your name?", "Ada")')
     const prompting = await press('OK')
-    const named = await run.page<string | null>(`return await window.__prompted`)
+    const named = await heard<string | null>('the prompt answer')
     if (closed !== 'closed' || confirm || allowed !== 'granted' || named !== 'Ada')
       throw new Error(`the page heard ${JSON.stringify({ closed, confirm, allowed, named })}`)
     const tabs = (): Promise<number> =>
