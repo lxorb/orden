@@ -235,6 +235,19 @@ describe('a new page before it first paints', () => {
     expect(placedIn()).toBe(false)
     await vi.waitFor(() => expect(placedIn()).toBe(true), { timeout: 2000 })
   })
+  test('takes its pane a moment after its first commit even while the page keeps loading frames, which never paint', async () => {
+    paints = false
+    await built()
+    const told = await hearing('orden://web-tab')
+    const loading = (on: boolean) =>
+      told({ payload: { tab: 'a', url: SITE, title: '', back: false, forward: false, loading: on } })
+    loading(true)
+    for (let at = 0; at < 20 && !placedIn(); at++) {
+      await new Promise((go) => setTimeout(go, 100))
+      loading(at % 2 === 0)
+    }
+    expect(placedIn()).toBe(true)
+  })
 })
 describe('a page asked for while something is over the pane', () => {
   test('is built anyway', async () => {

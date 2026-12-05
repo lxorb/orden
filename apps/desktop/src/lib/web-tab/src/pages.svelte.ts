@@ -200,6 +200,7 @@ export class Page {
   blank = false
   afterBlank: Wanted | null = null
   blanking: ReturnType<typeof setTimeout> | undefined
+  committed = false
   shown = false
   path: string | null = null
   at: string | null = null
@@ -359,6 +360,7 @@ class Pages {
       const store = page.inPrivate ? null : await (await stores()).store(forOwn)
       const pass = (await import('../../gates/src/api')).passOn()
       page.blank = true
+      page.committed = false
       clearTimeout(page.blanking)
       page.blanking = undefined
       const said = await invoke<boolean | 'hollows' | undefined>('web_open', {
@@ -954,7 +956,8 @@ class Pages {
         const page = this.held.get(said.tab)
         if (!page) return
         page.stirred = true
-        if (said.url && page.blank) {
+        if (said.url && page.blank && !page.committed) {
+          page.committed = true
           clearTimeout(page.blanking)
           page.blanking = setTimeout(() => this.painted(said.tab, page), AFTER_COMMIT)
         }
