@@ -5,7 +5,8 @@ from collections.abc import Callable
 from typing import Any
 
 NOTE = "Carried note.md"
-WORDS = "# Carried note\n\nWords the page should read back, äöü.\n"
+HEADED = "# Carried note\n\n"
+WORDS = "Words the page should read back, äöü.\n"
 PAGE = b"""<!doctype html><title>carry</title>
 <style>
 html,body{margin:0;height:100%;background:#ff00ff;font:16px sans-serif}
@@ -71,7 +72,7 @@ def put_note(ask: Callable[[str], Any], root: str) -> Any:
     there = root.rstrip("/\\") + ("\\" if "\\" in root else "/") + NOTE
     return ask(
         f"return orden.workspace.entryAt({json.dumps(there)}) ? {json.dumps(there)}"
-        f" : await orden.workspace.noteFrom({json.dumps(WORDS)}, {json.dumps(root)})"
+        f" : await orden.workspace.noteFrom({json.dumps(HEADED + WORDS)}, {json.dumps(root)})"
     )
 def where(note: str, root: str) -> str:
     return (

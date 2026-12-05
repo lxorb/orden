@@ -239,11 +239,11 @@ elif PHASE == "firefox-install":
     if not isinstance(done, dict) or done.get("store") != "firefox":
         raise SystemExit(f"::error::firefox-install: it was not installed as a Firefox add-on: {said!r}")
     print(f"firefox-install: installed {done.get('name')!r} as {done.get('id')}, gaps {done.get('gaps')}")
-    if not done.get("pending"):
-        fail("it was said to run before Orden starts again, which this engine cannot do")
+    if done.get("pending") or done.get("problem"):
+        fail(f"it waits for Orden to start again, though the engine loads an add-on at once: {done.get('problem')!r}")
     rows = settings_rows()
-    if not rows or "Starts when Orden next opens" not in rows:
-        fail(f"Settings does not say it starts with the next launch: {rows!r}")
+    if not rows or str(done.get("name")) not in rows or "Starts when Orden next opens" in rows:
+        fail(f"Settings does not list it as running now: {rows!r}")
     else:
         print(f"firefox-install: Settings says {rows.strip()[:160]!r}")
     closed()
