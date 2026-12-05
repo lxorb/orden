@@ -1450,6 +1450,10 @@ if (runs.first) {
         .stdout.split('\n')
         .filter((one) => one.includes('orden-core') || one.includes('CoreServicesUIAgent'))
       done.clickLog = spawnSync('cat', ['/tmp/orden-click.log'], { encoding: 'utf8' }).stdout
+      done.apps = spawnSync('lsappinfo', ['list'], { encoding: 'utf8' })
+        .stdout.split(/\n(?=\s*\d+\) )/)
+        .filter((one) => /orden|Electron/i.test(one))
+        .map((one) => one.replace(/\s+/g, ' ').slice(0, 400))
       throw new Error(`${String(error)}: ${JSON.stringify(done)}`)
     })
     if (!JSON.stringify(done.heard).includes(`"id":"${id}","act":"open"`))
