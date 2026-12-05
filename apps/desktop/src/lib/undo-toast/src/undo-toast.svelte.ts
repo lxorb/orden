@@ -1,6 +1,16 @@
 import type { FileAction, OutsideStep } from '../../file-undo/src/api'
 
 export type Said = 'done' | 'scheduled' | 'moved' | 'deleted'
+export const UNDO_WORDS = {
+  delete: 'Deleted',
+  move: 'Moved',
+  archive: 'Archived',
+  unarchive: 'Unarchived',
+  done: 'Completed',
+  scheduled: 'Scheduled',
+  moved: 'Moved',
+  deleted: 'Deleted',
+} as const
 const told = new WeakMap<FileAction, Said>()
 type Offered = FileAction
 type Told = 'delete' | 'move' | 'archive' | 'unarchive' | Said

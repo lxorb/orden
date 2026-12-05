@@ -46,6 +46,9 @@ describe('a phone app with a root of its own (#2286)', () => {
     expect(readFileSync(join(SRC, 'lib', 'undo-toast', 'src', 'api.ts'), 'utf8')).toContain(
       "export { default as OwnUndo } from './OwnUndo.svelte'",
     )
+    expect(readFileSync(join(SRC, 'lib', 'undo-toast', 'src', 'OwnUndo.svelte'), 'utf8')).toMatch(
+      /import \{ toastDoor \} from '\.\.\/\.\.\/ui-kit\/src\/api'[\s\S]*<Toast\b/,
+    )
     for (const name of ['SheetMenu.svelte', 'SheetPrompt.svelte'])
       expect(readFileSync(join(SRC, 'lib', 'ui-controls', 'src', name), 'utf8')).toMatch(
         /import \{ [^}]*\b(menu|prompt)\b[^}]* \} from '\.\.\/\.\.\/ui-kit\/src\/api'/,

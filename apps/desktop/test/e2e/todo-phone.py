@@ -27,6 +27,10 @@ DAY = """((ahead) => { const at = new Date(); at.setDate(at.getDate() + ahead);
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` })"""
 RECEIVER = "so.orden.Orden.ReminderReceiver"
 TILE = "so.orden.Orden.AddTodoTile"
+CLEAR = """(() => { const add = document.querySelector('[data-phone-add]'); const toast = document.querySelector('[data-own-undo]')
+  if (!add || !toast) return 'no add button or no Undo toast'
+  const one = add.getBoundingClientRect(), two = toast.getBoundingClientRect()
+  return one.bottom <= two.top || two.bottom <= one.top || one.right <= two.left || two.right <= one.left ? '' : 'the Undo toast covers the add button' })()"""
 PHONE = phone_kit.Phone(__file__, "todo", ready="!!window.ordenApp && !!window.ordenApp.todos")
 say, wrong = PHONE.say, PHONE.wrong
 SEEDED: dict[str, str] = {}
@@ -105,7 +109,13 @@ def lists() -> None:
     milk = page.evaluate(f"{held('Buy milk')}.id")
     page.press(f'[data-todo="{milk}"] input[aria-label="Done"]')
     page.wait_for(f"{TODOS}.todo({json.dumps(milk)}).done", "a tap on the box ticking the todo")
-    page.press("[data-undo-run]")
+    page.wait_for("!!document.querySelector('[data-own-undo]')", "the Undo toast")
+    page.calm(2)
+    PHONE.look("undo")
+    if clash := page.evaluate(CLEAR):
+        wrong(clash)
+    PHONE.shot("5-undo")
+    page.press("[data-own-undo] button")
     page.wait_for(f"!{TODOS}.todo({json.dumps(milk)}).done", "Undo unticking it")
     page.press("[data-todos-view=upcoming]")
     page.wait_for("!!document.querySelector('[data-todos-phone=upcoming] [data-todo]')", "Upcoming with tomorrow's todo")
@@ -323,6 +333,16 @@ def both_lights() -> None:
         if not PHONE.look("today")["dark"]:
             wrong("the page does not hear that the phone went dark")
         PHONE.shot("12-dark-today")
+        first = page.evaluate("document.querySelector('[data-todos-phone] [data-todo]')?.dataset.todo ?? null")
+        page.press(f'[data-todo="{first}"] input[aria-label="Done"]')
+        page.wait_for("!!document.querySelector('[data-own-undo]')", "the Undo toast in the dark")
+        page.calm(2)
+        PHONE.look("undo")
+        if clash := page.evaluate(CLEAR):
+            wrong(clash)
+        PHONE.shot("12-dark-undo")
+        page.press("[data-own-undo] button")
+        page.wait_for(f"!{TODOS}.todo({json.dumps(first)}).done", "Undo in the dark unticking it")
         page.press("[data-todos-phone] [data-todo] .body")
         page.wait_for("!!document.querySelector('[data-todo-page] [data-todo-editor]')", "the todo page")
         page.evaluate("document.activeElement?.blur()")

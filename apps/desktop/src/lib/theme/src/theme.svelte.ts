@@ -24,6 +24,7 @@ import {
   platform,
 } from '../../platform/src/api'
 import { chrome } from './chrome.svelte'
+import { wearGeist } from './geist'
 import { rememberGround } from './ground'
 import {
   type ChosenSettings,
@@ -205,6 +206,7 @@ class Themes {
       this.restoreSettings(first, unwritten)
     } else this.readChosen()
     this.early = earlySheet()
+    if ('FontFace' in globalThis) wearGeist()
     this.apply()
     this.listed = this.reload({ atLaunch: true }).catch(() => undefined)
     this.hearOthers()

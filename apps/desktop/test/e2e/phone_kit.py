@@ -536,6 +536,11 @@ def shade_press(words: str, shots: Path) -> bool:
     adb("shell", "cmd", "statusbar", "collapse")
     time.sleep(1)
     return found is not None
+GEIST = """document.fonts.ready.then(() => {
+  const face = getComputedStyle(document.body).fontFamily.split(',')[0].trim().replace(/["']/g, '')
+  const drawn = [...document.fonts].some((one) => one.family.replace(/["']/g, '') === 'Geist' && one.status === 'loaded')
+  return face === 'Geist' && drawn ? [] : [`the interface face is ${face}, Geist ${drawn ? 'loaded' : 'not loaded'}`]
+})"""
 GESTURE_STRIP = 32
 EDGE_FLOOR = 8
 IN_THE_STRIP = """((strip, floor) => {
@@ -630,6 +635,7 @@ class Phone:
         self.count("overlapping text", where, said["overlapping"])
         self.count("header off the screen", where, self.page.evaluate(f"({HEADS})()"))
         self.count("target in the gesture strip", where, self.page.evaluate(f"{IN_THE_STRIP}({GESTURE_STRIP}, {EDGE_FLOOR})"))
+        self.count("not in Geist", where, self.page.evaluate(GEIST))
         if not shape:
             self.count("small target", where, said["small"])
             self.count("touch targets on each other", where, said["crowded"])

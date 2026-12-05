@@ -49,7 +49,7 @@ const NEVER_OVER_A_PAGE: Record<string, string> = {
     'the tab carried out of a strip, which hangs only while a drag is over the panes - and a drag covers all of every page (`coverOf` in WebTab.svelte)',
   'lib/tab-strip/src/TabNumbers.svelte .numeral': 'on the tabs of a strip, which no page is under',
   'lib/pass-ui/src/web/PassWeb.svelte .reload': 'Pass on its own site, which holds no web tab',
-  'lib/undo-toast/src/OwnUndo.svelte .undo': 'the Undo of a phone app, which holds no web tab',
+  'lib/undo-toast/src/OwnUndo.svelte .own': 'the Undo of a phone app, which holds no web tab',
   'lib/time/src/Blocks.svelte .picked': 'the bar of selected blocks, in Orden Track only, which holds no web tab',
   'lib/chat-app/src/ChatApp.svelte .chat-app': 'the whole of Orden Chat, which holds no web tab',
   'lib/todo-app/src/TodoApp.svelte .todo': 'the whole of Orden Todo, which holds no web tab',

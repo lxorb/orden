@@ -3,20 +3,10 @@
   import { focusEditor } from './focus'
   import { toastDoor } from '../../ui-kit/src/api'
   import { back, syncTrouble, unsynced } from '../../sync-client/src/api'
-  import { undoToast } from '../../undo-toast/src/api'
+  import { UNDO_WORDS, undoToast } from '../../undo-toast/src/api'
   import { failed, gateNote, unread } from './notices.svelte'
   import { workspace } from './workspace.svelte'
 
-  const word = $derived({
-    delete: 'Deleted',
-    move: 'Moved',
-    archive: 'Archived',
-    unarchive: 'Unarchived',
-    done: 'Completed',
-    scheduled: 'Scheduled',
-    moved: 'Moved',
-    deleted: 'Deleted',
-  })
   const Toast = $derived(toastDoor.one)
   void toastDoor.ask()
   undoToast.know(workspace.undone.stack)
@@ -120,8 +110,8 @@
     />
   {:else if undoToast.kind}
     <Toast
-      words={word[undoToast.kind]}
-      said={() => (undoToast.kind ? `${word[undoToast.kind]}. Undo` : '')}
+      words={UNDO_WORDS[undoToast.kind]}
+      said={() => (undoToast.kind ? `${UNDO_WORDS[undoToast.kind]}. Undo` : '')}
       actions={[{ label: 'Undo', run: () => void undoToast.undo(workspace) }]}
       ongone={() => undoToast.dismiss()}
       {@attach kept('undo', undoToast)}

@@ -252,7 +252,7 @@ def drive(browser: Browser) -> None:
     wait_for(page, "!document.querySelector('[data-clock-sheet]')", "Done closing the time wheels")
     begun = f"new Date({TIME}.spans.find((one) => one.activity === {TIME}.activities.find((a) => a.name === 'Reading').id && one.end).start).getMinutes()"
     wait_for(page, f"{begun} === 15", "the block starting at the minute picked on the wheel")
-    page.locator("[data-undo-run]").tap()
+    page.locator("[data-own-undo] button").tap()
     wait_for(page, f"{begun} === 0", "Undo putting the start back")
     page.locator("[data-track-sheet] button", has_text="Split").tap()
     wait_for(page, "document.querySelectorAll('[data-time-block]').length === 3", "the block split in two")
@@ -274,7 +274,7 @@ def drive(browser: Browser) -> None:
     DRIVE.shot(page, "5-selected")
     page.locator("[data-time-picked-delete]").tap()
     wait_for(page, "document.querySelectorAll('[data-time-block]').length === 1", "the selected blocks deleted")
-    page.locator("[data-undo-run]").tap()
+    page.locator("[data-own-undo] button").tap()
     wait_for(page, "document.querySelectorAll('[data-time-block]').length === 3", "Undo bringing them back")
     day = page.evaluate("Number(document.querySelector('[data-track-day]').dataset.trackDay)")
     page.evaluate(SWIPE, [60, 300])

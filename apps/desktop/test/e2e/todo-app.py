@@ -230,7 +230,7 @@ def drive(browser: Browser) -> None:
     milk = page.evaluate(f"{TODOS}.todos.find((one) => one.title === 'Buy milk').id")
     page.locator(f'[data-todo="{milk}"] input[aria-label="Done"]').tap()
     wait_for(page, f"{TODOS}.todo({milk!r}).done", "a todo ticked")
-    page.locator("[data-undo-run]").tap()
+    page.locator("[data-own-undo] button").tap()
     wait_for(page, f"!{TODOS}.todo({milk!r}).done", "Undo unticking it")
     page.locator(f'[data-todo="{milk}"] .body').tap()
     wait_for(page, "document.querySelector('[data-todo-page] [data-todo-editor]')", "the todo page")
