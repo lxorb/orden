@@ -2,7 +2,7 @@
 
 #2359. A folder with alpha.txt, beta.txt, gamma.txt and a folder docs, the explorer on it:
 
-1. beta.txt picked from the keyboard and put in the trash with Delete: the keyboard stays
+1. beta.txt picked from the keyboard and put in the trash with Delete (Cmd+Backspace on a Mac): the keyboard stays
    in the list, on gamma.txt, and Ctrl+Z right after brings beta.txt back;
 2. the arrows still walk the list from there;
 3. the focused file moved away by another program: the keyboard stays on the next row;
@@ -66,6 +66,8 @@ class Drive:
         )
         return said if isinstance(said, str) else None
     def key(self, name: str, ctrl: bool = False) -> None:
+        if MAC and name == "Delete":
+            name, ctrl = "Backspace", True
         if self.real:
             subprocess.run(["xdotool", "key", "--clearmodifiers", f"ctrl+{name}" if ctrl else name], check=False)
         else:

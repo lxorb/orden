@@ -110,13 +110,34 @@ fn newest_from<T>(
     back: &Path,
     at: i64,
 ) -> Option<T> {
+    let back = plain(back);
     held.filter(|(_, from, when)| {
+        let from = plain(from);
         *when >= at - 2
-            && orden_base::paths::inside(from, back)
-            && orden_base::paths::inside(back, from)
+            && orden_base::paths::inside(&from, &back)
+            && orden_base::paths::inside(&back, &from)
     })
     .max_by_key(|(_, _, when)| *when)
     .map(|(item, _, _)| item)
+}
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+fn plain(path: &Path) -> PathBuf {
+    use std::path::{Component, Prefix};
+    let mut parts = path.components();
+    match parts.next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::VerbatimDisk(drive) => {
+                let mut out = PathBuf::from(format!("{}:", char::from(drive)));
+                out.push(std::path::MAIN_SEPARATOR_STR);
+                for part in parts.filter(|part| !matches!(part, Component::RootDir)) {
+                    out.push(part);
+                }
+                out
+            }
+            _ => path.to_path_buf(),
+        },
+        _ => path.to_path_buf(),
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -163,5 +184,11 @@ mod tests {
         assert_eq!(newest_from(held(), Path::new("/a/plan.txt"), 200), Some("ours"));
         assert_eq!(newest_from(held(), Path::new("/a/plan.txt"), 300), None);
         assert_eq!(newest_from(held(), Path::new("/b/plan.txt"), 0), None);
+    }
+    #[cfg(windows)]
+    #[test]
+    fn the_way_back_is_found_from_a_folder_named_with_the_verbatim_prefix() {
+        let held = vec![("ours", PathBuf::from(r"C:\Users\me\plan.txt"), 201)].into_iter();
+        assert_eq!(newest_from(held, Path::new(r"\\?\C:\Users\me\plan.txt"), 200), Some("ours"));
     }
 }
