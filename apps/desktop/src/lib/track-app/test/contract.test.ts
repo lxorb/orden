@@ -65,16 +65,39 @@ describe('the Orden Track shell', () => {
     expect(specOf({ range: 'week', from: null, to: null, day: null })).toEqual({
       screen: 'stats',
       day: null,
-      range: { kind: 'week' },
+      range: { kind: 'week', at: null },
     })
     expect(specOf({ range: 'custom', from: DAY, to: DAY + 86_400_000 * 2, day: null }).range).toEqual({
       kind: 'custom',
       from: DAY,
       to: new Date(2026, 10, 21).getTime(),
     })
-    expect(specOf({ range: 'year', from: null, to: null, day: null }).screen).toBe('day')
+    expect(specOf({ range: 'year', from: null, to: null, day: DAY + 5 })).toEqual({
+      screen: 'stats',
+      day: null,
+      range: { kind: 'year', at: DAY },
+    })
+    expect(specOf({ range: 'day', from: null, to: null, day: null })).toEqual({ screen: 'day', day: null, range: null })
+    expect(specOf({ range: 'custom', from: null, to: null, day: null }).screen).toBe('day')
     const nav = new TrackNav()
     nav.open({ range: 'month', from: null, to: null, day: null })
-    expect([nav.screen, nav.range]).toEqual(['stats', { kind: 'month' }])
+    expect([nav.screen, nav.range]).toEqual(['stats', { kind: 'month', at: null }])
+  })
+  test('closes where time went and the timeline like any page, and a tab closes them too', () => {
+    const nav = new TrackNav()
+    nav.show('stats')
+    nav.places = { from: DAY, to: DAY + 86_400_000 }
+    nav.settings = true
+    expect(nav.paged).toBe(true)
+    expect(backOf(nav)).toEqual({ settings: false })
+    nav.back()
+    expect(backOf(nav)).toEqual({ places: null })
+    nav.back()
+    expect([nav.screen, nav.paged]).toEqual(['stats', false])
+    nav.showDay(DAY)
+    nav.timeline = true
+    expect(backOf(nav)).toEqual({ timeline: false })
+    nav.show('now')
+    expect([nav.timeline, nav.places, nav.paged]).toEqual([false, null, false])
   })
 })

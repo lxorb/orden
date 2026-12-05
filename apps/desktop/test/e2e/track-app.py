@@ -151,6 +151,78 @@ def signed_in(page: Any) -> None:
     page.evaluate("async () => { window.ordenTime = await window.ordenApp.time() }")
     wait_for(page, f"{TIME}.ready", "the time store")
     wait_for(page, "window.ordenApp.account.syncable", "the account settled, with no notes of this phone to wait for")
+def shots(page: Any, name: str) -> None:
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        page.wait_for_timeout(300)
+        DRIVE.shot(page, f"{name}-{scheme}")
+    page.emulate_media(color_scheme="light")
+def titled(page: Any, year: str, what: str) -> None:
+    wait_for(page, f"document.querySelector('[data-track-title]')?.textContent.trim() === {year}", what)
+def stats_more(page: Any) -> None:
+    year = "String(new Date().getFullYear())"
+    page.locator("[data-track-range=year]").tap()
+    titled(page, year, "this year in the stats")
+    wait_for(page, "Number(document.querySelector('[data-track-total]')?.dataset.trackTotal) >= 5400000", "this year's time")
+    if not page.locator("[data-track-step-after]").is_disabled():
+        wrong("Stats offers to step past this year")
+    checked(page, "Stats over a year")
+    page.locator("[data-track-step-before]").tap()
+    titled(page, "String(new Date().getFullYear() - 1)", "last year after a step back")
+    page.locator("[data-track-step-today]").tap()
+    titled(page, year, "Today coming back to this year")
+    page.locator("[data-track-range=day]").tap()
+    wait_for(page, "Number(document.querySelector('[data-track-total]')?.dataset.trackTotal) === 5400000", "today again")
+    page.evaluate(
+        f"""() => {{
+          const day = new Date(); day.setHours(0, 0, 0, 0)
+          const H = 3600000
+          {TIME}.addSpan({{ start: day.getTime() + 3 * H, end: day.getTime() + 3.5 * H, activity: null, source: 'manual' }})
+          {TIME}.addSpan({{ start: day.getTime() + 4 * H, end: day.getTime() + 5 * H, source: 'site', place: 'example.com', label: 'Example' }})
+        }}"""
+    )
+    page.locator("[data-track-untracked]").tap()
+    wait_for(
+        page,
+        "Number(document.querySelector('[data-track-total]')?.dataset.trackUntrackedMs) === 1800000"
+        " && !!document.querySelector('[data-track-row=Untracked]')",
+        "half an hour with no activity shown as untracked",
+    )
+    if "tracked" not in page.locator("[data-track-total] figcaption").inner_text():
+        wrong("the pie does not say how much of the time was tracked")
+    checked(page, "Stats with untracked time")
+    shots(page, "6c-untracked")
+    page.locator("[data-track-places] button").tap()
+    page.locator("[data-track-places-page]").wait_for(state="visible")
+    wait_for(page, "!!document.querySelector('[data-track-place=\"example.com\"]')", "the website in where time went")
+    checked(page, "where time went")
+    shots(page, "6d-places")
+    page.locator('[data-track-place="example.com"]').tap()
+    page.locator("[data-sheet-menu]").wait_for(state="visible")
+    page.locator("[data-sheet-menu] button", has_text="Reading").tap()
+    wait_for(
+        page,
+        f"{TIME}.ruleFor('site', 'example.com')?.activity === {TIME}.activities.find((one) => one.name === 'Reading').id",
+        "the website counted as Reading",
+    )
+    page.go_back()
+    wait_for(page, "!document.querySelector('[data-track-places-page]')", "Back closing where time went")
+    page.locator("[data-track-untracked]").tap()
+    page.evaluate(
+        f"""() => {{
+          {TIME}.countAs('site', 'example.com', null)
+          for (const span of {TIME}.spans.filter((one) => one.place === 'example.com' || (!one.activity && one.end))) {TIME}.removeSpan(span.id)
+        }}"""
+    )
+    wait_for(page, "!document.querySelector('[data-track-places]')", "where time went hidden with nothing seen")
+def timeline(page: Any) -> None:
+    page.locator("[data-track-timeline-open]").tap()
+    page.locator("[data-track-timeline] [data-time-schedule]").wait_for(state="visible")
+    wait_for(page, "document.querySelectorAll('[data-track-timeline] [data-time-schedule] .block').length >= 2", "today's blocks on the timeline")
+    checked(page, "Timeline")
+    shots(page, "5c-timeline")
+    page.go_back()
+    wait_for(page, "!document.querySelector('[data-track-timeline]')", "Back closing the timeline")
 def drive(browser: Browser) -> None:
     server = Server()
     context = DRIVE.context(
@@ -306,6 +378,7 @@ def drive(browser: Browser) -> None:
     wait_for(page, "document.querySelectorAll('[data-time-block]').length === 1", "yesterday's one block again")
     page.locator("[data-track-after]").tap()
     wait_for(page, f"Number(document.querySelector('[data-track-day]').dataset.trackDay) === {day}", "the arrow going back to today")
+    timeline(page)
     page.locator("[data-tab=stats]").tap()
     wait_for(page, "Number(document.querySelector('[data-track-total]')?.dataset.trackTotal) === 5400000", "today's hour and a half in the stats")
     page.locator("[data-track-range=week]").tap()
@@ -323,6 +396,7 @@ def drive(browser: Browser) -> None:
     DRIVE.shot(page, "6b-spent")
     page.go_back()
     wait_for(page, "!document.querySelector('[data-track-spent]')", "Back closing the time of one activity")
+    stats_more(page)
     page.go_back()
     wait_for(page, "document.querySelector('[data-track=now]')", "Back reaching Now")
     context.set_offline(True)
@@ -417,6 +491,15 @@ def drive(browser: Browser) -> None:
     if len([one for one in server.asked if one == "GET /v2/time"]) <= before:
         wrong("pulling Now down asked the server for nothing")
     checked(page, "Now at 360")
+    page.locator("[data-tab=stats]").tap()
+    page.locator("[data-track-range=year]").tap()
+    titled(page, "String(new Date().getFullYear())", "this year at 360")
+    page.locator("[data-track-untracked]").tap()
+    checked(page, "Stats at 360")
+    fit = page.evaluate("() => { const one = document.querySelector('[data-track-range]').parentElement; return [one.scrollWidth, one.clientWidth] }")
+    if fit[0] > fit[1] + 1:
+        wrong(f"the five ranges need {fit[0]}px and have {fit[1]}px at 360")
+    shots(page, "10-stats-360")
     phone.close()
 raise SystemExit(
     DRIVE.run(

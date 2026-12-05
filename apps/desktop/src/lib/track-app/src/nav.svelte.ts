@@ -4,6 +4,10 @@ import { midnightOf } from '../../platform/src/api'
 
 export type Screen = 'now' | 'day' | 'stats'
 export const WIDE = 600
+export interface Span {
+  readonly from: number
+  readonly to: number
+}
 export interface Drill {
   readonly activity: string
   readonly from: number
@@ -22,9 +26,14 @@ export interface TrackParts {
   readonly Stats: Component<{
     now: number
     range: TimeRange
+    untracked: boolean
     onrange: (range: TimeRange) => void
+    onuntracked: (on: boolean) => void
     onpick: (drill: Drill) => void
+    onplaces: (span: Span) => void
   }>
+  loadPlaces(): Promise<{ default: Component<{ span: Span; now: number; onback: () => void }> }>
+  loadTimeline(): Promise<{ default: Component<{ day: number; title: string; now: number; onback: () => void }> }>
   readonly Spent: Component<{ drill: Drill; now: number; onback: () => void; onedit: () => void; onmanage: () => void }>
   readonly Activities: Component<{ onback: () => void; onopen: (activity: string) => void }>
   readonly Activity: Component<{ activity: string; onback: () => void }>
@@ -39,6 +48,8 @@ export interface TrackParts {
 export interface Shown {
   readonly screen: Screen
   readonly drill: Drill | null
+  readonly places: Span | null
+  readonly timeline: boolean
   readonly settings: boolean
   readonly activities: boolean
   readonly activity: string | null
@@ -48,26 +59,31 @@ export function backOf(shown: Shown): Partial<Shown> | null {
   if (shown.activities) return { activities: false }
   if (shown.settings) return { settings: false }
   if (shown.drill !== null) return { drill: null }
+  if (shown.places !== null) return { places: null }
+  if (shown.timeline) return { timeline: false }
   if (shown.screen !== 'now') return { screen: 'now' }
   return null
 }
+const KINDS = ['week', 'month', 'year'] as const
 export function specOf(spec: TimeSpecSeen): { screen: Screen; day: number | null; range: TimeRange | null } {
-  if (spec.day !== null) return { screen: 'day', day: midnightOf(spec.day), range: null }
   if (spec.range === 'custom' && spec.from !== null && spec.to !== null)
     return {
       screen: 'stats',
       day: null,
       range: { kind: 'custom', from: midnightOf(spec.from), to: midnightOf(spec.to) },
     }
-  if (spec.range === 'week' || spec.range === 'month')
-    return { screen: 'stats', day: null, range: { kind: spec.range } }
-  return { screen: 'day', day: null, range: null }
+  const kind = KINDS.find((one) => one === spec.range)
+  if (kind) return { screen: 'stats', day: null, range: { kind, at: spec.day === null ? null : midnightOf(spec.day) } }
+  return { screen: 'day', day: spec.day === null ? null : midnightOf(spec.day), range: null }
 }
 export class TrackNav {
   screen = $state<Screen>('now')
   day = $state(midnightOf(Date.now()))
-  range = $state<TimeRange>({ kind: 'day' })
+  range = $state<TimeRange>({ kind: 'day', at: null })
+  untracked = $state(false)
   drill = $state<Drill | null>(null)
+  places = $state<Span | null>(null)
+  timeline = $state(false)
   settings = $state(false)
   activities = $state(false)
   activity = $state<string | null>(null)
@@ -75,11 +91,20 @@ export class TrackNav {
     return backOf(this) !== null
   }
   get paged(): boolean {
-    return this.drill !== null || this.settings || this.activities || this.activity !== null
+    return (
+      this.drill !== null ||
+      this.places !== null ||
+      this.timeline ||
+      this.settings ||
+      this.activities ||
+      this.activity !== null
+    )
   }
   show(screen: Screen) {
     this.screen = screen
     this.drill = null
+    this.places = null
+    this.timeline = false
     this.settings = false
     this.activities = false
     this.activity = null

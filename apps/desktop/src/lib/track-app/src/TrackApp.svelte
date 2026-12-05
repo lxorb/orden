@@ -8,11 +8,12 @@
   import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
   import { OwnUndo } from '../../undo-toast/src/api'
   import { followLinks } from './links'
-  import { type Drill, type Screen, TrackNav, type TrackParts, WIDE } from './nav.svelte'
+  import { type Drill, type Screen, type Span, TrackNav, type TrackParts, WIDE } from './nav.svelte'
   import Settings from './Settings.svelte'
 
   const { screens, nav = new TrackNav() }: { screens: TrackParts; nav?: TrackNav } = $props()
   const { Activities, Activity, Asks, Day, DayPick, Now, Spent, Stats } = $derived(screens)
+  const LANES_MARK = 'M2 11h9M3.5 8.5v-3M6.5 8.5V2.5M9.5 8.5V5'
   const SCREENS: readonly { id: Screen; label: string; mark: string }[] = [
     { id: 'now', label: 'Now', mark: 'M6.5 1.5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM5.4 4.4v4.2l3.2-2.1z' },
     { id: 'day', label: 'Day', mark: 'M2.5 3.5h8M2.5 6.5h8M2.5 9.5h5' },
@@ -67,6 +68,15 @@
 {#snippet dayHead()}
   <PhoneHeader title={dated} onswitch={() => (picking = true)} onyou={beside ? undefined : () => (nav.settings = true)}>
     {#snippet actions()}
+      <button
+        type="button"
+        class="orden-glyph step"
+        aria-label="Timeline"
+        data-track-timeline-open
+        onclick={() => (nav.timeline = true)}
+      >
+        <svg viewBox="0 0 13 13" aria-hidden="true"><path d={LANES_MARK} /></svg>
+      </button>
       <button type="button" class="orden-glyph step" aria-label="Day before" data-track-before onclick={() => turn(-1)}>
         <svg viewBox="0 0 13 13" aria-hidden="true"><path d={BACK_MARK} /></svg>
       </button>
@@ -99,8 +109,11 @@
           <Stats
             {now}
             range={nav.range}
+            untracked={nav.untracked}
             onrange={(range) => (nav.range = range)}
+            onuntracked={(on) => (nav.untracked = on)}
             onpick={(drill) => (nav.drill = drill)}
+            onplaces={(span) => (nav.places = span)}
           />
         {/if}
       </main>
@@ -128,7 +141,29 @@
             <PushStack shown={nav.settings ? true : null} onback={() => (nav.settings = false)} name="settings">
               {#snippet under()}
                 <PushStack shown={nav.drill} onback={() => (nav.drill = null)} name="spent">
-                  {#snippet under()}{@render root()}{/snippet}
+                  {#snippet under()}
+                    <PushStack shown={nav.places} onback={() => (nav.places = null)} name="places">
+                      {#snippet under()}
+                        <PushStack
+                          shown={nav.timeline ? nav.day : null}
+                          onback={() => (nav.timeline = false)}
+                          name="timeline"
+                        >
+                          {#snippet under()}{@render root()}{/snippet}
+                          {#snippet over(day: number)}
+                            {#await screens.loadTimeline() then { default: Timeline }}
+                              <Timeline {day} title={dated} {now} onback={() => (nav.timeline = false)} />
+                            {/await}
+                          {/snippet}
+                        </PushStack>
+                      {/snippet}
+                      {#snippet over(span: Span)}
+                        {#await screens.loadPlaces() then { default: Places }}
+                          <Places {span} {now} onback={() => (nav.places = null)} />
+                        {/await}
+                      {/snippet}
+                    </PushStack>
+                  {/snippet}
                   {#snippet over(drill: Drill)}
                     <Spent
                       {drill}

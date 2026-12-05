@@ -38,6 +38,29 @@ LONG = f"""(() => {{
   {TIME}.addSpan({{ start: half, end: now - 60000, activity: walk, source: 'manual' }})
   return {TIME}.spans.length
 }})()"""
+SEEN = f"""(() => {{
+  const day = new Date()
+  day.setHours(0, 0, 0, 0)
+  const H = 3600000
+  {TIME}.addSpan({{ start: day.getTime() - 4 * H, end: day.getTime() - 3 * H, activity: null, source: 'manual' }})
+  {TIME}.addSpan({{ start: day.getTime() - 3 * H, end: day.getTime() - 2 * H, source: 'site', place: 'example.com', label: 'Example' }})
+  return {TIME}.spans.length
+}})()"""
+RANGES_FIT = "(() => { const one = document.querySelector('[data-track-range]')?.parentElement; return one ? [one.scrollWidth, one.clientWidth] : [0, 0] })()"
+TITLE = "(document.querySelector('[data-track-title]')?.textContent.trim() ?? '')"
+SIDES = """(() => {
+  const root = getComputedStyle(document.documentElement)
+  const left = parseFloat(root.getPropertyValue('--inset-left')) || 0
+  const right = innerWidth - (parseFloat(root.getPropertyValue('--inset-right')) || 0)
+  const taps = 'button, a[href], input:not([type=hidden]), [role=button], [role=tab], [role=radio], [role=switch]'
+  return [...document.querySelectorAll(taps)].flatMap((one) => {
+    const box = one.getBoundingClientRect()
+    if (!box.width || !box.height || one.closest('[inert], [aria-hidden=true]')) return []
+    const middle = box.left + box.width / 2
+    if (middle >= left && middle <= right) return []
+    return [`${(one.getAttribute('aria-label') || one.textContent || one.tagName).trim().slice(0, 30)} centred at ${Math.round(middle)} of ${innerWidth}, insets ${left} and ${innerWidth - right}`]
+  })
+})()"""
 LOOK = {"theme": "default", "scheme": "system", "values": {"*": {"accent": "red"}}, "css": ""}
 RED = ("#c01c28", "#f2555a")
 PINK = ("#c4287f", "#e56ba8")
@@ -430,6 +453,128 @@ def long_day() -> None:
     time.sleep(2)
     PHONE.shot("11-long-day")
     PHONE.flung("a day of a thousand blocks")
+def titled(was: str, what: str) -> str:
+    PHONE.page.wait_for(f"{TITLE} !== {json.dumps(was)} && {TITLE} !== ''", what)
+    return str(PHONE.page.evaluate(TITLE))
+def stats_kinds() -> None:
+    page = PHONE.page
+    say(f"spans with an untracked hour and a website: {page.evaluate(SEEN)}")
+    page.press("[data-tab=stats]")
+    page.wait_for("!!document.querySelector('[data-track-total]')", "Stats")
+    page.press("[data-track-range=day]")
+    title = titled("", "the day's title")
+    page.press("[data-track-step-before]")
+    title = titled(title, "a touch on Before stepping to yesterday")
+    if title != "Yesterday":
+        wrong(f"one step back from today is titled {title!r}")
+    page.press("[data-track-untracked]")
+    page.wait_for(
+        "Number(document.querySelector('[data-track-total]')?.dataset.trackUntrackedMs) >= 3600000"
+        " && !!document.querySelector('[data-track-row=Untracked]')",
+        "yesterday's hour with no activity shown as untracked",
+    )
+    time.sleep(1)
+    PHONE.shot("7b-untracked")
+    PHONE.look("stats untracked")
+    page.evaluate("document.querySelector('[data-track-places] button').scrollIntoView({ block: 'center' })")
+    page.press("[data-track-places] button")
+    page.wait_for("!!document.querySelector('[data-track-places-page] [data-track-place]')", "where time went")
+    time.sleep(1)
+    PHONE.shot("7c-places")
+    PHONE.look("where time went")
+    page.press('[data-track-place="example.com"]')
+    page.wait_for("!!document.querySelector('[data-sheet-menu]')", "Count as for a website")
+    time.sleep(1)
+    PHONE.shot("7d-count-as")
+    PHONE.look("count as")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-sheet-menu]')", "Back closing Count as")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-track-places-page]')", "Back closing where time went")
+    page.evaluate("document.querySelector('[data-track-range=year]').scrollIntoView({ block: 'center' })")
+    page.press("[data-track-range=year]")
+    title = titled("Yesterday", "a touch on Year")
+    if not re.fullmatch(r"\d{4}", title):
+        wrong(f"Year is titled {title!r}")
+    time.sleep(1)
+    wide, room = page.evaluate(RANGES_FIT)
+    if wide > room + 1:
+        wrong(f"the five ranges need {wide}px and have {room}px, so Custom is cut off")
+    PHONE.shot("7e-year")
+    PHONE.look("stats year")
+    page.press("[data-tab=day]")
+    page.wait_for("!!document.querySelector('[data-track=day]')", "Day")
+    page.press("[data-track-timeline-open]")
+    page.wait_for("!!document.querySelector('[data-track-timeline] [data-time-schedule]')", "the timeline of the day")
+    time.sleep(1)
+    PHONE.shot("7f-timeline")
+    PHONE.look("timeline")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-track-timeline]')", "Back closing the timeline")
+    PHONE.night(True)
+    try:
+        page.press("[data-tab=stats]")
+        page.wait_for("!!document.querySelector('[data-track-total]')", "Stats")
+        time.sleep(1)
+        PHONE.shot("7g-year-dark")
+        PHONE.look("stats year")
+        page.press("[data-track-places] button")
+        page.wait_for("!!document.querySelector('[data-track-places-page] [data-track-place]')", "where time went")
+        time.sleep(1)
+        PHONE.shot("7h-places-dark")
+        PHONE.back()
+        page.wait_for("!document.querySelector('[data-track-places-page]')", "Back closing where time went")
+        page.press("[data-tab=day]")
+        page.press("[data-track-timeline-open]")
+        page.wait_for("!!document.querySelector('[data-track-timeline] [data-time-schedule]')", "the timeline")
+        time.sleep(1)
+        PHONE.shot("7i-timeline-dark")
+        PHONE.look("timeline")
+        PHONE.back()
+        page.wait_for("!document.querySelector('[data-track-timeline]')", "Back closing the timeline")
+    finally:
+        PHONE.night(False)
+def sides(where: str) -> None:
+    PHONE.count("target under a side inset", where, PHONE.page.evaluate(SIDES))
+def turned() -> None:
+    page = PHONE.page
+    page.press("[data-tab=stats]")
+    page.wait_for("!!document.querySelector('[data-track-total]')", "Stats")
+    for rotation in ("1", "3"):
+        try:
+            adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+            adb("shell", "settings", "put", "system", "user_rotation", rotation)
+            PHONE.settles(lambda across, down: across > down, f"the page did not turn to rotation {rotation}")
+            where = f"stats turned to {rotation}"
+            PHONE.look(where)
+            sides(where)
+            PHONE.shot(f"12-stats-turned-{rotation}")
+            title = str(page.evaluate(TITLE))
+            page.press("[data-track-range=month]")
+            title = titled(title, f"a touch on Month, turned to {rotation}")
+            page.press("[data-track-step-before]")
+            titled(title, f"a touch on Before, turned to {rotation}")
+            page.press("[data-track-range=year]")
+            page.wait_for(f"/^\\d{{4}}$/.test({TITLE})", f"a touch on Year, turned to {rotation}")
+            page.press("[data-track-places] button")
+            page.wait_for("!!document.querySelector('[data-track-places-page] [data-track-place]')", f"where time went, turned to {rotation}")
+            time.sleep(1)
+            PHONE.look(f"where time went turned to {rotation}")
+            sides(f"where time went turned to {rotation}")
+            PHONE.shot(f"12-places-turned-{rotation}")
+            PHONE.back()
+            page.wait_for("!document.querySelector('[data-track-places-page]')", "Back closing where time went")
+            page.press("[data-track-timeline-open]")
+            page.wait_for("!!document.querySelector('[data-track-timeline] [data-time-schedule]')", f"the timeline, turned to {rotation}")
+            time.sleep(1)
+            PHONE.look(f"timeline turned to {rotation}")
+            sides(f"timeline turned to {rotation}")
+            PHONE.shot(f"12-timeline-turned-{rotation}")
+            PHONE.back()
+            page.wait_for("!document.querySelector('[data-track-timeline]')", "Back closing the timeline")
+        finally:
+            adb("shell", "settings", "put", "system", "user_rotation", "0")
+        PHONE.settles(lambda across, down: across < down, f"the page did not turn back from rotation {rotation}")
 def reaches(worker: harness.Worker) -> None:
     until = time.monotonic() + 90
     names: list[str] = []
@@ -506,6 +651,8 @@ def steps(worker: harness.Worker) -> None:
     widgets()
     now()
     screens()
+    stats_kinds()
+    turned()
     PHONE.linked("orden-track://day", "document.querySelector('[data-track]')?.dataset.track === 'day'", "Day")
     both_lights()
     PHONE.page.press("[data-tab=now]")

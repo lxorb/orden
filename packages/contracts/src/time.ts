@@ -18,7 +18,8 @@ export interface TimeTabHeld {
   readonly note: { replace(text: string, undoable: boolean): void }
 }
 export type TimeRange =
-  { readonly kind: 'day' | 'week' | 'month' } | { readonly kind: 'custom'; readonly from: number; readonly to: number }
+  | { readonly kind: 'day' | 'week' | 'month' | 'year'; readonly at: number | null }
+  | { readonly kind: 'custom'; readonly from: number; readonly to: number }
 export interface TimeSpecSeen {
   readonly range: string
   readonly from: number | null

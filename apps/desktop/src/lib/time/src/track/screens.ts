@@ -6,6 +6,8 @@ export { default as Day } from './Day.svelte'
 export { default as DayPick } from './DayPick.svelte'
 export { default as Spent } from './Spent.svelte'
 export { default as Stats } from './Stats.svelte'
+export const loadPlaces = () => import('./Places.svelte')
+export const loadTimeline = () => import('./Timeline.svelte')
 export { readSpec } from '../spec'
 export { ticking } from '../watched.svelte'
 export { undone } from '../edit'
