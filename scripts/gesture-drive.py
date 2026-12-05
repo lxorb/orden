@@ -113,6 +113,8 @@ def the_page(app: App) -> tuple[str, tuple[float, float]]:
     if not isinstance(shown, dict) or not isinstance(inner, dict):
         said = app.eval("return { pages: orden.pages.each().map(([id, one]) => [id, one.live, one.shown, one.sent, one.heldAt ?? null]), tabs: orden.workspace.tabs.map((t) => [t.id, t.kind, t.shown]), panes: orden.workspace.panes.all.map((p) => [p.id, p.activeTabId]), layers: [...document.querySelectorAll('[role=dialog], .orden-screen, .orden-scrim')].map((e) => e.className.slice(0, 80)), focus: document.hasFocus() }")
         print(f"diag: {json.dumps(said)[:3000]}", flush=True)
+        more = app.eval("const id = orden.pages.each()[0]?.[0]; const one = id ? orden.pages.of(id) : null; const pane = document.querySelector('[data-pane]')?.getBoundingClientRect(); return { vis: document.visibilityState, hidden: document.hidden, w: innerWidth, h: innerHeight, pane: pane && [pane.x, pane.y, pane.width, pane.height], page: one && Object.fromEntries(Object.entries(one).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v)?.slice(0, 200) : String(v).slice(0, 100)])), webs: [...document.querySelectorAll('[class*=web]')].map((e) => e.className.slice(0, 60)).slice(0, 15) }")
+        print(f"diag2: {json.dumps(more)[:4000]}", flush=True)
         raise SystemExit(f"the page was never shown: {shown} {inner}")
     pane = shown["pane"]
     across, down = pane["x"] + pane["width"] / 2, pane["y"] + pane["height"] / 2
