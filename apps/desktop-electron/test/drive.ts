@@ -744,11 +744,12 @@ const toastsOf = (): string[] =>
   `)
     .split(/\r?\n/)
     .filter(Boolean)
-function centre(words = '', act: '' | 'choice' = ''): string {
+function centre(words = '', act: '' | 'choice' | 'group' = ''): string {
   return osa(
     'tell application "System Events"',
     'tell process "NotificationCenter"',
     'set told to ""',
+    'set holder to missing value',
     'repeat with shown in windows',
     'set everything to entire contents of shown',
     'repeat with k from 1 to count of everything',
@@ -763,6 +764,7 @@ function centre(words = '', act: '' | 'choice' = ''): string {
     'try',
     'set a to (name of actions of one) as text',
     'end try',
+    'if a contains "AXPress" and r is "AXGroup" then set holder to one',
     `if "${act}" is "choice" and a contains ("Name:${words}" & linefeed) then`,
     'repeat with each in (actions of one)',
     'set chosen to (name of each as text)',
@@ -771,6 +773,10 @@ function centre(words = '', act: '' | 'choice' = ''): string {
     'return "did " & chosen',
     'end if',
     'end repeat',
+    'end if',
+    `if "${act}" is "group" and n contains "${words}" and holder is not missing value then`,
+    'perform action "AXPress" of holder',
+    'return "did press " & n',
     'end if',
     'set told to told & r & " | " & n & " | " & a & linefeed',
     'end repeat',
@@ -1371,8 +1377,17 @@ if (runs.first) {
     await run.page(`document.querySelector('#drive-words')?.remove(); return true`)
     return done
   })
-  await step('a notice reaches the system', async () => {
+  await step('a notice reaches the system, and on macOS a click on it reaches the page', async () => {
     const title = `${MARKER} notice`
+    await run.page(`
+      window.__notices = []
+      const internals = window.__TAURI_INTERNALS__
+      await internals.invoke('plugin:event|listen', {
+        event: 'orden://notice',
+        target: { kind: 'Any' },
+        handler: internals.transformCallback((said) => window.__notices.push(said.payload)),
+      })
+      return true`)
     const done: Record<string, unknown> = {}
     if (mac) done.centreStarted = await centreUp()
     const show = async (id: string): Promise<void> => {
@@ -1381,7 +1396,8 @@ if (runs.first) {
       })
       if (shown.error) throw new Error(`notice_show: ${shown.error}`)
     }
-    await show('00ff00ff00ff0d01')
+    let id = '00ff00ff00ff0d01'
+    await show(id)
     if (mac) {
       const asked = await until('the notice or the question whether it may be shown', 30000, async () => {
         const told = centre()
@@ -1396,7 +1412,8 @@ if (runs.first) {
         done.allowed = allowed
         if (!allowed.startsWith('did')) throw new Error(`Allow was not taken: ${asked.slice(0, 2000)}`)
         await sleep(2000)
-        await show('00ff00ff00ff0d02')
+        id = '00ff00ff00ff0d02'
+        await show(id)
       }
     }
     const on = await until('the notice in the system', 30000, async () => noticeInSystem(title)).catch(
@@ -1412,6 +1429,22 @@ if (runs.first) {
       done.named = uia(
         `(Get-ItemProperty 'HKCU:\\Software\\Classes\\AppUserModelId\\${IDENTIFIER}' -ErrorAction SilentlyContinue).DisplayName`,
       )
+    if (!mac) return done
+    done.pressed = centre(title, 'group')
+    done.heard = await until('the click in the page', 20000, async () =>
+      run.page<unknown[] | null>(`return window.__notices.length ? window.__notices : null`),
+    ).catch((error: unknown) => {
+      desktop(join(out, 'notice-click.png'))
+      throw new Error(`${String(error)}: ${JSON.stringify(done)}`)
+    })
+    if (!JSON.stringify(done.heard).includes(`"id":"${id}","act":"open"`))
+      throw new Error(`the page heard ${JSON.stringify(done.heard)}`)
+    const planned = await answerOf(run, 'reminders_set', {
+      reminders: [],
+      words: { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '1 h', tomorrow: 'Tomorrow' },
+    })
+    done.planned = planned
+    if (planned.value !== true) throw new Error(`reminders_set: ${JSON.stringify(planned)}`)
     return done
   })
   await step('a to-do due tomorrow is handed on as a reminder at nine, and taken back once done', async () => {

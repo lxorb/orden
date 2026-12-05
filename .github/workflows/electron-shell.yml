@@ -9,6 +9,7 @@ on:
       - apps/desktop/src-tauri/linux/tauri-runtime-electron/**
       - apps/desktop/src-tauri/src/engine_electron.rs
       - apps/desktop/src-tauri/src/engine_electron/**
+      - apps/desktop/src-tauri/crates/reminders/**
       - scripts/wayland-launch.sh
       - scripts/native_app.py
       - scripts/probe_app.py

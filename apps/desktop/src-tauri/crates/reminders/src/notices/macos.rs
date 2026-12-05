@@ -1,24 +1,34 @@
 use orden_base::Held as _;
 use std::collections::HashMap;
-use std::sync::{Mutex, Once};
+use std::sync::Mutex;
+#[cfg(not(feature = "electron"))]
+use std::sync::Once;
 
+#[cfg(not(feature = "electron"))]
 use block2::RcBlock;
 use objc2::rc::Retained;
+#[cfg(not(feature = "electron"))]
 use objc2::runtime::Bool;
-use objc2_foundation::{NSArray, NSError, NSString};
+use objc2_foundation::NSString;
+#[cfg(not(feature = "electron"))]
+use objc2_foundation::{NSArray, NSError};
+#[cfg(not(feature = "electron"))]
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationAction,
-    UNNotificationActionOptions, UNNotificationRequest, UNNotificationResponse,
-    UNNotificationSound, UNTextInputNotificationAction, UNTextInputNotificationResponse,
-    UNUserNotificationCenter,
+    UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest,
+    UNNotificationSound, UNUserNotificationCenter,
+};
+use objc2_user_notifications::{
+    UNNotificationAction, UNNotificationActionOptions, UNNotificationResponse,
+    UNTextInputNotificationAction, UNTextInputNotificationResponse,
 };
 use tauri::AppHandle;
 
 use super::{Act, Notice};
 
 pub const CATEGORY: &str = "orden.notice.reply";
-const SEND: &str = "send";
-const PREFIX: &str = "notice.";
+pub(crate) const SEND: &str = "send";
+pub(crate) const PREFIX: &str = "notice.";
+#[cfg(not(feature = "electron"))]
 static ASKED: Once = Once::new();
 static SHOWING: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 fn in_showing<T>(alter: impl FnOnce(&mut HashMap<String, String>) -> T) -> T {
@@ -36,6 +46,19 @@ pub fn reply_action(placeholder: &str, send: &str) -> Retained<UNNotificationAct
         );
     Retained::into_super(action)
 }
+#[cfg(feature = "electron")]
+pub fn show(_app: &AppHandle, notice: &Notice) -> Result<(), String> {
+    if !crate::reminders::macos::bundled() {
+        return Err("not a bundle, so no notification centre".into());
+    }
+    crate::helper::show(notice);
+    Ok(())
+}
+#[cfg(feature = "electron")]
+pub(crate) fn shown_as(tag: &str, name: &str) -> Option<String> {
+    in_showing(|showing| showing.insert(tag.to_string(), name.to_string()))
+}
+#[cfg(not(feature = "electron"))]
 pub fn show(app: &AppHandle, notice: &Notice) -> Result<(), String> {
     use crate::reminders::macos as centre_of;
 
@@ -100,20 +123,26 @@ pub fn clear(tag: &str) {
         return;
     }
     if let Some(name) = in_showing(|showing| showing.remove(tag)) {
-        UNUserNotificationCenter::currentNotificationCenter()
-            .removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&[
-                NSString::from_str(&name),
-            ]));
+        gone(vec![name]);
     }
 }
 pub fn clear_all() {
     if !crate::reminders::macos::bundled() {
         return;
     }
-    let names: Vec<Retained<NSString>> =
-        in_showing(|showing| showing.drain().map(|(_, name)| NSString::from_str(&name)).collect());
+    let names: Vec<String> = in_showing(|showing| showing.drain().map(|(_, name)| name).collect());
     if !names.is_empty() {
-        UNUserNotificationCenter::currentNotificationCenter()
-            .removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&names));
+        gone(names);
     }
+}
+#[cfg(feature = "electron")]
+fn gone(names: Vec<String>) {
+    crate::helper::clear(names);
+}
+#[cfg(not(feature = "electron"))]
+fn gone(names: Vec<String>) {
+    let names: Vec<Retained<NSString>> =
+        names.iter().map(|name| NSString::from_str(name)).collect();
+    UNUserNotificationCenter::currentNotificationCenter()
+        .removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&names));
 }

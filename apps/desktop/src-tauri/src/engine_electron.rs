@@ -41,6 +41,8 @@ const SHELL_STANDS_IN: &str = "hand_to_keyboard";
 const LIGHTS: (f64, f64) = (12.0, 12.0);
 static SHELL: OnceLock<tauri_runtime_electron::Shell> = OnceLock::new();
 pub(crate) fn runtime() -> tauri_runtime_electron::Electron {
+    #[cfg(target_os = "macos")]
+    orden_reminders::helper::serve();
     let pipe =
         std::env::var(tauri_runtime_electron::wire::PIPE_ENV).ok().filter(|pipe| !pipe.is_empty());
     std::env::remove_var(tauri_runtime_electron::wire::PIPE_ENV);

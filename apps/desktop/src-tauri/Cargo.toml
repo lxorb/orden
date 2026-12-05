@@ -134,7 +134,7 @@ workspace = true
 
 [features]
 cef = []
-electron = []
+electron = ["orden-reminders/electron"]
 reminders-probe = ["orden-phone-reminders/probe"]
 
 [package.metadata.cef]

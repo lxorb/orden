@@ -32,7 +32,15 @@ const HOUR: &str = "snooze-60";
 const PATIENCE: Duration = Duration::from_secs(2);
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static WORDS: Mutex<Said> = Mutex::new((None, None));
-type Said = (Option<Words>, Option<(String, String)>);
+pub(crate) type Said = (Option<Words>, Option<(String, String)>);
+#[cfg(feature = "electron")]
+pub(crate) fn said() -> Said {
+    WORDS.held().clone()
+}
+#[cfg(feature = "electron")]
+pub(crate) fn say(said: Said) {
+    *WORDS.held() = said;
+}
 pub fn bundled() -> bool {
     NSBundle::mainBundle().bundleIdentifier().is_some()
 }
@@ -70,16 +78,26 @@ fn delegate() -> Retained<Delegate> {
     let made = Delegate::alloc();
     unsafe { msg_send![made, init] }
 }
+#[cfg(not(feature = "electron"))]
 pub fn listen(app: &AppHandle) {
     if !bundled() || APP.set(app.clone()).is_err() {
         return;
     }
+    delegated();
+}
+#[cfg(feature = "electron")]
+pub fn listen(_app: &AppHandle) {}
+pub(crate) fn delegated() {
     let centre = UNUserNotificationCenter::currentNotificationCenter();
     let kept = delegate();
     centre.setDelegate(Some(ProtocolObject::from_ref(&*kept)));
     std::mem::forget(kept);
 }
 fn answered(response: &UNNotificationResponse) {
+    #[cfg(feature = "electron")]
+    if crate::helper::clicked(response) {
+        return;
+    }
     let Some(app) = APP.get() else {
         return;
     };
@@ -89,26 +107,41 @@ fn answered(response: &UNNotificationResponse) {
         return;
     }
     let action = response.actionIdentifier().to_string();
+    if snoozed(&request, &action) {
+        return;
+    }
     let id = id.split('-').next().unwrap_or(&id).to_string();
     match action.as_str() {
-        LATER | HOUR => {
-            let minutes = if action == HOUR { 60.0 } else { 15.0 };
-            let trigger = UNTimeIntervalNotificationTrigger::triggerWithTimeInterval_repeats(
-                minutes * 60.0,
-                false,
-            );
-            let trigger: &UNNotificationTrigger = &trigger;
-            let again = UNNotificationRequest::requestWithIdentifier_content_trigger(
-                &NSString::from_str(&format!("{id}-{}", super::now_ms())),
-                &request.content(),
-                Some(trigger),
-            );
-            UNUserNotificationCenter::currentNotificationCenter()
-                .addNotificationRequest_withCompletionHandler(&again, None);
-        }
         DONE => super::pressed_by_id(app, Act::Done, &id),
         _ => super::pressed_by_id(app, Act::Open, &id),
     }
+}
+pub(crate) fn snoozed(request: &UNNotificationRequest, action: &str) -> bool {
+    if action != LATER && action != HOUR {
+        return false;
+    }
+    let id = request.identifier().to_string();
+    let id = id.split('-').next().unwrap_or(&id);
+    let minutes = if action == HOUR { 60.0 } else { 15.0 };
+    let trigger =
+        UNTimeIntervalNotificationTrigger::triggerWithTimeInterval_repeats(minutes * 60.0, false);
+    let trigger: &UNNotificationTrigger = &trigger;
+    let again = UNNotificationRequest::requestWithIdentifier_content_trigger(
+        &NSString::from_str(&format!("{id}-{}", super::now_ms())),
+        &request.content(),
+        Some(trigger),
+    );
+    UNUserNotificationCenter::currentNotificationCenter()
+        .addNotificationRequest_withCompletionHandler(&again, None);
+    true
+}
+#[cfg(feature = "electron")]
+pub(crate) fn done_word(action: &str) -> Option<Act> {
+    (action != LATER && action != HOUR).then_some(if action == DONE {
+        Act::Done
+    } else {
+        Act::Open
+    })
 }
 pub fn reply_words(placeholder: &str, send: &str) {
     let wanted = Some((placeholder.to_string(), send.to_string()));
@@ -119,9 +152,10 @@ pub fn reply_words(placeholder: &str, send: &str) {
         }
         words.1 = wanted;
     }
+    #[cfg(not(feature = "electron"))]
     categorise(&UNUserNotificationCenter::currentNotificationCenter());
 }
-fn categorise(centre: &UNUserNotificationCenter) {
+pub(crate) fn categorise(centre: &UNUserNotificationCenter) {
     let (reminders, reply) = WORDS.held().clone();
     let category = |id: &str, actions: &[Retained<UNNotificationAction>]| {
         UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
@@ -159,13 +193,19 @@ fn categorise(centre: &UNUserNotificationCenter) {
 }
 pub struct Requests {
     centre: Retained<UNUserNotificationCenter>,
+    #[cfg(feature = "electron")]
+    named: std::cell::RefCell<Vec<String>>,
 }
 impl Requests {
+    #[cfg(not(feature = "electron"))]
     pub fn start(app: &AppHandle, words: &Words) -> Result<Self, String> {
         if !bundled() {
             return Err("not a bundle, so no notification centre".into());
         }
         listen(app);
+        Self::begin(words)
+    }
+    pub(crate) fn begin(words: &Words) -> Result<Self, String> {
         let centre = UNUserNotificationCenter::currentNotificationCenter();
         let asked = RcBlock::new(|_granted: Bool, _error: *mut NSError| {});
         centre.requestAuthorizationWithOptions_completionHandler(
@@ -177,7 +217,11 @@ impl Requests {
         if authorization(&centre) == Some(UNAuthorizationStatus::Denied) {
             return Err("notifications are turned off for Orden".into());
         }
-        Ok(Self { centre })
+        Ok(Self {
+            centre,
+            #[cfg(feature = "electron")]
+            named: std::cell::RefCell::default(),
+        })
     }
 }
 fn authorization(centre: &UNUserNotificationCenter) -> Option<UNAuthorizationStatus> {
@@ -200,9 +244,23 @@ impl System for Requests {
         let ids = heard
             .recv_timeout(PATIENCE)
             .map_err(|_| "the notification centre did not say what it holds".to_string())?;
-        Ok(ids.into_iter().filter(|id| !id.contains('-')).collect())
+        let ids = ids.into_iter().filter(|id| !id.contains('-'));
+        #[cfg(feature = "electron")]
+        let ids = {
+            let ids: Vec<String> = ids.collect();
+            self.named.replace(ids.clone());
+            ids.into_iter().map(|id| id.split('.').next().unwrap_or(&id).to_string())
+        };
+        Ok(ids.collect())
     }
-    fn add(&self, one: &Planned, _nonce: &str, _words: &Words) -> Result<(), String> {
+    fn add(&self, one: &Planned, nonce: &str, _words: &Words) -> Result<(), String> {
+        #[cfg(feature = "electron")]
+        let name = format!("{}.{nonce}", one.id);
+        #[cfg(not(feature = "electron"))]
+        let name = {
+            let _ = nonce;
+            one.id.clone()
+        };
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(&one.title));
         content.setBody(&NSString::from_str(&one.body));
@@ -222,7 +280,7 @@ impl System for Requests {
             UNCalendarNotificationTrigger::triggerWithDateMatchingComponents_repeats(&parts, false);
         let trigger: &UNNotificationTrigger = &trigger;
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
-            &NSString::from_str(&one.id),
+            &NSString::from_str(&name),
             &content,
             Some(trigger),
         );
@@ -230,7 +288,17 @@ impl System for Requests {
         Ok(())
     }
     fn remove(&self, id: &str) -> Result<(), String> {
-        let ids = NSArray::from_retained_slice(&[NSString::from_str(id)]);
+        #[cfg(feature = "electron")]
+        let named: Vec<Retained<NSString>> = self
+            .named
+            .borrow()
+            .iter()
+            .filter(|name| name.split('.').next() == Some(id))
+            .map(|name| NSString::from_str(name))
+            .collect();
+        #[cfg(not(feature = "electron"))]
+        let named = [NSString::from_str(id)];
+        let ids = NSArray::from_retained_slice(&named);
         self.centre.removePendingNotificationRequestsWithIdentifiers(&ids);
         Ok(())
     }

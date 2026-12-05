@@ -141,7 +141,7 @@ workspace = true
 [features]
 default = ["cef"]
 cef = ["dep:tauri-runtime-cef", "dep:cef", "dep:tauri-plugin-single-instance"]
-electron = ["dep:tauri-runtime-electron", "tauri/devtools"]
+electron = ["dep:tauri-runtime-electron", "tauri/devtools", "orden-reminders/electron"]
 reminders-probe = ["orden-phone-reminders/probe"]
 
 [build-dependencies]

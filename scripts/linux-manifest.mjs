@@ -102,7 +102,7 @@ export function linuxManifest(app) {
       continue
     }
     if (table === '[features]' && line.startsWith('electron = ')) {
-      out.push('electron = ["dep:tauri-runtime-electron", "tauri/devtools"]')
+      out.push('electron = ["dep:tauri-runtime-electron", "tauri/devtools", "orden-reminders/electron"]')
       continue
     }
     if (/\[\s*$/.test(line)) {
