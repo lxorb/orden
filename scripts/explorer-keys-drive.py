@@ -6,8 +6,11 @@
    in the list, on gamma.txt, and Ctrl+Z right after brings beta.txt back;
 2. the arrows still walk the list from there;
 3. the focused file moved away by another program: the keyboard stays on the next row;
-4. everything picked with Ctrl+A and put in the trash: the keyboard stays on the empty
-   list, and Ctrl+Z brings it all back.
+4. everything picked with Ctrl+A and put in the trash, after the one question that many files
+   ask: the keyboard stays on the empty list, and Ctrl+Z brings it all back.
+
+Keys are real (xdotool) where the page holds the system's keyboard, and otherwise go to the
+focused element as the page's own key events.
 
     python scripts/explorer-keys-drive.py --exe <probe orden> --identifier <probe id> --out <folder>
 """
@@ -27,6 +30,7 @@ from typing import Any
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
 from native_app import App, config_of, endpoint, forward  # noqa: E402
+import crash_told  # noqa: E402
 
 MAC = sys.platform == "darwin"
 XDOTOOL = sys.platform.startswith("linux") and shutil.which("xdotool") is not None
@@ -48,6 +52,7 @@ def until(ask: Any, seconds: float = 10, every: float = 0.2) -> Any:
 class Drive:
     def __init__(self, app: App, pid: int, folder: pathlib.Path) -> None:
         self.app, self.pid, self.folder = app, pid, folder
+        self.real = False
     def run(self, code: str) -> Any:
         return self.app.eval(code)
     def on_disk(self) -> list[str]:
@@ -61,16 +66,31 @@ class Drive:
         )
         return said if isinstance(said, str) else None
     def key(self, name: str, ctrl: bool = False) -> None:
-        if XDOTOOL:
+        if self.real:
             subprocess.run(["xdotool", "key", "--clearmodifiers", f"ctrl+{name}" if ctrl else name], check=False)
         else:
             key = {"Up": "ArrowUp", "Down": "ArrowDown"}.get(name, name)
-            mods = ("metaKey: true" if MAC else "ctrlKey: true") if ctrl else ""
+            mods = ("metaKey: true, " if MAC else "ctrlKey: true, ") if ctrl else ""
             self.run(
-                f"const press = new KeyboardEvent('keydown', {{ key: {json.dumps(key)}, {mods}, bubbles: true, cancelable: true }});"
+                f"const press = new KeyboardEvent('keydown', {{ key: {json.dumps(key)}, {mods}bubbles: true, cancelable: true }});"
                 " (document.activeElement ?? document.body).dispatchEvent(press); return true"
             )
         time.sleep(0.6)
+def settled(drive: Drive) -> None:
+    told = 0
+    stop = time.monotonic() + 30
+    while told < 3 and time.monotonic() < stop:
+        said = crash_told.ask(drive.app.port, drive.app.secret, crash_told.CODE)
+        told = told + 1 if said == "told" else 0
+        time.sleep(0.5)
+def answered(drive: Drive) -> str | None:
+    return until(
+        lambda: drive.run(
+            "const go = document.querySelector('.orden-screen.sheet button[data-lands]');"
+            " if (!go) return null; const title = go.closest('.sheet').querySelector('.title')?.textContent ?? ''; go.click(); return title"
+        ),
+        5,
+    )
 def gate(drive: Drive) -> None:
     drive.run(
         "localStorage.setItem('orden:hidden-kinds', JSON.stringify(['experimental', 'experimental-explorer']));"
@@ -86,6 +106,7 @@ def gate(drive: Drive) -> None:
     time.sleep(2)
 def steps(drive: Drive) -> None:
     gate(drive)
+    settled(drive)
     words = json.dumps({"folder": str(drive.folder), "back": [], "ahead": []})
     drive.run(f"orden.workspace.openUnsaved('explorer', {json.dumps(words)}, 'keys'); return true")
     if not until(lambda: drive.run("return document.querySelectorAll('.explorer .rows [data-index]').length") == 4, 20):
@@ -93,6 +114,8 @@ def steps(drive: Drive) -> None:
     forward(drive.app, drive.pid)
     time.sleep(0.5)
     drive.run("document.querySelector('.explorer .rows [data-entry]')?.focus(); return true")
+    drive.real = XDOTOOL and drive.run("return document.hasFocus()") is True
+    say(f"keys: {'real, through xdotool' if drive.real else 'the page’s own key events, the page not holding the system’s keyboard' if XDOTOOL else 'the page’s own key events'}")
     drive.key("b")
     check(drive.focused() == "beta.txt", f"1. b reaches beta.txt ({drive.focused()})")
     drive.key("Delete")
@@ -116,6 +139,8 @@ def steps(drive: Drive) -> None:
     until(lambda: drive.run("return document.querySelectorAll('.explorer .rows [data-index]').length") == 4, 15)
     drive.key("a", ctrl=True)
     drive.key("Delete")
+    asked = answered(drive)
+    check(asked is not None and asked.startswith("Delete"), f"4. deleting four at once asks once ({asked!r})")
     check(until(lambda: drive.on_disk() == []), f"4. Ctrl+A and Delete put everything in the trash ({drive.on_disk()})")
     check(until(lambda: drive.focused() == "the list"), f"4. the keyboard stays on the empty list ({drive.focused()})")
     drive.key("z", ctrl=True)
@@ -131,8 +156,8 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     config = config_of(args.identifier)
     fresh(config)
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-keys-spaces-"))
-    folder = pathlib.Path(tempfile.mkdtemp(prefix="orden-keys-"))
+    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-keys-spaces-")).resolve()
+    folder = pathlib.Path(tempfile.mkdtemp(prefix="orden-keys-")).resolve()
     for name in ("alpha.txt", "beta.txt", "gamma.txt"):
         (folder / name).write_text(name, encoding="utf-8")
     (folder / "docs").mkdir()
