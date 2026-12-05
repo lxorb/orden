@@ -6,6 +6,7 @@ import { LookSync } from './look-sync'
 import { OwedMark } from './owed-mark'
 
 const HOLDER = 'orden:look-holder'
+const LOOK_AGAIN = 30_000
 export interface Following {
   wearable?: (look: Look) => Look
   picksNoTheme?: boolean
@@ -52,10 +53,15 @@ export async function syncLook(following: Following = {}): Promise<void> {
   account.forgetWithSession(() => looks.forget())
   hub.on('settings', adopt)
   hub.opened(adopt)
-  if (following.resumes)
-    document.addEventListener('visibilitychange', () => {
+  if (following.resumes) {
+    const shown = () => {
       if (document.visibilityState === 'visible') adopt()
-    })
+    }
+    document.addEventListener('visibilitychange', shown)
+    setInterval(() => {
+      if (hub.state !== 'open') shown()
+    }, LOOK_AGAIN)
+  }
   $effect.root(() => {
     $effect(() => {
       const token = account.accountToken

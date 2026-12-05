@@ -21,12 +21,20 @@ window.matchMedia = (query: string) =>
     removeEventListener: () => undefined,
   }) as unknown as MediaQueryList
 await warmCalls()
+const timers: [unknown, unknown][] = []
+const every = globalThis.setInterval
+vi.stubGlobal('setInterval', (run: () => void, ms: number) => {
+  timers.push([run, ms])
+  return every(run, ms)
+})
+let asked = 0
 let held: Record<string, unknown> = {
   look: { theme: 'file:rose', scheme: 'dark', values: { '*': { accent: 'red' } }, css: ':root { --bg: #200 }' },
 }
 const sent: Record<string, unknown>[] = []
 vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
   if (new URL(url).pathname !== '/v1/settings') return Promise.resolve(new Response('{}', { status: 404 }))
+  asked++
   if (init.method === 'PATCH' && typeof init.body === 'string') {
     const body = JSON.parse(init.body) as Record<string, unknown>
     sent.push(body)
@@ -76,4 +84,25 @@ test('Todo, Chat and Track wear the account’s look, send what they pick and ca
       values: { '*': { accent: 'teal' }, glass: { tint: 40 } },
     })
   }
+})
+test('Todo, Chat and Track follow a look changed elsewhere while they stay open, and ask nothing while hidden (lxorb/orden-issues#1995)', async () => {
+  const again = timers.filter(([, ms]) => ms === 30_000).map(([run]) => run)
+  expect(again).toHaveLength(1)
+  const look = again[0] as () => void
+  held = { look: { theme: 'default', scheme: 'dark', values: { '*': { accent: 'yellow' } }, css: '' } }
+  look()
+  await until(() => theme.kept.accent === 'yellow')
+  expect(theme.kept).toEqual({ id: 'default', scheme: 'dark', accent: 'yellow' })
+  expect(accent()).toBe('#e5b23c')
+  Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+  const before = asked
+  held = { look: { theme: 'default', scheme: 'light', values: { '*': { accent: 'slate' } }, css: '' } }
+  look()
+  await settle()
+  expect(asked).toBe(before)
+  expect(theme.kept.accent).toBe('yellow')
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+  look()
+  await until(() => theme.kept.accent === 'slate')
+  expect(theme.kept).toEqual({ id: 'default', scheme: 'light', accent: 'slate' })
 })

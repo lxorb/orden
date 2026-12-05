@@ -270,6 +270,14 @@ HEARD = """(() => {
 TOLD = """JSON.stringify({ ...window.__ordenDriveLinks, seen: document.visibilityState, depth: history.length,
   state: history.state })"""
 DARK = "matchMedia('(prefers-color-scheme: dark)').matches"
+WORN = """JSON.stringify([document.documentElement.dataset.theme,
+  document.documentElement.style.getPropertyValue('--accent').trim()])"""
+def wearing(scheme: str, accent: str) -> str:
+    return json.dumps([scheme, accent], separators=(",", ":"))
+SEEN_SINCE = """(() => { window.__ordenSeenSince = 0
+  if (!window.__ordenSeenHeard) { window.__ordenSeenHeard = true
+    document.addEventListener('visibilitychange', () => window.__ordenSeenSince++) }
+  return true })()"""
 REFERENCE = "com.android.settings/.Settings"
 FLINGS = 5
 NIGHT = os.environ.get("ORDEN_PHONE_NIGHT") == "true"
@@ -820,6 +828,68 @@ class Phone:
             adb("shell", "wm", "size", "reset")
             adb("shell", "wm", "density", "reset")
             time.sleep(6)
+    def wears(self, worn: str, what: str, patience: float) -> float | None:
+        start = time.monotonic()
+        try:
+            self.page.wait_for(f"{WORN} === {json.dumps(worn)}", what, patience)
+        except SystemExit as gave:
+            self.wrong(f"{gave}; the page wears {self.page.evaluate(WORN)}")
+            return None
+        return time.monotonic() - start
+    def to_front(self) -> None:
+        adb("shell", "am", "start", "-W", "-n", f"{self.package}/{ACTIVITY}")
+        if not self.lives():
+            self.wrong("the app started its page again when it came back to the front")
+            self.page = Page()
+            self.page.connect()
+            self.page.wait_for(self.ready, "the app back at the front", 120)
+    def follows_look(self, token: str, open_within: float = 75) -> None:
+        held = None
+        until = time.monotonic() + 30
+        while time.monotonic() < until and not held:
+            held = harness.request("/v1/settings", token).get("settings", {}).get("look")
+            if not held:
+                time.sleep(2)
+        if not held:
+            self.wrong("the app never gave the account its look")
+            return
+        own = held.get("values", {})
+        before = self.page.evaluate(WORN)
+        def told(scheme: str, accent: str) -> None:
+            look = {**held, "scheme": scheme, "values": {**own, "*": {**own.get("*", {}), "accent": accent}}}
+            harness.request("/v1/settings", token, {"look": look}, "PATCH")
+        def kept(scheme: str, accent: str, what: str) -> None:
+            now = harness.request("/v1/settings", token).get("settings", {}).get("look", {})
+            if now.get("scheme") != scheme or now.get("values", {}).get("*", {}).get("accent") != accent:
+                self.wrong(f"{what}: the app sent the account another look: {json.dumps(now)[:300]}")
+        self.page.evaluate(SEEN_SINCE)
+        told("dark", "pink")
+        took = self.wears(wearing("dark", "#e56ba8"), "a look changed elsewhere, worn with the app open", open_within)
+        if took is not None:
+            self.notes["lookFollowedOpen"] = round(took, 1)
+            say(f"a look changed elsewhere was worn {took:.1f} s later with the app open")
+            if self.page.evaluate("window.__ordenSeenSince") != 0:
+                self.wrong("the app left the front while it should follow the look open")
+            time.sleep(1)
+            self.shot("look-open-dark")
+            self.look("look followed open")
+        kept("dark", "pink", "open")
+        adb("shell", "input", "keyevent", "3")
+        time.sleep(3)
+        told("light", "teal")
+        time.sleep(2)
+        self.to_front()
+        took = self.wears(wearing("light", "#0d7d73"), "a look changed in the background, worn once back", 15)
+        if took is not None:
+            say(f"a look changed in the background was worn {took:.1f} s after the app came back")
+            time.sleep(1)
+            self.shot("look-back-light")
+        kept("light", "teal", "back at the front")
+        harness.request("/v1/settings", token, {"look": held}, "PATCH")
+        adb("shell", "input", "keyevent", "3")
+        time.sleep(3)
+        self.to_front()
+        self.wears(before, "the account's own look, worn again", 15)
     def flung(self, name: str) -> None:
         across, down = screen()
         within, longest, slow, summed = [], [], [], []

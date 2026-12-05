@@ -2,6 +2,7 @@ import json
 import re
 import sys
 import time
+from collections.abc import Callable
 import harness
 import phone_kit
 from phone_kit import adb
@@ -38,6 +39,7 @@ def kept() -> str:
     return str(PHONE.page.evaluate(KEPT))
 def typed(words: str, into: str, what: str) -> None:
     page = PHONE.page
+    page.calm()
     page.evaluate("document.activeElement?.blur()")
     phone_kit.keys_gone(8)
     page.press(into)
@@ -91,6 +93,57 @@ def adds(words: str, title: str) -> None:
     page.wait_for(f"!!{held(title)}", f"{title!r} added from quick add")
     page.wait_for("!document.querySelector('[data-todos-quick-sheet]')", "quick add closing once the todo is added")
     PHONE.keys_down(f"after adding {title}")
+KEYS_HEARD = """(() => { if (window.__ordenKeysHeard) return window.__ordenKeysHeard.splice(0).length >= 0
+  const heard = (window.__ordenKeysHeard = [])
+  const name = (one) => one instanceof Element ? one.tagName.toLowerCase() + (one.getAttribute('data-todos-add') !== null ? '[add]' : '')
+    + (one.closest('[data-todos-quick-sheet]') ? '(sheet)' : '') : String(one)
+  const at = () => Math.round(performance.now())
+  for (const type of ['focusin', 'focusout']) addEventListener(type, (event) => heard.push([at(), type, name(event.target), name(event.relatedTarget)]), true)
+  for (const type of ['blur', 'focus']) addEventListener(type, (event) => { if (!(event.target instanceof Node)) heard.push([at(), 'window ' + type]) }, true)
+  for (const type of ['pointerdown', 'click']) addEventListener(type, (event) => heard.push([at(), type, name(event.target), Math.round(event.clientX), Math.round(event.clientY)]), true)
+  visualViewport?.addEventListener('resize', () => heard.push([at(), 'resize', innerHeight, Math.round(visualViewport.height)]))
+  document.addEventListener('visibilitychange', () => heard.push([at(), document.visibilityState]))
+  return true })()"""
+QUICK_ADDS = 20
+COLD_ADDS = 10
+def counted(word: str, times: int, ready: Callable[[], None]) -> None:
+    failed: list[str] = []
+    for turn in range(times):
+        ready()
+        page = PHONE.page
+        page.evaluate(KEYS_HEARD)
+        title = f"{word} {turn}"
+        try:
+            adds(title, title)
+        except SystemExit as gave:
+            failed.append(f"{turn}: {gave}")
+            told = {
+                "why": str(gave),
+                "heard": page.evaluate("window.__ordenKeysHeard"),
+                "active": page.evaluate("document.activeElement?.outerHTML.slice(0, 160) ?? null"),
+                "keys": phone_kit.keys_top(),
+                "ime": [line for line in adb("logcat", "-d", "-v", "time", check=False).splitlines()
+                        if re.search(r"ImeTracker|InputMethodManager|IInputMethod|InputConnection", line)][-120:],
+            }
+            (PHONE.shots / f"{word.lower()}-{turn}.json").write_text(json.dumps(told, indent=1), encoding="utf-8")
+            for _ in range(3):
+                if not page.evaluate("!!document.querySelector('[data-todos-quick-sheet]')"):
+                    break
+                PHONE.back()
+                time.sleep(1)
+            page.evaluate("document.activeElement?.blur()")
+            phone_kit.keys_gone(8)
+    say(f"quick add {word.lower()}: {times - len(failed)} of {times} went through")
+    PHONE.notes[f"quickAdds{word}Failed"] = len(failed)
+    for one in failed:
+        wrong(f"quick add {word.lower()} {one}")
+    for turn in range(times):
+        PHONE.page.evaluate(f"(() => {{ const one = {held(f'{word} {turn}')}; return one ? {TODOS}.remove(one.id).then(() => true) : false }})()")
+def cold() -> None:
+    adb("shell", "am", "force-stop", PHONE.package)
+    time.sleep(2)
+    PHONE.again()
+    today()
 def into_view(selector: str) -> None:
     PHONE.page.evaluate(f"document.querySelector({json.dumps(selector)})?.scrollIntoView({{ block: 'center' }})")
     time.sleep(0.5)
@@ -449,12 +502,14 @@ def steps(worker: harness.Worker) -> None:
     adb("shell", "appops", "set", PHONE.package, "SCHEDULE_EXACT_ALARM", "allow", check=False)
     signs_in(worker)
     lists()
+    counted("Quick", QUICK_ADDS, lambda: None)
     reaches()
     tile()
     shares()
     widget()
     reminders()
     today()
+    PHONE.follows_look(SEEDED["token"])
     screens()
     if PHONE.linked("orden-todo://board", "!!document.querySelector('[data-todo-app=board]')", "the board"):
         PHONE.back()
@@ -474,6 +529,7 @@ def steps(worker: harness.Worker) -> None:
         PHONE.memory(opens_and_closes)
         PHONE.background(PHONE.asked)
     rings()
+    counted("Cold", COLD_ADDS, cold)
     PHONE.released()
 def main() -> int:
     return PHONE.run(
