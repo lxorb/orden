@@ -28,6 +28,10 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'chats-client/src/socket.ts': { count: 1, why: "the connection's heartbeat" },
   'chats-client/src/view/Recorder.svelte': { count: 1, why: 'ticks only while a voice note is being recorded' },
   'chats-client/src/view/ScheduleSheet.svelte': { count: 1, why: 'ticks only while its sheet is open' },
+  'web-tab/src/elements.ts': {
+    count: 1,
+    why: "the Electron build's drawing watch, on only while a layer covers its page, as still.ts asks",
+  },
 }
 function sources(folder: string): string[] {
   return readdirSync(folder).flatMap((name) => {

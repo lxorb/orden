@@ -360,25 +360,48 @@ test('a hover card never hides a page there is no picture of', async () => {
   await frames()
   void unmount(app)
 })
-test('a sheet on a scrim over the page is a hollow of its own box, and the page stays live round it', async () => {
+test('a sheet on a clear scrim over the page is a hollow of its own box, and the page stays live round it', async () => {
+  cuts = true
+  const { tab, app } = await opened('https://example.com/sheet')
+  pages.of(tab.id).shot = null
+  asked.length = 0
+  const scrim = layer('orden-scrim is-clear', { x: 0, y: 0, width: 800, height: 600 })
+  const sheet = layer('orden-screen', { x: 200, y: 100, width: 400, height: 300 })
+  try {
+    await settle()
+    const placed = asked.filter((one) => one.command === 'web_place')
+    expect(placed.length).toBeGreaterThan(0)
+    expect(placed.every((one) => one.args.visible === true && !away(one))).toBe(true)
+    expect(placed.at(-1)?.args.cut).toEqual({
+      all: false,
+      hollows: [{ x: 200, y: 60, width: 400, height: 300, radius: 0 }],
+    })
+  } finally {
+    scrim.remove()
+    sheet.remove()
+    await frames()
+    void unmount(app)
+  }
+})
+test('a sheet on a dimming scrim over the page dims the page too: the whole page is covered, still placed', async () => {
   cuts = true
   const { tab, app } = await opened('https://example.com/sheet')
   pages.of(tab.id).shot = null
   asked.length = 0
   const scrim = layer('orden-scrim', { x: 0, y: 0, width: 800, height: 600 })
   const sheet = layer('orden-screen', { x: 200, y: 100, width: 400, height: 300 })
-  await settle()
-  const placed = asked.filter((one) => one.command === 'web_place')
-  expect(placed.length).toBeGreaterThan(0)
-  expect(placed.every((one) => one.args.visible === true && !away(one))).toBe(true)
-  expect(placed.at(-1)?.args.cut).toEqual({
-    all: false,
-    hollows: [{ x: 200, y: 60, width: 400, height: 300, radius: 0 }],
-  })
-  scrim.remove()
-  sheet.remove()
-  await frames()
-  void unmount(app)
+  try {
+    await settle()
+    const placed = asked.filter((one) => one.command === 'web_place')
+    expect(placed.length).toBeGreaterThan(0)
+    expect(placed.every((one) => one.args.visible === true && !away(one))).toBe(true)
+    expect(placed.at(-1)?.args.cut).toEqual({ all: true, hollows: [] })
+  } finally {
+    scrim.remove()
+    sheet.remove()
+    await frames()
+    void unmount(app)
+  }
 })
 describe('a layer is answered in the frame it is first drawn in, however it came', () => {
   interface Kind {

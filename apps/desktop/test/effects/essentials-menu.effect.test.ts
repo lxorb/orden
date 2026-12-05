@@ -26,5 +26,7 @@ test("an Essential's own menu draws no line between its items", () => {
   menu.hide()
   expect(items.length).toBeGreaterThan(2)
   expect(items.filter((one) => one === DIVIDER)).toEqual([])
-  expect(items.map((one) => (one === DIVIDER ? '|' : one.label))).toContain('New group')
+  const labels = items.map((one) => (one === DIVIDER ? '|' : one.label))
+  expect(labels).toContain('Open in new tab')
+  expect(labels).not.toContain('New group')
 })
