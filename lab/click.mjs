@@ -40,7 +40,9 @@ tell application "System Events"
   end tell
 end tell`)
 const dialog = () => osa('tell application "System Events" to get name of every window of process "CoreServicesUIAgent"')
-for (const [mode, ui] of [['alive', 'plain'], ['dies', 'plain']]) {
+for (const [mode, hold] of [['posta', 'hold'], ['postb', 'holdun']]) {
+  const holder = spawn(exe, [hold], { stdio: 'ignore' })
+  await sleep(1500)
   const child = spawn(exe, [mode], { stdio: 'ignore' })
   let pressed = false
   for (let i = 0; i < 20 && !pressed; i++) {
@@ -54,6 +56,7 @@ for (const [mode, ui] of [['alive', 'plain'], ['dies', 'plain']]) {
   console.log('[dialog]', mode, dialog())
   console.log('[procs]', mode, spawnSync('pgrep', ['-lf', 'click'], { encoding: 'utf8' }).stdout.replace(/\n/g, ' | '))
   child.kill('SIGKILL')
+  holder.kill('SIGKILL')
   osa('tell application "System Events" to tell process "CoreServicesUIAgent" to try\nclick button 1 of window 1\nend try')
   await sleep(24000)
 }

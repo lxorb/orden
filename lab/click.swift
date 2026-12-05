@@ -12,8 +12,12 @@ final class D: NSObject, UNUserNotificationCenterDelegate {
 }
 note("start")
 let d = D()
+if mode == "hold" || mode == "holdun" {
+  if mode == "holdun" { let c2 = UNUserNotificationCenter.current(); c2.delegate = d; note("holdun delegate set") }
+  Thread.sleep(forTimeInterval: 60); note("end"); exit(0)
+}
 let c = UNUserNotificationCenter.current()
-c.delegate = d
+if mode != "dies" && mode != "posta" && mode != "postb" { c.delegate = d }
 if mode == "ls" || mode == "lsapp" {
   if mode == "lsapp" { _ = NSApplication.shared; NSApp.setActivationPolicy(.accessory); DispatchQueue.main.asyncAfter(deadline: .now() + 20) { exit(0) }; NSApp.run() }
   Thread.sleep(forTimeInterval: 20); note("end"); exit(0)
@@ -23,5 +27,5 @@ c.requestAuthorization(options: [.alert]) { ok, e in note("auth \(ok)"); s.signa
 _ = s.wait(timeout: .now() + 30)
 let ct = UNMutableNotificationContent(); ct.title = "Click probe \(mode)"; ct.body = "press me"
 c.add(UNNotificationRequest(identifier: "probe-\(mode)", content: ct, trigger: nil)) { e in note("add \(String(describing: e))") }
-Thread.sleep(forTimeInterval: mode == "dies" ? 1.5 : 30)
+Thread.sleep(forTimeInterval: mode == "alive" ? 30 : 1.5)
 note("end")
