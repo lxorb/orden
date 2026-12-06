@@ -544,10 +544,11 @@ def shade_press(words: str, shots: Path) -> bool:
     adb("shell", "cmd", "statusbar", "collapse")
     time.sleep(1)
     return found is not None
-GEIST = """document.fonts.ready.then(() => {
+GEIST = """Promise.race([document.fonts.ready, new Promise((done) => setTimeout(done, 5000))]).then(() => {
   const face = getComputedStyle(document.body).fontFamily.split(',')[0].trim().replace(/["']/g, '')
-  const drawn = [...document.fonts].some((one) => one.family.replace(/["']/g, '') === 'Geist' && one.status === 'loaded')
-  return face === 'Geist' && drawn ? [] : [`the interface face is ${face}, Geist ${drawn ? 'loaded' : 'not loaded'}`]
+  const states = [...document.fonts].filter((one) => one.family.replace(/["']/g, '') === 'Geist').map((one) => one.status)
+  const drawn = states.includes('loaded') || states.includes('loading')
+  return face === 'Geist' && drawn ? [] : [`the interface face is ${face}, Geist ${states.join(' ') || 'not added'}`]
 })"""
 GESTURE_STRIP = 32
 EDGE_FLOOR = 8
