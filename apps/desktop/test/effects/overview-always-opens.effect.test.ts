@@ -1,5 +1,5 @@
 import { flushSync, mount, tick, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { idle } from './settle'
 
 vi.mock('../../src/lib/surfaces/src/api', async (original) => {
@@ -15,6 +15,7 @@ vi.mock('../../src/lib/surfaces/src/api', async (original) => {
     timeSurface: drawn,
     graphSurface: drawn,
     pagesSurface: drawn,
+    settingsSurface: drawn,
     viewSurface: drawn,
   }
 })
@@ -85,6 +86,8 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.restoreAllMocks()
 })
+const FACES_TAKEN = 2_500
+afterAll(() => idle(FACES_TAKEN))
 type Scope = 'this' | 'all'
 type Way = 'button' | 'Alt Alt'
 function shown(scope: Scope) {
