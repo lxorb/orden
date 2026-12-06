@@ -234,8 +234,8 @@
     length: number
   }
   const MOST_HITS = 500
-  const AROUND = 24
   let finding = $state(false)
+  let marking = $state(true)
   let askedFind = $state(0)
   let term = $state('')
   let texts = $state.raw<readonly string[]>([])
@@ -271,7 +271,11 @@
   const soughtOn = $derived.by(() => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
     const on = new Map<number, PaperHit[]>()
-    for (const hit of paperHits) {
+    const shown = shownHit
+    const marked = marking
+      ? paperHits
+      : paperHits.filter((hit) => hit.paper === shown?.paper && hit.at === shown.at && hit.length === shown.length)
+    for (const hit of marked) {
       const held = on.get(hit.paper)
       if (held) held.push(hit)
       else on.set(hit.paper, [hit])
@@ -285,20 +289,12 @@
     return kept ? was : null
   })
   const hitId = (hit: PaperHit): string => `paper:${hit.paper}:${hit.at}`
-  function around(hit: PaperHit): Found {
-    const text = texts[hit.paper - 1] ?? ''
-    const from = Math.max(0, hit.at - AROUND)
-    const to = Math.min(text.length, hit.at + hit.length + AROUND)
-    const said = text.slice(from, to).replace(/\s+/g, ' ').trim()
-    return {
-      id: hitId(hit),
-      paper: hit.paper,
-      says: `${from ? '…' : ''}${said}${to < text.length ? '…' : ''}`,
-    }
-  }
   const found = $derived<Found[]>(
     finding
-      ? [...paperHits.map(around), ...matches(canvas, term).filter((one) => cards.some((card) => card.id === one.id))]
+      ? [
+          ...paperHits.map((hit) => ({ id: hitId(hit) })),
+          ...matches(canvas, term).filter((one) => cards.some((card) => card.id === one.id)),
+        ]
       : [],
   )
   function pickFound(id: string) {
@@ -600,7 +596,7 @@
     if (kind === 'pen' && !eraser && onWords(event)) {
       if (choose(event.pointerId, event.clientX, event.clientY, false)) return
     }
-    if (kind !== 'mouse' && chosenIn(host)) getSelection()?.removeAllRanges()
+    if (chosenIn(host)) getSelection()?.removeAllRanges()
     const point = planeAt(event)
     const page = pageAt(pages, point)
     const drawing = inks(kind, { penSeen: hand.penSeen, fingerDraws: hand.fingerDraws })
@@ -1315,7 +1311,8 @@
       {canvas}
       hits={found}
       asked={askedFind}
-      label="Find"
+      {marking}
+      onmarking={(on: boolean) => (marking = on)}
       onterm={seek}
       onpick={pickFound}
       onclose={stopFinding}

@@ -62,6 +62,9 @@ export interface FindBarProps {
   slow?: boolean
   flags?: FindFlags | undefined
   onflags?: ((flags: FindFlags) => void) | undefined
+  marking?: boolean | undefined
+  onmarking?: ((on: boolean) => void) | undefined
+  floating?: boolean
   replacing?: boolean
   replacement?: string
   onreplacing?: ((open: boolean) => void) | undefined

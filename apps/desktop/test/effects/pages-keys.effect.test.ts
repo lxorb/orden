@@ -107,7 +107,7 @@ test('Ctrl+F with the find bar up takes the caret back to its field, the word ch
   expect(document.activeElement).toBe(field)
   expect([field.selectionStart, field.selectionEnd]).toEqual([0, 'kestrel'.length])
 })
-test('a notebook finds only what it draws: a label on a link between its cards is not listed', () => {
+test('a notebook finds only what it draws: a label on a link between its cards is not counted', () => {
   const page = store().canvas.nodes[0]
   if (!page) throw new Error('no page')
   const card = (id: string, y: number) => ({
@@ -131,9 +131,22 @@ test('a notebook finds only what it draws: a label on a link between its cards i
   field.value = 'kestrel'
   field.dispatchEvent(new Event('input', { bubbles: true }))
   flushSync()
-  const rows = [...host.querySelectorAll('.hits button')].map((row) => row.textContent.trim())
-  expect(rows).toEqual(['kestrel one', 'kestrel two'])
-  expect(host.querySelector('.find .count')?.textContent).toBe('1/2')
+  expect(host.querySelector('.find .tally')?.textContent).toBe('1 of 2')
+})
+test("the find bar is the app's own, with all hits highlighted until that is turned off", () => {
+  press('f', true)
+  const bar = host.querySelector('.find .findbar')
+  expect(bar).not.toBeNull()
+  const marking = host.querySelector<HTMLButtonElement>('.find button[aria-label="Highlight all"]')
+  if (!marking) throw new Error('no highlight toggle')
+  expect(marking.getAttribute('aria-pressed')).toBe('true')
+  marking.click()
+  flushSync()
+  expect(marking.getAttribute('aria-pressed')).toBe('false')
+  const field = host.querySelector<HTMLInputElement>('.find input')
+  field?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  flushSync()
+  expect(document.activeElement).toBe(host.querySelector('.pages'))
 })
 test('Escape lets go of words chosen on a PDF page', () => {
   const plane = host.querySelector<HTMLElement>('.pages')

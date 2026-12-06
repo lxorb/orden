@@ -39,12 +39,8 @@ const plane = {
   gone: {},
 }
 describe('finding words on a plane', () => {
-  test('meets cards and arrow labels in any case, with their words on one line', () => {
-    expect(matches(plane, 'OPTICS')).toEqual([
-      { id: 'a', says: 'Lecture notes on optics' },
-      { id: 'b', says: 'Optics.pdf' },
-      { id: 'e', says: 'reads Optics' },
-    ])
+  test('meets cards and arrow labels in any case', () => {
+    expect(matches(plane, 'OPTICS')).toEqual([{ id: 'a' }, { id: 'b' }, { id: 'e' }])
   })
   test('finds nothing for nothing', () => {
     expect(matches(plane, '   ')).toEqual([])

@@ -3,6 +3,7 @@
   import { cubicOut } from 'svelte/easing'
   import CaseSensitive from 'lucide/dist/esm/icons/case-sensitive.mjs'
   import ChevronDown from 'lucide/dist/esm/icons/chevron-down.mjs'
+  import Highlighter from 'lucide/dist/esm/icons/highlighter.mjs'
   import Regex from 'lucide/dist/esm/icons/regex.mjs'
   import WholeWord from 'lucide/dist/esm/icons/whole-word.mjs'
   import { dur, fly } from '../../platform/src/api'
@@ -18,6 +19,9 @@
     slow = false,
     flags,
     onflags,
+    marking = true,
+    onmarking,
+    floating = false,
     replacing = false,
     replacement = '',
     onreplacing,
@@ -36,6 +40,9 @@
     slow?: boolean
     flags?: FindFlags | undefined
     onflags?: ((flags: FindFlags) => void) | undefined
+    marking?: boolean | undefined
+    onmarking?: ((on: boolean) => void) | undefined
+    floating?: boolean
     replacing?: boolean
     replacement?: string
     onreplacing?: ((open: boolean) => void) | undefined
@@ -50,6 +57,7 @@
   let field = $state<HTMLInputElement>()
   let replaceField = $state<HTMLInputElement>()
   const writable = $derived(!!onreplace)
+  const flagged = $derived((flags ? 3 : 0) + (onmarking ? 1 : 0))
   $effect(() => {
     const landing = replacing && replaceField ? replaceField : field
     landing?.focus()
@@ -80,7 +88,7 @@
   }
 </script>
 
-<div class="findbar" transition:arrive>
+<div class="findbar" class:floating transition:arrive>
   <div class="line">
     <div class="box">
       <svg class="orden-field-mark mag" viewBox="0 0 13 13" aria-hidden="true"><path d={SEARCH_MARK} /></svg>
@@ -88,7 +96,8 @@
       <input
         bind:this={field}
         class="orden-field query"
-        class:flagged={!!flags}
+        class:flagged={flagged > 0}
+        style:--flags={flagged}
         type="text"
         value={query}
         placeholder="Find"
@@ -140,6 +149,22 @@
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               {#each Regex as [tag, attrs], index (index)}
+                <svelte:element this={tag} {...attrs} />
+              {/each}
+            </svg>
+          </button>
+        {/if}
+        {#if onmarking}
+          <button
+            class="flag"
+            class:on={marking}
+            title="Highlight all"
+            aria-label="Highlight all"
+            aria-pressed={marking}
+            onclick={() => onmarking(!marking)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {#each Highlighter as [tag, attrs], index (index)}
                 <svelte:element this={tag} {...attrs} />
               {/each}
             </svg>
@@ -246,6 +271,11 @@
     background: var(--surface);
     border-bottom: 1px solid var(--line);
   }
+  .findbar.floating {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+  }
   .line {
     display: flex;
     align-items: center;
@@ -270,7 +300,7 @@
     padding-inline-start: calc(var(--row-pad) + var(--icon-md) + var(--row-gap));
   }
   .query.flagged {
-    padding-inline-end: calc((var(--row-height) - 6px) * 3 + var(--space-3));
+    padding-inline-end: calc((var(--row-height) - 6px) * var(--flags) + var(--space-3));
   }
   .mag {
     position: absolute;

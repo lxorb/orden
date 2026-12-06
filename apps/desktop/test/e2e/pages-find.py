@@ -86,11 +86,11 @@ def drive(browser: Browser) -> None:
     page.keyboard.press(f"{MOD}+f")
     page.wait_for_selector(".pages:visible .find input", timeout=5000)
     typed(page, "example")
-    count = page.locator(".pages:visible .find .count").inner_text()
+    count = page.locator(".pages:visible .find .tally").inner_text()
     hits = page.evaluate(HITS)
     say(f"'example': the bar counts {count!r}, the page shows {len(hits)} marks")
-    if count != "1/2":
-        wrong(f"'example' broken over two lines as 'exam-' / 'ple' and once whole should count 1/2, the bar says {count!r}")
+    if count != "1 of 2":
+        wrong(f"'example' broken over two lines as 'exam-' / 'ple' and once whole should count 1 of 2, the bar says {count!r}")
     tops = sorted({round(one["y"]) for one in hits})
     if len(tops) < 3:
         wrong(f"the broken 'exam-' / 'ple' and the whole 'example' should mark three lines, marks sit on {tops}")
@@ -102,13 +102,87 @@ def drive(browser: Browser) -> None:
         wrong(f"the current hit 'exam-' / 'ple' should mark two pieces, {len(current)} are marked")
     shot(page, "broken-word-found")
     typed(page, "exam")
-    count = page.locator(".pages:visible .find .count").inner_text()
+    count = page.locator(".pages:visible .find .tally").inner_text()
     left = [one for one in page.evaluate(HITS) if one["current"]]
     say(f"'exam' after picking a hit: the bar counts {count!r}, {len(left)} marks shown as current")
     if left:
         wrong(f"a changed word left {len(left)} marks shown as the current one, though nothing was picked since")
-    if not count.startswith("1/"):
+    if not count.startswith("1 of"):
         wrong(f"a changed word should start the count over, the bar says {count!r}")
     shot(page, "changed-word")
+    marking(page)
+    letting_go(page)
     context.close()
-raise SystemExit(DRIVE.run(drive, "a notebook's find meets a PDF word broken over a line end, and a changed word marks nothing as current"))
+    for scheme in ("light", "dark"):
+        for width in (1100, 420):
+            looks(browser, scheme, width)
+def marking(page: Page) -> None:
+    toggle = page.locator(".pages:visible .find button[aria-label='Highlight all']")
+    if toggle.get_attribute("aria-pressed") != "true":
+        wrong("all hits should be highlighted when the find bar opens")
+    typed(page, "example")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    every = page.evaluate(HITS)
+    toggle.click()
+    page.wait_for_timeout(300)
+    left = page.evaluate(HITS)
+    say(f"highlight all off: {len(every)} marks became {len(left)}, all of them the current hit: {all(one['current'] for one in left)}")
+    if toggle.get_attribute("aria-pressed") != "false" or not left or not all(one["current"] for one in left) or len(left) >= len(every):
+        wrong(f"with highlight all off only the current hit should be marked, {len(left)} of {len(every)} marks are left")
+    toggle.click()
+    page.wait_for_timeout(300)
+    if len(page.evaluate(HITS)) != len(every):
+        wrong("turning highlight all back on did not mark every hit again")
+    page.locator(".pages:visible .find input").first.press("Escape")
+    page.wait_for_timeout(300)
+    if page.evaluate(HITS):
+        wrong("the marks of a closed find stay on the page")
+WORD = """
+(text) => {
+  const span = [...document.querySelectorAll('.pages .sheet .words span')].filter((one) => one.getClientRects().length > 0).find((one) => one.textContent.startsWith(text))
+  if (!span) return null
+  const box = span.getBoundingClientRect()
+  return { left: box.left, right: box.right, y: box.top + box.height / 2 }
+}
+"""
+def letting_go(page: Page) -> None:
+    first = page.evaluate(WORD, "The first")
+    second = page.evaluate(WORD, "A second")
+    sheet = page.locator(".pages:visible .sheet").first.bounding_box()
+    if not first or not second or not sheet:
+        wrong("the page's words are not there to choose")
+        return
+    page.mouse.move(first["left"] + 2, first["y"])
+    page.mouse.down()
+    page.mouse.move(second["right"] - 2, second["y"], steps=8)
+    page.mouse.up()
+    chosen = page.evaluate("() => String(getSelection())")
+    say(f"words chosen by a drag: {chosen[:40]!r}")
+    if not chosen.strip():
+        wrong("a drag over the words chose nothing")
+        return
+    page.mouse.click(sheet["x"] + sheet["width"] - 30, sheet["y"] + sheet["height"] - 60)
+    page.wait_for_timeout(200)
+    left = page.evaluate("() => String(getSelection())")
+    say(f"after a click on an empty spot of the page the choice is {left!r}")
+    if left.strip():
+        wrong(f"a click on an empty spot of the page kept {left!r} chosen")
+def looks(browser: Browser, scheme: str, width: int) -> None:
+    context = browser.new_context(viewport={"width": width, "height": 800}, device_scale_factor=2, color_scheme=scheme)
+    page = opened(context)
+    if not page:
+        return
+    page.locator(".pages:visible").first.click(position={"x": 12, "y": 12})
+    page.keyboard.press(f"{MOD}+f")
+    page.wait_for_selector(".pages:visible .find input", timeout=5000)
+    typed(page, "example")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(600)
+    bar = page.locator(".pages:visible .find .findbar").bounding_box()
+    say(f"[{scheme} {width}px] the find bar sits at {bar}")
+    if not bar or bar["x"] < 0 or bar["x"] + bar["width"] > width + 0.5:
+        wrong(f"[{scheme} {width}px] the find bar does not fit the pane: {bar}")
+    shot(page, f"find-{scheme}-{width}")
+    context.close()
+raise SystemExit(DRIVE.run(drive, "a notebook's find meets a PDF word broken over a line end, a changed word marks nothing as current, highlight all can be turned off, and a click on an empty spot lets go of chosen words"))

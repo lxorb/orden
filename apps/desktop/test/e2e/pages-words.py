@@ -257,15 +257,11 @@ def drive(browser: Browser) -> None:
     wait_for(page, "!![...document.querySelectorAll('.pages .find input')].find((one) => one.getClientRects().length > 0)", "the find bar", 10)
     page.keyboard.type("line 52:", delay=10)
     page.wait_for_timeout(400)
-    said = page.evaluate("() => [...document.querySelectorAll('.pages .hits')].find((one) => one.getClientRects().length > 0)?.textContent ?? ''")
-    say(f"the find list says {said[:80]!r}")
-    if "field. Line 52" not in said:
-        wrong(f"the find list runs one line of the PDF into the next: {said[:80]!r}")
     page.keyboard.press("Enter")
     wait_for(page, "!![...document.querySelectorAll('.pages .sheet .hit.current')].find((one) => one.getClientRects().length > 0)", "the found words marked", 10)
     page.wait_for_timeout(400)
     box = page.evaluate("() => { const b = [...document.querySelectorAll('.pages .sheet .hit.current')].find((one) => one.getClientRects().length > 0).getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } }")
-    count = page.evaluate("() => [...document.querySelectorAll('.pages .find .count')].find((one) => one.getClientRects().length > 0)?.textContent")
+    count = page.evaluate("() => [...document.querySelectorAll('.pages .find .tally')].find((one) => one.getClientRects().length > 0)?.textContent")
     say(f"found 'line 52:' ({count}) at {box}")
     if not (0 <= box["x"] and box["x"] + box["width"] <= 1100 and 0 <= box["y"] and box["y"] + box["height"] <= 800):
         wrong(f"the found words are off the screen: {box}")

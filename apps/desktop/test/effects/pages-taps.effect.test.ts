@@ -45,6 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   close()
   host.remove()
+  getSelection()?.removeAllRanges()
 })
 function store(): PagesStore {
   const found = shown.of(tab.id) ?? CanvasStore.drawing(tab.note, [tab])
@@ -78,6 +79,20 @@ function linkOnFirstSheet(data: { url?: string; paper?: number }): HTMLElement {
   sheet.append(link)
   return link
 }
+test('a click on an empty spot lets go of words chosen on a page', () => {
+  const words = document.createElement('div')
+  words.className = 'words live'
+  words.textContent = 'kestrel over the hill'
+  plane().append(words)
+  const said = words.firstChild
+  if (!said) throw new Error('no words')
+  getSelection()?.setBaseAndExtent(said, 0, said, 'kestrel over the hill'.length)
+  expect(getSelection()?.toString()).toBe('kestrel over the hill')
+  pointer(plane(), 'pointerdown', 40, 40, 1)
+  pointer(plane(), 'pointerup', 40, 40, 0)
+  expect(getSelection()?.isCollapsed ?? true).toBe(true)
+  words.remove()
+})
 test('a link to another page in the PDF turns to that page when clicked', () => {
   expect(store().showing).toBe(1)
   const link = linkOnFirstSheet({ paper: 3 })
