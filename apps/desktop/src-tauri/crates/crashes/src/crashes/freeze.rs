@@ -38,6 +38,10 @@ impl Freeze {
         self.held(held);
         report::keep(&self.report, true);
     }
+    pub fn page_stack(&mut self, stack: String) {
+        self.report.stack = Some(stack);
+        report::keep(&self.report, true);
+    }
     pub fn ended(mut self, held: Duration) {
         self.held(held);
         self.report.killed = Some(false);

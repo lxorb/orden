@@ -109,3 +109,24 @@ describe('the crash report question', () => {
     expect(crashReports.on).toBe(on)
   })
 })
+test('after a hang the app was ended in, it says so and asks only about crash reports', async () => {
+  localStorage.setItem(ASKED, 'true')
+  localStorage.setItem(SENDING, 'false')
+  vi.resetModules()
+  svelte = await import('svelte')
+  const { crashReports } = await import('./choice.svelte')
+  crashReports.askAfterHang()
+  const CrashAsk = (await import('./CrashAsk.svelte')).default
+  shown = svelte.mount(CrashAsk, { target, intro: false })
+  flushSync()
+  expect(dialog()?.textContent.replace(/\s+/g, ' ').trim()).toBe(
+    'Orden stopped responding last time Send crash reports to help improve Orden Continue',
+  )
+  expect(box()?.checked).toBe(false)
+  box()?.click()
+  flushSync()
+  goOn()
+  expect(crashReports.on).toBe(true)
+  expect(crashReports.hung).toBe(false)
+  expect(localStorage.getItem(SENDING)).toBe('true')
+})

@@ -226,6 +226,7 @@ macro_rules! desktop_commands {
             orden_system::gpu::gpu_chosen,
             orden_system::gpu::gpu_choose,
             orden_crashes::crashes::crash_reports_waiting,
+            orden_crashes::crashes::crash_hang_ended,
             orden_crashes::crashes::crash_report_sent,
             orden_crashes::crashes::crash_report_unsent,
             orden_crashes::crashes::crash_report_js,
@@ -660,6 +661,12 @@ const SHELL_TRAY: Option<orden_agents::shell::ShellTray> = None;
 #[cfg(desktop)]
 fn first_of_all(handle: &tauri::AppHandle) {
     orden_crashes::crashes::start(handle, engine::NAME);
+    #[cfg(not(feature = "electron"))]
+    orden_crashes::crashes::hand_engine(orden_crashes::crashes::Engine {
+        watch_page: engine::page_stack::watch,
+        page_stack: engine::page_stack::stack,
+        waits_refused: tauri_runtime_cef::self_waits_refused,
+    });
     #[cfg(feature = "electron")]
     {
         engine::shell_heard(handle);

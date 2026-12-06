@@ -21,7 +21,7 @@ pub struct Pages {
     looked: Option<Instant>,
 }
 pub enum Seen {
-    Hung(Report),
+    Hung(String, Report),
     Still(Report),
     Answered(Report),
 }
@@ -53,7 +53,7 @@ impl Pages {
             self.looked.is_some_and(|before| at.saturating_duration_since(before) > LATE_TICK);
         self.looked = Some(at);
         let mut seen = Vec::new();
-        for page in self.pages.values_mut() {
+        for (label, page) in &mut self.pages {
             if late || !window_answers {
                 page.heard = at;
                 continue;
@@ -80,7 +80,7 @@ impl Pages {
             report.held = Some(millis(HUNG));
             page.hung = Some((at, report.clone()));
             page.written = Some(at);
-            seen.push(Seen::Hung(report));
+            seen.push(Seen::Hung(label.clone(), report));
         }
         seen
     }
@@ -96,9 +96,28 @@ fn with<T>(work: impl FnOnce(&mut Pages) -> T) -> T {
     let mut held = PAGES.held();
     work(held.get_or_insert_with(Pages::default))
 }
+impl Pages {
+    fn stacked(&mut self, label: &str, id: &str, stack: String) -> Option<Report> {
+        let (_, report) = self.pages.get_mut(label)?.hung.as_mut()?;
+        if report.id != id {
+            return None;
+        }
+        report.stack = Some(stack);
+        Some(report.clone())
+    }
+}
 fn kept(seen: Seen) {
     match seen {
-        Seen::Hung(report) | Seen::Still(report) => report::keep(&report, true),
+        Seen::Hung(label, report) => {
+            report::keep(&report, true);
+            let _ = std::thread::Builder::new().name("page stack".to_owned()).spawn(move || {
+                let Some(stack) = crate::crashes::page_stack(&label) else { return };
+                if let Some(report) = with(|pages| pages.stacked(&label, &report.id, stack)) {
+                    report::keep(&report, true);
+                }
+            });
+        }
+        Seen::Still(report) => report::keep(&report, true),
         Seen::Answered(report) => report::keep(&report, false),
     }
 }
@@ -132,7 +151,7 @@ mod tests {
         while at < start + HUNG + Duration::from_secs(4) {
             at += Duration::from_millis(500);
             for seen in pages.look(at, true) {
-                if let Seen::Hung(report) = seen {
+                if let Seen::Hung(_, report) = seen {
                     assert!(hung.is_none(), "one hang, one report");
                     hung = Some(report);
                 }
@@ -157,7 +176,7 @@ mod tests {
         let mut at = start;
         for _ in 0..40 {
             at += Duration::from_millis(500);
-            assert!(pages.look(at, false).iter().all(|seen| !matches!(seen, Seen::Hung(_))));
+            assert!(pages.look(at, false).iter().all(|seen| !matches!(seen, Seen::Hung(..))));
         }
         pages.heard("hidden", "A document window’s", false, at);
         at += Duration::from_secs(60);

@@ -88,9 +88,16 @@ fn watch_once(app: &AppHandle, watched: &Watched) -> bool {
                 let _ = std::fs::write(marker, marked(since, held, &what));
             }
             written = true;
-            match freeze.as_mut() {
-                Some(freeze) => freeze.still(held),
-                None => freeze = Some(crate::crashes::freeze::began(&what, held)),
+            if let Some(freeze) = freeze.as_mut() {
+                freeze.still(held);
+            } else {
+                let mut began = crate::crashes::freeze::began(&what, held);
+                if how == Late::Page {
+                    if let Some(stack) = crate::crashes::page_stack(PAGE) {
+                        began.page_stack(stack);
+                    }
+                }
+                freeze = Some(began);
             }
         }
     }

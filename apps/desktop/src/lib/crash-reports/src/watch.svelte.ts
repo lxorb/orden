@@ -1,6 +1,6 @@
 import { listen } from '@tauri-apps/api/event'
 import { heardElsewhere, log, invoke } from '../../platform/src/api'
-import { CRASH_REPORTS, crashAskDue } from '../../surfaces/src/api'
+import { CRASH_REPORTS, crashAsk, crashAskDue } from '../../surfaces/src/api'
 import { updates } from '../../updates/src/api'
 import { workspace } from '../../workspace/src/api'
 import { crashReports } from './choice.svelte'
@@ -48,25 +48,37 @@ export function watchForCrashes(sending: boolean): () => void {
     () => updates.channel,
   )
   let going = false
+  let ended = false
   const send = () => {
-    if (going || crashAskDue()) return
+    if (ended || going || crashAskDue() || crashReports.asking) return
     going = true
     void sendWaiting(how)
       .catch((error: unknown) => log('warn', `crash reports: ${String(error)}`))
       .finally(() => (going = false))
   }
-  const stopAnswer = $effect.root(() => {
-    $effect(() => {
-      if (!crashReports.asking) send()
+  let stopAnswer: (() => void) | null = null
+  void invoke<boolean>('crash_hang_ended')
+    .catch(() => false)
+    .then((hung) => {
+      if (ended) return
+      if (hung) {
+        crashReports.askAfterHang()
+        void crashAsk.ask()
+      }
+      stopAnswer = $effect.root(() => {
+        $effect(() => {
+          if (!crashReports.asking) send()
+        })
+      })
     })
-  })
   const again = setInterval(send, AGAIN)
   let unlisten: (() => void) | null = null
   void listen(TOLD, send).then((stop) => (unlisten = stop))
   return () => {
+    ended = true
     stopWatching()
     clearInterval(again)
-    stopAnswer()
+    stopAnswer?.()
     unlisten?.()
   }
 }

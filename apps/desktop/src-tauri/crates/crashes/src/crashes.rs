@@ -29,6 +29,42 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static CLAIMED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 static JS_SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static ALIVE_AT: Mutex<Option<Instant>> = Mutex::new(None);
+static REFUSED: Mutex<u64> = Mutex::new(0);
+pub struct Engine {
+    pub watch_page: fn(&AppHandle, &str),
+    pub page_stack: fn(&AppHandle, &str) -> Option<String>,
+    pub waits_refused: fn() -> u64,
+}
+static ENGINE: OnceLock<Engine> = OnceLock::new();
+pub fn hand_engine(engine: Engine) {
+    let _ = ENGINE.set(engine);
+}
+pub fn page_stack(label: &str) -> Option<String> {
+    (ENGINE.get()?.page_stack)(APP.get()?, label)
+}
+fn watch_page(app: &AppHandle, label: &str) {
+    let Some(engine) = ENGINE.get() else { return };
+    let (app, label, watch) = (app.clone(), label.to_owned(), engine.watch_page);
+    let _ = std::thread::Builder::new()
+        .name("page watch".to_owned())
+        .spawn(move || watch(&app, &label));
+}
+fn said_refused() {
+    let (Some(engine), Some(app)) = (ENGINE.get(), APP.get()) else { return };
+    let now = (engine.waits_refused)();
+    let mut said = REFUSED.held();
+    if now > *said {
+        orden_base::logs::say(
+            app,
+            "warn",
+            &format!(
+                "stall: {} waits of the window's thread on itself were refused, {now} in all",
+                now - *said
+            ),
+        );
+        *said = now;
+    }
+}
 fn dir() -> Option<PathBuf> {
     report::facts().map(|facts| facts.dir.clone())
 }
@@ -82,6 +118,7 @@ pub fn tick(window_answers: bool) {
         *alive = Some(Instant::now());
         drop(alive);
         exit::alive();
+        said_refused();
     }
 }
 pub fn ended_well() {
@@ -150,6 +187,13 @@ pub fn crash_reports_waiting() -> Vec<Report> {
     report::waiting_in(&dir).into_iter().filter(|one| !claimed(&one.id)).collect()
 }
 #[tauri::command(async)]
+pub fn crash_hang_ended() -> bool {
+    dir().is_some_and(|dir| report::waiting_in(&dir).iter().any(ended_hung))
+}
+fn ended_hung(report: &Report) -> bool {
+    report.killed == Some(true) && matches!(report.kind.as_str(), "freeze" | "engine")
+}
+#[tauri::command(async)]
 pub fn crash_report_sent(id: String) -> Result<(), String> {
     let dir = dir().ok_or_else(|| "crash reports are not kept here".to_owned())?;
     report::drop_in(&dir, &id)?;
@@ -190,6 +234,7 @@ pub fn crash_alive(webview: Webview, visible: bool) {
     let fresh = PAGES_SEEN.held().get_or_insert_with(HashSet::new).insert(label.clone());
     if fresh {
         report::windows(renderer_count());
+        watch_page(webview.app_handle(), &label);
     }
     renderer::heard(&label, whose(&label), visible);
 }
@@ -241,8 +286,22 @@ fn drilled_crash() {
 }
 #[cfg(test)]
 mod tests {
-    use super::js_report;
+    use super::report::Report;
+    use super::{ended_hung, js_report};
 
+    #[test]
+    fn only_a_hang_that_was_ended_from_outside_is_asked_about() {
+        let one = |kind: &str, killed: Option<bool>| Report {
+            kind: kind.to_owned(),
+            killed,
+            ..Report::default()
+        };
+        assert!(ended_hung(&one("freeze", Some(true))));
+        assert!(ended_hung(&one("engine", Some(true))));
+        assert!(!ended_hung(&one("freeze", Some(false))));
+        assert!(!ended_hung(&one("panic", Some(true))));
+        assert!(!ended_hung(&one("exit", None)));
+    }
     #[test]
     fn a_js_error_is_reported_once_and_only_so_many_are() {
         let first = js_report("TypeError: x is undefined\nmore", "at a (index-AbC.js:1:2)")

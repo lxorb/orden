@@ -3,16 +3,18 @@
   import { fade, LAYER, scale } from '../../platform/src/api'
   import { overlays } from '../../ui-kit/src/api'
   import { trap } from '../../ui-controls/src/api'
+  import { crashAskDue } from '../../surfaces/src/api'
   import { usageChoice } from '../../usage/src/api'
   import { crashReports } from './choice.svelte'
 
+  const first = crashAskDue()
   crashReports.ask()
   let sending = $state(crashReports.on)
   let helping = $state(usageChoice.helping)
   const words = $derived('Send crash reports to help improve Orden')
   const go = () => {
     if (!crashReports.asking) return
-    if (helping !== usageChoice.helping) usageChoice.setHelping(helping)
+    if (first && helping !== usageChoice.helping) usageChoice.setHelping(helping)
     crashReports.answer(sending)
   }
   $effect(() => (crashReports.asking ? overlays.show(go) : undefined))
@@ -30,14 +32,19 @@
     aria-label={words}
     transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
   >
+    {#if crashReports.hung}
+      <p class="said">Orden stopped responding last time</p>
+    {/if}
     <label class="tick">
       <input type="checkbox" class="orden-checkbox" bind:checked={sending} />
       <span>{words}</span>
     </label>
-    <label class="tick">
-      <input type="checkbox" class="orden-checkbox" bind:checked={helping} />
-      <span>Also share anonymous usage data</span>
-    </label>
+    {#if first}
+      <label class="tick">
+        <input type="checkbox" class="orden-checkbox" bind:checked={helping} />
+        <span>Also share anonymous usage data</span>
+      </label>
+    {/if}
     <button type="button" class="orden-button" data-lands onclick={go}>Continue</button>
   </div>
 {/if}
@@ -51,6 +58,13 @@
     align-items: stretch;
     gap: var(--space-4);
     padding: var(--space-5);
+  }
+  .said {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-strong);
   }
   .tick {
     display: flex;

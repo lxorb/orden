@@ -261,6 +261,7 @@ pub(crate) mod certificate;
 pub(crate) mod devtools;
 pub(crate) mod history;
 pub(crate) mod mute;
+pub(crate) mod page_stack;
 pub(crate) mod renderer;
 pub(crate) mod scheme;
 pub(crate) mod windowless;
