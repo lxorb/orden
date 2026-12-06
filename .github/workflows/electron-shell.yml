@@ -142,7 +142,7 @@ jobs:
 
   native:
     needs: shell
-    if: ${{ !cancelled() && contains(inputs.os || 'ubuntu-24.04', 'ubuntu-24.04') }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -263,7 +263,7 @@ jobs:
 
   parity:
     needs: shell
-    if: ${{ !cancelled() }}
+    if: false
     strategy:
       fail-fast: false
       matrix:

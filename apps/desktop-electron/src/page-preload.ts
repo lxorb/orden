@@ -31,7 +31,16 @@ here.navigation.addEventListener('navigate', (heard) => {
   const by = event.destination.index - (here.navigation.currentEntry?.index ?? 0)
   ipcRenderer.send('orden:going', event.formData ? '' : event.destination.url, event.navigationType, by)
 })
+const note = (what: string) => ipcRenderer.send('orden:note', `${location.href} ${document.readyState} ${what}`)
+note('start')
+const look = () => {
+  const inputs = [...document.querySelectorAll('input')]
+  const one = inputs[0]
+  const box = one?.getBoundingClientRect()
+  return `vis=${document.visibilityState} view=${innerWidth}x${innerHeight} inputs=${inputs.length} first=${one ? `${one.checkVisibility({ opacityProperty: true, visibilityProperty: true })} ${box?.width}x${box?.height}@${box?.left},${box?.top}` : '-'} pass=${typeof (here as any).__ordenPass}`
+}
 const saying = (part: string) => (words: unknown) => {
+  if (part === 'pass') note(`said pass ${String(words).slice(0, 160)}`)
   if (typeof words === 'string') ipcRenderer.send('orden:page', part, words)
 }
 Object.assign(here, {
@@ -43,8 +52,15 @@ Object.assign(here, {
 swipe()
 pointer()
 void (ipcRenderer.invoke('orden:parts') as Promise<{ pass?: boolean; select?: boolean } | null>).then((parts) => {
+  note(`parts ${JSON.stringify(parts)} ${look()}`)
   if (parts?.pass) pass()
   if (parts?.select) select()
+  note(`after pass ${look()}`)
+  let n = 0
+  const timer = setInterval(() => {
+    note(`look ${n} ${look()}`)
+    if (++n >= 16) clearInterval(timer)
+  }, 600)
 })
 ipcRenderer.on('orden:do', (_event, id: number, what: string, asked: { id?: unknown; index?: unknown }) => {
   let done = false

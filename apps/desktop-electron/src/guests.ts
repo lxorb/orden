@@ -545,14 +545,19 @@ function pageSaid(event: Electron.IpcMainEvent, part: unknown, words: unknown): 
   const guest = event.sender
   const embedder = embedders.get(guest.id)
   const frame = event.senderFrame
+  if (TRACE && part === 'pass') console.error(`told: ${guest.id} embedder=${!!embedder} frame=${frame ? `${frameOf(frame)} ${frame.url} ${frame.origin}` : 'NONE'}`)
   if (!embedder || embedder.isDestroyed() || !frame) return
   const said = toldOf(guest, frame, part, words)
+  if (TRACE && part === 'pass') console.error(`told: ${guest.id} -> ${said ? said.event : 'NULL'}`)
   if (said) embedder.send(SAID, 'orden://web-told', { contents: guest.id, ...said })
 }
 export function serve(): void {
   ipcMain.on('orden:prompt', prompted)
   ipcMain.on('orden:going', went)
   ipcMain.on('orden:page', pageSaid)
+  ipcMain.on('orden:note', (event, what: unknown) => {
+    if (TRACE) console.error(`note: ${event.sender.id} ${event.senderFrame ? frameOf(event.senderFrame) : 'NOFRAME'} ${String(what)}`)
+  })
   app.on('certificate-error', (event, contents, url, _error, _certificate, callback) => {
     const host = secureHost(url)
     if (!host || !contents.hostWebContents || proceeding.get(contents.session)?.has(host) !== true) return
