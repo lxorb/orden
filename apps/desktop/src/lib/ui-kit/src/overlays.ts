@@ -108,7 +108,7 @@ class Overlays {
       return
     }
     let at = this.stack.length - 1
-    while (at >= 0 && !landed(this.stack[at]?.from)) at--
+    while (at >= 0 && !onItsOpener(this.stack[at], target)) at--
     if (at >= 0) {
       spend(click)
       for (let top = this.stack.at(-1); top && this.stack.length > at; top = this.stack.at(-1)) {
@@ -142,6 +142,14 @@ class Overlays {
     if (from?.focus) setTimeout(() => nowhere() && from.focus?.(), 0)
     return true
   }
+}
+function onItsOpener(one: Open | undefined, target: Node): boolean {
+  const from = one?.from
+  if (!from || !layerHolds(from, target)) return false
+  const own = one.holds?.() ?? []
+  return !own.some(
+    (held) => held && held !== from && !held.contains(from as unknown as Node) && layerHolds(held, target),
+  )
 }
 function holds(held: Pick<Element, 'contains'> | null | undefined, target: Node): boolean {
   if (!layerHolds(held, target)) return false

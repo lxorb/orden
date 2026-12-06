@@ -17,7 +17,10 @@
     onmanage?: (() => void) | undefined
   } = $props()
   let list = $state<HTMLElement | null>(null)
-  $effect(() => overlays.show(onclose, () => [list, from]))
+  $effect(() => {
+    const anchor = from
+    return overlays.show(onclose, () => [list, anchor])
+  })
 </script>
 
 <div

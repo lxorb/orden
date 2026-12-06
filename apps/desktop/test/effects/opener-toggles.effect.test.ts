@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { menu } from '../../src/lib/ui-kit/src/api'
+import { hang, menu } from '../../src/lib/ui-kit/src/api'
 import { overlays } from '../../src/lib/ui-kit/src/overlays'
 
 let host: HTMLElement
@@ -82,6 +82,47 @@ test('a press inside what it opened leaves it open, and one elsewhere closes it'
   expect(it.open).toBe(true)
   await press(host.appendChild(document.createElement('p')))
   expect(it.open).toBe(false)
+})
+test('a list hung from its button takes a press on its option, and that press is not one on the button', async () => {
+  const button = host.appendChild(document.createElement('button'))
+  button.setAttribute('aria-haspopup', 'listbox')
+  const picked: string[] = []
+  const held: { list: HTMLElement | null } = { list: null }
+  let off: (() => void) | null = null
+  const close = () => {
+    off?.()
+    off = null
+    held.list?.remove()
+    held.list = null
+  }
+  button.addEventListener('click', () => {
+    if (held.list) {
+      close()
+      return
+    }
+    const layer = host.appendChild(document.createElement('div'))
+    const option = layer.appendChild(document.createElement('button'))
+    option.textContent = 'Rest'
+    option.addEventListener('click', () => {
+      picked.push('Rest')
+      close()
+    })
+    hang(layer, { from: button })
+    held.list = layer
+    off = overlays.show(close, () => [layer, button])
+  })
+  await press(button)
+  const option = held.list?.querySelector('button')
+  expect(option?.parentElement?.parentElement).toBe(document.body)
+  if (!option) throw new Error('no list')
+  await press(option.appendChild(document.createElement('span')))
+  expect(picked).toEqual(['Rest'])
+  expect(held.list).toBeNull()
+  await press(button)
+  expect(held.list).not.toBeNull()
+  await press(button)
+  expect(held.list).toBeNull()
+  expect(picked).toEqual(['Rest'])
 })
 test('the button says it is open while it is, and what it said before once it closes', async () => {
   const { button } = trigger()
