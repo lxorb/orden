@@ -5,16 +5,14 @@ import { TAB_KINDS, type TabKind } from '../../tab-kinds/src/api'
 const tab = (kind: TabKind, more: Partial<Filling> = {}): Filling => ({
   kind,
   markdown: kind === 'note',
-  headings: 0,
-  footnotes: 0,
   ...more,
 })
 describe('the panels a tab fills', () => {
   test('leave out the Outline and the Links with no tab in front, which have nothing to show then', () => {
     expect(fills('outline', null)).toBe(false)
     expect(fills('links', null)).toBe(false)
-    expect(fills('outline', tab('note', { headings: 1 }))).toBe(true)
-    expect(fills('links', tab('note', { headings: 1 }))).toBe(true)
+    expect(fills('outline', tab('note'))).toBe(true)
+    expect(fills('links', tab('note'))).toBe(true)
   })
   test('and none this build does not have, which a window may have kept', () => {
     expect(fills('footnotes' as never, null)).toBe(false)
@@ -25,11 +23,9 @@ describe('the panels a tab fills', () => {
       expect(fills(panel, tab('terminal'))).toBe(true)
     }
   })
-  test('take the Outline beside a Markdown note with headings or footnotes, and only then', () => {
-    expect(fills('outline', tab('note', { headings: 2 }))).toBe(true)
-    expect(fills('outline', tab('note', { footnotes: 1 }))).toBe(true)
-    expect(fills('outline', tab('note'))).toBe(false)
-    expect(fills('outline', tab('note', { markdown: false, headings: 3 }))).toBe(false)
+  test('take the Outline beside every Markdown note, so it stays put while the first heading is written', () => {
+    expect(fills('outline', tab('note'))).toBe(true)
+    expect(fills('outline', tab('note', { markdown: false }))).toBe(false)
   })
   test('take it beside a notebook and a PDF, whose pages it shows', () => {
     expect(fills('outline', tab('pages'))).toBe(true)
@@ -37,7 +33,7 @@ describe('the panels a tab fills', () => {
   })
   test('never beside a terminal, a web page or a canvas', () => {
     for (const kind of ['terminal', 'web', 'canvas', 'graph', 'chat'] as const) {
-      expect(fills('outline', tab(kind, { headings: 5 }))).toBe(false)
+      expect(fills('outline', tab(kind))).toBe(false)
     }
   })
   test('take the Links beside what a note can link to', () => {

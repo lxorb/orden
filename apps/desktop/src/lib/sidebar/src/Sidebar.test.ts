@@ -20,6 +20,7 @@ const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { agentMarks } = await import('../../workspace/src/api')
 const { chatSpaces, EXPERIMENTAL_WORD, hiddenKinds, TIME_WORD } = await import('../../gates/src/api')
 const Sidebar = (await import('./Sidebar.svelte')).default
+const Outline = (await import('./Outline.svelte')).default
 await (await import('../../../../test/sidebar-parts')).registerSidebarParts()
 const { loadPhoneTabs, loadPhoneYou } = await import('../../phone/src/api')
 const PhoneTabs = (await loadPhoneTabs()).default
@@ -209,24 +210,19 @@ describe('the Outline', () => {
   }
   test('ends on a Footnotes group, a row a footnote, under the headings', () => {
     open(`# Head\n\n${NOTE}`)
-    const html = right()
+    const html = render(Outline, { props: { shown: true } }).body
     expect(html).toContain('the first')
-    expect(html).toContain('Footnotes<span>2</span>')
-    expect(html.indexOf('Head')).toBeLessThan(html.indexOf('Footnotes<span>'))
+    expect(html).toMatch(/notes-head[^>]*aria-expanded="true"[^>]*>\s*Footnotes[\s\S]*?class="count[^"]*">2</)
+    expect(html.indexOf('Head')).toBeLessThan(html.indexOf('notes-head'))
   })
   test('is a tab beside a note with footnotes and no headings', () => {
     open(NOTE)
     expect(right()).toMatch(/role="tab"[^>]*aria-label="Outline"/)
   })
-  test('is no tab beside a note with neither, and the side shows its next panel', () => {
+  test('stays a tab beside a note with neither, and says it has no headings', () => {
     open('Words, and nothing else.\n')
-    viewport.device = 'desktop'
-    workspace.rightPanel = 'outline'
-    const html = render(Sidebar, { props: { side: 'right' as const } }).body
-    expect(html).not.toMatch(/role="tab"[^>]*aria-label="Outline"/)
-    expect(html).toContain('data-panel="links"')
-    expect(workspace.rightPanel).toBe('outline')
-    workspace.rightPanel = null
+    expect(right()).toMatch(/role="tab"[^>]*aria-label="Outline"/)
+    expect(render(Outline, { props: { shown: true } }).body).toContain('No headings')
   })
 })
 describe('the button that holds a panel on a note', () => {

@@ -650,8 +650,6 @@ class Workspace {
     return {
       kind: tab.kind,
       markdown: tab.kind === 'note' && (tab.path === null || isMarkdownPath(tab.path)),
-      headings: this.headings.length,
-      footnotes: this.footnotes.length,
     }
   })
   fills(panel: Panel): boolean {

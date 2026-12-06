@@ -253,6 +253,11 @@ describe('the words a heading shows, as an outline lists it', () => {
     expect(headingWords('![the logo](logo.png) and [docs][ref] and [here][]')).toBe('the logo and docs and here')
     expect(headingWords('[a [nested] link](u) ends')).toBe('a [nested] link ends')
   })
+  test('a footnote mark goes, so the outline shows the words around it', () => {
+    expect(headingWords('How it calls[^call]')).toBe('How it calls')
+    expect(headingWords('One [^1] and two[^two-b]')).toBe('One and two')
+    expect(headingWords('Keep [^ this]')).toBe('Keep [^ this]')
+  })
   test('a wiki link shows its alias, or its target when it has none', () => {
     expect(headingWords('See [[Some note#Part|the part]] and [[Other note]]')).toBe('See the part and Other note')
     expect(headingWords('![[picture.png]] [[note#h|]]')).toBe('picture.png note#h')

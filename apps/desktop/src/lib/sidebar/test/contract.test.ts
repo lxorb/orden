@@ -46,7 +46,7 @@ describe('hint cards', () => {
 describe('the rows of every sidebar view (#2487)', () => {
   const VIEWS = {
     files: 'sidebar/src/Tree.svelte',
-    outline: 'sidebar/src/Sidebar.svelte',
+    outline: 'sidebar/src/Outline.svelte',
     chats: 'chats-client/src/view/ChatsPanel.svelte',
     todos: 'tasks-views/src/TodoRow.svelte',
     links: 'links-panel/src/HitList.svelte',

@@ -4,7 +4,6 @@
   import Link from 'lucide/dist/esm/icons/link.mjs'
   import ListTree from 'lucide/dist/esm/icons/list-tree.mjs'
   import MessageSquare from 'lucide/dist/esm/icons/message-square.mjs'
-  import MoveVertical from 'lucide/dist/esm/icons/move-vertical.mjs'
   import NotepadText from 'lucide/dist/esm/icons/notepad-text.mjs'
   import Sparkle from 'lucide/dist/esm/icons/sparkle.mjs'
   import SquareCheckBig from 'lucide/dist/esm/icons/square-check-big.mjs'
@@ -12,15 +11,12 @@
   import {
     ASK_MARK,
     carried,
-    carrySection,
     CHATS_MARK,
     CountBadge,
-    draggedSection,
     dropOver,
     edgePeek,
     FILES_MARK,
     GRAPH_MARK,
-    isSectionDrag,
     landing,
     LINKS_MARK,
     longPress,
@@ -40,7 +36,6 @@
     fullscreen,
   } from '../../ui-kit/src/api'
   import { alone, swipeOpens, dropOnList, workspace, agentMarks, pullable } from '../../workspace/src/api'
-  import { movesSection, headingAt, lineOf } from '../../documents/src/api'
   import { onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { landsIn, dropTarget } from '../../tree/src/api'
@@ -62,10 +57,10 @@
     tasksPanel,
     timePanel,
   } from '../../surfaces/src/api'
-  import { bookmarkEntry, rowMenus } from '../../row-menu/src/api'
+  import { rowMenus } from '../../row-menu/src/api'
   import { DEEPEST, SHALLOWEST } from '../../space-kept/src/api'
   import { holdPanes, letPanes, SidebarWidth } from './sidebar-width.svelte'
-  import { dur, fly, keepJson, onceAFrame, stored } from '../../platform/src/api'
+  import { dur, fly, keepJson, stored } from '../../platform/src/api'
   import { chatsOn, hiddenKinds, timeOn } from '../../gates/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import Bookmarks from './Bookmarks.svelte'
@@ -73,6 +68,8 @@
   import { SidebarToggle } from '../../titlebar/src/api'
   import SpaceSwitcher from './SpaceSwitcher.svelte'
   import Tree from './Tree.svelte'
+  import { outlineFolds, outlineNote } from './outline-folds.svelte'
+  import { foldable, foldedAll, FOOTNOTES_KEY } from './outline-rows'
   import { startup } from '../../launch/src/api'
 
   const {
@@ -105,6 +102,8 @@
     if (root) dropOnList(event, root)
   }
   const HOLD_MARK = 'M4.6 2h4M6.6 2v3.2M4 5.2h5.2M6.6 5.2v5.6'
+  const FOLD_MARK = 'M4 2.5 6.5 5 9 2.5M4 10.5 6.5 8 9 10.5'
+  const UNFOLD_MARK = 'M4 5 6.5 2.5 9 5M4 8l2.5 2.5L9 8'
   const MORE_MARK = 'M3 6.5h.1M6.5 6.5h.1M10 6.5h.1'
   const ask = sidebarPart('ask')
   const pad = sidebarPart('scratchpad')
@@ -319,20 +318,23 @@
   $effect(() => {
     if (showing === 'search') void workspace.loadTags()
   })
+  const foldsHere = $derived(showing === 'outline' && !outlined?.covers?.() && foldable(workspace.headings).length > 0)
+  const foldNote = $derived(outlineNote())
+  const allFolded = $derived(foldsHere && foldedAll(workspace.headings, outlineFolds.of(foldNote)))
+  function foldAll() {
+    const keep = [...outlineFolds.of(foldNote)].filter((key) => key === FOOTNOTES_KEY)
+    outlineFolds.set(foldNote, allFolded ? keep : [...keep, ...foldable(workspace.headings)])
+  }
   const held = $derived(workspace.held)
   const holdable = $derived(showing !== 'scratchpad' && workspace.holdable(showing))
   const picking = $derived(!phoneTabs && mine.length > 1)
   const tooled = $derived(
     holdable ||
+      foldsHere ||
       showing === 'links' ||
       showing === 'search' ||
       (sidebarPart(showing)?.tools ?? []).some((tool) => tool.shown?.() ?? true),
   )
-  function jump(line: number) {
-    const tab = workspace.panelTab
-    if (tab && tab.id !== workspace.activeTabId) workspace.activate(tab.id)
-    ongoto?.(line)
-  }
   let headingWords = $state<(text: string) => string>()
   onMount(() => {
     import('@orden/markdown/escapes').then(
@@ -341,75 +343,6 @@
     )
   })
   const headingName = (text: string): string => headingWords?.(text) ?? text
-  const shallowest = $derived(workspace.headings.reduce((least, heading) => Math.min(least, heading.level), 6))
-  const current = $derived.by(() => {
-    if (showing !== 'outline') return -1
-    const tab = workspace.panelTab
-    const headings = workspace.headings
-    if (!tab || !headings.length) return -1
-    const line = tab.line ?? lineOf(tab.doc, tab.cursor ?? 0)
-    return headingAt(headings, line)
-  })
-  let outline = $state<HTMLElement>()
-  let dropAt = $state<number | null>(null)
-  let dropAbove = $state(false)
-  let dragging = $state<number | null>(null)
-  function startSection(event: DragEvent, at: number) {
-    carrySection(event.dataTransfer, at)
-    dragging = at
-  }
-  function endSection() {
-    dropAt = null
-    dragging = null
-  }
-  function overSection(event: DragEvent, at: number) {
-    if (!isSectionDrag(event.dataTransfer)) return
-    if (dragging !== null && !movesSection(workspace.headings, dragging, at)) return
-    event.preventDefault()
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-    dropAt = at
-    dropAbove = dragging !== null && dragging > at
-  }
-  function dropSection(event: DragEvent, at: number) {
-    event.preventDefault()
-    const from = draggedSection(event.dataTransfer)
-    endSection()
-    if (from !== null) onmovesection?.(from, at)
-  }
-  function headingMenu(at: number, text: string): MenuEntry[] {
-    return [...bookmarkEntry(workspace.bookmarks.forHeading(workspace.panelNote, text)), ...moveSectionEntries(at)]
-  }
-  function moveSectionEntries(at: number): MenuEntry[] {
-    if (!viewport.touch) return []
-    const targets = workspace.headings
-      .map((heading, index) => ({ id: String(index), label: headingName(heading.text), index }))
-      .filter((one) => movesSection(workspace.headings, at, one.index))
-    if (!targets.length) return []
-    return [
-      {
-        label: 'Move',
-        icon: MoveVertical,
-        run: () => {
-          void (async () => {
-            const { prompt } = await import('../../ui-kit/src/api')
-            const to = await prompt.find({
-              title: 'Move after',
-              options: targets.map((one) => ({ id: one.id, label: one.label })),
-              placeholder: 'Heading',
-            })
-            if (to !== null) onmovesection?.(at, Number(to))
-          })()
-        },
-      },
-    ]
-  }
-  $effect(() => {
-    const list = outline
-    if (!list || current < 0) return
-    const soon = onceAFrame(() => list.querySelector('.row.is-on')?.scrollIntoView({ block: 'nearest' }))
-    soon()
-    return () => soon.cancel()
-  })
   const place = $derived(workspace.shownSpaces.findIndex((one) => one.id === workspace.activeSpaceId))
   let direction = $state(1)
   let lastPlace = -1
@@ -466,8 +399,6 @@
     if (size.step(event.key, aside)) event.preventDefault()
   }
 </script>
-
-{#snippet label(text: string)}<span class="orden-row-label" dir="auto">{text}</span>{/snippet}
 
 <div
   bind:this={column}
@@ -552,6 +483,17 @@
               <svg viewBox="0 0 13 13"><path d={GRAPH_MARK} /></svg>
             </button>
           {/if}
+        {/if}
+        {#if foldsHere}
+          <button
+            class="orden-glyph tool"
+            data-tool="fold-all"
+            title={allFolded ? 'Expand all' : 'Collapse all'}
+            aria-label={allFolded ? 'Expand all' : 'Collapse all'}
+            onclick={foldAll}
+          >
+            <svg viewBox="0 0 13 13"><path d={allFolded ? UNFOLD_MARK : FOLD_MARK} /></svg>
+          </button>
         {/if}
         {#if showing === 'search'}
           <button
@@ -752,65 +694,10 @@
               {#await pagesNavigator() then PagesNavigator}
                 <PagesNavigator />
               {/await}
-            {:else if workspace.headings.length}
-              <ul
-                bind:this={outline}
-                use:roving={{
-                  current: '.is-on',
-                  open: (row) => jump(Number(row.dataset.line ?? 0)),
-                  peek: (row) => {
-                    jump(Number(row.dataset.line ?? 0))
-                    row.focus()
-                  },
-                  menu: (row, at) => row.dispatchEvent(at),
-                }}
-              >
-                {#each workspace.headings as heading, index (index)}
-                  {@const text = headingName(heading.text)}
-                  {@const about = (event: MouseEvent) =>
-                    menu.show(event, headingMenu(index, heading.text), { title: text })}
-                  <li>
-                    <button
-                      class="orden-row is-short row heading"
-                      class:is-on={index === current}
-                      class:above={dropAt === index && dropAbove}
-                      class:below={dropAt === index && !dropAbove}
-                      data-line={heading.line}
-                      style:--level={heading.level - shallowest}
-                      draggable="true"
-                      onclick={() => jump(heading.line)}
-                      oncontextmenu={about}
-                      use:longPress={about}
-                      ondragstart={(event) => startSection(event, index)}
-                      use:dropOver={(event) => overSection(event, index)}
-                      ondragleave={() => (dropAt = null)}
-                      ondragend={endSection}
-                      ondrop={(event) => dropSection(event, index)}
-                    >
-                      {@render label(text)}
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-
-            {#if workspace.footnotes.length}
-              <p class="orden-section">Footnotes<span>{workspace.footnotes.length}</span></p>
-              <ul>
-                {#each workspace.footnotes as note (note.id)}
-                  {@const text = note.text}
-                  <li>
-                    <button
-                      class="orden-row is-short row note"
-                      class:is-quiet={!note.used}
-                      onclick={() => jump(note.line)}
-                    >
-                      <span class="orden-row-mark note-id">{note.id}</span>
-                      {@render label(text)}
-                    </button>
-                  </li>
-                {/each}
-              </ul>
+            {:else}
+              {#await import('./Outline.svelte') then Outline}
+                <Outline.default shown={showing === 'outline'} {ongoto} {onmovesection} />
+              {/await}
             {/if}
           {:else if id === 'tasks'}
             {#await tasksPanel() then TodosPanel}
@@ -1071,48 +958,6 @@
   }
   aside:has(:global([data-phone-add])) .body {
     padding-bottom: calc(var(--touch-row) + 2 * var(--space-4));
-  }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .heading {
-    position: relative;
-    padding-inline-start: calc(var(--row-pad) + var(--level) * var(--row-indent));
-    opacity: calc(1 - var(--level) * 0.09);
-    transition: transform var(--dur-fast) var(--ease-out);
-  }
-  .note-id {
-    align-self: start;
-    margin-top: 0.3em;
-    color: var(--accent);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-  }
-  .heading.above::before,
-  .heading.below::after {
-    content: '';
-    position: absolute;
-    left: 4px;
-    right: 4px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--accent);
-  }
-  .heading.above::before {
-    top: -1px;
-  }
-  .heading.below::after {
-    bottom: -1px;
-  }
-  .heading.is-on {
-    opacity: 1;
-  }
-  @media (hover: hover) {
-    .heading:hover {
-      transform: translateX(2px);
-    }
   }
   .rest {
     flex: 1;

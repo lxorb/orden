@@ -235,6 +235,7 @@ export const released = (text: string, asWritten = false): string =>
   })
 const CODE_HELD = 0xf000
 const A_HELD_CODE = /[-]/g
+const A_FOOTNOTE = /\s*\[\^[^\]\s]+\]/g
 const A_WIKILINK = /!?\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g
 const A_LINK =
   /!?\[((?:[^[\]]|\[[^[\]]*\])*)\](?:\((?:[^()\s]|\([^()\s]*\))*(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)|\[[^\]]*\])/g
@@ -271,6 +272,7 @@ export function headingWords(text: string): string {
     .join('')
   const words = unmarked(
     held
+      .replace(A_FOOTNOTE, '')
       .replace(A_WIKILINK, (_, target: string, alias?: string) => (alias?.trim() ? alias : target))
       .replace(A_LINK, '$1')
       .replace(AN_AUTOLINK, '$1')

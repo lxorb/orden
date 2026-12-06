@@ -99,7 +99,7 @@ describe('the row a list is made of', () => {
       'lib/links-panel/src/HitList.svelte',
       'lib/search/src/SearchPanel.svelte',
       'lib/settings/src/SettingsPanel.svelte',
-      'lib/sidebar/src/Sidebar.svelte',
+      'lib/sidebar/src/Outline.svelte',
       'lib/search/src/TagTree.svelte',
       'lib/sidebar/src/Tree.svelte',
       'lib/palette/src/Palette.svelte',
