@@ -12,6 +12,7 @@ mod capture;
 pub use browser_pipe::{EXTENSION_METHODS, extensions_cdp};
 mod cef_impl;
 pub use cef_impl::request_context::keep_open;
+pub use runtime::self_waits_refused;
 mod devtools;
 mod dialog;
 /// The `Last Version` breadcrumb in the root cache path, and what a rollback to an older CEF

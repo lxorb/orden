@@ -1697,12 +1697,15 @@ impl<T: UserEvent> CefWebviewDispatcher<T> {
   /// answered by a caller's message.
   pub fn send_dev_tools_message(&self, message: &[u8]) -> Result<()> {
     let (tx, rx) = mpsc::channel();
-    self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
-      webview_id: self.webview_id,
-      message: WebviewMessage::SendDevToolsMessage(message.to_vec(), tx),
-    })?;
-    rx.recv().map_err(|_| Error::FailedToReceiveMessage)?
+    let window_id = *self.window_id.lock().unwrap();
+    self.context.ask(
+      Message::Webview {
+        window_id,
+        webview_id: self.webview_id,
+        message: WebviewMessage::SendDevToolsMessage(message.to_vec(), tx),
+      },
+      &rx,
+    )?
   }
 
   /// Observes the [`DevToolsProtocol`] traffic of this browser.
@@ -1725,12 +1728,15 @@ impl<T: UserEvent> CefWebviewDispatcher<T> {
     let (tx, rx) = mpsc::channel();
     let handler =
       Arc::new(move |protocol: DevToolsProtocol| f(protocol)) as Arc<DevToolsProtocolHandler>;
-    self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
-      webview_id: self.webview_id,
-      message: WebviewMessage::OnDevToolsProtocol(handler, tx),
-    })?;
-    rx.recv().map_err(|_| Error::FailedToReceiveMessage)?
+    let window_id = *self.window_id.lock().unwrap();
+    self.context.ask(
+      Message::Webview {
+        window_id,
+        webview_id: self.webview_id,
+        message: WebviewMessage::OnDevToolsProtocol(handler, tx),
+      },
+      &rx,
+    )?
   }
 }
 
@@ -1766,8 +1772,7 @@ fn getter<T: UserEvent, R>(
   message: Message<T>,
   receiver: Receiver<Result<R>>,
 ) -> Result<R> {
-  context.send_message(message)?;
-  receiver.recv().map_err(|_| Error::FailedToReceiveMessage)?
+  context.ask(message, &receiver)?
 }
 
 macro_rules! webview_getter {
@@ -1895,12 +1900,15 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
     #[cfg(any(debug_assertions, feature = "devtools"))]
     {
       let (tx, rx) = mpsc::channel();
-      self.context.send_message(Message::Webview {
-        window_id: *self.window_id.lock().unwrap(),
-        webview_id: self.webview_id,
-        message: WebviewMessage::IsDevToolsOpen(tx),
-      })?;
-      rx.recv().map_err(|_| Error::FailedToReceiveMessage)
+      let window_id = *self.window_id.lock().unwrap();
+      self.context.ask(
+        Message::Webview {
+          window_id,
+          webview_id: self.webview_id,
+          message: WebviewMessage::IsDevToolsOpen(tx),
+        },
+        &rx,
+      )
     }
     #[cfg(not(any(debug_assertions, feature = "devtools")))]
     {
@@ -2050,12 +2058,15 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn reparent(&self, window_id: WindowId) -> Result<()> {
     let (tx, rx) = mpsc::channel();
-    self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
-      webview_id: self.webview_id,
-      message: WebviewMessage::Reparent(window_id, tx),
-    })?;
-    let result = rx.recv().map_err(|_| Error::FailedToReceiveMessage)?;
+    let current = *self.window_id.lock().unwrap();
+    let result = self.context.ask(
+      Message::Webview {
+        window_id: current,
+        webview_id: self.webview_id,
+        message: WebviewMessage::Reparent(window_id, tx),
+      },
+      &rx,
+    )?;
     if result.is_ok() {
       *self.window_id.lock().unwrap() = window_id;
     }
@@ -2064,12 +2075,15 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn cookies_for_url(&self, url: Url) -> Result<Vec<Cookie<'static>>> {
     let (tx, rx) = mpsc::channel();
-    self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
-      webview_id: self.webview_id,
-      message: WebviewMessage::CookiesForUrl(url, tx),
-    })?;
-    rx.recv().map_err(|_| Error::FailedToReceiveMessage)?
+    let window_id = *self.window_id.lock().unwrap();
+    self.context.ask(
+      Message::Webview {
+        window_id,
+        webview_id: self.webview_id,
+        message: WebviewMessage::CookiesForUrl(url, tx),
+      },
+      &rx,
+    )?
   }
 
   fn cookies(&self) -> Result<Vec<Cookie<'static>>> {

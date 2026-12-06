@@ -1445,11 +1445,28 @@ impl<T: UserEvent> fmt::Debug for RuntimeContext<T> {
   }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sent {
+  Handled,
+  Queued,
+  QueuedForThisThread,
+}
+
+static SELF_WAITS_REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn self_waits_refused() -> u64 {
+  SELF_WAITS_REFUSED.load(Ordering::Relaxed)
+}
+
 impl<T: UserEvent> RuntimeContext<T> {
   pub(crate) fn send_message(&self, message: Message<T>) -> Result<()> {
+    self.sent(message).map(|_| ())
+  }
+
+  fn sent(&self, message: Message<T>) -> Result<Sent> {
     let message = if self.is_main_thread() {
       match handle_main_thread_message(self, message) {
-        Ok(()) => return Ok(()),
+        Ok(()) => return Ok(Sent::Handled),
         Err(message) => message,
       }
     } else {
@@ -1461,7 +1478,21 @@ impl<T: UserEvent> RuntimeContext<T> {
       .send(message)
       .map_err(|_| Error::FailedToSendMessage)?;
     self.wake_event_loop();
-    Ok(())
+    Ok(if self.is_main_thread() {
+      Sent::QueuedForThisThread
+    } else {
+      Sent::Queued
+    })
+  }
+
+  pub(crate) fn ask<R>(&self, message: Message<T>, answer: &Receiver<R>) -> Result<R> {
+    if self.sent(message)? == Sent::QueuedForThisThread {
+      SELF_WAITS_REFUSED.fetch_add(1, Ordering::Relaxed);
+      return answer
+        .try_recv()
+        .map_err(|_| Error::FailedToReceiveMessage);
+    }
+    answer.recv().map_err(|_| Error::FailedToReceiveMessage)
   }
 
   /// Has winit call [`WinitCefApp::proxy_wake_up`], which drains the message queue.
@@ -1722,13 +1753,9 @@ fn request_native_drag_paths(
 macro_rules! event_loop_getter {
   ($self:ident, $variant:ident) => {{
     let (tx, rx) = mpsc::channel();
-    match $self
+    $self
       .context
-      .send_message(Message::EventLoop(EventLoopMessage::$variant(tx)))
-    {
-      Ok(()) => rx.recv().map_err(|_| Error::FailedToReceiveMessage),
-      Err(error) => Err(error),
-    }
+      .ask(Message::EventLoop(EventLoopMessage::$variant(tx)), &rx)
   }};
 }
 
@@ -2929,12 +2956,10 @@ impl<T: UserEvent> RuntimeHandle<T> for CefRuntimeHandle<T> {
 
   fn monitor_from_point(&self, x: f64, y: f64) -> Result<Option<Monitor>> {
     let (tx, rx) = mpsc::channel();
-    self
-      .context
-      .send_message(Message::EventLoop(EventLoopMessage::MonitorFromPoint(
-        tx, x, y,
-      )))?;
-    rx.recv().map_err(|_| Error::FailedToReceiveMessage)?
+    self.context.ask(
+      Message::EventLoop(EventLoopMessage::MonitorFromPoint(tx, x, y)),
+      &rx,
+    )?
   }
 
   fn available_monitors(&self) -> Result<Vec<Monitor>> {
@@ -3735,10 +3760,10 @@ impl<T: UserEvent> Runtime<T> for CefRuntime<T> {
     let (tx, rx) = mpsc::channel();
     self
       .context
-      .send_message(Message::EventLoop(EventLoopMessage::MonitorFromPoint(
-        tx, x, y,
-      )))
-      .and_then(|_| rx.recv().map_err(|_| Error::FailedToReceiveMessage))
+      .ask(
+        Message::EventLoop(EventLoopMessage::MonitorFromPoint(tx, x, y)),
+        &rx,
+      )
       .ok()?
       .ok()
       .unwrap_or_default()

@@ -1278,8 +1278,7 @@ fn getter<T: UserEvent, R>(
   message: Message<T>,
   receiver: Receiver<Result<R>>,
 ) -> Result<R> {
-  context.send_message(message)?;
-  receiver.recv().map_err(|_| Error::FailedToReceiveMessage)?
+  context.ask(message, &receiver)?
 }
 
 macro_rules! window_getter {
