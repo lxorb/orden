@@ -73,6 +73,9 @@
   .start .none {
     color: inherit;
   }
+  .start .chevron {
+    stroke: currentColor;
+  }
   .strong {
     font-size: var(--text-base, 1rem);
   }
