@@ -64,7 +64,10 @@ function moved(line, pins, table) {
   }
   return [line]
 }
-const PATCHED = [['tauri-runtime-cef', 'linux/tauri-runtime-cef']]
+const PATCHED = [
+  ['tauri-runtime-cef', 'linux/tauri-runtime-cef'],
+  ['winit-win32', 'patches/winit-win32'],
+]
 const CEF_ONLY = ['tauri-plugin-single-instance']
 export function linuxManifest(app) {
   app = app.replace(/\r\n/g, '\n')

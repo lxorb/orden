@@ -8,7 +8,7 @@
 [workspace]
 members = ["crates/*"]
 default-members = [".", "crates/*"]
-exclude = ["patches/global-hotkey", "patches/tao", "linux/tauri-runtime-electron"]
+exclude = ["patches/global-hotkey", "patches/tao", "patches/winit-win32", "linux/tauri-runtime-electron"]
 
 [workspace.package]
 edition = "2021"
@@ -295,5 +295,6 @@ strip = true
 
 [patch.crates-io]
 tauri-runtime-cef = { path = "linux/tauri-runtime-cef" }
+winit-win32 = { path = "patches/winit-win32" }
 global-hotkey = { path = "patches/global-hotkey" }
 tao = { path = "patches/tao" }

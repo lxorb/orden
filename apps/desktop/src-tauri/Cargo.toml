@@ -1,7 +1,7 @@
 [workspace]
 members = ["crates/*"]
 default-members = [".", "crates/*"]
-exclude = ["patches/global-hotkey", "patches/tao", "linux/tauri-runtime-electron"]
+exclude = ["patches/global-hotkey", "patches/tao", "patches/winit-win32", "linux/tauri-runtime-electron"]
 
 [workspace.package]
 edition = "2021"
