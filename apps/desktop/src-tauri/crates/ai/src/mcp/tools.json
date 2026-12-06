@@ -1290,19 +1290,19 @@
   },
   {
     "name": "time_activities",
-    "description": "The tracker's activities: list, create (name, tint, icon, parent), rename, recolor, archive, unarchive, move (to, 0 is first), delete.",
+    "description": "The tracker's activities: list, create (name, tint, icon, parent), rename, recolor, icon (icon, null for none), archive, unarchive, move (to, 0 is first), delete.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "op": {
           "type": "string",
-          "enum": ["list", "create", "rename", "recolor", "archive", "unarchive", "move", "delete"]
+          "enum": ["list", "create", "rename", "recolor", "icon", "archive", "unarchive", "move", "delete"]
         },
         "activity": { "type": "string", "description": "activity id or name" },
         "to": { "type": "integer" },
         "name": { "type": "string" },
         "tint": { "type": "string" },
-        "icon": { "type": "string" },
+        "icon": { "type": ["string", "null"], "description": "a Lucide icon name such as dumbbell, or one emoji" },
         "parent": { "type": "string" }
       },
       "required": ["op"]

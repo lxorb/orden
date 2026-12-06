@@ -1,5 +1,6 @@
 import type { AgentAnswer, AgentCaller } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type { Activity } from './records'
 
 const disk = new Map<string, Uint8Array>()
 const written = new Map<string, string>()
@@ -71,7 +72,7 @@ describe('every user action in the time tracker has an agent verb', () => {
   const BY_VERB: Record<string, string> = {
     activity: 'time_activities list',
     addActivity: 'time_activities create',
-    changeActivity: 'time_activities rename, recolor, archive, unarchive',
+    changeActivity: 'time_activities rename, recolor, icon, archive, unarchive',
     removeActivity: 'time_activities delete',
     moveActivity: 'time_activities move',
     span: 'time_blocks list',
@@ -190,6 +191,44 @@ describe('an agent at the time tracker', () => {
     expect((await result<{ name: string }[]>('time_activities', { op: 'list' })).map((one) => one.name)).toEqual([
       'Study',
     ])
+  })
+  test('gives an activity an icon by a Lucide name or an emoji, takes it off, and refuses what is no icon', async () => {
+    const made = await result<{ icon: string | null }>('time_activities', {
+      op: 'create',
+      name: 'Run',
+      icon: 'Footprints',
+    })
+    expect(made.icon).toBe('footprints')
+    expect(await result('time_activities', { op: 'icon', activity: 'Run', icon: 'book-open' })).toMatchObject({
+      icon: 'book-open',
+    })
+    expect(await result('time_activities', { op: 'icon', activity: 'Run', icon: '🏃' })).toMatchObject({ icon: '🏃' })
+    expect(await run('time_activities', { op: 'icon', activity: 'Run', icon: 'no-such-icon-anywhere' })).toMatchObject({
+      code: 'bad_arguments',
+    })
+    expect(await run('time_activities', { op: 'create', name: 'Swim', icon: 'no-such-icon-anywhere' })).toMatchObject({
+      code: 'bad_arguments',
+    })
+    expect(time.activities.some((one) => one.name === 'Swim')).toBe(false)
+    expect(await result('time_activities', { op: 'icon', activity: 'Run', icon: null })).toMatchObject({ icon: null })
+    await result('time_activities', { op: 'delete', activity: 'Run' })
+  })
+  test('each thing the reader sets on an activity, an agent sets too', async () => {
+    const one = await result<{ id: string }>('time_activities', { op: 'create', name: 'Each' })
+    const steps: [Record<string, unknown>, Partial<Record<keyof Activity, unknown>>][] = [
+      [{ op: 'rename', name: 'Every' }, { name: 'Every' }],
+      [{ op: 'recolor', tint: 'green' }, { tint: 'green' }],
+      [{ op: 'icon', icon: 'dumbbell' }, { icon: 'dumbbell' }],
+      [{ op: 'archive' }, { archived: true }],
+      [{ op: 'unarchive' }, { archived: false }],
+    ]
+    for (const [args, wanted] of steps) {
+      expect(await result('time_activities', { ...args, activity: one.id })).toMatchObject(wanted)
+    }
+    const set = new Set(steps.flatMap(([, wanted]) => Object.keys(wanted)))
+    const fields = Object.keys(time.activity(one.id) ?? {}).filter((key) => !['id', 'order', 'parent'].includes(key))
+    expect(fields.filter((key) => !set.has(key))).toEqual([])
+    await result('time_activities', { op: 'delete', activity: one.id })
   })
   test('starts, switches and stops the timer, and says what runs', async () => {
     await result('time_activities', { op: 'create', name: 'Reading' })

@@ -20,7 +20,7 @@ import { writeIfAbsent } from '../../file-writes/src/api'
 import { timeOn } from '../../gates/src/api'
 import { fileBytes } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
-import { readTint } from '../../ui-kit/src/api'
+import { keyNamed, loadIcons, LUCIDE, readIcon, readTint, writtenIcon } from '../../ui-kit/src/api'
 import { placesOf } from './counted'
 import { endOf, piecesIn, type Range, startOf } from './days'
 import { type Activity, type Lane, LANES, type Per, type Span } from './records'
@@ -41,7 +41,7 @@ import { csvOf, jsonOf, recordsIn } from './written'
 export const OPS = {
   time_tracker: ['status', 'start', 'switch', 'stop'],
   time_blocks: ['list', 'add', 'edit', 'move', 'split', 'merge', 'delete', 'fill', 'undo', 'redo'],
-  time_activities: ['list', 'create', 'rename', 'recolor', 'archive', 'unarchive', 'move', 'delete'],
+  time_activities: ['list', 'create', 'rename', 'recolor', 'icon', 'archive', 'unarchive', 'move', 'delete'],
   time_summary: ['day', 'week', 'month', 'year', 'custom'],
   time_files: ['import', 'export'],
   time_settings: ['read', 'write'],
@@ -283,16 +283,26 @@ function tintOf(call: Call): string | null {
   if (!tint) throw new Refused('bad_arguments', `${said} is not a tint the tracker knows`)
   return tint
 }
+async function iconOf(call: Call): Promise<string | null> {
+  const said = call.args.icon
+  if (said === undefined || said === null || said === '') return null
+  const icon = typeof said === 'string' ? readIcon(said) : null
+  if (icon?.kind === 'emoji') return icon.text
+  const key = icon?.kind === 'lucide' ? keyNamed(await loadIcons(), icon.name) : null
+  if (key) return writtenIcon(LUCIDE, key)
+  throw new Refused('bad_arguments', 'icon is a Lucide icon name such as dumbbell or book-open, or one emoji')
+}
 async function activities(call: Call): Promise<AgentAnswer> {
   await awake()
   const op = opOf(call, 'time_activities')
   if (op === 'list') return done(time.activities.map(activityShown))
   if (op === 'create') {
     const name = need(call, 'name')
+    const icon = await iconOf(call)
     const question = await asked(call, null, `Make the activity ${name}`)
     if (question) return question
     const parent = maybe(call, 'parent') === null ? null : activityNamed(call, 'parent').id
-    return done(activityShown(time.addActivity(name, tintOf(call), parent, maybe(call, 'icon'))))
+    return done(activityShown(time.addActivity(name, tintOf(call), parent, icon)))
   }
   const activity = activityNamed(call)
   if (op === 'move') {
@@ -310,12 +320,15 @@ async function activities(call: Call): Promise<AgentAnswer> {
       ? { name: need(call, 'name') }
       : op === 'recolor'
         ? { tint: tintOf(call) ?? need(call, 'tint') }
-        : op === 'archive' || op === 'unarchive'
-          ? { archived: op === 'archive' }
-          : null
+        : op === 'icon'
+          ? { icon: await iconOf(call) }
+          : op === 'archive' || op === 'unarchive'
+            ? { archived: op === 'archive' }
+            : null
   const said = {
     rename: `Rename ${activity.name}`,
     recolor: `Recolor ${activity.name}`,
+    icon: `Change the icon of ${activity.name}`,
     archive: `Archive ${activity.name}`,
     unarchive: `Bring back ${activity.name}`,
     delete: `Delete the activity ${activity.name}`,
