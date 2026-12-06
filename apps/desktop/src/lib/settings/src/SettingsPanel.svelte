@@ -1136,18 +1136,31 @@
     margin-top: 0;
   }
   .sheet:not(.phone) .pane :global(.card) {
-    padding: var(--space-1) var(--space-5);
+    padding: 0 var(--space-5);
     border: 1px solid var(--card-edge);
     border-radius: var(--radius-lg);
     background: var(--page-ground, var(--bg));
+    overflow: clip;
   }
   .sheet:not(.phone) .pane :global(.card:empty) {
     display: none;
   }
   .sheet:not(.phone) .pane :global(.card :is(.orden-setting, .orden-action)) {
+    --row-reach: 0px;
+    width: calc(100% + 2 * var(--space-5));
     min-height: calc(var(--row-height) + var(--space-5));
-    padding-block: var(--space-3);
+    margin-inline: calc(-1 * var(--space-5));
+    padding: var(--space-3) var(--space-5);
+    border-radius: 0;
     position: relative;
+  }
+  .sheet:not(.phone) .pane :global(.card :is(.orden-setting, .orden-action):focus-visible) {
+    outline-offset: -2px;
+    border-radius: 0;
+  }
+  .sheet:not(.phone) .pane :global(.card .orden-setting.landed) {
+    border-radius: 0;
+    box-shadow: none;
   }
   .sheet:not(.phone) .pane :global(.card .orden-action) {
     font-size: var(--text-row);
@@ -1161,7 +1174,7 @@
     content: '';
     position: absolute;
     top: 0;
-    inset-inline: calc(-1 * var(--space-5));
+    inset-inline: 0;
     height: 1px;
     background: var(--line);
   }
