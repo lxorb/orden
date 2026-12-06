@@ -55,6 +55,13 @@ def titled(app: App, tab: str, want: str) -> str | None:
             return None
         time.sleep(0.25)
     return f"the page is titled {said!r}, not {want!r}"
+def left(app: App) -> bool:
+    until = time.monotonic() + 3
+    while time.monotonic() < until:
+        if app.eval(f"return !!{ASK}") is False:
+            return True
+        time.sleep(0.1)
+    return False
 def asked(app: App, url: str) -> tuple[str, dict[str, Any] | None]:
     tab = app.eval(f"orden.workspace.openPage({json.dumps(url)}); return orden.workspace.activeTabId")
     shown = app.until(SHOWN, 20)
@@ -75,7 +82,7 @@ def drive(app: App, url: str, other: str) -> list[str]:
         wrong.append(f"after Sign in: {why}")
     if not any(one.startswith("Basic ") and one != "Basic " for one in HEARD):
         wrong.append(f"the site never heard a user name and password: {HEARD}")
-    if app.eval(f"return !!{ASK}") is not False:
+    if not left(app):
         wrong.append("the prompt stayed after Sign in")
     tab, shown = asked(app, other + "cancelled")
     if not shown:
@@ -85,7 +92,7 @@ def drive(app: App, url: str, other: str) -> list[str]:
         wrong.append("the prompt has no Cancel button")
     if why := titled(app, tab, "refused"):
         wrong.append(f"after Cancel the page does not show the site's refusal: {why}")
-    if app.eval(f"return !!{ASK}") is not False:
+    if not left(app):
         wrong.append("the prompt stayed after Cancel")
     return wrong
 def main() -> int:
