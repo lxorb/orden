@@ -1,0 +1,82 @@
+name: hang-soak
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long each probe is worked
+        required: false
+        default: '40'
+  push:
+    branches: ['tmp/hang-soak-*']
+
+concurrency:
+  group: hang-soak-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            seed: 1
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            seed: 2
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            seed: 3
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            seed: 4
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 170
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      IDENTIFIER: so.orden.Orden.probe.soak
+      PYTHONIOENCODING: utf-8
+      MINUTES: ${{ inputs.minutes || '40' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: ./.github/actions/desktop-setup
+        with:
+          target: ${{ matrix.target }}
+
+      - name: The probe, its reports kept by a stand-in service
+        env:
+          VITE_ORDEN_API: http://127.0.0.1:47290
+        run: |
+          release=apps/desktop/src-tauri/target/${{ matrix.target }}/release
+          export CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+          printf '{"identifier":"%s","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}' \
+            "$IDENTIFIER" > soak.json
+          bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle --ignore-version-mismatches --config ../../soak.json
+          bash scripts/cef-beside.sh $release
+          echo "EXE=$(cygpath -w "$PWD/$release/orden.exe")" >>"$GITHUB_ENV"
+
+      - name: The drive's tools
+        run: python -m pip install --quiet pillow mss numpy
+
+      - name: The soak
+        run: python scripts/hang-soak-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out soak --minutes "$MINUTES" --seed ${{ matrix.seed }}
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hang-soak-${{ matrix.seed }}
+          path: |
+            soak
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/orden.pdb
+          retention-days: 14
+          if-no-files-found: ignore
