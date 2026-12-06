@@ -1,6 +1,7 @@
 export { lentMoved, loading, openBytes, openDocument, pageSizes, pdfjs, warmPdf } from './document'
 export { placesOnPaper, spansOver, wordsOfRuns } from './find'
 export { boxOf, COLOURS, frozen, type Held, type Highlight, type Quad, toViewport } from './highlights'
+export { type PaperLink } from './links'
 export { type PdfHeading, readOutline } from './outline'
 export { PDF_TO_CSS, sheetFor } from './pages'
 export {
@@ -8,6 +9,7 @@ export {
   densityFor,
   drawScale,
   holdPaper,
+  linksOf,
   outlineOf,
   type Paper,
   paperAhead,

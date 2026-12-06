@@ -1,6 +1,7 @@
 import type { PDFPageProxy } from 'pdfjs-dist'
 import { type OpenPdf, openBytes, openDocument, pdfjs } from './document'
 import { matrixOf, type Transform } from './highlights'
+import { type PaperLink, paperOfDest, placed, pointingIn } from './links'
 import { type PdfHeading, readOutline } from './outline'
 import { PDF_TO_CSS } from './pages'
 import { runsOfItems, textOfRuns } from './find'
@@ -166,6 +167,24 @@ export async function viewOf(at: PaperAt, number: number): Promise<PaperView | n
   const page = await opened.doc.getPage(number)
   const view = page.getViewport({ scale: 1 })
   return { transform: matrixOf(view.transform), width: view.width, height: view.height }
+}
+export async function linksOf(at: PaperAt, number: number): Promise<PaperLink[]> {
+  const opened = await heldOf(at)?.open.catch(() => null)
+  if (!opened || number < 1 || number > opened.doc.numPages) return []
+  const page = await opened.doc.getPage(number).catch(() => null)
+  const annotations = await page?.getAnnotations({ intent: 'display' }).catch(() => null)
+  if (!page || !annotations) return []
+  const view = page.getViewport({ scale: 1 })
+  const sized = { transform: matrixOf(view.transform), width: view.width, height: view.height }
+  const found = await Promise.all(
+    pointingIn(annotations).map(async (one) => {
+      const box = placed(one, sized)
+      if (!box) return null
+      const paper = one.url ? null : await paperOfDest(opened.doc, one.dest)
+      return box.url || paper ? { ...box, paper } : null
+    }),
+  )
+  return found.filter((one): one is PaperLink => one !== null)
 }
 export async function paperIsLocked(at: PaperAt): Promise<boolean> {
   const one = heldOf(at)

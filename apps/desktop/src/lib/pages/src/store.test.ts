@@ -239,6 +239,49 @@ describe('turning to a page', () => {
     expect(store.tall).toBe(60 * A4.height + 59 * GUTTER)
   })
 })
+describe('a scroll that comes to rest', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.stubGlobal('localStorage', memoryStorage())
+  })
+  function resting(by: number) {
+    vi.stubGlobal('requestAnimationFrame', undefined)
+    const { store } = ofPages(3)
+    store.turnTo(2)
+    const aligned = store.top
+    store.camera = store.held({ ...store.camera, y: store.camera.y + by / store.camera.scale })
+    return { store, aligned }
+  }
+  test('a little past the top of a page settles on it', () => {
+    const { store, aligned } = resting(30)
+    expect(store.snapToPage()).toBe(true)
+    expect(store.top).toBeCloseTo(aligned, 3)
+    expect(store.showing).toBe(2)
+  })
+  test('a little short of it settles on it too', () => {
+    const { store, aligned } = resting(-30)
+    expect(store.snapToPage()).toBe(true)
+    expect(store.top).toBeCloseTo(aligned, 3)
+  })
+  test('far from any page edge stays where it came to rest', () => {
+    const { store } = resting(200)
+    const top = store.top
+    expect(store.snapToPage()).toBe(false)
+    expect(store.top).toBe(top)
+  })
+  test('is measured on the screen, so a close zoom snaps only as near', () => {
+    vi.stubGlobal('requestAnimationFrame', undefined)
+    const { store } = ofPages(3)
+    store.zoomTo(4)
+    store.turnTo(2)
+    const aligned = store.top
+    store.camera = store.held({ ...store.camera, y: store.camera.y + 30 / 4 })
+    expect(store.snapToPage()).toBe(true)
+    expect(store.top).toBeCloseTo(aligned, 3)
+    store.camera = store.held({ ...store.camera, y: store.camera.y + 60 / 4 })
+    expect(store.snapToPage()).toBe(false)
+  })
+})
 describe('a glide to a page that is still going', () => {
   function frames() {
     const waiting = new Map<number, FrameRequestCallback>()

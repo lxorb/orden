@@ -16,6 +16,7 @@ import { type KeptView, CanvasStore, type Sighted } from '../../canvas/src/api'
 import type { Highlight, PaperAt, PdfHeading } from '../../pdf/src/api'
 import { stillness } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
+import { snapBy } from './snap'
 import type { Tab } from '../../documents/src/api'
 
 const MARGIN = 28
@@ -23,6 +24,7 @@ export const READING = 1.15
 export const MOST_OF_A_PAGE = 0.6
 export const PEEK = 88
 const SETTLE = 420
+const SNAP_SETTLE = 200
 export class PagesStore extends CanvasStore {
   constructor(tab: Tab) {
     super(tab)
@@ -211,10 +213,22 @@ export class PagesStore extends CanvasStore {
     const page = this.pages[Math.min(Math.max(1, Math.round(number)), this.pages.length) - 1]
     if (!page) return
     const down = this.pane.height / this.camera.scale
-    const wanted = this.held({
-      ...this.camera,
-      y: page.y + down / 2 - MARGIN / this.camera.scale,
-    })
+    this.glideDown(page.y + down / 2 - MARGIN / this.camera.scale, SETTLE)
+  }
+  snapToPage(): boolean {
+    const scale = this.camera.scale
+    if (!this.pane.height || !scale) return false
+    const by = snapBy(
+      this.pages.map((page) => page.y),
+      this.top + MARGIN / scale,
+      scale,
+    )
+    if (!by) return false
+    this.glideDown(this.camera.y + by, SNAP_SETTLE)
+    return true
+  }
+  private glideDown(y: number, settle: number) {
+    const wanted = this.held({ ...this.camera, y })
     this.halt()
     this.stillZoom()
     const from = this.camera.y
@@ -224,7 +238,7 @@ export class PagesStore extends CanvasStore {
     }
     const began = Date.now()
     const step = () => {
-      const part = Math.min(1, (Date.now() - began) / SETTLE)
+      const part = Math.min(1, (Date.now() - began) / settle)
       const eased = 1 - (1 - part) ** 3
       this.camera = this.held({ ...this.camera, y: from + (wanted.y - from) * eased })
       this.gliding = part < 1 ? requestAnimationFrame(step) : 0

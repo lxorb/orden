@@ -1,0 +1,132 @@
+import { flushSync, mount, unmount } from 'svelte'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { blankPages } from '@orden/markdown/pages'
+import Pages from '../../src/lib/pages/src/Pages.svelte'
+import { PagesStore } from '../../src/lib/pages/src/store.svelte'
+import { pages as shown } from '../../src/lib/pages/src/showing.svelte'
+import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
+import { tools } from '../../src/lib/canvas/src/tools.svelte'
+import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
+import { workspace } from '../../src/lib/workspace/src/api'
+import { idle } from './settle'
+
+Element.prototype.animate = () =>
+  ({
+    cancel: () => undefined,
+    finished: Promise.resolve(),
+    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
+  }) as unknown as Animation
+Element.prototype.hasPointerCapture = () => false
+let host: HTMLElement
+let tab: Tab
+let close: () => void
+beforeEach(() => {
+  tools.choose('select')
+  const wide = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1100)
+  const tall = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800)
+  onTestFinished(() => {
+    wide.mockRestore()
+    tall.mockRestore()
+  })
+  const note = new NoteDoc(
+    { kind: 'pages', path: '/space/Lecture.pages', name: 'Lecture.pages', text: blankPages(), dirty: false },
+    () => undefined,
+  )
+  tab = new Tab(note, 'pane')
+  host = document.createElement('div')
+  document.body.append(host)
+  const made = mount(Pages, { target: host, props: { tab, focused: true } })
+  close = () => void unmount(made)
+  flushSync()
+  store().addPage()
+  store().addPage()
+  flushSync()
+})
+afterEach(() => {
+  close()
+  host.remove()
+})
+function store(): PagesStore {
+  const found = shown.of(tab.id) ?? CanvasStore.drawing(tab.note, [tab])
+  if (!(found instanceof PagesStore)) throw new Error('no notebook store')
+  return found
+}
+function plane(): HTMLElement {
+  const found = host.querySelector<HTMLElement>('.pages')
+  if (!found) throw new Error('no notebook')
+  return found
+}
+function pointer(on: Element, type: string, x: number, y: number, buttons: number, id = 1) {
+  const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons, button: 0 })
+  Object.defineProperties(event, {
+    pointerType: { value: 'mouse' },
+    pointerId: { value: id },
+    pressure: { value: buttons ? 0.5 : 0 },
+    tiltX: { value: 0 },
+    tiltY: { value: 0 },
+  })
+  on.dispatchEvent(event)
+  flushSync()
+}
+function linkOnFirstSheet(data: { url?: string; paper?: number }): HTMLElement {
+  const sheet = host.querySelector('.sheet')
+  if (!sheet) throw new Error('no sheet')
+  const link = document.createElement('span')
+  link.className = 'link live'
+  if (data.url) link.dataset.url = data.url
+  if (data.paper) link.dataset.paper = String(data.paper)
+  sheet.append(link)
+  return link
+}
+test('a link to another page in the PDF turns to that page when clicked', () => {
+  expect(store().showing).toBe(1)
+  const link = linkOnFirstSheet({ paper: 3 })
+  pointer(link, 'pointerdown', 200, 200, 1)
+  pointer(link, 'pointerup', 200, 200, 0)
+  expect(store().showing).toBe(3)
+})
+test('a link to the web opens its page when clicked', () => {
+  const opened = vi.spyOn(workspace, 'openPage').mockImplementation(() => undefined as never)
+  onTestFinished(() => opened.mockRestore())
+  const link = linkOnFirstSheet({ url: 'https://orden.so/' })
+  pointer(link, 'pointerdown', 200, 200, 1)
+  pointer(link, 'pointerup', 200, 200, 0)
+  expect(opened).toHaveBeenCalledTimes(1)
+  expect(opened.mock.calls[0]?.[0]).toBe('https://orden.so/')
+})
+test('a drag that starts on a link pans and follows nothing', () => {
+  const link = linkOnFirstSheet({ paper: 3 })
+  pointer(link, 'pointerdown', 200, 400, 1)
+  pointer(plane(), 'pointermove', 200, 300, 1)
+  pointer(plane(), 'pointerup', 200, 300, 0)
+  expect(store().showing).toBe(1)
+})
+function wheel(deltaX: number, deltaY: number) {
+  plane().dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY, bubbles: true, cancelable: true }))
+  flushSync()
+}
+test('a scroll that comes to rest a little past the top of a page settles on it', async () => {
+  store().turnTo(2)
+  const aligned = store().top
+  wheel(0, 24)
+  expect(store().top).toBeGreaterThan(aligned)
+  await idle(700)
+  expect(store().top).toBeCloseTo(aligned, 3)
+})
+test('a scroll that comes to rest far from a page edge stays there', async () => {
+  store().turnTo(2)
+  wheel(0, 240)
+  const rested = store().top
+  await idle(700)
+  expect(store().top).toBe(rested)
+})
+test('a sideways scroll leaves the page where it is, up and down', async () => {
+  store().turnTo(2)
+  const aligned = store().top
+  store().camera = store().held({ ...store().camera, y: store().camera.y + 20 / store().camera.scale })
+  const rested = store().top
+  wheel(30, 0)
+  await idle(700)
+  expect(store().top).toBe(rested)
+  expect(rested).not.toBeCloseTo(aligned, 3)
+})

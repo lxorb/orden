@@ -108,7 +108,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { pages as pagesState } from './showing.svelte'
   import type { Tab } from '../../documents/src/api'
-  import { workspace } from '../../workspace/src/api'
+  import { followHref, workspace } from '../../workspace/src/api'
   import { pans } from './starts'
 
   const { tab, focused }: { tab: Tab; focused: boolean } = $props()
@@ -516,10 +516,37 @@
     cancelled(was.event)
   }
   $effect(() => () => stopDoubting())
+  interface Tapping {
+    id: number
+    url: string | null
+    paper: number
+    sheet: string
+  }
+  let tapping: Tapping | null = null
+  function linkUnder(event: PointerEvent): Tapping | null {
+    const link = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('.link.live') : null
+    if (!link) return null
+    const url = link.dataset.url ?? null
+    const paper = Number(link.dataset.paper ?? 0)
+    if (!url && !paper) return null
+    return { id: event.pointerId, url, paper, sheet: link.closest<HTMLElement>('.sheet')?.dataset.page ?? '' }
+  }
+  function follow(link: Tapping, event: PointerEvent) {
+    if (link.url) {
+      event.preventDefault()
+      followHref(link.url, event)
+      return
+    }
+    const file = pages.find((one) => one.id === link.sheet)?.file
+    const at = pages.findIndex((one) => one.file === file && one.page === link.paper)
+    if (at >= 0) store.turnTo(at + 1)
+    else store.turnToPaper(link.paper)
+  }
   function onpointerdown(event: PointerEvent) {
     if (event.target instanceof Element && event.target.closest('.orden-scrollbar')) return
     if (contacts.echo(event)) return
     const coasted = coast.stop()
+    stopSnapping()
     endDoubting()
     tools.used()
     const { kind, eraser } = kindOf(event)
@@ -559,6 +586,7 @@
       return
     }
     if (one) return
+    tapping = linkUnder(event)
     try {
       host?.setPointerCapture(event.pointerId)
     } catch {
@@ -912,6 +940,8 @@
     gesture = { ...one, offset, moved }
   }
   function onpointerup(event: PointerEvent) {
+    const tapped = tapping?.id === event.pointerId ? tapping : null
+    if (tapped) tapping = null
     stopDoubting(event.pointerId)
     contacts.went(event.pointerId)
     const lifted = right.up(event)
@@ -941,6 +971,7 @@
       return
     }
     if (one?.id === event.pointerId) finish()
+    if (tapped && one?.kind === 'pan' && !one.moved && one.id === event.pointerId) follow(tapped, event)
     if (one?.kind === 'pan' && one.moved && one.id === event.pointerId) coast.release(event.pointerId, event.timeStamp)
     if (event.pointerType === 'touch') gone()
     else if (event.pointerType === 'pen') penFloats()
@@ -955,6 +986,7 @@
     cancelled(event)
   }
   function cancelled(event: PointerEvent) {
+    if (tapping?.id === event.pointerId) tapping = null
     contacts.went(event.pointerId)
     right.cancel(event.pointerId)
     coast.forget()
@@ -1047,20 +1079,40 @@
     const element = host
     if (!element) return
     return heldGestures(element, (at, by) => {
+      stopSnapping()
       store.halt()
       store.zoomAt(screenAt(at), by)
     })
   })
+  const SCROLL_STILL = 160
+  let wheeled = { x: 0, y: 0, timer: 0 }
+  function stopSnapping() {
+    window.clearTimeout(wheeled.timer)
+    wheeled = { x: 0, y: 0, timer: 0 }
+  }
+  $effect(() => stopSnapping)
+  function scrolledBy(by: { x: number; y: number }) {
+    window.clearTimeout(wheeled.timer)
+    const x = wheeled.x + Math.abs(by.x)
+    const y = wheeled.y + Math.abs(by.y)
+    const timer = window.setTimeout(() => {
+      stopSnapping()
+      if (y > x && !gesture) store.snapToPage()
+    }, SCROLL_STILL)
+    wheeled = { x, y, timer }
+  }
   function onwheel(event: WheelEvent) {
     event.preventDefault()
     coast.stop()
     store.halt()
     if (event.ctrlKey || event.metaKey) {
+      stopSnapping()
       if (!pinching()) store.glideAt(screenAt(event), ctrlWheelZoom(event), wheelEase(event))
       return
     }
     const by = freeScroll.wheel(event)
     store.camera = store.held({ ...camera, x: camera.x + by.x / camera.scale, y: camera.y + by.y / camera.scale })
+    scrolledBy(by)
   }
   const typing = (target: EventTarget | null): boolean =>
     target instanceof HTMLElement &&
@@ -1190,6 +1242,7 @@
         {seen}
         {still}
         selectable={tools.which === 'select'}
+        following={tools.which === 'select' || tools.which === 'hand'}
         sought={page.file === backing && page.page ? (soughtOn.get(page.page) ?? NO_HITS) : NO_HITS}
         current={shownHit && shownHit.paper === page.page && page.file === backing ? shownHit.at : null}
         onfound={foundAt}

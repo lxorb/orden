@@ -7,7 +7,9 @@
     COLOURS,
     densityFor,
     type Highlight,
+    linksOf,
     paperEdition,
+    type PaperLink,
     paperOf,
     type PaperView,
     type Part,
@@ -32,6 +34,7 @@
     still = true,
     marks = [],
     selectable = false,
+    following = false,
     sought = [],
     current = null,
     onfound,
@@ -46,6 +49,7 @@
     still?: boolean
     marks?: readonly Highlight[]
     selectable?: boolean
+    following?: boolean
     sought?: readonly Sought[]
     current?: number | null
     onfound?: (box: { x: number; y: number; width: number; height: number }) => void
@@ -214,6 +218,31 @@
     const layer = words
     if (layer && read) return wordsEnd(layer)
   })
+  let links = $state.raw<readonly PaperLink[]>([])
+  const shownLinks = $derived(
+    links.map((link) => ({
+      url: link.url,
+      paper: link.paper,
+      left: link.left * 100,
+      top: link.top * 100,
+      width: link.width * 100,
+      height: link.height * 100,
+    })),
+  )
+  $effect(() => {
+    const file = paperFile
+    const at = paperNumber
+    if (!wordsWanted || !file || !at) return
+    paperEdition({ file, note: notePath, root, shared })
+    let mine = true
+    void linksOf({ file, note: notePath, root, shared }, at).then((found) => {
+      if (mine) links = found
+    })
+    return () => {
+      mine = false
+      links = []
+    }
+  })
   const hits = $derived.by(() => {
     const layer = words
     if (!read || !layer || !sought.length) return []
@@ -333,6 +362,19 @@
   {#if backed}
     <div class="words" class:live={selectable} bind:this={words}></div>
   {/if}
+  {#each shownLinks as link, index (index)}
+    <span
+      class="link"
+      class:live={following}
+      data-url={link.url}
+      data-paper={link.paper}
+      title={link.url ?? `Page ${String(link.paper)}`}
+      style:left="{link.left}%"
+      style:top="{link.top}%"
+      style:width="{link.width}%"
+      style:height="{link.height}%"
+    ></span>
+  {/each}
   {#each shownMarks as mark, index (index)}
     <span
       class="mark"
@@ -442,6 +484,19 @@
     position: absolute;
     border-radius: calc(1px * var(--unit));
     opacity: 0.3;
+  }
+  .link {
+    position: absolute;
+    border-radius: calc(2px * var(--unit));
+  }
+  .link.live {
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .link.live:hover {
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
   }
   .missing {
     position: absolute;
