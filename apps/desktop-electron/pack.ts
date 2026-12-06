@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { chmod, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { configured, CORE, coreIn, IDENTIFIER, LAUNCHER, NAME, X11 } from './src/names.ts'
+import { configured, CORE, coreIn, IDENTIFIER, LAUNCHER, NAME, NOTIFIER, X11 } from './src/names.ts'
 
 const here = import.meta.dirname
 const TAURI = join(here, '..', 'desktop', 'src-tauri')
@@ -10,12 +10,12 @@ const VERSION =
   configured(process.env.TAURI_CONFIG, 'version') ??
   configured(await readFile(join(TAURI, 'tauri.conf.json'), 'utf8'), 'version') ??
   '0.0.0'
-const core = process.argv[2]
-if (!core) {
-  console.error('usage: node pack.ts <core binary>')
+const [core, notifier] = process.argv.slice(2)
+const mac = process.platform === 'darwin'
+if (!core || (mac && !notifier)) {
+  console.error('usage: node pack.ts <core binary> [<notifier binary, on macOS>]')
   process.exit(2)
 }
-const mac = process.platform === 'darwin'
 const linux = process.platform === 'linux'
 const ASKED = ['NSMicrophoneUsageDescription', 'NSCameraUsageDescription']
 const electron = dirname(createRequire(import.meta.url).resolve('electron/package.json'))
@@ -57,9 +57,26 @@ if (mac) {
   const contents = dirname(dirname(placed))
   await mkdir(join(contents, 'Resources'), { recursive: true })
   await cp(join(TAURI, 'icons', 'icon.icns'), join(contents, 'Resources', 'icon.icns'))
-  await writeFile(join(contents, 'Info.plist'), helperPlist())
-  const signed = spawnSync('codesign', ['--force', '--sign', '-', dirname(contents)])
-  if (signed.status !== 0) throw new Error(`codesign did not seal the core's bundle: ${signed.stderr.toString()}`)
+  await writeFile(join(contents, 'Info.plist'), helperPlist(`${IDENTIFIER}.core`, CORE))
+  const told = join(dirname(dirname(contents)), `${NOTIFIER}.app`, 'Contents')
+  await mkdir(join(told, 'MacOS'), { recursive: true })
+  await mkdir(join(told, 'Resources'), { recursive: true })
+  await cp(notifier ?? '', join(told, 'MacOS', NOTIFIER))
+  await chmod(join(told, 'MacOS', NOTIFIER), 0o755)
+  await cp(join(TAURI, 'icons', 'icon.icns'), join(told, 'Resources', 'icon.icns'))
+  await writeFile(join(told, 'Info.plist'), helperPlist(`${IDENTIFIER}.notify`, NOTIFIER))
+  for (const bundle of [dirname(contents), dirname(told)]) {
+    const signed = spawnSync('codesign', ['--force', '--sign', '-', bundle])
+    if (signed.status !== 0) throw new Error(`codesign did not seal ${bundle}: ${signed.stderr.toString()}`)
+  }
+  const schemes = spawnSync('plutil', [
+    '-replace',
+    'CFBundleURLTypes',
+    '-json',
+    JSON.stringify([{ CFBundleURLName: IDENTIFIER, CFBundleURLSchemes: ['orden'] }]),
+    join(out, 'Electron.app', 'Contents', 'Info.plist'),
+  ])
+  if (schemes.status !== 0) throw new Error(`plutil did not write the app's links: ${schemes.stderr.toString()}`)
   const tauri = await readFile(join(TAURI, 'Info.plist'), 'utf8')
   for (const key of ASKED) {
     const said = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(tauri)?.[1]
@@ -74,12 +91,12 @@ if (mac) {
     if (done.status !== 0) throw new Error(`plutil did not write ${key}: ${done.stderr.toString()}`)
   }
 }
-function helperPlist(): string {
+function helperPlist(identifier: string, executable: string): string {
   const said: [string, string][] = [
-    ['CFBundleIdentifier', `${IDENTIFIER}.core`],
+    ['CFBundleIdentifier', identifier],
     ['CFBundleName', NAME],
     ['CFBundleDisplayName', NAME],
-    ['CFBundleExecutable', CORE],
+    ['CFBundleExecutable', executable],
     ['CFBundlePackageType', 'APPL'],
     ['CFBundleIconFile', 'icon'],
     ['CFBundleVersion', VERSION],

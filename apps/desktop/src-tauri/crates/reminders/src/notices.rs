@@ -1,4 +1,5 @@
 #[cfg(target_os = "macos")]
+#[cfg_attr(feature = "electron", allow(dead_code, unused_imports))]
 pub(crate) mod macos;
 #[cfg(any(windows, test))]
 mod toast;

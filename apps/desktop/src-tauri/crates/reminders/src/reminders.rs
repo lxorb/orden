@@ -1,5 +1,6 @@
 pub mod link;
 #[cfg(target_os = "macos")]
+#[cfg_attr(feature = "electron", allow(dead_code, unused_imports))]
 pub(crate) mod macos;
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub(crate) mod schedule;
@@ -126,7 +127,7 @@ fn merge(
         })
         .collect()
 }
-fn fresh_nonce() -> String {
+pub(crate) fn fresh_nonce() -> String {
     let mut bytes = [0u8; 8];
     if getrandom::fill(&mut bytes).is_err() {
         bytes = now_ms().to_le_bytes();
@@ -192,7 +193,12 @@ fn handed(
     words: &Words,
     now: i64,
 ) -> bool {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(all(target_os = "macos", feature = "electron"))]
+    {
+        let _ = app;
+        crate::notifier::plan(wanted, moved, words, now)
+    }
+    #[cfg(any(windows, all(target_os = "macos", not(feature = "electron"))))]
     {
         #[cfg(windows)]
         let system = toasts::Toasts::of(&app.config().identifier);
@@ -275,6 +281,10 @@ fn press(app: &AppHandle, act: Act, id: &str, nonce: Option<&str>) {
     }
 }
 pub fn answer_link(app: &AppHandle, url: &str) -> bool {
+    #[cfg(all(target_os = "macos", feature = "electron"))]
+    if crate::notifier::answer_link(app, url) {
+        return true;
+    }
     if !link::is_reminder(url) {
         return false;
     }

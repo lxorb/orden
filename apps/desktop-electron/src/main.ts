@@ -178,6 +178,7 @@ async function begin(): Promise<void> {
   })
   app.on('open-url', (event, url) => {
     event.preventDefault()
+    if (process.env.ORDEN_ELECTRON_TRACE) console.error('opened:', url.split('?')[0])
     core.send({ op: 'opened', urls: [url] })
   })
   app.on('open-file', (event, path) => {

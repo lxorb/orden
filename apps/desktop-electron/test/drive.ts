@@ -744,11 +744,12 @@ const toastsOf = (): string[] =>
   `)
     .split(/\r?\n/)
     .filter(Boolean)
-function centre(words = '', act: '' | 'choice' = ''): string {
+function centre(words = '', act: '' | 'choice' | 'group' = ''): string {
   return osa(
     'tell application "System Events"',
     'tell process "NotificationCenter"',
     'set told to ""',
+    'set holder to missing value',
     'repeat with shown in windows',
     'set everything to entire contents of shown',
     'repeat with k from 1 to count of everything',
@@ -763,6 +764,7 @@ function centre(words = '', act: '' | 'choice' = ''): string {
     'try',
     'set a to (name of actions of one) as text',
     'end try',
+    'if a contains "AXPress" and r is "AXGroup" then set holder to one',
     `if "${act}" is "choice" and a contains ("Name:${words}" & linefeed) then`,
     'repeat with each in (actions of one)',
     'set chosen to (name of each as text)',
@@ -771,6 +773,10 @@ function centre(words = '', act: '' | 'choice' = ''): string {
     'return "did " & chosen',
     'end if',
     'end repeat',
+    'end if',
+    `if "${act}" is "group" and n contains "${words}" and holder is not missing value then`,
+    'perform action "AXPress" of holder',
+    'return "did press " & n',
     'end if',
     'set told to told & r & " | " & n & " | " & a & linefeed',
     'end repeat',
@@ -1371,9 +1377,19 @@ if (runs.first) {
     await run.page(`document.querySelector('#drive-words')?.remove(); return true`)
     return done
   })
-  await step('a notice reaches the system', async () => {
+  await step('a notice reaches the system, and on macOS a click on it or on a reminder reaches the page', async () => {
     const title = `${MARKER} notice`
     const done: Record<string, unknown> = {}
+    await run.page(`
+      window.__heard = { notice: [], reminder: [] }
+      const internals = window.__TAURI_INTERNALS__
+      for (const kind of ['notice', 'reminder'])
+        await internals.invoke('plugin:event|listen', {
+          event: 'orden://' + kind,
+          target: { kind: 'Any' },
+          handler: internals.transformCallback((said) => window.__heard[kind].push(said.payload ?? null)),
+        })
+      return true`)
     if (mac) done.centreStarted = await centreUp()
     const show = async (id: string): Promise<void> => {
       const shown = await answerOf(run, 'notice_show', {
@@ -1381,7 +1397,8 @@ if (runs.first) {
       })
       if (shown.error) throw new Error(`notice_show: ${shown.error}`)
     }
-    await show('00ff00ff00ff0d01')
+    let id = '00ff00ff00ff0d01'
+    await show(id)
     if (mac) {
       const asked = await until('the notice or the question whether it may be shown', 30000, async () => {
         const told = centre()
@@ -1396,7 +1413,8 @@ if (runs.first) {
         done.allowed = allowed
         if (!allowed.startsWith('did')) throw new Error(`Allow was not taken: ${asked.slice(0, 2000)}`)
         await sleep(2000)
-        await show('00ff00ff00ff0d02')
+        id = '00ff00ff00ff0d02'
+        await show(id)
       }
     }
     const on = await until('the notice in the system', 30000, async () => noticeInSystem(title)).catch(
@@ -1412,6 +1430,77 @@ if (runs.first) {
       done.named = uia(
         `(Get-ItemProperty 'HKCU:\\Software\\Classes\\AppUserModelId\\${IDENTIFIER}' -ErrorAction SilentlyContinue).DisplayName`,
       )
+    if (!mac) return done
+    const heard = (kind: 'notice' | 'reminder') => run.page<unknown[]>(`return window.__heard.${kind}`)
+    const press = async (words: string, again: (round: number) => Promise<void>, patience: number) => {
+      let pressed = ''
+      for (let round = 0; round < 3 && !pressed.startsWith('did press'); round++) {
+        if (round) await again(round)
+        pressed = await until(`the banner of ${words} to press`, patience, async () => {
+          const said = centre(words, 'group')
+          return said.startsWith('did press') && said
+        }).catch(() => 'no banner')
+      }
+      return pressed
+    }
+    const failed = async (what: string, error: unknown) => {
+      desktop(join(out, `${what}-click.png`))
+      done.helpers = spawnSync('ps', ['-axo', 'pid,ppid,command'], { encoding: 'utf8' })
+        .stdout.split('\n')
+        .filter((one) => /orden-(core|notify)/.test(one))
+      done.said = run.log
+        .join('')
+        .split('\n')
+        .filter((one) => /notif|opened:/.test(one))
+        .slice(-20)
+      return new Error(`${String(error)}: ${JSON.stringify(done)}`)
+    }
+    done.pressed = await press(
+      title,
+      async (round) => {
+        id = `00ff00ff00ff0d1${String(round)}`
+        await show(id)
+      },
+      10000,
+    )
+    done.heard = await until('the click on the notice in the page', 20000, async () => {
+      const said = await heard('notice')
+      return said.length ? said : null
+    }).catch(async (error: unknown) => {
+      throw await failed('notice', error)
+    })
+    if (!JSON.stringify(done.heard).includes(`"id":"${id}","act":"open"`))
+      throw new Error(`the page heard ${JSON.stringify(done.heard)}`)
+    const words = { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '1 h', tomorrow: 'Tomorrow' }
+    const ring = Math.ceil((Date.now() + 15_000) / 60_000) * 60_000
+    const reminder = {
+      id: 'd0d0d0d0d0d0d0d1',
+      at: ring,
+      title: `${MARKER} reminder`,
+      body: 'A reminder of the drive',
+      space: '',
+      path: '',
+      hash: '',
+      line: 0,
+    }
+    const planned = await answerOf(run, 'reminders_set', { reminders: [reminder], words })
+    if (planned.value !== true) throw new Error(`reminders_set: ${JSON.stringify(planned)}`)
+    done.rings = new Date(ring).toISOString()
+    done.reminderPressed = await press(
+      reminder.title,
+      async () => {
+        await sleep(1000)
+      },
+      ring - Date.now() + 45_000,
+    )
+    done.reminderHeard = await until('the click on the reminder in the page', 20000, async () => {
+      const said = await heard('reminder')
+      return said.length && run.log.join('').includes(`a click on reminder ${reminder.id} came back`) ? said : null
+    }).catch(async (error: unknown) => {
+      throw await failed('reminder', error)
+    })
+    const cleared = await answerOf(run, 'reminders_set', { reminders: [], words })
+    if (cleared.value !== true) throw new Error(`reminders_set []: ${JSON.stringify(cleared)}`)
     return done
   })
   await step('a to-do due tomorrow is handed on as a reminder at nine, and taken back once done', async () => {

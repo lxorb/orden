@@ -75,7 +75,9 @@ jobs:
           pnpm --filter @orden/desktop build
 
       - name: The core, as a release
-        run: cargo build --release --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --no-default-features --features electron
+        run: |
+          cargo build --release --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --no-default-features --features electron
+          if [ "$RUNNER_OS" = macOS ]; then cargo build --manifest-path apps/desktop-electron/notify/Cargo.toml --locked --release; fi
 
       - name: The Electron build
         working-directory: apps/desktop-electron
@@ -84,7 +86,9 @@ jobs:
           pnpm build
           suffix=""
           [ "$RUNNER_OS" = Windows ] && suffix=.exe
-          node pack.ts "../desktop/src-tauri/target/release/orden$suffix"
+          notifier=()
+          [ "$RUNNER_OS" = macOS ] && notifier=(notify/target/release/orden-notify)
+          node pack.ts "../desktop/src-tauri/target/release/orden$suffix" "${notifier[@]}"
 
       - name: The Tauri build of the edge release
         env:

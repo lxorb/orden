@@ -12,6 +12,8 @@ on:
       - apps/desktop/src-tauri/src/engine_electron.rs
       - apps/desktop/src-tauri/src/engine_electron/**
       - apps/desktop/src-tauri/tests/electron_core.rs
+      - apps/desktop/src-tauri/crates/reminders/**
+      - apps/desktop-electron/notify/**
       - scripts/linux-manifest.mjs
   pull_request:
     branches: [main]
@@ -24,6 +26,8 @@ on:
       - apps/desktop/src-tauri/src/engine_electron.rs
       - apps/desktop/src-tauri/src/engine_electron/**
       - apps/desktop/src-tauri/tests/electron_core.rs
+      - apps/desktop/src-tauri/crates/reminders/**
+      - apps/desktop-electron/notify/**
       - scripts/linux-manifest.mjs
   schedule:
     - cron: '23 3 * * *'
@@ -109,7 +113,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
         with:
           toolchain: stable
-          components: clippy
+          components: clippy, rustfmt
 
       - name: The desktop manifest
         run: |
@@ -143,3 +147,13 @@ jobs:
       - name: Test
         if: ${{ runner.os == 'Linux' && github.event_name != 'schedule' && !inputs.light }}
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --no-default-features --features electron --test electron_core
+
+      - name: Notices and reminders on macOS
+        if: ${{ runner.os == 'macOS' && github.event_name != 'schedule' && !inputs.light }}
+        run: |
+          cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --locked -p orden-reminders --features electron --all-targets -- -D warnings
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked -p orden-reminders --features electron
+          cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --locked -p orden-reminders --all-targets -- -D warnings
+          cargo fmt --manifest-path apps/desktop-electron/notify/Cargo.toml --check
+          cargo clippy --manifest-path apps/desktop-electron/notify/Cargo.toml --locked --all-targets -- -D warnings
+          cargo test --manifest-path apps/desktop-electron/notify/Cargo.toml --locked

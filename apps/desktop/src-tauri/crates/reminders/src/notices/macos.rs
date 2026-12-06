@@ -17,8 +17,8 @@ use tauri::AppHandle;
 use super::{Act, Notice};
 
 pub const CATEGORY: &str = "orden.notice.reply";
-const SEND: &str = "send";
-const PREFIX: &str = "notice.";
+pub(crate) const SEND: &str = "send";
+pub(crate) const PREFIX: &str = "notice.";
 static ASKED: Once = Once::new();
 static SHOWING: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 fn in_showing<T>(alter: impl FnOnce(&mut HashMap<String, String>) -> T) -> T {
@@ -36,6 +36,19 @@ pub fn reply_action(placeholder: &str, send: &str) -> Retained<UNNotificationAct
         );
     Retained::into_super(action)
 }
+#[cfg(feature = "electron")]
+pub fn show(_app: &AppHandle, notice: &Notice) -> Result<(), String> {
+    crate::notifier::show(notice)
+}
+#[cfg(feature = "electron")]
+pub fn clear(tag: &str) {
+    crate::notifier::clear(tag);
+}
+#[cfg(feature = "electron")]
+pub fn clear_all() {
+    crate::notifier::clear_all();
+}
+#[cfg(not(feature = "electron"))]
 pub fn show(app: &AppHandle, notice: &Notice) -> Result<(), String> {
     use crate::reminders::macos as centre_of;
 
@@ -95,6 +108,7 @@ pub fn answer(app: &AppHandle, response: &UNNotificationResponse, name: &str) ->
     }
     true
 }
+#[cfg(not(feature = "electron"))]
 pub fn clear(tag: &str) {
     if !crate::reminders::macos::bundled() {
         return;
@@ -106,6 +120,7 @@ pub fn clear(tag: &str) {
             ]));
     }
 }
+#[cfg(not(feature = "electron"))]
 pub fn clear_all() {
     if !crate::reminders::macos::bundled() {
         return;
