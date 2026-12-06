@@ -769,8 +769,8 @@
     }
   }
   let lastPen = false
-  function gone() {
-    pointing = null
+  function gone(hand = false) {
+    if (hand) pointing = null
     arrow = null
     window.clearTimeout(floating)
     if (machine.gesture) return
@@ -782,7 +782,7 @@
   let floating = 0
   function penFloats() {
     window.clearTimeout(floating)
-    floating = window.setTimeout(gone, PEN_GONE)
+    floating = window.setTimeout(() => gone(), PEN_GONE)
   }
   $effect(() => () => window.clearTimeout(floating))
   const coast = new Coast({
@@ -1318,7 +1318,7 @@
   onpointermove={onPointerMove}
   onpointerup={onPointerUp}
   onpointercancel={onPointerCancel}
-  onpointerleave={gone}
+  onpointerleave={(event) => gone(event.pointerType === 'mouse')}
   onclick={onTapClick}
   ondblclick={onDoubleClick}
   onkeydown={onKeyDown}

@@ -494,13 +494,13 @@
   }
   const PEN_GONE = 1_500
   let floating = 0
-  function gone() {
+  function gone(hand = false) {
     window.clearTimeout(floating)
-    pointing = null
+    if (hand) pointing = null
   }
   function penFloats() {
     window.clearTimeout(floating)
-    floating = window.setTimeout(gone, PEN_GONE)
+    floating = window.setTimeout(() => gone(), PEN_GONE)
   }
   $effect(() => () => window.clearTimeout(floating))
   let doubting: { id: number; timer: number; event: PointerEvent } | null = null
@@ -1166,7 +1166,7 @@
   {onpointermove}
   {onpointerup}
   {onpointercancel}
-  onpointerleave={gone}
+  onpointerleave={(event) => gone(event.pointerType === 'mouse')}
   {onwheel}
   {onkeydown}
   onkeyup={(event) => tools.released(event)}

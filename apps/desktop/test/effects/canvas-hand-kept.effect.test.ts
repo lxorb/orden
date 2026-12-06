@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import Canvas from '../../src/lib/canvas/src/Canvas.svelte'
 import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
@@ -67,6 +67,18 @@ test('a pen lifted off the plane leaves its hand where it stopped, for the other
   pointer('pointerup', 'pen', 160, 0)
   pointer('pointerleave', 'pen', 160, 0)
   expect(said.at(-1)).not.toBeNull()
+})
+test('a pen that falls silent over the plane keeps its hand there for the others', () => {
+  vi.useFakeTimers()
+  try {
+    pointer('pointermove', 'pen', 140, 0)
+    expect(said.at(-1)).not.toBeNull()
+    vi.advanceTimersByTime(2000)
+    flushSync()
+    expect(said.at(-1)).not.toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 test('a mouse that leaves the plane takes its hand with it', () => {
   pointer('pointermove', 'mouse', 140, 0)
