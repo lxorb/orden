@@ -23,6 +23,7 @@ on:
       - scripts/outside-drop-drive.py
       - scripts/pinch-drive.py
       - scripts/sign-in-drive.py
+      - scripts/pane-follow-drive.py
       - .github/workflows/web-tab.yml
   workflow_dispatch:
     inputs:
@@ -199,6 +200,21 @@ jobs:
               python3 -m venv "$RUNNER_TEMP/edges"
               "$RUNNER_TEMP/edges/bin/pip" install --quiet pyobjc-framework-Quartz
               "$RUNNER_TEMP/edges/bin/python" "${drive[@]}"
+              ;;
+          esac
+
+      - name: The active pane follows the pointer onto a web page and back
+        if: ${{ !cancelled() && env.EXE != '' }}
+        timeout-minutes: 10
+        run: |
+          drive=(scripts/pane-follow-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *)
+              python3 -m venv "$RUNNER_TEMP/follows"
+              "$RUNNER_TEMP/follows/bin/pip" install --quiet pyobjc-framework-Quartz
+              "$RUNNER_TEMP/follows/bin/python" "${drive[@]}"
               ;;
           esac
 

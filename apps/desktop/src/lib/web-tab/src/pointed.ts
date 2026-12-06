@@ -12,5 +12,7 @@ export function pointedAt(
 }
 export function pointerMoved(said: unknown, placed: (tab: string) => Rect | null): void {
   const at = pointedAt(said, placed)
-  if (at) window.dispatchEvent(new PointerEvent('pointermove', { ...at, pointerType: 'mouse' }))
+  if (!at) return
+  const under = document.elementFromPoint(at.clientX, at.clientY) ?? window
+  under.dispatchEvent(new PointerEvent('pointermove', { ...at, pointerType: 'mouse', bubbles: true, composed: true }))
 }
