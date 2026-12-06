@@ -1686,6 +1686,10 @@ pub struct CefWebviewDispatcher<T: UserEvent> {
 }
 
 impl<T: UserEvent> CefWebviewDispatcher<T> {
+  fn current_window(&self) -> WindowId {
+    *self.window_id.lock().unwrap()
+  }
+
   /// Sends a UTF-8 encoded Chrome DevTools Protocol message to the DevTools agent.
   ///
   /// The message's `id` must come from
@@ -1697,7 +1701,7 @@ impl<T: UserEvent> CefWebviewDispatcher<T> {
   /// answered by a caller's message.
   pub fn send_dev_tools_message(&self, message: &[u8]) -> Result<()> {
     let (tx, rx) = mpsc::channel();
-    let window_id = *self.window_id.lock().unwrap();
+    let window_id = self.current_window();
     self.context.ask(
       Message::Webview {
         window_id,
@@ -1728,7 +1732,7 @@ impl<T: UserEvent> CefWebviewDispatcher<T> {
     let (tx, rx) = mpsc::channel();
     let handler =
       Arc::new(move |protocol: DevToolsProtocol| f(protocol)) as Arc<DevToolsProtocolHandler>;
-    let window_id = *self.window_id.lock().unwrap();
+    let window_id = self.current_window();
     self.context.ask(
       Message::Webview {
         window_id,
@@ -1854,7 +1858,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
   fn on_webview_event<F: Fn(&WebviewEvent) + Send + 'static>(&self, f: F) -> WebviewEventId {
     let id = self.context.next_webview_event_id();
     let _ = self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::AddEventListener(id, Box::new(f)),
     });
@@ -1866,7 +1870,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
     f: F,
   ) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::WithWebview(Box::new(f)),
     })
@@ -1876,7 +1880,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
     #[cfg(any(debug_assertions, feature = "devtools"))]
     {
       let _ = self.context.send_message(Message::Webview {
-        window_id: *self.window_id.lock().unwrap(),
+        window_id: self.current_window(),
         webview_id: self.webview_id,
         message: WebviewMessage::OpenDevTools,
       });
@@ -1889,7 +1893,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
     #[cfg(any(debug_assertions, feature = "devtools"))]
     {
       let _ = self.context.send_message(Message::Webview {
-        window_id: *self.window_id.lock().unwrap(),
+        window_id: self.current_window(),
         webview_id: self.webview_id,
         message: WebviewMessage::CloseDevTools,
       });
@@ -1900,7 +1904,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
     #[cfg(any(debug_assertions, feature = "devtools"))]
     {
       let (tx, rx) = mpsc::channel();
-      let window_id = *self.window_id.lock().unwrap();
+      let window_id = self.current_window();
       self.context.ask(
         Message::Webview {
           window_id,
@@ -1934,7 +1938,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn navigate(&self, url: Url) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::Navigate(url),
     })
@@ -1942,7 +1946,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn reload(&self) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::Reload,
     })
@@ -1950,7 +1954,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn go_back(&self) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::GoBack,
     })
@@ -1962,7 +1966,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn go_forward(&self) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::GoForward,
     })
@@ -1974,7 +1978,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn print(&self) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::Print,
     })
@@ -1982,7 +1986,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn close(&self) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::Close,
     })
@@ -1990,7 +1994,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn set_bounds(&self, bounds: Rect) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::SetBounds(bounds),
     })
@@ -1998,7 +2002,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn set_size(&self, size: Size) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::SetSize(size),
     })
@@ -2006,7 +2010,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn set_position(&self, position: Position) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::SetPosition(position),
     })
@@ -2014,7 +2018,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn set_focus(&self) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::SetFocus,
     })
@@ -2022,7 +2026,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn hide(&self) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::Hide,
     })
@@ -2030,7 +2034,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn show(&self) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::Show,
     })
@@ -2038,7 +2042,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn eval_script<S: Into<String>>(&self, script: S) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::EvaluateScript(script.into()),
     })
@@ -2050,7 +2054,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
     callback: impl Fn(String) + Send + 'static,
   ) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::EvaluateScriptWithCallback(script.into(), Box::new(callback)),
     })
@@ -2058,7 +2062,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn reparent(&self, window_id: WindowId) -> Result<()> {
     let (tx, rx) = mpsc::channel();
-    let current = *self.window_id.lock().unwrap();
+    let current = self.current_window();
     let result = self.context.ask(
       Message::Webview {
         window_id: current,
@@ -2075,7 +2079,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn cookies_for_url(&self, url: Url) -> Result<Vec<Cookie<'static>>> {
     let (tx, rx) = mpsc::channel();
-    let window_id = *self.window_id.lock().unwrap();
+    let window_id = self.current_window();
     self.context.ask(
       Message::Webview {
         window_id,
@@ -2092,7 +2096,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn set_cookie(&self, cookie: Cookie<'_>) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::SetCookie(cookie.into_owned()),
     })
@@ -2100,7 +2104,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn delete_cookie(&self, cookie: Cookie<'_>) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::DeleteCookie(cookie.into_owned()),
     })
@@ -2108,7 +2112,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn set_auto_resize(&self, auto_resize: bool) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::SetAutoResize(auto_resize),
     })
@@ -2116,7 +2120,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn set_zoom(&self, scale_factor: f64) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::SetZoom(scale_factor),
     })
@@ -2124,7 +2128,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn set_background_color(&self, color: Option<Color>) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::SetBackgroundColor(color),
     })
@@ -2132,7 +2136,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
 
   fn clear_all_browsing_data(&self) -> Result<()> {
     self.context.send_message(Message::Webview {
-      window_id: *self.window_id.lock().unwrap(),
+      window_id: self.current_window(),
       webview_id: self.webview_id,
       message: WebviewMessage::ClearAllBrowsingData,
     })
