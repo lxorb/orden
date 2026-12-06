@@ -85,7 +85,6 @@ export const AGENT_WINDOW_VERBS: Readonly<Record<string, Scope | null>> = {
   time_blocks: 'time',
   time_activities: 'time',
   time_summary: 'time',
-  time_health: 'time',
   time_files: 'time',
   time_settings: 'time',
   explorer_tabs: 'files',

@@ -1012,7 +1012,6 @@ pub mod window {
         ("time_blocks", Some(Scope::Time)),
         ("time_activities", Some(Scope::Time)),
         ("time_summary", Some(Scope::Time)),
-        ("time_health", Some(Scope::Time)),
         ("time_files", Some(Scope::Time)),
         ("time_settings", Some(Scope::Time)),
         ("explorer_tabs", Some(Scope::Files)),

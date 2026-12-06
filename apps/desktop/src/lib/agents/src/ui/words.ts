@@ -83,7 +83,6 @@ const WORDS: Readonly<Record<string, string>> = {
   time_blocks: WRITING,
   time_activities: WRITING,
   time_summary: READING,
-  time_health: READING,
   time_files: WRITING,
   time_settings: WRITING,
   explorer_tabs: 'File explorer',

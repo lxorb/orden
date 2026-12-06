@@ -234,12 +234,8 @@ def kept(page: Any) -> None:
     told(page, "Imported 1 entry", "the export imported again, bringing back the one block removed")
     if not page.evaluate(f"{TIME}.spans.some((span) => span.id === {json.dumps(gone)})"):
         wrong("Import did not bring back the removed block")
-    with page.expect_file_chooser() as chosen:
-        page.locator("[data-track-keep=watch]").tap()
-    if not chosen.value.is_multiple():
-        wrong("Import watch data takes one file at a time")
-    chosen.value.set_files(files=[{"name": "walk.fit", "mimeType": "application/octet-stream", "buffer": b"not a fit file"}])
-    told(page, "Imported 0 files, 1 could not be read", "a file that is not FIT data reported")
+    if page.locator("[data-track-keep=watch]").count() or "watch data" in page.locator("[data-track-data]").inner_text():
+        wrong("Settings still offers to import watch data")
     checked(page, "Settings at 360 after an import")
     shots(page, "10b-data-360")
     page.go_back()

@@ -23,7 +23,6 @@ describe('what an agent may do', () => {
       'time_blocks',
       'time_activities',
       'time_summary',
-      'time_health',
       'time_files',
       'time_settings',
     ]) {

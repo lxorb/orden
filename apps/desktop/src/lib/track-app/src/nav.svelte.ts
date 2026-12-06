@@ -36,7 +36,6 @@ export interface TrackParts {
     exportCsv(): Promise<string | null>
     exportJson(): Promise<string | null>
     importJson(): Promise<string | null>
-    importWatch(): Promise<string | null>
   }>
   loadPlaces(): Promise<{ default: Component<{ span: Span; now: number; onback: () => void }> }>
   loadTimeline(): Promise<{ default: Component<{ day: number; title: string; now: number; onback: () => void }> }>

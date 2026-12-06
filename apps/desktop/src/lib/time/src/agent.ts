@@ -18,14 +18,11 @@ import {
 } from '../../agent-verbs/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import { timeOn } from '../../gates/src/api'
-import { fileBytes, nameOf } from '../../platform/src/api'
+import { fileBytes } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { readTint } from '../../ui-kit/src/api'
 import { placesOf } from './counted'
 import { endOf, piecesIn, type Range, startOf } from './days'
-import { healthSum, MEASURES, type Measure } from './health'
-import { gatherFiles } from './health-import'
-import { healthStore } from './health-store.svelte'
 import { type Activity, type Lane, LANES, type Per, type Span } from './records'
 import {
   mergeBlocks,
@@ -46,13 +43,11 @@ export const OPS = {
   time_blocks: ['list', 'add', 'edit', 'move', 'split', 'merge', 'delete', 'fill', 'undo', 'redo'],
   time_activities: ['list', 'create', 'rename', 'recolor', 'archive', 'unarchive', 'move', 'delete'],
   time_summary: ['day', 'week', 'month', 'year', 'custom'],
-  time_health: ['read'],
   time_files: ['import', 'export'],
   time_settings: ['read', 'write'],
 } as const
 type Verbs = keyof typeof OPS
 const MOST_BLOCKS = 500
-const MOST_READINGS = 2000
 const MOST_PLACES = 25
 const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
 function opOf<V extends Verbs>(call: Call, verb: V): (typeof OPS)[V][number] {
@@ -347,10 +342,6 @@ async function summary(call: Call): Promise<AgentAnswer> {
   const now = Date.now()
   const minutes = await time.minutes(from, to)
   const totals = rangeTotals(time.spans, minutes, from, to, now, { untracked: true })
-  const [readings, workouts] = await Promise.all([
-    healthStore.readings(from, to).catch(() => []),
-    healthStore.workouts(from, to).catch(() => []),
-  ])
   const active = minutes.reduce((sum, one) => sum + one.active, 0)
   const batteries = minutes.flatMap((one) => (typeof one.battery === 'number' ? [one.battery] : []))
   return done({
@@ -372,34 +363,6 @@ async function summary(call: Call): Promise<AgentAnswer> {
       battery_low: batteries.length ? batteries.reduce((low, one) => Math.min(low, one)) : null,
       battery_high: batteries.length ? batteries.reduce((high, one) => Math.max(high, one)) : null,
     },
-    health: healthSum(readings, workouts, from, to),
-  })
-}
-function measuresOf(call: Call): readonly Measure[] {
-  const value = call.args.kinds
-  if (value === undefined || value === null) return MEASURES
-  const list = Array.isArray(value) ? value : [value]
-  const kinds = MEASURES.filter((one) => list.includes(one))
-  if (!kinds.length) throw new Refused('bad_arguments', `kinds is any of ${MEASURES.join(', ')}`)
-  return kinds
-}
-async function health(call: Call): Promise<AgentAnswer> {
-  opOf(call, 'time_health')
-  const { from, to } = listedStretch(call)
-  const [readings, workouts] = await Promise.all([
-    healthStore.readings(from, to, measuresOf(call)),
-    healthStore.workouts(from, to),
-  ])
-  const every = Math.max(1, Math.ceil(readings.length / MOST_READINGS))
-  return done({
-    from: iso(from),
-    to: iso(to),
-    sum: healthSum(readings, workouts, from, to),
-    readings: readings
-      .filter((_, at) => at % every === 0)
-      .map((one) => ({ kind: one.kind, at: iso(one.at), value: one.value })),
-    every_nth: every,
-    workouts: workouts.map((one) => ({ ...one, start: iso(one.start), end: iso(one.end) })),
   })
 }
 async function files(call: Call): Promise<AgentAnswer> {
@@ -419,25 +382,14 @@ async function files(call: Call): Promise<AgentAnswer> {
     if (!(await writeIfAbsent(path, words))) throw new Refused('exists', `there is a file at ${relative} already`)
     return done({ path: relative, written: true })
   }
+  if (!/\.json$/i.test(relative)) throw new Refused('bad_arguments', 'import a .json')
   const bytes = await fileBytes(path).catch(() => null)
   if (!bytes) throw new Refused('no_such_file', `there is nothing at ${relative}`)
+  const records = recordsIn(new TextDecoder().decode(bytes))
+  if (!records) throw new Refused('bad_arguments', `${relative} holds no tracked time`)
   const question = await asked(call, null, `Bring in ${relative}`)
   if (question) return question
-  if (/\.json$/i.test(relative)) {
-    const records = recordsIn(new TextDecoder().decode(bytes))
-    if (!records) throw new Refused('bad_arguments', `${relative} holds no tracked time`)
-    return done({ path: relative, records: time.bring(records) })
-  }
-  if (!/\.(fit|zip)$/i.test(relative)) throw new Refused('bad_arguments', 'import a .fit, a .zip of them, or a .json')
-  const got = await gatherFiles([new File([bytes as BlobPart], nameOf(path))])
-  await healthStore.keep(got.readings, got.workouts)
-  return done({
-    path: relative,
-    files: got.read,
-    failed: got.failed,
-    readings: got.readings.length,
-    workouts: got.workouts.length,
-  })
+  return done({ path: relative, records: time.bring(records) })
 }
 const PERS: readonly Per[] = ['day', 'week']
 async function settings(call: Call): Promise<AgentAnswer> {
@@ -500,7 +452,6 @@ export const timeVerbs = verbsOf({
   time_blocks: gated(blocks),
   time_activities: gated(activities),
   time_summary: gated(summary),
-  time_health: gated(health),
   time_files: gated(files),
   time_settings: gated(settings),
 } satisfies Record<Verbs, Verb>)

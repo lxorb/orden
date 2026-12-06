@@ -6,7 +6,6 @@
     exportCsv: Kept
     exportJson: Kept
     importJson: Kept
-    importWatch: Kept
   }
   const {
     reminders,
@@ -25,7 +24,6 @@
     { id: 'csv', label: 'Export as CSV', run: (kept) => kept.exportCsv() },
     { id: 'json', label: 'Export as JSON', run: (kept) => kept.exportJson() },
     { id: 'import', label: 'Import', run: (kept) => kept.importJson() },
-    { id: 'watch', label: 'Import watch data (FIT)', run: (kept) => kept.importWatch() },
   ]
   let told = $state('')
   function keep(one: (typeof DATA)[number]) {

@@ -1,28 +1,13 @@
 import type { AgentAnswer, AgentCaller } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { fitBytes, fitSeconds } from '../test/fit-maker'
-import type { Reading, Workout } from './health'
 
 const disk = new Map<string, Uint8Array>()
 const written = new Map<string, string>()
-const kept: { readings: Reading[]; workouts: Workout[] } = { readings: [], workouts: [] }
 let answer: unknown = { status: 'ok' }
 vi.mock('./start.svelte', () => ({}))
 vi.mock('../../gates/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../gates/src/api')>()),
   timeOn: () => true,
-}))
-vi.mock('./health-store.svelte', () => ({
-  healthStore: {
-    readings: (from: number, to: number) =>
-      Promise.resolve(kept.readings.filter((one) => one.at >= from && one.at < to)),
-    workouts: () => Promise.resolve(kept.workouts),
-    keep: (readings: Reading[], workouts: Workout[]) => {
-      kept.readings.push(...readings)
-      kept.workouts.push(...workouts)
-      return Promise.resolve()
-    },
-  },
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
@@ -139,11 +124,6 @@ describe('every user action in the time tracker has an agent verb', () => {
     './commands': { startTimer: 'time_tracker start', stopTimer: 'time_tracker stop' },
     './edit': { edited: 'time_blocks edit', undone: 'time_blocks undo, redo' },
     './keeping': { exportCsv: 'time_files export', exportJson: 'time_files export', importJson: 'time_files import' },
-    './health-import': {
-      gather: 'time_files import',
-      gatherFiles: 'time_files import',
-      perMinute: 'time_files import',
-    },
   }
   const known = (said: string) => {
     const [verb = '', ...rest] = said.split(' ')
@@ -277,7 +257,7 @@ describe('an agent at the time tracker', () => {
     ).toBe(true)
     spy.mockRestore()
   })
-  test('reads a summary of a day: activities, untracked time, places and health', async () => {
+  test('reads a summary of a day: activities, untracked time, places and the device, and nothing of health', async () => {
     const said = await result<{ activities: { activity: { name: string } | null; minutes: number }[] }>(
       'time_summary',
       {
@@ -286,35 +266,15 @@ describe('an agent at the time tracker', () => {
       },
     )
     expect(said.activities).toContainEqual({ activity: { id: expect.any(String), name: 'Study' }, minutes: 120 })
-    expect(said).toMatchObject({ apps: [], websites: [], health: expect.any(Object), device: expect.any(Object) })
+    expect(said).toMatchObject({ apps: [], websites: [], device: expect.any(Object) })
+    expect(said).not.toHaveProperty('health')
     expect(await run('time_summary', { range: 'fortnight' })).toMatchObject({ code: 'bad_arguments' })
   })
-  test('imports watch data from a FIT file in a space and reads the heart rate back', async () => {
-    const at = DAY + 8 * H
-    disk.set(
-      '/notes/WELLNESS.FIT',
-      fitBytes([
-        {
-          global: 55,
-          fields: [
-            [253, 4, 0x86],
-            [27, 1, 0x02],
-          ],
-          rows: [
-            [fitSeconds(at), 60],
-            [fitSeconds(at + M), 70],
-          ],
-        },
-      ]),
-    )
-    expect(await result('time_files', { op: 'import', path: 'WELLNESS.FIT' })).toMatchObject({ files: 1, failed: [] })
-    const read = await result<{ readings: { kind: string; value: number }[] }>('time_health', {
-      op: 'read',
-      from: iso(DAY),
-      to: iso(DAY + 24 * H),
-      kinds: ['heart'],
-    })
-    expect(read.readings.map((one) => one.value)).toEqual([60, 70])
+  test('has no health tool and takes no watch data: a .fit or .zip is refused before anything is read', async () => {
+    expect(Object.keys(OPS)).not.toContain('time_health')
+    disk.set('/notes/WELLNESS.FIT', new Uint8Array([14, 16]))
+    expect(await run('time_files', { op: 'import', path: 'WELLNESS.FIT' })).toMatchObject({ code: 'bad_arguments' })
+    expect(await run('time_files', { op: 'import', path: 'Garmin.zip' })).toMatchObject({ code: 'bad_arguments' })
   })
   test('exports the tracked time to a new file, and brings a JSON export in', async () => {
     expect(await result('time_files', { op: 'export', path: 'Time.json' })).toEqual({

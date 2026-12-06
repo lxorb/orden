@@ -1311,7 +1311,7 @@
   },
   {
     "name": "time_summary",
-    "description": "Tracked time over a day, week, month or year around at (now if not said), or a custom from and to: minutes per activity, untracked minutes, the apps, websites, spaces and tabs used, device activity and battery, and health (heart, sleep, steps, stress, SpO2, breathing, workouts).",
+    "description": "Tracked time over a day, week, month or year around at (now if not said), or a custom from and to: minutes per activity, untracked minutes, the apps, websites, spaces and tabs used, and device activity and battery.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1324,26 +1324,8 @@
     "annotations": { "readOnlyHint": true, "openWorldHint": false, "destructiveHint": false }
   },
   {
-    "name": "time_health",
-    "description": "Health readings the tracker holds for a stretch (today if no from and to): heart rate, stress, sleep stages, SpO2, breathing and steps, with workouts and a sum.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "op": { "type": "string", "enum": ["read"] },
-        "from": { "type": "string", "format": "date-time" },
-        "to": { "type": "string", "format": "date-time" },
-        "kinds": {
-          "type": "array",
-          "items": { "type": "string", "enum": ["heart", "stress", "sleep", "spo2", "breath", "steps"] }
-        }
-      },
-      "required": ["op"]
-    },
-    "annotations": { "readOnlyHint": true, "openWorldHint": false, "destructiveHint": false }
-  },
-  {
     "name": "time_files",
-    "description": "Bring a file in a space into the tracker (watch data as .fit or a .zip of them, or tracked time as .json), or export the tracked time to a new .json or .csv file in a space.",
+    "description": "Bring tracked time from a .json file in a space into the tracker, or export the tracked time to a new .json or .csv file in a space.",
     "inputSchema": {
       "type": "object",
       "properties": {

@@ -117,7 +117,6 @@ mod tests {
             "time_blocks",
             "time_activities",
             "time_summary",
-            "time_health",
             "time_files",
             "time_settings",
         ];
@@ -136,7 +135,8 @@ mod tests {
                 .and_then(|one| one["readOnlyHint"].as_bool())
                 == Some(true)
         };
-        assert!(reads("time_summary") && reads("time_health"));
+        assert!(reads("time_summary"));
+        assert!(find("time_health").is_none());
         assert!(!reads("time_tracker") && !reads("time_settings") && !reads("time_blocks"));
         assert_eq!(serde_json::to_value(Scope::Time).expect("json"), "time");
     }

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 
 const { time } = await import('./time.svelte')
 const { length } = await import('./look')
@@ -557,30 +558,46 @@ test('the device card sums what this computer said of itself, and stays away whe
   expect(row('On battery')).toContain(length(30 * M))
   expect(row('CPU')).toContain('25%')
 })
-test('watch data imported from a FIT file shows in a Health card beside the day', async () => {
-  const { fitBytes, fitSeconds } = await import('../test/fit-maker')
-  const bytes = fitBytes([
-    {
-      global: 55,
-      fields: [
-        [253, 4, 0x86],
-        [27, 1, 0x02],
-      ],
-      rows: [
-        [fitSeconds(at(8)), 60],
-        [fitSeconds(at(8) + M), 70],
-      ],
-    },
-  ])
-  shown(TimeTab, { tab: tab() })
-  const input = target.querySelector<HTMLInputElement>('[data-time-import]')
-  expect(input?.type).toBe('file')
-  Object.defineProperty(input, 'files', { value: [new File([bytes], 'WELLNESS.FIT')], configurable: true })
-  input?.dispatchEvent(new Event('change', { bubbles: true }))
-  await vi.waitFor(() => {
-    flushSync()
-    expect(target.ownerDocument.querySelector('[data-time-imported]')?.textContent).toContain('Imported 1 file')
-    expect(target.querySelector('[data-time-health-card]')).not.toBeNull()
+test('the tracker offers no watch import or heart rate monitor, and shows no health a former version kept', async () => {
+  await new Promise<void>((done, failed) => {
+    const opening = indexedDB.open('orden-health', 1)
+    opening.onupgradeneeded = () => {
+      opening.result.createObjectStore('readings', { keyPath: ['kind', 'at'] })
+      opening.result.createObjectStore('workouts', { keyPath: 'id' })
+    }
+    opening.onsuccess = () => {
+      const tx = opening.result.transaction('readings', 'readwrite')
+      tx.objectStore('readings').put({ kind: 'heart', at: at(8), value: 60 })
+      tx.oncomplete = () => {
+        opening.result.close()
+        done()
+      }
+      tx.onerror = () => failed(tx.error ?? new Error('not kept'))
+    }
+    opening.onerror = () => failed(opening.error ?? new Error('not opened'))
   })
-  expect(target.querySelector('[data-health-row="Heart rate"]')?.textContent).toContain('65 bpm')
+  const labels: string[] = []
+  const { menu } = await import('../../ui-kit/src/api')
+  const shownMenu = vi.spyOn(menu, 'show').mockImplementation((_, items) => {
+    for (const one of items) if (one && 'label' in one) labels.push(one.label)
+    return 0
+  })
+  shown(TimeTab, { tab: tab() })
+  pressed(target.querySelector('[aria-label="More"]'))
+  close?.()
+  target.replaceChildren()
+  shown(TimePanel)
+  pressed(target.querySelector('[aria-label="More"]'))
+  await vi.waitFor(() => expect(labels.filter((one) => one === 'Activities')).toHaveLength(2))
+  shownMenu.mockRestore()
+  expect(labels.filter((one) => /watch|heart|fit\b/i.test(one))).toEqual([])
+  close?.()
+  target.replaceChildren()
+  shown(TimeTab, { tab: tab() })
+  await settle()
+  expect(target.querySelector('input[type="file"]')).toBeNull()
+  expect(target.textContent).not.toMatch(/Heart rate|bpm/)
+  pressed(button('Timeline'))
+  await settle()
+  expect(target.textContent).not.toMatch(/Heart rate|bpm/)
 })

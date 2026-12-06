@@ -48,15 +48,3 @@ export async function importJson(): Promise<string | null> {
   const brought = time.bring(records)
   return `Imported ${String(brought)} ${brought === 1 ? 'entry' : 'entries'}`
 }
-export async function importWatch(): Promise<string | null> {
-  const files = await chooseFiles({ multiple: true })
-  if (!files.length) return null
-  const [{ gatherFiles }, { healthStore }] = await Promise.all([
-    import('../health-import'),
-    import('../health-store.svelte'),
-  ])
-  const got = await gatherFiles(files)
-  await healthStore.keep(got.readings, got.workouts)
-  const could = got.failed.length ? `, ${String(got.failed.length)} could not be read` : ''
-  return `Imported ${String(got.read)} ${got.read === 1 ? 'file' : 'files'}${could}`
-}

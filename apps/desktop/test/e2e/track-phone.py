@@ -640,10 +640,6 @@ def keeps() -> None:
         else:
             say("the file screen did not show the saved export to pick, so Import was only opened and closed")
             PHONE.back()
-    keep("[data-track-keep=watch]")
-    if picker("Import watch data"):
-        PHONE.shot("13-watch")
-        PHONE.back()
     until = time.monotonic() + 20
     while time.monotonic() < until and not PHONE.resumed():
         time.sleep(1)
