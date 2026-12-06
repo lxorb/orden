@@ -120,8 +120,8 @@ fn walk_one(tid: u32, main: bool) -> Option<Raw> {
     if unsafe { SuspendThread(thread) } != u32::MAX {
         HELD.store(tid, Ordering::Release);
         let mut context = blank();
-        if unsafe { GetThreadContext(thread, &raw mut context) }.is_ok() {
-            len = unwind(&mut context, &mut ips, None);
+        if unsafe { GetThreadContext(thread, &raw mut context.0) }.is_ok() {
+            len = unwind(&mut context.0, &mut ips, None);
         }
         if HELD.swap(0, Ordering::AcqRel) == tid {
             unsafe {
@@ -144,7 +144,9 @@ fn described(thread: HANDLE) -> String {
     }
     name
 }
-pub fn blank() -> CONTEXT {
+#[repr(C, align(16))]
+pub struct Context(pub CONTEXT);
+pub fn blank() -> Context {
     let mut context: CONTEXT = unsafe { std::mem::zeroed() };
     #[cfg(target_arch = "x86_64")]
     {
@@ -154,7 +156,7 @@ pub fn blank() -> CONTEXT {
     {
         context.ContextFlags = windows::Win32::System::Diagnostics::Debug::CONTEXT_FULL_ARM64;
     }
-    context
+    Context(context)
 }
 #[cfg(target_arch = "x86_64")]
 fn registers(context: &CONTEXT) -> (usize, usize) {

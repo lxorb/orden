@@ -140,6 +140,11 @@ mod tests {
         assert_ne!(frame.module, "?");
         assert!(frame.offset.starts_with("0x"));
     }
+    #[cfg(windows)]
+    #[test]
+    fn a_thread_s_registers_are_read_into_room_aligned_as_windows_asks() {
+        assert_eq!(std::mem::align_of::<super::win::Context>(), 16);
+    }
     #[test]
     fn a_module_is_named_by_its_file_alone() {
         let mut place = Place::new();

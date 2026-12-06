@@ -312,11 +312,11 @@ mod here {
                 let address = (unsafe { (*record).NumberParameters } >= 2).then(|| {
                     u64::try_from(unsafe { (*record).ExceptionInformation[1] }).unwrap_or(0)
                 });
-                let mut copied = unsafe { *context };
+                let mut copied = win::Context(unsafe { *context });
                 let (mut low, mut high) = (0usize, 0usize);
                 unsafe { GetCurrentThreadStackLimits(&raw mut low, &raw mut high) };
                 let mut ips = [0usize; MOST_FRAMES];
-                let len = win::unwind(&mut copied, &mut ips, (high > low).then_some((low, high)));
+                let len = win::unwind(&mut copied.0, &mut ips, (high > low).then_some((low, high)));
                 let main = win::is_main();
                 if let Some(len) = written(
                     b"exception",
