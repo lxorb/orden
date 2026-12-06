@@ -47,10 +47,11 @@ pub fn reply_action(placeholder: &str, send: &str) -> Retained<UNNotificationAct
     Retained::into_super(action)
 }
 #[cfg(feature = "electron")]
-pub fn show(_app: &AppHandle, notice: &Notice) -> Result<(), String> {
+pub fn show(app: &AppHandle, notice: &Notice) -> Result<(), String> {
     if !crate::reminders::macos::bundled() {
         return Err("not a bundle, so no notification centre".into());
     }
+    crate::reminders::macos::listen(app);
     crate::helper::show(notice);
     Ok(())
 }
@@ -104,6 +105,7 @@ pub fn answer(app: &AppHandle, response: &UNNotificationResponse, name: &str) ->
     let Some(id) = name.strip_prefix(PREFIX) else {
         return false;
     };
+    let id = id.split('.').next().unwrap_or(id);
     let action = response.actionIdentifier().to_string();
     if action == SEND {
         let text = response

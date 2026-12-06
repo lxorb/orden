@@ -78,15 +78,12 @@ fn delegate() -> Retained<Delegate> {
     let made = Delegate::alloc();
     unsafe { msg_send![made, init] }
 }
-#[cfg(not(feature = "electron"))]
 pub fn listen(app: &AppHandle) {
     if !bundled() || APP.set(app.clone()).is_err() {
         return;
     }
     delegated();
 }
-#[cfg(feature = "electron")]
-pub fn listen(_app: &AppHandle) {}
 pub(crate) fn delegated() {
     let centre = UNUserNotificationCenter::currentNotificationCenter();
     let kept = delegate();
@@ -110,7 +107,7 @@ fn answered(response: &UNNotificationResponse) {
     if snoozed(&request, &action) {
         return;
     }
-    let id = id.split('-').next().unwrap_or(&id).to_string();
+    let id = id.split(['-', '.']).next().unwrap_or(&id).to_string();
     match action.as_str() {
         DONE => super::pressed_by_id(app, Act::Done, &id),
         _ => super::pressed_by_id(app, Act::Open, &id),
