@@ -14,6 +14,7 @@ on:
       - apps/desktop/src-tauri/tests/electron_core.rs
       - apps/desktop/src-tauri/crates/reminders/**
       - apps/desktop-electron/notify/**
+      - apps/desktop/src-tauri/crates/extensions/**
       - scripts/linux-manifest.mjs
   pull_request:
     branches: [main]
@@ -28,6 +29,7 @@ on:
       - apps/desktop/src-tauri/tests/electron_core.rs
       - apps/desktop/src-tauri/crates/reminders/**
       - apps/desktop-electron/notify/**
+      - apps/desktop/src-tauri/crates/extensions/**
       - scripts/linux-manifest.mjs
   schedule:
     - cron: '23 3 * * *'
@@ -146,7 +148,9 @@ jobs:
 
       - name: Test
         if: ${{ runner.os == 'Linux' && github.event_name != 'schedule' && !inputs.light }}
-        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --no-default-features --features electron --test electron_core
+        run: |
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --no-default-features --features electron --test electron_core
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked -p orden-extensions --features electron --lib electron_build
 
       - name: Notices and reminders on macOS
         if: ${{ runner.os == 'macOS' && github.event_name != 'schedule' && !inputs.light }}

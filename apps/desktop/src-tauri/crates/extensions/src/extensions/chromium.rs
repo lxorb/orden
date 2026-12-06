@@ -233,7 +233,7 @@ fn ready(said: Option<&Value>, waited: Duration) -> Ready {
         _ => Ready::Not,
     }
 }
-const ALLOY_ONLY: bool = cfg!(target_os = "macos");
+const ALLOY_ONLY: bool = cfg!(any(target_os = "macos", feature = "electron"));
 fn worth_trying(alloy_only: bool, unreachable: bool) -> bool {
     !alloy_only && !unreachable
 }
@@ -449,7 +449,7 @@ mod tests {
         assert!(worth_trying(false, false));
         assert!(!worth_trying(true, false));
         assert!(!worth_trying(false, true));
-        assert_eq!(ALLOY_ONLY, cfg!(target_os = "macos"));
+        assert_eq!(ALLOY_ONLY, cfg!(any(target_os = "macos", feature = "electron")));
         let source = include_str!("chromium.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
         let body = code.split("fn controlled<T>").nth(1).unwrap_or_default();

@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { AgentPages } from './agent-pages'
 import { Core } from './core'
 import { picked } from './dialogs'
+import { extensionsCall } from './extensions'
 import { serve as serveGuests } from './guests'
 import { Hotkeys } from './hotkeys'
 import { heardLaunch, launchOf, split } from './launch'
@@ -135,6 +136,8 @@ async function heard({ head, body }: Frame): Promise<void> {
       return answered(head.id, () => picked(windows.windowOf(head.window), head.pick))
     case 'devtools':
       return answered(head.id, () => windows.devtools(head))
+    case 'extensions':
+      return answered(head.id, () => extensionsCall(head.method, head.params))
     case 'agent-page':
       return answered(head.id, () => agents.open(head.page))
     case 'agent-call':

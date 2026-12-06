@@ -107,6 +107,23 @@ impl Shell {
         answered(said, method)
     }
 
+    pub fn extensions(
+        &self,
+        method: &str,
+        params: Value,
+        patience: Duration,
+    ) -> std::result::Result<Value, String> {
+        let context = self.context().map_err(|error| error.to_string())?;
+        let said: Value = context
+            .ask_within(Some(patience), |id| ToShell::Extensions {
+                id,
+                method: method.to_owned(),
+                params,
+            })
+            .map_err(|error| format!("{method} was not answered: {error}"))?;
+        answered(said, method)
+    }
+
     pub fn agent_page(
         &self,
         page: AgentPage,

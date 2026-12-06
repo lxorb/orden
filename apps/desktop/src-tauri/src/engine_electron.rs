@@ -256,11 +256,11 @@ pub(crate) fn page_id(
     None
 }
 pub(crate) fn extensions_cdp(
-    _method: &str,
-    _params: &Value,
-    _patience: Duration,
+    method: &str,
+    params: &Value,
+    patience: Duration,
 ) -> Result<Value, String> {
-    Err("the Electron shell has no extensions pipe".into())
+    shell().map_err(|error| error.to_string())?.extensions(method, params.clone(), patience)
 }
 pub(crate) mod devtools {
     use std::time::Duration;

@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, generateKeyPairSync } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createServer as createSecureServer } from 'node:https'
@@ -2252,6 +2252,37 @@ if (runs.first) {
     return { code, stays, processes: pids.length, ms: Date.now() - began }
   })
 }
+const EXTENSIONS = { inPages: 'Drive in pages', button: 'Drive with a button' }
+function extensionsKept(): Record<keyof typeof EXTENSIONS, string> {
+  const root = join(ownConfig, 'extensions')
+  const made = (name: string, mark: string, more: object) => {
+    const der = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' })
+    const id = [...createHash('sha256').update(der).digest().subarray(0, 16)]
+      .map((byte) => String.fromCharCode(97 + (byte >> 4), 97 + (byte & 15)))
+      .join('')
+    const folder = join(root, id, '1.0')
+    mkdirSync(folder, { recursive: true })
+    const scripts = [{ matches: ['http://127.0.0.1/*'], js: ['mark.js'], run_at: 'document_end' }]
+    const manifest = {
+      manifest_version: 3,
+      name,
+      version: '1.0',
+      key: der.toString('base64'),
+      content_scripts: scripts,
+    }
+    writeFileSync(join(folder, 'manifest.json'), JSON.stringify({ ...manifest, ...more }))
+    writeFileSync(join(folder, 'mark.js'), `document.documentElement.dataset.${mark} = 'ran'`)
+    return id
+  }
+  const ids = {
+    inPages: made(EXTENSIONS.inPages, 'driveInPages', { permissions: ['storage'] }),
+    button: made(EXTENSIONS.button, 'driveButton', { action: { default_title: 'Drive' } }),
+  }
+  const kept = Object.values(ids).map((id) => ({ id, store: 'chrome', version: '1.0', enabled: true, pinned: true }))
+  writeFileSync(join(root, 'library.json'), JSON.stringify(kept))
+  return ids
+}
+const extensionIds = extensionsKept()
 await step('a note named on the command line opens at launch', async () => {
   const run = await launch('again', mac ? [] : [linked('Argv', ARGV)])
   runs.again = run
@@ -2337,6 +2368,45 @@ if (runs.again) {
 const last = runs.back ?? runs.again
 if (last) {
   const run = last
+  await step(
+    'an extension that works inside pages runs in a web page, and one that needs a toolbar button is refused',
+    async () => {
+      interface Listed {
+        id: string
+        cannotRun: string | null
+        problem: string | null
+        pending: boolean
+      }
+      const listed = await until('both extensions listed and the one in pages running', 30000, async () => {
+        const all = await run.page<Listed[]>(`return await window.__TAURI_INTERNALS__.invoke('extensions_list')`)
+        const inPages = all.find((one) => one.id === extensionIds.inPages)
+        const button = all.find((one) => one.id === extensionIds.button)
+        return inPages && button && !inPages.pending ? { inPages, button } : null
+      })
+      if (listed.inPages.cannotRun || listed.inPages.problem)
+        throw new Error(`the extension that works in pages is not running: ${JSON.stringify(listed)}`)
+      if (!listed.button.cannotRun?.includes('inside pages'))
+        throw new Error(`the extension with a button is not refused: ${JSON.stringify(listed)}`)
+      const url = `${await sited()}extensions`
+      const tab = await inApp<string>(`return orden.workspace.openPage(${JSON.stringify(url)})`)
+      const view = `document.querySelector('webview[data-web-tab="${tab}"]')`
+      const marks = await until('the page with the mark of the extension', 30000, async () =>
+        run.page<Record<string, string> | null>(`
+        const one = ${view}
+        try {
+          if (!one || one.isLoading()) return null
+          const said = await one.executeJavaScript('({ ...document.documentElement.dataset })')
+          if (said.driveInPages) return said
+          one.reload()
+          return null
+        } catch {
+          return null
+        }`),
+      )
+      if (marks.driveButton) throw new Error(`the refused extension ran in the page: ${JSON.stringify(marks)}`)
+      return { ...listed, marks }
+    },
+  )
   await step('a killed renderer is reported', async () => {
     const before = new Set(walked(crashFolder))
     void run.cdp.send('Page.crash', {}, run.session).catch(() => null)

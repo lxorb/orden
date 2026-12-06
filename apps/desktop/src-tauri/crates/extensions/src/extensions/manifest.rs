@@ -24,6 +24,36 @@ pub fn read(folder: &Path) -> Result<About, String> {
     Ok(about(&manifest, |key| message(folder, &manifest, key)))
 }
 pub const OLD: &str = "It uses an old format this browser no longer runs";
+#[cfg(feature = "electron")]
+pub const OUTSIDE_PAGES: &str = "Only extensions that work inside pages run in this build";
+#[cfg(feature = "electron")]
+const OUTSIDE: [&str; 13] = [
+    "action",
+    "browser_action",
+    "page_action",
+    "background",
+    "declarative_net_request",
+    "options_page",
+    "options_ui",
+    "chrome_url_overrides",
+    "devtools_page",
+    "side_panel",
+    "sidebar_action",
+    "omnibox",
+    "commands",
+];
+#[cfg(feature = "electron")]
+const IN_PAGES: [&str; 2] = ["storage", "unlimitedStorage"];
+#[cfg(feature = "electron")]
+fn inside_pages(manifest: &Value) -> bool {
+    let asks = manifest.get("permissions").and_then(Value::as_array).into_iter().flatten();
+    let scripts = manifest.get("content_scripts").and_then(Value::as_array);
+    OUTSIDE.iter().all(|key| manifest.get(key).is_none())
+        && asks
+            .filter_map(Value::as_str)
+            .all(|one| IN_PAGES.contains(&one) || one == "<all_urls>" || one.contains("://"))
+        && scripts.is_some_and(|all| !all.is_empty())
+}
 pub fn fault(folder: &Path) -> Option<String> {
     let Ok(text) = fs::read_to_string(folder.join("manifest.json")) else {
         return Some("Its files are missing".to_owned());
@@ -33,6 +63,10 @@ pub fn fault(folder: &Path) -> Option<String> {
     };
     if manifest.get("manifest_version").and_then(Value::as_u64).is_none_or(|version| version < 3) {
         return Some(OLD.to_owned());
+    }
+    #[cfg(feature = "electron")]
+    if !inside_pages(&manifest) {
+        return Some(OUTSIDE_PAGES.to_owned());
     }
     let locales = folder.join("_locales");
     match manifest.get("default_locale").and_then(Value::as_str) {
@@ -181,6 +215,36 @@ mod tests {
     use serde_json::json;
 
     use super::{about, fault, inside, OLD};
+
+    #[cfg(feature = "electron")]
+    #[test]
+    fn the_electron_build_runs_only_an_extension_that_works_inside_pages() {
+        use super::{inside_pages, OUTSIDE_PAGES};
+
+        let scripts = json!([{ "matches": ["https://*/*"], "js": ["in.js"] }]);
+        let fine = json!({ "manifest_version": 3, "content_scripts": scripts,
+            "permissions": ["storage", "https://a.test/*"], "host_permissions": ["<all_urls>"] });
+        assert!(inside_pages(&fine));
+        for (key, value) in [
+            ("action", json!({ "default_popup": "p.html" })),
+            ("background", json!({ "service_worker": "b.js" })),
+            ("declarative_net_request", json!({ "rule_resources": [] })),
+            ("options_ui", json!({ "page": "o.html" })),
+            ("permissions", json!(["contextMenus"])),
+            ("content_scripts", json!([])),
+        ] {
+            let mut asked = fine.clone();
+            asked[key] = value;
+            assert!(!inside_pages(&asked), "{key}");
+        }
+        let dir = std::env::temp_dir().join(format!("orden-outside-pages-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let mut button = fine.clone();
+        button["action"] = json!({});
+        std::fs::write(dir.join("manifest.json"), button.to_string()).expect("a manifest");
+        assert_eq!(fault(&dir).as_deref(), Some(OUTSIDE_PAGES));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_manifest_v3_extension_says_its_button_options_and_permissions() {

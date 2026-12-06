@@ -10,6 +10,7 @@ import type { AppKey } from './page-keys'
 import { asksOf, dialogOf } from './page-asks'
 import { own } from './permissions'
 import { certificateOf, heard as certified } from './certificates'
+import { extensionsIn } from './extensions'
 import { fillOf, passOf, pointerOf, selectOf, swipeOf } from './page-parts'
 import type { Told } from './page-parts'
 import { copyStores, merge, storeOf, usedLast, webOrigins } from './web-state'
@@ -287,6 +288,7 @@ export function forAgents(hooks: Agents): void {
 export function housedSession(session: Session): void {
   if (housedSessions.has(session)) return
   housedSessions.add(session)
+  extensionsIn(session)
   const grants = grantsOf(session)
   session.setPermissionRequestHandler((contents, permission, decide, details) => {
     if (agents?.owns(contents)) {

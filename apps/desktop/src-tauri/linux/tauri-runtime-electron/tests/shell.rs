@@ -595,6 +595,43 @@ fn a_hotkey_a_tray_a_menu_and_the_languages_reach_the_shell() {
 }
 
 #[test]
+fn an_extension_call_reaches_the_shell_and_comes_back_as_its_answer() {
+    let handle = tauri_runtime_electron::Shell::default();
+    let running = started_with(Transport::PostMessage, &["main"], handle.clone());
+    let asking = handle.clone();
+    let loading = std::thread::spawn(move || {
+        asking.extensions(
+            "Extensions.loadUnpacked",
+            json!({ "path": "/x/1.0" }),
+            std::time::Duration::from_secs(5),
+        )
+    });
+    let id = running.shell.until(|message, _| match message {
+        ToShell::Extensions { id, method, params }
+            if method == "Extensions.loadUnpacked" && params["path"] == "/x/1.0" =>
+        {
+            Some(*id)
+        }
+        _ => None,
+    });
+    running.shell.send(&FromShell::Reply { id, value: json!({ "value": { "id": "abc" } }) }, &[]);
+    assert_eq!(loading.join().expect("the asking thread"), Ok(json!({ "id": "abc" })));
+    let asking = handle.clone();
+    let refused = std::thread::spawn(move || {
+        asking.extensions("Extensions.uninstall", json!({}), std::time::Duration::from_secs(5))
+    });
+    let id = running.shell.until(|message, _| match message {
+        ToShell::Extensions { id, method, .. } if method == "Extensions.uninstall" => Some(*id),
+        _ => None,
+    });
+    running
+        .shell
+        .send(&FromShell::Reply { id, value: json!({ "error": "no such extension" }) }, &[]);
+    assert_eq!(refused.join().expect("the asking thread"), Err("no such extension".to_owned()));
+    assert_eq!(running.ended(), 0);
+}
+
+#[test]
 fn a_channel_streams_in_order_over_both_transports() {
     for transport in [Transport::PostMessage, Transport::Scheme] {
         let mut running = started(transport, &["main"]);
