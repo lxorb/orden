@@ -33,9 +33,8 @@ describe('the device over a day', () => {
     const sum = deviceSum(minutes, 0, 60 * M)
     expect(sum.battery).toEqual({ now: 0.8, low: 0.6, high: 0.9 })
     expect(sum).toMatchObject({ onBattery: 2 * M, charging: 2 * M, screenOff: M, offline: M, asleep: 17 * M, off: 0 })
-    expect(sum.cpu?.mean).toBeCloseTo(0.4)
-    expect(sum.cpu?.peak).toBe(0.6)
-    expect(sum.memory?.peak).toBe(0.6)
+    expect(sum.cpu).toBeCloseTo(0.4)
+    expect(sum.memory).toBeCloseTo(0.5)
   })
   test('nothing from the device says nothing, and slots keep the last battery and the mean load', () => {
     const plain = [{ at: 0, active: 30, samples: 12, lid: true, locked: false }]

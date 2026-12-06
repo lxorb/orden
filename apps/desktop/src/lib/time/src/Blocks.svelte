@@ -316,18 +316,24 @@
             <div class="line night" aria-hidden="true"><span class="clock"></span><span class="hair"></span></div>
           {/if}
         {/each}
-        {#if last}
+        {#if last !== undefined || shownOnly === null}
           <div class="line end">
-            <span class="clock">{last.kind === 'block' && last.span.end === null ? 'now' : clock(last.to)}</span>
+            <span class="clock"
+              >{!last ? '' : last.kind === 'block' && last.span.end === null ? 'now' : clock(last.to)}</span
+            >
+            {#if shownOnly === null}
+              <button
+                type="button"
+                class="block add"
+                aria-label="Add block"
+                title="Add block"
+                aria-haspopup="listbox"
+                data-time-add
+                onclick={(event) => addAfter(event.currentTarget, one.day, one.rows)}
+                ><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg></button
+              >
+            {/if}
           </div>
-        {/if}
-        {#if shownOnly === null}
-          <button
-            type="button"
-            class="orden-row is-short is-quiet add"
-            data-time-add
-            onclick={(event) => addAfter(event.currentTarget, one.day, one.rows)}>+ Add block</button
-          >
         {/if}
       </div>
     </section>
@@ -456,11 +462,17 @@
     min-width: var(--touch-target);
   }
   .blocks {
+    container: time-blocks / inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
     min-width: 0;
     padding-top: var(--space-2);
+  }
+  @container time-blocks (max-width: 22rem) {
+    .blocks:not(.phone) .word {
+      display: none;
+    }
   }
   .empty {
     margin: var(--space-4) 0;
@@ -618,9 +630,26 @@
     min-height: 0;
   }
   .add {
-    margin-top: var(--space-1);
-    margin-inline-start: 3.5rem;
-    width: auto;
+    justify-content: center;
+    width: 100%;
+    border: 1px dashed var(--line-strong);
+    background: none;
+    box-shadow: none;
     color: var(--muted);
+    font: inherit;
+  }
+  @media (hover: hover) {
+    .add:hover {
+      background: var(--surface-hover);
+      color: var(--muted-strong);
+    }
+  }
+  .add svg {
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
   }
 </style>

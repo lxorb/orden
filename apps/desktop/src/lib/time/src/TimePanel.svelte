@@ -6,12 +6,12 @@
   import ActivityLayer from './ActivityLayer.svelte'
   import ActivityMark from './ActivityMark.svelte'
   import Activities from './Activities.svelte'
+  import Blocks from './Blocks.svelte'
   import { daysAfter, ticking as tickingText } from './days'
   import { clock, length, nameOf, tintOf } from './look'
   import { managing } from './manage.svelte'
   import { openTime } from './open'
   import { rangeTotals } from './schedule'
-  import SideDay from './SideDay.svelte'
   import './start.svelte'
   import { time } from './time.svelte'
   import { ticking, watchedMinutes } from './watched.svelte'
@@ -94,7 +94,7 @@
 
   <section class="today" aria-label="Today">
     <p class="orden-section">Today<span>{length(total)}</span></p>
-    <SideDay from={today} to={tomorrow} {now} minutes={minutes.list} onmanage={manage} />
+    <Blocks from={today} to={tomorrow} {now} minutes={minutes.list} untracked single onmanage={manage} />
   </section>
 </div>
 

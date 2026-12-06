@@ -18,6 +18,12 @@ CONTRAST = """(selector) => {
   const [a, b] = [lit(rgb(getComputedStyle(mark).stroke)), lit(rgb(getComputedStyle(ground).backgroundColor))]
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }"""
+def came(page: Page, expression: str) -> bool:
+    try:
+        page.wait_for_function(expression, timeout=5000)
+    except Exception:
+        return False
+    return True
 def opened(browser: Browser, scheme: str) -> Page:
     page = DRIVE.page(browser, viewport={"width": 1280, "height": 820}, color_scheme=scheme)
     page.add_init_script(GATE)
@@ -43,9 +49,60 @@ def start_mark(page: Page, scheme: str) -> None:
     else:
         say(f"{scheme}: the chevron on Start stands {ratio:.1f}:1 from its button")
     DRIVE.shot(page, f"start-{scheme}", clip={"x": 0, "y": 0, "width": 1280, "height": 260})
+SEED = """async () => {
+  const time = await window.ordenApp.time()
+  const H = 3600000, M = 60000
+  const now = Date.now()
+  const work = time.addActivity('Work', 'blue', null, 'briefcase')
+  time.addActivity('Rest', 'green', null, 'coffee')
+  time.addSpan({ start: now - 5 * H, end: now - 4 * H, activity: work.id, source: 'manual' })
+  time.addSpan({ start: now - 3 * H, end: now - 2 * H, activity: null, source: 'manual' })
+  time.keepMinutes(Array.from({ length: 90 }, (_, index) => ({
+    at: Math.floor((now - 2 * H) / M) * M + index * M, active: 30, samples: 12, lid: true, locked: false,
+    cpu: index % 2 ? 0.2 : 0.6, memory: 0.5, battery: 0.8, ac: true, online: true, boot: now - 9 * H,
+  })))
+}"""
+def panel(page: Page, scheme: str) -> None:
+    page.evaluate("() => window.ordenApp.workspace.showRight('time')")
+    side = page.locator("[data-time-panel]")
+    side.locator("[data-time-block]").first.wait_for()
+    DRIVE.settled(page)
+    if side.get_by_text("Add block").count():
+        wrong(f"{scheme}: the panel still has an Add block button")
+    if not side.locator("[data-time-blocks] .end [data-time-add]").count():
+        wrong(f"{scheme}: the panel ends in no dashed block to add one")
+    DRIVE.shot(page, f"panel-{scheme}")
+    side.locator("[data-time-block] .body").first.click()
+    if not came(page, "!!document.querySelector('[data-time-panel] [data-time-editor]')"):
+        wrong(f"{scheme}: a click on a block in the panel did nothing")
+    else:
+        say(f"{scheme}: a click on a block in the panel opens it")
+    side.locator("[data-time-block] [data-time-chip]").last.click()
+    page.locator("[data-time-activities] [role=option]", has_text="Rest").click()
+    if not came(page, "[...document.querySelectorAll('[data-time-panel] [data-time-chip]')].some((one) => one.textContent.includes('Rest'))"):
+        wrong(f"{scheme}: a click on Rest in the panel's list closed it without picking it")
+    else:
+        say(f"{scheme}: a click on an activity in the panel's list picks it")
+    side.locator("[data-time-add]").click()
+    page.locator("[data-time-activities] [role=option]", has_text="Work").click()
+    if not came(page, "document.querySelectorAll('[data-time-panel] [data-time-block]').length === 3"):
+        wrong(f"{scheme}: the dashed block added nothing")
+def device(page: Page, scheme: str) -> None:
+    card = page.locator("[data-time-device-card]")
+    card.wait_for()
+    said = card.inner_text()
+    if "peak" in said.lower():
+        wrong(f"{scheme}: the device card still shows a peak: {said!r}")
+    else:
+        say(f"{scheme}: CPU and memory show the mean alone")
+    card.scroll_into_view_if_needed()
+    DRIVE.shot(page, f"tab-{scheme}")
 def drive(browser: Browser) -> None:
     for scheme in ("light", "dark"):
         page = opened(browser, scheme)
+        page.evaluate(SEED)
         start_mark(page, scheme)
+        device(page, scheme)
+        panel(page, scheme)
         page.context.close()
 raise SystemExit(DRIVE.run(drive, "the time tracker's controls read and answer a click"))

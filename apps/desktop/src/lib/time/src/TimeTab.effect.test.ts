@@ -368,17 +368,61 @@ describe('the time tracker beside the notes', () => {
     )
     shown(TimePanel)
     expect(target.querySelector('[data-time-today]')).toBeNull()
-    const blocks = [...target.querySelectorAll('[data-time-side-block]')]
+    const blocks = [...target.querySelectorAll('[data-time-block]')]
     expect(blocks.map((one) => one.querySelector('[data-time-chip]')?.textContent.trim())).toEqual(['Work', 'Work'])
     expect(blocks[0]?.textContent).toContain(length(2 * H))
     expect(target.querySelector('section[aria-label="Today"] .orden-section')?.textContent).toContain(length(3 * H))
     return vi.waitFor(() => {
       flushSync()
-      const unset = target.querySelector('[data-time-side-unset]')
+      const unset = target.querySelector('[data-time-unset]')
       expect(unset?.textContent).toContain('Choose activity')
       pressed(unset?.querySelector('button'))
       pressed(option('Rest'))
       expect(own().find((one) => one[0] === 'Rest')).toEqual(['Rest', at(11), at(12)])
+    })
+  })
+  test('a click on a block opens it to change its times, split, merge or delete it, as in the tab', () => {
+    const work = time.addActivity('Work')
+    time.schedule([{ kind: 'add', span: block('a', at(9), at(11), work.id) }])
+    shown(TimePanel)
+    pressed(target.querySelector('[data-time-block="a"] .body'))
+    const editor = target.querySelector('[data-time-editor]')
+    expect(editor).not.toBeNull()
+    expect(editor?.textContent).toContain('Split')
+  })
+  describe('with the presses the app hands its layers', () => {
+    const down = (event: Event) => overlays.pressed(event)
+    const up = (event: Event) => overlays.clicked(event)
+    beforeEach(() => {
+      document.addEventListener('pointerdown', down, true)
+      document.addEventListener('click', up, true)
+    })
+    afterEach(() => {
+      while (overlays.escape());
+      document.removeEventListener('pointerdown', down, true)
+      document.removeEventListener('click', up, true)
+    })
+    function pointed(element: Element | null | undefined) {
+      element?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      element?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      flushSync()
+    }
+    test('an activity picked by a click from a block’s chip or the dashed block is taken, not dropped', async () => {
+      const work = time.addActivity('Work')
+      time.addActivity('Rest')
+      time.schedule([
+        { kind: 'add', span: block('a', at(9), at(10), work.id) },
+        { kind: 'add', span: block('b', at(11), at(12), null) },
+      ])
+      shown(TimePanel)
+      pointed(target.querySelector('[data-time-block="b"] [data-time-chip]'))
+      expect(options().length).toBeGreaterThan(0)
+      pointed(option('Rest')?.querySelector('span'))
+      expect(time.span('b')?.activity).toBe(time.activities.find((one) => one.name === 'Rest')?.id)
+      await vi.waitFor(() => expect(options()).toEqual([]))
+      pointed(target.querySelector('[data-time-add]'))
+      pointed(option('Work'))
+      expect(own().filter((one) => one[0] === 'Work')).toHaveLength(2)
     })
   })
 })
@@ -556,7 +600,8 @@ test('the device card sums what this computer said of itself, and stays away whe
     target.querySelector(`[data-device-row="${name}"]`)?.textContent.replace(/\s+/g, ' ').trim()
   expect(row('Battery')).toContain('61%')
   expect(row('On battery')).toContain(length(30 * M))
-  expect(row('CPU')).toContain('25%')
+  expect(row('CPU')).toBe('CPU 25%')
+  expect(row('Memory')).toBe('Memory 50%')
 })
 test('the tracker offers no watch import or heart rate monitor, and shows no health a former version kept', async () => {
   await new Promise<void>((done, failed) => {
