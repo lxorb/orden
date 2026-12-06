@@ -3,6 +3,7 @@ import pass from 'page:web_pass'
 import pointer from 'page:web_pointer'
 import select from 'page:web_select'
 import swipe from 'page:web_swipe'
+import { whenSized } from './page-sized'
 
 interface Navigate extends Event {
   destination: { url: string; index: number; sameDocument: boolean }
@@ -43,7 +44,7 @@ Object.assign(here, {
 swipe()
 pointer()
 void (ipcRenderer.invoke('orden:parts') as Promise<{ pass?: boolean; select?: boolean } | null>).then((parts) => {
-  if (parts?.pass) pass()
+  if (parts?.pass) whenSized(globalThis, pass)
   if (parts?.select) select()
 })
 ipcRenderer.on('orden:do', (_event, id: number, what: string, asked: { id?: unknown; index?: unknown }) => {
