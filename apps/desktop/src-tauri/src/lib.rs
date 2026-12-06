@@ -662,6 +662,8 @@ const SHELL_TRAY: Option<orden_agents::shell::ShellTray> = None;
 fn first_of_all(handle: &tauri::AppHandle) {
     orden_crashes::crashes::start(handle, engine::NAME);
     #[cfg(not(feature = "electron"))]
+    engine::devtools::mark_window_thread();
+    #[cfg(not(feature = "electron"))]
     orden_crashes::crashes::hand_engine(orden_crashes::crashes::Engine {
         watch_page: engine::page_stack::watch,
         page_stack: engine::page_stack::stack,

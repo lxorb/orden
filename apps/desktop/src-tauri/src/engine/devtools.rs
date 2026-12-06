@@ -1,11 +1,12 @@
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::sync::mpsc::{sync_channel, SyncSender};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::thread::ThreadId;
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tauri::Webview;
+use tauri::{Manager as _, Webview};
 use tauri_runtime_cef::{allocate_devtools_message_id, DevToolsProtocol, WebviewCefExt as _};
 
 type Hearing = Arc<dyn Fn(&str, Option<&str>, &Value) + Send + Sync>;
@@ -17,6 +18,13 @@ struct Page {
 }
 type Pages = Mutex<HashMap<String, Arc<Page>>>;
 static PAGES: LazyLock<Pages> = LazyLock::new(Mutex::default);
+static WINDOW_THREAD: OnceLock<ThreadId> = OnceLock::new();
+pub(crate) fn mark_window_thread() {
+    let _ = WINDOW_THREAD.set(std::thread::current().id());
+}
+fn on_window_thread() -> bool {
+    WINDOW_THREAD.get().is_some_and(|id| *id == std::thread::current().id())
+}
 fn page(view: &Webview) -> Result<Arc<Page>, String> {
     page_in(&PAGES, view.label(), |made| {
         let heard = Arc::clone(made);
@@ -97,6 +105,14 @@ pub fn call(
         .send_dev_tools_message(asking(id, method, params, session).to_string().as_bytes())
         .map_err(|error| format!("the page's agent could not be reached: {error}"));
     let outcome = sent.and_then(|()| {
+        if on_window_thread() {
+            orden_base::logs::say(
+                view.app_handle(),
+                "warn",
+                &format!("stall: {method} was asked on the window's thread, which answers it"),
+            );
+            return Err(format!("{method} cannot be answered on the window's thread"));
+        }
         waiting.recv_timeout(patience).map_err(|_| format!("the page did not answer {method}"))?
     });
     page.waiting.held().remove(&id);
