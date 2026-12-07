@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { carriesAi } from '../ai-build'
+import { releaseHistory } from '../../../scripts/release-notes.mjs'
 
 const app = resolve(import.meta.dirname, '..')
 const built = mkdtempSync(join(tmpdir(), 'orden-web-'))
@@ -40,7 +41,10 @@ beforeAll(() => {
   })
   const assets = join(built, 'assets')
   const names = readdirSync(assets)
-  code = names.filter((one) => one.endsWith('.js')).map((one) => readFileSync(join(assets, one), 'utf8'))
+  const news = (releaseHistory(app) as { added: string[] }[]).flatMap((one) => one.added)
+  const withoutNews = (text: string) =>
+    news.reduce((left, line) => left.split(line).join('').split(JSON.stringify(line).slice(1, -1)).join(''), text)
+  code = names.filter((one) => one.endsWith('.js')).map((one) => withoutNews(readFileSync(join(assets, one), 'utf8')))
   sources = names
     .filter((one) => one.endsWith('.js.map'))
     .flatMap((one) => (JSON.parse(readFileSync(join(assets, one), 'utf8')) as { sources: string[] }).sources)
