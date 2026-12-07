@@ -405,13 +405,17 @@ function editorMenu(
     { label: 'Page break', icon: SeparatorHorizontal, run: run(insertPageBreak) },
     DIVIDER,
     ...composerEntries(view),
-    DIVIDER,
-    {
-      label: modes.sourceIn(view) ? 'Leave source mode' : 'Source mode',
-      icon: FileCode,
-      hint: shortcuts.hint('app.source'),
-      run: () => modes.toggleSource(view),
-    },
+    ...(modes.sourceable(view)
+      ? [
+          DIVIDER,
+          {
+            label: modes.sourceIn(view) ? 'Leave source mode' : 'Source mode',
+            icon: FileCode,
+            hint: shortcuts.hint('app.source'),
+            run: () => modes.toggleSource(view),
+          },
+        ]
+      : []),
   ]
 }
 function recordingEntries(view: EditorView | undefined, at: number | null): MenuEntry[] {

@@ -160,6 +160,32 @@ def card(page: Page, root: str) -> None:
         say(f"ok   [card] the file keeps them: sizes {held['sizes']} align {held['align']}")
 
 
+def left_open(page: Page, root: str) -> None:
+    node = page.locator('.node[data-id="t"]').first
+    node.dblclick()
+    wait_for(page, "!!document.querySelector('.node[data-id=\"t\"] .cm-content')", "the card editor again")
+    page.wait_for_timeout(300)
+    before = page.evaluate("() => document.querySelector('.node[data-id=\"t\"] .cm-content').textContent")
+    page.evaluate("async (path) => window.ordenApp.workspace.openEntry(path, { activate: true })", f"{root}/Marked.md")
+    wait_for(page, "!!document.querySelector('.cm-content')", "the note again")
+    page.wait_for_timeout(500)
+    note = page.locator('.cm-content:visible').first
+    note.click()
+    page.evaluate(SELECT_WORD, "words")
+    page.wait_for_timeout(400)
+    page.locator('.orden-bar-at[role="toolbar"] button[aria-label="Bold"]').first.click()
+    page.wait_for_timeout(400)
+    after = page.evaluate("() => document.querySelector('.node[data-id=\"t\"] .cm-content')?.textContent ?? null")
+    bolded = page.locator('.cm-content:visible').first.inner_text()
+    say(f"[left open] card {before!r} -> {after!r}, note {bolded!r}")
+    if after not in (None, before):
+        wrong("[left open] Bold in the note changed a card left open in a hidden tab")
+    elif "**words**" not in page.evaluate("() => window.ordenApp.workspace.active.note.text ?? ''") and not page.locator('.cm-content:visible strong, .cm-content:visible .cm-strong, .cm-content:visible [class*="strong"]').count():
+        wrong("[left open] Bold did not reach the note")
+    else:
+        say("ok   [left open] the bar formats the note, not the card left open")
+
+
 def drive(browser: Browser) -> None:
     page = DRIVE.page(browser, viewport={"width": 1280, "height": 820})
     DRIVE.open(page)
@@ -168,6 +194,7 @@ def drive(browser: Browser) -> None:
     note(page, root)
     page.keyboard.press("Escape")
     card(page, root)
+    left_open(page, root)
     page.close()
 
 

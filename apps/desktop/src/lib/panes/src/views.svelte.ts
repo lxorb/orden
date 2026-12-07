@@ -24,6 +24,10 @@ class Views {
   hold(view: EditorView) {
     this.aside = view
   }
+  get writing(): EditorView | null {
+    const view = this.aside
+    return view?.dom.isConnected && !view.dom.closest('[hidden],[inert]') ? view : null
+  }
   release(view: EditorView) {
     if (this.aside === view) this.aside = null
     if (this.reporting !== view) return

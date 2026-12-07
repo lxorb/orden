@@ -177,9 +177,10 @@ providePort('commands.app', {
 })
 providePort('editor.menu', {
   show: (event, view, path) => {
-    void Promise.all([import('./editor-menu/src/api'), commandRowsLoaded()]).then(([{ showEditorMenu }]) =>
-      showEditorMenu(event, view as Parameters<typeof showEditorMenu>[1], path),
-    )
+    void Promise.all([import('./editor-menu/src/api'), commandRowsLoaded()]).then(([{ showEditorMenu }]) => {
+      const editor = view as NonNullable<Parameters<typeof showEditorMenu>[1]>
+      if (editor.dom.isConnected) showEditorMenu(event, editor, path)
+    })
   },
 })
 if (__AI__) registerCommandRows('ai-accounts', async () => (await import('./ai-providers/src/api')).accountRows)

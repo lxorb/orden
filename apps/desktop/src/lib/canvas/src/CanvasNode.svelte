@@ -149,7 +149,7 @@
     if (node.type !== 'text' && node.type !== 'shape') return
     typed = words ?? ''
     handed = null
-    editor = createEditor({
+    const view = createEditor({
       parent: host,
       doc: typed,
       onChange: (doc: Text) => {
@@ -163,25 +163,35 @@
       openLink: followHref,
       shortcuts: shortcuts.forEditor,
       selection: { anchor: typed.length },
-      onSelection: (view: EditorView) => views.moved(view),
+      onSelection: (one: EditorView) => views.moved(one),
     })
-    views.hold(editor)
-    if (readOnly) setReadOnlyMode(editor, true)
+    editor = view
+    if (readOnly) setReadOnlyMode(view, true)
     const textMenu = portOf('editor.menu')
     const menu = (event: MouseEvent) => {
-      if (!textMenu.ok || !editor) return
+      if (!textMenu.ok) return
       event.preventDefault()
       event.stopPropagation()
-      textMenu.value.show(event, editor, canvasPath)
+      textMenu.value.show(event, view, canvasPath)
+    }
+    const focused = () => views.hold(view)
+    const blurred = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && host.contains(event.relatedTarget)) return
+      queueMicrotask(() => {
+        if (!view.hasFocus) views.release(view)
+      })
     }
     const pressed = (event: PointerEvent) => {
       if (textMenu.ok && event.button === 2) event.stopPropagation()
     }
     host.addEventListener('contextmenu', menu)
     host.addEventListener('pointerdown', pressed)
-    const clicked = caret ? editor.posAtCoords(caret) : null
-    if (clicked !== null) editor.dispatch({ selection: { anchor: clicked } })
-    editor.focus()
+    host.addEventListener('focusin', focused)
+    host.addEventListener('focusout', blurred)
+    const clicked = caret ? view.posAtCoords(caret) : null
+    if (clicked !== null) view.dispatch({ selection: { anchor: clicked } })
+    view.focus()
+    views.hold(view)
     const release = holdEdits(hand)
     return {
       destroy: () => {
@@ -189,14 +199,17 @@
         hand()
         host.removeEventListener('contextmenu', menu)
         host.removeEventListener('pointerdown', pressed)
-        if (editor) views.release(editor)
-        editor?.destroy()
-        editor = undefined
+        host.removeEventListener('focusin', focused)
+        host.removeEventListener('focusout', blurred)
+        views.release(view)
+        view.destroy()
+        if (editor === view) editor = undefined
       },
     }
   }
   let sounds: readonly EventTarget[] = []
   onDestroy(() => {
+    if (editor) views.release(editor)
     editor?.destroy()
     editor = undefined
     if (sounds.length) onplaying?.(false)
