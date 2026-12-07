@@ -1363,19 +1363,22 @@ if (runs.first) {
       })
       return red
     }
-    done.wrong = await seen('mispeltt', true)
-    await run.shot('spelling-wrong.png')
-    done.right = await seen('window', false)
-    if (process.platform === 'linux') {
-      done.germanInEnglish = await seen('Zusammenfassung', true)
-      done.told = await answerOf(run, 'spell_languages', { languages: ['de-DE'] })
-      done.germanInGerman = await seen('Zusammenfassung', false)
-      done.wrongInGerman = await seen('Zusamenfasung', true)
-      done.both = await answerOf(run, 'spell_languages', { languages: ['de-DE', 'en-US'] })
-      done.englishAndGerman = await seen('Zusammenfassung window', false)
+    try {
+      done.wrong = await seen('mispeltt', true)
+      await run.shot('spelling-wrong.png')
+      done.right = await seen('window', false)
+      if (process.platform === 'linux') {
+        done.germanInEnglish = await seen('Zusammenfassung', true)
+        done.told = await answerOf(run, 'spell_languages', { languages: ['de-DE'] })
+        done.germanInGerman = await seen('Zusammenfassung', false)
+        done.wrongInGerman = await seen('Zusamenfasung', true)
+        done.both = await answerOf(run, 'spell_languages', { languages: ['de-DE', 'en-US'] })
+        done.englishAndGerman = await seen('Zusammenfassung window', false)
+      }
+      return done
+    } finally {
+      await run.page(`document.querySelector('#drive-words')?.remove(); return true`)
     }
-    await run.page(`document.querySelector('#drive-words')?.remove(); return true`)
-    return done
   })
   await step('a notice reaches the system, and on macOS a click on it or on a reminder reaches the page', async () => {
     const title = `${MARKER} notice`
@@ -1732,26 +1735,29 @@ if (runs.first) {
       const was = ws.activeTabId ?? null
       ws.activate(note.id)
       return was`)
-    const spot = await until('the text of the note', 10000, async () =>
-      run.page<Point | null>(`
-        const line = [...document.querySelectorAll('.cm-content .cm-line')].find((one) => one.innerText.trim() && one.getBoundingClientRect().width > 40)
-        if (!line) return null
-        const box = line.getBoundingClientRect()
-        return { x: box.x + 20, y: box.y + box.height / 2 }`),
-    )
-    gesture(clicked(await onScreen(run, spot)))
-    await until('the note to take the keyboard', 10000, async () =>
-      run.page<boolean>(`return !!document.activeElement?.closest('.cm-content')`),
-    )
-    const before = await run.page<number>(`return ${finds}`)
-    gesture(keys(mac ? 'cmd+f' : 'control+f'))
-    const after = await until("the note's find bar", 10000, async () =>
-      run.page<number>(`return ${finds} > ${before} ? ${finds} : 0`),
-    )
-    gesture(keys('escape'))
-    if (was) await inApp(`orden.workspace.activate(${JSON.stringify(was)}); return true`)
-    await sleep(800)
-    return { before, after }
+    try {
+      const spot = await until('the text of the note', 10000, async () =>
+        run.page<Point | null>(`
+          const line = [...document.querySelectorAll('.cm-content .cm-line')].find((one) => one.innerText.trim() && one.getBoundingClientRect().width > 40)
+          if (!line) return null
+          const box = line.getBoundingClientRect()
+          return { x: box.x + 20, y: box.y + box.height / 2 }`),
+      )
+      gesture(clicked(await onScreen(run, spot)))
+      await until('the note to take the keyboard', 10000, async () =>
+        run.page<boolean>(`return !!document.activeElement?.closest('.cm-content')`),
+      )
+      const before = await run.page<number>(`return ${finds}`)
+      gesture(keys(mac ? 'cmd+f' : 'control+f'))
+      const after = await until("the note's find bar", 10000, async () =>
+        run.page<number>(`return ${finds} > ${before} ? ${finds} : 0`),
+      )
+      return { before, after }
+    } finally {
+      gesture(keys('escape'))
+      if (was) await inApp(`orden.workspace.activate(${JSON.stringify(was)}); return true`)
+      await sleep(800)
+    }
   })
   await step("a web page's dialogs, questions, leaving and new windows are asked in the app", async () => {
     const inPage = (code: string): string =>
@@ -2301,9 +2307,8 @@ await step('a note named on the command line opens at launch', async () => {
 if (runs.again) {
   const run = runs.again
   await step('a web tab comes back after the app was closed, with its cookie', async () => {
-    const before = await run.page<string | null>(
-      `return document.querySelector('.tab.active .pick[data-tab]')?.dataset.tab ?? null`,
-    )
+    const actives = `[...document.querySelectorAll('.tab.active .pick[data-tab]')].map((one) => one.dataset.tab)`
+    const before = await run.page<string[]>(`return ${actives}`)
     const tab = await until('the web tab in the strip', 30000, async () =>
       run.page<Point | null>(`
         const one = [...document.querySelectorAll('.tab .pick[data-tab]')].find((each) => each.closest('.tab').innerText.includes(${JSON.stringify(WEB_TITLE)}))
@@ -2323,14 +2328,17 @@ if (runs.again) {
           return null
         }`),
     )
-    const back = await run.page<Point | null>(`
-      const one = document.querySelector(${JSON.stringify(`.tab .pick[data-tab="${before ?? ''}"]`)})
-      if (!one) return null
-      const box = one.getBoundingClientRect()
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }`)
-    if (back)
-      for (const type of ['mousePressed', 'mouseReleased'])
-        await run.cdp.send('Input.dispatchMouseEvent', { type, ...back, button: 'left', clickCount: 1 }, run.session)
+    const now = await run.page<string[]>(`return ${actives}`)
+    for (const id of before.filter((one) => !now.includes(one))) {
+      const back = await run.page<Point | null>(`
+        const one = document.querySelector(${JSON.stringify(`.tab .pick[data-tab="${id}"]`)})
+        if (!one) return null
+        const box = one.getBoundingClientRect()
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }`)
+      if (back)
+        for (const type of ['mousePressed', 'mouseReleased'])
+          await run.cdp.send('Input.dispatchMouseEvent', { type, ...back, button: 'left', clickCount: 1 }, run.session)
+    }
     if (!cookie.includes('kept=1')) throw new Error(`the cookie was not kept: ${cookie}`)
     return { cookie }
   })
