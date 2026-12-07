@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { holdEdits } from '@orden/contracts'
+  import { holdEdits, portOf } from '@orden/contracts'
   import { onDestroy } from 'svelte'
   import {
     createEditor,
@@ -32,6 +32,7 @@
   import { links } from '../../link-index/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { followHref } from '../../workspace/src/api'
+  import { views } from '../../panes/src/api'
 
   const {
     node,
@@ -162,8 +163,18 @@
       openLink: followHref,
       shortcuts: shortcuts.forEditor,
       selection: { anchor: typed.length },
+      onSelection: (view: EditorView) => views.moved(view),
     })
+    views.hold(editor)
     if (readOnly) setReadOnlyMode(editor, true)
+    const menu = (event: MouseEvent) => {
+      const port = portOf('editor.menu')
+      if (!port.ok || !editor) return
+      event.preventDefault()
+      event.stopPropagation()
+      port.value.show(event, editor, canvasPath)
+    }
+    host.addEventListener('contextmenu', menu)
     const clicked = caret ? editor.posAtCoords(caret) : null
     if (clicked !== null) editor.dispatch({ selection: { anchor: clicked } })
     editor.focus()
@@ -172,6 +183,8 @@
       destroy: () => {
         release()
         hand()
+        host.removeEventListener('contextmenu', menu)
+        if (editor) views.release(editor)
         editor?.destroy()
         editor = undefined
       },

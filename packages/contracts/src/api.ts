@@ -208,6 +208,7 @@ export {
   type SearchPort,
   type SearchSort,
   type AppCommandsPort,
+  type EditorMenuPort,
   type NoticePort,
   type ShellFocusPort,
   registerSurfaces,

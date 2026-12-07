@@ -20,6 +20,16 @@ class Views {
     this.chosen = 0
   }
   chosen = $state(0)
+  aside = $state<EditorView | null>(null)
+  hold(view: EditorView) {
+    this.aside = view
+  }
+  release(view: EditorView) {
+    if (this.aside === view) this.aside = null
+    if (this.reporting !== view) return
+    this.reporting = null
+    this.chosen = 0
+  }
   private reporting: EditorView | null = null
   selectedText(): string {
     const view = this.reporting

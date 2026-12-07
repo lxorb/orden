@@ -1,3 +1,4 @@
+import Highlighter from 'lucide/dist/esm/icons/highlighter.mjs'
 import IndentDecrease from 'lucide/dist/esm/icons/list-indent-decrease.mjs'
 import IndentIncrease from 'lucide/dist/esm/icons/list-indent-increase.mjs'
 import Link from 'lucide/dist/esm/icons/link.mjs'
@@ -33,7 +34,6 @@ const MARKS: Record<string, string> = {
   'format.bold': 'B',
   'format.italic': 'I',
   'format.strikethrough': 'S',
-  'format.highlight': 'M',
   'format.underline': 'U',
   'format.code': '<>',
   'format.clear': '×',
@@ -57,6 +57,7 @@ const MARKS: Record<string, string> = {
   'paragraph.rule': '––',
 }
 const GLYPHS: Record<string, IconNode> = {
+  'format.highlight': Highlighter,
   'format.link': Link,
   'paragraph.task-list': ListTodo,
   'paragraph.bullet-list': List,
