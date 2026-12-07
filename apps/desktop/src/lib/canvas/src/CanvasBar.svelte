@@ -9,7 +9,7 @@
   import { ABOUT, hinted, MARKS, PEN_ICONS, PEN_NAMES, PLACING, RUBBING, type ToolMark, WORDS } from './glyphs'
   import { DEFAULT_INK, shownInk } from '../../plane/src/api'
   import { nearestDock, pens, upright } from './pens.svelte'
-  import { frameOf, closeOnBack, overlays, viewport } from '../../ui-kit/src/api'
+  import { frameOf, closeOnBack, holdBottom, overlays, viewport } from '../../ui-kit/src/api'
   import { type Tool } from './pointer'
   import { shortcuts } from '../../shortcuts/src/api'
   import { tools } from './tools.svelte'
@@ -174,6 +174,18 @@
     carried = null
   }
   const standing = $derived(upright(pens.dock))
+  let bar = $state<HTMLElement>()
+  $effect(() => {
+    const shown = bar
+    if (!shown || pens.dock !== 'bottom' || typeof ResizeObserver === 'undefined') return
+    const room = holdBottom()
+    const watcher = new ResizeObserver(([seen]) => room.take(seen?.borderBoxSize[0]?.blockSize ?? 0))
+    watcher.observe(shown)
+    return () => {
+      watcher.disconnect()
+      room.leave()
+    }
+  })
   const swatch = $derived(shownInk(nib.colour))
 </script>
 
@@ -235,7 +247,7 @@
       </div>
     {/if}
 
-    <div class="bar">
+    <div class="bar" bind:this={bar}>
       <span
         class="grip"
         class:grabbed

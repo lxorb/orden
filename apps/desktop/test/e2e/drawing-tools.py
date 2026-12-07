@@ -145,6 +145,7 @@ def bar_docks(page: Page, scheme: str) -> None:
         label = f"{maker}-{scheme}"
         box = made(page, maker, f"dock-{label}")
         docked(page, label, "bottom")
+        clear_of_bar(page, label)
         shot(page, f"bar-bottom-{label}")
         carry_bar(page, (box["x"] + 30, box["y"] + box["height"] / 2))
         docked(page, label, "left")
@@ -232,6 +233,24 @@ window.__TAURI_OS_PLUGIN_INTERNALS__ = { platform: 'android', family: 'unix', os
 localStorage.setItem('orden:pen-seen', 'yes');
 localStorage.setItem('orden:finger-draws', 'yes');
 """
+UNDER_BAR = """
+() => {
+  const shown = (one) => { const box = one.getBoundingClientRect(); return box.width > 0 && box.height > 0 && getComputedStyle(one).opacity !== '0' }
+  const bar = [...document.querySelectorAll('.cluster > .bar')].find(shown)
+  if (!bar) return ['no bar']
+  const held = bar.getBoundingClientRect()
+  return [...document.querySelectorAll('[data-region="status"] > *, [data-region="status"] footer > *, .notices > *, .fab')]
+    .filter(shown)
+    .filter((one) => { const box = one.getBoundingClientRect(); return box.left < held.right && box.right > held.left && box.top < held.bottom && box.bottom > held.top })
+    .map((one) => `${one.className || one.tagName} "${one.textContent.trim().slice(0, 20)}"`)
+}
+"""
+def clear_of_bar(page: Page, label: str) -> None:
+    under = page.evaluate(UNDER_BAR)
+    if under:
+        wrong(f"[{label}] these sit on the pen bar: {under}")
+    else:
+        say(f"ok   [{label}] nothing at the bottom of the screen sits on the pen bar")
 def on_device(browser: Browser, device: str, scheme: str) -> None:
     tablet = device == "tablet"
     context = browser.new_context(
@@ -256,6 +275,8 @@ def on_device(browser: Browser, device: str, scheme: str) -> None:
     shot(page, f"device-template-{device}-{scheme}")
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
+    clear_of_bar(page, f"{device}-{scheme}")
+    shot(page, f"device-bottom-{device}-{scheme}")
     open_picker(page)
     shot(page, f"device-colour-picker-{device}-{scheme}")
     page.keyboard.press("Escape")

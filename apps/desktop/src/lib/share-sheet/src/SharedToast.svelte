@@ -20,7 +20,7 @@
   .told {
     position: fixed;
     inset-inline: max(var(--space-3), var(--inset-left, 0px)) max(var(--space-3), var(--inset-right, 0px));
-    bottom: calc(var(--inset-bottom, 0px) + var(--space-4));
+    bottom: calc(max(var(--inset-bottom, 0px), var(--tools-bottom, 0px)) + var(--space-4));
     z-index: var(--z-notice);
     display: grid;
     grid-template-columns: 1fr;

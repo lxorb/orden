@@ -66,7 +66,7 @@
   .mode {
     position: absolute;
     inset-inline-start: var(--card-room);
-    bottom: var(--card-room);
+    bottom: calc(var(--card-room) + var(--tools-bottom, 0px));
     z-index: var(--z-float);
     padding: 4px var(--space-4);
     font-family: var(--font-mono);
@@ -84,7 +84,7 @@
   footer {
     position: absolute;
     inset-inline-end: var(--card-room);
-    bottom: var(--card-room);
+    bottom: calc(var(--card-room) + var(--tools-bottom, 0px));
     z-index: var(--z-float);
     display: flex;
     gap: var(--space-3);
@@ -117,6 +117,6 @@
   :global([data-touch]) footer.paper {
     display: flex;
     pointer-events: none;
-    bottom: var(--inset-bottom);
+    bottom: max(var(--inset-bottom), var(--tools-bottom, 0px));
   }
 </style>

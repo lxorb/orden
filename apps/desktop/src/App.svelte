@@ -1121,8 +1121,8 @@
     z-index: var(--z-sheet);
   }
   .notices:has(> :global(*)) {
-    padding: var(--space-2) max(var(--space-4), var(--inset-right)) calc(var(--space-3) + var(--inset-bottom))
-      max(var(--space-4), var(--inset-left));
+    padding: var(--space-2) max(var(--space-4), var(--inset-right))
+      calc(var(--space-3) + max(var(--inset-bottom), var(--tools-bottom, 0px))) max(var(--space-4), var(--inset-left));
   }
   main.tabbed .notices:has(> :global(*)) {
     padding-bottom: calc(var(--space-3) + var(--inset-bottom) + var(--touch-row));
@@ -1149,7 +1149,7 @@
   .fab {
     position: absolute;
     inset-inline-end: max(var(--space-4), var(--inset-right));
-    bottom: calc(var(--space-4) + var(--inset-bottom));
+    bottom: calc(var(--space-4) + max(var(--inset-bottom), var(--tools-bottom, 0px)));
     z-index: var(--z-float);
     width: var(--touch-row);
     height: var(--touch-row);

@@ -30,7 +30,7 @@
   .own {
     position: fixed;
     inset-inline: 0;
-    bottom: calc(var(--inset-bottom, 0px) + var(--touch-row) + var(--space-3));
+    bottom: calc(max(var(--inset-bottom, 0px) + var(--touch-row), var(--tools-bottom, 0px)) + var(--space-3));
     z-index: var(--z-sheet);
     display: grid;
     grid-template-columns: minmax(0, 28rem);
