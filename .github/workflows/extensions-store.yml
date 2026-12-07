@@ -124,7 +124,7 @@ jobs:
               ;;
             *)
               python3 -m venv "$RUNNER_TEMP/store"
-              "$RUNNER_TEMP/store/bin/pip" install --quiet mss
+              "$RUNNER_TEMP/store/bin/pip" install --quiet mss pyobjc-framework-Quartz pyobjc-framework-Cocoa
               "$RUNNER_TEMP/store/bin/python" "${drive[@]}"
               ;;
           esac
