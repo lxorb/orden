@@ -153,6 +153,37 @@ def bar_docks(page: Page, scheme: str) -> None:
         shot(page, f"bar-right-{label}")
         carry_bar(page, (box["x"] + box["width"] / 2, box["y"] + box["height"] - 30))
         docked(page, label, "bottom")
+KEPT_PAGES = "async () => { await window.ordenApp.workspace.writeNow(); return JSON.parse(window.ordenApp.workspace.active.note.latest).orden?.pages ?? [] }"
+def templates(page: Page, scheme: str) -> None:
+    made(page, "createPages", f"template-{scheme}")
+    page.locator('.cluster:visible button[aria-label="Page"]').first.click()
+    page.wait_for_selector(".template", timeout=5000)
+    page.locator('.template button[aria-label="Grid"]').click()
+    page.locator('.template button[aria-label="Large"]').click()
+    page.wait_for_timeout(400)
+    shot(page, f"template-{scheme}")
+    kept = page.evaluate(KEPT_PAGES)
+    if not kept or kept[0].get("pattern") != "grid" or kept[0].get("spacing") != "large":
+        wrong(f"[{scheme}] the page did not keep a large grid: {kept}")
+    else:
+        say(f"ok   [{scheme}] the page keeps the large grid chosen for it")
+    ruling = page.evaluate("() => [...document.querySelectorAll('.sheet')].find((one) => one.getClientRects().length > 0)?.style.backgroundImage ?? ''")
+    if "29px" not in ruling:
+        wrong(f"[{scheme}] the page is not ruled at the large step: {ruling[:120]}")
+    page.locator('.template button[aria-label="Blank"]').click()
+    page.wait_for_timeout(200)
+    if not page.locator('.template button[aria-label="Small"]').is_disabled():
+        wrong(f"[{scheme}] a blank page still offers sizes for a ruling it does not have")
+    page.locator('.template button[aria-label="Dots"]').click()
+    page.locator('.template button[aria-label="Small"]').click()
+    page.keyboard.press("Escape")
+    page.evaluate("() => window.ordenApp.pages.current.store.addPage()")
+    page.wait_for_timeout(400)
+    kept = page.evaluate(KEPT_PAGES)
+    if len(kept) != 2 or kept[1].get("pattern") != "dots" or kept[1].get("spacing") != "small":
+        wrong(f"[{scheme}] a new page does not follow the ruling of the one before: {kept}")
+    else:
+        say(f"ok   [{scheme}] a new page takes the small dots of the one before")
 def drive(browser: Browser) -> None:
     for scheme in ("dark", "light"):
         page = DRIVE.page(browser, viewport={"width": 1180, "height": 820}, color_scheme=scheme)
@@ -161,8 +192,9 @@ def drive(browser: Browser) -> None:
         lasso_seen(page, "createCanvas", f"canvas-{scheme}")
         lasso_seen(page, "createPages", f"pages-{scheme}")
         bar_docks(page, scheme)
+        templates(page, scheme)
         if scheme == "dark":
             stroke_eraser(page, "createCanvas")
             stroke_eraser(page, "createPages")
         page.context.close()
-raise SystemExit(DRIVE.run(drive, "the lasso shows in every theme, the bar docks flush to any edge with a mouse, and the eraser takes whole strokes as it comes"))
+raise SystemExit(DRIVE.run(drive, "the lasso shows in every theme, the bar docks flush to any edge with a mouse, a page takes a ruling of any size, and the eraser takes whole strokes as it comes"))

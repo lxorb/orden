@@ -1,15 +1,11 @@
 <script lang="ts">
   import File from 'lucide/dist/esm/icons/file.mjs'
   import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
-  import Grid3x3 from 'lucide/dist/esm/icons/grid-3x3.mjs'
-  import Grip from 'lucide/dist/esm/icons/grip.mjs'
   import ScrollText from 'lucide/dist/esm/icons/scroll-text.mjs'
-  import Square from 'lucide/dist/esm/icons/square.mjs'
-  import TextAlignJustify from 'lucide/dist/esm/icons/text-align-justify.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import type { IconNode } from 'lucide'
   import { moved, removed, reshaped } from '@orden/markdown/pages'
-  import { type Canvas, type PageNode, type Paper, PAPER_NAMES, type Pattern, PATTERNS } from '@orden/markdown/canvas'
+  import { type Canvas, type PageNode, type Paper, PAPER_NAMES, PATTERNS } from '@orden/markdown/canvas'
   import { inkOnPaper, isPaper, paintSketch, paperInk, readPalette } from '../../plane/src/api'
   import {
     carryPage,
@@ -25,6 +21,7 @@
   import { densityFor, paperOf } from '../../pdf/src/api'
   import { sameSheet, type SheetDrawn, sheetDrawn, shelvesOf, shownOf, thumbSize } from './thumbs'
   import { pages as showing } from './showing.svelte'
+  import { PATTERN_ICONS, PATTERN_WORDS } from './templates'
   import { ListView } from '../../windows/src/api'
   import { workspace } from '../../workspace/src/api'
 
@@ -249,18 +246,6 @@
     const at = store?.addPage(after) ?? 0
     if (at) store?.turnTo(at)
   }
-  const WORDS: Record<Pattern, string> = {
-    blank: 'Blank',
-    lines: 'Lines',
-    grid: 'Grid',
-    dots: 'Dots',
-  }
-  const PATTERN_ICONS: Record<Pattern, IconNode> = {
-    blank: Square,
-    lines: TextAlignJustify,
-    grid: Grid3x3,
-    dots: Grip,
-  }
   const PAPER_ICONS: Record<Paper, IconNode> = {
     a4: File,
     letter: File,
@@ -300,7 +285,7 @@
       })),
       DIVIDER,
       ...PATTERNS.map((pattern) => ({
-        label: WORDS[pattern],
+        label: PATTERN_WORDS[pattern],
         icon: PATTERN_ICONS[pattern],
         disabled: page.pattern === pattern,
         run: () => {

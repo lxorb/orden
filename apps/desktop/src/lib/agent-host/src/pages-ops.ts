@@ -24,6 +24,7 @@ export function readablePages(canvas: Canvas, reads: ReadonlyMap<string, Read> =
       number: at + 1,
       paper: page.paper,
       pattern: page.pattern,
+      ...(page.spacing ? { spacing: page.spacing } : {}),
       width: page.width,
       height: page.height,
       ...(page.file ? { pdf: { file: page.file, page: page.page } } : {}),

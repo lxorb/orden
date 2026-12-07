@@ -60,10 +60,23 @@ export { endless, isPaper, type Paper, PAPER_NAMES, PAPERS, paperSized } from '.
 export const PATTERNS = ['blank', 'lines', 'grid', 'dots'] as const
 export type Pattern = (typeof PATTERNS)[number]
 export const isPattern = (value: unknown): value is Pattern => PATTERNS.some((one) => one === value)
+export const SPACINGS = ['small', 'medium', 'large'] as const
+export type Spacing = (typeof SPACINGS)[number]
+const isSpacing = (value: unknown): value is Spacing => SPACINGS.some((one) => one === value)
+const STEPS: Record<Exclude<Pattern, 'blank'>, Record<Spacing, number>> = {
+  lines: { small: 22, medium: 30, large: 38 },
+  grid: { small: 15, medium: 19, large: 30 },
+  dots: { small: 15, medium: 19, large: 30 },
+}
+export const rulingStep = (pattern: Pattern, spacing: Spacing = 'medium'): number =>
+  pattern === 'blank' ? 0 : STEPS[pattern][spacing]
+const spacingOf = (value: unknown): { spacing?: Spacing } =>
+  isSpacing(value) && value !== 'medium' ? { spacing: value } : {}
 interface PageNode extends NodeBase {
   type: 'page'
   paper: Paper
   pattern: Pattern
+  spacing?: Spacing
   file?: string
   page?: number
 }
@@ -280,15 +293,22 @@ function readShape(value: unknown): ShapeNode | null {
     ...(isString(value.text) && value.text ? { text: value.text } : {}),
   }
 }
-function readPageRecord(value: unknown): { id: string; paper: Paper; pattern: Pattern } | null {
+interface PageRecord {
+  id: string
+  paper: Paper
+  pattern: Pattern
+  spacing?: Spacing
+}
+function readPageRecord(value: unknown): PageRecord | null {
   if (!isRecord(value) || !isString(value.id) || !value.id) return null
   return {
     id: value.id,
     paper: isPaper(value.paper) ? value.paper : 'a4',
     pattern: isPattern(value.pattern) ? value.pattern : 'blank',
+    ...spacingOf(value.spacing),
   }
 }
-function asPage(node: CanvasNode, record: { paper: Paper; pattern: Pattern }): PageNode | null {
+function asPage(node: CanvasNode, record: PageRecord): PageNode | null {
   if (node.type !== 'file' && node.type !== 'group') return null
   const page = node.type === 'file' ? pageOfSubpath(node.subpath) : null
   return {
@@ -301,6 +321,7 @@ function asPage(node: CanvasNode, record: { paper: Paper; pattern: Pattern }): P
     ...(node.color === undefined ? {} : { color: node.color }),
     paper: record.paper,
     pattern: record.pattern,
+    ...(record.spacing ? { spacing: record.spacing } : {}),
     ...(node.type === 'file' && page !== null ? { file: node.file, page } : {}),
   }
 }
@@ -320,6 +341,7 @@ function readPage(value: unknown): PageNode | null {
     ...placed(value, PAPERS.a4.width, PAPERS.a4.height),
     paper: isPaper(value.paper) ? value.paper : 'a4',
     pattern: isPattern(value.pattern) ? value.pattern : 'blank',
+    ...spacingOf(value.spacing),
     ...(file && page > 0 ? { file, page } : {}),
   }
 }
@@ -341,6 +363,7 @@ const writtenPage = (page: PageNode): Record<string, unknown> => ({
   id: page.id,
   paper: page.paper,
   pattern: page.pattern,
+  ...spacingOf(page.spacing),
 })
 export const noTimes = (): Record<string, number> => Object.create(null) as Record<string, number>
 export const timeIn = (times: Readonly<Record<string, number>>, id: string): number | undefined =>
@@ -478,7 +501,7 @@ export function canvasIn(text: string): Canvas | null {
   firstOfEach(file.edges, (entry) => edgeOf(entry, ids), seen, edges)
   const order = Array.isArray(own.order) ? own.order.filter((id): id is string => isString(id) && !!id) : []
   if (Array.isArray(own.pages)) {
-    const paged = new Map<string, { paper: Paper; pattern: Pattern }>()
+    const paged = new Map<string, PageRecord>()
     for (const entry of own.pages) {
       const record = readPageRecord(entry)
       if (record && !paged.has(record.id)) paged.set(record.id, record)

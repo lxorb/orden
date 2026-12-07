@@ -10,6 +10,7 @@ import {
   type Paper,
   paperSized,
   type Pattern,
+  type Spacing,
   writeCanvas,
 } from './canvas'
 
@@ -58,7 +59,7 @@ export function settled(canvas: Canvas, before: readonly PageNode[] = pagesOf(ca
 }
 export const columnHeight = (pages: readonly PageNode[]): number =>
   pages.reduce((tall, page) => tall + page.height + GUTTER, 0) - (pages.length ? GUTTER : 0)
-export function newPage(paper: Paper = 'a4', pattern: Pattern = 'blank'): PageNode {
+export function newPage(paper: Paper = 'a4', pattern: Pattern = 'blank', spacing?: Spacing): PageNode {
   const size = PAPERS[paper]
   return {
     id: freshId(),
@@ -69,6 +70,7 @@ export function newPage(paper: Paper = 'a4', pattern: Pattern = 'blank'): PageNo
     height: size.height,
     paper,
     pattern,
+    ...(spacing && spacing !== 'medium' ? { spacing } : {}),
   }
 }
 export function pdfPage(file: string, page: number, width: number, height: number): PageNode {
@@ -90,7 +92,7 @@ export function pdfPage(file: string, page: number, width: number, height: numbe
 export function added(canvas: Canvas, after: string | null = null): { canvas: Canvas; id: string } {
   const pages = pagesOf(canvas)
   const from = after === null ? pages[pages.length - 1] : pages.find((one) => one.id === after)
-  const page = newPage(from?.paper ?? 'a4', from?.pattern ?? 'blank')
+  const page = newPage(from?.paper ?? 'a4', from?.pattern ?? 'blank', from?.spacing)
   const at = after === null ? -1 : canvas.nodes.findIndex((node) => node.id === after)
   const nodes = [...canvas.nodes]
   if (at < 0) nodes.push(page)
@@ -189,15 +191,22 @@ function ownerOf<T extends Box>(thing: Box, column: Column<T>): T | null {
   }
   return best
 }
-export function reshaped(canvas: Canvas, id: string, change: { paper?: Paper; pattern?: Pattern }): Canvas {
+export function reshaped(
+  canvas: Canvas,
+  id: string,
+  change: { paper?: Paper; pattern?: Pattern; spacing?: Spacing },
+): Canvas {
   const nodes = canvas.nodes.map((node) => {
     if (node.id !== id || !isPage(node)) return node
     const paper = change.paper ?? node.paper
     const pattern = change.pattern ?? node.pattern
-    if (paper === node.paper && pattern === node.pattern) return node
+    const spacing = change.spacing ?? node.spacing ?? 'medium'
+    if (paper === node.paper && pattern === node.pattern && spacing === (node.spacing ?? 'medium')) return node
     const size = PAPERS[paper]
     const height = endless(paper) ? Math.max(size.height, node.height) : size.height
-    return { ...node, paper, pattern, width: size.width, height }
+    const next: PageNode = { ...node, paper, pattern, spacing, width: size.width, height }
+    if (spacing === 'medium') delete next.spacing
+    return next
   })
   return settled({ ...canvas, nodes }, pagesOf(canvas))
 }

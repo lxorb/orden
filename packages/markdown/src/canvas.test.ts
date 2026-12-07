@@ -15,6 +15,7 @@ import {
   readCanvas,
   SHAPES,
   writeCanvas,
+  rulingStep,
 } from './canvas'
 import { mergeCanvasFiles } from './canvas-merge'
 import { emptyPages, pagesFromPdf } from './pages'
@@ -927,5 +928,21 @@ describe('a stroke with a number that is not one', () => {
       [2, 10, 2],
       [3, 10, 3],
     ])
+  })
+})
+
+describe('the step of a ruling', () => {
+  test('is wider for each size up, and nothing on a blank page', () => {
+    for (const pattern of ['lines', 'grid', 'dots'] as const) {
+      const steps = (['small', 'medium', 'large'] as const).map((spacing) => rulingStep(pattern, spacing))
+      expect(steps[0]).toBeLessThan(steps[1] ?? 0)
+      expect(steps[1]).toBeLessThan(steps[2] ?? 0)
+    }
+    expect(rulingStep('blank', 'large')).toBe(0)
+  })
+  test('is what it always was when no size is given', () => {
+    expect(rulingStep('lines')).toBe(30)
+    expect(rulingStep('grid')).toBe(19)
+    expect(rulingStep('dots')).toBe(19)
   })
 })

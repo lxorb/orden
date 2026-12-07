@@ -93,7 +93,7 @@ describe('a notebook as a file', () => {
     const paper = pagesFromPdf('Paper.pdf', [{ width: 600, height: 800 }])
     const first = pagesOf(paper)[0]
     if (!first) throw new Error('no page')
-    const before = reshaped(added(paper).canvas, first.id, { pattern: 'grid' })
+    const before = reshaped(added(paper).canvas, first.id, { pattern: 'grid', spacing: 'large' })
     expect(pagesOf(readCanvas(writeCanvas(before)))).toEqual(pagesOf(before))
     const once = writeCanvas(pagesFromPdf('Paper.pdf', [{ width: 600, height: 800 }]))
     expect(writeCanvas(readCanvas(once))).toBe(once)
@@ -178,6 +178,32 @@ describe('adding and taking away', () => {
     if (!sheet) throw new Error('no page')
     const { canvas } = added(reshaped(start, sheet.id, { pattern: 'lines' }))
     expect(pagesOf(canvas)[1]?.pattern).toBe('lines')
+  })
+  test('a page takes the spacing of the ruling of the one it follows', () => {
+    const start = emptyPages()
+    const sheet = pagesOf(start)[0]
+    if (!sheet) throw new Error('no page')
+    const { canvas } = added(reshaped(start, sheet.id, { pattern: 'dots', spacing: 'large' }))
+    expect(pagesOf(canvas)[1]).toMatchObject({ pattern: 'dots', spacing: 'large' })
+  })
+  test('a ruling of medium spacing is written as it always was, with no spacing at all', () => {
+    const start = emptyPages()
+    const sheet = pagesOf(start)[0]
+    if (!sheet) throw new Error('no page')
+    const small = reshaped(start, sheet.id, { pattern: 'grid', spacing: 'small' })
+    expect(writeCanvas(small)).toMatch(/"spacing": *"small"/)
+    const back = reshaped(small, sheet.id, { spacing: 'medium' })
+    expect(pagesOf(back)[0]).not.toHaveProperty('spacing')
+    expect(writeCanvas(back)).not.toContain('spacing')
+    expect(writeCanvas(reshaped(back, sheet.id, { spacing: 'medium' }))).toBe(writeCanvas(back))
+  })
+  test('a spacing it does not know is read as medium', () => {
+    const file = JSON.stringify({
+      nodes: [{ id: 'a', type: 'group', x: 0, y: 0, width: 794, height: 1123, label: 'Page 1' }],
+      edges: [],
+      orden: { version: 1, pages: [{ id: 'a', paper: 'a4', pattern: 'lines', spacing: 'huge' }] },
+    })
+    expect(pagesOf(readCanvas(file))[0]).not.toHaveProperty('spacing')
   })
   test('taking a page away takes what was written on it', () => {
     const two = added(emptyPages()).canvas

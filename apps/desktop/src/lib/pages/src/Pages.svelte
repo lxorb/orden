@@ -49,6 +49,8 @@
     wordsAt,
   } from '../../canvas/src/api'
   import PagesPage from './PagesPage.svelte'
+  import PagesTemplate from './PagesTemplate.svelte'
+  import { PATTERN_ICONS } from './templates'
   import PagesSlot from './PagesSlot.svelte'
   import PagesZoom from './PagesZoom.svelte'
   import {
@@ -86,9 +88,9 @@
     tidied,
     withText,
   } from '../../plane/src/api'
-  import { freshId, type InkPoint, type InkStroke } from '@orden/markdown/canvas'
+  import { freshId, type InkPoint, type InkStroke, type Pattern, type Spacing } from '@orden/markdown/canvas'
   import { copyText, tick } from '../../ui-controls/src/api'
-  import { pageAt } from '@orden/markdown/pages'
+  import { pageAt, reshaped } from '@orden/markdown/pages'
   import { samePath, stillness } from '../../platform/src/api'
   import {
     type Highlight,
@@ -135,6 +137,8 @@
   const canvas = $derived(store.canvas)
   const camera = $derived(store.camera)
   const showing = $derived(store.showing)
+  const turned = $derived(store.pages[showing - 1] ?? null)
+  const templated = $derived(turned && !turned.file && !store.readOnly ? turned : null)
   const unit = $derived(1 / camera.scale)
   const writable = $derived(!store.readOnly)
   const trusted = $derived(trustsHtmlIn(tab.note))
@@ -1372,9 +1376,20 @@
       onundo={() => store.undo()}
       onredo={() => store.redo()}
       onerase={() => store.edit({ ...canvas, ink: [] })}
+      sheet={templated ? { icon: PATTERN_ICONS[templated.pattern], title: 'Page', panel: template } : undefined}
     />
   {/if}
 </div>
+
+{#snippet template()}
+  {#if templated}
+    <PagesTemplate
+      page={templated}
+      onchange={(change: { pattern?: Pattern; spacing?: Spacing }) =>
+        store.edit(reshaped(canvas, templated.id, change))}
+    />
+  {/if}
+{/snippet}
 
 <style>
   .pages {

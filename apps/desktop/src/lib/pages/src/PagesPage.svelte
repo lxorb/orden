@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import type { PageNode } from '@orden/markdown/canvas'
+  import { type PageNode, rulingStep } from '@orden/markdown/canvas'
+  import { rulingCss } from './ruling'
   import {
     boxOf,
     closeUpOf,
@@ -58,8 +59,6 @@
     at: number
     length: number
   }
-  const LINES = 30
-  const GRID = 19
   let paper = $state.raw<ImageBitmap | null>(null)
   let lost = $state(false)
   let sheet = $state<HTMLCanvasElement>()
@@ -304,22 +303,10 @@
       }),
     )
   })
-  const ruling = $derived.by(() => {
-    switch (page.pattern) {
-      case 'lines':
-        return `repeating-linear-gradient(to bottom, transparent 0, transparent ${LINES - 1}px, var(--canvas-dot) ${LINES - 1}px, var(--canvas-dot) ${LINES}px)`
-      case 'grid':
-        return [
-          `repeating-linear-gradient(to bottom, transparent 0, transparent ${GRID - 1}px, var(--canvas-dot) ${GRID - 1}px, var(--canvas-dot) ${GRID}px)`,
-          `repeating-linear-gradient(to right, transparent 0, transparent ${GRID - 1}px, var(--canvas-dot) ${GRID - 1}px, var(--canvas-dot) ${GRID}px)`,
-        ].join(', ')
-      case 'dots':
-        return `radial-gradient(circle at center, var(--canvas-dot) 1px, transparent 1.2px)`
-      case 'blank':
-        return 'none'
-    }
-  })
-  const ruled = $derived(page.pattern === 'dots' ? `${GRID}px ${GRID}px` : 'auto')
+  const ruling = $derived(rulingCss(page.pattern, rulingStep(page.pattern, page.spacing)))
+  const ruled = $derived(
+    page.pattern === 'dots' ? `${rulingStep('dots', page.spacing)}px ${rulingStep('dots', page.spacing)}px` : 'auto',
+  )
 </script>
 
 <div

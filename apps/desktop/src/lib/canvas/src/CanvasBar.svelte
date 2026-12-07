@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { IconNode } from 'lucide'
+  import type { Snippet } from 'svelte'
   import CanvasCatch from './CanvasCatch.svelte'
   import { CanvasColours, Glyph, tick } from '../../ui-controls/src/api'
   import CanvasPen from './CanvasPen.svelte'
@@ -21,6 +23,7 @@
     places = true,
     scale,
     onactual,
+    sheet,
   }: {
     canundo: boolean
     canredo: boolean
@@ -30,6 +33,7 @@
     places?: boolean
     scale?: number
     onactual?: () => void
+    sheet?: { icon: IconNode; title: string; panel: Snippet } | undefined
   } = $props()
   const zoomed = $derived(
     scale !== undefined && onactual && Math.abs(scale - 1) >= 0.005 ? `${String(Math.round(scale * 100))}%` : null,
@@ -61,7 +65,7 @@
     for (const one of row.children) watcher.observe(one)
     return () => watcher.disconnect()
   })
-  type Panel = 'pen' | 'rub' | 'catch' | 'put' | 'colour'
+  type Panel = 'pen' | 'rub' | 'catch' | 'put' | 'colour' | 'sheet'
   let open = $state<Panel | null>(null)
   let popAt = $state(0)
   let cluster = $state<HTMLElement>()
@@ -218,6 +222,8 @@
               shut()
             }}
           />
+        {:else if open === 'sheet' && sheet}
+          {@render sheet.panel()}
         {:else}
           <CanvasColours
             colour={nib.colour === DEFAULT_INK ? null : nib.colour}
@@ -328,6 +334,22 @@
         <span class="split"></span>
 
         {@render holding(WORDS)}
+
+        {#if sheet}
+          <button
+            type="button"
+            class:on={open === 'sheet'}
+            {@attach hinted({ title: () => sheet.title, key: null })}
+            aria-label={sheet.title}
+            aria-pressed={open === 'sheet'}
+            onclick={(event) => {
+              tick()
+              toggle('sheet', event)
+            }}
+          >
+            <Glyph node={sheet.icon} />
+          </button>
+        {/if}
 
         {#if places}
           <button

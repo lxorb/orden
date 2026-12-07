@@ -4,8 +4,8 @@ import {
   type CanvasNode,
   type InkStroke,
   type PageNode,
-  type Pattern,
   readCanvas,
+  rulingStep,
 } from '@orden/markdown/canvas'
 import {
   INK_STYLES,
@@ -124,9 +124,7 @@ const whitened = (palette: Palette): Palette => ({
   surface: '#ffffff',
   bg: '#ffffff',
 })
-const LINES = 30
-const GRID = 19
-const SHEET = LINES * GRID * 33
+const SHEET = 18810
 function sheetsOf(pages: readonly PageNode[]): PageNode[] {
   return pages.flatMap((page) => {
     if (page.file || page.height <= SHEET) return [page]
@@ -137,20 +135,21 @@ function sheetsOf(pages: readonly PageNode[]): PageNode[] {
     }))
   })
 }
-function rulingSvg(pattern: Pattern, width: number, rule: string): string {
+function rulingSvg(page: PageNode, rule: string): string {
   const tile = (w: number, h: number, body: string) =>
     `<pattern id="ruling" patternUnits="userSpaceOnUse" width="${w}" height="${h}">${body}</pattern>`
-  switch (pattern) {
+  const step = rulingStep(page.pattern, page.spacing)
+  switch (page.pattern) {
     case 'lines':
-      return tile(width, LINES, `<rect y="${LINES - 1}" width="${width}" height="1" fill="${rule}"/>`)
+      return tile(page.width, step, `<rect y="${step - 1}" width="${page.width}" height="1" fill="${rule}"/>`)
     case 'grid':
       return tile(
-        GRID,
-        GRID,
-        `<rect y="${GRID - 1}" width="${GRID}" height="1" fill="${rule}"/><rect x="${GRID - 1}" width="1" height="${GRID}" fill="${rule}"/>`,
+        step,
+        step,
+        `<rect y="${step - 1}" width="${step}" height="1" fill="${rule}"/><rect x="${step - 1}" width="1" height="${step}" fill="${rule}"/>`,
       )
     case 'dots':
-      return tile(GRID, GRID, `<circle cx="${GRID / 2}" cy="${GRID / 2}" r="1" fill="${rule}"/>`)
+      return tile(step, step, `<circle cx="${step / 2}" cy="${step / 2}" r="1" fill="${rule}"/>`)
     case 'blank':
       return ''
   }
@@ -171,7 +170,7 @@ export function pageSvg(
   const sheet = page.file || !themed ? '#ffffff' : (palette.surface ?? '#ffffff')
   const ink = inkSvg(strokes, palette)
   const label = `Page ${index}`
-  const ruling = page.file ? '' : rulingSvg(page.pattern, page.width, palette.dot ?? '')
+  const ruling = page.file ? '' : rulingSvg(page, palette.dot ?? '')
   const cards = cardsOn(out.canvas, page)
     .map((node) => {
       const look = onPaper(node, papers) ? paperLook : palette
@@ -379,17 +378,18 @@ function placeOf(scale: number, turn: number, x: number, y: number): Six {
 }
 function cellOf(page: PageNode): { width: number; height: number; body: string } | null {
   const bar = (left: number, top: number, w: number, h: number) => `${left} ${-(top + h)} ${w} ${h} re`
+  const step = rulingStep(page.pattern, page.spacing)
   switch (page.pattern) {
     case 'lines':
-      return { width: page.width, height: LINES, body: bar(0, LINES - 1, page.width, 1) }
+      return { width: page.width, height: step, body: bar(0, step - 1, page.width, 1) }
     case 'grid':
       return {
-        width: GRID,
-        height: GRID,
-        body: `${bar(0, GRID - 1, GRID, 1)} ${bar(GRID - 1, 0, 1, GRID)}`,
+        width: step,
+        height: step,
+        body: `${bar(0, step - 1, step, 1)} ${bar(step - 1, 0, 1, step)}`,
       }
     case 'dots':
-      return { width: GRID, height: GRID, body: bar(GRID / 2 - 0.75, GRID / 2 - 0.75, 1.5, 1.5) }
+      return { width: step, height: step, body: bar(step / 2 - 0.75, step / 2 - 0.75, 1.5, 1.5) }
     case 'blank':
       return null
   }
