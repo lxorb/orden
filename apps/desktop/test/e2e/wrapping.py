@@ -50,11 +50,13 @@ def drive(browser: Browser) -> None:
     download.save_as(str(where))
     text = where.read_text(encoding="utf8")
     say(f"[exported] {json.dumps(text)}")
-    if "A paragraph that was hard wrapped in the file across three lines by whoever wrote it." not in text:
-        wrong("the wrapped paragraph did not come out as one paragraph")
+    if "A paragraph that was hard wrapped in the file\nacross three lines\nby whoever wrote it.\n\nA line" not in text:
+        wrong("the wrapped paragraph did not come out as one paragraph broken where the note breaks it")
     if "A line that asks for a break\nand the line under it." not in text:
         wrong("the break the writer asked for was flowed away with the rest")
+    if "  \n" in text or "\\\n" in text:
+        wrong("the marks of a break the writer asked for were written into the text")
     context.close()
 def main() -> int:
-    return DRIVE.run(drive, "a wrapped paragraph exports as a paragraph")
+    return DRIVE.run(drive, "a wrapped paragraph exports as one paragraph with the breaks the note shows")
 raise SystemExit(main())
