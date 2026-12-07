@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const asked: { command: string; id: unknown }[] = []
 let earlier: unknown[] = []
@@ -21,6 +21,12 @@ vi.mock('../../files-out/src/api', async (importOriginal) => ({
   },
 }))
 const { downloads, merged, progressOf, readDownload } = await import('./downloads.svelte')
+beforeEach(() => {
+  asked.length = 0
+  revealed.length = 0
+  earlier = []
+  downloads.list = []
+})
 type Download = NonNullable<ReturnType<typeof readDownload>>
 function one(id: number, change: Partial<Download> = {}): Download {
   return {
@@ -127,6 +133,4 @@ test('the downloads of earlier runs come back once, in order, without a notice e
   ])
   await downloads.load()
   expect(downloads.list).toHaveLength(3)
-  earlier = []
-  downloads.list = []
 })

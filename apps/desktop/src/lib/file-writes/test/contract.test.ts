@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const disk = vi.hoisted(() => new Map<string, string>())
 const told = vi.hoisted(() => [] as string[])
@@ -31,6 +31,11 @@ vi.mock('../../documents/src/api', () => ({
 }))
 const { hearWrites, saveAsset, writeBy, writeBytes, writeFile, writeHighlights, writeIfAbsent } =
   await import('../src/api')
+beforeEach(() => {
+  disk.clear()
+  told.length = 0
+  asked.length = 0
+})
 const listening = () =>
   hearWrites({
     there: (path) => Promise.resolve(disk.has(path)),

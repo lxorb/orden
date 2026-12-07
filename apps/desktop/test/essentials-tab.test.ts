@@ -32,7 +32,12 @@ beforeEach(() => {
     is_dir: true,
     children: [file('/space/Notes.md'), file('/space/Next.md')],
   }
+  workspace.bookmarks.put('/space', [])
   workspace.bookmarks.put('/space', [note('Notes.md')])
+  workspace.panes.collapse()
+  workspace.tabs = []
+  workspace.activeTabId = null
+  workspace.previewTabId = null
 })
 describe('an essential double clicked', () => {
   test('is a tab of the strip, in front, and the tile then opens a view of its own', async () => {

@@ -105,12 +105,13 @@ vi.mock('../../save-place/src/api', () => ({
   },
   saveFront: () => undefined,
 }))
-vi.stubGlobal('localStorage', memoryStorage())
+const storage = memoryStorage()
+vi.stubGlobal('localStorage', storage)
 const { workspace } = await import('./workspace.svelte')
 await import('../../workspace-ports')
 const { providePort } = await import('@orden/contracts')
 providePort('settings.window', (await import('../../settings/src/api')).settings)
-const { panesOf } = await import('../../session/src/api')
+const { panesOf, Positions } = await import('../../session/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const DEVICE = viewport.device
 const { pages } = await import('../../web-tab/src/pages.svelte')
@@ -162,6 +163,8 @@ async function preview(path: string) {
   return tab
 }
 beforeEach(() => {
+  sent.length = 0
+  given.length = 0
   workspace.device.reread()
   vi.useFakeTimers({ shouldAdvanceTime: true })
 })
@@ -176,7 +179,10 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 describe('keeping a preview tab', () => {
-  beforeEach(noTabs)
+  beforeEach(() => {
+    workspace.collapsePanes()
+    noTabs()
+  })
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -409,7 +415,10 @@ describe('the two sides of the window', () => {
 })
 describe('the right side’s button', () => {
   beforeEach(() => {
+    pad.on = false
     workspace.right = [...STARTS_RIGHT]
+    workspace.rightPanel = 'outline'
+    workspace.closeRight()
     workspace.rightPanel = null
     workspace.lastRight = null
     workspace.panel = null
@@ -573,6 +582,7 @@ describe('selecting several rows', () => {
     ])
     workspace.device.expanded = { '/space/f': true }
     workspace.clearSelection()
+    for (const one of [...workspace.bookmarks.list]) workspace.bookmarks.remove(one)
   })
   test('the rows shown, top to bottom, follow open folders', () => {
     expect(workspace.visibleRows()).toEqual([
@@ -639,6 +649,8 @@ describe('selecting several rows', () => {
     spy.mockRestore()
   })
   test('and deleting several is one step to undo', async () => {
+    onePane()
+    await workspace.open('/space/a.md')
     const spy = vi.spyOn(workspace, 'bin').mockResolvedValue({ content: '' })
     await workspace.removeMany(['/space/a.md', '/space/d.md'], true)
     expect(workspace.undone.last).toEqual({
@@ -931,7 +943,10 @@ describe('whether the file list has anything to fold', () => {
   })
 })
 describe('where a note was last looked at', () => {
-  beforeEach(noTabs)
+  beforeEach(() => {
+    noTabs()
+    workspace.positions = new Positions()
+  })
   test('a closed note reopens where it was', async () => {
     await workspace.open('/space/a.md')
     const tab = workspace.tabs.find((one) => one.path === '/space/a.md')!
@@ -2331,6 +2346,7 @@ describe('a note writes itself, wherever it is', () => {
     expect(wroteFirst()).toBe(true)
   })
   test('a delete does not wait for ever on a write that never comes back', async () => {
+    await import('./binning')
     await typedIn('/space/a.md')
     const gate = { free: () => undefined as unknown }
     holding.write = new Promise<void>((resolve) => {
@@ -2584,9 +2600,10 @@ describe('a tab on a file outside every space, after the update', () => {
   })
 })
 describe('a panel asked for while the session is still arriving', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     onePane()
     inSpace()
+    await workspace.applyLayout(laidOut([]))
     workspace.panel = null
   })
   afterEach(() => {
@@ -2890,6 +2907,7 @@ describe('following a link to a note the space has not got', () => {
   })
 })
 describe('a pane that lays its notes out as columns', () => {
+  beforeEach(onePane)
   test('starts as every pane starts, which is one document with a strip over it', async () => {
     await workspace.open('/space/a.md')
     expect(workspace.stacked()).toBe(false)
@@ -2998,6 +3016,7 @@ describe('a file that changes its name', () => {
     workspace.tabs = []
     workspace.previewTabId = null
     inSpace()
+    for (const one of [...workspace.bookmarks.list]) workspace.bookmarks.remove(one)
   })
   afterEach(() => {
     workspace.tabs = []
@@ -3094,6 +3113,7 @@ describe('a website the app writes', () => {
   beforeEach(async () => {
     onePane()
     inSpace()
+    startup.reset()
     void startup.shown()
     await links.build('/space')
     links.noteSaved(LINKING, 'see [[Docs]] and [[Docs.url]]')
@@ -3541,6 +3561,9 @@ describe('an essential', () => {
     inSpace()
     for (const one of [...workspace.bookmarks.list]) workspace.bookmarks.remove(one)
   })
+  afterEach(() => {
+    for (const one of [...workspace.bookmarks.list]) workspace.bookmarks.remove(one)
+  })
   const strip = () => workspace.tabsIn(workspace.panes.focusedId).map((tab) => tab.path)
   const keep = (path: string) => workspace.bookmarks.toggle(workspace.bookmarks.forEntry({ path, is_dir: false }))
   test('takes no place in the strip a tab is dragged to or reopened into', async () => {
@@ -3652,6 +3675,7 @@ describe('an essential of a web page with web data of its own', () => {
   })
   afterEach(() => {
     workspace.tabs = []
+    for (const one of [...workspace.bookmarks.list]) workspace.bookmarks.remove(one)
   })
   test('is on the note’s own web data when its tile opens it', async () => {
     keep(SITE)
@@ -3799,6 +3823,7 @@ describe('Settings', () => {
     expect(workspace.tabs.map((one) => one.kind)).toContain('settings')
     expect(settings.section).toBe('appearance')
     vi.unstubAllGlobals()
+    vi.stubGlobal('localStorage', storage)
   })
   test('on a phone it is pages over the note, never a tab, and closing it leaves that note', async () => {
     const { settings } = await import('../../settings/src/api')

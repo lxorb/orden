@@ -117,15 +117,21 @@ function last(command: string): Record<string, unknown> | undefined {
   return calls.filter((one) => one.command === command).at(-1)?.args
 }
 beforeEach(async () => {
-  pages.forget('a')
-  pages.forget('b')
+  holdingLooks = false
+  for (const held of heldLooks.splice(0)) held()
+  pausing = null
+  photographing = null
+  refusing = false
+  photo = null
+  const leaving = pages.each().map(([, page]) => page)
+  pages.keepOnly([])
+  await vi.waitFor(() => expect(pages.each()).toEqual([]), PATIENCE)
+  await vi.waitFor(() => expect(leaving.filter((page) => page.watching !== null)).toEqual([]), PATIENCE)
   await settle()
   calls.length = 0
   building = null
   refuse = false
   looked = null
-  holdingLooks = false
-  heldLooks.length = 0
   paints = true
   cuts = false
   cutsOf.clear()

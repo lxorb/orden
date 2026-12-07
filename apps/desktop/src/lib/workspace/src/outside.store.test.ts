@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const watching = vi.hoisted(() => ({ roots: [] as string[][], stops: 0 }))
 vi.mock('../../crate/src/native', async (importOriginal) => ({
@@ -31,6 +31,13 @@ const { hearsUnwatched, TheWatch } = await import('./outside.svelte')
 const settle = async () => {
   for (let turn = 0; turn < 5; turn++) await new Promise((go) => setTimeout(go, 0))
 }
+beforeEach(() => {
+  watching.roots.length = 0
+  watching.stops = 0
+  account.user = null
+  sync.version = 1
+  workspace.spaces = []
+})
 describe('the watch of the spaces', () => {
   test('signed out it runs, once, and follows the spaces', async () => {
     const watch = new TheWatch()
@@ -47,7 +54,10 @@ describe('the watch of the spaces', () => {
     expect(watching.roots.length).toBe(2)
   })
   test('the engine has it signed in, and it comes back when the engine lets go', async () => {
-    watching.roots.length = 0
+    workspace.spaces = [
+      { id: 'S', name: 's', root: '/s' },
+      { id: 'T', name: 't', root: '/t' },
+    ]
     const watch = new TheWatch()
     const stop = onUnwatched(() => watch.letGoOfByEngine())
     account.user = { id: 'u', syncVersion: 2 } as NonNullable<typeof account.user>
@@ -69,7 +79,7 @@ describe('the watch of the spaces', () => {
     stop()
   })
   test('the engine letting go in another window is heard here', async () => {
-    watching.roots.length = 0
+    workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
     const said: Record<string, () => void> = {}
     const line = {
       say: (kind: string) => said[kind]?.(),
@@ -89,8 +99,6 @@ describe('the watch of the spaces', () => {
     stop()
   })
   test('a space Orden keeps is not handed to the watcher, so the folders beside it are still watched', async () => {
-    watching.roots.length = 0
-    account.user = null
     const watch = new TheWatch()
     workspace.spaces = [
       { id: 'S', name: 's', root: '/s' },

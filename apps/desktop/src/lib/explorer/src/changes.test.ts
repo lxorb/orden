@@ -79,7 +79,7 @@ beforeEach(() => {
   answer = 'keep'
   many.length = 0
   sure = true
-  vi.clearAllMocks()
+  vi.resetAllMocks()
 })
 describe("a file explorer's changes", () => {
   test('name a new thing after the first free number', () => {
