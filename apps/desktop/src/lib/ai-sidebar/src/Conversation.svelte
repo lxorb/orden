@@ -278,7 +278,7 @@
           {turn}
           sources={sourcesFor(turns, index)}
           last={index === lastModel}
-          live={running && index === turns.length - 1}
+          live={running && pending === undefined && index === turns.length - 1}
           {ongoto}
         />
       {/if}
