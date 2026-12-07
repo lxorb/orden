@@ -273,7 +273,7 @@ def signed_in(drive: Drive, which: str, tab: str, url: str) -> None:
     if said.get("signed"):
         page.close()
         drive.fail(f"the popup in the {which} web data is signed in before it signed in: {said}")
-    page.value("document.getElementById('signin').click()")
+    page.value("setTimeout(() => document.getElementById('signin').click(), 0)")
     page.close()
     drive.closed_panel(f"the {which} popup closed itself as it opened its sign-in tab")
     authorize = drive.base.replace("127.0.0.1", "localhost", 1) + "/authorize"
@@ -373,7 +373,7 @@ def main() -> int:
     except Stop as stop:
         wrong = str(stop)
     except (OSError, ConnectionError) as error:
-        wrong = f"the drive lost the app after {it.after}: {error} at {traceback.format_exc(limit=-3)!r}"
+        wrong = f"the drive lost the app after {it.after}: {error} at {traceback.format_exc()!r}"
     finally:
         it.stopped()
         site.shutdown()
