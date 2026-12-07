@@ -12,7 +12,7 @@ import {
 import type { SyntaxNode } from '@lezer/common'
 import { askingAt, asksMoved } from '../ai/run'
 import { concealable, hide, meta } from './conceal'
-import { equationsOf, numberEquations } from './blocks'
+import { blockDecorations, equationsOf, numberEquations } from './blocks'
 import { dragging } from './dragging'
 import { blockMarkRevealed, lineRevealed, noReveal, overlaps, quietMarks, revealed } from './reveal'
 import { MathWidget, RENDERED_LANGUAGES } from './render'
@@ -105,6 +105,7 @@ class Decorator {
     const lineClass = LINE_CLASS[name]
     if (lineClass) {
       if (HEADING_LEVEL[name] && !this.spaced(node.firstChild)) return false
+      if (name === 'Table' && this.drawnFrom(node.from)) return false
       this.markLines(node, lineClass, false, this.headingNumber(node))
       return name !== 'FrontMatter'
     }
@@ -372,17 +373,33 @@ class Decorator {
     this.markLines(node, '', false, { 'data-callout': found.type, dir: rtl ? 'rtl' : 'ltr' })
     this.addLineClass(first.from, 'orden-box-head')
     if (found.foldable) this.addLineClass(first.from, 'orden-box-foldable')
-    const foot = lines.at(-1)
-    if (foot && outer?.has('orden-callout') && this.lineClasses.get(foot.from)?.has('orden-box-foot')) {
-      this.addLineClass(foot.from, 'orden-box-close')
+    const last = lines.at(-1)
+    const foot = last && this.shownFrom(last)
+    if (foot !== undefined && outer?.has('orden-callout') && this.lineClasses.get(foot)?.has('orden-box-foot')) {
+      this.addLineClass(foot, 'orden-box-close')
     }
-    if (foot) this.addLineClass(foot.from, 'orden-box-foot')
+    if (foot !== undefined) this.addLineClass(foot, 'orden-box-foot')
     this.claimed.push({ from, to })
     if (lineRevealed(this.state, first.from)) this.marks.push(meta.range(from, to))
     else {
       const widget = new CalloutWidget(found.type, found.look, found.title ? '' : found.label)
       this.hidden.push(Decoration.replace({ widget }).range(from, to))
     }
+  }
+  private drawnFrom(from: number): boolean {
+    let drawn = false
+    this.state.field(blockDecorations, false)?.decorations.between(from, from, (start) => {
+      if (start === from) drawn = true
+    })
+    return drawn
+  }
+  private shownFrom(line: Line): number {
+    let from = line.from
+    this.state.field(blockDecorations, false)?.decorations.between(line.from, line.from, (start, end, value) => {
+      if (start < line.from && end >= line.from && !(value.spec as { block?: boolean }).block)
+        from = this.state.doc.lineAt(start).from
+    })
+    return from
   }
   private fence(node: SyntaxNode): boolean {
     const language = fenceLanguage(this.state, node)

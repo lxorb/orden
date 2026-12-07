@@ -3,7 +3,7 @@ import { type EditorView, ViewPlugin } from '@codemirror/view'
 import { door } from '@orden/markdown/door'
 import { OrdenWidget } from '../live-preview/widget'
 import { drawStill, element, PASTE_TEXT } from './cells'
-import { parseTable } from './model'
+import { parseLedTable } from './model'
 import { noteChanges, tablesKeptApart } from './navigation'
 import type { TableMenu, TableView } from './view'
 
@@ -17,7 +17,7 @@ export const loadTableView = door(() =>
   import('./view').then((module) => {
     Made = module.TableView
     for (const [dom, { editor, text }] of still) {
-      if (editor.contentDOM.contains(dom)) raise(dom, editor, text, editor.posAtDOM(dom))
+      if (editor.contentDOM.contains(dom)) raise(dom, editor, text, editor.state.doc.lineAt(editor.posAtDOM(dom)).from)
     }
     still.clear()
   }),
@@ -27,7 +27,7 @@ export function withTableView(run: () => void) {
   else void loadTableView().then(run)
 }
 function raise(dom: HTMLElement, editor: EditorView, text: TableWidget, from: number) {
-  const model = parseTable(text.source)
+  const model = parseLedTable(text.source)
   if (!Made || !model) return
   const table = new Made(editor, { source: text.source, from, to: from + text.source.length }, model, dom)
   views.set(dom, table)
@@ -95,7 +95,7 @@ export class TableWidget extends OrdenWidget {
     return true
   }
   toDOM(view: EditorView) {
-    const model = parseTable(this.source)
+    const model = parseLedTable(this.source)
     const wrap = element('div', 'orden-table-wrap')
     wrap.contentEditable = 'false'
     if (!model) wrap.textContent = this.source
@@ -110,7 +110,7 @@ export class TableWidget extends OrdenWidget {
   override updateDOM(dom: HTMLElement, view: EditorView, previous: TableWidget) {
     const table = views.get(dom)
     if (!table) {
-      const model = still.has(dom) ? parseTable(this.source) : null
+      const model = still.has(dom) ? parseLedTable(this.source) : null
       if (!model) return false
       drawStill(dom, model)
       still.set(dom, { editor: view, text: this })

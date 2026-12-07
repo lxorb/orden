@@ -27,12 +27,16 @@ const EMBED_MAX = 512
 const OWN_BLOCK = /^(?:ATXHeading\d|FrontMatter|HorizontalRule|FencedCode|BlockMath)$/
 const OPENS_BELOW = /^(?:BulletList|OrderedList|Blockquote|Table|HTMLBlock)$/
 const LONE_EMBED = /^!\[\[[^[\]]+\]\]$/
+const MARKS = /^[ \t>]*/
+const CALLOUT_HEAD = /^\[![^\]]+\]/
+const wordsFrom = (line: Line): number => line.from + (MARKS.exec(line.text)?.[0].length ?? 0)
 function standsApart(state: EditorState, line: Line, below: boolean): boolean {
-  const text = line.text.trim()
-  if (text === '' || LONE_EMBED.test(text)) return true
-  for (let node: SyntaxNode | null = syntaxTree(state).resolve(line.from, 1); node; node = node.parent) {
+  const start = wordsFrom(line)
+  const text = state.doc.sliceString(start, line.to).trim()
+  if (text === '' || LONE_EMBED.test(text) || (!below && CALLOUT_HEAD.test(text))) return true
+  for (let node: SyntaxNode | null = syntaxTree(state).resolve(start, 1); node; node = node.parent) {
     if (OWN_BLOCK.test(node.name) || (below && OPENS_BELOW.test(node.name))) {
-      return node.from <= line.from && node.to >= line.to
+      return node.from <= start && node.to >= line.to
     }
   }
   return false
@@ -41,8 +45,8 @@ export function embedOfBlock(state: EditorState, from: number, to: number): Link
   if (to - from > EMBED_MAX || state.sliceDoc(from, from + 3) !== '![[') return null
   const doc = state.doc
   const line = doc.lineAt(from)
-  const text = line.text.trim()
-  if (from !== line.from + (line.text.length - line.text.trimStart().length)) return null
+  const text = state.doc.sliceString(from, line.to).trim()
+  if (from !== wordsFrom(line)) return null
   if (to !== line.from + line.text.trimEnd().length) return null
   if (line.number > 1 && !standsApart(state, doc.line(line.number - 1), false)) return null
   if (line.number < doc.lines && !standsApart(state, doc.line(line.number + 1), true)) return null

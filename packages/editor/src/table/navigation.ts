@@ -20,6 +20,15 @@ const tableSpan = (state: EditorState, from: number, to: number): TableSpan => (
   to: state.doc.lineAt(to).to,
 })
 export const standsAlone = (state: EditorState, from: number): boolean => state.doc.lineAt(from).from === from
+export type Place = 'lines' | 'box'
+const MARKS_ONLY = /^[ \t>]*$/
+const MARKS_ONLY_LEAD = /^[ \t>]*/
+export function placeOf(state: EditorState, from: number): Place | null {
+  const line = state.doc.lineAt(from)
+  const lead = state.doc.sliceString(line.from, from)
+  if (!MARKS_ONLY.test(lead)) return null
+  return lead.includes('>') ? 'box' : 'lines'
+}
 export function selectedOver(state: EditorState, span: TableSpan): boolean {
   if (state.facet(noReveal)) return false
   return !state.selection.ranges.some((range) => range.from >= span.from && range.to <= span.to)
@@ -29,7 +38,7 @@ export function renderedTables(state: EditorState): TableSpan[] {
   syntaxTree(state).iterate({
     enter: (node) => {
       if (node.name !== 'Table') return true
-      if (!standsAlone(state, node.from)) return false
+      if (!placeOf(state, node.from)) return false
       const span = tableSpan(state, node.from, node.to)
       if (!overlaps(state, span.from, span.to) || selectedOver(state, span)) spans.push(span)
       return false
@@ -125,7 +134,10 @@ export const tableWrites = EditorState.transactionExtender.of(() =>
 )
 const OWN_EDITS = ['input', 'delete', 'move']
 const PARSE_BUDGET = 200
-const pipeless = (text: string): boolean => text.trim() !== '' && !/(^|[^\\])\|/.test(text)
+const pipeless = (text: string): boolean => {
+  const words = text.replace(MARKS_ONLY_LEAD, '')
+  return words.trim() !== '' && !/(^|[^\\])\|/.test(words)
+}
 function tablesBeside(made: Transaction): TableSpan[] {
   const { startState } = made
   const { doc } = startState
@@ -164,15 +176,17 @@ function partings(made: Transaction, span: TableSpan): ChangeSpec[] {
   const kept = table?.from === from ? table : null
   const parted: ChangeSpec[] = []
   const first = doc.lineAt(from)
+  const lead = MARKS_ONLY_LEAD.exec(first.text)?.[0] ?? ''
+  const blank = `\n${lead.trimEnd()}`
   if (first.from < from) {
-    if (pipeless(doc.sliceString(first.from, from))) parted.push({ from, insert: '\n\n' })
+    if (pipeless(doc.sliceString(first.from, from))) parted.push({ from, insert: `${blank}\n${lead}` })
   } else if (from > 0 && !kept && doc.lineAt(from - 1).text.trim()) parted.push({ from, insert: '\n' })
   const last = doc.lineAt(to)
   if (last.to > to) {
-    if (pipeless(doc.sliceString(to, last.to))) parted.push({ from: to, insert: '\n\n' })
+    if (pipeless(doc.sliceString(to, last.to))) parted.push({ from: to, insert: `${blank}\n${lead}` })
   } else if (to < doc.length) {
     const next = doc.lineAt(to + 1)
-    if (pipeless(next.text) && (!kept || kept.to >= next.to)) parted.push({ from: to, insert: '\n' })
+    if (pipeless(next.text) && (!kept || kept.to >= next.to)) parted.push({ from: to, insert: blank })
   }
   return parted
 }

@@ -16,7 +16,13 @@
   border-radius: 0;
   vertical-align: text-top;
 }
+@property --box-gap {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 .cm-editor #write {
+  --box-gap: 1.1em;
   --block-room: calc(2 * var(--space-5));
   max-width: calc(var(--measure) - 2 * var(--space-5));
   min-width: 0;
@@ -215,6 +221,20 @@
 }
 .cm-line.orden-code-close::after {
   border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+.cm-line.orden-quote.orden-code-open {
+  border-block-start-width: 0;
+  padding-block-start: calc(6px + 1.1em);
+}
+.cm-line.orden-quote.orden-code-open::after {
+  inset-block-start: 1.1em;
+}
+.cm-line.orden-quote.orden-code-close {
+  border-block-end-width: 0;
+  padding-block-end: calc(6px + 1.1em);
+}
+.cm-line.orden-quote.orden-code-close::after {
+  inset-block-end: 1.1em;
 }
 .orden-fence-header {
   display: inline-block;
@@ -656,7 +676,11 @@
   max-width: calc(100% + max(var(--space-5), (100cqi - 100%) / 2 - var(--block-room)));
   overflow-x: auto;
 }
-#write .orden-table {
+.cm-line.orden-quote .orden-table-scroll {
+  min-width: 100%;
+  max-width: 100%;
+}
+#write table.orden-table {
   display: table;
   width: auto;
   min-width: 60%;
@@ -1444,17 +1468,17 @@
   padding-inline-start: calc(1.1em + 1.5em);
 }
 .cm-line.orden-box-inner {
-  margin-inline: calc(1.1em + 3px + var(--fold-start, 0px)) calc(1.1em + var(--fold-end, 0px));
+  margin-inline: calc(var(--box-gap) + 3px + var(--fold-start, 0px)) calc(var(--box-gap) + var(--fold-end, 0px));
   box-shadow:
-    -1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
-    1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
-    calc(-1.1em - 3px) 0 0 0 var(--callout-outer, var(--accent));
+    calc(-1 * var(--box-gap)) 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
+    var(--box-gap) 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
+    calc(-1 * var(--box-gap) - 3px) 0 0 0 var(--callout-outer, var(--accent));
 }
 .cm-line.orden-box-inner[dir='rtl'] {
   box-shadow:
-    1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
-    -1.1em 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
-    calc(1.1em + 3px) 0 0 0 var(--callout-outer, var(--accent));
+    var(--box-gap) 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
+    calc(-1 * var(--box-gap)) 0 0 0 color-mix(in srgb, var(--callout-outer, var(--accent)) 8%, var(--bg)),
+    calc(var(--box-gap) + 3px) 0 0 0 var(--callout-outer, var(--accent));
 }
 .cm-line.orden-box-foot.orden-box-close {
   padding-bottom: 1.7em;

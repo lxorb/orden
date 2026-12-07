@@ -62,7 +62,10 @@ import {
   duplicateRow,
   afterRow,
   paddedWidth,
-  parseTable,
+  led,
+  parseLedTable,
+  tableLead,
+  unled,
   sameModel,
   serializeRow,
   serializeTable,
@@ -307,7 +310,7 @@ export class TableView {
     return true
   }
   modelFor(source: string): TableModel | null {
-    return this.expected?.source === source ? this.expected.model : parseTable(source)
+    return this.expected?.source === source ? this.expected.model : parseLedTable(source)
   }
   focusState(): { at: CellAddress; offset: number } | null {
     return this.focusedCell()
@@ -388,8 +391,9 @@ export class TableView {
     this.clearPending()
     this.focusAfter = null
   }
-  private write(text: string, userEvent: string, model: TableModel, widths: number[]): boolean {
+  private write(plain: string, userEvent: string, model: TableModel, widths: number[]): boolean {
     const { editor } = this
+    const text = led(plain, tableLead(this.source))
     const from = this.span()?.from ?? this.start
     if (from === null) return false
     if (text === this.source) {
@@ -444,7 +448,7 @@ export class TableView {
       this.write(serializeTable(next, sized), 'input.type', next, sized)
       return
     }
-    const lines = this.source.split('\n')
+    const lines = unled(this.source).split('\n')
     lines[row < 0 ? 0 : row + 2] = serializeRow(cells, sized) + (row < 0 ? '' : afterRow(next, row))
     this.write(lines.join('\n'), 'input.type', next, sized)
   }

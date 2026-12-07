@@ -53,21 +53,38 @@ describe('block decorations', () => {
     const fence = '```js\nlet x = 1\n```'
     expect(spans(`${PROSE}${fence}`)).toEqual([fence])
   })
-  test('a table with something before its pipes is left as source', () => {
-    const indented = `- item\n\n  ${TABLE.split('\n').join('\n  ')}\n`
-    expect(spans(indented)).toEqual([])
-    expect(state(indented).field(blockDecorations).decorations.size).toBe(0)
+  const placed = (doc: string, cursor = 0) => {
+    const found: { text: string; block: boolean }[] = []
+    state(doc, cursor)
+      .field(blockDecorations)
+      .decorations.between(0, doc.length, (from, to, value) => {
+        found.push({ text: doc.slice(from, to), block: value.spec.block === true })
+      })
+    return found
+  }
+  test('a table under a list item is drawn over its whole lines, its indent kept in the source', () => {
+    const indented = `- item
+
+  ${TABLE.split('\n').join('\n  ')}\n`
+    expect(placed(indented)).toEqual([{ text: `  ${TABLE.split('\n').join('\n  ')}`, block: true }])
+  })
+  test('a table in a quote is drawn inside the quote, from after its first marks', () => {
     const quoted = `> ${TABLE.split('\n').join('\n> ')}\n`
-    expect(spans(quoted)).toEqual([])
-    expect(state(quoted).field(blockDecorations).decorations.size).toBe(0)
+    expect(placed(quoted)).toEqual([{ text: TABLE.split('\n').join('\n> '), block: false }])
   })
   test('a table of its own still renders', () => {
     expect(state(`${PROSE}${TABLE}`).field(blockDecorations).decorations.size).toBe(1)
   })
-  test('a diagram with something before it is left as source too', () => {
-    for (const doc of ['> ```mermaid\n> graph TD\n> ```\n', '- item\n\n  ```mermaid\n  graph TD\n  ```\n']) {
-      expect(state(doc, doc.length - 1).field(blockDecorations).decorations.size, doc).toBe(0)
-    }
+  test('a diagram in a quote or under a list item is drawn too', () => {
+    expect(placed('> ```mermaid\n> graph TD\n> ```\n\nx', 0)).toEqual([
+      { text: '```mermaid\n> graph TD\n> ```', block: false },
+    ])
+    expect(placed('- item\n\n  ```mermaid\n  graph TD\n  ```\n\nx', 0)).toEqual([
+      { text: '  ```mermaid\n  graph TD\n  ```', block: true },
+    ])
+  })
+  test('a table after words on its own line is left as source', () => {
+    expect(placed(`- ${TABLE.split('\n').join('\n  ')}\n`)).toEqual([])
   })
   test('a formula written on one line is handed to the renderer, not an empty string', () => {
     for (const [doc, tex] of [

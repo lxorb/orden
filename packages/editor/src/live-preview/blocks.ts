@@ -12,7 +12,7 @@ import {
   type Text,
   type Transaction,
 } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
+import { Decoration, type DecorationSet, EditorView, type WidgetType } from '@codemirror/view'
 import { isExternal } from '../external'
 import { fenceCode, fenceLanguage } from '../fence'
 import { mathsOf } from '../markdown/maths'
@@ -26,7 +26,7 @@ import { keptCover, keptCoverChanged } from './kept-cover'
 import { drawnAsLink, embedOfBlock, embedWidget } from '../wikilink/embed'
 import { trustChanged, trustsMarkup } from '../markup'
 import { noteIndex, type NoteIndex } from '../wikilink/notes'
-import { selectedOver, standsAlone, tableWrite } from '../table/navigation'
+import { type Place, placeOf, selectedOver, standsAlone, tableWrite } from '../table/navigation'
 import { TableWidget } from '../table/widget'
 import { dragging } from './dragging'
 import { noReveal, overlaps } from './reveal'
@@ -38,6 +38,7 @@ export const numberEquations = Facet.define<boolean, boolean>({
   combine: (values) => values[0] ?? false,
 })
 const TOC_MAX = 16
+const CONTAINER_MARKS = /^[ \t>]*/
 const MEDIA: ReadonlySet<EmbedKind | null> = new Set<EmbedKind>(['image', 'audio', 'video'])
 const mathIn = (doc: Text, node: SyntaxNode): string => mathsOf((from, to) => doc.sliceString(from, to), node).tex
 interface Equations {
@@ -82,6 +83,11 @@ interface Scanned {
   ranges: Range<Decoration>[]
   spans: Span[]
   toc: boolean
+}
+function drawnAt(place: Place, widget: WidgetType, from: number, span: Span): Range<Decoration> {
+  return place === 'box'
+    ? Decoration.replace({ widget }).range(from, span.to)
+    : Decoration.replace({ widget, block: true }).range(span.from, span.to)
 }
 function scan(state: EditorState, reveals: boolean, region: Span, equations: Equations, out: Scanned) {
   const { ranges, spans } = out
@@ -142,7 +148,8 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
           return false
         }
         case 'FencedCode': {
-          if (!standsAlone(state, node.from)) return true
+          const place = placeOf(state, node.from)
+          if (!place) return true
           const span = found(node.from, node.to)
           const language = fenceLanguage(state, node.node)
           if (!RENDERED_LANGUAGES.has(language)) return false
@@ -152,37 +159,27 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
           const index = state.facet(noteIndex)
           if (ANSWERED.has(language) && !index.query) return false
           if (language === 'base' && !index.mountBase) return false
-          ranges.push(
-            Decoration.replace({
-              widget: widgetFor(language, code, index),
-              block: true,
-            }).range(span.from, span.to),
-          )
+          ranges.push(drawnAt(place, widgetFor(language, code, index), node.from, span))
           return false
         }
         case 'Paragraph': {
           const last = doc.lineAt(node.to).number
           for (let number = doc.lineAt(node.from).number; number <= last; number++) {
             const line = doc.line(number)
-            const start = line.from + line.text.length - line.text.trimStart().length
+            const start = line.from + (CONTAINER_MARKS.exec(line.text)?.[0].length ?? 0)
+            const place = placeOf(state, start) ?? 'lines'
             const embed = embedOfBlock(state, start, line.to)
             if (embed && !MEDIA.has(embedKind(embed.target)) && !drawnAsLink(state, embed)) {
               const span = found(line.from, line.to)
-              if (!span.revealed) {
-                ranges.push(
-                  Decoration.replace({ widget: embedWidget(state, embed), block: true }).range(span.from, span.to),
-                )
-              }
+              if (!span.revealed) ranges.push(drawnAt(place, embedWidget(state, embed), start, span))
               continue
             }
-            if (line.length > TOC_MAX || !/\[toc\]/i.test(line.text)) continue
+            if (line.to - start > TOC_MAX || !/\[toc\]/i.test(line.text)) continue
             const span = found(line.from, line.to)
-            if (!/^\s*\[toc\]\s*$/i.test(line.text)) continue
+            if (!/^\[toc\]\s*$/i.test(state.doc.sliceString(start, line.to))) continue
             out.toc = true
             if (span.revealed) continue
-            ranges.push(
-              Decoration.replace({ widget: new TocWidget(headings(state)), block: true }).range(span.from, span.to),
-            )
+            ranges.push(drawnAt(place, new TocWidget(headings(state)), start, span))
           }
           return false
         }
@@ -197,15 +194,12 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
           return false
         }
         case 'Table': {
-          if (!standsAlone(state, node.from)) return true
+          const place = placeOf(state, node.from)
+          if (!place) return true
           const span = found(node.from, node.to)
           if (span.revealed && !selectedOver(state, span)) return true
-          ranges.push(
-            Decoration.replace({
-              widget: new TableWidget(doc.sliceString(span.from, span.to), span.from, span.to, !state.readOnly),
-              block: true,
-            }).range(span.from, span.to),
-          )
+          const widget = new TableWidget(doc.sliceString(span.from, span.to), span.from, span.to, !state.readOnly)
+          ranges.push(drawnAt(place, widget, node.from, span))
           return false
         }
         default:
@@ -403,7 +397,7 @@ function mayMakeAnHtmlBlock(doc: Text, at: number): boolean {
 function mayMoveMaths(doc: Text, at: number): boolean {
   return doc.lineAt(at).text.includes('$$')
 }
-const LINE_BLOCK = /^\s*(?:!\[\[|\[toc\])/i
+const LINE_BLOCK = /^[\s>]*(?:!\[\[|\[toc\])/i
 function byALineBlock(doc: Text, at: number): boolean {
   const line = doc.lineAt(at)
   const first = Math.max(1, line.number - 1)

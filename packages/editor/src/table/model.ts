@@ -63,6 +63,21 @@ function readAlign(cell: string): Align {
   return null
 }
 const isDelimiterRow = (line: string): boolean => /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/.test(line)
+const LEAD = /^(?:[ \t]*>)*[ \t]*/
+export const tableLead = (source: string): string => LEAD.exec(source)?.[0] ?? ''
+export const unled = (source: string): string =>
+  source
+    .split('\n')
+    .map((line) => line.replace(LEAD, ''))
+    .join('\n')
+export const led = (text: string, lead: string): string =>
+  lead
+    ? text
+        .split('\n')
+        .map((line) => lead + line)
+        .join('\n')
+    : text
+export const parseLedTable = (source: string): TableModel | null => parseTable(unled(source))
 export function parseTable(source: string): TableModel | null {
   const lines = source.split('\n').filter((line) => line.trim().length > 0)
   const [headerLine, delimiterLine, ...bodyLines] = lines

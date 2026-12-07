@@ -24,10 +24,12 @@ describe('one table looks the same while it is edited and while it is read', () 
     expect(read[property]).toBe(cell[property])
   })
   test('the size of its text', () => {
-    expect(declared(reading, '#write table')['font-size']).toBe(declared(editing, '#write .orden-table')['font-size'])
+    expect(declared(reading, '#write table')['font-size']).toBe(
+      declared(editing, '#write table.orden-table')['font-size'],
+    )
   })
   test('how narrow it may get', () => {
-    const drawn = declared(editing, '#write .orden-table')
+    const drawn = declared(editing, '#write table.orden-table')
     const shown = declared(reading, '#write .reading-table > table')
     expect(shown['min-width']).toBe(drawn['min-width'])
     expect(shown.width).toBe(drawn.width)
