@@ -329,6 +329,7 @@ def export_tab(page: Page, row: str) -> None:
     time.sleep(1)
     page.press("[data-share-tab=export]")
     page.wait_for(f"!!document.querySelector({json.dumps(row)})", "the Export tab")
+    page.evaluate(f"document.querySelector({json.dumps(row)}).scrollIntoView({{ block: 'center' }})")
     time.sleep(1)
     page.press(row)
 def prints(page: Page) -> None:

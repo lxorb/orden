@@ -782,7 +782,14 @@ class Phone:
         if not drawn:
             return None
         if not any(one.get("text", "") == "Save as PDF" for one in drawn):
-            self.wrong(f"the print screen for {what} does not offer Save as PDF")
+            self.pressed_on_screen(shot, lambda one: one.get("resource-id", "").endswith(":id/destination_spinner") or one.get("text", "") == "Select a printer")
+            time.sleep(2)
+            if not self.pressed_on_screen(f"{shot}-to", lambda one: one.get("text", "") == "Save as PDF"):
+                self.wrong(f"the print screen for {what} does not offer Save as PDF")
+                self.back()
+                return None
+            time.sleep(2)
+            drawn = self.print_screen(what, f"{shot}-pdf")
         if not self.pressed_on_screen(shot, lambda one: one.get("resource-id", "").endswith(":id/print_button") and one.get("enabled") == "true"):
             self.wrong(f"the print screen for {what} offers no button to save the PDF")
             self.back()
