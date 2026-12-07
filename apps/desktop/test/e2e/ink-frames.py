@@ -9,6 +9,7 @@ from harness import Drive
 
 NEEDS = ("chromium",)
 BUDGET = 900
+ALONE = True
 DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
 THROTTLE = float(os.environ.get("ORDEN_INK_THROTTLE", "4"))

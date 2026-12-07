@@ -1,6 +1,7 @@
 from playwright.sync_api import Browser
 from harness import Drive
 
+ALONE = True
 DRIVE = Drive(__file__)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
 TABS = 250

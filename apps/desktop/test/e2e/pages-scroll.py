@@ -3,6 +3,7 @@ import os
 from playwright.sync_api import Browser
 from harness import Drive
 
+ALONE = True
 DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
 PAGES = int(os.environ.get("ORDEN_SCROLL_PAGES", "120"))

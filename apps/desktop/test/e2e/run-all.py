@@ -19,6 +19,7 @@ NOT_A_DRIVE = {"run-all.py", "harness.py", "phone_kit.py", "compare.py", "settli
 JOBS = max(1, min(4, (os.cpu_count() or 4) // 4))
 PATIENCE = 900
 BUDGET = re.compile(r"^BUDGET = (\d+)", re.MULTILINE)
+ALONE = re.compile(r"^ALONE = True$", re.MULTILINE)
 COUNTED = re.compile(r"\bwrong\(|failures\.append\(|^\s+return 1\b", re.MULTILINE)
 WALKED = re.compile(r"raise SystemExit\((f?\"(?!gave up waiting)[^\"]*\")", re.MULTILINE)
 RUNNING: set[subprocess.Popen[bytes]] = set()
@@ -134,7 +135,8 @@ def main() -> int:
         for one in found:
             serves = "worker" if one in against else "build"
             why = f"  skipped: {skipped[one]}" if skipped[one] else ""
-            print(f"  {one.name:28} {kind_of(sources[one]):6} {serves:6}{why}", flush=True)
+            alone = "  alone" if ALONE.search(sources[one]) else ""
+            print(f"  {one.name:28} {kind_of(sources[one]):6} {serves:6}{alone}{why}", flush=True)
         return 0
     began = time.monotonic()
     environment = {
@@ -158,16 +160,18 @@ def main() -> int:
             results[one.stem] = Result(one.name, "skipped", 0.0, kind_of(sources[one]), "", skipped[one])
     lock = threading.Lock()
     echo = said.jobs <= 1
-    waiting = list(running) if echo else longest_first(running, sources, said.patience)
-    def work() -> None:
+    together = [one for one in running if not ALONE.search(sources[one])]
+    alone = [one for one in running if ALONE.search(sources[one])]
+    waiting = list(together) if echo else longest_first(together, sources, said.patience)
+    def work(lone: bool = False) -> None:
         while not STOPPING.is_set():
             with lock:
                 if not waiting:
                     return
                 one = waiting.pop(0)
-            if echo:
-                print(f"=== {one.name} ===", flush=True)
-            code, took, why = run(one, budget(sources[one], said.patience), environment, echo)
+            if echo or lone:
+                print(f"=== {one.name}, alone ===" if lone else f"=== {one.name} ===", flush=True)
+            code, took, why = run(one, budget(sources[one], said.patience), environment, echo or lone)
             status = "pass" if code == 0 else ("timeout" if code == 124 and why else "FAIL")
             status, why = known_of(one, status, why)
             if status == "pass" and (skip := said_skipped(one)):
@@ -175,7 +179,7 @@ def main() -> int:
             result = Result(one.name, status, took, kind_of(sources[one]), shots_of(one), why, code)
             with lock:
                 results[one.stem] = result
-                if not echo:
+                if not echo or lone:
                     print(f"  {status:8} {took:6.0f}s  {one.name}", flush=True)
     threads = [threading.Thread(target=work, daemon=True) for _ in range(max(1, said.jobs))]
     try:
@@ -184,6 +188,11 @@ def main() -> int:
         for thread in threads:
             while thread.is_alive():
                 thread.join(timeout=1)
+        waiting.extend(alone)
+        lone = threading.Thread(target=work, args=(True,), daemon=True)
+        lone.start()
+        while lone.is_alive():
+            lone.join(timeout=1)
         for _ in range(said.retries):
             again = [one for one in running if results[one.stem].status in ("FAIL", "timeout")]
             for one in again:
