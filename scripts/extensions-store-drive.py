@@ -81,17 +81,14 @@ ADD = """(() => {
   if (!add) return { text: (document.body?.innerText ?? '').replace(/\\s+/g, ' ').slice(0, 400), buttons: all.map((one) => one.innerText.trim()).filter(Boolean).slice(0, 16) }
   add.scrollIntoView({ block: 'center' })
   const box = add.getBoundingClientRect()
-  const x = box.left + box.width / 2
-  const y = box.top + box.height / 2
-  const at = document.elementFromPoint(x, y)
-  const hit = !!at && (at === add || add.contains(at))
-  let cover = hit ? null : at
-  while (cover && cover.parentElement && !cover.parentElement.contains(add)) cover = cover.parentElement
-  if (cover && cover !== document.body && cover !== document.documentElement) {
-    cover.style.visibility = 'hidden'
-    return { covered: cover.tagName, words: (cover.innerText || '').trim().slice(0, 80) }
-  }
-  return { x, y, disabled: add.disabled, hit, words: add.innerText.trim() }
+  const steps = [0.5, 0.25, 0.75, 0.1, 0.9]
+  const points = steps.flatMap((down) => steps.map((across) => [box.left + box.width * across, box.top + box.height * down]))
+  const open = points.find(([x, y]) => {
+    const at = document.elementFromPoint(x, y)
+    return !!at && (at === add || add.contains(at))
+  })
+  const [x, y] = open ?? points[0]
+  return { x, y, disabled: add.disabled, hit: !!open, words: add.innerText.trim() }
 })()"""
 MARKS = """(() => {
   const found = new Set()
