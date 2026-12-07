@@ -29,9 +29,21 @@ TOLD = """
   }
 }
 """
+INKED = """async () => {
+  const ws = window.ordenApp.workspace
+  const root = ws.activeSpace.root.replace(/\\/+$/, '')
+  const points = []
+  for (let at = 0; at < 60; at++) points.push(-240 + at * 8, Math.round(Math.sin(at / 6) * 80), 0.5, 0, 0, at * 8)
+  const ink = [{ id: 's1', tool: 'pen', color: 'ink', size: 4, points }]
+  const path = `${root}/Inked.canvas`
+  const tasks = await window.ordenApp.tasks()
+  await tasks.writeFile(path, JSON.stringify({ nodes: [], edges: [], orden: { version: 1, ink } }))
+  await ws.loadTree()
+  await ws.openEntry(path, { activate: true })
+}"""
 SURFACES = [
     ("graph", "() => window.ordenApp.workspace.openGraph()"),
-    ("canvas", "() => void window.ordenApp.workspace.createCanvas()"),
+    ("canvas", INKED),
 ]
 def look(page, moment: str) -> None:
     found = page.evaluate(CANVASES)

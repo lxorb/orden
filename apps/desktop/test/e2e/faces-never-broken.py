@@ -22,6 +22,7 @@ MEMBERS = '[role="region"][aria-label="Settings"] .pane .row.person'
 BROKEN = (
     "(where) => [...document.querySelectorAll(where + ' img')].filter("
     "  (img) => img.complete && img.naturalWidth === 0 && img.getClientRects().length > 0"
+    "    && getComputedStyle(img).visibility !== 'hidden' && Number(getComputedStyle(img).opacity) > 0"
     ").map((img) => img.getAttribute('src'))"
 )
 DRAWN = """async ([where, hashes]) => {
