@@ -1,6 +1,7 @@
 <script lang="ts">
   import { type PageNode, type Pattern, PATTERNS, rulingStep, type Spacing, SPACINGS } from '@orden/markdown/canvas'
   import { tick } from '../../ui-controls/src/api'
+  import { segmented } from '../../ui-kit/src/api'
   import { rulingCss } from './ruling'
   import { PATTERN_WORDS, SPACING_WORDS } from './templates'
 
@@ -41,7 +42,7 @@
     {/each}
   </div>
 
-  <div class="orden-segmented" class:off={page.pattern === 'blank'}>
+  <div class="orden-segmented" class:off={page.pattern === 'blank'} role="group" aria-label="Size" use:segmented>
     {#each SPACINGS as one (one)}
       <button
         type="button"

@@ -157,7 +157,6 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
     touch-action: none;
     cursor: crosshair;
-    outline: none;
   }
   .hue {
     position: relative;
@@ -167,11 +166,6 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
     touch-action: none;
     cursor: default;
-    outline: none;
-  }
-  .area:focus-visible,
-  .hue:focus-visible {
-    box-shadow: 0 0 0 2px var(--accent);
   }
   .thumb {
     position: absolute;
@@ -217,7 +211,6 @@
     text-transform: lowercase;
   }
   .code:focus {
-    outline: none;
     border-color: var(--accent);
   }
   :global([data-touch]) .area {
