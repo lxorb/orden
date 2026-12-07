@@ -1,4 +1,4 @@
-import { DIAGRAM_LANGUAGES, RENDERED_LANGUAGES } from '@orden/editor'
+import { DIAGRAM_LANGUAGES, RENDERED_LANGUAGES } from '@orden/editor/fence-kinds'
 import { codeBlocks, type EmbeddedNote, findLinks, type Wikilink } from '@orden/markdown'
 import { loadFor } from '@orden/markdown/engines'
 import { highlightedFence } from '@orden/markdown/highlight'

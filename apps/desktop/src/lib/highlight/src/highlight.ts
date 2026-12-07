@@ -1,5 +1,6 @@
 import { LanguageDescription, type LanguageSupport } from '@codemirror/language'
-import { CODE_PALETTE, type CodePalette, fenceLanguages } from '@orden/editor'
+import { CODE_PALETTE, type CodePalette } from '@orden/editor/code-theme'
+import { fenceLanguages } from '@orden/editor/languages'
 import { everySurface } from '@orden/themes/write'
 
 export type Parser = LanguageSupport['language']['parser']

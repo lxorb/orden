@@ -89,7 +89,7 @@ export {
 export { pasteHere, pastePlain } from './paste'
 export { editableCellAt, pasteIntoCell } from './table/widget'
 export { CODE_PALETTE, type CodePalette } from './code-theme'
-export { DIAGRAM_LANGUAGES, RENDERED_LANGUAGES } from './live-preview/render'
+export { DIAGRAM_LANGUAGES, RENDERED_LANGUAGES } from './fence-kinds'
 export type { BlockKind, BlockSpan } from './block/span'
 export type { BlockShape } from './block/shape'
 export { landed, landOnLine } from './landing'

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { FileRef, Member, Poll } from '@orden/chats'
   import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
-  import { createEditor, EditorView, modeEffects, setNoteIndex } from '@orden/editor'
+  import type * as Kit from '@orden/editor'
   import CalendarClock from 'lucide/dist/esm/icons/calendar-clock.mjs'
   import ChartColumn from 'lucide/dist/esm/icons/chart-column.mjs'
   import Clock from 'lucide/dist/esm/icons/clock.mjs'
@@ -50,7 +50,9 @@
   } = $props()
   const draftKey = $derived(parent ? `${page.id}/${parent}` : page.id)
   let host = $state<HTMLDivElement>()
-  let editor = $state<EditorView | null>(null)
+  let editor = $state<Kit.EditorView | null>(null)
+  let kit = $state.raw<typeof Kit | null>(null)
+  let focusing = false
   let empty = $state(true)
   let recording = $state(false)
   let alsoToChat = $state(false)
@@ -75,13 +77,27 @@
   const aside = $derived(parent ? null : page.aside)
   const choices = $derived(mention ? mentionChoices(mention.query, page.members, page.me, mention.from === 0) : [])
   onMount(() => {
-    if (!host) return
+    let gone = false
+    let stop: (() => void) | undefined
+    void import('@orden/editor').then((loaded) => {
+      if (gone || !host) return
+      kit = loaded
+      stop = start(loaded, host)
+    })
+    return () => {
+      gone = true
+      keep.cancel()
+      stop?.()
+      attachments.clear()
+    }
+  })
+  function start({ createEditor, modeEffects }: typeof Kit, into: HTMLDivElement): () => void {
     const notes = chatsHost().noteIndex(path)
     const openNote = chatsHost().noteOpener(path)
     const writeLink = chatsHost().writeLink()
     const keys = chatsHost().editorKeys()
     const made = createEditor({
-      parent: host,
+      parent: into,
       doc: store().draft(untrack(() => draftKey)),
       onChange: (doc) => {
         empty = doc.length === 0
@@ -106,6 +122,8 @@
     empty = made.state.doc.length === 0
     made.contentDOM.setAttribute('aria-label', parent ? 'Reply' : 'Message')
     editor = made
+    if (focusing) made.focus()
+    focusing = false
     const take = (offer: { note?: string } | null) => {
       offered = offer?.note ?? null
       if (offered) dropped = offered
@@ -119,15 +137,13 @@
     })
     return () => {
       unoffer()
-      keep.cancel()
       store().keepDraft(draftKey, made.state.doc.toString())
       made.destroy()
-      attachments.clear()
     }
-  })
+  }
   $effect(() => {
     const index = chatsHost().noteIndex(path)
-    if (editor && index) setNoteIndex(editor, index)
+    if (kit && editor && index) kit.setNoteIndex(editor, index)
   })
   $effect(() => {
     if (aside) untrack(focus)
@@ -143,6 +159,7 @@
     })
   }
   export function focus(): void {
+    focusing = !editor
     editor?.focus()
   }
   export function addFiles(files: readonly File[]): void {

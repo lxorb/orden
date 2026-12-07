@@ -1,4 +1,5 @@
-import { DIAGRAM_LANGUAGES, fenceLanguages, RENDERED_LANGUAGES } from '@orden/editor'
+import { DIAGRAM_LANGUAGES, RENDERED_LANGUAGES } from '@orden/editor/fence-kinds'
+import { fenceLanguages } from '@orden/editor/languages'
 import { renderMarkdown, type RenderOptions } from '@orden/markdown'
 import { emojiTable, loadFor, loadMaths, mathsEngine, onEngines } from '@orden/markdown/engines'
 import { dollarMaths, settled } from '@orden/markdown/streamed'

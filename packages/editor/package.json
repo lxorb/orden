@@ -7,7 +7,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./agent-hands": "./src/agent-hands.ts",
+    "./code-theme": "./src/code-theme.ts",
+    "./fence-kinds": "./src/fence-kinds.ts",
     "./flow": "./src/live-preview/flow.ts",
+    "./languages": "./src/languages.ts",
     "./lightbox": "./src/live-preview/image/lightbox.ts",
     "./menu": "./src/menu.ts",
     "./mermaid": "./src/live-preview/mermaid-turns.ts",

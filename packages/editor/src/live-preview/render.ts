@@ -1,5 +1,5 @@
 import { MOST_EMS } from '@orden/markdown/engines'
-import { DIAGRAM_LANGUAGES } from '@orden/markdown/diagrams'
+import { RENDERED_LANGUAGES } from '../fence-kinds'
 import { loadMaths, mathsEngine } from '@orden/markdown/engines'
 import type { BaseAsk, NoteIndex } from '../wikilink/notes'
 import { OrdenWidget } from './widget'
@@ -74,14 +74,7 @@ export function drawMaths(
     maxSize: MOST_EMS,
   })
 }
-export { DIAGRAM_LANGUAGES }
-export const RENDERED_LANGUAGES: ReadonlySet<string> = new Set([
-  ...DIAGRAM_LANGUAGES,
-  'chart',
-  'query',
-  'tasks',
-  'base',
-])
+export { RENDERED_LANGUAGES }
 let diagramSeq = 0
 export class DiagramWidget extends PictureWidget {
   constructor(
