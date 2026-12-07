@@ -816,7 +816,7 @@
     showMenu(event)
   }
   function rubFrom(event: PointerEvent, point: Point, touch: boolean) {
-    const whole = pens.whole || event.shiftKey
+    const whole = pens.whole !== event.shiftKey
     const wide = rubReach(pens.eraser, whole, touch)
     const erasing = {
       kind: 'erase' as const,

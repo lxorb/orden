@@ -13,7 +13,7 @@ def strokes(page: Page) -> list[list[float]]:
         }"""
     )
 def pass_over(page: Page, kind: str, maker: str = "createCanvas") -> None:
-    say(f"a {kind} pass across the middle of a line, on a {maker}, cuts a hole in it")
+    say(f"a {kind} pass with Shift across the middle of a line, on a {maker}, cuts a hole in it")
     page.evaluate(
         "async ([maker, name]) => { const ws = window.ordenApp.workspace; await ws[maker](ws.activeSpace.root, name) }",
         [maker, f"{kind}-{maker}"],
@@ -30,9 +30,11 @@ def pass_over(page: Page, kind: str, maker: str = "createCanvas") -> None:
     middle_x, middle_y = x + 100, y + 30
     start, end = (middle_x - 60, middle_y - 90), (middle_x + 60, middle_y + 90)
     page.mouse.move(*start)
+    page.keyboard.down("Shift")
     page.mouse.down()
     page.mouse.move(*end, steps=100 if kind == "slow" else 1)
     page.mouse.up()
+    page.keyboard.up("Shift")
     page.keyboard.press("v")
     left = strokes(page)
     say(f"  {[len(one) // 6 for one in left]} points in each stroke left")
@@ -76,7 +78,7 @@ def scrolled_under(page: Page) -> None:
     if len(left) != 1:
         wrong(f"a held eraser cut {len(left)} pieces out of ink it never touched")
 def whole_stroke(page: Page, maker: str) -> None:
-    say(f"the eraser held with Shift on a {maker} takes the whole stroke it touches")
+    say(f"the eraser as it comes, on a {maker}, takes the whole stroke it touches")
     page.evaluate(
         "async ([maker, name]) => { const ws = window.ordenApp.workspace; await ws[maker](ws.activeSpace.root, name) }",
         [maker, f"whole-{maker}"],
@@ -90,12 +92,10 @@ def whole_stroke(page: Page, maker: str) -> None:
     page.mouse.move(x + 200, y + 60, steps=12)
     page.mouse.up()
     page.keyboard.press("e")
-    page.keyboard.down("Shift")
     page.mouse.move(x + 100, y + 30)
     page.mouse.down()
     page.mouse.move(x + 101, y + 31)
     page.mouse.up()
-    page.keyboard.up("Shift")
     page.keyboard.press("v")
     left = strokes(page)
     say(f"  {len(left)} strokes left")

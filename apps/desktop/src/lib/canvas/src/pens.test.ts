@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { INK_STYLES } from '../../plane/src/api'
 import {
   clampRub,
@@ -40,10 +40,10 @@ describe('the row a device starts with', () => {
     expect(pens.at).toBe(0)
     expect(pens.current.tool).toBe('pen')
   })
-  test('sits against the bottom edge, unfolded, rubbing out what is under it', () => {
+  test('sits against the bottom edge, unfolded, rubbing out a whole stroke at a touch', () => {
     expect(pens.dock).toBe('bottom')
     expect(pens.shut).toBe(false)
-    expect(pens.whole).toBe(false)
+    expect(pens.whole).toBe(true)
   })
 })
 describe('picking a pen up', () => {
@@ -169,7 +169,7 @@ describe('what the store holds', () => {
       recent: ['#abcdef'],
       dock: 'top',
       shut: true,
-      whole: true,
+      area: true,
       rub: 24,
       strokeRub: 6,
       straighten: false,
@@ -182,13 +182,28 @@ describe('what the store holds', () => {
       recent: ['#abcdef'],
       dock: 'top',
       shut: true,
-      whole: true,
+      whole: false,
       rub: 24,
       strokeRub: 6,
       straighten: false,
       box: true,
       partly: true,
     })
+  })
+  test('starts a device that chose the area eraser before the stroke eraser came first on the stroke eraser', () => {
+    expect(readPens(JSON.stringify({ whole: false, rub: 24 })).whole).toBe(true)
+  })
+  test('keeps the area eraser once it is chosen', () => {
+    const held = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (key: string) => held.get(key) ?? null, setItem: held.set.bind(held) })
+    try {
+      pens.rubbing({ whole: false })
+      const kept = held.get('orden:pens') ?? null
+      expect(JSON.parse(kept ?? '{}')).not.toHaveProperty('whole')
+      expect(readPens(kept).whole).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
   test('drops a pen it cannot read and fills the slot back in', () => {
     const written = JSON.stringify({

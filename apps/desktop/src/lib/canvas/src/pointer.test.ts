@@ -472,6 +472,23 @@ describe('rubbing out', () => {
     )
     expect(effects).toEqual([{ do: 'rub', ats: [HERE], reach: 6 }])
   })
+  test('with shift the stroke eraser cuts only what is under it instead, all through the drag', () => {
+    const { effects } = play(
+      [down({ shift: true }), move({ x: 5, y: 0 }, { screen: HERE })],
+      context({ tool: 'erase', eraser: { whole: true, size: 30, stroke: 6 }, scale: 1 }),
+    )
+    expect(effects).toEqual([
+      { do: 'cut', ats: [HERE], reach: 30 },
+      { do: 'cut', ats: [{ x: 5, y: 0 }], reach: 30 },
+    ])
+  })
+  test('the stroke eraser takes whole strokes all through the drag', () => {
+    const { effects } = play(
+      [down(), move({ x: 5, y: 0 }, { screen: HERE })],
+      context({ tool: 'erase', eraser: { whole: true, size: 30, stroke: 6 }, scale: 1 }),
+    )
+    expect(verbs(effects)).toEqual(['rub', 'rub'])
+  })
   test('reaches as far as the bar says, in plane units at this zoom', () => {
     const { effects } = play(
       [down()],

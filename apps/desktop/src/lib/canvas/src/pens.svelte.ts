@@ -72,7 +72,7 @@ const blank = (): Kept => ({
   recent: [],
   dock: 'bottom',
   shut: false,
-  whole: false,
+  whole: true,
   rub: RUB,
   strokeRub: STROKE_RUB,
   straighten: true,
@@ -113,7 +113,7 @@ function keptFrom(parsed: unknown): Kept {
       : [],
     dock: DOCKS.find((one) => one === held.dock) ?? 'bottom',
     shut: held.shut === true,
-    whole: held.whole === true,
+    whole: held.area !== true,
     rub: typeof held.rub === 'number' ? clampRub(held.rub) : RUB,
     strokeRub: typeof held.strokeRub === 'number' ? clampRub(held.strokeRub) : STROKE_RUB,
     straighten: held.straighten !== false,
@@ -220,7 +220,8 @@ class Pens {
       box: this.box,
       partly: this.partly,
     }
-    keepJson(KEY, held)
+    const { whole, ...rest } = held
+    keepJson(KEY, { ...rest, area: !whole })
   }
 }
 export const pens = new Pens()
