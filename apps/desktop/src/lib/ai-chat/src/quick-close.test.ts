@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const started = vi.hoisted(() => [] as string[])
 const carried = vi.hoisted(() => [] as unknown[])
@@ -42,6 +42,13 @@ vi.mock('./store/chat.svelte', () => ({
   },
 }))
 const { quick, side } = await import('./quick.svelte')
+beforeEach(() => {
+  started.length = 0
+  carried.length = 0
+  sent.length = 0
+  quick.end()
+  side.end()
+})
 test('a question sent just before the quick question closes is still asked', async () => {
   quick.show()
   quick.question = 'Why do herons stand on one leg?'
@@ -52,7 +59,6 @@ test('a question sent just before the quick question closes is still asked', asy
   expect(quick.turns).toEqual([])
 })
 test('a second Enter while the first question is still loading starts no second chat', async () => {
-  started.length = 0
   quick.show()
   quick.question = 'One'
   const first = quick.ask()
@@ -64,8 +70,6 @@ test('a second Enter while the first question is still loading starts no second 
   quick.close()
 })
 test('a side chat carries the chat it was opened from, hides without ending, and goes on where it was', async () => {
-  started.length = 0
-  carried.length = 0
   const main = { id: 'm', title: 'Herons', space: 'work', turns: [{}] }
   side.aside(main as never)
   side.question = 'And egrets?'

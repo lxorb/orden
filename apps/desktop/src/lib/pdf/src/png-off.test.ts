@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const sent: unknown[] = []
 class Away {
@@ -25,33 +25,34 @@ class Away {
     sent.push('ended')
   }
 }
-vi.stubGlobal('Worker', Away)
-vi.stubGlobal('OffscreenCanvas', Object)
-vi.stubGlobal('createImageBitmap', (canvas: { width: number }) => Promise.resolve({ width: canvas.width }))
-const { pngData } = await import('./png-off')
 function canvas(width: number) {
   return {
     width,
     toBlob: (done: (png: Blob) => void) => done(new Blob([new Uint8Array([1, 2])], { type: 'image/png' })),
   } as unknown as HTMLCanvasElement
 }
-afterEach(() => {
+beforeEach(() => {
   sent.length = 0
+  Away.failing = false
+  vi.resetModules()
+  vi.stubGlobal('Worker', Away)
+  vi.stubGlobal('OffscreenCanvas', Object)
+  vi.stubGlobal('createImageBitmap', (canvas: { width: number }) => Promise.resolve({ width: canvas.width }))
 })
 test('the picture is handed to the worker and its PNG comes back', async () => {
+  const { pngData } = await import('./png-off')
   expect(await pngData(canvas(7))).toBe('data:image/png;base64,7')
   expect(sent).toEqual([{ id: 1, moved: 1 }])
 })
 test('a worker that fails leaves the picture to be encoded here, and later ones too', async () => {
+  const { pngData } = await import('./png-off')
   Away.failing = true
   expect(await pngData(canvas(3))).toBe('data:image/png;base64,AQI=')
-  expect(sent).toEqual([{ id: 2, moved: 1 }, 'ended'])
+  expect(sent).toEqual([{ id: 1, moved: 1 }, 'ended'])
   expect(await pngData(canvas(4))).toBe('data:image/png;base64,AQI=')
   expect(sent).toHaveLength(2)
 })
 test('a picture drawn for its bytes is drawn off the page and encoded by the worker', async () => {
-  Away.failing = false
-  vi.resetModules()
   const drawn: number[] = []
   class Sheet {
     constructor(

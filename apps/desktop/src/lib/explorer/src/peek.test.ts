@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const answered: { bytes: number[] } = { bytes: [] }
 const asked: unknown[] = []
@@ -9,6 +9,9 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 const { peekAt } = await import('./commands')
+beforeEach(() => {
+  asked.length = 0
+})
 describe('a look into a file', () => {
   test('comes back as its bytes, never as base64, with whether more were there', async () => {
     answered.bytes = [...new TextEncoder().encode('hello'), 1]

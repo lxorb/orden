@@ -10,7 +10,7 @@ vi.mock('../../src/lib/platform/src/api', async (importOriginal) => ({
 }))
 const { held } = await import('./region-state.svelte')
 const RegionPair = (await import('./RegionPair.svelte')).default
-let target: HTMLElement
+let target = document.createElement('div')
 let shown: ReturnType<typeof mount> | null = null
 function draw() {
   target = document.createElement('div')

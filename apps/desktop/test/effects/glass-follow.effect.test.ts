@@ -39,6 +39,7 @@ const { theme } = await import('../../src/lib/theme/src/theme.svelte')
 const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
 const { chrome } = await import('../../src/lib/theme/src/chrome.svelte')
 const { grounds } = await import('../../src/lib/theme-looks/src/glass/grounds.svelte')
+const { pages } = await import('../../src/lib/web-tab/src/pages.svelte')
 const Tabs = (await import('../../src/lib/tab-strip/src/Tabs.svelte')).default
 const BLACK = 'https://black.example/'
 const WHITE = 'https://white.example/'
@@ -149,7 +150,6 @@ test('the pair is the reader’s to choose, and with the frame not following it 
   await settle()
 })
 test('a tab on its way to an address never read keeps its colour, then changes once', async () => {
-  const { pages } = await import('../../src/lib/web-tab/src/pages.svelte')
   const tab = workspace.openPage(BLACK) ?? ''
   grounds.said(tab, BLACK, '#0f0f0f')
   workspace.activate(tab)

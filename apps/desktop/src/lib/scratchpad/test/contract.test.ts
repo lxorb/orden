@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const right = vi.hoisted(() => ({ shows: null as string | null, closed: 0 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -19,6 +19,11 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 const api = await import('../src/api')
 const { difference, joined } = await import('../src/words')
+beforeEach(() => {
+  right.shows = null
+  right.closed = 0
+  api.shown.on = false
+})
 test('the module stands on its own the api loads with the pad, the card and the sync closed, and every call is there', () => {
   for (const one of [
     api.closeScratchpad,

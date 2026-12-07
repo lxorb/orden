@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const shown = vi.hoisted(() => [] as string[])
 const running = vi.hoisted(() => ({
@@ -28,13 +28,16 @@ vi.mock('./time.svelte', () => ({
   },
 }))
 const { remind } = await import('./reminding')
+beforeEach(() => {
+  shown.length = 0
+  localStorage.clear()
+})
 test('a reminder another window has already given is not given again', async () => {
   localStorage.setItem('orden:time-told', JSON.stringify(['timer:long']))
   await remind()
   expect(shown).toEqual([])
 })
 test('a reminder is given once, and the next window to look knows it was', async () => {
-  localStorage.removeItem('orden:time-told')
   await remind()
   await remind()
   expect(shown).toEqual(['time-timer:long'])

@@ -1,5 +1,5 @@
 import { type Component, flushSync, mount, unmount } from 'svelte'
-import { afterAll, expect, test, vi } from 'vitest'
+import { afterAll, beforeEach, expect, test, vi } from 'vitest'
 import { providePort, registerSidebarPart } from '@orden/contracts'
 
 const turned = vi.hoisted(() => [] as [string, boolean][])
@@ -69,6 +69,13 @@ workspace.spaces = [
   { id: 'new', name: 'New', root: '/new' },
   { id: 'held', name: 'Held', root: '/held' },
 ]
+beforeEach(() => {
+  turned.length = 0
+  told('/new', 0)
+  told('/held', 0)
+  account.spaces = [remote('s_new', false), remote('s_held', true)]
+  workspace.panel = 'tree'
+})
 function drawn<Props extends Record<string, unknown>>(component: Component<Props>, props: Props) {
   const into = document.createElement('div')
   document.body.append(into)
