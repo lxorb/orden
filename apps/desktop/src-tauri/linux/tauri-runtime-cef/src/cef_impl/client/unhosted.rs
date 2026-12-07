@@ -24,7 +24,20 @@ wrap_life_span_handler! {
     fn on_after_created(&self, browser: Option<&mut Browser>) {
       if let Some(host) = browser.and_then(|browser| browser.host()) {
         crate::platform::put_out_of_sight(host.window_handle());
+        post_task(sys::cef_thread_id_t::TID_UI.into(), Some(&mut OutOfSight::new(host)));
       }
+    }
+  }
+}
+
+wrap_task! {
+  struct OutOfSight {
+    host: BrowserHost,
+  }
+
+  impl Task {
+    fn execute(&self) {
+      crate::platform::put_out_of_sight(self.host.window_handle());
     }
   }
 }

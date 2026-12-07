@@ -168,10 +168,10 @@ class Drive:
             return list(targets(self.debug))
         except (OSError, ValueError):
             return []
-    def target(self, wanted: str, seconds: float = 30) -> dict[str, Any]:
+    def target(self, wanted: str, seconds: float = 30, old: frozenset[str] = frozenset()) -> dict[str, Any]:
         until = time.monotonic() + seconds
         while time.monotonic() < until:
-            found = next((one for one in self.every() if one.get("type") not in WORKERS and str(one.get("url", "")).startswith(wanted)), None)
+            found = next((one for one in self.every() if one.get("type") not in WORKERS and one.get("id") not in old and str(one.get("url", "")).startswith(wanted)), None)
             if found:
                 return found
             time.sleep(0.5)
@@ -195,13 +195,14 @@ class Drive:
     def popup(self, tab: str, ext: str) -> Session:
         self.shown(tab)
         self.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
+        old = frozenset(str(one.get("id")) for one in self.every())
         self.waited(
             f"(() => {{ const button = [...document.querySelectorAll('button[data-extension=\"{ext}\"]')].find((one) => one.offsetParent);"
             " if (!button) return null; button.click(); return 'pressed' })()",
             30,
             f"{ext} has no button in this tab's web bar",
         )
-        return Session(self.target(f"chrome-extension://{ext}/"))
+        return Session(self.target(f"chrome-extension://{ext}/", old=old))
     def told(self, page: Session) -> dict[str, Any]:
         until = time.monotonic() + 20
         said: Any = None
