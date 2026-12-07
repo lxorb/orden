@@ -1,10 +1,12 @@
 import json
 import os
 import pathlib
+import sys
 
-results = pathlib.Path("apps/desktop/test/e2e/shots/results.json")
+tables = [pathlib.Path(one) for one in sys.argv[1:]] or [pathlib.Path("apps/desktop/test/e2e/shots/results.json")]
+written = [one for one in tables if one.exists()]
 failed = []
-if results.exists():
+for results in written:
     drives = json.loads(results.read_text(encoding="utf-8"))["drives"]
     failed += [one["drive"] for one in drives if one["status"] not in ("pass", "flaky", "known", "skipped")]
 steps = json.loads(os.environ.get("STEPS") or "{}")
@@ -16,6 +18,6 @@ elif steps.get("suites", {}).get("outcome") == "failure":
     failed.append("scripts/windows-suite.py, which wrote no results")
 if not failed and steps.get("run-all", {}).get("outcome") == "failure":
     failed.append("run-all, which wrote no results")
-if not failed and not results.exists() and not steps:
+if not failed and not written and not steps:
     failed.append("the drives wrote no results")
 print("names=" + ", ".join(failed))

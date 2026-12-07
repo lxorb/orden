@@ -71,12 +71,15 @@ jobs:
   drives:
     needs: which
     if: ${{ needs.which.outputs.go == 'true' }}
+    name: ${{ matrix.lane == '1/1' && 'drives' || format('drives {0}', matrix.lane) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(inputs.only == '' && '["1/4", "2/4", "3/4", "4/4"]' || '["1/1"]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     timeout-minutes: 150
-    outputs:
-      failed: ${{ steps.failed.outputs.names }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -100,8 +103,9 @@ jobs:
       - name: Drives
         env:
           ONLY: ${{ inputs.only }}
+          LANE: ${{ matrix.lane }}
         run: |
-          python3 apps/desktop/test/e2e/run-all.py --jobs 2 --retries 1 ${ONLY:+--only "$ONLY"}
+          python3 apps/desktop/test/e2e/run-all.py --jobs 2 --retries 1 --shard "$LANE" ${ONLY:+--only "$ONLY"}
 
       - name: The skipped drives
         if: always()
@@ -109,23 +113,31 @@ jobs:
           ONLY: ${{ inputs.only }}
         run: python3 scripts/skipped-drives.py
 
-      - name: The failed drives
-        id: failed
-        if: always()
-        run: python3 scripts/failed-drives.py >>"$GITHUB_OUTPUT"
-
       - name: The table
         if: always()
         run: |
           table=apps/desktop/test/e2e/shots/results.md
           if [ -f "$table" ]; then cat "$table" >>"$GITHUB_STEP_SUMMARY"; fi
 
+      - name: The shots held still
+        id: still
+        if: always()
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          if [ "$LANE" = 1/1 ]; then echo name=drives >>"$GITHUB_OUTPUT"; else echo "name=drives-lane-${LANE%%/*}" >>"$GITHUB_OUTPUT"; fi
+          . scripts/stop-app.sh && stop_app 'test/e2e/' || true
+          mkdir -p "$RUNNER_TEMP/drives"
+          if [ -d apps/desktop/test/e2e/shots ]; then
+            cp -a apps/desktop/test/e2e/shots/. "$RUNNER_TEMP/drives/" || echo "::warning::some shots vanished while copied"
+          fi
+
       - name: The shots and the logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: drives
-          path: apps/desktop/test/e2e/shots
+          name: ${{ steps.still.outputs.name }}
+          path: ${{ runner.temp }}/drives
           retention-days: 14
           if-no-files-found: ignore
 
@@ -368,7 +380,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       ISSUE: 2306
       SHA: ${{ needs.which.outputs.ref }}
-      WEB: ${{ needs.drives.outputs.failed }}
+      DRIVES_RESULT: ${{ needs.drives.result }}
       NATIVE: ${{ needs.native.outputs.failed }}
       NATIVE_RESULT: ${{ needs.native.result }}
       PAIR: ${{ needs.pair.outputs.failed }}
@@ -379,11 +391,34 @@ jobs:
       LAYOUTS_RESULT: ${{ needs.layouts.result }}
       LAYERS_RESULT: ${{ needs.layers.result }}
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.which.outputs.ref }}
+          sparse-checkout: scripts
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          pattern: drives-lane-*
+          path: lanes
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          name: drives
+          path: lanes/drives
+
+      - name: The failed browser drives of every lane
+        id: web
+        run: python3 scripts/failed-drives.py lanes/*/results.json >>"$GITHUB_OUTPUT"
+
       - name: Say so on the issue that collects failed nights
+        env:
+          WEB: ${{ steps.web.outputs.names }}
         run: |
           body=$(printf '%s\n\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
             "Drives run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT) on $GITHUB_REF_NAME at $SHA failed." \
-            "- Browser drives: ${WEB:-none failed}" \
+            "- Browser drives ($DRIVES_RESULT): ${WEB:-none failed}" \
             "- Probe drives ($NATIVE_RESULT): ${NATIVE:-none failed}" \
             "- Sync and capture with two probes ($PAIR_RESULT): ${PAIR:-none failed}" \
             "- The endpoint suites on Windows x64 and Arm ($SUITES_RESULT): ${SUITES:-none failed}" \

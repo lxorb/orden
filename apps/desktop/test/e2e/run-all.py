@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -94,6 +95,9 @@ def run(drive: Path, patience: int, environment: dict[str, str], echo: bool) -> 
         except subprocess.TimeoutExpired:
             harness.end(process)
             code, why = 124, f"gave up after {patience}s"
+        except KeyboardInterrupt:
+            harness.end(process)
+            raise
         finally:
             RUNNING.discard(process)
         reader.join(timeout=5)
@@ -104,6 +108,8 @@ def longest_first(found: list[Path], sources: dict[Path, str], patience: int) ->
         key=lambda one: (budget(sources[one], patience), one.stat().st_size),
         reverse=True,
     )
+def interrupted(*_: object) -> None:
+    raise KeyboardInterrupt
 def main() -> int:
     ask = argparse.ArgumentParser(description="run every e2e drive on one build")
     ask.add_argument("--no-build", action="store_true", help="reuse apps/desktop/dist")
@@ -114,6 +120,9 @@ def main() -> int:
     ask.add_argument("--shard", help="i/n: every n-th drive from the i-th, for splitting a run")
     ask.add_argument("--patience", type=int, default=PATIENCE, help="seconds per drive")
     said = ask.parse_args()
+    signal.signal(signal.SIGTERM, interrupted)
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, interrupted)
     found = drives(said.only, said.shard)
     if not found:
         print("no drives matched", flush=True)
@@ -175,24 +184,28 @@ def main() -> int:
         for thread in threads:
             while thread.is_alive():
                 thread.join(timeout=1)
+        for _ in range(said.retries):
+            again = [one for one in running if results[one.stem].status in ("FAIL", "timeout")]
+            for one in again:
+                print(f"=== {one.name}, again ===", flush=True)
+                log = LOGS / f"{one.stem}.log"
+                if log.exists():
+                    log.replace(LOGS / f"{one.stem}.first.log")
+                code, took, why = run(one, budget(sources[one], said.patience), environment, True)
+                if code == 0:
+                    first = results[one.stem]
+                    status, why = known_of(one, "flaky", f"failed first ({first.code})")
+                    results[one.stem] = Result(one.name, status, took, first.kind, shots_of(one), why)
     except KeyboardInterrupt:
         STOPPING.set()
         for process in list(RUNNING):
             harness.end(process)
         print("stopped; every drive that was running has been ended", flush=True)
+        for one in found:
+            if one.stem not in results:
+                results[one.stem] = Result(one.name, "timeout", 0.0, kind_of(sources[one]), shots_of(one), "stopped before it ended")
+        report([results[one.stem] for one in found], time.monotonic() - began)
         return 130
-    for _ in range(said.retries):
-        again = [one for one in running if results[one.stem].status in ("FAIL", "timeout")]
-        for one in again:
-            print(f"=== {one.name}, again ===", flush=True)
-            log = LOGS / f"{one.stem}.log"
-            if log.exists():
-                log.replace(LOGS / f"{one.stem}.first.log")
-            code, took, why = run(one, budget(sources[one], said.patience), environment, True)
-            if code == 0:
-                first = results[one.stem]
-                status, why = known_of(one, "flaky", f"failed first ({first.code})")
-                results[one.stem] = Result(one.name, status, took, first.kind, shots_of(one), why)
     table = [results[one.stem] for one in found]
     report(table, time.monotonic() - began)
     return sum(1 for one in table if one.status in ("FAIL", "timeout"))
