@@ -53,6 +53,8 @@
   let editor = $state<Kit.EditorView | null>(null)
   let kit = $state.raw<typeof Kit | null>(null)
   let focusing = false
+  let first = $state<HTMLDivElement>()
+  let firstWords = $state('')
   let empty = $state(true)
   let recording = $state(false)
   let alsoToChat = $state(false)
@@ -79,6 +81,8 @@
   onMount(() => {
     let gone = false
     let stop: (() => void) | undefined
+    firstWords = store().draft(untrack(() => draftKey))
+    empty = !firstWords
     void import('@orden/editor').then((loaded) => {
       if (gone || !host) return
       kit = loaded
@@ -87,18 +91,26 @@
     return () => {
       gone = true
       keep.cancel()
-      stop?.()
+      if (stop) stop()
+      else store().keepDraft(draftKey, text())
       attachments.clear()
     }
   })
+  function early() {
+    if (editor) return
+    empty = !(first?.textContent ?? firstWords)
+    if (!empty) page.view.typed(parent)
+  }
   function start({ createEditor, modeEffects }: typeof Kit, into: HTMLDivElement): () => void {
     const notes = chatsHost().noteIndex(path)
     const openNote = chatsHost().noteOpener(path)
     const writeLink = chatsHost().writeLink()
     const keys = chatsHost().editorKeys()
+    const held = !!first && document.activeElement === first
+    const doc = firstWords.replace(/\n$/, '')
     const made = createEditor({
       parent: into,
-      doc: store().draft(untrack(() => draftKey)),
+      doc,
       onChange: (doc) => {
         empty = doc.length === 0
         if (doc.length) page.view.typed(parent)
@@ -122,7 +134,10 @@
     empty = made.state.doc.length === 0
     made.contentDOM.setAttribute('aria-label', parent ? 'Reply' : 'Message')
     editor = made
-    if (focusing) made.focus()
+    if (focusing || held) {
+      made.dispatch({ selection: { anchor: doc.length } })
+      made.focus()
+    }
     focusing = false
     const take = (offer: { note?: string } | null) => {
       offered = offer?.note ?? null
@@ -149,10 +164,14 @@
     if (aside) untrack(focus)
   })
   function text(): string {
-    return editor?.state.doc.toString() ?? ''
+    return editor ? editor.state.doc.toString() : firstWords.replace(/\n$/, '')
   }
   function setText(words: string) {
-    if (!editor) return
+    if (!editor) {
+      firstWords = words
+      early()
+      return
+    }
     editor.dispatch({
       changes: { from: 0, to: editor.state.doc.length, insert: words },
       selection: { anchor: words.length },
@@ -160,7 +179,7 @@
   }
   export function focus(): void {
     focusing = !editor
-    editor?.focus()
+    ;(editor ?? first)?.focus()
   }
   export function addFiles(files: readonly File[]): void {
     attachments.add(files)
@@ -239,7 +258,14 @@
     editor.focus()
   }
   function onKey(event: KeyboardEvent) {
-    if (!editor || event.isComposing || recording) return
+    if (event.isComposing || recording) return
+    if (!editor) {
+      if (event.key !== 'Enter' || event.shiftKey || event.target !== first) return
+      event.preventDefault()
+      event.stopPropagation()
+      void send()
+      return
+    }
     const spend = () => {
       event.preventDefault()
       event.stopPropagation()
@@ -502,6 +528,18 @@
         ><Glyph name="attach" /></button
       >
       <div class="field">
+        {#if !editor}
+          <div
+            class="first"
+            contenteditable="plaintext-only"
+            role="textbox"
+            aria-label={parent ? 'Reply' : 'Message'}
+            tabindex="0"
+            bind:this={first}
+            bind:textContent={firstWords}
+            oninput={early}
+          ></div>
+        {/if}
         <div class="editor" bind:this={host}></div>
         {#if empty}
           <span class="placeholder" aria-hidden="true"
@@ -613,6 +651,17 @@
     position: relative;
     flex: 1;
     min-width: 0;
+  }
+  .first {
+    max-height: 33vh;
+    overflow-y: auto;
+    padding: calc((var(--composer-tool) - var(--composer-line)) / 2) var(--space-1);
+    outline: none;
+    font-family: var(--font-ui);
+    font-size: var(--text-row);
+    line-height: var(--composer-line);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .editor :global(.cm-editor) {
     height: auto;
