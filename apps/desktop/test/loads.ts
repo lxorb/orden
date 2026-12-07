@@ -1,4 +1,50 @@
-import { afterEach, beforeAll, beforeEach, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
+
+type Timer = ReturnType<typeof setTimeout>
+const pending = new Set<Timer>()
+const realTimeout = globalThis.setTimeout
+const realInterval = globalThis.setInterval
+const realClearTimeout = globalThis.clearTimeout
+const realClearInterval = globalThis.clearInterval
+function wrapped<T extends (...args: never[]) => unknown>(real: T, made: T): T {
+  return Object.assign(made, real)
+}
+globalThis.setTimeout = wrapped(realTimeout, ((run: (...args: unknown[]) => void, ms?: number, ...rest: unknown[]) => {
+  const timer: Timer = realTimeout(
+    (...args: unknown[]) => {
+      pending.delete(timer)
+      run(...args)
+    },
+    ms,
+    ...rest,
+  )
+  pending.add(timer)
+  return timer
+}) as typeof setTimeout)
+globalThis.setInterval = wrapped(realInterval, ((
+  run: (...args: unknown[]) => void,
+  ms?: number,
+  ...rest: unknown[]
+) => {
+  const timer: Timer = realInterval(run, ms, ...rest)
+  pending.add(timer)
+  return timer
+}) as typeof setInterval)
+globalThis.clearTimeout = wrapped(realClearTimeout, ((timer?: Timer) => {
+  if (timer !== undefined) pending.delete(timer)
+  realClearTimeout(timer)
+}) as typeof clearTimeout)
+globalThis.clearInterval = wrapped(realClearInterval, ((timer?: Timer) => {
+  if (timer !== undefined) pending.delete(timer)
+  realClearInterval(timer)
+}) as typeof clearInterval)
+afterAll(() => {
+  for (const timer of pending) {
+    realClearTimeout(timer)
+    realClearInterval(timer)
+  }
+  pending.clear()
+})
 
 type Name = 'localStorage' | 'sessionStorage'
 const NAMES: readonly Name[] = ['localStorage', 'sessionStorage']
