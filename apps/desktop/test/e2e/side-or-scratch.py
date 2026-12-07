@@ -35,8 +35,6 @@ PAD = '[data-tab="scratchpad"]'
 OUTLINE = '[data-tab="outline"]'
 RIGHT = 'header [data-side-toggle="right"]'
 PRESS_PAD = f"document.querySelector('{PAD}').click()"
-YOU = "[data-phone-you]"
-PAD_ITEM = '[role="menuitem"]:has-text("Scratchpad")'
 def smooth(frames: list[list[int]], what: str) -> None:
     widths = [width for _, width in frames]
     first, last = widths[0], widths[-1]
@@ -119,13 +117,8 @@ def phone(browser: Browser) -> None:
     page.evaluate("() => window.ordenApp.workspace.showPanel('outline')")
     page.wait_for_timeout(500)
     shot(page, "05-phone-drawer")
-    page.evaluate("() => window.ordenApp.workspace.toggleSidebar('left')")
-    wait_for(page, f"document.querySelector('{YOU}')", "the drawer's head")
-    page.wait_for_timeout(400)
-    page.locator(YOU).tap()
-    page.locator(PAD_ITEM).wait_for(state="visible", timeout=5000)
-    page.locator(PAD_ITEM).tap()
-    page.wait_for_timeout(500)
+    DRIVE.phone_scratchpad(page)
+    page.wait_for_timeout(200)
     now = edge(page)
     say(f"phone, card up: {now}")
     drawer = page.evaluate("() => document.querySelector('.panels.right')?.classList.contains('open')")

@@ -6,8 +6,6 @@ say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
 PLAN = "# Plan\n\nWhat we are doing this week, and why it matters.\n"
 RIGHT = 'header [data-side-toggle="right"]'
 PAD_TAB = '[data-tab="scratchpad"]'
-YOU = "[data-phone-you]"
-PAD_ITEM = "[data-pushed=you] [data-phone-scratchpad]"
 CARD = "[data-scratchpad-card] .cm-content"
 SHOWN = f"[...document.querySelectorAll('{CARD}')].find((one) => one.checkVisibility())"
 PHONE_AGENT = (
@@ -48,14 +46,7 @@ def show_pad(page: Page) -> None:
     if page.locator(PAD_TAB).get_attribute("aria-selected") != "true":
         page.locator(PAD_TAB).click()
 def pad_on_phone(page: Page) -> None:
-    if not page.locator(YOU).is_visible():
-        page.evaluate("() => window.ordenApp.workspace.toggleSidebar('left')")
-        page.locator(YOU).wait_for(state="visible", timeout=5000)
-        page.wait_for_timeout(400)
-    page.locator(YOU).tap()
-    page.locator(PAD_ITEM).wait_for(state="visible", timeout=5000)
-    page.locator(PAD_ITEM).tap()
-    page.wait_for_timeout(300)
+    DRIVE.phone_scratchpad(page)
     page.evaluate("() => { const ws = window.ordenApp.workspace; if (ws.panel) ws.closePanel() }")
 def gone(page: Page) -> None:
     try:

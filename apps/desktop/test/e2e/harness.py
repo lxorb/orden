@@ -686,6 +686,17 @@ class Drive:
             patience,
         )
         self.settled(page)
+    def phone_scratchpad(self, page: Any) -> None:
+        you = page.locator("[data-phone-you]")
+        if not you.is_visible():
+            page.evaluate("() => window.ordenApp.workspace.toggleSidebar('left')")
+            you.wait_for(state="visible", timeout=5000)
+            page.wait_for_timeout(400)
+        you.tap()
+        row = page.locator("[data-pushed=you] [data-phone-scratchpad]")
+        row.wait_for(state="visible", timeout=5000)
+        row.tap()
+        page.wait_for_timeout(300)
     def pick_export(self, page: Any, format: str, option: bool = False) -> Any:  # noqa: A002
         page.keyboard.press("Control+Shift+P")
         page.wait_for_selector(".palette input")
