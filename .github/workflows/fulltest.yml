@@ -12,6 +12,10 @@ on:
         description: A word that names this run, so scratchpad/ghtest.sh finds the run it started
         required: false
         default: ''
+      seed:
+        description: Runs the desktop tests of each file in an order shuffled by this seed; empty keeps their order
+        required: false
+        default: ''
   workflow_call:
     inputs:
       ref:
@@ -34,21 +38,21 @@ jobs:
       matrix:
         include:
           - name: desktop 1/8
-            run: pnpm --filter @orden/desktop exec vitest run --shard=1/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=1/8 $SHUFFLE
           - name: desktop 2/8
-            run: pnpm --filter @orden/desktop exec vitest run --shard=2/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=2/8 $SHUFFLE
           - name: desktop 3/8
-            run: pnpm --filter @orden/desktop exec vitest run --shard=3/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=3/8 $SHUFFLE
           - name: desktop 4/8
-            run: pnpm --filter @orden/desktop exec vitest run --shard=4/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=4/8 $SHUFFLE
           - name: desktop 5/8
-            run: pnpm --filter @orden/desktop exec vitest run --shard=5/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=5/8 $SHUFFLE
           - name: desktop 6/8
-            run: pnpm --filter @orden/desktop exec vitest run --shard=6/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=6/8 $SHUFFLE
           - name: desktop 7/8
-            run: pnpm --filter @orden/desktop exec vitest run --shard=7/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=7/8 $SHUFFLE
           - name: desktop 8/8
-            run: pnpm --filter @orden/desktop exec vitest run --shard=8/8
+            run: pnpm --filter @orden/desktop exec vitest run --shard=8/8 $SHUFFLE
           - name: editor
             run: pnpm --filter @orden/editor test
           - name: packages
@@ -90,6 +94,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: ${{ matrix.name }}
+        env:
+          SHUFFLE: ${{ inputs.seed && format('--sequence.shuffle.tests --sequence.seed={0}', inputs.seed) || '' }}
         run: ${{ matrix.run }}
 
   result:
