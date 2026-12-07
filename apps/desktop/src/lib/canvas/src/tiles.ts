@@ -220,7 +220,7 @@ export class InkTiles {
         width: (patch.right - patch.left + 2) / scale,
         height: (patch.bottom - patch.top + 2) / scale,
       },
-      level.line * PICKED_REACH,
+      this.#picked.size ? level.line * PICKED_REACH : 0,
     )
   }
   #patch(level: Level, tile: Spot, box: Box): Patch | null {
@@ -254,9 +254,9 @@ export class InkTiles {
       }
     }
   }
-  #mark(stroke: InkStroke, adds: boolean) {
+  #mark(stroke: InkStroke, adds: boolean, ringed = this.#picked.has(stroke.id)) {
     for (const level of this.#levels()) {
-      const box = grown(strokeBox(stroke), level.line * PICKED_REACH)
+      const box = ringed ? grown(strokeBox(stroke), level.line * PICKED_REACH) : strokeBox(stroke)
       this.#touched(level, box, (tile) => {
         const patch = this.#patch(level, tile, box)
         if (patch) tile.patches.push(patch)
@@ -270,7 +270,7 @@ export class InkTiles {
     this.#picked = picked
     if (!was.size && !picked.size) return
     for (const stroke of this.#strokes) {
-      if (was.has(stroke.id) !== picked.has(stroke.id)) this.#mark(stroke, false)
+      if (was.has(stroke.id) !== picked.has(stroke.id)) this.#mark(stroke, false, true)
     }
   }
   #follow(strokes: readonly InkStroke[]) {

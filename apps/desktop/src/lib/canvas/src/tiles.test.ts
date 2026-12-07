@@ -531,6 +531,29 @@ describe('writing on a plane already painted', () => {
     const widest = Math.max(...cleared.map((mark) => mark.rect.right - mark.rect.left))
     expect(widest).toBeGreaterThanOrEqual(box.width * scale + 2 * reach)
   })
+  test('a picked stroke taken away clears its ring with it, and an unpicked one only its own box', () => {
+    const one = drawn('one', 200, 200)
+    const other = drawn('other', 600, 200)
+    const at = view(400, 300, 2)
+    const scale = at.camera.scale * at.ratio
+    const widest = (made: ReturnType<typeof surfaces>['made']) =>
+      Math.max(
+        ...made
+          .flatMap((surface) => surface.marks)
+          .filter((mark) => mark.kind === 'clear')
+          .map((mark) => mark.rect.right - mark.rect.left),
+      )
+    const picked = surfaces()
+    const ringed = new InkTiles(picked.make)
+    settle(() => ringed.paint([one, other], at, palette, new Set(['one'])))
+    settle(() => ringed.paint([other], at, palette, new Set(['one'])))
+    expect(widest(picked.made)).toBeGreaterThanOrEqual(strokeBox(one).width * scale + 2 * 1.5 * PICKED_REACH)
+    const plain = surfaces()
+    const bare = new InkTiles(plain.make)
+    settle(() => bare.paint([one, other], at, palette))
+    settle(() => bare.paint([other], at, palette))
+    expect(widest(plain.made)).toBeLessThan(strokeBox(one).width * scale + 2 * 1.5 * PICKED_REACH)
+  })
   test('the kinds are painted in the order the plane first has them, in every tile', () => {
     const strokes = [
       drawn('mark', 10, 10, 'highlighter'),
