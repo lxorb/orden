@@ -16,8 +16,9 @@ WARM_NIGHT = """
 """
 LASSO_LOOK = """
 () => {
-  const line = document.querySelector('.lasso path.line')
-  const ground = document.querySelector('.lasso path.ground')
+  const seen = (all) => [...all].find((one) => one.getClientRects().length > 0)
+  const line = seen(document.querySelectorAll('.lasso path.line'))
+  const ground = seen(document.querySelectorAll('.lasso path.ground'))
   if (!line || !ground) return null
   const box = line.getBoundingClientRect()
   const rgb = (text) => (text.match(/[\\d.]+/g) ?? []).slice(0, 3).map(Number)
@@ -84,7 +85,7 @@ def lasso_seen(page: Page, maker: str, label: str) -> None:
     page.mouse.move(*ring[0], steps=2)
     page.mouse.up()
     page.wait_for_timeout(400)
-    picked = page.evaluate("() => window.ordenApp.workspace.active && document.querySelectorAll('.lasso').length")
+    picked = page.evaluate("() => [...document.querySelectorAll('.lasso')].filter((one) => one.getClientRects().length > 0).length")
     if picked:
         wrong(f"[{label}] the lasso stays on the page after it is let go")
     shot(page, f"lasso-caught-{label}")
@@ -113,6 +114,45 @@ def stroke_eraser(page: Page, maker: str) -> None:
     if on.strip() != "Stroke":
         wrong(f"[{maker}] the eraser's panel marks {on!r} as chosen, not Stroke")
     page.keyboard.press("Escape")
+EDGES = """
+() => {
+  const host = [...document.querySelectorAll('.canvas, .pages')].find((one) => one.getClientRects().length > 0).getBoundingClientRect()
+  const bar = [...document.querySelectorAll('.cluster .bar')].find((one) => one.getClientRects().length > 0).getBoundingClientRect()
+  return { left: bar.left - host.left, right: host.right - bar.right, top: bar.top - host.top, bottom: host.bottom - bar.bottom }
+}
+"""
+def docked(page: Page, label: str, dock: str) -> None:
+    gaps = page.evaluate(EDGES)
+    kept = page.evaluate("() => JSON.parse(localStorage.getItem('orden:pens') ?? '{}').dock ?? 'bottom'")
+    if kept != dock:
+        wrong(f"[{label}] the bar was taken to the {dock} edge but keeps {kept}")
+    elif abs(gaps[dock]) > 1.5:
+        wrong(f"[{label}] the bar on the {dock} edge stands {gaps[dock]:.1f} px off it: {gaps}")
+    else:
+        say(f"ok   [{label}] the bar sits flush on the {dock} edge")
+def carry_bar(page: Page, to: tuple[float, float]) -> None:
+    grip = page.locator('.cluster:visible [aria-label="Move the bar"]').first
+    box = grip.bounding_box()
+    assert box
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(*to, steps=12)
+    page.mouse.up()
+    page.wait_for_timeout(600)
+def bar_docks(page: Page, scheme: str) -> None:
+    for maker in ("createCanvas", "createPages"):
+        label = f"{maker}-{scheme}"
+        box = made(page, maker, f"dock-{label}")
+        docked(page, label, "bottom")
+        shot(page, f"bar-bottom-{label}")
+        carry_bar(page, (box["x"] + 30, box["y"] + box["height"] / 2))
+        docked(page, label, "left")
+        shot(page, f"bar-left-{label}")
+        carry_bar(page, (box["x"] + box["width"] - 30, box["y"] + box["height"] / 2))
+        docked(page, label, "right")
+        shot(page, f"bar-right-{label}")
+        carry_bar(page, (box["x"] + box["width"] / 2, box["y"] + box["height"] - 30))
+        docked(page, label, "bottom")
 def drive(browser: Browser) -> None:
     for scheme in ("dark", "light"):
         page = DRIVE.page(browser, viewport={"width": 1180, "height": 820}, color_scheme=scheme)
@@ -120,8 +160,9 @@ def drive(browser: Browser) -> None:
         page.evaluate(WARM_NIGHT)
         lasso_seen(page, "createCanvas", f"canvas-{scheme}")
         lasso_seen(page, "createPages", f"pages-{scheme}")
+        bar_docks(page, scheme)
         if scheme == "dark":
             stroke_eraser(page, "createCanvas")
             stroke_eraser(page, "createPages")
         page.context.close()
-raise SystemExit(DRIVE.run(drive, "the lasso shows in every theme and the eraser takes whole strokes as it comes"))
+raise SystemExit(DRIVE.run(drive, "the lasso shows in every theme, the bar docks flush to any edge with a mouse, and the eraser takes whole strokes as it comes"))

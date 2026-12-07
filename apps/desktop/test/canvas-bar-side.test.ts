@@ -13,4 +13,18 @@ describe('the canvas bar against a side', () => {
     expect(rule('.cluster.left')).toContain('flex-direction: row-reverse;')
     expect(rule('.cluster.right')).toContain('flex-direction: row;')
   })
+  test('sits flush against the edge it is docked to, with no edge drawn there', () => {
+    expect(rule('.cluster')).toContain('bottom: 0;')
+    expect(rule('.cluster.top')).toContain('top: 0;')
+    expect(rule('.cluster.left')).toContain('left: 0;')
+    expect(rule('.cluster.right')).toContain('right: 0;')
+    expect(rule('.bar')).toContain('border-bottom: none;')
+    expect(rule('.cluster.top .bar')).toContain('border-top: none;')
+    expect(rule('.cluster.left .bar')).toContain('border-left: none;')
+    expect(rule('.cluster.right .bar')).toContain('border-right: none;')
+  })
+  test('can be moved to another edge with a mouse as well as a finger or a pen', () => {
+    expect(svelte).toContain('aria-label="Move the bar"')
+    expect(svelte).not.toMatch(/\{#if [^}]*\}\s*<span\s+class="grip"/)
+  })
 })

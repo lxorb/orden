@@ -5,7 +5,6 @@
   import CanvasPlace from './CanvasPlace.svelte'
   import CanvasRub from './CanvasRub.svelte'
   import { ABOUT, hinted, MARKS, PEN_ICONS, PEN_NAMES, PLACING, RUBBING, type ToolMark, WORDS } from './glyphs'
-  import { hand } from './hand.svelte'
   import { DEFAULT_INK, shownInk } from '../../plane/src/api'
   import { nearestDock, pens, upright } from './pens.svelte'
   import { frameOf, closeOnBack, overlays, viewport } from '../../ui-kit/src/api'
@@ -70,7 +69,6 @@
   const nib = $derived(pens.current)
   const drawing = $derived(tools.which === 'draw')
   const putting = $derived(PLACING.find((one) => one.id === tools.which))
-  const movable = $derived(viewport.touch || hand.penSeen)
   $effect(() =>
     open
       ? overlays.show(
@@ -232,21 +230,19 @@
     {/if}
 
     <div class="bar">
-      {#if movable}
-        <span
-          class="grip"
-          class:grabbed
-          role="separator"
-          aria-label="Move the bar"
-          title="Move the bar"
-          onpointerdown={onGripDown}
-          onpointermove={onGripMove}
-          onpointerup={onGripUp}
-          onpointercancel={onGripLost}
-        >
-          <Glyph node={MARKS.grip} />
-        </span>
-      {/if}
+      <span
+        class="grip"
+        class:grabbed
+        role="separator"
+        aria-label="Move the bar"
+        title="Move the bar"
+        onpointerdown={onGripDown}
+        onpointermove={onGripMove}
+        onpointerup={onGripUp}
+        onpointercancel={onGripLost}
+      >
+        <Glyph node={MARKS.grip} />
+      </span>
 
       <div
         class="scroller"
@@ -393,7 +389,7 @@
     position: absolute;
     left: var(--space-2);
     right: var(--space-2);
-    bottom: calc(var(--space-2) + var(--inset-bottom));
+    bottom: 0;
     z-index: var(--z-tools);
     display: flex;
     flex-direction: column;
@@ -407,7 +403,7 @@
   }
   .cluster.top {
     bottom: auto;
-    top: calc(var(--space-2) + var(--inset-top));
+    top: 0;
     flex-direction: column-reverse;
     animation: fall var(--dur-stage) var(--ease-out);
   }
@@ -421,11 +417,11 @@
     animation: none;
   }
   .cluster.left {
-    left: calc(var(--space-2) + var(--inset-left, 0px));
+    left: 0;
     flex-direction: row-reverse;
   }
   .cluster.right {
-    right: calc(var(--space-2) + var(--inset-right, 0px));
+    right: 0;
     flex-direction: row;
   }
   .cluster {
@@ -448,15 +444,35 @@
     }
   }
   .bar {
+    box-sizing: border-box;
     max-width: 100%;
     display: flex;
     align-items: stretch;
     gap: var(--space-1);
-    padding: var(--space-1);
+    padding: var(--space-1) var(--space-1) calc(var(--space-1) + var(--inset-bottom));
     background: var(--surface-3);
     border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md);
+    border-bottom: none;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    box-shadow: var(--shadow-sm);
+  }
+  .cluster.top .bar {
+    padding: calc(var(--space-1) + var(--inset-top)) var(--space-1) var(--space-1);
+    border: 1px solid var(--line-strong);
+    border-top: none;
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+  }
+  .cluster.left .bar {
+    padding: var(--space-1) var(--space-1) var(--space-1) calc(var(--space-1) + var(--inset-left, 0px));
+    border: 1px solid var(--line-strong);
+    border-left: none;
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  }
+  .cluster.right .bar {
+    padding: var(--space-1) calc(var(--space-1) + var(--inset-right, 0px)) var(--space-1) var(--space-1);
+    border: 1px solid var(--line-strong);
+    border-right: none;
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
   }
   .cluster.standing .bar {
     flex-direction: column;
@@ -633,6 +649,7 @@
     align-self: flex-start;
     min-width: 58px;
     margin-left: var(--space-5);
+    padding-bottom: var(--inset-bottom);
     border-radius: var(--radius-md) var(--radius-md) 0 0;
     background: var(--surface-3);
     border: 1px solid var(--line-strong);
@@ -640,9 +657,25 @@
     box-shadow: var(--shadow-md);
   }
   .cluster.top .tab {
+    padding: var(--inset-top) 0 0;
     border-radius: 0 0 var(--radius-md) var(--radius-md);
     border-bottom: 1px solid var(--line-strong);
     border-top: none;
+  }
+  .cluster.left .tab,
+  .cluster.right .tab {
+    padding: 0;
+    min-width: 32px;
+    min-height: 58px;
+    border: 1px solid var(--line-strong);
+  }
+  .cluster.left .tab {
+    border-left: none;
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  }
+  .cluster.right .tab {
+    border-right: none;
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
   }
   .panel {
     box-sizing: border-box;
