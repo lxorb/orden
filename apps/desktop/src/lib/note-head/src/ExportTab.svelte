@@ -79,7 +79,7 @@
       </button>
     {/if}
     {#if printable(exportKind)}
-      <button class="orden-row out" type="button" onclick={() => void runCommand('export.print')}>
+      <button class="orden-row out" type="button" data-export-print onclick={() => void runCommand('export.print')}>
         <Icon icon={Printer} size="md" /><span class="orden-row-label">Print</span>
         {#if shortcuts.hint('app.print')}<span class="ext"
             ><kbd class="orden-keys">{shortcuts.hint('app.print')}</kbd></span

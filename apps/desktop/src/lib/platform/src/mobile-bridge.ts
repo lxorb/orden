@@ -27,6 +27,7 @@ export interface OrdenSystem {
   trackState(said: string, json: string): void
   trackTaken(said: string): string
   handOut(said: string, name: string, mime: string, base64: string): boolean
+  printOut(said: string, html: string): boolean
   drawn(): void
 }
 export function method<K extends keyof OrdenSystem>(name: K): OrdenSystem[K] | undefined {
@@ -37,6 +38,7 @@ export function method<K extends keyof OrdenSystem>(name: K): OrdenSystem[K] | u
 }
 export const onTheActivity = (): boolean => !!method('insets')
 export const handsOut = (): boolean => isMobile || !!method('handOut')
+export const printsOut = (): boolean => !!method('printOut')
 export function handOutDownloads(): void {
   if (typeof window !== 'undefined' && handsOut()) void import('./hand-out').then((one) => one.catchDownloads())
 }

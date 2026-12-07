@@ -94,6 +94,8 @@ class MainActivity : TauriActivity() {
 
   private val dictation by lazy { Dictation(this) }
 
+  private val printing by lazy { Printing(this) }
+
   private var handing: ByteArray? = null
 
   private val saving =
@@ -459,6 +461,13 @@ class MainActivity : TauriActivity() {
       if (said != frame) return false
       val bytes = runCatching { Base64.decode(base64, Base64.DEFAULT) }.getOrNull() ?: return false
       runOnUiThread { saveAs(name.take(120), mime, bytes) }
+      return true
+    }
+
+    @JavascriptInterface
+    fun printOut(said: String, html: String): Boolean {
+      if (said != frame) return false
+      runOnUiThread { printing.print(html) }
       return true
     }
   }

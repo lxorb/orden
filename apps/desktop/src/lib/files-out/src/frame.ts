@@ -1,4 +1,4 @@
-import { pageBytes, invoke, isDesktop, platform } from '../../platform/src/api'
+import { pageBytes, invoke, isMobile, printOut, printsOut } from '../../platform/src/api'
 
 export interface PaperInches {
   width: number
@@ -6,9 +6,10 @@ export interface PaperInches {
   margin: number
   landscape: boolean
 }
-export const printsInFrame = (): boolean => !(isDesktop && platform() === 'macos')
+export const printsInFrame = (): boolean => !isMobile && !printsOut()
 export function printInFrame(html: string | Blob, page?: PaperInches): Promise<void> {
-  if (!printsInFrame()) {
+  if (printsOut()) return printOut(html).then(() => undefined)
+  if (isMobile) {
     return pageBytes(html)
       .then((bytes) => invoke('print_page', { bytes, page: page ?? null }))
       .then(

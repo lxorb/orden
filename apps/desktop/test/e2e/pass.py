@@ -121,9 +121,9 @@ def drive(browser: Browser) -> None:
     say("searched, copied and shown")
     page.locator(".pass [data-item]").filter(has_text="Mail").click()
     page.locator(".pass main").get_by_role("button", name="Edit", exact=True).click()
-    page.locator(".pass main input[type=file]").set_input_files(
-        {"name": "deed.txt", "mimeType": "text/plain", "buffer": ATTACHED}
-    )
+    with page.expect_file_chooser() as chooser:
+        page.locator(".pass main").get_by_role("button", name="Attach file").click()
+    chooser.value.set_files({"name": "deed.txt", "mimeType": "text/plain", "buffer": ATTACHED})
     wait_for(page, "document.querySelector('.pass main')?.textContent.includes('deed.txt')", "the file waiting to be attached")
     page.get_by_role("button", name="Save", exact=True).click()
     wait_for(page, "document.querySelector('.pass [data-file=\"deed.txt\"]')", "the attached file listed", 60)

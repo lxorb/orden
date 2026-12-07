@@ -6,21 +6,22 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  isDesktop: true,
-  platform: () => 'macos',
+  isMobile: true,
+  printsOut: () => false,
   invoke: (command: string, args?: Record<string, unknown>) => {
     world.asked.push({ command, args })
     return world.refuse ? Promise.reject(new Error('no')) : Promise.resolve(undefined)
   },
 }))
-const { printInFrame } = await import('./frame')
+const { printInFrame, printsInFrame } = await import('./frame')
 const PAGE = { width: 8.27, height: 11.69, margin: 0.5, landscape: false }
 afterEach(() => {
   world.asked = []
   world.refuse = false
 })
-describe('printing on a Mac', () => {
+describe('printing on an iPhone', () => {
   test('hands the page and its paper to the system print sheet', async () => {
+    expect(printsInFrame()).toBe(false)
     await printInFrame('<p>hello</p>', PAGE)
     expect(world.asked).toEqual([
       {

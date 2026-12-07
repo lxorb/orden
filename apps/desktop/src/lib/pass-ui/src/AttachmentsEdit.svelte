@@ -4,6 +4,7 @@
   import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { readableSize } from '../../accounts/src/api'
+  import { chooseFiles } from '../../ui-controls/src/api'
   import type { Picked } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
 
@@ -20,7 +21,6 @@
     oninput: () => void
   } = $props()
   /* eslint-enable prefer-const, @typescript-eslint/no-useless-default-assignment */
-  let picker = $state<HTMLInputElement | null>(null)
   let over = $state(false)
   let wrong = $state<string | null>(null)
   const shown = $derived(kept.filter((one) => !removing.includes(one.id)))
@@ -39,12 +39,7 @@
     adding = [...adding, ...read]
     oninput()
   }
-  function chosen(event: Event) {
-    const input = event.currentTarget as HTMLInputElement
-    const files = [...(input.files ?? [])]
-    input.value = ''
-    void took(files)
-  }
+  const choose = () => void chooseFiles({ multiple: true }).then(took)
   function dropped(event: DragEvent) {
     event.preventDefault()
     over = false
@@ -95,8 +90,7 @@
       {/each}
     </div>
   {/if}
-  <input class="picker" type="file" multiple bind:this={picker} onchange={chosen} tabindex="-1" />
-  <button class="orden-button is-quiet is-soft attach" type="button" onclick={() => picker?.click()}>
+  <button class="orden-button is-quiet is-soft attach" type="button" onclick={choose}>
     <Glyph icon={Paperclip} />Attach file
   </button>
   {#if wrong}<p class="pass-wrong" role="alert">{wrong}</p>{/if}
@@ -134,9 +128,6 @@
   .meta {
     color: var(--muted);
     font-size: var(--text-sm);
-  }
-  .picker {
-    display: none;
   }
   .attach {
     align-self: flex-start;

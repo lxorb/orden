@@ -287,7 +287,6 @@ macro_rules! desktop_commands {
             orden_documents::pandoc::import_document,
             orden_documents::pdf::pdf_supported,
             orden_documents::pdf::print_pdf,
-            orden_documents::pdf::print_page,
             orden_secrets::owner::owner_can,
             orden_secrets::owner::owner_check,
             orden_secrets::pass_stretch::pass_stretch,
@@ -531,6 +530,7 @@ pub fn run_on(builder: tauri::Builder<Engine>) {
     let builder = builder.invoke_handler(named(desktop_commands!()));
     #[cfg(target_os = "ios")]
     let builder = builder.invoke_handler(commands![
+        orden_documents::phone_print::print_page,
         orden_secrets::owner::owner_can,
         orden_secrets::owner::owner_check,
         orden_secrets::pass_stretch::pass_stretch,

@@ -316,6 +316,37 @@ def exports(page: Page) -> None:
         wrong(f"the export was also kept in the app's own folder, where no one reaches it: {left}")
     PHONE.back()
     page.wait_for("!document.querySelector('[data-share-tab]')", "Back closing the Share sheet")
+def back_in_notes(what: str) -> None:
+    until = time.monotonic() + 20
+    while time.monotonic() < until and not PHONE.resumed():
+        time.sleep(1)
+    if not PHONE.resumed():
+        wrong(f"{what} did not come back to Notes")
+        adb("shell", "am", "start", "-W", "-n", f"{PHONE.package}/{phone_kit.ACTIVITY}")
+    time.sleep(1)
+def export_tab(page: Page, row: str) -> None:
+    page.press("[data-phone-share]")
+    page.wait_for("!!document.querySelector('[data-share-tab=export]')", "Share opening its sheet")
+    time.sleep(1)
+    page.press("[data-share-tab=export]")
+    page.wait_for(f"!!document.querySelector({json.dumps(row)})", "the Export tab")
+    time.sleep(1)
+    page.press(row)
+def prints(page: Page) -> None:
+    export_tab(page, "[data-export-out=pdf]")
+    PHONE.prints_out("Export as PDF", "17-pdf", lambda one: one.startswith("Heron") and one.endswith(".pdf"))
+    back_in_notes("saving the PDF")
+    if page.evaluate("!!document.querySelector('[data-share-tab]')"):
+        PHONE.back()
+        page.wait_for("!document.querySelector('[data-share-tab]')", "Back closing the Share sheet")
+    export_tab(page, "[data-export-print]")
+    if PHONE.print_screen("Print", "18-print"):
+        PHONE.back()
+    back_in_notes("leaving the print screen")
+    if page.evaluate("!!document.querySelector('[data-share-tab]')"):
+        PHONE.back()
+        page.wait_for("!document.querySelector('[data-share-tab]')", "Back closing the Share sheet")
+    PHONE.look("note after printing")
 def opens_and_closes() -> None:
     page = PHONE.page
     path = page.evaluate(
@@ -678,6 +709,7 @@ def steps(worker: harness.Worker) -> None:
     heron()
     note_head(PHONE.page)
     exports(PHONE.page)
+    prints(PHONE.page)
     PHONE.shaped("note", kept, heron)
     if phone_kit.NIGHT:
         PHONE.memory(opens_and_closes)

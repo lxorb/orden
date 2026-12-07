@@ -145,10 +145,13 @@ export {
   method,
   NoWord,
   onTheActivity,
+  printsOut,
   wordSaid,
 } from './mobile-bridge'
 export const handOut = (name: string, blob: Blob): Promise<boolean | null> =>
   import('./hand-out').then((one) => one.handOut(name, blob))
+export const printOut = (page: string | Blob): Promise<boolean> =>
+  import('./hand-out').then((one) => one.printOut(page))
 export { startInsets, tintSystemBars } from './insets'
 export { identifier } from './identifier'
 export { factsOfLaunch, mark, markPainted, sendTrace, watchFirstInput } from './trace'

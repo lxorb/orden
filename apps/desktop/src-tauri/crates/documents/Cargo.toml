@@ -21,6 +21,17 @@ base64.workspace = true
 orden-explorer = { path = "../explorer" }
 tempfile.workspace = true
 
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2.workspace = true
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "UIPrintFormatter",
+  "UIPrintInfo",
+  "UIPrintInteractionController",
+] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 orden-notes = { path = "../notes" }
 

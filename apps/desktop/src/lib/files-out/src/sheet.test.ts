@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
-  mac: false,
+  phone: false,
   printed: [] as (string | Blob)[],
   read: [] as string[],
   revoked: [] as string[],
@@ -10,7 +10,9 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   isDesktop: true,
   isNative: true,
-  platform: () => (world.mac ? 'macos' : 'windows'),
+  get isMobile() {
+    return world.phone
+  },
   invoke: (command: string, args?: { path?: string }) => {
     const path = args?.path ?? ''
     world.read.push(`${command} ${path}`)
@@ -42,7 +44,7 @@ function printedPage(): string {
   return page
 }
 afterEach(() => {
-  world.mac = false
+  world.phone = false
   world.printed = []
   world.read = []
   world.revoked = []
@@ -79,8 +81,8 @@ describe('printing a page with pictures in a frame', () => {
     expect(world.printed).toEqual([PAGE])
   })
 })
-test('printing a page with pictures on a Mac hands over the page in pieces, never as one string', async () => {
-  world.mac = true
+test('printing a page with pictures on a phone hands over the page in pieces, never as one string', async () => {
+  world.phone = true
   await printWithPictures(PAGE, resolve)
   const page = world.printed[0]
   expect(page).toBeInstanceOf(Blob)

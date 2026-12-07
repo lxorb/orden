@@ -524,10 +524,14 @@ class Page:
             raise SystemExit(f"nothing to tap at {selector}")
         adb("shell", "input", "tap", str(screen()[0] // 2), str(int((box[0] + box[1]) / 2 * said["ratio"])))
 DOWNLOADS = "/storage/emulated/0/Download"
-def documents() -> bool:
+def on_top(part: str) -> bool:
     said = adb("shell", "dumpsys", "activity", "activities", check=False)
     top = re.findall(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*", said)
-    return any("documentsui" in one for one in top)
+    return any(part in one for one in top)
+def documents() -> bool:
+    return on_top("documentsui")
+def printing() -> bool:
+    return on_top("printspooler")
 def centre(node: dict[str, str]) -> tuple[str, str]:
     left, top, right, bottom = (int(one) for one in re.findall(r"\d+", node.get("bounds", "")))
     return str((left + right) // 2), str((top + bottom) // 2)
@@ -757,6 +761,33 @@ class Phone:
         if holds not in read():
             self.wrong(f"the saved {found[0]} does not hold {holds!r}: {read()[:120]!r}")
         return found[0]
+    def print_screen(self, what: str, shot: str) -> list[dict[str, str]]:
+        until = time.monotonic() + 30
+        while time.monotonic() < until and not printing():
+            time.sleep(1)
+        if not printing():
+            self.wrong(f"{what} opened no system print screen")
+            return []
+        until = time.monotonic() + 30
+        drawn: list[dict[str, str]] = []
+        while time.monotonic() < until:
+            drawn = self.drawn(shot)
+            if any(one.get("resource-id", "").endswith(":id/print_button") and one.get("enabled") == "true" for one in drawn):
+                break
+            time.sleep(2)
+        self.shot(shot)
+        return drawn
+    def prints_out(self, what: str, shot: str, named: Callable[[str], bool]) -> str | None:
+        drawn = self.print_screen(what, shot)
+        if not drawn:
+            return None
+        if not any(one.get("text", "") == "Save as PDF" for one in drawn):
+            self.wrong(f"the print screen for {what} does not offer Save as PDF")
+        if not self.pressed_on_screen(shot, lambda one: one.get("resource-id", "").endswith(":id/print_button") and one.get("enabled") == "true"):
+            self.wrong(f"the print screen for {what} offers no button to save the PDF")
+            self.back()
+            return None
+        return self.saves_out(what, f"{shot}-save", named, "%PDF")
     def swipes_back(self, gone: str, what: str) -> None:
         page = self.page
         said = page.evaluate(

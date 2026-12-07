@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { flushSync } from 'svelte'
   import { guessSource, type Imported, SOURCES, type SourceId } from '@orden/pass/import/index'
   import { message } from '../../ui-kit/src/api'
-  import { Select } from '../../ui-controls/src/api'
+  import { chooseFiles, Select } from '../../ui-controls/src/api'
   import { importedFrom, isSealed, kindsOf, markOf, stepsOf, pass } from '../../pass-sync/src/api'
 
   let source = $state<SourceId>('proton')
@@ -14,8 +13,6 @@
   let wrong = $state('')
   let busy = $state(false)
   let done = $state<{ added: number; skipped: Imported['skipped'] } | null>(null)
-  let picker = $state<HTMLInputElement>()
-  const accept = $derived(SOURCES.find((one) => one.id === source)?.accept.join(',') ?? '')
   const shown = $derived(SOURCES.find((one) => one.id === source))
   let latest = 0
   function pick(id: SourceId) {
@@ -28,15 +25,15 @@
     busy = false
     latest++
     passphrase = ''
-    flushSync()
-    picker?.click()
+    choose()
+  }
+  function choose() {
+    const accept = SOURCES.find((one) => one.id === source)?.accept.join(',')
+    void chooseFiles({ accept }).then((files) => chosen(files[0]))
   }
   const sealed = $derived(file !== null && isSealed(source, file.bytes))
   const counted = $derived(imported?.vaults.reduce((sum, one) => sum + one.items.length, 0) ?? 0)
-  async function chosen(event: Event) {
-    const input = event.currentTarget as HTMLInputElement
-    const picked = input.files?.[0]
-    input.value = ''
+  async function chosen(picked: File | undefined) {
     if (!picked) return
     const turn = ++latest
     const bytes = new Uint8Array(await picked.arrayBuffer())
@@ -120,8 +117,7 @@
 <div class="card padded">
   <div class="orden-setting">
     <span class="name">{file?.name ?? 'No file chosen'}</span>
-    <input class="picker" type="file" {accept} bind:this={picker} onchange={(event) => void chosen(event)} />
-    <button class="orden-chip" type="button" onclick={() => picker?.click()}>Choose a file</button>
+    <button class="orden-chip" type="button" onclick={choose}>Choose a file</button>
   </div>
   {#if sealed && !imported}
     <form
@@ -201,9 +197,6 @@
   }
   .card.padded {
     padding: var(--space-2) var(--space-3);
-  }
-  .picker {
-    display: none;
   }
   .sources {
     display: grid;

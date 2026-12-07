@@ -7,4 +7,6 @@ pub mod handed_pdfs;
 pub mod pandoc;
 #[cfg(desktop)]
 pub mod pdf;
+#[cfg(target_os = "ios")]
+pub mod phone_print;
 pub mod work_pictures;

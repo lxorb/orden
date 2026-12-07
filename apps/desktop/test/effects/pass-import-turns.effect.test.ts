@@ -22,23 +22,28 @@ vi.mock('../../src/lib/pass-sync/src/import-file', () => ({
 vi.mock('../../src/lib/pass-sync/src/store.svelte', () => ({
   pass: { vaults: [], importItems: async () => ({ added: 0 }) },
 }))
+const chooser: ((files: File[]) => void)[] = []
+vi.mock('../../src/lib/ui-controls/src/choose-files', async (original) => ({
+  ...(await original<object>()),
+  chooseFiles: () => new Promise<File[]>((answer) => chooser.push(answer)),
+}))
 const { default: SettingsImport } = await import('../../src/lib/pass-ui/src/SettingsImport.svelte')
 let shown: ReturnType<typeof mount> | undefined
 afterEach(() => {
   if (shown) void unmount(shown)
   shown = undefined
   asked.length = 0
+  chooser.length = 0
   document.body.innerHTML = ''
 })
 async function choose(name: string) {
-  const input = document.querySelector<HTMLInputElement>('input[type=file]')
-  if (!input) throw new Error('no file input')
+  const button = [...document.querySelectorAll<HTMLButtonElement>('.orden-chip')].find(
+    (one) => one.textContent === 'Choose a file',
+  )
+  if (!button) throw new Error('no Choose a file')
+  button.click()
   const bytes = new TextEncoder().encode('name,url,username,password\n')
-  Object.defineProperty(input, 'files', {
-    configurable: true,
-    value: [{ name, arrayBuffer: async () => bytes.buffer }],
-  })
-  input.dispatchEvent(new Event('change', { bubbles: true }))
+  chooser.at(-1)?.([new File([bytes], name)])
   await settle()
 }
 test('a file read after another was chosen does not stand in for the one chosen last', async () => {

@@ -88,29 +88,6 @@ pub async fn print_pdf(app: AppHandle, request: tauri::ipc::Request<'_>) -> Resu
     )
 }
 const TOO_LONG: &str = "the print took too long";
-#[tauri::command]
-#[allow(clippy::unused_async)]
-pub async fn print_page(
-    webview: tauri::Webview,
-    request: tauri::ipc::Request<'_>,
-) -> Result<(), String> {
-    let (html, page) = printed(&request)?;
-    {
-        let _ = (webview, html, page);
-        Err("the print dialog here is the page's own".into())
-    }
-}
-#[derive(Deserialize)]
-struct Printing {
-    page: Option<PdfPage>,
-}
-fn printed(request: &tauri::ipc::Request<'_>) -> Result<(String, Option<PdfPage>), String> {
-    let (Printing { page }, bytes) =
-        orden_base::sent::raw_sent::<Printing>(request.headers(), request.body())?;
-    let html = String::from_utf8(bytes.into_owned())
-        .map_err(|_| "the page to print is not text".to_owned())?;
-    Ok((html, page))
-}
 async fn in_hidden_window<F>(
     app: &AppHandle,
     html: String,

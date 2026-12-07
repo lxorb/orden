@@ -8,6 +8,11 @@ import { opened, pass } from '../test/opened'
 const fake = vi.hoisted(() => ({
   confirm: vi.fn(),
   delivered: [] as { name: string; extension: string; bytes: Uint8Array }[],
+  chosen: [] as File[],
+}))
+vi.mock('../../ui-controls/src/choose-files', async (original) => ({
+  ...(await original<object>()),
+  chooseFiles: () => Promise.resolve(fake.chosen.splice(0)),
 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   prompt: { confirm: fake.confirm, choose: vi.fn(), ask: vi.fn() },
@@ -41,6 +46,14 @@ function press(label: string) {
   button.click()
   flushSync()
 }
+function attach(file: File) {
+  fake.chosen.push(file)
+  const button = [...target.querySelectorAll<HTMLButtonElement>('button')].find(
+    (one) => one.textContent.trim() === 'Attach file',
+  )
+  if (!button) throw new Error('no Attach file')
+  button.click()
+}
 function current(id: string): Item {
   const item = pass.items.find((one) => one.id === id)
   if (!item) throw new Error('gone')
@@ -70,11 +83,7 @@ describe('the files of an item', () => {
     const ui = new PassUi(null)
     await ui.edit(made.id)
     editing(ui)
-    const input = target.querySelector<HTMLInputElement>('input[type="file"]')
-    if (!input) throw new Error('no picker')
-    const file = new File([new Uint8Array([1, 2, 3])], 'lease.txt', { type: 'text/plain' })
-    Object.defineProperty(input, 'files', { value: [file], configurable: true })
-    input.dispatchEvent(new Event('change', { bubbles: true }))
+    attach(new File([new Uint8Array([1, 2, 3])], 'lease.txt', { type: 'text/plain' }))
     await vi.waitFor(() => expect(target.textContent).toContain('lease.txt'))
     expect(ui.dirty).toBe(true)
     target.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
@@ -87,11 +96,7 @@ describe('the files of an item', () => {
     const ui = new PassUi(null)
     await ui.newItem({ ...blank('note'), title: 'Will' })
     editing(ui)
-    const input = target.querySelector<HTMLInputElement>('input[type="file"]')
-    if (!input) throw new Error('no picker')
-    const file = new File(['hello'], 'will.txt', { type: 'text/plain' })
-    Object.defineProperty(input, 'files', { value: [file], configurable: true })
-    input.dispatchEvent(new Event('change', { bubbles: true }))
+    attach(new File(['hello'], 'will.txt', { type: 'text/plain' }))
     await vi.waitFor(() => expect(target.textContent).toContain('will.txt'))
     target.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
     await vi.waitFor(() => expect(ui.editing).toBeNull())
