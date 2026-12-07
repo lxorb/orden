@@ -212,7 +212,8 @@ def colour_picker(page: Page, scheme: str) -> None:
         wrong(f"[{scheme}] the pen did not take the green picked for it: {colour}")
     else:
         say(f"ok   [{scheme}] the pen takes the colour picked with Orden's picker: {colour}")
-    page.locator('.cluster .picker input[aria-label="Hex"]').fill("#e0895c")
+    page.locator('.cluster .picker input[aria-label="Hex"]').select_text()
+    page.keyboard.type("#e0895c")
     page.keyboard.press("Enter")
     page.wait_for_timeout(200)
     if page.evaluate(PEN_COLOUR) != "#e0895c":

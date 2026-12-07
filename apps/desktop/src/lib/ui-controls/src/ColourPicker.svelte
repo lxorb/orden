@@ -214,15 +214,15 @@
     border-color: var(--accent);
   }
   :global([data-touch]) .area {
-    height: 168px;
+    height: calc(var(--touch-target) * 3.5);
   }
   :global([data-touch]) .hue {
-    height: 24px;
-    border-radius: 12px;
+    height: var(--touch-icon);
+    border-radius: calc(var(--touch-icon) / 2);
   }
   :global([data-touch]) .thumb {
-    width: 22px;
-    height: 22px;
+    width: var(--touch-icon);
+    height: var(--touch-icon);
   }
   :global([data-touch]) .code {
     height: var(--touch-target);
