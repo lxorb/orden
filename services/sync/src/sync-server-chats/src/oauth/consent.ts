@@ -1,4 +1,4 @@
-import { describeDestination, type Env, siteOrigin } from '../../../sync-server/src/api'
+import { type Env, siteOrigin } from '../../../sync-server/src/api'
 import type { Client } from './clients'
 import { type Ask, FIELDS, wantsWrite } from './protocol'
 const ESCAPES: Record<string, string> = {
@@ -33,7 +33,6 @@ button{padding:.65rem 1.1rem;border:0;border-radius:9px;font:inherit;font-weight
 button:hover{background:var(--accent-hover)}
 button.quiet{background:none;color:var(--muted)}
 button.quiet:hover{background:none;color:var(--fg)}
-.where{margin-top:2rem;font-size:.86em;color:var(--muted)}
 .error{color:var(--danger);font-size:.9em;margin:-.75rem 0 1rem}
 `
 export function page(env: Env, body: string, status: 200 | 400 | 409 = 200): Response {
@@ -84,8 +83,7 @@ ${hidden(ask)}
 <input type="email" id="email" name="email" value="${escape(given.email ?? '')}" required autofocus autocomplete="email" spellcheck="false"></div>
 ${given.error ? sentence(given.error) : ''}
 <div class="actions"><button name="action" value="send">Continue</button><button class="quiet" name="action" value="deny" formnovalidate>Cancel</button></div>
-</form>
-<p class="where">Afterwards you go back to ${escape(describeDestination(ask.redirect_uri))}.</p>`
+</form>`
 }
 export function codeStep(client: Client, ask: Ask, given: { email: string; error?: string }): string {
   const write = wantsWrite(ask)
@@ -101,6 +99,5 @@ ${hidden(ask, { email: given.email })}
 ${given.error ? sentence(given.error) : ''}
 ${write}
 <div class="actions"><button name="action" value="allow">Allow</button><button class="quiet" name="action" value="deny" formnovalidate>Cancel</button></div>
-</form>
-<p class="where">Afterwards you go back to ${escape(describeDestination(ask.redirect_uri))}.</p>`
+</form>`
 }

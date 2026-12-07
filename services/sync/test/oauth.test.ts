@@ -205,14 +205,14 @@ describe('registering', () => {
   })
 })
 describe('asking for consent', () => {
-  test('shows the client by name and says where the person goes afterwards', async () => {
+  test('shows the client by name and no closing sentence', async () => {
     const { client_id } = (await register()).json
     const { challenge } = await pkce()
     const response = await call(env, authorizeUrl({ client_id, code_challenge: challenge }))
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('text/html')
     expect(response.text).toContain('Connect ChatGPT')
-    expect(response.text).toContain('chatgpt.com')
+    expect(response.text).not.toContain('Afterwards')
     expect(response.headers.get('x-frame-options')).toBe('DENY')
   })
   test('refuses an unknown client on a page rather than by redirecting', async () => {
@@ -266,7 +266,7 @@ describe('asking for consent', () => {
       }),
     )
     expect(response.status).toBe(200)
-    expect(response.text).toContain('an app on this computer')
+    expect(response.text).toContain('value="http://localhost:3118/callback"')
   })
   test('offers writing only when the client asked for it', async () => {
     const { client_id } = (await register()).json

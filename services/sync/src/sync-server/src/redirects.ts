@@ -16,16 +16,6 @@ export function sameRedirect(registered: string, given: string): boolean {
   const withoutPort = (uri: string) => uri.replace(/^(http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])):\d+/i, '$1')
   return withoutPort(registered) === withoutPort(given)
 }
-export function describeDestination(uri: string): string {
-  if (LOOPBACK.test(uri)) return 'an app on this computer'
-  const scheme = NATIVE_SCHEMES.find((one) => uri.toLowerCase().startsWith(one))
-  if (scheme) return `the ${scheme.slice(0, -3)} app`
-  try {
-    return new URL(uri).hostname
-  } catch {
-    return uri
-  }
-}
 export function fallbackName(uri: string): string {
   if (LOOPBACK.test(uri)) return 'the app'
   try {
