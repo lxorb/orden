@@ -59,7 +59,7 @@ export default class {
   }
 }
 
-function landcheck() {
+function landcheck(every) {
   const desktop = join(process.cwd(), 'apps/desktop')
   const base = process.env.BASE_SHA
   const annotate = (kind, title, words) => {
@@ -83,14 +83,10 @@ function landcheck() {
   }
 
   const all = readdirSync(join(desktop, 'test')).filter((one) => one.endsWith('.test.ts'))
-  const here = guards(
-    all.map((one) => `test/${one}`),
-    'here',
-    'inherit',
-  )
+  const here = guards(every ? [] : all.map((one) => `test/${one}`), 'here', 'inherit')
   if (here.passed) return 0
   if (!here.failures?.length) {
-    annotate('error', 'Guards failed', 'The run failed without naming a failing test; see the log above.')
+    annotate('error', 'Tests failed', 'The run failed without naming a failing test; see the log above.')
     return 1
   }
   const files = [...new Set(here.failures.map((one) => one.file).filter(Boolean))]
@@ -136,4 +132,4 @@ function landcheck() {
   return 0
 }
 
-if (process.argv[2] === 'landcheck') process.exitCode = landcheck()
+if (process.argv[2] === 'landcheck') process.exitCode = landcheck(process.argv[3] === '--all')

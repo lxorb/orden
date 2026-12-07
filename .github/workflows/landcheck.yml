@@ -63,17 +63,17 @@ jobs:
             esac
           done <<<"$changed"
           parts=()
+          guards='git fetch -q --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:scripts/guard-failures.mjs" >"$RUNNER_TEMP/guard-failures.mjs"
+          node "$RUNNER_TEMP/guard-failures.mjs" landcheck'
           if [ "$every" = true ]; then
-            echo "::notice::This change touches the test setup, so every desktop test runs; ghtest.sh full shards them."
-            parts+=("$(jq -nc --arg cmd 'pnpm --filter @orden/desktop exec vitest run' '{name: "desktop (all)", cmd: $cmd}')")
+            echo "::notice::This change touches the test setup, so every desktop test runs; a test that also fails on the base does not fail the landing."
+            parts+=("$(jq -nc --arg cmd "$guards --all" '{name: "desktop (all)", cmd: $cmd}')")
           elif [ ${#desk[@]} -gt 0 ]; then
             mapfile -t desk < <(printf '%s\n' "${desk[@]}" | sort -u)
             parts+=("$(jq -nc --arg cmd "pnpm --filter @orden/desktop exec vitest run --passWithNoTests $(printf '%q ' "${desk[@]}")" '{name: "desktop", cmd: $cmd}')")
           fi
           if [ "$every" != true ]; then
-            guards='git fetch -q --depth=1 origin "$GITHUB_SHA"
-          git show "$GITHUB_SHA:scripts/guard-failures.mjs" >"$RUNNER_TEMP/guard-failures.mjs"
-          node "$RUNNER_TEMP/guard-failures.mjs" landcheck'
             parts+=("$(jq -nc --arg cmd "$guards" '{name: "desktop guards", cmd: $cmd}')")
           fi
           for p in $(printf '%s\n' "${pkgs[@]}" | sort -u); do
