@@ -20,7 +20,7 @@
     longPress,
     menu,
     type MenuEntry,
-    roving,
+    outlineKit,
   } from '../../ui-kit/src/api'
   import { densityFor, paperOf } from '../../pdf/src/api'
   import { sameSheet, type SheetDrawn, sheetDrawn, shelvesOf, shownOf, thumbSize } from './thumbs'
@@ -102,6 +102,27 @@
   })
   const spaceRoot = $derived(workspace.rootHolding(store?.path ?? null))
   const on = $derived(store?.showing ?? 0)
+  const backing = $derived(pages.find((one) => one.file)?.file ?? null)
+  let kit = $state.raw<Awaited<ReturnType<typeof outlineKit>> | null>(null)
+  void outlineKit().then((one) => (kit = one))
+  const known = $derived(kit !== null && pages.length > 0 && (backing === null || store?.outlineOf === backing))
+  const headings = $derived(
+    (store?.outline ?? []).map((one) => ({ level: one.level, text: one.title, meta: String(one.page) })),
+  )
+  const foldsOf = $derived(store?.path ?? '')
+  const folded = $derived(kit ? kit.outlineFolds().of(foldsOf) : new Set<string>())
+  const place = $derived.by(() => {
+    const paper = pages[on - 1]?.page ?? on
+    let found = -1
+    for (const [index, one] of (store?.outline ?? []).entries()) {
+      if (one.page <= paper) found = index
+    }
+    return found
+  })
+  function turnToHeading(index: number) {
+    const heading = store?.outline[index]
+    if (store && heading) store.turnToPaper(heading.page)
+  }
   let over = $state<number | null>(null)
   let above = $state(true)
   let host = $state<HTMLElement>()
@@ -313,23 +334,23 @@
   }
 </script>
 
-{#if store}
+{#if store && known}
   <div class="navigator" bind:this={host}>
-    {#if store.outline.length}
-      <ul class="contents" use:roving={{ rows: '.row', open: (row) => row.click() }}>
-        {#each store.outline as part, index (index)}
-          <li>
-            <button
-              class="orden-row is-short row"
-              style:--level={part.level}
-              onclick={() => store.turnToPaper(part.page)}
-            >
-              <span class="orden-row-label" dir="auto">{part.title}</span>
-              <span class="orden-row-meta">{part.page}</span>
-            </button>
-          </li>
-        {/each}
-      </ul>
+    {#if headings.length}
+      <div class="contents">
+        {#if kit}
+          <kit.OutlineTree
+            items={headings}
+            {folded}
+            {place}
+            label="Contents"
+            ontoggle={(key: string) => kit?.outlineFolds().toggle(foldsOf, key)}
+            onopen={turnToHeading}
+          />
+        {/if}
+      </div>
+    {:else}
+      <p class="none">No headings</p>
     {/if}
     <ul
       class="sheets"
@@ -393,13 +414,13 @@
     padding: var(--space-2);
   }
   .contents {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    margin: 0 calc(-1 * var(--space-1));
   }
-  .contents .row {
-    padding-inline-start: calc(var(--row-pad) + var(--level) * var(--row-indent));
-    opacity: calc(1 - min(var(--level), 4) * 0.09);
+  .none {
+    margin: var(--space-2) 0 0;
+    color: var(--muted);
+    font-size: var(--text-row);
+    text-align: center;
   }
   .navigator ul.sheets {
     display: grid;

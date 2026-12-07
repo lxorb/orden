@@ -1,4 +1,4 @@
-import { readied } from './doors.svelte'
+import { held, readied } from './doors.svelte'
 export { closeOnBack } from './backstack.svelte'
 export { type Screen, Screens } from './back-screens.svelte'
 export { atBackEdge, BACK_EDGE, pullOf, pulls, swipes, turnOf, type Turned, wheelPixels } from './gestures'
@@ -84,6 +84,9 @@ export {
   UNARCHIVE_MARK,
 } from './panel-marks'
 export { default as Twist } from './Twist.svelte'
+export const outlineKit = held(() => import('./outline-kit').then((kit) => ({ default: kit })))
+export type { Leveled, OutlineDrag, OutlineRow } from './outline-rows'
+export { onTwist, TREE_MOVES, type TreeRow, type TreeStep, treeStep } from './tree-keys'
 export { default as SharedMark } from './SharedMark.svelte'
 export { edgePeek, GRACE } from './edge-peek.svelte'
 export type { Spelling, Walk } from './list-keys'

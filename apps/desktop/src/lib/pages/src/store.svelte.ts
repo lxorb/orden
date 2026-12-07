@@ -32,6 +32,7 @@ export class PagesStore extends CanvasStore {
   }
   pane = $state.raw<{ width: number; height: number }>({ width: 0, height: 0 })
   outline = $state.raw<readonly PdfHeading[]>([])
+  outlineOf = $state<string | null>(null)
   marks = $state.raw<readonly Highlight[]>([])
   private get chose(): boolean {
     return this.tab.zoomChosen

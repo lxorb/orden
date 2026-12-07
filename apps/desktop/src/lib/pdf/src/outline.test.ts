@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { readOutline } from './outline'
+import { readOutline, sameOutline } from './outline'
 
 const ref = (page: number) => ({ num: page * 10, gen: 0 })
 function docWith(outline: unknown) {
@@ -32,4 +32,23 @@ describe("a PDF's outline", () => {
   test('is nothing for a PDF that wrote none', async () => {
     expect(await readOutline(docWith(null))).toEqual([])
   })
+})
+test('the same contents read again are the same, so the outline is not drawn anew', () => {
+  const rows = [
+    { title: 'Intro', page: 1, level: 0 },
+    { title: 'Data', page: 3, level: 1 },
+  ]
+  expect(
+    sameOutline(
+      rows,
+      rows.map((one) => ({ ...one })),
+    ),
+  ).toBe(true)
+  expect(
+    sameOutline(rows, [
+      { title: 'Intro', page: 2, level: 0 },
+      { title: 'Data', page: 3, level: 1 },
+    ]),
+  ).toBe(false)
+  expect(sameOutline(rows, rows.slice(1))).toBe(false)
 })

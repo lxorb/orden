@@ -36,7 +36,7 @@ export { alone, swipeOpens } from './alone.svelte'
 export { claimsGesture, drawer, isFinger, rightDrawer } from './drawer.svelte'
 export const drawerFollowing = () => import('./drawer-follow')
 export { writeNew } from './write-new'
-export { onTwist, treeStep, TREE_MOVES } from './tree-keys'
+export { onTwist, treeStep, TREE_MOVES } from '../../ui-kit/src/api'
 export { scratchpadOn } from './services'
 export type { Across } from './across'
 export const acrossStarting = () => import('./across')

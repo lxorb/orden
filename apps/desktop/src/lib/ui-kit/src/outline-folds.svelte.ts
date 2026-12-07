@@ -1,5 +1,4 @@
 import { isRecord, keepJson, stored, stringList } from '../../platform/src/api'
-import { workspace } from '../../workspace/src/api'
 
 const KEY = 'orden:outline-folds'
 const MOST = 200
@@ -30,5 +29,5 @@ class OutlineFolds {
     this.set(note, now.includes(key) ? now.filter((one) => one !== key) : [...now, key])
   }
 }
-export const outlineFolds = new OutlineFolds()
-export const outlineNote = (): string => workspace.panelNote ?? workspace.panelTab?.id ?? ''
+let one: OutlineFolds | undefined
+export const outlineFolds = (): OutlineFolds => (one ??= new OutlineFolds())

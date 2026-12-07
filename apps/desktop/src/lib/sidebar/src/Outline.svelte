@@ -3,28 +3,27 @@
   import {
     carrySection,
     draggedSection,
-    dropOver,
     isSectionDrag,
-    longPress,
     menu,
     type MenuEntry,
-    roving,
+    type OutlineDrag,
+    type outlineKit,
     Twist,
     viewport,
   } from '../../ui-kit/src/api'
-  import { onTwist, treeStep, workspace } from '../../workspace/src/api'
+  import { workspace } from '../../workspace/src/api'
   import { headingAt, lineOf, movesSection } from '../../documents/src/api'
   import { bookmarkEntry } from '../../row-menu/src/api'
-  import { onceAFrame } from '../../platform/src/api'
   import { onMount } from 'svelte'
-  import { outlineFolds, outlineNote } from './outline-folds.svelte'
-  import { foldable, FOOTNOTES_KEY, holderOf, outlineRows, type OutlineRow } from './outline-rows'
+  import { FOOTNOTES_KEY, foldTool, outlineNote } from './outline-note.svelte'
 
   const {
+    kit,
     shown,
     ongoto,
     onmovesection,
   }: {
+    kit: Awaited<ReturnType<typeof outlineKit>>
     shown: boolean
     ongoto?: ((line: number) => void) | undefined
     onmovesection?: ((from: number, to: number) => void) | undefined
@@ -43,10 +42,20 @@
   })
   const headingName = (text: string): string => headingWords?.(text) ?? text
   const note = $derived(outlineNote())
-  const folded = $derived(outlineFolds.of(note))
-  const rows = $derived(outlineRows(workspace.headings, folded))
-  const nests = $derived(foldable(workspace.headings).length > 0)
+  const folded = $derived(kit.outlineFolds().of(note))
   const notesShut = $derived(folded.has(FOOTNOTES_KEY))
+  function foldAll() {
+    const keep = [...folded].filter((key) => key === FOOTNOTES_KEY)
+    kit.outlineFolds().set(note, foldTool.folded ? keep : [...keep, ...kit.foldable(workspace.headings)])
+  }
+  $effect(() => {
+    foldTool.shown = kit.foldable(workspace.headings).length > 0
+    foldTool.folded = kit.foldedAll(workspace.headings, folded)
+    foldTool.run = foldAll
+    return () => {
+      foldTool.shown = false
+    }
+  })
   let byTop = $state(false)
   let seen: { id?: string | undefined; cursor?: number | undefined; anchor?: number | undefined } = {}
   $effect.pre(() => {
@@ -65,8 +74,6 @@
       byTop && tab.anchor !== undefined ? lineOf(tab.doc, tab.anchor) : (tab.line ?? lineOf(tab.doc, tab.cursor ?? 0))
     return headingAt(headings, line)
   })
-  const holder = $derived(holderOf(rows, current))
-  let list = $state<HTMLElement>()
   let dropAt = $state<number | null>(null)
   let dropAbove = $state(false)
   let dragging = $state<number | null>(null)
@@ -119,114 +126,50 @@
       },
     ]
   }
-  function fold(row: OutlineRow) {
-    if (row.kids) outlineFolds.toggle(note, row.key)
+  const drag: OutlineDrag = {
+    get at() {
+      return dropAt
+    },
+    get above() {
+      return dropAbove
+    },
+    start: (index, event) => startSection(event, index),
+    over: (index, event) => overSection(event, index),
+    leave: () => (dropAt = null),
+    end: endSection,
+    drop: (index, event) => dropSection(event, index),
   }
-  function press(event: MouseEvent, row: OutlineRow, line: number) {
-    if (row.kids && onTwist(event)) fold(row)
-    else jump(line)
+  function open(index: number) {
+    const heading = workspace.headings[index]
+    if (heading) jump(heading.line)
   }
-  function sideways(key: string, at: HTMLElement): boolean {
-    const here = at.dataset.path
-    if (here === undefined) return false
-    if (key !== 'ArrowRight' && key !== 'ArrowLeft') return false
-    const step = treeStep(
-      key,
-      rows.map((row) => ({ path: row.path, folder: row.kids, open: row.open })),
-      here,
-    )
-    if (!step) return false
-    const row = rows.find((one) => one.path === step.path)
-    if (step.do === 'stand') list?.querySelector<HTMLElement>(`[data-path="${step.path}"]`)?.focus()
-    else if (row) fold(row)
-    return true
+  function about(index: number, event: MouseEvent) {
+    const heading = workspace.headings[index]
+    if (heading) menu.show(event, headingMenu(index, heading.text), { title: headingName(heading.text) })
   }
-  function full(event: PointerEvent) {
-    const row = event.currentTarget
-    if (!(row instanceof HTMLElement)) return
-    const label = row.querySelector<HTMLElement>('.orden-row-label')
-    if (label && label.scrollWidth > label.clientWidth + 1) row.title = label.textContent
-    else row.removeAttribute('title')
-  }
-  $effect(() => {
-    const here = list
-    if (!here || holder < 0) return
-    const soon = onceAFrame(() => {
-      if (here.contains(document.activeElement)) return
-      here.querySelector('.row.is-on')?.scrollIntoView({ block: 'nearest' })
-    })
-    soon()
-    return () => soon.cancel()
-  })
 </script>
 
 {#snippet label(text: string)}<span class="orden-row-label" dir="auto">{text}</span>{/snippet}
 
 {#if workspace.headings.length}
-  <ul
-    bind:this={list}
-    class="headings"
-    role="tree"
-    aria-label="Headings"
-    use:roving={{
-      rows: '.row',
-      current: '.is-on',
-      open: (row) => jump(Number(row.dataset.line ?? 0)),
-      peek: (row) => {
-        jump(Number(row.dataset.line ?? 0))
-        row.focus()
-      },
-      menu: (row, at) => row.dispatchEvent(at),
-      sideways,
-    }}
-  >
-    {#each rows as row (row.index)}
-      {@const text = headingName(row.heading.text)}
-      {@const about = (event: MouseEvent) =>
-        menu.show(event, headingMenu(row.index, row.heading.text), { title: text })}
-      <li role="none">
-        <button
-          class="orden-row is-short row heading"
-          class:is-on={row.index === holder}
-          class:top={row.depth === 0}
-          class:deep={row.depth > 1}
-          class:above={dropAt === row.index && dropAbove}
-          class:below={dropAt === row.index && !dropAbove}
-          data-line={row.heading.line}
-          data-path={row.path}
-          role="treeitem"
-          aria-level={row.depth + 1}
-          aria-expanded={row.kids ? row.open : undefined}
-          aria-selected={row.index === holder}
-          style:--level={row.depth}
-          draggable="true"
-          onclick={(event) => press(event, row, row.heading.line)}
-          oncontextmenu={about}
-          onpointerenter={full}
-          use:longPress={about}
-          ondragstart={(event) => startSection(event, row.index)}
-          use:dropOver={(event) => overSection(event, row.index)}
-          ondragleave={() => (dropAt = null)}
-          ondragend={endSection}
-          ondrop={(event) => dropSection(event, row.index)}
-        >
-          {#if row.kids}
-            <span class="twist" aria-hidden="true"><Twist open={row.open} /></span>
-          {:else if nests}
-            <span class="twist is-blank" aria-hidden="true"></span>
-          {/if}
-          {@render label(text)}
-        </button>
-      </li>
-    {/each}
-  </ul>
+  <kit.OutlineTree
+    items={workspace.headings}
+    {folded}
+    place={current}
+    label="Headings"
+    name={headingName}
+    ontoggle={(key: string) => kit.outlineFolds().toggle(note, key)}
+    onopen={open}
+    onmenu={about}
+    {drag}
+  />
 {/if}
 
 {#if workspace.footnotes.length}
   <button
     class="orden-section notes-head"
     aria-expanded={!notesShut}
-    onclick={() => outlineFolds.toggle(note, FOOTNOTES_KEY)}
+    onclick={() => kit.outlineFolds().toggle(note, FOOTNOTES_KEY)}
   >
     Footnotes
     <span class="tail">
@@ -257,86 +200,6 @@
     list-style: none;
     margin: 0;
     padding: 0;
-  }
-  .headings {
-    padding-top: 2px;
-  }
-  .heading {
-    position: relative;
-    padding-inline-start: calc(var(--row-pad) + var(--level) * var(--row-indent));
-    transition: transform var(--dur-fast) var(--ease-out);
-  }
-  .heading.top {
-    color: var(--text);
-    font-weight: var(--weight-strong);
-  }
-  .heading.deep {
-    color: var(--muted);
-  }
-  li:not(:first-child) > .heading.top {
-    margin-top: 2px;
-  }
-  .heading.is-on {
-    color: var(--active-file-text-color);
-  }
-  .heading.is-on::after {
-    content: '';
-    position: absolute;
-    inset-block: 5px;
-    inset-inline-start: 0;
-    width: 2px;
-    border-radius: 1px;
-    background: var(--accent);
-  }
-  .twist {
-    position: relative;
-    flex: none;
-    align-self: stretch;
-    display: grid;
-    place-items: center;
-    width: var(--icon-sm);
-    margin-inline-start: -2px;
-    color: var(--muted);
-    opacity: 0.8;
-  }
-  .twist:not(.is-blank)::before {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    inset-inline: calc(-1 * var(--space-1));
-  }
-  :global([data-touch]) .twist:not(.is-blank)::before {
-    inset-inline: min(calc(-1 * var(--space-1)), calc((var(--icon-sm) - var(--touch-target)) / 2));
-  }
-  .twist :global(svg) {
-    width: var(--icon-sm);
-    height: var(--icon-sm);
-  }
-  .heading:hover .twist,
-  .heading:focus-visible .twist,
-  .heading[aria-expanded='false'] .twist {
-    opacity: 1;
-  }
-  .heading.above::before,
-  .heading.below::before {
-    content: '';
-    position: absolute;
-    left: 4px;
-    right: 4px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--accent);
-  }
-  .heading.above::before {
-    top: -1px;
-  }
-  .heading.below::before {
-    bottom: -1px;
-  }
-  @media (hover: hover) {
-    .heading:hover {
-      transform: translateX(2px);
-    }
   }
   .note-id {
     align-self: start;

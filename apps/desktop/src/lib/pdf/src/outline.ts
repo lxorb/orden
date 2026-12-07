@@ -40,3 +40,10 @@ async function pageOf(doc: Reading, dest: Item['dest']): Promise<number | null> 
     return null
   }
 }
+export function sameOutline(one: readonly PdfHeading[], two: readonly PdfHeading[]): boolean {
+  if (one.length !== two.length) return false
+  return one.every((row, at) => {
+    const other = two[at]
+    return row.title === other?.title && row.page === other.page && row.level === other.level
+  })
+}

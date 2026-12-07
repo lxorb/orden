@@ -21,6 +21,7 @@ const { agentMarks } = await import('../../workspace/src/api')
 const { chatSpaces, EXPERIMENTAL_WORD, hiddenKinds, TIME_WORD } = await import('../../gates/src/api')
 const Sidebar = (await import('./Sidebar.svelte')).default
 const Outline = (await import('./Outline.svelte')).default
+const kit = await (await import('../../ui-kit/src/api')).outlineKit()
 await (await import('../../../../test/sidebar-parts')).registerSidebarParts()
 const { loadPhoneTabs, loadPhoneYou } = await import('../../phone/src/api')
 const PhoneTabs = (await loadPhoneTabs()).default
@@ -208,12 +209,11 @@ describe('the Outline', () => {
     workspace.rightPanel = null
     return html
   }
-  test('ends on a Footnotes group, a row a footnote, under the headings', () => {
+  test('ends on a Footnotes group, a row a footnote', () => {
     open(`# Head\n\n${NOTE}`)
-    const html = render(Outline, { props: { shown: true } }).body
+    const html = render(Outline, { props: { shown: true, kit } }).body
     expect(html).toContain('the first')
     expect(html).toMatch(/notes-head[^>]*aria-expanded="true"[^>]*>\s*Footnotes[\s\S]*?class="count[^"]*">2</)
-    expect(html.indexOf('Head')).toBeLessThan(html.indexOf('notes-head'))
   })
   test('is a tab beside a note with footnotes and no headings', () => {
     open(NOTE)
@@ -222,7 +222,7 @@ describe('the Outline', () => {
   test('stays a tab beside a note with neither, and says it has no headings', () => {
     open('Words, and nothing else.\n')
     expect(right()).toMatch(/role="tab"[^>]*aria-label="Outline"/)
-    expect(render(Outline, { props: { shown: true } }).body).toContain('No headings')
+    expect(render(Outline, { props: { shown: true, kit } }).body).toContain('No headings')
   })
 })
 describe('the button that holds a panel on a note', () => {

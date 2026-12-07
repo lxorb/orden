@@ -97,6 +97,7 @@
     paperAhead,
     paperEdition,
     paperPathOf,
+    sameOutline,
     PapersHeld,
     placesOnPaper,
     textsOf,
@@ -343,18 +344,18 @@
     const shared = tab.note.shared
     if (!file) return
     let mine = true
-    const at = { file, note, root: workspace.rootHolding(note), shared }
+    const at = { file, note, root: untrack(() => workspace.rootHolding(note)), shared }
     paperEdition(at)
     void outlineOf(at).then((rows) => {
-      if (mine) store.outline = rows
+      if (!mine) return
+      if (!sameOutline(store.outline, rows)) store.outline = rows
+      store.outlineOf = file
     })
     void paperPathOf(at).then((path) => {
       if (mine) paperPath = path
     })
     return () => {
       mine = false
-      store.outline = []
-      paperPath = null
     }
   })
   let paperPath = $state<string | null>(null)

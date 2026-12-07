@@ -34,6 +34,7 @@
     UnreadDot,
     viewport,
     fullscreen,
+    outlineKit,
   } from '../../ui-kit/src/api'
   import { alone, swipeOpens, dropOnList, workspace, agentMarks, pullable } from '../../workspace/src/api'
   import { onMount, untrack } from 'svelte'
@@ -68,8 +69,7 @@
   import { SidebarToggle } from '../../titlebar/src/api'
   import SpaceSwitcher from './SpaceSwitcher.svelte'
   import Tree from './Tree.svelte'
-  import { outlineFolds, outlineNote } from './outline-folds.svelte'
-  import { foldable, foldedAll, FOOTNOTES_KEY } from './outline-rows'
+  import { foldTool } from './outline-note.svelte'
   import { startup } from '../../launch/src/api'
 
   const {
@@ -318,13 +318,8 @@
   $effect(() => {
     if (showing === 'search') void workspace.loadTags()
   })
-  const foldsHere = $derived(showing === 'outline' && !outlined?.covers?.() && foldable(workspace.headings).length > 0)
-  const foldNote = $derived(outlineNote())
-  const allFolded = $derived(foldsHere && foldedAll(workspace.headings, outlineFolds.of(foldNote)))
-  function foldAll() {
-    const keep = [...outlineFolds.of(foldNote)].filter((key) => key === FOOTNOTES_KEY)
-    outlineFolds.set(foldNote, allFolded ? keep : [...keep, ...foldable(workspace.headings)])
-  }
+  const foldsHere = $derived(showing === 'outline' && !outlined?.covers?.() && foldTool.shown)
+  const allFolded = $derived(foldTool.folded)
   const held = $derived(workspace.held)
   const holdable = $derived(showing !== 'scratchpad' && workspace.holdable(showing))
   const picking = $derived(!phoneTabs && mine.length > 1)
@@ -490,7 +485,7 @@
             data-tool="fold-all"
             title={allFolded ? 'Expand all' : 'Collapse all'}
             aria-label={allFolded ? 'Expand all' : 'Collapse all'}
-            onclick={foldAll}
+            onclick={() => foldTool.run()}
           >
             <svg viewBox="0 0 13 13"><path d={allFolded ? UNFOLD_MARK : FOLD_MARK} /></svg>
           </button>
@@ -694,9 +689,9 @@
               {#await pagesNavigator() then PagesNavigator}
                 <PagesNavigator />
               {/await}
-            {:else}
-              {#await import('./Outline.svelte') then Outline}
-                <Outline.default shown={showing === 'outline'} {ongoto} {onmovesection} />
+            {:else if workspace.panelFilling?.markdown}
+              {#await Promise.all([import('./Outline.svelte'), outlineKit()]) then [Outline, kit]}
+                <Outline.default {kit} shown={showing === 'outline'} {ongoto} {onmovesection} />
               {/await}
             {/if}
           {:else if id === 'tasks'}

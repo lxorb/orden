@@ -1,16 +1,26 @@
-import type { Heading } from '../../documents/src/api'
-
-export interface OutlineRow {
+export interface Leveled {
+  level: number
+  text: string
+}
+export interface OutlineRow<T extends Leveled = Leveled> {
   index: number
-  heading: Heading
+  heading: T
   key: string
   path: string
   depth: number
   kids: boolean
   open: boolean
 }
-export const FOOTNOTES_KEY = 'footnotes'
-export function headingKeys(headings: readonly Heading[]): string[] {
+export interface OutlineDrag {
+  at: number | null
+  above: boolean
+  start: (index: number, event: DragEvent) => void
+  over: (index: number, event: DragEvent) => void
+  leave: () => void
+  end: () => void
+  drop: (index: number, event: DragEvent) => void
+}
+export function headingKeys(headings: readonly Leveled[]): string[] {
   const seen = new Map<string, number>()
   return headings.map(({ text }) => {
     const nth = seen.get(text) ?? 0
@@ -18,9 +28,9 @@ export function headingKeys(headings: readonly Heading[]): string[] {
     return `${text}\u0001${nth}`
   })
 }
-export function outlineRows(headings: readonly Heading[], folded: ReadonlySet<string>): OutlineRow[] {
+export function outlineRows<T extends Leveled>(headings: readonly T[], folded: ReadonlySet<string>): OutlineRow<T>[] {
   const keys = headingKeys(headings)
-  const rows: OutlineRow[] = []
+  const rows: OutlineRow<T>[] = []
   const above: { level: number; index: number; shut: boolean }[] = []
   for (const [index, heading] of headings.entries()) {
     while (above.length && (above.at(-1)?.level ?? 0) >= heading.level) above.pop()
@@ -35,7 +45,7 @@ export function outlineRows(headings: readonly Heading[], folded: ReadonlySet<st
   }
   return rows
 }
-export function holderOf(rows: readonly OutlineRow[], current: number): number {
+export function holderOf(rows: readonly { index: number }[], current: number): number {
   if (current < 0) return -1
   let found = -1
   for (const row of rows) {
@@ -44,11 +54,11 @@ export function holderOf(rows: readonly OutlineRow[], current: number): number {
   }
   return found
 }
-export function foldable(headings: readonly Heading[]): string[] {
+export function foldable(headings: readonly Leveled[]): string[] {
   const keys = headingKeys(headings)
   return keys.filter((_, index) => (headings[index + 1]?.level ?? 0) > (headings[index]?.level ?? 0))
 }
-export function foldedAll(headings: readonly Heading[], folded: ReadonlySet<string>): boolean {
+export function foldedAll(headings: readonly Leveled[], folded: ReadonlySet<string>): boolean {
   const all = foldable(headings)
   return all.length > 0 && all.every((key) => folded.has(key))
 }
