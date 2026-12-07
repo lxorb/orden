@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import type { Payload } from '../../files-out/src/api'
 
 const handed: Payload[] = []
@@ -28,6 +28,9 @@ vi.mock('./pictures', async (original) => ({
     ),
 }))
 const { runExport } = await import('./run')
+beforeEach(() => {
+  handed.length = 0
+})
 test('markdown with pictures links a picture under the name it landed at', async () => {
   await runExport('md-assets', {
     source: '# Trip\n\n![](image.png)\n',
@@ -42,7 +45,6 @@ test('markdown with pictures links a picture under the name it landed at', async
   expect(text).not.toContain('](assets/image.png)')
 })
 test('a page with its pictures goes out in pieces, each picture written in, never one string', async () => {
-  handed.length = 0
   await runExport('html', {
     source: '# Trip\n\n![a](a.png)\n\n![b](b.png)\n',
     name: 'Trip.md',
@@ -56,7 +58,6 @@ test('a page with its pictures goes out in pieces, each picture written in, neve
   expect(page).not.toContain('src="b.png"')
 })
 test('a markdown export takes its pictures from the note as Orden finds them', async () => {
-  handed.length = 0
   await runExport(
     'md',
     { source: 'see ![[a.png]] here\n', name: 'Trip.md', path: '/space/Trip.md' },
@@ -67,7 +68,6 @@ test('a markdown export takes its pictures from the note as Orden finds them', a
   expect(payload.text).toBe('see ![](att/a.png) here\n')
 })
 test('a document export takes its pictures from the note as Orden finds them', async () => {
-  handed.length = 0
   const asked: string[] = []
   await runExport(
     'md-assets',

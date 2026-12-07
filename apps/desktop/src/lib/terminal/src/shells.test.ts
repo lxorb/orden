@@ -9,10 +9,14 @@ const invoke = vi.fn((command: string) => {
   return answers.length ? Promise.resolve(answers.shift()) : Promise.reject(new Error('no crate'))
 })
 vi.mock('../../platform/src/tauri', () => ({ isDesktop: true, invoke }))
-const { shellName, shells, SIZES, waysOf } = await import('./shells.svelte')
-beforeEach(() => {
+const { shellName, SIZES, waysOf } = await import('./shells.svelte')
+let shells: (typeof import('./shells.svelte'))['shells']
+beforeEach(async () => {
   invoke.mockClear()
   answers.length = 0
+  store.clear()
+  vi.resetModules()
+  shells = (await import('./shells.svelte')).shells
 })
 describe('the shells', () => {
   test('are asked for once, and read rather than trusted', async () => {
@@ -27,7 +31,12 @@ describe('the shells', () => {
     expect(found.map((one) => one.id)).toEqual(['pwsh', 'cmd'])
     expect(invoke).toHaveBeenCalledTimes(1)
   })
-  test('open the chosen one, and the platform’s own otherwise', () => {
+  test('open the chosen one, and the platform’s own otherwise', async () => {
+    answers.push([
+      { id: 'pwsh', name: 'PowerShell' },
+      { id: 'cmd', name: 'Command Prompt' },
+    ])
+    await shells.ask()
     expect(shells.chosen?.id).toBe('pwsh')
     shells.choose('cmd')
     expect(shells.chosen?.id).toBe('cmd')

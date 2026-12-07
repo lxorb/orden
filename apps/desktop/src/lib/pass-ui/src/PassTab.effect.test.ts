@@ -1,9 +1,10 @@
 import { blank } from '@orden/pass/envelope'
 import type { Content } from '@orden/pass/types'
 import { flushSync } from 'svelte'
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { forgetLocal } from '../../pass-sync/src/local'
 import { closed, showing, target, typed, until } from '../test/drawn'
-import { PASSWORD, pass } from '../test/opened'
+import { opened, PASSWORD, pass } from '../test/opened'
 
 const PassTab = (await import('./PassTab.svelte')).default
 const SECRET = 'Tr0ub4dor&3-hidden'
@@ -14,8 +15,19 @@ function submitted(form: HTMLFormElement | null) {
 function login(title: string, more: Partial<Content> = {}): Content {
   return { ...blank('login'), title, ...more } as Content
 }
-beforeAll(() => showing(PassTab, { tab: null, focused: true }))
-afterAll(closed)
+beforeEach(async () => {
+  pass.lock()
+  await forgetLocal()
+  pass.state = 'loading'
+  showing(PassTab, { tab: null, focused: true })
+  await until(() => pass.state === 'new', 'a fresh Pass')
+})
+afterEach(closed)
+async function setUp(): Promise<string> {
+  await opened()
+  await until(() => target.querySelector('.list') !== null, 'the list')
+  return pass.vaults[0]?.id ?? ''
+}
 describe('the Pass tab', () => {
   test('sets up with a password, shows the recovery key once, then the three columns', async () => {
     await until(() => pass.state === 'new', 'the setup screen')
@@ -37,7 +49,7 @@ describe('the Pass tab', () => {
     expect(pass.vaults.map((one) => one.name)).toEqual(['Personal'])
   })
   test('filters by kind and by what is typed', async () => {
-    const vault = pass.vaults[0]?.id ?? ''
+    const vault = await setUp()
     await pass.create(vault, login('Bank', { username: 'ada' }))
     await pass.create(vault, login('Mail', { username: 'lovelace' }))
     await pass.create(vault, { ...blank('note'), title: 'Diary', note: 'first line' })
@@ -63,7 +75,7 @@ describe('the Pass tab', () => {
     await until(() => target.querySelectorAll('[data-item]').length === 3, 'all rows again')
   })
   test('shows an item with its password hidden, and copies through Pass', async () => {
-    const vault = pass.vaults[0]?.id ?? ''
+    const vault = await setUp()
     const made = await pass.create(vault, login('Shop', { username: 'grace', password: SECRET }))
     const copied = vi.spyOn(pass, 'copy').mockResolvedValue()
     await until(() => target.querySelector(`[data-item="${made.id}"]`) !== null, 'the row')
@@ -80,6 +92,9 @@ describe('the Pass tab', () => {
     copied.mockRestore()
   })
   test('locks, refuses a wrong password and opens for the right one', async () => {
+    const vault = await setUp()
+    const made = await pass.create(vault, login('Shop', { username: 'grace', password: SECRET }))
+    await until(() => target.querySelector(`[data-item="${made.id}"]`) !== null, 'the row')
     pass.lock()
     await until(() => target.textContent.includes('Pass is locked'), 'the lock')
     expect(target.textContent).not.toContain('Shop')

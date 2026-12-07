@@ -5,6 +5,7 @@ import Pages from '../../src/lib/pages/src/Pages.svelte'
 import { writeCanvas } from '@orden/markdown/canvas'
 import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
+import { hand } from '../../src/lib/canvas/src/hand.svelte'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
 import { idle } from './settle'
 
@@ -28,6 +29,8 @@ const points = [0, 1].map((step) => ({
 }))
 beforeEach(() => {
   tools.choose('select')
+  hand.penSeen = false
+  hand.fingerDraws = false
   const ink = [{ id: 's', tool: 'pen' as const, color: '#000000', size: 2, points }]
   const note = new NoteDoc(
     {

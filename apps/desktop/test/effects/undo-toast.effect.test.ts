@@ -21,6 +21,7 @@ Element.prototype.animate = () =>
 let host: HTMLElement
 let shown: ReturnType<typeof mount>
 beforeEach(() => {
+  said.say('Test started')
   workspace.undone.stack = [{ kind: 'rename', from: 'Old.md', to: 'Older.md' }]
   host = document.createElement('div')
   document.body.append(host)

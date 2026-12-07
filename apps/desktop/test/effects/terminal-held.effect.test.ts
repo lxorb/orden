@@ -32,6 +32,11 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
     return Promise.resolve(null)
   },
 }))
+const plainHosts = new Set<string>()
+vi.mock('../../src/lib/terminal/src/remote/plain', () => ({
+  isPlain: (host: string) => plainHosts.has(host),
+  markPlain: (host: string) => void plainHosts.add(host),
+}))
 const channels: { onmessage: ((message: unknown) => void) | null }[] = []
 vi.mock('../../src/lib/crate/src/native', () => ({
   Channel: class {
@@ -138,6 +143,7 @@ beforeEach(() => {
   stillHeld = false
   listed = []
   tmuxListed = []
+  plainHosts.clear()
   shells.restoring = true
   workspace.panes.collapse()
   workspace.tabs = []
@@ -146,11 +152,12 @@ beforeEach(() => {
   place = document.createElement('div')
   document.body.append(place)
 })
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
   workspace.tabs = []
   flushSync()
   place.remove()
+  await idle(20)
 })
 function reopened(shell: string, key: string) {
   workspace.openUnsaved('terminal', writeSpec({ shell, folder: null, key, name: null }), 'Shell')

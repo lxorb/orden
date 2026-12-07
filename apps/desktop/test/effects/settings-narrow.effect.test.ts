@@ -53,6 +53,7 @@ test('a tab too narrow for both, in a wide window, shows them one at a time too'
     expect(sheet?.querySelector('header .orden-glyph')).not.toBeNull()
   } finally {
     if (was) Object.defineProperty(HTMLElement.prototype, 'clientWidth', was)
+    else Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth')
   }
 })
 test('a page pushed on a phone holds its pane alone: no header of its own, no list', () => {
