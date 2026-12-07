@@ -29,7 +29,7 @@
   }
   function choose() {
     const accept = SOURCES.find((one) => one.id === source)?.accept.join(',')
-    void chooseFiles({ accept }).then((files) => chosen(files[0]))
+    void chooseFiles(accept ? { accept } : {}).then((files) => chosen(files[0]))
   }
   const sealed = $derived(file !== null && isSealed(source, file.bytes))
   const counted = $derived(imported?.vaults.reduce((sum, one) => sum + one.items.length, 0) ?? 0)
