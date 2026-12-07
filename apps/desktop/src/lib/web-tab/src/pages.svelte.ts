@@ -818,22 +818,17 @@ class Pages {
     const page = this.held.get(tabId)
     if (!page) return
     clearTimeout(page.resting)
+    page.placings++
     void history().then((visited) => visited.left(tabId))
     this.asked.delete(tabId)
     if (page.inPrivate) void import('./sites').then(({ forgetAside }) => forgetAside(tabId))
-    if (!isDesktop || !page.live) {
-      this.held.delete(tabId)
-      leftPrivate(this.anyPrivate())
-      if (isDesktop) void shut(tabId, false)
-      return
-    }
-    void this.closing(tabId)
+    if (!isDesktop || !page.live) this.drop(tabId)
+    else void this.look(tabId).then(() => this.drop(tabId))
   }
-  private async closing(tabId: string): Promise<void> {
-    await this.look(tabId)
+  private drop(tabId: string): void {
     this.held.delete(tabId)
     leftPrivate(this.anyPrivate())
-    await shut(tabId, false)
+    if (isDesktop) void shut(tabId, false)
   }
   keepOnly(ids: readonly string[]) {
     const kept = new Set(ids)
