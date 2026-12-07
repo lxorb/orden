@@ -653,6 +653,7 @@
   class:flush
   class:fabbed={fabShown && !bare}
   class:tabbed={viewport.device === 'phone' && !!workspace.panel && !bare}
+  class:added={onPhone && workspace.panel === 'tree' && hiddenKinds.offers('note') && !viewport.typing && !bare}
   inert={workspace.nothingToShow}
   style:height={pageHeight()}
   style:--panel-room={docked ? 'calc(100vw - var(--panes-floor))' : undefined}
@@ -1126,7 +1127,8 @@
   main.tabbed .notices:has(> :global(*)) {
     padding-bottom: calc(var(--space-3) + var(--inset-bottom) + var(--touch-row));
   }
-  main.fabbed .notices:has(> :global(*)) {
+  main.fabbed .notices:has(> :global(*)),
+  main.added .notices:has(> :global(*)) {
     padding-inline-end: calc(max(var(--space-4), var(--inset-right)) + var(--touch-row) + var(--space-2));
   }
   main.full .panes {
