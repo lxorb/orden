@@ -173,6 +173,7 @@ class Chat implements Panel {
   private following = new Set<string>()
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
   private changed = new Set<string>()
+  private unpended = new Set<string>()
   private everything = false
   private readonly draw = onceAFrame(() => this.redraw())
   private asking = new Map<string, Promise<ModelInfo[]>>()
@@ -500,6 +501,8 @@ class Chat implements Panel {
   }
   private redraw(): void {
     const thread = this.open
+    for (const id of this.unpended) this.pending = without(this.pending, id)
+    this.unpended.clear()
     if (!thread) {
       this.turns = []
       this.head = null
@@ -515,6 +518,7 @@ class Chat implements Panel {
       this.changed.add(event.turn.id)
       if (event.turn.role === 'you') {
         if (event.turn.steered) this.tookSteered(thread, event.turn.draft?.text ?? '')
+        else if (thread === this.open) this.unpended.add(thread.id)
         else this.pending = without(this.pending, thread.id)
       } else {
         this.answeringIn(thread, event.turn)
@@ -795,6 +799,7 @@ class Chat implements Panel {
     if (!thread.turns.length && thread.provider === this.providerForNew()?.id) this.following.add(thread.id)
     this.running = [...this.running, thread.id]
     if (thread === this.open) this.editing = null
+    this.unpended.delete(thread.id)
     if (text !== undefined) this.pending = { ...this.pending, [thread.id]: text }
     this.live.set(thread.id, thread)
     this.relist()
