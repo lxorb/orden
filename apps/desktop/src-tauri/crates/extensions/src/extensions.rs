@@ -856,7 +856,10 @@ mod tests {
     fn every_load_and_removal_goes_through_the_global_web_data_first() {
         let source = include_str!("extensions.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        assert_eq!(code.matches("&mut browser").count(), 0);
+        let electron = code.split("#[cfg(feature = \"electron\")]\npub fn preinstall(").nth(1);
+        let electron = electron.unwrap_or_default().split("\n}\n").next().unwrap_or_default();
+        assert_eq!(code.matches("&mut browser").count(), 1);
+        assert_eq!(electron.matches("&mut browser").count(), 1);
         assert_eq!(code.matches("fn browser(").count(), 1);
         assert_eq!(
             code.matches("&mut global(&app)").count() + code.matches("&mut global(app)").count(),
