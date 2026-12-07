@@ -2153,3 +2153,21 @@ describe('a chat whose provider changed under it', () => {
     expect(engine.send.mock.calls[0]?.[0].provider).toBe('p')
   })
 })
+test('a message sent shows as waiting until the chat shows it, never as neither', async () => {
+  const chat = await opened()
+  const seen: string[] = []
+  engine.send.mockImplementationOnce((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
+    const turn: Turn = { id: crypto.randomUUID(), role: 'you', at: 1, parts: [], draft }
+    thread.turns.push(turn)
+    on({ type: 'turn', turn })
+    const shown = chat.turns.some((one) => one.id === turn.id)
+    seen.push(`${String(shown)} ${String(chat.pending[thread.id] !== undefined)}`)
+    on({ type: 'done', stop: 'end' })
+    return Promise.resolve()
+  })
+  chat.send('Herons?')
+  await waitFor(() => expect(seen).toHaveLength(1))
+  expect(seen).toEqual(['false true'])
+  await waitFor(() => expect(chat.turns.some((one) => one.draft?.text === 'Herons?')).toBe(true))
+  await waitFor(() => expect(Object.keys(chat.pending)).toEqual([]))
+})
