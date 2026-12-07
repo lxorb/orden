@@ -1,6 +1,6 @@
 import '../../sync-ports'
 // @vitest-environment jsdom
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { hash32 } from '@orden/sync-core'
 import { memoryStorage } from '../test/memory-storage'
 const said = vi.hoisted(() => [] as string[])
@@ -59,6 +59,12 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { runner } = await import('./runner.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
 describe('the engine kept signed out', () => {
+  beforeEach(async () => {
+    await runner.stop()
+    Object.assign(account, { user: null })
+    said.length = 0
+    stores.clear()
+  })
   test('is nobody’s to ask about, and lets go of its store before the account’s opens', async () => {
     await runner.startLocal()
     expect(said).toEqual(['open local'])

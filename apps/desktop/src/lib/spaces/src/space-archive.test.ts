@@ -90,6 +90,7 @@ function at(place: number): Space {
   return found
 }
 beforeEach(() => {
+  double.signInAs('a')
   localStorage.clear()
   workspace.archivedSpaces = new ArchivedSpaces()
   workspace.spaces = [space('Notes'), space('Work'), space('Old'), space('Local')]
@@ -98,7 +99,6 @@ beforeEach(() => {
   server.settings = {}
   server.sent.length = 0
   server.offline = false
-  if (double.user?.id !== 'a') double.signInAs('a')
   workspace.leaveArchived.mockClear()
 })
 describe('a space put away', () => {

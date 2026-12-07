@@ -37,6 +37,10 @@ function mirrorOf(notes: Record<string, { id: string; version: number; hash: str
 describe('the first sync engine', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    held.clear()
+    asked.length = 0
+    reachable = false
+    account.spaces = []
     account.token = 'session'
     account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
   })

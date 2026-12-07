@@ -55,7 +55,6 @@ async function until(check: () => boolean): Promise<void> {
   expect(check()).toBe(true)
 }
 const bodies = (messages: readonly Message[]) => messages.map((one) => one.body)
-let mine = ''
 beforeEach(async () => {
   Object.assign(account, { user: { id: 'me', email: 'me@example.com', name: 'Me' }, token: 'session' })
   await chats.start(null)
@@ -64,13 +63,13 @@ beforeEach(async () => {
   world.down = false
   world.asked = []
   world.kept.clear()
-  if (!mine) {
-    say(ANA, 'Morning')
-    mine = say(ME, 'Lunch?')
-    say(BEN, 'Buy my course')
-    server.place(ANA, { kind: 'react', id: 'r1', target: mine, emoji: '👍', on: true })
-    server.place(BEN, { kind: 'react', id: 'r2', target: mine, emoji: '👍', on: true })
-  }
+  server.log.length = 0
+  made = 0
+  say(ANA, 'Morning')
+  const mine = say(ME, 'Lunch?')
+  say(BEN, 'Buy my course')
+  server.place(ANA, { kind: 'react', id: 'r1', target: mine, emoji: '👍', on: true })
+  server.place(BEN, { kind: 'react', id: 'r2', target: mine, emoji: '👍', on: true })
   await chats.start('me')
 })
 test('blocking somebody asks the account, and at once hides what they wrote and gave in an open chat', async () => {

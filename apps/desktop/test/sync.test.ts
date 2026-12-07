@@ -1027,7 +1027,7 @@ describe('turning syncing off while a pass is in the air', () => {
     try {
       sync.start()
       await vi.advanceTimersByTimeAsync(0)
-      expect(asked).toBe(1)
+      await vi.waitFor(() => expect(asked).toBe(1))
       sync.stop()
       expect(sync.status).toBe('off')
       release()
@@ -1495,7 +1495,7 @@ describe('an account gone back to v1 on a device that kept its spaces under v2',
     } finally {
       sync.stop()
       v1.restore()
-      vi.doUnmock('./sync-client/src/runner.svelte')
+      vi.doUnmock('../src/lib/sync-client/src/runner.svelte')
       vi.unstubAllGlobals()
     }
   })
@@ -1517,7 +1517,7 @@ describe('an account gone back to v1 on a device that kept its spaces under v2',
       expect(localStorage.getItem('orden:sync-version')).toBe('2')
     } finally {
       v1.restore()
-      vi.doUnmock('./sync-client/src/runner.svelte')
+      vi.doUnmock('../src/lib/sync-client/src/runner.svelte')
       vi.unstubAllGlobals()
     }
   })
@@ -1536,7 +1536,7 @@ describe('an account gone back to v1 on a device that kept its spaces under v2',
     } finally {
       sync.stop()
       v1.restore()
-      vi.doUnmock('./sync-client/src/runner.svelte')
+      vi.doUnmock('../src/lib/sync-client/src/runner.svelte')
       vi.unstubAllGlobals()
     }
   })
@@ -1588,7 +1588,7 @@ describe('an account moved to v2 while this device runs v1', () => {
     } finally {
       sync.stop()
       vi.useRealTimers()
-      vi.doUnmock('./sync-client/src/api')
+      vi.doUnmock('../src/lib/sync-client/src/api')
       vi.unstubAllGlobals()
     }
   })
