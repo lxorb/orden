@@ -24,6 +24,17 @@ wrap_browser_process_handler! {
 
   impl BrowserProcessHandler {
     fn on_context_initialized(&self) {
+      #[cfg(target_os = "macos")]
+      crate::platform::keep_chrome_windows_away();
+      let context = self.context.clone();
+      super::unhosted::serve(
+        self.unhosted_tab_handler.clone(),
+        Arc::new(move |unhosted| {
+          if context.sender.send(Message::Unhosted(unhosted)).is_ok() {
+            context.wake_event_loop();
+          }
+        }),
+      );
       self.context_initialized.store(true, Ordering::SeqCst);
       self.context.wake_event_loop();
     }
@@ -47,7 +58,7 @@ wrap_browser_process_handler! {
     }
 
     fn default_client(&self) -> Option<Client> {
-      Some(super::unhosted::client(self.unhosted_tab_handler.clone()))
+      super::unhosted::client()
     }
 
     fn on_already_running_app_relaunch(

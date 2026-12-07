@@ -13,18 +13,37 @@
 //! (lxorb/orden#1161, lxorb/orden-issues#1731) - and the navigation
 //! cancelled and the browser closed, so the page never runs in it.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use cef::*;
 
+pub(crate) enum Unhosted {
+  Made(Browser),
+  Closed(i32),
+}
+
+pub(crate) type Heard = dyn Fn(Unhosted) + Send + Sync;
+
 wrap_life_span_handler! {
-  struct UnhostedLifeSpanHandler;
+  struct UnhostedLifeSpanHandler {
+    heard: Arc<Heard>,
+  }
 
   impl LifeSpanHandler {
     fn on_after_created(&self, browser: Option<&mut Browser>) {
-      if let Some(host) = browser.and_then(|browser| browser.host()) {
+      let Some(browser) = browser else {
+        return;
+      };
+      if let Some(host) = browser.host() {
         crate::platform::put_out_of_sight(host.window_handle());
         post_task(sys::cef_thread_id_t::TID_UI.into(), Some(&mut OutOfSight::new(host)));
+      }
+      (self.heard)(Unhosted::Made(browser.clone()));
+    }
+
+    fn on_before_close(&self, browser: Option<&mut Browser>) {
+      if let Some(browser) = browser {
+        (self.heard)(Unhosted::Closed(browser.identifier()));
       }
     }
   }
@@ -88,11 +107,12 @@ fn profile_of(browser: &Browser) -> std::path::PathBuf {
 wrap_client! {
   struct UnhostedClient {
     handler: Option<Arc<crate::UnhostedTabHandler>>,
+    heard: Arc<Heard>,
   }
 
   impl Client {
     fn life_span_handler(&self) -> Option<LifeSpanHandler> {
-      Some(UnhostedLifeSpanHandler::new())
+      Some(UnhostedLifeSpanHandler::new(self.heard.clone()))
     }
 
     fn request_handler(&self) -> Option<RequestHandler> {
@@ -101,9 +121,15 @@ wrap_client! {
   }
 }
 
+static CLIENT: OnceLock<Client> = OnceLock::new();
+
+pub(crate) fn serve(handler: Option<Arc<crate::UnhostedTabHandler>>, heard: Arc<Heard>) {
+  let _ = CLIENT.set(UnhostedClient::new(handler, heard));
+}
+
 /// The client every browser Chrome's own UI makes is given.
-pub(crate) fn client(handler: Option<Arc<crate::UnhostedTabHandler>>) -> Client {
-  UnhostedClient::new(handler)
+pub(crate) fn client() -> Option<Client> {
+  CLIENT.get().cloned()
 }
 
 const LAST_USED: &str = "profile.last_used";
@@ -142,16 +168,73 @@ fn keep_on_global() {
 pub(crate) fn carry(request_context: &RequestContext) {
   static KEPT: std::sync::Once = std::sync::Once::new();
   KEPT.call_once(keep_on_global);
+  let Some(mut client) = client() else {
+    return;
+  };
   let info = WindowInfo {
     runtime_style: RuntimeStyle::CHROME,
     ..Default::default()
   };
-  browser_host_create_browser(
+  browser_host_create_browser_sync(
     Some(&info),
-    None,
+    Some(&mut client),
     Some(&CefString::from("about:blank")),
     Some(&BrowserSettings::default()),
     None,
     Some(&mut request_context.clone()),
   );
+}
+
+#[cfg(test)]
+mod tests {
+  fn body<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
+    let after = source.split(start).nth(1).unwrap_or_default();
+    after.split(end).next().unwrap_or_default()
+  }
+
+  #[test]
+  fn every_browser_chrome_makes_is_heard_and_closed_before_the_runtime_exits() {
+    let unhosted = include_str!("unhosted.rs").replace('\r', "");
+    let code = unhosted.split("#[cfg(test)]").next().unwrap_or_default();
+    let made = body(code, "fn on_after_created(", "\n    }\n");
+    assert!(made.contains("(self.heard)(Unhosted::Made(browser.clone()));"), "{made}");
+    let closed = body(code, "fn on_before_close(", "\n    }\n");
+    assert!(closed.contains("(self.heard)(Unhosted::Closed(browser.identifier()));"), "{closed}");
+    let carry = body(code, "pub(crate) fn carry(", "\n}\n");
+    assert!(carry.contains("Some(&mut client),"), "{carry}");
+    let runtime = include_str!("../../runtime.rs").replace('\r', "");
+    let closing = body(&runtime, "fn close_all_browsers(&mut self) {", "\n  }\n");
+    assert!(closing.contains("self.state.unhosted.values()"), "{closing}");
+    assert!(closing.contains("host.close_browser(1);"), "{closing}");
+    let done = body(&runtime, "fn exit_if_done(", "\n  }\n");
+    let asked = done.find("self.request_exit(None) {\n      self.close_all_browsers();").expect("{done}");
+    let left = done.find("if self.state.exiting && self.state.unhosted.is_empty() {").expect("{done}");
+    assert!(asked < left && done[left..].contains("event_loop.exit();"), "{done}");
+    let heard = body(&runtime, "Message::Unhosted(browser_client::Unhosted::Closed(id)) => {", "\n      }\n");
+    assert!(heard.contains("self.state.unhosted.remove(&id);") && heard.contains("self.exit_if_done(event_loop);"), "{heard}");
+  }
+
+  #[test]
+  fn on_macos_a_chrome_window_never_comes_forward_nor_brings_orden_forward() {
+    let process = include_str!("process.rs").replace('\r', "");
+    let initialized = body(&process, "fn on_context_initialized(&self) {", "\n    }\n");
+    assert!(initialized.contains("crate::platform::keep_chrome_windows_away();"), "{initialized}");
+    let away = include_str!("../../platform/macos/unhosted.rs").replace('\r', "");
+    assert!(away.contains("c\"BrowserNativeWidgetWindow\""));
+    for kept in ["makeKeyAndOrderFront:", "orderFront:", "orderFrontRegardless", "orderWindow:relativeTo:"] {
+      assert!(away.contains(&format!("sel!({kept})")), "{kept}");
+    }
+    let ordered = body(&away, "extern \"C-unwind\" fn ordered(", "\n}\n");
+    assert!(ordered.contains("if place != ORDERED_OUT {\n    hold();\n    return;"), "{ordered}");
+    let application = include_str!("../../platform/macos/application.rs").replace('\r', "");
+    for activation in ["activateIgnoringOtherApps:", "activate"] {
+      let method = body(&application, &format!("#[unsafe(method({activation}))]"), "\n    }\n");
+      assert!(method.contains("super::unhosted::activate_unless_held("), "{method}");
+    }
+    let held = body(&away, "fn hold() {", "\n}\n");
+    assert!(held.contains("ASKED.store(NOT_ASKED, Ordering::SeqCst);"), "{held}");
+    let asked = body(&away, "pub(crate) fn activate_unless_held(asked: u8) {", "\n}\n");
+    let later = asked.find("Some(&mut Activated::new())").expect("{asked}");
+    assert!(asked.find("if HELD.load(Ordering::SeqCst) {").is_some_and(|held| held < later), "{asked}");
+  }
 }

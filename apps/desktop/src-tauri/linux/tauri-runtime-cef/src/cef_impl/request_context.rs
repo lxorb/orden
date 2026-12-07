@@ -461,7 +461,7 @@ mod kept_open_tests {
     assert!(carry.contains("runtime_style: RuntimeStyle::CHROME"), "{carry}");
     assert!(unhosted.contains("const LAST_USED: &str = \"profile.last_used\";"));
     assert!(unhosted.contains("const GLOBAL_PROFILE: &str = \"Default\";"));
-    assert!(carry.contains("browser_host_create_browser(\n    Some(&info),\n    None,"), "{carry}");
+    assert!(carry.contains("browser_host_create_browser_sync(\n    Some(&info),\n    Some(&mut client),"), "{carry}");
   }
 }
 

@@ -19,6 +19,6 @@ pub(crate) use application::{
   AppDelegate, AppDelegateEvent, activate_application, set_application_event_handler,
 };
 pub(crate) use fullscreen::FullscreenTransition;
-pub(crate) use unhosted::put_out_of_sight;
+pub(crate) use unhosted::{keep_chrome_windows_away, put_out_of_sight};
 pub(crate) use wake::MainThreadWake;
 pub(crate) use window::nswindow;

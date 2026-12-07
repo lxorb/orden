@@ -1599,6 +1599,7 @@ pub(crate) enum Message<T: UserEvent> {
   ),
   PopupAborted(crate::popup::PopupRequest),
   PopupClosed(i32),
+  Unhosted(browser_client::Unhosted),
   /// CEF handed us the teardown of a webview's browser, keyed by the webview's
   /// process-unique id. See `TauriCefChildLifeSpanHandler::do_close`.
   #[cfg(any(target_os = "macos", windows))]
@@ -1810,6 +1811,7 @@ pub(crate) struct AppState<T: UserEvent> {
   pub(crate) live_browsers: usize,
   live_popups: HashMap<i32, Arc<crate::popup::PopupFamily>>,
   pending_popups: Vec<(crate::popup::PopupRequest, Arc<crate::popup::PopupFamily>)>,
+  unhosted: HashMap<i32, Browser>,
   pub(crate) exiting: bool,
 }
 
@@ -1838,6 +1840,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         live_browsers: 0,
         live_popups: HashMap::new(),
         pending_popups: Vec::new(),
+        unhosted: HashMap::new(),
         exiting: false,
       },
       scheme_registry,
@@ -1894,6 +1897,18 @@ impl<T: UserEvent> WinitCefApp<T> {
       }
       Message::PopupClosed(id) => {
         self.state.live_popups.remove(&id);
+        self.exit_if_done(event_loop);
+      }
+      Message::Unhosted(browser_client::Unhosted::Made(browser)) => {
+        if self.state.exiting
+          && let Some(host) = browser.host()
+        {
+          host.close_browser(1);
+        }
+        self.state.unhosted.insert(browser.identifier(), browser);
+      }
+      Message::Unhosted(browser_client::Unhosted::Closed(id)) => {
+        self.state.unhosted.remove(&id);
         self.exit_if_done(event_loop);
       }
       Message::BrowserClosed(_window_id, webview_id) => {
@@ -2339,6 +2354,9 @@ impl<T: UserEvent> WinitCefApp<T> {
         child.host.close_browser(1);
       }
     }
+    for host in self.state.unhosted.values().filter_map(|browser| browser.host()) {
+      host.close_browser(1);
+    }
   }
 
   #[cfg(target_os = "macos")]
@@ -2373,7 +2391,11 @@ impl<T: UserEvent> WinitCefApp<T> {
       return;
     }
 
-    if self.state.exiting || (self.state.windows.is_empty() && self.request_exit(None)) {
+    if !self.state.exiting && self.state.windows.is_empty() && self.request_exit(None) {
+      self.close_all_browsers();
+    }
+
+    if self.state.exiting && self.state.unhosted.is_empty() {
       self.run_callback(RunEvent::Exit);
       event_loop.exit();
     }
