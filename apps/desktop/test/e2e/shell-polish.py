@@ -388,6 +388,8 @@ SEGMENTED = """
   }
 }
 """
+PHONE_GLYPHS = ("Task list", "Bulleted list", "Outdent", "Indent", "Handwriting")
+PHONE_LETTERS = ("Heading 2", "Bold", "Italic")
 FORMAT_MARKS = """
 () => {
   const bar = document.querySelector('.orden-bar.docked') ?? document.querySelector('.orden-bar-at')
@@ -603,11 +605,18 @@ def on_phone(browser: Browser, scheme: str = "light") -> None:
                 say(f"[{label}]   {one}")
             letters = [one for one in found.get("marks", []) if one["as"] == "letter"]
             glyphs = [one for one in found.get("marks", []) if one["as"] == "glyph"]
-            check(len(letters) >= 5, f"[{label}] the bar's marks were read ({len(letters)})")
+            read = {one["name"]: one["as"] for one in found.get("marks", [])}
             check(
-                any(one["name"] == "Link" for one in glyphs),
-                f"[{label}] Link is a glyph rather than a character that means a tag",
+                len(read) >= 8 and len(letters) + len(glyphs) == len(read),
+                f"[{label}] the bar's marks were read ({len(letters)} letters, {len(glyphs)} glyphs of {len(read)})",
             )
+            for name in PHONE_GLYPHS:
+                check(
+                    read.get(name) == "glyph",
+                    f"[{label}] {name} is a glyph rather than a character that means something else ({read.get(name)})",
+                )
+            for name in PHONE_LETTERS:
+                check(read.get(name) == "letter", f"[{label}] {name} is its letter ({read.get(name)})")
             if letters:
                 level = sorted(one["off"] for one in letters)[len(letters) // 2]
                 for one in letters + glyphs:

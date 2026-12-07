@@ -206,14 +206,14 @@ def phone(browser):
     DRIVE.open(page)
     tabs = "window.ordenApp.workspace.tabs"
     named = "window.ordenApp.workspace.notes.some((one) => one.name.includes(%r))"
-    tap(page, page.locator("button.fab"))
+    tap(page, DRIVE.phone_add(page))
     page.keyboard.type("Shopping list")
     page.wait_for_timeout(100)
     page.keyboard.press("Enter")
     page.wait_for_timeout(100)
     page.keyboard.type("milk and eggs")
     page.wait_for_timeout(300)
-    tap(page, page.locator("button.fab"))
+    tap(page, DRIVE.phone_add(page))
     DRIVE.wait_for(page, f"() => {named % 'Shopping list'}", "the draft to be written down")
     kept = f"() => {tabs}.some((one) => one.path?.includes('Shopping list'))"
     DRIVE.wait_for(page, kept, "the draft to stay a tab")

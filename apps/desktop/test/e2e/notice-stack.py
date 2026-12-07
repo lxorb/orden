@@ -11,7 +11,7 @@ SIZES = {
     "phone": {"width": 390, "height": 844},
 }
 CORNER = """
-() => [...document.querySelectorAll('[data-notices] > *, .fab')]
+() => [...document.querySelectorAll('[data-notices] > *, .fab, [data-phone-add], [data-phone-bar] .bar')]
   .filter((one) => one.checkVisibility())
   .map((one) => {
     const box = one.getBoundingClientRect()
@@ -41,6 +41,8 @@ def drive(browser: Browser, kind: str) -> None:
     page.on("pageerror", lambda error: wrong(f"[{kind}] page error: {error}"))
     DRIVE.open(page)
     wait_for(page, "window.ordenApp.workspace.active", "the app to open its own note")
+    if phone:
+        DRIVE.phone_add(page)
     if kind == "narrow":
         page.evaluate("() => { window.ordenApp.workspace.showPanel('tree'); window.ordenApp.workspace.showPanel('outline') }")
     page.evaluate("() => { window.ordenApp.updates.ready = '9.9.9' }")
@@ -52,8 +54,9 @@ def drive(browser: Browser, kind: str) -> None:
     shown = page.evaluate(CORNER)
     names = [one["name"] for one in shown]
     say(f"[{kind}] in the corner: {names}")
-    if len(shown) < (3 if phone else 2):
-        wrong(f"[{kind}] the update notice, Reload and the New note button are not all up: {names}")
+    if len(shown) < (4 if phone else 2):
+        up = "the update notice, Reload, the New note button and the tab bar" if phone else "the update notice and Reload"
+        wrong(f"[{kind}] {up} are not all up: {names}")
     width = SIZES[kind]["width"]
     for one in shown:
         if one["left"] < 0 or one["right"] > width:

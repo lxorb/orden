@@ -697,6 +697,13 @@ class Drive:
         row.wait_for(state="visible", timeout=5000)
         row.tap()
         page.wait_for_timeout(300)
+    def phone_add(self, page: Any) -> Any:
+        add = page.locator("[data-phone-add]")
+        if not add.is_visible():
+            page.evaluate("() => window.ordenApp.workspace.panel === 'tree' || window.ordenApp.workspace.showPanel('tree')")
+            add.wait_for(state="visible", timeout=5000)
+            page.wait_for_timeout(400)
+        return add
     def pick_export(self, page: Any, format: str, option: bool = False) -> Any:  # noqa: A002
         page.keyboard.press("Control+Shift+P")
         page.wait_for_selector(".palette input")
