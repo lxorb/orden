@@ -199,14 +199,15 @@
     })),
   )
   const opened = $derived(icons && !drag.on && hovered !== null && hovered !== activeId ? hovered : null)
-  let settledOpen = $state<string | null>(null)
+  const outOfIcon = $derived(icons ? [activeId, opened].filter((one): one is string => one !== null) : [])
+  let settledOpen = $state.raw<ReadonlySet<string>>(new Set())
   $effect(() => {
-    const now = opened
-    if (now === null) {
-      settledOpen = null
-      return
-    }
-    const timer = setTimeout(() => (settledOpen = now), dur(OPENING))
+    const now = outOfIcon
+    const kept = new Set(untrack(() => [...settledOpen]).filter((one) => now.includes(one)))
+    settledOpen = kept
+    const coming = now.filter((one) => !kept.has(one))
+    if (!coming.length) return
+    const timer = setTimeout(() => (settledOpen = new Set([...kept, ...coming])), dur(OPENING))
     return () => clearTimeout(timer)
   })
   const lettered = $derived.by(() => {
@@ -891,7 +892,7 @@
           {#if !icon}
             <button
               class="shut"
-              class:hidden={!parts.close || !crossTakes(tab.id, opened, settledOpen)}
+              class:hidden={!parts.close || !crossTakes(tab.id, outOfIcon, settledOpen)}
               {@attach shortcuts.tip('Close', 'app.close')}
               aria-label="Close"
               onclick={(event) => closeTab(tab, pointerOf(event))}

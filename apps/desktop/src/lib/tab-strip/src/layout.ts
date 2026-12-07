@@ -133,8 +133,8 @@ export function partsFor(width: number, tab: Sized, touch = false): Parts {
   return { mark, close, title: left > 0, centred: false }
 }
 export const OPENING = 210
-export function crossTakes(id: string, opened: string | null, settled: string | null): boolean {
-  return id !== opened || settled === opened
+export function crossTakes(id: string, opening: readonly string[], settled: ReadonlySet<string>): boolean {
+  return !opening.includes(id) || settled.has(id)
 }
 export function slotAt(bounds: readonly Bounds[], along: number): number {
   return bounds.filter((one) => one.x + one.width / 2 < along).length
