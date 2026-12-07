@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { locate, placesIn, placesOf, type Piece, type Words } from '@orden/scan/search/find'
-import { paint } from './find'
 
 const text = 'The word, and the word again, and a wordy one.'
 describe('every place a word appears', () => {
@@ -69,6 +68,11 @@ describe('painting the places found', () => {
   const highlights = new Map<string, Highlight>()
   vi.stubGlobal('CSS', { highlights })
   vi.stubGlobal('Highlight', Highlight)
+  let paint: typeof import('./find').paint
+  beforeEach(async () => {
+    vi.resetModules()
+    ;({ paint } = await import('./find'))
+  })
   afterEach(() => highlights.clear())
   const range = (at: number) => ({ at }) as unknown as Range
   const painted = (name: string) => highlights.get(name)?.ranges ?? []

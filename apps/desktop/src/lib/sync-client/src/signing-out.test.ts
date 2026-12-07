@@ -1,5 +1,5 @@
 import '../../sync-ports'
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../test/memory-storage'
 
 const forgotten = vi.hoisted(() => [] as string[])
@@ -23,6 +23,11 @@ vi.mock('../../accounts/src/client', async (importOriginal) => ({
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { runner } = await import('./runner.svelte')
+const { workspace } = await import('../../workspace/src/api')
+beforeEach(() => {
+  forgotten.length = 0
+  workspace.spaces = []
+})
 function engineWithOneSpace() {
   let open = true
   const store = {
@@ -78,7 +83,6 @@ function engineWithSpaces(waiting: ReadonlySet<string>) {
 }
 describe('a browser signed out of', () => {
   test('drops the spaces whose every change reached the account and keeps the rest for it alone', async () => {
-    const { workspace } = await import('../../workspace/src/api')
     const { leftBy, leftByAnother } = await import('../../left-spaces/src/api')
     workspace.spaces = [
       { id: '1', name: 'Notes', root: '/Notes' },
@@ -99,7 +103,6 @@ describe('a browser signed out of', () => {
     drop.mockRestore()
   })
   test('keeps every space, as nobody’s, when the account itself was deleted', async () => {
-    const { workspace } = await import('../../workspace/src/api')
     const { leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
     workspace.spaces = [{ id: '1', name: 'Notes', root: '/Notes' }]
     leaveSpaces('u3', ['/Notes'])

@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const sent = vi.hoisted(() => [] as string[])
 vi.mock('./commands', () => ({
@@ -25,6 +25,10 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   },
 }))
 const { duplicate } = await import('./changes')
+beforeEach(() => {
+  sent.length = 0
+  asked.length = 0
+})
 const view = (search: boolean) =>
   ({
     listing: { path: '/home/me', own: false, spaces: false, entries: [] },
@@ -33,7 +37,6 @@ const view = (search: boolean) =>
     tell: vi.fn(),
   }) as never
 test('a file found below is duplicated beside itself, not into the folder searched', async () => {
-  sent.length = 0
   await duplicate(view(true), [
     '/home/me/letters/bank.txt',
     '/home/me/letters/rent.txt',
@@ -48,7 +51,6 @@ test('a file found below is duplicated beside itself, not into the folder search
   expect(asked).toEqual(['Duplicate 4 files?'])
 })
 test('a file in the folder shown is duplicated into it', async () => {
-  sent.length = 0
   await duplicate(view(false), ['/home/me/a.txt', '/home/me/b.txt'])
   expect(sent).toEqual(['/home/me/a.txt,/home/me/b.txt -> /home/me'])
 })

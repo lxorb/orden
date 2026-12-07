@@ -1,6 +1,6 @@
 import { newKeyring } from '@orden/pass/keys'
 import { flushSync } from 'svelte'
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { closed, draw, landed, target, until } from '../test/drawn'
 import { FAST, PASSWORD, pass } from '../test/opened'
 import type { Account } from '../../accounts/src/routes'
@@ -21,13 +21,16 @@ function signedInAs(id: string): void {
   account.user = { id, email: `${id}@example.com` } as Account
   flushSync()
 }
-beforeAll(() => {
+beforeEach(async () => {
+  pass.accountHeard(null)
+  signedInAs('ada')
+  await pass.start()
+  setupSeen = 0
   landed()
   watcher.observe(target, { childList: true, subtree: true, characterData: true })
-  signedInAs('ada')
   draw(PassTab, { tab: null, focused: true })
 })
-afterAll(() => {
+afterEach(() => {
   watcher.disconnect()
   closed()
 })
@@ -44,6 +47,8 @@ describe('Pass before the account has answered', () => {
     expect(target.textContent).toContain('Set up Pass')
   })
   test('waits again for another account, then opens to its lock, never setup', async () => {
+    pass.accountHeard('ada')
+    await until(() => pass.state === 'new', 'the setup screen')
     signedInAs('grace')
     await until(() => pass.state === 'loading', 'waiting for the other account')
     setupSeen = 0

@@ -130,18 +130,25 @@ function systemTurns(scheme: 'light' | 'dark') {
   shown.scheme = scheme
   for (const heard of shown.heard) heard({ payload: scheme })
 }
-const { chosenFirst, theme } = await import('./theme.svelte')
-const { chrome } = await import('./chrome.svelte')
+const { chosenFirst } = await import('./theme.svelte')
 const { stamped, stampOf } = await import('./stamp')
-await Promise.all([
-  import('@orden/themes/glass'),
-  import('../../theme-looks/src/api'),
-  import('../../theme-looks/src/glass/settings'),
-  import('../../theme-looks/src/glass/follow.svelte'),
-  import('../../theme-looks/src/wallpaper/sheet'),
-  import('../../theme-looks/src/wallpaper/settings'),
-  import('./declared'),
-])
+let theme: typeof import('./theme.svelte').theme
+let chrome: typeof import('./chrome.svelte').chrome
+async function freshModules() {
+  vi.resetModules()
+  ;({ theme } = await import('./theme.svelte'))
+  ;({ chrome } = await import('./chrome.svelte'))
+  await Promise.all([
+    import('../../theme-ports'),
+    import('@orden/themes/glass'),
+    import('../../theme-looks/src/api'),
+    import('../../theme-looks/src/glass/settings'),
+    import('../../theme-looks/src/glass/follow.svelte'),
+    import('../../theme-looks/src/wallpaper/sheet'),
+    import('../../theme-looks/src/wallpaper/settings'),
+    import('./declared'),
+  ])
+}
 const PAIR = `[data-theme=light] { --bg: #fff; }\n[data-theme=dark] { --bg: #000; }`
 const ONLY_LIGHT = `[data-theme=light] { color-scheme: light; --bg: #fff; }`
 const BUILT_IN = ['Classic', 'Contrast', 'Glass', 'Wallpaper']
@@ -168,11 +175,12 @@ const settled = async (done?: () => boolean) => {
     if (!done || done()) return
   }
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.unstubAllGlobals()
   stubs()
   kept.setItem('orden:theme', 'default')
   kept.setItem('orden:theme-moved', 'yes')
+  await freshModules()
   folder.files.clear()
   folder.listing = true
   folder.reading = true

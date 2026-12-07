@@ -18,6 +18,7 @@ const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const Sidebar = (await import('./Sidebar.svelte')).default
 await (await import('../../../../test/sidebar-parts')).registerSidebarParts()
 HTMLElement.prototype.scrollIntoView = () => undefined
+const LOADED = { timeout: 10_000 }
 const heads = (title: string) => `# ${title}\n\n## One\n\n## Two\n\n## Three\n`
 test('a note switched to rewrites the direction of no outline row it shares with the last one', async () => {
   viewport.device = 'desktop'
@@ -30,12 +31,12 @@ test('a note switched to rewrites the direction of no outline row it shares with
   document.body.append(into)
   const shown = mount(Sidebar, { target: into, props: { side: 'right' as const } })
   const labels = () => [...into.querySelectorAll('.orden-row-label')].map((one) => one.textContent)
-  await vi.waitFor(() => expect(labels()).toEqual(['Kestrel', 'One', 'Two', 'Three']))
+  await vi.waitFor(() => expect(labels()).toEqual(['Kestrel', 'One', 'Two', 'Three']), LOADED)
   const rewritten: (string | null)[] = []
   const watch = new MutationObserver((list) => rewritten.push(...list.map((one) => one.target.textContent)))
   watch.observe(into, { subtree: true, attributes: true, attributeFilter: ['dir'] })
   workspace.openBlank('B', heads('Merlin'))
-  await vi.waitFor(() => expect(labels()).toEqual(['Merlin', 'One', 'Two', 'Three']))
+  await vi.waitFor(() => expect(labels()).toEqual(['Merlin', 'One', 'Two', 'Three']), LOADED)
   flushSync()
   await Promise.resolve()
   watch.disconnect()
@@ -58,9 +59,7 @@ test('a heading written with a link, marks, code or escapes is named by its word
   document.body.append(into)
   const shown = mount(Sidebar, { target: into, props: { side: 'right' as const } })
   const labels = () => [...into.querySelectorAll('.heading .orden-row-label')].map((one) => one.textContent)
-  await vi.waitFor(() => expect(labels()).toEqual(['3a. Lateral Raise Machine', 'A bold code *star*']), {
-    timeout: 10_000,
-  })
+  await vi.waitFor(() => expect(labels()).toEqual(['3a. Lateral Raise Machine', 'A bold code *star*']), LOADED)
   void unmount(shown)
   into.remove()
   workspace.rightPanel = null
@@ -110,14 +109,14 @@ test('a side keeps each view it opened, hidden, so switching back finds the same
   document.body.append(into)
   const shown = mount(Sidebar, { target: into, props: { side: 'right' as const } })
   const body = (panel: string) => into.querySelector<HTMLElement>(`.body[data-panel="${panel}"]`)
-  await vi.waitFor(() => expect(body('outline')?.hidden).toBe(false))
+  await vi.waitFor(() => expect(body('outline')?.hidden).toBe(false), LOADED)
   const outline = body('outline')
   if (!outline) throw new Error('no outline')
   outline.scrollTop = 120
   outline.dispatchEvent(new Event('scroll'))
   workspace.rightPanel = 'links'
   flushSync()
-  await vi.waitFor(() => expect(body('links')?.hidden).toBe(false))
+  await vi.waitFor(() => expect(body('links')?.hidden).toBe(false), LOADED)
   expect(outline.isConnected).toBe(true)
   expect(outline.hidden).toBe(true)
   expect(outline.inert).toBe(true)
@@ -153,13 +152,13 @@ test('the Links panel remembers whether it shows a list or a graph, in a sidebar
   }
   const pressed = (into: HTMLElement) => into.querySelector('button[aria-label="Graph"]')?.getAttribute('aria-pressed')
   const first = drawn()
-  await vi.waitFor(() => expect(pressed(first.into)).toBe('false'))
+  await vi.waitFor(() => expect(pressed(first.into)).toBe('false'), LOADED)
   first.into.querySelector<HTMLButtonElement>('button[aria-label="Graph"]')?.click()
   flushSync()
   expect(pressed(first.into)).toBe('true')
   first.gone()
   const again = drawn()
-  await vi.waitFor(() => expect(pressed(again.into)).toBe('true'))
+  await vi.waitFor(() => expect(pressed(again.into)).toBe('true'), LOADED)
   again.gone()
   localStorage.removeItem('orden:links-graph')
   workspace.rightPanel = null

@@ -112,10 +112,12 @@ const tools: Tools = {
     return { text: 'Herons stand still for a long time.', images: [], error: false }
   },
 }
-const engine = createApiEngine({
-  provider: (id) => Object.values(PROVIDERS).find((one) => one.id === id) ?? null,
-  tools,
-})
+const apiEngine = () =>
+  createApiEngine({
+    provider: (id) => Object.values(PROVIDERS).find((one) => one.id === id) ?? null,
+    tools,
+  })
+let engine = apiEngine()
 async function send(thread: Thread, text: string, controller = new AbortController()) {
   const heard: EngineEvent[] = []
   await engine.send(thread, { text, attachments: [] }, (event) => heard.push(event), controller.signal)
@@ -131,6 +133,7 @@ beforeEach(() => {
   outside.length = 0
   waits.length = 0
   forgetLearnt()
+  engine = apiEngine()
 })
 describe('a call made and answered', () => {
   test('is one model turn of thinking, words, the call with its answer, and the answer’s words', async () => {

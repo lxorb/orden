@@ -1,6 +1,6 @@
 import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 interface Server {
   name: string
@@ -8,12 +8,14 @@ interface Server {
   orden: boolean
 }
 let scanned: () => Promise<unknown[]> = () => Promise.resolve([])
-const unprovide = providePort('import.mcp', {
-  scan: () => scanned(),
-  importable: (found) =>
-    (found as { servers: Server[] }[]).some((one) => one.servers.some((server) => !server.already && !server.orden)),
-  picker: () => import('../test/FakeMcpImport.svelte'),
-})
+const mcpPort = () =>
+  providePort('import.mcp', {
+    scan: () => scanned(),
+    importable: (found) =>
+      (found as { servers: Server[] }[]).some((one) => one.servers.some((server) => !server.already && !server.orden)),
+    picker: () => import('../test/FakeMcpImport.svelte'),
+  })
+let unprovide = mcpPort()
 const { setup } = await import('./setup-state.svelte')
 const { stepAfter } = await import('./flow')
 const McpStep = (await import('./McpStep.svelte')).default
@@ -21,6 +23,9 @@ const McpStep = (await import('./McpStep.svelte')).default
 const server = (change: Partial<Server> = {}): Server => ({ name: 'files', already: false, orden: false, ...change })
 const found = (...servers: Server[]) => [{ source: 'claude-desktop', sourceName: 'Claude Desktop', servers }]
 let close: (() => void) | undefined
+beforeEach(() => {
+  unprovide = mcpPort()
+})
 afterEach(() => {
   close?.()
   close = undefined

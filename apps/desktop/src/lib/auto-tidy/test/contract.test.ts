@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -11,7 +11,12 @@ vi.stubGlobal('localStorage', {
   },
   clear: () => held.clear(),
 })
-const api = await import('../src/api')
+let api: typeof import('../src/api')
+beforeEach(async () => {
+  held.clear()
+  vi.resetModules()
+  api = await import('../src/api')
+})
 describe('the auto-tidy api', () => {
   test('names the feature once, and is off with 24 hours until chosen', () => {
     expect(api.AUTO_TIDY).toBe('Auto-tidy')

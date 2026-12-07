@@ -1,5 +1,5 @@
 import { portProvided } from '@orden/contracts'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { account } from '../../src/lib/accounts/src/account.svelte'
 import { warmCalls } from '../../src/lib/accounts/src/client'
 import { followAccountLook } from '../../src/lib/look-sync/src/api'
@@ -28,10 +28,18 @@ vi.stubGlobal('setInterval', (run: () => void, ms: number) => {
   return every(run, ms)
 })
 let asked = 0
-let held: Record<string, unknown> = {
+const ROSE = {
   look: { theme: 'file:rose', scheme: 'dark', values: { '*': { accent: 'red' } }, css: ':root { --bg: #200 }' },
 }
+let held: Record<string, unknown> = ROSE
 const sent: Record<string, unknown>[] = []
+beforeEach(() => {
+  held = ROSE
+  sent.length = 0
+  account.token = null
+  account.user = null
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+})
 vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
   if (new URL(url).pathname !== '/v1/settings') return Promise.resolve(new Response('{}', { status: 404 }))
   asked++
@@ -47,7 +55,7 @@ async function until(done: () => boolean) {
 }
 const accent = () => document.documentElement.style.getPropertyValue('--accent')
 const look = () => held.look as { theme: string; scheme: string; values: Record<string, Record<string, unknown>> }
-test('Todo, Chat and Track wear the account’s look, send what they pick and carry its theme back untouched (lxorb/orden-issues#1886)', async () => {
+async function followingTheAccount() {
   localStorage.clear()
   theme.init()
   expect(theme.kept.accent).toBe('green')
@@ -56,6 +64,9 @@ test('Todo, Chat and Track wear the account’s look, send what they pick and ca
   void followAccountLook()
   await until(() => theme.kept.accent === 'red')
   expect(theme.kept.accent).toBe('red')
+}
+test('Todo, Chat and Track wear the account’s look, send what they pick and carry its theme back untouched (lxorb/orden-issues#1886)', async () => {
+  await followingTheAccount()
   expect(theme.scheme).toBe('dark')
   expect(accent()).toBe('#f2555a')
   theme.setScheme('light')
@@ -86,6 +97,7 @@ test('Todo, Chat and Track wear the account’s look, send what they pick and ca
   }
 })
 test('Todo, Chat and Track follow a look changed elsewhere while they stay open, and ask nothing while hidden (lxorb/orden-issues#1995)', async () => {
+  await followingTheAccount()
   const again = timers.filter(([, ms]) => ms === 30_000).map(([run]) => run)
   expect(again).toHaveLength(1)
   const look = again[0] as () => void

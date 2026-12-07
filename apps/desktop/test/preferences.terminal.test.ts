@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from './disk'
 
 const held = new Map<string, string>()
@@ -12,7 +12,8 @@ vi.mock('../src/lib/platform/src/tauri', async (actual) => ({
   isDesktop: true,
   invoke: () => Promise.reject(new Error('no crate')),
 }))
-held.set('orden:terminal-keys', JSON.stringify({ 'app.scratchpad': 'app', 'space.switcher': 'shell' }))
+const KEPT = JSON.stringify({ 'app.scratchpad': 'app', 'space.switcher': 'shell' })
+held.set('orden:terminal-keys', KEPT)
 const { defaultKeyFor } = await import('@orden/editor')
 const { portOf, settingsPartsIn } = await import('@orden/contracts')
 const { preferences } = await import('../src/lib/settings/src/preferences')
@@ -25,6 +26,10 @@ await import('../src/lib/terminal-ports')
 await (await import('@orden/contracts')).registered()
 const { bothRows, terminalKeys: keys } = await terminalKeys()
 type Platform = import('../src/lib/ui-kit/src/api').Platform
+beforeEach(() => {
+  held.set('orden:terminal-keys', KEPT)
+  shells.heard()
+})
 const fields = () =>
   preferences()
     .find((pane) => pane.id === 'terminal')
