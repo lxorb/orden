@@ -187,6 +187,7 @@ export function firstSeen(strokes: readonly InkStroke[]): Map<string, number> {
   }
   return order
 }
+export const PICKED_REACH = 2
 export function outlinePicked(
   ctx: Paintable,
   strokes: Iterable<InkStroke>,
@@ -195,11 +196,17 @@ export function outlinePicked(
   palette: Palette,
 ) {
   if (!picked.size) return
+  const marked: Path2D[] = []
+  for (const stroke of strokes) if (picked.has(stroke.id)) marked.push(pathOf(stroke))
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
+  ctx.lineJoin = 'round'
   ctx.strokeStyle = palette.accent ?? '#4c6ef5'
-  ctx.lineWidth = width
-  for (const stroke of strokes) if (picked.has(stroke.id)) ctx.stroke(pathOf(stroke))
+  ctx.lineWidth = width * PICKED_REACH * 2
+  for (const path of marked) ctx.stroke(path)
+  ctx.strokeStyle = palette.surface ?? '#ffffff'
+  ctx.lineWidth = width * PICKED_REACH
+  for (const path of marked) ctx.stroke(path)
 }
 export function paintLive(ctx: Paintable, stroke: InkStroke, path: Path2D, palette: Palette) {
   inkStyle(ctx, stroke, palette)

@@ -25,6 +25,7 @@
     CanvasFind,
     CanvasHands,
     CanvasInk,
+    CanvasLasso,
     CanvasNode,
     CanvasPicked,
     CanvasRubbing,
@@ -1279,6 +1280,10 @@
 
     {#if slot}
       <PagesSlot box={slot} {unit} />
+    {/if}
+
+    {#if gesture?.kind === 'lasso' && gesture.points.length > 1}
+      <CanvasLasso points={gesture.points} {unit} />
     {/if}
 
     {#if gesture?.kind === 'erase'}

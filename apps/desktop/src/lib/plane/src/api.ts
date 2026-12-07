@@ -85,6 +85,7 @@ export {
   outlined,
   type Paintable,
   outlinePicked,
+  PICKED_REACH,
   paintLive,
   paintSketch,
   type Palette,

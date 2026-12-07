@@ -25,13 +25,13 @@ class CountingPath {
 function context() {
   const fills: { strokes: number; colour: string; alpha: number; blend: string }[] = []
   const transforms: number[][] = []
-  const lines: { path: CountingPath; width: number }[] = []
+  const lines: { path: CountingPath; width: number; colour: string }[] = []
   const ctx = {
     lineWidth: 1,
     lineCap: 'butt',
     lineJoin: 'miter',
     strokeStyle: '',
-    stroke: (path: CountingPath) => lines.push({ path, width: ctx.lineWidth }),
+    stroke: (path: CountingPath) => lines.push({ path, width: ctx.lineWidth, colour: ctx.strokeStyle }),
     globalAlpha: 1,
     globalCompositeOperation: 'source-over',
     fillStyle: '',
@@ -51,7 +51,8 @@ function context() {
 beforeAll(() => {
   vi.stubGlobal('Path2D', CountingPath)
 })
-const { fillInk, firstSeen, origin, paintLive, paintSketch, strokesFilled } = await import('./paint')
+const { fillInk, firstSeen, origin, outlinePicked, paintLive, PICKED_REACH, paintSketch, strokesFilled } =
+  await import('./paint')
 function stroke(id: string, x: number, overrides: Partial<InkStroke> = {}): InkStroke {
   return {
     id,
@@ -161,5 +162,23 @@ describe('a thumbnail', () => {
     const { ctx, lines } = context()
     paintSketch(ctx, [dot], view(0, 100, 0.1), {})
     expect(lines[0]?.path.lines).toBe(1)
+  })
+})
+describe('the mark on picked strokes', () => {
+  test('rings each picked stroke in the accent with a gap of the ground colour, so it shows on any page in any theme', () => {
+    const { ctx, lines } = context()
+    outlinePicked(ctx, [stroke('a', 0), stroke('b', 40)], new Set(['b']), 1.5, {
+      accent: '#e0895c',
+      surface: '#221d18',
+    })
+    expect(lines.map((one) => [one.colour, one.width])).toEqual([
+      ['#e0895c', 1.5 * PICKED_REACH * 2],
+      ['#221d18', 1.5 * PICKED_REACH],
+    ])
+  })
+  test('marks nothing when nothing is picked', () => {
+    const { ctx, lines } = context()
+    outlinePicked(ctx, [stroke('a', 0)], new Set(), 2, { accent: '#e0895c', surface: '#221d18' })
+    expect(lines).toEqual([])
   })
 })

@@ -16,6 +16,7 @@
   import CanvasFind from './CanvasFind.svelte'
   import CanvasHands from './CanvasHands.svelte'
   import CanvasInk from './CanvasInk.svelte'
+  import CanvasLasso from './CanvasLasso.svelte'
   import CanvasNode from './CanvasNode.svelte'
   import CanvasPicked from './CanvasPicked.svelte'
   import CanvasRubbing from './CanvasRubbing.svelte'
@@ -1555,14 +1556,7 @@
       {/each}
 
       {#if lasso && lasso.length > 1}
-        <svg class="lasso" aria-hidden="true" width="1" height="1" style:overflow="visible">
-          <path
-            d="M {lasso.map((point) => `${Math.round(point.x)} ${Math.round(point.y)}`).join(' L ')} Z"
-            style:stroke-width="{1.5 * unit}px"
-            style:stroke-dasharray="{5 * unit}
-            {4 * unit}"
-          />
-        </svg>
+        <CanvasLasso points={lasso} {unit} />
       {/if}
 
       <CanvasHands
@@ -1730,6 +1724,7 @@
     position: absolute;
     box-sizing: border-box;
     border: 1px solid var(--accent);
+    box-shadow: 0 0 0 1px var(--surface);
     border-radius: 3px;
     pointer-events: none;
     z-index: var(--z-grip);
@@ -1737,7 +1732,8 @@
   .band {
     position: absolute;
     background: var(--accent-soft);
-    border: 1px solid var(--accent-line);
+    border: 1px solid var(--accent);
+    box-shadow: 0 0 0 1px var(--surface);
     border-radius: 2px;
     pointer-events: none;
     z-index: var(--z-grip);
@@ -1776,17 +1772,6 @@
     opacity: 0.7;
     pointer-events: none;
     z-index: var(--z-grip);
-  }
-  .lasso {
-    position: absolute;
-    left: 0;
-    top: 0;
-    pointer-events: none;
-    z-index: var(--z-grip);
-  }
-  .lasso path {
-    fill: var(--accent-soft);
-    stroke: var(--accent);
   }
   .hint {
     position: absolute;

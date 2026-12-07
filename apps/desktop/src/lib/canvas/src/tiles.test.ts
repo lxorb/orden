@@ -35,7 +35,7 @@ beforeAll(() => {
 })
 const { BLEED, FILE_WEIGHT, FILLED_A_FRAME, InkTiles, OUTLINE_WEIGHT, SIDE, TILE } = await import('./tiles')
 const { InkGrid } = await import('./ink-grid')
-const { strokesFilled } = await import('../../plane/src/api')
+const { PICKED_REACH, strokesFilled } = await import('../../plane/src/api')
 interface Rect {
   left: number
   top: number
@@ -515,6 +515,21 @@ describe('writing on a plane already painted', () => {
       at,
       strokes.filter((one) => picked.has(one.id)),
     )
+  })
+  test('picking a stroke and letting it go clears as far as its ring reaches, past its own box', () => {
+    const one = drawn('one', 200, 200)
+    const { made, make } = surfaces()
+    const tiles = new InkTiles(make)
+    const at = view(300, 300, 2)
+    settle(() => tiles.paint([one], at, palette))
+    settle(() => tiles.paint([one], at, palette, new Set(['one'])))
+    settle(() => tiles.paint([one], at, palette))
+    const box = strokeBox(one)
+    const scale = at.camera.scale * at.ratio
+    const reach = 1.5 * PICKED_REACH
+    const cleared = made.flatMap((surface) => surface.marks).filter((mark) => mark.kind === 'clear')
+    const widest = Math.max(...cleared.map((mark) => mark.rect.right - mark.rect.left))
+    expect(widest).toBeGreaterThanOrEqual(box.width * scale + 2 * reach)
   })
   test('the kinds are painted in the order the plane first has them, in every tile', () => {
     const strokes = [

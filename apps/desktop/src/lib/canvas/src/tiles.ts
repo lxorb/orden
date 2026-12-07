@@ -7,6 +7,7 @@ import {
   inkKind,
   outlined,
   outlinePicked,
+  PICKED_REACH,
   type Paintable,
   type Palette,
   pathOf,
@@ -88,6 +89,12 @@ function samePalette(one: Palette, other: Palette | null): boolean {
     keys.every((key) => Object.hasOwn(other, key) && one[key] === other[key])
   )
 }
+const grown = (box: Box, by: number): Box => ({
+  x: box.x - by,
+  y: box.y - by,
+  width: box.width + 2 * by,
+  height: box.height + 2 * by,
+})
 const WHOLE: Patch = { left: 0, top: 0, right: SIDE, bottom: SIDE }
 const bounds = (patches: readonly Patch[]): Patch => ({
   left: patches.map((one) => one.left).reduce((low, one) => Math.min(low, one), Infinity),
@@ -206,12 +213,15 @@ export class InkTiles {
   }
   #plane(level: Level, tile: Spot, patch: Patch): Box {
     const scale = level.scale
-    return {
-      x: (tile.across * TILE + patch.left - BLEED - 1) / scale,
-      y: (tile.down * TILE + patch.top - BLEED - 1) / scale,
-      width: (patch.right - patch.left + 2) / scale,
-      height: (patch.bottom - patch.top + 2) / scale,
-    }
+    return grown(
+      {
+        x: (tile.across * TILE + patch.left - BLEED - 1) / scale,
+        y: (tile.down * TILE + patch.top - BLEED - 1) / scale,
+        width: (patch.right - patch.left + 2) / scale,
+        height: (patch.bottom - patch.top + 2) / scale,
+      },
+      level.line * PICKED_REACH,
+    )
   }
   #patch(level: Level, tile: Spot, box: Box): Patch | null {
     const scale = level.scale
@@ -245,8 +255,8 @@ export class InkTiles {
     }
   }
   #mark(stroke: InkStroke, adds: boolean) {
-    const box = strokeBox(stroke)
     for (const level of this.#levels()) {
+      const box = grown(strokeBox(stroke), level.line * PICKED_REACH)
       this.#touched(level, box, (tile) => {
         const patch = this.#patch(level, tile, box)
         if (patch) tile.patches.push(patch)
@@ -416,8 +426,8 @@ export class InkTiles {
   #ink(ctx: Paintable, level: Level, tile: Tile, members: readonly InkStroke[], palette: Palette) {
     const { scale } = level
     ctx.setTransform(scale, 0, 0, scale, BLEED - tile.across * TILE, BLEED - tile.down * TILE)
-    fillInk(ctx, members, palette, this.#rank)
     outlinePicked(ctx, members, this.#picked, level.line, palette)
+    fillInk(ctx, members, palette, this.#rank)
     plain(ctx)
   }
   #repairAll(

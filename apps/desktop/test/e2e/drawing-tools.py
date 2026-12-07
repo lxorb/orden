@@ -1,0 +1,127 @@
+import math
+from playwright.sync_api import Browser, Page
+from harness import Drive
+
+DRIVE = Drive(__file__)
+say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
+WARM_NIGHT = """
+() => {
+  const style = document.createElement('style')
+  style.textContent = `[data-theme='dark'] { --bg: #1c1814; --surface: #221d18; --surface-2: #29231d; --surface-3: #322a23;
+    --text-strong: #f3e9d8; --canvas-dot: #352d26; --accent: #e0895c; --accent-soft: rgb(224 137 92 / 0.14); --accent-line: rgb(224 137 92 / 0.42) }
+    [data-theme='light'] { --bg: #faf6ee; --surface: #f4eee2; --surface-2: #ece4d5; --surface-3: #e1d7c4; --canvas-dot: #ded3bd;
+    --accent: #9e4c24; --accent-soft: rgb(158 76 36 / 0.1); --accent-line: rgb(158 76 36 / 0.38) }`
+  document.head.append(style)
+}
+"""
+LASSO_LOOK = """
+() => {
+  const line = document.querySelector('.lasso path.line')
+  const ground = document.querySelector('.lasso path.ground')
+  if (!line || !ground) return null
+  const box = line.getBoundingClientRect()
+  const rgb = (text) => (text.match(/[\\d.]+/g) ?? []).slice(0, 3).map(Number)
+  const lum = ([r, g, b]) => {
+    const one = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }
+    return 0.2126 * one(r) + 0.7152 * one(g) + 0.0722 * one(b)
+  }
+  const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
+  const probe = document.createElement('div')
+  probe.style.color = 'var(--surface)'
+  document.body.append(probe)
+  const surface = rgb(getComputedStyle(probe).color)
+  probe.remove()
+  const stroke = rgb(getComputedStyle(line).stroke)
+  return { wide: box.width, tall: box.height, contrast: ratio(stroke, surface), ground: rgb(getComputedStyle(ground).stroke).join(','), surface: surface.join(',') }
+}
+"""
+STROKES = "async () => { await window.ordenApp.workspace.writeNow(); return (JSON.parse(window.ordenApp.workspace.active.note.latest).orden?.ink ?? []).length }"
+def made(page: Page, maker: str, name: str) -> dict:
+    page.evaluate(
+        "async ([maker, name]) => { const ws = window.ordenApp.workspace; await ws[maker](ws.activeSpace.root, name) }",
+        [maker, name],
+    )
+    page.wait_for_selector(".canvas:visible, .pages:visible")
+    page.wait_for_timeout(600)
+    surface = page.locator(".canvas:visible, .pages:visible").first
+    surface.focus()
+    box = surface.bounding_box()
+    assert box
+    return box
+def scribble(page: Page, box: dict, rows: int = 3) -> None:
+    page.keyboard.press("d")
+    for row in range(rows):
+        x, y = box["x"] + box["width"] / 2 - 140, box["y"] + 180 + row * 40
+        page.mouse.move(x, y)
+        page.mouse.down()
+        for step in range(1, 15):
+            page.mouse.move(x + step * 20, y + (8 if step % 2 else -8))
+        page.mouse.up()
+    page.wait_for_timeout(300)
+def lasso_seen(page: Page, maker: str, label: str) -> None:
+    box = made(page, maker, f"lasso-{label}")
+    scribble(page, box)
+    page.keyboard.press("q")
+    cx, cy = box["x"] + box["width"] / 2, box["y"] + 220
+    ring = [(cx + 210 * math.cos(at / 24 * 2 * math.pi), cy + 100 * math.sin(at / 24 * 2 * math.pi)) for at in range(24)]
+    page.mouse.move(*ring[0])
+    page.mouse.down()
+    for spot in ring[1:]:
+        page.mouse.move(*spot, steps=2)
+    page.wait_for_timeout(150)
+    look = page.evaluate(LASSO_LOOK)
+    shot(page, f"lasso-{label}")
+    if look is None:
+        wrong(f"[{label}] a lasso being drawn shows nothing")
+    elif look["wide"] < 300 or look["tall"] < 150:
+        wrong(f"[{label}] the lasso line is not where it was drawn: {look}")
+    elif look["contrast"] < 3:
+        wrong(f"[{label}] the lasso line stands {look['contrast']:.2f} to one against the page, under 3")
+    elif look["ground"] != look["surface"]:
+        wrong(f"[{label}] the lasso line has no ground of the page's colour under it: {look}")
+    else:
+        say(f"ok   [{label}] the lasso shows, {look['contrast']:.1f} to one against the page, on a ground of its own")
+    page.mouse.move(*ring[0], steps=2)
+    page.mouse.up()
+    page.wait_for_timeout(400)
+    picked = page.evaluate("() => window.ordenApp.workspace.active && document.querySelectorAll('.lasso').length")
+    if picked:
+        wrong(f"[{label}] the lasso stays on the page after it is let go")
+    shot(page, f"lasso-caught-{label}")
+    page.keyboard.press("Escape")
+def stroke_eraser(page: Page, maker: str) -> None:
+    box = made(page, maker, f"rub-{maker}")
+    scribble(page, box, 1)
+    if page.evaluate(STROKES) != 1:
+        wrong(f"[{maker}] the line to rub out was not drawn")
+        return
+    page.keyboard.press("e")
+    x, y = box["x"] + box["width"] / 2, box["y"] + 180
+    page.mouse.move(x, y - 30)
+    page.mouse.down()
+    page.mouse.move(x, y + 30, steps=8)
+    page.mouse.up()
+    left = page.evaluate(STROKES)
+    if left:
+        wrong(f"[{maker}] the eraser as it comes cut the line into {left} pieces rather than taking it whole")
+    else:
+        say(f"ok   [{maker}] the eraser as it comes takes the whole stroke")
+    pressed = page.locator('.cluster:visible button[aria-label="Erase"]')
+    pressed.click()
+    page.wait_for_selector('.rub button[aria-pressed="true"]', timeout=5000)
+    on = page.locator('.rub button[aria-pressed="true"]').inner_text()
+    if on.strip() != "Stroke":
+        wrong(f"[{maker}] the eraser's panel marks {on!r} as chosen, not Stroke")
+    page.keyboard.press("Escape")
+def drive(browser: Browser) -> None:
+    for scheme in ("dark", "light"):
+        page = DRIVE.page(browser, viewport={"width": 1180, "height": 820}, color_scheme=scheme)
+        DRIVE.open(page)
+        page.evaluate(WARM_NIGHT)
+        lasso_seen(page, "createCanvas", f"canvas-{scheme}")
+        lasso_seen(page, "createPages", f"pages-{scheme}")
+        if scheme == "dark":
+            stroke_eraser(page, "createCanvas")
+            stroke_eraser(page, "createPages")
+        page.context.close()
+raise SystemExit(DRIVE.run(drive, "the lasso shows in every theme and the eraser takes whole strokes as it comes"))
