@@ -255,7 +255,7 @@ def signed_in(drive: Drive, which: str, tab: str, url: str) -> None:
     page = drive.popup(tab, ID)
     drive.told(page)
     closer = "gone" if which == "separate" and not ALLOY_ONLY else "done"
-    page.value(f"document.getElementById({json.dumps(closer)}).click()")
+    page.value(f"setTimeout(() => document.getElementById({json.dumps(closer)}).click(), 0)")
     page.close()
     drive.closed_panel(f"the {which} popup closed itself through its {closer} button")
     page = drive.popup(tab, ID)
