@@ -16,7 +16,7 @@ import {
   writtenPdf,
 } from '../../files-out/src/api'
 import { type Canvas, type CanvasNode, DEFAULT_INK, type TextAlign } from '@orden/markdown/canvas'
-import { planeBox } from './edits'
+import { planeBox, shownSize } from './edits'
 import { arrowAt, type Box, boxOf, edgeEnds, edgeMiddle, edgePath, isLineShape, shapeLine, shapePath } from './geometry'
 import { inkSvg } from './svg'
 import { paletteOf } from './palette'
@@ -115,7 +115,7 @@ function plainCard(text: string, box: Box, palette: Palette, look: Look = {}): s
 function lookOf(node: CanvasNode, palette: Palette): Look {
   if (node.type !== 'text') return {}
   return {
-    ...(node.size ? { size: node.size } : {}),
+    size: shownSize(node),
     ...(node.fit ? { fit: true } : {}),
     ...(node.align ? { align: node.align } : {}),
     ...(node.bare ? { halo: palette.bg ?? '#fff' } : {}),
@@ -129,7 +129,7 @@ function groundless(palette: Palette): string {
 function cardBody(node: CanvasNode, canvasPath: string | null, trusted: boolean, palette: Palette): string {
   switch (node.type) {
     case 'text': {
-      const look = `${node.bare ? groundless(palette) : ''}${node.size ? `font-size:${node.size}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
+      const look = `${node.bare ? groundless(palette) : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
       return `<div class="card" xmlns="http://www.w3.org/1999/xhtml"${look ? ` style="${look}"` : ''}>${asXml(cardHtml(node.text, canvasPath, trusted))}</div>`
     }
     case 'link':

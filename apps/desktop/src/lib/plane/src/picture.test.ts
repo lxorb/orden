@@ -194,6 +194,23 @@ describe('a card set as plain lines', () => {
     expect(svg).toContain('.words { font: 13px')
   })
 })
+describe('words styled on the plane, in a picture', () => {
+  const svg = (nodes: object[], plain = false) =>
+    canvasSvg(readCanvas(JSON.stringify({ nodes, edges: [] })), {}, null, null, plain)
+  test('keep the size bare words are shown at', () => {
+    const bare = { id: 'w', type: 'text', text: 'hi', x: 0, y: 0, width: 200, height: 80 }
+    const file = { nodes: [bare], edges: [], orden: { version: 1, words: ['w'] } }
+    const drawn = canvasSvg(readCanvas(JSON.stringify(file)), {}, null, null, false)
+    expect(drawn).toContain('font-size:16px;')
+  })
+  test('keep a card’s alignment as plain lines and as markup', () => {
+    const card = { id: 'c', type: 'text', text: 'hello', x: 0, y: 0, width: 200, height: 80 }
+    const file = { nodes: [card], edges: [], orden: { version: 1, align: { c: 'center' } } }
+    expect(canvasSvg(readCanvas(JSON.stringify(file)), {}, null, null, true)).toContain('text-anchor="middle"')
+    expect(canvasSvg(readCanvas(JSON.stringify(file)), {}, null, null, false)).toContain('text-align:center;')
+    expect(svg([card], true)).not.toContain('text-anchor')
+  })
+})
 describe('a picture with its pictures inlined', () => {
   const inFoo = (body: string) => `<foreignObject><div>${body}</div></foreignObject>`
   test('keeps a card’s picture an `img`, inlined, which is the tag XHTML shows', async () => {
