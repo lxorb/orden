@@ -83,10 +83,11 @@ ADD = """(() => {
   const box = add.getBoundingClientRect()
   const steps = [0.5, 0.25, 0.75, 0.1, 0.9]
   const points = steps.flatMap((down) => steps.map((across) => [box.left + box.width * across, box.top + box.height * down]))
-  const open = points.find(([x, y]) => {
+  const on = (x, y) => {
     const at = document.elementFromPoint(x, y)
     return !!at && (at === add || add.contains(at))
-  })
+  }
+  const open = points.find(([x, y]) => [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]].every(([a, b]) => on(x + a, y + b)))
   const [x, y] = open ?? points[0]
   return { x, y, disabled: add.disabled, hit: !!open, words: add.innerText.trim() }
 })()"""
