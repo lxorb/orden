@@ -375,10 +375,11 @@ jobs:
     if: ${{ failure() && needs.which.outputs.go == 'true' && (needs.which.outputs.nightly == 'true' || inputs.report) }}
     runs-on: ubuntu-latest
     permissions:
-      issues: write
+      contents: read
     env:
-      GH_TOKEN: ${{ github.token }}
-      ISSUE: 2306
+      ISSUES_TOKEN: ${{ secrets.NIGHTLY_ISSUES_TOKEN }}
+      ISSUES: lxorb/orden-issues
+      ISSUE: 1528
       SHA: ${{ needs.which.outputs.ref }}
       DRIVES_RESULT: ${{ needs.drives.result }}
       NATIVE: ${{ needs.native.outputs.failed }}
@@ -397,12 +398,14 @@ jobs:
           sparse-checkout: scripts
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ inputs.only == '' }}
         continue-on-error: true
         with:
           pattern: drives-lane-*
           path: lanes
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ inputs.only != '' }}
         continue-on-error: true
         with:
           name: drives
@@ -425,4 +428,10 @@ jobs:
             "- The web tab drives of web-tab.yml: $WEB_TAB_RESULT" \
             "- Shortcuts on Colemak, Dvorak and Russian layouts (layout-keys.yml): $LAYOUTS_RESULT" \
             "- Every layer over a live web tab (layers-over-page.yml): $LAYERS_RESULT")
-          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" --jq .html_url
+          printf '### This night failed\n\n%s\n' "$body" >>"$GITHUB_STEP_SUMMARY"
+          echo "::error title=Drives failed::$(printf '%s' "$body" | tr '\n' ' ')"
+          if [ -z "$ISSUES_TOKEN" ]; then
+            echo "::warning::no NIGHTLY_ISSUES_TOKEN, so the failure is said here only, not on $ISSUES#$ISSUE"
+            exit 0
+          fi
+          GH_TOKEN="$ISSUES_TOKEN" gh api "repos/$ISSUES/issues/$ISSUE/comments" -f body="$body" --jq .html_url
