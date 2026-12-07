@@ -12,6 +12,7 @@ import tempfile
 import threading
 import sys
 import time
+import traceback
 from typing import Any
 from devtools import Session, targets
 from fresh_app import ended, fresh
@@ -372,7 +373,7 @@ def main() -> int:
     except Stop as stop:
         wrong = str(stop)
     except (OSError, ConnectionError) as error:
-        wrong = f"the drive lost the app after {it.after}: {error}"
+        wrong = f"the drive lost the app after {it.after}: {error} at {traceback.format_exc(limit=-3)!r}"
     finally:
         it.stopped()
         site.shutdown()

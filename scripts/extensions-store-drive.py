@@ -77,11 +77,6 @@ REJECT = """(() => {
 ADD = """(() => {
   if (document.readyState !== 'complete') return { loading: true }
   const all = [...document.querySelectorAll('button')]
-  const promo = [...document.querySelectorAll('body *')].find((one) => !one.children.length && one.getClientRects().length && /^don.t use chrome$/i.test((one.textContent || '').trim()))
-  if (promo) {
-    promo.click()
-    return { promo: true }
-  }
   const add = all.find((one) => /add to chrome/i.test(one.innerText || one.getAttribute('aria-label') || ''))
   if (!add) return { text: (document.body?.innerText ?? '').replace(/\\s+/g, ' ').slice(0, 400), buttons: all.map((one) => one.innerText.trim()).filter(Boolean).slice(0, 16) }
   add.scrollIntoView({ block: 'center' })
@@ -89,7 +84,14 @@ ADD = """(() => {
   const x = box.left + box.width / 2
   const y = box.top + box.height / 2
   const at = document.elementFromPoint(x, y)
-  return { x, y, disabled: add.disabled, hit: !!at && (at === add || add.contains(at)), words: add.innerText.trim() }
+  const hit = !!at && (at === add || add.contains(at))
+  let cover = hit ? null : at
+  while (cover && cover.parentElement && !cover.parentElement.contains(add)) cover = cover.parentElement
+  if (cover && cover !== document.body && cover !== document.documentElement) {
+    cover.style.visibility = 'hidden'
+    return { covered: cover.tagName, words: (cover.innerText || '').trim().slice(0, 80) }
+  }
+  return { x, y, disabled: add.disabled, hit, words: add.innerText.trim() }
 })()"""
 MARKS = """(() => {
   const found = new Set()
