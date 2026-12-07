@@ -77,6 +77,8 @@ REJECT = """(() => {
 ADD = """(() => {
   if (document.readyState !== 'complete') return { loading: true }
   const all = [...document.querySelectorAll('button')]
+  const promo = [...document.querySelectorAll('button, a, [role=button]')].find((one) => /^don.t use chrome$/i.test((one.innerText || '').trim()))
+  if (promo) promo.click()
   const add = all.find((one) => /add to chrome/i.test(one.innerText || one.getAttribute('aria-label') || ''))
   if (!add) return { text: (document.body?.innerText ?? '').replace(/\\s+/g, ' ').slice(0, 400), buttons: all.map((one) => one.innerText.trim()).filter(Boolean).slice(0, 16) }
   add.scrollIntoView({ block: 'center' })

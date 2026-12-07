@@ -307,11 +307,11 @@ def ublock(drive: Drive, tab: str) -> None:
     drive.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
 def onboarded(drive: Drive) -> None:
     drive.step("Proton Pass opens its page about its install in a tab of Orden's")
-    found = f"orden.workspace.tabs.find((tab) => (tab.address ?? '').startsWith({json.dumps(ONBOARDING)}))?.id ?? null"
+    found = f"(orden.workspace.tabs.find((tab) => (tab.address ?? '').startsWith({json.dumps(ONBOARDING)}))?.id ?? null)"
     tab = drive.waited(found, 40, "Proton Pass's page about its install never opened as a tab")
     print(f"Proton Pass's page about its install opened as tab {tab}", flush=True)
     drive.eval(f"orden.workspace.close({json.dumps(tab)}); return true")
-    drive.waited(f"!({found})", 20, "Proton Pass's page about its install never closed")
+    drive.waited(f"!{found}", 20, "Proton Pass's page about its install never closed")
 def proton(drive: Drive, tab: str) -> None:
     onboarded(drive)
     drive.step("Proton Pass's Sign in with Proton opens Proton's sign-in page in a tab, and its popup's panel goes")
