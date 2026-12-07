@@ -493,6 +493,7 @@ function pictureEntries(view: EditorView | undefined, event: MouseEvent): MenuEn
   ]
 }
 export function showEditorMenu(event: MouseEvent, view: EditorView | undefined, path?: string | null) {
+  if (view && !view.dom.isConnected) return
   const at = view ? view.posAtCoords({ x: event.clientX, y: event.clientY }, false) : null
   const table = view ? tableMenuAt(event.target) : null
   if (table) {
