@@ -276,6 +276,19 @@ test('a word nothing answers to is looked for in the store', async () => {
   expect(store.open).toBe(true)
   expect(store.query).toBe('dracula')
 })
+test('opened again after the store, the arrows start from the kept theme, not the store (lxorb/orden-issues#2013)', async () => {
+  await opened()
+  const input = field()
+  if (!input) throw new Error('the picker has no field')
+  input.value = 'dracula'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  flushSync()
+  press('Enter')
+  expect(picking.open).toBe(false)
+  await opened()
+  press('ArrowRight')
+  expect(theme.id).toBe('contrast')
+})
 test('the scheme and the accent are tried the same way and kept with a click', async () => {
   await opened()
   const light = [...document.querySelectorAll<HTMLElement>('[role="radiogroup"] button')].find(

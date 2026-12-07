@@ -44,6 +44,9 @@
     return term ? theme.all.filter((one) => one.name.toLowerCase().includes(term)) : theme.all
   })
   let browsing = $state(false)
+  $effect.pre(() => {
+    if (picking.open) browsing = false
+  })
   const cursor = $derived(
     browsing ? shown.length : shown.findIndex((one) => one.id === (picking.pointed.id ?? picking.kept.id)),
   )
