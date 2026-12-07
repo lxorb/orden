@@ -437,6 +437,8 @@ RING = """((ahead, before) => { const at = new Date(); at.setDate(at.getDate() +
 def clock_to(stamp: str) -> None:
     said = adb("shell", "date", stamp, check=False)
     say(f"the phone's clock set to {stamp}: {said.strip()[:80]}")
+def false_wakeups() -> int:
+    return adb("logcat", "-d", "-s", "AlarmManager:E", check=False).count("false wakeups")
 def rings() -> None:
     page = PHONE.page
     before = harness.request("/v1/settings", SEEDED["token"]).get("settings", {}).get("remindBefore", 0)
@@ -465,10 +467,12 @@ def rings() -> None:
             if stamp is None:
                 wrong(f"no page to read the ring time for {what}")
                 continue
+            woke = false_wakeups()
             clock_to(stamp)
             until = time.monotonic() + 150
             while time.monotonic() < until and not phone_kit.notified(PHONE.package, title):
                 time.sleep(3)
+            say(f"AlarmManager's false wakeup reports while waiting for the {what} ring: {false_wakeups() - woke}")
             if phone_kit.notified(PHONE.package, title):
                 say(f"the reminder rang with the app {what}")
                 adb("shell", "screencap", "-p", f"/sdcard/ring-{ahead}.png", check=False)
@@ -477,6 +481,7 @@ def rings() -> None:
                 (PHONE.shots / f"ring-{ahead}-notification.txt").write_text(
                     adb("shell", "dumpsys", "notification", "--noredact", check=False), encoding="utf-8"
                 )
+                (PHONE.shots / f"ring-{ahead}-alarm.txt").write_text(adb("shell", "dumpsys", "alarm", check=False), encoding="utf-8")
                 wrong(f"the reminder for a todo never rang with the app {what}")
             if what == "closed":
                 PHONE.again()
