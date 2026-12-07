@@ -614,6 +614,9 @@ describe('a canvas showing a file that moves', () => {
     disk.current?.files.set(`${ROOT}/Board.canvas`, board('Work/shot.png'))
     disk.current?.folders.add(`${ROOT}/Archive`)
     await indexed()
+    await vi.waitFor(() =>
+      expect(links.outgoing(`${ROOT}/Board.canvas`).map((one) => one.to)).toContain('Work/shot.png'),
+    )
     await workspace.move(`${ROOT}/Work`, `${ROOT}/Archive`)
     await workspace.writesSettled()
     expect(cards()).toEqual(['Archive/Work/shot.png'])
@@ -722,12 +725,15 @@ describe('a notebook at the top of the space, its paper moved', () => {
         nodes: { file?: string }[]
       }
     ).nodes.map((node) => node.file)
+  const shown = async (path: string) =>
+    vi.waitFor(() => expect(links.backlinks(path).map((one) => one.path)).toContain('Doc.pages'))
   test('follows a paper moved into a folder', async () => {
     disk.current?.files.set(`${ROOT}/Ref.pdf`, '')
     disk.current?.unreadable.add(`${ROOT}/Ref.pdf`)
     disk.current?.files.set(`${ROOT}/Doc.pages`, page('Ref.pdf'))
     disk.current?.folders.add(`${ROOT}/Archive`)
     await indexed()
+    await shown(`${ROOT}/Ref.pdf`)
     await workspace.move(`${ROOT}/Ref.pdf`, `${ROOT}/Archive`)
     await workspace.writesSettled()
     expect(pages()).toEqual(['Archive/Ref.pdf'])
@@ -738,6 +744,7 @@ describe('a notebook at the top of the space, its paper moved', () => {
     disk.current?.files.set(`${ROOT}/Doc.pages`, page('Work/Ref.pdf'))
     disk.current?.folders.add(`${ROOT}/Archive`)
     await indexed()
+    await shown(`${ROOT}/Work/Ref.pdf`)
     await workspace.move(`${ROOT}/Work`, `${ROOT}/Archive`)
     await workspace.writesSettled()
     expect(pages()).toEqual(['Archive/Work/Ref.pdf'])

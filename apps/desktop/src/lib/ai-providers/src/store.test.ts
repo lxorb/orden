@@ -156,8 +156,10 @@ describe('an account kept on a model nobody can talk to', () => {
     listModels.mockClear()
     listModels.mockImplementationOnce(() => Promise.reject(new Error('offline')))
     const ai = await windowOn(storage({ 'orden:ai': KEPT('davinci-002') }))
+    await vi.waitFor(() => {
+      expect(listModels).toHaveBeenCalled()
+    })
     await settled()
-    expect(listModels).toHaveBeenCalled()
     expect(ai.accounts.find((one) => one.id === 'openai')?.model).toBe('davinci-002')
   })
 })
