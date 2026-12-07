@@ -22,6 +22,11 @@ SWITCHES = """() => [...document.querySelectorAll('[role=switch]')].map((one) =>
   on: one.getAttribute('aria-checked') === 'true',
   locked: one.getAttribute('aria-disabled') === 'true',
 }))"""
+ON_SCREEN = """(() => {
+  const switches = [...document.querySelectorAll('[role=switch]')]
+  return switches.length > 1 &&
+    switches.every((one) => { const box = one.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth })
+})()"""
 def new_tab(page: Page, label: str, phone: bool) -> list[str]:
     if phone:
         page.evaluate("() => window.ordenApp.workspace.newTab()")
@@ -35,7 +40,7 @@ def new_tab(page: Page, label: str, phone: bool) -> list[str]:
     return offered
 def settings(page: Page) -> None:
     page.evaluate("() => window.ordenApp.settings.show('kinds')")
-    wait_for(page, "document.querySelectorAll('[role=switch]').length > 1", "Settings › Note types")
+    wait_for(page, ON_SCREEN, "Settings › Note types, its switches still on the screen")
 def closed(page: Page) -> None:
     page.evaluate("() => { window.ordenApp.settings.open = false }")
     wait_for(page, "!document.querySelector('[role=switch]')", "Settings to close")

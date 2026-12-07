@@ -209,7 +209,7 @@ def drive(browser, out: Path, name, width, height, agent, finger, scheme) -> Non
         }"""
     )
     page.wait_for_timeout(700)
-    page.keyboard.press("Control+KeyP")
+    page.keyboard.press("Control+KeyO")
     try:
         page.wait_for_selector(".palette", state="visible", timeout=8000)
         shot("palette")
@@ -219,12 +219,17 @@ def drive(browser, out: Path, name, width, height, agent, finger, scheme) -> Non
     if finger:
         page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
     page.evaluate("() => window.ordenApp.settings.show()")
-    page.wait_for_selector(".orden-screen.sheet, .sheet", state="visible", timeout=8000)
+    page.wait_for_selector(".orden-screen.sheet, .sheet, [data-pushed=you]", state="visible", timeout=8000)
     shot("settings")
     page.evaluate(
-        "() => { window.ordenApp.settings.section = 'appearance'; window.ordenApp.settings.listing = false }"
+        """() => {
+          const settings = window.ordenApp.settings
+          if (settings.paged) settings.page('appearance')
+          else { settings.section = 'appearance'; settings.listing = false }
+        }"""
     )
-    page.wait_for_selector(".sheet .segmented, .sheet", state="visible", timeout=8000)
+    page.wait_for_selector(".sheet .segmented, .sheet, [data-pushed=settings]", state="visible", timeout=8000)
+    page.wait_for_timeout(400)
     shot("settings-appearance")
     page.evaluate("() => window.ordenApp.settings.hide?.() ?? (window.ordenApp.settings.open = false)")
     page.wait_for_timeout(400)

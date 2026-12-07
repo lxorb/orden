@@ -97,7 +97,7 @@ def every_sentence(page: Page, tag: str, sections: tuple[str, ...]) -> int:
 def the_long_row(page: Page, tag: str) -> None:
     page.evaluate("() => window.ordenApp.settings.show('ai')")
     page.wait_for_timeout(500)
-    glyph = page.locator(".orden-setting.asking", has_text="Instructions").first.locator(".explain button")
+    glyph = page.locator(".orden-setting.stacked", has_text="Instructions").first.locator(".explain button")
     glyph.hover()
     wait_for(page, "() => !!document.querySelector('.orden-bubble.sentence')", "the task instructions' sentence")
     page.wait_for_timeout(250)
