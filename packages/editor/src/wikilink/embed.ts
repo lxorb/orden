@@ -201,7 +201,7 @@ export class EmbedImageWidget extends OrdenWidget {
     picture.addEventListener('dragstart', (event) => event.preventDefault())
     picture.addEventListener('dblclick', (event) => {
       event.preventDefault()
-      void import('../live-preview/image/lightbox').then((one) => one.openLightbox(view, picture.src, picture.alt))
+      void import('../live-preview/image/lightbox').then((one) => one.openLightbox(picture.src, picture.alt, view))
     })
     picture.src = this.address
     return picture

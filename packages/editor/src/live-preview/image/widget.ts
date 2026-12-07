@@ -186,7 +186,7 @@ export class ImageWidget extends OrdenWidget {
       if (this.inToolbar(event) || frame.classList.contains('is-broken')) return
       event.preventDefault()
       const current = imageOfFrame(view, frame)
-      if (current) void import('./lightbox').then((one) => one.openLightbox(view, image.src, current.alt))
+      if (current) void import('./lightbox').then((one) => one.openLightbox(image.src, current.alt, view))
     })
     this.sync(frame, this.spec)
     this.mark(box)
@@ -259,7 +259,7 @@ export class ImageWidget extends OrdenWidget {
     button('orden-image-open', 'Open image', icon(ICONS.open), (image) => {
       const picture = partsOf(frame)?.image
       if (picture && !frame.classList.contains('is-broken'))
-        void import('./lightbox').then((one) => one.openLightbox(view, picture.src, image.alt))
+        void import('./lightbox').then((one) => one.openLightbox(picture.src, image.alt, view))
     })
     const copy = button('orden-image-copy', 'Copy link', icon(ICONS.link), (image) => {
       navigator.clipboard

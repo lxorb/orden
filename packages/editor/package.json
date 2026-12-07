@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./agent-hands": "./src/agent-hands.ts",
     "./flow": "./src/live-preview/flow.ts",
+    "./lightbox": "./src/live-preview/image/lightbox.ts",
     "./menu": "./src/menu.ts",
     "./mermaid": "./src/live-preview/mermaid-turns.ts",
     "./note-links": "./src/wikilink/note-links.ts",

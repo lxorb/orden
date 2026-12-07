@@ -28,7 +28,7 @@ export function pressedPicture(view: EditorView, target: EventTarget | null): Pi
 export const pictureUrl = (state: EditorState, picture: Picture): string =>
   state.facet(imageResolver)(picture.src, picture.wikilink)
 export function showPicture(view: EditorView, picture: Picture) {
-  void import('./lightbox').then((one) => one.openLightbox(view, pictureUrl(view.state, picture), picture.alt))
+  void import('./lightbox').then((one) => one.openLightbox(pictureUrl(view.state, picture), picture.alt, view))
 }
 export const deletePicture =
   (picture: Picture): StateCommand =>

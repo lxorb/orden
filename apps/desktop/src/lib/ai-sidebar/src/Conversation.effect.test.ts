@@ -68,7 +68,7 @@ test('two pasted screenshots both called image.png are drawn, both', () => {
   let drawn: { target: HTMLElement; close: () => void } | undefined
   expect(() => (drawn = draw())).not.toThrow()
   expect(drawn?.target.textContent).toContain('compare these')
-  expect(drawn?.target.querySelectorAll('.went span')).toHaveLength(2)
+  expect(drawn?.target.querySelectorAll('.went .shot img')).toHaveLength(2)
   drawn?.close()
 })
 test('the note in front, also @-mentioned, is drawn', () => {

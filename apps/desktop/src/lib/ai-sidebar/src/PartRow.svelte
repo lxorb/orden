@@ -8,6 +8,7 @@
   import Spawned from './Spawned.svelte'
   import StepLine from './StepLine.svelte'
   import { bareName, helperOf, objectOf, verbOf } from './verbs'
+  import { enlarge, pictureSrc } from './enlarge'
 
   type Row = Extract<Part, { kind: 'thinking' | 'tool' }>
   const { part, live = false }: { part: Row; live?: boolean } = $props()
@@ -29,6 +30,7 @@
     const args = JSON.stringify(part.args ?? {}, null, 2)
     return said ? `${args}\n\n${said}` : args
   })
+  const shots = $derived(part.kind === 'tool' ? (part.result?.images ?? []).map(pictureSrc) : [])
   async function press() {
     const change = part.kind === 'tool' ? part.change : undefined
     const root = chat.root
@@ -55,6 +57,15 @@
   {#if helper && (open || going)}
     <Spawned threads={[helper]} />
   {/if}
+  {#if open && shots.length}
+    <div class="shots" transition:slide={{ duration: dur(150), easing: cubicOut }}>
+      {#each shots as src, at (at)}
+        <button type="button" class="shot" aria-label="Picture" onclick={() => void enlarge(src)}>
+          <img alt="" draggable="false" {src} />
+        </button>
+      {/each}
+    </div>
+  {/if}
   {#if open && detail}
     <pre class="detail" class:said={command} transition:slide={{ duration: dur(150), easing: cubicOut }}>{detail}</pre>
   {/if}
@@ -65,6 +76,26 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+  }
+  .shots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 4px 0 2px 13px;
+  }
+  .shot {
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: none;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .shot img {
+    display: block;
+    max-width: 160px;
+    max-height: 96px;
+    object-fit: cover;
   }
   .detail {
     margin: 4px 0 2px 13px;

@@ -8,6 +8,7 @@
   import { copyText, SAID_FOR } from '../../ui-controls/src/api'
   import { drawInPieces } from './answer-pieces'
   import { patchHtml } from './patch-html'
+  import { enlargedFrom } from './enlarge'
 
   interface Props {
     html: string
@@ -34,6 +35,11 @@
     onpicture?.(src)
     return true
   }
+  function enlarged(event: MouseEvent): boolean {
+    if (!enlargedFrom(event.target)) return false
+    event.preventDefault()
+    return true
+  }
   function footnote(event: MouseEvent): boolean {
     const anchor = (event.target as Element | null)?.closest('a')
     const href = anchor?.getAttribute('href') ?? ''
@@ -46,7 +52,7 @@
     return true
   }
   function press(event: MouseEvent) {
-    if (copied(event) || picture(event) || footnote(event)) return
+    if (copied(event) || picture(event) || enlarged(event) || footnote(event)) return
     onfollow?.(event)
   }
 </script>
@@ -97,6 +103,9 @@
   }
   .words:global(:is(#write, .orden-write)) :global(a) {
     cursor: default;
+  }
+  .words :global(img) {
+    cursor: pointer;
   }
   .words :global(.chat-path) {
     cursor: pointer;

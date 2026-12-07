@@ -22,6 +22,7 @@
   import EditMessage from './EditMessage.svelte'
   import Queue from './Queue.svelte'
   import { keepsSize, measureAgain } from './kept-size'
+  import { enlarge, pictureSrc } from './enlarge'
 
   const { ongoto, ready }: { ongoto?: ((line: number) => void) | undefined; ready: boolean } = $props()
   let talk = $state<HTMLElement>()
@@ -58,10 +59,10 @@
     const title = chat.threadOf(above)?.title ?? chat.every.find((one) => one.id === above)?.title
     return title === undefined ? null : { id: above, title }
   })
-  function attachedOf(draft: Turn['draft']): string[] {
+  function attachedOf(draft: Turn['draft']): { label: string; src: string | null }[] {
     return (draft?.attachments ?? [])
       .filter((one) => !('cite' in one) && one.label !== 'selection')
-      .map((one) => shownPath(one.label))
+      .map((one) => ({ label: shownPath(one.label), src: one.image ? pictureSrc(one.image) : null }))
   }
   const copied = new Copied<string>()
   const COPY =
@@ -230,8 +231,21 @@
         >
           {#if attached.length}
             <div class="went">
-              {#each attached as label, at (at)}
-                <span>{label}</span>
+              {#each attached as one, at (at)}
+                {#if one.src}
+                  {@const src = one.src}
+                  <button
+                    type="button"
+                    class="shot"
+                    title={one.label}
+                    aria-label={one.label}
+                    onclick={() => void enlarge(src, one.label)}
+                  >
+                    <img alt="" draggable="false" {src} />
+                  </button>
+                {:else}
+                  <span>{one.label}</span>
+                {/if}
               {/each}
             </div>
           {/if}
@@ -404,6 +418,20 @@
     justify-content: flex-end;
     gap: 4px;
     max-width: 85%;
+  }
+  .shot {
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: none;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .shot img {
+    display: block;
+    max-width: 160px;
+    max-height: 96px;
+    object-fit: cover;
   }
   .went span {
     max-width: 100%;

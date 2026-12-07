@@ -1,8 +1,10 @@
-import type { EditorView } from '@codemirror/view'
-
-export function openLightbox(view: EditorView, src: string, alt: string) {
+export function openLightbox(src: string, alt: string, back: { focus: () => void } | null = null) {
   const backdrop = document.createElement('div')
   backdrop.className = 'orden-lightbox'
+  backdrop.dataset.covers = 'all'
+  backdrop.setAttribute('role', 'dialog')
+  backdrop.setAttribute('aria-modal', 'true')
+  backdrop.setAttribute('aria-label', alt || 'Picture')
   const figure = document.createElement('figure')
   figure.className = 'orden-lightbox-figure'
   backdrop.append(figure)
@@ -25,7 +27,7 @@ export function openLightbox(view: EditorView, src: string, alt: string) {
     const done = () => backdrop.remove()
     backdrop.addEventListener('animationend', done, { once: true })
     window.setTimeout(done, 300)
-    view.focus()
+    back?.focus()
   }
   const onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return

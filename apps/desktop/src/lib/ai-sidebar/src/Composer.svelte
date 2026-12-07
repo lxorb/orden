@@ -27,6 +27,7 @@
   import { opencodeOn } from '../../gates/src/api'
   import ModelPicker from './ModelPicker.svelte'
   import { chatPicture, MOST_CHAT_PICTURES, MOST_CHAT_TEXT, textHeld } from './picture'
+  import { enlarge, pictureSrc } from './enlarge'
   import Ring from './Ring.svelte'
   import Rewinding from './review/Rewinding.svelte'
   import { commandIn, commandsFor, matching, rowNamed } from './seams'
@@ -509,12 +510,15 @@
                 transition:fly={{ y: 6, duration: dur(130), easing: cubicOut }}
               >
                 {#if chip.image}
-                  <img
+                  {@const src = pictureSrc(chip.image)}
+                  <button
+                    type="button"
                     class="thumb"
-                    alt=""
-                    draggable="false"
-                    src={`data:${chip.image.mime};base64,${chip.image.data}`}
-                  />
+                    aria-label={shownPath(chip.label)}
+                    onclick={() => void enlarge(src, shownPath(chip.label))}
+                  >
+                    <img alt="" draggable="false" {src} />
+                  </button>
                 {:else}
                   <MentionMark kind={chip.kind} />
                 {/if}
@@ -748,6 +752,13 @@
     content: '\201D';
   }
   .thumb {
+    display: inline-flex;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+  }
+  .thumb img {
     width: 14px;
     height: 14px;
     border-radius: 2px;
