@@ -177,7 +177,7 @@ def stroke(page: Page, cdp) -> None:
     page.wait_for_timeout(300)
 def ink_kept(page: Page, cdp, path: str) -> None:
     say("--- ink on it, kept ---")
-    ink = "window.ordenApp.pages.current?.store.canvas.ink.length ?? -1"
+    ink = "(window.ordenApp.pages.current?.store.canvas.ink.length ?? -1)"
     before = page.evaluate(f"() => {ink}")
     stroke(page, cdp)
     if page.evaluate(f"() => {ink}") != before + 1:

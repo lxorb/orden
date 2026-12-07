@@ -16,7 +16,7 @@ SETUP = """(base) => {
   ai.setDefault(made.id)
 }"""
 IDLE = "() => !document.querySelector('.ask .go[aria-label=\"Stop\"]')"
-PANEL = "document.querySelector('.ask')?.innerText ?? ''"
+PANEL = "(document.querySelector('.ask')?.innerText ?? '')"
 class Model(http.server.BaseHTTPRequestHandler):
     mode = "whole"
     words = ["Herons ", "stand ", "still."]
