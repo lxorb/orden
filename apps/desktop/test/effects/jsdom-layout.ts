@@ -6,6 +6,9 @@ class NoLayout {
   disconnect = () => undefined
 }
 globalThis.ResizeObserver = NoLayout
+globalThis.requestAnimationFrame = (run: FrameRequestCallback) =>
+  setTimeout(() => run(performance.now()), 16) as unknown as number
+globalThis.cancelAnimationFrame = (frame: number) => clearTimeout(frame)
 if (typeof Element.prototype.getAnimations !== 'function') Element.prototype.getAnimations = () => []
 const PLAIN = /[-\w\u0080-\uffff]/
 function cssEscape(value: string): string {
