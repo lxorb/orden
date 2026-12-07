@@ -776,6 +776,18 @@ class Drive:
             closing.done.set()
     def _develop(self) -> None:
         say(f"serving the app from a dev server on {self.origin}")
+        log = SHOTS / "logs" / f"{self.name}.dev.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        written = log.open("wb")
+        def late() -> None:
+            written.close()
+            said = re.sub(r"\x1b\[[0-9;]*m", "", log.read_text(encoding="utf-8", errors="replace"))
+            lines = [one.strip() for one in said.splitlines() if re.search(r"new dependencies|dependencies changed|reloading", one)]
+            if lines:
+                self.failures.append(
+                    f"the dev server met dependencies its start-up scan missed and reloaded the page under the drive: {' / '.join(lines)}"
+                )
+        self._stack.callback(late)
         server = spawn(
             [
                 "node",
@@ -787,8 +799,8 @@ class Drive:
                 "127.0.0.1",
             ],
             cwd=APP,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=written,
+            stderr=subprocess.STDOUT,
         )
         self._stack.callback(end, server)
         until = time.monotonic() + 60

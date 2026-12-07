@@ -136,6 +136,7 @@ export default defineConfig(({ command, mode }) => {
     },
     css: { postcss: { plugins: [everyPage, woff2Faces] } },
     clearScreen: false,
+    optimizeDeps: { entries: ['*.html', 'src/**/*.svelte'] },
     server: {
       port: 1420,
       strictPort: true,
