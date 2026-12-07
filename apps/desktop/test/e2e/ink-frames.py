@@ -1,5 +1,8 @@
 import json
 import os
+import threading
+import time
+from collections.abc import Callable
 from typing import Any
 from playwright.sync_api import Browser, Page
 from harness import Drive
@@ -259,6 +262,49 @@ BOARD = (
     "}"
 )
 RESULTS: dict[str, dict[str, float]] = {}
+TRIES = 3
+STALL = 25
+class Stalls:
+    def __init__(self) -> None:
+        self.seen: list[tuple[float, float]] = []
+        threading.Thread(target=self.watch, daemon=True).start()
+    def watch(self) -> None:
+        last = time.time() * 1000
+        while True:
+            time.sleep(0.002)
+            now = time.time() * 1000
+            if now - last > STALL:
+                self.seen.append((last, now))
+            last = now
+    def within(self, start: float, end: float) -> float:
+        return sum(min(b, end) - max(a, start) for a, b in self.seen if a < end and b > start)
+STALLS = Stalls()
+def overrun(key: str) -> float:
+    got = RESULTS.get(key, {})
+    name = key.split(" ", 1)[1]
+    over = 0.0
+    for metric, limit in BUDGETS.get(name, {}).items():
+        past = got.get(metric, 0) - limit
+        if past <= 0:
+            continue
+        if metric in ("busy", "script"):
+            over = max(over, past * max(1, got.get("frames", 1)))
+        elif metric == "p50":
+            over = max(over, past * max(1, got.get("count", 1)) / 2)
+        else:
+            over = max(over, past)
+    return over
+def steady(key: str, measure: Callable[[], object]) -> None:
+    for tried in range(1, TRIES + 1):
+        start = time.time() * 1000
+        measure()
+        over = overrun(key)
+        if not over:
+            return
+        frozen = STALLS.within(start, time.time() * 1000)
+        if frozen < over or tried == TRIES:
+            return
+        say(f"::notice::[{key}] the runner itself stood still {frozen:.0f} ms, more than the {over:.0f} ms it is over budget by, so it is measured again")
 BUDGETS: dict[str, dict[str, float]] = {
     "write short": {"busy": 30, "script": 6, "gapMax": 250},
     "write long": {"busy": 30, "script": 6, "gapMax": 250},
@@ -366,7 +412,9 @@ def saved(page: Page, cdp: Any, label: str) -> None:
     got = page.evaluate(
         """async () => {
           const longs = []
-          const watch = new PerformanceObserver((list) => longs.push(...list.getEntries().map((one) => one.duration)))
+          const watch = new PerformanceObserver((list) =>
+            longs.push(...list.getEntries().map((one) => [performance.timeOrigin + one.startTime, one.duration])),
+          )
           watch.observe({ type: 'longtask' })
           await new Promise((done) => setTimeout(done, 5000))
           watch.disconnect()
@@ -379,8 +427,11 @@ def saved(page: Page, cdp: Any, label: str) -> None:
         say(f"[{label} save] with what it calls:")
         for line in inclusive(profile, 30):
             say("    " + line)
-    RESULTS[f"{label} save"] = {"longest": max(got, default=0), "sum": sum(got)}
-    say(f"[{label}] saving after the last stroke: long tasks {[round(one) for one in got]}")
+    raw = [ms for _, ms in got]
+    net = [max(0.0, ms - STALLS.within(at, at + ms)) for at, ms in got]
+    RESULTS[f"{label} save"] = {"longest": max(net, default=0), "sum": sum(net), "raw": max(raw, default=0)}
+    told = "" if net == raw else f", {[round(one) for one in net]} once the runner's own stalls are taken out"
+    say(f"[{label}] saving after the last stroke: long tasks {[round(one) for one in raw]}{told}")
 def latency(page: Page, cdp: Any, label: str) -> None:
     box = page.locator(".pages:visible, .canvas:visible").first.bounding_box()
     assert box
@@ -421,20 +472,20 @@ def surface(page: Page, cdp: Any, label: str) -> None:
     page.evaluate("() => { window.__home = null }")
     home(page)
     press(page, "d")
-    timed(page, cdp, f"{label} write short", "() => window.__write(12, 12)")
-    timed(page, cdp, f"{label} write long", "() => window.__write(1, 220)")
+    steady(f"{label} write short", lambda: timed(page, cdp, f"{label} write short", "() => window.__write(12, 12)"))
+    steady(f"{label} write long", lambda: timed(page, cdp, f"{label} write long", "() => window.__write(1, 220)"))
     saved(page, cdp, label)
-    latency(page, cdp, label)
+    steady(f"{label} latency", lambda: latency(page, cdp, label))
     home(page)
     press(page, "e")
-    timed(page, cdp, f"{label} rub area", "() => window.__rub(4, 40, true)")
-    timed(page, cdp, f"{label} rub stroke", "() => window.__rub(4, 40, false)")
+    steady(f"{label} rub area", lambda: timed(page, cdp, f"{label} rub area", "() => window.__rub(4, 40, true)"))
+    steady(f"{label} rub stroke", lambda: timed(page, cdp, f"{label} rub stroke", "() => window.__rub(4, 40, false)"))
     saved(page, cdp, f"{label} rubbed")
     home(page)
     press(page, "v")
-    timed(page, cdp, f"{label} pan", "() => window.__pan(160, 14)")
+    steady(f"{label} pan", lambda: timed(page, cdp, f"{label} pan", "() => window.__pan(160, 14)"))
     home(page)
-    timed(page, cdp, f"{label} pinch", "() => window.__pinch(160)")
+    steady(f"{label} pinch", lambda: timed(page, cdp, f"{label} pinch", "() => window.__pinch(160)"))
     home(page)
     fling = page.evaluate("() => window.__fling()")
     RESULTS[f"{label} fling"] = fling
