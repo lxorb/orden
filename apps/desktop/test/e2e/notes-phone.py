@@ -314,8 +314,7 @@ def exports(page: Page) -> None:
     left = adb("shell", "run-as", PHONE.package, "find", ".", "-path", "*Exports*", check=False).strip()
     if "Heron" in left:
         wrong(f"the export was also kept in the app's own folder, where no one reaches it: {left}")
-    PHONE.back()
-    page.wait_for("!document.querySelector('[data-share-tab]')", "Back closing the Share sheet")
+    page.wait_for("!document.querySelector('[data-share-tab]')", "the Share sheet closing once the export started")
 def back_in_notes(what: str) -> None:
     until = time.monotonic() + 20
     while time.monotonic() < until and not PHONE.resumed():
@@ -334,23 +333,27 @@ def export_tab(page: Page, row: str) -> None:
     page.press(row)
 def prints(page: Page) -> None:
     export_tab(page, "[data-export-out=pdf]")
+    page.wait_for("!document.querySelector('[data-share-tab]')", "the Share sheet closing once the export started")
     page.wait_for("!!document.querySelector('[data-pdf-go]')?.checkVisibility()", "the PDF sheet")
     time.sleep(2)
     PHONE.shot("17-pdf-sheet")
     PHONE.look("pdf sheet")
+    hidden = page.evaluate(
+        "(() => { const go = document.querySelector('[data-pdf-go]').getBoundingClientRect();"
+        " const hit = document.elementFromPoint((go.left + go.right) / 2, (go.top + go.bottom) / 2);"
+        " return hit && hit.closest('[data-pdf-go]') ? '' : String(hit?.outerHTML.slice(0, 120)) })()"
+    )
+    if hidden:
+        wrong(f"the PDF sheet's Export is covered by {hidden}")
     page.press("[data-pdf-go]")
     PHONE.prints_out("Export as PDF", "17-pdf", lambda one: one.startswith("Heron") and one.endswith(".pdf"))
     back_in_notes("saving the PDF")
-    if page.evaluate("!!document.querySelector('[data-share-tab]')"):
-        PHONE.back()
-        page.wait_for("!document.querySelector('[data-share-tab]')", "Back closing the Share sheet")
     export_tab(page, "[data-export-print]")
     if PHONE.print_screen("Print", "18-print"):
         PHONE.back()
     back_in_notes("leaving the print screen")
     if page.evaluate("!!document.querySelector('[data-share-tab]')"):
-        PHONE.back()
-        page.wait_for("!document.querySelector('[data-share-tab]')", "Back closing the Share sheet")
+        wrong("the Share sheet stayed open under the print screen")
     PHONE.look("note after printing")
 def opens_and_closes() -> None:
     page = PHONE.page

@@ -18,7 +18,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import Icon from './Icon.svelte'
 
-  const { path, kind }: { path: string; kind: string } = $props()
+  const { path, kind, ondone }: { path: string; kind: string; ondone: () => void } = $props()
   const ICONS: Partial<Record<ExportId, IconNode>> = {
     pdf: FileText,
     md: FileText,
@@ -45,11 +45,13 @@
   const rest = $derived(outs.rest)
   let more = $state(false)
   async function run(id: ExportId) {
+    ondone()
     await commandRowsLoaded()
     const command = commandRows('export').find((one) => one.id === `export-${id}`)
     if (command && command.disabled !== true) command.run()
   }
   function copyMarkdown() {
+    ondone()
     const tab = workspace.tabs.find((one) => one.path === path)
     if (tab && typeof tab.doc === 'string') void copyText(tab.doc)
   }
@@ -79,7 +81,15 @@
       </button>
     {/if}
     {#if printable(exportKind)}
-      <button class="orden-row out" type="button" data-export-print onclick={() => void runCommand('export.print')}>
+      <button
+        class="orden-row out"
+        type="button"
+        data-export-print
+        onclick={() => {
+          ondone()
+          void runCommand('export.print')
+        }}
+      >
         <Icon icon={Printer} size="md" /><span class="orden-row-label">Print</span>
         {#if shortcuts.hint('app.print')}<span class="ext"
             ><kbd class="orden-keys">{shortcuts.hint('app.print')}</kbd></span

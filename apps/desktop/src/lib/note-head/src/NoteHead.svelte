@@ -112,14 +112,21 @@
     </svelte:boundary>
   {:else if open !== null && !phone}
     <svelte:boundary onerror={logged} {failed}>
-      <SharePopover {path} {kind} tab={open} ontab={pick} />
+      <SharePopover {path} {kind} tab={open} ontab={pick} ondone={() => (open = null)} />
     </svelte:boundary>
   {/if}
   {#if phone}
     <div use:portal>
       <BottomSheet open={open !== null && open !== 'menu'} label="Share" onclose={() => (open = null)}>
         <svelte:boundary onerror={logged} {failed}>
-          <SharePopover {path} {kind} tab={open === null || open === 'menu' ? 'share' : open} ontab={pick} sheet />
+          <SharePopover
+            {path}
+            {kind}
+            tab={open === null || open === 'menu' ? 'share' : open}
+            ontab={pick}
+            sheet
+            ondone={() => (open = null)}
+          />
         </svelte:boundary>
       </BottomSheet>
     </div>

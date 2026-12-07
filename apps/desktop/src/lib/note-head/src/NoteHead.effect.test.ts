@@ -229,3 +229,19 @@ describe('the header buttons look pressed while what they opened is open', () =>
     expect(more.hasAttribute('data-opened')).toBe(false)
   })
 })
+describe('the Export tab of the Share popover', () => {
+  test('closes the popover once an export starts, so what the export opens is not drawn under it', async () => {
+    await draw()
+    await press()
+    target.querySelector<HTMLButtonElement>('[data-share-tab=export]')?.click()
+    await settle()
+    const copy = [...target.querySelectorAll<HTMLButtonElement>('button')].find((one) =>
+      one.textContent.includes('Copy as Markdown'),
+    )
+    if (!copy) throw new Error('no Copy as Markdown')
+    copy.click()
+    await settle()
+    expect(popover()).toBeNull()
+    expect(shareButton().getAttribute('aria-expanded')).toBe('false')
+  })
+})

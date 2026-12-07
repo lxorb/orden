@@ -11,7 +11,8 @@
     tab,
     ontab,
     sheet = false,
-  }: { path: string; kind: string; tab: Tab; ontab: (tab: Tab) => void; sheet?: boolean } = $props()
+    ondone,
+  }: { path: string; kind: string; tab: Tab; ontab: (tab: Tab) => void; sheet?: boolean; ondone: () => void } = $props()
   const TABS: readonly [Tab, string][] = [
     ['share', 'Share'],
     ['publish', 'Publish'],
@@ -50,7 +51,7 @@
       {:else if tab === 'publish'}
         <PublishTab {path} {kind} />
       {:else}
-        <ExportTab {path} {kind} />
+        <ExportTab {path} {kind} {ondone} />
       {/if}
       {#snippet failed(_error: unknown, retry: () => void)}
         <div class="broken" role="alert">
