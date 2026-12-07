@@ -55,6 +55,7 @@ wrap_request_handler! {
         handler(url, profile_of(browser));
       }
       if let Some(host) = browser.host() {
+        crate::platform::put_out_of_sight(host.window_handle());
         host.close_browser(1);
       }
       1
@@ -90,4 +91,54 @@ wrap_client! {
 /// The client every browser Chrome's own UI makes is given.
 pub(crate) fn client(handler: Option<Arc<crate::UnhostedTabHandler>>) -> Client {
   UnhostedClient::new(handler)
+}
+
+const LAST_USED: &str = "profile.last_used";
+const GLOBAL_PROFILE: &str = "Default";
+
+wrap_preference_observer! {
+  struct KeptOnGlobal {
+    manager: PreferenceManager,
+  }
+
+  impl PreferenceObserver {
+    fn on_preference_changed(&self, _name: Option<&CefString>) {
+      kept_on_global(&self.manager);
+    }
+  }
+}
+
+fn kept_on_global(manager: &PreferenceManager) {
+  let used = manager
+    .preference(Some(&LAST_USED.into()))
+    .map(|value| CefString::from(&value.string()).to_string());
+  if used.as_deref() != Some(GLOBAL_PROFILE) {
+    let _ = crate::cef_impl::preferences::set_preference(manager, LAST_USED, &GLOBAL_PROFILE.into());
+  }
+}
+
+fn keep_on_global() {
+  let Some(manager) = preference_manager_get_global() else {
+    return;
+  };
+  kept_on_global(&manager);
+  let mut observer = KeptOnGlobal::new(manager.clone());
+  std::mem::forget(manager.add_preference_observer(Some(&LAST_USED.into()), Some(&mut observer)));
+}
+
+pub(crate) fn carry(request_context: &RequestContext) {
+  static KEPT: std::sync::Once = std::sync::Once::new();
+  KEPT.call_once(keep_on_global);
+  let info = WindowInfo {
+    runtime_style: RuntimeStyle::CHROME,
+    ..Default::default()
+  };
+  browser_host_create_browser(
+    Some(&info),
+    None,
+    Some(&CefString::from("about:blank")),
+    Some(&BrowserSettings::default()),
+    None,
+    Some(&mut request_context.clone()),
+  );
 }

@@ -57,6 +57,7 @@ PANEL = "document.querySelectorAll('.popup.orden-bubble').length"
 SHOWN = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? { tab: all[0][0], url: all[0][1].url, store: all[0][1].store ?? null, private: all[0][1].inPrivate ?? false } : null })()"
 PASS = "ghmbeldphafepmbegfdlkpapadhbakde"
 PASS_LINK = f"https://chromewebstore.google.com/detail/proton-pass-free-password/{PASS}"
+ONBOARDING = "https://account.proton.me/pass/extension-onboarding"
 UBLOCK = "ddkjiahejlhfcafbddmgiahcphecmpfh"
 UBLOCK_LINK = f"https://chromewebstore.google.com/detail/ublock-origin-lite/{UBLOCK}"
 class Site(http.server.BaseHTTPRequestHandler):
@@ -232,6 +233,20 @@ def drawn(drive: Drive, page: Session, what: str, ready: Any) -> dict[str, Any]:
         time.sleep(1)
     drive.fail(f"{what} shows nothing: {said}")
     raise AssertionError
+def shown_at(drive: Drive, url: str, what: str, ready: Any) -> dict[str, Any]:
+    until = time.monotonic() + 40
+    while True:
+        page: Session | None = None
+        try:
+            page = Session(drive.target(url))
+            return drawn(drive, page, what, ready)
+        except ConnectionError:
+            if time.monotonic() > until:
+                raise
+            time.sleep(0.5)
+        finally:
+            if page:
+                page.close()
 def signed_in(drive: Drive, which: str, tab: str, url: str) -> None:
     drive.step(f"the popup over the tab in the {which} web data reads that tab and opens a sign-in tab in that web data")
     shown = drive.shown(tab)
@@ -263,9 +278,7 @@ def signed_in(drive: Drive, which: str, tab: str, url: str) -> None:
     shown = drive.front(authorize)
     if (shown.get("store"), shown.get("private")) != (store, private):
         drive.fail(f"the sign-in tab opened in the web data {shown.get('store')!r} (private {shown.get('private')!r}), not in {store!r} (private {private!r}), where the extension that opened it runs")
-    account = Session(drive.target(authorize))
-    seen = drawn(drive, account, "the sign-in tab", lambda one: one.get("drawn", 0) >= 2 and str(one.get("title", "")).startswith("forked"))
-    account.close()
+    seen = shown_at(drive, authorize, "the sign-in tab", lambda one: one.get("drawn", 0) >= 2 and str(one.get("title", "")).startswith("forked"))
     drive.shot(f"{which}-signin-tab")
     print(f"the sign-in tab in the {which} web data: {seen}", flush=True)
     page = drive.popup(tab, ID)
@@ -292,7 +305,15 @@ def ublock(drive: Drive, tab: str) -> None:
         drive.fail(f"uBlock Origin Lite's popup says the tab it opened over is not a website: {said}")
     print(f"uBlock Origin Lite's popup: {said}", flush=True)
     drive.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
+def onboarded(drive: Drive) -> None:
+    drive.step("Proton Pass opens its page about its install in a tab of Orden's")
+    found = f"orden.workspace.tabs.find((tab) => (tab.address ?? '').startsWith({json.dumps(ONBOARDING)}))?.id ?? null"
+    tab = drive.waited(found, 40, "Proton Pass's page about its install never opened as a tab")
+    print(f"Proton Pass's page about its install opened as tab {tab}", flush=True)
+    drive.eval(f"orden.workspace.close({json.dumps(tab)}); return true")
+    drive.waited(f"!({found})", 20, "Proton Pass's page about its install never closed")
 def proton(drive: Drive, tab: str) -> None:
+    onboarded(drive)
     drive.step("Proton Pass's Sign in with Proton opens Proton's sign-in page in a tab, and its popup's panel goes")
     page = drive.popup(tab, PASS)
     drawn(drive, page, "Proton Pass's popup", lambda one: "Sign in with" in str(one.get("words")))
@@ -302,9 +323,7 @@ def proton(drive: Drive, tab: str) -> None:
         drive.fail("Proton Pass's popup has no Sign in with Proton button")
     drive.closed_panel("Proton Pass's popup closed itself as it opened Proton's sign-in")
     drive.front("https://account.proton.me/")
-    account = Session(drive.target("https://account.proton.me/"))
-    said = drawn(drive, account, "Proton's sign-in tab", lambda one: str(one.get("href", "")).startswith("chrome-error") or (one.get("drawn", 0) >= 10 and one.get("words")))
-    account.close()
+    said = shown_at(drive, "https://account.proton.me/", "Proton's sign-in tab", lambda one: str(one.get("href", "")).startswith("chrome-error") or (one.get("drawn", 0) >= 10 and one.get("words")))
     words = str(said.get("words", "")).lower()
     failed = str(said.get("href", "")).startswith("chrome-error")
     if (failed and str(said.get("code") or "").startswith(OFFLINE)) or any(one in words for one in CHALLENGED):

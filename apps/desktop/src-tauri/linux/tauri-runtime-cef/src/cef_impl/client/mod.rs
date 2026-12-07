@@ -29,6 +29,8 @@ mod permission;
 mod process;
 mod unhosted;
 
+pub(crate) use unhosted::carry;
+
 use command::{TauriCefCommandHandler, TauriCefCommandHandlerArgs};
 use context_menu::TauriCefContextMenuHandler;
 use display::{TauriCefDisplayHandler, TauriCefDisplayHandlerArgs};
