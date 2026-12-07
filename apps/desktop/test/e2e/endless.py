@@ -2,7 +2,7 @@ import json
 import re
 import sys
 import time
-from playwright.sync_api import Browser, Error, Frame, Page
+from playwright.sync_api import Browser, Error, Frame, Locator, Page
 from playwright.sync_api import TimeoutError as Timeout
 import harness
 from harness import Drive
@@ -222,9 +222,20 @@ def made_frame(page: Page) -> Frame | None:
         except Error:
             continue
     return None
-def made(page: Page) -> None:
-    card = page.locator(".embed-html").nth(1)
+def card_of(page: Page, element: str) -> Locator:
+    page.evaluate(
+        """(id) => {
+          const view = window.orden
+          const at = view.state.doc.toString().indexOf(`<div id="${id}">`)
+          view.dispatch({ effects: view.constructor.scrollIntoView(at, { y: 'center' }) })
+        }""",
+        element,
+    )
+    card = page.locator(f'.embed-html[data-srcdoc*=\'id="{element}"\']')
     card.scroll_into_view_if_needed()
+    return card
+def made(page: Page) -> None:
+    card = card_of(page, "made")
     page.wait_for_timeout(400)
     card.click()
     page.wait_for_timeout(2000)
@@ -251,9 +262,8 @@ def frame_with(page: Page, element: str) -> Frame | None:
         except Error:
             continue
     return None
-def refused(page: Page, index: int, element: str, said: str, what: str) -> None:
-    card = page.locator(".embed-html").nth(index)
-    card.scroll_into_view_if_needed()
+def refused(page: Page, element: str, said: str, what: str) -> None:
+    card = card_of(page, element)
     page.wait_for_timeout(400)
     card.click()
     page.wait_for_timeout(2500)
@@ -277,10 +287,10 @@ def drive(browser: Browser) -> None:
     fence(page)
     block(page)
     made(page)
-    refused(page, 2, "pattern", "nothing yet", "with a pattern that backtracks without end")
-    refused(page, 3, "madepattern", "SyntaxError SyntaxError SyntaxError", "that makes its patterns as it runs")
-    refused(page, 4, "nested", "made a frame", "that makes a frame of its own")
-    refused(page, 5, "reached", "SecurityError SecurityError SecurityError", "that reaches into a frame it makes")
+    refused(page, "pattern", "nothing yet", "with a pattern that backtracks without end")
+    refused(page, "madepattern", "SyntaxError SyntaxError SyntaxError", "that makes its patterns as it runs")
+    refused(page, "nested", "made a frame", "that makes a frame of its own")
+    refused(page, "reached", "SecurityError SecurityError SecurityError", "that reaches into a frame it makes")
     context.close()
 def main() -> int:
     global engine, ORIGIN
