@@ -13,12 +13,14 @@ import {
   resizedPick,
   rubbedOut,
   subset,
+  wordsChanged,
+  wordsLook,
   ungrouped,
   withLabel,
   withNode,
   withText,
 } from './edits'
-import type { Canvas, CanvasNode, InkStroke } from '@orden/markdown/canvas'
+import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke } from '@orden/markdown/canvas'
 import { GRID } from './geometry'
 
 function card(id: string, x = 0, y = 0, width = 100, height = 100): CanvasNode {
@@ -371,5 +373,32 @@ describe('rubbing out along a way', () => {
   test('leaves the plane as it was when it passes over nothing', () => {
     expect(rubbedOut(plane, [{ x: 50, y: 25 }], 5, false)).toBe(plane)
     expect(rubbedOut(plane, [], 5, true)).toBe(plane)
+  })
+})
+describe('words given a size or an alignment', () => {
+  const card = { id: 'card', type: 'text', x: 0, y: 0, width: 100, height: 50, text: 'A card' } as const
+  const bare = { ...card, id: 'bare', bare: true } as const
+  const ink: InkStroke = { id: 'ink', tool: 'pen', color: '#000', size: 3, points: [] }
+  const plane: Canvas = { ...emptyCanvas(), nodes: [card, bare], ink: [ink] }
+  test('keep a size only where it is not the plain one for that kind', () => {
+    const after = wordsChanged(plane, ['card', 'bare', 'ink'], { size: 16 })
+    expect(after.nodes).toEqual([{ ...card, size: 16 }, bare])
+    expect(after.nodes[1]).toBe(bare)
+    expect(after.ink[0]).toBe(ink)
+    expect(wordsChanged(after, ['card'], { size: 13 }).nodes[0]).toEqual(card)
+  })
+  test('leave the plane itself alone when nothing changes', () => {
+    expect(wordsChanged(plane, ['card'], { size: 13 })).toBe(plane)
+    expect(wordsChanged(plane, ['card'], { align: null })).toBe(plane)
+  })
+  test('align and come back to the left', () => {
+    const centred = wordsChanged(plane, ['card'], { align: 'center' })
+    expect(centred.nodes[0]).toEqual({ ...card, align: 'center' })
+    expect(wordsLook(centred, ['ink', 'card'])).toEqual({ size: 13, align: 'center' })
+    expect(wordsChanged(centred, ['card'], { align: null }).nodes[0]).toEqual(card)
+  })
+  test('look like nothing when no words are picked', () => {
+    expect(wordsLook(plane, ['ink'])).toBeNull()
+    expect(wordsLook(plane, ['bare'])).toEqual({ size: 16, align: null })
   })
 })

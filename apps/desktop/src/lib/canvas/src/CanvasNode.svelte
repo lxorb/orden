@@ -292,6 +292,7 @@
   style:translate="{offset.x}px {offset.y}px"
   style:--card-colour={colour}
   style:--card-size={sized}
+  style:text-align={node.type === 'text' ? node.align : undefined}
   onplaycapture={sounding}
   onpausecapture={sounding}
   onendedcapture={sounding}

@@ -15,7 +15,7 @@ import {
   writeFile,
   writtenPdf,
 } from '../../files-out/src/api'
-import { type Canvas, type CanvasNode, DEFAULT_INK } from '@orden/markdown/canvas'
+import { type Canvas, type CanvasNode, DEFAULT_INK, type TextAlign } from '@orden/markdown/canvas'
 import { planeBox } from './edits'
 import { arrowAt, type Box, boxOf, edgeEnds, edgeMiddle, edgePath, isLineShape, shapeLine, shapePath } from './geometry'
 import { inkSvg } from './svg'
@@ -91,6 +91,7 @@ function fitted(text: string, width: number, size = CARD_FONT): string[] {
 }
 interface Look {
   size?: number
+  align?: TextAlign
   fit?: boolean
   colour?: string
   halo?: string
@@ -103,20 +104,20 @@ function plainCard(text: string, box: Box, palette: Palette, look: Look = {}): s
   while (look.fit && size > SMALLEST_FIT && fitted(text, box.width, size).length > rows(size)) size -= 0.5
   const lines = fitted(text, box.width, size).slice(0, rows(size))
   if (!lines.length) return ''
+  const x = look.align === 'center' ? box.x + box.width / 2 : look.align === 'right' ? box.x + box.width - 12 : box.x + 12
+  const anchor = look.align === 'center' ? ' text-anchor="middle"' : look.align === 'right' ? ' text-anchor="end"' : ''
   const spans = lines
-    .map(
-      (line, index) =>
-        `<tspan x="${box.x + 12}" y="${box.y + 7 + size + index * step(size)}">${escapeAll(line)}</tspan>`,
-    )
+    .map((line, index) => `<tspan x="${x}" y="${box.y + 7 + size + index * step(size)}">${escapeAll(line)}</tspan>`)
     .join('')
   const halo = look.halo ? ` paint-order="stroke" stroke="${look.halo}" stroke-width="3" stroke-linejoin="round"` : ''
-  return `<text font-size="${size}" fill="${look.colour ?? palette.text ?? '#111'}"${halo} class="words">${spans}</text>`
+  return `<text font-size="${size}"${anchor} fill="${look.colour ?? palette.text ?? '#111'}"${halo} class="words">${spans}</text>`
 }
 function lookOf(node: CanvasNode, palette: Palette): Look {
   if (node.type !== 'text') return {}
   return {
     ...(node.size ? { size: node.size } : {}),
     ...(node.fit ? { fit: true } : {}),
+    ...(node.align ? { align: node.align } : {}),
     ...(node.bare ? { halo: palette.bg ?? '#fff' } : {}),
     ...(node.bare && node.color !== undefined ? { colour: colourOf(node, palette, palette.text ?? '#111') } : {}),
   }
@@ -128,7 +129,7 @@ function groundless(palette: Palette): string {
 function cardBody(node: CanvasNode, canvasPath: string | null, trusted: boolean, palette: Palette): string {
   switch (node.type) {
     case 'text': {
-      const look = `${node.bare ? groundless(palette) : ''}${node.size ? `font-size:${node.size}px` : ''}`
+      const look = `${node.bare ? groundless(palette) : ''}${node.size ? `font-size:${node.size}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
       return `<div class="card" xmlns="http://www.w3.org/1999/xhtml"${look ? ` style="${look}"` : ''}>${asXml(cardHtml(node.text, canvasPath, trusted))}</div>`
     }
     case 'link':

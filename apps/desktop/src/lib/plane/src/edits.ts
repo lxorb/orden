@@ -6,6 +6,7 @@ import {
   type InkStroke,
   type Shape,
   type Side,
+  type TextAlign,
 } from '@orden/markdown/canvas'
 import {
   bounds,
@@ -344,6 +345,34 @@ export function sized(canvas: Canvas, picked: readonly string[], size: number): 
     ...canvas,
     ink: canvas.ink.map((stroke) => (chosen.has(stroke.id) ? { ...stroke, size } : stroke)),
   }
+}
+export const plainSize = (node: CanvasNode): number => (node.type === 'text' && node.bare ? 16 : 13)
+export const shownSize = (node: CanvasNode): number => (node.type === 'text' ? node.size : undefined) ?? plainSize(node)
+export function wordsSized(canvas: Canvas, picked: readonly string[], size: number): Canvas {
+  const chosen = new Set(picked)
+  return restyled(canvas, (node) => {
+    if (node.type !== 'text' || !chosen.has(node.id)) return node
+    const kept = size === plainSize(node) ? null : size
+    return (node.size ?? null) === kept ? node : put(node, 'size', kept)
+  })
+}
+export function wordsAligned(canvas: Canvas, picked: readonly string[], align: TextAlign | null): Canvas {
+  const chosen = new Set(picked)
+  return restyled(canvas, (node) =>
+    node.type === 'text' && chosen.has(node.id) && (node.align ?? null) !== align ? put(node, 'align', align) : node,
+  )
+}
+export type WordsChange = { size: number } | { align: TextAlign | null }
+export const wordsChanged = (canvas: Canvas, picked: readonly string[], change: WordsChange): Canvas =>
+  'size' in change ? wordsSized(canvas, picked, change.size) : wordsAligned(canvas, picked, change.align)
+export function wordsLook(canvas: Canvas, picked: readonly string[]): { size: number; align: TextAlign | null } | null {
+  const chosen = new Set(picked)
+  const first = canvas.nodes.find((node) => node.type === 'text' && chosen.has(node.id))
+  return first?.type === 'text' ? { size: shownSize(first), align: first.align ?? null } : null
+}
+function restyled(canvas: Canvas, change: (node: CanvasNode) => CanvasNode): Canvas {
+  const nodes = canvas.nodes.map(change)
+  return nodes.every((node, at) => node === canvas.nodes[at]) ? canvas : { ...canvas, nodes }
 }
 function put<T extends object, K extends keyof T & string>(one: T, key: K, value: T[K] | null): T {
   const rest = Object.fromEntries(Object.entries(one).filter(([name]) => name !== key))

@@ -683,6 +683,37 @@ describe('words of a chosen size, or fitted to their card', () => {
     expect(back.nodes.map((node) => (node.type === 'text' ? node.size : null))).toEqual([undefined, 400, undefined])
   })
 })
+describe('words aligned in their card', () => {
+  const canvas: Canvas = {
+    ...readCanvas(blankCanvas()),
+    nodes: [
+      { id: 'card', type: 'text', x: 0, y: 0, width: 100, height: 50, text: 'A card' },
+      { id: 'middle', type: 'text', x: 0, y: 90, width: 240, height: 40, text: 'Title', align: 'center', size: 24 },
+      { id: 'end', type: 'text', x: 0, y: 200, width: 240, height: 40, text: 'Right', bare: true, align: 'right' },
+    ],
+  }
+  const written = writeCanvas(canvas)
+  const parsed = JSON.parse(written) as { nodes: Record<string, unknown>[]; orden: { align: Record<string, string> } }
+  test('are plain cards to the spec, kept under orden, and come back field for field', () => {
+    expect(parsed.nodes.some((node) => 'align' in node)).toBe(false)
+    expect(parsed.orden.align).toEqual({ middle: 'center', end: 'right' })
+    const back = readCanvas(written)
+    expect(back.nodes).toEqual(canvas.nodes)
+    expect(back.extras).toBeUndefined()
+    expect(writeCanvas(back)).toBe(written)
+    expect(nodeOf({ ...canvas.nodes[1] })).toEqual(canvas.nodes[1])
+  })
+  test('drop an alignment that is none of ours', () => {
+    const file = JSON.parse(written) as { orden: { align: Record<string, unknown> } }
+    file.orden.align = { card: 'justify', middle: 'left', end: 3 }
+    const back = readCanvas(JSON.stringify(file))
+    expect(back.nodes.map((node) => (node.type === 'text' ? node.align : null))).toEqual([undefined, undefined, undefined])
+  })
+  test('leave no key of ours in a file of plain cards', () => {
+    const plain = writeCanvas({ ...canvas, nodes: [canvas.nodes[0]!] })
+    expect(JSON.parse(plain)).not.toHaveProperty('orden')
+  })
+})
 describe('something locked in place (#643)', () => {
   const canvas: Canvas = {
     ...readCanvas(blankCanvas()),

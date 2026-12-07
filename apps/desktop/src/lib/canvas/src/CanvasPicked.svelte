@@ -1,9 +1,13 @@
 <script lang="ts">
+  import TextAlignCenter from 'lucide/dist/esm/icons/text-align-center.mjs'
+  import TextAlignEnd from 'lucide/dist/esm/icons/text-align-end.mjs'
+  import TextAlignStart from 'lucide/dist/esm/icons/text-align-start.mjs'
+  import Type from 'lucide/dist/esm/icons/type.mjs'
   import { CanvasColours, Glyph, tick } from '../../ui-controls/src/api'
   import CanvasDial from './CanvasDial.svelte'
-  import { freshId } from '@orden/markdown/canvas'
+  import { freshId, type TextAlign } from '@orden/markdown/canvas'
   import { MARKS } from './glyphs'
-  import { shownColour } from '../../plane/src/api'
+  import { shownColour, type WordsChange } from '../../plane/src/api'
   import { LEAST_WIDTH, MOST_WIDTH } from './pens.svelte'
   import { overlays } from '../../ui-kit/src/api'
 
@@ -12,10 +16,12 @@
     below,
     colour,
     size,
+    words,
     recent,
     grouping,
     oncolour,
     onsize,
+    onwords,
     onduplicate,
     ondelete,
     ongroup,
@@ -25,16 +31,30 @@
     below: boolean
     colour: string | null
     size: number | undefined
+    words: { size: number; align: TextAlign | null } | null
     recent: readonly string[]
     grouping: 'group' | 'ungroup' | null
     oncolour: (colour: string | null) => void
     onsize: (size: number, run: string) => void
+    onwords: (change: WordsChange) => void
     onduplicate: () => void
     ondelete: () => void
     ongroup: () => void
     onmore: (event: MouseEvent) => void
   } = $props()
   let colouring = $state(false)
+  let styling = $state(false)
+  const SIZES = [
+    { name: 'S', size: 13 },
+    { name: 'M', size: 16 },
+    { name: 'L', size: 24 },
+    { name: 'XL', size: 36 },
+  ]
+  const ALIGNS = [
+    { align: null, label: 'Left', icon: TextAlignStart },
+    { align: 'center', label: 'Centre', icon: TextAlignCenter },
+    { align: 'right', label: 'Right', icon: TextAlignEnd },
+  ] as const
   let run = freshId()
   let over = $state<HTMLElement>()
   let wide = $state(0)
@@ -64,10 +84,16 @@
     colouring = false
     oncolour(next)
   }
+  $effect(() => {
+    if (!words) styling = false
+  })
   $effect(() =>
-    colouring
+    colouring || styling
       ? overlays.show(
-          () => (colouring = false),
+          () => {
+            colouring = false
+            styling = false
+          },
           () => [over],
         )
       : undefined,
@@ -101,6 +127,41 @@
         />
       {/if}
     </div>
+  {:else if styling && words}
+    <div class="panel styles">
+      <div class="row" role="group" aria-label="Text size">
+        {#each SIZES as one (one.name)}
+          <button
+            type="button"
+            class="size"
+            class:on={words.size === one.size}
+            aria-pressed={words.size === one.size}
+            title={one.name}
+            onclick={() => {
+              tick()
+              onwords({ size: one.size })
+            }}>{one.name}</button
+          >
+        {/each}
+      </div>
+      <div class="row" role="group" aria-label="Text alignment">
+        {#each ALIGNS as one (one.label)}
+          <button
+            type="button"
+            class:on={words.align === one.align}
+            aria-pressed={words.align === one.align}
+            title={one.label}
+            aria-label={one.label}
+            onclick={() => {
+              tick()
+              onwords({ align: one.align })
+            }}
+          >
+            <Glyph node={one.icon} />
+          </button>
+        {/each}
+      </div>
+    </div>
   {/if}
 
   <div class="bar">
@@ -116,9 +177,27 @@
       onclick={() => {
         tick()
         colouring = !colouring
+        styling = false
         run = freshId()
       }}
     ></button>
+
+    {#if words}
+      <button
+        type="button"
+        class:on={styling}
+        title="Text"
+        aria-label="Text"
+        aria-pressed={styling}
+        onclick={() => {
+          tick()
+          styling = !styling
+          colouring = false
+        }}
+      >
+        <Glyph node={Type} />
+      </button>
+    {/if}
 
     <button
       type="button"
@@ -166,6 +245,7 @@
       onclick={(event) => {
         tick()
         colouring = false
+        styling = false
         event.stopPropagation()
         onmore(event)
       }}
@@ -218,6 +298,15 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
+  }
+  .styles .row {
+    display: flex;
+    gap: 1px;
+  }
+  .size {
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
   }
   button {
     flex: none;
