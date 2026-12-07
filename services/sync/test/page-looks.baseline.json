@@ -1,0 +1,27 @@
+{
+  "consent": {
+    "fonts": 2,
+    "colors": 5,
+    "radii": 0
+  },
+  "published note": {
+    "fonts": 0,
+    "colors": 1,
+    "radii": 6
+  },
+  "published 404": {
+    "fonts": 0,
+    "colors": 1,
+    "radii": 6
+  },
+  "feedback": {
+    "fonts": 2,
+    "colors": 10,
+    "radii": 2
+  },
+  "address undo": {
+    "fonts": 2,
+    "colors": 0,
+    "radii": 0
+  }
+}
