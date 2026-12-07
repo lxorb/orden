@@ -8,7 +8,7 @@ export interface PaperInches {
 }
 export const printsInFrame = (): boolean => !isMobile && !printsOut()
 export function printInFrame(html: string | Blob, page?: PaperInches): Promise<void> {
-  if (printsOut()) return printOut(html).then(() => undefined)
+  if (printsOut()) return printOut(html, page).then(() => undefined)
   if (isMobile) {
     return pageBytes(html)
       .then((bytes) => invoke('print_page', { bytes, page: page ?? null }))

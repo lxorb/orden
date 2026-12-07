@@ -24,13 +24,18 @@ async function bridged(out: OrdenSystem['handOut'], name: string, blob: Blob): P
     if (!asks(() => out(said, name, blob.type || UNKNOWN_TYPE, base64))) settle(false)
   })
 }
-export async function printOut(page: string | Blob): Promise<boolean> {
+interface Paper {
+  width: number
+  height: number
+  landscape: boolean
+}
+export async function printOut(page: string | Blob, paper?: Paper): Promise<boolean> {
   const out = method('printOut')
   if (!out) return false
   const said = await frameWord()
   if (!said) return false
   const html = typeof page === 'string' ? page : await page.text()
-  return asks(() => out(said, html))
+  return asks(() => out(said, html, paper ? JSON.stringify(paper) : ''))
 }
 function asks(ask: () => boolean): boolean {
   try {

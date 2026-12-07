@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const printed: string[] = []
+const papers: string[] = []
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: (command: string) =>
@@ -9,12 +10,14 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 const { printWithPictures } = await import('./sheet')
 beforeEach(() => {
   printed.length = 0
+  papers.length = 0
   vi.stubGlobal('__ORDEN_SYSTEM__', {
     askForTheFrame: () =>
       setTimeout(() => (window as unknown as { __ordenFrame: (word: string) => void }).__ordenFrame('word'), 0),
-    printOut: (said: string, html: string) => {
+    printOut: (said: string, html: string, paper: string) => {
       if (said !== 'word') return false
       printed.push(html)
+      papers.push(paper)
       return true
     },
   })
@@ -33,5 +36,12 @@ describe('printing on a phone', () => {
   test('a page with no pictures goes as it is', async () => {
     await printWithPictures('<p>Trip</p>', undefined)
     expect(printed).toEqual(['<p>Trip</p>'])
+    expect(papers).toEqual([''])
+  })
+  test('the paper chosen goes with it, so the print screen opens on it', async () => {
+    await printWithPictures('<p>Trip</p>', undefined, { width: 8.27, height: 11.69, margin: 0.5, landscape: true })
+    expect(papers.map((one) => JSON.parse(one) as unknown)).toEqual([
+      { width: 8.27, height: 11.69, margin: 0.5, landscape: true },
+    ])
   })
 })

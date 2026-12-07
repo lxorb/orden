@@ -465,9 +465,9 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
-    fun printOut(said: String, html: String): Boolean {
+    fun printOut(said: String, html: String, paper: String): Boolean {
       if (said != frame) return false
-      runOnUiThread { printing.print(html) }
+      runOnUiThread { printing.print(html, paper) }
       return true
     }
   }

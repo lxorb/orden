@@ -150,8 +150,8 @@ export {
 } from './mobile-bridge'
 export const handOut = (name: string, blob: Blob): Promise<boolean | null> =>
   import('./hand-out').then((one) => one.handOut(name, blob))
-export const printOut = (page: string | Blob): Promise<boolean> =>
-  import('./hand-out').then((one) => one.printOut(page))
+export const printOut = (page: string | Blob, paper?: { width: number; height: number; landscape: boolean }) =>
+  import('./hand-out').then((one) => one.printOut(page, paper))
 export { startInsets, tintSystemBars } from './insets'
 export { identifier } from './identifier'
 export { factsOfLaunch, mark, markPainted, sendTrace, watchFirstInput } from './trace'
