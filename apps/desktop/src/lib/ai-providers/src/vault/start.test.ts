@@ -52,12 +52,13 @@ test('nothing is kept as moved when the keys of a merge could not be written', a
     seen: {},
   }
   const adopt = vi.spyOn(ai, 'adopt').mockImplementation(() => undefined)
+  const since = Date.now()
   keys.refuse = true
   await expect(
     world.apply({ ...none, keys: { 'openai-2': 'sk-moved' } }, none, { openai: 'openai-2' }),
   ).rejects.toThrow('the keychain said no')
   keys.refuse = false
-  expect(movedSince('openai', 0)).toBe('openai')
+  expect(movedSince('openai', since)).toBe('openai')
   expect(adopt).not.toHaveBeenCalled()
 })
 test('a move is kept with the account that stayed on its id, so the same move said by a window that read the keys later is kept once', async () => {

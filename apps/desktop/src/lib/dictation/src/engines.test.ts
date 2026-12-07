@@ -58,6 +58,7 @@ beforeEach(() => {
   Object.assign(world, { os: '', phone: false, desktop: false })
   world.stored.clear()
   world.invoked.length = 0
+  Object.assign(local, { asked: null })
   local.machine = null
   local.fetching = null
   local.pace = null

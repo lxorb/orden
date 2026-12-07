@@ -525,6 +525,7 @@ await import('./agent-verbs-wired')
 const { answerTheCrate } = await import('../src/lib/agent-host/src/api')
 const { forgetIndexes } = await import('../src/lib/agent-host/src/links')
 const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../src/lib/gates/src/api')
+const { theme } = await import('../src/lib/theme/src/api')
 const EVERY = [
   'context',
   'notes.read',
@@ -557,6 +558,8 @@ beforeEach(() => {
   unreadable.clear()
   appearing.clear()
   readOnly.clear()
+  theme.scheme = 'system'
+  Object.assign(rows, { numbers: false, accent: 'violet', languages: new Set(['en']) })
   files.set('/s/Work/Plan.md', '# Plan\n')
   files.set('/s/Work/Pinned.md', '# Pinned\n')
   files.set('/s/Home/Recipes.md', '# Recipes\n\nSee [[Soup]] tonight.\n')
@@ -580,6 +583,7 @@ beforeEach(() => {
   pictures.uploaded = true
   pictures.signedIn = true
   vi.clearAllMocks()
+  for (const one of Object.values(docs)) one.mockReset()
 })
 describe('the verbs', () => {
   test('are the crate list, every one', async () => {
@@ -1908,11 +1912,12 @@ describe('to-dos and bases', () => {
     expect(added).toHaveLength(2)
   })
   test('two additions to one note while the reader types both answer before the endpoint gives up', async () => {
-    vi.useFakeTimers()
     const ENDPOINT_PATIENCE = 30_000
     const DELIVERY = 5000
     const { DocError } = await import('../src/lib/agent-docs/src/api')
     const { dueWithin } = await import('../src/lib/automation/src/due')
+    await call('append_note', { space: 'Home', path: 'Soup', content: 'Zero.' })
+    vi.useFakeTimers()
     try {
       const typing = (
         _agent: unknown,

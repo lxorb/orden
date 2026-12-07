@@ -146,6 +146,7 @@ describe('a recording with a provider set up', () => {
     expect(sent[0]?.headers.authorization).toBe('Bearer sk-test')
   })
   test('walks past a model the server does not have, and remembers the one it does', async () => {
+    ai.add('openai')
     hosted()
     apiKey = 'sk-test'
     answers = [

@@ -195,6 +195,7 @@ async function madeNote(id = 'c1') {
 }
 const settle = (ms = 0) => new Promise((done) => setTimeout(done, ms))
 beforeEach(() => {
+  review.filesDone.clear()
   vi.spyOn(Date, 'now').mockImplementation(() => clock)
 })
 afterEach(() => {

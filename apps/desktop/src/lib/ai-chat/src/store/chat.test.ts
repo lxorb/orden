@@ -79,16 +79,18 @@ vi.mock('../../../ai-providers/src/store.svelte', () => {
   return { ai: { providerFor: () => provider, provider: () => provider } }
 })
 const until = vi.hoisted(() => Date.now() + 3_600_000)
+const limited = vi.hoisted(() => (thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
+  const notice = { kind: 'notice', code: 'error', text: 'At its limit' } as const
+  thread.turns.push({ id: crypto.randomUUID(), role: 'you', at: 1, parts: [], draft })
+  thread.turns.push({ id: crypto.randomUUID(), role: 'model', at: 1, parts: [notice] })
+  on({ type: 'limit', limit: { state: 'reached', until, untilWords: null } })
+  on({ type: 'done', stop: 'error', error: notice.text })
+  return Promise.resolve()
+})
+const listedNone = vi.hoisted(() => () => Promise.resolve([]))
 const engine = vi.hoisted(() => ({
-  models: () => Promise.resolve([]),
-  send: vi.fn((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
-    const notice = { kind: 'notice', code: 'error', text: 'At its limit' } as const
-    thread.turns.push({ id: crypto.randomUUID(), role: 'you', at: 1, parts: [], draft })
-    thread.turns.push({ id: crypto.randomUUID(), role: 'model', at: 1, parts: [notice] })
-    on({ type: 'limit', limit: { state: 'reached', until, untilWords: null } })
-    on({ type: 'done', stop: 'error', error: notice.text })
-    return Promise.resolve()
-  }),
+  models: listedNone,
+  send: vi.fn(limited),
   steer: vi.fn((_thread: Thread, _text: string) => Promise.resolve(false)),
 }))
 vi.mock('./setup', () => ({ engineOf: () => Promise.resolve(engine) }))
@@ -137,9 +139,25 @@ async function opened(spaces = ['work'], here = 'work') {
   return chat
 }
 beforeEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   kept.clear()
   deleted.length = 0
   localStorage.clear()
+  engine.send.mockReset()
+  engine.send.mockImplementation(limited)
+  engine.steer = vi.fn((_thread: Thread, _text: string) => Promise.resolve(false))
+  engine.models = listedNone
+  Object.assign(refusing, { delete: false, write: false, after: Promise.resolve() })
+  gathering.gate = Promise.resolve()
+  ticking.answer = null
+  ticking.asked.length = 0
+  place.activeSpaceId = 'work'
+  place.noteFrom.mockClear()
+  place.open.mockClear()
+  stoppedCalls.length = 0
+  edits.length = 0
+  rewinds.length = 0
 })
 async function asked(spaces = ['work'], provider = 'p', more: Turn[] = []) {
   const { keepThread, newThread } = await import('../chat/threads')

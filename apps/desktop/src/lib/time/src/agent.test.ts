@@ -30,8 +30,8 @@ vi.mock('../../agent-verbs/src/api', async (importOriginal) => ({
   placeOf: () => ({ space: { id: 'notes', name: 'Notes', root: '/notes' }, open: true }),
   writableAt: () => undefined,
 }))
-const { OPS, timeVerbs } = await import('./agent')
-const { time } = await import('./time.svelte')
+let { OPS, timeVerbs } = await import('./agent')
+let { time } = await import('./time.svelte')
 const { TimeStore } = await import('./store.svelte')
 const { onViewSlip } = await import('../../agent-verbs/src/api')
 
@@ -162,6 +162,15 @@ describe('every user action in the time tracker has an agent verb', () => {
   })
 })
 describe('an agent at the time tracker', () => {
+  beforeEach(async () => {
+    disk.clear()
+    written.clear()
+    vi.resetModules()
+    ;({ OPS, timeVerbs } = await import('./agent'))
+    ;({ time } = await import('./time.svelte'))
+  })
+  const made = (...names: string[]) =>
+    Promise.all(names.map((name) => result('time_activities', { op: 'create', name })))
   test('makes, renames, recolors, archives and deletes activities', async () => {
     const uni = await result<{ id: string }>('time_activities', { op: 'create', name: 'Uni' })
     await result('time_activities', { op: 'create', name: 'Gym', tint: 'green' })
@@ -231,7 +240,7 @@ describe('an agent at the time tracker', () => {
     await result('time_activities', { op: 'delete', activity: one.id })
   })
   test('starts, switches and stops the timer, and says what runs', async () => {
-    await result('time_activities', { op: 'create', name: 'Reading' })
+    await made('Study', 'Reading')
     expect(await result('time_tracker', { op: 'start', activity: 'Study' })).toMatchObject({
       activity: { name: 'Study' },
     })
@@ -243,6 +252,7 @@ describe('an agent at the time tracker', () => {
     expect(await result('time_tracker', { op: 'status' })).toMatchObject({ running: [] })
   })
   test('adds, edits, moves, splits, merges and deletes blocks, and undoes', async () => {
+    await made('Study')
     const at = (hours: number) => iso(DAY + hours * H)
     const add = await result<{ changed: { id: string }[] }>('time_blocks', {
       op: 'add',
@@ -281,6 +291,7 @@ describe('an agent at the time tracker', () => {
       lid: false,
       locked: false,
     }))
+    await made('Reading')
     const spy = vi.spyOn(time, 'minutes').mockResolvedValue(minutes)
     const filled = await result<{ changed: unknown[] }>('time_blocks', {
       op: 'fill',
@@ -297,6 +308,8 @@ describe('an agent at the time tracker', () => {
     spy.mockRestore()
   })
   test('reads a summary of a day: activities, untracked time, places and the device, and nothing of health', async () => {
+    await made('Study')
+    await result('time_blocks', { op: 'add', start: iso(DAY + 13 * H), end: iso(DAY + 15 * H), activity: 'Study' })
     const said = await result<{ activities: { activity: { name: string } | null; minutes: number }[] }>(
       'time_summary',
       {
@@ -326,6 +339,7 @@ describe('an agent at the time tracker', () => {
     expect(await run('time_files', { op: 'export', path: 'Time.txt' })).toMatchObject({ code: 'bad_arguments' })
   })
   test('changes the tracker settings: recording, reminding, a goal and what a place counts as', async () => {
+    await made('Study')
     const said = await result('time_settings', {
       op: 'write',
       recording: false,
@@ -345,6 +359,7 @@ describe('an agent at the time tracker', () => {
     })
   })
   test('in confirm mode a delete asks first, and nothing goes until it is answered', async () => {
+    await made('Reading')
     answer = { status: 'needs_approval', approval: 'a1', summary: 'Delete the activity Reading' }
     expect(await run('time_activities', { op: 'delete', activity: 'Reading' }, CONFIRMING)).toMatchObject({
       status: 'needs_approval',
