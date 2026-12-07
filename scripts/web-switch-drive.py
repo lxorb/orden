@@ -20,6 +20,7 @@ SWITCHES = 10
 WITHIN = 1.0
 ARRIVES = 1.0
 WATCHED = 2.5
+STILL = ("orden:icon-tabs", "no")
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_: Any) -> None:
         pass
@@ -124,13 +125,32 @@ PICK = (
     "const b = document.querySelector('.pick[data-tab=\"%s\"]')?.getBoundingClientRect();"
     " return b && b.width > 0 ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null"
 )
+HEARD = """
+window.__heard = []
+if (!window.__hearing) {
+  window.__hearing = true
+  addEventListener('pointerdown', (event) => {
+    const on = event.target instanceof Element ? event.target : null
+    window.__heard.push({
+      x: Math.round(event.clientX),
+      y: Math.round(event.clientY),
+      tab: on?.closest('[data-box]')?.getAttribute('data-box') ?? null,
+      shut: !!on?.closest('.shut'),
+      button: event.button,
+    })
+  }, true)
+}
+return true
+"""
 def spot_of(app: App, tab: str, inner: dict[str, Any]) -> tuple[int, int] | None:
     pick = app.eval(PICK % tab)
     if not isinstance(pick, dict):
         return None
     return round(inner["x"] + pick["x"] * inner["ratio"]), round(inner["y"] + pick["y"] * inner["ratio"])
-def pressed(app: App, tabs: dict[str, str], inner: dict[str, Any], order: list[str]) -> float | str:
+def pressed(app: App, tabs: dict[str, str], inner: dict[str, Any], order: list[str], wrong: list[str]) -> float | str:
     press = presser()
+    app.eval(HEARD)
+    aimed: list[tuple[str, tuple[int, int]]] = []
     started = time.monotonic()
     for at, name in enumerate(order):
         if at:
@@ -138,15 +158,27 @@ def pressed(app: App, tabs: dict[str, str], inner: dict[str, Any], order: list[s
         spot = spot_of(app, tabs[name], inner)
         if spot is None:
             return f"the {name} tab had no place in the strip to press"
+        aimed.append((name, spot))
         press(*spot)
-    return (time.monotonic() - started) * 1000
+    took = (time.monotonic() - started) * 1000
+    time.sleep(0.2)
+    heard = app.eval("return window.__heard") or []
+    names = {tab: name for name, tab in tabs.items()}
+    if len(heard) != len(aimed):
+        wrong.append(f"{len(aimed)} presses were made and the app heard {len(heard)}: {heard}")
+    for number, ((name, spot), one) in enumerate(zip(aimed, heard), 1):
+        landed = "its cross" if one.get("shut") else names.get(one.get("tab"), one.get("tab"))
+        if landed != name:
+            wrong.append(f"press {number} was aimed at the {name} tab at {spot} and landed on {landed} at ({one.get('x')}, {one.get('y')})")
+    return took
 def burst(app: App, at: tuple[int, int], tabs: dict[str, str], order: list[str], inner: dict[str, Any] | None) -> list[str]:
     last, before = order[-1], order[-2]
     gap = round(WITHIN * 1000 / SWITCHES)
     code = BURST % (json.dumps([tabs[name] for name in order]), gap)
     with Watch(at) as watch:
         time.sleep(0.3)
-        took = pressed(app, tabs, inner, order) if inner else app.eval(code, 20)
+        missed: list[str] = []
+        took = pressed(app, tabs, inner, order, missed) if inner else app.eval(code, 20)
         stopped = time.monotonic()
         time.sleep(WATCHED)
     if not isinstance(took, (int, float)) or took > WITHIN * 1000 + 400:
@@ -154,10 +186,10 @@ def burst(app: App, at: tuple[int, int], tabs: dict[str, str], order: list[str],
     after = runs(watch.seen, stopped)
     line = ", ".join(f"{name} at {round((when - stopped) * 1000)} ms" for when, name in after)
     print(f"{'pressed' if inner else 'told'}: {SWITCHES} switches in {round(took)} ms ending on {last}, then: {line}", flush=True)
-    wrong: list[str] = []
+    wrong: list[str] = list(missed)
     came = next((when for when, name in after if name == last), None)
     if came is None or came - stopped > ARRIVES:
-        return [f"{last} was not in the pane within {ARRIVES} s of the last switch: {line}"]
+        return [*wrong, f"{last} was not in the pane within {ARRIVES} s of the last switch: {line}"]
     strays = [name for when, name in after if when >= came and name != last]
     early = [name for when, name in after if when < came and name not in (before, last, "other")]
     if strays:
@@ -189,6 +221,10 @@ def main() -> int:
         app = endpoint(config, process.pid, secret, 8)
         if app.until("orden.workspace ? true : null", 90) is not True:
             raise SystemExit("the app never answered")
+        app.eval(f"localStorage.setItem({json.dumps(STILL[0])}, {json.dumps(STILL[1])}); setTimeout(() => location.reload(), 100); return true")
+        time.sleep(3)
+        if app.until("orden.workspace ? true : null", 90) is not True:
+            raise SystemExit("the app never answered after it was reloaded with tabs that hold still")
         time.sleep(2)
         tabs: dict[str, str] = {}
         for name in COLOURS:
