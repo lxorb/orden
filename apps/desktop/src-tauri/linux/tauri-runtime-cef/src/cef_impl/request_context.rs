@@ -402,6 +402,8 @@ pub(crate) fn request_context_from_webview_attributes<'a>(
   request_context
 }
 
+const CARRIED: bool = cfg!(target_os = "macos");
+
 static KEPT_OPEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn first_open(kept: &mut Vec<String>, cache_path: String) -> bool {
@@ -420,6 +422,9 @@ pub fn keep_open(request_context: &RequestContext) {
     .unwrap_or(false);
   if first {
     std::mem::forget(request_context.clone());
+    if CARRIED {
+      super::client::carry(request_context);
+    }
   }
 }
 
@@ -435,6 +440,28 @@ mod kept_open_tests {
     assert!(first_open(&mut kept, "C:/chromium/store-b".into()));
     assert!(!first_open(&mut kept, String::new()));
     assert_eq!(kept.len(), 2);
+  }
+
+  #[test]
+  fn where_every_browser_is_alloy_each_profile_gets_a_chrome_window_for_extension_tabs_and_global_stays_default() {
+    assert_eq!(super::CARRIED, cfg!(target_os = "macos"));
+    let source = include_str!("request_context.rs").replace('\r', "");
+    let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+    let body = code.split("pub fn keep_open(").nth(1).unwrap_or_default();
+    let body = body.split("\n}\n").next().unwrap_or_default();
+    let first = body.find("if first {").expect("only a profile opened the first time");
+    let carried = body.find("super::client::carry(request_context)").expect("its window");
+    assert!(first < carried, "{body}");
+    let unhosted = include_str!("client/unhosted.rs").replace('\r', "");
+    let carry = unhosted.split("pub(crate) fn carry(").nth(1).unwrap_or_default();
+    assert!(carry.contains("KEPT.call_once(keep_on_global)"), "{carry}");
+    let made = unhosted.split("fn on_after_created(").nth(1).unwrap_or_default();
+    let made = made.split("\n    }\n").next().unwrap_or_default();
+    assert!(made.contains("Some(&mut OutOfSight::new(host))"), "{made}");
+    assert!(carry.contains("runtime_style: RuntimeStyle::CHROME"), "{carry}");
+    assert!(unhosted.contains("const LAST_USED: &str = \"profile.last_used\";"));
+    assert!(unhosted.contains("const GLOBAL_PROFILE: &str = \"Default\";"));
+    assert!(carry.contains("browser_host_create_browser_sync(\n    Some(&info),\n    Some(&mut client),"), "{carry}");
   }
 }
 

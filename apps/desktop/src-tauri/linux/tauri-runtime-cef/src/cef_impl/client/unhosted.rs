@@ -8,22 +8,55 @@
 //! own, tab strip, address bar and all, which a desktop shows as Chromium (lxorb/orden#1148);
 //! and with no client the browser is one nothing hears of and shutdown waits on. Its window
 //! is taken off the screen as it is made, before it has an address; its first navigation is
-//! where the address is, which is handed to [`crate::Cef::on_unhosted_tab`] - the
-//! application opens it where it opens pages (lxorb/orden#1161) - and the navigation
+//! where the address is, which is handed to [`crate::Cef::on_unhosted_tab`] with the profile
+//! it was opened in - the application opens it where it opens pages of that profile
+//! (lxorb/orden#1161, lxorb/orden-issues#1731) - and the navigation
 //! cancelled and the browser closed, so the page never runs in it.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use cef::*;
 
+pub(crate) enum Unhosted {
+  Made(Browser),
+  Closed(i32),
+}
+
+pub(crate) type Heard = dyn Fn(Unhosted) + Send + Sync;
+
 wrap_life_span_handler! {
-  struct UnhostedLifeSpanHandler;
+  struct UnhostedLifeSpanHandler {
+    heard: Arc<Heard>,
+  }
 
   impl LifeSpanHandler {
     fn on_after_created(&self, browser: Option<&mut Browser>) {
-      if let Some(host) = browser.and_then(|browser| browser.host()) {
+      let Some(browser) = browser else {
+        return;
+      };
+      if let Some(host) = browser.host() {
         crate::platform::put_out_of_sight(host.window_handle());
+        post_task(sys::cef_thread_id_t::TID_UI.into(), Some(&mut OutOfSight::new(host)));
       }
+      (self.heard)(Unhosted::Made(browser.clone()));
+    }
+
+    fn on_before_close(&self, browser: Option<&mut Browser>) {
+      if let Some(browser) = browser {
+        (self.heard)(Unhosted::Closed(browser.identifier()));
+      }
+    }
+  }
+}
+
+wrap_task! {
+  struct OutOfSight {
+    host: BrowserHost,
+  }
+
+  impl Task {
+    fn execute(&self) {
+      crate::platform::put_out_of_sight(self.host.window_handle());
     }
   }
 }
@@ -51,9 +84,10 @@ wrap_request_handler! {
       }
       log::info!("a window Chrome opened by itself, handed over as a tab: {address}");
       if let (Some(handler), Ok(url)) = (&self.handler, url::Url::parse(&address)) {
-        handler(url);
+        handler(url, profile_of(browser));
       }
       if let Some(host) = browser.host() {
+        crate::platform::put_out_of_sight(host.window_handle());
         host.close_browser(1);
       }
       1
@@ -61,14 +95,24 @@ wrap_request_handler! {
   }
 }
 
+fn profile_of(browser: &Browser) -> std::path::PathBuf {
+  browser
+    .host()
+    .and_then(|host| host.request_context())
+    .map(|context| CefString::from(&context.cache_path()).to_string())
+    .unwrap_or_default()
+    .into()
+}
+
 wrap_client! {
   struct UnhostedClient {
     handler: Option<Arc<crate::UnhostedTabHandler>>,
+    heard: Arc<Heard>,
   }
 
   impl Client {
     fn life_span_handler(&self) -> Option<LifeSpanHandler> {
-      Some(UnhostedLifeSpanHandler::new())
+      Some(UnhostedLifeSpanHandler::new(self.heard.clone()))
     }
 
     fn request_handler(&self) -> Option<RequestHandler> {
@@ -77,7 +121,67 @@ wrap_client! {
   }
 }
 
-/// The client every browser Chrome's own UI makes is given.
-pub(crate) fn client(handler: Option<Arc<crate::UnhostedTabHandler>>) -> Client {
-  UnhostedClient::new(handler)
+static CLIENT: OnceLock<Client> = OnceLock::new();
+
+pub(crate) fn serve(handler: Option<Arc<crate::UnhostedTabHandler>>, heard: Arc<Heard>) {
+  let _ = CLIENT.set(UnhostedClient::new(handler, heard));
 }
+
+/// The client every browser Chrome's own UI makes is given.
+pub(crate) fn client() -> Option<Client> {
+  CLIENT.get().cloned()
+}
+
+const LAST_USED: &str = "profile.last_used";
+const GLOBAL_PROFILE: &str = "Default";
+
+wrap_preference_observer! {
+  struct KeptOnGlobal {
+    manager: PreferenceManager,
+  }
+
+  impl PreferenceObserver {
+    fn on_preference_changed(&self, _name: Option<&CefString>) {
+      kept_on_global(&self.manager);
+    }
+  }
+}
+
+fn kept_on_global(manager: &PreferenceManager) {
+  let used = manager
+    .preference(Some(&LAST_USED.into()))
+    .map(|value| CefString::from(&value.string()).to_string());
+  if used.as_deref() != Some(GLOBAL_PROFILE) {
+    let _ = crate::cef_impl::preferences::set_preference(manager, LAST_USED, &GLOBAL_PROFILE.into());
+  }
+}
+
+fn keep_on_global() {
+  let Some(manager) = preference_manager_get_global() else {
+    return;
+  };
+  kept_on_global(&manager);
+  let mut observer = KeptOnGlobal::new(manager.clone());
+  std::mem::forget(manager.add_preference_observer(Some(&LAST_USED.into()), Some(&mut observer)));
+}
+
+pub(crate) fn carry(request_context: &RequestContext) {
+  static KEPT: std::sync::Once = std::sync::Once::new();
+  KEPT.call_once(keep_on_global);
+  let Some(mut client) = client() else {
+    return;
+  };
+  let info = WindowInfo {
+    runtime_style: RuntimeStyle::CHROME,
+    ..Default::default()
+  };
+  browser_host_create_browser_sync(
+    Some(&info),
+    Some(&mut client),
+    Some(&CefString::from("about:blank")),
+    Some(&BrowserSettings::default()),
+    None,
+    Some(&mut request_context.clone()),
+  );
+}
+

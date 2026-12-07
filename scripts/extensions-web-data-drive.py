@@ -30,6 +30,7 @@ MANIFEST = {
     "key": KEY,
     "permissions": ["storage", "tabs"],
     "action": {"default_popup": "popup.html"},
+    "background": {"service_worker": "background.js"},
     "content_scripts": [{"matches": ["<all_urls>"], "js": ["mark.js"], "run_at": "document_start"}],
 }
 MARKS = f"document.documentElement.getAttribute({json.dumps(MARK)})"
@@ -56,9 +57,11 @@ def kept(config: pathlib.Path) -> None:
     (folder / "manifest.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
     (folder / "mark.js").write_text(
         f"document.documentElement.setAttribute({json.dumps(MARK)}, 'runs');"
-        "chrome.storage.local.set({ last: location.href })",
+        "chrome.storage.local.set({ last: location.href });"
+        "const carry = new URLSearchParams(location.search).get('carry'); if (carry) chrome.runtime.sendMessage({ open: carry })",
         encoding="utf-8",
     )
+    (folder / "background.js").write_text("chrome.runtime.onMessage.addListener((said) => { if (said && said.open) chrome.tabs.create({ url: said.open }) })", encoding="utf-8")
     (folder / "popup.html").write_text("<!doctype html><title>popup</title><body style='width:200px;height:80px'>popup<script src='popup.js'></script>", encoding="utf-8")
     (folder / "popup.js").write_text(
         "chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => chrome.storage.local.get('last', (said) =>"
@@ -125,11 +128,11 @@ class Drive:
     def opened(self, url: str) -> str:
         self.eval(f"orden.workspace.openPage({json.dumps(url)}, 'front'); return true")
         return str(self.waited(f"orden.workspace.tabs.find((tab) => (tab.address ?? '').startsWith({json.dumps(url)}))?.id ?? null", 40, f"no tab opened {url}"))
-    def separate(self, tab: str) -> None:
+    def separate(self, tab: str, own: str = OWN) -> None:
         self.shown(tab)
         moved = (
-            f"const tab = orden.workspace.tabs.find((one) => one.id === {json.dumps(tab)}); tab.apart = {json.dumps(OWN)};"
-            f" await orden.pages.rehouse({json.dumps(tab)}, {json.dumps(OWN)}); return orden.pages.of({json.dumps(tab)}).store ?? null"
+            f"const tab = orden.workspace.tabs.find((one) => one.id === {json.dumps(tab)}); tab.apart = {json.dumps(own)};"
+            f" await orden.pages.rehouse({json.dumps(tab)}, {json.dumps(own)}); return orden.pages.of({json.dumps(tab)}).store ?? null"
         )
         print(f"tab {tab} has separate web data: {self.waited(moved, 60, 'the tab never moved to separate web data')}", flush=True)
     def shown(self, tab: str) -> None:
@@ -193,6 +196,91 @@ class Drive:
         if said != "done":
             self.fail(f"{verb} failed: {said}")
 ALLOY_ONLY = sys.platform == "darwin"
+OTHER = "e3615e3615e3615e"
+def front() -> int:
+    asn = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True, check=False).stdout.strip()
+    said = subprocess.run(["lsappinfo", "info", "-only", "pid", asn], capture_output=True, text=True, check=False).stdout
+    digits = "".join(one for one in said.split("=")[-1] if one.isdigit())
+    return int(digits or 0)
+def on_screen(pid: int) -> list[dict[str, Any]]:
+    import Quartz
+    listed = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or []
+    return [
+        {"layer": int(one.get("kCGWindowLayer", 0)), "alpha": float(one.get("kCGWindowAlpha", 1)), "bounds": dict(one.get("kCGWindowBounds", {})), "name": str(one.get("kCGWindowName") or "")}
+        for one in listed
+        if int(one.get("kCGWindowOwnerPID", 0)) == pid
+    ]
+def taken(pid: int, seconds: float) -> list[dict[str, Any]] | None:
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        if front() == pid:
+            return on_screen(pid)
+        time.sleep(0.1)
+    return None
+def stays_behind(it: Drive, pid: int, seconds: float, what: str) -> None:
+    windows = taken(pid, seconds)
+    if windows is not None:
+        it.fail(f"Orden took the front from Finder when {what}, with on the screen: {windows}")
+def behind_finder(it: Drive, pid: int) -> None:
+    subprocess.run(["open", "-a", "Finder"], check=False)
+    until = time.monotonic() + 20
+    while front() == pid and time.monotonic() < until:
+        time.sleep(0.25)
+    if front() == pid:
+        it.fail("Finder never came to the front")
+def moved(it: Drive, tab: str, own: str) -> None:
+    it.eval(
+        f"const tab = orden.workspace.tabs.find((one) => one.id === {json.dumps(tab)}); tab.apart = {json.dumps(own)};"
+        f" void orden.pages.rehouse({json.dumps(tab)}, {json.dumps(own)}); return true"
+    )
+def carried(it: Drive, base: str) -> None:
+    assert it.process is not None
+    pid = it.process.pid
+    tab = it.opened(f"{base}/four")
+    it.shown(tab)
+    it.step("Finder is in front while a tab moves to a separate web data opened before")
+    behind_finder(it, pid)
+    moved(it, tab, OWN)
+    known = taken(pid, 10)
+    print(f"Orden {'took' if known is not None else 'left'} the front moving a tab to a web data opened before: {known}", flush=True)
+    it.step("Finder is in front while a tab moves to a second separate web data")
+    behind_finder(it, pid)
+    moved(it, tab, OTHER)
+    stays_behind(it, pid, 10, "a web data opened the first time")
+    it.step("Finder is in front while the extension's worker opens a tab")
+    page = it.page("/four")
+    try:
+        page.call("Page.navigate", {"url": f"{base}/four?carry={base}/carried"})
+    finally:
+        page.close()
+    found = time.monotonic() + 40
+    while time.monotonic() < found:
+        if it.eval(f"return orden.workspace.tabs.some((one) => (one.address ?? '').startsWith({json.dumps(base + '/carried')}))"):
+            break
+        if front() == pid:
+            it.fail("Orden took the front from Finder when an extension opened a tab")
+        time.sleep(0.1)
+    else:
+        it.fail("the tab the extension's worker opened never reached Orden")
+    stays_behind(it, pid, 5, "an extension opened a tab")
+    it.step("no window Chrome made for a web data is on the screen")
+    shown = [one for one in on_screen(pid) if one["layer"] == 0 and one["alpha"] > 0]
+    print(f"Orden's windows on the screen: {shown}", flush=True)
+    if len(shown) != 1:
+        it.fail(f"Orden has {len(shown)} windows on the screen, not its one: {shown}")
+    it.step("Orden quits")
+    from AppKit import NSRunningApplication
+    running = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+    if running is None or not running.terminate():
+        it.fail("Orden could not be asked to quit")
+    try:
+        code = it.process.wait(60)
+    except subprocess.TimeoutExpired:
+        it.fail("Orden did not quit within 60 seconds of being asked")
+        raise
+    it.process = None
+    if code != 0:
+        it.fail(f"Orden quit with exit code {code}")
 def drive(it: Drive, base: str) -> None:
     it.start()
     count = iter(range(1, 100))
@@ -257,6 +345,7 @@ def drive(it: Drive, base: str) -> None:
         tabs = pair("after the restart")
         everywhere(tabs, True, "turned on while no tab used that web data")
     if ALLOY_ONLY:
+        carried(it, base)
         print("::warning::on macOS an extension Chromium loaded at start can be neither taken out through the browser pipe nor through the extensions page, so Remove is not driven here", flush=True)
         return
     it.step("removed, it is gone from both web data")

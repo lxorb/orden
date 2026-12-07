@@ -21,6 +21,8 @@ mod downgrade;
 /// The diagnostic environment variables Chromium and CEF read, and the policy over them.
 mod environment;
 mod external_message_pump;
+mod folder_pick;
+pub use folder_pick::pick_folder_for;
 mod frame;
 pub use dialog::{
   NativeDialogKind, NativeDialogObservation, NativeDialogSnapshot, NativeDialogToken,

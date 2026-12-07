@@ -262,6 +262,7 @@ pub(crate) fn extensions_cdp(
 ) -> Result<Value, String> {
     shell().map_err(|error| error.to_string())?.extensions(method, params.clone(), patience)
 }
+pub(crate) fn pick_folder(_label: &str, _folder: Option<&std::path::Path>) {}
 pub(crate) mod devtools {
     use std::time::Duration;
 

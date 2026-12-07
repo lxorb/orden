@@ -99,10 +99,19 @@ fn every_window_is_orden_s_and_none_chromium_s() {
 #[test]
 fn a_tab_chrome_s_own_ui_opens_is_handed_over_before_it_is_closed() {
     let process = read(&root().join("src/cef_impl/client/process.rs"));
-    assert!(process.contains("super::unhosted::client(self.unhosted_tab_handler.clone())"));
+    let served = process.split("super::unhosted::serve(").nth(1).unwrap_or_default();
+    assert!(served.trim_start().starts_with("self.unhosted_tab_handler.clone(),"), "{served}");
+    assert!(process.contains(
+        "fn default_client(&self) -> Option<Client> {\n      super::unhosted::client()\n    }"
+    ));
     let unhosted = read(&root().join("src/cef_impl/client/unhosted.rs"));
     let browsing = unhosted.find("fn on_before_browse(").expect("its first navigation is heard");
-    let handing = unhosted.find("handler(url);").expect("the address is handed over");
+    let handing = unhosted
+        .find("handler(url, profile_of(browser));")
+        .expect("the address is handed over with the profile it was opened in");
+    assert!(
+        unhosted.contains("host.request_context()") && unhosted.contains("context.cache_path()")
+    );
     let closing = unhosted.find("host.close_browser(1);").expect("the browser is closed");
     assert!(browsing < handing && handing < closing);
     assert!(unhosted.contains("crate::platform::put_out_of_sight(host.window_handle());"));
@@ -118,6 +127,7 @@ fn a_tab_chrome_s_own_ui_opens_is_handed_over_before_it_is_closed() {
     }
     let runtime = read(&root().join("src/runtime.rs"));
     assert!(runtime.contains("pub fn on_unhosted_tab<F>(mut self, handler: F) -> Self"));
+    assert!(runtime.contains("F: Fn(url::Url, std::path::PathBuf) + Send + Sync + 'static,"));
     let engine = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/engine.rs"));
     assert!(engine.contains(".on_unhosted_tab(orden_extensions::extensions::tabs::opened)"));
 }
@@ -139,4 +149,65 @@ fn the_eval_observer_never_lets_go_of_its_own_registration_from_inside_its_callb
         "the registration is let go of by a task on the UI thread, after the callback returned"
     );
     assert!(source.contains("struct LetGoOfRegistrationTask"));
+}
+fn body<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
+    source.split(start).nth(1).unwrap_or_default().split(end).next().unwrap_or_default()
+}
+#[test]
+fn every_browser_chrome_makes_is_heard_and_closed_before_the_runtime_exits() {
+    let unhosted = read(&root().join("src/cef_impl/client/unhosted.rs"));
+    let made = body(&unhosted, "fn on_after_created(", "\n    }\n");
+    assert!(made.contains("(self.heard)(Unhosted::Made(browser.clone()));"), "{made}");
+    let closed = body(&unhosted, "fn on_before_close(", "\n    }\n");
+    assert!(closed.contains("(self.heard)(Unhosted::Closed(browser.identifier()));"), "{closed}");
+    let carry = body(&unhosted, "pub(crate) fn carry(", "\n}\n");
+    assert!(carry.contains("Some(&mut client),"), "{carry}");
+    let runtime = read(&root().join("src/runtime.rs"));
+    let closing = body(&runtime, "fn close_all_browsers(&mut self) {", "\n  }\n");
+    assert!(closing.contains("self.state.unhosted.values()"), "{closing}");
+    assert!(closing.contains("host.close_browser(1);"), "{closing}");
+    let done = body(&runtime, "fn exit_if_done(", "\n  }\n");
+    let asked = done
+        .find("self.request_exit(None) {\n      self.close_all_browsers();")
+        .expect("all is closed once leaving");
+    let left = done
+        .find("if self.state.exiting && self.state.unhosted.is_empty() {")
+        .expect("left once all closed");
+    assert!(asked < left && done[left..].contains("event_loop.exit();"), "{done}");
+    let heard = body(
+        &runtime,
+        "Message::Unhosted(browser_client::Unhosted::Closed(id)) => {",
+        "\n      }\n",
+    );
+    assert!(heard.contains("self.state.unhosted.remove(&id);"), "{heard}");
+    assert!(heard.contains("self.exit_if_done(event_loop);"), "{heard}");
+}
+#[test]
+fn on_macos_a_chrome_window_never_comes_forward_nor_brings_orden_forward() {
+    let process = read(&root().join("src/cef_impl/client/process.rs"));
+    let initialized = body(&process, "fn on_context_initialized(&self) {", "\n    }\n");
+    assert!(initialized.contains("crate::platform::keep_chrome_windows_away();"), "{initialized}");
+    let away = read(&root().join("src/platform/macos/unhosted.rs"));
+    assert!(away.contains("c\"BrowserNativeWidgetWindow\""));
+    for kept in
+        ["makeKeyAndOrderFront:", "orderFront:", "orderFrontRegardless", "orderWindow:relativeTo:"]
+    {
+        assert!(away.contains(&format!("sel!({kept})")), "{kept}");
+    }
+    let ordered = body(&away, "extern \"C-unwind\" fn ordered(", "\n}\n");
+    assert!(ordered.contains("if place != ORDERED_OUT {\n    hold();\n    return;"), "{ordered}");
+    let held = body(&away, "fn hold() {", "\n}\n");
+    assert!(held.contains("ASKED.store(NOT_ASKED, Ordering::SeqCst);"), "{held}");
+    let asked = body(&away, "pub(crate) fn activate_unless_held(asked: u8) {", "\n}\n");
+    let later =
+        asked.find("Some(&mut Activated::new())").expect("an activation is carried out later");
+    assert!(
+        asked.find("if HELD.load(Ordering::SeqCst) {").is_some_and(|held| held < later),
+        "{asked}"
+    );
+    let application = read(&root().join("src/platform/macos/application.rs"));
+    for activation in ["activateIgnoringOtherApps:", "activate"] {
+        let method = body(&application, &format!("#[unsafe(method({activation}))]"), "\n    }\n");
+        assert!(method.contains("super::unhosted::activate_unless_held("), "{method}");
+    }
 }

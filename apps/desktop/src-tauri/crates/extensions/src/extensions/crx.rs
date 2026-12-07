@@ -105,7 +105,6 @@ pub fn checked<'a>(bytes: &'a [u8], id: &str, store: Option<Store>) -> Result<Ch
     }
     Ok(Checked { id: id.to_owned(), key, zip })
 }
-#[cfg(test)]
 pub fn id_of_key(key: &[u8]) -> String {
     super::link::id_of(&Sha256::digest(key)[..16])
 }

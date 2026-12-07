@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 interface Opened {
   url: string
   ask: string
+  kept?: { apart: string | null; inPrivate: boolean }
 }
 const world = vi.hoisted(() => ({
   opened: [] as Opened[],
@@ -12,8 +13,8 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    openPage: (url: string, ask: string) => {
-      world.opened.push({ url, ask })
+    openPage: (url: string, ask: string, _opener?: string, kept?: { apart: string | null; inPrivate: boolean }) => {
+      world.opened.push(kept ? { url, ask, kept } : { url, ask })
       return 'tab'
     },
   },
@@ -77,4 +78,41 @@ test("an extension's own page it opened by itself is a tab too, and no other of 
   const page = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/welcome.html?installed'
   showPages([page, 'chrome-extension://not-an-id/welcome.html', 'chrome://settings/'])
   expect(world.opened).toEqual([{ url: page, ask: 'front' }])
+})
+test("a page an extension opened in a note's own web data, or privately, opens in front where it was opened", async () => {
+  world.waiting = [{ url: 'https://account.example/authorize?app=x', store: 'note_3f9a0c17e2b4d685', private: false }]
+  await hearPages()
+  world.heard?.({
+    payload: [{ url: 'https://private.example/', store: null, private: true }, 'https://shared.example/'],
+  })
+  expect(world.opened).toEqual([
+    {
+      url: 'https://account.example/authorize?app=x',
+      ask: 'front',
+      kept: { apart: '3f9a0c17e2b4d685', inPrivate: false },
+    },
+    { url: 'https://private.example/', ask: 'front', kept: { apart: null, inPrivate: true } },
+    { url: 'https://shared.example/', ask: 'front' },
+  ])
+})
+test('nothing but a page on the web opens where it was opened, and never in other web data than it names', () => {
+  showPages([
+    { url: 'javascript:alert(1)', store: 'note_3f9a0c17e2b4d685', private: false },
+    { url: 'https://fine.example/', store: 42, private: false },
+    { url: 'https://fine.example/', store: 'note_3f9a0c17e2b4d685', private: true },
+    { url: 'https://fine.example/', store: 'note_3f9a0c17e2b4d685' },
+    { url: 'https://fine.example/' },
+    null,
+  ])
+  expect(world.opened).toEqual([])
+})
+test("a page opened in web data that is not a note's own opens in the global web data, not nowhere", () => {
+  showPages([
+    { url: 'https://space.example/', store: 'space_0-k3j9x2', private: false },
+    { url: 'https://site.example/', store: 'site_github.com', private: false },
+  ])
+  expect(world.opened).toEqual([
+    { url: 'https://space.example/', ask: 'front', kept: { apart: null, inPrivate: false } },
+    { url: 'https://site.example/', ask: 'front', kept: { apart: null, inPrivate: false } },
+  ])
 })

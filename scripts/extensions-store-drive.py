@@ -81,10 +81,15 @@ ADD = """(() => {
   if (!add) return { text: (document.body?.innerText ?? '').replace(/\\s+/g, ' ').slice(0, 400), buttons: all.map((one) => one.innerText.trim()).filter(Boolean).slice(0, 16) }
   add.scrollIntoView({ block: 'center' })
   const box = add.getBoundingClientRect()
-  const x = box.left + box.width / 2
-  const y = box.top + box.height / 2
-  const at = document.elementFromPoint(x, y)
-  return { x, y, disabled: add.disabled, hit: !!at && (at === add || add.contains(at)), words: add.innerText.trim() }
+  const steps = [0.5, 0.25, 0.75, 0.1, 0.9]
+  const points = steps.flatMap((down) => steps.map((across) => [box.left + box.width * across, box.top + box.height * down]))
+  const on = (x, y) => {
+    const at = document.elementFromPoint(x, y)
+    return !!at && (at === add || add.contains(at))
+  }
+  const open = points.find(([x, y]) => [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]].every(([a, b]) => on(x + a, y + b)))
+  const [x, y] = open ?? points[0]
+  return { x, y, disabled: add.disabled, hit: !!open, words: add.innerText.trim() }
 })()"""
 MARKS = """(() => {
   const found = new Set()
@@ -225,10 +230,21 @@ def installed(drive: Drive, how: str) -> dict[str, Any]:
 def pasted(drive: Drive) -> dict[str, Any]:
     drive.step("the Extensions button in the web bar is pressed")
     drive.waited("!!document.querySelector('[data-opens=\"extensions\"]')", 30, "the web bar has no Extensions button")
-    drive.eval("document.querySelector('[data-opens=\"extensions\"]').click(); return true")
-    drive.waited(BUBBLE, 15, "the Extensions bubble did not open")
-    drive.step("the Web Store link is pasted into the bubble's field and sent")
-    drive.waited(FILL, 15, f"the bubble has no field labelled {FIELD!r}")
+    filled: Any = None
+    for _ in range(3):
+        filled = None
+        drive.eval("document.querySelector('[data-opens=\"extensions\"]').click(); return true")
+        drive.waited(BUBBLE, 15, "the Extensions bubble did not open")
+        drive.step("the Web Store link is pasted into the bubble's field and sent")
+        until = time.monotonic() + 15
+        while time.monotonic() < until and drive.eval(BUBBLE) and filled != "submitted":
+            filled = drive.eval(FILL)
+            time.sleep(0.5)
+        if filled == "submitted":
+            break
+        print("the Extensions bubble closed before its field was filled, a tab an extension opened took the front: it is opened again", flush=True)
+    if filled != "submitted":
+        drive.fail(f"the bubble has no field labelled {FIELD!r}: {filled!r}")
     time.sleep(1)
     drive.shot("link-sent")
     one = installed(drive, "pasting the Web Store link")

@@ -27,9 +27,24 @@ struct Waiting {
     pdfs: Road,
     launched: bool,
 }
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(untagged)]
+pub enum Arrived {
+    Plain(String),
+    Kept { url: String, store: Option<String>, private: bool },
+}
+impl Arrived {
+    pub fn page(url: String, store: Option<String>, private: bool) -> Self {
+        if store.is_none() && !private {
+            Self::Plain(url)
+        } else {
+            Self::Kept { url, store, private }
+        }
+    }
+}
 #[derive(Default)]
 struct Road {
-    waiting: Vec<String>,
+    waiting: Vec<Arrived>,
     listening: HashSet<String>,
 }
 impl Waiting {
@@ -42,6 +57,9 @@ impl Waiting {
 }
 impl Pending {
     pub fn hold(&self, handed: Handed, arrived: Vec<String>) {
+        self.keep(handed, arrived.into_iter().map(Arrived::Plain).collect());
+    }
+    fn keep(&self, handed: Handed, arrived: Vec<Arrived>) {
         if let Ok(mut waiting) = self.0.lock() {
             waiting.road(handed).waiting.extend(arrived);
         }
@@ -63,7 +81,7 @@ impl Pending {
     fn hears(&self, handed: Handed, label: &str) -> bool {
         self.0.lock().is_ok_and(|mut waiting| waiting.road(handed).listening.contains(label))
     }
-    fn take(&self, handed: Handed, label: &str) -> Vec<String> {
+    fn take(&self, handed: Handed, label: &str) -> Vec<Arrived> {
         let Ok(mut waiting) = self.0.lock() else {
             return Vec::new();
         };
@@ -88,11 +106,14 @@ pub fn hold_handed(app: &AppHandle, args: &[std::ffi::OsString], cwd: &std::path
 pub fn take_startup_pages(
     window: tauri::Window,
     pending: tauri::State<'_, Pending>,
-) -> Vec<String> {
+) -> Vec<Arrived> {
     pending.take(Handed::Pages, window.label())
 }
 #[tauri::command]
-pub fn take_startup_pdfs(window: tauri::Window, pending: tauri::State<'_, Pending>) -> Vec<String> {
+pub fn take_startup_pdfs(
+    window: tauri::Window,
+    pending: tauri::State<'_, Pending>,
+) -> Vec<Arrived> {
     pending.take(Handed::Pdfs, window.label())
 }
 pub fn second_launch_heard(app: &AppHandle, argv: Vec<String>, cwd: String) {
@@ -174,6 +195,12 @@ pub fn in_background<A: AsRef<std::ffi::OsStr>>(argv: &[A]) -> bool {
     argv.iter().skip(1).any(|one| one.as_ref() == BACKGROUND_FLAG)
 }
 pub fn hand_over(app: &AppHandle, handed: Handed, arrived: Vec<String>) {
+    handed_over(app, handed, arrived.into_iter().map(Arrived::Plain).collect());
+}
+pub fn hand_over_page(app: &AppHandle, url: String, store: Option<String>, private: bool) {
+    handed_over(app, Handed::Pages, vec![Arrived::page(url, store, private)]);
+}
+fn handed_over(app: &AppHandle, handed: Handed, arrived: Vec<Arrived>) {
     if arrived.is_empty() {
         return;
     }
@@ -189,9 +216,9 @@ pub fn hand_over(app: &AppHandle, handed: Handed, arrived: Vec<String>) {
             }
             let _ = app.emit_to(label.as_str(), handed.event(), arrived);
         }
-        Handover::Hold => pending.hold(handed, arrived),
+        Handover::Hold => pending.keep(handed, arrived),
         Handover::HoldAndOpen => {
-            pending.hold(handed, arrived);
+            pending.keep(handed, arrived);
             let _ = open_again(app);
         }
     }
@@ -345,7 +372,7 @@ fn free_label(app: &AppHandle) -> String {
 mod tests {
     use super::{
         handed_by, in_background, receiver, restarted_with, token_in, unread_link, without_ours,
-        Handed, Handover, Pending, Seen, BACKGROUND_FLAG,
+        Arrived, Handed, Handover, Pending, Seen, BACKGROUND_FLAG,
     };
 
     fn window(label: &str, focused: bool, listening: bool) -> Seen {
@@ -380,7 +407,10 @@ mod tests {
         let pending = Pending::default();
         pending.hold(Handed::Pages, vec!["https://example.com/".into()]);
         assert!(!pending.is_listening("main"));
-        assert_eq!(pending.take(Handed::Pages, "main"), vec!["https://example.com/".to_owned()]);
+        assert_eq!(
+            pending.take(Handed::Pages, "main"),
+            vec![Arrived::Plain("https://example.com/".to_owned())]
+        );
         assert!(pending.is_listening("main"));
         assert!(pending.take(Handed::Pages, "main").is_empty());
     }
@@ -390,10 +420,38 @@ mod tests {
         pending.hold(Handed::Pdfs, vec![r"C:\Downloads\a.pdf".into()]);
         assert!(pending.take(Handed::Pages, "main").is_empty());
         assert!(!pending.hears(Handed::Pdfs, "main"));
-        assert_eq!(pending.take(Handed::Pdfs, "main"), vec![r"C:\Downloads\a.pdf".to_owned()]);
+        assert_eq!(
+            pending.take(Handed::Pdfs, "main"),
+            vec![Arrived::Plain(r"C:\Downloads\a.pdf".to_owned())]
+        );
         assert!(pending.hears(Handed::Pdfs, "main"));
         pending.forget("main");
         assert!(!pending.hears(Handed::Pdfs, "main"));
+    }
+    #[test]
+    fn a_page_opened_in_web_data_of_its_own_or_privately_waits_with_where_it_belongs() {
+        let pending = Pending::default();
+        let page = |store: Option<&str>, private| {
+            Arrived::page("https://account.example/".into(), store.map(str::to_owned), private)
+        };
+        pending.keep(
+            Handed::Pages,
+            vec![page(Some("note_3f9a0c17e2b4d685"), false), page(None, true)],
+        );
+        pending.keep(Handed::Pages, vec![page(None, false)]);
+        let taken = serde_json::to_value(pending.take(Handed::Pages, "main")).expect("said");
+        assert_eq!(
+            taken,
+            serde_json::json!([
+                { "url": "https://account.example/", "store": "note_3f9a0c17e2b4d685", "private": false },
+                { "url": "https://account.example/", "store": null, "private": true },
+                "https://account.example/",
+            ])
+        );
+        let source = include_str!("launch.rs").replace('\r', "");
+        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        assert!(!code.contains("Handover::Hold | Handover::HoldAndOpen => hand_over("));
+        assert_eq!(code.matches("app.emit_to(label.as_str(), handed.event(), arrived)").count(), 1);
     }
     #[test]
     fn a_window_that_went_listens_for_nothing() {

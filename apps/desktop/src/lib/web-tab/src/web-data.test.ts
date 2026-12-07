@@ -74,6 +74,12 @@ describe('a web note’s own web data', () => {
     expect(await webData.store('3f9a0c17e2b4d685')).toBe('note_3f9a0c17e2b4d685')
     expect(webData.history()).toBe('orden:web-visits')
   })
+  test('a store names the note it keeps apart, and no other store names one', async () => {
+    const { ownOf, ownStore } = await import('./web-data.svelte')
+    expect(ownOf(ownStore('3f9a0c17e2b4d685') ?? '')).toBe('3f9a0c17e2b4d685')
+    for (const other of ['', 'note_', 'space_0-k3j9x2', 'site_0-k3j9x2_ethz.ch', 'notes_1'])
+      expect(ownOf(other)).toBeNull()
+  })
   test('a fresh id is sixteen hex digits, another each time, and a name the crate takes', async () => {
     const { freshOwn } = await import('./web-data.svelte')
     const one = freshOwn()

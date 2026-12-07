@@ -137,6 +137,24 @@ define_class!(
       app.activateWithOptions(NSApplicationActivationOptions::ActivateIgnoringOtherApps);
     }
 
+    #[unsafe(method(activateIgnoringOtherApps:))]
+    fn activate_ignoring_other_apps(&self, ignoring: Bool) {
+      super::unhosted::activate_unless_held(if ignoring.as_bool() {
+        super::unhosted::ACTIVATE_IGNORING_OTHERS
+      } else {
+        super::unhosted::ACTIVATE_LEAVING_OTHERS
+      });
+    }
+
+    #[unsafe(method(activate))]
+    fn activate_unless_held(&self) {
+      super::unhosted::activate_unless_held(if NSApplication::class().responds_to(sel!(activate)) {
+        super::unhosted::ACTIVATE
+      } else {
+        super::unhosted::ACTIVATE_IGNORING_OTHERS
+      });
+    }
+
     #[unsafe(method(terminate:))]
     unsafe fn terminate(&self, _sender: Option<&AnyObject>) {
       if let Some(delegate) = self.delegate() {

@@ -29,6 +29,7 @@ use manifest::About;
 
 const CHANGED: &str = "orden://extensions";
 static WRITING: Mutex<()> = Mutex::new(());
+static LISTING: Mutex<()> = Mutex::new(());
 static PROBLEMS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 static PENDING: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(RwLock::default);
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(20);
@@ -46,6 +47,7 @@ pub fn kept(app: &AppHandle) -> Vec<Kept> {
     root(app).map(|root| library::read(&root)).unwrap_or_default()
 }
 fn listed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
+    let _listing = LISTING.held();
     let list: Vec<(Kept, PathBuf)> = {
         static TIDIED: std::sync::Once = std::sync::Once::new();
         if let Ok(root) = root(app) {
@@ -197,6 +199,9 @@ pub fn preinstall(app: &AppHandle) {
 fn browser(method: &str, params: Value) -> Result<Value, String> {
     orden_web::engine::extensions_cdp(method, &params, PATIENCE)
 }
+fn global(app: &AppHandle) -> impl FnMut(&str, Value) -> Result<Value, String> + '_ {
+    move |method, params| chromium::in_global(app, method, params, browser)
+}
 fn land(cdp: &mut impl FnMut(&str, Value) -> Result<Value, String>, one: &Kept, folder: &Path) {
     let problem =
         if manifest::fault(folder).is_some() { None } else { live::landed(cdp, one, folder) };
@@ -321,7 +326,7 @@ fn listed_as(
         one
     };
     let folder = library::folder_of(root, &one.id, &one.version);
-    land(&mut browser, &one, &folder);
+    land(&mut global(app), &one, &folder);
     let _ = listed(app);
     changed(app);
     Ok(shown(one, &folder))
@@ -352,7 +357,7 @@ pub async fn extensions_set(
                     if !may_wait(on, library::running(&folder), chromium::blocked()) {
                         return Err(why);
                     }
-                    turned(&mut browser, one, &folder, on);
+                    turned(&mut global(&app), one, &folder, on);
                 }
                 (Ok(()), None) => {}
             }
@@ -395,7 +400,7 @@ pub async fn extensions_remove(app: AppHandle, id: String) -> Result<(), String>
             Some(one) => {
                 let running = library::running(&library::folder_of(&root, &one.id, &one.version));
                 taken_out(
-                    &mut browser,
+                    &mut global(&app),
                     &id,
                     || chromium::remove(&app, &id),
                     || chromium::has(&app, &id),
@@ -848,5 +853,33 @@ mod tests {
         assert!(may_wait(false, false, false));
         assert!(may_wait(true, true, false));
         assert!(may_wait(true, false, false));
+    }
+    #[test]
+    fn a_listing_begun_before_a_load_never_leaves_its_pending_over_the_one_after() {
+        let source = include_str!("extensions.rs").replace('\r', "");
+        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        let body = code.split("\nfn listed(").nth(1).unwrap_or_default();
+        let body = body.split("\n}\n").next().unwrap_or_default();
+        let held = body.find("LISTING.held()").expect("one listing at a time");
+        let read = body.find("chromium::installed(app)").expect("what Chromium has");
+        let written = body.find("*PENDING.write()").expect("what waits for a restart");
+        assert!(held < read && read < written, "{body}");
+    }
+    #[test]
+    fn every_load_and_removal_goes_through_the_global_web_data_first() {
+        let source = include_str!("extensions.rs").replace('\r', "");
+        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        let electron = code.split("#[cfg(feature = \"electron\")]\npub fn preinstall(").nth(1);
+        let electron = electron.unwrap_or_default().split("\n}\n").next().unwrap_or_default();
+        assert_eq!(code.matches("&mut browser").count(), 1);
+        assert_eq!(electron.matches("&mut browser").count(), 1);
+        assert_eq!(code.matches("fn browser(").count(), 1);
+        assert_eq!(
+            code.matches("&mut global(&app)").count() + code.matches("&mut global(app)").count(),
+            3
+        );
+        let global = code.split("fn global(").nth(1).unwrap_or_default();
+        let global = global.split("\n}\n").next().unwrap_or_default();
+        assert!(global.contains("chromium::in_global(app, method, params, browser)"), "{global}");
     }
 }

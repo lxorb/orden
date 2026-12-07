@@ -6,11 +6,26 @@ pub fn named(asked: Option<&str>) -> Result<Option<&str>, String> {
         Err(refused) => Err(refused.message),
     }
 }
+pub fn of_profile(profile: &std::path::Path) -> Option<String> {
+    orden_web_engine::StoreName::of_profile(profile).map(|one| one.as_str().to_owned())
+}
 #[cfg(test)]
 mod tests {
     use super::named;
     use orden_web_engine::LONGEST_STORE_NAME as LONGEST;
 
+    #[test]
+    fn a_tab_an_extension_opens_is_named_by_the_profile_it_was_opened_in() {
+        let root = std::path::Path::new("/config/chromium");
+        assert_eq!(
+            super::of_profile(&root.join("store-note_3f9a0c17e2b4d685")).as_deref(),
+            Some("note_3f9a0c17e2b4d685")
+        );
+        assert_eq!(super::of_profile(root), None);
+        assert_eq!(super::of_profile(&root.join("app")), None);
+        assert_eq!(super::of_profile(&root.join("store-..")), None);
+        assert_eq!(super::of_profile(std::path::Path::new("")), None);
+    }
     #[test]
     fn no_name_is_the_shared_store() {
         assert_eq!(named(None), Ok(None));

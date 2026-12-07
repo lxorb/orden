@@ -18,6 +18,7 @@ mod context_menu;
 mod display;
 mod download;
 mod drag;
+mod file_dialog;
 mod focus;
 mod frame;
 mod js_dialog;
@@ -28,6 +29,8 @@ mod permission;
 mod process;
 mod unhosted;
 
+pub(crate) use unhosted::{Unhosted, carry};
+
 use command::{TauriCefCommandHandler, TauriCefCommandHandlerArgs};
 use context_menu::TauriCefContextMenuHandler;
 use display::{TauriCefDisplayHandler, TauriCefDisplayHandlerArgs};
@@ -37,6 +40,7 @@ pub(crate) use drag::{
   DragDropEventTarget, DragDropScriptEvent, DragDropState, WebDragDropResourceRequestHandler,
   WebDragDropResourceRequestHandlerArgs, drag_drop_initialization_script, event_from_script_event,
 };
+use file_dialog::TauriCefDialogHandler;
 use focus::TauriCefFocusHandler;
 use js_dialog::TauriCefJsDialogHandler;
 use keyboard::TauriCefKeyboardHandler;
@@ -287,6 +291,10 @@ wrap_with_args! {
         self.devtools_enabled,
         self.opener.is_none().then(|| self.label.clone()),
       ))
+    }
+
+    fn dialog_handler(&self) -> Option<DialogHandler> {
+      self.opener.is_none().then(|| TauriCefDialogHandler::new(self.label.clone()))
     }
 
     fn focus_handler(&self) -> Option<FocusHandler> {
