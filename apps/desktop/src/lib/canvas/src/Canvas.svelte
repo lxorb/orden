@@ -45,6 +45,9 @@
     pickedBox,
     resizedPick,
     sized,
+    type WordsChange,
+    wordsChanged,
+    wordsLook,
     subset,
     turnedInk,
     withText,
@@ -1311,6 +1314,7 @@
     return { at: rubAt, whole: gesture.whole, reach: rubReach(pens.eraser, gesture.whole, touch) }
   })
   const pickedWidth = $derived(store.canvas.ink.find((one) => store.isPicked(one.id))?.size)
+  const pickedWords = $derived(wordsLook(store.canvas, store.picked))
   const onFrame = $derived(store.canvas.nodes.some((node) => node.type === 'group' && picked.has(node.id)))
   const bare = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
   const papers = $derived(store.canvas.nodes.filter(isPaper))
@@ -1606,10 +1610,12 @@
       below={overPicked.below}
       colour={pickedColour}
       size={pickedWidth}
+      words={pickedWords}
       recent={pens.recent}
       grouping={onFrame ? 'ungroup' : store.picked.length > 1 ? 'group' : null}
       oncolour={colourPicked}
       onsize={(size: number, drag: string) => store.edit(sized(store.canvas, store.picked, size), drag)}
+      onwords={(change: WordsChange) => store.edit(wordsChanged(store.canvas, store.picked, change))}
       onduplicate={() => run.duplicate(store)}
       ondelete={() => run.remove(store)}
       ongroup={() => (onFrame ? run.ungroup(store) : run.group(store))}

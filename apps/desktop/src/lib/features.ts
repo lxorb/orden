@@ -175,6 +175,14 @@ providePort('commands.app', {
     return appCommands(view as Parameters<typeof appCommands>[0])
   },
 })
+providePort('editor.menu', {
+  show: (event, view, path) => {
+    void Promise.all([import('./editor-menu/src/api'), commandRowsLoaded()]).then(([{ showEditorMenu }]) => {
+      const editor = view as NonNullable<Parameters<typeof showEditorMenu>[1]>
+      if (editor.dom.isConnected) showEditorMenu(event, editor, path)
+    })
+  },
+})
 if (__AI__) registerCommandRows('ai-accounts', async () => (await import('./ai-providers/src/api')).accountRows)
 registerCommandRows('record', async () => (await import('./dictation/src/api')).recordRows)
 setListScrollbar((list, host) => {

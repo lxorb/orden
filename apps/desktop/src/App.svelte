@@ -134,7 +134,7 @@
   }
   const view = $derived(views.of(workspace.panes.focusedId))
   const padOver = $derived(viewport.touch && pad.on)
-  const writingIn = $derived(padOver ? (pad.view ?? view) : view)
+  const writingIn = $derived(padOver ? (pad.view ?? view) : (views.writing ?? view))
   const fabLabel = $derived(hiddenKinds.offers('note') ? 'New note' : 'New tab')
   type SystemMenu = Awaited<ReturnType<typeof systemMenu>>
   let keepsSystemMenu: SystemMenu['keepsSystemMenu'] = () => false

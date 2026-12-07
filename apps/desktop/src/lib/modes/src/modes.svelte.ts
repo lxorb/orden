@@ -389,6 +389,9 @@ class Modes {
     this.views.delete(view)
     this.vimModes.delete(view)
   }
+  sourceable(view: EditorView | undefined): boolean {
+    return !!view && this.shown.has(view)
+  }
   toggleSource(view?: EditorView) {
     const shown = view ? this.shown.get(view) : undefined
     if (!view || !shown) return

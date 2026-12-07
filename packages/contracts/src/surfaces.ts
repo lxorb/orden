@@ -133,8 +133,12 @@ export interface ShellFocusPort {
 export interface AppCommandsPort {
   rows(view: object | undefined): Promise<readonly CommandExtension[]>
 }
+export interface EditorMenuPort {
+  show(event: MouseEvent, view: object, path: string | null): void
+}
 export interface SurfacePorts {
   readonly 'commands.app': AppCommandsPort
+  readonly 'editor.menu': EditorMenuPort
   readonly search: SearchPort
   readonly 'shell.focus': ShellFocusPort
   readonly 'shell.notice': NoticePort

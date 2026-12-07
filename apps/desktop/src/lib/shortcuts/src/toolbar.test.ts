@@ -40,6 +40,9 @@ describe('the bar over a selection', () => {
       'format.clear',
     ])
   })
+  test('draws highlight as the marker it is, not a letter', () => {
+    expect(glyphFor('format.highlight')).not.toBeNull()
+  })
   test('and every button on either bar is a command something can press', () => {
     for (const id of [...barFor(false), ...barFor(true)]) expect(runnable(id)).toBe(true)
   })

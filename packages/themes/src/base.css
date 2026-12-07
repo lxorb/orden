@@ -267,26 +267,26 @@ select option {
   color: var(--muted);
   text-decoration-color: var(--muted);
 }
-#write mark {
+:is(#write, .orden-rendered) mark {
   background: var(--accent-soft);
   color: var(--text-strong);
   border-radius: 3px;
   padding: 0.1em 0.22em;
   box-decoration-break: clone;
 }
-#write mark.tone-1 {
+:is(#write, .orden-rendered) mark.tone-1 {
   background: var(--mark-1);
 }
-#write mark.tone-2 {
+:is(#write, .orden-rendered) mark.tone-2 {
   background: var(--mark-2);
 }
-#write mark.tone-4 {
+:is(#write, .orden-rendered) mark.tone-4 {
   background: var(--mark-4);
 }
-#write mark.tone-5 {
+:is(#write, .orden-rendered) mark.tone-5 {
   background: var(--mark-5);
 }
-#write mark.tone-6 {
+:is(#write, .orden-rendered) mark.tone-6 {
   background: var(--mark-6);
 }
 #write sub,
@@ -2249,8 +2249,8 @@ figure.query {
     outline: 2px solid Highlight;
     outline-offset: -1px;
   }
-  #write mark,
-  #write mark[class] {
+  :is(#write, .orden-rendered) mark,
+  :is(#write, .orden-rendered) mark[class] {
     background: Mark;
     color: MarkText;
   }

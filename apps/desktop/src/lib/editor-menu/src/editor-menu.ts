@@ -21,6 +21,7 @@ import Copy from 'lucide/dist/esm/icons/copy.mjs'
 import Eraser from 'lucide/dist/esm/icons/eraser.mjs'
 import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
 import FileCode from 'lucide/dist/esm/icons/file-code.mjs'
+import Highlighter from 'lucide/dist/esm/icons/highlighter.mjs'
 import Italic from 'lucide/dist/esm/icons/italic.mjs'
 import Link from 'lucide/dist/esm/icons/link.mjs'
 import IndentDecrease from 'lucide/dist/esm/icons/list-indent-decrease.mjs'
@@ -36,6 +37,7 @@ import Scissors from 'lucide/dist/esm/icons/scissors.mjs'
 import Send from 'lucide/dist/esm/icons/send.mjs'
 import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
 import SquareCode from 'lucide/dist/esm/icons/square-code.mjs'
+import Strikethrough from 'lucide/dist/esm/icons/strikethrough.mjs'
 import StarOff from 'lucide/dist/esm/icons/star-off.mjs'
 import Star from 'lucide/dist/esm/icons/star.mjs'
 import Table from 'lucide/dist/esm/icons/table.mjs'
@@ -52,6 +54,7 @@ import {
   clearFormatting,
   type EditorState,
   type EditorView,
+  highlightSelection,
   linkNameAt,
   type NoteJump,
   insertCodeFence,
@@ -69,6 +72,7 @@ import {
   toggleBulletList,
   toggleOrderedList,
   setCalloutSign,
+  toggleHighlight,
   toggleQuote,
   toggleWrap,
   type Transaction,
@@ -92,6 +96,7 @@ import {
   turnBlocksInto,
 } from '@orden/editor/menu'
 import { type CommandPlace, commandRows } from '@orden/contracts'
+import { HIGHLIGHT_COLOURS } from '@orden/markdown/highlights'
 import { copyPicture, copySelection, copyText, cutSelection } from '../../ui-controls/src/api'
 import { countText } from '../../documents/src/api'
 import { linkTo } from '../../link-format/src/api'
@@ -331,6 +336,30 @@ function editorMenu(
     DIVIDER,
     { label: 'Bold', icon: Bold, hint: shortcuts.hint('format.bold'), run: run(toggleWrap('**')) },
     { label: 'Italic', icon: Italic, hint: shortcuts.hint('format.italic'), run: run(toggleWrap('*')) },
+    {
+      label: 'Strikethrough',
+      icon: Strikethrough,
+      hint: shortcuts.hint('format.strikethrough'),
+      run: run(toggleWrap('~~')),
+    },
+    {
+      label: 'Highlight',
+      icon: Highlighter,
+      hint: shortcuts.hint('format.highlight'),
+      run: run(highlightSelection),
+      more: () =>
+        Promise.resolve(
+          HIGHLIGHT_COLOURS.map((colour) => ({
+            label: colour.name,
+            dot: `var(--canvas-${colour.tone ?? 3})`,
+            checked: colour.tone === modes.highlightTone,
+            run: () => {
+              modes.setHighlightTone(colour.tone)
+              runCommand(view, toggleHighlight(colour))
+            },
+          })),
+        ),
+    },
     { label: 'Code', icon: Code, hint: shortcuts.hint('format.code'), run: run(toggleWrap('`')) },
     { label: 'Link', icon: Link, hint: shortcuts.hint('format.link'), run: run(insertLink) },
     {
@@ -376,13 +405,17 @@ function editorMenu(
     { label: 'Page break', icon: SeparatorHorizontal, run: run(insertPageBreak) },
     DIVIDER,
     ...composerEntries(view),
-    DIVIDER,
-    {
-      label: modes.sourceIn(view) ? 'Leave source mode' : 'Source mode',
-      icon: FileCode,
-      hint: shortcuts.hint('app.source'),
-      run: () => modes.toggleSource(view),
-    },
+    ...(modes.sourceable(view)
+      ? [
+          DIVIDER,
+          {
+            label: modes.sourceIn(view) ? 'Leave source mode' : 'Source mode',
+            icon: FileCode,
+            hint: shortcuts.hint('app.source'),
+            run: () => modes.toggleSource(view),
+          },
+        ]
+      : []),
   ]
 }
 function recordingEntries(view: EditorView | undefined, at: number | null): MenuEntry[] {

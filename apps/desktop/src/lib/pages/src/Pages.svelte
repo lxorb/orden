@@ -83,6 +83,9 @@
     paperInk,
     rubbedBetween,
     sized,
+    type WordsChange,
+    wordsChanged,
+    wordsLook,
     strokesInLasso,
     Stylus,
     tidied,
@@ -1348,6 +1351,8 @@
       grouping={null}
       oncolour={colourPicked}
       onsize={(size: number, drag: string) => store.edit(sized(canvas, store.picked, size), drag)}
+      words={wordsLook(canvas, store.picked)}
+      onwords={(change: WordsChange) => store.edit(wordsChanged(canvas, store.picked, change))}
       onduplicate={duplicatePicked}
       ondelete={deletePicked}
       ongroup={() => undefined}

@@ -30,6 +30,7 @@ interface TextNode extends NodeBase {
   bare?: true
   size?: number
   fit?: true
+  align?: TextAlign
 }
 interface FileNode extends NodeBase {
   type: 'file'
@@ -148,6 +149,10 @@ export const textSized = (value: unknown): number | undefined =>
   isNumber(value) && value > 0
     ? Math.min(LARGEST_TEXT, Math.max(SMALLEST_TEXT, Math.round(value * 10) / 10))
     : undefined
+export const TEXT_ALIGNS = ['center', 'right'] as const
+export type TextAlign = (typeof TEXT_ALIGNS)[number]
+export const textAligned = (value: unknown): TextAlign | undefined =>
+  TEXT_ALIGNS.find((one) => one === value)
 export const DEFAULT_WIDTH = 250
 export const DEFAULT_HEIGHT = 60
 const one = <T extends string>(value: unknown, allowed: readonly T[]): T | undefined =>
@@ -395,7 +400,13 @@ export function nodeOf(value: unknown): CanvasNode | null {
   const node = readNode(value)
   if (node?.type !== 'text' || !isRecord(value)) return node
   const size = textSized(value.size)
-  return { ...node, ...(size === undefined ? {} : { size }), ...(value.fit === true ? { fit: true } : {}) }
+  const align = textAligned(value.align)
+  return {
+    ...node,
+    ...(size === undefined ? {} : { size }),
+    ...(value.fit === true ? { fit: true } : {}),
+    ...(align === undefined ? {} : { align }),
+  }
 }
 export const readCanvas = (text: string): Canvas => canvasIn(text) ?? emptyCanvas()
 export function holdsCanvas(text: string): boolean {
@@ -484,12 +495,19 @@ export function canvasIn(text: string): Canvas | null {
     }
   }
   const sizes = isRecord(own.sizes) ? own.sizes : {}
+  const aligns = isRecord(own.align) ? own.align : {}
   const fit = new Set(Array.isArray(own.fit) ? own.fit.filter(isString) : [])
   for (const [at, node] of nodes.entries()) {
     if (node.type !== 'text') continue
     const size = Object.hasOwn(sizes, node.id) ? textSized(sizes[node.id]) : undefined
-    if (size !== undefined || fit.has(node.id)) {
-      nodes[at] = { ...node, ...(size === undefined ? {} : { size }), ...(fit.has(node.id) ? { fit: true } : {}) }
+    const align = Object.hasOwn(aligns, node.id) ? textAligned(aligns[node.id]) : undefined
+    if (size !== undefined || align !== undefined || fit.has(node.id)) {
+      nodes[at] = {
+        ...node,
+        ...(size === undefined ? {} : { size }),
+        ...(fit.has(node.id) ? { fit: true } : {}),
+        ...(align === undefined ? {} : { align }),
+      }
     }
   }
   firstOfEach(own.shapes, readShape, ids, nodes)
@@ -659,6 +677,10 @@ function ownRuns(canvas: Canvas): string[][] {
     node.type === 'text' && node.size ? [[node.id, node.size] as const] : [],
   )
   const sizes = sized.length ? `,\n\t\t"sizes": ${printed(Object.fromEntries(sized), 2)}` : ''
+  const aligned = canvas.nodes.flatMap((node) =>
+    node.type === 'text' && node.align ? [[node.id, node.align] as const] : [],
+  )
+  const aligns = aligned.length ? `,\n\t\t"align": ${printed(Object.fromEntries(aligned), 2)}` : ''
   const fit = canvas.nodes.filter((node) => node.type === 'text' && node.fit).map((node) => node.id)
   const locked = canvas.nodes.filter((node) => node.locked).map((node) => node.id)
   const at = Object.keys(canvas.at).length ? timeLines(canvas.at) : null
@@ -668,7 +690,7 @@ function ownRuns(canvas: Canvas): string[][] {
   const tint = canvas.icon && canvas.iconColor ? `,\n\t\t"iconColor": ${JSON.stringify(canvas.iconColor)}` : ''
   const owned =
     icon !== '' ||
-    [pages, canvas.ink, shapes, order, words, sized, fit, locked].some((list) => list.length > 0) ||
+    [pages, canvas.ink, shapes, order, words, sized, aligned, fit, locked].some((list) => list.length > 0) ||
     at !== null ||
     gone !== null ||
     moved !== null
@@ -695,6 +717,7 @@ function ownRuns(canvas: Canvas): string[][] {
         (order.length ? `,\n\t\t"order": ${printed(order, 2)}` : '') +
         (words.length ? `,\n\t\t"words": ${printed(words, 2)}` : '') +
         sizes +
+        aligns +
         (fit.length ? `,\n\t\t"fit": ${printed(fit, 2)}` : '') +
         (locked.length ? `,\n\t\t"locked": ${printed(locked, 2)}` : '') +
         (at ? ',\n\t\t"at": ' : ''),

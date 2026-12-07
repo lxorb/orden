@@ -13,6 +13,7 @@
     "ui-kit",
     "workspace",
     "commands",
-    "link-format"
+    "link-format",
+    "markdown"
   ]
 }
