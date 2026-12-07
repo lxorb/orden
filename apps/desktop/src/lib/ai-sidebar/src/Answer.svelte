@@ -7,7 +7,8 @@
 <script lang="ts">
   import { copyText, SAID_FOR } from '../../ui-controls/src/api'
   import { drawInPieces } from './answer-pieces'
-  import { patchHtml } from './patch-html'
+  import { dur } from '../../platform/src/api'
+  import { FADE, patchHtml } from './patch-html'
   import { enlargedFrom } from './enlarge'
 
   interface Props {
@@ -66,7 +67,7 @@
     onclick={press}
     onauxclick={(event) => onfollow?.(event)}
     oncontextmenu={onmenu}
-    {@attach (node: HTMLDivElement) => patchHtml(node, html)}
+    {@attach (node: HTMLDivElement) => patchHtml(node, html, dur(FADE))}
   ></div>
 {:else}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -82,6 +83,19 @@
 {/if}
 
 <style>
+  .live :global(.fresh-words) {
+    animation: fresh-words 360ms ease-out both;
+  }
+  @keyframes -global-fresh-words {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .live :global(.fresh-words) {
+      animation: none;
+    }
+  }
   .words:global(:is(#write, .orden-write)) {
     max-width: none;
     margin: 0;
