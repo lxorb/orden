@@ -83,14 +83,16 @@ const rows = () =>
   }))
 beforeAll(async () => {
   await spaceSets()
+})
+beforeEach(async () => {
+  workspace.tabs = []
+  flushSync()
   workspace.spaces = [{ ...WORK }, { ...OLD }]
   await workspace.showSpace(OLD.id)
   workspace.openBlank('Mountains', '# Mountains')
   await workspace.showSpace(WORK.id)
   workspace.openBlank('Mountain hut', '# Mountain hut')
   await workspace.loadTree()
-})
-beforeEach(() => {
   localStorage.clear()
   workspace.archivedSpaces.set(OLD.root, false)
   target = document.createElement('div')

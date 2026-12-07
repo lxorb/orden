@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
   placed: [] as unknown[],
@@ -24,6 +24,12 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 const { droppedOnBookmarks } = await import('./bookmark-drop')
 await new Promise((done) => setTimeout(done))
+beforeEach(() => {
+  world.placed.length = 0
+  world.kept.length = 0
+  world.landing.at = null
+  world.landing.after = false
+})
 
 test('a saved tab dropped on the Essentials is kept where it lands', () => {
   world.landing.at = 1
@@ -40,5 +46,5 @@ test('a tab with no file is saved and kept there by itself', () => {
 test('a tab that cannot be kept is left alone', () => {
   world.landing.at = 0
   expect(droppedOnBookmarks('private')).toBe(false)
-  expect(world.kept).toEqual([['draft', 0]])
+  expect(world.kept).toEqual([])
 })

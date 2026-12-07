@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { flushSync } from 'svelte'
 
 const answer = vi.hoisted(() => {
@@ -55,17 +55,19 @@ const { sync } = await import('../../src/lib/sync-store/src/api')
 const { commitSpaceName } = await import('../../src/lib/spaces/src/api')
 const { root, watch } = await import('./runes.svelte')
 let stop: (() => void) | undefined
-beforeAll(async () => {
-  workspace.spaces = [{ id: 'notes', name: 'Notes', root: OLD }]
+async function begun(at: string) {
+  workspace.tabs = []
+  flushSync()
+  workspace.spaces = [{ id: 'notes', name: at.slice(1), root: at }]
   workspace.activeSpaceId = 'notes'
-  await workspace.open(`${OLD}/${NOTE}`)
+  await workspace.open(`${at}/${NOTE}`)
   localStorage.setItem(
     'orden:mirrors',
     JSON.stringify({
       account: null,
       seen: true,
       mirrors: {
-        [OLD]: {
+        [at]: {
           spaceId: 'space-1',
           cursor: 1,
           notes: { [NOTE]: { id: 'note-1', version: 1, hash: 'h' } },
@@ -76,9 +78,14 @@ beforeAll(async () => {
     }),
   )
   sync.reread()
+}
+afterEach(() => {
+  stop?.()
+  stop = undefined
+  account.token = null
 })
-afterEach(() => stop?.())
 test('the note is the account’s note at every moment of a space rename', async () => {
+  await begun(OLD)
   const answered: (string | null)[] = []
   stop = root(() => {
     watch(() => {
@@ -96,6 +103,7 @@ test('the note is the account’s note at every moment of a space rename', async
   expect(answered.at(-1)).toBe('note-1')
 })
 test('and at every moment of its own rename, while the account is being told', async () => {
+  await begun(NEW)
   account.token = 'a session'
   const answered: (string | null)[] = []
   stop = root(() => {

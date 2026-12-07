@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { Pane } from './fields'
 import { settingRows } from './palette-rows'
 
@@ -69,6 +69,11 @@ const rows = settingRows(
   [{ section: 'account', label: 'Display name', text: [] }],
   'Settings',
 )
+beforeEach(() => {
+  size = 16
+  numbers = false
+  mode = 'dark'
+})
 describe('every setting as a row', () => {
   test('is each pane, each field and each hand-written row, saying where it is', () => {
     expect(rows.map((one) => `${one.label} (${one.where})`)).toEqual([

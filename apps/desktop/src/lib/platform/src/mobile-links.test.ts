@@ -1,9 +1,9 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const hearing = vi.hoisted(() => ({
   then: (payload: string[]): unknown => payload,
   unlistened: 0,
-  startup: ['orden-chat://chat/c_1'],
+  startup: [] as string[],
 }))
 vi.mock('./tauri', () => ({
   isNative: true,
@@ -23,9 +23,15 @@ vi.mock('@tauri-apps/api/window', () => ({
 }))
 const { heardLinks } = await import('./mobile-bridge')
 const settled = () => new Promise((done) => setTimeout(done, 0))
+beforeEach(() => {
+  hearing.then = (payload) => payload
+  hearing.unlistened = 0
+  hearing.startup.length = 0
+})
 
 describe('the links a phone app is opened with', () => {
   test('reach it from the start and later, until it stops hearing', async () => {
+    hearing.startup.push('orden-chat://chat/c_1')
     const heard: string[] = []
     const stop = heardLinks((link) => heard.push(link))
     await settled()
@@ -43,6 +49,6 @@ describe('the links a phone app is opened with', () => {
     heardLinks((link) => heard.push(link))()
     await settled()
     expect(heard).toEqual([])
-    expect(hearing.unlistened).toBe(2)
+    expect(hearing.unlistened).toBe(1)
   })
 })

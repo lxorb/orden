@@ -52,11 +52,20 @@ vi.spyOn(protection, 'agentsMay').mockImplementation((path) => !String(path).sta
 vi.spyOn(protection, 'locked').mockImplementation((path) => String(path).startsWith('/space/Finance'))
 const { workspaceTabs } = await import('./tabs')
 const { answerTheCrate } = await import('./crate')
-test('a copy of a locked web page made by a split stays behind its lock, for the reader and for agents', async () => {
+const reader = () =>
+  callerOf({
+    id: 'x',
+    name: 'X',
+    scopes: ['workspace', 'workspace.focus', 'browser.reader'],
+    spaces: ['One'],
+    mode: 'unsupervised',
+  })
+async function splitCopy() {
   workspace.collapsePanes()
   workspace.tabs = []
   workspace.spaces = [{ id: 'one', name: 'One', root: '/space' }]
   workspace.activeSpaceId = 'one'
+  lent.length = 0
   notes[LOCKED] = writeShortcut(
     'https://bank.example/account?session=s3cret',
     'Bank',
@@ -65,16 +74,9 @@ test('a copy of a locked web page made by a split stays behind its lock, for the
     null,
     '3f9a0c17e2b4d685',
   )
-  const caller = callerOf({
-    id: 'x',
-    name: 'X',
-    scopes: ['workspace', 'workspace.focus', 'browser.reader'],
-    spaces: ['One'],
-    mode: 'unsupervised',
-  })
   await workspaceTabs({
     verb: 'workspace_tabs',
-    caller,
+    caller: reader(),
     args: { op: 'open', path: 'Finance/Bank.url' },
   })
   const locked = workspace.tabs.find((one) => one.path === LOCKED)
@@ -85,6 +87,10 @@ test('a copy of a locked web page made by a split stays behind its lock, for the
     args: { op: 'split', tab: locked?.id },
   })
   const copy = workspace.tabs.find((one) => one.id !== locked?.id && one.kind === 'web')
+  return { split, copy }
+}
+test('a copy of a locked web page made by a split stays behind its lock, for the reader and for agents', async () => {
+  const { split, copy } = await splitCopy()
   expect(copy?.path).toBeNull()
   expect(protection.locked(noteBehind(copy ?? { kind: 'web', path: null }))).toBe(true)
   expect(JSON.stringify(split)).not.toContain('s3cret')
@@ -93,19 +99,12 @@ test('a copy of a locked web page made by a split stays behind its lock, for the
   expect(lent).toEqual([])
 })
 test('the copy is not saved by an agent, and saved by the reader it is as locked as its note', async () => {
-  const caller = callerOf({
-    id: 'x',
-    name: 'X',
-    scopes: ['workspace', 'workspace.focus', 'browser.reader'],
-    spaces: ['One'],
-    mode: 'unsupervised',
-  })
-  const copy = workspace.tabs.find((one) => one.path === null && one.kind === 'web')
+  const { copy } = await splitCopy()
   expect(copy?.behind).toBe(LOCKED)
   await expect(
     workspaceTabs({
       verb: 'workspace_tabs',
-      caller,
+      caller: reader(),
       args: { op: 'save', tab: copy?.id, path: 'Open/Bank copy.url' },
     }),
   ).rejects.toMatchObject({ code: 'protected' })

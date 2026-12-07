@@ -230,24 +230,27 @@ describe('sorting a real folder in the file explorer', () => {
     expect(shown()).toEqual([...FOLDERS_BY_NAME, ...back(BY_SIZE)])
     made('new 3.txt', 5_000, 8)
     writeFileSync(join(root, 'Ärger.pdf'), 'x'.repeat(3_000_000))
-    ears.heard.get('explorer://changed')?.({ payload: { folders: [root] } })
-    await vi.waitFor(() => {
-      flushSync()
-      expect(shown()).toEqual([
-        ...FOLDERS_BY_NAME,
-        'Ärger.pdf',
-        'file 10.txt',
-        '日記.txt',
-        'new 3.txt',
-        'photo.PNG',
-        'File 2.md',
-      ])
-    })
-    await view.reload()
-    await settle()
-    expect(heads()[2]).toBe('Size ↓')
-    expect(shown()[2]).toBe('Ärger.pdf')
-    writeFileSync(join(root, 'Ärger.pdf'), 'x'.repeat(40))
-    rmSync(join(root, 'new 3.txt'))
+    try {
+      ears.heard.get('explorer://changed')?.({ payload: { folders: [root] } })
+      await vi.waitFor(() => {
+        flushSync()
+        expect(shown()).toEqual([
+          ...FOLDERS_BY_NAME,
+          'Ärger.pdf',
+          'file 10.txt',
+          '日記.txt',
+          'new 3.txt',
+          'photo.PNG',
+          'File 2.md',
+        ])
+      })
+      await view.reload()
+      await settle()
+      expect(heads()[2]).toBe('Size ↓')
+      expect(shown()[2]).toBe('Ärger.pdf')
+    } finally {
+      made('Ärger.pdf', 40, 2)
+      rmSync(join(root, 'new 3.txt'), { force: true })
+    }
   })
 })

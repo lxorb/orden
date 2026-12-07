@@ -67,7 +67,7 @@ describe('a drop on the file list', () => {
 })
 describe('a bookmark carried over the file list', () => {
   test('is a move where it is a tile, and nothing otherwise', async () => {
-    const { carryBookmark, carriedNothing } = await import('./drag-paths')
+    const { carryBookmark, carriedNothing, landing } = await import('./drag-paths')
     const tile = transfer()
     carryBookmark(tile, { kind: 'note', path: 'a.md', text: '' }, 0, true)
     expect(landing(drop(tile), 'linux')).toBe('move')
