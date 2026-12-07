@@ -777,7 +777,7 @@ class Phone:
             time.sleep(2)
         self.shot(shot)
         return drawn
-    def prints_out(self, what: str, shot: str, named: Callable[[str], bool]) -> str | None:
+    def prints_out(self, what: str, shot: str, named: Callable[[str], bool], paper: str = "") -> str | None:
         drawn = self.print_screen(what, shot)
         if not drawn:
             return None
@@ -790,6 +790,10 @@ class Phone:
                 return None
             time.sleep(2)
             drawn = self.print_screen(what, f"{shot}-pdf")
+        shown = next((one.get("text", "") for one in drawn if one.get("resource-id", "").endswith(":id/paper_size_summary")), "")
+        self.say(f"{what}: the print screen opens on {shown or 'no paper'}")
+        if paper and paper not in shown:
+            self.wrong(f"the print screen for {what} opens on {shown or 'no paper'}, not the {paper} chosen")
         if not self.pressed_on_screen(shot, lambda one: one.get("resource-id", "").endswith(":id/print_button") and one.get("enabled") == "true"):
             self.wrong(f"the print screen for {what} offers no button to save the PDF")
             self.back()

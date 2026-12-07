@@ -347,7 +347,7 @@ def prints(page: Page) -> None:
     if hidden:
         wrong(f"the PDF sheet's Export is covered by {hidden}")
     page.press("[data-pdf-go]")
-    PHONE.prints_out("Export as PDF", "17-pdf", lambda one: one.startswith("Heron") and one.endswith(".pdf"))
+    PHONE.prints_out("Export as PDF", "17-pdf", lambda one: one.startswith("Heron") and one.endswith(".pdf"), "A4")
     back_in_notes("saving the PDF")
     export_tab(page, "[data-export-print]")
     if PHONE.print_screen("Print", "18-print"):
