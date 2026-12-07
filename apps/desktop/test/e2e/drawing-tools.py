@@ -185,6 +185,39 @@ def templates(page: Page, scheme: str) -> None:
         wrong(f"[{scheme}] a new page does not follow the ruling of the one before: {kept}")
     else:
         say(f"ok   [{scheme}] a new page takes the small dots of the one before")
+PEN_COLOUR = "() => { const kept = JSON.parse(localStorage.getItem('orden:pens') ?? '{}'); return kept.pens?.[kept.at ?? 0]?.colour ?? null }"
+def open_picker(page: Page) -> None:
+    page.locator('.cluster:visible button[aria-label="Colour"]').first.click()
+    page.locator('.cluster:visible button[aria-label="Another colour"]').first.click()
+    page.wait_for_selector(".cluster .picker", timeout=5000)
+    page.wait_for_timeout(300)
+def colour_picker(page: Page, scheme: str) -> None:
+    made(page, "createCanvas", f"colour-{scheme}")
+    open_picker(page)
+    if page.locator('input[type="color"]').count():
+        wrong(f"[{scheme}] the system colour picker is still offered")
+    area = page.locator(".cluster .picker .area").first.bounding_box()
+    hue = page.locator(".cluster .picker .hue").first.bounding_box()
+    assert area and hue
+    page.mouse.click(hue["x"] + hue["width"] * 0.33, hue["y"] + hue["height"] / 2)
+    page.mouse.move(area["x"] + 4, area["y"] + 4)
+    page.mouse.down()
+    page.mouse.move(area["x"] + area["width"] - 2, area["y"] + 2, steps=6)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    shot(page, f"colour-picker-{scheme}")
+    colour = page.evaluate(PEN_COLOUR)
+    green = colour and colour.startswith("#") and len(colour) == 7 and [int(colour[at : at + 2], 16) for at in (1, 3, 5)]
+    if not green or green[1] < 220 or green[0] > 40 or green[2] > 40:
+        wrong(f"[{scheme}] the pen did not take the green picked for it: {colour}")
+    else:
+        say(f"ok   [{scheme}] the pen takes the colour picked with Orden's picker: {colour}")
+    page.locator('.cluster .picker input[aria-label="Hex"]').fill("#e0895c")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    if page.evaluate(PEN_COLOUR) != "#e0895c":
+        wrong(f"[{scheme}] a hex typed into the picker did not reach the pen: {page.evaluate(PEN_COLOUR)}")
+    page.keyboard.press("Escape")
 PHONE_AGENT = (
     "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko)"
     " Chrome/140.0.0.0 Mobile Safari/537.36"
@@ -220,6 +253,11 @@ def on_device(browser: Browser, device: str, scheme: str) -> None:
     page.wait_for_timeout(400)
     docked(page, f"{device}-{scheme}", "bottom")
     shot(page, f"device-template-{device}-{scheme}")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    open_picker(page)
+    shot(page, f"device-colour-picker-{device}-{scheme}")
+    page.keyboard.press("Escape")
     page.evaluate("() => { const pens = JSON.parse(localStorage.getItem('orden:pens') ?? '{}'); localStorage.setItem('orden:pens', JSON.stringify({ ...pens, dock: 'left' })) }")
     page.reload(wait_until="domcontentloaded")
     DRIVE.ready(page)
@@ -249,10 +287,11 @@ def drive(browser: Browser) -> None:
         lasso_seen(page, "createPages", f"pages-{scheme}")
         bar_docks(page, scheme)
         templates(page, scheme)
+        colour_picker(page, scheme)
         if scheme == "dark":
             stroke_eraser(page, "createCanvas")
             stroke_eraser(page, "createPages")
         page.context.close()
         for device in ("tablet", "phone"):
             on_device(browser, device, scheme)
-raise SystemExit(DRIVE.run(drive, "the lasso shows in every theme, the bar docks flush to any edge with a mouse, a page takes a ruling of any size, and the eraser takes whole strokes as it comes"))
+raise SystemExit(DRIVE.run(drive, "the lasso shows in every theme, the bar docks flush to any edge with a mouse, a page takes a ruling of any size, colours come from Orden's own picker, and the eraser takes whole strokes as it comes"))

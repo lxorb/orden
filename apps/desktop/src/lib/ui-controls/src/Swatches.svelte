@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ColourPicker from './ColourPicker.svelte'
   import type { PairField, SwatchOption } from './swatch'
 
   const {
@@ -16,6 +17,7 @@
     onpoint?: ((value: string | null) => void) | undefined
     pair?: PairField | undefined
   } = $props()
+  let picking = $state<number | null>(null)
   function pick(which: number, colour: string, kept: boolean) {
     if (!pair) return
     const [first, second] = pair.get()
@@ -43,22 +45,29 @@
   {#if pair}
     {@const own = pair.own()}
     {#each pair.get() as colour, which (which)}
-      <label
+      <button
+        type="button"
         class="swatch picked"
         class:active={own}
         class:wheel={!own}
+        class:open={picking === which}
         title="Another colour"
+        aria-label="Another colour"
+        aria-expanded={picking === which}
         style:--swatch={own ? colour : undefined}
-      >
-        <input
-          type="color"
-          value={colour}
-          aria-label="Another colour"
-          oninput={(event) => pick(which, event.currentTarget.value, false)}
-          onchange={(event) => pick(which, event.currentTarget.value, true)}
-        />
-      </label>
+        onclick={() => (picking = picking === which ? null : which)}
+      ></button>
     {/each}
+    {#if picking !== null}
+      {@const which = picking}
+      <div class="own">
+        <ColourPicker
+          colour={pair.get()[which] ?? '#7c5cff'}
+          oninput={(hex: string) => pick(which, hex, false)}
+          onchange={(hex: string) => pick(which, hex, true)}
+        />
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -114,21 +123,18 @@
   }
   .picked {
     overflow: visible;
-    cursor: pointer;
   }
   .wheel {
     --swatch: conic-gradient(#bfddfb, #c4ece0, #efe3c6, #fbdcc4, #f1c4d6, #ddd0f7, #bfddfb);
   }
-  .picked input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    padding: 0;
-    border: none;
-    background: none;
-    opacity: 0;
-    cursor: pointer;
+  .picked.open {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .own {
+    flex: 1 0 100%;
+    max-width: 280px;
+    grid-column: 1 / -1;
   }
   @media (forced-colors: active) {
     .swatch {

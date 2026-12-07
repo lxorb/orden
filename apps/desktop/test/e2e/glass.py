@@ -337,9 +337,11 @@ def drive(browser: Browser, scheme: str) -> None:
     shows(f"[{scheme}] the pair row offers seven and two of one's own", row.locator(".swatch").count(), 9)
     row.scroll_into_view_if_needed()
     shot(page, f"{scheme}-glass-pairs", clip=row.bounding_box())
-    row.locator("input[type=color]").first.evaluate(
-        "(one) => { one.value = '#ffd6a5'; one.dispatchEvent(new Event('change', { bubbles: true })) }"
-    )
+    row.locator(".swatch.picked").first.click()
+    shows(f"[{scheme}] the colour of one's own opens Orden's picker, not the system's", row.locator(".picker").count(), 1)
+    hex_field = row.locator('.picker input[aria-label="Hex"]')
+    hex_field.fill("#ffd6a5")
+    hex_field.press("Enter")
     page.wait_for_timeout(300)
     kept = page.evaluate("() => window.ordenApp.theme.values.pair")
     shows(f"[{scheme}] a colour picked is kept with the other", bool(re.fullmatch(r"#ffd6a5 #[0-9a-f]{6}", str(kept))), True)

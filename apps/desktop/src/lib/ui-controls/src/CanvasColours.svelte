@@ -1,5 +1,6 @@
 <script lang="ts">
   import { PRESET_COLOURS } from '@orden/markdown/canvas'
+  import ColourPicker from './ColourPicker.svelte'
   import { tick } from './tick'
 
   const {
@@ -17,6 +18,7 @@
     wheel?: boolean
     oncolour: (colour: string | null) => void
   } = $props()
+  let picking = $state(false)
   const DOTS = PRESET_COLOURS.map((one) => ({ colour: one, css: `var(--canvas-${one})` }))
   function choose(next: string | null) {
     tick()
@@ -53,14 +55,18 @@
   {/if}
 
   {#if wheel}
-    <label class="dot wheel" title="Another colour">
-      <input
-        type="color"
-        value={colour?.startsWith('#') ? colour : '#7c5cff'}
-        aria-label="Another colour"
-        oninput={(event) => choose(event.currentTarget.value)}
-      />
-    </label>
+    <button
+      type="button"
+      class="dot wheel"
+      class:on={picking}
+      title="Another colour"
+      aria-label="Another colour"
+      aria-expanded={picking}
+      onclick={() => {
+        tick()
+        picking = !picking
+      }}
+    ></button>
   {/if}
 
   {#each recent as one (one)}
@@ -75,6 +81,12 @@
       onclick={() => choose(one)}
     ></button>
   {/each}
+
+  {#if wheel && picking}
+    <div class="own">
+      <ColourPicker colour={colour?.startsWith('#') ? colour : '#7c5cff'} onchange={(hex: string) => choose(hex)} />
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -127,11 +139,6 @@
       0 0 0 2px var(--surface),
       0 0 0 4px var(--accent);
   }
-  .wheel {
-    position: relative;
-    overflow: hidden;
-    cursor: pointer;
-  }
   .wheel::after {
     background: conic-gradient(
       from 0deg,
@@ -144,15 +151,8 @@
       var(--canvas-1)
     );
   }
-  .wheel input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    padding: 0;
-    border: none;
-    background: none;
-    opacity: 0;
-    cursor: pointer;
+  .own {
+    grid-column: 1 / -1;
+    padding: var(--space-2) 2px 2px;
   }
 </style>
