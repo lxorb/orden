@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest'
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const SKIP = '.claude/'
 const NOT_OURS = ['apps/desktop/src-tauri/linux/tauri-runtime-cef/']
-const EXTENSIONS = ['.ts', '.svelte', '.rs', '.css', '.json', '.jsonc', '.md', '.mjs', '.yml']
+const EXTENSIONS = ['.ts', '.svelte', '.rs', '.css', '.html', '.json', '.jsonc', '.md', '.mjs', '.yml']
 const ALLOWED = ['packages/editor/src/typography.ts', 'packages/editor/src/typography.test.ts']
 const EM_DASH = String.fromCharCode(0x2014)
 function sources(): string[] {

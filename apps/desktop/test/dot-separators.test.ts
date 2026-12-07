@@ -5,8 +5,16 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
-const PLACES = ['apps/desktop/src/', 'packages/', 'services/sync/src/', 'services/machine/src/']
-const EXTENSIONS = ['.ts', '.svelte', '.css', '.html', '.js']
+const PLACES = [
+  'apps/desktop/src/',
+  'apps/desktop-electron/',
+  'apps/cli/',
+  'packages/',
+  'scripts/',
+  'services/sync/src/',
+  'services/machine/src/',
+]
+const EXTENSIONS = ['.ts', '.svelte', '.css', '.html', '.js', '.mjs']
 const NOT_SHOWN = [/\.test\.ts$/, /\.fixture\.ts$/, /\/fixtures\//, /\/test\//, /\.d\.ts$/]
 const DOTS = /[\u00b7\u2022\u2219\u2027\u30fb\u22c5]|\\u00b7|\\u2022|&middot;|&bull;/iu
 const ALLOWED: readonly { path: string; holds: string; why: string }[] = [
@@ -65,6 +73,11 @@ const ALLOWED: readonly { path: string; holds: string; why: string }[] = [
     path: 'apps/desktop/src/lib/pass-sync/src/list.ts',
     holds: 'four ?',
     why: 'the hidden digits of a card number',
+  },
+  {
+    path: 'scripts/fake-ai-cli.mjs',
+    holds: "'Not logged in",
+    why: 'the words the real AI command line prints when signed out',
   },
   {
     path: 'packages/chats/src/agent.ts',

@@ -103,7 +103,8 @@ export function issueBody(group, id, report, symbols) {
     `**${group.count} report${group.count === 1 ? '' : 's'}** from ${stamp(group.firstAt)} to ${stamp(group.lastAt)}`,
     `Versions: ${group.versions.map(plain).join(', ') || 'unknown'}`,
     `Platforms: ${group.platforms.map(plain).join(', ') || 'unknown'}`,
-    `Group: \`${group.signature}\` · representative report: \`${id}\``,
+    `Group: \`${group.signature}\``,
+    `Representative report: \`${id}\``,
     '### Report',
     fenced(facts(report)),
   ]
@@ -204,7 +205,7 @@ async function groups(args) {
       `${String(group.count).padStart(5)}  ${plain(group.signature)}  ${stamp(group.lastAt)}  ${plain(issueTitle(group))}${issue}`,
     )
     console.log(
-      `       ${group.versions.map(plain).join(', ') || '-'} · ${group.platforms.map(plain).join(', ') || '-'}`,
+      `       ${group.versions.map(plain).join(', ') || '-'}  ${group.platforms.map(plain).join(', ') || '-'}`,
     )
   }
   if (!listed.groups.length) console.log('no crash reports')
