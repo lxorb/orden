@@ -31,7 +31,10 @@ pub(crate) use windows::keep_dead_key;
 pub(crate) use windows::let_go_of_drops_in_time;
 
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{keep_chrome_windows_away, put_out_of_sight};
+pub(crate) use macos::put_out_of_sight;
+
+#[cfg(target_os = "macos")]
+pub(crate) use macos::keep_chrome_windows_away;
 
 #[cfg(any(
   target_os = "linux",
