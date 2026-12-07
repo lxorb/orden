@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { askPart, chatReplies, chatsUnread, helperRun, lookAtLaunch, type Panel } from '../src/api'
 
 const LOCAL = {
@@ -101,6 +101,10 @@ vi.mock('../src/store/chat.svelte', () => ({
     },
   },
 }))
+beforeEach(() => {
+  world.parent = null
+  world.children.length = 0
+})
 describe('the unread mark', () => {
   test('stays off while there is no space to look in', async () => {
     await lookAtLaunch([])

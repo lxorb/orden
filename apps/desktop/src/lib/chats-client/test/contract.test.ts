@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import '../src/view/host-here'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
-import type { AccountDouble } from '../../accounts/test/fakes'
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { type AccountDouble, userCalled } from '../../accounts/test/fakes'
 import { headingAbove, sentWords } from '../src/sent-words'
 import { levelWord } from '../src/level-words'
 import { recordVoice } from '../src/voice'
@@ -48,6 +48,17 @@ vi.mock('../src/view/source.svelte', () => ({
     search: () => Promise.resolve(asked.hits),
   }),
 }))
+beforeEach(() => {
+  if (held.account) {
+    held.account.token = 'token-a'
+    held.account.user = userCalled('a')
+  }
+  asked.panels.length = 0
+  asked.namings = 0
+  asked.made.length = 0
+  asked.hits = []
+  server.offline = false
+})
 describe('a note sent to a chat', () => {
   test('is its link alone, or the quoted lines above a link to the heading they sit under', () => {
     expect(sentWords('Plan')).toBe('[[Plan]] ')

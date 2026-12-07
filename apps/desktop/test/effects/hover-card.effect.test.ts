@@ -27,6 +27,7 @@ const beta = tab('b', 'Beta')
 const shownFor = () => hovering.card?.title ?? null
 beforeEach(() => {
   vi.useFakeTimers()
+  Object.assign(hovering, { leftAt: Number.NEGATIVE_INFINITY })
 })
 afterEach(() => {
   hovering.hush()
