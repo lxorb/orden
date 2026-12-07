@@ -2,7 +2,7 @@
   import TextAlignCenter from 'lucide/dist/esm/icons/text-align-center.mjs'
   import TextAlignEnd from 'lucide/dist/esm/icons/text-align-end.mjs'
   import TextAlignStart from 'lucide/dist/esm/icons/text-align-start.mjs'
-  import Type from 'lucide/dist/esm/icons/type.mjs'
+  import ALargeSmall from 'lucide/dist/esm/icons/a-large-small.mjs'
   import { CanvasColours, Glyph, tick } from '../../ui-controls/src/api'
   import CanvasDial from './CanvasDial.svelte'
   import { freshId, type TextAlign } from '@orden/markdown/canvas'
@@ -186,8 +186,8 @@
       <button
         type="button"
         class:on={styling}
-        title="Text"
-        aria-label="Text"
+        title="Text style"
+        aria-label="Text style"
         aria-pressed={styling}
         onclick={() => {
           tick()
@@ -195,7 +195,7 @@
           colouring = false
         }}
       >
-        <Glyph node={Type} />
+        <Glyph node={ALargeSmall} />
       </button>
     {/if}
 

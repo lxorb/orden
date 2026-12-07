@@ -351,7 +351,7 @@ function editorMenu(
         Promise.resolve(
           HIGHLIGHT_COLOURS.map((colour) => ({
             label: colour.name,
-            dot: colour.tone === null ? 'var(--accent)' : `var(--canvas-${colour.tone})`,
+            dot: `var(--canvas-${colour.tone ?? 3})`,
             checked: colour.tone === modes.highlightTone,
             run: () => {
               modes.setHighlightTone(colour.tone)

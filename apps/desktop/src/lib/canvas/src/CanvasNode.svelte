@@ -167,14 +167,18 @@
     })
     views.hold(editor)
     if (readOnly) setReadOnlyMode(editor, true)
+    const textMenu = portOf('editor.menu')
     const menu = (event: MouseEvent) => {
-      const port = portOf('editor.menu')
-      if (!port.ok || !editor) return
+      if (!textMenu.ok || !editor) return
       event.preventDefault()
       event.stopPropagation()
-      port.value.show(event, editor, canvasPath)
+      textMenu.value.show(event, editor, canvasPath)
+    }
+    const pressed = (event: PointerEvent) => {
+      if (textMenu.ok && event.button === 2) event.stopPropagation()
     }
     host.addEventListener('contextmenu', menu)
+    host.addEventListener('pointerdown', pressed)
     const clicked = caret ? editor.posAtCoords(caret) : null
     if (clicked !== null) editor.dispatch({ selection: { anchor: clicked } })
     editor.focus()
@@ -184,6 +188,7 @@
         release()
         hand()
         host.removeEventListener('contextmenu', menu)
+        host.removeEventListener('pointerdown', pressed)
         if (editor) views.release(editor)
         editor?.destroy()
         editor = undefined
