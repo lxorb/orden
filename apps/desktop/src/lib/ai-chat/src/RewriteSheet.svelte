@@ -52,7 +52,7 @@
     </p>
     <div class="diff" use:scrollbar>
       {#each changes as row, at (at)}
-        <div class="change {row.change}">{row.text || ' '}</div>
+        <div class="change {row.change}" in:fade={{ duration: dur(360) }}>{row.text || ' '}</div>
       {/each}
     </div>
   {:else if rewriting.running}
