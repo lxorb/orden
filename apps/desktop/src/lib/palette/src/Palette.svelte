@@ -296,7 +296,7 @@
   let list = $state<HTMLElement>()
   $effect(() => {
     follows(cursor)
-    list?.querySelector('.orden-row.is-on')?.scrollIntoView({ block: 'nearest' })
+    list?.querySelector('.orden-row.is-lit')?.scrollIntoView({ block: 'nearest' })
   })
   let trying = false
   function wear(row: Row | undefined) {
@@ -489,7 +489,7 @@
               tabindex="-1"
               aria-selected={index === cursor}
               aria-disabled={dimmed(row) ? 'true' : undefined}
-              class:is-on={index === cursor}
+              class:is-lit={index === cursor}
               class:dim={dimmed(row)}
               style:--depth={row.kind === 'place' ? row.depth : 0}
               onmousemove={() => (cursor = index)}

@@ -66,6 +66,8 @@
   --icon-stroke: 1.5px;
   --row-height: 28px;
   --row-height-sm: 24px;
+  --row-height-lg: 32px;
+  --setting-height: 52px;
   --row-pad: var(--space-2);
   --row-gap: var(--space-2);
   --row-indent: 14px;
@@ -151,6 +153,8 @@
 [data-touch] {
   --row-height: var(--touch-row);
   --row-height-sm: var(--touch-target);
+  --row-height-lg: var(--touch-row);
+  --setting-height: var(--touch-row);
   --row-pad: var(--touch-pad);
   --row-gap: var(--touch-gap);
   --row-indent: var(--touch-indent);

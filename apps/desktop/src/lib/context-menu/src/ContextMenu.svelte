@@ -365,7 +365,7 @@
         role="menuitem"
         class:danger={item.danger}
         class:red={item.red}
-        class:lit={(level === 0 && index === menu.lit) || opened}
+        class:is-lit={(level === 0 && index === menu.lit) || opened}
         disabled={item.disabled}
         data-at={index}
         aria-haspopup={item.more ? 'menu' : undefined}
@@ -441,7 +441,6 @@
   button:disabled {
     color: var(--muted);
   }
-  button.lit,
   button:focus:not(:disabled) {
     background: var(--surface-hover);
     color: var(--item-hover-text-color);
@@ -463,7 +462,7 @@
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
   }
-  .lit .more {
+  .is-lit .more {
     color: var(--text);
   }
   .side {

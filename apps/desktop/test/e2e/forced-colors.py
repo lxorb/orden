@@ -158,9 +158,9 @@ def drive_scheme(browser: Browser, scheme: str) -> None:
     page.evaluate("() => { window.ordenApp.settings.open = false }")
     page.wait_for_timeout(300)
     page.keyboard.press("Control+Shift+P")
-    wait_for(page, "document.querySelector('.palette .orden-row.is-on')", "the palette's current row")
+    wait_for(page, "document.querySelector('.palette .orden-row.is-lit')", "the palette's current row")
     current = page.evaluate(
-        "() => { const s = getComputedStyle(document.querySelector('.palette .orden-row.is-on')); return [s.outlineStyle, s.outlineColor, s.backgroundColor] }"
+        "() => { const s = getComputedStyle(document.querySelector('.palette .orden-row.is-lit')); return [s.outlineStyle, s.outlineColor, s.backgroundColor] }"
     )
     if current[0] == "none" and current[2] != colours["highlight"]:
         wrong(f"[{scheme}] the palette's current row looks like every other: {current}")

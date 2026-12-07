@@ -352,7 +352,7 @@
             <div class="rows">
               {#each group as item (item.id)}
                 <button
-                  class="item orden-row"
+                  class="item orden-row is-tall"
                   class:is-on={!stacked && !query && settings.section === item.id}
                   onclick={() => go(item.id)}
                 >
@@ -1045,7 +1045,6 @@
     flex-direction: column;
   }
   .sheet:not(.phone) .item {
-    min-height: calc(var(--row-height) + 2px);
     border-block: 1px solid transparent;
     background-clip: padding-box;
   }
@@ -1062,7 +1061,6 @@
     color: var(--muted);
   }
   .sheet:not(.phone) .item {
-    min-height: calc(var(--row-height) + var(--space-1));
     gap: var(--space-3);
   }
   .item.is-on .glyph {
@@ -1148,9 +1146,9 @@
   .sheet:not(.phone) .pane :global(.card :is(.orden-setting, .orden-action)) {
     --row-reach: 0px;
     width: calc(100% + 2 * var(--space-5));
-    min-height: calc(var(--row-height) + var(--space-5));
+    min-height: var(--setting-height);
     margin-inline: calc(-1 * var(--space-5));
-    padding: var(--space-3) var(--space-5);
+    padding: var(--space-2) var(--space-5);
     border-radius: 0;
     position: relative;
   }

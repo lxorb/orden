@@ -44,6 +44,13 @@ button {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+:where(button, input, textarea, select) {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  font-style: inherit;
+  letter-spacing: inherit;
+}
 :root[data-pointer='hand']
   :is(
     button,
@@ -482,11 +489,18 @@ select option {
 .orden-row.is-short {
   min-height: var(--row-height-sm);
 }
+.orden-row.is-tall {
+  min-height: var(--row-height-lg);
+}
 @media (hover: hover) {
   .orden-row:hover {
     background: var(--surface-hover);
     color: var(--item-hover-text-color);
   }
+}
+.orden-row.is-lit {
+  background: var(--surface-hover);
+  color: var(--item-hover-text-color);
 }
 .orden-row:active {
   background: var(--surface-press);
@@ -1548,6 +1562,12 @@ select:focus-visible,
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+@media (hover: hover) {
+  .orden-segmented button:not(.on, :disabled):hover {
+    background: var(--surface-hover);
+    color: var(--text-strong);
+  }
+}
 .orden-segmented button.on {
   background: var(--segment-raised);
   color: var(--text-strong);
@@ -2233,6 +2253,7 @@ figure.query {
     color: HighlightText;
   }
   .orden-row.is-on,
+  .orden-row.is-lit,
   .orden-row.is-picked,
   .orden-tile.is-on,
   .orden-chip.is-on,
