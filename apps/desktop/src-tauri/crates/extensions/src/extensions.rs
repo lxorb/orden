@@ -29,6 +29,7 @@ use manifest::About;
 
 const CHANGED: &str = "orden://extensions";
 static WRITING: Mutex<()> = Mutex::new(());
+static LISTING: Mutex<()> = Mutex::new(());
 static PROBLEMS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 static PENDING: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(RwLock::default);
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(20);
@@ -46,6 +47,7 @@ pub fn kept(app: &AppHandle) -> Vec<Kept> {
     root(app).map(|root| library::read(&root)).unwrap_or_default()
 }
 fn listed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
+    let _listing = LISTING.held();
     let list: Vec<(Kept, PathBuf)> = {
         static TIDIED: std::sync::Once = std::sync::Once::new();
         if let Ok(root) = root(app) {
@@ -851,6 +853,17 @@ mod tests {
         assert!(may_wait(false, false, false));
         assert!(may_wait(true, true, false));
         assert!(may_wait(true, false, false));
+    }
+    #[test]
+    fn a_listing_begun_before_a_load_never_leaves_its_pending_over_the_one_after() {
+        let source = include_str!("extensions.rs").replace('\r', "");
+        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        let body = code.split("\nfn listed(").nth(1).unwrap_or_default();
+        let body = body.split("\n}\n").next().unwrap_or_default();
+        let held = body.find("LISTING.held()").expect("one listing at a time");
+        let read = body.find("chromium::installed(app)").expect("what Chromium has");
+        let written = body.find("*PENDING.write()").expect("what waits for a restart");
+        assert!(held < read && read < written, "{body}");
     }
     #[test]
     fn every_load_and_removal_goes_through_the_global_web_data_first() {
