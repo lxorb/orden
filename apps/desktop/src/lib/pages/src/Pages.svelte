@@ -1396,7 +1396,7 @@
     position: relative;
     flex: 1;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
     background: var(--page-ground, var(--surface-2));
     touch-action: none;
     user-select: none;

@@ -116,8 +116,9 @@ def stroke_eraser(page: Page, maker: str) -> None:
     page.keyboard.press("Escape")
 EDGES = """
 () => {
-  const host = [...document.querySelectorAll('.canvas, .pages')].find((one) => one.getClientRects().length > 0).getBoundingClientRect()
-  const bar = [...document.querySelectorAll('.cluster .bar')].find((one) => one.getClientRects().length > 0).getBoundingClientRect()
+  const shown = [...document.querySelectorAll('.cluster > .bar')].find((one) => one.getClientRects().length > 0)
+  const host = shown.closest('.canvas, .pages').getBoundingClientRect()
+  const bar = shown.getBoundingClientRect()
   return { left: bar.left - host.left, right: host.right - bar.right, top: bar.top - host.top, bottom: host.bottom - bar.bottom }
 }
 """
@@ -184,6 +185,61 @@ def templates(page: Page, scheme: str) -> None:
         wrong(f"[{scheme}] a new page does not follow the ruling of the one before: {kept}")
     else:
         say(f"ok   [{scheme}] a new page takes the small dots of the one before")
+PHONE_AGENT = (
+    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko)"
+    " Chrome/140.0.0.0 Mobile Safari/537.36"
+)
+TABLET_AGENT = (
+    "Mozilla/5.0 (Linux; Android 15; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko)"
+    " Chrome/140.0.0.0 Safari/537.36"
+)
+ANDROID = """
+window.__TAURI_OS_PLUGIN_INTERNALS__ = { platform: 'android', family: 'unix', os_type: 'android', version: '15.0.0', arch: 'aarch64', exe_extension: '', eol: '\\n' };
+localStorage.setItem('orden:pen-seen', 'yes');
+localStorage.setItem('orden:finger-draws', 'yes');
+"""
+def on_device(browser: Browser, device: str, scheme: str) -> None:
+    tablet = device == "tablet"
+    context = browser.new_context(
+        viewport={"width": 1180, "height": 820} if tablet else {"width": 412, "height": 900},
+        user_agent=TABLET_AGENT if tablet else PHONE_AGENT,
+        color_scheme=scheme,
+        has_touch=True,
+        is_mobile=True,
+        device_scale_factor=2,
+    )
+    context.add_init_script(ANDROID)
+    page = context.new_page()
+    page.on("pageerror", lambda error: wrong(f"[{device}-{scheme}] page error: {error}"))
+    DRIVE.open(page)
+    page.evaluate(WARM_NIGHT)
+    made(page, "createPages", f"{device}-{scheme}")
+    page.locator('.cluster:visible button[aria-label="Page"]').first.click()
+    page.wait_for_selector(".template", timeout=5000)
+    page.locator('.template button[aria-label="Lines"]').first.click()
+    page.wait_for_timeout(400)
+    docked(page, f"{device}-{scheme}", "bottom")
+    shot(page, f"device-template-{device}-{scheme}")
+    page.evaluate("() => { const pens = JSON.parse(localStorage.getItem('orden:pens') ?? '{}'); localStorage.setItem('orden:pens', JSON.stringify({ ...pens, dock: 'left' })) }")
+    page.reload(wait_until="domcontentloaded")
+    DRIVE.ready(page)
+    page.evaluate(WARM_NIGHT)
+    box = made(page, "createCanvas", f"{device}-{scheme}-left")
+    docked(page, f"{device}-{scheme}", "left")
+    scribble(page, box)
+    page.keyboard.press("q")
+    reach = min(170, box["width"] / 2 - 70)
+    cx, cy = box["x"] + box["width"] / 2 + 30, box["y"] + 220
+    page.mouse.move(cx - reach, cy)
+    page.mouse.down()
+    for at in range(1, 20):
+        angle = at / 20 * 2 * math.pi
+        page.mouse.move(cx - reach * math.cos(angle), cy - 90 * math.sin(angle), steps=2)
+    if not page.evaluate(LASSO_LOOK):
+        wrong(f"[{device}-{scheme}] a lasso being drawn beside a bar on the left shows nothing")
+    shot(page, f"device-lasso-left-{device}-{scheme}")
+    page.mouse.up()
+    context.close()
 def drive(browser: Browser) -> None:
     for scheme in ("dark", "light"):
         page = DRIVE.page(browser, viewport={"width": 1180, "height": 820}, color_scheme=scheme)
@@ -197,4 +253,6 @@ def drive(browser: Browser) -> None:
             stroke_eraser(page, "createCanvas")
             stroke_eraser(page, "createPages")
         page.context.close()
+        for device in ("tablet", "phone"):
+            on_device(browser, device, scheme)
 raise SystemExit(DRIVE.run(drive, "the lasso shows in every theme, the bar docks flush to any edge with a mouse, a page takes a ruling of any size, and the eraser takes whole strokes as it comes"))
