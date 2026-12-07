@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { render } from 'svelte/server'
 import { panels } from '../../session/src/api'
 
@@ -26,6 +26,30 @@ await (await import('../../../../test/sidebar-parts')).registerSidebarParts()
 const { loadPhoneTabs, loadPhoneYou } = await import('../../phone/src/api')
 const PhoneTabs = (await loadPhoneTabs()).default
 const PhoneYou = (await loadPhoneYou()).default
+const { edgePeek } = await import('../../ui-kit/src/api')
+const start = {
+  device: viewport.device,
+  panel: workspace.panel,
+  rightPanel: workspace.rightPanel,
+  right: [...workspace.right],
+  lastRight: workspace.lastRight,
+  hidden: [...hiddenKinds.hidden],
+  everywhere: chatSpaces.everywhere,
+  heard: agentMarks.heard,
+  waiting: agentMarks.waiting,
+}
+beforeEach(() => {
+  viewport.device = start.device
+  workspace.panel = start.panel
+  workspace.rightPanel = start.rightPanel
+  workspace.right = [...start.right]
+  workspace.lastRight = start.lastRight
+  hiddenKinds.hidden = [...start.hidden]
+  chatSpaces.everywhere = start.everywhere
+  agentMarks.heard = start.heard
+  agentMarks.waiting = start.waiting
+  edgePeek.out = false
+})
 function open(text: string) {
   workspace.tabs = []
   workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]

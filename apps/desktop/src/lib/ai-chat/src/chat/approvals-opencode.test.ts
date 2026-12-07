@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const replied = vi.hoisted(() => [] as unknown[][])
 const invoked = vi.hoisted(() => [] as unknown[][])
@@ -10,6 +10,10 @@ vi.mock('../../../platform/src/api', async (actual) => ({
   invoke: (...args: unknown[]) => (invoked.push(args), Promise.resolve()),
 }))
 const { crateAnswers } = await import('./approvals')
+beforeEach(() => {
+  replied.length = 0
+  invoked.length = 0
+})
 test('a permission OpenCode asked is answered to OpenCode: once, always or a refusal (#2470)', async () => {
   await crateAnswers.answer('per_1', true)
   await crateAnswers.answer('per_2', true, true)

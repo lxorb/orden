@@ -1,5 +1,5 @@
 import { readBase, type Row } from '@orden/bases'
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { noteRow } from './fixture'
 
 const added: unknown[] = []
@@ -18,6 +18,10 @@ vi.mock('./act', () => ({
   writeRow: () => Promise.resolve(true),
 }))
 const { kitFor } = await import('./kit')
+beforeEach(() => {
+  added.length = 0
+  dropped.length = 0
+})
 const base = readBase(
   'properties:\n  note.priority:\n    orden:\n      options: [1, 2, 3]\nviews:\n  - type: kanban\n    name: B\n    groupBy:\n      property: note.priority\n',
 )

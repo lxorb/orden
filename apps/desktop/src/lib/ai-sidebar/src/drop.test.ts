@@ -1,9 +1,12 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const chat = vi.hoisted(() => ({ chips: [] as unknown[], focus: () => undefined }))
 vi.mock('../../ai-chat/src/store/chat.svelte', () => ({ chat }))
 const { workspace } = await import('../../workspace/src/api')
 const { dropRows } = await import('./drop')
+beforeEach(() => {
+  chat.chips = []
+})
 const entry = (path: string, is_dir = false) => {
   const name = path.split('/').pop() ?? path
   return { name, path, is_dir, modified: 0, created: 0, children: [] }

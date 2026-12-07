@@ -1,5 +1,5 @@
 import { providePort } from '@orden/contracts'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { readShared } from '../../import/src/api'
 
 const world = vi.hoisted(() => ({
@@ -64,6 +64,12 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 const { startHanded } = await import('./handed')
+beforeEach(() => {
+  world.shared = JSON.stringify({ items: [{ name: '', mime: 'text/plain', text: 'a link' }] })
+  world.asked = 0
+  world.done = 0
+  world.handed = null
+})
 test('a share handed while the page starts, and heard again in the same moment, is asked about once', async () => {
   const stop = startHanded()
   world.handed?.()

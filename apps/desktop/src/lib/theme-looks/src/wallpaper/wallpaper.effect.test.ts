@@ -1,5 +1,5 @@
 import { flushSync } from 'svelte'
-import { beforeAll, describe, expect, test, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../../test/effects/settle'
 
 const faked = vi.hoisted(() => ({
@@ -62,6 +62,21 @@ let made = 0
 beforeAll(() => {
   URL.createObjectURL = () => `blob:sharp-${++made}`
   URL.revokeObjectURL = () => undefined
+})
+beforeEach(() => {
+  faked.blurs = []
+  faked.kept.clear()
+  localStorage.removeItem('orden:wallpaper')
+  if (!faked.theme) return
+  Object.assign(faked.theme, {
+    id: 'wallpaper',
+    current: 'dark',
+    values: { blur: 0 },
+    accent: '#336699',
+    previewing: false,
+    rewear: () => undefined,
+  })
+  flushSync()
 })
 const sharpCopy = () => document.documentElement.style.getPropertyValue('--wallpaper-sharp')
 describe('the wallpaper sharp copy', () => {

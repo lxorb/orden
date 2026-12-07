@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { scrypt } from './scrypt'
 
 const asked: unknown[] = []
@@ -23,7 +23,12 @@ class Away {
   }
 }
 vi.stubGlobal('Worker', Away)
-const { scryptOffThread } = await import('./scrypt-off')
+let { scryptOffThread } = await import('./scrypt-off')
+beforeEach(async () => {
+  asked.length = 0
+  vi.resetModules()
+  ;({ scryptOffThread } = await import('./scrypt-off'))
+})
 test('the password is stretched off the window’s thread, to the same key', async () => {
   const password = new TextEncoder().encode('tulip')
   const salt = new Uint8Array([1, 2, 3, 4])

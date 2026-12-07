@@ -12,6 +12,7 @@ beforeEach(async () => {
   workspace.panel = null
   workspace.right = []
   await settle()
+  history.pushState(null, '')
 })
 afterEach(() => {
   workspace.panel = null

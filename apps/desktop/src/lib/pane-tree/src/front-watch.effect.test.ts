@@ -38,6 +38,7 @@ beforeEach(() => {
   target = document.createElement('div')
   document.body.append(target)
   now += 100_000
+  lookAtFronts(now)
 })
 afterEach(() => {
   if (shown) void unmount(shown, { outro: false })

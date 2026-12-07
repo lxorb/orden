@@ -18,7 +18,7 @@ function typed(one: HTMLTextAreaElement, value: string, caret: number) {
   one.setSelectionRange(caret, caret)
   one.dispatchEvent(new Event('input', { bubbles: true }))
 }
-afterEach(() => box.remove())
+afterEach(() => document.body.replaceChildren())
 describe('dictated words', () => {
   test('land at the caret, with a space either side where they touch', () => {
     const one = field('Hallo Welt', 5)
