@@ -1587,6 +1587,9 @@ select:focus-visible,
   grid-template-columns: 1fr;
   opacity: 1;
 }
+.orden-segmented.is-marks .orden-segmented-name {
+  display: none;
+}
 [data-touch] .orden-segmented button {
   min-height: var(--touch-target);
   font-size: var(--text-base);

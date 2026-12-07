@@ -325,6 +325,7 @@
       <div class="contents">
         {#if kit}
           <kit.OutlineTree
+            doc={foldsOf}
             items={headings}
             {folded}
             {place}

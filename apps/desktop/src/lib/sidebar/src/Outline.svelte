@@ -153,6 +153,7 @@
 
 {#if workspace.headings.length}
   <kit.OutlineTree
+    doc={note}
     items={workspace.headings}
     {folded}
     place={current}

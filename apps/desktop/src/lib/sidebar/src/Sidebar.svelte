@@ -253,12 +253,15 @@
   let toolsWidth = $state(0)
   let markWidth = $state(0)
   let floorWidth = $state(0)
+  let tabWidth = $state(0)
   let tablist = $state<HTMLElement>()
   $effect(() => {
     if (!rowWidth) return
     markWidth = tablist?.querySelector('svg')?.getBoundingClientRect().width ?? 0
     const tab = tablist?.querySelector('button')
     floorWidth = tab ? parseFloat(getComputedStyle(tab).minWidth) || 0 : 0
+    const look = tab ? getComputedStyle(tab) : null
+    tabWidth = look ? markWidth + parseFloat(look.paddingLeft) + parseFloat(look.paddingRight) : 0
   })
   let nameWidth = $state(0)
   $effect(() => {
@@ -266,9 +269,10 @@
     nameWidth = rowWidth ? (tablist?.querySelector<HTMLElement>(name)?.scrollWidth ?? 0) : 0
   })
   const strip = $derived.by(() => {
-    const room = rowWidth - 8 - (toolsWidth ? toolsWidth + 4 : 0) - nameWidth
-    const shown = panels.tabsShown(mine.length, room, Math.max(markWidth + 8, floorWidth))
-    return panels.splitTabs(mine, shown, (item) => item.id === showing)
+    const room = rowWidth - 8 - (toolsWidth ? toolsWidth + 4 : 0)
+    const tab = Math.max(markWidth + 8, floorWidth, tabWidth)
+    const { shown, named } = panels.stripFit(mine.length, room, nameWidth, tab)
+    return { ...panels.splitTabs(mine, shown, (item) => item.id === showing), named }
   })
   function showBehind(event: MouseEvent) {
     menu.show(
@@ -541,6 +545,7 @@
         <div
           bind:this={tablist}
           class="orden-segmented has-names panels"
+          class:is-marks={!strip.named}
           data-region={side === 'left' ? 'panels' : undefined}
           use:roving={{
             across: true,

@@ -81,6 +81,10 @@ export function tabsShown(count: number, room: number, tab: number, gap = 2, ins
   while (fit > 1 && width(fit + 1) > room) fit -= 1
   return Math.max(1, fit)
 }
+export function stripFit(count: number, room: number, name: number, tab: number): { shown: number; named: boolean } {
+  const named = tabsShown(count, room - name, tab) === count
+  return { shown: tabsShown(count, named ? room - name : room, tab), named }
+}
 export function splitTabs<T>(items: readonly T[], shown: number, isOn: (item: T) => boolean) {
   const drawn = items.slice(0, shown)
   const on = items.find(isOn)

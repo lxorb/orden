@@ -1,5 +1,6 @@
 <script lang="ts" generics="T extends Leveled & { meta?: string }">
   import { onceAFrame } from '../../platform/src/api'
+  import { scrollerOf } from './viewport.svelte'
   import { dropOver } from './drag-paths'
   import { longPress } from './longpress'
   import { foldable, holderOf, type Leveled, type OutlineDrag, type OutlineRow, outlineRows } from './outline-rows'
@@ -8,6 +9,7 @@
   import Twist from './Twist.svelte'
 
   const {
+    doc,
     items,
     folded,
     place,
@@ -18,6 +20,7 @@
     onmenu,
     drag,
   }: {
+    doc: string
     items: readonly T[]
     folded: ReadonlySet<string>
     place: number
@@ -62,6 +65,14 @@
     if (words && words.scrollWidth > words.clientWidth + 1) row.title = words.textContent
     else row.removeAttribute('title')
   }
+  let shownDoc: string | null = null
+  $effect.pre(() => {
+    const here = list
+    if (!here || doc === shownDoc) return
+    shownDoc = doc
+    const box = scrollerOf(here)
+    if (box) box.scrollTop = 0
+  })
   $effect(() => {
     const here = list
     if (!here || holder < 0) return

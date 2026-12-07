@@ -91,6 +91,15 @@ def paper(tree: list[tuple[str, int, int]] = TREE, count: int = COUNT) -> bytes:
         out += (b"%010d 00000 n \n" % places[number]) if number in places else b"0000000000 65535 f \n"
     out += b"trailer<</Root 1 0 R/Size %d>>\nstartxref\n%d\n%%%%EOF\n" % (size, table)
     return bytes(out)
+TAB_NAME = """() => {
+  const on = document.querySelector('aside[data-region=right] [role=tab].on')
+  if (!on) return 'no tab'
+  const tops = new Set([...on.closest('.panels').querySelectorAll('[role=tab]')].map((one) => Math.round(one.getBoundingClientRect().top)))
+  if (tops.size > 1) return 'cut: the tabs are stacked'
+  if (on.closest('.panels')?.classList.contains('is-marks')) return 'marks only'
+  const name = on.querySelector('.orden-segmented-name > span')
+  return name && name.scrollWidth <= name.clientWidth + 1 ? 'whole' : `cut ${name?.clientWidth}/${name?.scrollWidth}`
+}"""
 SIDE = "aside[data-region=right]"
 BODY = f"{SIDE} .body[data-panel=outline]:not([hidden])"
 ROWS = f"{BODY} .navigator .contents .row"
@@ -221,6 +230,15 @@ def run(browser: Browser, scheme: str, check: bool) -> None:
 def shots(page: Page, scheme: str, check: bool) -> None:
     page.evaluate("() => window.ordenApp.pages.current.store.turnTo(4)")
     quiet(page, 800)
+    name = page.evaluate(TAB_NAME)
+    if name.startswith("cut"):
+        wrong(f"the Outline tab's name is cut: {name}")
+    lift = page.evaluate(
+        f"() => {{ const row = document.querySelector('{ROWS}'); const body = document.querySelector('{BODY}');"
+        " return row && body ? row.getBoundingClientRect().top - body.getBoundingClientRect().top : null }"
+    )
+    if lift is None or lift < 0:
+        wrong(f"the first contents row is pushed out of the panel ({lift})")
     shot(page, f"pdf-{scheme}")
     twist = page.locator(f"{ROWS}[aria-expanded=true] .twist")
     if twist.count():

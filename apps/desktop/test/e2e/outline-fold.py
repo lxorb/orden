@@ -37,6 +37,15 @@ LONG = (
 )
 SHORT = "# Groceries\n\n## Market\n\nApples.\n\n## Bakery\n\nBread.\n\n## Later\n\nTea.\n"
 PLAIN = "Plain thoughts\n\nNo headings in here at all.\n"
+TAB_NAME = """() => {
+  const on = document.querySelector('aside[data-region=right] [role=tab].on')
+  if (!on) return 'no tab'
+  const tops = new Set([...on.closest('.panels').querySelectorAll('[role=tab]')].map((one) => Math.round(one.getBoundingClientRect().top)))
+  if (tops.size > 1) return 'cut: the tabs are stacked'
+  if (on.closest('.panels')?.classList.contains('is-marks')) return 'marks only'
+  const name = on.querySelector('.orden-segmented-name > span')
+  return name && name.scrollWidth <= name.clientWidth + 1 ? 'whole' : `cut ${name?.clientWidth}/${name?.scrollWidth}`
+}"""
 SIDE = "aside[data-region=right]"
 ROWS = f"{SIDE} .row.heading"
 SEEN = f"""() => [...document.querySelectorAll('{ROWS}')].map((one) => ({{
@@ -128,6 +137,10 @@ def shots(page: Page, scheme: str, width: str) -> None:
     quiet(page, 300)
     row(page, "What to bring").hover()
     quiet(page)
+    name = page.evaluate(TAB_NAME)
+    say(f"[tab] {width}: {name}")
+    if name.startswith("cut"):
+        wrong(f"the Outline tab's name is cut: {name}")
     shot(page, f"long-{width}-{scheme}")
     page.mouse.move(5, 400)
     page.locator(f"{SIDE} [data-tool=fold-all]").click()

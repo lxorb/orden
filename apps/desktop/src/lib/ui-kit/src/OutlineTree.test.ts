@@ -11,6 +11,7 @@ const items = [
 const drawn = (folded: string[] = [], place = -1) =>
   render(OutlineTree, {
     props: {
+      doc: 'a',
       items,
       folded: new Set(folded),
       place,

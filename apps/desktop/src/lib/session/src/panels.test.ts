@@ -16,6 +16,7 @@ import {
   type PanelSide,
   type Sides,
   STARTS_RIGHT,
+  stripFit,
   tabsShown,
 } from './panels'
 
@@ -182,6 +183,17 @@ describe('how many tabs the strip draws', () => {
     ['never none: the one showing always has a place', 9, 10, 1],
   ])('%s', (_, count, width, shown) => {
     expect(tabsShown(count, width, 26)).toBe(shown)
+  })
+})
+describe('the name of the tab that shows', () => {
+  test('is drawn whole beside every tab where it fits', () => {
+    expect(stripFit(5, 400, 60, 30)).toEqual({ shown: 5, named: true })
+  })
+  test('gives way to the tabs, which stay drawn as marks, rather than being cut or pushing one behind More', () => {
+    expect(stripFit(5, 170, 60, 30)).toEqual({ shown: 5, named: false })
+  })
+  test('and the tabs go behind More only when even their marks do not fit', () => {
+    expect(stripFit(5, 120, 60, 30)).toEqual({ shown: 2, named: false })
   })
 })
 describe('which tabs go behind More', () => {
