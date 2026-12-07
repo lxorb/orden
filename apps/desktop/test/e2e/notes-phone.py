@@ -334,6 +334,11 @@ def export_tab(page: Page, row: str) -> None:
     page.press(row)
 def prints(page: Page) -> None:
     export_tab(page, "[data-export-out=pdf]")
+    page.wait_for("!!document.querySelector('[data-pdf-go]')?.checkVisibility()", "the PDF sheet")
+    time.sleep(2)
+    PHONE.shot("17-pdf-sheet")
+    PHONE.look("pdf sheet")
+    page.press("[data-pdf-go]")
     PHONE.prints_out("Export as PDF", "17-pdf", lambda one: one.startswith("Heron") and one.endswith(".pdf"))
     back_in_notes("saving the PDF")
     if page.evaluate("!!document.querySelector('[data-share-tab]')"):

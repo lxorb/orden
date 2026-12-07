@@ -161,7 +161,7 @@
 
   {#snippet foot()}
     <button class="orden-button is-quiet cancel" onclick={() => close(false)}>Cancel</button>
-    <button class="orden-button go" onclick={() => close(true)}>Export</button>
+    <button class="orden-button go" data-pdf-go onclick={() => close(true)}>Export</button>
   {/snippet}
 </Sheet>
 
