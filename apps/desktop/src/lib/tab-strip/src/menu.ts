@@ -10,25 +10,22 @@ import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import Pin from 'lucide/dist/esm/icons/pin.mjs'
 import Play from 'lucide/dist/esm/icons/play.mjs'
 import RotateCcw from 'lucide/dist/esm/icons/rotate-ccw.mjs'
-import RotateCw from 'lucide/dist/esm/icons/rotate-cw.mjs'
 import Rows2 from 'lucide/dist/esm/icons/rows-2.mjs'
 import Save from 'lucide/dist/esm/icons/save.mjs'
 import Square from 'lucide/dist/esm/icons/square.mjs'
 import SquarePen from 'lucide/dist/esm/icons/square-pen.mjs'
 import X from 'lucide/dist/esm/icons/x.mjs'
 import type { IconNode } from 'lucide'
-import { tabKindParts, webPages } from '@orden/contracts'
+import { tabKindParts } from '@orden/contracts'
 import { isChatTarget } from '@orden/markdown/links'
 import { agentMarks } from '../../workspace/src/api'
-import { DIVIDER, type MenuEntry, viewport } from '../../ui-kit/src/api'
+import { DIVIDER, fullscreen, type MenuEntry, viewport } from '../../ui-kit/src/api'
 import { archiveEntry, bookmarkAll, shareEntry, stackEntries, webDataEntry } from '../../row-menu/src/api'
-import { shortcuts } from '../../shortcuts/src/api'
+import { runEntry, shortcuts } from '../../shortcuts/src/api'
 import { shownName, nameOf, withinSpace } from '../../platform/src/api'
-import { toggleFill } from '../../tab-fill/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { protectEntries } from '../../sharing/src/api'
-import { closeAfterLabel } from '../../panes/src/api'
 import { isUnsaved } from '../../documents/src/api'
 import { askPlace } from '../../save-place/src/api'
 import { duplicateTab, moveToOtherPane, renameFromTab, renamesFromTab } from './ops'
@@ -65,6 +62,10 @@ function keepEntry(tab: Tab): MenuEntry[] {
     run: () => workspace.keep(tab.id),
   })
 }
+function fullscreenFrom(tab: Tab) {
+  if (!fullscreen.on && tab.id !== workspace.activeTabId) workspace.activate(tab.id)
+  runEntry('app.fullscreen', { palette: () => undefined, fullscreen: () => void fullscreen.toggle(workspace.panes) })
+}
 function paneEntries(tab: Tab): MenuEntry[] {
   const entries = [
     ...when(
@@ -82,10 +83,10 @@ function paneEntries(tab: Tab): MenuEntry[] {
     ...when(
       !viewport.touch,
       keyed(
-        workspace.panes.fills === null ? 'Full window' : 'Leave full window',
-        workspace.panes.fills === null ? Maximize2 : Minimize2,
-        'app.fill-tab',
-        () => void toggleFill(tab.id),
+        fullscreen.on ? 'Leave fullscreen' : 'Fullscreen',
+        fullscreen.on ? Minimize2 : Maximize2,
+        'app.fullscreen',
+        () => fullscreenFrom(tab),
       ),
     ),
   ]
@@ -128,16 +129,10 @@ function inListEntry(tab: Tab): MenuEntry[] {
   const label = tab.kind === 'channel' || isChatTarget(path) ? 'Show in Chats' : 'Show in the file list'
   return [keyed(label, Locate, 'app.reveal', () => workspace.revealNote(path))]
 }
-function closeEntries(tab: Tab, close: () => void, others: number, after: () => void): MenuEntry[] {
-  const around = (label: string, id: string, how: 'right' | 'all') =>
-    keyed(label, X, id, () => void workspace.closeAround(tab.id, how), {
-      disabled: workspace.closesAround(tab.id, how) === 0,
-    })
+function closeEntries(close: () => void, others: number, after: () => void): MenuEntry[] {
   return [
     keyed('Close', X, 'app.close', close),
     { label: 'Close others', icon: X, disabled: others === 0, run: after },
-    around(closeAfterLabel(), 'app.close-right', 'right'),
-    around('Close all', 'app.close-all', 'all'),
     ...when(
       workspace.closed.any,
       keyed('Reopen closed tab', RotateCcw, 'app.reopen', () => void workspace.reopenClosed()),
@@ -153,21 +148,9 @@ function saveEntry(tab: Tab): MenuEntry[] {
 }
 function pickMenu(tabs: readonly Tab[], paneId: string): MenuEntry[] {
   const ids = tabs.map((one) => one.id)
-  const web = tabs.filter((one) => one.kind === 'web')
   const last = tabs.at(-1)
   const others = workspace.tabsIn(paneId).filter((one) => !ids.includes(one.id))
   return [
-    ...when(
-      web.length > 0,
-      {
-        label: 'Reload',
-        icon: RotateCw,
-        run: () => {
-          for (const one of web) void webPages().reload(one.id)
-        },
-      },
-      DIVIDER,
-    ),
     ...when(
       tabs.every(duplicable),
       keyed('Duplicate', CopyPlus, 'app.duplicate-tab', () => duplicateMany(ids)),
@@ -178,7 +161,6 @@ function pickMenu(tabs: readonly Tab[], paneId: string): MenuEntry[] {
     ...pickedUnloadEntries(tabs),
     ...(last
       ? closeEntries(
-          last,
           () => void workspace.closeMany(ids),
           others.length,
           () => void workspace.closeMany(others.map((one) => one.id)),
@@ -223,7 +205,6 @@ export function tabMenu(tab: Tab, paneId: string): MenuEntry[] {
     ...unloadEntries(tab),
     DIVIDER,
     ...closeEntries(
-      tab,
       () => void workspace.closeAsking(tab.id),
       workspace.closesAround(tab.id, 'others'),
       () => void workspace.closeAround(tab.id, 'others'),

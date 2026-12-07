@@ -19,7 +19,7 @@ const UNLOADS: ReadonlySet<TabKind> = new Set<TabKind>([
   'view',
   'channel',
 ])
-export type Unloading = 'tab' | 'others' | 'right'
+export type Unloading = 'tab' | 'others'
 function inColumns(tab: Tab): boolean {
   const pane = workspace.panes.at(tab.paneId)
   return !!pane?.stacked && !viewport.touch && tab.kind === 'note' && !tab.reading
@@ -92,27 +92,16 @@ export function pickedUnloadEntries(tabs: readonly Tab[]): MenuEntry[] {
   if (!unloadTabs.on || !tabs.some(mayUnload)) return []
   return [{ label: 'Unload tabs', icon: Moon, run: () => void unloadPicked(tabs) }, DIVIDER]
 }
-function afterLabel(): string {
-  return 'Unload tabs to the right'
-}
 export function unloadEntries(tab: Tab): MenuEntry[] {
   if (!unloadTabs.on) return []
   const rows: MenuEntry[] = []
   if (mayUnload(tab)) rows.push({ label: 'Unload tab', icon: Moon, run: () => void unload(tab, 'tab') })
   if (tab.essential !== null) return rows
-  rows.push(
-    {
-      label: 'Unload other tabs',
-      icon: Moon,
-      disabled: unloadsAround(tab, 'others').length === 0,
-      run: () => void unload(tab, 'others'),
-    },
-    {
-      label: afterLabel(),
-      icon: Moon,
-      disabled: unloadsAround(tab, 'right').length === 0,
-      run: () => void unload(tab, 'right'),
-    },
-  )
+  rows.push({
+    label: 'Unload other tabs',
+    icon: Moon,
+    disabled: unloadsAround(tab, 'others').length === 0,
+    run: () => void unload(tab, 'others'),
+  })
   return rows
 }

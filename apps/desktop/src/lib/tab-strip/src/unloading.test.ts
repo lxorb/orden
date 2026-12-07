@@ -56,21 +56,16 @@ describe('the setting', () => {
     const [one] = three()
     expect(labels(one).filter((label) => label.startsWith('Unload'))).toEqual([])
   })
-  test('on, a tab offers its three rows, in front of the ones that close', () => {
+  test('on, a tab offers its two rows, in front of the ones that close, and none to the right (lxorb/orden-issues#2009)', () => {
     const [one] = three()
     const rows = labels(one)
-    expect(rows).toEqual(expect.arrayContaining(['Unload tab', 'Unload other tabs', 'Unload tabs to the right']))
-    expect(rows.indexOf('Unload tabs to the right')).toBeLessThan(rows.indexOf('Close'))
+    expect(rows.filter((label) => label.startsWith('Unload'))).toEqual(['Unload tab', 'Unload other tabs'])
+    expect(rows.indexOf('Unload other tabs')).toBeLessThan(rows.indexOf('Close'))
   })
   test('every unload row wears the moon, a tab put to sleep, wherever it is offered (lxorb/orden-issues#1977)', () => {
     const [one, two] = three()
     const rows = [...unloadEntries(one), ...pickedUnloadEntries([one, two])].flatMap((row) => (row ? [row] : []))
-    expect(rows.map((row) => row.label)).toEqual([
-      'Unload tab',
-      'Unload other tabs',
-      'Unload tabs to the right',
-      'Unload tabs',
-    ])
+    expect(rows.map((row) => row.label)).toEqual(['Unload tab', 'Unload other tabs', 'Unload tabs'])
     for (const row of rows) expect(row.icon, row.label).toBe(Moon)
   })
 })
@@ -106,10 +101,8 @@ describe('what can be unloaded', () => {
     const shell = add('terminal', 'Shell')
     workspace.activate(one.id)
     expect(unloadsAround(one, 'others')).toEqual([])
-    expect(unloadsAround(one, 'right')).toEqual([])
     const rows = unloadEntries(one).flatMap((row) => (row ? [row] : []))
     expect(rows.find((row) => row.label === 'Unload other tabs')?.disabled).toBe(true)
-    expect(rows.find((row) => row.label === 'Unload tabs to the right')?.disabled).toBe(true)
     expect(shell.unloaded).toBe(false)
   })
 })
@@ -185,15 +178,13 @@ describe('the tabs around one', () => {
     expect(workspace.active).toBe(one)
     expect([one, two, three_].map((tab) => tab.unloaded)).toEqual([false, true, true])
   })
-  test('Unload tabs to the right takes only those after it, a shell among them left', async () => {
+  test('Unload other tabs leaves a shell among them loaded', async () => {
     const one = add('web', 'One')
-    const two = add('web', 'Two')
     const shell = add('terminal', 'Shell')
-    const four = add('web', 'Four')
-    workspace.activate(one.id)
-    await unload(two, 'right')
-    expect([one, two, shell, four].map((tab) => tab.unloaded)).toEqual([false, false, false, true])
-    expect(parked).toEqual([[four.id, true]])
+    const three_ = add('web', 'Three')
+    await unload(one, 'others')
+    expect([one, shell, three_].map((tab) => tab.unloaded)).toEqual([false, false, true])
+    expect(parked).toEqual([[three_.id, true]])
   })
 })
 describe('a page with something in it that would be lost', () => {
@@ -211,7 +202,7 @@ describe('a page with something in it that would be lost', () => {
     const [one, two] = three('web')
     vi.spyOn(pages, 'losing').mockResolvedValue(true)
     vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
-    await unload(one, 'right')
+    await unload(one, 'others')
     expect(two.unloaded).toBe(true)
     expect(parked.map(([id]) => id)).toContain(two.id)
   })

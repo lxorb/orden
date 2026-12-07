@@ -1,5 +1,4 @@
 import Link from 'lucide/dist/esm/icons/link.mjs'
-import RotateCw from 'lucide/dist/esm/icons/rotate-cw.mjs'
 import Volume2 from 'lucide/dist/esm/icons/volume-2.mjs'
 import VolumeX from 'lucide/dist/esm/icons/volume-x.mjs'
 import type { TabKindParts, TabMenuEntry } from '@orden/contracts'
@@ -14,12 +13,6 @@ function menu(id: string): TabMenuEntry[] {
   if (tab?.kind !== 'web') return []
   const url = pages.addressOf(tab.id) ?? tab.address ?? null
   return [
-    {
-      label: 'Reload',
-      icon: RotateCw,
-      disabled: url === null,
-      run: () => void pages.step(tab.id, 'reload'),
-    },
     {
       label: 'Copy link',
       icon: Link,
