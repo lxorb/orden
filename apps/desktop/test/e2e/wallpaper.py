@@ -47,7 +47,7 @@ async ([paint]) => {
   return { taken, ms: Math.round(performance.now() - started), stored: localStorage.getItem('orden:wallpaper')?.length ?? 0 }
 }
 """
-SHEET = "document.getElementById('orden-user-theme')?.textContent ?? ''"
+SHEET = "(document.getElementById('orden-user-theme')?.textContent ?? '')"
 FILTERS = """
 () => [...document.querySelectorAll('*')]
   .filter((one) => {

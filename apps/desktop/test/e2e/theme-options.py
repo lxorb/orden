@@ -147,6 +147,16 @@ def measure(page: Any, name: str, frame: float = 4.5, opaque: bool = False) -> N
         colours = {colour for _count, colour in region.getcolors(maxcolors=1 << 16) or []}
         bg = channels(boxes["bg"])
         (say if colours == {bg} else wrong)(f"{name}: Opaque is the paper as it was {bg}: {sorted(colours)[:3]}")
+def bare(page: Any, name: str) -> None:
+    boxes = page.evaluate(BOXES)
+    if not boxes["paper"]:
+        wrong(f"{name}: no paper to look at")
+        return
+    image = Image.open(io.BytesIO(page.screenshot()))
+    region = image.crop(tuple(round(one) for one in boxes["paper"])).convert("RGB")
+    colours = {colour for _count, colour in region.getcolors(maxcolors=1 << 20) or []}
+    bg = channels(boxes["bg"])
+    (wrong if colours <= {bg} else say)(f"{name}: the picture shows under the note as it is ({len(colours)} colours)")
 def dial(page: Any, id: str, value: Any) -> None:
     page.evaluate(f"() => window.ordenApp.theme.set({json.dumps(id)}, {json.dumps(value)})")
     page.wait_for_timeout(700)
@@ -162,23 +172,25 @@ def wallpaper(browser: Any, scheme: str) -> None:
     page = fresh(browser, scheme)
     wait_for(page, "window.ordenApp.wallpaper", "the wallpaper store on the handle")
     page.evaluate("() => window.ordenApp.theme.select('wallpaper')")
-    wait_for(page, "window.ordenApp.theme.settings.some((one) => one.id === 'content')", "the wallpaper's dials")
+    wait_for(page, "window.ordenApp.theme.settings.some((one) => one.id === 'ground')", "the wallpaper's dials")
     for picture, paint in PICTURES.items():
         if not page.evaluate(TAKE, [paint, "light"]):
             wrong(f"{scheme}: the {picture} picture was not taken")
             continue
         page.wait_for_timeout(500)
-        for level in ("tinted", "opaque", "clear"):
-            dial(page, "content", level)
-            keep_shot(page, f"wallpaper-{scheme}-{picture}-{level}")
-            measure(page, f"wallpaper {scheme} {picture} {level}", opaque=level == "opaque")
+        for level in (0, 100, 50):
+            dial(page, "ground", level)
+            keep_shot(page, f"wallpaper-{scheme}-{picture}-tint-{level}")
+            if level:
+                measure(page, f"wallpaper {scheme} {picture} tint {level}", opaque=level == 100)
+            else:
+                bare(page, f"wallpaper {scheme} {picture} tint 0")
         if picture != "checks":
             continue
         for id, ends, start in (
             ("blur", (0, 60), 28),
             ("dim", (0, 90), 10),
             ("saturation", (0, 200), 100),
-            ("tint", (100,), 0),
             ("grain", (100,), 0),
         ):
             for value in ends:
@@ -188,11 +200,6 @@ def wallpaper(browser: Any, scheme: str) -> None:
                 sharp = id == "blur" and value == 0
                 measure(page, f"wallpaper {scheme} {id} {value}", frame=6 if sharp else 4.5)
             dial(page, id, start)
-        for fit in ("fit", "tile", "centre"):
-            dial(page, "fit", fit)
-            keep_shot(page, f"wallpaper-{scheme}-fit-{fit}")
-            measure(page, f"wallpaper {scheme} fit {fit}")
-        dial(page, "fit", "fill")
     before = page.evaluate("() => localStorage.getItem('orden:theme-settings')")
     page.evaluate("() => window.ordenApp.theme.try('dim', 70)")
     page.wait_for_timeout(200)
@@ -286,9 +293,9 @@ def cost(browser: Any) -> None:
             wait_for(page, "window.ordenApp.theme.settings.some((one) => one.id === 'tint')", "glass's dials")
         elif look.startswith("wallpaper"):
             page.evaluate("() => window.ordenApp.theme.select('wallpaper')")
-            wait_for(page, "window.ordenApp.theme.settings.some((one) => one.id === 'content')", "the wallpaper's dials")
+            wait_for(page, "window.ordenApp.theme.settings.some((one) => one.id === 'ground')", "the wallpaper's dials")
             page.evaluate(TAKE, [PICTURES["dark"], "light"])
-            dial(page, "content", "clear")
+            dial(page, "ground", 0)
         page.wait_for_timeout(600)
         scrolled = page.evaluate(SCROLL) or []
         page.click(".cm-content")
