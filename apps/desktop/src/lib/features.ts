@@ -370,6 +370,7 @@ export async function warmDoors(): Promise<void> {
     () => import('./editor-menu/src/api'),
     () => import('./tab-cycle/src/api'),
     () => import('./tab-strip/src/api').then((one) => one.tabNumbers()),
+    () => import('./tab-strip/src/api').then((one) => one.tabCarrying()),
     () => paneMoves().then((one) => one.followPointer()),
     () => fillBar(),
     previewCards,

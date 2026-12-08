@@ -1,6 +1,7 @@
 export {
   spaceDropping,
   stripMenus,
+  tabCarrying,
   tabLetters,
   tabMenus,
   tabNumbers,

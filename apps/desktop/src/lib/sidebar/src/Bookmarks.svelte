@@ -124,21 +124,22 @@
   const tiles = $derived(drawn.filter((row) => isTile(row.mark)))
   const rows = $derived(drawn.filter((row) => !isTile(row.mark)))
   $effect(() => onlisted(rows.length > 0))
-  const offered = $derived.by(() => {
-    if (!workspace.panes.dragging) return false
-    if (workspace.panes.dragging.tabId === null) {
-      return carried().some((one) => workspace.entryAt(one)?.is_dir === false)
-    }
-    const id = workspace.panes.dragging.tabId
-    const path = id ? workspace.tabs.find((one) => one.id === id)?.path : null
-    const mark = path ? workspace.bookmarks.forEntry({ path, is_dir: false }) : null
-    return mark !== null && !workspace.bookmarks.has(mark)
-  })
   const reckoning = door(essentials)
   let hands = $state.raw<Awaited<ReturnType<typeof essentials>> | null>(null)
   const reach = () => {
     if (!hands) void reckoning().then((one) => (hands = one))
   }
+  const carriedTab = $derived(workspace.tabs.find((one) => one.id === workspace.panes.dragging?.tabId))
+  const offered = $derived.by(() => {
+    if (!workspace.panes.dragging) return false
+    if (workspace.panes.dragging.tabId === null) {
+      return carried().some((one) => workspace.entryAt(one)?.is_dir === false)
+    }
+    if (!carriedTab) return false
+    const path = carriedTab.path
+    const mark = path ? workspace.bookmarks.forEntry({ path, is_dir: false }) : null
+    return mark ? !workspace.bookmarks.has(mark) : (hands?.keepable(carriedTab) ?? false)
+  })
   $effect(() => {
     if (workspace.panes.dragging) reach()
   })
@@ -158,22 +159,21 @@
   let dragging = $state<number | null>(null)
   let grid = $state<HTMLUListElement>()
   let raised = $state(false)
+  const empty = $derived(offered && !tiles.length)
+  const listTakes = $derived(!carriedTab?.path)
   $effect(() => {
-    if (!offered || tiles.length) {
-      raised = false
-      return
-    }
-    const watch = (event: DragEvent) => {
+    raised = empty && carriedTab !== undefined
+    if (!empty || !listTakes) return
+    const watch = (event: MouseEvent) => {
       const box = grid?.getBoundingClientRect()
       if (!box) return
       if (event.clientY < box.top) raised = true
-      else if (event.clientY > box.bottom) raised = false
+      else if (event.clientY > box.bottom && event.clientX >= box.left && event.clientX <= box.right) raised = false
     }
-    window.addEventListener('dragenter', watch, true)
-    window.addEventListener('dragover', watch, true)
+    const moves = ['dragenter', 'dragover', 'pointermove'] as const
+    for (const one of moves) window.addEventListener(one, watch, true)
     return () => {
-      window.removeEventListener('dragenter', watch, true)
-      window.removeEventListener('dragover', watch, true)
+      for (const one of moves) window.removeEventListener(one, watch, true)
     }
   })
   function open(row: Row, how: OpenHow) {
