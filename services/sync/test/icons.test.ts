@@ -1,5 +1,6 @@
+import { isIcon } from '@orden/sync-core'
 import { describe, expect, test } from 'vitest'
-import { isIcon, isTint } from '../src/sync-server-engine/src/spaces/icons'
+import { isTint } from '../src/sync-server-engine/src/spaces/icons'
 import { call } from './harness'
 import { spaceField } from './space-field'
 
@@ -38,6 +39,22 @@ describe('a picture a folder or a space wears', () => {
     expect(set.json.icons).toEqual({ Work: picture(2048) })
     expect(await listed()).toEqual({ Work: picture(2048) })
   })
+  test('or a one-colour PNG, marked as a mask, under the same limit', async () => {
+    const mask = `mask:${picture(2043)}`
+    expect(isIcon(mask)).toBe(true)
+    expect(isIcon(`mask:${picture(2044)}`)).toBe(false)
+    expect(isIcon('mask:data:image/svg+xml;base64,PHN2Zz4=')).toBe(false)
+    expect(isIcon(`mask:mask:${PNG}iVBORw0KGgo=`)).toBe(false)
+    expect((await put({ Work: mask })).json.icons).toEqual({ Work: mask })
+    expect(await listed()).toEqual({ Work: mask })
+    const worn = await call(at.env, `/v1/spaces/${at.space}`, {
+      method: 'PATCH',
+      token: at.token,
+      body: { icon: mask, tint: 'violet' },
+    })
+    expect(worn.status).toBe(200)
+    expect(worn.json.space).toMatchObject({ icon: mask, tint: 'violet' })
+  })
   test('fits on every one of the 400 folders a space dresses', async () => {
     const all = Object.fromEntries(
       Array.from({ length: 400 }, (_, at) => [`Projects/${String(at).padStart(3, '0')} folder`, picture(2048)]),
@@ -74,6 +91,12 @@ describe('what a folder may wear', () => {
     expect(isIcon('🇩🇪')).toBe(true)
     expect(isIcon('👩🏽‍🚀')).toBe(true)
     expect(isIcon('🙂'.repeat(9))).toBe(false)
+  })
+  test('or a keycap, which no pictograph is part of', () => {
+    expect(isIcon('#️⃣')).toBe(true)
+    expect(isIcon('7️⃣')).toBe(true)
+    expect(isIcon('77️⃣')).toBe(false)
+    expect(isIcon('a⃣')).toBe(false)
   })
   test('or a set of its own, named in front of it', () => {
     expect(isIcon('flat-color-icons:calendar')).toBe(true)

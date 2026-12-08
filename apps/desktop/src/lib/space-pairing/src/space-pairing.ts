@@ -7,7 +7,7 @@ import { planSpaces } from './space-plan'
 import { mendSharedCopies } from './shared-copies'
 import { samePath, invoke, isNative } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import { endsOwed, holder, iconOwed, orderSent, sendIcon, settleEnds, settleNames } from '../../space-owed/src/api'
+import { endsOwed, holder, iconSent, orderSent, settleEnds, settleNames } from '../../space-owed/src/api'
 
 const inTheAir = new WeakMap<SyncPairing, Promise<void>>()
 let last: Promise<unknown> = Promise.resolve()
@@ -42,11 +42,6 @@ async function endsSettled(token: string, who: string): Promise<Set<string>> {
   const owed = endsOwed(who)
   if (owed.size) await settleEnds(token, who)
   return owed
-}
-async function iconSent(token: string, who: string, spaceId: string): Promise<boolean> {
-  const owed = iconOwed(who, spaceId)
-  if (owed) await sendIcon(token, who, spaceId, owed)
-  return owed !== null
 }
 async function removed(root: string): Promise<boolean> {
   const held = () => workspace.spaces.find((one) => samePath(one.root, root))

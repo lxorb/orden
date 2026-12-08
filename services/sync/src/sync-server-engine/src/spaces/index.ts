@@ -1,3 +1,4 @@
+import { isIcon, LONGEST_PICTURE_ICON } from '@orden/sync-core'
 import { Hono } from 'hono'
 import {
   chunks,
@@ -19,7 +20,7 @@ import { spaceArchived } from './archived'
 import { spaceFiles } from './files'
 import { spaceGraph } from './graph'
 import { spaceSort } from './sort'
-import { folderIcons, isIcon, isTint, LONGEST_PICTURE_ICON } from './icons'
+import { folderIcons, isTint } from './icons'
 import { answers } from './answers'
 import { published } from './published'
 import { share } from './share'

@@ -111,6 +111,33 @@ describe('what the server did not hear', () => {
     await owed.sendIcon('t', 'u1', 's1', picture)
     expect(owed.iconOwed('u1', 's1')).toBeNull()
   })
+  test('an icon the server refused is not sent again by each pass, only a new choice or a new start sends one (#1733)', async () => {
+    const refused = { icon: 'mask:data:image/png;base64,iVBORw0KGgo=', tint: null }
+    world.answer = 400
+    await owed.sendIcon('t', 'u1', 's9', refused)
+    world.asked = []
+    for (let pass = 0; pass < 5; pass++) expect(await owed.iconSent('t', 'u1', 's9')).toBe(true)
+    expect(world.asked).toEqual([])
+    expect(owed.iconOwed('u1', 's9')).toEqual(refused)
+    vi.resetModules()
+    const next = await import('../src/api')
+    world.answer = 200
+    expect(await next.iconSent('t', 'u1', 's9')).toBe(true)
+    expect(world.asked).toEqual(['icon'])
+    expect(await next.iconSent('t', 'u1', 's9')).toBe(false)
+  })
+  test('one that never reached the server goes with every pass until it does', async () => {
+    for (const answer of [0, 401, 503]) {
+      world.answer = answer
+      await owed.sendIcon('t', 'u1', 's8', { icon: 'star', tint: null })
+      world.asked = []
+      expect(await owed.iconSent('t', 'u1', 's8')).toBe(true)
+      expect(world.asked, String(answer)).toEqual(['icon'])
+    }
+    world.answer = 200
+    await owed.iconSent('t', 'u1', 's8')
+    expect(owed.iconOwed('u1', 's8')).toBeNull()
+  })
   test('and one it kept is paid, its colour kept with it', async () => {
     world.answer = 200
     world.kept = { icon: 'star', tint: 'violet' }

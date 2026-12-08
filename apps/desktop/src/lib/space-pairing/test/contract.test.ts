@@ -65,9 +65,8 @@ vi.mock('../../protect/src/api', () => ({ pulled: () => Promise.resolve() }))
 vi.mock('../../space-owed/src/api', () => ({
   holder: () => world.holder,
   endsOwed: () => new Set(),
-  iconOwed: () => null,
+  iconSent: () => Promise.resolve(false),
   orderSent: () => Promise.resolve(false),
-  sendIcon: () => Promise.resolve(),
   settleEnds: () => Promise.resolve(),
   settleNames: () => Promise.resolve(),
 }))

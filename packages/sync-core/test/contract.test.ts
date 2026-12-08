@@ -5,6 +5,7 @@ import {
   byPosition,
   ENTRY_KINDS,
   isEntryId,
+  isIcon,
   isPosition,
   metaOf,
   type Op,
@@ -42,6 +43,19 @@ describe('order', () => {
       { id: 'one', pos: a },
     ]
     expect([...rows].sort(byPosition).map((one) => one.id)).toEqual(['one', 'two', 'three'])
+  })
+})
+describe('icons', () => {
+  const PNG = 'data:image/png;base64,'
+  const picture = (length: number) => `${PNG}${'A'.repeat(length - PNG.length)}`
+  it('takes a PNG data URL of up to 2048 characters, a mask of one, and no other data', () => {
+    expect(isIcon(picture(2048))).toBe(true)
+    expect(isIcon(picture(2049))).toBe(false)
+    expect(isIcon(`mask:${picture(2043)}`)).toBe(true)
+    expect(isIcon(`mask:${picture(2044)}`)).toBe(false)
+    expect(isIcon('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false)
+    expect(isIcon('data:text/html;base64,PHNjcmlwdD4=')).toBe(false)
+    expect(isIcon(`${PNG}not base64!`)).toBe(false)
   })
 })
 describe('item meta', () => {

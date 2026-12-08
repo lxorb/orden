@@ -96,13 +96,24 @@ function keeps(said: unknown, icon: Icon): boolean {
   if (!space || !Object.hasOwn(space, 'icon')) return true
   return space.icon === icon.icon && (icon.icon === null || (space.tint ?? null) === icon.tint)
 }
+const refusedIcons = new Map<string, string>()
+const slot = (accountId: string, spaceId: string) => JSON.stringify([accountId, spaceId])
 export async function sendIcon(token: string, accountId: string, spaceId: string, icon: Icon): Promise<void> {
   icons.put(accountId, spaceId, icon)
-  const kept = await api.setSpaceIcon(token, spaceId, icon.icon, icon.tint).then(
-    (said: unknown) => keeps(said, icon),
-    () => false,
+  const answer = await api.setSpaceIcon(token, spaceId, icon.icon, icon.tint).then(
+    (said: unknown) => (keeps(said, icon) ? 'kept' : 'refused'),
+    (error: unknown) => (unreachable(error) ? 'unheard' : 'refused'),
   )
-  if (kept) icons.paid(accountId, spaceId, icon)
+  if (answer === 'kept') icons.paid(accountId, spaceId, icon)
+  if (answer === 'refused') refusedIcons.set(slot(accountId, spaceId), JSON.stringify(icon))
+}
+export async function iconSent(token: string, accountId: string, spaceId: string): Promise<boolean> {
+  const owed = iconOwed(accountId, spaceId)
+  if (!owed) return false
+  if (refusedIcons.get(slot(accountId, spaceId)) !== JSON.stringify(owed)) {
+    await sendIcon(token, accountId, spaceId, owed)
+  }
+  return true
 }
 export async function sendName(token: string, accountId: string, spaceId: string, name: string): Promise<void> {
   names.put(accountId, spaceId, name)

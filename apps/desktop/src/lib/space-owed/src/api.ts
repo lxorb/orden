@@ -3,6 +3,7 @@ export {
   endsOwed,
   holder,
   iconOwed,
+  iconSent,
   orderSent,
   sendIcon,
   sendName,

@@ -25,7 +25,7 @@ export type WrittenIcon =
   | { kind: 'picture'; src: string }
   | { kind: 'mask'; src: string }
 const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\p{Regional_Indicator})+$/u
-const PICTURE = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u
+const PICTURE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u
 const LONGEST = 16
 const PREFIXED = /^([a-z][a-z\d-]*):(.+)$/
 export const LONGEST_PICTURE = 2048

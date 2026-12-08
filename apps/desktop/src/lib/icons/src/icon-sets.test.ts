@@ -1,3 +1,4 @@
+import { isIcon } from '@orden/sync-core'
 import { describe, expect, test } from 'vitest'
 import {
   BRANDS,
@@ -6,6 +7,7 @@ import {
   EMOJI_SET,
   inOneColour,
   LUCIDE,
+  MASKED,
   rankIcons,
   readIcon,
   SITE_ICONS,
@@ -50,6 +52,26 @@ describe('the sets an icon can come from', () => {
     expect(setNamed(FLAT_COLOUR)?.credit).toContain('MIT')
     expect(setNamed(EMOJI_SET)?.credit).toBe('')
     expect(setNamed('some-future-set')).toBeNull()
+  })
+})
+describe('every icon the picker writes', () => {
+  test('is one the account keeps, and is read back as what it was', async () => {
+    for (const id of [...PICKER_SETS, EMOJI_OUTLINE]) {
+      const written = (await load(id)).entries.map((one) => writtenIcon(id, one.name))
+      expect(
+        written.filter((one) => !isIcon(one)),
+        id,
+      ).toEqual([])
+      const kind = id === EMOJI_SET ? 'emoji' : id === LUCIDE ? 'lucide' : 'set'
+      expect(
+        written.filter((one) => readIcon(one)?.kind !== kind),
+        id,
+      ).toEqual([])
+    }
+  })
+  test('and so is a web icon, in its colours or in one (#1733)', () => {
+    const png = `data:image/png;base64,${'A'.repeat(64)}==`
+    for (const icon of [png, `${MASKED}${png}`]) expect(isIcon(icon)).toBe(true)
   })
 })
 describe('the emoji', () => {
