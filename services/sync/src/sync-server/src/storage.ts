@@ -1,6 +1,6 @@
 import type { Env } from './types'
 
-export const QUOTA = 1024 * 1024 * 1024
+export const QUOTA = 10 * 1024 * 1024 * 1024
 const NOTES_USED = (user: string) => `(select coalesce(sum(n.size), 0)
           from notes n join spaces s on s.id = n.space_id
          where s.user_id = ${user} and n.kind != 'file')`
