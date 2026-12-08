@@ -1,17 +1,20 @@
 import { heardElsewhere, keep, storedText } from '../../platform/src/api'
 
-type Does = 'erase' | 'lasso' | 'hand' | 'none'
-const KEY = 'orden:pen-button'
-const doesOf = (value: string | null): Does =>
-  value === 'lasso' || value === 'hand' || value === 'none' ? value : 'erase'
-class PenButton {
-  does = $state(doesOf(storedText(KEY)))
-  constructor() {
-    heardElsewhere([KEY], () => (this.does = doesOf(storedText(KEY))))
+class HeldButton<Does extends string> {
+  does: Does
+  constructor(
+    private readonly key: string,
+    private readonly doesOf: (value: string | null) => Does,
+  ) {
+    this.does = $state(doesOf(storedText(key)))
+    heardElsewhere([key], () => (this.does = doesOf(storedText(key))))
   }
   set(value: string) {
-    this.does = doesOf(value)
-    keep(KEY, this.does)
+    this.does = this.doesOf(value)
+    keep(this.key, this.does)
   }
 }
-export const penButton = new PenButton()
+export const penButton = new HeldButton('orden:pen-button', (value) =>
+  value === 'lasso' || value === 'hand' || value === 'none' ? value : 'erase',
+)
+export const middleButton = new HeldButton('orden:middle-button', (value) => (value === 'lasso' ? value : 'hand'))

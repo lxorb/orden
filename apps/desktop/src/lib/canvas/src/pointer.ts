@@ -154,7 +154,7 @@ type Gesture =
   | { kind: 'pull'; tool: PutTool; from: Point; to: Point; fromNode: string | null }
   | { kind: 'draw'; stroke: PendingStroke; id: number; leaves?: boolean }
   | { kind: 'erase'; whole: boolean; id: number; last: Point; lastScreen: Point }
-  | { kind: 'lasso'; from: Point; points: Point[]; box: boolean; cards?: boolean; sprung?: boolean }
+  | { kind: 'lasso'; from: Point; points: Point[]; box: boolean; cards?: boolean; sprung?: boolean; clicks?: boolean }
   | { kind: 'ink'; how: 'move' | HandleId | 'turn'; box: Box; from: Point }
 interface Driver {
   id: number
@@ -180,7 +180,7 @@ export const start = (): Machine => ({
   hovered: null,
   caught: false,
 })
-const SLOP = 3
+export const SLOP = 3
 export const FORGIVING = 8
 const TWO_FINGERS = 250
 export interface Step {
@@ -414,7 +414,7 @@ function landing(machine: Machine, input: Down, context: Context): Step {
       effects: [{ do: 'menu', at: input.at }],
     }
   }
-  const panning = now.spacing || input.button === 1 || input.asks === 'hand'
+  const panning = now.spacing || input.asks === 'hand'
   if (!panning && held.caught && context.inkBox && input.pointer !== 'touch') {
     const carried = carrying(held, input, context, context.inkBox)
     if (carried) return carried
@@ -485,10 +485,10 @@ function holding(held: Machine, input: Down, context: Context, tool: Tool): Step
             from: input.at,
             points: context.lassoBox ? ring(input.at, input.at) : [input.at],
             box: context.lassoBox,
-            ...(input.asks ? { cards: true, sprung: true } : {}),
+            ...(input.asks ? { cards: true, sprung: true, clicks: input.button === 1 } : {}),
           },
         },
-        effects: input.asks ? [{ do: 'leave' }] : [],
+        effects: input.asks && input.button !== 1 ? [{ do: 'leave' }] : [],
       }
     case 'select':
       break
@@ -861,9 +861,13 @@ function onUp(machine: Machine, input: Extract<Input, { kind: 'up' }>, context: 
       }
     }
     case 'lasso':
+      if (one.clicks && tapped(one.points, context.scale)) return { machine: rest, effects: [{ do: 'clear' }] }
       return {
         machine: { ...rest, caught: one.sprung ?? false },
-        effects: [{ do: 'catch', lasso: one.points, ...(one.cards ? { cards: true } : {}) }],
+        effects: [
+          ...(one.clicks ? [{ do: 'leave' } as const] : []),
+          { do: 'catch', lasso: one.points, ...(one.cards ? { cards: true } : {}) },
+        ],
       }
     case 'armed':
       return { machine: rest, effects: [] }

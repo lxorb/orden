@@ -37,6 +37,7 @@
     inks,
     kindOf,
     matches,
+    middleDrag,
     pens,
     putWords,
     RightPan,
@@ -442,7 +443,7 @@
         whole: boolean
         reach: number
       }
-    | { kind: 'lasso'; id: number; points: Point[]; cards?: boolean; sprung?: boolean }
+    | { kind: 'lasso'; id: number; points: Point[]; cards?: boolean; sprung?: boolean; clicks?: boolean }
     | { kind: 'armed'; id: number; at: Point; screen: Point }
     | {
         kind: 'pan'
@@ -586,7 +587,7 @@
     if (pen && driver?.touch) dropTouch()
     const screen = screenAt(event)
     const one = gesture
-    if (!one && kind === 'mouse' && onWords(event)) {
+    if (!one && kind === 'mouse' && !asks && onWords(event)) {
       contacts.went(event.pointerId)
       return
     }
@@ -843,6 +844,7 @@
     points: [point],
     cards: sprung,
     sprung,
+    clicks: event.button === 1,
   })
   function rubFrom(event: PointerEvent, point: Point, touch: boolean) {
     const whole = pens.whole !== event.shiftKey
@@ -977,8 +979,8 @@
     gesture = { ...one, offset, moved }
   }
   function onpointerup(event: PointerEvent) {
-    const tapped = tapping?.id === event.pointerId ? tapping : null
-    if (tapped) tapping = null
+    const link = tapping?.id === event.pointerId ? tapping : null
+    if (link) tapping = null
     stopDoubting(event.pointerId)
     contacts.went(event.pointerId)
     const lifted = right.up(event)
@@ -1008,7 +1010,9 @@
       return
     }
     if (one?.id === event.pointerId) finish()
-    if (tapped && one?.kind === 'pan' && !one.moved && one.id === event.pointerId) follow(tapped, event)
+    const still =
+      one?.kind === 'pan' ? !one.moved : one?.kind === 'lasso' && one.clicks && tapped(one.points, camera.scale)
+    if (link && still && one?.id === event.pointerId) follow(link, event)
     if (one?.kind === 'pan' && one.moved && one.id === event.pointerId) coast.release(event.pointerId, event.timeStamp)
     if (event.pointerType === 'touch') gone()
     else if (event.pointerType === 'pen') penFloats()
@@ -1080,6 +1084,7 @@
       const ink = strokesInLasso(canvas.ink, one.points)
       store.pickAll(one.cards ? [...cardsInLasso(cards, one.points), ...ink] : ink)
       sprung = one.sprung === true && store.picked.length > 0
+      if (sprung) store.editing = null
       return
     }
     if (one.kind === 'drag' && one.moved) {
@@ -1284,6 +1289,7 @@
   onkeyup={(event) => tools.released(event)}
   {ondblclick}
   {oncontextmenu}
+  use:middleDrag
   use:longPress={held}
   style:cursor={!viewport.touch && tools.which === 'lasso' ? 'crosshair' : undefined}
 >

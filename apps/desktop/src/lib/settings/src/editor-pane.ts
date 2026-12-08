@@ -1,8 +1,8 @@
 import type { EditorView } from '@orden/editor'
 import { DEFAULTS, modes } from '../../modes/src/api'
 import { formerNames } from '@orden/contracts'
-import { penButton } from '../../pen-button/src/api'
-import { platform } from '../../platform/src/api'
+import { middleButton, penButton } from '../../pen-button/src/api'
+import { isMobile, platform } from '../../platform/src/api'
 import type { Pane } from './fields'
 
 export function editorPane(view: EditorView | undefined): Pane {
@@ -118,6 +118,20 @@ export function editorPane(view: EditorView | undefined): Pane {
             initial: 'erase',
             get: () => penButton.does,
             set: (value) => penButton.set(value),
+          },
+          {
+            kind: 'select',
+            key: 'editor.middleButton',
+            label: 'Middle mouse button',
+            words: ['wheel', 'click', 'draw', 'select'],
+            shown: () => !isMobile,
+            options: [
+              { value: 'hand', label: 'Pan' },
+              { value: 'lasso', label: 'Lasso' },
+            ],
+            initial: 'hand',
+            get: () => middleButton.does,
+            set: (value) => middleButton.set(value),
           },
         ],
       },

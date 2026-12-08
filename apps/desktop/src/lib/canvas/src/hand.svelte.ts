@@ -1,4 +1,4 @@
-import { penButton } from '../../pen-button/src/api'
+import { middleButton, penButton } from '../../pen-button/src/api'
 import { penKind } from '../../plane/src/api'
 import { keep, method, storedText, wordSaid } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
@@ -33,10 +33,11 @@ function sideErases(id: number): boolean {
 export function kindOf(event: PointerEvent) {
   const button = penButton.does
   if (event.type === 'pointerdown') side = null
-  return penKind(event, {
+  const seen = penKind(event, {
     penSeen: hand.penSeen,
     touch: viewport.touch,
     button: button === 'none' ? null : button,
     sideErases: () => sideErases(event.pointerId),
   })
+  return event.type === 'pointerdown' && event.button === 1 ? { ...seen, asks: middleButton.does } : seen
 }

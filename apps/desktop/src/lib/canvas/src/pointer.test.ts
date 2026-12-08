@@ -164,7 +164,7 @@ describe('panning', () => {
     expect(machine.gesture?.kind).toBe('pan')
   })
   test('the middle button pans from anywhere', () => {
-    const { machine } = play([down({ button: 1, hit: hit({ node: 'a' }) })], context())
+    const { machine } = play([down({ button: 1, asks: 'hand', hit: hit({ node: 'a' }) })], context())
     expect(machine.gesture?.kind).toBe('pan')
   })
   test('one finger on the plane pans rather than bands', () => {
@@ -183,7 +183,7 @@ describe('panning', () => {
     expect(verbs(effects)).toEqual(['leave', 'pan'])
   })
   test('a pan says how far the plane moved, on screen', () => {
-    const { effects } = play([down({ button: 1 }), move(HERE, { screen: { x: 30, y: -10 } })], context())
+    const { effects } = play([down({ button: 1, asks: 'hand' }), move(HERE, { screen: { x: 30, y: -10 } })], context())
     expect(effects).toEqual([{ do: 'pan', dx: 30, dy: -10 }])
   })
 })
@@ -1171,5 +1171,36 @@ describe("a pen's button set to the lasso (lxorb/orden-feedback#17)", () => {
   test('set to pan moves the plane', () => {
     const { effects } = play([pen(0, 0, { button: 2, asks: 'hand' }), move(at(30, 5))], drawing())
     expect(effects).toEqual([{ do: 'pan', dx: 30, dy: 5 }])
+  })
+})
+describe('the middle mouse button set to the lasso (lxorb/orden-feedback#16)', () => {
+  const at = (x: number, y: number) => ({ x, y })
+  const press = down({ button: 1, asks: 'lasso' })
+  const loop = [press, move(at(50, 0)), move(at(50, 50)), up(at(0, 50))]
+  test.each(['draw', 'select', 'erase', 'hand', 'text'] as const)(
+    'goes round cards and ink with %s in hand',
+    (tool) => {
+      for (const lassoBox of [false, true]) {
+        const { machine, effects } = play(loop, context({ tool, lassoBox, editing: 'card' }))
+        expect(verbs(effects)).toEqual(['leave', 'catch'])
+        expect(effects.at(-1)).toMatchObject({ cards: true })
+        expect(machine.caught).toBe(true)
+      }
+    },
+  )
+  test('then moves what it caught with the left button, a pen still in hand', () => {
+    const picked = context({ tool: 'draw', picked: ['s1'], inkBox: { x: 10, y: 10, width: 30, height: 30 } })
+    const inside = down({ at: at(20, 20), screen: at(20, 20) })
+    const { effects } = play([inside, move(at(60, 30)), up(at(60, 30))], picked, play(loop, picked).machine)
+    expect(effects).toEqual([{ do: 'move', ids: ['s1'], dx: 40, dy: 10 }])
+  })
+  test('is let go by a click, which leaves a card being written in alone', () => {
+    const { machine, effects } = play([press, move(at(2, 1)), up(at(2, 1))], context({ editing: 'card' }))
+    expect(verbs(effects)).toEqual(['clear'])
+    expect(machine.caught).toBe(false)
+  })
+  test('pans while Space is held', () => {
+    const spaced = play([{ kind: 'space', down: true }], context()).machine
+    expect(play([press], context(), spaced).machine.gesture?.kind).toBe('pan')
   })
 })

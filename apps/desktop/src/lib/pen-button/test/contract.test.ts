@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const world = vi.hoisted(() => ({ held: new Map<string, string>(), elsewhere: (): unknown => undefined }))
+const world = vi.hoisted(() => ({ held: new Map<string, string>(), elsewhere: new Map<string, () => unknown>() }))
 vi.mock('../../platform/src/api', () => ({
   keep: (key: string, value: string) => void world.held.set(key, value),
   storedText: (key: string) => world.held.get(key) ?? null,
-  heardElsewhere: (_keys: string[], heard: () => unknown) => (world.elsewhere = heard),
+  heardElsewhere: ([key]: [string], heard: () => unknown) => void world.elsewhere.set(key, heard),
 }))
 async function started() {
+  return (await fresh()).penButton
+}
+function fresh() {
   vi.resetModules()
-  return (await import('../src/api')).penButton
+  return import('../src/api')
 }
 beforeEach(() => world.held.clear())
 describe("what a pen's button does", () => {
@@ -27,7 +30,17 @@ describe("what a pen's button does", () => {
   test('follows a choice made in another window', async () => {
     const one = await started()
     world.held.set('orden:pen-button', 'lasso')
-    world.elsewhere()
+    world.elsewhere.get('orden:pen-button')?.()
     expect(one.does).toBe('lasso')
   })
+})
+test('the middle mouse button pans until somebody says the lasso', async () => {
+  const one = (await fresh()).middleButton
+  expect(one.does).toBe('hand')
+  for (const does of ['lasso', 'hand']) {
+    one.set(does)
+    expect((await fresh()).middleButton.does).toBe(does)
+  }
+  world.held.set('orden:middle-button', 'magic')
+  expect((await fresh()).middleButton.does).toBe('hand')
 })

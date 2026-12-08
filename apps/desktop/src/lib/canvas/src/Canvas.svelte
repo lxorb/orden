@@ -88,6 +88,7 @@
   import { cursorFor, type Over } from './cursor'
   import { hand, kindOf } from './hand.svelte'
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
+  import { middleDrag } from './middle-drag'
   import { pens } from './pens.svelte'
   import { hitAt, HANDLE, PORT, roomFor } from './hit'
   import {
@@ -1353,6 +1354,7 @@
   oncut={onCut}
   onpaste={onPaste}
   oncontextmenu={onContextMenu}
+  use:middleDrag
   use:dropOver={(event) => {
     if (isTreeDrag(event.dataTransfer) || carriesFiles(event.dataTransfer)) {
       event.preventDefault()

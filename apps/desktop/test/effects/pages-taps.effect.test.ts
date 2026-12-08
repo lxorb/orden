@@ -7,6 +7,7 @@ import { pages as shown } from '../../src/lib/pages/src/showing.svelte'
 import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
+import { middleButton } from '../../src/lib/pen-button/src/api'
 import { workspace } from '../../src/lib/workspace/src/api'
 import { idle } from './settle'
 
@@ -58,7 +59,8 @@ function plane(): HTMLElement {
   return found
 }
 function pointer(on: Element, type: string, x: number, y: number, buttons: number, id = 1) {
-  const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons, button: 0 })
+  const button = buttons & 4 ? 1 : 0
+  const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons, button })
   Object.defineProperties(event, {
     pointerType: { value: 'mouse' },
     pointerId: { value: id },
@@ -115,6 +117,29 @@ test('a drag that starts on a link pans and follows nothing', () => {
   pointer(plane(), 'pointermove', 200, 300, 1)
   pointer(plane(), 'pointerup', 200, 300, 0)
   expect(store().showing).toBe(1)
+})
+test.each(['hand', 'lasso'])('the middle button set to %s follows a link when clicked, a pen in hand', (does) => {
+  middleButton.set(does)
+  tools.choose('draw')
+  const ink = store().canvas.ink.length
+  const link = linkOnFirstSheet({ paper: 3 })
+  pointer(link, 'pointerdown', 200, 200, 4)
+  pointer(link, 'pointerup', 200, 200, 0)
+  expect(store().showing).toBe(3)
+  expect(store().canvas.ink.length).toBe(ink)
+  middleButton.set('hand')
+})
+test('a middle drag keeps Linux from pasting where it ends, a middle click does not', () => {
+  for (const [away, kept] of [
+    [2, true],
+    [40, false],
+  ] as const) {
+    pointer(plane(), 'pointerdown', 200, 400, 4)
+    pointer(plane(), 'pointermove', 200, 400 - away, 4)
+    pointer(plane(), 'pointerup', 200, 400 - away, 0)
+    const up = new MouseEvent('mouseup', { button: 1, bubbles: true, cancelable: true })
+    expect(plane().dispatchEvent(up)).toBe(kept)
+  }
 })
 function wheel(deltaX: number, deltaY: number) {
   plane().dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY, bubbles: true, cancelable: true }))
