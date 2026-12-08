@@ -507,12 +507,24 @@ export async function pullNow(
   }
   return true
 }
+async function cameBackUnsent(core: Core, space: SpaceState): Promise<Change[]> {
+  const changes: Change[] = []
+  for (const id of [...core.binned.keys()]) {
+    const entry = space.entries.get(id)
+    const unsent = entry && space.isLive(id) ? await core.unbinned(id) : null
+    if (!entry || !unsent) continue
+    changes.push(...unsent.changes)
+    if (!entry.local_path) changes.push(...(await project(core, space, entry, unsent.doc)))
+  }
+  return changes
+}
 async function pullDocs(
   core: Core,
   space: SpaceState,
   alive: () => boolean,
   only?: ReadonlySet<string>,
 ): Promise<number | null> {
+  await core.commit(await cameBackUnsent(core, space))
   const due = [...space.entries.values()].filter(
     (entry) => (!only || only.has(entry.id)) && pullable(core, space, entry),
   )

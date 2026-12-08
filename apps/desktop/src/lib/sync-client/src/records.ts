@@ -32,15 +32,22 @@ function flightOf(value: unknown): Flight | null {
   const { push, count } = value as Record<string, unknown>
   return typeof push === 'string' && whole(count) ? { push, count } : null
 }
-export function numbersOf(row: MetaRow): { id: string; numbers: DocNumbers } | null {
-  if (!row.key.startsWith(DOC) || typeof row.value !== 'string') return null
+const BINNED = 'binned:'
+export function binnedKey(id: string): string {
+  return `${BINNED}${id}`
+}
+export function binnedOf(row: MetaRow): { id: string; numbers: DocNumbers } | null {
+  return numbersOf(row, BINNED)
+}
+export function numbersOf(row: MetaRow, prefix = DOC): { id: string; numbers: DocNumbers } | null {
+  if (!row.key.startsWith(prefix) || typeof row.value !== 'string') return null
   try {
     const value: unknown = JSON.parse(row.value)
     if (typeof value !== 'object' || value === null) return null
     const { seq, pulled, pending, flight } = value as Record<string, unknown>
     if (!whole(seq) || !whole(pulled)) return null
     return {
-      id: row.key.slice(DOC.length),
+      id: row.key.slice(prefix.length),
       numbers: { seq, pulled, pending: pending === true, flight: flightOf(flight) },
     }
   } catch {

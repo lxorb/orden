@@ -742,6 +742,18 @@ describe('a folder made here, deleted and restored before the account folds it i
     expect(report.failures).toEqual([])
   })
 })
+describe('what was deleted and restored while other devices wrote (lxorb/orden-issues#2029)', () => {
+  test.each([
+    ...[1039004592, 207956886, 1039004034, 1039004533, 1039004556].map((seed) => [seed, 'tree'] as const),
+    ...[1039004100, 1039004292].map((seed) => [seed, 'order'] as const),
+  ])('seed %i of the %s keeps every item and every word', async (seed, mix) => {
+    const report = await simulate({
+      ...crowded(seed, mix),
+      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+    })
+    expect(report.failures).toEqual([])
+  })
+})
 describe('one note made apart on several devices with the same words (#2433)', () => {
   test.each([2, 3])('is one note on the account and on every device, with %i devices', async (devices) => {
     const script: Step[] = []

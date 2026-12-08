@@ -48,6 +48,7 @@ interface Store {
   entries: Map<string, TreeEntry>
   outbox: { op: Op; sent: boolean }[]
   docs: Map<string, StoredDoc>
+  binned: Map<string, StoredDoc>
   known: Set<string>
   written: Map<string, string>
   held: Map<string, HeldNote>
@@ -64,6 +65,7 @@ interface Trashed {
   parent: string | null
   name: string
   text: string
+  above: string[]
 }
 function textOf(...updates: Uint8Array[]): string {
   const doc = new Y.Doc()
@@ -135,6 +137,7 @@ export class ReferenceDevice implements DeviceAdapter {
           },
         ]),
       ),
+      binned: new Map(),
       known: new Set(seeded.map((note) => note.id)),
       written: new Map(seeded.map((note) => [note.id, note.text])),
       held: new Map(),
@@ -207,11 +210,31 @@ export class ReferenceDevice implements DeviceAdapter {
     this.store.docs.delete(id)
     this.store.written.delete(id)
   }
+  private bin(id: string) {
+    const stored = this.store.docs.get(id)
+    if (stored?.pending.length) this.store.binned.set(id, stored)
+    this.drop(id)
+  }
+  private unbin() {
+    if (!this.store.binned.size) return
+    const shown = this.shown().entries
+    for (const [id, stored] of this.store.binned) {
+      if (shown.get(id)?.deleted !== false) continue
+      this.store.binned.delete(id)
+      if (this.store.docs.has(id)) continue
+      this.store.docs.set(id, stored)
+      this.open(id, stored)
+    }
+  }
   private restore(id: string) {
-    const kept = this.store.trash.get(id)
-    this.store.trash.delete(id)
-    if (kept) this.store.restoring.set(id, kept)
-    this.queue({ op: this.nextOp(), t: 'restore', id, seen: this.store.cursor })
+    const inside = [...this.store.trash].filter(([, kept]) => kept.above.includes(id)).map(([one]) => one)
+    for (const one of [id, ...inside]) {
+      const kept = this.store.trash.get(one)
+      this.store.trash.delete(one)
+      if (kept) this.store.restoring.set(one, kept)
+      this.queue({ op: this.nextOp(), t: 'restore', id: one, seen: this.store.cursor })
+    }
+    this.unbin()
   }
   private remade(id: string, kept: Trashed) {
     const shown = this.shown().entries
@@ -364,10 +387,15 @@ export class ReferenceDevice implements DeviceAdapter {
       case 'delete': {
         const target = this.chosen(this.liveEntries('any'), action.target)
         if (!target) return
+        this.save()
         const shown = this.shown()
         const inside = (id: string | null): boolean =>
           id !== null && (id === target.id || inside(shown.entries.get(id)?.parent ?? null))
         const gone = [...shown.entries.values()].filter((entry) => !entry.deleted && inside(entry.id))
+        const above = (entry: TreeEntry): string[] => {
+          const folder = entry.id === target.id || entry.parent === null ? undefined : shown.entries.get(entry.parent)
+          return folder ? [folder.id, ...above(folder)] : []
+        }
         let seen = this.store.cursor
         for (const entry of gone) {
           const pulled = this.store.docs.get(entry.id)?.pulledTo ?? 0
@@ -381,9 +409,10 @@ export class ReferenceDevice implements DeviceAdapter {
             parent: entry.parent,
             name: entry.name,
             text: this.textNow(entry.id) ?? '',
+            above: above(entry),
           })
           this.store.held.delete(entry.id)
-          this.drop(entry.id)
+          this.bin(entry.id)
         }
         return
       }
@@ -479,6 +508,7 @@ export class ReferenceDevice implements DeviceAdapter {
       if (!(await this.sendKeeps(link, alive))) return
       if (!(await this.sendOps(link, alive))) return
       if (!(await this.readFeed(link, alive))) return
+      this.unbin()
       if (!(await this.pullDocs(link, alive))) return
       this.mergeDays()
       await this.pushDocs(link, alive)

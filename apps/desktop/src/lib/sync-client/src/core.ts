@@ -36,6 +36,8 @@ import {
   type Keeping,
   type Ordering,
   type Outgoing,
+  binnedKey,
+  binnedOf,
 } from './records'
 import { clear, get, put, remove, scan, type Change, type EntryRow, type HeldRow, type SyncStore } from './store'
 import type { World } from './world'
@@ -75,6 +77,7 @@ export class Core {
   private readonly generations = new Map<string, number>()
   private generation = 0
   readonly docs = new Map<string, Doc>()
+  readonly binned = new Map<string, DocNumbers>()
   readonly pinned = new Set<string>()
   readonly held = new Map<string, Holding>()
   readonly wants = new Map<string, Wants>()
@@ -129,6 +132,8 @@ export class Core {
       if (gone) gones.set(gone.space, gone.gone)
       const read = numbersOf(row)
       if (read) core.numbers.set(read.id, read.numbers)
+      const binned = binnedOf(row)
+      if (binned) core.binned.set(binned.id, binned.numbers)
       if (row.key.startsWith(GEN)) {
         core.generations.set(row.key.slice(GEN.length), Number(row.value) || 0)
       }
@@ -240,7 +245,7 @@ export class Core {
     const changes: Change[] = []
     for (const entry of space.entries.values()) {
       changes.push(...this.letGoChanges(entry.id))
-      if (this.hasDoc(entry.id)) changes.push(...this.forgetChanges(entry.id))
+      if (this.hasDoc(entry.id) || this.binned.has(entry.id)) changes.push(...this.forgetChanges(entry.id))
     }
     this.spaces.delete(spaceId)
     for (const id of new Set([...space.keeping.used.keys(), ...space.keeping.used.dirty])) {
@@ -370,12 +375,40 @@ export class Core {
     return out
   }
   forgetChanges(id: string): Change[] {
+    const changes = [remove('docs', id), remove('written', id), ...this.closedChanges(id)]
+    if (this.binned.delete(id)) changes.push(remove('meta', binnedKey(id)))
+    return changes
+  }
+  private closedChanges(id: string): Change[] {
     this.docs.get(id)?.close()
     this.docs.delete(id)
     this.numbers.delete(id)
     this.generations.delete(id)
     this.pinned.delete(id)
-    return [remove('docs', id), remove('written', id), remove('meta', numbersKey(id)), remove('meta', `${GEN}${id}`)]
+    return [remove('meta', numbersKey(id)), remove('meta', `${GEN}${id}`)]
+  }
+  binChanges(id: string): Change[] {
+    const doc = this.docs.get(id)
+    doc?.flush()
+    const numbers = doc?.numbers() ?? this.numbers.get(id)
+    if (!numbers || (!numbers.pending && this.held.get(id)?.against.t !== 'file')) return this.forgetChanges(id)
+    this.binned.set(id, numbers)
+    return [
+      ...(doc ? [put('docs', doc.row())] : []),
+      ...this.closedChanges(id),
+      put('meta', { key: binnedKey(id), value: JSON.stringify(numbers) }),
+    ]
+  }
+  async unbinned(id: string): Promise<{ doc: Doc; changes: Change[] } | null> {
+    if (!this.binned.has(id)) return null
+    await this.commit([])
+    const numbers = this.binned.get(id)
+    if (!numbers || this.hasDoc(id)) return null
+    this.binned.delete(id)
+    this.numbers.set(id, numbers)
+    const doc = await this.doc(id)
+    if (!doc) this.numbers.delete(id)
+    return doc && { doc, changes: [...this.docChanges(doc), remove('meta', binnedKey(id))] }
   }
   hasPending(id: string): boolean {
     const doc = this.docs.get(id)

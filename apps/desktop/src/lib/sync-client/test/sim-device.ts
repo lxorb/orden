@@ -307,7 +307,8 @@ export class EngineDevice implements DeviceAdapter {
         const target = this.chosen(this.live(engine), action.target)
         const path = target ? this.pathOf(engine, target.id) : null
         if (!target || !path) return
-        this.trashed(engine, target.id, path)
+        await engine.pause()
+        await this.trashed(engine, target.id, path)
         await engine.removing(this.full(path), async () => {
           await this.disk.remove(this.full(path))
           return target.id
@@ -319,7 +320,7 @@ export class EngineDevice implements DeviceAdapter {
         if (!item) return
         this.trash = this.trash.filter((one) => one !== item)
         const back = this.pathOf(engine, item.id)
-        if (back !== null && item.files.length === 1 && (await this.disk.exists(this.full(back)))) {
+        if (back !== null && item.accountHeld && (await this.disk.exists(this.full(back)))) {
           await engine.restored(this.full(back), item.id)
           return
         }
@@ -388,8 +389,17 @@ export class EngineDevice implements DeviceAdapter {
     ids: string[]
     folders: string[]
     files: [string, string][]
+    accountHeld: boolean
   }[] = []
-  private trashed(engine: Engine, id: string, path: string) {
+  private async accountHolds(engine: Engine, id: string): Promise<boolean> {
+    const entry = engine.core.entry(id)
+    if (!entry || entry.seq === null || !holdsDocument(entry.kind)) return false
+    if (engine.core.isHeld(id) || engine.core.hasPending(id)) return false
+    const words = await this.disk.read(this.full(entry.local_path))
+    return words !== null && (await engine.core.world.digest(words)) === entry.written_hash
+  }
+  private async trashed(engine: Engine, id: string, path: string) {
+    const accountHeld = await this.accountHolds(engine, id)
     const inside = (one: string) => one === path || one.startsWith(`${path}/`)
     const ids = this.live(engine)
       .filter((entry) => {
@@ -404,7 +414,7 @@ export class EngineDevice implements DeviceAdapter {
     const files = [...this.disk.files]
       .map(([one, text]): [string | null, string] => [this.relativeOf(one), text])
       .filter((one): one is [string, string] => one[0] !== null && inside(one[0]))
-    this.trash.push({ path, id, ids, folders, files })
+    this.trash.push({ path, id, ids, folders, files, accountHeld })
   }
   private relativeOf(full: string): string | null {
     return full.startsWith(`${this.root}/`) ? full.slice(this.root.length + 1) : null

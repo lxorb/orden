@@ -249,7 +249,7 @@ class Run {
       case 'act': {
         if (!device?.running) break
         const before = await this.markersOf(device)
-        const shownBefore = (await device.view()).entries
+        const { entries: shownBefore, texts } = await device.view()
         const idsBefore = new Set(shownBefore.map((entry) => entry.id))
         await device.act(step.action)
         const after = await this.markersOf(device)
@@ -257,7 +257,7 @@ class Run {
         for (const marker of before) if (!after.has(marker)) this.book.retired.add(marker)
         const idsAfter = await this.idsOf(device)
         for (const id of idsAfter) if (!idsBefore.has(id)) this.book.made.add(id)
-        this.noteTree(step.device, step.action, shownBefore, idsAfter)
+        this.noteTree(step.device, step.action, shownBefore, idsAfter, texts)
         break
       }
       case 'answer': {
@@ -306,18 +306,36 @@ class Run {
     for (const one of this.devices) this.classifications.push(...one.classified())
     await this.tick()
   }
-  private noteTree(device: number, action: Action, before: readonly EntryView[], after: ReadonlySet<string>) {
+  private readonly binned = new Map<string, Set<string>>()
+  private noteTree(
+    device: number,
+    action: Action,
+    before: readonly EntryView[],
+    after: ReadonlySet<string>,
+    texts: Readonly<Record<string, string>>,
+  ) {
     const at = this.trace.length
+    const words = (id: string) => `${String(device)} ${id}`
     if (action.t === 'delete') {
       const gone = before.map((entry) => entry.id).filter((id) => !after.has(id))
       for (const id of [...gone, ...asked(before, action.target)]) this.book.deleted.set(id, at)
       this.trash.set(device, [...(this.trash.get(device) ?? []), ...gone])
+      for (const id of gone) {
+        const held = new Set([...(this.binned.get(words(id)) ?? []), ...markersIn(texts[id] ?? '')])
+        this.binned.set(words(id), held)
+        for (const marker of held) this.book.retired.add(marker)
+      }
     }
     if (action.t === 'restore') {
-      this.book.restored.set(action.id, at)
+      const shown = new Set(before.map((entry) => entry.id))
+      const back = new Set([action.id, ...[...after].filter((id) => !shown.has(id))])
+      for (const id of back) {
+        this.book.restored.set(id, at)
+        for (const marker of this.binned.get(words(id)) ?? []) this.book.retired.delete(marker)
+      }
       this.trash.set(
         device,
-        (this.trash.get(device) ?? []).filter((id) => id !== action.id),
+        (this.trash.get(device) ?? []).filter((id) => !back.has(id)),
       )
     }
   }

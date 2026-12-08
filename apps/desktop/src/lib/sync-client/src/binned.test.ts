@@ -1,0 +1,119 @@
+import { describe, expect, test } from 'vitest'
+import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
+import { type FreshDevice, freshDevice } from '../test/sim-device'
+import { firstPass } from './migrate'
+
+async function two() {
+  const account = new ReferenceAccount(new Clock(), SEEDED)
+  const network = { on: true }
+  const here = await freshDevice(account, 'here', {}, () => (network.on ? undefined : null))
+  const there = await freshDevice(account, 'there')
+  for (const one of [here, there]) {
+    expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+    await one.engine.pass('sim')
+  }
+  return { account, network, here, there }
+}
+const full = (device: FreshDevice, path: string) => `${device.space().row.root}/${path}`
+async function move(device: FreshDevice, from: string, to: string) {
+  const [was, now] = [full(device, from), full(device, to)]
+  await device.engine.moving(was, now, () => device.disk.move(was, now))
+}
+async function write(device: FreshDevice, path: string, words: string) {
+  const at = full(device, path)
+  await device.disk.write(at, `${(await device.disk.read(at)) ?? ''}\n${words}\n`)
+  await device.engine.foreign(at)
+}
+async function bin(device: FreshDevice, path: string) {
+  const at = full(device, path)
+  const inside = (one: string) => one === at || one.startsWith(`${at}/`)
+  const files = [...device.disk.files].filter(([one]) => inside(one))
+  await device.engine.removing(at, async () => {
+    await device.disk.remove(at)
+    return path
+  })
+  return async (beside: string) => {
+    const to = full(device, (await device.disk.exists(at)) ? beside : path)
+    for (const [one, text] of files) await device.disk.write(`${to}${one.slice(at.length)}`, text)
+    expect(await device.engine.restored(to, path)).toBe(true)
+  }
+}
+async function passes(...devices: FreshDevice[]) {
+  for (let round = 0; round < 4; round += 1) for (const one of devices) await one.engine.pass('sim')
+}
+describe('words the account does not have yet, deleted and restored (lxorb/orden-issues#2029)', () => {
+  const cases = [false, true].flatMap((folder) =>
+    [false, true].flatMap((edited) =>
+      (['offline', 'sent', 'twice'] as const).map((how) => [folder ? 'folder' : 'note', edited, how] as const),
+    ),
+  )
+  test.each(cases)('a %s, written elsewhere too: %s, the delete %s', async (kind, edited, how) => {
+    const { account, network, here, there } = await two()
+    const [top, beside, note] =
+      kind === 'folder' ? ['Work', 'Work 2', 'Work/Plan.md'] : ['Plan.md', 'Plan 2.md', 'Plan.md']
+    if (kind === 'folder') {
+      await here.disk.mkdir(full(here, 'Work'))
+      await here.engine.created(full(here, 'Work'), true)
+      await move(here, 'Plan.md', note)
+      await passes(here, there)
+    }
+    if (edited) await write(there, note, 'mk88z from there')
+    await passes(there)
+    network.on = false
+    await write(here, note, 'mk77z not sent')
+    let restore = await bin(here, top)
+    if (how === 'twice') {
+      await restore(beside)
+      restore = await bin(here, top)
+    }
+    if (how === 'sent') {
+      network.on = true
+      await passes(here)
+    }
+    await restore(beside)
+    network.on = true
+    await passes(here, there)
+    const view = await account.view()
+    expect(view.entries.map((one) => one.name).sort()).toEqual(
+      ['Ideas.md', 'Plan.md', ...(kind === 'folder' ? ['Work'] : [])].sort(),
+    )
+    const words = await here.disk.read(full(here, note))
+    expect(words).toContain('mk77z')
+    if (edited) expect(words).toContain('mk88z')
+    expect(view.texts.n1).toBe(words)
+    expect(await there.disk.read(full(there, note))).toBe(words)
+    expect([...here.disk.files.keys()].filter((path) => path.endsWith('.md'))).toHaveLength(2)
+    expect(here.engine.core.binned.size).toBe(0)
+  })
+  test('a note that stays deleted is not brought back by them', async () => {
+    const { account, network, here, there } = await two()
+    network.on = false
+    await write(here, 'Plan.md', 'mk77z not sent')
+    await bin(here, 'Plan.md')
+    network.on = true
+    await passes(here, there)
+    expect((await account.view()).entries.map((one) => one.name)).toEqual(['Ideas.md'])
+    expect(here.engine.core.hasPending('n1')).toBe(false)
+  })
+})
+describe('a folder the account kept because another device wrote in it (lxorb/orden-issues#2029)', () => {
+  test('restored, holds every note it held', async () => {
+    const { account, here, there } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    for (const name of ['Plan.md', 'Ideas.md']) await move(here, name, `Work/${name}`)
+    await passes(here, there)
+    await write(there, 'Work/Ideas.md', 'mk88z from there')
+    await passes(there)
+    const restore = await bin(here, 'Work')
+    await passes(here)
+    expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Work'])
+    await restore('Work 2')
+    await passes(here, there)
+    expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan.md', 'Work'])
+    for (const one of [here, there]) {
+      expect(await one.disk.read(full(one, 'Work/Plan.md'))).toBe(SEEDED[0]?.text)
+      expect(await one.disk.read(full(one, 'Work/Ideas.md'))).toContain('mk88z')
+    }
+  })
+})

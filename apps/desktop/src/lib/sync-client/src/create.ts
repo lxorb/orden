@@ -6,6 +6,7 @@ import type { Core } from './core'
 import { MINE } from './docs'
 import { holdsDocument, shapeOf, turn } from './kinds'
 import { folderOf, hiddenPath, joined, nameOf, SEP, type SpaceState } from './places'
+import { foldIn } from './ingest'
 import { wrote } from './project'
 import { GONE_KEPT, goneRow, outgoingBytes } from './records'
 import { put, remove, type Change, type EntryRow } from './store'
@@ -276,8 +277,12 @@ export function removed(core: Core, space: SpaceState, path: string, back?: stri
   for (const one of gone) {
     one.local_path = ''
     changes.push(put('entries', { ...one }))
+    if (one.kind !== 'folder') changes.push(...core.binChanges(one.id))
     changes.push(...core.letGoChanges(one.id))
-    if (one.kind !== 'folder') changes.push(...core.forgetChanges(one.id))
+  }
+  for (const id of pruned) {
+    const binned = core.binned.has(id) && ![...space.gone.values()].some((went) => went.paths.has(id))
+    if (binned) changes.push(...core.forgetChanges(id))
   }
   changes.push(...queue(core, space, { op: core.nextId('o'), t: 'delete', id: entry.id, seen }))
   changes.push(...dropUnmade(core, space, pruned))
@@ -400,6 +405,8 @@ export async function restored(core: Core, space: SpaceState, id: string, asked:
     entry.local_path = at
     changes.push(put('entries', { ...entry }))
     if (entry.kind === 'file') core.touched.add(entry.id)
+    const kept = await core.unbinned(entry.id)
+    if (kept) changes.push(...kept.changes, ...(await foldIn(core, space, entry)))
     if (holdsDocument(entry.kind) && !core.hasDoc(entry.id)) {
       core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
       const text = await core.world.disk.read(core.world.join(space.row.root, at))
