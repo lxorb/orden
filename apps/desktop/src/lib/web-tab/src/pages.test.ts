@@ -10,6 +10,14 @@ const calls: Call[] = []
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('window', {})
 vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0))
+vi.stubGlobal(
+  'Image',
+  class {
+    naturalWidth = 1600
+    naturalHeight = 1200
+    decode = () => Promise.resolve()
+  },
+)
 let building: (() => void) | null = null
 let refuse = false
 let looked: Record<string, unknown> | null = null
@@ -320,7 +328,7 @@ describe('a page whose engine cuts only what floats over it', () => {
   })
   test('under a layer cut round it, takes its picture, and is then said to hold it so the cut can take in the shadow', async () => {
     cuts = 'hollows'
-    photo = 'data:image/png;base64,AAAA'
+    photo = 'data:image/jpeg;base64,AAAA'
     await built()
     await settle()
     calls.length = 0
@@ -337,11 +345,11 @@ describe('a page whose engine cuts only what floats over it', () => {
   })
   test('with only the shadow of a layer beside it falling on it, takes its picture while still whole, and is then said to hold it', async () => {
     cuts = 'hollows'
-    photo = 'data:image/png;base64,AAAA'
+    photo = 'data:image/jpeg;base64,AAAA'
     await built()
     await settle()
     calls.length = 0
-    pages.groundBeside('a')
+    pages.ground('a')
     await vi.waitFor(() => expect(pages.of('a').grounded).toBe(true))
     expect(commands()).toContain('web_shot')
     expect(commands()).not.toContain('web_place')

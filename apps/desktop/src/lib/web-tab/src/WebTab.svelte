@@ -74,7 +74,7 @@
   const OVERVIEW = '[data-opens="overview"], .orden-glyph.overview'
   const page = $derived(pages.of(tab.id))
   const locked = $derived(pageLock.state(tab.path))
-  const pictured = $derived(page.shot !== null)
+  const picture = $derived(page.shot ?? page.under?.picture ?? null)
   let hole = $state<HTMLElement>()
   let marked = $state(true)
   $effect(() => {
@@ -107,7 +107,7 @@
       height: box.height - inset * 2,
     }
   }
-  function coverOf(box: Rect): { box: Rect; cut: Cut | null } {
+  function coverOf(box: Rect): { box: Rect; cut: Cut | null; plain?: Cut | null } {
     if (page.filling) return { box, cut: null }
     if (filling.by !== null || (workspace.panes.dragging?.tabId ?? null) !== null) return { box, cut: ALL }
     if (!hole) return { box, cut: null }
@@ -115,10 +115,10 @@
     watchLayers(layers)
     if (dims(hole)) return { box, cut: ALL }
     const whole = cutOf(box, layers, true)
-    if (page.grounded && !whole) page.grounded = false
-    if (page.grounded) return { box, cut: whole }
+    if (!whole) page.under = null
     const plain = cutOf(box, layers)
-    if (!plain && whole) pages.groundBeside(tab.id)
+    if (page.groundedIn(box)) return { box, cut: whole, plain }
+    if (!plain && whole) pages.ground(tab.id)
     return { box, cut: plain }
   }
   let watched: Element[] = []
@@ -246,11 +246,19 @@
     if (!visible && hole && moving(hole)) follow()
     const frame = frameOf()
     const said = JSON.stringify([at, cut, frame?.window, devicePixelRatio, corner])
-    if (said === told && page.live) return
+    if (said === told && page.live) {
+      if (cut && !cut.all && !page.grounded) pages.ground(tab.id)
+      return
+    }
     told = said
     page.space = space
     if (!page.live) page.own = apart
-    return pages.show(tab.id, address, at, visible, { cut, frame, corner })
+    return pages.show(tab.id, address, at, visible, {
+      cut,
+      frame,
+      corner,
+      ...('plain' in covered ? { plain: covered.plain } : {}),
+    })
   }
   const address = $derived(page.url ?? tab.address ?? workspace.webAddressOf(tab) ?? '')
   const own = $derived(isOwnPage(address))
@@ -749,8 +757,9 @@
       class:acted={worn !== null}
       class:resting={worn?.stopped}
       style:--agent={worn?.colour}
-      class:still={pictured}
-      style:background-image={pictured ? `url(${page.shot})` : 'none'}
+      class:still={picture !== null}
+      class:fitted={page.under !== null}
+      style:background-image={picture === null ? 'none' : `url(${picture})`}
       bind:this={hole}
       use:dropOver={(event) => hole && overPage(tab.id, hole, event, page.zoom)}
       ondragleave={() => leftPage(tab.id)}
@@ -842,6 +851,9 @@
     background-repeat: no-repeat;
     background-position: top left;
     background-size: 100% auto;
+  }
+  .hole.fitted {
+    background-size: 100% 100%;
   }
   .framed {
     flex: 1;

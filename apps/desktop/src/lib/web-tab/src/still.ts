@@ -1,5 +1,5 @@
 import { invoke } from '../../platform/src/api'
-import type { Page, pages as Pages, Rect } from './pages.svelte'
+import { type Page, type pages as Pages, type Rect, sceneOf } from './pages.svelte'
 
 type Held = typeof Pages
 const COVER_HIDES = 5000
@@ -7,6 +7,12 @@ const STILL_LOOKS = 100
 const PICTURE_EVERY = 200
 const GROUND_WAITS = 1000
 const SHOT_WAITS = 300
+const GROUND_RESTS = [0, 250, 500, 1000, 2000, 4000]
+const LAY_WAITS = 2000
+const LAY_LOOKS = 50
+const FRAME_WAITS = 500
+const SLACK = 2
+const SAMPLE = 16
 const ARRIVAL_WAITS = 100
 const overlaps = (one: Rect, other: Rect): boolean =>
   one.x < other.x + other.width &&
@@ -32,11 +38,69 @@ function stirring(): boolean {
   if (typeof document === 'undefined' || typeof document.getAnimations !== 'function') return false
   return document.getAnimations().some((one) => one.playState === 'running')
 }
-export async function decoded(picture: string): Promise<void> {
-  if (typeof Image !== 'function') return
+export async function decoded(picture: string): Promise<HTMLImageElement | null> {
+  if (typeof Image !== 'function') return null
   const one = new Image()
   one.src = picture
-  await one.decode().catch(() => undefined)
+  try {
+    await one.decode()
+    return one
+  } catch {
+    return null
+  }
+}
+function opaque(image: HTMLImageElement): boolean {
+  const board = document.createElement('canvas')
+  board.width = SAMPLE
+  board.height = SAMPLE
+  const pen = board.getContext('2d')
+  if (!pen) return false
+  pen.drawImage(image, 0, 0, SAMPLE, SAMPLE)
+  const { data } = pen.getImageData(0, 0, SAMPLE, SAMPLE)
+  for (let at = 3; at < data.length; at += 4) if (data[at] !== 255) return false
+  return true
+}
+function fills(image: HTMLImageElement | null, picture: string, pane: Rect | null): boolean {
+  if (!image || !pane || image.naturalWidth < 1) return false
+  const tall = (image.naturalHeight * pane.width) / image.naturalWidth
+  if (Math.abs(tall - pane.height) > SLACK) return false
+  return picture.startsWith('data:image/jpeg') || opaque(image)
+}
+async function painted(): Promise<boolean> {
+  if (typeof requestAnimationFrame !== 'function') return false
+  const frames = new Promise<boolean>((go) => requestAnimationFrame(() => requestAnimationFrame(() => go(true))))
+  return Promise.race([frames, new Promise<boolean>((go) => setTimeout(() => go(false), FRAME_WAITS))])
+}
+function openToLayers(page: Page): boolean {
+  const sent = page.sent
+  return page.live && page.shown && !!sent?.visible && !sent.away && !sent.cut?.all
+}
+export async function lay(pages: Held, tabId: string): Promise<void> {
+  const page = pages.peek(tabId)
+  if (!page || page.grounding) return
+  page.grounding = true
+  try {
+    for (const rest of GROUND_RESTS) {
+      if (rest > 0) await new Promise<void>((go) => setTimeout(go, rest))
+      if (page.grounded || pages.peek(tabId) !== page || !openToLayers(page)) return
+      await layOnce(pages, tabId, page)
+    }
+  } finally {
+    page.grounding = false
+  }
+}
+async function layOnce(pages: Held, tabId: string, page: Page): Promise<void> {
+  const before = page.shotAt
+  const scene = sceneOf(page)
+  const same = () => scene === sceneOf(page) && openToLayers(page)
+  await pages.retake(tabId, page)
+  for (let waited = 0; page.shotAt === before && same() && waited < LAY_WAITS; waited += LAY_LOOKS) {
+    await new Promise<void>((go) => setTimeout(go, LAY_LOOKS))
+  }
+  const picture = page.shot
+  if (!picture || page.shotAt === before || !same()) return
+  if (!fills(await decoded(picture), picture, page.pane) || !(await painted())) return
+  if (page.shot === picture && same()) page.under = { picture, scene }
 }
 export async function keepFresh(
   pages: Held,
@@ -55,16 +119,27 @@ export async function keepFresh(
   page.watching = null
   await invoke('web_watch_drawing', { tab: tabId, on: false }).catch(() => undefined)
 }
+const newest = new WeakMap<Page, string>()
 export function drew(pages: Held, tabId: string, picture: string | null): void {
   const page = pages.peek(tabId)
-  const watch = page?.watching
-  if (!page || !watch || picture === null || stirring()) return
-  if (Date.now() - page.shotAt < PICTURE_EVERY) return
-  const { url, shotAt } = page
-  void decoded(picture).then(() => {
-    if (page.watching !== watch || page.url !== url || page.shotAt !== shotAt) return
+  if (!page?.watching || picture === null) return
+  newest.set(page, picture)
+  take(page, page.watching, picture, sceneOf(page))
+}
+function take(page: Page, watch: object, picture: string, scene: string): void {
+  if (page.watching !== watch || newest.get(page) !== picture || scene !== sceneOf(page)) return
+  const early = PICTURE_EVERY - (Date.now() - page.shotAt)
+  if (early > 0 || stirring()) {
+    setTimeout(() => take(page, watch, picture, scene), Math.min(Math.max(early, STILL_LOOKS), PICTURE_EVERY))
+    return
+  }
+  const { shotAt } = page
+  void decoded(picture).then((image) => {
+    if (!image || page.watching !== watch || page.shotAt !== shotAt || scene !== sceneOf(page)) return
+    const under = page.grounded && fills(image, picture, page.pane) ? { picture, scene } : null
     page.shot = picture
     page.shotAt = Date.now()
+    if (under) page.under = under
   })
 }
 export function glance(pages: Held, tabId: string): void {
@@ -117,16 +192,14 @@ export function watchGround(): void {
 export async function photographed(
   page: Page,
   asked: Promise<string | null>,
-  url: string | null,
-  pane: Rect | null,
+  scene: string,
   shotAt: number,
   standing: boolean,
 ): Promise<void> {
-  const same = (now: Rect | null) => now?.width === pane?.width && now?.height === pane?.height
   void asked.then(
     async (said) => {
-      if (said && standing) await decoded(said)
-      if (said && page.shotAt === shotAt && page.url === url && same(page.pane)) {
+      if (said && standing && !(await decoded(said))) return
+      if (said && page.shotAt === shotAt && scene === sceneOf(page)) {
         page.shot = said
         page.shotAt = Date.now()
       }
