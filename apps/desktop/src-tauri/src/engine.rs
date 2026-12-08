@@ -128,6 +128,7 @@ pub(crate) fn own_window<M: tauri::Manager<orden_base::Engine>>(
         .initialization_script(crate::window_drag::SCRIPT)
         .initialization_script(orden_web::page_drag::SCRIPT)
         .initialization_script(orden_system::gpu::SCRIPT)
+        .initialization_script(orden_system::region::script())
         .initialization_script(orden_web::page_scale::SCRIPT)
         .initialization_script(orden_web::keyboard::PRESS_SCRIPT)
         .initialization_script(orden_web::page_scheme::SCRIPT);

@@ -16,6 +16,7 @@
     "workspace",
     "sync-mirror",
     "sync-store",
-    "marks"
+    "marks",
+    "week"
   ]
 }

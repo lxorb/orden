@@ -23,6 +23,7 @@ pub mod package_manager;
 #[cfg(target_os = "linux")]
 pub mod packagekit;
 pub mod presence;
+pub mod region;
 #[cfg(target_os = "windows")]
 pub mod shell_menu;
 pub mod system_update;

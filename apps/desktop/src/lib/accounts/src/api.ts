@@ -41,7 +41,7 @@ export {
 export { chooseAvailability, changeProfile, keepZone, nameIn, ownFace, removeFace, wearFace } from './mine'
 export { people } from './people.svelte'
 export { called } from './person'
-export { CLEARS, type Clears, clearsAt, stands } from './status'
+export { stands } from './status'
 export { farApart } from './zone'
 export { arriving } from './arriving.svelte'
 export { connectors } from './connectors.svelte'

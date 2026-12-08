@@ -1,8 +1,15 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { elapsed, englishFor, localDate, localNumber, midnightOf, region } from './region'
 
 const AFTERNOON = Date.UTC(2026, 10, 12, 13, 5)
+afterEach(() => vi.unstubAllGlobals())
 describe('the region the app formats with', () => {
+  test('is the one the desktop system tells, whatever language the engine runs in', () => {
+    vi.stubGlobal('__ORDEN_REGION__', 'de-CH')
+    expect(region()).toBe('en-CH-u-hc-h23')
+    vi.stubGlobal('__ORDEN_REGION__', 'en-US')
+    expect(region()).toBe('en-US-u-hc-h12')
+  })
   test('is English, laid out the way the system’s region writes it', () => {
     expect(englishFor('de-CH')).toBe('en-CH-u-hc-h23')
     expect(englishFor('en-US')).toBe('en-US-u-hc-h12')

@@ -1,5 +1,7 @@
 import { settingFieldsIn } from '@orden/contracts'
 import { method, isDesktop, isMobile, platform } from '../../platform/src/api'
+import { setWeekStart } from '../../look-sync/src/api'
+import { WEEK_CHOICES, weekChosen } from '../../week/src/api'
 import { chatsOn } from '../../gates/src/api'
 import { usageChoice } from '../../usage/src/api'
 import { type Confirming, DEFAULTS, modes, REMIND_BEFORE } from '../../modes/src/api'
@@ -240,6 +242,21 @@ export function generalPane(): Pane {
       {
         title: 'Tasks',
         fields: [...settingFieldsIn('general', 'Add task'), ...reminderFields()],
+      },
+      {
+        title: 'Calendar',
+        fields: [
+          {
+            kind: 'select',
+            key: 'general.weekStart',
+            label: 'First day of the week',
+            words: ['week', 'start', 'monday', 'sunday', 'saturday', 'date'],
+            options: WEEK_CHOICES.map((one) => ({ value: String(one.start), label: one.label })),
+            initial: 'null',
+            get: () => String(weekChosen()),
+            set: (value) => setWeekStart(WEEK_CHOICES.find((one) => String(one.start) === value)?.start ?? null),
+          },
+        ],
       },
       ...(chatsOn() && !isMobile ? [{ title: 'Chats', fields: settingFieldsIn('general', 'Chats') }] : []),
       ...(isDesktop && ['linux', 'windows'].includes(platform()) ? [gpuGroup()] : []),

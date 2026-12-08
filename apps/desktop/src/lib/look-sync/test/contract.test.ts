@@ -16,7 +16,7 @@ describe('the look that follows the account', () => {
         ),
       )
     const modules = [...new Set(reached)].sort()
-    expect(modules).toEqual(['accounts', 'hub', 'platform', 'theme'])
+    expect(modules).toEqual(['accounts', 'hub', 'platform', 'theme', 'week'])
     const left = JSON.parse(readFileSync(LEFT, 'utf8')) as Record<string, string[]>
     const missing = Object.entries(left).flatMap(([app, out]) =>
       out.filter((one) => modules.includes(one)).map((one) => `${app}: ${one}`),

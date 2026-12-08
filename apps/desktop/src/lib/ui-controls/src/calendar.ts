@@ -29,18 +29,6 @@ export function monthsAfter(iso: string, months: number): string {
   date.setDate(Math.min(day, last))
   return isoOf(date)
 }
-export function weekStart(locale = region()): number {
-  try {
-    const said = new Intl.Locale(locale) as Intl.Locale & {
-      getWeekInfo?: () => { firstDay: number }
-      weekInfo?: { firstDay: number }
-    }
-    const first = said.getWeekInfo?.().firstDay ?? said.weekInfo?.firstDay
-    return first === undefined ? 1 : first % 7
-  } catch {
-    return 1
-  }
-}
 export function weekBounds(iso: string, first: number): { from: string; to: string } {
   const back = ((dateOf(iso)?.getDay() ?? first) - first + 7) % 7
   return { from: daysAfter(iso, -back), to: daysAfter(iso, 6 - back) }

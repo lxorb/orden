@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
+  import { weekStart } from '../../week/src/api'
   import {
     dateOf,
     dayName,
@@ -10,7 +11,6 @@
     todayIso,
     weekBounds,
     weekdayNames,
-    weekStart,
   } from './calendar'
 
   const {
@@ -25,8 +25,8 @@
     autofocus?: boolean
   } = $props()
   const today = todayIso()
-  const first = weekStart()
-  const names = weekdayNames(first)
+  const first = $derived(weekStart())
+  const names = $derived(weekdayNames(first))
   let cursor = $state(untrack(() => (dateOf(value) ? value : today)))
   let grid = $state<HTMLElement>()
   const weeks = $derived(monthGrid(cursor, first))

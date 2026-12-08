@@ -1,9 +1,11 @@
+import { whenLoaded } from '@orden/contracts'
 import { lookIn, type Look } from '@orden/sync-core'
 import { untrack } from 'svelte'
 import { FIRST_LOOK, SHARED, theme } from '../../theme/src/api'
 import { carried } from './carried'
 import { LookSync } from './look-sync'
 import { OwedMark } from './owed-mark'
+import { weekOwed } from './week'
 
 const HOLDER = 'orden:look-holder'
 const LOOK_AGAIN = 30_000
@@ -39,7 +41,13 @@ export async function syncLook(following: Following = {}): Promise<void> {
     }),
     look: () => (following.picksNoTheme ? carried(theme.look(), lookIn(heardSettings()?.look)) : theme.look()),
     wear: (look) => theme.wearLook(wearable(look)),
-    read: async (token) => (await api.settings(token)).settings,
+    read: async (token) => {
+      const { settings } = await api.settings(token)
+      whenLoaded(weekOwed, (week) => {
+        if (account.accountToken === token) week.receiveWeekStart(settings)
+      })
+      return settings
+    },
     save: (token, look) =>
       api.saveSettings(token, { look }).catch((error: unknown) => {
         if (!turnedDown(error)) throw error

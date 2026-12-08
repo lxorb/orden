@@ -1,0 +1,5 @@
+{
+  "name": "week",
+  "layer": "foundation",
+  "dependsOn": ["platform"]
+}

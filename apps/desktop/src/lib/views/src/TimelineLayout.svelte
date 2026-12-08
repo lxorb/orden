@@ -2,6 +2,7 @@
   import { addDays, cellValue, type Row, rowId, type Value } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { localDate } from '../../platform/src/api'
+  import { weekStart } from '../../week/src/api'
   import type { RowChange } from '../../rows/src/api'
   import { priorityTone } from '@orden/bases'
   import { changeOf } from './columns'
@@ -57,7 +58,7 @@
       const date = dateAt(day)
       const first = day.endsWith('-01')
       if (scale === 'day') out.push({ day, label: localDate(date, { day: 'numeric' }) })
-      else if (scale === 'week' && date.getDay() === 1)
+      else if (scale === 'week' && date.getDay() === weekStart())
         out.push({ day, label: localDate(date, { month: 'short', day: 'numeric' }) })
       else if (scale === 'month' && first) out.push({ day, label: localDate(date, { month: 'short' }) })
       else if (scale === 'quarter' && first && date.getMonth() % 3 === 0)

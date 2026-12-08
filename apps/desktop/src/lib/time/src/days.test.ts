@@ -18,6 +18,7 @@ import {
 } from './days'
 import type { Span } from './records'
 import { midnightOf } from '../../platform/src/api'
+import { chooseWeekStart } from '../../week/src/api'
 
 const at = (day: number, hours: number, minutes = 0) => new Date(2026, 10, day, hours, minutes).getTime()
 const span = (id: string, start: number, end: number | null, activity: string | null = 'uni') =>
@@ -34,10 +35,14 @@ const span = (id: string, start: number, end: number | null, activity: string | 
     device: null,
   }) satisfies Span
 describe('the days time is counted in', () => {
-  test('a week starts on Monday and a month on its first', () => {
+  test('a week starts on the day chosen and a month on its first', () => {
     const thursday = at(5, 15)
-    expect(new Date(startOf('week', thursday)).getDay()).toBe(1)
-    expect(new Date(startOf('week', thursday)).getDate()).toBe(2)
+    chooseWeekStart(0)
+    expect(startOf('week', thursday)).toBe(at(1, 0))
+    expect(startOf('week', at(1, 9))).toBe(at(1, 0))
+    chooseWeekStart(1)
+    expect(startOf('week', thursday)).toBe(at(2, 0))
+    expect(startOf('week', at(8, 9))).toBe(at(2, 0))
     expect(new Date(startOf('month', thursday)).getDate()).toBe(1)
     expect(startOf('day', thursday)).toBe(at(5, 0))
   })

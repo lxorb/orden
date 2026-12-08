@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { NextRow, PushStack, YouPage } from '../../phone-kit/src/api'
+  import { NextRow, PushStack, WeekRow, YouPage } from '../../phone-kit/src/api'
   import { closeOnBack } from '../../ui-kit/src/api'
   import type { TodoNav } from './nav.svelte'
   import { remindWords } from './phone'
@@ -32,6 +32,7 @@
           <span class="row" data-todo-reminders>
             <NextRow label="Reminders" value={remindWords(reminders.before)} onclick={() => (nav.reminders = true)} />
           </span>
+          <WeekRow />
         </div>
         {#snippet after()}
           <button type="button" class="orden-row" disabled={syncing} data-todo-sync onclick={sync}

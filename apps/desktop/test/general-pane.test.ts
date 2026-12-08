@@ -55,3 +55,18 @@ describe('the hardware acceleration row', () => {
     expect(asked.filter((one) => one === 'gpu_chosen')).toHaveLength(1)
   })
 })
+describe('the first day of the week', () => {
+  test('is found by a search, starts as the system has it and takes a day', async () => {
+    expect(found('monday')).toContain('First day of the week')
+    const { weekChosen } = await import('../src/lib/week/src/api')
+    const row = preferences()
+      .flatMap((pane) => pane.groups.flatMap((group) => group.fields))
+      .find((field) => field.key === 'general.weekStart')
+    if (row?.kind !== 'select') throw new Error('no row')
+    expect(row.get()).toBe(row.initial)
+    row.set('0')
+    expect([row.get(), weekChosen()]).toEqual(['0', 0])
+    row.set('null')
+    expect(weekChosen()).toBeNull()
+  })
+})

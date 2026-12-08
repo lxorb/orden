@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest'
+import { chooseWeekStart } from '../../../week/src/api'
 import { dayIso, holdsToday, isoDay, rangeOf, spanOf, steppedRange, titleOf, withinRange } from './range'
 
 const day = (date: number, month = 10, year = 2026) => new Date(year, month, date).getTime()
 const TODAY = day(20)
+chooseWeekStart(1)
 describe('the custom range of the stats', () => {
   test('reads and writes a day as the date field says it, in local time', () => {
     expect(dayIso(day(5))).toBe('2026-11-05')

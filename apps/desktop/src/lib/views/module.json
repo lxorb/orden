@@ -31,6 +31,7 @@
     "workspace",
     "notify",
     "undo-toast",
-    "gates"
+    "gates",
+    "week"
   ]
 }

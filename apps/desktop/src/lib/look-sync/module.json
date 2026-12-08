@@ -1,5 +1,5 @@
 {
   "name": "look-sync",
   "layer": "foundation",
-  "dependsOn": ["contracts", "sync-core", "theme", "accounts", "platform", "hub"]
+  "dependsOn": ["contracts", "sync-core", "theme", "accounts", "platform", "hub", "week"]
 }

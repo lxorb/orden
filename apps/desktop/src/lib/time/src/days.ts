@@ -1,4 +1,5 @@
 import { midnightOf } from '../../platform/src/api'
+import { weekStart } from '../../week/src/api'
 import type { Span } from './records'
 
 export const HOUR = 3_600_000
@@ -21,7 +22,7 @@ export function daysAfter(day: number, count: number): number {
 }
 export function startOf(range: Range, at: number): number {
   const date = new Date(midnightOf(at))
-  if (range === 'week') date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
+  if (range === 'week') date.setDate(date.getDate() - ((date.getDay() - weekStart() + 7) % 7))
   if (range === 'month') date.setDate(1)
   if (range === 'year') date.setMonth(0, 1)
   return date.getTime()

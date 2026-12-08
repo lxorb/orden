@@ -13,8 +13,12 @@ export function englishFor(system: string): string {
   const base = country ? `en-${country}` : 'en'
   return hourCycle ? `${base}-u-hc-${hourCycle}` : base
 }
+function systemRegion(): string {
+  const told = (globalThis as { __ORDEN_REGION__?: unknown }).__ORDEN_REGION__
+  return typeof told === 'string' ? told : systemLocale()
+}
 export function region(): string {
-  const system = systemLocale()
+  const system = systemRegion()
   if (read?.system !== system) read = { system, region: englishFor(system) }
   return read.region
 }

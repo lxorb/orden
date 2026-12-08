@@ -12,7 +12,8 @@
   import AvatarSheet from './AvatarSheet.svelte'
   import type { Status } from '../../accounts/src/api'
   import { changeProfile, removeFace } from '../../accounts/src/api'
-  import { CLEARS, type Clears, clearsAt, stands } from '../../accounts/src/api'
+  import { stands } from '../../accounts/src/api'
+  import { CLEARS, type Clears, clearsAt } from './clears'
   import {
     AVAILABILITIES,
     AVAILABILITY_INK,

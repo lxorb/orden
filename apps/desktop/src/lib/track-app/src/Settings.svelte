@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { NextRow, YouPage } from '../../phone-kit/src/api'
+  import { NextRow, WeekRow, YouPage } from '../../phone-kit/src/api'
 
   type Kept = () => Promise<string | null>
   interface Keeping {
@@ -51,6 +51,7 @@
       <span class="activities" data-track-activities>
         <NextRow label="Activities and goals" onclick={onactivities} />
       </span>
+      <WeekRow />
       <button
         type="button"
         role="switch"

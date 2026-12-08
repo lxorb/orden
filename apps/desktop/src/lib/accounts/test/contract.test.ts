@@ -7,7 +7,6 @@ import {
   api,
   ApiError,
   called,
-  clearsAt,
   faceUrl,
   farApart,
   fromServer,
@@ -69,13 +68,6 @@ describe('a person', () => {
   })
 })
 describe('a status', () => {
-  test('clears after the span chosen, at midnight for today, never when asked', () => {
-    const noon = new Date(2026, 0, 7, 12, 0, 0)
-    expect(clearsAt('30m', noon)).toBe(noon.getTime() + 30 * 60_000)
-    expect(clearsAt('4h', noon)).toBe(noon.getTime() + 4 * 3_600_000)
-    expect(clearsAt('today', noon)).toBe(new Date(2026, 0, 8, 0, 0, 0).getTime())
-    expect(clearsAt('never', noon)).toBeNull()
-  })
   test('stands while its end is ahead, or for good without one', () => {
     expect(stands({ until: 10 }, 5)).toBe(true)
     expect(stands({ until: 10 }, 10)).toBe(false)

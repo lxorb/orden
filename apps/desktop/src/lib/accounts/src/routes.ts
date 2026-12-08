@@ -234,6 +234,7 @@ export interface TrashListing {
 export interface AccountSettings {
   look?: unknown
   remindBefore?: number
+  weekStart?: number | null
   archivedSpaces?: string[]
   chatHours?: { days: number[]; from: number; to: number } | null
   chatPreviews?: boolean

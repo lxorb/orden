@@ -29,6 +29,7 @@ function oneOf(name: string, allowed: readonly number[]): Check {
   return (value) =>
     typeof value === 'number' && allowed.includes(value) ? null : `${name} must be one of ${allowed.join(', ')}`
 }
+const WEEK_STARTS = [0, 1, 6]
 const KNOWN: Record<string, Check> = {
   mobileSeen: switched('mobileSeen'),
   vim: (value) => (typeof value === 'boolean' ? null : 'vim must be true or false'),
@@ -47,6 +48,7 @@ const KNOWN: Record<string, Check> = {
   keepVersions: oneOf('keepVersions', KEEP_DAYS),
   conflicts: wordOf('conflicts', CONFLICT_RULES),
   remindBefore: oneOf('remindBefore', REMIND_BEFORE),
+  weekStart: (value) => (value === null ? null : oneOf('weekStart', WEEK_STARTS)(value)),
   highlightTone: (value) =>
     value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0)
       ? null

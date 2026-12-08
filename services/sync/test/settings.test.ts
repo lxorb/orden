@@ -489,3 +489,9 @@ describe('the OpenCode settings of an account (#2470)', () => {
     expect((await patch({ opencode: { instructions: ['x'.repeat(9000)] } })).status).toBe(400)
   })
 })
+test('the first day of the week is Monday, Saturday, Sunday or the system’s', async () => {
+  for (const weekStart of [1, 6, 0, null]) {
+    expect((await patch({ weekStart })).json.settings).toEqual({ weekStart })
+  }
+  for (const weekStart of [3, '1', true]) expect((await patch({ weekStart })).status).toBe(400)
+})

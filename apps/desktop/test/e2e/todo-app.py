@@ -265,6 +265,10 @@ def drive(browser: Browser) -> None:
     page.locator("[data-phone-you]").tap()
     wait_for(page, "document.querySelector('[data-todo-settings]')", "Settings")
     looked(page, "settings")
+    for day in ["Monday", "Sunday"]:
+        page.locator("[data-todo-settings] .orden-row", has_text="First day of the week").tap()
+        page.locator("[role=menuitemcheckbox], [role=menuitemradio], [role=menuitem]").filter(has_text=day).first.tap()
+        wait_for(page, f"[...document.querySelectorAll('[data-todo-settings] .orden-row')].some((one) => one.textContent.includes('First day of the week') && one.textContent.includes('{day}'))", f"{day} as the first day of the week")
     back(page, "Back closing Settings", "!document.querySelector('[data-todo-settings]')")
     for one in page.evaluate(f"{TODOS}.todos.map((one) => one.id)"):
         page.evaluate(f"() => {TODOS}.remove({one!r})")
