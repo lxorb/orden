@@ -15,6 +15,9 @@ export function leftHere(accountId: string, roots: readonly string[], keepHere: 
   if (keepHere) forgetAccount(accountId)
   else leaveSpaces(accountId, roots)
 }
+function filesUnsent(core: Core, space: SpaceState): boolean {
+  return space.outbox.length > 0 || [...core.touched].some((id) => space.entries.has(id))
+}
 export async function unsentRoots(
   engine: Engine,
   roots: readonly string[],
@@ -23,7 +26,9 @@ export async function unsentRoots(
   const unsent: string[] = []
   for (const root of roots) {
     const space = [...engine.core.spaces.values()].find((one) => samePath(one.row.root, root))
-    if (!space || !(await done(space.id)) || engine.waiting(space.id)) unsent.push(root)
+    if (!space || !(await done(space.id)) || engine.waiting(space.id) || filesUnsent(engine.core, space)) {
+      unsent.push(root)
+    }
   }
   return unsent
 }

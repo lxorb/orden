@@ -1,4 +1,5 @@
-import type { Core, Holding } from './core'
+import { OPS_BATCH, type CreateOp, type Op } from '@orden/sync-core'
+import type { Core, Holding, Refusal } from './core'
 import { shownName } from '../../platform/src/api'
 import { readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
 import { againstBytes, outgoingBytes } from './records'
@@ -7,6 +8,8 @@ import { put, type Change, type EntryRow } from './store'
 
 const LARGEST = 64 * 1024 * 1024
 const REFUSED_WAIT = 5 * 60_000
+const REFUSED_LONGEST = 60 * 60_000
+const SPREAD = 0.3
 export type Replaced =
   | { ok: true; seq: number }
   | { moved: { hash: string; size: number; at: number } }
@@ -64,41 +67,112 @@ export async function fileMade(
 }
 export interface Room {
   full: boolean
+  least?: number
+  readonly unanswered: Map<string, string>
 }
-export async function sendMade(
+const UNANSWERED_AT_MOST = 2
+const UNANSWERED_TO_TELL = 2
+const stalled = (room: Room): boolean => room.unanswered.size >= UNANSWERED_AT_MOST
+export interface Making {
+  readonly ready: Set<string>
+  readonly held: Set<string>
+}
+function makesFile(one: Outboxed): CreateOp | null {
+  if (one.record.t !== 'op' || one.record.sent) return null
+  const op = one.record.op
+  return op.t === 'create' && op.kind === 'file' ? op : null
+}
+export function goes(one: Outboxed, making: Making): boolean {
+  return one.record.t === 'op' && (one.record.sent === true || !making.held.has(one.record.op.id))
+}
+export function nextOps(space: SpaceState, making: Making): Outboxed[] {
+  const batch: Outboxed[] = []
+  for (const one of space.outbox) {
+    if (batch.length === OPS_BATCH) break
+    if (!goes(one, making)) continue
+    const create = makesFile(one)
+    if (create && !making.ready.has(create.op)) break
+    batch.push(one)
+  }
+  return batch
+}
+async function keptOf(core: Core, space: SpaceState, hashes: Iterable<string>): Promise<Set<string> | null> {
+  const blobs = core.world.blobs
+  const asked = [...new Set(hashes)]
+  const kept = new Set<string>()
+  for (let from = 0; from < asked.length; from += ASKED_AT_ONCE) {
+    const some = (await blobs?.have?.(space.id, asked.slice(from, from + ASKED_AT_ONCE))) ?? null
+    if (!some) return null
+    for (const hash of some) kept.add(hash)
+  }
+  return kept
+}
+async function raised(
+  core: Core,
+  space: SpaceState,
+  entry: EntryRow,
+  read: { bytes: Uint8Array; hash: string },
+  room: Room,
+  kept: ReadonlySet<string> | null,
+): Promise<boolean> {
+  if (kept?.has(read.hash)) return true
+  if (stalled(room) || resting(core, entry.id, read.hash, room)) return false
+  const size = read.bytes.byteLength
+  const fits = room.least === undefined || size < room.least
+  const stored = fits ? await core.world.blobs?.up(read.hash, read.bytes, space.id) : 'full'
+  if (stored === null || stored === undefined) {
+    room.unanswered.set(entry.id, read.hash)
+    return false
+  }
+  if (stored === 'full' && fits) room.least = size
+  return taken(core, entry, read.hash, stored, room)
+}
+export async function bringMade(
   core: Core,
   space: SpaceState,
   alive: () => boolean,
   room: Room,
-): Promise<Set<string> | null> {
-  const waiting = new Set<string>()
-  const blobs = core.world.blobs
-  if (!blobs) return waiting
-  for (const one of space.outbox) {
-    if (one.record.t !== 'op' || one.record.sent) continue
-    const op = one.record.op
-    if (op.t !== 'create' || op.kind !== 'file') continue
+  making: Making,
+): Promise<boolean> {
+  const due = space.outbox
+    .filter((one) => goes(one, making))
+    .slice(0, OPS_BATCH)
+    .flatMap((one) => {
+      const op = makesFile(one)
+      return op && !making.ready.has(op.op) ? [{ one, op }] : []
+    })
+  const asked = due.flatMap(({ op }) => (op.hash && !rests(core, op.id) ? [op.hash] : []))
+  const kept = (stalled(room) ? null : await keptOf(core, space, asked)) ?? new Set<string>()
+  if (!alive()) return false
+  let sent = 0
+  for (const { one, op } of due) {
+    if (sent >= LARGEST) break
+    if (stalled(room)) {
+      making.held.add(op.id)
+      continue
+    }
     const entry = space.entries.get(op.id)
-    if (!entry) continue
-    const read = await readBytes(core, space, entry)
-    if (!read) continue
+    const read = entry ? await readBytes(core, space, entry) : null
+    if (!entry || !read) {
+      making.ready.add(op.op)
+      continue
+    }
     if (typeof read === 'string') {
       cannotJudge(core, entry, read)
-      core.refusedBytes.set(op.id, { at: core.world.now(), hash: '', full: false })
-      waiting.add(op.id)
+      rest(core, op.id, '', 'refused')
+      making.held.add(op.id)
       continue
     }
     readFine(core, op.id)
-    if (resting(core, op.id, read.hash, room)) {
-      waiting.add(op.id)
+    const there = await raised(core, space, entry, read, room, kept)
+    if (!alive()) return false
+    if (!there) {
+      making.held.add(op.id)
       continue
     }
-    const stored = await blobs.up(read.hash, read.bytes, space.id)
-    if (!alive() || stored === null) return null
-    if (!taken(core, entry, read.hash, stored, room)) {
-      waiting.add(op.id)
-      continue
-    }
+    if (!kept.has(read.hash)) sent += read.bytes.byteLength
+    kept.add(read.hash)
+    making.ready.add(op.op)
     if (op.hash !== read.hash) {
       op.hash = read.hash
       entry.written_hash = read.hash
@@ -107,7 +181,19 @@ export async function sendMade(
       await core.commit([put('outbox', one.row), put('entries', { ...entry })])
     }
   }
-  return waiting
+  return true
+}
+export async function lostBytes(core: Core, space: SpaceState, ops: readonly Op[]): Promise<Map<string, string>> {
+  const lost = new Map<string, string>()
+  if (!core.world.blobs?.have) return lost
+  for (const op of ops) {
+    const path = space.entries.get(op.id)?.local_path
+    if (op.t !== 'create' || op.kind !== 'file' || !op.hash || !path) continue
+    if (await core.world.disk.exists(core.world.join(space.row.root, path))) lost.set(op.id, op.hash)
+  }
+  const kept = await keptOf(core, space, lost.values())
+  for (const [id, hash] of lost) if (kept?.has(hash)) lost.delete(id)
+  return lost
 }
 export async function settleFiles(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
   const blobs = core.world.blobs
@@ -147,16 +233,19 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       continue
     } else if (changedHere) {
       core.touched.add(entry.id)
-      if (resting(core, entry.id, here.hash, room)) continue
-      const stored = await blobs.up(here.hash, here.bytes, space.id)
-      if (!alive() || stored === null) return false
-      if (!taken(core, entry, here.hash, stored, room)) {
+      if (stalled(room) || resting(core, entry.id, here.hash, room)) continue
+      const there = await raised(core, space, entry, here, room, await keptOf(core, space, [here.hash]))
+      if (!alive()) return false
+      if (!there) continue
+      const answer = await blobs.replace(space.id, entry.id, here.hash, entry.file_key ?? '')
+      if (!alive()) return false
+      if (answer === null) {
+        room.unanswered.set(entry.id, here.hash)
         continue
       }
-      const answer = await blobs.replace(space.id, entry.id, here.hash, entry.file_key ?? '')
-      if (!alive() || answer === null) return false
       core.touched.delete(entry.id)
       if ('ok' in answer) {
+        core.refusedBytes.delete(entry.id)
         entry.file_key = here.hash
         stampLanded(core, entry)
         await written(core, entry, here.hash, here.bytes)
@@ -166,9 +255,10 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
         await core.commit(holdFile(core, entry, here.hash, answer.moved.at))
       } else if ('lost' in answer) {
         core.touched.add(entry.id)
+        room.unanswered.set(entry.id, here.hash)
       } else if ('gone' in answer && heardGone) {
         core.touched.add(entry.id)
-        core.refusedBytes.set(entry.id, { at: core.world.now(), hash: here.hash, full: false })
+        rest(core, entry.id, here.hash, 'refused')
       }
       if (!('refused' in answer)) continue
       if (!(await readOnlyHere(core, space, entry))) continue
@@ -183,8 +273,15 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
           continue
         }
       }
+      const coming = entry.file_key ?? ''
+      if (stalled(room) || resting(core, entry.id, coming, room)) continue
       const bytes = await blobs.down(space.id, entry.id)
-      if (!alive() || bytes === null) return false
+      if (!alive()) return false
+      if (bytes === null) {
+        room.unanswered.set(entry.id, coming)
+        continue
+      }
+      core.refusedBytes.delete(entry.id)
       if (bytes === 'gone') continue
       if (entry.local_path) {
         const meanwhile = await readBytes(core, space, entry)
@@ -241,10 +338,16 @@ export async function recoverLost(core: Core, space: SpaceState, alive: () => bo
       if (!here || typeof here === 'string' || here.hash !== entry.file_key) continue
       const stored = await blobs.up(here.hash, here.bytes, space.id)
       if (!alive() || stored === null) return false
-      taken(core, entry, here.hash, stored, room)
+      if (taken(core, entry, here.hash, stored, room)) core.refusedBytes.delete(entry.id)
     }
   }
   return true
+}
+function rests(core: Core, id: string): boolean {
+  const refused = core.refusedBytes.get(id)
+  if (!refused) return false
+  const was = core.world.now() - refused.at
+  return was >= 0 && was < refused.wait
 }
 function resting(core: Core, id: string, hash: string, room: Room): boolean {
   const refused = core.refusedBytes.get(id)
@@ -253,24 +356,37 @@ function resting(core: Core, id: string, hash: string, room: Room): boolean {
     core.refusedBytes.delete(id)
     return false
   }
-  const was = core.world.now() - refused.at
-  if (was >= 0 && was < REFUSED_WAIT) {
-    if (refused.full) room.full = true
-    return true
+  if (!rests(core, id)) return false
+  if (refused.why === 'full') room.full = true
+  return true
+}
+function rest(core: Core, id: string, hash: string, why: Refusal['why']): number {
+  const before = core.refusedBytes.get(id)
+  const times = before?.hash === hash ? before.times + 1 : 1
+  const doubled = why === 'unanswered' ? times - 2 : times - 1
+  const longest = doubled < 0 ? 0 : Math.min(REFUSED_WAIT * 2 ** doubled, REFUSED_LONGEST)
+  const wait = longest * (1 - SPREAD * core.world.random())
+  core.refusedBytes.set(id, { why, at: core.world.now(), hash, times, wait })
+  return times
+}
+export function restUnanswered(core: Core, space: SpaceState, room: Room): void {
+  for (const [id, hash] of room.unanswered) {
+    const times = rest(core, id, hash, 'unanswered')
+    const entry = space.entries.get(id)
+    if (entry && times === UNANSWERED_TO_TELL) saidUnsynced(core, entry)
   }
-  core.refusedBytes.delete(id)
-  return false
+}
+export function restNoLonger(core: Core): void {
+  for (const refused of core.refusedBytes.values()) refused.wait = 0
 }
 function taken(core: Core, entry: EntryRow, hash: string, stored: boolean | 'full', room: Room): boolean {
   const before = core.refusedBytes.get(entry.id)
-  if (stored === true) {
-    core.refusedBytes.delete(entry.id)
-    return true
-  }
+  if (stored === true) return true
   const full = stored === 'full'
-  core.refusedBytes.set(entry.id, { at: core.world.now(), hash, full })
+  const why = full ? 'full' : 'refused'
+  rest(core, entry.id, hash, why)
   if (full) room.full = true
-  if (before?.hash === hash && before.full === full) return false
+  if (before?.hash === hash && before.why === why) return false
   const named = shownName(entry.name)
   trouble(core, full ? `No room on the account for ${named}` : `The account would not take ${named}`)
   return false

@@ -3,7 +3,7 @@ import { holderOf } from '@orden/markdown/pages'
 import { Core } from './core'
 import { kindOfName, made } from './create'
 import { holdsDocument, unixLines } from './kinds'
-import { flushAll, madeAnew, refused, settleDisk, type Passed } from './pass'
+import { flushAll, madeAnew, refused, settleDisk, type Passed, unpassed } from './pass'
 import type { SpaceState } from './places'
 import { get, put, remove, scan, type Change, type SyncStore } from './store'
 
@@ -62,7 +62,7 @@ export async function localFirst(
 export async function localPass(core: Core, space: SpaceState): Promise<Passed> {
   const life = core.life
   const alive = () => core.life === life
-  const passed: Passed = { pulled: 0, pushed: 0, finished: false, full: false }
+  const passed = unpassed()
   await core.commit(flushAll(core))
   if (!alive()) return passed
   for (let round = 0; round < ROUNDS && space.outbox.length; round += 1) {

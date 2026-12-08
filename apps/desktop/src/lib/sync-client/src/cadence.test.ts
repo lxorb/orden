@@ -63,7 +63,7 @@ describe('a change to the tree (#2280)', () => {
 })
 describe('the next pass, with the hub not open (#2280)', () => {
   const at = (online: boolean, hidden: boolean, quiet: number) =>
-    nextPassIn({ waiting: false, local: false, hubOpen: false, hidden, online, quiet })
+    nextPassIn({ waiting: false, local: false, hubOpen: false, hidden, online, quiet, failed: online ? 0 : quiet + 1 })
   test('comes within a few seconds while the account answers, however quiet it has been', () => {
     for (let quiet = 0; quiet <= 8; quiet += 1) expect(at(true, false, quiet)).toBe(ONLINE_POLL)
     expect(ONLINE_POLL).toBeLessThanOrEqual(5_000)
@@ -74,16 +74,30 @@ describe('the next pass, with the hub not open (#2280)', () => {
   })
   test('after a pass the account did not answer, tries again within seconds even with the hub thought open (#2321)', () => {
     for (const hubOpen of [true, false]) {
-      expect(nextPassIn({ waiting: false, local: false, hubOpen, hidden: false, online: false, quiet: 0 })).toBe(2_000)
-      expect(nextPassIn({ waiting: false, local: false, hubOpen, hidden: false, online: false, quiet: 8 })).toBe(30_000)
+      const failed = (times: number, spread = 0) =>
+        nextPassIn(
+          { waiting: false, local: false, hubOpen, hidden: false, online: false, quiet: 8, failed: times },
+          spread,
+        )
+      expect(failed(1)).toBe(2_000)
+      expect(failed(9)).toBe(30_000)
+      expect(failed(9, 1)).toBe(21_000)
     }
   })
   test('with the hub open waits for its poke, and something unsent comes after the nudge', () => {
-    expect(nextPassIn({ waiting: false, local: false, hubOpen: true, hidden: false, online: true, quiet: 0 })).toBe(
-      FALLBACK,
-    )
-    expect(nextPassIn({ waiting: true, local: false, hubOpen: true, hidden: false, online: true, quiet: 0 })).toBe(
-      NUDGE,
-    )
+    expect(
+      nextPassIn({ waiting: false, local: false, hubOpen: true, hidden: false, online: true, quiet: 0, failed: 0 }),
+    ).toBe(FALLBACK)
+    expect(
+      nextPassIn({ waiting: true, local: false, hubOpen: true, hidden: false, online: true, quiet: 0, failed: 0 }),
+    ).toBe(NUDGE)
+  })
+  test('with something unsent, a failing account is asked less and less often, hidden or not', () => {
+    for (const hidden of [false, true]) {
+      const waits = [1, 2, 3, 4, 5, 50].map((failed) =>
+        nextPassIn({ waiting: true, local: false, hubOpen: true, hidden, online: false, quiet: 0, failed }, 0),
+      )
+      expect(waits).toEqual([2_000, 4_000, 8_000, 16_000, 30_000, 30_000])
+    }
   })
 })

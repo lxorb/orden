@@ -26,6 +26,7 @@ describe('the engine over the network', () => {
       pushed: 0,
       finished: false,
       full: false,
+      unanswered: new Map(),
     })
     expect(device.engine.waiting(SPACE)).toBe(true)
     expect(device.disk.files.get(`${device.root}/Plan.md`)).toBe('We ship on Monday.\n')
@@ -123,6 +124,10 @@ describe('a file’s bytes over the network', () => {
     expect(await over(413).up('h', new Uint8Array([1]))).toBe(false)
     expect(await over(503).up('h', new Uint8Array([1]))).toBeNull()
     expect(await over(507).down('s', 'f')).toBeNull()
+  })
+  test('a session that ended or a space that has gone refuses no file', async () => {
+    expect(await over(401).up('h', new Uint8Array([1]))).toBeNull()
+    expect(await over(404).up('h', new Uint8Array([1]))).toBeNull()
   })
   test('only the account refuses new bytes, not something in the way', async () => {
     const answering = (status: number, body: string) =>

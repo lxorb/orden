@@ -1,10 +1,19 @@
 import { rowName, shownName } from '../../platform/src/api'
-import { recoverLost, sendMade, settleFiles } from './files'
+import {
+  bringMade,
+  goes,
+  lostBytes,
+  type Making,
+  nextOps,
+  recoverLost,
+  restUnanswered,
+  type Room,
+  settleFiles,
+} from './files'
 import { emptiedGone, foldedInto } from './folded'
 import {
   coalesce,
   feedPageOf,
-  OPS_BATCH,
   opsResponseOf,
   PULL_BATCH,
   pullResponseOf,
@@ -35,25 +44,23 @@ import { keepLosers, rejoin } from './rejoin'
 import { put, remove, type Change, type EntryRow } from './store'
 import { FULL, Refused } from './transport'
 
-export interface Passed {
+export interface Passed extends Room {
   pulled: number
   pushed: number
   finished: boolean
-  full: boolean
 }
+export const unpassed = (): Passed => ({ pulled: 0, pushed: 0, finished: false, full: false, unanswered: new Map() })
 const EMPTY_SV = Y.encodeStateVector(new Y.Doc())
 const ROUNDS = 4
 export async function pass(core: Core, space: SpaceState): Promise<Passed> {
   const life = core.life
   const alive = () => core.life === life
-  const passed: Passed = { pulled: 0, pushed: 0, finished: false, full: false }
+  const passed = unpassed()
   await core.commit(flushAll(core))
   await core.commit(unstackedNames(core, space))
   if (!alive()) return passed
   if (!(await sendKeeps(core, space, alive, passed))) return passed
-  const unsent = await sendMade(core, space, alive, passed)
-  if (!unsent) return passed
-  if (!(await sendOps(core, space, alive, unsent))) return passed
+  if (!(await sendOps(core, space, alive, passed))) return passed
   if (!(await readFeed(core, space, alive))) return passed
   const unsettled = await settleDisk(core, space, true).then(
     () => null,
@@ -75,9 +82,10 @@ export async function pass(core: Core, space: SpaceState): Promise<Passed> {
   const pushed = await pushDocs(core, space, alive)
   if (pushed === null) return passed
   passed.pushed = pushed
+  restUnanswered(core, space, passed)
   if (core.unfolded.size) await core.commit(await foldedLate(core, space))
   if (unsettled) throw unsettled.error
-  passed.finished = true
+  passed.finished = !passed.unanswered.size
   return passed
 }
 export function flushAll(core: Core): Change[] {
@@ -111,15 +119,11 @@ async function sendKeeps(
   }
   return true
 }
-async function sendOps(
-  core: Core,
-  space: SpaceState,
-  alive: () => boolean,
-  unsent: ReadonlySet<string>,
-): Promise<boolean> {
-  const going = (one: Outboxed) => one.record.t === 'op' && !(!one.record.sent && unsent.has(one.record.op.id))
+async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
+  const making: Making = { ready: new Set(), held: new Set() }
   for (let round = 0; round < 1000; round += 1) {
-    if (!space.outbox.some(going)) return true
+    if (!(await bringMade(core, space, alive, room, making))) return false
+    if (!space.outbox.some((one) => goes(one, making))) return true
     const waiting = space.outbox.filter((one) => one.record.t === 'op' && !one.record.sent)
     const folded = fitted(
       space,
@@ -161,7 +165,7 @@ async function sendOps(
     }
     space.outbox = queue
     changes.push(...unmade(core, space, waiting, folded))
-    const batch = space.outbox.filter(going).slice(0, OPS_BATCH)
+    const batch = nextOps(space, making)
     const words = new Map<string, string>()
     for (const one of batch) {
       if (one.record.t !== 'op') continue
@@ -180,6 +184,7 @@ async function sendOps(
     space.changed()
     await core.commit(changes)
     if (!alive()) return false
+    if (!batch.length) continue
     const sent = batch.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : []))
     let reply: unknown
     try {
@@ -192,6 +197,13 @@ async function sendOps(
     if (!alive() || reply === null) return false
     const answer = opsResponseOf(reply)
     if (!answer) throw new Error('the account answered the ops with something else')
+    const gone = new Set(answer.results.flatMap((one) => ('refused' in one && one.refused === 'gone' ? [one.op] : [])))
+    const lost = await lostBytes(
+      core,
+      space,
+      sent.filter((op) => gone.has(op.op)),
+    )
+    if (!alive()) return false
     const done: Change[] = []
     let byOp = opsOf(space)
     const answered = new Set<Outboxed>()
@@ -205,7 +217,18 @@ async function sendOps(
       if (one?.record.t !== 'op') continue
       const op = one.record.op
       byOp.delete(result.op)
+      const hash = op.t === 'create' && 'refused' in result ? lost.get(op.id) : undefined
+      if (hash !== undefined) {
+        done.push(remove('outbox', one.row.op_id))
+        one.record = { t: 'op', op: { ...op, op: core.nextId('o'), seen: space.row.cursor } }
+        one.row = { ...one.row, op_id: one.record.op.op, op: outgoingBytes(one.record) }
+        done.push(put('outbox', one.row), core.counterRow())
+        making.held.add(op.id)
+        room.unanswered.set(op.id, hash)
+        continue
+      }
       answered.add(one)
+      if (op.t === 'create') core.refusedBytes.delete(op.id)
       done.push(remove('outbox', one.row.op_id))
       if ('merged' in result || 'refused' in result) leave()
       if ('merged' in result && (op.t === 'mkdir' || (op.t === 'create' && !shapeOf(op.kind)))) {
@@ -315,7 +338,7 @@ export async function refused(core: Core, space: SpaceState, op: Op, why: string
     return [change, core.counterRow()]
   }
   if (op.t === 'restore' && why === 'gone') return await remade(core, space, op.id)
-  if (op.t === 'create' && why === 'gone' && op.parent === null && op.kind !== 'file') {
+  if (op.t === 'create' && why === 'gone' && op.parent === null) {
     return await madeAnew(core, space, op.id)
   }
   return []

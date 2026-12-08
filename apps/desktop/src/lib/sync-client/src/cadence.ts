@@ -6,8 +6,12 @@ const HIDDEN_FALLBACK = 5 * 60_000
 export const ONLINE_POLL = 5_000
 const RETRY_FIRST = 2_000
 const RETRY_MOST = 30_000
-const retryIn = (quiet: number, hidden: boolean): number =>
-  hidden ? pollDelay(quiet, true) : Math.min(RETRY_FIRST * 2 ** quiet, RETRY_MOST)
+const RETRY_SPREAD = 0.3
+function retryIn(at: Moment, spread: number): number {
+  const again = Math.max(0, at.failed - 1)
+  const longest = at.hidden && !at.waiting ? pollDelay(again, true) : Math.min(RETRY_FIRST * 2 ** again, RETRY_MOST)
+  return Math.round(longest * (1 - RETRY_SPREAD * spread))
+}
 export interface Moment {
   waiting: boolean
   local: boolean
@@ -15,11 +19,12 @@ export interface Moment {
   hidden: boolean
   online: boolean
   quiet: number
+  failed: number
 }
-export function nextPassIn(at: Moment): number {
-  if (at.waiting) return NUDGE
-  if (at.local) return HIDDEN_FALLBACK
-  if (!at.online) return retryIn(at.quiet, at.hidden)
+export function nextPassIn(at: Moment, spread = Math.random()): number {
+  if (at.waiting && at.online) return NUDGE
+  if (at.local && !at.waiting) return HIDDEN_FALLBACK
+  if (!at.online) return retryIn(at, spread)
   if (at.hubOpen) return at.hidden ? HIDDEN_FALLBACK : FALLBACK
   return at.hidden ? pollDelay(at.quiet, true) : ONLINE_POLL
 }

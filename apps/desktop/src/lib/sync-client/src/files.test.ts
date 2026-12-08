@@ -62,6 +62,7 @@ function fixture(bytes: string, role = 'owner') {
     world: {
       disk,
       now: () => 1000,
+      random: () => 0,
       join: (root: string, path: string) => `${root}/${path}`,
       blobs: {
         read: (path: string) => disk.readBytes(path),
@@ -88,7 +89,7 @@ describe('a file at the place its own entry wants, with no entry holding it', ()
   test('is that entry’s file, not a stranger the next scan names " 2" (#1630)', async () => {
     const { entry, space, core, downs, held } = fixture('{"v":1}')
     entry.file_key = 'hash:{"v":1}'
-    expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(entry.local_path).toBe('App.application')
     expect(entry.written_hash).toBe('hash:{"v":1}')
     expect(space.at('App.application')).toBe(entry)
@@ -99,7 +100,7 @@ describe('a file at the place its own entry wants, with no entry holding it', ()
   test('with other bytes is left alone, to be kept beside it as a file of its own', async () => {
     const { entry, space, core, downs, held } = fixture('{"v":1, "host":"other"}')
     entry.file_key = 'hash:{"v":1}'
-    expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(entry.local_path).toBe('')
     expect(held.size).toBe(0)
     expect(downs).toEqual([])
@@ -121,7 +122,7 @@ describe('a file changed on another device', () => {
       await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('edited here'))
       return down(spaceId, id)
     }
-    expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     const kept = await disk.readBytes(`${ROOT}/App.application`)
     expect(new TextDecoder().decode(kept ?? new Uint8Array())).toBe('edited here')
     expect(held.has('a')).toBe(true)
@@ -134,7 +135,7 @@ describe('a file changed on another device', () => {
       await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('made here'))
       return down(spaceId, id)
     }
-    expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     const kept = await disk.readBytes(`${ROOT}/App.application`)
     expect(new TextDecoder().decode(kept ?? new Uint8Array())).toBe('made here')
     expect(entry.written_hash).not.toBe('hash:from the account')
@@ -159,7 +160,7 @@ describe('a file changed here in a space this account can only read', () => {
     new TextDecoder().decode((await disk.readBytes(path)) ?? new Uint8Array())
   test('sends nothing, goes to the trash, says so, and the account’s file comes back', async () => {
     const { disk, space, core, downs, sent, trashed, said } = changed('read')
-    expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(sent).toEqual([])
     expect(trashed).toEqual([`${ROOT}/App.application`])
     expect(await text(disk, `${ROOT}/App.application`)).toBe('from the account')
@@ -169,7 +170,7 @@ describe('a file changed here in a space this account can only read', () => {
   test('and when the account refuses it before this device knew, it is said all the same', async () => {
     const { disk, space, core, sent, answers, trashed, said } = changed('write')
     answers.replaced = { refused: 'role' }
-    expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(sent).toEqual(['up hash:edited here', 'replace a hash:edited here'])
     expect(trashed).toEqual([`${ROOT}/App.application`])
     expect(await text(disk, `${ROOT}/App.application`)).toBe('from the account')
@@ -184,7 +185,7 @@ describe('a file changed here whose bytes the account says it lacks', () => {
     await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('edited here'))
     answers.replaced = { lost: true }
     core.touched.add('a')
-    expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(core.touched.has('a')).toBe(true)
   })
 })
@@ -207,7 +208,7 @@ describe('a file changed here whose delete is heard from the account (#2247)', (
     await settleDisk(core as never, space, true)
     expect(await read(disk)).toBe('edited here')
     expect(entry.local_path).toBe('App.application')
-    expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(sent).toEqual(['up hash:edited here', 'replace a hash:edited here'])
     expect(entry.file_key).toBe('hash:edited here')
     await settleDisk(core as never, space, true)
@@ -216,13 +217,13 @@ describe('a file changed here whose delete is heard from the account (#2247)', (
   test('that the account has let go of for good stays on the disk', async () => {
     const { disk, space, core, answers } = heard('edited here')
     answers.replaced = { gone: true }
-    expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     await settleDisk(core as never, space, true)
     expect(await read(disk)).toBe('edited here')
   })
   test('with the bytes it had is taken off the disk, as the delete said', async () => {
     const { disk, entry, space, core, sent } = heard('old')
-    expect(await settleFiles(core as never, space, () => true, { full: false })).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(sent).toEqual([])
     await settleDisk(core as never, space, true)
     expect(await read(disk)).toBeNull()

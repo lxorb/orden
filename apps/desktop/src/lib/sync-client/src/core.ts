@@ -50,6 +50,13 @@ export interface Classification {
   merged?: string
   held: boolean
 }
+export interface Refusal {
+  why: 'full' | 'refused' | 'unanswered'
+  at: number
+  hash: string
+  times: number
+  wait: number
+}
 export interface Holding {
   row: HeldRow
   against: Against
@@ -81,7 +88,7 @@ export class Core {
   readonly stampWaiting = new Map<string, { mtime: number; size: number }>()
   readonly unreadFor = new Map<string, number>()
   readonly unfolded = new Set<string>()
-  readonly refusedBytes = new Map<string, { at: number; hash: string; full: boolean }>()
+  readonly refusedBytes = new Map<string, Refusal>()
   readonly events: Partial<CoreEvents> = {}
   readonly inHand = new Map<string, number>()
   readonly handPaths: string[] = []

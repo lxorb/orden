@@ -377,6 +377,143 @@ describe('a file whose bytes the account lost', () => {
     expect(bytesAt(phone, 'Trip/photo.png')).toEqual(picture(5))
   })
 })
+describe('a new file the account answers as gone', () => {
+  const hashOf = async (bytes: Uint8Array<ArrayBuffer>) =>
+    [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+      .map((one) => one.toString(16).padStart(2, '0'))
+      .join('')
+  async function laptopLosing(files: Record<string, string>, before: () => Promise<void> | void) {
+    const state = { losing: false, puts: 0 }
+    const made = await (
+      await kit()
+    ).testDevice({
+      fetch: async (request) => {
+        const path = new URL(request.url).pathname
+        if (request.method === 'PUT' && path.startsWith('/v2/blobs/')) state.puts += 1
+        if (state.losing && path.endsWith('/ops')) {
+          state.losing = false
+          await before()
+        }
+        return await app.fetch(request, at.env)
+      },
+      token: at.token,
+      name: 'laptop',
+      files,
+    })
+    const core = made.engine.core
+    await core.commit(core.addSpace(at.space, made.root, 'owner'))
+    expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
+    await passed(made)
+    return { made, state }
+  }
+  test('because its bytes were let go just before, goes up again and lands where it was', async () => {
+    const hash = await hashOf(picture(3))
+    const { made, state } = await laptopLosing({ 'Trip/Plan.md': 'one' }, async () => {
+      at.env.db.prepare('delete from blobs where hash = ?').run(hash)
+      await at.env.NOTES.delete(`blobs/${hash}`)
+    })
+    await made.disk.writeBytes(`${made.root}/Trip/photo.png`, picture(3))
+    await made.engine.created(`${made.root}/Trip/photo.png`, false)
+    state.losing = true
+    expect((await made.engine.pass(at.space))?.finished).toBe(false)
+    expect(at.env.db.prepare("select count(*) as many from notes where kind = 'file'").get()).toEqual({ many: 0 })
+    const phone = await device('phone')
+    await passed(made, phone)
+    expect(state.puts).toBe(2)
+    expect(bytesAt(phone, 'Trip/photo.png')).toEqual(picture(3))
+    expect(bytesAt(made, 'Trip/photo.png')).toEqual(picture(3))
+    expect(made.engine.core.spaces.get(at.space)?.outbox).toEqual([])
+  })
+  test('because something in the way took its bytes, is sent twice and then rests', async () => {
+    let puts = 0
+    const told: string[] = []
+    const made = await (
+      await kit()
+    ).testDevice({
+      fetch: async (request) => {
+        if (request.method !== 'PUT') return await app.fetch(request, at.env)
+        puts += 1
+        return new Response('<html>blocked</html>', { status: 403 })
+      },
+      token: at.token,
+      name: 'laptop',
+      files: {},
+    })
+    const core = made.engine.core
+    await core.commit(core.addSpace(at.space, made.root, 'owner'))
+    expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
+    made.engine.on('unsynced', (event) => told.push(event.name))
+    await made.disk.writeBytes(`${made.root}/photo.png`, picture(3))
+    await made.engine.created(`${made.root}/photo.png`, false)
+    for (let round = 0; round < 6; round += 1) await made.engine.pass(at.space)
+    expect(puts).toBe(2)
+    expect(told).toEqual(['photo.png'])
+    expect(core.spaces.get(at.space)?.outbox).toHaveLength(1)
+  })
+  test('because its id is used up, is made again under another and not left unsynced', async () => {
+    const { made, state } = await laptopLosing({ 'Plan.md': 'one' }, () => {
+      at.env.db.prepare('insert into retired_notes (id, since) values (?, 1)').run(id ?? '')
+    })
+    await made.disk.writeBytes(`${made.root}/photo.png`, picture(3))
+    const id = await made.engine.created(`${made.root}/photo.png`, false)
+    state.losing = true
+    const phone = await device('phone')
+    await passed(made, phone)
+    expect(bytesAt(phone, 'photo.png')).toEqual(picture(3))
+    expect(state.puts).toBe(1)
+  })
+  test('bytes the account keeps already are not sent for another file or a replacement', async () => {
+    const { made, state } = await laptopLosing({ 'Plan.md': 'one' }, () => undefined)
+    for (const [name, seed] of [
+      ['a.png', 3],
+      ['b.png', 5],
+    ] as const) {
+      await made.disk.writeBytes(`${made.root}/${name}`, picture(seed))
+      await made.engine.created(`${made.root}/${name}`, false)
+    }
+    await passed(made)
+    await made.disk.writeBytes(`${made.root}/c.png`, picture(3))
+    await made.engine.created(`${made.root}/c.png`, false)
+    await made.disk.writeBytes(`${made.root}/b.png`, picture(3))
+    await made.engine.foreign(`${made.root}/b.png`)
+    const phone = await device('phone')
+    await passed(made, phone)
+    expect(state.puts).toBe(2)
+    for (const name of ['a.png', 'b.png', 'c.png']) expect(bytesAt(phone, name)).toEqual(picture(3))
+  })
+  test('a replacement whose upload gets no answer does not hold back the words of a note', async () => {
+    let busy = false
+    const made = await (
+      await kit()
+    ).testDevice({
+      fetch: async (request) => {
+        if (busy && request.method === 'PUT') return new Response(null, { status: 500 })
+        return await app.fetch(request, at.env)
+      },
+      token: at.token,
+      name: 'laptop',
+      files: { 'p.png': picture(3), 'Plan.md': 'one\n' },
+    })
+    const core = made.engine.core
+    await core.commit(core.addSpace(at.space, made.root, 'owner'))
+    expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
+    const phone = await device('phone')
+    await passed(made, phone)
+    busy = true
+    await made.disk.writeBytes(`${made.root}/p.png`, picture(7))
+    await made.engine.foreign(`${made.root}/p.png`)
+    await made.disk.write(`${made.root}/Plan.md`, 'one\ntwo\n')
+    await made.engine.foreign(`${made.root}/Plan.md`)
+    expect((await made.engine.pass(at.space))?.finished).toBe(false)
+    await at.rooms.settle()
+    await passed(phone)
+    expect(phone.disk.files.get(`${phone.root}/Plan.md`)).toBe('one\ntwo\n')
+    expect(bytesAt(phone, 'p.png')).toEqual(picture(3))
+    busy = false
+    await passed(made, phone)
+    expect(bytesAt(phone, 'p.png')).toEqual(picture(7))
+  })
+})
 describe('an account too full for a file', () => {
   async function filling(files: Record<string, string | Uint8Array>) {
     const state = { full: false, status: 507 }

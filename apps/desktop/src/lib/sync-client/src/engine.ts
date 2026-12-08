@@ -25,7 +25,7 @@ import type { Doc } from './docs'
 import { HeldList, type Names } from './held'
 import { holdsDocument } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
-import { claimed, waitsForBytes } from './files'
+import { claimed, restNoLonger, waitsForBytes } from './files'
 import { foldIn } from './ingest'
 import { away, awayUnder, keepingChange, type LettingGo, trim, used, usedChanges } from './keeping'
 import { isLocal, localPass } from './local'
@@ -120,6 +120,9 @@ export class Engine implements AskedEngine {
     } finally {
       if (this.core.held.size || this.held.notes.length) await this.held.refresh()
     }
+  }
+  retryFiles(): void {
+    restNoLonger(this.core)
   }
   waiting(spaceId: string): boolean {
     const space = this.core.spaces.get(spaceId)

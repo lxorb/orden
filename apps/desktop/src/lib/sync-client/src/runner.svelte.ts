@@ -136,6 +136,7 @@ class Runner {
     next: () => this.nextPassIn(),
   })
   private quiet = 0
+  private failed = 0
   private reconciledAt = 0
   private readonly own = new Set<string>()
   private readonly firsts = new Set<string>()
@@ -362,7 +363,10 @@ class Runner {
     const back = () => {
       if (document.visibilityState !== 'hidden') this.kick()
     }
-    const online = () => this.push()
+    const online = () => {
+      engine.retryFiles()
+      this.push()
+    }
     window.addEventListener('focus', back)
     window.addEventListener('online', online)
     document.addEventListener('visibilitychange', back)
@@ -739,6 +743,7 @@ class Runner {
       return
     }
     this.quiet = 0
+    this.failed = 0
     this.kick()
   }
   nudge() {
@@ -747,6 +752,7 @@ class Runner {
       return
     }
     this.quiet = 0
+    this.failed = 0
     this.cadence.in(NUDGE)
   }
   private nextPassIn(): number | null {
@@ -759,6 +765,7 @@ class Runner {
       hidden: typeof document !== 'undefined' && document.hidden,
       online: this.status === 'idle',
       quiet: this.quiet,
+      failed: this.failed,
     })
   }
   private async run(): Promise<void> {
@@ -831,6 +838,7 @@ class Runner {
         this.cadence.go()
       }
       this.quiet = moved ? 0 : Math.min(this.quiet + 1, 8)
+      this.failed = offline ? this.failed + 1 : 0
       if (this.current !== engine) return
       this.lastError = null
       if (this.local) {
@@ -845,6 +853,7 @@ class Runner {
       this.trimSoon()
     } catch (error) {
       if (this.current !== engine) return
+      this.failed += 1
       if (account().signedOutBy(error)) {
         this.lastError = null
         this.status = 'offline'

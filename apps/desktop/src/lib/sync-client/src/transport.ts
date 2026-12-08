@@ -18,7 +18,9 @@ const OCTETS = 'application/octet-stream'
 const OUTLIVES_PAGE = 60_000
 const leaving = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
 export const FULL = 507
+const SIGNED_OUT = 401
 const MAY_NOT = 403
+const NOT_THERE = 404
 function pathOf(route: Route, space: string, body: unknown): string {
   const at = encodeURIComponent(space)
   switch (route) {
@@ -105,7 +107,7 @@ export function remoteFiles(reaching: Reaching): Pick<Blobs, 'up' | 'down' | 're
         },
         true,
       )
-      if (response === null) return null
+      if (response === null || response.status === SIGNED_OUT || response.status === NOT_THERE) return null
       return response.status === FULL ? 'full' : response.ok || response.status === MAY_NOT
     },
     async down(space, id) {

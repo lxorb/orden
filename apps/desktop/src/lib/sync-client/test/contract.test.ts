@@ -348,7 +348,15 @@ describe('how soon what changed here goes up (#2280)', () => {
   })
   test('while the account answers and the hub is not open, the next pass is never more than 5 s away', () => {
     for (let quiet = 0; quiet <= 8; quiet += 1) {
-      const at = nextPassIn({ waiting: false, local: false, hubOpen: false, hidden: false, online: true, quiet })
+      const at = nextPassIn({
+        waiting: false,
+        local: false,
+        hubOpen: false,
+        hidden: false,
+        online: true,
+        quiet,
+        failed: 0,
+      })
       expect(at).toBeLessThanOrEqual(5_000)
     }
   })

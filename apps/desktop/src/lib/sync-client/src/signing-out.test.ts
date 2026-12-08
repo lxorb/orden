@@ -63,7 +63,7 @@ describe('signing out', () => {
     expect(forgotten).toEqual(['u1'])
   })
 })
-function engineWithSpaces(waiting: ReadonlySet<string>) {
+function engineWithSpaces(waiting: ReadonlySet<string>, unsentFiles: ReadonlySet<string> = new Set()) {
   const store = {
     read: (gets: readonly unknown[]) => Promise.resolve(gets.map(() => ({ key: 'first' }))),
     close: () => Promise.resolve(),
@@ -71,18 +71,26 @@ function engineWithSpaces(waiting: ReadonlySet<string>) {
   const spaces = new Map(
     ['Notes', 'Draft'].map((name) => [
       name,
-      { id: name, row: { root: `/${name}`, role: 'owner' }, entries: new Map() },
+      {
+        id: name,
+        row: { root: `/${name}`, role: 'owner' },
+        entries: new Map(),
+        outbox: unsentFiles.has(name) ? [{}] : [],
+      },
     ]),
   )
   return {
-    core: { spaces, store, isHeld: () => false, world: {} },
+    core: { spaces, store, isHeld: () => false, touched: new Set<string>(), world: {} },
     waiting: (id: string) => waiting.has(id),
     quit: () => Promise.resolve(),
     stop: () => undefined,
   }
 }
 describe('a browser signed out of', () => {
-  test('drops the spaces whose every change reached the account and keeps the rest for it alone', async () => {
+  test.each([
+    ['change', engineWithSpaces(new Set(['Draft']))],
+    ['file the account has not taken', engineWithSpaces(new Set(), new Set(['Draft']))],
+  ])('drops the spaces all of which reached the account and keeps one with an unsent %s', async (_said, engine) => {
     const { leftBy, leftByAnother } = await import('../../left-spaces/src/api')
     workspace.spaces = [
       { id: '1', name: 'Notes', root: '/Notes' },
@@ -94,7 +102,7 @@ describe('a browser signed out of', () => {
       workspace.spaces = workspace.spaces.filter((one) => one.id !== id)
       return Promise.resolve()
     })
-    Object.assign(runner, { current: engineWithSpaces(new Set(['Draft'])) })
+    Object.assign(runner, { current: engine })
     await runner.signedOut('u2')
     expect(dropped).toEqual(['1'])
     expect(leftBy('/Notes')).toBe(null)
