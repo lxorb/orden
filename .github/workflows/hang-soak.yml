@@ -7,6 +7,11 @@ on:
         description: How long each probe is worked
         required: false
         default: '40'
+      work:
+        description: 'day: everything; switching: only fast tab switches'
+        type: choice
+        options: [day, switching]
+        default: day
   push:
     branches: ['tmp/hang-soak-*']
 
@@ -46,6 +51,7 @@ jobs:
       IDENTIFIER: so.orden.Orden.probe.soak
       PYTHONIOENCODING: utf-8
       MINUTES: ${{ inputs.minutes || '40' }}
+      WORK: ${{ inputs.work || 'day' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
@@ -69,7 +75,7 @@ jobs:
         run: python -m pip install --quiet pillow mss numpy
 
       - name: The soak
-        run: python scripts/hang-soak-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out soak --minutes "$MINUTES" --seed ${{ matrix.seed }}
+        run: python scripts/hang-soak-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out soak --minutes "$MINUTES" --work "$WORK" --seed ${{ matrix.seed }}
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

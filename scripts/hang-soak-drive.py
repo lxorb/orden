@@ -13,7 +13,11 @@ ended as Task Manager would and started again, and its report of the hang is rea
 It starts with three drills: the window's thread held, the page held, and a hold ended by a kill.
 Each must come back as a report with stacks, or the watch itself is broken.
 
-    python scripts/hang-soak-drive.py --exe <probe orden.exe> --identifier <probe id> --out <folder> [--minutes 40] [--seed 1]
+With --work switching it does nothing but switch, as fast as a person can and faster, between
+the tabs of pane-front-drive.py: two notes, a busy terminal and two web tabs, by the strip, by
+Ctrl+Tab and through the overview. Ten seconds unanswered is a hang there. #1745
+
+    python scripts/hang-soak-drive.py --exe <probe orden.exe> --identifier <probe id> --out <folder> [--minutes 40] [--seed 1] [--work switching]
 """
 from __future__ import annotations
 import argparse
@@ -32,7 +36,7 @@ import tempfile
 import threading
 import time
 from ctypes import wintypes
-from typing import Any
+from typing import Any, Callable
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
@@ -41,6 +45,7 @@ from probe_app import main_window  # noqa: E402
 
 perf = importlib.import_module("overview-perf-drive")
 switch = importlib.import_module("tab-switch-drive")
+front = importlib.import_module("pane-front-drive")
 API_PORT = 47290
 u32 = ctypes.WinDLL("user32", use_last_error=True) if sys.platform == "win32" else None
 TOLD = """
@@ -92,6 +97,7 @@ class Watch(threading.Thread):
         self.stopped = False
         self.pump_since: float | None = None
         self.page_since: float | None = None
+        self.asked: float | None = None
         self.worst = {"pump": 0.0, "page": 0.0, "hung_flag": 0.0}
         self.flag_since: float | None = None
         self.paused = False
@@ -127,8 +133,9 @@ class Watch(threading.Thread):
                 self.page_since = None
                 time.sleep(0.5)
                 continue
-            asked = time.monotonic()
+            self.asked = asked = time.monotonic()
             said = self.app.answer("return 1", 60)
+            self.asked = None
             took = time.monotonic() - asked
             if said.get("value") == 1:
                 self.page_since = None
@@ -140,7 +147,8 @@ class Watch(threading.Thread):
     def late(self) -> tuple[str, float]:
         now = time.monotonic()
         pump = now - self.pump_since if self.pump_since else 0.0
-        page = now - self.page_since if self.page_since else 0.0
+        since = self.page_since or self.asked
+        page = now - since if since and not self.paused else 0.0
         return ("window", pump) if pump >= page else ("page", page)
 def forward(pid: int) -> None:
     assert u32 is not None
@@ -201,6 +209,10 @@ class Run:
         self.starts = 0
     def reports(self) -> pathlib.Path:
         return self.config / "logs" if (self.config / "logs").exists() else pathlib.Path(os.environ["LOCALAPPDATA"]) / self.args.identifier / "logs"
+    def stuck(self, why: str) -> SystemExit:
+        assert self.process is not None
+        stacks(self.process.pid, self.args.exe, self.args.out / "start-stacks.txt")
+        return SystemExit(why)
     def start(self) -> App:
         secret = secrets.token_hex(32)
         self.config.mkdir(parents=True, exist_ok=True)
@@ -214,12 +226,12 @@ class Run:
         self.app = endpoint(self.config, self.process.pid, secret, 30)
         self.starts += 1
         if self.app.until("return orden.workspace ? true : null", 120) is not True:
-            raise SystemExit("the app's interface never came up")
+            raise self.stuck("the app's interface never came up")
         if self.app.eval(TOLD) == "changed":
             self.app.eval("setTimeout(() => location.reload(), 50); return true")
             time.sleep(3)
             if self.app.until("return orden.workspace ? true : null", 120) is not True:
-                raise SystemExit("the app's interface never came back after a reload")
+                raise self.stuck("the app's interface never came back after a reload")
         self.app.eval(TOLD)
         self.watch = Watch(self.process.pid, self.app)
         self.watch.start()
@@ -424,15 +436,119 @@ def step(run: Run, rng: random.Random, name: str) -> None:
             "orden.workspace.openUnsaved('explorer', JSON.stringify({ folder: 'C:\\\\Windows\\\\System32' }), 'Explorer'); return true",
             30,
         )
+WAYS = ("told", "pressed", "pressed", "rested", "slipped", "keyed", "overview", "overview", "burst", "burst", "burst")
+def switched(drive: Any, rng: random.Random, way: str) -> None:
+    names = list(drive.tabs)
+    if way == "told":
+        drive.told(rng.choice(names))
+    elif way == "keyed":
+        drive.keyed()
+    elif way == "overview":
+        drive.overview()
+    elif way == "burst":
+        spots = [spot for name in names if isinstance(spot := drive.app.eval(front.SPOT.replace("${ID}", drive.tabs[name])), dict) and "x" in spot]
+        for _ in range(rng.randint(4, 16)):
+            if not spots or rng.random() < 0.4:
+                drive.pointer.next_tab()
+            else:
+                spot = rng.choice(spots)
+                drive.pointer.move(*drive.on_screen(spot["x"], spot["y"]))
+                time.sleep(0.01)
+                drive.pointer.button(True)
+                time.sleep(0.01)
+                drive.pointer.button(False)
+            time.sleep(rng.choice([0.0, 0.02, 0.06, 0.15]))
+    else:
+        drive.pressed(rng.choice(names), way)
+STILL = """
+const name = (one) => one ? `${one.tagName.toLowerCase()}.${String(one.className?.baseVal ?? one.className ?? '').replace(/svelte-\\S+/g, '').trim().replace(/\\s+/g, '.')}` : null
+const pick = document.querySelector('[data-strip] .pick')
+const box = pick?.getBoundingClientRect()
+return {
+  focused: document.hasFocus(),
+  active: name(document.activeElement),
+  over: box ? document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2).slice(0, 6).map(name) : null,
+  overview: document.documentElement.dataset.overview ?? null,
+  windows: document.querySelectorAll('.canvas .window').length,
+  dialogs: [...document.querySelectorAll('[role=dialog], [role=menu]')].map((one) => `${name(one)}: ${one.textContent.trim().slice(0, 80)}`),
+  tabs: orden.workspace.tabs.map((one) => `${one.kind} ${one.name}`),
+}
+"""
+def still(run: Run, drive: Any, way: str, turns: int) -> None:
+    assert u32 is not None
+    title = ctypes.create_unicode_buffer(200)
+    before = u32.GetForegroundWindow()
+    u32.GetWindowTextW(before, title, 200)
+    print(f"nothing moves after turn {turns} ({way}); in front is the window {title.value!r}; {json.dumps(drive.app.eval(STILL))}", flush=True)
+    with importlib.import_module("mss").mss() as screen:
+        screen.shot(mon=1, output=str(run.args.out / f"still-{turns}.png"))
+    if os.environ.get("CI") and before != main_window(drive.pid):
+        u32.PostMessageW(before, 0x0010, 0, 0)
+def switching(run: Run, rng: random.Random, url: str) -> None:
+    stop = time.monotonic() + run.args.minutes * 60
+    turns = asked = moved = 0
+    def watched(way: str, work: Callable[[], None]) -> bool:
+        one = threading.Thread(target=work, daemon=True)
+        one.start()
+        while one.is_alive():
+            one.join(0.25)
+            if not run.checked(way):
+                return False
+        return True
+    while time.monotonic() < stop:
+        assert run.app is not None and run.process is not None and run.watch is not None
+        app, pid, made = run.app, run.process.pid, []
+        def ready() -> None:
+            name, value = front.switch.STILL
+            if app.eval(f"return localStorage.getItem({name!r})") != value:
+                app.eval(f"localStorage.setItem({name!r}, {value!r}); setTimeout(() => location.reload(), 50); return true")
+                time.sleep(3)
+                app.until("return orden.workspace ? true : null", 60)
+                app.eval(TOLD)
+            drive = front.Drive(app, pid, front.opened(app, url), rng)
+            front.forward(app, pid)
+            time.sleep(1)
+            drive.placed()
+            made.append(drive)
+        if not watched("opening tabs", ready):
+            continue
+        if not made:
+            raise run.stuck("the tabs to switch between never came up")
+        was = None
+        quiet = 0
+        for turn in range(1, 301):
+            way = rng.choice(WAYS)
+            if not watched(way, lambda: switched(made[0], rng, way)):
+                break
+            turns += 1
+            now = made[0].front()
+            if way != "told":
+                asked += 1
+                moved += now != was
+                quiet = 0 if now != was else quiet + 1
+            was = now
+            if quiet == 15:
+                still(run, made[0], way, turns)
+                break
+            if now is None or time.monotonic() > stop:
+                break
+            if turn % 20 == 0:
+                watched("focus", lambda: front.forward(app, pid))
+            time.sleep(rng.choice([0.0, 0.05, 0.2]))
+        print(f"{turns} turns, {moved} of {asked} by hand left another tab in front; worst so far {json.dumps({k: round(v, 1) for k, v in run.watch.worst.items()})}", flush=True)
+    if moved < asked / 3:
+        raise SystemExit(f"only {moved} of {asked} turns by hand switched a tab")
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", required=True, type=pathlib.Path)
     parser.add_argument("--identifier", required=True)
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--minutes", type=float, default=40)
-    parser.add_argument("--most", type=float, default=20, help="seconds unanswered that count as a hang")
+    parser.add_argument("--work", choices=("day", "switching"), default="day")
+    parser.add_argument("--most", type=float, help="seconds unanswered that count as a hang; 20, or 10 with --work switching")
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
+    args.most = args.most or (10 if args.work == "switching" else 20)
     if sys.platform != "win32":
         raise SystemExit("this soaks a Windows build")
     if "probe" not in args.identifier:
@@ -448,26 +564,32 @@ def main() -> int:
     drilled = float("inf")
     try:
         run.start()
-        failed += drill(run)
-        drilled = time.time() * 1000
-        assert run.watch is not None
-        run.watch.paused = False
-        switch.content(run.app, url)
-        failed += fallback(run)
-        stop = time.monotonic() + args.minutes * 60
-        done = 0
-        while time.monotonic() < stop:
-            name = rng.choice(STEPS)
-            started = threading.Thread(target=lambda: step(run, rng, name), daemon=True)
-            started.start()
-            while started.is_alive():
-                started.join(1)
-                if not run.checked(name):
-                    break
-            done += 1
-            time.sleep(rng.choice([0.1, 0.5, 1.5]))
-            if done % 25 == 0 and run.watch:
-                print(f"{done} steps; worst so far {json.dumps({k: round(v, 1) for k, v in run.watch.worst.items()})}", flush=True)
+        if args.work == "switching":
+            drilled = time.time() * 1000
+            site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), front.switch.Handler)
+            threading.Thread(target=site.serve_forever, daemon=True).start()
+            switching(run, rng, f"http://127.0.0.1:{site.server_address[1]}/")
+        else:
+            failed += drill(run)
+            drilled = time.time() * 1000
+            assert run.watch is not None
+            run.watch.paused = False
+            switch.content(run.app, url)
+            failed += fallback(run)
+            stop = time.monotonic() + args.minutes * 60
+            done = 0
+            while time.monotonic() < stop:
+                name = rng.choice(STEPS)
+                started = threading.Thread(target=lambda: step(run, rng, name), daemon=True)
+                started.start()
+                while started.is_alive():
+                    started.join(1)
+                    if not run.checked(name):
+                        break
+                done += 1
+                time.sleep(rng.choice([0.1, 0.5, 1.5]))
+                if done % 25 == 0 and run.watch:
+                    print(f"{done} steps; worst so far {json.dumps({k: round(v, 1) for k, v in run.watch.worst.items()})}", flush=True)
     finally:
         worst = run.watch.worst if run.watch else {}
         run.keep_reports(args.out / "end")

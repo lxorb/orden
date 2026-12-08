@@ -304,6 +304,45 @@ class Drive:
             f" the pane holds {seen.get('held')}, overview {seen.get('overview')}, style {seen.get('style')}"
         )
         return False
+def opened(app: App, url: str) -> dict[str, str]:
+    app.eval(
+        "for (const one of document.querySelectorAll('button')) if (one.textContent.trim() === 'Keep running') one.click();"
+        " for (const tab of [...orden.workspace.tabs]) orden.workspace.close(tab.id, false); return true"
+    )
+    time.sleep(1)
+    tabs: dict[str, str] = {}
+    for name in ("note one", "note two"):
+        tab = app.eval(f"orden.workspace.openBlank({json.dumps(name)}, {json.dumps('# ' + name + chr(10) + chr(10) + 'Words of ' + name + '.' + chr(10))}); return orden.workspace.activeTabId")
+        if not isinstance(tab, str):
+            raise SystemExit(f"{name} was not opened: {tab}")
+        tabs[name] = tab
+        time.sleep(0.5)
+    shells = app.eval("return await orden.invoke('terminal_shells')", 20)
+    offered = [one.get("id") for one in shells] if isinstance(shells, list) else []
+    base = lambda one: str(one).replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".exe").lower()
+    shell = next((one for want in ("powershell", "pwsh", "bash", "zsh", "sh") for one in offered if base(one) == want), None)
+    if shell is None:
+        raise SystemExit(f"no shell to paint the terminal with among {offered}")
+    tab = app.eval(
+        "const ws = orden.workspace;"
+        f" return ws.openUnsaved('terminal', JSON.stringify({{ shell: {json.dumps(shell)}, folder: ws.activeSpace.root, key: 'pane-front' }}), 'Shell').id"
+    )
+    if not isinstance(tab, str):
+        raise SystemExit(f"the terminal was not opened: {tab}")
+    tabs["terminal"] = tab
+    time.sleep(5)
+    if app.until(TYPE.replace("TEXT", json.dumps(painting(shell) + chr(13))).replace("return !!field", "return field ? true : null"), 30) is not True:
+        raise SystemExit("the terminal took no keys")
+    for name in PAGES:
+        tab = app.eval(f"return orden.workspace.openPage({json.dumps(url + name)})", 20)
+        if not isinstance(tab, str):
+            raise SystemExit(f"the {name} tab was not opened: {tab}")
+        tabs[name] = tab
+        live = app.until(f"orden.pages.of({json.dumps(tab)}).live && orden.pages.of({json.dumps(tab)}).shown ? true : null", 30)
+        if live is not True:
+            raise SystemExit(f"the {name} page never came up")
+        time.sleep(1.5)
+    return tabs
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", required=True, type=pathlib.Path)
@@ -332,43 +371,7 @@ def main() -> int:
         if app.until("orden.workspace && orden.workspace.activeSpace ? true : null", 90) is not True:
             raise SystemExit("the app never answered")
         time.sleep(2)
-        app.eval(
-            "for (const one of document.querySelectorAll('button')) if (one.textContent.trim() === 'Keep running') one.click();"
-            " for (const tab of [...orden.workspace.tabs]) orden.workspace.close(tab.id, false); return true"
-        )
-        time.sleep(1)
-        tabs: dict[str, str] = {}
-        for name in ("note one", "note two"):
-            tab = app.eval(f"orden.workspace.openBlank({json.dumps(name)}, {json.dumps('# ' + name + chr(10) + chr(10) + 'Words of ' + name + '.' + chr(10))}); return orden.workspace.activeTabId")
-            if not isinstance(tab, str):
-                raise SystemExit(f"{name} was not opened: {tab}")
-            tabs[name] = tab
-            time.sleep(0.5)
-        shells = app.eval("return await orden.invoke('terminal_shells')", 20)
-        offered = [one.get("id") for one in shells] if isinstance(shells, list) else []
-        base = lambda one: str(one).replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".exe").lower()
-        shell = next((one for want in ("powershell", "pwsh", "bash", "zsh", "sh") for one in offered if base(one) == want), None)
-        if shell is None:
-            raise SystemExit(f"no shell to paint the terminal with among {offered}")
-        tab = app.eval(
-            "const ws = orden.workspace;"
-            f" return ws.openUnsaved('terminal', JSON.stringify({{ shell: {json.dumps(shell)}, folder: ws.activeSpace.root, key: 'pane-front' }}), 'Shell').id"
-        )
-        if not isinstance(tab, str):
-            raise SystemExit(f"the terminal was not opened: {tab}")
-        tabs["terminal"] = tab
-        time.sleep(5)
-        if app.until(TYPE.replace("TEXT", json.dumps(painting(shell) + chr(13))).replace("return !!field", "return field ? true : null"), 30) is not True:
-            raise SystemExit("the terminal took no keys")
-        for name in PAGES:
-            tab = app.eval(f"return orden.workspace.openPage({json.dumps(url + name)})", 20)
-            if not isinstance(tab, str):
-                raise SystemExit(f"the {name} tab was not opened: {tab}")
-            tabs[name] = tab
-            live = app.until(f"orden.pages.of({json.dumps(tab)}).live && orden.pages.of({json.dumps(tab)}).shown ? true : null", 30)
-            if live is not True:
-                raise SystemExit(f"the {name} page never came up")
-            time.sleep(1.5)
+        tabs = opened(app, url)
         forward(app, process.pid)
         time.sleep(1)
         luck = random.Random(args.seed)
