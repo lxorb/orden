@@ -2,7 +2,7 @@ import { invoke, isDesktop } from '../../../platform/src/api'
 import type { Thread } from '../../../ai-providers/src/api'
 
 const OPENCODE = 'per_'
-interface Asked {
+export interface Asked {
   id: string
   agent: string
   verb: string

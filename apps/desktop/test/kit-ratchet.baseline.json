@@ -348,11 +348,6 @@
     "hand-made": 2,
     "icon": 4
   },
-  "apps/desktop/src/lib/ai-sidebar/src/review/Approval.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
   "apps/desktop/src/lib/ai-sidebar/src/review/Asked.svelte": {
     "kit-name": 3,
     "new-style": 1

@@ -10,6 +10,7 @@ export async function openCodeWiring(): Promise<Wiring> {
     session: (title) => opencode.session(title),
     messages: (id) => opencode.messages(id),
     permissions: () => opencode.permissions(),
+    questions: () => opencode.questions(),
     prompt: (id, text, how) => opencode.prompt(id, text, how),
     abort: (id) => opencode.abort(id),
     summarize: (id, providerID, modelID) => opencode.summarize(id, providerID, modelID),

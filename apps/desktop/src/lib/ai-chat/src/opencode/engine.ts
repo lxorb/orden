@@ -1,15 +1,18 @@
 import type { Draft, Engine, EngineEvent, ModelInfo, Part, Stop, Thread, Turn } from '../../../ai-providers/src/api'
-import type { Asking, Event, Message, PermissionRequest, Preset, Providers } from '../../../opencode-client/src/api'
+import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
+import { type Asked, crateAnswers } from '../chat/approvals'
 import type { Setup } from '../chat/engine'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { errorText, modelTurn, youTurn } from '../chat/transcript'
+import { agentOf as grantOf } from '../review/changes'
 import { openCodeSessions } from './sessions.svelte'
 
 export interface Wiring {
   session(title?: string): Promise<{ id: string }>
   messages(id: string): Promise<Message[]>
-  permissions(): Promise<PermissionRequest[]>
+  permissions(): Promise<Request[]>
+  questions(): Promise<Request[]>
   prompt(id: string, text: string, how: Asking): Promise<void>
   abort(id: string): Promise<unknown>
   summarize(id: string, providerID: string, modelID: string): Promise<unknown>
@@ -27,11 +30,31 @@ export function modelOf(model: string): { providerID?: string; modelID?: string 
 }
 const idleIn = (event: Event): boolean =>
   event.type === 'session.idle' || (event.type === 'session.status' && event.properties.status.type === 'idle')
+function withAsked(parts: readonly Part[], asked: Iterable<Asked>): Part[] {
+  const out = [...parts]
+  for (const one of asked) {
+    const at = out.findIndex((part) => part.kind === 'tool' && part.state === 'running' && part.verb === one.verb)
+    const part = out[at]
+    if (part?.kind !== 'tool') continue
+    const result = {
+      text: '',
+      images: [],
+      error: false,
+      approval: one.id,
+      category: one.category,
+      ...(one.site ? { site: one.site } : {}),
+      ...(one.summary ? { asks: one.summary } : {}),
+    }
+    out[at] = { ...part, state: 'asking', result }
+  }
+  return out
+}
 export function createOpenCodeEngine(
   setup: Setup,
   wiring: Wiring,
   agentOf: (thread: Thread) => string = () => 'build',
 ): Engine {
+  const answers = setup.answers ?? crateAnswers
   const feed = new Feed()
   const loaded = new Set<string>()
   const heard = new Map<string, Set<(event: Event) => void>>()
@@ -57,8 +80,8 @@ export function createOpenCodeEngine(
   }
   async function loadOnce(session: string): Promise<void> {
     if (loaded.has(session)) return
-    const [messages, asked] = await Promise.all([wiring.messages(session), wiring.permissions()])
-    feed.load(session, messages, asked)
+    const [messages, ...asked] = await Promise.all([wiring.messages(session), wiring.permissions(), wiring.questions()])
+    feed.load(session, messages, asked.flat())
     loaded.add(session)
   }
   async function startsOnKept(thread: Thread): Promise<void> {
@@ -89,6 +112,7 @@ export function createOpenCodeEngine(
     on({ type: 'turn', turn: you })
     const mine = new Map<string, Turn>()
     const marks = new Map<Turn, string[]>()
+    const askedByOrden = new Map<string, Asked>()
     let last: Turn | null = null
     const begin = (id: string | null): Turn => {
       const made = modelTurn(thread)
@@ -105,6 +129,15 @@ export function createOpenCodeEngine(
     }
     const finish = (stop: Stop, error?: string): Stop => {
       const turn = last ?? begin(null)
+      for (const one of mine.values())
+        one.parts.forEach((part, index) => {
+          if (part.kind !== 'tool' || (part.state !== 'asking' && part.state !== 'running')) return
+          const approval = part.result?.approval
+          if (approval && askedByOrden.has(approval)) void answers.answer(approval, false)
+          const closed: Part = { kind: 'tool', id: part.id, verb: part.verb, args: part.args, state: 'error' }
+          one.parts[index] = closed
+          on({ type: 'part', turn: one.id, index, part: closed })
+        })
       if (stop === 'stopped') push(turn, { kind: 'notice', code: 'stopped', text: '' })
       if (stop === 'error') push(turn, { kind: 'notice', code: 'error', text: error ?? '' })
       on(error === undefined ? { type: 'done', stop } : { type: 'done', stop, error })
@@ -126,7 +159,7 @@ export function createOpenCodeEngine(
         if (said.role !== 'model' || before.has(said.id)) continue
         const turn = mine.get(said.id) ?? begin(said.id)
         const seen = marks.get(turn) ?? []
-        said.parts.forEach((part, index) => {
+        withAsked(said.parts, askedByOrden.values()).forEach((part, index) => {
           const mark = JSON.stringify(part)
           if (seen[index] === mark) return
           seen[index] = mark
@@ -148,7 +181,7 @@ export function createOpenCodeEngine(
     const listener = (event: Event) => {
       sync()
       if (event.type === 'session.status') busy ||= event.properties.status.type !== 'idle'
-      if (event.type === 'session.error') {
+      if (event.type === 'session.error' && !signal.aborted) {
         const said = event.properties.error
         settle({ stop: 'error', error: said?.data?.message ?? said?.name ?? 'OpenCode failed' })
       } else if (idleIn(event) && (busy || mine.size)) settle({ stop: signal.aborted ? 'stopped' : 'end' })
@@ -157,6 +190,18 @@ export function createOpenCodeEngine(
     listening.add(listener)
     heard.set(session, listening)
     const stop = () => void wiring.abort(session).catch(() => undefined)
+    const over = new AbortController()
+    const unhear = await answers
+      .asked((asked) => {
+        if (asked.agent !== grantOf('opencode')) return
+        askedByOrden.set(asked.id, asked)
+        sync()
+        void answers.answered(asked.id, over.signal).then(() => {
+          askedByOrden.delete(asked.id)
+          if (!over.signal.aborted) sync()
+        })
+      })
+      .catch(() => () => undefined)
     signal.addEventListener('abort', stop, { once: true })
     try {
       const own = (await setup.instructions?.(thread).catch(() => '')) ?? ''
@@ -172,6 +217,8 @@ export function createOpenCodeEngine(
     } catch (error) {
       return finish('error', errorText(error))
     } finally {
+      over.abort()
+      unhear()
       listening.delete(listener)
       signal.removeEventListener('abort', stop)
       thread.updated = Date.now()

@@ -403,7 +403,7 @@ mod tests {
         assert_eq!(server["type"], "local");
         assert_eq!(server["command"], json!(["/opt/Orden/orden", "mcp"]));
         assert_eq!(server["environment"][MCP_TOKEN_VAR], "{env:ORDEN_MCP_TOKEN}");
-        assert_eq!(server["environment"][KEPT_OUT_VAR], "run_agent,agent_result");
+        assert_eq!(server["environment"][KEPT_OUT_VAR], "run_agent,agent_result,ask_reader");
         assert!(config["mcp"]["other"].is_object());
         assert_eq!(config["permission"], permission(Preset::Full));
         assert_eq!(config["agent"]["plan"]["model"], "x/y");

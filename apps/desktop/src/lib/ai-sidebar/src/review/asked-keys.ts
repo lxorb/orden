@@ -6,7 +6,8 @@ export function latestAsked(turns: readonly Turn[]): string | null {
     const parts = turns[at]?.parts ?? []
     for (let one = parts.length - 1; one >= 0; one--) {
       const part = parts[one]
-      if (part?.kind === 'tool' && part.state === 'asking' && part.result?.approval) return part.result.approval
+      if (part?.kind === 'tool' && part.state === 'asking' && part.result?.approval && !part.result.questions)
+        return part.result.approval
     }
   }
   return null

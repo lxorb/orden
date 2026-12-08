@@ -8,6 +8,7 @@ import type {
   Message,
   PermissionRequest,
   Providers,
+  QuestionRequest,
   Reply,
   Session,
 } from './types'
@@ -79,6 +80,15 @@ export class OpenCode {
   }
   reply(id: string, reply: Reply, message?: string): Promise<boolean> {
     return this.asked('POST', `/permission/${id}/reply`, { reply, ...(message ? { message } : {}) })
+  }
+  questions(): Promise<QuestionRequest[]> {
+    return this.asked('GET', '/question')
+  }
+  answer(id: string, answers: readonly (readonly string[])[]): Promise<boolean> {
+    return this.asked('POST', `/question/${id}/reply`, { answers })
+  }
+  dismiss(id: string): Promise<boolean> {
+    return this.asked('POST', `/question/${id}/reject`)
   }
   agents(): Promise<Agent[]> {
     return this.asked('GET', '/agent')

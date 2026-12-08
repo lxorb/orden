@@ -1,3 +1,5 @@
+import type { Question } from '../../ai-providers/src/api'
+
 export interface Session {
   id: string
   title: string
@@ -38,7 +40,7 @@ interface PartBase {
 }
 type ToolStatus =
   | { status: 'pending'; input: unknown }
-  | { status: 'running'; input: unknown; title?: string }
+  | { status: 'running'; input: unknown; title?: string; metadata?: Record<string, unknown> }
   | { status: 'completed'; input: unknown; output: string; title: string; metadata: Record<string, unknown> }
   | { status: 'error'; input: unknown; error: string }
 export type OcPart =
@@ -60,6 +62,13 @@ export interface PermissionRequest {
   always: string[]
   tool?: { messageID: string; callID: string }
 }
+export interface QuestionRequest {
+  id: string
+  sessionID: string
+  questions: Question[]
+  tool?: { messageID: string; callID: string }
+}
+export type Request = PermissionRequest | QuestionRequest
 export type Reply = 'once' | 'always' | 'reject'
 export interface Agent {
   name: string
@@ -110,3 +119,5 @@ export type Event =
     }
   | { type: 'permission.asked'; properties: PermissionRequest }
   | { type: 'permission.replied'; properties: { sessionID: string; requestID: string; reply: Reply } }
+  | { type: 'question.asked'; properties: QuestionRequest }
+  | { type: 'question.replied' | 'question.rejected'; properties: { sessionID: string; requestID: string } }

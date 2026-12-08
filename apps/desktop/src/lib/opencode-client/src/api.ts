@@ -10,7 +10,9 @@ export type {
   PermissionRequest,
   ProviderEntry,
   Providers,
+  QuestionRequest,
   Reply,
+  Request,
   Session,
 } from './types'
 export type { Asking, Call, Preset, Status } from './client'

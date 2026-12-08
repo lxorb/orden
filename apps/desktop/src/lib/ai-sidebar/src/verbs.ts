@@ -21,6 +21,7 @@ const VERBS: Record<string, string> = Object.fromEntries(
     Ran: 'browser_evaluate run_command run_terminal',
     Changed: 'write_setting',
     Delegated: 'run_agent',
+    Asked: 'question',
   }).flatMap(([verb, names]) => names.split(' ').map((name) => [name, verb])),
 )
 export const bareName: (verb: string) => string = ownName
@@ -48,6 +49,10 @@ export function objectOf(args: unknown): string {
   for (const field of ['title', 'name', 'description', 'text', 'command']) {
     const value = said[field]
     if (typeof value === 'string' && value) return value.slice(0, 60)
+  }
+  if (Array.isArray(said.questions)) {
+    const headers = said.questions.map((one) => record(one).header).filter((one) => typeof one === 'string')
+    return headers.join(', ').slice(0, 60)
   }
   return ''
 }

@@ -193,6 +193,21 @@ describe('a file read back', () => {
     expect(read?.without).toEqual(['browser_open', 'write_note'])
     expect(threadIn(kept)).not.toHaveProperty('without')
   })
+  test('a question kept while it waits is read back whole, without what is not one (lxorb/orden-issues#1806)', () => {
+    const questions = [
+      {
+        question: 'Which?',
+        header: 'Colour',
+        options: [{ label: 'Blue', description: '' }],
+        multiple: true,
+        custom: false,
+      },
+    ]
+    const result = { text: '', images: [], error: false, approval: 'que_1', questions: [...questions, 'no', {}] }
+    const part = { kind: 'tool', id: 'a', verb: 'question', args: {}, state: 'asking', result }
+    const read = threadIn({ ...kept, turns: [{ id: 'm', role: 'model', at: 1, parts: [part] }] })
+    expect(read?.turns[0]?.parts[0]).toMatchObject({ result: { approval: 'que_1', questions } })
+  })
   test('keeps the only tools a thread may use, even none at all', () => {
     expect(threadIn({ ...kept, only: ['update_task', 3] })?.only).toEqual(['update_task'])
     expect(threadIn({ ...kept, only: [] })?.only).toEqual([])

@@ -145,3 +145,61 @@ describe('an OpenCode chat read into Orden’s turns (#2470)', () => {
     expect(feed.running(S)).toBe(false)
   })
 })
+
+describe('what OpenCode asks the reader (lxorb/orden-issues#1806)', () => {
+  const questions = [{ question: 'Which colour?', header: 'Colour', options: [{ label: 'Blue', description: 'Calm' }] }]
+  const own = { messageID: 'msg_a', callID: 'call_1' }
+  const called = (name: string, state: Record<string, unknown>, id = 'prt_t', callID = 'call_1'): Event => ({
+    type: 'message.part.updated',
+    properties: { part: part({ id, messageID: 'msg_a', type: 'tool', callID, tool: name, state }) },
+  })
+  const begun: Event = { type: 'message.updated', properties: { info: answer } }
+  const helper = (id: string, parentID: string): Event => ({
+    type: 'session.created',
+    properties: { info: { id, parentID, title: '', time: { created: 1, updated: 1 } } },
+  })
+  const askedIn = (sessionID: string, tool?: typeof own): Event => ({
+    type: 'question.asked',
+    properties: { id: 'que_1', sessionID, questions, ...(tool ? { tool } : {}) },
+  })
+  const shown = (feed: Feed) => feed.turns(S)[0]?.parts.map((one) => (one.kind === 'tool' ? one : null))
+  test('a question stands in its tool until it is answered, then the tool says question and answer', () => {
+    const feed = fed([begun, called('question', { status: 'pending', input: {} })])
+    expect(feed.apply(askedIn(S, own))).toBe(S)
+    expect(shown(feed)).toMatchObject([{ verb: 'question', state: 'asking', result: { approval: 'que_1', questions } }])
+    feed.apply({ type: 'question.replied', properties: { sessionID: S, requestID: 'que_1' } })
+    expect(shown(feed)).toMatchObject([{ state: 'running' }])
+    feed.apply(
+      called('question', {
+        status: 'completed',
+        input: { questions },
+        output: 'User has answered your questions',
+        title: '',
+        metadata: { answers: [['Blue']] },
+      }),
+    )
+    expect(shown(feed)).toMatchObject([{ state: 'ok', result: { text: 'Which colour?\nBlue' } }])
+  })
+  test('what a helper asks, however deep, stands in the task that runs it and is told to the chat', () => {
+    const task = (id: string, sessionId: string) =>
+      called('task', { status: 'running', input: {}, metadata: { sessionId } }, `prt_${id}`, id)
+    const feed = fed([begun, helper('ses_a', S), helper('ses_b', S), helper('ses_c', 'ses_a')])
+    feed.apply(task('call_a', 'ses_a'))
+    feed.apply(task('call_b', 'ses_b'))
+    expect(feed.apply(askedIn('ses_c', { messageID: 'msg_z', callID: 'call_b' }))).toBe(S)
+    expect(shown(feed)?.map((one) => one?.state)).toEqual(['asking', 'running'])
+    const permission = { permission: 'bash', patterns: ['ls'], metadata: {}, always: [] }
+    expect(
+      feed.apply({ type: 'permission.asked', properties: { id: 'per_1', sessionID: 'ses_b', ...permission } }),
+    ).toBe(S)
+    expect(shown(feed)).toMatchObject([{ state: 'asking' }, { state: 'asking', result: { approval: 'per_1' } }])
+    expect(feed.apply({ type: 'question.rejected', properties: { sessionID: 'ses_c', requestID: 'que_1' } })).toBe(S)
+    expect(shown(feed)?.map((one) => one?.state)).toEqual(['running', 'asking'])
+  })
+  test('one that names no tool stands in the last tool still open, and none outlives its tool', () => {
+    const feed = fed([begun, called('bash', { status: 'running', input: {} }), askedIn(S)])
+    expect(shown(feed)).toMatchObject([{ state: 'asking' }])
+    feed.apply(called('bash', { status: 'error', input: {}, error: 'Tool execution aborted' }))
+    expect(shown(feed)).toMatchObject([{ state: 'error' }])
+  })
+})

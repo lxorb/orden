@@ -118,7 +118,7 @@ struct Lent {
     hash: String,
     hard_only: bool,
 }
-pub const ENGINE_KEPT_OUT: [&str; 2] = ["run_agent", "agent_result"];
+pub const ENGINE_KEPT_OUT: [&str; 3] = ["run_agent", "agent_result", "ask_reader"];
 const ENGINE_LEAVES: [Category; 11] = [
     Category::Sending,
     Category::Deleting,

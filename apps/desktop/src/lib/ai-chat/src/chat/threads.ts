@@ -23,6 +23,7 @@ import {
   type Thread,
   type ThreadHead,
   type ToolOutput,
+  type Question,
   type ToolState,
   type Turn,
   type Usage,
@@ -135,6 +136,22 @@ const NOTICES: readonly NoticeCode[] = [
   'tasks',
 ]
 const STATES: readonly ToolState[] = ['running', 'ok', 'error', 'asking']
+function questionIn(value: unknown): Question[] {
+  if (!isRecord(value) || !isString(value.question) || !Array.isArray(value.options)) return []
+  return [
+    {
+      question: value.question,
+      header: isString(value.header) ? value.header : '',
+      options: value.options.flatMap((one) =>
+        isRecord(one) && isString(one.label)
+          ? [{ label: one.label, description: isString(one.description) ? one.description : '' }]
+          : [],
+      ),
+      ...(value.multiple === true ? { multiple: true } : {}),
+      ...(value.custom === false ? { custom: false } : {}),
+    },
+  ]
+}
 function outputIn(value: unknown): ToolOutput | undefined {
   if (!isRecord(value)) return undefined
   const images = Array.isArray(value.images)
@@ -148,6 +165,7 @@ function outputIn(value: unknown): ToolOutput | undefined {
     error: value.error === true,
     ...(isString(value.approval) ? { approval: value.approval } : {}),
     ...(isString(value.asks) ? { asks: value.asks } : {}),
+    ...(Array.isArray(value.questions) ? { questions: value.questions.flatMap(questionIn) } : {}),
     ...(isString(value.category) ? { category: value.category } : {}),
     ...(isString(value.site) ? { site: value.site } : {}),
     ...(isString(value.agent) ? { agent: value.agent } : {}),

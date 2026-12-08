@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AskCard } from '../../../chat-kit/src/api'
   import { alwaysOffered, crateAnswers, sayAlways } from '../chat-parts'
   import type { Part, Thread } from '../../../ai-providers/src/api'
   import { workspace } from '../../../workspace/src/api'
@@ -25,10 +26,10 @@
   }
 </script>
 
-<div class="approval">
+<AskCard>
   <p dir="auto">{asks}</p>
   <Asked {part} {thread} />
-  <div class="answers">
+  {#snippet answers()}
     <button class="orden-button" disabled={answering} onclick={() => void answer(true)}
       >Approve{#if approveKeys}<kbd class="orden-keys">{approveKeys}</kbd>{/if}</button
     >
@@ -43,35 +44,5 @@
     <button class="orden-button is-quiet" disabled={answering} onclick={() => void answer(false)}
       >Deny{#if denyKeys}<kbd class="orden-keys">{denyKeys}</kbd>{/if}</button
     >
-  </div>
-</div>
-
-<style>
-  .approval {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    margin: 4px 0 2px 13px;
-    padding: var(--space-2);
-    border: 1px solid var(--accent-line);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-  }
-  p {
-    margin: 0;
-    color: var(--text);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-  }
-  .answers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    container: answers / inline-size;
-  }
-  @container answers (width < 24rem) {
-    .answers .orden-keys {
-      display: none;
-    }
-  }
-</style>
+  {/snippet}
+</AskCard>
