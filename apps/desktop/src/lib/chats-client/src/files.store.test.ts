@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const server = vi.hoisted(() => ({ answers: [] as (Blob | null)[], asked: 0 }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -17,6 +17,11 @@ vi.mock('./http', async (importOriginal) => ({
 }))
 const { chats } = await import('./store.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
+beforeEach(async () => {
+  await chats.forget()
+  server.answers = []
+  server.asked = 0
+})
 test('a failed fetch is not kept, a landed one is', async () => {
   server.answers = [null, new Blob(['x'])]
   expect(await chats.fileUrl('c1', 'h1')).toBeNull()
@@ -26,7 +31,6 @@ test('a failed fetch is not kept, a landed one is', async () => {
   expect(server.asked).toBe(2)
 })
 test('signing out forgets the addresses', async () => {
-  server.asked = 0
   server.answers = [new Blob(['a']), new Blob(['b'])]
   const first = await chats.fileUrl('c2', 'h1')
   await chats.forget()
@@ -35,7 +39,6 @@ test('signing out forgets the addresses', async () => {
   expect(server.asked).toBe(2)
 })
 test('a file the server does not know yet is asked again: a post names it before it lands', async () => {
-  server.asked = 0
   server.answers = [null, new Blob(['x'])]
   expect(await chats.fileUrl('c3', 'h1')).toBeNull()
   expect(await chats.fileUrl('c3', 'h1')).toMatch(/^blob:/)
@@ -70,7 +73,6 @@ test('letting go of the addresses is told, so a view asks again', async () => {
   expect(chats.fileEpoch).toBeGreaterThan(was)
 })
 test('a file put up keeps no copy of its bytes here: one taken off the composer is not held (review of #990, L1)', async () => {
-  server.asked = 0
   server.answers = [new Blob(['x'])]
   const hash = await chats.upload(new TextEncoder().encode('a video dropped by mistake'))
   expect(await chats.fileUrl('c7', hash ?? '')).toMatch(/^blob:/)

@@ -1,7 +1,7 @@
 import '../../sync-ports'
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const notes = new Map([['/s/Plan.md', '# Plan\n']])
+const notes = new Map<string, string>()
 const renames: Record<string, unknown>[] = []
 const trashed: Record<string, unknown>[] = []
 const saved: unknown[][] = []
@@ -60,6 +60,13 @@ vi.mock('../../crate/src/api', async (original) => ({
   scanSpace: () => Promise.resolve([]),
 }))
 const { appWorld } = await import('./app-world')
+beforeEach(() => {
+  notes.clear()
+  notes.set('/s/Plan.md', '# Plan\n')
+  renames.length = 0
+  trashed.length = 0
+  saved.length = 0
+})
 describe("the browser's disk, as the v2 engine sees it", () => {
   const telling = {} as Parameters<typeof appWorld>[1]
   test('says a listing it could not read, rather than an empty folder', async () => {

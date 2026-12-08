@@ -100,7 +100,8 @@ describe('a note made beside a tab from a space that is not on screen', () => {
     workspace.activeSpaceId = 'home'
     await workspace.loadTree()
     await workspace.open('/home/Plan.md')
-    await workspace.selectSpace('away')
+    workspace.activeSpaceId = 'away'
+    await workspace.loadTree()
   })
   test('extracted, steps past a note of the same name there', async () => {
     const tab = workspace.active
