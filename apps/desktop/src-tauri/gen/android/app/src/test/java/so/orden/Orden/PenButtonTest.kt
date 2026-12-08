@@ -39,6 +39,15 @@ class PenButtonTest {
   }
 
   @Test
+  fun theEraserThePageSeesIsToldFromTheSideButton() {
+    assertTrue(PenButton.sideFor(false, PenButton.STYLUS, primary))
+    assertTrue(PenButton.sideFor(true, PenButton.STYLUS, 0))
+    assertTrue(PenButton.sideFor(true, finger, 0))
+    assertFalse(PenButton.sideFor(true, PenButton.ERASER, 0))
+    assertFalse(PenButton.sideFor(false, PenButton.STYLUS, 0))
+  }
+
+  @Test
   fun theBarrelBitsAreTakenOffSoTheBrowserSeesNoPhantomPress() {
     assertEquals(0, PenButton.buttonsFor(primary))
     assertEquals(left, PenButton.buttonsFor(primary or left))

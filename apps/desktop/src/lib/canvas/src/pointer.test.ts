@@ -43,7 +43,7 @@ const down = (over: Partial<Down> = {}): Down => ({
   shift: false,
   adds: false,
   alt: false,
-  eraser: false,
+  asks: null,
   sample: { x: 0, y: 0, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 },
   hit: NOTHING,
   ...over,
@@ -441,7 +441,7 @@ describe('drawing', () => {
     expect(verbs(effects)).toContain('assist')
   })
   test('the pen button rubs out whatever the tool is', () => {
-    const { machine, effects } = play([down({ pointer: 'pen', eraser: true })], context({ tool: 'draw' }))
+    const { machine, effects } = play([down({ pointer: 'pen', asks: 'erase' })], context({ tool: 'draw' }))
     expect(machine.gesture?.kind).toBe('erase')
     expect(verbs(effects)).toEqual(['cut'])
   })
@@ -554,7 +554,7 @@ describe('rubbing out', () => {
   })
   test('the pen button rubs the way the bar is set', () => {
     const { effects } = play(
-      [down({ pointer: 'pen', eraser: true, hit: hit({ stroke: 's1' }) })],
+      [down({ pointer: 'pen', asks: 'erase', hit: hit({ stroke: 's1' }) })],
       context({ tool: 'draw', eraser: { whole: true, size: RUB, stroke: 6 } }),
     )
     expect(effects).toEqual([{ do: 'rub', ats: [HERE], reach: 6 }])
@@ -885,7 +885,7 @@ describe('a second finger', () => {
 describe('the pen with its button held', () => {
   test('rubs out where Chromium reports the right button', () => {
     const { machine, effects } = play(
-      [down({ pointer: 'pen', button: 2, eraser: true, hit: hit({ stroke: 's1' }) })],
+      [down({ pointer: 'pen', button: 2, asks: 'erase', hit: hit({ stroke: 's1' }) })],
       context({ tool: 'draw' }),
     )
     expect(machine.gesture?.kind).toBe('erase')
@@ -893,13 +893,13 @@ describe('the pen with its button held', () => {
   })
   test('takes a whole stroke where the bar says whole strokes', () => {
     const { effects } = play(
-      [down({ pointer: 'pen', button: 2, eraser: true, hit: hit({ stroke: 's1' }) })],
+      [down({ pointer: 'pen', button: 2, asks: 'erase', hit: hit({ stroke: 's1' }) })],
       context({ tool: 'draw', eraser: { whole: true, size: RUB, stroke: 6 } }),
     )
     expect(effects).toEqual([{ do: 'rub', ats: [HERE], reach: 6 }])
   })
   test('asks for no menu, which belongs to the mouse', () => {
-    const { effects } = play([down({ pointer: 'pen', button: 2, eraser: true })], context())
+    const { effects } = play([down({ pointer: 'pen', button: 2, asks: 'erase' })], context())
     expect(verbs(effects)).not.toContain('menu')
   })
   test('leaves the right button on a mouse opening the menu', () => {
@@ -914,7 +914,7 @@ describe('a contact that turns out to be a pen', () => {
     id: 1,
     at: { x: 3, y: 4 },
     sample: nib,
-    eraser: false,
+    asks: null,
     hit: NOTHING,
   } as const
   test('draws from where the nib landed rather than panning', () => {
@@ -925,7 +925,7 @@ describe('a contact that turns out to be a pen', () => {
   })
   test('rubs out when the button was late', () => {
     const { machine, effects } = play(
-      [down({ pointer: 'pen', sample: nib }), { ...penned, eraser: true }],
+      [down({ pointer: 'pen', sample: nib }), { ...penned, asks: 'erase' }],
       context({ tool: 'draw' }),
     )
     expect(machine.gesture?.kind).toBe('erase')
@@ -943,7 +943,7 @@ describe('a contact that turns out to be a pen', () => {
       [
         down({ pointer: 'pen', sample: nib }),
         move({ x: 9, y: 9 }, { screen: HERE, samples: [nib] }),
-        { ...penned, eraser: true },
+        { ...penned, asks: 'erase' },
       ],
       context({ tool: 'draw' }),
     )
@@ -955,7 +955,7 @@ describe('a contact that turns out to be a pen', () => {
       [
         down({ pointer: 'pen', sample: nib }),
         move({ x: 9, y: 9 }, { screen: HERE, samples: [nib] }),
-        { ...penned, eraser: true, hit: hit({ stroke: 's1' }) },
+        { ...penned, asks: 'erase', hit: hit({ stroke: 's1' }) },
       ],
       context({ tool: 'draw', eraser: { whole: true, size: RUB, stroke: 6 } }),
     )
@@ -1106,5 +1106,70 @@ describe('a pen writes at the width it is set to, whatever the zoom (#1739)', ()
       context({ tool: 'draw', scale, pen: { tool: 'pen', size: 2, color: '#000', opacity: 1 } }),
     )
     expect(effects.find((one) => one.do === 'stroke')).toMatchObject({ stroke: { size: 2 } })
+  })
+})
+describe("a pen's button set to the lasso (lxorb/orden-feedback#17)", () => {
+  const at = (x: number, y: number) => ({ x, y })
+  const pen = (x: number, y: number, over: Partial<Down> = {}) =>
+    down({ pointer: 'pen', at: at(x, y), screen: at(x, y), sample: { ...down().sample, x, y }, ...over })
+  const drawn = (x: number, y: number) => move(at(x, y), { samples: [{ ...down().sample, x, y }] })
+  const loop = [pen(0, 0, { button: 2, asks: 'lasso' }), move(at(50, 0)), move(at(50, 50)), up(at(0, 50))]
+  const drawing = (over: Partial<Context> = {}) => context({ tool: 'draw', ...over })
+  const box = { x: 10, y: 10, width: 30, height: 30 }
+  const picked = drawing({ picked: ['s1', 'card'], inkBox: box })
+  const lassoed = () => play(loop, drawing()).machine
+  test('goes round cards and ink whatever tool is in hand', () => {
+    for (const tool of ['draw', 'select', 'erase', 'hand', 'text'] as const) {
+      expect(play(loop, context({ tool })).effects.at(-1)).toMatchObject({ do: 'catch', cards: true })
+    }
+  })
+  test('keeps going round when the button is let go before the tip', () => {
+    const { effects } = play([...loop.slice(0, 2), { ...penned, asks: null }, ...loop.slice(2)], drawing())
+    expect(verbs(effects)).toEqual(['leave', 'catch'])
+  })
+  test('then moves what it caught with the tip alone', () => {
+    const { effects } = play([pen(20, 20), drawn(60, 30), up(at(60, 30))], picked, lassoed())
+    expect(effects).toEqual([{ do: 'move', ids: ['s1', 'card'], dx: 40, dy: 10 }])
+  })
+  test('moves, sizes and turns caught ink as the lasso tool does', () => {
+    for (const ink of ['inside', 'se', 'turn'] as const) {
+      const { machine } = play([pen(20, 20, { hit: hit({ ink }) })], picked, lassoed())
+      expect(machine.gesture).toMatchObject({ kind: 'ink', how: ink === 'inside' ? 'move' : ink })
+    }
+  })
+  test('moves it again and again', () => {
+    const once = play([pen(20, 20), drawn(60, 30), up(at(60, 30))], picked, lassoed())
+    expect(play([pen(20, 20)], picked, once.machine).machine.gesture?.kind).toBe('drag')
+  })
+  test('lets go with a tap outside, which leaves no dot', () => {
+    const { machine, effects } = play([pen(200, 200), drawn(201, 200), up(at(201, 200))], picked, lassoed())
+    expect(verbs(effects)).toEqual(['clear', 'leave'])
+    expect(machine.caught).toBe(false)
+  })
+  test('lets go and writes with a stroke outside', () => {
+    const { effects } = play([pen(200, 200), drawn(240, 200), up(at(240, 200))], picked, lassoed())
+    expect(verbs(effects)).toEqual(['clear', 'leave', 'stroke'])
+  })
+  test('leaves a palm and the eraser alone', () => {
+    const palm = play([down({ pointer: 'touch', at: at(20, 20) })], { ...picked, penSeen: true }, lassoed())
+    expect(palm.machine.gesture?.kind).toBe('pan')
+    expect(play([pen(20, 20, { asks: 'erase' })], picked, lassoed()).machine.gesture?.kind).toBe('erase')
+  })
+  test('leaves what the arrow or the lasso tool picked to be written over', () => {
+    expect(play([pen(20, 20)], picked).machine.gesture?.kind).toBe('draw')
+    const repicked = play([down({ hit: hit({ node: 'a' }) }), up(HERE)], context(), lassoed())
+    expect(play([pen(20, 20)], picked, repicked.machine).machine.gesture?.kind).toBe('draw')
+  })
+  const penned = { kind: 'penned', id: 1, at: at(30, 0), sample: down().sample, hit: NOTHING } as const
+  test.each([
+    ['lasso', 'lasso'],
+    ['hand', 'pan'],
+  ] as const)('pressed in the middle of a stroke turns it into the %s', (asks, kind) => {
+    const { machine } = play([pen(0, 0), drawn(10, 0), drawn(20, 0), { ...penned, asks }], drawing())
+    expect(machine.gesture?.kind).toBe(kind)
+  })
+  test('set to pan moves the plane', () => {
+    const { effects } = play([pen(0, 0, { button: 2, asks: 'hand' }), move(at(30, 5))], drawing())
+    expect(effects).toEqual([{ do: 'pan', dx: 30, dy: 5 }])
   })
 })

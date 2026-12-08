@@ -53,7 +53,6 @@
     withText,
     Contacts,
     hovering,
-    penKind,
     Stylus,
     assisted,
     leadPoint,
@@ -87,7 +86,7 @@
   } from '../../plane/src/api'
   import { type Canvas as Plane, type InkPoint, readCanvas, type Shape, writeCanvas } from '@orden/markdown/canvas'
   import { cursorFor, type Over } from './cursor'
-  import { hand } from './hand.svelte'
+  import { hand, kindOf } from './hand.svelte'
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
   import { pens } from './pens.svelte'
   import { hitAt, HANDLE, PORT, roomFor } from './hit'
@@ -649,6 +648,7 @@
     machine = next.machine
     store.holding = machine.gesture !== null
     for (const effect of next.effects) apply(effect, preview, aiming)
+    if (machine.caught && !store.picked.length) machine = { ...machine, caught: false }
     if (erasing && machine.gesture?.kind !== 'erase') rubOut()
   }
   const index = new InkIndex()
@@ -763,7 +763,6 @@
     }
     predicted = []
   }
-  const kindOf = (event: PointerEvent) => penKind(event, { penSeen: hand.penSeen, touch: viewport.touch })
   const contacts = new Contacts()
   const stylus = new Stylus({
     agent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
@@ -832,7 +831,7 @@
     }
   }
   function onPointerDown(event: PointerEvent) {
-    const { kind, eraser } = kindOf(event)
+    const { kind, asks } = kindOf(event)
     const pen = kind === 'pen'
     note('down', event)
     if (contacts.echo(event)) return
@@ -847,7 +846,7 @@
     const spare = !pen && !drives(machine, event.pointerId)
     if (!spare) began = event.timeStamp
     const coarse = kind === 'touch'
-    contacts.came(event.pointerId, { pen, eraser })
+    contacts.came(event.pointerId, { pen, asks })
     if (pen) hand.sawPen()
     capture(event.pointerId)
     send({
@@ -861,7 +860,7 @@
       shift: event.shiftKey,
       adds: event.ctrlKey || event.metaKey,
       alt: event.altKey,
-      eraser,
+      asks,
       sample: sampleOf(event, began),
       hit: hitFor(point, coarse),
     })
@@ -872,7 +871,7 @@
     const now = kindOf(event)
     const turned = contacts.turned(event.pointerId, {
       pen: now.kind === 'pen',
-      eraser: now.eraser,
+      asks: now.asks,
     })
     if (!turned) return
     lastPen = true
@@ -884,7 +883,7 @@
       id: event.pointerId,
       at: point,
       sample: sampleOf(event, began),
-      eraser: turned.eraser,
+      asks: turned.asks,
       hit: hitFor(point, false),
     })
   }
@@ -978,6 +977,7 @@
       screen: screenAt(event),
       hit: hitFor(point, event.pointerType === 'touch'),
     })
+    if (ours) predicted = []
     coastOn(event.pointerId, event.timeStamp)
     if (event.pointerType === 'touch') gone()
     else if (event.pointerType === 'pen') penFloats()

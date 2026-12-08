@@ -320,6 +320,9 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface fun insets(): String = edges
 
     @JavascriptInterface
+    fun penSide(said: String): Boolean = said == frame && PenButton.side
+
+    @JavascriptInterface
     fun drawn() {
       runOnUiThread {
         if (!drawn) {

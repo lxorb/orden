@@ -1,11 +1,11 @@
 export { putWords, run, toolPressed, wordsAt } from './actions'
 export { type Found, matches } from './find'
 export { freeScroll, holdFreeScroll } from './free-scroll'
-export { hand } from './hand.svelte'
+export { hand, kindOf } from './hand.svelte'
 export const handwriting = () => import('./handwrite')
 export { pens } from './pens.svelte'
 export { type KeptView, viewOf } from './place'
-export { FORGIVING, inks, rubReach, takesOver, type Tool } from './pointer'
+export { FORGIVING, inks, rubReach, takesOver, tapped, type Tool } from './pointer'
 export { RightPan } from './right-pan'
 export { InkIndex } from './ink-grid'
 export { Rubbing } from './rub'

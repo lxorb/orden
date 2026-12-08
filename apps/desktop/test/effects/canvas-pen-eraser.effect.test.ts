@@ -1,10 +1,11 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import Canvas from '../../src/lib/canvas/src/Canvas.svelte'
 import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
 import { pens } from '../../src/lib/canvas/src/pens.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
+import { penButton } from '../../src/lib/pen-button/src/api'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
 
 Element.prototype.animate = () =>
@@ -138,4 +139,25 @@ test('a barrel button pressed in the middle of a stroke turns the pen into the e
   pointer('pointermove', 130, 100, ERASER_MOVING)
   pointer('pointerup', 130, 100, LIFTED)
   expect(store().canvas.ink.some((one) => one.id === 'kept')).toBe(false)
+})
+test('the Android side button is the lasso when set so, and the eraser end beside it still rubs out (lxorb/orden-feedback#17)', () => {
+  const penSide = vi.fn(() => true)
+  vi.stubGlobal('__ORDEN_SYSTEM__', { penSide })
+  penButton.set('lasso')
+  pens.rubbing({ whole: true })
+  tools.choose('draw')
+  flushSync()
+  const [first, ...rest] = [at(80, 80), at(180, 80), at(180, 120), at(80, 120)]
+  pointer('pointerdown', first.x, first.y, ERASER_DOWN)
+  for (const one of rest) pointer('pointermove', one.x, one.y, ERASER_MOVING)
+  pointer('pointerup', first.x, first.y, LIFTED)
+  expect(store().picked).toEqual(['kept'])
+  expect(penSide).toHaveBeenCalledTimes(1)
+  penSide.mockReturnValue(false)
+  const on = at(130, 100)
+  pointer('pointerdown', on.x, on.y, ERASER_DOWN)
+  pointer('pointerup', on.x, on.y, LIFTED)
+  expect(store().canvas.ink).toEqual([])
+  penButton.set('erase')
+  vi.unstubAllGlobals()
 })

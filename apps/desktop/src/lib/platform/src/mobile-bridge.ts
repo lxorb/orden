@@ -2,6 +2,7 @@ import { invoke, isMobile, isNative } from './tauri'
 
 export interface OrdenSystem {
   insets(): string
+  penSide(said: string): boolean
   askForTheFrame(): void
   bars(dark: boolean): void
   handed(said: string): string

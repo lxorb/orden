@@ -9,9 +9,15 @@ object PenButton {
   const val BUTTON_PRESS = 11
   const val BUTTON_RELEASE = 12
 
+  @Volatile var side = false
+    private set
+
   fun rubs(tool: Int, buttons: Int): Boolean = tool == STYLUS && buttons and BARREL != 0
 
   fun toolFor(tool: Int, buttons: Int): Int = if (rubs(tool, buttons)) ERASER else tool
+
+  fun sideFor(was: Boolean, tool: Int, buttons: Int): Boolean =
+    if (rubs(tool, buttons)) true else if (tool == ERASER) false else was
 
   fun buttonsFor(buttons: Int): Int = buttons and BARREL.inv()
 
@@ -21,6 +27,7 @@ object PenButton {
   fun erasing(event: MotionEvent): MotionEvent? {
     val count = event.pointerCount
     val buttons = event.buttonState
+    side = (0 until count).fold(side) { was, at -> sideFor(was, event.getToolType(at), buttons) }
     if ((0 until count).none { rubs(event.getToolType(it), buttons) }) return null
     val tools =
       Array(count) { at ->

@@ -1,4 +1,4 @@
-export { Contacts, hovering, penKind, Stylus } from './contacts'
+export { Contacts, hovering, type PenAsk, penKind, Stylus } from './contacts'
 export { drawingOf, planeSvg } from './drawing'
 export {
   coloured,

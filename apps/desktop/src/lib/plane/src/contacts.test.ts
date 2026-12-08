@@ -1,120 +1,123 @@
 import { describe, expect, test } from 'vitest'
-import { Contacts, hovering, leanOf, penKind, penProfile, penShape, Stylus, type Said } from './contacts'
+import { Contacts, hovering, leanOf, type PenAsk, penKind, penProfile, penShape, Stylus, type Said } from './contacts'
 
+const erasing = { button: 'erase' as const, sideErases: () => false }
 describe('what kind of pointer an event really is', () => {
-  const desktop = { penSeen: true, touch: false }
-  const tablet = { penSeen: true, touch: true }
+  const desktop = { penSeen: true, touch: false, ...erasing }
+  const tablet = { penSeen: true, touch: true, ...erasing }
   test('is a pen with the eraser bit set, which is Chromium on a desktop', () => {
     expect(penKind({ pointerType: 'pen', button: -1, buttons: 32 }, desktop)).toEqual({
       kind: 'pen',
-      eraser: true,
+      asks: 'erase',
     })
   })
   test('is a pen with the right button bit set, which is Chrome on Android', () => {
     expect(penKind({ pointerType: 'pen', button: 2, buttons: 2 }, tablet)).toEqual({
       kind: 'pen',
-      eraser: true,
+      asks: 'erase',
     })
   })
   test('is the pen when a mouse presses button two on glass that has had a pen on it', () => {
     expect(penKind({ pointerType: 'mouse', button: 2, buttons: 2 }, tablet)).toEqual({
       kind: 'pen',
-      eraser: true,
+      asks: 'erase',
     })
   })
   test('is a mouse when a mouse presses button two on a desktop', () => {
     expect(penKind({ pointerType: 'mouse', button: 2, buttons: 2 }, desktop)).toEqual({
       kind: 'mouse',
-      eraser: false,
+      asks: null,
     })
   })
   test('is a mouse on glass that has never had a pen on it', () => {
-    expect(penKind({ pointerType: 'mouse', button: 2, buttons: 2 }, { penSeen: false, touch: true })).toEqual({
+    expect(
+      penKind({ pointerType: 'mouse', button: 2, buttons: 2 }, { penSeen: false, touch: true, ...erasing }),
+    ).toEqual({
       kind: 'mouse',
-      eraser: false,
+      asks: null,
     })
   })
   test('is a pen with nothing held when nothing is held', () => {
     expect(penKind({ pointerType: 'pen', button: 0, buttons: 1 }, tablet)).toEqual({
       kind: 'pen',
-      eraser: false,
+      asks: null,
     })
   })
   test('is the eraser button the spec names, which some pens turn over to report', () => {
     expect(penKind({ pointerType: 'pen', button: 5, buttons: 0 }, desktop)).toEqual({
       kind: 'pen',
-      eraser: true,
+      asks: 'erase',
     })
   })
   test('is a finger, whatever else is on the glass', () => {
     expect(penKind({ pointerType: 'touch', button: 0, buttons: 1 }, tablet)).toEqual({
       kind: 'touch',
-      eraser: false,
+      asks: null,
     })
   })
 })
 describe('a contact that changes its story', () => {
   test('says nothing about a pointer that landed as a pen and stayed one', () => {
     const held = new Contacts()
-    held.came(1, { pen: true, eraser: false })
-    expect(held.turned(1, { pen: true, eraser: false })).toBeNull()
+    held.came(1, { pen: true, asks: null })
+    expect(held.turned(1, { pen: true, asks: null })).toBeNull()
   })
   test('says a finger has turned out to be a pen, once', () => {
     const held = new Contacts()
-    held.came(1, { pen: false, eraser: false })
-    expect(held.turned(1, { pen: true, eraser: false })).toEqual({ eraser: false, first: true })
-    expect(held.turned(1, { pen: true, eraser: false })).toBeNull()
+    held.came(1, { pen: false, asks: null })
+    expect(held.turned(1, { pen: true, asks: null })).toEqual({ asks: null, first: true })
+    expect(held.turned(1, { pen: true, asks: null })).toBeNull()
   })
   test('says a button has come down after the nib, once', () => {
     const held = new Contacts()
-    held.came(1, { pen: true, eraser: false })
-    expect(held.turned(1, { pen: true, eraser: true })).toEqual({ eraser: true, first: false })
-    expect(held.turned(1, { pen: true, eraser: true })).toBeNull()
+    held.came(1, { pen: true, asks: null })
+    expect(held.turned(1, { pen: true, asks: 'erase' })).toEqual({ asks: 'erase', first: false })
+    expect(held.turned(1, { pen: true, asks: 'erase' })).toBeNull()
   })
   test('says nothing about a finger, however long it stays', () => {
     const held = new Contacts()
-    held.came(1, { pen: false, eraser: false })
-    expect(held.turned(1, { pen: false, eraser: false })).toBeNull()
+    held.came(1, { pen: false, asks: null })
+    expect(held.turned(1, { pen: false, asks: null })).toBeNull()
   })
   test('says nothing about a pointer nobody is holding', () => {
     const held = new Contacts()
-    expect(held.turned(9, { pen: true, eraser: true })).toBeNull()
-    held.came(1, { pen: false, eraser: false })
+    expect(held.turned(9, { pen: true, asks: 'erase' })).toBeNull()
+    held.came(1, { pen: false, asks: null })
     held.went(1)
-    expect(held.turned(1, { pen: true, eraser: false })).toBeNull()
+    expect(held.turned(1, { pen: true, asks: null })).toBeNull()
   })
 })
 describe('the pens out there', () => {
-  const desktop = { penSeen: true, touch: false }
-  const tablet = { penSeen: true, touch: true }
+  const desktop = { penSeen: true, touch: false, ...erasing }
+  const tablet = { penSeen: true, touch: true, ...erasing }
   test('an Apple Pencil draws: pen, pressure, and no button of any kind', () => {
     expect(penKind({ pointerType: 'pen', button: 0, buttons: 1 }, tablet)).toEqual({
       kind: 'pen',
-      eraser: false,
+      asks: null,
     })
   })
   test('a Surface Pen turned over rubs out, which is the eraser bit', () => {
     expect(penKind({ pointerType: 'pen', button: -1, buttons: 32 }, desktop)).toEqual({
       kind: 'pen',
-      eraser: true,
+      asks: 'erase',
     })
   })
   test('a Surface Pen holding its barrel rubs out, which is the right button', () => {
     expect(penKind({ pointerType: 'pen', button: 2, buttons: 3 }, desktop)).toEqual({
       kind: 'pen',
-      eraser: true,
+      asks: 'erase',
     })
   })
   test('a graphics tablet holding a button mapped to the middle one does not rub out', () => {
     expect(penKind({ pointerType: 'pen', button: 1, buttons: 5 }, desktop)).toEqual({
       kind: 'pen',
-      eraser: false,
+      asks: null,
     })
   })
   test('a pen with no button and no pressure is still a pen', () => {
     expect(penKind({ pointerType: 'pen', button: 0, buttons: 1 }, desktop)).toEqual({
       kind: 'pen',
-      eraser: false,
+      asks: null,
     })
   })
 })
@@ -132,7 +135,7 @@ describe('a pointer over the glass', () => {
   test('is a contact the surface is holding, or it is not one at all', () => {
     const held = new Contacts()
     expect(held.has(4)).toBe(false)
-    held.came(4, { pen: true, eraser: false })
+    held.came(4, { pen: true, asks: null })
     expect(held.has(4)).toBe(true)
     held.went(4)
     expect(held.has(4)).toBe(false)
@@ -141,23 +144,23 @@ describe('a pointer over the glass', () => {
 describe('the same nib arriving twice', () => {
   test('is an echo while a pen is on the glass', () => {
     const held = new Contacts()
-    held.came(1, { pen: true, eraser: false })
+    held.came(1, { pen: true, asks: null })
     expect(held.echo({ pointerType: 'mouse', button: 0, buttons: 1 })).toBe(true)
   })
   test('is a mouse when no pen is on the glass', () => {
     const held = new Contacts()
-    held.came(1, { pen: false, eraser: false })
+    held.came(1, { pen: false, asks: null })
     expect(held.echo({ pointerType: 'mouse', button: 0, buttons: 1 })).toBe(false)
   })
   test('is never a second pen, or a second finger', () => {
     const held = new Contacts()
-    held.came(1, { pen: true, eraser: false })
+    held.came(1, { pen: true, asks: null })
     expect(held.echo({ pointerType: 'pen', button: 0, buttons: 1 })).toBe(false)
     expect(held.echo({ pointerType: 'touch', button: 0, buttons: 1 })).toBe(false)
   })
   test('is nothing once the pen has left', () => {
     const held = new Contacts()
-    held.came(1, { pen: true, eraser: false })
+    held.came(1, { pen: true, asks: null })
     held.went(1)
     expect(held.echo({ pointerType: 'mouse', button: 0, buttons: 1 })).toBe(false)
   })
@@ -304,30 +307,65 @@ describe('the pen this glass has, learnt', () => {
   })
 })
 describe('a Samsung S Pen in the Android app, its side button handed over as the eraser tool (#1736)', () => {
-  const tablet = { penSeen: true, touch: true }
+  const tablet = { penSeen: true, touch: true, ...erasing }
   const landed = { pointerType: 'pen', button: 5, buttons: 32 }
   const rubbing = { pointerType: 'pen', button: -1, buttons: 32 }
   const writing = { pointerType: 'pen', button: -1, buttons: 1 }
   const hovered = { pointerType: 'pen', button: -1, buttons: 0 }
   test('lands as the eraser when the button is held before the tip touches', () => {
-    expect(penKind(landed, tablet)).toEqual({ kind: 'pen', eraser: true })
-    expect(penKind(rubbing, tablet)).toEqual({ kind: 'pen', eraser: true })
+    expect(penKind(landed, tablet)).toEqual({ kind: 'pen', asks: 'erase' })
+    expect(penKind(rubbing, tablet)).toEqual({ kind: 'pen', asks: 'erase' })
   })
   test('turns into the eraser when the button goes down in the middle of a stroke, once', () => {
     const held = new Contacts()
-    held.came(1, { pen: true, eraser: penKind({ ...writing, button: 0 }, tablet).eraser })
-    expect(held.turned(1, { pen: true, eraser: penKind(writing, tablet).eraser })).toBeNull()
-    expect(held.turned(1, { pen: true, eraser: penKind(rubbing, tablet).eraser })).toEqual({
-      eraser: true,
+    held.came(1, { pen: true, asks: penKind({ ...writing, button: 0 }, tablet).asks })
+    expect(held.turned(1, { pen: true, asks: penKind(writing, tablet).asks })).toBeNull()
+    expect(held.turned(1, { pen: true, asks: penKind(rubbing, tablet).asks })).toEqual({
+      asks: 'erase',
       first: false,
     })
-    expect(held.turned(1, { pen: true, eraser: penKind(rubbing, tablet).eraser })).toBeNull()
+    expect(held.turned(1, { pen: true, asks: penKind(rubbing, tablet).asks })).toBeNull()
   })
   test('hovers as a pen with no contact, the button bits taken off', () => {
     expect(hovering(hovered)).toBe(true)
-    expect(penKind(hovered, tablet)).toEqual({ kind: 'pen', eraser: false })
+    expect(penKind(hovered, tablet)).toEqual({ kind: 'pen', asks: null })
   })
   test('writes as a pen when the button is not held, which is all Chrome itself reports while it touches', () => {
-    expect(penKind({ pointerType: 'pen', button: 0, buttons: 1 }, tablet)).toEqual({ kind: 'pen', eraser: false })
+    expect(penKind({ pointerType: 'pen', button: 0, buttons: 1 }, tablet)).toEqual({ kind: 'pen', asks: null })
+  })
+})
+describe("what the pen's button is set to", () => {
+  const set = (button: PenAsk | null, side = false) => ({
+    penSeen: true,
+    touch: true,
+    button,
+    sideErases: () => side,
+  })
+  test.each([
+    ['Windows, held as the tip lands', { pointerType: 'pen', button: 2, buttons: 2 }],
+    ['Linux and macOS, pressed with the tip down', { pointerType: 'pen', button: -1, buttons: 3 }],
+    ['Chrome on Android, as a mouse', { pointerType: 'mouse', button: 2, buttons: 2 }],
+  ])('is asked for by %s', (_name, event) => {
+    for (const one of ['erase', 'lasso', 'hand', null] as const) {
+      expect(penKind(event, set(one))).toEqual({ kind: 'pen', asks: one })
+    }
+  })
+  test('never changes the eraser at the end of the pen, the button held or not', () => {
+    for (const buttons of [32, 34]) {
+      expect(penKind({ pointerType: 'pen', button: 5, buttons }, set('lasso'))).toEqual({ kind: 'pen', asks: 'erase' })
+      expect(penKind({ pointerType: 'pen', button: -1, buttons }, set(null))).toEqual({ kind: 'pen', asks: 'erase' })
+    }
+  })
+  test('is asked for by the Android app, which hands the side button over as the eraser', () => {
+    const landed = { pointerType: 'pen', button: 5, buttons: 32 }
+    expect(penKind(landed, set('lasso', true))).toEqual({ kind: 'pen', asks: 'lasso' })
+    expect(penKind(landed, set(null, true))).toEqual({ kind: 'pen', asks: null })
+  })
+  test('leaves fingers and a pen with nothing held alone', () => {
+    expect(penKind({ pointerType: 'touch', button: 0, buttons: 1 }, set('lasso'))).toEqual({
+      kind: 'touch',
+      asks: null,
+    })
+    expect(penKind({ pointerType: 'pen', button: 0, buttons: 1 }, set('lasso'))).toEqual({ kind: 'pen', asks: null })
   })
 })

@@ -1,6 +1,8 @@
 import type { EditorView } from '@orden/editor'
 import { DEFAULTS, modes } from '../../modes/src/api'
 import { formerNames } from '@orden/contracts'
+import { penButton } from '../../pen-button/src/api'
+import { platform } from '../../platform/src/api'
 import type { Pane } from './fields'
 
 export function editorPane(view: EditorView | undefined): Pane {
@@ -85,7 +87,7 @@ export function editorPane(view: EditorView | undefined): Pane {
         ],
       },
       {
-        title: 'Notebooks',
+        title: 'Canvases and notebooks',
         fields: [
           {
             kind: 'select',
@@ -100,6 +102,22 @@ export function editorPane(view: EditorView | undefined): Pane {
             initial: DEFAULTS.pagesPaper,
             get: () => modes.pagesPaper,
             set: (value) => modes.setPagesPaper(value),
+          },
+          {
+            kind: 'select',
+            key: 'editor.penButton',
+            label: 'Pen button',
+            words: ['stylus', 'surface', 's pen', 'barrel', 'side button', 'draw'],
+            shown: () => platform() !== 'ios',
+            options: [
+              { value: 'erase', label: 'Eraser' },
+              { value: 'lasso', label: 'Lasso' },
+              { value: 'hand', label: 'Pan' },
+              { value: 'none', label: 'None' },
+            ],
+            initial: 'erase',
+            get: () => penButton.does,
+            set: (value) => penButton.set(value),
           },
         ],
       },

@@ -1,4 +1,7 @@
-import { keep, storedText } from '../../platform/src/api'
+import { penButton } from '../../pen-button/src/api'
+import { penKind } from '../../plane/src/api'
+import { keep, method, storedText, wordSaid } from '../../platform/src/api'
+import { viewport } from '../../ui-kit/src/api'
 
 const SEEN = 'orden:pen-seen'
 const DRAWS = 'orden:finger-draws'
@@ -20,3 +23,20 @@ class Hand {
   }
 }
 export const hand = new Hand()
+let word = ''
+void wordSaid().then((said) => (word = said))
+let side: { id: number; erases: boolean } | null = null
+function sideErases(id: number): boolean {
+  if (side?.id !== id) side = { id, erases: method('penSide')?.(word) ?? false }
+  return side.erases
+}
+export function kindOf(event: PointerEvent) {
+  const button = penButton.does
+  if (event.type === 'pointerdown') side = null
+  return penKind(event, {
+    penSeen: hand.penSeen,
+    touch: viewport.touch,
+    button: button === 'none' ? null : button,
+    sideErases: () => sideErases(event.pointerId),
+  })
+}

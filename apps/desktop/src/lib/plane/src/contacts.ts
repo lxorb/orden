@@ -1,6 +1,7 @@
+export type PenAsk = 'erase' | 'lasso' | 'hand'
 export interface Contact {
   pen: boolean
-  eraser: boolean
+  asks: PenAsk | null
 }
 const ERASER_BIT = 32
 const RIGHT_BIT = 2
@@ -22,17 +23,22 @@ export function hovering(event: { buttons: number }): boolean {
 export interface Glass {
   penSeen: boolean
   touch: boolean
+  button: PenAsk | null
+  sideErases: () => boolean
 }
-export function penKind(event: Reported, glass: Glass): { kind: 'mouse' | 'pen' | 'touch'; eraser: boolean } {
-  const held = (event.buttons & ERASER_BIT) !== 0 || (event.buttons & RIGHT_BIT) !== 0
-  const asked = event.button === 2 || event.button === 5
-  if (event.pointerType === 'pen') return { kind: 'pen', eraser: held || asked }
-  if (event.pointerType === 'touch') return { kind: 'touch', eraser: false }
-  if (glass.penSeen && glass.touch && (held || asked)) return { kind: 'pen', eraser: true }
-  return { kind: 'mouse', eraser: false }
+export function penKind(event: Reported, glass: Glass): { kind: 'mouse' | 'pen' | 'touch'; asks: PenAsk | null } {
+  const erases = (event.buttons & ERASER_BIT) !== 0 || event.button === 5
+  const held = erases || (event.buttons & RIGHT_BIT) !== 0 || event.button === 2
+  if (event.pointerType === 'pen') {
+    if (erases && !glass.sideErases()) return { kind: 'pen', asks: 'erase' }
+    return { kind: 'pen', asks: held ? glass.button : null }
+  }
+  if (event.pointerType === 'touch') return { kind: 'touch', asks: null }
+  if (glass.penSeen && glass.touch && held) return { kind: 'pen', asks: glass.button }
+  return { kind: 'mouse', asks: null }
 }
 export interface Turned {
-  eraser: boolean
+  asks: PenAsk | null
   first: boolean
 }
 export class Contacts {
@@ -56,9 +62,9 @@ export class Contacts {
   turned(id: number, now: Contact): Turned | null {
     const was = this.held.get(id)
     if (!was || !now.pen) return null
-    if (was.pen && (!now.eraser || was.eraser)) return null
+    if (was.pen && (!now.asks || was.asks)) return null
     this.held.set(id, now)
-    return { eraser: now.eraser, first: !was.pen }
+    return { asks: now.asks, first: !was.pen }
   }
 }
 export type PenShape = 'apple' | 'windows' | 'android' | 'chromeos' | 'desktop'

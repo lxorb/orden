@@ -35,6 +35,7 @@
     holdFreeScroll,
     InkIndex,
     inks,
+    kindOf,
     matches,
     pens,
     putWords,
@@ -43,6 +44,7 @@
     rubReach,
     run,
     takesOver,
+    tapped,
     type Tool,
     toolPressed,
     tools,
@@ -72,7 +74,6 @@
     leadPoint,
     movedBy,
     penFelt,
-    penKind,
     pickedBox,
     type Point,
     readPalette,
@@ -424,7 +425,6 @@
   const contacts = new Contacts()
   const right = new RightPan()
   $effect(() => holdFreeScroll())
-  const kindOf = (event: PointerEvent) => penKind(event, { penSeen: hand.penSeen, touch: viewport.touch })
   const stylus = new Stylus({
     agent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
     touch: viewport.touch,
@@ -432,7 +432,7 @@
     predicted: typeof PointerEvent !== 'undefined' && 'getPredictedEvents' in PointerEvent.prototype,
   })
   type Gesture =
-    | { kind: 'draw'; id: number; page: string; stroke: InkStroke; began: number; on: Camera }
+    | { kind: 'draw'; id: number; page: string; stroke: InkStroke; began: number; on: Camera; leaves?: boolean }
     | {
         kind: 'erase'
         id: number
@@ -442,7 +442,7 @@
         whole: boolean
         reach: number
       }
-    | { kind: 'lasso'; id: number; points: Point[]; cards?: boolean }
+    | { kind: 'lasso'; id: number; points: Point[]; cards?: boolean; sprung?: boolean }
     | { kind: 'armed'; id: number; at: Point; screen: Point }
     | {
         kind: 'pan'
@@ -460,6 +460,10 @@
     store.holding = gesture !== null
   })
   let predicted = $state.raw<InkPoint[]>([])
+  let sprung = $state(false)
+  $effect(() => {
+    if (!store.picked.length) sprung = false
+  })
   let pointing = $state.raw<Point | null>(null)
   let driver = $state.raw<{ id: number; touch: boolean; screen: Point; since: number } | null>(null)
   const live = $derived.by(() => {
@@ -476,7 +480,7 @@
   const caught = $derived.by(() => {
     const wanted = new Set(store.picked)
     const strokes = canvas.ink.filter((one) => wanted.has(one.id)).map((one) => one.id)
-    const box = pickedBox(canvas, strokes)
+    const box = pickedBox(canvas, sprung ? store.picked : strokes)
     if (!box) return null
     const slack = 12 * unit
     return {
@@ -563,7 +567,7 @@
     stopSnapping()
     endDoubting()
     tools.used()
-    const { kind, eraser } = kindOf(event)
+    const { kind, asks } = kindOf(event)
     const pen = kind === 'pen'
     if (event.button === 2 && !pen) {
       if (right.down(event)) {
@@ -575,7 +579,7 @@
       }
       return
     }
-    contacts.came(event.pointerId, { pen, eraser })
+    contacts.came(event.pointerId, { pen, asks })
     stylus.saw(event)
     if (pen) hand.sawPen()
     if (kind === 'touch' && contacts.penned) return
@@ -611,15 +615,31 @@
     if (event.target instanceof Element && event.target.closest('.words.live')) {
       event.preventDefault()
     }
-    if (kind === 'pen' && !eraser && onWords(event)) {
+    if (kind === 'pen' && !asks && onWords(event)) {
       if (choose(event.pointerId, event.clientX, event.clientY, false)) return
     }
     if (chosenIn(host)) getSelection()?.removeAllRanges()
     const point = planeAt(event)
     const page = pageAt(pages, point)
     const drawing = inks(kind, { penSeen: hand.penSeen, fingerDraws: hand.fingerDraws })
-    const asked = eraser ? 'erase' : tools.which
+    const asked = asks ?? tools.which
     const tool = drawing || !INKING.has(asked) ? asked : 'select'
+    const leaves = sprung && writable && kind !== 'touch' && asks !== 'erase' && asks !== 'hand'
+    const grabs = leaves || (writable && page && (tool === 'lasso' || tool === 'select'))
+    if (grabs && caught && inside(point, caught)) {
+      gesture = {
+        kind: 'drag',
+        id: event.pointerId,
+        from: point,
+        offset: { x: 0, y: 0 },
+        moved: false,
+      }
+      return
+    }
+    if (leaves) {
+      sprung = false
+      store.clearPicked()
+    }
     if (pans(tool, !!page, writable) || !page) {
       gesture = {
         kind: 'pan',
@@ -644,6 +664,7 @@
         page: page.id,
         began: event.timeStamp,
         on: camera,
+        leaves,
         stroke: {
           id: freshId(),
           tool: nib.tool,
@@ -659,18 +680,8 @@
       rubFrom(event, point, kind === 'touch')
       return
     }
-    if ((tool === 'lasso' || tool === 'select') && caught && inside(point, caught)) {
-      gesture = {
-        kind: 'drag',
-        id: event.pointerId,
-        from: point,
-        offset: { x: 0, y: 0 },
-        moved: false,
-      }
-      return
-    }
     if (tool === 'lasso') {
-      gesture = { kind: 'lasso', id: event.pointerId, points: [point] }
+      gesture = lassoFrom(event, point, asks !== null)
       return
     }
     const hit = cards.find((node) => inside(point, node))
@@ -686,7 +697,10 @@
       }
       return
     }
-    if (!store.isPicked(hit.id)) store.pick(hit.id, event.shiftKey || event.ctrlKey)
+    if (!store.isPicked(hit.id)) {
+      sprung = false
+      store.pick(hit.id, event.shiftKey || event.ctrlKey)
+    }
     gesture = {
       kind: 'drag',
       id: event.pointerId,
@@ -823,6 +837,13 @@
         : null
     showMenu(event)
   }
+  const lassoFrom = (event: PointerEvent, point: Point, sprung: boolean): Gesture => ({
+    kind: 'lasso',
+    id: event.pointerId,
+    points: [point],
+    cards: sprung,
+    sprung,
+  })
   function rubFrom(event: PointerEvent, point: Point, touch: boolean) {
     const whole = pens.whole !== event.shiftKey
     const wide = rubReach(pens.eraser, whole, touch)
@@ -892,11 +913,13 @@
       const now = kindOf(event)
       const turned = contacts.turned(event.pointerId, {
         pen: now.kind === 'pen',
-        eraser: now.eraser,
+        asks: now.asks,
       })
-      if (turned?.eraser) {
+      if (turned?.asks) {
         predicted = []
-        rubFrom(event, point, false)
+        if (turned.asks === 'erase') rubFrom(event, point, false)
+        else if (turned.asks === 'lasso') gesture = lassoFrom(event, point, true)
+        else gesture = { kind: 'pan', id: event.pointerId, screen, from: camera, moved: false, onSlot: false }
         return
       }
     }
@@ -1047,6 +1070,7 @@
       return
     }
     if (one.kind === 'draw') {
+      if (one.leaves && tapped(one.stroke.points, camera.scale)) return
       const stroke = tidied(one.stroke, camera.scale)
       if (stroke.points.length) store.edit({ ...canvas, ink: [...canvas.ink, stroke] })
       tools.done()
@@ -1055,6 +1079,7 @@
     if (one.kind === 'lasso') {
       const ink = strokesInLasso(canvas.ink, one.points)
       store.pickAll(one.cards ? [...cardsInLasso(cards, one.points), ...ink] : ink)
+      sprung = one.sprung === true && store.picked.length > 0
       return
     }
     if (one.kind === 'drag' && one.moved) {
