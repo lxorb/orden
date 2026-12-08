@@ -16,7 +16,9 @@ export function todoOut(todo: Todo) {
     done: todo.done,
     labels: todo.labels,
     start: todo.start,
+    ...(todo.startTime === null ? {} : { startTime: todo.startTime }),
     deadline: todo.deadline,
+    ...(todo.deadlineTime === null ? {} : { deadlineTime: todo.deadlineTime }),
     priority: todo.priority,
     ...(todo.description ? { description: todo.description } : {}),
     ...(todo.repeat ? { repeat: todo.repeat } : {}),
@@ -27,11 +29,11 @@ function textsOf(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined
   return value.filter((one): one is string => typeof one === 'string')
 }
-function dayArg(args: Said, name: string): string | null | undefined {
+function whenArg(args: Said, name: string, kind = 'a day as YYYY-MM-DD'): string | null | undefined {
   const value = args[name]
   if (value === undefined) return undefined
   if (value === null || value === '') return null
-  if (typeof value !== 'string') throw new Refused('bad_arguments', `${name} is a day as YYYY-MM-DD`)
+  if (typeof value !== 'string') throw new Refused('bad_arguments', `${name} is ${kind}`)
   return value
 }
 function repeatArg(args: Said): string | null | undefined {
@@ -62,10 +64,14 @@ function patchOf(args: Said): TodoPatch {
   if (typeof description === 'string') patch.description = description
   const labels = textsOf(args.labels) ?? textsOf(args.tags)
   if (labels !== undefined) patch.labels = labels
-  const start = dayArg(args, 'start')
+  const start = whenArg(args, 'start')
   if (start !== undefined) patch.start = start
-  const deadline = dayArg(args, 'deadline' in args ? 'deadline' : 'due')
+  const deadline = whenArg(args, 'deadline' in args ? 'deadline' : 'due')
   if (deadline !== undefined) patch.deadline = deadline
+  for (const name of ['startTime', 'deadlineTime'] as const) {
+    const time = whenArg(args, name, 'a time as HH:MM')
+    if (time !== undefined) patch[name] = time
+  }
   const priority = priorityArg(args)
   if (priority !== undefined) patch.priority = priority
   const repeat = repeatArg(args)

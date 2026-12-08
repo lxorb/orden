@@ -50,7 +50,9 @@ function lead(): Promise<never> {
       const seen = [
         modes.remindBefore,
         todos.openedFor,
-        ...todos.todos.map((one) => [one.id, one.title, one.start, one.deadline, one.done].join('\n')),
+        ...todos.todos.map((one) =>
+          [one.id, one.title, one.start, one.startTime, one.deadline, one.deadlineTime, one.done].join('\n'),
+        ),
       ]
       if (seen.length) untrack(() => scheduler.changed())
     })

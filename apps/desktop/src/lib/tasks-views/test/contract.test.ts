@@ -12,7 +12,9 @@ interface Fake {
   description: string
   labels: string[]
   start: string | null
+  startTime: string | null
   deadline: string | null
+  deadlineTime: string | null
   priority: 0 | 1 | 2 | 3
   done: boolean
   doneAt: number | null
@@ -27,7 +29,9 @@ const todo = (over: Partial<Fake>): Fake => ({
   description: '',
   labels: [],
   start: null,
+  startTime: null,
   deadline: null,
+  deadlineTime: null,
   priority: 0,
   done: false,
   doneAt: null,
@@ -49,7 +53,7 @@ function world(list: Fake[], active: string | null = 'home') {
   const made: ShownWorld = {
     todos: () => list,
     activeSpace: () => (active === null ? null : { id: active, name: `Space ${active}` }),
-    today: () => TODAY,
+    now: () => `${TODAY}T12:00`,
     kept: () => kept,
     keep: (value) => (kept = value),
     board: () => board,
@@ -106,6 +110,7 @@ describe('tasks-views contract', () => {
           one === '@orden/contracts' ||
           one === '@orden/bases/language' ||
           one === 'svelte/easing' ||
+          one === 'svelte/reactivity' ||
           one === '../../tasks-model/src/api' ||
           one === '../../platform/src/api' ||
           one === '../../ui-controls/src/api' ||

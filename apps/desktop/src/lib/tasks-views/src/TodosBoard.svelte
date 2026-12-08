@@ -89,7 +89,7 @@
   async function addInColumn(key: string) {
     const read = columnField?.taken()
     if (!read) return
-    const patch = columnPatch(shown.grouping, key, shown.filter.today) ?? {}
+    const patch = columnPatch(shown.grouping, key, shown.today) ?? {}
     const typed = typedPatch(read)
     await addTodo(shown, read.title, { ...patch, ...typed, labels: [...(patch.labels ?? []), ...(typed.labels ?? [])] })
   }
@@ -211,7 +211,7 @@
                 <div class="card" use:carrying.card={{ todo, column: column.key }}>
                   <TodoRow
                     {todo}
-                    today={shown.filter.today}
+                    now={shown.filter.now}
                     open={openId === todo.id}
                     showLabels={shown.grouping !== 'label' || todo.labels.length > 1}
                     lifted={carrying.drag.carries(todo.id)}

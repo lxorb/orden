@@ -16,6 +16,16 @@ export { readBase, writeBase } from './base-file'
 export { refusedPattern } from './expr/pattern'
 export { type BuiltinName, type BuiltinParams, builtinView, SMART_SORT, isWhen, WHEN, WHEN_GROUPS } from './builtins'
 export { addDays, addMonths, dayNumber, daysInMonth, onClock, rewritten, todayOf, weekday } from './dates'
+export {
+  dueMoment,
+  hasBegun,
+  isClock,
+  isOverdue,
+  timesWith,
+  timeWithoutDay,
+  type TodoTimes,
+  todoTimes,
+} from './todo-times'
 export { nextDate, parseRule, ruleText } from './recurrence'
 export { DEFAULT_SUMMARIES } from './summaries'
 export { fromTodoist } from './todoist'

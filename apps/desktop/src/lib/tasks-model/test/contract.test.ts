@@ -2,13 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import {
-  dayOf,
   followingMoves,
   groupedByLabel,
   labelsOf,
   LIMITS,
   MemoryTodoDisk,
   MemoryTodoServer,
+  momentOf,
   priorityOf,
   priorityTone,
   shownTodos,
@@ -18,6 +18,7 @@ import {
   type Todo,
   TodoStore,
 } from '../src/api'
+import { TodoRecords } from '../src/records'
 
 const TODAY = '2026-11-14'
 const NOON = Date.parse(`${TODAY}T12:00:00`)
@@ -50,7 +51,9 @@ const todo = (over: Partial<Todo>): Todo => ({
   description: '',
   labels: [],
   start: null,
+  startTime: null,
   deadline: null,
+  deadlineTime: null,
   priority: 0,
   done: false,
   doneAt: null,
@@ -59,6 +62,61 @@ const todo = (over: Partial<Todo>): Todo => ({
   order: 0,
   created: 0,
   ...over,
+})
+describe('the times of a todo', () => {
+  const opened = async () => {
+    const { store, open } = world(null)
+    await open(null)
+    const made = await store.add({ title: 'Dentist', start: TODAY, startTime: '13:00', deadline: TODAY })
+    if (!made.ok) throw new Error(made.error.message)
+    return { store, id: made.value.id }
+  }
+  test('are kept on their day, move with it, and go when it goes', async () => {
+    const { store, id } = await opened()
+    expect(store.todo(id)).toMatchObject({ startTime: '13:00', deadlineTime: null })
+    await store.update(id, { start: '2026-11-16' })
+    expect(store.todo(id)).toMatchObject({ start: '2026-11-16', startTime: '13:00' })
+    await store.update(id, { start: null })
+    await store.update(id, { start: '2026-11-17' })
+    expect(store.todo(id)).toMatchObject({ start: '2026-11-17', startTime: null })
+  })
+  test('are refused without a day or when they are no time', async () => {
+    const { store, id } = await opened()
+    expect((await store.add({ title: 'x', startTime: '13:00' })).ok).toBe(false)
+    expect((await store.update(id, { deadline: null, deadlineTime: '13:00' })).ok).toBe(false)
+    for (const wrong of ['24:00', '9:00', '13:60', 'noon', ''])
+      expect((await store.update(id, { startTime: wrong })).ok).toBe(false)
+    expect(store.todo(id)?.startTime).toBe('13:00')
+  })
+  test('stay on a repeating todo, on its done copy and after it is undone', async () => {
+    const { store, id } = await opened()
+    await store.update(id, { repeat: 'every day', deadlineTime: '18:00' })
+    await store.update(id, { done: true })
+    const times = { startTime: '13:00', deadlineTime: '18:00' }
+    expect(store.todo(id)).toMatchObject({ start: '2026-11-15', deadline: '2026-11-15', ...times })
+    expect(store.todos.find((one) => one.done)).toMatchObject({ start: TODAY, deadline: TODAY, ...times })
+    await store.update(id, { done: false })
+    expect(store.todo(id)).toMatchObject({ start: TODAY, deadline: TODAY, ...times })
+  })
+  test('survive an app that knows only days, and one it left without a day does not come back', async () => {
+    const { store, id } = await opened()
+    const server = new MemoryTodoServer()
+    await store.opened({ owner: 'ann', server: server.forUser('ann'), device: 'new' })
+    await store.exchange()
+    const old = new TodoRecords(new MemoryTodoDisk(), 'old', () => NOON + 60_000)
+    const send = async (fields: Record<string, string | boolean | null>) => {
+      await old.exchange(server.forUser('ann'))
+      await old.change([{ id, fields }])
+      await old.exchange(server.forUser('ann'))
+      await store.exchange()
+    }
+    await send({ title: 'Dentist, again', start: '2026-11-20' })
+    expect(store.todo(id)).toMatchObject({ title: 'Dentist, again', start: '2026-11-20', startTime: '13:00' })
+    await send({ start: null })
+    expect(store.todo(id)).toMatchObject({ start: null, startTime: null })
+    await store.update(id, { start: '2026-11-21' })
+    expect(store.todo(id)).toMatchObject({ start: '2026-11-21', startTime: null })
+  })
 })
 describe('a repeating todo', () => {
   const opened = async () => {
@@ -245,7 +303,9 @@ describe('tasks-model contract', () => {
       title: 'Buy milk',
       labels: [],
       start: null,
+      startTime: null,
       deadline: null,
+      deadlineTime: null,
       priority: 0,
       done: false,
       subtasks: [],
@@ -314,8 +374,8 @@ describe('tasks-model contract', () => {
       todo({ id: 'b', labels: ['meeting'] }),
       todo({ id: 'c', labels: ['old'], done: true, doneAt: NOON - 86_400_000 * 3 }),
     ]
-    expect(labelsOf(all, { today: TODAY })).toEqual(['errand', 'meeting', 'Urgent'])
-    expect(shownTodos(all, { label: 'meeting', today: TODAY }).map((t) => t.id)).toEqual(['b'])
+    expect(labelsOf(all, {})).toEqual(['errand', 'meeting', 'Urgent'])
+    expect(shownTodos(all, { label: 'meeting', now: `${TODAY}T12:00` }).map((t) => t.id)).toEqual(['b'])
   })
   test('a todo with a start date after today stays out of the way until that day', () => {
     const all = [
@@ -324,9 +384,24 @@ describe('tasks-model contract', () => {
       todo({ id: 'past', start: '2026-01-01' }),
       todo({ id: 'none' }),
     ]
-    const shown = (today: string) => shownTodos(all, { label: null, today }).map((t) => t.id)
-    expect(shown(TODAY)).toEqual(['now', 'past', 'none'])
-    expect(shown('2026-11-15')).toEqual(['later', 'now', 'past', 'none'])
+    const shown = (now: string) => shownTodos(all, { label: null, now }).map((t) => t.id)
+    expect(shown(`${TODAY}T00:00`)).toEqual(['now', 'past', 'none'])
+    expect(shown(`${TODAY}T23:59`)).toEqual(['now', 'past', 'none'])
+    expect(shown('2026-11-15T00:00')).toEqual(['later', 'now', 'past', 'none'])
+  })
+  test('a start with a time keeps the todo out of the way until that minute', () => {
+    const all = [todo({ start: TODAY, startTime: '13:00' })]
+    expect(shownTodos(all, { label: null, now: `${TODAY}T12:59` })).toEqual([])
+    expect(shownTodos(all, { label: null, now: `${TODAY}T13:00` })).toEqual(all)
+  })
+  test('deadlines sort by their time, and one without a time comes last on its day', () => {
+    const all = [
+      todo({ id: 'next', deadline: '2026-11-15', deadlineTime: '08:00' }),
+      todo({ id: 'day', deadline: TODAY, priority: 3 }),
+      todo({ id: 'late', deadline: TODAY, deadlineTime: '18:30' }),
+      todo({ id: 'early', deadline: TODAY, deadlineTime: '09:05' }),
+    ]
+    expect(sortedTodos(all, 'deadline').map((t) => t.id)).toEqual(['early', 'late', 'day', 'next'])
   })
   test('a done todo stays out unless done ones are asked for or it is kept a moment, and a start date can be ignored', () => {
     const all = [
@@ -335,7 +410,7 @@ describe('tasks-model contract', () => {
       todo({ id: 'open' }),
       todo({ id: 'later', start: '2099-01-01' }),
     ]
-    const filter = { label: null, today: dayOf(NOON) }
+    const filter = { label: null, now: momentOf(NOON) }
     expect(shownTodos(all, filter).map((t) => t.id)).toEqual(['open'])
     expect(shownTodos(all, { ...filter, keep: ['today'] }).map((t) => t.id)).toEqual(['today', 'open'])
     expect(shownTodos(all, { ...filter, done: true }).map((t) => t.id)).toEqual(['today', 'yesterday', 'open'])

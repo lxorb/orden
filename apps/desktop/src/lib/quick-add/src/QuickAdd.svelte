@@ -59,6 +59,7 @@
     remind?: QuickFields['remind']
     duration?: number | null
     deadline?: string | null
+    deadlineTime?: string | null
     tags?: string[]
   }>({})
   let input = $state<HTMLInputElement>()
@@ -73,7 +74,10 @@
       tags: [...(prefill.tags ?? []), ...(given.tags ?? []), ...read.labels],
       remind: picked.remind ?? given.remind ?? [],
     }
-    if (given.time !== undefined) out.time = given.time
+    const time = read.startTime ?? given.time
+    if (time !== undefined) out.time = time
+    const deadlineTime = read.deadlineTime ?? given.deadlineTime
+    if (deadlineTime !== undefined) out.deadlineTime = deadlineTime
     if (given.duration !== undefined) out.duration = given.duration
     const due = read.start ?? given.due ?? prefill.due
     if (due !== undefined) out.due = due
@@ -91,6 +95,8 @@
     else if (picked.duration !== undefined) out.duration = picked.duration
     if (picked.deadline === null) delete out.deadline
     else if (picked.deadline !== undefined) out.deadline = picked.deadline
+    if (picked.deadlineTime === null) delete out.deadlineTime
+    else if (picked.deadlineTime !== undefined) out.deadlineTime = picked.deadlineTime
     if (picked.priority !== undefined) out.priority = picked.priority
     if (picked.tags !== undefined) out.tags = [...picked.tags, ...read.labels]
     out.tags = [...new Set(out.tags)]
@@ -182,15 +188,18 @@
     ask(
       event,
       dayRows(
-        { due: fields.deadline },
+        { due: fields.deadline, time: fields.deadlineTime },
         today,
         (when) => {
           dropChip('deadline')
-          picked = { ...picked, deadline: when.due }
+          picked = {
+            ...picked,
+            deadline: when.due,
+            ...(when.time === undefined ? {} : { deadlineTime: when.time }),
+          }
           input?.focus()
         },
         choose,
-        false,
       ),
     )
   }
@@ -308,7 +317,9 @@
   function todoFields(said: TypedTodo): Partial<QuickFields> {
     const out: Partial<QuickFields> = {}
     if (said.start !== undefined) out.due = said.start
+    if (said.startTime !== undefined) out.time = said.startTime
     if (said.deadline !== undefined) out.deadline = said.deadline
+    if (said.deadlineTime !== undefined) out.deadlineTime = said.deadlineTime
     if (said.priority !== undefined) out.priority = quickPriority(said.priority)
     if (said.repeat !== undefined) out.recurrence = said.repeat
     return out
@@ -435,7 +446,7 @@
         aria-label={fields.deadline === undefined ? 'Deadline' : undefined}
       >
         <Glyph icon={Target} />
-        {#if fields.deadline !== undefined}<span>{dayWords(fields.deadline, today)}</span>{/if}
+        {#if fields.deadline !== undefined}<span>{dayWords(fields.deadline, today, fields.deadlineTime)}</span>{/if}
       </button>
       <button
         type="button"

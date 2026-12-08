@@ -245,7 +245,7 @@ export function askedTime(words: readonly Word[], at: number, g: Grammar): When 
   if (part) return { end: at + 2, time: part }
   return timeAt(words, at, g, false)
 }
-export function askedDay(words: readonly Word[], at: number, g: Grammar, clock: Clock, free: boolean): When | null {
+function askedDay(words: readonly Word[], at: number, g: Grammar, clock: Clock, free: boolean): When | null {
   if (g.dayWords.has(bare(words[at]))) {
     if (g.partsOfDay[bare(words[at + 1])]) return null
     const day = dayAt(words, at + 1, g, clock, true) ?? monthDayAt(words, at + 1, g, clock.today)
@@ -264,6 +264,14 @@ function monthDayAt(words: readonly Word[], at: number, g: Grammar, today: strin
     if (civil(iso) && iso >= today) return { end: from + 1, day: iso }
   }
   return null
+}
+export function clockedDay(words: readonly Word[], at: number, g: Grammar, clock: Clock): When | null {
+  const day = askedDay(words, at, g, clock, false)
+  if (day) return { ...day, ...askedTime(words, day.end, g) }
+  const by = g.deadlineWords.has(bare(words[at])) ? 1 : 0
+  const time = askedTime(words, at + by, g)
+  const later = time && askedDay(words, time.end, g, clock, false)
+  return later ? { ...time, ...later } : null
 }
 export function whenAt(words: readonly Word[], at: number, g: Grammar, clock: Clock, free = false): When | null {
   const soon = fromNow(words, at, g, clock)

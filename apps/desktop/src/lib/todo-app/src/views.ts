@@ -1,4 +1,4 @@
-import type { Todo } from '../../tasks-model/src/api'
+import { dayIn, isOverdue, type Todo } from '../../tasks-model/src/api'
 import type { TodoView } from './nav.svelte'
 
 export interface DayGroup {
@@ -8,22 +8,23 @@ export interface DayGroup {
   readonly todos: readonly Todo[]
 }
 export const dayFor = (todo: Todo): string | null => todo.deadline ?? todo.start
-const isLate = (todo: Todo, today: string): boolean => !todo.done && todo.deadline !== null && todo.deadline < today
+const isLate = (todo: Todo, now: string): boolean => !todo.done && isOverdue(todo, now)
 export function inView(todo: Todo, view: TodoView, today: string): boolean {
   if (view === 'all') return true
   const day = dayFor(todo)
   if (day === null) return false
   return view === 'today' ? day <= today : day > today
 }
-export function groupsOf(todos: readonly Todo[], view: TodoView, today: string): DayGroup[] {
+export function groupsOf(todos: readonly Todo[], view: TodoView, now: string): DayGroup[] {
+  const today = dayIn(now)
   const held = todos.filter((one) => inView(one, view, today))
   if (view === 'all') return held.length ? [{ key: 'all', day: null, late: false, todos: held }] : []
   if (view === 'today') {
-    const late = held.filter((one) => isLate(one, today))
-    const now = held.filter((one) => !isLate(one, today))
+    const late = held.filter((one) => isLate(one, now))
+    const due = held.filter((one) => !isLate(one, now))
     return [
       { key: 'late', day: null, late: true, todos: late },
-      { key: 'today', day: today, late: false, todos: now },
+      { key: 'today', day: today, late: false, todos: due },
     ].filter((one) => one.todos.length)
   }
   const days = [...new Set(held.map((one) => dayFor(one) ?? ''))].sort()

@@ -3,10 +3,12 @@
   import { closeOnBack, hang, overlays, viewport } from '../../ui-kit/src/api'
   import { dur, fade, fly } from '../../platform/src/api'
   import Calendar from './Calendar.svelte'
-  import { dateWords, readDate, todayIso } from './calendar'
+  import { momentShown, readDate, readMoment, todayIso } from './calendar'
+  import TimeField from './TimeField.svelte'
 
   const {
     value,
+    time,
     onchange,
     label,
     placeholder = 'No date',
@@ -16,7 +18,8 @@
     bare = false,
   }: {
     value: string
-    onchange: (iso: string) => void
+    time?: string
+    onchange: (iso: string, time: string) => void
     label: string
     placeholder?: string
     clearable?: boolean
@@ -29,26 +32,37 @@
   let field = $state<HTMLInputElement>()
   let opener = $state<HTMLButtonElement>()
   let pop = $state<HTMLElement>()
-  const shown = $derived(value ? dateWords(value) : '')
+  let clock = $derived(time ?? '')
+  const shown = $derived(momentShown(value, clock))
   const popId = `date-${Math.random().toString(36).slice(2, 8)}`
   function close(refocus = false) {
     open = false
     if (refocus) field?.focus()
   }
+  function keep(iso: string, at: string) {
+    const was = clock
+    clock = iso ? at : ''
+    if (iso !== value || clock !== was) onchange(iso, clock)
+  }
   function choose(iso: string) {
     close(true)
-    if (iso !== value) onchange(iso)
+    keep(iso, clock)
+  }
+  function read(words: string): { iso: string; clock: string } | null {
+    if (words === '') return clearable ? { iso: '', clock: '' } : { iso: value, clock }
+    if (time !== undefined) return readMoment(words)
+    const iso = readDate(words)
+    return iso === null ? null : { iso, clock }
   }
   function settle(typed: HTMLInputElement) {
-    const words = typed.value.trim()
-    const iso = words === '' ? (clearable ? '' : value) : readDate(words)
+    const said = read(typed.value.trim())
     typed.value = shown
-    if (iso === null) {
+    if (said === null) {
       typed.setAttribute('aria-invalid', 'true')
       return
     }
     typed.removeAttribute('aria-invalid')
-    if (iso !== value) onchange(iso)
+    keep(said.iso, said.clock)
   }
   function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (event.isComposing) return
@@ -60,6 +74,11 @@
     }
   }
   function onPopKey(event: KeyboardEvent) {
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.isComposing) {
+      event.preventDefault()
+      if (!event.target.hasAttribute('aria-invalid')) close(true)
+      return
+    }
     if (event.key !== 'Escape') return
     event.preventDefault()
     event.stopPropagation()
@@ -82,6 +101,16 @@
 
 {#snippet picker()}
   <Calendar {value} {label} autofocus onpick={choose} />
+  {#if time !== undefined}
+    <div class="time">
+      <TimeField
+        label="Time"
+        placeholder="No time"
+        value={clock}
+        onchange={(next: string) => keep(value || (next && todayIso()), next)}
+      />
+    </div>
+  {/if}
   <div class="foot">
     <button type="button" class="orden-chip" onclick={() => choose(todayIso())}>Today</button>
     {#if clearable && value}
@@ -200,6 +229,11 @@
   :global([data-touch]) .box {
     min-height: var(--touch-target);
     font-size: var(--touch-text);
+  }
+  .time {
+    display: flex;
+    align-self: stretch;
+    padding: 0 var(--space-2) var(--space-2);
   }
   .foot {
     display: flex;

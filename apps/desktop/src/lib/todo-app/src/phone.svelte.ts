@@ -92,7 +92,9 @@ export function watchPhone(todos: () => readonly Todo[], today: () => string, re
       const seen = [
         reminders.before,
         today(),
-        ...todos().map((one) => [one.id, one.title, one.start, one.deadline, one.done].join('\n')),
+        ...todos().map((one) =>
+          [one.id, one.title, one.start, one.startTime, one.deadline, one.deadlineTime, one.done].join('\n'),
+        ),
       ]
       if (seen.length) tell()
     })

@@ -1,3 +1,4 @@
+import { isClock, todoTimes } from '@orden/bases'
 import { err, failure, ok, type Result } from '@orden/contracts'
 import { inboxChangeOf, inboxStamp, type InboxFields, type InboxValue } from '@orden/sync-core'
 
@@ -21,7 +22,9 @@ export interface Todo {
   readonly description: string
   readonly labels: readonly string[]
   readonly start: string | null
+  readonly startTime: string | null
   readonly deadline: string | null
+  readonly deadlineTime: string | null
   readonly priority: Priority
   readonly done: boolean
   readonly doneAt: number | null
@@ -89,13 +92,17 @@ function subtaskOf(value: string): Subtask | null {
 export function todoOf(id: string, fields: InboxFields): Todo | null {
   if (fields.kind !== KIND || fields.gone === true || typeof fields.title !== 'string') return null
   const priority = fields.priority
+  const days = {
+    start: isDay(fields.start) ? fields.start : null,
+    deadline: isDay(fields.deadline) ? fields.deadline : null,
+  }
   return {
     id,
     title: fields.title,
     description: text(fields.description),
     labels: texts(fields.labels),
-    start: isDay(fields.start) ? fields.start : null,
-    deadline: isDay(fields.deadline) ? fields.deadline : null,
+    ...days,
+    ...todoTimes(days, fields),
     priority: isPriority(priority) ? priority : 0,
     done: fields.done === true,
     doneAt: typeof fields.doneAt === 'number' ? fields.doneAt : null,
@@ -114,6 +121,8 @@ export function fieldsOf(patch: TodoPatch): InboxFields {
   if (patch.labels !== undefined) fields.labels = [...patch.labels]
   if (patch.start !== undefined) fields.start = patch.start
   if (patch.deadline !== undefined) fields.deadline = patch.deadline
+  if (patch.startTime !== undefined) fields.startTime = patch.startTime
+  if (patch.deadlineTime !== undefined) fields.deadlineTime = patch.deadlineTime
   if (patch.priority !== undefined) fields.priority = patch.priority
   if (patch.done !== undefined) fields.done = patch.done
   if (patch.subtasks !== undefined) {
@@ -152,6 +161,12 @@ export function checkedPatch(patch: TodoPatch): Result<TodoPatch> {
     if (day === undefined) continue
     if (day !== null && !isDay(day)) return refused(`${key} must be a day as YYYY-MM-DD`)
     out[key] = day
+  }
+  for (const key of ['startTime', 'deadlineTime'] as const) {
+    const time = patch[key]
+    if (time === undefined) continue
+    if (time !== null && !isClock(time)) return refused(`${key} must be a time as HH:MM`)
+    out[key] = time
   }
   if (patch.priority !== undefined) {
     if (!isPriority(patch.priority)) return refused('priority is 0, 1, 2 or 3')

@@ -12,7 +12,7 @@
   const preview = previewOf(arrived)
   const places = $derived<SharePlace[]>([
     { id: NONE, label: 'No label' },
-    ...labelsOf(todos.todos, { today: '', done: true }).map((one) => ({ id: one, label: one, mark: 'label' })),
+    ...labelsOf(todos.todos, { done: true }).map((one) => ({ id: one, label: one, mark: 'label' })),
   ])
   const last = lastShared(APP).places[ALL]
   let open = $state(true)

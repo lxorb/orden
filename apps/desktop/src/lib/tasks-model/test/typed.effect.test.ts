@@ -14,11 +14,12 @@ providePort('sync.account', {
   forgetWithSession: () => undefined,
   askBeforeLeaving: () => undefined,
 })
-test('a todo added by text keeps the words it does not read, like a time, in its title', async () => {
+test('a todo added by text starts at the time beside its day, and keeps a time alone in its title', async () => {
   const added = await addTask('call at 4pm tomorrow')
   const made = todos.todos.find((one) => one.id === added?.id)
-  expect(made?.title).toContain('at 4pm')
-  expect(made?.start).toBe(dayAfter(dayOf(), 1))
+  expect(made).toMatchObject({ title: 'call', start: dayAfter(dayOf(), 1), startTime: '16:00' })
+  const alone = await addTask('call at 4pm')
+  expect(todos.todos.find((one) => one.id === alone?.id)).toMatchObject({ title: 'call at 4pm', start: null })
 })
 test('a todo added by text that says how it repeats keeps that rule and leaves it out of its title', async () => {
   const added = await addTask('Pay rent every month on the 1st')

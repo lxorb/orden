@@ -1,4 +1,17 @@
-import { type Context, doneCopyId, nextRepeat, parseRule, type Row, ruleText } from '@orden/bases'
+import {
+  type Context,
+  doneCopyId,
+  dueMoment,
+  isClock,
+  nextRepeat,
+  parseRule,
+  type Row,
+  ruleText,
+  timesWith,
+  timeWithoutDay,
+  todoTimes,
+  type TodoTimes,
+} from '@orden/bases'
 import { linkContext } from '@orden/bases/links'
 import { PROTECTED, shutFor, objectIn, type Shut, type Env, type Note } from '../../../sync-server/src/api'
 import { writeInbox, heldInbox, cleanPath, MOVED, blobKey } from '../../../sync-server-engine/src/api'
@@ -40,7 +53,7 @@ export const TASK_TOOLS = [
   {
     name: 'add_task',
     description:
-      'Add a todo: `title`, and optionally `description`, `labels`, `start` and `deadline` as YYYY-MM-DD, `priority` 0 (none) to 3 (high), `repeat` as a rule like "every month on the 1st" or "every! 10 days" to count from when it is done.',
+      'Add a todo: `title`, and optionally `description`, `labels`, `start` and `deadline` as YYYY-MM-DD, `startTime` and `deadlineTime` on those days as HH:MM, `priority` 0 (none) to 3 (high), `repeat` as a rule like "every month on the 1st" or "every! 10 days" to count from when it is done.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -48,7 +61,9 @@ export const TASK_TOOLS = [
         description: string,
         labels: { type: 'array', items: string },
         start: string,
+        startTime: string,
         deadline: string,
+        deadlineTime: string,
         priority: { type: 'integer' },
         repeat: string,
       },
@@ -58,7 +73,7 @@ export const TASK_TOOLS = [
   {
     name: 'update_task',
     description:
-      'Change one todo by its `id`: `done`, `title`, `description`, `labels`, `start`, `deadline` (`""` takes a day off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept.',
+      'Change one todo by its `id`: `done`, `title`, `description`, `labels`, `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -68,7 +83,9 @@ export const TASK_TOOLS = [
         description: string,
         labels: { type: 'array', items: string },
         start: string,
+        startTime: string,
         deadline: string,
+        deadlineTime: string,
         priority: { type: 'integer' },
         repeat: string,
       },
@@ -254,7 +271,9 @@ interface Todo {
   description: string
   labels: string[]
   start: string | null
+  startTime: string | null
   deadline: string | null
+  deadlineTime: string | null
   repeat: string | null
   priority: number
   done: boolean
@@ -267,13 +286,17 @@ const texts = (value: unknown): string[] =>
 function todoOf(id: string, fields: Fields): Todo | null {
   if (fields.kind !== 'todo' || fields.gone === true || typeof fields.title !== 'string') return null
   const priority = fields.priority
+  const days = {
+    start: typeof fields.start === 'string' && DAY.test(fields.start) ? fields.start : null,
+    deadline: typeof fields.deadline === 'string' && DAY.test(fields.deadline) ? fields.deadline : null,
+  }
   return {
     id,
     title: fields.title,
     description: typeof fields.description === 'string' ? fields.description : '',
     labels: texts(fields.labels),
-    start: typeof fields.start === 'string' && DAY.test(fields.start) ? fields.start : null,
-    deadline: typeof fields.deadline === 'string' && DAY.test(fields.deadline) ? fields.deadline : null,
+    ...days,
+    ...todoTimes(days, fields),
     repeat: typeof fields.repeat === 'string' && fields.repeat !== '' ? fields.repeat : null,
     priority: typeof priority === 'number' && [0, 1, 2, 3].includes(priority) ? priority : 0,
     done: fields.done === true,
@@ -299,7 +322,14 @@ function dayArg(args: Args, name: string): string | null | undefined {
   if (typeof value !== 'string' || !DAY.test(value)) throw new Said(`${name} is a day as YYYY-MM-DD.`)
   return value
 }
-function patchOf(args: Args): Fields {
+function timeArg(args: Args, name: string): string | null | undefined {
+  const value = args[name]
+  if (value === undefined) return undefined
+  if (value === null || value === '') return null
+  if (!isClock(value)) throw new Said(`${name} is a time as HH:MM.`)
+  return value
+}
+function patchOf(args: Args, was?: Todo): Fields {
   const patch: Fields = {}
   const title = words(args, 'title') ?? words(args, 'text')
   if (title !== undefined) patch.title = title.slice(0, 500)
@@ -314,10 +344,16 @@ function patchOf(args: Args): Fields {
       ),
     ]
   }
-  for (const name of ['start', 'deadline']) {
+  const times: { -readonly [K in keyof TodoTimes]?: TodoTimes[K] } = {}
+  for (const name of ['start', 'deadline'] as const) {
     const day = dayArg(args, name)
-    if (day !== undefined) patch[name] = day
+    if (day !== undefined) times[name] = day
+    const time = timeArg(args, `${name}Time`)
+    if (time !== undefined) times[`${name}Time`] = time
   }
+  const dayless = timeWithoutDay(times, was)
+  if (dayless) throw new Said(`${dayless} needs a ${dayless === 'startTime' ? 'start' : 'deadline'}.`)
+  Object.assign(patch, was ? timesWith(times, was) : times)
   if (args.priority !== undefined) {
     if (![0, 1, 2, 3].includes(args.priority as number)) throw new Said('priority is 0, 1, 2 or 3.')
     patch.priority = args.priority
@@ -372,10 +408,11 @@ async function list(env: Env, token: TokenRow, args: Args): Promise<unknown> {
     .filter((one) => withDone || !one.done)
     .filter((one) => label === undefined || one.labels.includes(label))
     .sort((a, b) => {
-      if (a.deadline !== b.deadline) {
-        if (a.deadline === null) return 1
-        if (b.deadline === null) return -1
-        return a.deadline < b.deadline ? -1 : 1
+      const [first, second] = [dueMoment(a), dueMoment(b)]
+      if (first !== second) {
+        if (first === null) return 1
+        if (second === null) return -1
+        return first < second ? -1 : 1
       }
       return b.priority - a.priority || a.order - b.order
     })
@@ -419,7 +456,7 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   const was = (await heldTodos(env, token.user_id)).get(id)
   const before = was ? todoOf(id, was) : null
   if (!was || !before) throw new Said(`There is no todo ${id}.`)
-  const patch = patchOf(args)
+  const patch = patchOf(args, before)
   if (patch.done === true && !before.done && before.repeat) {
     const today = clockOf(new Date(), await zoneOf(env, token.user_id)).today
     const next = nextRepeat({ repeat: before.repeat, start: before.start, deadline: before.deadline }, today)
@@ -433,8 +470,7 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
       })
       const moved: Fields = {
         ...patch,
-        start: next.start,
-        deadline: next.deadline,
+        ...timesWith({ start: next.start, deadline: next.deadline }, before),
         repeat: next.repeat,
         subtasks: undone(before.subtasks),
       }

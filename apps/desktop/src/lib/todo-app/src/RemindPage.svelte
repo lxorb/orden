@@ -36,7 +36,10 @@
         </button>
       {/each}
     </div>
-    <p class="hint">On the day a todo is due, or the day it starts when nothing is due. Kept with your account.</p>
+    <p class="hint">
+      On the day a todo is due, or the day it starts when nothing is due. A time on the todo takes the place of 9:00.
+      Kept with your account.
+    </p>
     {#if reminders.on && late}
       <div class="card">
         <button type="button" class="orden-row" data-todo-exact onclick={() => method('askExactAlarms')?.()}

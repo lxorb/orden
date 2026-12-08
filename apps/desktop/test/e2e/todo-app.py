@@ -207,6 +207,28 @@ def seeded(page: Any) -> None:
         for (const one of rows) await {TODOS}.add(one)
       }}"""
     )
+def timed(page: Any, where: str, tag: str) -> None:
+    page.locator("[data-todo-page] .date", has=page.locator("input[aria-label='Deadline']")).locator("[aria-label='Choose a date']").tap()
+    sheet = page.locator("[role=dialog][aria-label='Deadline']")
+    time = sheet.locator("button.clock")
+    time.wait_for(state="visible")
+    shots(page, f"{tag}-4b-picker")
+    time.tap()
+    page.locator("[data-clock-sheet]").wait_for(state="visible")
+    page.locator("[data-clock-sheet] [aria-label=Hour] [role=option]").nth(13).evaluate("(one) => one.click()")
+    page.wait_for_timeout(500)
+    shots(page, f"{tag}-4c-clock")
+    page.locator("[data-clock-done]").tap()
+    wait_for(page, f"{TODOS}.todos.some((one) => one.title === 'Call the dentist' && one.deadlineTime === '13:00')", f"{where}: the time picked on the wheels")
+    if not sheet.is_visible():
+        wrong(f"{where}: picking a time closed the calendar under it")
+    shots(page, f"{tag}-4d-timed")
+    back(page, "Back closing the calendar, not the page", "!document.querySelector('[role=dialog][aria-label=Deadline]') && document.querySelector('[data-todo-page]')")
+    cut = page.evaluate("() => [...document.querySelectorAll('[data-todo-page] .date input')].filter((one) => one.scrollWidth > one.clientWidth + 1).length")
+    if cut:
+        wrong(f"{where}: a date and time in the todo page is cut short")
+    looked(page, f"a timed todo {where}")
+    page.evaluate(f"() => {TODOS}.update({TODOS}.todos.find((one) => one.title === 'Call the dentist').id, {{ deadlineTime: null }})")
 def drive(browser: Browser) -> None:
     server = Server()
     page = phone(browser, server, 390)
@@ -300,6 +322,7 @@ def drive(browser: Browser) -> None:
             if clipped:
                 wrong(f"{where}: a date in the todo page is cut short")
             shots(look, f"{tag}-4-page")
+            timed(look, where, tag)
             back(look, "the todo page closed", "!document.querySelector('[data-todo-page]')")
             look.locator("[data-phone-add]").tap()
             wait_for(look, "document.querySelector('[data-todos-quick-sheet]')", "quick add")

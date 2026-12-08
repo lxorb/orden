@@ -85,7 +85,18 @@ test('a todo typed with every repeats from its first day', async () => {
   expect(entry?.fields.recurrence).toBe('every day')
   expect(entry?.fields.due).toBe('2026-11-19')
 })
-test('a time a todo cannot keep stays in its title', async () => {
+test('a time beside a day is added with it', async () => {
+  shown()
+  type('Call mum tomorrow 13:00 by 30 nov 18:00')
+  expect(chips()).toEqual(['tomorrow 13:00', 'by 30 nov 18:00'])
+  expect((await add())?.fields).toMatchObject({
+    due: '2026-11-20',
+    time: '13:00',
+    deadline: '2026-11-30',
+    deadlineTime: '18:00',
+  })
+})
+test('a time with no day beside it stays in the title', async () => {
   shown()
   type('call at 4pm')
   expect(chips()).toEqual([])

@@ -43,19 +43,16 @@ describe('a todo typed in one line', () => {
     expect(todo('Buy milk #a #b')).toMatchObject({ title: 'Buy milk', labels: ['a', 'b'] })
     expect(todo('Buy milk @x %y')).toMatchObject({ title: 'Buy milk', labels: ['x', 'y'] })
   })
-  test('a time stays in the title, the day beside it still starts the todo', () => {
-    expect(todo('call at 4pm tomorrow')).toEqual({
-      title: 'call at 4pm',
-      labels: [],
-      start: '2026-10-08',
-      chips: [{ kind: 'when', from: 12, to: 20 }],
-    })
-    expect(todo('Call mum tomorrow at 4pm')).toEqual({
-      title: 'Call mum at 4pm',
-      labels: [],
-      start: '2026-10-08',
-      chips: [{ kind: 'when', from: 9, to: 17 }],
-    })
+  test.each([
+    ['call at 4pm tomorrow', { title: 'call', start: '2026-10-08', startTime: '16:00' }],
+    ['Call mum tomorrow at 4pm', { title: 'Call mum', start: '2026-10-08', startTime: '16:00' }],
+    ['Call mum 13:00 12/7/2026', { title: 'Call mum', start: '2026-07-12', startTime: '13:00' }],
+    ['Call mum every day at 9am', { title: 'Call mum', start: '2026-10-08', startTime: '09:00', repeat: 'every day' }],
+    ['Pay rent by friday 13:00', { title: 'Pay rent', deadline: '2026-10-09', deadlineTime: '13:00' }],
+    ['Pay rent by 4pm friday', { title: 'Pay rent', deadline: '2026-10-09', deadlineTime: '16:00' }],
+    ['Pay rent {friday 13:00}', { title: 'Pay rent', deadline: '2026-10-09', deadlineTime: '13:00' }],
+  ])('%s has a time on its day', (text, read) => {
+    expect(todo(text)).toEqual({ labels: [], chips: [expect.anything()], ...read })
   })
   test.each([
     'Water plants !tomorrow',
@@ -63,7 +60,7 @@ describe('a todo typed in one line', () => {
     'Water plants +bob',
     'Water plants at 9am',
     'Water plants tonight',
-  ])('%s is all title, since a todo keeps no such field', (text) => {
+  ])('%s is all title, with no day written out', (text) => {
     expect(todo(text)).toEqual({ title: text, labels: [], chips: [] })
   })
   test.each([

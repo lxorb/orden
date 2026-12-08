@@ -1,5 +1,5 @@
 import type { Priority as QuickPriority } from '@orden/markdown/task-line'
-import { dayOf, shownTodos, sortedTodos } from './query'
+import { momentOf, shownTodos, sortedTodos } from './query'
 import { openTodos, todos } from './start.svelte'
 import { fittedDescription, titledOf, type Priority, type Todo } from './todo'
 
@@ -8,6 +8,7 @@ interface TaskOut {
   text: string
   status?: string
   due?: string
+  time?: string
   priority?: number
   repeat?: string
 }
@@ -22,6 +23,7 @@ const taskOut = (todo: Todo): TaskOut => ({
   text: todo.title,
   ...(todo.done ? { status: 'x' } : {}),
   ...(todo.deadline === null ? {} : { due: todo.deadline }),
+  ...(todo.deadlineTime === null ? {} : { time: todo.deadlineTime }),
   ...(todo.priority === 0 ? {} : { priority: 4 - todo.priority }),
   ...(todo.repeat === null ? {} : { repeat: todo.repeat }),
 })
@@ -42,7 +44,9 @@ export async function addTask(text: string, options: { typed?: boolean } = {}): 
     ...titledOf(read.title.trim() || said),
     labels: read.labels,
     start: read.start ?? null,
+    startTime: read.startTime ?? null,
     deadline: read.deadline ?? null,
+    deadlineTime: read.deadlineTime ?? null,
     priority: read.priority ?? 0,
     repeat: read.repeat ?? null,
   })
@@ -54,7 +58,9 @@ export interface Asked {
   readonly fields: {
     readonly tags: readonly string[]
     readonly due?: string
+    readonly time?: string
     readonly deadline?: string
+    readonly deadlineTime?: string
     readonly priority?: QuickPriority
     readonly recurrence?: string
   }
@@ -62,12 +68,15 @@ export interface Asked {
 export async function addEntry(entry: Asked): Promise<Todo | null> {
   await openTodos()
   const titled = titledOf(entry.text)
+  const { due = null, time = null, deadline = null, deadlineTime = null } = entry.fields
   const made = await todos.add({
     title: titled.title,
     description: fittedDescription([titled.description, entry.description].filter(Boolean).join('\n\n')),
     labels: entry.fields.tags,
-    start: entry.fields.due ?? null,
-    deadline: entry.fields.deadline ?? null,
+    start: due,
+    startTime: due === null ? null : time,
+    deadline,
+    deadlineTime: deadline === null ? null : deadlineTime,
     priority: priorityOf(entry.fields.priority),
     repeat: entry.fields.recurrence ?? null,
   })
@@ -79,7 +88,7 @@ export async function tickTask(id: string, done: boolean): Promise<boolean> {
 }
 export async function listed(): Promise<{ total: number; tasks: TaskOut[] }> {
   await openTodos()
-  const shown = sortedTodos(shownTodos(todos.todos, { label: null, today: dayOf() }), 'deadline').filter(
+  const shown = sortedTodos(shownTodos(todos.todos, { label: null, now: momentOf() }), 'deadline').filter(
     (one) => !one.done,
   )
   return { total: shown.length, tasks: shown.slice(0, 50).map(taskOut) }

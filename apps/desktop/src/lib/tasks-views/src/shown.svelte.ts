@@ -9,7 +9,7 @@ import {
   movedColumns,
   orderedColumns,
   todos as held,
-  dayOf,
+  dayIn,
   type Filter,
   isSort,
   labelsOf,
@@ -18,6 +18,7 @@ import {
   sortedTodos,
   type Todo,
 } from '../../tasks-model/src/api'
+import { momentNow } from './now'
 
 export const SORT_NAMES: Readonly<Record<Sort, string>> = {
   deadline: 'Deadline',
@@ -33,7 +34,7 @@ export interface Space {
 export interface ShownWorld {
   todos(): readonly Todo[]
   activeSpace(): Space | null
-  today(): string
+  now(): string
   kept(): unknown
   keep(value: unknown): void
   board(): Board
@@ -111,7 +112,7 @@ export class Shown {
   }
   get columns(): Column[] {
     const grouping = this.grouping
-    return orderedColumns(columnsOf(this.todos, grouping, this.world.today()), this.world.board().columns[grouping])
+    return orderedColumns(columnsOf(this.todos, grouping, this.world.now()), this.world.board().columns[grouping])
   }
   async moveColumn(key: string, to: number): Promise<void> {
     const board = this.world.board()
@@ -135,7 +136,7 @@ export class Shown {
     this.remember({ folded: this.folded })
   }
   get groups(): Column[] {
-    return this.group === null ? [] : columnsOf(this.todos, this.group, this.world.today())
+    return this.group === null ? [] : columnsOf(this.todos, this.group, this.world.now())
   }
   setLabel(value: string | null): void {
     this.label = value
@@ -148,22 +149,24 @@ export class Shown {
     const label = this.label
     return {
       label: label !== null && this.labels.includes(label) ? label : ALL_LABELS,
-      today: this.world.today(),
+      now: this.world.now(),
       done: this.showDone,
       anyStart: this.anyStart,
       keep: this.lingering,
     }
   }
+  get today(): string {
+    return dayIn(this.world.now())
+  }
   get labels(): string[] {
-    const today = this.world.today()
     const shown = shownTodos(this.world.todos(), {
       label: ALL_LABELS,
-      today,
+      now: this.world.now(),
       done: this.showDone,
       anyStart: this.anyStart,
       keep: this.lingering,
     })
-    return labelsOf(shown, { today, done: true })
+    return labelsOf(shown, { done: true })
   }
   get todos(): Todo[] {
     return sortedTodos(shownTodos(this.world.todos(), this.filter), this.sort, this.lingering)
@@ -185,7 +188,7 @@ export function shellWorld(todos: () => readonly Todo[]): ShownWorld {
       const space = workspace()?.activeSpace ?? null
       return space ? { id: space.id, name: space.name } : null
     },
-    today: () => dayOf(),
+    now: momentNow,
     kept: () => storage()?.json(KEPT),
     keep: (value) => void storage()?.keepJson(KEPT, value),
     board: () => held.board,

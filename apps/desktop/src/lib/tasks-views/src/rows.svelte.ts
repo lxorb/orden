@@ -12,10 +12,10 @@ import Target from 'lucide/dist/esm/icons/target.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import type { IconNode } from 'lucide'
 import { keyHint, keyPressed } from '@orden/contracts'
-import { dayAfter, PRIORITIES, PRIORITY_NAMES, type Todo, type TodoPatch } from '../../tasks-model/src/api'
+import { dayAfter, dueOn, PRIORITIES, PRIORITY_NAMES, type Todo, type TodoPatch } from '../../tasks-model/src/api'
 import { Selection } from '../../tree/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
-import { patchTodos, removeTodos, tickTodos } from './acts'
+import { patchTodo, patchTodos, removeTodos, tickTodos } from './acts'
 import type { Shown } from './shown.svelte'
 
 export interface RowsHost {
@@ -84,13 +84,17 @@ export class TodoRows {
     const chosen = this.host.order().filter((one) => going.includes(one.id))
     const done = !chosen.every((one) => one.done)
     const set = (patch: TodoPatch) => () => void patchTodos(going, patch)
-    const today = this.host.shown.filter.today
+    const { today } = this.host.shown
+    const { now } = this.host.shown.filter
+    const move = (key: 'start' | 'deadline', day: string | null) => () => {
+      for (const one of chosen) void patchTodo(one.id, key === 'start' ? { start: day } : dueOn(one, day, now))
+    }
     const days = (key: 'start' | 'deadline') => (): Promise<MenuEntry[]> =>
       Promise.resolve(
         DAYS.map(([label, ahead, icon]) => ({
           label,
           icon,
-          run: set({ [key]: ahead === null ? null : dayAfter(today, ahead) }),
+          run: move(key, ahead === null ? null : dayAfter(today, ahead)),
         })),
       )
     const items: MenuEntry[] = [

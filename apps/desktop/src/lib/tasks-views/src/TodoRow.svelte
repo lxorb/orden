@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { PRIORITY_NAMES, priorityTone, type Todo } from '../../tasks-model/src/api'
-  import { dayWords } from '../../ui-controls/src/api'
+  import { dayIn, isOverdue, PRIORITY_NAMES, priorityTone, type Todo } from '../../tasks-model/src/api'
+  import { momentWords } from '../../ui-controls/src/api'
   import { longPress } from '../../ui-kit/src/api'
   import { linksIn } from './acts'
   import { rowMenu } from './rows.svelte'
@@ -8,7 +8,7 @@
 
   const {
     todo,
-    today,
+    now,
     open,
     showLabels = true,
     picked = false,
@@ -23,7 +23,7 @@
     onnote,
   }: {
     todo: Todo
-    today: string
+    now: string
     open: boolean
     showLabels?: boolean
     picked?: boolean
@@ -37,7 +37,7 @@
     onai?: () => void
     onnote?: (name: string) => unknown
   } = $props()
-  const late = $derived(!todo.done && todo.deadline !== null && todo.deadline < today)
+  const late = $derived(!todo.done && isOverdue(todo, now))
   const subtasksDone = $derived(todo.subtasks.filter((one) => one.done).length)
   const notes = $derived(linksIn(todo.description))
   const tone = $derived(priorityTone(todo.priority))
@@ -105,7 +105,7 @@
             <span class="deadline" class:late data-deadline={todo.deadline} title={late ? 'Overdue' : undefined}>
               <svg viewBox="0 0 16 16" aria-hidden="true"
                 ><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /></svg
-              >{dayWords(todo.deadline, today, 'short')}</span
+              >{momentWords(todo.deadline, todo.deadlineTime, dayIn(now), 'short')}</span
             >
           {/if}
           {#if repeats !== null}

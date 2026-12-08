@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { reactive } from '../../../../test/effects/runes.svelte'
-import type { Todo } from '../../tasks-model/src/api'
+import { dayOf, type Todo } from '../../tasks-model/src/api'
 
 const TodoEditor = (await import('../src/TodoEditor.svelte')).default
 const todo = (over: Partial<Todo>): Todo => ({
@@ -10,7 +10,9 @@ const todo = (over: Partial<Todo>): Todo => ({
   description: 'about the trip',
   labels: [],
   start: null,
+  startTime: null,
   deadline: null,
+  deadlineTime: null,
   priority: 0,
   done: false,
   doneAt: null,
@@ -120,6 +122,36 @@ describe('the todo editor draws its fields with the app controls', () => {
     flushSync()
     expect(onchange).toHaveBeenCalledWith({ deadline: '2099-01-12' })
     expect(document.querySelectorAll('[aria-label="Choose a date"]')[1]?.getAttribute('aria-expanded')).toBe('false')
+  })
+  test('a time beside the day is typed in the same field, and taken off there', () => {
+    const { props, onchange, field } = editor(todo({ start: '2099-01-01' }))
+    const typed = (words: string) => {
+      field('Start date').value = words
+      field('Start date').dispatchEvent(new Event('change', { bubbles: true }))
+      flushSync()
+    }
+    typed('2099-01-01 13:00')
+    expect(onchange).toHaveBeenLastCalledWith({ startTime: '13:00' })
+    props.todo = todo({ start: '2099-01-01', startTime: '13:00' })
+    flushSync()
+    typed('2099-01-02')
+    expect(onchange).toHaveBeenLastCalledWith({ start: '2099-01-02', startTime: null })
+  })
+  test('a time picked under the calendar of an undated todo is today, and the day picked next keeps it', () => {
+    const { onchange } = editor(todo({}))
+    document.querySelectorAll<HTMLButtonElement>('[aria-label="Choose a date"]')[1]?.click()
+    flushSync()
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Deadline"]')
+    const time = dialog?.querySelector<HTMLInputElement>('input[aria-label="Time"]')
+    if (!time) throw new Error('no time')
+    time.value = '1pm'
+    time.dispatchEvent(new Event('change', { bubbles: true }))
+    flushSync()
+    expect(onchange).toHaveBeenLastCalledWith({ deadline: dayOf(), deadlineTime: '13:00' })
+    const other = dialog?.querySelector<HTMLButtonElement>('[data-day]:not([aria-current])')
+    other?.click()
+    flushSync()
+    expect(onchange).toHaveBeenLastCalledWith({ deadline: other?.dataset.day, deadlineTime: '13:00' })
   })
   test('with no repeat the sheet shows no rule field and no switch, Custom shows the rule field, and Priority has no dot', () => {
     editor(todo({}))

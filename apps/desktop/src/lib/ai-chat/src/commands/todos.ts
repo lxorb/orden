@@ -5,7 +5,7 @@ const PLAN = [
   'Plan my day.',
   "Read today's todos and what is overdue with list_tasks.",
   'Weigh priorities, deadlines, durations and what is overdue, and propose an order that fits one day, with a time for each task that has to happen at one.',
-  'Then write it: for each todo you scheduled, update_task with its start date, and move what does not fit today to a later day.',
+  'Then write it: for each todo you scheduled, update_task with its start date, its startTime where it has one, and move what does not fit today to a later day.',
   'Change nothing else. End with the plan as a short list, earliest first.',
 ].join(' ')
 export function planDay(host: Host, thread: Thread | null, args: string): void {

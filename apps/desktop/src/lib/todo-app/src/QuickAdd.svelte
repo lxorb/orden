@@ -25,7 +25,7 @@
     if (!read) return
     const patch = typedPatch(read)
     const dated = patch.start !== undefined || patch.deadline !== undefined
-    const today = shown.filter.today
+    const today = shown.today
     await addTodo(
       shown,
       read.title,

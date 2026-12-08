@@ -7,7 +7,7 @@ import { DE } from './de'
 import { EN, EN_US } from './en'
 import type { Grammar } from './grammar'
 import { repeatAt } from './repeat'
-import { askedDay, type Clock, clockOf, dayAt, timeAt, whenAt } from './when'
+import { askedTime, type Clock, clockedDay, clockOf, dayAt, timeAt, whenAt } from './when'
 import { bare, type Word, wordsOf } from './words'
 
 export type ChipKind = 'when' | 'repeat' | 'priority' | 'tag' | 'assignee' | 'remind' | 'deadline' | 'duration'
@@ -25,6 +25,7 @@ export interface QuickFields {
   assignee?: string
   remind: Remind[]
   deadline?: string
+  deadlineTime?: string
   duration?: number
 }
 export interface QuickAdd {
@@ -84,7 +85,11 @@ function remindAt(words: readonly Word[], at: number, g: Grammar, clock: Clock):
     },
   }
 }
-function deadlineAt(words: readonly Word[], at: number, g: Grammar, clock: Clock): Found | null {
+function dueBy(into: QuickAdd, day: string, time: string | undefined) {
+  into.fields.deadline = day
+  if (time) into.fields.deadlineTime = time
+}
+function deadlineAt(words: readonly Word[], at: number, g: Grammar, clock: Clock, todo: boolean): Found | null {
   const first = words[at]
   if (!first?.raw.startsWith('{')) return null
   let close = at
@@ -97,9 +102,10 @@ function deadlineAt(words: readonly Word[], at: number, g: Grammar, clock: Clock
     return { ...word, raw, key: raw.toLowerCase().replace(/[,;]+$/u, '') }
   })
   const day = dayAt(inner, 0, g, clock, true)
-  if (!day?.day || day.end !== inner.length) return null
+  const time = todo && day ? askedTime(inner, day.end, g) : null
+  if (!day?.day || (time ?? day).end !== inner.length) return null
   const date = day.day
-  return { kind: 'deadline', at, end: close + 1, apply: (into) => (into.fields.deadline = date) }
+  return { kind: 'deadline', at, end: close + 1, apply: (into) => dueBy(into, date, time?.time) }
 }
 function durationAt(words: readonly Word[], at: number, g: Grammar): Found | null {
   const lead = g.lasting.has(bare(words[at])) ? 1 : 0
@@ -156,16 +162,18 @@ function wordAt(words: readonly Word[], at: number): Found | null {
   return null
 }
 function foundAt(words: readonly Word[], at: number, g: Grammar, clock: Clock, todo: boolean): Found | null {
-  const marked = wordAt(words, at) ?? remindAt(words, at, g, clock) ?? deadlineAt(words, at, g, clock)
+  const marked = wordAt(words, at) ?? remindAt(words, at, g, clock) ?? deadlineAt(words, at, g, clock, todo)
   if (marked) return marked
   const repeat = repeatAt(words, at, g, clock)
   if (repeat) {
     const text = ruleText(repeat.rule)
-    const { rule, first, time } = repeat
+    const { rule, first } = repeat
+    const said = todo && !repeat.time ? askedTime(words, repeat.end, g) : null
+    const time = repeat.time ?? said?.time
     return {
       kind: 'repeat',
       at,
-      end: repeat.end,
+      end: said?.end ?? repeat.end,
       slots: ['repeat'],
       apply(into) {
         into.fields.recurrence = text
@@ -182,15 +190,15 @@ function foundAt(words: readonly Word[], at: number, g: Grammar, clock: Clock, t
   }
   const duration = durationAt(words, at, g)
   if (duration) return duration
-  const when = todo ? askedDay(words, at, g, clock, false) : whenAt(words, at, g, clock)
+  const when = todo ? clockedDay(words, at, g, clock) : whenAt(words, at, g, clock)
   if (!when) return null
   const { day, time } = when
-  if (day && !time && g.deadlineWords.has(bare(words[at]))) {
+  if (day && (todo || !time) && g.deadlineWords.has(bare(words[at]))) {
     return {
       kind: 'deadline',
       at,
       end: when.end,
-      apply: (into) => (into.fields.deadline = day),
+      apply: (into) => dueBy(into, day, time),
     }
   }
   return {
@@ -227,7 +235,9 @@ export interface TypedTodo {
   title: string
   labels: string[]
   start?: string
+  startTime?: string
   deadline?: string
+  deadlineTime?: string
   priority?: 0 | 1 | 2 | 3
   repeat?: string
   chips: Chip[]
@@ -237,8 +247,10 @@ export function parseTodo(text: string, langs: readonly string[], now: Date, opt
   const { text: title, fields, chips } = scan(text, langs, now, options, true)
   const out: TypedTodo = { title, labels: fields.tags, chips }
   if (fields.due !== undefined) out.start = fields.due
+  if (fields.time !== undefined) out.startTime = fields.time
   if (fields.recurrence !== undefined) out.repeat = fields.recurrence
   if (fields.deadline !== undefined) out.deadline = fields.deadline
+  if (fields.deadlineTime !== undefined) out.deadlineTime = fields.deadlineTime
   if (fields.priority !== undefined) out.priority = (4 - fields.priority) as 0 | 1 | 2 | 3
   return out
 }

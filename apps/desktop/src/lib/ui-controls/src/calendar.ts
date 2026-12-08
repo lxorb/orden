@@ -92,7 +92,10 @@ export function readDate(typed: string, today = todayIso()): string | null {
   return dateOf(iso) ? iso : null
 }
 export function readClock(typed: string): string | null {
-  const words = typed.trim().toLowerCase().replace(/\s+/g, '')
+  const words = typed
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/([ap])\.m\.?$/, '$1m')
   const parts = /^(\d{1,2})(?:[:.h]?(\d{2}))?(am|pm|a|p)?$/.exec(words)
   if (!parts) return null
   let hours = Number(parts[1])
@@ -117,6 +120,15 @@ export function hourWords(hour: number): string {
     .map((part) => part.value)
     .join(' ')
 }
+export const momentShown = (iso: string, clock: string): string =>
+  [iso && dateWords(iso), clock && clockWords(clock)].filter(Boolean).join(' ')
+const CLOCK_LAST = /^(.+?)[\s,]+(\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?)$/i
+export function readMoment(typed: string): { iso: string; clock: string } | null {
+  const parts = CLOCK_LAST.exec(typed.trim())
+  const iso = readDate(parts?.[1] ?? typed)
+  const clock = parts?.[2] ? readClock(parts[2]) : ''
+  return iso === null || clock === null ? null : { iso, clock }
+}
 export function clockAfter(clock: string, minutes: number): string {
   const parts = /^(\d{2}):(\d{2})/.exec(clock)
   const now = parts ? Number(parts[1]) * 60 + Number(parts[2]) : 0
@@ -136,4 +148,13 @@ export function dayWords(iso: string, today = todayIso(), weekday: 'long' | 'sho
     date,
     sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' },
   )
+}
+export function momentWords(
+  iso: string,
+  clock: string | null | undefined,
+  today = todayIso(),
+  weekday: 'long' | 'short' = 'long',
+): string {
+  const day = dayWords(iso, today, weekday)
+  return clock ? `${day} ${clockWords(clock)}` : day
 }

@@ -19,6 +19,7 @@ import {
 } from '../src/api'
 
 const TODAY = '2026-11-28'
+const NOW = `${TODAY}T12:00`
 let made = 0
 const todo = (over: Record<string, unknown> = {}) => ({
   id: `t${String(++made)}`,
@@ -26,7 +27,9 @@ const todo = (over: Record<string, unknown> = {}) => ({
   description: '',
   labels: [] as string[],
   start: null as string | null,
+  startTime: null,
   deadline: null as string | null,
+  deadlineTime: null,
   priority: 0 as const,
   done: false,
   doneAt: null,
@@ -128,12 +131,19 @@ describe('Today, Upcoming and All', () => {
         groupsOf(
           all.filter((one) => !one.done),
           'today',
-          TODAY,
+          NOW,
         ),
       ),
     ).toEqual([
       ['late', true, ['late']],
       ['today', false, ['due', 'begun']],
+    ])
+  })
+  test('a deadline today is overdue once its time is past', () => {
+    const at = (deadlineTime: string) => todo({ title: deadlineTime, deadline: TODAY, deadlineTime })
+    expect(titles(groupsOf([at('11:00'), at('13:00')], 'today', NOW))).toEqual([
+      ['late', true, ['11:00']],
+      ['today', false, ['13:00']],
     ])
   })
   test('Upcoming is grouped by the day a todo is due, else starts; All holds every one', () => {
@@ -142,15 +152,15 @@ describe('Today, Upcoming and All', () => {
         groupsOf(
           all.filter((one) => !one.done),
           'upcoming',
-          TODAY,
+          NOW,
         ),
       ),
     ).toEqual([
       ['2026-11-29', false, ['soon']],
       ['2026-12-01', false, ['later']],
     ])
-    expect(groupsOf(all, 'all', TODAY)[0]?.todos).toHaveLength(7)
-    expect(groupsOf([], 'all', TODAY)).toEqual([])
+    expect(groupsOf(all, 'all', NOW)[0]?.todos).toHaveLength(7)
+    expect(groupsOf([], 'all', NOW)).toEqual([])
   })
   test('counts only what is not done', () => {
     expect(countsOf(all, TODAY)).toEqual({ today: 3, upcoming: 2, all: 6 })

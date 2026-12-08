@@ -25,7 +25,6 @@ export function dayRows(
   today: string,
   set: (when: { due: string | null; time?: string | null }) => void,
   ask: Ask,
-  timed = true,
 ): MenuEntry[] {
   const day = (due: string) => ({
     label: dayWords(due, today),
@@ -46,16 +45,12 @@ export function dayRows(
       asks: true,
       run: () => void ask('date', current.due).then((due) => due && set({ due })),
     },
-    ...(timed
-      ? [
-          {
-            label: 'Set a time…',
-            icon: Clock,
-            asks: true,
-            run: () => void ask('time', current.time).then((time) => time && set({ due: current.due ?? today, time })),
-          },
-        ]
-      : []),
+    {
+      label: 'Set a time…',
+      icon: Clock,
+      asks: true,
+      run: () => void ask('time', current.time).then((time) => time && set({ due: current.due ?? today, time })),
+    },
     ...(current.due ? [DIVIDER, { label: 'No date', icon: CalendarX, run: () => set({ due: null, time: null }) }] : []),
   ]
 }

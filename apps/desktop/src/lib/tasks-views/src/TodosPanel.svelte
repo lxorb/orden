@@ -157,7 +157,7 @@
                 <div use:carrying.card={{ todo, column: group.key }}>
                   <TodoRow
                     {todo}
-                    today={shown.filter.today}
+                    now={shown.filter.now}
                     open={openId === todo.id}
                     showLabels={shown.group !== 'label' || todo.labels.length > 1}
                     lifted={carrying.drag.carries(todo.id)}

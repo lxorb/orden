@@ -13,13 +13,16 @@ import {
 } from '../src/board'
 
 const TODAY = '2026-11-19'
+const NOW = `${TODAY}T12:00`
 const todo = (over: Partial<Todo>): Todo => ({
   id: 'x',
   title: 'a todo',
   description: '',
   labels: [],
   start: null,
+  startTime: null,
   deadline: null,
+  deadlineTime: null,
   priority: 0,
   done: false,
   doneAt: null,
@@ -34,12 +37,15 @@ describe('the board', () => {
   test('counts days across a month and a year', () => {
     expect(dayAfter('2026-11-30', 1)).toBe('2026-12-01')
     expect(dayAfter('2026-12-31', 1)).toBe('2027-01-01')
-    expect(dueOf('2026-11-18', TODAY)).toBe('overdue')
-    expect(dueOf(TODAY, TODAY)).toBe('today')
-    expect(dueOf('2026-11-20', TODAY)).toBe('tomorrow')
-    expect(dueOf('2026-11-26', TODAY)).toBe('week')
-    expect(dueOf('2026-11-27', TODAY)).toBe('later')
-    expect(dueOf(null, TODAY)).toBe('none')
+    const due = (deadline: string | null, deadlineTime: string | null = null) => dueOf({ deadline, deadlineTime }, NOW)
+    expect(due('2026-11-18')).toBe('overdue')
+    expect(due(TODAY)).toBe('today')
+    expect(due(TODAY, '11:59')).toBe('overdue')
+    expect(due(TODAY, '12:00')).toBe('today')
+    expect(due('2026-11-20')).toBe('tomorrow')
+    expect(due('2026-11-26')).toBe('week')
+    expect(due('2026-11-27')).toBe('later')
+    expect(due(null)).toBe('none')
   })
   test('groups by label, deadline and priority, never by space, with an empty column to drop or add into', () => {
     const all = [
@@ -47,12 +53,12 @@ describe('the board', () => {
       todo({ id: 'b', deadline: TODAY, priority: 1 }),
       todo({ id: 'c', deadline: '2027-02-01' }),
     ]
-    expect(keys(columnsOf(all, 'label', TODAY))).toEqual([
+    expect(keys(columnsOf(all, 'label', NOW))).toEqual([
       ['work', ['a']],
       ['', ['b', 'c']],
     ])
-    expect(keys(columnsOf([], 'label', TODAY))).toEqual([['', []]])
-    expect(keys(columnsOf(all, 'deadline', TODAY))).toEqual([
+    expect(keys(columnsOf([], 'label', NOW))).toEqual([['', []]])
+    expect(keys(columnsOf(all, 'deadline', NOW))).toEqual([
       ['overdue', ['a']],
       ['today', ['b']],
       ['tomorrow', []],
@@ -60,8 +66,8 @@ describe('the board', () => {
       ['later', ['c']],
       ['none', []],
     ])
-    expect(columnsOf(all.slice(1, 2), 'deadline', TODAY)[0]?.key).toBe('today')
-    expect(keys(columnsOf(all, 'priority', TODAY))).toEqual([
+    expect(columnsOf(all.slice(1, 2), 'deadline', NOW)[0]?.key).toBe('today')
+    expect(keys(columnsOf(all, 'priority', NOW))).toEqual([
       ['3', ['a']],
       ['2', []],
       ['1', ['b']],
@@ -87,15 +93,21 @@ describe('the board', () => {
   })
   test('a todo dragged to another column takes its value, and a label swaps for the new one', () => {
     const one = todo({ labels: ['work', 'calls'], deadline: '2026-11-22' })
-    expect(movedPatch(one, 'label', 'work', 'home', TODAY)).toEqual({ labels: ['calls', 'home'] })
-    expect(movedPatch(one, 'label', 'work', '', TODAY)).toEqual({ labels: [] })
-    expect(movedPatch(todo({}), 'label', '', 'home', TODAY)).toEqual({ labels: ['home'] })
-    expect(movedPatch(one, 'deadline', 'week', 'today', TODAY)).toEqual({ deadline: TODAY })
-    expect(movedPatch(one, 'deadline', 'later', 'week', TODAY)).toBeNull()
-    expect(movedPatch(one, 'priority', '0', '3', TODAY)).toEqual({ priority: 3 })
+    expect(movedPatch(one, 'label', 'work', 'home', NOW)).toEqual({ labels: ['calls', 'home'] })
+    expect(movedPatch(one, 'label', 'work', '', NOW)).toEqual({ labels: [] })
+    expect(movedPatch(todo({}), 'label', '', 'home', NOW)).toEqual({ labels: ['home'] })
+    expect(movedPatch(one, 'deadline', 'week', 'today', NOW)).toEqual({ deadline: TODAY })
+    expect(movedPatch(one, 'deadline', 'later', 'week', NOW)).toBeNull()
+    expect(movedPatch(one, 'priority', '0', '3', NOW)).toEqual({ priority: 3 })
+    const timed = (deadlineTime: string) => todo({ deadline: '2026-11-18', deadlineTime })
+    expect(movedPatch(timed('13:00'), 'deadline', 'overdue', 'today', NOW)).toEqual({ deadline: TODAY })
+    expect(movedPatch(timed('11:00'), 'deadline', 'overdue', 'today', NOW)).toEqual({
+      deadline: TODAY,
+      deadlineTime: null,
+    })
   })
   test('columns follow a kept order, and new ones come after in their own order', () => {
-    const columns = columnsOf([todo({ id: 'a', labels: ['b'] }), todo({ id: 'c', labels: ['a', 'c'] })], 'label', TODAY)
+    const columns = columnsOf([todo({ id: 'a', labels: ['b'] }), todo({ id: 'c', labels: ['a', 'c'] })], 'label', NOW)
     expect(orderedColumns(columns, ['c', 'b']).map((one) => one.key)).toEqual(['c', 'b', 'a', ''])
     expect(movedColumns(['a', 'b', 'c'], 'c', 0)).toEqual(['c', 'a', 'b'])
     expect(movedColumns(['a', 'b', 'c'], 'a', 9)).toEqual(['b', 'c', 'a'])
@@ -104,7 +116,7 @@ describe('the board', () => {
     const columns = columnsOf(
       [todo({ id: 'a', labels: ['home'] }), todo({ id: 'b', labels: ['work'] }), todo({ id: 'c' })],
       'label',
-      TODAY,
+      NOW,
     )
     expect(orderedColumns(columns, ['home', '']).map((one) => one.key)).toEqual(['home', 'work', ''])
     expect(orderedColumns(columns, ['', 'home']).map((one) => one.key)).toEqual(['work', '', 'home'])

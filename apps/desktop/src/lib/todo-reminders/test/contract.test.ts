@@ -11,7 +11,9 @@ const todo = (over: Partial<Todo>): Todo => ({
   description: '',
   labels: [],
   start: null,
+  startTime: null,
   deadline: DAY,
+  deadlineTime: null,
   priority: 0,
   done: false,
   doneAt: null,
@@ -28,6 +30,16 @@ describe('the reminders of the account todos', () => {
     expect([one?.title, one?.body, one?.path]).toEqual(['Water the plants', 'Due today', 'tw1'])
     expect(one?.id).toMatch(/^[0-9a-f]{16}$/)
     expect(remindersOf([todo({ deadline: null, start: DAY })], DAWN, 0)[0]?.body).toBe('Starts today')
+  })
+  test('ring at the time of the deadline, else of the start, as long before it as asked', () => {
+    const due = remindersOf([todo({ deadlineTime: '13:00', start: DAY, startTime: '11:00' })], DAWN, 15)
+    expect(due.map((one) => one.at)).toEqual([new Date(2026, 11, 4, 12, 45).getTime()])
+    expect(due[0]?.body).toMatch(/^Due at (13:00|1:00\sPM)$/)
+    const [starts] = remindersOf([todo({ deadline: null, start: DAY, startTime: '13:00' })], DAWN, 0)
+    expect(starts?.at).toBe(new Date(2026, 11, 4, 13).getTime())
+    expect(starts?.body).toMatch(/^Starts at /)
+    const [early] = remindersOf([todo({ deadline: '2026-12-05', deadlineTime: '00:05' })], DAWN, 15)
+    expect(early?.at).toBe(new Date(2026, 11, 4, 23, 50).getTime())
   })
   test('leave out done, undated and passed todos, and all of them when reminders are off', () => {
     expect(remindersOf([todo({ done: true }), todo({ deadline: null })], DAWN, 0)).toEqual([])

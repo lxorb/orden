@@ -13,7 +13,7 @@ export function askOf(todo: Todo, ask = DEFAULT_ASK): string {
     `Todo: ${todo.title}`,
     `Id: ${todo.id}`,
     ...(todo.description.trim() ? [`Description: ${todo.description.trim()}`] : []),
-    ...(todo.deadline ? [`Deadline: ${todo.deadline}`] : []),
+    ...(todo.deadline ? [`Deadline: ${[todo.deadline, todo.deadlineTime].filter(Boolean).join(' ')}`] : []),
     ...(todo.subtasks.length
       ? [`Subtasks: ${todo.subtasks.map((one) => `${one.done ? '[x]' : '[ ]'} ${one.title}`).join('; ')}`]
       : []),

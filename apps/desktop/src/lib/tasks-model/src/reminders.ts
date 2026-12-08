@@ -1,3 +1,4 @@
+import { localDate } from '../../platform/src/api'
 import type { Todo } from './todo'
 
 export const REMIND_AT = 9
@@ -27,9 +28,16 @@ export function remindersOf(todos: readonly Todo[], now: number, before: number,
       const day = one.done ? null : (one.deadline ?? one.start)
       if (day === null) return []
       const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
-      const at = new Date(year, month - 1, date, REMIND_AT, -before).getTime()
+      const due = one.deadline !== null
+      const time = due ? one.deadlineTime : one.startTime
+      const [hour = REMIND_AT, minute = 0] = time?.split(':').map(Number) ?? []
+      const at = new Date(year, month - 1, date, hour, minute - before).getTime()
       if (!(at > now)) return []
-      const body = one.deadline === day ? 'Due today' : 'Starts today'
+      const when =
+        time === null
+          ? 'today'
+          : `at ${localDate(new Date(year, month - 1, date, hour, minute), { hour: 'numeric', minute: '2-digit' })}`
+      const body = `${due ? 'Due' : 'Starts'} ${when}`
       return [{ id: idOf(one.id, at), at, title: one.title, body, space: '', path: one.id, hash: '', line: 0 }]
     })
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))

@@ -72,7 +72,7 @@ export class Carrying {
     if (grouping !== null && moving.length) {
       await Promise.all(
         moving.flatMap((one) => {
-          const patch = movedPatch(one, grouping, was(one), spot.column, shown.filter.today)
+          const patch = movedPatch(one, grouping, was(one), spot.column, shown.filter.now)
           return patch ? [patchTodo(one.id, patch)] : []
         }),
       )
@@ -89,7 +89,7 @@ export class Carrying {
     const placed = [...without.slice(0, at), todo, ...without.slice(at)]
     const grouping = this.host.grouping()
     if (grouping !== null && spot.column !== from) {
-      const patch = movedPatch(todo, grouping, from, spot.column, shown.filter.today)
+      const patch = movedPatch(todo, grouping, from, spot.column, shown.filter.now)
       if (patch) await patchTodo(todo.id, patch)
       if (shown.sort !== 'manual') return
     } else if (list.findIndex((one) => one.id === todo.id) === at) return

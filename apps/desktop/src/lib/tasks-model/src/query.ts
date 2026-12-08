@@ -1,3 +1,4 @@
+import { dueMoment, hasBegun } from '@orden/bases'
 import { dayOf } from '../../platform/src/api'
 import type { Todo } from './todo'
 
@@ -7,14 +8,19 @@ export const isSort = (value: unknown): value is Sort =>
   typeof value === 'string' && (SORTS as readonly string[]).includes(value)
 export interface Filter {
   readonly label: string | null
-  readonly today: string
+  readonly now: string
   readonly done?: boolean
   readonly anyStart?: boolean
   readonly keep?: readonly string[]
 }
 export const ALL_LABELS = null
 export { dayOf }
-const started = (todo: Todo, today: string): boolean => todo.start === null || todo.start <= today
+export function momentOf(at: number | Date = new Date()): string {
+  const date = typeof at === 'number' ? new Date(at) : at
+  const two = (count: number) => String(count).padStart(2, '0')
+  return `${dayOf(date)}T${two(date.getHours())}:${two(date.getMinutes())}`
+}
+export const dayIn = (moment: string): string => moment.slice(0, 10)
 const hasLabel = (todo: Todo, label: string | null): boolean => label === ALL_LABELS || todo.labels.includes(label)
 const stillShown = (todo: Todo, filter: Pick<Filter, 'done' | 'keep'>): boolean =>
   !todo.done || filter.done === true || (filter.keep?.includes(todo.id) ?? false)
@@ -22,11 +28,11 @@ export const shownTodos = (todos: readonly Todo[], filter: Filter): Todo[] =>
   todos.filter(
     (todo) =>
       stillShown(todo, filter) &&
-      (filter.anyStart === true || started(todo, filter.today)) &&
+      (filter.anyStart === true || hasBegun(todo, filter.now)) &&
       hasLabel(todo, filter.label),
   )
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
-export function labelsOf(todos: readonly Todo[], filter: Pick<Filter, 'today' | 'done' | 'keep'>): string[] {
+export function labelsOf(todos: readonly Todo[], filter: Pick<Filter, 'done' | 'keep'>): string[] {
   const seen = new Set<string>()
   for (const todo of todos) {
     if (!stillShown(todo, filter)) continue
@@ -35,10 +41,11 @@ export function labelsOf(todos: readonly Todo[], filter: Pick<Filter, 'today' | 
   return [...seen].sort(byName)
 }
 const deadlineOrder = (a: Todo, b: Todo): number => {
-  if (a.deadline === b.deadline) return 0
-  if (a.deadline === null) return 1
-  if (b.deadline === null) return -1
-  return a.deadline < b.deadline ? -1 : 1
+  const [first, second] = [dueMoment(a), dueMoment(b)]
+  if (first === second) return 0
+  if (first === null) return 1
+  if (second === null) return -1
+  return first < second ? -1 : 1
 }
 const priorityOrder = (a: Todo, b: Todo): number => b.priority - a.priority
 const manualOrder = (a: Todo, b: Todo): number => a.order - b.order || a.created - b.created

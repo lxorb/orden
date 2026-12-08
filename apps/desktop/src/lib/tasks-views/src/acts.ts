@@ -13,7 +13,9 @@ export function typedPatch(read: TypedTodo): TodoPatch {
   return {
     labels: read.labels,
     ...(read.start === undefined ? {} : { start: read.start }),
+    ...(read.startTime === undefined ? {} : { startTime: read.startTime }),
     ...(read.deadline === undefined ? {} : { deadline: read.deadline }),
+    ...(read.deadlineTime === undefined ? {} : { deadlineTime: read.deadlineTime }),
     ...(read.priority === undefined ? {} : { priority: read.priority }),
     ...(read.repeat === undefined ? {} : { repeat: read.repeat }),
   }

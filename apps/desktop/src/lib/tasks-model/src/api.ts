@@ -13,6 +13,7 @@ export {
 } from './todo'
 export {
   ALL_LABELS,
+  dayIn,
   dayOf,
   type Filter,
   type Group,
@@ -20,12 +21,14 @@ export {
   isSort,
   keepsSort,
   labelsOf,
+  momentOf,
   placedBetween,
   shownTodos,
   type Sort,
   SORTS,
   sortedTodos,
 } from './query'
+export { isOverdue } from '@orden/bases'
 export { followingMoves, relinked } from './relink'
 export { TodoStore, type StoreWorld, type Opening } from './store.svelte'
 export { MemoryTodoDisk, MemoryTodoServer, type TodoDisk, type TodoServer } from './records'
@@ -38,6 +41,7 @@ export {
   columnsOf,
   dayAfter,
   dueOf,
+  dueOn,
   type Grouping,
   GROUPING_NAMES,
   GROUPINGS,

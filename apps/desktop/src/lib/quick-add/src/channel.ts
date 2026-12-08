@@ -25,7 +25,9 @@ function isEntry(value: unknown): value is Entry {
     strings(fields.tags) &&
     Array.isArray(fields.remind) &&
     fields.remind.every(isRemind) &&
-    ['due', 'time', 'recurrence', 'assignee', 'deadline'].every((key) => optional(fields[key], isString)) &&
+    ['due', 'time', 'recurrence', 'assignee', 'deadline', 'deadlineTime'].every((key) =>
+      optional(fields[key], isString),
+    ) &&
     optional(fields.priority, (one) => one === 1 || one === 2 || one === 3 || one === 4) &&
     optional(fields.duration, (one) => typeof one === 'number' && one > 0) &&
     optional(value.description, isString)

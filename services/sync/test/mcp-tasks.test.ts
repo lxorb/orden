@@ -97,6 +97,29 @@ describe('the todos, with Orden closed', () => {
     }[]
     expect(rows.map((one) => one.id)).toContain(id)
   })
+  test('a time is kept on its day, sorts within it, moves with a repeat and goes with its day', async () => {
+    const key = await connector()
+    await json(key, 'add_task', { title: 'All day', deadline: '2026-10-06', priority: 3 })
+    const added = await json(key, 'add_task', {
+      title: 'Call the bank',
+      start: '2026-10-05',
+      startTime: '09:30',
+      deadline: '2026-10-06',
+      deadlineTime: '13:00',
+      repeat: 'every day',
+    })
+    expect(added).toMatchObject({ startTime: '09:30', deadlineTime: '13:00' })
+    expect((await json(key, 'list_tasks')).todos.map((one) => one.title)).toEqual(['Call the bank', 'All day'])
+    const id = added.id as string
+    expect(await json(key, 'update_task', { id, done: true })).toMatchObject({
+      startTime: '09:30',
+      deadlineTime: '13:00',
+    })
+    expect(await json(key, 'update_task', { id, start: '' })).toMatchObject({ start: null, startTime: null })
+    expect(await json(key, 'update_task', { id, deadlineTime: '' })).toMatchObject({ deadlineTime: null })
+    expect(await tool(key, 'update_task', { id, startTime: '09:30' })).toContain('startTime needs a start.')
+    expect(await tool(key, 'update_task', { id, deadlineTime: '9am' })).toContain('deadlineTime is a time as HH:MM.')
+  })
   test('a change lands over what a device with a clock ahead wrote to the same field', async () => {
     const key = await connector()
     const id = (await json(key, 'add_task', { title: 'Call the bank' })).id as string

@@ -1,3 +1,4 @@
+import { timesWith, timeWithoutDay } from '@orden/bases'
 import { err, failure, ok, type Result } from '@orden/contracts'
 import { type Kept, TodoRecords, type TodoDisk, type TodoServer } from './records'
 import { dayOf, nextOrder } from './query'
@@ -27,10 +28,17 @@ export interface StoreWorld {
 }
 const missing = (what: string) => err(failure('tasks-model', 'missing', what))
 const refused = (what: string) => err(failure('tasks-model', 'invalid', what))
+const DAYLESS = { startTime: 'startTime needs a start', deadlineTime: 'deadlineTime needs a deadline' } as const
 const RULE = 'repeat is a rule like "every 3 days" or "every! 10 days"'
 interface Moved {
   readonly copy: string
   readonly was: Pick<Todo, 'start' | 'deadline' | 'repeat' | 'subtasks'>
+}
+async function checked(patch: TodoPatch, was?: Todo): Promise<Result<TodoPatch>> {
+  const plain = checkedPatch(patch)
+  if (!plain.ok) return plain
+  const dayless = timeWithoutDay(plain.value, was)
+  return dayless ? refused(DAYLESS[dayless]) : ruled(was ? timesWith(plain.value, was) : plain.value)
 }
 async function ruled(patch: TodoPatch): Promise<Result<TodoPatch>> {
   if (typeof patch.repeat !== 'string') return ok(patch)
@@ -153,9 +161,8 @@ export class TodoStore {
   async add(patch: TodoPatch & { title: string }): Promise<Result<Todo>> {
     const records = this.records
     if (!records) return missing('the todos are not open yet')
-    const plain = checkedPatch(patch)
-    const checked = plain.ok ? await ruled(plain.value) : plain
-    if (!checked.ok) return checked
+    const read = await checked(patch)
+    if (!read.ok) return read
     const id = newId()
     const now = this.world.now()
     const fields = fieldsOf({
@@ -168,7 +175,7 @@ export class TodoStore {
       subtasks: [],
       repeat: null,
       order: nextOrder(this.todos),
-      ...checked.value,
+      ...read.value,
     })
     const whole = { ...fields, kind: KIND, created: now, doneAt: null }
     const fits = fitsOneChange(id, whole, this.device)
@@ -204,23 +211,21 @@ export class TodoStore {
     const today = dayOf(this.world.now())
     const next = nextRepeat({ repeat: was.repeat, start: was.start, deadline: was.deadline }, today)
     if (!next) return this.patched(was, patch)
-    const plain = checkedPatch(patch)
-    const checked = plain.ok ? await ruled(plain.value) : plain
-    if (!checked.ok) return checked
-    return this.moveOn(was, checked.value, next, doneCopyId(was, today))
+    const read = await checked(patch, was)
+    if (!read.ok) return read
+    return this.moveOn(was, read.value, next, doneCopyId(was, today))
   }
   private async patched(was: Todo, patch: TodoPatch): Promise<Result<Todo>> {
     const records = this.records
     if (!records) return missing('the todos are not open yet')
     const id = was.id
-    const plain = checkedPatch(patch)
-    const checked = plain.ok ? await ruled(plain.value) : plain
-    if (!checked.ok) return checked
+    const read = await checked(patch, was)
+    if (!read.ok) return read
     const back = this.moved.find((one) => one.id === id)
-    if (checked.value.done === false && !was.done && back) return this.moveBack(id, back)
-    const fields = fieldsOf(checked.value)
-    if (checked.value.done !== undefined && checked.value.done !== was.done) {
-      fields.doneAt = checked.value.done ? this.world.now() : null
+    if (read.value.done === false && !was.done && back) return this.moveBack(id, back)
+    const fields = fieldsOf(read.value)
+    if (read.value.done !== undefined && read.value.done !== was.done) {
+      fields.doneAt = read.value.done ? this.world.now() : null
     }
     if (!Object.keys(fields).length) return ok(was)
     const fits = fitsOneChange(id, { ...records.fieldsOf(id), ...fields }, this.device)
@@ -239,13 +244,15 @@ export class TodoStore {
     const records = this.records
     if (!records) return missing('the todos are not open yet')
     const now = this.world.now()
-    const { title, description, labels, start, deadline, priority, subtasks, order } = was
+    const { title, description, labels, start, startTime, deadline, deadlineTime, priority, subtasks, order } = was
     const kept = fieldsOf({
       title,
       description,
       labels,
       start,
+      startTime,
       deadline,
+      deadlineTime,
       priority,
       subtasks,
       order,
@@ -254,9 +261,8 @@ export class TodoStore {
     })
     const fields = fieldsOf({
       ...patch,
+      ...timesWith({ start: next.start, deadline: next.deadline }, was),
       done: false,
-      start: next.start,
-      deadline: next.deadline,
       repeat: next.repeat,
       subtasks: was.subtasks.map((one) => ({ ...one, done: false })),
     })

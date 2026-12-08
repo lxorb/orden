@@ -30,7 +30,7 @@ function shownOf(mine: string, where: 'panel' | 'board' = 'board', group?: (id: 
   const world: ShownWorld = {
     todos: () => todos.todos.filter((one) => one.title.startsWith(mine)),
     activeSpace: () => null,
-    today: () => '2026-11-19',
+    now: () => '2026-11-19T12:00',
     kept: () => undefined,
     keep: () => undefined,
     board: () => board,

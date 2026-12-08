@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import {
   clockAfter,
   clockWords,
@@ -9,7 +9,9 @@ import {
   monthGrid,
   monthsAfter,
   readClock,
+  momentShown,
   readDate,
+  readMoment,
   weekBounds,
 } from './calendar'
 
@@ -24,6 +26,17 @@ describe('a day is written as the date fields show it and read back', () => {
     for (const iso of ['2026-11-19', '2027-01-05', '2028-02-29', '1999-12-31']) {
       expect(readDate(dateWords(iso))).toBe(iso)
     }
+  })
+  test('a day and its time, shown in any region, read back the same', () => {
+    for (const system of ['de-CH', 'en-US', 'en-CA', 'en-AU', 'en-GB', 'ja-JP']) {
+      vi.stubGlobal('__ORDEN_REGION__', system)
+      for (const clock of ['', '00:05', '09:00', '13:30']) {
+        expect(readMoment(momentShown('2026-12-07', clock)), system).toEqual({ iso: '2026-12-07', clock })
+      }
+    }
+    vi.unstubAllGlobals()
+    expect(readMoment('2026-12-07 1pm')).toEqual({ iso: '2026-12-07', clock: '13:00' })
+    expect(readMoment('2026-12-07 25:00')).toBeNull()
   })
   test('a typed ISO day is taken as it is, and nonsense is refused', () => {
     expect(readDate('2026-04-30')).toBe('2026-04-30')

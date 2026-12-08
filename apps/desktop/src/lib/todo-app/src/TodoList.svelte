@@ -13,7 +13,7 @@
     { id: 'upcoming', label: 'Upcoming', empty: 'Nothing coming up' },
     { id: 'all', label: 'All', empty: 'Nothing to do' },
   ]
-  const today = $derived(shown.filter.today)
+  const today = $derived(shown.today)
   const label = $derived(shown.filter.label)
   const picked = $derived(
     sortedTodos(
@@ -22,7 +22,7 @@
       shown.lingering,
     ),
   )
-  const groups = $derived(groupsOf(picked, nav.view, today))
+  const groups = $derived(groupsOf(picked, nav.view, shown.filter.now))
   const counts = $derived(countsOf(pickedTodos(todos.todos, { label, done: false, keep: [] }), today))
   const tab = $derived(TABS.find((one) => one.id === nav.view) ?? TABS[0])
   const nameOf = (group: { key: string; day: string | null; late: boolean }) =>
@@ -91,7 +91,7 @@
               <div use:carrying.card={{ todo, column: group.key }}>
                 <TodoRow
                   {todo}
-                  {today}
+                  now={shown.filter.now}
                   open={nav.open === todo.id}
                   lifted={carrying.drag.carries(todo.id)}
                   ontoggle={(done: boolean) => void rows.tick(todo.id, done)}

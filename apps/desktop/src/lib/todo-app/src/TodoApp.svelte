@@ -31,6 +31,7 @@
   const reminders = new Reminders()
   const GREETED = 2500
   let wide = $state(0)
+  const today = $derived(shown.today)
   const beside = $derived(wide >= WIDE)
   const signed = $derived(account.token !== null && account.guest === null)
   let asking = $state(account.token === null || account.guest !== null)
@@ -77,7 +78,7 @@
     signed
       ? watchPhone(
           () => todos.todos,
-          () => shown.filter.today,
+          () => today,
           reminders,
         )
       : undefined,

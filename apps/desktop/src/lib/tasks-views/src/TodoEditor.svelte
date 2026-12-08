@@ -104,7 +104,14 @@
   function dropSubtask(id: string) {
     void change({ subtasks: todo.subtasks.filter((one) => one.id !== id) })
   }
-  const dayOr = (value: string): string | null => (value === '' ? null : value)
+  const given = (value: string): string | null => (value === '' ? null : value)
+  function setWhen(key: 'start' | 'deadline', day: string, time: string) {
+    const timeKey = `${key}Time` as const
+    void change({
+      ...(given(day) === todo[key] ? {} : { [key]: given(day) }),
+      ...(given(time) === todo[timeKey] ? {} : { [timeKey]: given(time) }),
+    })
+  }
   const WHEN_DONE = ' when done'
   const EVERY = ['every day', 'every week', 'every month', 'every year']
   const CUSTOM = 'custom'
@@ -186,7 +193,8 @@
       <DateField
         label="Start date"
         value={todo.start ?? ''}
-        onchange={(next: string) => void change({ start: dayOr(next) })}
+        time={todo.startTime ?? ''}
+        onchange={(day: string, time: string) => setWhen('start', day, time)}
       />
     </div>
     <div class="field">
@@ -194,7 +202,8 @@
       <DateField
         label="Deadline"
         value={todo.deadline ?? ''}
-        onchange={(next: string) => void change({ deadline: dayOr(next) })}
+        time={todo.deadlineTime ?? ''}
+        onchange={(day: string, time: string) => setWhen('deadline', day, time)}
       />
     </div>
     <div class="field wide">

@@ -7,11 +7,11 @@
   import type { Entry } from './entry'
   import QuickAdd from './QuickAdd.svelte'
   import { links } from '../../link-index/src/api'
-  import { dayOf, labelsOf, todos } from '../../tasks-model/src/api'
+  import { labelsOf, todos } from '../../tasks-model/src/api'
   import { ai } from '../../ai-providers/src/api'
   import { addTask } from './write'
 
-  const labels = $derived(labelsOf(todos.todos, { today: dayOf() }))
+  const labels = $derived(labelsOf(todos.todos, {}))
   $effect(() => (quickAdd.open ? overlays.show(() => quickAdd.hide()) : undefined))
   $effect(() => closeOnBack(quickAdd.open, () => quickAdd.hide()))
   async function added(entry: Entry, open: boolean): Promise<boolean> {

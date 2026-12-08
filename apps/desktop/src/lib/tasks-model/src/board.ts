@@ -1,5 +1,6 @@
+import { isOverdue } from '@orden/bases'
 import type { InboxFields } from '@orden/sync-core'
-import { dayOf, groupedByLabel } from './query'
+import { dayIn, dayOf, groupedByLabel } from './query'
 import { isPriority, PRIORITY_NAMES, type Priority, type Todo, type TodoPatch } from './todo'
 
 export const GROUPINGS = ['label', 'deadline', 'priority'] as const
@@ -64,9 +65,11 @@ const DUES: readonly { key: Due; name: string }[] = [
   { key: 'later', name: 'Later' },
   { key: 'none', name: 'No deadline' },
 ]
-export function dueOf(deadline: string | null, today: string): Due {
+export function dueOf(todo: Pick<Todo, 'deadline' | 'deadlineTime'>, now: string): Due {
+  const { deadline } = todo
+  const today = dayIn(now)
   if (deadline === null) return 'none'
-  if (deadline < today) return 'overdue'
+  if (isOverdue(todo, now)) return 'overdue'
   if (deadline === today) return 'today'
   if (deadline === dayAfter(today, 1)) return 'tomorrow'
   return deadline <= dayAfter(today, WEEK) ? 'week' : 'later'
@@ -78,7 +81,7 @@ const DUE_DAYS: Readonly<Record<Exclude<Due, 'overdue' | 'none'>, number>> = {
   later: WEEK + 1,
 }
 const PRIORITY_KEYS = ['3', '2', '1', '0'] as const
-export function columnsOf(todos: readonly Todo[], grouping: Grouping, today: string): Column[] {
+export function columnsOf(todos: readonly Todo[], grouping: Grouping, now: string): Column[] {
   if (grouping === 'label') {
     const groups = groupedByLabel(todos)
     const columns = groups.map((group) => ({
@@ -95,7 +98,7 @@ export function columnsOf(todos: readonly Todo[], grouping: Grouping, today: str
     return DUES.map(({ key, name }) => ({
       key,
       name,
-      todos: todos.filter((one) => dueOf(one.deadline, today) === key),
+      todos: todos.filter((one) => dueOf(one, now) === key),
       takes: key !== 'overdue',
     })).filter((one) => one.key !== 'overdue' || one.todos.length)
   }
@@ -133,12 +136,16 @@ export function columnPatch(grouping: Grouping, key: string, today: string): Tod
   if (key in DUE_DAYS) return { deadline: dayAfter(today, DUE_DAYS[key as keyof typeof DUE_DAYS]) }
   return null
 }
-export function movedPatch(todo: Todo, grouping: Grouping, from: string, to: string, today: string): TodoPatch | null {
+export function dueOn(todo: Todo, deadline: string | null, now: string): TodoPatch {
+  return isOverdue({ ...todo, deadline }, now) ? { deadline, deadlineTime: null } : { deadline }
+}
+export function movedPatch(todo: Todo, grouping: Grouping, from: string, to: string, now: string): TodoPatch | null {
   if (from === to) return null
   if (grouping === 'label') {
     const kept = todo.labels.filter((one) => one !== from)
     return { labels: to === NONE ? [] : [...new Set([...kept, to])] }
   }
-  if (grouping === 'deadline' && dueOf(todo.deadline, today) === to) return null
-  return columnPatch(grouping, to, today)
+  if (grouping === 'deadline' && dueOf(todo, now) === to) return null
+  const patch = columnPatch(grouping, to, dayIn(now))
+  return patch?.deadline === undefined ? patch : dueOn(todo, patch.deadline, now)
 }
