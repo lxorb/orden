@@ -104,7 +104,8 @@ function plainCard(text: string, box: Box, palette: Palette, look: Look = {}): s
   while (look.fit && size > SMALLEST_FIT && fitted(text, box.width, size).length > rows(size)) size -= 0.5
   const lines = fitted(text, box.width, size).slice(0, rows(size))
   if (!lines.length) return ''
-  const x = look.align === 'center' ? box.x + box.width / 2 : look.align === 'right' ? box.x + box.width - 12 : box.x + 12
+  const x =
+    look.align === 'center' ? box.x + box.width / 2 : look.align === 'right' ? box.x + box.width - 12 : box.x + 12
   const anchor = look.align === 'center' ? ' text-anchor="middle"' : look.align === 'right' ? ' text-anchor="end"' : ''
   const spans = lines
     .map((line, index) => `<tspan x="${x}" y="${box.y + 7 + size + index * step(size)}">${escapeAll(line)}</tspan>`)

@@ -346,9 +346,9 @@ export function sized(canvas: Canvas, picked: readonly string[], size: number): 
     ink: canvas.ink.map((stroke) => (chosen.has(stroke.id) ? { ...stroke, size } : stroke)),
   }
 }
-export const plainSize = (node: CanvasNode): number => (node.type === 'text' && node.bare ? 16 : 13)
+const plainSize = (node: CanvasNode): number => (node.type === 'text' && node.bare ? 16 : 13)
 export const shownSize = (node: CanvasNode): number => (node.type === 'text' ? node.size : undefined) ?? plainSize(node)
-export function wordsSized(canvas: Canvas, picked: readonly string[], size: number): Canvas {
+function wordsSized(canvas: Canvas, picked: readonly string[], size: number): Canvas {
   const chosen = new Set(picked)
   return restyled(canvas, (node) => {
     if (node.type !== 'text' || !chosen.has(node.id)) return node
@@ -356,7 +356,7 @@ export function wordsSized(canvas: Canvas, picked: readonly string[], size: numb
     return (node.size ?? null) === kept ? node : put(node, 'size', kept)
   })
 }
-export function wordsAligned(canvas: Canvas, picked: readonly string[], align: TextAlign | null): Canvas {
+function wordsAligned(canvas: Canvas, picked: readonly string[], align: TextAlign | null): Canvas {
   const chosen = new Set(picked)
   return restyled(canvas, (node) =>
     node.type === 'text' && chosen.has(node.id) && (node.align ?? null) !== align ? put(node, 'align', align) : node,

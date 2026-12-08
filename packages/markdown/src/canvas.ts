@@ -151,8 +151,7 @@ export const textSized = (value: unknown): number | undefined =>
     : undefined
 export const TEXT_ALIGNS = ['center', 'right'] as const
 export type TextAlign = (typeof TEXT_ALIGNS)[number]
-export const textAligned = (value: unknown): TextAlign | undefined =>
-  TEXT_ALIGNS.find((one) => one === value)
+export const textAligned = (value: unknown): TextAlign | undefined => TEXT_ALIGNS.find((one) => one === value)
 export const DEFAULT_WIDTH = 250
 export const DEFAULT_HEIGHT = 60
 const one = <T extends string>(value: unknown, allowed: readonly T[]): T | undefined =>

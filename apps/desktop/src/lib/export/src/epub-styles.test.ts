@@ -31,7 +31,7 @@ async function chapter(): Promise<{ css: string; page: Document }> {
 }
 test('the book keeps the colour of a red highlight', async () => {
   const { css, page } = await chapter()
-  expect(css).toContain('#write mark.tone-1')
+  expect(css).toMatch(/#write[^{}]* mark\.tone-1 \{/)
   expect(page.querySelector('mark.tone-1')).not.toBeNull()
   expect(page.querySelector('#write mark.tone-1')).not.toBeNull()
 })

@@ -58,7 +58,7 @@ function byte(value: number): string {
     .toString(16)
     .padStart(2, '0')
 }
-export function colorOf(raw: string): string {
+function colorOf(raw: string): string {
   const said = raw.trim().toLowerCase()
   if (NAMED[said]) return NAMED[said]
   if (said.startsWith('#')) {

@@ -707,7 +707,11 @@ describe('words aligned in their card', () => {
     const file = JSON.parse(written) as { orden: { align: Record<string, unknown> } }
     file.orden.align = { card: 'justify', middle: 'left', end: 3 }
     const back = readCanvas(JSON.stringify(file))
-    expect(back.nodes.map((node) => (node.type === 'text' ? node.align : null))).toEqual([undefined, undefined, undefined])
+    expect(back.nodes.map((node) => (node.type === 'text' ? node.align : null))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ])
   })
   test('leave no key of ours in a file of plain cards', () => {
     const plain = writeCanvas({ ...canvas, nodes: [canvas.nodes[0]!] })
