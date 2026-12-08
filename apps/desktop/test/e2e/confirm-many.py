@@ -77,6 +77,7 @@ def drag(page: Page) -> None:
         page.wait_for_timeout(80)
     page.mouse.up()
 def menu(page: Page, label: str, at: str = "Alder.md") -> None:
+    wait_for(page, "!document.querySelector('.menu .orden-row')", "the menu before to be gone", PATIENCE)
     row(page, at).click(button="right")
     want = page.locator(".menu .orden-row", has_text=label).first
     try:
