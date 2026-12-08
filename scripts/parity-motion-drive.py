@@ -268,7 +268,9 @@ m.saw = () => {
   m.log.push([m.n, performance.timeOrigin + performance.now(), box(want), box(pane?.querySelector('.card')), innerWidth, innerHeight])
 }
 m.start = () => {
-  m.n = 0; m.log = []; m.sends = []; m.on = true; m.bar.style.display = 'flex'
+  m.n = 0; m.log = []; m.sends = []; m.on = true
+  m.bits.forEach((one) => { one.style.background = '#000000' })
+  m.bar.style.display = 'flex'
   const tick = () => { if (!m.on) return; m.n++; m.probe.style.width = (m.n %% 2 ? 2 : 1) + 'px'; requestAnimationFrame(tick) }
   requestAnimationFrame(tick)
 }
@@ -681,7 +683,7 @@ def pointer_reaches(app: App, place: Place, rect: list[float]) -> bool:
     time.sleep(0.3)
     heard = app.eval("return window.__moMoved")
     return isinstance(heard, int) and heard > 0
-def staged(app: App, window: Window, place: Place, out: pathlib.Path, kind: str, base: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, list[dict[str, Any]]], bool]:
+def staged(app: App, window: Window, place: Place, out: pathlib.Path, kind: str, base: str, only: bool = False) -> tuple[dict[str, Any], dict[str, Any], dict[str, list[dict[str, Any]]], bool]:
     web = kind == "web"
     target = app.eval(SETUP % ("true" if web else "false", json.dumps(base + "/hover" if web else "")))
     if not isinstance(target, dict):
@@ -692,6 +694,10 @@ def staged(app: App, window: Window, place: Place, out: pathlib.Path, kind: str,
         raise SystemExit(f"[{kind}] the hover target was never shown: {rect}")
     window.front()
     time.sleep(2)
+    if only:
+        run.park()
+        time.sleep(3)
+        return {}, {}, run.motions(), True
     reaches = pointer_reaches(app, place, rect)
     print(f"[{kind}] the OS pointer reaches the app: {reaches}", flush=True)
     if not web:
@@ -721,11 +727,12 @@ def staged(app: App, window: Window, place: Place, out: pathlib.Path, kind: str,
     return hover, idle, run.motions(), reaches
 def row(item: int, check: str, web: Any, note: Any, ok: bool) -> dict[str, Any]:
     return {"item": item, "check": check, "platform": PLATFORM, "web": web, "note": note, "ok": bool(ok)}
-def motion_ok(web: dict[str, Any], note: dict[str, Any]) -> bool:
-    if "error" in web or "error" in note or web["read"] < 5 * ROUNDS or note["read"] < 5 * ROUNDS:
+CHECKS = (("split", "split and join"), ("splitter", "resize by the splitter"), ("tabs", "switch tabs"), ("sidebar", "open and close the sidebar"), ("fill", "full window in and out"), ("window", "resize the window"))
+def motion_ok(*sides: dict[str, Any]) -> bool:
+    if any("error" in side or side["read"] < 5 * ROUNDS for side in sides):
         return False
-    late = web.get("placed_frames", web.get("sent_frames"))
-    return (late is None or late <= PAGE_LATE) and all(side[key] == 0 for side in (web, note) for key in ("blank", "jump"))
+    late = [side.get("placed_frames", side.get("sent_frames", 0.0)) for side in sides]
+    return max(late) <= PAGE_LATE and all(side[key] == 0 for side in sides for key in ("blank", "jump"))
 def shown(said: Any) -> str:
     if not isinstance(said, dict):
         return str(said)
@@ -742,6 +749,7 @@ def main() -> int:
     parser.add_argument("--exe", required=True, type=pathlib.Path)
     parser.add_argument("--identifier", required=True)
     parser.add_argument("--out", required=True, type=pathlib.Path)
+    parser.add_argument("--note-only", action="store_true")
     args = parser.parse_args()
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
@@ -779,18 +787,23 @@ def main() -> int:
         still = app.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
         print(f"the engine: {engine}; pages under the app: {under}; reduced motion: {still}", flush=True)
         place = calibrated(app)
-        note_hover, note_idle, note_motion, note_reaches = staged(app, window, place, args.out, "note", base)
-        window.placed(WIDTH, HEIGHT)
-        time.sleep(1)
-        place = calibrated(app)
-        web_hover, web_idle, web_motion, web_reaches = staged(app, window, place, args.out, "web", base)
-        for check, name in (("split", "split and join"), ("splitter", "resize by the splitter"), ("tabs", "switch tabs"), ("sidebar", "open and close the sidebar"), ("fill", "full window in and out"), ("window", "resize the window")):
-            web, note = steady(web_motion[check]), steady(note_motion[check])
-            rows.append(row(5, name, web, note, motion_ok(web, note)))
-        reaches = web_reaches and note_reaches
-        hover_ok = reaches and web_hover["cells"] >= COLS * ROWS // 2 and note_hover["cells"] >= COLS * ROWS // 2 and web_hover["frames"] <= HOVER_FRAMES and web_hover["frames"] <= note_hover["frames"] + HOVER_SLACK
-        rows.append(row(10, "hover latency", web_hover if reaches else {"error": "the OS pointer does not reach the app"}, note_hover, hover_ok))
-        rows.append(row(10, "idle CPU", web_idle, note_idle, web_idle["cpu"] <= IDLE_CPU and note_idle["cpu"] <= IDLE_CPU))
+        note_hover, note_idle, note_motion, note_reaches = staged(app, window, place, args.out, "note", base, args.note_only)
+        if args.note_only:
+            for check, name in CHECKS:
+                note = steady(note_motion[check])
+                rows.append(row(5, name, "not run", note, motion_ok(note)))
+        else:
+            window.placed(WIDTH, HEIGHT)
+            time.sleep(1)
+            place = calibrated(app)
+            web_hover, web_idle, web_motion, web_reaches = staged(app, window, place, args.out, "web", base)
+            for check, name in CHECKS:
+                web, note = steady(web_motion[check]), steady(note_motion[check])
+                rows.append(row(5, name, web, note, motion_ok(web, note)))
+            reaches = web_reaches and note_reaches
+            hover_ok = reaches and web_hover["cells"] >= COLS * ROWS // 2 and note_hover["cells"] >= COLS * ROWS // 2 and web_hover["frames"] <= HOVER_FRAMES and web_hover["frames"] <= note_hover["frames"] + HOVER_SLACK
+            rows.append(row(10, "hover latency", web_hover if reaches else {"error": "the OS pointer does not reach the app"}, note_hover, hover_ok))
+            rows.append(row(10, "idle CPU", web_idle, note_idle, web_idle["cpu"] <= IDLE_CPU and note_idle["cpu"] <= IDLE_CPU))
     finally:
         ended(process, gentle=True)
         if refuser:

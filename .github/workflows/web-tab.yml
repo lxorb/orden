@@ -24,6 +24,8 @@ on:
       - scripts/pinch-drive.py
       - scripts/sign-in-drive.py
       - scripts/pane-follow-drive.py
+      - scripts/parity-motion-drive.py
+      - scripts/parity-run.sh
       - .github/workflows/web-tab.yml
   workflow_dispatch:
     inputs:
@@ -217,6 +219,36 @@ jobs:
               "$RUNNER_TEMP/follows/bin/python" "${drive[@]}"
               ;;
           esac
+
+      - name: A note's editor stays filled while panes and the window move
+        if: ${{ !cancelled() && env.EXE != '' }}
+        timeout-minutes: 10
+        run: |
+          case "$RUNNER_OS" in
+            Linux)
+              bash scripts/ci-apt.sh openbox xdotool
+              python3 -m pip install --quiet --break-system-packages pillow mss numpy python-xlib
+              export PY=python3
+              ;;
+            Windows)
+              python -m pip install --quiet pillow mss numpy
+              export PY=python
+              ;;
+            *)
+              python3 -m venv "$RUNNER_TEMP/motion"
+              "$RUNNER_TEMP/motion/bin/pip" install --quiet pillow mss numpy pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices
+              export PY="$RUNNER_TEMP/motion/bin/python"
+              ;;
+          esac
+          bash scripts/parity-run.sh scripts/parity-motion-drive.py --note-only
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ failure() }}
+        with:
+          name: web-tab-motion-${{ runner.os }}
+          path: parity
+          if-no-files-found: ignore
+          retention-days: 5
 
       - name: A pinch magnifies the page and leaves its zoom
         if: ${{ !cancelled() && env.EXE != '' }}
