@@ -14,6 +14,7 @@ const panel = vi.hoisted(() => ({
   saw: vi.fn((_id: string) => Promise.resolve()),
   threadOf: (_id: string) => null,
   running: [] as string[],
+  working: () => false,
   pending: {},
   steering: {},
   trouble: null,

@@ -75,6 +75,10 @@ export class OpenCode {
   abort(id: string): Promise<boolean> {
     return this.asked('POST', `/session/${id}/abort`)
   }
+  async busy(id: string): Promise<boolean> {
+    const all = await this.asked<Record<string, { type: string } | undefined>>('GET', '/session/status')
+    return (all[id]?.type ?? 'idle') !== 'idle'
+  }
   permissions(): Promise<PermissionRequest[]> {
     return this.asked('GET', '/permission')
   }

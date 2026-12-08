@@ -10,6 +10,7 @@ const panel = vi.hoisted(() => ({
   ],
   threadOf: (_id: string) => null,
   running: ['h2'],
+  states: new Map<string, string>(),
   openThread: vi.fn((_id: string) => Promise.resolve()),
 }))
 vi.mock('../../ai-chat/src/store/chat.svelte', () => ({ chat: panel }))
@@ -39,4 +40,12 @@ test('a batch’s helpers wait behind Show all', () => {
   expect(target.querySelectorAll('button')).toHaveLength(4)
   expect(target.textContent).toContain('four')
   close()
+})
+test('a helper that waits for the reader says so in its row (lxorb/orden-issues#1743)', () => {
+  panel.states.set('h2', 'needs-input')
+  const { target, close } = draw(['h1', 'h2'])
+  expect([...target.querySelectorAll('title')].map((one) => one.textContent)).toEqual(['Needs input'])
+  expect(target.querySelectorAll('.dot')).toHaveLength(0)
+  close()
+  panel.states.clear()
 })

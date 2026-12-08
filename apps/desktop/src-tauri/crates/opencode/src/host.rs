@@ -1,7 +1,7 @@
 use orden_base::Held as _;
 use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use orden_agents::family::{self, Family};
@@ -157,6 +157,19 @@ struct Engine {
     starting: bool,
 }
 static ENGINE: Mutex<Engine> = Mutex::new(Engine { running: None, waiting: None, starting: false });
+impl Engine {
+    fn let_go_of_the_dead(&mut self) {
+        let died = |one: &mut Running| matches!(one.child.try_wait(), Ok(Some(_)));
+        if let Some(dead) = self.running.take_if(died) {
+            dead.stop();
+        }
+    }
+}
+fn engine() -> MutexGuard<'static, Engine> {
+    let mut engine = ENGINE.held();
+    engine.let_go_of_the_dead();
+    engine
+}
 fn status_of(engine: &Engine) -> Status {
     let state = if engine.waiting.is_some() {
         State::Restarting
@@ -170,10 +183,10 @@ fn status_of(engine: &Engine) -> Status {
     Status { state, port: engine.running.as_ref().map(Running::port) }
 }
 pub fn status() -> Status {
-    status_of(&ENGINE.held())
+    status_of(&engine())
 }
 pub(crate) fn line() -> Option<Line> {
-    ENGINE.held().running.as_ref().map(|one| one.line.clone())
+    engine().running.as_ref().map(|one| one.line.clone())
 }
 fn begun(launch: Launch, before: Option<Running>) -> Result<(), String> {
     if let Some(before) = before {
@@ -187,7 +200,7 @@ fn begun(launch: Launch, before: Option<Running>) -> Result<(), String> {
 }
 pub fn start(launch: Launch) -> Result<Status, String> {
     let before = {
-        let mut engine = ENGINE.held();
+        let mut engine = engine();
         let same = engine.running.as_ref().is_some_and(|one| one.launch == launch);
         if engine.starting || same {
             return Ok(status_of(&engine));
@@ -257,6 +270,34 @@ mod tests {
         assert!(busy_in(r#"{"ses_1":{"type":"idle"},"ses_2":{"type":"busy"}}"#));
         assert!(busy_in(r#"{"ses_1":{"type":"retry","attempt":2}}"#));
         assert!(!busy_in("nonsense"));
+    }
+    #[test]
+    #[cfg(unix)]
+    fn an_engine_whose_process_died_is_off_and_one_that_lives_is_ready() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let engine_of = |seconds: &str| {
+            let (child, family) =
+                family::spawn(Command::new("sleep").arg(seconds)).expect("a process");
+            let line = Line { port: 1, password: "pw".into(), token: None, keys: Vec::new() };
+            let launch = Launch {
+                binary: "sleep".into(),
+                dirs: Dirs { root: dir.path().to_path_buf() },
+                config: json!({}),
+                auth: None,
+                orden: None,
+                wrapper: None,
+            };
+            let running = Some(Running { child, family, line, launch });
+            Engine { running, waiting: None, starting: false }
+        };
+        let mut dead = engine_of("0");
+        let mut alive = engine_of("60");
+        std::thread::sleep(Duration::from_secs(1));
+        dead.let_go_of_the_dead();
+        alive.let_go_of_the_dead();
+        assert_eq!(status_of(&dead).state, State::Off);
+        assert_eq!(status_of(&alive).state, State::Ready);
+        alive.running.take().expect("running").stop();
     }
     #[test]
     fn a_binary_that_is_not_there_starts_nothing() {

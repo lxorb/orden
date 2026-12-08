@@ -37,10 +37,8 @@
     for (let at = turns.length - 1; at >= 0; at--) if (turns[at]?.role === 'model') return at
     return -1
   })
-  const waiting = $derived(
-    running && (pending !== undefined || !turns.at(-1)?.parts.length || turns.at(-1)?.role === 'you'),
-  )
-  const hello = $derived(ready && !turns.length && pending === undefined && !running)
+  const working = $derived(chat.working(id))
+  const hello = $derived(ready && !turns.length && pending === undefined && !running && !working)
   const chats = $derived(ordered(chat.heads, chat.states, chat.unread))
   let all = $state(false)
   let pointed = $state(-1)
@@ -107,7 +105,7 @@
     talk?.scrollTo({ top: talk.scrollHeight, behavior: 'smooth' })
   }
   $effect(() => {
-    follows(turns, waiting, chat.trouble, pending, running, chat.queue)
+    follows(turns, working, chat.trouble, pending, running, chat.queue)
     const box = talk
     if (box && atEnd) void tick().then(() => (box.scrollTop = box.scrollHeight))
   })
@@ -278,7 +276,7 @@
           {turn}
           sources={sourcesFor(turns, index)}
           last={index === lastModel}
-          live={running && pending === undefined && index === turns.length - 1}
+          live={(running || !!chat.head?.elsewhere) && pending === undefined && index === turns.length - 1}
           {ongoto}
         />
       {/if}
@@ -292,7 +290,7 @@
     {#each steering as words, at (at)}
       <div class="said steered is-pending"><p class="bubble" dir="auto">{words}</p></div>
     {/each}
-    {#if waiting}
+    {#if working}
       <Thinking />
     {/if}
     <Queue />

@@ -32,6 +32,10 @@ describe('the OpenCode client (#2470)', () => {
       },
     ])
   })
+  test('knows a session at work, trying again included, from one at rest', async () => {
+    const { client } = recorded(200, { a: { type: 'busy' }, b: { type: 'retry' }, c: { type: 'idle' } })
+    expect(await Promise.all(['a', 'b', 'c', 'd'].map((id) => client.busy(id)))).toEqual([true, true, false, false])
+  })
   test('throws what OpenCode said when a call fails', async () => {
     const { client } = recorded(400, { data: { message: 'no such session' } })
     await expect(client.messages('ses_x')).rejects.toThrow('OpenCode 400: no such session')

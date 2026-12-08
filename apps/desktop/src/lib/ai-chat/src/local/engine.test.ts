@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Draft, Engine, EngineEvent, GoalTo, Thread } from '../../../ai-providers/src/chat/types'
 import type { Provider } from '../../../ai-providers/src/providers'
 
@@ -86,7 +86,7 @@ function thread(provider: Provider, extra: Partial<Thread> = {}): Thread {
 const draft = (text: string): Draft => ({ text, attachments: [] })
 const QUIET = {
   answer: () => Promise.resolve(),
-  answered: () => Promise.resolve(false),
+  answered: () => new Promise<boolean>(() => undefined),
   asked: () => Promise.resolve(() => undefined),
 }
 function engine(provider: Provider, instructions = '') {
@@ -157,13 +157,14 @@ beforeEach(() => {
 describe('a call that asks the reader, in a program’s session', () => {
   function questions() {
     let hear: ((asked: { id: string; agent: string; verb: string; category: string }) => void) | null = null
+    let reply: (allow: boolean) => void = () => undefined
     const given: { id: string; allow: boolean }[] = []
     const answers = {
       answer: (id: string, allow: boolean) => {
         given.push({ id, allow })
         return Promise.resolve()
       },
-      answered: () => Promise.resolve(false),
+      answered: () => new Promise<boolean>((resolve) => (reply = resolve)),
       asked: (on: NonNullable<typeof hear>) => {
         hear = on
         return Promise.resolve(() => (hear = null))
@@ -176,6 +177,7 @@ describe('a call that asks the reader, in a program’s session', () => {
     return {
       built,
       given,
+      reply: (allow: boolean) => reply(allow),
       raise: (verb: string, agent = 'orden-cc', category = 'writing') => hear?.({ id: 'q1', agent, verb, category }),
     }
   }
@@ -209,6 +211,25 @@ describe('a call that asks the reader, in a program’s session', () => {
     go()
     await sent
     expect(on.turns.at(-1)?.parts[1]).toMatchObject({ state: 'ok' })
+  })
+  test('answered, its row runs again until the program is done with it (lxorb/orden-issues#1743)', async () => {
+    const go = held()
+    const { built, raise, reply } = questions()
+    const on = thread(CLAUDE)
+    const states: string[] = []
+    const sent = built.send(
+      on,
+      draft('what waits?'),
+      (event) => event.type === 'part' && event.part.kind === 'tool' && states.push(event.part.state),
+      new AbortController().signal,
+    )
+    await vi.waitFor(() => expect(states).toEqual(['running']))
+    raise('read_note')
+    reply(true)
+    await vi.waitFor(() => expect(states).toEqual(['running', 'asking', 'running']))
+    go()
+    await sent
+    expect(states).toEqual(['running', 'asking', 'running', 'ok'])
   })
   test('Always in the thread does not answer a question about the terminal', async () => {
     const go = held()
@@ -251,6 +272,33 @@ describe('a call that asks the reader, in a program’s session', () => {
     await again
     expect(second.given).toEqual([{ id: 'q1', allow: false }])
     expect(other.turns.at(-1)?.parts[1]).toMatchObject({ state: 'error' })
+  })
+})
+describe('Stop in a program’s session (lxorb/orden-issues#1743)', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+  test('ends an answer the program will not stop, and leaves the one asked after it alone', async () => {
+    const built = engine(CLAUDE)
+    const on = thread(CLAUDE)
+    const ended: string[] = []
+    const ask = (signal: AbortSignal) =>
+      void built.send(on, draft('go'), (event) => event.type === 'done' && ended.push(event.stop), signal)
+    const first = new AbortController()
+    answer = (_, said) =>
+      said.kind === 'interrupt' ? [JSON.stringify({ type: 'result', subtype: 'error_during_execution' })] : []
+    ask(first.signal)
+    await vi.advanceTimersByTimeAsync(100)
+    first.abort()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(ended).toEqual(['stopped'])
+    answer = () => []
+    const second = new AbortController()
+    ask(second.signal)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(ended).toEqual(['stopped'])
+    second.abort()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(ended).toEqual(['stopped', 'stopped'])
   })
 })
 describe('a switch of account', () => {
@@ -790,7 +838,7 @@ describe('a question raised in one of two threads on one program', () => {
           given.push({ id, allow })
           return Promise.resolve()
         },
-        answered: () => Promise.resolve(false),
+        answered: () => new Promise<boolean>(() => undefined),
         asked: (on: (asked: Asked) => void) => {
           hearers.push(on)
           return Promise.resolve(() => hearers.splice(hearers.indexOf(on), 1))

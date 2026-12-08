@@ -28,7 +28,6 @@
   }
   const turns = $derived(quick.turns)
   const last = $derived(turns.at(-1))
-  const waiting = $derived(quick.running && last?.role !== 'model')
   const done = $derived(last?.role === 'model' && !quick.running ? last : null)
   $effect(() => (quick.open && !docked ? overlays.show(() => quick.close()) : undefined))
   $effect(() => closeOnBack(quick.open && !docked, () => quick.close()))
@@ -47,7 +46,7 @@
     atEnd = true
   })
   $effect(() => {
-    follows(last?.text.length, waiting, quick.trouble)
+    follows(last?.text.length, quick.working, quick.trouble)
     const box = talk
     if (box && atEnd) box.scrollTop = box.scrollHeight
   })
@@ -219,7 +218,7 @@
           {/if}
         {/if}
       {/each}
-      {#if waiting}
+      {#if quick.working}
         <Thinking />
       {/if}
       {#if quick.asking && workspace.offers('ask')}

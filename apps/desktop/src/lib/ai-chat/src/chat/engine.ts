@@ -342,20 +342,21 @@ export function createApiEngine(setup: Setup): Engine {
     on: (event: EngineEvent) => void,
     signal: AbortSignal,
   ): Promise<{ call: Call; output: ToolOutput }[]> {
-    const written = (call: Call, output: ToolOutput) => {
+    const replaced = (call: Call, now: Pick<Extract<Part, { kind: 'tool' }>, 'state' | 'result' | 'at'>) => {
       const index = turn.parts.findIndex((one, at) => at >= from && one.kind === 'tool' && one.id === call.id)
       const part = turn.parts[index]
       if (part?.kind !== 'tool') return
-      const done: Part = {
-        ...part,
-        args: call.args,
+      const { kind, id, verb } = part
+      const next: Part = { kind, id, verb, args: call.args, ...now }
+      turn.parts[index] = next
+      on({ type: 'part', turn: turn.id, index, part: next })
+    }
+    const written = (call: Call, output: ToolOutput) =>
+      replaced(call, {
         state: output.approval ? 'asking' : output.error ? 'error' : 'ok',
         result: output,
         at: Date.now(),
-      }
-      turn.parts[index] = done
-      on({ type: 'part', turn: turn.id, index, part: done })
-    }
+      })
     return await Promise.all(
       calls.map(async (call) => {
         const ask = (): Promise<ToolOutput> =>
@@ -373,6 +374,7 @@ export function createApiEngine(setup: Setup): Engine {
               output = { text: 'The reader said no.', images: [], error: true }
               break
             }
+            replaced(call, { state: 'running' })
           }
           output = await ask()
         }

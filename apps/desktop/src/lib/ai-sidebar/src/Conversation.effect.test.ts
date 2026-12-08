@@ -16,6 +16,7 @@ const panel = vi.hoisted(() => ({
   saw: vi.fn((_id: string) => Promise.resolve()),
   threadOf: (_id: string) => null,
   running: [] as string[],
+  working: (_id: string): boolean => false,
   pending: {},
   steering: {},
   trouble: null,
@@ -97,6 +98,20 @@ test('a file sent along is named without Orden’s own ending, and a real file k
     'Report.pdf',
   ])
   void drawn.close()
+})
+test('the face shimmers under an answer under way, whatever it holds so far, and goes with its end (lxorb/orden-issues#1743)', () => {
+  const words = { kind: 'text', text: 'A short update.' }
+  const tool = { kind: 'tool', id: 't', verb: 'bash', args: {}, state: 'ok' }
+  for (const parts of [[], [words], [words, tool]]) {
+    panel.turns = [you('u4', 'go on'), { id: 'm4', role: 'model', at: 2, parts }]
+    for (const working of [true, false]) {
+      panel.working = () => working
+      const drawn = draw()
+      expect(drawn.target.querySelectorAll('[data-motion="shimmer"]')).toHaveLength(working ? 1 : 0)
+      void drawn.close()
+    }
+  }
+  panel.turns = []
 })
 test('an unread chat open in the window in focus is read; with the window away, not', () => {
   panel.turns = []

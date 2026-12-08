@@ -60,6 +60,9 @@ class Quick {
   get running(): boolean {
     return !!this.thread && !!this.chat?.running.includes(this.thread.id)
   }
+  get working(): boolean {
+    return !!this.thread && !!this.chat?.working(this.thread.id)
+  }
   get trouble(): string | null {
     if (this.running) return null
     const parts = this.drawn.at(-1)?.parts ?? []

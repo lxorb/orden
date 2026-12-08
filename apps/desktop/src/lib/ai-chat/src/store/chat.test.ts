@@ -1536,6 +1536,64 @@ describe('an answer on its way', () => {
     })
   })
 })
+describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1743)', () => {
+  const tool = (state: 'running' | 'asking' | 'ok'): Part => ({ kind: 'tool', id: 't', verb: 'edit', args: {}, state })
+  test('before the first word, in tools, between them and in silence, but not while it asks the reader', async () => {
+    const chat = await opened()
+    let part: (one: Part) => void = () => undefined
+    let end: () => void = () => undefined
+    engine.send.mockImplementation((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
+      const turn: Turn = { id: 'm', role: 'model', at: 1, parts: [] }
+      thread.turns.push({ id: 'y', role: 'you', at: 1, parts: [], draft }, turn)
+      part = (one) => {
+        turn.parts[one.kind === 'tool' ? 1 : 0] = one
+        on({ type: 'part', turn: turn.id, index: 0, part: one })
+      }
+      return new Promise((resolve) => {
+        end = () => {
+          on({ type: 'done', stop: 'end' })
+          resolve()
+        }
+      })
+    })
+    chat.send('Hi')
+    const id = String(chat.thread?.id)
+    expect(chat.working(id)).toBe(true)
+    await waitFor(() => expect(engine.send).toHaveBeenCalled())
+    const seen = [{ kind: 'text', text: 'A short update.' } as const, tool('running'), tool('ok'), tool('asking')].map(
+      (one) => (part(one), chat.working(id)),
+    )
+    expect(seen).toEqual([true, true, true, false])
+    part(tool('running'))
+    expect(chat.working(id)).toBe(true)
+    end()
+    await waitFor(() => expect(chat.working(id)).toBe(false))
+  })
+  test('while a helper works on what the chat will say, not for a loop between its turns', async () => {
+    const chat = await asked()
+    const id = String(chat.thread?.id)
+    const { tasks } = await import('../commands/tasks.svelte')
+    const add = (kind: 'research' | 'loop') => tasks.add({ thread: id, kind, label: '', stop: () => undefined })
+    add('loop')
+    expect(chat.working(id)).toBe(false)
+    const helper = add('research')
+    expect(chat.working(id)).toBe(true)
+    tasks.done(helper.id)
+    expect(chat.working(id)).toBe(false)
+  })
+  test('while another window answers it, and no longer once that window is gone', async () => {
+    const chat = await launched()
+    const { keepThread, newThread } = await import('../chat/threads')
+    const thread = newThread('work', 'p', 'm')
+    thread.turns = [{ id: 'm', role: 'model', at: 2, parts: [{ kind: 'text', text: 'half' }] }]
+    await keepThread(thread)
+    vi.useFakeTimers()
+    chat.adopt({ ...thread, elsewhere: true }, true)
+    expect(chat.working(thread.id)).toBe(true)
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(chat.working(thread.id)).toBe(false)
+  })
+})
 describe('where a chat stands', () => {
   beforeEach(() => {
     engine.send.mockReset()

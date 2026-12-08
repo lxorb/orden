@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EngineEvent, Thread } from '../../../ai-providers/src/api'
-import { keeping, type Event, type Providers } from '../../../opencode-client/src/api'
+import { keeping, type Event, type Message, type Providers } from '../../../opencode-client/src/api'
 import type { Answers } from '../chat/approvals'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { createOpenCodeEngine, modelOf, presetOf, type Wiring } from './engine'
@@ -59,6 +59,7 @@ function wired(
       void script(hear)
     },
     abort: (id) => (calls.push(['abort', id]), Promise.resolve(true)),
+    busy: () => Promise.resolve(true),
     summarize: () => Promise.resolve(true),
     providers: () =>
       Promise.resolve({
@@ -292,6 +293,105 @@ describe('the OpenCode engine (#2470)', () => {
   })
 })
 
+describe('an answer always ends (lxorb/orden-issues#1743)', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+  const half = (hear: (event: Event) => void) => {
+    for (const one of [busy, { type: 'message.updated', properties: { info: answer } } as Event, text('Half')])
+      hear(one)
+  }
+  const said = (info: object) => () =>
+    Promise.resolve([
+      {
+        info: { ...answer, ...info },
+        parts: [{ id: 'prt_w', sessionID: S, messageID: 'msg_a', type: 'text', text: 'Half and whole' }],
+      },
+    ] as Message[])
+  async function lasting(more: Partial<Wiring>, halt = new AbortController()) {
+    let messages: Wiring['messages'] = () => Promise.resolve([])
+    const { engine, calls } = wired(
+      (hear) => {
+        half(hear)
+        messages = more.messages ?? messages
+      },
+      { ...more, messages: (id) => messages(id) },
+    )
+    const one = thread()
+    const events: EngineEvent[] = []
+    let over = false
+    const sending = engine
+      .send(one, { text: 'Hi', attachments: [] }, (event) => events.push(event), halt.signal)
+      .then(() => (over = true))
+    await vi.advanceTimersByTimeAsync(0)
+    return { one, events, calls, sending, over: () => over }
+  }
+  test('it goes on for as long as OpenCode says it works', async () => {
+    const { over } = await lasting({})
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(over()).toBe(false)
+  })
+  test('a slow OpenCode that misses one look goes on', async () => {
+    let looks = 0
+    const { over } = await lasting({
+      busy: () => (looks++ % 2 ? Promise.resolve(true) : Promise.reject(new Error('slow'))),
+    })
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(over()).toBe(false)
+  })
+  test('an OpenCode that died ends it as failed', async () => {
+    const { one, events } = await lasting({ busy: () => Promise.reject(new Error('OpenCode is not running')) })
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(events.at(-1)).toEqual({ type: 'done', stop: 'error', error: 'OpenCode failed' })
+    expect(one.turns.at(-1)?.parts.at(-1)).toMatchObject({ kind: 'notice', code: 'error' })
+  })
+  test('an OpenCode that hangs ends it as failed', async () => {
+    const { events } = await lasting({ busy: () => new Promise(() => undefined) })
+    await vi.advanceTimersByTimeAsync(131_000)
+    expect(events.at(-1)).toMatchObject({ type: 'done', stop: 'error' })
+  })
+  test('an end that was not heard is found, with the words missed', async () => {
+    const { one, events } = await lasting({
+      busy: () => Promise.resolve(false),
+      messages: said({ time: { created: 2, completed: 9 } }),
+    })
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(events.at(-1)).toEqual({ type: 'done', stop: 'end' })
+    expect(one.turns.at(-1)?.parts).toEqual([{ kind: 'text', text: 'Half and whole' }])
+  })
+  test('an answer OpenCode left half done when it started again ends as failed', async () => {
+    const { events } = await lasting({ busy: () => Promise.resolve(false), messages: said({}) })
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(events.at(-1)).toMatchObject({ type: 'done', stop: 'error' })
+  })
+  test.each([
+    ['is dead', 0, () => Promise.reject(new Error('gone'))],
+    ['never says it stopped', 10_000, () => Promise.resolve(true)],
+  ])('Stop ends it when OpenCode %s', async (_, within, abort) => {
+    const halt = new AbortController()
+    const { events } = await lasting({ abort }, halt)
+    halt.abort()
+    await vi.advanceTimersByTimeAsync(within)
+    expect(events.at(-1)).toEqual({ type: 'done', stop: 'stopped' })
+  })
+  test('an OpenCode slow to begin is given a minute, then it ends as failed', async () => {
+    const { engine } = wired(() => undefined, { busy: () => Promise.resolve(false) })
+    const events: EngineEvent[] = []
+    const { signal } = new AbortController()
+    void engine.send(thread(), { text: 'Hi', attachments: [] }, (event) => events.push(event), signal)
+    await vi.advanceTimersByTimeAsync(55_000)
+    expect(events.some((one) => one.type === 'done')).toBe(false)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(events.at(-1)).toMatchObject({ type: 'done', stop: 'error' })
+  })
+  test('Stop while OpenCode starts ends it at once, and nothing is asked', async () => {
+    const halt = new AbortController()
+    const { events, calls } = await lasting({ ready: () => new Promise(() => undefined) }, halt)
+    halt.abort()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(events.at(-1)).toEqual({ type: 'done', stop: 'stopped' })
+    expect(asked(calls)).toEqual([])
+  })
+})
 describe('what is asked while OpenCode answers (lxorb/orden-issues#1806)', () => {
   const begun = { type: 'message.updated', properties: { info: answer } } as Event
   const tool = (name: string, status = 'running'): Event =>

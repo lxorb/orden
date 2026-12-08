@@ -333,7 +333,7 @@ describe('a call that asks the reader first', () => {
     const heard = await sent(engine, thread)
     expect(waited).toEqual(['q1'])
     const states = heard.flatMap((one) => (one.type === 'part' && one.part.kind === 'tool' ? [one.part.state] : []))
-    expect(states).toContain('asking')
+    expect(states.slice(states.indexOf('asking'))).toEqual(['asking', 'running', 'ok'])
     expect(thread.turns[1]?.parts[2]).toMatchObject({
       state: 'ok',
       result: { text: 'Herons stand still for a long time.' },

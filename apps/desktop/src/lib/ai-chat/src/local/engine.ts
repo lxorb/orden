@@ -411,6 +411,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     }
     running.set(thread.id, { thread, on, steered })
     const agent = agentOf(provider.id)
+    const over = new AbortController()
     const unhear = await answers
       .asked((asked) => {
         if (asked.agent !== agent || (asked.thread && asked.thread !== thread.id)) return
@@ -436,6 +437,15 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
             ...(asked.summary ? { asks: asked.summary } : {}),
           },
         })
+        const within = turn
+        void answers.answered(asked.id, over.signal).then(() => {
+          const now = within.parts[at]
+          if (over.signal.aborted || now?.kind !== 'tool' || now.result?.approval !== asked.id) return
+          const result = { text: '', images: [], error: false, ...(asked.summary ? { asks: asked.summary } : {}) }
+          const going: Part = { ...now, state: 'running', result }
+          within.parts[at] = going
+          on({ type: 'part', turn: within.id, index: at, part: going })
+        })
       })
       .catch(() => () => undefined)
     const stop = () => {
@@ -447,7 +457,9 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       }
       void live.session.say({ kind: 'interrupt' }).catch(() => undefined)
       setTimeout(() => {
-        if (running.get(thread.id)?.thread === thread) void live.session.close()
+        if (over.signal.aborted) return
+        void live.session.close()
+        closing?.('stopped')
       }, STOPPING)
     }
     signal.addEventListener('abort', stop, { once: true })
@@ -479,6 +491,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     } catch (error) {
       return failed(error)
     } finally {
+      over.abort()
       unhear()
       for (const part of turn.parts)
         if (part.kind === 'tool' && part.state === 'asking' && part.result?.approval) {

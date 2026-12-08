@@ -117,6 +117,7 @@ export interface Head {
   archived: boolean
   goal: Goal | null
   kept: boolean
+  elsewhere: boolean
 }
 export type ChatHost = string
 export interface Around {
@@ -138,6 +139,7 @@ function headOf(thread: Thread): Head {
     archived: !!thread.archived,
     goal: thread.goal ? { ...thread.goal, budget: { ...thread.goal.budget } } : null,
     kept: thread.turns.length > 0,
+    elsewhere: !!thread.elsewhere,
   }
 }
 const SWITCH_KEY = 'orden:ai-switch-asks'
@@ -380,6 +382,7 @@ class Chat implements Panel {
     this.everything = true
     this.redraw()
     if (thread.turns.length) rememberOpen(thread.id)
+    if (thread.elsewhere) this.askSoon()
     const provider = ai.provider(thread.provider)
     if (provider) void this.loadModels(provider)
   }
@@ -563,9 +566,8 @@ class Chat implements Panel {
       this.live.set(id, fresh)
       if (this.open === held) this.showAgain(fresh)
     }
-    if (!this.queued[id]?.length) return
-    if (fresh && !fresh.elsewhere) this.next(fresh)
-    else this.askingAgain ??= setTimeout(() => this.askAgain(), ANSWER_BEAT)
+    if (fresh?.elsewhere || (!fresh && this.queued[id]?.length)) this.askSoon()
+    else if (fresh && this.queued[id]?.length) this.next(fresh)
   }
   heardWritten(id: string): void {
     this.writtenThere.add(id)
@@ -574,9 +576,12 @@ class Chat implements Panel {
   }
   private readonly headsSoon = afterQuiet(() => void this.refreshHeads(), KEEP_QUIET, KEEP_AT_MOST)
   private askingAgain: ReturnType<typeof setTimeout> | null = null
+  private askSoon(): void {
+    this.askingAgain ??= setTimeout(() => this.askAgain(), ANSWER_BEAT)
+  }
   private askAgain(): void {
     this.askingAgain = null
-    for (const id of Object.keys(this.queued)) {
+    for (const id of new Set([...Object.keys(this.queued), ...(this.open ? [this.open.id] : [])])) {
       if (this.live.get(id)?.elsewhere) void this.readAgain(id)
     }
   }
@@ -648,6 +653,10 @@ class Chat implements Panel {
     if (this.live.get(thread.id) !== thread || thread.archived) return
     if (thread !== this.open && !ai.provider(thread.provider)) return
     this.next(thread)
+  }
+  working(id: string): boolean {
+    const answering = this.running.includes(id) || (this.head?.id === id && this.head.elsewhere)
+    return (answering || tasks.answering(id)) && this.states.get(id) !== 'needs-input'
   }
   answers(thread: Thread): boolean {
     return this.running.includes(thread.id) || !!thread.elsewhere

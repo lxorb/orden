@@ -13,6 +13,7 @@ export async function openCodeWiring(): Promise<Wiring> {
     questions: () => opencode.questions(),
     prompt: (id, text, how) => opencode.prompt(id, text, how),
     abort: (id) => opencode.abort(id),
+    busy: (id) => opencode.busy(id),
     summarize: (id, providerID, modelID) => opencode.summarize(id, providerID, modelID),
     providers: () => opencode.providers(),
     async ready(preset) {

@@ -1,4 +1,5 @@
 export type TaskKind = 'goal' | 'loop' | 'subtask' | 'batch' | 'research' | 'fork'
+const ANSWERS: ReadonlySet<TaskKind> = new Set(['subtask', 'batch', 'research'])
 interface Task {
   id: string
   thread: string
@@ -30,6 +31,9 @@ class Tasks {
   }
   of(thread: string): Task[] {
     return this.list.filter((one) => one.thread === thread)
+  }
+  answering(thread: string): boolean {
+    return this.list.some((one) => one.thread === thread && ANSWERS.has(one.kind))
   }
   stop(thread: string, kind?: TaskKind): number {
     const ending = this.of(thread).filter((one) => !kind || one.kind === kind)

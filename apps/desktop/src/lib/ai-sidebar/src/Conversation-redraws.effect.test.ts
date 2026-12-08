@@ -30,6 +30,7 @@ vi.mock('../../ai-chat/src/store/chat.svelte', async () => {
       saw: () => Promise.resolve(),
       threadOf: () => null,
       running: [] as string[],
+      working: () => false,
       pending: {},
       steering: {},
       trouble: null,
