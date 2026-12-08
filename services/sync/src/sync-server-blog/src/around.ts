@@ -1,5 +1,5 @@
 import type { Wikilink } from '@orden/markdown'
-import { isPdfTarget } from '@orden/markdown/links'
+import { foldName, isPdfTarget } from '@orden/markdown/links'
 import { type Env, type Note, type Shut, type Space, type SpaceFile } from '../../sync-server/src/api'
 
 export interface Listed {
@@ -63,7 +63,7 @@ export function pagesOf(listed: readonly Listed[]): Map<string, string> {
 export function filesOf(files: readonly SpaceFile[]): Map<string, string> {
   return named(
     files.map((file) => ({ path: file.path, url: blobUrl(file) })),
-    (path) => path.toLowerCase(),
+    foldName,
   )
 }
 function decoded(target: string): string | null {
@@ -85,7 +85,7 @@ function against(from: string, target: string): string {
 export function linkTo(around: Around, target: string): string | null {
   if (!target) return null
   return isPdfTarget(target)
-    ? (around.files.get(target.replace(/\\/g, '/').toLowerCase()) ?? null)
+    ? (around.files.get(foldName(target.replace(/\\/g, '/'))) ?? null)
     : (around.pages.get(nameOf(target)) ?? null)
 }
 export function resolvers(around: Around, from: string) {
@@ -95,13 +95,13 @@ export function resolvers(around: Around, from: string) {
       const written = decoded(target)
       if (!written) return null
       const path = against(from, written)
-      if (isPdfTarget(path)) return around.files.get(path.toLowerCase()) ?? null
+      if (isPdfTarget(path)) return around.files.get(foldName(path)) ?? null
       return around.pages.get(nameOf(path)) ?? around.pages.get(nameOf(written)) ?? null
     },
-    resolvePicture: (src: string) => pictureAt(around, src) ?? src,
+    resolvePicture: (src: string) => pictureAt(around, src, from) ?? src,
   }
 }
-export function pictureAt(around: Around, said: string | undefined): string | undefined {
+export function pictureAt(around: Around, said: string | undefined, from = ''): string | undefined {
   const written =
     said
       ?.replace(/^!?\[\[/, '')
@@ -112,5 +112,8 @@ export function pictureAt(around: Around, said: string | undefined): string | un
   if (/^(https?:|data:)/i.test(written)) return written
   if (/^\/[^/]/.test(written)) return written
   const path = decoded(written) ?? written
-  return around.files.get(path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase())
+  return (
+    around.files.get(foldName(`/${against(from, path)}`)) ??
+    around.files.get(foldName(path.replace(/\\/g, '/').replace(/^\/+/, '')))
+  )
 }

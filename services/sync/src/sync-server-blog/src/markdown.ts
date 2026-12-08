@@ -98,7 +98,7 @@ export async function markdownNote(around: Around, note: Note, text: string): Pr
   const front = readFront(note.front)
   const drawn = await diagramsIn(around, source)
   const kept = keptCover(note.meta)
-  const keptSrc = kept ? pictureAt(around, kept.src) : undefined
+  const keptSrc = kept ? pictureAt(around, kept.src, note.path) : undefined
   const rendered = renderMarkdown(source, {
     escapeHtml: true,
     footnotes: true,
@@ -114,7 +114,7 @@ export async function markdownNote(around: Around, note: Note, text: string): Pr
     title,
     body: titled(rendered, title, around.author),
     description: front.description ?? front.summary,
-    image: pictureAt(around, front.image) ?? keptSrc ?? firstPicture(rendered),
+    image: pictureAt(around, front.image, note.path) ?? keptSrc ?? firstPicture(rendered),
     date: front.date,
   }
 }
