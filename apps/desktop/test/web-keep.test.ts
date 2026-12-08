@@ -235,7 +235,7 @@ describe('a page left open on an older build after newer deploys (lxorb/orden-is
     const e2 = site('r2', 'e2')
     live = await ship(e2, live, 'm2')
     const old = kept(live)
-    old.builds = old.builds.map((one) => ({ ...one, at: Date.now() - 30 * DAY }))
+    old.builds = old.builds.map((one) => ({ ...one, at: one.at - 30 * DAY }))
     writeFileSync(join(live, 'assets', 'kept.json'), JSON.stringify(old))
     live = await ship(site('r3', 'e3'), live, 'm3')
     expect(loads(e2.release, live)).toEqual([])

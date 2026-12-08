@@ -223,7 +223,8 @@ describe('a space shared to be read', () => {
   test('a tick that never answers holds the next ones up for a while, not for good', async () => {
     const { taskHash } = await import('@orden/bases')
     const path = `${SPACE}/todo.md`
-    const { ws } = space({ [path]: '- [ ] Alpha\n- [ ] Bravo\n' })
+    const { ws } = space({ [path]: '- [ ] Alpha\n- [ ] Bravo\n- [ ] Before\n' })
+    expect(await toggleTaskAt(ws, path, 2, taskHash('Before'))).toBe(true)
     vi.useFakeTimers()
     try {
       holding = { command: 'read_note', until: new Promise(() => undefined) }

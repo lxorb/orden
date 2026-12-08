@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => {
   const known = (): { bytes: number; usable: boolean } | null => ({ bytes: 79_000_000, usable: false })
@@ -39,6 +39,11 @@ vi.mock('./Conversation.svelte', () => ({ default: () => undefined }))
 vi.mock('./Composer.svelte', () => ({ default: () => undefined }))
 const ChatPanel = (await import('./ChatPanel.svelte')).default
 let close: (() => void) | undefined
+beforeEach(() => {
+  world.engine.status = { bytes: 79_000_000, usable: false }
+  world.engine.looked = 0
+  world.on = true
+})
 afterEach(() => {
   close?.()
   close = undefined
@@ -63,11 +68,9 @@ test('once OpenCode is there, or with the old engine, the panel is the chat agai
   world.engine.status = { bytes: 79_000_000, usable: false }
   world.on = false
   expect(panel().querySelector('.offer')).toBeNull()
-  world.on = true
 })
 test('the panel asks once for OpenCode’s status when it does not know it yet (#2470)', () => {
   world.engine.status = null
-  world.engine.looked = 0
   panel()
   expect(world.engine.looked).toBe(1)
 })

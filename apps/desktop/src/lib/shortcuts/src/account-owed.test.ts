@@ -53,7 +53,10 @@ async function relaunched() {
   shortcuts.restore()
   return { shortcuts }
 }
-const settled = () => new Promise((done) => setTimeout(done, 0))
+async function settled() {
+  await vi.dynamicImportSettled()
+  await new Promise((done) => setTimeout(done, 0))
+}
 beforeEach(() => {
   localStorage.clear()
   world.saved = []

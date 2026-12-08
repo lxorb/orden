@@ -18,11 +18,13 @@ const { pages } = await import('../../src/lib/web-tab/src/pages.svelte')
 const { readsUp } = await import('../../src/lib/overview/src/reads')
 const { protection } = await import('../../src/lib/protect/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
+const { places } = await import('../../src/lib/overview/src/places.svelte')
 const { settled } = await import('../../src/lib/overview/src/later')
 let close: () => void
 beforeEach(() => {
   workspace.panes.collapse()
   workspace.tabs = []
+  places.tidy()
   for (const name of ['One', 'Two', 'Three']) workspace.openBlank(name, `# ${name}`)
   workspace.split('row')
   const made = mount(Overview, { target: document.body })
@@ -148,7 +150,6 @@ test('it opens on every window whole each time, wherever the camera was left', a
   }
 })
 test('Tidy up puts every window back where its panes put it', async () => {
-  const { places } = await import('../../src/lib/overview/src/places.svelte')
   const id = workspace.tabs[0]?.id ?? ''
   places.keepWindows({ [id]: { x: 4000, y: 4000, w: 300, h: 200 } }, workspace.tabs)
   await opened()
@@ -159,7 +160,6 @@ test('Tidy up puts every window back where its panes put it', async () => {
   expect(places.windows).toEqual({})
 })
 test('a window put by hand is found again by the next run, whose tabs have new ids', async () => {
-  const { places } = await import('../../src/lib/overview/src/places.svelte')
   const [first] = workspace.tabs
   places.keepWindows({ [first?.id ?? '']: { x: 3000, y: 10, w: 300, h: 200 } }, workspace.tabs)
   const again = workspace.tabs.map((one) => ({
@@ -172,7 +172,6 @@ test('a window put by hand is found again by the next run, whose tabs have new i
   expect(places.windows[`${first?.id}-again`]).toEqual({ x: 3000, y: 10, w: 300, h: 200 })
 })
 test('windows kept where they were put on each other open apart, with nothing to drag', async () => {
-  const { places } = await import('../../src/lib/overview/src/places.svelte')
   const kept = Object.fromEntries(
     workspace.tabs.map((one, index) => [one.id, { x: 100 + index * 30, y: 100 + index * 20, w: 300, h: 200 }]),
   )
