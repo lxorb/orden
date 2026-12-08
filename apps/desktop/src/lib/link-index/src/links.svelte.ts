@@ -236,7 +236,7 @@ class Links {
   private notes = $state.raw<ScannedNote[]>([])
   private files = $state.raw<readonly string[]>([])
   private root: string | null = null
-  private vault = false
+  private readonly vaults = new Map<string, { is: boolean }>()
   version = $state(0)
   scanning = $state(false)
   private read = new Map<string, string>()
@@ -299,7 +299,6 @@ class Links {
   async build(root: string) {
     const mine = ++this.scans
     this.root = root
-    this.vault = false
     elsewhere.clear()
     this.others.clear()
     this.scanning = true
@@ -315,12 +314,7 @@ class Links {
       return
     }
     mark('scan_links asked')
-    void isVault(root).then((vault) => {
-      if (vault && this.scans === mine) {
-        this.vault = true
-        this.changed()
-      }
-    })
+    void this.seeVault(root)
     const found = await scanLinks(root)
     mark('scan_links answered')
     if (this.scans !== mine) {
@@ -337,6 +331,17 @@ class Links {
     this.since = []
     this.changed()
     landed()
+  }
+  async seeVault(root: string): Promise<void> {
+    const seen = { is: this.vaults.get(root)?.is ?? false }
+    this.vaults.set(root, seen)
+    const is = await isVault(root)
+    if (this.vaults.get(root) !== seen || seen.is === is) return
+    seen.is = is
+    this.changed()
+  }
+  private dueReads(root: string | null): Pick<NoteIndex, 'dueReads'> {
+    return root !== null && this.vaults.get(root)?.is ? { dueReads: 'deadline' } : {}
   }
   private landing: Promise<void> = Promise.resolve()
   private scans = 0
@@ -655,7 +660,7 @@ class Links {
       path,
       read: (wanted) => this.readNote(wanted),
       locked: (wanted) => !!this.root && this.lockedAt(insideSpace(this.root, wanted)),
-      ...(this.vault ? { dueReads: 'deadline' as const } : {}),
+      ...this.dueReads(this.root),
       tags: this.spaceTags,
       searchBlocks: (text, most) => this.searchBlocks(text, most),
       query: (code) => queryRowsHtml(code, 'Nothing found'),
@@ -703,6 +708,7 @@ class Links {
       notes: this.offered(space.refs, root, locks),
       files: space.files,
       path,
+      ...this.dueReads(root),
       locked: (wanted) => this.lockedAt(insideSpace(root, wanted)),
       read: (wanted) =>
         this.lockedAt(insideSpace(root, wanted))
@@ -717,6 +723,7 @@ class Links {
   private readingOther = new Map<string, Promise<void>>()
   private readOther(root: string): Promise<void> {
     this.others.set(root, 'reading')
+    void this.seeVault(root)
     const reading: Promise<void> = scanLinks(root)
       .then((found) => {
         if (this.readingOther.get(root) !== reading || this.others.get(root) !== 'reading') return

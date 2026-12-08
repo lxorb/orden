@@ -57,4 +57,6 @@ test.each([
   expect(await isVault(`/${asks}/Marked`)).toBe(true)
   expect(await isVault(`/${asks}/Older`)).toBe(true)
   expect(await isVault(`/${asks}/Plain`)).toBe(false)
+  state.answers.set(`${asks} /${asks}/Plain/.vault.json`, yes)
+  expect(await isVault(`/${asks}/Plain`)).toBe(true)
 })

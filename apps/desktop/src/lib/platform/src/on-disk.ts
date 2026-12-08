@@ -12,17 +12,8 @@ export async function onDisk(path: string): Promise<boolean> {
 }
 export const VAULT_MARK = '.vault.json'
 const MARKS = [VAULT_MARK, '.obsidian/app.json', '.obsidian/workspace.json', '.obsidian/core-plugins.json']
-const asked = new Map<string, Promise<boolean>>()
-export function isVault(root: string): Promise<boolean> {
-  let found = asked.get(root)
-  if (!found) {
-    const there = (name: string) =>
-      invoke<unknown>(isNative ? 'file_stamp' : 'path_exists', { path: joinPath(root, name) }).then(
-        Boolean,
-        () => false,
-      )
-    found = Promise.all(MARKS.map(there)).then((all) => all.includes(true))
-    asked.set(root, found)
-  }
-  return found
+export async function isVault(root: string): Promise<boolean> {
+  const there = (name: string) =>
+    invoke<unknown>(isNative ? 'file_stamp' : 'path_exists', { path: joinPath(root, name) }).then(Boolean, () => false)
+  return (await Promise.all(MARKS.map(there))).includes(true)
 }

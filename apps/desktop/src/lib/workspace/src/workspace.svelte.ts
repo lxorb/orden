@@ -2019,7 +2019,7 @@ class Workspace {
       }, unfetched)
       void services().warmSearch(root).catch(unfetched)
       void services().readPapers(root, this.files, this.tree).catch(unfetched)
-    }
+    } else void links.seeVault(root)
   }
   async settleOrder(heard = false) {
     const root = this.activeSpace?.root
