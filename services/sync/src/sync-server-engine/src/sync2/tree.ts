@@ -754,8 +754,8 @@ class Rows {
     const wanted = [...new Set(ids)].filter((id) => !this.has(id))
     for (const piece of chunks(wanted, 500)) {
       const list = JSON.stringify(piece)
-      await this.folderRows(`id in (select value from json_each(?2))`, list)
-      await this.noteRows(`id in (select value from json_each(?2))`, list)
+      await this.folderRows(`+space_id = ?1 and id in (select value from json_each(?2))`, list)
+      await this.noteRows(`+space_id = ?1 and id in (select value from json_each(?2))`, list)
     }
   }
   async above() {
@@ -765,7 +765,7 @@ class Rows {
     const wanted = [...starts].filter((id) => !this.folders.has(id))
     for (const piece of chunks(wanted, 500)) {
       await this.folderRows(
-        `id in (with recursive up(id) as (
+        `+space_id = ?1 and id in (with recursive up(id) as (
                   select value from json_each(?2)
                   union select f.parent_id from folders f join up on f.id = up.id
                    where f.space_id = ?1 and f.parent_id is not null)
@@ -783,14 +783,15 @@ class Rows {
                           where f.space_id = ?1)
                        select id from down)`
       const list = JSON.stringify(piece)
-      await this.folderRows(`id in ${inside}`, list)
-      await this.noteRows(`folder_id in ${inside}`, list)
+      await this.folderRows(`+space_id = ?1 and id in ${inside}`, list)
+      await this.noteRows(`space_id = ?1 and folder_id in ${inside}`, list)
     }
   }
   async named(parent: string | null, name: string) {
     const prefix = keyPrefix(name)
     const where = (column: string) =>
-      `coalesce(${column}, '') = ?2 and deleted = 0 and substr(name_key, 1, length(?3)) = ?3`
+      `space_id = ?1 and coalesce(${column}, '') = ?2 and deleted = 0
+         and name_key >= ?3 and name_key < ?3 || cast(x'ff' as text)`
     await this.folderRows(where('parent_id'), parent ?? '', prefix)
     await this.noteRows(where('folder_id'), parent ?? '', prefix)
   }
@@ -813,17 +814,13 @@ class Rows {
     return this.folders.has(id) || this.notes.has(id)
   }
   private async folderRows(where: string, ...values: unknown[]) {
-    const { results } = await this.env.DB.prepare(
-      `select ${FOLDER_COLUMNS} from folders where space_id = ?1 and ${where}`,
-    )
+    const { results } = await this.env.DB.prepare(`select ${FOLDER_COLUMNS} from folders where ${where}`)
       .bind(this.spaceId, ...values)
       .all<FolderRow>()
     for (const row of results) this.folders.set(row.id, row)
   }
   private async noteRows(where: string, ...values: unknown[]) {
-    const { results } = await this.env.DB.prepare(
-      `select ${NOTE_COLUMNS} from notes where space_id = ?1 and ${KEPT} and ${where}`,
-    )
+    const { results } = await this.env.DB.prepare(`select ${NOTE_COLUMNS} from notes where ${KEPT} and ${where}`)
       .bind(this.spaceId, ...values)
       .all<NoteRow>()
     for (const row of results) this.notes.set(row.id, row)
