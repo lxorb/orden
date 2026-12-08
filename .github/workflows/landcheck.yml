@@ -75,6 +75,13 @@ jobs:
           fi
           if [ "$every" != true ]; then
             parts+=("$(jq -nc --arg cmd "$guards" '{name: "desktop guards", cmd: $cmd}')")
+            git show "$GITHUB_SHA:scripts/neighbour-tests.mjs" >"$RUNNER_TEMP/neighbour-tests.mjs"
+            near=$(node "$RUNNER_TEMP/neighbour-tests.mjs" list <<<"$changed")
+            of=$((($(grep -c . <<<"$near" || true) + 249) / 250))
+            for ((i = 0; i < of; i++)); do
+              files=$(awk -v of="$of" -v i="$i" 'NR % of == i' <<<"$near" | while IFS= read -r one; do printf '%q ' "$one"; done)
+              parts+=("$(jq -nc --arg name "desktop neighbours $((i + 1))/$of" --arg cmd "$guards $files" '{name: $name, cmd: $cmd}')")
+            done
           fi
           for p in $(printf '%s\n' "${pkgs[@]}" | sort -u); do
             parts+=("$(jq -nc --arg name "$p" --arg cmd "pnpm --filter ./$p test" '{name: $name, cmd: $cmd}')")
