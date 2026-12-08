@@ -29,8 +29,9 @@
   <PhonePage title="Settings" {onback} name="you">
     <section class="card who" aria-label="Account">
       <Avatar face={ownFace()} size={80} />
-      <span class="name">{account.user ? (account.name ?? '') : 'Not signed in'}</span>
-      {#if account.user?.email}<span class="mail">{account.user.email}</span>{/if}
+      <span class="name">{account.known || account.unreached ? (account.name ?? 'Account') : 'Not signed in'}</span>
+      {#if account.known?.email}<span class="mail">{account.known.email}</span>{/if}
+      {#if account.unreached && !account.restoring}<span class="mail" role="status">Offline</span>{/if}
     </section>
     {#if account.user && account.statusShown}
       <h2 class="orden-section">Status</h2>

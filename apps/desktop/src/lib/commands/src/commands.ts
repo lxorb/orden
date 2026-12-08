@@ -458,6 +458,18 @@ function moveCommand(): Command | null {
       void prompt.find({ title: 'Move to', options: [...targets] }).then((into) => (into ? moved(into) : undefined)),
   }
 }
+function accountCommands(): Command[] {
+  if (account.unreached) return []
+  if (!account.user) return [{ id: 'signin', label: 'Sign in', run: () => (account.open = true) }]
+  return [
+    {
+      id: 'signout',
+      label: account.user.email ? `Sign out ${account.user.email}` : 'Sign out',
+      byHand: true,
+      run: () => void account.leave(),
+    },
+  ]
+}
 function spaceCommands(): Command[] {
   const space = workspace.activeSpace
   if (!space) return []
@@ -660,14 +672,7 @@ export function appCommands(view?: EditorView): Command[] {
     ...commandRows('export', view),
     ...spaceCommands(),
     ...(__AI__ ? [{ id: 'llm', label: 'Connect an LLM to your notes', run: () => settingsWindow().show('llm') }] : []),
-    account.user
-      ? {
-          id: 'signout',
-          label: account.user.email ? `Sign out ${account.user.email}` : 'Sign out',
-          byHand: true,
-          run: () => void account.leave(),
-        }
-      : { id: 'signin', label: 'Sign in', run: () => (account.open = true) },
+    ...accountCommands(),
     {
       id: 'reformat',
       label: 'Tidy up this note',

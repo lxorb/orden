@@ -17,7 +17,7 @@
     onwho?: (event: MouseEvent) => void
     onsettings?: () => void
   } = $props()
-  const who = $derived(account.name)
+  const who = $derived(account.name ?? (account.unreached ? 'Account' : 'Sign in'))
   const pad = sidebarPart('scratchpad')
   const padOn = $derived(pad?.open?.() ?? false)
 </script>
@@ -26,8 +26,8 @@
   <button
     class="who"
     class:looking={account.restoring}
-    title={who ?? 'Sign in'}
-    aria-label={who ?? 'Sign in'}
+    title={who}
+    aria-label={who}
     disabled={account.restoring}
     aria-haspopup="menu"
     onclick={onwho}
@@ -37,13 +37,15 @@
       size="row"
       status={account.statusShown ? wornAvailability(account.user, account.here) : null}
     />
-    <span class="orden-row-label">{who ?? 'Sign in'}</span>
+    <span class="orden-row-label">{who}</span>
   </button>
 
   {#if arriving.showing}
     <span class="coming" transition:fade={{ duration: dur(160) }} role="status" aria-live="polite">
       {arriving.said}
     </span>
+  {:else if account.unreached && !account.restoring}
+    <span class="coming" role="status">Offline</span>
   {/if}
 
   <div class="acts">

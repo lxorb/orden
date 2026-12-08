@@ -769,6 +769,9 @@
       <p class="hint caption">What the others in this space see.</p>
 
       <button class="orden-button" onclick={() => (account.open = true)}> Sign in </button>
+    {:else if account.unreached}
+      <p class="lead">{account.known?.email ?? 'Account'}</p>
+      {#if !account.restoring}<p class="hint">Offline</p>{/if}
     {:else}
       <p class="lead">Not signed in</p>
       <Leaving />

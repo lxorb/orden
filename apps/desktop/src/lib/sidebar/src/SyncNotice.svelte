@@ -8,7 +8,7 @@
   const root = $derived(workspace.activeSpace?.root ?? null)
   const paired = $derived(root !== null && (account.signedIn ? sync.remoteIdFor(root) !== null : leftBy(root) !== null))
   const why = $derived.by(() => {
-    if (!paired) return null
+    if (!paired || account.unreached) return null
     if (!account.signedIn) return 'Not syncing. This is what this device last saw.'
     if (sync.status === 'error') return `Not syncing: ${sync.lastError ?? 'sync stopped'}.`
     if (sync.status === 'off') return 'Not syncing. Sync is off on this device.'

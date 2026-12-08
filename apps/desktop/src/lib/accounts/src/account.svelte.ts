@@ -7,16 +7,22 @@ import { usage } from './usage.svelte'
 import {
   fetchPicturesWith,
   heardElsewhere,
+  isRecord,
+  isString,
   Kept,
   pollDelay,
   forget,
   keep,
+  keepJson,
+  parsed,
   storedText,
   waited,
 } from '../../platform/src/api'
-import { called } from './person'
+import { busy } from '../../ui-kit/src/api'
+import { called, type Person } from './person'
 
 const STORAGE_KEY = 'orden:session'
+const LAST_KNOWN = 'orden:account-known'
 const SETTINGS_HEARD = 'orden:settings-heard'
 const UNSETTLED = 'orden:unsettled'
 const SETTLING = 'orden:settling'
@@ -27,6 +33,11 @@ const idsIn = (saved: unknown): readonly string[] =>
   Array.isArray(saved) ? saved.filter((one): one is string => typeof one === 'string') : []
 const locks = (): LockManager | null =>
   typeof navigator !== 'undefined' && 'locks' in navigator ? navigator.locks : null
+type Known = Person & { id: string }
+function knownIn(saved: unknown): Known | null {
+  if (!isRecord(saved) || !isString(saved.id) || !isString(saved.email)) return null
+  return { id: saved.id, email: saved.email, name: isString(saved.name) ? saved.name : null }
+}
 export type Step = 'email' | 'code'
 export type Leaving = 'asked' | 'told' | 'kept'
 const TRIES = [400, 1200, 2500]
@@ -39,7 +50,19 @@ function statusOf(error: unknown): number | null {
 }
 class Session {
   token = $state<string | null>(null)
-  user = $state<Account | null>(null)
+  private holder = $state<Account | null>(null)
+  private lastKnown = $state.raw<Known | null>(null)
+  get user(): Account | null {
+    return this.holder
+  }
+  set user(next: Account | null) {
+    this.holder = next
+    if (next) keepJson(LAST_KNOWN, { id: next.id, email: next.email, name: next.name })
+    else {
+      this.lastKnown = null
+      forget(LAST_KNOWN)
+    }
+  }
   guest = $state<Guest | null>(null)
   here = $state<Presence>('active')
   spaces = $state<RemoteSpace[]>([])
@@ -60,7 +83,8 @@ class Session {
   open = $state(false)
   staying = $state(false)
   ask() {
-    this.open = true
+    if (this.unreached) busy.failed('Offline')
+    else this.open = true
   }
   step = $state<Step>('email')
   email = $state('')
@@ -82,7 +106,9 @@ class Session {
   }
   readonly signedIn = $derived(!!this.token && (!!this.user || !!this.guest))
   readonly accountToken = $derived(this.user ? this.token : null)
-  readonly name = $derived(this.user ? called(this.user) : (this.guest?.name ?? null))
+  readonly unreached = $derived(!!this.token && !this.user && !this.guest)
+  readonly known = $derived<Known | null>(this.user ?? (this.unreached ? this.lastKnown : null))
+  readonly name = $derived(this.known ? called(this.known) : (this.guest?.name ?? null))
   readonly syncable = $derived(this.signedIn && !this.settling)
   private readonly alsoForget = new Set<(kept: boolean) => void>()
   forgetWithSession(clear: (kept: boolean) => void) {
@@ -105,6 +131,10 @@ class Session {
     if (this.following) return
     this.following = true
     heardElsewhere([STORAGE_KEY], () => void this.heardSession())
+    if (typeof window !== 'undefined') window.addEventListener('online', () => this.backOnline())
+  }
+  private backOnline() {
+    if (this.unreached && !this.restoring && this.token) this.askAgain(this.token, 0)
   }
   private async heardSession() {
     const stored = storedText(STORAGE_KEY)
@@ -135,6 +165,7 @@ class Session {
       this.heardNoAccount()
       return
     }
+    this.lastKnown = knownIn(parsed(storedText(LAST_KNOWN)))
     this.token = saved
     this.lookedFor()
     for (const pause of [0, ...TRIES]) {
@@ -357,10 +388,13 @@ class Session {
     this.asking = setTimeout(
       () => {
         if (this.token !== token || this.user || this.guest) return
-        void this.asked(token).then((done) => done || this.askLater(token, tries + 1))
+        this.askAgain(token, tries + 1)
       },
       pollDelay(tries, false),
     )
+  }
+  private askAgain(token: string, tries: number) {
+    void this.asked(token).then((done) => done || this.askLater(token, tries))
   }
   private forget(kept = false) {
     clearTimeout(this.asking)

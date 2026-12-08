@@ -57,7 +57,7 @@
 </script>
 
 {#if !signedIn}
-  <Gate icon={Link} title="Secure links" line="Sign in to share">
+  <Gate icon={Link} title="Secure links" line={account.unreached ? 'Offline' : 'Sign in to share'}>
     <span></span>
   </Gate>
 {:else if rows !== null && rows.length === 0 && !wrong}

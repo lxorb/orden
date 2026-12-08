@@ -95,7 +95,7 @@
                     >
                   {/if}
                   <button type="button" class="orden-row" data-phone-feedback onclick={feedback}>Send feedback</button>
-                  {#if !account.user}
+                  {#if !account.user && !account.unreached}
                     <button type="button" class="orden-row" data-phone-sign-in onclick={() => (account.open = true)}
                       >Sign in</button
                     >

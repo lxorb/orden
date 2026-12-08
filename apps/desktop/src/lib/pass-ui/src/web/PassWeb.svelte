@@ -21,7 +21,7 @@
     if (account.open || account.staying) void signInSheet.ask()
   })
   $effect(() => {
-    if (!waiting && !account.user) account.open = true
+    if (!waiting && !account.user && !account.unreached) account.open = true
   })
 </script>
 
@@ -49,6 +49,8 @@
     {#key account.user.id}
       <PassTab tab={null} focused {corner} />
     {/key}
+  {:else if account.unreached}
+    <Gate icon={KeyRound} title="Orden Pass" line="Offline"><span></span></Gate>
   {:else}
     <Gate icon={KeyRound} title="Orden Pass">
       <button class="orden-button" type="button" onclick={() => (account.open = true)}> Sign in </button>

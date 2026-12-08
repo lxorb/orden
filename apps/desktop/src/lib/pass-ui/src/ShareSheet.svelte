@@ -230,7 +230,7 @@
   {/snippet}
   <div class="share">
     {#if !signedIn}
-      <p class="pass-quiet" data-signed-out>Sign in to share</p>
+      <p class="pass-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
     {:else if vault}
       {#if managing}
         <form class="invite" onsubmit={invited}>

@@ -9,7 +9,9 @@ export function places(): Place[] {
     { section: 'account', label: 'Display name', text: [] },
     { section: 'account', label: 'Email', text: [account.user?.email ?? ''] },
     { section: 'account', label: 'Storage', text: [] },
-    { section: 'account', label: account.user ? 'Sign out' : 'Sign in', text: [] },
+    ...(account.unreached
+      ? []
+      : [{ section: 'account' as const, label: account.user ? 'Sign out' : 'Sign in', text: [] }]),
     { section: 'account', label: 'Signed in on', text: ['End every other session'] },
     ...(account.user ? [{ section: 'account' as const, label: 'Delete account', text: [] }] : []),
     { section: 'appearance', label: 'Themes', text: ['Browse', 'Install'] },

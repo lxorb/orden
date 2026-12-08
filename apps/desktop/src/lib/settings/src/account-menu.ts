@@ -9,6 +9,6 @@ export function showAccount(event: MouseEvent, more: MenuEntry[] = [], up = true
     clientY: up ? box.top : box.bottom,
   })
   void import('./account-rows').then(({ accountRows }) =>
-    menu.show(at, accountRows(at, more), { title: account.user?.email ?? 'Account', up, opener }),
+    menu.show(at, accountRows(at, more), { title: account.known?.email ?? 'Account', up, opener }),
   )
 }

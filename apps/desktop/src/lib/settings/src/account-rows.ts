@@ -77,9 +77,13 @@ export function accountRows(at: MouseEvent, more: MenuEntry[]): MenuEntry[] {
       more: () => Promise.resolve(learnMore()),
       run: () => menu.show(at, learnMore(), { title: 'Learn more' }),
     },
-    DIVIDER,
-    account.user
-      ? { label: 'Sign out', icon: LogOut, run: () => void account.leave() }
-      : { label: 'Sign in', icon: LogIn, run: () => (account.open = true) },
+    ...(account.unreached
+      ? []
+      : [
+          DIVIDER,
+          account.user
+            ? { label: 'Sign out', icon: LogOut, run: () => void account.leave() }
+            : { label: 'Sign in', icon: LogIn, run: () => (account.open = true) },
+        ]),
   ]
 }

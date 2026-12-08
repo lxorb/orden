@@ -399,6 +399,57 @@ describe('restoring a session', () => {
     expect(localStorage.getItem('orden:session')).toBe('session')
   })
 })
+describe('a session whose account cannot be reached (lxorb/orden-issues#1722)', () => {
+  const offlineAfterSigningIn = async () => {
+    await account.verify('123456')
+    account.settled()
+    vi.resetModules()
+    ;({ account } = await import('./account.svelte'))
+    server.meFails = Infinity
+    await restore()
+  }
+  test('is known by its name and is not signed out', async () => {
+    await offlineAfterSigningIn()
+    expect(account.user).toBeNull()
+    expect(account.unreached).toBe(true)
+    expect(account.known).toEqual({ id: 'u1', email: 'me@example.com', name: null })
+    expect(account.name).toBe('me')
+  })
+  test('says Offline where it would ask to sign in', async () => {
+    await offlineAfterSigningIn()
+    const { busy } = await import('../../ui-kit/src/api')
+    account.ask()
+    expect(account.open).toBe(false)
+    expect(busy.trouble).toBe('Offline')
+  })
+  test('is asked about at once when the network comes back', async () => {
+    vi.stubGlobal('window', new EventTarget())
+    try {
+      await offlineAfterSigningIn()
+      server.meFails = 0
+      window.dispatchEvent(new Event('online'))
+      await vi.waitFor(() => expect(account.signedIn).toBe(true))
+      expect(account.unreached).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.stubGlobal('localStorage', memoryStorage())
+    }
+  })
+  test('leaves no name behind once signed out or refused', async () => {
+    await offlineAfterSigningIn()
+    await account.signOut()
+    expect(account.unreached).toBe(false)
+    expect(account.name).toBeNull()
+    expect(localStorage.getItem('orden:account-known')).toBeNull()
+  })
+  test('never wears the name of an account when it turns out to be a guest', async () => {
+    await account.verify('123456')
+    server.meIsAGuest = true
+    await account.recheck()
+    expect(localStorage.getItem('orden:account-known')).toBeNull()
+    expect(account.name).toBe('Windows wren')
+  })
+})
 describe('a session a share link handed out', () => {
   test('is a guest: signed in, with no account behind it', async () => {
     server.meIsAGuest = true

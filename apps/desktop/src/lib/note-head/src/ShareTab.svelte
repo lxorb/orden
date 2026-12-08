@@ -61,7 +61,12 @@
   }
 </script>
 
-{#if !account.user}
+{#if account.unreached}
+  <div class="empty" role="status">
+    <span class="orden-badge"><Icon icon={CloudOff} size="md" /></span>
+    <span class="title">Offline</span>
+  </div>
+{:else if !account.user}
   <div class="empty">
     <span class="orden-badge"><Icon icon={UserRound} size="md" /></span>
     <span class="title">Sign in to share</span>

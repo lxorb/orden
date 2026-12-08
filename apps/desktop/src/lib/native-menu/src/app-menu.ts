@@ -331,12 +331,16 @@ export function appMenu(context: Context): MenuGroup[] {
       id: 'help',
       label: 'Help',
       rows: [
-        {
-          label: account.user ? 'Sign out' : 'Sign in',
-          asks: !account.user,
-          run: () => (account.user ? void account.leave() : (account.open = true)),
-        },
-        DIVIDER,
+        ...(account.unreached
+          ? []
+          : [
+              {
+                label: account.user ? 'Sign out' : 'Sign in',
+                asks: !account.user,
+                run: () => (account.user ? void account.leave() : (account.open = true)),
+              },
+              DIVIDER,
+            ]),
         ...(isDesktop ? [{ label: 'Check for updates', asks: true, run: () => void updates.check() }] : []),
         ...(isNative ? [] : [{ label: 'Download the app', run: () => void openExternal(DOWNLOAD_URL) }]),
         { label: "What's new", run: () => void updates.showNews() },

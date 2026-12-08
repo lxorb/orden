@@ -57,7 +57,7 @@
 <Sheet open={asked !== null} title="Create secure link" onclose={close}>
   <div class="link">
     {#if !signedIn}
-      <p class="pass-quiet" data-signed-out>Sign in to share</p>
+      <p class="pass-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
     {:else if !item || !vault || !mayEdit(vault)}
       <p class="pass-quiet">Only editors of the vault can make secure links.</p>
     {:else if url !== null}

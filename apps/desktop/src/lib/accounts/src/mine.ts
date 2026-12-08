@@ -62,7 +62,7 @@ export async function keepZone(): Promise<void> {
   await changeProfile({ zone })
 }
 export function ownFace(): Face | null {
-  const { name, user } = account
+  const { name, known, user } = account
   if (!name) return null
-  return { name, avatar: user?.avatar ?? null, ...(user ? { key: user.id } : {}) }
+  return { name, avatar: user?.avatar ?? null, ...(known ? { key: known.id } : {}) }
 }
