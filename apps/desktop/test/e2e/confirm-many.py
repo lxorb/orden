@@ -76,9 +76,17 @@ def drag(page: Page) -> None:
         page.mouse.move(end["x"] + 40, end["y"] + end["height"] / 2, steps=8)
         page.wait_for_timeout(80)
     page.mouse.up()
-def menu(page: Page, label: str) -> None:
-    row(page, "Alder.md").click(button="right")
-    page.locator(".menu .orden-row", has_text=label).first.click()
+def menu(page: Page, label: str, at: str = "Alder.md") -> None:
+    row(page, at).click(button="right")
+    want = page.locator(".menu .orden-row", has_text=label).first
+    try:
+        want.wait_for(state="visible", timeout=10_000)
+    except Exception:
+        rows = page.evaluate("() => [...document.querySelectorAll('.menu .orden-row')].map((one) => one.textContent.trim())")
+        picked = page.evaluate("() => window.ordenApp.workspace.selection")
+        DRIVE.shot(page, f"no-{label.replace(' ', '-').lower()}")
+        raise SystemExit(f"the menu of {at} has no {label!r}: it holds {rows}, with {picked} picked") from None
+    want.click()
 def opened(browser: Browser, scheme: str) -> Page:
     page = DRIVE.page(browser, viewport={"width": 1180, "height": 760}, color_scheme=scheme)
     DRIVE.open(page)
@@ -165,9 +173,11 @@ def by_menu(page: Page) -> None:
     asked(page, "Delete 2 files?", danger=True)
     page.keyboard.press("Escape")
     closed(page)
-    row(page, "Cedar.md").click(button="right")
-    page.locator(".menu .orden-row", has_text="Delete").first.click()
+    menu(page, "Delete", "Cedar.md")
     until(page, [one for one in START if one != "Cedar.md"], "one file deleted without a question")
+    if page.evaluate(f"() => !!{ASKED}"):
+        DRIVE.shot(page, "one-file-asked")
+        wrong(f"one file was asked about: {page.locator('.sheet[role=dialog]').first.get_attribute('aria-label')}")
 def phone(browser: Browser, scheme: str) -> None:
     context = browser.new_context(
         viewport={"width": 390, "height": 844},

@@ -127,7 +127,7 @@
     untrack(() => {
       const was = standingPath
       standing = null
-      const index = Math.min(standingAt, flat.length - 1)
+      const index = at.get(was) ?? Math.min(standingAt, flat.length - 1)
       const next = flat[index]
       const nowhere = keyedOn || document.activeElement === null || document.activeElement === document.body
       keyedOn = false
@@ -227,7 +227,7 @@
     if (document.activeElement) staysOn(document.activeElement)
   }
   function stand(path: string, stays = false) {
-    host.select(path)
+    if (!stays || !host.selection.some((one) => at.has(one))) host.select(path)
     const index = at.get(path)
     if (index === undefined) return
     void reach(index).then((row) => {
