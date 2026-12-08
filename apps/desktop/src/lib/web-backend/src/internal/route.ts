@@ -1,6 +1,7 @@
 import { PDF_SIDECAR } from '@orden/markdown/links'
 import { joinPath, normalise } from '../../../platform/src/api'
 import type { Trashed } from '../web/store'
+import type { Piece } from './folder'
 import { type Mounted, mountOf, mounts as mounted, PATH_ARGS } from './roots'
 
 async function crate<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -273,7 +274,8 @@ export async function internalInvoke<T>(
   const at = (typeof pathArg === 'string' ? mountOf(pathArg)?.inside : undefined) ?? ''
   switch (command) {
     case 'read_file': {
-      const bytes = await mount.folder.read(at)
+      const { start, most } = args as Piece
+      const bytes = await mount.folder.read(at, { start, most })
       if (!bytes) throw new Error(`no file at ${String(args.path)}`)
       return bytes.slice().buffer as T
     }

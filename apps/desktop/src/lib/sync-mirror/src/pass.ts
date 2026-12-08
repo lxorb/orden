@@ -716,6 +716,7 @@ async function renamedUpThere(token: string, tracked: Tracked, path: string, con
 }
 export interface Sending {
   held?: ReadonlySet<string>
+  papers?: boolean
   asked?: ReadonlySet<string>
   rule?: ConflictRule
   clashed?: (clash: Clash) => void
@@ -810,7 +811,7 @@ export async function push(mirror: Mirror, token: string, joined: Joined, sendin
   const renamed = new Set(Object.values(untold).map((one) => one.to))
   let full: ApiError | null = null
   try {
-    if (await pushFiles(mirror, root, listed, token, unread, sending)) moved = true
+    if (sending.papers !== false && (await pushFiles(mirror, root, listed, token, unread, sending))) moved = true
   } catch (error) {
     if (!isFull(error)) throw error
     full = error

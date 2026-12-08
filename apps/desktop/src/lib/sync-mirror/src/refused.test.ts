@@ -476,6 +476,15 @@ test('a PDF on the list stays on it, as it was, when its new bytes are refused',
   expect(listsSaid).toHaveLength(lists)
   expect(mirror.files['paper.pdf']?.hash).toBe(was)
 })
+test('a browser sends no list of PDFs, as it may hold only some of them', async () => {
+  put('paper.pdf', '%PDF-1.7 small\n')
+  put('a.md', 'words\n')
+  const lists = listsSaid.length
+  world.use(device)
+  await push(newMirror(spaceId, ROOT), token, NOBODY, { papers: false })
+  expect(listsSaid).toHaveLength(lists)
+  expect(await pathsOnAccount()).toEqual(['a.md'])
+})
 test('a merge past the limit is that note’s trouble, and the notes after it go', async () => {
   const shared = `${'x'.repeat(70)}\n`.repeat(46_000)
   put('a.md', `top\n${shared}bottom\n`)

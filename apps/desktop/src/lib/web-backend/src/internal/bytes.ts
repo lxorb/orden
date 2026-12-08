@@ -8,8 +8,8 @@ export function folderBytes(folder: string): InternalBytes {
   return {
     readText: (key) => invoke<string>('read_note', { path: at(key) }).catch(() => null),
     writeText: (key, text) => invoke<undefined>('write_note', { path: at(key), content: text }),
-    read: (key) =>
-      invoke<ArrayBuffer>('read_file', { path: at(key) }).then(
+    read: (key, piece) =>
+      invoke<ArrayBuffer>('read_file', { path: at(key), ...piece }).then(
         (bytes) => new Uint8Array(bytes),
         () => null,
       ),

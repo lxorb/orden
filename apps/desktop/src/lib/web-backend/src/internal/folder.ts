@@ -29,12 +29,16 @@ type Channel = ReturnType<NonNullable<InternalWorld['channel']>>
 export interface InternalBytes {
   readText(key: string): Promise<string | null>
   writeText(key: string, text: string): Promise<void>
-  read(key: string): Promise<Uint8Array | null>
+  read(key: string, piece?: Piece): Promise<Uint8Array | null>
   write(key: string, bytes: Uint8Array): Promise<void>
   remove(key: string): Promise<void>
   slot(at: 0 | 1): Promise<string | null>
   writeSlot(at: 0 | 1, text: string): Promise<void>
   where(key: string): string
+}
+export interface Piece {
+  start?: number | undefined
+  most?: number | undefined
 }
 export interface InternalWorld {
   now(): number
@@ -301,9 +305,9 @@ export class InternalFolder {
     const entry = await this.at(path)
     return entry?.key ? this.bytes.readText(entry.key) : null
   }
-  async read(path: string): Promise<Uint8Array | null> {
+  async read(path: string, piece?: Piece): Promise<Uint8Array | null> {
     const entry = await this.at(path)
-    return entry?.key ? this.bytes.read(entry.key) : null
+    return entry?.key ? this.bytes.read(entry.key, piece) : null
   }
   private folders(path: string, at: number, changes: InternalChange[]) {
     const missing: string[] = []

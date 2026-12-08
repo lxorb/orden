@@ -32,7 +32,7 @@ export function mountOf(path: string): { mount: Mounted; inside: string } | null
 export function mounts(): Mounted[] {
   return [...mounted.values()]
 }
-const FILE_COMMANDS = new Set([
+export const FILE_COMMANDS = new Set([
   'read_note',
   'write_note',
   'write_bytes',

@@ -1,4 +1,4 @@
-import type { InternalBytes, InternalWorld } from './folder'
+import type { InternalBytes, InternalWorld, Piece } from './folder'
 
 export class MemoryBytes implements InternalBytes {
   readonly texts = new Map<string, string>()
@@ -15,9 +15,10 @@ export class MemoryBytes implements InternalBytes {
     this.texts.set(key, text)
     return Promise.resolve()
   }
-  read(key: string) {
+  read(key: string, { start = 0, most = Infinity }: Piece = {}) {
     const text = this.texts.get(key)
-    return Promise.resolve(this.blobs.get(key) ?? (text === undefined ? null : new TextEncoder().encode(text)))
+    const whole = this.blobs.get(key) ?? (text === undefined ? null : new TextEncoder().encode(text))
+    return Promise.resolve(whole?.subarray(start, start + most) ?? null)
   }
   write(key: string, bytes: Uint8Array) {
     this.writes += 1

@@ -210,6 +210,24 @@ async function textRow(path: string): Promise<FileRow | undefined> {
   await writeNote(at, wordsOf(asset.data))
   return await files.get(at)
 }
+async function wordsAt(path: string, raw: unknown): Promise<FileRow | undefined> {
+  const row = await textRow(path)
+  if (row || raw === true || !keptAway.at(path)) return row
+  await bringBack(path)
+  return textRow(path)
+}
+function pieceOf(base64: string, start: number, most: number): Uint8Array {
+  const group = Math.floor(start / 3)
+  const bytes = fromBase64(base64.slice(group * 4, Math.ceil((start + most) / 3) * 4))
+  return bytes.slice(start - group * 3, start - group * 3 + most)
+}
+async function readFile(path: string, start: number, most: number, raw: unknown): Promise<ArrayBufferLike> {
+  const asset = readsAsText(path) ? undefined : await assets.get(normalise(path))
+  if (asset) return pieceOf(asset.data, start, most).buffer
+  const words = await wordsAt(path, raw)
+  if (!words) throw new Error(`no file at ${path}`)
+  return new TextEncoder().encode(words.content).slice(start, start + most).buffer
+}
 async function writeNote(path: string, content: string) {
   await files.write(normalise(path), content, now(), isCanvas(path) || isPages(path) ? planeMarks(content) : undefined)
 }
@@ -732,6 +750,8 @@ interface Args {
   base64: string
   notePath: string
   folder?: string
+  start?: number
+  most?: number
   days: number
   age: number
   modified: number
@@ -745,18 +765,16 @@ function spaceNamed(name: string): string {
   if (!wanted) throw new Error('that name cannot be used')
   return wanted
 }
+const there = ({ path, raw }: Args) => (raw !== true && keptAway.under(path).length > 0) || stats.holds(normalise(path))
 const secretKey = (name: string) => `ai-key/${name}`
 const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_note({ path, raw }) {
-    let row = await textRow(path)
-    if (!row && raw !== true && keptAway.at(path)) {
-      await bringBack(path)
-      row = await textRow(path)
-    }
+    const row = await wordsAt(path, raw)
     if (!row) throw new Error('no such note')
     if (tooLarge(row.content)) throw new Error(TOO_LARGE)
     return row.content
   },
+  read_file: ({ path, start = 0, most = Infinity, raw }) => readFile(path, start, most, raw),
   async write_note({ path, content, arrived, raw }) {
     if (arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
     await writeNote(path, content)
@@ -792,7 +810,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   delete_folder: ({ path }) => removeFolder(path),
   remove_empty_folder: ({ path }) => removeEmptyFolder(path),
   read_tree: ({ root, options, raw }) => tree(root, options ?? {}, raw === true),
-  path_exists: ({ path, raw }) => (raw !== true && keptAway.under(path).length > 0) || stats.holds(normalise(path)),
+  path_exists: there,
+  file_there: there,
   async let_go_note({ path }) {
     await files.remove(normalise(path))
   },

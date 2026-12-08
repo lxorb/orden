@@ -7,7 +7,7 @@ use tauri::AppHandle;
 
 use orden_base::paths::{
     at_most, cannot, first_spot, folded, held_paper, in_spaces, inside, is_reserved, made,
-    really_under, space_root, spaces_dir, taken,
+    piece_of, really_under, space_root, spaces_dir, taken,
 };
 
 const LIMIT: u64 = LIMIT_MB * 1024 * 1024;
@@ -16,11 +16,20 @@ const MAX_NAME: usize = 120;
 const MOST_EXTENSION: usize = 16;
 pub(crate) const FILE_LIMIT: u64 = 192 * 1024 * 1024;
 #[tauri::command]
-pub async fn read_file(app: AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
+pub async fn read_file(
+    app: AppHandle,
+    path: String,
+    start: Option<u64>,
+    most: Option<u64>,
+) -> Result<tauri::ipc::Response, String> {
     orden_base::lane::off_the_runtime(move || -> Result<tauri::ipc::Response, String> {
         let target = readable(&app, &path)?;
         #[cfg(target_os = "macos")]
         orden_notes::notes::icloud::fetched(&app, &target)?;
+        if let Some(most) = most {
+            let piece = piece_of(&target, start.unwrap_or_default(), most.min(FILE_LIMIT))?;
+            return Ok(tauri::ipc::Response::new(piece));
+        }
         let Some(bytes) = at_most(&target, FILE_LIMIT)? else {
             return Err(format!("{path} is too large to open"));
         };

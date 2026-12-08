@@ -12,6 +12,7 @@ import {
   RECONCILE_INTERVAL,
   invoke,
   isDesktop,
+  isNative,
   joinPath,
   rootedAt,
   samePath,
@@ -580,6 +581,7 @@ class Sync {
           if (this.reads(mirror.spaceId)) return
           const sending = {
             held: record.held,
+            papers: isNative,
             asked: new Set(record.clashes.map((one) => one.id)),
             ...(waiting.rule ? { rule: waiting.rule } : {}),
             ...(waiting.clashed ? { clashed: waiting.clashed } : {}),

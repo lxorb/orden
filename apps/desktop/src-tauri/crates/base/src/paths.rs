@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fmt::Display;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -699,6 +699,16 @@ pub fn at_most_stamped(
     let within = u64::try_from(bytes.len()).is_ok_and(|read| read <= limit);
     Ok(within.then_some((bytes, meta)))
 }
+pub fn piece_of(target: &Path, start: u64, most: u64) -> Result<Vec<u8>, String> {
+    let read = || {
+        let mut file = opened_file(target)?;
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        file.take(most).read_to_end(&mut bytes)?;
+        Ok(bytes)
+    };
+    read().map_err(|error: std::io::Error| cannot("read", target, &error))
+}
 pub fn write_atomically(target: &Path, bytes: &[u8]) -> Result<(), String> {
     written(target, bytes, false)
 }
@@ -920,8 +930,8 @@ mod tests {
         folder_key_as, folder_named, free_spot, held_paper, highlights_of, inside, inside_as,
         is_base, is_canvas, is_markdown, is_pages, is_pdf, is_shortcut, judged, judged_as,
         judged_below, judged_beyond, judged_space, kept_folder_named, link_to, move_held, paper_of,
-        path_key_as, same_path, space_root, unspoken, upcased, write_atomically, Naming, Picked,
-        ORIGIN,
+        path_key_as, piece_of, same_path, space_root, unspoken, upcased, write_atomically, Naming,
+        Picked, ORIGIN,
     };
     #[cfg(unix)]
     use super::{stays_in_space, walked};
@@ -965,6 +975,10 @@ mod tests {
         assert_eq!(at_most(&target, 9), Ok(Some(b"a picture".to_vec())));
         assert_eq!(at_most(&target, 8), Ok(None));
         assert!(at_most(&dir.path().join("gone.png"), 64).is_err());
+        assert_eq!(piece_of(&target, 2, 4), Ok(b"pict".to_vec()));
+        assert_eq!(piece_of(&target, 6, 64), Ok(b"ure".to_vec()));
+        assert_eq!(piece_of(&target, 9, 64), Ok(Vec::new()));
+        assert!(piece_of(&dir.path().join("gone.png"), 0, 64).is_err());
     }
     fn path(parts: &[&str]) -> PathBuf {
         parts.iter().collect()

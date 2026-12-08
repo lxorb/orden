@@ -86,31 +86,45 @@ def pictured(page: Page, where: str) -> None:
     page.evaluate(OPEN, "Home.md")
     DRIVE.waited(page, f"({DRAWN})()", f"[{where}] the picture from the hidden folder", 8)
     shot(page, where.replace(" ", "-"))
+def checked(page: Page, where: str) -> None:
+    page.locator(".import .actions button", has_text="Complete Import").wait_for(state="visible", timeout=60000)
+    failed = page.locator(".import .row.failed").all_inner_texts()
+    if failed:
+        wrong(f"{where}: the check after writing reports {failed}")
+    else:
+        say(f"[{where}] every file reads back as it was written")
+def deadline(page: Page, when: str) -> None:
+    page.evaluate(OPEN, "Plan.md")
+    flagged = "[...document.querySelectorAll('.orden-task-chip')].some((one) => one.textContent.includes('⚑'))"
+    DRIVE.waited(page, flagged, f"the vault's due date to be a deadline {when}", 8)
+def template(page: Page, when: str) -> None:
+    page.keyboard.press("Control+O")
+    page.keyboard.type(">template", delay=40)
+    page.wait_for_timeout(500)
+    page.keyboard.press("Enter")
+    offered = "[...document.querySelectorAll('[role=option], [role=menuitem]')].some((one) => one.textContent.includes('Meeting'))"
+    DRIVE.waited(page, offered, f"the template from the vault's own folder {when}", 8)
+    shot(page, "templates-" + when.replace(" ", "-"))
+    page.keyboard.press("Escape")
 def as_folder(page: Page, root: Path) -> None:
     page.evaluate("() => window.ordenApp.settings.show('import')")
     row = page.locator(".orden-setting", has_text="Obsidian").get_by_role("button", name="Import")
     with page.expect_file_chooser() as chooser:
         row.click()
     chooser.value.set_files(str(root))
-    page.locator(".import .actions button", has_text="Complete Import").wait_for(state="visible", timeout=60000)
+    checked(page, "a vault picked as a folder")
     shot(page, "review")
     page.evaluate("() => { window.ordenApp.settings.open = false }")
     complete_import(page)
     same(page, "a vault picked as a folder", "", [".vault.json", *EXPECTED])
     pictured(page, "a vault picked as a folder")
+    deadline(page, "right after the import")
+    template(page, "right after the import")
     page.reload(wait_until="domcontentloaded")
     DRIVE.ready(page)
     wait_for(page, "window.ordenApp.workspace.notes.some((one) => one.path.endsWith('/Plan.md'))", "the vault's notes")
-    page.evaluate(OPEN, "Plan.md")
-    flagged = "[...document.querySelectorAll('.orden-task-chip')].some((one) => one.textContent.includes('⚑'))"
-    DRIVE.waited(page, flagged, "the vault's due date to still be a deadline", 8)
-    page.keyboard.press("Control+O")
-    page.keyboard.type(">template", delay=40)
-    page.wait_for_timeout(500)
-    page.keyboard.press("Enter")
-    offered = "[...document.querySelectorAll('[role=option], [role=menuitem]')].some((one) => one.textContent.includes('Meeting'))"
-    DRIVE.waited(page, offered, "the template from the vault's own folder", 8)
-    shot(page, "templates")
+    deadline(page, "after a restart")
+    template(page, "after a restart")
 def as_zip(page: Page, path: Path) -> None:
     page.wait_for_function("() => !!window.ordenApp.importing", timeout=20000)
     page.evaluate("() => window.ordenApp.importing.show()")
@@ -121,6 +135,7 @@ def as_zip(page: Page, path: Path) -> None:
     chooser.value.set_files(str(path))
     page.wait_for_function("() => window.ordenApp.importing.stage === 'ready'", timeout=30000)
     page.click("button.orden-button")
+    checked(page, "a vault picked as a zip")
     complete_import(page)
     same(page, "a vault picked as a zip", "/Brain", EXPECTED)
     pictured(page, "a vault picked as a zip")
