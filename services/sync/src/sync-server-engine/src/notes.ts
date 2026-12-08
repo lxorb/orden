@@ -481,8 +481,8 @@ notes.put('/notes/:id/paper', async (context) => {
       where hash = ?1
         and (user_id = ?2
              or (user_id = ?3
-                 and (exists (select 1 from notes where space_id = ?4
-                                and (paper = ?1 or (kind = 'file' and hash = ?1)))
+                 and (exists (select 1 from notes where paper = ?1 and +space_id = ?4)
+                      or exists (select 1 from notes where kind = 'file' and hash = ?1 and +space_id = ?4)
                       or exists (select 1 from spaces s, json_each(s.files) f
                                   where s.id = ?4 and json_extract(f.value, '$.hash') = ?1))))
       limit 1`,
