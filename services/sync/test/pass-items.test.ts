@@ -1,7 +1,7 @@
 import type { ItemRow, Version } from '@orden/pass/wire'
 import { MOST_ITEM_BYTES, MOST_ITEMS, MOST_VAULTS, MOST_VERSIONS } from '@orden/pass/wire'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { QUOTA, usedBytes } from '../src/sync-server/src/storage'
+import { QUOTA, storageOf } from '../src/sync-server/src/storage'
 import { type TestEnv, testEnv } from './harness'
 import { anId, pass, passCall, type Person, person, sealed, sharedVault } from './pass-fakes'
 
@@ -235,14 +235,14 @@ describe('an item', () => {
   test('counts with its versions against the vault owner’s storage', async () => {
     const id = anId()
     const bob = await person(env, 'bob@example.com')
-    const bobs = await usedBytes(env, bob.id)
-    const before = await usedBytes(env, ada.id)
+    const bobs = (await storageOf(env, bob.id)).used
+    const before = (await storageOf(env, ada.id)).used
     expect((await api.item(ada, vault, id)).status).toBe(200)
     const one = 64 + 160
-    expect(await usedBytes(env, ada.id)).toBe(before + one)
+    expect((await storageOf(env, ada.id)).used).toBe(before + one)
     expect((await api.item(ada, vault, id, 1)).status).toBe(200)
-    expect(await usedBytes(env, ada.id)).toBe(before + 2 * one)
-    expect(await usedBytes(env, bob.id)).toBe(bobs)
+    expect((await storageOf(env, ada.id)).used).toBe(before + 2 * one)
+    expect((await storageOf(env, bob.id)).used).toBe(bobs)
     env.db
       .prepare('insert into blobs (hash, user_id, size, type, created_at) values (?, ?, ?, ?, ?)')
       .run('a1'.repeat(32), ada.id, QUOTA - before - 2 * one - one + 1, 'image/png', 1)

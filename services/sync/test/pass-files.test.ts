@@ -1,7 +1,7 @@
 import { MOST_FILE_PARTS, MOST_SEALED_PART } from '@orden/pass/file-sizes'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
-import { QUOTA, usedBytes } from '../src/sync-server/src/storage'
+import { QUOTA, storageOf } from '../src/sync-server/src/storage'
 import { call, type TestEnv, testEnv } from './harness'
 import { anId, pass, passCall, type Person, person, sharedVault } from './pass-fakes'
 
@@ -96,7 +96,7 @@ describe('a file in an item', () => {
     expect((await put(ada, at, 'b', '?part=1&parts=3')).status).toBe(409)
   })
   test('counts against the account’s storage', async () => {
-    const used = await usedBytes(env, ada.id)
+    const used = (await storageOf(env, ada.id)).used
     env.db
       .prepare('insert into blobs (hash, user_id, size, type, created_at) values (?, ?, ?, ?, ?)')
       .run('a1'.repeat(32), ada.id, QUOTA - used - 4, 'image/png', 1)
@@ -106,7 +106,7 @@ describe('a file in an item', () => {
     const full = await put(ada, `${vault}/${item}/${anId()}`, 'x')
     expect(full.status).toBe(507)
     expect(full.json.error).toBe('out of space')
-    expect(await usedBytes(env, ada.id)).toBe(QUOTA)
+    expect((await storageOf(env, ada.id)).used).toBe(QUOTA)
   })
   test('is not taken over from another vault under the same ids', async () => {
     const file = anId()

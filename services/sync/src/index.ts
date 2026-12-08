@@ -30,8 +30,7 @@ import {
   protectedRoutes,
   usage,
   themes,
-  QUOTA,
-  usedBytes,
+  storageOf,
   steadyEnv,
   SAID,
   type Env,
@@ -244,7 +243,7 @@ app.patch('/v1/me', async (context) => {
 })
 app.get('/v1/usage', async (context) => {
   const user = context.get('user')
-  return context.json({ used: await usedBytes(context.env, user.id), limit: QUOTA })
+  return context.json(await storageOf(context.env, user.id))
 })
 app.route('/v1/ask', ask)
 app.route('/v1/blobs', blobs)

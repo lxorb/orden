@@ -550,6 +550,58 @@ describe('the quota', () => {
     expect(response.status).toBe(507)
   })
 })
+describe('an account with a storage limit of its own', () => {
+  const limitTo = (email: string, limit: number | null) =>
+    env.db.prepare('update users set storage_limit = ? where email = ?').run(limit, email)
+  const fill = (email: string, size: number) =>
+    env.db
+      .prepare(
+        "insert into blobs (hash, user_id, size, type, created_at) select ?, id, ?, 'image/png', 1 from users where email = ?",
+      )
+      .run(OTHER, size, email)
+  const usage = async (as = token) => (await call(env, '/v1/usage', { token: as })).json
+  test.each([
+    ['above the default', QUOTA + 4096, QUOTA + 4096],
+    ['below the default', 100_000, 100_000],
+    ['of none, which is the default', null, QUOTA],
+  ])('%s, is told it and held to it', async (_, own, limit) => {
+    limitTo('a@b.dev', own)
+    expect(await usage()).toEqual({ used: start, limit })
+    fill('a@b.dev', limit - start - 1000)
+    expect((await upload(file(1001, 1))).status).toBe(507)
+    expect((await upload(file(1000, 2))).status).toBe(201)
+  })
+  test('is held to it by the write itself, when another upload lands first', async () => {
+    limitTo('a@b.dev', start + 5000)
+    env.justBefore(/insert into blobs/, () => fill('a@b.dev', 4000))
+    expect((await upload(sized(1001))).status).toBe(507)
+    expect(env.keys()).not.toContain(`blobs/${sized(1001).hash}`)
+  })
+  test('leaves every other account at the default', async () => {
+    const other = await signIn(env, 'other@b.dev')
+    limitTo('a@b.dev', 1)
+    expect((await usage(other)).limit).toBe(QUOTA)
+    expect((await upload(sized(1000), { token: other })).status).toBe(201)
+  })
+  test('holds the notes others write in its spaces to it, and the files they send to theirs', async () => {
+    const space = (await call(env, '/v1/spaces', { token, body: { name: 'Shared' } })).json.space.id
+    const writer = await signIn(env, 'writer@b.dev')
+    await joined(env, token, space, 'writer@b.dev', 'write', { as: writer })
+    const note = (path: string) =>
+      call(env, `/v1/spaces/${space}/notes`, { token: writer, body: { path, content: 'x'.repeat(1000) } })
+    const send = (contents: { bytes: Uint8Array; hash: string }) =>
+      call(env, `/v2/blobs/${contents.hash}?space=${space}`, { method: 'PUT', token: writer, raw: contents.bytes })
+    const { used } = await usage()
+    limitTo('a@b.dev', used + 1000)
+    limitTo('writer@b.dev', 0)
+    expect((await note('one.md')).status).toBe(201)
+    expect((await send(sized(1000))).status).toBe(507)
+    expect(await usage()).toEqual({ used: used + 1000, limit: used + 1000 })
+    limitTo('writer@b.dev', QUOTA * 2)
+    expect((await note('two.md')).status).toBe(507)
+    expect((await send(sized(1000))).status).toBe(201)
+  })
+})
 describe('a writer who deletes their account', () => {
   test('leaves the paper they gave the owner’s notebook, handed to the owner', async () => {
     const owner = await signIn(env, 'owner@b.dev')

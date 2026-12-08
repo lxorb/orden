@@ -130,7 +130,7 @@ export { followOnlyNote, type Moved, rememberMoves, rememberOldPaths } from './s
 export { presentSite, readSite, SVG_POLICY } from './site/site'
 export { forgetWords, keepWords } from './site/words'
 export { steadyEnv } from './steady'
-export { fits, fitsSql, QUOTA, usedBytes } from './storage'
+export { fits, fitsSql, storageOf } from './storage'
 export { themes } from './themes'
 export {
   type Env,
