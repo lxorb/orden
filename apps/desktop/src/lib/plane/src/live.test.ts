@@ -132,6 +132,25 @@ describe('a stroke being drawn', () => {
       }
     }
   })
+  test('a short mark under the pen is as broad as the nib and no broader', () => {
+    for (const tool of INK_TOOLS.filter((one) => one !== 'calligraphy')) {
+      for (const size of [0.5, 2, 4]) {
+        for (const count of [1, 2, 3, 6, 12]) {
+          const points = Array.from({ length: count }, (_, at) => ({
+            ...curve(1)[0]!,
+            x: at * 0.2,
+            y: 0,
+            pressure: 0.5,
+          }))
+          const live = new LiveInk()
+          live.follow(stroke(tool, points, size))
+          const tall = live.box?.height ?? 0
+          expect(tall, `${tool} ${size} ${count}`).toBeGreaterThan(size * 0.9)
+          expect(tall, `${tool} ${size} ${count}`).toBeLessThan(size * 1.02)
+        }
+      }
+    }
+  })
   test('a piece is kept for good once it is long enough', () => {
     expect(CHUNK).toBeLessThan(200)
     const points = curve(1004)

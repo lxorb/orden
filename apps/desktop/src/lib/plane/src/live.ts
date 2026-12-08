@@ -1,9 +1,21 @@
-import { getStrokeOutlinePoints } from 'perfect-freehand'
 import type { InkPoint, InkStroke } from '@orden/markdown/canvas'
 import type { Box, Point } from './geometry'
-import { bent, between, coarseStep, INK_STYLES, type InkStyle, outlineOf, ribbon, ribbons, STEP, traceInk } from './ink'
+import {
+  bent,
+  between,
+  coarseStep,
+  INK_STYLES,
+  type InkStyle,
+  type Laid,
+  outlineLaid,
+  outlineOf,
+  ribbon,
+  ribbons,
+  STEP,
+  taperOf,
+  traceInk,
+} from './ink'
 
-type Laid = Parameters<typeof getStrokeOutlinePoints>[0][number]
 interface Flow {
   from: InkPoint | null
   over: number
@@ -149,7 +161,7 @@ export class LiveInk {
       const at = this.#laid[to]
       if (!at || at.runningLength < taper || end - at.runningLength < taper + ROOM) return dirty
       const from = Math.max(0, this.#baked - OVERLAP)
-      dirty = union(dirty, this.#keep(outlined(this.#laid.slice(from, to + 1), stroke, style, from === 0, false)))
+      dirty = union(dirty, this.#keep(outlineLaid(this.#laid.slice(from, to + 1), stroke, style, from === 0, false)))
       this.#baked = to
     }
   }
@@ -207,23 +219,8 @@ export class LiveInk {
     if (row.length < 3) return outlineOf({ ...stroke, points: [...stroke.points, ...ahead] }, false)
     const [first, second] = row
     if (from === 0 && first && second) row[0] = { ...first, vector: second.vector }
-    return outlined(row, stroke, style, from === 0, true)
+    return outlineLaid(row, stroke, style, from === 0, true)
   }
-}
-const taperOf = (stroke: InkStroke, style: InkStyle): number => (style.taper * stroke.size) / style.size
-function outlined(row: Laid[], stroke: InkStroke, style: InkStyle, starts: boolean, ends: boolean): Point[] {
-  const taper = taperOf(stroke, style)
-  const ring = getStrokeOutlinePoints(row, {
-    size: stroke.size,
-    thinning: style.thinning,
-    smoothing: style.smoothing,
-    streamline: style.streamline,
-    simulatePressure: false,
-    last: false,
-    start: starts && taper ? { taper } : { cap: true },
-    end: ends && taper ? { taper } : { cap: true },
-  })
-  return ring.map(([x, y]) => ({ x, y }))
 }
 function entered(flow: Flow, point: InkPoint, streamline: number, size: number, out: Laid[]) {
   const from = flow.from

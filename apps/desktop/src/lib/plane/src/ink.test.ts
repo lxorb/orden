@@ -105,13 +105,71 @@ describe('the dot a tap leaves', () => {
   })
   test('survives being tidied on the way to the file', () => {
     for (const tool of INK_TOOLS) {
-      expect(tidied(tap(tool)).points, tool).toHaveLength(1)
+      expect(tidied(tap(tool), 1).points, tool).toHaveLength(1)
     }
   })
   test('is where a tap on it lands', () => {
     const dot = tap('pen')
     expect(nearStroke(dot, { x: 1, y: 1 }, 1)).toBe(true)
     expect(nearStroke(dot, { x: 40, y: 40 }, 1)).toBe(false)
+  })
+})
+describe('a click or a tap leaves a dot, not a smear', () => {
+  const span = (ring: readonly Point[]) => {
+    const box = bounds(ring.map((one) => ({ ...one, width: 0, height: 0 })))
+    if (!box) throw new Error('nothing was drawn')
+    return { ...box, middle: { x: box.x + box.width / 2, y: box.y + box.height / 2 } }
+  }
+  const round = INK_TOOLS.filter((tool) => INK_STYLES[tool].nib === null)
+  const clicks = {
+    'one sample': [point(5, 5)],
+    'a move that went nowhere': [point(5, 5), point(5, 5)],
+    'a hand held still': Array.from({ length: 12 }, () => point(5, 5)),
+    'a hair of a wobble': [point(5, 5), point(5.04, 5), point(5.04, 5.04)],
+  }
+  for (const [name, points] of Object.entries(clicks)) {
+    test(`${name} is round and sits where it was put, at every width`, () => {
+      for (const tool of round) {
+        for (const size of [0.5, INK_STYLES[tool].size, 30]) {
+          for (const finished of [true, false]) {
+            const ring = outlineOf(stroke(points, { tool, size }), finished)
+            const dot = span(ring)
+            const said = `${tool} ${size} ${finished}`
+            expect(Math.abs(dot.width - dot.height), said).toBeLessThan(size * 0.03 + 0.05)
+            expect(Math.hypot(dot.middle.x - 5, dot.middle.y - 5), said).toBeLessThan(size * 0.02 + 0.05)
+            expect(dot.width, said).toBeGreaterThan(size * 0.9)
+            expect(dot.width, said).toBeLessThan(size * 1.02 + 0.05)
+          }
+        }
+      }
+    })
+  }
+  test('a mark too short to taper is as broad as the nib and no broader', () => {
+    for (const tool of round) {
+      const size = INK_STYLES[tool].size
+      for (const far of [0.1, 0.5, 1, 2, 2.9]) {
+        const box = span(outlineOf(stroke([point(0, 0), point(far / 2, 0), point(far, 0)], { tool, size })))
+        expect(box.height, `${tool} ${far}`).toBeGreaterThan(size * 0.9)
+        expect(box.height, `${tool} ${far}`).toBeLessThan(size * 1.02)
+        expect(box.width, `${tool} ${far}`).toBeLessThan((size + far) * 1.02)
+        expect(box.x, `${tool} ${far}`).toBeGreaterThan(-size * 0.52)
+      }
+    }
+  })
+  test('a flat nib held still leaves the dash one sample leaves', () => {
+    const dash = outlineOf(stroke([point(5, 5)], { tool: 'calligraphy', size: 9 }))
+    expect(outlineOf(stroke([point(5, 5), point(5, 5)], { tool: 'calligraphy', size: 9 }))).toEqual(dash)
+  })
+  test('a hand that wobbled a pixel or two on the screen is kept as one point, at any zoom', () => {
+    for (const scale of [0.1, 1, 8]) {
+      for (const tool of INK_TOOLS) {
+        const at = (x: number, y: number, pressure: number) => point(x / scale, y / scale, pressure)
+        const clicked = tidied(stroke([at(0, 0, 0.1), at(1, 1, 0.6), at(0, 2, 0.4)], { tool }), scale)
+        expect(clicked.points, `${tool} ${scale}`).toEqual([point(0, 0, 0.6)])
+        const drawn = tidied(stroke([at(0, 0, 0.1), at(1, 1, 0.6), at(0, 4, 0.4)], { tool }), scale)
+        expect(drawn.points.length, `${tool} ${scale}`).toBeGreaterThan(1)
+      }
+    }
   })
 })
 function arc(count: number, radius = 60): InkPoint[] {
@@ -200,7 +258,7 @@ describe('drawing an outline', () => {
   })
   test('leaves no corner in a curve however few points it has left', () => {
     const one = stroke(arc(400), { size: 6 })
-    const few = tidied(one)
+    const few = tidied(one, 1)
     expect(few.points.length).toBeLessThan(one.points.length / 2)
     const turns = corners(drawn(outlineOf(few)))
     expect(turns).toBeLessThan(0.2)
@@ -227,7 +285,7 @@ describe('a stroke written down against the stroke that was drawn', () => {
     for (const tool of INK_TOOLS) {
       for (const size of [3, 8, 18]) {
         const live = stroke(arc(400, 20 * size), { tool, size })
-        const gap = apart(drawn(outlineOf(tidied(live))), drawn(outlineOf(live, false)))
+        const gap = apart(drawn(outlineOf(tidied(live, 1))), drawn(outlineOf(live, false)))
         expect(gap.mean, `${tool} ${size}`).toBeLessThan(0.5)
         expect(gap.worst, `${tool} ${size}`).toBeLessThan(2)
       }
@@ -292,8 +350,8 @@ describe('smoothing a stroke', () => {
   })
   test('tidying uses the nib as the measure, so a fat pen is smoothed harder', () => {
     const wobbly = Array.from({ length: 40 }, (_one, i) => point(i, i % 2 === 0 ? 0 : 0.3))
-    expect(tidied(stroke(wobbly, { size: 1 })).points.length).toBeGreaterThan(
-      tidied(stroke(wobbly, { size: 20 })).points.length,
+    expect(tidied(stroke(wobbly, { size: 1 }), 1).points.length).toBeGreaterThan(
+      tidied(stroke(wobbly, { size: 20 }), 1).points.length,
     )
   })
 })
@@ -469,7 +527,7 @@ describe('what a held pen meant to draw', () => {
   test('a tidied box keeps its straight sides inside its own box, for every tool', () => {
     for (const tool of INK_TOOLS) {
       const corners = [point(0, 0), point(200, 0), point(200, 150), point(0, 150), point(0, 0)]
-      const tidy = tidied(tidyShape(stroke(corners, { tool }), 'rectangle'))
+      const tidy = tidied(tidyShape(stroke(corners, { tool }), 'rectangle'), 1)
       const box = strokeBox(tidy)
       for (const one of outlineOf(tidy)) {
         expect(one.x, tool).toBeGreaterThanOrEqual(box.x)

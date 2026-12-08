@@ -156,7 +156,7 @@ export const run = {
     const { opacity, ...rest } = pending
     const own = INK_STYLES[pending.tool].opacity
     const stroke = { id: freshId(), ...rest, ...(opacity === own ? {} : { opacity }) }
-    store.edit(withStroke(store.canvas, tidied(stroke)))
+    store.edit(withStroke(store.canvas, tidied(stroke, store.camera.scale)))
   },
   eraseAll(store: CanvasStore) {
     if (!store.canvas.ink.length) return

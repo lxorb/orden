@@ -1047,7 +1047,7 @@
       return
     }
     if (one.kind === 'draw') {
-      const stroke = tidied(one.stroke)
+      const stroke = tidied(one.stroke, camera.scale)
       if (stroke.points.length) store.edit({ ...canvas, ink: [...canvas.ink, stroke] })
       tools.done()
       return

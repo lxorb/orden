@@ -1,4 +1,4 @@
-import { getStroke } from 'perfect-freehand'
+import { getStrokeOutlinePoints, getStrokePoints } from 'perfect-freehand'
 import type { Felt, PenTraits, Reported } from './contacts'
 import { freshId, type InkPoint, type InkStroke, type InkTool } from '@orden/markdown/canvas'
 import { awayFromSegment, type Box, type Point } from './geometry'
@@ -125,23 +125,45 @@ export function penFelt(event: Reported & Felt, traits: PenTraits): { pressure: 
     ...(pen ? tiltOf(event) : LEVEL),
   }
 }
+export type Laid = Parameters<typeof getStrokeOutlinePoints>[0][number]
+const TOO_SHORT = 3
+const ENLARGED = 256
 export function outlineOf(stroke: InkStroke, finished = true): Point[] {
   const style = INK_STYLES[stroke.tool]
   const said = smoothed(stroke.points, stroke.size)
   if (ribbons(style)) return ribbon(said, stroke.size, style)
-  const dot = stroke.points.length === 1
   const points = evenly(said).map((point) => [point.x, point.y, point.pressure])
-  const taper = (style.taper * stroke.size) / style.size
-  const ring = getStroke(points, {
+  const [only] = points
+  const laid = getStrokePoints(only && points.length === 1 ? [only, only] : points, {
     size: stroke.size,
+    streamline: style.streamline,
+    last: finished,
+  })
+  return outlineLaid(laid, stroke, style, true, true)
+}
+export const taperOf = (stroke: InkStroke, style: InkStyle): number => (style.taper * stroke.size) / style.size
+export function outlineLaid(row: Laid[], stroke: InkStroke, style: InkStyle, starts: boolean, ends: boolean): Point[] {
+  const short = starts && ends && row.reduce((far, one) => far + one.distance, 0) < TOO_SHORT
+  const by = short ? ENLARGED : 1
+  const taper = short ? 0 : taperOf(stroke, style)
+  const ring = getStrokeOutlinePoints(short ? row.map(enlarged) : row, {
+    size: stroke.size * by,
     thinning: style.thinning,
     smoothing: style.smoothing,
-    streamline: style.streamline,
     simulatePressure: false,
-    last: finished,
-    ...(style.taper && !dot ? { start: { taper }, end: { taper } } : { start: { cap: true }, end: { cap: true } }),
+    start: starts && taper ? { taper } : { cap: true },
+    end: ends && taper ? { taper } : { cap: true },
   })
-  return ring.map(([x, y]) => ({ x, y }))
+  return ring.map(([x, y]) => ({ x: x / by, y: y / by }))
+}
+function enlarged(one: Laid): Laid {
+  const [x, y] = one.point
+  return {
+    ...one,
+    point: [x * ENLARGED, y * ENLARGED],
+    distance: one.distance * ENLARGED,
+    runningLength: one.runningLength * ENLARGED,
+  }
 }
 const LEAD = 1
 const A_FRAME = 16
@@ -328,10 +350,10 @@ export function ribbon(points: readonly InkPoint[], size: number, style: InkStyl
   const half = size / 2
   const ax = Math.cos(angle)
   const ay = Math.sin(angle)
-  const only = points.length === 1 ? points[0] : undefined
-  if (only) {
+  const depth = (size * ORDEN_DEPTH) / 2
+  const only = points[0]
+  if (only && stays(points, depth)) {
     const width = half * (1 - style.thinning * (1 - only.pressure))
-    const depth = (size * ORDEN_DEPTH) / 2
     const bx = -ay * depth
     const by = ax * depth
     return [
@@ -380,6 +402,15 @@ function measured(stroke: InkStroke): Box {
     height: highest - lowest + 2 * room,
   }
 }
+function stays(points: readonly InkPoint[], within: number): boolean {
+  const [first] = points
+  return !!first && points.every((point) => Math.hypot(point.x - first.x, point.y - first.y) <= within)
+}
+const TAP = 2
+function tapped(points: readonly InkPoint[]): InkPoint[] {
+  const [first] = points
+  return first ? [{ ...first, pressure: points.reduce((most, point) => Math.max(most, point.pressure), 0) }] : []
+}
 const TOLERANCE = 0.12
 const FURTHEST = 0.3
 export function simplified(points: readonly InkPoint[], tolerance: number, swell = 0): InkPoint[] {
@@ -414,7 +445,8 @@ export function simplified(points: readonly InkPoint[], tolerance: number, swell
   }
   return points.filter((_point, index) => keep[index] === 1)
 }
-export function tidied(stroke: InkStroke): InkStroke {
+export function tidied(stroke: InkStroke, scale: number): InkStroke {
+  if (stays(stroke.points, TAP / scale)) return { ...stroke, points: tapped(stroke.points) }
   const swell = (stroke.size * INK_STYLES[stroke.tool].thinning) / 2
   return {
     ...stroke,
