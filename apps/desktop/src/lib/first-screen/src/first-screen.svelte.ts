@@ -1,5 +1,5 @@
 import type { EditorView } from '@orden/editor'
-import { samePath, isNumber, isRecord, isString, stored, mark } from '../../platform/src/api'
+import { samePath, isNumber, isRecord, isString, stored, mark, wordsHash } from '../../platform/src/api'
 import type { Draft, Session } from '../../session/src/api'
 
 export const KEY = 'orden:first-screen'
@@ -27,15 +27,6 @@ export interface Kept {
 }
 export const NAMED = String.fromCharCode(0x37c)
 export const RENAMED = String.fromCharCode(0x37d)
-export function wordsHash(text: string): string {
-  const words = text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text
-  let hash = 0x811c9dc5
-  for (let at = 0; at < words.length; at++) {
-    hash ^= words.charCodeAt(at)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return `${String(words.length)}:${(hash >>> 0).toString(36)}`
-}
 const box = (value: unknown): value is Kept['box'] =>
   isRecord(value) && isNumber(value.left) && isNumber(value.top) && isNumber(value.width) && isNumber(value.height)
 const level = (value: unknown): value is Level =>

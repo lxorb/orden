@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ComponentProps } from 'svelte'
   import { portOf, type SiteIconsHeld, timePlaces, webPages } from '@orden/contracts'
-  import { Icon, iconLibrary } from '../../glyphs/src/api'
+  import { Icon, iconLibrary, inkOf } from '../../glyphs/src/api'
   import { FileMark, fileMark, SpaceMark, TabMark } from '../../marks/src/api'
   import { builtinName, TAB_KINDS } from '../../tab-kinds/src/api'
   import { initial, readIcon } from '../../ui-kit/src/api'
@@ -47,7 +47,10 @@
   let missed = $state<string[]>([])
   let shown = $state<string | null>(null)
   const picture = $derived(pictures.find((one) => !missed.includes(one)) ?? null)
-  const plate = $derived(shown === picture && picture !== null ? plateFor(lightOf(picture), theme.current) : null)
+  const ink = $derived(lane === 'site' ? inkOf(picture) : undefined)
+  const plate = $derived(
+    shown === picture && picture !== null && !ink ? plateFor(lightOf(picture), theme.current) : null,
+  )
   function loaded(image: HTMLImageElement) {
     image.classList.add('ready')
     shown = image.getAttribute('src')
@@ -99,6 +102,7 @@
         src={picture}
         alt=""
         draggable="false"
+        data-ink={ink}
         class:plate={plate !== null}
         class:dark-plate={plate === 'dark'}
         data-time-plate={plate ?? undefined}

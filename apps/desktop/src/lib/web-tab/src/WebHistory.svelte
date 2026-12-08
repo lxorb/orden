@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { inkOf } from '../../glyphs/src/api'
   import Glyph from './Glyph.svelte'
   import { onMount, untrack } from 'svelte'
   import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
@@ -179,7 +180,7 @@
               >
                 <span class="orden-row-meta when">{localDate(visit.last, CLOCK)}</span>
                 <span class="orden-row-mark">
-                  {#if mark}<img src={mark} alt="" draggable="false" />{/if}
+                  {#if mark}<img src={mark} data-ink={inkOf(mark)} alt="" draggable="false" />{/if}
                 </span>
                 <span class="orden-row-label" dir="auto">{titleOf(visit)}</span>
                 <span class="orden-row-meta host">{shownHost(visit.url)}</span>

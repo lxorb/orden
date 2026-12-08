@@ -3,11 +3,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   answerNextDialog,
-  coveredBy,
-  dialogAnswer,
   assetType,
   copyName,
+  coveredBy,
   dayOf,
+  dialogAnswer,
   endingOf,
   fetchInTime,
   filledIn,
@@ -21,8 +21,8 @@ import {
   isNative,
   isReserved,
   isString,
-  Kept,
   keepJson,
+  Kept,
   meet,
   merged,
   mimeOfPath,
@@ -39,8 +39,8 @@ import {
   roomDelay,
   safeName,
   samePath,
-  sha256,
   secrets,
+  sha256,
   Shared,
   shownName,
   spaceOf,
@@ -54,6 +54,7 @@ import {
   within,
   withinSpace,
   withOrWithout,
+  wordsHash,
 } from '../src/api'
 import { assetRoute, assetStorePath } from '../src/asset-route'
 import { answeredCase } from '../src/space-paths'
@@ -408,4 +409,8 @@ describe('a start on a machine an older version kept', () => {
       'orden:workspace': '{"tabs":[]}',
     })
   })
+})
+test('words hash the same whatever their line endings', () => {
+  expect(wordsHash('one\r\ntwo\r\n')).toBe(wordsHash('one\ntwo\n'))
+  expect(wordsHash('one')).not.toBe(wordsHash('two'))
 })

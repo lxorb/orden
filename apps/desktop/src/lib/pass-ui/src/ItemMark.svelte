@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Content } from '@orden/pass/types'
-  import { Icon } from '../../glyphs/src/api'
+  import { Icon, inkOf } from '../../glyphs/src/api'
   import { readIcon } from '../../ui-kit/src/api'
   import { webPages } from '@orden/contracts'
   import Glyph from './Glyph.svelte'
@@ -17,7 +17,7 @@
 
 <span class="item-mark" class:is-big={big} data-kind={content.kind} aria-hidden="true">
   {#if site && !broken}
-    <img src={site} alt="" draggable="false" onerror={() => (broken = true)} />
+    <img src={site} data-ink={inkOf(site)} alt="" draggable="false" onerror={() => (broken = true)} />
   {:else if content.kind === 'custom' && content.mark}
     <Icon icon={readIcon(content.mark)} fallback={KIND_ICONS.custom} />
   {:else}

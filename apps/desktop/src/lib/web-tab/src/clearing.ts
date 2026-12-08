@@ -1,3 +1,4 @@
+import { inks } from '../../glyphs/src/api'
 import { siteIconSet } from '../../icons/src/api'
 import { invoke } from '../../platform/src/api'
 import { placesForgotten } from './place'
@@ -54,6 +55,7 @@ export async function clearData(asked: Asked, apart: readonly (string | null)[],
   }
   if (asked.history) {
     const gone = new Set(books.flatMap((book) => visited.removeSince(book, since)))
+    ;(await inks()).forgetInks()
     placesForgotten(since <= 0 ? null : gone)
     await (await siteIconSet()).siteIcons.forgetSince(since)
   }

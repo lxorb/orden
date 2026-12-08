@@ -4,6 +4,7 @@
   import { siteMark, wearsChosen } from './chosen-icon'
   import { importMark, terminalMark } from './file-mark'
   import FileMark from './FileMark.svelte'
+  import { inkOf } from '../../glyphs/src/api'
   import { ASK_MARK } from '../../ui-kit/src/api'
   import { webPages, type WebPageSeen } from '@orden/contracts'
   import { readWebFile } from '@orden/scan/shortcut'
@@ -55,7 +56,7 @@
   </span>
 {:else if found && !broken}
   <span class="mark" aria-hidden="true">
-    <img src={found} alt="" draggable="false" onerror={() => (broken = true)} />
+    <img src={found} data-ink={inkOf(found, !tab.inPrivate)} alt="" draggable="false" onerror={() => (broken = true)} />
   </span>
 {:else if tab.kind === 'import'}
   {#await importMark()}

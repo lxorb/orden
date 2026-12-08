@@ -1,6 +1,7 @@
 <script lang="ts">
   import { accentColour } from '../../theme/src/api'
   import { iconLibrary } from './icon-library.svelte'
+  import { inkOf } from './inks.svelte'
   import { type IconNode, readTint, takesTint, type WrittenIcon } from '../../ui-kit/src/api'
   import { theme } from '../../theme/src/api'
 
@@ -35,7 +36,7 @@
   </svg>
 {:else if drawing?.kind === 'picture' && broken !== drawing.src}
   {@const src = drawing.src}
-  <img class="glyph picture" {src} alt="" draggable="false" onerror={() => (broken = src)} />
+  <img class="glyph picture" {src} data-ink={inkOf(src)} alt="" draggable="false" onerror={() => (broken = src)} />
 {:else if drawing?.kind === 'mask'}
   <span
     class="glyph masked"

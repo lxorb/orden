@@ -1089,10 +1089,4 @@ class Favicons {
   }
 }
 export const favicons = new Favicons()
-export function siteMark(
-  live: string | null | undefined,
-  url: string | null | undefined,
-  written?: string | null,
-): string | null {
-  return live ?? favicons.of(url) ?? written ?? null
-}
+export { siteMark } from '../../marks/src/api'

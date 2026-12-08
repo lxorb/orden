@@ -3,7 +3,8 @@ import type { Draft, Session } from '../../session/src/api'
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
-const { firstScreen, frontOf, KEY, keptOf, wordsHash } = await import('./first-screen.svelte')
+const { firstScreen, frontOf, KEY, keptOf } = await import('./first-screen.svelte')
+const { wordsHash } = await import('../../platform/src/api')
 const PATH = 'C:\\Orden\\Work\\Plan.md'
 const WORDS = '# Plan\n\nWhat we are doing.\n'
 const draft = (more: Partial<Draft> = {}): Draft => ({

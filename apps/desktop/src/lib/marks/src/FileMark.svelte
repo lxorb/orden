@@ -2,7 +2,7 @@
   import { isTermTarget } from '@orden/markdown/links'
   import { chosenIcon, chosenTint, faviconFor, sourceMark } from './chosen-icon'
   import { type FileMark, MARKS, terminalMark } from './file-mark'
-  import { Icon } from '../../glyphs/src/api'
+  import { Icon, inkOf } from '../../glyphs/src/api'
   import { readIcon, takesTint } from '../../ui-kit/src/api'
   import { samePath } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
@@ -49,7 +49,7 @@
   {/await}
 {:else if favicon && !broken}
   <span class="mark picture" aria-hidden="true">
-    <img src={favicon} alt="" draggable="false" onerror={() => (broken = true)} />
+    <img src={favicon} data-ink={inkOf(favicon)} alt="" draggable="false" onerror={() => (broken = true)} />
   </span>
 {:else}
   <span class="mark" class:quiet={chosen === null || takesTint(chosen)}>

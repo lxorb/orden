@@ -743,6 +743,12 @@ select option {
 .orden-row.is-quiet {
   color: var(--muted);
 }
+[data-ink='dark'] {
+  filter: var(--dark-ink);
+}
+[data-ink='light'] {
+  filter: var(--light-ink);
+}
 .orden-row-mark {
   width: var(--icon-md);
   height: var(--icon-md);

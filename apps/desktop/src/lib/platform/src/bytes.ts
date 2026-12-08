@@ -51,3 +51,12 @@ export async function decoded(uri: string): Promise<Uint8Array> {
   }
   return parseDataUri(uri)?.bytes ?? new Uint8Array()
 }
+export function wordsHash(text: string): string {
+  const words = text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text
+  let hash = 0x811c9dc5
+  for (let at = 0; at < words.length; at++) {
+    hash ^= words.charCodeAt(at)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return `${String(words.length)}:${(hash >>> 0).toString(36)}`
+}

@@ -1,6 +1,6 @@
 import { documentOf, type EditorView } from '@orden/editor'
-import { KEY, type Kept, type Level, type Look, NAMED, RENAMED, wordsHash } from './first-screen.svelte'
-import { keep } from '../../platform/src/api'
+import { KEY, type Kept, type Level, type Look, NAMED, RENAMED } from './first-screen.svelte'
+import { keep, wordsHash } from '../../platform/src/api'
 import { views } from '../../panes/src/api'
 import type { Tab } from '../../documents/src/api'
 import type { Frame } from '../../panes/src/api'

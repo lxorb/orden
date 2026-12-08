@@ -18,7 +18,7 @@ export {
   saveRetryDelay,
 } from './backoff'
 export { breathe, idle, nextTask } from './breathe'
-export { decoded, fileBytes, fromBase64, pageBytes, parseDataUri, sha256, toBase64 } from './bytes'
+export { decoded, fileBytes, fromBase64, pageBytes, parseDataUri, sha256, toBase64, wordsHash } from './bytes'
 export { appleHandheld, deviceName, speechRecogniser } from './device'
 export { insideOnly, namesByShortName } from './inside'
 export { heldForLife, holdIfFree, ifFree, inTurn, locksHere, locksWork } from './locks'

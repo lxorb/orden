@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { inkOf } from '../../glyphs/src/api'
   import Glyph from './Glyph.svelte'
   import { onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
@@ -215,7 +216,14 @@
     onclick={onsite}
   >
     {#if mark && marked}
-      <img class="mark" src={mark} alt="" draggable="false" onerror={() => (marked = false)} />
+      <img
+        class="mark"
+        src={mark}
+        data-ink={inkOf(mark, !page.inPrivate)}
+        alt=""
+        draggable="false"
+        onerror={() => (marked = false)}
+      />
     {:else}
       <Glyph icon={isOwnPage(page.url) ? MARKS.history : page.url?.startsWith('https:') ? LOCK_MARK : Globe} />
     {/if}

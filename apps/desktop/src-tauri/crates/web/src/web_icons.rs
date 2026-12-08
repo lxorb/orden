@@ -36,6 +36,7 @@ pub const ASK: &str = r"(function () {
     var found = document.querySelectorAll('link[rel][href]')
     for (var index = 0; index < found.length; index++) {
       var one = found[index]
+      if (one.media && !matchMedia(one.media).matches) continue
       links.push({
         rel: one.getAttribute('rel') || '',
         href: one.href,

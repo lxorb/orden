@@ -1,5 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
+  import { inkOf } from '../../../glyphs/src/api'
   import { FileMark } from '../../../marks/src/api'
   import { dur, fly } from '../../../platform/src/api'
   import { webPages } from '@orden/contracts'
@@ -41,7 +42,7 @@
     {#if chat}
       <FileMark mark="chat" />
     {:else if icon && marked}
-      <img class="mark" src={icon} alt="" draggable="false" onerror={() => (marked = false)} />
+      <img class="mark" src={icon} data-ink={inkOf(icon)} alt="" draggable="false" onerror={() => (marked = false)} />
     {:else}
       <FileMark mark="web" />
     {/if}

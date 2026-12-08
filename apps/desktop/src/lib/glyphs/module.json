@@ -1,5 +1,5 @@
 {
   "name": "glyphs",
   "layer": "foundation",
-  "dependsOn": ["contracts", "icons", "launch", "theme", "ui-kit"]
+  "dependsOn": ["contracts", "icons", "platform", "launch", "theme", "ui-kit"]
 }
