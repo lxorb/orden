@@ -9,9 +9,10 @@
     MOST_ZOOM,
     type Point,
     scaleAt,
+    sourceSquare,
     wheeledZoom,
     zoomed,
-  } from '../../accounts/src/api'
+  } from './crop'
   import { faceMaking } from '../../accounts/src/api'
   import { wearFace } from '../../accounts/src/api'
 
@@ -73,7 +74,7 @@
     busy = true
     wrong = null
     try {
-      await wearFace(picture, crop, VIEW)
+      await wearFace(picture, sourceSquare(crop, picture.width, picture.height, VIEW))
       onclose()
     } catch (error) {
       wrong = message(error, 'that did not work')

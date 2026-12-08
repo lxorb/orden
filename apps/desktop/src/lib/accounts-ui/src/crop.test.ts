@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { clampOffset, MOST_ZOOM, scaleAt, sourceSquare, turned, wheeledZoom, zoomed } from './crop'
+import { clampOffset, MOST_ZOOM, scaleAt, sourceSquare, wheeledZoom, zoomed } from './crop'
 
 const VIEW = 240
 describe('the avatar sheet’s window', () => {
@@ -45,11 +45,13 @@ describe('the avatar sheet’s window', () => {
       side: 200,
     })
   })
-  test('turns a picture on its side by swapping its sides', () => {
-    expect(turned(1200, 800, 0)).toEqual([1200, 800])
-    expect(turned(1200, 800, 1)).toEqual([800, 1200])
-    expect(turned(1200, 800, 2)).toEqual([1200, 800])
-    expect(turned(1200, 800, 3)).toEqual([800, 1200])
+  test('a crop stays inside the picture and zooms around the point under the pointer', () => {
+    const inside = clampOffset({ x: 999, y: -999 }, 200, 100, 100, 1)
+    expect(inside).toEqual({ x: 50, y: 0 })
+    const zoom = zoomed({ zoom: 1, offset: { x: 0, y: 0 } }, 2, { x: 0, y: 0 }, 200, 100, 100)
+    expect(zoom.zoom).toBe(2)
+    const square = sourceSquare({ zoom: 1, offset: { x: 0, y: 0 } }, 200, 100, 100)
+    expect(square).toEqual({ left: 50, top: 0, side: 100 })
   })
 })
 describe('the wheel over the picture', () => {

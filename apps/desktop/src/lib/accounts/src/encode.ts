@@ -1,5 +1,3 @@
-import { sourceSquare, turned, type Crop } from './crop'
-
 const SMALL = 96
 const LARGE = 512
 const MOST_BYTES = 100 * 1024
@@ -7,6 +5,14 @@ const LONGEST = 2048
 export interface Encoded {
   bytes: ArrayBuffer
   type: 'image/webp' | 'image/jpeg'
+}
+export interface Square {
+  left: number
+  top: number
+  side: number
+}
+export function turned(width: number, height: number, turns: number): [number, number] {
+  return turns % 2 === 0 ? [width, height] : [height, width]
 }
 export function decode(file: Blob): Promise<ImageBitmap> {
   return createImageBitmap(file, { imageOrientation: 'from-image' })
@@ -26,21 +32,12 @@ export function prepared(picture: ImageBitmap, turns: number): HTMLCanvasElement
   context.drawImage(picture, -width / 2, -height / 2, width, height)
   return canvas
 }
-export async function faceFrom(
-  picture: HTMLCanvasElement,
-  crop: Crop,
-  view: number,
-): Promise<{ s: Encoded; l: Encoded }> {
-  const square = sourceSquare(crop, picture.width, picture.height, view)
+export async function faceFrom(picture: HTMLCanvasElement, square: Square): Promise<{ s: Encoded; l: Encoded }> {
   const [s, l] = await Promise.all([SMALL, LARGE].map((size) => encodedSmall(drawn(picture, square, size))))
   if (!s || !l) throw new Error('no picture')
   return { s, l }
 }
-function drawn(
-  picture: HTMLCanvasElement,
-  square: { left: number; top: number; side: number },
-  size: number,
-): HTMLCanvasElement {
+function drawn(picture: HTMLCanvasElement, square: Square, size: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size

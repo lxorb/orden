@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { withoutMetadata } from './encode'
+import { turned, withoutMetadata } from './encode'
 
 const ascii = (text: string) => Array.from({ length: text.length }, (_, at) => text.charCodeAt(at))
 const le32 = (value: number) => [value & 255, (value >> 8) & 255, (value >> 16) & 255, value >>> 24]
@@ -66,5 +66,13 @@ describe('a picture about to leave the device', () => {
   })
   test('that is neither format is not one this app made', () => {
     expect(withoutMetadata(new Uint8Array([0x89, ...ascii('PNG')]))).toBeNull()
+  })
+})
+describe('a picture turned in quarters', () => {
+  test('turns a picture on its side by swapping its sides', () => {
+    expect(turned(1200, 800, 0)).toEqual([1200, 800])
+    expect(turned(1200, 800, 1)).toEqual([800, 1200])
+    expect(turned(1200, 800, 2)).toEqual([1200, 800])
+    expect(turned(1200, 800, 3)).toEqual([800, 1200])
   })
 })

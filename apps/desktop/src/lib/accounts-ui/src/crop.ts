@@ -48,6 +48,3 @@ export function sourceSquare(
   const middleY = height / 2 - crop.offset.y / scale
   return { left: middleX - side / 2, top: middleY - side / 2, side }
 }
-export function turned(width: number, height: number, turns: number): [number, number] {
-  return turns % 2 === 0 ? [width, height] : [height, width]
-}

@@ -15,7 +15,6 @@ import {
   readSeats,
   stands,
 } from '../src/api'
-import { clampOffset, sourceSquare, zoomed } from '../src/crop'
 import { withoutMetadata } from '../src/encode'
 import { readPerson } from '../src/read'
 
@@ -97,14 +96,6 @@ describe('a picture for a face', () => {
     expect(withoutMetadata(jpegPlain)).toEqual(jpegPlain)
     expect(withoutMetadata(jpegExif)).toEqual(new Uint8Array([0xff, 0xd8]))
     expect(withoutMetadata(new Uint8Array([1, 2, 3]))).toBeNull()
-  })
-  test('a crop stays inside the picture and zooms around the point under the pointer', () => {
-    const inside = clampOffset({ x: 999, y: -999 }, 200, 100, 100, 1)
-    expect(inside).toEqual({ x: 50, y: 0 })
-    const zoom = zoomed({ zoom: 1, offset: { x: 0, y: 0 } }, 2, { x: 0, y: 0 }, 200, 100, 100)
-    expect(zoom.zoom).toBe(2)
-    const square = sourceSquare({ zoom: 1, offset: { x: 0, y: 0 } }, 200, 100, 100)
-    expect(square).toEqual({ left: 50, top: 0, side: 100 })
   })
 })
 describe('a call to the account service', () => {
