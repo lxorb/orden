@@ -22,11 +22,12 @@ import NotebookPen from 'lucide/dist/esm/icons/notebook-pen.mjs'
 import Server from 'lucide/dist/esm/icons/server.mjs'
 import Cog from 'lucide/dist/esm/icons/settings.mjs'
 import FolderInput from 'lucide/dist/esm/icons/folder-input.mjs'
-import SquareTerminal from 'lucide/dist/esm/icons/square-terminal.mjs'
+import History from 'lucide/dist/esm/icons/rotate-ccw-clock.mjs'
 import Table from 'lucide/dist/esm/icons/table-2.mjs'
+import Terminal from 'lucide/dist/esm/icons/terminal.mjs'
 import type { Tab } from '../../documents/src/api'
 import { isMarkdownPath } from '../../platform/src/api'
-import { held } from '../../ui-kit/src/api'
+import { ASK_MARK, GRAPH_MARK, held, panelIcon, SCRATCHPAD_MARK, TASKS_MARK } from '../../ui-kit/src/api'
 
 const PLAIN_TEXT = /\.(txt|text)$/i
 const Workflow: IconNode = [
@@ -78,7 +79,7 @@ export const MARKS: Record<FileMark, IconNode> = {
   picture: Image,
   file: File,
   web: Globe,
-  terminal: SquareTerminal,
+  terminal: Terminal,
   remote: Server,
   base: Table,
   chat: MessageSquare,
@@ -86,6 +87,11 @@ export const MARKS: Record<FileMark, IconNode> = {
   time: Clock,
   settings: Cog,
   import: FolderInput,
+  todos: panelIcon(TASKS_MARK),
+  graph: panelIcon(GRAPH_MARK),
+  ask: panelIcon(ASK_MARK),
+  scratchpad: panelIcon(SCRATCHPAD_MARK),
+  history: History,
 }
 export const faceOf = (mark: FileMark, chosen: boolean): 'mark' | 'letter' =>
   mark === 'note' && !chosen ? 'letter' : 'mark'

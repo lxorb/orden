@@ -220,7 +220,7 @@
       onpointerup={turned}
       onpointercancel={() => (pressed = null)}
     >
-      {#if showing}<TabMark tab={showing} />{:else if scratchpadOn()}<FileMark mark="note" />{/if}
+      {#if showing}<TabMark tab={showing} />{:else if scratchpadOn()}<FileMark mark="scratchpad" />{/if}
       {#if renamable}
         <button
           type="button"

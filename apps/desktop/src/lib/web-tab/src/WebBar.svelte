@@ -20,6 +20,8 @@
   import ExtensionButtons from './ExtensionButtons.svelte'
   import { barKey, stops, type ZoomStep } from './bar-keys'
   import { watchRows } from './bar-rows'
+  import { isOwnPage } from '@orden/scan/own-pages'
+  import { MARKS } from '../../marks/src/api'
   import { isWebAddress } from '@orden/scan/web-address'
   import { meantBy, shownUrl } from './idn'
   import { downloads, progressOf } from './downloads.svelte'
@@ -215,7 +217,7 @@
     {#if mark && marked}
       <img class="mark" src={mark} alt="" draggable="false" onerror={() => (marked = false)} />
     {:else}
-      <Glyph icon={page.url?.startsWith('https:') ? LOCK_MARK : Globe} />
+      <Glyph icon={isOwnPage(page.url) ? MARKS.history : page.url?.startsWith('https:') ? LOCK_MARK : Globe} />
     {/if}
   </button>
 

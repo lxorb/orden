@@ -15,7 +15,7 @@
   import { emptySurface, findBar, passFill, takeoverBar } from '../../surfaces/src/api'
   import type { Tab } from '../../documents/src/api'
   import { favicon, plainOrigin } from '@orden/scan/web-address'
-  import { HISTORY_MARK, isOwnPage } from '@orden/scan/own-pages'
+  import { isOwnPage } from '@orden/scan/own-pages'
   import { searchEngine } from './search-engine.svelte'
   import { unopened, webAddress } from '@orden/scan/typed'
   import { upgradeOf } from './upgrade'
@@ -268,7 +268,7 @@
     untrack(() => {
       page.url = address
       page.title = 'History'
-      page.icon = HISTORY_MARK
+      page.icon = null
     })
   })
   const space = $derived(workspace.spaceOf(tab.note))

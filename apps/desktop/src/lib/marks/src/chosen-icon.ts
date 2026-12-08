@@ -1,4 +1,5 @@
 import { isChatTarget, isPagesTarget, isTermTarget } from '@orden/markdown/links'
+import { isOwnPage } from '@orden/scan/own-pages'
 import type { ItemMeta } from '@orden/sync-core'
 import { webPages } from '@orden/contracts'
 import type { FileMark } from './file-mark'
@@ -58,7 +59,9 @@ export function sourceMark(
   url?: string | null,
 ): { mark: FileMark; icon: string | null } {
   if (mark === 'web') {
-    const brand = siteBrand(url ?? (path === undefined ? null : addressOf(path)))
+    const address = url ?? (path === undefined ? null : addressOf(path))
+    if (isOwnPage(address)) return { mark: 'history', icon: null }
+    const brand = siteBrand(address)
     return { mark, icon: brand === null ? null : brandIcon(brand) }
   }
   if (path !== undefined && mark === 'pages' && holdsPaper(path)) return { mark: 'pdf', icon: null }

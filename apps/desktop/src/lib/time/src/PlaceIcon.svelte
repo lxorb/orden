@@ -3,7 +3,7 @@
   import { portOf, type SiteIconsHeld, timePlaces, webPages } from '@orden/contracts'
   import { Icon, iconLibrary } from '../../glyphs/src/api'
   import { FileMark, fileMark, SpaceMark, TabMark } from '../../marks/src/api'
-  import { TAB_KINDS } from '../../tab-kinds/src/api'
+  import { builtinName, TAB_KINDS } from '../../tab-kinds/src/api'
   import { initial, readIcon } from '../../ui-kit/src/api'
   import { appIcons } from './app-icons.svelte'
   import { placeTint } from './look'
@@ -83,7 +83,7 @@
     lane === 'tab' ? (timePlaces().tabs.find((tab) => tabPlace(tab)?.key === place) ?? null) : null,
   )
   const kind = $derived(lane === 'tab' ? tabKindOf(place) : null)
-  const kindMark = $derived(kind ? (TAB_KINDS[kind].mark ?? null) : null)
+  const kindMark = $derived(kind && (place === `view:${builtinName('todos')}` ? 'todos' : TAB_KINDS[kind].mark))
   const path = $derived(lane === 'tab' && /^([/\\]|[A-Za-z]:)/.test(place) ? place : null)
 </script>
 

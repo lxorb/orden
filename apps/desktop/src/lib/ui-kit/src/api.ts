@@ -77,6 +77,7 @@ export {
   LINKS_MARK,
   ORDER_MARK,
   OUTLINE_MARK,
+  panelIcon,
   SCRATCHPAD_MARK,
   SEARCH_MARK,
   TASKS_MARK,

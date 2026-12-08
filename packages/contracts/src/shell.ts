@@ -17,13 +17,17 @@ export type FileMark =
   | 'time'
   | 'settings'
   | 'import'
+  | 'todos'
+  | 'graph'
+  | 'ask'
+  | 'scratchpad'
+  | 'history'
 export type TabPanel = 'outline' | 'links'
 export interface TabKindTraits {
   readonly words: boolean
   readonly extension: string | null
   readonly statusBar: boolean
-  readonly mark: FileMark | null
-  readonly glyph: 'graph' | 'ask' | null
+  readonly mark: FileMark
   readonly liveMark: boolean
   readonly editor: boolean
   readonly takesDrops: boolean

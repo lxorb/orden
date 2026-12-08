@@ -1,9 +1,7 @@
 import type { IconNode } from 'lucide'
 import Layers from 'lucide/dist/esm/icons/layers.mjs'
-import Link from 'lucide/dist/esm/icons/link.mjs'
-import ListTree from 'lucide/dist/esm/icons/list-tree.mjs'
 import { surfaceLoad } from '@orden/contracts'
-import { DIVIDER, menu, trim, type MenuEntry } from '../../ui-kit/src/api'
+import { DIVIDER, LINKS_MARK, menu, OUTLINE_MARK, panelIcon, trim, type MenuEntry } from '../../ui-kit/src/api'
 import { noteMenus, tabMenus } from '../../tab-strip/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -29,8 +27,8 @@ const PANEL_WORDS: Record<TabPanel, () => string> = {
   links: () => 'Links',
 }
 const PANEL_ICONS: Record<TabPanel, IconNode> = {
-  outline: ListTree,
-  links: Link,
+  outline: panelIcon(OUTLINE_MARK),
+  links: panelIcon(LINKS_MARK),
 }
 async function headRows(tab: Tab): Promise<MenuEntry[]> {
   const path = tab.path

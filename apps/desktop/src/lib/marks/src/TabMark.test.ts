@@ -12,15 +12,16 @@ vi.mock('./chosen-icon', async (importOriginal) => ({
   chosenTint: () => null,
   faviconFor: (path: string) => marks[path] ?? null,
   wearsChosen: (path: string | null) => !!path && !!chosen[path],
-  sourceMark: (mark: string) => ({ mark, icon: null }),
 }))
 const { iconLibrary } = await import('../../glyphs/src/api')
 const { loadIcons } = await import('../../ui-kit/src/api')
 const { MARKS } = await import('./file-mark')
-const { GRAPH_MARK } = await import('../../ui-kit/src/api')
+const { ASK_MARK, GRAPH_MARK, panelIcon, TASKS_MARK } = await import('../../ui-kit/src/api')
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { pages } = await import('../../web-tab/src/api')
 const { writeShortcut } = await import('@orden/scan/shortcut')
+const { writeViewSpec } = await import('../../tab-kinds/src/api')
+const { HISTORY } = await import('@orden/scan/own-pages')
 const TabMark = (await import('./TabMark.svelte')).default
 iconLibrary.set = await loadIcons()
 const strokes = (icon: readonly (readonly [string, Record<string, unknown>])[]): string[] =>
@@ -80,6 +81,21 @@ describe('a tab wearing the mark of what it holds', () => {
   test('and the graph is the space s own picture', () => {
     expect(drawn(tabFor('graph', null))).toContain(GRAPH_MARK)
   })
+  test('and an Ask chat is the Ask panel s picture', () => {
+    expect(drawn(tabFor('chat', null))).toContain(ASK_MARK)
+  })
+  test('and the todos are the Todos panel s picture, while any other view is a table', () => {
+    const todos = drawn(tabFor('view', null, writeViewSpec({ builtin: 'todos' })))
+    expect(todos).toContain(TASKS_MARK)
+    for (const stroke of strokes(MARKS.base)) expect(todos).not.toContain(stroke)
+    for (const other of [
+      drawn(tabFor('view', null, writeViewSpec({ tag: 'todos' }))),
+      drawn(tabFor('view', 'Todos.base', writeViewSpec({ path: 'Todos.base' }))),
+    ]) {
+      expect(other).not.toContain(TASKS_MARK)
+      for (const stroke of strokes(MARKS.base)) expect(other).toContain(stroke)
+    }
+  })
 })
 describe('a tab holding a website', () => {
   test('wears the site s own picture, out of the file, before any page has loaded', () => {
@@ -96,6 +112,13 @@ describe('a tab holding a website', () => {
     marks['Elsewhere.url'] = FOUND
     const body = drawn(tabFor('web', 'Elsewhere.url', shortcut(null)))
     expect(body).toContain(`src="${FOUND}"`)
+    for (const stroke of strokes(MARKS.web)) expect(body).not.toContain(stroke)
+  })
+  test('and the history wears its own before it has been shown', () => {
+    const tab = tabFor('web', null)
+    tab.address = HISTORY
+    const body = drawn(tab)
+    for (const stroke of strokes(MARKS.history)) expect(body).toContain(stroke)
     for (const stroke of strokes(MARKS.web)) expect(body).not.toContain(stroke)
   })
   test('and turns instead of either while the page is on its way', () => {
@@ -125,7 +148,7 @@ describe('one box for every kind', () => {
   test('and one weight, across the two grids the marks are drawn on', () => {
     expect(mark).toContain('stroke-width: 1.6')
     expect(source).toContain('stroke-width: 1.6')
-    expect(source).toContain('stroke-width: calc(1.6 * 13 / 24)')
+    expect(panelIcon('')[0]?.[1]['stroke-width']).toBeCloseTo((1.6 * 13) / 24)
   })
   test('and the turn stops where movement is not wanted', () => {
     const style = source.slice(source.indexOf('<style>'))

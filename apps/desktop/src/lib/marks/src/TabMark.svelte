@@ -4,15 +4,15 @@
   import { siteMark, wearsChosen } from './chosen-icon'
   import { importMark, terminalMark } from './file-mark'
   import FileMark from './FileMark.svelte'
-  import { ASK_MARK, GRAPH_MARK } from '../../ui-kit/src/api'
+  import { ASK_MARK } from '../../ui-kit/src/api'
   import { webPages, type WebPageSeen } from '@orden/contracts'
   import { readWebFile } from '@orden/scan/shortcut'
   import type { Tab } from '../../documents/src/api'
-  import { TAB_KINDS } from '../../tab-kinds/src/api'
+  import { isTodos, TAB_KINDS } from '../../tab-kinds/src/api'
 
   const { tab }: { tab: Tab } = $props()
   const traits = $derived(TAB_KINDS[tab.kind])
-  const mark = $derived(traits.mark)
+  const mark = $derived(isTodos(tab) ? 'todos' : traits.mark)
   const page = $derived<WebPageSeen | null>(mark === 'web' ? webPages().of(tab.id) : null)
   const file = $derived(page && tab.path !== null ? readWebFile(tab.path, tab.doc) : null)
   const found = $derived(
@@ -73,16 +73,12 @@
   {:catch}
     <FileMark mark="terminal" />
   {/await}
-{:else if mark}
+{:else}
   <FileMark
     {mark}
     path={tab.path ?? undefined}
     url={page ? (page.url ?? tab.address ?? file?.url ?? undefined) : undefined}
   />
-{:else}
-  <span class="mark quiet" aria-hidden="true">
-    <svg class="graph" viewBox="0 0 13 13"><path d={traits.glyph === 'ask' ? ASK_MARK : GRAPH_MARK} /></svg>
-  </span>
 {/if}
 
 <style>
@@ -125,9 +121,6 @@
   .agent.resting svg {
     fill: var(--muted);
     stroke: var(--muted);
-  }
-  .graph {
-    stroke-width: calc(1.6 * 13 / 24);
   }
   @media (prefers-reduced-motion: reduce) {
     .turning svg {

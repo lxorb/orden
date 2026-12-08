@@ -1,3 +1,5 @@
+import type { IconNode } from 'lucide'
+
 export const FILES_MARK =
   'M2.2 3.5h2.3c.5 0 .7.4 1 .9s.5.6 1 .6h4.3a1.2 1.2 0 0 1 1.2 1.2v4.1a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10.3V4.7a1.2 1.2 0 0 1 1.2-1.2z'
 export const OUTLINE_MARK = 'M2 2.5h9M4 6.5h7M6 10.5h5'
@@ -19,3 +21,6 @@ export const ARCHIVE_MARK =
   'M2.3 2.2h8.4a.8.8 0 0 1 .8.8v.8a.8.8 0 0 1-.8.8H2.3a.8.8 0 0 1-.8-.8V3a.8.8 0 0 1 .8-.8zM2.4 4.6v5a1.2 1.2 0 0 0 1.2 1.2h5.8a1.2 1.2 0 0 0 1.2-1.2v-5M5.3 7h2.4'
 export const UNARCHIVE_MARK =
   'M2.4 6.2v3.4a1.2 1.2 0 0 0 1.2 1.2h5.8a1.2 1.2 0 0 0 1.2-1.2V6.2M6.5 8.6V1.8M4.3 4 6.5 1.8 8.7 4'
+export const panelIcon = (d: string): IconNode => [
+  ['path', { d, transform: `scale(${24 / 13})`, 'stroke-width': (1.6 * 13) / 24 }],
+]

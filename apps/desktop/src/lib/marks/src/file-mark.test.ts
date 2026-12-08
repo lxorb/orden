@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import * as lucide from 'lucide'
+import { TERMINAL_MARKS } from '../../terminal/src/marks'
+import { ASK_MARK, GRAPH_MARK, panelIcon, SCRATCHPAD_MARK, TASKS_MARK } from '../../ui-kit/src/api'
 import { fileMark, type FileMark as Mark, MARKS } from './file-mark'
 
 describe('the mark a file wears', () => {
@@ -84,6 +86,11 @@ describe('the marks a row wears', () => {
     'time',
     'settings',
     'import',
+    'todos',
+    'graph',
+    'ask',
+    'scratchpad',
+    'history',
   ]
   test('every kind of row has one, and a folder is not a kind of row', () => {
     for (const name of ['Box', 'Box/', 'Box/Box.md', 'Box.md', 'index.md']) {
@@ -99,7 +106,7 @@ describe('the marks a row wears', () => {
     const library = Object.values(lucide)
       .filter(Array.isArray)
       .map((one) => JSON.stringify(one))
-    const resized = ['canvas', 'pdf', 'key']
+    const resized = ['canvas', 'pdf', 'key', 'todos', 'graph', 'ask', 'scratchpad']
     for (const name of MARK_NAMES.filter((one) => !resized.includes(one))) {
       expect(library, name).toContain(JSON.stringify(MARKS[name]))
     }
@@ -141,6 +148,14 @@ describe('the marks a row wears', () => {
     ])
     expect(Math.max(...numbers(outline?.[1].d).filter((one) => one > 0))).toBeLessThanOrEqual(20)
     expect(String(outline?.[1].d)).toMatch(/^M4 11V/)
+  })
+  test('what has a panel is drawn as the sidebar draws it', () => {
+    const panels = { todos: TASKS_MARK, graph: GRAPH_MARK, ask: ASK_MARK, scratchpad: SCRATCHPAD_MARK }
+    for (const [name, d] of Object.entries(panels)) expect(MARKS[name as Mark], name).toEqual(panelIcon(d))
+  })
+  test('a new terminal and a remote one are drawn as their tabs are', () => {
+    expect(TERMINAL_MARKS.shell).toBe(MARKS.terminal)
+    expect(TERMINAL_MARKS.ssh).toBe(MARKS.remote)
   })
   test('no two rows wear the same picture', () => {
     const drawn = MARK_NAMES.map((name) => JSON.stringify(MARKS[name]))

@@ -2,9 +2,8 @@ import type { IconNode } from 'lucide'
 import Container from 'lucide/dist/esm/icons/container.mjs'
 import GitBranch from 'lucide/dist/esm/icons/git-branch.mjs'
 import Hexagon from 'lucide/dist/esm/icons/hexagon.mjs'
-import Server from 'lucide/dist/esm/icons/server.mjs'
 import SquareTerminal from 'lucide/dist/esm/icons/square-terminal.mjs'
-import Terminal from 'lucide/dist/esm/icons/terminal.mjs'
+import { MARKS } from '../../marks/src/api'
 import type { TerminalMark } from './naming'
 
 const Claude: IconNode = [
@@ -49,10 +48,10 @@ export const TERMINAL_MARKS: Record<TerminalMark, IconNode> = {
   node: Hexagon,
   python: Python,
   git: GitBranch,
-  ssh: Server,
+  ssh: MARKS.remote,
   docker: Container,
   vim: Vim,
   powershell: PowerShell,
   cmd: SquareTerminal,
-  shell: Terminal,
+  shell: MARKS.terminal,
 }

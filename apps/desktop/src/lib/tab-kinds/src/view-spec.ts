@@ -26,6 +26,8 @@ export function readViewSpec(words: string): ViewSpec | null {
   }
   return spec
 }
+export const isTodos = (tab: { kind: string; path?: string | null; doc: string }): boolean =>
+  tab.kind === 'view' && !tab.path && readViewSpec(tab.doc)?.builtin === 'todos'
 export function writeViewSpec(spec: ViewSpec): string {
   const ordered: ViewSpec = {}
   if (spec.builtin) ordered.builtin = spec.builtin

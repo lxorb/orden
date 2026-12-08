@@ -252,7 +252,7 @@
     "spacing": 2
   },
   "apps/desktop/src/lib/ai-sidebar/src/MentionMark.svelte": {
-    "icon": 11,
+    "icon": 9,
     "new-style": 1
   },
   "apps/desktop/src/lib/ai-sidebar/src/ModeMark.svelte": {
@@ -895,7 +895,7 @@
     "new-style": 1
   },
   "apps/desktop/src/lib/marks/src/TabMark.svelte": {
-    "icon": 3,
+    "icon": 2,
     "keyframes": 1,
     "motion": 1,
     "new-style": 1
@@ -2610,10 +2610,6 @@
   "packages/markdown/src/chart.ts": {
     "colour": 8,
     "icon": 11
-  },
-  "packages/scan/src/own-pages.ts": {
-    "colour": 1,
-    "icon": 3
   },
   "services/sync/src/sync-server-accounts/src/addresses.ts": {
     "hand-made": 1,

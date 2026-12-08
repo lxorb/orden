@@ -5,8 +5,6 @@ const PLAIN = {
   words: false,
   extension: null,
   statusBar: true,
-  mark: null,
-  glyph: null,
   liveMark: false,
   editor: false,
   takesDrops: false,
@@ -36,7 +34,7 @@ export const TAB_KINDS = {
     panels: PAGED,
     asksToMove: true,
   },
-  graph: { ...PLAIN, statusBar: false, glyph: 'graph' },
+  graph: { ...PLAIN, statusBar: false, mark: 'graph' },
   pdf: { ...PLAIN, mark: 'pdf', exports: 'file', selection: 'page', panels: PAGED },
   canvas: {
     ...PLAIN,
@@ -77,7 +75,7 @@ export const TAB_KINDS = {
     preview: 'scrollback',
   },
   view: { ...PLAIN, mark: 'base', fileDocument: false },
-  chat: { ...PLAIN, glyph: 'ask', takesDrops: true, asksToMove: true },
+  chat: { ...PLAIN, mark: 'ask', takesDrops: true, asksToMove: true },
   channel: { ...PLAIN, mark: 'chat', takesDrops: true, fileDocument: false },
   explorer: { ...PLAIN, ...APART, mark: 'folder' },
   pass: { ...PLAIN, ...APART, mark: 'key', preview: 'mark', single: true },
@@ -90,4 +88,4 @@ const KINDS = Object.keys(TAB_KINDS) as readonly TabKind[]
 export function kindsWhere(trait: (traits: TabKindTraits) => boolean): TabKind[] {
   return KINDS.filter((kind) => trait(TAB_KINDS[kind]))
 }
-export { builtinName, readViewSpec, sameView, type ViewSpec, writeViewSpec } from './view-spec'
+export { builtinName, isTodos, readViewSpec, sameView, type ViewSpec, writeViewSpec } from './view-spec'
