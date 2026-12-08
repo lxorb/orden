@@ -24,20 +24,30 @@ pk = importlib.import_module("parity-keys-drive")
 PLATFORM, MAC = pk.PLATFORM, pk.MAC
 BLINK = b"<div id=blink style='position:fixed;right:24px;bottom:24px;width:60px;height:60px;background:#000'></div><script>let on=false;const flips=[];setInterval(()=>{on=!on;document.getElementById('blink').style.background=on?'#fff':'#000';flips.push([Date.now(),on?1:0,document.visibilityState[0]]);if(flips.length>40)flips.shift();said.flips=flips},150)</script>"
 PAGE = pk.PAGE.replace(b"</script>", b"</script>" + BLINK, 1)
+WHITE = b"<!doctype html><title>white</title><p>Seconds left: 0</p>"
+PAINTED = b"<!doctype html><title>painted</title><style>html{background:#fff}</style><p>Seconds left: 0</p>"
 class Handler(pk.Handler):
     def do_GET(self) -> None:  # noqa: N802 - the standard library's name
         if self.path.startswith("/saved"):
             super().do_GET()
             return
+        body = WHITE if self.path.startswith("/white") else PAINTED if self.path.startswith("/painted") else PAGE
         self.send_response(200)
         self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-length", str(len(PAGE)))
+        self.send_header("content-length", str(len(body)))
         self.end_headers()
-        self.wfile.write(PAGE)
+        self.wfile.write(body)
 BOX = "((s) => { const all = [...document.querySelectorAll(s)].filter((one) => { const b = one.getBoundingClientRect(); return b.width > 0 && b.height > 0 }); const one = all.at(-1); if (!one) return null; const b = one.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, typing: !!one.querySelector('input, textarea, [contenteditable=true]'), holds: one.contains(document.activeElement), focus: document.hasFocus() } })"
 TYPED = "((s) => { const one = [...document.querySelectorAll(s)].at(-1); const field = one && one.querySelector('input, textarea'); return field ? field.value : null })"
 PLACED = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent); return all.map(([id, one]) => ({ id, visible: !!one.sent.visible, away: !!one.sent.away, all: !!(one.sent.cut && one.sent.cut.all), hollows: one.sent.cut ? (one.sent.cut.hollows || []).length : 0, pictured: !!one.shot, grounded: !!one.grounded })) })()"
 PANE = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible && !one.sent.away); return all[0] ? all[0][1].sent.pane : null })()"
+DARK = "(() => { localStorage.setItem('orden:theme-scheme', 'dark'); dispatchEvent(new StorageEvent('storage', { key: 'orden:theme-scheme', newValue: 'dark' })); return true })()"
+CARD = "(() => { const one = document.createElement('div'); one.id = 'drive-notice'; one.textContent = 'A notice'; one.style.cssText = 'grid-column:3;justify-self:end;width:300px;height:56px;border-radius:var(--radius-md);background:var(--surface-3);color:var(--text);box-shadow:var(--shadow-lg)'; document.querySelector('[data-notices]').append(one); return true })()"
+PICTURE = "(async (id) => { const page = orden.pages.of(id); const hole = document.querySelector(`.hole[data-web-tab=\"${id}\"]`); const said = { url: page.url, loading: page.loading, kind: page.shot && page.shot.slice(5, 15), grounded: !!page.grounded, hollows: page.sent && page.sent.cut && page.sent.cut.hollows, ground: getComputedStyle(hole).backgroundColor, drawn: getComputedStyle(hole).backgroundImage.length > 4, pane: page.pane, scale: devicePixelRatio }; if (!page.shot) return said; const one = new Image(); one.src = page.shot; try { await one.decode() } catch (error) { return { ...said, broken: String(error) } } const board = document.createElement('canvas'); board.width = one.naturalWidth; board.height = one.naturalHeight; const pen = board.getContext('2d'); pen.drawImage(one, 0, 0); const at = (x, y) => [...pen.getImageData(Math.floor(x * (board.width - 1)), Math.floor(y * (board.height - 1)), 1, 1).data]; return { ...said, size: [board.width, board.height], pixels: [at(0.5, 0.02), at(0.5, 0.5), at(0.9, 0.9), at(0.99, 0.99)] } })"
+BLIND = "((id) => { const page = orden.pages.of(id); orden.pages.retake = async () => undefined; page.shotAt = Date.now() + 1e9; page.shot = null; return true })"
+SIGHTED = "((id) => { delete orden.pages.retake; orden.pages.of(id).shotAt = 0; return true })"
+FAR = 64
+NEAR = 14
 WATCHED = 1.5
 STALE = 0.3
 SAMPLES = 8
@@ -166,6 +176,110 @@ class Layers:
         landed = self.drive.landed("web", token)
         after = self.watch(self.blink_at())
         row(name, "leaves the page live and taking typing", {"took a click": taken, "typed": landed, "watch": after}, bool(taken and landed and after["live"] is not False))
+    def around(self, box: dict[str, Any], by: float) -> list[tuple[float, float]]:
+        pane = self.js(PANE)
+        if not isinstance(pane, dict):
+            return []
+        middle = box["x"] + box["width"] / 2
+        level = box["y"] + box["height"] / 2
+        points = [(middle, box["y"] - by), (middle, box["y"] + box["height"] + by), (box["x"] - by, level), (box["x"] + box["width"] + by, level)]
+        return [(x, y) for x, y in points if pane["x"] + 4 < x < pane["x"] + pane["width"] - 4 and pane["y"] + 4 < y < pane["y"] + pane["height"] - 4]
+    def colours(self, points: list[tuple[float, float]]) -> list[tuple[int, int, int]]:
+        image = self.drive.screen.shot()
+        return [self.drive.screen.colour(image, *self.drive.screen.at(*one)) for one in points]
+    def surrounded(self, name: str, check: str, selector: str, shadow: bool) -> None:
+        box = self.box(selector)
+        points = self.around(box, FAR) if box else []
+        far = self.colours(points)
+        close = self.colours(self.around(box, NEAR)) if box else []
+        picture = self.js(f"{PICTURE}({json.dumps(self.drive.ids['web'])})")
+        self.drive.screen.shot().save(self.drive.out / f"{name} {check}.png".replace(" ", "-"))
+        row(name, f"{check}: the page's own colour shows round it", {"far": far, "near": close, "page": picture}, bool(far) and all(min(one) > 170 for one in far) and all(min(one) > 60 for one in close))
+        row(name, f"{check}: its shadow {'falls' if shadow else 'does not fall'} on the page", {"near": close, "page": picture}, bool(close) and any(min(one) < 250 for one in close) is shadow)
+    def steady(self, name: str, check: str, selector: str, act: Callable[[], Any]) -> None:
+        box = self.box(selector)
+        points = self.around(box, FAR) if box else []
+        act()
+        dark = []
+        seen = 0
+        began = time.monotonic()
+        while points and time.monotonic() - began < 3:
+            at = round((time.monotonic() - began) * 1000)
+            colours = self.colours(points)
+            seen += 1
+            if any(min(one) < 170 for one in colours):
+                dark.append([at, colours])
+        row(name, f"{check}: the app's ground never shows round it", {"looks": seen, "dark looks": len(dark), "first": dark[:3], "last": dark[-1:]}, seen > 0 and not dark)
+    def on_white(self) -> None:
+        web = self.drive.ids["web"]
+        this = json.dumps(web)
+        site = self.drive.url.rsplit("/", 1)[0]
+        self.js(DARK)
+        time.sleep(1)
+        said = self.js("document.documentElement.dataset.theme")
+        if said != "dark":
+            row("white page", "the app is dark", said, False)
+            return
+        self.drive.reset()
+        self.drive.show(web)
+        def go(path: str) -> None:
+            self.js(f"orden.pages.go({this}, {json.dumps(site + path)}); return true")
+        notice = "#drive-notice"
+        tip = ".tip.orden-bubble"
+        for path in ("/white", "/painted"):
+            go(path)
+            time.sleep(3)
+            self.js(CARD)
+            time.sleep(2.5)
+            self.surrounded(f"notice on {path[1:]}", "open", notice, True)
+            self.steady(f"notice on {path[1:]}", "another page", notice, lambda: go(path + "?next"))
+            self.surrounded(f"notice on {path[1:]}", "after another page", notice, True)
+            self.js("document.getElementById('drive-notice').remove(); return true")
+            time.sleep(0.5)
+        self.js(CARD)
+        time.sleep(2.5)
+        self.steady("notice", "reload", notice, lambda: self.js(f"orden.pages.step({this}, 'reload'); return true"))
+        self.surrounded("notice", "after reload", notice, True)
+        self.steady("notice", "picture put aside", notice, lambda: self.js(f"orden.pages.of({this}).shotAt = 0; orden.pages.freshen({this}); return true"))
+        self.surrounded("notice", "after picture put aside", notice, True)
+        self.js("orden.workspace.toggleSidebar('left'); return true")
+        time.sleep(3)
+        self.surrounded("notice", "after resize", notice, True)
+        self.js("orden.workspace.toggleSidebar('left'); return true")
+        time.sleep(3)
+        self.surrounded("notice", "after resize back", notice, True)
+        self.drive.show(web)
+        time.sleep(2.5)
+        self.surrounded("notice", "after switch of tabs", notice, True)
+        self.js(f"{BLIND}({this})")
+        time.sleep(1)
+        self.surrounded("notice", "no picture", notice, False)
+        self.js("document.getElementById('drive-notice').remove(); return true")
+        def tipped(check: str) -> None:
+            for _ in range(3):
+                self.drive.focus_note("Firstline")
+                time.sleep(0.5)
+                close = self.box(f'[data-tab="{web}"] ~ .shut')
+                if close:
+                    for off in (3, 0):
+                        self.drive.keys.move(*self.drive.screen.at(close["x"] + close["width"] / 2 + off, close["y"] + close["height"] / 2))
+                        time.sleep(0.1)
+                time.sleep(3)
+                box, pane = self.box(tip), self.js(PANE)
+                if box and isinstance(pane, dict):
+                    break
+            else:
+                row("tooltip", f"{check}: opens", None, False)
+                return
+            card = self.box(".card.orden-bubble")
+            lowest = max(one["y"] + one["height"] for one in (box, card) if one)
+            x, y = box["x"] + box["width"] / 2, max(pane["y"], lowest) + 8
+            seen = self.colours([(x, y)])
+            self.drive.screen.shot().save(self.drive.out / f"tooltip-{check}.png".replace(" ", "-"))
+            row("tooltip", f"{check}: the page's own colour shows under it", {"at": [x, y], "tip": box, "card": card, "colour": seen, "page": self.js(f"{PICTURE}({this})")}, min(seen[0]) > 100)
+        tipped("no picture")
+        self.js(f"{SIGHTED}({this})")
+        tipped("open")
     def run(self) -> None:
         keys = self.drive.keys
         escape = lambda: keys.chord("Escape")  # noqa: E731
@@ -211,6 +325,7 @@ class Layers:
         self.case("site bubble in the web bar", ".site.orden-bubble", click('[data-opens="site"]'), escape, takes="none")
         three = self.drive.ids["three"]
         self.case("tab hover card", ".card.orden-bubble", hover(f'[data-tab="{three}"]'), away, takes="none")
+        self.on_white()
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
