@@ -1,5 +1,5 @@
 import { destination, htmlToMarkdown } from '@orden/markdown/from-html'
-import { folderPlan, isJunk } from './folder'
+import { folderPlan } from './folder'
 import { dayOf } from './meta'
 import { Names, safeName } from './names'
 import type { ImportPlan } from './plan'
@@ -31,7 +31,7 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
       .map((one) => (one.path.split('/').pop() ?? one.path).toLowerCase()),
   )
   for (const source of sources) {
-    if (isJunk(source.path) || !ENTRY.test(source.path)) continue
+    if (!ENTRY.test(source.path)) continue
     const html = await source.text()
     const entry = entryOf(html, source.path)
     drawn += entry.drawn
@@ -52,7 +52,7 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
           }),
         }
       }
-      if (isJunk(source.path) || !RESOURCE.test(source.path)) return { to: null }
+      if (!RESOURCE.test(source.path)) return { to: null }
       if (/\.json$/i.test(source.path)) return { to: null }
       const name = source.path.split('/').pop() ?? source.path
       if (HEIC.test(name)) heic += 1

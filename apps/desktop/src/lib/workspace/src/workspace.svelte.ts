@@ -2621,15 +2621,16 @@ class Workspace {
     }))
     await this.copied(await copyRows(this, rows), null)
   }
-  async bringIn(files: readonly PickedFile[], intoFolder: string, asked = false) {
+  async bringIn(given: readonly PickedFile[], intoFolder: string, asked = false, whole = false) {
     if (!(await this.writableAt(intoFolder))) return
+    const { bringIn, withoutHousekeeping } = await import('./copying')
+    const files = whole ? given : withoutHousekeeping(given)
     if (!asked && files.length > 1 && modes.confirmCopy) {
       const { mayChange } = await import('./asking')
       const rows = files.map(({ name }) => ({ name, folder: false, files: 1 }))
       if (!(await mayChange('Copy', rows, { to: intoFolder }))) return
     }
     await this.nestFor(intoFolder, [])
-    const { bringIn } = await import('./copying')
     await this.copied(await bringIn(this, files, intoFolder), intoFolder)
   }
   samePdfIn(from: string, root: string): Promise<string | null> {

@@ -265,7 +265,7 @@ async function bringInto(paths: readonly string[], folder: string, moving: boole
     }
   }
   if (!brought.length) return
-  await workspace.bringIn(brought, folder, true)
+  await workspace.bringIn(brought, folder, true, moving)
   if (moving && whole.length) record([{ op: 'trashed', tickets: await trashPaths(whole) }])
 }
 async function gather(path: string, under: string, into: PickedFile[]) {

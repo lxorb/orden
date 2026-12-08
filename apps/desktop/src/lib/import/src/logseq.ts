@@ -2,7 +2,7 @@ import { foldName, encodeTarget } from '@orden/markdown/links'
 import { stemOf } from '@orden/markdown/shown'
 import { codeAndWords } from '@orden/markdown/tags'
 import { folderOf, relativePath } from '../../platform/src/api'
-import { folderPlan, isHidden, isJunk } from './folder'
+import { folderPlan } from './folder'
 import { dayOf, type Meta } from './meta'
 import { Names, pageLink, safeName } from './names'
 import type { ImportPlan } from './plan'
@@ -48,7 +48,7 @@ export async function readLogseq(sources: readonly Source[]): Promise<ImportPlan
   const names = new Names()
   const root = graphRoot(sources)
   const inside = (path: string) => (path.startsWith(root) ? path.slice(root.length) : path)
-  const graphs = (path: string) => !isJunk(path) && !isHidden(path) && !APP.test(path)
+  const graphs = (path: string) => !APP.test(path)
   const config = await configOf(sources, root)
   const blocks = await blocksById(sources.filter((source) => graphs(inside(source.path))))
   const days = new Map<string, string>()

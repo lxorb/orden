@@ -1,7 +1,6 @@
 import { wikilinkCannotName } from '@orden/markdown/links'
 import { relativePath } from '../../platform/src/api'
 import { convertTags, outsideCode } from './convert'
-import { isHidden } from './folder'
 import { dayOf, type Meta } from './meta'
 import { readPlain } from './plain'
 import type { ImportPlan } from './plan'
@@ -43,7 +42,6 @@ export async function readBear(sources: readonly Source[]): Promise<ImportPlan> 
   const plan = await readPlain(placed, {
     format: 'bear',
     skip: (path) => {
-      if (isHidden(path)) return true
       const info = infoOf(moved, path)
       if (info && (info.trashed || info.locked)) return true
       return moved.size > 0 && /^(?:tags|backup)\.json$/i.test(path.split('/').pop() ?? '')

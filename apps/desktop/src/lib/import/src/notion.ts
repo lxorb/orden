@@ -1,7 +1,7 @@
 import { htmlToMarkdown } from '@orden/markdown/from-html'
 import { shownName } from '@orden/markdown/note-name'
 import { shownPath } from '@orden/markdown/shown'
-import { folderPlan, isJunk } from './folder'
+import { folderPlan } from './folder'
 import { dayOf, freeKey, type Meta, noteText, propertyName, type Property } from './meta'
 import { hasNotionId, Names, pageLink, safeName, safeParts, withoutNotionId } from './names'
 import { baseBlock, type Database, databaseOf, type Kind, kindOf, notionDate, valueAs } from './notion-database'
@@ -35,7 +35,7 @@ export async function readNotion(exported: readonly Source[]): Promise<ImportPla
   const owners = new Map<string, string>()
   for (const csv of kept) owners.set(folderOf(csv), csv)
   for (const one of sources) {
-    if (MARKDOWN.test(one.path) && !isJunk(one.path)) owners.set(one.path.replace(MARKDOWN, ''), one.path)
+    if (MARKDOWN.test(one.path)) owners.set(one.path.replace(MARKDOWN, ''), one.path)
   }
   const placeOf = notionPaths(names, owners, (path, folder) => {
     if (!isTable(path)) return inside(folder(parentOf(path)), safeParts(nameOf(path), withoutNotionId))
@@ -45,7 +45,7 @@ export async function readNotion(exported: readonly Source[]): Promise<ImportPla
   const plan = await folderPlan(sources, {
     format: 'notion',
     place: (source) => {
-      if (isJunk(source.path) || isIndex(source.path)) return { to: null }
+      if (isIndex(source.path)) return { to: null }
       if (isTable(source.path)) {
         if (!kept.has(source.path)) {
           views += 1
@@ -153,8 +153,7 @@ function notionPaths(
 }
 const WRAPPER = /^Export-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:-Part-\d+)?\//i
 function unwrapped(sources: readonly Source[]): readonly Source[] {
-  const wrapped = sources.filter((one) => !isJunk(one.path))
-  if (!wrapped.length || !wrapped.every((one) => WRAPPER.test(one.path))) return sources
+  if (!sources.length || !sources.every((one) => WRAPPER.test(one.path))) return sources
   return sources.map((one) => ({
     path: one.path.replace(WRAPPER, ''),
     text: () => one.text(),
@@ -356,7 +355,7 @@ async function readNotionHtml(sources: readonly Source[]): Promise<ImportPlan> {
   let pages = 0
   const owners = new Map<string, string>()
   for (const one of sources) {
-    if (HTML.test(one.path) && !isJunk(one.path) && !isIndex(one.path)) owners.set(one.path.replace(HTML, ''), one.path)
+    if (HTML.test(one.path) && !isIndex(one.path)) owners.set(one.path.replace(HTML, ''), one.path)
   }
   const placeOf = notionPaths(names, owners, (path, folder) =>
     inside(folder(parentOf(path)), safeParts(nameOf(path), withoutNotionId).replace(HTML, '.md')),
@@ -364,7 +363,7 @@ async function readNotionHtml(sources: readonly Source[]): Promise<ImportPlan> {
   const plan = await folderPlan(sources, {
     format: 'notion',
     place: (source) => {
-      if (isJunk(source.path) || isIndex(source.path)) return { to: null }
+      if (isIndex(source.path)) return { to: null }
       if (!HTML.test(source.path)) return { to: placeOf(source.path) }
       pages += 1
       return {

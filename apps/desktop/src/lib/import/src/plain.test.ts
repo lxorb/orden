@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { counts } from './plan'
+import { readAs } from './read'
 import { readPlain } from './plain'
 import { sourceOf } from './sources'
 import { file, noteAt } from './fixtures'
@@ -45,7 +46,7 @@ describe('a folder of markdown', () => {
     expect(noteAt(plan, 'A.md')).toContain('[gone](Somewhere/Else.md)')
   })
   test('leaves out what the two desktops leave in every folder', async () => {
-    const plan = await readPlain([
+    const plan = await readAs('markdown', [
       file('A.md', '# A'),
       file('.DS_Store', 'junk'),
       file('__MACOSX/._A.md', 'junk'),

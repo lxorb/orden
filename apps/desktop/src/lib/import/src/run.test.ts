@@ -216,8 +216,9 @@ describe('an import into a new space', () => {
       file('Welcome.md', '# Welcome\n\nStart here.'),
     ])
     expect(run.phase).toBe('review')
-    expect(run.tally).toEqual({ notes: 1, files: 3, skipped: 0, failed: 0 })
+    expect(run.tally).toEqual({ notes: 1, files: 2, skipped: 0, failed: 0 })
     expect(run.fraction).toBe(1)
+    expect([...wrote].filter((path) => path.includes('/.'))).toEqual([`${ROOT}/.vault.json`])
     expect(opened).toEqual([])
     await run.complete()
     expect(closed).toEqual(['tab-import'])
@@ -285,7 +286,7 @@ describe('an import into a new space', () => {
       path: 'diagram.png',
       why: 'Disk full',
     })
-    expect(run.tally).toMatchObject({ notes: 1, files: 1, failed: 1 })
+    expect(run.tally).toMatchObject({ notes: 1, files: 0, failed: 1 })
   })
   test('a file whose written bytes differ from the source fails the check', async () => {
     garbled = 'diagram.png'
@@ -295,7 +296,7 @@ describe('an import into a new space', () => {
       path: 'diagram.png',
       why: 'What was written differs from the source.',
     })
-    expect(run.tally).toMatchObject({ notes: 1, files: 1, failed: 1 })
+    expect(run.tally).toMatchObject({ notes: 1, files: 0, failed: 1 })
   })
   test('cancelled, takes its space away again and goes back to the space it came from', async () => {
     const run = await brought([...VAULT, file('Home.md', '# Home\n')])
@@ -337,7 +338,7 @@ describe('an import into a new space', () => {
     expect(run.prompt).toBe(
       [
         'I am importing my vault (/Users/me/Brain) into Orden, as the new space “Brain”.',
-        '1 note and 1 other file were imported. 1 file was skipped and 1 failed.',
+        '1 note and 0 other files were imported. 1 file was skipped and 1 failed.',
         '',
         'These files failed:',
         '- diagram.png: Disk full',

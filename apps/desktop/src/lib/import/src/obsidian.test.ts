@@ -2,7 +2,7 @@ import type { PickedFile } from '@orden/contracts'
 import JSZip from 'jszip'
 import { describe, expect, test, vi } from 'vitest'
 import { setLinkWriting } from '../../link-format/src/api'
-import { leftInVault, linksFromAppJson, obsidianLinks } from './obsidian'
+import { linksFromAppJson, obsidianLinks, vaultMark } from './obsidian'
 import { detect, readAs } from './read'
 import { insideFolder, sourceOf, sourcesFrom, type Source } from './sources'
 
@@ -27,38 +27,26 @@ describe('an Obsidian vault', () => {
     ).resolves.toBe('obsidian')
     await expect(detect([file('Vault/.obsidian/app.json', '{}'), file('Vault/A.md', '# A')])).resolves.toBe('obsidian')
   })
-  test('leaves behind what is about one machine, and keeps the rest of its settings', () => {
-    expect(leftInVault('.obsidian/workspace.json')).toBe(true)
-    expect(leftInVault('.obsidian/workspace-mobile.json')).toBe(true)
-    expect(leftInVault('.obsidian/plugins/dataview/main.js')).toBe(true)
-    expect(leftInVault('.obsidian/themes/Minimal/theme.css')).toBe(true)
-    expect(leftInVault('.trash/Old.md')).toBe(true)
-    expect(leftInVault('Vault/.trash/Old.md')).toBe(true)
-    expect(leftInVault('.git/HEAD')).toBe(true)
-    expect(leftInVault('.git/objects/ab/cdef0123')).toBe(true)
-    expect(leftInVault('.stversions/A.md')).toBe(true)
-    expect(leftInVault('Projects/node_modules/x/index.js')).toBe(true)
-    expect(leftInVault('.gitignore')).toBe(true)
-    expect(leftInVault('.obsidian/.DS_Store')).toBe(true)
-    expect(leftInVault('.obsidian/snippets/._wide.css')).toBe(true)
-    expect(leftInVault('.obsidian/app.json')).toBe(false)
-    expect(leftInVault('.obsidian/workspaces.json')).toBe(false)
-    expect(leftInVault('.obsidian/templates.json')).toBe(false)
-    expect(leftInVault('Notes/workspace.json')).toBe(false)
-    expect(leftInVault('Notes/A.md')).toBe(false)
-  })
-  test('arrives as its notes, with the settings Obsidian needs to open it again', async () => {
+  test('arrives as its notes, without the settings, the trash or the history beside them', async () => {
     const plan = await readAs('obsidian', [
       file('.obsidian/app.json', '{}'),
       file('.obsidian/workspace.json', '{}'),
+      file('.obsidian/templates.json', '{}'),
+      file('.obsidian/snippets/wide.css', 'body {}'),
+      file('.obsidian/plugins/dataview/main.js', 'x'),
       file('.trash/Gone.md', '# Gone'),
+      file('.DS_Store', 'junk'),
+      file('Projects/desktop.ini', 'junk'),
+      file('Projects/node_modules/x/README.md', '# x'),
+      file('.gitignore', '.obsidian/workspace.json'),
+      file('.smart-env/multi/Ideas.ajson', '{}'),
       file('.git/HEAD', 'ref: refs/heads/main'),
       file('.git/objects/ab/cdef', 'blob'),
       file('Projects/Plan.md', '# Plan\n\nSee [[Ideas]]'),
       file('Ideas.md', '# Ideas'),
     ])
     const paths = plan.files.map((one) => one.path).sort()
-    expect(paths).toEqual(['.obsidian/app.json', 'Ideas.md', 'Projects/Plan.md'])
+    expect(paths).toEqual(['Ideas.md', 'Projects/Plan.md'])
     expect(plan.format).toBe('obsidian')
   })
   test('leaves an older vault’s settings behind, as the vault list does', async () => {
@@ -69,7 +57,13 @@ describe('an Obsidian vault', () => {
       file('Old vault/.obsidian/graph.json', '{}'),
       file('Old vault/Note.md', '# Old'),
     ])
-    expect(plan.files.map((one) => one.path).sort()).toEqual(['.obsidian/app.json', 'Home.md', 'Old vault/Note.md'])
+    expect(plan.files.map((one) => one.path).sort()).toEqual(['Home.md', 'Old vault/Note.md'])
+  })
+  test('leaves Orden a mark that it was a vault, and where its templates are', async () => {
+    const templates = file('Brain/.obsidian/templates.json', '{"folder":"Extras/Templates","dateFormat":"L"}')
+    await expect(vaultMark([templates, file('Brain/A.md')])).resolves.toBe('{"folder":"Extras/Templates"}')
+    await expect(vaultMark([file('.obsidian/app.json', '{}'), file('A.md')])).resolves.toBe('{}')
+    await expect(vaultMark([file('One/.obsidian/app.json', '{}'), file('Two/A.md')])).resolves.toBeNull()
   })
   test('says how many of its files are in iCloud rather than on this Mac', async () => {
     const plan = await readAs('obsidian', [
@@ -79,7 +73,7 @@ describe('an Obsidian vault', () => {
       file('Pictures/.photo.png.icloud', 'bplist00'),
       file('.trash/.Old.md.icloud', 'bplist00'),
     ])
-    expect(plan.files.map((one) => one.path).sort()).toEqual(['.obsidian/app.json', 'Home.md'])
+    expect(plan.files.map((one) => one.path).sort()).toEqual(['Home.md'])
     expect(plan.lost).toEqual(['2 files are in iCloud rather than on this Mac'])
   })
 })
@@ -396,7 +390,7 @@ describe('the links in a vault', () => {
       file('TODO.md', 'big'),
       file('todo.md', 'small'),
     ])
-    expect(plan.files.map((one) => one.path)).toEqual(['.obsidian/app.json', 'Home.md', 'TODO.md', 'todo 2.md'])
+    expect(plan.files.map((one) => one.path)).toEqual(['Home.md', 'TODO.md', 'todo 2.md'])
     const home = plan.files.find((one) => one.path === 'Home.md')
     expect(home?.kind === 'note' && home.text).toBe('See [[todo 2]] and [[TODO]]\n')
   })
@@ -622,7 +616,6 @@ describe('the files in a vault', () => {
     const plan = await readAs('obsidian', sources)
     const times = Object.fromEntries(plan.files.map((one) => [one.path, one.times?.modified]))
     expect(times).toEqual({
-      '.obsidian/app.json': undefined,
       'Old.md': 1_600_000_000_000,
       'photo.png': 1_500_000_000_000,
     })
@@ -640,7 +633,7 @@ describe('the files in a vault', () => {
         picked('Vault/Attachments/Report.docx', docx),
       ]),
     )
-    await expect(pathsFrom(sources)).resolves.toEqual(['.obsidian/app.json', 'Attachments/Report.docx', 'Notes.md'])
+    await expect(pathsFrom(sources)).resolves.toEqual(['Attachments/Report.docx', 'Notes.md'])
   })
   test('keep a zip whole beside the note that links it when the vault is picked as a folder', async () => {
     const zip = new JSZip()
@@ -656,12 +649,7 @@ describe('the files in a vault', () => {
         picked('Brain/README.md', words('# my readme')),
       ]),
     )
-    await expect(pathsFrom(sources)).resolves.toEqual([
-      '.obsidian/app.json',
-      'Projects/Tool.md',
-      'Projects/source.zip',
-      'README.md',
-    ])
+    await expect(pathsFrom(sources)).resolves.toEqual(['Projects/Tool.md', 'Projects/source.zip', 'README.md'])
   })
   test('keep a zip whole beside the note that links it when the vault is picked as a zip', async () => {
     const attachment = new JSZip()
@@ -674,12 +662,7 @@ describe('the files in a vault', () => {
     zip.file('Brain/README.md', '# my readme')
     const bytes = await zip.generateAsync({ type: 'uint8array' })
     const sources = await sourcesFrom([{ name: 'Brain.zip', arrayBuffer: async () => bytes.slice().buffer }])
-    await expect(pathsFrom(sources)).resolves.toEqual([
-      '.obsidian/app.json',
-      'Projects/Tool.md',
-      'Projects/source.zip',
-      'README.md',
-    ])
+    await expect(pathsFrom(sources)).resolves.toEqual(['Projects/Tool.md', 'Projects/source.zip', 'README.md'])
   })
   test('keep a mind map and a Sketch file whole when the vault is picked as a folder', async () => {
     const zipped = async (entries: Record<string, string>) => {
@@ -696,12 +679,7 @@ describe('the files in a vault', () => {
         picked('Vault/Design/Logo.sketch', await zipped({ 'document.json': '{}' })),
       ]),
     )
-    await expect(pathsFrom(sources)).resolves.toEqual([
-      '.obsidian/app.json',
-      'Design/Logo.sketch',
-      'Home.md',
-      'Mind/Map.xmind',
-    ])
+    await expect(pathsFrom(sources)).resolves.toEqual(['Design/Logo.sketch', 'Home.md', 'Mind/Map.xmind'])
   })
   test('arrive from a picked folder holding a note that opens with PK and a broken zip', async () => {
     const words = (body: string) => new TextEncoder().encode(body)
@@ -711,20 +689,12 @@ describe('the files in a vault', () => {
       picked('Attachments/placeholder.zip', new Uint8Array()),
       picked('Attachments/cut.zip', words('PK\u0003\u0004 and then nothing')),
     ])
-    await expect(pathsFrom(sources)).resolves.toEqual([
-      '.obsidian/app.json',
-      'Attachments/cut.zip',
-      'Attachments/placeholder.zip',
-      'PKI.md',
-    ])
+    await expect(pathsFrom(sources)).resolves.toEqual(['Attachments/cut.zip', 'Attachments/placeholder.zip', 'PKI.md'])
     await expect(noteFrom('PKI.md', ...sources)).resolves.toBe('PKI is public key infrastructure.\n')
   })
   test('keep their names, a hash at the end of one included', async () => {
     const hashed = 'Attachments/photo-0123456789abcdef0123456789abcdef.jpg'
-    await expect(pathsFrom([file('.obsidian/app.json', '{}'), file(hashed, 'JPG')])).resolves.toEqual([
-      '.obsidian/app.json',
-      hashed,
-    ])
+    await expect(pathsFrom([file('.obsidian/app.json', '{}'), file(hashed, 'JPG')])).resolves.toEqual([hashed])
   })
   test('keep a dot or a space before the extension, beside a namesake without one', async () => {
     await expect(
@@ -734,7 +704,7 @@ describe('the files in a vault', () => {
         file('Draft.md', 'one\n'),
         file('Draft .md', 'two\n'),
       ]),
-    ).resolves.toEqual(['.obsidian/app.json', 'Draft .md', 'Draft.md', 'Wait for it....md'])
+    ).resolves.toEqual(['Draft .md', 'Draft.md', 'Wait for it....md'])
   })
   test('keep a long name and a double space, so a canvas naming them still finds them', async () => {
     const long =
@@ -757,7 +727,6 @@ describe('the files in a vault', () => {
         file('Board.canvas', canvas),
       ]),
     ).resolves.toEqual([
-      '.obsidian/app.json',
       `${stem} part one.md`,
       `${stem} part two.md`,
       'Board.canvas',
@@ -771,7 +740,7 @@ describe('the files in a vault', () => {
       file('Home.md', 'See [[Con. Law]].\n'),
       file('Con. Law.md', 'Marbury v. Madison.'),
     ])
-    expect(plan.files.map((one) => one.path)).toEqual(['.obsidian/app.json', 'Home.md', 'Con. Law.md'])
+    expect(plan.files.map((one) => one.path)).toEqual(['Home.md', 'Con. Law.md'])
     const home = plan.files.find((one) => one.path === 'Home.md')
     expect(home?.kind === 'note' && home.text).toBe('See [[Con. Law]].\n')
   })
@@ -910,11 +879,7 @@ describe('the files in a vault', () => {
     const kept = plan.files.find((one) => one.path === 'Clips/Article.html')
     expect(kept?.kind).toBe('file')
     expect(kept?.kind === 'file' && new TextDecoder().decode(kept.bytes)).toBe(page)
-    expect(plan.files.map((one) => one.path).sort()).toEqual([
-      '.obsidian/app.json',
-      'Clips/Article.html',
-      'Clips/Article.md',
-    ])
+    expect(plan.files.map((one) => one.path).sort()).toEqual(['Clips/Article.html', 'Clips/Article.md'])
     expect(plan.lost).toEqual([])
   })
   test('land at the top of the space from a zip whose one entry is the vault', async () => {
@@ -926,12 +891,7 @@ describe('the files in a vault', () => {
     const bytes = await zip.generateAsync({ type: 'uint8array' })
     const sources = await sourcesFrom([{ name: 'Brain.zip', arrayBuffer: async () => bytes.slice().buffer }])
     await expect(detect(sources)).resolves.toBe('obsidian')
-    await expect(pathsFrom(sources)).resolves.toEqual([
-      '.obsidian/app.json',
-      'Home.md',
-      'Map.canvas',
-      'Projects/Plan.md',
-    ])
+    await expect(pathsFrom(sources)).resolves.toEqual(['Home.md', 'Map.canvas', 'Projects/Plan.md'])
   })
   test('keep their accented names from a zip Windows made', async () => {
     const ascii = (said: string) => [...new TextEncoder().encode(said)]
@@ -945,13 +905,7 @@ describe('the files in a vault', () => {
     ])
     const sources = await sourcesFrom([{ name: 'Brain.zip', arrayBuffer: async () => zip.slice().buffer }])
     await expect(detect(sources)).resolves.toBe('obsidian')
-    await expect(pathsFrom(sources)).resolves.toEqual([
-      '.obsidian/app.json',
-      'Attachments/Café.png',
-      'Café.md',
-      'Crème.md',
-      'Home.md',
-    ])
+    await expect(pathsFrom(sources)).resolves.toEqual(['Attachments/Café.png', 'Café.md', 'Crème.md', 'Home.md'])
   })
   test('keep their Japanese names from a zip a Japanese Windows made', async () => {
     const ascii = (said: string) => [...new TextEncoder().encode(said)]
@@ -964,7 +918,7 @@ describe('the files in a vault', () => {
     vi.stubGlobal('navigator', { language: 'ja-JP' })
     try {
       const sources = await sourcesFrom([{ name: 'Brain.zip', arrayBuffer: async () => zip.slice().buffer }])
-      await expect(pathsFrom(sources)).resolves.toEqual(['.obsidian/app.json', 'Home.md', 'メモ.md'])
+      await expect(pathsFrom(sources)).resolves.toEqual(['Home.md', 'メモ.md'])
     } finally {
       vi.unstubAllGlobals()
     }
@@ -976,11 +930,11 @@ describe('the files in a vault', () => {
       file('.nomedia', ''),
     ]
     await expect(detect(sources)).resolves.toBe('obsidian')
-    await expect(pathsFrom(sources)).resolves.toEqual(['.obsidian/app.json', 'Home.md'])
+    await expect(pathsFrom(sources)).resolves.toEqual(['Home.md'])
     await expect(obsidianLinks(sources)).resolves.toBe('shortest')
   })
   test('stay in their folders when the folder picked holds more than one vault', async () => {
-    const notes = async (sources: Source[]) => (await pathsFrom(sources)).filter((one) => !one.includes('.obsidian'))
+    const notes = async (sources: Source[]) => pathsFrom(sources)
     await expect(
       notes([
         file('Work/.obsidian/app.json', '{"useMarkdownLinks": true}'),

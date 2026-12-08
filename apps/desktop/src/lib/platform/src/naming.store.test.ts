@@ -580,6 +580,26 @@ describe('files dropped from outside', () => {
     expect(sent).toContain('write_bytes /space/Work/Trip/map.png')
     expect(files.get('/space/Work/Beta.md')).toBe('b')
   })
+  test('leave behind what an app or the system keeps in a folder, and nothing else', async () => {
+    await workspace.bringIn(
+      [
+        dropped('Vault/Home.md', '# Home'),
+        dropped('Vault/.env.md', 'mine'),
+        dropped('Vault/.obsidian/app.json', '{}'),
+        dropped('Vault/.git/HEAD', 'ref'),
+        dropped('Vault/.DS_Store', 'junk'),
+      ],
+      '/space/Work',
+    )
+    expect([...files.keys()].filter((path) => path.startsWith('/space/Work/Vault/')).sort()).toEqual([
+      '/space/Work/Vault/.env.md',
+      '/space/Work/Vault/Home.md',
+    ])
+  })
+  test('moved in from the file explorer, a folder comes whole, as its original goes', async () => {
+    await workspace.bringIn([dropped('Vault/.git/HEAD', 'ref')], '/space/Work', true, true)
+    expect(files.has('/space/Work/Vault/.git/HEAD')).toBe(true)
+  })
   test('step aside from a name that is taken, and go again in one undo', async () => {
     await workspace.bringIn([dropped('Beta.md', 'new'), dropped('Trip/a.md', 'a')], '/space')
     expect(files.get('/space/Beta.md')).toBe('# Beta')

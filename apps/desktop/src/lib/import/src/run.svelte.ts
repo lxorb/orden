@@ -1,11 +1,15 @@
 import { SvelteMap } from 'svelte/reactivity'
-import { identifier, invoke, isRecord, log, samePath, spaceHolding, within } from '../../platform/src/api'
+import { isHousekeeping } from '@orden/markdown/housekeeping'
+import { identifier, invoke, isRecord, log, samePath, spaceHolding, VAULT_MARK, within } from '../../platform/src/api'
+import { writeFile } from '../../file-writes/src/api'
 import type { Tab } from '../../documents/src/api'
 import { busy, message } from '../../ui-kit/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 import { applyImport } from './apply'
 import { arrive } from './arrive'
 import { type Kept, keptText } from './kept'
+import { isHidden } from './names'
+import { obsidianLinks, vaultMark } from './obsidian'
 import type { FormatId, ImportPlan, Planned } from './plan'
 import {
   failing,
@@ -126,7 +130,7 @@ export class ImportRun {
     const read = await bring.read()
     const format = 'plan' in read ? read.plan.format : await detect(read.sources)
     this.format = format
-    if ('sources' in read && !read.sources.some((one) => !hidden(one.path))) {
+    if ('sources' in read && read.sources.every((one) => isHousekeeping(one.path) || isHidden(one.path))) {
       const lost = format ? (await readAs(format, read.sources)).lost : []
       throw new Error([NOTHING, ...lost].join(' '))
     }
@@ -136,9 +140,9 @@ export class ImportRun {
     if (!format) throw new Error(NOTHING)
     const plan = 'plan' in read ? read.plan : await this.planned(format, read.sources)
     if (this.halted()) return
-    const shown = plan.files.some((one) => !hidden(one.path))
-    if (!shown) throw new Error([NOTHING, ...plan.lost].join(' '))
+    if (!plan.files.length) throw new Error([NOTHING, ...plan.lost].join(' '))
     this.rows = [...troubleRows('failed', plan.failed ?? []), ...lostRows(plan.lost)]
+    if ('sources' in read && format === 'obsidian' && !bring.into) await this.marked(read.sources)
     const landed = await this.written(plan, bring.into?.folder ?? '')
     if (this.halted()) return
     await this.checked(landed)
@@ -180,7 +184,7 @@ export class ImportRun {
     this.tab = workspace.openUnsaved('import', keptText(this.kept()), tabName('reading', 0, 0))
   }
   private async planned(format: FormatId, sources: Source[]): Promise<ImportPlan> {
-    const links = format === 'obsidian' ? await (await import('./obsidian')).obsidianLinks(sources) : undefined
+    const links = format === 'obsidian' ? await obsidianLinks(sources) : undefined
     this.total = sources.length
     const counted = sources.map((source) => {
       let read = false
@@ -198,6 +202,10 @@ export class ImportRun {
       }
     })
     return spelledAs(links, () => readAs(format, counted))
+  }
+  private async marked(sources: readonly Source[]) {
+    const mark = await vaultMark(sources)
+    if (mark !== null) await writeFile(`${this.under}/${VAULT_MARK}`, mark).catch(() => undefined)
   }
   private async written(plan: ImportPlan, folder: string): Promise<[Planned, string][]> {
     const space = this.space
@@ -278,7 +286,6 @@ export class ImportRun {
     await startImport(this.bring)
   }
 }
-const hidden = (path: string) => path.split('/').some((part) => part.startsWith('.'))
 function shown(path: string): string {
   const space = spaceHolding(workspace.spaces, path)
   return space ? (within(space.root, path) ?? path) : path

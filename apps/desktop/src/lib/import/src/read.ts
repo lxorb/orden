@@ -1,6 +1,9 @@
 import type { FormatId, ImportPlan } from './plan'
 import type { Source } from './sources'
+import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { hasNotionId, looksLikePapers } from './names'
+import { atVaultTop, lostInVault } from './obsidian'
+import { ownSources } from './own'
 import type { Rows } from './table'
 
 const PEEK = 20
@@ -9,11 +12,12 @@ const VAULT = /^([^/]+\/)?\.obsidian\//
 const ENTRY = /(^|\/)entries\/[^/]+\.html?$/i
 const APPLE_HTML = /Cocoa HTML Writer|Apple-converted-space|-apple-system-font/i
 const PANDOC = /\.(docx|odt|rtf|epub|rst|textile|tex|opml|org|docbook|fb2)$/i
-export async function detect(sources: readonly Source[]): Promise<FormatId | null> {
+export async function detect(given: readonly Source[]): Promise<FormatId | null> {
+  if (given.some((one) => VAULT.test(one.path))) return 'obsidian'
+  const sources = given.filter((one) => !isHousekeeping(one.path))
   if (!sources.length) return null
   const paths = sources.map((one) => one.path)
   const has = (pattern: RegExp) => paths.some((one) => pattern.test(one))
-  if (has(VAULT)) return 'obsidian'
   const otherNotes = has(/\.(md|markdown|txt|html?)$/i)
   if (!otherNotes && has(/\.enex$/i)) return 'evernote'
   if (!otherNotes && (await looksLikeTomboy(sources))) return 'tomboy'
@@ -122,9 +126,10 @@ export interface ReadOptions {
 }
 export async function readAs(
   format: FormatId,
-  sources: readonly Source[],
+  given: readonly Source[],
   options: ReadOptions = {},
 ): Promise<ImportPlan> {
+  const sources = await ownSources(format, format === 'obsidian' ? atVaultTop(given) : given)
   switch (format) {
     case 'notion': {
       const { readNotion } = await import('./notion')
@@ -172,10 +177,8 @@ export async function readAs(
     }
     case 'obsidian': {
       const { readPlain } = await import('./plain')
-      const { atVaultTop, leftInVault, lostInVault } = await import('./obsidian')
-      const vault = atVaultTop(sources)
-      const plan = await readPlain(vault, { format, skip: leftInVault, asTheyAre: true })
-      plan.lost.push(...lostInVault(vault))
+      const plan = await readPlain(sources, { format, asTheyAre: true })
+      plan.lost.push(...lostInVault(given))
       return plan
     }
     case 'craft':
@@ -183,8 +186,7 @@ export async function readAs(
     case 'apple-notes':
     case 'markdown': {
       const { readPlain } = await import('./plain')
-      const { isHidden } = await import('./folder')
-      return readPlain(sources, { format, skip: isHidden })
+      return readPlain(sources, { format })
     }
     case 'pandoc': {
       return { format, files: [], lost: [] }

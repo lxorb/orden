@@ -1,5 +1,5 @@
 import { pageSizes } from '../../pdf/src/api'
-import { isJunk, Names, safeParts } from './names'
+import { Names, safeParts } from './names'
 import type { ImportPlan, Planned } from './plan'
 import type { Source } from './sources'
 
@@ -8,7 +8,6 @@ export async function readPdfPages(sources: readonly Source[]): Promise<ImportPl
   const lost: string[] = []
   const names = new Names()
   for (const source of sources) {
-    if (isJunk(source.path)) continue
     const bytes = await source.bytes()
     const name = names.free(safeParts(source.path.split('/').pop() ?? source.path))
     const sizes = await pageSizes(bytes).catch(() => [])

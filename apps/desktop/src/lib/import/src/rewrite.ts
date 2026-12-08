@@ -546,7 +546,7 @@ function endsTogether(was: string, said: string): boolean {
 function withoutExtension(path: string): string {
   return path.replace(/\.[^./]+$/, '')
 }
-function joined(folder: string, relative: string): string {
+export function joined(folder: string, relative: string): string {
   const parts = folder ? folder.split('/') : []
   for (const part of relative.split('/')) {
     if (part === '..') parts.pop()

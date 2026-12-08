@@ -32,6 +32,7 @@
     "./from-html": "./src/from-html.ts",
     "./highlight": "./src/highlight.ts",
     "./highlights": "./src/highlights.ts",
+    "./housekeeping": "./src/housekeeping.ts",
     "./html": "./src/html.ts",
     "./html-block": "./src/html-block.ts",
     "./language-order": "./src/language-order.ts",

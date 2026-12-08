@@ -1,6 +1,7 @@
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
 use serde::Serialize;
+use std::collections::VecDeque;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -20,6 +21,7 @@ pub struct VaultFile {
     pub created: u64,
 }
 const MOST_FILES: usize = 200_000;
+const SETTINGS: &str = ".obsidian";
 #[tauri::command(async)]
 pub fn obsidian_vaults() -> Vec<Vault> {
     listed()
@@ -123,18 +125,26 @@ fn file_in(root: &Path, path: &str) -> Result<PathBuf, String> {
 }
 fn files_of(root: &Path) -> Vec<VaultFile> {
     let mut found = Vec::new();
-    walk(root, root, 0, &mut found);
+    let mut folders = VecDeque::from([(root.to_path_buf(), 0)]);
+    let mut hidden = VecDeque::new();
+    while let Some((folder, depth)) = folders.pop_front().or_else(|| hidden.pop_front()) {
+        if depth > MAX_DEPTH || found.len() >= MOST_FILES {
+            continue;
+        }
+        for inner in read_into(root, &folder, &mut found) {
+            let later =
+                inner.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.'))
+                    && !inner.ends_with(SETTINGS);
+            let queue = if later { &mut hidden } else { &mut folders };
+            queue.push_back((inner, depth + 1));
+        }
+    }
     found.sort_by(|a, b| a.path.cmp(&b.path));
     found
 }
-fn walk(root: &Path, folder: &Path, depth: usize, found: &mut Vec<VaultFile>) {
-    if depth > MAX_DEPTH || found.len() >= MOST_FILES {
-        return;
-    }
-    let Ok(entries) = fs::read_dir(folder) else {
-        return;
-    };
-    for entry in entries.flatten() {
+fn read_into(root: &Path, folder: &Path, found: &mut Vec<VaultFile>) -> Vec<PathBuf> {
+    let mut folders = Vec::new();
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let Ok(kind) = entry.file_type() else {
             continue;
         };
@@ -142,11 +152,10 @@ fn walk(root: &Path, folder: &Path, depth: usize, found: &mut Vec<VaultFile>) {
         let Some(relative) = relative(root, &path) else {
             continue;
         };
-        if left(&relative, kind.is_dir()) {
-            continue;
-        }
         if kind.is_dir() {
-            walk(root, &path, depth + 1, found);
+            if !left(&relative) {
+                folders.push(path);
+            }
         } else if kind.is_file() {
             let data = entry.metadata().ok();
             found.push(VaultFile {
@@ -156,10 +165,11 @@ fn walk(root: &Path, folder: &Path, depth: usize, found: &mut Vec<VaultFile>) {
                 created: clock::of(data.as_ref().and_then(|one| one.created().ok())),
             });
             if found.len() >= MOST_FILES {
-                return;
+                break;
             }
         }
     }
+    folders
 }
 fn relative(root: &Path, path: &Path) -> Option<String> {
     let rest = path.strip_prefix(root).ok()?;
@@ -167,29 +177,11 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
         rest.components().map(|part| part.as_os_str().to_str()).collect();
     Some(parts?.join("/"))
 }
-fn left(relative: &str, is_dir: bool) -> bool {
-    let name = relative.rsplit('/').next().unwrap_or(relative);
-    let rubbish =
-        name.starts_with('.') || name == "Thumbs.db" || name == "desktop.ini" || name == "Icon\r";
-    if let Some(rest) = relative.strip_prefix(".obsidian/") {
-        let top = rest.split('/').next().unwrap_or(rest);
-        let panes = name.strip_suffix(".json").is_some_and(|stem| {
-            stem.eq_ignore_ascii_case("workspace")
-                || stem.get(..10).is_some_and(|start| start.eq_ignore_ascii_case("workspace-"))
-        });
-        return rubbish
-            || matches!(top, "plugins" | "themes" | "cache")
-            || (!rest.contains('/') && panes);
-    }
-    if relative == ".obsidian" {
-        return false;
-    }
-    let evicted = !is_dir
-        && name
-            .strip_prefix('.')
-            .and_then(|rest| rest.strip_suffix(".icloud"))
-            .is_some_and(|real| !real.is_empty());
-    (rubbish && !evicted) || (is_dir && name == "node_modules")
+fn left(folder: &str) -> bool {
+    let name = folder.rsplit('/').next().unwrap_or(folder);
+    matches!(name, ".git" | ".trash" | "node_modules")
+        || (name == SETTINGS && folder != SETTINGS)
+        || folder.strip_prefix(SETTINGS).is_some_and(|rest| rest.starts_with('/'))
 }
 #[cfg(test)]
 mod tests {
@@ -305,15 +297,17 @@ mod tests {
         assert!(file_in(&vault, "Missing.md").is_err());
     }
     #[test]
-    fn the_walk_leaves_what_is_about_one_machine() {
+    fn the_walk_leaves_the_big_folders_apps_keep_and_lists_the_rest_for_the_import_to_judge() {
         let here = tempfile::tempdir().expect("a folder");
         let vault = here.path();
         for folder in [
             ".obsidian/plugins/dataview",
             ".obsidian/themes/Minimal",
             ".obsidian/snippets",
+            "Old vault/.obsidian",
             ".git",
             ".trash",
+            ".attachments",
             "Projects/node_modules/x",
             "Projects/Sub",
         ] {
@@ -331,28 +325,32 @@ mod tests {
             ".obsidian/snippets/wide.css",
             ".obsidian/plugins/dataview/main.js",
             ".obsidian/themes/Minimal/theme.css",
+            "Old vault/.obsidian/app.json",
+            "Old vault/Note.md",
             ".git/HEAD",
             ".trash/Old.md",
             ".DS_Store",
-            "Icon\r",
-            "Projects/Icon\r",
+            ".attachments/cat.png",
             "Projects/node_modules/x/index.js",
             "Projects/Sub/Plan.md",
             "Read me.md",
         ] {
-            if cfg!(windows) && file.ends_with('\r') {
-                continue;
-            }
             fs::write(vault.join(file), "x").expect("a file");
         }
         let paths: Vec<String> = files_of(vault).into_iter().map(|one| one.path).collect();
         assert_eq!(
             paths,
             vec![
+                ".DS_Store",
+                ".attachments/cat.png",
+                ".obsidian/.DS_Store",
+                ".obsidian/._app.json",
                 ".obsidian/app.json",
-                ".obsidian/snippets/wide.css",
                 ".obsidian/templates.json",
+                ".obsidian/workspace-mobile.json",
+                ".obsidian/workspace.json",
                 ".obsidian/workspaces.json",
+                "Old vault/Note.md",
                 "Projects/Sub/Plan.md",
                 "Read me.md",
             ]
@@ -362,9 +360,7 @@ mod tests {
     fn a_note_icloud_took_off_this_mac_is_listed_by_its_placeholder() {
         let here = tempfile::tempdir().expect("a folder");
         let vault = here.path();
-        fs::create_dir_all(vault.join(".obsidian")).expect("the settings");
         fs::write(vault.join(".Plan.md.icloud"), "bplist00").expect("a placeholder");
-        fs::write(vault.join(".obsidian/.app.json.icloud"), "bplist00").expect("another");
         fs::write(vault.join("Home.md"), "# Home").expect("a note");
         let paths: Vec<String> = files_of(vault).into_iter().map(|one| one.path).collect();
         assert_eq!(paths, vec![".Plan.md.icloud", "Home.md"]);

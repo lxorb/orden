@@ -8,6 +8,7 @@ vi.mock('./tauri', () => ({
   get isNative() {
     return state.native
   },
+  joinPath: (root: string, name: string) => `${root}/${name}`,
   invoke: (command: string, args?: { path?: string; root?: string }) => {
     const key = `${command} ${args?.path ?? args?.root ?? ''}`
     return state.answers.has(key)
@@ -15,7 +16,7 @@ vi.mock('./tauri', () => ({
       : Promise.reject(new Error(`nothing at ${key}`))
   },
 }))
-const { onDisk } = await import('./on-disk')
+const { isVault, onDisk } = await import('./on-disk')
 beforeEach(() => state.answers.clear())
 describe('a file on the disk', () => {
   test('on the desktop, is what the crate stamps', async () => {
@@ -45,4 +46,15 @@ describe('a file on the disk', () => {
     expect(await onDisk('/s/gone.md')).toBe(false)
     expect(await onDisk('/s/unasked.md')).toBe(false)
   })
+})
+test.each([
+  [true, 'file_stamp', { modified: 1, len: 1 }],
+  [false, 'path_exists', true],
+])('a space is a vault by its mark or the settings an older import brought (native: %s)', async (native, asks, yes) => {
+  state.native = native
+  state.answers.set(`${asks} /${asks}/Marked/.vault.json`, yes)
+  state.answers.set(`${asks} /${asks}/Older/.obsidian/app.json`, yes)
+  expect(await isVault(`/${asks}/Marked`)).toBe(true)
+  expect(await isVault(`/${asks}/Older`)).toBe(true)
+  expect(await isVault(`/${asks}/Plain`)).toBe(false)
 })

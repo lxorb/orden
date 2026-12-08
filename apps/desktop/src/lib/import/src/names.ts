@@ -1,31 +1,24 @@
 import { encodeTarget, wikilinkCannotName } from '@orden/markdown/links'
+import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { freePath, withoutForbidden } from '@orden/markdown/paths'
 import { ordenName } from '@orden/markdown/disk-names'
 
 const LONGEST = 96
+const LEADING_DOTS = /^\.+ *(?=.)/
 const NOTION_ID = /[ -][0-9a-f]{32}$/i
 export function looksLikePapers(paths: readonly string[]): boolean {
-  const picked = paths.filter((one) => !isJunk(one))
+  const picked = paths.filter((one) => !isHousekeeping(one))
   return picked.length > 0 && picked.every((one) => /\.pdf$/i.test(one))
 }
-export function isJunk(path: string): boolean {
-  const name = path.split('/').pop() ?? path
-  return (
-    name === '.DS_Store' ||
-    name === 'Thumbs.db' ||
-    name === 'desktop.ini' ||
-    name === 'Icon\r' ||
-    name.startsWith('._') ||
-    path.startsWith('__MACOSX/') ||
-    path.includes('/__MACOSX/')
-  )
-}
+const NOTE = /.\.(md|markdown|mdown|mkd|txt|html?|textbundle)$/i
+export const isHidden = (path: string): boolean =>
+  path.split('/').some((part) => part.startsWith('.') && !NOTE.test(part))
 export function safeName(title: string): string {
   const one = withoutForbidden(title.replace(/\s+/g, ' '))
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^\.+$/, '')
-    .replace(/^\.+ *(?=.)/, '_')
+    .replace(LEADING_DOTS, '_')
   const points = Array.from(one)
   const short = points.length > LONGEST ? points.slice(0, LONGEST).join('').trimEnd() : one
   return short || 'Untitled'
@@ -37,7 +30,7 @@ export function keptName(given: string, extension = ''): string {
   const freed = withoutForbidden(name.slice(lead.length, name.length - own.length))
   const rest = `${lead}${freed.trimStart()}`
   const one = extension ? `${rest.trimEnd()}${own}` : rest.trimEnd()
-  return one.trim() ? one : 'Untitled'
+  return one.trim() ? one.replace(LEADING_DOTS, '_') : 'Untitled'
 }
 export function withoutNotionId(name: string): string {
   if (NOTION_ID.test(name)) return name.replace(NOTION_ID, '')

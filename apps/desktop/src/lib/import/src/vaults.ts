@@ -1,4 +1,5 @@
 import { fromBase64, invoke, isDesktop } from '../../platform/src/api'
+import { isHidden } from './names'
 import { type Source, decoded, tooMuch } from './sources'
 
 export interface Vault {
@@ -21,7 +22,7 @@ export async function vaults(): Promise<Vault[]> {
 }
 export async function vaultSources(vault: Vault): Promise<Source[]> {
   const files = await invoke<VaultFile[]>('obsidian_vault_files', { vault: vault.path })
-  const bytes = files.reduce((sum, one) => sum + one.size, 0)
+  const bytes = files.reduce((sum, one) => sum + (isHidden(one.path) ? 0 : one.size), 0)
   if (tooMuch(bytes)) throw new Error('That export is too big to read in one go.')
   return files.map((file) => {
     let held: Promise<Uint8Array> | null = null

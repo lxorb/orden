@@ -1,6 +1,15 @@
 import { nameKey } from '@orden/sync-core'
 import { busy } from '../../../ui-kit/src/api'
-import { locksHere, locksWork, log, joinPath, KEPT_HOME, platform, samePath } from '../../../platform/src/api'
+import {
+  locksHere,
+  locksWork,
+  log,
+  joinPath,
+  KEPT_HOME,
+  platform,
+  samePath,
+  VAULT_MARK,
+} from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
 import { folderBytes } from './bytes'
 import { InternalFolder } from './folder'
@@ -34,7 +43,7 @@ interface Stamp {
 }
 const foldsCase = () => ['windows', 'macos', 'ios', ''].includes(platform())
 const INBOX = '.Inbox.md'
-const VAULT = ['.obsidian/app.json', '.obsidian/workspace.json', '.obsidian/core-plugins.json']
+const VAULT = [VAULT_MARK, '.obsidian/app.json', '.obsidian/workspace.json', '.obsidian/core-plugins.json']
 async function contents(root: string): Promise<{ path: string; dir: boolean }[]> {
   const tree = await crate<Listed>('read_tree', {
     root,

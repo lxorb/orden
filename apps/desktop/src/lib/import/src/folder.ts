@@ -4,7 +4,6 @@ import { troubleOf } from './trouble'
 import { canvasFollowed, ExportFiles, isCanvas, rewriteLinks } from './rewrite'
 import type { Source } from './sources'
 
-export { isJunk } from './names'
 interface Written {
   text: string
   title?: string | null
@@ -69,7 +68,4 @@ function nameFor(path: string): string {
 }
 export function isNoteFile(path: string): boolean {
   return /\.(md|markdown|mdown|mkd|txt)$/i.test(path)
-}
-export function isHidden(path: string): boolean {
-  return path.split('/').some((part) => part.startsWith('.'))
 }

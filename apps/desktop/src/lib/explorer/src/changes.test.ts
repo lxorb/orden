@@ -268,6 +268,7 @@ describe("a file explorer's changes", () => {
       [expect.objectContaining({ name: 'a.txt' })],
       '/home/me/Orden/Work',
       true,
+      true,
     )
     expect(crate.trashPaths).toHaveBeenCalledWith(['/home/me/Downloads/a.txt'])
     expect(crate.transfer).not.toHaveBeenCalled()

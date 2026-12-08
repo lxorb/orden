@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { readPdfPages } from './pdf-pages'
+import { readAs } from './read'
 import { file } from './fixtures'
 
 vi.mock('../../pdf/src/api', async (importOriginal) => ({
@@ -24,7 +25,7 @@ describe('papers', () => {
     expect(plan.files.map((one) => one.path)).toEqual(['Notes.pdf', 'notes 2.pdf'])
   })
   test('what a Mac zips up beside a paper is left behind rather than said to be broken', async () => {
-    const plan = await readPdfPages([
+    const plan = await readAs('pdf-pages', [
       file('Paper.pdf', '%PDF'),
       file('__MACOSX/._Paper.pdf', 'resource fork'),
       file('.DS_Store', 'junk'),

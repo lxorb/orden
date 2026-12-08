@@ -1,4 +1,5 @@
 import type { PickedFile, Entry } from '@orden/contracts'
+import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { isPdfTarget } from '@orden/markdown/links'
 import { copiesInto, folderNote, isFolderNote } from '../../tree/src/api'
 import { links, readsWords } from '../../link-index/src/api'
@@ -123,6 +124,8 @@ function partsOf(file: PickedFile): string[] {
   const inside = (file.webkitRelativePath ?? '').trim()
   return (inside.length ? inside : file.name).split(/[\\/]/).filter((part) => part && part !== '.' && part !== '..')
 }
+export const withoutHousekeeping = (files: readonly PickedFile[]): PickedFile[] =>
+  files.filter((file) => !isHousekeeping(partsOf(file).slice(1).join('/')))
 export async function bringIn(ws: Copies, files: readonly PickedFile[], into: string): Promise<string[]> {
   const landed = new Map<string, Copied>()
   try {

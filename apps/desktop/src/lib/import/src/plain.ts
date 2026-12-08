@@ -1,6 +1,6 @@
 import { plainWords } from '@orden/markdown/escapes'
 import { htmlToMarkdown } from '@orden/markdown/from-html'
-import { folderPlan, isJunk, isNoteFile } from './folder'
+import { folderPlan, isNoteFile } from './folder'
 import type { Meta } from './meta'
 import { keptName, Names, safeName, safeParts, withoutNotionId } from './names'
 import type { FormatId, ImportPlan } from './plan'
@@ -39,7 +39,7 @@ export async function readPlain(sources: readonly Source[], options: PlainOption
   let html = 0
   const note = (path: string) => (options.asTheyAre ? /\.(md|markdown)$/i.test(path) : isNoteFile(path))
   const target = (source: Source): string | null => {
-    if (isJunk(source.path) || options.skip?.(source.path)) return null
+    if (options.skip?.(source.path)) return null
     const path = options.asTheyAre
       ? (placedPath(source.path, undefined, keptName)?.trimStart() ?? null)
       : placedPath(source.path, withoutNotionId)

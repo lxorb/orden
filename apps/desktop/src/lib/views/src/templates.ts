@@ -14,6 +14,7 @@ import {
   within,
   invoke,
   joinPath,
+  VAULT_MARK,
 } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { writeFile } from '../../file-writes/src/api'
@@ -23,7 +24,9 @@ const folders = new Map<string, Promise<string>>()
 export function templatesFolder(root: string): Promise<string> {
   let found = folders.get(root)
   if (!found) {
-    found = invoke<string>('read_note', { path: joinPath(root, '.obsidian/templates.json') })
+    const read = (name: string) => invoke<string>('read_note', { path: joinPath(root, name) })
+    found = read(VAULT_MARK)
+      .catch(() => read('.obsidian/templates.json'))
       .then((text) => {
         const said: unknown = JSON.parse(text)
         const folder = said !== null && typeof said === 'object' && 'folder' in said ? said.folder : null

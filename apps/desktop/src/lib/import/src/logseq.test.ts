@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { logseqNote, readLogseq } from './logseq'
 import { file, noteAt } from './fixtures'
+import { readAs } from './read'
 
 describe('a Logseq graph', () => {
   test('keeps its pages and dates its journals properly', async () => {
@@ -94,7 +95,7 @@ describe('a Logseq graph', () => {
     expect(plan.files.map((one) => one.path)).toEqual(['home/kitchen.md', 'Journals/2026-09-11.md'])
   })
   test('a graph kept in git leaves its history behind', async () => {
-    const plan = await readLogseq([
+    const plan = await readAs('logseq', [
       file('.git/HEAD', 'ref: refs/heads/main'),
       file('.gitignore', '.DS_Store'),
       file('pages/A.md', '- Words\n'),
@@ -265,7 +266,7 @@ describe('a Logseq graph', () => {
   })
   test('a block reference reads the page, not a copy Logseq keeps of it', async () => {
     const id = '650c1a2b-1111-2222-3333-444455556666'
-    const plan = await readLogseq([
+    const plan = await readAs('logseq', [
       file('journals/2026_11_15.md', `- Ship on Friday\n  id:: ${id}\n`),
       file('logseq/bak/journals/2026_11_15/2026-11-14T10_00_00.000Z.Desktop.md', `- Ship on Monday\n  id:: ${id}\n`),
       file('logseq/version-files/base/journals/2026_11_15.md', `- Ship on Tuesday\n  id:: ${id}\n`),

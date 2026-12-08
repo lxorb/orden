@@ -1,5 +1,5 @@
 import type { PickedFile } from '@orden/contracts'
-import { isJunk } from './names'
+import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { tidyPath } from '../../ui-controls/src/api'
 
 export interface Times {
@@ -76,7 +76,7 @@ async function expand(path: string, bytes: Uint8Array, depth: number): Promise<S
   return inside
 }
 function onlyZips(paths: readonly string[]): boolean {
-  const kept = paths.filter((one) => !isJunk(one))
+  const kept = paths.filter((one) => !isHousekeeping(one))
   return kept.length > 0 && kept.every((one) => one.toLowerCase().endsWith('.zip'))
 }
 const CP437 =

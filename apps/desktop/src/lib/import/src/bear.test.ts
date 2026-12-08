@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { bearTags, bearWords, readBear } from './bear'
+import { readAs } from './read'
 import type { Source } from './sources'
 import { file } from './fixtures'
 
@@ -132,7 +133,7 @@ describe('a Bear export', () => {
     expect(note?.kind === 'note' && note.text).toContain('[[Kit]]')
   })
   test('leaves hidden files behind, as a folder of notes does', async () => {
-    const plan = await readBear([
+    const plan = await readAs('bear', [
       file('Trip.md', '# Trip\n\n#travel notes#\n'),
       file('.git/config', '[core]\n'),
       file('.gitignore', '.obsidian/\n'),
