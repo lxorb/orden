@@ -136,16 +136,16 @@ function memoryStorage(): Storage {
   }
 }
 vi.stubGlobal('localStorage', memoryStorage())
-vi.stubGlobal('window', {
+class Page extends EventTarget {
   get location() {
     return { pathname: world.path }
-  },
-  history: {
+  }
+  history = {
     replaceState: (_state: unknown, _title: string, url: string) => {
       world.path = url
     },
-  },
-})
+  }
+}
 let joining: typeof import('./joining.svelte').joining
 let account: typeof import('../../accounts/src/account.svelte').account
 await import('./joining.svelte')
@@ -153,6 +153,7 @@ const TOKEN = 'a'.repeat(64)
 const space = { id: 'space-1', name: 'Plans', role: 'write' }
 beforeEach(async () => {
   localStorage.clear()
+  vi.stubGlobal('window', new Page())
   world.about = null
   world.through = {}
   world.refuse = null
