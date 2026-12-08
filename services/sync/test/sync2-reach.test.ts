@@ -218,3 +218,21 @@ describe('a note made or moved by its path, reading only what the path reaches',
     expect(moving.work(moved)).toBe('Deep/n71 2.md')
   })
 })
+test('an op looks its names and ids up by index, not by reading the whole space each time', async () => {
+  const seen: string[] = []
+  const db = env.DB as unknown as { prepare: (sql: string) => unknown }
+  const prepare = db.prepare.bind(db)
+  db.prepare = (sql: string) => {
+    seen.push(sql)
+    return prepare(sql)
+  }
+  const ops = ['a', 'b'].map((id): Op => ({ op: id, t: 'create', id, kind: 'note', parent: 'f', name: id, seen: 0 }))
+  await readReach(env, space, undefined, reachOf(ops))
+  const whole = seen.filter((sql) =>
+    (env.db.prepare(`explain query plan ${sql}`).all() as { detail: string }[]).some(({ detail }) =>
+      /^SCAN (notes|folders)|(notes|folders)_space_seq/.test(detail),
+    ),
+  )
+  expect(whole).toEqual([expect.stringContaining('as unmarked')])
+  expect(seen.filter((sql) => sql.includes('name_key'))).not.toEqual([])
+})
