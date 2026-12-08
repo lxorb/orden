@@ -72,10 +72,10 @@ def dots(page: Page, kind: str, box: dict, scale: int) -> None:
                 say(f"ok   {said}: {wide}x{tall} px")
 def drive(browser: Browser) -> None:
     for kind in KINDS:
-        page = DRIVE.page(browser, viewport={"width": 1200, "height": 800}, color_scheme="dark")
-        page.add_init_script(f"localStorage.setItem('orden:pens', {json.dumps(json.dumps({'pens': PENS}))})")
-        DRIVE.open(page)
         for scale in SCALES:
+            page = DRIVE.page(browser, viewport={"width": 1200, "height": 800}, color_scheme="dark")
+            page.add_init_script(f"localStorage.setItem('orden:pens', {json.dumps(json.dumps({'pens': PENS}))})")
+            DRIVE.open(page)
             dots(page, kind, opened(page, kind), scale)
-        page.context.close()
+            page.context.close()
 raise SystemExit(DRIVE.run(drive, "a click with any pen leaves a round dot where it was, at every zoom"))
