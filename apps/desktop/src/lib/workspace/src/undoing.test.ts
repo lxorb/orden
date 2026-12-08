@@ -655,6 +655,25 @@ describe('a folder deleted', () => {
     ])
     expect(told.at(-1)).toBe('back /s/A')
   })
+  test('writes nothing beside a note sync has already brought back (lxorb/orden-issues#2029)', async () => {
+    const { sync } = await import('../../sync-store/src/api')
+    const pathOf = vi.spyOn(sync, 'pathOf').mockImplementation((id) => (id === 'kept' ? '/s/A/kept.md' : null))
+    disk.set('/s/A/kept.md', '# kept, and written in elsewhere')
+    const ws = store({
+      kind: 'delete',
+      path: '/s/A',
+      content: '',
+      folder: true,
+      notes: [
+        { path: '/s/A/kept.md', content: '# kept', id: 'kept' },
+        { path: '/s/A/gone.md', content: '# gone', id: 'gone' },
+      ],
+    })
+    await undoLastFileAction(ws)
+    pathOf.mockRestore()
+    expect(sent.filter((one) => one.command === 'write_note').map((one) => one.path)).toEqual(['/s/A/gone.md'])
+    expect(told.at(-1)).toBe('back /s/A')
+  })
   test('signed out comes back out of the trash whole', async () => {
     const ws = store({ kind: 'delete', path: '/s/A', content: '', folder: true, trashId: 'f1' })
     await undoLastFileAction(ws)

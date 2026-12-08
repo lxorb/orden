@@ -182,10 +182,12 @@ export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): 
   if (!action.trashId && action.notes) {
     await invoke('create_folder', { path: action.path })
     for (const path of action.folders ?? []) await invoke('create_folder', { path })
-    for (const note of action.notes) await writeBeside(note.path, note.content)
+    for (const note of action.notes) {
+      if (!note.id || (await backAt(note.id)) === null) await writeBeside(note.path, note.content)
+    }
     return action.path
   }
-  const already = await cameBackAlready(action)
+  const already = action.back && !action.folder ? await backAt(action.back) : null
   if (already !== null) return already
   if (!action.trashId) {
     if (!action.content && !(isMarkdownPath(action.path) && !action.folder)) {
@@ -198,10 +200,9 @@ export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): 
   if (!action.content) throw new Error('the deleted note is no longer in the trash')
   return writeBeside(action.path, action.content)
 }
-async function cameBackAlready(action: Extract<FileAction, { kind: 'delete' }>): Promise<string | null> {
-  if (!action.back || action.folder) return null
+async function backAt(id: string): Promise<string | null> {
   const { sync } = await import('../../sync-store/src/api')
-  const there = sync.pathOf(action.back)
+  const there = sync.pathOf(id)
   return there !== null && (await onDisk(there)) ? there : null
 }
 async function cameOver(action: Extract<FileAction, { kind: 'delete' }>, restored: string) {
@@ -248,7 +249,8 @@ export async function heldIn(path: string): Promise<Pick<Kept, 'notes' | 'folder
   const options = { papers: true, every: true }
   const listed = await invoke<Entry>('read_tree', { root: path, options }).catch(() => null)
   if (!listed) return null
-  const notes: { path: string; content: string }[] = []
+  const { sync } = await import('../../sync-store/src/api')
+  const notes: NonNullable<Kept['notes']> = []
   const folders: string[] = []
   let size = 0
   const walk = async (entry: Entry): Promise<boolean> => {
@@ -263,7 +265,8 @@ export async function heldIn(path: string): Promise<Pick<Kept, 'notes' | 'folder
       if (content === null) return false
       size += content.length
       if (size > HELD) return false
-      notes.push({ path: one.path, content })
+      const id = sync.tracked(one.path)?.id
+      notes.push({ path: one.path, content, ...(id ? { id } : {}) })
     }
     return true
   }

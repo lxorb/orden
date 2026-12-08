@@ -20,7 +20,7 @@ export type FileAction =
       trashedAt?: { path: string; root: string }
       back?: string
       folder?: boolean
-      notes?: { path: string; content: string }[]
+      notes?: { path: string; content: string; id?: string }[]
       folders?: string[]
       tabs?: string[]
     }
