@@ -174,42 +174,6 @@ export function embedWidget(state: EditorState, link: LinkSpan): EmbedWidget | E
   const path = link.target ? (resolveLink(index, link, link.kind)?.path ?? null) : index.path
   return new EmbedWidget(link, path, index)
 }
-export class EmbedImageWidget extends OrdenWidget {
-  constructor(
-    private readonly link: LinkSpan,
-    private readonly address: string,
-  ) {
-    super()
-  }
-  override eq(other: EmbedImageWidget) {
-    return (
-      other.address === this.address && other.link.target === this.link.target && other.link.alias === this.link.alias
-    )
-  }
-  toDOM(view: EditorView) {
-    const picture = document.createElement('img')
-    picture.className = 'orden-embed-image'
-    picture.draggable = false
-    picture.alt = ''
-    const size = embedSize(this.link.alias)
-    if (size) {
-      picture.width = size.width
-      if (size.height !== null) picture.height = size.height
-    } else if (this.link.alias) {
-      picture.alt = this.link.alias
-    }
-    picture.addEventListener('dragstart', (event) => event.preventDefault())
-    picture.addEventListener('dblclick', (event) => {
-      event.preventDefault()
-      void import('../live-preview/image/lightbox').then((one) => one.openLightbox(picture.src, picture.alt, view))
-    })
-    picture.src = this.address
-    return picture
-  }
-  override ignoreEvent(event: Event) {
-    return event.type === 'dblclick'
-  }
-}
 export class EmbedMediaWidget extends OrdenWidget {
   constructor(
     private readonly link: LinkSpan,

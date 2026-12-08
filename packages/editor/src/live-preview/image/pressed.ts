@@ -1,8 +1,6 @@
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { embedKind, embedSize } from '@orden/markdown/links'
 import { imageResolver } from '../../images'
-import { linkAt } from '../../wikilink/at'
 import { imageAt } from './markup'
 
 export interface Picture {
@@ -14,14 +12,12 @@ export interface Picture {
 }
 export function pictureAt(state: EditorState, pos: number): Picture | null {
   const image = imageAt(state, pos)
-  if (image) return { from: image.from, to: image.to, src: image.src, alt: image.alt, wikilink: false }
-  const link = linkAt(state, pos)
-  if (!link?.embed || link.from !== pos || embedKind(link.target) !== 'image') return null
-  const alt = link.alias !== null && !embedSize(link.alias) ? link.alias : ''
-  return { from: link.from, to: link.to, src: link.target, alt, wikilink: true }
+  if (!image) return null
+  const { from, to, src, alt, wikilink } = image
+  return { from, to, src, alt, wikilink: wikilink !== undefined }
 }
 export function pressedPicture(view: EditorView, target: EventTarget | null): Picture | null {
-  const drawn = target instanceof Element ? target.closest('.orden-image-frame, .orden-embed-image') : null
+  const drawn = target instanceof Element ? target.closest('.orden-image-frame') : null
   if (!drawn || !view.contentDOM.contains(drawn)) return null
   return pictureAt(view.state, view.posAtDOM(drawn))
 }

@@ -1,5 +1,5 @@
 import { frontMatterBlock } from './front-matter'
-import { decodeTarget, embedKind, embedSize, encodeTarget, findLinks } from './links'
+import { decodeTarget, embedKind, embedWords, encodeTarget, findLinks } from './links'
 
 interface PictureLink {
   target: string
@@ -38,7 +38,7 @@ export function pictureLinks(text: string): PictureLink[] {
   for (const link of findLinks(text, true)) {
     if (!link.embed || link.from < body || !picturish(link.target)) continue
     if (link.kind === 'wikilink') {
-      const alt = embedSize(link.alias) === null ? (link.alias ?? '') : ''
+      const { alt } = embedWords(link.alias)
       found.push({ target: link.target, from: link.from, to: link.to, written: 'wikilink', alt })
     } else {
       found.push({ target: link.target, from: link.targetFrom, to: link.targetTo, written: 'markdown', alt: '' })

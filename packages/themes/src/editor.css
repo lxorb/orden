@@ -1968,12 +1968,6 @@
 .orden-embed-missing {
   border-style: dashed;
 }
-.orden-embed-image {
-  max-width: 100%;
-  height: auto;
-  border-radius: var(--radius-md);
-  vertical-align: middle;
-}
 .orden-embed-media {
   max-width: 100%;
   border-radius: var(--radius-md);

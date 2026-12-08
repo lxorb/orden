@@ -1,6 +1,6 @@
 import type { PictureResolver } from '@orden/markdown'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
-import { decodeTarget, embedKind, embedSize, encodeTarget, type FoundLink, findLinks } from '@orden/markdown/links'
+import { decodeTarget, embedKind, embedWords, encodeTarget, type FoundLink, findLinks } from '@orden/markdown/links'
 import { assetUrl, folderOf, imagePath, imageUrl, isRemote, relativePath } from '../../platform/src/api'
 import { links } from './links.svelte'
 
@@ -49,7 +49,7 @@ export const pictureBeside =
   }
 function pictureWritten(link: FoundLink, to: string): string {
   if (link.kind !== 'wikilink') return to
-  const alt = embedSize(link.alias) === null ? (link.alias ?? '') : ''
+  const { alt } = embedWords(link.alias)
   return `![${alt.replace(/[\\[\]]/g, '\\$&')}](${to})`
 }
 export function picturesWrittenOut(source: string, notePath: string | null): string {

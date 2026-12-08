@@ -17,6 +17,7 @@ import {
   snapPercent,
   sourceCaret,
 } from './image'
+import { withZoom } from './image/markup'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
 import { parsed } from '../../test/parsed'
 import type { ImageSpec } from './image/markup'
@@ -243,6 +244,30 @@ describe('a markdown picture with a size after a bar', () => {
       const image = imageAt(state(doc), 0)!
       expect(imageMarkup({ ...image, alt: 'a dog' })).toBe(written)
     }
+  })
+})
+describe('a picture linked by its name', () => {
+  test.each([
+    ['![[cat.png]]', { alt: '', wikilink: 'cat.png' }],
+    ['![[a/cat.png|a cat]]', { src: 'a/cat.png', alt: 'a cat' }],
+    ['![[cat.png#right|300x200]]', { src: 'cat.png', alt: '', width: 300 }],
+    ['![[cat.png|a cat|300]]', { alt: 'a cat', width: 300 }],
+  ])('%s is read', (doc, wanted) => expect(imageAt(state(doc), 0)).toMatchObject(wanted))
+  test.each(['[[cat.png]]', '![[Plan]]', '![[paper.pdf]]'])('%s is none', (doc) =>
+    expect(imageAt(state(doc), 0)).toBeNull(),
+  )
+  test.each([
+    ['![[cat.png]]', 50, '![[cat.png|400]]'],
+    ['![[cat.png#right|a cat]]', 25, '![[cat.png#right|a cat|200]]'],
+    ['![[cat.png|a cat|300x200]]', 100, '![[cat.png|a cat]]'],
+    ['![[cat.png|300]]', 100, '![[cat.png]]'],
+  ])('%s at %i%% of 800 px stays a wikilink', (doc, zoom, written) =>
+    expect(imageMarkup(withZoom(imageAt(state(doc), 0)!, zoom, 800))).toBe(written),
+  )
+  test('opens its source with the caret inside it', () => {
+    const doc = 'a ![[cat.png]]'
+    const caret = sourceCaret(state(doc), imageAt(state(doc), 2)!)
+    expect(doc.slice(0, caret)).toBe('a ![[cat.png')
   })
 })
 describe('brackets in alt text', () => {

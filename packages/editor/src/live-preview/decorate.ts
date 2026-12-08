@@ -29,7 +29,7 @@ import { onEngines } from '@orden/markdown/engines'
 import { readHighlight } from '@orden/markdown/highlights'
 import { blockIdOf, embedKind, linkTarget } from '@orden/markdown/links'
 import { type LinkSpan, noteLinkOfNode, wikilinkOfNode } from '../wikilink/at'
-import { drawnAsLink, embedOfBlock, EmbedImageWidget, EmbedMediaWidget } from '../wikilink/embed'
+import { drawnAsLink, embedOfBlock, EmbedMediaWidget } from '../wikilink/embed'
 import { noteLinkTitle } from '../wikilink/follow'
 import { trustChanged } from '../markup'
 import { archivedLink, noteIndex, resolves } from '../wikilink/notes'
@@ -241,15 +241,16 @@ class Decorator {
   private wikilink(node: SyntaxNode): boolean {
     const link = wikilinkOfNode(this.state, node)
     if (!link) return true
+    const kind = link.embed ? embedKind(link.target) : null
+    if (kind === 'image' && !imageRevealed(this.state, node.from, node.to)) return this.image(node)
     const shown = overlaps(this.state, node.from, node.to)
     if (link.embed && !shown) {
-      const kind = embedKind(link.target)
-      if (kind === 'image') {
-        this.inlineWidget(node, new EmbedImageWidget(link, this.state.facet(imageResolver)(link.target)), false)
-        return false
-      }
       if (kind === 'audio' || kind === 'video') {
-        this.inlineWidget(node, new EmbedMediaWidget(link, kind, this.state.facet(imageResolver)(link.target)), false)
+        this.inlineWidget(
+          node,
+          new EmbedMediaWidget(link, kind, this.state.facet(imageResolver)(link.target, true)),
+          false,
+        )
         return false
       }
       const block = embedOfBlock(this.state, node.from, node.to)
@@ -493,7 +494,7 @@ class Decorator {
       this.inlineWidget(node, new WebEmbedWidget(card), false)
       return false
     }
-    const address = this.state.facet(imageResolver)(image.src)
+    const address = this.state.facet(imageResolver)(image.src, !!image.wikilink)
     this.inlineWidget(node, new ImageWidget(image, address, this.state.facet(imageNotes)?.note(address) ?? null), false)
     return false
   }

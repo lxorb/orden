@@ -15,12 +15,12 @@ beforeAll(() => noRects())
 afterEach(() => {
   for (const view of open.splice(0)) view.destroy()
 })
-function shown(): { view: EditorView; frame: HTMLElement } {
+function shown(doc = DOC, caret = doc.length): { view: EditorView; frame: HTMLElement } {
   const view = new EditorView({
     state: parsed(
       EditorState.create({
-        doc: DOC,
-        selection: EditorSelection.cursor(DOC.length),
+        doc,
+        selection: EditorSelection.cursor(caret),
         extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), livePreview()],
       }),
     ),
@@ -37,6 +37,15 @@ function press(frame: HTMLElement) {
   frame.dispatchEvent(event)
 }
 const picked = (view: EditorView) => view.dom.classList.contains('orden-picture-picked')
+test.each(['![](cat.png)', '![[cat.png]]'])('%s is drawn with the caret beside it, and picked whole', (link) => {
+  for (const caret of [0, link.length]) {
+    const { view, frame } = shown(link, caret)
+    press(frame)
+    const { from, to } = view.state.selection.main
+    expect([from, to]).toEqual([0, link.length])
+    expect(picked(view)).toBe(true)
+  }
+})
 describe('a picked picture', () => {
   test('is the whole selection, and the editor hides its caret while it is picked', () => {
     const { view, frame } = shown()

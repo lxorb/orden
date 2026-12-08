@@ -13,6 +13,8 @@ function displayWidth(spec: ImageSpec, natural: number | undefined): string {
   if (spec.zoom !== 100) return natural ? `${Math.round((natural * spec.zoom) / 100)}px` : `${spec.zoom}%`
   return spec.width ? `${spec.width}px` : ''
 }
+const percentOf = (spec: ImageSpec, natural: number | undefined): number =>
+  spec.width && natural ? Math.round((spec.width / natural) * 100) : spec.zoom
 function showSize(target: HTMLElement, zoom: number, natural: number | undefined): void {
   const parts = natural ? [`${zoom}%`, `${Math.round((natural * zoom) / 100)}px`] : [`${zoom}%`]
   target.replaceChildren(
@@ -219,7 +221,7 @@ export class ImageWidget extends OrdenWidget {
     parts.image.title = image.title
     parts.image.style.width = displayWidth(image, natural)
     parts.missing.textContent = image.src
-    showSize(parts.size, image.zoom, natural)
+    showSize(parts.size, percentOf(image, natural), natural)
     const plain = image.zoom === 100 && !image.width
     parts.size.disabled = plain
     parts.size.title = plain ? '' : 'Reset size'
@@ -253,7 +255,7 @@ export class ImageWidget extends OrdenWidget {
       return control
     }
     const size = button('orden-image-size', '', '', (image) => {
-      if (image.zoom !== 100 || image.width) rewrite(view, image, withZoom(image, 100), 'input.image.resize')
+      if (image.zoom !== 100 || image.width) rewrite(view, image, withZoom(image, 100, 0), 'input.image.resize')
       view.focus()
     })
     button('orden-image-open', 'Open image', icon(ICONS.open), (image) => {
@@ -302,7 +304,7 @@ export class ImageWidget extends OrdenWidget {
     const startWidth = parts.image.getBoundingClientRect().width
     const lineWidth = frame.closest('.cm-line')?.getBoundingClientRect().width ?? natural
     const sign = handle.dataset.corner?.endsWith('e') ? 1 : -1
-    let zoom = image.zoom
+    let zoom = percentOf(image, natural)
     let dragged = false
     frame.classList.add('is-resizing')
     frame.dataset.corner = handle.dataset.corner
@@ -312,7 +314,7 @@ export class ImageWidget extends OrdenWidget {
       if (!dragged && Math.abs(moved.clientX - startX) < DRAG_START) return
       dragged = true
       zoom = resizeTo(startWidth, sign * (moved.clientX - startX), natural, lineWidth, !moved.altKey)
-      parts.image.style.width = displayWidth(withZoom(image, zoom), natural)
+      parts.image.style.width = displayWidth(withZoom(image, zoom, natural), natural)
       showSize(parts.badge, zoom, natural)
       showSize(parts.size, zoom, natural)
     }
@@ -329,7 +331,7 @@ export class ImageWidget extends OrdenWidget {
         this.sync(frame, current)
         return
       }
-      rewrite(view, current, withZoom(current, zoom), 'input.image.resize')
+      rewrite(view, current, withZoom(current, zoom, natural), 'input.image.resize')
     }
     handle.addEventListener('pointermove', move)
     handle.addEventListener('pointerup', finish)

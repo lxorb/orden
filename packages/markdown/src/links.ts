@@ -191,6 +191,10 @@ export function sizedAlt(alt: string): {
   const size = found ? embedSize(found[2] ?? '') : null
   return found && size ? { alt: found[1] ?? '', size } : { alt, size: null }
 }
+export function embedWords(alias: string | null): ReturnType<typeof sizedAlt> {
+  const size = embedSize(alias)
+  return size ? { alt: '', size } : sizedAlt(alias ?? '')
+}
 export function pageFragment(fragment: string | null): number | null {
   const digits = fragment === null ? null : /^page=(\d+)$/i.exec(fragment.trim())?.[1]
   if (digits === undefined || digits === null) return null

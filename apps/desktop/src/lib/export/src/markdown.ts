@@ -1,4 +1,4 @@
-import { embedKind, embedSize, findLinks, type FoundLink, lines, shownText, encodeTarget } from '@orden/markdown/links'
+import { embedKind, embedWords, findLinks, type FoundLink, lines, shownText, encodeTarget } from '@orden/markdown/links'
 import { frontMatterBlock, stripFrontMatter } from '@orden/markdown/front-matter'
 import { codeSpans, inCode } from '@orden/markdown/tags'
 
@@ -129,14 +129,14 @@ function pictureEdits(source: string, rename: (src: string) => string | null): E
 function mediaEmbed(link: FoundLink, target: string): string | null {
   const kind = embedKind(link.target)
   if (!link.embed || (kind !== 'image' && kind !== 'audio' && kind !== 'video')) return null
-  const words = embedSize(link.alias) === null ? (link.alias ?? '') : ''
+  const { alt: words } = embedWords(link.alias)
   return `![${words}](${asSource(target, '')})`
 }
 function pictureEmbed(link: FoundLink, rename: (src: string) => string | null): string | null {
   if (!link.embed || embedKind(link.target) !== 'image') return null
   const wanted = rename(link.target)
   if (wanted === null) return null
-  const words = embedSize(link.alias) === null ? (link.alias ?? '') : ''
+  const { alt: words } = embedWords(link.alias)
   return `![${words}](${asSource(wanted, '')})`
 }
 export function toMarkdown(source: string, options: MarkdownOptions = {}): string {

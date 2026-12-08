@@ -3,7 +3,7 @@ import { attributeUrl, escape, fragment, pathHref, safeHref } from './html'
 import { DOCUMENT, iconMarkup, PLANE } from './icons'
 import {
   embedKind,
-  embedSize,
+  embedWords,
   isTabFile,
   pageFragment,
   parseWikilink,
@@ -105,9 +105,8 @@ function media(link: Wikilink, resolve: PictureResolver | undefined): string | n
   const found = resolve?.(link.target, true, null) ?? link.target
   const source = safeHref(link.target) ? attributeUrl(found) : ''
   if (!source) return null
-  const size = embedSize(link.alias)
+  const { alt: words, size } = embedWords(link.alias)
   const sized = size ? ` width="${size.width}"${size.height === null ? '' : ` height="${size.height}"`}` : ''
-  const words = size === null ? (link.alias ?? '') : ''
   if (kind === 'image') return `<img src="${source}" alt="${escape(words)}"${sized}>`
   const tag = kind === 'video' ? 'video' : 'audio'
   const named = words ? ` title="${escape(words)}"` : ''

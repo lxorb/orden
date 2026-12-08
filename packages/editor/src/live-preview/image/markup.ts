@@ -1,9 +1,10 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
-import { sizedAlt } from '@orden/markdown/links'
+import { embedKind, embedWords, linkTarget, sizedAlt } from '@orden/markdown/links'
 import { attributeValue } from '../../attributes'
 import { enclosing, linkAddress } from '../../nodes'
+import { wikilinkOfNode } from '../../wikilink/at'
 
 export interface ImageSpec {
   src: string
@@ -12,13 +13,14 @@ export interface ImageSpec {
   zoom: number
   width?: number
   size?: string
+  wikilink?: string
 }
 export interface ImageSpan extends ImageSpec {
   from: number
   to: number
   tag?: { from: number; to: number }
 }
-const IMAGE_NODES = new Set(['Image', 'HTMLTag', 'HTMLBlock'])
+const IMAGE_NODES = new Set(['Image', 'Wikilink', 'HTMLTag', 'HTMLBlock'])
 const unescapeAttr = (value: string): string =>
   value
     .replace(/&quot;/g, '"')
@@ -71,12 +73,11 @@ export function parseHtmlImage(tag: string): ImageSpec | null {
   if (!zoom && width?.[1] !== undefined) spec.width = Number(width[1])
   return spec
 }
-export const withZoom = (image: ImageSpec, zoom: number): ImageSpec => ({
-  src: image.src,
-  alt: image.alt,
-  title: image.title,
-  zoom,
-})
+export function withZoom({ src, alt, title, wikilink }: ImageSpec, zoom: number, natural: number): ImageSpec {
+  if (!wikilink) return { src, alt, title, zoom }
+  const width = zoom === 100 ? 0 : Math.round((natural * zoom) / 100)
+  return { src, alt, title, zoom: 100, wikilink, width }
+}
 const bareAddress = (url: string): string => (url.startsWith('<') && url.endsWith('>') ? url.slice(1, -1) : url)
 function writtenAddress(src: string): string {
   return /[\s<>()]/.test(src) ? `<${src}>` : src
@@ -109,6 +110,12 @@ function parseMarkdownImage(state: EditorState, node: SyntaxNode): ImageSpec | n
     ...(size ? { width: size.width, size: between.slice(written.length) } : {}),
   }
 }
+function parseWikilinkImage(state: EditorState, node: SyntaxNode): ImageSpec | null {
+  const link = wikilinkOfNode(state, node)
+  if (!link?.embed || embedKind(link.target) !== 'image') return null
+  const { alt, size } = embedWords(link.alias)
+  return { src: link.target, alt, title: '', zoom: 100, wikilink: linkTarget(link), width: size?.width ?? 0 }
+}
 const IMG_TAG = /<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi
 const ANY_TAG = /<\/?[a-z](?:[^>"']|"[^"]*"|'[^']*')*>/gi
 const BLANK = /&nbsp;|&#160;|&#xa0;/gi
@@ -130,8 +137,9 @@ function htmlImageIn(state: EditorState, node: SyntaxNode): ImageSpan | null {
   )
 }
 export function imageOfNode(state: EditorState, node: SyntaxNode): ImageSpan | null {
-  if (node.name !== 'Image') return IMAGE_NODES.has(node.name) ? htmlImageIn(state, node) : null
-  const spec = parseMarkdownImage(state, node)
+  if (!IMAGE_NODES.has(node.name)) return null
+  if (node.name.startsWith('HTML')) return htmlImageIn(state, node)
+  const spec = node.name === 'Image' ? parseMarkdownImage(state, node) : parseWikilinkImage(state, node)
   return spec && { ...spec, from: node.from, to: node.to }
 }
 function imageNode(state: EditorState, pos: number, side: -1 | 1): SyntaxNode | null {
@@ -148,6 +156,7 @@ export function imageEndingAt(state: EditorState, pos: number): ImageSpan | null
   return node && imageOfNode(state, node)
 }
 export function imageMarkup(spec: ImageSpec, asTag = false): string {
+  if (spec.wikilink) return `![[${[spec.wikilink, spec.alt, spec.width].filter(Boolean).join('|')}]]`
   const zoomed = spec.zoom !== 100
   const sized = spec.width ? (spec.size ?? '') : ''
   if (!zoomed && (!spec.width || sized) && !asTag) {
@@ -189,6 +198,7 @@ export function retag(tag: string, spec: ImageSpec): string {
   return withAttribute(written, 'width', width ? String(width) : null)
 }
 export function sourceCaret(state: EditorState, image: ImageSpan): number {
+  if (image.wikilink) return image.to - 2
   const text = state.doc.sliceString(image.from, image.to)
   if (text.startsWith('![')) {
     const close = imageNode(state, image.from, 1)?.getChildren('LinkMark')[1]

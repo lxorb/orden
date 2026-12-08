@@ -2,7 +2,7 @@ import { documentTitle, frontMatterValue, lexMarkdown, type Wikilink, withoutCom
 import { calloutOf } from '@orden/markdown/callouts'
 import { coverOf } from '@orden/markdown/cover'
 import { stripFrontMatter } from '@orden/markdown/front-matter'
-import { embedKind, embedSize, shownText, sizedAlt, withoutBlockIds } from '@orden/markdown/links'
+import { embedKind, embedWords, shownText, sizedAlt, withoutBlockIds } from '@orden/markdown/links'
 import type { Token, Tokens } from 'marked'
 import { stemOf } from '../../files-out/src/api'
 
@@ -129,8 +129,7 @@ function spansOfToken(token: Token, marks: Marks): Span[] {
     case 'embed': {
       const link = token.link as Wikilink | undefined
       if (link?.embed === true && embedKind(link.target) === 'image') {
-        const size = embedSize(link.alias)
-        const named = size === null ? (link.alias ?? '') : ''
+        const { alt: named, size } = embedWords(link.alias)
         return [{ ...marks, text: named, picture: link.target, ...sizeOf(size) }]
       }
       return [{ ...marks, text: link ? shownText(link) : token.raw }]
@@ -262,8 +261,7 @@ function blocksOf(tokens: readonly Token[], notes: Footnote[]): Block[] {
       case 'embed': {
         const link = token.link as Wikilink | undefined
         if (!link) break
-        const size = embedSize(link.alias)
-        const named = size === null ? (link.alias ?? '') : ''
+        const { alt: named, size } = embedWords(link.alias)
         out.push({
           kind: 'paragraph',
           spans: [
