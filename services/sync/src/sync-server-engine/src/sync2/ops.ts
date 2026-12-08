@@ -23,10 +23,11 @@ export async function blobSizes(
   const { results } = await env.DB.prepare(
     `select b.hash, max(b.size) as size from blobs b
       where b.hash in (select value from json_each(?1))
-        and (b.user_id = ?2
-             or (b.user_id = ?3
-                 and (exists (select 1 from notes n where n.space_id = ?4
-                                and (n.paper = b.hash or (n.kind = 'file' and n.hash = b.hash)))
+        and (+b.user_id = ?2
+             or (+b.user_id = ?3
+                 and (exists (select 1 from notes n where n.paper = b.hash and +n.space_id = ?4)
+                      or exists (select 1 from notes n
+                                  where n.kind = 'file' and n.hash = b.hash and +n.space_id = ?4)
                       or exists (select 1 from spaces s, json_each(s.files) f
                                   where s.id = ?4 and json_extract(f.value, '$.hash') = b.hash)
                       or exists (select 1 from space_blobs u where u.space_id = ?4 and u.hash = b.hash))))
