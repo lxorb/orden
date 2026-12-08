@@ -236,3 +236,39 @@ test('an op looks its names and ids up by index, not by reading the whole space 
   expect(whole).toEqual([expect.stringContaining('as unmarked')])
   expect(seen.filter((sql) => sql.includes('name_key'))).not.toEqual([])
 })
+test('an op reaches every live name that starts like its own, whatever the letters', async () => {
+  const long = 'l'.repeat(250)
+  const add = env.db.prepare(
+    `insert into notes (id, space_id, path, name, name_key, seq, updated_at, deleted, size, hash, kind)
+     values (?1, ?2, ?1, ?1, ?3, ?4, 1, ?5, 1, 'h', 'note')`,
+  )
+  const names = [
+    'ä',
+    'ä 2.md',
+    'äz',
+    'a',
+    'b',
+    '😀',
+    '😀 2.md',
+    '😀\u{10ffff}',
+    '😁',
+    '100%',
+    '100% 2.md',
+    '1000',
+    '100',
+    '%',
+    '_',
+  ]
+  names.forEach((name, at) => add.run(name, space, name, at + 1, 0))
+  add.run('ä gone', space, 'ä gone', 100, 1)
+  const reached = async (name: string) => {
+    const op: Op = { op: 'o', t: 'create', id: 'new', kind: 'note', parent: null, name, seen: 0 }
+    return [...(await readReach(env, space, undefined, reachOf([op]))).state.entries.keys()].sort()
+  }
+  expect(await reached('Ä.md')).toEqual(['ä', 'ä 2.md', 'äz'].sort())
+  expect(await reached('😀.md')).toEqual(['😀', '😀 2.md', '😀\u{10ffff}'].sort())
+  expect(await reached('100%.md')).toEqual(['100%', '100% 2.md'].sort())
+  expect(await reached('%')).toEqual(['%'])
+  expect(await reached('_')).toEqual(['_'])
+  expect(await reached(long)).toEqual([...names].sort())
+})
