@@ -97,8 +97,10 @@ jobs:
       - name: The browsers the drives hold
         run: |
           python3 -m pip install --quiet --break-system-packages playwright pillow
-          python3 -m playwright install --with-deps chromium webkit
+          bash scripts/ci-apt.sh --playwright chromium webkit
           bash scripts/ci-apt.sh --no-install-recommends fonts-noto-core
+          fetch=(timeout 8m python3 -m playwright install chromium webkit)
+          "${fetch[@]}" || "${fetch[@]}"
 
       - name: Drives
         env:
