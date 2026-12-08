@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { subprotocol } from '@orden/rooms'
+import { QUOTA } from '../src/sync-server/src/storage'
 import { spacesFor } from '../src/sync-server-machines/src/mcp/tools'
 import { MOST_ITEMS } from '../src/sync-server-engine/src/spaces/space'
 import { purgeExpired } from '../src/sync-server-engine/src/trash'
@@ -365,7 +366,7 @@ describe('the ceilings', () => {
   test('count a write against whoever owns the space', async () => {
     const friend = await given(FRIEND, 'write')
     const read = await call(env, `/v1/notes/${note}`, { token: friend })
-    env.db.exec(`update notes set size = 3221225472 where id = '${other}'`)
+    env.db.exec(`update notes set size = ${String(QUOTA)} where id = '${other}'`)
     const written = await call(env, `/v1/notes/${note}`, {
       method: 'PUT',
       token: friend,

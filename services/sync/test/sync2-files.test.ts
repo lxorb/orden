@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { OpsResponse } from '@orden/sync-core'
+import { QUOTA } from '../src/sync-server/src/storage'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { invited, live } from './sync2'
 
@@ -291,7 +292,6 @@ describe('a copy kept under a hash it is not the bytes of', () => {
   })
 })
 describe('the quota', () => {
-  const QUOTA = 1024 ** 3
   function shortBy(bytes: number) {
     const user = (env.db.prepare('select id from users').get() as { id: string }).id
     env.db

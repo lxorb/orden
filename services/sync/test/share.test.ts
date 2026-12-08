@@ -3,6 +3,7 @@ import { type PullResponse, type PushResponse, seedUpdate } from '@orden/sync-co
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import { MOST_IN_A_SPACE, MOST_MEMBERS } from '../src/sync-server-engine/src/spaces/share'
+import { QUOTA } from '../src/sync-server/src/storage'
 import {
   call,
   invitation,
@@ -1231,7 +1232,7 @@ describe('a note written in a space somebody shared', () => {
     env.db.exec(
       `insert into blobs (hash, user_id, size, type, created_at)
        values ('${'f'.repeat(64)}', (select id from users where email = '${OWNER}'),
-               1073741824, 'image/png', 1)`,
+               ${String(QUOTA)}, 'image/png', 1)`,
     )
     const { status } = await call(env, `/v1/spaces/${space}/notes`, {
       token: writer,
