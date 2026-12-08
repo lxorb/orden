@@ -89,6 +89,14 @@ const field = [...document.querySelectorAll('.xterm-helper-textarea')].find((one
 if (field) field.dispatchEvent(new InputEvent('input', { data: TEXT, inputType: 'insertText', bubbles: true }))
 return !!field
 """
+HELD = """
+return [...document.querySelectorAll('.terminal .xterm')].map((one) => ({
+  words: [...one.querySelectorAll('.xterm-rows > div')].map((row) => row.textContent.trimEnd()).filter(Boolean).slice(-6),
+  drawn: [...one.querySelectorAll('.xterm-screen > *')].map((part) => part.tagName + '.' + part.className),
+  wide: one.getBoundingClientRect().width,
+  named: orden.workspace.active?.shown,
+}))
+"""
 def painting(shell: str) -> str:
     if "powershell" in shell.lower() or "pwsh" in shell.lower():
         return (
@@ -246,6 +254,9 @@ class Drive:
         return said, self.front()
     def front(self) -> str | None:
         return self.name_of(self.app.eval("return orden.workspace.activeTabId"))
+    def column(self) -> list[tuple[int, int, int]]:
+        x, y = self.middle
+        return [self.read(x, y + step) for step in range(-120, 121, 40)]
     def settled(self, name: str, how: str, step: int) -> bool:
         want = {"front": self.tabs[name], "kind": self.kind(name), "colour": self.colour(name)}
         seen: dict[str, Any] = {}
@@ -367,7 +378,10 @@ def main() -> int:
         for name in names:
             drive.told(name)
             if not drive.settled(name, "told first", 0):
-                raise SystemExit(f"the drive cannot tell the tabs apart: {drive.wrong[-1]}")
+                raise SystemExit(
+                    f"the drive cannot tell the tabs apart: {drive.wrong[-1]};"
+                    f" the middle of the pane reads {drive.column()} from top to bottom and the terminal holds {json.dumps(app.eval(HELD))}"
+                )
         print(f"tabs {tabs}; the middle of the pane is at {drive.middle}", flush=True)
         front = names[-1]
         for step in range(1, args.switches + 1):
