@@ -1,190 +1,34 @@
-import { describe, expect, test } from 'vitest'
-import { selectionBlocks, type SelectionRect } from './shape'
+import { expect, test } from 'vitest'
+import { selectionArea, type SelectionRect } from './shape'
 
-const TOP = 100
-const LINE = 28
-const LEFT = 60
-const RIGHT = 500
-const RADIUS = 6
-const rect = (left: number, top: number, width: number, height = LINE): SelectionRect => ({
-  left,
-  top,
-  width,
-  height,
+const rect = (left: number, top: number, width: number, height = 28): SelectionRect => ({ left, top, width, height })
+const screen = (ratio = 1, top = 0) => ({ left: 0, top, ratio })
+test('one row is a box with four square corners', () =>
+  expect(selectionArea([rect(120, 100, 90)], screen())).toEqual({
+    left: 120,
+    top: 100,
+    width: 90,
+    height: 28,
+    path: 'M0 0H90V28H0Z',
+  }))
+test('rows of any shape, both reading directions and several ranges are one area', () =>
+  expect(
+    selectionArea([rect(180, 100, 320), rect(60, 128, 440), rect(60, 156, 80), rect(300, 156, 80)], screen()),
+  ).toEqual({
+    left: 60,
+    top: 100,
+    width: 440,
+    height: 84,
+    path: 'M120 0H440V28H120ZM0 28H440V56H0ZM0 56H80V84H0ZM240 56H320V84H240Z',
+  }))
+test('rows that meet between two pixels still meet, on a pixel of the screen', () => {
+  const rows = [rect(0, 0.3, 50, 20.3), rect(0, 20.6, 50, 20.3)]
+  expect(selectionArea(rows, screen())?.path).toBe('M0 0H50V21H0ZM0 21H50V41H0Z')
+  expect(selectionArea(rows, screen(2))?.path).toBe('M0 0H50V20H0ZM0 20H50V40.5H0Z')
+  const low = selectionArea(rows, screen(1.25, 38))
+  expect([low?.top, low?.path]).toEqual([0.4, 'M0 0H50.4V20H0ZM0 20H50.4V40.8H0Z'])
 })
-function overLines(from: number, to: number, lines = 3): SelectionRect[] {
-  const middle = TOP + LINE
-  const last = TOP + LINE * (lines - 1)
-  return [rect(from, TOP, RIGHT - from), rect(LEFT, middle, RIGHT - LEFT, last - middle), rect(LEFT, last, to - LEFT)]
-}
-interface Command {
-  name: string
-  numbers: number[]
-}
-function commands(path: string): Command[] {
-  const found: Command[] = []
-  for (const part of path.matchAll(/([MLAZ])([^MLAZ]*)/g)) {
-    const numbers = (part[2] ?? '')
-      .split(/[\s,]+/)
-      .filter((one) => one !== '')
-      .map(Number)
-    found.push({ name: part[1] ?? '', numbers })
-  }
-  return found
-}
-function arcs(path: string): { radius: number; sweep: number }[] {
-  return commands(path)
-    .filter((one) => one.name === 'A')
-    .map((one) => ({ radius: one.numbers[0] ?? 0, sweep: one.numbers[4] ?? 0 }))
-}
-function points(path: string): { x: number; y: number }[] {
-  const at: { x: number; y: number }[] = []
-  for (const command of commands(path)) {
-    const numbers = command.numbers
-    if (command.name === 'A') at.push({ x: numbers[5] ?? 0, y: numbers[6] ?? 0 })
-    else if (command.name !== 'Z') at.push({ x: numbers[0] ?? 0, y: numbers[1] ?? 0 })
-  }
-  return at
-}
-function only(rects: SelectionRect[], radius = RADIUS) {
-  const blocks = selectionBlocks(rects, radius)
-  expect(blocks).toHaveLength(1)
-  const block = blocks[0]
-  if (!block) throw new Error('no block')
-  return block
-}
-describe('one row', () => {
-  test('is a rounded box, four corners and no fillet', () => {
-    const block = only([rect(120, TOP, 90)])
-    expect(block).toMatchObject({ left: 120, top: TOP, width: 90, height: LINE })
-    expect(arcs(block.path)).toHaveLength(4)
-    expect(arcs(block.path).every((arc) => arc.sweep === 1)).toBe(true)
-    expect(arcs(block.path).every((arc) => arc.radius === RADIUS)).toBe(true)
-  })
-  test('closes, and starts where a path has to start', () => {
-    const path = only([rect(120, TOP, 90)]).path
-    expect(path.startsWith('M ')).toBe(true)
-    expect(path.endsWith('Z')).toBe(true)
-    expect(path).not.toMatch(/[^MLAZ0-9.\-\s]/)
-    expect(path).not.toMatch(/NaN|Infinity|undefined/)
-  })
-  test('a selection narrower than the radius keeps the arcs inside it', () => {
-    const block = only([rect(120, TOP, 7, 9)])
-    expect(arcs(block.path).every((arc) => arc.radius === 3.5)).toBe(true)
-    for (const at of points(block.path)) {
-      expect(at.x).toBeGreaterThanOrEqual(0)
-      expect(at.x).toBeLessThanOrEqual(block.width)
-      expect(at.y).toBeGreaterThanOrEqual(0)
-      expect(at.y).toBeLessThanOrEqual(block.height)
-    }
-  })
-  test('a single letter is as round as it can be', () => {
-    expect(arcs(only([rect(120, TOP, 9, 28)]).path).map((arc) => arc.radius)).toEqual([4.5, 4.5, 4.5, 4.5])
-  })
-})
-describe('several rows', () => {
-  test('are one block with a fillet at each step', () => {
-    const block = only(overLines(180, 260))
-    expect(block).toMatchObject({ left: LEFT, top: TOP, width: RIGHT - LEFT, height: LINE * 3 })
-    const bends = arcs(block.path)
-    expect(bends.filter((arc) => arc.sweep === 0)).toHaveLength(2)
-    expect(bends.filter((arc) => arc.sweep === 1)).toHaveLength(6)
-  })
-  test('every corner of the outline is inside the block', () => {
-    const block = only(overLines(180, 260))
-    for (const at of points(block.path)) {
-      expect(at.x).toBeGreaterThanOrEqual(0)
-      expect(at.x).toBeLessThanOrEqual(block.width)
-      expect(at.y).toBeGreaterThanOrEqual(0)
-      expect(at.y).toBeLessThanOrEqual(block.height)
-    }
-  })
-  test('rows of the same width are one box, with no step in the side', () => {
-    const block = only([rect(LEFT, TOP, RIGHT - LEFT), rect(LEFT, TOP + LINE, RIGHT - LEFT)])
-    expect(arcs(block.path)).toHaveLength(4)
-    expect(block.height).toBe(LINE * 2)
-  })
-  test('a step of less than half a pixel is not a step', () => {
-    const block = only([rect(LEFT, TOP, 200), rect(LEFT + 0.2, TOP + LINE, 199.8)])
-    expect(arcs(block.path)).toHaveLength(4)
-  })
-  test('an arc is held to half the side it sits on', () => {
-    const block = only(overLines(180, LEFT + 4))
-    const held = arcs(block.path).filter((arc) => arc.radius < RADIUS)
-    expect(held.map((arc) => arc.radius)).toEqual([2, 2])
-    expect(held.every((arc) => arc.sweep === 1)).toBe(true)
-  })
-  test('left edges that differ are a fillet of their own', () => {
-    const block = only([rect(120, TOP, RIGHT - 120), rect(LEFT, TOP + LINE, RIGHT - LEFT)])
-    const bends = arcs(block.path)
-    expect(bends.filter((arc) => arc.sweep === 0)).toHaveLength(1)
-    expect(block.left).toBe(LEFT)
-  })
-  test('right to left reads as the same shape mirrored', () => {
-    const mirror = (one: SelectionRect): SelectionRect => ({
-      ...one,
-      left: RIGHT + LEFT - one.left - one.width,
-    })
-    const forwards = only(overLines(180, 260))
-    const backwards = only(overLines(180, 260).map(mirror))
-    expect(
-      arcs(backwards.path)
-        .map((arc) => arc.sweep)
-        .join(''),
-    ).not.toBe('')
-    expect(backwards.width).toBe(forwards.width)
-    expect(backwards.height).toBe(forwards.height)
-    expect(arcs(backwards.path)).toHaveLength(arcs(forwards.path).length)
-    expect(arcs(backwards.path).filter((arc) => arc.sweep === 0)).toHaveLength(2)
-  })
-})
-describe('what is not there', () => {
-  test.each([
-    [[], [], RADIUS],
-    [[rect(LEFT, TOP, 0)], [], RADIUS],
-  ])('%j', (input, wanted, extra) => expect(selectionBlocks(input, extra)).toEqual(wanted))
-  test('a row of no width is dropped, and the block starts below it', () => {
-    const rects = [...overLines(180, 260), rect(LEFT, TOP + LINE * 3, 0)]
-    const block = only(rects)
-    expect(block.height).toBe(LINE * 3)
-  })
-  test('a row of no height is dropped', () => {
-    const block = only([rect(120, TOP, 90), rect(120, TOP + LINE, 90, 0)])
-    expect(block.height).toBe(LINE)
-  })
-  test('a radius of nothing is a box with hard corners', () => {
-    const block = only([rect(120, TOP, 90)], 0)
-    expect(arcs(block.path)).toHaveLength(0)
-    expect(commands(block.path).filter((one) => one.name === 'L')).toHaveLength(3)
-  })
-})
-describe('more than one block', () => {
-  test('rows that do not meet are blocks of their own', () => {
-    const blocks = selectionBlocks([rect(120, TOP, 90), rect(120, TOP + LINE * 2, 90)], RADIUS)
-    expect(blocks).toHaveLength(2)
-    expect(blocks.every((block) => arcs(block.path).length === 4)).toBe(true)
-  })
-  test('rows that meet without overlapping are blocks of their own', () => {
-    const blocks = selectionBlocks([rect(300, TOP, 200), rect(LEFT, TOP + LINE, 100)], RADIUS)
-    expect(blocks).toHaveLength(2)
-  })
-  test('a line reading both ways keeps the block and puts its far run beside it', () => {
-    const blocks = selectionBlocks(
-      [
-        rect(LEFT, TOP, RIGHT - LEFT),
-        rect(LEFT, TOP + LINE, 80),
-        rect(300, TOP + LINE, 80),
-        rect(LEFT, TOP + LINE * 2, 120),
-      ],
-      RADIUS,
-    )
-    expect(blocks).toHaveLength(2)
-    expect(blocks.map((block) => block.height)).toEqual([LINE * 3, LINE])
-    expect(blocks.map((block) => block.left)).toEqual([LEFT, 300])
-  })
-  test('two runs that meet on one line are one', () => {
-    const blocks = selectionBlocks([rect(LEFT, TOP, 80), rect(LEFT + 80, TOP, 60)], RADIUS)
-    expect(blocks).toHaveLength(1)
-    expect(blocks[0]?.width).toBe(140)
-  })
-})
+test.each([[[]], [[rect(60, 100, 0)]], [[rect(60, 100, 20, 0)]], [[rect(60, 100, 20, -3)]]])(
+  '%j draws nothing',
+  (rects) => expect(selectionArea(rects, screen())).toBeNull(),
+)

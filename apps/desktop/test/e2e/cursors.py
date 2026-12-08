@@ -27,7 +27,7 @@ STATE = """
     window.orden.state.doc.sliceString(one.from, one.to),
   ),
   carets: document.querySelectorAll('.cm-cursorLayer .cm-cursor').length,
-  blocks: document.querySelectorAll('.cm-orden-selection-block').length,
+  blocks: document.querySelector('.cm-orden-selection-block')?.style.clipPath.match(/M/g)?.length ?? 0,
   doc: window.orden.state.doc.toString(),
 })
 """
@@ -119,7 +119,7 @@ def drive(browser: Browser) -> None:
     if more["text"] != ["one", "one", "one"]:
         wrong(f"the presses after did not add the next ones: {more['text']}")
     if more["blocks"] != 3:
-        wrong(f"three ranges drew {more['blocks']} smoothed blocks")
+        wrong(f"three ranges drew {more['blocks']} blocks")
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
     top = at(page, doc.index("alpha one") + 6)

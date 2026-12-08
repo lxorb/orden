@@ -1,32 +1,18 @@
-import type { Extension, SelectionRange } from '@codemirror/state'
+import type { Extension } from '@codemirror/state'
 import { drawSelection, EditorView, type LayerMarker, layer, RectangleMarker } from '@codemirror/view'
-import { type SelectionBlock, selectionBlocks, type SelectionRect } from './shape'
+import { type SelectionArea, selectionArea, type SelectionRect } from './shape'
 
-const RADIUS = 6
-function radiusOf(view: EditorView): number {
-  const said = getComputedStyle(view.contentDOM).getPropertyValue('--selection-radius')
-  const asked = Number.parseFloat(said)
-  return Number.isFinite(asked) ? asked : RADIUS
-}
-function rectsFor(view: EditorView, range: SelectionRange): SelectionRect[] {
-  const rects: SelectionRect[] = []
-  for (const rect of RectangleMarker.forRange(view, '', range)) {
-    if (rect.width === null) continue
-    rects.push({ left: rect.left, top: rect.top, width: rect.width, height: rect.height })
-  }
-  return rects
-}
 class Shape implements LayerMarker {
-  constructor(private readonly block: SelectionBlock) {}
+  constructor(private readonly area: SelectionArea) {}
   eq(other: LayerMarker): boolean {
     if (!(other instanceof Shape)) return false
-    const { left, top, width, height, path } = other.block
+    const { left, top, width, height, path } = other.area
     return (
-      left === this.block.left &&
-      top === this.block.top &&
-      width === this.block.width &&
-      height === this.block.height &&
-      path === this.block.path
+      left === this.area.left &&
+      top === this.area.top &&
+      width === this.area.width &&
+      height === this.area.height &&
+      path === this.area.path
     )
   }
   draw(): HTMLElement {
@@ -40,7 +26,7 @@ class Shape implements LayerMarker {
     return true
   }
   private place(dom: HTMLElement): void {
-    const { left, top, width, height, path } = this.block
+    const { left, top, width, height, path } = this.area
     dom.style.left = `${left}px`
     dom.style.top = `${top}px`
     dom.style.width = `${width}px`
@@ -53,13 +39,16 @@ const shapes = layer({
   class: 'cm-orden-selection',
   update: (update) => update.docChanged || update.selectionSet || update.viewportChanged,
   markers: (view) => {
-    const radius = radiusOf(view)
-    const markers: LayerMarker[] = []
+    const rects: SelectionRect[] = []
     for (const range of view.state.selection.ranges) {
       if (range.empty) continue
-      for (const block of selectionBlocks(rectsFor(view, range), radius)) markers.push(new Shape(block))
+      for (const { left, top, width, height } of RectangleMarker.forRange(view, '', range))
+        if (width !== null) rects.push({ left, top, width, height })
     }
-    return markers
+    if (!rects.length) return []
+    const { left, top } = view.scrollDOM.getBoundingClientRect()
+    const area = selectionArea(rects, { left, top, ratio: view.dom.ownerDocument.defaultView?.devicePixelRatio ?? 1 })
+    return area ? [new Shape(area)] : []
   },
 })
 const style = EditorView.baseTheme({
