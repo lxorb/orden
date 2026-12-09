@@ -12,16 +12,16 @@ vi.mock('../../../workspace/src/api', () => ({
   },
 }))
 const { fork, research, subtask } = await import('./helpers')
-function hosted() {
+function hosted(stop: Ended['stop'] = 'end') {
   const adopted: Thread[] = []
-  const lines: { text: string; threads?: readonly string[] }[] = []
-  const ended: Ended = { stop: 'end', turn: null, usage: null }
+  const lines: { text: string; code?: string | undefined; threads?: readonly string[] }[] = []
+  const ended: Ended = { stop, turn: null, usage: null }
   const host = {
     turn: () => Promise.resolve(ended),
     adopt: (thread: Thread) => adopted.push(thread),
     touched: vi.fn(),
-    line: (_thread: Thread, text: string, _code?: string, threads?: readonly string[]) =>
-      lines.push({ text, ...(threads ? { threads } : {}) }),
+    line: (_thread: Thread, text: string, code?: string, threads?: readonly string[]) =>
+      lines.push({ text, code, ...(threads ? { threads } : {}) }),
   } as unknown as Host
   return { host, adopted, lines }
 }
@@ -38,6 +38,12 @@ test('/subtask and /deep-research run a helper of the parent, which their line o
   await research(host, from, 'who proved it')
   expect(adopted.map((one) => one.parent)).toEqual([from.id, from.id])
   expect(lines.map((one) => one.threads)).toEqual([[adopted[0]?.id], [adopted[1]?.id]])
+})
+test('a stopped /subtask or /deep-research says so in the chat (lxorb/orden-issues#2031)', async () => {
+  const { host, adopted, lines } = hosted('stopped')
+  await subtask(host, parent(), 'check the proof')
+  await research(host, parent(), 'who proved it')
+  expect(lines).toEqual(adopted.map((one) => ({ text: '', code: 'stopped', threads: [one.id] })))
 })
 test('/fork leaves a chat of the reader’s own, even of a helper', () => {
   const { host, adopted } = hosted()

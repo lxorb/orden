@@ -51,7 +51,6 @@
     trouble: (said) => (chat.trouble = said),
   }
   const head = $derived(chat.head)
-  const busy = $derived(chat.busy)
   const root = $derived(chat.root)
   const home = $derived(root !== null && samePath(root, workspace.activeSpace?.root))
   const front = $derived.by((): (Front & { key: string }) | null => {
@@ -259,7 +258,7 @@
     if (shortcuts.pressed('ai.steer', event)) return run(() => (chat.canSteer ? chat.steer() : void submit()))
     if (shortcuts.pressed('ai.unfold', event)) return run(() => chat.toggleFolded())
     if (shortcuts.pressed('ai.new', event)) return run(() => chat.newThread())
-    if (shortcuts.pressed('ai.stop', event) && (busy || chat.popover)) {
+    if (shortcuts.pressed('ai.stop', event) && (chat.stoppable || chat.popover)) {
       return run(() => {
         if (chat.popover) chat.popover = null
         else chat.stop()
@@ -400,7 +399,7 @@
       chat.focus()
     })
   }
-  const button = $derived.by((): 'stop' | 'send' => (busy && !chat.text.trim() ? 'stop' : 'send'))
+  const button = $derived.by((): 'stop' | 'send' => (chat.stoppable && !chat.text.trim() ? 'stop' : 'send'))
   $effect(() => {
     if (chat.host !== here) return
     dictation.field = voiceField

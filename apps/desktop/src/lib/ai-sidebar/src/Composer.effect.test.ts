@@ -9,6 +9,7 @@ const panel = vi.hoisted(() => ({
   head: null,
   heads: [] as unknown[],
   busy: false,
+  stoppable: false,
   canSteer: false,
   thread: null,
   provider: { id: 'p', kind: 'compatible', model: 'm', name: 'Fake' },
@@ -60,7 +61,7 @@ beforeEach(() => {
   ran.length = 0
   for (const one of [panel.taken, panel.submit, panel.steer]) one.mockClear()
   Object.assign(panel, { chips: [], heads: [], trouble: null, text: '', queue: [] })
-  Object.assign(panel, { busy: false, canSteer: false })
+  Object.assign(panel, { busy: false, stoppable: false, canSteer: false })
   target = document.createElement('div')
   document.body.append(target)
 })
@@ -236,7 +237,7 @@ test('pictures pasted all at once stop at as many as a message takes, and say so
   expect(panel.trouble).toContain('one-more.png was not added')
 })
 test('the stop button’s square fills about half its circle, as other apps draw it (#2415)', () => {
-  Object.assign(panel, { busy: true, text: '' })
+  Object.assign(panel, { stoppable: true, text: '' })
   composer()
   const square = target.querySelector('.go .square')
   const box = target.querySelector('.go svg')?.getAttribute('viewBox')?.split(' ').map(Number) ?? []

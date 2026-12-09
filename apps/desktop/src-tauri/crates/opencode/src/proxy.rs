@@ -124,7 +124,8 @@ pub fn call(method: &str, path: &str, body: Option<&Value>) -> Result<Answer, St
     if !allowed(method, path) {
         return Err(format!("{method} {path} is not open to the app"));
     }
-    let line = host::line().ok_or("OpenCode is not running")?;
+    let uses = path.ends_with("/prompt_async") || path.ends_with("/summarize");
+    let line = host::line_once_started(uses).ok_or("OpenCode is not running")?;
     call_on(&line, method, path, body)
 }
 #[cfg(test)]

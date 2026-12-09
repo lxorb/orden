@@ -67,8 +67,8 @@ export async function subtask(host: Host, parent: Thread, task: string): Promise
   const copy = helperOf(parent, task.slice(0, 80), true)
   host.touched(parent)
   const ended = await run(host, parent, copy, 'subtask', task)
-  if (ended?.stop === 'stopped') return
-  host.line(parent, answered(task, ended), undefined, [copy.id])
+  if (ended?.stop === 'stopped') host.line(parent, '', 'stopped', [copy.id])
+  else host.line(parent, answered(task, ended), undefined, [copy.id])
 }
 const TAG_WORD = new RegExp(String.raw`^#${TAG_NAME}$`, 'u')
 export function batchTargets(instruction: string): { folders: string[]; tags: string[] } {
@@ -179,6 +179,6 @@ export async function research(host: Host, parent: Thread, question: string): Pr
   const helper = helperOf(parent, question.slice(0, 80), false, parent.mode)
   host.touched(parent)
   const ended = await run(host, parent, helper, 'research', researchPrompt(question), question)
-  if (ended?.stop === 'stopped') return
-  host.line(parent, answered(question, ended), undefined, [helper.id])
+  if (ended?.stop === 'stopped') host.line(parent, '', 'stopped', [helper.id])
+  else host.line(parent, answered(question, ended), undefined, [helper.id])
 }

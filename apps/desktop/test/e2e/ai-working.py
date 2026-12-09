@@ -141,6 +141,22 @@ def look(browser: Browser, origin: str, scheme: str) -> None:
     rests(page, f"{scheme}-8-stopped")
     GO.release()
     page.wait_for_timeout(300)
+    for command in ("/compact", "/subtask look at it again"):
+        said = page.locator(".ask .talk").inner_text().count("Stopped")
+        page.locator(FIELD).fill(command)
+        page.keyboard.press("Enter")
+        wait_for(page, "window.__chat.running.length > 0", f"{command} to start")
+        works(page, f"{scheme}-8-{command[1:8]}")
+        page.locator('.ask .go[aria-label="Stop"]').click()
+        wait_for(page, ENDED, f"{command} to stop", 2)
+        page.wait_for_timeout(300)
+        if page.locator(".ask .talk").inner_text().count("Stopped") != said + 1:
+            wrong(f"{scheme}: the chat does not say {command} was stopped")
+        rests(page, f"{scheme}-8-{command[1:8]}-stopped")
+        GO.release(2)
+        page.wait_for_timeout(300)
+        while GO.acquire(blocking=False):
+            pass
     CUT.set()
     ask(page, "A last time")
     GO.release()

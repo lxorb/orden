@@ -605,6 +605,24 @@ describe('the field while a message is changed', () => {
     done()
     await waitFor(() => expect(sentWords()).toEqual(['second']))
   })
+  test('Stop ends a compaction at once, whatever its engine does, and says so (lxorb/orden-issues#2031)', async () => {
+    const chat = await asked()
+    const signals: AbortSignal[] = []
+    const compact = vi.fn((_thread: Thread, _focus: string | undefined, signal: AbortSignal) => {
+      signals.push(signal)
+      return new Promise<void>(() => undefined)
+    })
+    ;(engine as unknown as { compact: unknown }).compact = compact
+    const before = chat.thread?.turns.length ?? 0
+    chat.compact()
+    await waitFor(() => expect(compact).toHaveBeenCalled())
+    chat.stop()
+    await waitFor(() => expect(chat.busy).toBe(false))
+    expect(signals[0]?.aborted).toBe(true)
+    expect(chat.trouble).toBeNull()
+    expect(chat.thread?.turns).toHaveLength(before + 1)
+    expect(chat.thread?.turns.at(-1)?.parts).toEqual([{ kind: 'notice', code: 'stopped', text: '' }])
+  })
   test('says a compaction failed only in the thread it failed in', async () => {
     const chat = await asked()
     let fail: (error: Error) => void = () => undefined
@@ -1576,8 +1594,10 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     const add = (kind: 'research' | 'loop') => tasks.add({ thread: id, kind, label: '', stop: () => undefined })
     add('loop')
     expect(chat.working(id)).toBe(false)
+    expect(chat.stoppable).toBe(false)
     const helper = add('research')
     expect(chat.working(id)).toBe(true)
+    expect(chat.stoppable).toBe(true)
     tasks.done(helper.id)
     expect(chat.working(id)).toBe(false)
   })

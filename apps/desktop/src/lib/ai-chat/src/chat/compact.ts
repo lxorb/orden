@@ -25,11 +25,12 @@ interface Compacting {
   focus?: string | undefined
   steps?: Step[]
 }
-export async function compactThread(job: Compacting, signal?: AbortSignal): Promise<void> {
+export async function compactThread(job: Compacting, signal: AbortSignal): Promise<void> {
   const { thread } = job
   const last = thread.turns.at(-1)
   if (!last) return
   const { spent, ...made } = await compactionOf(job, signal)
+  signal.throwIfAborted()
   thread.compaction = { ...made, upTo: last.id }
   if (spent) {
     const before = thread.spent ?? { input: 0, output: 0 }

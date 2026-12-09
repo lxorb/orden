@@ -1,6 +1,6 @@
 use orden_base::Held as _;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -11,8 +11,15 @@ use crate::http;
 
 const TICK: Duration = Duration::from_secs(1);
 const QUIET: Duration = Duration::from_secs(60);
-const AGAIN: Duration = Duration::from_millis(500);
-static FOLLOWING: Mutex<Option<HashMap<String, Arc<AtomicBool>>>> = Mutex::new(None);
+const AGAIN: Duration = Duration::from_millis(200);
+const HEARD_WITHIN: Duration = Duration::from_secs(3);
+const LOOK_EVERY: Duration = Duration::from_millis(20);
+#[derive(Default)]
+struct Following {
+    stop: AtomicBool,
+    hears: AtomicU16,
+}
+static FOLLOWING: Mutex<Option<HashMap<String, Arc<Following>>>> = Mutex::new(None);
 pub(crate) fn follow(
     stop: &AtomicBool,
     lookup: impl Fn() -> Option<Line>,
@@ -46,25 +53,46 @@ pub(crate) fn follow(
         }
     }
 }
-pub fn start(label: String, send: impl FnMut(Value) -> bool + Send + 'static) {
-    let stop = Arc::new(AtomicBool::new(false));
+pub fn start(label: String, mut send: impl FnMut(Value) -> bool + Send + 'static) {
+    let mine = Arc::new(Following::default());
     if let Some(before) =
-        FOLLOWING.held().get_or_insert_with(HashMap::new).insert(label.clone(), stop.clone())
+        FOLLOWING.held().get_or_insert_with(HashMap::new).insert(label.clone(), mine.clone())
     {
-        before.store(true, Ordering::Relaxed);
+        before.stop.store(true, Ordering::Relaxed);
     }
     std::thread::spawn(move || {
-        follow(&stop, host::line, send);
+        let asked = AtomicU16::new(0);
+        let lookup = || {
+            let line = host::line();
+            asked.store(line.as_ref().map_or(0, |one| one.port), Ordering::Relaxed);
+            line
+        };
+        follow(&mine.stop, lookup, |event| {
+            if event["type"] == "server.connected" {
+                mine.hears.store(asked.load(Ordering::Relaxed), Ordering::Relaxed);
+            }
+            send(event)
+        });
         let mut following = FOLLOWING.held();
         let all = following.get_or_insert_with(HashMap::new);
-        if all.get(&label).is_some_and(|one| Arc::ptr_eq(one, &stop)) {
+        if all.get(&label).is_some_and(|one| Arc::ptr_eq(one, &mine)) {
             all.remove(&label);
         }
     });
 }
 pub fn stop(label: &str) {
     if let Some(one) = FOLLOWING.held().get_or_insert_with(HashMap::new).remove(label) {
-        one.store(true, Ordering::Relaxed);
+        one.stop.store(true, Ordering::Relaxed);
+    }
+}
+pub fn once_heard(label: &str, port: Option<u16>) {
+    let following = FOLLOWING.held().as_ref().and_then(|all| all.get(label).cloned());
+    let (Some(following), Some(port)) = (following, port) else {
+        return;
+    };
+    let asked = Instant::now();
+    while following.hears.load(Ordering::Relaxed) != port && asked.elapsed() < HEARD_WITHIN {
+        std::thread::sleep(LOOK_EVERY);
     }
 }
 #[cfg(test)]

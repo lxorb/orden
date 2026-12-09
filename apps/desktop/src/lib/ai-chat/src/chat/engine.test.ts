@@ -691,7 +691,7 @@ describe('compaction', () => {
     ]
     const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
     await send(thread, 'one')
-    await engine.compact(thread, 'the herons')
+    await engine.compact(thread, 'the herons', new AbortController().signal)
     expect(sent[1]?.body).toMatchObject({ stream: false, compaction: { type: 'summarize' } })
     expect(sent[1]?.headers['anthropic-beta']).toContain('compact-2026-09-04')
     expect(thread.compaction).toMatchObject({
@@ -708,6 +708,18 @@ describe('compaction', () => {
     expect(after.messages).toHaveLength(2)
     expect(sent[2]?.headers['anthropic-beta']).toContain('compact-2026-09-04')
   })
+  test('a stopped one leaves the chat as it was (lxorb/orden-issues#2031)', async () => {
+    answers = [stream('anthropic-2')]
+    const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
+    await send(thread, 'one')
+    const before = structuredClone(thread)
+    const halt = new AbortController()
+    const compacting = engine.compact(thread, undefined, halt.signal)
+    halt.abort()
+    await expect(compacting).rejects.toThrow()
+    expect(thread).toEqual(before)
+    expect(sent).toHaveLength(1)
+  })
   test('Orden’s own summary over calls made still lists the tools, as Claude asks', async () => {
     answers = [
       stream('anthropic-1'),
@@ -717,7 +729,7 @@ describe('compaction', () => {
     ]
     const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'full')
     await send(thread, 'What is in Birds.md?')
-    await engine.compact(thread)
+    await engine.compact(thread, undefined, new AbortController().signal)
     const asked = sent[3]?.body as { messages: unknown[]; tools?: { name: string }[] }
     expect(JSON.stringify(asked.messages)).toContain('tool_use')
     expect(asked.tools?.map((one) => one.name)).toContain('read_note')
@@ -1059,7 +1071,7 @@ describe('every request a turn sends', () => {
       thread.turns.push({ id: `m${at}`, role: 'model', at, parts: [{ kind: 'text', text: big(3_000) }] })
     }
     answers = [saying('They spoke of herons.')]
-    await engine.compact(thread)
+    await engine.compact(thread, undefined, new AbortController().signal)
     expect(sent).toHaveLength(1)
     expect(Math.max(...sizes())).toBeLessThan(40_000)
     expect(JSON.stringify(sent[0]?.body)).toMatch(/\d+ earlier messages are left out to fit the model’s window/)

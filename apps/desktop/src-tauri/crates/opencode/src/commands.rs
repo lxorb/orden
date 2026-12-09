@@ -212,10 +212,15 @@ pub async fn opencode_start(
     preset: Preset,
 ) -> Result<Status, Failure> {
     orden_base::labels::from_the_app(&webview)?;
+    let window = webview.label().to_owned();
     orden_base::lane::off_the_runtime(move || {
         let launched = launch(&app, config, preset);
-        kept_fresh(&app, &launched);
-        Ok(host::start(launched?)?)
+        if !launched.as_ref().is_ok_and(host::runs) {
+            kept_fresh(&app, &launched);
+        }
+        let status = host::start(launched?)?;
+        feed::once_heard(&window, status.port);
+        Ok(status)
     })
     .await
 }

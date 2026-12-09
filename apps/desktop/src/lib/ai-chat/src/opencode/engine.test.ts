@@ -61,6 +61,7 @@ function wired(
     abort: (id) => (calls.push(['abort', id]), Promise.resolve(true)),
     busy: () => Promise.resolve(true),
     summarize: () => Promise.resolve(true),
+    revert: (id, message) => (calls.push(['revert', id, message]), Promise.resolve()),
     providers: () =>
       Promise.resolve({
         all: [
@@ -390,6 +391,95 @@ describe('an answer always ends (lxorb/orden-issues#1743)', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(events.at(-1)).toEqual({ type: 'done', stop: 'stopped' })
     expect(asked(calls)).toEqual([])
+  })
+})
+describe('after OpenCode starts again (lxorb/orden-issues#2031)', () => {
+  test('a message is asked once, in the mode it was sent in, right after OpenCode is ready', async () => {
+    const { engine, calls } = wired(quiet, {
+      ready: async (preset) => {
+        calls.push(['ready', preset])
+        one.mode = 'full'
+        await Promise.resolve()
+      },
+    })
+    const one = thread({ mode: 'auto' })
+    await sent(engine, one)
+    const names = calls.map((call) => call[0])
+    expect(names).toEqual(['ready', 'session', 'ready', 'prompt'])
+    expect(calls.filter((call) => call[0] === 'ready').map((call) => call[1])).toEqual(['auto', 'auto'])
+    expect(asked(calls)).toEqual([expect.objectContaining({ system: expect.stringContaining(SYSTEM.auto) })])
+  })
+  test('an OpenCode that never gets ready ends it as failed, with the message kept to try again', async () => {
+    const { engine, calls } = wired(quiet, { ready: () => Promise.reject(new Error('OpenCode is still busy')) })
+    const one = thread()
+    const events = await sent(engine, one)
+    expect(events.at(-1)).toEqual({ type: 'done', stop: 'error', error: 'OpenCode is still busy' })
+    expect(one.turns[0]?.draft?.text).toBe('How do herons hunt?')
+    expect(asked(calls)).toEqual([])
+  })
+})
+describe('/compact (lxorb/orden-issues#2031)', () => {
+  const info = { sessionID: S, time: { created: 1 } }
+  const first = { info: { ...answer, id: 'msg_0', finish: 'stop' }, parts: [] }
+  const part = { id: 'prt_c', sessionID: S, messageID: 'msg_c', type: 'compaction', auto: false }
+  const compaction = { info: { ...info, id: 'msg_c', role: 'user' }, parts: [part] }
+  const summary = (more: object) => ({ info: { ...answer, id: 'msg_s', summary: true, ...more }, parts: [] })
+  const aborted = { error: { name: 'MessageAbortedError', data: { message: 'Aborted' } } }
+  async function chatting(after: object, summarize: (end: () => void) => void, abort: () => void = () => undefined) {
+    let held: unknown[] = [first]
+    const { engine, calls } = wired(quiet, {
+      messages: () => Promise.resolve(held as Message[]),
+      summarize: () =>
+        new Promise((resolve) => {
+          held = [first, compaction, summary(after)]
+          calls.push(['summarize'])
+          summarize(() => resolve(true))
+        }),
+      abort: (id) => (calls.push(['abort', id]), abort(), Promise.resolve(true)),
+      revert: (id, message) => ((held = [first]), calls.push(['revert', id, message]), Promise.resolve()),
+    })
+    const one = thread()
+    await sent(engine, one)
+    calls.length = 0
+    return { engine, one, calls, names: () => calls.map((call) => call[0]) }
+  }
+  test('a whole one stays', async () => {
+    const { engine, one, names } = await chatting({ finish: 'stop' }, (end) => end())
+    await engine.compact(one, undefined, new AbortController().signal)
+    expect(names()).toEqual(['ready', 'summarize'])
+  })
+  test('a stopped one is taken back before the next message is asked', async () => {
+    const halt = new AbortController()
+    let end: () => void = () => undefined
+    const { engine, one, calls, names } = await chatting(
+      aborted,
+      (ends) => (end = ends),
+      () => end(),
+    )
+    const compacting = engine.compact(one, undefined, halt.signal)
+    await vi.waitFor(() => expect(names()).toContain('summarize'))
+    halt.abort()
+    await sent(engine, one)
+    await compacting
+    expect(names()).toEqual(['ready', 'summarize', 'abort', 'abort', 'revert', 'ready', 'ready', 'prompt'])
+    expect(calls).toContainEqual(['revert', S, 'msg_c'])
+  })
+  test('a failed one is taken back too, and says why', async () => {
+    const { engine, one, names } = await chatting(
+      { error: { name: 'APIError', data: { message: 'Over the limit' } } },
+      (end) => end(),
+    )
+    await expect(engine.compact(one, undefined, new AbortController().signal)).rejects.toThrow('Over the limit')
+    expect(names()).toContain('revert')
+  })
+  test('one cut off when Orden or OpenCode closed is taken back before the next message', async () => {
+    let held: unknown[] = [first, compaction, summary({})]
+    const { engine, calls } = wired(quiet, {
+      messages: () => Promise.resolve(held as Message[]),
+      revert: (id, message) => ((held = [first]), calls.push(['revert', id, message]), Promise.resolve()),
+    })
+    await sent(engine, thread())
+    expect(calls.map((call) => call[0])).toEqual(['ready', 'session', 'abort', 'revert', 'ready', 'prompt'])
   })
 })
 describe('what is asked while OpenCode answers (lxorb/orden-issues#1806)', () => {

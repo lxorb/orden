@@ -72,6 +72,9 @@ export class OpenCode {
   summarize(id: string, providerID: string, modelID: string): Promise<boolean> {
     return this.asked('POST', `/session/${id}/summarize`, { providerID, modelID })
   }
+  revert(id: string, messageID: string): Promise<Session> {
+    return this.asked('POST', `/session/${id}/revert`, { messageID })
+  }
   abort(id: string): Promise<boolean> {
     return this.asked('POST', `/session/${id}/abort`)
   }

@@ -726,6 +726,7 @@ class Chat implements Panel {
     }
     const stop = () => stopper.abort()
     once?.signal?.addEventListener('abort', stop)
+    if (once?.signal?.aborted) stop()
     const before = { mode: thread.mode, model: thread.model, effort: thread.effort }
     if (once) thread.own = before
     Object.assign(thread, {
@@ -974,6 +975,9 @@ class Chat implements Panel {
   get busy(): boolean {
     return !!this.head && this.running.includes(this.head.id)
   }
+  get stoppable(): boolean {
+    return this.busy || (!!this.head && tasks.answering(this.head.id))
+  }
   get canSteer(): boolean {
     const kind = this.provider?.kind
     return this.busy && !!kind && steers(kind)
@@ -1153,7 +1157,7 @@ class Chat implements Panel {
       if (answer?.id !== 'switch') return false
       if (answer.ticked) keep(SWITCH_KEY, 'never')
     }
-    if (cost?.compacts && this.open === thread) await this.compacted()
+    if (cost?.compacts && this.open === thread && (await this.compacted()) === 'stopped') return false
     if (this.open !== thread) return false
     this.switchModel(provider, model)
     return true
@@ -1209,23 +1213,37 @@ class Chat implements Panel {
   compact(focus?: string): void {
     void this.compacted(focus)
   }
-  private async compacted(focus?: string): Promise<void> {
+  private async compacted(focus?: string): Promise<Stop | undefined> {
     const thread = this.open
     const provider = this.provider
     if (!thread?.turns.length || !provider || this.answers(thread)) return
     const stopper = this.begin(thread)
-    let stop: Stop = 'end'
     if (!(await this.claimed(thread))) {
       this.yielded(thread)
       return
     }
-    return engineOf(provider.kind)
-      .then((engine) => engine.compact(thread, focus))
-      .catch((error: unknown) => {
-        stop = 'error'
-        if (thread === this.open) this.trouble = message(error, 'The model did not answer.')
+    const { signal } = stopper
+    const halted = new Promise<Stop>((resolve) => {
+      if (signal.aborted) resolve('stopped')
+      signal.addEventListener('abort', () => resolve('stopped'), { once: true })
+    })
+    const work = engineOf(provider.kind).then(async (engine): Promise<Stop> => {
+      if (!signal.aborted) await engine.compact(thread, focus, signal)
+      return signal.aborted ? 'stopped' : 'end'
+    })
+    const stop = await Promise.race([halted, work]).catch((error: unknown): Stop => {
+      if (thread === this.open) this.trouble = message(error, 'The model did not answer.')
+      return 'error'
+    })
+    if (stop === 'stopped')
+      thread.turns.push({
+        id: crypto.randomUUID(),
+        role: 'model',
+        at: Date.now(),
+        parts: [{ kind: 'notice', code: 'stopped', text: '' }],
       })
-      .then(() => this.ended(thread, stopper, false, stop))
+    await this.ended(thread, stopper, false, stop)
+    return stop
   }
   openContext(): void {
     this.popover = 'context'

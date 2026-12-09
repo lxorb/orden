@@ -31,6 +31,8 @@ export interface AssistantInfo {
   cost: number
   tokens: Tokens
   error?: { name?: string; data?: { message?: string } }
+  summary?: boolean
+  finish?: string
 }
 export type Info = UserInfo | AssistantInfo
 interface PartBase {
@@ -47,6 +49,7 @@ export type OcPart =
   | (PartBase & { type: 'text'; text: string; synthetic?: boolean })
   | (PartBase & { type: 'reasoning'; text: string; time: { start: number; end?: number } })
   | (PartBase & { type: 'tool'; callID: string; tool: string; state: ToolStatus })
+  | (PartBase & { type: 'compaction'; auto: boolean })
   | (PartBase & { type: 'step-finish'; cost: number; tokens: Tokens })
   | (PartBase & { type: 'step-start' | 'snapshot' | 'patch' | 'file' | 'agent' | 'subtask' })
 export interface Message {

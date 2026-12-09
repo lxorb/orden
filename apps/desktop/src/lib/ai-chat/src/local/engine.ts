@@ -534,17 +534,23 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       flight.steered(text)
       return true
     },
-    async compact(thread, focus) {
+    async compact(thread, focus, signal) {
       const live = sessions.get(thread.id)
-      if (!live || live.session.ended || running.has(thread.id)) return
+      if (!live || live.session.ended || running.has(thread.id) || signal.aborted) return
       await new Promise<void>((resolve) => {
         const read: (line: string) => Read = readerOf(kind)
         const timer = setTimeout(() => done(), 120_000)
         const done = () => {
           clearTimeout(timer)
+          signal.removeEventListener('abort', stop)
           live.hear = null
           resolve()
         }
+        const stop = () => {
+          done()
+          letGo(thread.id)
+        }
+        signal.addEventListener('abort', stop, { once: true })
         live.hear = (said) => {
           const over =
             said.kind === 'end' ||

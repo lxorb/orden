@@ -14,7 +14,10 @@ use crate::{http, keys, shell};
 
 const READY_WITHIN: Duration = Duration::from_secs(30);
 const LOOK_EVERY: Duration = Duration::from_millis(100);
+const ANSWERS_WITHIN: Duration = Duration::from_millis(500);
 const IDLE_EVERY: Duration = Duration::from_millis(500);
+const TAKES_UP_WITHIN: Duration = Duration::from_secs(5);
+const FREE_WITHIN: Duration = Duration::from_secs(300);
 pub struct Running {
     child: Child,
     family: Family,
@@ -60,6 +63,11 @@ impl Line {
         if let Some(token) = &self.token {
             ai_agent::unlend(token);
         }
+    }
+    fn healthy(&self) -> bool {
+        let asked = ("GET", "/global/health");
+        http::request(self.port, asked, None, Some(&self.password), ANSWERS_WITHIN)
+            .is_ok_and(|said| said.status == 200)
     }
     fn asked(&self, path: &str) -> Option<http::Said> {
         http::get(self.port, path, Some(&self.password)).ok()
@@ -119,7 +127,7 @@ impl Running {
             if let Ok(Some(ended)) = self.child.try_wait() {
                 return Err(format!("OpenCode ended before it was ready: {ended}"));
             }
-            if self.line.asked("/global/health").is_some_and(|said| said.status == 200) {
+            if self.line.healthy() {
                 return Ok(());
             }
             std::thread::sleep(LOOK_EVERY);
@@ -155,14 +163,36 @@ struct Engine {
     running: Option<Running>,
     waiting: Option<Launch>,
     starting: bool,
+    used: Option<Instant>,
 }
-static ENGINE: Mutex<Engine> = Mutex::new(Engine { running: None, waiting: None, starting: false });
+static ENGINE: Mutex<Engine> =
+    Mutex::new(Engine { running: None, waiting: None, starting: false, used: None });
 impl Engine {
     fn let_go_of_the_dead(&mut self) {
         let died = |one: &mut Running| matches!(one.child.try_wait(), Ok(Some(_)));
         if let Some(dead) = self.running.take_if(died) {
             dead.stop();
         }
+    }
+    fn runs(&self, launch: &Launch) -> bool {
+        self.running.as_ref().is_some_and(|one| one.launch == *launch)
+    }
+    fn used_as(&mut self, launch: &Launch) -> Option<Status> {
+        if !self.runs(launch) {
+            return None;
+        }
+        self.waiting = None;
+        self.used = Some(Instant::now());
+        Some(status_of(self))
+    }
+    fn free(&self) -> bool {
+        let just_used = self.used.is_some_and(|at| at.elapsed() < TAKES_UP_WITHIN);
+        !self.starting && (self.running.is_none() || !just_used)
+    }
+    fn taken(&mut self) -> Option<Running> {
+        self.starting = true;
+        self.waiting = None;
+        self.running.take()
     }
 }
 fn engine() -> MutexGuard<'static, Engine> {
@@ -185,10 +215,29 @@ fn status_of(engine: &Engine) -> Status {
 pub fn status() -> Status {
     status_of(&engine())
 }
+pub fn runs(launch: &Launch) -> bool {
+    engine().runs(launch)
+}
 pub(crate) fn line() -> Option<Line> {
     engine().running.as_ref().map(|one| one.line.clone())
 }
-fn begun(launch: Launch, before: Option<Running>) -> Result<(), String> {
+pub(crate) fn line_once_started(uses: bool) -> Option<Line> {
+    loop {
+        let mut engine = engine();
+        if !engine.starting {
+            if uses {
+                engine.used = Some(Instant::now());
+            }
+            return engine.running.as_ref().map(|one| one.line.clone());
+        }
+        drop(engine);
+        std::thread::sleep(LOOK_EVERY);
+    }
+}
+fn idle() -> bool {
+    !line().is_some_and(|line| line.busy())
+}
+fn begun(launch: Launch, before: Option<Running>) -> Result<Status, String> {
     if let Some(before) = before {
         before.stop();
     }
@@ -196,30 +245,41 @@ fn begun(launch: Launch, before: Option<Running>) -> Result<(), String> {
     let mut engine = ENGINE.held();
     engine.starting = false;
     engine.running = Some(started?);
-    Ok(())
+    engine.used = Some(Instant::now());
+    Ok(status_of(&engine))
 }
 pub fn start(launch: Launch) -> Result<Status, String> {
-    let before = {
-        let mut engine = engine();
-        let same = engine.running.as_ref().is_some_and(|one| one.launch == launch);
-        if engine.starting || same {
-            return Ok(status_of(&engine));
+    start_within(launch, FREE_WITHIN)
+}
+fn start_within(launch: Launch, within: Duration) -> Result<Status, String> {
+    let asked = Instant::now();
+    let before = loop {
+        if let Some(status) = engine().used_as(&launch) {
+            return Ok(status);
         }
-        engine.starting = true;
-        engine.running.take()
+        if idle() {
+            let mut engine = engine();
+            if engine.free() {
+                break engine.taken();
+            }
+        }
+        if asked.elapsed() >= within {
+            return Err(
+                "OpenCode is still busy with another chat. Try again when it is done.".to_owned()
+            );
+        }
+        std::thread::sleep(LOOK_EVERY);
     };
-    begun(launch, before)?;
-    Ok(status())
+    begun(launch, before)
 }
 pub fn restart(launch: Launch) -> Status {
-    let first = {
-        let mut engine = ENGINE.held();
-        let first = engine.waiting.is_none();
-        engine.waiting = Some(launch);
-        first
-    };
-    if first {
-        std::thread::spawn(when_idle);
+    let first = engine().waiting.replace(launch).is_none();
+    if first && !moved_on() {
+        std::thread::spawn(|| {
+            while !moved_on() {
+                std::thread::sleep(IDLE_EVERY);
+            }
+        });
     }
     status()
 }
@@ -229,22 +289,22 @@ pub fn move_to(binary: std::path::PathBuf) {
         restart(Launch { binary, ..launch });
     }
 }
-fn when_idle() {
-    loop {
-        if !line().is_some_and(|line| line.busy()) {
-            break;
-        }
-        std::thread::sleep(IDLE_EVERY);
-    }
-    let (launch, before) = {
-        let mut engine = ENGINE.held();
-        let Some(launch) = engine.waiting.take() else {
-            return;
-        };
-        engine.starting = true;
-        (launch, engine.running.take())
+fn moved_on() -> bool {
+    let idle = idle();
+    let mut engine = engine();
+    let Some(launch) = engine.waiting.clone() else {
+        return true;
     };
-    let _ = begun(launch, before);
+    if engine.runs(&launch) {
+        engine.waiting = None;
+        return true;
+    }
+    if !idle || !engine.free() {
+        return false;
+    }
+    let before = engine.taken();
+    std::thread::spawn(move || begun(launch, before));
+    true
 }
 pub fn stop_all() {
     let running = {
@@ -288,7 +348,7 @@ mod tests {
                 wrapper: None,
             };
             let running = Some(Running { child, family, line, launch });
-            Engine { running, waiting: None, starting: false }
+            Engine { running, waiting: None, starting: false, used: None }
         };
         let mut dead = engine_of("0");
         let mut alive = engine_of("60");
@@ -298,6 +358,92 @@ mod tests {
         assert_eq!(status_of(&dead).state, State::Off);
         assert_eq!(status_of(&alive).state, State::Ready);
         alive.running.take().expect("running").stop();
+    }
+    #[cfg(target_os = "linux")]
+    const FAKE: &str = r#"#!/usr/bin/env python3
+import http.server, json, os, sys, time
+name = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])["name"]
+busy = os.path.join(os.getcwd(), "busy")
+time.sleep(0.5)
+class Server(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def said(self, body):
+        raw = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+    def do_GET(self):
+        self.said({"ses_1": {"type": "busy"}} if os.path.exists(busy) else {})
+    def do_POST(self):
+        with open(os.path.join(os.getcwd(), "asked"), "a") as asked:
+            asked.write(name + "\n")
+        self.said({"name": name})
+http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[-1])), Server).serve_forever()
+"#;
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn what_is_asked_after_any_restart_reaches_the_new_engine_once() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("opencode");
+        std::fs::create_dir_all(&root).expect("made");
+        let binary = dir.path().join("fake");
+        std::fs::write(&binary, FAKE).expect("written");
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).expect("set");
+        let busy = root.join("busy");
+        let named = |name: &str| Launch {
+            binary: binary.clone(),
+            dirs: Dirs { root: root.clone() },
+            config: json!({ "name": name }),
+            auth: None,
+            orden: None,
+            wrapper: None,
+        };
+        let prompt = || {
+            let path = "/session/ses_1/prompt_async";
+            crate::proxy::call("POST", path, Some(&json!({}))).expect("answered").body["name"]
+                .clone()
+        };
+        let long_unused = || ENGINE.held().used = None;
+
+        let both = [named("approve"), named("approve")]
+            .map(|launch| std::thread::spawn(move || start(launch).expect("started")));
+        let ports = both.map(|one| one.join().expect("joined").port);
+        assert!(ports[0].is_some() && ports[0] == ports[1], "{ports:?}");
+        assert_eq!(prompt(), "approve");
+
+        let asked = Instant::now();
+        assert_eq!(start(named("full")).expect("switched").state, State::Ready);
+        assert!(asked.elapsed() >= TAKES_UP_WITHIN, "a prompt not yet taken up was killed");
+        assert_eq!(prompt(), "full");
+
+        long_unused();
+        assert_eq!(restart(named("key")).state, State::Starting);
+        assert_eq!(prompt(), "key");
+
+        std::fs::write(&busy, "").expect("busy");
+        long_unused();
+        let refused = start_within(named("auto"), Duration::from_millis(300));
+        assert!(refused.is_err_and(|why| why.contains("another chat")));
+        assert_eq!(restart(named("updated")).state, State::Restarting);
+        assert_eq!(prompt(), "key");
+        long_unused();
+        std::fs::remove_file(&busy).expect("idle");
+        assert_eq!(start(named("updated")).expect("updated").state, State::Ready);
+        assert_eq!(prompt(), "updated");
+
+        let _ = ENGINE.held().running.as_mut().expect("running").child.kill();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(start(named("updated")).expect("back").state, State::Ready);
+        assert_eq!(prompt(), "updated");
+        stop_all();
+        let asked = std::fs::read_to_string(root.join("asked")).expect("asked");
+        assert_eq!(
+            asked.lines().collect::<Vec<_>>(),
+            ["approve", "full", "key", "key", "updated", "updated"]
+        );
     }
     #[test]
     fn a_binary_that_is_not_there_starts_nothing() {

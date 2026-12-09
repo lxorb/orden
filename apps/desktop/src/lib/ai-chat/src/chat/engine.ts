@@ -130,7 +130,7 @@ export function createApiEngine(setup: Setup): Engine {
     let model = await modelOf(provider, thread.model)
     thread.effort = within(thread.effort, model.efforts)
     if (shouldCompact(thread.usage, estimate(message), thread.autocompact)) {
-      await compact(thread).catch(() => undefined)
+      await compact(thread, undefined, signal).catch(() => undefined)
     }
     const switched = lastModel(thread)
     const context = allows(thread, 'get_context') ? await tools.context(provider, thread.id).catch(() => '') : ''
@@ -383,7 +383,7 @@ export function createApiEngine(setup: Setup): Engine {
       }),
     )
   }
-  async function compact(thread: Thread, focus?: string): Promise<void> {
+  async function compact(thread: Thread, focus: string | undefined, signal: AbortSignal): Promise<void> {
     const provider = providerOf(thread)
     const api = apiOf(provider.kind) ?? 'completions'
     const model = await modelOf(provider, thread.model)
@@ -392,16 +392,7 @@ export function createApiEngine(setup: Setup): Engine {
       await tools.list(provider, thread.mode).catch(() => ({ instructions: '', tools: [] })),
     )
     const system = await systemFor(thread, listing.instructions)
-    await compactThread({
-      thread,
-      provider,
-      api,
-      wire: WIRES[api],
-      model,
-      system,
-      tools: listing.tools,
-      focus,
-    })
+    await compactThread({ thread, provider, api, wire: WIRES[api], model, system, tools: listing.tools, focus }, signal)
   }
   return {
     async models(provider) {

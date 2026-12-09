@@ -951,6 +951,19 @@ describe('a long chat whose program session ended, seeded again', () => {
   })
 })
 describe('a session let go', () => {
+  test('a stopped /compact ends at once, and the next message goes on in a fresh session that knows the chat (lxorb/orden-issues#2031)', async () => {
+    const built = engine(CLAUDE)
+    const on = thread(CLAUDE)
+    await send(CLAUDE, on, 'one', built)
+    const halt = new AbortController()
+    const compacting = built.compact(on, undefined, halt.signal)
+    halt.abort()
+    await compacting
+    await vi.waitFor(() => expect(opened[0]?.closed).toBe(true))
+    await send(CLAUDE, on, 'two', built)
+    expect(opened).toHaveLength(2)
+    expect(JSON.stringify(opened[1]?.said)).toContain('one')
+  })
   test('closes at once while nothing runs in it, and a later message opens a fresh one', async () => {
     const built = engine(CLAUDE)
     const on = thread(CLAUDE)
