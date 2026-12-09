@@ -123,7 +123,24 @@ impl AppWebview {
     };
 
     let frame = NSRect::new(NSPoint::new(x, y), NSSize::new(width, height));
+    let moved = nsview.frame().origin != frame.origin;
     at_once(|| nsview.setFrame(frame));
+    if moved {
+      tell_moved(&nsview);
+    }
+  }
+}
+
+/// Chromium learns where its page sits in the window only when the page's own view changes
+/// frame, so a host view moved at the same size left the page's screen reader frames, caret
+/// and popups where the page was first put, out of the way.
+fn tell_moved(view: &NSView) {
+  for one in view.subviews().iter() {
+    if one.class().name() == c"RenderWidgetHostViewCocoa" {
+      one.setFrameOrigin(one.frame().origin);
+    } else {
+      tell_moved(&one);
+    }
   }
 }
 
