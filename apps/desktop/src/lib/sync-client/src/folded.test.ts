@@ -22,11 +22,13 @@ async function folded(extra: string[] = []) {
   for (const folder of [ROOT, `${ROOT}/Ideas`, `${ROOT}/Ideas 2`]) disk.folders.add(folder)
   await disk.write(`${ROOT}/Ideas 2/a.md`, '# a\n')
   for (const path of extra) await disk.write(`${ROOT}/Ideas 2/${path}`, 'kept\n')
-  const rows = [
+  return settled(disk, [
     row('t', 'folder', null, 'Ideas', 'Ideas', 1),
     row('m', 'folder', null, 'Ideas', 'Ideas 2', null),
     row('c', 'note', 'm', 'a.md', 'Ideas 2/a.md', 1),
-  ]
+  ])
+}
+async function settled(disk: MemoryDisk, rows: EntryRow[]) {
   const space = new SpaceState({ space_id: 's', root: ROOT, cursor: 9, role: 'owner', store: null }, rows, [], 'd', {
     platform: 'linux',
     foldsCase: false,
@@ -59,5 +61,18 @@ describe('a folder folded into one of its name already on this disk (#2348)', ()
     expect(disk.folders.has(`${ROOT}/Ideas 2`)).toBe(true)
     expect(disk.files.get(`${ROOT}/Ideas 2/.keep`)).toBe('kept\n')
     expect(disk.files.get(`${ROOT}/Ideas/a.md`)).toBe('# a\n')
+  })
+})
+describe('a folder folded inside one deleted at the same time (lxorb/orden-issues#2070)', () => {
+  test('takes the deleted folder along once the folded one is gone, leaving nothing nobody knows', async () => {
+    const disk = new MemoryDisk()
+    for (const folder of [ROOT, `${ROOT}/work`, `${ROOT}/work/Old`, `${ROOT}/work/Old 2`]) disk.folders.add(folder)
+    const { space } = await settled(disk, [
+      { ...row('w', 'folder', null, 'work', 'work', 1), deleted: true },
+      row('t', 'folder', 'w', 'Old', 'work/Old', 2),
+      row('m', 'folder', 'w', 'Old', 'work/Old 2', null),
+    ])
+    expect([...disk.folders].sort()).toEqual([ROOT])
+    expect(space.emptied.size).toBe(0)
   })
 })

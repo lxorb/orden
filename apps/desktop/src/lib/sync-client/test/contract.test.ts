@@ -756,6 +756,13 @@ describe('what was deleted and restored while other devices wrote (lxorb/orden-i
     expect(report.failures).toEqual([])
   })
 })
+test('seed 8760888 of the tree, whose folder was folded inside one deleted at once, leaves no folder nobody knows (lxorb/orden-issues#2070)', async () => {
+  const report = await simulate({
+    ...crowded(8760888, 'tree'),
+    device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+  })
+  expect(report.failures).toEqual([])
+})
 describe('one note made apart on several devices with the same words (#2433)', () => {
   test.each([2, 3])('is one note on the account and on every device, with %i devices', async (devices) => {
     const script: Step[] = []

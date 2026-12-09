@@ -1,6 +1,6 @@
 import { uncounted } from '@orden/markdown/paths'
 import { nameKey, type Op } from '@orden/sync-core'
-import type { Outboxed, SpaceState } from './places'
+import { folderOf, leftBehind, type Outboxed, type SpaceState } from './places'
 import type { Disk } from './world'
 import { emptiedRow, goneRow, type Outgoing, outgoingBytes } from './records'
 import { put, remove, type Change, type EntryRow } from './store'
@@ -134,15 +134,16 @@ export function foldedInto(space: SpaceState, mine: string, into: string): Chang
   return changes
 }
 export async function emptiedGone(space: SpaceState, disk: Disk, join: (root: string, path: string) => string) {
+  const full = (path: string) => join(space.row.root, path)
   for (const path of [...space.emptied]) {
-    const full = join(space.row.root, path)
-    const held = disk.holds ? await disk.holds(full) : null
+    const held = disk.holds ? await disk.holds(full(path)) : null
     if (held === null || space.at(path)) {
       space.emptied.delete(path)
       continue
     }
     if (held.length) continue
     space.emptied.delete(path)
-    await disk.remove(full, 'folder').catch(() => undefined)
+    await disk.remove(full(path), 'folder').catch(() => undefined)
+    await leftBehind(space, disk, full, folderOf(path))
   }
 }
