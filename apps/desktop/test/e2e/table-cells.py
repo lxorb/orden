@@ -1,0 +1,236 @@
+import io
+import tempfile
+import wave
+import zipfile
+from pathlib import Path
+from playwright.sync_api import Browser, Locator, Page
+from harness import complete_import, Drive
+
+DRIVE = Drive(__file__)
+say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
+FORMS = [
+    "![](https://youtu.be/dQw4w9WgXcQ)",
+    "[[Plan]] and [[Plan\\|the plan]]",
+    "[w](Plan.md)",
+    "![[Plan]]",
+    "![[tone.wav]]",
+    "#work/now",
+    "words[^1]",
+    "a %%hidden%% b <!-- gone --> c",
+    "<u>under</u> <kbd>Ctrl</kbd> a<br>b",
+    "AT&amp;T &copy;",
+    "==kept== ~~gone~~ `code` H~2~O $x^2$ :smile:",
+    "[web](https://example.com) [ref] HTML",
+    '<b onclick="window.hurt = 1">b</b><img src="none.png" onerror="window.hurt = 1">',
+    "<script>window.hurt = 1</script>",
+]
+LINKS, AUDIO, TAG, NOTE, HANDLER = 1, 4, 5, 6, 12
+CELLS = "Top\n\n| Drawn | Words |\n| --- | --- |\n" + "".join(f"| {one} | row {at} |\n" for at, one in enumerate(FORMS))
+CELLS += "\n[^1]: Said below.\n\n[ref]: https://ref.example\n\n*[HTML]: Markup\n\n[[Plan]]\n"
+MANY = 600
+BIG = "Top\n\n| Link | Tag | More |\n| --- | --- | --- |\n" + "".join(
+    f"| [[Plan]] {at} | #tag{at} **b** | [w](https://example.com/{at}) `c` |\n" for at in range(MANY)
+) + "\nBelow\n"
+def tone() -> bytes:
+    held = io.BytesIO()
+    with wave.open(held, "wb") as sound:
+        sound.setnchannels(1)
+        sound.setsampwidth(2)
+        sound.setframerate(8000)
+        sound.writeframes(b"\0\0" * 80000)
+    return held.getvalue()
+def vault(into: Path) -> Path:
+    path = into / "Notes.zip"
+    with zipfile.ZipFile(path, "w") as zip_file:
+        zip_file.writestr(".obsidian/app.json", "{}")
+        zip_file.writestr("Trip/Cells.md", CELLS)
+        zip_file.writestr("Trip/Big.md", BIG)
+        zip_file.writestr("Trip/Plan.md", "# Plan\n\nPlan words.\n")
+        zip_file.writestr("Trip/tone.wav", tone())
+    return path
+DOC = "() => window.ordenApp.workspace.active.doc"
+BOXES = """
+() => [...document.querySelectorAll('td')].filter((one) => one.getClientRects().length > 0).map((one) => {
+  const box = one.getBoundingClientRect()
+  return [one.innerText.trim(), Math.round(box.width), Math.round(box.height)]
+})
+"""
+def open_note(page: Page, name: str) -> None:
+    DRIVE.open_note(page, name)
+    page.wait_for_selector(".cm-content .orden-table-grip", state="attached")
+def drawn(page: Page, row: int) -> Locator:
+    return page.locator(f".cm-content tr[data-row='{row}'] td").first
+def looks_as_read(page: Page) -> None:
+    page.wait_for_timeout(1500)
+    edited = page.evaluate(BOXES)
+    page.evaluate("() => window.ordenApp.workspace.toggleReading()")
+    page.wait_for_selector(".reading-table")
+    page.wait_for_timeout(1500)
+    read = page.evaluate(BOXES)
+    for scheme in ("dark", "light"):
+        page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
+        page.wait_for_timeout(400)
+        shot(page, f"reading-{scheme}")
+    page.evaluate("() => window.ordenApp.workspace.toggleReading()")
+    page.wait_for_selector(".cm-content td a")
+    for scheme in ("dark", "light"):
+        page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
+        page.wait_for_timeout(900)
+        shot(page, f"editor-{scheme}")
+    if len(edited) != len(read):
+        wrong(f"{len(edited)} cells in the editor, {len(read)} in the reading view")
+    for at, (one, other) in enumerate(zip(edited, read, strict=False)):
+        if at != HANDLER * 2 and (one[0] != other[0] or any(abs(a - b) > 2 for a, b in zip(one[1:], other[1:], strict=True))):
+            wrong(f"a cell is {one} in the editor and {other} in the reading view")
+    if page.evaluate("() => window.hurt"):
+        wrong("markup in a cell ran")
+def presses(page: Page) -> None:
+    before = page.evaluate(DOC)
+    cell = drawn(page, LINKS)
+    link = cell.locator("a").first
+    link.click()
+    if cell.inner_text() != FORMS[LINKS]:
+        wrong(f"a pressed link shows {cell.inner_text()!r}, not its source")
+    shot(page, "editing")
+    page.keyboard.press("Escape")
+    link.hover()
+    page.keyboard.down("Control")
+    page.mouse.move(*middle(link, 2))
+    page.wait_for_selector(".orden-note-preview", timeout=5000)
+    card = page.locator(".orden-note-preview").bounding_box()
+    box = link.bounding_box()
+    gap = min(abs(card["y"] - box["y"] - box["height"]), abs(box["y"] - card["y"] - card["height"]))
+    say(f"the card stands {gap:.0f} px from its link")
+    if gap > 24:
+        wrong(f"the card stands {gap:.0f} px from its link")
+    shot(page, "card")
+    page.mouse.move(*middle(drawn(page, 7)))
+    page.wait_for_selector(".orden-note-preview", state="detached", timeout=5000)
+    page.keyboard.up("Control")
+    link.click(button="right")
+    page.wait_for_selector("text=Open in new tab")
+    shot(page, "menu")
+    page.keyboard.press("Escape")
+    drawn(page, NOTE).locator("a").click()
+    page.wait_for_timeout(300)
+    if not page.evaluate("() => document.activeElement?.classList.contains('cm-content')"):
+        wrong("a footnote in a cell did not lead below")
+    card_of = drawn(page, 0).locator(".embed-web")
+    if page.locator(".cm-content iframe").count():
+        wrong("a video was loaded before it was pressed")
+    page.route("**/*youtube*/**", lambda route: route.fulfill(body="<p>video", content_type="text/html"))
+    card_of.click()
+    page.wait_for_selector(".cm-content td iframe", state="attached", timeout=5000)
+    if drawn(page, 0).inner_text().startswith("!["):
+        wrong("pressing a video began to edit its cell")
+    player = drawn(page, AUDIO).locator("audio")
+    box = player.bounding_box()
+    page.mouse.click(box["x"] + 20, box["y"] + box["height"] / 2)
+    page.wait_for_timeout(600)
+    playing = page.evaluate("() => { const one = document.querySelector('.cm-content td audio'); return one && !one.paused }")
+    say(f"the recording in a cell plays: {playing}")
+    if not playing:
+        wrong("the recording in a cell does not play when pressed")
+    if page.evaluate(DOC) != before:
+        wrong("pressing what cells draw changed the note")
+    link.click(modifiers=["Control"])
+    wait_for(page, "window.ordenApp.workspace.active?.path?.endsWith('Plan.md')", "the linked note")
+    open_note(page, "Cells")
+def middle(of: Locator, aside: int = 0) -> tuple[float, float]:
+    box = of.bounding_box()
+    return box["x"] + box["width"] / 2 + aside, box["y"] + box["height"] / 2
+def reshaped(page: Page) -> None:
+    before = page.evaluate(DOC)
+    page.locator(".cm-content td").nth(3).click()
+    page.keyboard.press("End")
+    page.keyboard.type(" new [[Plan]]")
+    page.keyboard.press("Alt+ArrowDown")
+    page.keyboard.press("Escape")
+    if "row 1 new [[Plan]]" not in page.evaluate(DOC) or drawn(page, LINKS + 1).locator("a").count() != 2:
+        wrong("a typed and moved row is not drawn")
+    page.locator(".cm-content td").nth(5).click()
+    for _ in range(30):
+        if page.evaluate(DOC) == before:
+            break
+        page.keyboard.press("Control+z")
+    else:
+        wrong("undo did not bring the note back")
+    page.keyboard.press("Escape")
+TIMED = """
+async (name) => {
+  const ws = window.ordenApp.workspace
+  let longest = 0
+  const seen = new PerformanceObserver((list) => {
+    for (const one of list.getEntries()) longest = Math.max(longest, one.duration)
+  })
+  seen.observe({ entryTypes: ['longtask'] })
+  const at = performance.now()
+  await ws.openEntry(ws.notes.find((one) => one.path.endsWith(name)).path, { activate: true })
+  while (document.querySelectorAll('.cm-content td a').length < 100) await new Promise((done) => requestAnimationFrame(done))
+  const shown = performance.now() - at
+  await new Promise((done) => setTimeout(done, 1000))
+  seen.disconnect()
+  return { shown: Math.round(shown), longest: Math.round(longest) }
+}
+"""
+TOP_OF = """
+(step) => {
+  if (!step) {
+    const edge = document.querySelector('.cm-scroller').getBoundingClientRect()
+    const rows = [...document.querySelectorAll('.cm-content tr[data-row]')]
+    window.heldRow = rows.find((one) => one.getBoundingClientRect().bottom > edge.top + 300)
+  }
+  return window.heldRow?.isConnected ? window.heldRow.getBoundingClientRect().top : null
+}
+"""
+def big(page: Page) -> None:
+    say(f"{MANY} rows: {page.evaluate(TIMED, 'Big.md')}")
+    page.locator(".cm-content td").nth(0).click()
+    page.keyboard.press("End")
+    at = page.evaluate("performance.now()")
+    page.keyboard.type("twenty letters typed")
+    took = page.evaluate("performance.now()") - at
+    say(f"20 letters took {took:.0f} ms")
+    if took > 2500:
+        wrong(f"20 letters took {took:.0f} ms")
+    page.keyboard.press("Escape")
+    page.evaluate("() => { const one = document.querySelector('.cm-scroller'); one.scrollTop = one.scrollHeight / 2 }")
+    page.wait_for_timeout(800)
+    page.mouse.move(*middle(page.locator(".cm-scroller")))
+    worst = 0.0
+    for step in (-240,) * 20 + (240,) * 10:
+        top = page.evaluate(TOP_OF, 0)
+        page.mouse.wheel(0, step)
+        page.wait_for_timeout(200)
+        now = page.evaluate(TOP_OF, step)
+        if top is not None and now is not None:
+            worst = max(worst, abs(now - top + step))
+    say(f"scrolling was off by at most {worst:.1f} px")
+    if worst > 4:
+        wrong(f"scrolling jumped by {worst:.0f} px")
+def drive(browser: Browser, path: Path) -> None:
+    page = DRIVE.page(browser, viewport={"width": 1180, "height": 1300})
+    DRIVE.choosers(page)
+    DRIVE.open(page)
+    page.wait_for_function("() => !!window.ordenApp.importing", timeout=20000)
+    page.evaluate("() => window.ordenApp.importing.show()")
+    page.wait_for_selector("button.drop")
+    page.wait_for_timeout(450)
+    with page.expect_file_chooser() as chooser:
+        page.click("button.drop")
+    chooser.value.set_files(str(path))
+    page.wait_for_function("() => window.ordenApp.importing.stage === 'ready'", timeout=30000)
+    page.click("button.orden-button")
+    complete_import(page)
+    wait_for(page, "window.ordenApp.workspace.notes.some((one) => one.path.endsWith('Big.md'))", "the notes")
+    open_note(page, "Cells")
+    looks_as_read(page)
+    presses(page)
+    reshaped(page)
+    big(page)
+    page.context.close()
+def main() -> int:
+    with tempfile.TemporaryDirectory() as made, DRIVE.session() as browser:
+        drive(browser, vault(Path(made)))
+    return DRIVE.verdict("table cells are drawn and pressed as in the reading view and the note")
+raise SystemExit(main())

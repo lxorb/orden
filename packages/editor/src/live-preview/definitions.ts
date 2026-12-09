@@ -4,24 +4,34 @@ import type { SyntaxNode, Tree } from '@lezer/common'
 import { linkDestination } from '../links'
 import { linkAddress, linkBrackets } from '../nodes'
 
+const ABBREVIATION = /^\*\[([^\]\n]+)\]:[ \t]*(.*)$/
 const CONTAINERS = new Set(['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem'])
 const labelKey = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase()
-const known = new WeakMap<Tree, Map<string, string>>()
-function definitions(state: EditorState): Map<string, string> {
+interface Definitions {
+  links: Map<string, string>
+  abbreviations: Map<string, string>
+}
+const known = new WeakMap<Tree, Definitions>()
+export function definitions(state: EditorState): Definitions {
   const tree = syntaxTree(state)
   const cached = known.get(tree)
   if (cached) return cached
-  const found = new Map<string, string>()
+  const found: Definitions = { links: new Map(), abbreviations: new Map() }
   const { doc } = state
   tree.iterate({
     enter: (ref) => {
+      if (ref.name === 'AbbrevDef') {
+        const [, term, words = ''] = ABBREVIATION.exec(doc.sliceString(ref.from, ref.to).trim()) ?? []
+        if (term?.trim()) found.abbreviations.set(term.trim(), words.trim())
+        return false
+      }
       if (ref.name !== 'LinkReference') return CONTAINERS.has(ref.name)
       const written = ref.node.getChild('LinkLabel')
       const url = ref.node.getChild('URL')
       if (!written) return false
       const key = labelKey(doc.sliceString(written.from + 1, written.to - 1))
-      if (!found.has(key)) {
-        found.set(key, url ? linkDestination(doc.sliceString(url.from, url.to)) : '')
+      if (!found.links.has(key)) {
+        found.links.set(key, url ? linkDestination(doc.sliceString(url.from, url.to)) : '')
       }
       return false
     },
@@ -30,7 +40,7 @@ function definitions(state: EditorState): Map<string, string> {
   return found
 }
 function definitionOf(state: EditorState, label: string): string | undefined {
-  return definitions(state).get(labelKey(label))
+  return definitions(state).links.get(labelKey(label))
 }
 export function referenceOf(
   state: EditorState,

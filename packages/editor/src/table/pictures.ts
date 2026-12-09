@@ -1,21 +1,16 @@
-import { Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import type { SyntaxNode } from '@lezer/common'
-import { webCard } from '@orden/markdown/web-embed'
 import { imageNotes } from '../images'
-import { type ImageSpan, imageOfNode } from '../live-preview/image/markup'
+import type { ImageSpec } from '../live-preview/image/markup'
 import { type ImageWidget, imageWidget } from '../live-preview/image/widget'
 import { element } from './cells'
 
-export interface CellPicture extends ImageSpan {
-  written: string
-}
 interface Place {
-  picture: CellPicture
+  picture: ImageSpec
   widget: ImageWidget | null
   settled: boolean
   near: boolean
 }
+const keyOf = (picture: ImageSpec): string => JSON.stringify(picture)
 export class CellPictures {
   private readonly places = new Map<HTMLElement, Place>()
   private readonly loaded = new Map<string, { widget: ImageWidget; src: string }>()
@@ -42,14 +37,10 @@ export class CellPictures {
             { root: editor.scrollDOM, rootMargin: '100% 0px' },
           )
   }
-  at(node: SyntaxNode, source: string): CellPicture | null {
-    const image = imageOfNode({ doc: Text.of([source]) }, node)
-    return image && !webCard(image.src) ? { ...image, written: source.slice(node.from, node.to) } : null
-  }
-  draw(picture: CellPicture): HTMLElement {
+  draw(picture: ImageSpec): HTMLElement {
     const host = element('span', 'orden-cell-picture')
     host.contentEditable = 'false'
-    const { widget = null, src } = this.loaded.get(picture.written) ?? {}
+    const { widget = null, src } = this.loaded.get(keyOf(picture)) ?? {}
     const place: Place = { picture, widget, settled: widget !== null, near: !this.seen }
     this.places.set(host, place)
     if (widget) host.append(widget.still((found) => found || this.lost(host, place), src))
@@ -68,7 +59,7 @@ export class CellPictures {
     }
   }
   private lost(host: HTMLElement, place: Place) {
-    this.loaded.delete(place.picture.written)
+    this.loaded.delete(keyOf(place.picture))
     place.widget = null
     place.settled = false
     if (place.near) this.look(host)
@@ -96,7 +87,7 @@ export class CellPictures {
       const image = drawn.querySelector('img')
       if (image?.naturalWidth === 1 && widget.address.startsWith('data:')) return
       place.settled = found
-      if (found && image) this.loaded.set(place.picture.written, { widget, src: image.src })
+      if (found && image) this.loaded.set(keyOf(place.picture), { widget, src: image.src })
       this.waiting.set(host, drawn)
       this.frame ||= requestAnimationFrame(() => this.land())
     })

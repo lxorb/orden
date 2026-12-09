@@ -23,22 +23,23 @@ export function wikilinkOfNode(state: Pick<EditorState, 'doc'>, node: SyntaxNode
   const link = parseWikilink(inner, embed)
   return link && { ...link, kind: 'wikilink', from: node.from, to: node.to }
 }
-export function noteLinkOfNode(state: EditorState, node: SyntaxNode): LinkSpan | null {
-  const url = linkAddress(node)
-  if (!url) return null
-  const written = state.doc.sliceString(url.from, url.to).replace(/^<|>$/g, '')
+export function noteTargetOf(written: string): Pick<Wikilink, 'target' | 'heading' | 'block'> | null {
   if (!isNoteTarget(written)) return null
   const hash = written.indexOf('#')
   const target = decodeTarget(hash === -1 ? written : written.slice(0, hash))
   const fragment = hash === -1 ? '' : decodeFragment(written.slice(hash + 1))
   if (!target && !fragment) return null
+  const block = fragment.startsWith('^') ? fragment.slice(1) : null
+  return { target, heading: block === null ? fragment || null : null, block }
+}
+export function noteLinkOfNode(state: EditorState, node: SyntaxNode): LinkSpan | null {
+  const url = linkAddress(node)
+  const said = url && noteTargetOf(state.doc.sliceString(url.from, url.to).replace(/^<|>$/g, ''))
+  if (!said) return null
   const brackets = linkBrackets(node)
   const label = brackets ? state.doc.sliceString(brackets.open.to, brackets.close.from) : ''
-  const block = fragment.startsWith('^') ? fragment.slice(1) : null
   return {
-    target,
-    heading: block === null ? fragment || null : null,
-    block,
+    ...said,
     alias: label,
     embed: node.name === 'Image',
     kind: 'markdown',

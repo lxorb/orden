@@ -63,6 +63,7 @@ import {
   insertPageBreak,
   calloutSign,
   insertTableToEdit,
+  tableLinkAt,
   tableMenuAt,
   editableCellAt,
   pasteHere,
@@ -424,12 +425,16 @@ function recordingEntries(view: EditorView | undefined, at: number | null): Menu
 }
 function linkEntries(view: EditorView | undefined, event: MouseEvent, path: string | null | undefined): MenuEntry[] {
   const target = event.target
-  const link = target instanceof Element ? target.closest('.orden-link') : null
+  const link = target instanceof Element ? target.closest('.orden-link, .orden-table a') : null
   if (!link) return []
   const href = link.getAttribute('data-href')
-  const at = view?.contentDOM.contains(link) ? view.posAtDOM(link) : null
-  const parts = view && at !== null && !view.state.readOnly ? linkPartsAt(view.state, at) : null
-  const jump = view && at !== null && link.hasAttribute('data-note') ? jumpAt(view.state, at) : null
+  const cell = tableLinkAt(link)
+  if (!cell && !link.classList.contains('orden-link')) return []
+  const at = !cell && view?.contentDOM.contains(link) ? view.posAtDOM(link) : null
+  const written = view && at !== null && !view.state.readOnly ? linkPartsAt(view.state, at) : null
+  const parts = cell ? cell.parts : written
+  const jump = cell?.jump ?? (view && at !== null && link.hasAttribute('data-note') ? jumpAt(view.state, at) : null)
+  const run = (command: StateCommand) => (cell ? cell.run(command) : runCommand(view, command))
   return [
     ...(jump && view ? noteEntries(jump, path ?? null, view.state) : []),
     ...(href && webHref(href) !== null
@@ -438,10 +443,10 @@ function linkEntries(view: EditorView | undefined, event: MouseEvent, path: stri
     ...(href ? [{ label: 'Copy link address', icon: Link, run: () => void copyText(href) }] : []),
     ...(view && parts
       ? [
-          { label: 'Edit link', icon: Pencil, run: () => runCommand(view, editLink(parts.from)) },
+          { label: 'Edit link', icon: Pencil, run: () => run(editLink(parts.from)) },
           ...(parts.words === null
             ? []
-            : [{ label: 'Remove link', icon: Unlink, run: () => runCommand(view, removeLink(parts.from)) }]),
+            : [{ label: 'Remove link', icon: Unlink, run: () => run(removeLink(parts.from)) }]),
         ]
       : []),
     DIVIDER,
@@ -499,7 +504,7 @@ export function showEditorMenu(event: MouseEvent, view: EditorView | undefined, 
   if (table) {
     const clipboard = table.cell ? [DIVIDER, ...editorMenu(view, [], table.cell, table.picked)] : []
     const entries = table.entries.map((one) => one && { ...one, icon: TABLE_ICONS[one.icon] })
-    menu.show(event, [...entries, ...clipboard], { near: true, until: unlocks.held })
+    menu.show(event, [...linkEntries(view, event, path), ...entries, ...clipboard], { near: true, until: unlocks.held })
     return
   }
   menu.show(

@@ -8,21 +8,16 @@ import {
   type StateEffect,
   Transaction,
 } from '@codemirror/state'
-import type { Command, EditorView } from '@codemirror/view'
+import { closeHoverTooltips, type Command, type EditorView, hasHoverTooltips } from '@codemirror/view'
+import { type LinkParts, linkPartsAt } from '../link-edit'
 import { linkOpener, modifier } from '../links'
+import { followFootnote, footnoteRef } from '../live-preview/footnotes'
+import { tagOpener } from '../tag-press'
+import { embedClicks } from '../web-frame'
+import { jumpFor, noteIndex, type NoteJump, noteOpener } from '../wikilink/notes'
+import { pointAt } from '../wikilink/pointed'
 import { redoEdit, undoEdit } from '../shared'
-import {
-  AROUND,
-  attached,
-  collapsedAt,
-  element,
-  GUESSED_ROW,
-  PASTE_TEXT,
-  posOnRow,
-  sameCell,
-  showRendered,
-  WINDOWED,
-} from './cells'
+import { AROUND, attached, collapsedAt, element, GUESSED_ROW, PASTE_TEXT, posOnRow, sameCell, WINDOWED } from './cells'
 import { type Axis, TableChrome } from './chrome'
 import { cellEntries, columnEntries, rowEntries, type TableActs, type TableEntry } from './menu'
 import {
@@ -47,7 +42,6 @@ import {
   caretRect,
   focusOffset,
   offsetAtPoint,
-  offsetOf,
   selectAtPoint,
   selectIn,
   selectionIn,
@@ -99,10 +93,10 @@ import {
   removedColumn,
   removedRow,
 } from './edits'
-import { shownInSource } from './inline'
+import { CellDrawing, controlAt, shownInSource, silence } from './draw'
 import { CellPictures } from './pictures'
 import { edited } from './widget'
-import { inlineShortcut, runInCell } from './shortcuts'
+import { cellState, inlineShortcut, runInCell } from './shortcuts'
 
 export interface TableSource {
   source: string
@@ -122,6 +116,12 @@ export interface TableMenu {
   cell: HTMLElement | null
   picked: boolean
 }
+export interface TableLink {
+  jump: NoteJump | null
+  parts: LinkParts | null
+  run: (command: StateCommand) => void
+}
+const CELLS = '[data-row][data-column]'
 export class TableView {
   readonly dom: HTMLElement
   private readonly scroller: HTMLElement
@@ -152,6 +152,9 @@ export class TableView {
   private gaps: IntersectionObserver | null = null
   private following = false
   private readonly pictures: CellPictures
+  private readonly drawing: CellDrawing
+  private readonly unpressed: () => void
+  private pointed: Element | null = null
   constructor(
     readonly editor: EditorView,
     text: TableSource,
@@ -199,7 +202,10 @@ export class TableView {
         }
       },
     })
-    this.pictures = new CellPictures(editor, (show) => this.picturesLanded(show))
+    this.pictures = new CellPictures(editor, (show) => this.drawnAnew(show))
+    this.drawing = new CellDrawing(editor, this.pictures, (asked) => this.redraw(asked))
+    this.unpressed = embedClicks(this.table)
+    this.table.addEventListener('mouseover', this.pointing)
     this.render()
   }
   span(): TableSpan | null {
@@ -323,10 +329,61 @@ export class TableView {
     this.dragging?.()
     this.chrome.destroy()
     this.pictures.destroy()
+    this.drawing.destroy()
+    this.unpressed()
+    silence(this.table)
+    if (this.pointed) pointAt(this.editor, null)
     this.unfollow()
   }
-  picturesMoved() {
+  notesMoved() {
     this.pictures.moved(true)
+    this.drawing.linksMoved(this.table)
+  }
+  noteRead(trusted: boolean) {
+    if (trusted) this.redraw(() => true)
+    else this.drawing.settle()
+  }
+  private redraw(asked: (source: string) => boolean) {
+    const now = this.range ? null : document.activeElement
+    const cells = [...this.table.querySelectorAll<HTMLElement>(CELLS)].filter(
+      (cell) => cell !== now && asked(cell.dataset.source ?? ''),
+    )
+    if (cells.length) this.drawnAnew(() => cells.forEach((cell) => this.drawCell(cell)))
+  }
+  private readonly pointing = (event: MouseEvent) => {
+    const { editor } = this
+    const target = event.target instanceof Element ? event.target : null
+    const element = target?.closest('a[data-note], .footnote-ref') ?? null
+    if (element === this.pointed) return
+    const left = this.pointed !== null
+    this.pointed = element
+    const span = element && this.span()
+    const link = element && this.drawing.linkOf(element)
+    const footnote = element && !link ? element.textContent : null
+    pointAt(editor, span ? { element, ...span, link: link && { ...link, ...span }, footnote } : null)
+    const kept = document.activeElement?.closest('.cm-tooltip-hover')
+    if (left && !kept && hasHoverTooltips(editor.state)) editor.dispatch({ effects: closeHoverTooltips })
+  }
+  linkAt(target: EventTarget | null): TableLink | null {
+    const anchor = target instanceof Element ? target.closest('a') : null
+    const cell = anchor?.closest<HTMLElement>(CELLS)
+    const link = anchor && this.drawing.linkOf(anchor)
+    if (!cell || !link) return null
+    const { state } = this.editor
+    const source = cell.dataset.source ?? ''
+    const parts = state.readOnly || link.from === link.to ? null : linkPartsAt(cellState(source), link.from)
+    return {
+      jump: anchor.hasAttribute('data-note') ? jumpFor(state.facet(noteIndex), link, link.kind) : null,
+      parts: parts?.label ? null : parts,
+      run: (command) => {
+        const at = addressOf(cell)
+        const result = runInCell(command, source, link.from, link.from)
+        if (!result || !attached(cell) || cell.dataset.source !== source || !this.focusCell(at, 'start')) return
+        cell.textContent = result.text
+        selectIn(cell, result.from, result.to)
+        if (result.text !== source) this.edited(cell, at)
+      },
+    }
   }
   private steady(change: () => void) {
     const { scrollDOM } = this.editor
@@ -337,7 +394,7 @@ export class TableView {
     const pushed = held?.isConnected ? held.getBoundingClientRect().top - before : 0
     if (Math.abs(pushed) >= 1) scrollDOM.scrollTop += pushed
   }
-  private picturesLanded(show: () => void) {
+  private drawnAnew(show: () => void) {
     this.steady(() => {
       show()
       this.refit()
@@ -524,6 +581,7 @@ export class TableView {
     const rows = model.rows.length
     if (rows !== this.drawnFor) this.heights.clear()
     this.drawnFor = rows
+    silence(this.table)
     this.body = element('tbody')
     this.drawn.clear()
     if (!windowed) this.shown = { from: 0, to: rows }
@@ -624,7 +682,11 @@ export class TableView {
       at = end
     }
     if (at < rows) wanted.push(this.gap(at, rows))
-    for (const index of this.drawn.keys()) if (!showing.has(index)) this.drawn.delete(index)
+    for (const [index, row] of this.drawn) {
+      if (showing.has(index)) continue
+      silence(row)
+      this.drawn.delete(index)
+    }
     const held = kept >= 0 ? this.drawn.get(kept) : undefined
     for (const child of [...body.children]) if (child !== held) child.remove()
     if (!held?.isConnected) body.append(...wanted)
@@ -713,13 +775,34 @@ export class TableView {
     return rows - 1
   }
   private followedLink(event: MouseEvent): boolean {
-    const asked = event.button === 1 || (event.button === 0 && (modifier(event) || this.editor.state.readOnly))
-    const target = event.target instanceof Element ? event.target.closest('a[href]') : null
-    const href = target?.getAttribute('href')
-    if (!asked || !href) return false
+    const target = event.target instanceof Element ? event.target.closest('a, .footnote-ref') : null
+    if (!target || !this.followed(target, event)) return false
     event.preventDefault()
     event.stopPropagation()
-    this.editor.state.facet(linkOpener)(href, event)
+    return true
+  }
+  private followed(target: Element, event: MouseEvent): boolean {
+    const { editor } = this
+    const { state } = editor
+    const main = event.button === 0
+    const note = target.closest('.footnote-ref')
+    if (note) {
+      const part = footnoteRef(note.textContent, this.start ?? 0)
+      return main && !event.shiftKey && !event.altKey && part !== null && followFootnote(editor, part)
+    }
+    if (event.button !== 1 && !(main && (modifier(event) || state.readOnly))) return false
+    const tag = target.getAttribute('data-tag')
+    const search = state.facet(tagOpener)
+    if (tag) {
+      if (main) search?.(tag)
+      return main && search !== null
+    }
+    const link = this.drawing.linkOf(target)
+    const href = target.getAttribute('data-href')
+    if (href) state.facet(linkOpener)(href, event)
+    else if (link && target.hasAttribute('data-note'))
+      state.facet(noteOpener)(jumpFor(state.facet(noteIndex), link, link.kind), event)
+    else return false
     return true
   }
   private cell(text: string, at: CellAddress, tag: 'th' | 'td', editing: boolean) {
@@ -733,13 +816,14 @@ export class TableView {
     else this.drawCell(cell)
     const align = this.model.align[at.column]
     if (align) cell.style.textAlign = align
-    cell.addEventListener('auxclick', (event) => {
-      if (event.target instanceof Element && event.target.closest('a[href]')) event.preventDefault()
-    })
-    cell.addEventListener('click', (event) => {
-      if (event.target instanceof Element && event.target.closest('a[href]')) event.preventDefault()
-    })
+    for (const type of ['auxclick', 'click']) {
+      cell.addEventListener(type, (event) => {
+        if (controlAt(event.target)) return
+        if (event.target instanceof Element && event.target.closest('a[href]')) event.preventDefault()
+      })
+    }
     cell.addEventListener('mousedown', (event) => {
+      if (controlAt(event.target)) return
       if (this.followedLink(event)) return
       if (this.editor.state.readOnly) return
       if (event.target instanceof Element && event.target.closest('.orden-table-resize')) return
@@ -759,13 +843,11 @@ export class TableView {
         const source = cell.dataset.source ?? ''
         const shown = offsetAtPoint(cell, event.clientX, event.clientY)
         const drawn = cell.textContent !== source
+        const caret = shown !== null && drawn ? shownInSource(cell, source, shown) : shown
         event.preventDefault()
         cell.focus()
-        if (shown === null) selectAtPoint(cell, event.clientX, event.clientY)
-        else {
-          const before = (node: Node) => offsetOf(cell, node, 0)
-          selectIn(cell, drawn ? shownInSource(cell, source, shown, before, this.pictures) : shown)
-        }
+        if (caret === null) selectAtPoint(cell, event.clientX, event.clientY)
+        else selectIn(cell, caret)
         pressed = caretOffset(cell)
       }
       this.trackPress(cell, at, pressed)
@@ -781,19 +863,48 @@ export class TableView {
         if (this.range && now && !this.dom.contains(now) && this.editor.dom.contains(now)) this.pick(null)
       })
     })
-    cell.addEventListener('copy', (event) => this.copied(event, false))
-    cell.addEventListener('cut', (event) => this.copied(event, true))
-    cell.addEventListener('input', (event) => {
-      if (!(event as InputEvent).isComposing) this.edited(cell, at)
-    })
-    cell.addEventListener('compositionstart', () => (this.composing = true))
-    cell.addEventListener('compositionend', () => {
-      this.composing = false
-      this.edited(cell, at)
-    })
-    cell.addEventListener('keydown', (event) => this.keyInCell(event, cell, at))
-    cell.addEventListener('beforeinput', (event) => this.inputInCell(event, cell, at))
-    cell.addEventListener('paste', (event) => this.pasteInCell(event, cell, at))
+    const own = <T extends Event>(run: (event: T) => void) => {
+      return (event: T) => {
+        if (!controlAt(event.target)) run(event)
+      }
+    }
+    cell.addEventListener(
+      'copy',
+      own((event) => this.copied(event, false)),
+    )
+    cell.addEventListener(
+      'cut',
+      own((event) => this.copied(event, true)),
+    )
+    cell.addEventListener(
+      'input',
+      own((event) => {
+        if (!(event as InputEvent).isComposing) this.edited(cell, at)
+      }),
+    )
+    cell.addEventListener(
+      'compositionstart',
+      own(() => (this.composing = true)),
+    )
+    cell.addEventListener(
+      'compositionend',
+      own(() => {
+        this.composing = false
+        this.edited(cell, at)
+      }),
+    )
+    cell.addEventListener(
+      'keydown',
+      own((event) => this.keyInCell(event, cell, at)),
+    )
+    cell.addEventListener(
+      'beforeinput',
+      own((event) => this.inputInCell(event, cell, at)),
+    )
+    cell.addEventListener(
+      'paste',
+      own((event) => this.pasteInCell(event, cell, at)),
+    )
     cell.addEventListener(PASTE_TEXT, (event) => {
       if (event instanceof CustomEvent && typeof event.detail === 'string') this.pasted('', event.detail, cell, at)
     })
@@ -802,7 +913,7 @@ export class TableView {
   private drawCell(cell: HTMLElement) {
     cell.style.minWidth = ''
     cell.style.height = ''
-    showRendered(cell, this.pictures)
+    this.drawing.draw(cell)
   }
   private edited(cell: HTMLElement, at: CellAddress) {
     if (!attached(cell)) return
@@ -1299,10 +1410,11 @@ function lineChanges(from: number, before: string, after: string): ChangeSpec[] 
   return changes
 }
 function showSource(cell: HTMLElement) {
-  if (cell.querySelector('.orden-cell-picture')) {
+  if (cell.querySelector('.orden-cell-picture, .embed-web, .embed-media')) {
     const { width, height } = cell.getBoundingClientRect()
     cell.style.minWidth = `${width}px`
     cell.style.height = `${height}px`
   }
+  silence(cell)
   cell.replaceChildren(document.createTextNode(cell.dataset.source ?? ''))
 }

@@ -32,16 +32,19 @@ export function stripLine(
   line: string,
   inside: string | null,
   keepsWidths = false,
+  cut?: (shown: number, length: number) => void,
 ): { text: string; inside: string | null } {
   let out = ''
   let at = 0
   let open = inside
+  let opened = 0
   while (at < line.length) {
     if (open) {
       const end = line.indexOf(open, at)
-      if (end === -1) return { text: out, inside: open }
+      if (end === -1) break
       at = end + open.length
       open = null
+      cut?.(out.length, at - opened)
       continue
     }
     if (line[at] === '\\') {
@@ -75,6 +78,7 @@ export function stripLine(
       continue
     }
     out += line.slice(at, found.from)
+    opened = found.from
     at = found.to
     open = found.close
   }

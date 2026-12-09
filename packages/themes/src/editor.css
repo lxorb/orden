@@ -665,10 +665,26 @@
   border-radius: var(--radius-sm);
   padding: 0.05em 0.26em;
 }
-.orden-table a {
+#write .orden-table a.is-missing {
+  color: var(--muted-strong);
+  border-bottom: 1px dotted var(--muted);
+}
+#write .orden-table a.is-missing:hover {
   color: var(--accent);
-  text-decoration: none;
-  border-bottom: 1px solid var(--accent-line);
+  border-bottom-color: var(--accent);
+}
+#write .orden-table a.is-archived {
+  opacity: 0.7;
+  border-bottom-style: dashed;
+}
+#write .orden-table a.is-archived:hover {
+  opacity: 1;
+}
+#write .orden-table :is(a, .footnote-ref) {
+  cursor: inherit;
+}
+#write.orden-modifier .orden-table a[title] {
+  cursor: pointer;
 }
 .orden-table del {
   color: var(--muted);

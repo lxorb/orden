@@ -44,6 +44,7 @@ import {
   scripts,
 } from './extensions'
 import { noSetextHeadings, picturesAsWords } from './blocks'
+import { cellWords, place, placed } from './cell'
 
 export interface RenderOptions {
   footnotes?: boolean
@@ -170,6 +171,7 @@ function bareAddress(this: Tokenizer, src: string, tokens?: Token[]): Tokens.Lin
     tokens: [{ type: 'text', raw: text, text }],
   }
 }
+const LINE_BREAK = /^<br\s*\/?>$/i
 const linksFrom = (resolve: LinkResolver, from: EmbeddedNote | undefined): LinkResolver =>
   from ? (link) => resolve(link, from) : resolve
 function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds) {
@@ -279,7 +281,7 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds) {
         const { tags, rest: text } = iframesAhead(written)
         const cards = tags.map((tag) => iframeCard(tag) ?? '').join('')
         if (text !== written && !text.trim()) return cards
-        if (options.escapeHtml) return cards + (ownPicture(text) ?? escape(text))
+        if (options.escapeHtml) return cards + (LINE_BREAK.test(text) ? '<br>' : (ownPicture(text) ?? escape(text)))
         return cards + (htmlBlockCard(text) ?? ownMarkup(text))
       },
     },
@@ -439,6 +441,28 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): str
   }
   if (!options.cover) return html
   return coverFigure(options.cover === true ? coverFound(source, options) : options.cover) + html
+}
+export interface Defined {
+  links: Record<string, { href: string }>
+  abbreviations: Map<string, string>
+}
+export type CellOptions = Pick<RenderOptions, 'escapeHtml' | 'resolveLink' | 'resolvePicture' | 'tagHref'>
+export function cellRenderer(options: CellOptions): (source: string, defined?: Defined) => string {
+  const marked = renderer(options, [], embedSink())
+  marked.use(place)
+  return (source, defined) => {
+    const words = cellWords(source)
+    const lexer = new marked.Lexer(marked.defaults)
+    if (defined) lexer.tokens.links = defined.links
+    try {
+      const tokens = placed(lexer.inlineTokens(words.text), words)
+      const html = marked.Parser.parseInline(tokens, marked.defaults)
+      return defined ? markAbbreviations(html, defined.abbreviations) : html
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error
+      return escape(source)
+    }
+  }
 }
 function coverFound(source: string, options: RenderOptions): Cover | null {
   const cover = coverOf(source)

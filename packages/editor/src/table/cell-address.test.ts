@@ -1,13 +1,10 @@
+// @vitest-environment jsdom
 import { describe, expect, test } from 'vitest'
 import '@orden/markdown/eager'
 import { renderMarkdown } from '@orden/markdown'
-import { type Inline, parseInline } from './inline'
+import { tableCell } from '../../test/cells'
 
-function words(source: string): string {
-  const show = (nodes: Inline[]): string =>
-    nodes.map((node) => ('text' in node ? node.text : show(node.children))).join('')
-  return show(parseInline(source))
-}
+const words = (source: string) => tableCell(source).textContent
 describe('a drawn table cell holding a web address', () => {
   test('shows a bare address, as the reading view does', () => {
     const table = '| site |\n| - |\n| see https://x.test now |'

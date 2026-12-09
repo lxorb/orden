@@ -1,12 +1,14 @@
+import { syntaxTree } from '@codemirror/language'
 import type { Extension } from '@codemirror/state'
 import { type EditorView, ViewPlugin } from '@codemirror/view'
 import { door } from '@orden/markdown/door'
 import { OrdenWidget } from '../live-preview/widget'
+import { trustChanged } from '../markup'
 import { noteIndex } from '../wikilink/notes'
 import { drawStill, element, PASTE_TEXT } from './cells'
 import { parseLedTable } from './model'
 import { noteChanges, tablesKeptApart } from './navigation'
-import type { TableMenu, TableView } from './view'
+import type { TableLink, TableMenu, TableView } from './view'
 
 export const edited: { table: { flush(): void } | null } = { table: null }
 export function flushTableEdits() {
@@ -58,7 +60,11 @@ const tracking = ViewPlugin.define((view) => {
         for (const table of live) if (table.editor === update.view) table.track(update.changes, update.state.doc)
       }
       if (update.startState.facet(noteIndex) !== update.state.facet(noteIndex)) {
-        for (const table of live) if (table.editor === update.view) table.picturesMoved()
+        for (const table of live) if (table.editor === update.view) table.notesMoved()
+      }
+      const trusted = trustChanged(update.startState, update.state)
+      if (trusted || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+        for (const table of live) if (table.editor === update.view) table.noteRead(trusted)
       }
       if (update.docChanged || update.selectionSet || update.viewportChanged) {
         const { ranges } = update.state.selection
@@ -78,6 +84,10 @@ export const tableTracking: Extension = [tracking, tablesKeptApart]
 export function tableMenuAt(target: EventTarget | null): TableMenu | null {
   const wrap = target instanceof Element ? target.closest<HTMLElement>('.orden-table-wrap') : null
   return (wrap && views.get(wrap)?.menuAt(target)) ?? null
+}
+export function tableLinkAt(target: EventTarget | null): TableLink | null {
+  const wrap = target instanceof Element ? target.closest<HTMLElement>('.orden-table-wrap') : null
+  return (wrap && views.get(wrap)?.linkAt(target)) ?? null
 }
 export function tableViewAt(editor: EditorView, from: number): TableView | null {
   for (const table of live) if (table.editor === editor && table.span()?.from === from) return table
