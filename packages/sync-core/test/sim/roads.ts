@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import type { Action } from './adapters'
 import { markersIn } from './checks'
 import type { Faults } from './network'
@@ -89,6 +89,48 @@ export function roads(run: (script: readonly Step[]) => Promise<Report>, every =
     expect(textOf(report, 'Plan.md')).toBe('')
   })
   if (!every) return
+  describe('a note copied offline where the account has one of its name (lxorb/orden-issues#2044)', () => {
+    const holding = (report: Report, words: string) =>
+      report.account.entries.filter((one) => report.account.texts[one.id] === words)
+    const copy = (device: number, words: string, folder: number | null = null) =>
+      act(device, { t: 'create', folder, name: 'Copy.md', words })
+    const twoNotes = (report: Report, mine: string, theirs: string) => {
+      expect(report.failures).toEqual([])
+      const [here, there] = [holding(report, mine), holding(report, theirs)]
+      expect([...here, ...there].map((one) => one.name).sort()).toEqual(['Copy 2.md', 'Copy.md'])
+      expect(report.account.entries.filter((one) => one.name.startsWith('Copy'))).toHaveLength(2)
+    }
+    test('with other words, both notes stay, each with its own words', async () => {
+      twoNotes(await run(apart([copy(0, 'mk451z')], [copy(1, 'mk452z')], pass(1), settle)), 'mk451z', 'mk452z')
+    })
+    test('renamed to that name before it was sent, with other words, both notes stay', async () => {
+      const draft = act(0, { t: 'create', folder: null, name: 'Draft.md', words: 'mk453z' })
+      const renamed = act(0, { t: 'rename', target: 0, name: 'Copy.md' })
+      const report = await run(apart([draft, renamed], [copy(1, 'mk454z')], pass(1), settle))
+      twoNotes(report, 'mk453z', 'mk454z')
+      expect(report.account.entries.filter((one) => one.name === 'Draft.md')).toEqual([])
+    })
+    test('with the same words, every note left holds them once, and none is lost', async () => {
+      const same = 'the very same words'
+      const report = await run(apart([copy(0, same)], [copy(1, same)], pass(1), settle))
+      expect(report.failures).toEqual([])
+      const copies = report.account.entries.filter((one) => one.name.startsWith('Copy'))
+      expect(copies.length).toBeGreaterThan(0)
+      expect(copies.map((one) => report.account.texts[one.id])).toEqual(copies.map(() => same))
+    })
+    test('in another folder, with the same words, both notes stay, each in its folder', async () => {
+      const same = 'the very same words'
+      const work = act(0, { t: 'mkdir', folder: null, name: 'Work' })
+      const report = await run(apart([work, copy(0, same, 0)], [copy(1, same)], pass(1), settle))
+      expect(report.failures).toEqual([])
+      const folder = report.account.entries.find((one) => one.name === 'Work')?.id
+      const notes = holding(report, same)
+      expect(notes.map((one) => [one.parent === folder, one.name]).sort()).toEqual([
+        [false, 'Copy.md'],
+        [true, 'Copy.md'],
+      ])
+    })
+  })
   test("the day's note made on two devices is one note with both lines", async () => {
     const append = (device: number, words: string) => act(device, { t: 'append-day', name: '2026-09-30.md', words })
     const report = await run(apart([append(0, 'mk501z')], [append(1, 'mk502z')], pass(0), settle))

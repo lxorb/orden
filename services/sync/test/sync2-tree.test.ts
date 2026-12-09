@@ -278,6 +278,24 @@ describe('tree operations', () => {
       await one(op('create', { id: 'p5', kind: 'note', parent: null, name: 'Plan.md', hash: sha('other words\n') })),
     ).toMatchObject({ merged: 'p3' })
   })
+  test('take in a create of the same words only from its folder, and after a rename only by its words (lxorb/orden-issues#2044)', async () => {
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+    const words = '# Copy\n\nthe same words\n'
+    await prepare()
+    const draft = await made('Draft.md', words)
+    expect(await one(op('rename', { id: draft, name: 'Copy.md' }, 1_000_000))).toMatchObject({ name: 'Copy.md' })
+    expect(await one(op('mkdir', { id: 'w', parent: null, name: 'Work' }))).toMatchObject({ ok: true })
+    const results = await ops([
+      op('create', { id: 'c1', kind: 'note', parent: 'w', name: 'Copy.md', hash: sha(words) }),
+      op('create', { id: 'c2', kind: 'note', parent: null, name: 'Copy.md', hash: sha('other words\n') }),
+      op('create', { id: 'c3', kind: 'note', parent: null, name: 'Copy.md', hash: sha(words) }),
+    ])
+    expect(results.results).toEqual([
+      expect.objectContaining({ ok: true, id: 'c1', parent: 'w', name: 'Copy.md' }),
+      expect.objectContaining({ ok: true, id: 'c2', parent: null, name: 'Copy 2.md' }),
+      expect.objectContaining({ merged: draft }),
+    ])
+  })
   test("answer a create of the day's note that is already there with the note", async () => {
     const day = { kind: 'note', parent: null, name: '2026-09-30.md', mergeable: { text: '' } }
     await one(op('create', { id: 'd1', ...day }))

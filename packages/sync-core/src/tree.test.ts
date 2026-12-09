@@ -201,6 +201,23 @@ describe('tree', () => {
         ),
       ).toMatchObject({ ok: true, id: 'inner', parent: 'f' })
     })
+    test('one renamed to that name is a twin only with the same words (lxorb/orden-issues#2044)', () => {
+      const state = treeState()
+      create(state, 'here', 'Draft.md')
+      applyOp(state, { op: opId(), t: 'rename', id: 'here', name: 'Same.md', seen: state.cursor }, OWNER)
+      expect(made(state, 'away', 'Same.md', 'beef')).toMatchObject({ ok: true, id: 'away', name: 'Same 2.md' })
+      expect(made(state, 'again', 'Same.md', 'abc1')).toEqual({ op: expect.any(String), merged: 'here' })
+      expect(made(state, 'draft', 'Draft.md', 'abc1')).toMatchObject({ ok: true, id: 'draft', name: 'Draft.md' })
+    })
+    test('a file of that name with the same hash is no twin of a note (lxorb/orden-issues#2044)', () => {
+      const state = treeState()
+      applyOp(
+        state,
+        { op: opId(), t: 'create', id: 'here', kind: 'file', parent: null, name: 'Same.md', seen: 0 },
+        OWNER,
+      )
+      expect(made(state, 'away', 'Same.md', 'abc1')).toMatchObject({ ok: true, id: 'away', name: 'Same 2.md' })
+    })
   })
   test('an edit beats a delete that had not seen it', () => {
     const state = treeState()
