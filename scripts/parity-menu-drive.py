@@ -36,12 +36,24 @@ html,body{margin:0;background:#ff00ff;height:100%;overflow:hidden;font:14px sans
 #pic{position:fixed;left:24px;top:90px;width:120px;height:80px}
 #link{position:fixed;left:24px;top:190px;width:150px;height:40px;background:#fff;color:#000;line-height:40px;text-align:center}
 #words{position:fixed;left:24px;top:250px;margin:0;padding:8px;background:#fff;color:#000}
+#linked-pic{position:fixed;left:170px;top:90px;width:60px;height:40px}
+#linked-pic img{display:block;width:60px;height:40px}
+#back{position:fixed;left:250px;top:90px;width:60px;height:40px;background:url(/pic.png)}
+#inner{position:fixed;left:24px;top:300px;width:80px;height:60px;border:0}
+#far{position:absolute;left:180px;top:1300px;width:60px;height:40px}
+#tall{position:absolute;left:0;top:0;width:1px;height:4000px}
 </style>
 <input id=field aria-label="the field">
 <img id=pic src="/pic.png" alt="">
 <a id=link href="/linked">the link</a>
 <p id=words>Selectable words</p>
+<a id=linked-pic href="/linked"><img id=pic-in-link src="/pic.png" alt=""></a>
+<div id=back></div>
+<iframe id=inner src="/frame"></iframe>
+<img id=far src="/pic.png" alt="">
+<div id=tall></div>
 <script>
+scrollTo(0, 1150)
 const field = document.getElementById('field')
 const said = { who: 'main', log: [] }
 let sent = 0
@@ -75,6 +87,8 @@ class Handler(keys.Handler):
         path = self.path.split("?")[0]
         if path == "/pic.png":
             body, kind = PICTURE, "image/png"
+        elif path == "/frame":
+            body, kind = b"<!doctype html><body style='margin:0'><img src='/pic.png' style='display:block;width:80px;height:60px'>", "text/html; charset=utf-8"
         elif path == "/linked":
             body, kind = b"<!doctype html><title>linked</title>linked", "text/html; charset=utf-8"
         else:
@@ -204,7 +218,9 @@ PICK = """((label) => {
   return 'picked'
 })"""
 PIC, LINK, WORDS_AT, FIELD = (84, 130), (99, 210), (84, 264), (150, 46)
-TARGETS = {PIC: "pic", LINK: "link", WORDS_AT: "words", FIELD: "field"}
+IN_LINK, BACK, IN_FRAME, FAR, EMPTY = (200, 110), (280, 110), (64, 330), (210, 170), (200, 240)
+TARGETS = {PIC: "pic", LINK: "link", WORDS_AT: "words", FIELD: "field", IN_LINK: "pic-in-link", BACK: "back", FAR: "far"}
+AIMED_FROM_THE_PAGE = {IN_FRAME: PIC}
 FIRST_ON = """(() => {
   const menu = [...document.querySelectorAll('[role=menu]')].find((one) => one.getClientRects().length)
   const row = menu && [...menu.querySelectorAll('[role=menuitem]')].find((one) => !one.disabled && one.getAttribute('aria-disabled') !== 'true')
@@ -218,6 +234,10 @@ class Menus(keys.Drive):
         self.missed = ""
         self.menus = 0
     def spot(self, x: float, y: float) -> tuple[float, float]:
+        if (x, y) in AIMED_FROM_THE_PAGE:
+            near_x, near_y = AIMED_FROM_THE_PAGE[(x, y)]
+            near_at, aimed, guessed = self.spot(near_x, near_y), self.in_page(x, y), self.in_page(near_x, near_y)
+            return (near_at[0] + aimed[0] - guessed[0], near_at[1] + aimed[1] - guessed[1])
         at = self.in_page(x, y)
         scale = (self.in_page(x + 100, y)[0] - at[0]) / 100 or 1.0
         for _ in range(4):
@@ -231,11 +251,23 @@ class Menus(keys.Drive):
                 return at
             at = (at[0] + dx * scale, at[1] + dy * scale)
         return at
-    def opened(self, at: tuple[float, float]) -> dict[str, Any]:
-        for _ in range(2):
+    def closed(self) -> None:
+        if not self.menu_now()["items"]:
+            return
+        for _ in range(3):
+            self.keys.click(*self.in_page(*EMPTY))
+            time.sleep(0.6)
+            if not self.menu_now()["items"]:
+                break
             self.keys.chord("Escape")
+            time.sleep(0.4)
+    def opened(self, at: tuple[float, float], how: str = "right") -> dict[str, Any]:
+        self.closed()
         self.menus = keys.page_said("main", time.monotonic()).get("menus") or 0
-        self.keys.click(*self.spot(*at), right=True)
+        if how == "control":
+            self.control_click(self.spot(*at))
+        else:
+            self.keys.click(*self.spot(*at), right=True)
         time.sleep(1.2)
         return self.menu_now()
     def landed(self, at: tuple[float, float]) -> None:
@@ -334,7 +366,48 @@ class Menus(keys.Drive):
             for combo in ("Menu", "Shift-F10"):
                 found = self.lit(side, lambda combo=combo: self.keys.chord(combo), prepare)
                 self.row(5, f"a {side}'s menu opened by {combo} lights its first row at once", found, None, found["first"] is not None and found["lit when shown"] == found["first"])
+    def control_click(self, at: tuple[float, float]) -> None:
+        Q = self.keys.Q
+        self.keys.move(*at)
+        for kind in (Q.kCGEventLeftMouseDown, Q.kCGEventLeftMouseUp):
+            event = Q.CGEventCreateMouseEvent(None, kind, at, Q.kCGMouseButtonLeft)
+            Q.CGEventSetFlags(event, Q.kCGEventFlagMaskControl)
+            Q.CGEventPost(Q.kCGHIDEventTap, event)
+            time.sleep(0.05)
+        time.sleep(0.5)
+    def rows_on(self, check: str, at: tuple[float, float], image: bool, link: bool, how: str = "right") -> None:
+        shown = self.opened(at, how)
+        self.landed(at)
+        items = shown["items"]
+        found = {"image rows": "Copy image" in items and "Copy image address" in items, "link rows": "Copy link address" in items}
+        self.screen.shot().save(self.out / f"rows-{len(self.rows)}.png")
+        self.measured(6, check, {"items": items, **found}, found["image rows"] == image and found["link rows"] == link)
+        self.closed()
+    def kinds(self) -> None:
+        self.reset()
+        self.show(self.ids["web"])
+        is_pic = lambda now: bool(now.get("image")) and now["image"]["size"] == list(SIZE) and keys.near(tuple(now["image"]["colour"] or (0, 0, 0)), BLUE)  # noqa: E731
+        self.rows_on("a picture inside a link has the picture's rows and the link's", IN_LINK, True, True)
+        self.rows_on("a CSS background has no picture rows", BACK, False, False)
+        self.rows_on("a picture in a frame has the picture's rows", IN_FRAME, True, False)
+        self.copied("Copy image on a picture in a frame puts the picture on the clipboard", IN_FRAME, "Copy image", is_pic)
+        self.rows_on("a picture on a scrolled page has the picture's rows", FAR, True, False)
+        self.copied("Copy image address on a scrolled page's picture puts its address on the clipboard", FAR, "Copy image address", lambda now: now.get("text") == self.base + "/pic.png")
+        if PLATFORM == "macos":
+            self.rows_on("Control and a click on a picture give the picture's rows", PIC, True, False, "control")
+        tab = json.dumps(self.ids["web"])
+        self.js(f"orden.pages.zoom({tab}, 1.5).then(() => true)")
+        time.sleep(1.5)
+        self.zoom = 1.5
+        try:
+            self.rows_on("a picture on a page zoomed to 150% has the picture's rows", PIC, True, False)
+            self.copied("Copy image on a page zoomed to 150% puts the picture on the clipboard", PIC, "Copy image", is_pic)
+        finally:
+            self.js(f"orden.pages.zoom({tab}, 1).then(() => true)")
+            time.sleep(1.5)
+            self.zoom = 1.0
     def run(self) -> None:
+        self.kinds()
         self.reset()
         self.show(self.ids["web"])
         pic, link, words = PIC, LINK, WORDS_AT
