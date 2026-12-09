@@ -22,7 +22,7 @@ describe('the tree, walked at random on five devices', () => {
     ...[226, 1402, 4561, 5244, 5352, 3175, 3900, 2316, 23652, 415930908, 3119703].map(
       (seed) => [seed, 'tree'] as const,
     ),
-    ...[1039015008, 415930667, 7373083].map((seed) => [seed, 'web'] as const),
+    ...[1039015008, 415930667, 7373083, 1206138392].map((seed) => [seed, 'web'] as const),
   ])(
     'seed %i of the %s on many devices reads every note as the account does and keeps every word',
     async (seed, mix) => {

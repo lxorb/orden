@@ -266,6 +266,10 @@ export function removed(core: Core, space: SpaceState, path: string, back?: stri
       deleting.set(record.op.id, Math.min(record.op.seen, deleting.get(record.op.id) ?? record.op.seen))
     }
   }
+  const shown = space.shown().entries
+  const shownIn = (id: string | null, depth = 0): boolean =>
+    id !== null && depth <= shown.size && (id === entry.id || shownIn(shown.get(id)?.parent ?? null, depth + 1))
+  for (const [id, at] of deleting) if (shownIn(id)) seen = Math.min(seen, at)
   for (const one of new Set([...gone, ...inside(space, entry.id)])) {
     seen = Math.min(seen, deleting.get(one.id) ?? seen)
     if (!wanted.has(one.id)) continue

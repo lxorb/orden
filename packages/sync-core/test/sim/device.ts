@@ -397,10 +397,10 @@ export class ReferenceDevice implements DeviceAdapter {
         if (!target) return
         this.save()
         const shown = this.shown()
-        const within = (tree: ReadonlyMap<string, TreeEntry>): TreeEntry[] => {
+        const within = (tree: ReadonlyMap<string, TreeEntry>, all = false): TreeEntry[] => {
           const inside = (id: string | null, depth: number): boolean =>
             id !== null && depth <= tree.size && (id === target.id || inside(tree.get(id)?.parent ?? null, depth + 1))
-          return [...tree.values()].filter((entry) => !entry.deleted && inside(entry.id, 0))
+          return [...tree.values()].filter((entry) => (all || !entry.deleted) && inside(entry.id, 0))
         }
         const gone = within(shown.entries)
         const above = (entry: TreeEntry): string[] => {
@@ -413,6 +413,9 @@ export class ReferenceDevice implements DeviceAdapter {
           const newest = this.store.entries.get(entry.id)?.docSeq ?? 0
           if (pulled < newest) seen = Math.min(seen, pulled)
         }
+        const under = new Set([...within(shown.entries, true), ...within(this.store.entries, true)].map(({ id }) => id))
+        for (const { op } of this.store.outbox)
+          if (op.t === 'delete' && under.has(op.id)) seen = Math.min(seen, op.seen)
         this.queue({ op: this.nextOp(), t: 'delete', id: target.id, seen })
         for (const entry of gone) {
           this.store.trash.set(entry.id, {
