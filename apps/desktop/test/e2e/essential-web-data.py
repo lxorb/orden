@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
-from harness import ROOT, Drive, Native, end, identifier_of
+from harness import ROOT, Drive, Native, end, identifier_of, same_path
 
 NEEDS = ("native",)
 DRIVE = Drive(__file__, served=False)
@@ -115,6 +115,8 @@ def keep(app: Any, name: str) -> Any:
         return ws.bookmarks.list.map((one) => one.path)
         """,
     )
+def root_of(app: Any) -> str:
+    return str(ask(app, "finding the space", f"return ws.spaces.find((one) => one.name === {json.dumps(SPACE)})?.root ?? ''"))
 def drive(_browser: object) -> None:
     if sys.platform != "win32":
         raise SystemExit("this probe drives a Windows build")
@@ -138,8 +140,18 @@ def drive(_browser: object) -> None:
     native.start()
     port, secret = switch.endpoint(identifier, 90, unlike=port)
     asked = switch.App(port, secret)
+    until = time.monotonic() + 60
+    while "no window open" in str(window := asked.ask("1", 20)) and time.monotonic() < until:
+        time.sleep(0.5)
+    if window != 1:
+        raise SystemExit(f"the app never opened its window: {window}")
     if not ask(asked, "waiting for the launch", "return !!(await wait(() => performance.getEntriesByName('orden: launch order finished').length > 0, 20000))"):
         raise SystemExit("the launch order never finished")
+    root = root_of(asked)
+    kept = native.kept(SPACE)
+    say(f"the space is at {root}, kept at {kept}")
+    if kept is None or not same_path(root, kept):
+        wrong(f"the space at {root} is not yet the one Orden keeps, {kept}")
     opened(asked, "Shared")
     shared = tab_of(asked, "Shared")
     say(f"kept: {keep(asked, 'Apart')}")
@@ -187,4 +199,6 @@ def drive(_browser: object) -> None:
     last = seen(asked, back["id"], f"{home}?read=4")
     if last != "cookie:who=apart":
         wrong(f"taken out of the Essentials, the tab saw {last}")
+    if (now := root_of(asked)) != root:
+        wrong(f"the space moved from {root} to {now} while the drive ran")
 raise SystemExit(DRIVE.run(drive, "a web page keeps its own web data in the Essentials", browser=False))

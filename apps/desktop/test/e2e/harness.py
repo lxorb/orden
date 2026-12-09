@@ -1162,6 +1162,8 @@ def refused(exe: Path, identifier: str | None) -> str:
     if identifier == RELEASE_IDENTIFIER or not identifier.startswith(RELEASE_IDENTIFIER + "."):
         return f"{exe} is built under {identifier}, not one of its own like {RELEASE_IDENTIFIER}.probe.<name>"
     return ""
+def same_path(one: str | Path, other: str | Path) -> bool:
+    return os.path.normcase(os.path.realpath(one)) == os.path.normcase(os.path.realpath(other))
 class Native:
     def __init__(
         self, drive: Drive, exe: Path, env: Mapping[str, str] | None = None, identifier: str | None = None
@@ -1180,7 +1182,27 @@ class Native:
         drive.later(self.stop)
     def start(self, args: Sequence[str] = (), quiet: bool = True) -> subprocess.Popen[bytes]:
         self.app = self.probe.run_probe(self.exe, env=self.env, quiet=quiet, args=args)
+        self.settled(self.app)
         return self.app
+    def settled(self, app: subprocess.Popen[bytes], seconds: float = 90) -> None:
+        names = [one.name for one in self.spaces.iterdir() if one.is_dir() and not one.name.startswith(".")]
+        until = time.monotonic() + seconds
+        while left := [name for name in names if self.kept(name) is None]:
+            if app.poll() is not None:
+                raise SystemExit(f"the app ended before it took in {', '.join(left)}")
+            if time.monotonic() > until:
+                raise SystemExit(f"the app never took in {', '.join(left)} as spaces it keeps")
+            time.sleep(0.2)
+    def kept(self, name: str) -> Path | None:
+        home = self.spaces / ".orden"
+        for folder in home.iterdir() if home.is_dir() else ():
+            try:
+                came = (folder / ".from").read_text(encoding="utf-8").strip()
+            except OSError:
+                continue
+            if same_path(came, self.spaces / name) and not (folder / ".converting").exists():
+                return folder / folder.name
+        return None
     def stop(self) -> None:
         if self.app is not None and self.app.poll() is None:
             if not self.probe.close_app(self.app):
