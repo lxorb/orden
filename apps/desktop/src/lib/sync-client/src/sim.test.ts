@@ -60,6 +60,15 @@ describe('random walks, the engine as every device', () => {
       expect((await engine({ seed: 3012151 })).failures).toEqual([])
     },
   )
+  test.fails('known failure: seed 3314639 shows typed words twice (lxorb/orden-issues#2052)', async () => {
+    expect((await engine({ seed: 3314639 })).failures).toEqual([])
+  })
+  test.fails(
+    'known failure: seed 3315042 of the web keeps a stray empty folder (lxorb/orden-issues#2051)',
+    async () => {
+      expect((await engine(crowded(3315042, 'web'))).failures).toEqual([])
+    },
+  )
 })
 describe('the tree walked at random, the engine as every device', () => {
   const SEEDS = 40
