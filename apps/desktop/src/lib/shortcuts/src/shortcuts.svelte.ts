@@ -290,7 +290,7 @@ function usable(value: unknown): KeyOverrides {
 }
 export const shortcuts = new Shortcuts()
 const owned = new WeakSet<Element>()
-const ICON = 'button[aria-label], [role="button"][aria-label]'
+const ICON = 'button[aria-label]:not(.orden-hint > *), [role="button"][aria-label]'
 function iconTip(event: Event): void {
   if (event instanceof PointerEvent && event.pointerType !== 'mouse') return
   const node = event.target instanceof Element ? event.target.closest(ICON) : null

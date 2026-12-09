@@ -108,6 +108,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   if (!from) return {}
   const clips = clipsOf(from)
   origins.set(node, from)
+  const focused = node.contains(document.activeElement) ? document.activeElement : null
   document.body.append(node)
   node.style.position = 'fixed'
   node.style.inset = 'auto'
@@ -143,6 +144,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
     frame ||= requestAnimationFrame(place)
   }
   place()
+  if (focused instanceof HTMLElement) focused.focus({ preventScroll: true })
   const moved = ['scroll', 'resize', 'transitionrun', 'animationstart'] as const
   for (const one of moved) window.addEventListener(one, soon, { capture: true, passive: true })
   const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null

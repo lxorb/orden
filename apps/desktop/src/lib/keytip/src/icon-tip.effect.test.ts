@@ -68,6 +68,16 @@ describe('a button that is only an icon (lxorb/orden-issues#1904)', () => {
     await hover(titled)
     expect(tip.shown).toBeNull()
   })
+  test('that is a hint shows its own sentence, and no tooltip over it', async () => {
+    const hint = iconButton('Only the standard rules.')
+    const holder = document.createElement('span')
+    holder.className = 'orden-hint'
+    hint.replaceWith(holder)
+    holder.append(hint)
+    made.push(holder)
+    await hover(hint, hint.querySelector('svg') ?? hint)
+    expect(tip.shown).toBeNull()
+  })
   test('shows nothing to a finger', async () => {
     const forward = iconButton('Forward')
     under.add(forward)
