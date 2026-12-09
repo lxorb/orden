@@ -5,7 +5,7 @@
 use cef::ImplBrowserHost;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSView};
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use tauri_runtime::dpi::{LogicalPosition, LogicalSize, Rect};
 use tauri_utils::config::Color;
 
@@ -133,11 +133,18 @@ impl AppWebview {
 
 /// Chromium learns where its page sits in the window only when the page's own view changes
 /// frame, so a host view moved at the same size left the page's screen reader frames, caret
-/// and popups where the page was first put, out of the way.
+/// and popups where the page was first put, out of the way. A new origin alone reaches only
+/// the browser side; the page itself, which places a date picker, hears it with new screen
+/// properties, as when its window moves.
 fn tell_moved(view: &NSView) {
   for one in view.subviews().iter() {
     if one.class().name() == c"RenderWidgetHostViewCocoa" {
       one.setFrameOrigin(one.frame().origin);
+      if one.respondsToSelector(objc2::sel!(updateScreenProperties)) {
+        unsafe {
+          let () = objc2::msg_send![&*one, updateScreenProperties];
+        }
+      }
     } else {
       tell_moved(&one);
     }
