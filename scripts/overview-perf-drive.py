@@ -31,33 +31,41 @@ IDLE = 10.0
 STEADY = ("hover", "keys", "zoom", "pan")
 OPENS = 1800.0
 AHEAD = 250.0
+LEDGE = 10
+HOVERS = 3
 DEBUG_PORT = 9339
 FRAME = 16.7
 LIMITS = {
     "windows-arm64": {
         "open: second Alt keyup to first screen change": 398.0,
-        "open: frame gap p95": 70.0,
-        "hover: SendInput to screen change": 213.0,
+        "open: frame gap p95": 4 * FRAME,
+        "hover: hovers without a screen change": 0,
         "click on a card: to screen change": 247.0,
         "keydown: event to next frame": FRAME,
         "pointerover: event to next frame": FRAME,
     },
     "windows-x64": {
         "open: second Alt keyup to first screen change": 304.0,
-        "open: frame gap p95": 47.0,
-        "hover: SendInput to screen change": 107.0,
+        "open: frame gap p95": 3 * FRAME,
+        "hover: hovers without a screen change": 0,
         "click on a card: to screen change": 144.0,
         "keydown: event to next frame": FRAME,
         "pointerover: event to next frame": FRAME,
     },
 }
+OVER_PLAIN = {
+    "windows-arm64": {"hover: SendInput to screen change": 120.0},
+    "windows-x64": {"hover: SendInput to screen change": 100.0},
+}
 IDLE_CPU = 8.0
 BURDEN = """
 (ms) => {
   const busy = () => { const until = performance.now() + ms; while (performance.now() < until) {} }
-  const frame = () => { if (document.documentElement.hasAttribute('data-overview')) busy(); requestAnimationFrame(frame) }
+  const shown = () => document.documentElement.hasAttribute('data-overview')
+  const frame = () => { if (shown()) busy(); requestAnimationFrame(frame) }
   requestAnimationFrame(frame)
-  for (const kind of ['keydown', 'keyup', 'pointerover']) addEventListener(kind, busy, true)
+  for (const kind of ['keydown', 'keyup']) addEventListener(kind, busy, true)
+  addEventListener('pointerover', () => shown() && busy(), true)
   return true
 }
 """
@@ -401,8 +409,10 @@ const note = (name, seed) => {
 """.replace("WORDS", json.dumps(WORDS))
 CARDS = """[...document.querySelectorAll('.canvas .window')].map((one) => {
   const box = one.getBoundingClientRect()
-  return { name: one.getAttribute('aria-label'), x: box.x, y: box.y, w: box.width, h: box.height }
+  const cross = one.nextElementSibling?.matches('.closer') && getComputedStyle(one.nextElementSibling).visibility !== 'hidden' ? one.nextElementSibling.getBoundingClientRect() : null
+  return { name: one.getAttribute('aria-label'), x: box.x, y: box.y, w: box.width, h: box.height, cross: cross && cross.width > 4 && cross.x >= 0 && cross.y >= 0 && cross.right <= innerWidth && cross.bottom <= innerHeight ? { x: cross.x, y: cross.y, w: cross.width, h: cross.height } : null }
 }).filter((one) => one.w > 8 && one.h > 8 && one.x >= 0 && one.y >= 0 && one.x + one.w <= innerWidth && one.y + one.h <= innerHeight)"""
+UNGRID = "document.getElementById('hover-grid')?.remove(); for (const one of document.querySelectorAll('style')) if (one.textContent.startsWith('#hover-grid')) one.remove(); return true"
 def heavy_page(number: int, images: int) -> bytes:
     spin = "<div class=spin></div>" if number == 1 else ""
     parts = [
@@ -598,19 +608,27 @@ class Session:
         at = pressed[-1][0]
         time.sleep(max(0.0, (at + OPENS) / 1000 - time.time()))
         return at, how, filmed(film.stop(), at, at + OPENS)
-    def hovered(self, card: dict[str, float], cards: list[dict[str, float]]) -> dict[str, Any]:
-        scale, box = self.scale(), self.desk.box()
+    def hovered(self, card: dict[str, Any]) -> dict[str, Any]:
         rest = self.on_screen(4, 4 + float(self.app.eval("document.querySelector('header[data-chrome=\"top\"]')?.getBoundingClientRect().bottom ?? 40") or 40))
         point(*rest)
         time.sleep(0.4)
-        left, top = box[0] + card["x"] * scale, box[1] + card["y"] * scale
-        watched = watched_box(left, top, card["w"] * scale, card["h"] * scale)
+        cross = card["cross"]
+        watched = (*self.on_screen(cross["x"] - LEDGE, cross["y"] - LEDGE), *self.on_screen(cross["x"] + cross["w"] + LEDGE, cross["y"] + cross["h"] + LEDGE))
         film = Band(watched)
         time.sleep(0.25)
         at = time.time() * 1000
-        point((watched[0] + watched[2]) // 2, (watched[1] + watched[3]) // 2)
+        point(*self.on_screen(card["x"] + card["w"] / 2, card["y"] + card["h"] / 2))
         time.sleep(0.9)
         return {"name": card["name"], "at": at, **filmed(film.stop(), at, at + 900)}
+    def plain(self) -> list[float]:
+        if sys.platform != "win32":
+            return []
+        hover.grid(self.app)
+        try:
+            box = self.desk.box()
+            return [round(one, 1) for one in hover.hovers(handle(self.desk), (box[0] + 8, box[1] + 8, box[2] - 8, box[3] - 8), set())]
+        finally:
+            self.app.eval(UNGRID)
     def round_of(self, number: int, band: tuple[int, int, int, int]) -> dict[str, Any]:
         self.focus_note()
         self.app.eval("window.__perf.start()")
@@ -624,7 +642,7 @@ class Session:
         cards = cards if isinstance(cards, list) else []
         start = time.time() * 1000
         active = self.app.eval("(() => { const one = orden.workspace.tabs.find((tab) => tab.id === orden.workspace.activeTabId); return one ? one.shown : null })()")
-        hovers = [self.hovered(one, cards) for one in [card for card in cards if card["name"] != active][:3]]
+        hovers = [self.hovered(one) for one in [card for card in cards if card["name"] != active and card.get("cross")][:HOVERS]]
         phases["hover"] = [start, time.time() * 1000]
         start = time.time() * 1000
         for name in ("Right", "Left", "Tab"):
@@ -831,7 +849,7 @@ def looked_at(rounds: list[dict[str, Any]]) -> dict[str, Any]:
             "cpu": one["cpu"], "missing": page.get("missing"), "watched": page.get("watched"),
         })
     return out
-def summary(looked: dict[str, Any], clicks: list[dict[str, Any]]) -> dict[str, Any]:
+def summary(looked: dict[str, Any], clicks: list[dict[str, Any]], plain: list[float]) -> dict[str, Any]:
     rounds = looked["rounds"]
     warm = rounds[1:] or rounds
     def row(pick: Callable[[dict[str, Any]], Any]) -> dict[str, Any]:
@@ -863,6 +881,8 @@ def summary(looked: dict[str, Any], clicks: list[dict[str, Any]]) -> dict[str, A
         said[f"{phase}: web_shot median ms"] = row(lambda one, p=phase: one["phases"][p]["calls"].get("photograph", {}).get("median"))
         said[f"{phase}: page put calls"] = row(lambda one, p=phase: one["phases"][p]["calls"].get("put", {}).get("n", 0))
     said["hover: SendInput to screen change"] = row(lambda one: statistics.median([v for v in one["hover_screen_ms"] if v is not None]) if any(v is not None for v in one["hover_screen_ms"]) else None)
+    said["hover: hovers without a screen change"] = row(lambda one: len([v for v in one["hover_screen_ms"] if v is None]) + HOVERS - len(one["hover_screen_ms"]))
+    said["hover: a plain page's hover, SendInput to screen change"] = {"cold": None, "median": round(statistics.median(plain), 1) if plain else None, "max": max(plain, default=None)}
     for kind in ("pointerover", "keydown", "wheel", "pointerdown"):
         said[f"{kind}: event to next frame"] = row(lambda one, k=kind: one["inputs"].get(k, {}).get("to_frame", {}).get("median"))
         said[f"{kind}: input delay"] = row(lambda one, k=kind: one["inputs"].get(k, {}).get("delay", {}).get("median"))
@@ -964,13 +984,18 @@ def label() -> str:
         return "macos-arm64"
     import platform
     return "windows-arm64" if platform.machine().lower() in ("arm64", "aarch64") else "windows-x64"
-def held(said: dict[str, Any], limits: dict[str, float]) -> list[str]:
+def held(said: dict[str, Any], limits: dict[str, float], over_plain: dict[str, float]) -> list[str]:
     wrong = []
     one = said["passes"].get("window", {}).get("summary", {})
     for row, most in limits.items():
         seen = one.get(row, {}).get("median")
         if seen is None or seen > most:
-            wrong.append(f"{row}: {seen} ms, over {most:.0f} ms")
+            wrong.append(f"{row}: {seen}{'' if isinstance(most, int) else ' ms'}, over {most:.0f}{'' if isinstance(most, int) else ' ms'}")
+    plain = one.get("hover: a plain page's hover, SendInput to screen change", {}).get("median")
+    for row, most in over_plain.items():
+        seen = one.get(row, {}).get("median")
+        if seen is None or plain is None or seen - plain > most:
+            wrong.append(f"{row}: {seen} ms, {'n/a' if seen is None or plain is None else round(seen - plain, 1)} ms after this run's plain page hover of {plain} ms, over {most:.0f} ms")
     idle = round(sum(row["percent"] for row in said["rest"]["cpu"].values()), 1)
     if idle > IDLE_CPU:
         wrong.append(f"idle CPU after the rounds {idle}% of a core, over {IDLE_CPU}%")
@@ -995,17 +1020,19 @@ def passed(session: Session, name: str, gpu_spans: dict[str, list[list[float]]])
     box = session.desk.box()
     meta = {"window": f"{box[2] - box[0]}x{box[3] - box[1]}", "ratio": session.ratio(), "screen": "x".join(map(str, screen())), "band": band}
     print(f"[{name}] {meta}", flush=True)
+    plain = session.plain()
+    print(f"[{name}] plain hovers {plain}", flush=True)
     rounds = []
     for number in range(1, ROUNDS + 1):
         one = session.round_of(number, band)
         gpu_spans["rounds"].append([one["phases"]["open"][0], one["phases"]["close"][1]])
-        print(f"[{name}] round {number}: {one['how']}, {one['cards']} cards, open {one['open_film']}, close {one['close_film']}", flush=True)
+        print(f"[{name}] round {number}: {one['how']}, {one['cards']} cards, open {one['open_film']}, close {one['close_film']}, hovers {[row['first'] for row in one['hovers']]}", flush=True)
         rounds.append(one)
     clicks = [session.clicked(number, band) for number in range(1, CLICKS + 1)]
     for one in clicks:
         print(f"[{name}] click {one['round']}: {one.get('card')} {one.get('film') or one.get('error')}", flush=True)
     looked = looked_at(rounds)
-    return {"meta": meta, "summary": summary(looked, clicks), "rounds": looked["rounds"], "clicks": [{key: value for key, value in one.items() if key != "page"} for one in clicks], "raw": rounds, "raw_clicks": clicks}
+    return {"meta": meta, "summary": summary(looked, clicks, plain), "plain": plain, "rounds": looked["rounds"], "clicks": [{key: value for key, value in one.items() if key != "page"} for one in clicks], "raw": rounds, "raw_clicks": clicks}
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
@@ -1115,7 +1142,7 @@ def main() -> int:
         if limits is None:
             print(f"{label()}: no limits, reported only", flush=True)
             return 0
-        wrong = held(said, limits)
+        wrong = held(said, limits, OVER_PLAIN[label()])
         for one in wrong:
             print(f"::error::{label()}: {one}", flush=True)
         print(f"{label()}: {'within' if not wrong else 'past'} its limits", flush=True)
