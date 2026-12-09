@@ -116,3 +116,11 @@ fn no_window_is_built_to_show_the_desk_where_nothing_is_drawn() {
     }
     assert!(through.is_empty(), "built to show through: {through:?}");
 }
+#[test]
+fn no_message_to_a_page_is_built_with_its_window_lock_held() {
+    let runtime = include_str!("../linux/tauri-runtime-cef/src/webview.rs");
+    assert!(
+        !runtime.contains("window_id: *self.window_id.lock()"),
+        "the lock lives until the message is handled, and focusing a page then deadlocks with any event sent to it: use `current_window()`"
+    );
+}
