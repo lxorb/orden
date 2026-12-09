@@ -18,7 +18,7 @@ pub async fn open_shortcuts() -> Result<(), String> {
     orden_base::lane::off_the_runtime(|| -> Result<(), String> {
         #[cfg(target_os = "macos")]
         {
-            std::process::Command::new("/usr/bin/open")
+            orden_base::outside::command("/usr/bin/open")
                 .args(["-b", "com.apple.shortcuts"])
                 .spawn()
                 .map(orden_base::printed::left_running)

@@ -15,6 +15,7 @@ on:
       - apps/desktop/src/lib/ui-kit/src/outside-drops.ts
       - scripts/web-tab-drive.py
       - scripts/html-file-drive.py
+      - scripts/system-open-drive.py
       - scripts/web-switch-drive.py
       - scripts/sites-drive.py
       - scripts/pane-front-drive.py
@@ -137,6 +138,13 @@ jobs:
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
           esac
+
+      - name: A program Orden starts is not named as Orden
+        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Linux' }}
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-apt.sh x11-utils xdg-utils
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 scripts/system-open-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
 
       - name: A page's sign-in is asked in Orden, signs in and cancels
         if: ${{ !cancelled() && env.EXE != '' }}

@@ -51,7 +51,7 @@ fn memory() -> Option<u64> {
 #[cfg(target_os = "macos")]
 fn memory() -> Option<u64> {
     let out = orden_base::printed::output(
-        std::process::Command::new("/usr/sbin/sysctl").args(["-n", "hw.memsize"]),
+        orden_base::outside::command("/usr/sbin/sysctl").args(["-n", "hw.memsize"]),
         std::time::Duration::from_secs(3),
     )
     .ok()?;

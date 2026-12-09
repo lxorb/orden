@@ -492,13 +492,13 @@ impl Machine for ThisMachine {
 fn wsl_list() -> Vec<String> {
     use std::io::Read;
     use std::os::windows::process::CommandExt;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use std::sync::mpsc;
     use std::time::Duration;
 
     const NO_WINDOW: u32 = 0x0800_0000;
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
-    let Ok(mut child) = Command::new(Path::new(&root).join(r"System32\wsl.exe"))
+    let Ok(mut child) = orden_base::outside::command(Path::new(&root).join(r"System32\wsl.exe"))
         .args(["-l", "-q"])
         .env("WSL_UTF8", "1")
         .stdin(Stdio::null())

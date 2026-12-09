@@ -166,7 +166,7 @@ fn command(
     folder: &Path,
     home: Option<&Home>,
 ) -> Command {
-    let mut command = Command::new(&program.exe);
+    let mut command = orden_base::outside::command(&program.exe);
     command.args(args).current_dir(folder).env("PATH", &program.path);
     if let Some(home) = home {
         home.apply(&mut command);

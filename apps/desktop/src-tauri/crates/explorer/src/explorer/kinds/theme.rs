@@ -45,7 +45,7 @@ pub fn current_theme() -> String {
     let kde = || read(config.as_ref().map(|one| one.join("kdeglobals")), "Icons", "Theme");
     let gnome = || {
         let out = orden_base::printed::output(
-            std::process::Command::new("gsettings").args([
+            orden_base::outside::command("gsettings").args([
                 "get",
                 "org.gnome.desktop.interface",
                 "icon-theme",

@@ -344,7 +344,7 @@ fn keeps_alive(resolved: &str) -> bool {
     })
 }
 fn bounded(program: &Path, args: Vec<String>, alive: bool) -> Vec<String> {
-    let resolved = std::process::Command::new(program)
+    let resolved = orden_base::outside::command(program)
         .arg("-G")
         .args(&args)
         .stdin(std::process::Stdio::null())
@@ -438,7 +438,7 @@ pub async fn remote_end(webview: Webview, host: String, key: String) -> Result<(
         let mut args = bounded(&program, args, false);
         args.splice(0..0, ["-T", "-o", "BatchMode=yes"].map(str::to_owned));
         args.push(ending_command(&key));
-        let mut ending = std::process::Command::new(program)
+        let mut ending = orden_base::outside::command(program)
             .args(args)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -488,15 +488,15 @@ pub async fn remote_config_open(webview: Webview) -> Result<(), String> {
             return Err("there is no ssh config".to_owned());
         }
         let mut command = if cfg!(windows) {
-            let mut notepad = std::process::Command::new("notepad.exe");
+            let mut notepad = orden_base::outside::command("notepad.exe");
             notepad.arg(&path);
             notepad
         } else if cfg!(target_os = "macos") {
-            let mut open = std::process::Command::new("open");
+            let mut open = orden_base::outside::command("open");
             open.arg("-t").arg(&path);
             open
         } else {
-            let mut open = std::process::Command::new("xdg-open");
+            let mut open = orden_base::outside::command("xdg-open");
             open.arg(&path);
             open
         };

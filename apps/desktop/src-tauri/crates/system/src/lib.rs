@@ -1,4 +1,5 @@
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod address;
 pub mod app_icon;
 pub mod app_place;
 pub mod appearance;

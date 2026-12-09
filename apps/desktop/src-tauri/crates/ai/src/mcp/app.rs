@@ -89,7 +89,7 @@ fn launch() -> Result<(), String> {
     orden_agents::family::keep_the_pipes();
     let program = super::program::program()?;
     let shell = std::env::var_os("ComSpec").unwrap_or_else(|| "cmd.exe".into());
-    let mut command = Command::new(shell);
+    let mut command = orden_base::outside::command(shell);
     command
         .raw_arg(format!(
             "/d /c start \"\" /min \"{}\" {}",
@@ -111,7 +111,7 @@ fn launch() -> Result<(), String> {
     let bundle = program.ancestors().find(|one| one.extension().is_some_and(|ext| ext == "app"));
     match bundle {
         Some(bundle) => quiet(
-            Command::new("open")
+            orden_base::outside::command("open")
                 .args(["-g", "-j"])
                 .arg(bundle)
                 .args(["--args", orden_base::handed::BACKGROUND_FLAG]),
@@ -130,10 +130,13 @@ fn launch() -> Result<(), String> {
 fn detached(program: &Path) -> Result<(), String> {
     use std::os::unix::process::CommandExt as _;
 
-    let mut child =
-        quiet(Command::new(program).arg(orden_base::handed::BACKGROUND_FLAG).process_group(0))
-            .spawn()
-            .map_err(|error| format!("Orden could not be started: {error}"))?;
+    let mut child = quiet(
+        orden_base::outside::command(program)
+            .arg(orden_base::handed::BACKGROUND_FLAG)
+            .process_group(0),
+    )
+    .spawn()
+    .map_err(|error| format!("Orden could not be started: {error}"))?;
     std::thread::spawn(move || child.wait());
     Ok(())
 }

@@ -36,7 +36,7 @@ apparmor_parser --replace --write-cache /etc/apparmor.d/orden-appimage"#;
     pub(super) async fn allow() -> Result<(), String> {
         let image = appimage().ok_or("no AppImage whose path a profile can name")?;
         tauri::async_runtime::spawn_blocking(move || {
-            let status = std::process::Command::new("pkexec")
+            let status = orden_base::outside::command("pkexec")
                 .args(["/bin/sh", "-c", WRITE, "sh"])
                 .arg(&image)
                 .status()

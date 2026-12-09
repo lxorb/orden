@@ -17,7 +17,6 @@ orden-placement = { path = "../placement" }
 orden-system = { path = "../system" }
 orden-web-engine = { path = "../web-engine" }
 tauri.workspace = true
-tauri-plugin-opener.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 base64.workspace = true

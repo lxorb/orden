@@ -685,7 +685,7 @@ fn the_engine_is_ready_within_a_few_times_what_reading_its_config_takes() {
     };
     let read = || {
         let started = Instant::now();
-        let done = std::process::Command::new(&binary)
+        let done = orden_base::outside::command(&binary)
             .args(["debug", "config"])
             .current_dir(&dirs.root)
             .envs(env_of(&launch, "unused", Path::new("/bin/sh"), |_| None))

@@ -39,7 +39,6 @@ objc2-app-kit.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 png.workspace = true
-tauri-plugin-opener.workspace = true
 windows-registry.workspace = true
 windows = { workspace = true, features = [
   "Win32_Devices_HumanInterfaceDevice",

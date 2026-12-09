@@ -229,7 +229,6 @@ mod platform {
 #[cfg(target_os = "macos")]
 #[allow(deprecated)]
 mod platform {
-    use std::process::Command;
 
     use objc2_app_kit::NSWorkspace;
 
@@ -237,7 +236,7 @@ mod platform {
     use crate::app_icon::Source;
 
     fn said(program: &str, args: &[&str]) -> Option<String> {
-        let out = Command::new(program).args(args).output().ok()?;
+        let out = orden_base::outside::command(program).args(args).output().ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     }
     pub fn power() -> Power {

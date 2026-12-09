@@ -174,7 +174,9 @@ pub async fn chatgpt_sign_in(webview: Webview) -> Result<Account, String> {
         .map_err(|error| error.to_string())?;
     let port = listener.local_addr().map_err(|error| error.to_string())?.port();
     let url = oauth::authorize_url(&attempt, port, &found.host, found.client.as_deref());
-    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|error| error.to_string())?;
+    orden_base::lane::off_the_runtime(move || orden_base::outside::open(url))
+        .await
+        .map_err(|error| error.to_string())?;
     let expected = attempt.state.clone();
     let waiting = Arc::clone(&stop);
     let (code, issued) = tauri::async_runtime::spawn_blocking(move || {

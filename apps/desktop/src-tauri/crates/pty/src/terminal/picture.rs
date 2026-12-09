@@ -2,7 +2,7 @@ use std::io::Write;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, SystemTime};
 
 use tauri::{Manager as _, Webview};
@@ -50,7 +50,7 @@ fn script(name: &str) -> String {
     )
 }
 fn carried(program: &Path, args: &[String], bytes: Vec<u8>) -> Result<String, String> {
-    let mut command = Command::new(program);
+    let mut command = orden_base::outside::command(program);
     command.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
@@ -90,7 +90,7 @@ fn said_shell(out: &str) -> Option<&'static str> {
     }
 }
 fn shell_of(program: &Path, args: &[String]) -> Option<&'static str> {
-    let mut command = Command::new(program);
+    let mut command = orden_base::outside::command(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
@@ -296,7 +296,7 @@ mod tests {
             };
             let mut args: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
             args.push(PROBE.to_owned());
-            let mut command = Command::new(&program);
+            let mut command = std::process::Command::new(&program);
             command.args(&args);
             if name != "cmd.exe" {
                 command.env("SHELL", &program);

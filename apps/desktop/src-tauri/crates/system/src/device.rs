@@ -454,7 +454,6 @@ mod platform {
 #[cfg(target_os = "macos")]
 #[allow(deprecated)]
 mod platform {
-    use std::process::Command;
     use std::sync::OnceLock;
 
     use super::{mac, share, Link, Supply, Ticks};
@@ -468,7 +467,7 @@ mod platform {
         }
     }
     fn said(program: &str, args: &[&str]) -> Option<String> {
-        let out = Command::new(program).args(args).output().ok()?;
+        let out = orden_base::outside::command(program).args(args).output().ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     }
     #[allow(unsafe_code)]

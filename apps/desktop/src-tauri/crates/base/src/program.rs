@@ -125,7 +125,7 @@ fn marked_path(printed: &str) -> Option<&str> {
 #[cfg(unix)]
 fn ask_login_shell() -> Option<OsString> {
     let shell = std::env::var_os("SHELL")?;
-    path_from_shell(std::process::Command::new(shell), std::time::Duration::from_secs(5))
+    path_from_shell(crate::outside::command(shell), std::time::Duration::from_secs(5))
 }
 #[cfg(unix)]
 fn path_from_shell(

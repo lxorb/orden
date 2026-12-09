@@ -346,6 +346,12 @@ fn open(spec: &Spec) -> Result<Opened, String> {
     let mut command = CommandBuilder::new(&spec.program);
     command.args(&spec.args);
     command.env_remove(SPEC);
+    for (name, value) in orden_base::outside::env() {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        }
+    }
     if let Some(folder) = &spec.folder {
         command.cwd(folder);
     }
@@ -695,7 +701,7 @@ pub fn forget_record(file: &Path, token: &str) {
 }
 pub fn start(how: &Starter, spec: &Spec) -> Result<u16, String> {
     let told = serde_json::to_string(spec).map_err(|error| error.to_string())?;
-    let mut command = Command::new(&how.program);
+    let mut command = orden_base::outside::command(&how.program);
     command
         .args(&how.args)
         .env(SPEC, told)

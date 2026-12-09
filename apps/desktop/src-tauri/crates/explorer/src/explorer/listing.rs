@@ -283,7 +283,7 @@ fn peeked(mut bytes: Vec<u8>, most: u64) -> Vec<u8> {
 pub async fn explorer_open(app: AppHandle, path: String) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
         let path = asked(&app, &path, Use::Look)?;
-        tauri_plugin_opener::open_path(&path, None::<&str>).map_err(|why| why.to_string())
+        orden_base::outside::open(&path).map_err(|why| why.to_string())
     })
     .await
 }

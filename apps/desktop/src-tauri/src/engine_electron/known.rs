@@ -30,6 +30,6 @@ pub(crate) fn hand_to_the_shell() {
     let Some(shell) = std::env::current_exe().ok().and_then(|exe| shell_around(&exe)) else {
         return;
     };
-    let opened = std::process::Command::new("/usr/bin/open").arg(&shell).status();
+    let opened = orden_base::outside::command("/usr/bin/open").arg(&shell).status();
     std::process::exit(if opened.is_ok_and(|status| status.success()) { 0 } else { 2 });
 }

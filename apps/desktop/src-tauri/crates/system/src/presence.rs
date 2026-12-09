@@ -89,7 +89,7 @@ mod platform {
     }
     pub fn computer_name() -> Option<String> {
         let out = orden_base::printed::output(
-            std::process::Command::new("scutil").args(["--get", "ComputerName"]),
+            orden_base::outside::command("scutil").args(["--get", "ComputerName"]),
             std::time::Duration::from_secs(3),
         )
         .ok()?;

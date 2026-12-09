@@ -2,7 +2,7 @@ use orden_base::Held as _;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -509,7 +509,7 @@ fn spawned(
     cwd: &Path,
     kept: bool,
 ) -> Result<Arc<Started>, String> {
-    let mut command = Command::new(program);
+    let mut command = orden_base::outside::command(program);
     command
         .args(&asked.args)
         .current_dir(cwd)

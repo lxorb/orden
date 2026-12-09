@@ -33,7 +33,7 @@ impl Host for Kept {
         let _ = self.0.emit(EVENT, serde_json::json!({ "id": id, "state": state }));
     }
     fn open(&self, url: &str) -> Result<(), String> {
-        tauri_plugin_opener::open_url(url, None::<&str>).map_err(|error| error.to_string())
+        orden_base::outside::open(url).map_err(|error| error.to_string())
     }
 }
 pub fn hub(app: &AppHandle) -> Arc<Hub> {

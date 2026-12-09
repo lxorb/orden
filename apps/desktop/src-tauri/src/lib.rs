@@ -213,6 +213,7 @@ macro_rules! desktop_commands {
             orden_secrets::chatgpt::chatgpt_token,
             orden_secrets::chatgpt::chatgpt_sign_out,
             orden_system::link_preview::link_preview,
+            orden_system::address::open_address,
             orden_system::appearance::set_frame,
             orden_system::ground::remember_ground,
             orden_import::apple_notes::read_apple_notes,
@@ -441,6 +442,8 @@ compile_error!(
     "desktop builds from apps/desktop/src-tauri/linux/Cargo.toml: run scripts/linux-cef.sh first"
 );
 pub fn run() {
+    #[cfg(desktop)]
+    orden_base::outside::remember();
     #[cfg(target_os = "linux")]
     orden_base::linux::prepare();
     #[cfg(mobile)]

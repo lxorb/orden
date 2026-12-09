@@ -378,10 +378,11 @@ pub fn web_downloads(app: AppHandle) -> Vec<Download> {
     restore(&app);
     held(&app).held.lock().map(|held| held.clone()).unwrap_or_default()
 }
-#[tauri::command(async)]
-pub fn web_download_open(app: AppHandle, id: u64) -> Result<(), String> {
+#[tauri::command]
+pub async fn web_download_open(app: AppHandle, id: u64) -> Result<(), String> {
     let path = held(&app).saved(id)?;
-    tauri_plugin_opener::open_path(&path, None::<&str>)
+    orden_base::lane::off_the_runtime(move || orden_base::outside::open(&path))
+        .await
         .map_err(|error| format!("that file could not be opened: {error}"))
 }
 #[tauri::command(async)]

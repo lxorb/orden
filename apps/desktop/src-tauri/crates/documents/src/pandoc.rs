@@ -18,7 +18,7 @@ const WRITE_FROM: &str =
     "markdown+tex_math_dollars+pipe_tables+task_lists+footnotes+strikeout+hard_line_breaks";
 #[cfg_attr(not(windows), allow(unused_mut))]
 fn pandoc() -> Command {
-    let mut command = Command::new(program());
+    let mut command = orden_base::outside::command(program());
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     command

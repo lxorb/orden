@@ -336,7 +336,7 @@ mod platform {
     fn theme() -> String {
         let gnome = || {
             let out = orden_base::printed::output(
-                std::process::Command::new("gsettings").args([
+                orden_base::outside::command("gsettings").args([
                     "get",
                     "org.gnome.desktop.interface",
                     "icon-theme",

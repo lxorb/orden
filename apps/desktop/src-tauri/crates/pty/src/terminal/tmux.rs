@@ -45,7 +45,7 @@ pub fn listed() -> Vec<Found> {
     let Some(tmux) = program() else {
         return Vec::new();
     };
-    std::process::Command::new(tmux)
+    orden_base::outside::command(tmux)
         .args(["list-sessions", "-F", FORMAT])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

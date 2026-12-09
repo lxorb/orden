@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::{Read as _, Write as _};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -107,7 +107,7 @@ fn asked(job: Job) -> Option<Answer> {
 fn ran(job: &Job) -> Option<Answer> {
     let exe = notifier()?;
     let said = serde_json::to_vec(job).ok()?;
-    let mut child = Command::new(exe)
+    let mut child = orden_base::outside::command(exe)
         .env(ASKED, "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

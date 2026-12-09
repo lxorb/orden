@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead as _, BufReader, Read, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -65,7 +65,7 @@ pub(crate) fn spawn(
     let home = dirs::home_dir();
     let exe = located(command, home.as_deref())?;
     let path = orden_base::program::with_first(exe.parent(), &orden_base::program::search_path());
-    let mut run = Command::new(&exe);
+    let mut run = orden_base::outside::command(&exe);
     run.args(args)
         .env("PATH", path)
         .envs(env)

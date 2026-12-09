@@ -70,13 +70,13 @@ const RELAUNCH: &str = r#"while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep 0.1
 pub async fn move_to_applications(app: tauri::AppHandle) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
         use std::os::unix::process::CommandExt as _;
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
 
         let from = stuck_bundle().ok_or("this copy can update where it is")?;
         let name = from.file_name().ok_or("the app has no name")?;
         let to = applications().ok_or("there is no Applications folder to move to")?.join(name);
         if !to.exists() {
-            let copied = Command::new("/usr/bin/ditto")
+            let copied = orden_base::outside::command("/usr/bin/ditto")
                 .arg(&from)
                 .arg(&to)
                 .status()
@@ -85,12 +85,12 @@ pub async fn move_to_applications(app: tauri::AppHandle) -> Result<(), String> {
                 let _ = std::fs::remove_dir_all(&to);
                 return Err(format!("could not copy the app to {}", to.display()));
             }
-            let _ = Command::new("/usr/bin/xattr")
+            let _ = orden_base::outside::command("/usr/bin/xattr")
                 .args(["-dr", "com.apple.quarantine"])
                 .arg(&to)
                 .status();
         }
-        Command::new("/bin/sh")
+        orden_base::outside::command("/bin/sh")
             .args(["-c", RELAUNCH, "sh"])
             .arg(std::process::id().to_string())
             .arg(&to)

@@ -120,7 +120,7 @@ mod platform {
         write(CURRENT_USER, &registration(&name, &exe.to_string_lossy()))?;
         let page = format!("ms-settings:defaultapps?registeredAppUser={name}");
         app.run_on_main_thread(move || {
-            let _ = tauri_plugin_opener::open_url(page, None::<&str>);
+            let _ = orden_base::outside::open(page);
         })
         .map_err(|error| format!("could not open Settings: {error}"))
     }
@@ -237,7 +237,6 @@ mod platform {
 mod platform {
     use super::{is_ours, kept, ENTRIES};
     use std::path::PathBuf;
-    use std::process::Command;
     use tauri::AppHandle;
     use tauri_plugin_deep_link::DeepLinkExt as _;
 
@@ -290,7 +289,7 @@ mod platform {
     }
     fn handler_of(scheme: &str) -> Option<String> {
         let out = orden_base::printed::output(
-            Command::new("xdg-mime").args([
+            orden_base::outside::command("xdg-mime").args([
                 "query",
                 "default",
                 &format!("x-scheme-handler/{scheme}"),

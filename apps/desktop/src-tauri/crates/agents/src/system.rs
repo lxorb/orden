@@ -59,13 +59,15 @@ fn handed(app: &AppHandle, caller: &Caller, asked: &System) -> Answer {
     }
     let said = target.to_string();
     let done = match (&target, asked.op) {
-        (Target::Url(url), _) => tauri_plugin_opener::open_url(url, None::<&str>),
-        (Target::Path(path), SystemOp::Reveal) => tauri_plugin_opener::reveal_item_in_dir(path),
-        (Target::Path(path), _) => tauri_plugin_opener::open_path(path, None::<&str>),
+        (Target::Url(url), _) => orden_base::outside::open(url).map_err(|why| why.to_string()),
+        (Target::Path(path), SystemOp::Reveal) => {
+            tauri_plugin_opener::reveal_item_in_dir(path).map_err(|why| why.to_string())
+        }
+        (Target::Path(path), _) => orden_base::outside::open(path).map_err(|why| why.to_string()),
     };
     match done {
         Ok(()) => Answer::ok(SystemDone { opened: Some(said), ..SystemDone::default() }),
-        Err(why) => Answer::error(Code::Failed, why.to_string()),
+        Err(why) => Answer::error(Code::Failed, why),
     }
 }
 enum Target {

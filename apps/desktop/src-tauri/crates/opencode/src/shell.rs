@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use crate::env::{Dirs, HOME_VAR, MOVED, SECRETS, UNSET_SUFFIX, USER_PREFIX, USER_SHELL_VAR};
 
@@ -60,7 +60,7 @@ pub fn wrapped() -> ExitCode {
         return ExitCode::from(127);
     };
     let (gone, set) = shell_env(get);
-    let mut command = Command::new(&real);
+    let mut command = orden_base::outside::command(&real);
     command.args(std::env::args_os().skip(1));
     for name in gone {
         command.env_remove(name);

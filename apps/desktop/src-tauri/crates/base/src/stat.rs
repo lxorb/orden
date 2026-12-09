@@ -32,14 +32,14 @@ pub fn read(pid: impl std::fmt::Display) -> Option<Stat> {
 }
 pub fn running(pid: u32) -> bool {
     if cfg!(windows) {
-        let listed = std::process::Command::new("tasklist")
+        let listed = crate::outside::command("tasklist")
             .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
             .output()
             .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
             .unwrap_or_default();
         listed.contains(&format!("\"{pid}\""))
     } else {
-        let state = std::process::Command::new("ps")
+        let state = crate::outside::command("ps")
             .args(["-o", "stat=", "-p", &pid.to_string()])
             .output()
             .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())

@@ -9,6 +9,7 @@ pub mod letters;
 #[cfg(target_os = "linux")]
 pub mod linux;
 pub mod logs;
+pub mod outside;
 pub mod paths;
 #[cfg(desktop)]
 pub mod printed;

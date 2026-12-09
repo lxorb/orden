@@ -850,7 +850,7 @@ pub fn link_to(target: &Path, link: &Path) -> bool {
     if std::os::windows::fs::symlink_dir(target, link).is_ok() {
         return true;
     }
-    std::process::Command::new("cmd")
+    crate::outside::command("cmd")
         .args(["/C", "mklink", "/J"])
         .arg(link)
         .arg(target)
@@ -922,7 +922,7 @@ pub fn same_entry(one: &Path, other: &Path) -> bool {
 #[cfg(all(any(test, feature = "testing"), any(target_os = "linux", target_os = "macos")))]
 pub fn pipe_in(folder: &Path) -> PathBuf {
     let pipe = folder.join("pipe.txt");
-    let made = std::process::Command::new("mkfifo").arg(&pipe).status().expect("mkfifo ran");
+    let made = crate::outside::command("mkfifo").arg(&pipe).status().expect("mkfifo ran");
     assert!(made.success());
     pipe
 }

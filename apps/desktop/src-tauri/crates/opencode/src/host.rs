@@ -1,6 +1,6 @@
 use orden_base::Held as _;
 use std::net::TcpListener;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -96,7 +96,7 @@ impl Running {
             None => None,
         };
         let line = Line { port, password, token, keys: keys::secrets_in(launch.auth.as_ref()) };
-        let mut command = Command::new(&launch.binary);
+        let mut command = orden_base::outside::command(&launch.binary);
         command
             .args(["serve", "--hostname", "127.0.0.1", "--port", &line.port.to_string()])
             .current_dir(&launch.dirs.root)
@@ -337,7 +337,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let engine_of = |seconds: &str| {
             let (child, family) =
-                family::spawn(Command::new("sleep").arg(seconds)).expect("a process");
+                family::spawn(std::process::Command::new("sleep").arg(seconds)).expect("a process");
             let line = Line { port: 1, password: "pw".into(), token: None, keys: Vec::new() };
             let launch = Launch {
                 binary: "sleep".into(),

@@ -124,3 +124,32 @@ fn no_message_to_a_page_is_built_with_its_window_lock_held() {
         "the lock lives until the message is handled, and focusing a page then deadlocks with any event sent to it: use `current_window()`"
     );
 }
+#[test]
+fn every_program_orden_starts_leaves_what_orden_set_for_itself() {
+    let starts = ["Command::new(", "CommandBuilder::new(", "tauri_plugin_opener::open_"];
+    let mut found = Vec::new();
+    for (name, path) in crate::sources() {
+        if name == "crates/base/src/outside.rs" || path.extension().is_none_or(|ext| ext != "rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let lines: Vec<&str> = text.lines().collect();
+        for (at, line) in lines.iter().enumerate() {
+            let code = line.trim_start();
+            let tests = code.starts_with("#[cfg(test)]") || code.starts_with("#[cfg(all(test");
+            if tests
+                && lines.get(at + 1).is_some_and(|next| {
+                    let next = next.trim();
+                    next.starts_with("mod ") && next.ends_with('{')
+                })
+            {
+                break;
+            }
+            let given = code.contains("CommandBuilder::new(") && text.contains("outside::env()");
+            if !code.starts_with("//") && !given && starts.iter().any(|one| code.contains(one)) {
+                found.push(format!("{name}:{}", at + 1));
+            }
+        }
+    }
+    assert!(found.is_empty(), "started past `orden_base::outside`: {found:?}");
+}

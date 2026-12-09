@@ -83,7 +83,7 @@ mod mac {
         read_from(&base)
     }
     pub fn open_setting() -> Result<(), String> {
-        std::process::Command::new("open")
+        orden_base::outside::command("open")
             .arg("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")
             .spawn()
             .map(|_| ())

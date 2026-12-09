@@ -166,6 +166,10 @@ export async function openExternal(url: string): Promise<boolean> {
     window.open(address, '_blank', 'noopener')
     return true
   }
+  if (isDesktop && !inElectron) {
+    await invoke('open_address', { address })
+    return true
+  }
   const { openUrl } = await import('@tauri-apps/plugin-opener')
   await openUrl(address)
   return true

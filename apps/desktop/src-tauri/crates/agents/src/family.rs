@@ -38,7 +38,10 @@ impl Family {
             }
             let pid = self.pid.to_string();
             std::thread::spawn(move || {
-                let _ = quiet(Command::new("taskkill").args(["/T", "/F", "/PID", &pid])).status();
+                let _ = quiet(
+                    orden_base::outside::command("taskkill").args(["/T", "/F", "/PID", &pid]),
+                )
+                .status();
             });
         }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -47,7 +50,8 @@ impl Family {
         {
             let group = format!("-{}", self.pid);
             std::thread::spawn(move || {
-                let _ = quiet(Command::new("kill").args(["-KILL", "--", &group])).status();
+                let _ = quiet(orden_base::outside::command("kill").args(["-KILL", "--", &group]))
+                    .status();
             });
         }
     }
