@@ -196,7 +196,7 @@ describe('a published note', () => {
     expect(answer.text).toContain('<h2 id="a-table">')
     expect(answer.text).toContain('href="#a-table"')
   })
-  test('renders maths, a chart and every callout without a script', async () => {
+  test('renders maths, a chart and every callout, and allows no script but the copy button’s', async () => {
     const answer = await published()
     expect(answer.text).toContain('class="katex"')
     expect(answer.text).toContain('class="katex-display"')
@@ -209,7 +209,7 @@ describe('a published note', () => {
     expect(answer.text).toContain('data-callout="important"')
     expect(answer.text).not.toContain('callout-caution')
     expect(answer.text).not.toContain('callout-important')
-    expect(answer.headers.get('content-security-policy')).toContain("script-src 'none'")
+    expect(answer.headers.get('content-security-policy')).toMatch(/; script-src 'sha256-[^' ]+'; /)
   })
   test('shows what it embeds and says what it cannot show', async () => {
     const answer = await published()

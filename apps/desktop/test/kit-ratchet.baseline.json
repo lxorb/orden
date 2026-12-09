@@ -2589,7 +2589,7 @@
   },
   "packages/editor/src/live-preview/widgets.ts": {
     "hand-made": 4,
-    "icon": 6
+    "icon": 3
   },
   "packages/editor/src/review/marks.ts": {
     "hand-made": 1
@@ -2611,9 +2611,16 @@
     "colour": 8,
     "icon": 11
   },
+  "packages/markdown/src/code.ts": {
+    "icon": 3
+  },
   "services/sync/src/sync-server-accounts/src/addresses.ts": {
     "hand-made": 1,
     "server": 10
+  },
+  "services/sync/src/sync-server-blog/src/copy.ts": {
+    "hand-made": 1,
+    "icon": 1
   },
   "services/sync/src/sync-server-blog/src/page.css": {
     "kit-name": 2,

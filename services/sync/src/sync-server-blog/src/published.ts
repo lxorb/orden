@@ -16,6 +16,7 @@ import {
 } from '../../sync-server/src/api'
 import { blobKey, noteKey, readSpaceFiles } from '../../sync-server-engine/src/api'
 import { type Around, blobUrl, type Drawn, filesOf, isMarkdown, type Listed, pagesOf } from './around'
+import { COPY_SCRIPT, copySource } from './copy'
 import { markdownNote } from './markdown'
 import { MATH_CSS, MATH_CSS_PATH, MATH_FONTS } from './math'
 import { planeNote } from './plane'
@@ -32,9 +33,10 @@ const AT = '/p/_'
 const MATH_SHEET = MATH_CSS.replaceAll('url(/s/', `url(${AT}/s/`)
 const MOST_LISTED = 500
 const MOST_CHECKED = 20
+const NO_SCRIPT = "script-src 'none'"
 const POLICY = [
   "default-src 'none'",
-  "script-src 'none'",
+  NO_SCRIPT,
   "connect-src 'none'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
@@ -124,6 +126,9 @@ interface Look {
   theme: Theme | null
   author: string | null
 }
+function offersCopy(drawn: Drawn): boolean {
+  return !drawn.wide && drawn.body.includes('<pre><code')
+}
 function pageOf(drawn: Drawn, env: Env, look: Look): string {
   const sheets = [`${AT}${PAGE_CSS_PATH}`]
   if (drawn.body.includes('class="katex')) sheets.push(`${AT}${MATH_CSS_PATH}`)
@@ -141,6 +146,7 @@ function pageOf(drawn: Drawn, env: Env, look: Look): string {
     sheets,
   )
   const robots = look.indexed ? '' : '\n<meta name="robots" content="noindex">'
+  const script = !look.base && offersCopy(drawn) ? `\n<script>${COPY_SCRIPT}</script>` : ''
   const theme = look.theme ? ` data-theme="${look.theme}"` : ''
   return `<!doctype html>
 <html lang="en"${theme}><head>
@@ -148,7 +154,7 @@ ${look.base ? `<base href="${escape(look.origin)}/">\n` : ''}${head}${robots}
 </head><body>
 <main id="write"${drawn.wide ? ' class="wide"' : ''}>${drawn.body}
 <footer><span>Published with <a href="${escape(siteOrigin(env))}">Orden</a></span></footer>
-</main></body></html>`
+</main>${script}</body></html>`
 }
 function html(body: string, status: number, headers: Record<string, string>): Response {
   return new Response(body, {
@@ -212,6 +218,9 @@ export async function servePublished(env: Env, url: URL, _request: Request): Pro
   })
   return html(page, 200, {
     'cache-control': 'public, max-age=60',
+    ...(offersCopy(drawn)
+      ? { 'content-security-policy': POLICY.replace(NO_SCRIPT, `script-src ${await copySource()}`) }
+      : {}),
     ...(options.indexed ? {} : { 'x-robots-tag': 'noindex' }),
   })
 }

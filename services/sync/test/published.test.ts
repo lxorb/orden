@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { previewPublished, servePublished } from '../src/sync-server-blog/src/api'
@@ -104,6 +105,49 @@ describe('a published note', () => {
     expect(sheet.status).toBe(200)
     expect(sheet.headers.get('content-type')).toContain('text/css')
     expect((await open('/p/_/s/nothing.css')).status).toBe(404)
+  })
+})
+describe('the copy button of a code block', () => {
+  const CODE = '# Setup\n\n```sh\nls -la\n```\n'
+  const scripts = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, words = '']) => words)
+  test('comes from the one script the page allows', async () => {
+    publish(await addNote('Setup.md', CODE), 'setup-a1')
+    const page = await open('/p/setup-a1')
+    const [script = '', ...more] = scripts(page.text)
+    const allowed =
+      /; script-src 'sha256-([^' ]+)'; /.exec(page.headers.get('content-security-policy') ?? '')?.[1] ?? ''
+    const hash = Array.from(atob(allowed), (one) => one.charCodeAt(0).toString(16).padStart(2, '0')).join('')
+    expect(script).toContain('Copy code')
+    expect(more).toEqual([])
+    expect(hash).toBe(createHash('sha256').update(script).digest('hex'))
+  })
+  test('also where the code has no language, is indented or comes from an embedded note', async () => {
+    publish(await addNote('Inner.md', CODE), 'inner-a1')
+    for (const [name, content] of Object.entries({
+      plain: '```\nls\n```\n',
+      indented: 'Run\n\n    ls\n',
+      titled: '```sh title="x.sh"\nls\n```\n',
+      embeds: '![[Inner]]\n',
+    })) {
+      publish(await addNote(`${name}.md`, content), `${name}-a1`)
+      expect(scripts((await open(`/p/${name}-a1`)).text), name).toHaveLength(1)
+    }
+  })
+  test('is not on a page without code, on a canvas or in the preview, which run no script', async () => {
+    const canvas = writeCanvas({
+      ...emptyCanvas(),
+      nodes: [{ id: 'a', type: 'text', text: CODE, x: 0, y: 0, width: 240, height: 80 }],
+    })
+    publish(await addNote('Words.md', 'Words and `code`, and <pre><code>written</code></pre>.\n'), 'words-a1')
+    publish(await addNote('Board.canvas', canvas), 'board-a1')
+    for (const slug of ['words-a1', 'board-a1', 'nothing-a1']) {
+      const page = await open(`/p/${slug}`)
+      expect(page.text, slug).not.toContain('<script')
+      expect(page.headers.get('content-security-policy'), slug).toContain("script-src 'none'")
+    }
+    const preview = await previewPublished(env, space, await addNote('Setup.md', CODE), {}, 'light', 'https://orden.so')
+    expect(preview.headers.get('content-security-policy')).toContain("script-src 'none'")
+    expect(await preview.text()).not.toContain('<script')
   })
 })
 describe('the head of a published page', () => {

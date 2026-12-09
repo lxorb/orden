@@ -70,6 +70,8 @@ function pageCss(): string {
       `@media print { :root, :root[data-theme='dark'] {${light}} }`,
       read(new URL('base.css', THEMES)),
       read(new URL('document.css', THEMES)),
+      read(new URL('fence-buttons.css', THEMES)),
+      read(new URL('fence-page.css', THEMES)),
       read(new URL('page.css', BLOG)),
     ].join('\n'),
   )

@@ -1,4 +1,5 @@
 import { calloutIconParts } from '@orden/markdown/callouts'
+import { COPY_CODE } from '@orden/markdown/code'
 import { OrdenWidget, type Place } from './widget'
 import { EditorView } from '@codemirror/view'
 import { iconElement } from '../icon'
@@ -165,12 +166,12 @@ export class FenceHeaderWidget extends OrdenWidget {
     const copy = document.createElement('button')
     copy.className = 'orden-fence-copy'
     copy.type = 'button'
-    copy.title = 'Copy'
-    copy.setAttribute('aria-label', 'Copy code')
+    copy.title = COPY_CODE.title
+    copy.setAttribute('aria-label', COPY_CODE.label)
     const draw = (paths: string[]) => {
       copy.replaceChildren()
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      svg.setAttribute('viewBox', '0 0 14 14')
+      svg.setAttribute('viewBox', COPY_CODE.box)
       for (const d of paths) {
         const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path')
         shape.setAttribute('d', d)
@@ -178,21 +179,19 @@ export class FenceHeaderWidget extends OrdenWidget {
       }
       copy.append(svg)
     }
-    const SHEETS = ['M5 5h7v7H5z', 'M2 9V2h7']
-    const TICK = ['M2.5 7.5l3 3 6-6']
-    draw(SHEETS)
+    draw(COPY_CODE.sheets)
     const take = () => {
       navigator.clipboard
         .writeText(fenceCodeAt(view.state, block.at))
         .then(() => {
           copy.classList.add('orden-fence-copied')
-          copy.title = 'Copied'
-          draw(TICK)
+          copy.title = COPY_CODE.copied
+          draw(COPY_CODE.tick)
           window.setTimeout(() => {
             copy.classList.remove('orden-fence-copied')
-            copy.title = 'Copy'
-            draw(SHEETS)
-          }, 1400)
+            copy.title = COPY_CODE.title
+            draw(COPY_CODE.sheets)
+          }, COPY_CODE.shownFor)
         })
         .catch(() => undefined)
     }

@@ -55,7 +55,8 @@ TREE = """
   const out = []
   const walk = (node, depth) => {
     for (const child of node.children) {
-      const classes = [...child.classList].sort().join('.')
+      if (child.matches('.orden-fence-copy')) continue
+      const classes = [...child.classList].filter((one) => one !== 'orden-fence').sort().join('.')
       out.push('  '.repeat(depth) + child.tagName.toLowerCase() + (classes ? '.' + classes : ''))
       walk(child, depth + 1)
     }
@@ -72,9 +73,9 @@ ALLOWED = [
     "the mermaid diagram, which this drive publishes through the API rather than"
     " from the app, so nothing has drawn its picture and the fence stays code",
     "a tag, which is a link to the search in the app and words on a page",
+    "the copy button of a code block, which the page's one script adds",
 ]
-OWN_SCRIPT = "/s/"
-THEME_LINE = "orden:site-theme"
+COPY_SCRIPT = "orden-fence-copy"
 CHROME = re.compile(r"^(?:p\.back|p\.by|footer|div\.orden-note-head)$")
 PROPERTIES = "div.properties"
 def depth_of(line: str) -> int:
@@ -278,17 +279,23 @@ def main() -> int:
                }))"""
         )
         for one in carried:
-            if one["kind"] == "application/json":
-                say("allowed: the graph's own data, which is not code")
-            elif one["src"]:
-                if one["src"].startswith(OWN_SCRIPT):
-                    say(f"allowed: the site's own script at {one['src']}")
-                else:
-                    wrong(f"the published page carries somebody else's script: {one['src']!r}")
-            elif THEME_LINE in one["words"]:
-                say("allowed: the one inline line that sets the theme before the first paint")
-            else:
-                wrong(f"the published page carries an inline script: {one['words'][:80]!r}")
+            if one["src"] or COPY_SCRIPT not in one["words"]:
+                wrong(f"the published page carries a script of its own: {one['src'] or one['words'][:80]!r}")
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=ORIGIN)
+        blocks = page.locator("#write pre > code")
+        for at in range(blocks.count()):
+            code = blocks.nth(at)
+            button = code.locator("xpath=..").get_by_role("button", name="Copy code")
+            code.hover()
+            button.click()
+            page.wait_for_function("(one) => one.title === 'Copied'", arg=button.element_handle())
+            copied = page.evaluate("() => navigator.clipboard.readText()")
+            if f"{copied}\n" != code.evaluate("(one) => one.textContent"):
+                wrong(f"the copy button of code block {at} copied {copied[:80]!r}")
+        if blocks.count():
+            say(f"{blocks.count()} code blocks copy their own code")
+        else:
+            wrong("the published page has no code block to copy")
         if not page.evaluate(
             "() => [...document.styleSheets].some((one) => (one.href ?? '').includes('/s/'))"
         ):
