@@ -251,6 +251,14 @@ export class SpaceState {
     this.namesAt = names
     return out
   }
+  placeOf(id: string): string | undefined {
+    const path = this.paths().get(id)
+    const parent = this.shown().entries.get(id)?.parent
+    if (path === undefined || parent === undefined) return undefined
+    if (parent === null) return path
+    const folder = this.entries.get(parent)?.local_path
+    return folder ? joined(folder, nameOf(path)) : undefined
+  }
   private pathed(paths: Map<string, string>, shown: TreeState, id: string): boolean {
     const names = this.namesAt
     const entry = shown.entries.get(id)
@@ -727,7 +735,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     .filter((entry) => entry.kind === 'folder' && !entry.local_path && wanted.has(entry.id))
     .sort((a, b) => depth(wanted.get(a.id) ?? '') - depth(wanted.get(b.id) ?? ''))
   for (const entry of folders) {
-    const want = wanted.get(entry.id)
+    const want = space.placeOf(entry.id)
     if (want === undefined || entry.local_path || !(await cleared(want)) || space.at(want)) continue
     if (!(await makes(want))) continue
     entry.local_path = want

@@ -200,14 +200,13 @@ export async function lostBytes(core: Core, space: SpaceState, ops: readonly Op[
 export async function settleFiles(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
   const blobs = core.world.blobs
   if (!blobs) return true
-  const wanted = space.paths()
   for (const entry of [...space.entries.values()]) {
     if (entry.kind !== 'file' || entry.seq === null) continue
     const heardGone = entry.deleted && entry.local_path !== '' && core.touched.has(entry.id)
     if (entry.deleted && !heardGone) continue
     if (core.isHeld(entry.id) || (!heardGone && !space.isLive(entry.id)) || space.foreign(entry.id)) continue
     if (waitingCreate(space, entry.id)) continue
-    const path = entry.local_path || wanted.get(entry.id)
+    const path = entry.local_path || space.placeOf(entry.id)
     if (!path) continue
     const changedThere = entry.file_key !== null && entry.file_key !== entry.written_hash
     if (!core.touched.has(entry.id) && !changedThere && entry.local_path) continue

@@ -230,3 +230,25 @@ describe('a file changed here whose delete is heard from the account (#2247)', (
     expect(entry.local_path).toBe('')
   })
 })
+describe('a file that comes down into a folder not yet where the app shows it (lxorb/orden-issues#2080)', () => {
+  test('lands in that folder and makes no folder nobody holds', async () => {
+    const { disk, entry, core } = fixture('x')
+    await disk.remove(`${ROOT}/App.application`)
+    await disk.mkdir(`${ROOT}/Work`)
+    const folder = { ...row('w', 'Plans', 'Work', ''), kind: 'folder', file_key: null, written_hash: null }
+    entry.parent = 'w'
+    const space = new SpaceState(
+      { space_id: 's', root: ROOT, cursor: 9, role: 'owner', store: null },
+      [folder, entry],
+      [],
+      'd',
+      {
+        platform: 'linux',
+        foldsCase: false,
+      } as never,
+    )
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    expect(entry.local_path).toBe('Work/App.application')
+    expect([...disk.folders].sort()).toEqual([ROOT, `${ROOT}/Work`])
+  })
+})

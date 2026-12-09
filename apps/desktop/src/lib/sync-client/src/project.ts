@@ -49,7 +49,7 @@ export async function project(
   folded = false,
 ): Promise<Change[]> {
   if (core.pinned.has(entry.id) || space.foreign(entry.id)) return []
-  const path = entry.local_path || space.paths().get(entry.id)
+  const path = entry.local_path || space.placeOf(entry.id)
   if (!path) return []
   const holder = space.at(path)
   if (holder && holder !== entry) return []

@@ -488,15 +488,12 @@ async function spare(
   }
 }
 async function ownPlace(core: Core, space: SpaceState, id: string, asked: string): Promise<string> {
-  const wanted = space.paths().get(id)
-  if (wanted === undefined) return asked
-  const parent = space.entries.get(space.entries.get(id)?.parent ?? '')
-  const want = parent?.local_path ? joined(parent.local_path, nameOf(wanted)) : wanted
-  if (space.key(want) === space.key(asked) || space.at(want)) return asked
+  const want = space.placeOf(id)
+  if (want === undefined || space.key(want) === space.key(asked) || space.at(want)) return asked
   const full = (at: string) => core.world.join(space.row.root, at)
   if (await core.world.disk.exists(full(want))) return asked
+  if (folderOf(want) && !(await core.world.disk.exists(full(folderOf(want))))) return asked
   try {
-    await core.world.disk.mkdir(full(folderOf(want)))
     await core.world.disk.move(full(asked), full(want), space.entries.get(id)?.kind === 'folder' ? 'folder' : 'file')
   } catch {
     return asked
