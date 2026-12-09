@@ -73,6 +73,12 @@ describe('random walks, the engine as every device', () => {
   test('seed 8217595 of the tree on many devices, whose note moved into a new folder was deleted with it unsent, keeps every word (lxorb/orden-issues#2065)', async () => {
     expect((await engine(crowded(8217595, 'tree'))).failures).toEqual([])
   })
+  test.each([8482890, 8515120])(
+    'seed %i of the web, whose device restores a folder a restore inside it already brought back, keeps what was restored (lxorb/orden-issues#2057)',
+    async (seed) => {
+      expect((await engine(crowded(seed, 'web'))).failures).toEqual([])
+    },
+  )
   test.fails(
     'known failure: seed 8165177 of the web loses a note joined into a folder deleted and put back (lxorb/orden-issues#2063)',
     async () => {

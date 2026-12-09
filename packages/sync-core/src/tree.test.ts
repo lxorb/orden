@@ -407,6 +407,19 @@ describe('tree', () => {
     })
     expect(live(state, 'n')).toBe(false)
   })
+  test('a restore that lands where another device put it unseen is kept from a delete of that folder (lxorb/orden-issues#2057)', () => {
+    const state = treeState()
+    create(state, 'n', 'Plan.md')
+    mkdir(state, 'f', 'Work')
+    const seen = state.cursor
+    applyOp(state, { op: opId(), t: 'move', id: 'n', parent: 'f', seen }, PHONE)
+    applyOp(state, { op: opId(), t: 'delete', id: 'n', seen: state.cursor }, PHONE)
+    applyOp(state, { op: opId(), t: 'restore', id: 'n', seen }, OWNER)
+    expect(state.entries.get('n')?.parent).toBe('f')
+    expect(applyOp(state, { op: opId(), t: 'delete', id: 'f', seen }, OWNER)).toMatchObject({ refused: 'edited' })
+    expect([live(state, 'f'), live(state, 'n')]).toEqual([true, true])
+    expect(applyOp(state, { op: opId(), t: 'delete', id: 'n', seen }, OWNER)).toMatchObject({ ok: true })
+  })
   test('a delete of a note another device renamed or moved unseen leaves it', () => {
     const state = treeState()
     create(state, 'n', 'Plan.md')

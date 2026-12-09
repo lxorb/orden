@@ -345,7 +345,7 @@ class Run {
       const came = [...after.keys()].filter((id) => !shown.has(id) && !holding.has(id) && this.binned.has(words(id)))
       const back = new Set([action.id, ...came])
       for (const id of back) {
-        this.book.restored.set(id, at)
+        if (!shown.has(id)) this.book.restored.set(id, at)
         for (const marker of this.binned.get(words(id)) ?? []) this.book.retired.delete(marker)
       }
       this.trash.set(

@@ -239,7 +239,8 @@ function changedSince(entry: TreeEntry, seen: number, device: string | undefined
 }
 function othersSince(entry: TreeEntry, seen: number, device: string | undefined): boolean {
   const place = placing(entry)
-  const byOther = place.by !== undefined && (device === undefined || place.by !== device)
+  const ownSince = device !== undefined && (entry.changesBy?.[device] ?? -1) >= place.seq
+  const byOther = place.by !== undefined && !ownSince && (device === undefined || place.by !== device)
   return (place.seq > seen && byOther) || writtenSince(entry, seen, device) || othersAfter(entry, seen, device)
 }
 class Rules {
@@ -425,7 +426,7 @@ class Rules {
     }
     const batch = entry.deletedIn
     reviveAbove(state, entry.parent, device, op.seen)
-    revive(state, entry, device)
+    revive(state, entry, device, op.seen)
     if (entry.kind === 'folder' && batch !== undefined) {
       for (const one of under(state, entry.id)) {
         if (one.deleted && one.deletedIn === batch) revive(state, one, device)
