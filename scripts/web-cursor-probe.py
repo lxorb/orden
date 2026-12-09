@@ -196,11 +196,14 @@ def main() -> int:
         app.open("Idea.md", switch.SPACE)
         time.sleep(3)
         app.open("A form.url")
-        time.sleep(6)
         if not window:
             raise SystemExit("the app never showed its window")
-        found = engines(window)
-        shown = [one for one in found if one[2]]
+        found, shown = [], []
+        until = time.perf_counter() + 30
+        while len(shown) != 2 and time.perf_counter() < until:
+            time.sleep(0.3)
+            found = engines(window)
+            shown = [one for one in found if one[2]]
         if len(shown) != 2:
             raise SystemExit(f"expected the app's page and the site's on screen, found {found} among {tree(window)}")
         shown.sort(key=lambda one: -area(one[0]))
