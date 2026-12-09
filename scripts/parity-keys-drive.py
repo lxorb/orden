@@ -891,7 +891,11 @@ return true
         else:
             self.judged(4, check, said["web"], said["note"])
     def strip_click(self, tab: str) -> bool:
-        box = self.js(f"(() => {{ const one = [...document.querySelectorAll('.pick[data-tab=\"' + {json.dumps(tab)} + '\"]')].find((it) => it.getBoundingClientRect().width > 0); const r = one?.getBoundingClientRect(); return r ? {{ x: r.x + r.width / 2, y: r.y + r.height / 2 }} : null }})()")
+        pick = f"[...document.querySelectorAll('.pick[data-tab=\"' + {json.dumps(tab)} + '\"]')].find((it) => it.getBoundingClientRect().width > 0)"
+        if self.js(f"(() => {{ const one = {pick}; one?.closest('.tab')?.scrollIntoView({{ block: 'nearest', inline: 'nearest' }}); return !!one }})()") is not True:
+            return False
+        time.sleep(0.4)
+        box = self.js(f"(() => {{ const one = {pick}; const r = one?.getBoundingClientRect(); if (!r) return null; const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y)?.closest('.pick') === one ? {{ x, y }} : null }})()")
         if not isinstance(box, dict):
             return False
         self.keys.click(*self.screen.at(box["x"], box["y"]))
