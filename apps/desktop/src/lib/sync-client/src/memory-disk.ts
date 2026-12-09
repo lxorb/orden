@@ -93,8 +93,9 @@ export class MemoryDisk implements Disk {
     }
     for (const one of [...this.folders]) if (inside(one)) this.folders.delete(one)
   }
-  holds(folder: string): Promise<readonly string[]> {
+  holds(folder: string): Promise<readonly string[] | null> {
     const at = this.found(folder) ?? folder
+    if (this.files.has(at) || this.bytes.has(at)) return Promise.resolve(null)
     return Promise.resolve(this.all().filter((one) => one.startsWith(`${at}/`)))
   }
   mkdir(path: string): Promise<void> {

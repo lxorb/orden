@@ -651,6 +651,12 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     for (const entry of due) {
       const want = wanted.get(entry.id)
       if (want === undefined || !entry.local_path || entry.local_path === want) continue
+      if (space.key(want).startsWith(space.key(`${entry.local_path}${SEP}`))) {
+        const out = aside(entry.local_path, entry.id)
+        if (!(await moves(entry, out))) continue
+        progress += 1
+        continue
+      }
       if (waits(want)) continue
       const holder = space.at(want)
       if (holder && holder !== entry && busy(holder.id)) continue
@@ -668,12 +674,12 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
           arriving.delete(space.key(want))
           continue
         }
-        const empty = (await how.disk.holds?.(full(want)))?.length === 0
-        if (!empty || !(await removes(want, 'folder'))) {
+        const held = orphan === undefined ? null : await how.disk.holds?.(full(orphan))
+        if (orphan === undefined || held?.length !== 0 || !(await removes(orphan, 'folder'))) {
           if (!busy(entry.id)) await lostFrom(entry, entry.local_path)
           continue
         }
-        if (orphan !== undefined) space.emptied.delete(orphan)
+        space.emptied.delete(orphan)
       }
       if (!(await cleared(folderOf(want)))) continue
       const room = folderOf(want) ? space.at(folderOf(want)) : null
