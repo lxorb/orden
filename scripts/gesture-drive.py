@@ -99,6 +99,10 @@ SHOWN = (
     "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible);"
     " return all[0] ? { tab: all[0][0], pane: all[0][1].sent.pane } : null })()"
 )
+STATE = (
+    "orden.pages.each().map(([tab, one]) => ({ tab, url: one.url, live: one.live, blank: one.blank,"
+    " committed: one.committed, shown: one.shown, loading: one.loading, sent: one.sent }))"
+)
 RUN_IN_THE_PAGE = (
     "const shown = {shown}; if (!shown) return false;"
     " await window.__TAURI_INTERNALS__.invoke('web_pause', {{ tab: shown.tab, paused: false }}); return true"
@@ -111,7 +115,7 @@ def the_page(app: App) -> tuple[str, tuple[float, float]]:
         time.sleep(0.5)
     inner = app.eval(INNER)
     if not isinstance(shown, dict) or not isinstance(inner, dict):
-        raise SystemExit(f"the page was never shown: {shown} {inner}")
+        raise SystemExit(f"the page was never shown: {shown} {inner} {json.dumps(app.eval(STATE))}")
     pane = shown["pane"]
     across, down = pane["x"] + pane["width"] / 2, pane["y"] + pane["height"] / 2
     if sys.platform == "darwin":
@@ -167,6 +171,8 @@ def main() -> int:
         until = time.monotonic() + 90
         while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
             time.sleep(1)
+        if app.eval("!!orden.workspace") is not True:
+            raise SystemExit("the workspace never came up")
         forward(app, process.pid)
         time.sleep(2)
         app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
