@@ -155,30 +155,41 @@ test('a folder joined and shown is deleted whole (lxorb/orden-issues#2033)', asy
   await bin(here, 'Work')
   expect(await tree()).toEqual(['Ideas.md'])
 })
-test('a folder made under the name the account gave another of this device, deleted at once, leaves that one (seed 1039019400)', async () => {
-  const account = new ReferenceAccount(new Clock(), SEEDED)
-  const during: (() => Promise<void>)[] = []
-  const heard = async (device: string, route: Route, body: Uint8Array) => {
-    const answer = await account.handle(device, route, body)
-    if (route === 'ops') await during.shift()?.()
-    return answer
+describe('a folder made under the name the account gave another of this device (seed 1039019400)', () => {
+  async function namesakes(...acts: ((here: FreshDevice) => Promise<unknown>)[]) {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const during = [...acts]
+    const heard = async (device: string, route: Route, body: Uint8Array) => {
+      const answer = await account.handle(device, route, body)
+      if (route === 'ops' && device === 'here') await during.shift()?.(here)
+      return answer
+    }
+    const here = await freshDevice({ handle: heard }, 'here')
+    expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
+    await here.engine.pass('sim')
+    const rename = { op: 'there.1', t: 'rename', id: 'n2', name: 'work', seen: 2 }
+    await account.handle('there', 'ops', frame({ ops: [rename] }))
+    await folder(here, 'Work')
+    await move(here, 'Plan.md', 'Work/Plan.md')
+    await passes(here)
+    expect(during).toEqual([])
+    return (await account.view()).entries.map((one) => one.name).sort()
   }
-  const here = await freshDevice({ handle: heard }, 'here')
-  expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
-  await passes(here)
-  const rename = { op: 'there.1', t: 'rename', id: 'n2', name: 'work', seen: 2 }
-  await account.handle('there', 'ops', frame({ ops: [rename] }))
-  await folder(here, 'Work')
-  await move(here, 'Plan.md', 'Work/Plan.md')
-  during.push(
-    () => folder(here, 'Work 2'),
-    async () => {
-      await bin(here, 'Work 2')
-    },
-  )
-  await passes(here)
-  expect(during).toEqual([])
-  expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Plan.md', 'Work 2', 'work'])
+  test('deleted at once, leaves that one', async () => {
+    const names = await namesakes(
+      (here) => folder(here, 'Work 2'),
+      (here) => bin(here, 'Work 2'),
+    )
+    expect(names).toEqual(['Plan.md', 'Work 2', 'work'])
+  })
+  test('stays with what is in it when that one is deleted', async () => {
+    const names = await namesakes(async (here) => {
+      await folder(here, 'Work 2')
+      await folder(here, 'Work 2/Sub')
+      await bin(here, 'Work')
+    })
+    expect(names).toEqual(['Sub', 'Work 3', 'work'])
+  })
 })
 describe('a new file acted on while the account joins it to the same file it has (lxorb/orden-issues#2033)', () => {
   const cases = [

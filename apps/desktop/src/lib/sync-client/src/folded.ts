@@ -1,8 +1,8 @@
-import type { Op } from '@orden/sync-core'
+import { nameKey, type Op } from '@orden/sync-core'
 import type { Outboxed, SpaceState } from './places'
 import type { Disk } from './world'
 import { goneRow, type Outgoing, outgoingBytes } from './records'
-import { put, remove, type Change } from './store'
+import { put, remove, type Change, type EntryRow } from './store'
 
 function movedOp(op: Op, mine: string, into: string): Op {
   let next = op
@@ -25,6 +25,24 @@ export function actedOn(space: SpaceState, id: string): Outboxed | undefined {
       record.op.id === id &&
       (record.op.t === 'rename' || record.op.t === 'move' || record.op.t === 'delete'),
   )
+}
+export function heldBeside(space: SpaceState, made: Op, into: EntryRow | undefined): boolean {
+  if (made.t !== 'mkdir' || !into || into.id === made.id || into.deleted || into.seq === null) return false
+  return into.seq <= made.seen || actedOn(space, into.id) !== undefined
+}
+export function ownFolders(space: SpaceState, ops: readonly Op[]): Op[] {
+  if (!ops.some((op) => op.t === 'mkdir' && op.mergeable)) return [...ops]
+  const at = (parent: string | null, name: string) => `${parent ?? ''}/${nameKey(name)}`
+  const known = new Map<string, EntryRow>()
+  for (const one of space.entries.values()) {
+    if (one.kind === 'folder' && !one.deleted && one.seq !== null) known.set(at(one.parent, one.name), one)
+  }
+  return ops.map((op) => {
+    if (op.t !== 'mkdir' || !heldBeside(space, op, known.get(at(op.parent, op.name)))) return op
+    const own = { ...op }
+    delete own.mergeable
+    return own
+  })
 }
 export function movedAs(one: Outboxed | undefined, name: string): Change[] {
   if (one?.record.t !== 'op' || one.record.op.t !== 'move') return []

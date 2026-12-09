@@ -10,7 +10,7 @@ import {
   type Room,
   settleFiles,
 } from './files'
-import { actedOn, emptiedGone, foldedInto, lastPlaced, madeApart, movedAs } from './folded'
+import { actedOn, emptiedGone, foldedInto, heldBeside, lastPlaced, madeApart, movedAs, ownFolders } from './folded'
 import {
   coalesce,
   feedPageOf,
@@ -128,7 +128,10 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     const folded = fitted(
       space,
       coalesce(
-        waiting.map((one) => (one.record.t === 'op' ? one.record.op : null)).filter((op): op is Op => op !== null),
+        ownFolders(
+          space,
+          waiting.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : [])),
+        ),
       ),
     )
     const changes: Change[] = []
@@ -235,7 +238,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       const within = 'parent' in op && apart.has(op.parent)
       const folds = op.t === 'mkdir' || (op.t === 'create' && !shapeOf(op.kind))
       const acted = folds ? actedOn(space, op.id) : undefined
-      if ('merged' in result && (within || acted)) {
+      if ('merged' in result && (within || acted || heldBeside(space, op, space.entries.get(result.merged)))) {
         apart.add(op.id)
         if (op.t === 'mkdir' || op.t === 'create') done.push(...movedAs(acted, op.name))
         again(one, madeApart(op, core.nextId('o'), space.row.cursor))
