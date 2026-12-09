@@ -30,6 +30,8 @@ struct Placement {
     maximized: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     scale: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    screen: Option<(f64, f64)>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Area {
@@ -103,24 +105,17 @@ fn file(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(config_dir(app)?.join(FILE))
 }
 pub fn restored(app: &AppHandle, config: &WindowConfig) -> WindowConfig {
-    let mut config = named(config, asked_away());
+    let config = named(config, asked_away());
     if let (Some(x), Some(y)) = (config.x, config.y) {
         let _ = AWAY.set((x, y));
     }
     if names_its_place(&config) {
         return config;
     }
-    let Some(placed) = last_place(app) else {
-        if let Some(first) = first_place(app, config.width, config.height) {
-            config.x = Some(first.x);
-            config.y = Some(first.y);
-            config.width = first.width;
-            config.height = first.height;
-            config.center = false;
-        }
-        return config;
-    };
-    put_into(config, placed)
+    match place(app, config.width, config.height) {
+        Some(placed) => put_into(config, placed),
+        None => config,
+    }
 }
 fn put_into(mut config: WindowConfig, placed: Placement) -> WindowConfig {
     if positions() {
@@ -137,17 +132,28 @@ pub fn reopened<'a, R: tauri::Runtime, M: Manager<R>>(
     app: &AppHandle,
     builder: tauri::WebviewWindowBuilder<'a, R, M>,
 ) -> tauri::WebviewWindowBuilder<'a, R, M> {
-    let Some(placed) = last_place(app) else {
-        return match first_place(app, DEFAULT_WIDTH, DEFAULT_HEIGHT) {
-            Some(first) => builder.position(first.x, first.y).inner_size(first.width, first.height),
-            None => builder,
-        };
+    let Some(placed) = place(app, DEFAULT_WIDTH, DEFAULT_HEIGHT) else {
+        return builder;
     };
     let builder = if positions() { builder.position(placed.x, placed.y) } else { builder };
     builder.inner_size(placed.width, placed.height).maximized(placed.maximized)
 }
 const DEFAULT_WIDTH: f64 = 1180.0;
 const DEFAULT_HEIGHT: f64 = 760.0;
+fn place(app: &AppHandle, width: f64, height: f64) -> Option<Placement> {
+    last_place(app).or_else(|| {
+        let first = first_place(app, width, height)?;
+        remember(app, first);
+        Some(first)
+    })
+}
+fn remember(app: &AppHandle, placed: Placement) {
+    if let Some(kept) = app.try_state::<Placements>() {
+        if let Ok(mut remembered) = kept.remembered.lock() {
+            *remembered = Some(placed);
+        }
+    }
+}
 fn first_place(app: &AppHandle, width: f64, height: f64) -> Option<Placement> {
     if !cfg!(target_os = "macos") {
         return None;
@@ -162,8 +168,9 @@ fn under_the_menu_bar(screen: &Area, width: f64, height: f64) -> Placement {
         y: screen.y,
         width,
         height,
-        maximized: false,
+        maximized: true,
         scale: None,
+        screen: None,
     }
 }
 fn positions() -> bool {
@@ -171,11 +178,7 @@ fn positions() -> bool {
 }
 fn last_place(app: &AppHandle) -> Option<Placement> {
     let placed = read(app)?;
-    if let Some(kept) = app.try_state::<Placements>() {
-        if let Ok(mut remembered) = kept.remembered.lock() {
-            *remembered = Some(placed);
-        }
-    }
+    remember(app, placed);
     let screens = areas(app);
     Some(if positions() {
         let back = onto(placed, &screens);
@@ -415,7 +418,12 @@ fn onto(placed: Placement, screens: &[Area]) -> Placement {
     };
     let width = placed.width.min(screen.width);
     let height = placed.height.min(screen.height);
-    let (x, y) = if overlap > 0.0 {
+    let (x, y) = if overlap > 0.0 && resized(screen, &placed) {
+        (
+            placed.x.min(screen.x + screen.width - width).max(screen.x),
+            placed.y.min(screen.y + screen.height - height).max(screen.y),
+        )
+    } else if overlap > 0.0 {
         (
             placed.x.min(screen.x + screen.width - STAYS).max(screen.x + STAYS - width),
             placed.y.min(screen.y + screen.height - STAYS).max(screen.y),
@@ -423,7 +431,12 @@ fn onto(placed: Placement, screens: &[Area]) -> Placement {
     } else {
         (screen.x + (screen.width - width) / 2.0, screen.y + (screen.height - height) / 2.0)
     };
-    Placement { x, y, width, height, maximized: placed.maximized, scale: placed.scale }
+    Placement { x, y, width, height, ..placed }
+}
+fn resized(screen: &Area, placed: &Placement) -> bool {
+    placed.screen.is_some_and(|(width, height)| {
+        (width - screen.width).abs() > 1.0 || (height - screen.height).abs() > 1.0
+    })
 }
 fn noted(window: &Window, event: &WindowEvent) {
     match event {
@@ -465,6 +478,10 @@ fn bounds(window: &Window) -> Option<Placement> {
         height: size.height,
         maximized: false,
         scale: Some(scale),
+        screen: window.current_monitor().ok().flatten().map(|screen| {
+            let area = area_of(&screen);
+            (area.width, area.height)
+        }),
     };
     sane(&placed).then_some(placed)
 }
@@ -503,7 +520,7 @@ mod tests {
     use tauri::utils::config::WindowConfig;
 
     fn placed(x: f64, y: f64, width: f64, height: f64) -> Placement {
-        Placement { x, y, width, height, maximized: false, scale: None }
+        Placement { x, y, width, height, maximized: false, scale: None, screen: None }
     }
     const LAPTOP: Area = Area { x: 0.0, y: 0.0, width: 1440.0, height: 860.0, scale: 1.0 };
     const MONITOR: Area = Area { x: 1440.0, y: -200.0, width: 2560.0, height: 1400.0, scale: 1.0 };
@@ -529,6 +546,14 @@ mod tests {
         assert_eq!(onto(mostly_off, &[LAPTOP]), placed(1440.0 - 64.0, 100.0, 1000.0, 600.0));
         let low = placed(100.0, 850.0, 1000.0, 600.0);
         assert_eq!(onto(low, &[LAPTOP]), placed(100.0, 860.0 - 64.0, 1000.0, 600.0));
+    }
+    #[test]
+    fn a_window_on_a_screen_that_changed_size_comes_back_whole() {
+        let left = |screen| Placement { screen, ..placed(820.0, 380.0, 1100.0, 700.0) };
+        let on = onto(left(Some((1920.0, 1080.0))), &[LAPTOP]);
+        assert_eq!((on.x, on.y, on.width, on.height), (340.0, 160.0, 1100.0, 700.0));
+        let same = left(Some((LAPTOP.width, LAPTOP.height)));
+        assert_eq!(onto(same, &[LAPTOP]), same, "hanging off the screen it was left on");
     }
     #[test]
     fn the_top_edge_is_never_above_the_screen() {
@@ -640,11 +665,15 @@ mod tests {
         assert!(serde_json::from_str::<Placement>("{\"x\":1}").is_err());
     }
     #[test]
-    fn a_first_window_on_a_mac_opens_under_the_menu_bar_across_the_middle() {
+    fn a_first_window_on_a_mac_fills_the_screen_and_zooms_back_to_under_the_menu_bar() {
+        let filling =
+            |x, y, width, height| Placement { maximized: true, ..placed(x, y, width, height) };
         let screen = Area { x: 0.0, y: 25.0, width: 1440.0, height: 875.0, scale: 2.0 };
-        assert_eq!(under_the_menu_bar(&screen, 1180.0, 760.0), placed(130.0, 25.0, 1180.0, 760.0));
+        let first = under_the_menu_bar(&screen, 1180.0, 760.0);
+        assert_eq!(first, filling(130.0, 25.0, 1180.0, 760.0));
+        assert!(put_into(WindowConfig::default(), first).maximized);
         let small = Area { x: 0.0, y: 25.0, width: 1024.0, height: 640.0, scale: 2.0 };
-        assert_eq!(under_the_menu_bar(&small, 1180.0, 760.0), placed(0.0, 25.0, 1024.0, 640.0));
+        assert_eq!(under_the_menu_bar(&small, 1180.0, 760.0), filling(0.0, 25.0, 1024.0, 640.0));
     }
     const PRIMARY: Area = Area { x: 0.0, y: 0.0, width: 1920.0, height: 1040.0, scale: 1.0 };
     const PANEL: Area = Area {

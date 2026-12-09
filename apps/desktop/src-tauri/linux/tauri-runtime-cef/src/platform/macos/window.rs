@@ -159,6 +159,24 @@ impl AppWindow {
     self.apply_movability();
   }
 
+  /// Zoom a window built maximized before it is shown.
+  ///
+  /// winit puts the zoom off to the next run loop turn when the window is built
+  /// from inside an event callback, by which time the window is on screen at its
+  /// normal size.
+  pub(crate) fn zoom_if_maximized(&self) {
+    if !self.attrs.inner.maximized || self.attrs.inner.fullscreen.is_some() {
+      return;
+    }
+    let nsview = self.nsview();
+    let Some(nswindow) = nsview.window() else {
+      return;
+    };
+    if !nswindow.isZoomed() {
+      nswindow.zoom(None);
+    }
+  }
+
   pub(crate) fn apply_movability(&self) {
     let nsview = self.nsview();
     let Some(nswindow) = nsview.window() else {

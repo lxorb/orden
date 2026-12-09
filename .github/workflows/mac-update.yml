@@ -17,7 +17,7 @@ on:
       - apps/desktop/src-tauri/crates/system/src/bundle_name.rs
       - apps/desktop/src-tauri/crates/system/src/app_place.rs
       - scripts/mac-move-check.sh
-      - scripts/mac-window-check.sh
+      - scripts/mac-window-drive.py
       - scripts/stop-app.sh
       - apps/desktop/src-tauri/crates/placement/**
 
@@ -93,31 +93,28 @@ jobs:
     if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(' {0} ', inputs.jobs), ' window ')) }}
     runs-on: macos-latest
     timeout-minutes: 60
+    env:
+      IDENTIFIER: so.orden.Orden.probe.mac-window
+      ROLLING: 'true'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      - uses: ./.github/actions/desktop-setup
         with:
-          node-version: 24
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
-        with:
-          env-vars: ImageVersion
-          workspaces: |
-            apps/desktop/src-tauri
-          key: mac-window
-      - run: pnpm install --frozen-lockfile
+          target: aarch64-apple-darwin
       - name: Build
         run: |
-          bash scripts/linux-cef.sh tauri build --bundles app --ignore-version-mismatches --config '{"identifier":"so.orden.Orden.probe.mac-window","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}},"app":{"windows":[{"title":"Orden","width":700,"height":450,"minWidth":520,"minHeight":400,"decorations":false,"transparent":true,"dragDropEnabled":false,"visible":false}]}}'
-      - name: Under the menu bar, across the middle, and where it was left
-        run: bash scripts/mac-window-check.sh "$(ls -d apps/desktop/src-tauri/target/release/bundle/macos/*.app | head -1)"
+          source scripts/edge-profile.sh
+          bash scripts/linux-cef.sh tauri build --target aarch64-apple-darwin --bundles app --ignore-version-mismatches --config '{"identifier":"'"$IDENTIFIER"'","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
+          app=$(ls -d apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app | head -1)
+          echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
+      - name: Filling the screen at first, then where it was left, in one frame
+        run: |
+          python3 -m venv "$RUNNER_TEMP/drive"
+          "$RUNNER_TEMP/drive/bin/pip" install --quiet pyobjc-framework-Quartz pyobjc-framework-Cocoa
+          "$RUNNER_TEMP/drive/bin/python" scripts/mac-window-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out mac-window
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mac-window-shots
-          path: mac-window-shots
+          name: mac-window
+          path: mac-window
           if-no-files-found: ignore

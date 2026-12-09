@@ -787,6 +787,7 @@ impl<T: UserEvent> WinitCefApp<T> {
 
     #[cfg(target_os = "macos")]
     {
+      appwindow.zoom_if_maximized();
       appwindow.apply_movability();
       appwindow.set_visible_on_all_workspaces(appwindow.attrs.visible_on_all_workspaces);
       if let Some(position) = &appwindow.attrs.traffic_light_position {
