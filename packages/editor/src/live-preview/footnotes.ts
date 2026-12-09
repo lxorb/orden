@@ -12,6 +12,7 @@ import {
 import type { SyntaxNode } from '@lezer/common'
 import { followAnchors } from '../links'
 import { noteIndex } from '../wikilink/notes'
+import { pointedAt, shownBeside } from '../wikilink/pointed'
 import { overlaps } from './reveal'
 import { renderNote } from '../wikilink/preview'
 
@@ -44,6 +45,8 @@ export function footnoteAt(state: EditorState, pos: number, side: -1 | 0 | 1 = 0
   }
   return null
 }
+export const footnoteRef = (label: string | null, at: number): FootnotePart | null =>
+  label === null ? null : { kind: 'ref', label, from: at, to: at, labelFrom: at, labelTo: at }
 function footnoteParts(state: EditorState): FootnotePart[] {
   const parts: FootnotePart[] = []
   syntaxTree(state).iterate({
@@ -148,13 +151,14 @@ const footnoteClicks = EditorView.domEventHandlers({
 const DELAY = 300
 const footnotePreviews = hoverTooltip(
   (view, pos, side): Tooltip | null => {
-    const part = footnoteAt(view.state, pos, side < 0 ? -1 : 1)
+    const pointed = pointedAt(view, pos)
+    const part = pointed ? footnoteRef(pointed.footnote, pointed.from) : footnoteAt(view.state, pos, side < 0 ? -1 : 1)
     if (part?.kind !== 'ref') return null
     const definition = definitionOf(view.state, part.label)
     if (!definition) return null
     const words = definitionWords(view.state, definition)
     if (!words) return null
-    return {
+    return shownBeside(pointed, {
       pos: part.from,
       end: part.to,
       above: true,
@@ -177,7 +181,7 @@ const footnotePreviews = hoverTooltip(
           .catch(() => undefined)
         return { dom }
       },
-    }
+    })
   },
   {
     hoverTime: DELAY,

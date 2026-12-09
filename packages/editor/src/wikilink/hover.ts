@@ -11,6 +11,7 @@ import { isTabFile, linkTarget, sectionLine, sectionOf } from '@orden/markdown/l
 import { followAnchors, modifierHeld } from '../links'
 import { type LinkSpan, linkAt } from './at'
 import { noteIndex, resolveLink, shownTarget } from './notes'
+import { pointedAt, shownBeside } from './pointed'
 import { renderNote } from './preview'
 
 const DELAY = 300
@@ -52,7 +53,8 @@ let locked = false
 export const notePreviews = hoverTooltip(
   (view, pos, side): Tooltip | null => {
     if (!modifierHeld() && !asking) return null
-    const link = linkAt(view.state, pos)
+    const pointed = pointedAt(view, pos)
+    const link = pointed ? pointed.link : linkAt(view.state, pos)
     if (!link) return null
     if (isTabFile(link.target)) return null
     const index = view.state.facet(noteIndex)
@@ -61,7 +63,7 @@ export const notePreviews = hoverTooltip(
     const held = shown.get(view)
     const create = held?.key === key ? held.create : cardFor(link, path, side < 0 ? -1 : 1)
     shown.set(view, { key, create })
-    return { pos: link.from, end: link.to, above: side < 0, create }
+    return shownBeside(pointed, { pos: link.from, end: link.to, above: side < 0, create })
   },
   {
     hoverTime: DELAY,

@@ -152,7 +152,7 @@ export {
   setSpellcheck,
 } from './modes'
 export { onVimMode, setVim, setVimCommands, type VimCommands, type VimMode } from './vim'
-export { flushTableEdits, tableMenuAt } from './table/widget'
+export { flushTableEdits, tableLinkAt, tableMenuAt } from './table/widget'
 export type { TableEntry, TableIcon } from './table/menu'
 export { insertTableToEdit, tableBindings } from './table/keymap'
 export { imageBindings } from './live-preview/image'

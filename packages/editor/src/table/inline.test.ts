@@ -1,17 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, test } from 'vitest'
-import { type Inline, parseInline } from './inline'
+import { drawnCell as html } from '../../test/cells'
 
-function html(source: string): string {
-  const show = (nodes: Inline[]): string =>
-    nodes
-      .map((node) => {
-        if ('text' in node) return node.text
-        const attribute = node.href ? ` href="${node.href}"` : ''
-        return `<${node.tag}${attribute}>${show(node.children)}</${node.tag}>`
-      })
-      .join('')
-  return show(parseInline(source))
-}
 describe('a table cell', () => {
   test.each([
     ['**Orden**', '<strong>Orden</strong>'],
@@ -30,18 +20,18 @@ describe('a table cell', () => {
     ['`C:\\temp`', '<code>C:\\temp</code>'],
   ])('%j', (input, wanted) => expect(html(input)).toEqual(wanted))
   test('keeps text that only looks like markup as text', () => {
-    expect(parseInline('a < b & c')).toEqual([{ text: 'a < b & c' }])
+    expect(html('a < b & c')).toBe('a &lt; b &amp; c')
   })
 })
 describe('links in a cell', () => {
   test.each([
     ['[Orden](https://orden.so)', '<a href="https://orden.so">Orden</a>'],
-    ['[tap](javascript:alert(1))', '<a>tap</a>'],
+    ['[tap](javascript:alert(1))', 'tap'],
   ])('%j', (input, wanted) => expect(html(input)).toEqual(wanted))
 })
 describe('a wikilink in a cell', () => {
   test.each([
-    ['[[Note]]', [{ text: 'Note' }]],
-    ['see [[Note\\|alias]] here', [{ text: 'see ' }, { text: 'alias' }, { text: ' here' }]],
-  ])('%j', (input, wanted) => expect(parseInline(input)).toEqual(wanted))
+    ['[[Note]]', '<a>Note</a>'],
+    ['see [[Note\\|alias]] here', 'see <a>alias</a> here'],
+  ])('%j', (input, wanted) => expect(html(input)).toEqual(wanted))
 })

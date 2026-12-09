@@ -6,9 +6,7 @@ import { parsed } from '../../test/parsed'
 import { noRects } from '../../test/views'
 import { editorState } from '../editor'
 import { pressedPicture } from '../live-preview/image/pressed'
-import { offsetOf } from './caret'
-import { shownInSource } from './inline'
-import { CellPictures } from './pictures'
+import { shownInSource } from './draw'
 import { loadTableView } from './widget'
 
 const open: EditorView[] = []
@@ -88,7 +86,7 @@ describe('a picture in a table cell', () => {
     const view = shown('before ![](x.png) after', '[![](y.png)](https://orden.so)')
     await arrive()
     const [first, , second] = cellsOf(view)
-    expect(first?.firstChild?.textContent).toBe('before ')
+    expect(first?.childNodes[1]?.textContent).toBe('before ')
     expect(first?.lastChild?.textContent).toBe(' after')
     expect(second?.querySelector('a[href="https://orden.so"] img')).not.toBeNull()
   })
@@ -97,11 +95,9 @@ describe('a picture in a table cell', () => {
     const view = shown(source)
     await arrive()
     const cell = firstCell(view)
-    const pictures = new CellPictures(view, (show) => show())
-    const at = (letters: number) => shownInSource(cell, source, letters, (node) => offsetOf(cell, node, 0), pictures)
+    const at = (letters: number) => shownInSource(cell, source, letters)
     const named = cell.querySelector('.orden-cell-picture')?.textContent.length ?? 0
     expect([at(1), at(2 + named + 2)]).toEqual([1, source.length - 1])
-    pictures.destroy()
   })
   test('names the file that is not there', async () => {
     const view = shown('![[gone.png]]')
@@ -148,8 +144,12 @@ describe('a picture in a table cell', () => {
     view.dispatch({ changes: { from: 0, to: view.state.doc.length } })
     expect(heard.size).toBe(before - 1)
   })
-  test('a video address stays words', () => {
-    expect(firstCell(shown('![clip](https://www.youtube.com/watch?v=dQw4w9WgXcQ)')).textContent).toBe('clip')
-    expect(asked).toEqual([])
+  test('a video address is the card of the video, which loads nothing until it is pressed', () => {
+    const cell = firstCell(shown('![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)'))
+    const card = cell.querySelector<HTMLElement>('.embed-web')
+    expect(cell.textContent).toBe('YouTube')
+    expect([asked.length, cell.querySelectorAll('iframe').length]).toEqual([0, 0])
+    card?.querySelector('a')?.click()
+    expect(card?.querySelector('iframe')?.src).toContain('youtube-nocookie.com/embed/dQw4w9WgXcQ')
   })
 })

@@ -14,18 +14,22 @@ function inCellLanguage(): Extension {
   })
   return cellLanguage
 }
-export function runInCell(
-  command: StateCommand,
-  text: string,
-  from: number,
-  to: number,
-): { text: string; from: number; to: number } | null {
+export function cellState(text: string, from = 0, to = from): EditorState {
   const state = EditorState.create({
     doc: text,
     selection: EditorSelection.range(from, to),
     extensions: inCellLanguage(),
   })
   ensureSyntaxTree(state, text.length, 1000)
+  return state
+}
+export function runInCell(
+  command: StateCommand,
+  text: string,
+  from: number,
+  to: number,
+): { text: string; from: number; to: number } | null {
+  const state = cellState(text, from, to)
   let result: { text: string; from: number; to: number } | null = null
   command({
     state,

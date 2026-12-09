@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
@@ -5,7 +6,7 @@ import '@orden/markdown/eager'
 import { renderMarkdown } from '@orden/markdown'
 import { buildDecorations } from './live-preview/decorate'
 import { ordenMarkdownExtensions } from './markdown/extensions'
-import { type Inline, parseInline } from './table/inline'
+import { drawnCell as cell } from '../test/cells'
 import { parsed } from '../test/parsed'
 
 const PARK = '\n\nx'
@@ -32,17 +33,6 @@ function linkMarks(doc: string) {
     out.push({ text: full.slice(from, to), ...(href ? { href } : {}) })
   })
   return out
-}
-function cell(source: string): string {
-  const show = (nodes: Inline[]): string =>
-    nodes
-      .map((node) => {
-        if ('text' in node) return node.text
-        const attribute = node.href ? ` href="${node.href}"` : ''
-        return `<${node.tag}${attribute}>${show(node.children)}</${node.tag}>`
-      })
-      .join('')
-  return show(parseInline(source))
 }
 describe('an email address in the note', () => {
   test('drawn as a link opens a mail, as the reading view does', () => {

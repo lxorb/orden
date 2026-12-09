@@ -9,7 +9,7 @@ const shape = (root: Element | null) =>
   [...(root?.querySelectorAll('th, td') ?? [])].map((cell) => {
     const copy = cell.cloneNode(true) as HTMLElement
     copy.querySelector('.orden-table-resize')?.remove()
-    return [copy.tagName, copy.dataset.row, copy.dataset.column, copy.style.cssText, copy.innerHTML]
+    return [copy.tagName, copy.dataset.row, copy.dataset.column, copy.style.cssText, copy.textContent]
   })
 test('a table is drawn at once, before its editing code has come, in the shape it keeps', async () => {
   vi.resetModules()

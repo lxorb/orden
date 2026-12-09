@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { createEditor } from '../editor'
 import { undoEdit } from '../shared'
 import { insertTableToEdit } from './keymap'
-import { renderInline } from './inline'
+import { drawnCell } from '../../test/cells'
 import { keptViews } from '../../test/views'
 
 const open = keptViews()
@@ -78,9 +78,7 @@ describe('a cell', () => {
     expect(view.state.doc.toString().split('\n')).toHaveLength(5)
   })
   test('draws that break as a new line', () => {
-    const host = document.createElement('div')
-    host.append(renderInline('one<br>two<BR/>three'))
-    expect(host.innerHTML).toBe('one<br>two<br>three')
+    expect(drawnCell('one<br>two<BR/>three')).toBe('one<br>two<br>three')
   })
 })
 describe('a column border', () => {

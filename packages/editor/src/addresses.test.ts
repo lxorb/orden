@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
@@ -5,7 +6,7 @@ import '@orden/markdown/eager'
 import { renderMarkdown } from '@orden/markdown'
 import { buildDecorations } from './live-preview/decorate'
 import { ordenMarkdownExtensions } from './markdown/extensions'
-import { type Inline, parseInline } from './table/inline'
+import { drawnCell as cell } from '../test/cells'
 import { parsed } from '../test/parsed'
 
 const PARK = '\n\nx'
@@ -26,17 +27,6 @@ function linkMarks(doc: string) {
     out.push({ text: full.slice(from, to), ...(href ? { href } : {}) })
   })
   return out
-}
-function cell(source: string): string {
-  const show = (nodes: Inline[]): string =>
-    nodes
-      .map((node) => {
-        if ('text' in node) return node.text
-        const attribute = node.href ? ` href="${node.href}"` : ''
-        return `<${node.tag}${attribute}>${show(node.children)}</${node.tag}>`
-      })
-      .join('')
-  return show(parseInline(source))
 }
 describe('a www address with an at sign in its path', () => {
   test('in a table cell opens the page, not a mail', () => {
@@ -72,6 +62,6 @@ describe('a www address with a colon in its path', () => {
 describe('a link written with its address between angle brackets', () => {
   test('in a table cell can be followed, as in the note', () => {
     expect(linkMarks('see [a](<https://x.com/a b>) now')).toEqual([{ text: 'a', href: 'https://x.com/a b' }])
-    expect(cell('see [a](<https://x.com/a b>) now')).toBe('see <a href="https://x.com/a b">a</a> now')
+    expect(cell('see [a](<https://x.com/a b>) now')).toBe('see <a href="https://x.com/a%20b">a</a> now')
   })
 })

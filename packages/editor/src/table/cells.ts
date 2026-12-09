@@ -1,13 +1,9 @@
 import type { EditorView } from '@codemirror/view'
+import { headingWords } from '@orden/markdown/escapes'
 import { selectionIn } from './caret'
-import { renderInline } from './inline'
 import type { TableModel } from './model'
 import type { CellAddress, Side } from './navigation'
-import type { CellPictures } from './pictures'
 
-export function showRendered(cell: HTMLElement, pictures?: CellPictures) {
-  cell.replaceChildren(renderInline(cell.dataset.source ?? '', pictures))
-}
 export function posOnRow(view: EditorView, line: { from: number; to: number }, side: Side, x: number) {
   const anchor = side === 'above' ? view.coordsAtPos(line.to, -1) : view.coordsAtPos(line.from, 1)
   if (!anchor) return side === 'above' ? line.to : line.from
@@ -36,7 +32,7 @@ export function drawStill(wrap: HTMLElement, model: TableModel) {
     one.dataset.row = String(row)
     one.dataset.column = String(column)
     one.dataset.source = text
-    showRendered(one)
+    one.textContent = headingWords(text)
     const align = model.align[column]
     if (align) one.style.textAlign = align
     return one
