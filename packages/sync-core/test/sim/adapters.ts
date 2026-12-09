@@ -70,4 +70,5 @@ export interface DeviceAdapter {
   launch(): Promise<void>
   view(): Promise<View>
   classified(): Classification[]
+  filed?(): Promise<{ missing: string[]; stray: string[] }>
 }

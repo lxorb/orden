@@ -420,7 +420,12 @@ class Run {
     if (!(await this.quiet())) failures.push('never went quiet')
     const account = await this.account.view()
     const devices: (View & { id: string })[] = []
-    for (const device of this.devices) devices.push({ ...(await device.view()), id: device.id })
+    for (const device of this.devices) {
+      devices.push({ ...(await device.view()), id: device.id })
+      const disk = await device.filed?.()
+      for (const one of disk?.missing ?? []) failures.push(`${device.id} has ${one} without its file`)
+      for (const one of disk?.stray ?? []) failures.push(`${device.id} has a file nobody knows at ${one}`)
+    }
     failures.push(
       ...judge(this.book, account, devices, this.classifications, this.account.hiddenFrom?.bind(this.account)),
     )

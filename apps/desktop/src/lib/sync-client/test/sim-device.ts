@@ -52,8 +52,9 @@ function freeIn(taken: (path: string) => boolean, folder: string, name: string):
     if (!taken(path)) return path
   }
 }
+const PLATFORMS: World['platform'][] = ['mac', 'windows', 'other']
 export class EngineDevice implements DeviceAdapter {
-  readonly disk = new MemoryDisk()
+  readonly disk: MemoryDisk
   readonly store: MemoryStore
   private engine: Engine | null = null
   private link: Link | null = null
@@ -69,6 +70,7 @@ export class EngineDevice implements DeviceAdapter {
     seeded: readonly Seeded[],
     private readonly skew = 0,
   ) {
+    this.disk = new MemoryDisk(PLATFORMS[Number(id.slice(1)) % PLATFORMS.length])
     this.store = new MemoryStore(`device-${id}`)
     this.root = `/sim/${id}`
     this.starting = this.seed(seeded).then(() => this.launchNow())
@@ -141,8 +143,8 @@ export class EngineDevice implements DeviceAdapter {
       random: () => this.random.next(),
       digest: (text) => Promise.resolve(`${hash32('a', text).toString(16)}${hash32('b', text).toString(16)}`),
       join: (root, path) => `${root}/${path}`,
-      foldsCase: true,
-      platform: 'other',
+      foldsCase: this.disk.platform !== 'other',
+      platform: this.disk.platform,
     }
   }
   private async launchNow() {
@@ -214,12 +216,12 @@ export class EngineDevice implements DeviceAdapter {
   }
   private taken(engine: Engine): (path: string) => boolean {
     const space = engine.core.spaces.get(SPACE)
+    const key = (path: string) => (this.disk.platform === 'other' ? path : nameKey(path))
     return (path) => {
       if (!space) return false
-      const key = nameKey(path)
-      for (const one of space.paths().values()) if (nameKey(one) === key) return true
-      const full = nameKey(this.full(path))
-      for (const one of [...this.disk.files.keys(), ...this.disk.folders]) if (nameKey(one) === full) return true
+      for (const one of space.paths().values()) if (key(one) === key(path)) return true
+      for (const one of [...this.disk.files.keys(), ...this.disk.folders])
+        if (key(one) === key(this.full(path))) return true
       return false
     }
   }
@@ -286,7 +288,9 @@ export class EngineDevice implements DeviceAdapter {
         const wanted = joined(folderOf(from), action.name)
         const to = nameKey(wanted) === nameKey(from) ? wanted : freeIn(taken, folderOf(from), action.name)
         if (to === from) return
-        await engine.moving(this.full(from), this.full(to), () => this.disk.move(this.full(from), this.full(to)))
+        await engine
+          .moving(this.full(from), this.full(to), () => this.disk.move(this.full(from), this.full(to)))
+          .catch(() => undefined)
         return
       }
       case 'move': {
@@ -300,7 +304,9 @@ export class EngineDevice implements DeviceAdapter {
         if (into === from || into.startsWith(`${from}/`)) return
         if (folderOf(from) === into) return
         const to = freeIn(this.taken(engine), into, nameOf(from))
-        await engine.moving(this.full(from), this.full(to), () => this.disk.move(this.full(from), this.full(to)))
+        await engine
+          .moving(this.full(from), this.full(to), () => this.disk.move(this.full(from), this.full(to)))
+          .catch(() => undefined)
         return
       }
       case 'delete': {
@@ -497,6 +503,26 @@ export class EngineDevice implements DeviceAdapter {
       }
       return { entries, texts }
     })
+  }
+  async filed(): Promise<{ missing: string[]; stray: string[] }> {
+    const engine = await this.ready()
+    const paths = engine?.core.spaces.get(SPACE)?.paths()
+    if (!engine || !paths) return { missing: [], stray: [] }
+    const { entries, texts } = await this.view()
+    const missing: string[] = []
+    for (const { id, kind } of entries) {
+      const at = this.full(paths.get(id) ?? '')
+      const file = await this.disk.read(at)
+      const there = kind === 'folder' ? this.disk.folderAt(at) : file === texts[id]
+      if (!there)
+        missing.push(`${kind} ${id} ${at} local ${engine.core.entry(id)?.local_path ?? '?'} ${JSON.stringify(file)}`)
+    }
+    const key = (path: string) => (this.disk.platform === 'other' ? path : nameKey(path))
+    const known = new Set([this.root, ...[...paths.values()].map((path) => this.full(path))].map(key))
+    const stray = [...this.disk.files.keys(), ...this.disk.folders].filter(
+      (path) => !known.has(key(path)) && path.startsWith(`${this.root}/`),
+    )
+    return { missing, stray }
   }
   classified(): Classification[] {
     const engine = this.engine
