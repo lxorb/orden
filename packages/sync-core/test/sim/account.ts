@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
-import { hash32, seedUpdate } from '../../src/seed'
+import { seedUpdate } from '../../src/seed'
 import { aliasesIn, applyOp, contentChanged, type TreeState, treeState } from '../../src/tree'
 import {
   FEED_PAGE,
@@ -18,6 +19,7 @@ import {
 import type { AccountAdapter, AccountView, Route } from './adapters'
 import type { Clock } from './network'
 
+export const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 export type Plant = 'delete-without-seen' | 'raced-pushes'
 const RACES = 3
 export interface Seeded {
@@ -104,7 +106,7 @@ export class ReferenceAccount implements AccountAdapter {
   }
   private hashOf(id: string): string | undefined {
     const text = this.docs.get(id)?.doc.getText(TEXT).toJSON()
-    return text ? `${hash32('a', text).toString(16)}${hash32('b', text).toString(16)}` : undefined
+    return text ? sha256(text) : undefined
   }
   private ops(device: string, value: unknown) {
     const request = opsRequestOf(value)

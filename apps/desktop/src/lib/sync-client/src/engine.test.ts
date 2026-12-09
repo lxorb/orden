@@ -11,7 +11,7 @@ import {
   type PullRequest,
   type PushRequest,
 } from '@orden/sync-core'
-import { Clock, ReferenceAccount, SEEDED, type Seeded } from '@orden/sync-core/sim'
+import { Clock, ReferenceAccount, SEEDED, type Seeded, sha256 } from '@orden/sync-core/sim'
 import { Across } from '../../workspace/src/across'
 import { NoteDoc } from '../../documents/src/api'
 import { Windows } from '../../platform/src/windows'
@@ -129,7 +129,7 @@ async function device(
         name: id,
         now: () => 1000,
         random: Math.random,
-        digest: (text) => Promise.resolve(`${hash32('a', text).toString(16)}${hash32('b', text).toString(16)}`),
+        digest: (text) => Promise.resolve(sha256(text)),
         join: (root, path) => `${root}/${path}`,
         foldsCase: true,
         platform: 'other',

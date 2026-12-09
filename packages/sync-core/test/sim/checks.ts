@@ -15,6 +15,7 @@ export interface Ledger {
   copies: Set<string>
   restored: Map<string, number>
   deleted: Map<string, number>
+  joined: Map<string, string>
 }
 export function ledger(initial: Iterable<string>): Ledger {
   return {
@@ -25,6 +26,7 @@ export function ledger(initial: Iterable<string>): Ledger {
     copies: new Set(),
     restored: new Map(),
     deleted: new Map(),
+    joined: new Map(),
   }
 }
 function insertedByBoth(classifications: readonly Classification[]): Map<string, Set<string>> {
@@ -113,7 +115,7 @@ export function judge(
   for (const id of account.gone ?? []) {
     if (!book.deleted.has(id)) failures.push(`${id} is deleted and nobody deleted it`)
   }
-  const real = (id: string) => account.aliases?.[id] ?? id
+  const real = (id: string) => account.aliases?.[id] ?? book.joined.get(id) ?? id
   const latest = (byId: ReadonlyMap<string, number>) => {
     const out = new Map<string, number>()
     for (const [id, at] of byId) out.set(real(id), Math.max(out.get(real(id)) ?? at, at))

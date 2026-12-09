@@ -110,13 +110,13 @@ export function roads(run: (script: readonly Step[]) => Promise<Report>, every =
       twoNotes(report, 'mk453z', 'mk454z')
       expect(report.account.entries.filter((one) => one.name === 'Draft.md')).toEqual([])
     })
-    test('with the same words, every note left holds them once, and none is lost', async () => {
+    test('with the same words, it joins the account’s note, which holds them once', async () => {
       const same = 'the very same words'
       const report = await run(apart([copy(0, same)], [copy(1, same)], pass(1), settle))
       expect(report.failures).toEqual([])
+      expect(report.twins).toBe(1)
       const copies = report.account.entries.filter((one) => one.name.startsWith('Copy'))
-      expect(copies.length).toBeGreaterThan(0)
-      expect(copies.map((one) => report.account.texts[one.id])).toEqual(copies.map(() => same))
+      expect(copies.map((one) => [one.name, report.account.texts[one.id]])).toEqual([['Copy.md', same]])
     })
     test('with the same words, its answer lost and sent again, then cut and typed on both sides, keeps what each typed and cut, asking nothing (lxorb/orden-issues#2069)', async () => {
       const same = 'Monday Tuesday Friday\n\nmilk eggs bread\n'
@@ -147,6 +147,7 @@ export function roads(run: (script: readonly Step[]) => Promise<Report>, every =
       ])
       expect(report.failures).toEqual([])
       expect(report.held).toBe(0)
+      expect(report.twins).toBe(1)
       const texts = report.account.entries.flatMap((one) => report.account.texts[one.id] ?? [])
       expect(markersIn(texts.join(' ')).sort()).toEqual(['mk611z', 'mk612z'])
       for (const text of texts) expect(text.includes('Tuesday') && text.includes('eggs')).toBe(false)

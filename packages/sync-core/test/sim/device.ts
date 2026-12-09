@@ -21,7 +21,7 @@ import {
   pushResponseOf,
   unframe,
 } from '../../src/wire'
-import type { Seeded } from './account'
+import { type Seeded, sha256 } from './account'
 import type { Action, Answer, Classification, DeviceAdapter, Held, Link, Pick, View } from './adapters'
 import type { Clock } from './network'
 import { Random } from './random'
@@ -46,14 +46,14 @@ interface HeldNote extends Held {
 interface Store {
   cursor: number
   entries: Map<string, TreeEntry>
-  outbox: { op: Op; sent: boolean }[]
+  outbox: { op: Op; sent: boolean; base?: string }[]
   docs: Map<string, StoredDoc>
   binned: Map<string, StoredDoc>
   known: Set<string>
   written: Map<string, string>
   held: Map<string, HeldNote>
   keeps: KeepRequest[]
-  merging: Map<string, { into: string; create: CreateOp }>
+  merging: Map<string, { into: string; create: CreateOp; base?: string }>
   made: number
   pushes: number
   clean: boolean
@@ -551,7 +551,15 @@ export class ReferenceDevice implements DeviceAdapter {
       if ((op.t === 'create' || op.t === 'mkdir') && !left.has(op.id) && !this.store.known.has(op.id)) this.drop(op.id)
     }
     const batch = this.store.outbox.slice(0, OPS_BATCH)
-    for (const one of batch) one.sent = true
+    for (const one of batch) {
+      one.sent = true
+      const { op } = one
+      if (op.t !== 'create' || op.mergeable || op.hash !== undefined || !DOCUMENTS.has(op.kind)) continue
+      const text = this.textNow(op.id)
+      if (!text) continue
+      op.hash = sha256(text)
+      one.base = text
+    }
     const reply = await link('ops', frame({ ops: batch.map((one) => ({ ...one.op })) }))
     if (!alive() || reply === null) return false
     const answer = opsResponseOf(unframe(reply))
@@ -562,7 +570,11 @@ export class ReferenceDevice implements DeviceAdapter {
       if (!one) continue
       this.store.outbox.splice(index, 1)
       if ('merged' in result && one.op.t === 'create') {
-        this.store.merging.set(one.op.id, { into: result.merged, create: one.op })
+        this.store.merging.set(one.op.id, {
+          into: result.merged,
+          create: one.op,
+          ...(one.base === undefined ? {} : { base: one.base }),
+        })
       } else if ('ok' in result && (one.op.t === 'create' || one.op.t === 'mkdir')) {
         this.store.known.add(one.op.id)
       }
@@ -694,7 +706,7 @@ export class ReferenceDevice implements DeviceAdapter {
     return true
   }
   private mergeDays() {
-    for (const [mine, { into, create }] of [...this.store.merging]) {
+    for (const [mine, { into, create, base: sent }] of [...this.store.merging]) {
       const stored = this.store.docs.get(mine)
       const words = this.textNow(mine)
       if (!stored || words === null) {
@@ -704,13 +716,14 @@ export class ReferenceDevice implements DeviceAdapter {
       if (this.store.entries.get(into)?.deleted) {
         const plain: CreateOp = { ...create, op: this.nextOp(), seen: this.store.cursor }
         delete plain.mergeable
+        delete plain.hash
         this.queue(plain)
         this.store.merging.delete(mine)
         continue
       }
       const theirs = this.textNow(into)
       if (theirs === null || this.hasPending(into) || this.store.held.has(into)) continue
-      const base = stored.started ?? ''
+      const base = sent ?? stored.started ?? ''
       const times: Times = { local: stored.at, remote: this.store.docs.get(into)?.at ?? 0 }
       const verdict = diverge(base, words, theirs, times)
       this.log.push({

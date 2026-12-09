@@ -1,16 +1,17 @@
-import { byPosition, nameKey, hash32, seedUpdate, textops, frame, unframe } from '@orden/sync-core'
-import type {
-  Action,
-  Answer,
-  Classification,
-  Clock,
-  DeviceAdapter,
-  Held,
-  Link,
-  Pick,
-  Random,
-  Seeded,
-  View,
+import { byPosition, nameKey, seedUpdate, textops, frame, unframe } from '@orden/sync-core'
+import {
+  type Action,
+  type Answer,
+  type Classification,
+  type Clock,
+  type DeviceAdapter,
+  type Held,
+  type Link,
+  type Pick,
+  type Random,
+  type Seeded,
+  sha256,
+  type View,
 } from '@orden/sync-core/sim'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
@@ -143,7 +144,7 @@ export class EngineDevice implements DeviceAdapter {
       name: this.id,
       now: () => this.clock.now + this.skew,
       random: () => this.random.next(),
-      digest: (text) => Promise.resolve(`${hash32('a', text).toString(16)}${hash32('b', text).toString(16)}`),
+      digest: (text) => Promise.resolve(sha256(text)),
       join: (root, path) => `${root}/${path}`,
       foldsCase: this.disk.platform !== 'other',
       platform: this.disk.platform,
@@ -585,7 +586,7 @@ export async function freshDevice(
     name: id,
     now: () => 1000,
     random: Math.random,
-    digest: (text) => Promise.resolve(`${hash32('a', text).toString(16)}${hash32('b', text).toString(16)}`),
+    digest: (text) => Promise.resolve(sha256(text)),
     join: (base, path) => `${base}/${path}`,
     foldsCase: true,
     platform: 'other',

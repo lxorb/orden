@@ -16,7 +16,7 @@ import { judge, type Ledger, ledger, markersIn } from './checks'
 import { ReferenceDevice } from './device'
 import { CALM, Clock, type Faults, Network } from './network'
 import { Random } from './random'
-import { opsRequestOf, pushRequestOf, unframe } from '../../src/wire'
+import { opsRequestOf, opsResponseOf, pushRequestOf, unframe } from '../../src/wire'
 
 export type Step =
   | { t: 'act'; device: number; action: Action }
@@ -53,12 +53,14 @@ export interface Report {
   account: AccountView
   classified: number
   held: number
+  twins: number
 }
 export const ROUGH: Faults = { drop: 0.08, duplicate: 0.08, lostReply: 0.08, delay: [1, 25] }
 const NAMES = ['Untitled.md', 'untitled.md', 'Plan.md', 'Notes.md', 'Café.md', 'café.md']
 const WEB_NAMES = ['Site.url', 'site.url', 'Bank.url', 'Plan.md']
 const FOLDERS = ['Work', 'work', 'Old']
 const DAY = '2026-09-30.md'
+const COPIED = 'milk eggs bread'
 const FILLER = ['the', 'plan', 'we', 'ship', 'on', 'monday', 'after', 'review', 'milk', 'eggs']
 export const SEEDED: readonly Seeded[] = [
   { id: 'n1', name: 'Plan.md', text: 'We ship on Monday after the review.\n\n- milk\n- eggs\n' },
@@ -96,6 +98,7 @@ class Run {
   private readonly passes = new Set<Promise<void>>()
   private readonly beforeCrash = new Map<number, Set<string>>()
   private counter = 0
+  private creates = 0
   private sent = 0
   private readonly losing = new Set<string>()
   constructor(private readonly options: Options) {
@@ -120,7 +123,19 @@ class Run {
       const carried = carries(route, body)
       if (carried) this.sent += 1
       const lose = carried && route === 'ops' && this.losing.delete(device.id)
-      return this.network.request(device.id, () => this.account.handle(device.id, route, body), lose)
+      const hashed = route === 'ops' ? hashedCreates(body) : null
+      return this.network.request(
+        device.id,
+        async () => {
+          const reply = await this.account.handle(device.id, route, body)
+          for (const result of hashed ? (opsResponseOf(unframe(reply))?.results ?? []) : []) {
+            const id = hashed?.get(result.op)
+            if ('merged' in result && id !== undefined) this.book.joined.set(id, result.merged)
+          }
+          return reply
+        },
+        lose,
+      )
     }
   }
   private words(): string {
@@ -183,13 +198,17 @@ class Run {
         return { t: 'cut', note: pick(), at: pick(), length: r.between(1, 30) }
       case 'drop-paragraph':
         return { t: 'drop-paragraph', note: pick(), at: pick() }
-      case 'create':
-        return {
+      case 'create': {
+        const create: Action = {
           t: 'create',
           folder: r.chance(0.3) ? pick() : null,
           name: r.pick(names) ?? 'Untitled.md',
           words: this.words(),
         }
+        this.creates += 1
+        if (this.creates % 5 === 0) create.words = COPIED
+        return create
+      }
       case 'mkdir':
         return {
           t: 'mkdir',
@@ -443,8 +462,14 @@ class Run {
       account,
       classified: this.classifications.length,
       held: this.classifications.filter((one) => one.held).length,
+      twins: this.book.joined.size,
     }
   }
+}
+function hashedCreates(body: Uint8Array): Map<string, string> | null {
+  const ops = opsRequestOf(unframe(body))?.ops ?? []
+  const hashed = ops.flatMap((op) => (op.t === 'create' && op.hash && !op.mergeable ? [[op.op, op.id] as const] : []))
+  return hashed.length ? new Map(hashed) : null
 }
 function carries(route: Route, body: Uint8Array): boolean {
   if (route === 'keep') return true

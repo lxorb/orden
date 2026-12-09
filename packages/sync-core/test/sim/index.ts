@@ -1,4 +1,4 @@
-export { type Plant, ReferenceAccount, type Seeded } from './account'
+export { type Plant, ReferenceAccount, type Seeded, sha256 } from './account'
 export type {
   AccountAdapter,
   AccountView,
