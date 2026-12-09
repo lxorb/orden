@@ -356,8 +356,10 @@ const APP_ENTRIES: Shortcut[] = [
     shown: () => todosOn(),
   }),
   panel('file', 'tasks.quick-add', 'Add task', 'q', { alias: true, shown: () => todosOn() }),
-  app('view', 'app.sidebar', 'Left sidebar', 'Mod-Shift-l', () => workspace.toggleSidebar()),
-  app('view', 'app.right-sidebar', 'Right sidebar', 'Mod-Alt-b', () => workspace.toggleSidebar('right')),
+  app('view', 'app.sidebar', 'Left sidebar', 'Mod-Shift-l', () => workspace.toggleSidebar(), { mac: 'Mod-Ctrl-s' }),
+  app('view', 'app.right-sidebar', 'Right sidebar', 'Mod-Alt-b', () => workspace.toggleSidebar('right'), {
+    mac: 'Mod-Ctrl-i',
+  }),
   app('view', 'app.files', 'Files', 'Mod-Shift-e', () => revealPanel('tree')),
   app('panel', 'app.reveal', 'Show in the file list', null, () => workspace.revealNote()),
   app('panel', 'app.fold-list', 'Collapse the file list', null, () => workspace.foldList()),

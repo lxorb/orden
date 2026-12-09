@@ -244,6 +244,7 @@ describe('the VS Code keyboard', () => {
       expect(on('edit.delete-line'), platform).toBe('Mod-Shift-k')
       expect(on('edit.select-all-occurrences'), platform).toBe('Mod-Shift-l')
       expect(on('pane.split-right'), platform).toBe('Mod-\\')
+      expect(on('app.right-sidebar'), platform).toBe('Mod-Alt-b')
     }
   })
   test('grows and shrinks the selection on Shift+Alt and an arrow, as Orden already does', () => {

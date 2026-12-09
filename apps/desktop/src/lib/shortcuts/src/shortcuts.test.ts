@@ -503,6 +503,18 @@ describe('two shortcuts on one key', () => {
       }
     }
   })
+  test.each(PLATFORMS)('finds no two rows on one key as the keys ship, under any keyboard (%s)', async (platform) => {
+    const { presetKeys } = await import('./preset-ids')
+    for (const preset of PRESETS) {
+      const one = onPlatform(platform)
+      Object.defineProperty(one, 'overrides', { value: presetKeys(preset, platform) })
+      const clashes = registry.SHORTCUTS.filter((row) => row.scope !== 'fixed').flatMap((row) => {
+        const key = one.keyFor(row.id)
+        return key ? one.conflicts(row.id, key).map((other) => `${row.id} and ${other.id} on ${key}`) : []
+      })
+      expect(clashes, preset.id).toEqual([])
+    }
+  })
   test('is resolved by taking the key, which leaves the other with none', () => {
     shortcuts.set('app.palette.open', null)
     shortcuts.set('app.new', 'Mod-o')
@@ -938,6 +950,8 @@ describe('on a Mac', () => {
   })
   const MAC: [id: string, mac: string | null, elsewhere: string][] = [
     ['app.fullscreen', 'Mod-Ctrl-f', 'F11'],
+    ['app.sidebar', 'Mod-Ctrl-s', 'Mod-Shift-l'],
+    ['app.right-sidebar', 'Mod-Ctrl-i', 'Mod-Alt-b'],
     ['app.fill-tab', 'Mod-Ctrl-Shift-f', 'Shift-F11'],
     ['app.next-note.alt', 'Mod-Shift-]', 'Mod-PageDown'],
     ['app.previous-note.alt', 'Mod-Shift-[', 'Mod-PageUp'],

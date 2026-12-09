@@ -73,6 +73,7 @@ const VSCODE: KeyOverrides = {
   'paragraph.code-block': null,
   'edit.select-all-occurrences': 'Mod-Shift-l',
   'app.sidebar': null,
+  'app.right-sidebar': 'Mod-Alt-b',
   'pane.split-right': 'Mod-\\',
   'format.clear': null,
   'edit.indent': 'Mod-]',
