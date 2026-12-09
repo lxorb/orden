@@ -52,6 +52,35 @@ describe('the files on a device are what the app shows (lxorb/orden-issues#2043)
     await passes(here, there)
     for (const one of [here, there]) expect(onDisk(one)).toEqual(['Ideas.md', 'Old', 'Old/Plan.md'])
   })
+  test('a folder put back from the trash beside its namesake, which a note put back first brought back, knows every file it brings (lxorb/orden-issues#2070)', async () => {
+    const { here, there } = await two()
+    await mkdir(here, 'Work')
+    await mkdir(here, 'Work/work')
+    await move(here, 'Plan.md', 'Work/work/Plan.md')
+    await move(here, 'Ideas.md', 'Work/Ideas.md')
+    await passes(here, there)
+    const trash = async (path: string, back: string) => {
+      const words = (await here.disk.read(full(here, path))) ?? ''
+      await here.engine.removing(full(here, path), async () => {
+        await here.disk.remove(full(here, path))
+        return back
+      })
+      return words
+    }
+    const ideas = await trash('Work/Ideas.md', 'ideas')
+    const plan = (await here.disk.read(full(here, 'Work/work/Plan.md'))) ?? ''
+    await trash('Work', 'work')
+    await passes(here)
+    await here.disk.write(full(here, 'Work/Ideas.md'), ideas)
+    expect(await here.engine.restored(full(here, 'Work/Ideas.md'), 'ideas')).toBe(true)
+    await passes(here)
+    await here.disk.write(full(here, 'Work 2/work/Plan.md'), plan)
+    expect(await here.engine.restored(full(here, 'Work 2'), 'work')).toBe(true)
+    expect(onDisk(here).filter((path) => !here.space().at(path))).toEqual([])
+    await passes(here, there, here)
+    expect(onDisk(here)).toEqual(['Work', 'Work/Ideas.md', 'Work/work', 'Work/work/Plan.md'])
+    expect(onDisk(there)).toEqual(onDisk(here))
+  })
   test('a note named as a folder that must be made where the note is moves out of the way first', async () => {
     const { here, there } = await two()
     await mkdir(here, 'P')

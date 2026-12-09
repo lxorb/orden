@@ -370,6 +370,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
   const changes: Change[] = []
   const full = (at: string) => core.world.join(space.row.root, at)
   const copies: { at: string; home: string; kind: EntryKind }[] = []
+  const carried: string[] = []
   const homeOf = (at: string) => {
     for (const copy of copies) {
       if (space.key(at).startsWith(space.key(`${copy.at}${SEP}`))) {
@@ -388,7 +389,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
       continue
     }
     let at = homeOf(copy)
-    if (at !== copy) {
+    if (at !== copy && !carried.some((folder) => space.key(at).startsWith(space.key(`${folder}${SEP}`)))) {
       if (!(await core.world.disk.exists(full(copy)))) continue
       if (space.at(at) || (await core.world.disk.exists(full(at)))) {
         if (entry.kind === 'folder') continue
@@ -400,6 +401,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
       } catch {
         continue
       }
+      if (entry.kind === 'folder') carried.push(at)
       await leftBehind(space, core.world.disk, full, folderOf(copy))
     }
     if (space.at(at) || !(await core.world.disk.exists(full(at)))) {
