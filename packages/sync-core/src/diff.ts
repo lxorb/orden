@@ -282,7 +282,19 @@ function worded(old: string, now: string, list: readonly Edit[]): Edit[] {
 export function edits(old: string, now: string, tidy: Tidy): Edit[] {
   const middle = fold(old, now)
   if (!middle) return []
-  if (tidy === 'semantic') return worded(old, now, slid(old, whole(old, read(old, now, middle))))
+  if (tidy === 'semantic') {
+    const rough = worded(old, now, slid(old, whole(old, read(old, now, middle))))
+    const from = middle.from === 0 ? 0 : old.lastIndexOf('\n', middle.from - 1) + 1
+    const end = old.indexOf('\n', Math.max(from, middle.to - 1))
+    const to = end === -1 ? old.length : end + 1
+    const was = old.slice(from, to)
+    const will = now.slice(from, now.length - old.length + to)
+    const oneLine = (text: string) => text.length <= MOST_DIFFED && !text.slice(0, -1).includes('\n')
+    const diffs = oneLine(was) && oneLine(will) ? diffOf(spaced(was), spaced(will)) : null
+    if (!diffs) return rough
+    const byWord = editsOf(diffs, from)
+    return wordsIn(old, byWord) < wordsIn(old, rough) ? byWord : rough
+  }
   const before = old.slice(middle.from, middle.to)
   if (!before || !middle.insert) return [middle]
   const long = before.length > MOST_DIFFED || middle.insert.length > MOST_DIFFED
@@ -341,7 +353,7 @@ function read(old: string, now: string, middle: Edit): Edit[] {
   flush()
   return editsOf(diffs, from)
 }
-export function wordEdits(old: string, now: string): Edit[] {
+function diffOf(old: readonly string[], now: readonly string[]): Diff[] | null {
   const codes = new Map<string, string>()
   const spelled = (list: readonly string[]) =>
     list
@@ -354,17 +366,29 @@ export function wordEdits(old: string, now: string): Edit[] {
         return code
       })
       .join('')
-  const oldTokens = tokens(old)
-  const nowTokens = tokens(now)
-  const oldCodes = spelled(oldTokens)
-  const nowCodes = spelled(nowTokens)
-  if (codes.size >= 0xd7ff) return edits(old, now, 'semantic')
+  const oldCodes = spelled(old)
+  const nowCodes = spelled(now)
+  if (codes.size >= 0xd7ff) return null
   const vocabulary = new Map([...codes].map(([token, code]) => [code, token]))
   const spoken = (text: string) =>
     Array.from({ length: text.length }, (_, at) => vocabulary.get(text.charAt(at)) ?? '').join('')
-  const diffs: Diff[] = diffMain(oldCodes, nowCodes, UNCLOCKED, false).map(([operation, text]) => [
-    operation,
-    spoken(text),
-  ])
-  return editsOf(diffs, 0)
+  return diffMain(oldCodes, nowCodes, UNCLOCKED, false).map(([operation, text]) => [operation, spoken(text)])
+}
+function spaced(text: string): string[] {
+  const out: string[] = []
+  for (const token of tokens(text)) {
+    const last = out.pop()
+    if (last === undefined) out.push(token)
+    else if (/^\s/u.test(token)) out.push(last + token)
+    else out.push(last, token)
+  }
+  return out
+}
+function wordsIn(old: string, list: readonly Edit[]): number {
+  const count = (text: string) => tokens(text).filter((token) => isWordChar(charAt(token, 0))).length
+  return list.reduce((sum, edit) => sum + count(old.slice(edit.from, edit.to)) + count(edit.insert), 0)
+}
+export function wordEdits(old: string, now: string): Edit[] {
+  const diffs = diffOf(tokens(old), tokens(now))
+  return diffs ? editsOf(diffs, 0) : edits(old, now, 'semantic')
 }

@@ -51,7 +51,7 @@ function lostTyped(base: string, local: string, remote: string, times: { local: 
     const kept = (side: 'local' | 'remote') => both || result.overlaps.some((overlap) => overlap.newer !== side)
     const typed = [...(kept('local') ? [] : [local]), ...(kept('remote') ? [] : [remote])]
       .flatMap((text) => text.split(/\s+/))
-      .filter((word) => /^mk\d+z$/.test(word))
+      .filter((word) => /^mk\d+z$/.test(word) && !base.split(/\s+/).includes(word))
     lost.push(...typed.filter((word) => !result.resolution?.split(/\s+/).includes(word)))
   }
   return lost
@@ -99,6 +99,87 @@ describe('diverge loses no typed word it does not keep as a version (lxorb/orden
         expect(lostTyped(text, typed(text, mine), typed(text, theirs), LOCAL_NEWER)).toEqual([])
       }),
       { numRuns: 2000 },
+    )
+  })
+})
+function resolutions(base: string, local: string, remote: string): string[] {
+  return [LOCAL_NEWER, REMOTE_NEWER].flatMap((times) =>
+    [undefined, crdtMerge(base, local, remote)].map(
+      (merged) => diverge(base, local, remote, times, merged).resolution ?? '',
+    ),
+  )
+}
+function saidTooOften(base: string, local: string, remote: string): string[] {
+  const count = (text: string, word: string) => text.split(/\s+/).filter((one) => one === word).length
+  return resolutions(base, local, remote).flatMap((said) =>
+    [...new Set(said.split(/\s+/))].filter((word) => {
+      const most = Math.max(count(local, word), count(remote, word))
+      return /^mk\d+z$/.test(word) && most && count(said, word) > most
+    }),
+  )
+}
+function spelledAnew(base: string, local: string, remote: string): string[] {
+  const known = new Set([...local.split(/\s+/), ...remote.split(/\s+/)])
+  return resolutions(base, local, remote).flatMap((said) => said.split(/\s+/).filter((word) => !known.has(word)))
+}
+describe('a merge says no word more often than a side holds it, nor spells one anew (lxorb/orden-issues#2052)', () => {
+  const IDEAS = '# Ideas\n\nA long '
+  test.each([
+    [
+      'paragraph about what comes mk3z mk5z we review eggs next.\n',
+      'paragraph about what mk3z mk32z mk5z we review eggs next.\n',
+      'paragraph about what comes eggs on on mk24z eggs plan after mk25z review eggs mk3z mk5z we review',
+    ],
+    [
+      'mk88644z eggs mk88645z mk88646z next.\n',
+      'mk88644z mk88645z mk88647z the on mk88648z eggs mk88649z on on mk88646z next.\n',
+      'eggs mk88645z the on mk88650z mk88651z mk88646z next.\n',
+    ],
+    [
+      'we after ship plan ship mk139410z eggs mk139411z after ship plan mk139412z next.\n',
+      'we after ship plan ship mk139410z eggs mk139412z next.\n',
+      'we after eggs mk139411z after ship plan mk139412z review mk139413z eggs on mk139414z next.\n',
+    ],
+    ['mk1z the the mk2z next.\n', 'mk1z the mk3z mk4z the the next.\n', 'mk1z the the mk5z next.\n'],
+  ])('%j', (base, local, remote) => {
+    const [b, l, r] = [base, local, remote].map((text) => IDEAS + text) as [string, string, string]
+    expect(saidTooOften(b, l, r)).toEqual([])
+    expect(saidTooOften(b, r, l)).toEqual([])
+    expect(spelledAnew(b, l, r)).toEqual([])
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) expect(lostTyped(b, l, r, times)).toEqual([])
+  })
+  test('property: words dropped and written on both sides', () => {
+    let marker = 0
+    const word = fc.oneof(
+      fc.constantFrom('the', 'plan', 'we', 'eggs', 'review', 'after', 'on', 'ship'),
+      fc.constant(''),
+    )
+    const step = fc.record({ at: fc.nat(), drop: fc.nat({ max: 4 }), put: fc.array(word, { maxLength: 8 }) })
+    const named = (words: readonly string[]) => words.map((one) => one || `mk${String(++marker)}z`)
+    const edited = (words: readonly string[], steps: readonly { at: number; drop: number; put: string[] }[]) =>
+      steps.reduce((now, one) => {
+        const at = one.at % (now.length + 1)
+        return [...now.slice(0, at), ...named(one.put), ...now.slice(at + one.drop)]
+      }, words)
+    const text = (words: readonly string[], end: string) => `${IDEAS}${words.join(' ')}${end}`
+    fc.assert(
+      fc.property(
+        fc.array(word, { minLength: 3, maxLength: 14 }),
+        fc.array(step, { maxLength: 3 }),
+        fc.array(step, { maxLength: 3 }),
+        fc.constantFrom(' next.\n', '\n'),
+        (start, mine, theirs, end) => {
+          const words = named(start)
+          const [b, l, r] = [words, edited(words, mine), edited(words, theirs)].map((one) => text(one, end)) as [
+            string,
+            string,
+            string,
+          ]
+          expect(saidTooOften(b, l, r)).toEqual([])
+          for (const times of [LOCAL_NEWER, REMOTE_NEWER]) expect(lostTyped(b, l, r, times)).toEqual([])
+        },
+      ),
+      { numRuns: 1000 },
     )
   })
 })

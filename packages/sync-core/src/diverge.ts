@@ -192,6 +192,16 @@ function excess(references: readonly string[], merge: string): number {
   }
   return over
 }
+function dropped(base: string, sides: readonly string[], text: string): number {
+  const before = wordsOf(base)
+  const added = new Set(sides.flatMap((side) => [...wordsOf(side).keys()].filter((word) => !before.has(word))))
+  const kept = (word: string) =>
+    text.includes(word) ||
+    Array.from({ length: word.length - 3 }, (_, at) => at + 2).some(
+      (at) => text.includes(word.slice(0, at)) && text.includes(word.slice(at)),
+    )
+  return [...added].filter((word) => !kept(word)).length
+}
 function rewritten(base: string, side: string, words: (edit: Edit) => string): string {
   let out = ''
   let at = 0
@@ -368,7 +378,9 @@ function divergeOnce(base: string, local: string, remote: string, times: Times, 
       texts
         .map((text) => text.split('\n').filter((line) => !lines.has(line)).length)
         .reduce((high, one) => Math.max(high, one), -Infinity)
-    if (checked.some((text) => repeats([local, remote, ...kept], text))) {
+    const lost = (texts: readonly string[]) =>
+      texts.map((text) => dropped(base, [local, remote], text)).reduce((high, one) => Math.max(high, one), -Infinity)
+    if (checked.some((text) => repeats([local, remote, ...kept], text)) && lost(kept) <= lost(checked)) {
       if (novel(kept) <= novel(checked)) {
         checked = kept
         settled = 'both'

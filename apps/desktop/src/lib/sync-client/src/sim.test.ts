@@ -57,7 +57,7 @@ describe('random walks, the engine as every device', () => {
   test('seed 3012151, which lost words typed where an outside file edit cut text, holds every check (lxorb/orden-issues#2049)', async () => {
     expect((await engine({ seed: 3012151 })).failures).toEqual([])
   })
-  test.fails('known failure: seed 3314639 shows typed words twice (lxorb/orden-issues#2052)', async () => {
+  test('seed 3314639, which showed a word twice after an outside file edit, holds every check (lxorb/orden-issues#2052)', async () => {
     expect((await engine({ seed: 3314639 })).failures).toEqual([])
   })
   test.each([
