@@ -175,6 +175,12 @@ fn remove_redundant_separators(model: &MenuModel) {
   {}
 }
 
+fn is_alloy(browser: Option<&Browser>) -> bool {
+  browser
+    .and_then(|browser| browser.host())
+    .is_some_and(|host| host.runtime_style() == RuntimeStyle::ALLOY)
+}
+
 wrap_context_menu_handler! {
   pub struct TauriCefContextMenuHandler {
     devtools_enabled: bool,
@@ -184,14 +190,22 @@ wrap_context_menu_handler! {
   impl ContextMenuHandler {
     fn on_before_context_menu(
       &self,
-      _browser: Option<&mut Browser>,
+      browser: Option<&mut Browser>,
       _frame: Option<&mut Frame>,
-      _params: Option<&mut ContextMenuParams>,
+      params: Option<&mut ContextMenuParams>,
       model: Option<&mut MenuModel>,
     ) {
       let Some(model) = model else {
         return;
       };
+
+      // Alloy style, which every page on macOS is, gives a link or an image the page's
+      // own menu; the rows Chrome style has for them are added here.
+      if let (Some(_), Some(params)) = (&self.menu, params)
+        && is_alloy(browser.as_deref())
+      {
+        crate::menu::add_rows(params, model);
+      }
 
       // Removing a command this menu does not carry is a no-op, so the whole
       // policy can be applied to every menu without first asking `params` which
@@ -215,6 +229,23 @@ wrap_context_menu_handler! {
 
       // An empty model is left empty on purpose: CEF then shows no menu at all,
       // which is the right outcome for a menu with nothing in it.
+    }
+
+    fn on_context_menu_command(
+      &self,
+      browser: Option<&mut Browser>,
+      _frame: Option<&mut Frame>,
+      params: Option<&mut ContextMenuParams>,
+      command_id: c_int,
+      _event_flags: EventFlags,
+    ) -> c_int {
+      let Some(added) = crate::menu::Added::of(command_id) else {
+        return 0;
+      };
+      if let (Some(browser), Some(params)) = (browser, params) {
+        crate::menu::act(added, browser, params);
+      }
+      1
     }
 
     fn run_context_menu(

@@ -163,6 +163,7 @@ features = [
     "NSEvent",
     "NSImage",
     "NSImageView",
+    "NSPasteboard",
     "NSProgressIndicator",
     "NSResponder",
     "NSRunningApplication",
@@ -195,6 +196,7 @@ default-features = false
 version = "0.3"
 features = [
     "NSArray",
+    "NSData",
     "NSDate",
     "NSLocale",
     "NSNotification",

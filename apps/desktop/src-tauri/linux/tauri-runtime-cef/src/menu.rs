@@ -71,7 +71,165 @@ fn answered_by_the_app() -> &'static [(c_int, &'static str)] {
 }
 
 fn does(command: c_int) -> Option<&'static str> {
-  answered_by_the_app().iter().find(|(id, _)| *id == command).map(|(_, does)| *does)
+  match Added::of(command) {
+    Some(Added::OpenLink) => Some("open-link"),
+    Some(Added::OpenImage) => Some("open-image"),
+    _ => answered_by_the_app().iter().find(|(id, _)| *id == command).map(|(_, does)| *does),
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Added {
+  OpenLink,
+  SaveLink,
+  CopyLink,
+  OpenImage,
+  SaveImage,
+  CopyImage,
+  CopyImageLink,
+  SaveMedia,
+  CopyMediaLink,
+}
+
+const ADDED: [(Added, &str, &str); 9] = [
+  (Added::OpenLink, "Open link in new tab", "open-link"),
+  (Added::SaveLink, "Save link as…", "save-link"),
+  (Added::CopyLink, "Copy link address", "copy-link"),
+  (Added::OpenImage, "Open image in new tab", "open-image"),
+  (Added::SaveImage, "Save image as…", "save-image"),
+  (Added::CopyImage, "Copy image", "copy-image"),
+  (Added::CopyImageLink, "Copy image address", "copy-image-link"),
+  (Added::SaveMedia, "Save as…", "save-media"),
+  (Added::CopyMediaLink, "Copy address", "copy-media-link"),
+];
+
+const ADDED_FROM: c_int = cef::sys::cef_menu_id_t::MENU_ID_USER_FIRST as c_int;
+
+impl Added {
+  fn command(self) -> c_int {
+    ADDED_FROM + self as c_int
+  }
+
+  pub(crate) fn of(command: c_int) -> Option<Self> {
+    ADDED.iter().map(|(one, _, _)| *one).find(|one| one.command() == command)
+  }
+
+  fn said(self) -> (&'static str, &'static str) {
+    ADDED.iter().find(|(one, _, _)| *one == self).map_or(("", ""), |(_, label, name)| (*label, *name))
+  }
+}
+
+pub(crate) fn added(link: bool, image: bool, media: bool) -> Vec<Vec<Added>> {
+  let mut groups = Vec::new();
+  if link {
+    groups.push(vec![Added::OpenLink, Added::SaveLink, Added::CopyLink]);
+  }
+  if image {
+    groups.push(vec![Added::OpenImage, Added::SaveImage, Added::CopyImage, Added::CopyImageLink]);
+  }
+  if media {
+    groups.push(vec![Added::SaveMedia, Added::CopyMediaLink]);
+  }
+  groups
+}
+
+pub(crate) fn add_rows(params: &ContextMenuParams, model: &MenuModel) {
+  let link = said(CefString::from(&params.link_url()).to_string()).is_some();
+  let source = said(CefString::from(&params.source_url()).to_string()).is_some();
+  let kind = media(params.media_type());
+  let image = source && kind == "image" && params.has_image_contents() != 0;
+  let playing = source && (kind == "video" || kind == "audio");
+  let groups = added(link, image, playing);
+  if groups.is_empty() {
+    return;
+  }
+  let selected = !CefString::from(&params.selection_text()).to_string().is_empty();
+  if params.is_editable() == 0 && !selected {
+    model.clear();
+  }
+  let mut at = 0;
+  for group in groups {
+    for one in group {
+      let (label, _) = one.said();
+      model.insert_item_at(at, one.command(), Some(&CefString::from(label)));
+      at += 1;
+    }
+    model.insert_separator_at(at);
+    at += 1;
+  }
+}
+
+pub(crate) fn act(added: Added, browser: &Browser, params: &ContextMenuParams) {
+  let link = CefString::from(&params.link_url()).to_string();
+  let source = CefString::from(&params.source_url()).to_string();
+  let Some(host) = browser.host() else {
+    return;
+  };
+  match added {
+    Added::OpenLink | Added::OpenImage => {}
+    Added::SaveLink => host.start_download(Some(&CefString::from(link.as_str()))),
+    Added::SaveImage | Added::SaveMedia => host.start_download(Some(&CefString::from(source.as_str()))),
+    Added::CopyLink => pasteboard::text(&link),
+    Added::CopyImageLink | Added::CopyMediaLink => pasteboard::text(&source),
+    Added::CopyImage => {
+      host.download_image(Some(&CefString::from(source.as_str())), 0, 0, 0, Some(&mut CopiedImage::new()))
+    }
+  }
+}
+
+wrap_download_image_callback! {
+  struct CopiedImage;
+
+  impl DownloadImageCallback {
+    fn on_download_image_finished(
+      &self,
+      _image_url: Option<&CefString>,
+      _http_status_code: c_int,
+      image: Option<&mut Image>,
+    ) {
+      let (mut width, mut height) = (0, 0);
+      let png = image.and_then(|image| image.as_png(1.0, 1, Some(&mut width), Some(&mut height)));
+      let Some(png) = png else {
+        return;
+      };
+      let mut bytes = vec![0; png.size()];
+      png.data(Some(&mut bytes), 0);
+      pasteboard::png(&bytes);
+    }
+  }
+}
+
+#[cfg(target_os = "macos")]
+mod pasteboard {
+  use objc2::AllocAnyThread as _;
+  use objc2_app_kit::{
+    NSImage, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF,
+  };
+  use objc2_foundation::{NSData, NSString};
+
+  pub(super) fn text(said: &str) {
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    board.setString_forType(&NSString::from_str(said), unsafe { NSPasteboardTypeString });
+  }
+
+  pub(super) fn png(bytes: &[u8]) {
+    let data = NSData::with_bytes(bytes);
+    let tiff = NSImage::initWithData(NSImage::alloc(), &data).and_then(|image| image.TIFFRepresentation());
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    board.setData_forType(Some(&data), unsafe { NSPasteboardTypePNG });
+    if let Some(tiff) = tiff {
+      board.setData_forType(Some(&tiff), unsafe { NSPasteboardTypeTIFF });
+    }
+  }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod pasteboard {
+  pub(super) fn text(_said: &str) {}
+
+  pub(super) fn png(_bytes: &[u8]) {}
 }
 
 const NAMED: &[(&CStr, &str)] = &[
@@ -164,6 +322,9 @@ fn named() -> &'static [(c_int, &'static str)] {
 }
 
 fn name(command: c_int) -> Option<&'static str> {
+  if let Some(one) = Added::of(command) {
+    return Some(one.said().1);
+  }
   named().iter().find(|(id, _)| *id == command).map(|(_, said)| *said)
 }
 
