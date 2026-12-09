@@ -26,6 +26,7 @@ on:
       - scripts/pinch-drive.py
       - scripts/sign-in-drive.py
       - scripts/pane-follow-drive.py
+      - scripts/mac-popups-drive.py
       - scripts/parity-motion-drive.py
       - scripts/parity-run.sh
       - .github/workflows/web-tab.yml
@@ -233,6 +234,11 @@ jobs:
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
           esac
+
+      - name: A page's caret, input method and popups sit by the page after it moves, on a Mac
+        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'macOS' }}
+        timeout-minutes: 10
+        run: python3 scripts/mac-popups-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out parity/mac-popups
 
       - name: A note's editor stays filled while panes and the window move
         if: ${{ !cancelled() && env.EXE != '' }}
