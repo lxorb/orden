@@ -891,7 +891,8 @@ class Pages {
       ;(await still()).watchGround()
       const { hearAsks } = await import('./asked.svelte')
       await hearAsks(listen)
-      const { pointerMoved } = await import('./pointed')
+      const { pointerMoved, watchOver } = await import('./pointed')
+      watchOver()
       await listen('orden://web-pointer', (event) => {
         pointerMoved(event.payload, (tab) => {
           const page = this.held.get(tab)
