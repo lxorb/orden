@@ -183,6 +183,80 @@ describe('a merge says no word more often than a side holds it, nor spells one a
     )
   })
 })
+describe('words both sides put at one point of an older base are said once (lxorb/orden-issues#2045)', () => {
+  const IDEAS = '# Ideas\n\nA long paragraph '
+  test.each([
+    ['next.\n', 'plan mk6z mk5z next.\n', 'plan mk6z about mk10z monday\n'],
+    ['next.\n', 'plan mk6z mk5z next.\n', 'plan mk6z mk9z next.\n'],
+    ['about what comes next.\n', 'the plan mk6z mk5z comes next.\n', 'the plan mk6z about mk10z\n'],
+  ])('%j', (base, local, remote) => {
+    const [b, l, r] = [base, local, remote].map((text) => IDEAS + text) as [string, string, string]
+    expect(saidTooOften(b, l, r)).toEqual([])
+    expect(saidTooOften(b, r, l)).toEqual([])
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+      expect(lostTyped(b, l, r, times)).toEqual([])
+      expect(lostTyped(b, r, l, times)).toEqual([])
+    }
+  })
+  test('in the order the side that wrote on wrote them', () => {
+    const [b, l, r] = ['next.\n', 'plan mk6z mk5z next.\n', 'plan mk6z about mk10z monday\n'].map(
+      (text) => IDEAS + text,
+    ) as [string, string, string]
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER, { local: 1, remote: 1 }]) {
+      expect(diverge(b, l, r, times, crdtMerge(b, l, r)).resolution).toBe(`${IDEAS}plan mk6z mk5z about mk10z monday\n`)
+    }
+  })
+  test('are never read so that a word one side typed is dropped', () => {
+    const local = 'review mk24z'
+    const remote = 'review mk26z ship\nmk31zmonday monday we mk11zmk13z'
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+      for (const [one, other] of [
+        [local, remote],
+        [remote, local],
+      ] as const) {
+        const result = diverge('', one, other, times)
+        expect(result.resolution).toContain('mk24z')
+        expect(result.resolution).toContain('mk26z')
+      }
+    }
+  })
+  test('property: a passage put at one point on both sides, one of them writing over what came after', () => {
+    let marker = 0
+    const word = fc.oneof(fc.constantFrom('the', 'plan', 'we', 'eggs', 'review', 'after', 'on'), fc.constant(''))
+    const named = (words: readonly string[]) => words.map((one) => one || `mk${String(++marker)}z`)
+    fc.assert(
+      fc.property(
+        fc.array(word, { minLength: 2, maxLength: 10 }),
+        fc.nat(),
+        fc.array(word, { maxLength: 4 }),
+        fc.array(word, { maxLength: 4 }),
+        fc.array(word, { maxLength: 4 }),
+        fc.nat({ max: 3 }),
+        (start, point, shared, mine, theirs, drop) => {
+          const words = named(start)
+          const at = point % (words.length + 1)
+          const passage = named(['', ...shared])
+          const side = (own: readonly string[], dropped: number) => [
+            ...words.slice(0, at),
+            ...passage,
+            ...named(['', ...own]),
+            ...words.slice(at + dropped),
+          ]
+          const [b, l, r] = [words, side(mine, 0), side(theirs, drop)].map(
+            (one) => `${IDEAS}${one.join(' ')} next.\n`,
+          ) as [string, string, string]
+          expect(saidTooOften(b, l, r)).toEqual([])
+          expect(saidTooOften(b, r, l)).toEqual([])
+          for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+            expect(lostTyped(b, l, r, times)).toEqual([])
+            expect(lostTyped(b, r, l, times)).toEqual([])
+          }
+        },
+      ),
+      { numRuns: 1000 },
+    )
+  })
+})
 describe('diverge', () => {
   test('the same line taken out on both sides beside its copy, with a heading changed here, loses no other line', () => {
     const base = '# Shop\n- [ ] milk\n- [ ] milk\n- [ ] eggs\n'

@@ -156,6 +156,7 @@ function resolved(base: string, analysis: Analysis, settle: (meeting: Meeting) =
   return best
 }
 const RUN = 4
+const WORD = /[\p{L}\p{N}]/u
 function runsOf(text: string): Map<string, number> {
   const bare = text.replace(/[^\p{L}\p{N}]+/gu, '')
   const counts = new Map<string, number>()
@@ -256,6 +257,30 @@ function putTwice(
   if (fixed === mine) return null
   return older === 'local' ? { local: fixed, remote } : { local, remote: fixed }
 }
+function ledTwice(base: string, local: string, remote: string): string | null {
+  const [mine, theirs] = [edits(base, local, 'semantic'), edits(base, remote, 'semantic')]
+  let out = ''
+  let at = 0
+  for (const edit of mine) {
+    const other = theirs.find((one) => one.from === edit.from)
+    if (!other?.insert || !edit.insert) continue
+    if (other.to === edit.to && other.insert === edit.insert) continue
+    const most = Math.max(edit.insert.length, other.insert.length)
+    const lead = leadOf(local.slice(startIn(edit.from, mine)), remote.slice(startIn(edit.from, theirs)), most)
+    if (lead === null) continue
+    out += base.slice(at, edit.from) + lead
+    at = edit.from
+  }
+  return out ? out + base.slice(at) : null
+}
+function leadOf(one: string, other: string, most: number): string | null {
+  let at = 0
+  while (at < most && at < one.length && one.charAt(at) === other.charAt(at)) at++
+  const apart = (text: string) => !(WORD.test(text.charAt(at - 1)) && WORD.test(text.charAt(at)))
+  while (at > 0 && !(apart(one) && apart(other))) at--
+  const lead = one.slice(0, at)
+  return lead.replace(/[^\p{L}\p{N}]+/gu, '').length >= RUN ? lead : null
+}
 function overlapOf(first: string, then: string): string | null {
   for (let length = Math.min(first.length, then.length); length > 0; length--) {
     const piece = then.slice(0, length)
@@ -270,16 +295,27 @@ export function diverge(base: string, local: string, remote: string, times: Time
   const first = divergeOnce(base, local, remote, times, merged)
   if (first.resolution === null || !repeats([local, remote], first.resolution)) return first
   const older: Whose = times.local > times.remote ? 'remote' : 'local'
-  const fixed = putTwice(base, local, remote, older, first.resolution)
-  if (!fixed) return first
-  const again = divergeOnce(base, fixed.local, fixed.remote, times, merged)
-  if (again.resolution === null) return first
-  if (cutsLines(base, [local, remote], first.resolution, again.resolution)) return first
-  if (losesWords(base, [local, remote], first.resolution, again.resolution)) return first
-  if (excess([local, remote], again.resolution) >= excess([local, remote], first.resolution)) {
-    return first
+  const twice = putTwice(base, local, remote, older, first.resolution)
+  const led = ledTwice(base, local, remote)
+  const fixes = [...(twice ? [{ base, ...twice }] : []), ...(led === null ? [] : [{ base: led, local, remote }])]
+  let best = first.resolution
+  let settled = first.settled
+  for (const fixed of fixes) {
+    const again = divergeOnce(fixed.base, fixed.local, fixed.remote, times, merged)
+    if (again.resolution === null || losers(again).some((side) => !losers(first).includes(side))) continue
+    if (cutsLines(base, [local, remote], first.resolution, again.resolution)) continue
+    if (losesWords(base, [local, remote], first.resolution, again.resolution)) continue
+    if (excess([local, remote], again.resolution) >= excess([local, remote], best)) continue
+    best = again.resolution
+    settled = again.settled
   }
-  return { ...first, resolution: again.resolution, settled: again.settled }
+  return { ...first, resolution: best, settled }
+}
+function losers(divergence: Divergence): Whose[] {
+  const both = divergence.settled === 'both'
+  return (['local', 'remote'] as const).filter(
+    (side) => both || divergence.overlaps.some((overlap) => overlap.newer !== side),
+  )
 }
 function linesIn(text: string): Map<string, number> {
   const counts = new Map<string, number>()
@@ -292,7 +328,10 @@ function losesWords(base: string, sides: readonly string[], before: string, afte
   const kept = wordsOf(after)
   return sides.some((side) =>
     [...wordsOf(side)].some(
-      ([word, count]) => !old.has(word) && (kept.get(word) ?? 0) < Math.min(count, held.get(word) ?? 0),
+      ([word, count]) =>
+        !old.has(word) &&
+        ((kept.get(word) ?? 0) < Math.min(count, held.get(word) ?? 0) ||
+          (before.includes(word) && !after.includes(word))),
     ),
   )
 }
