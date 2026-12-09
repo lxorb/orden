@@ -566,13 +566,6 @@
     margin: 0 0 var(--space-2);
   }
   :global([data-touch]) .quick {
-    top: auto;
-    bottom: var(--keyboard);
-    left: 0;
-    translate: none;
-    width: 100%;
-    max-height: min(88dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     padding-bottom: var(--touch-bottom);
   }
   :global([data-touch]) textarea,

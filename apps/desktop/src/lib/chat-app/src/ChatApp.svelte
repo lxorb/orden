@@ -129,7 +129,7 @@
 <style>
   .chat-app {
     position: fixed;
-    inset: 0 0 var(--keyboard, 0px);
+    inset: 0 0 var(--keyboard);
     display: flex;
     padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px) var(--inset-left, 0px);
     background: var(--bg);

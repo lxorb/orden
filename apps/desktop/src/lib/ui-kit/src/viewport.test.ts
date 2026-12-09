@@ -46,6 +46,7 @@ function stubWindow(width = 390, height = 844, finger = false) {
     innerWidth: width,
     innerHeight: height,
     layout: height,
+    view: height,
     visualViewport: seen,
     matchMedia: (query: string) => ({
       matches: query.includes('pointer: coarse') ? finger : false,
@@ -67,6 +68,13 @@ function stubWindow(width = 390, height = 844, finger = false) {
     },
     innerShrinks() {
       this.innerHeight = seen.height
+      for (const run of resized) run()
+    },
+    cutTo(tall: number) {
+      seen.height = tall
+      this.innerHeight = tall
+      this.layout = tall
+      this.view = tall
       for (const run of resized) run()
     },
     keysBelow(pixels: number) {
@@ -92,10 +100,12 @@ async function started(kind: Kind = {}, width = 390, height = 844) {
   vi.doMock('../../platform/src/tauri', () => ({ isMobile: kind.app ?? false }))
   vi.stubGlobal('window', window)
   vi.stubGlobal('document', document)
+  vi.stubGlobal('requestAnimationFrame', () => 0)
   let told = 0
   if (kind.activity) {
     vi.stubGlobal('__ORDEN_SYSTEM__', {
-      insets: () => `{"top":24,"right":0,"bottom":${told ? 0 : 16},"left":0,"keyboard":${told}}`,
+      insets: () =>
+        `{"top":24,"right":0,"bottom":${told ? 0 : 16},"left":0,"keyboard":${told},"height":${window.view}}`,
     })
   }
   const activitySays = (pixels: number) => {
@@ -193,11 +203,27 @@ describe('the keyboard', () => {
   })
   test('a window made shorter while the keys were down still has its whole keyboard counted', async () => {
     const { viewport, window, activitySays } = await started({ app: true, activity: true })
-    window.keysBelow(200)
-    activitySays(0)
+    window.cutTo(644)
     activitySays(KEYS)
     expect(viewport.keyboard).toBe(KEYS)
-    expect(viewport.height).toBe(844 - 200 - KEYS)
+    expect(viewport.height).toBe(644 - KEYS)
+  })
+  test('a split screen made shorter while the keys are up still has its whole keyboard counted', async () => {
+    const { viewport, window, activitySays } = await started({ app: true, activity: true })
+    activitySays(KEYS)
+    window.cutTo(600)
+    activitySays(KEYS)
+    expect(viewport.keyboard).toBe(KEYS)
+    expect(viewport.height).toBe(600 - KEYS)
+  })
+  test('a window the page has not caught up with is no keyboard', async () => {
+    const { viewport, window, activitySays } = await started({ app: true, finger: true, activity: true })
+    window.cutTo(320)
+    window.view = 640
+    activitySays(0)
+    expect(viewport.typing).toBe(false)
+    expect(viewport.keyboard).toBe(0)
+    expect(viewport.height).toBe(320)
   })
   test('an iPhone sliding the page up to the caret is put back, and the keys measured whole', async () => {
     const { viewport, window } = await started({ app: true, finger: true })
@@ -226,6 +252,34 @@ describe('the keyboard', () => {
     window.turned()
     expect(viewport.typing).toBe(false)
     expect(viewport.height).toBe(390)
+  })
+})
+describe('the field being typed in', () => {
+  const box = (top: number, bottom: number) => ({ top, bottom })
+  async function scrolledBy(
+    field: [number, number],
+    go: [number, number] | null,
+    scroller: [number, number],
+    bottom: number,
+  ) {
+    const { showField } = await import('./viewport.svelte')
+    const form = { querySelector: () => (go ? { getBoundingClientRect: () => box(...go) } : null) }
+    const within = { scrollTop: 0, getBoundingClientRect: () => box(...scroller) }
+    showField(
+      { getBoundingClientRect: () => box(...field), closest: () => form } as unknown as HTMLElement,
+      within as unknown as HTMLElement,
+      bottom,
+    )
+    return within.scrollTop
+  }
+  test('comes into sight with the button that sends its form, when both fit', async () => {
+    expect(await scrolledBy([300, 350], [370, 420], [0, 400], 400)).toBe(44)
+  })
+  test('comes into sight alone when its button is too far below', async () => {
+    expect(await scrolledBy([380, 430], [900, 950], [0, 400], 400)).toBe(54)
+  })
+  test('is whole in a room hardly taller than it', async () => {
+    expect(await scrolledBy([200, 250], null, [0, 60], 60)).toBe(195)
   })
 })
 describe('which device this is', () => {

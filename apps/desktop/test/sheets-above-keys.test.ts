@@ -28,8 +28,13 @@ function pinned(): Pinned[] {
     })
   })
 }
-test('the scan finds the sheets it is meant to hold', () => {
-  const found = pinned().map((one) => one.path)
+function shared(): string[] {
+  return walk(SOURCE, svelte)
+    .filter((path) => /class="[^"]*\borden-screen\b/.test(readFileSync(path, 'utf8')))
+    .map((path) => relative(SOURCE, path))
+}
+test('the scan finds the sheets it is meant to hold, pinned by themselves or by the shared dialog rule', () => {
+  const found = [...new Set([...pinned().map((one) => one.path), ...shared()])]
   expect(found).toContain('lib/accounts-ui/src/SignIn.svelte')
   expect(found).toContain('lib/ui-controls/src/Sheet.svelte')
   expect(found).toContain('lib/surfaces/src/PromptSheet.svelte')

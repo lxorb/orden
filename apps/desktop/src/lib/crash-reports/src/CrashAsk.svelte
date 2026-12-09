@@ -57,7 +57,7 @@
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-4);
-    padding: var(--space-5);
+    padding: var(--space-5) var(--space-5) calc(var(--space-5) + var(--inset-bottom));
   }
   .said {
     margin: 0;

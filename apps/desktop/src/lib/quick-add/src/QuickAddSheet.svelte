@@ -50,6 +50,7 @@
   }
   .sheet {
     --screen-width: var(--screen-list);
+    --screen-bottom: var(--touch-bottom);
     z-index: var(--z-screen);
   }
 </style>

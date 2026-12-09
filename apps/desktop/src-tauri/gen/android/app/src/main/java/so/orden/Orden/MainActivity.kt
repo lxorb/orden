@@ -78,7 +78,7 @@ class MainActivity : TauriActivity() {
 
   override val handleBackNavigation = true
 
-  @Volatile private var edges = "{\"top\":0,\"right\":0,\"bottom\":0,\"left\":0,\"keyboard\":0}"
+  @Volatile private var edges = "{\"top\":0,\"right\":0,\"bottom\":0,\"left\":0,\"keyboard\":0,\"height\":0}"
 
   @Volatile private var command = ""
   @Volatile private var opening = ""
@@ -220,27 +220,37 @@ class MainActivity : TauriActivity() {
       TextSize.zoom(resources.configuration.fontScale, BuildConfig.ORDEN_TEXT_FOLLOWS)
 
     ViewCompat.setOnApplyWindowInsetsListener(webView) { _: View, insets: WindowInsetsCompat ->
-      val keys = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-
-      val bars =
-        insets.getInsets(
-          WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-        )
-      val gestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())
-      val density = webView.resources.displayMetrics.density
-      fun css(pixels: Int) = (pixels / density).toInt()
-
-      edges =
-        "{\"top\":${css(bars.top)},\"right\":${css(bars.right)}," +
-          "\"bottom\":${css(maxOf(0, maxOf(bars.bottom, gestures.bottom) - keys))},\"left\":${css(bars.left)}," +
-          "\"keyboard\":${css(keys)}}"
-      webView.evaluateJavascript("window.__ordenInsets?.()", null)
+      measure(webView, insets)
       insets
+    }
+    webView.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+      if (top != oldTop || bottom != oldBottom) {
+        ViewCompat.getRootWindowInsets(webView)?.let { measure(webView, it) }
+      }
     }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       webView.isAutoHandwritingEnabled = false
     }
+  }
+
+  private fun measure(webView: WebView, insets: WindowInsetsCompat) {
+    val keys = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+    val bars =
+      insets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+      )
+    val gestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())
+    val place = IntArray(2).also { webView.getLocationInWindow(it) }
+    val below = maxOf(0, webView.rootView.height - place[1] - webView.height)
+    val density = webView.resources.displayMetrics.density
+    fun css(pixels: Int) = (pixels / density).toInt()
+
+    edges =
+      "{\"top\":${css(bars.top)},\"right\":${css(bars.right)}," +
+        "\"bottom\":${css(maxOf(0, maxOf(bars.bottom, gestures.bottom) - keys))},\"left\":${css(bars.left)}," +
+        "\"keyboard\":${css(maxOf(0, keys - below))},\"height\":${css(webView.height)}}"
+    webView.evaluateJavascript("window.__ordenInsets?.()", null)
   }
 
   private val secrets: SharedPreferences by lazy {

@@ -17,8 +17,8 @@
     Unloaded,
     Screens,
     said,
-    scrollerOf,
     showField,
+    showFocused,
     textFieldOf,
     viewport,
     escapeLeaves,
@@ -269,8 +269,9 @@
     if (!viewport.typing || !height || panned < 0) return
     const field = document.activeElement
     if (field instanceof HTMLElement && field !== view?.contentDOM) {
-      const scroller = view?.contentDOM.contains(field) ? view.scrollDOM : scrollerOf(field)
-      if (scroller) showField(field, scroller, height - viewport.covered)
+      const bottom = height - viewport.covered
+      if (view?.contentDOM.contains(field)) showField(field, view.scrollDOM, bottom)
+      else showFocused(bottom)
       return
     }
     if (!view) return

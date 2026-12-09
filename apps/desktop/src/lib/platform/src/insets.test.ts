@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { edgesOf, keyboardOf, startInsets, tintSystemBars, writeEdges } from './insets'
+import { edgesOf, keysOf, startInsets, tintSystemBars, writeEdges } from './insets'
 
 function root() {
   const written = new Map<string, string>()
@@ -67,18 +67,22 @@ describe('what the page does with them', () => {
 describe('the keyboard the activity measured', () => {
   test('is handed on at start and on every change, beside the edges', () => {
     const page = root()
-    const heights: number[] = []
-    let said = '{"top":24,"right":0,"bottom":48,"left":0,"keyboard":0}'
+    const heights: [number, number][] = []
+    let said = '{"top":24,"right":0,"bottom":48,"left":0,"keyboard":0,"height":844}'
     const window: Record<string, unknown> = {}
     vi.stubGlobal('__ORDEN_SYSTEM__', { insets: () => said })
     vi.stubGlobal('window', window)
     vi.stubGlobal('document', { documentElement: page.element })
-    startInsets((height) => void heights.push(height))
-    said = '{"top":24,"right":0,"bottom":0,"left":0,"keyboard":291}'
+    startInsets(({ keyboard, height }) => void heights.push([keyboard, height]))
+    said = '{"top":24,"right":0,"bottom":0,"left":0,"keyboard":291,"height":844}'
     ;(window.__ordenInsets as () => void)()
     said = '{"top":24,"right":0,"bottom":48,"left":0,"keyboard":0}'
     ;(window.__ordenInsets as () => void)()
-    expect(heights).toEqual([0, 291, 0])
+    expect(heights).toEqual([
+      [0, 844],
+      [291, 844],
+      [0, 0],
+    ])
     expect(page.written.get('--inset-bottom')).toBe('48px')
   })
   test.each<[number, string]>([
@@ -89,7 +93,7 @@ describe('the keyboard the activity measured', () => {
     [0, 'null'],
     [0, ''],
   ])('%i from %j', (height, text) => {
-    expect(keyboardOf(text)).toBe(height)
+    expect(keysOf(text).keyboard).toBe(height)
   })
 })
 test.each<[unknown, ...Parameters<typeof edgesOf>]>([

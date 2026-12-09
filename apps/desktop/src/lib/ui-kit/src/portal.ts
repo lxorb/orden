@@ -1,5 +1,6 @@
 import type { SettingsPartHost, SettingsPartView } from '@orden/contracts'
 import { type Component, mount, unmount } from 'svelte'
+import { viewport } from './viewport.svelte'
 
 const origins = new WeakMap<object, Element>()
 function originOf(node: Node): Element | null {
@@ -129,7 +130,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
     const spot = placeOf(
       at,
       { width: node.offsetWidth, height: node.offsetHeight },
-      { width: window.innerWidth, height: window.innerHeight },
+      { width: window.innerWidth, height: window.innerHeight - viewport.keyboard },
       { side: options.side ?? 'below', gap: options.gap ?? 4, inset, align: options.align ?? 'start' },
       style.direction === 'rtl',
     )

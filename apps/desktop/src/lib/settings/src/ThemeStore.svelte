@@ -497,13 +497,7 @@
     color: var(--danger);
   }
   :global([data-touch]) .sheet {
-    top: auto;
-    bottom: var(--keyboard);
-    left: 0;
-    translate: none;
-    width: 100%;
     height: min(90dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
   :global([data-touch]) .grid {
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));

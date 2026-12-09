@@ -213,15 +213,6 @@
   .sheet :global(input.field:focus) {
     border-color: var(--accent);
   }
-  :global([data-touch]) .sheet {
-    top: auto;
-    bottom: var(--keyboard);
-    left: 0;
-    translate: none;
-    width: 100%;
-    max-height: min(88dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
   :global([data-touch]) .body {
     padding-bottom: var(--touch-bottom);
   }

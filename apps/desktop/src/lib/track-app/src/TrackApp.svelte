@@ -221,7 +221,7 @@
 <style>
   .track {
     position: fixed;
-    inset: 0;
+    inset: 0 0 var(--keyboard);
     display: flex;
     flex-direction: column;
     padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px) var(--inset-left, 0px);

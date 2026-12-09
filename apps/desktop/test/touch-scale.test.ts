@@ -125,6 +125,16 @@ describe('the touch scale', () => {
     })
     expect(missing, `these draw a touch surface without the scale: ${missing.join(', ')}`).toEqual([])
   })
+  test('every dialog stands on the keyboard by one shared rule, and the phone apps end on it', () => {
+    const base = readFileSync(TOKENS.replace('tokens.css', 'base.css'), 'utf8')
+    const rule = /:where\(\[data-touch\]\) \.orden-screen \{([^}]*)\}/.exec(base)?.[1] ?? ''
+    expect(rule).toContain('bottom: var(--keyboard);')
+    expect(rule).toContain('max-height: min(88dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));')
+    for (const name of ['todo-app/src/TodoApp', 'track-app/src/TrackApp', 'chat-app/src/ChatApp']) {
+      const app = readFileSync(join(SOURCE, 'lib', `${name}.svelte`), 'utf8')
+      expect(app, name).toContain('inset: 0 0 var(--keyboard);')
+    }
+  })
   test('a tree row is a row, and its marks are drawn at the row', () => {
     const tree = components.find((one) => one.name === 'lib/sidebar/src/Tree.svelte')?.style ?? ''
     const mark = components.find((one) => one.name === 'lib/marks/src/FileMark.svelte')?.style ?? ''

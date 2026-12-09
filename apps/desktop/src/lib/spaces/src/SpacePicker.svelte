@@ -47,4 +47,7 @@
     overscroll-behavior: contain;
     outline: none;
   }
+  :global([data-touch]) .picker {
+    padding-bottom: var(--touch-bottom);
+  }
 </style>

@@ -40,6 +40,7 @@ class Viewport {
   private tallest = 0
   private atWidth = 0
   private told = 0
+  private room = 0
   start() {
     if (this.started || typeof window === 'undefined') return
     this.started = true
@@ -55,14 +56,15 @@ class Viewport {
       return
     }
     const measure = () => this.measure(seen)
-    startInsets((height) => {
-      this.told = height
-      if (!height) this.tallest = 0
+    startInsets(({ keyboard, height }) => {
+      this.told = keyboard
+      this.room = height
       measure()
     })
     measure()
     seen.addEventListener('resize', measure)
     seen.addEventListener('scroll', measure)
+    window.addEventListener('focusin', () => this.showTyped())
   }
   private shape() {
     const width = window.innerWidth
@@ -101,20 +103,35 @@ class Viewport {
       this.tallest = 0
     }
     this.tallest = Math.max(this.tallest, full)
-    const gone = this.tallest - full
-    this.keyboard = Math.max(hidden, Math.round(this.told) - gone)
+    const told = Math.round(this.told)
+    const gone = this.room ? Math.min(told, Math.max(0, this.room - full)) : this.tallest - full
+    const before = this.height
+    this.keyboard = Math.max(hidden, told - gone)
     this.height = full - this.keyboard
     document.documentElement.style.setProperty('--keyboard', `${this.keyboard}px`)
     const shorter = isMobile ? gone : 0
     this.typing = Math.max(this.keyboard, shorter) > KEYBOARD_THRESHOLD
+    if (slid || this.height !== before) this.showTyped()
   }
+  private showTyped() {
+    if (this.touch && this.typing) requestAnimationFrame(() => showFocused(this.height - this.covered))
+  }
+}
+export function showFocused(bottom: number) {
+  const field = document.activeElement
+  const scroller = field instanceof HTMLElement ? scrollerOf(field) : null
+  if (field instanceof HTMLElement && scroller) showField(field, scroller, bottom)
 }
 export function showField(field: HTMLElement, scroller: HTMLElement, bottom: number) {
   const box = field.getBoundingClientRect()
   const seen = scroller.getBoundingClientRect()
-  const top = seen.top + FIELD_MARGIN
-  const end = Math.min(seen.bottom, bottom) - FIELD_MARGIN
-  if (box.bottom > end) scroller.scrollTop += Math.min(box.bottom - end, box.top - top)
+  const room = Math.min(seen.bottom, bottom) - seen.top
+  const go = field.closest('form')?.querySelector('[type=submit]')?.getBoundingClientRect().bottom ?? 0
+  const low = go > box.bottom && go - box.top <= room ? go : box.bottom
+  const margin = Math.min(FIELD_MARGIN, Math.max(0, (room - (low - box.top)) / 2))
+  const top = seen.top + margin
+  const end = seen.top + room - margin
+  if (low > end) scroller.scrollTop += Math.min(low - end, box.top - top)
   else if (box.top < top) scroller.scrollTop -= top - box.top
 }
 export function scrollerOf(field: HTMLElement): HTMLElement | null {

@@ -112,7 +112,15 @@ export { prompt } from './prompt.svelte'
 export { overlayScrollbar, scrollbar, surfaceScrollbar } from './scrollbar'
 export type { OverlayScrollbar } from './scrollbar'
 export { arrive, leave, letGo, LIST_STEP, segmented } from './slide'
-export { carryThumb, isThumbCarrying, pageHeight, scrollerOf, showField, viewport } from './viewport.svelte'
+export {
+  carryThumb,
+  isThumbCarrying,
+  pageHeight,
+  scrollerOf,
+  showField,
+  showFocused,
+  viewport,
+} from './viewport.svelte'
 export { holdBottom } from './bottom-room'
 export { caretAtEnd, selectAll, selectStem } from './select-all'
 export { said, told } from './said.svelte'

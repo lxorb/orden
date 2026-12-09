@@ -87,7 +87,7 @@
 
 <style>
   .pass-web {
-    height: 100dvh;
+    height: calc(100dvh - var(--keyboard));
     padding: var(--inset-top, 0px) var(--inset-right, 0px) 0 var(--inset-left, 0px);
     box-sizing: border-box;
     background: var(--bg);

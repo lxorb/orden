@@ -86,7 +86,12 @@ describe('a screen of the setup or of a phone app’s first screen (#2286)', () 
   test('ends on the keyboard and not under it, and brings the field being typed in into sight', () => {
     expect(source).toMatch(/\.screen \{[^}]*inset-block: 0 var\(--keyboard, 0px\);/)
     expect(source).toContain('showField(on, body, body.getBoundingClientRect().bottom)')
-    expect(source).toContain('if (viewport.keyboard >= 0) shown()')
+  })
+  test('keeps its field and its button on a short screen, and puts the buttons beside each other', () => {
+    const short = source.slice(source.indexOf('@container (max-height: 420px)'))
+    expect(source).toContain('container-type: size;')
+    expect(short).toMatch(/\.head \{\s*display: none;/)
+    expect(short).toMatch(/\.actions \{\s*flex-flow: row wrap;/)
   })
   test('gives Back a height a finger can hit', () => {
     expect(source).toMatch(/\.back \{[^}]*min-height: 48px;/)

@@ -30,7 +30,7 @@
       ? placeNear(
           at,
           { width: measuredWidth, height: measuredHeight },
-          { width: window.innerWidth, height: window.innerHeight },
+          { width: window.innerWidth, height: window.innerHeight - viewport.keyboard },
           end,
         )
       : { left: 0, top: 0 },
@@ -67,7 +67,7 @@
     z-index: var(--z-menu);
     width: var(--float-width);
     max-width: calc(100vw - 16px);
-    max-height: min(420px, calc(100dvh - 16px));
+    max-height: min(420px, calc(100dvh - var(--keyboard) - 16px));
     display: flex;
     flex-direction: column;
     overflow: hidden;

@@ -398,6 +398,17 @@ select option {
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
+:where([data-touch]) .orden-screen {
+  top: auto;
+  bottom: var(--keyboard);
+  left: 0;
+  translate: none;
+  width: 100%;
+  max-height: min(88dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));
+  padding-bottom: var(--screen-bottom, 0px);
+  overflow-y: auto;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
 :root:not([data-touch]) .orden-screen {
   max-height: min(var(--screen-tall), calc(100dvh - var(--orden-band, 0px) - var(--screen-top) - var(--screen-gutter)));
 }

@@ -177,14 +177,6 @@
     color: var(--danger);
   }
   :global([data-touch]) .panel {
-    top: auto;
-    bottom: var(--keyboard);
-    left: 0;
-    translate: none;
-    width: 100%;
-    max-height: min(88dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));
-    overflow-y: auto;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     padding-bottom: max(var(--space-5), calc(var(--space-5) + var(--inset-bottom) - var(--keyboard)));
   }
 </style>

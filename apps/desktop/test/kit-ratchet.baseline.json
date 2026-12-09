@@ -476,7 +476,7 @@
     "colour": 4
   },
   "apps/desktop/src/lib/chat-app/src/ChatApp.svelte": {
-    "fallback": 5,
+    "fallback": 4,
     "new-style": 1
   },
   "apps/desktop/src/lib/chat-app/src/ChatShare.svelte": {
@@ -1770,7 +1770,7 @@
     "motion": 1,
     "new-style": 1,
     "radius": 2,
-    "spacing": 10
+    "spacing": 8
   },
   "apps/desktop/src/lib/sign-in/src/SignIn.svelte": {
     "font": 3,

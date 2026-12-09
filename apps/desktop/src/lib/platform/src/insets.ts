@@ -27,25 +27,32 @@ export function edgesOf(text: string): Edges | null {
 export function writeEdges(root: HTMLElement, edges: Edges): void {
   for (const edge of EDGES) root.style.setProperty(`--inset-${edge}`, `${edges[edge]}px`)
 }
-export function keyboardOf(text: string): number {
+export interface Keys {
+  keyboard: number
+  height: number
+}
+const NO_KEYS: Keys = { keyboard: 0, height: 0 }
+const pixels = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+export function keysOf(text: string): Keys {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
   } catch {
-    return 0
+    return NO_KEYS
   }
-  if (typeof parsed !== 'object' || parsed === null) return 0
-  const { keyboard }: { keyboard?: unknown } = parsed
-  return typeof keyboard === 'number' && Number.isFinite(keyboard) && keyboard > 0 ? keyboard : 0
+  if (typeof parsed !== 'object' || parsed === null) return NO_KEYS
+  const { keyboard, height }: { keyboard?: unknown; height?: unknown } = parsed
+  return { keyboard: pixels(keyboard), height: pixels(height) }
 }
-export function startInsets(keys?: (height: number) => void): void {
+export function startInsets(keys?: (said: Keys) => void): void {
   const insets = method('insets')
   if (!insets) return
   const read = () => {
     const said = insets()
     const edges = edgesOf(said)
     if (edges) writeEdges(document.documentElement, edges)
-    keys?.(keyboardOf(said))
+    keys?.(keysOf(said))
   }
   read()
   answer('__ordenInsets', read)

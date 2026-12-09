@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { showField, viewport } from '../../ui-kit/src/api'
+  import { showField } from '../../ui-kit/src/api'
 
   interface Action {
     label: string
@@ -23,9 +23,6 @@
     if (!body || !(on instanceof HTMLElement) || !body.contains(on)) return
     showField(on, body, body.getBoundingClientRect().bottom)
   }
-  $effect(() => {
-    if (viewport.keyboard >= 0) shown()
-  })
   function pressed(event: KeyboardEvent) {
     if (event.key !== 'Enter' || !primary || primary.disabled || primary.busy) return
     const on = event.target instanceof Element ? event.target : null
@@ -38,39 +35,41 @@
 <svelte:window onkeydown={pressed} />
 
 <section class="screen" aria-label={title}>
-  <div class="top">
-    {#if back}
-      <button class="back" type="button" onclick={back}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-        Back
-      </button>
-    {/if}
-  </div>
-  <div class="body" bind:this={body} onfocusin={shown}>
-    <div class="col">
-      {@render head?.()}
-      {#if title}<h1 class="rise">{title}</h1>{/if}
-      {@render children?.()}
+  <div class="laid">
+    <div class="top">
+      {#if back}
+        <button class="back" type="button" onclick={back}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          Back
+        </button>
+      {/if}
     </div>
-  </div>
-  <div class="actions">
-    {#if primary}
-      <button
-        class="orden-button go"
-        type="button"
-        disabled={(primary.disabled ?? false) || (primary.busy ?? false)}
-        aria-busy={primary.busy}
-        onclick={primary.onclick}
-      >
-        {#if primary.busy}<span class="spin" aria-hidden="true"></span>{/if}
-        {primary.label}
-      </button>
-    {/if}
-    {#if quiet}
-      <button class="orden-button is-quiet skip" type="button" disabled={quiet.disabled} onclick={quiet.onclick}>
-        {quiet.label}
-      </button>
-    {/if}
+    <div class="body" bind:this={body} onfocusin={shown}>
+      <div class="col">
+        {#if head}<div class="head">{@render head()}</div>{/if}
+        {#if title}<h1 class="rise">{title}</h1>{/if}
+        {@render children?.()}
+      </div>
+    </div>
+    <div class="actions">
+      {#if primary}
+        <button
+          class="orden-button go"
+          type="button"
+          disabled={(primary.disabled ?? false) || (primary.busy ?? false)}
+          aria-busy={primary.busy}
+          onclick={primary.onclick}
+        >
+          {#if primary.busy}<span class="spin" aria-hidden="true"></span>{/if}
+          {primary.label}
+        </button>
+      {/if}
+      {#if quiet}
+        <button class="orden-button is-quiet skip" type="button" disabled={quiet.disabled} onclick={quiet.onclick}>
+          {quiet.label}
+        </button>
+      {/if}
+    </div>
   </div>
 </section>
 
@@ -79,14 +78,18 @@
     position: absolute;
     inset-block: 0 var(--keyboard, 0px);
     inset-inline: 0;
+    container-type: size;
+    padding-block: var(--inset-top, 0px) max(0px, var(--inset-bottom, 0px) - var(--keyboard, 0px));
+    padding-inline: max(16px, var(--inset-left, 0px)) max(16px, var(--inset-right, 0px));
+  }
+  .laid {
+    height: 100%;
     display: grid;
     grid-template-rows: auto 1fr auto;
-    padding-block: calc(var(--inset-top, 0px) + 20px)
-      calc(max(0px, var(--inset-bottom, 0px) - var(--keyboard, 0px)) + 28px);
-    padding-inline: max(16px, var(--inset-left, 0px)) max(16px, var(--inset-right, 0px));
   }
   .top {
     height: 36px;
+    margin-top: calc(var(--space-4) + var(--space-1));
     display: flex;
     align-items: center;
   }
@@ -131,6 +134,9 @@
     gap: 24px;
     padding-block: 8px;
   }
+  .head {
+    display: contents;
+  }
   h1 {
     margin: 0;
     font-size: clamp(26px, 4.2vw, 34px);
@@ -146,7 +152,7 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    padding-top: 12px;
+    padding-block: var(--space-3) calc(var(--space-5) + var(--space-1));
   }
   .go {
     min-width: min(320px, 100%);
@@ -158,6 +164,46 @@
   .skip {
     color: var(--accent);
     font-size: 15px;
+  }
+  @container (max-height: 420px) {
+    .top {
+      height: auto;
+      margin-top: var(--space-1);
+    }
+    .head {
+      display: none;
+    }
+    .col {
+      gap: var(--space-3);
+      padding-block: var(--space-1);
+    }
+    h1 {
+      font-size: var(--text-head);
+    }
+    .actions {
+      flex-flow: row wrap;
+      justify-content: center;
+      padding-block: var(--space-2);
+    }
+    .go {
+      min-width: min(200px, 100%);
+    }
+  }
+  @container (max-height: 160px) {
+    .laid {
+      grid-template: 1fr / auto 1fr auto;
+      align-items: center;
+      gap: var(--space-3);
+    }
+    .body {
+      max-height: 100%;
+    }
+    .go {
+      min-width: 0;
+    }
+    .skip {
+      display: none;
+    }
   }
   .spin {
     width: 14px;
