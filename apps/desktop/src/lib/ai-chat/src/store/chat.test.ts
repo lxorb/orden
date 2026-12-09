@@ -26,6 +26,7 @@ const windowsLine = () => [...lines].reverse().find((one) => one.name === 'orden
 const fromWindowB = (kind: string, what: Record<string, unknown>) =>
   windowsLine()?.onmessage?.({ data: { ...what, kind, from: 'window-b' } })
 const toldOthers = (kind: string) => (windowsLine()?.said ?? []).filter((one) => one.kind === kind)
+const reads = vi.hoisted(() => ({ count: 0, limit: Infinity }))
 const kept = vi.hoisted(() => new Map<string, Map<string, { head: unknown; body: string }>>())
 const stoppedCalls = vi.hoisted(() => [] as string[])
 const deleted = vi.hoisted(() => [] as string[])
@@ -59,6 +60,8 @@ vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
       )
     }
     if (command === 'ai_thread_read') {
+      reads.count += 1
+      if (reads.count > reads.limit) return new Promise(() => undefined)
       const body = shelf.get(String(args.id))?.body ?? null
       return counted(
         (slow.read ?? Promise.resolve()).then(() => body),
@@ -1685,6 +1688,80 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     expect(chat.working(thread.id)).toBe(true)
     await vi.advanceTimersByTimeAsync(31_000)
     expect(chat.working(thread.id)).toBe(false)
+  })
+  const answeredByB = async () => {
+    const { keepThread, newThread } = await import('../chat/threads')
+    const thread = newThread('work', 'p', 'm')
+    thread.turns = [{ id: 'm', role: 'model', at: 2, parts: [{ kind: 'text', text: 'half' }] }]
+    await keepThread(thread)
+    const shelf = kept.get('work')
+    const stored = shelf?.get(thread.id)
+    if (!shelf || !stored) throw new Error('not kept')
+    const body = { ...JSON.parse(stored.body), answering: 'm', answeringIn: 'window-b', answeringAt: Date.now() }
+    shelf.set(thread.id, { ...stored, body: JSON.stringify(body) })
+    return thread
+  }
+  const withLocks = (locks: object) => {
+    const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks })
+    onTestFinished(() => {
+      if (had) Object.defineProperty(navigator, 'locks', had)
+      else Reflect.deleteProperty(navigator, 'locks')
+    })
+  }
+  test('while another window answers it, until soon after that window is stuck (lxorb/orden-issues#2074)', async () => {
+    type Granted = (lock: { name: string } | null) => unknown
+    const held = new Map<string, string>()
+    const waiting: (() => void)[] = []
+    withLocks({
+      query: () => Promise.resolve({ held: [...held].map(([name, clientId]) => ({ name, clientId })), pending: [] }),
+      request: async (name: string, options: { ifAvailable?: boolean; steal?: boolean } | Granted, given?: Granted) => {
+        const callback = typeof options === 'function' ? options : given
+        const how = typeof options === 'function' ? {} : options
+        if (!callback) throw new Error('no callback')
+        if (held.has(name) && how.ifAvailable) return callback(null)
+        while (held.has(name) && !how.steal) await new Promise<void>((go) => waiting.push(go))
+        held.set(name, 'window-a')
+        try {
+          return await callback({ name })
+        } finally {
+          held.delete(name)
+          for (const go of waiting.splice(0)) go()
+        }
+      },
+    })
+    const chat = await launched()
+    const thread = await answeredByB()
+    held.set(`orden-ai-answer:${thread.id}`, 'window-b')
+    vi.useFakeTimers()
+    chat.adopt({ ...thread, elsewhere: true }, true)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(chat.working(thread.id)).toBe(true)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(chat.working(thread.id)).toBe(false)
+  })
+  test('while another window answers it, in a window without working locks, is read again only now and then', async () => {
+    withLocks({ request: () => Promise.reject(new Error('no')), query: () => Promise.reject(new Error('no')) })
+    const chat = await launched()
+    const thread = await answeredByB()
+    const line = windowsLine() as (Line & { postMessage: (message: Record<string, unknown>) => void }) | undefined
+    if (!line) throw new Error('no line')
+    const post = line.postMessage
+    line.postMessage = (message: Record<string, unknown>) => {
+      post(message)
+      if (message.kind === 'thread-answering?')
+        queueMicrotask(() => fromWindowB('thread-answering', { id: message.id }))
+    }
+    vi.useFakeTimers()
+    reads.count = 0
+    reads.limit = 20
+    onTestFinished(() => {
+      reads.limit = Infinity
+    })
+    chat.adopt({ ...thread, elsewhere: true }, true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(chat.working(thread.id)).toBe(true)
+    expect(reads.count).toBeLessThanOrEqual(4)
   })
 })
 describe('where a chat stands', () => {

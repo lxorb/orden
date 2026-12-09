@@ -125,6 +125,7 @@ function watch(locks: LockManager, key: string, waiting: () => boolean, take: (f
       return
     }
     said({ ask: key })
+    if (heldHere.has(key)) alive()
     silent += 1
     if (silent === 1) from = await heldBy(locks, key).catch(() => undefined)
     if (silent > SILENT_FOR && !(from && (await take(from).catch(() => false)))) silent = 0
@@ -205,6 +206,7 @@ export async function inTurn<T>(name: () => string, run: (turn: Turn) => Promise
       if (started) return undefined
       started = true
       clearTimeout(timer)
+      clearTimeout(watching)
       begun()
       return (async () => {
         try {
@@ -236,8 +238,10 @@ export async function inTurn<T>(name: () => string, run: (turn: Turn) => Promise
     }
     const timer = setTimeout(() => {
       if (heldHere.has(key)) void go()
-      else if (turnLine()) {
-        showWaiting?.(beginning)
+      else if (turnLine()) showWaiting?.(beginning)
+    }, patience)
+    const watching = setTimeout(() => {
+      if (!started && turnLine())
         watch(
           locks,
           key,
@@ -254,8 +258,7 @@ export async function inTurn<T>(name: () => string, run: (turn: Turn) => Promise
               },
             ),
         )
-      }
-    }, patience)
+    }, ASK_EVERY)
     try {
       key = name()
       locks.request(key, granted).catch(taken)

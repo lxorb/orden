@@ -136,6 +136,25 @@ test('a turn this window itself holds past the patience still goes on', async ()
   await outer
   expect(ran).toEqual(['inner'])
 })
+test('a turn this window itself holds is never taken from it while a turn inside waits out a long patience', async () => {
+  using(browser().as(1))
+  const ran: string[] = []
+  const outer = inTurn(
+    () => 'orden:file:h',
+    async (turn) => {
+      await inTurn(
+        () => 'orden:file:h',
+        async () => void ran.push('inner'),
+        30_000,
+      )
+      return turn.write(() => 'outer wrote')
+    },
+    3_000,
+  )
+  await vi.advanceTimersByTimeAsync(31_000)
+  expect(await outer).toBe('outer wrote')
+  expect(ran).toEqual(['inner'])
+})
 test('a window whose locks are slow, where locks answered before, waits for them', async () => {
   await locksWork(browser().as(1))
   const slow = browser(5_000).as(2)
@@ -158,7 +177,7 @@ test('locks that never answered anywhere still count as broken in time', async (
   expect(await works).toBe(false)
 })
 const ours = () => [...lines].find((one) => !others.includes(one))
-test('a file a stuck window holds is taken over in time, once', async () => {
+test('a file a stuck window holds is taken over about 15 s into the wait, however long the patience, once', async () => {
   const one = browser()
   using(one.as(2))
   const theirs = one.as(1).request('orden:file:c', () => new Promise<never>(() => undefined))
@@ -168,11 +187,11 @@ test('a file a stuck window holds is taken over in time, once', async () => {
   const mine = inTurn(
     () => 'orden:file:c',
     async () => void ran.push('here'),
-    3_000,
+    10_000,
   )
-  await vi.advanceTimersByTimeAsync(3_000 + 14_000)
+  await vi.advanceTimersByTimeAsync(14_000)
   expect(ran).toEqual([])
-  await vi.advanceTimersByTimeAsync(5_000)
+  await vi.advanceTimersByTimeAsync(4_000)
   await mine
   expect(ran).toEqual(['here'])
   expect(taken).toHaveBeenCalledOnce()

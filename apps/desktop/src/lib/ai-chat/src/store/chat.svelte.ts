@@ -10,6 +10,7 @@ import {
   storedText,
   afterQuiet,
   invoke,
+  locksWork,
   onceAFrame,
 } from '../../../platform/src/api'
 import { message, prompt } from '../../../ui-kit/src/api'
@@ -398,7 +399,7 @@ class Chat implements Panel {
     this.everything = true
     this.redraw()
     if (thread.turns.length) rememberOpen(thread.id)
-    if (thread.elsewhere) this.askSoon()
+    if (thread.elsewhere) this.askSoon(thread.id)
     const provider = ai.provider(thread.provider)
     if (provider) void this.loadModels(provider)
   }
@@ -615,7 +616,8 @@ class Chat implements Panel {
       if (this.open === held) this.showAgain(fresh)
       if (this.watching.delete(held)) this.watch(fresh)
     }
-    if (fresh?.elsewhere || (!fresh && this.queued[id]?.length)) this.askSoon()
+    if (fresh?.elsewhere) this.askSoon(id)
+    else if (!fresh && this.queued[id]?.length) this.askSoon()
     else if (fresh && this.queued[id]?.length) this.next(fresh)
   }
   private newer(stored: Thread): Thread {
@@ -636,8 +638,12 @@ class Chat implements Panel {
   }
   private readonly headsSoon = afterQuiet(() => void this.refreshHeads(), KEEP_QUIET, KEEP_AT_MOST)
   private askingAgain: ReturnType<typeof setTimeout> | null = null
-  private askSoon(): void {
+  private askSoon(id?: string): void {
     this.askingAgain ??= setTimeout(() => this.askAgain(), ANSWER_BEAT)
+    if (id)
+      void locksWork().then((works) => {
+        if (works) this.awaitFreed(id)
+      })
   }
   private askAgain(): void {
     this.askingAgain = null

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
-import { assets, files, inSlices, type RowChange, stats } from './store'
+import { assets, files, inSlices, meta, type RowChange, stats } from './store'
 
 function shelf(count: number) {
   const rows = Array.from({ length: count }, (_, at) => ({
@@ -124,5 +124,31 @@ describe('the notes kept in this browser', () => {
     ).rejects.toThrow()
     expect(await files.get('/t/b.md')).toBeUndefined()
     expect(await files.get('/t/a.md')).toMatchObject({ content: '# a' })
+  })
+})
+describe('a read from the notes kept in this browser', () => {
+  test('is answered once its transaction is over, so a window stuck right after it holds no store (lxorb/orden-issues#2074)', async () => {
+    const opened = Object.getOwnPropertyDescriptor(IDBDatabase.prototype, 'transaction')?.value as (
+      this: IDBDatabase,
+      ...args: Parameters<IDBDatabase['transaction']>
+    ) => IDBTransaction
+    const over: boolean[] = []
+    const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+      this: IDBDatabase,
+      ...args: Parameters<IDBDatabase['transaction']>
+    ) {
+      const transaction = opened.apply(this, args)
+      const at = over.push(false) - 1
+      transaction.addEventListener('complete', () => (over[at] = true))
+      return transaction
+    })
+    try {
+      await meta.get('nothing')
+      expect(over).toEqual([true])
+      await files.get('/Nothing.md')
+      expect(over).toEqual([true, true])
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

@@ -9,6 +9,7 @@ from harness import Drive
 DRIVE = Drive(__file__, dev=True)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
 WS = "window.ordenApp.workspace"
+TAKEN_WITHIN = 30
 HANG = """(path) => { import('/src/lib/platform/src/api.ts').then(({ oneWriteAt }) => void oneWriteAt(path, () => new Promise(() => undefined))) }"""
 DISK = "(p) => import('/src/lib/platform/src/api.ts').then(({ readText }) => readText(p))"
 WAITING = "()=>!!document.querySelector('[role=status][aria-label=\"Waiting for another window\"]')"
@@ -117,7 +118,10 @@ def trash(a: Page, b: Page, ctx: BrowserContext) -> None:
         return
     began = time.time()
     b.evaluate(TRASH, theirs)
-    say(f"B put its note in the trash {time.time() - began:.0f}s after A got stuck saving the trash")
+    took = time.time() - began
+    say(f"B put its note in the trash {took:.0f}s after A got stuck saving the trash")
+    if took > TAKEN_WITHIN:
+        wrong(f"B waited {took:.0f}s on A stuck saving the trash")
     cdp.send("Debugger.resume")
     cdp.send("Debugger.disable")
     wait_for(b, f"async ()=>(await ({TRASHED})()).includes('Trash A.md')", "A's delete lands", patience=60)
@@ -150,7 +154,7 @@ def answer(browser: Browser) -> None:
     cdp, _ = paused(a, ctx)
     cdp.send("Debugger.pause")
     began = time.time()
-    wait_for(b, f"async ()=>!(await ({WORKING})())", "B stops showing the answer of a stuck A", patience=90)
+    wait_for(b, f"async ()=>!(await ({WORKING})())", "B stops showing the answer of a stuck A", patience=TAKEN_WITHIN)
     say(f"B stopped showing A's answer {time.time() - began:.0f}s after A got stuck")
     b.evaluate(ASK, "Asked in B")
     wait_for(b, f"async ()=>(await ({SHOWN})()).includes('Answer to Asked in B.') && !(await ({WORKING})())", "B answers its own question", patience=30)
@@ -197,7 +201,7 @@ def drive(browser: Browser) -> None:
     cdp.send("Debugger.enable")
     cdp.send("Debugger.pause")
     began = time.time()
-    wait_for(b, f"async ()=>((await ({DISK})({json.dumps(path)})) ?? '').includes('FROM-B MORE')", "B saves past a stuck A", patience=60)
+    wait_for(b, f"async ()=>((await ({DISK})({json.dumps(path)})) ?? '').includes('FROM-B MORE')", "B saves past a stuck A", patience=TAKEN_WITHIN)
     say(f"B saved {time.time() - began:.0f}s after A got stuck")
     DRIVE.waited(b, f"()=>!({WAITING})()", "B stops showing it waits")
     cdp.send("Debugger.resume")

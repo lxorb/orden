@@ -111,8 +111,7 @@ function run<T>(store: string, mode: IDBTransactionMode, action: (store: IDBObje
     (transaction) =>
       new Promise<T>((resolve, reject) => {
         const request = action(transaction.objectStore(store))
-        if (mode === 'readonly') request.onsuccess = () => resolve(request.result as T)
-        else transaction.oncomplete = () => resolve(request.result as T)
+        transaction.oncomplete = () => resolve(request.result as T)
         transaction.onabort = () => reject(transaction.error ?? request.error ?? new Error(`${store} was rolled back`))
         request.onerror = () => reject(request.error ?? new Error(`${store} failed`))
       }),
