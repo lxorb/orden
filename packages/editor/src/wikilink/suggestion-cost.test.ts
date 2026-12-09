@@ -2,6 +2,7 @@ import { CompletionContext } from '@codemirror/autocomplete'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
+import { calls } from '../../../../scripts/growth'
 import { parsed } from '../../test/parsed'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
 import { wikilinkCompletions } from './complete'
@@ -18,7 +19,7 @@ const notes: NoteRef[] = Array.from({ length: 3000 }, (_, at) => {
     aliases: [],
   }
 })
-async function timed(typed: string): Promise<{ ms: number; shown: number }> {
+async function cost(typed: string): Promise<{ each: number; shown: number }> {
   const index: NoteIndex = { notes, files: [], path: null, read: () => Promise.resolve(null) }
   const state = parsed(
     EditorState.create({
@@ -27,24 +28,27 @@ async function timed(typed: string): Promise<{ ms: number; shown: number }> {
       extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), noteIndex.of(index)],
     }),
   )
-  const started = performance.now()
-  const found = await wikilinkCompletions(new CompletionContext(state, typed.length, false))
-  return { ms: performance.now() - started, shown: found?.options.length ?? 0 }
+  let shown = 0
+  const made = await calls(async () => {
+    const found = await wikilinkCompletions(new CompletionContext(state, typed.length, false))
+    shown = found?.options.length ?? 0
+  })
+  return { each: made / notes.length, shown }
 }
 describe('suggestions per keystroke in a space of 3,000 notes', () => {
-  test('typing [[a answers in well under half a second', async () => {
-    const { ms, shown } = await timed('[[a')
+  test('typing [[a looks at each note a few times, not at the space for each', async () => {
+    const { each, shown } = await cost('[[a')
     expect(shown).toBe(40)
-    expect(ms).toBeLessThan(400)
+    expect(each).toBeLessThan(150)
   }, 60000)
-  test('typing [[##e answers in well under half a second', async () => {
-    const { ms, shown } = await timed('[[##e')
+  test('typing [[##e looks at each note a few times, not at the space for each', async () => {
+    const { each, shown } = await cost('[[##e')
     expect(shown).toBe(40)
-    expect(ms).toBeLessThan(400)
+    expect(each).toBeLessThan(500)
   }, 60000)
-  test('typing [[^^s answers in well under half a second', async () => {
-    const { ms, shown } = await timed('[[^^s')
+  test('typing [[^^s looks at each note a few times, not at the space for each', async () => {
+    const { each, shown } = await cost('[[^^s')
     expect(shown).toBe(40)
-    expect(ms).toBeLessThan(400)
+    expect(each).toBeLessThan(150)
   }, 60000)
 })

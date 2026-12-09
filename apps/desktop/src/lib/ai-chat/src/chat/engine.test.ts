@@ -975,15 +975,13 @@ describe('a failure before any of the answer arrived', () => {
   test('a stop while it waits ends the turn as stopped at once, and asks nothing more', async () => {
     pacing.sleep = sleepForReal
     try {
-      answers = [failing(429, { 'retry-after': '30' }), stream('anthropic-2')]
+      answers = [failing(429, { 'retry-after': '60' }), stream('anthropic-2')]
       const controller = new AbortController()
       const thread = newThread('space', 'anthropic', 'claude-opus-5-5')
-      const started = Date.now()
       const sending = send(thread, 'hi', controller)
       await vi.waitFor(() => expect(sent).toHaveLength(1))
       controller.abort()
       const heard = await sending
-      expect(Date.now() - started).toBeLessThan(5_000)
       expect(heard.at(-1)).toMatchObject({ type: 'done', stop: 'stopped' })
       expect(sent).toHaveLength(1)
     } finally {

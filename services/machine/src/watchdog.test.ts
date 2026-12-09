@@ -9,11 +9,11 @@ test('a loop is stalled once it has not turned for longer than the limit', () =>
   expect(stalled(0, STALL + 1)).toBe(true)
   expect(stalled(1000, 1500, 400)).toBe(true)
 })
-function held(holdFor: number): Promise<{ out: string; ms: number }> {
+function held(holdFor: number, limit: number): Promise<string> {
   const module = pathToFileURL(join(import.meta.dirname, 'watchdog.ts')).href
   const script = `
     const { watch } = await import(${JSON.stringify(module)})
-    watch(400, 50)
+    watch(${String(limit)}, 50)
     setTimeout(() => {
       const end = Date.now() + ${String(holdFor)}
       while (Date.now() < end) {}
@@ -21,22 +21,18 @@ function held(holdFor: number): Promise<{ out: string; ms: number }> {
       process.exit(0)
     }, 100)
   `
-  const started = Date.now()
   const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
     stdio: ['ignore', 'pipe', 'ignore'],
   })
   let out = ''
   child.stdout.on('data', (data: Buffer) => (out += data.toString()))
   return new Promise((resolve) => {
-    child.on('exit', () => resolve({ out, ms: Date.now() - started }))
+    child.on('exit', () => resolve(out))
   })
 }
 test('a process whose loop is stuck is ended by its own watchdog', async () => {
-  const { out, ms } = await held(10_000)
-  expect(out).toBe('')
-  expect(ms).toBeLessThan(8000)
+  expect(await held(10_000, 400)).toBe('')
 })
 test('a loop busy for less than the limit is left alone', async () => {
-  const { out } = await held(150)
-  expect(out).toBe('survived')
+  expect(await held(150, 4000)).toBe('survived')
 })

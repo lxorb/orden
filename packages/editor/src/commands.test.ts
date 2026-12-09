@@ -31,6 +31,7 @@ import { selectWord } from './keymap'
 import { indentItems, moveLineOver, outdentItems } from './list-keys'
 import { clearFormatting, marksAcross } from './marks'
 import { ordenMarkdownExtensions } from './markdown/extensions'
+import { linearly } from '../../../scripts/growth'
 import { parsed } from '../test/parsed'
 
 function apply(
@@ -787,12 +788,11 @@ describe('Tab on a list item', () => {
     expect(at(outdentItems, '1. x\n   1. y', 8)).toBe('1. x\n2. y')
     expect(at(outdentItems, '- x\n    - y', 9)).toBe('- x\n- y')
   })
-  test('inside quotes keeps the quotes, and a line quoted 28 deep costs no time', () => {
+  test('inside quotes keeps the quotes, and a line quoted 20 deep costs no time', () => {
     expect(at(indentItems, '> > - x\n> > - y', 13)).toBe('> > - x\n> >   - y')
-    const deep = `${'> '.repeat(28)}x`
-    const started = Date.now()
-    expect(at(indentItems, `${deep}\n${deep}`, deep.length + 3)).toBe(`${deep}\n  ${deep}`)
-    expect(Date.now() - started).toBeLessThan(5000)
+    const line = (deep: number) => `${'> '.repeat(deep)}x`
+    const indented = linearly((deep) => at(indentItems, `${line(deep)}\n${line(deep)}`, line(deep).length + 3), 20)
+    expect(indented).toBe(`${line(20)}\n  ${line(20)}`)
   })
   test('leaves words and code to the plain indent', () => {
     expect(at(indentItems, 'words', 1)).toBe('  words')

@@ -4,7 +4,7 @@ import { ensureSyntaxTree, parseLater } from '@codemirror/language'
 import { ChangeSet, EditorState, type Transaction } from '@codemirror/state'
 import { ViewUpdate } from '@codemirror/view'
 import { describe, expect, test } from 'vitest'
-import { GROWS_AT_MOST, measuredGrowth } from '../../../scripts/growth'
+import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
 
 const seeded =
   (seed: number): (() => number) =>
@@ -62,15 +62,12 @@ describe('an update of many transactions at once', () => {
         transactions.push(tr)
         state = tr.state
       }
-      const started = performance.now()
-      updateOf(transactions)
-      return performance.now() - started
+      return spent(() => updateOf(transactions))
     }
     expect(measuredGrowth(timed, 4_000)).toBeLessThan(GROWS_AT_MOST)
   }, 60_000)
 })
-function typedOnEveryLine(state: EditorState, later: boolean): { state: EditorState; took: number } {
-  const started = performance.now()
+function typedOnEveryLine(state: EditorState, later: boolean): EditorState {
   for (let at = 1; at <= state.doc.lines; at++) {
     state = state.update({
       changes: { from: state.doc.line(at).to, insert: 'x' },
@@ -78,19 +75,21 @@ function typedOnEveryLine(state: EditorState, later: boolean): { state: EditorSt
       annotations: later && at < state.doc.lines ? parseLater.of(true) : [],
     }).state
   }
-  return { state, took: performance.now() - started }
+  return state
 }
 describe('a run of edits joined into one undo step', () => {
   test('is undone whole, back to the note before it', () => {
     const doc = 'one\ntwo\nthree\n'.repeat(300)
-    const { state } = typedOnEveryLine(EditorState.create({ doc, extensions: [history()] }), false)
+    const state = typedOnEveryLine(EditorState.create({ doc, extensions: [history()] }), false)
     let after = state
     undo({ state, dispatch: (tr) => (after = tr.state) })
     expect(after.doc.toString()).toBe(doc)
   })
   test('is joined in time that grows with its length', () => {
-    const timed = (lines: number) =>
-      typedOnEveryLine(EditorState.create({ doc: 'line\n'.repeat(lines), extensions: [history()] }), false).took
+    const timed = (lines: number) => {
+      const state = EditorState.create({ doc: 'line\n'.repeat(lines), extensions: [history()] })
+      return spent(() => typedOnEveryLine(state, false))
+    }
     expect(measuredGrowth(timed, 4_000)).toBeLessThan(GROWS_AT_MOST)
   }, 60_000)
 })
@@ -98,7 +97,7 @@ describe('edits that leave the parse for later', () => {
   test('end in the tree a parse of the note gives', () => {
     const extensions = [markdown({ base: markdownLanguage })]
     const doc = Array.from({ length: 400 }, (_, at) => (at % 3 ? `- item ${at}` : `# head ${at}`)).join('\n')
-    const { state } = typedOnEveryLine(EditorState.create({ doc, extensions }), true)
+    const state = typedOnEveryLine(EditorState.create({ doc, extensions }), true)
     const fresh = EditorState.create({ doc: state.doc, extensions })
     const shape = (of: EditorState) => {
       const nodes: string[] = []
@@ -113,14 +112,11 @@ describe('edits that leave the parse for later', () => {
     expect(shape(state)).toEqual(shape(fresh))
   })
   test('are taken in time that grows with their number', () => {
-    const timed = (lines: number) =>
-      typedOnEveryLine(
-        EditorState.create({
-          doc: 'line\n\n'.repeat(lines),
-          extensions: [markdown({ base: markdownLanguage })],
-        }),
-        true,
-      ).took
+    const timed = (lines: number) => {
+      const extensions = [markdown({ base: markdownLanguage })]
+      const state = EditorState.create({ doc: 'line\n\n'.repeat(lines), extensions })
+      return spent(() => typedOnEveryLine(state, true))
+    }
     expect(measuredGrowth(timed, 4_000)).toBeLessThan(GROWS_AT_MOST)
   }, 60_000)
 })

@@ -196,9 +196,9 @@ describe('a delete while words are still being saved (lxorb/orden-issues#1957)',
       workspace.active?.note.live.replace('# Idea\ntyped and stuck\n', true)
       const writing = workspace.writeNow()
       await writeAsked
-      const began = Date.now()
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
       await workspace.remove(`${ROOT}/Plan.md`, false)
-      expect(Date.now() - began).toBeLessThan(1000)
+      vi.useRealTimers()
       expect(one.files.has(`${ROOT}/Plan.md`)).toBe(false)
       land()
       await writing

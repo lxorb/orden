@@ -210,6 +210,38 @@ const timedWaits = rule(
     }
   },
 )
+const CLOCKS = new Set(['performance.now', 'Date.now', 'process.hrtime', 'process.hrtime.bigint'])
+const clockedLimits = rule(
+  'problem',
+  {
+    elapsed:
+      "Elapsed time measures the machine's load: count the work with calls, or compare with a run beside it through growth, linearly, awaitedGrowth or spent, all from scripts/growth. A hang needs no clock, the test's own timeout ends it.",
+    bare: 'A number of milliseconds is the speed of one machine: compare spent with another spent of the same run.',
+  },
+  (context) => {
+    const { sourceCode } = context
+    const reads = (node) =>
+      node?.type === 'CallExpression' && CLOCKS.has(sourceCode.getText(node.callee).replace(/\s/g, ''))
+    const reading = (node) => {
+      if (reads(node)) return true
+      if (node.type !== 'Identifier') return false
+      let scope = sourceCode.getScope(node)
+      while (scope && !scope.set.has(node.name)) scope = scope.upper
+      return scope?.set.get(node.name).references.some((one) => reads(one.writeExpr)) ?? false
+    }
+    const faked = /\b(?:useFakeTimers\(|CLOCKED\b)/.test(sourceCode.text)
+    return {
+      "BinaryExpression[operator='-']"(node) {
+        if (!faked && reading(node.left) && reading(node.right)) context.report({ node, messageId: 'elapsed' })
+      },
+      "CallExpression[callee.property.name=/^toBeLess/][arguments.0.type='Literal'] CallExpression[callee.name='expect'] CallExpression[callee.name='spent']"(
+        node,
+      ) {
+        context.report({ node, messageId: 'bare' })
+      },
+    }
+  },
+)
 const MODULES = checkModules().modules.filter((one) => one.lang === 'ts')
 const MODULE_FILES = MODULES.map((one) => `${one.dir}/**/*.{ts,svelte}`)
 const ENDINGS = ['', '.ts', '.svelte.ts', '.svelte', '.js', '/index.ts']
@@ -538,6 +570,7 @@ export default tseslint.config(
           'own-api': ownApi,
           'effect-imports': effectImports,
           'timed-waits': timedWaits,
+          'clocked-limits': clockedLimits,
           'own-pickers': ownPickers,
           'caught-awaits': caughtAwaits,
         },
@@ -554,6 +587,10 @@ export default tseslint.config(
     files: ['**/*.effect.test.ts', 'apps/desktop/test/effects/**/*.ts'],
     ignores: ['apps/desktop/test/effects/settle.ts'],
     rules: { 'orden/timed-waits': 'error' },
+  },
+  {
+    files: ['**/*.test.ts'],
+    rules: { 'orden/clocked-limits': 'error' },
   },
   {
     files: MODULE_FILES,

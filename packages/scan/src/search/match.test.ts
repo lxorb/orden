@@ -109,36 +109,28 @@ describe('front matter', () => {
   })
 })
 describe('a regular expression that backtracks without end', () => {
-  const RUN = `${'a'.repeat(27)}!`
-  test('finds nothing, and at once, rather than hang the page', () => {
-    const started = Date.now()
+  const RUN = 'aa! ab a;'
+  test('finds nothing, not even what it would match, rather than hang the page', () => {
     expect(answers('/(a+)+b/', { body: RUN })).toBe(false)
-    expect(Date.now() - started).toBeLessThan(1500)
   })
   test('leaves a pattern that runs in time alone', () => {
-    expect(marked('/a+!/', { body: RUN })).toEqual([RUN])
+    expect(marked('/a+!/', { body: RUN })).toEqual(['aa!'])
   })
   test('is judged in the Unicode mode it runs in', () => {
-    const started = Date.now()
     expect(answers('/(\\p{L}+)+;/', { body: RUN })).toBe(false)
     expect(answers('/(\\u{61}+)+;/', { body: RUN })).toBe(false)
-    expect(Date.now() - started).toBeLessThan(1500)
     expect(answers('/\\p{L}+!/', { body: RUN })).toBe(true)
   })
   test('is judged with the case it was asked to ignore', () => {
-    const started = Date.now()
     expect(answers('/(a|A)*b/i', { body: RUN })).toBe(false)
-    expect(Date.now() - started).toBeLessThan(1500)
   })
 })
 describe('a regular expression over a note with one very long line', () => {
-  const blob = `![shot](data:image/png;base64,${'iVBORw0KGgo'.repeat(16_000)})`
+  const blob = `![shot](data:image/png;base64,${'iVBORw0KGgo'.repeat(16_000)}TODO@b.c)`
   const body = `# Shots\n\nfix the TODO here\n\n${blob}\n\nmail me at me@example.com\n`
-  test('still finds what the other lines hold, and in time', () => {
-    const started = Date.now()
+  test('still finds what the other lines hold, and leaves that line unread', () => {
     expect(lines('/.*TODO/', { body })).toEqual(['fix the TODO here'])
     expect(lines('/\\S+@\\S+\\.\\S+/', { body })).toEqual(['mail me at me@example.com'])
-    expect(Date.now() - started).toBeLessThan(1500)
   })
   test('still looks inside that line when the pattern runs in time there', () => {
     expect(answers('/BORw0K/', { body })).toBe(true)

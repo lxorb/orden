@@ -20,7 +20,22 @@ declare module 'node:crypto' {
 declare module 'node:module' {
   export function createRequire(from: string): { resolve(id: string): string }
 }
-declare const process: { argv: string[] }
+declare module 'node:inspector' {
+  interface Coverage {
+    result: { functions: { ranges: { count: number }[] }[] }[]
+  }
+  export class Session {
+    connect(): void
+    disconnect(): void
+    post(method: string, done: (error: Error | null, answer: Coverage) => void): void
+    post(method: string, params?: object): void
+  }
+}
+interface CpuUsage {
+  user: number
+  system: number
+}
+declare const process: { argv: string[]; cpuUsage(): CpuUsage; threadCpuUsage(): CpuUsage }
 declare module 'node:url' {
   export function fileURLToPath(url: string | URL): string
   export function pathToFileURL(path: string): URL

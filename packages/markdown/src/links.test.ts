@@ -852,10 +852,7 @@ describe('a block beside maths, a comment or a pre', () => {
     expect(block(note.replace('Install:', 'Install: ^i'), 'i')).toBe('1. Install:\n\n   ```bash\n   npm i\n   ```')
   })
   test('an opener nothing closes holds nothing, however many there are', () => {
-    const note = `${'$$\nx\n\n'.repeat(3000)}end\n`
-    const started = performance.now()
-    expect(blocksOf(note)).toHaveLength(3001)
-    expect(performance.now() - started).toBeLessThan(2000)
+    expect(linearly((count) => blocksOf(`${'$$\nx\n\n'.repeat(count)}end\n`), 3000)).toHaveLength(3001)
   })
 })
 describe('a block in a list, a fence in a fence, and code after code', () => {

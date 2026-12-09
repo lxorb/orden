@@ -296,19 +296,24 @@ mod tests {
 
     #[test]
     fn a_line_to_a_program_that_is_not_reading_yet_does_not_wait_for_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let gate = folder.path().join("written");
         let mut command = Command::new("sh");
-        command.args(["-c", "sleep 2; cat"]);
+        command.env("GATE", &gate).args([
+            "-c",
+            "for n in $(seq 400); do [ -e \"$GATE\" ] && break; sleep 0.05; done; \
+             [ -e \"$GATE\" ] || echo late; cat",
+        ]);
         let (sent, heard) = mpsc::channel();
         let running = open(command, Duration::from_secs(30), move |one| {
             let _ = sent.send(one);
         })
         .unwrap();
         let long = "x".repeat(1 << 20);
-        let started = Instant::now();
         running.write_line(&long).unwrap();
         running.write_line("after").unwrap();
         running.close_input();
-        assert!(started.elapsed() < Duration::from_millis(500));
+        std::fs::write(&gate, "").unwrap();
         let lines: Vec<String> = heard
             .iter()
             .take_while(|one| matches!(one, Heard::Line(_)))

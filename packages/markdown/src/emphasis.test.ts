@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { linearly } from '../../../scripts/growth'
+import { linearly, spent } from '../../../scripts/growth'
 import { renderMarkdown } from './index'
 
 describe('emphasis nothing closes', () => {
@@ -52,11 +52,7 @@ describe('emphasis that closes, again and again', () => {
 describe('a long paragraph rendered again', () => {
   test('takes about as long as the first time, not a look through all of it at each emphasis', () => {
     const lines = Array.from({ length: 20_000 }, (_, at) => `foo ${at} some *word* here\n`).join('')
-    const timed = (text: string) => {
-      const started = performance.now()
-      renderMarkdown(text)
-      return performance.now() - started
-    }
+    const timed = (text: string) => spent(() => renderMarkdown(text))
     let first = Infinity
     let again = Infinity
     for (let round = 0; round < 4; round++) {

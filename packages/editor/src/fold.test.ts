@@ -16,7 +16,7 @@ import {
 } from './fold'
 import { ordenMarkdownExtensions } from './markdown/extensions'
 import { parsed } from '../test/parsed'
-import { GROWS_AT_MOST, measuredGrowth } from '../../../scripts/growth'
+import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
 
 function state(doc: string, cursor = 0): EditorState {
   return parsed(
@@ -351,9 +351,7 @@ describe('folding a note of thousands of headings', () => {
     const step = (count: number) => {
       let folded = ran(foldHeadings, state(note(count))).state
       folded = ran(foldMore, folded).state
-      const started = performance.now()
-      ran(foldLess, ran(foldMore, folded).state)
-      return performance.now() - started
+      return spent(() => ran(foldLess, ran(foldMore, folded).state))
     }
     expect(measuredGrowth(step, 1_500)).toBeLessThan(GROWS_AT_MOST)
   }, 60_000)

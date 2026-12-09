@@ -940,15 +940,22 @@ mod tests {
         let cwd = std::env::temp_dir();
         let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
-        start.args = vec!["-c".into(), "sleep 3; wc -c".into()];
+        let folder = tempfile::tempdir().expect("a temp folder");
+        let gate = folder.path().join("written");
+        start.args = vec![
+            "-c".into(),
+            "for n in $(seq 400); do [ -e \"$0\" ] && break; sleep 0.05; done; \
+             [ -e \"$0\" ] || echo late; wc -c"
+                .into(),
+            gate.to_string_lossy().into_owned(),
+        ];
         let kept = spawned("not-reading", None, "s1", &found, &start, &cwd, true).expect("started");
         let mut write = process(ProcessOp::Write, "sh");
         write.stdin = Some("x".repeat(512 << 10));
-        let at = Instant::now();
         assert_eq!(written(&kept, &write).status(), "ok");
         write.stdin = Some("y".repeat(600 << 10));
         let refused = written(&kept, &write);
-        assert!(at.elapsed() < Duration::from_millis(500));
+        std::fs::write(&gate, "").expect("the gate");
         assert!(
             matches!(&refused, Answer::Error { code: Code::Limit, message, .. } if message.contains("not read")),
             "{refused:?}"

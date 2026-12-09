@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { GROWS_AT_MOST } from '../../../../../../scripts/growth'
+import { awaitedGrowth, GROWS_AT_MOST, spent } from '../../../../../../scripts/growth'
 
 const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -28,22 +28,15 @@ async function spaceOf(size: number) {
   workspace.tabs = []
   await workspace.loadTree()
 }
-async function fastest(size: number): Promise<number> {
+async function named(size: number): Promise<number> {
   await spaceOf(size)
-  let least = Infinity
-  for (let round = 0; round < 5; round++) {
-    const started = performance.now()
-    const name = await workspace.freeNameOnDisk(ROOT, 'Untitled.md')
-    least = Math.min(least, performance.now() - started)
-    expect(name).toBe(`Untitled ${size / 4 + 1}.md`)
-  }
-  return least
+  let name = ''
+  const took = await spent(async () => (name = await workspace.freeNameOnDisk(ROOT, 'Untitled.md')))
+  expect(name).toBe(`Untitled ${size / 4 + 1}.md`)
+  return took
 }
 describe('a new note’s name in a space full of untitled notes', () => {
   test('is found in time that grows with the space, not with the space times the untitled', async () => {
-    await fastest(400)
-    const small = await fastest(800)
-    const large = await fastest(3200)
-    expect(large / Math.max(small, 0.05)).toBeLessThan(GROWS_AT_MOST)
+    expect(await awaitedGrowth(named, 800)).toBeLessThan(GROWS_AT_MOST)
   }, 60000)
 })

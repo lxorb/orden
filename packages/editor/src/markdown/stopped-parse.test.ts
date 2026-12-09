@@ -6,7 +6,7 @@ import { parser as javascript } from '@lezer/javascript'
 import { MarkdownParser } from '@lezer/markdown'
 import { htmlGrammar } from '@orden/lang-html'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { measuredGrowth } from '../../../../scripts/growth'
+import { measuredGrowth, spent } from '../../../../scripts/growth'
 import { ordenMarkdownExtensions } from './extensions'
 
 const js = LRLanguage.define({ parser: javascript })
@@ -102,9 +102,7 @@ describe('a long paragraph parsed again after an edit', () => {
     const fragments = TreeFragment.applyChanges(TreeFragment.addTree(tree), [
       { fromA: at, toA: at, fromB: at, toB: at + 1 },
     ])
-    const start = performance.now()
-    parser.parse(next, fragments)
-    return performance.now() - start
+    return spent(() => parser.parse(next, fragments))
   }
   test('takes time in proportion to its length', () => {
     expect(measuredGrowth(reparse, 1500, 8)).toBeLessThan(14)

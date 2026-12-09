@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { scanNote } from '@orden/scan/note'
 import { createEditor, noteIndexEffect } from '@orden/editor'
+import { calls } from '../../../../scripts/growth'
 
 const ROOT = '/space'
 const PATH = `${ROOT}/Trip.md`
@@ -22,26 +23,27 @@ const { startup } = await import('../../src/lib/launch/src/api')
 const building = links.build(ROOT)
 void startup.shown()
 await building
+const TYPED = 40
 function typingCost(resolve: (src: string) => string): number {
   const parent = document.createElement('div')
   document.body.append(parent)
   const view = createEditor({ parent, doc: DOC, resolveImage: resolve, notes: links.index(PATH) })
   view.dispatch({ effects: noteIndexEffect(links.index(PATH)) })
   view.dispatch({ selection: { anchor: view.state.doc.length - 1 } })
-  const start = performance.now()
-  for (let typed = 0; typed < 40; typed++) {
-    const at = view.state.selection.main.head
-    view.dispatch({ changes: { from: at, insert: 'x' }, selection: { anchor: at + 1 } })
-  }
-  const spent = performance.now() - start
+  const made = calls(() => {
+    for (let typed = 0; typed < TYPED; typed++) {
+      const at = view.state.selection.main.head
+      view.dispatch({ changes: { from: at, insert: 'x' }, selection: { anchor: at + 1 } })
+    }
+  })
   view.destroy()
   parent.remove()
-  return spent
+  return made
 }
 describe('typing in a note with pictures, in a space of many files', () => {
   test('costs about what it costs when picture addresses are free to work out', () => {
     const plain = typingCost((src) => src)
     const real = typingCost((src) => notePicture(src, PATH, DOC))
-    expect(real).toBeLessThan(plain * 4 + 200)
+    expect((real - plain) / TYPED).toBeLessThan(NOTES.length)
   }, 60000)
 })

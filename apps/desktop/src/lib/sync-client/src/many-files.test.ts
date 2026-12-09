@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { hash32 } from '@orden/sync-core'
 import { Clock, Random, ReferenceAccount } from '@orden/sync-core/sim'
-import { GROWS_AT_MOST } from '../../../../../../scripts/growth'
+import { awaitedGrowth, GROWS_AT_MOST, spent } from '../../../../../../scripts/growth'
 import { Engine } from './engine'
 import { localFirst, localSpaceId } from './local'
 import { MemoryDisk } from './memory-disk'
@@ -50,16 +50,16 @@ async function heard(size: number, note: boolean): Promise<number> {
     else await disk.writeBytes(path, new TextEncoder().encode(`bytes ${String(at)}`))
     paths.push(path)
   }
-  const started = performance.now()
-  if (!engine.ownWork(`${ROOT}/Dropped`)) await engine.created(`${ROOT}/Dropped`, true)
-  for (const path of paths) {
-    if (engine.ownWork(path) || engine.entryAt(path)) continue
-    await engine.created(path, false, note ? ((await disk.read(path)) ?? '') : undefined)
-  }
-  const spent = performance.now() - started
+  const took = await spent(async () => {
+    if (!engine.ownWork(`${ROOT}/Dropped`)) await engine.created(`${ROOT}/Dropped`, true)
+    for (const path of paths) {
+      if (engine.ownWork(path) || engine.entryAt(path)) continue
+      await engine.created(path, false, note ? ((await disk.read(path)) ?? '') : undefined)
+    }
+  })
   expect(space.entries.size).toBe(size + 1)
   expect(new Set([...space.paths().values()]).size).toBe(size + 1)
-  return spent
+  return took
 }
 describe('a folder of many dropped into a space', () => {
   test.each([
@@ -68,14 +68,7 @@ describe('a folder of many dropped into a space', () => {
   ])(
     'takes its %s in time that grows with them, not with their square',
     async (_said, note) => {
-      await heard(100, note)
-      let small = Infinity
-      let large = Infinity
-      for (let round = 0; round < 3; round++) {
-        small = Math.min(small, await heard(300, note))
-        large = Math.min(large, await heard(1200, note))
-      }
-      expect(large / Math.max(small, 0.05)).toBeLessThan(GROWS_AT_MOST)
+      expect(await awaitedGrowth((size) => heard(size, note), 300)).toBeLessThan(GROWS_AT_MOST)
     },
     120_000,
   )

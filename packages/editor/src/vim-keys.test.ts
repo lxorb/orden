@@ -7,7 +7,7 @@ import { getCM, Vim } from '@replit/codemirror-vim'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { loadVim } from './vim'
 import { modalEditing, takeBackOrdenKeys } from './vim-mode'
-import { GROWS_AT_MOST, measuredGrowth } from '../../../scripts/growth'
+import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
 import { noRects } from '../test/views'
 
 beforeAll(async () => {
@@ -135,9 +135,7 @@ describe('a command over many lines', () => {
         drawn++
         update(transactions)
       }
-      const started = performance.now()
-      Vim.handleEx(cm, '%norm Ax')
-      const took = performance.now() - started
+      const took = spent(() => Vim.handleEx(cm, '%norm Ax'))
       expect(view.state.doc.toString()).toBe(doc.replace(/\n/g, 'x\n') + 'x')
       expect(drawn).toBeLessThan(10)
       Vim.handleKey(cm, 'u', 'user')

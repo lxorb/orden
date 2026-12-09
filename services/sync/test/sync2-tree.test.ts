@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { FeedPage, OpResult, OpsResponse } from '@orden/sync-core'
+import { awaitedGrowth, GROWS_AT_MOST, spent } from '../../../scripts/growth'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { framed, invited, live } from './sync2'
 
@@ -118,27 +119,30 @@ describe('preparing a space', () => {
     expect(env.db.prepare('select id, seq from notes order by id').all()).toEqual(seqs)
   })
   test('places many notes in many folders in time that grows with them, not their square', async () => {
-    const seed = await made('F0/S0/seed.md')
     const columns = (env.db.prepare('pragma table_info(notes)').all() as unknown as { name: string }[]).map(
       (one) => one.name,
     )
-    const picked = columns.map((one) =>
-      one === 'id'
-        ? "printf('m%05d', value)"
-        : one === 'path'
-          ? "printf('F%02d/S%d/n%05d.md', value % 40, value % 7, value)"
-          : one,
-    )
-    env.db.exec(
-      `with recursive seq(value) as (select 1 union all select value + 1 from seq where value < 6000)
-       insert into notes (${columns.join(', ')})
-       select ${picked.join(', ')} from seq, notes where notes.id = '${seed}'`,
-    )
-    const started = performance.now()
-    await prepare()
-    expect(performance.now() - started).toBeLessThan(15_000)
-    expect(folders()).toHaveLength(2 + 40 + 40 * 7)
-    expect(row('m00123')).toMatchObject({ name: 'n00123.md', path: 'F03/S4/n00123.md' })
+    const placed = async (count: number) => {
+      space = (await call(env, '/v1/spaces', { token, body: { name: 'Many' } })).json.space.id
+      const seed = await made('F0/S0/seed.md')
+      const picked = columns.map((one) =>
+        one === 'id'
+          ? `printf('%s-%05d', id, value)`
+          : one === 'path'
+            ? "printf('F%02d/S%d/n%05d.md', value % 40, value % 7, value)"
+            : one,
+      )
+      env.db.exec(
+        `with recursive seq(value) as (select 1 union all select value + 1 from seq where value < ${String(count)})
+         insert into notes (${columns.join(', ')})
+         select ${picked.join(', ')} from seq, notes where notes.id = '${seed}'`,
+      )
+      const took = await spent(() => prepare())
+      expect(folders()).toHaveLength(2 + 40 + 40 * 7)
+      expect(row(`${seed}-00123`)).toMatchObject({ name: 'n00123.md', path: 'F03/S4/n00123.md' })
+      return took
+    }
+    expect(await awaitedGrowth(placed, 1500)).toBeLessThan(GROWS_AT_MOST)
   })
   test('joins folders a Linux device spelled two ways, and numbers the later of two notes', async () => {
     const a = await made('Work/a.md')

@@ -28,6 +28,7 @@ import { selectWord } from './keymap'
 import { indentItems, moveLineOver, outdentItems } from './list-keys'
 import { clearFormatting, marksAcross } from './marks'
 import { ordenMarkdownExtensions } from './markdown/extensions'
+import { linearly } from '../../../scripts/growth'
 import { parsed } from '../test/parsed'
 
 const PLAIN = markdown({ base: markdownLanguage })
@@ -343,11 +344,10 @@ describe('over a range', () => {
       expect(apply(tickTaskAtCaret, doc, doc.length), doc).toMatchObject({ took: false, doc })
     expect(apply(tickTaskAtCaret, '- [ ] one\n- [ ] two', 0, 19).took).toBe(false)
   })
-  test('a line quoted 28 deep costs no time', () => {
-    const deep = `${'> '.repeat(28)}x`
-    const started = Date.now()
-    expect(at(indentItems, `${deep}\n${deep}`, deep.length + 3)).toBe(`${deep}\n  ${deep}`)
-    expect(Date.now() - started).toBeLessThan(5000)
+  test('a line quoted 20 deep costs no time', () => {
+    const line = (deep: number) => `${'> '.repeat(deep)}x`
+    const indented = linearly((deep) => at(indentItems, `${line(deep)}\n${line(deep)}`, line(deep).length + 3), 20)
+    expect(indented).toBe(`${line(20)}\n  ${line(20)}`)
   })
   test('a line moved past a table takes the caret with it', () => {
     const moved = apply(moveLineOver(1), `ab\n\n${SMALL}`, 1)

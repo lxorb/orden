@@ -7,11 +7,12 @@ function rendered(unit: string): (length: number) => string {
 }
 const count = (html: string, tag: string) => html.split(`<${tag}>`).length - 1
 describe('a long run of one mark', () => {
-  test('renders in time that grows with its length', () => {
-    for (const unit of ['*', '_', '*_', '[^', '- ', '* ', '1. ', '> ', '> - ', 'see https://a.b/.,']) {
-      expect(growth(rendered(unit), 16_000), unit).toBeLessThan(GROWS_AT_MOST)
-    }
-  }, 60_000)
+  test.each(['*', '_', '*_', '[^', '- ', '* ', '1. ', '> ', '> - ', 'see https://a.b/.,'])(
+    'of %s renders in time that grows with its length',
+    (unit) => {
+      expect(growth(rendered(unit), 16_000)).toBeLessThan(GROWS_AT_MOST)
+    },
+  )
   test('reads lists and quotes 100 deep, and the rest of the line as words', () => {
     const list = renderMarkdown(`${'- '.repeat(150)}x\n`)
     expect(count(list, 'li')).toBe(100)

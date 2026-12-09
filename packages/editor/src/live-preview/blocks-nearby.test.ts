@@ -55,6 +55,14 @@ function widgetsIn(set: DecorationSet): unknown[] {
   return out
 }
 const TABLE = '| a | b |\n| - | - |\n| 1 | 2 |\n'
+function unhurried<T>(run: () => T): T {
+  const still = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+  try {
+    return run()
+  } finally {
+    still.mockRestore()
+  }
+}
 describe('the blocks drawn after an edit', () => {
   test('in a note with a contents list, look again at the list and the edit, and no more', () => {
     const doc = `[toc]\n\n${Array.from({ length: 80 }, (_, i) => `## H${i}\n\npara ${i}\n\n${TABLE}\n`).join('')}`
@@ -68,8 +76,10 @@ describe('the blocks drawn after an edit', () => {
     const before = widgetsIn(current.field(blockDecorations).decorations)
     looked.paragraphs = 0
     const at = doc.indexOf('## H40') + 4
-    current = parsed(current.update({ changes: { from: at, insert: 'renamed ' } }).state)
-    current = parsed(current.update({ changes: { from: current.doc.length, insert: '\n## Last\n' } }).state)
+    current = unhurried(() => parsed(current.update({ changes: { from: at, insert: 'renamed ' } }).state))
+    current = unhurried(() =>
+      parsed(current.update({ changes: { from: current.doc.length, insert: '\n## Last\n' } }).state),
+    )
     const after = current.field(blockDecorations).decorations
     expect(looked.paragraphs).toBeLessThan(10)
     expect(widgetsIn(after).filter((widget, index) => widget === before[index])).toHaveLength(80)
@@ -120,7 +130,7 @@ describe('the blocks drawn after an edit', () => {
     const table = widgetsIn(current.field(blockDecorations).decorations)
     const at = doc.indexOf('item 150') + 4
     looked.paragraphs = 0
-    current = parsed(current.update({ changes: { from: at, insert: ' | x\n- [ ] ' } }).state)
+    current = unhurried(() => parsed(current.update({ changes: { from: at, insert: ' | x\n- [ ] ' } }).state))
     expect(looked.paragraphs).toBeLessThan(10)
     expect(widgetsIn(current.field(blockDecorations).decorations)).toEqual(table)
     expect(described(current.field(blockDecorations).decorations, current.doc.toString())).toEqual(
