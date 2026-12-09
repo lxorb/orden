@@ -4,12 +4,12 @@ import { type Crowd, crowded, simulate } from './run'
 
 const SAID = process.env.SIM_MIX
 const MIX: Crowd | undefined =
-  SAID === 'tree' || SAID === 'order'
+  SAID === 'tree' || SAID === 'order' || SAID === 'web'
     ? SAID
     : SAID === undefined || SAID === '' || SAID === 'words'
       ? undefined
       : (() => {
-          throw new Error(`SIM_MIX=${SAID}: words, tree or order`)
+          throw new Error(`SIM_MIX=${SAID}: words, tree, order or web`)
         })()
 const SEEDS = Number(process.env.SIM_SEEDS ?? (MIX ? 10_000 : 1_000_000))
 const CHUNK = Math.min(SEEDS, MIX ? 1_000 : 10_000)

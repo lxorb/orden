@@ -13,8 +13,8 @@ export function walked(from: number, count: number, mix?: Crowd): Promise<string
 const QUARTERS = 4
 function crowdOf(said: string | undefined): Crowd | undefined {
   if (said === undefined || said === '' || said === 'words') return undefined
-  if (said === 'tree' || said === 'order') return said
-  throw new Error(`SIM_MIX=${said}: words, tree or order`)
+  if (said === 'tree' || said === 'order' || said === 'web') return said
+  throw new Error(`SIM_MIX=${said}: words, tree, order or web`)
 }
 export function quarter(index: number) {
   const mix = crowdOf(process.env.SIM_MIX)

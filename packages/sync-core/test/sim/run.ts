@@ -39,9 +39,9 @@ export interface Options {
   account?: (clock: Clock, seeded: readonly Seeded[]) => AccountAdapter
   device?: (id: string, clock: Clock, random: Random, seeded: readonly Seeded[]) => DeviceAdapter
   watch?: string
-  mix?: 'words' | 'tree' | 'order'
+  mix?: 'words' | Crowd
 }
-export type Crowd = 'tree' | 'order'
+export type Crowd = 'tree' | 'order' | 'web'
 export function crowded(seed: number, mix: Crowd): Options {
   return { seed, mix, devices: 3 + (seed % 6), steps: 80 }
 }
@@ -55,6 +55,7 @@ export interface Report {
 }
 export const ROUGH: Faults = { drop: 0.08, duplicate: 0.08, lostReply: 0.08, delay: [1, 25] }
 const NAMES = ['Untitled.md', 'untitled.md', 'Plan.md', 'Notes.md', 'Café.md', 'café.md']
+const WEB_NAMES = ['Site.url', 'site.url', 'Bank.url', 'Plan.md']
 const FOLDERS = ['Work', 'work', 'Old']
 const DAY = '2026-09-30.md'
 const FILLER = ['the', 'plan', 'we', 'ship', 'on', 'monday', 'after', 'review', 'milk', 'eggs']
@@ -62,6 +63,9 @@ export const SEEDED: readonly Seeded[] = [
   { id: 'n1', name: 'Plan.md', text: 'We ship on Monday after the review.\n\n- milk\n- eggs\n' },
   { id: 'n2', name: 'Ideas.md', text: '# Ideas\n\nA long paragraph about what comes next.\n' },
 ]
+function person(device: string): string {
+  return Number(device.slice(1)) % 2 ? 'odd' : 'even'
+}
 async function drain() {
   for (let turn = 0; turn < 64; turn++) await Promise.resolve()
 }
@@ -98,7 +102,7 @@ class Run {
     const seeded = options.seeded ?? SEEDED
     this.account = options.account
       ? options.account(this.clock, seeded)
-      : new ReferenceAccount(this.clock, seeded, options.plant ?? null)
+      : new ReferenceAccount(this.clock, seeded, options.plant ?? null, options.mix === 'web' ? person : undefined)
     this.devices = Array.from({ length: options.devices ?? 3 }, (_, index) => {
       const id = `d${String(index)}`
       const stream = new Random(this.random.int(2 ** 31))
@@ -137,9 +141,9 @@ class Run {
         ['save', 6],
       ]
     }
-    if (this.options.mix === 'tree') {
+    if (this.options.mix === 'tree' || this.options.mix === 'web') {
       return [
-        ['type', 12],
+        ['type', this.options.mix === 'tree' ? 12 : 0],
         ['create', 10],
         ['mkdir', 8],
         ['rename', 12],
@@ -165,6 +169,7 @@ class Run {
   }
   private action(device: number): Action {
     const r = this.random
+    const names = this.options.mix === 'web' ? WEB_NAMES : NAMES
     const pick = () => r.next()
     const kind = r.weighted<Action['t']>(this.kinds())
     switch (kind) {
@@ -178,7 +183,7 @@ class Run {
         return {
           t: 'create',
           folder: r.chance(0.3) ? pick() : null,
-          name: r.pick(NAMES) ?? 'Untitled.md',
+          name: r.pick(names) ?? 'Untitled.md',
           words: this.words(),
         }
       case 'mkdir':
@@ -188,7 +193,7 @@ class Run {
           name: r.pick(FOLDERS) ?? 'Work',
         }
       case 'rename':
-        return { t: 'rename', target: pick(), name: r.pick([...NAMES, ...FOLDERS]) ?? 'Plan.md' }
+        return { t: 'rename', target: pick(), name: r.pick([...names, ...FOLDERS]) ?? 'Plan.md' }
       case 'move':
         return { t: 'move', target: pick(), folder: r.chance(0.4) ? null : pick() }
       case 'delete':
@@ -412,7 +417,9 @@ class Run {
     const account = await this.account.view()
     const devices: (View & { id: string })[] = []
     for (const device of this.devices) devices.push({ ...(await device.view()), id: device.id })
-    failures.push(...judge(this.book, account, devices, this.classifications))
+    failures.push(
+      ...judge(this.book, account, devices, this.classifications, this.account.hiddenFrom?.bind(this.account)),
+    )
     return {
       seed: this.options.seed,
       failures,

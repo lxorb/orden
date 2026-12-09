@@ -5,7 +5,7 @@ import { coalesce } from '../../src/outbox'
 import { seedUpdate } from '../../src/seed'
 import { textops } from '../../src/textops'
 import { byPosition, repositioned } from '../../src/order'
-import { applyOp, nameKey, type TreeEntry, type TreeState, treeState } from '../../src/tree'
+import { applyOp, kindOfName, nameKey, type TreeEntry, type TreeState, treeState } from '../../src/tree'
 import {
   feedPageOf,
   frame,
@@ -28,7 +28,7 @@ import { Random } from './random'
 
 const LOCAL = 'local'
 const REMOTE = 'remote'
-const DOCUMENTS = new Set(['note', 'canvas', 'pages'])
+const DOCUMENTS = new Set(['note', 'canvas', 'pages', 'url'])
 interface StoredDoc {
   confirmed: Uint8Array
   seq: number
@@ -250,9 +250,16 @@ export class ReferenceDevice implements DeviceAdapter {
       })
       return
     }
-    this.made(parent, kept.name, kept.text, undefined, id)
+    this.made(parent, kept.name, kept.text, undefined, id, kept.kind)
   }
-  private made(parent: string | null, name: string, text: string, started?: string, again?: string): string {
+  private made(
+    parent: string | null,
+    name: string,
+    text: string,
+    started?: string,
+    again?: string,
+    kind: Exclude<TreeEntry['kind'], 'folder'> = kindOfName(name) === 'url' ? 'url' : 'note',
+  ): string {
     if (again === undefined) this.store.made += 1
     const id = again ?? `${this.id}-${String(this.store.made)}`
     const stored: StoredDoc = {
@@ -271,7 +278,7 @@ export class ReferenceDevice implements DeviceAdapter {
       op: again === undefined ? `${id}.c` : this.nextOp(),
       t: 'create',
       id,
-      kind: 'note',
+      kind,
       parent,
       name,
       seen: this.store.cursor,

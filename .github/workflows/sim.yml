@@ -26,7 +26,7 @@ on:
         options: ['@orden/sync-core', '@orden/desktop']
         default: '@orden/sync-core'
       mix:
-        description: The crowd, space separated (words tree order)
+        description: The crowd, space separated (words tree order web)
         required: false
         default: 'words'
       id:
@@ -81,7 +81,7 @@ jobs:
         run: |
           [[ "$SEEDS" =~ ^[1-9][0-9]*$ && "$BATCH" =~ ^[1-9][0-9]*$ ]] || { echo "::error::seeds and batch are whole numbers"; exit 1; }
           walks=$(for mix in $MIX; do
-            case "$mix" in words | tree | order) ;; *) echo "::error::mix $mix: words, tree or order" >&2; exit 1 ;; esac
+            case "$mix" in words | tree | order | web) ;; *) echo "::error::mix $mix: words, tree, order or web" >&2; exit 1 ;; esac
             for start in $FROM; do
               if [ "$start" = today ]; then start=$(( $(date +%s) / 86400 * SEEDS )); fi
               [[ "$start" =~ ^[0-9]+$ ]] || { echo "::error::first seed $start is no number" >&2; exit 1; }

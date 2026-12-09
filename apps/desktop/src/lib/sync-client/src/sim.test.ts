@@ -99,3 +99,6 @@ test('30 seeds of rows arranged at random end with every row in the same place e
   const order = (seed: number) => engine({ seed, devices: 4, steps: 60, mix: 'order' })
   expect(await failedSeeds(1, 30, order)).toEqual([])
 }, 600_000)
+test('60 seeds of two people’s web notes in shared folders lose none to the other, the engine as every device (lxorb/orden-issues#1705)', async () => {
+  expect(await failedSeeds(1, 60, (seed) => engine(crowded(seed, 'web')))).toEqual([])
+}, 600_000)

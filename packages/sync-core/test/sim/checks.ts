@@ -65,13 +65,16 @@ export function judge(
   account: AccountView,
   devices: readonly (View & { id: string })[],
   classifications: readonly Classification[],
+  hiddenFrom: (device: string, id: string) => boolean = () => false,
 ): string[] {
   const failures: string[] = []
   for (const device of devices) {
-    if (sortedEntries(device.entries) !== sortedEntries(account.entries)) {
+    const seen = account.entries.filter((entry) => !hiddenFrom(device.id, entry.id))
+    if (sortedEntries(device.entries) !== sortedEntries(seen)) {
       failures.push(`${device.id} holds another tree than the account`)
     }
     for (const [id, text] of Object.entries(account.texts)) {
+      if (hiddenFrom(device.id, id)) continue
       if ((device.texts[id] ?? '') !== text) failures.push(`${device.id} reads ${id} differently`)
     }
   }
