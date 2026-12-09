@@ -1,3 +1,4 @@
+import base64
 import contextlib
 import http.server
 import importlib.util
@@ -294,6 +295,31 @@ def canvas(page: Page) -> None:
     )
     page.locator(".canvas:visible .node[data-id='aa']").wait_for(timeout=8000)
     page.wait_for_timeout(500)
+def new_canvas(page: Page) -> None:
+    page.evaluate("() => window.ordenApp.workspace.newCanvas()")
+    page.locator(".canvas:visible").wait_for(timeout=8000)
+    page.wait_for_timeout(500)
+def new_note(page: Page) -> None:
+    page.evaluate("() => window.ordenApp.workspace.openBlank()")
+    page.locator("[data-pane] .cm-content").wait_for(timeout=8000)
+    page.wait_for_timeout(500)
+SAVED = f"!!{WS}.active?.path"
+PASTE = """([selector, data]) => {
+  const bytes = Uint8Array.from(atob(data), (one) => one.charCodeAt(0))
+  const held = new DataTransfer()
+  held.items.add(new File([bytes], 'picture.png', { type: 'image/png' }))
+  const target = document.querySelector(selector)
+  target.focus()
+  const paste = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(paste, 'clipboardData', { value: held })
+  target.dispatchEvent(paste)
+}"""
+def pasted(selector: str, check: str, ready: Callable[[Page], None]) -> Callable[[Page, Hand], bool]:
+    def run(page: Page, hand: Hand) -> bool:
+        ready(page)
+        page.evaluate(PASTE, [selector, base64.b64encode(picture()).decode()])
+        return came(page, check)
+    return run
 def tabs(page: Page) -> list[str]:
     for name in ("Alpha", "Beta", "Gamma"):
         page.evaluate("(name) => window.ordenApp.workspace.openEntry(window.ordenApp.workspace.activeSpace.root + `/${name}.md`, { newTab: true })", name)
@@ -503,12 +529,16 @@ MOVES: dict[str, Callable[[Page, Hand], bool | str]] = {
     "an activity to another place": activities,
     "a note into the AI chat": row_to_chat,
     "a queued AI message to another place": queue,
+    "a picture pasted onto a new canvas": pasted(".canvas", f"{CARDS} === 1 && {SAVED}", new_canvas),
+    "a picture pasted into a new note": pasted("[data-pane] .cm-content", f"{DOC}.includes('![') && {SAVED}", new_note),
 }
 OUTSIDE: dict[str, Callable[[Page, Hand], bool | str]] = {
     "a file into a folder": taken("Outside.md", row("Work"), holds("/Work/Outside.md")),
     "a folder into a folder": taken("Trip", row("Work"), holds("/Work/Trip/Deep/Two.md")),
     "a picture into a note": taken("picture.png", ".cm-content .cm-line", f"{DOC}.includes('![')", note, 0.3),
     "a picture onto a canvas": taken("picture.png", ".canvas:visible", f"{CARDS} === 2", canvas, 0.6, 0.65),
+    "a picture onto a new canvas": taken("picture.png", ".canvas:visible", f"{CARDS} === 1 && {SAVED}", new_canvas, 0.6, 0.65),
+    "a picture into a new note": taken("picture.png", "[data-pane] .cm-content", f"{DOC}.includes('![') && {SAVED}", new_note, 0.3, 0.2),
     "a picture into the AI chat": taken("picture.png", ".ask textarea", "window.__chat.chips.length === 1", lambda page: chat(page, MODEL)),
     "a note file into the AI chat": taken("Outside.md", ".ask", "window.__chat.chips.length === 1", lambda page: chat(page, MODEL), 0.5, 0.4),
 }

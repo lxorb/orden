@@ -141,3 +141,11 @@ describe('a picture inserted while signed in', () => {
     }
   })
 })
+describe('a file for an item that has no place yet', () => {
+  test('says it needs saving instead of vanishing, a picture as any other file', async () => {
+    api.BASE = ''
+    const bytes = new Uint8Array([4, 5, 6])
+    await expect(storeImage(new File([bytes], 'shot.png', { type: 'image/png' }), null)).rejects.toThrow(/Save/)
+    await expect(storeAttachment(new File([bytes], 'report.pdf'), null)).rejects.toThrow(/Save/)
+  })
+})

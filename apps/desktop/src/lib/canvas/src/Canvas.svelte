@@ -622,7 +622,7 @@
   }
   let gestures = 0
   let cloning: string | null = null
-  const putting = () => ({ colour: tools.colour, path: tab.path })
+  const putting = () => ({ colour: tools.colour })
   function send(input: Input) {
     const preview = shown
     const aiming = pullTo
@@ -1236,7 +1236,7 @@
       .filter((file): file is File => file !== null)
   }
   function placeFiles(files: readonly File[], point: { x: number; y: number }) {
-    void run.dropFiles(store, files, point, tab.path)
+    void run.dropFiles(store, files, point)
   }
   function isCanvasFile(file: File): boolean {
     return file.type.startsWith('image/') || isPicture(file.name) || isPdfFile(file)

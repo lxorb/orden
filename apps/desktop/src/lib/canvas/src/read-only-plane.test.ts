@@ -72,15 +72,15 @@ test('a double click on a frame or a line asks for no name', async () => {
 })
 test('a tool pressed on the plane asks nothing and opens nothing', async () => {
   const store = readOnlyBoard()
-  await place(store, 'file', { x: 0, y: 0 }, { colour: '', path: store.path })
+  await place(store, 'file', { x: 0, y: 0 }, { colour: '' })
   putWords(store, { x: 0, y: 0, width: 200, height: 40 })
   expect(asked.prompts).toBe(0)
   expect(store.editing).toBeNull()
 })
 test('a picture or a PDF dropped or pasted is not stored', async () => {
   const store = readOnlyBoard()
-  await run.dropImage(store, picture(), { x: 0, y: 0 }, store.path)
-  await run.dropPdf(store, pdf(), { x: 0, y: 0 }, store.path)
+  await run.dropImage(store, picture(), { x: 0, y: 0 })
+  await run.dropPdf(store, pdf(), { x: 0, y: 0 })
   expect(asked.stored).toBe(0)
   expect(asked.prompts).toBe(0)
 })

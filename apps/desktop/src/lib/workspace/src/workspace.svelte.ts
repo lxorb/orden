@@ -1760,6 +1760,13 @@ class Workspace {
     this.scheduleSession()
   }
   private readonly keeping = new Set<string>()
+  private readonly placing = new Map<string, Promise<string | null>>()
+  savedFirst(tab: Tab): Promise<string | null> {
+    if (tab.path !== null) return Promise.resolve(tab.path)
+    const going = this.placing.get(tab.id) ?? this.save(tab).finally(() => this.placing.delete(tab.id))
+    this.placing.set(tab.id, going)
+    return going
+  }
   webNamed(tab: Tab, title: string) {
     if (tab.kind !== 'web' || tab.path !== null) return
     const named = title.trim()

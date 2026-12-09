@@ -259,7 +259,7 @@ export const run = {
     store.edit(next)
     store.pickAll(ids)
   },
-  async dropFiles(store: CanvasStore, files: readonly File[], at: Point, notePath: string | null) {
+  async dropFiles(store: CanvasStore, files: readonly File[], at: Point) {
     const ids: string[] = []
     let below: number | null = null
     for (const file of files) {
@@ -268,7 +268,7 @@ export const run = {
         return below === null ? box : { ...box, y: snapped(below) }
       }
       const made: string[] = await (
-        isPdfFile(file) ? run.dropPdf(store, file, spot, notePath) : run.dropImage(store, file, spot, notePath)
+        isPdfFile(file) ? run.dropPdf(store, file, spot) : run.dropImage(store, file, spot)
       ).catch((error: unknown) => {
         busy.failed(`${file.name}: ${error instanceof Error ? error.message : String(error)}`)
         return []
@@ -279,9 +279,10 @@ export const run = {
     }
     if (ids.length > 1) store.pickAll(ids)
   },
-  async dropImage(store: CanvasStore, file: File, where: Spot, notePath: string | null): Promise<string[]> {
+  async dropImage(store: CanvasStore, file: File, where: Spot): Promise<string[]> {
     if (store.readOnly) return []
     const label = 'Storing the image'
+    const notePath = await workspace.savedFirst(store.tab)
     const stored = await busy
       .run(label, () => storeImage(file, notePath))
       .catch((error: unknown) => {
@@ -295,8 +296,8 @@ export const run = {
     const size = await pictureSize(file)
     return [putFile(store, relative, spotted(where, size.width, size.height))]
   },
-  async dropPdf(store: CanvasStore, file: File, where: Spot, notePath: string | null): Promise<string[]> {
-    if (!notePath || store.readOnly) return []
+  async dropPdf(store: CanvasStore, file: File, where: Spot): Promise<string[]> {
+    if (store.readOnly) return []
     const bytes = new Uint8Array(await file.arrayBuffer())
     const library = await pdfjs()
     const task = loading(library, bytes)
@@ -333,6 +334,7 @@ export const run = {
       } else {
         pages = Array.from({ length: doc.numPages }, (_, index) => index + 1)
       }
+      const notePath = await workspace.savedFirst(store.tab)
       const root = canvasRoot(store)
       if (!root) return []
       const made: Parameters<typeof withNode>[1][] = []
@@ -362,7 +364,7 @@ export const run = {
             })
             const stored = await storeImage(image, notePath)
             if (!stored) continue
-            const relative = accountAddress(stored) ?? spaceRelative(root, notePath, stored)
+            const relative = accountAddress(stored) ?? (notePath && spaceRelative(root, notePath, stored))
             if (!relative) continue
             const width = Math.round(natural.width)
             const height = Math.round(natural.height)
@@ -645,7 +647,6 @@ function ownSize(tool: PutTool): { width: number; height: number } {
 }
 export interface Putting {
   colour: string
-  path: string | null
 }
 const canvasRoot = (store: CanvasStore): string | null => workspace.rootHolding(store.path)
 export async function place(store: CanvasStore, tool: PutTool, at: Point, putting: Putting) {
@@ -706,7 +707,7 @@ async function putDown(store: CanvasStore, tool: PutTool, box: Box, putting: Put
     case 'picture': {
       const [file] = await chooseFiles({ accept: PICTURES })
       if (!file) return
-      await run.dropImage(store, file, box, putting.path)
+      await run.dropImage(store, file, box)
       return
     }
   }
@@ -732,7 +733,7 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
   const onFrame = cards.some((node) => node.type === 'group')
   const onNode = cards.length > 0
   const locked = view.locked
-  const putting = { colour: tools.colour, path: view.path }
+  const putting = { colour: tools.colour }
   const arranging = arrangeRows(store, several, many)
   return sections(
     locked ? [{ label: 'Unlock', icon: LockOpen, run: () => run.unlock(store, locked) }] : [],

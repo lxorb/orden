@@ -12,6 +12,7 @@ function extensionFor(type: string, name: string): string {
   const fromType = type.split('/')[1]?.replace('+xml', '')
   return fromType && /^[a-z0-9]+$/.test(fromType) ? fromType : 'png'
 }
+const UNSAVED = 'Save it first to add files to it.'
 export const uploadsPictures = (): boolean => !!account.accountToken && !!account.user?.id
 const fits = (size: number): boolean => !usage.full && (usage.limit <= 0 || usage.used + size <= usage.limit)
 interface KeptPicture {
@@ -44,7 +45,7 @@ async function keptPicture(file: File, notePath: string | null, landed: boolean)
     }
     return { address, uploaded: await (await owing).oweLanded(owed) }
   }
-  if (!notePath) return null
+  if (!notePath) throw new Error(UNSAVED)
   const written = await storeBeside(bytes, notePath, `${hash.slice(0, 16)}.${extension}`)
   return written === null ? null : { address: written, uploaded: true }
 }
@@ -54,7 +55,7 @@ export function accountAddress(stored: string): string | null {
 }
 const MOST_BYTES = 24 * 1024 * 1024
 export async function storeAttachment(file: File, notePath: string | null): Promise<string | null> {
-  if (!notePath) return null
+  if (!notePath) throw new Error(UNSAVED)
   if (file.size > MOST_BYTES) throw new Error('That file is larger than a note can keep.')
   const bytes = await file.arrayBuffer()
   const name = editedInPlace(file.name)

@@ -42,7 +42,7 @@ export async function handwrite(): Promise<void> {
   if (tab?.kind !== 'note') return
   const view = views.of(tab.paneId)
   if (!view || view.state.readOnly) return
-  const path = tab.path ?? (await workspace.save(tab))
+  const path = await workspace.savedFirst(tab)
   if (!path || !isMarkdownPath(path) || !canWriteAt(path)) return
   const written = await keptHandwriting(path, new Date())
   if (!written) return

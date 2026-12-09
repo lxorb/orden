@@ -275,7 +275,7 @@
   async function saveImage(file: File, into: Tab): Promise<string | null> {
     if (!file.type.startsWith('image/')) return saveAttachment(file, into)
     try {
-      const src = await busy.run('Storing the image', () => storeImage(file, into.path))
+      const src = await busy.run('Storing the image', async () => storeImage(file, await workspace.savedFirst(into)))
       void usage.refresh()
       return src
     } catch (error) {
@@ -286,7 +286,7 @@
   }
   async function saveAttachment(file: File, into: Tab): Promise<string | null> {
     try {
-      return await busy.run('Storing the file', () => storeAttachment(file, into.path))
+      return await busy.run('Storing the file', async () => storeAttachment(file, await workspace.savedFirst(into)))
     } catch (error) {
       sayNotice(message(error, 'That file could not be kept.'))
       return null

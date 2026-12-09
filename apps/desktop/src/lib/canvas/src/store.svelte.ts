@@ -52,7 +52,7 @@ export class CanvasStore implements PlaneSurface {
   private reachable = $state.raw<Reachable>({ undo: false, redo: false })
   private local = $state.raw<Reachable>({ undo: false, redo: false })
   readOnly = $state(false)
-  protected readonly tab: Tab
+  readonly tab: Tab
   private readonly note: NoteDoc
   private readonly history: CanvasHistory
   private at = -1

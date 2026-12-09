@@ -25,7 +25,7 @@ export async function putPicture(view: EditorView, file: File): Promise<void> {
   const note = workspace.active
   if (!note) return
   try {
-    const src = await busy.run('Storing the image', () => storeImage(file, note.path))
+    const src = await busy.run('Storing the image', async () => storeImage(file, await workspace.savedFirst(note)))
     void usage.refresh()
     if (src) writeAtCaret(view, `![${alt(file.name)}](${encodeTarget(src)})`)
   } catch (error) {

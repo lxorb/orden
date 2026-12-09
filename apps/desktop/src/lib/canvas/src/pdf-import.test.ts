@@ -104,7 +104,7 @@ test('a card drawn while the pages render is kept, beside every page', async () 
   })
   vi.stubGlobal('document', paper)
   try {
-    await run.dropPdf(store, pdf, { x: 0, y: 0 }, '/space/Board.canvas')
+    await run.dropPdf(store, pdf, { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
     vi.stubGlobal('localStorage', memoryStorage())
@@ -120,7 +120,7 @@ async function dropped(store: ReturnType<typeof board>) {
   })
   vi.stubGlobal('document', paper)
   try {
-    await run.dropPdf(store, pdf, { x: 0, y: 0 }, '/space/Board.canvas')
+    await run.dropPdf(store, pdf, { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
     vi.stubGlobal('localStorage', memoryStorage())
@@ -153,7 +153,7 @@ test('files dropped together are laid one below another, none over the last, and
   })
   vi.stubGlobal('document', paper)
   try {
-    await run.dropFiles(store, [picture('a.png'), pdf, picture('b.png')], { x: 0, y: 0 }, '/space/Board.canvas')
+    await run.dropFiles(store, [picture('a.png'), pdf, picture('b.png')], { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
     vi.stubGlobal('localStorage', memoryStorage())
@@ -173,12 +173,7 @@ test('a picture that finds the space full says so instead of vanishing', async (
   world.full = 1
   world.stored = 1
   const store = board()
-  const made = await run.dropImage(
-    store,
-    new File(['png'], 'a.png', { type: 'image/png' }),
-    { x: 0, y: 0 },
-    '/space/Board.canvas',
-  )
+  const made = await run.dropImage(store, new File(['png'], 'a.png', { type: 'image/png' }), { x: 0, y: 0 })
   expect(made).toEqual([])
   expect(store.canvas.nodes).toHaveLength(0)
   expect(busy.trouble).toMatch(/out of space/)
@@ -187,12 +182,7 @@ test('a picture added to a canvas keeps its own shape instead of being cut to a 
   const store = board()
   vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 1080, height: 2400, close: () => undefined }))
   try {
-    await run.dropImage(
-      store,
-      new File(['png'], 'phone.png', { type: 'image/png' }),
-      { x: 0, y: 0 },
-      '/space/Board.canvas',
-    )
+    await run.dropImage(store, new File(['png'], 'phone.png', { type: 'image/png' }), { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
     vi.stubGlobal('localStorage', memoryStorage())
@@ -205,12 +195,7 @@ test('a tiny picture is drawn big enough to take hold of', async () => {
   const store = board()
   vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 16, height: 8, close: () => undefined }))
   try {
-    await run.dropImage(
-      store,
-      new File(['png'], 'icon.png', { type: 'image/png' }),
-      { x: 0, y: 0 },
-      '/space/Board.canvas',
-    )
+    await run.dropImage(store, new File(['png'], 'icon.png', { type: 'image/png' }), { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
     vi.stubGlobal('localStorage', memoryStorage())
