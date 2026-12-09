@@ -51,6 +51,7 @@ impl Default for EngineSettings {
             switches: vec![(swipe_switch.to_owned(), Some(swipe_off.to_owned()))],
             disabled_features: std::iter::once(swipe_feature)
                 .chain(crate::switches::DOWNLOAD_BUBBLE)
+                .chain([crate::switches::POINTER_HIDING])
                 .map(str::to_owned)
                 .collect(),
             enabled_features: overlay_scrollbars().map(str::to_owned).into_iter().collect(),

@@ -11,7 +11,7 @@ use orden_web_engine::{
     tab_may_open, with_extensions, Becomes, Cookie, Download, Edge, Embed, EngineSettings,
     NativeWindow, NoExtensions, Outbox, Picture, Plain, Profiles, SandboxPolicy, Sending,
     StoreName, Url, WebEngine, WebPage, WindowSystem, APP_PROFILE, DOWNLOAD_BUBBLE, ENGINE_SWIPE,
-    LONGEST_STORE_NAME, LOWEST_DEBUG_PORT, ROOT, STORE_PROFILE,
+    LONGEST_STORE_NAME, LOWEST_DEBUG_PORT, POINTER_HIDING, ROOT, STORE_PROFILE,
 };
 
 struct FakePage {
@@ -372,8 +372,13 @@ fn the_settings_switch_the_engine_s_swipe_off_on_every_desktop() {
         assert!(settings.disabled_features.contains(&bubble.to_owned()), "{bubble}");
     }
     let more = settings.clone().disabling(feature).enabling("Probe");
-    assert_eq!(more.disabled_features.len(), 1 + DOWNLOAD_BUBBLE.len());
+    assert_eq!(more.disabled_features.len(), 2 + DOWNLOAD_BUBBLE.len());
     assert!(more.enabled_features.contains(&"Probe".to_owned()));
+}
+#[test]
+fn typing_never_hides_the_pointer_over_a_page() {
+    assert_eq!(POINTER_HIDING, "HideCursorWhileTyping");
+    assert!(EngineSettings::default().disabled_features.contains(&POINTER_HIDING.to_owned()));
 }
 #[test]
 fn a_run_s_sandbox_and_debug_port_are_read_the_way_the_drives_write_them() {
