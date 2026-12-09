@@ -147,9 +147,10 @@ describe('a folder deleted before the account said it is one it has already (lxo
     await restore('Work 2')
     await passes(here, there)
     const view = await account.view()
-    expect(view.entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Mine.md', 'Plan.md', 'Theirs.md', 'Work'])
+    const names = ['Ideas.md', 'Mine.md', 'Plan.md', 'Theirs.md', 'Work', 'Work 2']
+    expect(view.entries.map((one) => one.name).sort()).toEqual(names)
     for (const one of [here, there]) {
-      expect(await one.disk.read(full(one, 'Work/Mine.md'))).toContain('mk77z')
+      expect(await one.disk.read(full(one, 'Work 2/Mine.md'))).toContain('mk77z')
       expect(await one.disk.read(full(one, 'Work/Theirs.md'))).toContain('mk88z')
     }
   })

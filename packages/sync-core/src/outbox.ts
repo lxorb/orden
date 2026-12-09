@@ -65,6 +65,7 @@ export function coalesce(ops: readonly Op[]): Op[] {
       }
     }
     if (op.t === 'meta') continue
+    if (create?.t === 'mkdir' && (op.t === 'rename' || op.t === 'move' || op.t === 'delete')) delete create.mergeable
     if (create) stuck.add(op.id)
     if (op.t === 'rename') {
       const earlier = renaming.get(op.id)

@@ -1,7 +1,7 @@
 import type { Op } from '@orden/sync-core'
-import type { SpaceState } from './places'
+import type { Outboxed, SpaceState } from './places'
 import type { Disk } from './world'
-import { goneRow, outgoingBytes } from './records'
+import { goneRow, type Outgoing, outgoingBytes } from './records'
 import { put, remove, type Change } from './store'
 
 function movedOp(op: Op, mine: string, into: string): Op {
@@ -16,6 +16,32 @@ function movedKey<T>(map: Map<string, T>, mine: string, into: string): boolean {
   map.delete(mine)
   if (!map.has(into)) map.set(into, had)
   return true
+}
+export function actedOn(space: SpaceState, id: string): Outboxed | undefined {
+  return space.outbox.find(
+    ({ record }) =>
+      record.t === 'op' &&
+      !record.sent &&
+      record.op.id === id &&
+      (record.op.t === 'rename' || record.op.t === 'move' || record.op.t === 'delete'),
+  )
+}
+export function movedAs(one: Outboxed | undefined, name: string): Change[] {
+  if (one?.record.t !== 'op' || one.record.op.t !== 'move') return []
+  one.record = { t: 'op', op: { name, ...one.record.op } }
+  one.row = { ...one.row, op: outgoingBytes(one.record) }
+  return [put('outbox', one.row)]
+}
+export function lastPlaced(ops: readonly Op[]): ReadonlySet<string> {
+  const last = new Map<string, string>()
+  for (const op of ops) if ('parent' in op || op.t === 'delete') last.set(op.id, op.op)
+  return new Set(last.values())
+}
+export function madeApart(op: Op, as: string, seen: number): Extract<Outgoing, { t: 'op' }> {
+  if (op.t !== 'mkdir') return { t: 'op', op: { ...op, op: as, seen } }
+  const own = { ...op, op: as, seen }
+  delete own.mergeable
+  return { t: 'op', op: own, sent: true }
 }
 export function foldedInto(space: SpaceState, mine: string, into: string): Change[] {
   const changes: Change[] = []

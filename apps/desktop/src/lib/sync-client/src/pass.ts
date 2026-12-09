@@ -10,7 +10,7 @@ import {
   type Room,
   settleFiles,
 } from './files'
-import { emptiedGone, foldedInto } from './folded'
+import { actedOn, emptiedGone, foldedInto, lastPlaced, madeApart, movedAs } from './folded'
 import {
   coalesce,
   feedPageOf,
@@ -206,6 +206,14 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     if (!alive()) return false
     const done: Change[] = []
     let byOp = opsOf(space)
+    const apart = new Set<string | null>()
+    const last = lastPlaced(sent)
+    const again = (one: Outboxed, record: Extract<Outgoing, { t: 'op' }>) => {
+      done.push(remove('outbox', one.row.op_id))
+      one.record = record
+      one.row = { ...one.row, op_id: record.op.op, op: outgoingBytes(record) }
+      done.push(put('outbox', one.row), core.counterRow())
+    }
     const answered = new Set<Outboxed>()
     const leave = () => {
       if (!answered.size) return
@@ -219,19 +227,31 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       byOp.delete(result.op)
       const hash = op.t === 'create' && 'refused' in result ? lost.get(op.id) : undefined
       if (hash !== undefined) {
-        done.push(remove('outbox', one.row.op_id))
-        one.record = { t: 'op', op: { ...op, op: core.nextId('o'), seen: space.row.cursor } }
-        one.row = { ...one.row, op_id: one.record.op.op, op: outgoingBytes(one.record) }
-        done.push(put('outbox', one.row), core.counterRow())
+        again(one, { t: 'op', op: { ...op, op: core.nextId('o'), seen: space.row.cursor } })
         making.held.add(op.id)
         room.unanswered.set(op.id, hash)
+        continue
+      }
+      const within = 'parent' in op && apart.has(op.parent)
+      const folds = op.t === 'mkdir' || (op.t === 'create' && !shapeOf(op.kind))
+      const acted = folds ? actedOn(space, op.id) : undefined
+      if ('merged' in result && (within || acted)) {
+        apart.add(op.id)
+        if (op.t === 'mkdir' || op.t === 'create') done.push(...movedAs(acted, op.name))
+        again(one, madeApart(op, core.nextId('o'), space.row.cursor))
+        continue
+      }
+      if (within && 'ok' in result && last.has(op.op)) {
+        done.push(...core.entryChanges(space.answered(op, result)))
+        const move: Op = { op: core.nextId('o'), t: 'move', id: op.id, parent: op.parent, seen: space.row.cursor }
+        again(one, { t: 'op', op: move })
         continue
       }
       answered.add(one)
       if (op.t === 'create') core.refusedBytes.delete(op.id)
       done.push(remove('outbox', one.row.op_id))
       if ('merged' in result || 'refused' in result) leave()
-      if ('merged' in result && (op.t === 'mkdir' || (op.t === 'create' && !shapeOf(op.kind)))) {
+      if ('merged' in result && folds) {
         done.push(...foldedInto(space, op.id, result.merged))
         byOp = opsOf(space)
         continue

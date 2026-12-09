@@ -37,6 +37,17 @@ const move = (op: string, id: string, parent: string | null): Op => ({
 })
 const remove = (op: string, id: string): Op => ({ op, t: 'delete', id, seen: 0 })
 describe('coalesce', () => {
+  test('a folder renamed, moved or deleted before it is sent joins no other of its first name', () => {
+    const made = { ...mkdir('1', 'f', 'Work'), mergeable: true } as Op
+    const place: Op = { op: '2', t: 'place', id: 'f', pos: 'V', seen: 0 }
+    const through = [move('3', 'n', 'f'), move('4', 'n', null)]
+    for (const last of [rename('5', 'f', 'Taxes'), move('5', 'f', 'g'), remove('5', 'f')]) {
+      const [first] = coalesce([made, place, ...through, last])
+      expect(first).toMatchObject({ t: 'mkdir', id: 'f' })
+      expect(first).not.toHaveProperty('mergeable')
+    }
+    expect(coalesce([made, place])[0]).toHaveProperty('mergeable', true)
+  })
   test('a title typed letter by letter is one rename, the last', () => {
     const ops = [rename('1', 'n', 'P'), rename('2', 'n', 'Pl'), rename('3', 'n', 'Plan')]
     expect(coalesce(ops)).toEqual([rename('3', 'n', 'Plan')])

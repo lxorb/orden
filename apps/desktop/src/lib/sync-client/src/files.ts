@@ -87,9 +87,11 @@ export function goes(one: Outboxed, making: Making): boolean {
 }
 export function nextOps(space: SpaceState, making: Making): Outboxed[] {
   const batch: Outboxed[] = []
+  const sent = (one: Outboxed) => one.record.t === 'op' && one.record.sent === true
+  const unanswered = space.outbox.some(sent)
   for (const one of space.outbox) {
     if (batch.length === OPS_BATCH) break
-    if (!goes(one, making)) continue
+    if (!goes(one, making) || (unanswered && !sent(one))) continue
     const create = makesFile(one)
     if (create && !making.ready.has(create.op)) break
     batch.push(one)
