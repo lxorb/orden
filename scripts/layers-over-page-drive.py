@@ -19,6 +19,7 @@ from typing import Any, Callable
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
 from native_app import config_of, endpoint, forward  # noqa: E402
+import tab_press  # noqa: E402
 
 pk = importlib.import_module("parity-keys-drive")
 PLATFORM, MAC = pk.PLATFORM, pk.MAC
@@ -285,13 +286,16 @@ class Layers:
         escape = lambda: keys.chord("Escape")  # noqa: E731
         web = self.drive.ids["web"]
         def right_click_tab() -> None:
-            tab = self.box(f'[data-tab="{web}"]')
-            if tab:
-                keys.click(*self.drive.screen.at(tab["x"] + tab["width"] / 2, tab["y"] + tab["height"] / 2), right=True)
-                time.sleep(0.8)
-                if self.box(".orden-layer.menu") is None:
-                    print("::warning::a real right click on the tab opened no menu; the drive asks the tab for it", flush=True)
-                    self.js(f"(() => {{ const one = document.querySelector('[data-tab=\"{web}\"]'); const b = one.getBoundingClientRect(); one.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, button: 2 }})); return true }})()")
+            try:
+                x, y = tab_press.tab_at(self.js, tab_press.pick(web))
+            except tab_press.Unpressable as error:
+                print(f"::error::{error}", flush=True)
+                return
+            keys.click(*self.drive.screen.at(x, y), right=True)
+            time.sleep(0.8)
+            if self.box(".orden-layer.menu") is None:
+                print("::warning::a real right click on the tab opened no menu; the drive asks the tab for it", flush=True)
+                self.js(f"(() => {{ {tab_press.pick(web)}?.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, clientX: {x}, clientY: {y}, button: 2 }})); return true }})()")
         def click(selector: str) -> Callable[[], None]:
             def go() -> None:
                 one = self.box(selector)

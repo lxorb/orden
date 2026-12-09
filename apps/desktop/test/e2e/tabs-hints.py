@@ -1,10 +1,11 @@
+import json
 import os
 import re
 import shutil
 import time
 from pathlib import Path
 from playwright.sync_api import Page
-from harness import Drive
+from harness import Drive, tab_press
 
 DRIVE = Drive(__file__)
 say, wrong = DRIVE.say, DRIVE.wrong
@@ -90,11 +91,9 @@ def keyed(page: Page, selector: str, name: str, key: str) -> None:
         wrong(f"{selector} says {said!r}, not {name!r} with {key!r}")
     else:
         say(f"{said}")
-def centre(page: Page, selector: str) -> tuple[float, float]:
-    box = page.locator(selector).first.bounding_box()
-    if not box:
-        raise SystemExit(f"nothing to point at: {selector}")
-    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+def centre(page: Page, name: str, strip: str = "") -> tuple[float, float]:
+    tabs = f'[data-strip="{strip}"] .tab' if strip else "[data-strip] .tab"
+    return tab_press.tab_at(page.evaluate, f"[...document.querySelectorAll({json.dumps(tabs)})].find((one) => one.querySelector('.label')?.textContent.trim() === {json.dumps(name)})", name)
 def tab(name: str) -> str:
     return f'.tab:has(.label:text-is("{name}")) .pick'
 def tooltips(page: Page) -> None:
@@ -153,7 +152,7 @@ def hover_cards(page: Page) -> None:
     page.wait_for_timeout(400)
     if page.locator(".tabs .pick[title]").count():
         wrong("a tab still has a native tooltip beside its card")
-    x, y = centre(page, tab("Beta"))
+    x, y = centre(page, "Beta")
     started = time.monotonic()
     page.mouse.move(x, y, steps=4)
     page.wait_for_timeout(200)
@@ -166,7 +165,7 @@ def hover_cards(page: Page) -> None:
     if "Beta" not in words:
         wrong(f"the card under Beta says {words!r}")
     shot(page, "02-card")
-    x, y = centre(page, tab("Gamma"))
+    x, y = centre(page, "Gamma")
     page.mouse.move(x, y, steps=3)
     page.wait_for_timeout(120)
     if "Gamma" not in (page.locator(".orden-bubble.card").inner_text() if card_up(page) else ""):
@@ -177,7 +176,7 @@ def hover_cards(page: Page) -> None:
     page.wait_for_timeout(400)
     if card_up(page):
         wrong("the card stayed after the pointer left the strip")
-    x, y = centre(page, tab("Delta"))
+    x, y = centre(page, "Delta")
     page.mouse.move(x, y, steps=3)
     wait_for(page, "document.querySelector('.orden-bubble.card')", "a card under Delta", 3)
     page.mouse.down()
@@ -187,10 +186,10 @@ def hover_cards(page: Page) -> None:
         wrong("the card stayed through a press on its tab")
     page.mouse.move(640, 500, steps=3)
     page.wait_for_timeout(400)
-    x, y = centre(page, tab("Alpha"))
+    bx, by = centre(page, "Beta")
+    x, y = centre(page, "Alpha")
     page.mouse.click(x, y, button="right")
     page.wait_for_timeout(200)
-    bx, by = centre(page, tab("Beta"))
     page.mouse.move(bx, by, steps=3)
     page.wait_for_timeout(1800)
     if card_up(page):
@@ -219,7 +218,7 @@ def several(page: Page) -> None:
     shot(page, "05-pick-menu")
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
-    sx, sy = centre(page, tab("Gamma"))
+    sx, sy = centre(page, "Gamma")
     end = page.locator(".tabs .new").first.bounding_box()
     page.mouse.move(sx, sy)
     page.mouse.down()
@@ -244,7 +243,7 @@ def several(page: Page) -> None:
     left = panes[0]["id"]
     right = panes[1]
     target = page.locator(f'[data-strip="{right["id"]}"]').bounding_box()
-    sx, sy = centre(page, f'[data-strip="{left}"] {tab("Gamma")}')
+    sx, sy = centre(page, "Gamma", left)
     page.mouse.move(sx, sy)
     page.mouse.down()
     page.mouse.move(sx, sy + 40, steps=4)
@@ -304,7 +303,7 @@ def ctrl_drag(browser, scheme: str) -> None:
     if fills["shown"] is None or fills["picked"] == fills["frame"]:
         wrong(f"[{scheme}] a picked tab cannot be told from the frame: {fills}")
     shot(page, f"10-picked-{scheme}")
-    sx, sy = centre(page, tab("Delta"))
+    sx, sy = centre(page, "Delta")
     start = page.locator(".tabs .tab").first.bounding_box()
     page.keyboard.down("Control")
     page.mouse.move(sx, sy)

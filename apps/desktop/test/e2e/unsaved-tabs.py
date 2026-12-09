@@ -1,5 +1,5 @@
 from playwright.sync_api import Browser, Page, Route
-from harness import Drive
+from harness import Drive, tab_press
 
 DRIVE = Drive(__file__)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
@@ -84,12 +84,12 @@ def drive(browser: Browser, scheme: str) -> None:
     say(f"--- {scheme}: dropped on the list ---")
     typed(page, "Dropped here")
     tab = page.evaluate("() => window.ordenApp.workspace.active.id")
-    grip = page.locator(f'[data-tab="{tab}"]').bounding_box()
     rest = page.locator("[data-space-rest]").bounding_box()
-    if grip and rest:
-        page.mouse.move(grip["x"] + 30, grip["y"] + grip["height"] / 2)
+    if rest:
+        x, y = tab_press.tab_at(page.evaluate, tab_press.pick(tab), "Dropped here")
+        page.mouse.move(x, y)
         page.mouse.down()
-        page.mouse.move(grip["x"] + 30, grip["y"] + 60, steps=6)
+        page.mouse.move(x, y + 45, steps=6)
         page.mouse.move(rest["x"] + 60, rest["y"] + 40, steps=12)
         page.wait_for_timeout(300)
         DRIVE.shot(page, f"{scheme}-05-dropping")
@@ -97,7 +97,7 @@ def drive(browser: Browser, scheme: str) -> None:
         if DRIVE.waited(page, "(window.ordenApp.workspace.tabs.find((one) => one.doc === 'Dropped here')?.path ?? '').endsWith('/Dropped here.md')", "the drop"):
             say("a tab dropped below the rows -> saved at the root of the space")
     else:
-        wrong("no tab or no stretch below the rows to drag between")
+        wrong("no stretch below the rows to drag the tab to")
     say(f"--- {scheme}: close and reopen ---")
     typed(page, "Scratch thought")
     page.keyboard.press("Control+KeyW")

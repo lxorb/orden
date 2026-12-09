@@ -21,6 +21,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from fresh_app import ended, fresh
 from native_app import INNER, App, config_of, endpoint, forward
+import tab_press
 
 PLATFORM = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
 PAGE = """<!doctype html><meta name="viewport" content="width=device-width"><title>parity @PATH@</title>
@@ -539,7 +540,6 @@ return {
   pane: r(pane), card: r(card), editor: r(pane ? pane.querySelector('.cm-scroller') : null),
   hole: page && page.sent && page.sent.visible ? page.sent.pane : null,
   divider: r(document.querySelector('.divider')),
-  tab: r(pane ? pane.querySelector('.tab[data-box="' + T + '"] .pick') : null),
   strip: r(other ? other.querySelector('.tabs') : null),
   other: r(other ? other.querySelector('.cm-scroller') : null),
   radius: card ? parseFloat(getComputedStyle(card).borderBottomRightRadius) || 0 : 0,
@@ -569,6 +569,12 @@ class Drive:
         self.words: dict[str, str] = {}
     def js(self, text: str, seconds: float | None = None, **values: Any) -> Any:
         return self.app.eval(code(SAME + text if "same(" in text else text, **values), seconds)
+    def tab_spot(self, tab: str, seconds: float = 3.0) -> tuple[float, float] | None:
+        try:
+            return tab_press.tab_at(self.js, tab_press.pick(tab), seconds=seconds)
+        except tab_press.Unpressable as error:
+            print(f"::error::{error}", flush=True)
+            return None
     def until(self, text: str, seconds: float = 20, **values: Any) -> Any:
         said = None
         stop = time.monotonic() + seconds
@@ -799,8 +805,9 @@ class Drive:
                 print(f"{kind}: no peek; the last moves the app heard {[one[1:4] for one in said['moves'][-3:]]}, the window at {self.where}, the pane at {geo['pane']}", flush=True)
             self.glide((1, mid[1]), mid, 12)
             self.until("return !document.querySelector('.column.peek')", 5)
-            if geo["tab"]:
-                one["tab"] = self.probe(mid, middle(geo["tab"]), '.tab[data-box="' + self.ids["T"] + '"]')
+            spot = self.tab_spot(self.ids["T"])
+            if spot:
+                one["tab"] = self.probe(mid, spot, '.tab[data-box="' + self.ids["T"] + '"]')
             if geo["divider"]:
                 d = geo["divider"]
                 line = d["x"] + d["width"] / 2
@@ -978,11 +985,10 @@ class Drive:
             one: dict[str, Any] = {}
             geo = self.show(kind)
             box = self.content(kind, geo)
-            pick = self.until("const b = document.querySelector('.tab[data-box=\"' + @T@ + '\"] .pick')?.getBoundingClientRect();"
-                              " return b && b.width > 0 ? { x: b.x, y: b.y, width: b.width, height: b.height } : null", 10, T=O2)
+            pick = self.tab_spot(O2, 10)
             one["tab"] = None
             if pick:
-                seen = self.drag(middle(pick), middle(box), landing)
+                seen = self.drag(pick, middle(box), landing)
                 landed = self.js("return (orden.workspace.tabs.find((one) => one.id === @T@) || {}).paneId === @S@", T=O2, S=S)
                 one["tab"] = {"landing": seen, "landed": landed}
                 self.js("orden.workspace.moveTab(@T@, @O@); return true", T=O2, O=O)

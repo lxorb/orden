@@ -1,12 +1,9 @@
 from playwright.sync_api import Browser
-from harness import Drive
+from harness import Drive, tab_press
 
 DRIVE = Drive(__file__)
 say, wrong = DRIVE.say, DRIVE.wrong
-TABS = """() => [...document.querySelectorAll('.tab .pick[data-tab]')].map((one) => {
-  const r = one.getBoundingClientRect()
-  return { id: one.dataset.tab, chosen: !!one.closest('.tab.active'), x: r.x + r.width / 2, y: r.y + r.height / 2 }
-})"""
+TABS = """() => [...document.querySelectorAll('[data-strip] .pick[data-tab]')].map((one) => ({ id: one.dataset.tab, chosen: !!one.closest('.tab.active') }))"""
 def drive(browser: Browser) -> None:
     page = DRIVE.page(browser, viewport={"width": 1280, "height": 800})
     DRIVE.open(page)
@@ -24,7 +21,7 @@ def drive(browser: Browser) -> None:
         if other is None:
             wrong(f"round {round_}: no tab but the one in front")
             break
-        page.mouse.move(other["x"], other["y"])
+        page.mouse.move(*tab_press.tab_at(page.evaluate, tab_press.pick(other["id"])))
         page.mouse.down()
         page.mouse.up()
         page.wait_for_timeout(500)

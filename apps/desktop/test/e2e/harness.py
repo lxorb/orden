@@ -27,6 +27,8 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
+sys.path.append(str(ROOT / "scripts"))
+import tab_press  # noqa: E402
 APP = ROOT / "apps" / "desktop"
 DIST = APP / os.environ.get("ORDEN_DIST", "dist")
 OWN_BUILD = "ORDEN_DIST" not in os.environ

@@ -1,6 +1,6 @@
 import json
 from playwright.sync_api import Browser, Page
-from harness import Drive
+from harness import Drive, tab_press
 
 DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
@@ -245,15 +245,15 @@ def drive_hands(browser: Browser) -> None:
     page.evaluate("() => window.ordenApp.workspace.bookmarks.toggle(window.ordenApp.workspace.bookmarks.list[0])")
     page.locator(".body [data-path$='Loose.md']").first.dblclick()
     page.wait_for_timeout(500)
-    tab = page.locator(".tab", has_text="Loose").first.bounding_box()
     target = page.locator(".tiles .tile").nth(1).bounding_box()
-    if tab and target:
-        page.mouse.move(tab["x"] + tab["width"] / 2, tab["y"] + tab["height"] / 2)
+    if target:
+        x, y = tab_press.tab_at(page.evaluate, "[...document.querySelectorAll('[data-strip] .tab')].find((one) => one.textContent.includes('Loose'))", "Loose")
+        page.mouse.move(x, y)
         page.mouse.down()
         for step in range(1, 16):
             page.mouse.move(
-                tab["x"] + (target["x"] + 6 - tab["x"]) * step / 15,
-                tab["y"] + (target["y"] + target["height"] / 2 - tab["y"]) * step / 15,
+                x + (target["x"] + 6 - x) * step / 15,
+                y + (target["y"] + target["height"] / 2 - y) * step / 15,
             )
             page.wait_for_timeout(20)
         page.wait_for_timeout(150)

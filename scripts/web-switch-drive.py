@@ -14,6 +14,7 @@ import time
 from typing import Any, Callable
 from fresh_app import ended, fresh
 from native_app import INNER, App, config_of, endpoint, forward
+import tab_press
 
 COLOURS = {"red": (255, 0, 0), "green": (0, 160, 0), "blue": (0, 0, 255)}
 SWITCHES = 10
@@ -121,10 +122,6 @@ for (let i = 0; i < ids.length; i++) {
 }
 return performance.now() - started
 """
-PICK = (
-    "const b = document.querySelector('.pick[data-tab=\"%s\"]')?.getBoundingClientRect();"
-    " return b && b.width > 0 ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null"
-)
 HEARD = """
 window.__heard = []
 if (!window.__hearing) {
@@ -142,11 +139,13 @@ if (!window.__hearing) {
 }
 return true
 """
-def spot_of(app: App, tab: str, inner: dict[str, Any]) -> tuple[int, int] | None:
-    pick = app.eval(PICK % tab)
-    if not isinstance(pick, dict):
-        return None
-    return round(inner["x"] + pick["x"] * inner["ratio"]), round(inner["y"] + pick["y"] * inner["ratio"])
+def spot_of(app: App, tab: str, inner: dict[str, Any]) -> tuple[int, int] | str:
+    try:
+        x, y = tab_press.tab_at(app.eval, tab_press.pick(tab))
+    except tab_press.Unpressable as error:
+        print(f"::error::{error}", flush=True)
+        return str(error)
+    return round(inner["x"] + x * inner["ratio"]), round(inner["y"] + y * inner["ratio"])
 def pressed(app: App, tabs: dict[str, str], inner: dict[str, Any], order: list[str], wrong: list[str]) -> float | str:
     press = presser()
     app.eval(HEARD)
@@ -156,8 +155,8 @@ def pressed(app: App, tabs: dict[str, str], inner: dict[str, Any], order: list[s
         if at:
             time.sleep(max(0.0, started + at * WITHIN / SWITCHES - time.monotonic()))
         spot = spot_of(app, tabs[name], inner)
-        if spot is None:
-            return f"the {name} tab had no place in the strip to press"
+        if isinstance(spot, str):
+            return spot
         aimed.append((name, spot))
         press(*spot)
     took = (time.monotonic() - started) * 1000
@@ -181,6 +180,8 @@ def burst(app: App, at: tuple[int, int], tabs: dict[str, str], order: list[str],
         took = pressed(app, tabs, inner, order, missed) if inner else app.eval(code, 20)
         stopped = time.monotonic()
         time.sleep(WATCHED)
+    if isinstance(took, str) and inner:
+        return [took]
     if not isinstance(took, (int, float)) or took > WITHIN * 1000 + 400:
         return [f"the {SWITCHES} switches did not run within a second: {took}"]
     after = runs(watch.seen, stopped)
@@ -250,9 +251,9 @@ def main() -> int:
         if shown != "blue":
             raise SystemExit(f"the pane shows {shown} at {at}, not the blue page in front")
         spots = {name: spot_of(app, tab, inner) for name, tab in tabs.items()}
-        placed = all(spots.values())
+        placed = all(isinstance(one, tuple) for one in spots.values())
         if not placed:
-            wrong.append(f"the tabs have no place in the strip to press: {spots}")
+            wrong.append(f"the tabs cannot all be pressed: {spots}")
         names = list(COLOURS)
         front = "blue"
         for frozen in (False, True):

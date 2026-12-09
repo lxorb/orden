@@ -21,6 +21,7 @@ from PIL import Image, ImageChops, ImageGrab, ImageStat
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
 from native_app import App, config_of, endpoint, forward  # noqa: E402
+import tab_press  # noqa: E402
 
 PLATFORM = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
 MAC = PLATFORM == "macos"
@@ -891,14 +892,11 @@ return true
         else:
             self.judged(4, check, said["web"], said["note"])
     def strip_click(self, tab: str) -> bool:
-        pick = f"[...document.querySelectorAll('.pick[data-tab=\"' + {json.dumps(tab)} + '\"]')].find((it) => it.getBoundingClientRect().width > 0)"
-        if self.js(f"(() => {{ const one = {pick}; one?.closest('.tab')?.scrollIntoView({{ block: 'nearest', inline: 'nearest' }}); return !!one }})()") is not True:
+        try:
+            self.keys.click(*self.screen.at(*tab_press.tab_at(self.js, tab_press.pick(tab))))
+        except tab_press.Unpressable as error:
+            print(f"::error::{error}", flush=True)
             return False
-        time.sleep(0.4)
-        box = self.js(f"(() => {{ const one = {pick}; const r = one?.getBoundingClientRect(); if (!r) return null; const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y)?.closest('.pick') === one ? {{ x, y }} : null }})()")
-        if not isinstance(box, dict):
-            return False
-        self.keys.click(*self.screen.at(box["x"], box["y"]))
         return True
     def by_number(self, tab: str) -> bool:
         at = self.js(f"orden.workspace.tabsIn(orden.workspace.panes.focusedId).findIndex((one) => one.id === {json.dumps(tab)})")

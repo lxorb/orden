@@ -4,6 +4,7 @@ import sys
 import time
 from pathlib import Path
 from linux_app import run
+from tab_press import tab_at
 
 DESK, OUT, APP = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 NAME = Path(sys.argv[0]).stem.removesuffix("-drive")
@@ -80,6 +81,9 @@ def press(rect):
     move(*at(rect))
     time.sleep(0.25)
     click()
+def press_tab(find, name=""):
+    x, y = tab_at(run, find, name)
+    press({"x": x, "y": y, "width": 0, "height": 0})
 def until(code, seconds=4):
     for _ in range(int(seconds / 0.2)):
         said = run(code)

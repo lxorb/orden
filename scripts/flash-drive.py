@@ -6,16 +6,16 @@ import sys
 import time
 from drive_scheme import switch
 from linux_app import run
-from linux_desk import DESK, OUT, failures, window, ratio, box, press, until
+from linux_desk import DESK, OUT, failures, window, ratio, box, press, until, press_tab
+from tab_press import pick
 
 SWITCHES = int(sys.argv[4]) if len(sys.argv) > 4 else 10
 def fail(what, name):
     print(f"::error::{DESK}: {what}")
     failures.append(what)
 TABS = (
-    "[...document.querySelectorAll('.tab .pick[data-tab]')].map((one) => { const r = one.getBoundingClientRect();"
-    " return { id: one.dataset.tab, web: orden.pages.each().some(([id]) => id === one.dataset.tab),"
-    " chosen: !!one.closest('.tab.active'), x: r.x, y: r.y, width: r.width, height: r.height } })"
+    "[...document.querySelectorAll('[data-strip] .pick[data-tab]')].map((one) => ("
+    "{ id: one.dataset.tab, web: orden.pages.each().some(([id]) => id === one.dataset.tab) }))"
 )
 PANE = (
     "(() => { const one = document.querySelector('.pane, main'); if (!one) return null;"
@@ -35,7 +35,7 @@ web = next((one for one in tabs() if one["web"]), None)
 note = next((one for one in tabs() if not one["web"]), None)
 if not web or not note:
     raise SystemExit(f"::error::{DESK}: no web tab and note tab side by side in the strip ({tabs()})")
-press(web)
+press_tab(pick(web["id"]), "of the web page")
 until("orden.pages.each().some(([, page]) => page.sent && page.sent.visible)", 20)
 time.sleep(3)
 x0, y0 = window()
@@ -70,8 +70,8 @@ else:
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(2)
 for turn in range(SWITCHES):
-    for one, name in ((note, "the note"), (web, "the web tab")):
-        press(one)
+    for one, name in ((note, "of the note"), (web, "of the web page")):
+        press_tab(pick(one["id"]), name)
         time.sleep(1.2)
 time.sleep(1)
 if DESK == "sway":

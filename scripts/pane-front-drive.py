@@ -39,6 +39,7 @@ from typing import Any, Callable
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
 from native_app import INNER, App, config_of, endpoint, forward  # noqa: E402
+import tab_press  # noqa: E402
 
 switch = importlib.import_module("web-switch-drive")
 PAGES = ("red", "green")
@@ -73,11 +74,6 @@ return [...document.querySelectorAll('.canvas .window')].map((one) => {
   const box = one.getBoundingClientRect()
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, wide: box.width }
 }).filter((one) => one.wide > 8)
-"""
-SPOT = """
-const pick = document.querySelector(`[data-strip] .pick[data-tab="${ID}"]`)
-const box = pick ? pick.getBoundingClientRect() : null
-return box && box.width > 0 ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
 """
 MIDDLE = """
 const card = document.querySelector(`[data-pane="${orden.workspace.panes.focusedId}"] > .card`)
@@ -191,11 +187,20 @@ class Drive:
         self.trail = []
         self.app.eval(f"orden.workspace.activate({json.dumps(self.tabs[name])}); return true")
         return name
-    def pressed(self, name: str, how: str) -> str | None:
-        spot = self.app.eval(SPOT.replace("${ID}", self.tabs[name]))
-        if not isinstance(spot, dict) or "x" not in spot or "y" not in spot:
+    def strip_back(self) -> None:
+        if self.app.eval("return !!document.querySelector('[data-strip] .tab.away')") is True:
+            self.pointer.escape()
+            self.app.until("return !document.querySelector('[data-strip] .tab.away') || null", 3)
+    def pressed(self, name: str, how: str, sure: bool = True) -> str | None:
+        if sure:
+            self.strip_back()
+        try:
+            x, y = self.on_screen(*tab_press.tab_at(self.app.eval, tab_press.pick(self.tabs[name]), name, 3.0 if sure else 0.0))
+        except tab_press.Unpressable as error:
+            if sure:
+                self.wrong.append(str(error))
+                print(f"::error::{error}", flush=True)
             return None
-        x, y = self.on_screen(spot["x"], spot["y"])
         self.pointer.move(x - 4, y + 1)
         time.sleep(0.03)
         self.pointer.move(x, y)
@@ -244,7 +249,7 @@ class Drive:
         time.sleep(wait)
         if self.luck.random() < 0.6:
             name = self.luck.choice(list(self.tabs))
-            if self.pressed(name, "pressed") is not None:
+            if self.pressed(name, "pressed", sure=False) is not None:
                 said += f" and a press on {name} {round(wait * 1000)} ms later"
         time.sleep(0.2)
         if self.app.eval("return !!document.querySelector('.canvas .window') && document.querySelector('.orden-glyph.overview')?.getAttribute('aria-pressed') === 'true'") is True:

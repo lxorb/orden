@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from PIL import Image
 import linux_app
+import tab_press
 
 OUT = Path(sys.argv[1])
 APP = sys.argv[2]
@@ -58,15 +59,19 @@ def box(selector):
 def tabs():
     return (
         run(
-            "[...document.querySelectorAll('.tab .pick[data-tab]')].map((one) => {"
-            " const r = one.getBoundingClientRect();"
-            " return { id: one.dataset.tab, web: orden.pages.each().some(([id]) => id === one.dataset.tab),"
-            " chosen: !!one.closest('.tab.active'), x: r.x + r.width / 2, y: r.y + r.height / 2 } })"
+            "[...document.querySelectorAll('[data-strip] .pick[data-tab]')].map((one) => ("
+            "{ id: one.dataset.tab, web: orden.pages.each().some(([id]) => id === one.dataset.tab),"
+            " chosen: !!one.closest('.tab.active') }))"
         )
         or []
     )
 def choose(node, tab):
-    click(node, tab["x"], tab["y"])
+    try:
+        x, y = tab_press.tab_at(run, tab_press.pick(tab["id"]))
+    except tab_press.Unpressable as error:
+        fail(str(error))
+        return False
+    click(node, x, y)
     for _ in range(20):
         time.sleep(0.25)
         if any(one["id"] == tab["id"] and one["chosen"] for one in tabs()):

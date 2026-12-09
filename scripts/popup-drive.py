@@ -3,7 +3,7 @@ import json
 import sys
 import time
 from linux_app import run
-from linux_desk import DESK, OUT, failures, move, shoot, ratio, box, at, press, until
+from linux_desk import DESK, OUT, failures, move, shoot, ratio, box, at, press, until, press_tab
 
 ROUNDS = int(sys.argv[4]) if len(sys.argv) > 4 else 5
 done = []
@@ -179,18 +179,15 @@ def pens(round_):
     until(f"!document.querySelector('{PANEL}')", 2)
 VISIBLE = "orden.pages.each().some(([, page]) => page.sent && page.sent.visible)"
 WEB_TAB = (
-    "(() => { const one = [...document.querySelectorAll('.tab .pick[data-tab]')]"
-    ".find((tab) => orden.pages.each().some(([id]) => id === tab.dataset.tab));"
-    " if (!one) return null; const r = one.getBoundingClientRect();"
-    " return { x: r.x, y: r.y, width: r.width, height: r.height } })()"
+    "[...document.querySelectorAll('[data-strip] .pick[data-tab]')]"
+    ".find((tab) => orden.pages.each().some(([id]) => id === tab.dataset.tab))"
 )
 def web_tab_in_front():
     for _ in range(30):
         if run(VISIBLE):
             return True
-        tab = run(WEB_TAB)
-        if isinstance(tab, dict):
-            press(tab)
+        if run(f"!!{WEB_TAB}"):
+            press_tab(WEB_TAB, "of the web page")
         time.sleep(1)
     return bool(run(VISIBLE))
 if not web_tab_in_front():

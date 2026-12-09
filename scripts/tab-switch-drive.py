@@ -36,6 +36,7 @@ from typing import Any
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
 from native_app import App, config_of, endpoint  # noqa: E402
+import tab_press  # noqa: E402
 
 perf = importlib.import_module("overview-perf-drive")
 MAC = sys.platform == "darwin"
@@ -123,12 +124,6 @@ IPC = """
   return true
 })()
 """.replace("MARK", MARK)
-TAB_AT = """
-const tab = document.querySelector(`.pick[data-tab="${ID}"]`)
-if (!tab) return null
-const r = tab.getBoundingClientRect()
-return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
-"""
 def press(keys: list[str]) -> None:
     if sys.platform == "win32":
         codes = {"ctrl": 0x11, "tab": 0x09, "pagedown": 0x22, MARK: ord(MARK.upper())}
@@ -172,15 +167,17 @@ class Switches:
         left, top = self.screen(pane["x"], pane["y"])
         right, bottom = self.screen(pane["x"] + pane["w"], pane["y"] + pane["h"])
         return perf.watched_box(left, top, right - left, bottom - top)
-    def aim(self, how: str, to: dict[str, Any]) -> bool:
+    def aim(self, how: str, to: dict[str, Any]) -> str | None:
         if how != "click":
-            return True
-        at = self.app.eval(TAB_AT.replace("${ID}", to["id"]))
-        if not isinstance(at, dict):
-            return False
-        perf.point(*self.screen(at["x"], at["y"]))
+            return None
+        try:
+            x, y = tab_press.tab_at(self.app.eval, tab_press.pick(to["id"]))
+        except tab_press.Unpressable as error:
+            print(f"::error::{error}", flush=True)
+            return str(error)
+        perf.point(*self.screen(x, y))
         time.sleep(0.3)
-        return True
+        return None
     def go(self, how: str) -> None:
         if how == "click":
             perf.button(True)
@@ -196,8 +193,9 @@ class Switches:
         away = self.screen(*self.rest())
         perf.point(*away)
         time.sleep(0.4)
-        if not self.aim(how, to):
-            return {"error": "could not find the tab"}
+        missed = self.aim(how, to)
+        if missed:
+            return {"error": missed}
         before = self.app.eval(LOOK)
         band = perf.Band(self.band())
         self.app.eval("window.__perf.start(); window.__perf.ipc = []; window.__perf.replies = []; window.__perf.focusAtKey = []; return true")

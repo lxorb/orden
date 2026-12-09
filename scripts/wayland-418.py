@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 from PIL import Image
 import linux_app
+import tab_press
 
 OUT = Path(sys.argv[1])
 APP = sys.argv[2]
@@ -71,17 +72,16 @@ def shoot(name):
 def tabs():
     return (
         run(
-            "[...document.querySelectorAll('.tab .pick[data-tab]')].map((one) => {"
-            " const r = one.getBoundingClientRect();"
-            " return { id: one.dataset.tab, web: orden.pages.each().some(([id]) => id === one.dataset.tab),"
-            " chosen: !!one.closest('.tab.active'), x: r.x + r.width / 2, y: r.y + r.height / 2 } })"
+            "[...document.querySelectorAll('[data-strip] .pick[data-tab]')].map((one) => ("
+            "{ id: one.dataset.tab, web: orden.pages.each().some(([id]) => id === one.dataset.tab),"
+            " chosen: !!one.closest('.tab.active') }))"
         )
         or []
     )
 def chosen():
     return next((one["id"] for one in tabs() if one["chosen"]), None)
 def choose(tab):
-    click(tab["x"], tab["y"])
+    click(*tab_press.tab_at(run, tab_press.pick(tab["id"])))
     for _ in range(20):
         time.sleep(0.25)
         if chosen() == tab["id"]:
@@ -365,6 +365,7 @@ def switch():
     node = window_node()
     scale = output["scale"]
     rect = node["rect"]
+    spot = tab_press.tab_at(run, tab_press.pick(web["id"]))
     frames = []
     stop = threading.Event()
     def shooting():
@@ -380,7 +381,7 @@ def switch():
     shooter.start()
     time.sleep(0.15)
     clicked = time.monotonic()
-    click(web["x"], web["y"])
+    click(*spot)
     time.sleep(1.6)
     stop.set()
     shooter.join()

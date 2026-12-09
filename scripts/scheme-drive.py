@@ -4,14 +4,12 @@ import sys
 import time
 from drive_scheme import other, switch
 from linux_app import run
-from linux_desk import DESK, OUT, failures, box, at, press, fail, colour_at, page_is
+from linux_desk import DESK, OUT, failures, box, at, press, fail, colour_at, page_is, press_tab
 
 VISIBLE = "orden.pages.each().some(([, page]) => page.sent && page.sent.visible)"
 WEB_TAB = (
-    "(() => { const one = [...document.querySelectorAll('.tab .pick[data-tab]')]"
-    ".find((tab) => orden.pages.each().some(([id]) => id === tab.dataset.tab));"
-    " if (!one) return null; const r = one.getBoundingClientRect();"
-    " return { x: r.x, y: r.y, width: r.width, height: r.height } })()"
+    "[...document.querySelectorAll('[data-strip] .pick[data-tab]')]"
+    ".find((tab) => orden.pages.each().some(([id]) => id === tab.dataset.tab))"
 )
 HOLE = (
     "(() => { const all = orden.pages.each().map(([, page]) => page.sent)"
@@ -20,9 +18,8 @@ HOLE = (
 for _ in range(30):
     if run(VISIBLE):
         break
-    tab = run(WEB_TAB)
-    if isinstance(tab, dict):
-        press(tab)
+    if run(f"!!{WEB_TAB}"):
+        press_tab(WEB_TAB, "of the web page")
     time.sleep(1)
 else:
     raise SystemExit(f"::error::{DESK}: no web tab's page in sight")

@@ -42,6 +42,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
 from native_app import App, config_of, endpoint  # noqa: E402
 from probe_app import main_window  # noqa: E402
+import tab_press  # noqa: E402
 
 perf = importlib.import_module("overview-perf-drive")
 switch = importlib.import_module("tab-switch-drive")
@@ -446,13 +447,18 @@ def switched(drive: Any, rng: random.Random, way: str) -> None:
     elif way == "overview":
         drive.overview()
     elif way == "burst":
-        spots = [spot for name in names if isinstance(spot := drive.app.eval(front.SPOT.replace("${ID}", drive.tabs[name])), dict) and "x" in spot]
         for _ in range(rng.randint(4, 16)):
-            if not spots or rng.random() < 0.4:
+            if rng.random() < 0.4:
                 drive.pointer.next_tab()
             else:
-                spot = rng.choice(spots)
-                drive.pointer.move(*drive.on_screen(spot["x"], spot["y"]))
+                drive.strip_back()
+                try:
+                    spot = tab_press.tab_at(drive.app.eval, tab_press.pick(drive.tabs[rng.choice(names)]))
+                except tab_press.Unpressable as error:
+                    drive.wrong.append(str(error))
+                    print(f"::error::{error}", flush=True)
+                    continue
+                drive.pointer.move(*drive.on_screen(*spot))
                 time.sleep(0.01)
                 drive.pointer.button(True)
                 time.sleep(0.01)
@@ -462,18 +468,16 @@ def switched(drive: Any, rng: random.Random, way: str) -> None:
         drive.pressed(rng.choice(names), way)
 STILL = """
 const name = (one) => one ? `${one.tagName.toLowerCase()}.${String(one.className?.baseVal ?? one.className ?? '').replace(/svelte-\\S+/g, '').trim().replace(/\\s+/g, '.')}` : null
-const pick = document.querySelector('[data-strip] .pick')
-const box = pick?.getBoundingClientRect()
 return {
   focused: document.hasFocus(),
   active: name(document.activeElement),
-  over: box ? document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2).slice(0, 6).map(name) : null,
+  over: OVER.at,
   overview: document.documentElement.dataset.overview ?? null,
   windows: document.querySelectorAll('.canvas .window').length,
   dialogs: [...document.querySelectorAll('[role=dialog], [role=menu]')].map((one) => `${name(one)}: ${one.textContent.trim().slice(0, 80)}`),
   tabs: orden.workspace.tabs.map((one) => `${one.kind} ${one.name}`),
 }
-"""
+""".replace("OVER", tab_press.spot("document.querySelector('[data-strip] .pick')", scroll=False))
 def still(run: Run, drive: Any, way: str, turns: int) -> None:
     assert u32 is not None
     title = ctypes.create_unicode_buffer(200)
@@ -484,9 +488,10 @@ def still(run: Run, drive: Any, way: str, turns: int) -> None:
         screen.shot(mon=1, output=str(run.args.out / f"still-{turns}.png"))
     if os.environ.get("CI") and before != main_window(drive.pid):
         u32.PostMessageW(before, 0x0010, 0, 0)
-def switching(run: Run, rng: random.Random, url: str) -> None:
+def switching(run: Run, rng: random.Random, url: str) -> list[str]:
     stop = time.monotonic() + run.args.minutes * 60
     turns = asked = moved = 0
+    missed: list[str] = []
     def watched(way: str, work: Callable[[], None]) -> bool:
         one = threading.Thread(target=work, daemon=True)
         one.start()
@@ -535,9 +540,11 @@ def switching(run: Run, rng: random.Random, url: str) -> None:
             if turn % 20 == 0:
                 watched("focus", lambda: front.forward(app, pid))
             time.sleep(rng.choice([0.0, 0.05, 0.2]))
+        missed += made[0].wrong
         print(f"{turns} turns, {moved} of {asked} by hand left another tab in front; worst so far {json.dumps({k: round(v, 1) for k, v in run.watch.worst.items()})}", flush=True)
     if moved < asked / 3:
         raise SystemExit(f"only {moved} of {asked} turns by hand switched a tab")
+    return missed
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", required=True, type=pathlib.Path)
@@ -568,7 +575,7 @@ def main() -> int:
             drilled = time.time() * 1000
             site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), front.switch.Handler)
             threading.Thread(target=site.serve_forever, daemon=True).start()
-            switching(run, rng, f"http://127.0.0.1:{site.server_address[1]}/")
+            failed += switching(run, rng, f"http://127.0.0.1:{site.server_address[1]}/")
         else:
             failed += drill(run)
             drilled = time.time() * 1000
