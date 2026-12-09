@@ -139,12 +139,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       space,
       numberedApart(
         space,
-        coalesce(
-          ownFolders(
-            space,
-            waiting.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : [])),
-          ),
-        ),
+        ownFolders(space, coalesce(waiting.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : [])))),
       ),
     )
     const changes: Change[] = []
