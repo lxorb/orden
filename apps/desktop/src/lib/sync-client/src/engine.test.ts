@@ -726,6 +726,30 @@ describe('a held note', () => {
     await here.engine.pass(SPACE)
     expect(await textOn(account, PLAN)).toContain('Let us hold the whole release')
   })
+  test('kept both when its name has no ending, the copy is a note too (lxorb/orden-issues#2043)', async () => {
+    const seeded = SEEDED.map((one) => (one.id === PLAN ? { ...one, name: 'Plan' } : one))
+    const account = new ReferenceAccount(new Clock(), seeded)
+    const here = await device(account, 'd0', seeded)
+    const there = await device(account, 'd1', seeded)
+    const rewrite = async (one: Device, words: string) => {
+      const doc = await one.engine.hold(PLAN)
+      doc?.live?.transact(() => {
+        doc.live?.getText(TEXT).delete(0, 36)
+        doc.live?.getText(TEXT).insert(0, words)
+      }, HERE)
+      await one.engine.saved(`${ROOT}/Plan`, doc?.text() ?? '')
+    }
+    await rewrite(there, 'The release goes out on Friday morning whatever the review says ')
+    await there.engine.pass(SPACE)
+    await rewrite(here, 'Let us hold the whole release until every reviewer has signed off ')
+    await here.engine.pass(SPACE)
+    await here.engine.held.answer(PLAN, 'both')
+    await here.engine.pass(SPACE)
+    const { entries, texts } = await account.view()
+    const copy = entries.find((one) => one.name === 'Plan (d0)')
+    expect(copy?.kind).toBe('note')
+    expect(texts[copy?.id ?? '']).toContain('Let us hold the whole release')
+  })
 })
 describe('a push the account refuses', () => {
   async function refusing(why: DocRefusal) {

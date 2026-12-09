@@ -156,7 +156,7 @@ export class HeldList implements HeldNotes {
     if (answer === 'both') {
       const path = copyPath(core, space, entry.name, folderOf(entry.local_path))
       await core.world.disk.write(core.world.join(space.row.root, path), local)
-      const made_ = await made(core, space, { path, folder: false, text: local })
+      const made_ = await made(core, space, { path, folder: false, text: local, kind: entry.kind })
       changes.push(...made_.changes)
       copy = core.world.join(space.row.root, path)
     }
@@ -178,7 +178,7 @@ export class HeldList implements HeldNotes {
     } else {
       const path = copyPath(core, space, entry.name, folderOf(entry.local_path))
       await core.world.disk.move(full, core.world.join(space.row.root, path), 'file')
-      changes.push(...(await made(core, space, { path, folder: false })).changes)
+      changes.push(...(await made(core, space, { path, folder: false, kind: entry.kind })).changes)
       copy = core.world.join(space.row.root, path)
     }
     changes.push(put('entries', { ...entry }))
