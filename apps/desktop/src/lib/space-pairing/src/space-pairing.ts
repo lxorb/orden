@@ -14,9 +14,11 @@ let last: Promise<unknown> = Promise.resolve()
 export function pairSpaces(token: string, pairing: SyncPairing): Promise<void> {
   const running = inTheAir.get(pairing)
   if (running) return running
+  const made: string[] = []
   const now = last
     .catch(() => undefined)
-    .then(() => pairOnce(token, pairing))
+    .then(() => pairOnce(token, pairing, made))
+    .then(() => (made.length ? account.loadSpaces().catch(() => undefined) : undefined))
     .finally(rolesPaired)
     .finally(() => inTheAir.delete(pairing))
   last = now
@@ -49,7 +51,7 @@ async function removed(root: string): Promise<boolean> {
   if (space) await workspace.deleteSpace(space.id, true)
   return !held()
 }
-async function pairOnce(token: string, pairing: SyncPairing): Promise<void> {
+async function pairOnce(token: string, pairing: SyncPairing, made: string[]): Promise<void> {
   await workspace.spacesKnown()
   const seeded = seedSpaceRoot()
   const who = account.user?.id ?? null
@@ -96,6 +98,7 @@ async function pairOnce(token: string, pairing: SyncPairing): Promise<void> {
     for (const space of plan.upload) {
       const { space: remote } = await api.createSpace(token, space.name)
       pairing.pair(space.root, remote.id, false)
+      made.push(remote.id)
       if (who) leaveSpaces(who, [space.root])
     }
   }

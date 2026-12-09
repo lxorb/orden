@@ -195,6 +195,18 @@ describe('signing in on a device another account signed out of', () => {
     expect(leftBy('/Hunt out')).toBe('a')
   })
 })
+test('a space made on the account is listed right away, so its settings meet the account without waiting for the next round', async () => {
+  signedIn('a', [])
+  const listed = vi.spyOn(account, 'loadSpaces').mockResolvedValue()
+  const { pairing: held } = pairing()
+  await pairSpaces('token-a', held)
+  expect(world.made).toEqual(['Hunt out', 'Fresh'])
+  expect(listed).toHaveBeenCalledTimes(1)
+  account.spaces = held.pairs().map((one) => ({ id: one.spaceId, name: one.root.slice(1), role: 'owner' })) as never
+  await pairSpaces('token-a', held)
+  expect(listed).toHaveBeenCalledTimes(1)
+  listed.mockRestore()
+})
 describe('a space somebody shared that this device keeps', () => {
   function sharedWith(id: string, names: string[]) {
     signedIn(id, [])
