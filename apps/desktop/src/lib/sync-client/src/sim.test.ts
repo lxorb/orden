@@ -63,6 +63,9 @@ describe('random walks, the engine as every device', () => {
   test('seed 207966691, which showed twice words two devices each put back at one point, holds every check (lxorb/orden-issues#2045)', async () => {
     expect((await engine({ seed: 207966691 })).failures).toEqual([])
   })
+  test('seed 7432008592, whose CRDT held twice a word each side wrote anew, holds every check (lxorb/orden-issues#2067)', async () => {
+    expect((await engine({ seed: 7432008592 })).failures).toEqual([])
+  })
   test.each([
     ...[3315042, 7300569, 7325840, 7354357, 8121158, 8133661, 8138076].map((seed) => [seed, 'web'] as const),
     ...[7325568, 8114280, 8117130, 8118684].map((seed) => [seed, 'tree'] as const),

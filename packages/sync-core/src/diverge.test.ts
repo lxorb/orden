@@ -257,6 +257,56 @@ describe('words both sides put at one point of an older base are said once (lxor
     )
   })
 })
+describe('a passage two devices each put back after a third cut it is said once (lxorb/orden-issues#2067)', () => {
+  test.each([
+    [
+      'A long we mk14z eggs review after review paragraph about what',
+      'A long we mk14z eggs review after review paragraph ship plan mk27z monday mk29z milk review mk1z about what',
+      '# Ideas\n\nA long paragraph ship mk28z eggs mk1z about what',
+    ],
+    [
+      'We ship on mk9z Monday after the review.\n',
+      'We ship on mk9z Monday after the review.\n\n- milk we ship mk1z ship the we after review mk25z\n- mk17z eggs monday mk2z on eggs mk6z eggs\n',
+      'We ship mk18z after monday ship milk on plan mk10z monday we mk16z eggs after mk12z plan mk9z Monday after the review.\n- eggs mk6z eggs\n',
+    ],
+    [
+      '# Ideas\n',
+      '# Ideas ship mk23z plan monday mk15z we\n\nA long plan eggs mk2z paragraph about what comes\n',
+      '# Ideas\n\nA long plan eggs mk2z paragraph about what comes eggs ship mk9z eggs on review we mk12z we after mk18z review eggs milk next.\n',
+    ],
+  ])('%j', (base, local, remote) => {
+    expect(saidTooOften(base, local, remote)).toEqual([])
+    expect(saidTooOften(base, remote, local)).toEqual([])
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+      expect(lostTyped(base, local, remote, times)).toEqual([])
+      expect(lostTyped(base, remote, local, times)).toEqual([])
+    }
+  })
+  test.each([
+    [
+      'We ship we mk3z after the review. mk8z\n\n- milk\n-',
+      'We ship we mk3z after the mk30z eggs review we after mk26z milk mk25z mk29z mk8z\n\n- milk\n-',
+      'We ship we mk3z after the after plan mk22z after review. on after review mk8z\n\n- milk\n-',
+      'We ship we mk3z after the mk30z eggs after plan mk22z after review we after mk26z milk mk25z mk29z mk8zon after review mk8z\n\n- milk\n-',
+    ],
+    [
+      'We on mk2z ship on Monday monday plan mk3z\n\n- milk\n- eggs',
+      'We on mk2z ship we eggs mk26z plan on Monday monday mk3z plan monday ship after on mk37z review mk28z milk mk18z the mk32z ship\n\n- milk\n- eggs',
+      'We on mk2z ship on mk3z plan mk8z\n\n- milk\n- eggs',
+      'We on mk2z ship we eggs mk26z plan on monday mk3z plan monday ship after on mk37z review mk28z milk mk18z themk3z8 mk32z ship\n\n- milk\n- eggs',
+    ],
+  ])(
+    'a word each side wrote anew where the other had it, which the CRDT holds twice, is said once: %j',
+    (base, local, remote, merged) => {
+      const known = new Set(`${local} ${remote}`.split(/\s+/))
+      for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+        const said = diverge(base, local, remote, times, merged).resolution ?? ''
+        for (const word of base.match(/mk\d+z/g) ?? []) expect(said.split(word).length, word).toBe(2)
+        expect(said.split(/\s+/).filter((word) => !known.has(word))).toEqual([])
+      }
+    },
+  )
+})
 describe('diverge', () => {
   test('the same line taken out on both sides beside its copy, with a heading changed here, loses no other line', () => {
     const base = '# Shop\n- [ ] milk\n- [ ] milk\n- [ ] eggs\n'

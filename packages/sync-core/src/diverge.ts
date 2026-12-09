@@ -102,11 +102,9 @@ function rewrittenBlocks(base: string, analysis: Analysis): Span[] {
   }
   return out
 }
-function sizeOver(span: Span, analysis: Analysis): number {
+function sizeOver(span: Span, sideEdits: readonly Edit[]): number {
   const inside = (edit: Edit) => intersects(edit, span)
-  const written = [...analysis.local, ...analysis.remote]
-    .filter(inside)
-    .reduce((sum, edit) => sum + edit.insert.length, 0)
+  const written = sideEdits.filter(inside).reduce((sum, edit) => sum + edit.insert.length, 0)
   return written + (span.to - span.from)
 }
 function frontMatterParses(text: string): boolean {
@@ -281,6 +279,119 @@ function leadOf(one: string, other: string, most: number): string | null {
   const lead = one.slice(0, at)
   return lead.replace(/[^\p{L}\p{N}]+/gu, '').length >= RUN ? lead : null
 }
+const MOST_PAIRS = 250_000
+function common(one: readonly string[], other: readonly string[], late: boolean): Set<number> {
+  const width = other.length + 1
+  const table = new Uint16Array((one.length + 1) * width)
+  for (let at = 1; at <= one.length; at++) {
+    for (let there = 1; there <= other.length; there++) {
+      table[at * width + there] =
+        one[at - 1] === other[there - 1]
+          ? (table[(at - 1) * width + there - 1] ?? 0) + 1
+          : Math.max(table[(at - 1) * width + there] ?? 0, table[at * width + there - 1] ?? 0)
+    }
+  }
+  const out = new Set<number>()
+  let at = one.length
+  let there = other.length
+  while (at > 0 && there > 0) {
+    if (one[at - 1] === other[there - 1]) {
+      out.add(--at)
+      there--
+      continue
+    }
+    const skip = (table[(at - 1) * width + there] ?? 0) - (table[at * width + there - 1] ?? 0)
+    if (skip > 0 || (skip === 0 && late)) at--
+    else there--
+  }
+  return out
+}
+function only(text: string, keep: (index: number) => boolean): string {
+  const tokens = [...text.matchAll(/\S+/g)]
+  const most = (gaps: readonly string[], last: boolean) =>
+    gaps.reduce((best, gap) => {
+      const lines = (one: string) => one.split('\n').length
+      return lines(gap) > lines(best) || (last && lines(gap) === lines(best)) ? gap : best
+    })
+  let out = ''
+  let gaps = [text.slice(0, tokens[0]?.index ?? text.length)]
+  for (const [index, token] of tokens.entries()) {
+    if (keep(index)) {
+      out += most(gaps, false) + token[0]
+      gaps = []
+    }
+    const end = token.index + token[0].length
+    gaps.push(text.slice(end, tokens[index + 1]?.index ?? text.length))
+  }
+  return out ? out + most(gaps, true) : ''
+}
+function sharedTwice(base: string, local: string, remote: string): { bases: (string | null)[]; met: Span[] } {
+  const sides = [edits(base, local, 'semantic'), edits(base, remote, 'semantic')] as const
+  const all = sides
+    .flatMap((list, side) => list.map((edit) => ({ edit, side })))
+    .sort((a, b) => a.edit.from - b.edit.from)
+  const groups: (typeof all)[] = []
+  let reach = 0
+  for (const one of all) {
+    const last = groups.at(-1)
+    if (last && !WORD.test(base.slice(reach, one.edit.from))) {
+      last.push(one)
+      reach = Math.max(reach, one.edit.to)
+    } else {
+      groups.push([one])
+      reach = one.edit.to
+    }
+  }
+  const words = (list: readonly Edit[]) => list.flatMap((edit) => edit.insert.split(/\s+/).filter(Boolean))
+  const puts: Edit[][] = [[], []]
+  const met: Span[] = []
+  for (const group of groups) {
+    const lists = [0, 1].map((side) => group.filter((one) => one.side === side).map((one) => one.edit))
+    const said = lists.map(words)
+    const [ours = [], others = []] = said
+    if (!ours.length || !others.length || ours.length * others.length > MOST_PAIRS) continue
+    let shared = false
+    for (const side of [0, 1]) {
+      const own = said[side] ?? []
+      const kept = common(own, said[1 - side] ?? [], true)
+      const sequence = (set: Set<number>) => [...set].map((at) => own[at]).join(' ')
+      if (sequence(kept) !== sequence(common(own, said[1 - side] ?? [], false))) continue
+      if (
+        [...kept]
+          .map((at) => own[at] ?? '')
+          .join('')
+          .replace(/[^\p{L}\p{N}]+/gu, '').length < RUN
+      )
+        continue
+      shared = true
+      let offset = 0
+      for (const edit of lists[side] ?? []) {
+        const start = offset
+        offset += words([edit]).length
+        const insert = only(edit.insert, (index) => kept.has(start + index))
+        if (insert) puts[side]?.push({ from: edit.from, to: edit.from, insert })
+      }
+    }
+    if (shared) {
+      met.push({
+        from: group.reduce((low, one) => Math.min(low, one.edit.from), Infinity),
+        to: group.reduce((high, one) => Math.max(high, one.edit.to), -Infinity),
+      })
+    }
+  }
+  const placed = (list: readonly Edit[]) => {
+    let out = ''
+    let at = 0
+    for (const put of list) {
+      const left = WORD.test(base.charAt(put.from - 1)) && WORD.test(put.insert.charAt(0)) ? ' ' : ''
+      const right = WORD.test(put.insert.slice(-1)) && WORD.test(base.charAt(put.from)) ? ' ' : ''
+      out += base.slice(at, put.from) + left + put.insert + right
+      at = put.from
+    }
+    return out + base.slice(at)
+  }
+  return { bases: puts.map((list) => (list.length ? placed(list) : null)), met }
+}
 function overlapOf(first: string, then: string): string | null {
   for (let length = Math.min(first.length, then.length); length > 0; length--) {
     const piece = then.slice(0, length)
@@ -293,11 +404,21 @@ function overlapOf(first: string, then: string): string | null {
 }
 export function diverge(base: string, local: string, remote: string, times: Times, merged?: string): Divergence {
   const first = divergeOnce(base, local, remote, times, merged)
-  if (first.resolution === null || !repeats([local, remote], first.resolution)) return first
+  if (first.resolution === null) return first
+  const said = (text: string) => [excess([local, remote], text), wordsOver([local, remote], text)] as const
+  const once = said(first.resolution)
+  if (!once[0] && !once[1]) return first
   const older: Whose = times.local > times.remote ? 'remote' : 'local'
   const twice = putTwice(base, local, remote, older, first.resolution)
   const led = ledTwice(base, local, remote)
-  const fixes = [...(twice ? [{ base, ...twice }] : []), ...(led === null ? [] : [{ base: led, local, remote }])]
+  const newer: Whose = older === 'local' ? 'remote' : 'local'
+  const shared = sharedTwice(base, local, remote)
+  const fixes = [
+    ...(twice ? [{ base, ...twice }] : []),
+    ...[led, ...(newer === 'local' ? shared.bases : [...shared.bases].reverse())].flatMap((one) =>
+      one === null ? [] : [{ base: one, local, remote }],
+    ),
+  ]
   let best = first.resolution
   let settled = first.settled
   for (const fixed of fixes) {
@@ -305,11 +426,51 @@ export function diverge(base: string, local: string, remote: string, times: Time
     if (again.resolution === null || losers(again).some((side) => !losers(first).includes(side))) continue
     if (cutsLines(base, [local, remote], first.resolution, again.resolution)) continue
     if (losesWords(base, [local, remote], first.resolution, again.resolution)) continue
-    if (excess([local, remote], again.resolution) >= excess([local, remote], best)) continue
+    if (anew([local, remote], again.resolution) > anew([local, remote], first.resolution)) continue
+    const [runs, words] = said(again.resolution)
+    const [most, many] = said(best)
+    if (words > many || (words === many && runs >= most)) continue
     best = again.resolution
     settled = again.settled
   }
-  return { ...first, resolution: best, settled }
+  if (best === first.resolution || !shared.met.length) return { ...first, resolution: best, settled }
+  const [mine, theirs] = [edits(base, local, 'semantic'), edits(base, remote, 'semantic')]
+  const met = shared.met.map((span) => ({
+    base: span,
+    local: spanIn(span, mine),
+    remote: spanIn(span, theirs),
+    size: sizeOver(span, [...mine, ...theirs]),
+    newer,
+    asks: null,
+  }))
+  return {
+    ...first,
+    verdict: first.verdict === 'clean' ? 'minor' : first.verdict,
+    overlaps: [...first.overlaps, ...met].sort((a, b) => a.base.from - b.base.from),
+    resolution: best,
+    settled,
+  }
+}
+function wordsOver(sides: readonly string[], text: string): number {
+  const known = sides.map(wordsOf)
+  let over = 0
+  for (const [word, count] of wordsOf(text)) {
+    over += Math.max(0, count - known.reduce((high, one) => Math.max(high, one.get(word) ?? 0), 0))
+  }
+  return over
+}
+function beyond(base: string, sides: readonly string[], text: string): boolean {
+  const before = wordsOf(base)
+  const known = sides.map(wordsOf)
+  return [...wordsOf(text)].some(([word, count]) => {
+    const was = before.get(word) ?? 0
+    const most = known.reduce((sum, one) => sum + Math.max(0, (one.get(word) ?? 0) - was), was)
+    return count > most
+  })
+}
+function anew(sides: readonly string[], text: string): number {
+  const known = new Set(sides.flatMap((side) => side.split(/\s+/)))
+  return text.split(/\s+/).filter((word) => !known.has(word)).length
 }
 function losers(divergence: Divergence): Whose[] {
   const both = divergence.settled === 'both'
@@ -362,12 +523,22 @@ function cutsLines(base: string, sides: readonly string[], before: string, after
   const old = linesIn(base)
   const held = linesIn(before)
   const kept = linesIn(after)
+  const theirs = new Set(sides.flatMap((side) => side.split('\n')))
+  const within = (line: string) =>
+    [...kept.keys()].filter(
+      (other) => other !== line && theirs.has(other) && inOrder(line.split(/\s+/), other.split(/\s+/)),
+    ).length
   return sides.some((side) =>
     [...linesWritten(base, side)].some(([line, count]) => {
       if (old.has(line)) return false
-      return (kept.get(line) ?? 0) < Math.min(count, held.get(line) ?? 0)
+      return (kept.get(line) ?? 0) + within(line) < Math.min(count, held.get(line) ?? 0)
     }),
   )
+}
+function inOrder(words: readonly string[], other: readonly string[]): boolean {
+  let at = 0
+  for (const word of other) if (word === words[at]) at++
+  return at === words.length
 }
 function divergeOnce(base: string, local: string, remote: string, times: Times, merged?: string): Divergence {
   const newer: Whose = times.local > times.remote ? 'local' : 'remote'
@@ -393,7 +564,7 @@ function divergeOnce(base: string, local: string, remote: string, times: Times, 
       base: span,
       local: spanIn(span, analysis.local),
       remote: spanIn(span, analysis.remote),
-      size: sizeOver(span, analysis),
+      size: sizeOver(span, [...analysis.local, ...analysis.remote]),
       newer,
       asks: 'block',
     })
@@ -408,9 +579,10 @@ function divergeOnce(base: string, local: string, remote: string, times: Times, 
   let torn = false
   if (overlaps.length) {
     let kept = merged === undefined ? write(() => 'both') : [merged]
-    if (merged !== undefined && repeats([local, remote], merged)) {
+    if (merged !== undefined && (repeats([local, remote], merged) || beyond(base, [local, remote], merged))) {
       const both = resolved(base, analysis, () => 'both', merged)
-      if (excess([local, remote], both) < excess([local, remote], merged)) kept = [both]
+      const worse = Number(beyond(base, [local, remote], merged)) - Number(beyond(base, [local, remote], both))
+      if (worse > 0 || (worse === 0 && excess([local, remote], both) < excess([local, remote], merged))) kept = [both]
     }
     const lines = new Set([base, local, remote].flatMap((text) => text.split('\n')))
     const novel = (texts: readonly string[]) =>
