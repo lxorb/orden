@@ -107,6 +107,9 @@ export function judge(
       holder.set(marker, id)
     }
   }
+  for (const id of account.gone ?? []) {
+    if (!book.deleted.has(id)) failures.push(`${id} is deleted and nobody deleted it`)
+  }
   const real = (id: string) => account.aliases?.[id] ?? id
   const latest = (byId: ReadonlyMap<string, number>) => {
     const out = new Map<string, number>()

@@ -215,7 +215,8 @@ export class ReferenceAccount implements AccountAdapter {
       const held = this.docs.get(entry.id)
       if (held) texts[entry.id] = held.doc.getText(TEXT).toJSON()
     }
-    const aliases = Object.fromEntries(aliasesIn(this.tree))
-    return Promise.resolve({ entries, texts, versions: [...this.versions], aliases })
+    const aliases = Object.fromEntries([...aliasesIn(this.tree)].filter(([id]) => !this.tree.entries.has(id)))
+    const gone = [...this.tree.entries.values()].filter((entry) => entry.deleted).map((entry) => entry.id)
+    return Promise.resolve({ entries, texts, versions: [...this.versions], aliases, gone })
   }
 }
