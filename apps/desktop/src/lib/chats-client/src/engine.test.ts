@@ -209,3 +209,40 @@ describe('a chat the account ended (#2321)', () => {
     await vi.waitFor(() => expect(engine.chats.get(CHAT)?.row ?? null).toBeNull())
   })
 })
+describe('a chat some of whose events are kept from the reader', () => {
+  test('is copied to its end when its last events are kept back, and is not asked for again', async () => {
+    const account = new Account()
+    account.place('user:ana', { kind: 'post', id: 'e1', message: 'm1', body: 'Morning' })
+    account.place('user:ben', { kind: 'post', id: 'e2', message: 'm2', body: 'Buy my course' })
+    const remote = account.remote(
+      'user:me',
+      () => true,
+      (who) => who === 'user:ben',
+    )
+    let asked = 0
+    const counted: Remote = { ...remote, events: (chat, after) => ((asked += 1), remote.events(chat, after)) }
+    const engine = new ChatEngine(new MemoryCache(), counted, () => 'user:me')
+    engines.push(engine)
+    await engine.load()
+    await engine.refresh()
+    await engine.sync(CHAT)
+    await engine.sync(CHAT)
+    account.place('user:ben', { kind: 'post', id: 'e3', message: 'm3', body: 'Last chance' })
+    await engine.refresh()
+    await engine.sync(CHAT)
+    const before = asked
+    await engine.catchUpAll()
+    expect([engine.chats.get(CHAT)?.seq, asked]).toEqual([3, before])
+  })
+  test('copied afresh keeps the words waiting in its composer', async () => {
+    const account = new Account()
+    account.place('user:ana', { kind: 'post', id: 'e1', message: 'm1', body: 'Morning' })
+    const one = await device(account, 'user:me')
+    await one.engine.refresh()
+    await one.engine.sync(CHAT)
+    await one.cache.write([{ t: 'draft', draft: { chat: CHAT, text: 'half a thought', at: 5 } }])
+    await one.engine.recopy()
+    expect(await one.cache.drafts()).toEqual([{ chat: CHAT, text: 'half a thought', at: 5 }])
+    expect([...(await kept(one)).values()].map((message) => message.body)).toEqual(['Morning'])
+  })
+})

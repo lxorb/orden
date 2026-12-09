@@ -1,4 +1,4 @@
-import type { Message, Who } from '@orden/chats'
+import type { Logged, Message, Who } from './types'
 
 export type Seen = (message: Message) => Message | null
 export const everything: Seen = (message) => message
@@ -20,4 +20,8 @@ export function seenBy(hides: (who: Who) => boolean): Seen {
     if (reactions === message.reactions && poll === message.poll) return message
     return { ...message, reactions, ...(poll ? { poll } : {}) }
   }
+}
+const THEIRS = new Set<Logged['kind']>(['post', 'edit', 'react', 'vote'])
+export function hiddenEvent(event: Logged, hides: (who: Who) => boolean): boolean {
+  return THEIRS.has(event.kind) && hides(event.author)
 }

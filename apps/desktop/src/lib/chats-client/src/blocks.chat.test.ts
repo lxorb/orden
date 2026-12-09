@@ -20,7 +20,11 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 }))
 const { Account, CHAT } = await import('./test-account')
 const server = new Account()
-const remote = server.remote(ME, () => true)
+const remote = server.remote(
+  ME,
+  () => true,
+  (who) => world.blocked.includes(who),
+)
 vi.mock('./http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./http')>()),
   listChats: () => remote.list(),
@@ -89,7 +93,34 @@ test('taking the block off brings everything back', async () => {
   await until(() => view.messages.length === 2)
   expect(await chats.unblock(BEN)).toBe(true)
   await until(() => view.messages.length === 3)
+  await until(() => view.messages[1]?.reactions['👍']?.length === 2)
   expect(view.messages[1]?.reactions).toEqual({ '👍': [ANA, BEN] })
+  view.close()
+})
+test('what they wrote while blocked shows once the block is taken off', async () => {
+  const view = chats.open(CHAT)
+  await until(() => view.messages.length === 3)
+  await chats.block(BEN)
+  say(BEN, 'While blocked')
+  say(ANA, 'After it')
+  await chats.reconnected()
+  await until(() => bodies(view.messages).includes('After it'))
+  expect(await chats.unblock(BEN)).toBe(true)
+  await until(() => bodies(view.messages).includes('While blocked'))
+  expect(bodies(view.messages)).toEqual(['Morning', 'Lunch?', 'Buy my course', 'While blocked', 'After it'])
+  view.close()
+})
+test('a reply of theirs is not counted once they are blocked, and is again once the block is off', async () => {
+  const asked = say(ANA, 'Anyone?')
+  say(BEN, 'Me, for a fee', { parent: asked })
+  await chats.reconnected()
+  const view = chats.open(CHAT)
+  const replies = () => view.messages.find((one) => one.id === asked)?.replies
+  await until(() => replies() === 1)
+  await chats.block(BEN)
+  await until(() => replies() === 0)
+  await chats.unblock(BEN)
+  await until(() => replies() === 1)
   view.close()
 })
 test('what a blocked person wrote is not counted as unread, not found by a search and not heard as new', async () => {

@@ -91,6 +91,7 @@ export interface NewChat {
 export interface EventsPage {
   events: Logged[]
   more: boolean
+  upto?: number
 }
 export interface StatePage {
   messages: Message[]
@@ -482,7 +483,7 @@ export const newChatOf = (value: unknown): NewChat | null =>
 export function eventsPageOf(value: unknown): EventsPage | null {
   if (!isRecord(value) || typeof value.more !== 'boolean') return null
   const events = listOf(value.events, MOST_PAGE, loggedOf)
-  return events && { events, more: value.more }
+  return events && { events, more: value.more, ...(isCount(value.upto) ? { upto: value.upto } : {}) }
 }
 export function statePageOf(value: unknown): StatePage | null {
   if (!isRecord(value) || !isCount(value.seq) || !(value.next === null || isCount(value.next))) return null

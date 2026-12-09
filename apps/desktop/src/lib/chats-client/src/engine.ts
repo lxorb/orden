@@ -128,8 +128,9 @@ export class ChatEngine {
       for (let pages = 0; pages < PAGES_A_TURN && !this.stopped; pages++) {
         const page = await this.remote.events(id, chat.seq)
         if (!page) return
-        await this.folded(chat, page.events)
-        if (!page.more || !page.events.length) return
+        const was = chat.seq
+        await this.folded(chat, page.events, page.upto)
+        if (!page.more || chat.seq === was) return
       }
       void this.sync(id)
     })
@@ -146,6 +147,19 @@ export class ChatEngine {
       await this.folded(chat, events)
     })
   }
+  async recopy(): Promise<void> {
+    await Promise.all(
+      [...this.chats.values()].map((chat) =>
+        this.line(chat.id, () => {
+          chat.seq = 0
+          chat.older = null
+          chat.complete = false
+          return Promise.resolve()
+        }),
+      ),
+    )
+    await this.catchUpAll()
+  }
   behind(id: string, seq: number): void {
     const chat = this.chatOf(id)
     if (chat.row) chat.row = { ...chat.row, lastSeq: Math.max(chat.row.lastSeq, seq) }
@@ -159,10 +173,12 @@ export class ChatEngine {
     chat.older = page.next
     chat.complete = page.next === null
     if (chat.row) chat.row = { ...chat.row, meta: page.meta }
+    const draft = (await this.cache.drafts()).find((one) => one.chat === chat.id)
     await this.cache.write([
       { t: 'forget', chat: chat.id },
       { t: 'chat', chat: { ...chat } },
       ...kept.map((one): CacheChange => ({ t: 'message', chat: chat.id, kept: one })),
+      ...(draft ? [{ t: 'draft', draft } as const] : []),
     ])
     this.settle(chat)
     this.say({ t: 'messages', chat: chat.id, kept, gone: [], arrived: [] })
@@ -188,7 +204,7 @@ export class ChatEngine {
       return true
     })
   }
-  private async folded(chat: CachedChat, events: readonly Logged[]): Promise<void> {
+  private async folded(chat: CachedChat, events: readonly Logged[], upto = 0): Promise<void> {
     const id = chat.id
     const lookup: Lookup = {
       get: async (one) => (await this.cache.messages(id, [one]))[0],
@@ -200,7 +216,9 @@ export class ChatEngine {
           .at(-1)
       },
     }
-    const { kept, gone, seq } = await foldAll(events, lookup, chat.seq)
+    const folded = await foldAll(events, lookup, chat.seq)
+    const { kept, gone } = folded
+    const seq = Math.max(folded.seq, upto)
     if (seq === chat.seq) return
     const me = this.me()
     const fresh = events.filter((one) => one.seq > chat.seq)
@@ -211,13 +229,13 @@ export class ChatEngine {
       }
     }
     chat.seq = seq
-    if (chat.row && seq > chat.row.lastSeq) {
-      const last = fresh.at(-1)
+    const last = fresh.at(-1)
+    if (chat.row && last && seq > chat.row.lastSeq) {
       chat.row = {
         ...chat.row,
         lastSeq: seq,
-        lastAt: last?.at ?? null,
-        lastBy: last?.author ?? null,
+        lastAt: last.at,
+        lastBy: last.author,
       }
     }
     await this.cache.write([

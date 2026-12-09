@@ -5,7 +5,7 @@ import { type ChatCache, isMain, type OutboxRow } from './cache'
 import type { Change, ChatEngine } from './engine'
 import type { Kept } from './fold'
 import { type Filter, overlay } from './overlay'
-import type { Seen } from './hidden'
+import type { Seen } from '@orden/chats/hidden'
 import { ChatSocket } from './socket'
 
 const OPENING = 100

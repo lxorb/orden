@@ -1,9 +1,11 @@
-import { chatListOf } from '@orden/chats/wire'
+import type { Message, Who } from '@orden/chats'
+import { chatListOf, eventsPageOf, statePageOf } from '@orden/chats/wire'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { MOST_BLOCKED, mailReports, sweepReports } from '../src/sync-server-chats/src/chats/safety'
 import { eraseAccount } from '../src/sync-server-engine/src/erase'
 import { forgetAccess } from '../src/sync-server/src/push/fcm'
-import { chatLogs, fire } from './chat-fakes'
+import { reachAs } from '../src/sync-server-chats/src/chats/reach'
+import { type ChatSocket, chatLogs, fire, open } from './chat-fakes'
 import { call, chatsOn, mail, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 import { hubs } from './hub-fakes'
 
@@ -46,7 +48,7 @@ describe('blocking and reporting in chats', () => {
   let clock = T0
   const tick = (ms: number) => vi.setSystemTime((clock += ms))
   const userId = async (token: string): Promise<string> => (await call(env, '/v1/me', { token })).json.user.id
-  const who = (key: keyof typeof ids) => `user:${ids[key]}`
+  const who = (key: keyof typeof ids): Who => `user:${ids[key]}`
   async function says(token: string, event: unknown) {
     const answer = await call(env, `/v2/chats/${chat}/events`, { token, body: { events: [event] } })
     expect(answer.status).toBe(200)
@@ -67,6 +69,24 @@ describe('blocking and reporting in chats', () => {
     call(env, `/v2/chats/blocks/${encodeURIComponent(blocked)}`, { method: 'DELETE', token })
   const blockedBy = async (token: string): Promise<string[]> =>
     (await call<{ blocked: string[] }>(env, '/v2/chats/blocks', { token })).json.blocked
+  async function socketOf(key: keyof typeof ids): Promise<ChatSocket> {
+    const person = { id: ids[key], guest: false }
+    const reached = await reachAs(env, person, chat)
+    if (!reached) throw new Error(`${key} does not reach the chat`)
+    return await open(logs.of(chat), { ...person, who: who(key), role: reached.role }, { chat, space }, 0)
+  }
+  const heardBy = (socket: ChatSocket) =>
+    socket.takeOf('events').flatMap((frame) => frame.events.map((one) => [one.kind, one.author]))
+  async function eventsFor(token: string) {
+    const page = eventsPageOf((await call(env, `/v2/chats/${chat}/events`, { token })).json)
+    if (!page) throw new Error('not an events page')
+    return page
+  }
+  async function stateFor(token: string, query = ''): Promise<Message[]> {
+    const page = statePageOf((await call(env, `/v2/chats/${chat}/state${query}`, { token })).json)
+    if (!page) throw new Error('not a state page')
+    return page.messages
+  }
   const pokedOf = (key: keyof typeof ids) =>
     running.asked
       .filter((one) => one.id === ids[key] && one.ask === 'chat')
@@ -188,12 +208,109 @@ describe('blocking and reporting in chats', () => {
       expect(pushed).toEqual(['owner-chat'])
       expect((await listedFor(owner))?.mentions).toBe(1)
     })
-    test('once the block is taken off, the next mention arrives again', async () => {
+    test('once the block is taken off, the next mention arrives again at once', async () => {
+      await says(owner, post('Warm', { mentions: [who('writer')] }))
+      pushed.length = 0
       await unblock(writer, who('owner'))
-      tick(61_000)
       await says(owner, post('Wren?', { mentions: [who('writer')] }))
       expect(pushed).toEqual(['writer-chat'])
       expect((await listedFor(writer))?.mentions).toBe(1)
+    })
+    test('a block takes hold at once, in a chat that has just been busy', async () => {
+      await unblock(writer, who('owner'))
+      await says(owner, post('Before', { mentions: [who('writer')] }))
+      expect(pokedOf('writer')).toEqual(['yes'])
+      running.asked.length = 0
+      await block(writer, who('owner'))
+      tick(3000)
+      await says(owner, post('After', { mentions: [who('writer')] }))
+      expect(pokedOf('writer')).toEqual([])
+      expect((await listedFor(writer))?.mentions).toBe(1)
+    })
+    test('what they write, change, react and vote does not reach the blocker’s open chat, and reaches the others', async () => {
+      const blocker = await socketOf('writer')
+      const other = await socketOf('reader')
+      blocker.take()
+      other.take()
+      const mine = post('Lunch?', { poll: { question: 'Lunch?', answers: ['Yes', 'No'], several: false } })
+      await says(writer, mine)
+      const theirs = post('Hello')
+      await says(owner, theirs)
+      await says(owner, { kind: 'edit', id: id(), target: theirs.message, body: 'Hello all' })
+      await says(owner, { kind: 'react', id: id(), target: mine.message, emoji: '👍', on: true })
+      await says(owner, { kind: 'vote', id: id(), target: mine.message, answers: [0] })
+      await says(owner, { kind: 'pin', id: id(), target: mine.message, on: true })
+      await says(owner, { kind: 'meta', id: id(), topic: 'Plans' })
+      expect(heardBy(blocker)).toEqual([
+        ['post', who('writer')],
+        ['pin', who('owner')],
+        ['meta', who('owner')],
+      ])
+      expect(heardBy(other).map(([kind]) => kind)).toEqual(['post', 'post', 'edit', 'react', 'vote', 'pin', 'meta'])
+    })
+    test('a block or unblock reaches an open chat at once', async () => {
+      await unblock(writer, who('owner'))
+      const blocker = await socketOf('writer')
+      await says(owner, post('One'))
+      await block(writer, who('owner'))
+      await says(owner, post('Two'))
+      await unblock(writer, who('owner'))
+      await says(owner, post('Three'))
+      expect(
+        blocker
+          .takeOf('events')
+          .flatMap((frame) => frame.events.flatMap((one) => (one.kind === 'post' ? [one.body] : []))),
+      ).toEqual(['One', 'Three'])
+    })
+    test('what they wrote is left out of what the blocker catches up on, and the page still says how far it reached', async () => {
+      await says(writer, post('Mine'))
+      await says(owner, post('Theirs'))
+      await says(reader, post('Bystander'))
+      await says(owner, post('Theirs again'))
+      const page = await eventsFor(writer)
+      expect(page.events.map((one) => one.author)).toEqual([who('writer'), who('reader')])
+      expect(page.upto).toBe(4)
+      expect((await eventsFor(reader)).events).toHaveLength(4)
+      const late = await socketOf('writer')
+      expect(heardBy(late)).toEqual([
+        ['post', who('writer')],
+        ['post', who('reader')],
+      ])
+    })
+    test('the blocker’s copy of a chat has none of their messages, reactions or votes, and counts no reply of theirs', async () => {
+      const mine = post('Thoughts?', { poll: { question: 'Go?', answers: ['Yes', 'No'], several: false } })
+      await says(writer, mine)
+      await says(owner, post('Theirs'))
+      await says(owner, post('Their reply', { parent: mine.message }))
+      tick(5000)
+      const replied = Date.now()
+      await says(reader, post('A reply', { parent: mine.message }))
+      tick(5000)
+      await says(owner, post('Their last reply', { parent: mine.message }))
+      await says(owner, { kind: 'react', id: id(), target: mine.message, emoji: '👍', on: true })
+      await says(owner, { kind: 'vote', id: id(), target: mine.message, answers: [0] })
+      const gone = post('Taken back')
+      await says(writer, gone)
+      await says(owner, post('Only theirs', { parent: gone.message }))
+      await says(writer, { kind: 'delete', id: id(), target: gone.message })
+      const seen = await stateFor(writer)
+      expect(seen.map((one) => one.body)).toEqual(['A reply', 'Thoughts?'])
+      const top = seen.find((one) => one.id === mine.message)
+      expect([top?.replies, top?.lastReplyAt, top?.reactions, top?.poll?.votes]).toEqual([1, replied, {}, {}])
+      expect((await stateFor(writer, `?parent=${mine.message}`)).map((one) => one.body)).toEqual(['A reply'])
+      const whole = await stateFor(reader)
+      expect(whole.find((one) => one.id === mine.message)?.replies).toBe(3)
+      expect(whole.find((one) => one.id === gone.message)?.deleted).toBe(true)
+    })
+    test('the blocker’s search does not find what they wrote', async () => {
+      await says(owner, post('tonight then'))
+      await says(reader, post('tonight works'))
+      const find = async (token: string) =>
+        (await call<{ hits: { body: string }[] }>(env, `/v2/chats/${chat}/search?q=tonight`, { token })).json.hits.map(
+          (one) => one.body,
+        )
+      expect(await find(writer)).toEqual(['tonight works'])
+      expect((await find(reader)).sort()).toEqual(['tonight then', 'tonight works'])
     })
   })
   describe('a report', () => {

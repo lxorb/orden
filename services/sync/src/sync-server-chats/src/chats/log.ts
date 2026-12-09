@@ -1,4 +1,5 @@
 import type { Event, Logged, Message, Post, Who } from '@orden/chats'
+import { hiddenEvent, seenBy } from '@orden/chats/hidden'
 import { MOST_BEHIND, MOST_PAGE, TYPING_EVERY } from '@orden/chats/limits'
 import { clientFrameOf, isWho, type Refusal, type ServerFrame } from '@orden/chats/wire'
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
@@ -34,7 +35,7 @@ import {
 } from './placing'
 import { askChat } from './ask'
 import { pushPost } from './push'
-import { hubIdOf, reachAs, reachByToken, type Reacher, reaching } from './reach'
+import { blockedBy, blockersOf, hubIdOf, reachAs, reachByToken, type Reacher, reaching } from './reach'
 import { SCHEMA } from './schema'
 export type ChatAsk =
   | 'join'
@@ -152,11 +153,14 @@ export class ChatLog implements DurableObject {
     }
     this.remember(headers.get('x-orden-chat'), headers.get('x-orden-space'))
     const query = new URL(request.url).searchParams
-    if (ask === 'events') return Response.json(this.eventsPage(query))
-    if (ask === 'state') return Response.json(this.statePage(query))
-    if (ask === 'message') return Response.json({ message: this.messageById(query.get('id')) })
-    if (ask === 'search') return Response.json({ messages: this.candidates(await request.json()) })
     const person = personOf(headers)
+    if (ask === 'events') return Response.json(this.eventsPage(query, await blockedBy(this.env, person)))
+    if (ask === 'state') return Response.json(this.statePage(query, await blockedBy(this.env, person)))
+    if (ask === 'message') return Response.json({ message: this.messageById(query.get('id')) })
+    if (ask === 'search') {
+      const hides = await blockedBy(this.env, person)
+      return Response.json({ messages: this.candidates(await request.json(), hides) })
+    }
     if (!person) return new Response('nobody', { status: 400 })
     switch (ask) {
       case 'join': {
@@ -244,6 +248,10 @@ export class ChatLog implements DurableObject {
   private async hello(socket: WebSocket, me: Attached, since: number): Promise<void> {
     attach(socket, { ...me, hello: true })
     await this.reachersNow().catch(() => [])
+    const hides = await blockedBy(this.env, me).catch((error: unknown) => {
+      note(`chat ${this.chatId()} blocks`, error, null)
+      return new Set<Who>()
+    })
     const head = this.head()
     if (since < head && head - since > MOST_BEHIND) {
       say(socket, { t: 'behind', seq: head })
@@ -254,7 +262,8 @@ export class ChatLog implements DurableObject {
           .exec<EventRow>('select * from events where seq > ? order by seq limit ?', after, MOST_PAGE)
           .toArray()
         if (!rows.length) break
-        say(socket, { t: 'events', events: rows.map(loggedOf) })
+        const events = rows.map(loggedOf).filter((one) => !hiddenEvent(one, (who) => hides.has(who)))
+        if (events.length) say(socket, { t: 'events', events })
         after = rows[rows.length - 1]?.seq ?? head
       }
     }
@@ -304,9 +313,10 @@ export class ChatLog implements DurableObject {
       if (socket !== leaving && attachedTo(socket)?.hello) say(socket, frame)
     }
   }
-  private everyone(frame: ServerFrame, but?: WebSocket | null): void {
+  private everyone(frame: ServerFrame, but?: WebSocket | null, blockers?: ReadonlySet<string>): void {
     for (const socket of this.ctx.getWebSockets()) {
-      if (socket !== but && attachedTo(socket)?.hello) say(socket, frame)
+      const them = attachedTo(socket)
+      if (socket !== but && them?.hello && (them.guest || !blockers?.has(them.id))) say(socket, frame)
     }
   }
   async take(person: Person, event: Event, from: WebSocket | null): Promise<Answer> {
@@ -337,20 +347,25 @@ export class ChatLog implements DurableObject {
     at: number,
     from: WebSocket | null,
   ): Promise<Answer> {
-    if (event.kind === 'post' && (event.mentions?.length || event.parent !== undefined)) {
+    const mentions = event.kind === 'post' ? (event.mentions ?? []) : []
+    if (mentions.includes('here') || mentions.includes('everyone')) {
       await this.reachersNow().catch((error: unknown) => {
         note(`chat ${this.chatId()} reachers`, error, null)
       })
     }
+    const blockers = await blockersOf(this.env, person.who).catch((error: unknown) => {
+      note(`chat ${this.chatId()} blockers`, error, null)
+      return new Set<string>()
+    })
     const { logged, effects, called } = this.ctx.storage.transactionSync(() => {
       const placed = place(this.sql, event, person, at)
-      return { ...placed, called: this.noted(placed.logged, placed.effects) }
+      return { ...placed, called: this.noted(placed.logged, placed.effects, blockers) }
     })
-    this.everyone({ t: 'events', events: [logged] }, from)
-    await this.after(logged, effects, called)
+    this.everyone({ t: 'events', events: [logged] }, from, hiddenEvent(logged, () => true) ? blockers : undefined)
+    await this.after(logged, effects, called, blockers)
     return { t: 'placed', id: logged.id, seq: logged.seq, at: logged.at }
   }
-  private noted(logged: Logged, effects: Effects): Who[] {
+  private noted(logged: Logged, effects: Effects, blockers: ReadonlySet<string>): Who[] {
     this.flushSoon()
     if (logged.kind !== 'post') return []
     const sql = this.sql
@@ -364,7 +379,7 @@ export class ChatLog implements DurableObject {
     }
     if (effects.answered) called.add(effects.answered)
     called.delete(logged.author)
-    for (const id of this.blockersOf(logged.author)) called.delete(`user:${id}`)
+    for (const id of blockers) called.delete(`user:${id}`)
     for (const who of called) {
       sql.exec('insert or ignore into mentioned (who, seq) values (?, ?)', who, logged.seq)
       sql.exec('insert into members (who, dirty) values (?, 1) on conflict(who) do update set dirty = 1', who)
@@ -377,7 +392,12 @@ export class ChatLog implements DurableObject {
     )
     return [...called]
   }
-  private async after(logged: Logged, effects: Effects, called: readonly Who[]): Promise<void> {
+  private async after(
+    logged: Logged,
+    effects: Effects,
+    called: readonly Who[],
+    blockers: ReadonlySet<string>,
+  ): Promise<void> {
     try {
       await this.keepFiles(effects, logged.at)
       await this.freeFiles(effects)
@@ -385,7 +405,7 @@ export class ChatLog implements DurableObject {
       note(`chat ${this.chatId()} files`, error, null)
     }
     if (logged.kind === 'post') {
-      await this.poke(logged, called)
+      await this.poke(logged, called, blockers)
       this.ctx.waitUntil(
         this.push(logged, effects).catch((error: unknown) => {
           note(`chat ${this.chatId()} push`, error, null)
@@ -598,7 +618,7 @@ export class ChatLog implements DurableObject {
     }
     await this.plan()
   }
-  private eventsPage(query: URLSearchParams) {
+  private eventsPage(query: URLSearchParams, hides: ReadonlySet<Who>) {
     const limit = Math.max(1, Math.min(wholeIn(query.get('limit')) ?? 200, MOST_PAGE))
     const before = wholeIn(query.get('before'))
     const around = wholeIn(query.get('around'))
@@ -624,14 +644,15 @@ export class ChatLog implements DurableObject {
       more = rows.length > limit
       if (more) rows = rows.slice(0, limit)
     }
-    return { events: rows.map(loggedOf), more }
+    const events = rows.map(loggedOf).filter((one) => !hiddenEvent(one, (who) => hides.has(who)))
+    return { events, more, ...(rows.length ? { upto: rows[rows.length - 1]?.seq } : {}) }
   }
   private messageById(id: string | null): Message | null {
     if (!id) return null
     const row = this.sql.exec<{ json: string }>('select json from messages where id = ?', id).toArray()[0]
     return row ? (JSON.parse(row.json) as Message) : null
   }
-  private statePage(query: URLSearchParams) {
+  private statePage(query: URLSearchParams, hides: ReadonlySet<Who>) {
     const limit = Math.max(1, Math.min(wholeIn(query.get('limit')) ?? MOST_MESSAGES, MOST_MESSAGES))
     const before = wholeIn(query.get('before')) ?? Number.MAX_SAFE_INTEGER
     const parent = query.get('parent')
@@ -656,13 +677,41 @@ export class ChatLog implements DurableObject {
     }
     const more = messages.length < rows.length
     return {
-      messages,
+      messages: this.seenWithout(messages, hides),
       meta: metaOf(this.sql),
       seq: head,
       next: more ? (messages.at(-1)?.seq ?? null) : null,
     }
   }
-  candidates(asked: unknown): Message[] {
+  private seenWithout(messages: readonly Message[], hides: ReadonlySet<Who>): Message[] {
+    if (!hides.size) return [...messages]
+    const seen = seenBy((who) => hides.has(who))
+    const parents = messages.filter((one) => one.replies > 0).map((one) => one.id)
+    const replies = new Map(
+      this.sql
+        .exec<{ parent: string; many: number; last: number }>(
+          `select parent, count(*) as many, max(at) as last from messages
+            where deleted = 0 and parent in (select value from json_each(?1))
+              and author not in (select value from json_each(?2))
+            group by parent`,
+          JSON.stringify(parents),
+          JSON.stringify([...hides]),
+        )
+        .toArray()
+        .map((one) => [one.parent, one] as const),
+    )
+    return messages.flatMap((message) => {
+      const shown = seen(message)
+      if (!shown || !message.replies) return shown ? [shown] : []
+      const counted = replies.get(message.id)
+      if (counted) return [{ ...shown, replies: counted.many, lastReplyAt: counted.last }]
+      if (message.deleted) return []
+      const none = { ...shown, replies: 0 }
+      delete none.lastReplyAt
+      return [none]
+    })
+  }
+  candidates(asked: unknown, hides: ReadonlySet<Who>): Message[] {
     const words = (
       Array.isArray((asked as { words?: unknown } | null)?.words) ? (asked as { words: unknown[] }).words : []
     )
@@ -686,7 +735,10 @@ export class ChatLog implements DurableObject {
             MOST_CANDIDATES,
           )
           .toArray()
-    return rows.map((row) => JSON.parse(row.json) as Message)
+    return this.seenWithout(
+      rows.map((row) => JSON.parse(row.json) as Message),
+      hides,
+    )
   }
   private chatId(): string | null {
     return readMeta(this.sql, 'chat')
@@ -761,13 +813,6 @@ export class ChatLog implements DurableObject {
       ),
     ])
   }
-  private blockersOf(author: Who): Set<string> {
-    const blockers = new Set<string>()
-    for (const one of this.reachers?.list ?? []) {
-      if (!one.guest && one.blocked.includes(author)) blockers.add(one.id)
-    }
-    return blockers
-  }
   private async reachersNow(): Promise<Reacher[]> {
     const now = Date.now()
     if (this.reachers && now - this.reachers.at < REACHERS_FOR) return this.reachers.list
@@ -795,7 +840,7 @@ export class ChatLog implements DurableObject {
       Date.now(),
     )
   }
-  private async poke(logged: Logged, called: readonly Who[]): Promise<void> {
+  private async poke(logged: Logged, called: readonly Who[], blockers: ReadonlySet<string>): Promise<void> {
     let reachers: Reacher[]
     try {
       reachers = await this.reachersNow()
@@ -809,7 +854,7 @@ export class ChatLog implements DurableObject {
     const sql = this.sql
     const sendNow: string[] = []
     for (const one of reachers) {
-      if (open.has(one.id) || (!one.guest && one.blocked.includes(logged.author))) continue
+      if (open.has(one.id) || (!one.guest && blockers.has(one.id))) continue
       const row = sql
         .exec<{ sent_at: number; mention: number }>('select sent_at, mention from pokes where id = ?', one.id)
         .toArray()[0]

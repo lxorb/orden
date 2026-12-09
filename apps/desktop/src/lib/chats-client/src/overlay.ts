@@ -3,7 +3,7 @@ import type { Refusal } from '@orden/chats/wire'
 import type { Shown } from './shapes'
 import type { OutboxRow } from './cache'
 import { fold, type Kept } from './fold'
-import { everything, type Seen } from './hidden'
+import { everything, type Seen } from '@orden/chats/hidden'
 
 export type Filter = (message: Message) => boolean
 function aboutOf(row: OutboxRow): string[] {

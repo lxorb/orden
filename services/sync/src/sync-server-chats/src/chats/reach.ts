@@ -1,4 +1,4 @@
-import type { Role } from '@orden/chats'
+import type { Role, Who } from '@orden/chats'
 import { type Env, heldUnder, under, type Whoever } from '../../../sync-server/src/api'
 
 export interface Reached {
@@ -108,21 +108,26 @@ people as (
                                and g.item <> '' and ${under('g.space_id', 'g.item', 'c.file_id')}
                                and g.joined_at is not null
 )
-select id, guest, max(rank) as rank,
-       (select json_group_array(b.blocked) from chat_blocks b where guest = 0 and b.user_id = people.id) as blocked
-  from people group by id, guest`
+select id, guest, max(rank) as rank from people group by id, guest`
 export interface Reacher {
   id: string
   guest: boolean
-  blocked: readonly string[]
 }
 export async function reaching(env: Env, chat: string): Promise<Reacher[]> {
-  const { results } = await env.DB.prepare(PEOPLE)
-    .bind(chat)
-    .all<{ id: string; guest: number; blocked: string | null }>()
-  return results.map((one) => ({
-    id: one.id,
-    guest: one.guest === 1,
-    blocked: one.blocked ? (JSON.parse(one.blocked) as string[]) : [],
-  }))
+  const { results } = await env.DB.prepare(PEOPLE).bind(chat).all<{ id: string; guest: number }>()
+  return results.map((one) => ({ id: one.id, guest: one.guest === 1 }))
+}
+export async function blockersOf(env: Env, author: Who): Promise<Set<string>> {
+  if (author.startsWith('program:')) return new Set()
+  const { results } = await env.DB.prepare('select user_id from chat_blocks where blocked = ?')
+    .bind(author)
+    .all<{ user_id: string }>()
+  return new Set(results.map((one) => one.user_id))
+}
+export async function blockedBy(env: Env, person: { id: string; guest: boolean } | null): Promise<Set<Who>> {
+  if (!person || person.guest) return new Set()
+  const { results } = await env.DB.prepare('select blocked from chat_blocks where user_id = ?')
+    .bind(person.id)
+    .all<{ blocked: Who }>()
+  return new Set(results.map((one) => one.blocked))
 }

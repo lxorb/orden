@@ -20,7 +20,7 @@ import type { ChatPlaces } from '@orden/contracts'
 import { samePath, within, keepJson, stored, isNative, joinPath } from '../../platform/src/api'
 import type { ChatEntry, ChatMember, Chats, ChatView, Draft, HistoryAsk, Hit, Offer, Scheduled } from './shapes'
 import { type ChatCache, isMain, MemoryCache } from './cache'
-import { type Seen, seenBy } from './hidden'
+import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ChatEngine, type Remote } from './engine'
 import * as http from './http'
 import { neverShared } from './web-notes'
@@ -120,7 +120,7 @@ class ChatsStore implements Chats {
     if (this.account !== id) return
     this.cache = cache
     this.engine = engine
-    this.takeBlocks(keptBlocks(id))
+    this.takeBlocks(keptBlocks(id), false)
     void this.loadBlocks()
     for (const one of await cache.drafts().catch(() => [])) {
       if (where?.retired(one.chat)) void cache.write([{ t: 'undraft', chat: one.chat }]).catch(() => undefined)
@@ -212,7 +212,7 @@ class ChatsStore implements Chats {
   hides(who: Who | null): boolean {
     return who !== null && this.hidden.has(who)
   }
-  private takeBlocks(blocked: readonly Who[]): void {
+  private takeBlocks(blocked: readonly Who[], recopy = true): void {
     if (blocked.length === this.blocked.length && blocked.every((who) => this.hidden.has(who))) return
     this.blocked = [...blocked]
     this.hidden = new Set(blocked)
@@ -221,6 +221,7 @@ class ChatsStore implements Chats {
     this.unread.clear()
     this.countedAt.clear()
     this.drawList()
+    if (recopy) void this.engine?.recopy().catch(() => undefined)
   }
   private async loadBlocks(): Promise<void> {
     const id = this.account

@@ -1,4 +1,5 @@
 import { apply, chatState, type Event, type Logged, type Message, mayEvent, type Who } from '@orden/chats'
+import { hiddenEvent } from '@orden/chats/hidden'
 import type { ChatRow, EventsPage, Result, StatePage } from '@orden/chats/wire'
 import type { Remote } from './engine'
 import { keepsRow } from './fold'
@@ -47,9 +48,9 @@ export function random(seed: number): () => number {
 export class Account {
   readonly log: Logged[] = []
   private clock = 1_000_000
-  state(): Map<string, Message> {
+  state(hides: (who: Who) => boolean = () => false): Map<string, Message> {
     const state = chatState()
-    for (const event of this.log) apply(state, event)
+    for (const event of this.log) if (!hiddenEvent(event, hides)) apply(state, event)
     return state.messages
   }
   head(): number {
@@ -75,7 +76,7 @@ export class Account {
     this.log.push(logged)
     return { id: event.id, seq: logged.seq, at: logged.at }
   }
-  remote(who: Who, online: () => boolean): Remote {
+  remote(who: Who, online: () => boolean, hides: (who: Who) => boolean = () => false): Remote {
     const head = () =>
       chatRow(CHAT, {
         lastSeq: this.head(),
@@ -88,11 +89,14 @@ export class Account {
       events: (_chat, after) =>
         reach((): EventsPage => {
           const events = this.log.filter((one) => one.seq > after)
-          return { events: events.slice(0, 7), more: events.length > 7 }
+          const page = events.slice(0, 7)
+          const upto = page.at(-1)?.seq
+          const shown = page.filter((one) => !hiddenEvent(one, hides))
+          return { events: shown, more: events.length > 7, ...(upto === undefined ? {} : { upto }) }
         }),
       state: (_chat, before) =>
         reach((): StatePage => {
-          const all = [...this.state().values()]
+          const all = [...this.state(hides).values()]
             .filter((one) => keepsRow(one) && one.seq < (before ?? Infinity))
             .sort((a, b) => b.seq - a.seq)
           const page = all.slice(0, 5)
