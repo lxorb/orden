@@ -101,7 +101,7 @@ describe('the tree walked at random, the engine as every device', () => {
     [415934076, 'web'] as const,
     ...[50, 144, 554, 623, 1368, 1665, 1884, 1915, 2190].map((seed) => [seed, 'tree'] as const),
     ...[455, 771, 2254, 3003808, 3004075, 3009357, 3014156].map((seed) => [seed, 'web'] as const),
-    ...[3000695, 3007508].map((seed) => [seed, 'tree'] as const),
+    ...[3000695, 3007508, 3211065, 3212663, 3214525].map((seed) => [seed, 'tree'] as const),
     [3007159, 'order'] as const,
   ])('seed %i of the %s on many devices loses no restore and no words', async (seed, mix) => {
     expect((await engine(crowded(seed, mix))).failures).toEqual([])
