@@ -409,12 +409,15 @@
     font-size: var(--text-sm);
   }
   .fields {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--space-3) var(--space-2);
   }
-  .fields.bare {
-    grid-template-columns: minmax(0, 1fr);
+  .field {
+    flex: 1 1 11rem;
+  }
+  .bare > .field {
+    flex-basis: 100%;
   }
   .bare :global([aria-haspopup='listbox']) {
     min-height: var(--touch-row);
@@ -424,10 +427,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+  }
+  .group {
     min-width: 0;
   }
   .wide {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
   }
   .rule {
     display: flex;
@@ -532,7 +537,9 @@
   :global([data-touch]) .subtask .off {
     opacity: 1;
   }
-  :global([data-touch]) .editor :global(:is(button:not(.name *), select, textarea, input:not([type='checkbox']))) {
+  :global([data-touch])
+    .editor
+    :global(:is(button:not(.name *), select, textarea, input:not([type='checkbox'])):not(.is-value *)) {
     min-height: var(--touch-target);
   }
   :global([data-touch]) .editor :global(button:not(.name *)) {

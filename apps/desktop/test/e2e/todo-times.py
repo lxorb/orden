@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from playwright.sync_api import Browser, Page
+import harness
 from harness import Drive
 
 DRIVE = Drive(__file__)
@@ -49,6 +50,8 @@ def edits(page: Page, locale: str, scheme: str, says: str) -> None:
     clipped = field.evaluate("(one) => one.scrollWidth > one.clientWidth")
     if clipped:
         wrong(f"{locale}: the date and time do not fit their field: {field.input_value()!r}")
+    for one in harness.dates_fit(page, "[data-todo-editor] .fields"):
+        wrong(f"{locale}: {one}")
     field.fill("2026-12-07 13:00")
     field.press("Enter")
     page.locator("[data-todo-editor] [aria-label='Close']").click()

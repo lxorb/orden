@@ -422,6 +422,8 @@ def drive(browser: Browser) -> None:
     page.locator("[data-track-range=custom]").tap()
     page.locator("[data-track-bounds]").wait_for(state="visible")
     wait_for(page, "Number(document.querySelector('[data-track-total]')?.dataset.trackTotal) === 9000000", "the last seven days in a custom range")
+    for one in harness.dates_fit(page, "[data-track-bounds]"):
+        wrong(f"the custom range: {one}")
     checked(page, "Stats")
     DRIVE.shot(page, "6-stats")
     page.locator('[data-track-row="Reading"]').tap()

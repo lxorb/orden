@@ -123,21 +123,24 @@
 
 <div class="date" bind:this={host}>
   <div class={bare ? 'bare' : 'box orden-field is-value'} class:open>
-    <input
-      bind:this={field}
-      type="text"
-      autocomplete="off"
-      spellcheck="false"
-      aria-label={label}
-      {placeholder}
-      {disabled}
-      value={shown}
-      aria-invalid={wrong ? 'true' : undefined}
-      use:focusOnMount
-      oninput={() => (wrong = null)}
-      onchange={(event) => settle(event.currentTarget)}
-      onkeydown={onFieldKey}
-    />
+    <span class="fit">
+      <span class="room" aria-hidden="true">{shown || placeholder || ' '}</span>
+      <input
+        bind:this={field}
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label={label}
+        {placeholder}
+        {disabled}
+        value={shown}
+        aria-invalid={wrong ? 'true' : undefined}
+        use:focusOnMount
+        oninput={() => (wrong = null)}
+        onchange={(event) => settle(event.currentTarget)}
+        onkeydown={onFieldKey}
+      />
+    </span>
     <button
       bind:this={opener}
       type="button"
@@ -195,10 +198,29 @@
     position: relative;
     display: block;
     width: 100%;
-    min-width: 0;
   }
-  input {
+  .fit {
+    position: relative;
+    flex: 1;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
     font-variant-numeric: tabular-nums;
+  }
+  .room {
+    padding-inline-end: var(--space-1);
+    visibility: hidden;
+    white-space: pre;
+  }
+  .fit > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .box .fit > input {
+    inset-block: calc(-1px - var(--space-2));
+    height: auto;
   }
   .open:not(.bare) {
     border-color: var(--accent);
@@ -209,8 +231,6 @@
     gap: var(--space-1);
   }
   .bare input {
-    flex: 1;
-    min-width: 0;
     padding: 0;
     border: none;
     background: none;

@@ -95,6 +95,32 @@ def experimental_on(page: Any) -> None:
         f"document.querySelector('{EXPERIMENTAL_SWITCH}')?.getAttribute('aria-checked') === 'false'",
         timeout=15_000,
     )
+DATES_FIT = """(scope) => {
+  const root = document.querySelector(scope)
+  if (!root) return [`nothing matches ${scope}`]
+  const edge = root.getBoundingClientRect()
+  const named = (one) => one.getAttribute('aria-label') || one.querySelector('input')?.getAttribute('aria-label') || one.textContent.trim()
+  const fields = [...root.querySelectorAll('.orden-field.is-value:not(textarea)')].filter((one) => one.getClientRects().length)
+  const tall = fields.map((one) => [named(one), Math.round(one.getBoundingClientRect().height * 2) / 2])
+  const token = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--touch-target'))
+  const told = []
+  if (new Set(tall.map(([, height]) => height)).size > 1) told.push(`fields of one form differ in height: ${JSON.stringify(tall)}`)
+  if (document.querySelector('[data-touch]') && tall.some(([, height]) => height !== token)) told.push(`fields are not ${token} tall on touch: ${JSON.stringify(tall)}`)
+  for (const input of root.querySelectorAll('.date input')) {
+    if (input.scrollWidth > input.clientWidth) told.push(`"${input.value}" is cut short in ${input.getAttribute('aria-label')}: ${input.scrollWidth} in ${input.clientWidth}`)
+  }
+  fields.forEach((one, at) => {
+    const box = one.getBoundingClientRect()
+    if (box.left < edge.left - 0.5 || box.right > edge.right + 0.5) told.push(`${named(one)} leaves its form: ${box.left}..${box.right} in ${edge.left}..${edge.right}`)
+    for (const other of fields.slice(at + 1)) {
+      const near = other.getBoundingClientRect()
+      if (Math.min(box.right, near.right) - Math.max(box.left, near.left) > 1 && Math.min(box.bottom, near.bottom) - Math.max(box.top, near.top) > 1) told.push(`${named(one)} lies on ${named(other)}`)
+    }
+  })
+  return told
+}"""
+def dates_fit(page: Any, scope: str) -> list[str]:
+    return page.evaluate(DATES_FIT, scope)
 def choose_kind(page: Any, kind: str) -> None:
     here = "[data-new-here]"
     page.locator(f"{here} [data-kind={kind}]").first.wait_for(state="attached")

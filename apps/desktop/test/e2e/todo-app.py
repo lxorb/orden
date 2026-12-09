@@ -83,6 +83,9 @@ class Server:
         )
     def titles(self) -> list[str]:
         return sorted(str(one["fields"].get("title")) for one in self.items.values() if not one["fields"].get("gone"))
+def fits(page: Any, scope: str, where: str) -> None:
+    for one in harness.dates_fit(page, scope):
+        wrong(f"{where}: {one}")
 def looked(page: Any, where: str) -> None:
     nameless = page.evaluate(NAMELESS)
     if nameless:
@@ -227,6 +230,7 @@ def timed(page: Any, where: str, tag: str) -> None:
     cut = page.evaluate("() => [...document.querySelectorAll('[data-todo-page] .date input')].filter((one) => one.scrollWidth > one.clientWidth + 1).length")
     if cut:
         wrong(f"{where}: a date and time in the todo page is cut short")
+    fits(page, "[data-todo-page] .fields", f"a timed todo {where}")
     looked(page, f"a timed todo {where}")
     page.evaluate(f"() => {TODOS}.update({TODOS}.todos.find((one) => one.title === 'Call the dentist').id, {{ deadlineTime: null }})")
 def starting(page: Any, where: str, tag: str) -> None:
@@ -352,6 +356,7 @@ def drive(browser: Browser) -> None:
             clipped = look.evaluate("() => [...document.querySelectorAll('[data-todo-page] .date input, [data-todo-page] .date .value')].filter((one) => one.scrollWidth > one.clientWidth + 1).length")
             if clipped:
                 wrong(f"{where}: a date in the todo page is cut short")
+            fits(look, "[data-todo-page] .fields", f"the todo page {where}")
             shots(look, f"{tag}-4-page")
             timed(look, where, tag)
             starting(look, where, tag)
@@ -374,16 +379,23 @@ def drive(browser: Browser) -> None:
             shots(look, f"{tag}-8-board")
             look.context.close()
             shares(browser, server, wide, dark, tag)
-    tablet = phone(browser, server, 800)
-    signed_in(tablet)
-    wait_for(tablet, f"{TODOS}.todos.length >= 8", "the seeded todos on a tablet")
-    tablet.locator(".body", has_text="Call the dentist").tap()
-    wait_for(tablet, "document.querySelector('[data-todos-side] [data-todo-editor]')", "the todo beside the list on a tablet")
-    if tablet.evaluate("!!document.querySelector('[data-track-sheet]')"):
-        wrong("a tablet opens the todo in a sheet, not beside the list")
-    shots(tablet, "tablet-1-beside")
-    looked(tablet, "tablet")
-    tablet.context.close()
+    for wide, dark in ((800, False), (800, True), (1024, False)):
+        where = f"tablet {wide} {'dark' if dark else 'light'}"
+        tablet = phone(browser, server, wide, dark)
+        signed_in(tablet)
+        wait_for(tablet, f"{TODOS}.todos.length >= 8", "the seeded todos on a tablet")
+        tablet.locator(".body", has_text="Call the dentist").tap()
+        wait_for(tablet, "document.querySelector('[data-todos-side] [data-todo-editor]')", "the todo beside the list on a tablet")
+        if tablet.evaluate("!!document.querySelector('[data-track-sheet]')"):
+            wrong("a tablet opens the todo in a sheet, not beside the list")
+        fits(tablet, "[data-todos-side] .fields", where)
+        tablet.evaluate(f"() => {TODOS}.update({TODOS}.todos.find((one) => one.title === 'Call the dentist').id, {{ deadlineTime: '12:30' }})")
+        wait_for(tablet, "document.querySelector('[data-todos-side] input[aria-label=Deadline]').value.includes(':')", f"{where}: the deadline with its time")
+        fits(tablet, "[data-todos-side] .fields", f"a timed todo {where}")
+        shots(tablet, f"tablet-{wide}-{'dark' if dark else 'light'}-1-beside")
+        looked(tablet, where)
+        tablet.evaluate(f"() => {TODOS}.update({TODOS}.todos.find((one) => one.title === 'Call the dentist').id, {{ deadlineTime: null }})")
+        tablet.context.close()
 raise SystemExit(
     DRIVE.run(
         drive,

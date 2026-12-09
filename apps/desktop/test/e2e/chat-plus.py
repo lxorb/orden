@@ -1,5 +1,6 @@
 import sys
 from playwright.sync_api import Page
+import harness
 from harness import Drive
 
 DRIVE = Drive(__file__, dev=True, chats=True)
@@ -127,6 +128,8 @@ def change_time(page: Page, prefix: str) -> None:
     row(page, "Custom…")
     if wait_for(page, "[...document.querySelectorAll('[role=dialog]')].some((one) => one.textContent.includes('Schedule message'))", "the custom time sheet"):
         shot(page, f"{prefix}-5-custom")
+        for one in harness.dates_fit(page, "[role=dialog]:has(.date)"):
+            wrong(f"{prefix}: the custom time: {one}")
         page.keyboard.press("Escape")
         wait_for(page, "![...document.querySelectorAll('[role=dialog]')].some((one) => one.textContent.includes('Schedule message'))", "the sheet to close")
 def send_now(page: Page, prefix: str) -> None:

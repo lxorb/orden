@@ -1358,7 +1358,7 @@ textarea.orden-field.is-value {
 .orden-field.is-value > .orden-glyph {
   width: 22px;
   height: 22px;
-  margin-block: -2px;
+  margin-block: calc(-1 * var(--space-1));
   border-radius: var(--radius-sm);
   font-size: var(--text-base);
 }

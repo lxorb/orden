@@ -276,11 +276,6 @@
   }
   .bounds > :global(*) {
     flex: 1 1 9rem;
-    min-width: 0;
-  }
-  .bounds :global(button),
-  .bounds :global(input) {
-    min-height: var(--touch-target);
   }
   .pie {
     display: grid;
