@@ -5,7 +5,7 @@
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -49,6 +49,7 @@ struct Page {
     observing: Mutex<Option<Registration>>,
     url: Mutex<String>,
     waiting: Mutex<HashMap<i32, SyncSender<Result<Value, String>>>>,
+    lost: AtomicBool,
     hearing: Mutex<Vec<Hearing>>,
     dialog: Mutex<Option<(u64, Answering)>>,
 }
@@ -97,6 +98,9 @@ impl orden_agent_web::engines::Windowless for Windowless {
         params: &Value,
     ) -> Result<cdp::Answering, String> {
         let host = self.page.host().ok_or("the page has closed")?;
+        if self.page.lost.load(Ordering::SeqCst) && !loads(method) {
+            return Err(LOST.into());
+        }
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let mut message = json!({ "id": id, "method": method, "params": params });
         if let Some(session) = session {
@@ -175,6 +179,7 @@ pub fn build(
         observing: Mutex::new(None),
         url: Mutex::new("about:blank".into()),
         waiting: Mutex::new(HashMap::new()),
+        lost: AtomicBool::new(false),
         hearing: Mutex::new(Vec::new()),
         dialog: Mutex::new(None),
     });
@@ -325,7 +330,39 @@ wrap_dev_tools_message_observer! {
         }
     }
 }
+const LOST: &str = "the page lost its renderer: load it again with browser_navigate";
+fn loads(method: &str) -> bool {
+    method.starts_with("Fetch.") || matches!(method, "Page.navigate" | "Page.reload")
+}
+fn gone(message: &Value) -> bool {
+    match message.get("method").and_then(Value::as_str) {
+        Some("Inspector.targetCrashed") => true,
+        Some("Inspector.detached") => {
+            message.pointer("/params/reason").and_then(Value::as_str)
+                == Some("Render process gone.")
+        }
+        _ => false,
+    }
+}
+fn lost(page: &Arc<Page>) {
+    let open = PAGES
+        .held()
+        .as_ref()
+        .and_then(|all| all.get(&page.owner.label))
+        .is_some_and(|one| Arc::ptr_eq(&one.page, page));
+    if !open {
+        return;
+    }
+    page.lost.store(true, Ordering::SeqCst);
+    for (_, waiting) in page.waiting.held().drain() {
+        let _ = waiting.try_send(Err(LOST.into()));
+    }
+}
 fn heard(page: &Arc<Page>, message: &Value) {
+    if gone(message) {
+        lost(page);
+        return;
+    }
     if let Some(id) =
         message.get("id").and_then(Value::as_i64).and_then(|id| i32::try_from(id).ok())
     {
@@ -597,6 +634,7 @@ wrap_life_span_handler! {
                 observing: Mutex::new(None),
                 url: Mutex::new(url),
                 waiting: Mutex::new(HashMap::new()),
+                lost: AtomicBool::new(false),
                 hearing: Mutex::new(Vec::new()),
                 dialog: Mutex::new(None),
             });
@@ -974,6 +1012,7 @@ wrap_load_handler! {
             let loading = is_loading != 0;
             tabs::set(&self.page.owner.tab, |one| one.loading = loading);
             if !loading {
+                self.page.lost.store(false, Ordering::SeqCst);
                 if let Some(tab) = tabs::find(&self.page.owner.agent, &self.page.owner.tab) {
                     tabs::said(&self.page.app, &tab);
                 }
@@ -1001,7 +1040,21 @@ wrap_load_handler! {
 mod tests {
     use serde_json::json;
 
-    use super::{answer, paired, quieting, signed_in, Said};
+    use super::{answer, gone, loads, paired, quieting, signed_in, Said};
+
+    #[test]
+    fn a_page_whose_renderer_went_away_is_told_from_one_that_answers() {
+        assert!(gone(
+            &json!({ "method": "Inspector.detached", "params": { "reason": "Render process gone." } })
+        ));
+        assert!(gone(&json!({ "method": "Inspector.targetCrashed", "params": {} })));
+        assert!(!gone(
+            &json!({ "method": "Inspector.detached", "params": { "reason": "Target closed." } })
+        ));
+        assert!(!gone(&json!({ "id": 3, "result": {} })));
+        assert!(loads("Page.navigate") && loads("Fetch.continueRequest"));
+        assert!(!loads("Accessibility.getFullAXTree") && !loads("Input.dispatchMouseEvent"));
+    }
 
     #[test]
     fn an_answer_is_its_result_or_the_agent_s_words() {

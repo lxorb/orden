@@ -272,7 +272,19 @@ fn build(app: &AppHandle, tab: &Tab, address: Option<&Url>) -> Result<(), String
     }
     Ok(())
 }
+const SETTLING: Duration = Duration::from_secs(2);
+const LAUNCH_AT_MOST: Duration = Duration::from_secs(30);
 fn build_page(app: &AppHandle, tab: &Tab, address: Option<&Url>) -> Result<(), String> {
+    if !orden_base::trace::after_launch(SETTLING, LAUNCH_AT_MOST) {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            orden_base::logs::say(
+                app,
+                "warn",
+                "agents: Orden had not finished starting 30 s after it began, so an agent's page is made without waiting for the engine to settle",
+            );
+        });
+    }
     (crate::engines::pages()?.build)(
         app,
         &Owner { agent: tab.agent.clone(), tab: tab.id.clone(), label: tab.label() },
