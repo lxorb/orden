@@ -717,6 +717,35 @@ describe('the field while a message is changed', () => {
     await settled()
     expect(sentWords()).toEqual(['first'])
   })
+  type Chat = Awaited<ReturnType<typeof asked>>
+  test.each([
+    ['archived', async (chat: Chat, id: string) => chat.archive(id)],
+    ['given to a rewind', async (chat: Chat) => chat.release()],
+    [
+      'left where its provider is gone',
+      async (chat: Chat) => {
+        const { ai } = await import('../../../ai-providers/src/store.svelte')
+        vi.spyOn(ai, 'provider').mockReturnValue(null)
+        chat.newThread()
+      },
+    ],
+  ])('keeps a held queued message unsent once the chat is %s while its answer is still written', async (_, act) => {
+    const chat = await asked()
+    const id = String(chat.thread?.id)
+    const answer = await queuedBehind(chat)
+    chat.holdQueued(chat.queue[0]!.id)
+    let write: () => void = () => undefined
+    slow.write = new Promise<void>((resolve) => (write = resolve))
+    answer()
+    await waitFor(() => expect([chat.busy, disk.held.size]).toEqual([false, 1]))
+    await act(chat, id)
+    slow.write = null
+    write()
+    await settled()
+    expect(sentWords()).toEqual(['first'])
+    const queued = (chat as unknown as { queued: Record<string, { text: string }[]> }).queued
+    expect(queued[id]?.map((one) => one.text)).toEqual(['second'])
+  })
 })
 describe('a note made of a thread', () => {
   beforeEach(() => {

@@ -816,10 +816,10 @@ class Chat implements Panel {
       once?.signal?.removeEventListener('abort', stop)
       if (once) Object.assign(thread, before)
       if (once) delete thread.own
-      await this.finish(thread, !stopper.signal.aborted, stopper.signal.aborted ? 'stopped' : ended.stop)
+      const onward = !stopper.signal.aborted
+      await this.finish(thread, onward, onward ? ended.stop : 'stopped', onward)
     }
     send.settle?.(ended)
-    if (!stopper.signal.aborted) this.next(thread)
   }
   private giveBack(text: string): void {
     const now = this.text.trim()
@@ -881,13 +881,14 @@ class Chat implements Panel {
     return stopper
   }
   private readonly closing = new Map<string, Promise<void>>()
-  private finish(thread: Thread, replied = false, stop: Stop = 'end'): Promise<void> {
+  private finish(thread: Thread, replied: boolean, stop: Stop, onward: boolean): Promise<void> {
     const { id } = thread
     const done: Promise<void> = this.finished(thread, replied, stop).finally(() => {
       unclaimAnswer(id)
       if (this.closing.get(id) === done) this.closing.delete(id)
     })
     this.closing.set(id, done)
+    if (onward) this.next(thread)
     return done
   }
   private async finished(thread: Thread, replied: boolean, stop: Stop): Promise<void> {
@@ -936,8 +937,8 @@ class Chat implements Panel {
     this.spared++
   }
   private async ended(thread: Thread, stopper: AbortController, replied = false, stop: Stop = 'end'): Promise<void> {
-    await this.finish(thread, replied && !stopper.signal.aborted, stopper.signal.aborted ? 'stopped' : stop)
-    if (!stopper.signal.aborted) this.next(thread)
+    const onward = !stopper.signal.aborted
+    await this.finish(thread, replied && onward, onward ? stop : 'stopped', onward)
   }
   private async sendDraft(
     thread: Thread,
