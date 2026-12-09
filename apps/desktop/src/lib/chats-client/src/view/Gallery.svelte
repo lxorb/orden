@@ -34,7 +34,7 @@
   {:else}
     <button
       type="button"
-      class="one picture"
+      class="one orden-picture"
       style:width="{size.width}px"
       style:height="{size.height}px"
       aria-label={single.name}
@@ -46,7 +46,7 @@
 {:else if files.length > 1}
   <div class="grid" style:--across={grid.across} style:width="{galleryWidth(column)}px">
     {#each grid.shown as file, index (`${file.hash}:${index}`)}
-      <button type="button" class="cell picture" aria-label={file.name} onclick={() => onopen(index)}>
+      <button type="button" class="cell orden-picture" aria-label={file.name} onclick={() => onopen(index)}>
         <img src={url(file)} alt="" draggable="false" loading="lazy" decoding="async" />
         {#if isVideo(file)}<span class="play" aria-hidden="true">▶</span>{/if}
         {#if index === grid.shown.length - 1 && grid.more > 0}
@@ -66,11 +66,6 @@
     overflow: hidden;
     background: var(--surface-2);
   }
-  .picture {
-    padding: 0;
-    border: none;
-    cursor: pointer;
-  }
   img {
     display: block;
     width: 100%;
@@ -83,10 +78,8 @@
     gap: 2px;
   }
   .cell {
-    position: relative;
     aspect-ratio: 1;
     overflow: hidden;
-    background: var(--surface-3);
   }
   .more,
   .play {

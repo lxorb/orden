@@ -36,7 +36,7 @@
 <svelte:element
   this={onpress ? 'button' : 'span'}
   class="avatar"
-  class:pressable={!!onpress}
+  class:orden-picture={!!onpress}
   style:--size={size === 'row' ? 'var(--row-height-sm)' : `${String(size)}px`}
   style:--fill={fill}
   style:--ink={ink}
@@ -161,19 +161,11 @@
     border-radius: 50%;
     background: var(--avatar-ring, var(--surface));
   }
-  .pressable {
-    cursor: default;
-    transition: transform var(--dur-fast) var(--ease-out);
-  }
-  .pressable:active {
-    transform: scale(0.94);
-  }
-  .pressable:focus-visible {
+  button:focus-visible {
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
-    img,
-    .pressable {
+    img {
       transition: none;
     }
   }

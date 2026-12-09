@@ -133,6 +133,55 @@ button {
 .orden-pill.is-pressable:active {
   transform: scale(0.95);
 }
+@media (hover: hover) {
+  .orden-pill.is-pressable:hover {
+    filter: brightness(1.08);
+  }
+}
+.orden-text {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: default;
+  text-underline-offset: 2px;
+}
+@media (hover: hover) {
+  .orden-text:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+}
+.orden-picture {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: var(--surface-3);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.orden-picture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--text-strong);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .orden-picture:hover::after {
+    opacity: 0.08;
+  }
+}
+.orden-picture:active {
+  transform: scale(0.97);
+}
+.orden-picture:active::after {
+  opacity: 0.14;
+}
 select {
   appearance: none;
   min-height: var(--row-height);
@@ -1081,6 +1130,15 @@ select option {
   background: var(--surface-press);
   color: var(--text-strong);
 }
+.orden-button.is-round {
+  width: var(--row-height);
+  padding: 0;
+  border-radius: 50%;
+}
+.orden-button.is-quiet[aria-pressed='true'] {
+  background: var(--surface-selected);
+  color: var(--text-strong);
+}
 .orden-button.is-danger {
   background: var(--danger);
 }
@@ -1205,6 +1263,15 @@ select option {
   border-color: transparent;
   color: var(--muted);
 }
+.orden-chip.is-filled {
+  border-style: none;
+  background: var(--surface-3);
+}
+@media (hover: hover) {
+  .orden-chip.is-filled:hover:not(:disabled, .is-on) {
+    background: var(--surface-press);
+  }
+}
 .orden-chip.is-shrinkable {
   flex: 0 1 auto;
   min-width: 0;
@@ -1222,6 +1289,9 @@ select option {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--text-strong);
+}
+.orden-chip.is-filled.is-on {
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface-3));
 }
 [data-touch] .orden-chip {
   min-height: var(--touch-target);

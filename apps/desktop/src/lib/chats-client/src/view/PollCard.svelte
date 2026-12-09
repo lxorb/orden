@@ -38,8 +38,8 @@
       {@const who = counts[index] ?? []}
       <button
         type="button"
-        class="answer"
-        class:mine={mine.includes(index)}
+        class="answer orden-row"
+        class:is-on={mine.includes(index)}
         disabled={ended || !canVote}
         aria-pressed={mine.includes(index)}
         use:tip={() => who.map(([one]) => nameOf(one, page.members, space)).join(', ')}
@@ -60,7 +60,7 @@
         </span>
       {/if}
       {#if closable}
-        <button type="button" class="end" onclick={() => page.closePoll(message)}>End poll</button>
+        <button type="button" class="end orden-chip" onclick={() => page.closePoll(message)}>End poll</button>
       {/if}
     </div>
   </div>
@@ -86,30 +86,8 @@
   }
   .answer {
     position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    width: 100%;
-    min-height: 32px;
-    margin-top: 6px;
-    padding: 0 var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-row);
+    margin-top: var(--space-1);
     overflow: hidden;
-    background: var(--surface);
-    color: var(--text);
-    font: inherit;
-    text-align: start;
-    cursor: default;
-    transition: border-color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .answer:hover:not(:disabled) {
-      border-color: var(--accent-line);
-    }
-  }
-  .answer.mine {
-    border-color: var(--accent);
   }
   .fill {
     position: absolute;
@@ -153,19 +131,5 @@
   }
   .end {
     margin-inline-start: auto;
-    padding: 2px var(--space-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--text);
-    font: inherit;
-  }
-  @media (hover: hover) {
-    .end:hover {
-      border-color: var(--accent-line);
-    }
-  }
-  :global([data-touch]) .end {
-    min-height: var(--touch-target);
   }
 </style>

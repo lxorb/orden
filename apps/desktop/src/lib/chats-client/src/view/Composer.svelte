@@ -513,8 +513,11 @@
             <Glyph name={one.type.startsWith('audio/') ? 'mic' : 'file'} />
           {/if}
           <span class="chip-name">{one.name}</span>
-          <button type="button" class="chip-off" aria-label="Remove" onclick={() => attachments.remove(one.id)}
-            ><Glyph name="close" /></button
+          <button
+            type="button"
+            class="chip-off orden-glyph"
+            aria-label="Remove"
+            onclick={() => attachments.remove(one.id)}><Glyph name="close" /></button
           >
         </span>
       {/each}
@@ -525,8 +528,13 @@
     {#if recording}
       <Recorder onsend={sendFile} ondone={() => ((recording = false), focus())} />
     {:else}
-      <button type="button" class="tool" aria-label="Add" aria-haspopup="menu" use:tip={() => 'Add'} onclick={attach}
-        ><Glyph name="attach" /></button
+      <button
+        type="button"
+        class="tool orden-glyph"
+        aria-label="Add"
+        aria-haspopup="menu"
+        use:tip={() => 'Add'}
+        onclick={attach}><Glyph name="attach" /></button
       >
       <div class="field">
         {#if !editor}
@@ -550,7 +558,7 @@
       </div>
       <button
         type="button"
-        class="tool"
+        class="tool orden-glyph"
         aria-label="Emoji"
         use:tip={() => 'Emoji'}
         onclick={(event) => onpicker(event.currentTarget, insert)}><Glyph name="smile" /></button
@@ -558,7 +566,7 @@
       {#if empty && !attachments.list.length && !aside && !rewriting}
         <button
           type="button"
-          class="tool"
+          class="tool orden-glyph"
           aria-label="Voice message"
           {@attach chatsHost().keyTip('Voice message', 'chat.record')}
           onclick={() => (recording = true)}
@@ -568,7 +576,7 @@
         {@const canLater = !parent && !aside && !rewriting}
         <button
           type="button"
-          class="send"
+          class="send orden-button"
           aria-label={rewriting ? 'Save' : 'Send'}
           disabled={!attachments.ready}
           use:tip={() => (rewriting ? 'Save' : canLater ? 'Send, right-click to schedule' : 'Send')}
@@ -589,7 +597,7 @@
 
   <div class="foot">
     {#if waiting.length}
-      <button type="button" class="waiting" aria-label="Scheduled" onclick={showWaiting}>
+      <button type="button" class="waiting orden-text" aria-label="Scheduled" onclick={showWaiting}>
         <Glyph name="clock" />
         {localNumber(waiting.length)}
       </button>
@@ -710,13 +718,9 @@
   }
   .tool,
   .send {
-    display: grid;
-    place-items: center;
     width: var(--composer-tool);
     height: var(--composer-tool);
-    padding: 0;
-    border: none;
-    border-radius: var(--radius-md);
+    min-height: 0;
   }
   :global([data-touch]) .also,
   :global([data-touch]) .waiting {
@@ -724,35 +728,10 @@
   }
   .tool {
     --glyph-size: 18px;
-    flex: none;
-    background: none;
-    color: var(--muted);
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .tool:hover {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
   }
   .send {
     --glyph-size: 16px;
-    background: var(--accent);
-    color: var(--accent-ink);
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-spring);
-  }
-  .send:active:not(:disabled) {
-    transform: scale(0.92);
-  }
-  @media (hover: hover) {
-    .send:hover:not(:disabled) {
-      background: var(--accent-hover);
-    }
+    padding: 0;
   }
   .aside {
     --glyph-size: 14px;
@@ -821,15 +800,8 @@
   }
   .chip-off {
     --glyph-size: 12px;
-    display: grid;
-    place-items: center;
     width: 20px;
     height: 20px;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: none;
-    color: var(--muted);
   }
   .foot {
     display: flex;
@@ -845,6 +817,8 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+  }
+  .also {
     padding: 0;
     border: none;
     background: none;

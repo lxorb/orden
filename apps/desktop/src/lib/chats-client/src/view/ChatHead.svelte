@@ -110,15 +110,18 @@
       }}
     />
   {:else}
-    <button type="button" class="topic" class:empty={!meta.topic} disabled={!canTopic} onclick={startTopic}
-      >{meta.topic || (canTopic ? 'Topic' : '')}</button
+    <button
+      type="button"
+      class="topic orden-button is-quiet"
+      class:empty={!meta.topic}
+      disabled={!canTopic}
+      onclick={startTopic}>{meta.topic || (canTopic ? 'Topic' : '')}</button
     >
   {/if}
   {#if !tight}<span class="grow"></span>{/if}
   <button
     type="button"
-    class="people"
-    class:on={membersOn}
+    class="people orden-button is-quiet"
     aria-label="Members"
     aria-pressed={membersOn}
     {@attach host().keyTip('Members', 'chat.members')}
@@ -236,30 +239,31 @@
     min-width: 0;
     max-width: 50%;
     flex: 0 1 auto;
-    padding: 2px var(--space-2);
-    border: 1px solid transparent;
-    border-radius: var(--radius-row);
-    background: none;
-    color: var(--muted);
-    font: inherit;
     font-size: var(--text-sm);
-    text-align: start;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .topic,
+  .people {
+    padding: 0 var(--space-2);
+    font-weight: var(--weight-row);
+  }
+  .topic {
+    justify-content: flex-start;
+  }
   .topic-field {
     flex: 1;
     max-width: none;
-    border-color: var(--accent-line);
+    padding: 2px var(--space-2);
+    border: 1px solid var(--accent-line);
+    border-radius: var(--radius-row);
     background: var(--bg);
     color: var(--text);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: start;
     outline: none;
-  }
-  @media (hover: hover) {
-    .topic:hover:not(:disabled) {
-      border-color: var(--line);
-    }
   }
   .topic.empty {
     opacity: 0.6;
@@ -268,29 +272,14 @@
     flex: 1;
   }
   .people {
-    display: inline-flex;
-    align-items: center;
     gap: var(--space-1);
-    height: var(--row-height);
-    padding: 0 var(--space-2);
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
-    color: var(--muted);
-    font: inherit;
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
-    .people:hover,
     .pin:hover {
       background: var(--surface-hover);
     }
-  }
-  .people.on {
-    background: var(--surface-selected);
-    color: var(--text);
   }
   .faces {
     display: inline-flex;

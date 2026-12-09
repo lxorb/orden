@@ -11,7 +11,7 @@ from harness import AFTERNOON, APP, HERE, ROOT, Drive
 DRIVE = Drive(__file__, dev=True, chats=True)
 say, wrong = DRIVE.say, DRIVE.wrong
 BASELINE = HERE / "kit-census.baseline.json"
-KIT = ["orden-button", "orden-row", "orden-glyph", "orden-switch", "orden-pill", "orden-setting", "orden-action"]
+KIT = ["orden-button", "orden-row", "orden-glyph", "orden-switch", "orden-pill", "orden-setting", "orden-action", "orden-chip", "orden-tile", "orden-field", "orden-title-field", "orden-segmented", "orden-checkbox", "orden-slider", "orden-edit-row", "orden-text", "orden-picture"]
 KINDS = ["button", "row", "field", "menuitem", "tab", "heading", "card"]
 CONTROLS = {"button", "row", "field", "menuitem", "tab"}
 SCHEMES = ["light", "dark"]
@@ -165,6 +165,7 @@ COLLECT = r"""
       tag: el.tagName.toLowerCase(),
       role: el.getAttribute('role'),
       path: path(el),
+      chat: !!el.closest('[data-chat-drop]'),
       svelte: where(el),
       text: (el.getAttribute('aria-label') || el.innerText || el.value || el.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 40),
       box: [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)],
@@ -219,12 +220,14 @@ async () => {
     made.store.list = made.store.list.map((one) => ({ ...one, root }))
   }
   useStore(made.store)
+  return made.store.list.map((one) => one.name)
 }
 """
 SECTIONS = ["account", "sync", "space", "members", "general", "editor", "kinds", "shortcuts", "appearance", "browser", "ai", "agents", "terminal", "experimental", "archived", "trash", "import"]
 records: list[dict[str, Any]] = []
 reached: list[str] = []
 missed: list[str] = []
+chats: list[str] = []
 def place_of(one: dict[str, Any]) -> str:
     at = one.get("svelte")
     if not at:
@@ -233,6 +236,16 @@ def place_of(one: dict[str, Any]) -> str:
     whole = Path(file) if os.path.isabs(file) else APP / file
     shown = os.path.relpath(os.path.normpath(whole), ROOT).replace(os.sep, "/")
     return f"{shown}:{at['line']}" + (" (ancestor)" if at["ancestor"] else "")
+def name_parts() -> None:
+    shared: dict[str, set[str]] = {}
+    for one in records:
+        mine = set(one["cls"].split())
+        shared[one["place"]] = shared.get(one["place"], mine) & mine
+    for one in records:
+        at = one.get("svelte")
+        file = at["file"].split("?")[0].replace("\\", "/").rsplit("/", 1)[-1] if at else "no source"
+        role = f"[role={one['role']}]" if one["role"] else ""
+        one["part"] = f"{file} {one['tag']}{role}" + "".join(f".{name}" for name in sorted(shared[one["place"]]))
 def look_key(one: dict[str, Any]) -> str:
     look = dict(one["look"])
     if one["cat"] in NO_HEIGHT:
@@ -298,7 +311,9 @@ def scheme_run(browser: Browser, scheme: str) -> None:
     DRIVE.sign_in(page)
     page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
     say(f"[{scheme}] seeded {page.evaluate(NOTES)} notes")
-    step(page, scheme, "chats seed", lambda: page.evaluate(CHATS))
+    def seed() -> None:
+        chats[:] = page.evaluate(CHATS)
+    step(page, scheme, "chats seed", seed)
     def editor() -> None:
         for name in ("Paper", "Ink", "Plan"):
             DRIVE.open_note(page, name)
@@ -420,12 +435,18 @@ def scheme_run(browser: Browser, scheme: str) -> None:
         page.wait_for_timeout(1500)
         collect(page, scheme, "graph")
     step(page, scheme, "graph", graph)
-    def chat_view() -> None:
-        page.evaluate("() => window.ordenApp.workspace.showPanel('chats')")
-        page.locator(".chats .entry", has_text="general").click()
-        page.wait_for_timeout(1200)
-        collect(page, scheme, "chat view")
-    step(page, scheme, "chat view", chat_view)
+    for name in chats:
+        def chat_view(name: str = name) -> None:
+            page.evaluate("() => window.ordenApp.workspace.showPanel('chats')")
+            page.locator(".chats .entry", has_text=name).first.click()
+            page.wait_for_timeout(1200)
+            page.evaluate("() => { const s = document.querySelector('.timeline .scroller'); if (s) s.scrollTop = 0 }")
+            for _ in range(40):
+                page.wait_for_timeout(300)
+                collect(page, scheme, f"chat view: {name}")
+                if page.evaluate("() => { const s = document.querySelector('.timeline .scroller'); if (!s || s.scrollTop + s.clientHeight >= s.scrollHeight - 2) return true; s.scrollTop += s.clientHeight * 0.7; return false }"):
+                    break
+        step(page, scheme, f"chat {name}", chat_view)
     def overview() -> None:
         page.locator("body").press("Alt")
         page.keyboard.press("Alt")
@@ -467,9 +488,15 @@ def unanswered(scheme: str) -> dict[str, str]:
     kinds: dict[str, set[str]] = {}
     for one in records:
         if one["scheme"] == scheme and "answers" in one:
-            answered[one["place"]] = answered.get(one["place"], False) or one["answers"]
-            kinds.setdefault(one["place"], set()).add(one["cat"])
+            answered[one["part"]] = answered.get(one["part"], False) or one["answers"]
+            kinds.setdefault(one["part"], set()).add(one["cat"])
     return {place: " ".join(sorted(kinds[place])) for place, answers in sorted(answered.items()) if not answers}
+def outside(scheme: str) -> Counter[str]:
+    return Counter(
+        f"{one['cat']} {one['part']}"
+        for one in records
+        if one["scheme"] == scheme and one["chat"] and one["surface"].startswith("chat view") and one["cat"] in CONTROLS and not one["kit"]
+    )
 def of(kind: str, scheme: str) -> list[dict[str, Any]]:
     return [one for one in records if one["cat"] == kind and one["scheme"] == scheme]
 def measured() -> dict[str, Any]:
@@ -496,6 +523,7 @@ def described(kind: str, scheme: str, key: str) -> str:
     places = ", ".join(dict.fromkeys(one["place"] for one in group).keys())
     return f"{key} ({differs}) at {places}"
 def judge() -> None:
+    name_parts()
     now = measured()
     DRIVE.shots.mkdir(parents=True, exist_ok=True)
     (DRIVE.shots / BASELINE.name).write_text(json.dumps(now, indent=2) + "\n", encoding="utf-8")
@@ -503,6 +531,10 @@ def judge() -> None:
         say(f"looks of {kind}: " + ", ".join(f"{len(now['looks'][kind][scheme])} {scheme}" for scheme in SCHEMES))
     say("controls not in " + UI_FONT + ": " + ", ".join(f"{now['notGeist'][scheme]} {scheme}" for scheme in SCHEMES))
     say("pressable places with no answer to the pointer: " + ", ".join(f"{len(now['noHover'][scheme])} {scheme}" for scheme in SCHEMES))
+    for scheme in SCHEMES:
+        out = outside(scheme)
+        if out:
+            wrong(f"{sum(out.values())} chat controls in {scheme} wear no kit class; use a kit part: " + "; ".join(f"{part} x{n}" for part, n in out.most_common()))
     for one in missed:
         wrong(f"a surface was not reached, so the census is short: {one}")
     if not BASELINE.exists():

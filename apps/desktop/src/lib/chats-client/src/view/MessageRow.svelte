@@ -163,7 +163,7 @@
     {#if head}
       <div class="meta">
         {#if profiled}
-          <button type="button" class="name" onclick={profile}>{name}</button>
+          <button type="button" class="name orden-text" onclick={profile}>{name}</button>
         {:else}
           <span class="name">{name}</span>
         {/if}
@@ -184,7 +184,7 @@
     {/if}
 
     {#if message.quote !== undefined}
-      <button type="button" class="quoted" onclick={() => message.quote && void page.jump(message.quote)}>
+      <button type="button" class="quoted orden-text" onclick={() => message.quote && void page.jump(message.quote)}>
         <Glyph name="quote" />
         {#if quoted}
           <strong>{nameOf(quoted.author, page.members, space)}</strong>
@@ -287,7 +287,7 @@
     {#if message.replies > 0 && !inReplies}
       <button
         type="button"
-        class="replies"
+        class="replies orden-chip"
         onclick={() => onreply(message)}
         transition:slide={{ duration: dur(180), easing: cubicOut }}
       >
@@ -391,20 +391,8 @@
     min-width: 0;
   }
   .name {
-    padding: 0;
-    border: none;
-    background: none;
     color: var(--text-strong);
-    font: inherit;
     font-weight: var(--weight-strong);
-  }
-  button.name {
-    cursor: pointer;
-  }
-  @media (hover: hover) {
-    button.name:hover {
-      text-decoration: underline;
-    }
   }
   .meta time,
   .via {
@@ -446,14 +434,9 @@
     max-width: 100%;
     margin: 2px 0;
     padding: 0 0 0 var(--space-2);
-    border: none;
     border-inline-start: 2px solid var(--line-strong);
-    background: none;
     color: var(--muted);
-    font: inherit;
     font-size: var(--text-sm);
-    text-align: start;
-    cursor: pointer;
   }
   .quoted span {
     overflow: hidden;
@@ -606,31 +589,8 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    height: var(--row-height-sm);
     margin-top: var(--space-1);
-    padding: 0 var(--space-2);
     white-space: nowrap;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-row);
-    background: var(--surface);
-    color: var(--accent);
-    font: inherit;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    cursor: pointer;
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-spring);
-  }
-  @media (hover: hover) {
-    .replies:hover {
-      border-color: var(--line-strong);
-      background: var(--surface-hover);
-    }
-  }
-  .replies:active {
-    transform: scale(0.97);
   }
   .replies .last {
     color: var(--muted);

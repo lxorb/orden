@@ -96,7 +96,7 @@ const PATH_STRING = /(?<!d=)['"`]M\s?-?[\d.]+[\s,]*-?[\d.]+[\s,]*[-\d.\s,]*[lLhH
 const ROLE = /\brole=["'{]?(dialog|alertdialog|menu|listbox|radiogroup|tablist|switch)\b/
 const CONTROL_KIT: Record<string, RegExp> = {
   button:
-    /orden-(button|glyph|row|action|setting|pill|tile|chip|task-chip|switch|checkbox|segmented|badge|keytip|edit-row)\b/,
+    /orden-(button|glyph|row|action|setting|pill|tile|chip|task-chip|switch|checkbox|segmented|badge|keytip|edit-row|text|picture)\b/,
   input: /orden-(field|title-field|checkbox|switch|slider|edit-row|setting)\b/,
   textarea: /orden-(field|title-field|edit-row)\b/,
   dialog: /orden-(layer|screen)\b/,

@@ -160,7 +160,7 @@ def poll(page: Page, prefix: str) -> None:
     target = f"{card}:has-text('Where do we meet?')"
     page.locator(f"{target} .answer").nth(0).click()
     page.locator(f"{target} .answer").nth(2).click()
-    chosen = f"[...document.querySelectorAll('{card}')].some((one) => one.textContent.includes('Where do we meet?') && one.querySelectorAll('.answer.mine').length === 2)"
+    chosen = f"[...document.querySelectorAll('{card}')].some((one) => one.textContent.includes('Where do we meet?') && one.querySelectorAll('.answer.is-on').length === 2)"
     if not wait_for(page, chosen, "two answers chosen"):
         return
     shot(page, f"{prefix}-7-poll-voted")

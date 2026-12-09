@@ -127,7 +127,7 @@ def desktop(page: Page, scheme: str) -> None:
         "the rocket on the message",
     ):
         return
-    page.locator(".chat-tab .reactions .chip.mine", has_text="🚀").click()
+    page.locator(".chat-tab .reactions .reaction.is-on", has_text="🚀").click()
     wait_for(
         page,
         "![...document.querySelectorAll('.chat-tab .reactions .emoji')].some((one) => one.textContent === '🚀')",

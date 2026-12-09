@@ -494,7 +494,7 @@
     "new-style": 1
   },
   "apps/desktop/src/lib/chats-client/src/view/ChatHead.svelte": {
-    "hand-made": 4,
+    "hand-made": 2,
     "icon": 1,
     "new-style": 1,
     "shadow": 1,
@@ -522,7 +522,7 @@
     "new-style": 1
   },
   "apps/desktop/src/lib/chats-client/src/view/Composer.svelte": {
-    "hand-made": 7,
+    "hand-made": 1,
     "keyframes": 2,
     "kit-name": 5,
     "kit-restyle": 1,
@@ -537,7 +537,6 @@
     "spacing": 1
   },
   "apps/desktop/src/lib/chats-client/src/view/Gallery.svelte": {
-    "hand-made": 2,
     "icon": 1,
     "new-style": 1,
     "spacing": 1
@@ -576,7 +575,6 @@
   "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte": {
     "fallback": 1,
     "font": 2,
-    "hand-made": 3,
     "icon": 1,
     "keyframes": 2,
     "motion": 2,
@@ -605,9 +603,7 @@
     "new-style": 1
   },
   "apps/desktop/src/lib/chats-client/src/view/PollCard.svelte": {
-    "hand-made": 2,
-    "new-style": 1,
-    "spacing": 2
+    "new-style": 1
   },
   "apps/desktop/src/lib/chats-client/src/view/PollSheet.svelte": {
     "hand-made": 2,
@@ -616,11 +612,7 @@
   },
   "apps/desktop/src/lib/chats-client/src/view/Reactions.svelte": {
     "font": 1,
-    "hand-made": 2,
-    "kit-name": 5,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 2
+    "new-style": 1
   },
   "apps/desktop/src/lib/chats-client/src/view/Recorder.svelte": {
     "hand-made": 1,
@@ -642,13 +634,12 @@
     "fallback": 2
   },
   "apps/desktop/src/lib/chats-client/src/view/Voice.svelte": {
-    "hand-made": 3,
     "keyframes": 2,
     "motion": 3,
     "new-style": 1,
-    "radius": 4,
+    "radius": 3,
     "shadow": 1,
-    "spacing": 7
+    "spacing": 6
   },
   "apps/desktop/src/lib/chats-client/src/view/fixture.svelte.ts": {
     "colour": 4,

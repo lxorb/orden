@@ -40,8 +40,8 @@
     {#each list as [emoji, who] (emoji)}
       <button
         type="button"
-        class="chip"
-        class:mine={page.me !== null && who.includes(page.me)}
+        class="reaction orden-chip is-filled"
+        class:is-on={page.me !== null && who.includes(page.me)}
         disabled={!canReact}
         aria-pressed={page.me !== null && who.includes(page.me)}
         aria-label={`${emoji} ${named(who)}`}
@@ -66,7 +66,7 @@
     {#if canReact}
       <button
         type="button"
-        class="chip more"
+        class="reaction more orden-chip is-filled"
         aria-label="Add reaction"
         use:tip={() => 'Add reaction'}
         onclick={(event) => onmore(event.currentTarget)}><Glyph name="react" /></button
@@ -82,42 +82,11 @@
     gap: var(--space-1);
     margin-top: var(--space-1);
   }
-  .chip {
+  .reaction {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    height: 26px;
-    padding: 0 9px;
-    border: none;
-    border-radius: 99px;
-    background: var(--surface-3);
-    color: var(--muted-strong);
-    font: inherit;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
+    gap: var(--space-1);
     font-variant-numeric: tabular-nums;
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-spring);
-  }
-  .chip.mine {
-    background: color-mix(in srgb, var(--accent) 32%, var(--surface-2));
-    color: var(--text-strong);
-  }
-  @media (hover: hover) {
-    .chip:hover:not(:disabled) {
-      background: var(--press);
-      color: var(--text);
-    }
-    .chip.mine:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--accent) 44%, var(--surface-2));
-      color: var(--text-strong);
-    }
-  }
-  .chip:active:not(:disabled) {
-    transform: scale(0.92);
   }
   .emoji {
     font-size: 16px;
@@ -137,12 +106,13 @@
     opacity: 0;
     transition:
       opacity var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out);
+      color var(--dur-fast) var(--ease-out);
   }
-  :global([data-touch]) .chip {
+  :global([data-touch]) .reaction {
     justify-content: center;
-    height: var(--touch-target);
     min-width: var(--touch-target);
+    min-height: 0;
+    height: var(--touch-target);
     border: solid transparent;
     border-width: 10px 2px;
     background-clip: padding-box;

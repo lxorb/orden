@@ -89,21 +89,21 @@ def estimates(page: Page) -> None:
 def picture(page: Page, scheme: str, prefix: str) -> None:
     if not bring(page, "whiteboard.webp"):
         return
-    one = page.locator(".chat-tab .message .one.picture").last
+    one = page.locator(".chat-tab .message .one.orden-picture").last
     box = one.bounding_box()
     say(f"the whiteboard draws {box and round(box['width'])}x{box and round(box['height'])}")
     if prefix == "desk" and box and round(box["width"]) != 480:
         wrong(f"a wide picture is {box['width']:.0f}px wide, not 480")
     one.hover()
     page.wait_for_timeout(500)
-    zoom = page.evaluate("() => [...document.querySelectorAll('.chat-tab .picture img')].map((one) => getComputedStyle(one).transform).filter((one) => one !== 'none')")
+    zoom = page.evaluate("() => [...document.querySelectorAll('.chat-tab .orden-picture img')].map((one) => getComputedStyle(one).transform).filter((one) => one !== 'none')")
     if zoom:
         wrong(f"a hovered picture is transformed: {zoom}")
     clock = page.evaluate("() => { const one = [...document.querySelectorAll('.chat-tab .hover-time')].find((time) => getComputedStyle(time).opacity === '1'); if (!one) return null; const range = document.createRange(); range.selectNodeContents(one); return [one.textContent.trim(), new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size] }")
     say(f"the gutter's time reads {clock}")
     if clock and (any(c.isalpha() for c in clock[0]) or clock[1] != 1):
         wrong(f"the gutter's time {clock[0]!r} carries a day period or wraps onto {clock[1]} lines")
-    cursors = page.evaluate("() => [...new Set([...document.querySelectorAll('.chat-tab .picture, .chat-tab .body img')].map((one) => getComputedStyle(one).cursor))]")
+    cursors = page.evaluate("() => [...new Set([...document.querySelectorAll('.chat-tab .orden-picture, .chat-tab .body img')].map((one) => getComputedStyle(one).cursor))]")
     say(f"pictures point with {cursors}")
     if cursors != ["pointer"]:
         wrong(f"a picture that opens the lightbox shows the cursor {cursors}, not a pointing hand")
@@ -114,7 +114,7 @@ def reactions(page: Page, scheme: str, prefix: str) -> None:
         return
     shot(page, f"{prefix}-{scheme}-2-reactions")
     colors = page.evaluate(
-        f"(id) => [...{ROW}.querySelectorAll('.reactions .chip:not(.more)')].map((one) => [one.classList.contains('mine'), getComputedStyle(one).backgroundColor, getComputedStyle(one).borderTopStyle])",
+        f"(id) => [...{ROW}.querySelectorAll('.reactions .reaction:not(.more)')].map((one) => [one.classList.contains('is-on'), getComputedStyle(one).backgroundColor, getComputedStyle(one).borderTopStyle])",
         pinned,
     )
     say(f"chips: {colors}")
@@ -122,12 +122,12 @@ def reactions(page: Page, scheme: str, prefix: str) -> None:
         wrong("a chip of mine has the same fill as one I did not react with")
     if prefix == "desk" and any(border != "none" for _, _, border in colors):
         wrong("a reaction chip still has an outline")
-    page.evaluate(f"(id) => {ROW}.querySelector('.reactions .chip:not(.mine):not(.more)').click()", pinned)
+    page.evaluate(f"(id) => {ROW}.querySelector('.reactions .reaction:not(.is-on):not(.more)').click()", pinned)
     page.wait_for_timeout(40)
     overlapping = page.evaluate(f"(id) => Math.max(...[...{ROW}.querySelectorAll('.reactions .counter')].map((one) => one.children.length))", pinned)
     if overlapping < 2:
         wrong("the count changed without the old number leaving")
-    wait_for(page, f"(() => {{ const id = '{pinned}'; return [...{ROW}.querySelectorAll('.reactions .chip.mine')].length === 2 }})()", "my 👍")
+    wait_for(page, f"(() => {{ const id = '{pinned}'; return [...{ROW}.querySelectorAll('.reactions .reaction.is-on')].length === 2 }})()", "my 👍")
     fresh = bring(page, "Reading it tonight")
     if not fresh:
         return

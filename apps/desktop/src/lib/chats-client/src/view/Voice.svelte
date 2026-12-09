@@ -79,7 +79,7 @@
 </script>
 
 <div class="voice">
-  <button type="button" class="play" aria-label={playing ? 'Pause' : 'Play'} onclick={toggle}>
+  <button type="button" class="play orden-button is-round" aria-label={playing ? 'Pause' : 'Play'} onclick={toggle}>
     <Glyph name={playing ? 'pause' : 'play'} filled />
   </button>
   <div
@@ -108,10 +108,10 @@
     <span class="head" class:gliding={playing && !dragging} class:held={dragging} style:left="{done * 100}%"></span>
   </div>
   <span class="time">{elapsed(playing || at > 0 ? at : seconds)}</span>
-  <button type="button" class="rate" aria-label={`${rate}×`} onclick={step}>{rate}×</button>
+  <button type="button" class="rate orden-chip is-quiet" aria-label={`${rate}×`} onclick={step}>{rate}×</button>
   <button
     type="button"
-    class="words"
+    class="words orden-glyph"
     class:busy={hearing}
     aria-label="Transcribe"
     aria-busy={hearing}
@@ -162,19 +162,9 @@
   .play {
     --glyph-size: 13px;
     flex: none;
-    display: grid;
-    place-items: center;
     width: 32px;
     height: 32px;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: var(--accent);
-    color: var(--accent-ink);
-    transition: transform var(--dur-fast) var(--ease-spring);
-  }
-  .play:active {
-    transform: scale(0.92);
+    min-height: 0;
   }
   .bars {
     position: relative;
@@ -231,21 +221,14 @@
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
-  .rate,
+  .rate {
+    min-height: 0;
+    font-variant-numeric: tabular-nums;
+  }
   .words {
     --glyph-size: 14px;
-    display: grid;
-    place-items: center;
-    flex: none;
-    height: 22px;
-    padding: 0 6px;
-    border: none;
-    border-radius: 99px;
-    background: var(--surface-3);
-    color: var(--muted-strong);
-    font: inherit;
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
+    width: 28px;
+    height: 28px;
   }
   .words.busy {
     opacity: 0.5;
