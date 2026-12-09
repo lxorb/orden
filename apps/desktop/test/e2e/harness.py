@@ -121,6 +121,47 @@ DATES_FIT = """(scope) => {
 }"""
 def dates_fit(page: Any, scope: str) -> list[str]:
     return page.evaluate(DATES_FIT, scope)
+FLOATS_CLEAR = """async (end) => {
+  const floats = [...document.querySelectorAll('[data-float]')].filter((one) => one.checkVisibility())
+  if (!floats.length) return []
+  const kept = []
+  if (end) {
+    for (const one of document.querySelectorAll('*')) {
+      const { overflowY } = getComputedStyle(one)
+      if (one.scrollHeight > one.clientHeight + 1 && (overflowY === 'auto' || overflowY === 'scroll')) {
+        kept.push([one, one.scrollTop])
+        one.scrollTop = one.scrollHeight
+      }
+    }
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  }
+  const CONTROL = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [contenteditable=true], [tabindex]:not([tabindex="-1"]), [role=button], [role=checkbox], [role=switch], [role=tab], [role=radio], [role=option], [role=menuitem], [role=link], [role=combobox]'
+  const named = (one) => (one.getAttribute('aria-label') || one.textContent || one.getAttribute('placeholder') || one.tagName).trim().replace(/\\s+/g, ' ').slice(0, 32)
+  const told = []
+  for (const float of floats) {
+    const over = float.getBoundingClientRect()
+    for (const one of document.querySelectorAll(CONTROL)) {
+      if (float.contains(one) || one.contains(float) || !one.checkVisibility()) continue
+      const box = one.getBoundingClientRect()
+      if (Math.min(box.right, over.right) - Math.max(box.left, over.left) < 1 || Math.min(box.bottom, over.bottom) - Math.max(box.top, over.top) < 1) continue
+      let hidden = 0
+      let seen = 0
+      for (let x = 0.5; x < 8; x++) {
+        for (let y = 0.5; y < 8; y++) {
+          const stack = document.elementsFromPoint(box.left + (x * box.width) / 8, box.top + (y * box.height) / 8)
+          if (!stack.length) continue
+          if (!float.contains(stack[0])) seen += +one.contains(stack[0])
+          else if (one.contains(stack.find((under) => !float.contains(under)) ?? null)) hidden++
+        }
+      }
+      if (hidden && hidden * 4 >= hidden + seen) told.push(`${named(float)} covers ${named(one)}${end ? ' scrolled to the end' : ''}: ${Math.round((100 * hidden) / (hidden + seen))}% of it`)
+    }
+  }
+  for (const [one, top] of kept) one.scrollTop = top
+  return told
+}"""
+def floats_clear(page: Any, end: bool = False) -> list[str]:
+    return page.evaluate(FLOATS_CLEAR, end)
 def choose_kind(page: Any, kind: str) -> None:
     here = "[data-new-here]"
     page.locator(f"{here} [data-kind={kind}]").first.wait_for(state="attached")
@@ -194,6 +235,11 @@ def drawn_scheme(page: Any) -> str:
         )
     except Exception:
         return ""
+def covered_in(page: Any) -> list[str]:
+    try:
+        return list(page.evaluate(FLOATS_CLEAR, False))
+    except Exception:
+        return []
 def scheme_mismatch(path: Any, drawn: str) -> str:
     named = set(NAMED_SCHEME.findall(Path(str(path)).stem.lower())) if path else set()
     if len(named) != 1:
@@ -217,6 +263,9 @@ def _shots_show_their_scheme() -> None:
             wrong = scheme_mismatch(options.get("path"), drawn_scheme(_page_of(self)))
             if wrong:
                 raise SystemExit(wrong)
+            covered = covered_in(_page_of(self))
+            if covered:
+                raise SystemExit(f"{Path(str(options.get('path'))).name}: {'; '.join(covered)}")
             return _shoot(self, *args, **options)
         cls.screenshot = screenshot
 _shots_show_their_scheme()

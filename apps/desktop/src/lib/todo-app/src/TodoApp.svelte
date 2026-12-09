@@ -178,6 +178,9 @@
     font-family: var(--font-ui);
     -webkit-font-smoothing: antialiased;
   }
+  .beside {
+    --float-end: 50%;
+  }
   .panes {
     flex: 1;
     min-height: 0;
@@ -196,7 +199,7 @@
     min-width: 0;
     min-height: 0;
     overflow-y: auto;
-    padding: var(--space-3) var(--space-4) calc(var(--touch-row) + var(--space-6));
+    padding: var(--space-3) var(--space-4);
     box-shadow: inset 1px 0 var(--line);
   }
   .none {

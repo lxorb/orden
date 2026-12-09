@@ -5,6 +5,7 @@
 <button
   class="leave"
   data-covers
+  data-float
   class:idle={fullscreen.idle}
   title="Leave fullscreen"
   aria-label="Leave fullscreen"

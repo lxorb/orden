@@ -86,7 +86,12 @@ class Server:
 def fits(page: Any, scope: str, where: str) -> None:
     for one in harness.dates_fit(page, scope):
         wrong(f"{where}: {one}")
+def clear(page: Any, where: str) -> None:
+    for end in (False, True):
+        for one in harness.floats_clear(page, end):
+            wrong(f"{where}: {one}")
 def looked(page: Any, where: str) -> None:
+    clear(page, where)
     nameless = page.evaluate(NAMELESS)
     if nameless:
         wrong(f"{where}: no name for TalkBack: {nameless}")
@@ -139,10 +144,10 @@ BRIDGE = """
 }
 """
 SHARED = {"action": "android.intent.action.SEND", "subject": "Huts in the Alps", "items": [{"text": "https://huts.example/list"}]}
-def phone(browser: Browser, server: Server, wide: int, dark: bool = False, share: bool = False) -> Any:
+def phone(browser: Browser, server: Server, wide: int, dark: bool = False, share: bool = False, tall: int = 844) -> Any:
     context = DRIVE.context(
         browser,
-        viewport={"width": wide, "height": 844},
+        viewport={"width": wide, "height": tall},
         color_scheme="dark" if dark else "light",
         user_agent=PHONE_AGENT,
         has_touch=True,
@@ -377,11 +382,12 @@ def drive(browser: Browser) -> None:
             look.locator("[data-tab=board]").tap()
             wait_for(look, "document.querySelector('[data-todo-app=board]')", "the board")
             shots(look, f"{tag}-8-board")
+            clear(look, f"board {where}")
             look.context.close()
             shares(browser, server, wide, dark, tag)
-    for wide, dark in ((800, False), (800, True), (1024, False)):
-        where = f"tablet {wide} {'dark' if dark else 'light'}"
-        tablet = phone(browser, server, wide, dark)
+    for wide, tall, dark in ((800, 844, False), (800, 844, True), (1024, 844, False), (800, 1280, False), (1280, 800, True), (844, 390, False)):
+        where = f"tablet {wide}x{tall} {'dark' if dark else 'light'}"
+        tablet = phone(browser, server, wide, dark, tall=tall)
         signed_in(tablet)
         wait_for(tablet, f"{TODOS}.todos.length >= 8", "the seeded todos on a tablet")
         tablet.locator(".body", has_text="Call the dentist").tap()
@@ -392,7 +398,7 @@ def drive(browser: Browser) -> None:
         tablet.evaluate(f"() => {TODOS}.update({TODOS}.todos.find((one) => one.title === 'Call the dentist').id, {{ deadlineTime: '12:30' }})")
         wait_for(tablet, "document.querySelector('[data-todos-side] input[aria-label=Deadline]').value.includes(':')", f"{where}: the deadline with its time")
         fits(tablet, "[data-todos-side] .fields", f"a timed todo {where}")
-        shots(tablet, f"tablet-{wide}-{'dark' if dark else 'light'}-1-beside")
+        shots(tablet, f"tablet-{wide}x{tall}-{'dark' if dark else 'light'}-1-beside")
         looked(tablet, where)
         tablet.evaluate(f"() => {TODOS}.update({TODOS}.todos.find((one) => one.title === 'Call the dentist').id, {{ deadlineTime: null }})")
         tablet.context.close()

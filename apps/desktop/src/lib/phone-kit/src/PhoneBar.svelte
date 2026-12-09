@@ -20,7 +20,7 @@
 {#if !viewport.typing}
   <div class="foot" data-phone-bar>
     {#if add && onadd}
-      <button type="button" class="add" aria-label={add} data-phone-add onclick={onadd}>
+      <button type="button" class="add" aria-label={add} data-phone-add data-float onclick={onadd}>
         <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
       </button>
     {/if}
@@ -126,7 +126,7 @@
   }
   .add {
     position: absolute;
-    inset-inline-end: var(--space-4);
+    inset-inline-end: calc(var(--float-end) + var(--space-4));
     bottom: calc(100% + var(--space-4));
     z-index: var(--z-float);
     display: grid;

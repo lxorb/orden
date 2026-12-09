@@ -840,7 +840,7 @@
   {/if}
 
   {#if fabShown && !bare}
-    <button class="fab" aria-label={fabLabel} onclick={writeNew}>
+    <button class="fab" aria-label={fabLabel} data-float onclick={writeNew}>
       <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
     </button>
   {/if}
