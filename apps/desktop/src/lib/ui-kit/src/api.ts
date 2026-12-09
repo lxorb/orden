@@ -134,6 +134,7 @@ export {
   carriedNothing,
   carriedRows,
   carriesFiles,
+  filesCarried,
   carry,
   carryAiChat,
   carryBookmark,

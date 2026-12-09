@@ -1,7 +1,7 @@
 <script lang="ts">
   import { chatOf, type FileRef, type Message, type Poll } from '@orden/chats'
   import { onDestroy, untrack } from 'svelte'
-  import { carriedFiles, carriesFiles, closeOnBack, dropOver, isTreeDrag, viewport } from '../../../ui-kit/src/api'
+  import { carriesFiles, closeOnBack, dropOver, filesCarried, isTreeDrag, viewport } from '../../../ui-kit/src/api'
   import { EmojiPicker } from '../../../emoji/src/api'
   import { PushStack } from '../../../phone-kit/src/api'
   import { samePath } from '../../../platform/src/api'
@@ -163,12 +163,10 @@
       composer?.insert(`${address} `)
       return
     }
-    const files = [...(event.dataTransfer?.files ?? [])]
-    const reading = files.length ? null : carriedFiles.read(event.dataTransfer)
-    if (!files.length && !reading) return
+    const reading = filesCarried(event.dataTransfer)
+    if (!reading) return
     event.preventDefault()
-    if (files.length) composer?.addFiles(files)
-    void reading?.then((read) => {
+    void reading.then((read) => {
       if (read.length) composer?.addFiles(read)
     })
   }

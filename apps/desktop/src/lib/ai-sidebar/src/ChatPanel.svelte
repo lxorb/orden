@@ -8,7 +8,7 @@
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { menu, dropOver, isTreeDrag, Unloaded } from '../../ui-kit/src/api'
+  import { carriesFiles, dropOver, filesCarried, isTreeDrag, menu, Unloaded } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import { hearAgain, shortcuts } from '../../shortcuts/src/api'
   import { ai } from '../../ai-providers/src/api'
@@ -57,6 +57,7 @@
     })
   })
   let root = $state<HTMLElement>()
+  let composer = $state<{ addFiles: (files: readonly File[]) => void }>()
   let railed = $state(railOpen())
   const ready = $derived(ai.providerFor('ask') !== null)
   const openCode = $derived(opencodeOn())
@@ -74,6 +75,15 @@
   const BACK = 'M8 3.2L4.7 6.5 8 9.8'
   const RAIL = 'M2.6 2.2h7.8a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H2.6a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1zM5 2.2v8.6'
   const NEW = 'M10.9 6.9v3.1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.1a1 1 0 0 1 1-1h3.1M9.3 1.8l1.9 1.9-4.6 4.6-2.5.6.6-2.5z'
+  function dropped(event: DragEvent) {
+    dropRows(event)
+    const into = composer
+    if (event.defaultPrevented || !into) return
+    const reading = filesCarried(event.dataTransfer)
+    if (!reading) return
+    event.preventDefault()
+    void reading.then((files) => into.addFiles(files))
+  }
   function toggleRail() {
     railed = !railed
     rememberRail(railed)
@@ -159,9 +169,9 @@
   onkeydowncapture={(event) => answerByKeys(event, chat.turns, (id, allow) => crateAnswers.answer(id, allow))}
   data-chat-drop=""
   use:dropOver={(event) => {
-    if (isTreeDrag(event.dataTransfer)) event.preventDefault()
+    if (isTreeDrag(event.dataTransfer) || (composer && carriesFiles(event.dataTransfer))) event.preventDefault()
   }}
-  ondrop={dropRows}
+  ondrop={dropped}
 >
   {#if wide && railed}
     <aside class="shelf" transition:fly={{ x: -12, duration: dur(150), easing: cubicOut }}>
@@ -218,7 +228,7 @@
           <QuickQuestion quick={side} docked />
         {/if}
         {#if ready}
-          <Composer />
+          <Composer bind:this={composer} />
         {/if}
       {/if}
       {#snippet failed(_error, reset)}

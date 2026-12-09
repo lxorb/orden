@@ -330,10 +330,7 @@
     if (text !== null && !tooMuch('Text', text.length))
       addChip({ kind: 'words', id: crypto.randomUUID(), label: 'Text', text })
   }
-  function onDrop(event: DragEvent) {
-    const files = [...(event.dataTransfer?.files ?? [])]
-    if (!files.length) return
-    event.preventDefault()
+  export function addFiles(files: readonly File[]) {
     files.forEach(take)
   }
   const openCode = $derived(opencodeOn())
@@ -540,8 +537,7 @@
           oninput={onInput}
           onclick={onInput}
           onkeyup={onInput}
-          onpaste={onPaste}
-          ondrop={onDrop}></textarea>
+          onpaste={onPaste}></textarea>
         <div class="controls">
           <button
             class="orden-glyph plus"

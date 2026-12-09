@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from 'svelte'
+import { type Component, flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const panel = vi.hoisted(() => ({
@@ -94,7 +94,7 @@ afterEach(() => {
   target.remove()
   vi.restoreAllMocks()
 })
-function drawn(component: typeof Composer) {
+function drawn(component: Component<Record<string, never>, Record<string, unknown>>) {
   const shown = mount(component, { target })
   close = () => void unmount(shown)
   flushSync()

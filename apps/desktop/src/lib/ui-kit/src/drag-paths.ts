@@ -79,6 +79,10 @@ export const carriedFiles: CarriedFiles = {
     return import('./outside-drops').then(({ filesAt }) => filesAt(rows))
   },
 }
+export function filesCarried(transfer: DataTransfer | null): Promise<readonly File[]> | null {
+  const files = [...(transfer?.files ?? [])]
+  return files.length ? Promise.resolve(files) : carriedFiles.read(transfer)
+}
 export const carriedIntoNotes: CarriedFiles = {
   carries: (transfer) => outsideRows(transfer).some((one) => !/\.pdf$/i.test(one)),
   read: (transfer) => (carriedIntoNotes.carries(transfer) ? carriedFiles.read(transfer) : null),
