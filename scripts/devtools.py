@@ -2,26 +2,12 @@ from __future__ import annotations
 import base64
 import json
 import os
-import pathlib
 import socket
 import struct
 import time
 import urllib.request
 from urllib.parse import urlparse
 
-SWITCHES = (
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HideCursorWhileTyping"
-    " --remote-debugging-port=0"
-)
-def debugged(env: dict[str, str] | None = None) -> dict[str, str]:
-    return {**(os.environ if env is None else env), "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": SWITCHES}
-def port(web: pathlib.Path) -> int:
-    for found in web.rglob("DevToolsActivePort"):
-        try:
-            return int(found.read_text().splitlines()[0])
-        except (OSError, ValueError, IndexError):
-            continue
-    return 0
 def targets(at: int) -> list[dict]:
     with urllib.request.urlopen(f"http://127.0.0.1:{at}/json/list", timeout=10) as answer:
         return json.loads(answer.read())

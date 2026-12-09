@@ -16,10 +16,13 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
         orden_web_engine::SandboxPolicy::Disabled => SandboxPolicy::Disabled,
         orden_web_engine::SandboxPolicy::Auto => SandboxPolicy::Auto,
     };
-    let debugging = debug_port(from_run("ORDEN_CEF_DEBUG_PORT").as_deref()).map_or(
-        RemoteDebugging::Disabled,
-        |port| RemoteDebugging::Port { port, allowed_origins: Vec::new() },
+    let asked_port = orden_web_engine::from_run(
+        debug_port_allowed(cfg!(debug_assertions), env!("ORDEN_IDENTIFIER")),
+        "ORDEN_CEF_DEBUG_PORT",
     );
+    let debugging = debug_port(asked_port.as_deref()).map_or(RemoteDebugging::Disabled, |port| {
+        RemoteDebugging::Port { port, allowed_origins: Vec::new() }
+    });
     let mut asked = switches(&from_run("ORDEN_CEF_ARGS").unwrap_or_default());
     let loaded = cef_root()
         .and_then(|root| Some(root.parent()?.join("extensions")))
@@ -78,6 +81,9 @@ pub(crate) fn try_browser_pipe() {
 }
 fn windowless_on(agents: bool, config: &std::path::Path) -> bool {
     agents || orden_web::inside::wanted(config)
+}
+fn debug_port_allowed(debug: bool, identifier: &str) -> bool {
+    debug || identifier.split('.').any(|part| part == "probe")
 }
 fn from_run(name: &str) -> Option<String> {
     orden_web_engine::from_run(cfg!(debug_assertions), name)
@@ -416,6 +422,23 @@ mod tests {
         assert_eq!(super::chromium_quiet(), [("--noerrdialogs".to_owned(), None)]);
         let source = include_str!("engine.rs");
         assert!(source.contains(".with_switches(chromium_quiet())"));
+    }
+    #[test]
+    fn only_a_debug_or_probe_build_opens_a_debug_port() {
+        let shipped: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("the config");
+        let shipped = shipped["identifier"].as_str().expect("an identifier");
+        assert!(!super::debug_port_allowed(false, shipped), "{shipped}");
+        for one in ["so.orden.Orden", "so.orden.Orden.prober", "so.orden.probes"] {
+            assert!(!super::debug_port_allowed(false, one), "{one}");
+        }
+        assert!(super::debug_port_allowed(false, "so.orden.Orden.probe.drives"));
+        assert!(super::debug_port_allowed(true, shipped));
+        let release = std::fs::read_to_string(
+            crate::app_dir().join("../../../.github/workflows/release.yml"),
+        )
+        .expect("the release workflow");
+        assert!(!release.contains(".probe"), "the release builds a probe identifier");
     }
     #[test]
     fn the_drives_build_for_debug_and_the_release_does_not() {

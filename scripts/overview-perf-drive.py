@@ -725,7 +725,7 @@ class Session:
             with urllib.request.urlopen(f"http://127.0.0.1:{DEBUG_PORT}/json/version", timeout=3) as said:
                 browser = json.loads(said.read())["webSocketDebuggerUrl"]
         except (OSError, ValueError, KeyError) as error:
-            return {"recorded": False, "why": f"no DevTools protocol on port {DEBUG_PORT} ({error}); a release build reads ORDEN_CEF_DEBUG_PORT only with debug assertions"}
+            return {"recorded": False, "why": f"no DevTools protocol on port {DEBUG_PORT} ({error}); only a debug or probe build reads ORDEN_CEF_DEBUG_PORT"}
         session = devtools.Session({"webSocketDebuggerUrl": browser})
         try:
             started = session.call("Tracing.start", {"traceConfig": {"includedCategories": TRACED}, "transferMode": "ReportEvents"})

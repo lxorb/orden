@@ -3378,10 +3378,6 @@ impl<T: UserEvent> CefRuntime<T> {
         debugging_command_line_args.push(("--remote-debugging-pipe".to_string(), None));
         true
       }
-      RemoteDebugging::Port { port, .. } if !cfg!(debug_assertions) => {
-        log::warn!("ignoring RemoteDebugging::Port {{ port: {port} }}: a release build opens no port");
-        false
-      }
       RemoteDebugging::Port {
         port,
         allowed_origins,

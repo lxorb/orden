@@ -7,6 +7,7 @@ import os
 import pathlib
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -107,21 +108,27 @@ const box = document.querySelector('.pages .sheet').getBoundingClientRect()
 const host = document.querySelector('.pages').getBoundingClientRect()
 return { x: box.x, y: box.y, width: box.width, height: box.height, hx: host.x, hy: host.y, hw: host.width, hh: host.height }
 """
-def page_session(identifier: str) -> Any:
-    from devtools import Session, port, targets
-    web = pathlib.Path(os.environ["LOCALAPPDATA"]) / identifier / "EBWebView"
-    until = time.monotonic() + 90
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+def page_session(port: int) -> Any:
+    from devtools import Session, targets
+    seen: list[str] = []
+    until = time.monotonic() + 60
     while time.monotonic() < until:
-        found = port(web) if web.exists() else 0
-        if found:
-            pages = [one for one in targets(found) if one.get("type") == "page"]
-            pages = [one for one in pages if "quick-add" not in one.get("url", "")] or pages
-            if pages:
-                return Session(pages[0])
+        try:
+            pages = [one for one in targets(port) if one.get("type") == "page"]
+        except OSError:
+            pages = []
+        seen = [one.get("url", "") for one in pages]
+        for one in pages:
+            tools = Session(one)
+            if tools.value("!!window.__steady") is True:
+                return tools
+            tools.close()
         time.sleep(0.5)
-    there = sorted(str(one.relative_to(web.parent)) for one in web.parent.glob("*")) if web.parent.exists() else []
-    print(f"no devtools port under {web}; beside it: {there[:20]}", flush=True)
-    return None
+    raise SystemExit(f"the probe's DevTools on port {port} never showed the app's page; pages: {seen}")
 class Recording:
     def __init__(self, tools: Any) -> None:
         self.tools = tools
@@ -190,9 +197,9 @@ def main() -> int:
     (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
     spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-steady-spaces-"))
     env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces)}
+    debug = free_port()
     if windows:
-        from devtools import debugged
-        env = debugged(env)
+        env["ORDEN_CEF_DEBUG_PORT"] = str(debug)
     process = subprocess.Popen([str(args.exe)], env=env, cwd=str(args.exe.parent))
     wrong: list[str] = []
     unverified: list[str] = []
@@ -223,9 +230,7 @@ def main() -> int:
         print(f"the fixed work took {bench:.1f} ms against {REFERENCE:.1f}: opening may take {open_limit:.0f} ms, the window may be held {block_limit:.0f} ms", flush=True)
         app.eval(WATCH)
         if windows:
-            tools = page_session(args.identifier)
-            if tools is None:
-                unverified.append("the engine's devtools never answered; no frames or profile were recorded")
+            tools = page_session(debug)
         recording = Recording(tools) if tools else None
         if tools:
             tools.call("Profiler.enable")
