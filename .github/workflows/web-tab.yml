@@ -187,9 +187,13 @@ jobs:
           for seed in ${SEEDS:-2416}; do
             drive=(scripts/pane-front-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --switches "${SWITCHES:-120}" --seed "$seed")
             case "$RUNNER_OS" in
-              Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" || failed=1 ;;
-              *) python "${drive[@]}" || failed=1 ;;
+              Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" && said=0 || said=$? ;;
+              *) python "${drive[@]}" && said=0 || said=$? ;;
             esac
+            if [ "$said" != 0 ]; then
+              echo "::error::the drive of seed $seed ended with $said"
+              failed=1
+            fi
           done
           exit $failed
 

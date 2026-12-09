@@ -403,18 +403,19 @@ def main() -> int:
             if went is None:
                 print(f"switch {step}: {how} to {to} found nothing to act on, so it is told", flush=True)
                 went = drive.told(to)
-            before = len(drive.wrong)
+            before = len(drive.wrong) + len(drive.unpressed)
             if drive.settled(went, how, step):
                 front = went
             else:
                 front = drive.front() or went
-                if len(drive.wrong) > before:
-                    print(f"::error::{drive.wrong[-1]}", flush=True)
-                if len(drive.wrong) >= args.stop_at:
+                for one in (drive.wrong + drive.unpressed)[before:]:
+                    print(f"::error::{one}", flush=True)
+                if len(drive.wrong) + len(drive.unpressed) >= args.stop_at:
                     break
             time.sleep(luck.choice([0.0, 0.05, 0.2, 0.5]))
             if step % 20 == 0:
-                print(f"switch {step}: {how} to {went}, fine so far" if not drive.wrong else f"switch {step}: {len(drive.wrong)} wrong", flush=True)
+                bad = len(drive.wrong) + len(drive.unpressed)
+                print(f"switch {step}: {how} to {went}, fine so far" if not bad else f"switch {step}: {bad} wrong", flush=True)
         wrong = drive.wrong
         wrong.extend(f"{one} (#2535: a press on a tab wins over a page's keyboard)" for one in drive.unpressed)
         said = app.eval("return (await orden.invoke('read_log')).split('\\n').filter((one) => (/ error /i.test(one) && !one.includes('ResizeObserver loop')) || one.includes(TOLD)).slice(-30)".replace("TOLD", json.dumps(TOLD)), 20)
@@ -426,6 +427,8 @@ def main() -> int:
         ended(process)
         site.shutdown()
         shutil.rmtree(spaces, ignore_errors=True)
+    for one in wrong:
+        print(f"::error::{one}", flush=True)
     if not wrong:
         print(f"the pane showed the tab in front after each of {args.switches} switches", flush=True)
     return 1 if wrong else 0
