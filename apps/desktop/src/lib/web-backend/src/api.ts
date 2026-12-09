@@ -18,6 +18,7 @@ interface WebMeta {
   get(key: string): Promise<string | undefined>
   put(key: string, value: string): Promise<unknown>
   remove(key: string): Promise<unknown>
+  change(key: string, change: (was: string | undefined) => string): Promise<void>
 }
 export const webInvoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
   (await import('./web/commands')).webInvoke<T>(command, args)

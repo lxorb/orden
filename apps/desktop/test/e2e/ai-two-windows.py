@@ -11,6 +11,7 @@ class Model(http.server.BaseHTTPRequestHandler):
     held = threading.Lock()
     now = 0
     most = 0
+    pause = 1.5
     def log_message(self, format: str, *args: object) -> None:
         return
     def _cors(self) -> None:
@@ -40,7 +41,7 @@ class Model(http.server.BaseHTTPRequestHandler):
         self._cors()
         self.end_headers()
         try:
-            time.sleep(1.5)
+            time.sleep(Model.pause)
             for event in ({"choices": [{"delta": {"content": "Herons sleep standing."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
                 self.wfile.write(f"data: {json.dumps({'model': 'fake-small', **event})}\n\n".encode())
                 self.wfile.flush()
@@ -77,6 +78,18 @@ OPEN = """async () => { const chat = await window.ordenApp.aiChats(); await chat
 STORED = """async (space) => { const { readThread } = await import('/src/lib/ai-chat/src/chat/threads.ts'); const t = await readThread(space, 'twin'); return t ? { title: t.title, pinned: !!t.pinned, archived: !!t.archived } : null }"""
 STORED_TURNS = """async (space) => { const { readThread } = await import('/src/lib/ai-chat/src/chat/threads.ts'); const t = await readThread(space, 'twin'); return t ? t.turns.map((turn) => turn.role === 'you' ? 'you' : 'model:' + turn.parts.map((part) => part.text || '').join('')) : null }"""
 BUSY = """async () => (await window.ordenApp.aiChats()).running.length > 0"""
+BUSY_WINDOW = """(() => {
+  const request = LockManager.prototype.request
+  LockManager.prototype.request = function (name, ...rest) {
+    const go = () => request.call(this, name, ...rest)
+    return String(name).startsWith('orden-ai-answer:') ? new Promise((later) => setTimeout(later, 5000)).then(go) : go()
+  }
+  const Channel = window.BroadcastChannel
+  window.BroadcastChannel = class extends Channel {
+    set onmessage(heard) { super.onmessage = heard && ((event) => setTimeout(() => heard.call(this, event), 3000)) }
+    get onmessage() { return super.onmessage }
+  }
+})()"""
 HEADS = """async () => (await window.ordenApp.aiChats()).heads.map((one) => one.id)"""
 def drive(browser: Browser) -> None:
     a = DRIVE.page(browser, viewport={"width": 1200, "height": 800})
@@ -113,6 +126,33 @@ def drive(browser: Browser) -> None:
         wrong(f"two windows answered the same chat at once ({Model.most} at a time)")
     if not told or told.count("you") != 3:
         wrong(f"a message sent in one window was lost: {told}")
+    c = a.context.new_page()
+    c.add_init_script(BUSY_WINDOW)
+    c.on("pageerror", lambda error: wrong(f"page error in C: {error}"))
+    DRIVE.open(c)
+    c.keyboard.press("Control+Shift+A")
+    c.wait_for_function(CHATS)
+    c.evaluate(OPEN)
+    Model.pause, Model.most = 4, 0
+    a.evaluate(asks, "Asked in A again")
+    for _ in range(50):
+        if a.evaluate(BUSY):
+            break
+        a.wait_for_timeout(100)
+    c.evaluate(asks, "Asked in a busy window")
+    for _ in range(300):
+        told = a.evaluate(STORED_TURNS, space)
+        if told and told.count("you") == 5 and told[-1] == "model:Herons sleep standing." and not a.evaluate(BUSY) and not c.evaluate(BUSY):
+            break
+        a.wait_for_timeout(200)
+    told = a.evaluate(STORED_TURNS, space)
+    say(f"after a send in A and in a window whose locks and messages are late: {Model.most} answered at a time, stored {told}")
+    if Model.most != 1:
+        wrong(f"a busy window answered a chat another window was answering ({Model.most} at a time)")
+    if not told or told.count("you") != 5:
+        wrong(f"a message sent in a busy window was lost: {told}")
+    c.close()
+    Model.pause = 1.5
     a.evaluate("async (space) => { const { deleteThread } = await import('/src/lib/ai-chat/src/chat/threads.ts'); await deleteThread(space, 'twin') }", space)
     a.wait_for_timeout(600)
     b.evaluate("async () => (await window.ordenApp.aiChats()).pin('twin', false)")

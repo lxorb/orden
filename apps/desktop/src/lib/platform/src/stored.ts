@@ -16,12 +16,12 @@ export function storedText(key: string): string | null {
   }
 }
 export const stored = (key: string): unknown => parsed(storedText(key))
-export function keep(key: string, value: string): boolean {
+export function keep(key: string, value: string, quiet = false): boolean {
   try {
     localStorage.setItem(key, value)
     return true
   } catch {
-    lost()
+    if (!quiet) lost()
     return false
   }
 }

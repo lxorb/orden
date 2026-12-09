@@ -462,6 +462,18 @@ export const meta = {
   put: (key: string, value: string) => run<IDBValidKey>('meta', 'readwrite', (s) => s.put(value, key)),
   remove: (key: string) => run<undefined>('meta', 'readwrite', (s) => s.delete(key)),
   keys: () => run<IDBValidKey[]>('meta', 'readonly', (s) => s.getAllKeys()),
+  change: (key: string, change: (was: string | undefined) => string) =>
+    batch(['meta'], (transaction) => {
+      const store = transaction.objectStore('meta')
+      const read = store.get(key)
+      read.onsuccess = () => {
+        try {
+          store.put(change(read.result as string | undefined), key)
+        } catch {
+          transaction.abort()
+        }
+      }
+    }),
 }
 export const snapshots = {
   put: (row: SnapshotRow) => run<IDBValidKey>('snapshots', 'readwrite', (s) => s.put(row)),

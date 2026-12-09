@@ -302,25 +302,22 @@ export async function claimAnswer(id: string): Promise<boolean> {
   if (claims.has(id)) return false
   const locks = locksHere()
   if (!locks || !(await locksWork(locks))) return !claims.has(id)
-  let late = false
-  const won = await inTime(
-    () =>
-      new Promise<boolean>((resolve, reject) => {
-        locks
-          .request(`orden-ai-answer:${id}`, { ifAvailable: true }, (lock) => {
-            if (!lock || late || claims.has(id)) {
-              resolve(false)
-              return undefined
-            }
-            resolve(true)
-            return new Promise<void>((release) => claims.set(id, release))
-          })
-          .catch(reject)
-      }),
-    null,
-  )
-  late = true
-  return won ?? !claims.has(id)
+  try {
+    return await new Promise<boolean>((resolve, reject) => {
+      locks
+        .request(`orden-ai-answer:${id}`, { ifAvailable: true }, (lock) => {
+          if (!lock || claims.has(id)) {
+            resolve(false)
+            return undefined
+          }
+          resolve(true)
+          return new Promise<void>((release) => claims.set(id, release))
+        })
+        .catch(reject)
+    })
+  } catch {
+    return !claims.has(id)
+  }
 }
 function answerHeld(id: string): Promise<boolean | null> {
   const locks = locksHere()
@@ -482,16 +479,18 @@ async function web() {
   const meta = await webMeta()
   const listKey = (space: string) => `ai-threads:${space}`
   const threadKey = (space: string, id: string) => `ai-thread:${space}:${id}`
-  const heads = async (space: string): Promise<unknown[]> => {
-    const raw = await meta.get(listKey(space))
-    try {
-      const read: unknown = raw ? JSON.parse(raw) : []
-      return Array.isArray(read) ? (read as unknown[]) : []
-    } catch {
-      return []
-    }
+  const heads = async (space: string): Promise<unknown[]> => headsIn(await meta.get(listKey(space)))
+  const relist = (space: string, change: (heads: unknown[]) => unknown[]) =>
+    meta.change(listKey(space), (raw) => JSON.stringify(change(headsIn(raw))))
+  return { meta, listKey, threadKey, heads, relist }
+}
+function headsIn(raw: string | undefined): unknown[] {
+  try {
+    const read: unknown = raw ? JSON.parse(raw) : []
+    return Array.isArray(read) ? (read as unknown[]) : []
+  } catch {
+    return []
   }
-  return { meta, listKey, threadKey, heads }
 }
 export async function listThreads(space: string): Promise<ThreadHead[]> {
   const read = isNative ? await invoke<unknown>('ai_threads_list', { space }) : await (await web()).heads(space)
@@ -630,8 +629,7 @@ export async function writeThread(given: Thread): Promise<void> {
   const store = await web()
   await inTurn(thread.space, async () => {
     await store.meta.put(store.threadKey(thread.space, thread.id), body)
-    const others = (await store.heads(thread.space)).filter((one) => headIn(one)?.id !== thread.id)
-    await store.meta.put(store.listKey(thread.space), JSON.stringify([...others, head]))
+    await store.relist(thread.space, (heads) => [...heads.filter((one) => headIn(one)?.id !== thread.id), head])
   })
 }
 const removed = new Set<string>()
@@ -671,8 +669,7 @@ async function deleted(space: string, id: string): Promise<void> {
   const store = await web()
   await inTurn(space, async () => {
     await store.meta.remove(store.threadKey(space, id))
-    const left = (await store.heads(space)).filter((one) => headIn(one)?.id !== id)
-    await store.meta.put(store.listKey(space), JSON.stringify(left))
+    await store.relist(space, (heads) => heads.filter((one) => headIn(one)?.id !== id))
   })
 }
 export async function forgetSpace(space: string): Promise<void> {

@@ -1,5 +1,12 @@
+import { keep, storedText } from './stored'
+
 const ANSWERS_WITHIN = 2_000
 const OR_ALMOST = 100
+const ANSWERED = 'orden:locks-answered'
+const answeredBefore = () => storedText(ANSWERED) === '1'
+function answeredNow(): void {
+  if (!answeredBefore()) keep(ANSWERED, '1', true)
+}
 export const locksHere = () => (globalThis.navigator as Navigator | undefined)?.locks
 const probed = new WeakMap<LockManager, Promise<boolean>>()
 export function locksWork(locks: LockManager | undefined = locksHere()): Promise<boolean> {
@@ -9,11 +16,13 @@ export function locksWork(locks: LockManager | undefined = locksHere()): Promise
     answer = new Promise<boolean>((resolve) => {
       let waited = false
       const timer = setTimeout(() => {
+        if (answeredBefore()) return
         waited = true
         setTimeout(() => resolve(false), OR_ALMOST)
       }, ANSWERS_WITHIN)
       const said = (works: boolean) => {
         clearTimeout(timer)
+        if (works) answeredNow()
         resolve(works)
         if (waited && works) probed.set(locks, Promise.resolve(true))
       }
@@ -33,10 +42,12 @@ export function locksWork(locks: LockManager | undefined = locksHere()): Promise
   return answer
 }
 export type Held = 'held' | 'taken' | 'broken'
+const heldHere = new Map<string, number>()
 export async function inTurn<T>(name: () => string, run: () => Promise<T>, patience: number): Promise<T> {
   const locks = locksHere()
   if (!locks || !(await locksWork(locks))) return run()
   return new Promise<T>((resolve, reject) => {
+    let key = ''
     let started = false
     const go = () => {
       if (started) return undefined
@@ -44,9 +55,22 @@ export async function inTurn<T>(name: () => string, run: () => Promise<T>, patie
       clearTimeout(timer)
       return (async () => run())().then(resolve, reject)
     }
-    const timer = setTimeout(() => void go(), patience)
+    const granted = () => {
+      const running = go()
+      if (!running) return undefined
+      heldHere.set(key, (heldHere.get(key) ?? 0) + 1)
+      return running.finally(() => {
+        const left = (heldHere.get(key) ?? 1) - 1
+        if (left) heldHere.set(key, left)
+        else heldHere.delete(key)
+      })
+    }
+    const timer = setTimeout(() => {
+      if (heldHere.has(key)) void go()
+    }, patience)
     try {
-      locks.request(name(), go).catch(go)
+      key = name()
+      locks.request(key, granted).catch(go)
     } catch {
       void go()
     }
@@ -61,7 +85,7 @@ export function ifFree(locks: LockManager, name: string, work: () => Promise<unk
       resolve(held)
     }
     let timer = setTimeout(() => {
-      timer = setTimeout(() => answer('broken'), OR_ALMOST)
+      if (!answeredBefore()) timer = setTimeout(() => answer('broken'), OR_ALMOST)
     }, ANSWERS_WITHIN)
     try {
       locks

@@ -105,24 +105,23 @@ describe('with locks that work', () => {
       },
     } as unknown as LockManager
   }
-  test('a turn another window never gives up is taken once its patience is out', async () => {
-    let free = true
+  test('a turn another window holds is waited for past its patience, and taken once that window lets go', async () => {
+    let letGo: () => void = () => undefined
     vi.stubGlobal('navigator', {
       locks: {
         request: (_name: string, ...rest: unknown[]) => {
           const run = rest.at(-1) as (lock: unknown) => unknown
           const { ifAvailable } = (rest.length > 1 ? rest[0] : {}) as { ifAvailable?: boolean }
-          if (ifAvailable) return Promise.resolve(run(free ? {} : null))
-          free = false
-          return new Promise(() => undefined)
+          if (ifAvailable) return Promise.resolve(run({}))
+          return new Promise<void>((gone) => (letGo = gone)).then(() => run({}))
         },
       },
     })
     const run = vi.fn(() => Promise.resolve('index'))
     const written = inTurn(() => 'orden:internal:space', run, 10_000)
-    await vi.advanceTimersByTimeAsync(9_000)
+    await vi.advanceTimersByTimeAsync(60_000)
     expect(run).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(2_000)
+    letGo()
     expect(await written).toBe('index')
     expect(run).toHaveBeenCalledTimes(1)
   })

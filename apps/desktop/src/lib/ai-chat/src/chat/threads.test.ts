@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../../test/disk'
 
 const disk = new Map<string, { head: unknown; body: string }>()
 const writes: string[] = []
@@ -643,4 +644,41 @@ describe('a window whose Web Locks hang, refuse or throw', () => {
       unclaimAnswer(`broken-${how}`)
     })
   }
+})
+describe('a window on a busy computer, whose Web Locks answer late', () => {
+  const late = (held: string, slow: (name: string) => boolean) =>
+    ({
+      request: async (name: string, ...rest: unknown[]) => {
+        const run = rest.at(-1) as (lock: Lock | null) => unknown
+        if (slow(name)) await new Promise((later) => setTimeout(later, 5_000))
+        return run(name === held ? null : ({ name } as Lock))
+      },
+      query: () => Promise.resolve({ held: [{ name: held }], pending: [] }),
+    }) as unknown as LockManager
+  const using = (locks: LockManager) => {
+    vi.useFakeTimers()
+    const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks })
+    onTestFinished(() => {
+      if (had) Object.defineProperty(navigator, 'locks', had)
+      else Reflect.deleteProperty(navigator, 'locks')
+      vi.useRealTimers()
+    })
+  }
+  test('never answers a chat another window is answering', async () => {
+    using(late('orden-ai-answer:busy-1', (name) => name.startsWith('orden-ai-answer:')))
+    const claimed = claimAnswer('busy-1')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await claimed).toBe(false)
+  })
+  test('never answers it either when even its first look at the locks is late', async () => {
+    vi.stubGlobal('localStorage', memoryStorage())
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const { locksWork } = await import('../../../platform/src/api')
+    await locksWork(late('none', () => false))
+    using(late('orden-ai-answer:busy-2', () => true))
+    const claimed = claimAnswer('busy-2')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(await claimed).toBe(false)
+  })
 })
