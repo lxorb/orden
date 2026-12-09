@@ -13,5 +13,5 @@ class Alone {
 }
 export const alone = new Alone()
 export function swipeOpens(): boolean {
-  return viewport.drawer && !fullscreen.on && !alone.on
+  return viewport.drawer && !fullscreen.hides && !alone.on
 }

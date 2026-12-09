@@ -1,9 +1,12 @@
 import { expect, test, vi } from 'vitest'
 
-const left = vi.hoisted(() => ({ times: 0 }))
+const left = vi.hoisted(() => ({ times: 0, hides: true }))
 vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
   fullscreen: {
+    get hides() {
+      return left.hides
+    },
     leave: () => {
       left.times += 1
       return Promise.resolve()
@@ -18,6 +21,12 @@ test('Escape is one of the words a page can say, and nothing new besides', () =>
 test('and it gives the screen back', () => {
   answer('web-1', {} as never, 'escape')
   expect(left.times).toBe(1)
+})
+test('but not a Mac window full screen with the app still on it, as a browser keeps it there', () => {
+  left.hides = false
+  answer('web-1', {} as never, 'escape')
+  expect(left.times).toBe(1)
+  left.hides = true
 })
 test('a store page asking to install opens the tab’s extensions, where it is said how that went', async () => {
   const { extensions } = await import('./extensions.svelte')

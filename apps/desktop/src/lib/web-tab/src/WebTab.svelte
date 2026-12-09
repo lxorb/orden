@@ -568,7 +568,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div class="web" bind:this={root}>
-  <div class="head" class:gone={fullscreen.on} bind:this={head}>
+  <div class="head" class:gone={fullscreen.hides} bind:this={head}>
     <WebBar
       {page}
       tab={tab.id}

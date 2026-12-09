@@ -12,7 +12,6 @@ import {
   type KeyboardAt,
   keyRuns,
   keystrokeOf,
-  leftFullscreen,
   letPass,
   type MenuBar as Described,
   type MenuBarSources,
@@ -30,6 +29,7 @@ import { shortcuts } from '../../shortcuts/src/api'
 import { type AppContext, BY_ID, runEntry } from '../../shortcuts/src/api'
 import { appMenuRows } from './api'
 import { workspace } from '../../workspace/src/api'
+import { FULL_SCREEN_TURNED } from '../../windows/src/api'
 
 export interface MenuBarContext {
   view?: EditorView | undefined
@@ -327,14 +327,10 @@ class MenuBar {
     void invoke('hand_to_keyboard', { action }).catch(() => undefined)
   }
   private followFullscreen(frame: Awaited<ReturnType<typeof currentWindow>>): void {
-    let was = false
-    void frame.isFullscreen().then((now) => (was = now))
-    void frame.onResized(() => {
-      void frame.isFullscreen().then((now) => {
-        if (leftFullscreen(was, now, fullscreen.on)) void fullscreen.leave()
-        was = now
-      })
-    })
+    const read = () => void frame.isFullscreen().then((now) => fullscreen.windowIs(now))
+    read()
+    void frame.onResized(read)
+    window.addEventListener(FULL_SCREEN_TURNED, read)
   }
 }
 export function followMenuBar(context: () => MenuBarContext): void {

@@ -1,4 +1,4 @@
-import { afterQuiet, currentWindow, whenScreenGivenBack } from '../../platform/src/api'
+import { afterQuiet, currentWindow, isDesktop, platform, whenScreenGivenBack } from '../../platform/src/api'
 
 interface Panes {
   fills: string | null
@@ -19,6 +19,7 @@ export function escapeLeaves(spent: boolean, holder: KeyHolder | null): boolean 
   return !spent && !FIELDS.has(holder?.tagName ?? '')
 }
 const STIR = 400
+const keepsChrome = () => isDesktop && platform() === 'macos'
 class FullScreen {
   on = $state(false)
   idle = $state(false)
@@ -27,8 +28,12 @@ class FullScreen {
   private panes: Panes | null = null
   private filledBefore: string | null = null
   private unheard: (() => void) | null = null
+  get hides() {
+    return this.on && !keepsChrome()
+  }
   async toggle(panes: Panes) {
-    if (this.on) await this.leave()
+    if (keepsChrome()) await this.turnWindow()
+    else if (this.on) await this.leave()
     else await this.enter(panes)
   }
   async enter(panes: Panes) {
@@ -53,8 +58,11 @@ class FullScreen {
     this.unheard = null
     await this.window(false)
   }
+  windowIs(on: boolean) {
+    if (keepsChrome()) this.on = on
+  }
   stir(now: number = Date.now()) {
-    if (!this.on || (!this.idle && now - this.stirred < STIR)) return
+    if (!this.hides || (!this.idle && now - this.stirred < STIR)) return
     this.stirred = now
     this.wake()
   }
@@ -67,6 +75,15 @@ class FullScreen {
   private wake() {
     this.idle = false
     this.fading()
+  }
+  private async turnWindow() {
+    try {
+      const window = await currentWindow()
+      this.on = !(await window.isFullscreen())
+      await window.setFullscreen(this.on)
+    } catch {
+      // The window stays as it was, and so does the bar.
+    }
   }
   private async window(on: boolean) {
     try {

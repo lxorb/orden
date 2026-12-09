@@ -39,7 +39,7 @@ export function followDrawers(host: HTMLElement): () => void {
     letGo()
     const touch = single(event)
     if (!touch || !isFinger(pointer) || isStylus(touch)) return
-    if (fullscreen.on) return
+    if (fullscreen.hides) return
     const atEdge = [drawer, rightDrawer].some((one) => one.there && fromEdge(touch.clientX, one.sign) <= edge)
     const under = document.elementFromPoint(touch.clientX, touch.clientY)
     if (ownsGesture(under, host, atEdge)) return

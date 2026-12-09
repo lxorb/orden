@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest'
-import { type Resizable, WindowState } from './window-state.svelte'
+import { describe, expect, test, vi } from 'vitest'
+import { FULL_SCREEN_TURNED, type Resizable, WindowState } from './window-state.svelte'
 
 class FakeWindow implements Resizable {
   maximized = false
@@ -118,5 +118,26 @@ describe('whether the window is full screen', () => {
     await settled()
     expect(state.fullscreen).toBe(false)
     stop()
+  })
+  test('reads it again when the window says it turned, after its last resize', async () => {
+    const page = new EventTarget()
+    vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
+    vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
+    try {
+      const { window, state, stop } = await following()
+      window.resize(false, true)
+      await settled()
+      window.fullscreen = false
+      page.dispatchEvent(new Event(FULL_SCREEN_TURNED))
+      await settled()
+      expect(state.fullscreen).toBe(false)
+      stop()
+      window.fullscreen = true
+      page.dispatchEvent(new Event(FULL_SCREEN_TURNED))
+      await settled()
+      expect(state.fullscreen).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

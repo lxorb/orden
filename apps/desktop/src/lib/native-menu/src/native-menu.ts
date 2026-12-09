@@ -186,9 +186,6 @@ export function standInWay(key: string | null, seen: SeenKey | null, now: number
   if (key && seenNow(key, seen, now)) return seen.event.defaultPrevented ? 'done' : 'native'
   return key && !away ? 'keystroke' : 'native'
 }
-export function leftFullscreen(was: boolean, now: boolean, appOn: boolean): boolean {
-  return was && !now && appOn
-}
 const FINDING = ['edit.find', 'edit.replace', 'edit.find-next', 'edit.find-previous']
 const SMALL = new Set(
   'a an the and but for nor or so yet as at by from in into of off on onto out per to up via with'.split(' '),

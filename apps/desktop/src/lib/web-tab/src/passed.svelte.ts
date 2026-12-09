@@ -36,7 +36,7 @@ export function answer(tab: string, page: Page, key: Passed): void {
   const tapped = TAPS[key]
   if (tapped) void doubleTaps().then(({ heard }) => heard(tapped))
   else if (key === 'address') addressing.asked = { page }
-  else if (key === 'escape') void fullscreen.leave()
+  else if (key === 'escape' && fullscreen.hides) void fullscreen.leave()
   else if (key === 'find' || key === 'next' || key === 'previous') sought(tab, page, key)
   else if (key === 'install' && page.url)
     void import('./extensions.svelte').then(({ extensions }) => extensions.installFrom(tab, page.url ?? ''))

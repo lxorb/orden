@@ -8,7 +8,6 @@ import {
   keyRuns,
   keystrokeOf,
   letPass,
-  leftFullscreen,
   type MenuBarSources,
   type NativeEntry,
   type NativeItem,
@@ -460,18 +459,6 @@ describe('a stand-in pressed by its key', () => {
       expect(standInWay(one.key, null, 1050, true)).toBe('native')
     }
     expect(standInWay(null, null, 1050, false)).toBe('native')
-  })
-})
-describe('full screen, left by the window', () => {
-  test('takes the app’s own with it, and nothing else does', () => {
-    expect(leftFullscreen(true, false, true)).toBe(true)
-    for (const [was, now, on] of [
-      [false, true, false],
-      [false, false, true],
-      [true, true, true],
-      [true, false, false],
-    ] as const)
-      expect(leftFullscreen(was, now, on)).toBe(false)
   })
 })
 describe('the windows that have a strip of their own', () => {

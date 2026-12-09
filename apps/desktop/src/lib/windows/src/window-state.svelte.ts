@@ -4,6 +4,7 @@ export interface Resizable {
   toggleMaximize(): Promise<void>
   onResized(handler: () => void): Promise<() => void>
 }
+export const FULL_SCREEN_TURNED = 'orden-full-screen'
 export class WindowState {
   maximized = $state(false)
   fullscreen = $state(false)
@@ -11,7 +12,13 @@ export class WindowState {
     const watching = { alive: true, stop: null as (() => void) | null }
     void open().then(async (window) => {
       const read = () => void this.read(window, watching)
-      const stop = await window.onResized(read)
+      const unheard = await window.onResized(read)
+      const page: Partial<EventTarget> = globalThis
+      const stop = () => {
+        unheard()
+        page.removeEventListener?.(FULL_SCREEN_TURNED, read)
+      }
+      page.addEventListener?.(FULL_SCREEN_TURNED, read)
       if (watching.alive) {
         watching.stop = stop
         read()

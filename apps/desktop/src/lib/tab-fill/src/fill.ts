@@ -6,7 +6,7 @@ import { mayFill } from './rules'
 
 let going = false
 export async function toggleFill(tabId?: string): Promise<void> {
-  if (fullscreen.on) await fullscreen.leave()
+  if (fullscreen.hides) await fullscreen.leave()
   else if (workspace.panes.fills === null) return fill(tabId)
   unfill()
 }

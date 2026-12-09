@@ -50,7 +50,7 @@ test('the sidebar draws its separators with the seam, never with a line of its o
 test('every full mode makes the card flush through one condition', () => {
   const app = read('../App.svelte')
   expect(app).toMatch(/const flush = \$derived\(bare \|\| filled\)/)
-  expect(app).toMatch(/const bare = \$derived\(fullscreen\.on \|\| alone\.on\)/)
+  expect(app).toMatch(/const bare = \$derived\(fullscreen\.hides \|\| alone\.on\)/)
   expect(app).toMatch(/const filled = \$derived\(workspace\.panes\.fills !== null\)/)
   const rule = /main\.flush,[^{]*\{([^}]*)\}/.exec(app)?.[1] ?? ''
   for (const token of ['--card-radius', '--card-inset', '--card-edge', '--card-shadow']) {

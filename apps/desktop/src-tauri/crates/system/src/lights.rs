@@ -1,4 +1,6 @@
 const BAR: f64 = 38.0;
+#[cfg(target_os = "macos")]
+const TURNED: &str = "orden-full-screen";
 const LEFT: f64 = 12.0;
 fn spot(
     button: (f64, f64),
@@ -21,7 +23,13 @@ pub fn hold(window: &tauri::WebviewWindow) {
         return;
     };
     let pointer = pointer as usize;
-    let placing = move || native::hold(pointer as *mut std::ffi::c_void);
+    let page = window.clone();
+    let tell = move |over: f64| {
+        let _ = page.eval(format!(
+            "document.documentElement.style.setProperty('--menu-bar', '{over}px'); dispatchEvent(new Event('{TURNED}'))"
+        ));
+    };
+    let placing = move || native::hold(pointer as *mut std::ffi::c_void, tell);
     if objc2::MainThreadMarker::new().is_some() {
         placing();
     } else {
@@ -40,7 +48,9 @@ mod native {
     use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, NSObject, ProtocolObject, Sel};
     use objc2::{define_class, msg_send, sel, AllocAnyThread, DefinedClass};
     use objc2_app_kit::{
-        NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton, NSWindowStyleMask,
+        NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton,
+        NSWindowDidEnterFullScreenNotification, NSWindowDidExitFullScreenNotification,
+        NSWindowDidMoveNotification, NSWindowDidResizeNotification, NSWindowStyleMask,
     };
     use objc2_foundation::{
         NSNotification, NSNotificationCenter, NSObjectProtocol, NSOperationQueue, NSPoint,
@@ -168,6 +178,22 @@ mod native {
         }
         PLACING.set(false);
     }
+    fn over(window: &NSWindow, light: &NSView) -> f64 {
+        if !window.styleMask().contains(NSWindowStyleMask::FullScreen) {
+            return 0.0;
+        }
+        let Some(bar) = light.window() else {
+            return 0.0;
+        };
+        if std::ptr::eq(Retained::as_ptr(&bar), window)
+            || !bar.isVisible()
+            || bar.alphaValue() <= 0.0
+        {
+            return 0.0;
+        }
+        let top = window.frame().origin.y + window.frame().size.height;
+        (top - bar.frame().origin.y).max(0.0).round()
+    }
     fn original_of(view: &NSView) -> Option<&'static AnyClass> {
         let mut class = view.class();
         loop {
@@ -216,7 +242,7 @@ mod native {
         }
     }
     #[allow(unsafe_code)]
-    pub fn hold(pointer: *mut c_void) {
+    pub fn hold(pointer: *mut c_void, tell: impl Fn(f64) + 'static) {
         if pointer.is_null() {
             return;
         }
@@ -259,6 +285,44 @@ mod native {
                 )
             };
             observers.push(observer);
+        }
+        let (weak, light) = (Weak::from_retained(&window), Weak::from_retained(&lights[0]));
+        let told = Cell::new(0.0);
+        let turned = RcBlock::new(move |notice: NonNull<NSNotification>| {
+            let (Some(window), Some(light)) = (weak.load(), light.load()) else {
+                return;
+            };
+            let notice = unsafe { notice.as_ref() };
+            let ours = notice.object().is_some_and(|one| {
+                let one = Retained::as_ptr(&one).cast::<NSWindow>();
+                std::ptr::eq(one, Retained::as_ptr(&window))
+                    || light.window().is_some_and(|bar| std::ptr::eq(one, Retained::as_ptr(&bar)))
+            });
+            if !ours {
+                return;
+            }
+            let now = over(&window, &light);
+            let name = notice.name();
+            let turned = unsafe {
+                *name == *NSWindowDidEnterFullScreenNotification
+                    || *name == *NSWindowDidExitFullScreenNotification
+            };
+            if turned || (now - told.get()).abs() > 0.5 {
+                told.set(now);
+                tell(now);
+            }
+        });
+        for name in unsafe {
+            [
+                NSWindowDidEnterFullScreenNotification,
+                NSWindowDidExitFullScreenNotification,
+                NSWindowDidMoveNotification,
+                NSWindowDidResizeNotification,
+            ]
+        } {
+            observers.push(unsafe {
+                centre.addObserverForName_object_queue_usingBlock(Some(name), None, None, &turned)
+            });
         }
         let watch = Watch::alloc().set_ivars(Held { observers, own });
         let watch: Retained<Watch> = unsafe { msg_send![super(watch), init] };
@@ -326,6 +390,12 @@ mod tests {
             pixels(tokens, "--traffic-lights") >= last_light_ends + 4.0,
             "--traffic-lights must clear the zoom button, which ends at {last_light_ends}"
         );
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_page_hears_a_full_screen_turn_by_the_name_it_listens_for() {
+        let page = include_str!("../../../../src/lib/windows/src/window-state.svelte.ts");
+        assert!(page.contains(&format!("'{}'", super::TURNED)));
     }
     #[test]
     fn tao_is_not_asked_to_place_them_too() {

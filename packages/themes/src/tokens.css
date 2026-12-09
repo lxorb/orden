@@ -106,6 +106,7 @@
   --touch-pad: 14px;
   --touch-indent: 18px;
   --keyboard: 0px;
+  --menu-bar: 0px;
   --touch-bottom: max(var(--space-4), calc(var(--space-4) + var(--inset-bottom) - var(--keyboard)));
   --edge-bottom: max(var(--space-2), calc(var(--inset-bottom) - var(--keyboard)));
   --inset-top: env(safe-area-inset-top, 0px);

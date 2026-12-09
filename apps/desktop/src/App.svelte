@@ -152,7 +152,7 @@
   const canWriteHere = $derived(pageLock.editable(workspace.active?.note))
   const filled = $derived(workspace.panes.fills !== null)
   treeView.shown = Tree
-  const bare = $derived(fullscreen.on || alone.on)
+  const bare = $derived(fullscreen.hides || alone.on)
   const flush = $derived(bare || filled)
   const built = { left: false, right: false }
   const keptLeft = $derived((built.left ||= workspace.panel !== null || startup.reached('left')))
@@ -313,7 +313,7 @@
     if (paletteWords.words !== null) palette = true
   })
   $effect(() => closeOnBack(menu.open, () => menu.hide()))
-  $effect(() => closeOnBack(fullscreen.on, () => void fullscreen.leave()))
+  $effect(() => closeOnBack(fullscreen.hides, () => void fullscreen.leave()))
   const phoneShell = retried(() => import('./lib/phone/src/api').then((one) => one.loadPhoneShell()))
   const screens = new Screens()
   let wasListed = false
@@ -578,7 +578,7 @@
   function onKeydown(event: KeyboardEvent) {
     if (macMenuKey(event)) return
     if (event.key === 'Escape' && overlays.escape(event)) return
-    if (event.key === 'Escape' && fullscreen.on) {
+    if (event.key === 'Escape' && fullscreen.hides) {
       const holder = document.activeElement
       queueMicrotask(() => {
         if (escapeLeaves(event.defaultPrevented, holder)) void fullscreen.leave()
@@ -802,7 +802,7 @@
           {/if}
         </div>
 
-        {#if fullscreen.on && workspace.active?.kind !== 'web'}
+        {#if fullscreen.hides && workspace.active?.kind !== 'web'}
           {#await quietly(fullscreenWayOut()) then WayOut}
             <WayOut />
           {/await}
@@ -964,6 +964,7 @@
 <style>
   main {
     --leave-size: 30px;
+    padding-top: var(--menu-bar);
     display: flex;
     flex-direction: column;
     height: calc(100vh - var(--orden-band, 0px));

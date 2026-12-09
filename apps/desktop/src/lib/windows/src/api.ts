@@ -15,7 +15,7 @@ export {
 } from './row-window'
 export { ListView, measuredRow, tokenFloor, tokenRow } from './row-window.svelte'
 export type { Showing, WindowDocument } from './window-document'
-export { type Resizable, WindowState } from './window-state.svelte'
+export { FULL_SCREEN_TURNED, type Resizable, WindowState } from './window-state.svelte'
 export const windowDocuments = () => import('./window-document')
 export const elsewhere: {
   hear: ((event: string, then: (event: Event<unknown>) => void) => Promise<UnlistenFn>) | null

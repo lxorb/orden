@@ -5,14 +5,20 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const asked: boolean[] = []
 let refuses = false
+let mac = false
+let full = false
 vi.mock('../../platform/src/api', async (actual) => ({
   ...(await actual<typeof import('../../platform/src/api')>()),
   isMobile: false,
+  isDesktop: true,
+  platform: () => (mac ? 'macos' : 'linux'),
   currentWindow: () =>
     Promise.resolve({
+      isFullscreen: () => Promise.resolve(full),
       setFullscreen: (on: boolean) => {
         if (refuses) return Promise.reject(new Error('not here'))
         asked.push(on)
+        full = on
         return Promise.resolve()
       },
     }),
@@ -33,11 +39,14 @@ let panes = twoPanes()
 beforeEach(() => {
   asked.length = 0
   refuses = false
+  mac = false
+  full = false
   panes = twoPanes()
   vi.useFakeTimers()
 })
 afterEach(async () => {
   vi.useRealTimers()
+  mac = false
   await fullscreen.leave()
 })
 describe('turning it on and off', () => {
@@ -77,6 +86,45 @@ describe('turning it on and off', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+describe('on a Mac, as its browsers do', () => {
+  test('the window goes full screen and the app stays: the bars, the sidebars, every pane', async () => {
+    mac = true
+    await fullscreen.toggle(panes)
+    expect(fullscreen.on).toBe(true)
+    expect(fullscreen.hides).toBe(false)
+    expect(panes.fills).toBe(null)
+    expect(asked).toEqual([true])
+    await fullscreen.toggle(panes)
+    expect(fullscreen.on).toBe(false)
+    expect(asked).toEqual([true, false])
+  })
+  test('the green button is the same full screen, and the keys leave it', async () => {
+    mac = true
+    full = true
+    fullscreen.windowIs(true)
+    expect(fullscreen.on).toBe(true)
+    await fullscreen.toggle(panes)
+    expect(asked).toEqual([false])
+    fullscreen.windowIs(false)
+    expect(fullscreen.on).toBe(false)
+  })
+  test('a window that has nothing open goes full screen too', async () => {
+    mac = true
+    await fullscreen.toggle(twoPanes({ left: null, right: null }))
+    expect(fullscreen.on).toBe(true)
+  })
+  test('the way out never shows, as there is no empty screen to find a way out of', async () => {
+    mac = true
+    await fullscreen.toggle(panes)
+    fullscreen.stir()
+    vi.advanceTimersByTime(IDLE + 10)
+    expect(fullscreen.hides).toBe(false)
+  })
+  test('elsewhere the window saying so changes nothing', () => {
+    fullscreen.windowIs(true)
+    expect(fullscreen.on).toBe(false)
   })
 })
 describe('the way out', () => {
@@ -212,7 +260,7 @@ describe('the shell', () => {
     return found
   }
   test('the app leaves: the file list, both bars, the round button', () => {
-    expect(app).toContain('const bare = $derived(fullscreen.on || alone.on)')
+    expect(app).toContain('const bare = $derived(fullscreen.hides || alone.on)')
     expect(app).toContain('{#if !bare}')
     expect(app).toContain('{#if hasStatusBar(workspace.active?.kind) && !bare && !filled}')
     expect(app).toContain('&& !bare}\n    <button class="fab"')
@@ -229,15 +277,15 @@ describe('the shell', () => {
     expect(app).toContain('{#await quietly(fullscreenWayOut()) then WayOut}')
     expect(wayOut).toContain('title="Leave fullscreen"')
     expect(wayOut).toContain('onclick={() => void fullscreen.leave()}')
-    expect(app).toContain("if (event.key === 'Escape' && fullscreen.on) {")
-    expect(app).toContain('closeOnBack(fullscreen.on, () => void fullscreen.leave())')
+    expect(app).toContain("if (event.key === 'Escape' && fullscreen.hides) {")
+    expect(app).toContain('closeOnBack(fullscreen.hides, () => void fullscreen.leave())')
     expect(menu).toContain("run: entry('app.fullscreen')")
     expect(menu).toContain('fullscreen: () => void fullscreen.toggle(workspace.panes)')
   })
   test('is not an overlay, because nothing is drawn over the document for it', () => {
     expect(app).not.toContain('fullscreen.on ? overlays.show')
     const escape = app.indexOf('overlays.escape(event)')
-    const leaving = app.indexOf("if (event.key === 'Escape' && fullscreen.on) {")
+    const leaving = app.indexOf("if (event.key === 'Escape' && fullscreen.hides) {")
     expect(escape).toBeGreaterThan(-1)
     expect(leaving).toBeGreaterThan(escape)
   })
@@ -252,7 +300,7 @@ describe('the shell', () => {
   })
   test('a web tab is its page and nothing else', () => {
     const web = readFileSync(`${SOURCE}lib/web-tab/src/WebTab.svelte`, 'utf8')
-    expect(web).toContain('<div class="head" class:gone={fullscreen.on}')
-    expect(app).toContain("{#if fullscreen.on && workspace.active?.kind !== 'web'}")
+    expect(web).toContain('<div class="head" class:gone={fullscreen.hides}')
+    expect(app).toContain("{#if fullscreen.hides && workspace.active?.kind !== 'web'}")
   })
 })

@@ -153,7 +153,7 @@
       may: () =>
         workspace.panel === null &&
         !viewport.drawer &&
-        !fullscreen.on &&
+        !fullscreen.hides &&
         !alone.on &&
         workspace.panes.fills === null &&
         overlays.depth === 0,
