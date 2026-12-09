@@ -85,7 +85,11 @@ case "${1:-use}" in
     lock_version=$(sed -n '/^name = "cef"$/{n;s/^version = "\(.*\)"$/\1/p}' "$app/linux/Cargo.lock" | head -1)
     engine="${lock_version#*+}"
     if [ ! -f "$dir/archive.json" ] || ! grep -q "cef_binary_$engine+" "$dir/archive.json"; then
-      read -r name sha1 < <(curl -fsSL https://cef-builds.spotifycdn.com/index.json | node -e '
+      work=$(mktemp -d)
+      trap 'rm -rf "$work"' EXIT
+      fetch=(curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --speed-limit 1000 --speed-time 60)
+      "${fetch[@]}" -o "$work/index.json" https://cef-builds.spotifycdn.com/index.json
+      read -r name sha1 < <(node -e '
 const [platform, engine] = process.argv.slice(1);
 let text = "";
 process.stdin.on("data", (chunk) => (text += chunk));
@@ -94,11 +98,9 @@ process.stdin.on("end", () => {
   const archive = one && one.files.find((f) => f.type === "minimal");
   if (archive) console.log(archive.name, archive.sha1);
 });
-' "$platform" "$engine") || true
+' "$platform" "$engine" <"$work/index.json") || true
       [ -n "${name:-}" ] || { echo "the CEF index has no $engine for $platform" >&2; exit 1; }
-      work=$(mktemp -d)
-      trap 'rm -rf "$work"' EXIT
-      curl -fsSL -o "$work/$name" "https://cef-builds.spotifycdn.com/${name//+/%2B}"
+      "${fetch[@]}" -o "$work/$name" "https://cef-builds.spotifycdn.com/${name//+/%2B}"
       echo "$sha1  $work/$name" | sha1sum -c -
       tar -xjf "$work/$name" -C "$work"
       root="$work/${name%.tar.bz2}"
