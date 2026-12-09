@@ -8,7 +8,7 @@ import shutil
 import sys
 import time
 from ctypes import wintypes
-from probe_app import close_app, main_window
+from probe_app import close_app, main_window, sized
 
 HERE = pathlib.Path(__file__).resolve().parent
 WM_KEYDOWN = 0x0100
@@ -24,7 +24,12 @@ PAGE = b"""<!doctype html>
 <div style="height:2000px"></div>
 </body>
 """
+WIDGET = "Chrome_WidgetWin_1"
+HOST = "CefBrowserWindow"
 user32 = ctypes.WinDLL("user32", use_last_error=True) if sys.platform == "win32" else None
+if user32 is not None:
+    user32.GetParent.restype = wintypes.HWND
+    user32.GetParent.argtypes = [wintypes.HWND]
 kernel32 = ctypes.WinDLL("kernel32") if sys.platform == "win32" else None
 def borrowed():
     spec = importlib.util.spec_from_file_location("switch", HERE / "web-switch-probe.py")
@@ -51,12 +56,22 @@ def engines(window: int) -> list[tuple[int, int, bool]]:
     assert user32 is not None
     made = []
     for one in children(window):
-        if class_of(one) != "WRY_WEBVIEW":
+        if (user32.GetParent(wintypes.HWND(one)) or 0) != window:
             continue
-        inside = [child for child in children(one) if class_of(child) == "Chrome_WidgetWin_1"]
+        kind = class_of(one)
+        inside = [one] if kind == WIDGET else [child for child in children(one) if class_of(child) == WIDGET] if kind == HOST else []
         if inside:
             made.append((one, inside[0], bool(user32.IsWindowVisible(wintypes.HWND(one)))))
     return made
+def tree(window: int) -> str:
+    assert user32 is not None
+    def line(one: int) -> str:
+        box = wintypes.RECT()
+        user32.GetWindowRect(wintypes.HWND(one), ctypes.byref(box))
+        shown = "shown" if user32.IsWindowVisible(wintypes.HWND(one)) else "hidden"
+        parent = user32.GetParent(wintypes.HWND(one)) or 0
+        return f"0x{one:X} {class_of(one)} in 0x{parent:X}, {shown}, {box.left},{box.top},{box.right},{box.bottom}"
+    return "; ".join(line(one) for one in children(window))
 def area(hwnd: int) -> int:
     assert user32 is not None
     box = wintypes.RECT()
@@ -176,6 +191,8 @@ def main() -> int:
         while not window and time.perf_counter() < until:
             window = main_window(running.pid)
             time.sleep(0.2)
+        if window:
+            sized(window, 1280, 860)
         app.open("Idea.md", switch.SPACE)
         time.sleep(3)
         app.open("A form.url")
@@ -185,7 +202,7 @@ def main() -> int:
         found = engines(window)
         shown = [one for one in found if one[2]]
         if len(shown) != 2:
-            raise SystemExit(f"expected the app's page and the site's on screen, found {found}")
+            raise SystemExit(f"expected the app's page and the site's on screen, found {found} among {tree(window)}")
         shown.sort(key=lambda one: -area(one[0]))
         ours, page = shown[0][1], shown[1][1]
         said["threads share one queue"] = {

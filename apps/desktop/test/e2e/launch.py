@@ -35,12 +35,6 @@ the first, with the webview's profile and caches in place and one note open, the
 somebody reopens the app they closed. A primed launch between the two opens that note
 and is not counted.
 
-**Throttled** (`--throttle 4`) is the slow device, as Chrome's own DevTools makes one:
-the page is reloaded inside a warm launch with the webview's main thread slowed four
-times through the DevTools protocol, on a port the probe alone is given. Only the page
-is slowed - the window and the webview's own start are the machine's - so the figure
-reported is the unslowed native half of a warm launch plus the slowed page.
-
 One step in the table is not the app's own: `window shown, as Windows reports it` is
 the window manager's answer, polled from here, because that step happens before there
 is a page to say so.
@@ -132,24 +126,7 @@ def machine() -> str:
         memory = f", {psutil.virtual_memory().total / 2**30:.0f} GB"
     except ImportError:
         pass
-    webview = "?"
-    for hive, path in (
-        (
-            winreg.HKEY_LOCAL_MACHINE,
-            r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
-        ),
-        (
-            winreg.HKEY_LOCAL_MACHINE,
-            r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
-        ),
-    ):
-        try:
-            with winreg.OpenKey(hive, path) as key:
-                webview = str(winreg.QueryValueEx(key, "pv")[0])
-                break
-        except OSError:
-            continue
-    return f"{name}, {cores} threads{memory}, Windows {platform.version()}, WebView2 {webview}"
+    return f"{name}, {cores} threads{memory}, Windows {platform.version()}"
 def corpus(kind: str, into: pathlib.Path) -> None:
     space = into / ("Big" if kind == "big" else "Notes")
     space.mkdir(parents=True, exist_ok=True)
@@ -229,7 +206,6 @@ def launched(
     *,
     cold: bool,
     then=None,
-    args: dict | None = None,
 ) -> dict:
     if cold:
         wipe(identifier)
@@ -240,7 +216,6 @@ def launched(
         **os.environ,
         "ORDEN_TRACE_STARTUP": "1",
         "ORDEN_SPACES_DIR": str(spaces),
-        **(args or {}),
     }
     begun = time.perf_counter()
     app = run_probe(exe, env=environment, quiet=True)
@@ -293,50 +268,6 @@ def opened_note(identifier: str):
         time.sleep(3)
         return read
     return run
-def throttled(identifier: str, rate: float):
-    def run(_app, read: dict) -> dict:
-        from playwright.sync_api import sync_playwright
-        port_file = next(local(identifier).rglob("DevToolsActivePort"), None)
-        if port_file is None:
-            say("no DevTools port: the probe was not started with one")
-            return read
-        port = port_file.read_text().splitlines()[0].strip()
-        with sync_playwright() as driver:
-            browser = driver.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
-            page = next(
-                (
-                    one
-                    for context in browser.contexts
-                    for one in context.pages
-                    if "tauri.localhost" in one.url or one.url.startswith("tauri:")
-                ),
-                None,
-            )
-            if page is None:
-                say("no app page behind the DevTools port")
-                return read
-            session = page.context.new_cdp_session(page)
-            session.send("Emulation.setCPUThrottlingRate", {"rate": rate})
-            page.reload(wait_until="commit")
-            marks: dict[str, float] = {}
-            until = time.monotonic() + PATIENCE
-            while time.monotonic() < until:
-                try:
-                    marks = page.evaluate(
-                        "() => Object.fromEntries(performance.getEntriesByType('mark')"
-                        ".filter((one) => one.name.startsWith('orden: '))"
-                        ".map((one) => [one.name.slice(7), one.startTime]))"
-                    )
-                except Exception:  # noqa: BLE001 - the page is mid-navigation
-                    marks = {}
-                if "launch order finished" in marks:
-                    break
-                time.sleep(0.2)
-            session.send("Emulation.setCPUThrottlingRate", {"rate": 1})
-            browser.close()
-        read["throttled"] = {"rate": rate, "marks": marks}
-        return read
-    return run
 def table(runs: list[dict], what: str) -> dict[str, float]:
     names: list[str] = []
     for run in runs:
@@ -374,7 +305,6 @@ def main() -> int:
     ask.add_argument("--runs", type=int, default=7, help="launches per row, cold and warm")
     ask.add_argument("--corpus", default="both", choices=["empty", "big", "both"])
     ask.add_argument("--only", choices=["cold", "warm"], help="one half of the table")
-    ask.add_argument("--throttle", type=float, default=0, help="also a warm launch slowed this many times")
     ask.add_argument("--json", type=pathlib.Path, help="every launch's line, written here")
     told = ask.parse_args()
     if not told.exe.exists():
@@ -418,40 +348,6 @@ def main() -> int:
                     kept[f"warm {kind}"] = warm
                     medians = table(warm, f"warm, {kind} ({before} before, {after} after)")
                     summary.append(f"warm {kind}: " + ", ".join(phases(medians)))
-                if told.throttle and warm:
-                    slowed = []
-                    port = {"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--remote-debugging-port=0"}
-                    for at in range(told.runs):
-                        one = launched(
-                            told.exe,
-                            told.identifier,
-                            spaces,
-                            cold=False,
-                            then=throttled(told.identifier, told.throttle),
-                            args=port,
-                        )
-                        if one.get("throttled", {}).get("marks"):
-                            slowed.append(one["throttled"]["marks"])
-                        say(f"{told.throttle:g}x {kind} {at + 1} of {told.runs}: read")
-                    if slowed:
-                        native = statistics.median(
-                            next(s["at"] for s in run["steps"] if s["step"] == "window: page requested")
-                            for run in warm
-                            if any(s["step"] == "window: page requested" for s in run["steps"])
-                        )
-                        print()
-                        print(
-                            f"{told.throttle:g}x slower page, {kind}, median of {len(slowed)}, "
-                            f"on top of {native:.0f} ms of warm native launch to the page request:"
-                        )
-                        names = sorted(
-                            {name for marks in slowed for name in marks},
-                            key=lambda name: statistics.median(m[name] for m in slowed if name in m),
-                        )
-                        for name in names:
-                            page = statistics.median(m[name] for m in slowed if name in m)
-                            print(f"  {name[:52]:52} {page:9.1f}  total {native + page:9.1f}")
-                        kept[f"throttled {kind}"] = [{"native": native, "marks": m} for m in slowed]
     print()
     for line in summary:
         print(line)

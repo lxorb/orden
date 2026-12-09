@@ -319,7 +319,7 @@ def main() -> int:
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     if sys.platform not in ("win32", "darwin"):
-        print("this drive is for WebView2 and WKWebView; the Linux engines are driven by test/e2e/pages-words.py")
+        print("this drive is for the Windows and macOS builds; the Linux engines are driven by test/e2e/pages-words.py")
         return 0
     engine: Any = Windows() if sys.platform == "win32" else Mac()
     config = config_of(args.identifier)

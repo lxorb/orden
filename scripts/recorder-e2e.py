@@ -210,7 +210,7 @@ def drive(app: pathlib.Path, given: str | None) -> None:
         time.sleep(1.5)
 def main() -> int:
     if sys.platform != "win32":
-        print("this drive is about the WebView2 permission request", flush=True)
+        print("this drive drives a Windows build", flush=True)
         return 0
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", required=True, type=pathlib.Path)

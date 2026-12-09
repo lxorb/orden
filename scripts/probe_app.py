@@ -32,6 +32,7 @@ SWP_NOMOVE = 0x0002
 SWP_NOZORDER = 0x0004
 SWP_NOACTIVATE = 0x0010
 GW_OWNER = 4
+SPI_GETWORKAREA = 0x0030
 GWL_EXSTYLE = -20
 WS_EX_LAYERED = 0x0008_0000
 LWA_ALPHA = 0x0000_0002
@@ -461,10 +462,15 @@ def idle_seconds() -> float:
     if not user32.GetLastInputInfo(ctypes.byref(last)):
         return 0.0
     return ((kernel32.GetTickCount() - last.dwTime) & 0xFFFFFFFF) / 1000
-def sized(hwnd: int, width: int, height: int) -> None:
+def sized(hwnd: int, width: int, height: int) -> tuple[int, int]:
     assert user32 is not None
+    work = wintypes.RECT()
+    user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(work), 0)
+    width = min(width, work.right - work.left - 24)
+    height = min(height, work.bottom - work.top - 24)
     user32.SetWindowPos(
         hwnd, None, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
     )
+    return width, height
 def spaces_folder(name: str) -> pathlib.Path:
     return pathlib.Path(tempfile.mkdtemp(prefix=f"orden-{name}-spaces-"))

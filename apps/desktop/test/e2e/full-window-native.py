@@ -9,10 +9,10 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 from typing import Any
-from harness import ROOT, Drive, Native, end, identifier_of
+from harness import ROOT, Drive, Native, end
 
 NEEDS = ("native",)
-DRIVE = Drive(__file__, served=False, known={"the page never came up beside the app's own": "#2314"})
+DRIVE = Drive(__file__, served=False)
 say, wrong = DRIVE.say, DRIVE.wrong
 SPACE = "Full window"
 PAGE = "A page"
@@ -63,9 +63,8 @@ def near(one: tuple[int, ...], other: tuple[int, ...], slack: int = 2) -> bool:
 def drive(_browser: object) -> None:
     if sys.platform != "win32":
         raise SystemExit("this probe drives a Windows build")
-    exe = Path(os.environ["ORDEN_PROBE_EXE"])
-    identifier = identifier_of(exe)
-    native = Native(DRIVE, exe)
+    native = Native(DRIVE, Path(os.environ["ORDEN_PROBE_EXE"]))
+    identifier = native.identifier
     switch = borrowed("switch", "web-switch-probe.py")
     cursor = borrowed("cursor", "web-cursor-probe.py")
     user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -85,20 +84,23 @@ def drive(_browser: object) -> None:
     port, secret = switch.endpoint(identifier, 90, unlike=port)
     asked = switch.App(port, secret)
     window = window_of(native, app)
-    native.probe.sized(window, 1280, 860)
+    say(f"window {native.probe.sized(window, 1280, 860)}, within the screen's work area")
     time.sleep(1.5)
-    asked.open("Idea.md", SPACE)
+    say(f"open Idea.md: {asked.open('Idea.md', SPACE)}")
     time.sleep(2)
-    asked.open(f"{PAGE}.url")
+    say(f"open {PAGE}.url: {asked.open(f'{PAGE}.url')}")
     site = 0
     until = time.perf_counter() + 60
     while not site and time.perf_counter() < until:
+        if app.poll() is not None:
+            raise SystemExit(f"the app ended with {app.returncode} before the page came up")
         shown = [one for one in cursor.engines(window) if one[2]]
         if len(shown) == 2:
             site = min(shown, key=lambda one: cursor.area(one[0]))[0]
         time.sleep(0.3)
     if not site:
-        wrong("the page never came up beside the app's own")
+        said = asked.ask(HOLE + ".concat(' ' + JSON.stringify([document.visibilityState, innerWidth, innerHeight, orden.workspace.active?.kind]))")
+        wrong(f"the page never came up beside the app's own: {said}; {cursor.tree(window)}")
         return
     time.sleep(1)
     content = content_of(window, user32)

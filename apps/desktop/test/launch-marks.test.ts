@@ -33,12 +33,4 @@ describe('the launch marks a drive waits for', () => {
     )
     expect(wrong).toEqual([])
   })
-  test('and a drive that lists them all strips exactly that prefix', () => {
-    const listed = /\.startsWith\((['"])(\w+: )\1\)\)?[\s\S]{0,120}?\.slice\((\d+)\)/g
-    const found = DRIVES.flatMap(({ path, text }) =>
-      [...text.matchAll(listed)].map((one) => ({ path, prefix: one[2], cut: Number(one[3]) })),
-    )
-    expect(found.length).toBeGreaterThan(0)
-    expect(found.filter((one) => one.prefix !== PREFIX || one.cut !== PREFIX.length)).toEqual([])
-  })
 })
