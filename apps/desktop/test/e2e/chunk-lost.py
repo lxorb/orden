@@ -9,8 +9,12 @@ say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
 PALETTE = "**/assets/Palette-*.js"
 ENTRY = re.compile(r'(<script type="module"[^>]*src="[^"]+\.js)"')
 PALETTE_OPEN = "() => !!document.querySelector('.palette[role=dialog]')"
+OFFER = ".notices .reload button"
+def offers(word: str) -> str:
+    return f"() => document.querySelector('{OFFER}')?.textContent.trim() === '{word}'"
 MARK = "() => { window.__beforeReload = true }"
 SAME_PAGE = "() => window.__beforeReload === true"
+LAUNCHED = "() => performance.getEntriesByName('orden: launch order finished').length > 0"
 RELOADED = "() => document.querySelector('script[type=module][src]')?.getAttribute('src').includes('deploy=2')"
 def press_for_palette(page: Page) -> bool:
     page.mouse.click(600, 400)
@@ -28,22 +32,28 @@ def same_build(browser: Browser) -> None:
     asked = lose(page, PALETTE)
     DRIVE.open(page)
     page.evaluate(MARK)
-    offered = "() => !!document.querySelector('.notices .reload button')"
-    if not DRIVE.waited(page, offered, "Reload on offer"):
+    if not DRIVE.waited(page, LAUNCHED, "the end of the launch, parts loaded ahead and all"):
         return
     say(f"    the palette's chunk was asked for {asked.asked} time(s) and refused")
     if not asked.asked:
         wrong("the palette's chunk was never asked for, so nothing was lost")
-    shot(page, "same-build-offered")
+    page.wait_for_timeout(1000)
+    if page.locator(OFFER).count():
+        wrong("a part nobody opened put up a notice")
     if press_for_palette(page):
         wrong("Ctrl+O opened a palette whose chunk never arrived")
-    else:
-        say("    Ctrl+O does nothing, as Chromium will not fetch the chunk again")
+    if not DRIVE.waited(page, offers("Retry"), "Retry once the palette is asked for"):
+        return
+    shot(page, "same-build-retry")
+    page.click(OFFER)
+    if not DRIVE.waited(page, offers("Reload"), "Reload after a Retry that failed"):
+        return
+    shot(page, "same-build-reload")
     if not page.evaluate(SAME_PAGE):
         wrong("the page reloaded by itself under the same build")
     asked.found()
     with page.expect_navigation():
-        page.click(".notices .reload button")
+        page.click(OFFER)
     DRIVE.ready(page)
     if press_for_palette(page):
         say("    after Reload, Ctrl+O opens the palette")
@@ -64,7 +74,12 @@ def newer_build(browser: Browser) -> None:
         route.fulfill(response=response, body=body)
     page.context.route(re.compile(r"^[^?#]+://[^/]+/(\?.*)?$"), deployed)
     DRIVE.open(page)
+    page.wait_for_function(LAUNCHED)
+    page.mouse.click(600, 400)
+    page.keyboard.press("Control+O")
+    DRIVE.waited(page, offers("Reload"), "Reload for a palette the newer build no longer has")
     say(f"    the palette's chunk was asked for {asked.asked} time(s) and refused")
+    shot(page, "newer-build-reload")
     asked.found()
     if not DRIVE.waited(page, RELOADED, "the page to reload by itself", patience=30):
         shot(page, "newer-build-stuck")
