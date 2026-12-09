@@ -48,7 +48,7 @@ import { dropUnmade, made, unstackedNames } from './create'
 import { type Outboxed, settle, type SpaceState } from './places'
 import { keepingChange, keptHere } from './keeping'
 import { notWritten, project, setAside, trouble } from './project'
-import { againstBytes, type Merging, type Outgoing, outgoingBytes } from './records'
+import { againstBytes, emptiedRow, type Merging, type Outgoing, outgoingBytes } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { keepLosers, rejoin } from './rejoin'
 import { put, remove, type Change, type EntryRow } from './store'
@@ -502,6 +502,7 @@ export async function readFeed(
 }
 export async function settleDisk(core: Core, space: SpaceState, sending = false) {
   const forgets: Change[] = []
+  const emptied = [...space.emptied].join('\n')
   const moved = await settle(space, {
     disk: core.world.disk,
     join: (folder, path) => core.world.join(folder, path),
@@ -522,6 +523,7 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
   await core.commit([...core.entryChanges(moved), ...forgets, ...placed])
   if (moved.length) core.events.placed?.({ moved: moved.length })
   if (space.emptied.size) await emptiedGone(space, core.world.disk, (root, path) => core.world.join(root, path))
+  if ([...space.emptied].join('\n') !== emptied) await core.commit([put('meta', emptiedRow(space.id, space.emptied))])
 }
 function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!Core.isDocument(entry) || entry.seq === null || !space.isLive(entry.id)) return false

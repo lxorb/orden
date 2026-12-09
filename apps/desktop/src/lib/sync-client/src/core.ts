@@ -7,6 +7,7 @@ import {
   againstOf,
   goneKey,
   goneOf,
+  emptiedOf,
   keepingOf,
   keepKey,
   numbersKey,
@@ -121,6 +122,7 @@ export class Core {
     ])
     const orderings = new Map<string, Ordering>()
     const gones = new Map<string, Gone>()
+    const emptieds = new Map<string, string[]>()
     const keepings = new Map<string, Keeping>()
     const useds = new Map<string, [string, Used][]>()
     for (const row of meta) {
@@ -130,6 +132,8 @@ export class Core {
       if (ordering) orderings.set(ordering.space, ordering.ordering)
       const gone = goneOf(row)
       if (gone) gones.set(gone.space, gone.gone)
+      const emptied = emptiedOf(row)
+      if (emptied) emptieds.set(emptied.space, emptied.paths)
       const read = numbersOf(row)
       if (read) core.numbers.set(read.id, read.numbers)
       const binned = binnedOf(row)
@@ -177,6 +181,7 @@ export class Core {
         core.lastByMe,
       )
       state.gone = gones.get(space.space_id) ?? state.gone
+      for (const path of emptieds.get(space.space_id) ?? []) state.emptied.add(path)
       state.keeping = keepings.get(space.space_id) ?? state.keeping
       for (const [id, one] of useds.get(space.space_id) ?? []) state.keeping.used.took(id, one)
       core.spaces.set(space.space_id, state)

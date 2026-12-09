@@ -265,6 +265,20 @@ export function goneRow(space: string, gone: Gone): MetaRow {
   }
   return { key: goneKey(space), value: JSON.stringify(value) }
 }
+const EMPTIED = 'emptied:'
+export function emptiedOf(row: MetaRow): { space: string; paths: string[] } | null {
+  if (!row.key.startsWith(EMPTIED) || typeof row.value !== 'string') return null
+  try {
+    const value: unknown = JSON.parse(row.value)
+    if (!Array.isArray(value)) return null
+    return { space: row.key.slice(EMPTIED.length), paths: value.filter((one) => typeof one === 'string') }
+  } catch {
+    return null
+  }
+}
+export function emptiedRow(space: string, emptied: ReadonlySet<string>): MetaRow {
+  return { key: `${EMPTIED}${space}`, value: JSON.stringify([...emptied]) }
+}
 export type Against =
   | { t: 'moved'; update: Uint8Array; seq: number; at: number }
   | { t: 'file'; base: string; local: string }

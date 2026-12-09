@@ -2,7 +2,7 @@ import { uncounted } from '@orden/markdown/paths'
 import { nameKey, type Op } from '@orden/sync-core'
 import type { Outboxed, SpaceState } from './places'
 import type { Disk } from './world'
-import { goneRow, type Outgoing, outgoingBytes } from './records'
+import { emptiedRow, goneRow, type Outgoing, outgoingBytes } from './records'
 import { put, remove, type Change, type EntryRow } from './store'
 
 function movedOp(op: Op, mine: string, into: string): Op {
@@ -122,6 +122,7 @@ export function foldedInto(space: SpaceState, mine: string, into: string): Chang
       changes.push(put('entries', { ...theirs }))
     } else if (ours.local_path && ours.local_path !== theirs.local_path) {
       space.emptied.add(ours.local_path)
+      changes.push(put('meta', emptiedRow(space.id, space.emptied)))
     }
   }
   const positioned = movedKey(space.ordering.positions, mine, into)

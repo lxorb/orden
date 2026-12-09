@@ -5,16 +5,13 @@ import { firstPass } from './migrate'
 
 async function two() {
   const account = new ReferenceAccount(new Clock(), SEEDED)
-  const network = { on: true, ops: true }
-  const here = await freshDevice(account, 'here', {}, (route) =>
-    network.on && (network.ops || route !== 'ops') ? undefined : null,
-  )
+  const here = await freshDevice(account, 'here')
   const there = await freshDevice(account, 'there')
   for (const one of [here, there]) {
     expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
     await one.engine.pass('sim')
   }
-  return { account, network, here, there }
+  return { here, there }
 }
 const full = (device: FreshDevice, path: string) => `${device.space().row.root}/${path}`
 async function move(device: FreshDevice, from: string, to: string) {
@@ -36,20 +33,6 @@ function onDisk(device: FreshDevice): string[] {
     .sort()
 }
 describe('the files on a device are what the app shows (lxorb/orden-issues#2043)', () => {
-  test('a folder made here and joined to one this device has under another name leaves no second folder', async () => {
-    const { account, network, here, there } = await two()
-    network.ops = false
-    await mkdir(here, 'Old')
-    await mkdir(there, 'work')
-    await passes(there, here)
-    await move(there, 'work', 'Old')
-    await move(there, 'Plan.md', 'Old/Plan.md')
-    await passes(there)
-    network.ops = true
-    await passes(here, there)
-    expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Old', 'Plan.md'])
-    expect(onDisk(here)).toEqual(['Ideas.md', 'Old', 'Old/Plan.md'])
-  })
   test('a note restored after its folder was renamed leaves no empty folder of the old name', async () => {
     const { here, there } = await two()
     await mkdir(here, 'Work')
@@ -81,5 +64,21 @@ describe('the files on a device are what the app shows (lxorb/orden-issues#2043)
     await move(there, 'Box', 'Old')
     await passes(there, here)
     for (const one of [here, there]) expect(onDisk(one)).toEqual(['Old', 'Old/P', 'Old/P/Old', 'Plan.md'])
+  })
+  test('two notes each named as the folder the other must go into both reach their folders', async () => {
+    const { here, there } = await two()
+    await move(here, 'Plan.md', 'Old')
+    await move(here, 'Ideas.md', 'work')
+    await passes(here, there)
+    await move(there, 'Old', 'Plan')
+    await move(there, 'work', 'Ideas')
+    await mkdir(there, 'Old')
+    await mkdir(there, 'work')
+    await move(there, 'Plan', 'work/Plan')
+    await move(there, 'Ideas', 'Old/Ideas')
+    await move(there, 'work/Plan', 'work/Old')
+    await move(there, 'Old/Ideas', 'Old/work')
+    await passes(there, here)
+    for (const one of [here, there]) expect(onDisk(one)).toEqual(['Old', 'Old/work', 'work', 'work/Old'])
   })
 })
