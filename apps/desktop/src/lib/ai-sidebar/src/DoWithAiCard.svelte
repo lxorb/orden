@@ -95,12 +95,6 @@
     flex-direction: column;
     width: 100%;
   }
-  .setting .name {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .pressable {
     cursor: pointer;
   }

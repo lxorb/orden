@@ -61,6 +61,10 @@
     gap: var(--space-2);
     padding-block: var(--space-1);
   }
+  :global([data-touch]) .words {
+    gap: var(--space-3);
+    padding-block-end: var(--space-3);
+  }
   .list {
     display: flex;
     flex-wrap: wrap;

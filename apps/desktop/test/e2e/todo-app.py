@@ -20,7 +20,7 @@ PHONE_AGENT = (
 USER = {"id": "u1", "email": "wren@example.com", "name": "Wren", "syncVersion": 2}
 TODOS = "window.ordenTodos"
 SMALL = """() => [...document.querySelectorAll('button, a[href], input, [role=tab], [role=switch], [role=radio]')]
-  .filter((one) => one.offsetParent !== null && !one.closest('[aria-hidden=true]') && one.tabIndex !== -1 && !one.closest('.orden-hint'))
+  .filter((one) => one.offsetParent !== null && !one.closest('[aria-hidden=true]') && one.tabIndex !== -1)
   .map((one) => [one.getAttribute('aria-label') || one.textContent.trim().slice(0, 24) || one.tagName,
     Math.round(one.getBoundingClientRect().width), Math.round(one.getBoundingClientRect().height)])
   .filter(([, wide, tall]) => wide < 48 || tall < 48)"""
@@ -235,6 +235,16 @@ def starting(page: Any, where: str, tag: str) -> None:
     if len(set(rows)) != 1:
         wrong(f"{where}: the hint makes the row of its name taller than the others: {rows}")
     box = hint.bounding_box()
+    under = hint.evaluate("""(hint) => {
+      const box = hint.getBoundingClientRect()
+      return [...document.querySelectorAll('[data-todo-page] :is(button, input, textarea)')].filter((one) => {
+        const other = one.getBoundingClientRect()
+        return one !== hint && Math.min(box.right, other.right) - Math.max(box.left, other.left) > 1
+          && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 1
+      }).map((one) => one.getAttribute('aria-label'))
+    }""")
+    if under or min(box["width"], box["height"]) < 47.5:
+        wrong(f"{where}: the hint is {box['width']} by {box['height']} and lies on {under}")
     page.touchscreen.tap(box["x"] + box["width"] / 2 + 20, box["y"] + box["height"] / 2)
     bubble = page.locator(".orden-bubble")
     bubble.wait_for(state="visible")

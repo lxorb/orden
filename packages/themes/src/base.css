@@ -821,13 +821,17 @@ select option {
   position: relative;
   inset-inline-start: calc(var(--mark-size, 16px) + var(--mark-gap, 5px));
   vertical-align: middle;
-  width: var(--mark-size, 16px);
-  height: var(--mark-size, 16px);
-  margin: 0;
-  margin-inline-start: calc(-1 * var(--mark-size, 16px));
+  width: calc(var(--mark-size, 16px) + 2 * var(--mark-reach, 0px));
+  height: calc(var(--mark-size, 16px) + 2 * var(--mark-reach, 0px));
+  margin: calc(-1 * var(--mark-reach, 0px));
+  margin-inline-start: calc(-1 * var(--mark-size, 16px) - var(--mark-reach, 0px));
 }
 .orden-marked {
   padding-inline-end: calc(var(--mark-gap, 5px) + var(--mark-size, 16px));
+}
+[data-touch] .orden-setting > .name > .orden-marked-hint:only-child {
+  margin-block: calc(-1 * var(--space-1));
+  padding-block: calc((var(--touch-target) - 1lh) / 2);
 }
 .orden-section {
   display: flex;

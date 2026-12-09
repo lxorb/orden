@@ -541,6 +541,9 @@
   :global([data-touch]) :is(.name, .after) {
     font-size: var(--text-sm);
   }
+  :global([data-touch]) .field > .name {
+    margin-block-start: var(--space-4);
+  }
   :global([data-touch]) .description {
     font-size: var(--text-row);
   }

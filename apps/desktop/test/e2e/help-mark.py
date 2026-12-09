@@ -59,6 +59,25 @@ MEASURE = """
   return rows
 }
 """
+TARGETS = """
+() => {
+  const region = document.querySelector('[role="region"][aria-label="Settings"]')
+  const taps = [...region.querySelectorAll('button, input, select, textarea, a[href], [role=switch], [role=slider]')]
+    .filter((one) => one.getClientRects().length)
+  return taps.filter((one) => one.closest('.orden-hint')).flatMap((hint) => {
+    const box = hint.getBoundingClientRect()
+    const name = hint.getAttribute('aria-label').slice(0, 30)
+    const small = box.width < 47.5 || box.height < 47.5 ? [`"${name}" is ${box.width} by ${box.height}`] : []
+    const under = taps.filter((one) => {
+      if (one === hint || one.contains(hint)) return false
+      const other = one.getBoundingClientRect()
+      return Math.min(box.right, other.right) - Math.max(box.left, other.left) > 1
+        && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 1
+    })
+    return [...small, ...under.map((one) => `"${name}" lies on ${one.tagName} "${one.getAttribute('aria-label') ?? one.textContent.trim().slice(0, 30)}"`)]
+  })
+}
+"""
 LOOKS = (
     (None, None),
     (11, None),
@@ -118,13 +137,16 @@ def panes(page: Page, tag: str, sections: tuple[str, ...], arrows: tuple[str, ..
     for section in sections:
         page.evaluate("(id) => window.ordenApp.settings.show(id)", section)
         page.wait_for_timeout(500)
+        if tag == "touch":
+            for one in page.evaluate(TARGETS):
+                wrong(f"[{tag}] {section}: the hint {one}")
         kinds = ("?", "arrow") if section in arrows else ("?",)
         for size, face in LOOKS:
             styled(page, size, face)
             page.wait_for_timeout(50)
             counted += check(page, f"[{tag}] {section} @{size or 'own'} {face or 'own face'}", kinds)
         styled(page, None, None)
-        if section in ("general", *arrows):
+        if section in ("general", *arrows) or tag == "touch":
             shot(page, f"{tag}-{section}")
     if counted < 6 * len(sections):
         wrong(f"[{tag}] only {counted} marks were measured")

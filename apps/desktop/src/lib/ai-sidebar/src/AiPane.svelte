@@ -160,7 +160,7 @@
 </script>
 
 {#snippet hinted(label: string, text: string)}
-  <span class="name"><span class="orden-named">{label}<Hint {text} /></span></span>
+  <span class="name hinted"><span class="orden-named">{label}<Hint {text} /></span></span>
 {/snippet}
 
 <h3>Accounts</h3>
@@ -380,8 +380,7 @@
     flex-direction: column;
     width: 100%;
   }
-  .setting .name {
-    flex: 1;
+  .setting .name:not(.hinted) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

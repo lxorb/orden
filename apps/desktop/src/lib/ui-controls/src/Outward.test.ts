@@ -66,7 +66,7 @@ describe('the mark', () => {
   test('sits on the middle of the letters, and takes no room on the line', () => {
     const glyph = rule(base, '.orden-mark > :first-child')
     expect(glyph).toContain('vertical-align: middle')
-    expect(glyph).toContain('margin-inline-start: calc(-1 * var(--mark-size, 16px))')
+    expect(glyph).toContain('margin-inline-start: calc(-1 * var(--mark-size, 16px) - var(--mark-reach, 0px))')
     expect(rule(base, '.orden-mark')).toContain('white-space: nowrap')
     expect(rule(base, '.orden-marked')).toContain('padding-inline-end')
   })

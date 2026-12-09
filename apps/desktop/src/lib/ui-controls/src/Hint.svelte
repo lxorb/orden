@@ -76,6 +76,7 @@
   }
   :global([data-touch] .orden-marked-hint) {
     --mark-size: var(--touch-icon);
+    --mark-reach: calc((var(--touch-target) - var(--touch-icon)) / 2);
   }
   button {
     display: inline-flex;
@@ -88,14 +89,6 @@
     color: var(--muted);
     cursor: default;
     transition: color var(--dur-fast) var(--ease-out);
-  }
-  :global([data-touch]) button {
-    position: relative;
-  }
-  :global([data-touch]) button::after {
-    content: '';
-    position: absolute;
-    inset: calc((var(--touch-icon) - var(--touch-target)) / 2);
   }
   button.snug {
     margin-block: calc(var(--mark-size) / -2);
@@ -119,10 +112,13 @@
     position: fixed;
     z-index: var(--z-bubble);
   }
-  :global([data-touch]) button::after {
-    content: '';
-    position: absolute;
-    inset: calc((var(--touch-icon) - var(--touch-target)) / 2);
+  :global([data-touch]) button {
+    border-radius: var(--radius-sm);
+  }
+  :global([data-touch]) button.snug {
+    align-items: flex-end;
+    padding-block-end: calc((var(--touch-icon) - var(--touch-mark)) / 2);
+    margin-block: calc(-2 * var(--mark-reach) - var(--mark-size) / 2) calc(var(--mark-size) / -2);
   }
   :global([data-touch]) svg {
     width: var(--touch-mark);
