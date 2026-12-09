@@ -1,6 +1,14 @@
 import { getStrokeOutlinePoints, getStrokePoints } from 'perfect-freehand'
 import type { Felt, PenTraits, Reported } from './contacts'
-import { freshId, type InkPoint, type InkStroke, type InkTool } from '@orden/markdown/canvas'
+import {
+  decimalsOf,
+  drawnUnit,
+  freshId,
+  type InkPoint,
+  type InkStroke,
+  type InkTool,
+  roundedTo,
+} from '@orden/markdown/canvas'
 import { awayFromSegment, type Box, type Point } from './geometry'
 
 export interface InkStyle {
@@ -130,31 +138,34 @@ const TOO_SHORT = 3
 const ENLARGED = 256
 export function outlineOf(stroke: InkStroke, finished = true): Point[] {
   const style = INK_STYLES[stroke.tool]
-  const said = smoothed(stroke.points, stroke.size)
+  const unit = drawnUnit(stroke.unit)
+  const said = smoothed(stroke.points, coarseStep(stroke.size, unit))
   if (ribbons(style)) return ribbon(said, stroke.size, style)
-  const points = evenly(said).map((point) => [point.x, point.y, point.pressure])
+  const points = evenly(said, unit).map((point) => [point.x / unit, point.y / unit, point.pressure])
   const [only] = points
   const laid = getStrokePoints(only && points.length === 1 ? [only, only] : points, {
-    size: stroke.size,
+    size: stroke.size / unit,
     streamline: style.streamline,
     last: finished,
   })
   return outlineLaid(laid, stroke, style, true, true)
 }
-export const taperOf = (stroke: InkStroke, style: InkStyle): number => (style.taper * stroke.size) / style.size
+export const taperOf = (stroke: InkStroke, style: InkStyle): number =>
+  (style.taper * stroke.size) / style.size / drawnUnit(stroke.unit)
 export function outlineLaid(row: Laid[], stroke: InkStroke, style: InkStyle, starts: boolean, ends: boolean): Point[] {
   const short = starts && ends && row.reduce((far, one) => far + one.distance, 0) < TOO_SHORT
   const by = short ? ENLARGED : 1
+  const unit = drawnUnit(stroke.unit)
   const taper = short ? 0 : taperOf(stroke, style)
   const ring = getStrokeOutlinePoints(short ? row.map(enlarged) : row, {
-    size: stroke.size * by,
+    size: (stroke.size / unit) * by,
     thinning: style.thinning,
     smoothing: style.smoothing,
     simulatePressure: false,
     start: starts && taper ? { taper } : { cap: true },
     end: ends && taper ? { taper } : { cap: true },
   })
-  return ring.map(([x, y]) => ({ x: x / by, y: y / by }))
+  return ring.map(([x, y]) => ({ x: (x / by) * unit, y: (y / by) * unit }))
 }
 function enlarged(one: Laid): Laid {
   const [x, y] = one.point
@@ -199,7 +210,7 @@ export function leadPoint(
 }
 export const STEP = 1
 const MOST = 2000
-function evenly(points: readonly InkPoint[]): InkPoint[] {
+function evenly(points: readonly InkPoint[], unit: number): InkPoint[] {
   const first = points[0]
   const last = points[points.length - 1]
   if (!first || !last || points.length < 3) return [...points]
@@ -209,7 +220,7 @@ function evenly(points: readonly InkPoint[]): InkPoint[] {
     const to = points[one]
     if (from && to) length += Math.hypot(to.x - from.x, to.y - from.y)
   }
-  const step = Math.max(STEP, length / MOST)
+  const step = Math.max(STEP * unit, length / MOST)
   const walked: InkPoint[] = [first]
   let over = 0
   for (let one = 1; one < points.length; one++) {
@@ -228,9 +239,8 @@ function evenly(points: readonly InkPoint[]): InkPoint[] {
 }
 const COARSE = 1.2
 const MOST_ON_A_STEP = 8
-export function smoothed(points: readonly InkPoint[], size: number): readonly InkPoint[] {
+export function smoothed(points: readonly InkPoint[], most: number): readonly InkPoint[] {
   if (points.length < 3) return points
-  const most = coarseStep(size)
   let coarse = false
   for (let one = 1; one < points.length && !coarse; one++) {
     const from = points[one - 1]
@@ -250,7 +260,7 @@ export function smoothed(points: readonly InkPoint[], size: number): readonly In
   if (last) out.push(last)
   return out
 }
-export const coarseStep = (size: number): number => Math.max(size * COARSE, STEP)
+export const coarseStep = (size: number, unit: number): number => Math.max(size * COARSE, STEP * unit)
 export function bent(
   came: InkPoint | undefined,
   from: InkPoint,
@@ -334,9 +344,10 @@ export function traceInk(ring: readonly Point[], sink: InkSink): void {
   }
   sink.closePath()
 }
-export function inkPath(ring: readonly Point[]): string {
+export function inkPath(ring: readonly Point[], unit?: number): string {
   const out: string[] = []
-  const round = (value: number) => Math.round(value * 10) / 10
+  const decimals = decimalsOf(unit)
+  const round = (value: number) => roundedTo(value, decimals)
   traceInk(ring, {
     moveTo: (x, y) => out.push(`M${round(x)} ${round(y)}`),
     quadraticCurveTo: (cx, cy, x, y) => out.push(`Q${round(cx)} ${round(cy)} ${round(x)} ${round(y)}`),
@@ -381,7 +392,7 @@ export function strokeBox(stroke: InkStroke): Box {
   return box
 }
 function measured(stroke: InkStroke): Box {
-  const points = smoothed(stroke.points, stroke.size)
+  const points = smoothed(stroke.points, coarseStep(stroke.size, drawnUnit(stroke.unit)))
   const [first] = points
   if (!first) return { x: 0, y: 0, width: 0, height: 0 }
   let least = first.x
@@ -450,7 +461,11 @@ export function tidied(stroke: InkStroke, scale: number): InkStroke {
   const swell = (stroke.size * INK_STYLES[stroke.tool].thinning) / 2
   return {
     ...stroke,
-    points: simplified(stroke.points, Math.min(stroke.size * TOLERANCE, FURTHEST), swell),
+    points: simplified(
+      stroke.points,
+      Math.min(stroke.size * TOLERANCE, FURTHEST * Math.min(1, stroke.unit ?? 1)),
+      swell,
+    ),
   }
 }
 export function nearStroke(stroke: InkStroke, point: Point, reach: number): boolean {
@@ -618,9 +633,11 @@ export interface InkTransform {
 export function transformed(stroke: InkStroke, by: InkTransform): InkStroke {
   const cos = Math.cos(by.turn)
   const sin = Math.sin(by.turn)
+  const grown = Math.min(Math.abs(by.sx), Math.abs(by.sy))
   return {
     ...stroke,
-    size: stroke.size * Math.min(Math.abs(by.sx), Math.abs(by.sy)),
+    size: stroke.size * grown,
+    ...(grown === 1 ? {} : { unit: (stroke.unit ?? 1) * grown }),
     points: stroke.points.map((point) => {
       const x = (point.x - by.about.x) * by.sx
       const y = (point.y - by.about.y) * by.sy

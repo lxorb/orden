@@ -13,9 +13,15 @@ interface Held {
 class Tools {
   which = $state<Tool>('select')
   colour = $state<string>(DEFAULT_INK)
-  inkAt(scale: number): { tool: InkTool; size: number; color: string; opacity: number } {
+  inkAt(scale: number): { tool: InkTool; size: number; color: string; opacity: number; unit?: number } {
     const nib = pens.current
-    return { tool: nib.tool, size: drawnWidth(nib.size, scale), color: nib.colour, opacity: nib.opacity }
+    return {
+      tool: nib.tool,
+      size: drawnWidth(nib.size, scale),
+      color: nib.colour,
+      opacity: nib.opacity,
+      ...(scale > 1 ? { unit: 1 / scale } : {}),
+    }
   }
   choose(tool: Tool) {
     this.which = tool

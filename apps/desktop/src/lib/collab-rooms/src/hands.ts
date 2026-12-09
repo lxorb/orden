@@ -18,7 +18,7 @@ export function saidHand(at: Point, drawing: InkStroke | null): Record<string, u
             color: drawing.color,
             size: drawing.size,
             ...(drawing.opacity === undefined ? {} : { opacity: drawing.opacity }),
-            points: packed(drawing.points),
+            points: packed(drawing),
           },
         }
       : {}),

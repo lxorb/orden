@@ -124,6 +124,7 @@ export interface PendingStroke {
   size: number
   color: string
   opacity: number
+  unit?: number
   points: InkPoint[]
 }
 type Gesture =
@@ -194,7 +195,7 @@ export interface Context {
   scale: number
   turn?: number
   inkBox: Box | null
-  pen: { tool: InkTool; size: number; color: string; opacity: number }
+  pen: { tool: InkTool; size: number; color: string; opacity: number; unit?: number }
   eraser: { whole: boolean; size: number; stroke: number }
   lassoBox: boolean
   aspect: boolean

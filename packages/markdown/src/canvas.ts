@@ -113,6 +113,7 @@ export interface InkStroke {
   color: CanvasColour
   size: number
   opacity?: number
+  unit?: number
   points: InkPoint[]
 }
 export interface Canvas {
@@ -230,18 +231,44 @@ export function edgeOf(value: unknown, nodes: ReadonlySet<string>): CanvasEdge |
   }
 }
 const or = (value: number, otherwise: number): number => (Number.isFinite(value) ? value : otherwise)
-export function packed(points: readonly InkPoint[]): number[] {
+const CLOSER = 4
+const MOST_DECIMALS = 4
+export function decimalsOf(unit = 1): number {
+  const closer = Math.round(-Math.log(unit) / Math.log(CLOSER))
+  return 1 + Math.min(MOST_DECIMALS - 1, Math.max(0, closer))
+}
+const unitAt = (decimals: number): number => CLOSER ** (1 - decimals)
+export const drawnUnit = (unit?: number): number => (unit === undefined ? 1 : unitAt(decimalsOf(unit)))
+export function roundedTo(value: number, decimals: number): number {
+  const parts = 10 ** decimals
+  return Math.round(value * parts) / parts
+}
+function decimalsIn(values: readonly (number | null)[]): number {
+  let decimals = 1
+  for (let index = 0; index + 5 < values.length; index += 6) {
+    const x = values[index] ?? 0
+    const y = values[index + 1] ?? 0
+    while (roundedTo(x, decimals) !== x || roundedTo(y, decimals) !== y) {
+      if (++decimals > MOST_DECIMALS) return 1
+    }
+  }
+  return decimals
+}
+export function packed({ points, unit }: Pick<InkStroke, 'points' | 'unit'>): number[] {
+  const decimals = decimalsOf(unit)
   const out: number[] = []
   for (const point of points) {
     out.push(
-      or(Math.round(point.x * 10) / 10, 0),
-      or(Math.round(point.y * 10) / 10, 0),
+      or(roundedTo(point.x, decimals), 0),
+      or(roundedTo(point.y, decimals), 0),
       or(Math.round(point.pressure * 100) / 100, 0.5),
       or(Math.round(point.tiltX), 0),
       or(Math.round(point.tiltY), 0),
       or(Math.round(point.t), 0),
     )
   }
+  const [first] = out
+  if (first !== undefined && decimalsIn(out) < decimals) out[0] = roundedTo(first + 10 ** -decimals, decimals)
   return out
 }
 export function unpacked(values: readonly (number | null)[]): InkPoint[] {
@@ -267,14 +294,17 @@ export function strokeOf(value: unknown): InkStroke | null {
   if (!isRecord(value) || !isString(value.id) || !value.id) return null
   if (!isInkTool(value.tool) || !isString(value.color)) return null
   if (!Array.isArray(value.points)) return null
-  const points = unpacked(value.points.map((one) => (isNumber(one) ? one : null)))
+  const values = value.points.map((one) => (isNumber(one) ? one : null))
+  const points = unpacked(values)
   if (points.length === 0) return null
+  const unit = unitAt(decimalsIn(values))
   return {
     id: value.id,
     tool: value.tool,
     color: inkColourOf(value.color),
     size: Math.min(FURTHEST, Math.max(0.1, isNumber(value.size) ? value.size : 3)),
     ...(isNumber(value.opacity) ? { opacity: clampOpacity(value.opacity) } : {}),
+    ...(unit < 1 ? { unit } : {}),
     points,
   }
 }
@@ -599,7 +629,7 @@ const writtenStroke = (stroke: InkStroke): Record<string, unknown> => ({
   color: stroke.color,
   size: Math.round(stroke.size * 100) / 100,
   ...(stroke.opacity === undefined ? {} : { opacity: clampOpacity(stroke.opacity) }),
-  points: packed(stroke.points),
+  points: packed(stroke),
 })
 const writtenEdge = (edge: CanvasEdge): Record<string, unknown> => {
   const { id, fromNode, fromSide, fromEnd, toNode, toSide, toEnd, color, label } = edge

@@ -42,8 +42,12 @@ export function seedExtras(doc: Y.Doc, canvas: Canvas) {
 const isInk = (thing: Thing): thing is InkStroke => 'points' in thing
 const isEdge = (thing: Thing): thing is CanvasEdge => 'fromNode' in thing
 const kindOf = (thing: Thing): ThingKind => (isInk(thing) ? 'ink' : isEdge(thing) ? 'edge' : 'node')
-const fieldsOf = (thing: Thing): Record<string, unknown> =>
-  isInk(thing) ? { ...thing, points: packed(thing.points) } : { ...thing }
+function fieldsOf(thing: Thing): Record<string, unknown> {
+  if (!isInk(thing)) return { ...thing }
+  const fields: Record<string, unknown> = { ...thing, points: packed(thing) }
+  delete fields.unit
+  return fields
+}
 function same(one: unknown, other: unknown): boolean {
   if (one === other) return true
   if (!Array.isArray(one) || !Array.isArray(other)) return false

@@ -1,4 +1,4 @@
-import type { InkPoint, InkStroke } from '@orden/markdown/canvas'
+import { drawnUnit, type InkPoint, type InkStroke } from '@orden/markdown/canvas'
 import type { Box, Point } from './geometry'
 import {
   bent,
@@ -127,19 +127,20 @@ export class LiveInk {
   #take(stroke: InkStroke) {
     const { points, size } = stroke
     const style = INK_STYLES[stroke.tool]
-    const most = coarseStep(size)
+    const unit = drawnUnit(stroke.unit)
+    const most = coarseStep(size, unit)
     while (this.#taken + 1 < points.length) {
       const at = this.#taken++
       const to = points[at]
       if (!to) continue
       const from = points[at - 1]
-      if (from) bent(points[at - 2], from, to, points[at + 1], most, (point) => this.#enter(point, style, size))
-      this.#enter(to, style, size)
+      if (from) bent(points[at - 2], from, to, points[at + 1], most, (point) => this.#enter(point, style, size, unit))
+      this.#enter(to, style, size, unit)
     }
   }
-  #enter(point: InkPoint, style: InkStyle, size: number) {
+  #enter(point: InkPoint, style: InkStyle, size: number, unit: number) {
     if (ribbons(style)) this.#nibbed.push(point)
-    else entered(this.#flow, point, style.streamline, size, this.#laid)
+    else entered(this.#flow, point, style.streamline, size, unit, this.#laid)
   }
   #bake(stroke: InkStroke): Box | null {
     const style = INK_STYLES[stroke.tool]
@@ -184,10 +185,11 @@ export class LiveInk {
     const flow = { ...this.#flow }
     const laid: Laid[] = []
     const nibbed: InkPoint[] = []
-    const most = coarseStep(size)
+    const unit = drawnUnit(stroke.unit)
+    const most = coarseStep(size, unit)
     const enter = (point: InkPoint) => {
       if (ribbons(style)) nibbed.push(point)
-      else entered(flow, point, style.streamline, size, laid)
+      else entered(flow, point, style.streamline, size, unit, laid)
     }
     for (let one = 2; one < left.length; one++) {
       const to = left[one]
@@ -213,7 +215,7 @@ export class LiveInk {
     more: Laid[],
     ahead: readonly InkPoint[],
   ): readonly Point[] {
-    if (flow.from) laidAt(flow, flow.from, style.streamline, stroke.size, more, true)
+    if (flow.from) laidAt(flow, flow.from, style.streamline, stroke.size, drawnUnit(stroke.unit), more, true)
     const from = Math.max(0, this.#baked - OVERLAP)
     const row = [...this.#laid.slice(from), ...more]
     if (row.length < 3) return outlineOf({ ...stroke, points: [...stroke.points, ...ahead] }, false)
@@ -222,12 +224,12 @@ export class LiveInk {
     return outlineLaid(row, stroke, style, from === 0, true)
   }
 }
-function entered(flow: Flow, point: InkPoint, streamline: number, size: number, out: Laid[]) {
+function entered(flow: Flow, point: InkPoint, streamline: number, size: number, unit: number, out: Laid[]) {
   const from = flow.from
   flow.from = point
   if (!from) {
     flow.last = {
-      point: [point.x, point.y],
+      point: [point.x / unit, point.y / unit],
       pressure: point.pressure,
       vector: [1, 1],
       distance: 0,
@@ -238,23 +240,32 @@ function entered(flow: Flow, point: InkPoint, streamline: number, size: number, 
   }
   const span = Math.hypot(point.x - from.x, point.y - from.y)
   if (span === 0) return
-  for (let at = STEP - flow.over; at < span; at += STEP) {
-    laidAt(flow, between(from, point, at / span), streamline, size, out, false)
+  const step = STEP * unit
+  for (let at = step - flow.over; at < span; at += step) {
+    laidAt(flow, between(from, point, at / span), streamline, size, unit, out, false)
   }
-  flow.over = (flow.over + span) % STEP
+  flow.over = (flow.over + span) % step
 }
-function laidAt(flow: Flow, point: InkPoint, streamline: number, size: number, out: Laid[], ends: boolean) {
+function laidAt(
+  flow: Flow,
+  point: InkPoint,
+  streamline: number,
+  size: number,
+  unit: number,
+  out: Laid[],
+  ends: boolean,
+) {
   const last = flow.last
   if (!last) return
   const ease = 0.15 + (1 - streamline) * 0.85
   const [lastX, lastY] = last.point
-  const x = lastX + (point.x - lastX) * ease
-  const y = lastY + (point.y - lastY) * ease
+  const x = lastX + (point.x / unit - lastX) * ease
+  const y = lastY + (point.y / unit - lastY) * ease
   if (x === lastX && y === lastY) return
   const away = Math.hypot(x - lastX, y - lastY)
   flow.run += away
   if (!ends && !flow.begun) {
-    if (flow.run < size) return
+    if (flow.run < size / unit) return
     flow.begun = true
   }
   flow.last = {

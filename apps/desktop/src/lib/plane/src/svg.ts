@@ -12,7 +12,7 @@ const written = new WeakMap<InkStroke['points'], Written>()
 export function inkPathOf(stroke: InkStroke): string {
   const held = written.get(stroke.points)
   if (held?.size === stroke.size && held.tool === stroke.tool) return held.d
-  const d = inkPath(outlineOf(stroke))
+  const d = inkPath(outlineOf(stroke), stroke.unit)
   written.set(stroke.points, { size: stroke.size, tool: stroke.tool, d })
   return d
 }

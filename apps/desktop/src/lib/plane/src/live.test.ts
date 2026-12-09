@@ -123,6 +123,20 @@ describe('a stroke being drawn', () => {
       expect((dirty?.x ?? 0) + (dirty?.width ?? 0)).toBeGreaterThanOrEqual((was?.x ?? 0) + (was?.width ?? 0) - 1e-6)
     }
   })
+  test.each([4, 16])('drawn at %sx is laid as it is at 1x', (scale) => {
+    const points = curve(480)
+    const closer = points.map((one) => ({ ...one, x: one.x / scale, y: one.y / scale }))
+    for (const tool of INK_TOOLS) {
+      const plain = new LiveInk()
+      const zoomed = new LiveInk()
+      for (const to of [2, 40, 480]) {
+        plain.follow(stroke(tool, points.slice(0, to), 4))
+        zoomed.follow({ ...stroke(tool, closer.slice(0, to), 4 / scale), unit: 1 / scale })
+        expect(zoomed.outlined, `${tool} ${to}`).toBe(plain.outlined)
+        expect((zoomed.box?.width ?? 0) * scale, `${tool} ${to}`).toBeCloseTo(plain.box?.width ?? 0, 6)
+      }
+    }
+  })
   test('a dot and a pen held still show', () => {
     const still = (count: number) => Array.from({ length: count }, () => ({ ...curve(1)[0]! }))
     for (const count of [1, 2, 3, 40]) {

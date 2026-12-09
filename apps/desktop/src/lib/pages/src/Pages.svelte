@@ -684,10 +684,7 @@
         leaves,
         stroke: {
           id: freshId(),
-          tool: nib.tool,
-          color: nib.color,
-          size: nib.size,
-          opacity: nib.opacity,
+          ...nib,
           points: [sampleOf(event, event.timeStamp)],
         },
       }

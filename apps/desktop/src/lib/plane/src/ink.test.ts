@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { INK_TOOLS, type InkPoint, type InkStroke } from '@orden/markdown/canvas'
+import { INK_TOOLS, type InkPoint, type InkStroke, packed, strokeOf } from '@orden/markdown/canvas'
 import { bounds, type Point } from './geometry'
 import type { PenTraits } from './contacts'
 import {
@@ -931,5 +931,57 @@ describe('a tapered pen written zoomed in', () => {
     const size = INK_STYLES.brush.size
     const ring = outlineOf({ id: 's', tool: 'brush', color: '#000', size, points })
     expect(across(ring, 8)).toBeCloseTo(5.09, 1)
+  })
+})
+describe('a stroke written while zoomed in', () => {
+  const hook = Array.from({ length: 60 }, (_one, at) => {
+    const turn = Math.max(0, at - 30) / 6
+    return at < 30 ? point(0, at, 0.5, at) : point(6 - 6 * Math.cos(turn), 30 + 6 * Math.sin(turn), 0.5, at)
+  })
+  const kept = (one: InkStroke, scale: number) => {
+    const tidy = tidied(one, scale)
+    const read = strokeOf({ ...tidy, points: packed(tidy) })
+    if (!read) throw new Error('nothing was kept')
+    return read
+  }
+  const near = (scale: number, width: number, tool: InkStroke['tool']) =>
+    stroke(
+      hook.map((one) => ({ ...one, x: one.x / scale, y: one.y / scale })),
+      { tool, size: width / scale, unit: 1 / scale },
+    )
+  const onScreen = (one: InkStroke, scale: number) =>
+    drawn(outlineOf(one)).map(({ x, y }) => ({ x: x * scale, y: y * scale }))
+  test.each([2, 4, 5, 8, 10, 16, 32])('at %sx looks on screen as it does written at 1x, once kept', (scale) => {
+    for (const tool of INK_TOOLS) {
+      for (const width of scale > 16 ? [4, 8] : [2, 8]) {
+        const plain = drawn(outlineOf(kept(stroke(hook, { tool, size: width }), 1)))
+        const zoomed = onScreen(kept(near(scale, width, tool), scale), scale)
+        expect(apart(zoomed, plain).mean, `${tool} ${width}`).toBeLessThan(0.5)
+        expect(apart(plain, zoomed).mean, `${tool} ${width}`).toBeLessThan(0.5)
+      }
+    }
+  })
+  test('keeps about as many points as one written at 1x', () => {
+    const plain = kept(stroke(hook, { size: 2 }), 1).points.length
+    for (const scale of [4, 8, 16]) {
+      expect(kept(near(scale, 2, 'pen'), scale).points.length).toBeLessThan(plain * 1.3)
+    }
+  })
+  test('keeps its shape in a drawing made of paths', () => {
+    const one = kept(near(16, 2, 'pen'), 16)
+    expect(inkPath(outlineOf(one), one.unit)).toMatch(/\.\d{3}/)
+    expect(inkPath(outlineOf(stroke(hook)))).not.toMatch(/\.\d{2}/)
+  })
+  test('is the same shape after it is moved, cut or shrunk', () => {
+    const by = { dx: 0, dy: 0, sx: 1, sy: 1, turn: 0, about: { x: 0, y: 0 } }
+    const one = kept(near(16, 2, 'pen'), 16)
+    expect(kept(transformed(one, { ...by, dx: 1 / 3 }), 16).unit).toBe(one.unit)
+    expect(erased(one, { x: 0, y: 1 }, 0.1).map((piece) => piece.unit)).toEqual([one.unit, one.unit])
+    const shrunk = kept(transformed(stroke(hook, { size: 2 }), { ...by, sx: 1 / 16, sy: 1 / 16 }), 16)
+    expect(apart(onScreen(shrunk, 16), drawn(outlineOf(stroke(hook, { size: 2 })))).mean).toBeLessThan(0.5)
+  })
+  test('a stroke written at 1x stays as plain as it was when it is moved', () => {
+    const by = { dx: 1 / 3, dy: 0, sx: 1, sy: 1, turn: 0.2, about: { x: 0, y: 0 } }
+    expect(kept(transformed(stroke(hook), by), 1)).not.toHaveProperty('unit')
   })
 })

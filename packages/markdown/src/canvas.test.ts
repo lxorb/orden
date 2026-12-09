@@ -8,12 +8,15 @@ import {
   canvasRuns,
   clampOpacity,
   DEFAULT_INK,
+  emptyCanvas,
   freshId,
   FURTHEST,
+  type InkStroke,
   isShape,
   nodeOf,
   readCanvas,
   SHAPES,
+  strokeOf,
   writeCanvas,
   rulingStep,
 } from './canvas'
@@ -979,5 +982,42 @@ describe('the step of a ruling', () => {
     expect(rulingStep('lines')).toBe(30)
     expect(rulingStep('grid')).toBe(19)
     expect(rulingStep('dots')).toBe(19)
+  })
+})
+describe('how closely a stroke is kept', () => {
+  const at = (x: number, y: number) => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 })
+  const through = (points: InkStroke['points'], unit?: number) =>
+    readCanvas(
+      writeCanvas({
+        ...emptyCanvas(),
+        ink: [{ id: 's', tool: 'pen', color: DEFAULT_INK, size: 2, points, ...(unit ? { unit } : {}) }],
+      }),
+    ).ink[0]
+  test.each([
+    [undefined, undefined, 1.3],
+    [4, undefined, 1.3],
+    [1, undefined, 1.3],
+    [1 / 4, 1 / 4, 1.28],
+    [1 / 16, 1 / 16, 1.277],
+    [1 / 32, 1 / 64, 1.2766],
+    [1 / 5000, 1 / 64, 1.2766],
+  ])('a unit of %s is read back as %s from the decimals alone', (unit, read, x) => {
+    const one = through([at(1.27658, 2), at(3, 4)], unit)
+    expect(one?.unit).toBe(read)
+    expect(one?.points[0]?.x).toBe(x)
+  })
+  test.each([1 / 2, 1 / 5, 1 / 10, 1 / 16, 1 / 32])(
+    'points on whole tenths written at a unit of %s stay so',
+    (unit) => {
+      const one = through([at(0.5, 0.2), at(-3, 4)], unit)
+      expect(one?.unit).toBeLessThan(1)
+      expect(one?.points[0]?.x).toBeCloseTo(0.5, 1)
+      expect(one && through(one.points, one.unit)).toEqual(one)
+    },
+  )
+  test('a stroke from elsewhere with numbers of any length is drawn as it always was', () => {
+    const points = [1 / 3, 2 / 3, 0.5, 0, 0, 0, 4, 5, 0.5, 0, 0, 8]
+    const one = strokeOf({ id: 's', tool: 'pen', color: DEFAULT_INK, size: 2, points })
+    expect(one).not.toHaveProperty('unit')
   })
 })

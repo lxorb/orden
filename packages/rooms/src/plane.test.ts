@@ -639,3 +639,12 @@ describe('what an edit on a heavy plane reads', () => {
     expect(ids(readPlane(one.doc))).toEqual(['a', 'x', 'm', 'y'])
   })
 })
+test('a stroke written while zoomed in reaches the other device as closely as it was kept', () => {
+  const one = new Device()
+  const two = new Device()
+  const at = (x: number) => ({ x, y: x, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 })
+  one.edit(withInk(one.canvas, [{ ...stroke('near'), unit: 1 / 16, points: [at(0.1234), at(1)] }]))
+  carry(one, two)
+  expect(two.canvas.ink[0]).toMatchObject({ unit: 1 / 16, points: [{ x: 0.123 }, { x: 1 }] })
+  expect(planeOf(two.doc).get('near')?.has('unit')).toBe(false)
+})
