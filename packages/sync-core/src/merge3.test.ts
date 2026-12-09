@@ -118,7 +118,7 @@ describe('merge3', () => {
         const other = merge3(base, remote, local)
         expect(one.meetings.length).toBe(other.meetings.length)
         expect(one.meetings.map((meeting) => meeting.size)).toEqual(other.meetings.map((meeting) => meeting.size))
-        expect(one.text.length).toBe(other.text.length)
+        expect(one.text.replace(/\s+/g, '').length).toBe(other.text.replace(/\s+/g, '').length)
       }),
       { numRuns: 1000 },
     )

@@ -337,13 +337,19 @@ export function analyse(base: string, local: string, remote: string): Analysis {
     },
   }
 }
+interface Run {
+  text: string
+  at: number
+  edit: Edit | null
+}
 interface Piece extends Edit {
   rank: number
+  runs?: Run[]
 }
-function both(base: string, meeting: Meeting, first: Whose): string {
+function both(base: string, meeting: Meeting, first: Whose): Run[] {
   const { from, to } = meeting.base
   const gone = new Uint8Array(to - from)
-  const inserts = new Map<number, string[]>()
+  const inserts = new Map<number, Edit[]>()
   const sides: [Whose, readonly Edit[]][] = [
     ['local', meeting.local],
     ['remote', meeting.remote],
@@ -354,14 +360,52 @@ function both(base: string, meeting: Meeting, first: Whose): string {
       gone.fill(1, edit.from - from, edit.to - from)
       if (!edit.insert) continue
       const here = inserts.get(edit.from) ?? []
-      here.push(edit.insert)
+      here.push(edit)
       inserts.set(edit.from, here)
     }
   }
-  let out = ''
+  const runs: Run[] = []
   for (let at = from; at <= to; at++) {
-    out += (inserts.get(at) ?? []).join('')
-    if (at < to && !gone[at - from]) out += base.charAt(at)
+    for (const edit of inserts.get(at) ?? []) runs.push({ text: edit.insert, at: 0, edit })
+    if (at === to || gone[at - from]) continue
+    const last = runs.at(-1)
+    if (last && !last.edit && last.at + last.text.length === at) last.text += base.charAt(at)
+    else runs.push({ text: base.charAt(at), at, edit: null })
+  }
+  return runs
+}
+function placeIn(side: readonly Edit[], one: Run, at: number): number | null {
+  let shift = 0
+  for (const edit of side) {
+    if (one.edit) {
+      if (sameEdit(edit, one.edit)) return edit.from + shift + at
+      if (edit.from > one.edit.from) return null
+    } else if (edit.to > at) {
+      return edit.from > at ? at + shift : null
+    }
+    shift += edit.insert.length - (edit.to - edit.from)
+  }
+  return one.edit ? null : at + shift
+}
+function joined(base: string, runs: readonly Run[], sides: readonly (readonly Edit[])[]): string {
+  let texts: string[] | null = null
+  const apart = (side: number, at: number) =>
+    !/\S/.test((texts ??= sides.map((one) => applied(base, one)))[side]?.charAt(at) ?? '')
+  let out = ''
+  let last: Run | null = null
+  for (const run of runs) {
+    if (!run.text) continue
+    if (last && /\S$/.test(out) && /^\S/.test(run.text)) {
+      const end = last.at + last.text.length - 1
+      const places = sides.map((side) => [placeIn(side, last ?? run, end), placeIn(side, run, run.at)] as const)
+      const found = (which: 0 | 1) => places.some((place) => place[which] !== null)
+      const touch = places.some(([left, right]) => left !== null && right === left + 1)
+      const ends = !found(0) || places.some(([left], side) => left !== null && apart(side, left + 1))
+      const starts = !found(1) || places.some(([, right], side) => right !== null && apart(side, right - 1))
+      if (!touch && ends && starts) out += ' '
+    }
+    out += run.text
+    last = run
   }
   return out
 }
@@ -386,8 +430,8 @@ export function written(base: string, analysis: Analysis, writing: Writing): str
   for (const meeting of analysis.meetings) {
     const settled = writing.settle(meeting)
     if (settled === 'both') {
-      const insert = both(base, meeting, first(meeting.base.from))
-      pieces.push({ ...meeting.base, insert, rank: 0 })
+      const runs = both(base, meeting, first(meeting.base.from))
+      pieces.push({ ...meeting.base, insert: runs.map((run) => run.text).join(''), runs, rank: 0 })
       continue
     }
     for (const edit of meeting[settled]) pieces.push({ ...edit, rank: rankOf(settled, edit.from) })
@@ -404,13 +448,15 @@ export function written(base: string, analysis: Analysis, writing: Writing): str
       a.rank - b.rank ||
       a.to - b.to,
   )
-  let out = ''
+  const runs: Run[] = []
   let at = 0
   for (const piece of pieces) {
-    out += base.slice(at, piece.from) + piece.insert
+    if (piece.from > at) runs.push({ text: base.slice(at, piece.from), at, edit: null })
+    runs.push(...(piece.runs ?? [{ text: piece.insert, at: 0, edit: piece }]))
     at = Math.max(at, piece.to)
   }
-  return out + base.slice(at)
+  runs.push({ text: base.slice(at), at, edit: null })
+  return joined(base, runs, [analysis.local, analysis.remote])
 }
 function inWord(text: string, at: number): boolean {
   return WORDY.test(text.charAt(at - 1)) && WORDY.test(text.charAt(at))

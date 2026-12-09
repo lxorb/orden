@@ -367,6 +367,51 @@ describe('a passage two devices each put back after a third cut it is said once 
     },
   )
 })
+describe('a merge never glues two words that were apart on both sides (lxorb/orden-issues#2068)', () => {
+  test.each([
+    ['', 'milk mk5z', 'plan we mk1z on\nmk8z'],
+    ['', 'mk15z ship eggs', 'review milk mk17z review'],
+    [
+      '# Ideas\n\nA long paragraph about what comes next.\n',
+      'A long paragraph about what comes next.\n',
+      '# Ideas mk18z\n\nA long paragraph about what comes next.\n',
+    ],
+    ['plan mk3z mk5z on', 'plan mk3z on', 'plan mk3z mk5z mk7z on'],
+    ['plan mk3z mk5z on', 'plan mk5z on', 'plan mk3z on'],
+  ])('%j', (base, local, remote) => {
+    expect(spelledAnew(base, local, remote)).toEqual([])
+    expect(spelledAnew(base, remote, local)).toEqual([])
+  })
+  test('property: words dropped and written on both sides, across lines', () => {
+    let marker = 0
+    const word = fc.oneof(fc.constantFrom('#', 'the', 'plan', 'we', 'eggs', 'review', 'on'), fc.constant(''))
+    const part = fc.record({ word, end: fc.constantFrom(' ', ' ', '\n', '\n\n') })
+    const named = (parts: readonly { word: string; end: string }[]) =>
+      parts.map((one) => (one.word ? one : { ...one, word: `mk${String(++marker)}z` }))
+    const step = fc.record({ at: fc.nat(), drop: fc.nat({ max: 4 }), put: fc.array(part, { maxLength: 6 }) })
+    fc.assert(
+      fc.property(
+        fc.array(part, { maxLength: 10 }),
+        fc.array(step, { maxLength: 3 }),
+        fc.array(step, { maxLength: 3 }),
+        (start, mine, theirs) => {
+          const parts = named(start)
+          const side = (steps: readonly { at: number; drop: number; put: { word: string; end: string }[] }[]) =>
+            steps.reduce((now, one) => {
+              const at = one.at % (now.length + 1)
+              return [...now.slice(0, at), ...named(one.put), ...now.slice(at + one.drop)]
+            }, parts)
+          const [b, l, r] = [parts, side(mine), side(theirs)].map((one) =>
+            one.map((each) => each.word + each.end).join(''),
+          ) as [string, string, string]
+          if (spelledAnew(b, l, r).length + spelledAnew(b, r, l).length) expect(spelledAnew(b, l, r)).toEqual([])
+          expect(spelledAnew(b, r, l)).toEqual([])
+        },
+      ),
+      { numRuns: 2000 },
+    )
+  })
+})
 describe('diverge', () => {
   test('the same line taken out on both sides beside its copy, with a heading changed here, loses no other line', () => {
     const base = '# Shop\n- [ ] milk\n- [ ] milk\n- [ ] eggs\n'
@@ -988,7 +1033,9 @@ describe('diverge', () => {
         const forward = diverge(base, local, remote, { local: one, remote: other })
         const backward = diverge(base, remote, local, { local: other, remote: one })
         expect(backward.verdict).toBe(forward.verdict)
-        if (forward.resolution !== null) expect(backward.resolution).toHaveLength(forward.resolution.length)
+        const bare = (text: string | null) => text?.replace(/\s+/g, '')
+        if (forward.resolution !== null)
+          expect(bare(backward.resolution)).toHaveLength(bare(forward.resolution)?.length ?? 0)
       }),
       { numRuns: 2000 },
     )

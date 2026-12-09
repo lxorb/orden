@@ -23,3 +23,9 @@ test.each([
     expect((await simulate({ seed })).failures).toEqual([])
   },
 )
+test.each([9227262, 7441019194, 9690075408, 9690016063])(
+  'seed %i, where a merge glued two words and so hid one said twice, holds every check (lxorb/orden-issues#2068)',
+  async (seed) => {
+    expect((await simulate({ seed })).failures).toEqual([])
+  },
+)
