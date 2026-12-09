@@ -67,6 +67,7 @@ await Promise.all([
   import('./keys'),
   import('./downloads.svelte'),
   import('./heard'),
+  (pages as unknown as { listen(): Promise<void> }).listen(),
 ])
 const SITE = 'https://example.com/'
 const PANE = { x: 0, y: 0, width: 800, height: 600 }
@@ -144,6 +145,7 @@ describe('while a page is being built', () => {
     const refusing = await asked()
     void pages.go('a', SITE)
     void pages.show('a', SITE, PANE)
+    await vi.waitFor(() => expect(pages.of('a').wanted).not.toBeNull(), PATIENCE)
     building = null
     refusing()
     const second = await asked()
