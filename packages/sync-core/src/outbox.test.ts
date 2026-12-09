@@ -221,6 +221,18 @@ function replay(start: TreeState, ops: readonly Op[]): TreeState {
   for (const op of ops) applyOp(state, op, { role: 'owner', device: 'me' })
   return state
 }
+test('a new folder moved into one whose unsent delete the account will refuse is not made there before that delete', () => {
+  const ops: Op[] = [
+    { op: '1', t: 'mkdir', id: 'x', parent: null, name: 'New', seen: 1 },
+    { op: '2', t: 'delete', id: 'f', seen: 1 },
+    { op: '3', t: 'move', id: 'x', parent: 'f', seen: 2 },
+  ]
+  const start = treeState([
+    { id: 'f', kind: 'folder', parent: null, name: 'Renamed', deleted: false, seq: 2, docSeq: 0, by: 'other' },
+  ])
+  const state = replay(start, coalesce(ops))
+  expect(state.entries.get('x')).toMatchObject({ parent: 'f', deleted: false })
+})
 describe('coalesce property', () => {
   test("property: coalesced or not, one device's ops leave the same tree, in fewer ops", () => {
     const start = treeState()

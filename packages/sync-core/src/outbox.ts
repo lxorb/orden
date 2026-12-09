@@ -34,11 +34,11 @@ export function coalesce(ops: readonly Op[]): Op[] {
   const renaming = new Map<string, number>()
   const stuck = new Set<string>()
   const placing = new Map<string, number>()
-  let restoring = -1
+  let barrier = -1
   for (let at = 0; at < queue.length; at++) {
     const op = queue[at]
     if (!op) continue
-    if (op.t === 'restore') restoring = at
+    if (op.t === 'restore') barrier = at
     if (isMaking(op)) {
       making.set(op.id, at)
       renaming.delete(op.id)
@@ -53,7 +53,7 @@ export function coalesce(ops: readonly Op[]): Op[] {
       queue[at] = null
       continue
     }
-    if (op.t === 'move' && foldable && create && isMaking(create) && made !== undefined && restoring < made) {
+    if (op.t === 'move' && foldable && create && isMaking(create) && made !== undefined && barrier < made) {
       const folder = op.parent === null ? undefined : making.get(op.parent)
       if (folder === undefined || folder < made) {
         if (op.parent !== create.parent) unmergeable(create)
@@ -81,7 +81,10 @@ export function coalesce(ops: readonly Op[]): Op[] {
     }
     placing.delete(op.id)
     renaming.delete(op.id)
-    if (op.t !== 'delete' || !create) continue
+    if (op.t !== 'delete') continue
+    const before = barrier
+    barrier = at
+    if (!create) continue
     const inside = create.t === 'mkdir' ? placedInside(queue, at, op.id) : []
     const gone = new Set<string>([op.id, ...inside])
     const existed = inside.filter((id) => making.get(id) === undefined)
@@ -105,6 +108,7 @@ export function coalesce(ops: readonly Op[]): Op[] {
       })),
     )
     at += existed.length - 1
+    if (!existed.length) barrier = before
     for (const id of gone) {
       making.delete(id)
       renaming.delete(id)
