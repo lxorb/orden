@@ -28,6 +28,7 @@ export type Step =
   | { t: 'launch'; device: number }
   | { t: 'answer'; device: number; choice: Answer }
   | { t: 'wait'; ticks: number }
+  | { t: 'lose'; device: number }
 export interface Options {
   seed: number
   devices?: number
@@ -96,6 +97,7 @@ class Run {
   private readonly beforeCrash = new Map<number, Set<string>>()
   private counter = 0
   private sent = 0
+  private readonly losing = new Set<string>()
   constructor(private readonly options: Options) {
     this.random = new Random(options.seed)
     this.network = new Network(this.random, this.clock, options.faults ?? ROUGH)
@@ -115,8 +117,10 @@ class Run {
   }
   private link(device: DeviceAdapter): Link {
     return (route, body) => {
-      if (carries(route, body)) this.sent += 1
-      return this.network.request(device.id, () => this.account.handle(device.id, route, body))
+      const carried = carries(route, body)
+      if (carried) this.sent += 1
+      const lose = carried && route === 'ops' && this.losing.delete(device.id)
+      return this.network.request(device.id, () => this.account.handle(device.id, route, body), lose)
     }
   }
   private words(): string {
@@ -304,6 +308,9 @@ class Run {
         }
         break
       }
+      case 'lose':
+        if (device) this.losing.add(device.id)
+        break
       case 'wait':
         for (let tick = 0; tick < step.ticks; tick++) await this.tick()
         break

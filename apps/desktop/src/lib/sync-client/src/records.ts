@@ -71,8 +71,16 @@ export interface Merging {
   into: string
   create: CreateOp
 }
-export type Outgoing =
-  { t: 'op'; op: Op; sent?: boolean } | { t: 'keep'; keep: KeepRequest } | { t: 'merge'; merge: Merging }
+export interface OpRecord {
+  t: 'op'
+  op: Op
+  sent?: boolean
+  base?: string
+}
+export type Outgoing = OpRecord | { t: 'keep'; keep: KeepRequest } | { t: 'merge'; merge: Merging }
+export function withBase(record: OpRecord, base: string | undefined): OpRecord {
+  return base === undefined || record.op.t !== 'create' || record.op.hash === undefined ? record : { ...record, base }
+}
 export function outgoingBytes(record: Outgoing): Uint8Array {
   return frame(record)
 }
@@ -82,7 +90,8 @@ export function outgoingOf(bytes: Uint8Array): Outgoing | null {
   if (value.t === 'op') {
     const op = opOf(value.op)
     if (!op) return null
-    return value.sent === true ? { t: 'op', op, sent: true } : { t: 'op', op }
+    const base = typeof value.base === 'string' ? value.base : undefined
+    return withBase(value.sent === true ? { t: 'op', op, sent: true } : { t: 'op', op }, base)
   }
   if (value.t === 'keep' && isRecord(value.keep)) {
     const { id, text, device } = value.keep

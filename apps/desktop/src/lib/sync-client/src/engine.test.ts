@@ -129,7 +129,7 @@ async function device(
         name: id,
         now: () => 1000,
         random: Math.random,
-        digest: (text) => Promise.resolve(`${String(hash32('a', text))}.${String(hash32('b', text))}`),
+        digest: (text) => Promise.resolve(`${hash32('a', text).toString(16)}${hash32('b', text).toString(16)}`),
         join: (root, path) => `${root}/${path}`,
         foldsCase: true,
         platform: 'other',
@@ -1906,6 +1906,55 @@ describe('a note made here that the account already has', () => {
     await here.engine.pass(SPACE)
     expect(here.disk.files.get(`${ROOT}/.Inbox.md`)).toContain('milk')
   })
+})
+describe('a note made here with the words of the account’s, whose answer was lost (lxorb/orden-issues#2069)', () => {
+  const SAME = 'the very same words\n'
+  async function lostThenTyped(relaunch: boolean) {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const there = await device(account, 'd0')
+    await there.disk.write(`${ROOT}/Copy.md`, SAME)
+    await there.engine.created(`${ROOT}/Copy.md`, false, SAME)
+    await there.engine.pass(SPACE)
+    const here = await device(account, 'd1')
+    await here.disk.write(`${ROOT}/Copy.md`, SAME)
+    await here.engine.created(`${ROOT}/Copy.md`, false, SAME)
+    const world = here.engine.core.world
+    const ask = world.account.ask.bind(world.account)
+    let lost = false
+    world.account.ask = async (route, body, space) => {
+      const answer = await ask(route, body, space)
+      if (route !== 'ops' || lost) return answer
+      lost = true
+      return null
+    }
+    await here.engine.pass(SPACE)
+    expect(lost).toBe(true)
+    if (relaunch) await here.launch()
+    const type = async (one: Device, words: string) => {
+      const path = `${ROOT}/Copy.md`
+      const text = `${one.disk.files.get(path) ?? ''}${words}\n`
+      await one.disk.write(path, text)
+      await one.engine.saved(path, text)
+    }
+    await type(here, 'mk611z')
+    await type(there, 'mk612z')
+    await there.engine.pass(SPACE)
+    await here.engine.pass(SPACE)
+    await here.engine.pass(SPACE)
+    const view = await account.view()
+    const copies = view.entries.filter((one) => one.name.startsWith('Copy'))
+    return { here, texts: copies.map((one) => view.texts[one.id] ?? '') }
+  }
+  test.each([false, true])(
+    'sent again, relaunched %s, merges with what both typed, asking nothing',
+    async (relaunch) => {
+      const { here, texts } = await lostThenTyped(relaunch)
+      expect(here.engine.core.classified.map(({ base, held, merged }) => ({ base, held, merged }))).toEqual([
+        { base: SAME, held: false, merged: `${SAME}mk611z\nmk612z\n` },
+      ])
+      expect(texts).toEqual([`${SAME}mk611z\nmk612z\n`])
+    },
+  )
 })
 describe('a note the account has started again on a new epoch', () => {
   async function restarted(after: 'refused' | 'answered') {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Action } from './adapters'
 import { markersIn } from './checks'
-import type { Faults } from './network'
+import { type Faults, PATIENCE } from './network'
 import type { Report, Step } from './run'
 
 export const settle: Step = { t: 'wait', ticks: 40 }
@@ -117,6 +117,39 @@ export function roads(run: (script: readonly Step[]) => Promise<Report>, every =
       const copies = report.account.entries.filter((one) => one.name.startsWith('Copy'))
       expect(copies.length).toBeGreaterThan(0)
       expect(copies.map((one) => report.account.texts[one.id])).toEqual(copies.map(() => same))
+    })
+    test('with the same words, its answer lost and sent again, then cut and typed on both sides, keeps what each typed and cut, asking nothing (lxorb/orden-issues#2069)', async () => {
+      const same = 'Monday Tuesday Friday\n\nmilk eggs bread\n'
+      const report = await run([
+        act(1, { t: 'delete', target: 0 }),
+        act(1, { t: 'delete', target: 0 }),
+        pass(1),
+        settle,
+        pass(0),
+        settle,
+        { t: 'offline', device: 0 },
+        copy(0, same),
+        copy(1, same),
+        pass(1),
+        settle,
+        { t: 'online', device: 0 },
+        { t: 'lose', device: 0 },
+        pass(0),
+        { t: 'wait', ticks: PATIENCE + 10 },
+        act(0, { t: 'cut', note: 0, at: 0, length: 7 }),
+        act(0, { t: 'type', note: 0, at: 1, words: 'mk611z' }),
+        act(1, { t: 'cut', note: 0, at: 0.7, length: 5 }),
+        act(1, { t: 'type', note: 0, at: 0, words: 'mk612z' }),
+        pass(1),
+        settle,
+        pass(0),
+        settle,
+      ])
+      expect(report.failures).toEqual([])
+      expect(report.held).toBe(0)
+      const texts = report.account.entries.flatMap((one) => report.account.texts[one.id] ?? [])
+      expect(markersIn(texts.join(' ')).sort()).toEqual(['mk611z', 'mk612z'])
+      for (const text of texts) expect(text.includes('Tuesday') && text.includes('eggs')).toBe(false)
     })
     test('in another folder, with the same words, both notes stay, each in its folder', async () => {
       const same = 'the very same words'

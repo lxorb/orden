@@ -48,7 +48,15 @@ import { dropUnmade, made, unstackedNames } from './create'
 import { type Outboxed, settle, type SpaceState } from './places'
 import { keepingChange, keptHere } from './keeping'
 import { notWritten, project, setAside, trouble } from './project'
-import { againstBytes, emptiedRow, type Merging, type Outgoing, outgoingBytes } from './records'
+import {
+  againstBytes,
+  emptiedRow,
+  type Merging,
+  type OpRecord,
+  type Outgoing,
+  outgoingBytes,
+  withBase,
+} from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { keepLosers, rejoin } from './rejoin'
 import { put, remove, type Change, type EntryRow } from './store'
@@ -155,7 +163,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       const id = one.record.op.op
       const op = kept.get(id)
       if (op) {
-        const record: Outgoing = { t: 'op', op }
+        const record = withBase({ t: 'op', op }, one.record.base)
         const bytes = outgoingBytes(record)
         one.record = record
         if (!sameBytes(bytes, one.row.op)) {
@@ -177,18 +185,18 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     space.outbox = queue
     changes.push(...unmade(core, space, waiting, folded))
     const batch = nextOps(space, making)
-    const words = new Map<string, string>()
     for (const one of batch) {
       if (one.record.t !== 'op') continue
       const op = one.record.op
+      let base = one.record.base
       if (op.t === 'create' && !op.mergeable && op.hash === undefined && shapeOf(op.kind)) {
         const text = (await core.doc(op.id))?.text()
         if (text) {
           op.hash = await core.world.digest(text)
-          words.set(op.op, text)
+          base = text
         }
       }
-      one.record = { t: 'op', op, sent: true }
+      one.record = withBase({ t: 'op', op, sent: true }, base)
       one.row = { ...one.row, op: outgoingBytes(one.record) }
       changes.push(put('outbox', one.row))
     }
@@ -219,10 +227,10 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     let byOp = opsOf(space)
     const apart = new Set<string | null>()
     const last = lastPlaced(sent)
-    const again = (one: Outboxed, record: Extract<Outgoing, { t: 'op' }>) => {
+    const again = (one: Outboxed, record: OpRecord) => {
       done.push(remove('outbox', one.row.op_id))
-      one.record = record
-      one.row = { ...one.row, op_id: record.op.op, op: outgoingBytes(record) }
+      one.record = withBase(record, one.record.t === 'op' ? one.record.base : undefined)
+      one.row = { ...one.row, op_id: record.op.op, op: outgoingBytes(one.record) }
       done.push(put('outbox', one.row), core.counterRow())
     }
     const answered = new Set<Outboxed>()
@@ -268,7 +276,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
         continue
       }
       if ('merged' in result && op.t === 'create') {
-        const base = words.get(op.op)
+        const base = one.record.base
         const create = op.mergeable || base === undefined ? op : { ...op, mergeable: { text: base } }
         const merge: Merging = { mine: op.id, into: result.merged, create }
         const { one: queued, change } = core.outgoing(space, { t: 'merge', merge }, space.row.cursor)
@@ -277,7 +285,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
         continue
       }
       if ('refused' in result) {
-        done.push(...(await refused(core, space, op, result.refused)))
+        done.push(...(await refused(core, space, op, result.refused, one.record.base)))
         byOp = opsOf(space)
         continue
       }
@@ -331,7 +339,7 @@ function unplaced(space: SpaceState, batch: readonly Outboxed[], error: Refused)
   space.repositioned = true
   for (const one of batch) {
     if (one.record.t !== 'op') continue
-    one.record = { t: 'op', op: one.record.op }
+    one.record = withBase({ t: 'op', op: one.record.op }, one.record.base)
     one.row = { ...one.row, op: outgoingBytes(one.record) }
   }
   space.changed()
@@ -349,7 +357,7 @@ function unmade(core: Core, space: SpaceState, waiting: readonly Outboxed[], fol
   )
   return dropUnmade(core, space, ids)
 }
-export async function refused(core: Core, space: SpaceState, op: Op, why: string): Promise<Change[]> {
+export async function refused(core: Core, space: SpaceState, op: Op, why: string, base?: string): Promise<Change[]> {
   if (op.t === 'delete' && why === 'edited') {
     const entry = space.entries.get(op.id)
     if (entry) {
@@ -364,7 +372,7 @@ export async function refused(core: Core, space: SpaceState, op: Op, why: string
   }
   if (op.t === 'create' && why === 'gone' && op.parent !== null) {
     const again: Op = { ...op, op: core.nextId('o'), parent: null, seen: space.row.cursor }
-    const { one, change } = core.outgoing(space, { t: 'op', op: again }, space.row.cursor)
+    const { one, change } = core.outgoing(space, withBase({ t: 'op', op: again }, base), space.row.cursor)
     space.outbox.push(one)
     return [change, core.counterRow()]
   }
@@ -661,7 +669,8 @@ async function mergeDays(core: Core, space: SpaceState) {
     if (target?.deleted) {
       const plain: Op = { ...create, op: core.nextId('o'), seen: space.row.cursor }
       delete (plain as { mergeable?: unknown }).mergeable
-      const { one: queued, change } = core.outgoing(space, { t: 'op', op: plain }, space.row.cursor)
+      const record = withBase({ t: 'op', op: plain }, create.mergeable?.text)
+      const { one: queued, change } = core.outgoing(space, record, space.row.cursor)
       space.outbox.push(queued)
       done()
       await core.commit([...changes, change, core.counterRow()])

@@ -46,7 +46,7 @@ export class Network {
     this.counter += 1
     this.events.push({ at: this.clock.now + after, order: this.counter, run })
   }
-  request(device: string, deliver: () => Promise<Uint8Array>): Promise<Uint8Array | null> {
+  request(device: string, deliver: () => Promise<Uint8Array>, lose = false): Promise<Uint8Array | null> {
     if (this.cut.has(device)) return Promise.resolve(null)
     return new Promise((resolve) => {
       let settled = false
@@ -58,7 +58,7 @@ export class Network {
       const arrive = async () => {
         if (this.cut.has(device) || this.random.chance(this.faults.drop)) return
         const reply = await deliver()
-        if (this.random.chance(this.faults.lostReply)) return
+        if (lose || this.random.chance(this.faults.lostReply)) return
         const back = async () => {
           if (!this.cut.has(device)) answer(reply)
         }
