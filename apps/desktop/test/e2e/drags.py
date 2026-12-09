@@ -1,5 +1,6 @@
 import base64
 import contextlib
+import faulthandler
 import http.server
 import importlib.util
 import json
@@ -10,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zlib
 from typing import Any, Callable
@@ -20,6 +22,7 @@ from harness import Drive
 DRIVE = Drive(__file__)
 say, wrong = DRIVE.say, DRIVE.wrong
 BUDGET = 1500
+STUCK = 90
 WINDOWS = sys.platform == "win32"
 SCREEN = (1024, 768) if WINDOWS else (1400, 1000)
 VIEW = {"width": 1000, "height": 640}
@@ -41,9 +44,29 @@ SEED = """async () => {
   for (const [text, into] of notes) await ws.noteFrom(text, into)
   await ws.loadTree()
 }"""
+TODOS = """async (titles) => {
+  const { todos } = await window.ordenApp.tasks()
+  const ws = window.ordenApp.workspace
+  ws.movePanel('tasks', 'right')
+  ws.showPanel('tasks')
+  for (let tries = 0; todos.openedFor === undefined && tries < 200; tries += 1) await new Promise((go) => setTimeout(go, 50))
+  for (const title of titles) {
+    const made = await todos.add({ title })
+    if (!made.ok) throw new Error(`the todo ${title} was not added: ${JSON.stringify(made)}`)
+  }
+}"""
+STILL = """([one, token]) => {
+  const now = token + JSON.stringify(one.getBoundingClientRect())
+  const was = window.__still
+  window.__still = now
+  return one.isConnected && was === now
+}"""
 CANVAS = json.dumps({"nodes": [{"id": "aa", "type": "text", "text": "card", "x": 0, "y": 0, "width": 200, "height": 100}], "edges": []})
 CALM = "try { localStorage.setItem('orden:hidden-kinds', JSON.stringify(['experimental', 'experimental-time'])) } catch {}"
 Spot = tuple[float, float]
+STEP = [""]
+def step(words: str) -> None:
+    STEP[0] = words
 def picture() -> bytes:
     row = b"\0" + b"\x20\x80\xc0" * 40
     def chunk(kind: bytes, body: bytes) -> bytes:
@@ -159,6 +182,7 @@ class Hand:
         else:
             self.page.mouse.up()
     def drag(self, start: Spot, end: Spot, via: Spot | None = None) -> None:
+        step("dragging")
         self.move(*start)
         self.page.wait_for_timeout(150)
         self.press(True)
@@ -267,12 +291,15 @@ class Files:
 def middle(page: Page, selector: str, fx: float = 0.5, fy: float = 0.5, nth: int = 0) -> Spot:
     one = page.locator(selector).nth(nth)
     one.wait_for(state="visible", timeout=8000)
+    step(f"waiting for {selector} to stand still")
+    page.wait_for_function(STILL, arg=[one.element_handle(timeout=8000), str(time.monotonic())], polling=200, timeout=8000)
     box = one.bounding_box()
     assert box
     return box["x"] + box["width"] * fx, box["y"] + box["height"] * fy
 def row(name: str) -> str:
     return f"aside:not(.right) .row[data-path$='/{name}']"
 def came(page: Page, expression: str, seconds: float = 5) -> bool:
+    step(f"waiting for {expression}")
     try:
         page.wait_for_function(expression, timeout=seconds * 1000, polling=50)
     except Exception:
@@ -394,16 +421,8 @@ def tab_kept(page: Page, hand: Hand) -> bool:
     hand.drag(middle(page, "[data-strip] [data-tab]", 0.4, 0.5, page.locator("[data-strip] [data-tab]").count() - 1), middle(page, ".tiles .tile"))
     return came(page, f"{WS}.bookmarks.list.some((one) => one.path === 'Gamma.md')")
 def todos(page: Page, hand: Hand) -> bool:
-    page.evaluate(
-        """async () => {
-          const { todos } = await window.ordenApp.tasks()
-          for (const title of ['One', 'Two', 'Three']) todos.add({ title })
-          localStorage.setItem('orden:todos-shown', JSON.stringify({ sort: 'manual' }))
-          const ws = window.ordenApp.workspace
-          ws.movePanel('tasks', 'right')
-          ws.showPanel('tasks')
-        }"""
-    )
+    page.evaluate("localStorage.setItem('orden:todos-shown', JSON.stringify({ sort: 'manual' }))")
+    page.evaluate(TODOS, ["One", "Two", "Three"])
     card = "[data-todos-panel] [data-todo-card]"
     page.locator(card).nth(2).wait_for(timeout=8000)
     titles = "[...document.querySelectorAll('[data-todos-panel] [data-todo] .title')].map((one) => one.textContent.trim())"
@@ -415,15 +434,7 @@ def todos(page: Page, hand: Hand) -> bool:
     return came(page, f"({titles})[2] === {json.dumps(first)}")
 def todo_into_note(page: Page, hand: Hand) -> bool:
     note(page)
-    page.evaluate(
-        """async () => {
-          const { todos } = await window.ordenApp.tasks()
-          todos.add({ title: 'Call the bank' })
-          const ws = window.ordenApp.workspace
-          ws.movePanel('tasks', 'right')
-          ws.showPanel('tasks')
-        }"""
-    )
+    page.evaluate(TODOS, ["Call the bank"])
     hand.drag(middle(page, "[data-todos-panel] [data-todo-card]", 0.3), middle(page, "[data-pane] .cm-line:has-text('third')", 0.3))
     return came(page, f"{DOC}.includes('Call the bank')")
 def card(page: Page, hand: Hand) -> bool:
@@ -560,23 +571,42 @@ def engine(play: Any, kind: str, screen: Screen | None) -> None:
     browser = harness.answering(getattr(play, kind).launch(**launch))
     cases = {**MOVES, **({f"from the computer: {name}": run for name, run in OUTSIDE.items()} if headed else {})}
     passed = 0
+    stuck: list[str] = []
+    def hung(name: str) -> None:
+        stuck.append(f"{kind}: {name}: no answer in {STUCK}s while {STEP[0]}")
+        say(f"FAILED: {stuck[0]}; ending the browsers")
+        if driver := harness._driver(play):
+            harness._kill(driver)
     try:
         for name, run in cases.items():
-            page = fresh(browser)
+            watch = threading.Timer(STUCK, hung, (name,))
+            watch.start()
+            faulthandler.dump_traceback_later(STUCK + 30, exit=True)
+            page = None
             try:
-                hand = Hand(page, screen)
-                said = run(page, hand)
+                step("opening the app")
+                page = fresh(browser)
+                said = run(page, Hand(page, screen))
             except Exception as error:
                 said = f"{type(error).__name__}: {str(error).splitlines()[0]}"
             if said is True:
                 passed += 1
-            else:
+            elif not stuck:
                 wrong(f"{kind}: {name}: {said or 'nothing changed'}")
+                step("taking a shot")
                 with contextlib.suppress(Exception):
                     DRIVE.shot(page, f"{kind}-{name.replace(' ', '-').replace(':', '')}")
-            page.context.close()
+            step("closing the page")
+            with contextlib.suppress(Exception):
+                if page:
+                    page.context.close()
+            watch.cancel()
+            faulthandler.cancel_dump_traceback_later()
+            if stuck:
+                raise SystemExit(stuck[0])
     finally:
-        browser.close()
+        with contextlib.suppress(Exception):
+            browser.close()
     say(f"{kind}{' with a real pointer and real files' if headed else ''}: {passed} of {len(cases)} drags landed")
 def drive(play: Any) -> None:
     global FILES
@@ -584,7 +614,7 @@ def drive(play: Any) -> None:
     DRIVE.later(screen.close)
     FILES = Files(screen)
     engine(play, "firefox", screen)
+    engine(play, "chromium", screen)
     if not WINDOWS:
-        engine(play, "chromium", screen)
         engine(play, "webkit", None)
 raise SystemExit(DRIVE.run(drive, "every drag lands in Firefox, Chromium and WebKit, the computer's files too", playwright=True))

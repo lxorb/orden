@@ -1,8 +1,10 @@
 from __future__ import annotations
 import argparse
+import contextlib
 import json
 import os
 import pathlib
+import queue
 import secrets
 import shutil
 import subprocess
@@ -45,6 +47,7 @@ def waited(check: Callable[[], bool], seconds: float = SETTLE) -> bool:
         time.sleep(0.5)
     return False
 class Windows:
+    jobs: queue.Queue[Any] | None = None
     def __init__(self, pid: int) -> None:
         import ctypes
         from ctypes import wintypes
@@ -75,6 +78,28 @@ class Windows:
         height = self.user32.GetSystemMetrics(1)
         return width - 40, height // 2
     def drop(self, path: pathlib.Path, start: tuple[int, int], end: tuple[int, int]) -> str:
+        if Windows.jobs is None:
+            Windows.jobs = queue.Queue()
+            threading.Thread(target=self.shell, args=(Windows.jobs,), name="shell drags", daemon=True).start()
+        said: queue.Queue[str] = queue.Queue()
+        Windows.jobs.put((path, start, end, said))
+        try:
+            return said.get(timeout=90)
+        except queue.Empty:
+            return "the shell's drag never ended"
+    def shell(self, jobs: queue.Queue[Any]) -> None:
+        message = self.wintypes.MSG()
+        while True:
+            with contextlib.suppress(queue.Empty):
+                path, start, end, said = jobs.get(timeout=0.02)
+                try:
+                    said.put(self.dragged(path, start, end))
+                except Exception as error:
+                    said.put(f"{type(error).__name__}: {error}")
+            while self.user32.PeekMessageW(self.ctypes.byref(message), None, 0, 0, 1):
+                self.user32.TranslateMessage(self.ctypes.byref(message))
+                self.user32.DispatchMessageW(self.ctypes.byref(message))
+    def dragged(self, path: pathlib.Path, start: tuple[int, int], end: tuple[int, int]) -> str:
         from comtypes import COMMETHOD, COMObject, GUID, HRESULT, IUnknown
         ctypes, wintypes = self.ctypes, self.wintypes
         ole32 = ctypes.WinDLL("ole32")
