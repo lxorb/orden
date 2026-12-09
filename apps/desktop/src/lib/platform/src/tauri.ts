@@ -144,15 +144,31 @@ export function joinPath(dir: string, relative: string): string {
   return `${dir}${separator}${relative.split('/').join(separator)}`
 }
 const OPENABLE = /^(?:https?|mailto|tel):/i
-export const isOpenable = (url: string): boolean => url.startsWith('//') || OPENABLE.test(url)
-export async function openExternal(url: string): Promise<void> {
-  if (!isOpenable(url)) return
+const LOOSE_START = /^(https?):+[/\\]*(?=[^:/\\])/
+export function openableAddress(written: string): string | null {
+  const said = written.startsWith('//') ? `https:${written}` : written
+  const scheme = OPENABLE.exec(said)?.[0].toLowerCase()
+  if (scheme === undefined) return null
+  const address = scheme + said.slice(scheme.length)
+  if (!scheme.startsWith('http')) return address
+  const whole = address.replace(LOOSE_START, '$1://')
+  try {
+    new URL(whole)
+    return whole
+  } catch {
+    return null
+  }
+}
+export async function openExternal(url: string): Promise<boolean> {
+  const address = openableAddress(url)
+  if (address === null) return false
   if (!isNative) {
-    window.open(url, '_blank', 'noopener')
-    return
+    window.open(address, '_blank', 'noopener')
+    return true
   }
   const { openUrl } = await import('@tauri-apps/plugin-opener')
-  await openUrl(url)
+  await openUrl(address)
+  return true
 }
 export const OWN_SCHEMES = ['orden', 'orden-todo', 'orden-chat', 'orden-track'] as const
 const OWN = new RegExp(`^(?:${OWN_SCHEMES.join('|')})://`)

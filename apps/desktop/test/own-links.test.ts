@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 import { chatPushLinkOf } from '@orden/chats/push'
 import { ORDEN_APPS, SCHEMES } from '../app-build'
-import { isOpenable, isOwnLink, OWN_SCHEMES } from '../src/lib/platform/src/api'
+import { isOwnLink, openableAddress, OWN_SCHEMES } from '../src/lib/platform/src/api'
 import { placeOf } from '../src/lib/todo-app/src/phone'
 import { screenOf } from '../src/lib/track-app/src/links'
 
@@ -51,7 +51,7 @@ describe('the links one Orden app may hand to another on a phone (#2286)', () =>
       '',
     ])
       expect(isOwnLink(other), other).toBe(false)
-    for (const scheme of REGISTERED) expect(isOpenable(`${scheme}://open`), scheme).toBe(false)
+    for (const scheme of REGISTERED) expect(openableAddress(`${scheme}://open`), scheme).toBeNull()
   })
   test('go out only through openOwn, which no link written in a note reaches', () => {
     const tauri = read('../src/lib/platform/src/tauri.ts')

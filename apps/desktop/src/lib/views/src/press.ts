@@ -1,5 +1,5 @@
 import { type Base, pressed, readButtons, type Row } from '@orden/bases'
-import { openExternal } from '../../platform/src/api'
+import { openOutside } from '../../workspace/src/api'
 import { pressRow } from './act'
 import { nowHere } from './days'
 
@@ -22,5 +22,5 @@ export async function pressButton(base: Base, name: string, row: Row): Promise<v
       // press already happened.
     }
   }
-  if (press.open !== undefined) await openExternal(press.open)
+  if (press.open !== undefined) await openOutside(press.open)
 }

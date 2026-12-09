@@ -13,6 +13,13 @@ NOTE = (
     "The bird is written up at [Svelte](https://svelte.dev/docs) and the keeper is "
     "at [the keeper](mailto:keeper@example.com).\\n"
 )
+LOOSE_PAGE = "https://wikipedia.com/"
+LOOSE_NOTE = (
+    "# Loose\n\nSee [the wiki](https:://wikipedia.com/) or [a file](file:///etc/passwd).\n\n"
+    "| where |\n| --- |\n| [the wiki](https:://wikipedia.com/) |\n\nend\n"
+)
+TEXT = "() => window.orden.state.doc.toString()"
+CANNOT = "This link can\u2019t be opened"
 SEED = f"""
 async () => {{
   const ws = window.ordenApp.workspace
@@ -152,6 +159,59 @@ def the_menu(page) -> None:
         say("right click on words  -> no browser row, because there is no link")
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
+def open_note(page, name: str) -> None:
+    page.evaluate(
+        """
+        async (name) => {
+          const ws = window.ordenApp.workspace
+          const note = ws.files.find((one) => one.name.startsWith(name))
+          await ws.openEntry(note.path, { activate: true })
+        }
+        """,
+        name,
+    )
+    page.wait_for_timeout(600)
+def typed_loosely(page) -> None:
+    say("--- a link with a colon too many, and one that opens nothing ---")
+    page.evaluate("(text) => window.ordenApp.workspace.noteFrom(text, undefined)", LOOSE_NOTE)
+    open_note(page, "Loose")
+    written = page.evaluate(TEXT)
+    page.evaluate(CATCH)
+    for reading in (False, True):
+        if reading:
+            page.evaluate("() => window.ordenApp.workspace.toggleReading()")
+            page.wait_for_timeout(700)
+        for place in (".read p a", ".read td a") if reading else (".cm-line .orden-link", "td a"):
+            for how in ({"modifiers": ["Control"]}, {"button": "middle"}):
+                press(page, place, **how)
+                opened = web_tabs(page.evaluate(STATE))
+                if opened != [LOOSE_PAGE]:
+                    wrong(f"{how} on {place} opened {opened}, not {LOOSE_PAGE}")
+                else:
+                    say(f"{place} {how} -> {LOOSE_PAGE}")
+                close_pages(page)
+    page.evaluate("() => window.ordenApp.workspace.toggleReading()")
+    page.wait_for_timeout(700)
+    for place in (".cm-line .orden-link", "td a"):
+        page.locator(place).first.click(button="right")
+        page.locator('.menu [role="menuitem"]', has_text="Open in the browser").click()
+        page.wait_for_timeout(300)
+    left = page.evaluate(LEFT)
+    if left != [LOOSE_PAGE, LOOSE_PAGE]:
+        wrong(f"the menu's Open in the browser opened {left}")
+    press(page, ".orden-link[data-refused]", modifiers=["Control"])
+    told = page.locator("p:not(.orden-said)", has_text=CANNOT)
+    told.wait_for(state="visible")
+    page.screenshot(path=str(SHOTS / "refused.png"))
+    if page.evaluate(LEFT) != left or web_tabs(page.evaluate(STATE)):
+        wrong("a file: link left the note")
+    else:
+        say("Ctrl+click on file:   -> said, and nothing opened")
+    text = page.evaluate(TEXT)
+    if text != written or text.count("https:://wikipedia.com/") != 2:
+        wrong(f"opening a link changed the note: {text!r}")
+    page.evaluate("() => window.__unwrap()")
+    open_note(page, "Kestrel")
 def a_locked_note(page) -> None:
     say("--- a locked note ---")
     page.evaluate(LOCK, "true")
@@ -231,6 +291,7 @@ def drive(browser) -> None:
     in_the_note(page)
     the_menu(page)
     an_email(page)
+    typed_loosely(page)
     a_locked_note(page)
     the_reading_view(page)
     page.screenshot(path=str(SHOTS / "after.png"))

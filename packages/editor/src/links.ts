@@ -11,11 +11,15 @@ export const linkOpener = Facet.define<
   (href: string, press: LinkPress) => void,
   (href: string, press: LinkPress) => void
 >({
-  combine: (values) => values[0] ?? ((href) => void window.open(href, '_blank', 'noopener')),
+  combine: (values) =>
+    values[0] ??
+    ((href) => {
+      if (hrefOf(href) !== null) window.open(href, '_blank', 'noopener')
+    }),
 })
 export function hrefOf(target: string): string | null {
   const trimmed = target.trim()
-  if (/^(https?|mailto):/i.test(trimmed)) return trimmed
+  if (/^(?:(?:https?|mailto|tel):|\/\/)/i.test(trimmed)) return trimmed
   if (/^orden:\/\/chat\//i.test(trimmed)) return trimmed
   if (/^orden:\/\/settings\/import\/?$/i.test(trimmed)) return trimmed
   if (/^www\./i.test(trimmed)) return `https://${trimmed}`
@@ -82,7 +86,7 @@ export const linkClicks = EditorView.domEventHandlers({
     if (!asked) return false
     const target = event.target
     const link = target instanceof Element ? target.closest('.orden-link') : null
-    const href = link?.getAttribute('data-href')
+    const href = link?.getAttribute('data-href') ?? link?.getAttribute('data-refused')
     if (!href) return false
     event.preventDefault()
     view.state.facet(linkOpener)(href, event)

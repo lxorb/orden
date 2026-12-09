@@ -80,7 +80,7 @@ export function hostFor<Remote>(
     openEntry: (entry: Listed, message?: string) => nav.open(entry.id, entry.space, message ?? null),
     followHref: (href: string) => {
       if (nav.follow(href, chats())) return
-      if (/^(https?|mailto|orden):/i.test(href)) void openExternal(href).catch(() => undefined)
+      void openExternal(href).catch(() => undefined)
     },
     back: { shown: () => !nav.beside && nav.deep, go: () => void nav.back() },
   }

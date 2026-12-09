@@ -43,3 +43,17 @@ test('a card holding an address opens the address, and one holding a path the fi
   await run.open(store, { node: 'note', edge: null } as never, { x: 0, y: 0 })
   expect(opened.paths).toEqual(['/space/a.md'])
 })
+test.each([
+  ['wikipedia.com', 'https://wikipedia.com'],
+  ['localhost:3000', 'http://localhost:3000'],
+  ['https://wikipedia.com/', 'https://wikipedia.com/'],
+  ['https:://wikipedia.com/', 'https:://wikipedia.com/'],
+  ['javascript:alert(1)', 'javascript:alert(1)'],
+  ['file:///etc/passwd', 'file:///etc/passwd'],
+])('a link card saying %j asks for %j', async (url, asked) => {
+  opened.hrefs = []
+  const store = board()
+  store.edit({ ...store.canvas, nodes: [{ id: 'link', type: 'link', x: 0, y: 0, width: 100, height: 100, url }] })
+  await run.open(store, { node: 'link', edge: null } as never, { x: 0, y: 0 })
+  expect(opened.hrefs).toEqual([asked])
+})

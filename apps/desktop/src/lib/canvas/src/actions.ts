@@ -81,6 +81,7 @@ import {
   type Shape,
   type Side,
 } from '@orden/markdown/canvas'
+import { typedAddress } from '@orden/scan/typed'
 import type { Hit, PendingStroke, PutTool, Tool } from './pointer'
 import type { CanvasStore } from './store.svelte'
 import { tools } from './tools.svelte'
@@ -403,7 +404,7 @@ export const run = {
         await askLabel(store, node.id)
         break
       case 'link':
-        openHref(node.url)
+        openHref(typedAddress(node.url) ?? node.url)
         break
       case 'file': {
         if (/^https?:\/\//i.test(node.file)) {

@@ -18,7 +18,7 @@
     toneOf,
   } from './columns'
   import { formatted } from './format'
-  import { openExternal } from '../../platform/src/api'
+  import { openOutside } from '../../workspace/src/api'
   import { layerHolds } from '../../ui-kit/src/api'
   import type { Kit } from './kit'
   import type { ListChange } from '../../rows/src/api'
@@ -191,7 +191,7 @@
     onclick={(event) => {
       event.preventDefault()
       event.stopPropagation()
-      if (styled.href) void openExternal(styled.href)
+      if (styled.href) void openOutside(styled.href)
     }}>{styled.text}</a
   >
 {:else if styled?.share !== undefined}

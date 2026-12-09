@@ -104,8 +104,8 @@ import { linkTo } from '../../link-format/src/api'
 import { composerEntries } from '../../commands/src/api'
 import { DIVIDER, type MenuEntry, menu, viewport } from '../../ui-kit/src/api'
 import { modes } from '../../modes/src/api'
-import { webHref, workspace } from '../../workspace/src/api'
-import { openExternal, isMarkdownPath, noteName, relativeTo } from '../../platform/src/api'
+import { openOutside, webHref, workspace } from '../../workspace/src/api'
+import { isMarkdownPath, noteName, relativeTo } from '../../platform/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { unlocks } from '../../protect/src/api'
 
@@ -438,7 +438,7 @@ function linkEntries(view: EditorView | undefined, event: MouseEvent, path: stri
   return [
     ...(jump && view ? noteEntries(jump, path ?? null, view.state) : []),
     ...(href && webHref(href) !== null
-      ? [{ label: 'Open in the browser', icon: ExternalLink, run: () => void openExternal(href) }]
+      ? [{ label: 'Open in the browser', icon: ExternalLink, run: () => void openOutside(href) }]
       : []),
     ...(href ? [{ label: 'Copy link address', icon: Link, run: () => void copyText(href) }] : []),
     ...(view && parts

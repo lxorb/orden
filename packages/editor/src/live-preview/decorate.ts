@@ -27,7 +27,7 @@ import { calloutOf, writtenRightToLeft } from '@orden/markdown/callouts'
 import { readChart } from '@orden/markdown/chart-read'
 import { onEngines } from '@orden/markdown/engines'
 import { readHighlight } from '@orden/markdown/highlights'
-import { blockIdOf, embedKind, linkTarget } from '@orden/markdown/links'
+import { blockIdOf, embedKind, isNoteTarget, linkTarget } from '@orden/markdown/links'
 import { type LinkSpan, noteLinkOfNode, wikilinkOfNode } from '../wikilink/at'
 import { drawnAsLink, embedOfBlock, EmbedMediaWidget } from '../wikilink/embed'
 import { noteLinkTitle } from '../wikilink/follow'
@@ -295,7 +295,9 @@ class Decorator {
     const href = hrefOf(target)
     const spec = href
       ? { class: 'orden-link', attributes: { 'data-href': href, title: linkTitle(href) } }
-      : { class: 'orden-link' }
+      : isNoteTarget(target)
+        ? { class: 'orden-link' }
+        : { class: 'orden-link', attributes: { 'data-refused': target } }
     this.marks.push(Decoration.mark(spec).range(from, to))
   }
   private static readonly VERBATIM = ['orden-code', 'orden-frontmatter', 'orden-math-source']

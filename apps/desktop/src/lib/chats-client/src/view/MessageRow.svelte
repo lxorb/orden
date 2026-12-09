@@ -102,7 +102,7 @@
     const picture = (event.target as Element | null)?.closest('img')
     if (picture && !picture.closest('a') && picture.currentSrc) {
       event.preventDefault()
-      host().followHref(picture.currentSrc, event)
+      if (/^https?:/i.test(picture.currentSrc)) host().followHref(picture.currentSrc, event)
       return
     }
     const anchor = (event.target as Element | null)?.closest('a')
