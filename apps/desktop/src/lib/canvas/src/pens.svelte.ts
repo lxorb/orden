@@ -1,3 +1,4 @@
+import { penWidth } from '../../pen-button/src/api'
 import { keepJson, stored, isRecord } from '../../platform/src/api'
 import { clampOpacity, type InkTool, isInkTool } from '@orden/markdown/canvas'
 import { INK_STYLES, DEFAULT_INK } from '../../plane/src/api'
@@ -35,6 +36,12 @@ export const LEAST_RUB = 2
 export const MOST_RUB = 64
 export const RUB = 10
 export const STROKE_RUB = 2
+export function drawnWidth(size: number, scale: number): number {
+  return penWidth.does === 'screen' ? Math.max(0.1, Math.round((size / scale) * 100) / 100) : size
+}
+export function shownWidth(size: number, scale: number): number {
+  return penWidth.does === 'screen' ? Math.round(size * scale * 10) / 10 : size
+}
 export function clampSize(value: number): number {
   if (!Number.isFinite(value)) return INK_STYLES.pen.size
   return Math.min(MOST_WIDTH, Math.max(LEAST_WIDTH, Math.round(value * 10) / 10))

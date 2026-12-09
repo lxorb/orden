@@ -4,6 +4,7 @@ import Canvas from '../../src/lib/canvas/src/Canvas.svelte'
 import { blankCanvas } from '@orden/markdown/canvas'
 import { pens } from '../../src/lib/canvas/src/pens.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
+import { penWidth } from '../../src/lib/pen-button/src/api'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
 
 Element.prototype.animate = () =>
@@ -42,6 +43,7 @@ beforeEach(() => {
   flushSync()
 })
 afterEach(() => {
+  penWidth.set('page')
   close()
   host.remove()
 })
@@ -57,4 +59,10 @@ test.each([
   tab.camera = { x: 0, y: 0, scale }
   flushSync()
   expect(dot()).toBe(across)
+})
+test.each([0.25, 1, 4])('at %sx the dot keeps its width when the pen is the same on screen', (scale) => {
+  penWidth.set('screen')
+  tab.camera = { x: 0, y: 0, scale }
+  flushSync()
+  expect(dot()).toBe(WIDE)
 })

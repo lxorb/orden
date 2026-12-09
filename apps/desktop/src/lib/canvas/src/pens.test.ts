@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { penWidth } from '../../pen-button/src/api'
 import { INK_STYLES } from '../../plane/src/api'
 import {
   clampRub,
   clampSize,
   DOCKS,
+  drawnWidth,
   LEAST_RUB,
   LEAST_WIDTH,
   MOST_RECENT,
@@ -14,11 +16,13 @@ import {
   PEN_SLOTS,
   pens,
   readPens,
+  shownWidth,
   STROKE_RUB,
   upright,
 } from './pens.svelte'
 
 beforeEach(() => {
+  penWidth.set('page')
   pens.restore(readPens(null))
 })
 describe('a pen as it comes', () => {
@@ -293,5 +297,21 @@ describe('the pen a canvas or a notebook starts with (#1738)', () => {
   })
   test('falls back to that width for a width that is no number', () => {
     expect(clampSize(Number.NaN)).toBe(2)
+  })
+})
+describe('the width a pen writes', () => {
+  test.each([0.04, 0.25, 1, 4, 32])('is its own on the page at %sx', (scale) => {
+    expect(drawnWidth(3, scale)).toBe(3)
+    expect(shownWidth(3, scale)).toBe(3)
+  })
+  test.each([0.04, 0.25, 1, 2.5, 4])('is its own on the screen at %sx when told so', (scale) => {
+    penWidth.set('screen')
+    for (const size of [LEAST_WIDTH, 2, 7.5, MOST_WIDTH]) {
+      expect(shownWidth(drawnWidth(size, scale), scale)).toBeCloseTo(size, 1)
+    }
+  })
+  test('is never finer than a file keeps', () => {
+    penWidth.set('screen')
+    expect(drawnWidth(LEAST_WIDTH, 32)).toBe(0.1)
   })
 })

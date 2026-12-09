@@ -29,6 +29,7 @@
     CanvasNode,
     CanvasPicked,
     CanvasRubbing,
+    drawnWidth,
     type Found,
     freeScroll,
     hand,
@@ -44,6 +45,7 @@
     Rubbing,
     rubReach,
     run,
+    shownWidth,
     takesOver,
     tapped,
     type Tool,
@@ -672,7 +674,7 @@
       return
     }
     if (tool === 'draw') {
-      const nib = tools.ink
+      const nib = tools.inkAt(camera.scale)
       gesture = {
         kind: 'draw',
         id: event.pointerId,
@@ -724,6 +726,10 @@
       moved: false,
     }
   }
+  const pickedWidth = $derived.by(() => {
+    const stroke = canvas.ink.find((one) => store.isPicked(one.id))
+    return stroke && shownWidth(stroke.size, camera.scale)
+  })
   const ROOM = 72
   const overPicked = $derived.by(() => {
     const box = caught
@@ -1392,11 +1398,12 @@
       at={overPicked.at}
       below={overPicked.below}
       colour={pickedColour}
-      size={canvas.ink.find((one) => store.isPicked(one.id))?.size}
+      size={pickedWidth}
       recent={pens.recent}
       grouping={null}
       oncolour={colourPicked}
-      onsize={(size: number, drag: string) => store.edit(sized(canvas, store.picked, size), drag)}
+      onsize={(size: number, drag: string) =>
+        store.edit(sized(canvas, store.picked, drawnWidth(size, camera.scale)), drag)}
       words={wordsLook(canvas, store.picked)}
       onwords={(change: WordsChange) => store.edit(wordsChanged(canvas, store.picked, change))}
       onduplicate={duplicatePicked}

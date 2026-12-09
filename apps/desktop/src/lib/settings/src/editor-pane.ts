@@ -1,7 +1,7 @@
 import type { EditorView } from '@orden/editor'
 import { DEFAULTS, modes } from '../../modes/src/api'
 import { formerNames } from '@orden/contracts'
-import { middleButton, penButton } from '../../pen-button/src/api'
+import { middleButton, penButton, penWidth } from '../../pen-button/src/api'
 import { isMobile, platform } from '../../platform/src/api'
 import type { Pane } from './fields'
 
@@ -102,6 +102,19 @@ export function editorPane(view: EditorView | undefined): Pane {
             initial: DEFAULTS.pagesPaper,
             get: () => modes.pagesPaper,
             set: (value) => modes.setPagesPaper(value),
+          },
+          {
+            kind: 'select',
+            key: 'editor.penWidth',
+            label: 'Pen width',
+            words: ['zoom', 'thickness', 'stroke', 'line', 'draw'],
+            options: [
+              { value: 'page', label: 'Same on the page' },
+              { value: 'screen', label: 'Same on screen' },
+            ],
+            initial: 'page',
+            get: () => penWidth.does,
+            set: (value) => penWidth.set(value),
           },
           {
             kind: 'select',

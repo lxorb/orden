@@ -44,3 +44,13 @@ test('the middle mouse button pans until somebody says the lasso', async () => {
   world.held.set('orden:middle-button', 'magic')
   expect((await fresh()).middleButton.does).toBe('hand')
 })
+test('a pen is as wide on the page at every zoom until somebody says the screen', async () => {
+  const one = (await fresh()).penWidth
+  expect(one.does).toBe('page')
+  for (const does of ['screen', 'page']) {
+    one.set(does)
+    expect((await fresh()).penWidth.does).toBe(does)
+  }
+  world.held.set('orden:pen-width', 'magic')
+  expect((await fresh()).penWidth.does).toBe('page')
+})

@@ -1,5 +1,5 @@
 import { type InkTool } from '@orden/markdown/canvas'
-import { nibFor, pens } from './pens.svelte'
+import { drawnWidth, nibFor, pens } from './pens.svelte'
 import { DEFAULT_INK } from '../../plane/src/api'
 import { type Tool } from './pointer'
 
@@ -13,9 +13,9 @@ interface Held {
 class Tools {
   which = $state<Tool>('select')
   colour = $state<string>(DEFAULT_INK)
-  get ink(): { tool: InkTool; size: number; color: string; opacity: number } {
+  inkAt(scale: number): { tool: InkTool; size: number; color: string; opacity: number } {
     const nib = pens.current
-    return { tool: nib.tool, size: nib.size, color: nib.colour, opacity: nib.opacity }
+    return { tool: nib.tool, size: drawnWidth(nib.size, scale), color: nib.colour, opacity: nib.opacity }
   }
   choose(tool: Tool) {
     this.which = tool

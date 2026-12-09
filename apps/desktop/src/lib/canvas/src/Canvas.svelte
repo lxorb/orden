@@ -90,7 +90,7 @@
   import { hand, kindOf } from './hand.svelte'
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
   import { middleDrag } from './middle-drag'
-  import { pens } from './pens.svelte'
+  import { drawnWidth, pens, shownWidth } from './pens.svelte'
   import { hitAt, HANDLE, PORT, roomFor } from './hit'
   import {
     drives,
@@ -635,7 +635,7 @@
       scale: camera.scale,
       turn,
       inkBox: box,
-      pen: tools.ink,
+      pen: tools.inkAt(camera.scale),
       eraser: pens.eraser,
       lassoBox: pens.box,
       aspect: holdsShape,
@@ -1302,7 +1302,7 @@
       holding: machine.spacing,
       over,
       nib: {
-        size: pens.current.size * camera.scale,
+        size: drawnWidth(pens.current.size, camera.scale) * camera.scale,
         colour: inkColour(pens.current.colour, palette),
       },
       rub: { size: pens.whole ? pens.strokeRub : pens.rub, whole: pens.whole },
@@ -1313,7 +1313,10 @@
     const touch = machine.driver?.kind === 'touch'
     return { at: rubAt, whole: gesture.whole, reach: rubReach(pens.eraser, gesture.whole, touch) }
   })
-  const pickedWidth = $derived(store.canvas.ink.find((one) => store.isPicked(one.id))?.size)
+  const pickedWidth = $derived.by(() => {
+    const stroke = store.canvas.ink.find((one) => store.isPicked(one.id))
+    return stroke && shownWidth(stroke.size, camera.scale)
+  })
   const pickedWords = $derived(wordsLook(store.canvas, store.picked))
   const onFrame = $derived(store.canvas.nodes.some((node) => node.type === 'group' && picked.has(node.id)))
   const bare = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
@@ -1616,7 +1619,8 @@
       recent={pens.recent}
       grouping={onFrame ? 'ungroup' : store.picked.length > 1 ? 'group' : null}
       oncolour={colourPicked}
-      onsize={(size: number, drag: string) => store.edit(sized(store.canvas, store.picked, size), drag)}
+      onsize={(size: number, drag: string) =>
+        store.edit(sized(store.canvas, store.picked, drawnWidth(size, camera.scale)), drag)}
       onwords={(change: WordsChange) => store.edit(wordsChanged(store.canvas, store.picked, change))}
       onduplicate={() => run.duplicate(store)}
       ondelete={() => run.remove(store)}

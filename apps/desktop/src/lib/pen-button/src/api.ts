@@ -1,1 +1,1 @@
-export { middleButton, penButton } from './pen-button.svelte'
+export { middleButton, penButton, penWidth } from './pen-button.svelte'

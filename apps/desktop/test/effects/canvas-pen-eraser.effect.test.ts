@@ -1,11 +1,12 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import Canvas from '../../src/lib/canvas/src/Canvas.svelte'
 import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
-import { pens } from '../../src/lib/canvas/src/pens.svelte'
+import { nibFor, pens } from '../../src/lib/canvas/src/pens.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
 import { penButton } from '../../src/lib/pen-button/src/api'
+import { penWidth } from '../../src/lib/pen-button/src/api'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
 
 Element.prototype.animate = () =>
@@ -97,6 +98,26 @@ test.each([0.25, 0.5, 1, 2, 4])('a pen writes as wide as it is set at %sx, as no
   const written = store().canvas.ink.at(-1)
   expect(written?.id).not.toBe('kept')
   expect(written?.size).toBe(2)
+})
+test.each([
+  ['pen', 0.25, 2, 8],
+  ['pen', 1, 2, 2],
+  ['pen', 4, 2, 0.5],
+  ['highlighter', 0.25, 18, 72],
+  ['highlighter', 4, 18, 4.5],
+] as const)('a %s the same on screen writes at %sx for the width it shows', (tool, scale, size, kept) => {
+  onTestFinished(() => {
+    penWidth.set('page')
+    pens.set(nibFor('pen'))
+  })
+  penWidth.set('screen')
+  pens.set({ ...nibFor(tool), size })
+  tools.choose('draw')
+  tab.camera = { x: 0, y: 0, scale }
+  flushSync()
+  scribble(at(300, 300))
+  expect(store().canvas.ink.at(-1)).toMatchObject({ tool, size: kept })
+  expect(store().canvas.ink.find((one) => one.id === 'kept')?.size).toBe(2)
 })
 test.each([
   ['stroke', true],

@@ -7,7 +7,7 @@ import { pages as shown } from '../../src/lib/pages/src/showing.svelte'
 import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
-import { middleButton } from '../../src/lib/pen-button/src/api'
+import { middleButton, penWidth } from '../../src/lib/pen-button/src/api'
 import { workspace } from '../../src/lib/workspace/src/api'
 import { idle } from './settle'
 
@@ -169,4 +169,22 @@ test('a sideways scroll leaves the page where it is, up and down', async () => {
   await idle(700)
   expect(store().top).toBe(rested)
   expect(rested).not.toBeCloseTo(aligned, 3)
+})
+test.each([
+  ['page', 0.5, 2],
+  ['page', 4, 2],
+  ['screen', 0.5, 4],
+  ['screen', 4, 0.5],
+])('a pen the same on the %s at %sx writes %s wide in a notebook', (does, scale, kept) => {
+  onTestFinished(() => penWidth.set('page'))
+  penWidth.set(does)
+  tools.choose('draw')
+  const [sheet] = store().pages
+  if (!sheet) throw new Error('no sheet')
+  store().camera = { x: sheet.x + sheet.width / 2, y: sheet.y + sheet.height / 2, scale }
+  flushSync()
+  pointer(plane(), 'pointerdown', 550, 400, 1)
+  for (let step = 1; step <= 6; step++) pointer(plane(), 'pointermove', 550 + step * 8, 400 + (step % 2) * 3, 1)
+  pointer(plane(), 'pointerup', 598, 400, 0)
+  expect(store().canvas.ink.at(-1)?.size).toBe(kept)
 })

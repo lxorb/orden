@@ -18,3 +18,4 @@ export const penButton = new HeldButton('orden:pen-button', (value) =>
   value === 'lasso' || value === 'hand' || value === 'none' ? value : 'erase',
 )
 export const middleButton = new HeldButton('orden:middle-button', (value) => (value === 'lasso' ? value : 'hand'))
+export const penWidth = new HeldButton('orden:pen-width', (value) => (value === 'screen' ? value : 'page'))

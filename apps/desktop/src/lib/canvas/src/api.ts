@@ -4,7 +4,7 @@ export { freeScroll, holdFreeScroll } from './free-scroll'
 export { hand, kindOf } from './hand.svelte'
 export const handwriting = () => import('./handwrite')
 export { middleDrag } from './middle-drag'
-export { pens } from './pens.svelte'
+export { drawnWidth, pens, shownWidth } from './pens.svelte'
 export { type KeptView, viewOf } from './place'
 export { FORGIVING, inks, rubReach, takesOver, tapped, type Tool } from './pointer'
 export { RightPan } from './right-pan'
