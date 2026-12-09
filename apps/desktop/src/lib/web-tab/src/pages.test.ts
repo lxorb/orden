@@ -1441,7 +1441,7 @@ test('pages held still are out of their place at once, and their pictures come a
   expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
   photographing = null
 })
-test('a page glanced at before the overview opens is pictured quick, as small as the overview draws it', async () => {
+test('a page glanced at before the overview opens is pictured quick', async () => {
   await built()
   await settle()
   const page = pages.of('a')
