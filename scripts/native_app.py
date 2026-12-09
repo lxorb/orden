@@ -2,6 +2,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import subprocess
 import sys
 import time
 import urllib.error
@@ -69,8 +70,63 @@ def endpoint(config: pathlib.Path, pid: int, secret: str, patience: float = 20, 
                 return app
         except (OSError, ValueError):
             pass
+        if gone(pid):
+            break
         time.sleep(0.25)
-    raise SystemExit(f"the app never wrote {path}")
+    raise SystemExit(f"the app never wrote {path}: {state(config, pid)}")
+def gone(pid: int) -> str:
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+        from probe_app import kernel32
+        assert kernel32 is not None
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        handle = kernel32.OpenProcess(0x1000, False, pid)
+        if not handle:
+            return "it is gone"
+        code = wintypes.DWORD()
+        try:
+            asked = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        finally:
+            kernel32.CloseHandle(handle)
+        return "" if not asked or code.value == 259 else f"it ended with code {code.value}"
+    try:
+        os.kill(pid, 0)
+        if sys.platform == "linux":
+            stat = pathlib.Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[-1]
+        else:
+            stat = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, check=False).stdout
+    except ProcessLookupError:
+        return "it is gone"
+    except OSError:
+        return ""
+    return "it ended" if stat.strip().startswith("Z") else ""
+def state(config: pathlib.Path, pid: int) -> str:
+    told = [gone(pid) or "it still runs"]
+    if sys.platform == "win32":
+        from probe_app import family, image_of, main_window, parents
+        told.append("its window is up" if main_window(pid) else "it shows no window")
+        image = image_of(pid)
+        others = sorted(one for one in set(parents()) - family(pid) if image != "?" and image_of(one) == image)
+        if others:
+            told.append(f"other {image} processes run: {others}")
+    try:
+        kept = json.loads((config / "automation.json").read_text(encoding="utf-8-sig"))
+        if not kept.get("port"):
+            told.append("automation.json is still the one written before the launch")
+        else:
+            told.append(f"automation.json names pid {kept.get('pid')} on port {kept.get('port')}")
+    except FileNotFoundError:
+        told.append("there is no automation.json")
+    except (OSError, ValueError) as error:
+        told.append(f"automation.json does not read: {error}")
+    steps = config / "startup-steps.log"
+    if steps.exists():
+        last = [one for one in steps.read_text(encoding="utf-8", errors="replace").splitlines() if one.strip()]
+        told.append(f"its last startup step: {last[-1] if last else 'none'}")
+    else:
+        told.append("it wrote no startup steps")
+    return "; ".join(told)
 INNER = (
     "const i = window.__TAURI_INTERNALS__;"
     "const at = await i.invoke('plugin:window|inner_position', { label: 'main' });"

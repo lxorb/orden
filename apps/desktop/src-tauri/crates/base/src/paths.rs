@@ -772,10 +772,29 @@ fn poured(file: &mut impl Pourable, bytes: &[u8], shrink_first: bool) -> std::io
 }
 fn written(target: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
     let temp = staged(target, bytes, private)?;
-    fs::rename(&temp, target).map_err(|error| {
-        let _ = fs::remove_file(&temp);
-        cannot("save", target, &error)
-    })
+    match fs::rename(&temp, target) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let poured = held_open(&error) && poured_over(target, bytes);
+            let _ = fs::remove_file(&temp);
+            if poured {
+                Ok(())
+            } else {
+                Err(cannot("save", target, &error))
+            }
+        }
+    }
+}
+fn poured_over(target: &Path, bytes: &[u8]) -> bool {
+    let plain = fs::symlink_metadata(target).is_ok_and(|meta| meta.file_type().is_file());
+    plain
+        && fs::OpenOptions::new()
+            .write(true)
+            .open(target)
+            .is_ok_and(|mut file| poured(&mut file, bytes, true).is_ok())
+}
+fn held_open(error: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
 }
 fn staged(target: &Path, bytes: &[u8], private: bool) -> Result<PathBuf, String> {
     let parent = target
@@ -1471,6 +1490,26 @@ mod tests {
         super::write_privately(&secret, b"{}").expect("the private write");
         let mode = std::fs::metadata(&secret).expect("the file").permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
+    }
+    #[test]
+    #[cfg(windows)]
+    fn a_write_lands_past_a_reader_that_holds_the_file_without_sharing_its_deletion() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let target = dir.path().join("automation.json");
+        std::fs::write(&target, b"{\"port\":0,\"secret\":\"long enough\"}")
+            .expect("the harness's file");
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0x1 | 0x2)
+            .open(&target)
+            .expect("the reader's handle");
+        super::write_privately(&target, b"{\"port\":1}").expect("the write past the reader");
+        drop(held);
+        assert_eq!(std::fs::read(&target).expect("the file"), b"{\"port\":1}");
+        let left: Vec<_> = std::fs::read_dir(dir.path()).expect("the folder").flatten().collect();
+        assert_eq!(left.len(), 1, "the staged copy is left behind");
     }
     #[test]
     fn a_note_with_the_longest_name_a_disk_allows_can_be_saved() {

@@ -1,7 +1,8 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
-use std::sync::{LazyLock, Mutex};
+use std::path::PathBuf;
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
@@ -10,6 +11,7 @@ use crate::paths::log_dir;
 
 const SWITCH: &str = "ORDEN_TRACE_STARTUP";
 const FILE: &str = "startup-trace.log";
+const STEPS: &str = "startup-steps.log";
 const MAX_BYTES: u64 = 512 * 1024;
 const COLUMN: usize = 34;
 static ON: LazyLock<bool> = LazyLock::new(|| {
@@ -18,6 +20,7 @@ static ON: LazyLock<bool> = LazyLock::new(|| {
 static STARTED: LazyLock<(Instant, u64)> = LazyLock::new(|| (Instant::now(), clock::now()));
 static BEFORE: LazyLock<Duration> = LazyLock::new(|| before_main().unwrap_or(Duration::ZERO));
 static MARKS: Mutex<Vec<Mark>> = Mutex::new(Vec::new());
+static FOLLOWED: OnceLock<PathBuf> = OnceLock::new();
 struct Mark {
     step: String,
     at: Duration,
@@ -37,6 +40,22 @@ pub fn begin() {
 }
 pub fn on() -> bool {
     *ON
+}
+#[cfg(desktop)]
+pub fn follow(identifier: &str) {
+    if !on() && !identifier.split('.').any(|part| part == "probe") {
+        return;
+    }
+    let Some(dir) = dirs::config_dir().map(|one| one.join(identifier)) else { return };
+    let Ok(marks) = MARKS.lock() else { return };
+    let mut so_far = String::new();
+    for one in &*marks {
+        let _ = writeln!(so_far, "{}", one.step);
+    }
+    let path = dir.join(STEPS);
+    if fs::create_dir_all(&dir).is_ok() && fs::write(&path, so_far).is_ok() {
+        let _ = FOLLOWED.set(path);
+    }
 }
 pub fn mark(step: &str) {
     push(step, along());
@@ -116,6 +135,11 @@ fn push_with(step: &str, at: Duration, cpu: Option<Duration>) {
     let Ok(mut marks) = MARKS.lock() else { return };
     let mark = Mark { step: step.to_owned(), at, cpu };
     let place = marks.partition_point(|held| held.at <= mark.at);
+    if let Some(path) = FOLLOWED.get() {
+        if let Ok(mut out) = fs::OpenOptions::new().append(true).open(path) {
+            let _ = writeln!(out, "{}", mark.step);
+        }
+    }
     marks.insert(place, mark);
 }
 #[tauri::command(async)]

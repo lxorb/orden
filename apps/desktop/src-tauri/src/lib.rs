@@ -483,6 +483,8 @@ pub fn run_on(builder: tauri::Builder<Engine>) {
         allow(unused_mut, reason = "a phone has no window in the config to take out of it")
     )]
     let mut context = tauri::generate_context!();
+    #[cfg(desktop)]
+    trace::follow(&context.config().identifier);
     #[cfg(all(desktop, not(feature = "electron")))]
     if handover::handed_over(&context.config().identifier) {
         return;
