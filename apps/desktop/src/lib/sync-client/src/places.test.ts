@@ -459,3 +459,25 @@ describe('an answer to a folder op', () => {
     expect(['O', 'I', 'N'].map((id) => held.confirmed().entries.get(id)?.deleted)).toEqual([false, false, false])
   })
 })
+describe('a note wanted at the name of the folder it was left in', () => {
+  test('steps out of it, and the folder that held only it goes', async () => {
+    const disk = new MemoryDisk()
+    for (const one of ['/r', '/r/Old', '/r/work']) disk.folders.add(one)
+    disk.files.set('/r/Old/Ideas.md', 'i')
+    const folder = row('F', 'folder', null, 'work', 'Old')
+    const note = row('N', 'note', null, 'Old', 'Old/Ideas.md')
+    const space = new SpaceState(
+      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
+      [folder, note],
+      [],
+      'd',
+      { platform: 'linux', foldsCase: true } as never,
+    )
+    space.emptied.add('work')
+    const how = { disk, join: (a: string, b: string) => `${a}/${b}`, keeps: () => false, forget: () => undefined }
+    await settle(space, how)
+    expect([folder.local_path, note.local_path]).toEqual(['work', 'Old'])
+    expect([...disk.files.keys()]).toEqual(['/r/Old'])
+    expect([...disk.folders].sort()).toEqual(['/r', '/r/work'])
+  })
+})

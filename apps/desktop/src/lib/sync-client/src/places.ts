@@ -603,6 +603,12 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     const tracked = new Set(space.inside(folder).map((one) => slashed(full(one.local_path))))
     return there.some((one) => !tracked.has(slashed(one)))
   }
+  const holdsOnly = async (folder: string, path: string) => {
+    const there = how.disk.holds ? await how.disk.holds(full(folder)) : null
+    const mine = slashed(full(path))
+    const near = (one: string) => `${mine}/`.startsWith(`${one}/`) || one.startsWith(`${mine}/`)
+    return there?.every((one) => near(slashed(one))) ?? false
+  }
   const clears = async (folder: string) => {
     const tracked = space
       .inside(folder)
@@ -705,6 +711,10 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
         const out = aside(holder.local_path, holder.id)
         if (!(await moves(holder, out))) continue
       } else if (!holder && (await how.disk.exists(full(want)))) {
+        if (inside(want, entry.local_path) && (await holdsOnly(want, entry.local_path))) {
+          if (await moves(entry, aside(want, entry.id))) progress += 1
+          continue
+        }
         const orphan = [...space.emptied].find((one) => space.key(one) === space.key(want))
         if (orphan !== undefined && entry.kind === 'folder') {
           space.emptied.delete(orphan)
