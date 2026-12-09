@@ -533,7 +533,6 @@ describe('what Orden claims to open', () => {
       '<string>Viewer</string>',
       '<string>Alternate</string>',
       '<string>public.plain-text</string>',
-      '<string>net.daringfireball.markdown</string>',
     ])
     const linux = JSON.parse(tauri('tauri.linux.conf.json')) as {
       bundle: { fileAssociations: { ext: string[]; mimeType: string; rank: string }[] }

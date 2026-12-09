@@ -28,7 +28,6 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.plain-text</string>
-				<string>net.daringfireball.markdown</string>
 			</array>
 		</dict>
 	</array>
