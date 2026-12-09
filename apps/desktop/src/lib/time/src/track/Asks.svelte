@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { accentColour, ACCENTS, theme } from '../../../theme/src/api'
+  import { ownColour } from '../../../theme/src/api'
   import { BottomSheet, Swatches, Wheel } from '../../../ui-controls/src/api'
   import { HOUR, MINUTE } from '../days'
+  import { tintSwatches } from '../look'
   import { time } from '../time.svelte'
   import { asks } from './asking.svelte'
 
@@ -20,9 +21,7 @@
     hour = Math.min(Math.floor(ms / HOUR), goal.per === 'week' ? 80 : 24)
     minute = Math.round((ms % HOUR) / MINUTE / STEP) % (60 / STEP)
   })
-  const swatches = $derived(
-    ACCENTS.map((one) => ({ value: one.id, label: one.name, colour: accentColour(one.id, theme.current) })),
-  )
+  const swatches = $derived(tintSwatches())
   function aimed(ms: number | null) {
     const goal = asks.goal
     asks.goal = null
@@ -39,9 +38,10 @@
         options={swatches}
         label="Colour"
         chosen={colouring.tint ?? ''}
+        own
         onchoose={(tint: string) => {
           time.changeActivity(colouring.id, { tint })
-          asks.colour = null
+          if (!ownColour(tint)) asks.colour = null
         }}
       />
     </div>

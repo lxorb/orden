@@ -103,6 +103,13 @@ class Server:
         )
     def held(self, kind: str) -> list[dict[str, Any]]:
         return [one for one in self.entries.values() if one["kind"] == kind and one["value"] is not None]
+def contrast(one: str, other: str) -> float:
+    def lit(hex: str) -> float:
+        parts = [int(hex[at : at + 2], 16) / 255 for at in (1, 3, 5)]
+        r, g, b = (part / 12.92 if part <= 0.03928 else ((part + 0.055) / 1.055) ** 2.4 for part in parts)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    high, low = sorted((lit(one), lit(other)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
 def checked(page: Any, where: str) -> None:
     small = page.evaluate(SMALL)
     if small:
@@ -320,6 +327,19 @@ def drive(browser: Browser) -> None:
     checked(page, "the colours of an activity")
     page.locator('[data-track-colour] [aria-label="Blue"]').tap()
     wait_for(page, f"{TIME}.activities.find((one) => one.name === 'Walk').tint === 'blue'", "Walk turned blue from its menu")
+    wait_for(page, "!document.querySelector('[data-track-colour]')", "a colour of the palette closing the sheet")
+    held(page, context, '[data-track-tile="Walk"]')
+    page.locator("[data-sheet-menu] button", has_text="Colour").tap()
+    page.locator('[data-track-colour] [aria-label="Another colour"]').tap()
+    page.locator("[data-track-colour] input[aria-label=Hex]").fill("#ff7f2a")
+    page.locator("[data-track-colour] input[aria-label=Hex]").press("Enter")
+    wait_for(page, f"{TIME}.activities.find((one) => one.name === 'Walk').tint === '#ff7f2a'", "Walk took a colour typed as a hex")
+    if not page.locator("[data-track-colour]").is_visible():
+        wrong("typing a colour closed the sheet before it could be tried again")
+    checked(page, "a colour of its own")
+    shots(page, "2c-own-colour")
+    page.go_back()
+    wait_for(page, "!document.querySelector('[data-track-colour]')", "Back closing the colours")
     page.locator("[data-track-stop]").tap()
     wait_for(page, f"{TIME}.running.length === 0", "stopped")
     page.evaluate(
@@ -523,6 +543,9 @@ def drive(browser: Browser) -> None:
     wait_for(page, f"{TIME}.activities.some((one) => one.name === 'Walk')", "the second phone taking what the first one made")
     wait_for(page, f"{LAST}?.running?.name === 'Walk' && /^#[0-9a-f]{{6}}$/.test({LAST}.running.color)", "the phone told what runs, with its colour")
     told = page.evaluate(LAST)
+    own = next(one["color"] for one in told["activities"] if one["name"] == "Walk")
+    if own == "#ff7f2a" or contrast(own, "#ffffff") < 4.5:
+        wrong(f"the phone was told {own} for Walk's #ff7f2a, not darkened to 4.5:1 on white")
     if [one["name"] for one in told["activities"]] != ["Walk", "Reading"] or told["last"] != told["running"]["id"]:
         wrong(f"the phone was told {told}")
     reading = page.evaluate(f"{TIME}.activities.find((one) => one.name === 'Reading').id")

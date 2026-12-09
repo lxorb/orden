@@ -35,6 +35,7 @@ import {
   splitBlock,
   type Write,
 } from './schedule'
+import { ownColour } from '../../theme/src/api'
 import { time } from './time.svelte'
 import { csvOf, jsonOf, recordsIn } from './written'
 
@@ -279,7 +280,7 @@ function tagsOf(call: Call): string[] | null {
 function tintOf(call: Call): string | null {
   const said = maybe(call, 'tint')
   if (said === null) return null
-  const tint = readTint(said)
+  const tint = readTint(said) ?? ownColour(said)
   if (!tint) throw new Refused('bad_arguments', `${said} is not a tint the tracker knows`)
   return tint
 }

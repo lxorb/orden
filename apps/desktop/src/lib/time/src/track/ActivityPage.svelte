@@ -6,10 +6,10 @@
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { iconChoosing } from '@orden/contracts'
   import { NEXT_MARK, PhonePage } from '../../../phone-kit/src/api'
-  import { accentColour, ACCENTS, theme } from '../../../theme/src/api'
   import { Swatches } from '../../../ui-controls/src/api'
   import { menu } from '../../../ui-kit/src/api'
   import ActivityMark from '../ActivityMark.svelte'
+  import { tintSwatches } from '../look'
   import { time } from '../time.svelte'
   import { archive, GOALS, goalWords, remove } from './activity-menu'
   import { asks } from './asking.svelte'
@@ -18,9 +18,7 @@
   const shown = $derived(time.activity(activity))
   const live = $derived(time.activities.filter((one) => !one.archived))
   const at = $derived(live.findIndex((one) => one.id === activity))
-  const swatches = $derived(
-    ACCENTS.map((one) => ({ value: one.id, label: one.name, colour: accentColour(one.id, theme.current) })),
-  )
+  const swatches = $derived(tintSwatches())
   function renamed(field: HTMLInputElement) {
     if (shown && field.value.trim()) time.changeActivity(shown.id, { name: field.value })
     else field.value = shown?.name ?? ''
@@ -87,6 +85,7 @@
           options={swatches}
           label="Colour"
           chosen={shown.tint ?? ''}
+          own
           onchoose={(tint: string) => time.changeActivity(shown.id, { tint })}
         />
       </div>

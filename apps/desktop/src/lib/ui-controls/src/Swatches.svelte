@@ -9,6 +9,7 @@
     onchoose,
     onpoint,
     pair,
+    own = false,
   }: {
     options: SwatchOption[]
     label: string
@@ -16,8 +17,12 @@
     onchoose: (value: string) => void
     onpoint?: ((value: string | null) => void) | undefined
     pair?: PairField | undefined
+    own?: boolean
   } = $props()
+  const START = '#7c5cff'
   let picking = $state<number | null>(null)
+  const hex = $derived(/^#[0-9a-f]{6}$/i.test(chosen) ? chosen : null)
+  const ownChosen = $derived(own && hex !== null && !options.some((one) => one.value === hex))
   function pick(which: number, colour: string, kept: boolean) {
     if (!pair) return
     const [first, second] = pair.get()
@@ -42,7 +47,28 @@
     ></button>
   {/each}
 
-  {#if pair}
+  {#if own}
+    <button
+      type="button"
+      class="swatch picked"
+      class:active={ownChosen}
+      class:wheel={!ownChosen}
+      class:open={picking === 0}
+      title="Another colour"
+      aria-label="Another colour"
+      aria-expanded={picking === 0}
+      style:--swatch={ownChosen ? chosen : undefined}
+      onclick={() => (picking = picking === 0 ? null : 0)}
+    ></button>
+    {#if picking === 0}
+      <div class="own">
+        <ColourPicker
+          colour={hex ?? options.find((one) => one.value === chosen)?.colour ?? START}
+          onchange={(hex: string) => onchoose(hex)}
+        />
+      </div>
+    {/if}
+  {:else if pair}
     {@const own = pair.own()}
     {#each pair.get() as colour, which (which)}
       <button
@@ -62,7 +88,7 @@
       {@const which = picking}
       <div class="own">
         <ColourPicker
-          colour={pair.get()[which] ?? '#7c5cff'}
+          colour={pair.get()[which] ?? START}
           oninput={(hex: string) => pick(which, hex, false)}
           onchange={(hex: string) => pick(which, hex, true)}
         />
@@ -134,6 +160,7 @@
   .own {
     flex: 1 0 100%;
     max-width: 280px;
+    contain: inline-size;
     grid-column: 1 / -1;
   }
   @media (forced-colors: active) {

@@ -7,6 +7,8 @@ export {
   accentTokens,
   DEFAULT_ACCENT,
   inkOn,
+  nearestAccent,
+  ownColour,
 } from './accents'
 export type { Scheme, SchemeChoice, ThemeSetting, ThemeValue } from '@orden/contracts'
 export { customSheet, themeSheet } from './carried'

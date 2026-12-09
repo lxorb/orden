@@ -9,13 +9,13 @@
   import { cubicOut } from 'svelte/easing'
   import { dur, fly } from '../../platform/src/api'
   import { iconChoosing } from '@orden/contracts'
-  import { accentColour, accentIdFor, ACCENTS, theme } from '../../theme/src/api'
+  import { accentIdFor, ownColour } from '../../theme/src/api'
   import { Sheet, Swatches } from '../../ui-controls/src/api'
   import { DIVIDER, hang, menu, overlays, prompt, Reorder, Twist } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
   import { lasting } from './days'
   import { lengthIn } from './goals'
-  import { length, tintOf } from './look'
+  import { length, tintOf, tintSwatches } from './look'
   import type { Activity, Per } from './records'
   import { time } from './time.svelte'
 
@@ -28,9 +28,7 @@
   const live = $derived(time.activities.filter((one) => !one.archived))
   const archived = $derived(time.activities.filter((one) => one.archived))
   const reorder = new Reorder((id, to) => time.moveActivity(id, to))
-  const swatches = $derived(
-    ACCENTS.map((one) => ({ value: one.id, label: one.name, colour: accentColour(one.id, theme.current) })),
-  )
+  const swatches = $derived(tintSwatches())
   $effect(() => {
     if (open) void tick().then(() => adder?.focus())
   })
@@ -240,9 +238,10 @@
       options={swatches}
       label="Colour"
       chosen={chosen?.tint ?? ''}
+      own
       onchoose={(tint: string) => {
         if (colouring) time.changeActivity(colouring.id, { tint })
-        colouring = null
+        if (!ownColour(tint)) colouring = null
       }}
     />
   </div>

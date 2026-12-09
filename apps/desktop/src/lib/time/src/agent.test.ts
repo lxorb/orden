@@ -181,6 +181,9 @@ describe('an agent at the time tracker', () => {
     expect(await result('time_activities', { op: 'recolor', activity: 'Study', tint: 'blue' })).toMatchObject({
       tint: 'blue',
     })
+    expect(await result('time_activities', { op: 'recolor', activity: 'Study', tint: '#FF7F2A' })).toMatchObject({
+      tint: '#ff7f2a',
+    })
     expect(await result('time_activities', { op: 'archive', activity: uni.id })).toMatchObject({ archived: true })
     expect(await result('time_activities', { op: 'unarchive', activity: uni.id })).toMatchObject({ archived: false })
     expect(await run('time_activities', { op: 'recolor', activity: 'Study', tint: 'plaid' })).toMatchObject({

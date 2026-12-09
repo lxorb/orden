@@ -11,7 +11,7 @@
 
 <span class="mark" style:--size="{size}px" style:--tint={tintOf(activity)} aria-hidden="true">
   {#if icon}
-    <span class="icon"><Icon {icon} tint={found?.tint ?? null} /></span>
+    <span class="icon"><Icon {icon} /></span>
   {:else}
     <span class="dot"></span>
   {/if}

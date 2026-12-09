@@ -1,4 +1,5 @@
 import { nameOf, shownName } from '../../platform/src/api'
+import { nearestAccent, ownColour } from '../../theme/src/api'
 import { LONGEST_PICTURE, readIcon, readTint } from '../../ui-kit/src/api'
 
 const LONGEST_NAME = 80
@@ -57,7 +58,7 @@ export function activityOf(id: string, value: Record<string, unknown>): Activity
   return {
     id,
     name,
-    tint: readTint(typeof value.tint === 'string' ? value.tint : null),
+    tint: ownColour(value.colour) ?? readTint(typeof value.tint === 'string' ? value.tint : null),
     icon: iconOf(value.icon),
     parent: idOr(value.parent),
     archived: value.archived === true,
@@ -81,14 +82,18 @@ export function spanOf(id: string, value: Record<string, unknown>): Span | null 
     device: idOr(value.device),
   }
 }
-export const activityValue = (activity: Activity): Record<string, unknown> => ({
-  name: activityName(activity.name),
-  tint: activity.tint,
-  icon: iconOf(activity.icon),
-  parent: activity.parent,
-  archived: activity.archived,
-  order: activity.order,
-})
+export function activityValue(activity: Activity): Record<string, unknown> {
+  const colour = ownColour(activity.tint)
+  return {
+    name: activityName(activity.name),
+    tint: colour ? nearestAccent(colour) : activity.tint,
+    ...(colour && { colour }),
+    icon: iconOf(activity.icon),
+    parent: activity.parent,
+    archived: activity.archived,
+    order: activity.order,
+  }
+}
 export const spanValue = (span: Span): Record<string, unknown> => ({
   start: span.start,
   end: span.end,

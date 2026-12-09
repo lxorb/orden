@@ -1,4 +1,5 @@
-import { accentColour, accentFor, theme } from '../../theme/src/api'
+import { accentColour, accentFor, ACCENTS, ownColour, theme } from '../../theme/src/api'
+import type { SwatchOption } from '../../ui-controls/src/api'
 import { region, localDate } from '../../platform/src/api'
 import { MINUTE } from './days'
 import { time } from './time.svelte'
@@ -7,6 +8,13 @@ export function tintOf(activity: string | null): string {
   const found = time.activity(activity)
   if (!found) return 'var(--muted)'
   return found.tint ? accentColour(found.tint, theme.current) : accentFor(found.name, theme.current)
+}
+export function tintSwatches(): SwatchOption[] {
+  const own = time.activities.flatMap((one) => (ownColour(one.tint) ? [one.tint ?? ''] : []))
+  return [
+    ...ACCENTS.map((one) => ({ value: one.id, label: one.name, colour: accentColour(one.id, theme.current) })),
+    ...[...new Set(own)].map((hex) => ({ value: hex, label: hex, colour: accentColour(hex, theme.current) })),
+  ]
 }
 export const placeTint = (key: string): string => accentFor(key, theme.current)
 export const nameOf = (activity: string | null, none: string): string => time.activity(activity)?.name ?? none

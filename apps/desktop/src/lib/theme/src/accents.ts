@@ -22,8 +22,30 @@ export const DEFAULT_ACCENT = VIOLET.id
 function accentById(id: string): Accent {
   return ACCENTS.find((accent) => accent.id === id) ?? VIOLET
 }
+const OWN = /^#[0-9a-f]{6}$/
+const GROUNDS = { dark: '#111318', light: '#ffffff' } as const
+export function ownColour(said: unknown): string | null {
+  const hex = typeof said === 'string' ? said.trim().toLowerCase() : ''
+  return OWN.test(hex) ? hex : null
+}
+function legible(hex: string, scheme: 'dark' | 'light'): string {
+  const away = scheme === 'dark' ? 'light' : 'dark'
+  for (let amount = 0; amount < 1; amount += 0.04) {
+    const shown = shift(hex, away, amount)
+    if (contrastOf(shown, GROUNDS[scheme]) >= 4.5) return shown
+  }
+  return shift(hex, away, 1)
+}
 export function accentColour(id: string, scheme: 'dark' | 'light'): string {
-  return accentById(id)[scheme]
+  return OWN.test(id) ? legible(id, scheme) : accentById(id)[scheme]
+}
+export function nearestAccent(hex: string): string {
+  const [r, g, b] = channels(hex)
+  const far = (accent: Accent) => {
+    const [r0, g0, b0] = channels(accent.dark)
+    return (r - r0) ** 2 + (g - g0) ** 2 + (b - b0) ** 2
+  }
+  return ACCENTS.reduce((best, one) => (far(one) < far(best) ? one : best)).id
 }
 export function accentIdFor(name: string): string {
   let sum = 0
