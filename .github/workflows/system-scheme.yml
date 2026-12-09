@@ -9,6 +9,10 @@ on:
       - apps/desktop/src-tauri/linux/tauri-runtime-cef/**
       - apps/desktop/src-tauri/src/appearance.rs
       - scripts/system-scheme-drive.py
+      - apps/desktop/src/lib/platform/src/region.ts
+      - apps/desktop/src/lib/spelling/**
+      - apps/desktop/src-tauri/crates/system/src/region.rs
+      - scripts/system-language-drive.py
       - .github/workflows/system-scheme.yml
   workflow_dispatch:
     inputs:
@@ -90,6 +94,16 @@ jobs:
       - name: The app follows the system's light and dark while it runs
         run: |
           drive=(scripts/system-scheme-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out system-scheme)
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- /usr/bin/python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: Dictation, spelling and rewriting start in the system's language
+        if: ${{ !cancelled() }}
+        run: |
+          drive=(scripts/system-language-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out system-scheme/language)
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- /usr/bin/python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;
