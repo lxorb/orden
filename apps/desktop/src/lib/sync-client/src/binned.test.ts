@@ -181,6 +181,31 @@ describe('a folder deleted before the account said it is one it has already (lxo
     }
   })
 })
+describe('a folder restored beside itself after a note restored brought it back (lxorb/orden-issues#2060)', () => {
+  test('keeps a note whose name a newer note there took, under a free name', async () => {
+    const { account, here, there } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    await move(here, 'Plan.md', 'Work/Plan.md')
+    const restorePlan = await bin(here, 'Work/Plan.md')
+    await here.disk.write(full(here, 'Work/café.md'), 'mk1z\n')
+    await here.engine.created(full(here, 'Work/café.md'), false, 'mk1z\n')
+    const restoreWork = await bin(here, 'Work')
+    await restorePlan('Work/Plan.md')
+    await here.disk.write(full(here, 'Work/Café.md'), 'mk2z\n')
+    await here.engine.created(full(here, 'Work/Café.md'), false, 'mk2z\n')
+    await restoreWork('Work 2')
+    await passes(here, there)
+    const texts = Object.values((await account.view()).texts).join('\n')
+    expect(texts).toContain('mk1z')
+    expect(texts).toContain('mk2z')
+    for (const one of [here, there]) {
+      const words = [...one.disk.files.values()].join('\n')
+      expect(words).toContain('mk1z')
+      expect(words).toContain('mk2z')
+    }
+  })
+})
 describe('a folder restored and written in before the account has it back (lxorb/orden-issues#2043)', () => {
   test('keeps what is written in it, in itself and not in a second folder', async () => {
     const { account, here, there } = await two()

@@ -1,5 +1,5 @@
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
-import { unstacked } from '@orden/markdown/paths'
+import { freePath, unstacked } from '@orden/markdown/paths'
 import { fileMade } from './files'
 import { inForeignCopy, kindOfName, type MetaPatch, type EntryKind, type Op } from '@orden/sync-core'
 import type { Core } from './core'
@@ -376,10 +376,13 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
       changes.push(...queue(core, space, { op: core.nextId('o'), t: 'restore', id: entry.id, seen }))
       continue
     }
-    const at = homeOf(copy)
+    let at = homeOf(copy)
     if (at !== copy) {
-      if (space.at(at) || (await core.world.disk.exists(full(at)))) continue
       if (!(await core.world.disk.exists(full(copy)))) continue
+      if (space.at(at) || (await core.world.disk.exists(full(at)))) {
+        if (entry.kind === 'folder') continue
+        at = await spare(space, full, at, (one) => core.world.disk.exists(one))
+      }
       try {
         await core.world.disk.mkdir(full(folderOf(at)))
         await core.world.disk.move(full(copy), full(at), entry.kind === 'folder' ? 'folder' : 'file')
@@ -457,6 +460,19 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
   if (space.gone.delete(key)) changes.push(put('meta', goneRow(space.id, space.gone)))
   space.changed()
   return changes
+}
+async function spare(
+  space: SpaceState,
+  full: (at: string) => string,
+  path: string,
+  exists: (path: string) => Promise<boolean>,
+): Promise<string> {
+  const tried = new Set<string>()
+  for (;;) {
+    const one = freePath(path, (at) => tried.has(space.key(at)) || space.at(at) !== null)
+    if (!(await exists(full(one)))) return one
+    tried.add(space.key(one))
+  }
 }
 async function ownPlace(core: Core, space: SpaceState, id: string, asked: string): Promise<string> {
   const wanted = space.paths().get(id)
