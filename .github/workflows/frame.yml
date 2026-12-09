@@ -12,6 +12,9 @@ on:
       - scripts/frame-drive.py
       - scripts/frame-wm.sh
       - scripts/appearance-e2e.py
+      - apps/desktop/src-tauri/crates/placement/**
+      - apps/desktop/src-tauri/patches/winit-win32/**
+      - scripts/windows-window-drive.py
       - .github/workflows/frame.yml
   push:
     branches: ['tmp/ci-*']
@@ -19,6 +22,9 @@ on:
       - apps/desktop/src-tauri/crates/system/src/appearance.rs
       - scripts/frame-drive.py
       - scripts/frame-wm.sh
+      - apps/desktop/src-tauri/crates/placement/**
+      - apps/desktop/src-tauri/patches/winit-win32/**
+      - scripts/windows-window-drive.py
       - .github/workflows/frame.yml
   workflow_dispatch:
 
@@ -108,6 +114,12 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
         run: python scripts/appearance-e2e.py --app "$(cygpath -w "$EXE")" --identifier "$IDENTIFIER"
+
+      - name: On Windows the window fits the screen and comes up in one frame
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python scripts/windows-window-drive.py --exe "$(cygpath -w "$EXE")" --identifier "$IDENTIFIER" --out frame/window
 
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

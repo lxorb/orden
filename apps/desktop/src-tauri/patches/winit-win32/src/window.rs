@@ -1536,10 +1536,6 @@ impl InitData<'_> {
 
         win.set_cursor(attributes.cursor);
 
-        // Set visible before setting the size to ensure the
-        // attribute is correctly applied.
-        win.set_visible(attributes.visible);
-
         win.set_enabled_buttons(attributes.enabled_buttons);
 
         let size = attributes.surface_size.unwrap_or_else(|| PhysicalSize::new(800, 600).into());
@@ -1655,6 +1651,7 @@ unsafe fn init(
     let menu = win_attributes.menu;
     let fullscreen = attributes.fullscreen.clone();
     let maximized = attributes.maximized;
+    let visible = attributes.visible;
     let mut initdata = InitData { runner, attributes, win_attributes, window_flags, window: None };
 
     let (style, ex_style) = window_flags.to_window_styles();
@@ -1692,10 +1689,14 @@ unsafe fn init(
     // This is because if the size is changed in WM_CREATE, the restored size will be stored in that
     // size.
     if fullscreen.is_some() {
+        win.set_visible(visible);
         win.set_fullscreen(fullscreen);
         unsafe { force_window_active(win.window.hwnd()) };
-    } else if maximized {
-        win.set_maximized(true);
+    } else {
+        if maximized {
+            win.set_maximized(true);
+        }
+        win.set_visible(visible);
     }
 
     Ok(win)

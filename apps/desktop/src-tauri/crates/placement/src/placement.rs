@@ -141,11 +141,15 @@ pub fn reopened<'a, R: tauri::Runtime, M: Manager<R>>(
 const DEFAULT_WIDTH: f64 = 1180.0;
 const DEFAULT_HEIGHT: f64 = 760.0;
 fn place(app: &AppHandle, width: f64, height: f64) -> Option<Placement> {
-    last_place(app).or_else(|| {
+    let placed = last_place(app).or_else(|| {
         let first = first_place(app, width, height)?;
         remember(app, first);
         Some(first)
-    })
+    })?;
+    if let Some(scale) = placed.scale {
+        let _ = PUT.set((placed.x * scale, placed.y * scale));
+    }
+    Some(placed)
 }
 fn remember(app: &AppHandle, placed: Placement) {
     if let Some(kept) = app.try_state::<Placements>() {
@@ -155,21 +159,19 @@ fn remember(app: &AppHandle, placed: Placement) {
     }
 }
 fn first_place(app: &AppHandle, width: f64, height: f64) -> Option<Placement> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
-    areas(app).first().map(|screen| under_the_menu_bar(screen, width, height))
+    areas(app).first().map(|screen| first_on(screen, width, height))
 }
-fn under_the_menu_bar(screen: &Area, width: f64, height: f64) -> Placement {
+fn first_on(screen: &Area, width: f64, height: f64) -> Placement {
     let width = width.min(screen.width);
     let height = height.min(screen.height);
+    let mac = cfg!(target_os = "macos");
     Placement {
         x: screen.x + (screen.width - width) / 2.0,
-        y: screen.y,
+        y: if mac { screen.y } else { screen.y + (screen.height - height) / 2.0 },
         width,
         height,
-        maximized: true,
-        scale: None,
+        maximized: mac,
+        scale: DESK_IN_PIXELS.then_some(screen.scale),
         screen: None,
     }
 }
@@ -180,15 +182,7 @@ fn last_place(app: &AppHandle) -> Option<Placement> {
     let placed = read(app)?;
     remember(app, placed);
     let screens = areas(app);
-    Some(if positions() {
-        let back = onto(placed, &screens);
-        if let Some(scale) = back.scale {
-            let _ = PUT.set((back.x * scale, back.y * scale));
-        }
-        back
-    } else {
-        sized_for_any(placed, &screens)
-    })
+    Some(if positions() { onto(placed, &screens) } else { sized_for_any(placed, &screens) })
 }
 pub fn settled<R: Runtime, M: Manager<R>>(
     building: WebviewWindowBuilder<'_, R, M>,
@@ -514,8 +508,8 @@ fn keep(window: &Window) {
 #[cfg(test)]
 mod tests {
     use super::{
-        moves, named, names_its_place, onto, put_into, sane, sized_for_any, under_the_menu_bar,
-        Area, Followed, Placement, DESK_IN_PIXELS, OFF,
+        first_on, moves, named, names_its_place, onto, put_into, sane, sized_for_any, Area,
+        Followed, Placement, DESK_IN_PIXELS, OFF,
     };
     use tauri::utils::config::WindowConfig;
 
@@ -665,15 +659,33 @@ mod tests {
         assert!(serde_json::from_str::<Placement>("{\"x\":1}").is_err());
     }
     #[test]
-    fn a_first_window_on_a_mac_fills_the_screen_and_zooms_back_to_under_the_menu_bar() {
-        let filling =
-            |x, y, width, height| Placement { maximized: true, ..placed(x, y, width, height) };
+    fn a_first_window_fits_the_screen_and_on_a_mac_fills_it_and_zooms_back_under_the_menu_bar() {
+        let mac = cfg!(target_os = "macos");
+        let first = |x, y, width, height, screen: &Area| Placement {
+            maximized: mac,
+            scale: DESK_IN_PIXELS.then_some(screen.scale),
+            ..placed(x, y, width, height)
+        };
         let screen = Area { x: 0.0, y: 25.0, width: 1440.0, height: 875.0, scale: 2.0 };
-        let first = under_the_menu_bar(&screen, 1180.0, 760.0);
-        assert_eq!(first, filling(130.0, 25.0, 1180.0, 760.0));
-        assert!(put_into(WindowConfig::default(), first).maximized);
+        let top = if mac { 25.0 } else { 82.5 };
+        assert_eq!(first_on(&screen, 1180.0, 760.0), first(130.0, top, 1180.0, 760.0, &screen));
+        let config = put_into(WindowConfig::default(), first_on(&screen, 1180.0, 760.0));
+        assert_eq!(config.maximized, mac);
+        assert_eq!((config.x, config.y, config.center), (Some(130.0), Some(top), false));
         let small = Area { x: 0.0, y: 25.0, width: 1024.0, height: 640.0, scale: 2.0 };
-        assert_eq!(under_the_menu_bar(&small, 1180.0, 760.0), filling(0.0, 25.0, 1024.0, 640.0));
+        assert_eq!(first_on(&small, 1180.0, 760.0), first(0.0, 25.0, 1024.0, 640.0, &small));
+        for side in [
+            Area { x: 48.0, y: 0.0, width: 976.0, height: 768.0, scale: 1.0 },
+            Area { x: 0.0, y: 48.0, width: 1024.0, height: 720.0, scale: 1.0 },
+            Area { x: 0.0, y: 0.0, width: 976.0, height: 768.0, scale: 1.0 },
+            Area { x: 0.0, y: 0.0, width: 1280.0, height: 672.0, scale: 1.5 },
+            Area { x: 0.0, y: 0.0, width: 960.0, height: 516.0, scale: 2.0 },
+        ] {
+            let fitted = first_on(&side, 1180.0, 760.0);
+            assert!(fitted.x >= side.x && fitted.y >= side.y, "{fitted:?} in {side:?}");
+            assert!(fitted.x + fitted.width <= side.x + side.width, "{fitted:?} in {side:?}");
+            assert!(fitted.y + fitted.height <= side.y + side.height, "{fitted:?} in {side:?}");
+        }
     }
     const PRIMARY: Area = Area { x: 0.0, y: 0.0, width: 1920.0, height: 1040.0, scale: 1.0 };
     const PANEL: Area = Area {
