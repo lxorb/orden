@@ -312,7 +312,7 @@ describe('the time tracker beside the notes', () => {
     input.dispatchEvent(new Event('input', { bubbles: true }))
     flushSync()
   }
-  test('has Open, and with nothing running a search over the five activities used last, one click starting it', () => {
+  test('has Open, and with nothing running a search over the first five activities in the order given, one click starting it', () => {
     const made = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name) => time.addActivity(name))
     time.schedule(
       made.map((one, index) => ({ kind: 'add', span: block(one.id, at(index + 1), at(index + 1.5), one.id) })),
@@ -320,10 +320,11 @@ describe('the time tracker beside the notes', () => {
     shown(TimePanel)
     expect(button('Open')?.classList.contains('orden-chip')).toBe(true)
     expect(target.querySelector('[data-time-current]')).toBeNull()
-    expect(target.querySelector('[data-time-start]')?.textContent).toContain('Recent')
-    expect(startRows()).toEqual(['G', 'F', 'E', 'D', 'C'])
+    time.moveActivity(made[6]?.id ?? '', 0)
+    flushSync()
+    expect(startRows()).toEqual(['G', 'A', 'B', 'C', 'D'])
     pressed([...target.querySelectorAll('[data-time-start] [role="option"]')][2])
-    expect(time.running.map((one) => time.activity(one.activity)?.name)).toEqual(['E'])
+    expect(time.running.map((one) => time.activity(one.activity)?.name)).toEqual(['B'])
     expect(field()).toBeNull()
   })
   test('the search finds any activity or makes a new one and starts it', () => {
@@ -479,6 +480,34 @@ describe('the activities editor', () => {
     pressed(sheet?.querySelector('[data-activity-colour]'))
     pressed(document.querySelector('[aria-label="Colour"] button[aria-label="Green"]'))
     expect(time.activity(work?.id ?? null)?.tint).toBe('green')
+  })
+  test('an activity dragged down lands where the line showed, and past the last one too', async () => {
+    for (const name of ['A', 'B', 'C', 'D']) time.addActivity(name)
+    const sheet = await editor()
+    const rows = () => [...(sheet?.querySelectorAll<HTMLElement>('[data-time-sheet] [data-activity]') ?? [])]
+    const drag = (kind: string, on: EventTarget, y: number) => {
+      const event = new Event(kind, { bubbles: true, cancelable: true })
+      Object.defineProperties(event, {
+        clientY: { value: y },
+        dataTransfer: { value: { setData: () => undefined, dropEffect: 'none', effectAllowed: 'all' } },
+      })
+      on.dispatchEvent(event)
+      flushSync()
+    }
+    const carry = (name: string, y: number) => {
+      rows().forEach((row, at) => (row.getBoundingClientRect = () => new DOMRect(0, at * 40, 300, 40)))
+      const from = rows()[names().indexOf(name)]
+      if (!from) throw new Error(`no ${name}`)
+      drag('dragstart', from, 0)
+      drag('dragover', from, y)
+      const line = rows().findIndex((one) => one.dataset.drop === 'before')
+      drag('drop', from, y)
+      return line
+    }
+    expect(carry('A', 2 * 40 + 10)).toBe(2)
+    expect(names()).toEqual(['B', 'A', 'C', 'D'])
+    expect(carry('B', 4 * 40 + 10)).toBe(-1)
+    expect(names()).toEqual(['A', 'C', 'D', 'B'])
   })
   test('Alt and an arrow move an activity, and an archived one goes under Archived until it is brought back', async () => {
     for (const name of ['A', 'B', 'C']) time.addActivity(name)

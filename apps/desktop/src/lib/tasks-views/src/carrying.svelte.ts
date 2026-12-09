@@ -7,13 +7,14 @@ import {
   isTodoDrag,
   isTreeDrag,
   prompt,
+  slotOf,
+  touchLift,
 } from '../../ui-kit/src/api'
 import { linkNotes, patchTodo, placeTodo, placeTodos } from './acts'
 import { type Shown } from './shown.svelte'
 import { shownName } from '../../platform/src/api'
 import { shifted } from './glide'
-import { slotOf, type Spot, TodoDrag } from './todo-drag.svelte'
-import { touchLift } from './touch-lift'
+import { type Spot, TodoDrag } from './todo-drag.svelte'
 
 export interface CarryHost {
   shown: Shown

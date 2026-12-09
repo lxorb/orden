@@ -1,4 +1,4 @@
-import { carryThumb } from '../../ui-kit/src/api'
+import { carryThumb } from './viewport.svelte'
 
 const HOLD_TO_LIFT = 250
 const SLOP = 8
@@ -16,7 +16,7 @@ export function touchLift(node: HTMLElement, host: Lifting) {
   let last: Element | null = null
   let started = false
   const tell = (under: Element | null, point: { x: number; y: number } | null) =>
-    under?.dispatchEvent(new CustomEvent('orden-todo-lift', { bubbles: true, detail: point }))
+    under?.dispatchEvent(new CustomEvent('orden-lift', { bubbles: true, detail: point }))
   const unhold = () => {
     if (holding !== null) clearTimeout(holding)
     holding = null

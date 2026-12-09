@@ -2037,7 +2037,7 @@
     "icon": 8,
     "new-style": 1,
     "shadow": 2,
-    "spacing": 2
+    "spacing": 1
   },
   "apps/desktop/src/lib/time/src/ActivityButton.svelte": {
     "fallback": 1,

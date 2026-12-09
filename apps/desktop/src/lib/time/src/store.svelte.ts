@@ -1,6 +1,6 @@
 import { ACCENTS } from '../../theme/src/api'
 import { log, afterQuiet } from '../../platform/src/api'
-import { recentFirst } from './counted'
+import { lastUsedOf } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
 import { type Heard, Ledger, type Row } from './ledger'
@@ -73,7 +73,7 @@ export class TimeStore {
   private recent: {
     activities: readonly Activity[]
     spans: readonly Span[]
-    list: Activity[]
+    last: Activity | null
   } | null = null
   private ledger = new Ledger()
   private disk: TimeDisk | null = null
@@ -168,10 +168,13 @@ export class TimeStore {
       .flatMap((row) => (row.value ? [ruleOf(row.id, row.value)] : []))
       .filter((one): one is Rule => one !== null)
     this.recording = recordingOf(this.ledger.get('pref', TRACKING)?.value)
+    const place: Record<string, number> = Object.fromEntries(this.activities.map((one, index) => [one.id, index]))
+    const placeOf = (goal: Goal) => place[goal.activity] ?? 0
     this.goals = this.ledger
       .live('goal')
       .flatMap((row) => (row.value ? [goalOf(row.id, row.value)] : []))
-      .filter((one): one is Goal => one !== null && this.activity(one.activity) !== null)
+      .filter((one): one is Goal => one !== null && Object.hasOwn(place, one.activity))
+      .sort((one, other) => placeOf(one) - placeOf(other) || one.per.localeCompare(other.per))
     this.reminding = this.ledger.get('pref', REMINDERS)?.value?.on !== false
   }
   private hear(name: string): void {
@@ -409,13 +412,13 @@ export class TimeStore {
     const rule: Rule = { id: was?.id ?? crypto.randomUUID(), activity, lane, place }
     this.written([this.write('rule', rule.id, ruleValue(rule))])
   }
-  latest(): Activity[] {
+  lastUsed(): Activity | null {
     const { activities, spans } = this
     const known = this.recent
-    if (known?.activities === activities && known.spans === spans) return known.list
-    const list = recentFirst(activities, spans)
-    this.recent = { activities, spans, list }
-    return list
+    if (known?.activities === activities && known.spans === spans) return known.last
+    const last = lastUsedOf(activities, spans)
+    this.recent = { activities, spans, last }
+    return last
   }
   exchange(): Promise<void> {
     if (this.exchanging) {

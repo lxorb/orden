@@ -8,7 +8,6 @@ export interface Spot {
 }
 const EDGE = 40
 const MOST = 14
-export const slotOf = (middles: readonly number[], y: number): number => middles.filter((one) => one < y).length
 export function previewed(list: readonly Todo[], column: string, drag: TodoDrag): Todo[] {
   const carried = drag.todo
   if (!carried) return [...list]
@@ -127,7 +126,7 @@ export function edgeScroll(node: HTMLElement, axis: 'x' | 'y' = 'y') {
   node.addEventListener('dragleave', left)
   node.addEventListener('drop', stop)
   window.addEventListener('dragend', stop)
-  node.addEventListener('orden-todo-lift', touched)
+  node.addEventListener('orden-lift', touched)
   return {
     destroy() {
       stop()
@@ -136,7 +135,7 @@ export function edgeScroll(node: HTMLElement, axis: 'x' | 'y' = 'y') {
       node.removeEventListener('dragleave', left)
       node.removeEventListener('drop', stop)
       window.removeEventListener('dragend', stop)
-      node.removeEventListener('orden-todo-lift', touched)
+      node.removeEventListener('orden-lift', touched)
     },
   }
 }

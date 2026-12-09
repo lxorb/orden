@@ -120,6 +120,18 @@ def held(page: Any, context: Any, selector: str) -> None:
     client.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [at]})
     page.wait_for_timeout(700)
     client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+def lifted(page: Any, context: Any, rows: str, start: int, end: int) -> None:
+    box = page.locator(rows).nth(start).bounding_box() or {"x": 0, "y": 0, "width": 0, "height": 0}
+    top = page.locator(rows).nth(end).bounding_box() or {"x": 0, "y": 0, "width": 0, "height": 0}
+    client = context.new_cdp_session(page)
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    client.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    page.wait_for_timeout(300)
+    for step in range(1, 5):
+        at = y + (top["y"] + top["height"] / 4 - y) * step / 4
+        client.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": at}]})
+        page.wait_for_timeout(30)
+    client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 def no_keys(page: Any, what: str) -> None:
     if page.evaluate(TYPING):
         wrong(f"{what} puts the caret in a text field on its own, which raises the keyboard")
@@ -456,6 +468,13 @@ def drive(browser: Browser) -> None:
     no_keys(page, "Activities and goals")
     checked(page, "Activities and goals")
     DRIVE.shot(page, "8b-activities")
+    ordered = f"{TIME}.activities.filter((one) => !one.archived).map((one) => one.name)"
+    listed = page.evaluate(ordered)
+    lifted(page, context, "[data-activity-open]", len(listed) - 1, 0)
+    wait_for(page, f"{ordered}[0] === {listed[-1]!r}", "the last activity held and dragged to the top")
+    wait_for(page, "!document.querySelector('[data-drop], [data-carried], .carried')", "the drag letting go of its marks")
+    if page.locator("[role=menu], [data-sheet-menu]").count():
+        wrong("holding and dragging an activity opened its menu")
     page.locator("[data-activity-open]").first.tap()
     page.locator("[data-track-activity-page]").wait_for(state="visible")
     checked(page, "an activity")
@@ -474,12 +493,16 @@ def drive(browser: Browser) -> None:
     wait_for(page, "!document.querySelector('[data-track-activities-page]')", "Back closing the activities")
     page.go_back()
     wait_for(page, "!document.querySelector('[data-track-settings]')", "Back closing Settings again")
+    tiles = page.locator("[data-track-tile]").evaluate_all("(all) => all.map((one) => one.dataset.trackTile)")
+    if tiles != page.evaluate(ordered)[: len(tiles)]:
+        wrong(f"Now does not show the activities in the order given: {tiles}")
     page.set_viewport_size({"width": 844, "height": 390})
     wait_for(page, "document.querySelectorAll('[data-track-pane]').length === 2", "Now and Day side by side when wide")
     checked(page, "landscape")
     DRIVE.shot(page, "9-wide")
     if page.evaluate(f"{TIME}.activity({TIME}.running[0]?.activity)?.name") != "Walk":
         wrong("turning the phone lost the running timer")
+    page.evaluate(f"() => {TIME}.exchange()")
     context.close()
     phone = DRIVE.context(
         browser,
@@ -498,7 +521,7 @@ def drive(browser: Browser) -> None:
     wait_for(page, f"{TIME}.activities.some((one) => one.name === 'Walk')", "the second phone taking what the first one made")
     wait_for(page, f"{LAST}?.running?.name === 'Walk' && /^#[0-9a-f]{{6}}$/.test({LAST}.running.color)", "the phone told what runs, with its colour")
     told = page.evaluate(LAST)
-    if [one["name"] for one in told["activities"]][:1] != ["Walk"] or told["last"] != told["running"]["id"]:
+    if [one["name"] for one in told["activities"]] != ["Walk", "Reading"] or told["last"] != told["running"]["id"]:
         wrong(f"the phone was told {told}")
     reading = page.evaluate(f"{TIME}.activities.find((one) => one.name === 'Reading').id")
     pressed = page.evaluate("Date.now() - 90000")

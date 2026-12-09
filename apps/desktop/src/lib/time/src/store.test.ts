@@ -30,7 +30,7 @@ describe('the time a person records', () => {
       [uni.id, M, 5 * M, 'timer'],
       [sport.id, 5 * M, 9 * M, 'timer'],
     ])
-    expect(store.latest().map((one) => one.name)).toEqual(['Sport', 'Uni'])
+    expect(store.lastUsed()?.name).toBe('Sport')
   })
   test('a timer stopped or changed within its first minute keeps nothing', async () => {
     const store = await opened(owner(), null)
@@ -77,6 +77,56 @@ describe('the time a person records', () => {
     store.changeActivity(id('B'), { archived: true })
     store.moveActivity(id('A'), 1)
     expect(store.activities.filter((one) => !one.archived).map((one) => one.name)).toEqual(['C', 'A', 'D'])
+  })
+  test('the order given to the activities reaches the other devices, and two orders given at once settle the same on both', async () => {
+    const server = new FakeTimeServer()
+    const who = owner()
+    const one = await opened(who, server)
+    for (const name of ['A', 'B', 'C', 'D']) one.addActivity(name)
+    await one.exchange()
+    const other = new TimeStore((name) => openTimeDisk(name === null ? null : `${name}-elsewhere`))
+    await other.opened({ owner: who, server, device: 'there' })
+    await other.exchange()
+    const names = (store: TimeStore) => store.activities.map((each) => each.name)
+    const id = (name: string) => one.activities.find((each) => each.name === name)?.id ?? ''
+    const synced = async () => {
+      for (let round = 0; round < 3; round += 1) {
+        await one.exchange()
+        await other.exchange()
+      }
+    }
+    one.moveActivity(id('D'), 0)
+    await synced()
+    expect(names(other)).toEqual(['D', 'A', 'B', 'C'])
+    one.moveActivity(id('A'), 3)
+    other.moveActivity(id('B'), 0)
+    await synced()
+    expect(names(one)).toEqual(names(other))
+    expect([...names(one)].sort()).toEqual(['A', 'B', 'C', 'D'])
+    const settled = names(one)
+    other.changeActivity(id('C'), { tint: 'green' })
+    await synced()
+    expect(names(one)).toEqual(settled)
+    expect(one.activity(id('C'))?.tint).toBe('green')
+  })
+  test('the last activity used stays apart from the order, and goals follow the order', async () => {
+    const store = await opened(owner(), null)
+    const uni = store.addActivity('Uni')
+    const sport = store.addActivity('Sport')
+    store.setGoal(uni.id, 'week', 3_600_000)
+    store.setGoal(sport.id, 'day', 3_600_000)
+    store.setGoal(uni.id, 'day', 3_600_000)
+    expect(store.goals.map((one) => [one.activity, one.per])).toEqual([
+      [uni.id, 'day'],
+      [uni.id, 'week'],
+      [sport.id, 'day'],
+    ])
+    store.start(uni.id, M)
+    store.stop(5 * M)
+    store.moveActivity(uni.id, 1)
+    expect(store.activities.map((one) => one.name)).toEqual(['Sport', 'Uni'])
+    expect(store.goals.map((one) => one.activity)).toEqual([sport.id, uni.id, uni.id])
+    expect(store.lastUsed()?.name).toBe('Uni')
   })
   test('taking an activity away leaves its spans without one', async () => {
     const store = await opened(owner(), null)
@@ -347,9 +397,9 @@ test('a long history of recorded time the recent activities are not looked up ag
       label: null,
       device: null,
     }))
-    expect(store.latest().map((one) => one.name)).toEqual(['Uni', 'Never'])
+    expect(store.lastUsed()?.name).toBe('Uni')
     stores.set(size, store)
   }
-  const ratio = growth((size) => stores.get(size)?.latest(), 2000, 64)
+  const ratio = growth((size) => stores.get(size)?.lastUsed(), 2000, 64)
   expect(ratio).toBeLessThan(GROWS_AT_MOST)
 })

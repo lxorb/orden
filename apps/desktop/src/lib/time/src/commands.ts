@@ -1,8 +1,8 @@
 import { time } from './time.svelte'
 
 export function startTimer(): void {
-  const latest = time.latest()[0]
-  if (latest) time.start(latest.id)
+  const last = time.lastUsed()
+  if (last) time.start(last.id)
   else void import('./open').then(({ openTime }) => openTime())
 }
 export function stopTimer(): void {

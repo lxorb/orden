@@ -6,12 +6,12 @@ const UNI = { id: 'uni', name: 'Uni', archived: false }
 const OLD = { id: 'old', name: 'Old', archived: true }
 const hex = (id: string) => (id === 'work' ? '#1B6ED3' : id === 'uni' ? 'var(--muted)' : '#0d7d73')
 describe('what Orden Track tells the phone about its timer', () => {
-  test('is the running activity with its start, the live activities most recent first, and the latest one', () => {
-    expect(trackSeen({ activity: 'uni', start: 1_000 }, [UNI, OLD, WORK], hex)).toEqual({
+  test('is the running activity with its start, the live activities in the order the user gave them, and the last one used', () => {
+    expect(trackSeen({ activity: 'uni', start: 1_000 }, [WORK, OLD, UNI], 'uni', hex)).toEqual({
       running: { id: 'uni', name: 'Uni', color: '#808080', since: 1_000 },
       activities: [
-        { id: 'uni', name: 'Uni', color: '#808080' },
         { id: 'work', name: 'Work', color: '#1b6ed3' },
+        { id: 'uni', name: 'Uni', color: '#808080' },
       ],
       last: 'uni',
     })
@@ -22,10 +22,21 @@ describe('what Orden Track tells the phone about its timer', () => {
       name: `A${String(at)}`,
       archived: false,
     }))
-    const seen = trackSeen({ activity: null, start: 5 }, many, hex)
+    const seen = trackSeen({ activity: null, start: 5 }, many, 'a3', hex)
     expect(seen.running).toBe(null)
     expect(seen.activities.map((one) => one.id)).toEqual(['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7'])
-    expect(trackSeen(null, [], hex)).toEqual({ running: null, activities: [], last: '' })
+    expect(trackSeen(null, [], null, hex)).toEqual({ running: null, activities: [], last: '' })
+  })
+  test('keeps the last one used among the eight, so the toggle can start it again', () => {
+    const many = Array.from({ length: 12 }, (_, at) => ({
+      id: `a${String(at)}`,
+      name: `A${String(at)}`,
+      archived: false,
+    }))
+    const seen = trackSeen(null, many, 'a10', hex)
+    expect(seen.activities.map((one) => one.id)).toEqual(['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a10'])
+    expect(seen.last).toBe('a10')
+    expect(trackSeen(null, [WORK, OLD], 'old', hex).last).toBe('')
   })
 })
 describe('what the phone asked of the timer while the page was away', () => {

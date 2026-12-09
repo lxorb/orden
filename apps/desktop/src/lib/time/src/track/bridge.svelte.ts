@@ -14,20 +14,24 @@ export interface TrackSeen {
 export type TrackAsk = { do: 'stop'; at: number } | { do: 'start'; id: string; at: number }
 export function trackSeen(
   running: Pick<Span, 'activity' | 'start'> | null,
-  latest: readonly Pick<Activity, 'id' | 'name' | 'archived'>[],
+  activities: readonly Pick<Activity, 'id' | 'name' | 'archived'>[],
+  lastUsed: string | null,
   colourOf: (id: string) => string,
 ): TrackSeen {
   const colour = (id: string) => {
     const said = colourOf(id)
     return HEX.test(said) ? said.toLowerCase() : NO_COLOUR
   }
-  const live = latest.filter((one) => !one.archived)
-  const going = running?.activity ? (latest.find((one) => one.id === running.activity) ?? null) : null
+  const live = activities.filter((one) => !one.archived)
+  const going = running?.activity ? (activities.find((one) => one.id === running.activity) ?? null) : null
+  const first = live.slice(0, MOST)
+  const last = live.find((one) => one.id === lastUsed) ?? null
+  const listed = last && !first.includes(last) ? [...first.slice(0, MOST - 1), last] : first
   return {
     running:
       going && running ? { id: going.id, name: going.name, color: colour(going.id), since: running.start } : null,
-    activities: live.slice(0, MOST).map((one) => ({ id: one.id, name: one.name, color: colour(one.id) })),
-    last: live[0]?.id ?? '',
+    activities: listed.map((one) => ({ id: one.id, name: one.name, color: colour(one.id) })),
+    last: last?.id ?? '',
   }
 }
 export function trackAsks(json: string): TrackAsk[] {
@@ -86,7 +90,9 @@ export function watchTrack(): () => void {
     })
     $effect(() => {
       if (!time.ready) return
-      const said = JSON.stringify(trackSeen(time.running[0] ?? null, time.latest(), tintOf))
+      const said = JSON.stringify(
+        trackSeen(time.running[0] ?? null, time.activities, time.lastUsed()?.id ?? null, tintOf),
+      )
       if (said === last) return
       last = said
       void frameWord().then((word) => {

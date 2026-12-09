@@ -5,8 +5,8 @@ import { addTask, type Board, type Todo, todos } from '../../tasks-model/src/api
 import { patchTodo } from '../src/acts'
 import { Carrying, columnPreview } from '../src/carrying.svelte'
 import { Shown, type ShownWorld } from '../src/shown.svelte'
-import { previewed, slotOf } from '../src/todo-drag.svelte'
-import { prompt } from '../../ui-kit/src/api'
+import { previewed } from '../src/todo-drag.svelte'
+import { prompt, slotOf } from '../../ui-kit/src/api'
 
 providePort('sync.account', {
   token: null,

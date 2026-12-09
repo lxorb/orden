@@ -68,6 +68,8 @@ export { opensAt, spelled, walk } from './list-keys'
 export { keepFocus, roving } from './roving'
 export { stepped } from './step'
 export { longPress } from './longpress'
+export { Reorder, slotOf } from './reorder'
+export { touchLift } from './touch-lift'
 export {
   ARCHIVE_MARK,
   ASK_MARK,

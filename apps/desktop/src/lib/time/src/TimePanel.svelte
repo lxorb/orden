@@ -84,7 +84,6 @@
       <ActivityFind
         placeholder="Start an activity"
         limit={5}
-        recent="Recent"
         focus={false}
         onpick={(id: string) => time.start(id)}
         onescape={() => undefined}

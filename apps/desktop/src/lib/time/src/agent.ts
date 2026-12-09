@@ -169,7 +169,7 @@ async function tracker(call: Call): Promise<AgentAnswer> {
     time.stop()
     return done({ stopped })
   }
-  const activity = op === 'switch' || 'activity' in call.args ? activityNamed(call) : time.latest()[0]
+  const activity = op === 'switch' || 'activity' in call.args ? activityNamed(call) : time.lastUsed()
   if (!activity) throw new Refused('bad_arguments', 'say activity: there is none to go on with')
   const question = await asked(call, null, `Start ${activity.name}`)
   if (question) return question

@@ -11,7 +11,7 @@
   import { iconChoosing } from '@orden/contracts'
   import { accentColour, accentIdFor, ACCENTS, theme } from '../../theme/src/api'
   import { Sheet, Swatches } from '../../ui-controls/src/api'
-  import { DIVIDER, dropOver, hang, menu, overlays, prompt, Twist } from '../../ui-kit/src/api'
+  import { DIVIDER, hang, menu, overlays, prompt, Reorder, Twist } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
   import { lasting } from './days'
   import { lengthIn } from './goals'
@@ -23,12 +23,11 @@
   let named = $state('')
   let adder = $state<HTMLInputElement | null>(null)
   let showArchived = $state(false)
-  let dragging = $state<string | null>(null)
-  let dropAt = $state<number | null>(null)
   let colouring = $state<{ id: string; from: HTMLElement } | null>(null)
   let swatchLayer = $state<HTMLElement | null>(null)
   const live = $derived(time.activities.filter((one) => !one.archived))
   const archived = $derived(time.activities.filter((one) => one.archived))
+  const reorder = new Reorder((id, to) => time.moveActivity(id, to))
   const swatches = $derived(
     ACCENTS.map((one) => ({ value: one.id, label: one.name, colour: accentColour(one.id, theme.current) })),
   )
@@ -105,52 +104,19 @@
     const week = time.goalFor(activity.id, 'week')
     return [day ? `${length(day.ms)} a day` : '', week ? `${length(week.ms)} a week` : ''].filter(Boolean).join(', ')
   }
-  function keyed(event: KeyboardEvent, activity: Activity) {
-    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
-    event.preventDefault()
-    move(activity, event.key === 'ArrowUp' ? -1 : 1)
-    const target = event.currentTarget
-    void tick().then(() => (target as HTMLElement | null)?.focus())
-  }
-  function taken(event: DragEvent, id: string) {
-    event.dataTransfer?.setData('text/plain', id)
-    dragging = id
-  }
-  function over(event: DragEvent, at: number) {
-    if (dragging === null) return
-    event.preventDefault()
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-    dropAt = at
-  }
-  function dropped(event: DragEvent, at: number) {
-    event.preventDefault()
-    if (dragging !== null) time.moveActivity(dragging, at)
-    dragging = null
-    dropAt = null
-  }
   function colour(event: MouseEvent, id: string) {
     const from = event.currentTarget as HTMLElement
     colouring = colouring?.id === id ? null : { id, from }
   }
 </script>
 
-{#snippet row(activity: Activity, at: number)}
+{#snippet row(activity: Activity)}
   <li
     class="orden-row entry"
     class:gone={activity.archived}
-    class:landing={dropAt === at && dragging !== activity.id}
-    class:carried={dragging === activity.id}
     style:--tint={tintOf(activity.id)}
     data-activity={activity.id}
-    draggable={!activity.archived}
-    ondragstart={(event) => taken(event, activity.id)}
-    use:dropOver={(event) => over(event, at)}
-    ondragleave={() => (dropAt = null)}
-    ondragend={() => {
-      dragging = null
-      dropAt = null
-    }}
-    ondrop={(event) => dropped(event, at)}
+    use:reorder.row={activity.archived ? null : activity.id}
     oncontextmenu={(event) => more(event, activity)}
   >
     {#if !activity.archived}
@@ -182,7 +148,6 @@
       onchange={(event) => renamed(activity, event.currentTarget)}
       onkeydown={(event) => {
         if (event.key === 'Enter') event.currentTarget.blur()
-        else keyed(event, activity)
       }}
     />
     {#if goalsOf(activity)}<span class="orden-row-meta goals">{goalsOf(activity)}</span>{/if}
@@ -232,9 +197,9 @@
     </label>
   </form>
   {#if live.length}
-    <ul class="list" data-time-sheet>
-      {#each live as activity, at (activity.id)}
-        {@render row(activity, at)}
+    <ul class="list" data-time-sheet use:reorder.list>
+      {#each live as activity (activity.id)}
+        {@render row(activity)}
       {/each}
     </ul>
   {:else}
@@ -254,8 +219,8 @@
     </button>
     {#if showArchived}
       <ul class="list">
-        {#each archived as activity, at (activity.id)}
-          {@render row(activity, live.length + at)}
+        {#each archived as activity (activity.id)}
+          {@render row(activity)}
         {/each}
       </ul>
     {/if}
@@ -302,17 +267,6 @@
     .entry:hover .grip {
       opacity: 1;
     }
-  }
-  .entry.landing::before {
-    content: '';
-    position: absolute;
-    inset: -2px var(--space-1) auto;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--accent);
-  }
-  .carried {
-    opacity: 0.5;
   }
   .grip {
     flex: none;

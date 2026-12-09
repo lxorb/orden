@@ -9,7 +9,6 @@
     chosen = null,
     placeholder = 'Activity',
     limit = null,
-    recent = null,
     focus = true,
     onpick,
     onescape,
@@ -17,7 +16,6 @@
     chosen?: string | null
     placeholder?: string
     limit?: number | null
-    recent?: string | null
     focus?: boolean
     onpick: (activity: string) => void
     onescape: () => void
@@ -27,7 +25,9 @@
   let field = $state<HTMLInputElement | null>(null)
   const needle = $derived(typed.trim().toLocaleLowerCase())
   const shown = $derived.by(() => {
-    const found = time.latest().filter((one) => !needle || one.name.toLocaleLowerCase().includes(needle))
+    const found = time.activities.filter(
+      (one) => !one.archived && (!needle || one.name.toLocaleLowerCase().includes(needle)),
+    )
     return limit !== null && !needle ? found.slice(0, limit) : found
   })
   const fresh = $derived.by(() => {
@@ -80,9 +80,6 @@
     {onkeydown}
   />
 </label>
-{#if recent && !needle && shown.length}
-  <p class="orden-section recent">{recent}</p>
-{/if}
 {#each shown as one, index (one.id)}
   <button
     type="button"
@@ -127,9 +124,6 @@
   }
   .lit {
     background: var(--surface-hover);
-  }
-  .recent {
-    margin-top: var(--space-2);
   }
   .plus {
     flex: none;

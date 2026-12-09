@@ -93,7 +93,7 @@ describe('every user action in the time tracker has an agent verb', () => {
     bring: 'time_files import',
     ruleFor: 'time_settings read',
     countAs: 'time_settings write',
-    latest: 'time_tracker start',
+    lastUsed: 'time_tracker start',
     running: 'time_tracker status',
     activities: 'time_activities list',
     spans: 'time_blocks list',

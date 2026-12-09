@@ -500,6 +500,32 @@ select option {
 .orden-row.is-short {
   min-height: var(--row-height-sm);
 }
+[data-reorder] {
+  position: relative;
+}
+[data-reorder][data-carried] {
+  opacity: 0.5;
+}
+[data-reorder].carried {
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+[data-reorder][data-drop]::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--space-1);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+[data-reorder][data-drop='before']::after {
+  top: -1px;
+}
+[data-reorder][data-drop='after']::after {
+  bottom: -1px;
+}
 .orden-row.is-tall {
   min-height: var(--row-height-lg);
 }

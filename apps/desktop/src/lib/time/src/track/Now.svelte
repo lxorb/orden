@@ -19,12 +19,7 @@
   const today = $derived(midnightOf(now))
   const tomorrow = $derived(daysAfter(today, 1))
   const running = $derived(time.running[0] ?? null)
-  const tiles = $derived(
-    time
-      .latest()
-      .filter((one) => !one.archived)
-      .slice(0, MOST_TILES),
-  )
+  const tiles = $derived(time.activities.filter((one) => !one.archived).slice(0, MOST_TILES))
   const mine = (span: { activity: string | null; source: string }) =>
     span.activity !== null && (span.source === 'manual' || span.source === 'timer')
   const pieces = $derived(piecesIn(time.spans, today, tomorrow, now, mine).filter((one) => one.to > one.from))

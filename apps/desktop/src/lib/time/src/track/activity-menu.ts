@@ -1,10 +1,12 @@
 import Archive from 'lucide/dist/esm/icons/archive.mjs'
 import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
+import ArrowDown from 'lucide/dist/esm/icons/arrow-down.mjs'
+import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
 import Palette from 'lucide/dist/esm/icons/palette.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import SlidersHorizontal from 'lucide/dist/esm/icons/sliders-horizontal.mjs'
 import Target from 'lucide/dist/esm/icons/target.mjs'
-import { DIVIDER, menu, prompt } from '../../../ui-kit/src/api'
+import { DIVIDER, menu, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import { length } from '../look'
 import type { Activity, Per } from '../records'
 import { time } from '../time.svelte'
@@ -35,6 +37,17 @@ export async function remove(activity: Activity): Promise<boolean> {
   if (sure) time.removeActivity(activity.id)
   return sure
 }
+function moves(activity: Activity): MenuEntry[] {
+  const live = time.activities.filter((one) => !one.archived)
+  const at = live.findIndex((one) => one.id === activity.id)
+  if (at === -1) return []
+  return [
+    ...(at > 0 ? [{ label: 'Move up', icon: ArrowUp, run: () => time.moveActivity(activity.id, at - 1) }] : []),
+    ...(at < live.length - 1
+      ? [{ label: 'Move down', icon: ArrowDown, run: () => time.moveActivity(activity.id, at + 1) }]
+      : []),
+  ]
+}
 export function activityMenu(event: MouseEvent, activity: Activity, onedit: () => void): void {
   menu.show(
     event,
@@ -47,6 +60,8 @@ export function activityMenu(event: MouseEvent, activity: Activity, onedit: () =
         detail: goalWords(activity.id, per),
         run: () => (asks.goal = { activity: activity.id, per }),
       })),
+      DIVIDER,
+      ...moves(activity),
       DIVIDER,
       { label: 'Edit activity', icon: SlidersHorizontal, run: onedit },
       {

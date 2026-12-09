@@ -33,16 +33,11 @@ export function placesOf(pieces: readonly Piece[], lane: Lane): Place[] {
   }
   return [...by.values()].filter((one) => counts(one.ms)).sort((one, other) => other.ms - one.ms)
 }
-export function recentFirst(activities: readonly Activity[], spans: readonly Span[]): Activity[] {
-  const left = new Map(activities.filter((one) => !one.archived).map((one) => [one.id, one]))
-  const seen: Activity[] = []
-  for (let index = spans.length - 1; index >= 0 && left.size; index -= 1) {
-    const id = spans[index]?.activity ?? null
-    const one = id === null ? undefined : left.get(id)
-    if (id !== null && one) {
-      seen.push(one)
-      left.delete(id)
-    }
+export function lastUsedOf(activities: readonly Activity[], spans: readonly Span[]): Activity | null {
+  const live = new Map(activities.filter((one) => !one.archived).map((one) => [one.id, one]))
+  for (let index = spans.length - 1; index >= 0; index -= 1) {
+    const one = live.get(spans[index]?.activity ?? '')
+    if (one) return one
   }
-  return [...seen, ...left.values()]
+  return live.values().next().value ?? null
 }

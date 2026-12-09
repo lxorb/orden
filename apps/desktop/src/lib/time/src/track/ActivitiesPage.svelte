@@ -1,7 +1,7 @@
 <script lang="ts">
   import { NEXT_MARK, PhonePage } from '../../../phone-kit/src/api'
   import { accentIdFor } from '../../../theme/src/api'
-  import { longPress, prompt } from '../../../ui-kit/src/api'
+  import { longPress, prompt, Reorder, viewport } from '../../../ui-kit/src/api'
   import ActivityMark from '../ActivityMark.svelte'
   import { length } from '../look'
   import type { Activity } from '../records'
@@ -12,6 +12,7 @@
   const ADD_MARK = 'M6.5 2v9M2 6.5h9'
   const live = $derived(time.activities.filter((one) => !one.archived))
   const archived = $derived(time.activities.filter((one) => one.archived))
+  const reorder = new Reorder((id, to) => time.moveActivity(id, to))
   function goalsOf(activity: Activity): string {
     const day = time.goalFor(activity.id, 'day')
     const week = time.goalFor(activity.id, 'week')
@@ -25,11 +26,12 @@
     if (same?.archived) time.changeActivity(same.id, { archived: false })
     else if (!same) time.addActivity(name, accentIdFor(name))
   }
+  function more(event: MouseEvent, id: string) {
+    const one = time.activity(id)
+    if (one) activityMenu(event, one, () => onopen(one.id))
+  }
   function held(node: HTMLElement, id: string) {
-    const made = longPress(node, (event) => {
-      const one = time.activity(id)
-      if (one) activityMenu(event, one, () => onopen(one.id))
-    })
+    const made = longPress(node, (event) => more(event, id))
     return { destroy: () => made.destroy() }
   }
 </script>
@@ -41,7 +43,8 @@
     data-activity={activity.id}
     data-activity-open
     use:held={activity.id}
-    oncontextmenu={(event) => event.preventDefault()}
+    use:reorder.row={activity.archived ? null : activity.id}
+    oncontextmenu={(event) => (viewport.touch ? event.preventDefault() : more(event, activity.id))}
     onclick={() => onopen(activity.id)}
   >
     <span class="tile" class:gone={activity.archived}><ActivityMark activity={activity.id} size={20} /></span>
@@ -61,12 +64,15 @@
       </button>
     {/snippet}
     {#if live.length}
-      <div class="card" data-time-sheet>
+      <div class="card" data-time-sheet use:reorder.list>
         {#each live as activity (activity.id)}
           {@render row(activity)}
         {/each}
       </div>
-      <p class="hint">Touch an activity to change its name, colour and goals. Hold it for the same in a menu.</p>
+      <p class="hint">
+        Touch an activity to change its name, colour and goals. Hold it for a menu, or hold and drag it to change the
+        order.
+      </p>
     {:else}
       <div class="empty">
         <p>No activities yet. An activity is what your time goes to, like Reading or Work.</p>
