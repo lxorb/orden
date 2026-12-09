@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { idle } from './settle'
 
 const done: string[] = []
 const files = new Map<string, unknown>()
 let system = 'windows'
 const KERNEL_FOLDER = '/Users/me/work/orden'
 let typing: ((data: string) => void) | null = null
+let drawing: (() => void) | null = null
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
   isDesktop: true,
@@ -71,6 +73,7 @@ vi.mock('@xterm/xterm', () => ({
     write(data: string | Uint8Array, then?: () => void) {
       done.push(`write ${typeof data === 'string' ? data : '<bytes>'}`)
       if (then) setTimeout(then, 0)
+      drawing?.()
     }
     focus = () => undefined
     dispose = () => undefined
@@ -150,6 +153,7 @@ function placeFor(): HTMLElement {
 }
 beforeEach(() => {
   system = 'windows'
+  drawing = null
   done.length = 0
   files.clear()
   shells.setRestoring(true)
@@ -249,6 +253,21 @@ test('a closed tab takes its file with it and comes back from memory', async () 
   await vi.waitFor(() => expect(done.some((one) => one.startsWith('pty_spawn'))).toBe(true))
   expect(done).not.toContain('terminal_history_read')
   expect(done.find((one) => one.startsWith('write '))).toContain('the screen as it stands')
+})
+test.each([1, 2])('a tab closed while write %i of its history is drawn starts no shell', async (nth) => {
+  files.set('null/k8', HISTORY)
+  const tab = restored('k8')
+  let closed = false
+  drawing = () => {
+    if (done.filter((one) => one.startsWith('write ')).length !== nth) return
+    closed = true
+    workspace.tabs = workspace.tabs.filter((one) => one !== tab)
+    flushSync()
+  }
+  await sessionOf(tab).attach(placeFor(), false)
+  await vi.waitFor(() => expect(closed).toBe(true))
+  await idle(30)
+  expect(done.filter((one) => one.startsWith('pty_spawn'))).toEqual([])
 })
 test('a Mac asks the kernel where the shell went, and the tab remembers it', async () => {
   system = 'macos'

@@ -111,6 +111,7 @@ Object.defineProperty(document, 'fonts', {
   configurable: true,
   value: { load: () => Promise.resolve([]) },
 })
+const { NoteDoc, Tab } = await import('../../src/lib/documents/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { readSpec, writeSpec } = await import('../../src/lib/terminal/src/spec')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
@@ -409,4 +410,22 @@ test('an icon chosen while it is a host keeps the shell under it', async () => {
   const tab = await adopted()
   setTerminalIcon(tab.id, 'star', null)
   expect(readSpec(tab.doc)).toMatchObject({ shell: 'ssh:pi', via: 'pwsh', icon: 'star' })
+})
+test('a tab closed while another shell is looked for starts none', async () => {
+  let found: (list: typeof shells.list) => void = () => undefined
+  const looked = vi.spyOn(shells, 'ask').mockReturnValue(new Promise((resolve) => (found = resolve)))
+  shells.list = [{ id: 'pwsh', name: 'PowerShell' }]
+  refuse = true
+  const words = writeSpec({ shell: 'gone', folder: null, key: 'k-gone', name: null })
+  const doc = new NoteDoc({ kind: 'terminal', path: null, name: 'Gone', text: words, dirty: false }, () => undefined)
+  const tab = new Tab(doc, 'pane')
+  workspace.tabs = [tab]
+  await sessionOf(tab).attach(place, false)
+  await vi.waitFor(() => expect(looked).toHaveBeenCalled())
+  expect(spawns()).toHaveLength(1)
+  workspace.tabs = []
+  flushSync()
+  found(shells.list)
+  await idle(20)
+  expect(spawns()).toHaveLength(1)
 })

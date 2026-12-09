@@ -146,6 +146,7 @@ class Session {
   private heldHost: string | null = null
   private stillHeld = false
   private detached = false
+  private over = false
   private startedAt = 0
   private tries = 0
   private retrying: ReturnType<typeof setTimeout> | undefined
@@ -677,6 +678,7 @@ class Session {
     workspace.close(this.tab.id)
   }
   end() {
+    this.over = true
     clearTimeout(this.retrying)
     clearTimeout(this.relinkSlow)
     clearTimeout(this.resting)
@@ -748,6 +750,7 @@ class Session {
     this.resting = setTimeout(() => this.remember(), Math.min(QUIET, this.since + FLOOD - now))
   }
   private async start(): Promise<void> {
+    if (this.over) return
     this.underneath = null
     this.unmatched = null
     const spec = this.spec()
