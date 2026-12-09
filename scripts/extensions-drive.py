@@ -10,6 +10,7 @@ import linux_app
 OUT, PHASE, NAME = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 failures = []
 FIREFOX = "https://addons.mozilla.org/en-US/firefox/addon/sponsorblock/"
+SLUG = FIREFOX.rstrip("/").rsplit("/", 1)[-1]
 DEBUG_PORT = int(os.environ.get("ORDEN_CEF_DEBUG_PORT", "9339"))
 def fail(what):
     print(f"::error::{PHASE}: {what}")
@@ -90,6 +91,33 @@ def opened_as_a_tab(address, pane, what, seconds=20):
         return False
     print(f"installed: {what} opened one tab of Orden's, in the reader's pane")
     return True
+def page_of(one, ending):
+    from devtools import targets
+    base = f"chrome-extension://{one['id']}/"
+    for _ in range(40):
+        for each in targets(DEBUG_PORT):
+            url = str(each.get("url", ""))
+            if url.startswith(base) and url.split("#")[0].split("?")[0].endswith(ending):
+                return each
+        time.sleep(0.5)
+    return None
+def runs_firefox_layer(one):
+    from devtools import Session, targets
+    background = page_of(one, "orden/background.html")
+    if not background:
+        return fail(f"no background page runs for {one.get('name')!r}: {[each.get('url') for each in targets(DEBUG_PORT)]}")
+    page = Session(background)
+    for _ in range(40):
+        said = page.value("JSON.stringify([globalThis.__ordenBackground === true, typeof browser?.runtime?.getBrowserInfo])")
+        if said == '[true,"function"]':
+            break
+        time.sleep(0.5)
+    else:
+        print(page.value("JSON.stringify([location.href, document.readyState, [...document.scripts].map((one) => one.src)])"))
+    page.close()
+    print(f"{PHASE}: its background page says {said}")
+    if said != '[true,"function"]':
+        fail(f"its background page has not the Firefox layer: {said!r}")
 def reader_tab():
     find = (
         "JSON.stringify(orden.workspace.tabs.filter((tab) => (tab.address ?? '').startsWith('http'))"
@@ -239,6 +267,8 @@ elif PHASE == "firefox-install":
     if not isinstance(done, dict) or done.get("store") != "firefox":
         raise SystemExit(f"::error::firefox-install: it was not installed as a Firefox add-on: {said!r}")
     print(f"firefox-install: installed {done.get('name')!r} as {done.get('id')}, gaps {done.get('gaps')}")
+    if done.get("addon") != SLUG:
+        fail(f"it was kept as {done.get('addon')!r}, not as {SLUG!r}")
     if done.get("pending") or done.get("problem"):
         fail(f"it waits for Orden to start again, though the engine loads an add-on at once: {done.get('problem')!r}")
     rows = settings_rows()
@@ -247,12 +277,12 @@ elif PHASE == "firefox-install":
     else:
         print(f"firefox-install: Settings says {rows.strip()[:160]!r}")
     closed()
+    runs_firefox_layer(done)
 elif PHASE == "firefox-run":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from devtools import Session, targets
+    from devtools import Session
     one = None
     for _ in range(60):
-        one = next((each for each in listed() or [] if each.get("store") == "firefox"), None)
+        one = next((each for each in listed() or [] if each.get("addon") == SLUG), None)
         if one and not one.get("pending"):
             break
         time.sleep(1)
@@ -260,24 +290,7 @@ elif PHASE == "firefox-run":
         raise SystemExit(f"::error::firefox-run: the engine did not load it as it started: {one}")
     print(f"firefox-run: the engine runs {one['name']!r} as {one['id']}")
     base = f"chrome-extension://{one['id']}/"
-    def target(ending):
-        for _ in range(40):
-            for each in targets(DEBUG_PORT):
-                url = str(each.get("url", ""))
-                if url.startswith(base) and url.split("#")[0].split("?")[0].endswith(ending):
-                    return each
-            time.sleep(0.5)
-        return None
-    background = target("orden/background.html")
-    if not background:
-        fail(f"no background page runs: {[each.get('url') for each in targets(DEBUG_PORT)]}")
-    else:
-        page = Session(background)
-        said = page.value("JSON.stringify([globalThis.__ordenBackground === true, typeof browser.runtime.getBrowserInfo])")
-        page.close()
-        print(f"firefox-run: its background page says {said}")
-        if said != '[true,"function"]':
-            fail(f"its background page has not the Firefox layer: {said!r}")
+    runs_firefox_layer(one)
     strange, welcome = set(), []
     for _ in range(30):
         strange.update(strangers())
@@ -307,7 +320,7 @@ elif PHASE == "firefox-run":
         time.sleep(0.5)
     if not pressed:
         raise SystemExit("::error::firefox-run: its button is not in the web bar")
-    popup = target(one.get("popup") or "popup.html")
+    popup = page_of(one, one.get("popup") or "popup.html")
     subprocess.run(["grim", str(OUT / "firefox-popup.png")], check=False)
     if not popup:
         fail("its popup did not open")
