@@ -12,19 +12,26 @@
     weekBounds,
     weekdayNames,
   } from './calendar'
+  import { eachMinute } from './minute'
 
   const {
     value,
     onpick,
     label = 'Choose a date',
     autofocus = false,
+    fromToday = false,
   }: {
     value: string
     onpick: (iso: string) => void
     label?: string
     autofocus?: boolean
+    fromToday?: boolean
   } = $props()
-  const today = todayIso()
+  const today = $derived.by(() => {
+    eachMinute()
+    return todayIso()
+  })
+  const passed = (iso: string) => fromToday && iso < today && iso !== value
   const first = $derived(weekStart())
   const names = $derived(weekdayNames(first))
   let cursor = $state(untrack(() => (dateOf(value) ? value : today)))
@@ -116,8 +123,11 @@
                 tabindex={day.iso === cursor ? 0 : -1}
                 aria-label={dayName(day.iso)}
                 aria-current={day.iso === today ? 'date' : undefined}
+                aria-disabled={passed(day.iso) || undefined}
                 use:focusOnMount={day.iso === cursor}
-                onclick={() => onpick(day.iso)}
+                onclick={() => {
+                  if (!passed(day.iso)) onpick(day.iso)
+                }}
                 {onkeydown}>{day.day}</button
               >
             </td>
@@ -197,7 +207,7 @@
       color var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
-    .day:hover {
+    .day:hover:not([aria-disabled='true']) {
       background: var(--accent-soft);
       color: var(--text-strong);
     }

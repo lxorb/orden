@@ -52,6 +52,45 @@ def edits(page: Page, locale: str, scheme: str, says: str) -> None:
     field.fill("2026-12-07 13:00")
     field.press("Enter")
     page.locator("[data-todo-editor] [aria-label='Close']").click()
+def starts(page: Page, locale: str, scheme: str) -> None:
+    page.locator(f"{PANEL} [data-todo] .body", has_text="Send the slides").click()
+    box = page.locator("[data-todo-editor] .date", has=page.locator("input[aria-label='Start date']"))
+    due_box = page.locator("[data-todo-editor] .date", has=page.locator("input[aria-label='Deadline']"))
+    page.wait_for_timeout(500)
+    apart = [one.evaluate("(one) => one.getBoundingClientRect().top - one.parentElement.getBoundingClientRect().top") for one in (box, due_box)]
+    if apart[0] != apart[1]:
+        wrong(f"{locale}: the hint pushes the start date lower than the deadline: {apart}")
+    field = box.locator("input[aria-label='Start date']")
+    field.fill("2026-12-01")
+    field.press("Enter")
+    field.press("Tab")
+    told = box.locator("[role=alert]")
+    if told.count() != 1 or told.inner_text() != "Choose today or later" or field.input_value():
+        wrong(f"{locale}: a passed start typed is not refused in words: {field.input_value()!r}")
+    page.wait_for_timeout(300)
+    shot(page, f"start-refused-{locale}-{scheme}")
+    box.locator("[aria-label='Choose a date']").click()
+    dialog = page.locator("[role=dialog][aria-label='Start date']")
+    page.wait_for_timeout(500)
+    shot(page, f"start-picker-{locale}-{scheme}")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Enter")
+    at = page.evaluate("() => [document.activeElement.dataset.day, document.activeElement.getAttribute('aria-disabled')]")
+    if at != ["2026-12-05", "true"] or not dialog.is_visible():
+        wrong(f"{locale}: the keys do not stand on a passed day that says it is disabled: {at}")
+    dialog.locator("[data-day='2026-12-07']").click()
+    dialog.wait_for(state="detached")
+    if told.count() or not field.input_value():
+        wrong(f"{locale}: today is not taken as a start: {field.input_value()!r}")
+    page.locator("[data-todo-editor] .orden-hint button").hover()
+    page.wait_for_timeout(700)
+    if page.locator(".orden-bubble").count() != 1:
+        wrong(f"{locale}: the hint says its sentence {page.locator('.orden-bubble').count()} times")
+    shot(page, f"start-hint-{locale}-{scheme}")
+    field.fill("")
+    field.press("Enter")
+    page.locator("[data-todo-editor] [aria-label='Close']").click()
 def passes(page: Page, locale: str, scheme: str) -> None:
     add(page, "Join the call today at 12:59")
     add(page, "Water the plants by today")
@@ -73,6 +112,7 @@ def drive(browser: Browser) -> None:
     for locale, scheme, says in [("de-CH", "light", "13:00"), ("en-US", "dark", "1:00 PM")]:
         page = opened(browser, locale, scheme)
         edits(page, locale, scheme, says)
+        starts(page, locale, scheme)
         passes(page, locale, scheme)
         page.context.close()
-raise SystemExit(DRIVE.run(drive, "a todo starts and is due at a time, shown as the region writes it"))
+raise SystemExit(DRIVE.run(drive, "a todo starts and is due at a time, shown as the region writes it, and no passed day can be picked as its start"))

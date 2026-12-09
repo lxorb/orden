@@ -5,7 +5,7 @@
   import { dur, fly } from '../../platform/src/api'
   import { marked } from './marked'
 
-  const { text }: { text: string } = $props()
+  const { text, snug = false }: { text: string; snug?: boolean } = $props()
   let open = $state(false)
   let host = $state<HTMLElement>()
   let pressing = false
@@ -19,6 +19,7 @@
 <span class="explain orden-mark orden-hint" bind:this={host} use:marked={'hint'}
   >&#8288;<button
     type="button"
+    class:snug
     aria-label={text}
     onclick={(event) => {
       event.stopPropagation()
@@ -95,6 +96,9 @@
     content: '';
     position: absolute;
     inset: calc((var(--touch-icon) - var(--touch-target)) / 2);
+  }
+  button.snug {
+    margin-block: calc(var(--mark-size) / -2);
   }
   button:hover {
     color: var(--text-strong);

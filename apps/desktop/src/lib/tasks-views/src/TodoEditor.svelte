@@ -8,7 +8,7 @@
     type Todo,
     type TodoPatch,
   } from '../../tasks-model/src/api'
-  import { DateField, Select, Switch } from '../../ui-controls/src/api'
+  import { DateField, Hint, Select, Switch } from '../../ui-controls/src/api'
   import { Cross } from '../../ui-kit/src/api'
 
   const {
@@ -189,13 +189,16 @@
       />
     </div>
     <div class="field">
-      <span class="name">Start date</span>
-      <DateField
-        label="Start date"
-        value={todo.start ?? ''}
-        time={todo.startTime ?? ''}
-        onchange={(day: string, time: string) => setWhen('start', day, time)}
-      />
+      <span class="name">Start date<Hint text="This todo is only shown once its start time has passed." snug /></span>
+      {#key todo.id}
+        <DateField
+          label="Start date"
+          value={todo.start ?? ''}
+          time={todo.startTime ?? ''}
+          fromToday
+          onchange={(day: string, time: string) => setWhen('start', day, time)}
+        />
+      {/key}
     </div>
     <div class="field">
       <span class="name">Deadline</span>
@@ -529,10 +532,10 @@
   :global([data-touch]) .subtask .off {
     opacity: 1;
   }
-  :global([data-touch]) .editor :global(:is(button, select, textarea, input:not([type='checkbox']))) {
+  :global([data-touch]) .editor :global(:is(button:not(.name *), select, textarea, input:not([type='checkbox']))) {
     min-height: var(--touch-target);
   }
-  :global([data-touch]) .editor :global(button) {
+  :global([data-touch]) .editor :global(button:not(.name *)) {
     min-width: var(--touch-target);
   }
   :global([data-touch]) :is(.name, .after) {

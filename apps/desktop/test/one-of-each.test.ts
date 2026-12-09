@@ -556,6 +556,7 @@ describe('the sentence behind a setting', () => {
       'lib/ai-sidebar/src/DoWithAiCard.svelte',
       'lib/export/src/PdfSheet.svelte',
       'lib/settings/src/SettingsPanel.svelte',
+      'lib/tasks-views/src/TodoEditor.svelte',
       'lib/ui-controls/src/EditRow.svelte',
       'lib/ui-controls/src/TextSetting.svelte',
     ])

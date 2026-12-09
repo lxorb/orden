@@ -16,6 +16,7 @@
     disabled = false,
     autofocus = false,
     bare = false,
+    fromToday = false,
   }: {
     value: string
     time?: string
@@ -26,12 +27,14 @@
     disabled?: boolean
     autofocus?: boolean
     bare?: boolean
+    fromToday?: boolean
   } = $props()
   let open = $state(false)
   let host = $state<HTMLElement>()
   let field = $state<HTMLInputElement>()
   let opener = $state<HTMLButtonElement>()
   let pop = $state<HTMLElement>()
+  let wrong = $state<'unread' | 'passed' | null>(null)
   let clock = $derived(time ?? '')
   const shown = $derived(momentShown(value, clock))
   const popId = `date-${Math.random().toString(36).slice(2, 8)}`
@@ -40,6 +43,7 @@
     if (refocus) field?.focus()
   }
   function keep(iso: string, at: string) {
+    wrong = null
     const was = clock
     clock = iso ? at : ''
     if (iso !== value || clock !== was) onchange(iso, clock)
@@ -55,14 +59,12 @@
     return iso === null ? null : { iso, clock }
   }
   function settle(typed: HTMLInputElement) {
+    if (typed.value === shown) return
     const said = read(typed.value.trim())
     typed.value = shown
-    if (said === null) {
-      typed.setAttribute('aria-invalid', 'true')
-      return
-    }
-    typed.removeAttribute('aria-invalid')
-    keep(said.iso, said.clock)
+    if (said === null) wrong = 'unread'
+    else if (fromToday && said.iso && said.iso !== value && said.iso < todayIso()) wrong = 'passed'
+    else keep(said.iso, said.clock)
   }
   function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (event.isComposing) return
@@ -100,7 +102,7 @@
 </script>
 
 {#snippet picker()}
-  <Calendar {value} {label} autofocus onpick={choose} />
+  <Calendar {value} {label} {fromToday} autofocus onpick={choose} />
   {#if time !== undefined}
     <div class="time">
       <TimeField
@@ -130,7 +132,9 @@
       {placeholder}
       {disabled}
       value={shown}
+      aria-invalid={wrong ? 'true' : undefined}
       use:focusOnMount
+      oninput={() => (wrong = null)}
       onchange={(event) => settle(event.currentTarget)}
       onkeydown={onFieldKey}
     />
@@ -150,6 +154,7 @@
       >
     </button>
   </div>
+  {#if wrong === 'passed'}<p class="passed" role="alert">Choose today or later</p>{/if}
 
   {#if open && viewport.touch}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -222,6 +227,11 @@
     stroke-width: 1.3;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .passed {
+    margin: var(--space-1) 0 0;
+    color: var(--danger);
+    font-size: var(--text-sm);
   }
   .pop {
     z-index: var(--z-menu);

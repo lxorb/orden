@@ -185,3 +185,47 @@ describe('the todo editor draws its fields with the app controls', () => {
     expect(document.querySelector('[aria-label="Space"]')).toBeNull()
   })
 })
+describe('the start date of a todo', () => {
+  const typed = (field: HTMLInputElement, words: string) => {
+    field.value = words
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+    flushSync()
+  }
+  const alert = () => document.querySelector('[role="alert"]')?.textContent
+  test('a passed day typed is refused in words, until a later one is typed, and a passed deadline is taken', () => {
+    const { onchange, field } = editor(todo({}))
+    typed(field('Start date'), '2020-01-01')
+    expect(onchange).not.toHaveBeenCalled()
+    expect(alert()).toBe('Choose today or later')
+    expect(field('Start date').getAttribute('aria-invalid')).toBe('true')
+    typed(field('Start date'), `${dayOf()} 00:00`)
+    expect(onchange).toHaveBeenLastCalledWith({ start: dayOf(), startTime: '00:00' })
+    expect(alert()).toBeUndefined()
+    typed(field('Deadline'), '2020-01-01')
+    expect(onchange).toHaveBeenLastCalledWith({ deadline: '2020-01-01' })
+  })
+  test('one that has passed stays, and takes a time or is taken off', () => {
+    const { onchange, field } = editor(todo({ start: '2020-01-01' }))
+    const opener = document.querySelector<HTMLButtonElement>('[aria-label="Choose a date"]')
+    opener?.click()
+    flushSync()
+    expect(document.activeElement?.getAttribute('data-day')).toBe('2020-01-01')
+    document.querySelector<HTMLButtonElement>('[data-day="2020-01-02"]')?.click()
+    document.querySelector<HTMLButtonElement>('[data-day="2020-01-01"]')?.click()
+    flushSync()
+    expect(opener?.getAttribute('aria-expanded')).toBe('false')
+    expect(onchange).not.toHaveBeenCalled()
+    typed(field('Start date'), '2020-01-01 13:00')
+    expect(onchange).toHaveBeenLastCalledWith({ startTime: '13:00' })
+    typed(field('Start date'), '')
+    expect(onchange).toHaveBeenLastCalledWith({ start: null })
+  })
+  test('the words of a refusal do not move to the next todo', () => {
+    const { props, field } = editor(todo({}))
+    typed(field('Start date'), '2020-01-01')
+    props.todo = todo({ id: 't2' })
+    flushSync()
+    expect(alert()).toBeUndefined()
+  })
+})

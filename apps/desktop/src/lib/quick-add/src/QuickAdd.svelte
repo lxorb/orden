@@ -150,15 +150,17 @@
     kind: 'date' | 'time'
     value: string
     at: DOMRect
+    fromToday: boolean
     done: (value: string | null) => void
   } | null>(null)
   $effect(() => onpicking?.(asking !== null || choosing !== null))
-  const choose: Ask = (kind, value) =>
+  const choose = (kind: 'date' | 'time', value: string | undefined, fromToday = false): ReturnType<Ask> =>
     new Promise((settle) => {
       choosing = {
         kind,
         value: value ?? '',
         at: anchor(),
+        fromToday,
         done: (picked) => {
           choosing = null
           settle(picked)
@@ -180,7 +182,7 @@
           }
           input?.focus()
         },
-        choose,
+        (kind, value) => choose(kind, value, true),
       ),
     )
   }
@@ -510,7 +512,13 @@
   <Picker rows={asking.rows} at={asking.at} onclose={() => (asking = null)} />
 {/if}
 {#if choosing}
-  <DateAsk kind={choosing.kind} value={choosing.value} at={choosing.at} onpick={choosing.done} />
+  <DateAsk
+    kind={choosing.kind}
+    value={choosing.value}
+    at={choosing.at}
+    fromToday={choosing.fromToday}
+    onpick={choosing.done}
+  />
 {/if}
 
 <style>

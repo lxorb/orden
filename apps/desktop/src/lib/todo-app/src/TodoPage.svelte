@@ -70,7 +70,7 @@
     background: none;
     box-shadow: none;
   }
-  .editing :global([data-todo-editor] :is(button, select, textarea, input:not([type='checkbox']))) {
+  .editing :global([data-todo-editor] :is(button:not(.name *), select, textarea, input:not([type='checkbox']))) {
     min-height: var(--touch-target);
   }
 </style>

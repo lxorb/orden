@@ -122,3 +122,25 @@ test('a label offered after # is taken with Enter, which adds nothing yet', asyn
   expect(field().value).toBe('Buy bread #home ')
   expect((await add())?.fields.tags).toEqual(['home'])
 })
+test.each([
+  ['Start date', 'true'],
+  ['Deadline', null],
+])('%s picks from a calendar whose passed days say disabled: %s', async (name, disabled) => {
+  shown('Call Ann')
+  target.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)?.click()
+  flushSync()
+  const row = await vi.waitFor(() => {
+    const found = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((one) =>
+      one.textContent.includes('Pick a date'),
+    )
+    if (!found) throw new Error('no row')
+    return found
+  })
+  row.click()
+  const passed = await vi.waitFor(() => {
+    const found = document.querySelector('[data-day="2026-11-18"]')
+    if (!found) throw new Error('no calendar')
+    return found
+  })
+  expect(passed.getAttribute('aria-disabled')).toBe(disabled)
+})

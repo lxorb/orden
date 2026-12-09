@@ -10,11 +10,13 @@
     kind,
     value,
     at,
+    fromToday = false,
     onpick,
   }: {
     kind: 'date' | 'time'
     value: string
     at: DOMRect
+    fromToday?: boolean
     onpick: (value: string | null) => void
   } = $props()
   let clock = $state(untrack(() => value))
@@ -53,7 +55,7 @@
   transition:fade={{ duration: LAYER.fade }}
 >
   {#if kind === 'date'}
-    <Calendar {value} autofocus onpick={(iso: string) => onpick(iso)} />
+    <Calendar {value} {fromToday} autofocus onpick={(iso: string) => onpick(iso)} />
     <div class="foot">
       <button type="button" class="orden-chip" onclick={() => onpick(todayIso())}>Today</button>
     </div>

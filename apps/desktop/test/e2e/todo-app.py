@@ -20,7 +20,7 @@ PHONE_AGENT = (
 USER = {"id": "u1", "email": "wren@example.com", "name": "Wren", "syncVersion": 2}
 TODOS = "window.ordenTodos"
 SMALL = """() => [...document.querySelectorAll('button, a[href], input, [role=tab], [role=switch], [role=radio]')]
-  .filter((one) => one.offsetParent !== null && !one.closest('[aria-hidden=true]') && one.tabIndex !== -1)
+  .filter((one) => one.offsetParent !== null && !one.closest('[aria-hidden=true]') && one.tabIndex !== -1 && !one.closest('.orden-hint'))
   .map((one) => [one.getAttribute('aria-label') || one.textContent.trim().slice(0, 24) || one.tagName,
     Math.round(one.getBoundingClientRect().width), Math.round(one.getBoundingClientRect().height)])
   .filter(([, wide, tall]) => wide < 48 || tall < 48)"""
@@ -229,6 +229,27 @@ def timed(page: Any, where: str, tag: str) -> None:
         wrong(f"{where}: a date and time in the todo page is cut short")
     looked(page, f"a timed todo {where}")
     page.evaluate(f"() => {TODOS}.update({TODOS}.todos.find((one) => one.title === 'Call the dentist').id, {{ deadlineTime: null }})")
+def starting(page: Any, where: str, tag: str) -> None:
+    hint = page.locator("[data-todo-page] .orden-hint button")
+    rows = page.evaluate("() => [...document.querySelectorAll('[data-todo-page] .field > .name')].map((one) => one.getBoundingClientRect().height)")
+    if len(set(rows)) != 1:
+        wrong(f"{where}: the hint makes the row of its name taller than the others: {rows}")
+    box = hint.bounding_box()
+    page.touchscreen.tap(box["x"] + box["width"] / 2 + 20, box["y"] + box["height"] / 2)
+    bubble = page.locator(".orden-bubble")
+    bubble.wait_for(state="visible")
+    shots(page, f"{tag}-4e-hint")
+    hint.tap()
+    bubble.wait_for(state="detached")
+    page.locator("[data-todo-page] .date", has=page.locator("input[aria-label='Start date']")).locator("[aria-label='Choose a date']").tap()
+    sheet = page.locator("[role=dialog][aria-label='Start date']")
+    sheet.wait_for(state="visible")
+    shots(page, f"{tag}-4f-start")
+    sheet.locator("[aria-label='Previous month']").tap()
+    sheet.locator("[data-day]").nth(10).tap(force=True)
+    if not sheet.is_visible():
+        wrong(f"{where}: a passed day is taken as a start")
+    back(page, "Back closing the start calendar", "!document.querySelector('[role=dialog]') && document.querySelector('[data-todo-page]')")
 def drive(browser: Browser) -> None:
     server = Server()
     page = phone(browser, server, 390)
@@ -323,6 +344,7 @@ def drive(browser: Browser) -> None:
                 wrong(f"{where}: a date in the todo page is cut short")
             shots(look, f"{tag}-4-page")
             timed(look, where, tag)
+            starting(look, where, tag)
             back(look, "the todo page closed", "!document.querySelector('[data-todo-page]')")
             look.locator("[data-phone-add]").tap()
             wait_for(look, "document.querySelector('[data-todos-quick-sheet]')", "quick add")
