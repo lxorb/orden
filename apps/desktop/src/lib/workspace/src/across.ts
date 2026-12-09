@@ -1,4 +1,5 @@
 import { fold } from '@orden/rooms/fold'
+import { mergedOn } from '@orden/sync-core'
 import {
   log,
   onDisk,
@@ -154,7 +155,6 @@ export class Across {
       note.onDisk = disk
       return
     }
-    const { mergedOn } = await import('@orden/sync-core')
     const joined = this.desk.joined(note)
     const mine = unixLines(joined ? joined.text() : note.latest)
     const words = mine === base ? disk : mergedOn(base, mine, disk)

@@ -1,4 +1,5 @@
 import { fold } from '@orden/rooms/fold'
+import { mergedOn } from '@orden/sync-core'
 import { unixLines } from '../../documents/src/api'
 import type { Draft } from './session'
 
@@ -45,11 +46,11 @@ export async function cameBack(draft: Draft & { path: string }, asks: Asks): Pro
     return onFile(true, base)
   }
   if (draft.kind !== 'note') return asDraft()
-  const merged = await mergedOver(base, words, disk)
+  const merged = mergedOver(base, words, disk)
   return onFile(merged !== disk, disk, merged)
 }
 const AROUND = 40
-export async function mergedOver(base: string, words: string, disk: string): Promise<string> {
+export function mergedOver(base: string, words: string, disk: string): string {
   const typed = fold(base, words)
   if (typed?.insert) {
     const left = base.slice(Math.max(0, typed.from - AROUND), typed.from)
@@ -61,10 +62,9 @@ export async function mergedOver(base: string, words: string, disk: string): Pro
     )
       return disk
   }
-  const { mergedOn } = await import('@orden/sync-core')
   return mergedOn(base, words, disk)
 }
-export async function wordsOnto(draft: Draft, kind: Draft['kind'], holds: string): Promise<string | null> {
+export function wordsOnto(draft: Draft, kind: Draft['kind'], holds: string): string | null {
   if (draft.base === undefined || draft.kind !== 'note' || kind !== 'note') return null
   return mergedOver(unixLines(draft.base), unixLines(draft.doc), holds)
 }

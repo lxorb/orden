@@ -5,17 +5,28 @@ import { describe, expect, test } from 'vitest'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const ENTRY = join(import.meta.dirname, '../src/main.ts')
-const WORKSPACE = ['@orden/editor', '@orden/markdown', '@orden/rooms', '@orden/themes']
+const WORKSPACE = new Map(
+  readdirSync(join(ROOT, 'packages')).flatMap((one) => {
+    const folder = join(ROOT, 'packages', one)
+    const file = join(folder, 'package.json')
+    if (!existsSync(file)) return []
+    const manifest = JSON.parse(readFileSync(file, 'utf8')) as {
+      name: string
+      exports?: Record<string, string>
+      sideEffects?: boolean
+    }
+    return [[manifest.name, { folder, exports: manifest.exports ?? {}, pure: manifest.sideEffects === false }] as const]
+  }),
+)
+const packageOf = (specifier: string) => specifier.split('/', 2).join('/')
 function workspaceFile(specifier: string): string | null {
-  const name = WORKSPACE.find((one) => specifier === one || specifier.startsWith(`${one}/`))
-  if (!name) return null
-  const folder = join(ROOT, 'packages', name.slice(name.indexOf('/') + 1))
-  const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as {
-    exports?: Record<string, string>
-  }
-  const sub = specifier === name ? '.' : `.${specifier.slice(name.length)}`
-  const target = manifest.exports?.[sub]
-  return target === undefined ? null : resolve(folder, target)
+  const name = packageOf(specifier)
+  const held = WORKSPACE.get(name)
+  const sub = specifier.slice(name.length)
+  const target = held?.exports[`.${sub}`] ?? held?.exports['./*']?.replace('*', sub.slice(1))
+  if (held && target) return resolve(held.folder, target)
+  if (specifier.startsWith('@orden/')) throw new Error(`no workspace package exports ${specifier}`)
+  return null
 }
 function relativeFile(from: string, specifier: string): string | null {
   const base = resolve(dirname(from), specifier)
@@ -25,16 +36,29 @@ function relativeFile(from: string, specifier: string): string | null {
 const STATIC =
   /(?:^|[\n;}])[^\S\n]*(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|[\n;}])[^\S\n]*import\s*['"]([^'"]+)['"]/g
 const COMMENTS = /\/\*[\s\S]*?\*\/|(^|[^:'"`\\])\/\/[^\n]*/g
-function asked(file: string): string[] {
+function statics(file: string): { clause: string; specifier: string }[] {
   const source = readFileSync(file, 'utf8').replace(COMMENTS, (_whole, head?: string) => head ?? '')
-  const found: string[] = []
+  const found: { clause: string; specifier: string }[] = []
   for (const match of source.matchAll(STATIC)) {
     const specifier = match[1] ?? match[2]
     if (specifier === undefined) continue
     if (/\b(?:import|export)\s+type\b/.test(match[0])) continue
-    found.push(specifier)
+    found.push({ clause: match[0], specifier })
   }
   return found
+}
+const asked = (file: string) => statics(file).map((one) => one.specifier)
+function definedIn(barrel: string, clause: string): string[] {
+  const list = /\{([^}]*)\}/.exec(clause)?.[1]
+  if (list === undefined) return [barrel]
+  const names = list.split(',').map((one) => one.trim().split(' as ')[0] ?? '')
+  const parts = asked(barrel).flatMap((one) => relativeFile(barrel, one) ?? [])
+  return names
+    .filter((one) => one && !one.startsWith('type '))
+    .map((name) => {
+      const defines = new RegExp(`^export (?:async )?(?:const|function|class) ${name}\\b`, 'm')
+      return parts.find((one) => defines.test(readFileSync(one, 'utf8'))) ?? barrel
+    })
 }
 const TEXT = /\?(?:raw|inline)$/
 function assetFile(from: string, specifier: string): string | null {
@@ -67,7 +91,7 @@ function eagerGraph(entry: string): {
     const file = queue.shift()
     if (file === undefined || files.includes(file)) continue
     files.push(file)
-    for (const specifier of asked(file)) {
+    for (const { clause, specifier } of statics(file)) {
       if (TEXT.test(specifier)) {
         const text = assetFile(file, specifier)
         if (text && !assets.includes(text)) assets.push(text)
@@ -75,7 +99,8 @@ function eagerGraph(entry: string): {
       }
       if (specifier.endsWith('.css')) continue
       const found = specifier.startsWith('.') ? relativeFile(file, specifier) : workspaceFile(specifier)
-      if (found) queue.push(found)
+      if (found && WORKSPACE.get(packageOf(specifier))?.pure) queue.push(...definedIn(found, clause))
+      else if (found) queue.push(found)
       else if (!specifier.startsWith('.')) packages.add(specifier)
     }
   }
@@ -97,8 +122,8 @@ const names = new Set(graph.files.map((one) => one.replace(/\\/g, '/')))
 function holds(tail: string): boolean {
   return [...names].some((one) => one.endsWith(tail))
 }
-const BUDGET = 2_208_900
-const MOST_FILES = 520
+const BUDGET = 2_419_400
+const MOST_FILES = 561
 const MOST_TEXT = 6_500
 describe('what the app evaluates before it draws anything', () => {
   test('is under the budget, in bytes of our own source', () => {
@@ -134,6 +159,7 @@ describe('what the app evaluates before it draws anything', () => {
     ['@tauri-apps/plugin-os', "the platform's name, asked for the long way"],
     ['yjs', 'the shared document'],
     ['y-protocols/awareness', 'the awareness protocol'],
+    ['diff-match-patch-es', "the merge's differ"],
     ['@codemirror/language-data', 'the language list'],
     ['turndown', 'the HTML converter'],
     ['turndown-plugin-gfm', "the converter's GFM rules"],
@@ -180,6 +206,7 @@ describe('what the app evaluates before it draws anything', () => {
     ['/lib/collab-rooms/src/room.ts', "a note's room"],
     ['/lib/collab-rooms/src/plane.ts', "a canvas's room"],
     ['/rooms/src/index.ts', 'the room protocol'],
+    ['/sync-core/src/api.ts', 'the whole sync engine'],
     ['/editor/src/language-spellings.ts', "the fence languages' vocabulary"],
     ['/editor/src/language-modes.ts', 'the languages nobody ported'],
     ['/editor/src/mermaid.ts', "the diagram fence's tokenizer"],

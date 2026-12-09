@@ -105,8 +105,8 @@ export async function asDrafts(
       out.push(draft)
       continue
     }
-    if (await saidBeside(draft, at, drafts)) continue
-    if (await saidThere(draft, await says(draft.path))) continue
+    if (saidBeside(draft, at, drafts)) continue
+    if (saidThere(draft, await says(draft.path))) continue
     const space = spaceOf(draft.path)
     const made: Draft = { ...draft, path: null, dirty: true, ...(space ? { space } : {}) }
     delete made.share
@@ -115,22 +115,22 @@ export async function asDrafts(
   }
   return out
 }
-async function saidBeside(draft: Draft, at: number, drafts: readonly Draft[]): Promise<boolean> {
+function saidBeside(draft: Draft, at: number, drafts: readonly Draft[]): boolean {
   if (draft.share === undefined) return false
   for (const [there, other] of drafts.entries()) {
     if (there === at || other.share !== draft.share || other.path === null) continue
-    if (other.doc !== draft.doc && !(await saidThere(draft, other.doc))) continue
-    if (there < at || !(await saidThere(other, draft.doc))) return true
+    if (other.doc !== draft.doc && !saidThere(draft, other.doc)) continue
+    if (there < at || !saidThere(other, draft.doc)) return true
   }
   return false
 }
-async function saidThere(draft: Draft, read: string | null): Promise<boolean> {
+function saidThere(draft: Draft, read: string | null): boolean {
   if (read === null) return false
   const disk = unixLines(read)
   const words = unixLines(draft.doc)
   if (disk === words) return true
   if (draft.base === undefined || draft.kind !== 'note') return false
-  return (await mergedOver(unixLines(draft.base), words, disk)) === disk
+  return mergedOver(unixLines(draft.base), words, disk) === disk
 }
 function parsed(text: string | null): unknown {
   try {

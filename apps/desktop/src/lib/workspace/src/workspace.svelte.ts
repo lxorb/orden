@@ -930,27 +930,24 @@ class Workspace {
     if (path === null || !draft.dirty || !holdsWords(open.kind)) return open
     if (unixLines(open.latest) === words) return open
     const { wordsOnto } = await loadUnwritten()
-    for (;;) {
-      const holds = unixLines(open.latest)
-      const merged = await wordsOnto(draft, open.kind, holds)
-      if (unixLines(open.latest) !== holds) continue
-      let met = open
-      if (merged === null || open.live.holdingBack) {
-        met = this.opened.make({
-          kind: draft.kind,
-          path: null,
-          name: draft.name,
-          text: words,
-          dirty: true,
-          home: this.spaceIdAt(path),
-        })
-      } else if (merged !== holds) {
-        void invoke('snapshot_note', { path, content: holds }).catch(() => undefined)
-        open.replace(merged)
-      }
-      if (draft.share !== undefined) this.opened.cameBack(draft.share, met)
-      return met
+    const holds = unixLines(open.latest)
+    const merged = wordsOnto(draft, open.kind, holds)
+    let met = open
+    if (merged === null || open.live.holdingBack) {
+      met = this.opened.make({
+        kind: draft.kind,
+        path: null,
+        name: draft.name,
+        text: words,
+        dirty: true,
+        home: this.spaceIdAt(path),
+      })
+    } else if (merged !== holds) {
+      void invoke('snapshot_note', { path, content: holds }).catch(() => undefined)
+      open.replace(merged)
     }
+    if (draft.share !== undefined) this.opened.cameBack(draft.share, met)
+    return met
   }
   private spaceIdAt(path: string): string | null {
     return spaceHolding(this.spaces, path)?.id ?? null
