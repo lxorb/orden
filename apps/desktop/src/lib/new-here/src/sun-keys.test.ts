@@ -3,8 +3,10 @@ import { escaped, MIDDLE, RESTING, walked } from './sun-keys'
 
 const counts = [3, 1, 2, 2]
 describe('the arrows on the sun', () => {
-  test('do nothing until the middle is picked', () => {
-    expect(walked(RESTING, 'ArrowUp', counts)).toBeNull()
+  test('open a quarter with nothing picked, as a new tab starts (lxorb/orden-issues#1727)', () => {
+    for (const key of ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'])
+      expect(walked(RESTING, key, counts)).toEqual(walked(MIDDLE, key, counts))
+    expect(walked(RESTING, 'ArrowUp', counts)).toEqual({ hub: false, open: 0, index: null })
   })
   test('from the middle, open the quarter they point at', () => {
     expect(walked(MIDDLE, 'ArrowUp', counts)).toEqual({ hub: false, open: 0, index: null })
@@ -43,7 +45,7 @@ describe('Escape on the sun', () => {
     expect(escaped({ hub: false, open: 2, index: 1 })).toEqual(RESTING)
     expect(escaped({ hub: false, open: 0, index: null })).toEqual(RESTING)
   })
-  test('is not taken by the middle the new tab opens on, so it reaches what lies under the sun', () => {
+  test('is not taken with no quarter open, so it reaches what lies under the sun', () => {
     expect(escaped(MIDDLE)).toBeNull()
     expect(escaped(RESTING)).toBeNull()
   })

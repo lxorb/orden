@@ -16,7 +16,6 @@ export function walked(aim: Aim, key: string, counts: readonly (number | null)[]
   const slots = counts.length
   if (angle === undefined || slots === 0) return null
   if (aim.open === null) {
-    if (!aim.hub) return null
     const slot = Math.round(angle / (360 / slots)) % slots
     if (counts[slot] == null) return null
     return { hub: false, open: slot, index: null }

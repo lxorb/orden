@@ -63,6 +63,12 @@ function here(chosenOn?: string) {
   close = () => void unmount(made, { outro: false })
 }
 const hub = () => target.querySelector<HTMLButtonElement>('.hub')
+const wheel = () => target.querySelector<HTMLElement>('[data-new-here]')
+const lit = () => hub()?.classList.contains('picked')
+const told = () => {
+  const id = wheel()?.getAttribute('aria-activedescendant')
+  return id ? (document.getElementById(id)?.getAttribute('aria-label') ?? 'nothing with that id') : null
+}
 const quarters = () =>
   [...target.querySelectorAll<SVGElement>('[data-slot]')].map((one) => [
     Number(one.dataset.slot),
@@ -113,12 +119,40 @@ test('draws no line or dot from the middle to the pointer (#2557)', () => {
   here()
   expect(target.querySelector('.trail, line')).toBeNull()
 })
-test('starts with the middle picked and holding the keyboard', () => {
+test('starts with nothing picked, not even the middle, and holds the keyboard (lxorb/orden-issues#1727)', () => {
   makers()
   here()
-  expect(hub()?.classList.contains('picked')).toBe(true)
-  expect(document.activeElement).toBe(hub())
+  expect(lit()).toBe(false)
+  expect(opened()).toBeNull()
+  expect(told()).toBeNull()
+  expect(document.activeElement).toBe(wheel())
+  expect(wheel()?.getAttribute('aria-label')).toBe('New tab')
   expect(hub()?.getAttribute('aria-keyshortcuts')).toBe('Space')
+})
+test('tells a screen reader what the keys pick (lxorb/orden-issues#1727)', () => {
+  makers()
+  here()
+  press('ArrowUp')
+  expect(told()).toBe('Notes')
+  press('ArrowRight')
+  expect(told()).toBe('New note')
+  press(' ')
+  expect(told()).toBe('Overview')
+  press('ArrowRight')
+  expect(told()).toBe('Online terminal')
+  press('Escape')
+  expect(told()).toBeNull()
+})
+test('a Tab to the middle lets go of the quarter, so Enter does what the focus shows (lxorb/orden-issues#1727)', () => {
+  makers()
+  here()
+  press('ArrowUp')
+  hub()?.focus()
+  flushSync()
+  expect(opened()).toBeNull()
+  press('ArrowUp')
+  expect(document.activeElement).toBe(wheel())
+  expect(opened()).toBe('notes')
 })
 test('is one stop for Tab, the middle', () => {
   makers()
@@ -148,7 +182,7 @@ test('goes back to the middle with the arrow pointing home', () => {
   expect(opened()).toBe('browser')
   press('ArrowRight')
   expect(opened()).toBeNull()
-  expect(hub()?.classList.contains('picked')).toBe(true)
+  expect(lit()).toBe(true)
 })
 test('makes a lone kind straight from its quarter, with Enter or a click', async () => {
   makers()
@@ -175,11 +209,12 @@ test('lets go of everything with Escape, and Space picks the middle again', () =
   press('Escape')
   expect(opened()).toBeNull()
   expect(picked()).toBeNull()
-  expect(hub()?.classList.contains('picked')).toBe(false)
+  expect(lit()).toBe(false)
   press('ArrowUp')
-  expect(opened()).toBeNull()
+  expect(opened()).toBe('notes')
   press(' ')
-  expect(hub()?.classList.contains('picked')).toBe(true)
+  expect(opened()).toBeNull()
+  expect(lit()).toBe(true)
   press('ArrowUp')
   expect(opened()).toBe('notes')
 })
@@ -194,7 +229,7 @@ test('makes a kind by its letter, opening its quarter on the way', async () => {
 test('and with the keyboard on nothing at all', async () => {
   const made = makers()
   here()
-  hub()?.blur()
+  wheel()?.blur()
   press('p')
   await vi.waitFor(() => expect(made).toEqual(['pages']), SOON)
 })
@@ -235,14 +270,14 @@ test('wears each letter, which a screen reader is told as its key', () => {
   ])
   expect(quarter('notes')?.getAttribute('aria-expanded')).toBe('false')
 })
-test('in a new tab, takes the keyboard for the middle and says which tab the choice is on', async () => {
+test('in a new tab, takes the keyboard with nothing picked and says which tab the choice is on', async () => {
   const made = makers()
   const chosen: string[] = []
   vi.spyOn(workspace, 'chosenOn').mockImplementation((id) => void chosen.push(id))
   vi.spyOn(workspace, 'showing').mockReturnValue({ id: 'new-tab' } as ReturnType<typeof workspace.showing>)
   here('new-tab')
-  expect(document.activeElement).toBe(hub())
-  expect(hub()?.classList.contains('picked')).toBe(true)
+  expect(document.activeElement).toBe(wheel())
+  expect(lit()).toBe(false)
   press('c')
   await vi.waitFor(() => expect(made).toEqual(['canvas']), SOON)
   expect(chosen).toEqual(['new-tab'])
@@ -276,7 +311,7 @@ test('takes the keyboard once what held it in the tab just closed is gone', asyn
   here()
   expect(document.activeElement).toBe(leaving)
   leaving.remove()
-  await vi.waitFor(() => expect(document.activeElement).toBe(hub()), SOON)
+  await vi.waitFor(() => expect(document.activeElement).toBe(wheel()), SOON)
 })
 test('leaves the keyboard where the reader put it outside the pane', async () => {
   makers()
@@ -386,7 +421,36 @@ test('opens the overview from the middle', () => {
   expect(tabOverview.open).toBe(true)
   click(hub())
   expect(tabOverview.open).toBe(true)
+  expect(lit()).toBe(false)
   tabOverview.open = false
   press(' ')
   expect(tabOverview.open).toBe(false)
+  press('Enter')
+  expect(tabOverview.open).toBe(true)
+  tabOverview.open = false
+})
+test('opens the overview with Enter while nothing is picked, once, and leaves the overview its keys (lxorb/orden-issues#1727)', () => {
+  makers()
+  here()
+  tabOverview.open = false
+  press('Enter', { repeat: true })
+  expect(tabOverview.open).toBe(false)
+  press('Enter')
+  expect(tabOverview.open).toBe(true)
+  press('ArrowUp')
+  expect(opened()).toBeNull()
+  tabOverview.open = false
+})
+test('a drag lights the middle only while it is over it (lxorb/orden-issues#1727)', () => {
+  makers()
+  here()
+  pointAt('pointerdown', 100, 0)
+  pointAt('pointermove', 120, 0)
+  pointAt('pointermove', 120, 0)
+  expect(opened()).toBe('notes')
+  expect(lit()).toBe(false)
+  pointAt('pointermove', 10, 0)
+  expect(lit()).toBe(true)
+  pointAt('pointerup', 10, 0)
+  expect(lit()).toBe(false)
 })

@@ -6,7 +6,7 @@
   import { kindLines, offeredKinds, type NewKindRow, showOthers } from './new-kinds'
   import { kindOfLetter, letterIsOurs } from './new-kind-keys'
   import { countsOf, slotsOf } from './sun-slots'
-  import { escaped, MIDDLE, MIDDLE_KEY, RESTING, walked } from './sun-keys'
+  import { type Aim, escaped, MIDDLE, MIDDLE_KEY, RESTING, walked } from './sun-keys'
   import { quarterOf } from './sun-shape'
   import { overlays, viewport } from '../../ui-kit/src/api'
   import { isDesktop, stillness } from '../../platform/src/api'
@@ -18,7 +18,12 @@
   const slots = $derived(slotsOf(kindLines(kinds)))
   const counts = $derived(countsOf(slots))
   const dial = new Dial()
-  dial.aim = MIDDLE
+  const id = $props.id()
+  const told = $derived.by(() => {
+    if (dial.hub) return `${id}-hub`
+    if (dial.open === null) return undefined
+    return dial.index === null ? `${id}-${dial.open}` : `${id}-${dial.open}-${dial.index}`
+  })
   let element = $state<HTMLElement>()
   const hand = sunHand()
   let launching = $state(false)
@@ -92,12 +97,12 @@
   }
 
   function taken(): boolean {
-    const hub = element?.querySelector<HTMLElement>('.hub')
-    if (!hub) return false
+    if (!element) return false
     const at = document.activeElement
-    if (at && at !== document.body && !element?.contains(at)) return false
-    hub.focus({ preventScroll: true })
-    return document.activeElement === hub
+    if (element.contains(at)) return true
+    if (at && at !== document.body) return false
+    element.focus({ preventScroll: true })
+    return document.activeElement === element
   }
   function showingHere(): boolean {
     return chosenOn === undefined || workspace.showing(paneId)?.id === chosenOn
@@ -112,38 +117,41 @@
     return () => cancelAnimationFrame(frame)
   })
   function hears(): boolean {
-    if (launching || workspace.panes.focusedId !== paneId || overlays.depth > 0 || !showingHere()) return false
+    if (launching || tabOverview.open || overlays.depth > 0) return false
+    if (workspace.panes.focusedId !== paneId || !showingHere()) return false
     return letterIsOurs(document.activeElement, element?.closest('[data-pane]') ?? element ?? null)
   }
   function steers(): boolean {
     const at = document.activeElement
     return at === null || at === document.body || at === document.documentElement || !!element?.contains(at)
   }
+  function aim(next: Aim): true {
+    element?.focus({ preventScroll: true })
+    dial.aim = next
+    return true
+  }
   function steer(event: KeyboardEvent): boolean {
     if (event.ctrlKey || event.metaKey || event.altKey || !steers()) return false
     if (event.key === MIDDLE_KEY) {
-      if (event.repeat || event.shiftKey) return true
-      dial.aim = MIDDLE
-      return true
+      return event.repeat || event.shiftKey || aim(MIDDLE)
     }
     if (event.key === 'Escape') {
       const next = escaped(dial.aim)
-      if (!next) return false
-      dial.aim = next
-      return true
+      return next !== null && aim(next)
     }
     if (event.key === 'Enter') {
       const { open, index } = dial
-      if (open === null) return false
+      if (open === null) {
+        if (!event.repeat) overview()
+        return true
+      }
       const count = counts[open] ?? 0
       if (index !== null) pick(open, index, event.shiftKey ? 'others' : 'click')
       else if (count === 1) pick(open, 0, event.shiftKey ? 'others' : 'click')
       return true
     }
     const next = walked(dial.aim, event.key, counts)
-    if (next === null) return false
-    dial.aim = next
-    return true
+    return next !== null && aim(next)
   }
   $effect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -166,9 +174,18 @@
   })
 </script>
 
-<div class="here" bind:this={element} data-new-here={paneId} role="group" aria-label="New tab">
+<div
+  class="here"
+  bind:this={element}
+  data-new-here={paneId}
+  role="group"
+  tabindex="-1"
+  aria-label="New tab"
+  aria-activedescendant={told}
+>
   <div class="room">
     <Sun
+      {id}
       {slots}
       {dial}
       {hand}
@@ -191,6 +208,7 @@
     padding: var(--space-6);
     background: var(--empty-ground, var(--bg));
     overflow: hidden;
+    outline: none;
     container-type: size;
   }
   .room {

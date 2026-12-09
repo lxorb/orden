@@ -59,7 +59,6 @@ NEW_TAB = """
   const at = document.activeElement
   return {
     newTab: !!tab && ws.isNewTab(tab),
-    middle: !!at?.matches('[data-new-here] .hub'),
     address: at?.getAttribute('aria-label') === 'Address',
     picked: !!here?.querySelector('.hub.picked'),
     quarters: here
@@ -85,7 +84,9 @@ HERE = """
   const at = document.activeElement
   return {
     kinds: here ? [...here.querySelectorAll('[data-kind]')].map((one) => one.getAttribute('aria-label')) : [],
-    middle: !!at?.matches('[data-new-here] .hub'),
+    keys: !!at?.matches('[data-new-here]'),
+    middle: !!here?.querySelector('.hub.picked'),
+    told: document.getElementById(here?.getAttribute('aria-activedescendant'))?.getAttribute('aria-label') ?? null,
     open: here?.querySelector('.quarter.open')?.getAttribute('data-quarter') ?? null,
     picked: here?.querySelector('.option.picked')?.getAttribute('aria-label') ?? null,
     marks: here ? [...here.querySelectorAll('[data-kind]')].map((one) => !!one.querySelector('.glyph')) : [],
@@ -177,10 +178,10 @@ def chooser(page) -> None:
         wrong(f"Ctrl+T did not make a new tab: {state['active']}")
     else:
         say("Control+T              -> a new tab")
-    if not settles(page, f"() => ({NEW_TAB})().address") or not page.evaluate(NEW_TAB)["picked"]:
-        wrong(f"the new tab's address did not take the keyboard over its sun: {page.evaluate(NEW_TAB)}")
+    if not settles(page, f"() => ({NEW_TAB})().address") or page.evaluate(NEW_TAB)["picked"]:
+        wrong(f"the new tab's address did not take the keyboard over a sun with nothing picked: {page.evaluate(NEW_TAB)}")
     else:
-        say("the keyboard           -> in the address, over the sun, its middle picked")
+        say("the keyboard           -> in the address, over the sun, nothing picked")
     if new["quarters"] != QUARTERS:
         wrong(f"the kinds are not in their quarters: {new['quarters']}")
     else:
@@ -194,7 +195,7 @@ def chooser(page) -> None:
     else:
         say("its name               -> New tab, in the strip and on the window")
     page.screenshot(path=str(SHOTS / "new-tab.png"))
-    page.evaluate("() => document.querySelector('[data-new-here] .hub')?.focus()")
+    page.evaluate("() => document.querySelector('[data-new-here]')?.focus()")
     page.keyboard.press("KeyC")
     if not settles(page, "() => window.ordenApp.workspace.active?.kind === 'canvas'", 4000):
         wrong(f"C on a new tab made no plane: {page.evaluate(STATE)['active']}")
@@ -345,18 +346,19 @@ def nothing_open(page) -> None:
         wrong(f"the empty pane does not offer the kinds: {here['kinds']}")
     else:
         say(f"the kinds              -> {here['kinds']}")
-    if not here["middle"]:
-        wrong("the keyboard did not land on the middle of the sun")
+    if not here["keys"] or here["middle"] or here["open"] or here["told"]:
+        wrong(f"the sun did not take the keyboard with nothing picked: {here}")
     else:
-        say("the keyboard           -> on the middle")
+        say("the keyboard           -> on the sun, nothing picked")
     if not all(here["marks"]):
         wrong(f"an option wears no mark at all: {here['marks']}")
     page.screenshot(path=str(SHOTS / "nothing-open.png"))
+    overview(page)
     glow(page)
-    page.keyboard.press("Space")
     page.keyboard.press("ArrowUp")
     page.wait_for_timeout(250)
-    if page.evaluate(HERE)["open"] != "notes":
+    here = page.evaluate(HERE)
+    if here["open"] != "notes" or here["told"] != "Notes":
         wrong(f"ArrowUp did not open the notes: {page.evaluate(HERE)}")
     else:
         say("ArrowUp                -> the notes open")
@@ -376,6 +378,22 @@ def nothing_open(page) -> None:
     else:
         say("Enter                  -> an unsaved notebook")
     held_over_the_buttons(page)
+OVERVIEW = "() => !!document.querySelector('[role=dialog][aria-label=Tabs]')"
+def overview(page) -> None:
+    for name, keys, lit in (("Enter", (), False), ("Space, then Enter", ("Space",), True)):
+        for key in keys:
+            page.keyboard.press(key)
+        if page.evaluate(HERE)["middle"] != lit:
+            wrong(f"{name}: the middle is lit wrongly before Enter: {page.evaluate(HERE)}")
+        page.keyboard.press("Enter")
+        if not settles(page, OVERVIEW):
+            wrong(f"{name} did not open the overview")
+        page.wait_for_timeout(600)
+        page.keyboard.press("Escape")
+        if not settles(page, f"() => !({OVERVIEW})() && ({HERE})().keys"):
+            wrong(f"Escape did not leave the overview for the sun: {page.evaluate(HERE)}")
+        else:
+            say(f"{name:<23}-> the overview, and Escape back")
 GLOWS = """() => {
   window.glows = { moved: null, lit: null }
   const sun = document.querySelector('[data-new-here] .sun')

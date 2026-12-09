@@ -8,7 +8,7 @@
   import type { Picked, Shape, SunHand } from './sun-hand'
   import type { Slot } from './sun-slots'
   import { countsOf } from './sun-slots'
-  import { MIDDLE, RESTING } from './sun-keys'
+  import { RESTING } from './sun-keys'
   import {
     aimed,
     arcPath,
@@ -30,6 +30,7 @@
   } from './sun-shape'
 
   const {
+    id,
     slots,
     dial,
     hand,
@@ -40,6 +41,7 @@
     onready,
     oncentre,
   }: {
+    id: string
     slots: Slot<NewKindRow>[]
     dial: Dial
     hand: SunHand
@@ -157,7 +159,7 @@
   }
   function aimAt(x: number, y: number): { slot: number; index: number } | null {
     const found = aimed(x, y, dial.open, counts)
-    dial.aim = { hub: true, open: found.open, index: found.index }
+    dial.aim = { hub: found.open === null, open: found.open, index: found.index }
     slots.forEach((slot, at) =>
       slot.kinds.forEach((one, index) =>
         motion.pull(at, one.kind).aim(found.open === at && found.index === index ? found.pull : 0),
@@ -229,7 +231,7 @@
     if (locked) return
     const element = event.target instanceof Element ? event.target : null
     if (element?.closest('.hub')) {
-      dial.aim = MIDDLE
+      dial.aim = RESTING
       oncentre?.()
       return
     }
@@ -244,7 +246,7 @@
       onpick(slot, 0, event.shiftKey ? 'others' : 'click')
       return
     }
-    if (touch || dial.open !== slot) dial.aim = dial.open === slot ? MIDDLE : { hub: false, open: slot, index: null }
+    if (touch || dial.open !== slot) dial.aim = dial.open === slot ? RESTING : { hub: false, open: slot, index: null }
   }
   function menu(event: MouseEvent) {
     const { slot, index } = pressed(event)
@@ -328,6 +330,7 @@
           <g
             class="option"
             class:picked={dial.picked(at, index)}
+            id={`${id}-${at}-${index}`}
             data-index={index}
             data-kind={one.kind}
             role="button"
@@ -374,6 +377,7 @@
         <g
           class="quarter"
           class:open
+          id={`${id}-${at}`}
           data-quarter={slot.line}
           role="button"
           tabindex="-1"
@@ -405,10 +409,13 @@
     type="button"
     class="hub"
     class:picked={dial.hub}
+    id={`${id}-hub`}
     style:--hub={`${((HUB - GAP) * 2 * 100) / (REACH * 2)}%`}
     aria-label="Overview"
     aria-keyshortcuts="Space"
-    aria-pressed={dial.hub}
+    onfocus={() => {
+      if (!locked) dial.aim = RESTING
+    }}
   >
     {#if titled}<kbd>Space</kbd>{/if}
   </button>
@@ -528,7 +535,8 @@
       border-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
   }
-  .hub:focus-visible {
+  .hub:focus-visible,
+  .hub.picked {
     border-color: var(--line-strong);
     color: var(--text);
   }
