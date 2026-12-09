@@ -574,3 +574,88 @@ describe('0111, no second factor', () => {
     database.close()
   })
 })
+
+describe('0114, whose a web note from before makers were kept is', () => {
+  const EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+  function migrated(notes: Record<string, Record<string, string | number | null>>, members = true) {
+    const database = upTo('0113_space_vault.sql')
+    seed(database)
+    database.exec(`insert into users (id, email, created_at) values ('v', 'v@b.c', 1)`)
+    for (const [device, user] of [
+      ['du', 'u'],
+      ['dv', 'v'],
+      ['dv2', 'v'],
+    ]) {
+      database.exec(
+        `insert into devices (id, user_id, name, platform, created_at) values ('${device}', '${user}', '', '', 1)`,
+      )
+    }
+    if (members) {
+      database.exec(
+        `insert into space_members (space_id, email, role, joined_at, created_at) values ('sp', 'v@b.c', 'write', 1, 1)`,
+      )
+    }
+    database.exec(`insert into space_cursor (space_id, next) values ('sp', 50)`)
+    for (const [id, given] of Object.entries(notes)) {
+      const row: Record<string, string | number | null> = {
+        id,
+        space_id: 'sp',
+        path: `${id}.url`,
+        kind: 'url',
+        seq: 5,
+        version: 2,
+        updated_at: 1,
+        deleted: 0,
+        size: 1,
+        hash: 'h',
+        epoch: 1,
+        epoch_base: EMPTY,
+        doc_by: 'dv',
+        updated_by: 'dv',
+        ...given,
+      }
+      const columns = Object.keys(row)
+      database
+        .prepare(`insert into notes (${columns.join(', ')}) values (${columns.map(() => '?').join(', ')})`)
+        .run(...Object.values(row))
+    }
+    database.exec(sql('0114_web_note_makers.sql'))
+    const rows = database.prepare('select id, made_by, maker_guessed, seq from notes order by id').all() as {
+      id: string
+      made_by: string | null
+      maker_guessed: number
+      seq: number
+    }[]
+    const cursor = (database.prepare('select next from space_cursor').get() as { next: number }).next
+    database.close()
+    return { cursor, notes: Object.fromEntries(rows.map(({ id, ...row }) => [id, { ...row }])) }
+  }
+  test('is told again to everyone when only one person can have made it', () => {
+    const { notes, cursor } = migrated({ a: {}, b: { changes_by: '{"dv":4,"dv2":5}', updated_by: 'dv2' } })
+    expect(notes).toEqual({
+      a: { made_by: 'v', maker_guessed: 0, seq: 50 },
+      b: { made_by: 'v', maker_guessed: 0, seq: 51 },
+    })
+    expect(cursor).toBe(52)
+  })
+  test.each([
+    ['changed since it was made', { version: 3 }, 'v'],
+    ['made with its words by an older app', { epoch_base: 'h' }, 'v'],
+    ['touched by another person', { changes_by: '{"du":3,"dv":5}' }, 'v'],
+    ['placed by another person', { updated_by: 'du' }, 'u'],
+    ['written by no known device', { doc_by: null }, 'v'],
+    ['last changed by a device nobody knows', { updated_by: 'gone' }, 'u'],
+  ])('is guessed, kept as it was and not told again when it was %s', (_, given, maker) => {
+    const { notes, cursor } = migrated({ a: given })
+    expect(notes).toEqual({ a: { made_by: maker, maker_guessed: 1, seq: 5 } })
+    expect(cursor).toBe(50)
+  })
+  test('is not told again in a space of one’s own, and other notes and known makers stay as they are', () => {
+    expect(migrated({ a: {} }, false).notes.a).toEqual({ made_by: 'v', maker_guessed: 1, seq: 5 })
+    const { notes } = migrated({ a: { made_by: 'u' }, b: { path: 'b.md', kind: 'note' } })
+    expect(notes).toEqual({
+      a: { made_by: 'u', maker_guessed: 0, seq: 5 },
+      b: { made_by: null, maker_guessed: 0, seq: 5 },
+    })
+  })
+})

@@ -21,16 +21,18 @@ interface Row {
   pos: string | null
   meta: string | null
   maker: string | null
+  guessed: number
 }
 type Fed = FeedItem & { own?: true }
 const CHANGED = `select * from (
     select id, kind, folder_id as parent, name, deleted, seq, doc_seq, epoch, epoch_base, hash,
            size, updated_by as by, updated_at as at, 0 as folder, pos, meta,
-           case when ${webNoteIn('notes')} then ${makerOf('notes')} end as maker
+           case when ${webNoteIn('notes')} then ${makerOf('notes')} end as maker,
+           maker_guessed as guessed
       from notes where space_id = ?1 and seq > ?2 and (name is not null or ${KEPT})
     union all
     select id, 'folder', parent_id, name, deleted, seq, null, null, null, '', 0, updated_by,
-           updated_at, 1, pos, meta, null
+           updated_at, 1, pos, meta, null, 0
       from folders where space_id = ?1 and seq > ?2
   ) order by seq limit ?3`
 export async function feedPage(
@@ -59,7 +61,7 @@ export async function feedPage(
   return {
     items: page.flatMap((row): Fed[] => {
       if (row.name === null || !safe(row)) return []
-      if (row.maker !== null && row.maker !== viewer) return [keptAway(row)]
+      if (row.maker !== null && row.maker !== viewer) return row.guessed ? [] : [keptAway(row)]
       const item = { ...itemOf(row, row.name), name: heldName(row.name) }
       return [row.maker === null ? item : { ...item, own: true }]
     }),

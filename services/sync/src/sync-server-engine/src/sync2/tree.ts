@@ -21,11 +21,13 @@ import {
   chunks,
   type Env,
   followOnlyNote,
+  makerOf,
   type Moved,
   newId,
   now,
   picturesOfMeta,
   rememberMoves,
+  webNoteIn,
 } from '../../../sync-server/src/api'
 import { sharedTreeMoved } from '../rooms'
 import { marksKept } from '../spaces/space'
@@ -113,6 +115,7 @@ interface NoteRow {
   path: string
   epoch: number
   hash: string | null
+  maker: string | null
 }
 interface Folders {
   live?: TreeEntry
@@ -176,6 +179,7 @@ export class Tree {
   private readonly rawIds = new Set<string>()
   readonly content = new Map<string, Content>()
   private readonly hashes = new Map<string, string>()
+  private readonly makers = new Map<string, string>()
   private readonly answered = new Map<string, OpResult>()
   private unmarked = false
   moves: Moved[] = []
@@ -197,6 +201,7 @@ export class Tree {
       }
       this.paths.set(row.id, row.path)
       if (row.hash) this.hashes.set(row.id, row.hash)
+      if (row.maker !== null) this.makers.set(row.id, row.maker)
       if (row.name === null) {
         this.raw.push(row)
         this.rawIds.add(row.id)
@@ -268,9 +273,16 @@ export class Tree {
   }
   apply(op: Op, context: OpContext): OpResult {
     const repeated = this.state.done.has(op.op)
-    const result = applyOp(this.state, op, { ...context, hashOf: (id) => this.hashOf(id) })
+    const result = applyOp(this.state, op, {
+      ...context,
+      hashOf: (id) => this.hashOf(id),
+      hidden: (id) => this.hides(id),
+    })
     if (!repeated) this.answered.set(op.op, result)
     return result
+  }
+  hides(id: string): boolean {
+    return hiddenFrom(this.maker, this.makers.get(id) ?? null)
   }
   answers(op: string): boolean {
     return this.state.done.has(op)
@@ -684,7 +696,8 @@ function noteEntry(row: NoteRow, name: string): TreeEntry {
 }
 const FOLDER_COLUMNS = 'id, parent_id, name, deleted, seq, updated_by, deleted_in, pos, meta, changes_by'
 const NOTE_COLUMNS = `id, kind, folder_id, name, deleted, seq, doc_seq, updated_by, doc_by, deleted_in,
-            placed_seq, placed_by, pos, meta, changes_by, path, epoch, hash`
+            placed_seq, placed_by, pos, meta, changes_by, path, epoch, hash,
+            case when ${webNoteIn('notes')} then ${makerOf('notes')} end as maker`
 export const KEPT = 'not (deleted = 1 and deleted_at is null)'
 async function cursorOf(env: Env, spaceId: string): Promise<number> {
   const cursor = await env.DB.prepare('select next from space_cursor where space_id = ?')
@@ -787,8 +800,8 @@ class Rows {
       await this.noteRows(`space_id = ?1 and folder_id in ${inside}`, list)
     }
   }
-  async named(parent: string | null, name: string) {
-    const prefix = keyPrefix(name)
+  async named(parent: string | null, name?: string) {
+    const prefix = name === undefined ? '' : keyPrefix(name)
     const where = (column: string) =>
       `space_id = ?1 and coalesce(${column}, '') = ?2 and deleted = 0
          and name_key >= ?3 and name_key < ?3 || cast(x'ff' as text)`
@@ -844,7 +857,15 @@ async function unhealed(env: Env, spaceId: string): Promise<{ raw: boolean; unma
     .first<{ raw: number; unmarked: number }>()
   return { raw: row?.raw === 1, unmarked: row?.unmarked === 1 }
 }
-export async function readReach(env: Env, spaceId: string, device: string | undefined, reach: Reach): Promise<Tree> {
+const hiddenFrom = (asker: string | null, maker: string | null): boolean =>
+  asker !== null && maker !== null && maker !== asker
+export async function readReach(
+  env: Env,
+  spaceId: string,
+  device: string | undefined,
+  reach: Reach,
+  maker: string | null = null,
+): Promise<Tree> {
   const next = await cursorOf(env, spaceId)
   const { raw, unmarked } = await unhealed(env, spaceId)
   if (raw) return await readTree(env, spaceId, device)
@@ -895,6 +916,9 @@ export async function readReach(env: Env, spaceId: string, device: string | unde
   }
   for (const row of rows.folders.values()) if (row.deleted === 1) name(row.parent_id, row.name)
   for (const one of named.values()) await rows.named(one.parent, one.name)
+  if ([...rows.notes.values()].some((row) => row.deleted === 0 && hiddenFrom(maker, row.maker))) {
+    for (const parent of new Set(reach.under.flatMap((id) => [...(parents.get(id) ?? [])]))) await rows.named(parent)
+  }
   const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   const folders = [...rows.folders.values()].sort(byId)
   const notes = [...rows.notes.values()].sort(byId)
@@ -917,7 +941,7 @@ export async function changeTree<T>(
   maker: string | null = null,
 ): Promise<Changed<T>> {
   for (let attempt = 0; ; attempt++) {
-    const tree = reach ? await readReach(env, spaceId, device, reach) : await readTree(env, spaceId, device)
+    const tree = reach ? await readReach(env, spaceId, device, reach, maker) : await readTree(env, spaceId, device)
     tree.maker = maker
     if (opIds.length) tree.remember(await answeredBefore(env, spaceId, opIds))
     const value = await work(tree)

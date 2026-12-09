@@ -112,6 +112,7 @@ export function erased(): readonly (readonly [table: string, sql: string])[] {
     ['mailed', 'delete from mailed where email = ?2'],
     ['mailed_days', 'delete from mailed_days where email = ?2'],
     ['web_keys', 'delete from web_keys where user_id = ?1'],
+    ['notes', 'update notes set made_by = null, maker_guessed = 0 where made_by = ?1 and maker_guessed = 1'],
     ['devices', 'delete from devices where user_id = ?1'],
     ['web_states', 'delete from web_states where user_id = ?1'],
     ['web_chunks', 'delete from web_chunks where user_id = ?1'],

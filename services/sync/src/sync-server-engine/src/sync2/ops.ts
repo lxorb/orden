@@ -170,7 +170,7 @@ export function creatingAt(
     reach: { ids: [], touched: [], under: [], walks: [{ folders, name }] },
     work: (tree, fresh = newId) => {
       const taken = noteAtPath(tree, folders, name)
-      if (taken) return { taken }
+      if (taken && !tree.hides(taken)) return { taken }
       const parent = foldersFor(tree, folders, context, fresh)
       const id = fresh()
       const create: CreateOp = {

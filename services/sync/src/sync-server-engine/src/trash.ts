@@ -94,7 +94,7 @@ async function deletedNote(env: Env, userId: string, id: string): Promise<(Note 
     (await env.DB.prepare(
       `select n.*, s.deleted as space_deleted from notes n
          join spaces s on s.id = n.space_id
-        where n.id = ? and s.user_id = ? and n.deleted = 1 and n.deleted_at is not null`,
+        where n.id = ?1 and s.user_id = ?2 and n.deleted = 1 and n.deleted_at is not null and not ${keptFrom('n', '?2')}`,
     )
       .bind(id, userId)
       .first<Note & { space_deleted: number }>()) ?? null

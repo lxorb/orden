@@ -343,16 +343,16 @@ notes.get('/spaces/:spaceId/changes', atLeast('read', 'spaceId'), async (context
       order by seq limit 1000`,
   )
     .bind(space.id, since)
-    .all<Note & { maker: string | null }>()
+    .all<Note & { maker: string | null; maker_guessed: number }>()
   const shut = await programShut(context.env, context.get('who'))
   const told = shut ? results.filter((note) => !shut(note.space_id, note.path)) : results
   const cursor = results.at(-1)?.seq ?? since
   const me = whoIs(context.get('who'))
-  const shown = told.map((note) =>
-    note.maker !== null && note.maker !== me
-      ? { ...presentNote(note), deleted: true, size: 0, hash: '' }
-      : presentNote(note),
-  )
+  const shown = told.flatMap((note) => {
+    if (note.maker === null || note.maker === me) return [presentNote(note)]
+    if (note.maker_guessed) return []
+    return [{ ...presentNote(note), path: `${note.id}.url`, deleted: true, size: 0, hash: '' }]
+  })
   return context.json({ notes: shown, cursor, more: results.length === 1000 })
 })
 notes.post('/spaces/:spaceId/notes', atLeast('write', 'spaceId'), async (context) => {
@@ -371,7 +371,7 @@ notes.post('/spaces/:spaceId/notes', atLeast('write', 'spaceId'), async (context
   const there = async (note: Note) =>
     shut?.(note.space_id, note.path) ? context.json({ error: PROTECTED(path) }, 403) : await alreadyThere(context, note)
   const taken = await noteAt(context.env, space.id, path)
-  if (taken) return await there(taken)
+  if (taken && !(await madeByAnother(context.env, taken, context.get('who')))) return await there(taken)
   if (!(await fits(context.env, space.user_id, size))) {
     return context.json({ error: OUT_OF_SPACE }, 507)
   }
@@ -392,7 +392,7 @@ notes.post('/spaces/:spaceId/notes', atLeast('write', 'spaceId'), async (context
   } catch (error) {
     const won =
       error instanceof NoteTaken ? await noteById(context.env, error.id) : await noteAt(context.env, space.id, path)
-    if (!won) throw error
+    if (!won || (await madeByAnother(context.env, won, context.get('who')))) throw error
     return await there(won)
   }
   await pokeSpace(context.env, laterOf(context), space.id, note.seq, device)
@@ -544,7 +544,7 @@ notes.put('/notes/:id', async (context) => {
   }
   const lands = note.name_key ? note.path : path
   const there = await noteAt(context.env, space.id, lands)
-  if (there && there.id !== note.id) {
+  if (there && there.id !== note.id && !(await madeByAnother(context.env, there, context.get('who')))) {
     return context.json({ error: 'a note already lives there', note: presentNote(there) }, 409)
   }
   let content = sent ?? ''

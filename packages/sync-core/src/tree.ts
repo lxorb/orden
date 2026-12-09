@@ -37,6 +37,7 @@ export interface OpContext {
   role: 'owner' | 'write' | 'read'
   device?: string
   hashOf?: (id: string) => string | undefined
+  hidden?: (id: string) => boolean
 }
 export function nameKey(name: string): string {
   return name.normalize('NFC').toLowerCase()
@@ -246,6 +247,7 @@ class Rules {
     private readonly state: TreeState,
     private readonly device: string | undefined,
     private readonly hashOf?: (id: string) => string | undefined,
+    private readonly hidden: (id: string) => boolean = () => false,
   ) {}
   made(op: Op, id: string, kind: EntryKind, parent: string | null, wanted: string, pos?: string): OpResult {
     const { state, device } = this
@@ -275,7 +277,9 @@ class Rules {
     let found: string | undefined
     freePath(heldName(op.name), (candidate) => {
       const holders = holding(state, op.parent, nameKey(candidate))
-      found ??= holders.find((one) => one.kind === op.kind && hashOf(one.id)?.toLowerCase() === wanted)?.id
+      found ??= holders.find(
+        (one) => one.kind === op.kind && !this.hidden(one.id) && hashOf(one.id)?.toLowerCase() === wanted,
+      )?.id
       return holders.length > 0 && found === undefined
     })
     return found === undefined ? null : { op: op.op, merged: found }
@@ -284,7 +288,7 @@ class Rules {
     if (!op.mergeable) return this.twin(op)
     const key = nameKey(op.name)
     for (const one of this.state.entries.values()) {
-      if (one.deleted || one.parent !== op.parent || one.kind !== op.kind) continue
+      if (one.deleted || one.parent !== op.parent || one.kind !== op.kind || this.hidden(one.id)) continue
       if (one.id !== op.id && nameKey(one.name) === key) return { op: op.op, merged: one.id }
     }
     return null
@@ -369,7 +373,8 @@ class Rules {
       return { op: op.op, ok: true }
     }
     if (othersSince(entry, op.seen, device)) return { op: op.op, refused: 'edited' }
-    const inside = under(state, entry.id).filter((one) => !one.deleted)
+    const held = under(state, entry.id).filter((one) => !one.deleted)
+    const inside = held.filter((one) => !this.hidden(one.id))
     const changed = new Set(inside.filter((one) => changedSince(one, op.seen, device)).map((one) => one.id))
     const cameWith = (one: TreeEntry): boolean => {
       for (let at: string | null = one.id; at !== null && at !== entry.id;) {
@@ -385,6 +390,17 @@ class Rules {
         kept.add(at)
         at = state.entries.get(at)?.parent ?? null
       }
+    }
+    const going = new Set([entry, ...inside].flatMap((one) => (kept.has(one.id) ? [] : [one.id])))
+    for (const one of held) {
+      if (!this.hidden(one.id) || one.parent === null || !going.has(one.parent)) continue
+      let parent: string | null = one.parent
+      while (parent !== null && going.has(parent)) parent = state.entries.get(parent)?.parent ?? null
+      one.name = freeName(state, parent, one.name, one.kind, one.id)
+      one.parent = parent
+      delete one.pos
+      named(state, one)
+      stamped(state, one, undefined)
     }
     const batch = state.cursor + 1
     for (const one of inside.reverse()) {
@@ -418,6 +434,9 @@ class Rules {
     return placement(op, entry)
   }
   applied(op: Op): OpResult {
+    if (this.hidden(op.id)) {
+      return op.t === 'delete' ? { op: op.op, ok: true } : { op: op.op, refused: 'gone' }
+    }
     switch (op.t) {
       case 'mkdir':
         return this.joined(op) ?? this.made(op, op.id, 'folder', op.parent, op.name, op.pos)
@@ -450,7 +469,7 @@ export function applyOp(state: TreeState, op: Op, context: OpContext): OpResult 
   const result: OpResult =
     context.role === 'read'
       ? { op: op.op, refused: 'role' }
-      : new Rules(state, context.device, context.hashOf).applied(aliased(state, op))
+      : new Rules(state, context.device, context.hashOf, context.hidden).applied(aliased(state, op))
   state.done.set(op.op, result)
   alias(state, op, result)
   return result
