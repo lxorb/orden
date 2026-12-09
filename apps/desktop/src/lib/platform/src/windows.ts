@@ -1,4 +1,4 @@
-import { inTurn, locksHere, locksWork } from './locks'
+import { inTurn, locksHere, locksWork, type Turn } from './locks'
 import { pathKey } from './space-paths'
 
 export interface Said {
@@ -108,5 +108,5 @@ export const windows = /* @__PURE__ */ new Windows(() =>
   typeof BroadcastChannel === 'function' ? new BroadcastChannel('orden:windows') : null,
 )
 const FILE_TURN_AT_MOST = 3_000
-export const oneWriteAt = <T>(path: string, run: () => Promise<T>): Promise<T> =>
+export const oneWriteAt = <T>(path: string, run: (turn: Turn) => Promise<T>): Promise<T> =>
   inTurn(() => `orden:file:${pathKey(path)}`, run, FILE_TURN_AT_MOST)

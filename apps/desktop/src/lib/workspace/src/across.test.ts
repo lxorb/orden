@@ -312,6 +312,43 @@ describe('one note in two windows', () => {
     expect(inA.latest).toBe('{"nodes":[2]}')
     expect(inA.dirty).toBe(false)
   })
+  test('a save whose turn another window took while this one was stuck writes nothing, and is owed again', async () => {
+    let steal: (() => void) | undefined
+    let stolen = false
+    vi.stubGlobal('navigator', {
+      locks: {
+        request(name: string, ...rest: unknown[]) {
+          const run = rest.at(-1) as (lock: unknown) => unknown
+          const options = (rest.length > 1 ? rest[0] : {}) as { ifAvailable?: boolean }
+          if (options.ifAvailable || !name.startsWith('orden:file:')) return Promise.resolve(run({ name }))
+          return new Promise((resolve, reject) => {
+            steal ??= () => reject(new DOMException('stolen', 'AbortError'))
+            Promise.resolve(run({ name })).then(resolve, reject)
+          })
+        },
+      },
+    })
+    class Taken extends Map<string, string> {
+      override get(key: string) {
+        if (steal && !stolen) {
+          stolen = true
+          steal()
+          super.set(key, `${BASE}FROM-B `)
+        }
+        return super.get(key)
+      }
+    }
+    const disk = new Taken([[PATH, BASE]])
+    const a = aWindow(channel().end(), disk)
+    const inA = a.open(BASE)
+    a.type(inA, 'FROM-A ')
+    const saved = await a.save(inA)
+    expect(saved).toBeNull()
+    expect(disk.get(PATH)).toBe(`${BASE}FROM-B `)
+    expect(a.owed).toContain(inA)
+    expect(inA.latest).toContain('FROM-B')
+    expect(inA.latest).toContain('FROM-A')
+  })
 })
 function random(seed: number) {
   let state = seed * 2654435761 + 1
@@ -834,7 +871,8 @@ describe('a share gone offline', () => {
     const inA = a.open(BASE)
     a.type(inA, 'WORDS ')
     disk.delete(PATH)
-    expect(await a.save(inA)).toBeNull()
+    const saved = await a.save(inA)
+    expect(saved).toBeNull()
     expect(inA.path).toBeNull()
   })
 })

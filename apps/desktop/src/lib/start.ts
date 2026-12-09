@@ -14,6 +14,7 @@ import {
   factsOfLaunch,
   mark,
   stallWatch,
+  whileWaiting,
 } from './platform/src/api'
 import { startup, Stops } from './launch/src/api'
 import { frontWatch } from './pane-tree/src/api'
@@ -117,6 +118,7 @@ export function start(): () => void {
     const sweeper = setInterval(() => void trash.sweep(), DAY)
     stops.keep(() => clearInterval(sweeper))
   })
+  whileWaiting((until) => void busy.run('Waiting for another window', () => until))
   const stopRecovery = recovery.start()
   const stopStrayDrops = guardDrops((paths) => void openPdfs(paths))
   void (async () => (await closing()).guardClose(() => import('./quitting/src/api')))()

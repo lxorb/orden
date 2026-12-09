@@ -9,6 +9,7 @@ import {
   afterQuiet,
   waited,
   oneWriteAt,
+  type Turn,
   type Windows,
   windows as theWindows,
 } from '../../platform/src/api'
@@ -97,12 +98,12 @@ export class Across {
     return this.hearing
   }
   async writing(note: NoteDoc, path: string, write: (words: string) => Promise<unknown>): Promise<Written | null> {
-    const first = await oneWriteAt(path, () => this.attempt(note, path, write))
+    const first = await oneWriteAt(path, (turn) => this.attempt(note, path, write, turn))
     if (first !== GONE) return first
     await this.desk.pause()
     await this.hearing
     if (this.elsewhere(note, path)) return null
-    const second = await oneWriteAt(path, () => this.attempt(note, path, write))
+    const second = await oneWriteAt(path, (turn) => this.attempt(note, path, write, turn))
     if (second !== GONE) return second
     this.desk.draftOf(note)
     return null
@@ -111,6 +112,7 @@ export class Across {
     note: NoteDoc,
     path: string,
     write: (words: string) => Promise<unknown>,
+    turn: Turn,
   ): Promise<Written | typeof GONE | null> {
     if (this.letGo(note, path)) return null
     const disk = await this.onTheDisk(path)
@@ -120,6 +122,10 @@ export class Across {
     }
     if (disk !== null && disk !== note.onDisk) await this.takeIn(note, path, disk)
     if (this.letGo(note, path)) return null
+    if (turn.lost) {
+      this.desk.owed(note)
+      return null
+    }
     const words = note.latest
     const revision = note.revision
     await write(words)
