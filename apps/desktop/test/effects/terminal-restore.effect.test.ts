@@ -237,7 +237,7 @@ test('a duplicate running beside its original is given a key of its own', async 
   expect(key).not.toBe('k4')
   expect(key).toBeTruthy()
 })
-test('a closed tab takes its file with it and comes back from memory', async () => {
+test('a closed tab takes its file with it and comes back as it stood', async () => {
   files.set('null/k5', HISTORY)
   const tab = restored('k5')
   await sessionOf(tab).attach(placeFor(), false)
@@ -251,7 +251,6 @@ test('a closed tab takes its file with it and comes back from memory', async () 
   const again = restored('k5')
   await sessionOf(again).attach(placeFor(), false)
   await vi.waitFor(() => expect(done.some((one) => one.startsWith('pty_spawn'))).toBe(true))
-  expect(done).not.toContain('terminal_history_read')
   expect(done.find((one) => one.startsWith('write '))).toContain('the screen as it stands')
 })
 test.each([1, 2])('a tab closed while write %i of its history is drawn starts no shell', async (nth) => {

@@ -49,10 +49,12 @@ import {
   type History,
   historyOf,
   keepHistory,
+  keepReopened,
   moveLegacy,
   type Place,
   restoredAbove,
   restoredLine,
+  shelveHistory,
 } from './history'
 import type { Picture } from './images'
 import { actingOf, appRoute, imageKey, imageKeyTyped, type Route, routeKey, shellRoute, typedBy } from './keys'
@@ -171,6 +173,7 @@ class Session {
   private changed = false
   private since = 0
   private drawn = false
+  private whole = false
   private coming: Promise<History | null> | null = null
   private replaying = false
   private behind: [Uint8Array, () => void][] | null = null
@@ -484,7 +487,7 @@ class Session {
       return null
     }
     this.stillHeld = await held(spec.key)
-    return shells.restoring && !this.stillHeld ? historyOf(this.place()) : null
+    return shells.restoring && !this.stillHeld && !this.over ? historyOf(this.place()) : null
   }
   private replay(history: History | null) {
     const fitted = () => {
@@ -492,6 +495,7 @@ class Session {
       this.fit()
     }
     if (!history) {
+      this.whole = !this.stillHeld
       fitted()
       this.begin()
       return
@@ -501,6 +505,7 @@ class Session {
     if (cols >= 2 && cols <= 1000 && rows >= 1 && rows <= 500) this.term.resize(cols, rows)
     if (this.online) {
       this.term.write(history.text, () => {
+        this.whole = true
         fitted()
         this.begin()
       })
@@ -509,6 +514,7 @@ class Session {
     const when = localDate(history.at, { dateStyle: 'medium', timeStyle: 'short' })
     const words = `Restored ${when}`
     this.term.write(history.text, () => {
+      this.whole = true
       const off = tidied(this.left(), false)
       fitted()
       const under = platform() === 'windows' ? restoredAbove(words, this.term.rows) : restoredLine(words)
@@ -547,6 +553,7 @@ class Session {
     this.term.write('', () => {
       const off = this.status && tidied(this.left(), true, false)
       if (off) this.term.write(off)
+      this.printed()
     })
   }
   private entered(data: string): boolean {
@@ -689,10 +696,10 @@ class Session {
     const place = this.place()
     if (this.online) {
       this.remember()
-    } else if (this.drawn || !shells.restoring) {
+    } else if (this.settled || !shells.restoring) {
       dropHistory(place, shells.restoring ? this.snapshot() : null)
     } else {
-      void (this.coming ?? historyOf(place)).then((last) => dropHistory(place, last))
+      shelveHistory(place)
     }
     if (this.online || this.pty !== null) {
       if (!this.detached) this.source?.end()
@@ -719,12 +726,13 @@ class Session {
   remember() {
     clearTimeout(this.resting)
     this.resting = undefined
-    if (!this.changed || !shells.restoring) return
+    if (!this.changed || !this.settled || !shells.restoring) return
     const history = this.snapshot()
     if (!history) return
     this.changed = false
     this.since = 0
-    keepHistory(this.place(), history)
+    if (history.text) keepHistory(this.place(), history)
+    else dropHistory(this.place(), null)
   }
   screenNow(): { text: string; cols: number } | null {
     if (!this.drawn) return null
@@ -735,14 +743,26 @@ class Session {
     while (lines.length && !lines[lines.length - 1]?.trim()) lines.pop()
     return lines.length ? { text: lines.join('\n'), cols: this.term.cols } : null
   }
+  private get settled(): boolean {
+    return this.whole && this.retelling === 0
+  }
   private snapshot(): History | null {
-    if (!this.drawn) return null
     const text = fitted((lines) =>
       this.serializing.serialize({ scrollback: lines, excludeModes: true, excludeAltBuffer: true }),
     )
-    return text ? { cols: this.term.cols, rows: this.term.rows, at: Date.now(), text } : null
+    if (text === null || (!text && this.left().alternate)) return null
+    return { cols: this.term.cols, rows: this.term.rows, at: Date.now(), text }
+  }
+  private clear() {
+    this.term.write('', () => {
+      if (this.over) return
+      this.term.clear()
+      this.changed = true
+      this.remember()
+    })
   }
   private printed() {
+    if (this.over) return
     this.changed = true
     const now = Date.now()
     this.since ||= now
@@ -839,8 +859,11 @@ class Session {
     if ('out' in what) {
       const bytes = what.out
       if (this.online && !this.live) this.landed()
-      this.through(bytes, () => this.source?.seen(bytes.length))
-      this.printed()
+      this.through(bytes, () => {
+        this.source?.seen(bytes.length)
+        this.whole = true
+        this.printed()
+      })
       clearTimeout(this.waitingIdle)
       this.waitingIdle = setTimeout(() => void this.idle(), RESTING)
     } else if ('exit' in what) this.exitedWith(what.exit ?? -1)
@@ -922,6 +945,7 @@ class Session {
     this.retelling += 1
     this.term.write(screen.screen, () => {
       this.retelling -= 1
+      this.whole = true
       this.landed()
       this.printed()
       this.fit()
@@ -1256,7 +1280,7 @@ class Session {
       copy: () => this.copyChosen(),
       find: () => (this.finding = true),
       'select-all': () => this.term.selectAll(),
-      clear: () => this.term.clear(),
+      clear: () => this.clear(),
       'zoom-in': () => shells.setSize(shells.size + 1),
       'zoom-out': () => shells.setSize(shells.size - 1),
       'zoom-reset': () => shells.setSize(SIZES.initial),
@@ -1369,7 +1393,7 @@ class Session {
       DIVIDER,
       { label: 'Select all', icon: SquareDashedText, run: () => this.term.selectAll() },
       { label: 'Find', icon: TextSearch, hint: shortcuts.hint('edit.find'), run: () => (this.finding = true) },
-      { label: 'Clear', icon: Eraser, run: () => this.term.clear() },
+      { label: 'Clear', icon: Eraser, run: () => this.clear() },
       ...(this.detachable ? [DIVIDER, { label: 'Detach', icon: Unplug, run: () => this.detachSession() }] : []),
     ]
     menu.show(event, rows)
@@ -1412,6 +1436,7 @@ function placeOf(tab: Tab): Place {
   const home = (tab.note as { home?: string | null }).home ?? null
   return { space: home, key: readSpec(tab.doc)?.key ?? '' }
 }
+const keepsHistory = (tab: Tab) => tab.kind === 'terminal' && !isOnlineTab(tab)
 const REPORTS = /^(?:[IO]|<[\d;]*[Mm]|\d+;\d+R|[?>][\d;]*c)$/
 const notTyped = (data: string) => data.startsWith('\x1b[') && REPORTS.test(data.slice(2))
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a registry of screens; nothing renders from it
@@ -1482,6 +1507,7 @@ function watch() {
           sessions.delete(id)
           one.end()
         }
+        keepReopened(() => [...workspace.tabs, ...workspace.tucked].filter(keepsHistory).map(placeOf))
       })
     })
     $effect(() => {
@@ -1530,7 +1556,7 @@ function watch() {
   owes(() => {
     for (const one of sessions.values()) one.remember()
   })
-  moveLegacy(workspace.tabs.filter((tab) => tab.kind === 'terminal' && !isOnlineTab(tab)).map(placeOf))
+  moveLegacy(workspace.tabs.filter(keepsHistory).map(placeOf))
 }
 watch()
 function laid(theme: ITheme): ITheme {

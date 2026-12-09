@@ -52,12 +52,12 @@ function inTurn(key: string, run: () => Promise<unknown>): Promise<void> {
 }
 async function lastOf({ space, key }: Place, taken: boolean): Promise<History | null> {
   if (!key) return null
+  await turns.get(key)
   const kept = closed.get(key)
   if (kept) {
-    if (taken) closed.delete(key)
+    if (taken) keepHistory({ space, key }, kept)
     return kept
   }
-  await turns.get(key)
   const found = await invoke<unknown>('terminal_history_read', { space, key }).catch(() => null)
   return readHistory(found)
 }
@@ -65,19 +65,36 @@ export const historyOf = (place: Place) => lastOf(place, true)
 export const peekHistory = (place: Place) => lastOf(place, false)
 export function keepHistory(place: Place, history: History): void {
   if (!place.key) return
+  closed.delete(place.key)
   void inTurn(place.key, () => invoke('terminal_history_write', { space: place.space, key: place.key, history }))
+}
+export function keepReopened(open: () => readonly Place[]): void {
+  if (!closed.size) return
+  for (const place of open()) {
+    const kept = closed.get(place.key)
+    if (kept) keepHistory(place, kept)
+  }
+}
+function shelve(key: string, last: History | null): void {
+  closed.delete(key)
+  if (!last?.text) return
+  closed.set(key, last)
+  for (const one of closed.keys()) {
+    if (closed.size <= KEPT_CLOSED) break
+    closed.delete(one)
+  }
 }
 export function dropHistory(place: Place, last: History | null): void {
   if (!place.key) return
-  if (last) {
-    closed.delete(place.key)
-    closed.set(place.key, last)
-    for (const key of closed.keys()) {
-      if (closed.size <= KEPT_CLOSED) break
-      closed.delete(key)
-    }
-  }
+  shelve(place.key, last)
   void inTurn(place.key, () => invoke('terminal_history_forget', { space: place.space, key: place.key }))
+}
+export function shelveHistory({ space, key }: Place): void {
+  if (!key) return
+  void inTurn(key, async () => {
+    shelve(key, closed.get(key) ?? readHistory(await invoke<unknown>('terminal_history_read', { space, key })))
+    await invoke('terminal_history_forget', { space, key })
+  })
 }
 export function moveHistory(from: Place, to: Place): void {
   if (!from.key || from.space === to.space) return

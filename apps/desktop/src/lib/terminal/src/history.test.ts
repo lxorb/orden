@@ -106,14 +106,15 @@ describe('a screen written down', () => {
   })
 })
 describe('a tab closed', () => {
-  test('takes its file with it, and keeps its lines in memory for this run', async () => {
+  test('takes its file with it, keeps its lines in memory for this run, and has its file again once reopened', async () => {
     keepHistory(place, screen('before'))
     dropHistory(place, screen('last'))
     await written()
     expect(files.has('s1/k1')).toBe(false)
     expect(await historyOf(place)).toEqual(screen('last'))
     expect(said.filter((one) => one.command === 'terminal_history_read')).toEqual([])
-    expect(await historyOf(place)).toBeNull()
+    await written()
+    expect(files.get('s1/k1')).toEqual(screen('last'))
   })
   test('after the write that was already on its way', async () => {
     let land: () => void = () => undefined

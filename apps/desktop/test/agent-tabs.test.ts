@@ -244,7 +244,7 @@ vi.mock('../src/lib/terminal/src/running', () => ({
   shellRunning: (id: string) => running.has(id),
 }))
 vi.mock('../src/lib/terminal/src/history', () => ({
-  historyOf: () => Promise.resolve({ cols: 80, rows: 24, at: 7, text: '\x1b[32mbuilt\x1b[0m\r\nok\r\n' }),
+  peekHistory: () => Promise.resolve({ cols: 80, rows: 24, at: 7, text: '\x1b[32mbuilt\x1b[0m\r\nok\r\n' }),
 }))
 const screen = {
   rows: ['PS C:\\> git status', 'On branch main', ''],

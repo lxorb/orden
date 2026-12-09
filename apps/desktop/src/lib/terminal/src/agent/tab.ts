@@ -1,6 +1,6 @@
 import type { AgentAnswer } from '@orden/contracts'
 import { MOST_LINE, plainOf } from './shell-text'
-import { historyOf } from '../history'
+import { peekHistory } from '../history'
 import { shellRunning } from '../running'
 import { readSpec } from '../spec'
 import { isOnlineTab } from '../../../online-terms/src/api'
@@ -130,7 +130,7 @@ export async function readTerminal(call: Call): Promise<AgentAnswer> {
   }
   if (!running(tab)) {
     const spec = readSpec(tab.doc)
-    const kept = spec?.key ? await historyOf({ space: tab.note.home, key: spec.key }) : null
+    const kept = spec?.key ? await peekHistory({ space: tab.note.home, key: spec.key }) : null
     const lines = kept ? plainOf(kept.text).replace(/\r/g, '').split('\n') : []
     const cut = lines.length > most
     return done(
