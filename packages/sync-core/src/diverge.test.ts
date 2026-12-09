@@ -375,6 +375,8 @@ describe('a line both sides wrote, one over a paragraph it cut, is said once (lx
     [`${PARAGRAPH}\n`, '# mk14z Ideas mk21z\n', `# mk1z mk14z Ideas\n\n${PARAGRAPH}\n`],
     ['the mk8z mk9z', 'mk10z mk11z mk12z', 'mk10z mk11z mk12z mk13z mk14z\nthe mk8z mk9z'],
     ['on the', 'mk2z mk1z the', 'mk1z the\non the'],
+    ['the we', '# mk2z mk3z', '# mk3z mk2z\n\nthe we'],
+    ['mk1z the', 'mk3z mk4z eggs', 'eggs mk6z mk3z mk5z\nmk1z the'],
   ])('%j', (base, local, remote) => {
     expect(saidTooOften(base, local, remote)).toEqual([])
     expect(saidTooOften(base, remote, local)).toEqual([])
@@ -383,28 +385,33 @@ describe('a line both sides wrote, one over a paragraph it cut, is said once (lx
       expect(lostTyped(base, remote, local, times)).toEqual([])
     }
   })
-  test('property: words both wrote, with new words of their own before or after, one side over the paragraph it cut', () => {
+  test('property: words both wrote, in any order, with words of their own before or after, one side over the paragraph it cut', () => {
     let marker = 0
     const said = fc.oneof(fc.constantFrom('the', 'plan', 'we'), fc.constant(''))
     const word = fc.oneof(fc.constantFrom('eggs', 'review', 'on'), fc.constant(''))
+    const own = fc.record({ after: fc.boolean(), word })
     const named = (words: readonly string[]) => words.map((one) => one || `mk${String(++marker)}z`)
-    const around = (shared: readonly string[], own: readonly boolean[]) =>
-      own.reduce((now, after) => (after ? [...now, ...named([''])] : [...named(['']), ...now]), shared)
+    const around = (shared: readonly string[], list: readonly { after: boolean; word: string }[]) =>
+      list.reduce((now, one) => (one.after ? [...now, ...named([one.word])] : [...named([one.word]), ...now]), shared)
     fc.assert(
       fc.property(
         fc.array(said, { minLength: 2, maxLength: 10 }),
         fc.array(word, { maxLength: 3 }),
-        fc.array(fc.boolean(), { maxLength: 3 }),
-        fc.array(fc.boolean(), { maxLength: 3 }),
+        fc.array(own, { maxLength: 3 }),
+        fc.array(own, { maxLength: 3 }),
+        fc.nat(),
+        fc.nat(),
         fc.constantFrom('', '# '),
         fc.constantFrom('\n', '\n\n'),
         fc.constantFrom('', '\n'),
-        (start, both, mine, theirs, mark, gap, end) => {
+        (start, both, mine, theirs, from, to, mark, gap, end) => {
           const paragraph = named(start).join(' ')
           const shared = named(['', ...both])
+          const moved = [...shared]
+          moved.splice(to % moved.length, 0, ...moved.splice(from % moved.length, 1))
           const base = paragraph + end
           const local = mark + around(shared, mine).join(' ') + end
-          const remote = mark + around(shared, theirs).join(' ') + gap + paragraph + end
+          const remote = mark + around(moved, theirs).join(' ') + gap + paragraph + end
           expect(saidTooOften(base, local, remote)).toEqual([])
           expect(saidTooOften(base, remote, local)).toEqual([])
           for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {

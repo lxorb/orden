@@ -386,6 +386,10 @@ function sharedTwice(base: string, local: string, remote: string): { bases: (str
         }
       }
     }
+    const fresh = (list: readonly string[]) => wordsOf(list.filter((word) => !known.has(word)).join(' '))
+    const there = fresh(others)
+    const alike = [...fresh(ours)].map(([word, count]) => word.repeat(Math.min(count, there.get(word) ?? 0)))
+    if (alike.join('').replace(/[^\p{L}\p{N}]+/gu, '').length >= RUN) shared = true
     if (shared) {
       met.push({
         from: group.reduce((low, one) => Math.min(low, one.edit.from), Infinity),
