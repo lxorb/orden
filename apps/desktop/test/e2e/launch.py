@@ -25,7 +25,8 @@ passes and looking for updates on a port nothing listens on; see probe_app.py:
 Its own identifier rather than a `.probe` one, because the app holds a single-instance
 lock keyed by it: a launch made while another build with the same identifier is
 running hands its arguments over and exits without a window. `--exe` and
-`--identifier` point at another build, which is how two builds are compared.
+`--identifier` point at another build, which is how two builds are compared; without
+them it is `ORDEN_PROBE_EXE` and `ORDEN_PROBE_IDENTIFIER`, the probe build CI made.
 
 **Cold** is a first launch: the identifier's own folders are wiped before each one, so
 the webview starts on a profile it has never seen, and nothing about the last window -
@@ -61,7 +62,7 @@ import winreg
 ROOT = pathlib.Path(__file__).resolve().parents[4]
 APP = ROOT / "apps" / "desktop"
 sys.path.insert(0, str(ROOT / "scripts"))
-from probe_app import close_app, main_window, run_probe  # noqa: E402
+from probe_app import close_app, family, main_window, parents, run_probe  # noqa: E402
 IDENTIFIER = "so.orden.Orden.launch"
 EXE = APP / "src-tauri" / "target" / "release" / "orden.exe"
 PATIENCE = 45
@@ -86,7 +87,7 @@ def roaming(identifier: str) -> pathlib.Path:
 def local(identifier: str) -> pathlib.Path:
     return pathlib.Path(os.environ["LOCALAPPDATA"]) / identifier
 def wipe(identifier: str) -> None:
-    if ".launch" not in identifier:
+    if ".launch" not in identifier and ".probe." not in identifier:
         raise SystemExit(f"{identifier} is not a launch probe's identifier; nothing is wiped")
     for folder in (roaming(identifier), local(identifier)):
         for _ in range(20):
@@ -229,7 +230,7 @@ def launched(
     cold: bool,
     then=None,
     args: dict | None = None,
-) -> dict | None:
+) -> dict:
     if cold:
         wipe(identifier)
     trace = trace_file(identifier)
@@ -245,12 +246,15 @@ def launched(
     app = run_probe(exe, env=environment, quiet=True)
     shown: float | None = None
     read: dict | None = None
+    pids = {app.pid}
     try:
         until = begun + PATIENCE
         while time.perf_counter() < until:
             if app.poll() is not None:
-                say("the process ended by itself: another build holds this identifier's lock?")
-                return None
+                raise SystemExit(
+                    f"the app ended by itself after {time.perf_counter() - begun:.1f} s, "
+                    "before the launch order finished: another build holds this identifier's lock?"
+                )
             if shown is None and main_window(app.pid):
                 shown = (time.perf_counter() - begun) * 1000
             if shown is not None:
@@ -258,38 +262,28 @@ def launched(
                 if read and any(one["step"] == LAST for one in read["steps"]):
                     break
             time.sleep(PEEK if shown is None else 0.1)
-        if then is not None and read is not None:
+        else:
+            read = last_line(trace)
+            reached = read["steps"][-1]["step"] if read and read["steps"] else "none"
+            raise SystemExit(
+                f"no line with '{LAST}' in {trace} after {PATIENCE} s: "
+                f"window {f'shown at {shown:.0f} ms' if shown is not None else 'never shown'}, "
+                f"trace {'there' if trace.exists() else 'never written'}, its last step {reached}"
+            )
+        pids |= family(app.pid)
+        if then is not None:
             read = then(app, read) or read
     finally:
         if not close_app(app, seconds=20):
             app.kill()
             app.wait(timeout=30)
-        settled(identifier)
-    if read is None:
-        return None
+        settled(pids)
     if shown is not None:
         read["steps"].append({"step": SHOWN, "at": shown})
     return read
-def settled(identifier: str, patience: float = 30) -> None:
-    try:
-        import psutil
-    except ImportError:
-        time.sleep(2.0)
-        return
+def settled(pids: set[int], patience: float = 30) -> None:
     until = time.monotonic() + patience
-    while time.monotonic() < until:
-        alive = False
-        for one in psutil.process_iter(["name", "cmdline"]):
-            try:
-                if one.info["name"] == "msedgewebview2.exe" and identifier in " ".join(
-                    one.info["cmdline"] or []
-                ):
-                    alive = True
-                    break
-            except (psutil.Error, TypeError):
-                continue
-        if not alive:
-            return
+    while pids & parents().keys() and time.monotonic() < until:
         time.sleep(0.2)
 def opened_note(identifier: str):
     def run(_app, read: dict) -> dict:
@@ -370,15 +364,13 @@ def phases(medians: dict[str, float]) -> list[str]:
     return [
         f"{label} {medians[name]:.0f}" if name in medians else f"{label} -" for name, label in PHASES
     ]
-SILENT = "a cold launch writes no startup line"
-SILENT_ISSUE = "#2312"
 def main() -> int:
     if sys.platform != "win32":
         print("this drive launches a Windows build")
         return 0
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ask.add_argument("--exe", type=pathlib.Path, default=EXE)
-    ask.add_argument("--identifier", default=IDENTIFIER)
+    ask.add_argument("--exe", type=pathlib.Path, default=pathlib.Path(os.environ.get("ORDEN_PROBE_EXE") or EXE))
+    ask.add_argument("--identifier", default=os.environ.get("ORDEN_PROBE_IDENTIFIER") or IDENTIFIER)
     ask.add_argument("--runs", type=int, default=7, help="launches per row, cold and warm")
     ask.add_argument("--corpus", default="both", choices=["empty", "big", "both"])
     ask.add_argument("--only", choices=["cold", "warm"], help="one half of the table")
@@ -400,12 +392,8 @@ def main() -> int:
                 cold = []
                 for at in range(told.runs):
                     one = launched(told.exe, told.identifier, spaces, cold=True)
-                    if one:
-                        cold.append(one)
-                    say(f"cold {kind} {at + 1} of {told.runs}: {'read' if one else 'no line'}")
-                    if not one and not cold:
-                        print(f"KNOWN: {SILENT} ({SILENT_ISSUE})", flush=True)
-                        return 0
+                    cold.append(one)
+                    say(f"cold {kind} {at + 1} of {told.runs}: read")
                 after = load()
                 if cold:
                     kept[f"cold {kind}"] = cold
@@ -423,9 +411,8 @@ def main() -> int:
                 warm = []
                 for at in range(told.runs):
                     one = launched(told.exe, told.identifier, spaces, cold=False)
-                    if one:
-                        warm.append(one)
-                    say(f"warm {kind} {at + 1} of {told.runs}: {'read' if one else 'no line'}")
+                    warm.append(one)
+                    say(f"warm {kind} {at + 1} of {told.runs}: read")
                 after = load()
                 if warm:
                     kept[f"warm {kind}"] = warm
@@ -443,9 +430,9 @@ def main() -> int:
                             then=throttled(told.identifier, told.throttle),
                             args=port,
                         )
-                        if one and one.get("throttled", {}).get("marks"):
+                        if one.get("throttled", {}).get("marks"):
                             slowed.append(one["throttled"]["marks"])
-                        say(f"{told.throttle:g}x {kind} {at + 1} of {told.runs}: {'read' if one else 'no line'}")
+                        say(f"{told.throttle:g}x {kind} {at + 1} of {told.runs}: read")
                     if slowed:
                         native = statistics.median(
                             next(s["at"] for s in run["steps"] if s["step"] == "window: page requested")
@@ -468,7 +455,6 @@ def main() -> int:
     print()
     for line in summary:
         print(line)
-    print(f"KNOWN NO LONGER: {SILENT} ({SILENT_ISSUE}) - take it off the drive", flush=True)
     if told.json:
         told.json.write_text(json.dumps(kept, indent=1), encoding="utf-8")
     return 0
