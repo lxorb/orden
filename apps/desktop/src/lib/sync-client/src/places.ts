@@ -651,8 +651,9 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     }
     return true
   }
-  const owners = new Map([...wanted].map(([id, path]) => [space.key(path), id]))
+  let owners: Map<string, string> | undefined
   const rooms = (folder: string) => {
+    owners ??= new Map([...wanted].map(([id, path]) => [space.key(path), id]))
     for (let at = folder; at; at = folderOf(at)) {
       const room = space.at(at)
       if (room && space.key(wanted.get(room.id) ?? '') !== space.key(at)) return false

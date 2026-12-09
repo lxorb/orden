@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { hash32 } from '@orden/sync-core'
 import { Clock, Random, ReferenceAccount } from '@orden/sync-core/sim'
-import { awaitedGrowth, GROWS_AT_MOST, spent } from '../../../../../../scripts/growth'
+import { calls } from '../../../../../../scripts/growth'
 import { Engine } from './engine'
 import { localFirst, localSpaceId } from './local'
 import { MemoryDisk } from './memory-disk'
@@ -50,7 +50,7 @@ async function heard(size: number, note: boolean): Promise<number> {
     else await disk.writeBytes(path, new TextEncoder().encode(`bytes ${String(at)}`))
     paths.push(path)
   }
-  const took = await spent(async () => {
+  const made = await calls(async () => {
     if (!engine.ownWork(`${ROOT}/Dropped`)) await engine.created(`${ROOT}/Dropped`, true)
     for (const path of paths) {
       if (engine.ownWork(path) || engine.entryAt(path)) continue
@@ -59,16 +59,18 @@ async function heard(size: number, note: boolean): Promise<number> {
   })
   expect(space.entries.size).toBe(size + 1)
   expect(new Set([...space.paths().values()]).size).toBe(size + 1)
-  return took
+  return made
 }
 describe('a folder of many dropped into a space', () => {
   test.each([
     ['notes', true],
     ['files', false],
   ])(
-    'takes its %s in time that grows with them, not with their square',
+    'takes its %s with work that grows with them, not with their square',
     async (_said, note) => {
-      expect(await awaitedGrowth((size) => heard(size, note), 300)).toBeLessThan(GROWS_AT_MOST)
+      await heard(300, note)
+      const few = await heard(300, note)
+      expect(await heard(1200, note)).toBeLessThan(few * 6)
     },
     120_000,
   )
