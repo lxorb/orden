@@ -63,6 +63,18 @@ function copyOf(pane: HTMLElement, offsets: Offsets) {
   for (const [canvas, twin] of canvases) drawnOnto(canvas, twin)
   return { copy, scrolls }
 }
+export function paneLookOf(pane: HTMLElement): HTMLElement {
+  const copy = pane.cloneNode(true) as HTMLElement
+  copy.removeAttribute('data-pane')
+  copy.setAttribute('inert', '')
+  for (const one of copy.querySelectorAll('iframe, video, audio, object, embed')) one.remove()
+  for (const one of copy.querySelectorAll('[id], [data-box], [data-pane]')) {
+    one.removeAttribute('id')
+    one.removeAttribute('data-box')
+    one.removeAttribute('data-pane')
+  }
+  return copy
+}
 export function tabCopyOf(id: string, inherited: Map<Element, string>): HTMLElement | null {
   const tab = marked('box', id)
   const box = tab?.getBoundingClientRect()

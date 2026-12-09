@@ -55,7 +55,7 @@
     type Slot,
     WIDEST,
   } from './layout'
-  import { marked, shownBox, tabCopyOf } from './mirror'
+  import { marked, paneLookOf, shownBox, tabCopyOf } from './mirror'
   import { forgetLater, holdLater, later, laterFirst, letLaterGo } from './later'
   import { walk, wayOf } from './walk'
   import WindowFace from './WindowFace.svelte'
@@ -869,6 +869,7 @@
   }
   function enter() {
     const again = shown
+    priming = false
     if (!again) {
       entered = performance.now()
       holdLater()
@@ -1002,6 +1003,79 @@
     slides = []
   }
   const close = () => (tabOverview.open = false)
+  const PRIMED = { calm: 10, still: 40, most: 5000 }
+  let priming = $state(false)
+  let primerShot = $state<string | null>(null)
+  let primerPlain = $state<string | null>(null)
+  async function primerPicture(type: string): Promise<string | null> {
+    if (typeof OffscreenCanvas !== 'function') return null
+    const board = new OffscreenCanvas(1600, 1000)
+    const pen = board.getContext('2d')
+    if (!pen) return null
+    const style = getComputedStyle(document.documentElement)
+    pen.fillStyle = style.getPropertyValue('--bg').trim()
+    pen.fillRect(0, 0, board.width, board.height)
+    pen.fillStyle = style.getPropertyValue('--accent').trim()
+    pen.fillRect(0, 0, board.width, board.height / 4)
+    pen.fillStyle = style.getPropertyValue('--text').trim()
+    pen.font = '40px sans-serif'
+    for (let row = 1; row < 16; row++) pen.fillText('A page as its picture shows it', 40, row * 60)
+    const made = await board.convertToBlob({ type, quality: 0.6 })
+    return new Promise((done) => {
+      const reader = new FileReader()
+      reader.onload = () => done(typeof reader.result === 'string' ? reader.result : null)
+      reader.onerror = () => done(null)
+      reader.readAsDataURL(made)
+    })
+  }
+  void Promise.all(['image/jpeg', 'image/png'].map((type) => primerPicture(type).catch(() => null))).then(
+    ([shot, plain]) => {
+      primerShot = shot ?? null
+      primerPlain = plain ?? null
+      priming = !shown && !tabOverview.open
+    },
+  )
+  const primerWindows = $derived([
+    { picture: primerShot, x: 40.3, y: 60.7, w: 1100, h: 700, scale: 0.27 },
+    { picture: primerShot, x: 360.6, y: 60.7, w: 320, h: 320, scale: 1 },
+    { picture: primerShot, x: 40.3, y: 300.4, w: 320, h: 200, scale: 2.1 },
+    { picture: primerPlain, x: 760.2, y: 300.4, w: 320, h: 320, scale: 0.6 },
+    { picture: null, x: 760.2, y: 60.7, w: 320, h: 200, scale: 1.3 },
+  ])
+  const primerWindow = (x: number, y: number, w: number, h: number, scale: number) =>
+    drawn({ x, y, w: w * scale, h: h * scale, tab: 0, alpha: 1 }, w, h, cardCorner()).window
+  function primed(node: HTMLElement) {
+    const pane = workspace.panes.all.map((one) => marked('pane', one.id)).find((one) => one !== null)
+    const box = pane?.getBoundingClientRect()
+    if (pane && box && box.width > 0 && box.height > 0) {
+      const copy = paneLookOf(pane)
+      const head = pane.querySelector(':scope > .head')?.getBoundingClientRect().height ?? 0
+      const pose = { x: 700.4, y: 380.6, w: box.width * 0.3, h: (box.height - head) * 0.3, tab: 0, alpha: 1 }
+      const look = paneDrawn(pose, { x: 0, y: 0, zoom: 1 }, box, head, cardCorner(), 1, cornersOf(pane))
+      Object.assign(copy.style, look, {
+        position: 'fixed',
+        left: `${box.x}px`,
+        top: `${box.y}px`,
+        width: `${box.width}px`,
+        height: `${box.height}px`,
+        transformOrigin: '0 0',
+      })
+      node.append(copy)
+    }
+    const pictures = [...node.querySelectorAll('img')].map((one) =>
+      typeof one.decode === 'function' ? one.decode().catch(() => undefined) : Promise.resolve(),
+    )
+    const began = performance.now()
+    let calm = 0
+    let last = began
+    const next = (now: number) => {
+      calm = now - last < PRIMED.still ? calm + 1 : 0
+      last = now
+      if (calm < PRIMED.calm && now - began < PRIMED.most) requestAnimationFrame(next)
+      else priming = false
+    }
+    void Promise.all(pictures).then(() => requestAnimationFrame(next))
+  }
   $effect(() => {
     if (tabOverview.open) untrack(enter)
     else if (untrack(() => shown)) untrack(leave)
@@ -1458,6 +1532,47 @@
   }}
 />
 
+{#if priming && !shown}
+  <div class="primer" aria-hidden="true" inert use:primed>
+    {#each primerWindows as { picture, x, y, w, h, scale }, index (index)}
+      {@const look = primerWindow(x, y, w, h, scale)}
+      <span
+        class="window"
+        style:width="{w}px"
+        style:height="{h}px"
+        style:transform={look.transform}
+        style:border-radius={look.borderRadius}
+      >
+        <span class="face-box primed-face">
+          {#if picture}
+            <img src={picture} alt="" draggable="false" />
+            <img class="primed-plain" src={picture} alt="" draggable="false" />
+            <Cross />
+          {:else}
+            <span>{'Words a window shows as the overview opens. '.repeat(12)}</span>
+          {/if}
+        </span>
+        <span class="chip"><span class="chip-inner"><span class="chip-name">Overview</span></span></span>
+        <span class="ring"></span>
+      </span>
+    {/each}
+    {#each [primerShot, primerPlain] as picture, index (index)}
+      {#if picture}
+        <img
+          class="primed-shrunk"
+          src={picture}
+          alt=""
+          draggable="false"
+          style:width="{1120 / devicePixelRatio}px"
+          style:translate="{index * 40}px {index * 40}px"
+        />
+      {/if}
+    {/each}
+    <span class="closer primed-closer"><Cross /></span>
+    <span class="caption primed-caption"><Cross /><span class="caption-name">Overview</span></span>
+  </div>
+{/if}
+
 {#if shown}
   <div
     class="under"
@@ -1659,6 +1774,50 @@
     font-size: var(--overview-cell-name);
     opacity: 0;
     pointer-events: none;
+  }
+  .primer {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-float);
+    overflow: hidden;
+    opacity: 0.01;
+    pointer-events: none;
+  }
+  .primed-face {
+    width: 100%;
+    height: 100%;
+    padding: var(--space-4);
+    overflow: hidden;
+    background: var(--content-ground, var(--bg));
+  }
+  .primed-face img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--card-radius);
+    object-fit: cover;
+    object-position: top;
+  }
+  .primed-shrunk {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  .primed-face img.primed-plain {
+    translate: 50% 50%;
+    width: 50%;
+    height: 50%;
+    border-radius: 0;
+  }
+  .closer.primed-closer {
+    opacity: 1;
+    translate: 60px 60px;
+  }
+  .caption.primed-caption {
+    --overview-names: 1;
+    opacity: 1;
+    translate: 120px 60px;
   }
   .under {
     --overview-caption: var(--text-base);

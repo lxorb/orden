@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-const imported = vi.hoisted(() => ({ overview: false, read: 0 }))
+const imported = vi.hoisted(() => ({ overview: false, read: 0, asked: [] as string[] }))
+vi.mock('@orden/contracts', async (original) => ({
+  ...(await original<typeof import('@orden/contracts')>()),
+  askSheet: (id: string) => {
+    imported.asked.push(id)
+    return Promise.resolve()
+  },
+}))
 vi.mock('./faces.svelte', () => ({
   faces: {
     read: () => {
@@ -17,11 +24,12 @@ beforeEach(() => {
   })
   imported.overview = false
   imported.read = 0
+  imported.asked = []
 })
 afterEach(() => {
   vi.unstubAllGlobals()
 })
-test('once the app is idle after launch the overview is loaded, so its first opening imports nothing', async () => {
+test('once the app is idle after launch the overview is loaded and put up closed, so its first opening imports nothing and draws nothing new', async () => {
   const asked: (() => void)[] = []
   vi.stubGlobal('requestIdleCallback', (work: () => void) => asked.push(work))
   const { wakeFaces } = await import('./api')
@@ -30,6 +38,7 @@ test('once the app is idle after launch the overview is loaded, so its first ope
   expect(asked).toHaveLength(1)
   asked[0]?.()
   await vi.waitFor(() => expect(imported.overview).toBe(true))
+  await vi.waitFor(() => expect(imported.asked).toEqual(['overview']))
 })
 test('a lone Alt let go, the start of opening it, reads the overview’s pictures at once', async () => {
   vi.stubGlobal('requestIdleCallback', () => undefined)
