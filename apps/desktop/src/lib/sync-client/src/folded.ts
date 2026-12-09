@@ -114,7 +114,7 @@ export function foldedInto(space: SpaceState, mine: string, into: string): Chang
     space.entries.delete(mine)
     changes.push(remove('entries', mine))
     if (!theirs) {
-      const moved = { ...ours, id: into }
+      const moved = { ...ours, id: into, seq: ours.seq ?? 0 }
       space.entries.set(into, moved)
       changes.push(put('entries', moved))
     } else if (!theirs.local_path) {
