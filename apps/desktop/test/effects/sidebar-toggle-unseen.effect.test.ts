@@ -5,6 +5,20 @@ const { SidebarToggle } = await import('../../src/lib/titlebar/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 let shown: ReturnType<typeof mount>
 let toggle: HTMLButtonElement
+function standIns() {
+  Element.prototype.scrollIntoView = () => undefined
+  globalThis.ResizeObserver = class {
+    observe() {
+      // Nothing to measure.
+    }
+    unobserve() {
+      // Nothing to measure.
+    }
+    disconnect() {
+      // Nothing to measure.
+    }
+  }
+}
 beforeEach(() => {
   workspace.closePanel()
   shown = mount(SidebarToggle, { target: document.body, props: { unseen: true } })
@@ -33,19 +47,44 @@ test('is seen while the keyboard is on it, and said again once it leaves', () =>
   flushSync()
   expect(toggle.classList.contains('orden-said')).toBe(true)
 })
-test('the drawer head on a phone says it and does not show it, and the bar shows a way back', async () => {
-  Element.prototype.scrollIntoView = () => undefined
-  globalThis.ResizeObserver = class {
-    observe() {
-      // Nothing to measure.
-    }
-    unobserve() {
-      // Nothing to measure.
-    }
-    disconnect() {
-      // Nothing to measure.
-    }
+test.each([true, false])('a tablet shows one way to the list, upright %s', async (portrait) => {
+  standIns()
+  const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
+  const { default: Sidebar } = await import('../../src/lib/sidebar/src/Sidebar.svelte')
+  const { Titlebar } = await import('../../src/lib/titlebar/src/api')
+  workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
+  workspace.activeSpaceId = 'work'
+  workspace.tabs = []
+  viewport.device = 'tablet'
+  viewport.portrait = portrait
+  const host = document.createElement('div')
+  document.body.append(host)
+  const side = mount(Sidebar, { target: host, props: { side: 'left' } })
+  const bar = mount(Titlebar, { target: host, props: { onpalette: () => undefined } })
+  try {
+    flushSync()
+    const inBar = host.querySelector<HTMLButtonElement>('header [data-side-toggle="left"]')!
+    expect(inBar.classList.contains('orden-said')).toBe(false)
+    expect(inBar.getAttribute('aria-label')).toBe('Show left sidebar')
+    inBar.click()
+    flushSync()
+    expect(workspace.openOn('left')).toBeTruthy()
+    expect(!!host.querySelector('header [data-side-toggle="left"]')).toBe(portrait)
+    await expect.poll(() => host.querySelector('.head [data-side-toggle="left"]')).toBeTruthy()
+    const inHead = host.querySelector<HTMLButtonElement>('.head [data-side-toggle="left"]')!
+    expect(inHead.classList.contains('orden-said')).toBe(false)
+    inHead.click()
+    flushSync()
+    expect(workspace.openOn('left')).toBeFalsy()
+  } finally {
+    viewport.device = 'desktop'
+    viewport.portrait = false
+    void unmount(bar, { outro: false })
+    void unmount(side, { outro: false })
   }
+})
+test('the drawer head on a phone says it and does not show it, and the bar shows a way back', async () => {
+  standIns()
   const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
   const { fullscreen } = await import('../../src/lib/ui-kit/src/api')
   const { default: Sidebar } = await import('../../src/lib/sidebar/src/Sidebar.svelte')

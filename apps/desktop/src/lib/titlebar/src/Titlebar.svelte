@@ -10,7 +10,7 @@
   import { TopStrips } from '../../pane-tree/src/api'
   import { HEADED_KINDS, TAB_KINDS } from '../../tab-kinds/src/api'
   import { closeWindow, currentWindow, isDesktop, platform } from '../../platform/src/api'
-  import { scratchpadOn, swipeOpens, tabOverview, toggleTabOverview, workspace } from '../../workspace/src/api'
+  import { scratchpadOn, tabOverview, toggleTabOverview, workspace } from '../../workspace/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { WindowState } from '../../windows/src/api'
   import { topRow } from '../../panes/src/api'
@@ -24,7 +24,6 @@
     onback?: () => void
     panes?: number
   } = $props()
-  const swiped = $derived(swipeOpens())
   const BACK_MARK = 'M8.2 2.2 3.9 6.5l4.3 4.3'
   const MORE_MARK = 'M3 6.5h.1M6.5 6.5h.1M10 6.5h.1'
   const SHARE_MARK = 'M6.5 1.8v6.4M4 4.3l2.5-2.5L9 4.3M3.6 6.8v3.4a1 1 0 0 0 1 1h3.8a1 1 0 0 0 1-1V6.8'
@@ -185,7 +184,7 @@
 
 {#snippet leftToggle()}
   {#if !listless}
-    <SidebarToggle unseen={swiped} />
+    <SidebarToggle />
   {/if}
 {/snippet}
 
@@ -209,7 +208,7 @@
       <button class="orden-glyph back" data-phone-back aria-label="Back" onclick={onback}>
         <svg viewBox="0 0 13 13"><path d={BACK_MARK} /></svg>
       </button>
-    {:else}
+    {:else if !sideHolds}
       {@render leftToggle()}
     {/if}
 
@@ -461,7 +460,7 @@
   .back svg {
     stroke-width: 1.4;
   }
-  :global([data-touch]) header:has(> :global([data-side-toggle='left']:not(.orden-said))) {
+  :global([data-touch]) header:has(> :global([data-side-toggle='left'])) {
     padding-inline-start: var(--inset-left);
   }
   :global([data-touch]) header:has(> [data-phone-back]) {

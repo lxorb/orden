@@ -515,13 +515,16 @@
             <svg viewBox="0 0 13 13"><path d={tool.mark} /></svg>
           </button>
         {/each}
+        {#if side === 'right' && viewport.drawer && viewport.device === 'tablet'}
+          <SidebarToggle side="right" />
+        {/if}
       </div>
     {/snippet}
 
     {#if side === 'left'}
       <div class="head" data-region="space">
-        {#if viewport.drawer || (!viewport.touch && !shut)}
-          <SidebarToggle unseen={swipeOpens()} />
+        {#if viewport.drawer || !shut}
+          <SidebarToggle unseen={phoneTabs && swipeOpens()} />
         {/if}
 
         <SpaceSwitcher />
@@ -870,6 +873,9 @@
     min-height: var(--header-height);
     padding: 0 var(--space-1);
   }
+  :global([data-device='tablet']) .head {
+    padding-inline-start: 0;
+  }
   :global([data-lights]) .head {
     padding-inline-start: var(--traffic-lights);
   }
@@ -892,6 +898,10 @@
   }
   :global([data-drawer]) aside.right .switch {
     padding-top: calc(var(--space-2) + var(--inset-top));
+  }
+  :global([data-device='tablet'][data-drawer]) aside.right .switch {
+    padding-top: var(--inset-top);
+    padding-inline-end: var(--inset-right);
   }
   .switch .orden-segmented {
     flex: 0 1 auto;
