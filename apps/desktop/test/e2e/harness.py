@@ -197,10 +197,16 @@ class Lost:
             self.context.unroute(piece, self.refuse)
 def lose(page: Any, *pieces: str) -> Lost:
     return Lost(page, pieces)
+LIVE_SOCKETS = re.compile(r"^wss?://([^/]+\.)?orden\.so/")
+def off_the_live_server(context: Any) -> None:
+    with_sockets = getattr(context, "route_web_socket", None)
+    if with_sockets:
+        with_sockets(LIVE_SOCKETS, lambda socket: socket.close(code=1006))
 def answering(browser: Any) -> Any:
     made_context = browser.new_context
     made_page = browser.new_page
     def answered(context: Any, first_look: bool) -> None:
+        off_the_live_server(context)
         if not first_look:
             context.add_init_script(BUILT_IN)
     def new_context(*args: Any, first_look: bool = False, **options: Any) -> Any:
@@ -670,6 +676,7 @@ class Drive:
     def persistent(self, play: Any, profile: Path, **options: Any) -> Any:
         options.setdefault("channel", os.environ.get("ORDEN_BROWSER", "chromium"))
         context = play.chromium.launch_persistent_context(user_data_dir=str(profile), **options)
+        off_the_live_server(context)
         context.add_init_script(BUILT_IN)
         return context
     def page(self, browser: Any, errors: bool = True, **options: Any) -> Any:

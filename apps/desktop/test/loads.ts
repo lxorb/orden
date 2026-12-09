@@ -112,3 +112,11 @@ globalThis.fetch = wrapped(realFetch, (input: string | URL | Request, init?: Req
     ? Promise.reject(new TypeError('a test may not reach the live server'))
     : realFetch(input, init),
 )
+const RealSocket = globalThis.WebSocket as typeof WebSocket | undefined
+if (RealSocket) {
+  globalThis.WebSocket = class extends RealSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(LIVE.test(new URL(url).hostname) ? 'ws://127.0.0.1:9/' : url, protocols)
+    }
+  }
+}
