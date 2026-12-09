@@ -273,7 +273,10 @@ function apart(base: string, side: readonly Edit[], other: readonly Edit[]): Edi
       to: one.to + edit.from,
       insert: one.insert,
     }))
-    return finer.length > 1 && finer.every((one) => one.from === one.to) ? finer : [edit]
+    const whole = (one: Edit) =>
+      !(WORDY.test(one.insert.slice(-1)) && WORDY.test(base.charAt(one.to))) &&
+      !(WORDY.test(base.charAt(one.from - 1)) && WORDY.test(one.insert.charAt(0)))
+    return finer.length > 1 && finer.every((one) => one.from === one.to && whole(one)) ? finer : [edit]
   })
 }
 function applied(base: string, side: readonly Edit[]): string {
@@ -293,12 +296,25 @@ function besideACopy(base: string, edit: Edit): boolean {
     piece !== '' && (base.slice(at - piece.length, at) === piece || base.slice(after, after + piece.length) === piece)
   return copied(base.slice(edit.from, edit.to), edit.from, edit.to) || copied(edit.insert, edit.from, edit.from)
 }
+function counted(text: string): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const word of text.split(/\s+/)) if (word) counts.set(word, (counts.get(word) ?? 0) + 1)
+  return counts
+}
+function wordsHeld(base: string, once: string, other: string): boolean {
+  const before = counted(base)
+  const there = counted(other)
+  return [...counted(once)].every(
+    ([word, count]) => count <= (before.get(word) ?? 0) || count <= (there.get(word) ?? 0),
+  )
+}
 function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], other: string): Edit[] {
   const whole = cost(edits(base, other, 'semantic'))
   return side.filter((edit) => {
     if (!besideACopy(base, edit) || others.some((one) => sameEdit(one, edit))) return true
-    const rest = cost(edits(applied(base, [edit]), other, 'semantic'))
-    return rest + cost([edit]) !== whole
+    const once = applied(base, [edit])
+    const rest = cost(edits(once, other, 'semantic'))
+    return rest + cost([edit]) !== whole || !wordsHeld(base, once, other)
   })
 }
 export function analyse(base: string, local: string, remote: string): Analysis {

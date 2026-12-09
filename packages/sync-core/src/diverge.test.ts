@@ -42,6 +42,66 @@ function cleanLinesAreWhole(base: string, local: string, remote: string, merge: 
     extra: out.filter((line) => !owed.includes(line)),
   }
 }
+function lostTyped(base: string, local: string, remote: string, times: { local: number; remote: number }) {
+  const lost: string[] = []
+  for (const merged of [undefined, crdtMerge(base, local, remote)]) {
+    const result = diverge(base, local, remote, times, merged)
+    if (result.resolution === null) continue
+    const both = result.settled === 'both'
+    const kept = (side: 'local' | 'remote') => both || result.overlaps.some((overlap) => overlap.newer !== side)
+    const typed = [...(kept('local') ? [] : [local]), ...(kept('remote') ? [] : [remote])]
+      .flatMap((text) => text.split(/\s+/))
+      .filter((word) => /^mk\d+z$/.test(word))
+    lost.push(...typed.filter((word) => !result.resolution?.split(/\s+/).includes(word)))
+  }
+  return lost
+}
+describe('diverge loses no typed word it does not keep as a version (lxorb/orden-issues#2049)', () => {
+  test.each([
+    [
+      '# Ideas\n\nA long paragraph about what comes next.\n',
+      '# Ideas the mk24z on mk4z plan\n\nA long paragraph ship the mk13z mk3z eggs we about what comes next.\n',
+      '# Ideas mk10z\n mk7z plan review\nA long paragraph about what comes next. on mk5z\n',
+    ],
+    [
+      'We ship on Monday after the review.\n\n- milk\n- eggs\n',
+      'We ship on Monday after eggs we mk2z the review. milk on mk25z after\n\n- milk\n- eggs\n',
+      'We ship on Monday after the review. after mk15z\n- milk\n- eggs\n',
+    ],
+    ['- milk\n- eggs\n', '- milk mk2z\n- eggs\n', '- mil mk6z review\n- eggs\n'],
+  ])('%j', (base, local, remote) => {
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+      expect(lostTyped(base, local, remote, times)).toEqual([])
+      expect(lostTyped(base, remote, local, times)).toEqual([])
+    }
+  })
+  test('property: words typed and cut on both sides', () => {
+    const at = fc.double({ min: 0, max: 1, noNaN: true })
+    const step = fc.oneof(
+      fc.record({ at, words: fc.array(fc.constantFrom('the', 'plan', 'we', 'milk', 'after'), { maxLength: 3 }) }),
+      fc.record({ at, cut: fc.integer({ min: 1, max: 20 }) }),
+    )
+    const base = fc.constantFrom(
+      '# Ideas\n\nA long paragraph about what comes next.\n',
+      'We ship on Monday after the review.\n\n- milk\n- eggs\n',
+    )
+    let marker = 0
+    const typed = (text: string, steps: readonly { at: number; words?: string[]; cut?: number }[]) =>
+      steps.reduce((now, one) => {
+        let spot = Math.floor(one.at * now.length)
+        if (one.cut) return now.slice(0, spot) + now.slice(spot + one.cut)
+        while (spot < now.length && !/\s/.test(now.charAt(spot))) spot++
+        marker += 1
+        return `${now.slice(0, spot)} ${[...(one.words ?? []), `mk${String(marker)}z`].join(' ')}${now.slice(spot)}`
+      }, text)
+    fc.assert(
+      fc.property(base, fc.array(step, { maxLength: 6 }), fc.array(step, { maxLength: 6 }), (text, mine, theirs) => {
+        expect(lostTyped(text, typed(text, mine), typed(text, theirs), LOCAL_NEWER)).toEqual([])
+      }),
+      { numRuns: 2000 },
+    )
+  })
+})
 describe('diverge', () => {
   test('the same line taken out on both sides beside its copy, with a heading changed here, loses no other line', () => {
     const base = '# Shop\n- [ ] milk\n- [ ] milk\n- [ ] eggs\n'
