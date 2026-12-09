@@ -5,7 +5,6 @@ import { describe, expect, test } from 'vitest'
 import { ROOT, walk } from './files'
 
 const SHARED = 'scripts/native_app.py'
-const AFTER_2088 = ['apps/desktop/test/agents/run.py']
 const WORKFLOWS = join(ROOT, '.github', 'workflows')
 const DRIVE =
   /(?:scripts|test\/e2e|test\/agents|desktop-electron\/test)\/[\w-]*(?:drive|probe|e2e|run-all|launch|suite|parity|measure|check|soak|run)[\w-]*\.(?:py|ts|sh|mjs)\b/
@@ -66,7 +65,7 @@ describe('a drive waits for the app through native_app.endpoint (lxorb/orden-iss
     expect(waitsByItself(readFileSync(join(ROOT, SHARED), 'utf8'))).toBe(true)
   })
   test('no drive keeps a wait for automation.json of its own', () => {
-    const own = sources.filter((path) => path !== SHARED && !AFTER_2088.includes(path))
+    const own = sources.filter((path) => path !== SHARED)
     expect(own.filter((path) => waitsByItself(readFileSync(join(ROOT, path), 'utf8')))).toEqual([])
   })
   test('the shared wait stops when the app ends and says what it saw, and takes the secret the app wrote', () => {

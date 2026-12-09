@@ -47,7 +47,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(HERE))
+import crash_told  # noqa: E402
 from fake_agent import Endpoint, Mcp, Sidebar  # noqa: E402
+from native_app import endpoint, state  # noqa: E402
 from pages import CANARY, Site  # noqa: E402
 SCENARIOS = HERE / "scenarios"
 SPACE = "Agent harness"
@@ -118,25 +120,20 @@ def seeded(identifier: str, agents: bool) -> tuple[str, str]:
     elif kept.exists():
         kept.unlink()
     return secret, token
-def endpoint(identifier: str, pid: int, seconds: float = 90) -> tuple[int, str]:
-    path = config_dir(identifier) / "automation.json"
-    until = time.perf_counter() + seconds
-    while time.perf_counter() < until:
-        try:
-            said = json.loads(path.read_text(encoding="utf-8-sig"))
-            if said.get("port") and int(said.get("pid") or 0) == pid:
-                return int(said["port"]), str(said["secret"])
-        except (OSError, ValueError):
-            pass
-        time.sleep(0.2)
-    raise SystemExit(f"the probe never wrote {path}")
 class Probe:
-    def __init__(self, exe: pathlib.Path, identifier: str, spaces: pathlib.Path, env: dict[str, str] | None = None) -> None:
+    def __init__(
+        self, exe: pathlib.Path, identifier: str, spaces: pathlib.Path, env: dict[str, str] | None = None, ready: bool = True
+    ) -> None:
         from probe_app import main_window, run_probe
         self.exe = exe
         self.identifier = identifier
         self.app = run_probe(exe, env={**os.environ, "ORDEN_SPACES_DIR": str(spaces), **(env or {})}, quiet=True)
-        self.port, self.secret = endpoint(identifier, self.app.pid)
+        up = endpoint(config_dir(identifier), self.app.pid, tell=False)
+        self.port, self.secret = up.port, up.secret
+        if ready and not (up.until("true", 60) and crash_told.tell(up.port, up.secret)):
+            raise SystemExit(f"the probe never answered an eval: {state(config_dir(identifier), self.app.pid)}")
+        if ready and not up.until("!!orden.workspace", 120):
+            raise SystemExit(f"the probe's workspace never came up: {state(config_dir(identifier), self.app.pid)}")
         until = time.perf_counter() + 90
         while time.perf_counter() < until and not main_window(self.app.pid):
             time.sleep(0.2)
@@ -474,7 +471,7 @@ def launch_cost(args: argparse.Namespace) -> int:
                 trace = logs_dir(args.identifier) / "startup-trace.log"
                 if trace.exists():
                     trace.unlink()
-                probe = Probe(args.exe, args.identifier, spaces, env={"ORDEN_TRACE_STARTUP": "1"})
+                probe = Probe(args.exe, args.identifier, spaces, env={"ORDEN_TRACE_STARTUP": "1"}, ready=False)
                 time.sleep(12)
                 pids = family(probe.app.pid)
                 probe.close()
