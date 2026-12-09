@@ -62,6 +62,7 @@ export function start(): () => void {
   mark('start')
   collectErrors()
   void startup.turn('doors').then(async () => (await stallWatch()).watchStalls())
+  void startup.turn('doors').then(async () => (await import('./repaints/src/api')).repaints.watch())
   void startup.turn('doors').then(async () => (await frontWatch()).watchFronts())
   void startup
     .turn('doors')

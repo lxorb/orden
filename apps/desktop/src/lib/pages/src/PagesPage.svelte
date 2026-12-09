@@ -167,17 +167,6 @@
     element.getContext('2d')?.drawImage(image, 0, 0)
     paperWide = image.width
   })
-  $effect(() => {
-    const element = sheet
-    if (!element) return
-    const again = () => {
-      const image = paper
-      if (image?.width) element.getContext('2d')?.drawImage(image, 0, 0)
-      else tries += 1
-    }
-    element.addEventListener('contextrestored', again)
-    return () => element.removeEventListener('contextrestored', again)
-  })
   onDestroy(() => (paper = null))
   const WORDS_AFTER = 200
   let words = $state<HTMLDivElement>()

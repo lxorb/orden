@@ -7,6 +7,7 @@ import { PDF_TO_CSS } from './pages'
 import { runsOfItems, textOfRuns } from './find'
 import type { AwayDraw } from './paper-away'
 import { fileBytes, pathKey, placesOf, samePath, idle, mark } from '../../platform/src/api'
+import { repaints } from '../../repaints/src/api'
 import { isPagesTarget } from '@orden/markdown/links'
 import { paperOf as ownPaper } from '@orden/markdown/pages'
 import { SvelteMap } from 'svelte/reactivity'
@@ -84,6 +85,7 @@ export function paperOf(
 ): Promise<Paper | null> {
   const one = heldOf(at)
   if (!one || signal?.aborted) return Promise.resolve(null)
+  forgetLost()
   const key = `${String(number)}@${String(density)}`
   const waiting = queue.find((job) => job.one === one && keyOfJob(job) === key)
   const already = one.drawn.get(key)
@@ -102,6 +104,21 @@ export function paperOf(
   one.drawn.set(key, asked)
   void pump()
   return asked
+}
+let drawnSince = 0
+function forgetLost() {
+  if (drawnSince === repaints.now) return
+  drawnSince = repaints.now
+  for (const one of held.values()) {
+    const waiting = new Set(queue.filter((job) => job.one === one).map(keyOfJob))
+    for (const [key, drawing] of one.drawn) {
+      if (waiting.has(key)) continue
+      one.drawn.delete(key)
+      void drawing.then((paper) => paper?.image.close())
+    }
+    one.recent = []
+    one.pixels.clear()
+  }
 }
 function wants(job: Job, signal: AbortSignal | undefined) {
   if (!signal) {
@@ -503,7 +520,7 @@ export class PapersHeld {
 }
 const editions = new SvelteMap<string, number>()
 export function paperEdition(at: PaperAt): number {
-  let edition = 0
+  let edition = repaints.now
   for (const place of paperPlaces(at.file, at.note, at.root)) {
     edition += editions.get(pathKey(place)) ?? 0
   }

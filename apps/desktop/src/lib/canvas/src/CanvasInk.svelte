@@ -6,6 +6,7 @@
   import { InkTiles, wantedBy } from './tiles'
   import { LiveTiles } from './live-tiles'
   import { TileShelf } from './shelf'
+  import { repaints } from '../../repaints/src/api'
   import { pixelRatio } from '../../ui-controls/src/api'
   import { eachFrame } from './each-frame'
 
@@ -124,6 +125,13 @@
     everDrawn = true
     filling ||= requestAnimationFrame(fill)
   })
+  let repainted = untrack(() => repaints.now)
+  $effect(() => {
+    if (repaints.now === repainted) return
+    repainted = repaints.now
+    tiles.remove()
+    filling ||= requestAnimationFrame(fill)
+  })
   let was: Camera | null = null
   $effect(() => {
     const now = camera
@@ -146,7 +154,7 @@
     const one = live
     const guessed = ahead
     const into = above
-    const at = `${camera.x} ${camera.y} ${camera.scale} ${width} ${height} ${ratio}`
+    const at = `${camera.x} ${camera.y} ${camera.scale} ${width} ${height} ${ratio} ${repaints.now}`
     if (!one || !into || !paints()) {
       if (!wet?.ink.stroke) return
       untrack(() => rasterise(levelNow()))

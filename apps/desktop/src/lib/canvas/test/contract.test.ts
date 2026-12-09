@@ -12,13 +12,18 @@ test('the module stands on its own opens the canvas itself only through its door
   expect(loaded).not.toContain('./Canvas.svelte')
   expect(api).toMatch(/export const loadCanvas = \(\) =>[^;]*import\('\.\/Canvas\.svelte'\)/)
 })
-test('no drawing surface asks for a desynchronized backing, which drops its alpha and shows black on Chromium', () => {
+const asking = (words: RegExp): string[] => {
   const app = join(HERE, '../..')
-  const asking = readdirSync(app, { recursive: true, encoding: 'utf8' })
+  return readdirSync(app, { recursive: true, encoding: 'utf8' })
     .map((path) => path.split('\\').join('/'))
     .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts'))
-    .filter((path) => readFileSync(join(app, path), 'utf8').includes('desynchronized'))
-  expect(asking).toEqual([])
+    .filter((path) => words.test(readFileSync(join(app, path), 'utf8')))
+}
+test('no drawing surface asks for a desynchronized backing, which drops its alpha and shows black on Chromium', () => {
+  expect(asking(/desynchronized/)).toEqual([])
+})
+test('no drawing surface is opaque, as an opaque one shows black once the GPU process has died', () => {
+  expect(asking(/getContext\([^)]*alpha: false/)).toEqual([])
 })
 const plane = {
   nodes: [

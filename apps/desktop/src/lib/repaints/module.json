@@ -1,0 +1,5 @@
+{
+  "name": "repaints",
+  "layer": "foundation",
+  "dependsOn": ["platform"]
+}

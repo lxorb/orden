@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import File from 'lucide/dist/esm/icons/file.mjs'
   import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
   import ScrollText from 'lucide/dist/esm/icons/scroll-text.mjs'
@@ -19,6 +20,7 @@
     outlineKit,
   } from '../../ui-kit/src/api'
   import { densityFor, paperOf } from '../../pdf/src/api'
+  import { repaints } from '../../repaints/src/api'
   import { sameSheet, type SheetDrawn, sheetDrawn, shelvesOf, shownOf, thumbSize } from './thumbs'
   import { pages as showing } from './showing.svelte'
   import { PATTERN_ICONS, PATTERN_WORDS } from './templates'
@@ -134,9 +136,9 @@
   const seen = new Set<string>()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- the draws under way, not anything rendered
   const drawing = new Map<string, AbortController>()
-  const painted = new WeakMap<HTMLCanvasElement, Canvas>()
-  const drawnAs = new WeakMap<HTMLCanvasElement, SheetDrawn>()
-  const inks = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+  let painted = new WeakMap<HTMLCanvasElement, Canvas>()
+  let drawnAs = new WeakMap<HTMLCanvasElement, SheetDrawn>()
+  let inks = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
   const watcher =
     typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(sighted, { rootMargin: '50% 0px' })
   $effect(() => () => {
@@ -226,8 +228,15 @@
     ctx.drawImage(paper.image, 0, 0, element.width, element.height)
     ctx.drawImage(inked, 0, 0)
   }
+  let repainted = untrack(() => repaints.now)
   let timer = 0
   $effect(() => {
+    if (repaints.now !== repainted) {
+      repainted = repaints.now
+      painted = new WeakMap()
+      drawnAs = new WeakMap()
+      inks = new WeakMap()
+    }
     follows(store?.canvas)
     follows(palette)
     window.clearTimeout(timer)

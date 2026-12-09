@@ -24,7 +24,7 @@ function grainOf(ctx: Paintable, colour: string): CanvasPattern | null {
   const tile = document.createElement('canvas')
   tile.width = GRAIN
   tile.height = GRAIN
-  const paint = tile.getContext('2d')
+  const paint = tile.getContext('2d', { willReadFrequently: true })
   if (!paint) {
     grains.set(colour, null)
     return null

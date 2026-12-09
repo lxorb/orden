@@ -3,6 +3,7 @@
   import { paintFar } from './far'
   import type { CanvasEdge, CanvasNode } from '@orden/markdown/canvas'
   import type { Box, Palette } from '../../plane/src/api'
+  import { repaints } from '../../repaints/src/api'
   import { pixelRatio } from '../../ui-controls/src/api'
 
   const {
@@ -56,7 +57,22 @@
   let frame = 0
   let painted = false
   $effect(() => {
-    follows(nodes, edges, picked, dimmed, skip, view, camera, originX, originY, width, height, palette, ratio)
+    follows(
+      nodes,
+      edges,
+      picked,
+      dimmed,
+      skip,
+      view,
+      camera,
+      originX,
+      originY,
+      width,
+      height,
+      palette,
+      ratio,
+      repaints.now,
+    )
     if (!element) return
     if (!painted) {
       painted = true

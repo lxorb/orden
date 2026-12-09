@@ -92,9 +92,10 @@ async function paperPage(file: Drawn, width: number): Promise<HTMLCanvasElement 
       const fit = sheetFor(at, MOST_PIXELS, window.devicePixelRatio || 1)
       sheet.width = fit.width
       sheet.height = fit.height
-      const context = sheet.getContext('2d', { alpha: false })
+      const context = sheet.getContext('2d')
       if (!context) return null
       await page.render({ canvas: sheet, canvasContext: context, viewport: at, ...fit.drawn }).promise
+      sheet.addEventListener('contextrestored', () => void redraw(sheet, file, width), { once: true })
       return sheet
     } finally {
       page.cleanup()
@@ -102,6 +103,10 @@ async function paperPage(file: Drawn, width: number): Promise<HTMLCanvasElement 
   } finally {
     await held.close()
   }
+}
+async function redraw(lost: HTMLCanvasElement, file: Drawn, width: number): Promise<void> {
+  const drawn = await paperPage(file, width).catch(() => null)
+  if (drawn) lost.replaceWith(drawn)
 }
 async function plane(file: Drawn): Promise<Element | null> {
   const port = portOf('canvas.pictures')

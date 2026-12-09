@@ -9,6 +9,7 @@
   import { type Camera, Coast, framing, graphPoint, nodeAt, panned, zoomed } from '../../camera/src/api'
   import { wheelPixels } from '../../ui-kit/src/api'
   import { relativeTo, stillness } from '../../platform/src/api'
+  import { repaints } from '../../repaints/src/api'
   import { parseQuery } from '@orden/scan/search/query'
   import { pixelRatio } from '../../ui-controls/src/api'
   import { theme } from '../../theme/src/api'
@@ -134,6 +135,7 @@
     const element = host
     if (!element) return
     follows(pixelRatio.now)
+    follows(repaints.now)
     const watcher = new ResizeObserver(() => resize())
     watcher.observe(element)
     resize()

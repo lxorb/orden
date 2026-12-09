@@ -80,6 +80,8 @@ class Sheet {
     return { width: this.width, height: this.height, close: () => undefined }
   }
 }
+const gpu = vi.hoisted(() => ({ now: 0 }))
+vi.mock('../../repaints/src/api', () => ({ repaints: gpu }))
 const { closeUpOf, densityFor, forgetPaper, holdPaper, PapersHeld, paperEdition, paperOf, paperRewritten } =
   await import('./paper')
 const AT = { file: 'Thick.pages.pdf', note: '/s/Thick.pages', root: '/s' }
@@ -103,6 +105,20 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 describe('the pages of a paper', () => {
+  test('are drawn again once the GPU was lost, as the pictures kept of them are blank', async () => {
+    const asked = () => paperOf(AT, 1, new AbortController().signal)
+    const first = asked()
+    await drawNext()
+    const was = await first
+    expect(await asked()).toBe(was)
+    const edition = paperEdition(AT)
+    gpu.now++
+    expect(paperEdition(AT)).not.toBe(edition)
+    const second = asked()
+    await drawNext()
+    expect(await second).not.toBe(was)
+    expect(held.drawn).toEqual(['1 at 1600', '1 at 1600'])
+  })
   test('are drawn one at a time, in the order they were asked for', async () => {
     const first = paperOf(AT, 1, new AbortController().signal)
     const second = paperOf(AT, 2, new AbortController().signal)
