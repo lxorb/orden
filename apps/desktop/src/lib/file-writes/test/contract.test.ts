@@ -16,7 +16,8 @@ vi.mock('../../platform/src/api', () => ({
     asked.push({ command, args })
     return Promise.resolve(command === 'save_asset' ? `${String(args.folder)}/${String(args.name)}` : undefined)
   },
-  oneWriteAt: <T>(_path: string, run: () => Promise<T>) => run(),
+  oneWriteAt: <T>(_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<T>) =>
+    run({ write: (work) => work() }),
   writeInTurn: (path: string, words: string) => void disk.set(path, words),
   writeTaking: (path: string, words: string) => void disk.set(path, words),
 }))

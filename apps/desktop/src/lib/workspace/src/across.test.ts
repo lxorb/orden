@@ -312,7 +312,7 @@ describe('one note in two windows', () => {
     expect(inA.latest).toBe('{"nodes":[2]}')
     expect(inA.dirty).toBe(false)
   })
-  test('a save whose turn another window took while this one was stuck writes nothing, and is owed again', async () => {
+  test('a save whose turn another window took while this one was stuck writes nothing stale, and saves again in its next turn', async () => {
     let steal: (() => void) | undefined
     let stolen = false
     vi.stubGlobal('navigator', {
@@ -343,11 +343,10 @@ describe('one note in two windows', () => {
     const inA = a.open(BASE)
     a.type(inA, 'FROM-A ')
     const saved = await a.save(inA)
-    expect(saved).toBeNull()
-    expect(disk.get(PATH)).toBe(`${BASE}FROM-B `)
-    expect(a.owed).toContain(inA)
-    expect(inA.latest).toContain('FROM-B')
-    expect(inA.latest).toContain('FROM-A')
+    expect(saved?.words).toBe(inA.latest)
+    expect(disk.get(PATH)).toBe(inA.latest)
+    expect(inA.latest.split('FROM-B')).toHaveLength(2)
+    expect(inA.latest.split('FROM-A')).toHaveLength(2)
   })
 })
 function random(seed: number) {

@@ -682,3 +682,42 @@ describe('a window on a busy computer, whose Web Locks answer late', () => {
     expect(await claimed).toBe(false)
   })
 })
+describe('an answer whose window got stuck', () => {
+  test('is written no more from that window once another took it, and the window learns it lost', async () => {
+    const held = new Map<string, string>()
+    const locks = {
+      request: (name: string, ...rest: unknown[]) => {
+        const run = rest.at(-1) as (lock: Lock | null) => unknown
+        if ((rest.length > 1 ? (rest[0] as LockOptions) : {}).ifAvailable && held.has(name))
+          return Promise.resolve(run(null))
+        held.set(name, 'here')
+        return Promise.resolve(run({ name } as Lock)).finally(() => {
+          if (held.get(name) === 'here') held.delete(name)
+        })
+      },
+      query: () => Promise.resolve({ held: [...held].map(([name, clientId]) => ({ name, clientId })), pending: [] }),
+    }
+    const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks })
+    onTestFinished(() => {
+      if (had) Object.defineProperty(navigator, 'locks', had)
+      else Reflect.deleteProperty(navigator, 'locks')
+    })
+    const thread = newThread('work', 'p', 'm')
+    thread.turns = [{ id: 'y1', role: 'you', at: 1, parts: [] }]
+    thread.answering = 'm1'
+    const lost = vi.fn()
+    expect(await claimAnswer(thread.id, lost)).toBe(true)
+    onTestFinished(() => unclaimAnswer(thread.id))
+    const before = writes.length
+    await keepThread(thread)
+    expect(writes).toHaveLength(before + 1)
+    held.set(`orden-ai-answer:${thread.id}`, 'there')
+    thread.title = 'Stale'
+    delete thread.answering
+    await keepThread(thread)
+    await keepThread(thread)
+    expect(writes).toHaveLength(before + 1)
+    expect(lost).toHaveBeenCalledOnce()
+  })
+})

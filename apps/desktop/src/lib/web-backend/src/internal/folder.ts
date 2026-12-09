@@ -40,11 +40,15 @@ export interface Piece {
   start?: number | undefined
   most?: number | undefined
 }
+interface Writes {
+  write<T>(work: () => Promise<T>): Promise<T>
+}
+const atOnce: Writes = { write: (work) => work() }
 export interface InternalWorld {
   now(): number
   key(): string
   foldsCase: boolean
-  exclusive?<T>(name: string, then: () => Promise<T>): Promise<T>
+  exclusive?<T>(name: string, then: (turn: Writes) => Promise<T>): Promise<T>
   newest?: { read(): number; write(gen: number): void }
   channel?(name: string, heard: (message: unknown) => void): { post(message: unknown): void; close(): void }
 }
@@ -187,7 +191,7 @@ export class InternalFolder {
     for (const listener of [...this.listeners]) listener(changes)
   }
   private async change(change: () => InternalChange[] | null): Promise<void> {
-    const run = async () => {
+    const run = async (turn: Writes) => {
       if ((this.world.newest?.read() ?? 0) > this.gen) this.stale = true
       await this.fresh()
       const paths = new Map(this.paths)
@@ -196,7 +200,7 @@ export class InternalFolder {
       const changes = change()
       if (changes === null && !this.stamps.size) return
       try {
-        await this.persist()
+        await this.persist(turn)
       } catch (error) {
         this.paths = paths
         this.trashed = trashed
@@ -206,9 +210,9 @@ export class InternalFolder {
       this.channel?.post({ gen: this.gen, changes: changes ?? [] })
       this.tell(changes ?? [])
     }
-    await (this.world.exclusive ? this.world.exclusive(`orden:internal:${this.name}`, run) : run())
+    await (this.world.exclusive ? this.world.exclusive(`orden:internal:${this.name}`, run) : run(atOnce))
   }
-  private async persist() {
+  private async persist(turn: Writes) {
     clearTimeout(this.stampTimer)
     const written: Written = {
       index: 1,
@@ -217,7 +221,7 @@ export class InternalFolder {
       trash: this.trashed,
     }
     const into: 0 | 1 = this.holding === 0 ? 1 : 0
-    await this.bytes.writeSlot(into, JSON.stringify(written))
+    await turn.write(() => this.bytes.writeSlot(into, JSON.stringify(written)))
     this.gen = written.gen
     this.world.newest?.write(written.gen)
     this.holding = into

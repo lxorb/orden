@@ -1004,8 +1004,8 @@ class Runner {
         await write()
         return
       }
-      await oneWriteAt(path, async () => {
-        await write()
+      await oneWriteAt(path, async (turn) => {
+        await turn.write(write)
         windows.say('words', { path, text })
       })
     },
@@ -1112,7 +1112,7 @@ class Runner {
             await lettingGo.drop(path)
             keptAway.went(path)
           },
-          turn: (path: string, run: () => Promise<boolean>) => oneWriteAt(path, run),
+          turn: (path, run) => oneWriteAt(path, run),
           ...(indexing ? { leaving: (one: Leaving) => indexing.leaving(one) } : {}),
         })
         if (went) await this.awayHeard(engine, false)

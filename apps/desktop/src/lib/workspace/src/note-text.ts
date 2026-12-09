@@ -169,7 +169,7 @@ async function writeOpen(open: NoteDoc, change: Change, keeping: Keeping): Promi
   return { path: change.path, content: before, after, edits: reverse(took.flat, took.edits) }
 }
 async function writeClosed(ws: HoldsNotes, change: Change, keeping: Keeping): Promise<Undone | null> {
-  const turn = await oneWriteAt(change.path, async () => {
+  const wrote = await oneWriteAt(change.path, async (turn) => {
     const read = await readText(change.path)
     if (read === null) return null
     const now = endingsLike(read, change.before)
@@ -179,12 +179,14 @@ async function writeClosed(ws: HoldsNotes, change: Change, keeping: Keeping): Pr
     if (!edits) return null
     const after = same ? change.after : applied(now, edits)
     const down = foreign ? appliedToFile(read, edits) : after
-    await keep(change.path, read, keeping)
-    await writeInTurn(change.path, down, false)
+    await turn.write(async () => {
+      await keep(change.path, read, keeping)
+      await writeInTurn(change.path, down, false)
+    })
     return { read, now, same, edits, after, down }
   })
-  if (turn === null) return null
-  const { read, now, same, edits, after, down } = turn
+  if (wrote === null) return null
+  const { read, now, same, edits, after, down } = wrote
   links.noteSaved(change.path, down)
   const late = ws.documentAt(change.path)
   if (late?.live.since(now.replace(/\r\n?/g, '\n'))) catchUp(late, edits, now, after)

@@ -22,6 +22,7 @@ import {
   breathe,
   inTurn,
   isDesktop,
+  type Turn,
 } from '../../../platform/src/api'
 import { holderOf, paperOf } from '@orden/markdown/pages'
 import { staleSnapshots } from '../../../snapshots/src/api'
@@ -413,7 +414,7 @@ function changeTrash(change: (entries: Trashed[]) => Trashed[]): Promise<void> {
   const run = () =>
     inTurn(
       () => TRASH_LOCK,
-      async () => saveTrash(change(await trashEntries())),
+      async (turn) => saveTrash(change(await trashEntries()), turn),
       TRASH_PATIENCE,
     )
   const mine = trashTurn.then(run, run)
@@ -423,9 +424,10 @@ function changeTrash(change: (entries: Trashed[]) => Trashed[]): Promise<void> {
 function trashId(): string {
   return `${now()}-${crypto.randomUUID().slice(0, 8)}`
 }
-async function saveTrash(entries: Trashed[]) {
+async function saveTrash(entries: Trashed[], turn: Turn) {
   const kept = new Set((await keptTrash()).map((one) => one.id))
-  await meta.put('trash', JSON.stringify(entries.filter((one) => !kept.has(one.id))))
+  const left = JSON.stringify(entries.filter((one) => !kept.has(one.id)))
+  await turn.write(() => meta.put('trash', left))
 }
 async function occupied(path: string, raw = false): Promise<boolean> {
   if (await files.get(path)) return true

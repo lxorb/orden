@@ -236,15 +236,17 @@ export async function retargetIn(
           }
           return doc.writeTo(target, words, knew, () => keepIt(before))
         })().catch(refused)
-      : await oneWriteAt(target, async () => {
+      : await oneWriteAt(target, async (turn) => {
           const got = await fresh()
           if (!got) return null
           const { before, words } = got
-          const late = open(absolute)
-          const edit = oneEdit(before, words)
-          if (late && edit) late.edited([edit], words)
-          await keepIt(before)
-          await writeInTurn(target, words, false)
+          await turn.write(async () => {
+            const late = open(absolute)
+            const edit = oneEdit(before, words)
+            if (late && edit) late.edited([edit], words)
+            await keepIt(before)
+            await writeInTurn(target, words, false)
+          })
           return words
         }).catch(refused)
     if (after === null) continue

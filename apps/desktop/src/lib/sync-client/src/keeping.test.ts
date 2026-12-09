@@ -401,8 +401,8 @@ describe('a browser that keeps only the words it uses', () => {
     const at = `${ROOT}/Ideas.md`
     const later = `${SEEDED[1]?.text ?? ''}\nwritten by the app meanwhile\n`
     let queue = Promise.resolve()
-    const turn = <T>(_path: string, run: () => Promise<T>): Promise<T> => {
-      const going = queue.then(run)
+    const turn = <T>(_path: string, run: (turn: { write<W>(work: () => Promise<W>): Promise<W> }) => Promise<T>) => {
+      const going = queue.then(() => run({ write: (work) => work() }))
       queue = going.then(
         () => undefined,
         () => undefined,

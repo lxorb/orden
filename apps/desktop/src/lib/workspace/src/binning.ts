@@ -43,15 +43,15 @@ export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binnin
       const { sync } = await import('../../sync-store/src/api')
       const back = sync.tracked(path)?.id ?? crypto.randomUUID()
       await ws.fileOps.doing({ ...gone, back }, () =>
-        oneWriteAt(path, () => invoke(isFolder ? 'delete_folder' : 'delete_note', { path })),
+        oneWriteAt(path, (turn) => turn.write(() => invoke(isFolder ? 'delete_folder' : 'delete_note', { path }))),
       )
       if (isFolder) return held && { content: '', folder: true, ...held, back }
       return words ? { content: content ?? '', back } : null
     }
     let trashId = ''
     await ws.fileOps.doing(gone, async () => {
-      const entry = await oneWriteAt(path, () =>
-        invoke<{ id: string }>('trash_item', { path, kind: isFolder ? 'folder' : 'note' }),
+      const entry = await oneWriteAt(path, (turn) =>
+        turn.write(() => invoke<{ id: string }>('trash_item', { path, kind: isFolder ? 'folder' : 'note' })),
       )
       trashId = entry.id
       return entry.id

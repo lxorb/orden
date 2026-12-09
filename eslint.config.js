@@ -127,6 +127,38 @@ const caughtAwaits = rule(
     },
   }),
 )
+const TURN_HOLDERS = new Set(['inTurn', 'oneWriteAt'])
+const PLATFORM = /(^|\/)platform\/src\/api$|^\.\/(locks|windows)$/
+function variableOf(scope, name) {
+  for (let at = scope; at; at = at.upper) {
+    const found = at.set.get(name)
+    if (found) return found
+  }
+  return null
+}
+const turnWrites = rule(
+  'problem',
+  {
+    turn: 'A run in a turn writes through turn.write, so a window whose turn another window took while it was stuck writes nothing stale: take the turn and write through it.',
+  },
+  (context) => ({
+    CallExpression(node) {
+      const { callee } = node
+      if (callee.type !== 'Identifier' || !TURN_HOLDERS.has(callee.name)) return
+      const scope = context.sourceCode.getScope(node)
+      const made = variableOf(scope, callee.name)?.defs[0]
+      if (made?.type !== 'ImportBinding' || !PLATFORM.test(made.parent.source.value)) return
+      const run = node.arguments[1]
+      if (run?.type === 'Identifier' && variableOf(scope, run.name)?.defs[0]?.type === 'Parameter') return
+      const turn =
+        (run?.type === 'ArrowFunctionExpression' || run?.type === 'FunctionExpression') &&
+        run.params[0]?.type === 'Identifier'
+          ? context.sourceCode.getDeclaredVariables(run).find((one) => one.name === run.params[0].name)
+          : null
+      if (!turn?.references.length) context.report({ node: run ?? node, messageId: 'turn' })
+    },
+  }),
+)
 const EFFECTS = new Set(['$effect', '$effect.pre'])
 function calleeName(callee) {
   if (callee.type === 'Identifier') return callee.name
@@ -573,6 +605,7 @@ export default tseslint.config(
           'clocked-limits': clockedLimits,
           'own-pickers': ownPickers,
           'caught-awaits': caughtAwaits,
+          'turn-writes': turnWrites,
         },
       },
     },
@@ -581,7 +614,7 @@ export default tseslint.config(
   {
     files: ['apps/desktop/src/**/*.{ts,svelte}', 'packages/**/*.{ts,svelte}'],
     ignores: ['**/*.test.ts', '**/test/**'],
-    rules: { 'orden/own-pickers': 'error', 'orden/caught-awaits': 'error' },
+    rules: { 'orden/own-pickers': 'error', 'orden/caught-awaits': 'error', 'orden/turn-writes': 'error' },
   },
   {
     files: ['**/*.effect.test.ts', 'apps/desktop/test/effects/**/*.ts'],

@@ -122,13 +122,9 @@ export class Across {
     }
     if (disk !== null && disk !== note.onDisk) await this.takeIn(note, path, disk)
     if (this.letGo(note, path)) return null
-    if (turn.lost) {
-      this.desk.owed(note)
-      return null
-    }
     const words = note.latest
     const revision = note.revision
-    await write(words)
+    await turn.write(() => write(words))
     note.onDisk = words
     this.windows.say('words', { path, text: words })
     return { words, revision }
@@ -189,7 +185,7 @@ export class Across {
     await this.fromDisk(note, path)
   }
   private async fromDisk(note: NoteDoc, path: string) {
-    await oneWriteAt(path, async () => {
+    await oneWriteAt(path, async (turn) => {
       if (!samePath(note.path, path)) return
       if (note.live.holdingBack) {
         note.dirty = true
@@ -197,20 +193,22 @@ export class Across {
         return
       }
       const disk = await this.onTheDisk(path).catch(() => null)
-      if (disk === null || disk === note.onDisk) return
-      if (!note.dirty && (note.onDisk === null || !asText(note))) {
-        note.replace(disk, false)
-        return
-      }
-      try {
-        await this.takeIn(note, path, disk)
-      } catch (error) {
-        if (note.dirty) this.desk.owed(note)
-        throw error
-      }
-      note.dirty = note.latest !== disk || holdingBack(note)
-      if (note.dirty) this.desk.owed(note)
+      if (disk !== null && disk !== note.onDisk) await turn.write(() => this.tookFromDisk(note, path, disk))
     })
+  }
+  private async tookFromDisk(note: NoteDoc, path: string, disk: string) {
+    if (!note.dirty && (note.onDisk === null || !asText(note))) {
+      note.replace(disk, false)
+      return
+    }
+    try {
+      await this.takeIn(note, path, disk)
+    } catch (error) {
+      if (note.dirty) this.desk.owed(note)
+      throw error
+    }
+    note.dirty = note.latest !== disk || holdingBack(note)
+    if (note.dirty) this.desk.owed(note)
   }
   private async heardOp(op: FileOp) {
     if (op.op === 'removed') {

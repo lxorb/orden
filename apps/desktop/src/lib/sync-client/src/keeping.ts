@@ -58,8 +58,12 @@ function mayLetGo(core: Core, space: SpaceState, entry: EntryRow): boolean {
 export interface LettingGo {
   drop(path: string): Promise<void>
   leaving?(one: Leaving): Promise<void>
-  turn?(path: string, run: () => Promise<boolean>): Promise<boolean>
+  turn?(path: string, run: (turn: Writes) => Promise<boolean>): Promise<boolean>
 }
+interface Writes {
+  write<T>(work: () => Promise<T>): Promise<T>
+}
+const atOnce: Writes = { write: (work) => work() }
 export interface Leaving {
   id: string
   space: string
@@ -96,8 +100,8 @@ export async function trim(core: Core, budget: number, how: LettingGo): Promise<
 }
 async function letGo(core: Core, space: SpaceState, entry: EntryRow, how: LettingGo): Promise<boolean> {
   const full = core.world.join(space.row.root, entry.local_path)
-  const run = () => lettingGo(core, space, entry, how, full)
-  return how.turn ? await how.turn(full, run) : await run()
+  const run = (turn: Writes) => lettingGo(core, space, entry, how, full, turn)
+  return how.turn ? await how.turn(full, run) : await run(atOnce)
 }
 async function lettingGo(
   core: Core,
@@ -105,6 +109,7 @@ async function lettingGo(
   entry: EntryRow,
   how: LettingGo,
   full: string,
+  turn: Writes,
 ): Promise<boolean> {
   if (!mayLetGo(core, space, entry)) return false
   if (core.world.join(space.row.root, entry.local_path) !== full) return false
@@ -124,16 +129,18 @@ async function lettingGo(
     }
   }
   if (!mayLetGo(core, space, entry)) return false
-  const numbers = core.numbers.get(entry.id)
-  const changes = core.forgetChanges(entry.id)
-  core.wanted(space.id).set(entry.id, { docSeq: numbers?.pulled ?? 0, epoch: core.epochs.get(entry.id) ?? 1 })
-  space.keeping.going.add(entry.local_path)
-  space.keeping.used.delete(entry.id)
-  entry.local_path = ''
-  entry.written_hash = null
-  await core.commit([...changes, put('entries', { ...entry }), keepingChange(space)])
-  await finishGoing(core, space, how)
-  return true
+  return turn.write(async () => {
+    const numbers = core.numbers.get(entry.id)
+    const changes = core.forgetChanges(entry.id)
+    core.wanted(space.id).set(entry.id, { docSeq: numbers?.pulled ?? 0, epoch: core.epochs.get(entry.id) ?? 1 })
+    space.keeping.going.add(entry.local_path)
+    space.keeping.used.delete(entry.id)
+    entry.local_path = ''
+    entry.written_hash = null
+    await core.commit([...changes, put('entries', { ...entry }), keepingChange(space)])
+    await finishGoing(core, space, how)
+    return true
+  })
 }
 async function finishGoing(core: Core, space: SpaceState, how: LettingGo) {
   if (!space.keeping.going.size) return

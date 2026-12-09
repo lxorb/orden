@@ -1,5 +1,7 @@
 import {
   without,
+  answerFor,
+  freed,
   isNumber,
   isRecord,
   isString,
@@ -7,6 +9,7 @@ import {
   locksWork,
   isNative,
   invoke,
+  stillHeld,
   windows,
 } from '../../../platform/src/api'
 import {
@@ -282,7 +285,14 @@ function answerOthers(): void {
     void keepThread(thread).catch(() => undefined)
   })
 }
-const claims = new Map<string, () => void>()
+interface Claim {
+  release: () => void
+  lost: boolean
+  heard: () => void
+  still: () => Promise<boolean>
+}
+const claims = new Map<string, Claim>()
+const answerKey = (id: string) => `orden-ai-answer:${id}`
 const LOCK_PATIENCE = 2_000
 function inTime<T>(asked: () => Promise<T>, otherwise: T): Promise<T> {
   return new Promise<T>((resolve) => {
@@ -298,20 +308,33 @@ function inTime<T>(asked: () => Promise<T>, otherwise: T): Promise<T> {
     }
   })
 }
-export async function claimAnswer(id: string): Promise<boolean> {
+export async function claimAnswer(id: string, lost: () => void = () => undefined): Promise<boolean> {
   if (claims.has(id)) return false
   const locks = locksHere()
   if (!locks || !(await locksWork(locks))) return !claims.has(id)
   try {
     return await new Promise<boolean>((resolve, reject) => {
+      let mine: Claim | null = null
       locks
-        .request(`orden-ai-answer:${id}`, { ifAvailable: true }, (lock) => {
+        .request(answerKey(id), { ifAvailable: true }, (lock) => {
           if (!lock || claims.has(id)) {
             resolve(false)
             return undefined
           }
           resolve(true)
-          return new Promise<void>((release) => claims.set(id, release))
+          const alive = answerFor(answerKey(id))
+          return new Promise<void>((release) => {
+            const done = () => {
+              alive()
+              release()
+            }
+            mine = { release: done, lost: false, heard: lost, still: stillHeld(answerKey(id)) }
+            claims.set(id, mine)
+          })
+        })
+        .catch((error: unknown) => {
+          if (!mine) throw error
+          answerLost(mine)
         })
         .catch(reject)
     })
@@ -319,25 +342,30 @@ export async function claimAnswer(id: string): Promise<boolean> {
     return !claims.has(id)
   }
 }
+function answerLost(claim: Claim): void {
+  if (claim.lost) return
+  claim.lost = true
+  claim.release()
+  claim.heard()
+}
+async function stillAnswering(thread: Thread): Promise<boolean> {
+  const claim = claims.get(thread.id)
+  if (!claim) return true
+  if (!claim.lost && (await claim.still())) return true
+  answerLost(claim)
+  return false
+}
 function answerHeld(id: string): Promise<boolean | null> {
   const locks = locksHere()
   if (!locks) return Promise.resolve(null)
   return inTime(async () => {
     const { held = [] } = await locks.query()
-    return held.some((one) => one.name === `orden-ai-answer:${id}`)
+    return held.some((one) => one.name === answerKey(id))
   }, null)
 }
-export async function answerFreed(id: string): Promise<void> {
-  const locks = locksHere()
-  if (!locks || !(await locksWork(locks))) return
-  try {
-    await locks.request(`orden-ai-answer:${id}`, () => undefined)
-  } catch {
-    return
-  }
-}
+export const answerFreed = (id: string): Promise<void> => freed(answerKey(id))
 export function unclaimAnswer(id: string): void {
-  claims.get(id)?.()
+  claims.get(id)?.release()
   claims.delete(id)
 }
 export function otherWindowWrote(listener: (id: string) => void): () => void {
@@ -716,6 +744,7 @@ export function keepThread(thread: Thread): Promise<void> {
       do {
         entry.next = false
         const latest = entry.thread
+        if (!(await stillAnswering(latest))) continue
         await writeThread(latest)
         windows.say('thread-written', { id: latest.id })
       } while (again(entry) && !removed.has(thread.id))

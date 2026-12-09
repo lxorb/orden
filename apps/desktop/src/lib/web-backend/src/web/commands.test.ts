@@ -432,6 +432,48 @@ describe('a file the app reads as words, written as bytes', () => {
   })
 })
 describe('the trash', () => {
+  test('a delete stuck between its read and its write, whose turn another window took, keeps what that window put in the trash', async () => {
+    await write('/Notes/One.md', 'one')
+    await write('/Notes/Two.md', 'two')
+    await trash('/Notes/Two.md')
+    const theirs = disk.meta.get('trash') ?? ''
+    disk.meta.set('trash', '[]')
+    const held = new Map<string, { by: string }>()
+    vi.stubGlobal('navigator', {
+      locks: {
+        request(name: string, ...rest: unknown[]) {
+          const run = rest.at(-1) as (lock: unknown) => unknown
+          if ((rest.length > 1 ? (rest[0] as LockOptions) : {}).ifAvailable) return Promise.resolve(run({ name }))
+          const mine = { by: 'a' }
+          held.set(name, mine)
+          return Promise.resolve(run({ name })).finally(() => {
+            if (held.get(name) === mine) held.delete(name)
+          })
+        },
+        query: () => Promise.resolve({ held: [...held].map(([name, { by }]) => ({ name, clientId: by })) }),
+      },
+    })
+    const read = disk.meta.get.bind(disk.meta)
+    let taken = false
+    vi.spyOn(disk.meta, 'get').mockImplementation((key) => {
+      const now = read(key)
+      if (key === 'trash' && !taken && held.has('orden:web-trash')) {
+        taken = true
+        held.set('orden:web-trash', { by: 'b' })
+        disk.meta.set('trash', theirs)
+      }
+      return now
+    })
+    try {
+      await trash('/Notes/One.md')
+    } finally {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+      vi.stubGlobal('localStorage', memoryStorage())
+    }
+    expect(taken).toBe(true)
+    expect((await webInvoke<{ name: string }[]>('list_trash')).map((e) => e.name).sort()).toEqual(['One.md', 'Two.md'])
+  })
   test('two deletes at once both land in Recently deleted, and both come back', async () => {
     await write('/Notes/One.md', 'one')
     await write('/Notes/Two.md', 'two')

@@ -642,7 +642,9 @@ class Chat implements Panel {
   private askAgain(): void {
     this.askingAgain = null
     for (const id of new Set([...Object.keys(this.queued), ...(this.open ? [this.open.id] : [])])) {
-      if (this.live.get(id)?.elsewhere) void this.readAgain(id)
+      if (!this.live.get(id)?.elsewhere) continue
+      this.awaitFreed(id)
+      void this.readAgain(id)
     }
   }
   private beat: ReturnType<typeof setInterval> | null = null
@@ -831,7 +833,7 @@ class Chat implements Panel {
     const { id } = thread
     await this.closing.get(id)?.catch(() => undefined)
     await this.reading.get(id)
-    const won = await claimAnswer(id)
+    const won = await claimAnswer(id, () => this.answerLost(id))
     this.unclaimed.delete(id)
     if (won && !this.writtenThere.has(id)) {
       if (thread.turns.length) void keepThread(thread).catch(() => undefined)
@@ -843,6 +845,13 @@ class Chat implements Panel {
       this.awaitFreed(id)
     }
     return false
+  }
+  private readonly lost = new Set<string>()
+  private answerLost(id: string): void {
+    const thread = this.live.get(id)
+    if (thread) thread.elsewhere = true
+    this.lost.add(id)
+    this.stoppers.get(id)?.abort()
   }
   private readonly awaiting = new Set<string>()
   private awaitFreed(id: string): void {
@@ -916,6 +925,7 @@ class Chat implements Panel {
     }
     await keepThread(thread).catch(() => undefined)
     unclaimAnswer(thread.id)
+    if (this.lost.delete(thread.id)) this.awaitFreed(thread.id)
     if (thread === this.open) rememberOpen(thread.id)
     this.spare(thread)
     await this.refreshHeads()

@@ -28,10 +28,7 @@ function look(): void {
 export const remind = (): Promise<void> =>
   inTurn(
     () => TOLD,
-    () => {
-      look()
-      return Promise.resolve()
-    },
+    (turn) => turn.write(look),
     MINUTE,
   )
 setInterval(() => void remind(), MINUTE)

@@ -24,9 +24,9 @@ vi.mock('../../platform/src/windows', () => ({
       said.push({ kind, ...what })
     },
   },
-  oneWriteAt: async (path: string, run: () => Promise<unknown>) => {
+  oneWriteAt: async (path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<unknown>) => {
     order.push(`turn ${path}`)
-    const answer = await run()
+    const answer = await run({ write: (work) => work() })
     order.push(`turn over ${path}`)
     return answer
   },

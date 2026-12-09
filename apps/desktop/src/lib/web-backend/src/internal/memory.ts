@@ -55,8 +55,12 @@ export function sharedWindows(late = false) {
       return {
         now: () => (clock += 1),
         key: () => `k${String((keys += 1))}`,
-        exclusive<T>(_name: string, then: () => Promise<T>): Promise<T> {
-          const turn = lock.then(then, then)
+        exclusive<T>(
+          _name: string,
+          then: (turn: { write<W>(work: () => Promise<W>): Promise<W> }) => Promise<T>,
+        ): Promise<T> {
+          const run = () => then({ write: (work) => work() })
+          const turn = lock.then(run, run)
           lock = turn.catch(() => undefined)
           return turn
         },

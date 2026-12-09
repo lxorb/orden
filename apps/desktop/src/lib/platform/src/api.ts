@@ -21,7 +21,18 @@ export { breathe, idle, nextTask } from './breathe'
 export { decoded, fileBytes, fromBase64, pageBytes, parseDataUri, sha256, toBase64, wordsHash } from './bytes'
 export { appleHandheld, deviceName, speechRecogniser } from './device'
 export { insideOnly, namesByShortName } from './inside'
-export { heldForLife, holdIfFree, ifFree, inTurn, locksHere, locksWork, whileWaiting } from './locks'
+export {
+  answerFor,
+  freed,
+  heldForLife,
+  holdIfFree,
+  ifFree,
+  inTurn,
+  locksHere,
+  locksWork,
+  stillHeld,
+  whileWaiting,
+} from './locks'
 export type { Turn } from './locks'
 export { collectErrors, log, recentLog, tokensOut } from './log'
 export { MIME_TYPES, mimeOfPath, UNKNOWN_TYPE } from './mime'

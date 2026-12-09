@@ -35,9 +35,9 @@ export async function writeFile(path: string, content: string): Promise<void> {
   wroteHere(path)
 }
 export async function writeIfAbsent(path: string, content: string): Promise<boolean> {
-  const made = await oneWriteAt(path, async () => {
+  const made = await oneWriteAt(path, async (turn) => {
     if (await onDisk(path)) return false
-    await writeInTurn(path, content)
+    await turn.write(() => writeInTurn(path, content))
     return true
   })
   if (!made) return false

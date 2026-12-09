@@ -9,7 +9,8 @@ vi.mock('./tauri', () => ({
 }))
 vi.mock('./windows', () => ({
   windows: { alone: true, say: () => undefined },
-  oneWriteAt: (_path: string, run: () => Promise<unknown>) => run(),
+  oneWriteAt: (_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<unknown>) =>
+    run({ write: (work) => work() }),
 }))
 const { hearNoteWrites, writeInTurn, writeTaking } = await import('./note-files')
 afterEach(() => {

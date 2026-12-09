@@ -5,6 +5,7 @@ import {
   insideOnly,
   heldForLife,
   inTurn,
+  type Turn,
   insideSpace,
   pathKey,
   within,
@@ -216,8 +217,13 @@ export function heard(
 }
 const MAKING = 'orden:repeat-templates'
 const MAKING_PATIENCE = 60_000
-export const repeatTemplates = (): Promise<void> => inTurn(() => MAKING, makeRepeats, MAKING_PATIENCE)
-async function makeRepeats() {
+export const repeatTemplates = (): Promise<void> =>
+  inTurn(
+    () => MAKING,
+    (turn) => makeRepeats(turn),
+    MAKING_PATIENCE,
+  )
+async function makeRepeats(turn: Turn) {
   const space = workspace.activeSpace
   if (!space || !rows.ready || !canWriteAt(space.root)) return
   const folder = joinPath(space.root, await templatesFolder(space.root))
@@ -238,16 +244,18 @@ async function makeRepeats() {
     const inside = said ? insideOnly(said) : ''
     if (inside === null) continue
     const to = inside ? insideSpace(space.root, inside) : space.root
-    await invoke('create_folder', { path: to }).catch(() => undefined)
-    const title = `${row.file.basename} ${due.day}`
-    const name = await workspace.freeNameOnDisk(to, `${title}.md`)
-    if (name === `${title}.md`) {
-      const words = await templateWords(path, title)
-      const at = joinPath(to, name)
-      await writeFile(at, due.missed.length ? withProperties(words, { missed: due.missed }) : words)
-      await workspace.fileCame(at, 'file')
-    }
-    await writeFile(path, withProperties(template, { made: due.day }))
+    await turn.write(async () => {
+      await invoke('create_folder', { path: to }).catch(() => undefined)
+      const title = `${row.file.basename} ${due.day}`
+      const name = await workspace.freeNameOnDisk(to, `${title}.md`)
+      if (name === `${title}.md`) {
+        const words = await templateWords(path, title)
+        const at = joinPath(to, name)
+        await writeFile(at, due.missed.length ? withProperties(words, { missed: due.missed }) : words)
+        await workspace.fileCame(at, 'file')
+      }
+      await writeFile(path, withProperties(template, { made: due.day }))
+    })
   }
   await workspace.loadTree()
 }

@@ -23,8 +23,7 @@ function desktopWorld(folder: string, foldsCase: boolean): InternalWorld {
     foldsCase,
     newest: newestOf(folder),
   }
-  world.exclusive = <T>(name: string, then: () => Promise<T>): Promise<T> =>
-    inTurn(() => name, then, INDEX_TURN_AT_MOST)
+  world.exclusive = (name, then) => inTurn(() => name, then, INDEX_TURN_AT_MOST)
   if (typeof BroadcastChannel === 'function') {
     world.channel = (name, heard) => {
       const channel = new BroadcastChannel(name)

@@ -5,6 +5,7 @@ const { memoryStorage } = await import('../../../../../test/disk')
 const { waitFor } = vi
 vi.stubGlobal('localStorage', memoryStorage())
 interface Line {
+  name: string
   onmessage: ((event: { data: unknown }) => void) | null
   said: Record<string, unknown>[]
 }
@@ -14,16 +15,17 @@ vi.stubGlobal(
   class {
     onmessage = null
     said: Record<string, unknown>[] = []
-    constructor() {
+    constructor(readonly name: string) {
       lines.push(this)
     }
     postMessage = (message: Record<string, unknown>) => void this.said.push(message)
     close = () => undefined
   },
 )
+const windowsLine = () => [...lines].reverse().find((one) => one.name === 'orden:windows')
 const fromWindowB = (kind: string, what: Record<string, unknown>) =>
-  lines.at(-1)?.onmessage?.({ data: { ...what, kind, from: 'window-b' } })
-const toldOthers = (kind: string) => (lines.at(-1)?.said ?? []).filter((one) => one.kind === kind)
+  windowsLine()?.onmessage?.({ data: { ...what, kind, from: 'window-b' } })
+const toldOthers = (kind: string) => (windowsLine()?.said ?? []).filter((one) => one.kind === kind)
 const kept = vi.hoisted(() => new Map<string, Map<string, { head: unknown; body: string }>>())
 const stoppedCalls = vi.hoisted(() => [] as string[])
 const deleted = vi.hoisted(() => [] as string[])

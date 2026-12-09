@@ -43,8 +43,14 @@ export function locksWork(locks: LockManager | undefined = locksHere()): Promise
 }
 export type Held = 'held' | 'taken' | 'broken'
 export interface Turn {
-  readonly lost: boolean
+  write<T>(work: () => T | Promise<T>): Promise<T>
 }
+class TurnLost extends Error {
+  constructor(readonly turn: Turn) {
+    super('another window took this turn')
+  }
+}
+const freeTurn: Turn = { write: async (work) => work() }
 const ASK_EVERY = 1_000
 const SILENT_FOR = 15
 const heldHere = new Map<string, number>()
@@ -77,9 +83,101 @@ function holding(key: string, by: number): void {
   if (left > 0) heldHere.set(key, left)
   else heldHere.delete(key)
 }
+export function answerFor(name: string): () => void {
+  turnLine()
+  holding(name, 1)
+  let held = true
+  return () => {
+    if (held) holding(name, -1)
+    held = false
+  }
+}
 async function heldBy(locks: LockManager, key: string): Promise<string | undefined> {
   const { held = [] } = await locks.query()
   return held.find((one) => one.name === key)?.clientId
+}
+export function stillHeld(name: string): () => Promise<boolean> {
+  const locks = locksHere()
+  if (!locks) return () => Promise.resolve(true)
+  const first = heldBy(locks, name).catch(() => undefined)
+  return () =>
+    new Promise<boolean>((answer) => {
+      const timer = setTimeout(() => answer(true), ANSWERS_WITHIN)
+      void Promise.all([heldBy(locks, name), first])
+        .then(([now, then]) => !then || now === then)
+        .catch(() => true)
+        .then((held) => {
+          clearTimeout(timer)
+          answer(held)
+        })
+    })
+}
+function watch(locks: LockManager, key: string, waiting: () => boolean, take: (from: string) => Promise<unknown>) {
+  let silent = 0
+  let from: string | undefined
+  const alive = () => (silent = 0)
+  const heard = answers.get(key) ?? new Set()
+  answers.set(key, heard.add(alive))
+  const ask = async () => {
+    if (!waiting()) {
+      heard.delete(alive)
+      if (!heard.size) answers.delete(key)
+      return
+    }
+    said({ ask: key })
+    silent += 1
+    if (silent === 1) from = await heldBy(locks, key).catch(() => undefined)
+    if (silent > SILENT_FOR && !(from && (await take(from).catch(() => false)))) silent = 0
+    setTimeout(() => void ask(), ASK_EVERY)
+  }
+  void ask()
+}
+function takeFrom(
+  locks: LockManager,
+  key: string,
+  from: string,
+  still: () => boolean,
+  then: () => unknown,
+  lost?: () => void,
+): Promise<unknown> {
+  return locks.request(`orden:take:${key}`, async () => {
+    if (!still() || (await heldBy(locks, key)) !== from) return false
+    await new Promise<void>((taken) => {
+      locks
+        .request(key, { steal: true }, () => {
+          taken()
+          return then()
+        })
+        .catch(() => {
+          taken()
+          lost?.()
+        })
+    })
+    return true
+  })
+}
+export async function freed(name: string): Promise<void> {
+  const locks = locksHere()
+  if (!locks || !(await locksWork(locks))) return
+  await new Promise<void>((done) => {
+    let over = false
+    const free = () => {
+      over = true
+      done()
+    }
+    try {
+      locks.request(name, free).catch(free)
+    } catch {
+      free()
+    }
+    if (turnLine())
+      watch(
+        locks,
+        name,
+        () => !over,
+        (from) => takeFrom(locks, name, from, () => !over, free),
+      )
+  })
 }
 let showWaiting: ((until: Promise<unknown>) => void) | null = null
 export function whileWaiting(show: (until: Promise<unknown>) => void): void {
@@ -87,84 +185,80 @@ export function whileWaiting(show: (until: Promise<unknown>) => void): void {
 }
 export async function inTurn<T>(name: () => string, run: (turn: Turn) => Promise<T>, patience: number): Promise<T> {
   const locks = locksHere()
-  const turn = { lost: false }
-  if (!locks || !(await locksWork(locks))) return run(turn)
+  if (!locks || !(await locksWork(locks))) return run(freeTurn)
   turnLine()
   return new Promise<T>((resolve, reject) => {
     let key = ''
     let started = false
+    let lost = false
     let begun = (): void => undefined
     const beginning = new Promise<void>((done) => (begun = done))
+    let still = () => Promise.resolve(true)
+    const turn: Turn = {
+      write: async (work) => {
+        if (!lost && held && !(await still())) lost = true
+        if (lost) throw new TurnLost(turn)
+        return work()
+      },
+    }
     const go = () => {
       if (started) return undefined
       started = true
       clearTimeout(timer)
       begun()
-      return (async () => run(turn))().then(resolve, reject)
+      return (async () => {
+        try {
+          return await run(turn)
+        } catch (error) {
+          if (!(error instanceof TurnLost && error.turn === turn)) throw error
+          letGo()
+          return inTurn(name, run, patience)
+        }
+      })().then(resolve, reject)
     }
     let held = false
     const granted = () => {
-      const running = go()
-      if (!running) return undefined
+      if (started) return undefined
       held = true
       holding(key, 1)
-      return running.finally(letGo)
+      still = stillHeld(key)
+      return go()?.finally(letGo)
     }
     const letGo = () => {
       if (!held) return
       held = false
       holding(key, -1)
     }
-    const lost = () => {
-      if (held) turn.lost = true
+    const taken = () => {
+      if (held) lost = true
       letGo()
       void go()
     }
-    const take = (from: string) =>
-      locks.request(`orden:take:${key}`, async () => {
-        if (started || (await heldBy(locks, key)) !== from) return false
-        await new Promise<void>((taken) => {
-          locks
-            .request(key, { steal: true }, () => {
-              taken()
-              return granted()
-            })
-            .catch(() => {
-              taken()
-              if (held) lost()
-            })
-        })
-        return true
-      })
-    const watch = () => {
-      if (!turnLine()) return
-      showWaiting?.(beginning)
-      let silent = 0
-      let from: string | undefined
-      const alive = () => (silent = 0)
-      const heard = answers.get(key) ?? new Set()
-      answers.set(key, heard.add(alive))
-      void beginning.then(() => {
-        heard.delete(alive)
-        if (!heard.size) answers.delete(key)
-      })
-      const waiting = () => !started
-      const ask = async () => {
-        said({ ask: key })
-        silent += 1
-        if (silent === 1) from = await heldBy(locks, key).catch(() => undefined)
-        if (silent > SILENT_FOR && !(from && (await take(from).catch(() => false)))) silent = 0
-        if (waiting()) setTimeout(() => void ask(), ASK_EVERY)
-      }
-      void ask()
-    }
     const timer = setTimeout(() => {
       if (heldHere.has(key)) void go()
-      else watch()
+      else if (turnLine()) {
+        showWaiting?.(beginning)
+        watch(
+          locks,
+          key,
+          () => !started,
+          (from) =>
+            takeFrom(
+              locks,
+              key,
+              from,
+              () => !started,
+              granted,
+              () => {
+                if (held) taken()
+              },
+            ),
+        )
+      }
     }, patience)
     try {
       key = name()
-      locks.request(key, granted).catch(lost)
+      locks.request(key, granted).catch(taken)
     } catch {
       void go()
     }

@@ -49,6 +49,7 @@ import {
   keepVersion,
   oneWriteAt,
   readText,
+  type Turn,
   writeInTurn,
   mark,
 } from '../../platform/src/api'
@@ -1144,7 +1145,7 @@ class Links {
     const open = (path: string) => workspaceNotes().documentAt(path)
     const { namedBlock } = await import('@orden/markdown/block-names')
     const doc = open(absolute)
-    const name = async (): Promise<string | null> => {
+    const name = async (turn?: Turn): Promise<string | null> => {
       const before = await wordsOf(absolute, absolute, open)
       if (before === null) return null
       const named = namedBlock(before, line, () => freeBlockId(new Set(blockIds(before).map((one) => one.id))))
@@ -1159,13 +1160,16 @@ class Links {
         if (edit) doc.edited([edit], after)
         await doc.writeTo(absolute, after, knew, keepIt)
       } else {
-        await keepIt()
-        await writeInTurn(absolute, after, false)
+        const write = async () => {
+          await keepIt()
+          await writeInTurn(absolute, after, false)
+        }
+        await (turn ? turn.write(write) : write())
       }
       this.noteSaved(absolute, after)
       return id
     }
-    return doc ? name() : oneWriteAt(absolute, name)
+    return doc ? name() : oneWriteAt(absolute, (turn) => name(turn))
   }
   async embedSource(target: string, from: string | null, inSpaceOf: string | null = from): Promise<string | null> {
     return (await this.embedded(target, from, inSpaceOf))?.text ?? null

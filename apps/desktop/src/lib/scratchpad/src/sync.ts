@@ -2,7 +2,7 @@ import { TEXT } from '@orden/rooms'
 import { padEdits, textops, type PadAnswer, type PadTrade } from '@orden/sync-core'
 import * as Y from 'yjs'
 import type { Edit } from '@orden/scan/search/replace'
-import { isRecord } from '../../platform/src/api'
+import { isRecord, type Turn } from '../../platform/src/api'
 import { joined } from './words'
 
 export interface PadServer {
@@ -16,7 +16,7 @@ export interface PadText {
   now(): Promise<string>
   takeIn(change: (now: string) => readonly Edit[], settle: (after: string) => Promise<void>): Promise<void>
 }
-type InTurn = <T>(name: string, run: () => Promise<T>) => Promise<T>
+type InTurn = <T>(name: string, run: (turn: Turn) => Promise<T>) => Promise<T>
 type Traded = 'synced' | 'local'
 interface Kept {
   doc: Uint8Array
@@ -77,14 +77,15 @@ export class PadSync {
     private readonly inTurn: InTurn,
   ) {}
   exchange(owner: string, server: PadServer): Promise<Traded> {
-    return this.inTurn(`orden:pad:${owner}`, () => this.traded(owner, server))
+    return this.inTurn(`orden:pad:${owner}`, (turn) => this.traded(owner, server, turn))
   }
   left(owner: string): Promise<void> {
-    return this.inTurn(`orden:pad:${owner}`, async () => {
-      await this.disk.keep(LAST, { owner, text: await this.text.now() })
+    return this.inTurn(`orden:pad:${owner}`, async (turn) => {
+      const text = await this.text.now()
+      await turn.write(() => this.disk.keep(LAST, { owner, text }))
     })
   }
-  private async traded(owner: string, server: PadServer): Promise<Traded> {
+  private async traded(owner: string, server: PadServer, turn: Turn): Promise<Traded> {
     const kept = keptOf(await this.disk.read(owner))
     const last = lastOf(await this.disk.read(LAST))
     const now = await this.text.now()
@@ -98,7 +99,7 @@ export class PadSync {
     }
     const words = doc.getText(TEXT)
     let joining = !kept || last?.owner !== owner
-    if (!joining && folded(words, now)) await this.keep(owner, { doc, server: sent })
+    if (!joining && folded(words, now)) await this.keep(owner, { doc, server: sent }, turn)
     for (let round = 0; round < MOST_ROUNDS; round++) {
       const answer = await server.trade({
         sv: Y.encodeStateVector(doc),
@@ -108,25 +109,27 @@ export class PadSync {
       const before = Y.encodeStateAsUpdateV2(doc)
       const beforeServer = sent
       const round = { more: false }
-      await this.text.takeIn(
-        (now) => {
-          if (!joining) round.more = folded(words, now)
-          Y.applyUpdateV2(doc, answer.update)
-          if (joining) round.more = carried(words, now, last, owner)
-          joining = false
-          return padEdits(now, words.toJSON())
-        },
-        (after) => this.keep(owner, { doc, server: answer.sv, wrote: after, before, beforeServer }),
+      await turn.write(() =>
+        this.text.takeIn(
+          (now) => {
+            if (!joining) round.more = folded(words, now)
+            Y.applyUpdateV2(doc, answer.update)
+            if (joining) round.more = carried(words, now, last, owner)
+            joining = false
+            return padEdits(now, words.toJSON())
+          },
+          (after) => this.keep(owner, { doc, server: answer.sv, wrote: after, before, beforeServer }, turn),
+        ),
       )
       sent = answer.sv
-      await this.keep(owner, { doc, server: sent })
-      await this.disk.keep(LAST, { owner, text: words.toJSON() })
+      await this.keep(owner, { doc, server: sent }, turn)
+      await turn.write(() => this.disk.keep(LAST, { owner, text: words.toJSON() }))
       if (!round.more && covers(answer.sv, Y.encodeStateVector(doc))) break
     }
     return 'synced'
   }
-  private keep(owner: string, held: Omit<Kept, 'doc'> & { doc: Y.Doc }): Promise<void> {
+  private keep(owner: string, held: Omit<Kept, 'doc'> & { doc: Y.Doc }, turn: Turn): Promise<void> {
     const { doc, ...rest } = held
-    return this.disk.keep(owner, { ...rest, doc: Y.encodeStateAsUpdateV2(doc) })
+    return turn.write(() => this.disk.keep(owner, { ...rest, doc: Y.encodeStateAsUpdateV2(doc) }))
   }
 }

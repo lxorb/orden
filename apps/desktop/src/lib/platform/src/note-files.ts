@@ -19,4 +19,4 @@ export async function writeInTurn(path: string, content: string, arrived = false
   if (!arrived) ear?.(path)
 }
 export const writeTaking = (path: string, content: string, arrived = false): Promise<void> =>
-  oneWriteAt(path, () => writeInTurn(path, content, arrived))
+  oneWriteAt(path, (turn) => turn.write(() => writeInTurn(path, content, arrived)))

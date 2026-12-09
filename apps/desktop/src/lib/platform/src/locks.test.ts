@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
-import { ifFree, inTurn, locksWork, type Turn } from './locks'
+import { freed, ifFree, inTurn, locksWork } from './locks'
 
 type Run = (lock: Lock | null) => unknown
 interface Holding {
   window: number
   lost: (error: Error) => void
 }
-function browser(late = 0) {
+function browser(late = 0, tells = true) {
   const held = new Map<string, Holding>()
   const waiting: { name: string; window: number; grant: () => void }[] = []
   const next = () => {
@@ -37,7 +37,7 @@ function browser(late = 0) {
               })
           }
           if (options.steal) {
-            held.get(name)?.lost(new DOMException('stolen', 'AbortError'))
+            if (tells) held.get(name)?.lost(new DOMException('stolen', 'AbortError'))
             held.delete(name)
             grant()
             return
@@ -221,52 +221,99 @@ test('of two windows waiting on a stuck one, one takes the turn at a time', asyn
   await Promise.all([first, next])
   expect(most).toBe(1)
 })
-test('a stuck window whose turn was taken learns it, and waits for its next turn', async () => {
+test.each([
+  ['hears it', true],
+  ['never hears it', false],
+])(
+  'a window stuck between its read and its write whose turn was taken, and %s, writes nothing stale and runs again in its next turn',
+  async (_, tells) => {
+    const one = browser(0, tells)
+    using(one.as(1))
+    let disk = 'base'
+    let resume: () => void = () => undefined
+    let runs = 0
+    const stale = inTurn(
+      () => 'orden:file:f',
+      async (turn) => {
+        runs += 1
+        const read = disk
+        if (runs === 1) await new Promise<void>((done) => (resume = done))
+        await turn.write(() => (disk = `${read}+A`))
+      },
+      3_000,
+    )
+    await vi.advanceTimersByTimeAsync(10)
+    const line = ours()
+    if (line) line.stuck = true
+    vi.resetModules()
+    const other = await import('./locks')
+    using(one.as(2))
+    let done: () => void = () => undefined
+    const taking = other.inTurn(
+      () => 'orden:file:f',
+      async (turn) => {
+        const read = disk
+        await turn.write(() => (disk = `${read}+B`))
+        await new Promise<void>((finish) => (done = finish))
+      },
+      3_000,
+    )
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(disk).toBe('base+B')
+    if (line) line.stuck = false
+    using(one.as(1))
+    resume()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(disk).toBe('base+B')
+    done()
+    await taking
+    await vi.advanceTimersByTimeAsync(10)
+    await stale
+    expect(disk).toBe('base+B+A')
+    expect(runs).toBe(2)
+  },
+)
+test('a window that holds a turn writes in it', async () => {
+  using(browser().as(1))
+  expect(
+    await inTurn(
+      () => 'orden:file:g',
+      (turn) => turn.write(() => 'written'),
+      3_000,
+    ),
+  ).toBe('written')
+})
+test('the end of an answer another window holds is waited for while it answers, and taken from it once it is stuck', async () => {
   const one = browser()
-  using(one.as(1))
-  let theirs: Turn | null = null
-  let resume: () => void = () => undefined
-  const stale = inTurn(
-    () => 'orden:file:f',
-    async (turn) => {
-      theirs = turn
-      await new Promise<void>((done) => (resume = done))
-    },
-    3_000,
-  )
-  await vi.advanceTimersByTimeAsync(10)
-  const line = ours()
-  if (line) line.stuck = true
-  vi.resetModules()
-  const other = await import('./locks')
+  const live = elsewhere()
+  let release: () => void = () => undefined
+  const theirs = one.as(1).request('orden-ai-answer:t', () => new Promise<void>((done) => (release = done)))
+  const taken = vi.fn()
+  void theirs.catch(taken)
   using(one.as(2))
-  const order: string[] = []
-  let done: () => void = () => undefined
-  const taking = other.inTurn(
-    () => 'orden:file:f',
-    async () => {
-      order.push('taker')
-      await new Promise<void>((finish) => (done = finish))
-    },
-    3_000,
-  )
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(order).toEqual(['taker'])
-  expect((theirs as Turn | null)?.lost).toBe(true)
-  if (line) line.stuck = false
-  resume()
-  await stale
-  using(one.as(1))
-  const again = inTurn(
-    () => 'orden:file:f',
-    async () => void order.push('stuck again'),
-    3_000,
-  )
+  const over = vi.fn()
+  void freed('orden-ai-answer:t').then(over)
   await vi.advanceTimersByTimeAsync(60_000)
-  expect(order).toEqual(['taker'])
-  done()
-  await taking
-  await vi.advanceTimersByTimeAsync(10)
-  await again
-  expect(order).toEqual(['taker', 'stuck again'])
+  expect(over).not.toHaveBeenCalled()
+  live.answerAfter = null
+  await vi.advanceTimersByTimeAsync(14_000)
+  expect(over).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(over).toHaveBeenCalledOnce()
+  expect(taken).toHaveBeenCalledOnce()
+  release()
+})
+test('the end of an answer is heard once its window lets go', async () => {
+  const one = browser()
+  elsewhere()
+  let release: () => void = () => undefined
+  void one.as(1).request('orden-ai-answer:u', () => new Promise<void>((done) => (release = done)))
+  using(one.as(2))
+  const over = vi.fn()
+  void freed('orden-ai-answer:u').then(over)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(over).not.toHaveBeenCalled()
+  release()
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(over).toHaveBeenCalledOnce()
 })

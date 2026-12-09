@@ -3,6 +3,7 @@ import * as Y from 'yjs'
 import type { PadTrade } from '@orden/sync-core'
 import { applied, type Edit } from '@orden/scan/search/replace'
 import { type PadDisk, type PadServer, PadSync, type PadText } from './sync'
+import type { Turn } from '../../platform/src/api'
 
 class Account implements PadServer {
   readonly doc = new Y.Doc()
@@ -49,7 +50,7 @@ function disk(): PadDisk & { held: Map<string, unknown> } {
     },
   }
 }
-const now = <T>(_name: string, run: () => Promise<T>) => run()
+const now = <T>(_name: string, run: (turn: Turn) => Promise<T>) => run({ write: async (work) => work() })
 function device(words = '', kept = disk()) {
   const pad = new Pad()
   pad.words = words
