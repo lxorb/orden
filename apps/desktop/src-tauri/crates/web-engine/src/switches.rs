@@ -3,19 +3,11 @@ use std::path::Path;
 pub type Switch = (String, Option<String>);
 pub const ENGINE_SWIPE: (&str, &str, &str) =
     ("TouchpadOverscrollHistoryNavigation", "overscroll-history-navigation", "0");
-pub const LOAD_EXTENSION_OFF: &str = "DisableLoadExtensionCommandLineSwitch";
-pub const DOWNLOAD_BUBBLE: [&str; 2] = ["DownloadBubble", "DownloadBubbleV2"];
 pub const POINTER_HIDING: &str = "HideCursorWhileTyping";
 pub const LOAD_EXTENSION: &str = "load-extension";
 #[must_use]
 pub fn overlay_scrollbars() -> Option<&'static str> {
-    if cfg!(target_os = "linux") {
-        Some("OverlayScrollbar")
-    } else if cfg!(windows) {
-        Some("FluentOverlayScrollbar")
-    } else {
-        None
-    }
+    (cfg!(target_os = "linux") || cfg!(windows)).then_some("OverlayScrollbar:mode/overlay")
 }
 #[must_use]
 pub fn switches(written: &str) -> Vec<Switch> {

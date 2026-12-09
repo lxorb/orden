@@ -10,7 +10,7 @@ use orden_web_engine::{
     internal, local_page, once_built, one_at_a_time, overlay_scrollbars, signs_in, switches,
     tab_may_open, with_extensions, Becomes, Cookie, Download, Edge, Embed, EngineSettings,
     NativeWindow, NoExtensions, Outbox, Picture, Plain, Profiles, SandboxPolicy, Sending,
-    StoreName, Url, WebEngine, WebPage, WindowSystem, APP_PROFILE, DOWNLOAD_BUBBLE, ENGINE_SWIPE,
+    StoreName, Url, WebEngine, WebPage, WindowSystem, APP_PROFILE, ENGINE_SWIPE,
     LONGEST_STORE_NAME, LOWEST_DEBUG_PORT, POINTER_HIDING, ROOT, STORE_PROFILE,
 };
 
@@ -368,17 +368,44 @@ fn the_settings_switch_the_engine_s_swipe_off_on_every_desktop() {
     let bars = overlay_scrollbars();
     assert_eq!(bars.is_some(), cfg!(any(target_os = "linux", windows)));
     assert_eq!(settings.enabled_features, bars.map(str::to_owned).into_iter().collect::<Vec<_>>());
-    for bubble in DOWNLOAD_BUBBLE {
-        assert!(settings.disabled_features.contains(&bubble.to_owned()), "{bubble}");
-    }
     let more = settings.clone().disabling(feature).enabling("Probe");
-    assert_eq!(more.disabled_features.len(), 2 + DOWNLOAD_BUBBLE.len());
+    assert_eq!(more.disabled_features.len(), 2);
     assert!(more.enabled_features.contains(&"Probe".to_owned()));
 }
 #[test]
 fn typing_never_hides_the_pointer_over_a_page() {
     assert_eq!(POINTER_HIDING, "HideCursorWhileTyping");
     assert!(EngineSettings::default().disabled_features.contains(&POINTER_HIDING.to_owned()));
+}
+#[test]
+fn a_page_s_scrollbars_lie_over_it_on_windows_and_linux() {
+    let wanted = cfg!(any(target_os = "linux", windows)).then_some("OverlayScrollbar:mode/overlay");
+    assert_eq!(overlay_scrollbars(), wanted);
+}
+#[test]
+fn every_feature_orden_names_to_chromium_is_one_its_chromium_has() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let pinned = std::fs::read_to_string(here.join("../../Cargo.toml")).unwrap();
+    let major = pinned
+        .lines()
+        .filter_map(|line| line.strip_prefix("cef = "))
+        .flat_map(|value| value.split('"'))
+        .map(|part| part.trim_start_matches('='))
+        .find(|part| part.starts_with(|c: char| c.is_ascii_digit()))
+        .and_then(|version| version.split('.').next())
+        .unwrap();
+    let table = here.join(format!("tests/chromium-{major}-features.txt"));
+    let known = std::fs::read_to_string(&table).unwrap_or_else(|_| {
+        panic!("no {}: python3 scripts/chromium-features.py <Chromium version>", table.display())
+    });
+    let known: Vec<&str> = known.lines().collect();
+    assert!(known.contains(&"OverlayScrollbar") && !known.contains(&"FluentOverlayScrollbar"));
+    let settings = EngineSettings::default();
+    let named = settings.enabled_features.iter().chain(&settings.disabled_features);
+    for one in named {
+        let name = one.split([':', '<', '.']).next().unwrap_or(one);
+        assert!(known.contains(&name), "Chromium {major} has no feature {name}");
+    }
 }
 #[test]
 fn a_run_s_sandbox_and_debug_port_are_read_the_way_the_drives_write_them() {

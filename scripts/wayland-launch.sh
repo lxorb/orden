@@ -267,7 +267,7 @@ icon = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8,
     "background": {"service_worker": "background.js"},
 }))
 MAKE
-  ORDEN_CEF_ARGS="load-extension=$(cd "$out/extension" && pwd),disable-features=DisableLoadExtensionCommandLineSwitch"
+  ORDEN_CEF_ARGS="load-extension=$(cd "$out/extension" && pwd)"
   export ORDEN_CEF_ARGS
 fi
 [ "${TEXTSIZE:-0}" = 1 ] && endpoint

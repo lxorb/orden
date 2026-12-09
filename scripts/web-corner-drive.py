@@ -109,10 +109,10 @@ def rounded(app: Any, hwnd: int, label: str, out: pathlib.Path) -> list[str]:
     shot.save(out / f"{label.replace(' ', '-')}.png")
     for card in cards:
         reach = round((card["round"] + 4) * scale)
-        x0 = left0 + int(card["left"] * scale) + 1
+        x0 = left0 + int(card["left"] * scale) + 1 + card["leftmost"]
         y0 = top0 + int(card["top"] * scale) + 1
-        x1 = left0 + -int(-card["right"] * scale) - 2
-        y1 = top0 + -int(-card["bottom"] * scale) - 2
+        x1 = left0 + -int(-card["right"] * scale) - 2 - card["rightmost"]
+        y1 = top0 + -int(-card["bottom"] * scale) - 2 - card["foot"]
         corners = {
             "top left": ((x0, y0), (1, 1), not card["flush"] and not card["leftmost"]),
             "top right": ((x1, y0), (-1, 1), not card["rightmost"]),
@@ -218,6 +218,8 @@ def main() -> int:
         narrow, wide = shots[False], shots[True]
         if not wide[2].get("runs"):
             wrong.append(f"the wide page does not run wider than the pane: {wide[2]}")
+        if max(wide[2].get("across", 1), wide[2].get("down", 1)) > 0:
+            wrong.append(f"the wide page's scrollbars take room instead of lying over it: {wide[2]}")
         if narrow[1] != wide[1]:
             wrong.append(f"the two pages sit in different holes: {narrow[1]} {wide[1]}")
         for name, one, other in zip(("bottom left", "bottom right"), corners(narrow[0], narrow[1]), corners(wide[0], wide[1])):

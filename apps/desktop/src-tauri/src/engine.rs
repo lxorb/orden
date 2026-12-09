@@ -6,7 +6,7 @@ fn chromium_quiet() -> Vec<(String, Option<String>)> {
     vec![(NO_ERROR_DIALOGS.to_owned(), None)]
 }
 pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
-    use orden_web_engine::{debug_port, switches, with_extensions, LOAD_EXTENSION_OFF};
+    use orden_web_engine::{debug_port, switches, with_extensions};
     use tauri_runtime_cef::{Cef, DevToolsPolicy, RemoteDebugging, SandboxPolicy, SecretStorage};
 
     let sandbox = match orden_web_engine::SandboxPolicy::parse(
@@ -28,7 +28,7 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
         .and_then(|root| Some(root.parent()?.join("extensions")))
         .map(|root| orden_extensions::extensions::library::loaded_folders(&root))
         .unwrap_or_default();
-    let loading = with_extensions(&mut asked, &loaded);
+    with_extensions(&mut asked, &loaded);
     let settings = orden_web_engine::EngineSettings::default()
         .with_switches(orden_web::page_scale::switches())
         .with_switches(chromium_quiet())
@@ -45,9 +45,6 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
         .browser_pipe(true);
     if cfg!(target_os = "macos") {
         engine = engine.secret_storage(SecretStorage::Mock);
-    }
-    if loading {
-        engine = engine.disable_features([LOAD_EXTENSION_OFF]);
     }
     if let Some(root) = cef_root() {
         if root.parent().is_some_and(|config| {
@@ -403,18 +400,14 @@ mod tests {
     }
     #[test]
     fn a_feature_list_a_run_asks_for_joins_the_engine_s_own() {
-        let engine =
-            tauri_runtime_cef::Cef::default().command_line_args(orden_web_engine::switches(
-                "disable-features=DisableLoadExtensionCommandLineSwitch,enable-features=Probe,v=1",
-            ));
+        let engine = tauri_runtime_cef::Cef::default().command_line_args(
+            orden_web_engine::switches("disable-features=ProbeOff,enable-features=Probe,v=1"),
+        );
         let said = format!("{engine:?}");
         let switches = said.split("disabled_features").next().unwrap_or_default();
         assert!(!switches.contains("features"), "{said}");
         assert!(switches.contains(r#"("v", Some("1"))"#), "{said}");
-        assert!(
-            said.contains(r#"disabled_features: ["DisableLoadExtensionCommandLineSwitch"]"#),
-            "{said}"
-        );
+        assert!(said.contains(r#"disabled_features: ["ProbeOff"]"#), "{said}");
         assert!(said.contains(r#"enabled_features: ["Probe"]"#), "{said}");
     }
     #[test]
