@@ -104,3 +104,11 @@ beforeEach(() => {
 afterEach(() => vi.dynamicImportSettled())
 const waitFor = vi.waitFor
 vi.waitFor = (check, options) => waitFor(check, typeof options === 'number' ? options : { timeout: 10_000, ...options })
+
+const LIVE = /(^|\.)orden\.so$/
+const realFetch = globalThis.fetch
+globalThis.fetch = wrapped(realFetch, (input: string | URL | Request, init?: RequestInit) =>
+  LIVE.test(new URL(input instanceof Request ? input.url : input, 'http://localhost').hostname)
+    ? Promise.reject(new TypeError('a test may not reach the live server'))
+    : realFetch(input, init),
+)
