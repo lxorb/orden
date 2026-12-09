@@ -116,10 +116,8 @@ def drive(browser: Any) -> None:
     touch = phone.evaluate("() => document.documentElement.hasAttribute('data-touch')")
     if not touch:
         wrong("the touch screen was not taken for one")
-    seen = [one for one in toggles(phone) if one["bar"] and one["seen"]]
-    if not any(one["side"] == "left" for one in seen) and not phone.evaluate(
-        "() => document.documentElement.hasAttribute('data-drawer')"
-    ):
-        wrong(f"a touch screen's bar lost its file list button: {toggles(phone)}")
+    seen = [one for one in toggles(phone) if one["seen"]]
+    if not any(one["side"] == "left" for one in seen):
+        wrong(f"a touch screen lost its file list button: {toggles(phone)}")
     shot(phone, "08-touch")
 raise SystemExit(DRIVE.run(drive))

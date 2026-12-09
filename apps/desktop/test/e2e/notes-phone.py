@@ -706,6 +706,29 @@ def seed(worker: harness.Worker) -> None:
     long = harness.request("/v1/spaces", token, {"name": LONG})["space"]["id"]
     for at in range(ROWS + 1):
         harness.request(f"/v1/spaces/{long}/notes", token, {"path": f"Reed {at:04}.md", "content": f"Reed {at}"})
+KINDS = {
+    "note": "",
+    "canvas": f"{WS}.createCanvas({WS}.activeSpace.root, 'Board.canvas')",
+    "pages": f"{WS}.createPages({WS}.activeSpace.root, 'Book.pages')",
+    "settings": "window.ordenApp.settings.show('general')",
+    "empty": f"[...{WS}.tabs].forEach((tab) => {WS}.close(tab.id))",
+}
+def tablet_sides() -> None:
+    def each(shape: str) -> None:
+        for kind, show in KINDS.items():
+            if kind == "note":
+                heron()
+            else:
+                PHONE.page.evaluate(f"void ({show})")
+            PHONE.page.evaluate(f"{WS}.closePanel(); {WS}.closeRight()")
+            time.sleep(2)
+            PHONE.side_turns(f"19-{shape}-{kind}", "left", f"{WS}.openOn('left') !== null")
+            if kind == "note":
+                PHONE.page.evaluate(f"{WS}.closePanel()")
+                time.sleep(1)
+                PHONE.side_turns(f"19-{shape}-{kind}", "right", f"{WS}.openOn('right') !== null")
+    PHONE.in_shapes("19-sides", phone_kit.TABLET, each)
+    heron()
 def steps(worker: harness.Worker) -> None:
     page = PHONE.page
     without_an_account(page)
@@ -725,6 +748,7 @@ def steps(worker: harness.Worker) -> None:
     exports(PHONE.page)
     prints(PHONE.page)
     PHONE.shaped("note", kept, heron)
+    tablet_sides()
     if phone_kit.NIGHT:
         PHONE.memory(opens_and_closes)
         PHONE.background(PHONE.asked)

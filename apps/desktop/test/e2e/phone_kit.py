@@ -51,6 +51,25 @@ SHAPES = {
     "tablet-across": ("1200x1920", "255", "1"),
     "phone-across": ("810x1800", "315", "1"),
 }
+TABLET = {
+    "tablet-upright": ("1200x1920", "255", "0"),
+    "tablet-across": ("1200x1920", "255", "1"),
+    "tablet-beside": ("960x1200", "255", "0"),
+    "tablet-stacked": ("960x1200", "255", "1"),
+}
+SIDE_BUTTONS = """((side) => {
+  const px = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
+  return JSON.stringify([...document.querySelectorAll(`[data-side-toggle="${side}"]`)].flatMap((one) => {
+    const box = one.getBoundingClientRect()
+    const across = box.left + box.width / 2
+    const down = box.top + box.height / 2
+    if (one.closest('[inert]') || one.classList.contains('orden-said')) return []
+    if (!one.contains(document.elementFromPoint(across, down))) return []
+    const edge = side === 'left' ? box.left - px('--inset-left') : innerWidth - px('--inset-right') - box.right
+    return [{ across, down, small: Math.min(box.width, box.height), edge, top: box.top - px('--inset-top'),
+      said: one.getAttribute('aria-label'), ratio: devicePixelRatio }]
+  }))
+})"""
 OUT_OF_SIGHT = """((selector, edge) => {
   const one = document.querySelector(selector)
   if (!one) return `${selector} is not there`
@@ -1302,9 +1321,43 @@ class Phone:
         for one in found:
             self.wrong(f"{name}: {one}")
     def in_every_shape(self, name: str, field: str, others: list[str], every: bool = False, tight: bool = False) -> None:
+        self.in_shapes(
+            name,
+            SHAPES,
+            lambda shape: self.in_sight(f"{name}-{shape}", field, others if tight or shape != "phone-across" else [], every),
+        )
+    def side_button(self, what: str, side: str, opened: bool) -> dict[str, Any] | None:
+        found = json.loads(self.page.evaluate(f"{SIDE_BUTTONS}({json.dumps(side)})"))
+        if len(found) != 1:
+            self.wrong(f"{what}: {len(found)} buttons of the {side} sidebar can be pressed, not one")
+            return None
+        one: dict[str, Any] = found[0]
+        if one["small"] < 48 or max(abs(one["edge"]), abs(one["top"])) > 4:
+            self.wrong(f"{what}: the {side} sidebar's button is small or not in its corner: {one}")
+        if one["said"] != f"{'Hide' if opened else 'Show'} {side} sidebar":
+            self.wrong(f"{what}: the {side} sidebar's button says {one['said']!r}")
+        return one
+    def side_turns(self, what: str, side: str, is_open: str) -> None:
+        spots = []
+        for opened in (False, True):
+            one = self.side_button(what, side, opened)
+            self.shot(f"{what}-{side}-{'open' if opened else 'shut'}")
+            if one is None:
+                return
+            spots.append((one["across"], one["down"]))
+            adb("shell", "input", "tap", *(str(int(at * one["ratio"])) for at in spots[-1]))
+            try:
+                self.page.wait_for(f"({is_open}) === {json.dumps(not opened)}", f"{what}: a press on the {side} sidebar's button", 15)
+            except SystemExit as gave:
+                self.wrong(str(gave))
+                return
+            time.sleep(1)
+        if max(abs(one - other) for one, other in zip(*spots)) > 1:
+            self.wrong(f"{what}: the {side} sidebar's button moved as it opened: {spots}")
+    def in_shapes(self, name: str, shapes: dict[str, tuple[str, str, str]], each: Callable[[str], None]) -> None:
         try:
             adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
-            for shape, (size, density, rotation) in SHAPES.items():
+            for shape, (size, density, rotation) in shapes.items():
                 across = rotation == "1"
                 adb("shell", "wm", "density", density)
                 time.sleep(2)
@@ -1315,7 +1368,7 @@ class Phone:
                     lambda x, y, wide=wide, tall=tall: abs(x - wide) < 3 and abs(y - tall) < 3,
                     f"{name}: the page is not {wide} by {tall} on {shape}",
                 )
-                self.in_sight(f"{name}-{shape}", field, others if tight or shape != "phone-across" else [], every)
+                each(shape)
         finally:
             adb("shell", "settings", "put", "system", "user_rotation", "0")
             adb("shell", "wm", "density", "reset")
