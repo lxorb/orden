@@ -29,4 +29,13 @@ describe('the tree, walked at random on five devices', () => {
       expect((await simulate(crowded(seed, mix))).failures).toEqual([])
     },
   )
+  test.each([
+    [8105173, 'order'],
+    [8141918, 'tree'],
+  ] as const)(
+    'seed %i of the %s, whose device showed again a folder it had deleted, keeps every word (lxorb/orden-issues#2060)',
+    async (seed, mix) => {
+      expect((await simulate(crowded(seed, mix))).failures).toEqual([])
+    },
+  )
 })

@@ -621,6 +621,7 @@ export class ReferenceDevice implements DeviceAdapter {
           deleted: item.deleted,
           seq: item.seq,
           docSeq: item.docSeq ?? 0,
+          ...(item.by === this.id ? { by: this.id } : {}),
           ...(item.pos === undefined ? {} : { pos: item.pos }),
         })
         this.store.known.add(item.id)
