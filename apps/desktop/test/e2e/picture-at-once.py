@@ -124,7 +124,7 @@ def signed_in(browser: Browser, token: str) -> None:
     if owed(page) < 2:
         wrong(f"signed in: the pictures waiting for their upload are not kept on this device ({owed(page)})")
     page.reload(wait_until="domcontentloaded")
-    wait_for(page, "window.ordenApp?.workspace?.activeSpace", "the app again")
+    wait_for(page, "window.ordenApp?.workspace?.notes.some((one) => one.name.startsWith('Pictures'))", "the note in the list again")
     page.evaluate("async () => { const ws = window.ordenApp.workspace; const found = ws.notes.find((one) => one.name.startsWith('Pictures')); await ws.openEntry(found.path, { activate: true }) }")
     try:
         wait_for(page, f"({DRAWN})('.cm-content img.orden-image').filter((one) => one === 'blob:').length >= 2", "the pictures after a restart", 20)
