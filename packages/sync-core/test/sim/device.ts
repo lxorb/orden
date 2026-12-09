@@ -296,7 +296,8 @@ export class ReferenceDevice implements DeviceAdapter {
     return `${this.id}.${String(this.life)}.${String(this.opCount)}.${String(this.store.made)}`
   }
   private shown(): TreeState {
-    const state = treeState(structuredClone([...this.store.entries.values()]), this.store.cursor)
+    const entries = [...this.store.entries.values()].map((entry) => ({ ...structuredClone(entry), docSeq: 0 }))
+    const state = treeState(entries, this.store.cursor)
     for (const { op } of this.store.outbox) {
       const plain = { ...op }
       if (plain.t === 'create' || plain.t === 'mkdir') delete plain.mergeable

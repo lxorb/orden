@@ -260,9 +260,9 @@ class Run {
         const after = await this.markersOf(device)
         for (const marker of after) if (!before.has(marker)) this.book.typed.add(marker)
         for (const marker of before) if (!after.has(marker)) this.book.retired.add(marker)
-        const idsAfter = await this.idsOf(device)
-        for (const id of idsAfter) if (!idsBefore.has(id)) this.book.made.add(id)
-        this.noteTree(step.device, step.action, shownBefore, idsAfter, texts)
+        const { entries: shownAfter } = await device.view()
+        for (const { id } of shownAfter) if (!idsBefore.has(id)) this.book.made.add(id)
+        this.noteTree(step.device, step.action, shownBefore, shownAfter, texts)
         break
       }
       case 'answer': {
@@ -317,10 +317,11 @@ class Run {
     device: number,
     action: Action,
     before: readonly EntryView[],
-    after: ReadonlySet<string>,
+    shownAfter: readonly EntryView[],
     texts: Readonly<Record<string, string>>,
   ) {
     const at = this.trace.length
+    const after = new Map(shownAfter.map((entry) => [entry.id, entry.parent]))
     const words = (id: string) => `${String(device)} ${id}`
     if (action.t === 'delete') {
       const gone = before.map((entry) => entry.id).filter((id) => !after.has(id))
@@ -338,7 +339,10 @@ class Run {
       const holding = new Set<string>()
       for (let up = this.heldBy.get(words(action.id)); up && !holding.has(up); up = this.heldBy.get(words(up)))
         holding.add(up)
-      const came = [...after].filter((id) => !shown.has(id) && !holding.has(id) && this.binned.has(words(id)))
+      const above = new Set<string>()
+      for (let up = after.get(action.id); up && !above.has(up); up = after.get(up)) above.add(up)
+      for (const id of above) holding.add(id)
+      const came = [...after.keys()].filter((id) => !shown.has(id) && !holding.has(id) && this.binned.has(words(id)))
       const back = new Set([action.id, ...came])
       for (const id of back) {
         this.book.restored.set(id, at)
