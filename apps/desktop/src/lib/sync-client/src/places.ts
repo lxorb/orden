@@ -466,6 +466,18 @@ export class SpaceState {
     if (!entry) return touched
     if (op.t === 'delete') {
       entry.deleted = true
+      const going = new Set([entry.id])
+      for (let more = true; more;) {
+        more = false
+        for (const one of this.entries.values()) {
+          if (going.has(one.id) || one.parent === null || !going.has(one.parent) || one.seq === null) continue
+          going.add(one.id)
+          more = true
+          if (one.deleted) continue
+          one.deleted = true
+          touched.push(one)
+        }
+      }
     } else if (op.t === 'meta') {
       this.describedBy(op.id, op.meta)
     } else if ('parent' in result) {
@@ -473,6 +485,17 @@ export class SpaceState {
       entry.parent = result.parent
       entry.name = result.name
       entry.deleted = false
+      const passed = new Set<string>()
+      for (let at = result.parent; at !== null && !passed.has(at);) {
+        passed.add(at)
+        const folder = this.entries.get(at)
+        if (!folder) break
+        if (folder.deleted && folder.seq !== null) {
+          folder.deleted = false
+          touched.push(folder)
+        }
+        at = folder.parent
+      }
     }
     entry.seq ??= 0
     touched.push(entry)

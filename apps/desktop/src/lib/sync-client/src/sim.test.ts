@@ -88,6 +88,9 @@ describe('random walks, the engine as every device', () => {
       expect((await engine(crowded(seed, 'web'))).failures).toEqual([])
     },
   )
+  test('seed 9213960 of the web, whose folder delete was answered before the feed, puts back nothing of it with the folder around it (lxorb/orden-issues#2075)', async () => {
+    expect((await engine(crowded(9213960, 'web'))).failures).toEqual([])
+  })
 })
 describe('the tree walked at random, the engine as every device', () => {
   const SEEDS = 40

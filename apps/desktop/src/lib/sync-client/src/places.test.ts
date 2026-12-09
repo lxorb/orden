@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { MemoryDisk } from './memory-disk'
 import { settle, SpaceState } from './places'
+import type { Op } from '@orden/sync-core'
 import type { EntryRow } from './store'
 
 const row = (id: string, kind: string, parent: string | null, name: string, local: string) => ({
@@ -412,5 +413,49 @@ describe('the names a space shows for what the account holds', () => {
   test('are still made fit for the disk in a space that is a folder there', () => {
     expect(named('C:\\Users\\me\\Notes', 'windows')).toEqual(['Q1_ costs.md', 'What_ Now.md'])
     expect(named('/Users/me/Notes', 'mac')).toEqual(['Q1_ costs.md', 'What? Now.md'])
+  })
+})
+describe('an answer to a folder op', () => {
+  const space = (rows: EntryRow[], outbox: Op[] = []) =>
+    new SpaceState(
+      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
+      rows,
+      outbox.map((op) => ({ row: {} as never, record: { t: 'op', op } })),
+      'd',
+      { platform: 'linux', foldsCase: true } as never,
+    )
+  const tree = () => [
+    row('O', 'folder', null, 'Outer', ''),
+    row('I', 'folder', 'O', 'Inner', ''),
+    row('N', 'note', 'I', 'Note.md', ''),
+  ]
+  const liveInDeleted = (state: SpaceState) => {
+    const entries = state.confirmed().entries
+    return [...entries.values()]
+      .filter((one) => !one.deleted && one.parent !== null && entries.get(one.parent)?.deleted)
+      .map((one) => one.id)
+  }
+  test('a delete takes what the folder held, so putting back the folder around it shows nothing of it', () => {
+    const rows = tree()
+    const held = space(rows)
+    held.answered({ op: 'a', t: 'delete', id: 'I', seen: 9 }, { op: 'a', ok: true })
+    expect(liveInDeleted(held)).toEqual([])
+    const later = space(rows, [
+      { op: 'b', t: 'delete', id: 'O', seen: 9 },
+      { op: 'c', t: 'restore', id: 'O', seen: 9 },
+    ])
+    const shown = later.shown().entries
+    expect(['O', 'I', 'N'].map((id) => shown.get(id)?.deleted)).toEqual([false, true, true])
+  })
+  test.each([
+    { op: 'a', t: 'restore', id: 'N', seen: 9 } as const,
+    { op: 'a', t: 'rename', id: 'N', name: 'New.md', seen: 9 } as const,
+    { op: 'a', t: 'move', id: 'N', parent: 'I', seen: 9 } as const,
+  ])('a $t of what lies in a deleted folder brings back the folders above it', (op) => {
+    const rows = tree().map((one) => ({ ...one, deleted: true }))
+    const held = space(rows)
+    held.answered(op, { op: 'a', ok: true, id: 'N', parent: 'I', name: 'Note.md' })
+    expect(liveInDeleted(held)).toEqual([])
+    expect(['O', 'I', 'N'].map((id) => held.confirmed().entries.get(id)?.deleted)).toEqual([false, false, false])
   })
 })
