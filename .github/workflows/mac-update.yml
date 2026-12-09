@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: 'The jobs to run, space separated (update move window), or all'
+        description: 'The jobs to run, space separated (update move window fullscreen), or all'
         required: true
   pull_request:
     branches: [main]
@@ -18,6 +18,7 @@ on:
       - apps/desktop/src-tauri/crates/system/src/app_place.rs
       - scripts/mac-move-check.sh
       - scripts/mac-window-drive.py
+      - scripts/mac-fullscreen-drive.py
       - scripts/stop-app.sh
       - apps/desktop/src-tauri/crates/placement/**
 
@@ -117,4 +118,34 @@ jobs:
         with:
           name: mac-window
           path: mac-window
+          if-no-files-found: ignore
+
+  fullscreen:
+    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(' {0} ', inputs.jobs), ' fullscreen ')) }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      IDENTIFIER: so.orden.Orden.probe.mac-fullscreen
+      ROLLING: 'true'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: ./.github/actions/desktop-setup
+        with:
+          target: aarch64-apple-darwin
+      - name: Build
+        run: |
+          source scripts/edge-profile.sh
+          bash scripts/linux-cef.sh tauri build --target aarch64-apple-darwin --bundles app --ignore-version-mismatches --config '{"identifier":"'"$IDENTIFIER"'","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
+          app=$(ls -d apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app | head -1)
+          echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
+      - name: Full screen keeps the tab bar, clear of the menu bar
+        run: |
+          python3 -m venv "$RUNNER_TEMP/drive"
+          "$RUNNER_TEMP/drive/bin/pip" install --quiet pillow pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices
+          "$RUNNER_TEMP/drive/bin/python" scripts/mac-fullscreen-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out mac-fullscreen
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mac-fullscreen
+          path: mac-fullscreen
           if-no-files-found: ignore
