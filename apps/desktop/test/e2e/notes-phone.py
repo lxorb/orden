@@ -49,6 +49,8 @@ def without_an_account(page: Page) -> None:
     time.sleep(3)
     PHONE.shot("1-first")
     PHONE.look("first screen")
+    PHONE.in_every_shape("1-first", "input[type=email]", [".screen .go"], tight=True)
+    PHONE.keys_down("after turning the first screen")
     phone_kit.alone(page)
     page.wait_for(f"!!{WS}.activeSpace", "a space")
     new_note(page, "a new note")
@@ -62,6 +64,7 @@ def signs_in(page: Page, worker: harness.Worker) -> None:
     page.evaluate("window.ordenApp.account.open = true")
     page.wait_for("!!document.querySelector('input[type=email]')", "the sign-in sheet")
     PHONE.above_keys("3-sign-in-email", "input[type=email]", [".panel button[type=submit]", ".panel[role=dialog]"])
+    PHONE.in_every_shape("3-sign-in-email", "input[type=email]", [".panel button[type=submit]"])
     PHONE.look("sign in")
     page.evaluate(
         "(() => { const field = document.querySelector('input[type=email]'); field.focus();"
@@ -72,6 +75,7 @@ def signs_in(page: Page, worker: harness.Worker) -> None:
     code = worker.waits_for_mail(EMAIL, r"(\d{6}) is your Orden code", "the sign-in code", already).group(1)
     page.wait_for("!!document.querySelector('.digits input')", "the code boxes")
     PHONE.above_keys("4-sign-in-code", ".digits input", [".panel[role=dialog]"])
+    PHONE.in_every_shape("4-sign-in-code", ".digits input", [])
     page.evaluate(
         "(() => { const box = document.querySelector('.digits input'); box.focus();"
         f" box.value = {json.dumps(code)}; box.dispatchEvent(new Event('input', {{ bubbles: true }})) }})()"
@@ -91,6 +95,7 @@ def other_sheets(page: Page) -> None:
     page.evaluate("void window.ordenApp.prompt.ask({ title: 'Name this', value: 'wren' })")
     page.wait_for("!!document.querySelector('.sheet[role=dialog] form input')", "the prompt sheet")
     PHONE.above_keys("6-prompt", ".sheet[role=dialog] form input", [".sheet[role=dialog]"])
+    PHONE.in_every_shape("6-prompt", ".sheet[role=dialog] form input", [".sheet[role=dialog] form .orden-button:not(.is-quiet)"])
     PHONE.look("prompt")
     page.evaluate("window.ordenApp.prompt.dismiss()")
     page.wait_for("!document.querySelector('.sheet[role=dialog] form input')", "the prompt sheet to leave")

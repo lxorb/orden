@@ -107,6 +107,7 @@ def asks_code(worker: harness.Worker) -> str:
     already = len(worker.written())
     typed(EMAIL, MAIL, "the email address typed on the first screen")
     PHONE.above_keys("2-email", MAIL, [])
+    PHONE.in_every_shape("2-email", MAIL, [f"{FIRST} .go"], tight=True)
     adb("shell", "input", "keyevent", "66")
     code = worker.waits_for_mail(EMAIL, r"(\d{6}) is your Orden code", "the sign-in code", already).group(1)
     page.wait_for(f"!!document.querySelector({json.dumps(DIGIT)})", "the code boxes")
@@ -118,6 +119,7 @@ def asks_code(worker: harness.Worker) -> str:
     if phone_kit.keys_come(15) is None:
         raise SystemExit("the keyboard never came up over the code boxes")
     PHONE.above_keys("3-code", DIGIT, [])
+    PHONE.in_every_shape("3-code", DIGIT, [])
     return code
 def signs_in(worker: harness.Worker) -> None:
     page = PHONE.page
@@ -149,6 +151,12 @@ def adds(name: str) -> None:
     PHONE.keys_down(f"after naming {name}")
 def times() -> None:
     page = PHONE.page
+    page.press("[data-track-add]")
+    page.wait_for(f"!!document.querySelector({json.dumps(NAME)})", "the sheet that names an activity, to turn")
+    PHONE.in_every_shape("4-name", NAME, [])
+    PHONE.keys_down("after turning the sheet")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-track-sheet]')", "Back closing the sheet")
     adds("Reading")
     adds("Walk")
     if page.evaluate(f"{TIME}.running.length") != 1:

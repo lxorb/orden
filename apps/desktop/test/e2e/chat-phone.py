@@ -103,6 +103,7 @@ def asks_code(worker: harness.Worker) -> str:
     adb("shell", "input", "text", OWNER)
     page.wait_for(f"document.querySelector({json.dumps(MAIL)})?.value === {json.dumps(OWNER)}", "the email typed")
     PHONE.above_keys("2-email", MAIL, [])
+    PHONE.in_every_shape("2-email", MAIL, [f"{FIRST} .go"], tight=True)
     adb("shell", "input", "keyevent", "66")
     code = worker.waits_for_mail(OWNER, r"(\d{6}) is your Orden code", "the sign-in code", already).group(1)
     page.wait_for(f"!!document.querySelector({json.dumps(DIGIT)})", "the code boxes")
@@ -114,6 +115,7 @@ def asks_code(worker: harness.Worker) -> str:
     if phone_kit.keys_come(15) is None:
         raise SystemExit("the keyboard never came up over the code boxes")
     PHONE.above_keys("3-code", DIGIT, [])
+    PHONE.in_every_shape("3-code", DIGIT, [])
     return code
 def signs_in(worker: harness.Worker) -> None:
     page = PHONE.page
@@ -303,6 +305,7 @@ def sends() -> None:
     typed("Hello from the phone", COMPOSER, "a message typed in the composer")
     level("the line typed in the composer")
     PHONE.above_keys("7-composer", COMPOSER, [SEND])
+    PHONE.in_every_shape("7-composer", COMPOSER, [SEND])
     page.press(SEND)
     page.wait_for(f"{BODIES}.includes('Hello from the phone')", "the message sent to show")
     until = time.monotonic() + 30

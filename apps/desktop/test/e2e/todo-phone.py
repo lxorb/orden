@@ -196,6 +196,21 @@ def lists() -> None:
     PHONE.swipes_back("[data-todo-page]", "a swipe to the right closing the todo page")
     if page.evaluate("document.querySelector('[data-todo-app]')?.dataset.todoApp") != "list":
         wrong("a swipe back from the todo page left the list")
+def typed_in_every_shape() -> None:
+    page = PHONE.page
+    page.press("[data-phone-add]")
+    page.wait_for(f"!!document.querySelector({json.dumps(FIELD)})", "the quick add sheet to turn")
+    PHONE.in_every_shape("13-add", FIELD, ["[data-todos-add-go]"])
+    PHONE.keys_down("after turning quick add")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-todos-quick-sheet]')", "Back closing quick add")
+    page.press("[data-todo] .body")
+    page.wait_for("!!document.querySelector('[data-todo-page] [data-todo-editor]')", "the todo page to turn")
+    time.sleep(1)
+    PHONE.in_every_shape("14-page", "[data-todo-editor] textarea[aria-label=Description]", [], every=True)
+    PHONE.keys_down("after turning the todo page")
+    PHONE.back()
+    page.wait_for("!document.querySelector('[data-todo-page]')", "Back closing the turned todo page")
 def reaches() -> None:
     until = time.monotonic() + 90
     titles: list[str] = []
@@ -535,6 +550,8 @@ def steps(worker: harness.Worker) -> None:
         PHONE.background(PHONE.asked)
     rings()
     counted("Cold", COLD_ADDS, cold)
+    today()
+    typed_in_every_shape()
     PHONE.released()
 def main() -> int:
     return PHONE.run(

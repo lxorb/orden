@@ -45,6 +45,45 @@ WHERE = """((selectors) => {
     ratio: devicePixelRatio,
   })
 })"""
+SHAPES = {
+    "tablet-upright": ("1200x1920", "255", "0"),
+    "tablet-split": ("1200x1350", "255", "0"),
+    "tablet-across": ("1200x1920", "255", "1"),
+    "phone-across": ("810x1800", "315", "1"),
+}
+OUT_OF_SIGHT = """((selector, edge) => {
+  const one = document.querySelector(selector)
+  if (!one) return `${selector} is not there`
+  const box = one.getBoundingClientRect()
+  const said = `${selector} stands from ${Math.round(box.top)} to ${Math.round(box.bottom)}`
+  if (box.bottom > edge + 2) return `${said}, under the keyboard that starts at ${Math.round(edge)}`
+  const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inset-top')) || 0
+  if (box.top < top - 1) return `${said}, over the top of the screen at ${Math.round(top)}`
+  for (const down of [box.top + 4, box.bottom - 4]) {
+    const hit = document.elementFromPoint(box.left + box.width / 2, down)
+    if (!hit || !(one.contains(hit) || hit.contains(one) && hit.closest('label, .digits, form'))) return `${said}, and at ${Math.round(down)} something else is drawn`
+  }
+  return ''
+})"""
+FIELDS = """((edge) => {
+  const all = [...document.querySelectorAll('input, textarea, [contenteditable=true]')].filter((one) =>
+    !one.matches('[type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden], :disabled, [readonly]') &&
+    !one.closest('[inert]') && one.checkVisibility() && one.getBoundingClientRect().height > 0)
+  const frames = () => new Promise((done) => setTimeout(done, 700))
+  return (async () => {
+    const found = []
+    for (const one of all) {
+      one.focus()
+      await frames()
+      if (document.activeElement !== one) continue
+      const box = one.getBoundingClientRect()
+      const name = one.getAttribute('aria-label') || one.placeholder || one.tagName.toLowerCase()
+      const end = Math.min(box.bottom, box.top + 24)
+      if (box.top < -1 || end > edge + 1) found.push(`${name} stands from ${Math.round(box.top)} to ${Math.round(box.bottom)}, and the keyboard starts at ${Math.round(edge)}`)
+    }
+    return JSON.stringify([all.length, found])
+  })()
+})"""
 PROBE = """(() => {
   const TAPS = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=link],' +
     ' [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox],' +
@@ -945,15 +984,15 @@ class Phone:
         self.settles(lambda across, down: across < down, f"{name}: the page did not turn back with the phone")
         self.still(name, "turning the phone back", before, kept)
         try:
-            adb("shell", "wm", "size", "1200x1920")
             adb("shell", "wm", "density", "320")
+            adb("shell", "wm", "size", "1200x1920")
             self.settles(lambda across, down: across >= 600, f"{name}: at 600dp the page is narrower than the screen")
             self.still(name, "a 600dp screen", before, kept)
             self.look(name, "tablet")
             self.shot(f"{name}-tablet")
         finally:
-            adb("shell", "wm", "size", "reset")
             adb("shell", "wm", "density", "reset")
+            adb("shell", "wm", "size", "reset")
             time.sleep(6)
     def wears(self, worn: str, what: str, patience: float) -> float | None:
         start = time.monotonic()
@@ -1228,7 +1267,7 @@ class Phone:
         page.evaluate(f"document.querySelector({json.dumps(field)})?.focus()")
         top = keys_come(8)
         if top is None:
-            page.tap(field)
+            page.press(field)
             top = keys_come(15)
         if top is None:
             raise SystemExit(f"{name}: the keyboard never came up")
@@ -1246,6 +1285,43 @@ class Phone:
         if abs(said["keyboard"] - covered) > 2:
             told = said["keyboard"]
             self.wrong(f"{name}: the page was told of {told}px of keyboard, and {covered:.0f}px are covered")
+    def in_sight(self, name: str, field: str, others: list[str], every: bool) -> None:
+        self.above_keys(name, field, others)
+        top = keys_top()
+        if top is None:
+            self.wrong(f"{name}: the keyboard left again")
+            return
+        edge = top / self.page.evaluate("devicePixelRatio")
+        for selector in [field, *others]:
+            if out := self.page.evaluate(f"{OUT_OF_SIGHT}({json.dumps(selector)}, {edge})"):
+                self.wrong(f"{name}: {out}")
+        if not every:
+            return
+        count, found = json.loads(self.page.evaluate(f"{FIELDS}({edge})"))
+        say(f"{name}: {count} fields focused in turn")
+        for one in found:
+            self.wrong(f"{name}: {one}")
+    def in_every_shape(self, name: str, field: str, others: list[str], every: bool = False, tight: bool = False) -> None:
+        try:
+            adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+            for shape, (size, density, rotation) in SHAPES.items():
+                across = rotation == "1"
+                adb("shell", "wm", "density", density)
+                time.sleep(2)
+                adb("shell", "wm", "size", size)
+                adb("shell", "settings", "put", "system", "user_rotation", rotation)
+                wide, tall = (int(one) * 160 // int(density) for one in size.split("x")[:: -1 if across else 1])
+                self.settles(
+                    lambda x, y, wide=wide, tall=tall: abs(x - wide) < 3 and abs(y - tall) < 3,
+                    f"{name}: the page is not {wide} by {tall} on {shape}",
+                )
+                self.in_sight(f"{name}-{shape}", field, others if tight or shape != "phone-across" else [], every)
+        finally:
+            adb("shell", "settings", "put", "system", "user_rotation", "0")
+            adb("shell", "wm", "density", "reset")
+            time.sleep(2)
+            adb("shell", "wm", "size", "reset")
+            time.sleep(6)
     def keys_down(self, name: str) -> None:
         page = self.page
         page.evaluate("document.activeElement?.blur()")
