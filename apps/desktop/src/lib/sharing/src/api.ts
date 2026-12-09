@@ -20,6 +20,7 @@ export {
   rememberRoles,
   roleOf,
   share,
+  sharedFromVault,
   sharedWithYou,
   shareAsk,
   shareThisFile,

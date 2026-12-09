@@ -18,6 +18,8 @@ FILES = {
     ".obsidian/app.json": "{}",
     ".obsidian/templates.json": '{"folder":"Extras/Vorlagen"}',
 }
+OLDER = [".obsidian/app.json", ".obsidian/core-plugins.json"]
+BESIDE = {"Opened": [*OLDER, ".obsidian/workspace.json"], "Older": OLDER}
 HERE = "window.ordenApp?.workspace?.spaces?.find((one) => one.name === 'Brain')"
 FLAGS = "() => [...document.querySelectorAll('.orden-task-chip')].filter((one) => one.textContent.includes('⚑')).length"
 def device(browser: Browser, label: str, token: str) -> Page:
@@ -101,6 +103,42 @@ def drive(browser: Browser, worker: harness.Worker, token: str, root: Path) -> N
     third = device(browser, "third", token)
     opened(third, "third")
     deadlines(third, "third")
+    beside(desk, worker)
+def beside(desk: Page, worker: harness.Worker) -> None:
+    for name, settings in BESIDE.items():
+        desk.evaluate(
+            """async ([name, files]) => {
+              const ws = window.ordenApp.workspace
+              const { root } = await ws.addSpace(name)
+              const { writeFile } = await window.ordenApp.tasks()
+              for (const [path, text] of Object.entries(files)) await writeFile(`${root}/${path}`, text)
+            }""",
+            [name, {**dict.fromkeys(settings, "{}"), "Plan.md": FILES["Plan.md"]}],
+        )
+    def kept(name: str) -> str | None:
+        rows = worker.query(f"select vault from spaces where name = '{name}'")
+        return rows[0]["vault"] if rows else None
+    until(desk, lambda: len(worker.query("select id from spaces where name in ('Opened', 'Older')")) == 2, "[desk] both spaces are on the account")
+    opened(desk, "desk")
+    until(desk, lambda: kept("Older") == "", "[desk] a space an older import made is told as a vault")
+    desk.wait_for_timeout(3000)
+    if kept("Opened") is None:
+        say("ok   [desk] a space opened in Obsidian is told as no vault")
+    else:
+        wrong("[desk] a space opened in Obsidian became a vault for everyone")
+    for name in BESIDE:
+        desk.evaluate("(name) => { const ws = window.ordenApp.workspace; return ws.showSpace(ws.spaces.find((one) => one.name === name).id) }", name)
+        DRIVE.wait_for(desk, f"window.ordenApp.workspace.notes.some((one) => one.path.includes('/{name}/') && one.path.endsWith('/Plan.md'))", f"[desk] {name}", PATIENCE)
+        plan(desk, "desk")
+        if name == "Older":
+            deadlines(desk, "desk older import")
+            continue
+        desk.wait_for_timeout(2000)
+        if desk.evaluate(FLAGS):
+            wrong("[desk] a space opened in Obsidian reads its start dates as deadlines")
+        else:
+            say("ok   [desk] a space opened in Obsidian keeps its start dates")
+        shot(desk, "desk-opened-in-obsidian")
 def main() -> int:
     worker = harness.Worker(DRIVE)
     with tempfile.TemporaryDirectory() as made, DRIVE.session() as browser:

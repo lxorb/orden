@@ -23,12 +23,16 @@ afterEach(() => {
   target.remove()
   vi.restoreAllMocks()
 })
-function opened(caret: { x: number; y: number } | null = null): EditorView {
+function opened(
+  caret: { x: number; y: number } | null = null,
+  more: { text?: string; vault?: boolean } = {},
+): EditorView {
   const component = mount(CanvasNode, {
     target,
     props: {
-      node: { id: 'a', type: 'text', x: 0, y: 0, width: 240, height: 80, text: WORDS },
-      canvasPath: '/space/Board.canvas',
+      node: { id: 'a', type: 'text', x: 0, y: 0, width: 240, height: 80, text: more.text ?? WORDS },
+      canvasPath: more.vault === undefined ? '/space/Board.canvas' : null,
+      vault: more.vault ?? false,
       trusted: false,
       root: '/space',
       picked: true,
@@ -59,4 +63,12 @@ test('a card opened by a double click puts the caret where it was clicked', () =
   const view = opened({ x: 140, y: 30 })
   expect(asked).toEqual([{ x: 140, y: 30 }])
   expect(view.state.selection.main.head).toBe(20)
+})
+test.each([
+  [true, true],
+  [false, false],
+])('a card of a canvas shared on its own reads its due date as its own space does (vault: %s)', async (vault, flag) => {
+  const view = opened(null, { text: '- [ ] Ship it 📅 2099-10-06\n\nafter', vault })
+  await vi.waitFor(() => expect(view.contentDOM.querySelector('.orden-task-chip')).not.toBeNull())
+  expect(view.contentDOM.querySelector('.orden-task-chip')?.textContent.includes('⚑')).toBe(flag)
 })

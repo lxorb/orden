@@ -455,6 +455,7 @@ describe('a space that is a folder', () => {
     disk.files.set('/spaces/Notes/.Inbox.md', '- [ ] eggs')
     disk.dirs.add('/spaces/Notes/.obsidian')
     disk.files.set('/spaces/Notes/.obsidian/app.json', '{}')
+    disk.files.set('/spaces/Notes/.obsidian/workspace.json', '{}')
     disk.files.set('/spaces/Notes/.obsidian/plugins.json', 'theirs')
     const before = new Map(disk.files)
     const { ws, said } = workspace('/spaces/Notes')
@@ -471,6 +472,7 @@ describe('a space that is a folder', () => {
     )
     expect(await call('path_exists', { path: `${root}/Empty` })).toBe(true)
     expect(await call('path_exists', { path: `${root}/.obsidian/app.json` })).toBe(true)
+    expect(await call('path_exists', { path: `${root}/.obsidian/workspace.json` })).toBe(true)
     expect(await call('path_exists', { path: `${root}/.obsidian/plugins.json` })).toBe(false)
     expect(disk.rehomed).toEqual([`/spaces/Notes -> ${root}`])
     for (const [path, held] of before) {

@@ -3,11 +3,12 @@ import { insideItsSpace } from './space-paths'
 import { isRecord } from './stored'
 import { invoke, isNative, joinPath } from './tauri'
 
-const MARKS = [VAULT_MARK, '.obsidian/app.json', '.obsidian/workspace.json', '.obsidian/core-plugins.json']
+const LOOKED_AT = [VAULT_MARK, '.obsidian/app.json', '.obsidian/core-plugins.json', '.obsidian/workspace.json']
 export async function isVault(root: string): Promise<boolean> {
   const there = (name: string) =>
     invoke<unknown>(isNative ? 'file_stamp' : 'path_exists', { path: joinPath(root, name) }).then(Boolean, () => false)
-  return (await Promise.all(MARKS.map(there))).includes(true)
+  const [marked, app, plugins, openedInObsidian] = await Promise.all(LOOKED_AT.map(there))
+  return !!marked || ((!!app || !!plugins) && !openedInObsidian)
 }
 export async function vaultTemplates(root: string): Promise<string> {
   const read = (name: string) => invoke<string>('read_note', { path: joinPath(root, name) })

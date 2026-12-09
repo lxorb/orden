@@ -38,6 +38,7 @@
     node,
     canvasPath,
     trusted,
+    vault = false,
     root,
     picked,
     dimmed = false,
@@ -56,6 +57,7 @@
     node: CanvasNode
     canvasPath: string | null
     trusted: boolean
+    vault?: boolean
     root: string | null
     picked: boolean
     dimmed?: boolean
@@ -155,7 +157,7 @@
       onChange: (doc: Text) => {
         typed = doc.toString()
       },
-      notes: links.index(canvasPath, canvasPath === null && !trusted),
+      notes: links.index(canvasPath, canvasPath === null && !trusted && (vault ? 'vault' : true)),
       writeLink: pickedLink,
       trustedMarkup: trusted,
       ...(canvasPath ? { place: canvasPath } : {}),

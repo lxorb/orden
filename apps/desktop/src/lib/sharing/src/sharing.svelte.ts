@@ -251,6 +251,8 @@ export function originOfDocument(note: NoteDoc): Origin {
 export function trustsHtmlIn(note: NoteDoc): boolean {
   return trustsHtml(originOfDocument(note))
 }
+export const sharedFromVault = ({ shared }: NoteDoc): boolean =>
+  shared !== null && !!sharedWithYou.rootOf(shared)?.space.vault
 export function trustsHtmlAt(path: string | null): boolean {
   return trustsHtml(
     originOf({

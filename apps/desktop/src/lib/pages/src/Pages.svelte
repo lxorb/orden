@@ -114,7 +114,7 @@
   import { inSight } from './sight'
   import { PagesStore } from './store.svelte'
   import { rooms } from '../../collab/src/api'
-  import { trustsHtmlIn } from '../../sharing/src/api'
+  import { sharedFromVault, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { pages as pagesState } from './showing.svelte'
@@ -1333,6 +1333,7 @@
         {node}
         canvasPath={tab.note.path}
         {trusted}
+        vault={sharedFromVault(tab.note)}
         root={workspace.rootHolding(tab.note.path)}
         picked={store.isPicked(node.id)}
         paper={onPaper(node, sheetsOfPaper)}

@@ -52,12 +52,15 @@ test.each([
   [false, 'path_exists', true],
 ])('a space is a vault by its mark or the settings an older import brought (native: %s)', async (native, asks, yes) => {
   state.native = native
-  state.answers.set(`${asks} /${asks}/Marked/.vault.json`, yes)
-  state.answers.set(`${asks} /${asks}/Older/.obsidian/app.json`, yes)
+  const put = (...paths: string[]) => paths.forEach((path) => state.answers.set(`${asks} /${asks}/${path}`, yes))
+  put('Marked/.vault.json', 'Older/.obsidian/app.json', 'Bare/.obsidian/core-plugins.json')
   expect(await isVault(`/${asks}/Marked`)).toBe(true)
   expect(await isVault(`/${asks}/Older`)).toBe(true)
+  expect(await isVault(`/${asks}/Bare`)).toBe(true)
   expect(await isVault(`/${asks}/Plain`)).toBe(false)
-  state.answers.set(`${asks} /${asks}/Plain/.vault.json`, yes)
+  put('Plain/.obsidian/app.json', 'Plain/.obsidian/core-plugins.json', 'Plain/.obsidian/workspace.json')
+  expect(await isVault(`/${asks}/Plain`), 'a space of Orden opened in Obsidian').toBe(false)
+  put('Plain/.vault.json')
   expect(await isVault(`/${asks}/Plain`)).toBe(true)
 })
 test.each([

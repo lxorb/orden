@@ -112,7 +112,7 @@
   import { followNote, workspace } from '../../workspace/src/api'
   import { dur, fade, stillness } from '../../platform/src/api'
   import { rooms } from '../../collab/src/api'
-  import { trustsHtmlIn, pastesMarkup } from '../../sharing/src/api'
+  import { trustsHtmlIn, pastesMarkup, sharedFromVault } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
@@ -1411,6 +1411,7 @@
           {node}
           canvasPath={tab.path}
           trusted={trustsHtmlIn(tab.note)}
+          vault={sharedFromVault(tab.note)}
           root={workspace.rootHolding(tab.path)}
           picked={picked.has(node.id)}
           dimmed={narrowed && !picked.has(node.id)}
