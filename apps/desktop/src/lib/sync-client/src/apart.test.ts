@@ -38,7 +38,12 @@ async function bin(device: FreshDevice, path: string) {
   }
 }
 type Gap = 'in flight' | 'answer lost'
-async function joining(gap: Gap, act: (here: FreshDevice) => Promise<void>, theirs: 'here' | 'there' = 'there') {
+async function joining(
+  gap: Gap,
+  act: (here: FreshDevice) => Promise<void>,
+  theirs: 'here' | 'there' = 'there',
+  ahead: (here: FreshDevice) => Promise<void> = () => Promise.resolve(),
+) {
   const account = new ReferenceAccount(new Clock(), SEEDED)
   let during: (() => Promise<void>) | null = null
   const heard = async (device: string, route: Route, body: Uint8Array) => {
@@ -66,6 +71,7 @@ async function joining(gap: Gap, act: (here: FreshDevice) => Promise<void>, thei
   await note(here, 'Work/Same.md', 'mk1z same\n')
   await note(here, 'Work/Sub/Mine.md', 'mk3z mine\n')
   await move(here, 'Plan.md', 'Work/Plan.md')
+  await ahead(here)
   const acted = () => act(here)
   during = acted
   await here.engine.pass('sim').catch(() => undefined)
@@ -119,6 +125,19 @@ describe.each(['in flight', 'answer lost'] as const)(
     test('renamed, leaves the other its name', async () => {
       const { tree } = await joining(gap, (here) => move(here, 'Work', 'Taxes'))
       expect(await tree()).toEqual(sorted('Ideas.md', ...THEIRS, ...mine('Taxes')))
+    })
+    test('renamed, takes along a note put in it, deleted and put back before it was sent', async () => {
+      const { tree } = await joining(
+        gap,
+        (here) => move(here, 'Work', 'Taxes'),
+        'there',
+        async (here) => {
+          await move(here, 'Ideas.md', 'Work/Ideas.md')
+          const restore = await bin(here, 'Work/Ideas.md')
+          await restore('Work/Ideas.md')
+        },
+      )
+      expect(await tree()).toEqual(sorted(...THEIRS, ...mine('Taxes'), 'Taxes/Ideas.md'))
     })
     test('renamed and deleted, leaves the other alone', async () => {
       const { tree } = await joining(gap, async (here) => {

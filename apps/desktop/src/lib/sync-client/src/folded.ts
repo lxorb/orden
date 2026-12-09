@@ -78,7 +78,13 @@ export function movedAs(one: Outboxed | undefined, name: string): Change[] {
 }
 export function lastPlaced(ops: readonly Op[]): ReadonlySet<string> {
   const last = new Map<string, string>()
-  for (const op of ops) if ('parent' in op || op.t === 'delete') last.set(op.id, op.op)
+  const placed = new Map<string, string>()
+  for (const op of ops) {
+    if ('parent' in op) placed.set(op.id, op.op)
+    if ('parent' in op || op.t === 'delete') last.set(op.id, op.op)
+    const back = op.t === 'restore' ? placed.get(op.id) : undefined
+    if (back !== undefined) last.set(op.id, back)
+  }
   return new Set(last.values())
 }
 export function madeApart(op: Op, as: string, seen: number): Extract<Outgoing, { t: 'op' }> {
