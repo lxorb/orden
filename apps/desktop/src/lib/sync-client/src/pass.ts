@@ -541,13 +541,23 @@ async function cameBackUnsent(core: Core, space: SpaceState): Promise<Change[]> 
   }
   return changes
 }
+async function unfiled(core: Core, space: SpaceState): Promise<Change[]> {
+  const changes: Change[] = []
+  for (const entry of space.entries.values()) {
+    if (entry.local_path || !Core.isDocument(entry) || !core.hasDoc(entry.id)) continue
+    if (core.isHeld(entry.id) || !space.isLive(entry.id)) continue
+    const doc = await core.doc(entry.id)
+    if (doc) changes.push(...(await project(core, space, entry, doc)))
+  }
+  return changes
+}
 async function pullDocs(
   core: Core,
   space: SpaceState,
   alive: () => boolean,
   only?: ReadonlySet<string>,
 ): Promise<number | null> {
-  await core.commit(await cameBackUnsent(core, space))
+  await core.commit([...(await cameBackUnsent(core, space)), ...(await unfiled(core, space))])
   const due = [...space.entries.values()].filter(
     (entry) => (!only || only.has(entry.id)) && pullable(core, space, entry),
   )

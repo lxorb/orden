@@ -7,7 +7,7 @@ import { MINE } from './docs'
 import { holdsDocument, shapeOf, turn } from './kinds'
 import { folderOf, hiddenPath, joined, nameOf, SEP, type SpaceState } from './places'
 import { foldIn } from './ingest'
-import { wrote } from './project'
+import { project, wrote } from './project'
 import { GONE_KEPT, goneRow, outgoingBytes } from './records'
 import { put, remove, type Change, type EntryRow } from './store'
 
@@ -407,10 +407,12 @@ export async function restored(core: Core, space: SpaceState, id: string, asked:
     if (entry.kind === 'file') core.touched.add(entry.id)
     const kept = await core.unbinned(entry.id)
     if (kept) changes.push(...kept.changes, ...(await foldIn(core, space, entry)))
-    if (holdsDocument(entry.kind) && !core.hasDoc(entry.id)) {
-      core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
+    else if (holdsDocument(entry.kind)) {
+      const doc = await core.doc(entry.id)
+      if (!doc) core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
       const text = await core.world.disk.read(core.world.join(space.row.root, at))
       if (text !== null) changes.push(...(await wrote(core, entry, text)))
+      if (doc) changes.push(...(await project(core, space, entry, doc)))
     }
     if (making(space, entry.id, true)) {
       const folded = unsent(space, entry.id, changes)
