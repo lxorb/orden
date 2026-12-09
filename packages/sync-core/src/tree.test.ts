@@ -283,9 +283,26 @@ describe('tree', () => {
     applyOp(state, { op: opId(), t: 'create', id: 'new', kind: 'note', parent: 'f', name: 'New.md', seen }, PHONE)
     const result = applyOp(state, { op: opId(), t: 'delete', id: 'f', seen }, OWNER)
     expect(result).toMatchObject({ refused: 'edited' })
-    expect(live(state, 'f')).toBe(true)
-    expect(live(state, 'new')).toBe(true)
-    expect(live(state, 'old')).toBe(false)
+    expect(['f', 'new', 'old'].map((id) => live(state, id))).toEqual([true, true, true])
+  })
+  test('a folder delete refused for what another device put in it unseen takes nothing in it, so the folder keeps all it held (lxorb/orden-issues#2063)', () => {
+    const state = treeState()
+    mkdir(state, 'f', 'Work')
+    mkdir(state, 'g', 'Inner', 'f')
+    create(state, 'own', 'Plan.md', 'g')
+    create(state, 'mine', 'Mine.md', 'f')
+    create(state, 'secret', 'Secret.md', 'f')
+    create(state, 'other', 'Ideas.md')
+    const seen = state.cursor
+    applyOp(state, { op: opId(), t: 'move', id: 'other', parent: 'f', seen }, PHONE)
+    const before = JSON.stringify([...state.entries.values()])
+    const hidden = (id: string) => id === 'secret'
+    expect(applyOp(state, { op: opId(), t: 'delete', id: 'f', seen }, { ...OWNER, hidden })).toMatchObject({
+      refused: 'edited',
+    })
+    expect(JSON.stringify([...state.entries.values()])).toBe(before)
+    applyOp(state, { op: opId(), t: 'restore', id: 'f', seen: state.cursor }, OWNER)
+    expect(['f', 'g', 'own', 'mine', 'secret', 'other'].every((id) => live(state, id))).toBe(true)
   })
   test('a folder delete keeps what another device moved in, even renamed since by one that never saw it there (#514)', () => {
     const state = treeState()

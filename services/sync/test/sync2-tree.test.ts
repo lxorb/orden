@@ -361,14 +361,14 @@ describe('tree operations', () => {
     })
     expect(await one(op('delete', { id }, before))).toMatchObject({ ok: true })
   })
-  test('take a folder away with what its device saw, leaving what another device changed since', async () => {
+  test('take nothing of a folder another device changed something in since, not even what its device saw (lxorb/orden-issues#2063)', async () => {
     const { cursor } = await ops([
       op('mkdir', { id: 'f', parent: null, name: 'Folder' }),
       op('create', { id: 'seen', kind: 'note', parent: 'f', name: 'seen.md' }),
     ])
     await one(op('create', { id: 'new', kind: 'note', parent: 'f', name: 'new.md' }), other)
     expect(await one(op('delete', { id: 'f' }, cursor))).toMatchObject({ refused: 'edited' })
-    expect(row('seen').deleted).toBe(1)
+    expect(row('seen').deleted).toBe(0)
     expect(row('new').deleted).toBe(0)
     expect(folders()[0]?.deleted).toBe(0)
   })

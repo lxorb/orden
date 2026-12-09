@@ -82,10 +82,10 @@ describe('random walks, the engine as every device', () => {
       expect((await engine(crowded(seed, 'web'))).failures).toEqual([])
     },
   )
-  test.fails(
-    'known failure: seed 8165177 of the web loses a note joined into a folder deleted and put back (lxorb/orden-issues#2063)',
-    async () => {
-      expect((await engine(crowded(8165177, 'web'))).failures).toEqual([])
+  test.each([8165177, 8737717])(
+    'seed %i of the web, whose folder delete is refused for what another device moved in, takes nothing it held (lxorb/orden-issues#2063)',
+    async (seed) => {
+      expect((await engine(crowded(seed, 'web'))).failures).toEqual([])
     },
   )
 })

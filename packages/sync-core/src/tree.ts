@@ -376,23 +376,8 @@ class Rules {
     if (othersSince(entry, op.seen, device)) return { op: op.op, refused: 'edited' }
     const held = under(state, entry.id).filter((one) => !one.deleted)
     const inside = held.filter((one) => !this.hidden(one.id))
-    const changed = new Set(inside.filter((one) => changedSince(one, op.seen, device)).map((one) => one.id))
-    const cameWith = (one: TreeEntry): boolean => {
-      for (let at: string | null = one.id; at !== null && at !== entry.id;) {
-        if (changed.has(at)) return true
-        at = state.entries.get(at)?.parent ?? null
-      }
-      return false
-    }
-    const kept = new Set<string>()
-    for (const one of inside) {
-      if (!cameWith(one)) continue
-      for (let at: string | null = one.id; at !== null && !kept.has(at);) {
-        kept.add(at)
-        at = state.entries.get(at)?.parent ?? null
-      }
-    }
-    const going = new Set([entry, ...inside].flatMap((one) => (kept.has(one.id) ? [] : [one.id])))
+    if (inside.some((one) => changedSince(one, op.seen, device))) return { op: op.op, refused: 'edited' }
+    const going = new Set([entry.id, ...inside.map((one) => one.id)])
     for (const one of held) {
       if (!this.hidden(one.id) || one.parent === null || !going.has(one.parent)) continue
       let parent: string | null = one.parent
@@ -404,16 +389,11 @@ class Rules {
       stamped(state, one, undefined)
     }
     const batch = state.cursor + 1
-    for (const one of inside.reverse()) {
-      if (kept.has(one.id)) continue
+    for (const one of [entry, ...inside].reverse()) {
       one.deleted = true
       one.deletedIn = batch
       taken(state, one, device)
     }
-    if (kept.has(entry.id)) return { op: op.op, refused: 'edited' }
-    entry.deleted = true
-    entry.deletedIn = batch
-    taken(state, entry, device)
     return { op: op.op, ok: true }
   }
   restored(op: Op & { t: 'restore' }): OpResult {
