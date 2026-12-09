@@ -122,7 +122,7 @@ describe('a picture in an AI chat opens large in the lightbox pictures in notes 
     const target = place()
     const shown = mount(Conversation, { target, props: { ready: true } })
     flushSync()
-    const went = target.querySelector('.went')
+    const went = target.querySelector('.attached')
     expect([...(went?.querySelectorAll('span') ?? [])].map((one) => one.textContent)).toEqual(['Birds'])
     const shot = went?.querySelector<HTMLButtonElement>('.shot')
     expect(shot?.getAttribute('aria-label')).toBe('heron.png')
@@ -131,5 +131,38 @@ describe('a picture in an AI chat opens large in the lightbox pictures in notes 
     expect(big.getAttribute('src')).toBe(DOT_SRC)
     expect(big.alt).toBe('heron.png')
     void unmount(shown)
+  })
+})
+
+function conversation(text: string, attachments: unknown[]) {
+  panel.turns = [{ id: 'u1', role: 'you', at: 1, parts: [], draft: { text, attachments } }]
+  ;(panel as { head: unknown }).head = { id: 'c1', parent: null, kept: true }
+  const target = place()
+  const shown = mount(Conversation, { target, props: { ready: true } })
+  flushSync()
+  return { target, close: () => void unmount(shown) }
+}
+describe('a message with a picture (lxorb/orden-issues#1742)', () => {
+  test('sent without words is the picture alone, with no empty bubble', () => {
+    const { target, close } = conversation('', [{ label: 'image.png', image: DOT }])
+    expect(target.querySelectorAll('.said .shot')).toHaveLength(1)
+    expect(target.querySelector('.said .bubble')).toBeNull()
+    close()
+  })
+  test('shows the picture while it is being sent', () => {
+    ;(panel as { pending: unknown }).pending = { c1: { text: '', attachments: [{ label: 'image.png', image: DOT }] } }
+    const { target, close } = conversation('Herons?', [])
+    expect(target.querySelector('.is-pending .shot img')?.getAttribute('src')).toBe(DOT_SRC)
+    expect(target.querySelector('.is-pending .bubble')).toBeNull()
+    close()
+    panel.pending = {}
+  })
+  test('names a picture that cannot be drawn', () => {
+    const { target, close } = conversation('', [{ label: 'image.png', image: DOT }])
+    target.querySelector('.shot img')?.dispatchEvent(new Event('error'))
+    flushSync()
+    expect(target.querySelector('.shot')).toBeNull()
+    expect(target.querySelector('.went span')?.textContent).toBe('image.png')
+    close()
   })
 })

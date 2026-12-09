@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const panel = vi.hoisted(() => ({
-  queue: [] as { id: string; text: string; chips: { id: string; label: string }[] }[],
+  queue: [] as { id: string; text: string; chips: { id: string; label: string; image?: object }[] }[],
   busy: true,
   canSteer: false,
   holding: null as string | null,
@@ -107,4 +107,14 @@ test('Remove takes a queued message out', () => {
   draw()
   target.querySelector<HTMLButtonElement>('.queued [aria-label="Remove"]')?.click()
   expect(panel.unqueue).toHaveBeenCalledWith('a')
+})
+test('a queued picture is shown, with no empty bubble, and is not offered to the running answer, which takes only words (lxorb/orden-issues#1742)', () => {
+  panel.canSteer = true
+  const chips = [{ id: 'p', label: 'heron.png', image: { mime: 'image/png', data: 'iVBORw0KGgo=' } }]
+  panel.queue = [{ id: 'q', text: '', chips }]
+  draw()
+  expect(target.querySelector('.queued .shot')?.getAttribute('aria-label')).toBe('heron.png')
+  expect(target.querySelector('.queued .bubble')).toBeNull()
+  expect(target.querySelector('[aria-label="Remove"]')).not.toBeNull()
+  expect(target.querySelector('[aria-label="Send into the running answer"]')).toBeNull()
 })

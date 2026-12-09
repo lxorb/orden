@@ -3,6 +3,7 @@
   import { shownPath } from '@orden/markdown/shown'
   import { cubicOut } from 'svelte/easing'
   import Thinking from './Thinking.svelte'
+  import { Attached } from '../../chat-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { Copied } from '../../ui-controls/src/api'
   import { dur, fade, fly } from '../../platform/src/api'
@@ -59,7 +60,7 @@
     const title = chat.threadOf(above)?.title ?? chat.every.find((one) => one.id === above)?.title
     return title === undefined ? null : { id: above, title }
   })
-  function attachedOf(draft: Turn['draft']): { label: string; src: string | null }[] {
+  function attachedOf(draft: Turn['draft']) {
     return (draft?.attachments ?? [])
       .filter((one) => !('cite' in one) && one.label !== 'selection')
       .map((one) => ({ label: shownPath(one.label), src: one.image ? pictureSrc(one.image) : null }))
@@ -167,6 +168,24 @@
   </button>
 {/snippet}
 
+{#snippet tools(turn: Turn, words: string)}
+  {#if thread && !turn.steered}
+    <span class="tools">
+      {#if words}
+        {@render tool(
+          'Copy',
+          () => void copied.copy(words, turn.id),
+          copied.what === turn.id ? 'M2.8 6.8l2.4 2.4 5-5.4' : COPY,
+        )}
+      {/if}
+      {#if !running}
+        {@render tool('Edit', () => chat.startEdit(turn.id), EDIT)}
+        {@render tool('Rewind', () => chat.rewind(turn.id), REWIND)}
+      {/if}
+    </span>
+  {/if}
+{/snippet}
+
 <div class="room">
   <div class="talk" bind:this={talk} use:scrollbar use:slides={sideways} onscroll={onScroll}>
     {#if !ready}
@@ -230,43 +249,17 @@
           {@attach keepsSize}
         >
           {#if attached.length}
-            <div class="went">
-              {#each attached as one, at (at)}
-                {#if one.src}
-                  {@const src = one.src}
-                  <button
-                    type="button"
-                    class="shot"
-                    title={one.label}
-                    aria-label={one.label}
-                    onclick={() => void enlarge(src, one.label)}
-                  >
-                    <img alt="" draggable="false" {src} />
-                  </button>
-                {:else}
-                  <span>{one.label}</span>
-                {/if}
-              {/each}
+            <div class="held bare">
+              <Attached mine items={attached} onopen={enlarge} />
+              {#if !words && !editing}{@render tools(turn, words)}{/if}
             </div>
           {/if}
           {#if editing}
             <EditMessage text={words} onsend={(text: string) => chat.resend(text)} oncancel={() => chat.cancelEdit()} />
-          {:else}
+          {:else if words || !attached.length}
             <div class="held">
               <p class="bubble" dir="auto">{words}</p>
-              {#if thread && !turn.steered}
-                <span class="tools">
-                  {@render tool(
-                    'Copy',
-                    () => void copied.copy(words, turn.id),
-                    copied.what === turn.id ? 'M2.8 6.8l2.4 2.4 5-5.4' : COPY,
-                  )}
-                  {#if !running}
-                    {@render tool('Edit', () => chat.startEdit(turn.id), EDIT)}
-                    {@render tool('Rewind', () => chat.rewind(turn.id), REWIND)}
-                  {/if}
-                </span>
-              {/if}
+              {@render tools(turn, words)}
             </div>
           {/if}
           {#if thread && !turn.steered && !editing}
@@ -287,7 +280,13 @@
       <ChangesCard {thread} />
     {/if}
     {#if pending !== undefined}
-      <div class="said is-pending"><p class="bubble" dir="auto">{pending}</p></div>
+      {@const sending = attachedOf(pending)}
+      <div class="said is-pending">
+        {#if sending.length}
+          <div class="held bare"><Attached mine items={sending} onopen={enlarge} /></div>
+        {/if}
+        {#if pending.text}<p class="bubble" dir="auto">{pending.text}</p>{/if}
+      </div>
     {/if}
     {#each steering as words, at (at)}
       <div class="said steered is-pending"><p class="bubble" dir="auto">{words}</p></div>
@@ -406,6 +405,10 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  .held.bare {
+    align-self: flex-end;
+    max-width: min(85%, 100% - 2 * var(--row-height-sm));
+  }
   .said.editing {
     align-items: stretch;
   }
@@ -414,39 +417,6 @@
   }
   .said.is-pending {
     opacity: 0.6;
-  }
-  .went {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 4px;
-    max-width: 85%;
-  }
-  .shot {
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: none;
-    overflow: hidden;
-    cursor: pointer;
-  }
-  .shot img {
-    display: block;
-    max-width: 160px;
-    max-height: 96px;
-    object-fit: cover;
-  }
-  .went span {
-    max-width: 100%;
-    padding: 1px var(--space-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-row);
-    color: var(--muted-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-xs);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .tools {
     position: absolute;

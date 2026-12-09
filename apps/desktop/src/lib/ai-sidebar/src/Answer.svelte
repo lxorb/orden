@@ -119,6 +119,8 @@
     cursor: default;
   }
   .words :global(img) {
+    max-height: 400px;
+    object-fit: contain;
     cursor: pointer;
   }
   .words :global(.chat-path) {

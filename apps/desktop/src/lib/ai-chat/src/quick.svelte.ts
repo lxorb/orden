@@ -52,7 +52,7 @@ class Quick {
     if (!this.chat || !thread) return []
     const said = this.drawn.map(saidOf).filter((one) => one.role === 'you' || one.text)
     const pending = this.chat.pending[thread.id]
-    return pending !== undefined ? [...said, { role: 'you', text: pending }] : said
+    return pending !== undefined ? [...said, { role: 'you', text: pending.text }] : said
   }
   get asked(): Extract<Part, { kind: 'tool' }>[] {
     return this.drawn.flatMap((turn) =>

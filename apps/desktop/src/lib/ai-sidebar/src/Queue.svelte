@@ -1,9 +1,12 @@
 <script lang="ts">
   import { dropOver, Cross } from '../../ui-kit/src/api'
+  import { Attached } from '../../chat-kit/src/api'
   import { cubicOut } from 'svelte/easing'
   import { flip } from 'svelte/animate'
   import { dur, fly } from '../../platform/src/api'
-  import { chat } from './chat-parts'
+  import { shownPath } from '@orden/markdown/shown'
+  import { chat, type Mention } from './chat-parts'
+  import { enlarge, pictureSrc } from './enlarge'
   import EditMessage from './EditMessage.svelte'
 
   const queue = $derived(chat.queue)
@@ -22,6 +25,10 @@
     dragging = null
     over = null
   }
+  const attachedChip = ({ label, image }: Mention) => ({
+    label: shownPath(label),
+    src: image ? pictureSrc(image) : null,
+  })
   const EDIT = 'M8.7 2.3l2 2-6 6-2.6.6.6-2.6z'
   const NOW = 'M6.5 10.6V2.6M3.2 5.9l3.3-3.3 3.3 3.3'
 </script>
@@ -30,6 +37,25 @@
   <button class="orden-glyph tool" title={label} aria-label={label} onclick={run}>
     <svg viewBox="0 0 13 13"><path d={path} /></svg>
   </button>
+{/snippet}
+
+{#snippet tools(one: (typeof queue)[number])}
+  <span class="tools">
+    {#if chat.canSteer && one.text && !one.chips.some((chip) => chip.image)}
+      <button
+        class="orden-glyph tool"
+        title="Send now, into the running answer"
+        aria-label="Send into the running answer"
+        onclick={() => chat.steerQueued(one.id)}
+      >
+        <svg viewBox="0 0 13 13"><path d={NOW} /></svg>
+      </button>
+    {/if}
+    {@render tool('Edit', () => chat.holdQueued(one.id), EDIT)}
+    <button class="orden-glyph tool" title="Remove" aria-label="Remove" onclick={() => chat.unqueue(one.id)}>
+      <Cross />
+    </button>
+  </span>
 {/snippet}
 
 {#if queue.length}
@@ -59,10 +85,9 @@
           transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
         >
           {#if one.chips.length}
-            <div class="went">
-              {#each one.chips as chip (chip.id)}
-                <span>{chip.label}</span>
-              {/each}
+            <div class="held bare">
+              <Attached mine items={one.chips.map(attachedChip)} onopen={enlarge} />
+              {#if !one.text && !editing}{@render tools(one)}{/if}
             </div>
           {/if}
           {#if editing}
@@ -72,32 +97,12 @@
               onsend={(text: string) => chat.changeQueued(one.id, text)}
               oncancel={() => chat.letQueuedGo()}
             />
-          {:else}
+          {:else if one.text}
             <div class="held">
               <button class="bubble" dir="auto" title="Edit" onclick={() => chat.holdQueued(one.id)}>
                 <span class="words">{one.text}</span>
               </button>
-              <span class="tools">
-                {#if chat.canSteer}
-                  <button
-                    class="orden-glyph tool"
-                    title="Send now, into the running answer"
-                    aria-label="Send into the running answer"
-                    onclick={() => chat.steerQueued(one.id)}
-                  >
-                    <svg viewBox="0 0 13 13"><path d={NOW} /></svg>
-                  </button>
-                {/if}
-                {@render tool('Edit', () => chat.holdQueued(one.id), EDIT)}
-                <button
-                  class="orden-glyph tool"
-                  title="Remove"
-                  aria-label="Remove"
-                  onclick={() => chat.unqueue(one.id)}
-                >
-                  <Cross />
-                </button>
-              </span>
+              {@render tools(one)}
             </div>
           {/if}
         </li>
@@ -152,6 +157,10 @@
     min-width: 0;
     transition: opacity var(--dur-fast) var(--ease-out);
   }
+  .held.bare {
+    align-self: flex-end;
+    max-width: min(85%, 100% - 2 * var(--row-height-sm));
+  }
   .queued.editing {
     align-items: stretch;
   }
@@ -202,25 +211,6 @@
     overflow: hidden;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-  }
-  .went {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 4px;
-    max-width: 85%;
-  }
-  .went span {
-    max-width: 100%;
-    padding: 1px var(--space-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-row);
-    color: var(--muted-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-xs);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .tools {
     position: absolute;

@@ -202,9 +202,11 @@
     <div class="talk" bind:this={talk} use:scrollbar onscroll={onScroll}>
       {#each turns as turn, at (at)}
         {#if turn.role === 'you'}
-          <p class="said" dir="auto" in:fly={{ y: 6, duration: dur(150), easing: cubicOut }}>
-            {turn.text}
-          </p>
+          {#if turn.text}
+            <p class="said" dir="auto" in:fly={{ y: 6, duration: dur(150), easing: cubicOut }}>
+              {turn.text}
+            </p>
+          {/if}
         {:else}
           {#if quick.running && at === turns.length - 1}
             <LiveAnswer

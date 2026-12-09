@@ -306,7 +306,7 @@ describe('the panel’s chats', () => {
     void chat.startAside('home', 'Book the dentist', 'auto', 'Do this task')
     const task = chat.threadOf(chat.running[0] ?? '')
     expect([task?.space, task?.title, task?.mode]).toEqual(['home', 'Book the dentist', 'auto'])
-    expect(chat.pending[task?.id ?? '']).toBe('Do this task')
+    expect(chat.pending[task?.id ?? '']?.text).toBe('Do this task')
     expect(chat.thread).toBe(open)
     await waitFor(() => expect(chat.heads.map((one) => one.title)).toEqual(['Book the dentist']))
   })

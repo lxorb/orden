@@ -158,7 +158,7 @@ class Chat implements Panel {
   head = $state.raw<Head | null>(null)
   turns = $state.raw<Turn[]>([])
   running = $state.raw<readonly string[]>([])
-  pending = $state.raw<Record<string, string>>({})
+  pending = $state.raw<Record<string, Draft>>({})
   queued = $state.raw<Record<string, Queued[]>>({})
   steering = $state.raw<Record<string, string[]>>({})
   trouble = $state<string | null>(null)
@@ -779,7 +779,10 @@ class Chat implements Panel {
       return
     }
     if (thread === this.open) this.trouble = null
-    const stopper = this.begin(thread, text)
+    const stopper = this.begin(thread, {
+      text,
+      attachments: chips.flatMap(({ label, image }) => (image ? [{ label, image }] : [])),
+    })
     if (!(await this.claimed(thread))) {
       this.yielded(thread, send)
       return
@@ -861,7 +864,7 @@ class Chat implements Panel {
     if (thread === this.open) this.redraw()
     if (!thread.elsewhere) void this.readAgain(id)
   }
-  private begin(thread: Thread, text?: string): AbortController {
+  private begin(thread: Thread, sent?: Draft): AbortController {
     const stopper = new AbortController()
     this.unclaimed.add(thread.id)
     this.unwait(thread.id)
@@ -871,7 +874,7 @@ class Chat implements Panel {
     this.running = [...this.running, thread.id]
     if (thread === this.open) this.editing = null
     this.unpended.delete(thread.id)
-    if (text !== undefined) this.pending = { ...this.pending, [thread.id]: text }
+    if (sent) this.pending = { ...this.pending, [thread.id]: sent }
     this.live.set(thread.id, thread)
     this.relist()
     this.move(thread, { type: 'start' })
@@ -1116,7 +1119,7 @@ class Chat implements Panel {
     const taken = thread.turns.splice(at)
     this.everything = true
     this.redraw()
-    const stopper = this.begin(thread, draft.text)
+    const stopper = this.begin(thread, draft)
     void this.claimed(thread).then((won) => {
       if (won) {
         this.retried(thread, provider, draft, stopper, taken)

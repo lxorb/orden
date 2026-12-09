@@ -228,11 +228,11 @@
   "apps/desktop/src/lib/ai-sidebar/src/Conversation.svelte": {
     "colour": 1,
     "fallback": 1,
-    "hand-made": 3,
+    "hand-made": 2,
     "icon": 5,
     "kit-restyle": 1,
     "new-style": 1,
-    "spacing": 5
+    "spacing": 4
   },
   "apps/desktop/src/lib/ai-sidebar/src/DoWithAiCard.svelte": {
     "font": 1,
@@ -267,15 +267,14 @@
     "spacing": 10
   },
   "apps/desktop/src/lib/ai-sidebar/src/PartRow.svelte": {
-    "hand-made": 1,
     "new-style": 1,
-    "spacing": 3
+    "spacing": 2
   },
   "apps/desktop/src/lib/ai-sidebar/src/Queue.svelte": {
     "hand-made": 1,
     "icon": 6,
     "new-style": 1,
-    "spacing": 5
+    "spacing": 4
   },
   "apps/desktop/src/lib/ai-sidebar/src/QuickQuestion.svelte": {
     "fallback": 1,

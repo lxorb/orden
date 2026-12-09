@@ -1,5 +1,6 @@
 export { default as AskCard } from './AskCard.svelte'
 export { default as AskChoice } from './AskChoice.svelte'
+export { default as Attached } from './Attached.svelte'
 export { default as Float } from './Float.svelte'
 export { default as Glyph } from './Glyph.svelte'
 export { GLYPHS } from './glyphs'

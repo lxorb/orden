@@ -40,7 +40,7 @@ vi.stubGlobal(
   },
 )
 const { chat } = (await import('../../ai-chat/src/store/chat.svelte')) as unknown as {
-  chat: { turns: unknown[]; running: string[]; pending: Record<string, string> }
+  chat: { turns: unknown[]; running: string[]; pending: Record<string, { text: string; attachments: unknown[] }> }
 }
 const Conversation = (await import('./Conversation.svelte')).default
 const said = (id: string, text: string) => ({ id, role: 'you', at: 0, parts: [], draft: { text, attachments: [] } })
@@ -53,7 +53,7 @@ test('a question just sent leaves the answer before it as it was, not drawn agai
   flushSync()
   const before = target.querySelector('.words')
   expect(before?.classList.contains('live')).toBe(false)
-  chat.pending = { c1: 'And egrets?' }
+  chat.pending = { c1: { text: 'And egrets?', attachments: [] } }
   chat.running = ['c1']
   flushSync()
   expect(target.querySelector('.words.live')).toBeNull()
