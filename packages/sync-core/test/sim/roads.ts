@@ -193,4 +193,32 @@ export function ownUnsent(run: (script: readonly Step[], faults: Faults) => Prom
     )
     expect(report.failures).toEqual([])
   })
+  test('a folder deleted after a note in it whose delete is unsent keeps the words another device wrote there', async () => {
+    const report = await run(
+      [
+        act(1, { t: 'mkdir', folder: null, name: 'Work' }),
+        act(1, { t: 'move', target: 0.5, folder: 0 }),
+        pass(1),
+        settle,
+        pass(0),
+        settle,
+        act(0, { t: 'type', note: PLAN, at: 0.5, words: 'mk1z' }),
+        pass(0),
+        settle,
+        pass(1),
+        { t: 'wait', ticks: 3 },
+        act(1, { t: 'delete', target: 0.5 }),
+        { t: 'wait', ticks: 30 },
+        act(1, { t: 'delete', target: 0 }),
+        settle,
+        pass(1),
+        settle,
+        pass(0),
+        settle,
+      ],
+      SLOW,
+    )
+    expect(report.failures).toEqual([])
+    expect(markersIn(textOf(report, 'Plan.md'))).toContain('mk1z')
+  })
 }

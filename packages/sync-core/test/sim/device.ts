@@ -397,15 +397,18 @@ export class ReferenceDevice implements DeviceAdapter {
         if (!target) return
         this.save()
         const shown = this.shown()
-        const inside = (id: string | null): boolean =>
-          id !== null && (id === target.id || inside(shown.entries.get(id)?.parent ?? null))
-        const gone = [...shown.entries.values()].filter((entry) => !entry.deleted && inside(entry.id))
+        const within = (tree: ReadonlyMap<string, TreeEntry>): TreeEntry[] => {
+          const inside = (id: string | null, depth: number): boolean =>
+            id !== null && depth <= tree.size && (id === target.id || inside(tree.get(id)?.parent ?? null, depth + 1))
+          return [...tree.values()].filter((entry) => !entry.deleted && inside(entry.id, 0))
+        }
+        const gone = within(shown.entries)
         const above = (entry: TreeEntry): string[] => {
           const folder = entry.id === target.id || entry.parent === null ? undefined : shown.entries.get(entry.parent)
           return folder ? [folder.id, ...above(folder)] : []
         }
         let seen = this.store.cursor
-        for (const entry of gone) {
+        for (const entry of [...gone, ...within(this.store.entries)]) {
           const pulled = this.store.docs.get(entry.id)?.pulledTo ?? 0
           const newest = this.store.entries.get(entry.id)?.docSeq ?? 0
           if (pulled < newest) seen = Math.min(seen, pulled)
