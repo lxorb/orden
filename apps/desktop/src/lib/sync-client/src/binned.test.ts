@@ -24,18 +24,19 @@ async function write(device: FreshDevice, path: string, words: string) {
   await device.disk.write(at, `${(await device.disk.read(at)) ?? ''}\n${words}\n`)
   await device.engine.foreign(at)
 }
-async function bin(device: FreshDevice, path: string) {
+const bin = (device: FreshDevice, path: string) => binned(device, path, path)
+async function binned(device: FreshDevice, path: string, back: string) {
   const at = full(device, path)
   const inside = (one: string) => one === at || one.startsWith(`${at}/`)
   const files = [...device.disk.files].filter(([one]) => inside(one))
   await device.engine.removing(at, async () => {
     await device.disk.remove(at)
-    return path
+    return back
   })
   return async (beside: string) => {
     const to = full(device, (await device.disk.exists(at)) ? beside : path)
     for (const [one, text] of files) await device.disk.write(`${to}${one.slice(at.length)}`, text)
-    expect(await device.engine.restored(to, path)).toBe(true)
+    expect(await device.engine.restored(to, back)).toBe(true)
   }
 }
 async function passes(...devices: FreshDevice[]) {
@@ -115,6 +116,31 @@ describe('a folder the account kept because another device wrote in it (lxorb/or
       expect(await one.disk.read(full(one, 'Work/Plan.md'))).toBe(SEEDED[0]?.text)
       expect(await one.disk.read(full(one, 'Work/Ideas.md'))).toContain('mk88z')
     }
+  })
+})
+describe('a folder deleted twice because the account kept it the first time (lxorb/orden-issues#2040)', () => {
+  test('both deletes restored, the older one too, bring back every note as itself', async () => {
+    const { account, here, there } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    for (const name of ['Plan.md', 'Ideas.md']) await move(here, name, `Work/${name}`)
+    await passes(here, there)
+    await write(there, 'Work/Ideas.md', 'mk88z from there')
+    await passes(there)
+    const first = await binned(here, 'Work', 'first')
+    await passes(here)
+    const second = await binned(here, 'Work', 'second')
+    await passes(here)
+    expect((await account.view()).entries).toEqual([])
+    await first('Work 2')
+    await passes(here, there)
+    await second('Work 2')
+    await passes(here, there)
+    const { entries, texts } = await account.view()
+    expect(entries.map((one) => one.id)).toEqual(expect.arrayContaining(['n1', 'n2']))
+    expect(entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan.md', 'Work'])
+    expect(texts.n2).toContain('mk88z')
+    for (const one of [here, there]) expect(one.disk.files.size).toBe(2)
   })
 })
 describe('a folder deleted before the account said it is one it has already (lxorb/orden-issues#2029)', () => {

@@ -10,7 +10,17 @@ import {
   type Room,
   settleFiles,
 } from './files'
-import { actedOn, emptiedGone, foldedInto, heldBeside, lastPlaced, madeApart, movedAs, ownFolders } from './folded'
+import {
+  actedOn,
+  emptiedGone,
+  foldedInto,
+  heldBeside,
+  lastPlaced,
+  madeApart,
+  movedAs,
+  numberedApart,
+  ownFolders,
+} from './folded'
 import {
   coalesce,
   feedPageOf,
@@ -127,10 +137,13 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     const waiting = space.outbox.filter((one) => one.record.t === 'op' && !one.record.sent)
     const folded = fitted(
       space,
-      coalesce(
-        ownFolders(
-          space,
-          waiting.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : [])),
+      numberedApart(
+        space,
+        coalesce(
+          ownFolders(
+            space,
+            waiting.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : [])),
+          ),
         ),
       ),
     )

@@ -191,6 +191,28 @@ describe('a folder made under the name the account gave another of this device (
     expect(names).toEqual(['Sub', 'Work 3', 'work'])
   })
 })
+describe('a new folder named as the account numbers another of this device (lxorb/orden-issues#2040)', () => {
+  test.each(['deleted', 'kept'])('keeps what is in it, the other one %s', async (how) => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await freshDevice(account, 'here')
+    const there = await freshDevice(account, 'there')
+    for (const one of [here, there]) expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+    await folder(here, 'Old')
+    await passes(here, there)
+    await folder(there, 'Work')
+    await passes(there)
+    await move(here, 'Old', 'Work')
+    await folder(here, 'Work 2')
+    await move(here, 'Plan.md', 'Work 2/Plan.md')
+    if (how === 'deleted') await bin(here, 'Work')
+    await passes(here, there)
+    const { entries } = await account.view()
+    const names = ['Ideas.md', 'Plan.md', 'Work', ...(how === 'deleted' ? [] : ['Work 2']), 'Work 3']
+    expect(entries.map((one) => one.name).sort()).toEqual(names)
+    const holder = entries.find((one) => one.id === entries.find((two) => two.id === 'n1')?.parent)
+    expect(entries.filter((one) => one.parent === holder?.id)).toHaveLength(1)
+  })
+})
 describe('a new file acted on while the account joins it to the same file it has (lxorb/orden-issues#2033)', () => {
   const cases = [
     ['deleted', (here: FreshDevice) => here.engine.removing(full(here, 'a.png'), () => gone(here, 'a.png')), ['a.png']],

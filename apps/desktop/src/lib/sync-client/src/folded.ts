@@ -1,3 +1,4 @@
+import { uncounted } from '@orden/markdown/paths'
 import { nameKey, type Op } from '@orden/sync-core'
 import type { Outboxed, SpaceState } from './places'
 import type { Disk } from './world'
@@ -42,6 +43,31 @@ export function ownFolders(space: SpaceState, ops: readonly Op[]): Op[] {
     const own = { ...op }
     delete own.mergeable
     return own
+  })
+}
+export function numberedApart(space: SpaceState, ops: readonly Op[]): Op[] {
+  const sent = space.outbox.flatMap(({ record }) => (record.t === 'op' && record.sent ? [record.op] : []))
+  const stem = (name: string) => nameKey(uncounted(name))
+  const mayBeNumbered = new Set<string>()
+  const named = (op: Op): string | undefined => {
+    if (op.t === 'mkdir') return op.mergeable ? undefined : op.name
+    if (op.t !== 'rename' && op.t !== 'move') return undefined
+    const entry = space.entries.get(op.id)
+    return entry?.kind === 'folder' ? (op.name ?? entry.name) : undefined
+  }
+  const note = (op: Op) => {
+    const name = named(op)
+    if (name !== undefined) mayBeNumbered.add(stem(name))
+  }
+  sent.forEach(note)
+  return ops.map((op) => {
+    if (op.t === 'mkdir' && op.mergeable && uncounted(op.name) !== op.name && mayBeNumbered.has(stem(op.name))) {
+      const own = { ...op }
+      delete own.mergeable
+      op = own
+    }
+    note(op)
+    return op
   })
 }
 export function movedAs(one: Outboxed | undefined, name: string): Change[] {
@@ -100,8 +126,9 @@ export function foldedInto(space: SpaceState, mine: string, into: string): Chang
   }
   const positioned = movedKey(space.ordering.positions, mine, into)
   if (movedKey(space.ordering.meta, mine, into) || positioned) space.repositioned = true
-  const inBin = [...space.gone.values()].filter((went) => movedKey(went.paths, mine, into)).length > 0
-  if (movedKey(space.gone, mine, into) || inBin) changes.push(put('meta', goneRow(space.id, space.gone)))
+  const binned = [...space.gone.values()].filter((went) => movedKey(went.paths, mine, into))
+  for (const went of binned) if (went.id === mine) went.id = into
+  if (binned.length) changes.push(put('meta', goneRow(space.id, space.gone)))
   space.changed()
   return changes
 }

@@ -500,10 +500,7 @@ export class Engine implements AskedEngine {
     return this.core.use(async () => {
       const placed = this.placed(path)
       if (!placed) return false
-      let id: string | null = null
-      for (const [one, went] of placed.space.gone) if (went.back === back) id = one
-      if (id === null) return false
-      const changes = await restored(this.core, placed.space, id, placed.path)
+      const changes = await restored(this.core, placed.space, back, placed.path)
       if (changes === null) return false
       await this.core.commit(changes)
       await this.settle(placed.space)

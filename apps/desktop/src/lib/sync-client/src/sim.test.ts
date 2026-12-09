@@ -91,6 +91,8 @@ describe('the tree walked at random, the engine as every device', () => {
       2412, 9654, 8388, 15786, 19363, 21591, 25006, 23076, 1039019400, 1039014819, 1039030794, 1039020613, 415938554,
     ].map((seed) => [seed, 'tree'] as const),
     [49850, 'order'] as const,
+    [1039006626, 'web'] as const,
+    [415934076, 'web'] as const,
   ])('seed %i of the %s on many devices loses no restore and no words', async (seed, mix) => {
     expect((await engine(crowded(seed, mix))).failures).toEqual([])
   })

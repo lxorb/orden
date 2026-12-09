@@ -308,10 +308,10 @@ export class EngineDevice implements DeviceAdapter {
         const path = target ? this.pathOf(engine, target.id) : null
         if (!target || !path) return
         await engine.pause()
-        await this.trashed(engine, target.id, path)
+        const back = await this.trashed(engine, target.id, path)
         await engine.removing(this.full(path), async () => {
           await this.disk.remove(this.full(path))
-          return target.id
+          return back
         })
         return
       }
@@ -321,14 +321,14 @@ export class EngineDevice implements DeviceAdapter {
         this.trash = this.trash.filter((one) => one !== item)
         const back = this.pathOf(engine, item.id)
         if (back !== null && item.accountHeld && (await this.disk.exists(this.full(back)))) {
-          await engine.restored(this.full(back), item.id)
+          await engine.restored(this.full(back), item.back)
           return
         }
         const at = freeIn(this.taken(engine), folderOf(item.path), nameOf(item.path))
         const moved = (path: string) => `${at}${path.slice(item.path.length)}`
         for (const folder of item.folders) await this.disk.mkdir(this.full(moved(folder)))
         for (const [path, text] of item.files) await this.disk.write(this.full(moved(path)), text)
-        if (await engine.restored(this.full(at), item.id)) return
+        if (await engine.restored(this.full(at), item.back)) return
         for (const folder of item.folders) await engine.created(this.full(moved(folder)), true)
         for (const [path, text] of item.files) {
           await engine.created(this.full(moved(path)), false, text)
@@ -383,7 +383,9 @@ export class EngineDevice implements DeviceAdapter {
         return
     }
   }
+  private binned = 0
   private trash: {
+    back: string
     path: string
     id: string
     ids: string[]
@@ -398,7 +400,7 @@ export class EngineDevice implements DeviceAdapter {
     const words = await this.disk.read(this.full(entry.local_path))
     return words !== null && (await engine.core.world.digest(words)) === entry.written_hash
   }
-  private async trashed(engine: Engine, id: string, path: string) {
+  private async trashed(engine: Engine, id: string, path: string): Promise<string> {
     const accountHeld = await this.accountHolds(engine, id)
     const inside = (one: string) => one === path || one.startsWith(`${path}/`)
     const ids = this.live(engine)
@@ -414,8 +416,10 @@ export class EngineDevice implements DeviceAdapter {
     const files = [...this.disk.files]
       .map(([one, text]): [string | null, string] => [this.relativeOf(one), text])
       .filter((one): one is [string, string] => one[0] !== null && inside(one[0]))
-    this.trash = this.trash.filter((one) => one.id !== id)
-    this.trash.push({ path, id, ids, folders, files, accountHeld })
+    this.binned += 1
+    const back = `trash-${String(this.binned)}`
+    this.trash.push({ back, path, id, ids, folders, files, accountHeld })
+    return back
   }
   private relativeOf(full: string): string | null {
     return full.startsWith(`${this.root}/`) ? full.slice(this.root.length + 1) : null

@@ -222,6 +222,7 @@ export function orderingRow(space: string, ordering: Ordering): MetaRow {
   }
 }
 interface Went {
+  id: string
   paths: Map<string, string>
   back?: string
 }
@@ -237,14 +238,16 @@ export function goneOf(row: MetaRow): { space: string; gone: Gone } | null {
     const value: unknown = JSON.parse(row.value)
     if (!isRecord(value)) return null
     const gone: Gone = new Map()
-    for (const [id, went] of Object.entries(value)) {
+    for (const [key, went] of Object.entries(value)) {
       if (!isRecord(went) || !isRecord(went.paths)) continue
+      const id = typeof went.id === 'string' ? went.id : key
       const paths = new Map<string, string>()
       for (const [one, path] of Object.entries(went.paths)) {
         if (typeof path === 'string') paths.set(one, path)
       }
       if (!paths.has(id)) continue
-      gone.set(id, typeof went.back === 'string' ? { paths, back: went.back } : { paths })
+      const back = typeof went.back === 'string' ? went.back : undefined
+      gone.set(back ?? id, back === undefined ? { id, paths } : { id, paths, back })
     }
     return { space: row.key.slice(GONE.length), gone }
   } catch {
@@ -252,9 +255,10 @@ export function goneOf(row: MetaRow): { space: string; gone: Gone } | null {
   }
 }
 export function goneRow(space: string, gone: Gone): MetaRow {
-  const value: Record<string, { paths: Record<string, string>; back?: string }> = {}
-  for (const [id, went] of gone) {
-    value[id] = {
+  const value: Record<string, { id: string; paths: Record<string, string>; back?: string }> = {}
+  for (const [key, went] of gone) {
+    value[key] = {
+      id: went.id,
       paths: Object.fromEntries(went.paths),
       ...(went.back === undefined ? {} : { back: went.back }),
     }

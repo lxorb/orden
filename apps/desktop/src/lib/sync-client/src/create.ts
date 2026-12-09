@@ -265,13 +265,14 @@ export function removed(core: Core, space: SpaceState, path: string, back?: stri
     if (space.keepsFew && !core.hasDoc(one.id)) continue
     seen = Math.min(seen, core.numbers.get(one.id)?.pulled ?? 0)
   }
-  space.gone.delete(entry.id)
+  const key = back ?? entry.id
+  space.gone.delete(key)
   const paths = new Map(gone.map((one) => [one.id, one.local_path]))
-  space.gone.set(entry.id, back === undefined ? { paths } : { paths, back })
+  space.gone.set(key, back === undefined ? { id: entry.id, paths } : { id: entry.id, paths, back })
   const pruned: string[] = []
-  for (const id of [...space.gone.keys()].slice(0, Math.max(0, space.gone.size - GONE_KEPT))) {
-    pruned.push(...(space.gone.get(id)?.paths.keys() ?? []))
-    space.gone.delete(id)
+  for (const old of [...space.gone.keys()].slice(0, Math.max(0, space.gone.size - GONE_KEPT))) {
+    pruned.push(...(space.gone.get(old)?.paths.keys() ?? []))
+    space.gone.delete(old)
   }
   changes.push(put('meta', goneRow(space.id, space.gone)))
   for (const one of gone) {
@@ -321,7 +322,10 @@ function itself(space: SpaceState, id: string, changes: Change[]): void {
     changes.push(put('outbox', one.row))
   }
 }
-export async function restored(core: Core, space: SpaceState, id: string, asked: string): Promise<Change[] | null> {
+export async function restored(core: Core, space: SpaceState, key: string, asked: string): Promise<Change[] | null> {
+  const went = space.gone.get(key)
+  if (!went) return null
+  const { id, paths: was } = went
   const top = space.entries.get(id)
   if (!top) return null
   const live = space.shown().entries.get(id)?.deleted === false
@@ -329,9 +333,8 @@ export async function restored(core: Core, space: SpaceState, id: string, asked:
   const holder = space.at(path)
   if (holder && (holder.id !== id || !here(top))) return holder.id === id ? [] : null
   const back: { entry: EntryRow; at: string }[] = []
-  const was = space.gone.get(id)?.paths
-  const from = was?.get(id)
-  if (was && from !== undefined) {
+  const from = was.get(id)
+  if (from !== undefined) {
     for (const [one, at] of was) {
       const entry = space.entries.get(one)
       if (entry) {
@@ -449,7 +452,7 @@ export async function restored(core: Core, space: SpaceState, id: string, asked:
     const seen = space.row.cursor
     changes.push(...queue(core, space, { op: core.nextId('o'), t: 'rename', id, name, seen }))
   }
-  if (space.gone.delete(id)) changes.push(put('meta', goneRow(space.id, space.gone)))
+  if (space.gone.delete(key)) changes.push(put('meta', goneRow(space.id, space.gone)))
   space.changed()
   return changes
 }
