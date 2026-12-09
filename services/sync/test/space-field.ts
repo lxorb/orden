@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { call, joined, signIn, testEnv, type TestEnv } from './harness'
 
-type Field = 'archived' | 'excluded' | 'graph' | 'bookmarks' | 'arranged' | 'icons' | 'tints' | 'sort'
+type Field = 'archived' | 'excluded' | 'graph' | 'bookmarks' | 'arranged' | 'icons' | 'tints' | 'sort' | 'vault'
 export function aSpace() {
   const at = {} as { env: TestEnv; token: string; space: string }
   beforeEach(async () => {

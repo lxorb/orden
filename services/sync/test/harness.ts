@@ -46,6 +46,7 @@ interface SpaceView {
   excluded: string[]
   arranged: Record<string, string[]>
   sort: string
+  vault: string | null
   archived: Record<string, number>
   createdAt: number
   updatedAt: number
@@ -118,6 +119,7 @@ export interface Reply {
   arranged: Record<string, string[]>
   archived: Record<string, number>
   sort: string
+  vault: string | null
   files: SpaceFileView[]
   missing: string[]
   deleted: string[]

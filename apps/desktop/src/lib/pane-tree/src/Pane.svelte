@@ -131,6 +131,8 @@
   const KEPT = 6
   const emptyFolder = (one: Tab) =>
     !!one.note.shared && !one.note.text.trim() && (sharedWithYou.trees[one.note.shared]?.notes.length ?? 0) > 1
+  const strangerAt = (shared: string | null) =>
+    shared !== null && (sharedWithYou.rootOf(shared)?.space.vault ? 'vault' : true)
   const inEditor = (one: Tab) =>
     one.kind === 'note' && !one.coming && !one.reading && !protection.locked(noteBehind(one)) && !emptyFolder(one)
   const keepsAlive = (one: Tab) => !one.coming && !protection.locked(noteBehind(one))
@@ -579,7 +581,7 @@
     onimage={saveImage}
     resolveimage={resolveImage}
     openlink={followHref}
-    notes={(which: Tab) => links.index(which.path, which.note.shared !== null)}
+    notes={(which: Tab) => links.index(which.path, strangerAt(which.note.shared))}
     opennote={followNote}
     nameblock={nameBlock}
     onfind={(ask: FindAsk | null) => (ask ? openFinding(ask) : shutFinding())}

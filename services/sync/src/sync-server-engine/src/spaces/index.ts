@@ -24,6 +24,7 @@ import { folderIcons, isTint } from './icons'
 import { answers } from './answers'
 import { published } from './published'
 import { share } from './share'
+import { spaceVault } from './vault'
 import {
   addSpace,
   atLeast,
@@ -222,6 +223,7 @@ spaces.route('/', folderIcons)
 spaces.route('/', spaceArranged)
 spaces.route('/', spaceGraph)
 spaces.route('/', spaceSort)
+spaces.route('/', spaceVault)
 spaces.route('/', spaceExcluded)
 spaces.route('/', spaceArchived)
 spaces.route('/', spaceFiles)

@@ -4,6 +4,7 @@ const files = new Map<string, string>()
 const folders = new Set<string>()
 const locked = new Set<string>()
 const sent: string[] = []
+const writing = () => sent.filter((one) => /^(write|rename|copy|create|delete|trash)/.test(one))
 const outside = new Map<string, string>()
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 interface Entry {
@@ -243,7 +244,7 @@ describe('making a note', () => {
       making: 'note',
     })
     expect(rows()).toEqual(['/space/Work', '/space/Work/Plan.md', '/space/Beta.md', '/space/Untitled.md'])
-    expect(sent).toEqual([])
+    expect(writing()).toEqual([])
     expect([...files.keys()]).not.toContain('/space/Untitled.md')
   })
   test('and the name that is typed is what makes it, and opens it', async () => {
@@ -260,7 +261,7 @@ describe('making a note', () => {
     workspace.cancelNaming()
     expect(workspace.naming).toBeNull()
     expect(rows()).not.toContain('/space/Untitled.md')
-    expect(sent).toEqual([])
+    expect(writing()).toEqual([])
     expect(workspace.tabs).toHaveLength(0)
   })
   test('and with no list on screen it is made straight away, its title ready to be typed', async () => {
@@ -612,7 +613,6 @@ describe('files dropped from outside', () => {
 })
 describe('a PDF opened with Orden', () => {
   const OUTSIDE = '/downloads/Paper.pdf'
-  const writing = () => sent.filter((one) => /^(write|rename|copy|create|delete|trash)/.test(one))
   beforeEach(() => {
     outside.clear()
     outside.set(OUTSIDE, '%PDF paper')

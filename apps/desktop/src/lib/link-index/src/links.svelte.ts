@@ -639,7 +639,7 @@ class Links {
     else return this.cameBack(op.path, op.kind === 'folder')
     return undefined
   }
-  index(openPath: string | null, stranger = false): NoteIndex {
+  index(openPath: string | null, stranger: boolean | 'vault' = false): NoteIndex {
     const other = openPath === null ? null : this.otherHolding(openPath)
     if (openPath !== null && other !== null) return this.otherIndex(other, openPath)
     const path = openPath === null ? null : this.relative(openPath)
@@ -651,7 +651,7 @@ class Links {
       this.handedLocks = locks
       this.handed.clear()
     }
-    const key = stranger ? 'stranger\n' : (path ?? '')
+    const key = stranger ? `stranger\n${stranger}` : (path ?? '')
     const known = this.handed.get(key)
     if (known) return known
     const made: NoteIndex = {
@@ -660,14 +660,14 @@ class Links {
       path,
       read: (wanted) => this.readNote(wanted),
       locked: (wanted) => !!this.root && this.lockedAt(insideSpace(this.root, wanted)),
-      ...this.dueReads(this.root),
+      ...(stranger ? stranger === 'vault' && { dueReads: 'deadline' } : this.dueReads(this.root)),
       tags: this.spaceTags,
       searchBlocks: (text, most) => this.searchBlocks(text, most),
       query: (code) => queryRowsHtml(code, 'Nothing found'),
       pressRow: pressQueryRow,
       render: (source, from) => this.shownHtml(source, from),
       drawFile: (card, file) => this.drawnFile(card, file),
-      mountBase: (host, ask) => this.mountedBase(host, ask, path, stranger),
+      mountBase: (host, ask) => this.mountedBase(host, ask, path, !!stranger),
     }
     this.handed.set(key, made)
     return made

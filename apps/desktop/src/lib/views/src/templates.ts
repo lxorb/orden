@@ -12,25 +12,14 @@ import {
   samePath,
   shownName,
   within,
-  invoke,
   joinPath,
-  VAULT_MARK,
+  vaultTemplates,
 } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { writeFile } from '../../file-writes/src/api'
 import { nowHere } from './days'
 
-export function templatesFolder(root: string): Promise<string> {
-  const read = (name: string) => invoke<string>('read_note', { path: joinPath(root, name) })
-  return read(VAULT_MARK)
-    .catch(() => read('.obsidian/templates.json'))
-    .then((text) => {
-      const said: unknown = JSON.parse(text)
-      const folder = said !== null && typeof said === 'object' && 'folder' in said ? said.folder : null
-      return typeof folder === 'string' && folder.trim() ? folder.trim().replace(/^\/+|\/+$/g, '') : 'Templates'
-    })
-    .catch(() => 'Templates')
-}
+export const templatesFolder = async (root: string): Promise<string> => (await vaultTemplates(root)) || 'Templates'
 export async function templates(): Promise<Entry[]> {
   const root = workspace.activeSpace?.root
   if (root === undefined) return []

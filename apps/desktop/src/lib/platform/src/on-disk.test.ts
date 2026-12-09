@@ -16,7 +16,7 @@ vi.mock('./tauri', () => ({
       : Promise.reject(new Error(`nothing at ${key}`))
   },
 }))
-const { isVault, onDisk } = await import('./on-disk')
+const { isVault, onDisk, vaultTemplates } = await import('./on-disk')
 beforeEach(() => state.answers.clear())
 describe('a file on the disk', () => {
   test('on the desktop, is what the crate stamps', async () => {
@@ -59,4 +59,15 @@ test.each([
   expect(await isVault(`/${asks}/Plain`)).toBe(false)
   state.answers.set(`${asks} /${asks}/Plain/.vault.json`, yes)
   expect(await isVault(`/${asks}/Plain`)).toBe(true)
+})
+test.each([
+  ['{"folder":"/Extras/Vorlagen/"}', 'Extras/Vorlagen'],
+  ['{}', ''],
+  ['{"folder":"../elsewhere"}', ''],
+  ['not json', ''],
+])('the templates folder a vault names in %s is %j', async (text, folder) => {
+  state.answers.set('read_note /s/.obsidian/templates.json', text)
+  expect(await vaultTemplates('/s')).toBe(folder)
+  state.answers.set('read_note /s/.vault.json', '{"folder":"Own"}')
+  expect(await vaultTemplates('/s')).toBe('Own')
 })

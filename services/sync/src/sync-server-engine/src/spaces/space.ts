@@ -365,6 +365,7 @@ export function presentSpace(
     arranged: readArranged(space.arranged),
     archived: readArchived(space.archived),
     sort: readSort(space.sort),
+    vault: space.vault ?? null,
     createdAt: space.created_at,
     updatedAt: space.updated_at,
     blog: {

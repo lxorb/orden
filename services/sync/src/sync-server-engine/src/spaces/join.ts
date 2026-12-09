@@ -119,7 +119,7 @@ function landedOn(env: Env, found: Leads, role: Given | 'owner', owner: OwnerRow
       path: found.path,
       updatedAt: now(),
       role: role === 'owner' ? found.role : role,
-      space: { id: found.space.id, name: found.space.name },
+      space: { id: found.space.id, name: found.space.name, vault: found.space.vault ?? null },
       owner: owner ?? { name: null, email: '' },
     }),
   }

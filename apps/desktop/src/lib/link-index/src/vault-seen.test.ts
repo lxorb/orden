@@ -48,6 +48,14 @@ test('a look begun before the mark came does not undo the look after it', async 
   await before
   expect(readsAt('/Late/Plan.md')).toBe('deadline')
 })
+test('a note shared from another account reads its due dates as its own space does, whatever space is open here', async () => {
+  marks.add('/Brain')
+  await links.build('/Brain')
+  await links.seeVault('/Brain')
+  expect(links.index(null).dueReads).toBe('deadline')
+  expect(links.index(null, true).dueReads).toBeUndefined()
+  expect(links.index(null, 'vault').dueReads).toBe('deadline')
+})
 test('a note open from another space reads its due dates as that space does', async () => {
   marks.add('/Other')
   links.spaceOf = (path) => (path.startsWith('/Other/') ? '/Other' : null)

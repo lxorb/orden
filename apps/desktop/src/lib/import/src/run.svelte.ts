@@ -138,11 +138,11 @@ export class ImportRun {
     if (bring.into) await this.join(bring.into)
     else await this.land(typeof named === 'string' ? named : named(format ?? 'markdown'))
     if (!format) throw new Error(NOTHING)
+    if ('sources' in read && format === 'obsidian' && !bring.into) await this.marked(read.sources)
     const plan = 'plan' in read ? read.plan : await this.planned(format, read.sources)
     if (this.halted()) return
     if (!plan.files.length) throw new Error([NOTHING, ...plan.lost].join(' '))
     this.rows = [...troubleRows('failed', plan.failed ?? []), ...lostRows(plan.lost)]
-    if ('sources' in read && format === 'obsidian' && !bring.into) await this.marked(read.sources)
     const landed = await this.written(plan, bring.into?.folder ?? '')
     if (this.halted()) return
     await this.checked(landed)

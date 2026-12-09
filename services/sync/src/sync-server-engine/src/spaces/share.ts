@@ -772,11 +772,12 @@ interface SharedRow {
   role: Given
   space_id: string
   space_name: string
+  vault: string | null
   owner_name: string | null
   owner_email: string
 }
 const SHARED_WITH_ME = `select n.id, n.path, n.updated_at, m.role,
-    sp.id as space_id, sp.name as space_name, u.name as owner_name, u.email as owner_email
+    sp.id as space_id, sp.name as space_name, sp.vault, u.name as owner_name, u.email as owner_email
   from space_members m
   join notes n on n.id = m.item and n.deleted = 0 and not ${webNoteIn('n')}
   join spaces sp on sp.id = m.space_id and sp.deleted = 0
@@ -784,7 +785,7 @@ const SHARED_WITH_ME = `select n.id, n.path, n.updated_at, m.role,
  where m.email = ?1 and m.item <> ''
  order by u.email, n.path limit ?2`
 const GUEST_SHARED_WITH_ME = `select n.id, n.path, n.updated_at, g.role,
-    sp.id as space_id, sp.name as space_name, u.name as owner_name, u.email as owner_email
+    sp.id as space_id, sp.name as space_name, sp.vault, u.name as owner_name, u.email as owner_email
   from guest_members g
   join notes n on n.id = g.item and n.deleted = 0 and not ${webNoteIn('n')}
   join spaces sp on sp.id = g.space_id and sp.deleted = 0
@@ -796,7 +797,7 @@ export function presentItem(item: {
   path: string
   updatedAt: number
   role: Given
-  space: { id: string; name: string }
+  space: { id: string; name: string; vault?: string | null }
   owner: { name: string | null; email: string }
 }) {
   return {
@@ -806,7 +807,7 @@ export function presentItem(item: {
     role: item.role,
     updatedAt: item.updatedAt,
     owner: { name: personName(item.owner) },
-    space: { id: item.space.id, name: item.space.name },
+    space: { id: item.space.id, name: item.space.name, vault: typeof item.space.vault === 'string' },
   }
 }
 function presentShared(row: SharedRow) {
@@ -815,7 +816,7 @@ function presentShared(row: SharedRow) {
     path: row.path,
     updatedAt: row.updated_at,
     role: row.role,
-    space: { id: row.space_id, name: row.space_name },
+    space: { id: row.space_id, name: row.space_name, vault: row.vault },
     owner: { name: row.owner_name, email: row.owner_email },
   })
 }

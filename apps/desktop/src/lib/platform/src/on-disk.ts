@@ -1,4 +1,4 @@
-import { invoke, isNative, joinPath } from './tauri'
+import { invoke, isNative } from './tauri'
 
 export async function onDisk(path: string): Promise<boolean> {
   if (isNative) {
@@ -11,9 +11,5 @@ export async function onDisk(path: string): Promise<boolean> {
   return (await invoke<unknown>('path_exists', { path }).catch(() => false)) === true
 }
 export const VAULT_MARK = '.vault.json'
-const MARKS = [VAULT_MARK, '.obsidian/app.json', '.obsidian/workspace.json', '.obsidian/core-plugins.json']
-export async function isVault(root: string): Promise<boolean> {
-  const there = (name: string) =>
-    invoke<unknown>(isNative ? 'file_stamp' : 'path_exists', { path: joinPath(root, name) }).then(Boolean, () => false)
-  return (await Promise.all(MARKS.map(there))).includes(true)
-}
+export const isVault = async (root: string) => (await import('./vault')).isVault(root)
+export const vaultTemplates = async (root: string) => (await import('./vault')).vaultTemplates(root)

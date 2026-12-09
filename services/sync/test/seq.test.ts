@@ -92,6 +92,7 @@ describe('the cursor of a space', () => {
       ['arranged', { arranged: { '': ['a.md'] } }],
       ['graph', { graph: { arrows: true } }],
       ['excluded', { excluded: ['Work'] }],
+      ['vault', { vault: 'Templates' }],
     ]
     for (const [route, body] of writes) {
       const said = await call(env, `/v1/spaces/${space}/${route}`, { method: 'PUT', token, body })

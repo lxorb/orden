@@ -102,7 +102,7 @@ export interface SharedItem {
   role: GivenRole
   updatedAt: number
   owner: { name: string }
-  space: { id: string; name: string }
+  space: { id: string; name: string; vault?: boolean }
 }
 export interface SharedTreeNote {
   id: string
@@ -167,6 +167,7 @@ export interface RemoteSpace {
   arranged: unknown
   archived?: unknown
   sort?: unknown
+  vault?: string | null
   createdAt: number
   updatedAt: number
   blog: {

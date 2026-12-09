@@ -17,6 +17,8 @@
     "icon-picker",
     "marks",
     "gates",
-    "mascot"
+    "mascot",
+    "file-writes",
+    "link-index"
   ]
 }
