@@ -47,7 +47,7 @@ case "${1:-use}" in
     case "$(uname -s):${1:-}" in
       Linux:build | Linux:bundle)
         lib="/usr/lib/$(uname -m)-linux-gnu"
-        files=""
+        files="\"/bin/fix-namespaces.hook\":\"$here/packaging/appimage/fix-namespaces.hook\""
         for module in libsoftokn3.so libfreeblpriv3.so libfreebl3.so libnssckbi.so libnssdbm3.so; do
           for at in "$lib/$module" "$lib/nss/$module"; do
             if [ -f "$at" ]; then

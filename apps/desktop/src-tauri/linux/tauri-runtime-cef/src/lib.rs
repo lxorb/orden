@@ -48,6 +48,7 @@ mod runtime;
 // `SandboxPolicy` itself is public API and lives in `runtime`; this module holds the
 // decision behind it.
 mod sandbox;
+pub use sandbox::sandbox_blocked_by_apparmor;
 /// Helpers for the Chromium command line the runtime hands to CEF.
 mod switches;
 mod system_theme;

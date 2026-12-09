@@ -325,6 +325,8 @@ macro_rules! desktop_commands {
             orden_system::updates::check_update,
             orden_system::usage_held::usage_held,
             orden_system::system_update::system_update,
+            engine::sandbox::sandbox_blocked,
+            engine::sandbox::sandbox_allow,
             orden_system::package_manager::install_manager,
             orden_system::app_place::app_stuck,
             orden_system::app_place::move_to_applications,

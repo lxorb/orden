@@ -296,6 +296,16 @@ pub(crate) mod devtools {
     }
     pub fn let_go_of(_label: &str) {}
 }
+pub(crate) mod sandbox {
+    #[tauri::command]
+    pub(crate) fn sandbox_blocked() -> bool {
+        false
+    }
+    #[tauri::command]
+    pub(crate) fn sandbox_allow() -> Result<(), String> {
+        Err("the Electron shell keeps its own sandbox".into())
+    }
+}
 pub(crate) mod mute {
     pub(crate) fn mute(_view: &tauri::Webview, _muted: bool) -> Result<(), String> {
         Err("the Electron shell mutes its own pages".into())

@@ -494,6 +494,22 @@ describe('a check that cannot hang', () => {
     expect(unbounded).toEqual([])
   })
 })
+describe('the AppImage where AppArmor restricts user namespaces', () => {
+  test("starts without asking anything before Orden does, in place of quick-sharun's hook", () => {
+    expect(repo('scripts', 'linux-cef.sh')).toContain(
+      '"/bin/fix-namespaces.hook\\":\\"$here/packaging/appimage/fix-namespaces.hook',
+    )
+    const ran = spawnSync('sh', [join(ROOT, 'appimage', 'fix-namespaces.hook')], {
+      encoding: 'utf8',
+      timeout: 5000,
+      env: { PATH: process.env.PATH, APPIMAGE: '/tmp/Orden.AppImage' },
+    })
+    expect([ran.status, ran.stdout, ran.stderr]).toEqual([0, '', ''])
+  })
+  test('and the release starts it with the restriction on', () => {
+    expect(repo('.github', 'workflows', 'release.yml')).not.toContain('apparmor_restrict_unprivileged_userns')
+  })
+})
 describe('the phones, linted before a push to unstable finds them', () => {
   const clippies = (text: string) => [...text.matchAll(/cargo clippy(?:[^\n]*\\\n)*[^\n]*/g)].map((one) => one[0])
   const published = clippies(repo('.github', 'workflows', 'publish-mobile.yml'))

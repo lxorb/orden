@@ -99,6 +99,8 @@
     signInSheet,
     undoToastNotice,
     formerLeftNotice,
+    sandboxNotice,
+    sandboxDue,
     keysMovedNotice,
     outsideNotice,
     crashAsk,
@@ -133,6 +135,7 @@
   if (isDesktop && (globalThis as { __ORDEN_FORMER__?: { left?: unknown[] } | null }).__ORDEN_FORMER__?.left?.length) {
     void formerLeftNotice.ask()
   }
+  if (isDesktop && platform() === 'linux' && sandboxDue()) void sandboxNotice.ask()
   if (isDesktop && crashAskDue()) {
     void startup.turn('rooms').then(() => crashAsk.ask())
   }
@@ -867,7 +870,7 @@
           <JoinPending />
         {/await}
       {/if}
-      {@render asked([keysMovedNotice, outsideNotice, formerLeftNotice])}
+      {@render asked([keysMovedNotice, outsideNotice, formerLeftNotice, sandboxNotice])}
       {#if renamed.showing && renameNotice.asked}
         {#await renameNotice.asked then RenameNotice}
           <RenameNotice ongone={() => renamed.dismiss()} />

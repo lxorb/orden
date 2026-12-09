@@ -189,7 +189,6 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y "$(realpath "$(ls "$bundle"/deb/*.deb | head -1)")"
           "${screen[@]}" python3 "${drive[@]}" /usr/share/Orden/orden
-          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
           image=$(realpath "$(ls "$bundle"/appimage/*.AppImage | head -1)")
           chmod +x "$image"
           "${screen[@]}" python3 "${drive[@]}" "$image" --appimage-extract-and-run

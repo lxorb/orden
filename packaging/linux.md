@@ -127,7 +127,17 @@ user namespaces where it is not setuid. The snap has the namespace one, through
 `browser-support` with `allow-sandbox`; Nix leaves the helper out of the store, where it
 cannot be setuid, and NixOS allows the namespaces. An AppImage cannot carry a setuid
 helper: where user namespaces are restricted as well (Ubuntu 24.04's AppArmor), the
-runtime starts Chromium without a sandbox and says so in the log.
+runtime starts Chromium without a sandbox, says so in the log, and Orden says so in a notice
+(Dismiss holds until the next version). Its Allow has polkit run a fixed script that writes
+`/etc/apparmor.d/orden-appimage`, a profile that only lets the AppImage's real path make user
+namespaces, as Ubuntu's own profiles do for Chrome and VS Code, and restarts Orden. The path
+is resolved and must be plain (letters, digits, `/._+@,~-` and spaces), in the app and again
+in the script. One profile name for every path: a moved or renamed AppImage is asked again,
+and its Allow replaces the old path's profile. The runtime tries a user
+namespace before it drops the sandbox, so such a profile keeps it although the sysctl stays
+1. The AppImage carries an empty `fix-namespaces.hook` (`packaging/appimage/`) in place of
+quick-sharun's, which asked the same through xmessage or zenity before Orden started and
+waited for an answer, forever where nobody gave one.
 
 **What a package reads from its environment.** No `ORDEN_CEF_ARGS`, `ORDEN_CEF_DEBUG_PORT` or
 `ORDEN_CEF_SANDBOX`: only a build with debug assertions does, which is what the drives run

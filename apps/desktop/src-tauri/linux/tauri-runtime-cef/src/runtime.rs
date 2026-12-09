@@ -3297,6 +3297,7 @@ impl<T: UserEvent> CefRuntime<T> {
       match decision {
         crate::sandbox::SandboxDecision::Keep => false,
         crate::sandbox::SandboxDecision::Disable(reason) => {
+          crate::sandbox::note_lost(reason);
           log::warn!(
             "running Chromium without a sandbox: {}. A compromised renderer process runs with the full privileges of the current user.",
             reason.message()

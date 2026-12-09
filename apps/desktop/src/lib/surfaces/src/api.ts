@@ -94,6 +94,9 @@ export const joinPending = latched(() => import('../../sharing/src/api').then((o
 export const renameNotice = latched(() => import('./RenameNotice.svelte'), true)
 export const keysMovedNotice = latched(from('keys-moved') as Shown, true)
 export const formerLeftNotice = latched(() => import('./FormerLeft.svelte'), true)
+export const SANDBOX_DISMISSED = 'orden:sandbox-dismissed'
+export const sandboxDue = (): boolean => storedText(SANDBOX_DISMISSED) !== __APP_VERSION__
+export const sandboxNotice = latched(() => import('./SandboxOff.svelte'), true)
 export const outsideNotice = latched(() => {
   return import('./OutsideFolder.svelte')
 }, true)
