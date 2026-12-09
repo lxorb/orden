@@ -132,7 +132,9 @@ pub fn pdfs_among(urls: &[Url]) -> Vec<PathBuf> {
 fn handed_kind(path: &Path) -> bool {
     is_pdf(path)
         || is_markdown(path)
-        || path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("txt"))
+        || path.extension().is_some_and(|extension| {
+            ["txt", "html", "htm"].iter().any(|one| extension.eq_ignore_ascii_case(one))
+        })
 }
 fn named(said: &OsStr, cwd: &Path) -> Option<PathBuf> {
     if said.is_empty() || said.as_encoded_bytes().starts_with(b"-") || said.len() > LONGEST {
@@ -203,6 +205,8 @@ mod tests {
         let note = file(&dir.path().join("Idea.md"), b"# Idea");
         let list = file(&dir.path().join("List.TXT"), b"milk");
         let picture = file(&dir.path().join("Cat.png"), b"PNG");
+        let page = file(&dir.path().join("Site.HTML"), b"<p>hi</p>");
+        let old = file(&dir.path().join("old.htm"), b"<p>hi</p>");
         let found = pdfs_in(
             &line(&[
                 &paper,
@@ -211,6 +215,8 @@ mod tests {
                 &paper,
                 &list,
                 &picture,
+                &page,
+                &old,
                 "https://example.com/a.pdf",
             ]),
             dir.path(),
@@ -221,6 +227,8 @@ mod tests {
                 dir.path().join("Paper.PDF"),
                 dir.path().join("Idea.md"),
                 dir.path().join("List.TXT"),
+                dir.path().join("Site.HTML"),
+                dir.path().join("old.htm"),
             ]
         );
     }

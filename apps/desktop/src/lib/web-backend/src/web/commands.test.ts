@@ -17,6 +17,13 @@ const disk = vi.hoisted(() => {
   const planes = new Map<string, unknown>()
   return { files, assets, meta, snapshots, reads, sized, learnt, planes }
 })
+const desk = vi.hoisted(() => ({ yes: false }))
+vi.mock('../../../platform/src/api', async (load) => ({
+  ...(await load<object>()),
+  get isDesktop() {
+    return desk.yes
+  },
+}))
 vi.mock('./store', () => ({
   KEEP: '.keep',
   treeAt: () => null,
@@ -546,7 +553,7 @@ describe('the tree', () => {
     expect(tree.children.map((one) => one.name)).toEqual(['a.md', 'Board.canvas', 'Journal.pages'])
   })
   test('lists a file of every kind a tab can hold', async () => {
-    const one: Record<Exclude<Opener, 'pdf'>, string> = {
+    const one: Record<Exclude<Opener, 'pdf' | 'html'>, string> = {
       note: 'a.md',
       web: 'Docs.url',
       pages: 'Journal.pages',
@@ -564,6 +571,18 @@ describe('the tree', () => {
     }
     const tree = await treeOf()
     expect(tree.children.map((child) => child.name).sort()).toEqual(Object.values(one).sort())
+  })
+  test('lists an HTML file on the desktop, which opens it in a web tab, and not on the web, which cannot', async () => {
+    await write('/Notes/a.md')
+    await write('/Notes/Site.html')
+    await write('/Notes/Old.htm')
+    expect((await treeOf()).children.map((one) => one.name)).toEqual(['a.md'])
+    desk.yes = true
+    try {
+      expect((await treeOf()).children.map((one) => one.name)).toEqual(['a.md', 'Old.htm', 'Site.html'])
+    } finally {
+      desk.yes = false
+    }
   })
   test('keeps an empty folder alive through its marker, and shows no marker', async () => {
     await webInvoke('create_folder', { path: '/Notes/Empty' })

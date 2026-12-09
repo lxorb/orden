@@ -21,6 +21,7 @@ import {
   isReserved,
   breathe,
   inTurn,
+  isDesktop,
 } from '../../../platform/src/api'
 import { holderOf, paperOf } from '@orden/markdown/pages'
 import { staleSnapshots } from '../../../snapshots/src/api'
@@ -28,7 +29,7 @@ import { markedPlane, type PlaneMarks, planeMarks } from '@orden/scan/canvas'
 import { scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { scanRows } from '@orden/bases/scan'
 import { tagsIn } from '@orden/scan/search/tags'
-import { isBaseTarget, isChatTarget, isTermTarget, isWebTarget, PDF_SIDECAR } from '@orden/markdown/links'
+import { isBaseTarget, isChatTarget, isHtmlTarget, isTermTarget, isWebTarget, PDF_SIDECAR } from '@orden/markdown/links'
 import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { rehomed, unread } from '@orden/scan/indexed'
 import {
@@ -108,7 +109,8 @@ function listed(path: string): boolean {
     isWebTarget(path) ||
     isBaseTarget(path) ||
     isChatTarget(path) ||
-    isTermTarget(path)
+    isTermTarget(path) ||
+    (isDesktop && isHtmlTarget(path))
   )
 }
 const sidecarOf = (path: string) => `${normalise(path)}${PDF_SIDECAR}`

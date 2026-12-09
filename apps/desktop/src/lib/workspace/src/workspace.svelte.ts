@@ -16,7 +16,7 @@ import {
 } from '@orden/contracts'
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
-import { seed } from '../../web-backend/src/api'
+import { diskPathOf, seed } from '../../web-backend/src/api'
 import { basesOn, hiddenKinds, panelHere } from '../../gates/src/api'
 import { keptAway } from '../../away/src/api'
 import {
@@ -31,7 +31,7 @@ import {
 } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
 import { bodyFor } from '@orden/markdown/note-name'
-import { openerFor, sharedKind } from './openers'
+import { fileAddress, openerFor, sharedKind } from './openers'
 import { links, type Retargeting } from '../../link-index/src/api'
 import {
   onDisk,
@@ -1897,6 +1897,10 @@ class Workspace {
         return
       case 'web':
         await this.openWeb(path, options)
+        return
+      case 'html':
+        if (isDesktop)
+          this.openPage(fileAddress(await diskPathOf(path)), options.activate === false ? 'behind' : 'plain')
         return
       case 'pages':
         await this.openPages(path, null, options)

@@ -530,7 +530,7 @@ describe('the phones, linted before a push to unstable finds them', () => {
 })
 describe('what Orden claims to open', () => {
   const tauri = (...parts: string[]) => repo('apps', 'desktop', 'src-tauri', ...parts)
-  test('no file type in any bundle but a PDF, and on a Mac plain text, each only offered', () => {
+  test('no file type in any bundle but a PDF, on Linux HTML, and on a Mac plain text, each only offered', () => {
     for (const config of ['tauri.conf.json', 'tauri.macos.conf.json']) {
       expect(tauri(config), config).not.toContain('fileAssociations')
     }
@@ -555,16 +555,15 @@ describe('what Orden claims to open', () => {
     }
     expect(linux.bundle.fileAssociations).toMatchObject([
       { ext: ['pdf'], mimeType: 'application/pdf', rank: 'Alternate' },
+      { ext: ['html', 'htm'], mimeType: 'text/html', rank: 'Alternate' },
     ])
     expect(tauri('wix', 'browser.wxs')).not.toMatch(/<(ProgId|Extension)\b/)
     expect(tauri('wix', 'pdf.wxs')).not.toMatch(/<(ProgId|Extension)\b/)
     expect(tauri('wix', 'pdf.wxs')).not.toContain(String.raw`Key="Software\Classes\.pdf" `)
   })
-  const opened = (
-    JSON.parse(tauri('tauri.linux.conf.json')) as {
-      bundle: { fileAssociations: { ext: string[] }[] }
-    }
-  ).bundle.fileAssociations.flatMap((one) => one.ext)
+  const opened = [...tauri('installer.nsh').matchAll(/Classes\\\.(\w+)\\OpenWithProgids" "\w+" ""/g)].map(
+    (one) => one[1],
+  )
   test('every type it opens shows its own document icon where the default reader names one', () => {
     const windows = JSON.parse(tauri('tauri.windows.conf.json')) as {
       bundle: { resources: Record<string, string> }
@@ -649,9 +648,11 @@ describe('what Orden claims to open', () => {
     'nix/orden.desktop': read('nix', 'orden.desktop'),
     'snap/snapcraft.yaml': read('snap', 'snapcraft.yaml'),
   }
-  test('a Linux desktop entry is a browser and a reader of PDFs, no editor of files', () => {
+  test('a Linux desktop entry is a browser and a reader of PDFs and HTML files, no editor of files', () => {
     for (const [name, entry] of Object.entries(desktops)) {
-      expect(entry, name).toContain('MimeType=x-scheme-handler/http;x-scheme-handler/https;application/pdf;\n')
+      expect(entry, name).toContain(
+        'MimeType=x-scheme-handler/http;x-scheme-handler/https;application/pdf;text/html;\n',
+      )
       expect(entry, name).toMatch(/^\s*Exec=orden %U$/m)
       expect(entry, name).not.toContain('text/markdown')
       expect(entry, name).not.toContain('%F')

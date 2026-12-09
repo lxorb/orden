@@ -83,7 +83,7 @@ parts:
       Icon=${SNAP}/usr/share/icons/hicolor/128x128/apps/orden.png
       Terminal=false
       Categories=Office;TextEditor;Utility;
-      MimeType=x-scheme-handler/http;x-scheme-handler/https;application/pdf;
+      MimeType=x-scheme-handler/http;x-scheme-handler/https;application/pdf;text/html;
       Keywords=markdown;md;editor;notes;writing;wysiwyg;orden;
       StartupWMClass=orden
       StartupNotify=true

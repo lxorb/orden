@@ -1,4 +1,5 @@
 import { plainWords } from '@orden/markdown/escapes'
+import { isHtmlTarget } from '@orden/markdown/links'
 import { log, invoke, isMarkdownPath, nameOf } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -17,6 +18,7 @@ export async function showPdfs(said: unknown) {
   if (!Array.isArray(said)) return
   for (const path of said) {
     if (typeof path === 'string' && /\.pdf$/i.test(path)) await showPdf(path)
+    else if (typeof path === 'string' && isHtmlTarget(path)) await workspace.openEntry(path)
     else if (typeof path === 'string' && path) await showText(path)
     else log('warn', `pdf: a file handed over was not one: ${String(path)}`)
   }

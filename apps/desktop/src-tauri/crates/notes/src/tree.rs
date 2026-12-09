@@ -5,8 +5,9 @@ use tauri::AppHandle;
 
 use orden_base::clock;
 use orden_base::paths::{
-    cannot, held_paper, inside, is_base, is_canvas, is_chat, is_markdown, is_pages, is_pdf,
-    is_shortcut, is_term, paper_of, space_root, spaces_dir, walked_in_spaces, Seen, MAX_DEPTH,
+    cannot, held_paper, inside, is_base, is_canvas, is_chat, is_html, is_markdown, is_pages,
+    is_pdf, is_shortcut, is_term, paper_of, space_root, spaces_dir, walked_in_spaces, Seen,
+    MAX_DEPTH,
 };
 
 pub const MAX_ENTRIES: usize = 100_000;
@@ -98,6 +99,7 @@ fn walk(
                         || is_pages(&child)
                         || is_base(&child)
                         || is_shortcut(&child)
+                        || is_html(&child)
                         || is_chat(&child)
                         || is_term(&child))
                         && (options.papers || !held_paper(&child)))
@@ -229,6 +231,7 @@ mod tests {
         std::fs::write(here.join("GIMP.application"), "{}").expect("an application");
         std::fs::write(here.join("paper.pdf"), "").expect("a pdf");
         std::fs::write(here.join("paper.pdf.highlights.json"), "{}").expect("its highlights");
+        std::fs::write(here.join("Site.html"), "").expect("a page");
         std::fs::write(here.join("shot.png"), "").expect("a picture");
         std::fs::write(here.join("Reading").join("Deep.PDF"), "").expect("a nested pdf");
         let top = read(here, &options());
@@ -241,6 +244,7 @@ mod tests {
                 "Idea.md",
                 "Journal.pages",
                 "paper.pdf",
+                "Site.html",
                 "Svelte docs.url",
                 "Team.chat"
             ]

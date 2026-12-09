@@ -35,6 +35,17 @@ pub fn allowed(url: &Url) -> bool {
     }
     !app_host(url.host_str().unwrap_or_default())
 }
+#[must_use]
+pub fn local_page(url: &Url) -> bool {
+    url.scheme() == "file"
+        && url
+            .path_segments()
+            .and_then(Iterator::last)
+            .and_then(|name| std::path::Path::new(name).extension())
+            .is_some_and(|ending| {
+                ending.eq_ignore_ascii_case("html") || ending.eq_ignore_ascii_case("htm")
+            })
+}
 pub fn tab_may_open(url: &Url, extensions: &impl ExtensionUrls) -> bool {
     allowed(url) || extensions.is_extension(url)
 }

@@ -61,6 +61,9 @@ pub fn is_chat(path: &Path) -> bool {
 pub fn is_term(path: &Path) -> bool {
     ends_in(path, &["term"])
 }
+pub fn is_html(path: &Path) -> bool {
+    ends_in(path, &["html", "htm"])
+}
 pub fn is_shortcut(path: &Path) -> bool {
     ends_in(path, &["url", "webloc"])
 }

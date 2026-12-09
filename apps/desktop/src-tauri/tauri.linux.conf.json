@@ -8,6 +8,13 @@
         "name": "PDF document",
         "role": "Viewer",
         "rank": "Alternate"
+      },
+      {
+        "ext": ["html", "htm"],
+        "mimeType": "text/html",
+        "name": "HTML document",
+        "role": "Viewer",
+        "rank": "Alternate"
       }
     ]
   }

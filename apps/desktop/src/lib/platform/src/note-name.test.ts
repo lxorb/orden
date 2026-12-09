@@ -152,7 +152,7 @@ describe('the name a document is listed under', () => {
     expect(shownName('Team.chat')).toBe('Team')
   })
   test('drops the ending of every kind a tab opens but a paper', () => {
-    const one: Record<Exclude<Opener, 'pdf'>, string> = {
+    const one: Record<Exclude<Opener, 'pdf' | 'html'>, string> = {
       note: 'Plan.md',
       web: 'Docs.url',
       pages: 'Journal.pages',
@@ -170,8 +170,9 @@ describe('the name a document is listed under', () => {
       expect(nameToWrite(shownName(name), endingOf(name) ?? ''), name).toBe(name)
     }
   })
-  test('keeps the extension of a paper, a picture and a file it knows nothing about', () => {
+  test('keeps the extension of a paper, a picture, a page and a file it knows nothing about', () => {
     expect(shownName('Paper.pdf')).toBe('Paper.pdf')
+    expect(shownName('Site.html')).toBe('Site.html')
     expect(shownName('Paper.PDF')).toBe('Paper.PDF')
     expect(shownName('shot.png')).toBe('shot.png')
     expect(shownName('notes.txt')).toBe('notes.txt')

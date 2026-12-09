@@ -353,10 +353,10 @@ pub fn popup_blocked(app: &AppHandle, window: &str, tab: &str, url: &str) {
 }
 fn address(url: &str) -> Result<Url, String> {
     let parsed = Url::parse(url).map_err(|error| format!("that is not an address: {error}"))?;
-    if tab_may_open(&parsed) {
+    if tab_may_open(&parsed) || orden_web_engine::local_page(&parsed) {
         Ok(parsed)
     } else {
-        Err("a web tab only opens http and https pages".into())
+        Err("a web tab only opens web pages and HTML files".into())
     }
 }
 pub fn reader(selection: bool) -> String {
@@ -475,7 +475,7 @@ pub async fn web_open(
     let builder = WebviewBuilder::new(label, WebviewUrl::External(built_on))
         .focused(orden_placement::placement::away().is_none())
         .on_navigation(move |to| {
-            let going = tab_may_open(to);
+            let going = tab_may_open(to) || orden_web_engine::local_page(to);
             if going {
                 started(&starting.0, &starting.1);
             }
@@ -1155,6 +1155,12 @@ mod tests {
             handed_over(&at("view-source:https://example.com/a")),
             Some("view-source:https://example.com/a".to_string())
         );
+    }
+    #[test]
+    fn the_app_opens_an_html_file_in_a_tab_and_a_page_cannot() {
+        assert!(super::address("file:///home/me/Site/index.html").is_ok());
+        assert!(super::address("file:///etc/passwd").is_err());
+        assert!(handed_over(&at("file:///home/me/Site/index.html")).is_none());
     }
     #[test]
     fn a_window_the_page_asked_for_is_a_page_or_is_nothing() {

@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex};
 use orden_contracts::{FailureKind, Outcome};
 use orden_web_engine::{
     allowed, app_host, becomes, debug_port, embed_allowed, frame_may_open, from_run, handed_out,
-    internal, once_built, one_at_a_time, overlay_scrollbars, signs_in, switches, tab_may_open,
-    with_extensions, Becomes, Cookie, Download, Edge, Embed, EngineSettings, NativeWindow,
-    NoExtensions, Outbox, Picture, Plain, Profiles, SandboxPolicy, Sending, StoreName, Url,
-    WebEngine, WebPage, WindowSystem, APP_PROFILE, DOWNLOAD_BUBBLE, ENGINE_SWIPE,
+    internal, local_page, once_built, one_at_a_time, overlay_scrollbars, signs_in, switches,
+    tab_may_open, with_extensions, Becomes, Cookie, Download, Edge, Embed, EngineSettings,
+    NativeWindow, NoExtensions, Outbox, Picture, Plain, Profiles, SandboxPolicy, Sending,
+    StoreName, Url, WebEngine, WebPage, WindowSystem, APP_PROFILE, DOWNLOAD_BUBBLE, ENGINE_SWIPE,
     LONGEST_STORE_NAME, LOWEST_DEBUG_PORT, ROOT, STORE_PROFILE,
 };
 
@@ -237,6 +237,26 @@ fn the_app_s_own_hosts_are_no_web_page() {
     ] {
         assert_eq!(allowed(&url(page)), fine, "{page}");
     }
+}
+#[test]
+fn only_a_local_html_file_is_a_local_page_and_no_page_opens_one() {
+    for (page, local) in [
+        ("file:///home/me/Site/index.html", true),
+        ("file:///C:/Users/me/Site/Index.HTM", true),
+        ("file://server/share/a%20b.html", true),
+        ("file:///etc/passwd", false),
+        ("file:///home/me/", false),
+        ("file:///home/me/a.html/", false),
+        ("https://example.com/index.html", false),
+        ("view-source:file:///home/me/a.html", false),
+    ] {
+        assert_eq!(local_page(&url(page)), local, "{page}");
+    }
+    let page = url("file:///home/me/Site/index.html");
+    assert!(!allowed(&page));
+    assert!(!tab_may_open(&page, &NoExtensions));
+    assert!(!frame_may_open(&page, &NoExtensions));
+    assert_eq!(becomes(&page, false, &NoExtensions), Becomes::Nothing);
 }
 #[test]
 fn an_extension_s_own_pages_open_as_tabs_and_frames_take_what_a_page_embeds() {

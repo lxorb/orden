@@ -37,6 +37,13 @@ export function shownHost(url: string): string {
     return url
   }
 }
+function fileName(said: string): string {
+  try {
+    return decodeURIComponent(said)
+  } catch {
+    return said
+  }
+}
 function origin(url: string, read: (host: string) => string): string {
   if (SOURCE.test(url)) return `view-source:${origin(url.replace(SOURCE, ''), read)}`
   let parsed: URL
@@ -46,6 +53,7 @@ function origin(url: string, read: (host: string) => string): string {
     return url
   }
   if (parsed.protocol === 'orden:') return url
+  if (parsed.protocol === 'file:') return fileName(parsed.pathname.split('/').pop() ?? '')
   const host = read(parsed.host).replace(/^www\./i, '')
   return parsed.protocol === 'http:' ? `http://${host}` : host
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { type Opener, openerFor, sharedKind } from './openers'
+import { type Opener, fileAddress, openerFor, sharedKind } from './openers'
 
 const noNotes = (_path: string) => false
 function opener(path: string, isUrlNote: (path: string) => boolean = noNotes): Opener | null {
@@ -9,6 +9,8 @@ describe('what opens a path in the app', () => {
   test.each([
     ['Papers/Kestrel.pdf', 'pdf'],
     ['Links/Svelte docs.url', 'web'],
+    ['Site/index.html', 'html'],
+    ['Site/OLD.HTM', 'html'],
     ['Sketches/Wind.pages', 'pages'],
     ['Boards/Plan.canvas', 'canvas'],
     ['Terms/Build.term', 'term'],
@@ -43,5 +45,15 @@ describe('a file somebody shared on its own', () => {
     expect(sharedKind('/Notes/slides.pages')).toBe('pages')
     expect(sharedKind('/Team/planning.chat')).toBe('channel')
     expect(sharedKind('/Notes/plan.md')).toBe('note')
+  })
+})
+describe('the address of a file on the disk', () => {
+  test.each([
+    ['/home/me/Site/index.html', 'file:///home/me/Site/index.html'],
+    ['/home/me/My Site/a#b?c%d.html', 'file:///home/me/My%20Site/a%23b%3Fc%25d.html'],
+    ['C:\\Users\\me\\Site\\index.html', 'file:///C:/Users/me/Site/index.html'],
+    ['\\\\server\\share\\index.html', 'file://server/share/index.html'],
+  ])('%s is %s', (path, address) => {
+    expect(fileAddress(path)).toBe(address)
   })
 })

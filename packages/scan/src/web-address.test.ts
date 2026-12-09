@@ -72,6 +72,7 @@ test.each<[unknown, ...Parameters<typeof plainOrigin>]>([
   ['bbc.co.uk', 'https://www.bbc.co.uk/news'],
   ['http://example.com', 'http://example.com/a'],
   ['not an address', 'not an address'],
+  ['My Page.html', 'file:///home/me/Site/My%20Page.html'],
 ])('%j from %j', (expected, ...args) => {
   expect(plainOrigin(...args)).toBe(expected)
 })

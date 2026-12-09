@@ -161,6 +161,7 @@ export const holderOf = (path: string): string | null =>
   /\.pages\.pdf$/i.test(path) ? path.slice(0, -'.pdf'.length) : null
 export const pairOf = (path: string): string | null => holderOf(path) ?? (/\.pages$/i.test(path) ? paperOf(path) : null)
 export const isWebTarget = ending(/\.(url|webloc)$/i)
+export const isHtmlTarget = ending(/\.html?$/i)
 export const isImageTarget = ending(/\.(a?png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i)
 export const isAudioTarget = ending(/\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|weba)$/i)
 export const isVideoTarget = ending(/\.(mp4|m4v|webm|mov|ogv|mkv|avi)$/i)

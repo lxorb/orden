@@ -14,6 +14,7 @@ on:
       - apps/desktop/src/lib/ui-kit/src/drag-paths.ts
       - apps/desktop/src/lib/ui-kit/src/outside-drops.ts
       - scripts/web-tab-drive.py
+      - scripts/html-file-drive.py
       - scripts/web-switch-drive.py
       - scripts/sites-drive.py
       - scripts/pane-front-drive.py
@@ -120,6 +121,17 @@ jobs:
       - name: A web tab, and the app still answers
         run: |
           drive=(scripts/web-tab-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: An HTML file opens in a web tab, from the system and from the tree
+        if: ${{ !cancelled() && env.EXE != '' }}
+        timeout-minutes: 5
+        run: |
+          drive=(scripts/html-file-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;

@@ -4,6 +4,7 @@ import {
   isBaseTarget,
   isCanvasTarget,
   isChatTarget,
+  isHtmlTarget,
   isTermTarget,
   isImageTarget,
   isPagesTarget,
@@ -59,7 +60,7 @@ const Pdf: IconNode = typeMark([
 ])
 export type { FileMark }
 export function fileMark(name: string): FileMark {
-  if (isWebTarget(name)) return 'web'
+  if (isWebTarget(name) || isHtmlTarget(name)) return 'web'
   if (isCanvasTarget(name)) return 'canvas'
   if (isPagesTarget(name)) return 'pages'
   if (isPdfTarget(name)) return 'pdf'

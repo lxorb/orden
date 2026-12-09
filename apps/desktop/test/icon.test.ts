@@ -97,11 +97,9 @@ describe('the desktop icons', () => {
 })
 describe('the document icons', () => {
   const DOCUMENTS = join(ICONS, 'documents')
-  const opened = (
-    JSON.parse(readFileSync(join(TAURI, 'tauri.linux.conf.json'), 'utf8')) as {
-      bundle: { fileAssociations: { ext: string[] }[] }
-    }
-  ).bundle.fileAssociations.flatMap((one) => one.ext)
+  const opened = [
+    ...readFileSync(join(TAURI, 'installer.nsh'), 'utf8').matchAll(/Classes\\\.(\w+)\\OpenWithProgids" "\w+" ""/g),
+  ].map((one) => one[1])
   const page = (icon: Picture, name: string) => {
     expect(icon.alpha(0, 0), name).toBe(0)
     expect(icon.alpha(icon.size - 1, 0), name).toBe(0)

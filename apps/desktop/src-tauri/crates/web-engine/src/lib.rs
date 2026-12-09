@@ -13,7 +13,7 @@ pub use engine::{
 pub use host::{left_to_the_platform, Edge, NativeWindow, Plain, WindowSystem};
 pub use orden_contracts::{Failure, FailureKind, Outcome};
 pub use policy::{
-    allowed, app_host, becomes, blank, frame_may_open, from_a_site, internal, signs_in,
+    allowed, app_host, becomes, blank, frame_may_open, from_a_site, internal, local_page, signs_in,
     tab_may_open, Becomes, ExtensionUrls, NoExtensions,
 };
 pub use profiles::{Profiles, StoreName, APP_PROFILE, LONGEST_STORE_NAME, ROOT, STORE_PROFILE};
