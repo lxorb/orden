@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { subprotocol, tokenOf, tokenProtocolOf } from '@orden/rooms'
-import { deviceOffered, type OfferedDevice } from '@orden/sync-core'
-import { now, sha256, note, SIGN_IN, type Env } from '../../../sync-server/src/api'
+import { deviceOffered, NOT_THERE, type OfferedDevice, SIGNED_OUT } from '@orden/sync-core'
+import { now, sha256, note, shutDoor, SIGN_IN, type Env } from '../../../sync-server/src/api'
 import { askChat, CHAT_AWAY } from './ask'
 import { reachByToken } from './reach'
 import { NO_SUCH_CHAT } from './routes'
@@ -20,8 +20,8 @@ chatDoor.get('/:chat/socket', async (context) => {
   const token = tokenOf(offered) ?? ''
   const chat = context.req.param('chat')
   const { live, reached } = await reachByToken(context.env, await sha256(token), now(), chat)
-  if (!live) return context.json({ error: SIGN_IN }, 401)
-  if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
+  if (!live) return shutDoor(offered, SIGNED_OUT, SIGN_IN)
+  if (!reached) return shutDoor(offered, NOT_THERE, NO_SUCH_CHAT)
   const named = deviceIn(offered)
   const device = named?.device ?? null
   const answer = await askChat(context.env, chat, 'join', {

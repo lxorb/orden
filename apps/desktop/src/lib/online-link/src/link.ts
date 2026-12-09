@@ -1,5 +1,5 @@
 import { type ClientFrame, outOf, type Refusal, type ServerFrame, serverFrameOf, socketPath } from '@orden/online/wire'
-import { BEAT, DEVICE_PROTOCOL, TOKEN_PROTOCOL } from '@orden/sync-core'
+import { BEAT, CLOSES_PROTOCOL, DEVICE_PROTOCOL, SIGNED_OUT, TOKEN_PROTOCOL } from '@orden/sync-core'
 import { BEAT_EVERY, linkDelay } from '../../platform/src/api'
 
 interface LinkSocket {
@@ -98,7 +98,12 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
         const url = `${this.world.base.replace(/^http/, 'ws')}${this.path(this.name)}`
         let socket: LinkSocket | null = null
         try {
-          const protocols = [`${TOKEN_PROTOCOL}${token}`, `${DEVICE_PROTOCOL}${device}`, ...this.role()]
+          const protocols = [
+            `${TOKEN_PROTOCOL}${token}`,
+            `${DEVICE_PROTOCOL}${device}`,
+            CLOSES_PROTOCOL,
+            ...this.role(),
+          ]
           socket = this.world.socket(url, protocols, {
             opened: () => {
               if (this.socket !== socket || !socket) return
@@ -116,9 +121,13 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
               this.probing = null
               this.hear(data)
             },
-            closed: () => {
+            closed: (code) => {
               if (this.socket !== socket) return
               this.socket = null
+              if (code === SIGNED_OUT) {
+                this.heard({ t: 'dropped' })
+                this.stopped = true
+              }
               this.again()
             },
           })

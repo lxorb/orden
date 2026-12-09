@@ -787,9 +787,9 @@ describe('the door to a room', () => {
     }
     const outside = await signIn(env, 'nobody@example.com')
     const refused = await call(env, `/rooms/${noteId}`, {
-      headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(outside) },
+      headers: { upgrade: 'websocket', 'sec-websocket-protocol': `${subprotocol(outside)}, orden.closes` },
     })
-    expect(refused.status).toBe(404)
+    expect(refused.shut?.code).toBe(4404)
   })
   test('tells the room the device the session proves, the way a tree op names it (#413)', async () => {
     const door = doorway()
@@ -882,25 +882,27 @@ describe('the door to a room', () => {
     const waiting = await call(env, `/rooms/${noteId}`, {
       headers: {
         upgrade: 'websocket',
-        'sec-websocket-protocol': subprotocol(await guest('write', 'approval')),
+        'sec-websocket-protocol': `${subprotocol(await guest('write', 'approval'))}, orden.closes`,
       },
     })
-    expect(waiting.status).toBe(404)
+    expect(waiting.shut?.code).toBe(4404)
     for (const role of ['write', 'read'] as const) {
       const whole = await call(env, `/rooms/${noteId}`, {
         headers: {
           upgrade: 'websocket',
-          'sec-websocket-protocol': subprotocol((await pastGuest(env, spaceId, role)).token),
+          'sec-websocket-protocol': `${subprotocol((await pastGuest(env, spaceId, role)).token)}, orden.closes`,
         },
       })
-      expect(whole.status, `a guest of the whole space, to ${role}`).toBe(404)
+      expect(whole.shut?.code, `a guest of the whole space, to ${role}`).toBe(4404)
     }
   })
   test('turns away a socket with no session', async () => {
     const answer = await call(env, '/rooms/whatever', {
       headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol('not-a-token') },
     })
-    expect(answer.status).toBe(401)
+    expect(answer.status).toBe(101)
+    expect(answer.shut).toEqual({ code: 4401, reason: 'sign in first', said: [] })
+    expect(answer.headers.get('sec-websocket-protocol')).toBe(subprotocol('not-a-token'))
   })
   test('turns away a note that belongs to another account', async () => {
     const mine = await signIn(env, 'mine@example.com')
@@ -910,10 +912,13 @@ describe('the door to a room', () => {
       token: theirs,
       body: { path: 'secret.md', content: 'shh' },
     })
-    const answer = await call(env, `/rooms/${note.json.note.id}`, {
-      headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(mine) },
-    })
-    expect(answer.status).toBe(404)
+    const knock = (protocols: string) =>
+      call(env, `/rooms/${note.json.note.id}`, {
+        headers: { upgrade: 'websocket', 'sec-websocket-protocol': protocols },
+      })
+    const answer = await knock(`${subprotocol(mine)}, orden.closes`)
+    expect(answer.shut).toEqual({ code: 4404, reason: 'no such note', said: [] })
+    expect((await knock(subprotocol(mine))).status, 'an app that reads no close codes').toBe(404)
   })
   test('is not a page to be read', async () => {
     const token = await signIn(env, 'reader@example.com')

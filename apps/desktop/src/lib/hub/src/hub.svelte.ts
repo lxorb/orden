@@ -1,4 +1,4 @@
-import { DEVICE_PROTOCOL, shutOut, TOKEN_PROTOCOL } from '@orden/sync-core'
+import { CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut, TOKEN_PROTOCOL, turnedAway } from '@orden/sync-core'
 import { untrack } from 'svelte'
 import { BEAT_EVERY, linkDelay, heldForLife, roomDelay } from '../../platform/src/api'
 import { hubDeviceOf, madeDeviceId } from './made-device'
@@ -42,6 +42,7 @@ export class Hub {
   private token: string | null = null
   private socket: HubSocket | null = null
   private tries = 0
+  private refused = false
   private retry: ReturnType<typeof setTimeout> | undefined
   private stopBeat: (() => void) | null = null
   private opening: ReturnType<typeof setTimeout> | undefined
@@ -69,7 +70,7 @@ export class Hub {
     }
   }
   back(): void {
-    if (!this.leading || !this.token) return
+    if (!this.leading || !this.token || this.refused) return
     clearTimeout(this.retry)
     this.retry = undefined
     this.tries = 0
@@ -79,6 +80,7 @@ export class Hub {
   follow(token: string | null): void {
     if (token === this.token) return
     this.token = token
+    this.refused = false
     this.join()
     if (!this.leading) {
       this.elect()
@@ -157,7 +159,7 @@ export class Hub {
     const url = `${remote().base.replace(/^http/, 'ws')}/v2/hub`
     let socket: HubSocket | null = null
     try {
-      socket = this.world.socket(url, [`${TOKEN_PROTOCOL}${token}`, `${DEVICE_PROTOCOL}${device}`], {
+      socket = this.world.socket(url, [`${TOKEN_PROTOCOL}${token}`, `${DEVICE_PROTOCOL}${device}`, CLOSES_PROTOCOL], {
         opened: () => {
           clearTimeout(this.opening)
           this.quiet = 0
@@ -175,7 +177,8 @@ export class Hub {
         closed: (code) => {
           if (this.socket !== socket) return
           this.lost(null)
-          if (shutOut(code)) this.shut()
+          if (turnedAway(code)) this.refused = true
+          else if (shutOut(code)) this.shut()
           else this.again()
         },
       })

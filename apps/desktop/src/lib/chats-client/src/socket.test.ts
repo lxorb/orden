@@ -53,7 +53,7 @@ describe('a chat’s socket', () => {
   test('says hello with the place held, and hands on what it hears', () => {
     const { sockets, ears, socket } = started('device-0001', 41)
     const [one] = sockets
-    expect(one?.protocols).toEqual(['orden.token.token', 'orden.device.device-0001'])
+    expect(one?.protocols).toEqual(['orden.token.token', 'orden.device.device-0001', 'orden.closes'])
     one?.on.opened()
     expect(one?.sent[0]).toBe(JSON.stringify({ t: 'hello', since: 41 }))
     expect(socket.read(42)).toBe(true)
@@ -82,6 +82,16 @@ describe('a chat’s socket', () => {
     vi.advanceTimersByTime(60_000)
     expect(sockets).toHaveLength(1)
     expect(ears.calls.at(-1)).toBe('ended []')
+  })
+  test('is not dialled again once the door turns it away (lxorb/orden-issues#2078)', () => {
+    for (const code of [4400, 4403, 4404, 4409]) {
+      const { sockets, ears } = started()
+      sockets[0]?.on.opened()
+      sockets[0]?.on.closed(code)
+      vi.advanceTimersByTime(120_000)
+      expect(sockets, String(code)).toHaveLength(1)
+      expect(ears.calls.at(-1)).toBe('ended []')
+    }
   })
   test('a socket that stops answering its beats is dropped and dialled again', () => {
     const { sockets, ears, socket } = started()

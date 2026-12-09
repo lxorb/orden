@@ -8,19 +8,14 @@ import { Machine, resumeOf } from '../src/sync-server-machines/src/machines/mach
 import { reachAgain } from '../src/sync-server-machines/src/machines/reach'
 import { eraseAccount } from '../src/sync-server-engine/src/erase'
 import { purgeExpired } from '../src/sync-server-engine/src/trash'
-import { call, signIn, type TestEnv, testEnv } from './harness'
+import { type Answer, call, signIn, type TestEnv, testEnv } from './harness'
 import { doorway, fire, join, machine, type MachineSocket, ordend, type Running, say } from './machine-fakes'
 
 const DEVICE = 'device-laptop'
-vi.mock('../src/sync-server-machines/src/machines/refuse', async (real) => ({
-  ...(await real<typeof import('../src/sync-server-machines/src/machines/refuse')>()),
-  refusedSocket: (error: string, protocol: string) =>
-    new Response(null, {
-      status: 200,
-      headers: { 'x-refused': error, 'sec-websocket-protocol': protocol },
-    }),
-}))
-const refusal = (answer: { headers: Headers }) => answer.headers.get('x-refused')
+function refusal(answer: Answer<unknown>): string | null {
+  const said = answer.shut?.said[0]
+  return said === undefined ? null : (JSON.parse(said) as { error: string }).error
+}
 const OWNER = 'owner@example.com'
 const WRITER = 'writer@example.com'
 const READER = 'reader@example.com'
@@ -108,12 +103,15 @@ afterEach(() => {
   env.close()
 })
 describe('while the service is off', () => {
-  test('every route and the socket answer 404, as routes that do not exist', async () => {
+  test('every route answers 404, as routes that do not exist, and the socket is refused as off for good', async () => {
     const { owner } = await world()
     allow(OWNER)
     expect((await call(env, '/v2/online/machine', { token: owner })).status).toBe(404)
     expect((await call(env, '/v2/online/terms', { token: owner, body: { term: 'term-1' } })).status).toBe(404)
-    expect((await knock('term-1', owner)).status).toBe(404)
+    expect((await call(env, '/v2/online/term-1/socket', { token: owner })).status).toBe(404)
+    const knocked = await knock('term-1', owner)
+    expect(refusal(knocked)).toBe('off')
+    expect(knocked.shut?.code).toBe(4404)
   })
   test('and without the Machine binding the switch alone does not turn it on', async () => {
     env = testEnv()
@@ -296,7 +294,10 @@ describe('the door', () => {
   })
   test('a socket with no session is told to sign in, one with no role that it is gone', async () => {
     await made()
-    expect((await knock('term-1', 'nobody')).status).toBe(401)
+    const nobody = await knock('term-1', 'nobody')
+    expect(nobody.status).toBe(101)
+    expect(nobody.shut).toEqual({ code: 4401, reason: 'sign in first', said: [] })
+    expect(nobody.headers.get('sec-websocket-protocol')).toBe(`orden.device.${DEVICE}`)
     const stranger = await session('stranger@example.com')
     const refused = await knock('term-1', stranger)
     expect(refusal(refused)).toBe('gone')

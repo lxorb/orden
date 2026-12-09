@@ -151,13 +151,21 @@ export type RoomNews = { t: 'ack'; seq: number; sv: Uint8Array } | { t: 'epoch';
 export const NEW_EPOCH = 4001
 export const NOW_READS = 4002
 export const SHUT_OUT = 1008
+export const ASKED_WRONG = 4400
 export const SIGNED_OUT = 4401
+export const NOT_YOURS = 4403
+export const NOT_THERE = 4404
+export const TAKEN = 4409
+export function turnedAway(code: number): boolean {
+  return code === ASKED_WRONG || code === NOT_YOURS || code === NOT_THERE || code === TAKEN
+}
 export function shutOut(code: number): boolean {
-  return code === SHUT_OUT || code === SIGNED_OUT
+  return code === SHUT_OUT || code === SIGNED_OUT || turnedAway(code)
 }
 export const BEAT = 'beat'
 export const BEAT_ANSWER = 'ok'
 export const TOKEN_PROTOCOL = 'orden.token.'
+export const CLOSES_PROTOCOL = 'orden.closes'
 export const DEVICE_PROTOCOL = 'orden.device.'
 export interface OfferedDevice {
   device: string

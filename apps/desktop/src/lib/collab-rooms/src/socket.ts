@@ -1,5 +1,5 @@
 import { subprotocol } from '@orden/rooms'
-import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
+import { BEAT, BEAT_ANSWER, CLOSES_PROTOCOL } from '@orden/sync-core'
 import { BEAT_EVERY, roomDelay } from '../../platform/src/api'
 import { BASE } from '../../accounts/src/api'
 
@@ -100,7 +100,7 @@ export class RoomSocket {
     if (this.stopped) return
     let socket: WebSocket
     try {
-      socket = new WebSocket(roomUrl(this.noteId), [subprotocol(this.token), ...this.offers])
+      socket = new WebSocket(roomUrl(this.noteId), [subprotocol(this.token), ...this.offers, CLOSES_PROTOCOL])
     } catch {
       this.again()
       return

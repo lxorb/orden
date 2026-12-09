@@ -13,12 +13,13 @@ import {
   now,
   ROOM_AWAY,
   sha256,
+  shutDoor,
   SIGN_IN,
   under,
   WRITTEN_HEADER,
 } from '../../../sync-server/src/api'
 import { subprotocol, tokenOf, tokenProtocolOf } from '@orden/rooms'
-import { deviceOffered, ROOM_V2 } from '@orden/sync-core'
+import { deviceOffered, NOT_THERE, ROOM_V2, SIGNED_OUT } from '@orden/sync-core'
 import { boundDevice } from '../hub/devices'
 import { memberSeen } from '../spaces/seen'
 import { SIGNED_IN_AS } from './access'
@@ -99,9 +100,8 @@ rooms.get('/:noteId', async (context) => {
       role: string | null
       whole: number | null
     }>()
-  if (!allowed?.who) return context.json({ error: SIGN_IN }, 401)
-  if (!allowed.space_id) return context.json({ error: NO_SUCH_NOTE }, 404)
-  if (isChatPointer(allowed.path ?? '')) return context.json({ error: NO_SUCH_NOTE }, 404)
+  if (!allowed?.who) return shutDoor(offered, SIGNED_OUT, SIGN_IN)
+  if (!allowed.space_id || isChatPointer(allowed.path ?? '')) return shutDoor(offered, NOT_THERE, NO_SUCH_NOTE)
   const seer = allowed.guest ? { guest: allowed.guest } : allowed.email ? { email: allowed.email } : null
   if (seer && allowed.role !== 'owner') {
     await memberSeen(context.env, allowed.space_id, seer, ['', noteId], context.req.raw.cf, now())

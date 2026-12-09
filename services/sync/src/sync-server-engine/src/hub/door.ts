@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { tokenOf } from '@orden/rooms'
-import { deviceOffered, type OfferedDevice } from '@orden/sync-core'
-import { askHub, type Env, HUB_AWAY, note, now, sha256, SIGN_IN } from '../../../sync-server/src/api'
+import { ASKED_WRONG, deviceOffered, NOT_YOURS, type OfferedDevice, SIGNED_OUT, TAKEN } from '@orden/sync-core'
+import { askHub, type Env, HUB_AWAY, note, now, sha256, shutDoor, SIGN_IN } from '../../../sync-server/src/api'
 import { DEVICE } from './frames'
 
 const WHO = `with me as (
@@ -40,14 +40,14 @@ hubDoor.get('/', async (context) => {
       bound_alive: number | null
     }>()
   const who = row?.user_id ?? row?.guest_id
-  if (!row || !who) return context.json({ error: SIGN_IN }, 401)
-  if (!named || !device) return context.json({ error: 'a hub socket names its device' }, 400)
+  if (!row || !who) return shutDoor(offered, SIGNED_OUT, SIGN_IN)
+  if (!named || !device) return shutDoor(offered, ASKED_WRONG, 'a hub socket names its device')
   if (row.user_id) {
     if (row.owner && row.owner !== row.user_id) {
-      return context.json({ error: 'that device belongs to another account' }, 403)
+      return shutDoor(offered, NOT_YOURS, 'that device belongs to another account')
     }
     if (row.bound && row.bound !== row.session_id && row.bound_alive) {
-      return context.json({ error: 'that device is signed in with another session' }, 409)
+      return shutDoor(offered, TAKEN, 'that device is signed in with another session')
     }
   }
   const answer = await askHub(context.env, who, 'join', {

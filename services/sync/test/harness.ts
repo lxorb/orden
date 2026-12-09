@@ -3,6 +3,7 @@ import app from '../src'
 import { newGuest } from '../src/sync-server/src/guests'
 import type { Env } from '../src/sync-server/src/types'
 import { type TestEnv, testEnv } from '../src/sync-server/test/fakes'
+import { type Shut, shutOf } from './upgrades'
 
 export { type TestEnv, testEnv }
 interface UserView {
@@ -241,6 +242,7 @@ export interface Answer<T> {
   json: T
   text: string
   headers: Headers
+  shut: Shut | null
 }
 export async function stored(env: Env, hash: string): Promise<number> {
   return (await env.NOTES.head(`blobs/${hash}`)) ? 200 : 404
@@ -263,7 +265,7 @@ export async function call<T = Reply>(env: Env, path: string, options: CallOptio
   } catch {
     // Blog responses are HTML.
   }
-  return { status: response.status, json: json as T, text, headers: response.headers }
+  return { status: response.status, json: json as T, text, headers: response.headers, shut: shutOf(response) }
 }
 export async function chatsOn(env: Env, token: string, space: string, on = true): Promise<void> {
   const answer = await call(env, `/v2/chats/spaces/${space}`, { method: 'PUT', token, body: { on } })

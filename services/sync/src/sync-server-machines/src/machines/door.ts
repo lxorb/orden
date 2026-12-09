@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { tokenOf } from '@orden/rooms'
-import { deviceOffered, type OfferedDevice } from '@orden/sync-core'
-import { now, sha256, note, SIGN_IN, deviceName, type Env } from '../../../sync-server/src/api'
+import { ASKED_WRONG, deviceOffered, type OfferedDevice, SIGNED_OUT } from '@orden/sync-core'
+import { now, sha256, note, shutDoor, SIGN_IN, deviceName, type Env } from '../../../sync-server/src/api'
 import { askMachine } from './ask'
 import { whyNotWake } from './gate'
 import { DOOR, reachedOf, type Row, WHO } from './reach'
@@ -23,18 +23,17 @@ onlineDoor.get('/:term/socket', async (context) => {
   const at = now()
   const term = context.req.param('term')
   const [service, row] = await Promise.all([serviceOf(env), env.DB.prepare(DOOR).bind(hash, at, term, '').first<Row>()])
-  if (!service.on) return context.json({ error: NOT_FOUND }, 404)
-  if (context.req.header('upgrade')?.toLowerCase() !== 'websocket') {
-    return context.json({ error: 'an online terminal is a websocket' }, 426)
-  }
+  const socket = context.req.header('upgrade')?.toLowerCase() === 'websocket'
+  if (!service.on) return socket ? refusedSocket('off', offered) : context.json({ error: NOT_FOUND }, 404)
+  if (!socket) return context.json({ error: 'an online terminal is a websocket' }, 426)
   if (!row && !(await env.DB.prepare(WHO).bind(hash, at).first<{ who: string }>())) {
-    return context.json({ error: SIGN_IN }, 401)
+    return shutDoor(offered, SIGNED_OUT, SIGN_IN)
   }
   const named = deviceProtocol(offered)
   const device = named?.device
-  if (!named || !device) return context.json({ error: 'an online terminal socket names its device' }, 400)
+  if (!named || !device) return shutDoor(offered, ASKED_WRONG, 'an online terminal socket names its device')
   const reached = row ? reachedOf(row) : null
-  if (!reached) return refusedSocket('gone', named.protocol)
+  if (!reached) return refusedSocket('gone', offered)
   const [wake, name] = await Promise.all([
     reached.owns ? whyNotWake(env, reached.owner, at, service).then((why) => why ?? 'yes') : 'no',
     deviceName(env, device, reached.who),

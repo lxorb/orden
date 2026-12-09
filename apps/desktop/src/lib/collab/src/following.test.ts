@@ -540,6 +540,15 @@ describe('a room the server shut this device out of', () => {
     expect(sockets.opened).toHaveLength(1)
     expect(session.rechecked).toBe(1)
   })
+  test('a door that turns the note away is not dialled again, and asks nobody (lxorb/orden-issues#2078)', async () => {
+    const note = documentOn('/Notes/a.md', '# A\n')
+    const socket = await following(note, new Server('# A\n'))
+    socket.went(4404, 'no such note')
+    open(note)
+    expect(socket.stopped).toBe(true)
+    expect(sockets.opened).toHaveLength(1)
+    expect(session.rechecked).toBe(0)
+  })
   test('a room is dialled again with the session that took over, not the one it was opened with', async () => {
     const note = documentOn('/Notes/a.md', '# A\n')
     const socket = await following(note, new Server('# A\n'))

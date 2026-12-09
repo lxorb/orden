@@ -1,9 +1,13 @@
 import { subprotocol } from '@orden/rooms'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/sync-server/src/crypto'
-import { call, signIn, type TestEnv, testEnv, pastGuest } from './harness'
+import { type Answer, call, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 
 const DEVICE = 'device-laptop'
+function shutWith(answer: Answer<unknown>): number | undefined {
+  expect(answer.status).toBe(101)
+  return answer.shut?.code
+}
 function doorway(): { HUB: DurableObjectNamespace; asked: { id: string; headers: Headers }[] } {
   const asked: { id: string; headers: Headers }[] = []
   const namespace = {
@@ -35,11 +39,11 @@ describe('the hub door', () => {
     vi.setSystemTime(Date.now() + 31_000)
     return token
   }
-  const knock = (protocols: string[], upgrade = true) =>
+  const knock = (protocols: string[], upgrade = true, closes = true) =>
     call(env, '/v2/hub', {
       headers: {
         ...(upgrade ? { upgrade: 'websocket' } : {}),
-        'sec-websocket-protocol': protocols.join(', '),
+        'sec-websocket-protocol': [...protocols, ...(closes ? ['orden.closes'] : [])].join(', '),
       },
     })
   const userId = (email: string) =>
@@ -56,8 +60,8 @@ describe('the hub door', () => {
   })
   test('takes no name from before the rename', async () => {
     const token = await session('a@example.com')
-    expect((await knock([`nib.token.${token}`, `nib.device.${DEVICE}`])).status).toBe(401)
-    expect((await knock([`orden.token.${token}`, `nib.device.${DEVICE}`])).status).toBe(400)
+    expect(shutWith(await knock([`nib.token.${token}`, `nib.device.${DEVICE}`]))).toBe(4401)
+    expect(shutWith(await knock([`orden.token.${token}`, `nib.device.${DEVICE}`]))).toBe(4400)
     expect(door.asked).toEqual([])
   })
   test('lets an account in to its own hub, as the device it names', async () => {
@@ -79,21 +83,26 @@ describe('the hub door', () => {
       ).id,
     )
   })
-  test('turns away a socket with no session, or a program’s token', async () => {
-    expect((await knock([subprotocol('nope'), `orden.device.${DEVICE}`])).status).toBe(401)
+  test('turns away a socket with no session, or a program’s token, on a socket that says to sign in', async () => {
+    const nobody = await knock([subprotocol('nope'), `orden.device.${DEVICE}`])
+    expect(nobody.status).toBe(101)
+    expect(nobody.shut).toEqual({ code: 4401, reason: 'sign in first', said: [] })
+    expect(nobody.headers.get('sec-websocket-protocol')).toBe(`orden.device.${DEVICE}`)
     const token = await session('a@example.com')
     const minted = await call<{ token: string }>(env, '/v1/mcp/token', {
       token,
       body: { readOnly: false },
     })
     const program = await knock([subprotocol(minted.json.token), `orden.device.${DEVICE}`])
-    expect(program.status).toBe(401)
+    expect(shutWith(program)).toBe(4401)
     expect(door.asked).toEqual([])
   })
   test('wants the device named', async () => {
     const token = await session('a@example.com')
-    expect((await knock([subprotocol(token)])).status).toBe(400)
-    expect((await knock([subprotocol(token), 'orden.device.no/slash'])).status).toBe(400)
+    const nameless = await knock([subprotocol(token)])
+    expect(shutWith(nameless)).toBe(4400)
+    expect(nameless.headers.get('sec-websocket-protocol')).toBe(subprotocol(token))
+    expect(shutWith(await knock([subprotocol(token), 'orden.device.no/slash']))).toBe(4400)
   })
   test('keeps a device to the account and the session it said hello with', async () => {
     const first = await session('a@example.com')
@@ -105,9 +114,13 @@ describe('the hub door', () => {
       )
       .run(DEVICE, userId('a@example.com'))
     const theirs = await knock([subprotocol(other), `orden.device.${DEVICE}`])
-    expect(theirs.status).toBe(403)
+    expect(shutWith(theirs)).toBe(4403)
     const again = await session('a@example.com')
-    expect((await knock([subprotocol(again), `orden.device.${DEVICE}`])).status).toBe(409)
+    expect(shutWith(await knock([subprotocol(again), `orden.device.${DEVICE}`]))).toBe(4409)
+    expect((await knock([subprotocol(other), `orden.device.${DEVICE}`], true, false)).status).toBe(403)
+    expect((await knock([subprotocol(again), `orden.device.${DEVICE}`], true, false)).status).toBe(409)
+    expect((await knock([subprotocol(again)], true, false)).status).toBe(400)
+    expect(shutWith(await knock([subprotocol('nope'), `orden.device.${DEVICE}`], true, false))).toBe(4401)
     expect((await knock([subprotocol(first), `orden.device.${DEVICE}`])).status).toBe(200)
   })
   test('lets a device bind to its next session once the last one has ended', async () => {

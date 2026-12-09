@@ -1,7 +1,7 @@
 import type { Logged, Who } from '@orden/chats'
 import { serverFrameOf, socketPath, text, type ClientFrame } from '@orden/chats/wire'
 import { subprotocol } from '@orden/rooms'
-import { BEAT, DEVICE_PROTOCOL, shutOut } from '@orden/sync-core'
+import { BEAT, CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut } from '@orden/sync-core'
 import { BASE } from '../../accounts/src/api'
 import { BEAT_EVERY, roomDelay } from '../../platform/src/api'
 
@@ -88,7 +88,11 @@ export class ChatSocket {
   private connect(): void {
     if (this.stopped) return
     const url = `${BASE.replace(/^http/, 'ws')}${socketPath(this.chat)}`
-    const protocols = [subprotocol(this.token), ...(this.device ? [`${DEVICE_PROTOCOL}${this.device}`] : [])]
+    const protocols = [
+      subprotocol(this.token),
+      ...(this.device ? [`${DEVICE_PROTOCOL}${this.device}`] : []),
+      CLOSES_PROTOCOL,
+    ]
     let wire: Wire | null = null
     try {
       wire = this.dial(url, protocols, {

@@ -121,6 +121,7 @@ export {
 } from './refused'
 export { SAID, said, tokenIn } from './said'
 export { settings, shownWords } from './settings'
+export { shutDoor } from './shut-door'
 export { ASK_SIGNINS_EVERY, SIGNED_OUT, stillSignedIn } from './signins'
 export { asCsv } from './site/form'
 export { FRONT_REV, readFront, titleFrom, writeFront } from './site/front'

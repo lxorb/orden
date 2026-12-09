@@ -1547,9 +1547,9 @@ describe('chats', () => {
       const chat = await chatOfOwner()
       const file = await chatFile('Thesis.chat', chatText({ v: 1, chat }))
       const knock = await call(env, `/rooms/${file}`, {
-        headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(people.owner) },
+        headers: { upgrade: 'websocket', 'sec-websocket-protocol': `${subprotocol(people.owner)}, orden.closes` },
       })
-      expect(knock.status).toBe(404)
+      expect(knock.shut?.code).toBe(4404)
     })
   })
   describe('Move to space', () => {
@@ -1748,11 +1748,11 @@ describe('chats', () => {
       const chat = await chatOfOwner()
       const door = doorway()
       env.CHATS = door.ROOMS
-      const knock = (token: string) =>
+      const knock = (token: string, closes = ', orden.closes') =>
         call(env, `/v2/chats/${chat}/socket`, {
           headers: {
             upgrade: 'websocket',
-            'sec-websocket-protocol': `${subprotocol(token)}, orden.device.device-one`,
+            'sec-websocket-protocol': `${subprotocol(token)}, orden.device.device-one${closes}`,
           },
         })
       for (const [who, role] of [
@@ -1770,8 +1770,13 @@ describe('chats', () => {
         expect(told?.get('x-orden-device'), who).toBe('device-one')
         expect(told?.get('x-orden-login'), who).toBe(await sha256(people[who]))
       }
-      expect((await knock(people.stranger)).status).toBe(404)
-      expect((await knock('not-a-session')).status).toBe(401)
+      const stranger = await knock(people.stranger)
+      expect(stranger.status).toBe(101)
+      expect(stranger.shut?.code).toBe(4404)
+      expect(stranger.headers.get('sec-websocket-protocol')).toBe('orden.device.device-one')
+      expect((await knock('not-a-session')).shut).toEqual({ code: 4401, reason: 'sign in first', said: [] })
+      expect((await knock(people.stranger, '')).status, 'an app that reads no close codes').toBe(404)
+      expect((await knock('not-a-session', '')).shut?.code, 'it reads 4401 all the same').toBe(4401)
     })
   })
 })
