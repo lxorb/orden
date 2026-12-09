@@ -274,6 +274,11 @@ describe('a passage two devices each put back after a third cut it is said once 
       '# Ideas ship mk23z plan monday mk15z we\n\nA long plan eggs mk2z paragraph about what comes\n',
       '# Ideas\n\nA long plan eggs mk2z paragraph about what comes eggs ship mk9z eggs on review we mk12z we after mk18z review eggs milk next.\n',
     ],
+    [
+      'We ship on Monday on mk11z plan mk3z after the review. mk32z\n',
+      'We ship on Monday mk3z after the review.\n mk7z milk\n- milk\n- the milk eggs mk2z eggs eggs\n',
+      'We ship on the review.\n mk7z milk\n- milk\n- on milk ship monday review plan mk33z the the mk10z eggs\n',
+    ],
   ])('%j', (base, local, remote) => {
     expect(saidTooOften(base, local, remote)).toEqual([])
     expect(saidTooOften(base, remote, local)).toEqual([])
@@ -303,6 +308,61 @@ describe('a passage two devices each put back after a third cut it is said once 
         const said = diverge(base, local, remote, times, merged).resolution ?? ''
         for (const word of base.match(/mk\d+z/g) ?? []) expect(said.split(word).length, word).toBe(2)
         expect(said.split(/\s+/).filter((word) => !known.has(word))).toEqual([])
+      }
+    },
+  )
+  test('a word one side moved, kept where the other rewrote around its old place, is said once where the CRDT has it once', () => {
+    const base =
+      'We ship monday eggs review mk4z review mk34z monday milk on Monday mk7z plan after mk1z\n\n- milk\n- eggs\n'
+    const local =
+      'We ship monday eggs review mk4z review mk34z monday milk on Monday milk eggs mk14z the mk7z plan aftermk13z  mk1z eggs\n- eggs\n'
+    const remote =
+      'We ship monday eggs review mk4z review mk34z monday milk on Monday mk7z mk1z plan milk after eggs mk27z after\n\n- milk\n- eggs\n'
+    const merged =
+      'We ship monday eggs review mk4z review mk34z monday milk on Monday milk eggs mk14z the mk7z mk13z mk1z plan milk after eggs mk27z after eggs\n- eggs\n'
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+      const said = diverge(base, local, remote, times, merged).resolution ?? ''
+      for (const word of ['mk1z', 'mk7z', 'mk13z', 'mk14z', 'mk27z']) expect(said.split(word).length, word).toBe(2)
+    }
+  })
+  test('a word an earlier merge glued to the next counts where it is glued, so a side that moved it keeps it once', () => {
+    const base = 'mk6z monday on mk22z on\nmonday we on mk20z'
+    const local = 'mk6z monday mk20z we review mk25z'
+    const remote = 'mk6z monday on mk22z on\nmonday we on mk20zmk36z on the review after'
+    const merged = 'mk6z monday mk20z we review mk25zmk36z on the review after'
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+      expect((diverge(base, local, remote, times, merged).resolution ?? '').split('mk20z').length).toBe(2)
+    }
+  })
+  test.each([
+    [
+      'We ship on Monday after the',
+      'We ship mk13z on after mk16z we monday mk26z review on after on Monday after mk30z the mk2z review.\n\n- milk\n- after eggs mk5z plan milk eggs\n',
+      'We ship on Monday after the mk2z mk10z on on review.',
+      'We ship mk13z on after mk16z we monday mk26z review on after on Monday after mk30z the mk2z mk10z on on  mk2z review.\n\n- milk\n- after eggs mk5z plan milk review.eggs\n',
+    ],
+    [
+      'We ship on Monday after',
+      'We ship on Monday after the review. mk2z\n\n-\n- eggs\n',
+      'We ship on Monday review. mk2z\n\n- milk after on after mk14z the milk the mk28z\n- eggs\n',
+      'We ship on Monday review. mk2z\n\n- milk after on after mk14z the milk the mk28z the review. mk2z\n\n-\n- eggs\n\n- eggs\n',
+    ],
+  ])(
+    'words both sides wrote at one end, among words of the base, are said once and none is lost: %j',
+    (base, local, remote, merged) => {
+      for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+        for (const crdt of [merged, undefined]) {
+          const result = diverge(base, local, remote, times, crdt)
+          const said = (result.resolution ?? '').split(/\s+/)
+          const kept = (side: 'local' | 'remote') =>
+            result.settled === 'both' || result.overlaps.some((overlap) => overlap.newer !== side)
+          const typed = [kept('local') ? '' : local, kept('remote') ? '' : remote].join(' ').split(/\s+/)
+          for (const word of new Set(`${local} ${remote}`.match(/mk\d+z/g))) {
+            const count = said.filter((one) => one === word).length
+            expect(count, word).toBeLessThanOrEqual(1)
+            if (typed.includes(word)) expect(count, word).toBe(1)
+          }
+        }
       }
     },
   )

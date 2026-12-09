@@ -14,7 +14,10 @@ test('seed 3212006, which lost words typed beside a copy of what the other side 
 test('seed 8147019, whose device showed again a folder it had deleted, keeps every word (lxorb/orden-issues#2060)', async () => {
   expect((await simulate({ seed: 8147019 })).failures).toEqual([])
 })
-test.each([8159119, 7412026036, 7412041455, 7412073371])(
+test.each([
+  8159119, 7412026036, 7412041455, 7412073371, 1206164045, 1206167449, 1209247421, 9264184, 9277640, 9813025430,
+  7451055463, 7461077026,
+])(
   'seed %i, where two devices each put back words a third had cut, says them once (lxorb/orden-issues#2067)',
   async (seed) => {
     expect((await simulate({ seed })).failures).toEqual([])
