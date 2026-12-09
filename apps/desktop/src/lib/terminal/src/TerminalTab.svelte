@@ -44,7 +44,12 @@
     />
   {/if}
 
-  <div class="place" class:is-waiting={!session.live} class:turns={turnable(tab)} bind:this={place}></div>
+  <div
+    class="place"
+    class:is-waiting={session.status !== null && 'waiting' in session.status && !session.live}
+    class:turns={turnable(tab)}
+    bind:this={place}
+  ></div>
   {#if turnable(tab) && !session.finding}
     <div class="turn">
       <TurnButton
@@ -68,11 +73,7 @@
       <span class="words note">Typing in another window</span>
       <button type="button" class="take" onclick={() => session.takeOver()}>Take over</button>
     </div>
-  {:else if session.offline}
-    <div class="bar offline" transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
-      <button type="button" onclick={() => session.reconnect()}>Reconnect</button>
-    </div>
-  {:else if session.resumable !== null}
+  {:else if session.resumable !== null && session.status === null}
     <div class="bar" transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
       <button type="button" onclick={() => session.resume()}>Resume</button>
     </div>

@@ -6,7 +6,11 @@ import { refusalWords } from './words'
 export const PATIENCE = 45_000
 export const BOOT_PATIENCE = 3 * 60_000
 type Waiting = 'connecting' | 'starting' | 'restoring'
-export type Status = { waiting: Waiting } | { failed: string; gone?: true } | { held: string; taken: boolean }
+export type Status =
+  | { waiting: Waiting }
+  | { failed: string; gone?: true }
+  | { held: string; taken: boolean }
+  | { press: 'Reconnect' | 'Restart' }
 interface Clock {
   after(ms: number, run: () => void): () => void
 }
@@ -19,6 +23,7 @@ const timers: Clock = {
 export function statusLine(status: Status): string {
   if ('failed' in status) return status.failed
   if ('held' in status) return status.held
+  if ('press' in status) return status.press
   return {
     starting: 'Starting machine…',
     restoring: 'Restoring…',

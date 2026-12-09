@@ -84,6 +84,7 @@ const CONNECTED_AFTER = 10_000
 const FIRST_RETRY = 1000
 const LONGEST_RETRY = 15_000
 const MOST_RETRIES = 40
+const STILL_TYPING = 1000
 function held(key: string): Promise<boolean> {
   if (!key) return Promise.resolve(false)
   return invoke<unknown>('pty_held', { key }).then(
@@ -138,7 +139,7 @@ class Session {
   private onlineKey = ''
   private screened = false
   private readonly notes: string[] = []
-  private mayType = true
+  private mayType = $state(true)
   private applying = false
   private relinking = false
   private relinkSlow: ReturnType<typeof setTimeout> | undefined
@@ -158,7 +159,9 @@ class Session {
   private lastNotice = -Infinity
   private started = 0
   private opened = false
-  private exited: number | null = null
+  private exited = $state<number | null>(null)
+  private joining = $state(false)
+  private stirred = -Infinity
   private fellBack = false
   private outgoing: { data: string; binary: boolean }[] = []
   private sending = false
@@ -193,7 +196,10 @@ class Session {
   offline = $state(false)
   writer = $state(true)
   get status(): Status | null {
-    return this.online && !this.live && !this.offline ? this.arrival.status : null
+    if (this.offline) return { press: 'Reconnect' }
+    if (this.online && !this.live) return this.arrival.status
+    if (this.exited !== null) return this.mayType ? { press: 'Restart' } : null
+    return this.joining ? { waiting: 'connecting' } : null
   }
   finding = $state(false)
   query = $state('')
@@ -535,7 +541,22 @@ class Session {
   async usage(): Promise<Usage | null> {
     return (await this.source?.usage?.()) ?? null
   }
+  private broke() {
+    this.stirred = Date.now()
+    this.term.write('', () => {
+      const off = this.status && tidied(this.left(), true, false)
+      if (off) this.term.write(off)
+    })
+  }
+  private entered(data: string): boolean {
+    return data === '\r' && Date.now() - this.stirred >= STILL_TYPING
+  }
   retry() {
+    if (this.ended && (this.live || !this.online)) {
+      this.startAgain()
+      this.focus()
+      return
+    }
     if (this.arrival.holder !== null) {
       this.source?.take?.()
       return
@@ -598,14 +619,14 @@ class Session {
   }
   startAgain(): void {
     if (this.exited === null || this.offline) return
-    if (this.online) {
-      this.exited = null
-      setEnded(this.tab.id, false)
-      this.term.write('\r\n')
-      this.source?.again?.()
+    this.term.write('\r\n')
+    if (!this.online) {
+      void this.start()
       return
     }
-    this.typed('\r', false)
+    this.exited = null
+    setEnded(this.tab.id, false)
+    this.source?.again?.()
   }
   detach() {
     this.remember()
@@ -742,6 +763,7 @@ class Session {
     this.startedAt = Date.now()
     this.exited = null
     setEnded(this.tab.id, false)
+    this.joining = this.offline && !this.online
     this.offline = false
     if (this.online) this.arrival.begin()
     if (!this.online) setPty(this.tab.id, id)
@@ -784,6 +806,7 @@ class Session {
     this.pty = null
     this.source = null
     setPty(this.tab.id, null)
+    this.broke()
     if (this.remote) {
       this.say(`Could not connect to ${this.tab.shown}`)
       this.wait()
@@ -804,6 +827,12 @@ class Session {
   private heard(id: string, what: Said) {
     if (id !== this.pty) return
     if (this.online) this.arrival.heard()
+    if ('out' in what || 'screen' in what) {
+      this.joining = false
+      if (this.exited !== null) setEnded(this.tab.id, false)
+      this.exited = null
+    }
+    if ('held' in what || 'refused' in what) this.stirred = Date.now()
     if ('out' in what) {
       const bytes = what.out
       if (this.online && !this.live) this.landed()
@@ -957,10 +986,12 @@ class Session {
       this.front = new Front(false)
       this.named()
       this.exited = code
+      this.broke()
       this.say(`Exited with code ${code}`)
       return
     }
     this.pty = null
+    this.writer = true
     setPty(this.tab.id, null)
     this.giveBack()
     this.front = new Front(false)
@@ -969,6 +1000,7 @@ class Session {
       workspace.close(this.tab.id)
       return
     }
+    this.broke()
     const host = this.heldHost
     if (host !== null) {
       const lasted = Date.now() - this.startedAt > CONNECTED_AFTER
@@ -1015,17 +1047,14 @@ class Session {
   }
   private typed(data: string, binary: boolean) {
     if (this.retelling > 0 && data.startsWith('\x1b')) return
+    if (data !== '\r' && !data.startsWith('\x1b')) this.stirred = Date.now()
     if (this.online) {
       this.typedOnline(data, binary)
       return
     }
     if (!this.writer) return
     if (this.pty === null) {
-      if (this.offline && data === '\r') this.reconnect()
-      else if (this.exited !== null && data === '\r') {
-        this.term.write('\r\n')
-        void this.start()
-      }
+      if (this.status && this.entered(data)) this.retry()
       return
     }
     this.outgoing.push({ data, binary })
@@ -1039,7 +1068,7 @@ class Session {
   }
   private typedOnline(data: string, binary: boolean) {
     if (this.offline || this.arrival.failure !== null || this.arrival.holder !== null) {
-      if (data === '\r') this.retry()
+      if (this.entered(data)) this.retry()
       return
     }
     if (this.resumable !== null && data === '\r') {
@@ -1048,10 +1077,7 @@ class Session {
     }
     this.resumable = null
     if (this.exited !== null) {
-      if (data !== '\r') return
-      this.exited = null
-      this.term.write('\r\n')
-      this.source?.again?.()
+      if (this.entered(data)) this.startAgain()
       return
     }
     if (!this.mayType) return

@@ -17,6 +17,7 @@ vi.mock('../../src/lib/crate/src/native', () => ({
 }))
 let said: ((what: Said) => void) | null = null
 const sent: string[] = []
+const asked: string[] = []
 vi.mock('../../src/lib/terminal/src/online/source', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/terminal/src/online/source')>()),
   onlineSource: () => ({
@@ -32,6 +33,8 @@ vi.mock('../../src/lib/terminal/src/online/source', async (importOriginal) => ({
     resize: () => undefined,
     seen: () => undefined,
     end: () => undefined,
+    again: () => asked.push('again'),
+    take: () => asked.push('take'),
   }),
 }))
 let typing: ((data: string) => void) | null = null
@@ -123,6 +126,7 @@ let place: HTMLElement
 beforeEach(() => {
   said = null
   sent.length = 0
+  asked.length = 0
   workspace.panes.collapse()
   workspace.tabs = []
   workspace.spaces = [{ id: 's', name: 'Space', root: '/home/emil' }]
@@ -132,6 +136,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   workspace.tabs = []
   flushSync()
   place.remove()
@@ -197,4 +202,40 @@ test('a machine that really restarts says Starting machine once it is plain it i
   vi.advanceTimersByTime(5500)
   flushSync()
   expect(line(session)).toBe('Starting machine…')
+})
+function later(by: number) {
+  const now = Date.now()
+  vi.spyOn(Date, 'now').mockReturnValue(now + by)
+}
+test('a shell that ended offers Restart, until it prints again, whoever started it', async () => {
+  const session = await live()
+  said?.({ exit: 0 })
+  expect(line(session)).toBe('Restart')
+  typing?.('\r')
+  expect(asked).toEqual([])
+  later(1000)
+  typing?.('\r')
+  expect(asked).toEqual(['again'])
+  expect(line(session)).toBeNull()
+  said?.({ exit: 0 })
+  said?.({ out: new Uint8Array([36]) })
+  expect(line(session)).toBeNull()
+  typing?.('ls')
+  await vi.waitFor(() => expect(sent).toEqual(['ls']))
+})
+test('a shell that ended offers no Restart to somebody who may only watch', async () => {
+  const session = await live()
+  said?.({ typing: false })
+  said?.({ exit: 0 })
+  expect(line(session)).toBeNull()
+})
+test('the Enter of a line being typed as another device takes over does not take it back', async () => {
+  await live()
+  typing?.('ls')
+  said?.({ held: { by: 'Phone', since: 0, taken: true } })
+  typing?.('\r')
+  expect(asked).toEqual([])
+  later(1000)
+  typing?.('\r')
+  expect(asked).toEqual(['take'])
 })

@@ -6,11 +6,14 @@
   const failed = $derived('failed' in status)
   const gone = $derived('gone' in status)
   const held = $derived('held' in status ? status : null)
+  const stopped = $derived('press' in status ? status.press : null)
 </script>
 
-<div class="status" class:failed={failed || held !== null} role="status">
-  <p>{statusLine(status)}</p>
-  {#if held}
+<div class="status" class:failed={failed || held !== null} class:stopped role="status">
+  {#if !stopped}<p>{statusLine(status)}</p>{/if}
+  {#if stopped}
+    <button type="button" class="orden-button" onclick={onretry}>{stopped}</button>
+  {:else if held}
     <button type="button" class="orden-button" onclick={onretry}>{held.taken ? 'Take back' : 'Take over'}</button>
   {:else if failed}
     <button type="button" class="orden-button" onclick={onretry}>{gone ? 'New online terminal' : 'Try again'}</button>
@@ -37,8 +40,12 @@
     box-shadow: var(--shadow-md);
     animation: arrive var(--dur-base) var(--ease-out) var(--dur-slow) both;
   }
-  .status.failed {
+  .status.failed,
+  .status.stopped {
     animation-delay: 0s;
+  }
+  .status.stopped {
+    padding: var(--space-2);
   }
   p {
     margin: 0;

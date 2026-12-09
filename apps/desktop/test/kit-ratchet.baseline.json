@@ -1959,7 +1959,7 @@
     "new-style": 1
   },
   "apps/desktop/src/lib/terminal/src/TerminalTab.svelte": {
-    "hand-made": 4,
+    "hand-made": 3,
     "kit-restyle": 2,
     "new-style": 1,
     "spacing": 1

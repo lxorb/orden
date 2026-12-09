@@ -69,8 +69,10 @@ async function started(tab: Tab, signal: AbortSignal): Promise<Session> {
   if (session.online) {
     if (session.ended) session.startAgain()
     else if (!session.host.isConnected) await startedOffScreen(session, signal)
-  } else if (session.host.isConnected) session.term.input('\r', false)
-  else await startedOffScreen(session, signal)
+  } else if (session.host.isConnected) {
+    if (session.ended) session.startAgain()
+    else session.reconnect()
+  } else await startedOffScreen(session, signal)
   await startingOf(tab, signal)
   await readyOf(session, session.online ? CONNECTING : 0, signal)
   if (signal.aborted) throw stopRefused(`${tab.shown}: typed nothing`)
