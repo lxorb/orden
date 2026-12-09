@@ -18,7 +18,7 @@ export function pictureAt(state: EditorState, pos: number): Picture | null {
 }
 export function pressedPicture(view: EditorView, target: EventTarget | null): Picture | null {
   const drawn = target instanceof Element ? target.closest('.orden-image-frame') : null
-  if (!drawn || !view.contentDOM.contains(drawn)) return null
+  if (!drawn || drawn.closest('.orden-table') || !view.contentDOM.contains(drawn)) return null
   return pictureAt(view.state, view.posAtDOM(drawn))
 }
 export const pictureUrl = (state: EditorState, picture: Picture): string =>

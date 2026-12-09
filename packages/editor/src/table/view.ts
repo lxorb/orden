@@ -21,7 +21,6 @@ import {
   posOnRow,
   sameCell,
   showRendered,
-  showSource,
   WINDOWED,
 } from './cells'
 import { type Axis, TableChrome } from './chrome'
@@ -101,6 +100,7 @@ import {
   removedRow,
 } from './edits'
 import { shownInSource } from './inline'
+import { CellPictures } from './pictures'
 import { edited } from './widget'
 import { inlineShortcut, runInCell } from './shortcuts'
 
@@ -151,6 +151,7 @@ export class TableView {
   private frame = 0
   private gaps: IntersectionObserver | null = null
   private following = false
+  private readonly pictures: CellPictures
   constructor(
     readonly editor: EditorView,
     text: TableSource,
@@ -198,6 +199,7 @@ export class TableView {
         }
       },
     })
+    this.pictures = new CellPictures(editor, (show) => this.picturesLanded(show))
     this.render()
   }
   span(): TableSpan | null {
@@ -305,7 +307,7 @@ export class TableView {
       const text = this.shownText(at, textIn(model, at))
       if (cell.dataset.source === text) continue
       cell.dataset.source = text
-      showRendered(cell)
+      this.drawCell(cell)
     }
     return true
   }
@@ -320,7 +322,42 @@ export class TableView {
     this.sizing = null
     this.dragging?.()
     this.chrome.destroy()
+    this.pictures.destroy()
     this.unfollow()
+  }
+  picturesMoved() {
+    this.pictures.moved(true)
+  }
+  private steady(change: () => void) {
+    const { scrollDOM } = this.editor
+    const edge = scrollDOM.getBoundingClientRect().top
+    const held = [...this.table.rows].find((row) => row.getBoundingClientRect().bottom > edge)
+    const before = held?.getBoundingClientRect().top ?? 0
+    change()
+    const pushed = held?.isConnected ? held.getBoundingClientRect().top - before : 0
+    if (Math.abs(pushed) >= 1) scrollDOM.scrollTop += pushed
+  }
+  private picturesLanded(show: () => void) {
+    this.steady(() => {
+      show()
+      this.refit()
+    })
+    this.paint()
+    this.chrome.place()
+    this.editor.requestMeasure()
+  }
+  private refit() {
+    const { fitted } = this
+    if (fitted && this.windowed()) {
+      for (const [column, th] of this.heads().entries()) {
+        const width = this.pixels(column)
+        th.style.width = width === null ? '' : `${width}px`
+      }
+      this.fitted = null
+      this.fitWidth()
+      this.fit(fitted)
+      this.schedule()
+    }
   }
   flush() {
     if (this.pending) this.commit(this.current())
@@ -520,9 +557,12 @@ export class TableView {
       ? `${fitted.reduce((sum, one, column) => sum + (this.pixels(column) ?? one), 0)}px`
       : ''
   }
-  private fit() {
-    const heads = [...this.table.querySelectorAll<HTMLElement>('thead th')]
-    const widths = heads.map((th) => th.getBoundingClientRect().width)
+  private heads(): HTMLElement[] {
+    return [...this.table.querySelectorAll<HTMLElement>('thead th')]
+  }
+  private fit(least: readonly number[] = []) {
+    const heads = this.heads()
+    const widths = heads.map((th, column) => Math.max(th.getBoundingClientRect().width, least[column] ?? 0))
     if (!widths.length || widths.some((one) => one <= 0)) return
     this.fitted = widths
     heads.forEach((th, column) => {
@@ -661,7 +701,7 @@ export class TableView {
     const to = Math.min(rows, Math.ceil((last + 1 + AROUND) / STEP) * STEP)
     if (from === this.shown.from && to === this.shown.to) return
     this.shown = { from, to }
-    this.fill()
+    this.steady(() => this.fill())
   }
   private rowAtY(y: number): number {
     const rows = this.model.rows.length
@@ -690,7 +730,7 @@ export class TableView {
     cell.dataset.column = String(at.column)
     cell.dataset.source = text
     if (editing) showSource(cell)
-    else showRendered(cell)
+    else this.drawCell(cell)
     const align = this.model.align[at.column]
     if (align) cell.style.textAlign = align
     cell.addEventListener('auxclick', (event) => {
@@ -722,7 +762,10 @@ export class TableView {
         event.preventDefault()
         cell.focus()
         if (shown === null) selectAtPoint(cell, event.clientX, event.clientY)
-        else selectIn(cell, drawn ? shownInSource(cell, source, shown, (node) => offsetOf(cell, node, 0)) : shown)
+        else {
+          const before = (node: Node) => offsetOf(cell, node, 0)
+          selectIn(cell, drawn ? shownInSource(cell, source, shown, before, this.pictures) : shown)
+        }
         pressed = caretOffset(cell)
       }
       this.trackPress(cell, at, pressed)
@@ -756,6 +799,11 @@ export class TableView {
     })
     return cell
   }
+  private drawCell(cell: HTMLElement) {
+    cell.style.minWidth = ''
+    cell.style.height = ''
+    showRendered(cell, this.pictures)
+  }
   private edited(cell: HTMLElement, at: CellAddress) {
     if (!attached(cell)) return
     if (this.editor.state.readOnly) {
@@ -771,7 +819,7 @@ export class TableView {
     this.flush()
     if (!attached(cell)) return
     cell.dataset.source = this.textOf(at)
-    showRendered(cell)
+    this.drawCell(cell)
   }
   private keyInCell(event: KeyboardEvent, cell: HTMLElement, at: CellAddress) {
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the one sign Safari gives
@@ -1043,7 +1091,7 @@ export class TableView {
       if (cell) {
         if (document.activeElement !== cell) cell.focus({ preventScroll: true })
         cell.dataset.source = this.textOf(head)
-        showRendered(cell)
+        this.drawCell(cell)
         selectIn(cell, 0)
       }
     } else if (was) {
@@ -1249,4 +1297,12 @@ function lineChanges(from: number, before: string, after: string): ChangeSpec[] 
     at += line.length + 1
   })
   return changes
+}
+function showSource(cell: HTMLElement) {
+  if (cell.querySelector('.orden-cell-picture')) {
+    const { width, height } = cell.getBoundingClientRect()
+    cell.style.minWidth = `${width}px`
+    cell.style.height = `${height}px`
+  }
+  cell.replaceChildren(document.createTextNode(cell.dataset.source ?? ''))
 }

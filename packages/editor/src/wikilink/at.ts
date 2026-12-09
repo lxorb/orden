@@ -16,7 +16,7 @@ export interface LinkSpan extends Wikilink {
   from: number
   to: number
 }
-export function wikilinkOfNode(state: EditorState, node: SyntaxNode): LinkSpan | null {
+export function wikilinkOfNode(state: Pick<EditorState, 'doc'>, node: SyntaxNode): LinkSpan | null {
   const text = state.doc.sliceString(node.from, node.to)
   const embed = text.startsWith('!')
   const inner = text.slice(embed ? 3 : 2, -2)

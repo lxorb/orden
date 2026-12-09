@@ -8,7 +8,7 @@ const picked = EditorView.editorAttributes.compute(['selection'], (state) =>
 )
 const noCaret = EditorView.baseTheme({ '&.orden-picture-picked .cm-cursorLayer': { display: 'none' } })
 export const imageExtension = [imageSelection, picked, noCaret, boundKeymap(imageBindings)]
-export { ImageWidget } from './widget'
+export { imageWidget } from './widget'
 export {
   editSelectedImage,
   imageBindings,

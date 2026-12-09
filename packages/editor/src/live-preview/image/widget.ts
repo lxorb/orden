@@ -1,6 +1,7 @@
 import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { pressedByPointer } from '../../press'
+import { imageNotes, imageResolver } from '../../images'
 import { OrdenWidget } from '../widget'
 import { imageAt, type ImageSpan, type ImageSpec, imageMarkup, retag, sourceCaret, withZoom } from './markup'
 import { resizeTo } from './size'
@@ -92,7 +93,7 @@ function remove(view: EditorView, image: ImageSpan) {
 export class ImageWidget extends OrdenWidget {
   constructor(
     readonly spec: ImageSpec,
-    private readonly address: string,
+    readonly address: string,
     private readonly note: string | null = null,
   ) {
     super()
@@ -110,7 +111,7 @@ export class ImageWidget extends OrdenWidget {
       a.width === b.width
     )
   }
-  toDOM(view: EditorView) {
+  private framed(landed: (found: boolean) => void) {
     const frame = document.createElement('span')
     frame.className = 'orden-image-frame is-loading'
     frame.contentEditable = 'false'
@@ -127,6 +128,45 @@ export class ImageWidget extends OrdenWidget {
     const path = document.createElement('span')
     missing.append(icon(ICONS.missing), path)
     box.append(missing)
+    const src = this.address
+    frame.dataset.src = src
+    const known = NATURAL.get(src)
+    if (known) {
+      image.width = known.width
+      image.height = known.height
+      frame.classList.remove('is-loading')
+    } else if (BROKEN.has(src)) {
+      frame.classList.replace('is-loading', 'is-broken')
+    }
+    image.addEventListener('load', () => {
+      BROKEN.delete(src)
+      NATURAL.set(src, { width: image.naturalWidth, height: image.naturalHeight })
+      if (!known) frame.classList.add('is-fresh')
+      frame.classList.remove('is-loading', 'is-broken')
+      landed(true)
+    })
+    image.addEventListener('error', () => {
+      BROKEN.add(src)
+      frame.classList.remove('is-loading')
+      frame.classList.add('is-broken')
+      landed(false)
+    })
+    return { frame, box, image, missing: path }
+  }
+  still(landed: (found: boolean) => void, src = this.address): HTMLElement {
+    const { frame, box, image, missing } = this.framed((found) => {
+      this.dress(image, missing, this.spec)
+      landed(found)
+    })
+    this.dress(image, missing, this.spec)
+    this.mark(box)
+    image.src = src
+    return frame
+  }
+  toDOM(view: EditorView) {
+    const { frame, box, image, missing } = this.framed((found) => {
+      if (found) this.sync(frame, imageOfFrame(view, frame) ?? this.spec)
+    })
     for (const corner of ['nw', 'ne', 'sw', 'se']) {
       const handle = document.createElement('span')
       handle.className = 'orden-image-handle'
@@ -144,32 +184,10 @@ export class ImageWidget extends OrdenWidget {
       frame,
       box,
       image,
-      missing: path,
+      missing,
       size: toolbar.size,
       badge,
       tools: toolbar.tools,
-    })
-    const src = this.address
-    frame.dataset.src = src
-    const known = NATURAL.get(src)
-    if (known) {
-      image.width = known.width
-      image.height = known.height
-      frame.classList.remove('is-loading')
-    } else if (BROKEN.has(src)) {
-      frame.classList.replace('is-loading', 'is-broken')
-    }
-    image.addEventListener('load', () => {
-      BROKEN.delete(src)
-      NATURAL.set(src, { width: image.naturalWidth, height: image.naturalHeight })
-      if (!known) frame.classList.add('is-fresh')
-      frame.classList.remove('is-loading', 'is-broken')
-      this.sync(frame, imageOfFrame(view, frame) ?? this.spec)
-    })
-    image.addEventListener('error', () => {
-      BROKEN.add(src)
-      frame.classList.remove('is-loading')
-      frame.classList.add('is-broken')
     })
     pressedByPointer(
       frame,
@@ -192,7 +210,7 @@ export class ImageWidget extends OrdenWidget {
     })
     this.sync(frame, this.spec)
     this.mark(box)
-    image.src = src
+    image.src = this.address
     return frame
   }
   override updateDOM(frame: HTMLElement): boolean {
@@ -213,14 +231,18 @@ export class ImageWidget extends OrdenWidget {
     owed.title = this.note
     owed.setAttribute('aria-label', this.note)
   }
+  private dress(picture: HTMLImageElement, missing: HTMLElement, image: ImageSpec): number | undefined {
+    const natural = NATURAL.get(this.address)?.width
+    picture.alt = image.alt
+    picture.title = image.title
+    picture.style.width = displayWidth(image, natural)
+    missing.textContent = image.src
+    return natural
+  }
   private sync(frame: HTMLElement, image: ImageSpec): boolean {
     const parts = partsOf(frame)
     if (!parts) return false
-    const natural = NATURAL.get(frame.dataset.src ?? '')?.width
-    parts.image.alt = image.alt
-    parts.image.title = image.title
-    parts.image.style.width = displayWidth(image, natural)
-    parts.missing.textContent = image.src
+    const natural = this.dress(parts.image, parts.missing, image)
     showSize(parts.size, percentOf(image, natural), natural)
     const plain = image.zoom === 100 && !image.width
     parts.size.disabled = plain
@@ -340,6 +362,13 @@ export class ImageWidget extends OrdenWidget {
   override ignoreEvent() {
     return true
   }
+}
+export function imageWidget(
+  state: EditorState,
+  image: ImageSpec,
+  address = state.facet(imageResolver)(image.src, !!image.wikilink),
+): ImageWidget {
+  return new ImageWidget(image, address, state.facet(imageNotes)?.note(address) ?? null)
 }
 function captured(handle: HTMLElement, pointer: number): boolean {
   try {

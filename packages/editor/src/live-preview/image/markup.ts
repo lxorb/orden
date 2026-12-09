@@ -94,7 +94,7 @@ function writtenTitle(title: string): string {
 function readTitle(written: string): string {
   return written.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 }
-function parseMarkdownImage(state: EditorState, node: SyntaxNode): ImageSpec | null {
+function parseMarkdownImage(state: Pick<EditorState, 'doc'>, node: SyntaxNode): ImageSpec | null {
   const url = linkAddress(node)
   if (!url) return null
   const [open, close] = node.getChildren('LinkMark')
@@ -110,7 +110,7 @@ function parseMarkdownImage(state: EditorState, node: SyntaxNode): ImageSpec | n
     ...(size ? { width: size.width, size: between.slice(written.length) } : {}),
   }
 }
-function parseWikilinkImage(state: EditorState, node: SyntaxNode): ImageSpec | null {
+function parseWikilinkImage(state: Pick<EditorState, 'doc'>, node: SyntaxNode): ImageSpec | null {
   const link = wikilinkOfNode(state, node)
   if (!link?.embed || embedKind(link.target) !== 'image') return null
   const { alt, size } = embedWords(link.alias)
@@ -119,7 +119,7 @@ function parseWikilinkImage(state: EditorState, node: SyntaxNode): ImageSpec | n
 const IMG_TAG = /<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi
 const ANY_TAG = /<\/?[a-z](?:[^>"']|"[^"]*"|'[^']*')*>/gi
 const BLANK = /&nbsp;|&#160;|&#xa0;/gi
-function htmlImageIn(state: EditorState, node: SyntaxNode): ImageSpan | null {
+function htmlImageIn(state: Pick<EditorState, 'doc'>, node: SyntaxNode): ImageSpan | null {
   const written = state.doc.sliceString(node.from, node.to)
   const tags = [...written.matchAll(IMG_TAG)]
   const [tag] = tags
@@ -136,7 +136,7 @@ function htmlImageIn(state: EditorState, node: SyntaxNode): ImageSpan | null {
     }
   )
 }
-export function imageOfNode(state: EditorState, node: SyntaxNode): ImageSpan | null {
+export function imageOfNode(state: Pick<EditorState, 'doc'>, node: SyntaxNode): ImageSpan | null {
   if (!IMAGE_NODES.has(node.name)) return null
   if (node.name.startsWith('HTML')) return htmlImageIn(state, node)
   const spec = node.name === 'Image' ? parseMarkdownImage(state, node) : parseWikilinkImage(state, node)

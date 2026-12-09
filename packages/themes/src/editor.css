@@ -1607,6 +1607,27 @@
 .orden-image-frame.is-fresh .orden-image {
   animation: develop var(--dur-slower) var(--ease-out);
 }
+.orden-cell-picture {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 1.5em auto;
+}
+.orden-cell-picture.is-waiting {
+  min-width: 6em;
+  min-height: 3em;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+#write .orden-cell-picture [hidden] {
+  display: none;
+}
+#write .orden-cell-picture .orden-image-frame:not([hidden]),
+#write .orden-cell-picture .orden-image-box {
+  display: block;
+  padding: 0;
+  box-shadow: none;
+}
 .orden-image-missing {
   display: none;
   align-items: center;

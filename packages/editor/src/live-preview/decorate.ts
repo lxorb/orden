@@ -34,7 +34,7 @@ import { noteLinkTitle } from '../wikilink/follow'
 import { trustChanged } from '../markup'
 import { archivedLink, noteIndex, resolves } from '../wikilink/notes'
 import { iframeCard, webCard } from '@orden/markdown/web-embed'
-import { ImageWidget, imageOfNode, imageRevealed } from './image'
+import { imageOfNode, imageRevealed, imageWidget } from './image'
 import { WebEmbedWidget } from './web'
 import { referenceOf } from './definitions'
 import { door } from '@orden/markdown/door'
@@ -494,8 +494,7 @@ class Decorator {
       this.inlineWidget(node, new WebEmbedWidget(card), false)
       return false
     }
-    const address = this.state.facet(imageResolver)(image.src, !!image.wikilink)
-    this.inlineWidget(node, new ImageWidget(image, address, this.state.facet(imageNotes)?.note(address) ?? null), false)
+    this.inlineWidget(node, imageWidget(this.state, image), false)
     return false
   }
   private underline(node: SyntaxNode): boolean {

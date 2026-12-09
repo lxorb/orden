@@ -3,12 +3,10 @@ import { selectionIn } from './caret'
 import { renderInline } from './inline'
 import type { TableModel } from './model'
 import type { CellAddress, Side } from './navigation'
+import type { CellPictures } from './pictures'
 
-export function showRendered(cell: HTMLElement) {
-  cell.replaceChildren(renderInline(cell.dataset.source ?? ''))
-}
-export function showSource(cell: HTMLElement) {
-  cell.replaceChildren(document.createTextNode(cell.dataset.source ?? ''))
+export function showRendered(cell: HTMLElement, pictures?: CellPictures) {
+  cell.replaceChildren(renderInline(cell.dataset.source ?? '', pictures))
 }
 export function posOnRow(view: EditorView, line: { from: number; to: number }, side: Side, x: number) {
   const anchor = side === 'above' ? view.coordsAtPos(line.to, -1) : view.coordsAtPos(line.from, 1)

@@ -2,6 +2,7 @@ import type { Extension } from '@codemirror/state'
 import { type EditorView, ViewPlugin } from '@codemirror/view'
 import { door } from '@orden/markdown/door'
 import { OrdenWidget } from '../live-preview/widget'
+import { noteIndex } from '../wikilink/notes'
 import { drawStill, element, PASTE_TEXT } from './cells'
 import { parseLedTable } from './model'
 import { noteChanges, tablesKeptApart } from './navigation'
@@ -55,6 +56,9 @@ const tracking = ViewPlugin.define((view) => {
       if (update.docChanged) {
         noteChanges(update.view, update.changes)
         for (const table of live) if (table.editor === update.view) table.track(update.changes, update.state.doc)
+      }
+      if (update.startState.facet(noteIndex) !== update.state.facet(noteIndex)) {
+        for (const table of live) if (table.editor === update.view) table.picturesMoved()
       }
       if (update.docChanged || update.selectionSet || update.viewportChanged) {
         const { ranges } = update.state.selection
