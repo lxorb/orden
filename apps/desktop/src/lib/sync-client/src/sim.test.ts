@@ -60,10 +60,17 @@ describe('random walks, the engine as every device', () => {
   test.fails('known failure: seed 3314639 shows typed words twice (lxorb/orden-issues#2052)', async () => {
     expect((await engine({ seed: 3314639 })).failures).toEqual([])
   })
+  test.each([
+    ...[3315042, 7300569, 7325840, 7354357, 8121158, 8133661, 8138076].map((seed) => [seed, 'web'] as const),
+    ...[7325568, 8114280, 8117130, 8118684].map((seed) => [seed, 'tree'] as const),
+    [8175380, 'order'] as const,
+  ])('seed %i of the %s on many devices keeps every word and file (lxorb/orden-issues#2060)', async (seed, mix) => {
+    expect((await engine(crowded(seed, mix))).failures).toEqual([])
+  })
   test.fails(
-    'known failure: seed 3315042 of the web keeps a stray empty folder (lxorb/orden-issues#2051)',
+    'known failure: seed 8165177 of the web loses a note joined into a folder deleted and put back (lxorb/orden-issues#2063)',
     async () => {
-      expect((await engine(crowded(3315042, 'web'))).failures).toEqual([])
+      expect((await engine(crowded(8165177, 'web'))).failures).toEqual([])
     },
   )
 })

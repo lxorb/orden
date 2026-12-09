@@ -332,7 +332,7 @@ export class EngineDevice implements DeviceAdapter {
         }
         let home = folderOf(item.path)
         for (let up = home; up; up = folderOf(up)) {
-          if (!this.disk.folderAt(this.full(up)) && (await this.disk.exists(this.full(up)))) home = ''
+          if (!this.disk.folderAt(this.full(up))) home = ''
         }
         const at = freeIn(this.taken(engine), home, nameOf(item.path))
         const moved = (path: string) => `${at}${path.slice(item.path.length)}`
