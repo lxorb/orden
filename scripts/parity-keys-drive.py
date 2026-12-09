@@ -1340,14 +1340,23 @@ return true
         count = "orden.invoke('web_downloads').then((all) => all.length, () => -1)"
         before = self.js(count)
         self.js(NOTICE_WATCH)
+        start = self.windows.now()
         got = self.seen(lambda: self.keys.click(*self.in_page(99, 384)), 4.0)
         above = self.windows.above()
-        left = self.dismissed(got)
         after = before
         until = time.monotonic() + 5
         while time.monotonic() < until and after == before:
             after = self.js(count)
             time.sleep(0.3)
+        time.sleep(2)
+        now = self.windows.now()
+        self.screen.shot().save(self.out / "download.png")
+        (self.out / "download-windows.json").write_text(json.dumps({"before": list(start.values()), "after": list(now.values())}, indent=1), encoding="utf-8")
+        for key, one in now.items():
+            if key not in start and key not in got["ids"]:
+                got["ids"].append(key)
+                got["windows"].append(one)
+        left = self.dismissed(got)
         listed = isinstance(before, int) and isinstance(after, int) and after > before >= 0
         notice = self.js("return window.__notices || []")
         noticed = isinstance(notice, list) and any("Downloading" in str(one) for one in notice)
