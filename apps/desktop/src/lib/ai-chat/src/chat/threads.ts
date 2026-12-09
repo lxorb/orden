@@ -354,6 +354,7 @@ export function otherWindowDeleted(listener: (id: string) => void): () => void {
     const { id, space } = said
     if (!isString(id) || !isString(space)) return
     removed.add(id)
+    paid(id)
     const held = writing.get(id)
     if (held) void held.done.catch(() => undefined).then(() => deleted(space, id).catch(() => undefined))
     listener(id)
@@ -502,7 +503,7 @@ export async function listEveryThread(spaces: readonly string[]): Promise<Listed
 export async function findParents(space: string): Promise<number> {
   const threads = new Map<string, Thread & { helpers?: unknown }>()
   for (const head of await listThreads(space)) {
-    const thread = await readThread(space, head.id).catch(() => null)
+    const thread = await latestThread(space, head.id).catch(() => null)
     if (thread) threads.set(thread.id, thread)
   }
   const holders = new Map<string, string[]>()
@@ -569,6 +570,42 @@ export async function readThread(space: string, id: string): Promise<Thread | nu
   readHere.delete(id)
   return threadIn(value, true)
 }
+const owed = new Map<string, { thread: Thread; then: (() => void)[] }>()
+function owe(thread: Thread): void {
+  const one = owed.get(thread.id)
+  if (one) one.thread = thread
+  else owed.set(thread.id, { thread, then: [] })
+}
+export function paid(id: string): void {
+  const then = owed.get(id)?.then ?? []
+  owed.delete(id)
+  for (const run of then) run()
+}
+export function owedThread(id: string): Thread | null {
+  return owed.get(id)?.thread ?? null
+}
+export function onceKept(id: string, run: () => void): boolean {
+  return !!owed.get(id)?.then.push(run)
+}
+export async function latestThread(space: string, id: string): Promise<Thread | null> {
+  return owedThread(id) ?? (await readThread(space, id))
+}
+export async function storedThread(space: string, id: string): Promise<Thread | null> {
+  await writing.get(id)?.done.catch(() => undefined)
+  return readThread(space, id)
+}
+const KEEP_AGAIN = 30_000
+let keepingAgain: ReturnType<typeof setTimeout> | null = null
+function keepLater(): void {
+  keepingAgain ??= setTimeout(() => {
+    keepingAgain = null
+    for (const done of keepOwed()) void done.catch(() => undefined)
+    if (owed.size) keepLater()
+  }, KEEP_AGAIN)
+}
+export function keepOwed(): Promise<void>[] {
+  return [...owed.values()].map(({ thread }) => writing.get(thread.id)?.done ?? keepThread(thread))
+}
 function aliveIn(thread: Thread): { answeringAt?: number; answeringIn?: string } {
   return thread.answering ? { answeringAt: Date.now(), answeringIn: thisWindow() } : {}
 }
@@ -605,9 +642,12 @@ export function deleteThread(space: string, id: string): Promise<void> {
     try {
       await writing.get(id)?.done.catch(() => undefined)
       await deleted(space, id)
+      paid(id)
       windows.say('thread-deleted', { id, space })
     } catch (error) {
       removed.delete(id)
+      const left = owedThread(id)
+      if (left) void keepThread(left).catch(() => undefined)
       throw error
     } finally {
       deleting.delete(id)
@@ -647,7 +687,10 @@ function again(entry: { next: boolean }): boolean {
   return entry.next
 }
 export function keepThread(thread: Thread): Promise<void> {
-  if (removed.has(thread.id)) return Promise.resolve()
+  if (removed.has(thread.id)) {
+    if (deleting.has(thread.id)) owe(thread)
+    return Promise.resolve()
+  }
   answerOthers()
   if (thread.elsewhere) {
     const fields = changedHere(thread)
@@ -656,6 +699,7 @@ export function keepThread(thread: Thread): Promise<void> {
   }
   if (thread.answering) answeringHere.set(thread.id, thread)
   else answeringHere.delete(thread.id)
+  owe(thread)
   const held = writing.get(thread.id)
   if (held) {
     held.next = true
@@ -671,8 +715,12 @@ export function keepThread(thread: Thread): Promise<void> {
         await writeThread(latest)
         windows.say('thread-written', { id: latest.id })
       } while (again(entry) && !removed.has(thread.id))
-    } finally {
       writing.delete(thread.id)
+      if (!again(entry)) paid(thread.id)
+    } catch (error) {
+      writing.delete(thread.id)
+      keepLater()
+      throw error
     }
   })()
   writing.set(thread.id, entry)

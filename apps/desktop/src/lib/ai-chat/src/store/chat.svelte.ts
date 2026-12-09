@@ -29,16 +29,22 @@ import {
   wordsOf,
   isDeleted,
   staysDeleted,
+  keepOwed,
   keepThread,
+  latestThread,
   listEveryThread,
   type Listed,
   newThread,
+  onceKept,
   otherWindowDeleted,
   otherWindowStopped,
   otherWindowWrote,
-  readThread,
+  owedThread,
+  paid,
   sayStopped,
+  storedThread,
   unclaimAnswer,
+  writeThread,
 } from '../chat/threads'
 import {
   type Draft,
@@ -237,7 +243,7 @@ class Chat implements Panel {
   private async arrive(opening: boolean): Promise<void> {
     const spaces = this.spaces
     for (const space of spaces) await this.adoptOldAsk(space)
-    const read = await listEveryThread(spaces).catch(() => this.every)
+    const read = await this.listed(spaces)
     if (this.spaces !== spaces) return
     this.every = this.merged(read)
     const heads = this.every
@@ -255,14 +261,24 @@ class Chat implements Panel {
     const provider = this.providerForNew()
     if (old === undefined || !provider) return
     const thread = threadFromAsk(old, space, provider.id, provider.model)
-    if (thread) await keepThread(thread).catch(() => undefined)
+    try {
+      if (thread) await writeThread(thread)
+    } catch {
+      return
+    }
     const rest = Object.fromEntries(Object.entries(spaces).filter(([id]) => id !== space))
     if (Object.keys(rest).length) keepJson(OLD_KEY, { spaces: rest })
     else forget(OLD_KEY)
   }
+  private spared = 0
+  private async listed(spaces: readonly string[]): Promise<Listed[]> {
+    const { spared } = this
+    const read = await listEveryThread(spaces).catch(() => this.every)
+    return spared === this.spared ? read : this.listed(spaces)
+  }
   private async refreshHeads(): Promise<void> {
     const spaces = this.spaces
-    const heads = await listEveryThread(spaces).catch(() => this.every)
+    const heads = await this.listed(spaces)
     if (this.spaces === spaces) this.every = this.merged(heads)
   }
   private relist(): void {
@@ -555,19 +571,50 @@ class Chat implements Panel {
     if (!listed) void kept.then(() => this.refreshHeads())
   }
   private readonly writtenThere = new Set<string>()
+  private readonly reading = new Map<string, Promise<Thread | null>>()
+  private read(id: string, from: () => Promise<Thread | null>): Promise<Thread | null> {
+    const underway = this.reading.get(id)
+    if (underway) return underway
+    const reading = (async () => {
+      let read: Thread | null
+      do {
+        this.writtenThere.delete(id)
+        read = await from().catch(() => null)
+      } while (this.writtenThere.has(id))
+      this.reading.delete(id)
+      return read
+    })()
+    this.reading.set(id, reading)
+    return reading
+  }
   private async readAgain(id: string): Promise<void> {
     const held = this.live.get(id)
-    if (!held) this.writtenThere.delete(id)
+    if (!held && !this.reading.has(id)) this.writtenThere.delete(id)
     if (!held || this.running.includes(id)) return
-    this.writtenThere.delete(id)
-    const fresh = await readThread(held.space, id).catch(() => null)
-    if (this.live.get(id) !== held || this.running.includes(id)) return
+    let fresh = await this.read(id, () => storedThread(held.space, id))
+    if (this.live.get(id) !== held) return
+    if (this.running.includes(id)) {
+      if (fresh) this.writtenThere.add(id)
+      return
+    }
+    if (fresh) fresh = this.newer(fresh)
     if (fresh) {
       this.live.set(id, fresh)
       if (this.open === held) this.showAgain(fresh)
     }
     if (fresh?.elsewhere || (!fresh && this.queued[id]?.length)) this.askSoon()
     else if (fresh && this.queued[id]?.length) this.next(fresh)
+  }
+  private newer(stored: Thread): Thread {
+    const owed = owedThread(stored.id)
+    if (!owed) return stored
+    if (!stored.turns.every((turn) => owed.turns.some((one) => one.id === turn.id))) {
+      paid(stored.id)
+      return stored
+    }
+    if (stored.elsewhere) owed.elsewhere = true
+    else delete owed.elsewhere
+    return owed
   }
   heardWritten(id: string): void {
     this.writtenThere.add(id)
@@ -767,6 +814,7 @@ class Chat implements Panel {
   private async claimed(thread: Thread): Promise<boolean> {
     const { id } = thread
     await this.closing.get(id)?.catch(() => undefined)
+    await this.reading.get(id)
     const won = await claimAnswer(id)
     this.unclaimed.delete(id)
     if (won && !this.writtenThere.has(id)) {
@@ -864,10 +912,12 @@ class Chat implements Panel {
       this.running.includes(id) ||
       this.stoppers.has(id) ||
       this.unkept.has(thread) ||
-      this.queued[id]?.length
+      this.queued[id]?.length ||
+      onceKept(id, () => this.spare(thread))
     )
       return
     this.live.delete(id)
+    this.spared++
   }
   private async ended(thread: Thread, stopper: AbortController, replied = false, stop: Stop = 'end'): Promise<void> {
     await this.finish(thread, replied && !stopper.signal.aborted, stopper.signal.aborted ? 'stopped' : stop)
@@ -1294,7 +1344,7 @@ class Chat implements Panel {
   private async held(id: string): Promise<Thread | null> {
     const live = this.live.get(id)
     if (live) return live
-    const read = this.settledRead(await readThread(this.spaceOf(id), id).catch(() => null))
+    const read = this.settledRead(await this.read(id, () => latestThread(this.spaceOf(id), id)))
     if (read && !isDeleted(id)) {
       const now = this.live.get(id)
       if (now) return now
@@ -1390,7 +1440,10 @@ export const chat = new Chat()
 void import('../helpers/helpers.svelte').then(({ helpers }) => {
   helpers.released = (thread) => chat.closeSession(thread)
 })
-owes(() => chat.keepAnswers())
+owes(() => {
+  chat.keepAnswers()
+  for (const done of keepOwed()) writing(done)
+})
 tasks.watch((id) => chat.worked(id))
 panelKeepsUnread()
 $effect.root(() => {

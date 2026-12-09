@@ -5,7 +5,7 @@ import { parseQuery } from '@orden/scan/search/query'
 import { pad } from '../../../scratchpad/src/api'
 import { insideSpace, relativeTo, within, withinSpace } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
-import { readThread } from '../chat/threads'
+import { latestThread } from '../chat/threads'
 import { readOutside, sinceCompaction } from '../chat/transcript'
 import { fromOthers, fromOthersIn } from '../commands/found'
 import type { Attachment, Draft, Mode } from '../../../ai-providers/src/api'
@@ -85,7 +85,7 @@ async function pageAttachment(tabId: string, label: string): Promise<Attachment 
   }
 }
 async function threadAttachment(space: string, id: string, label: string): Promise<Attachment | null> {
-  const thread = await readThread(space, id).catch(() => null)
+  const thread = await latestThread(space, id).catch(() => null)
   if (!thread) return null
   const words = [
     thread.compaction?.summary ?? '',

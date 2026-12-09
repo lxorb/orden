@@ -28,6 +28,11 @@ const kept = vi.hoisted(() => new Map<string, Map<string, { head: unknown; body:
 const stoppedCalls = vi.hoisted(() => [] as string[])
 const deleted = vi.hoisted(() => [] as string[])
 const refusing = vi.hoisted(() => ({ delete: false, write: false, after: Promise.resolve() }))
+const slow = vi.hoisted(() => ({
+  write: null as Promise<void> | null,
+  read: null as Promise<void> | null,
+  list: null as Promise<void> | null,
+}))
 vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../platform/src/tauri')>()),
   isNative: true,
@@ -36,11 +41,19 @@ vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
     const space = String(args.space)
     const shelf = kept.get(space) ?? new Map<string, { head: unknown; body: string }>()
     kept.set(space, shelf)
-    if (command === 'ai_threads_list') return Promise.resolve([...shelf.values()].map((one) => one.head))
-    if (command === 'ai_thread_read') return Promise.resolve(shelf.get(String(args.id))?.body ?? null)
+    if (command === 'ai_threads_list') {
+      const heads = [...shelf.values()].map((one) => one.head)
+      return (slow.list ?? Promise.resolve()).then(() => heads)
+    }
+    if (command === 'ai_thread_read') {
+      const body = shelf.get(String(args.id))?.body ?? null
+      return (slow.read ?? Promise.resolve()).then(() => body)
+    }
     if (command === 'ai_thread_write') {
       if (refusing.write) return Promise.reject(new Error('the disk is full'))
-      shelf.set(String(args.id), { head: args.head, body: String(args.body) })
+      const write = () => void shelf.set(String(args.id), { head: args.head, body: String(args.body) })
+      if (slow.write) return slow.write.then(write)
+      write()
       return Promise.resolve(null)
     }
     if (command === 'ai_thread_delete') {
@@ -149,6 +162,7 @@ beforeEach(() => {
   engine.steer = vi.fn((_thread: Thread, _text: string) => Promise.resolve(false))
   engine.models = listedNone
   Object.assign(refusing, { delete: false, write: false, after: Promise.resolve() })
+  Object.assign(slow, { write: null, read: null, list: null })
   gathering.gate = Promise.resolve()
   ticking.answer = null
   ticking.asked.length = 0
@@ -2266,4 +2280,210 @@ test('a message sent shows as waiting until the chat shows it, never as neither'
   expect(seen).toEqual(['false true'])
   await waitFor(() => expect(chat.turns.some((one) => one.draft?.text === 'Herons?')).toBe(true))
   await waitFor(() => expect(Object.keys(chat.pending)).toEqual([]))
+})
+describe('a chat not written yet', () => {
+  const nothing = { front: null, selection: '', picked: null }
+  const liveOf = (chat: object) => (chat as { live: Map<string, Thread> }).live
+  const says = (thread: Thread | null | undefined) => JSON.stringify(thread?.turns ?? [])
+  const answers = (text: string) =>
+    engine.send.mockImplementation((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
+      answerTurns(thread, draft)
+      thread.turns.at(-1)?.parts.push({ kind: 'text', text })
+      on({ type: 'done', stop: 'end' })
+      return Promise.resolve()
+    })
+  function slowly(what: keyof typeof slow) {
+    let go: () => void = () => undefined
+    slow[what] = new Promise<void>((resolve) => (go = resolve))
+    return () => {
+      slow[what] = null
+      go()
+    }
+  }
+  async function quickly() {
+    const chat = await opened()
+    await waitFor(() => expect(chat.head).not.toBeNull())
+    answers('Herons fish.')
+    const { thread, ended } = chat.startHere('What do herons eat?', [], nothing)
+    chat.watch(thread)
+    return { chat, thread, ended, over: () => waitFor(() => expect(chat.running).not.toContain(thread.id)) }
+  }
+  test('opens, is listed, named and read as it is, and is let go of once written', async () => {
+    const go = slowly('write')
+    const { chat, thread, ended, over } = await quickly()
+    await over()
+    chat.unwatch(thread)
+    await chat.openThread(thread.id)
+    expect(chat.thread).toBe(thread)
+    chat.newThread()
+    expect(chat.heads.find((one) => one.id === thread.id)?.words).toContain('Herons fish.')
+    await chat.rename('Herons', thread.id)
+    const { latestThread } = await import('../chat/threads')
+    expect(says(await latestThread('work', thread.id))).toContain('Herons fish.')
+    go()
+    await ended
+    await waitFor(() => expect([...liveOf(chat).keys()]).not.toContain(thread.id))
+    expect(kept.get('work')?.get(thread.id)?.body).toContain('"title":"Herons"')
+    await chat.openThread(thread.id)
+    expect(says(chat.thread)).toContain('Herons fish.')
+  })
+  test('of the old ask panel stays there until the disk takes it', async () => {
+    const turns = [{ role: 'you', text: 'What do herons eat?' }]
+    localStorage.setItem('orden:ask', JSON.stringify({ spaces: { work: turns } }))
+    refusing.write = true
+    await opened()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(localStorage.getItem('orden:ask')).toContain('herons')
+    refusing.write = false
+    const chat = await opened()
+    await waitFor(() => expect(chat.heads.map((one) => one.title)).toEqual(['What do herons eat?']))
+    expect(localStorage.getItem('orden:ask')).toBeNull()
+  })
+  test('is deleted for good', async () => {
+    const go = slowly('write')
+    const { chat, thread, ended, over } = await quickly()
+    await over()
+    chat.unwatch(thread)
+    const removing = chat.remove(thread.id)
+    go()
+    await Promise.all([removing, ended])
+    expect(kept.get('work')?.has(thread.id)).toBe(false)
+    expect(chat.heads.map((one) => one.id)).not.toContain(thread.id)
+    expect([...liveOf(chat).keys()]).not.toContain(thread.id)
+  })
+  test('stays while the disk refuses it, and is written and let go of when the disk takes it', async () => {
+    const { chat, thread, ended } = await quickly()
+    refusing.write = true
+    await ended
+    chat.unwatch(thread)
+    await chat.openThread(thread.id)
+    expect(says(chat.thread)).toContain('Herons fish.')
+    chat.newThread()
+    chat.showThreads()
+    await waitFor(() => expect(chat.heads.map((one) => one.id)).toContain(thread.id))
+    expect([...liveOf(chat).keys()]).toContain(thread.id)
+    expect(kept.get('work')?.get(thread.id)?.body ?? '').not.toContain('Herons fish.')
+    refusing.write = false
+    const { writeOwed, written } = await import('../../../parting/src/api')
+    writeOwed()
+    await written()
+    expect(kept.get('work')?.get(thread.id)?.body).toContain('Herons fish.')
+    expect([...liveOf(chat).keys()]).not.toContain(thread.id)
+  })
+  test('is written again by itself after the disk refused it', async () => {
+    vi.resetModules()
+    const { keepThread, newThread, owedThread } = await import('../chat/threads')
+    vi.useFakeTimers()
+    const thread = newThread('work', 'p', 'm')
+    refusing.write = true
+    await expect(keepThread(thread)).rejects.toThrow('the disk is full')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(owedThread(thread.id)).toBe(thread)
+    refusing.write = false
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(owedThread(thread.id)).toBeNull()
+    expect(kept.get('work')?.has(thread.id)).toBe(true)
+  })
+  test('refused by the disk, is not replaced by the older text another window wrote, only by a newer message', async () => {
+    const chat = await asked()
+    const thread = chat.thread!
+    const older = kept.get('work')?.get(thread.id)
+    refusing.write = true
+    answers('Herons fish.')
+    chat.send('What do herons eat?')
+    await waitFor(() => expect(chat.busy).toBe(false))
+    await waitFor(() => expect(says(chat.thread)).toContain('Herons fish.'))
+    fromWindowB('thread-written', { id: thread.id })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(says(chat.thread)).toContain('Herons fish.')
+    const newer = JSON.parse(older?.body ?? '') as Thread
+    newer.turns.push({ id: 'b1', role: 'you', at: 9, parts: [], draft: { text: 'from B', attachments: [] } })
+    kept.get('work')?.set(thread.id, { head: older?.head, body: JSON.stringify(newer) })
+    fromWindowB('thread-written', { id: thread.id })
+    await waitFor(() => expect(says(chat.thread)).toContain('from B'))
+  })
+  test('whose delete was refused keeps the answer that ended meanwhile', async () => {
+    const chat = await asked()
+    const id = chat.thread!.id
+    let refuse: () => void = () => undefined
+    let end: () => void = () => undefined
+    engine.send.mockImplementationOnce((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
+      answerTurns(thread, draft)
+      return new Promise<void>((resolve) => {
+        end = () => {
+          thread.turns.at(-1)?.parts.push({ kind: 'text', text: 'Herons fish.' })
+          on({ type: 'done', stop: 'stopped' })
+          resolve()
+        }
+      })
+    })
+    chat.send('What do herons eat?')
+    await waitFor(() => expect(engine.send).toHaveBeenCalled())
+    chat.newThread()
+    refusing.delete = true
+    refusing.after = new Promise<void>((resolve) => (refuse = resolve))
+    const removing = chat.remove(id)
+    end()
+    await waitFor(() => expect(chat.running).not.toContain(id))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    refuse()
+    await removing
+    await waitFor(() => expect(kept.get('work')?.get(id)?.body).toContain('Herons fish.'))
+    await chat.openThread(id)
+    expect(says(chat.thread)).toContain('Herons fish.')
+  })
+  test('in another window opens with what that window wrote while it was read here', async () => {
+    const thread = await had('work', 'Herons', 1_000)
+    const chat = await opened()
+    await waitFor(() => expect(chat.heads).toHaveLength(1))
+    chat.newThread()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const go = slowly('read')
+    const opening = chat.openThread(thread.id)
+    const body = JSON.parse(kept.get('work')?.get(thread.id)?.body ?? '') as Thread
+    body.title = 'Herons and kestrels'
+    await Promise.resolve()
+    const head = kept.get('work')?.get(thread.id)?.head
+    kept.get('work')?.set(thread.id, { head, body: JSON.stringify(body) })
+    fromWindowB('thread-written', { id: thread.id })
+    go()
+    await opening
+    expect(chat.thread?.title).toBe('Herons and kestrels')
+  })
+  test('written in another window and being read here is sent on from what that window wrote', async () => {
+    const chat = await asked()
+    const { id } = chat.thread!
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const { head, body } = kept.get('work')!.get(id)!
+    const newer = JSON.parse(body) as Thread
+    newer.turns.push({ id: 'b1', role: 'model', at: 9, parts: [{ kind: 'text', text: 'from B' }] })
+    kept.get('work')?.set(id, { head, body: JSON.stringify(newer) })
+    answers('Herons fish.')
+    const go = slowly('read')
+    fromWindowB('thread-written', { id })
+    chat.send('What do herons eat?')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    go()
+    await waitFor(() => expect(kept.get('work')?.get(id)?.body).toContain('Herons fish.'))
+    expect(kept.get('work')?.get(id)?.body).toContain('from B')
+    expect(engine.send).toHaveBeenCalledTimes(1)
+  })
+  test('is listed as it was let go of, not as a list read before that says', async () => {
+    const chat = await asked()
+    const { id } = chat.thread!
+    await waitFor(() => expect(chat.heads.map((one) => one.title)).toEqual(['Plan']))
+    const go = slowly('list')
+    chat.showThreads()
+    slow.list = null
+    await chat.rename('Herons', id)
+    chat.newThread()
+    await waitFor(() => expect([...liveOf(chat).keys()]).not.toContain(id))
+    const seen: (string | undefined)[] = []
+    go()
+    for (let at = 0; at < 20; at++) {
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      seen.push(chat.heads.find((one) => one.id === id)?.title)
+    }
+    expect(new Set(seen)).toEqual(new Set(['Herons']))
+  })
 })

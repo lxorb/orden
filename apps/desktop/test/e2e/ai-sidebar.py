@@ -471,6 +471,16 @@ BOX = """
 }
 """
 QUICK = "() => import('/src/lib/ai-chat/src/api.ts').then((door) => door.askQuickly())"
+SLOW_WRITES = """
+async () => {
+  const { meta } = await import('/src/lib/web-backend/src/web/store.ts')
+  const put = meta.put
+  meta.put = async (key, value) => {
+    if (key.startsWith('ai-thread')) await new Promise((resolve) => setTimeout(resolve, 1500))
+    return put(key, value)
+  }
+}
+"""
 def menu_row(page: Page, words: str):
     return page.locator(".menu [role=menuitem]").filter(has_text=words).first
 STEPS = """
@@ -654,6 +664,7 @@ def shape(browser: Browser, scheme: str) -> None:
     shot(page, f"{tag}08-tab-empty")
     page.evaluate(QUICK)
     waited(page, "document.querySelector('.quick textarea')", "the quick question")
+    page.evaluate(SLOW_WRITES)
     Model.words = ["Herons ", "fish."]
     Model.pause = 0
     page.locator(".quick textarea").fill("What do herons eat?")
