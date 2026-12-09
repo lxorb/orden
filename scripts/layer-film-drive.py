@@ -42,7 +42,7 @@ ESCAPE = (
     "(() => { const at = document.activeElement || document;"
     " at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true })()"
 )
-LAG = 17
+SPOT, BITS = 10, 6
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_: Any) -> None:
         pass
@@ -59,10 +59,19 @@ PANE = (
 )
 LIVE = "orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible && !one.sent.away)"
 SIDE = "document.querySelector('.column:not(.right) > aside[data-sidebar]')"
-def logging(selector: str) -> str:
+def logging(selector: str, spot: tuple[float, float]) -> str:
     return (
-        "window.__film = []; const started = Date.now();"
+        "const round = (window.__filmRound = (window.__filmRound || 0) + 1);"
+        "let spot = document.getElementById('film-spot');"
+        "if (!spot) { spot = document.createElement('div'); spot.id = 'film-spot';"
+        f" Object.assign(spot.style, {{ position: 'fixed', left: '{spot[0]}px', top: '{spot[1]}px', width: '{(BITS + 2) * SPOT}px', height: '{SPOT}px',"
+        " display: 'flex', zIndex: '2147483647', pointerEvents: 'none' });"
+        f" for (let k = 0; k < {BITS + 2}; k++) {{ const part = document.createElement('div'); part.style.flex = '1'; part.style.background = k === 1 ? '#fff' : '#000'; spot.append(part) }}"
+        " document.documentElement.append(spot) }"
+        "window.__film = []; const started = Date.now(); let n = 0;"
         "const go = () => {"
+        " if (window.__filmRound !== round) return;"
+        f" n += 1; for (let k = 0; k < {BITS}; k++) spot.children[k + 2].style.background = (n >> k) & 1 ? '#fff' : '#000';"
         f" const one = {selector};"
         " const drawn = one && one.checkVisibility({ visibilityProperty: true }) && !one.hasAttribute('data-covers-held');"
         " const box = drawn ? one.getBoundingClientRect() : null;"
@@ -70,8 +79,8 @@ def logging(selector: str) -> str:
         " const cut = sent && sent.sent.cut ? (sent.sent.cut.all ? 'all' : sent.sent.cut.hollows.map((h) => `${Math.round(h.x)}+${Math.round(h.width)}`).join(' ')) : '-';"
         " const held = !!one && one.hasAttribute('data-covers-held');"
         " const still = !!document.querySelector('.hole.still');"
-        " window.__film.push([Date.now(), box && [box.x, box.y, box.width, box.height], cut, held, still, sent ? sent.sent.away === true : null]);"
-        " if (Date.now() - started < 6000) requestAnimationFrame(go) };"
+        " window.__film.push([Date.now(), box && [box.x, box.y, box.width, box.height], cut, held, still, sent ? sent.sent.away === true : null, n]);"
+        " if (Date.now() - started < 6000) requestAnimationFrame(go); else spot.remove() };"
         "requestAnimationFrame(go); return true"
     )
 def moved_to(x: float, y: float) -> None:
@@ -87,24 +96,43 @@ def screen(inner: dict[str, float], x: float, y: float) -> tuple[float, float]:
     if sys.platform == "darwin":
         return inner["x"] / inner["scale"] + x, inner["y"] / inner["scale"] + y
     return inner["x"] + x * inner["ratio"], inner["y"] + y * inner["ratio"]
+Frame = tuple[float, Image.Image, list[tuple[int, int, int]]]
 class Film(threading.Thread):
-    def __init__(self, box: dict[str, int]) -> None:
+    def __init__(self, box: dict[str, int], strip: tuple[float, float, float, float] | None = None, spots: tuple[tuple[float, float], ...] = ()) -> None:
         super().__init__(daemon=True)
-        self.box, self.frames, self.going = box, [], True
+        self.box, self.strip, self.spots, self.frames, self.going = box, strip, spots, [], True
     def run(self) -> None:
         with mss.mss() as grabber:
             while self.going:
                 one = grabber.grab(self.box)
-                self.frames.append((time.time() * 1000, Image.frombytes("RGB", one.size, one.rgb)))
-    def stop(self) -> list[tuple[float, Image.Image]]:
+                at = time.time() * 1000
+                raw, wide, tall = one.raw, one.width, one.height
+                k = wide / self.box["width"]
+                left, top, right, bottom = (round(v * k) for v in self.strip) if self.strip else (0, 0, wide, tall)
+                right, bottom = max(right, left + 1), max(bottom, top + 1)
+                rows = b"".join(raw[(y * wide + left) * 4 : (y * wide + right) * 4] for y in range(top, bottom))
+                image = Image.frombytes("RGB", (right - left, bottom - top), rows, "raw", "BGRX")
+                spots = [(min(wide - 1, round(x * k)) + min(tall - 1, round(y * k)) * wide) * 4 for x, y in self.spots]
+                self.frames.append((at, image, [(raw[i + 2], raw[i + 1], raw[i]) for i in spots]))
+    def stop(self) -> list[Frame]:
         self.going = False
         self.join(5)
         return self.frames
 def near(one: tuple[int, ...], other: tuple[int, ...], by: int = 40) -> bool:
     return all(abs(a - b) <= by for a, b in zip(one, other))
+def code_of(marks: list[tuple[int, int, int]]) -> int | None:
+    bits = [1 if near(one, (255, 255, 255), 70) else 0 if near(one, (0, 0, 0), 70) else None for one in marks]
+    if len(bits) != BITS + 2 or None in bits or bits[:2] != [0, 1]:
+        return None
+    return sum(bit << k for k, bit in enumerate(bits[2:]))
+def shown(log: list[list[Any]], at: float, marks: list[tuple[int, int, int]]) -> list[Any] | None:
+    code = code_of(marks)
+    if code is None:
+        return None
+    return next((one for one in reversed(log) if len(one) > 6 and one[6] % (1 << BITS) == code and one[0] <= at), None)
 def judged(
     name: str,
-    frames: list[tuple[float, Image.Image]],
+    frames: list[Frame],
     log: list[list[Any]],
     pane: dict[str, float],
     strip: dict[str, float],
@@ -120,11 +148,16 @@ def judged(
             print(f"  {round(one[0] - first)} {box and [round(v) for v in box]} {one[2:]}", flush=True)
     bad: list[float] = []
     ahead: list[float] = []
-    for index, (at, image) in enumerate(frames):
-        seen = [one[1] for one in log if one[0] <= at - LAG]
-        box = seen[-1] if seen else None
+    read = with_layer = 0
+    for index, (at, image, marks) in enumerate(frames):
+        on_screen = shown(log, at, marks)
+        if on_screen is None:
+            continue
+        read += 1
+        box = on_screen[1]
         if not box:
             continue
+        with_layer += 1
         left = max(box[0], pane["x"]) + 6
         right = min(box[0] + box[2], pane["x"] + pane["width"]) - 6
         if right <= left:
@@ -140,20 +173,29 @@ def judged(
     span = round(bad[-1] - bad[0]) if bad else 0
     rate = round(len(frames) / max(0.001, (frames[-1][0] - frames[0][0]) / 1000)) if len(frames) > 1 else 0
     print(
-        f"[{name}] {len(frames)} screen frames at {rate}/s, layer first drawn at {first and round(first - frames[0][0])} ms,"
-        f" page over the layer in {len(bad)} frames over {span} ms,"
+        f"[{name}] {len(frames)} screen frames at {rate}/s, {read} told by their mark which app frame they show, {with_layer} of them with the layer,"
+        f" layer first drawn at {first and round(first - frames[0][0])} ms, page over the layer in {len(bad)} frames over {span} ms,"
         f" the hollow drawn before the layer in {len(ahead)} frames",
         flush=True,
     )
+    if read * 2 < len(frames) or with_layer == 0:
+        return [f"{name}: the frame mark was read on {read} of {len(frames)} screen frames, {with_layer} with the layer"]
     if bad:
         return [f"{name}: the page is drawn over the layer in {len(bad)} screen frames ({span} ms)"]
     return []
-def filmed(app: App, inner: dict[str, float], selector: str, strip: dict[str, float], start: Any) -> tuple[list[tuple[float, Image.Image]], list[list[Any]]]:
-    x, y = screen(inner, strip["x"], strip["y"])
-    far_x, far_y = screen(inner, strip["x"] + strip["width"], strip["y"] + strip["height"])
-    film = Film({"left": round(x), "top": round(y), "width": max(1, round(far_x - x)), "height": max(1, round(far_y - y))})
+def filmed(
+    app: App, inner: dict[str, float], selector: str, strip: dict[str, float], spot: tuple[float, float], start: Any
+) -> tuple[list[Frame], list[list[Any]]]:
+    left, top = screen(inner, min(strip["x"], spot[0]), spot[1])
+    right, bottom = screen(inner, max(strip["x"] + strip["width"], spot[0] + (BITS + 2) * SPOT), strip["y"] + strip["height"])
+    box = {"left": round(left), "top": round(top), "width": max(1, round(right - left)), "height": max(1, round(bottom - top))}
+    def inside(x: float, y: float) -> tuple[float, float]:
+        at = screen(inner, x, y)
+        return at[0] - box["left"], at[1] - box["top"]
+    cut = (*inside(strip["x"], strip["y"]), *inside(strip["x"] + strip["width"], strip["y"] + strip["height"]))
+    film = Film(box, cut, tuple(inside(spot[0] + (k + 0.5) * SPOT, spot[1] + SPOT / 2) for k in range(BITS + 2)))
     app.eval(STILL)
-    app.eval(logging(selector))
+    app.eval(logging(selector, spot))
     film.start()
     time.sleep(0.3)
     start()
@@ -161,7 +203,7 @@ def filmed(app: App, inner: dict[str, float], selector: str, strip: dict[str, fl
     frames = film.stop()
     log = app.eval("return window.__film") or []
     return frames, log if isinstance(log, list) else []
-def delays(frames: list[tuple[float, Image.Image]], log: list[list[Any]], strip: dict[str, float], asked: float | None) -> str:
+def delays(frames: list[Frame], log: list[list[Any]], strip: dict[str, float], asked: float | None) -> str:
     drawn = [(one[0], one[1]) for one in log if one[1]]
     if not drawn or asked is None or not frames:
         return "never drawn"
@@ -171,8 +213,8 @@ def delays(frames: list[tuple[float, Image.Image]], log: list[list[Any]], strip:
     xs = [min(frames[0][1].width - 1, max(0, round((left + (right - left) * step / 8 - strip["x"]) * scale))) for step in range(9)]
     row = frames[0][1].height // 2
     base = [frames[0][1].getpixel((x, row)) for x in xs]
-    shown = next((at for at, image in frames if any(not near(image.getpixel((x, row)), one) and not near(image.getpixel((x, row)), PICTURE) for x, one in zip(xs, base))), None)
-    on_screen = "never" if shown is None else f"{round(shown - asked)} ms"
+    seen = next((at for at, image, _ in frames if any(not near(image.getpixel((x, row)), one) and not near(image.getpixel((x, row)), PICTURE) for x, one in zip(xs, base))), None)
+    on_screen = "never" if seen is None else f"{round(seen - asked)} ms"
     return f"app {round(drawn[0][0] - asked)} ms, screen {on_screen}"
 def rounds(
     app: App, pid: int, inner: dict[str, float], pane: dict[str, float], middle: tuple[float, float], over: str, out: pathlib.Path, took: dict[str, list[str]]
@@ -187,7 +229,8 @@ def rounds(
             "window.__asked = Date.now(); window.dispatchEvent(new PointerEvent('pointermove',"
             f" {{ clientX: 1, clientY: {middle[1]}, pointerType: 'mouse', bubbles: true }})); return true"
         )
-    frames, log = filmed(app, inner, SIDE, strip, to_the_edge)
+    spot = (pane["x"] + pane["width"] - (BITS + 3) * SPOT, pane["y"] - 2 * SPOT)
+    frames, log = filmed(app, inner, SIDE, strip, spot, to_the_edge)
     came = app.eval("!!document.querySelector('.column.peek')") is True
     print(f"[peek over {over}] the sidebar came out: {came}, the page live beside it: {app.eval(LIVE)}", flush=True)
     asked = app.eval("return window.__asked")
@@ -228,7 +271,7 @@ def rounds(
                 " width: '160px', height: '160px', background: 'rgb(0,160,0)', borderRadius: '10px', zIndex: 9999 });"
                 f"window.__asked = Date.now(); document.body.append(one); {motion} return true"
             )
-        frames, log = filmed(app, inner, "document.getElementById('film-layer')", strip, put)
+        frames, log = filmed(app, inner, "document.getElementById('film-layer')", strip, spot, put)
         asked = app.eval("return window.__asked")
         took.setdefault(f"{name} over {over}", []).append(delays(frames, log, strip, asked if isinstance(asked, (int, float)) else None))
         if over == "web":
@@ -252,9 +295,9 @@ def cpu(pid: int, seconds: float) -> int:
         except psutil.Error:
             pass
     return round(total)
-def longest_still(frames: list[tuple[float, Image.Image]]) -> int:
+def longest_still(frames: list[Frame]) -> int:
     worst, since, last = 0.0, None, None
-    for at, image in frames:
+    for at, image, _ in frames:
         seen = image.getpixel((image.width // 2, image.height // 2))
         if last is None or any(abs(a - b) > 6 for a, b in zip(seen, last)):
             if since is not None:
