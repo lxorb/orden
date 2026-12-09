@@ -14,6 +14,7 @@ export interface EntryView {
 export interface View {
   entries: EntryView[]
   texts: Record<string, string>
+  away?: string[]
 }
 export interface AccountView extends View {
   versions: string[]

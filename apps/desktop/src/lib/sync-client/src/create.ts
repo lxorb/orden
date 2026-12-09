@@ -260,7 +260,14 @@ export function removed(core: Core, space: SpaceState, path: string, back?: stri
   const gone = atOrUnder(space, path)
   let seen = space.row.cursor
   const wanted = core.wanted(space.id)
+  const deleting = new Map<string, number>()
+  for (const { record } of space.outbox) {
+    if (record.t === 'op' && record.op.t === 'delete') {
+      deleting.set(record.op.id, Math.min(record.op.seen, deleting.get(record.op.id) ?? record.op.seen))
+    }
+  }
   for (const one of new Set([...gone, ...inside(space, entry.id)])) {
+    seen = Math.min(seen, deleting.get(one.id) ?? seen)
     if (!wanted.has(one.id)) continue
     if (space.keepsFew && !core.hasDoc(one.id)) continue
     seen = Math.min(seen, core.numbers.get(one.id)?.pulled ?? 0)

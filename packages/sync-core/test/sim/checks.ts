@@ -74,7 +74,7 @@ export function judge(
       failures.push(`${device.id} holds another tree than the account`)
     }
     for (const [id, text] of Object.entries(account.texts)) {
-      if (hiddenFrom(device.id, id)) continue
+      if (hiddenFrom(device.id, id) || device.away?.includes(id)) continue
       if ((device.texts[id] ?? '') !== text) failures.push(`${device.id} reads ${id} differently`)
     }
   }

@@ -17,6 +17,7 @@ import * as Y from 'yjs'
 import { HERE } from '../src/docs'
 import { Engine } from '../src/engine'
 import type { Blobs } from '../src/files'
+import { away } from '../src/keeping'
 import { holdsDocument } from '../src/kinds'
 import { MemoryDisk } from '../src/memory-disk'
 import { MemoryStore } from '../src/memory-store'
@@ -69,6 +70,7 @@ export class EngineDevice implements DeviceAdapter {
     private readonly random: Random,
     seeded: readonly Seeded[],
     private readonly skew = 0,
+    private readonly few = false,
   ) {
     this.disk = new MemoryDisk(PLATFORMS[Number(id.slice(1)) % PLATFORMS.length])
     this.store = new MemoryStore(`device-${id}`)
@@ -135,7 +137,7 @@ export class EngineDevice implements DeviceAdapter {
             const error = (value as { error?: unknown }).error
             throw new Refused(value.refused, typeof error === 'string' ? error : '')
           }
-          return value
+          return this.few && route === 'feed' ? { ...(value as object), index: true } : value
         },
       },
       name: this.id,
@@ -145,6 +147,7 @@ export class EngineDevice implements DeviceAdapter {
       join: (root, path) => `${root}/${path}`,
       foldsCase: this.disk.platform !== 'other',
       platform: this.disk.platform,
+      lazy: this.few,
     }
   }
   private async launchNow() {
@@ -497,24 +500,31 @@ export class EngineDevice implements DeviceAdapter {
         ...(pos === undefined ? {} : { pos }),
       }))
       const texts: Record<string, string> = {}
+      const space = engine.core.spaces.get(SPACE)
+      const kept = (id: string) => {
+        const entry = space?.entries.get(id)
+        return !space || !entry || !away(space, entry)
+      }
       for (const entry of entries) {
-        if (!holdsDocument(entry.kind)) continue
+        if (!holdsDocument(entry.kind) || !kept(entry.id)) continue
         texts[entry.id] = (await engine.core.doc(entry.id))?.text() ?? ''
       }
       for (const id of engine.core.numbers.keys()) {
         if (id in texts || !engine.core.hasPending(id)) continue
         texts[id] = (await engine.core.doc(id))?.text() ?? ''
       }
-      return { entries, texts }
+      const far = entries.filter((entry) => !kept(entry.id)).map((entry) => entry.id)
+      return far.length ? { entries, texts, away: far } : { entries, texts }
     })
   }
   async filed(): Promise<{ missing: string[]; stray: string[] }> {
     const engine = await this.ready()
     const paths = engine?.core.spaces.get(SPACE)?.paths()
     if (!engine || !paths) return { missing: [], stray: [] }
-    const { entries, texts } = await this.view()
+    const { entries, texts, away: far = [] } = await this.view()
     const missing: string[] = []
     for (const { id, kind } of entries) {
+      if (far.includes(id)) continue
       const at = this.full(paths.get(id) ?? '')
       const file = await this.disk.read(at)
       const there = kind === 'folder' ? this.disk.folderAt(at) : file === texts[id]
