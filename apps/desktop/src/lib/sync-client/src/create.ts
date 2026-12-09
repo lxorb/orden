@@ -423,7 +423,8 @@ export async function restored(core: Core, space: SpaceState, id: string, asked:
         doc.flush()
         changes.push(...core.docChanges(doc), ...(await wrote(core, entry, text)))
       }
-      if (folded && space.shown().entries.get(entry.id)?.deleted === false) continue
+      const deleting = space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete')
+      if (folded && !deleting && space.shown().entries.get(entry.id)?.deleted === false) continue
     }
     const seen = space.row.cursor
     changes.push(...queue(core, space, { op: core.nextId('o'), t: 'restore', id: entry.id, seen }))
