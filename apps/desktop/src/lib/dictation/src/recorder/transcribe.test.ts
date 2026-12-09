@@ -148,6 +148,7 @@ describe('a recording with a provider set up', () => {
   test('walks past a model the server does not have, and remembers the one it does', async () => {
     ai.add('openai')
     hosted()
+    await ai.written()
     apiKey = 'sk-test'
     answers = [
       { status: 404, body: JSON.stringify({ error: { message: 'The model does not exist' } }) },
@@ -158,6 +159,33 @@ describe('a recording with a provider set up', () => {
     sent.length = 0
     await heardPiece(wav)
     expect(sent.map((one) => one.model)).toEqual(['gpt-4o-mini-transcribe'])
+  })
+  test.each([
+    [
+      'a provider added in a deleted one’s place',
+      () => {
+        for (const one of [...ai.accounts]) ai.remove(one.id)
+        local()
+      },
+    ],
+    [
+      'a provider given another server',
+      () => {
+        const [one] = ai.accounts
+        if (one) ai.update(one.id, { baseUrl: 'http://localhost:23312', model: 'llama' })
+      },
+    ],
+  ])('%s is not asked for the model the old one answered with', async (_name, changed) => {
+    provider('compatible', { baseUrl: 'http://localhost:23313', model: 'my-whisper' })
+    await ai.written()
+    answers = [{ status: 404, body: JSON.stringify({ error: { message: 'The model does not exist' } }) }]
+    await heardPiece(wav)
+    expect(transcribedBy()).toBe('my-whisper')
+    changed()
+    sent.length = 0
+    expect(transcribedBy()).toBe('whisper-1')
+    await heardPiece(wav)
+    expect(sent.map((one) => one.model)).toEqual(['whisper-1'])
   })
   test('says a refused key out loud rather than trying another name', async () => {
     hosted()

@@ -26,12 +26,12 @@ const MODELS: Record<'openai' | 'compatible', readonly string[]> = {
   openai: ['gpt-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1'],
   compatible: ['whisper-1'],
 }
-const answering = new Map<string, string>()
+const answering = new WeakMap<Provider, string>()
 function modelsFor(provider: Provider): string[] {
   const listed = provider.kind === 'openai' ? MODELS.openai : MODELS.compatible
   const own = provider.model && !listed.includes(provider.model) ? [provider.model] : []
   const every = [...listed, ...own]
-  const remembered = answering.get(provider.id)
+  const remembered = answering.get(provider)
   return remembered ? [remembered, ...every.filter((one) => one !== remembered)] : every
 }
 export function transcribedBy(): string {
@@ -60,10 +60,10 @@ async function heardByProvider(provider: Provider, wav: Uint8Array<ArrayBuffer>,
     if (!response.ok) {
       refused = new Error(refusal(response.status, said))
       if (!/model/i.test(said)) throw refused
-      if (answering.get(provider.id) === model) answering.delete(provider.id)
+      if (answering.get(provider) === model) answering.delete(provider)
       continue
     }
-    answering.set(provider.id, model)
+    answering.set(provider, model)
     return wordsIn(said)
   }
   throw refused ?? new Error('The provider answered 0.')
