@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { Draft, EngineEvent, Part, Thread, Turn } from '../../../ai-providers/src/chat/types'
 
 const { memoryStorage } = await import('../../../../../test/disk')
-const waitFor: typeof vi.waitFor = (check, options = { timeout: 10_000 }) => vi.waitFor(check, options)
+const { waitFor } = vi
 vi.stubGlobal('localStorage', memoryStorage())
 interface Line {
   onmessage: ((event: { data: unknown }) => void) | null
@@ -27,12 +27,20 @@ const toldOthers = (kind: string) => (lines.at(-1)?.said ?? []).filter((one) => 
 const kept = vi.hoisted(() => new Map<string, Map<string, { head: unknown; body: string }>>())
 const stoppedCalls = vi.hoisted(() => [] as string[])
 const deleted = vi.hoisted(() => [] as string[])
-const refusing = vi.hoisted(() => ({ delete: false, write: false, after: Promise.resolve() }))
+const refusing = vi.hoisted(() => ({ delete: false, write: false, after: null as Promise<void> | null }))
 const slow = vi.hoisted(() => ({
   write: null as Promise<void> | null,
   read: null as Promise<void> | null,
   list: null as Promise<void> | null,
 }))
+const disk = vi.hoisted(() => ({ busy: new Set<Promise<unknown>>(), held: new Set<Promise<unknown>>() }))
+const counted = vi.hoisted(() => <T>(answer: Promise<T>, held: boolean): Promise<T> => {
+  const calls = held ? disk.held : disk.busy
+  calls.add(answer)
+  const done = () => void calls.delete(answer)
+  answer.then(done, done)
+  return answer
+})
 vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../platform/src/tauri')>()),
   isNative: true,
@@ -43,29 +51,39 @@ vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
     kept.set(space, shelf)
     if (command === 'ai_threads_list') {
       const heads = [...shelf.values()].map((one) => one.head)
-      return (slow.list ?? Promise.resolve()).then(() => heads)
+      return counted(
+        (slow.list ?? Promise.resolve()).then(() => heads),
+        !!slow.list,
+      )
     }
     if (command === 'ai_thread_read') {
       const body = shelf.get(String(args.id))?.body ?? null
-      return (slow.read ?? Promise.resolve()).then(() => body)
+      return counted(
+        (slow.read ?? Promise.resolve()).then(() => body),
+        !!slow.read,
+      )
     }
     if (command === 'ai_thread_write') {
-      if (refusing.write) return Promise.reject(new Error('the disk is full'))
+      if (refusing.write) return counted(Promise.reject(new Error('the disk is full')), false)
       const write = () => void shelf.set(String(args.id), { head: args.head, body: String(args.body) })
-      if (slow.write) return slow.write.then(write)
+      if (slow.write) return counted(slow.write.then(write), true)
       write()
-      return Promise.resolve(null)
+      return counted(Promise.resolve(null), false)
     }
     if (command === 'ai_thread_delete') {
       if (refusing.delete) {
         refusing.delete = false
-        return refusing.after.then(() => Promise.reject(new Error('locked')))
+        const after = refusing.after
+        return counted(
+          (after ?? Promise.resolve()).then(() => Promise.reject(new Error('locked'))),
+          !!after,
+        )
       }
       shelf.delete(String(args.id))
       deleted.push(`${space}/${String(args.id)}`)
-      return Promise.resolve(null)
+      return counted(Promise.resolve(null), false)
     }
-    return Promise.resolve(null)
+    return counted(Promise.resolve(null), false)
   },
 }))
 const place = vi.hoisted(() => ({
@@ -141,9 +159,19 @@ vi.mock('../../../ui-kit/src/prompt.svelte', () => ({
     },
   },
 }))
+let latest: object | null = null
 async function launched() {
   vi.resetModules()
-  return (await import('./chat.svelte')).chat
+  const { chat } = await import('./chat.svelte')
+  latest = chat
+  return chat
+}
+function settled(chat = latest): Promise<void> {
+  const inner = chat as { closing: Map<string, unknown>; reading: Map<string, unknown> }
+  return waitFor(async () => {
+    await vi.dynamicImportSettled()
+    expect([inner.closing.size, inner.reading.size, disk.busy.size]).toEqual([0, 0, 0])
+  })
 }
 async function opened(spaces = ['work'], here = 'work') {
   const chat = await launched()
@@ -161,8 +189,9 @@ beforeEach(() => {
   engine.send.mockImplementation(limited)
   engine.steer = vi.fn((_thread: Thread, _text: string) => Promise.resolve(false))
   engine.models = listedNone
-  Object.assign(refusing, { delete: false, write: false, after: Promise.resolve() })
+  Object.assign(refusing, { delete: false, write: false, after: null })
   Object.assign(slow, { write: null, read: null, list: null })
+  Object.assign(disk, { busy: new Set(), held: new Set() })
   gathering.gate = Promise.resolve()
   ticking.answer = null
   ticking.asked.length = 0
@@ -173,6 +202,7 @@ beforeEach(() => {
   edits.length = 0
   rewinds.length = 0
 })
+afterEach(() => waitFor(() => expect(disk.busy.size).toBe(0)))
 async function asked(spaces = ['work'], provider = 'p', more: Turn[] = []) {
   const { keepThread, newThread } = await import('../chat/threads')
   const thread = newThread('work', provider, 'm')
@@ -486,7 +516,7 @@ describe('the field while a message is changed', () => {
     chat.holdQueued(chat.queue[0]!.id)
     answer()
     await waitFor(() => expect(chat.busy).toBe(false))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await settled()
     expect(sentWords()).toEqual(['first'])
     chat.letQueuedGo()
     await waitFor(() => expect(sentWords()).toEqual(['first', 'second']))
@@ -519,7 +549,7 @@ describe('the field while a message is changed', () => {
     chat.stop()
     await waitFor(() => expect(chat.busy).toBe(false))
     chat.letQueuedGo()
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await settled()
     expect(sentWords()).toEqual(['first'])
     expect(chat.queue.map((one) => one.text)).toEqual(['second'])
   })
@@ -556,7 +586,6 @@ describe('the field while a message is changed', () => {
     answer()
     await waitFor(() => expect(chat.busy).toBe(false))
   }
-  const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
   test('neither sends nor keeps again a deleted chat’s queued message being changed', async () => {
     const chat = await asked()
     const id = String(chat.thread?.id)
@@ -647,7 +676,7 @@ describe('the field while a message is changed', () => {
     chat.newThread()
     fail(new Error('too long'))
     await waitFor(() => expect(chat.busy).toBe(false))
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await settled()
     expect(chat.trouble).toBeNull()
   })
   test('stops the answer of a chat archived while it answers, and keeps its whole queue unsent, the message being changed too', async () => {
@@ -729,7 +758,6 @@ describe('a chat while it answers', () => {
     engine.steer = vi.fn((_thread: Thread, _text: string) => Promise.resolve(false))
   })
   const around = { front: null, selection: '' }
-  const settled = () => new Promise((resolve) => setTimeout(resolve, 30))
   test('a deleted chat stops all the work it started', async () => {
     const chat = await asked(['work', 'home'])
     const id = String(chat.thread?.id)
@@ -1499,8 +1527,8 @@ describe('an answer on its way', () => {
       one.send('From the first window')
       two.send('From the second window')
       await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
-      await waitFor(() => expect(two.running).toEqual([]), 3000)
-      await new Promise((resolve) => setTimeout(resolve, 200))
+      await waitFor(() => expect([...held.values()].flat()).toHaveLength(1))
+      expect(two.running).toEqual([])
       expect(engine.send).toHaveBeenCalledTimes(1)
       ends.shift()?.()
       await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
@@ -1794,7 +1822,7 @@ describe('switching a chat to another model', () => {
     ticking.answer = { id: 'cancel', ticked: false }
     chat.retry({ provider: 'p', id: 'other' })
     await waitFor(() => expect(ticking.asked).toHaveLength(1))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await settled()
     expect(thread.model).toBe('m')
     expect(engine.send).not.toHaveBeenCalled()
   })
@@ -1924,7 +1952,7 @@ describe('where a chat stands', () => {
     await chat.openThread(thread.id, false)
     expect(chat.every.find((one) => one.id === thread.id)?.state).toBe('running')
     chat.showThreads()
-    await new Promise((done) => setTimeout(done, 0))
+    await settled()
     expect(chat.every.find((one) => one.id === thread.id)?.state).toBe('running')
   })
 })
@@ -1952,7 +1980,7 @@ describe('a chat in the list the moment it changes (#1111)', () => {
     chat.newThread()
     expect(chat.heads.map((one) => one.id)).toEqual([id])
     chat.showThreads()
-    await new Promise((done) => setTimeout(done, 0))
+    await settled()
     expect(chat.heads.map((one) => one.id)).toEqual([id])
     answer()
     await waitFor(() => expect(chat.running).toEqual([]))
@@ -1986,7 +2014,7 @@ describe('a chat in the list the moment it changes (#1111)', () => {
     expect(line(garden.id)?.title).toBe('Allotment')
     chat.showThreads()
     await chat.pin(plan.id)
-    await new Promise((done) => setTimeout(done, 0))
+    await settled()
     expect(line(plan.id)?.pinned).toBeGreaterThan(0)
     chat.archive(garden.id)
     await waitFor(() => expect(line(garden.id)?.archived).toBe(true))
@@ -2079,7 +2107,6 @@ describe('a chat started outside the panel', () => {
   })
 })
 describe('a running chat', () => {
-  const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
   function running() {
     const signals: AbortSignal[] = []
     let release: () => void = () => undefined
@@ -2332,7 +2359,7 @@ describe('a chat not written yet', () => {
     localStorage.setItem('orden:ask', JSON.stringify({ spaces: { work: turns } }))
     refusing.write = true
     await opened()
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await settled()
     expect(localStorage.getItem('orden:ask')).toContain('herons')
     refusing.write = false
     const chat = await opened()
@@ -2394,7 +2421,7 @@ describe('a chat not written yet', () => {
     await waitFor(() => expect(chat.busy).toBe(false))
     await waitFor(() => expect(says(chat.thread)).toContain('Herons fish.'))
     fromWindowB('thread-written', { id: thread.id })
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await settled()
     expect(says(chat.thread)).toContain('Herons fish.')
     const newer = JSON.parse(older?.body ?? '') as Thread
     newer.turns.push({ id: 'b1', role: 'you', at: 9, parts: [], draft: { text: 'from B', attachments: [] } })
@@ -2425,7 +2452,7 @@ describe('a chat not written yet', () => {
     const removing = chat.remove(id)
     end()
     await waitFor(() => expect(chat.running).not.toContain(id))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await settled()
     refuse()
     await removing
     await waitFor(() => expect(kept.get('work')?.get(id)?.body).toContain('Herons fish.'))
@@ -2437,12 +2464,12 @@ describe('a chat not written yet', () => {
     const chat = await opened()
     await waitFor(() => expect(chat.heads).toHaveLength(1))
     chat.newThread()
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await settled()
     const go = slowly('read')
     const opening = chat.openThread(thread.id)
     const body = JSON.parse(kept.get('work')?.get(thread.id)?.body ?? '') as Thread
     body.title = 'Herons and kestrels'
-    await Promise.resolve()
+    await waitFor(() => expect(disk.held.size).toBe(1))
     const head = kept.get('work')?.get(thread.id)?.head
     kept.get('work')?.set(thread.id, { head, body: JSON.stringify(body) })
     fromWindowB('thread-written', { id: thread.id })
@@ -2453,7 +2480,7 @@ describe('a chat not written yet', () => {
   test('written in another window and being read here is sent on from what that window wrote', async () => {
     const chat = await asked()
     const { id } = chat.thread!
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await settled()
     const { head, body } = kept.get('work')!.get(id)!
     const newer = JSON.parse(body) as Thread
     newer.turns.push({ id: 'b1', role: 'model', at: 9, parts: [{ kind: 'text', text: 'from B' }] })
@@ -2462,7 +2489,7 @@ describe('a chat not written yet', () => {
     const go = slowly('read')
     fromWindowB('thread-written', { id })
     chat.send('What do herons eat?')
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await waitFor(() => expect([disk.held.size, chat.running]).toEqual([1, [id]]))
     go()
     await waitFor(() => expect(kept.get('work')?.get(id)?.body).toContain('Herons fish.'))
     expect(kept.get('work')?.get(id)?.body).toContain('from B')
@@ -2478,12 +2505,8 @@ describe('a chat not written yet', () => {
     await chat.rename('Herons', id)
     chat.newThread()
     await waitFor(() => expect([...liveOf(chat).keys()]).not.toContain(id))
-    const seen: (string | undefined)[] = []
     go()
-    for (let at = 0; at < 20; at++) {
-      await new Promise((resolve) => setTimeout(resolve, 1))
-      seen.push(chat.heads.find((one) => one.id === id)?.title)
-    }
-    expect(new Set(seen)).toEqual(new Set(['Herons']))
+    await settled()
+    expect(chat.heads.find((one) => one.id === id)?.title).toBe('Herons')
   })
 })

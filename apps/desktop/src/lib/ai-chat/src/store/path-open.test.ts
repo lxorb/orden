@@ -49,7 +49,6 @@ function press(path: string | null, more: Partial<MouseEvent> = {}): MouseEvent 
   }
   return event as unknown as MouseEvent & { prevented: boolean }
 }
-const settled = () => new Promise((done) => setTimeout(done, 0))
 beforeEach(() => {
   opened.length = 0
   revealed.length = 0
@@ -58,26 +57,25 @@ beforeEach(() => {
 describe('a path pressed in a chat', () => {
   test('that Orden opens from the space opens as a tab, relative to the chat’s space', async () => {
     expect(followPath(press('Projects/roadmap.md'), ROOT)).toBe(true)
-    await settled()
-    expect(opened).toEqual([[`${ROOT}/Projects/roadmap.md`, {}]])
+    await vi.waitFor(() => expect(opened).toEqual([[`${ROOT}/Projects/roadmap.md`, {}]]))
     expect(revealed).toEqual([])
   })
   test('with the link modifier or the middle button opens behind', async () => {
     followPath(press(`${ROOT}/plan.md`, { button: 1 }), ROOT)
-    await settled()
-    expect(opened).toEqual([[`${ROOT}/plan.md`, { activate: false, beside: true }]])
+    await vi.waitFor(() => expect(opened).toEqual([[`${ROOT}/plan.md`, { activate: false, beside: true }]]))
   })
   test('outside a space, or of a kind Orden leaves to other apps, shows in the system’s file manager', async () => {
     followPath(press('~/Documents/report.pdf'), ROOT)
     followPath(press(`${ROOT}/cover.png`), ROOT)
     followPath(press('/tmp/out.zip:4'), ROOT)
-    await settled()
+    await vi.waitFor(() =>
+      expect([...revealed].sort((one, other) => one[0].localeCompare(other[0]))).toEqual([
+        ['/tmp/out.zip', { system: true }],
+        ['/Users/me/Documents/report.pdf', { system: true }],
+        [`${ROOT}/cover.png`, { system: true }],
+      ]),
+    )
     expect(opened).toEqual([])
-    expect([...revealed].sort((one, other) => one[0].localeCompare(other[0]))).toEqual([
-      ['/tmp/out.zip', { system: true }],
-      ['/Users/me/Documents/report.pdf', { system: true }],
-      [`${ROOT}/cover.png`, { system: true }],
-    ])
   })
   test('leaves a press that is not on a path, or by the right button, to the rest of the answer', () => {
     const elsewhere = press(null)
@@ -93,8 +91,7 @@ describe('the menu of a path', () => {
     expect(pathMenu(press('/tmp/a.zip'), ROOT)).toBe(false)
     expect(shown.map((rows) => rows.map((one) => one.label))).toEqual([['Open in a new tab']])
     shown[0]?.[0]?.run()
-    await settled()
-    expect(opened).toEqual([[`${ROOT}/plan.md`, { beside: true }]])
+    await vi.waitFor(() => expect(opened).toEqual([[`${ROOT}/plan.md`, { beside: true }]]))
     expect(revealed).toEqual([])
   })
   test('is not ours off a path', () => {

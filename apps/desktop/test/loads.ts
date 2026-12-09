@@ -102,3 +102,5 @@ beforeEach(() => {
   }
 })
 afterEach(() => vi.dynamicImportSettled())
+const waitFor = vi.waitFor
+vi.waitFor = (check, options) => waitFor(check, typeof options === 'number' ? options : { timeout: 10_000, ...options })

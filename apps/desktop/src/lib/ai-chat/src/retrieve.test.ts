@@ -259,17 +259,19 @@ describe('asking the space', () => {
   })
   test('goes with what has arrived once the deadline passes', async () => {
     const { space } = spaceOf({})
+    let arrive: () => void = () => undefined
     const late: NonNullable<Space['search']> = (_root, _query, _terms, _limit, onFound) => {
       onFound({ hits: [hit('/s/Early.md', 0, 'wind')], loose: [] })
       return new Promise((resolve) => {
-        setTimeout(() => {
+        arrive = () => {
           onFound({ hits: [hit('/s/Late.md', 0, 'wind')], loose: [] })
           resolve()
-        }, 200)
+        }
       })
     }
     const read = (path: string) => Promise.resolve(path.endsWith('Early.md') ? 'wind early' : 'wind late')
     const found = await retrieve('wind', { ...space, search: late, read, deadline: 20 }, null)
+    arrive()
     expect(found.map((one) => one.path)).toEqual(['Early.md'])
   })
   test('keeps within its budget however much the space says', async () => {

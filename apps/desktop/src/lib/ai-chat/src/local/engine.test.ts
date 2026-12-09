@@ -751,7 +751,6 @@ describe('a program’s own goal', () => {
     const on = thread(CODEX)
     const going = pursue(engine(CODEX), on, { do: 'set', condition: 'c' }, stopper.signal)
     await vi.waitFor(() => expect(on.turns.at(-1)?.parts).toEqual([{ kind: 'text', text: 'Filed.' }]))
-    await new Promise((settle) => setTimeout(settle, 20))
     stopper.abort()
     const { state, events } = await going
     expect(state).toBe('paused')
