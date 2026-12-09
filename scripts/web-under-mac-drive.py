@@ -537,6 +537,10 @@ def main() -> int:
             wrong.append(f"a click on the app's layer over the page was not the app's: {hits}")
         if any(one[0] == "click" for one in log[before:]):
             wrong.append("a click on the app's layer reached the page under it")
+        cut = "Math.max(0, ...orden.pages.each().flatMap(([, one]) => one.sent?.cut?.hollows ?? []).map((one) => one.x + one.width))"
+        right = app.until(f"(() => {{ const right = {cut}; return right > {pane['width'] * 0.75 + 61} ? right : null }})()", 5) or app.eval(cut)
+        if isinstance(right, (int, float)) and right > 0:
+            beside = (hole[0] + right + 24, middle[1])
         press(beside)
         reached = any(one[0] == "click" for one in heard().get("log", [])[before:])
         if cuts and not reached:

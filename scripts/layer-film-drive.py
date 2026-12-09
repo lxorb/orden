@@ -21,8 +21,10 @@ from native_app import INNER, App, config_of, endpoint, forward
 COLOUR = (200, 30, 30)
 PICTURE = (255, 0, 255)
 STILL = (
-    "orden.pages.each().forEach(([, one]) => { one.shot = \"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'"
-    " width='8' height='8'><rect width='8' height='8' fill='%23ff00ff'/></svg>\"; one.shotAt = Date.now() + 3600000 }); return true"
+    "const pictured = (one) => { const board = document.createElement('canvas'); board.width = Math.max(8, Math.round(one.pane?.width ?? 8));"
+    " board.height = Math.max(8, Math.round(one.pane?.height ?? 8)); const pen = board.getContext('2d'); pen.fillStyle = '#ff00ff';"
+    " pen.fillRect(0, 0, board.width, board.height); one.shot = board.toDataURL('image/jpeg'); one.shotAt = Math.max(one.shotAt + 1, Date.now() + 3600000) };"
+    " orden.pages.retake = async (tab, one) => pictured(one); orden.pages.each().forEach(([, one]) => pictured(one)); return true"
 )
 PAGE = b"""<!doctype html><title>film</title>
 <body style="margin:0;height:100vh;background:rgb(200,30,30)">
