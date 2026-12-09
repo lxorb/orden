@@ -264,6 +264,24 @@ describe('a page left open on an older build after newer deploys (lxorb/orden-is
     expect(loads(r1.release, live)).toEqual([])
     expect(kept(live).builds.filter((one) => one.release === 'm2')).toHaveLength(3)
   })
+  test('counts every file of the deploy, pages and the list too, against the most a Worker version holds', async () => {
+    let live = await ship(site('r1', 'e1'), null, 'm1')
+    live = await ship(site('r1', 'e2'), live, 'm1')
+    const next = site('r1', 'e3')
+    process.env.ORDEN_WEB_KEEP_MOST = '15'
+    try {
+      live = await ship(next, live, 'm1')
+    } finally {
+      delete process.env.ORDEN_WEB_KEEP_MOST
+    }
+    const all = (folder: string): string[] =>
+      readdirSync(folder, { withFileTypes: true }).flatMap((one) =>
+        one.isDirectory() ? all(join(folder, one.name)) : [one.name],
+      )
+    expect(all(live).filter((name) => name !== 'output').length).toBeLessThanOrEqual(15)
+    expect(loads(next.edge, live)).toEqual([])
+    expect(loads(next.release, live)).toEqual([])
+  })
   test('a site that still has the kept list of before, a file per name, is carried over', async () => {
     const a = build(A)
     const now = Date.now()

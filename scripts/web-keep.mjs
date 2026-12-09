@@ -12,7 +12,7 @@ import {
 import { dirname, join, relative } from 'node:path'
 
 const DAY = 86_400_000
-const MOST = Number(process.env.ORDEN_WEB_KEEP_MOST) || 30_000
+const MOST = Number(process.env.ORDEN_WEB_KEEP_MOST) || 95_000
 const AT_ONCE = 32
 const NAME = /^[\w@+~-][\w@+~.-]*(?:\/[\w@+~-][\w@+~.-]*)*$/
 const [dist, origin, days = '7', main = ''] = process.argv.slice(2)
@@ -99,6 +99,7 @@ const previous = before.find((one) => one.channel === 'stable' && one.release &&
 const releases = new Set([main, previous].filter(Boolean))
 const kept = [...fresh]
 const held = new Set(own)
+const pages = built.length - own.size + 1
 function hold(one) {
   kept.push(one)
   for (const name of one.files) held.add(name)
@@ -110,7 +111,7 @@ const releaseBuilds = [...releases].flatMap((release) => {
 for (const one of releaseBuilds) hold(one)
 for (const one of before) {
   if (releaseBuilds.includes(one) || now - one.at > Number(days) * DAY) continue
-  if (held.size + one.files.filter((name) => !held.has(name)).length > MOST) break
+  if (pages + held.size + one.files.filter((name) => !held.has(name)).length > MOST) break
   hold(one)
 }
 const there = new Set(own)
