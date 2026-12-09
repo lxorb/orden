@@ -277,11 +277,9 @@
   const apart = $derived(apartOf(tab))
   $effect(() => {
     const now = apart
-    untrack(() => {
-      if (page.own === now || !page.live) return
-      const said = now ? 'This note keeps its own web data now' : 'Back on the shared web data'
-      void pages.rehouse(tab.id, now, said)
-    })
+    untrack(() =>
+      pages.keepsOwn(tab.id, now, now ? 'This note keeps its own web data now' : 'Back on the shared web data'),
+    )
   })
   onMount(() => {
     handAppKeys()

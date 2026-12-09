@@ -1487,3 +1487,33 @@ describe('two web tabs switched in one pane', () => {
     pages.arriving.delete(into)
   })
 })
+describe('a note that keeps its own web data', () => {
+  const stored = () =>
+    calls.filter((one) => one.command === 'web_open').map((one) => (one.args.profile as { store: unknown }).store)
+  test('learnt while its page is still opening, the page ends up on the note’s own store', async () => {
+    building = null
+    const shown = pages.show('own0', SITE, PANE)
+    const opening = await asked()
+    pages.keepsOwn('own0', 'n1', null)
+    building = null
+    opening()
+    await shown
+    ;(await asked())()
+    await vi.waitFor(() => expect(stored()).toEqual([null, 'note_n1']), PATIENCE)
+    await vi.waitFor(() => expect(pages.of('own0').store).toBe('note_n1'), PATIENCE)
+  })
+  test('learnt before its page opens, the page opens on the note’s own store at once', async () => {
+    pages.of('own1')
+    pages.keepsOwn('own1', 'n2', null)
+    await built('own1')
+    expect(stored()).toEqual(['note_n2'])
+  })
+  test('learnt once its page is open, the page moves onto the note’s own store', async () => {
+    await built('own2')
+    building = null
+    pages.keepsOwn('own2', 'n3', null)
+    ;(await asked())()
+    await vi.waitFor(() => expect(pages.of('own2').store).toBe('note_n3'), PATIENCE)
+    expect(stored()).toEqual([null, 'note_n3'])
+  })
+})

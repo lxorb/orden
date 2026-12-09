@@ -784,6 +784,12 @@ class Pages {
   apart(): string[] {
     return [...this.held.values()].map((page) => page.own).filter((one) => one !== null)
   }
+  keepsOwn(tabId: string, own: string | null, said: string | null): void {
+    const page = this.held.get(tabId)
+    if (!page || page.own === own) return
+    if (page.live) void this.rehouse(tabId, own, said)
+    else page.own = own
+  }
   rehouse(tabId: string, own: string | null, said: string | null = null): Promise<void> {
     const page = this.held.get(tabId)
     if (!page) return Promise.resolve()
