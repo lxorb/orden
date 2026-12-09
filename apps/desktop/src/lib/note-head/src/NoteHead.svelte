@@ -144,7 +144,7 @@
   .note-head {
     position: absolute;
     top: 6px;
-    inset-inline-end: 12px;
+    inset-inline-end: calc(12px + var(--corner-room));
     z-index: var(--z-raised);
     display: flex;
     flex-direction: column;

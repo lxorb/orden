@@ -157,6 +157,8 @@
   treeView.shown = Tree
   const bare = $derived(fullscreen.hides || alone.on)
   const flush = $derived(bare || filled)
+  const wayOut = $derived(fullscreen.hides && workspace.active?.kind !== 'web')
+  const guestCornered = $derived(alone.on && !!account.guest)
   const built = { left: false, right: false }
   const keptLeft = $derived((built.left ||= workspace.panel !== null || startup.reached('left')))
   const padDocked = $derived(!viewport.touch)
@@ -659,6 +661,7 @@
 <main
   class:full={bare}
   class:flush
+  class:cornered={wayOut || guestCornered}
   class:fabbed={fabShown && !bare}
   class:tabbed={viewport.device === 'phone' && !!workspace.panel && !bare}
   class:added={onPhone && workspace.panel === 'tree' && hiddenKinds.offers('note') && !viewport.typing && !bare}
@@ -805,11 +808,11 @@
           {/if}
         </div>
 
-        {#if fullscreen.hides && workspace.active?.kind !== 'web'}
+        {#if wayOut}
           {#await quietly(fullscreenWayOut()) then WayOut}
             <WayOut />
           {/await}
-        {:else if alone.on && account.guest}
+        {:else if guestCornered}
           {#await quietly(guestCorner()) then Corner}
             <Corner />
           {/await}
@@ -1084,6 +1087,9 @@
   }
   :global([data-touch]) main {
     --leave-size: var(--touch-target);
+  }
+  main.cornered {
+    --corner-room: var(--leave-size);
   }
   .fab {
     position: absolute;

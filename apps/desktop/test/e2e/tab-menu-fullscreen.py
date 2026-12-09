@@ -33,12 +33,13 @@ STATE = """() => ({
   list: !!document.querySelector('aside'),
   leave: !!document.querySelector('button.leave[aria-label="Leave fullscreen"]'),
 })"""
+MENU = "!!document.querySelector('.rows .orden-row')"
 def menu_of(page: Page, name: str) -> list[dict]:
     tab = page.evaluate(TAB, name)
     if tab is None:
         raise SystemExit(f"no {name} tab")
     page.locator(f'button.pick[data-tab="{tab}"]').first.click(button="right")
-    page.wait_for_selector(".rows .orden-row")
+    wait_for(page, MENU, f"the {name} tab's menu")
     page.wait_for_timeout(250)
     return page.evaluate(ROWS)  # type: ignore[no-any-return]
 def check_menu(page: Page, name: str, scheme: str) -> None:
@@ -55,7 +56,7 @@ def check_menu(page: Page, name: str, scheme: str) -> None:
     elif "F11" not in full["text"]:
         wrong(f"[{scheme}] Fullscreen does not say F11: {full['text']}")
     page.keyboard.press("Escape")
-    page.wait_for_selector(".rows .orden-row", state="detached")
+    wait_for(page, f"!{MENU}", f"[{scheme}] Escape shutting the {name} tab's menu")
 def by_menu(page: Page, scheme: str) -> dict:
     menu_of(page, "Other")
     page.locator(".rows .orden-row", has_text="Fullscreen").first.click()

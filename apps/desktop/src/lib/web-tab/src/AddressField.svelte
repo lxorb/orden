@@ -110,7 +110,7 @@
   })
   export function take() {
     afterPress(() => {
-      if (!here()) return
+      if (!here() || overlays.layers > 0) return
       field?.focus()
       if (!restored) field?.select()
       restored = false
