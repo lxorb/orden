@@ -1,4 +1,5 @@
 import type { PandocPicture } from '@orden/contracts'
+import { encodeTarget } from '@orden/markdown/links'
 import { fromBase64, sha256 } from '../../platform/src/api'
 
 export type StorePicture = (bytes: Uint8Array, name: string) => Promise<string | null>
@@ -17,7 +18,7 @@ export async function keepPictures(
       lost += 1
       continue
     }
-    out = relinked(out, picture.link, encodeURI(stored))
+    out = relinked(out, picture.link, encodeTarget(stored))
   }
   return { markdown: out, lost }
 }

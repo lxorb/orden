@@ -293,7 +293,8 @@
     }
   }
   function resolveImage(src: string, from: Tab, wikilink = false): string {
-    if (from.note.shared !== null && !isRemote(src)) return sharedWithYou.picture(from.note.shared, src) ?? src
+    if (from.note.shared !== null && !isRemote(src))
+      return sharedWithYou.picture(from.note.shared, src, wikilink) ?? src
     return notePicture(src, from.path, from.doc, wikilink)
   }
   function nameBlock(path: string, line: number, from: Tab): Promise<string | null> {

@@ -1,3 +1,5 @@
+import { decodeTarget } from '@orden/markdown/links'
+import { nameKey } from '@orden/sync-core'
 import { Hono } from 'hono'
 import {
   byteLength,
@@ -34,22 +36,16 @@ const ID_LIMIT = 64
 const NOT_A_FOLDER = 'this note was shared with you, not its folder'
 const TAKEN = 'a note already lives there'
 const MOST_NAMED = 20
+const MOST_ALIKE = 500
 async function folderOf(env: Env, noteId: string): Promise<string | null> {
   const row = await env.DB.prepare(`select ${folderOfNote('n')} as folder from notes n where n.id = ?`)
     .bind(noteId)
     .first<{ folder: string | null }>()
   return row?.folder ?? null
 }
-function askedPath(notePath: string, src: string): string | null {
-  let read = src.trim()
-  try {
-    read = decodeURIComponent(read)
-  } catch {
-    return null
-  }
-  read = read.replace(/\\/g, '/')
-  const parts = read.startsWith('/') ? [] : notePath.split('/').slice(0, -1)
-  for (const part of read.split('/')) {
+function askedPath(notePath: string, name: string): string | null {
+  const parts = name.startsWith('/') ? [] : notePath.split('/').slice(0, -1)
+  for (const part of name.split('/')) {
     if (!part || part === '.') continue
     if (part !== '..') parts.push(part)
     else if (!parts.pop()) return null
@@ -61,28 +57,41 @@ async function fileFor(
   who: Whoever,
   found: { note: Note; only: boolean },
   src: string,
+  plain: boolean,
 ): Promise<Note | null> {
-  const path = askedPath(found.note.path, src)
-  if (!path) return null
-  const bare = !src.includes('/')
-  const { results } = await env.DB.prepare(
-    `select * from notes f where f.space_id = ?1 and f.kind = 'file' and f.deleted = 0
-        and (f.path = ?2 or (?3 = 1 and lower(f.name) = lower(?4)))
-      order by f.path = ?2 desc, f.path limit ?5`,
-  )
-    .bind(found.note.space_id, path, bare ? 1 : 0, src.trim(), MOST_NAMED)
-    .all<Note>()
+  const space = found.note.space_id
   const shut = await programShut(env, who)
   const guest = who.kind === 'guest'
-  for (const file of results) {
-    if (shut?.(file.space_id, file.path)) continue
-    if (!found.only) return file
+  const opens = async (file: Note): Promise<boolean> => {
+    if (shut?.(file.space_id, file.path)) return false
+    if (!found.only) return true
     const held = await env.DB.prepare(
       `select 1 as held where ${shownBy('?1', '?2', '?5')} or ${holdsFile(guest, '?3', '?4', '?2')}`,
     )
       .bind(found.note.id, file.id, guest ? who.guest.id : who.user.email, file.space_id, whoIs(who))
       .first<{ held: number }>()
-    if (held) return file
+    return held !== null
+  }
+  const said = src.trim()
+  const read = decodeTarget(said)
+  const names = new Set((plain ? [said, read] : [read, said]).map((one) => one.replace(/\\/g, '/')))
+  for (const name of names) {
+    const path = askedPath(found.note.path, name)
+    if (!path) continue
+    const there = await env.DB.prepare(
+      `select * from notes where space_id = ? and path = ? and kind = 'file' and deleted = 0`,
+    )
+      .bind(space, path)
+      .first<Note>()
+    if (there && (await opens(there))) return there
+    const { results } = await env.DB.prepare(
+      `select * from notes where space_id = ? and name_key = ? and kind = 'file' and deleted = 0
+        order by path limit ?`,
+    )
+      .bind(space, nameKey(path.slice(path.lastIndexOf('/') + 1)), MOST_ALIKE)
+      .all<Note>()
+    const named = name.includes('/') ? results.filter((one) => nameKey(one.path) === nameKey(path)) : results
+    for (const file of named.slice(0, MOST_NAMED)) if (await opens(file)) return file
   }
   return null
 }
@@ -91,7 +100,8 @@ sharedBelow.get('/:noteId/file', async (context) => {
   const who = context.get('who')
   const found = await reachedNote(context.env, who, context.req.param('noteId').slice(0, ID_LIMIT))
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
-  const file = await fileFor(context.env, who, found, context.req.query('src') ?? '')
+  const { src = '', plain } = context.req.query()
+  const file = await fileFor(context.env, who, found, src, plain === '1')
   const object = file ? await context.env.NOTES.get(blobKey(file.hash)) : null
   if (!file || !object) return context.json({ error: NO_SUCH_FILE }, 404)
   return new Response(object.body, {

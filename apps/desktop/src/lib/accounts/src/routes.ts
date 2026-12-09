@@ -502,9 +502,9 @@ export const routes = {
   shared: (token: string) => request<{ shared: SharedItem[] }>('/v1/shared', { token }),
   sharedTree: (token: string, noteId: string) =>
     request<SharedTree>(`/v1/shared/${encodeURIComponent(noteId)}/tree`, { token }),
-  sharedFile: async (token: string, noteId: string, src: string): Promise<Uint8Array<ArrayBuffer>> => {
+  sharedFile: async (token: string, noteId: string, src: string, plain: boolean): Promise<Uint8Array<ArrayBuffer>> => {
     const response = await fetch(
-      `${BASE}/v1/shared/${encodeURIComponent(noteId)}/file?src=${encodeURIComponent(src)}`,
+      `${BASE}/v1/shared/${encodeURIComponent(noteId)}/file?src=${encodeURIComponent(src)}${plain ? '&plain=1' : ''}`,
       { headers: { authorization: `Bearer ${token}` } },
     )
     if (!response.ok) throw new ApiError(response.status, 'no such file')

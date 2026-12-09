@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
+import { encodeTarget } from '@orden/markdown/links'
 import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import type { OpsResponse } from '@orden/sync-core'
 import * as Y from 'yjs'
@@ -118,16 +119,16 @@ beforeEach(async () => {
 })
 afterEach(() => env.close())
 const hidden = () => `../assets/${files.hidden?.name ?? ''}`
-const fetched = (token: string, via: string, src: string) =>
-  call(env, `/v1/shared/${ids[via] ?? via}/file?src=${encodeURIComponent(src)}`, { token })
+const fetched = (token: string, via: string, src: string, plain = false) =>
+  call(env, `/v1/shared/${ids[via] ?? via}/file?src=${encodeURIComponent(src)}${plain ? '&plain=1' : ''}`, { token })
 const makes = (token: string, via: string, path: string, content = '# New\n') =>
   call<{ note: { id: string; path: string }; path: string; error: string }>(
     env,
     `/v1/shared/${ids[via] ?? via}/notes`,
     { token, body: { path, content } },
   )
-async function gets(token: string, via: string, src: string, bytes?: string): Promise<boolean> {
-  const answer = await fetched(token, via, src)
+async function gets(token: string, via: string, src: string, bytes?: string, plain = false): Promise<boolean> {
+  const answer = await fetched(token, via, src, plain)
   if (answer.status !== 200 && answer.status !== 404) throw new Error(`answered ${String(answer.status)}`)
   if (answer.status === 200 && bytes !== undefined) expect(answer.text).toBe(bytes)
   return answer.status === 200
@@ -224,6 +225,69 @@ describe('files under a shared folder note', () => {
     expect(kept.sort()).toEqual(['C/deep.pdf', 'doc.pdf'])
     const sub = await call<TreeView>(env, `/v1/shared/${ids['A/C/C.md'] ?? ''}/tree`, { token: holders.sub })
     expect(sub.json.notes.filter((one) => one.kind === 'file').map((one) => one.path)).toEqual(['deep.pdf'])
+  })
+})
+describe('a file whose name holds signs an address also uses', () => {
+  const NAMES = [
+    '50% x.png',
+    '50%.png',
+    '100%25.png',
+    '%zz.png',
+    'a#b.png',
+    'a?b.png',
+    'two words.png',
+    'fish & chips (1).png',
+    'sun \u{1f31e}.png',
+    '\u00dcbersicht.png'.normalize('NFC'),
+    '\u00c4rger.png'.normalize('NFD'),
+  ]
+  const spellings = (name: string) => [
+    ['an old app, the bare name', name, false],
+    ['an old app, a Markdown address', encodeTarget(name), false],
+    ['an old app, a fully escaped address', encodeURIComponent(name), false],
+    ['the name', name, true],
+    ['the name in capitals', name.replace('.png', '.PNG'), true],
+    ['the name composed', name.normalize('NFC'), true],
+    ['the name decomposed', name.normalize('NFD'), true],
+  ]
+  test.each(NAMES)('%s is found from its folder and by its name alone', async (name) => {
+    const { bytes } = await file(space, folderA, `odd ${name}`, name)
+    for (const [how, src, plain] of spellings(name) as [string, string, boolean][]) {
+      expect(await gets(holders.reader, 'A/A.md', src, bytes, plain), how).toBe(true)
+      expect(await gets(holders.reader, 'A/C/C.md', src, bytes, plain), `${how}, one folder up`).toBe(true)
+      expect(await gets(holders.sub, 'A/C/C.md', src, bytes, plain), `${how}, without the folder`).toBe(false)
+      expect(await gets(holders.alone, 'B.md', src, bytes, plain), `${how}, from a note shared alone`).toBe(false)
+    }
+    for (const form of ['NFC', 'NFD'] as const) {
+      const said = `../${name.normalize(form)}`
+      expect(await gets(holders.reader, 'A/C/C.md', said, bytes, true), form).toBe(true)
+      expect(await gets(holders.reader, 'A/C/C.md', encodeTarget(said), bytes), form).toBe(true)
+    }
+  })
+  test.each(NAMES)('%s beside or above the folder stays shut, however it is spelled', async (name) => {
+    await file(space, null, `outside ${name}`, name)
+    for (const [how, said, plain] of spellings(name) as [string, string, boolean][]) {
+      for (const src of [said, `../${said}`, `/${said}`, `..%2F${said}`, `%2E%2E/${said}`, `C/../../${said}`]) {
+        expect(await gets(holders.friend, 'A/A.md', src, undefined, plain), `${how}: ${src}`).toBe(false)
+        expect(await gets(holders.guest, 'A/A.md', src, undefined, plain), `${how}: ${src}`).toBe(false)
+      }
+    }
+    expect(await gets(owner, 'A/A.md', `../${encodeTarget(name)}`)).toBe(true)
+  })
+  test('a name and an address that read alike each find their own file', async () => {
+    const whole = await file(space, folderA, 'whole', '100%.png')
+    const written = await file(space, folderA, 'written', '100%25.png')
+    expect(await gets(holders.reader, 'A/A.md', '100%25.png', whole.bytes)).toBe(true)
+    expect(await gets(holders.reader, 'A/A.md', '100%25.png', written.bytes, true)).toBe(true)
+    expect(await gets(holders.reader, 'A/A.md', '100%2525.png', written.bytes)).toBe(true)
+    expect(await gets(holders.reader, 'A/A.md', '100%.png', whole.bytes, true)).toBe(true)
+  })
+  test('an open file is found past a shut one of the same name', async () => {
+    await file(space, null, 'shut', '50% x.png')
+    const open = await file(space, folderA, 'open', '50% x.png')
+    for (const plain of [true, false]) {
+      expect(await gets(holders.reader, 'A/C/C.md', '50% x.png', open.bytes, plain)).toBe(true)
+    }
   })
 })
 describe('new notes in a shared folder', () => {

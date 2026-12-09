@@ -11,6 +11,8 @@ const found: Record<string, string> = {
   'attachments/Pasted image 1.png': 'attachments/Pasted image 1.png',
   'Screenshot%202024.png': 'attachments/Screenshot%202024.png',
   'image.png': 'a/image.png',
+  '30%.png': 'att/30%.png',
+  '30%25.png': 'att/30%25.png',
   '/image.png': 'image.png',
 }
 const held = new Set([
@@ -60,6 +62,12 @@ describe('a picture a note names', () => {
     expect(notePicture('Screenshot%202024.png', '/Work/notes/n.md', '')).toBe(
       '/asset/Work/attachments/Screenshot%25202024.png',
     )
+  })
+  test('a name and an address that read alike each find their own picture', () => {
+    expect(picturePath('30%25.png', '/Work/n.md', '', true)).toBe('/Work/att/30%25.png')
+    expect(picturePath('30%25.png', '/Work/n.md', '')).toBe('/Work/att/30%.png')
+    expect(picturePath('30%2525.png', '/Work/n.md', '')).toBe('/Work/att/30%25.png')
+    expect(picturePath('30%.png', '/Work/n.md', '')).toBe('/Work/att/30%.png')
   })
   test('a bare name is the picture beside the note when one is there', () => {
     expect(notePicture('image.png', '/Work/b/n.md', '')).toBe('/asset/Work/b/image.png')

@@ -138,6 +138,7 @@ describe('a share as a task', () => {
 describe('the markdown for one thing', () => {
   test('a picture is drawn and a file is linked', () => {
     expect(embedFor(item({ name: 'a b.png', mime: 'image/png' }), 'assets/a b.png')).toBe('![](assets/a%20b.png)')
+    expect(embedFor(item({ name: 'a#b?.png', mime: 'image/png' }), '50%/a#b?.png')).toBe('![](50%25/a%23b%3F.png)')
     expect(embedFor(item({ name: 'report.pdf', mime: 'application/pdf' }), 'assets/report.pdf')).toBe(
       '[report.pdf](assets/report.pdf)',
     )

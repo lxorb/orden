@@ -181,7 +181,7 @@ function nodeSvg(node: CanvasNode, around: Around, from: string): string {
       return card(box, href ? `<a href="${href}">${shown}</a>` : shown, filled)
     }
     case 'file': {
-      const picture = isImageTarget(node.file) ? pictureAt(around, node.file) : undefined
+      const picture = isImageTarget(node.file) ? pictureAt(around, node.file, '', true) : undefined
       if (picture) {
         return `<image x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" preserveAspectRatio="xMidYMid slice" href="${escape(picture)}"/>`
       }

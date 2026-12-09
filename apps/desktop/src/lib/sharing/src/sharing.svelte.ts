@@ -615,15 +615,15 @@ class SharedWithYou {
     return import('./shared-tree').then((one) => one.makeNote(this, item))
   }
   private pictures = new Map<string, string | null>()
-  picture(fromId: string, src: string): string | null {
-    const key = `${fromId}\n${src}`
+  picture(fromId: string, src: string, plain = false): string | null {
+    const key = `${fromId}\n${plain}\n${src}`
     const held = this.pictures.get(key)
     if (held !== undefined) return held
     this.pictures.set(key, null)
     const token = account.token
     if (token) {
       void api
-        .sharedFile(token, fromId, src)
+        .sharedFile(token, fromId, src, plain)
         .then((bytes) => {
           this.pictures.set(key, URL.createObjectURL(new Blob([bytes], { type: typeOf(src) })))
           picturesMoved()
@@ -635,7 +635,7 @@ class SharedWithYou {
   async handOut(fromId: string, src: string, keep: Keep): Promise<boolean> {
     const token = account.token
     if (!token) return false
-    const bytes = await api.sharedFile(token, fromId, src).catch(() => null)
+    const bytes = await api.sharedFile(token, fromId, src, true).catch(() => null)
     if (!bytes) return false
     const name = nameOf(src) || 'file'
     await keep(name, bytes, typeOf(name))

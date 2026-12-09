@@ -1,3 +1,4 @@
+import { decodeTarget } from '@orden/markdown/links'
 import { sourcesOf } from '@orden/markdown/sources'
 import { fileBytes, mimeOfPath, parseDataUri, pictureBytes, toBase64, isReserved } from '../../platform/src/api'
 import { claimName, swapSources } from '../../files-out/src/api'
@@ -33,14 +34,10 @@ function declaredMime(value: string | null | undefined): string | null {
 }
 function baseName(src: string): string {
   const path = src.split(/[?#]/)[0] ?? src
-  const decoded = (() => {
-    try {
-      return decodeURIComponent(path)
-    } catch {
-      return path
-    }
-  })()
-  const last = decoded.split(/[\\/:]/).pop() ?? ''
+  const last =
+    decodeTarget(path)
+      .split(/[\\/:]/)
+      .pop() ?? ''
   return /^\.*$/.test(last) ? '' : last
 }
 async function remoteBytes(src: string): Promise<{ mime: string; bytes: Uint8Array } | null> {

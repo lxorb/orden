@@ -131,8 +131,8 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         const tree = world.trees[id]
         return tree ? Promise.resolve(tree) : Promise.reject(new original.ApiError(404, 'no such note'))
       },
-      sharedFile: (_token: string, id: string, src: string) => {
-        world.asked.push(`file ${src} from ${id}`)
+      sharedFile: (_token: string, id: string, src: string, plain: boolean) => {
+        world.asked.push(`${plain ? 'plain ' : ''}file ${src} from ${id}`)
         const held = world.files[`${id} ${src}`]
         return held === undefined
           ? Promise.reject(new original.ApiError(404, 'no such file'))
@@ -1558,7 +1558,7 @@ describe('a shared note with subnotes', () => {
     await sharedWithYou.follow('s1', '../../Secret/plan.pdf', keep)
     expect(world.delivered).toEqual(['menu.pdf application/pdf menu', '0123456789abcdef.pdf application/pdf kept'])
     expect(world.opened).toHaveLength(opened)
-    expect(world.asked).toContain('file ../../Secret/plan.pdf from s1')
+    expect(world.asked).toContain('plain file ../../Secret/plan.pdf from s1')
   })
   test('a picture in a shared note is read from the server once, then shown', async () => {
     const made = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:picture')
@@ -1566,11 +1566,13 @@ describe('a shared note with subnotes', () => {
     expect(sharedWithYou.picture('s1', '../assets/cat.png')).toBeNull()
     await vi.waitFor(() => expect(sharedWithYou.picture('s1', '../assets/cat.png')).toBe('blob:picture'))
     expect(sharedWithYou.picture('s1', '../assets/dog.png')).toBeNull()
+    expect(sharedWithYou.picture('s1', '50% x.png', true)).toBeNull()
     await Promise.resolve()
     expect(sharedWithYou.picture('s1', '../assets/dog.png')).toBeNull()
-    expect(world.asked.filter((one) => one.startsWith('file '))).toEqual([
+    expect(world.asked.filter((one) => one.includes('file '))).toEqual([
       'file ../assets/cat.png from s1',
       'file ../assets/dog.png from s1',
+      'plain file 50% x.png from s1',
     ])
     made.mockRestore()
   })

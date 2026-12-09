@@ -1,5 +1,6 @@
 import { shownHost } from '@orden/scan/web-address'
 import { escapeText, plainWords } from '@orden/markdown/escapes'
+import { encodeTarget } from '@orden/markdown/links'
 import { stemOf } from '@orden/markdown/shown'
 import { plainTaskWords, taskWords } from '@orden/markdown/task-line'
 import { asWords, OPENS_MARKUP } from '@orden/markdown/words'
@@ -53,7 +54,7 @@ export function sharedTask(arrived: Arrived): string {
   return address ? `[${taskWords(escapeText(title, { addresses: false }))}](${address})` : plainTaskWords(title)
 }
 export function embedFor(item: SharedItem, src: string): string {
-  const at = encodeURI(src)
+  const at = encodeTarget(src)
   if (isPicture(item)) return `![](${at})`
   return `[${asWords(item.name.replace(LITERAL, (one) => `\\${one}`))}](${at})`
 }

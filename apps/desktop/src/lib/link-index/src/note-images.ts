@@ -4,18 +4,19 @@ import { decodeTarget, embedKind, embedWords, encodeTarget, type FoundLink, find
 import { assetUrl, folderOf, imagePath, imageUrl, isRemote, relativePath } from '../../platform/src/api'
 import { links } from './links.svelte'
 
-function fileNamed(src: string, notePath: string | null): string | null {
+function fileNamed(src: string, notePath: string | null, wikilink: boolean): string | null {
   const read = decodeTarget(src)
-  return links.fileFor(src, notePath) ?? (read === src ? null : links.fileFor(read, notePath))
+  const [first, then] = wikilink ? [src, read] : [read, src]
+  return links.fileFor(first, notePath) ?? (first === then ? null : links.fileFor(then, notePath))
 }
 export function picturePath(src: string, notePath: string | null, source: string, wikilink = false): string | null {
   if (isRemote(src)) return null
   const held = heldAlready(src)
   if (held !== null) return held
-  if (wikilink) return fileNamed(src, notePath)
+  if (wikilink) return fileNamed(src, notePath, true)
   const beside = imagePath(src, notePath, source, links.topOf(notePath))
   if (beside !== null && links.holdsFile(beside)) return beside
-  return fileNamed(src, notePath)
+  return fileNamed(src, notePath, false)
 }
 export function notePicture(src: string, notePath: string | null, source: string, wikilink = false): string {
   const found = picturePath(src, notePath, source, wikilink)

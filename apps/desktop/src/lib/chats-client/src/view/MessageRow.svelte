@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
   import { chatLinkOf } from '@orden/chats/links'
+  import { decodeTarget } from '@orden/markdown/links'
   import type { Shown } from '../shapes'
   import { cubicOut } from 'svelte/easing'
   import { downloadStarted } from '../../../downloads/src/api'
@@ -114,7 +115,7 @@
       return
     }
     if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith('//')) host().followHref(href, event)
-    else host().openRelative(decodeURIComponent(href.split('#')[0] ?? href), home)
+    else host().openRelative(decodeTarget(href.split('#')[0] ?? href), home)
   }
   const profiled = $derived(host().showProfile !== null && accountOf(message.author) !== null)
   function profile(event: MouseEvent) {
