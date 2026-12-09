@@ -75,7 +75,7 @@
   $effect(() => (signed ? followPresses(host) : undefined))
   $effect(() => (signed && account.accountToken ? followReminders(reminders) : undefined))
   $effect(() =>
-    signed
+    signed && todos.openedFor !== undefined
       ? watchPhone(
           () => todos.todos,
           () => today,

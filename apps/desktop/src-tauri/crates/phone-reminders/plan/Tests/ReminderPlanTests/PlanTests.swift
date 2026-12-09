@@ -95,6 +95,8 @@ final class PlanTests: XCTestCase {
   func testOnlyOwnRequestsThatAreNoLongerPlannedAreTakenAway() {
     let held = ["reminder:a", "reminder:b", "snoozed:b", "snoozed:c", "chat:1"]
     XCTAssertEqual(Times.gone(held: held, wanted: [Alarm(id: "a", at: 1)]), ["reminder:b", "snoozed:b", "snoozed:c"])
+    XCTAssertEqual(
+      Times.gone(held: held, wanted: [Alarm(id: "a", at: 1)], due: ["b"]), ["snoozed:c"])
     XCTAssertEqual(Times.idOf("snoozed:x"), "x")
     XCTAssertNil(Times.idOf("chat:1"))
   }

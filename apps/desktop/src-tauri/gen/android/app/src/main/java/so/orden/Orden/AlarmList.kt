@@ -26,6 +26,14 @@ object AlarmList {
     return held.map { it.id }.filter { it !in keep }
   }
 
+  data class Turn(val set: List<Alarm>, val kept: List<Alarm>, val cancelled: List<String>)
+
+  fun turn(held: List<Alarm>, plan: List<Alarm>, due: Set<String>, now: Long): Turn {
+    val set = wanted(plan, now)
+    val kept = held.filter { it.at <= now && it.id in due } + set
+    return Turn(set, kept, cancelled(held, kept))
+  }
+
   fun requestCode(id: String): Int = id.take(8).toLongOrNull(16)?.toInt() ?: id.hashCode()
 
   fun snoozed(now: Long): Long = now + SNOOZE_MS

@@ -63,15 +63,17 @@ public struct Words: Codable, Equatable {
 public struct Plan: Decodable {
   public let reminders: [Alarm]
   public let words: Words
+  public let due: [String]
 
   public init(from decoder: Decoder) throws {
     let held = try decoder.container(keyedBy: CodingKeys.self)
     reminders = try held.decodeIfPresent([Alarm].self, forKey: .reminders) ?? []
     words = try held.decodeIfPresent(Words.self, forKey: .words) ?? Words()
+    due = try held.decodeIfPresent([String].self, forKey: .due) ?? []
   }
 
   enum CodingKeys: String, CodingKey {
-    case reminders, words
+    case reminders, words, due
   }
 }
 
@@ -99,8 +101,8 @@ public enum Times {
     return nil
   }
 
-  public static func gone(held: [String], wanted: [Alarm]) -> [String] {
-    let keep = Set(wanted.map(\.id))
+  public static func gone(held: [String], wanted: [Alarm], due: [String] = []) -> [String] {
+    let keep = Set(wanted.map(\.id) + due)
     return held.filter { one in idOf(one).map { !keep.contains($0) } ?? false }
   }
 

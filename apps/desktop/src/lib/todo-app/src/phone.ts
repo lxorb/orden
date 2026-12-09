@@ -4,6 +4,7 @@ import { inView } from './views'
 
 export const REMIND_BEFORE: readonly number[] = [-1, 0, 5, 15, 30, 60]
 const MOST = 5
+const LATE = 7 * 86_400_000
 const LINK = /^orden-todo:\/\/([a-z]+)\/?$/
 interface Asked {
   command: string
@@ -55,9 +56,15 @@ export function remindWords(before: number): string {
   const at = new Date(2000, 0, 1, REMIND_AT, -before)
   return `At ${String(at.getHours())}:${String(at.getMinutes()).padStart(2, '0')}`
 }
+function dueOf(todos: readonly Todo[], now: number, before: number): string[] {
+  return remindersOf(todos, now - LATE, before, Infinity)
+    .filter((one) => one.at <= now)
+    .map((one) => one.id)
+}
 export function planOf(todos: readonly Todo[], now: number, before: number): string {
   return JSON.stringify({
     reminders: remindersOf(todos, now, before),
+    due: dueOf(todos, now, before),
     words: { done: 'Done', snooze: 'Snooze', channel: 'Reminders' },
   })
 }

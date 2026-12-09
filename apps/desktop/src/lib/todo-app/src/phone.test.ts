@@ -29,4 +29,14 @@ describe('the reminders a phone hands its system', () => {
     expect(planned(many, 15)).toHaveLength(REMINDERS_MOST)
     expect(planned(many, -1)).toEqual([])
   })
+  test('go with the ids of those that came due in the last week, so one still to ring or snoozed is not withdrawn', () => {
+    const due = (one: Todo, before = 0) => (JSON.parse(planOf([one], NOW, before)) as { due: string[] }).due
+    const late = { ...todo(1), deadline: '2026-11-27' }
+    const set = remindersOf([late], new Date(2026, 10, 26).getTime(), 0)
+    expect(due(late)).toEqual(set.map((one) => one.id))
+    expect(due(late, -1)).toEqual([])
+    expect(due({ ...late, done: true })).toEqual([])
+    expect(due({ ...late, deadline: '2026-11-20' })).toEqual([])
+    expect(due({ ...late, deadline: '2026-12-01' })).toEqual([])
+  })
 })

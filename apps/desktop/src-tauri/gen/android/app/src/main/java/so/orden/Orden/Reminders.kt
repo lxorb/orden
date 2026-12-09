@@ -47,20 +47,21 @@ object Reminders {
         return
       }
     val plan = alarmsOf(read.optJSONArray("reminders") ?: JSONArray())
-    val held = held(activity)
-    val wanted = AlarmList.wanted(plan, System.currentTimeMillis())
+    val due = read.optJSONArray("due") ?: JSONArray()
+    val ids = (0 until due.length()).map { due.optString(it) }.toSet()
+    val turn = AlarmList.turn(held(activity), plan, ids, System.currentTimeMillis())
 
     val manager = activity.getSystemService(AlarmManager::class.java) ?: return
-    for (id in AlarmList.cancelled(held, wanted)) manager.cancel(ringing(activity, id, null))
-    for (one in wanted) schedule(activity, manager, one)
+    for (id in turn.cancelled) manager.cancel(ringing(activity, id, null))
+    for (one in turn.set) schedule(activity, manager, one)
 
     prefs(activity)
       .edit()
-      .putString(PLAN, toJson(wanted).toString())
+      .putString(PLAN, toJson(turn.kept).toString())
       .putString(WORDS, (read.optJSONObject("words") ?: JSONObject()).toString())
       .apply()
 
-    if (wanted.isNotEmpty()) askOnce(activity)
+    if (turn.set.isNotEmpty()) askOnce(activity)
   }
 
   fun again(context: Context) {

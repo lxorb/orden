@@ -32,6 +32,87 @@ class AlarmListTest {
     assertEquals(emptyList<String>(), AlarmList.cancelled(wanted, wanted))
   }
 
+  private class Phone(var held: List<Alarm>) {
+    val pending = held.associate { it.id to it.at }.toMutableMap()
+    val rang = mutableListOf<String>()
+
+    fun ring(now: Long) {
+      val ready = pending.filterValues { it <= now }.keys.toList()
+      rang += ready
+      pending -= ready.toSet()
+    }
+
+    fun snooze(id: String, now: Long) {
+      pending[id] = AlarmList.snoozed(now)
+    }
+
+    fun plan(plan: List<Alarm>, due: Set<String>, now: Long) {
+      val turn = AlarmList.turn(held, plan, due, now)
+      pending -= turn.cancelled.toSet()
+      for (one in turn.set) pending[one.id] = one.at
+      held = turn.kept
+    }
+
+    fun boot(now: Long) {
+      pending.clear()
+      again(now)
+    }
+
+    fun again(now: Long) {
+      for (one in AlarmList.wanted(held, now)) pending[one.id] = one.at
+    }
+  }
+
+  @Test
+  fun aDueAlarmNotDeliveredYetOutlivesANewPlanAndRingsOnce() {
+    val phone = Phone(listOf(alarm("late", 50)))
+    phone.plan(listOf(alarm("new", 300)), setOf("late"), now = 100)
+    phone.ring(now = 110)
+    phone.plan(listOf(alarm("new", 300)), setOf("late"), now = 120)
+    phone.ring(now = 200)
+    assertEquals(listOf("late"), phone.rang)
+  }
+
+  @Test
+  fun anAlarmThatRangOrWasDismissedStaysQuietThroughPlansRestartsAndABoot() {
+    val phone = Phone(listOf(alarm("rang", 50)))
+    phone.ring(now = 50)
+    phone.plan(emptyList(), setOf("rang"), now = 60)
+    phone.plan(emptyList(), setOf("rang"), now = 70)
+    phone.again(now = 80)
+    phone.boot(now = 90)
+    phone.plan(emptyList(), setOf("rang"), now = 100)
+    assertTrue(phone.pending.isEmpty())
+    phone.ring(now = Long.MAX_VALUE)
+    assertEquals(listOf("rang"), phone.rang)
+  }
+
+  @Test
+  fun aSnoozeOutlivesANewPlanAndRingsOnce() {
+    val phone = Phone(listOf(alarm("one", 50)))
+    phone.ring(now = 50)
+    phone.snooze("one", now = 60)
+    phone.plan(emptyList(), setOf("one"), now = 70)
+    phone.again(now = 80)
+    phone.ring(now = AlarmList.snoozed(60))
+    phone.plan(emptyList(), setOf("one"), now = AlarmList.snoozed(70))
+    phone.boot(now = AlarmList.snoozed(80))
+    phone.ring(now = Long.MAX_VALUE)
+    assertEquals(listOf("one", "one"), phone.rang)
+  }
+
+  @Test
+  fun aTodoDoneOnAnotherDeviceStaysQuietWhetherComingDueOrSnoozed() {
+    val phone = Phone(listOf(alarm("coming", 500), alarm("due", 50), alarm("snoozed", 40)))
+    phone.ring(now = 40)
+    phone.snooze("snoozed", now = 45)
+    phone.plan(emptyList(), emptySet(), now = 100)
+    phone.again(now = 110)
+    phone.boot(now = 120)
+    phone.ring(now = Long.MAX_VALUE)
+    assertEquals(listOf("snoozed"), phone.rang)
+  }
+
   @Test
   fun anAlarmIsKnownToTheSystemByItsIdsFirstDigits() {
     assertEquals(0x00ff00ff, AlarmList.requestCode("00ff00ff00ff00ff"))
