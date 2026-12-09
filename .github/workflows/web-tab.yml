@@ -84,6 +84,8 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
+      - uses: ./.github/actions/mac-python
+
       - name: The probe
         run: |
           source scripts/edge-profile.sh
@@ -208,11 +210,7 @@ jobs:
               xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
               ;;
             Windows) python "${drive[@]}" ;;
-            *)
-              python3 -m venv "$RUNNER_TEMP/gestures"
-              "$RUNNER_TEMP/gestures/bin/pip" install --quiet pyobjc-framework-Quartz
-              "$RUNNER_TEMP/gestures/bin/python" "${drive[@]}"
-              ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - name: The window's edges answer the pointer over a page
@@ -222,11 +220,7 @@ jobs:
           drive=(scripts/edge-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
             Windows) python "${drive[@]}" ;;
-            *)
-              python3 -m venv "$RUNNER_TEMP/edges"
-              "$RUNNER_TEMP/edges/bin/pip" install --quiet pyobjc-framework-Quartz
-              "$RUNNER_TEMP/edges/bin/python" "${drive[@]}"
-              ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - name: The active pane follows the pointer onto a web page and back
@@ -237,11 +231,7 @@ jobs:
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;
-            *)
-              python3 -m venv "$RUNNER_TEMP/follows"
-              "$RUNNER_TEMP/follows/bin/pip" install --quiet pyobjc-framework-Quartz pyobjc-framework-ApplicationServices
-              "$RUNNER_TEMP/follows/bin/python" "${drive[@]}"
-              ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - name: A note's editor stays filled while panes and the window move
@@ -258,11 +248,7 @@ jobs:
               python -m pip install --quiet pillow mss numpy
               export PY=python
               ;;
-            *)
-              python3 -m venv "$RUNNER_TEMP/motion"
-              "$RUNNER_TEMP/motion/bin/pip" install --quiet pillow mss numpy pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices
-              export PY="$RUNNER_TEMP/motion/bin/python"
-              ;;
+            *) export PY=python3 ;;
           esac
           bash scripts/parity-run.sh scripts/parity-motion-drive.py --note-only
 
@@ -321,9 +307,5 @@ jobs:
               python -m pip install --quiet comtypes
               python "${drive[@]}"
               ;;
-            *)
-              python3 -m venv "$RUNNER_TEMP/drop"
-              "$RUNNER_TEMP/drop/bin/pip" install --quiet pyobjc-framework-Quartz pyobjc-framework-Cocoa
-              "$RUNNER_TEMP/drop/bin/python" "${drive[@]}"
-              ;;
+            *) python3 "${drive[@]}" ;;
           esac

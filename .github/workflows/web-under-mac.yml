@@ -35,17 +35,16 @@ jobs:
           app=$(ls -d apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app | head -1)
           echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
 
+      - uses: ./.github/actions/mac-python
+        with:
+          more: psutil
+
       - name: Driven
-        run: |
-          python3 -m venv "$RUNNER_TEMP/drive"
-          "$RUNNER_TEMP/drive/bin/pip" install --quiet pillow pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices
-          "$RUNNER_TEMP/drive/bin/python" scripts/web-under-mac-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out drive
+        run: python3 scripts/web-under-mac-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out drive
 
       - name: Layers over a page, filmed
         if: always()
-        run: |
-          "$RUNNER_TEMP/drive/bin/pip" install --quiet mss psutil
-          "$RUNNER_TEMP/drive/bin/python" scripts/layer-film-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out film
+        run: python3 scripts/layer-film-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out film
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

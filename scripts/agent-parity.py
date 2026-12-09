@@ -17,6 +17,7 @@ from collections.abc import Callable
 from typing import Any
 import crash_told
 from fresh_app import ended, fresh
+from native_app import keyed
 
 CANNOT: dict[str, set[str]] = {"chromium": set(), "electron": set()}
 KNOWN: dict[str, dict[str, str]] = {}
@@ -334,6 +335,7 @@ def main() -> int:
     app = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces), "ORDEN_AGENT_PAGES": "1"})
     try:
         api = endpoint(args.identifier, app.pid)
+        keyed(app.pid)
         until = time.monotonic() + 60
         while time.monotonic() < until and api.call("browser_tabs", {}, 10).get("status") != "ok":
             time.sleep(1)

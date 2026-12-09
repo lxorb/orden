@@ -202,7 +202,6 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     wrote_rc = pk.prepared_linux()
     name, hkl = chosen(args.layout)
-    refuser = importlib.import_module("web-under-mac-drive").Refuser() if MAC else None
     site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), pk.Handler)
     threading.Thread(target=site.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{site.server_address[1]}/keys"
@@ -243,8 +242,6 @@ def main() -> int:
         rows = check.rows
         drive.screen.shot().save(args.out / "end.png")
     finally:
-        if refuser is not None:
-            refuser.stop()
         ended(process, gentle=True)
         site.shutdown()
         shutil.rmtree(spaces, ignore_errors=True)

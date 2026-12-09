@@ -292,6 +292,8 @@ jobs:
           name: electron-shell-app-${{ matrix.os }}
           path: packed
 
+      - uses: ./.github/actions/mac-python
+
       - name: The packed app and the drives' tools
         run: |
           mkdir -p electron && tar -xzf packed/*.tar.gz -C electron
@@ -313,9 +315,7 @@ jobs:
               ;;
             macOS)
               echo "EXE=$dist/Electron.app/Contents/MacOS/Electron" >>"$GITHUB_ENV"
-              python3 -m venv "$RUNNER_TEMP/parity"
-              "$RUNNER_TEMP/parity/bin/pip" install --quiet pillow mss numpy pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices
-              echo "PY=$RUNNER_TEMP/parity/bin/python" >>"$GITHUB_ENV"
+              echo "PY=python3" >>"$GITHUB_ENV"
               ;;
           esac
 

@@ -2,7 +2,6 @@ from __future__ import annotations
 import argparse
 import functools
 import http.server
-import importlib.util
 import json
 import os
 import pathlib
@@ -610,7 +609,6 @@ class Drive:
         self.app: App
         self.desk: Desk
         self.process: subprocess.Popen[bytes] | None = None
-        self.refuser: Any = None
         self.spaces: pathlib.Path | None = None
         self.current = ""
         self.dispatched = False
@@ -655,17 +653,10 @@ class Drive:
         self.desk.placed()
         self.desk.forward()
         time.sleep(3)
-        if sys.platform == "darwin":
-            spec = importlib.util.spec_from_file_location("web_under_mac_drive", HERE / "web-under-mac-drive.py")
-            mac = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mac)
-            self.refuser = mac.Refuser()
 
     def stop(self) -> None:
         if self.process is not None:
             ended(self.process, gentle=True)
-        if self.refuser is not None:
-            self.refuser.stop()
         self.site.shutdown()
         if self.spaces is not None:
             shutil.rmtree(self.spaces, ignore_errors=True)

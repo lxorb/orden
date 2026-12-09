@@ -11,6 +11,7 @@ import time
 import urllib.request
 
 import psutil
+from native_app import keyed
 
 
 def listening(pid: int) -> list[int]:
@@ -89,6 +90,8 @@ def main() -> int:
             break
         time.sleep(1)
     print(said or "browser pipe: nothing said", flush=True)
+    if app.poll() is None:
+        keyed(app.pid)
     if app.poll() is not None:
         wrong.append(f"the app ended with {app.returncode} before the pipe answered")
     elif not said or not said.startswith("browser pipe: ok") or '"id"' not in said:

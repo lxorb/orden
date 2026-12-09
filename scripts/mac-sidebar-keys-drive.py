@@ -8,12 +8,10 @@ import shutil
 import subprocess
 import tempfile
 import time
-from typing import Any
 import Quartz
-from ApplicationServices import AXUIElementCopyAttributeValue, AXUIElementCreateApplication, AXUIElementPerformAction
 from PIL import ImageGrab
 from fresh_app import ended, fresh
-from native_app import config_of, endpoint
+from native_app import config_of, endpoint, forward
 
 S, I, L, B = 1, 34, 37, 11
 CMD, CTRL, SHIFT, OPT = (
@@ -23,20 +21,6 @@ CMD, CTRL, SHIFT, OPT = (
     Quartz.kCGEventFlagMaskAlternate,
 )
 SIDES = "return { left: orden.workspace.openOn('left') !== null, right: orden.workspace.openOn('right') !== null }"
-def ax(element: Any, name: str) -> Any:
-    error, value = AXUIElementCopyAttributeValue(element, name, None)
-    return value if error == 0 else None
-def within(element: Any, depth: int = 0) -> list[Any]:
-    return [element] + ([one for child in ax(element, "AXChildren") or [] for one in within(child, depth + 1)] if depth < 6 else [])
-def refuse_prompts() -> int:
-    listed = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or []
-    refused = 0
-    for pid in {int(one["kCGWindowOwnerPID"]) for one in listed if one.get("kCGWindowOwnerName") == "UserNotificationCenter"}:
-        for window in ax(AXUIElementCreateApplication(pid), "AXWindows") or []:
-            no = next((one for one in within(window) if ax(one, "AXRole") == "AXButton" and str(ax(one, "AXTitle") or "").startswith("Don")), None)
-            if no is not None and AXUIElementPerformAction(no, "AXPress") == 0:
-                refused += 1
-    return refused
 def key(code: int, flags: int) -> None:
     for down in (True, False):
         event = Quartz.CGEventCreateKeyboardEvent(None, code, down)
@@ -69,21 +53,10 @@ def main() -> int:
         until = time.monotonic() + 90
         while time.monotonic() < until and app.eval("return !!orden.workspace && orden.workspace.spaces.length > 0") is not True:
             time.sleep(1)
-        quiet = time.monotonic() + 8
-        while time.monotonic() < quiet:
-            if refuse_prompts():
-                print("answered the runner's local network prompt", flush=True)
-                quiet = time.monotonic() + 4
-            time.sleep(0.5)
-        def front() -> None:
-            app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' }); return true")
-            subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of (first process whose unix id is {process.pid}) to true'], check=False, timeout=30)
-            time.sleep(3)
-        front()
+        forward(app, process.pid)
+        time.sleep(3)
         def pressed(name: str, code: int, flags: int, side: str | None) -> None:
-            if refuse_prompts():
-                print(f"{name}: answered a prompt first", flush=True)
-                front()
+            forward(app, process.pid)
             app.eval("document.activeElement instanceof HTMLElement && document.activeElement.blur(); return true")
             before = app.eval(SIDES)
             key(code, flags)

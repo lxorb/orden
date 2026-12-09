@@ -60,6 +60,8 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
+      - uses: ./.github/actions/mac-python
+
       - name: The probe
         run: |
           source scripts/edge-profile.sh

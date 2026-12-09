@@ -764,7 +764,6 @@ def main() -> int:
     spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-motion-spaces-"))
     said = open(args.out / "app.log", "wb")
     process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent), stdout=said, stderr=subprocess.STDOUT)
-    refuser = importlib.import_module("web-under-mac-drive").Refuser() if sys.platform == "darwin" else None
     rows: list[dict[str, Any]] = []
     try:
         app = endpoint(config, process.pid, secret, 30)
@@ -806,8 +805,6 @@ def main() -> int:
             rows.append(row(10, "idle CPU", web_idle, note_idle, web_idle["cpu"] <= IDLE_CPU and note_idle["cpu"] <= IDLE_CPU))
     finally:
         ended(process, gentle=True)
-        if refuser:
-            refuser.stop()
         site.shutdown()
         shutil.rmtree(spaces, ignore_errors=True)
     (args.out / "results.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")

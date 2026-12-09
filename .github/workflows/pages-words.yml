@@ -60,6 +60,8 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
+      - uses: ./.github/actions/mac-python
+
       - name: The probe
         run: |
           source scripts/edge-profile.sh
@@ -85,11 +87,7 @@ jobs:
           drive=(scripts/pages-words-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
             Windows) python "${drive[@]}" ;;
-            *)
-              python3 -m venv "$RUNNER_TEMP/drive"
-              "$RUNNER_TEMP/drive/bin/pip" install --quiet pyobjc-framework-Quartz
-              "$RUNNER_TEMP/drive/bin/python" "${drive[@]}"
-              ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - name: A notebook over a heavy PDF opens, edits and zooms without holding the window or showing black
@@ -102,7 +100,7 @@ jobs:
               python -m pip install --quiet pillow
               python "${drive[@]}"
               ;;
-            *) "$RUNNER_TEMP/drive/bin/python" "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

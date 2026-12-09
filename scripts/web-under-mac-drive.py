@@ -19,7 +19,6 @@ from ApplicationServices import (
     AXUIElementCopyElementAtPosition,
     AXUIElementCreateApplication,
     AXUIElementCreateSystemWide,
-    AXUIElementPerformAction,
     AXUIElementSetAttributeValue,
 )
 from PIL import Image, ImageChops, ImageGrab, ImageStat
@@ -152,46 +151,6 @@ def colour_at(image: Image.Image, at: tuple[float, float], ratio: float) -> tupl
     return (round(patch[0]), round(patch[1]), round(patch[2]))
 def near(one: tuple[int, int, int], other: tuple[int, int, int], by: int = 40) -> bool:
     return all(abs(one[k] - other[k]) < by for k in range(3))
-LOCAL_NETWORK = "find devices on local networks"
-def ax(element: Any, name: str) -> Any:
-    error, value = AXUIElementCopyAttributeValue(element, name, None)
-    return value if error == 0 else None
-def within(element: Any, depth: int = 0) -> list[Any]:
-    found = [element]
-    if depth < 6:
-        for child in ax(element, "AXChildren") or []:
-            found += within(child, depth + 1)
-    return found
-def refused_local_network() -> list[str]:
-    owners = {
-        int(one["kCGWindowOwnerPID"])
-        for one in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or []
-        if one.get("kCGWindowOwnerName") == "UserNotificationCenter"
-    }
-    refused = []
-    for pid in owners:
-        for window in ax(AXUIElementCreateApplication(pid), "AXWindows") or []:
-            parts = within(window)
-            text = " ".join(str(ax(one, "AXValue") or "") for one in parts if ax(one, "AXRole") == "AXStaticText")
-            if LOCAL_NETWORK not in text:
-                continue
-            refuse = next((one for one in parts if ax(one, "AXRole") == "AXButton" and str(ax(one, "AXTitle") or "").startswith("Don")), None)
-            if refuse is not None and AXUIElementPerformAction(refuse, "AXPress") == 0:
-                refused.append(text.strip())
-    return refused
-class Refuser:
-    def __init__(self) -> None:
-        self.going = True
-        self.thread = threading.Thread(target=self.run, daemon=True)
-        self.thread.start()
-    def run(self) -> None:
-        while self.going:
-            for one in refused_local_network():
-                print(f"the runner's local network prompt, not the app's, answered Don't Allow: {one}", flush=True)
-            time.sleep(0.5)
-    def stop(self) -> None:
-        self.going = False
-        self.thread.join()
 def page_edge(image: Image.Image, start: tuple[float, float], step: tuple[int, int], ratio: float) -> tuple[float, float]:
     x, y = start
     while x > 0 and y > 0:
@@ -478,7 +437,6 @@ def main() -> int:
     if info.get("CFBundleShortVersionString") != "99.0.0":
         raise SystemExit(f"{args.exe} is not a probe build: it would fetch the real update")
     args.out.mkdir(parents=True, exist_ok=True)
-    refuser = Refuser()
     site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=site.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{site.server_address[1]}/under"
@@ -678,7 +636,6 @@ def main() -> int:
         wrong += peeked
         unverified += unseen
     finally:
-        refuser.stop()
         ended(process, gentle=True)
         site.shutdown()
         shutil.rmtree(spaces, ignore_errors=True)

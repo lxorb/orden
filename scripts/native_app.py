@@ -64,7 +64,9 @@ def endpoint(config: pathlib.Path, pid: int, secret: str, patience: float = 20, 
             said = json.loads(path.read_text(encoding="utf-8-sig"))
             if said.get("port") and int(said.get("pid") or 0) == pid:
                 crash_told.told(int(said["port"]), secret)
-                return App(int(said["port"]), secret, patience)
+                app = App(int(said["port"]), secret, patience)
+                keyed(pid, app)
+                return app
         except (OSError, ValueError):
             pass
         time.sleep(0.25)
@@ -77,6 +79,7 @@ INNER = (
 )
 def forward(app: App, pid: int) -> None:
     app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' }); return true")
+    keyed(pid, app)
     if sys.platform != "win32":
         return
     import ctypes
@@ -90,5 +93,74 @@ def forward(app: App, pid: int) -> None:
     user32.SetForegroundWindow(hwnd)
     user32.BringWindowToTop(hwnd)
     user32.AttachThreadInput(ours, theirs, False)
+def _ax(element: Any, name: str) -> Any:
+    from ApplicationServices import AXUIElementCopyAttributeValue
+    error, value = AXUIElementCopyAttributeValue(element, name, None)
+    return value if error == 0 else None
+def _within(element: Any, depth: int = 0) -> list[Any]:
+    return [element] + ([one for child in _ax(element, "AXChildren") or [] for one in _within(child, depth + 1)] if depth < 6 else [])
+def _prompts() -> list[tuple[str, Any]]:
+    import Quartz
+    from ApplicationServices import AXUIElementCreateApplication
+    listed = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or []
+    found = []
+    for pid in {int(one["kCGWindowOwnerPID"]) for one in listed if one.get("kCGWindowOwnerName") == "UserNotificationCenter"}:
+        for window in _ax(AXUIElementCreateApplication(pid), "AXWindows") or []:
+            parts = _within(window)
+            text = " ".join(str(_ax(one, "AXValue") or "") for one in parts if _ax(one, "AXRole") == "AXStaticText").strip()
+            found.append((text, next((one for one in parts if _ax(one, "AXRole") == "AXButton" and str(_ax(one, "AXTitle") or "").startswith("Don")), None)))
+    return found
+def refuse_prompts() -> list[str]:
+    from ApplicationServices import AXUIElementPerformAction
+    refused = [text for text, no in _prompts() if no is not None and AXUIElementPerformAction(no, "AXPress") == 0]
+    for one in refused:
+        print(f"refused a macOS prompt over the app: {one}", flush=True)
+    return refused
+_refusing: list[Any] = []
+def _refuse_always() -> None:
+    if _refusing:
+        return
+    import threading
+    import ApplicationServices
+    import Quartz
+    for one in ("CGWindowListCopyWindowInfo", "kCGWindowListOptionOnScreenOnly", "kCGNullWindowID"):
+        getattr(Quartz, one)
+    for one in ("AXUIElementCopyAttributeValue", "AXUIElementCreateApplication", "AXUIElementPerformAction"):
+        getattr(ApplicationServices, one)
+    def run() -> None:
+        while True:
+            refuse_prompts()
+            time.sleep(0.5)
+    _refusing.append(threading.Thread(target=run, daemon=True))
+    _refusing[0].start()
+def in_front() -> str:
+    import Quartz
+    listed = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID) or []
+    shown = [f"{one.get('kCGWindowOwnerName')} ({one.get('kCGWindowOwnerPID')})" for one in listed if one.get("kCGWindowLayer") == 0]
+    return ", ".join(shown[:3]) or "no window"
+def keyed(pid: int, app: App | None = None, seconds: float = 90) -> None:
+    if sys.platform != "darwin":
+        return
+    import subprocess
+    from ApplicationServices import AXUIElementCreateApplication
+    _refuse_always()
+    own = AXUIElementCreateApplication(pid)
+    stop = time.monotonic() + seconds
+    while True:
+        refuse_prompts()
+        if _ax(own, "AXFrontmost") and _ax(own, "AXFocusedWindow") is not None:
+            return
+        if time.monotonic() > stop:
+            break
+        if _ax(own, "AXWindows"):
+            if app is not None:
+                app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' }); return true", 10)
+            subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of (first process whose unix id is {pid}) to true'], check=False, timeout=30)
+        time.sleep(1)
+    left = [text or "(no words)" for text, no in _prompts() if no is None]
+    raise SystemExit(
+        f"the app's window ({pid}) never became the key window in {seconds:.0f} s, and macOS sends a window that is not key no pointer moves:"
+        f" in front {in_front()}" + (f"; a prompt with no Don't Allow: {'; '.join(left)}" if left else "")
+    )
 def known(issue: int, what: str) -> None:
     print(f"::warning::known (#{issue}): {what}", flush=True)

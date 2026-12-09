@@ -103,6 +103,7 @@ jobs:
       - uses: ./.github/actions/desktop-setup
         with:
           target: aarch64-apple-darwin
+      - uses: ./.github/actions/mac-python
       - name: Build
         run: |
           source scripts/edge-profile.sh
@@ -111,9 +112,7 @@ jobs:
           echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
       - name: Filling the screen at first, then where it was left, in one frame
         run: |
-          python3 -m venv "$RUNNER_TEMP/drive"
-          "$RUNNER_TEMP/drive/bin/pip" install --quiet pyobjc-framework-Quartz pyobjc-framework-Cocoa
-          "$RUNNER_TEMP/drive/bin/python" scripts/mac-window-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out mac-window
+          python3 scripts/mac-window-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out mac-window
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -133,6 +132,7 @@ jobs:
       - uses: ./.github/actions/desktop-setup
         with:
           target: aarch64-apple-darwin
+      - uses: ./.github/actions/mac-python
       - name: Build
         run: |
           source scripts/edge-profile.sh
@@ -141,9 +141,7 @@ jobs:
           echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
       - name: Full screen keeps the tab bar, clear of the menu bar
         run: |
-          python3 -m venv "$RUNNER_TEMP/drive"
-          "$RUNNER_TEMP/drive/bin/pip" install --quiet pillow pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices
-          "$RUNNER_TEMP/drive/bin/python" scripts/mac-fullscreen-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out mac-fullscreen
+          python3 scripts/mac-fullscreen-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out mac-fullscreen
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -163,6 +161,7 @@ jobs:
       - uses: ./.github/actions/desktop-setup
         with:
           target: aarch64-apple-darwin
+      - uses: ./.github/actions/mac-python
       - name: Build
         run: |
           source scripts/edge-profile.sh
@@ -171,9 +170,7 @@ jobs:
           echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
       - name: The sidebars open and close on Ctrl+Cmd+S and Ctrl+Cmd+I
         run: |
-          python3 -m venv "$RUNNER_TEMP/drive"
-          "$RUNNER_TEMP/drive/bin/pip" install --quiet pillow pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices
-          "$RUNNER_TEMP/drive/bin/python" scripts/mac-sidebar-keys-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out mac-sidebar
+          python3 scripts/mac-sidebar-keys-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out mac-sidebar
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

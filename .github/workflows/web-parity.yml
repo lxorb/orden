@@ -52,6 +52,8 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
+      - uses: ./.github/actions/mac-python
+
       - name: The probe
         run: |
           source scripts/edge-profile.sh
@@ -92,9 +94,7 @@ jobs:
               echo "PY=python" >>"$GITHUB_ENV"
               ;;
             *)
-              python3 -m venv "$RUNNER_TEMP/parity"
-              "$RUNNER_TEMP/parity/bin/pip" install --quiet pillow mss numpy pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices
-              echo "PY=$RUNNER_TEMP/parity/bin/python" >>"$GITHUB_ENV"
+              echo "PY=python3" >>"$GITHUB_ENV"
               ;;
           esac
 

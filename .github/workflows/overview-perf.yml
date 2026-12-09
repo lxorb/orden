@@ -124,21 +124,17 @@ jobs:
           echo "IDENTIFIER=$IDENTIFIER" >>"$GITHUB_ENV"
 
       - name: The drives' Python
-        if: ${{ env.WANTED == 'true' }}
-        run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            python3 -m venv "$RUNNER_TEMP/perf"
-            "$RUNNER_TEMP/perf/bin/python" -m pip install --quiet pillow mss numpy pyobjc-framework-Quartz
-          else
-            python -m pip install --quiet pillow mss numpy
-          fi
+        if: ${{ env.WANTED == 'true' && runner.os != 'macOS' }}
+        run: python -m pip install --quiet pillow mss numpy
+
+      - if: ${{ env.WANTED == 'true' }}
+        uses: ./.github/actions/mac-python
 
       - name: The overview, timed
         if: ${{ env.WANTED == 'true' && !inputs.tabs_only }}
         run: |
-          [ "$RUNNER_OS" = macOS ] && py="$RUNNER_TEMP/perf/bin/python" || py=python
           [ "$LIMITS" = true ] && judge=--limits || judge=--report-only
-          "$py" scripts/overview-perf-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out out \
+          python scripts/overview-perf-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out out \
             --first-frame-ms 150 --frame-ms 16 --input-frames 1 --burden "$BURDEN" $judge \
             || { cat out/table.md >>"$GITHUB_STEP_SUMMARY"; exit 1; }
           cat out/table.md >>"$GITHUB_STEP_SUMMARY"
@@ -146,8 +142,7 @@ jobs:
       - name: Tab switches, timed and guarded
         if: ${{ !cancelled() && env.WANTED == 'true' && env.EXE != '' }}
         run: |
-          [ "$RUNNER_OS" = macOS ] && py="$RUNNER_TEMP/perf/bin/python" || py=python
-          "$py" scripts/tab-switch-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out out/tabs \
+          python scripts/tab-switch-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out out/tabs \
             --rounds "$ROUNDS" --fail-over "$TAB_FIRST_MS" \
             || { cat out/tabs/table.md >>"$GITHUB_STEP_SUMMARY"; exit 1; }
           cat out/tabs/table.md >>"$GITHUB_STEP_SUMMARY"

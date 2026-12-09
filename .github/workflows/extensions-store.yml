@@ -79,6 +79,8 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
+      - uses: ./.github/actions/mac-python
+
       - name: A debug probe, whose web tabs answer the DevTools protocol
         run: |
           config='{"identifier":"'"$IDENTIFIER"'","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
@@ -122,11 +124,7 @@ jobs:
               python -m pip install --quiet mss comtypes
               python "${drive[@]}"
               ;;
-            *)
-              python3 -m venv "$RUNNER_TEMP/store"
-              "$RUNNER_TEMP/store/bin/pip" install --quiet mss pyobjc-framework-Quartz pyobjc-framework-Cocoa
-              "$RUNNER_TEMP/store/bin/python" "${drive[@]}"
-              ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - name: An extension's popup, storage, on and off and removal follow each tab's own web data
@@ -137,7 +135,7 @@ jobs:
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;
-            *) "$RUNNER_TEMP/store/bin/python" "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - name: An extension's sign-in tab opens with its page in the extension's own web data and signs it in, its popup's panel goes, and uBlock Origin Lite's popup names its site
@@ -148,7 +146,7 @@ jobs:
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;
-            *) "$RUNNER_TEMP/store/bin/python" "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - if: ${{ always() }}

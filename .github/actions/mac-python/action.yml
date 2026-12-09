@@ -1,0 +1,17 @@
+name: mac python
+description: On macOS, the drives' one Python, first on the PATH, with what native_app.keyed and the drives' input need; elsewhere nothing.
+
+inputs:
+  more:
+    description: Packages a job's drives need beyond these.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/mac-python"
+        "$RUNNER_TEMP/mac-python/bin/pip" install --quiet pillow mss numpy pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices ${{ inputs.more }}
+        echo "$RUNNER_TEMP/mac-python/bin" >>"$GITHUB_PATH"
