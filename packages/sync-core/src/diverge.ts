@@ -419,9 +419,9 @@ function overlapOf(first: string, then: string): string | null {
 export function diverge(base: string, local: string, remote: string, times: Times, merged?: string): Divergence {
   const first = divergeOnce(base, local, remote, times, merged)
   if (first.resolution === null) return first
-  const said = (text: string) =>
+  const said = (text: string, owed: readonly string[] = [local, remote]) =>
     [
-      within(base, [local, remote], text) + unsaid(base, [local, remote], text),
+      within(base, [local, remote], text) + unsaid(base, owed, text),
       wordsOver([local, remote], text),
       excess([local, remote], text),
     ] as const
@@ -436,29 +436,41 @@ export function diverge(base: string, local: string, remote: string, times: Time
   const led = ledTwice(base, local, remote)
   const newer: Whose = older === 'local' ? 'remote' : 'local'
   const shared = sharedTwice(base, local, remote)
+  const [mine, theirs] = shared.met.length
+    ? [edits(base, local, 'semantic'), edits(base, remote, 'semantic')]
+    : [[], []]
+  const cut = shared.met.filter((span) =>
+    [...mine, ...theirs].some((edit) => intersects(edit, span) && WORD.test(base.slice(edit.from, edit.to))),
+  )
+  const back = (text: string) =>
+    rewritten(base, text, (edit) =>
+      cut.some((span) => intersects(edit, span)) ? base.slice(edit.from, edit.to) : edit.insert,
+    )
   const fixes = [
     ...(twice ? [{ base, ...twice }] : []),
     ...[led, ...(newer === 'local' ? shared.bases : [1, 0, 3, 2].map((at) => shared.bases[at] ?? null))].flatMap(
       (one) => (one === null ? [] : [{ base: one, local, remote }]),
     ),
   ]
+  const yielded = cut.length ? { base, local, remote, [older]: back(older === 'local' ? local : remote) } : null
+  if (yielded) fixes.push(yielded)
   let best = first.resolution
   let settled = first.settled
   for (const fixed of fixes) {
     const again = divergeOnce(fixed.base, fixed.local, fixed.remote, times, merged)
     if (again.resolution === null || losers(again).some((side) => !losers(first).includes(side))) continue
-    if (cutsLines(base, [local, remote], first.resolution, again.resolution)) continue
-    if (losesWords(base, [local, remote], first.resolution, again.resolution)) continue
+    const owed = fixed === yielded ? [newer === 'local' ? local : remote] : [local, remote]
+    if (cutsLines(base, owed, first.resolution, again.resolution)) continue
+    if (losesWords(base, owed, first.resolution, again.resolution)) continue
     if (anew([local, remote], again.resolution) > anew([local, remote], first.resolution)) continue
-    const now = said(again.resolution)
-    const was = said(best)
+    const now = said(again.resolution, owed)
+    const was = said(best, owed)
     const at = now.findIndex((one, index) => one !== was[index])
     if (at < 0 || (now[at] ?? 0) > (was[at] ?? 0)) continue
     best = again.resolution
     settled = again.settled
   }
   if (best === first.resolution || !shared.met.length) return { ...first, resolution: best, settled }
-  const [mine, theirs] = [edits(base, local, 'semantic'), edits(base, remote, 'semantic')]
   const met = shared.met.map((span) => ({
     base: span,
     local: spanIn(span, mine),

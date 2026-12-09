@@ -29,3 +29,6 @@ test.each([9227262, 7441019194, 9690075408, 9690016063])(
     expect((await simulate({ seed })).failures).toEqual([])
   },
 )
+test('seed 7471074433, where two devices each put back a heading and one cut the paragraph after it, holds every check (lxorb/orden-issues#2087)', async () => {
+  expect((await simulate({ seed: 7471074433 })).failures).toEqual([])
+})

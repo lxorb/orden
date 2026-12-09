@@ -367,6 +367,56 @@ describe('a passage two devices each put back after a third cut it is said once 
     },
   )
 })
+describe('a line both sides wrote, one over a paragraph it cut, is said once (lxorb/orden-issues#2087)', () => {
+  const PARAGRAPH = 'A long paragraph about what comes mk3z mk24z ship monday mk12z next.'
+  test.each([
+    [PARAGRAPH, '# mk21z mk14z Ideas', `# mk14z Ideas mk1z\n\n${PARAGRAPH}`],
+    [PARAGRAPH, 'mk21z mk14z Ideas', `mk14z Ideas mk1z\n${PARAGRAPH}`],
+    [`${PARAGRAPH}\n`, '# mk14z Ideas mk21z\n', `# mk1z mk14z Ideas\n\n${PARAGRAPH}\n`],
+    ['the mk8z mk9z', 'mk10z mk11z mk12z', 'mk10z mk11z mk12z mk13z mk14z\nthe mk8z mk9z'],
+    ['on the', 'mk2z mk1z the', 'mk1z the\non the'],
+  ])('%j', (base, local, remote) => {
+    expect(saidTooOften(base, local, remote)).toEqual([])
+    expect(saidTooOften(base, remote, local)).toEqual([])
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+      expect(lostTyped(base, local, remote, times)).toEqual([])
+      expect(lostTyped(base, remote, local, times)).toEqual([])
+    }
+  })
+  test('property: words both wrote, with new words of their own before or after, one side over the paragraph it cut', () => {
+    let marker = 0
+    const said = fc.oneof(fc.constantFrom('the', 'plan', 'we'), fc.constant(''))
+    const word = fc.oneof(fc.constantFrom('eggs', 'review', 'on'), fc.constant(''))
+    const named = (words: readonly string[]) => words.map((one) => one || `mk${String(++marker)}z`)
+    const around = (shared: readonly string[], own: readonly boolean[]) =>
+      own.reduce((now, after) => (after ? [...now, ...named([''])] : [...named(['']), ...now]), shared)
+    fc.assert(
+      fc.property(
+        fc.array(said, { minLength: 2, maxLength: 10 }),
+        fc.array(word, { maxLength: 3 }),
+        fc.array(fc.boolean(), { maxLength: 3 }),
+        fc.array(fc.boolean(), { maxLength: 3 }),
+        fc.constantFrom('', '# '),
+        fc.constantFrom('\n', '\n\n'),
+        fc.constantFrom('', '\n'),
+        (start, both, mine, theirs, mark, gap, end) => {
+          const paragraph = named(start).join(' ')
+          const shared = named(['', ...both])
+          const base = paragraph + end
+          const local = mark + around(shared, mine).join(' ') + end
+          const remote = mark + around(shared, theirs).join(' ') + gap + paragraph + end
+          expect(saidTooOften(base, local, remote)).toEqual([])
+          expect(saidTooOften(base, remote, local)).toEqual([])
+          for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+            expect(lostTyped(base, local, remote, times)).toEqual([])
+            expect(lostTyped(base, remote, local, times)).toEqual([])
+          }
+        },
+      ),
+      { numRuns: 300 },
+    )
+  })
+})
 describe('a merge never glues two words that were apart on both sides (lxorb/orden-issues#2068)', () => {
   test.each([
     ['', 'milk mk5z', 'plan we mk1z on\nmk8z'],
