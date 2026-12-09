@@ -173,25 +173,25 @@ function stamped(state: TreeState, entry: TreeEntry, device: string | undefined,
   if (device === undefined) delete entry.by
   else entry.by = device
 }
-function revive(state: TreeState, entry: TreeEntry, device: string | undefined) {
+function revive(state: TreeState, entry: TreeEntry, device: string | undefined, seen?: number) {
   if (!entry.deleted) return
   entry.name = freeName(state, entry.parent, entry.name, entry.kind, entry.id)
   entry.deleted = false
   delete entry.deletedIn
   named(state, entry)
-  changed(state, entry, device)
+  changed(state, entry, device, seen)
 }
-function reviveAbove(state: TreeState, parent: string | null, device: string | undefined) {
+function reviveAbove(state: TreeState, parent: string | null, device: string | undefined, seen?: number) {
   const chain: TreeEntry[] = []
-  const seen = new Set<string>()
-  for (let at = parent; at !== null && !seen.has(at);) {
-    seen.add(at)
+  const passed = new Set<string>()
+  for (let at = parent; at !== null && !passed.has(at);) {
+    passed.add(at)
     const folder = state.entries.get(at)
     if (!folder) break
     chain.push(folder)
     at = folder.parent
   }
-  for (const folder of chain.reverse()) revive(state, folder, device)
+  for (const folder of chain.reverse()) revive(state, folder, device, seen)
 }
 function isPlace(state: TreeState, parent: string | null): boolean {
   if (parent === null) return true
@@ -254,7 +254,7 @@ class Rules {
     const existing = state.entries.get(id)
     if (existing) return existing.deleted ? { op: op.op, refused: 'gone' } : placement(op, existing)
     if (!isPlace(state, parent)) return { op: op.op, refused: 'gone' }
-    reviveAbove(state, parent, device)
+    reviveAbove(state, parent, device, op.seen)
     const entry: TreeEntry = {
       id,
       kind,
@@ -303,8 +303,8 @@ class Rules {
     if (!entry) return { op: op.op, refused: 'gone' }
     if (!entry.deleted) return entry
     if (entry.seq <= op.seen) return { op: op.op, refused: 'gone' }
-    reviveAbove(this.state, entry.parent, this.device)
-    revive(this.state, entry, this.device)
+    reviveAbove(this.state, entry.parent, this.device, op.seen)
+    revive(this.state, entry, this.device, op.seen)
     return entry
   }
   renamed(op: Op & { t: 'rename' }): OpResult {
@@ -327,7 +327,7 @@ class Rules {
     }
     const entry = this.target(op)
     if (!isEntry(entry)) return entry
-    reviveAbove(state, op.parent, device)
+    reviveAbove(state, op.parent, device, op.seen)
     const name = freeName(state, op.parent, op.name ?? entry.name, entry.kind, entry.id)
     const pos = op.pos ?? (op.parent === entry.parent ? entry.pos : undefined)
     if (name !== entry.name || op.parent !== entry.parent || pos !== entry.pos) {
@@ -424,7 +424,7 @@ class Rules {
       return placement(op, entry)
     }
     const batch = entry.deletedIn
-    reviveAbove(state, entry.parent, device)
+    reviveAbove(state, entry.parent, device, op.seen)
     revive(state, entry, device)
     if (entry.kind === 'folder' && batch !== undefined) {
       for (const one of under(state, entry.id)) {

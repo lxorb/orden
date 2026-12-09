@@ -438,6 +438,30 @@ describe('tree', () => {
     expect(live(state, 'a')).toBe(true)
     expect(live(state, 'b')).toBe(true)
   })
+  test.each([
+    ['a create in it', (seen: number) => ({ op: opId(), t: 'mkdir', id: 'x', parent: 'f', name: 'Work', seen })],
+    ['a move into it', (seen: number) => ({ op: opId(), t: 'move', id: 'w', parent: 'f', seen })],
+    ['a rename of it', (seen: number) => ({ op: opId(), t: 'rename', id: 'f', name: 'Kept', seen })],
+    ['a restore in it', (seen: number) => ({ op: opId(), t: 'restore', id: 'n', seen })],
+  ] as const)(
+    'a folder another device moved into a folder and deleted with it, brought back by %s, is kept from a delete of that folder that never saw it there (lxorb/orden-issues#2050)',
+    (_, back) => {
+      const state = treeState()
+      mkdir(state, 'g', 'Old 2')
+      mkdir(state, 'f', 'Old')
+      create(state, 'n', 'Plan.md', 'f')
+      create(state, 'w', 'Work.md')
+      applyOp(state, { op: opId(), t: 'delete', id: 'n', seen: state.cursor }, OWNER)
+      const seen = state.cursor
+      applyOp(state, { op: opId(), t: 'move', id: 'f', parent: 'g', seen }, PHONE)
+      applyOp(state, { op: opId(), t: 'delete', id: 'g', seen: state.cursor }, PHONE)
+      expect(live(state, 'f')).toBe(false)
+      expect(applyOp(state, back(seen) as Op, OWNER)).not.toHaveProperty('refused')
+      expect(live(state, 'f')).toBe(true)
+      expect(applyOp(state, { op: opId(), t: 'delete', id: 'g', seen }, OWNER)).toMatchObject({ refused: 'edited' })
+      expect(['g', 'f'].map((id) => live(state, id))).toEqual([true, true])
+    },
+  )
   test('two crossing folder moves: the second is refused as a cycle', () => {
     const state = treeState()
     mkdir(state, 'a', 'A')
