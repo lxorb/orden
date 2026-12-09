@@ -198,6 +198,11 @@ def lists() -> None:
         wrong("a swipe back from the todo page left the list")
 def typed_in_every_shape() -> None:
     page = PHONE.page
+    page.evaluate(f"{TODOS}.add({{ title: 'Ring after turning', deadline: {DAY}(9) }})")
+    time.sleep(3)
+    before = rings_set()
+    if not any(one.startswith(page.evaluate(f"{DAY}(9)")) and "within" not in one for one in before):
+        wrong(f"no exact alarm is set for the todo added before turning: {before}")
     page.press("[data-phone-add]")
     page.wait_for(f"!!document.querySelector({json.dumps(FIELD)})", "the quick add sheet to turn")
     PHONE.in_every_shape("13-add", FIELD, ["[data-todos-add-go]"])
@@ -211,6 +216,9 @@ def typed_in_every_shape() -> None:
     PHONE.keys_down("after turning the todo page")
     PHONE.back()
     page.wait_for("!document.querySelector('[data-todo-page]')", "Back closing the turned todo page")
+    if (after := rings_set()) != before:
+        wrong(f"turning and splitting the screen changed Orden's alarms: {before} became {after}")
+    say(f"Orden's alarms after every shape: {after}")
 def reaches() -> None:
     until = time.monotonic() + 90
     titles: list[str] = []
@@ -279,6 +287,14 @@ def alarms() -> list[str]:
     said = adb("shell", "dumpsys", "alarm", check=False)
     ours = re.compile(rf"Alarm\{{[^}}]*\b{re.escape(PHONE.package)}\b")
     return [one.strip() for one in said.splitlines() if ours.search(one)]
+def rings_set() -> list[str]:
+    said = adb("shell", "dumpsys", "alarm", check=False)
+    held = re.findall(
+        rf"RTC_WAKEUP #\d+: Alarm\{{[^}}]*\b{re.escape(PHONE.package)}\}}\s+tag=\*walarm\*:so\.orden\.Orden\.reminder\.RING"
+        r"\s+type=RTC_WAKEUP origWhen=(\S+ \S+) window=(\S+)",
+        said,
+    )
+    return sorted(f"{at}{'' if window == '0' else f' within {window}'}" for at, window in held)
 def reminders() -> None:
     page = PHONE.page
     page.evaluate(f"{TODOS}.update({held('Call the dentist')}.id, {{ deadline: {DAY}(2) }})")
@@ -458,17 +474,23 @@ def rings() -> None:
     page = PHONE.page
     before = harness.request("/v1/settings", SEEDED["token"]).get("settings", {}).get("remindBefore", 0)
     adb("shell", "settings", "put", "global", "auto_time", "0", check=False)
-    cases = [("open", 5), ("in the background", 6), ("closed", 7)]
-    for what, ahead in cases:
+    cases = [("open", 5, 5), ("in the background", 6, 6), ("closed", 7, 7), ("told a day late", 8, 9)]
+    stamps = {what: page.evaluate(f"{RING}({when}, {before})") for what, _, when in cases}
+    for what, ahead, _ in cases:
         title = f"Ring {what}"
         page.evaluate(f"{TODOS}.add({{ title: {json.dumps(title)}, deadline: {DAY}({ahead}) }})")
-    page.wait_for(f"!!{held('Ring closed')}", "the todos that should ring")
+    page.wait_for(f"!!{held('Ring told a day late')}", "the todos that should ring")
     time.sleep(3)
     (PHONE.shots / "alarms-ring.txt").write_text("\n".join(alarms()), encoding="utf-8")
+    held_now = rings_set()
+    say(f"Orden's alarms before the clock moves: {held_now}")
+    for what, ahead, _ in cases:
+        at = page.evaluate(f"{DAY}({ahead})")
+        if not any(one.startswith(at) and "within" not in one for one in held_now):
+            wrong(f"no exact alarm is set on {at} for the todo that should ring with the app {what}")
     try:
-        for what, ahead in cases:
+        for what, ahead, _ in cases:
             title = f"Ring {what}"
-            stamp = page.evaluate(f"{RING}({ahead}, {before})") if PHONE.lives() else None
             if what == "in the background":
                 adb("shell", "input", "keyevent", "3")
                 time.sleep(2)
@@ -479,11 +501,8 @@ def rings() -> None:
                 time.sleep(2)
                 alive = adb("shell", "pidof", PHONE.package, check=False).strip()
                 say(f"the app's process after am kill: {alive or 'gone'}")
-            if stamp is None:
-                wrong(f"no page to read the ring time for {what}")
-                continue
             woke = false_wakeups()
-            clock_to(stamp)
+            clock_to(stamps[what])
             until = time.monotonic() + 150
             while time.monotonic() < until and not phone_kit.notified(PHONE.package, title):
                 time.sleep(3)
@@ -548,10 +567,9 @@ def steps(worker: harness.Worker) -> None:
         today()
         PHONE.memory(opens_and_closes)
         PHONE.background(PHONE.asked)
+    typed_in_every_shape()
     rings()
     counted("Cold", COLD_ADDS, cold)
-    today()
-    typed_in_every_shape()
     PHONE.released()
 def main() -> int:
     return PHONE.run(
