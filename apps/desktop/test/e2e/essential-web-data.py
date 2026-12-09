@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 from harness import ROOT, Drive, Native, end, identifier_of
 
 NEEDS = ("native",)
-DRIVE = Drive(__file__, served=False, known={"Apart's tile did not open it as an essential": "#2313"})
+DRIVE = Drive(__file__, served=False)
 say, wrong = DRIVE.say, DRIVE.wrong
 SPACE = "Essential web data"
 OWN = "3f9a0c17e2b4d685"
@@ -38,7 +38,7 @@ class Site(http.server.BaseHTTPRequestHandler):
         pass
 PRELUDE = """
 const ws = orden.workspace
-const wait = async (ok, ms = 30000) => {
+const wait = async (ok, ms = 10000) => {
   const until = performance.now() + ms
   for (;;) {
     const got = await ok()
@@ -47,23 +47,27 @@ const wait = async (ok, ms = 30000) => {
     await new Promise((go) => setTimeout(go, 100))
   }
 }
-const named = (name) => ws.tabs.find((one) => one.kind === 'web' && one.path?.endsWith(`/${name}.url`))
+const named = (name) => ws.tabs.find((one) => one.kind === 'web' && one.path?.replace(/\\\\/g, '/').endsWith(`/${name}.url`))
 """
-def ask(app: Any, body: str, seconds: float = 90) -> Any:
-    return app.ask(f"(async () => {{ {PRELUDE}\n{body} }})()", seconds)
+def ask(app: Any, step: str, body: str) -> Any:
+    said = app.ask(f"(async () => {{ {PRELUDE}\n{body} }})()", 90)
+    if isinstance(said, dict) and "error" in said:
+        raise SystemExit(f"{step}: {said['error']}")
+    return said
 def tab_of(app: Any, name: str) -> dict[str, Any]:
     said = ask(
         app,
+        f"finding the tab of {name}",
         f"""
         const tab = await wait(() => named({json.dumps(name)}))
-        if (!tab) return null
-        await wait(() => orden.pages.of(tab.id).live)
+        if (!tab) return {{ missing: `no web tab of {name}.url among ${{JSON.stringify(ws.tabs.map((one) => one.path))}}` }}
+        if (!(await wait(() => orden.pages.of(tab.id).live))) return {{ missing: `its page never went live: ${{orden.pages.of(tab.id).url}}` }}
         const page = orden.pages.of(tab.id)
         return {{ id: tab.id, store: page.store ?? null, essential: tab.essential, live: page.live,
                  inStrip: ws.tabsIn(tab.paneId).includes(tab) }}
         """,
     )
-    if not isinstance(said, dict):
+    if not isinstance(said, dict) or "missing" in said:
         raise SystemExit(f"{name} never came up: {said}")
     return said
 def origin_of(address: str) -> str:
@@ -72,6 +76,7 @@ def origin_of(address: str) -> str:
 def seen(app: Any, tab: str, address: str) -> str:
     said = ask(
         app,
+        f"going to {address}",
         f"""
         const id = {json.dumps(tab)}
         await orden.pages.go(id, {json.dumps(address)})
@@ -83,9 +88,10 @@ def seen(app: Any, tab: str, address: str) -> str:
         """,
     )
     return str(said)
-def press_tile(app: Any, name: str) -> Any:
-    return ask(
+def press_tile(app: Any, name: str) -> None:
+    said = ask(
         app,
+        f"pressing the tile of {name}",
         f"""
         const tile = await wait(() => document.querySelector('.orden-tile[aria-label={json.dumps(name)}]'))
         if (!tile) return 'no tile'
@@ -93,9 +99,16 @@ def press_tile(app: Any, name: str) -> Any:
         return true
         """,
     )
+    if said is not True:
+        raise SystemExit(f"pressing the tile of {name}: {said}")
+def opened(app: Any, name: str) -> None:
+    said = app.open(f"{name}.url", SPACE)
+    if not isinstance(said, dict) or not said.get("ok"):
+        raise SystemExit(f"opening {name}.url: {said}")
 def keep(app: Any, name: str) -> Any:
     return ask(
         app,
+        f"keeping {name}",
         f"""
         const path = `${{ws.activeSpace.root}}/{name}.url`
         ws.bookmarks.toggle(ws.bookmarks.forEntry({{ path, is_dir: false }}))
@@ -125,14 +138,15 @@ def drive(_browser: object) -> None:
     native.start()
     port, secret = switch.endpoint(identifier, 90, unlike=port)
     asked = switch.App(port, secret)
-    ask(asked, "await wait(() => performance.getEntriesByName('orden: launch order finished').length > 0, 60000); return true")
-    asked.open("Shared.url", SPACE)
+    if not ask(asked, "waiting for the launch", "return !!(await wait(() => performance.getEntriesByName('orden: launch order finished').length > 0, 20000))"):
+        raise SystemExit("the launch order never finished")
+    opened(asked, "Shared")
     shared = tab_of(asked, "Shared")
     say(f"kept: {keep(asked, 'Apart')}")
-    say(f"pressed: {press_tile(asked, 'Apart')}")
+    press_tile(asked, "Apart")
     apart = tab_of(asked, "Apart")
     say(f"apart {apart}, shared {shared}")
-    if "error" in apart or apart["essential"] is None or apart["inStrip"]:
+    if apart["essential"] is None or apart["inStrip"]:
         wrong(f"Apart's tile did not open it as an essential: {apart}")
         return
     if apart["store"] != f"note_{OWN}":
@@ -148,8 +162,8 @@ def drive(_browser: object) -> None:
         wrong(f"the essential's page saw {one}, not its own sign-in")
     if other != "cookie:who=shared":
         wrong(f"a normal web tab saw {other}, not the shared sign-in")
-    ask(asked, "ws.close(named('Apart').id); return true")
-    asked.open("Apart.url", SPACE)
+    ask(asked, "closing Apart", "ws.close(named('Apart').id); return true")
+    opened(asked, "Apart")
     strip = tab_of(asked, "Apart")
     press_tile(asked, "Apart")
     time.sleep(1)
