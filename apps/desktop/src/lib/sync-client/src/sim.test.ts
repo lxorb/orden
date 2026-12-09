@@ -54,6 +54,12 @@ describe('random walks, the engine as every device', () => {
   test.each(ONCE_FAILED)('seed %i, which once failed, holds every check', async (seed) => {
     expect(await walked(seed, 1)).toEqual([])
   })
+  test.fails(
+    'known failure: seed 3012151 loses words typed where an outside file edit cut text (lxorb/orden-issues#2049)',
+    async () => {
+      expect((await engine({ seed: 3012151 })).failures).toEqual([])
+    },
+  )
 })
 describe('the tree walked at random, the engine as every device', () => {
   const SEEDS = 40
@@ -94,7 +100,9 @@ describe('the tree walked at random, the engine as every device', () => {
     [1039006626, 'web'] as const,
     [415934076, 'web'] as const,
     ...[50, 144, 554, 623, 1368, 1665, 1884, 1915, 2190].map((seed) => [seed, 'tree'] as const),
-    ...[455, 771, 2254].map((seed) => [seed, 'web'] as const),
+    ...[455, 771, 2254, 3003808, 3004075, 3009357, 3014156].map((seed) => [seed, 'web'] as const),
+    ...[3000695, 3007508].map((seed) => [seed, 'tree'] as const),
+    [3007159, 'order'] as const,
   ])('seed %i of the %s on many devices loses no restore and no words', async (seed, mix) => {
     expect((await engine(crowded(seed, mix))).failures).toEqual([])
   })
