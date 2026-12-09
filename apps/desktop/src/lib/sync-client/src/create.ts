@@ -459,8 +459,11 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
   return changes
 }
 async function ownPlace(core: Core, space: SpaceState, id: string, asked: string): Promise<string> {
-  const want = space.paths().get(id)
-  if (want === undefined || space.key(want) === space.key(asked) || space.at(want)) return asked
+  const wanted = space.paths().get(id)
+  if (wanted === undefined) return asked
+  const parent = space.entries.get(space.entries.get(id)?.parent ?? '')
+  const want = parent?.local_path ? joined(parent.local_path, nameOf(wanted)) : wanted
+  if (space.key(want) === space.key(asked) || space.at(want)) return asked
   const full = (at: string) => core.world.join(space.row.root, at)
   if (await core.world.disk.exists(full(want))) return asked
   try {
