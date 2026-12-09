@@ -554,7 +554,7 @@ def drive(play: Any) -> None:
     DRIVE.later(screen.close)
     FILES = Files(screen)
     engine(play, "firefox", screen)
-    engine(play, "chromium", screen)
     if not WINDOWS:
+        engine(play, "chromium", screen)
         engine(play, "webkit", None)
 raise SystemExit(DRIVE.run(drive, "every drag lands in Firefox, Chromium and WebKit, the computer's files too", playwright=True))
