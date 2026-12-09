@@ -63,9 +63,9 @@ SETUP = """(base) => {
   ai.update(made.id, { name: 'Fake', baseUrl: base, model: 'fake-small' })
   ai.setDefault(made.id)
 }"""
-FACE = "document.querySelectorAll('.ask .talk [data-motion=\"shimmer\"]').length"
+FACE = "document.querySelectorAll('.ask .talk .orden-pulse').length"
 MOVES = """() => {
-  const face = document.querySelector('.ask .talk [data-motion="shimmer"]')
+  const face = document.querySelector('.ask .talk .orden-pulse')
   const box = face?.getBoundingClientRect()
   const talk = document.querySelector('.ask .talk').getBoundingClientRect()
   return !!face && box.bottom <= talk.bottom + 1 && face.getAnimations().some((one) => one.playState === 'running')

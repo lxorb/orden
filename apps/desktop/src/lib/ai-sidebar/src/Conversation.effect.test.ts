@@ -99,7 +99,7 @@ test('a file sent along is named without Orden’s own ending, and a real file k
   ])
   void drawn.close()
 })
-test('the face shimmers under an answer under way, whatever it holds so far, and goes with its end (lxorb/orden-issues#1743)', () => {
+test('the dot pulses under an answer under way, whatever it holds so far, and goes with its end (lxorb/orden-issues#1743)', () => {
   const words = { kind: 'text', text: 'A short update.' }
   const tool = { kind: 'tool', id: 't', verb: 'bash', args: {}, state: 'ok' }
   for (const parts of [[], [words], [words, tool]]) {
@@ -107,7 +107,7 @@ test('the face shimmers under an answer under way, whatever it holds so far, and
     for (const working of [true, false]) {
       panel.working = () => working
       const drawn = draw()
-      expect(drawn.target.querySelectorAll('[data-motion="shimmer"]')).toHaveLength(working ? 1 : 0)
+      expect(drawn.target.querySelectorAll('.orden-pulse')).toHaveLength(working ? 1 : 0)
       void drawn.close()
     }
   }

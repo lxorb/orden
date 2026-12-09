@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Mascot } from '../../mascot/src/api'
+  import { Pulse } from '../../ui-kit/src/api'
 </script>
 
-<div class="thinking" aria-hidden="true"><Mascot mood="thinking" size={24} endless /></div>
+<div class="thinking" aria-hidden="true"><Pulse /></div>
 
 <style>
   .thinking {

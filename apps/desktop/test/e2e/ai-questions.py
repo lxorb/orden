@@ -71,7 +71,7 @@ TOOLS = """async () => {
   window.__asking = asking
   window.__chat = await window.ordenApp.aiChats()
 }"""
-FACE = "document.querySelectorAll('.ask .talk [data-motion=\"shimmer\"]').length"
+FACE = "document.querySelectorAll('.ask .talk .orden-pulse').length"
 ENDED = "window.__chat.running.length === 0"
 WAITING = "window.__asking.waiting.length"
 def ready(page: Page, origin: str | None) -> None:
