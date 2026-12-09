@@ -235,7 +235,7 @@ jobs:
             Windows) python "${drive[@]}" ;;
             *)
               python3 -m venv "$RUNNER_TEMP/follows"
-              "$RUNNER_TEMP/follows/bin/pip" install --quiet pyobjc-framework-Quartz
+              "$RUNNER_TEMP/follows/bin/pip" install --quiet pyobjc-framework-Quartz pyobjc-framework-ApplicationServices
               "$RUNNER_TEMP/follows/bin/python" "${drive[@]}"
               ;;
           esac

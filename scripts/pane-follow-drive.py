@@ -74,6 +74,34 @@ def glide(app: App, move: Any, start: tuple[float, float], end: tuple[float, flo
         y = start[1] + (end[1] - start[1]) * one / steps
         move(*screen(inner, x, y))
         time.sleep(0.04)
+KEY = "return (await window.__TAURI_INTERNALS__.invoke('plugin:window|is_focused', { label: 'main' })) || null"
+def refuse_prompts() -> list[str]:
+    import Quartz
+    from ApplicationServices import AXUIElementCopyAttributeValue, AXUIElementCreateApplication, AXUIElementPerformAction
+    def ax(element: Any, name: str) -> Any:
+        error, value = AXUIElementCopyAttributeValue(element, name, None)
+        return value if error == 0 else None
+    def within(element: Any, depth: int = 0) -> list[Any]:
+        return [element] + ([one for child in ax(element, "AXChildren") or [] for one in within(child, depth + 1)] if depth < 6 else [])
+    listed = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or []
+    refused = []
+    for pid in {int(one["kCGWindowOwnerPID"]) for one in listed if one.get("kCGWindowOwnerName") == "UserNotificationCenter"}:
+        for window in ax(AXUIElementCreateApplication(pid), "AXWindows") or []:
+            parts = within(window)
+            no = next((one for one in parts if ax(one, "AXRole") == "AXButton" and str(ax(one, "AXTitle") or "").startswith("Don")), None)
+            if no is not None and AXUIElementPerformAction(no, "AXPress") == 0:
+                refused.append(" ".join(str(ax(one, "AXValue") or "") for one in parts if ax(one, "AXRole") == "AXStaticText"))
+    return refused
+def in_front(app: App, pid: int) -> None:
+    forward(app, pid)
+    if sys.platform != "darwin":
+        return
+    for prompt in refuse_prompts():
+        print(f"refused a system prompt over the window: {prompt}", flush=True)
+    subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of (first process whose unix id is {pid}) to true'], check=False, timeout=30)
+    forward(app, pid)
+    if app.until(KEY, 15) is not True:
+        raise SystemExit("the window never became the key window, and macOS gives a window that is not key no pointer moves")
 def followed(app: App, pane: str) -> float | None:
     began = time.monotonic()
     while time.monotonic() - began < 2:
@@ -112,13 +140,15 @@ def main() -> int:
         if app.eval("return orden.workspace.device.paneFollowsPointer") is not True:
             app.eval("orden.workspace.device.followPointer(true); return true")
         time.sleep(1.5)
-        forward(app, process.pid)
+        in_front(app, process.pid)
         time.sleep(0.5)
         move = mover()
         left, right = (app.eval(BOX % stage[side]) for side in ("left", "right"))
         if not isinstance(left, dict) or not isinstance(right, dict):
             raise SystemExit(f"the panes have no place: {left} {right}")
         for turn in range(3):
+            if turn:
+                in_front(app, process.pid)
             glide(app, move, middle(left), middle(left), 2)
             if followed(app, stage["left"]) is None:
                 wrong.append(f"turn {turn + 1}: the pointer on the note did not make its pane active")
