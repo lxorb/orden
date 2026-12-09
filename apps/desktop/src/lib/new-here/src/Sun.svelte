@@ -13,10 +13,10 @@
     aimed,
     arcPath,
     at as pointAt,
-    bridgePiece,
     centreOf,
     HUB,
     GAP,
+    hovered,
     INNER,
     LIFT,
     middleOf,
@@ -129,25 +129,17 @@
       dial.aim = RESTING
     }, LEAVING)
   }
-  function hovered(target: EventTarget | null): { slot: number | null; index: number | null } {
-    const element = target instanceof Element ? target : null
-    const group = element?.closest<SVGElement>('[data-slot]')
-    if (!group) return { slot: null, index: null }
-    const slot = Number(group.dataset.slot)
-    const option = element?.closest<SVGElement>('[data-index]')
-    if (!option) return { slot, index: null }
-    if (dial.open !== slot) return { slot: null, index: null }
-    return { slot, index: Number(option.dataset.index) }
-  }
   function hover(event: PointerEvent) {
     if (touch || event.pointerType === 'touch' || drag?.moved || locked) return
-    const { slot, index } = hovered(event.target)
-    if (slot === null) {
+    const point = dialPoint(event.clientX, event.clientY)
+    if (!point) return
+    const { open, index } = hovered(point[0], point[1], dial.open, counts)
+    if (open === null) {
       if (dial.open !== null || dial.index !== null) closeSoon()
       return
     }
     calm()
-    if (dial.open !== slot || dial.index !== index || dial.hub) dial.aim = { hub: false, open: slot, index }
+    if (dial.open !== open || dial.index !== index || dial.hub) dial.aim = { hub: false, open, index }
   }
   function leave(event: PointerEvent) {
     if (touch || event.pointerType === 'touch' || drag?.moved || locked) return
@@ -158,10 +150,10 @@
     return svg && 'getScreenCTM' in svg ? svg.getScreenCTM() : null
   }
   function dialPoint(x: number, y: number): Point | null {
-    const matrix = screenMatrix()
-    if (!matrix) return null
-    const point = new DOMPoint(x, y).matrixTransform(matrix.inverse())
-    return [point.x, point.y]
+    const box = root?.getBoundingClientRect()
+    if (!box?.width) return null
+    const unit = (REACH * 2) / box.width
+    return [(x - box.left) * unit - REACH, (y - box.top) * unit - REACH]
   }
   function aimAt(x: number, y: number): { slot: number; index: number } | null {
     const found = aimed(x, y, dial.open, counts)
@@ -220,6 +212,15 @@
     relax()
     dial.aim = RESTING
   }
+  function pressed(event: MouseEvent): { slot: number | null; index: number | null } {
+    const point = dialPoint(event.clientX, event.clientY)
+    const over = point && hovered(point[0], point[1], dial.open, counts)
+    if (over && over.open !== null) return { slot: over.open, index: over.index }
+    const element = event.target instanceof Element ? event.target : null
+    const group = element?.closest<SVGElement>('[data-slot]')
+    const option = element?.closest<SVGElement>('[data-index]')
+    return { slot: group ? Number(group.dataset.slot) : null, index: option ? Number(option.dataset.index) : null }
+  }
   function click(event: MouseEvent) {
     if (swallow) {
       swallow = false
@@ -232,14 +233,10 @@
       oncentre?.()
       return
     }
-    const group = element?.closest<SVGElement>('[data-slot]')
-    if (!group) return
-    const slot = Number(group.dataset.slot)
-    const found = slots[slot]
-    if (!found) return
-    const option = element?.closest<SVGElement>('[data-index]')
-    if (option && dial.open === slot) {
-      const index = Number(option.dataset.index)
+    const { slot, index } = pressed(event)
+    const found = slot === null ? undefined : slots[slot]
+    if (slot === null || !found) return
+    if (index !== null && dial.open === slot) {
       onpick(slot, index, event.shiftKey ? 'others' : 'click')
       return
     }
@@ -250,12 +247,8 @@
     if (touch || dial.open !== slot) dial.aim = dial.open === slot ? MIDDLE : { hub: false, open: slot, index: null }
   }
   function menu(event: MouseEvent) {
-    const element = event.target instanceof Element ? event.target : null
-    const option = element?.closest<SVGElement>('[data-index]')
-    const group = element?.closest<SVGElement>('[data-slot]')
-    if (!option || !group) return
-    const slot = Number(group.dataset.slot)
-    const index = Number(option.dataset.index)
+    const { slot, index } = pressed(event)
+    if (slot === null || index === null) return
     if (!slots[slot]?.kinds[index]?.others) return
     event.preventDefault()
     onpick(slot, index, 'others')
@@ -326,7 +319,6 @@
       {@const count = slot.kinds.length}
       {@const open = dial.open === at}
       <g class="group" data-slot={at} data-line={slot.line}>
-        <path class="bridge" d={open ? arcPath(bridgePiece(at, count, slots.length)) : ''} />
         {#each slot.kinds as one, index (one.kind)}
           {@const piece = pieceOf(at, index, one, count)}
           {@const grown = motion.grow(at, one.kind).value}
@@ -445,9 +437,6 @@
       fill var(--dur-fast) var(--ease-out),
       stroke var(--dur-fast) var(--ease-out);
   }
-  .bridge {
-    fill: transparent;
-  }
   .glyph {
     color: var(--muted);
     stroke: currentColor;
@@ -499,7 +488,7 @@
   .option {
     cursor: default;
     filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 0%, transparent));
-    transition: filter var(--dur-base) var(--ease-out);
+    transition: filter var(--dur-fast) var(--ease-out);
   }
   .option.picked {
     filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 45%, transparent));
@@ -543,10 +532,12 @@
     border-color: var(--line-strong);
     color: var(--text);
   }
-  .hub:hover {
-    background: var(--surface-hover);
-    border-color: var(--line-strong);
-    color: var(--text);
+  @media (hover: hover) {
+    .hub:hover {
+      background: var(--surface-hover);
+      border-color: var(--line-strong);
+      color: var(--text);
+    }
   }
   .hub kbd {
     font-family: var(--font-mono);

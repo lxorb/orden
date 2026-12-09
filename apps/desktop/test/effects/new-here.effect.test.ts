@@ -3,6 +3,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import NewHere from '../../src/lib/new-here/src/NewHere.svelte'
 import { EXPERIMENTAL_WORD, hiddenKinds, PASS_WORD } from '../../src/lib/gates/src/api'
+import { at, REACH } from '../../src/lib/new-here/src/sun-shape'
 import { viewport } from '../../src/lib/ui-kit/src/viewport.svelte'
 import { tabOverview, workspace } from '../../src/lib/workspace/src/api'
 import { idle, settle } from './settle'
@@ -297,12 +298,22 @@ test('makes nothing twice while one kind is on its way', async () => {
   expect(made).toEqual(['note'])
 })
 const shape = (kind: string) => option(kind)?.querySelector('.shape')?.getAttribute('d') ?? ''
-function pointer(type: string, on: Element | null) {
-  const event = new MouseEvent(type, { bubbles: true, cancelable: true })
-  Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: 'mouse' } })
-  on?.dispatchEvent(event)
+function pointAt(type: string, reach: number, angle: number, pointerType = 'mouse') {
+  const sun = target.querySelector<HTMLElement>('.sun')
+  if (!sun) throw new Error('no sun')
+  sun.getBoundingClientRect = () => new DOMRect(100, 50, REACH * 2, REACH * 2)
+  const [x, y] = at(reach, angle)
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    clientX: 100 + REACH + x,
+    clientY: 50 + REACH + y,
+  })
+  Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: pointerType } })
+  sun.dispatchEvent(event)
   flushSync()
 }
+const hoverAt = (reach: number, angle: number, pointerType?: string) =>
+  pointAt('pointermove', reach, angle, pointerType)
 async function fannedOut(kind: string) {
   await vi.waitFor(async () => {
     const was = shape(kind)
@@ -326,18 +337,46 @@ test('opens a quarter once, never starting over when the kinds here are read aga
 test('and never while the pointer walks from option to option', async () => {
   makers()
   here()
-  pointer('pointermove', quarter('notes'))
+  hoverAt(100, 0)
   expect(opened()).toBe('notes')
   await fannedOut('pages')
   const open = shape('note')
   for (const kind of ['note', 'canvas', 'pages', 'canvas', 'note']) {
-    pointer('pointermove', option(kind))
+    hoverAt(230, { note: -46, canvas: 0, pages: 46 }[kind] ?? 0)
     expect(picked()).toBe(kind)
     await settle()
   }
-  pointer('pointermove', quarter('notes'))
+  hoverAt(100, 0)
   await fannedOut('note')
   expect(shape('note')).toBe(open)
+})
+test('lights the option under a pointer that got there before it grew, and keeps the quarter open (lxorb/orden-issues#1803)', async () => {
+  makers()
+  here()
+  hoverAt(100, 0)
+  hoverAt(230, 46)
+  expect(picked()).toBe('pages')
+  await idle(250)
+  expect(opened()).toBe('notes')
+  expect(picked()).toBe('pages')
+})
+test('a click there opens it, before it grew (lxorb/orden-issues#1803)', async () => {
+  const made = makers()
+  here()
+  hoverAt(100, 0)
+  hoverAt(230, 46)
+  pointAt('click', 230, 46)
+  await vi.waitFor(() => {
+    expect(made).toEqual(['pages'])
+  }, SOON)
+})
+test('a finger moving over the wheel lights nothing (lxorb/orden-issues#1803)', () => {
+  makers()
+  here()
+  hoverAt(100, 0, 'touch')
+  hoverAt(230, 46, 'touch')
+  expect(opened()).toBeNull()
+  expect(picked()).toBeNull()
 })
 test('opens the overview from the middle', () => {
   makers()

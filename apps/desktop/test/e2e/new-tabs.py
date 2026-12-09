@@ -352,6 +352,8 @@ def nothing_open(page) -> None:
     if not all(here["marks"]):
         wrong(f"an option wears no mark at all: {here['marks']}")
     page.screenshot(path=str(SHOTS / "nothing-open.png"))
+    glow(page)
+    page.keyboard.press("Space")
     page.keyboard.press("ArrowUp")
     page.wait_for_timeout(250)
     if page.evaluate(HERE)["open"] != "notes":
@@ -374,6 +376,46 @@ def nothing_open(page) -> None:
     else:
         say("Enter                  -> an unsaved notebook")
     held_over_the_buttons(page)
+GLOWS = """() => {
+  window.glows = { moved: null, lit: null }
+  const sun = document.querySelector('[data-new-here] .sun')
+  sun.addEventListener('pointermove', () => (window.glows.moved = performance.now()), { once: true, capture: true })
+  const look = () => {
+    const one = sun.querySelector('.option.picked')
+    const alpha = one ? Number(/\\/ ([\\d.]+)\\)/.exec(getComputedStyle(one).filter)?.[1] ?? 0) : 0
+    if (alpha > 0.1 && Number(getComputedStyle(one).opacity) > 0.2) {
+      window.glows.lit = performance.now()
+      window.glows.kind = one.dataset.kind
+    } else if (sun.isConnected) requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+}"""
+SPOT = """([reach, angle]) => {
+  const box = document.querySelector('[data-new-here] .sun').getBoundingClientRect()
+  const turn = ((angle - 90) * Math.PI) / 180
+  const unit = box.width / 680
+  return [box.x + box.width / 2 + reach * unit * Math.cos(turn), box.y + box.height / 2 + reach * unit * Math.sin(turn)]
+}"""
+def glow(page) -> None:
+    say("--- the light under the pointer (lxorb/orden-issues#1803) ---")
+    for name, rest, most in (("settled", 1200, 100), ("half grown", 100, 100), ("not grown yet", 0, 200)):
+        for kind, angle in (("note", -46), ("canvas", 0), ("pages", 46)):
+            page.mouse.move(2, 2)
+            page.wait_for_timeout(700)
+            onto = page.evaluate(SPOT, [230, angle])
+            page.mouse.move(*page.evaluate(SPOT, [100, 0]))
+            page.wait_for_timeout(rest)
+            page.evaluate(GLOWS)
+            page.mouse.move(*onto)
+            settles(page, "() => window.glows.lit !== null", 1000)
+            seen = page.evaluate("() => window.glows")
+            took = None if seen["lit"] is None else round(seen["lit"] - seen["moved"])
+            if took is None or took > most or seen["kind"] != kind:
+                wrong(f"{kind}, {name}: the light came after {took} ms on {seen.get('kind')}, not within {most}")
+            else:
+                say(f"{kind:<8}{name:<15}-> lit after {took} ms")
+    page.mouse.move(2, 2)
+    page.wait_for_timeout(700)
 def held_over_the_buttons(page) -> None:
     say("--- Ctrl+T over an empty pane ---")
     page.evaluate(

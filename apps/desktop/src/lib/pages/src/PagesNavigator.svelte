@@ -439,8 +439,8 @@
     background: var(--surface);
     cursor: pointer;
     transition:
-      border-color var(--dur-base) var(--ease-out),
-      box-shadow var(--dur-base) var(--ease-out);
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
   }
   .page canvas {
     display: block;

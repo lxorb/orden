@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   aimed,
+  hovered,
   angleOf,
   arcPath,
   at,
@@ -122,5 +123,24 @@ describe('the morph', () => {
     const [x, y] = outline[0] ?? [0, 0]
     expect(Math.hypot(x, y)).toBeCloseTo(piece.outer)
     expect(x).toBeLessThan(0)
+  })
+})
+
+describe('a pointer over the wheel (lxorb/orden-issues#1803)', () => {
+  const counts = [3, 1, 2]
+  test('opens the quarter it is over, and nothing from the middle or past a closed quarter', () => {
+    expect(hovered(...at((HUB + INNER) / 2, 0), null, counts)).toEqual({ open: 0, index: null })
+    expect(hovered(...at((HUB + INNER) / 2, 120), 0, counts)).toEqual({ open: 1, index: null })
+    expect(hovered(...at(HUB - 1, 0), 0, counts)).toEqual({ open: null, index: null })
+    expect(hovered(...at(RING + 40, 0), null, counts)).toEqual({ open: null, index: null })
+  })
+  test('picks each option by the place it ends up at, also between two of them', () => {
+    const picked = [-68, -46, -24, -22, 0, 22, 24, 46, 68].map((angle) => hovered(...at(RING + 60, angle), 0, counts))
+    expect(picked.map((one) => one.index)).toEqual([0, 0, 0, 1, 1, 1, 2, 2, 2])
+    expect(hovered(...at(RING - 4, 46), 0, counts)).toEqual({ open: 0, index: null })
+  })
+  test('is off the wheel past the ends and the rim of the open options', () => {
+    expect(hovered(...at(RING + 60, 72), 0, counts).open).toBeNull()
+    expect(hovered(...at(OUTER + 20, 0), 0, counts).open).toBeNull()
   })
 })

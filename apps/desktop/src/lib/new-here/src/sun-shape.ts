@@ -81,11 +81,6 @@ export function quarterPiece(slot: number, slots = SLOTS): Piece {
   const half = 180 / Math.max(1, slots)
   return { inner: HUB, outer: INNER, from: middle - half, to: middle + half }
 }
-export function bridgePiece(slot: number, count: number, slots = SLOTS): Piece {
-  const half = (count * spanOf(count)) / 2
-  const middle = middleOf(slot, slots)
-  return { inner: INNER - 2, outer: RING + LIFT + 2, from: middle - half, to: middle + half }
-}
 export function optionPiece(
   slot: number,
   index: number,
@@ -135,6 +130,23 @@ export function aimed(x: number, y: number, open: number | null, counts: readonl
   if (open !== null && kept !== null) return { open, index: kept, pull: Math.max(0, reach - OUTER) }
   if (there === null) return { open, index: null, pull: 0 }
   return { open: slot, index: optionAt(slot, there, angle, true, slots), pull: Math.max(0, reach - OUTER) }
+}
+export function hovered(
+  x: number,
+  y: number,
+  open: number | null,
+  counts: readonly (number | null)[],
+): Omit<Aimed, 'pull'> {
+  const reach = Math.hypot(x, y)
+  const outside = { open: null, index: null }
+  if (reach < HUB) return outside
+  if (reach < INNER) return { open: slotOf(x, y, counts.length), index: null }
+  const count = open === null ? null : (counts[open] ?? null)
+  if (open === null || count === null || reach > OUTER + LIFT) return outside
+  const angle = angleOf(x, y)
+  const off = ((angle - middleOf(open, counts.length) + 540) % 360) - 180
+  if (Math.abs(off) > (count * spanOf(count)) / 2) return outside
+  return { open, index: reach < RING ? null : optionAt(open, count, angle, true, counts.length) }
 }
 
 export function outlineOf(piece: Piece, each: number): Point[] {
