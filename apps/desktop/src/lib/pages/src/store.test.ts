@@ -219,6 +219,67 @@ describe('the two fits and the zoom in between', () => {
     expect(again.store.camera.scale).toBeCloseTo((800 - 56) / A4.width, 6)
   })
 })
+describe('a pane that changes', () => {
+  const SIZES = [
+    [800, 500],
+    [1900, 1000],
+    [0, 0],
+    [1000, 400],
+    [1180, 722],
+  ] as const
+  const topOf = (store: InstanceType<typeof PagesStore>, number: number) =>
+    ((store.pages[number - 1]?.y ?? 0) - store.top) * store.camera.scale
+  test.each([null, 0.8])('keeps the page read at the top, with a zoom of %s chosen', (chosen) => {
+    const { store } = ofPages(3)
+    if (chosen) store.zoomTo(chosen)
+    for (const number of [1, 2]) {
+      store.turnTo(number)
+      for (const [width, height] of SIZES) {
+        store.measured(width, height)
+        expect(topOf(store, number)).toBeCloseTo(28, 6)
+        expect(store.camera.scale).toBe(chosen ?? store.opening)
+      }
+    }
+  })
+  test('keeps it after a restart in another window too', () => {
+    const first = ofPages(3, '/space/Again.pages')
+    first.store.turnTo(2)
+    first.store.part()
+    const again = opened(first.note.text, '/space/Again.pages', { width: 900, height: 400 })
+    expect(topOf(again.store, 2)).toBeCloseTo(28, 6)
+  })
+  test('is centred again when a wider pane has room for a page that was moved aside', () => {
+    const { store } = ofPages(2)
+    store.zoomTo(1)
+    store.measured(500, 722)
+    store.camera = store.held({ ...store.camera, x: 1000 })
+    expect(store.camera.x).toBeGreaterThan(100)
+    store.measured(1180, 722)
+    expect(store.camera.x).toBe(0)
+  })
+  test('leaves the zoom alone while the keyboard is up, and fits again once it is down', () => {
+    const { store } = ofPages(2)
+    const was = store.camera.scale
+    viewport.typing = true
+    try {
+      store.measured(1180, 320)
+      expect(store.camera.scale).toBe(was)
+    } finally {
+      viewport.typing = false
+    }
+    store.measured(1180, 320)
+    expect(store.camera.scale).toBe(store.opening)
+    expect(store.camera.scale).toBeLessThan(was)
+  })
+  test('fits a notebook whose pages arrive after it was measured', () => {
+    const first = ofPages(2, '/space/Late.pages')
+    first.store.part()
+    const late = opened('{}', '/space/Late.pages', { width: 700, height: 722 })
+    late.store.edit(readCanvas(first.note.text))
+    late.store.measured(700, 722)
+    expect(late.store.camera.scale).toBeCloseTo((700 - 56) / A4.width, 6)
+  })
+})
 describe('turning to a page', () => {
   test('puts its top at the top of the pane', () => {
     const { store } = ofPages(4)

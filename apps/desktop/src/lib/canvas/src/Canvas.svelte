@@ -27,6 +27,7 @@
     ctrlWheelZoom,
     graphPoint,
     heldGestures,
+    intoSight,
     panned,
     pinching,
     screenPoint,
@@ -473,9 +474,7 @@
       const node = store.canvas.nodes.find((one) => one.id === id)
       if (!node) return
       const { top, bottom } = screenBox(node)
-      const low = bottom - (room - CARD_MARGIN)
-      const high = CARD_MARGIN - top
-      const by = low > 0 ? Math.min(low, -high) : high > 0 ? -high : 0
+      const by = intoSight(top, bottom, room, CARD_MARGIN)
       if (by) store.camera = panned(camera, 0, -by)
     })
   })

@@ -9,6 +9,7 @@ import {
   pageShowing,
   settled,
 } from '@orden/markdown/pages'
+import { untrack } from 'svelte'
 import { type Camera, clampScale, PAPER_CLOSEST, zoomed } from '../../camera/src/api'
 import { type Canvas, canvasRuns, type PageNode, readCanvas, takeParsed } from '@orden/markdown/canvas'
 import { strokeBox } from '../../plane/src/api'
@@ -28,7 +29,9 @@ const SNAP_SETTLE = 200
 export class PagesStore extends CanvasStore {
   constructor(tab: Tab) {
     super(tab)
-    if (this.restored?.chose === true) this.tab.zoomChosen = true
+    if (!this.restored) return
+    this.tab.zoomChosen = this.restored.chose === true
+    this.tab.cameraHeight = this.restored.height ?? 0
   }
   pane = $state.raw<{ width: number; height: number }>({ width: 0, height: 0 })
   outline = $state.raw<readonly PdfHeading[]>([])
@@ -44,17 +47,26 @@ export class PagesStore extends CanvasStore {
     return { file, note: this.path, root, shared: this.tab.note.shared }
   }
   measured(width: number, height: number) {
-    const was = this.pane
-    if (was.width === width && was.height === height) return
-    this.pane = { width, height }
-    if (this.chose || !width || !height || !this.widest) return
-    if (this.framed) this.open()
+    if (!width || !height) return
+    const was = untrack(() => this.pane)
+    const resized = was.width !== width || was.height !== height
+    if (resized) this.pane = { width, height }
+    const { opening } = this
+    const typing = viewport.typing && was.width === width
+    untrack(() => {
+      if (!this.framed || !this.widest) return
+      const { scale, x } = this.camera
+      if (this.chose || typing) {
+        if (resized) this.stand(scale, this.line, x)
+      } else if (resized || scale !== opening) this.open()
+    })
   }
   private theirs() {
     this.chose = true
   }
   protected override get keptView(): KeptView {
-    return this.chose ? { ...this.camera, chose: true } : this.camera
+    const view = { ...this.camera, height: this.tab.cameraHeight }
+    return this.chose ? { ...view, chose: true } : view
   }
   get pages() {
     return pagesOf(this.canvas)
@@ -140,9 +152,16 @@ export class PagesStore extends CanvasStore {
     if (!scale || !this.pane.height) return
     this.halt()
     this.stillZoom()
-    const down = this.pane.height / scale
-    const y = keepTop ? this.top + down / 2 : down / 2 - MARGIN / scale
-    this.camera = this.held({ x: 0, y, scale })
+    this.stand(scale, keepTop ? this.line : 0)
+  }
+  private get line(): number {
+    const { y, scale } = this.camera
+    return y - ((this.tab.cameraHeight || this.pane.height) / 2 - MARGIN) / scale
+  }
+  private stand(scale: number, line: number, x = 0) {
+    const { height } = this.pane
+    this.tab.cameraHeight = height
+    this.camera = this.held({ x, y: line + (height / 2 - MARGIN) / scale, scale })
   }
   zoomBy(by: number) {
     const { width, height } = this.pane
@@ -169,13 +188,13 @@ export class PagesStore extends CanvasStore {
     if (!widest || !this.pane.width) return 0
     return clampScale((this.pane.width - 2 * MARGIN) / widest)
   }
-  get opening(): number {
+  readonly opening = $derived.by(() => {
     const across = this.fitted
     if (!across || !this.pane.height || viewport.device === 'phone') return across
     const tallest = this.pages.reduce((most, page) => Math.max(most, page.height), 0)
     const down = tallest ? (this.pane.height - 2 * MARGIN) / (MOST_OF_A_PAGE * tallest) : across
     return clampScale(Math.min(across, READING, down))
-  }
+  })
   fitPage() {
     const page = this.pages[this.showing - 1] ?? this.last
     if (!page || !this.pane.width || !this.pane.height) return

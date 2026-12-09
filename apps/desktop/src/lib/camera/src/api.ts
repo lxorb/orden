@@ -9,6 +9,7 @@ export {
   glidedScale,
   graphPoint,
   heldGestures,
+  intoSight,
   nodeAt,
   notchedWheel,
   NOTCH,

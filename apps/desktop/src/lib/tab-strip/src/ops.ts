@@ -19,7 +19,6 @@ export function duplicateTab(id: string) {
   copy.at = tab.at
   copy.reading = tab.reading
   copy.source = tab.source
-  copy.camera = tab.camera
   copy.page = tab.page
   copy.zoom = tab.zoom
   copy.address = webPages().addressOf(tab.id) ?? tab.address

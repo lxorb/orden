@@ -145,6 +145,11 @@ export function panned(camera: Camera, dx: number, dy: number): Camera {
   const by = turnedBy(dx, dy, -turnOf(camera))
   return { ...camera, x: camera.x - by.x / camera.scale, y: camera.y - by.y / camera.scale }
 }
+export function intoSight(top: number, bottom: number, room: number, margin: number): number {
+  const low = bottom - (room - margin)
+  const high = margin - top
+  return low > 0 ? Math.min(low, -high) : Math.min(0, -high)
+}
 export function turned(
   camera: Camera,
   width: number,

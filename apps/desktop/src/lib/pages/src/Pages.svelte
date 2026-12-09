@@ -62,6 +62,7 @@
     ctrlWheelZoom,
     graphPoint,
     heldGestures,
+    intoSight,
     NOTCH,
     pinching,
     turnOf,
@@ -130,6 +131,7 @@
     if (file) paperAhead({ file, note, root: workspace.rootHolding(note), shared: tab.note.shared })
   })
   const A_TWITCH = 6
+  const A_MARGIN = 24
   const INKING: ReadonlySet<Tool> = new Set<Tool>(['draw', 'erase', 'lasso'])
   const PAPER_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['select', 'hand', 'draw', 'erase', 'lasso', 'words'])
   const GRACE = 160
@@ -171,6 +173,18 @@
   })
   $effect(() => {
     store.measured(width, height)
+  })
+  $effect(() => {
+    const id = store.editing
+    const room = height - viewport.covered
+    if (id === null || !viewport.touch || !viewport.typing || room <= 0) return
+    untrack(() => {
+      const node = canvas.nodes.find((one) => one.id === id)
+      if (!node) return
+      const top = height / 2 + (node.y - camera.y) * camera.scale
+      const by = intoSight(top, top + node.height * camera.scale, room, A_MARGIN)
+      if (by) store.camera = store.held({ ...camera, y: camera.y + by / camera.scale })
+    })
   })
   $effect(() => {
     const asked = workspace.gotoPage

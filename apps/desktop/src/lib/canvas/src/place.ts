@@ -5,13 +5,15 @@ const STORAGE_KEY = 'orden:canvas-views'
 const KEEPS = 300
 export interface KeptView extends Camera {
   chose?: boolean
+  height?: number
 }
 function readView(value: unknown): KeptView | null {
   if (!isRecord(value)) return null
-  const { x, y, scale, chose, turn } = value
+  const { x, y, scale, chose, height, turn } = value
   if (typeof x !== 'number' || typeof y !== 'number' || typeof scale !== 'number') return null
   const turning = typeof turn === 'number' && Number.isFinite(turn) && turn ? { turn } : {}
-  return chose === true ? { x, y, scale, chose: true, ...turning } : { x, y, scale, ...turning }
+  const tall = typeof height === 'number' && height > 0 ? { height } : {}
+  return { x, y, scale, ...(chose === true ? { chose } : {}), ...tall, ...turning }
 }
 function all(): Record<string, KeptView> {
   const read = stored(STORAGE_KEY)

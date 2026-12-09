@@ -3412,6 +3412,9 @@ class Workspace {
   copyOf(tab: Tab, paneId: string): Tab {
     const copy = this.plainCopyOf(tab, paneId)
     copy.behind = tab.behind
+    copy.camera = tab.camera
+    copy.zoomChosen = tab.zoomChosen
+    copy.cameraHeight = tab.cameraHeight
     return copy
   }
   private plainCopyOf(tab: Tab, paneId: string): Tab {

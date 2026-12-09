@@ -3212,12 +3212,15 @@ describe('what a tab s own menu does to the strip', () => {
     const id = await opened('/space/a.md', '/space/b.md')
     const original = workspace.tabs.find((one) => one.id === id('/space/a.md'))!
     workspace.noteView(original.id, 2, 40, 1)
+    original.camera = { x: 1, y: 2, scale: 3 }
+    original.zoomChosen = true
     ops.duplicateTab(original.id)
     expect(strip()).toEqual(['/space/a.md', '/space/a.md', '/space/b.md'])
     const copy = workspace.active
     expect(copy?.id).not.toBe(original.id)
     expect(copy?.note).toBe(original.note)
     expect(copy?.cursor).toBe(2)
+    expect(copy).toMatchObject({ camera: { x: 1, y: 2, scale: 3 }, zoomChosen: true })
   })
   test('does not duplicate the graph, which is one to a pane', () => {
     workspace.openGraph()

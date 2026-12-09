@@ -225,6 +225,7 @@ export class Tab {
   coming = $state(false)
   camera = $state<Camera | undefined>(undefined)
   zoomChosen = false
+  cameraHeight = 0
   address = $state<string | undefined>(undefined)
   apart = $state<string | null>(null)
   behind = $state<string | null>(null)
