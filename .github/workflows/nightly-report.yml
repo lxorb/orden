@@ -22,4 +22,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUES_TOKEN: ${{ secrets.NIGHTLY_ISSUES_TOKEN }}
-        run: bash scripts/nightly-report.sh
+          ISSUE: 1528
+        run: bash scripts/report-failed-run.sh

@@ -381,6 +381,7 @@ jobs:
       actions: read
     env:
       ISSUES_TOKEN: ${{ secrets.NIGHTLY_ISSUES_TOKEN }}
+      ISSUE: 1528
       DRIVES_RESULT: ${{ needs.drives.result }}
       NATIVE: ${{ needs.native.outputs.failed }}
       NATIVE_RESULT: ${{ needs.native.result }}
@@ -427,4 +428,4 @@ jobs:
             "- The endpoint suites on Windows x64 and Arm ($SUITES_RESULT): ${SUITES:-none failed}" \
             "- The web tab drives of web-tab.yml: $WEB_TAB_RESULT" \
             "- Shortcuts on Colemak, Dvorak and Russian layouts (layout-keys.yml): $LAYOUTS_RESULT" \
-            "- Every layer over a live web tab (layers-over-page.yml): $LAYERS_RESULT") bash scripts/nightly-report.sh
+            "- Every layer over a live web tab (layers-over-page.yml): $LAYERS_RESULT") bash scripts/report-failed-run.sh
