@@ -628,6 +628,15 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     }
     return true
   }
+  const owners = new Map([...wanted].map(([id, path]) => [space.key(path), id]))
+  const rooms = (folder: string) => {
+    for (let at = folder; at; at = folderOf(at)) {
+      const room = space.at(at)
+      if (room && space.key(wanted.get(room.id) ?? '') !== space.key(at)) return false
+      if (!room && space.entries.get(owners.get(space.key(at)) ?? '')?.local_path) return false
+    }
+    return true
+  }
   for (let round = 0; round <= space.entries.size; round += 1) {
     const due = looked()
       .filter((entry) => {
@@ -682,8 +691,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
         space.emptied.delete(orphan)
       }
       if (!(await cleared(folderOf(want)))) continue
-      const room = folderOf(want) ? space.at(folderOf(want)) : null
-      if (room && space.key(wanted.get(room.id) ?? '') !== space.key(folderOf(want))) continue
+      if (!rooms(folderOf(want))) continue
       if (!(await makes(folderOf(want)))) continue
       if (!(await moves(entry, want))) continue
       progress += 1
