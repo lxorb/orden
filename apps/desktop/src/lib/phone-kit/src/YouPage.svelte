@@ -4,7 +4,7 @@
   import { Avatar } from '../../faces/src/api'
   import { statusChoice } from '../../status-choice/src/api'
   import { accentColour, ACCENTS, theme } from '../../theme/src/api'
-  import { segmented } from '../../ui-kit/src/api'
+  import { segmented, Unloaded } from '../../ui-kit/src/api'
   import { leaveAsked } from './leave'
   import PhonePage from './PhonePage.svelte'
 
@@ -38,6 +38,8 @@
       <div class="card" data-phone-status>
         {#await statusChoice() then { default: StatusChoice }}
           <StatusChoice />
+        {:catch}
+          <Unloaded />
         {/await}
       </div>
     {/if}

@@ -1,11 +1,25 @@
+import { SvelteMap, SvelteSet } from 'svelte/reactivity'
+
 const PRESSES = ['pointerdown', 'pointerup', 'pointercancel']
 const UNLOADED = ['dynamically imported module', 'Importing a module script failed', 'Unable to preload CSS']
 function unloaded(error: unknown): boolean {
-  const said = error instanceof Error ? error.message : ''
-  return UNLOADED.some((one) => said.includes(one))
+  return error instanceof Error && UNLOADED.some((one) => error.message.includes(one))
+}
+const SETTLING = 250
+interface Waiting {
+  again: () => void
+  asked: boolean
 }
 class Reloading {
   offered = $state(false)
+  loose = $state(false)
+  private due = $state(false)
+  private tried = $state(false)
+  private readonly strays = new SvelteSet<unknown>()
+  private readonly pressedFor = new WeakSet()
+  private leaving = false
+  private settled: (() => Promise<boolean>) | null = null
+  private readonly waiting = new SvelteMap<object, Waiting>()
   private asking = false
   private answered = false
   private unanswered = false
@@ -15,23 +29,86 @@ class Reloading {
     this.holders.add(busy)
     return () => this.holders.delete(busy)
   }
+  get stuck(): boolean {
+    return this.due || (this.offered && (this.tried || this.strays.size > 0))
+  }
+  get shown(): boolean {
+    return this.loose || (this.offered && this.strays.size > 0)
+  }
+  knows(error: unknown): void {
+    this.strays.delete(error)
+  }
+  missing(key: object, again: () => void, asked = false): void {
+    this.waiting.set(key, { again, asked })
+    if (asked) this.loose = true
+    if (!this.pressedFor.has(key)) return
+    this.tried = true
+    if (this.settled) void this.missed(this.settled)
+  }
+  arrived(key: object): void {
+    this.waiting.delete(key)
+    this.pressedFor.delete(key)
+    if (!this.waiting.size) this.forget()
+  }
+  again(): void {
+    if (this.stuck) void this.leave()
+    else {
+      this.forget()
+      for (const key of this.waiting.keys()) this.pressedFor.add(key)
+      this.retry(() => true)
+    }
+  }
+  private forget(): void {
+    this.tried = false
+    this.loose = false
+    this.strays.clear()
+    this.offered = false
+    this.answered = false
+    this.unanswered = false
+  }
+  private retry(which: (one: Waiting) => boolean): boolean {
+    const going = [...this.waiting].filter(([, one]) => which(one))
+    for (const [key] of going) this.waiting.delete(key)
+    for (const [, one] of going) one.again()
+    return going.length > 0
+  }
+  async leave(): Promise<void> {
+    if (this.leaving) return
+    this.leaving = true
+    while (this.holding() || (this.settled && !(await this.settled())))
+      await new Promise((resolve) => setTimeout(resolve, SETTLING))
+    location.reload()
+  }
+  private holding(): boolean {
+    return [...this.holders].some((one) => one())
+  }
   watch(settled: () => Promise<boolean>): () => void {
+    this.settled = settled
     const ask = () => void this.missed(settled)
     const missed = (event: Event) => {
-      if (unloaded((event as Event & { payload?: unknown }).payload)) ask()
+      const { payload } = event as Event & { payload?: unknown }
+      if (!unloaded(payload)) return
+      this.strays.add(payload)
+      ask()
     }
     const back = () => {
-      if (this.unanswered) ask()
+      if (!this.retry((one) => !one.asked) && this.unanswered) ask()
+    }
+    const gone = () => {
+      this.offered = false
+      this.answered = false
     }
     const press = (event: Event) => {
       this.pressed = event.type === 'pointerdown'
     }
     addEventListener('vite:preloadError', missed)
     addEventListener('online', back)
+    addEventListener('offline', gone)
     for (const one of PRESSES) addEventListener(one, press, { capture: true, passive: true })
     return () => {
       removeEventListener('vite:preloadError', missed)
       removeEventListener('online', back)
+      removeEventListener('offline', gone)
       for (const one of PRESSES) removeEventListener(one, press, true)
     }
   }
@@ -41,8 +118,9 @@ class Reloading {
     try {
       const { answer } = await import('./reload-when')
       this.unanswered = !(await answer({
-        held: () => this.pressed || [...this.holders].some((holding) => holding()),
+        held: () => this.pressed || this.holding(),
         settled,
+        due: () => (this.due = true),
         offer: () => (this.offered = true),
       }))
       this.answered = !this.unanswered

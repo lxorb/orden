@@ -167,7 +167,7 @@ describe('what a side shows', () => {
     const file = new RegExp(`default as ${name} \\} from '\\./([^']+)'`).exec(api)?.[1] ?? ''
     return `lib/${path.replace(/[^/]+$/, '')}${file}`
   }
-  const shown = [...sidebar.matchAll(/\{#await (\w+)\(\) then/g)]
+  const shown = [...sidebar.matchAll(/\{(?:#await |@render part\()(\w+)(?:\(\) then|\)\})/g)]
     .filter((one) => surfaces.includes(`export const ${one[1] ?? ''} = `))
     .map((one) => {
       const door = one[1] ?? ''

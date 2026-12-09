@@ -7,7 +7,7 @@ import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import UserPen from 'lucide/dist/esm/icons/user-pen.mjs'
 import { account } from '../../accounts/src/api'
-import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt } from '../../ui-kit/src/api'
+import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt, retried } from '../../ui-kit/src/api'
 import { canTrustAgain, isShared, roleOf, trustAgain } from '../../sharing/src/api'
 import { hearSidebarParts, registerSettingsPart, type SettingPlace, settingsWindow } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
@@ -150,12 +150,12 @@ export async function deleteSpace(space: Space) {
   await sync.forget(root, role)
 }
 export { default as SpaceBadge } from './SpaceBadge.svelte'
-export const spaceSound = latched(() => import('./SpaceSound.svelte'))
+export const spaceSound = latched(() => import('./SpaceSound.svelte'), true)
 export const soundMark = held(() => import('./SoundMark.svelte'))
 export const loadSpaceMenu = () => import('./SpaceMenu.svelte')
 export const loadSharedSidebar = () => import('./SharedSidebar.svelte')
 export const loadSharedFolder = () => import('./SharedFolder.svelte')
-export const loadSharedSection = () => import('./SharedSection.svelte')
+export const loadSharedSection = /* @__PURE__ */ retried(() => import('./SharedSection.svelte'))
 export { treeView } from './tree-view.svelte'
 export const loadSpacePicker = () => import('./SpacePicker.svelte')
 export function toggleSpacePicker(): void {

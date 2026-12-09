@@ -66,7 +66,7 @@
   </button>
 {/if}
 
-<Door {open} load={() => spacesMenu()}>
+<Door {open} load={() => spacesMenu()} loud>
   {#snippet children(SpaceMenu)}
     <SpaceMenu close={() => (open = false)} />
   {/snippet}

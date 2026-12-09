@@ -8,7 +8,7 @@
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { menu, dropOver, isTreeDrag } from '../../ui-kit/src/api'
+  import { menu, dropOver, isTreeDrag, Unloaded } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import { hearAgain, shortcuts } from '../../shortcuts/src/api'
   import { ai } from '../../ai-providers/src/api'
@@ -207,6 +207,8 @@
           {#key session}
             <AgentSession agent={session} />
           {/key}
+        {:catch}
+          <Unloaded />
         {/await}
       {:else if fetching}
         <EngineOffer />

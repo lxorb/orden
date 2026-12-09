@@ -1,6 +1,6 @@
 <script lang="ts">
   import { chrome } from '../../theme/src/api'
-  import { keepFocus, SEARCH_MARK, UnsavedDot, viewport } from '../../ui-kit/src/api'
+  import { keepFocus, SEARCH_MARK, UnsavedDot, viewport, Door, held } from '../../ui-kit/src/api'
   import { modes } from '../../modes/src/api'
   import SidebarToggle from './SidebarToggle.svelte'
   import { FileMark } from '../../marks/src/api'
@@ -30,6 +30,7 @@
   const SHARE_MARK = 'M6.5 1.8v6.4M4 4.3l2.5-2.5L9 4.3M3.6 6.8v3.4a1 1 0 0 0 1 1h3.8a1 1 0 0 0 1-1V6.8'
   const phone = $derived(viewport.device === 'phone')
   const phoneDoor = () => import('../../phone/src/api')
+  const tabGrid = held(() => phoneDoor().then((one) => one.loadTabGrid()))
   const touchTabs = $derived(viewport.touch)
   const tabCount = $derived(workspace.tabsIn(workspace.panes.focusedId).length)
   const TAP = 10
@@ -255,11 +256,9 @@
         <span class="count">{tabCount > 99 ? '99+' : tabCount}</span>
       </button>
     {/if}
-    {#if grid}
-      {#await phoneDoor().then((one) => one.loadTabGrid()) then TabGrid}
-        <TabGrid.default onclose={() => (grid = false)} />
-      {/await}
-    {/if}
+    <Door open={grid} load={tabGrid} loud>
+      {#snippet children(TabGrid)}<TabGrid onclose={() => (grid = false)} />{/snippet}
+    </Door>
 
     {#if !phone}
       {@render searchGlyph()}

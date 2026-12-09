@@ -28,9 +28,9 @@ describe('a surface a pane is filled with', () => {
       'webSurface',
     ])
   })
-  test('offers a reload where it could not be fetched, rather than a blank pane', () => {
+  test('offers a retry where it could not be fetched, rather than a blank pane', () => {
     for (const [, door, body] of SURFACES) {
-      expect(body, door).toMatch(/\{:catch\}\s*\{@render unreachable\(\)\}/)
+      expect(body, door).toMatch(/\{:catch\}\s*<Unloaded \/>/)
     }
   })
 })
@@ -46,7 +46,7 @@ describe('a kind with a surface of its own', () => {
   })
   test("has no editor's find bar drawn over it", () => {
     expect(TAB_KINDS.channel.editor).toBe(false)
-    expect(SOURCE).toContain('<Door open={finding && writing} load={() => findBar()}>')
+    expect(SOURCE).toContain('<Door open={finding && writing} load={() => findBar()} loud>')
   })
 })
 describe('a protected tab', () => {

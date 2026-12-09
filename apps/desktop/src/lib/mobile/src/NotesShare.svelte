@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { retried, Unloaded } from '../../ui-kit/src/api'
   import { onDestroy } from 'svelte'
   import type { Entry, Shared } from '@orden/contracts'
   import { FileMark, fileMark, SpaceMark } from '../../marks/src/api'
@@ -119,6 +120,7 @@
       busy = false
     }
   }
+  const sheet = retried(shareSheet)
 </script>
 
 {#snippet badge(id: string)}
@@ -126,7 +128,7 @@
   {#if found}<span class="space"><SpaceMark id={found.id} name={found.name} /></span>{/if}
 {/snippet}
 
-{#await shareSheet() then { default: ShareSheet }}
+{#await sheet() then { default: ShareSheet }}
   <ShareSheet
     {open}
     heading="Save to Orden Notes"
@@ -157,6 +159,8 @@
       {/if}
     {/snippet}
   </ShareSheet>
+{:catch}
+  <Unloaded />
 {/await}
 
 <style>

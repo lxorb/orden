@@ -1,3 +1,4 @@
+import { retried } from '../../../ui-kit/src/api'
 export { default as Activities } from './ActivitiesPage.svelte'
 export { default as Activity } from './ActivityPage.svelte'
 export { default as Asks } from './Asks.svelte'
@@ -6,8 +7,8 @@ export { default as Day } from './Day.svelte'
 export { default as DayPick } from './DayPick.svelte'
 export { default as Spent } from './Spent.svelte'
 export { default as Stats } from './Stats.svelte'
-export const loadPlaces = () => import('./Places.svelte')
-export const loadTimeline = () => import('./Timeline.svelte')
+export const loadPlaces = /* @__PURE__ */ retried(() => import('./Places.svelte'))
+export const loadTimeline = /* @__PURE__ */ retried(() => import('./Timeline.svelte'))
 export const loadData = () => import('./data')
 export { readSpec } from '../spec'
 export { ticking } from '../watched.svelte'

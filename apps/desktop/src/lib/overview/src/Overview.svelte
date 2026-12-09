@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick as laidOut, untrack } from 'svelte'
-  import { closeOnBack, chorded, overlays, Cross } from '../../ui-kit/src/api'
+  import { closeOnBack, chorded, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
   import { land as landSpring, resting as sprung, SHARE, spring, step } from '../../springs/src/api'
   import { stillness, keep, storedText } from '../../platform/src/api'
   import { zoomGlide } from '../../camera/src/api'
@@ -1443,6 +1443,7 @@
     if (!touching.size && !panning && event.type === 'pointerup') close()
     if (!touching.size) panning = false
   }
+  const offstage = retried(() => import('./Offstage.svelte'))
 </script>
 
 <svelte:window
@@ -1587,7 +1588,7 @@
     {/each}
   </div>
   {#if out && !onTheWay}
-    {#await import('./Offstage.svelte') then Offstage}
+    {#await quietly(offstage()) then Offstage}
       <Offstage.default
         tabs={windows.flatMap(({ tab }) => (asPanes[tab.id] ? [] : [tab]))}
         width={stageSize.w}

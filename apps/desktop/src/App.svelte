@@ -1,6 +1,6 @@
 <script lang="ts">
   import { webDownloads } from './lib/web-tab/src/api'
-  import { onDestroy, tick, untrack } from 'svelte'
+  import { type Component, onDestroy, tick, untrack } from 'svelte'
   import { moveSection, isDraft, scanHeadings } from './lib/documents/src/api'
   import {
     busy,
@@ -11,7 +11,10 @@
     pageHeight,
     paneCorners,
     prompt,
+    type Latched,
     reloading,
+    retried,
+    Unloaded,
     Screens,
     said,
     scrollerOf,
@@ -24,6 +27,7 @@
     type ScrollEnd,
     systemMenu,
     Door,
+    quietly,
   } from './lib/ui-kit/src/api'
   import { EditorView, landOnLine, setVimCommands, showLine, topLine } from '@orden/editor'
   import { OUTSIDE_FOLDER, whenLoaded } from '@orden/contracts'
@@ -309,7 +313,7 @@
   })
   $effect(() => closeOnBack(menu.open, () => menu.hide()))
   $effect(() => closeOnBack(fullscreen.on, () => void fullscreen.leave()))
-  const phoneShell = () => import('./lib/phone/src/api').then((one) => one.loadPhoneShell())
+  const phoneShell = retried(() => import('./lib/phone/src/api').then((one) => one.loadPhoneShell()))
   const screens = new Screens()
   let wasListed = false
   const onPhone = $derived(viewport.device === 'phone')
@@ -689,6 +693,8 @@
       {#if alone.on}
         {#await sharedSidebar() then SharedSidebar}
           <SharedSidebar toggle={SidebarToggle} />
+        {:catch}
+          <Unloaded />
         {/await}
       {/if}
 
@@ -725,6 +731,8 @@
           {#if filled}
             {#await fillBar() then FillBar}
               <FillBar>{@render bar()}</FillBar>
+            {:catch}
+              {@render bar()}
             {/await}
           {:else}
             {@render bar()}
@@ -794,11 +802,11 @@
         </div>
 
         {#if fullscreen.on && workspace.active?.kind !== 'web'}
-          {#await fullscreenWayOut() then WayOut}
+          {#await quietly(fullscreenWayOut()) then WayOut}
             <WayOut />
           {/await}
         {:else if alone.on && account.guest}
-          {#await guestCorner() then Corner}
+          {#await quietly(guestCorner()) then Corner}
             <Corner />
           {/await}
         {/if}
@@ -808,6 +816,8 @@
   {#if onPhone}
     {#await phoneShell() then Shell}
       <Shell.default under={middleArea} />
+    {:catch}
+      <Unloaded />
     {/await}
   {:else}
     {@render middleArea()}
@@ -832,51 +842,38 @@
   {/if}
 {/snippet}
 
+{#snippet asked(doors: Latched<Component>[])}
+  {#each doors as door (door)}
+    {#if door.asked}
+      {#await door.asked then Sheet}
+        <Sheet />
+      {/await}
+    {/if}
+  {/each}
+{/snippet}
+
 {#snippet notices()}
   <div class="notices" data-notices data-region="notices" class:over={noticesOver} class:above={tabOverview.open}>
     <Region name="notices">
       {#if usage.warning}
-        {#await loadStorageWarning() then { default: StorageWarning }}
+        {#await quietly(loadStorageWarning()) then { default: StorageWarning }}
           <StorageWarning />
         {/await}
       {/if}
-      {#if undoToastNotice.asked}
-        {#await undoToastNotice.asked then UndoToast}
-          <UndoToast />
-        {/await}
-      {/if}
-      {#if recordingPill.asked}
-        {#await recordingPill.asked then RecordingPill}
-          <RecordingPill />
-        {/await}
-      {/if}
+      {@render asked([undoToastNotice, recordingPill])}
       {#if joining.aside && joinPending.asked}
         {#await joinPending.asked then JoinPending}
           <JoinPending />
         {/await}
       {/if}
-      {#if keysMovedNotice.asked}
-        {#await keysMovedNotice.asked then KeysMoved}
-          <KeysMoved />
-        {/await}
-      {/if}
-      {#if outsideNotice.asked}
-        {#await outsideNotice.asked then OutsideFolder}
-          <OutsideFolder />
-        {/await}
-      {/if}
-      {#if formerLeftNotice.asked}
-        {#await formerLeftNotice.asked then FormerLeft}
-          <FormerLeft />
-        {/await}
-      {/if}
+      {@render asked([keysMovedNotice, outsideNotice, formerLeftNotice])}
       {#if renamed.showing && renameNotice.asked}
         {#await renameNotice.asked then RenameNotice}
           <RenameNotice ongone={() => renamed.dismiss()} />
         {/await}
       {/if}
       {#if updates.ready}
-        {#await loadUpdateNotice() then { default: UpdateNotice }}
+        {#await quietly(loadUpdateNotice()) then { default: UpdateNotice }}
           <UpdateNotice
             version={updates.ready}
             managed={updates.managed}
@@ -886,10 +883,8 @@
           />
         {/await}
       {/if}
-      {#if reloading.offered}
-        <div class="reload" role="alert">
-          <button class="orden-button" onclick={() => location.reload()}>Reload</button>
-        </div>
+      {#if reloading.shown}
+        <div class="reload"><Unloaded card /></div>
       {/if}
     </Region>
   </div>
@@ -913,7 +908,7 @@
   {/snippet}
 </Door>
 
-{#await loadSizeBadge() then { default: SizeBadge }}
+{#await quietly(loadSizeBadge()) then { default: SizeBadge }}
   <SizeBadge />
 {/await}
 
@@ -923,12 +918,12 @@
 {#if joining.covering}
   <JoinShell />
 {/if}
-<Door open={gate.showing} load={loadSetup}>
+<Door open={gate.showing} load={loadSetup} loud>
   {#snippet children(Setup)}
     <Setup.default />
   {/snippet}
 </Door>
-<Door open={gate.guiding} load={loadGuide}>
+<Door open={gate.guiding} load={loadGuide} loud>
   {#snippet children(Guide)}
     <Guide.default />
   {/snippet}
@@ -939,91 +934,30 @@
     <Palette bind:this={paletteScreen} bind:open={palette} {view} ongoto={goto} />
   {/await}
 {/if}
-{#if quickAddSheet.asked}
-  {#await quickAddSheet.asked then QuickAddSheet}
-    <QuickAddSheet />
-  {/await}
-{/if}
-{#if signInSheet.asked}
-  {#await signInSheet.asked then SignIn}
-    <SignIn />
-  {/await}
-{/if}
-{#if joinSheet.asked}
-  {#await joinSheet.asked then JoinSheet}
-    <JoinSheet />
-  {/await}
-{/if}
-{#if feedbackSheet.asked}
-  {#await feedbackSheet.asked then FeedbackSheet}
-    <FeedbackSheet />
-  {/await}
-{/if}
+{@render asked([quickAddSheet, signInSheet, joinSheet, feedbackSheet])}
 {#if formatBarDoor.asked}
   {#await formatBarDoor.asked then FormatBar}
     <FormatBar bind:this={formatBar} view={writingIn} context={appContext} />
   {/await}
 {/if}
 {#if updates.news}
-  {#await loadWhatsNew() then { default: WhatsNew }}
+  {#await quietly(loadWhatsNew()) then { default: WhatsNew }}
     <WhatsNew {...updates.news} onclose={() => (updates.news = null)} />
   {/await}
 {/if}
-{#if importSheet.asked}
-  {#await importSheet.asked then ImportSheet}
-    <ImportSheet />
-  {/await}
-{/if}
-{#if exportSheet.asked}
-  {#await exportSheet.asked then ExportSheet}
-    <ExportSheet />
-  {/await}
-{/if}
-{#if rewriteSheet.asked}
-  {#await rewriteSheet.asked then RewriteSheet}
-    <RewriteSheet />
-  {/await}
-{/if}
-{#if quickSheet.asked}
-  {#await quickSheet.asked then QuickQuestion}
-    <QuickQuestion />
-  {/await}
-{/if}
-{#if crashAsk.asked}
-  {#await crashAsk.asked then CrashAsk}
-    <CrashAsk />
-  {/await}
-{/if}
-{#if promptSheet.asked}
-  {#await promptSheet.asked then PromptSheet}
-    <PromptSheet />
-  {/await}
-{/if}
-{#if spacePickerDialog.asked}
-  {#await spacePickerDialog.asked then SpacePicker}
-    <SpacePicker />
-  {/await}
-{/if}
-{#if tabOverviewLayer.asked}
-  {#await tabOverviewLayer.asked then Overview}
-    <Overview />
-  {/await}
-{/if}
-{#if hostPickerDialog.asked}
-  {#await hostPickerDialog.asked then HostPicker}
-    <HostPicker />
-  {/await}
-{/if}
-{#if contextMenu.asked}
-  {#await contextMenu.asked then ContextMenu}
-    <ContextMenu />
-  {/await}
-{/if}
-{#if iconPicker.asked}
-  {#await iconPicker.asked then IconPicker}
-    <IconPicker />
-  {/await}
-{/if}
+{@render asked([
+  importSheet,
+  exportSheet,
+  rewriteSheet,
+  quickSheet,
+  crashAsk,
+  promptSheet,
+  spacePickerDialog,
+  tabOverviewLayer,
+  hostPickerDialog,
+  contextMenu,
+  iconPicker,
+])}
 <FirstSync />
 
 <style>

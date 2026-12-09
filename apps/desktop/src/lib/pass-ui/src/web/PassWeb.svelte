@@ -2,7 +2,7 @@
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
   import { onDestroy } from 'svelte'
   import { account } from '../../../accounts/src/api'
-  import { menu, overlays, prompt, reloading, said } from '../../../ui-kit/src/api'
+  import { menu, overlays, prompt, reloading, said, Unloaded } from '../../../ui-kit/src/api'
   import { SidebarFoot } from '../../../sidebar/src/api'
   import { contextMenu, feedbackSheet, promptSheet, signInSheet } from '../../../surfaces/src/api'
   import Gate from '../Gate.svelte'
@@ -58,10 +58,8 @@
   {/if}
 </main>
 
-{#if reloading.offered}
-  <div class="reload" role="alert">
-    <button class="orden-button" type="button" onclick={() => location.reload()}>Reload</button>
-  </div>
+{#if reloading.shown}
+  <div class="reload"><Unloaded card /></div>
 {/if}
 
 <p class="orden-said" role="status" aria-live="polite">{said.words}</p>
@@ -106,8 +104,5 @@
     display: flex;
     justify-content: center;
     pointer-events: none;
-  }
-  .reload button {
-    pointer-events: auto;
   }
 </style>

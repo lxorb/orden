@@ -9,7 +9,7 @@
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { agentMarks } from '../../workspace/src/api'
-  import { menu, scrollbar } from '../../ui-kit/src/api'
+  import { menu, scrollbar, Unloaded } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -169,6 +169,8 @@
             chat.listing = false
           }}
         />
+      {:catch}
+        <li role="presentation"><Unloaded /></li>
       {/await}
     {/if}
     {#if rows.length}

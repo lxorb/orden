@@ -8,6 +8,7 @@ const HANDS = ['keydown', 'pointerdown', 'pointerup', 'pointercancel', 'pointerm
 interface Missing {
   held: () => boolean
   settled: () => Promise<boolean>
+  due: () => void
   offer: () => void
 }
 export function entryOf(markup: string): string | null {
@@ -32,6 +33,7 @@ export async function answer(page: Missing): Promise<boolean> {
     again.searchParams.set(RELOADED, served)
     location.replace(again.href)
   } else {
+    page.due()
     do {
       await handsOff(page)
     } while (!(await page.settled()))

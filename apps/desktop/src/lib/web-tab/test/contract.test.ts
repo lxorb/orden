@@ -22,7 +22,7 @@ describe('a web tab kept mounted behind another of its pane', () => {
   test('tells its bar and its history whether it is shown, so they give the keyboard back as a mount does', () => {
     const tab = readFileSync(join(import.meta.dirname, '../src/WebTab.svelte'), 'utf8')
     expect(tab).toMatch(/<WebBar\b[^>]*?\{shown\}/)
-    expect(tab).toMatch(/<history\.default\b[^>]*?\{shown\}/)
+    expect(tab).toMatch(/<WebHistory\b[^>]*?\{shown\}/)
     const bar = readFileSync(join(import.meta.dirname, '../src/WebBar.svelte'), 'utf8')
     expect(bar).toMatch(/untrack\(on \? arrive : leave\)/)
   })

@@ -6,7 +6,7 @@
   import { account } from '../../accounts/src/api'
   import { chatsOn } from '../../gates/src/api'
   import { graphSurface } from '../../surfaces/src/api'
-  import { held } from '../../ui-kit/src/api'
+  import { held, Unloaded } from '../../ui-kit/src/api'
   import { links, type Outgoing, type Reference } from '../../link-index/src/api'
   import { insideSpace } from '../../platform/src/api'
   import { workspace, howFor, tabAsk } from '../../workspace/src/api'
@@ -81,6 +81,8 @@
       onopen={(target: string, how: OpenHow) => workspace.openRelative(target, how)}
       onescape={() => onlist?.()}
     />
+  {:catch}
+    <Unloaded />
   {/await}
 {:else}
   {@render heading('Backlinks', backlinks.length)}
@@ -108,6 +110,8 @@
   {#if account.accountToken && chatsOn()}
     {#await chatLinks() then ChatLinks}
       <ChatLinks {path} />
+    {:catch}
+      <Unloaded />
     {/await}
   {/if}
 

@@ -302,10 +302,11 @@ describe('what hides a web page', () => {
     const row = app.slice(app.indexOf('class="notices"'))
     const end = row.indexOf('{/snippet}')
     expect(end).toBeGreaterThan(0)
-    for (const name of ['StorageWarning', 'RecordingPill', 'UpdateNotice', 'RenameNotice', 'UndoToast']) {
+    for (const name of ['StorageWarning', 'UpdateNotice', 'RenameNotice']) {
       expect(row.slice(0, end), name).toContain(`<${name}`)
       expect(app.split(`<${name}`).length - 1, name).toBe(1)
     }
+    expect(row.slice(0, end)).toContain('{@render asked([undoToastNotice, recordingPill])}')
   })
   test('the row floats over the panes rather than taking room from them', () => {
     const app = read('App.svelte')

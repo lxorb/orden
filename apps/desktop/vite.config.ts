@@ -62,6 +62,20 @@ function asIndex(entry: string): Plugin {
     },
   }
 }
+const STYLES_FAIL = 'link.addEventListener("error"'
+const stylesAgain: Plugin = {
+  name: 'orden-styles-again',
+  apply: 'build',
+  transform: {
+    filter: { id: /vite\/preload-helper/ },
+    handler(code) {
+      if (!code.includes(STYLES_FAIL))
+        this.error('the preload helper changed: a stylesheet that failed is not asked again')
+      const forget = `${STYLES_FAIL}, () => { link.remove(); delete seen[dep]; });`
+      return { code: code.replace(STYLES_FAIL, () => forget + STYLES_FAIL), map: null }
+    },
+  },
+}
 function releaseChannel(given: string | undefined): 'stable' | 'unstable' | null {
   if (given === 'stable' || given === 'true') return 'stable'
   return given === 'unstable' ? 'unstable' : null
@@ -118,6 +132,7 @@ export default defineConfig(({ command, mode }) => {
       svelte(),
       dirOnWords(),
       emojiOutlines(),
+      stylesAgain,
       ...(ai ? [] : [without(NAMES_AI, AI_MODULES, false)]),
       ...(entryOf(app) === 'index.html' ? [] : [asIndex(entryOf(app))]),
       ...(left.length ? [without(new RegExp(names), new RegExp(`/src/lib/(${names})/src/`), true)] : []),

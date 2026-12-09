@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../ui-kit/src/api'
   import type { Tab } from '../../documents/src/api'
   import { TAB_KINDS } from '../../tab-kinds/src/api'
   import { SvelteSet } from 'svelte/reactivity'
@@ -90,7 +91,7 @@
     <div class="drawn" bind:this={stage}>
       {#key current.id}
         {#if current.kind === 'graph'}
-          {#await graphSurface() then Graph}<Graph
+          {#await quietly(graphSurface()) then Graph}<Graph
               graph={without(links.pictureOf(workspace.graphSettings.here.attachments), workspace.leftOut)}
               whole
               current={workspace.relativeNote}
@@ -98,21 +99,21 @@
               onescape={() => undefined}
             />{/await}
         {:else if current.kind === 'pdf'}
-          {#await pagesSurface() then Pages}<Pages tab={current} focused={false} />{/await}
+          {#await quietly(pagesSurface()) then Pages}<Pages tab={current} focused={false} />{/await}
         {:else if current.kind === 'view'}
-          {#await viewSurface() then ViewTab}<ViewTab tab={current} />{/await}
+          {#await quietly(viewSurface()) then ViewTab}<ViewTab tab={current} />{/await}
         {:else if current.kind === 'channel'}
-          {#await chatSurface() then ChatTab}<ChatTab tab={current} />{/await}
+          {#await quietly(chatSurface()) then ChatTab}<ChatTab tab={current} />{/await}
         {:else if current.kind === 'chat'}
-          {#await askPanel() then ChatPanel}<ChatPanel wide tab={current} />{/await}
+          {#await quietly(askPanel()) then ChatPanel}<ChatPanel wide tab={current} />{/await}
         {:else if current.kind === 'explorer'}
-          {#await explorerSurface() then ExplorerTab}<ExplorerTab tab={current} focused={false} />{/await}
+          {#await quietly(explorerSurface()) then ExplorerTab}<ExplorerTab tab={current} focused={false} />{/await}
         {:else if current.kind === 'time'}
-          {#await timeSurface() then TimeTab}<TimeTab tab={current} />{/await}
+          {#await quietly(timeSurface()) then TimeTab}<TimeTab tab={current} />{/await}
         {:else if current.kind === 'import'}
-          {#await importSurface() then ImportTab}<ImportTab tab={current} />{/await}
+          {#await quietly(importSurface()) then ImportTab}<ImportTab tab={current} />{/await}
         {:else if current.kind === 'settings'}
-          {#await settingsSurface() then SettingsPanel}<SettingsPanel />{/await}
+          {#await quietly(settingsSurface()) then SettingsPanel}<SettingsPanel />{/await}
         {/if}
       {/key}
     </div>

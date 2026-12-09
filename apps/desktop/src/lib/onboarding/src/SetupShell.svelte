@@ -1,7 +1,12 @@
+<script lang="ts">
+  import { reloading, Unloaded } from '../../ui-kit/src/api'
+</script>
+
 <div class="shell" data-covers="all" role="dialog" aria-modal="true" aria-label="Orden" aria-busy="true">
   <i class="tile"></i>
   <i class="line"></i>
   <i class="field"></i>
+  {#if reloading.loose}<div><Unloaded card /></div>{/if}
 </div>
 
 <style>

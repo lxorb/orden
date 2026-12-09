@@ -106,6 +106,27 @@ const ownPickers = rule(
     }
   },
 )
+const caughtAwaits = rule(
+  'problem',
+  {
+    caught:
+      'A lazy part that fails to load leaves a hole: give {#await} a {:catch} with Unloaded from the ui-kit api, or wrap an ornament in quietly().',
+    again:
+      'An import() written in {#await} is never asked again: load it through held or retried from the ui-kit api, so Retry works.',
+  },
+  (context) => ({
+    SvelteAwaitBlock({ expression, catch: caught }) {
+      const quiet = expression.type === 'CallExpression' && expression.callee.name === 'quietly'
+      const latched = expression.type === 'MemberExpression' && expression.property.name === 'asked'
+      if (!caught && !quiet && !latched) context.report({ node: expression, messageId: 'caught' })
+    },
+    'SvelteAwaitBlock ImportExpression'(node) {
+      const block = context.sourceCode.getAncestors(node).findLast((one) => one.type === 'SvelteAwaitBlock')
+      if (node.range[0] >= block.expression.range[0] && node.range[1] <= block.expression.range[1])
+        context.report({ node, messageId: 'again' })
+    },
+  }),
+)
 const EFFECTS = new Set(['$effect', '$effect.pre'])
 function calleeName(callee) {
   if (callee.type === 'Identifier') return callee.name
@@ -518,6 +539,7 @@ export default tseslint.config(
           'effect-imports': effectImports,
           'timed-waits': timedWaits,
           'own-pickers': ownPickers,
+          'caught-awaits': caughtAwaits,
         },
       },
     },
@@ -526,7 +548,7 @@ export default tseslint.config(
   {
     files: ['apps/desktop/src/**/*.{ts,svelte}', 'packages/**/*.{ts,svelte}'],
     ignores: ['**/*.test.ts', '**/test/**'],
-    rules: { 'orden/own-pickers': 'error' },
+    rules: { 'orden/own-pickers': 'error', 'orden/caught-awaits': 'error' },
   },
   {
     files: ['**/*.effect.test.ts', 'apps/desktop/test/effects/**/*.ts'],

@@ -1,6 +1,6 @@
 <script lang="ts">
   import CircleOff from 'lucide/dist/esm/icons/circle-off.mjs'
-  import { overlays, segmented } from '../../ui-kit/src/api'
+  import { overlays, segmented, held, Unloaded } from '../../ui-kit/src/api'
   import { menu } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
   import { sensesDevice } from './machine'
@@ -90,6 +90,7 @@
       { title: `Count as: ${place.name}` },
     )
   }
+  const deviceCard = held(() => import('./DeviceCard.svelte'))
 </script>
 
 <div class="summary" class:wide>
@@ -213,8 +214,10 @@
     {/each}
   </section>
   {#if sensesDevice(minutes)}
-    {#await import('./DeviceCard.svelte') then { default: DeviceCard }}
+    {#await deviceCard() then DeviceCard}
       <DeviceCard {from} {to} {minutes} />
+    {:catch}
+      <Unloaded />
     {/await}
   {/if}
 </div>

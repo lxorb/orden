@@ -3,7 +3,7 @@
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs'
   import { whenLoaded, settingsWindow } from '@orden/contracts'
-  import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere } from '../../ui-kit/src/api'
+  import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere, Unloaded, held } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
   import { dur, fade, inElectron, invoke, isDesktop, openExternal } from '../../platform/src/api'
@@ -561,6 +561,8 @@
     },
     settings: () => settingsWindow().show(),
   }
+  const webClear = held(() => import('./WebClear.svelte'))
+  const webHistory = held(() => import('./WebHistory.svelte'))
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -698,6 +700,8 @@
   {#if takeover}
     {#await takeoverBar() then TakeoverBar}
       <TakeoverBar id={takeover.id} reason={takeover.reason} />
+    {:catch}
+      <Unloaded />
     {/await}
   {/if}
 
@@ -711,22 +715,28 @@
         onclose={() => shut(tab.id, page)}
         onquery={(typed: string) => seek(tab.id, page, typed, 'fresh')}
       />
+    {:catch}
+      <Unloaded />
     {/await}
   {/if}
 
   {#if clearingAsked.tab === tab.id}
-    {#await import('./WebClear.svelte') then clear}
-      <clear.default apart={pages.apart()} onclose={() => clearingAsked.close()} />
+    {#await webClear() then WebClear}
+      <WebClear apart={pages.apart()} onclose={() => clearingAsked.close()} />
+    {:catch}
+      <Unloaded />
     {/await}
   {/if}
 
   {#if choosing}
     {#await emptySurface() then NewHere}
       <NewHere paneId={tab.paneId} chosenOn={tab.id} />
+    {:catch}
+      <Unloaded />
     {/await}
   {:else if own}
-    {#await import('./WebHistory.svelte') then history}
-      <history.default
+    {#await webHistory() then WebHistory}
+      <WebHistory
         {book}
         {focused}
         {shown}
@@ -736,6 +746,8 @@
         }}
         onclear={() => clearingAsked.ask(tab.id)}
       />
+    {:catch}
+      <Unloaded />
     {/await}
   {:else if isDesktop && page.crashed}
     {@const failed = failedLook(page.failure?.failure ?? null, plainOrigin(address))}

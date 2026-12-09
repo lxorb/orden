@@ -27,9 +27,13 @@
     viewport,
     fullscreen,
     outlineKit,
+    Door,
+    retried,
+    Unloaded,
+    quietly,
   } from '../../ui-kit/src/api'
   import { alone, swipeOpens, dropOnList, workspace, agentMarks, pullable } from '../../workspace/src/api'
-  import { onMount, untrack } from 'svelte'
+  import { type Component, onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { landsIn, dropTarget } from '../../tree/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -73,6 +77,9 @@
     ongoto?: (line: number) => void
     onmovesection?: (from: number, to: number) => void
   } = $props()
+  const syncNotice = retried(() => import('./SyncNotice.svelte'))
+  const mascot = retried(() => import('../../mascot/src/api'))
+  const outline = retried(() => Promise.all([import('./Outline.svelte'), outlineKit()]))
   const rootDrop = $derived.by(() => {
     const root = workspace.activeSpace?.root
     return root !== undefined && dropTarget.lit(root)
@@ -520,9 +527,9 @@
         <SpaceSwitcher />
         {#if phoneTabs}
           {@render tools()}
-          {#await phoneYou() then PhoneYou}
-            <PhoneYou />
-          {/await}
+          <Door open load={() => phoneYou()} loud>
+            {#snippet children(PhoneYou)}<PhoneYou />{/snippet}
+          </Door>
         {/if}
       </div>
     {/if}
@@ -618,7 +625,7 @@
           {/if}
 
           {#if id === 'tree'}
-            {#await import('./SyncNotice.svelte') then notice}
+            {#await quietly(syncNotice()) then notice}
               <notice.default />
             {/await}
             {#if listing}
@@ -648,7 +655,7 @@
 
               {#if !workspace.files.length && !arriving.coming.size && hiddenKinds.offers('note') && canWriteAt(workspace.activeSpace?.root ?? '')}
                 {#if phoneTabs}
-                  {#await import('../../mascot/src/api') then { Mascot }}
+                  {#await quietly(mascot()) then { Mascot }}
                     <div class="bare"><Mascot mood="bored" size={40} /><span>No notes yet</span></div>
                   {/await}
                 {:else}
@@ -659,11 +666,13 @@
               {#if workspace.archive.any}
                 {#await archiveSection() then Archive}
                   <Archive onshown={(one: boolean) => (archived = one)} />
+                {:catch}
+                  <Unloaded />
                 {/await}
               {/if}
 
               {#if workspace.active?.note.shared}
-                {#await loadSharedSection() then Shared}<Shared.default />{/await}
+                {#await loadSharedSection() then Shared}<Shared.default />{:catch}<Unloaded />{/await}
               {/if}
 
               <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -683,42 +692,36 @@
             {/if}
           {:else if id === 'outline'}
             {#if outlined?.covers?.()}
-              {#await pagesNavigator() then PagesNavigator}
-                <PagesNavigator />
-              {/await}
+              {@render part(pagesNavigator)}
             {:else if workspace.panelFilling?.markdown}
-              {#await Promise.all([import('./Outline.svelte'), outlineKit()]) then [Outline, kit]}
+              {#await outline() then [Outline, kit]}
                 <Outline.default {kit} shown={showing === 'outline'} {ongoto} {onmovesection} />
+              {:catch}
+                <Unloaded />
               {/await}
             {/if}
           {:else if id === 'tasks'}
-            {#await tasksPanel() then TodosPanel}
-              <TodosPanel />
-            {/await}
+            {@render part(tasksPanel)}
           {:else if id === 'chats' && chatsOn()}
-            {#await chatsPanel() then ChatsPanel}
-              <ChatsPanel />
-            {/await}
+            {@render part(chatsPanel)}
           {:else if id === 'time'}
-            {#await timePanel() then TimePanel}
-              <TimePanel />
-            {/await}
+            {@render part(timePanel)}
           {:else if id === 'ask'}
-            {#await askPanel() then AskPanel}
-              <AskPanel {ongoto} />
-            {/await}
+            {@render part(askPanel)}
           {:else if id === 'links'}
             {#await linksPanel() then Links}
               <Links {ongoto} graph={graphing} {depth} onlist={() => graph(false)} />
+            {:catch}
+              <Unloaded />
             {/await}
           {:else if id === 'scratchpad'}
             {#await scratchpadCard() then Card}
               <Card docked />
+            {:catch}
+              <Unloaded />
             {/await}
           {:else if id === 'search'}
-            {#await searchPanel() then SearchPanel}
-              <SearchPanel {ongoto} />
-            {/await}
+            {@render part(searchPanel)}
           {/if}
         </div>
       {/each}
@@ -730,10 +733,20 @@
     {#if phoneTabs}
       {#await phoneTabsBar() then PhoneTabs}
         <PhoneTabs {unread} />
+      {:catch}
+        <Unloaded />
       {/await}
     {/if}
   </aside>
 </div>
+
+{#snippet part(load: () => Promise<Component<{ ongoto: typeof ongoto }>>)}
+  {#await load() then Part}
+    <Part {ongoto} />
+  {:catch}
+    <Unloaded />
+  {/await}
+{/snippet}
 
 <style>
   .column {

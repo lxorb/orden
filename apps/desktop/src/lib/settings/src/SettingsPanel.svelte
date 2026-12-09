@@ -10,6 +10,9 @@
     prompt,
     viewport,
     Cross,
+    retried,
+    Unloaded,
+    held,
   } from '../../ui-kit/src/api'
   import { tick } from 'svelte'
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
@@ -299,6 +302,16 @@
   })
   const enter = (x: number) => (stacked && !paged ? { x, duration: dur(200), easing: cubicOut } : { duration: dur(0) })
   $effect.pre(() => closeOnBack(stacked && !settings.listing && !paged, () => (settings.listing = true)))
+  const askSettings = /* @__PURE__ */ held(() => import('./AskSettings.svelte'))
+  const recentlyDeleted = held(() => import('./RecentlyDeleted.svelte'))
+  const accountsUi = retried(() => import('../../accounts-ui/src/api'))
+  const profile = retried(() => accountsUi().then((ui) => ui.profileRows()))
+  const partLoads = new WeakMap<SettingsPart, () => ReturnType<SettingsPart['load']>>()
+  function partLoad(part: SettingsPart) {
+    const load = partLoads.get(part) ?? retried(() => part.load())
+    partLoads.set(part, load)
+    return load
+  }
 </script>
 
 <div
@@ -406,8 +419,10 @@
 
 {#snippet asker()}
   {#if __AI__}
-    {#await import('./AskSettings.svelte') then { default: AskSettings }}
+    {#await askSettings() then AskSettings}
       <div class="card"><AskSettings bind:this={asking} said={query} offers={offered} ongo={goTo} /></div>
+    {:catch}
+      <Unloaded />
     {/await}
   {/if}
 {/snippet}
@@ -687,8 +702,10 @@
 {/snippet}
 
 {#snippet partView(part: SettingsPart)}
-  {#await part.load() then view}
+  {#await partLoad(part)() then view}
     <div class="part" {@attach (target) => view.show(target, hostOf(part))}></div>
+  {:catch}
+    <Unloaded />
   {/await}
 {/snippet}
 
@@ -722,10 +739,13 @@
     {@render parts(settings.section)}
   {:else if settings.section === 'account'}
     {#if account.user}
-      {#await import('../../accounts-ui/src/api').then((ui) => ui.profileRows())}
+      {#await profile()}
         {@render accountCard()}
       {:then rows}
         <rows.default>{@render accountCard()}</rows.default>
+      {:catch}
+        {@render accountCard()}
+        <Unloaded />
       {/await}
 
       <h3>Storage</h3>
@@ -752,8 +772,10 @@
       <div class="card">
         <button class="orden-action" onclick={() => void account.leave()}><Glyph node={LogOut} />Sign out</button>
         {#if leaving}
-          {#await import('../../accounts-ui/src/api') then ui}
+          {#await accountsUi() then ui}
             <ui.DeleteAccount onend={() => (leaving = false)} />
+          {:catch}
+            <Unloaded />
           {/await}
         {:else}
           <button class="orden-action is-danger" onclick={() => (leaving = true)}
@@ -788,8 +810,10 @@
   {:else if settings.section === 'members'}
     {@render parts('members')}
   {:else if settings.section === 'trash'}
-    {#await import('./RecentlyDeleted.svelte') then { default: RecentlyDeleted }}
+    {#await recentlyDeleted() then RecentlyDeleted}
       <RecentlyDeleted />
+    {:catch}
+      <Unloaded />
     {/await}
   {:else if settings.section === 'import'}
     {@render parts('import')}

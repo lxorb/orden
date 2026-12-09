@@ -13,10 +13,12 @@
     listenOver,
     longPress,
     overlays,
+    retried,
     roving,
     SharedMark,
     Twist,
     viewport,
+    quietly,
   } from '../../ui-kit/src/api'
   import { tick, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
@@ -394,6 +396,7 @@
     stopRolling()
   }
   let carrying = $state<string[]>([])
+  const cloudMark = retried(() => import('./CloudMark.svelte'))
   let lift = $state<typeof import('./tree-lift') | null>(null)
   const liftCode = door(() => import('./tree-lift').then((code) => (lift = code)))
   $effect(() => {
@@ -873,7 +876,7 @@
       />
       {@render label(name)}
       {#if entry.evicted}
-        {#await import('./CloudMark.svelte') then mark}<mark.default path={entry.path} />{/await}
+        {#await quietly(cloudMark()) then mark}<mark.default path={entry.path} />{/await}
       {/if}
       {#if hasOwnLink(opens)}<SharedMark label="Anyone with the link" />{/if}
       {#if protection.any && workspace.activeSpace && protection.marked(workspace.activeSpace.root, entry.path)}<SharedMark

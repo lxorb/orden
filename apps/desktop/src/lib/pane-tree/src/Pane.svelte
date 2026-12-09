@@ -28,6 +28,8 @@
     busy,
     viewport,
     paneCorners,
+    reloading,
+    Unloaded,
   } from '../../ui-kit/src/api'
   import {
     alone,
@@ -358,7 +360,7 @@
   {/if}
 
   <div class="card">
-    <Door open={finding && writing} load={() => findBar()}>
+    <Door open={finding && writing} load={() => findBar()} loud>
       {#snippet children(FindBar)}
         <FindBar
           query={spec.query}
@@ -399,7 +401,7 @@
             {#await lockScreen() then LockScreen}
               <LockScreen path={behind} focused={workspace.panes.focusedId === pane.id} />
             {:catch}
-              {@render unreachable()}
+              <Unloaded />
             {/await}
           {/key}
         {:else if tab?.coming}
@@ -439,7 +441,7 @@
           {#await emptySurface() then NewHere}
             <NewHere paneId={pane.id} />
           {:catch}
-            {@render unreachable()}
+            <Unloaded />
           {/await}
         {/if}
       </svelte:boundary>
@@ -494,17 +496,13 @@
   {#await load() then Surface}
     <Surface tab={one} focused={here && workspace.panes.focusedId === pane.id} shown={here} />
   {:catch}
-    {@render unreachable()}
+    <Unloaded />
   {/await}
 {/snippet}
 
 {#snippet own(one: Tab, here: boolean)}
   {#if emptyFolder(one)}
-    {#await sharedFolder() then Folder}
-      <Folder tab={one} />
-    {:catch}
-      {@render unreachable()}
-    {/await}
+    {@render surface(sharedFolder, one, here)}
   {:else if one.kind === 'graph'}
     {#await graphSurface() then Graph}
       <Graph
@@ -516,7 +514,7 @@
         onescape={() => void workspace.closeAsking(one.id)}
       />
     {:catch}
-      {@render unreachable()}
+      <Unloaded />
     {/await}
   {:else if one.kind === 'canvas'}
     {@render surface(canvasSurface, one, here)}
@@ -530,7 +528,7 @@
     {#await todosBoard() then TodosBoard}
       <TodosBoard />
     {:catch}
-      {@render unreachable()}
+      <Unloaded />
     {/await}
   {:else if one.kind === 'view'}
     {@render surface(viewSurface, one, here)}
@@ -540,7 +538,7 @@
     {#await askPanel() then ChatPanel}
       <ChatPanel wide tab={one} />
     {:catch}
-      {@render unreachable()}
+      <Unloaded />
     {/await}
   {:else if one.kind === 'explorer'}
     {#if explorerOn()}
@@ -552,7 +550,7 @@
     {#await settingsSurface() then SettingsPanel}
       <SettingsPanel />
     {:catch}
-      {@render unreachable()}
+      <Unloaded />
     {/await}
   {:else if one.kind === 'time'}
     {@render surface(timeSurface, one, here)}
@@ -562,7 +560,7 @@
     {#await readingSurface() then Reading}
       <Reading tab={one} focused={here && workspace.panes.focusedId === pane.id} head={readingHead} />
     {:catch}
-      {@render unreachable()}
+      <Unloaded />
     {/await}
   {/if}
 {/snippet}
@@ -596,7 +594,7 @@
 
 {#snippet unreachable()}
   <div class="coming" role="alert">
-    <button class="orden-button" onclick={() => location.reload()}>Reload</button>
+    <button class="orden-button" onclick={() => void reloading.leave()}>Reload</button>
   </div>
 {/snippet}
 

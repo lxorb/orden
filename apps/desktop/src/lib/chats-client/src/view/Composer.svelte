@@ -12,7 +12,7 @@
   import { onMount, untrack } from 'svelte'
   import { chooseFiles } from '../../../ui-controls/src/api'
   import { localDate, localNumber, dur, fade, scale, insideSpace, afterQuiet } from '../../../platform/src/api'
-  import { DIVIDER, longPress, menu, type MenuEntry } from '../../../ui-kit/src/api'
+  import { DIVIDER, longPress, menu, type MenuEntry, held, Unloaded } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
   import type { Scheduled } from '../shapes'
@@ -460,6 +460,7 @@
     )
   }
   const typing = $derived(page.view.presence.typing.filter((one) => one.who !== page.me && one.parent === parent))
+  const scheduleSheet = held(() => import('./ScheduleSheet.svelte'))
 </script>
 
 <div class="composer" onkeydowncapture={onKey} onpastecapture={onPaste}>
@@ -617,7 +618,7 @@
 </div>
 
 {#if custom}
-  {#await import('./ScheduleSheet.svelte') then { default: ScheduleSheet }}
+  {#await scheduleSheet() then ScheduleSheet}
     <ScheduleSheet
       at={custom.at}
       onpick={(at: number) => {
@@ -626,6 +627,8 @@
       }}
       onclose={() => (custom = null)}
     />
+  {:catch}
+    <Unloaded />
   {/await}
 {/if}
 

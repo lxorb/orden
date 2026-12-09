@@ -6,7 +6,7 @@
   import { NextRow, PhoneHeader, PushStack, YouPage } from '../../phone-kit/src/api'
   import { settings, settingsSections } from '../../settings/src/api'
   import { settingsSurface, showFeedback } from '../../surfaces/src/api'
-  import { closeOnBack } from '../../ui-kit/src/api'
+  import { closeOnBack, Unloaded } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
 
   const { under }: { under: Snippet } = $props()
@@ -64,6 +64,8 @@
     <div class="page">
       {#await settingsSurface() then Panel}
         <Panel paged {searching} />
+      {:catch}
+        <Unloaded />
       {/await}
     </div>
   </div>

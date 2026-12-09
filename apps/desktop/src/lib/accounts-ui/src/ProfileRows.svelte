@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DIVIDER, dropOver, message, portal, viewport, menu } from '../../ui-kit/src/api'
+  import { DIVIDER, dropOver, message, portal, viewport, menu, retried, Unloaded } from '../../ui-kit/src/api'
   import Camera from 'lucide/dist/esm/icons/camera.mjs'
   import ImagePlus from 'lucide/dist/esm/icons/image-plus.mjs'
   import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
@@ -102,6 +102,7 @@
     const file = [...(files ?? [])].find((one) => one.type.startsWith('image/'))
     if (file) source = { file }
   }
+  const emojis = retried(() => Promise.all([import('../../chat-kit/src/api'), import('../../emoji/src/api')]))
 </script>
 
 {#if user}
@@ -258,7 +259,7 @@
   </EditSheet>
 
   {#if picking}
-    {#await Promise.all([import('../../chat-kit/src/api'), import('../../emoji/src/api')]) then [float, picker]}
+    {#await emojis() then [float, picker]}
       <div use:portal>
         <float.Float at={picking} label="Emoji" onclose={() => (picking = null)}>
           <picker.EmojiPicker
@@ -269,6 +270,8 @@
           />
         </float.Float>
       </div>
+    {:catch}
+      <Unloaded />
     {/await}
   {/if}
 {/if}

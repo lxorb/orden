@@ -1,5 +1,5 @@
 import { registerCommand, type TabKind, tabKindLoaded } from '@orden/contracts'
-import { door } from '@orden/markdown/door'
+import { held } from '../../ui-kit/src/api'
 import { closeWindow, isDesktop, platform } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { picks } from './drag.svelte'
@@ -38,7 +38,7 @@ export const tabMenus = async (kind?: TabKind) => {
 export const stripMenus = () => import('./strip-menu')
 export const tabClosing = () => import('./closing.svelte')
 export const loadTabChip = () => import('./TabChip.svelte')
-export const tabNameField = door(() => import('./TabNameField.svelte').then((one) => one.default))
+export const tabNameField = held(() => import('./TabNameField.svelte'))
 export const tabCarrying = () => import('./carrying')
 export const essentialDropping = () => import('./essential-drop')
 export const tabOps = () => import('./ops')

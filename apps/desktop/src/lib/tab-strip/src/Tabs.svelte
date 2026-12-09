@@ -22,6 +22,7 @@
     whileHere,
     staysOn,
     Door,
+    quietly,
   } from '../../ui-kit/src/api'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { quintOut } from 'svelte/easing'
@@ -887,7 +888,7 @@
             {/if}
           </button>
           {#if tab.naming && parts.title}
-            {#await tabNameField() then Field}<Field {tab} />{/await}
+            {#await quietly(tabNameField()) then Field}<Field {tab} />{/await}
           {/if}
           {#if !icon}
             <button

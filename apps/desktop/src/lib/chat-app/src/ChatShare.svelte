@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Arrived } from '@orden/contracts'
   import { Icon, iconLibrary } from '../../glyphs/src/api'
-  import { initial, readIcon } from '../../ui-kit/src/api'
+  import { initial, readIcon, retried, Unloaded } from '../../ui-kit/src/api'
   import { account } from '../../accounts/src/api'
   import {
     countOf,
@@ -78,9 +78,10 @@
     open = false
     onsent(null)
   }
+  const sheet = retried(shareSheet)
 </script>
 
-{#await shareSheet() then { default: ShareSheet }}
+{#await sheet() then { default: ShareSheet }}
   <ShareSheet
     {open}
     heading="Send to Orden Chat"
@@ -114,6 +115,8 @@
       <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4 8 20M16 4l-2 16M4.5 9h15M4 15h15" /></svg>
     {/snippet}
   </ShareSheet>
+{:catch}
+  <Unloaded />
 {/await}
 
 <style>

@@ -6,7 +6,7 @@
   import { startTodos, tickTask, type Todo, todos, type TodoPatch } from '../../tasks-model/src/api'
   import { patchTodo, removeTodo, shellWorld, Shown, TodoEditor, TodosBoard } from '../../tasks-views/src/api'
   import { BottomSheet, SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
-  import { closeOnBack, TASKS_MARK } from '../../ui-kit/src/api'
+  import { closeOnBack, TASKS_MARK, Unloaded } from '../../ui-kit/src/api'
   import { OwnUndo } from '../../undo-toast/src/api'
   import { pageOf, type TodoPage as Page, type TodoScreen, TodoNav, WIDE } from './nav.svelte'
   import type { PhoneHost } from './phone'
@@ -93,6 +93,8 @@
 {#if asking}
   {#await loadSignIn() then { default: SignIn }}
     <SignIn name="Orden Todo" alone={false} onsignedin={() => (asking = false)} />
+  {:catch}
+    <Unloaded />
   {/await}
 {:else}
   <div class="todo" class:beside data-todo-app={nav.screen}>

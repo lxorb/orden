@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { held, Unloaded } from '../../ui-kit/src/api'
   import DayLanes from './DayLanes.svelte'
   import { sensesDevice } from './machine'
   import { daysAfter } from './days'
@@ -18,13 +19,16 @@
       ...(now >= day && now < next ? [now] : []),
     ]),
   )
+  const deviceLanes = held(() => import('./DeviceLanes.svelte'))
 </script>
 
 <section class="timeline" aria-label="Timeline" data-time-timeline>
   <DayLanes from={shown[0]} to={shown[1]} minutes={minutes.list} {now} />
   {#if sensesDevice(minutes.list)}
-    {#await import('./DeviceLanes.svelte') then { default: DeviceLanes }}
+    {#await deviceLanes() then DeviceLanes}
       <DeviceLanes from={shown[0]} to={shown[1]} minutes={minutes.list} />
+    {:catch}
+      <Unloaded />
     {/await}
   {/if}
 </section>

@@ -1,3 +1,4 @@
+import { retried } from '../../ui-kit/src/api'
 export { accountName, vendorName } from './account-words'
 export { type Account, repeatable, vendorOf } from './accounts'
 export type { Adding } from './add-paths'
@@ -38,4 +39,4 @@ export const loadKeysMoved = () => import('./KeysMoved.svelte')
 export const localCli = () => import('./local/cli')
 export const chatgptPlan = () => import('./chatgpt')
 export const checkKeysMoved = () => import('./keys-moved.svelte').then((one) => one.keysMoved.check())
-export const loadPlanRows = () => import('./PlanRows.svelte')
+export const loadPlanRows = /* @__PURE__ */ retried(() => import('./PlanRows.svelte'))

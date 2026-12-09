@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Unloaded } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import { dur } from '../../platform/src/api'
   import { startup } from '../../launch/src/api'
@@ -45,7 +46,7 @@
     ontransitionend={slid}
     ontransitioncancel={slid}
   >
-    {#await scratchpadCard() then Card}<Card />{/await}
+    {#await scratchpadCard() then Card}<Card />{:catch}<Unloaded />{/await}
   </div>
 {/if}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { retried, Unloaded } from '../../ui-kit/src/api'
   import type { Arrived } from '@orden/contracts'
   import { labelsOf, type Todo, titledOf, todos } from '../../tasks-model/src/api'
   import { keepShared, lastShared, placeFor, previewOf, type SharePlace, shareSheet } from '../../share-sheet/src/api'
@@ -39,9 +40,10 @@
     open = false
     onsaved(null)
   }
+  const sheet = retried(shareSheet)
 </script>
 
-{#await shareSheet() then { default: ShareSheet }}
+{#await sheet() then { default: ShareSheet }}
   <ShareSheet
     {open}
     heading="Add to Orden Todo"
@@ -66,6 +68,8 @@
       </svg>
     {/snippet}
   </ShareSheet>
+{:catch}
+  <Unloaded />
 {/await}
 
 <style>

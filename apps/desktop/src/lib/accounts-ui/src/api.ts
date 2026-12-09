@@ -1,3 +1,4 @@
+import { retried } from '../../ui-kit/src/api'
 import './shell-parts'
 export { default as Addresses } from './Addresses.svelte'
 export { Avatar } from '../../faces/src/api'
@@ -10,4 +11,4 @@ export { default as NameRow } from './NameRow.svelte'
 export { nameHere } from './nickname'
 export { default as Security } from './Security.svelte'
 export { default as SignIn } from './SignIn.svelte'
-export const profileRows = () => import('./ProfileRows.svelte')
+export const profileRows = /* @__PURE__ */ retried(() => import('./ProfileRows.svelte'))

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { whenLoaded } from '@orden/contracts'
   import { cubicOut } from 'svelte/easing'
-  import { Cross } from '../../ui-kit/src/api'
+  import { Cross, retried } from '../../ui-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { type Channel, restartToUpdate } from './updater'
   import { dur, fly, log } from '../../platform/src/api'
@@ -64,6 +64,7 @@
     }
     restarting = false
   }
+  const controls = retried(() => import('../../ui-controls/src/api'))
 </script>
 
 <div
@@ -79,8 +80,10 @@
   {/if}
   {#if command}
     <p>To update, run this in a terminal:</p>
-    {#await import('../../ui-controls/src/api') then { Copyable }}
+    {#await controls() then { Copyable }}
       <Copyable value={command} />
+    {:catch}
+      <code>{command}</code>
     {/await}
 
     <div class="actions">

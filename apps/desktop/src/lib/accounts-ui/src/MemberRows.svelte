@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Facts } from '../../ui-kit/src/api'
+  import { Facts, retried, quietly } from '../../ui-kit/src/api'
   import { type share as shareStore, whoIs } from '../../sharing/src/api'
   import { account, called } from '../../accounts/src/api'
   import type { Face, Member, MemberRole, Sharing } from '../../accounts/src/api'
@@ -47,7 +47,7 @@
         }
       : undefined
   }
-  const avatars = import('../../faces/src/api').then((one) => ({ default: one.Avatar }))
+  const avatars = retried(() => import('../../faces/src/api').then((one) => ({ default: one.Avatar })))
   const roleOf = (person: Member) => (person.admin ? 'admin' : person.role)
   function menuFor(person: Member) {
     return [
@@ -65,7 +65,7 @@
 </script>
 
 {#snippet face(worn: Face, press: ((event: MouseEvent) => void) | undefined)}
-  {#await avatars then got}
+  {#await quietly(avatars()) then got}
     <got.default face={worn} onpress={press} />
   {/await}
 {/snippet}

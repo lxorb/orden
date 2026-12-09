@@ -10,7 +10,7 @@
   import { vault, ProviderMark } from '../../ai-providers/src/api'
   import { firstModel, isLocal, offeredKinds, type Provider } from '../../ai-providers/src/api'
   import type { Adding } from '../../ai-providers/src/api'
-  import { message } from '../../ui-kit/src/api'
+  import { message, held, Unloaded } from '../../ui-kit/src/api'
   import { whileShown } from '../../panes/src/api'
   import { Select, Hint } from '../../ui-controls/src/api'
   import { canDictate, type Engine, engines, local } from '../../dictation/src/api'
@@ -156,6 +156,7 @@
     const email = isLocal(provider.kind) ? (plans?.of(provider.id).account ?? null) : null
     return email ?? vault.seen[provider.id] ?? accountName(provider)
   }
+  const doWithAi = held(() => import('./DoWithAiCard.svelte'))
 </script>
 
 {#snippet hinted(label: string, text: string)}
@@ -219,6 +220,8 @@
       {#if provider.kind === 'claude-code' || provider.kind === 'codex' || provider.kind === 'gemini-cli' || provider.kind === 'chatgpt'}
         {#await loadPlanRows() then { default: PlanRows }}
           <PlanRows {provider} kind={provider.kind} {refresh} trouble={said(provider)} />
+        {:catch}
+          <Unloaded />
         {/await}
       {:else}
         <div class="orden-setting setting">
@@ -354,8 +357,10 @@
   </div>
 {/if}
 
-{#await import('./DoWithAiCard.svelte') then card}
-  <card.default />
+{#await doWithAi() then DoWithAiCard}
+  <DoWithAiCard />
+{:catch}
+  <Unloaded />
 {/await}
 
 <style>

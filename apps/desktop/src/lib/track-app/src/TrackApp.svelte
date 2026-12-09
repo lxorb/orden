@@ -4,7 +4,7 @@
   import { loadSignIn } from '../../sign-in/src/api'
   import { BACK_MARK, NEXT_MARK, PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
   import { localDate, midnightOf } from '../../platform/src/api'
-  import { closeOnBack, pulls } from '../../ui-kit/src/api'
+  import { closeOnBack, pulls, Unloaded } from '../../ui-kit/src/api'
   import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
   import { OwnUndo } from '../../undo-toast/src/api'
   import { followLinks } from './links'
@@ -131,6 +131,8 @@
 {#if asking}
   {#await loadSignIn() then { default: SignIn }}
     <SignIn name="Orden Track" alone={false} onsignedin={() => (asking = false)} />
+  {:catch}
+    <Unloaded />
   {/await}
 {:else}
   <div class="track" class:beside data-track={nav.screen}>
@@ -153,6 +155,8 @@
                           {#snippet over(day: number)}
                             {#await screens.loadTimeline() then { default: Timeline }}
                               <Timeline {day} title={dated} {now} onback={() => (nav.timeline = false)} />
+                            {:catch}
+                              <Unloaded />
                             {/await}
                           {/snippet}
                         </PushStack>
@@ -160,6 +164,8 @@
                       {#snippet over(span: Span)}
                         {#await screens.loadPlaces() then { default: Places }}
                           <Places {span} {now} onback={() => (nav.places = null)} />
+                        {:catch}
+                          <Unloaded />
                         {/await}
                       {/snippet}
                     </PushStack>
