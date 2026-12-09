@@ -33,6 +33,7 @@ import sys
 import tempfile
 import threading
 import time
+from native_app import endpoint
 from probe_app import main_window, run_probe, sized
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -111,7 +112,7 @@ def main() -> int:
     exe = pathlib.Path(args.exe).resolve()
     tabs.wipe(args.identifier)
     first = run_probe(exe, env=environment)
-    was, _ = tabs.endpoint(args.identifier, 150)
+    endpoint(tabs.config_dir(args.identifier), first.pid, seconds=150)
     tabs.allow_eval(args.identifier)
     first.terminate()
     first.wait(timeout=15)
@@ -123,13 +124,13 @@ def main() -> int:
         hwnd = terminal.until(lambda: main_window(app.pid), 120, 0.25)
         if not hwnd:
             raise SystemExit("the window never appeared")
-        port, secret = tabs.endpoint(args.identifier, 150, unlike=was)
-        window = terminal.Window(port, secret)
+        up = endpoint(tabs.config_dir(args.identifier), app.pid, seconds=150)
+        window = terminal.Window(up.port, up.secret)
         terminal.until(lambda: window.run("1 + 1") == 2, 30)
         window.run(TURN_ON)
         time.sleep(1)
         terminal.until(lambda: window.run(TURNED_ON) is True, 60)
-        watch = Watch(hwnd, port, secret)
+        watch = Watch(hwnd, up.port, up.secret)
         watch.start()
         def phase(name: str) -> None:
             watch.phase = name

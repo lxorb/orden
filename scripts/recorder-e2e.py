@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 import urllib.request
-import crash_told
+import native_app
 from fresh_app import ended
 from probe_app import identifier_of, run_probe
 
@@ -49,18 +49,9 @@ def trace_of(identifier: str) -> list[str]:
         for line in path.read_text(encoding="utf-8", errors="replace").split("\n")
         if "microphone" in line
     ]
-def waited_for(path: pathlib.Path, patience: float = 90) -> dict:
-    until = time.monotonic() + patience
-    while time.monotonic() < until:
-        try:
-            held = json.loads(path.read_text(encoding="utf-8"))
-            if held.get("port") and held.get("secret"):
-                crash_told.told(int(held["port"]), held["secret"])
-                return held
-        except (OSError, ValueError):
-            pass
-        time.sleep(0.4)
-    raise SystemExit(f"no endpoint at {path} after {patience:.0f}s")
+def waited_for(path: pathlib.Path, pid: int, patience: float = 90) -> dict:
+    up = native_app.endpoint(path.parent, pid, seconds=patience)
+    return {"port": up.port, "secret": up.secret, "pid": up.pid}
 def asked(held: dict, verb: str, args: dict) -> dict:
     body = json.dumps({"verb": verb, "args": args, "rest": []}).encode()
     request = urllib.request.Request(
@@ -130,7 +121,7 @@ def drive(app: pathlib.Path, given: str | None) -> None:
     allow_eval(endpoint)
     process = started(app)
     try:
-        held = waited_for(endpoint)
+        held = waited_for(endpoint, process.pid)
         say(f"{identifier} is up on port {held['port']}, pid {held.get('pid')}")
         time.sleep(4.0)
         listed = ran(held, HAS_INPUT)

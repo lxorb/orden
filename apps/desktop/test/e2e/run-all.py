@@ -117,7 +117,6 @@ def main() -> int:
     ask.add_argument("--only", help="run the drives whose name holds this word (or any of a,b,c)")
     ask.add_argument("--list", action="store_true", help="say what would run and stop")
     ask.add_argument("--jobs", type=int, default=JOBS, help=f"drives at once (here, {JOBS})")
-    ask.add_argument("--retries", type=int, default=1, help="second chances for a failed drive")
     ask.add_argument("--shard", help="i/n: every n-th drive from the i-th, for splitting a run")
     ask.add_argument("--patience", type=int, default=PATIENCE, help="seconds per drive")
     said = ask.parse_args()
@@ -193,18 +192,6 @@ def main() -> int:
         lone.start()
         while lone.is_alive():
             lone.join(timeout=1)
-        for _ in range(said.retries):
-            again = [one for one in running if results[one.stem].status in ("FAIL", "timeout")]
-            for one in again:
-                print(f"=== {one.name}, again ===", flush=True)
-                log = LOGS / f"{one.stem}.log"
-                if log.exists():
-                    log.replace(LOGS / f"{one.stem}.first.log")
-                code, took, why = run(one, budget(sources[one], said.patience), environment, True)
-                if code == 0:
-                    first = results[one.stem]
-                    status, why = known_of(one, "flaky", f"failed first ({first.code})")
-                    results[one.stem] = Result(one.name, status, took, first.kind, shots_of(one), why)
     except KeyboardInterrupt:
         STOPPING.set()
         for process in list(RUNNING):
@@ -220,14 +207,12 @@ def main() -> int:
     return sum(1 for one in table if one.status in ("FAIL", "timeout"))
 def report(table: list[Result], wall: float) -> None:
     passed = sum(1 for one in table if one.status == "pass")
-    flaky = [one for one in table if one.status == "flaky"]
     known = [one for one in table if one.status == "known"]
     failed = [one for one in table if one.status in ("FAIL", "timeout")]
     skipped = [one for one in table if one.status == "skipped"]
     ran = len(table) - len(skipped)
     summary = (
-        f"{passed + len(flaky) + len(known)} of {ran} passed ({len(flaky)} flaky, "
-        f"{len(known)} past a known failure), {len(failed)} failed, "
+        f"{passed + len(known)} of {ran} passed ({len(known)} past a known failure), {len(failed)} failed, "
         f"{len(skipped)} skipped, in {wall / 60:.1f} min"
     )
     print("", flush=True)
@@ -241,8 +226,6 @@ def report(table: list[Result], wall: float) -> None:
     print(summary, flush=True)
     for one in failed:
         print(f"  FAILED  {one.drive}  (shots/logs/{Path(one.drive).stem}.log){'  ' + one.note if one.note else ''}")
-    for one in flaky:
-        print(f"  FLAKY   {one.drive}  {one.note}")
     for one in known:
         print(f"  KNOWN   {one.drive}  {one.note}")
     for one in skipped:
@@ -254,7 +237,7 @@ def report(table: list[Result], wall: float) -> None:
     )
     rows = ["| drive | status | time | kind | note |", "| --- | --- | ---: | --- | --- |"]
     for one in table:
-        mark = {"pass": "pass", "flaky": "flaky", "known": "known", "skipped": "skipped"}.get(
+        mark = {"pass": "pass", "known": "known", "skipped": "skipped"}.get(
             one.status, f"**{one.status}**"
         )
         rows.append(f"| {one.drive} | {mark} | {one.seconds:.0f}s | {one.kind} | {one.note} |")

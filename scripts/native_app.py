@@ -29,8 +29,8 @@ def versioned(exe: pathlib.Path) -> pathlib.Path:
 def failed(said: Any) -> bool:
     return said in (None, False) or (isinstance(said, dict) and "error" in said)
 class App:
-    def __init__(self, port: int, secret: str, patience: float = 20) -> None:
-        self.port, self.secret, self.patience = port, secret, patience
+    def __init__(self, port: int, secret: str, patience: float = 20, pid: int = 0) -> None:
+        self.port, self.secret, self.patience, self.pid = port, secret, patience, pid
     def answer(self, code: str, seconds: float | None = None, verb: str = "eval", args: dict[str, Any] | None = None) -> dict[str, Any]:
         body = json.dumps({"verb": verb, "args": args or {"code": code, "yes": True}, "rest": []}).encode()
         asked = urllib.request.Request(
@@ -57,23 +57,42 @@ class App:
                 return last
             time.sleep(every)
         return None if isinstance(last, dict) else last
-def endpoint(config: pathlib.Path, pid: int, secret: str, patience: float = 20, seconds: float = 120) -> App:
+def endpoint(
+    config: pathlib.Path,
+    pid: int = 0,
+    secret: str = "",
+    patience: float = 20,
+    seconds: float = 120,
+    tell: bool = True,
+    key: bool = True,
+    every: float = 0.25,
+) -> App:
     path = config / "automation.json"
     stop = time.monotonic() + seconds
     while time.monotonic() < stop:
         try:
             said = json.loads(path.read_text(encoding="utf-8-sig"))
-            if said.get("port") and int(said.get("pid") or 0) == pid:
-                crash_told.told(int(said["port"]), secret)
-                app = App(int(said["port"]), secret, patience)
-                keyed(pid, app)
+            written = int(said.get("pid") or 0)
+            if said.get("port") and said.get("secret") and (not pid or started_by(written, pid)):
+                app = App(int(said["port"]), secret or str(said["secret"]), patience, written)
+                if tell and said.get("eval"):
+                    crash_told.told(app.port, app.secret)
+                if pid and key:
+                    keyed(pid, app)
                 return app
         except (OSError, ValueError):
             pass
-        if gone(pid):
+        if pid and gone(pid):
             break
-        time.sleep(0.25)
+        time.sleep(every)
     raise SystemExit(f"the app never wrote {path}: {state(config, pid)}")
+def started_by(written: int, pid: int) -> bool:
+    while written > 1 and written != pid and sys.platform == "linux":
+        try:
+            written = int(pathlib.Path(f"/proc/{written}/stat").read_text().rsplit(") ", 1)[-1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+    return written == pid
 def gone(pid: int) -> str:
     if sys.platform == "win32":
         import ctypes
@@ -102,8 +121,8 @@ def gone(pid: int) -> str:
         return ""
     return "it ended" if stat.strip().startswith("Z") else ""
 def state(config: pathlib.Path, pid: int) -> str:
-    told = [gone(pid) or "it still runs"]
-    if sys.platform == "win32":
+    told = [gone(pid) or "it still runs"] if pid else []
+    if pid and sys.platform == "win32":
         from probe_app import family, image_of, main_window, parents
         told.append("its window is up" if main_window(pid) else "it shows no window")
         image = image_of(pid)

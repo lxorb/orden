@@ -8,7 +8,7 @@ written = [one for one in tables if one.exists()]
 failed = []
 for results in written:
     drives = json.loads(results.read_text(encoding="utf-8"))["drives"]
-    failed += [one["drive"] for one in drives if one["status"] not in ("pass", "flaky", "known", "skipped")]
+    failed += [one["drive"] for one in drives if one["status"] not in ("pass", "known", "skipped")]
 steps = json.loads(os.environ.get("STEPS") or "{}")
 failed += [f"scripts/{name}.py" for name, step in steps.items() if (name.endswith("-e2e") or name.endswith("-drive")) and step.get("outcome") == "failure"]
 suites = pathlib.Path("suites/failed.txt")

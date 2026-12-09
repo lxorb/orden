@@ -67,14 +67,15 @@ def told(port: int, secret: str, watch: float = WATCH) -> bool:
         time.sleep(0.5)
     return False
 def main() -> int:
-    config = pathlib.Path(sys.argv[1])
+    from native_app import endpoint
     until = time.monotonic() + 60
+    try:
+        app = endpoint(pathlib.Path(sys.argv[1]), seconds=60, tell=False)
+    except SystemExit as why:
+        print(f"crash_told: {why}", file=sys.stderr)
+        return 0
     while time.monotonic() < until:
-        try:
-            kept = json.loads((config / "automation.json").read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
-            kept = {}
-        if kept.get("port") and tell(int(kept["port"]), str(kept["secret"])):
+        if tell(app.port, app.secret):
             return 0
         time.sleep(0.5)
     print("crash_told: the app never answered to be told", file=sys.stderr)

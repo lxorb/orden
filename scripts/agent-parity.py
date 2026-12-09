@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,7 @@ from collections.abc import Callable
 from typing import Any
 import crash_told
 from fresh_app import ended, fresh
-from native_app import keyed
+from native_app import endpoint
 
 CANNOT: dict[str, set[str]] = {"chromium": set(), "electron": set()}
 KNOWN: dict[str, dict[str, str]] = {}
@@ -135,19 +136,6 @@ class Endpoint:
             return {"status": "error", "code": f"http {refused.code}", "message": refused.read().decode("utf-8", "replace")}
         except Exception as error:  # noqa: BLE001 - a wedged app fails in its own ways
             return {"status": "error", "code": "no answer", "message": str(error)}
-def endpoint(identifier: str, pid: int, seconds: float = 120) -> Endpoint:
-    path = config_dir(identifier) / "automation.json"
-    until = time.monotonic() + seconds
-    while time.monotonic() < until:
-        try:
-            said = json.loads(path.read_text(encoding="utf-8-sig"))
-            if said.get("port") and int(said.get("pid") or 0) == pid:
-                crash_told.told(int(said["port"]), str(said["secret"]))
-                return Endpoint(int(said["port"]), str(said["secret"]))
-        except (OSError, ValueError):
-            pass
-        time.sleep(0.25)
-    raise SystemExit(f"the app never wrote {path}")
 class Run:
     def __init__(self, engine: str, api: Endpoint, base: str, upload: pathlib.Path) -> None:
         self.engine, self.api, self.base, self.upload = engine, api, base, upload
@@ -329,13 +317,17 @@ def main() -> int:
     threading.Thread(target=site.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{site.server_address[1]}"
     wipe(args.identifier)
+    secret = secrets.token_hex(32)
+    (config_dir(args.identifier) / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
     spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-agent-parity-"))
     upload = spaces / "parity-upload.txt"
     upload.write_text("an agent's upload\n", encoding="utf-8")
     app = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces), "ORDEN_AGENT_PAGES": "1"})
     try:
-        api = endpoint(args.identifier, app.pid)
-        keyed(app.pid)
+        up = endpoint(config_dir(args.identifier), app.pid, secret, tell=False)
+        crash_told.tell(up.port, up.secret)
+        up.until("!!orden.workspace", 120)
+        api = Endpoint(up.port, up.secret)
         until = time.monotonic() + 60
         while time.monotonic() < until and api.call("browser_tabs", {}, 10).get("status") != "ok":
             time.sleep(1)

@@ -11,7 +11,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-import crash_told
+import native_app
 from fresh_app import ended
 from probe_app import identifier_of, run_probe, sized
 
@@ -82,18 +82,9 @@ def start(app: pathlib.Path, label: str) -> subprocess.Popen[bytes]:
     spaces = WORK / label / "spaces"
     spaces.mkdir(parents=True, exist_ok=True)
     return run_probe(app, env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)})
-def waited_for(path: pathlib.Path, patience: float = 60) -> dict:
-    until = time.monotonic() + patience
-    while time.monotonic() < until:
-        try:
-            held = json.loads(path.read_text(encoding="utf-8"))
-            if held.get("port") and held.get("secret"):
-                crash_told.told(int(held["port"]), held["secret"])
-                return held
-        except (OSError, ValueError):
-            pass
-        time.sleep(0.4)
-    raise SystemExit(f"no endpoint at {path} after {patience:.0f}s")
+def waited_for(path: pathlib.Path, pid: int, patience: float = 60) -> dict:
+    up = native_app.endpoint(path.parent, pid, seconds=patience)
+    return {"port": up.port, "secret": up.secret, "pid": up.pid}
 def asked(held: dict, verb: str, args: dict | None = None) -> dict:
     body = json.dumps({"verb": verb, "args": args or {}, "rest": []}).encode()
     request = urllib.request.Request(
@@ -144,11 +135,9 @@ def drive(apps: list[pathlib.Path], given: list[str]) -> None:
             endpoint = endpoint_of(identifier)
             endpoint.unlink(missing_ok=True)
             process = start(app, label)
-            held = waited_for(endpoint)
+            held = waited_for(endpoint, process.pid)
             running.append((label, process, held))
             say(f"[{label}] {identifier} is up on port {held['port']}, pid {held.get('pid')}")
-            if held.get("pid") != process.pid:
-                wrong(f"[{label}] the endpoint says pid {held.get('pid')}, the process is {process.pid}")
         until = time.monotonic() + 45
         first, second = [], []
         while time.monotonic() < until and not (first and second):

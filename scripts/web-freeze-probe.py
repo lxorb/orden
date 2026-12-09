@@ -74,6 +74,7 @@ import time
 import urllib.error
 import urllib.request
 from ctypes import wintypes
+from native_app import endpoint
 from probe_app import run_probe, refuse_updating, sized
 
 PORT_FROM = 21500
@@ -213,18 +214,6 @@ def wipe(identifier: str) -> None:
         raise SystemExit(f"{identifier} is not a probe identifier: refusing to delete its folders")
     for one in (config_dir(identifier), local_dir(identifier)):
         shutil.rmtree(one, ignore_errors=True)
-def endpoint(identifier: str, seconds: float, unlike: int = 0) -> tuple[int, str]:
-    path = config_dir(identifier) / "automation.json"
-    until = time.perf_counter() + seconds
-    while time.perf_counter() < until:
-        try:
-            said = json.loads(path.read_text(encoding="utf-8"))
-            if said.get("port") and said.get("secret") and int(said["port"]) != unlike:
-                return int(said["port"]), str(said["secret"])
-        except (OSError, ValueError):
-            pass
-        time.sleep(0.2)
-    raise SystemExit(f"the app never wrote {path}")
 def act(
     port: int, secret: str, verb: str, args: dict[str, object], seconds: float = 60
 ) -> str:
@@ -354,7 +343,8 @@ def main() -> int:
     print("launch: the app with nothing open")
     measure(hwnd, args.settle, began, launch)
     print("\nopen: the website, through the app's own endpoint")
-    where, secret = endpoint(args.identifier, 20)
+    up = endpoint(config_dir(args.identifier), app.pid, seconds=20)
+    where, secret = up.port, up.secret
     said: list[str] = []
     beating = Heartbeat(where, secret)
     beating.start(began)
@@ -385,7 +375,8 @@ def main() -> int:
     since = 0.0
     if hwnd:
         print(f"window 0x{hwnd:X} after {time.perf_counter() - again:.2f}s")
-        where, secret = endpoint(args.identifier, 20, unlike=where)
+        up = endpoint(config_dir(args.identifier), app.pid, seconds=20)
+        where, secret = up.port, up.secret
         beats = Heartbeat(where, secret)
         beats.start(began)
         since = time.perf_counter() - began

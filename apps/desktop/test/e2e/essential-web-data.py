@@ -132,14 +132,14 @@ def drive(_browser: object) -> None:
     (space / "Apart.url").write_text(switch.shortcut(home, "Apart") + f"Orden-Data={OWN}\r\n", encoding="utf-8")
     (space / "Shared.url").write_text(switch.shortcut(home, "Shared"), encoding="utf-8")
     app = native.start()
-    port, _ = switch.endpoint(identifier, 90)
+    switch.endpoint(switch.config_dir(identifier), app.pid, seconds=90)
     time.sleep(3)
     if not native.probe.close_app(app):
         end(app)
     switch.allow_eval(identifier)
-    native.start()
-    port, secret = switch.endpoint(identifier, 90, unlike=port)
-    asked = switch.App(port, secret)
+    app = native.start()
+    up = switch.endpoint(switch.config_dir(identifier), app.pid, seconds=90)
+    asked = switch.App(up.port, up.secret)
     until = time.monotonic() + 60
     while "no window open" in str(window := asked.ask("1", 20)) and time.monotonic() < until:
         time.sleep(0.5)

@@ -16,7 +16,7 @@ import time
 import urllib.error
 import urllib.request
 from ctypes import wintypes
-import crash_told
+from native_app import endpoint
 from probe_app import run_probe, sized
 
 PORT_FROM = 22300
@@ -115,20 +115,6 @@ def wipe(identifier: str) -> None:
         raise SystemExit(f"{identifier} is not a probe identifier: refusing to delete its folders")
     for one in (config_dir(identifier), local_dir(identifier)):
         shutil.rmtree(one, ignore_errors=True)
-def endpoint(identifier: str, seconds: float, unlike: int = 0) -> tuple[int, str]:
-    path = config_dir(identifier) / "automation.json"
-    until = time.perf_counter() + seconds
-    while time.perf_counter() < until:
-        try:
-            said = json.loads(path.read_text(encoding="utf-8"))
-            if said.get("port") and said.get("secret") and int(said["port"]) != unlike:
-                if said.get("eval"):
-                    crash_told.told(int(said["port"]), str(said["secret"]))
-                return int(said["port"]), str(said["secret"])
-        except (OSError, ValueError):
-            pass
-        time.sleep(0.2)
-    raise SystemExit(f"the app never wrote {path}")
 def allow_eval(identifier: str) -> None:
     path = config_dir(identifier) / "automation.json"
     said = json.loads(path.read_text(encoding="utf-8"))
@@ -251,11 +237,9 @@ def memory(pid: int) -> int:
         return int((out.stdout or "0").strip() or 0)
     except (OSError, ValueError, subprocess.SubprocessError):
         return 0
-def launch(
-    exe: pathlib.Path, identifier: str, unlike: int = 0
-) -> tuple[subprocess.Popen[bytes], App, int]:
+def launch(exe: pathlib.Path, identifier: str) -> tuple[subprocess.Popen[bytes], App, int]:
     app = run_probe(exe, quiet=True)
-    port, secret = endpoint(identifier, 90, unlike)
+    up = endpoint(config_dir(identifier), app.pid, seconds=90)
     hwnd = 0
     until = time.perf_counter() + 90
     while time.perf_counter() < until and not hwnd:
@@ -266,7 +250,7 @@ def launch(
         raise SystemExit("the app never showed a window")
     sized(hwnd, 1280, 860)
     time.sleep(1.5)
-    return app, App(port, secret), hwnd
+    return app, App(up.port, up.secret), hwnd
 def main() -> int:
     if sys.platform != "win32":
         print("this probe drives a Windows build")
@@ -287,7 +271,7 @@ def main() -> int:
         running.wait(timeout=30)
         allow_eval(args.identifier)
         time.sleep(1)
-        running, app, _ = launch(args.exe, args.identifier, unlike=app.port)
+        running, app, _ = launch(args.exe, args.identifier)
         app.open(f"{NOTE}.md", SPACE)
         time.sleep(3)
         began = time.perf_counter()
@@ -342,7 +326,7 @@ def main() -> int:
         running.terminate()
         running.wait(timeout=30)
         time.sleep(2)
-        running, app, _ = launch(args.exe, args.identifier, unlike=app.port)
+        running, app, _ = launch(args.exe, args.identifier)
         app.open(f"{NOTE}.md", SPACE)
         time.sleep(3)
         app.open(f"{WEB}.url")

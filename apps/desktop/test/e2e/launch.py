@@ -50,12 +50,12 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 import winreg
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
 APP = ROOT / "apps" / "desktop"
 sys.path.insert(0, str(ROOT / "scripts"))
+from native_app import endpoint  # noqa: E402
 from probe_app import close_app, family, main_window, parents, run_probe  # noqa: E402
 IDENTIFIER = "so.orden.Orden.launch"
 EXE = APP / "src-tauri" / "target" / "release" / "orden.exe"
@@ -168,30 +168,6 @@ def note(at: int) -> str:
         ]
         part += 1
     return "\n".join(lines)
-def endpoint(identifier: str, patience: float = 20) -> tuple[int, str] | None:
-    path = roaming(identifier) / "automation.json"
-    until = time.monotonic() + patience
-    while time.monotonic() < until:
-        try:
-            held = json.loads(path.read_text(encoding="utf-8"))
-            if held.get("port") and held.get("secret"):
-                return int(held["port"]), str(held["secret"])
-        except (OSError, ValueError):
-            pass
-        time.sleep(0.2)
-    return None
-def asked(identifier: str, verb: str, args: dict) -> dict:
-    found = endpoint(identifier)
-    if not found:
-        return {"ok": False, "error": "no endpoint"}
-    port, secret = found
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{port}/",
-        data=json.dumps({"verb": verb, "args": args, "rest": []}).encode(),
-        headers={"authorization": f"Bearer {secret}", "content-type": "application/json"},
-    )
-    with urllib.request.urlopen(request, timeout=30) as answer:
-        return json.loads(answer.read().decode())
 def last_line(path: pathlib.Path) -> dict | None:
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -261,8 +237,8 @@ def settled(pids: set[int], patience: float = 30) -> None:
     while pids & parents().keys() and time.monotonic() < until:
         time.sleep(0.2)
 def opened_note(identifier: str):
-    def run(_app, read: dict) -> dict:
-        answer = asked(identifier, "open", {"path": f"Big/{OPENED}"})
+    def run(app, read: dict) -> dict:
+        answer = endpoint(roaming(identifier), app.pid, seconds=20).answer("", 30, "open", {"path": f"Big/{OPENED}"})
         if not answer.get("ok"):
             say(f"the note would not open: {answer.get('error')}")
         time.sleep(3)

@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any
-import crash_told
+import native_app
 
 HOME = pathlib.Path(__file__).resolve().parent.parent / "apps/desktop/src-tauri/crates/carry/src/old_home.rs"
 def said_in_home(name: str) -> str:
@@ -63,19 +63,6 @@ def roaming(identifier: str) -> pathlib.Path:
     return pathlib.Path(os.environ["APPDATA"]) / identifier
 def local(identifier: str) -> pathlib.Path:
     return pathlib.Path(os.environ["LOCALAPPDATA"]) / identifier
-def endpoint(config: pathlib.Path, pid: int, secret: str, seconds: float = 120) -> App:
-    path = config / "automation.json"
-    stop = time.monotonic() + seconds
-    while time.monotonic() < stop:
-        try:
-            said = json.loads(path.read_text(encoding="utf-8-sig"))
-            if said.get("port") and int(said.get("pid") or 0) == pid:
-                crash_told.told(int(said["port"]), secret)
-                return App(int(said["port"]), secret)
-        except (OSError, ValueError):
-            pass
-        time.sleep(0.25)
-    raise RuntimeError(f"the app never wrote {path}")
 def allow(config: pathlib.Path) -> str:
     config.mkdir(parents=True, exist_ok=True)
     secret = secrets.token_hex(32)
@@ -149,7 +136,8 @@ class Run:
         )
         pid = process.pid
         for _ in range(3):
-            self.app = endpoint(roaming(self.identifier), pid, secret, 120)
+            up = native_app.endpoint(roaming(self.identifier), pid, secret, seconds=120)
+            self.app = App(up.port, up.secret)
             self.app.until("!!orden.workspace", 120)
             time.sleep(8)
             again = self.started_again(pid)
@@ -296,7 +284,7 @@ def main() -> int:
         print(f"== {name}", flush=True)
         try:
             drive()
-        except Exception as error:  # noqa: BLE001 - one drive's failure is reported, the next still runs
+        except (Exception, SystemExit) as error:  # noqa: BLE001 - one drive's failure is reported, the next still runs
             wrong.append(f"{name}: {error!r}")
         subprocess.run(["taskkill", "/F", "/IM", args.new_exe.name], capture_output=True)
         subprocess.run(["taskkill", "/F", "/IM", args.old_exe.name], capture_output=True)

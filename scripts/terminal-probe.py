@@ -45,6 +45,7 @@ import sys
 import tempfile
 import time
 from ctypes import wintypes
+from native_app import endpoint
 from probe_app import close_app, main_window, run_probe, sized
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -198,7 +199,7 @@ def main() -> int:
     tabs.wipe(args.identifier)
     environment = {**os.environ, "ORDEN_SPACES_DIR": str(spaces)}
     first = run_probe(exe, env=environment)
-    was, _ = tabs.endpoint(args.identifier, 150)
+    endpoint(tabs.config_dir(args.identifier), first.pid, seconds=150)
     tabs.allow_eval(args.identifier)
     first.terminate()
     first.wait(timeout=15)
@@ -208,10 +209,10 @@ def main() -> int:
         hwnd = until(lambda: main_window(app.pid), 120, 0.25)
         if not hwnd:
             raise SystemExit("the window never appeared")
-        port, secret = tabs.endpoint(args.identifier, 150, unlike=was)
-        window = Window(port, secret)
+        up = endpoint(tabs.config_dir(args.identifier), app.pid, seconds=150)
+        window = Window(up.port, up.secret)
         until(lambda: window.run("1 + 1") == 2, 30)
-        say(f"window 0x{hwnd:X}, pid {app.pid}, endpoint {port}")
+        say(f"window 0x{hwnd:X}, pid {app.pid}, endpoint {up.port}")
         cmd = window.open("cmd", "Command Prompt", "probe-cmd")
         say(f"command prompt tab {cmd}")
         prompt = until(lambda: any(row.endswith(">") for row in window.rows()), 30)
@@ -373,8 +374,8 @@ def main() -> int:
         app = run_probe(exe, env=environment)
         if not until(lambda: main_window(app.pid), 120, 0.25):
             raise SystemExit("the window never came back")
-        port, secret = tabs.endpoint(args.identifier, 150, unlike=port)
-        window = Window(port, secret)
+        up = endpoint(tabs.config_dir(args.identifier), app.pid, seconds=150)
+        window = Window(up.port, up.secret)
         until(lambda: window.run("1 + 1") == 2, 30)
         back = window.run(
             "(() => { const tab = orden.workspace.tabs.find((one) => one.kind === 'terminal'); "

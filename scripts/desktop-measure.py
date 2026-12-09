@@ -17,6 +17,7 @@ import psutil
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import crash_told
 from fresh_app import fresh
+import native_app
 
 ROUNDS = int(os.environ.get("ROUNDS", "5"))
 SETTLE = float(os.environ.get("SETTLE", "10"))
@@ -120,18 +121,6 @@ class Build:
             json.dumps({"port": 0, "secret": self.secret, "eval": True, "pid": 0})
         )
 
-    def endpoint(self, seconds=90):
-        stop = time.monotonic() + seconds
-        while time.monotonic() < stop:
-            try:
-                said = json.loads((self.config / "automation.json").read_text(encoding="utf-8-sig"))
-                if said.get("port"):
-                    return int(said["port"]), int(said.get("pid") or 0)
-            except (OSError, ValueError):
-                pass
-            time.sleep(0.05)
-        raise RuntimeError(f"{self.name}: the automation endpoint never opened")
-
     def eval(self, code, timeout=5):
         body = json.dumps({"verb": "eval", "args": {"code": code, "yes": True}, "rest": []}).encode()
         asked = urllib.request.Request(
@@ -152,7 +141,8 @@ class Build:
         self.proc = subprocess.Popen(
             self.argv, stdout=self.log, stderr=subprocess.STDOUT, cwd=str(pathlib.Path(self.argv[0]).parent)
         )
-        self.port, self.pid = self.endpoint()
+        up = native_app.endpoint(self.config, self.proc.pid, self.secret, seconds=90, tell=False, key=False, every=0.05)
+        self.port, self.pid = up.port, up.pid
         endpoint = time.time() * 1000 - began
         stop = time.monotonic() + 90
         seen = None
@@ -337,7 +327,7 @@ def main():
         for one in builds if at % 2 == 0 else list(reversed(builds)):
             try:
                 one.round(at)
-            except Exception as error:
+            except (Exception, SystemExit) as error:
                 failed.append(f"{one.name}, round {at}, failed: {error}")
                 say(one.name, "round", at, "failed:", error)
                 if one.proc:

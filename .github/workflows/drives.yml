@@ -107,7 +107,7 @@ jobs:
           ONLY: ${{ inputs.only }}
           LANE: ${{ matrix.lane }}
         run: |
-          python3 apps/desktop/test/e2e/run-all.py --jobs 2 --retries 1 --shard "$LANE" ${ONLY:+--only "$ONLY"}
+          python3 apps/desktop/test/e2e/run-all.py --jobs 2 --shard "$LANE" ${ONLY:+--only "$ONLY"}
 
       - name: The skipped drives
         if: always()
@@ -183,7 +183,7 @@ jobs:
 
       - name: The drives that need a probe
         id: run-all
-        run: python apps/desktop/test/e2e/run-all.py --jobs 1 --retries 1 --only essential-web-data.py,full-window-native.py,launch.py,drags.py
+        run: python apps/desktop/test/e2e/run-all.py --jobs 1 --only essential-web-data.py,full-window-native.py,launch.py,drags.py
 
       - name: The window's look
         id: appearance-e2e
