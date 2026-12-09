@@ -67,6 +67,9 @@ describe('random walks, the engine as every device', () => {
   ])('seed %i of the %s on many devices keeps every word and file (lxorb/orden-issues#2060)', async (seed, mix) => {
     expect((await engine(crowded(seed, mix))).failures).toEqual([])
   })
+  test('seed 8217595 of the tree on many devices, whose note moved into a new folder was deleted with it unsent, keeps every word (lxorb/orden-issues#2065)', async () => {
+    expect((await engine(crowded(8217595, 'tree'))).failures).toEqual([])
+  })
   test.fails(
     'known failure: seed 8165177 of the web loses a note joined into a folder deleted and put back (lxorb/orden-issues#2063)',
     async () => {

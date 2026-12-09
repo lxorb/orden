@@ -93,9 +93,12 @@ export function coalesce(ops: readonly Op[]): Op[] {
     )
     if (named) continue
     if (queue.some((one) => one?.t === 'restore' && gone.has(one.id))) continue
+    const seen = new Map<string, number>()
     for (let other = 0; other <= at; other++) {
       const one = queue[other]
-      if (one && 'id' in one && gone.has(one.id)) queue[other] = null
+      if (!one || !('id' in one) || !gone.has(one.id)) continue
+      if (one.t === 'delete') seen.set(one.id, one.seen)
+      queue[other] = null
     }
     queue.splice(
       at,
@@ -104,7 +107,7 @@ export function coalesce(ops: readonly Op[]): Op[] {
         op: `${op.op}.${String(index)}`,
         t: 'delete',
         id,
-        seen: op.seen,
+        seen: Math.min(op.seen, seen.get(id) ?? op.seen),
       })),
     )
     at += existed.length - 1

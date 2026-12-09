@@ -221,4 +221,30 @@ export function ownUnsent(run: (script: readonly Step[], faults: Faults) => Prom
     expect(report.failures).toEqual([])
     expect(markersIn(textOf(report, 'Plan.md'))).toContain('mk1z')
   })
+  test.each([19, 25])(
+    'a note moved into a new folder, deleted, then the folder too, all before a pass %i ticks in ends, keeps the words it never pulled (lxorb/orden-issues#2065)',
+    async (ticks) => {
+      const report = await run(
+        [
+          act(0, { t: 'type', note: PLAN, at: 0.5, words: 'mk1z' }),
+          pass(0),
+          settle,
+          pass(1),
+          { t: 'wait', ticks },
+          act(1, { t: 'mkdir', folder: null, name: 'Work' }),
+          act(1, { t: 'move', target: 0.5, folder: 0 }),
+          act(1, { t: 'delete', target: 0.5 }),
+          act(1, { t: 'delete', target: 0 }),
+          settle,
+          pass(1),
+          settle,
+          pass(0),
+          settle,
+        ],
+        SLOW,
+      )
+      expect(report.failures).toEqual([])
+      expect(markersIn(textOf(report, 'Plan.md'))).toContain('mk1z')
+    },
+  )
 }

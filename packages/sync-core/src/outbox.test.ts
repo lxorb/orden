@@ -115,6 +115,15 @@ describe('coalesce', () => {
     ]
     expect(coalesce(ops)).toEqual([create('4', 'kept', 'Kept.md'), remove('5.0', 'old')])
   })
+  test('what was moved into a folder made and deleted keeps the seen of its own earlier delete (lxorb/orden-issues#2065)', () => {
+    const ops: Op[] = [
+      mkdir('1', 'f', 'Tmp'),
+      move('2', 'old', 'f'),
+      { op: '3', t: 'delete', id: 'old', seen: 1 },
+      { op: '4', t: 'delete', id: 'f', seen: 6 },
+    ]
+    expect(coalesce(ops)).toEqual([{ op: '4.0', t: 'delete', id: 'old', seen: 1 }])
+  })
   test('what a restore in the queue brings back is not folded away, before it or after it (#1068)', () => {
     const restore = (op: string, id: string): Op => ({ op, t: 'restore', id, seen: 0 })
     const inner = [
@@ -249,6 +258,10 @@ describe('coalesce property', () => {
         const folded = coalesce(ops)
         expect(folded.length).toBeLessThanOrEqual(ops.length)
         expect(shape(replay(start, folded))).toEqual(shape(replay(start, ops)))
+        for (const one of folded) {
+          const own = ops.filter((raw) => raw.t === 'delete' && raw.id === one.id).at(-1)
+          if (one.t === 'delete' && own) expect(one.seen).toBeLessThanOrEqual(own.seen)
+        }
       }),
       { numRuns: 2000 },
     )
