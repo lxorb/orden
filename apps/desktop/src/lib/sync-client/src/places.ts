@@ -399,7 +399,7 @@ export class SpaceState {
   folderAt(path: string): string | null | undefined {
     if (!path) return null
     const entry = this.at(path)
-    if (entry) return entry.kind === 'folder' && !entry.deleted ? entry.id : undefined
+    if (entry) return entry.kind === 'folder' && (!entry.deleted || this.isLive(entry.id)) ? entry.id : undefined
     for (const id of this.shownKeys().get(this.key(path)) ?? []) {
       const one = this.entries.get(id)
       if (one?.kind === 'folder' && !one.local_path && this.isLive(id)) return id
@@ -495,8 +495,13 @@ export interface Settling {
   forget: (id: string) => void
   busy?: (id: string) => boolean
 }
+const ASIDE = '.orden-moving-'
 function aside(path: string, id: string): string {
-  return joined(folderOf(path), `.orden-moving-${hash32(id).toString(36)}`)
+  return joined(folderOf(path), `${ASIDE}${hash32(id).toString(36)}`)
+}
+export async function leftBehind(space: SpaceState, disk: Disk, full: (path: string) => string, folder: string) {
+  if (!folder || space.at(folder) || !disk.holds) return
+  if ((await disk.holds(full(folder)))?.length === 0) await disk.remove(full(folder), 'folder').catch(() => undefined)
 }
 export async function settle(space: SpaceState, how: Settling): Promise<EntryRow[]> {
   const wanted = space.paths()
@@ -525,6 +530,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     try {
       await how.disk.move(full(from), full(to), entry.kind === 'folder' ? 'folder' : 'file')
       carry(space, entry, to, moved)
+      await leftBehind(space, how.disk, full, folderOf(from))
       return true
     } catch {
       await lostFrom(entry, from)
@@ -595,7 +601,8 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     if (entry.kind !== 'folder' && how.keeps(entry.id)) continue
     if (entry.kind === 'folder') await leavesFirst(entry.local_path)
     if (entry.kind === 'folder' && holdsKept(space, entry, how)) continue
-    const mine = inForeignCopy(entry.local_path) || hiddenPath(entry.local_path)
+    const mine =
+      inForeignCopy(entry.local_path) || (hiddenPath(entry.local_path) && !nameOf(entry.local_path).startsWith(ASIDE))
     if (!mine && (await how.disk.exists(full(entry.local_path)))) {
       const kind = entry.kind === 'folder' ? 'folder' : 'file'
       if (kind === 'folder' && (await strays(entry.local_path))) await clears(entry.local_path)
@@ -629,22 +636,34 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     for (const entry of due) {
       const want = wanted.get(entry.id)
       if (want === undefined || !entry.local_path || entry.local_path === want) continue
-      if (waits(want)) continue
       if (space.key(want).startsWith(space.key(`${entry.local_path}${SEP}`))) {
         const out = aside(entry.local_path, entry.id)
         if (!(await moves(entry, out))) continue
         progress += 1
         continue
       }
+      if (waits(want)) continue
       const holder = space.at(want)
       if (holder && holder !== entry && busy(holder.id)) continue
       if (holder && holder !== entry) {
         const out = aside(holder.local_path, holder.id)
         if (!(await moves(holder, out))) continue
       } else if (!holder && (await how.disk.exists(full(want)))) {
-        if (!busy(entry.id)) await lostFrom(entry, entry.local_path)
+        const orphan = [...space.emptied].find((one) => space.key(one) === space.key(want))
+        if (entry.kind !== 'folder' || orphan === undefined) {
+          if (!busy(entry.id)) await lostFrom(entry, entry.local_path)
+          continue
+        }
+        space.emptied.delete(orphan)
+        space.emptied.add(entry.local_path)
+        entry.local_path = want
+        moved.add(entry)
+        progress += 1
+        arriving.delete(space.key(want))
         continue
       }
+      const room = folderOf(want) ? space.at(folderOf(want)) : null
+      if (room && space.key(wanted.get(room.id) ?? '') !== space.key(folderOf(want))) continue
       if (!(await makes(folderOf(want)))) continue
       if (!(await moves(entry, want))) continue
       progress += 1
@@ -657,7 +676,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     .sort((a, b) => depth(wanted.get(a.id) ?? '') - depth(wanted.get(b.id) ?? ''))
   for (const entry of folders) {
     const want = wanted.get(entry.id)
-    if (want === undefined || entry.local_path) continue
+    if (want === undefined || entry.local_path || space.at(want)) continue
     if (!(await makes(want))) continue
     entry.local_path = want
     moved.add(entry)

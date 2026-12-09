@@ -5,7 +5,7 @@ import { inForeignCopy, kindOfName, type MetaPatch, type EntryKind, type Op } fr
 import type { Core } from './core'
 import { MINE } from './docs'
 import { holdsDocument, shapeOf, turn } from './kinds'
-import { folderOf, hiddenPath, joined, nameOf, SEP, type SpaceState } from './places'
+import { folderOf, hiddenPath, joined, leftBehind, nameOf, SEP, type SpaceState } from './places'
 import { foldIn } from './ingest'
 import { project, wrote } from './project'
 import { GONE_KEPT, goneRow, outgoingBytes } from './records'
@@ -386,6 +386,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
       } catch {
         continue
       }
+      await leftBehind(space, core.world.disk, full, folderOf(copy))
     }
     if (space.at(at) || !(await core.world.disk.exists(full(at)))) {
       if (entry === top) return null
@@ -467,6 +468,7 @@ async function ownPlace(core: Core, space: SpaceState, id: string, asked: string
   } catch {
     return asked
   }
+  await leftBehind(space, core.world.disk, full, folderOf(asked))
   return want
 }
 const unstacking = new WeakMap<SpaceState, Set<string>>()

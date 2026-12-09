@@ -181,3 +181,21 @@ describe('a folder deleted before the account said it is one it has already (lxo
     }
   })
 })
+describe('a folder restored and written in before the account has it back (lxorb/orden-issues#2043)', () => {
+  test('keeps what is written in it, in itself and not in a second folder', async () => {
+    const { account, here, there } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    await move(here, 'Plan.md', 'Work/Plan.md')
+    await passes(here, there)
+    const restore = await bin(here, 'Work')
+    await passes(here)
+    await restore('Work 2')
+    await here.disk.mkdir(full(here, 'Work/Old'))
+    await here.engine.created(full(here, 'Work/Old'), true)
+    await passes(here, there)
+    const { entries } = await account.view()
+    expect(entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Old', 'Plan.md', 'Work'])
+    for (const one of [here, there]) expect(await one.disk.holds(full(one, 'Work'))).toHaveLength(2)
+  })
+})
