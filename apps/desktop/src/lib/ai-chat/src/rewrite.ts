@@ -76,10 +76,16 @@ const LANGUAGES: readonly { id: string; name: string }[] = [
 export function languageNames(): { id: string; name: string }[] {
   return [...LANGUAGES]
 }
-export function defaultLanguage(region: string): string {
-  const base = region.split('-')[0]
-  const found = LANGUAGES.find((one) => one.id === region) ?? LANGUAGES.find((one) => one.id === base)
-  return found?.id ?? 'en'
+export function defaultLanguage(system: string): string {
+  let full: Intl.Locale
+  try {
+    full = new Intl.Locale(system).maximize()
+  } catch {
+    return 'en'
+  }
+  const { language, script = '', region = '' } = full
+  const tried = [system, `${language}-${script}-${region}`, `${language}-${script}`, `${language}-${region}`, language]
+  return tried.map((one) => LANGUAGES.find((known) => known.id === one)?.id).find(Boolean) ?? 'en'
 }
 export function nameOfLanguage(id: string): string {
   return languageNames().find((one) => one.id === id)?.name ?? 'English'

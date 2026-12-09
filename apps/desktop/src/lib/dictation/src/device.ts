@@ -1,4 +1,12 @@
-import { answer, frameWord, isRecord, method, speechRecogniser, systemLocale } from '../../platform/src/api'
+import {
+  answer,
+  frameWord,
+  isRecord,
+  method,
+  nearestLanguage,
+  speechRecogniser,
+  systemLocale,
+} from '../../platform/src/api'
 import type { Hooks, Listening } from './listening'
 import { type Field, Spot } from './spot'
 
@@ -89,7 +97,7 @@ export class DeviceSession {
     const one = new makes()
     one.continuous = true
     one.interimResults = true
-    one.lang = systemLocale()
+    one.lang = nearestLanguage(systemLocale())
     one.onresult = (event) => {
       this.restarts = 0
       let sure = ''

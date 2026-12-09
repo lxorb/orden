@@ -1,4 +1,4 @@
-import { systemLocale, invoke, isDesktop, platform } from '../../platform/src/api'
+import { systemLocale, invoke, isDesktop, nearestLanguage, platform } from '../../platform/src/api'
 
 interface Dictionary {
   id: string
@@ -27,7 +27,7 @@ export const choosable = isDesktop && platform() === 'linux'
 export function dictionaryFor(tag: string, preferred: readonly string[] = []): string {
   const exact = (one: string) =>
     DICTIONARIES.find((dictionary) => dictionary.id.toLowerCase() === one.toLowerCase())?.id
-  const language = (one: string) => one.split('-')[0]?.toLowerCase() ?? ''
+  const language = (one: string) => nearestLanguage(one).split('-')[0]?.toLowerCase() ?? ''
   const asked = exact(tag)
   if (asked) return asked
   for (const one of preferred) {

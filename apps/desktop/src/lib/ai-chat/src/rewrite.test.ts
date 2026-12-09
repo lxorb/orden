@@ -52,6 +52,11 @@ describe('the language a translation goes into', () => {
   test('is the app’s own language where Orden has one', () => {
     expect(defaultLanguage('fr')).toBe('fr')
   })
+  test('is the system language, a region or script of it where that is all there is', () => {
+    expect(
+      ['de-CH', 'gsw-CH', 'gsw', 'pt', 'pt-PT', 'zh-TW', 'zh-HK', 'zh-CN', 'zh-Hant-TW'].map(defaultLanguage),
+    ).toEqual(['de', 'gsw', 'gsw', 'pt-BR', 'pt-PT', 'zh-Hant', 'zh-Hant-HK', 'zh-Hans', 'zh-Hant'])
+  })
 })
 describe('where the rewrite goes', () => {
   const before = 'A heron stands still.'

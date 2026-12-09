@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { elapsed, englishFor, localDate, localNumber, midnightOf, region } from './region'
+import {
+  elapsed,
+  englishFor,
+  localDate,
+  localNumber,
+  midnightOf,
+  nearestLanguage,
+  region,
+  systemLocale,
+} from './region'
 
 const AFTERNOON = Date.UTC(2026, 10, 12, 13, 5)
 afterEach(() => vi.unstubAllGlobals())
@@ -31,6 +40,30 @@ describe('the region the app formats with', () => {
     )
     expect(localNumber(12345.5)).toBe(new Intl.NumberFormat(region()).format(12345.5))
     expect(region()).toMatch(/^en\b/)
+  })
+})
+describe('the language the system reads in', () => {
+  const engine = new Intl.DateTimeFormat().resolvedOptions().locale
+  test('is the one the desktop system tells, apart from its region', () => {
+    vi.stubGlobal('__ORDEN_LANGUAGE__', 'gsw-CH')
+    vi.stubGlobal('__ORDEN_REGION__', 'en-US')
+    expect(systemLocale()).toBe('gsw-CH')
+    expect(region()).toBe('en-US-u-hc-h12')
+  })
+  test('is the engine’s where nothing is told, as on the web and the phones', () => {
+    expect(systemLocale()).toBe(engine)
+    vi.stubGlobal('__ORDEN_LANGUAGE__', 'de-CH')
+    expect(region()).toBe(englishFor(engine))
+  })
+  test('has a nearest kin for a language few things are made in', () => {
+    expect(['gsw-CH', 'gsw', 'no-NO', 'de-CH', 'nb', 'en-US'].map(nearestLanguage)).toEqual([
+      'de-CH',
+      'de',
+      'nb-NO',
+      'de-CH',
+      'nb',
+      'en-US',
+    ])
   })
 })
 describe('a length on a clock', () => {

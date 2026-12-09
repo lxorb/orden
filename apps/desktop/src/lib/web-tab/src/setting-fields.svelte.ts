@@ -1,6 +1,6 @@
 import type { SettingField } from '@orden/contracts'
 import { enginesFor, isEngineAddress } from '@orden/scan/engines'
-import { isDesktop } from '../../platform/src/api'
+import { isDesktop, systemLocale } from '../../platform/src/api'
 import { pages } from './pages.svelte'
 import { isSaver } from './resting'
 import { saver } from './saver.svelte'
@@ -14,7 +14,7 @@ export const browserFields = (): SettingField[] => [
     open: true,
     label: 'Search engine',
     options: [
-      ...enginesFor(navigator.language).map((one) => ({ value: one.id, label: one.name })),
+      ...enginesFor(systemLocale()).map((one) => ({ value: one.id, label: one.name })),
       { value: CUSTOM, label: 'Custom' },
     ],
     get: () => (asking ? CUSTOM : searchEngine.id),

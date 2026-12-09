@@ -1,7 +1,17 @@
 const dates = new Map<string, Intl.DateTimeFormat>()
 const numbers = new Map<string, Intl.NumberFormat>()
 let read: { system: string; region: string } | null = null
-export const systemLocale = (): string => new Intl.DateTimeFormat().resolvedOptions().locale
+const NEAREST: Readonly<Record<string, string>> = { gsw: 'de', no: 'nb' }
+const engineLocale = (): string => new Intl.DateTimeFormat().resolvedOptions().locale
+export function systemLocale(): string {
+  const told = (globalThis as { __ORDEN_LANGUAGE__?: unknown }).__ORDEN_LANGUAGE__
+  return typeof told === 'string' ? told : engineLocale()
+}
+export function nearestLanguage(tag: string): string {
+  const [first = '', ...rest] = tag.split('-')
+  const near = NEAREST[first.toLowerCase()]
+  return near ? [near, ...rest].join('-') : tag
+}
 export function englishFor(system: string): string {
   let country: string | undefined
   try {
@@ -15,7 +25,7 @@ export function englishFor(system: string): string {
 }
 function systemRegion(): string {
   const told = (globalThis as { __ORDEN_REGION__?: unknown }).__ORDEN_REGION__
-  return typeof told === 'string' ? told : systemLocale()
+  return typeof told === 'string' ? told : engineLocale()
 }
 export function region(): string {
   const system = systemRegion()

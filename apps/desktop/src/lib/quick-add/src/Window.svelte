@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { invoke } from '../../platform/src/api'
+  import { invoke, region } from '../../platform/src/api'
   import { asking, CHANNEL, heard, type Said } from './channel'
   import type { Entry } from './entry'
   import QuickAdd from './QuickAdd.svelte'
 
-  let langs = $state<string[]>([navigator.language])
+  let langs = $state<string[]>([region()])
   let smart = $state(true)
   let shown = $state(0)
   const channel = new BroadcastChannel(CHANNEL)

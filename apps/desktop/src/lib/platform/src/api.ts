@@ -134,7 +134,7 @@ export const dialogAnswer = (): Promise<DialogJudge | null> =>
 export { hearNoteWrites, keepVersion, readText, writeInTurn, writeTaking } from './note-files'
 export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'
-export { dayOf, elapsed, localDate, localNumber, midnightOf, region, systemLocale } from './region'
+export { dayOf, elapsed, localDate, localNumber, midnightOf, nearestLanguage, region, systemLocale } from './region'
 export { giveTabShown, whileShown } from './shown.svelte'
 export {
   answer,
