@@ -18,6 +18,17 @@ export function answerOf(part: Tool): Record<string, unknown> | null {
 function argsOf(part: Tool): Record<string, unknown> {
   return typeof part.args === 'object' && part.args !== null ? (part.args as Record<string, unknown>) : {}
 }
+export interface Ran {
+  key: string
+  part: Tool
+}
+export function ranIn(turns: readonly Turn[]): Ran[] {
+  return turns.flatMap((turn) =>
+    turn.parts.flatMap((part, at) =>
+      part.kind === 'tool' && part.state === 'ok' ? [{ key: `${turn.id}:${at}`, part }] : [],
+    ),
+  )
+}
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 export function spaceOfCall(part: Tool): string {
   return text(answerOf(part)?.space) || text(argsOf(part).space)
@@ -30,8 +41,7 @@ export function spaceNamed<T extends { id: string; name: string }>(spaces: reado
     spaces.find((one) => one.name.toLowerCase() === folded)
   )
 }
-export function fileChangeOf(part: Tool): FileChange | null {
-  if (part.state !== 'ok') return null
+export function fileChangeOf({ key, part }: Ran): FileChange | null {
   const verb = verbOf(part.verb)
   const said = answerOf(part)
   const space = spaceOfCall(part)
@@ -39,17 +49,16 @@ export function fileChangeOf(part: Tool): FileChange | null {
   if (verb === 'move_file') {
     const from = text(said?.from)
     const to = text(said?.to)
-    return from && to && from !== to ? { id: part.id, kind: 'moved', from, path: to, ...where } : null
+    return from && to && from !== to ? { id: key, kind: 'moved', from, path: to, ...where } : null
   }
   if (verb === 'trash_file' && said?.trashed === true) {
     const path = text(said.path)
-    return path ? { id: part.id, kind: 'trashed', path, ...where } : null
+    return path ? { id: key, kind: 'trashed', path, ...where } : null
   }
   return null
 }
 export function fileChangesOf(turns: readonly Turn[], done: ReadonlySet<string>): FileChange[] {
-  return turns
-    .flatMap((turn) => turn.parts)
-    .flatMap((part) => (part.kind === 'tool' ? [fileChangeOf(part)] : []))
+  return ranIn(turns)
+    .map(fileChangeOf)
     .filter((one): one is FileChange => one !== null && !done.has(one.id))
 }

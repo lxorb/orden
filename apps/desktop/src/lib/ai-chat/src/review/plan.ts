@@ -1,6 +1,6 @@
-import type { Part, Thread, Turn } from '../../../ai-providers/src/api'
+import type { Thread, Turn } from '../../../ai-providers/src/api'
 import { type Change, changesSince, checkpoints } from './changes'
-import { answerOf, type FileChange, fileChangeOf, spaceOfCall, verbOf } from './files'
+import { answerOf, type FileChange, fileChangeOf, type Ran, ranIn, spaceOfCall, verbOf } from './files'
 
 export type Choice = 'both' | 'conversation' | 'notes' | 'summarize-from' | 'summarize-to'
 export interface Made {
@@ -23,23 +23,14 @@ const LOOKS =
   /^(read_|list_|search_|get_|pdf_highlights$|approval_status$|agent_status$|browser_(snapshot|read|find|screenshot|console|network|tabs|wait|downloads)$)/
 const EDITS = new Set(['edit_note', 'write_note', 'append_note', 'add_picture', 'set_property', 'set_task'])
 const MOVES = new Set(['move_file', 'trash_file'])
-function madeBy(part: Extract<Part, { kind: 'tool' }>): Made | null {
+function madeBy({ key, part }: Ran): Made | null {
   if (verbOf(part.verb) !== 'create_note') return null
   const said = answerOf(part)
   if (said?.created !== true) return null
   const path = said.path
   if (typeof path !== 'string' || !path) return null
   const space = spaceOfCall(part)
-  return space ? { id: part.id, path, space } : { id: part.id, path }
-}
-function callsSince(turns: readonly Turn[], turn: string): Extract<Part, { kind: 'tool' }>[] {
-  const at = turns.findIndex((one) => one.id === turn)
-  if (at < 0) return []
-  return turns
-    .slice(at)
-    .flatMap((one) => one.parts)
-    .filter((part): part is Extract<Part, { kind: 'tool' }> => part.kind === 'tool')
-    .filter((part) => part.state === 'ok')
+  return space ? { id: key, path, space } : { id: key, path }
 }
 export function planFor(
   thread: Pick<Thread, 'turns'>,
@@ -56,12 +47,12 @@ export function planFor(
   const files: FileChange[] = []
   const acts: { at: number; step: Step }[] = []
   let lasting = false
-  for (const part of callsSince(thread.turns, turn)) {
-    const verb = verbOf(part.verb)
+  for (const ran of ranIn(thread.turns.slice(thread.turns.indexOf(found)))) {
+    const verb = verbOf(ran.part.verb)
     if (LOOKS.test(verb) || EDITS.has(verb)) continue
-    const file = madeBy(part)
-    const moved = fileChangeOf(part)
-    const at = part.at ?? 0
+    const file = madeBy(ran)
+    const moved = fileChangeOf(ran)
+    const at = ran.part.at ?? 0
     if (file) {
       if (!done.has(file.id)) {
         made.push(file)

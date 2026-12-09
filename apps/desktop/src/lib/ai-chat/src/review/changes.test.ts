@@ -143,11 +143,29 @@ describe('the rewind plan', () => {
     expect(plan?.lasting).toBe(false)
     expect(plan?.choices[0]).toBe('both')
     expect(plan?.files).toEqual([
-      { id: 'mcp__orden__move_file', kind: 'moved', from: 'Plan.md', path: 'Old/Plan.md' },
-      { id: 'trash_file', kind: 'trashed', path: 'Herons.md', space: 'Work' },
+      { id: 'a1:0', kind: 'moved', from: 'Plan.md', path: 'Old/Plan.md' },
+      { id: 'a1:1', kind: 'trashed', path: 'Herons.md', space: 'Work' },
     ])
-    expect(fileChangesOf(turns, new Set(['trash_file']))).toHaveLength(1)
-    expect(planFor({ turns }, 'm1', [], new Set(['mcp__orden__move_file', 'trash_file']))?.files).toEqual([])
+    expect(fileChangesOf(turns, new Set(['a1:1']))).toHaveLength(1)
+    expect(planFor({ turns }, 'm1', [], new Set(['a1:0', 'a1:1']))?.files).toEqual([])
+  })
+  test('tells apart calls a server gave the same id, in one answer, in the next and in another thread', () => {
+    const call = (verb: string, text: string) => ({ ...tool(verb, {}, text), id: 'call_0' })
+    const moves = [
+      call('move_file', '{"from":"A.md","to":"B.md"}'),
+      call('move_file', '{"from":"C.md","to":"D.md"}'),
+      call('create_note', '{"path":"E.md","created":true}'),
+    ]
+    const turns = [you('m1', 10), model('a1', 11, moves), you('m2', 20), model('a2', 21, moves)]
+    const other = [you('m3', 30), model('a3', 31, moves)]
+    const [first] = fileChangesOf(turns, new Set())
+    const done = new Set([first?.id ?? ''])
+    expect(fileChangesOf(turns, done).map((one) => one.path)).toEqual(['D.md', 'B.md', 'D.md'])
+    expect(fileChangesOf(other, done)).toHaveLength(2)
+    const plan = planFor({ turns }, 'm1', [], done)
+    expect(plan?.files).toEqual(fileChangesOf(turns, done))
+    expect(plan?.made).toHaveLength(2)
+    expect(planFor({ turns: other }, 'm3', [], new Set(plan?.made.map((one) => one.id)))?.made).toHaveLength(1)
   })
 })
 describe('an edited message', () => {

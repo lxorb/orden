@@ -820,7 +820,7 @@ describe('each permission mode (lxorb/orden-issues#1871)', () => {
     test(`${mode}: note edits, moves and deletes wait for Keep, with their marks in the note`, async () => {
       const { thread, viewer, name } = await worked(mode)
       expect(review.notes(thread).map((one) => one.path)).toEqual([`/space/${name}`])
-      expect(review.files(thread).map((one) => one.id)).toEqual(['mv', 'rm'])
+      expect(review.files(thread).map((one) => one.kind)).toEqual(['moved', 'trashed'])
       expect(reviewMarksOf(viewer.state)).toHaveLength(1)
     })
   }
