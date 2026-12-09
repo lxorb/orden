@@ -25,10 +25,11 @@ from ApplicationServices import (
 from PIL import Image, ImageChops, ImageGrab, ImageStat
 from carry_page import PAGE as CARRY_PAGE, carried
 from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, known
+from native_app import App, config_of, endpoint
 import overview_pick
 
 COLOUR = (255, 0, 255)
+FRAME_GAP = 100
 LAYER = (0, 160, 0)
 PAGE = b"""<!doctype html><title>under</title>
 <style>
@@ -271,7 +272,10 @@ def overview(app: App, hole: tuple[float, float, float, float], ratio: float, ou
     print(f"[overview] {len(frames)} frames, open {[None if o is None else round(o, 2) for o in opens]}", flush=True)
     times = [one[0] for one in log] if isinstance(log, list) else []
     gaps = [later - before for before, later in zip(times, times[1:])]
-    print(f"[overview] longest gap between the app's frames: {max(gaps, default=0)} ms", flush=True)
+    longest = max(gaps, default=0)
+    print(f"[overview] longest gap between the app's frames: {longest} ms", flush=True)
+    if longest >= FRAME_GAP:
+        wrong.append(f"[overview] the app drew no frame for {longest} ms as the overview opened")
     return wrong
 def picks(app: App, inner: dict[str, float], hole: tuple[float, float, float, float], ratio: float, out: pathlib.Path) -> list[str]:
     tabs = app.eval(overview_pick.TABS)
@@ -682,10 +686,6 @@ def main() -> int:
         ended(process, gentle=True)
         site.shutdown()
         shutil.rmtree(spaces, ignore_errors=True)
-    hiding = [one for one in wrong if one.startswith("[overview] frame ")]
-    for one in hiding:
-        known(2214, one)
-    wrong = [one for one in wrong if one not in hiding]
     for one in unverified:
         print(f"::warning::{one}", flush=True)
     for one in wrong:
