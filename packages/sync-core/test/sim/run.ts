@@ -307,6 +307,7 @@ class Run {
     await this.tick()
   }
   private readonly binned = new Map<string, Set<string>>()
+  private readonly heldBy = new Map<string, string | null>()
   private noteTree(
     device: number,
     action: Action,
@@ -323,12 +324,17 @@ class Run {
       for (const id of gone) {
         const held = new Set([...(this.binned.get(words(id)) ?? []), ...markersIn(texts[id] ?? '')])
         this.binned.set(words(id), held)
+        this.heldBy.set(words(id), before.find((entry) => entry.id === id)?.parent ?? null)
         for (const marker of held) this.book.retired.add(marker)
       }
     }
     if (action.t === 'restore') {
       const shown = new Set(before.map((entry) => entry.id))
-      const back = new Set([action.id, ...[...after].filter((id) => !shown.has(id))])
+      const holding = new Set<string>()
+      for (let up = this.heldBy.get(words(action.id)); up && !holding.has(up); up = this.heldBy.get(words(up)))
+        holding.add(up)
+      const came = [...after].filter((id) => !shown.has(id) && !holding.has(id) && this.binned.has(words(id)))
+      const back = new Set([action.id, ...came])
       for (const id of back) {
         this.book.restored.set(id, at)
         for (const marker of this.binned.get(words(id)) ?? []) this.book.retired.delete(marker)

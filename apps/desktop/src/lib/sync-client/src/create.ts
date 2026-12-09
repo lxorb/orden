@@ -289,8 +289,8 @@ export function removed(core: Core, space: SpaceState, path: string, back?: stri
   space.changed()
   return changes
 }
-function here(space: SpaceState, entry: EntryRow): boolean {
-  return entry.local_path !== '' && space.shown().entries.get(entry.id)?.deleted === false
+function here(entry: EntryRow): boolean {
+  return entry.local_path !== ''
 }
 function making(space: SpaceState, id: string, unsent = false): boolean {
   return space.outbox.some(
@@ -325,21 +325,21 @@ export async function restored(core: Core, space: SpaceState, id: string, asked:
   const top = space.entries.get(id)
   if (!top) return null
   const live = space.shown().entries.get(id)?.deleted === false
-  const path = live && !here(space, top) ? await ownPlace(core, space, id, asked) : asked
+  const path = live && !here(top) ? await ownPlace(core, space, id, asked) : asked
   const holder = space.at(path)
-  if (holder && (holder.id !== id || !here(space, top))) return holder.id === id ? [] : null
+  if (holder && (holder.id !== id || !here(top))) return holder.id === id ? [] : null
   const back: { entry: EntryRow; at: string }[] = []
   const was = space.gone.get(id)?.paths
   const from = was?.get(id)
   if (was && from !== undefined) {
     for (const [one, at] of was) {
       const entry = space.entries.get(one)
-      if (entry && (!entry.local_path || here(space, entry))) {
+      if (entry) {
         back.push({ entry, at: `${path}${at.slice(from.length)}` })
       }
     }
     back.sort((a, b) => a.at.split(SEP).length - b.at.split(SEP).length)
-  } else if (here(space, top)) {
+  } else if (here(top)) {
     back.push({ entry: top, at: path })
   } else {
     const walk = (entry: EntryRow, at: string, depth: number) => {
@@ -352,7 +352,7 @@ export async function restored(core: Core, space: SpaceState, id: string, asked:
     }
     walk(top, path, 0)
   }
-  const stays = here(space, top)
+  const stays = here(top)
   const changes: Change[] = []
   const full = (at: string) => core.world.join(space.row.root, at)
   const copies: { at: string; home: string; kind: EntryKind }[] = []
@@ -365,7 +365,7 @@ export async function restored(core: Core, space: SpaceState, id: string, asked:
     return at
   }
   for (const { entry, at: copy } of back) {
-    if (here(space, entry)) {
+    if (here(entry)) {
       if (space.key(entry.local_path) !== space.key(copy) && !space.at(copy)) {
         copies.push({ at: copy, home: entry.local_path, kind: entry.kind as EntryKind })
       }

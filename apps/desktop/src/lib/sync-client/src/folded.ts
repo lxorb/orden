@@ -1,7 +1,7 @@
 import type { Op } from '@orden/sync-core'
 import type { SpaceState } from './places'
 import type { Disk } from './world'
-import { outgoingBytes } from './records'
+import { goneRow, outgoingBytes } from './records'
 import { put, remove, type Change } from './store'
 
 function movedOp(op: Op, mine: string, into: string): Op {
@@ -56,6 +56,8 @@ export function foldedInto(space: SpaceState, mine: string, into: string): Chang
   }
   const positioned = movedKey(space.ordering.positions, mine, into)
   if (movedKey(space.ordering.meta, mine, into) || positioned) space.repositioned = true
+  const inBin = [...space.gone.values()].filter((went) => movedKey(went.paths, mine, into)).length > 0
+  if (movedKey(space.gone, mine, into) || inBin) changes.push(put('meta', goneRow(space.id, space.gone)))
   space.changed()
   return changes
 }

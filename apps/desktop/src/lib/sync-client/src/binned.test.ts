@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
+import { Clock, ReferenceAccount, type Route, SEEDED } from '@orden/sync-core/sim'
 import { type FreshDevice, freshDevice } from '../test/sim-device'
 import { firstPass } from './migrate'
 
@@ -114,6 +114,43 @@ describe('a folder the account kept because another device wrote in it (lxorb/or
     for (const one of [here, there]) {
       expect(await one.disk.read(full(one, 'Work/Plan.md'))).toBe(SEEDED[0]?.text)
       expect(await one.disk.read(full(one, 'Work/Ideas.md'))).toContain('mk88z')
+    }
+  })
+})
+describe('a folder deleted before the account said it is one it has already (lxorb/orden-issues#2029)', () => {
+  test('restored, writes no second copy of its notes', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const network = { answers: true }
+    const heard = async (device: string, route: Route, body: Uint8Array) => {
+      const answer = await account.handle(device, route, body)
+      if (!network.answers) throw new Error('the answer was lost')
+      return answer
+    }
+    const here = await freshDevice({ handle: heard }, 'here')
+    const there = await freshDevice(account, 'there')
+    for (const one of [here, there]) expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+    await passes(here, there)
+    await there.disk.mkdir(full(there, 'Work'))
+    await there.engine.created(full(there, 'Work'), true)
+    await there.disk.write(full(there, 'Work/Theirs.md'), 'mk88z from there\n')
+    await there.engine.created(full(there, 'Work/Theirs.md'), false, 'mk88z from there\n')
+    await passes(there)
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    await here.disk.write(full(here, 'Work/Mine.md'), 'mk77z from here\n')
+    await here.engine.created(full(here, 'Work/Mine.md'), false, 'mk77z from here\n')
+    network.answers = false
+    await here.engine.pass('sim').catch(() => undefined)
+    const restore = await bin(here, 'Work')
+    network.answers = true
+    await passes(here)
+    await restore('Work 2')
+    await passes(here, there)
+    const view = await account.view()
+    expect(view.entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Mine.md', 'Plan.md', 'Theirs.md', 'Work'])
+    for (const one of [here, there]) {
+      expect(await one.disk.read(full(one, 'Work/Mine.md'))).toContain('mk77z')
+      expect(await one.disk.read(full(one, 'Work/Theirs.md'))).toContain('mk88z')
     }
   })
 })
