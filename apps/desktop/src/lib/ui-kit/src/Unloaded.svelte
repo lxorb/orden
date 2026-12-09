@@ -22,6 +22,7 @@
     padding: var(--space-4);
   }
   .card {
+    flex: none;
     flex-direction: row;
     gap: var(--space-4);
     padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
