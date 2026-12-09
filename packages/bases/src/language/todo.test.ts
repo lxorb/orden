@@ -46,13 +46,33 @@ describe('a todo typed in one line', () => {
   test.each([
     ['call at 4pm tomorrow', { title: 'call', start: '2026-10-08', startTime: '16:00' }],
     ['Call mum tomorrow at 4pm', { title: 'Call mum', start: '2026-10-08', startTime: '16:00' }],
-    ['Call mum 13:00 12/7/2026', { title: 'Call mum', start: '2026-07-12', startTime: '13:00' }],
+    ['Call mum 13:00 12/11/2026', { title: 'Call mum', start: '2026-11-12', startTime: '13:00' }],
     ['Call mum every day at 9am', { title: 'Call mum', start: '2026-10-08', startTime: '09:00', repeat: 'every day' }],
     ['Pay rent by friday 13:00', { title: 'Pay rent', deadline: '2026-10-09', deadlineTime: '13:00' }],
     ['Pay rent by 4pm friday', { title: 'Pay rent', deadline: '2026-10-09', deadlineTime: '16:00' }],
     ['Pay rent {friday 13:00}', { title: 'Pay rent', deadline: '2026-10-09', deadlineTime: '13:00' }],
   ])('%s has a time on its day', (text, read) => {
     expect(todo(text)).toEqual({ labels: [], chips: [expect.anything()], ...read })
+  })
+  test.each([
+    'Read the notes of yesterday',
+    'Read 2020-01-01',
+    'Read the notes of 1 dec 2020',
+    'Read the notes of 6/10/2026 at 13:00',
+    'Notizen von gestern',
+  ])('%s keeps its passed day as words, since a todo starts today or later', (text) => {
+    expect(parseTodo(text, ['en', 'de'], NOW)).toEqual({ title: text, labels: [], chips: [] })
+  })
+  test('a passed day typed beside a later one leaves the later one, and a passed deadline is taken', () => {
+    expect(todo('Send tomorrow the notes of yesterday')).toMatchObject({
+      title: 'Send the notes of yesterday',
+      start: '2026-10-08',
+    })
+    expect(todo('Pay rent by 2020-01-01')).toMatchObject({ title: 'Pay rent', deadline: '2020-01-01' })
+  })
+  test('a repeat from a passed day starts on its next day from today', () => {
+    expect(todo('Pay rent every 2 weeks from 2026-10-01')).toMatchObject({ title: 'Pay rent', start: '2026-10-15' })
+    expect(todo('Pay rent every day from 2020-01-01')).toMatchObject({ title: 'Pay rent', start: '2026-10-07' })
   })
   test.each([
     'Water plants !tomorrow',

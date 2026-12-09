@@ -52,6 +52,7 @@ interface Found {
   at: number
   end: number
   slots?: readonly string[]
+  passed?: boolean
   apply(into: QuickAdd): void
 }
 const TAG = new RegExp(String.raw`^[#@%](${TAG_NAME})$`, 'u')
@@ -180,7 +181,8 @@ function foundAt(words: readonly Word[], at: number, g: Grammar, clock: Clock, t
         if (time && into.fields.time === undefined) into.fields.time = time
         if (into.fields.due === undefined || first) {
           const from = first ?? clock.today
-          const due = nextDate(rule, from, addDays(from, -1)) ?? from
+          const since = todo && from < clock.today ? clock.today : from
+          const due = nextDate(rule, from, addDays(since, -1)) ?? since
           const at = into.fields.time
           const gone = !first && due === clock.today && at !== undefined && !ahead(at, clock)
           into.fields.due = gone ? (nextDate(rule, addDays(due, 1), due) ?? due) : due
@@ -205,6 +207,7 @@ function foundAt(words: readonly Word[], at: number, g: Grammar, clock: Clock, t
     kind: 'when',
     at,
     end: when.end,
+    passed: todo && day !== undefined && day < clock.today,
     slots: [...(day ? ['day'] : []), ...(time ? ['time'] : [])],
     apply(into) {
       if (day) into.fields.due = day
@@ -270,7 +273,7 @@ function scan(text: string, langs: readonly string[], now: Date, options: QuickA
     const from = words[at]?.from ?? 0
     const to = words[(best?.end ?? at + 1) - 1]?.to ?? from
     if (best && !kept(keep, from, to)) {
-      if (!todo || TODO_KINDS.has(best.kind)) found.push(best)
+      if (!best.passed && (!todo || TODO_KINDS.has(best.kind))) found.push(best)
       at = best.end
     } else {
       at++
