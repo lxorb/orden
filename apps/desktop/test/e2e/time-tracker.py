@@ -1,13 +1,10 @@
 import json
-from datetime import datetime, timezone
 from playwright.sync_api import Browser, Page
-from harness import Drive
+from harness import AFTERNOON, Drive
 
 DRIVE = Drive(__file__)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
 GATE = "try { localStorage.setItem('orden:hidden-kinds', JSON.stringify(['experimental', 'experimental-time'])) } catch {}"
-AHEAD = 14 - datetime.now(timezone.utc).hour
-AFTERNOON = f"Etc/GMT{-AHEAD:+d}" if AHEAD else "Etc/GMT"
 CONTRAST = """(selector) => {
   const mark = document.querySelector(selector)
   if (!mark) return null

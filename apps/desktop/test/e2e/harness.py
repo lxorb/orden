@@ -48,6 +48,8 @@ BUILT_IN = (
     " catch {}"
 )
 PATIENCE = 30
+HOUR = time.gmtime().tm_hour
+AFTERNOON = f"Etc/GMT{HOUR - 14:+d}" if HOUR != 14 else "Etc/GMT"
 HARMLESS = (
     "ResizeObserver loop completed with undelivered notifications.",
     "ResizeObserver loop limit exceeded",

@@ -283,8 +283,8 @@ EDGES = """
   return {
     closing: closing ? getComputedStyle(closing).paddingBottom : null,
     rtl: rtl ? { dir: getComputedStyle(rtl).direction, border: getComputedStyle(rtl).borderRightWidth } : null,
-    inline: cells.some((one) => one.querySelector('.orden-math-inline .katex')),
-    display: cells.some((one) => one.querySelector('.orden-math-block .katex-display')),
+    inline: cells.some((one) => one.querySelector('.math-inline .katex')),
+    display: cells.some((one) => one.querySelector('.math-block .katex-display')),
     dollars: cells.some((one) => one.textContent.includes('$')),
   }
 }

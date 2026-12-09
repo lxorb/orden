@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Callable
 from playwright.sync_api import Browser, Page
-from harness import APP, HERE, ROOT, Drive
+from harness import AFTERNOON, APP, HERE, ROOT, Drive
 
 DRIVE = Drive(__file__, dev=True, chats=True)
 say, wrong = DRIVE.say, DRIVE.wrong
@@ -293,7 +293,7 @@ def has(page: Page, selector: str, patience: float = 6) -> bool:
     except Exception:
         return False
 def scheme_run(browser: Browser, scheme: str) -> None:
-    page = DRIVE.page(browser, errors=False, viewport={"width": 1400, "height": 880}, color_scheme=scheme)
+    page = DRIVE.page(browser, errors=False, viewport={"width": 1400, "height": 880}, color_scheme=scheme, timezone_id=AFTERNOON)
     DRIVE.open(page)
     DRIVE.sign_in(page)
     page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
@@ -335,7 +335,7 @@ def scheme_run(browser: Browser, scheme: str) -> None:
     step(page, scheme, "tasks panel", panel("tasks"))
     step(page, scheme, "chats panel", panel("chats"))
     def chat_menu() -> None:
-        entry = page.locator(".chats .entry").first
+        entry = page.locator(".chats .entry", has_text="general")
         entry.click(button="right", force=True, timeout=8000)
         if not has(page, "[role=menuitem]"):
             raise RuntimeError("no menu on a chat entry")
@@ -422,7 +422,7 @@ def scheme_run(browser: Browser, scheme: str) -> None:
     step(page, scheme, "graph", graph)
     def chat_view() -> None:
         page.evaluate("() => window.ordenApp.workspace.showPanel('chats')")
-        page.locator(".chats .entry").first.click()
+        page.locator(".chats .entry", has_text="general").click()
         page.wait_for_timeout(1200)
         collect(page, scheme, "chat view")
     step(page, scheme, "chat view", chat_view)
