@@ -23,6 +23,7 @@ export interface AccountView extends View {
 export interface AccountAdapter {
   handle(device: string, route: Route, body: Uint8Array): Promise<Uint8Array>
   view(): Promise<AccountView>
+  hiddenFrom?(device: string, id: string): boolean
 }
 export type Link = (route: Route, body: Uint8Array) => Promise<Uint8Array | null>
 export type Pick = number

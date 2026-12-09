@@ -30,7 +30,7 @@ interface Document {
   seq: number
   at: number
 }
-const DOCUMENTS = new Set(['note', 'canvas', 'pages'])
+const DOCUMENTS = new Set(['note', 'canvas', 'pages', 'url'])
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -42,10 +42,12 @@ export class ReferenceAccount implements AccountAdapter {
   private readonly versions: string[] = []
   private readonly answered = new Map<string, PushAnswer>()
   private readonly raced = new Map<string, number>()
+  private readonly makers = new Map<string, string>()
   constructor(
     private readonly clock: Clock,
     seeded: readonly Seeded[],
     private readonly plant: Plant | null = null,
+    private readonly person: (device: string) => string = () => '',
   ) {
     this.tree = treeState(
       seeded.map((note, index) => ({
@@ -63,6 +65,10 @@ export class ReferenceAccount implements AccountAdapter {
       Y.applyUpdateV2(doc, seedUpdate(note.id, 1, note.text))
       this.docs.set(note.id, { doc, seq: 1, at: 0 })
     }
+  }
+  hiddenFrom(device: string, id: string): boolean {
+    const maker = this.makers.get(id)
+    return maker !== undefined && this.person(maker) !== this.person(device)
   }
   private stamp(since: number, device: string) {
     for (const entry of this.tree.entries.values()) {
@@ -85,7 +91,7 @@ export class ReferenceAccount implements AccountAdapter {
       case 'feed':
         return this.feed(device, value)
       case 'pull':
-        return this.pull(value)
+        return this.pull(device, value)
       case 'push':
         return this.push(device, value)
       case 'keep': {
@@ -106,7 +112,15 @@ export class ReferenceAccount implements AccountAdapter {
     const results: OpResult[] = request.ops.map((op) => {
       const judged =
         this.plant === 'delete-without-seen' && op.t === 'delete' ? { ...op, seen: Number.MAX_SAFE_INTEGER } : op
-      const result = applyOp(this.tree, judged, { role: 'owner', device, hashOf: (id) => this.hashOf(id) })
+      const result = applyOp(this.tree, judged, {
+        role: 'owner',
+        device,
+        hashOf: (id) => this.hashOf(id),
+        hidden: (id) => this.hiddenFrom(device, id),
+      })
+      if (op.t === 'create' && op.kind === 'url' && 'id' in result && !this.makers.has(op.id)) {
+        this.makers.set(op.id, device)
+      }
       if (op.t === 'create' && 'id' in result && DOCUMENTS.has(op.kind) && !this.docs.has(op.id)) {
         this.docs.set(op.id, { doc: new Y.Doc(), seq: 0, at: this.clock.now })
       }
@@ -122,9 +136,10 @@ export class ReferenceAccount implements AccountAdapter {
     const items: FeedItem[] = page.map((entry) => ({
       id: entry.id,
       kind: entry.kind,
-      parent: entry.parent,
-      name: entry.name,
-      deleted: entry.deleted,
+      ...(this.hiddenFrom(device, entry.id)
+        ? { parent: null, name: entry.id, deleted: true }
+        : { parent: entry.parent, name: entry.name, deleted: entry.deleted }),
+      ...(this.makers.has(entry.id) && !this.hiddenFrom(device, entry.id) ? { own: true as const } : {}),
       seq: entry.seq,
       docSeq: entry.docSeq,
       epoch: 1,
@@ -138,14 +153,14 @@ export class ReferenceAccount implements AccountAdapter {
     const last = page.at(-1)
     const more = changed.length > page.length
     const cursor = more && last ? last.seq : this.tree.cursor
-    return { items, cursor, more, order: true, meta: true, device }
+    return { items, cursor, more, order: true, meta: true, owns: true, device }
   }
-  private pull(value: unknown) {
+  private pull(device: string, value: unknown) {
     const request = pullRequestOf(value)
     if (!request) throw new Error('pull: not a request')
     const docs: PullAnswer[] = request.docs.map(({ id, sv }) => {
       const held = this.docs.get(id)
-      if (!held) return { id, refused: 'gone' }
+      if (!held || this.hiddenFrom(device, id)) return { id, refused: 'gone' }
       return { id, update: Y.encodeStateAsUpdateV2(held.doc, sv), seq: held.seq }
     })
     return { docs }
@@ -155,7 +170,7 @@ export class ReferenceAccount implements AccountAdapter {
     if (!request) throw new Error('push: not a request')
     const docs: PushAnswer[] = request.docs.map((pushed) => {
       const held = this.docs.get(pushed.id)
-      if (!held) return { id: pushed.id, refused: 'gone' }
+      if (!held || this.hiddenFrom(device, pushed.id)) return { id: pushed.id, refused: 'gone' }
       const before = this.answered.get(pushed.push)
       if (before) return before
       if (this.plant === 'raced-pushes') this.race(pushed.id, held)

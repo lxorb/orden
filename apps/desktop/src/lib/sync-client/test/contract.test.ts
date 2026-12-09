@@ -824,11 +824,11 @@ describe('a web page another member of a shared space made (#2475)', () => {
       if (route !== 'feed') return undefined
       return feedThrough(account, 'here', body).then((reply) => {
         const page = reply as { items: { seq: number }[]; cursor: number; owns?: boolean }
+        page.owns = owns
         if ((body as { since: number }).since > 0) return page
         const top = page.items.reduce((high, one) => Math.max(high, one.seq), page.cursor)
         page.items.push(extra(top + 1, 'theirs', 'Bank.url', false), extra(top + 2, 'mine', 'Mine.url', true))
         page.cursor = top + 2
-        if (owns) page.owns = true
         return page
       })
     }
