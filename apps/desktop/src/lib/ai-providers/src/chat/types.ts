@@ -32,12 +32,14 @@ export interface Question {
   options: { label: string; description: string }[]
   multiple?: boolean
   custom?: boolean
+  placeholder?: string
 }
 export interface ToolOutput {
   text: string
   images: { mime: string; data: string }[]
   error: boolean
   approval?: string
+  waits?: string
   asks?: string
   questions?: Question[]
   category?: string

@@ -108,6 +108,8 @@ describe('a chat ending its thread', () => {
       ask: () => Promise.resolve(''),
       answer: () => undefined,
       heard: () => Promise.resolve(null),
+      asked: () => Promise.resolve(() => undefined),
+      gone: () => Promise.resolve(),
       hear: (on) => {
         hearers.push(on)
         return Promise.resolve(() => undefined)

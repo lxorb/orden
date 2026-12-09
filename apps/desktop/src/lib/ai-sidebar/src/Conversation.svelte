@@ -10,7 +10,7 @@
   import { scrollbar } from '../../ui-kit/src/api'
   import { settingsWindow } from '@orden/contracts'
   import type { ThreadHead, Turn } from '../../ai-providers/src/api'
-  import { beside, ordered, stateOf } from '../../ai-providers/src/api'
+  import { askingUnder, beside, ordered, stateOf } from '../../ai-providers/src/api'
   import { chat, sourcesFor } from './chat-parts'
   import ChatRow from './ChatRow.svelte'
   import ChatWindow from './ChatWindow.svelte'
@@ -20,6 +20,7 @@
   import ChangesCard from './review/ChangesCard.svelte'
   import Reply from './Reply.svelte'
   import EditMessage from './EditMessage.svelte'
+  import HelperAsks from './HelperAsks.svelte'
   import Queue from './Queue.svelte'
   import { keepsSize, measureAgain } from './kept-size'
   import { enlarge, pictureSrc } from './enlarge'
@@ -38,6 +39,7 @@
     return -1
   })
   const working = $derived(chat.working(id))
+  const helpers = $derived(id ? askingUnder(chat.every, chat.states, id) : [])
   const hello = $derived(ready && !turns.length && pending === undefined && !running && !working)
   const chats = $derived(ordered(chat.heads, chat.states, chat.unread))
   let all = $state(false)
@@ -105,7 +107,7 @@
     talk?.scrollTo({ top: talk.scrollHeight, behavior: 'smooth' })
   }
   $effect(() => {
-    follows(turns, working, chat.trouble, pending, running, chat.queue)
+    follows(turns, working, helpers, chat.trouble, pending, running, chat.queue)
     const box = talk
     if (box && atEnd) void tick().then(() => (box.scrollTop = box.scrollHeight))
   })
@@ -289,6 +291,9 @@
     {/if}
     {#each steering as words, at (at)}
       <div class="said steered is-pending"><p class="bubble" dir="auto">{words}</p></div>
+    {/each}
+    {#each helpers as helper (helper)}
+      <HelperAsks id={helper} />
     {/each}
     {#if working}
       <Thinking />

@@ -7,6 +7,7 @@ const asked = vi.hoisted(() => ({
   question: '',
   turns: [],
   running: false,
+  asked: [],
   trouble: null,
   context: null,
   texts: [] as { id: string; label: string }[],

@@ -149,6 +149,7 @@ function questionIn(value: unknown): Question[] {
       ),
       ...(value.multiple === true ? { multiple: true } : {}),
       ...(value.custom === false ? { custom: false } : {}),
+      ...(isString(value.placeholder) ? { placeholder: value.placeholder } : {}),
     },
   ]
 }
@@ -237,6 +238,12 @@ function answeredElsewhere(value: Record<string, unknown>): boolean {
   )
 }
 function cutOff(turns: Turn[], answering: string): void {
+  for (const one of turns)
+    one.parts = one.parts.map((part) => {
+      if (part.kind !== 'tool' || part.state !== 'asking') return part
+      const { kind, id, verb, args } = part
+      return { kind, id, verb, args, state: 'error' }
+    })
   const turn = turns.find((one) => one.id === answering)
   if (!turn || turn.parts.some((one) => one.kind === 'notice' && ENDED.has(one.code))) return
   turn.parts.push({ kind: 'notice', code: 'stopped', text: '' })

@@ -20,6 +20,8 @@ vi.mock('../../ai-chat/src/quick.svelte', () => ({
       },
     ],
     running: false,
+    asked: [] as unknown[],
+    thread: null,
     trouble: null,
     context: null,
     texts: [],
@@ -43,6 +45,7 @@ vi.mock('../../workspace/src/api', async (original) => ({
   followHref: (href: string) => world.hrefs.push(href),
 }))
 const QuickQuestion = (await import('./QuickQuestion.svelte')).default
+const { quick } = await import('../../ai-chat/src/quick.svelte')
 test('a note an answer names opens from the quick question, as from the side chat', () => {
   const target = document.createElement('div')
   document.body.append(target)
@@ -56,4 +59,18 @@ test('a note an answer names opens from the quick question, as from the side cha
   expect(world.closed).toBe(3)
   void unmount(drawn)
   target.remove()
+})
+test('what the AI asks is answered in the quick question (lxorb/orden-issues#2026)', () => {
+  const questions = [{ question: 'Which nest?', header: '', options: [{ label: 'Reeds', description: '' }] }]
+  const result = { text: '', images: [], error: false, approval: 'ask_1', questions }
+  quick.asked.push({ kind: 'tool', id: 'c1', verb: 'ask_reader', args: {}, state: 'asking', result })
+  const target = document.createElement('div')
+  document.body.append(target)
+  const drawn = mount(QuickQuestion, { target, props: {} })
+  flushSync()
+  expect(target.textContent).toContain('Which nest?')
+  expect([...target.querySelectorAll('button')].some((one) => one.textContent.includes('Reeds'))).toBe(true)
+  void unmount(drawn)
+  target.remove()
+  quick.asked.length = 0
 })

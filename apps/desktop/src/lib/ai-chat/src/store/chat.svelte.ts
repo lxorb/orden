@@ -459,6 +459,18 @@ class Chat implements Panel {
     this.watching.add(thread)
     this.watched = { ...this.watched, [thread.id]: [...thread.turns] }
   }
+  peek(id: string): () => void {
+    let left = false
+    void this.held(id).then((thread) => {
+      if (thread && !left) this.watch(thread)
+    })
+    return () => {
+      left = true
+      for (const one of [...this.watching]) if (one.id === id) this.unwatch(one)
+      const thread = this.live.get(id)
+      if (thread) this.spare(thread)
+    }
+  }
   unwatch(thread: Thread): void {
     if (!this.watching.delete(thread)) return
     this.watched = Object.fromEntries(Object.entries(this.watched).filter(([id]) => id !== thread.id))
@@ -601,6 +613,7 @@ class Chat implements Panel {
     if (fresh) {
       this.live.set(id, fresh)
       if (this.open === held) this.showAgain(fresh)
+      if (this.watching.delete(held)) this.watch(fresh)
     }
     if (fresh?.elsewhere || (!fresh && this.queued[id]?.length)) this.askSoon()
     else if (fresh && this.queued[id]?.length) this.next(fresh)

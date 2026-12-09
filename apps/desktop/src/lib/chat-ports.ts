@@ -48,10 +48,13 @@ if (__AI__)
 if (__AI__)
   providePort('agents.reader', {
     knows: (agent, id) => agentsApi().then(({ asking }) => asking.knows(agent, id)),
-    waiting: (agent) => agentsApi().then(({ asking }) => asking.of(agent).length),
+    waiting: (agent, thread) =>
+      agentsApi().then(({ asking }) => asking.of(agent).filter((one) => one.thread === thread).length),
     ask: (question) => agentsApi().then(({ asking }) => asking.ask({ ...question, choices: [...question.choices] }).id),
     answer: (id, answer) => void agentsApi().then(({ asking }) => asking.answer(id, answer)),
     heard: (id, patience, signal) => agentsApi().then(({ asking }) => asking.heard(id, patience, signal)),
+    asked: (on) => agentsApi().then(({ asking }) => asking.onAsked(on)),
+    gone: (id, signal) => agentsApi().then(({ asking }) => asking.gone(id, signal)),
     hear: (on) => agentsApi().then(({ tauriCrate }) => tauriCrate.hear(on)),
   })
 if (__AI__)

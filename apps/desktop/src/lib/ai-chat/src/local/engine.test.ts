@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Draft, Engine, EngineEvent, GoalTo, Thread } from '../../../ai-providers/src/chat/types'
+import type { Asked } from '../chat/approvals'
 import type { Provider } from '../../../ai-providers/src/providers'
 
 class FakeChannel {
@@ -230,6 +231,51 @@ describe('a call that asks the reader, in a program’s session', () => {
     go()
     await sent
     expect(states).toEqual(['running', 'asking', 'running', 'ok'])
+  })
+  const asks = (id: string, input: object) =>
+    JSON.stringify({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', id, name: 'mcp__orden__ask_reader', input }] },
+    })
+  const told = (id: string, content: string) =>
+    JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } })
+  test('a question of the program is its call’s card, also told early, asked for again, or while steered (lxorb/orden-issues#2026)', async () => {
+    let hear: (asked: Asked) => void = () => undefined
+    const given: unknown[][] = []
+    const built = createLocalEngine('claude-code', {
+      provider: () => CLAUDE,
+      answers: {
+        answer: (...args) => (given.push(args), Promise.resolve()),
+        answered: () => new Promise<boolean>(() => undefined),
+        asked: (on) => ((hear = on), Promise.resolve(() => undefined)),
+      },
+    })
+    answer = () => []
+    const on = thread(CLAUDE, { always: ['ask_reader'] })
+    const sent = built.send(on, draft('go'), () => undefined, new AbortController().signal)
+    await vi.waitFor(() => expect(opened[0]?.said).toHaveLength(1))
+    const say = (text: string) => opened[0] && line(opened[0].channel, text)
+    const rows = () => on.turns.flatMap((turn) => turn.parts.flatMap((part) => (part.kind === 'tool' ? [part] : [])))
+    const questions = [{ question: 'Which?', header: '', options: [] }]
+    const asked = { id: 'ask_1', agent: 'orden-cc', verb: 'ask_reader', category: '', questions }
+    hear({ ...asked, id: 'ask_0', thread: 'another' })
+    hear({ ...asked, thread: 'thread-1' })
+    expect(rows()).toEqual([])
+    say(asks('u1', { message: 'Which?' }))
+    expect(rows()).toMatchObject([{ state: 'asking', result: { approval: 'ask_1', questions } }])
+    await built.steer(on, 'hurry')
+    say(told('u1', '{"id":"ask_1","waiting":true}'))
+    expect(rows()).toMatchObject([{ id: 'u1', state: 'ok' }])
+    say(asks('u3', { message: 'Another?' }))
+    expect(rows()[1]).toMatchObject({ id: 'u3', state: 'running' })
+    say(told('u3', '{}'))
+    say(asks('u2', { id: 'ask_1' }))
+    expect(rows()[2]).toMatchObject({ id: 'u2', state: 'asking', result: { approval: 'ask_1' } })
+    expect(given).toEqual([])
+    say(claudeTurn('').at(-1) ?? '')
+    await sent
+    expect(given).toEqual([['ask_1', false]])
+    expect(rows().map((one) => one.state)).toEqual(['ok', 'ok', 'error'])
   })
   test('Always in the thread does not answer a question about the terminal', async () => {
     const go = held()

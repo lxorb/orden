@@ -8,6 +8,7 @@
   import type { ContextKind } from './chat-parts'
   import { dollarMaths } from '@orden/markdown/streamed'
   import { chatPaths, followPath, pathMenu, quick as sheet } from './chat-parts'
+  import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
   import { closeOnBack, Cross, overlays, scrollbar } from '../../ui-kit/src/api'
   import { Copied, longPaste, trap } from '../../ui-controls/src/api'
@@ -46,7 +47,7 @@
     atEnd = true
   })
   $effect(() => {
-    follows(last?.text.length, quick.working, quick.trouble)
+    follows(last?.text.length, quick.working, quick.asked.length, quick.trouble)
     const box = talk
     if (box && atEnd) box.scrollTop = box.scrollHeight
   })
@@ -221,7 +222,10 @@
       {#if quick.working}
         <Thinking />
       {/if}
-      {#if quick.asking && workspace.offers('ask')}
+      {#each quick.asked as part (part.id)}
+        <Waiting {part} thread={quick.thread} keyed={false} />
+      {/each}
+      {#if quick.asked.length && workspace.offers('ask')}
         <div class="acts" in:fade={{ duration: dur(120) }}>
           {@render onward()}
         </div>

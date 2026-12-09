@@ -1,4 +1,4 @@
-export { alwaysOffered, crateAnswers, sayAlways } from './chat/approvals'
+export { alwaysOffered, crateAnswers, replyTo, sayAlways } from './chat/approvals'
 export { ordered } from './chat/effort'
 export { outsideTool } from './chat/outside'
 export { compactsAt, estimate, estimateText, filled } from './chat/usage'

@@ -285,6 +285,14 @@ describe('a file written while its answer was on its way', () => {
       { kind: 'notice', code: 'stopped', text: '' },
     ])
   })
+  test('asks nothing any more: what waited for the reader ended with it (lxorb/orden-issues#2026)', () => {
+    const result = { text: '', images: [], error: false, approval: 'ask_1', questions: [] }
+    const read = cutOff([{ kind: 'tool', id: 'c', verb: 'ask_reader', args: {}, state: 'asking', result }])
+    expect(read?.turns[1]?.parts).toEqual([
+      { kind: 'tool', id: 'c', verb: 'ask_reader', args: {}, state: 'error' },
+      { kind: 'notice', code: 'stopped', text: '' },
+    ])
+  })
   test('does not say so twice, or carry the mark on', () => {
     const read = cutOff([{ kind: 'notice', code: 'error', text: 'Refused' }])
     expect(read?.turns[1]?.parts).toHaveLength(1)

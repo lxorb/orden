@@ -36,7 +36,7 @@ import {
   type Session,
   steers,
 } from '../../../ai-providers/src/api'
-import { always, type Answers, crateAnswers } from '../chat/approvals'
+import { always, type Answers, type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import { agentOf } from '../review/changes'
 
 const {
@@ -228,13 +228,32 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       return made
     }
     let turn = begin(modelTurn(thread))
+    const first = thread.turns.length - 1
     const say = (part: Part) => {
       turn.parts.push(part)
       on({ type: 'part', turn: turn.id, index: turn.parts.length - 1, part })
     }
-    const grow = (index: number, part: Part) => {
-      turn.parts[index] = part
-      on({ type: 'part', turn: turn.id, index, part })
+    const put = (home: Turn, index: number, part: Part) => {
+      home.parts[index] = part
+      on({ type: 'part', turn: home.id, index, part })
+    }
+    const grow = (index: number, part: Part) => put(turn, index, part)
+    const partOf = (is: (part: Extract<Part, { kind: 'tool' }>, home: Turn) => boolean): [Turn, number] => {
+      for (const home of thread.turns.slice(first)) {
+        const at = home.parts.findIndex((part) => part.kind === 'tool' && is(part, home))
+        if (at >= 0) return [home, at]
+      }
+      return [turn, -1]
+    }
+    const over = new AbortController()
+    const open = new Map<string, Asked>()
+    const place = () => {
+      for (const asked of open.values()) {
+        if (partOf((part) => part.result?.approval === asked.id)[1] >= 0) continue
+        const at = askedAt(turn.parts, asked)
+        const part = turn.parts[at]
+        if (part?.kind === 'tool') grow(at, { ...part, state: 'asking', result: askedResult(asked) })
+      }
     }
     const moved = continuedWith(before, setup.provider(thread.provider)?.name ?? thread.provider)
     if (moved) say(moved)
@@ -353,8 +372,10 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
         }
         if (said.tool) {
           const { id, name, args, done } = said.tool
-          const at = turn.parts.findIndex((one) => one.kind === 'tool' && one.id === id)
-          const part = turn.parts[at]
+          const [home, at] = partOf(
+            (one, home) => one.id === id && (home === turn || one.state === 'running' || one.state === 'asking'),
+          )
+          const part = home.parts[at]
           const outcome = done
             ? {
                 state: done.error ? ('error' as const) : ('ok' as const),
@@ -364,8 +385,11 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
             : null
           if (part?.kind === 'tool' && outcome) {
             const asks = part.result?.asks
-            grow(at, { ...part, ...outcome, result: { ...outcome.result, ...(asks ? { asks } : {}) } })
+            const approval = part.result?.approval ?? ''
+            if (!open.get(approval)?.questions) open.delete(approval)
+            put(home, at, { ...part, ...outcome, result: { ...outcome.result, ...(asks ? { asks } : {}) } })
           } else if (at < 0) say({ kind: 'tool', id, verb: name, args: args ?? {}, state: 'running', ...outcome })
+          place()
         }
         if (said.compacted) say({ kind: 'notice', code: 'compacted', text: '' })
         if (said.usage) counted(said.usage)
@@ -411,40 +435,25 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     }
     running.set(thread.id, { thread, on, steered })
     const agent = agentOf(provider.id)
-    const over = new AbortController()
     const unhear = await answers
       .asked((asked) => {
         if (asked.agent !== agent || (asked.thread && asked.thread !== thread.id)) return
-        const at = turn.parts.findIndex(
-          (one) => one.kind === 'tool' && one.state === 'running' && one.verb === asked.verb,
-        )
-        const part = turn.parts[at]
-        if (part?.kind !== 'tool') return
-        if (always(thread, asked.verb, asked.category, asked.site)) {
+        const calls = askedAt(turn.parts, asked) >= 0
+        if (!calls && !asked.thread) return
+        if (calls && always(thread, asked.verb, asked.category, asked.site)) {
           void answers.answer(asked.id, true)
           return
         }
-        grow(at, {
-          ...part,
-          state: 'asking',
-          result: {
-            text: '',
-            images: [],
-            error: false,
-            approval: asked.id,
-            category: asked.category,
-            ...(asked.site ? { site: asked.site } : {}),
-            ...(asked.summary ? { asks: asked.summary } : {}),
-          },
-        })
-        const within = turn
+        open.set(asked.id, asked)
+        place()
         void answers.answered(asked.id, over.signal).then(() => {
-          const now = within.parts[at]
-          if (over.signal.aborted || now?.kind !== 'tool' || now.result?.approval !== asked.id) return
+          if (over.signal.aborted) return
+          open.delete(asked.id)
+          const [home, at] = partOf((part) => part.result?.approval === asked.id)
+          const now = home.parts[at]
+          if (now?.kind !== 'tool') return
           const result = { text: '', images: [], error: false, ...(asked.summary ? { asks: asked.summary } : {}) }
-          const going: Part = { ...now, state: 'running', result }
-          within.parts[at] = going
-          on({ type: 'part', turn: within.id, index: at, part: going })
+          put(home, at, { ...now, state: 'running', result })
         })
       })
       .catch(() => () => undefined)
@@ -493,11 +502,10 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     } finally {
       over.abort()
       unhear()
-      for (const part of turn.parts)
-        if (part.kind === 'tool' && part.state === 'asking' && part.result?.approval) {
-          void answers.answer(part.result.approval, false)
-          part.state = 'error'
-        }
+      for (const [id, asked] of open)
+        if (asked.questions || partOf((part) => part.result?.approval === id)[1] >= 0) void answers.answer(id, false)
+      for (const home of thread.turns.slice(first))
+        for (const part of home.parts) if (part.kind === 'tool' && part.state === 'asking') part.state = 'error'
       signal.removeEventListener('abort', stop)
       running.delete(thread.id)
       live.hear = null

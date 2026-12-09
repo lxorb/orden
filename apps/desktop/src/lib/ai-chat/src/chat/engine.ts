@@ -17,7 +17,7 @@ import {
   type Usage,
 } from '../../../ai-providers/src/api'
 import { anthropic } from './anthropic'
-import { always, type Answers, crateAnswers } from './approvals'
+import { always, type Answers, askedAt, askedResult, ASKS, crateAnswers } from './approvals'
 import { catalogue, unlisted, windowIn } from './catalogue'
 import { compactionOf, compactThread } from './compact'
 import { completions } from './completions'
@@ -46,6 +46,7 @@ import { fitOutputs, limitOf, roomFor, tokensIn, windowOf } from './window'
 import { allows } from './reach'
 import { opencodeOn } from '../../../gates/src/api'
 import { SYSTEM } from './system'
+import { agentOf } from '../review/changes'
 
 function apiOf(kind: ProviderKind): Api | null {
   if (kind === 'anthropic') return 'anthropic'
@@ -357,11 +358,31 @@ export function createApiEngine(setup: Setup): Engine {
         result: output,
         at: Date.now(),
       })
-    return await Promise.all(
+    const over = new AbortController()
+    const end = () => over.abort()
+    signal.addEventListener('abort', end, { once: true })
+    const questioned = calls.some((call) => call.name === ASKS)
+    const unhear = !questioned
+      ? null
+      : await answers
+          .asked((asked) => {
+            if (!asked.questions || asked.agent !== agentOf(provider.id) || asked.thread !== thread.id) return
+            const part = turn.parts[askedAt(turn.parts, asked)]
+            const call = part?.kind === 'tool' ? calls.find((one) => one.id === part.id) : undefined
+            if (!call) return
+            replaced(call, { state: 'asking', result: askedResult(asked) })
+            void answers.answered(asked.id, over.signal).then(() => {
+              if (over.signal.aborted) return answers.answer(asked.id, false)
+              const shown = turn.parts.some((one) => one.kind === 'tool' && one.result?.approval === asked.id)
+              if (shown) replaced(call, { state: 'running' })
+            })
+          })
+          .catch(() => null)
+    const ran = Promise.all(
       calls.map(async (call) => {
-        const ask = (): Promise<ToolOutput> =>
+        const ask = (args = call.args): Promise<ToolOutput> =>
           allows(thread, call.name)
-            ? tools.call(provider, thread.mode, call.name, call.args, thread)
+            ? tools.call(provider, thread.mode, call.name, args, thread)
             : Promise.resolve(keptOut(call.name))
         let output = await ask()
         for (let asked = 0; output.approval && asked < MOST_ASKS; asked++) {
@@ -378,10 +399,22 @@ export function createApiEngine(setup: Setup): Engine {
           }
           output = await ask()
         }
+        while (call.name === ASKS && output.waits) {
+          const id = output.waits
+          await answers.answered(id, over.signal)
+          output = over.signal.aborted
+            ? { text: 'The reader pressed Stop.', images: [], error: true }
+            : await ask({ id })
+        }
         written(call, output)
         return { call, output }
       }),
     )
+    return await ran.finally(() => {
+      end()
+      signal.removeEventListener('abort', end)
+      unhear?.()
+    })
   }
   async function compact(thread: Thread, focus: string | undefined, signal: AbortSignal): Promise<void> {
     const provider = providerOf(thread)

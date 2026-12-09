@@ -7,10 +7,14 @@
   import { bareName, objectOf } from '../verbs'
   import { shortcuts } from '../../../shortcuts/src/api'
 
-  const { part, thread }: { part: Extract<Part, { kind: 'tool' }>; thread: Thread | null } = $props()
+  const {
+    part,
+    thread,
+    keyed = true,
+  }: { part: Extract<Part, { kind: 'tool' }>; thread: Thread | null; keyed?: boolean } = $props()
   let answering = $state(false)
-  const approveKeys = $derived(shortcuts.keys('ai.approve'))
-  const denyKeys = $derived(shortcuts.keys('ai.deny'))
+  const approveKeys = $derived(keyed && shortcuts.keys('ai.approve'))
+  const denyKeys = $derived(keyed && shortcuts.keys('ai.deny'))
   const root = $derived(workspace.spaces.find((one) => one.id === thread?.space)?.root ?? null)
   const asks = $derived.by(() => {
     const said = part.result?.asks?.trim()

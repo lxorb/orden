@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { ThreadHead } from './chat/types'
-import { beside, next, ordered, SESSION_STATES, type SessionState } from './session-state'
+import { askingUnder, beside, next, ordered, SESSION_STATES, type SessionState } from './session-state'
 import { STATE_COLOURS, STATE_MARKS, stateOf, statesOf } from './session-state'
 
 describe('the state a chat moves to', () => {
@@ -139,4 +139,20 @@ describe('sliding to the chat beside', () => {
   test('and nowhere with one chat', () => {
     expect(beside([head('a')], 'a', 1)).toBeNull()
   })
+})
+test('a chat knows which helpers under it, at any depth, wait for the reader (lxorb/orden-issues#2026)', () => {
+  const head = (id: string, state: SessionState, parent?: string) =>
+    ({ id, title: id, updated: 1, provider: 'p', model: 'm', state, ...(parent ? { parent } : {}) }) as ThreadHead
+  const heads = [
+    head('top', 'running'),
+    head('mid', 'running', 'top'),
+    head('low', 'needs-input', 'mid'),
+    head('idle', 'done', 'top'),
+    head('other', 'needs-input'),
+    head('a', 'needs-input', 'b'),
+    head('b', 'running', 'a'),
+  ]
+  expect(askingUnder(heads, statesOf(heads), 'top')).toEqual(['low'])
+  expect(askingUnder(heads, statesOf(heads), 'mid')).toEqual(['low'])
+  expect(askingUnder(heads, statesOf(heads), 'low')).toEqual([])
 })

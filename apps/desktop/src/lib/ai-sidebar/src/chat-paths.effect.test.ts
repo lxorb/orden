@@ -32,6 +32,7 @@ vi.mock('../../ai-chat/src/quick.svelte', () => ({
       { role: 'model', text: 'Open `Plans/Roadmap.md`, then see /Users/me/Downloads/report.zip and Herons.' },
     ],
     running: false,
+    asked: [],
     trouble: null,
     context: null,
     texts: [],

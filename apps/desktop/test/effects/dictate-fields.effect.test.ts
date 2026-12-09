@@ -15,6 +15,7 @@ vi.mock('../../src/lib/ai-chat/src/api', () => ({
         question: '',
         turns: [],
         running: false,
+        asked: [],
         trouble: null,
         context: { kind: 'note', name: 'Quarterly plan' },
         texts: [],

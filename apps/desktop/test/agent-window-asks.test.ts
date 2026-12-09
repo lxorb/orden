@@ -44,6 +44,8 @@ providePort('agents.reader', {
   ask: (question) => Promise.resolve(asking.ask({ ...question, choices: [...question.choices] }).id),
   answer: (id, answer) => asking.answer(id, answer),
   heard: (id, patience, signal) => asking.heard(id, patience, signal),
+  asked: (on) => Promise.resolve(asking.onAsked(on)),
+  gone: (id, signal) => asking.gone(id, signal),
   hear: (on) => {
     heard.push(on)
     return Promise.resolve(() => undefined)

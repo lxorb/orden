@@ -39,6 +39,7 @@ export function outputIn(value: unknown): ToolOutput {
   const content = Array.isArray(result.content) ? result.content.map(record) : []
   const given = record(result._meta)
   const meta = record(given['so.orden.Orden/answer'])
+  const said = record(meta.result)
   const approval = meta.status === 'needs_approval' ? text(meta.approval) : ''
   return {
     text: content
@@ -50,6 +51,7 @@ export function outputIn(value: unknown): ToolOutput {
       .map((one) => ({ mime: text(one.mimeType) || 'image/png', data: text(one.data) })),
     error: result.isError === true,
     ...(approval ? { approval } : {}),
+    ...(said.waiting === true && text(said.id) ? { waits: text(said.id) } : {}),
     ...(approval && text(meta.category) ? { category: text(meta.category) } : {}),
     ...(approval && text(meta.site) ? { site: text(meta.site) } : {}),
     ...(approval && text(meta.summary) ? { asks: text(meta.summary) } : {}),

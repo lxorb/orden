@@ -137,6 +137,8 @@ providePort('agents.reader', {
   ask: () => Promise.resolve(''),
   answer: () => undefined,
   heard: () => Promise.resolve(null),
+  asked: () => Promise.resolve(() => undefined),
+  gone: () => Promise.resolve(),
   hear: (on) => {
     heard.push(on)
     return Promise.resolve(() => undefined)

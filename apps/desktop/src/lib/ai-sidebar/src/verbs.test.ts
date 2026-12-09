@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { bareName, helperOf, objectOf, verbOf } from './verbs'
+import { answerIn, bareName, helperOf, objectOf, verbOf } from './verbs'
 
 describe('a tool row', () => {
   test('says Orden’s tools with a verb, whichever road called them', () => {
@@ -32,6 +32,15 @@ describe('a tool row', () => {
     expect(objectOf({ file: 'Papers/Report.pdf' })).toBe('Report.pdf')
     expect(objectOf({ to: 'Pictures/Heron.png' })).toBe('Heron.png')
   })
+})
+test('an answered question reads as the question and its answer (lxorb/orden-issues#2026)', () => {
+  const args = { kind: 'choice', message: 'Which colour?' }
+  expect(verbOf('mcp__orden__ask_reader')).toBe('Asked')
+  expect(objectOf(args)).toBe('Which colour?')
+  expect(answerIn(args, '{"id":"ask_1","answer":"Blue"}')).toBe('Which colour?\nBlue')
+  expect(answerIn(args, '{"id":"ask_1","dismissed":true}')).toBe('Which colour?\nDismissed')
+  expect(answerIn(args, 'stopped')).toBe('Which colour?\nstopped')
+  expect(answerIn({ questions: [] }, 'Colour: Blue')).toBe('Colour: Blue')
 })
 describe('a helper’s row (#1062)', () => {
   test('names the helper’s thread it opens, from the API loop or a session’s answer', () => {

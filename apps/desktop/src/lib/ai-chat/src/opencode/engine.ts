@@ -1,7 +1,7 @@
 import type { Draft, Engine, EngineEvent, ModelInfo, Part, Stop, Thread, Turn } from '../../../ai-providers/src/api'
 import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
-import { type Asked, crateAnswers } from '../chat/approvals'
+import { type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import type { Setup } from '../chat/engine'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { errorText, modelTurn, youTurn } from '../chat/transcript'
@@ -50,19 +50,10 @@ function halfCompacted(messages: readonly Message[]): { at: number; id: string; 
 function withAsked(parts: readonly Part[], asked: Iterable<Asked>): Part[] {
   const out = [...parts]
   for (const one of asked) {
-    const at = out.findIndex((part) => part.kind === 'tool' && part.state === 'running' && part.verb === one.verb)
+    const at = askedAt(out, one)
     const part = out[at]
     if (part?.kind !== 'tool') continue
-    const result = {
-      text: '',
-      images: [],
-      error: false,
-      approval: one.id,
-      category: one.category,
-      ...(one.site ? { site: one.site } : {}),
-      ...(one.summary ? { asks: one.summary } : {}),
-    }
-    out[at] = { ...part, state: 'asking', result }
+    out[at] = { ...part, state: 'asking', result: askedResult(one) }
   }
   return out
 }

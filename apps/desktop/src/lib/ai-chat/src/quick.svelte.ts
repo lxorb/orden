@@ -4,7 +4,7 @@ import { documentOf, type EditorView, type SharedDoc, type Text } from '@orden/e
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { carried, type ContextKind, insertion } from './quick'
-import { type Thread, type Turn, ai } from '../../ai-providers/src/api'
+import { type Part, type Thread, type Turn, ai } from '../../ai-providers/src/api'
 import type { Ended } from './commands/types'
 import { noteInFront, SELECTION_CHIP, selectionHere } from './store/around'
 import type { Around } from './store/chat.svelte'
@@ -33,7 +33,7 @@ class Quick {
   question = $state('')
   context = $state<Context | null>(null)
   texts = $state<Mention[]>([])
-  private thread = $state.raw<Thread | null>(null)
+  thread = $state.raw<Thread | null>(null)
   private chat = $state.raw<Chat | null>(null)
   private failed = $state<string | null>(null)
   private session = 0
@@ -54,8 +54,10 @@ class Quick {
     const pending = this.chat.pending[thread.id]
     return pending !== undefined ? [...said, { role: 'you', text: pending }] : said
   }
-  get asking(): boolean {
-    return this.drawn.some((turn) => turn.parts.some((part) => part.kind === 'tool' && part.state === 'asking'))
+  get asked(): Extract<Part, { kind: 'tool' }>[] {
+    return this.drawn.flatMap((turn) =>
+      turn.parts.flatMap((part) => (part.kind === 'tool' && part.state === 'asking' ? [part] : [])),
+    )
   }
   get running(): boolean {
     return !!this.thread && !!this.chat?.running.includes(this.thread.id)

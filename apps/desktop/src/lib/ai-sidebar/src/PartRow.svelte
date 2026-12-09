@@ -3,12 +3,11 @@
   import { region, dur, slide, insideSpace } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import type { Part } from '../../ai-providers/src/api'
-  import Approval from './review/Approval.svelte'
-  import Questions from './review/Questions.svelte'
+  import Waiting from './review/Waiting.svelte'
   import { chat, outsideTool, seconds } from './chat-parts'
   import Spawned from './Spawned.svelte'
   import StepLine from './StepLine.svelte'
-  import { bareName, helperOf, objectOf, verbOf } from './verbs'
+  import { answerIn, bareName, helperOf, objectOf, verbOf } from './verbs'
   import { enlarge, pictureSrc } from './enlarge'
 
   type Row = Extract<Part, { kind: 'thinking' | 'tool' }>
@@ -28,7 +27,7 @@
     if (part.kind === 'thinking') return part.text.trim()
     const said = part.result?.text.trim() ?? ''
     if (command) return said ? `$ ${object}\n${said}` : `$ ${object}`
-    if (verb === 'Asked' && said) return said
+    if (verb === 'Asked' && said) return answerIn(part.args, said)
     const args = JSON.stringify(part.args ?? {}, null, 2)
     return said ? `${args}\n\n${said}` : args
   })
@@ -54,15 +53,7 @@
     onpress={() => void press()}
   />
   {#if part.kind === 'tool' && part.state === 'asking' && part.result?.approval}
-    {#key part.result.approval}
-      <div class="approval">
-        {#if part.result.questions}
-          <Questions id={part.result.approval} questions={part.result.questions} />
-        {:else}
-          <Approval {part} thread={chat.thread} />
-        {/if}
-      </div>
-    {/key}
+    <div class="approval"><Waiting {part} thread={chat.thread} /></div>
   {/if}
   {#if helper && (open || going)}
     <Spawned threads={[helper]} />

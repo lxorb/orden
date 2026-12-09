@@ -1,6 +1,6 @@
 import type { AgentReaderPort } from '@orden/contracts'
 import type { AgentAnswer } from '../../automation/src/api'
-import { show, unshow } from '../../notify/src/api'
+import { show } from '../../notify/src/api'
 import { openAgentSession } from '../../workspace/src/api'
 import {
   type Call,
@@ -23,6 +23,7 @@ const MOST_OPEN = 5
 export async function askReader(call: Call): Promise<AgentAnswer> {
   const agent = call.caller.agent
   if (agent === null) throw new Refused('by_hand', 'the command line asks the reader nothing')
+  const thread = call.caller.thread
   const patience = count(call, 'wait_ms', WAIT, MOST_WAIT)
   const reader = readerPort()
   const id = maybe(call, 'id')
@@ -52,7 +53,7 @@ export async function askReader(call: Call): Promise<AgentAnswer> {
   if ([...choices, placeholder ?? ''].some((one) => one.length > LONGEST_CHOICE)) {
     throw new Refused('bad_arguments', `a choice or placeholder is at most ${LONGEST_CHOICE} characters`)
   }
-  if ((await reader.waiting(agent.id)) >= MOST_OPEN) {
+  if ((await reader.waiting(agent.id, thread)) >= MOST_OPEN) {
     throw new Refused(
       'bad_arguments',
       `the reader has ${MOST_OPEN} of your questions open: ask about one by its id first`,
@@ -60,6 +61,7 @@ export async function askReader(call: Call): Promise<AgentAnswer> {
   }
   const asked = await reader.ask({
     agent: agent.id,
+    ...(thread ? { thread } : {}),
     kind,
     message,
     choices: kind === 'choice' ? choices : [],
@@ -87,7 +89,6 @@ async function heard(reader: AgentReaderPort, call: Call, id: string, patience: 
   const said = await reader.heard(id, patience, halting.signal).finally(halting.end)
   if (halting.signal.aborted && said === null) {
     reader.answer(id, null)
-    unshow(`ask-${id}`)
     throw stopRefused(`question ${id} was put away`)
   }
   if (said === null) return done({ id, waiting: true })

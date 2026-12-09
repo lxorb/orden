@@ -81,6 +81,23 @@ export function statesOf(heads: readonly ThreadHead[]): Map<string, SessionState
   }
   return states
 }
+export function askingUnder(
+  heads: readonly ThreadHead[],
+  states: ReadonlyMap<string, SessionState>,
+  id: string,
+): string[] {
+  const parents = new Map(heads.map((one) => [one.id, one.parent]))
+  return heads.flatMap((head) => {
+    if (head.id === id || states.get(head.id) !== 'needs-input') return []
+    const passed = new Set([head.id])
+    let above = head.parent
+    while (above && above !== id && !passed.has(above)) {
+      passed.add(above)
+      above = parents.get(above)
+    }
+    return above === id ? [head.id] : []
+  })
+}
 export function stateOf(head: Pick<ThreadHead, 'state' | 'archived'>): SessionState {
   return head.archived ? 'archived' : (head.state ?? FIRST_STATE)
 }

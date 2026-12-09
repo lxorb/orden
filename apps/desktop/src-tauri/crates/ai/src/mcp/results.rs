@@ -246,6 +246,14 @@ pub fn still_working(outcome: &Outcome) -> Option<String> {
         .then(|| result.get("agent").and_then(Value::as_str).map(str::to_owned))
         .flatten()
 }
+pub fn still_asking(outcome: &Outcome) -> Option<String> {
+    let Outcome::Done { result, .. } = outcome else {
+        return None;
+    };
+    (result.get("waiting").and_then(Value::as_bool) == Some(true))
+        .then(|| result.get("id").and_then(Value::as_str).map(str::to_owned))
+        .flatten()
+}
 fn asked(tool: &str, args: &Value, approval: &str, summary: &str) -> String {
     let tab = args.get("tab").and_then(Value::as_str);
     let about =
@@ -320,6 +328,15 @@ mod tests {
         let failed =
             json!({"agent": "h1", "state": "failed", "provider": "codex", "error": "signed out"});
         assert_eq!(helper(&failed), "helper h1 (codex) failed: signed out");
+    }
+    #[test]
+    fn a_question_is_still_asked_until_the_reader_answers_or_dismisses_it() {
+        let said = |result: Value| Outcome::Done { result, untrusted: None, dialog: None };
+        let waiting = said(json!({"id": "ask_1", "waiting": true}));
+        assert_eq!(still_asking(&waiting).as_deref(), Some("ask_1"));
+        assert_eq!(still_asking(&said(json!({"id": "ask_1", "answer": "Yes"}))), None);
+        assert_eq!(still_asking(&said(json!({"id": "ask_1", "dismissed": true}))), None);
+        assert_eq!(still_asking(&Outcome::failed("stopped", "stopped")), None);
     }
     fn contract(answer: &Answer) -> Outcome {
         Outcome::from_endpoint(200, &serde_json::to_value(answer).expect("json"))

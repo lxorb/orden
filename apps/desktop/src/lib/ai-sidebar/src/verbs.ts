@@ -21,7 +21,7 @@ const VERBS: Record<string, string> = Object.fromEntries(
     Ran: 'browser_evaluate run_command run_terminal',
     Changed: 'write_setting',
     Delegated: 'run_agent',
-    Asked: 'question',
+    Asked: 'question ask_reader',
   }).flatMap(([verb, names]) => names.split(' ').map((name) => [name, verb])),
 )
 export const bareName: (verb: string) => string = ownName
@@ -46,7 +46,7 @@ export function objectOf(args: unknown): string {
   }
   if (typeof said.url === 'string' && said.url) return host(said.url)
   if (typeof said.query === 'string' && said.query) return `“${said.query.slice(0, 60)}”`
-  for (const field of ['title', 'name', 'description', 'text', 'command']) {
+  for (const field of ['title', 'name', 'description', 'text', 'command', 'message']) {
     const value = said[field]
     if (typeof value === 'string' && value) return value.slice(0, 60)
   }
@@ -55,6 +55,17 @@ export function objectOf(args: unknown): string {
     return headers.join(', ').slice(0, 60)
   }
   return ''
+}
+export function answerIn(args: unknown, said: string): string {
+  const { message } = record(args)
+  if (typeof message !== 'string') return said
+  try {
+    const { answer, dismissed } = record(JSON.parse(said))
+    if (typeof answer === 'string') return `${message}\n${answer}`
+    return dismissed === true ? `${message}\nDismissed` : message
+  } catch {
+    return `${message}\n${said}`
+  }
 }
 export function helperOf(part: { verb: string; result?: { text: string; agent?: string } | undefined }): string | null {
   const name = bareName(part.verb)

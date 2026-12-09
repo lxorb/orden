@@ -78,6 +78,12 @@ export function started(source: Source = crate): Activity {
         if (marks.ok) marks.value.keepMarksOf(here)
       })
     })
+    $effect(() => {
+      const halted = asking.waiting.filter((one) => activity.stopped(one.agent))
+      untrack(() => {
+        for (const one of halted) asking.answer(one.id, null)
+      })
+    })
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never drawn
     const told = new Set<string>()
     $effect(() => {

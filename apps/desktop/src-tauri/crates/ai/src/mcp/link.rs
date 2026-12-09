@@ -17,6 +17,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(2);
 const PATIENCE: Duration = Duration::from_secs(150);
 const APPROVAL_WAIT: Duration = Duration::from_secs(7 * 60);
 const APPROVAL_LOOK: Duration = Duration::from_millis(400);
+const ASK_WAIT_MS: u64 = 120_000;
 const HELPER_WAIT: Duration = Duration::from_secs(9 * 60);
 const WINDOW_WAIT: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -299,7 +300,11 @@ impl Link {
         });
     }
     pub fn call(&self, verb: &str, args: &Value) -> Outcome {
+        let started = Instant::now();
         let outcome = self.call_once(verb, args);
+        if verb == "ask_reader" && handed().and_then(|_| thread_handed()).is_some() {
+            return self.replied(outcome, started);
+        }
         if verb == "run_agent" || verb == "agent_result" {
             return self.helped(outcome);
         }
@@ -322,6 +327,15 @@ impl Link {
                 break;
             }
             outcome = self.call_once("agent_result", &json!({ "agent": agent }));
+        }
+        outcome
+    }
+    fn replied(&self, mut outcome: Outcome, started: Instant) -> Outcome {
+        while let Some(id) = super::results::still_asking(&outcome) {
+            if started.elapsed() >= APPROVAL_WAIT {
+                break;
+            }
+            outcome = self.call_once("ask_reader", &json!({ "id": id, "wait_ms": ASK_WAIT_MS }));
         }
         outcome
     }

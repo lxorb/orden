@@ -230,6 +230,7 @@ export {
   type AgentChat,
   type AgentCrateAnswers,
   type AgentGrant,
+  type AgentAsked,
   type AgentHeard,
   type AgentMarksPort,
   type AgentPorts,

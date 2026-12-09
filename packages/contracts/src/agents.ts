@@ -27,10 +27,14 @@ export interface AgentWritesPort {
 }
 export interface AgentQuestion {
   readonly agent: string
+  readonly thread?: string
   readonly kind: 'choice' | 'text'
   readonly message: string
   readonly choices: readonly string[]
   readonly placeholder: string | null
+}
+export interface AgentAsked extends AgentQuestion {
+  readonly id: string
 }
 export interface AgentHeard {
   readonly kind: string
@@ -39,10 +43,12 @@ export interface AgentHeard {
 }
 export interface AgentReaderPort {
   knows(agent: string, id: string): Promise<boolean>
-  waiting(agent: string): Promise<number>
+  waiting(agent: string, thread?: string): Promise<number>
   ask(question: AgentQuestion): Promise<string>
   answer(id: string, answer: string | null): void
   heard(id: string, patience: number, signal: AbortSignal): Promise<{ answer: string | null } | null>
+  asked(on: (question: AgentAsked) => void): Promise<() => void>
+  gone(id: string, signal: AbortSignal): Promise<void>
   hear(on: (heard: AgentHeard) => void): Promise<() => void>
 }
 export interface AgentMarksPort {
