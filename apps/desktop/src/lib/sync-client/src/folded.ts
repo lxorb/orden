@@ -128,7 +128,10 @@ export function foldedInto(space: SpaceState, mine: string, into: string): Chang
   const positioned = movedKey(space.ordering.positions, mine, into)
   if (movedKey(space.ordering.meta, mine, into) || positioned) space.repositioned = true
   const binned = [...space.gone.values()].filter((went) => movedKey(went.paths, mine, into))
-  for (const went of binned) if (went.id === mine) went.id = into
+  for (const went of binned) {
+    movedKey(went.hashes, mine, into)
+    if (went.id === mine) went.id = into
+  }
   if (binned.length) changes.push(put('meta', goneRow(space.id, space.gone)))
   space.changed()
   return changes

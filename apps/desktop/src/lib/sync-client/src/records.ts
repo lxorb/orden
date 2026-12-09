@@ -233,6 +233,7 @@ export function orderingRow(space: string, ordering: Ordering): MetaRow {
 interface Went {
   id: string
   paths: Map<string, string>
+  hashes: Map<string, string>
   back?: string
 }
 export type Gone = Map<string, Went>
@@ -255,8 +256,12 @@ export function goneOf(row: MetaRow): { space: string; gone: Gone } | null {
         if (typeof path === 'string') paths.set(one, path)
       }
       if (!paths.has(id)) continue
+      const hashes = new Map<string, string>()
+      for (const [one, hash] of Object.entries(isRecord(went.hashes) ? went.hashes : {})) {
+        if (typeof hash === 'string') hashes.set(one, hash)
+      }
       const back = typeof went.back === 'string' ? went.back : undefined
-      gone.set(back ?? id, back === undefined ? { id, paths } : { id, paths, back })
+      gone.set(back ?? id, back === undefined ? { id, paths, hashes } : { id, paths, hashes, back })
     }
     return { space: row.key.slice(GONE.length), gone }
   } catch {
@@ -264,11 +269,15 @@ export function goneOf(row: MetaRow): { space: string; gone: Gone } | null {
   }
 }
 export function goneRow(space: string, gone: Gone): MetaRow {
-  const value: Record<string, { id: string; paths: Record<string, string>; back?: string }> = {}
+  const value: Record<
+    string,
+    { id: string; paths: Record<string, string>; hashes?: Record<string, string>; back?: string }
+  > = {}
   for (const [key, went] of gone) {
     value[key] = {
       id: went.id,
       paths: Object.fromEntries(went.paths),
+      ...(went.hashes.size ? { hashes: Object.fromEntries(went.hashes) } : {}),
       ...(went.back === undefined ? {} : { back: went.back }),
     }
   }

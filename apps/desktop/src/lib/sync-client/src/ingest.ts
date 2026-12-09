@@ -11,6 +11,13 @@ export async function writtenOf(core: Core, id: string): Promise<string | null> 
   const [row] = await core.store.read([get('written', id)])
   return row?.text ?? null
 }
+export async function hashWritten(core: Core, entries: readonly EntryRow[]): Promise<void> {
+  for (const entry of entries) {
+    if (entry.written_hash !== null) continue
+    const text = await writtenOf(core, entry.id)
+    if (text !== null) entry.written_hash = await core.world.digest(text)
+  }
+}
 async function unsynced(core: Core, entry: EntryRow, full: string, read: string): Promise<void> {
   if (!read.trim()) return
   const kept = `${entry.id}:${await core.world.digest(read)}`

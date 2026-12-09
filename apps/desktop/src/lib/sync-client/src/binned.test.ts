@@ -224,3 +224,36 @@ describe('a folder restored and written in before the account has it back (lxorb
     for (const one of [here, there]) expect(await one.disk.holds(full(one, 'Work'))).toHaveLength(2)
   })
 })
+describe('an older delete restored after the note came back and was deleted again (lxorb/orden-issues#2083)', () => {
+  test.each([
+    [false, false],
+    [true, false],
+    [false, true],
+  ])('keeps every word written since, in a folder: %s, with words it had not read: %s', async (folder, unread) => {
+    const { account, network, here, there } = await two()
+    const [top, note] = folder ? ['Work', 'Work/Plan.md'] : ['Plan.md', 'Plan.md']
+    if (folder) {
+      await here.disk.mkdir(full(here, 'Work'))
+      await here.engine.created(full(here, 'Work'), true)
+      await move(here, 'Plan.md', note)
+    }
+    if (unread) await here.disk.write(full(here, note), `${(await here.disk.read(full(here, note))) ?? ''}mk10z\n`)
+    network.on = false
+    const older = await binned(here, top, 'older')
+    await write(there, 'Plan.md', 'mk11z from there')
+    await passes(there)
+    network.on = true
+    await passes(here)
+    expect(await here.disk.read(full(here, 'Plan.md'))).toContain('mk11z')
+    network.on = false
+    await write(here, 'Plan.md', 'mk12z not sent')
+    await binned(here, 'Plan.md', 'newer')
+    await older(folder ? 'Work 2' : 'Plan 2.md')
+    network.on = true
+    await passes(here, there)
+    const { texts } = await account.view()
+    expect(texts.n1).toContain('mk11z')
+    expect(texts.n1).toContain('mk12z')
+    if (unread) expect(here.disk.kept.map((one) => one.text).join('\n')).toContain('mk10z')
+  })
+})

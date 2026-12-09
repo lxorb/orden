@@ -756,6 +756,15 @@ describe('what was deleted and restored while other devices wrote (lxorb/orden-i
     expect(report.failures).toEqual([])
   })
 })
+describe('an older delete restored after the note came back and was deleted again (lxorb/orden-issues#2083)', () => {
+  test('seed 9690043962 of the order keeps every word', async () => {
+    const report = await simulate({
+      ...crowded(9690043962, 'order'),
+      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
+    })
+    expect(report.failures).toEqual([])
+  })
+})
 describe('nothing is left on disk that nobody knows (lxorb/orden-issues#2070)', () => {
   test.each([8760888, 9209376])('seed %i of the tree', async (seed) => {
     const report = await simulate({

@@ -3,8 +3,8 @@ import { freePath, unstacked } from '@orden/markdown/paths'
 import { fileMade } from './files'
 import { inForeignCopy, kindOfName, type MetaPatch, type EntryKind, type Op } from '@orden/sync-core'
 import type { Core } from './core'
-import { MINE } from './docs'
-import { holdsDocument, shapeOf, turn } from './kinds'
+import { type Doc, MINE } from './docs'
+import { holdsDocument, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, hiddenPath, joined, leftBehind, nameOf, SEP, type SpaceState } from './places'
 import { foldIn } from './ingest'
 import { project, wrote } from './project'
@@ -279,7 +279,9 @@ export function removed(core: Core, space: SpaceState, path: string, back?: stri
   const key = back ?? entry.id
   space.gone.delete(key)
   const paths = new Map(gone.map((one) => [one.id, one.local_path]))
-  space.gone.set(key, back === undefined ? { id: entry.id, paths } : { id: entry.id, paths, back })
+  const hashes = new Map(gone.flatMap((one) => (one.written_hash ? [[one.id, one.written_hash] as const] : [])))
+  const went = { id: entry.id, paths, hashes }
+  space.gone.set(key, back === undefined ? went : { ...went, back })
   const pruned: string[] = []
   for (const old of [...space.gone.keys()].slice(0, Math.max(0, space.gone.size - GONE_KEPT))) {
     pruned.push(...(space.gone.get(old)?.paths.keys() ?? []))
@@ -336,7 +338,7 @@ function itself(space: SpaceState, id: string, changes: Change[]): void {
 export async function restored(core: Core, space: SpaceState, key: string, asked: string): Promise<Change[] | null> {
   const went = space.gone.get(key)
   if (!went) return null
-  const { id, paths: was } = went
+  const { id, paths: was, hashes } = went
   const top = space.entries.get(id)
   if (!top) return null
   const live = space.shown().entries.get(id)?.deleted === false
@@ -426,8 +428,10 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     changes.push(put('entries', { ...entry }))
     if (entry.kind === 'file') core.touched.add(entry.id)
     const kept = await core.unbinned(entry.id)
-    if (kept) changes.push(...kept.changes, ...(await foldIn(core, space, entry)))
-    else if (holdsDocument(entry.kind)) {
+    if (kept) {
+      const since = await movedOn(core, space, entry, kept.doc, hashes.get(entry.id))
+      changes.push(...kept.changes, ...(since ?? (await foldIn(core, space, entry))))
+    } else if (holdsDocument(entry.kind)) {
       const doc = await core.doc(entry.id)
       if (!doc) core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
       const text = await core.world.disk.read(core.world.join(space.row.root, at))
@@ -486,6 +490,18 @@ async function spare(
     if (!(await exists(full(one)))) return one
     tried.add(space.key(one))
   }
+}
+async function movedOn(
+  core: Core,
+  space: SpaceState,
+  entry: EntryRow,
+  doc: Doc,
+  went: string | undefined,
+): Promise<Change[] | null> {
+  const text = await core.world.disk.read(core.world.join(space.row.root, entry.local_path))
+  if (went === undefined || text === null) return null
+  if (went === entry.written_hash && (await core.world.digest(unixLines(text))) !== went) return null
+  return [...(await wrote(core, entry, text)), ...(await project(core, space, entry, doc))]
 }
 async function ownPlace(core: Core, space: SpaceState, id: string, asked: string): Promise<string> {
   const want = space.placeOf(id)

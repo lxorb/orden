@@ -26,7 +26,7 @@ import { HeldList, type Names } from './held'
 import { holdsDocument } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
 import { claimed, restNoLonger, waitsForBytes } from './files'
-import { foldIn } from './ingest'
+import { foldIn, hashWritten } from './ingest'
 import { away, awayUnder, keepingChange, type LettingGo, trim, used, usedChanges } from './keeping'
 import { isLocal, localPass } from './local'
 import { type SpaceState, windowsPath } from './places'
@@ -511,6 +511,7 @@ export class Engine implements AskedEngine {
     const placed = this.placed(path)
     if (!placed) return
     if (await this.core.world.disk.evicted(path)) return
+    await hashWritten(this.core, atOrUnder(placed.space, placed.path))
     await this.core.commit(removed(this.core, placed.space, placed.path, back))
     await this.settle(placed.space)
     await this.held.refresh()
