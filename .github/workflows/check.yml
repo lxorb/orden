@@ -331,8 +331,14 @@ jobs:
       - name: Tests
         timeout-minutes: 25
         run: |
-          export LD_LIBRARY_PATH="$PWD/apps/desktop/src-tauri/target/debug${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+          export LD_LIBRARY_PATH="$PWD/apps/desktop/src-tauri/target/debug${CEF_PATH:+:$CEF_PATH}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          M=apps/desktop/src-tauri/Cargo.toml
+          if [ "$RUNNER_OS" = Windows ]; then
+            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey -p winit-win32 --lib --bins --tests
+            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey --doc
+          else
+            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey
+          fi
 
   windows-probe:
     needs: plan
