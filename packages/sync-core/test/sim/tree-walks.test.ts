@@ -27,4 +27,10 @@ describe('the tree, walked at random on five devices', () => {
       expect((await simulate(crowded(seed, mix))).failures).toEqual([])
     },
   )
+  test.fails(
+    'known failure: seed 3119703 of the tree deletes an item nobody deleted (lxorb/orden-issues#2050)',
+    async () => {
+      expect((await simulate(crowded(3119703, 'tree'))).failures).toEqual([])
+    },
+  )
 })
