@@ -90,3 +90,12 @@ jobs:
             mcp.json
             sidebar.json
           if-no-files-found: ignore
+
+  report:
+    needs: scenarios
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-report.yml
+    secrets: inherit

@@ -161,3 +161,12 @@ jobs:
           cargo fmt --manifest-path apps/desktop-electron/notify/Cargo.toml --check
           cargo clippy --manifest-path apps/desktop-electron/notify/Cargo.toml --locked --all-targets -- -D warnings
           cargo test --manifest-path apps/desktop-electron/notify/Cargo.toml --locked
+
+  report:
+    needs: [runtime, core]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-report.yml
+    secrets: inherit

@@ -70,3 +70,12 @@ jobs:
             fi
             echo "::notice::$workflow started on unstable at $head."
           done
+
+  report:
+    needs: edge
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-report.yml
+    secrets: inherit

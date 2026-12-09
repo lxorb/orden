@@ -60,3 +60,12 @@ jobs:
           SIM_MIX: ${{ matrix.mix }}
           SIDE: ${{ matrix.side }}
         run: SIM_FROM=$(( $(date +%s) / 86400 * 10000 )) pnpm --filter "$SIDE" sim:long
+
+  report:
+    needs: [walks, crowds]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-report.yml
+    secrets: inherit

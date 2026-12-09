@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       report:
-        description: 'Say a failure on #2306, as the nightly run does'
+        description: 'Say a failure on lxorb/orden-issues#1528, as the nightly run does'
         type: boolean
         default: false
 
@@ -378,11 +378,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     env:
       ISSUES_TOKEN: ${{ secrets.NIGHTLY_ISSUES_TOKEN }}
-      ISSUES: lxorb/orden-issues
-      ISSUE: 1528
-      SHA: ${{ needs.which.outputs.ref }}
       DRIVES_RESULT: ${{ needs.drives.result }}
       NATIVE: ${{ needs.native.outputs.failed }}
       NATIVE_RESULT: ${{ needs.native.result }}
@@ -419,21 +417,14 @@ jobs:
 
       - name: Say so on the issue that collects failed nights
         env:
+          GH_TOKEN: ${{ github.token }}
           WEB: ${{ steps.web.outputs.names }}
         run: |
-          body=$(printf '%s\n\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
-            "Drives run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT) on $GITHUB_REF_NAME at $SHA failed." \
+          DETAIL=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
             "- Browser drives ($DRIVES_RESULT): ${WEB:-none failed}" \
             "- Probe drives ($NATIVE_RESULT): ${NATIVE:-none failed}" \
             "- Sync and capture with two probes ($PAIR_RESULT): ${PAIR:-none failed}" \
             "- The endpoint suites on Windows x64 and Arm ($SUITES_RESULT): ${SUITES:-none failed}" \
             "- The web tab drives of web-tab.yml: $WEB_TAB_RESULT" \
             "- Shortcuts on Colemak, Dvorak and Russian layouts (layout-keys.yml): $LAYOUTS_RESULT" \
-            "- Every layer over a live web tab (layers-over-page.yml): $LAYERS_RESULT")
-          printf '### This night failed\n\n%s\n' "$body" >>"$GITHUB_STEP_SUMMARY"
-          echo "::error title=Drives failed::$(printf '%s' "$body" | tr '\n' ' ')"
-          if [ -z "$ISSUES_TOKEN" ]; then
-            echo "::warning::no NIGHTLY_ISSUES_TOKEN, so the failure is said here only, not on $ISSUES#$ISSUE"
-            exit 0
-          fi
-          GH_TOKEN="$ISSUES_TOKEN" gh api "repos/$ISSUES/issues/$ISSUE/comments" -f body="$body" --jq .html_url
+            "- Every layer over a live web tab (layers-over-page.yml): $LAYERS_RESULT") bash scripts/nightly-report.sh
