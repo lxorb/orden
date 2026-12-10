@@ -80,20 +80,32 @@
   }
   window.addEventListener('resize', measure)
   measure()
-  let shown = null
   let style = null
-  function cursor(edge) {
-    if (edge === shown) return
-    shown = edge
-    if (!style) {
-      style = document.createElement('style')
-      ;(document.head || document.documentElement).appendChild(style)
-    }
-    style.textContent = edge ? `*{cursor:${CURSORS[edge]}!important}` : ''
+  function styled() {
+    if (style || !document.documentElement) return
+    style = document.createElement('style')
+    style.textContent = [...new Set(Object.values(CURSORS))]
+      .map((one) => `.orden-edge-${one}{cursor:${one}!important}`)
+      .join('')
+    ;(document.head || document.documentElement).appendChild(style)
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', styled)
+  else styled()
+  let worn = null
+  let shown = ''
+  function cursor(edge, under) {
+    const one = edge && under instanceof Element ? under : null
+    const name = one ? `orden-edge-${CURSORS[edge]}` : ''
+    if (one === worn && name === shown) return
+    styled()
+    worn?.classList.remove(shown)
+    one?.classList.add(name)
+    worn = one
+    shown = name
   }
   window.addEventListener(
     'mousemove',
-    (event) => cursor(filling || event.buttons ? null : edgeAt(event.clientX, event.clientY)),
+    (event) => cursor(filling || event.buttons ? null : edgeAt(event.clientX, event.clientY), event.composedPath()[0]),
     true,
   )
   document.addEventListener('mouseleave', () => cursor(null))
