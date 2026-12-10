@@ -424,6 +424,56 @@ describe('a line both sides wrote, one over a paragraph it cut, is said once (lx
     )
   })
 })
+describe('a line both sides wrote, one around a word of the paragraph it cut, is said once (lxorb/orden-issues#2115)', () => {
+  test.each([
+    ['the mk1z', 'mk2z the eggs', 'mk2z the\nthe mk1z'],
+    [
+      'plan mk1z we we we the',
+      '# mk10z mk11z mk12z mk13z plan mk14z',
+      '# mk15z mk11z mk10z mk12z\n\nplan mk1z we we we the',
+    ],
+  ])('%j', (base, local, remote) => {
+    expect(saidTooOften(base, local, remote)).toEqual([])
+    expect(saidTooOften(base, remote, local)).toEqual([])
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+      expect(lostTyped(base, local, remote, times)).toEqual([])
+      expect(lostTyped(base, remote, local, times)).toEqual([])
+    }
+  })
+  test('property: words both wrote, one side around a word it kept of the paragraph it cut', () => {
+    let marker = 0
+    const said = fc.oneof(fc.constantFrom('the', 'plan', 'we'), fc.constant(''))
+    const word = fc.oneof(fc.constantFrom('eggs', 'review', 'on'), fc.constant(''))
+    const named = (words: readonly string[]) => words.map((one) => one || `mk${String(++marker)}z`)
+    fc.assert(
+      fc.property(
+        fc.array(said, { minLength: 2, maxLength: 8 }),
+        fc.array(word, { maxLength: 3 }),
+        fc.array(word, { maxLength: 2 }),
+        fc.array(word, { maxLength: 2 }),
+        fc.nat(),
+        fc.boolean(),
+        fc.constantFrom('', '# '),
+        fc.constantFrom('\n', '\n\n'),
+        (start, both, mine, theirs, at, copied, mark, gap) => {
+          const paragraph = named(start)
+          const kept = paragraph[at % paragraph.length] ?? ''
+          const shared = named(['', ...both])
+          const base = paragraph.join(' ')
+          const local = mark + [...shared, ...named(mine), kept, ...named([''])].join(' ')
+          const remote = mark + [...named(theirs), ...shared, ...(copied ? [kept] : [])].join(' ') + gap + base
+          expect(saidTooOften(base, local, remote)).toEqual([])
+          expect(saidTooOften(base, remote, local)).toEqual([])
+          for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+            expect(lostTyped(base, local, remote, times)).toEqual([])
+            expect(lostTyped(base, remote, local, times)).toEqual([])
+          }
+        },
+      ),
+      { numRuns: 300 },
+    )
+  })
+})
 describe('a merge never glues two words that were apart on both sides (lxorb/orden-issues#2068)', () => {
   test.each([
     ['', 'milk mk5z', 'plan we mk1z on\nmk8z'],

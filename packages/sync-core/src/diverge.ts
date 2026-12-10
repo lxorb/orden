@@ -389,13 +389,23 @@ function sharedTwice(base: string, local: string, remote: string): { bases: (str
     const fresh = (list: readonly string[]) => wordsOf(list.filter((word) => !known.has(word)).join(' '))
     const there = fresh(others)
     const alike = [...fresh(ours)].map(([word, count]) => word.repeat(Math.min(count, there.get(word) ?? 0)))
-    if (alike.join('').replace(/[^\p{L}\p{N}]+/gu, '').length >= RUN) shared = true
-    if (shared) {
-      met.push({
-        from: group.reduce((low, one) => Math.min(low, one.edit.from), Infinity),
-        to: group.reduce((high, one) => Math.max(high, one.edit.to), -Infinity),
-      })
+    const copied = alike.join('').replace(/[^\p{L}\p{N}]+/gu, '').length >= RUN
+    if (!shared && !copied) continue
+    let span = {
+      from: group.reduce((low, one) => Math.min(low, one.edit.from), Infinity),
+      to: group.reduce((high, one) => Math.max(high, one.edit.to), -Infinity),
     }
+    for (let grew = copied; grew;) {
+      grew = false
+      for (const { edit } of all) {
+        if (intersects(edit, span)) continue
+        const gap = edit.from >= span.to ? base.slice(span.to, edit.from) : base.slice(edit.to, span.from)
+        if (gap.split(/\s+/).filter(Boolean).length > 1) continue
+        span = { from: Math.min(span.from, edit.from), to: Math.max(span.to, edit.to) }
+        grew = true
+      }
+    }
+    met.push(span)
   }
   const placed = (list: readonly Edit[]) => {
     let out = ''
