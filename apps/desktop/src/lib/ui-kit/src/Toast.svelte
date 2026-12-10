@@ -117,7 +117,7 @@
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     color: var(--text);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .actions {
     display: flex;

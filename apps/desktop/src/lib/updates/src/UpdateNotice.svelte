@@ -75,9 +75,6 @@
   {@attach told(managed ? `Orden ${version} is available.` : `Orden ${version} is ready to install.`)}
   {@attach heldBy}
 >
-  {#if !command}
-    <Mascot mood="excited" size={20} />
-  {/if}
   {#if command}
     <p>To update, run this in a terminal:</p>
     {#await controls() then { Copyable }}
@@ -89,27 +86,23 @@
     <div class="actions">
       <button class="orden-button is-quiet" onclick={ondismiss}>Later</button>
     </div>
-  {:else if system}
-    <p>Orden {version} is available.</p>
-
-    <div class="actions">
-      <button class="orden-button is-quiet" onclick={ondismiss}>Later</button>
-      <button class="orden-button" disabled={restarting} onclick={restart}>Update</button>
-    </div>
-  {:else if news}
-    <p>Orden {version} is available.</p>
-    <button class="orden-glyph shut" aria-label="Dismiss" title="Dismiss" onclick={ondismiss}>
-      <Cross />
-    </button>
   {:else}
-    <p>Orden {version} is ready to install.</p>
-
-    <div class="actions">
-      <button class="orden-button is-quiet" onclick={ondismiss}>Later</button>
-      <button class="orden-button" disabled={restarting} onclick={restart}
-        >{moving ? 'Move to Applications' : 'Restart now'}</button
-      >
+    <div class="said">
+      <Mascot mood="excited" size={20} />
+      <p>Orden {version} is {news || system ? 'available' : 'ready to install'}.</p>
     </div>
+    {#if news}
+      <button class="orden-glyph shut" aria-label="Dismiss" title="Dismiss" onclick={ondismiss}>
+        <Cross />
+      </button>
+    {:else}
+      <div class="actions">
+        <button class="orden-button is-quiet" onclick={ondismiss}>Later</button>
+        <button class="orden-button" disabled={restarting} onclick={restart}
+          >{system ? 'Update' : moving ? 'Move to Applications' : 'Restart now'}</button
+        >
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -119,6 +112,7 @@
     justify-self: end;
     max-width: 26rem;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
@@ -126,6 +120,12 @@
     border-radius: var(--radius-md);
     background: var(--surface-3);
     box-shadow: var(--shadow-lg);
+  }
+  .said {
+    flex: 1 1 10rem;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
   }
   p {
     margin: 0;
@@ -140,13 +140,12 @@
     flex-direction: column;
     align-items: stretch;
   }
-  .is-told .actions {
-    justify-content: flex-end;
-  }
   .actions {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--space-2);
-    flex: none;
+    margin-inline-start: auto;
   }
   .orden-button {
     padding: var(--space-1) var(--space-3);
@@ -156,21 +155,10 @@
     grid-column: 1;
     justify-self: stretch;
     max-width: none;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-3);
-  }
-  :global([data-touch]) .actions {
-    justify-content: flex-end;
   }
   :global([data-touch]) .orden-button {
     min-height: var(--touch-target);
     padding: 0 var(--space-4);
-  }
-  :global([data-touch]) .notice.is-news {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
   }
   :global([data-touch]) .shut {
     width: var(--touch-target);

@@ -1048,6 +1048,13 @@
   :global([data-touch]) .notices {
     grid-template-columns: 1fr;
   }
+  @media (max-width: 48rem) {
+    :global(:root:not([data-touch])) .notices {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+  }
   .reload {
     grid-column: 2;
     justify-self: center;
