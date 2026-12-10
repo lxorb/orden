@@ -437,6 +437,18 @@ describe('tree', () => {
     expect([live(state, 'f'), live(state, 'n')]).toEqual([true, true])
     expect(applyOp(state, { op: opId(), t: 'delete', id: 'n', seen }, OWNER)).toMatchObject({ ok: true })
   })
+  test('a folder put back brings back what another device moved into it unseen as theirs, so its own stale delete of the folder leaves them (lxorb/orden-issues#2107)', () => {
+    const state = treeState()
+    mkdir(state, 'f', 'Work')
+    create(state, 'n', 'Plan.md')
+    const seen = state.cursor
+    applyOp(state, { op: opId(), t: 'move', id: 'n', parent: 'f', seen }, PHONE)
+    applyOp(state, { op: opId(), t: 'delete', id: 'f', seen: state.cursor }, PHONE)
+    applyOp(state, { op: opId(), t: 'restore', id: 'f', seen }, OWNER)
+    expect(live(state, 'n')).toBe(true)
+    expect(applyOp(state, { op: opId(), t: 'delete', id: 'f', seen }, OWNER)).toMatchObject({ refused: 'edited' })
+    expect([live(state, 'f'), live(state, 'n')]).toEqual([true, true])
+  })
   test('a delete of a note another device renamed or moved unseen leaves it', () => {
     const state = treeState()
     create(state, 'n', 'Plan.md')
@@ -485,11 +497,20 @@ describe('tree', () => {
     expect(live(state, 'a')).toBe(true)
     expect(live(state, 'b')).toBe(true)
   })
+  const op = (made: (seen: number) => object) => (state: TreeState, seen: number) =>
+    expect(applyOp(state, made(seen) as Op, OWNER)).not.toHaveProperty('refused')
   test.each([
-    ['a create in it', (seen: number) => ({ op: opId(), t: 'mkdir', id: 'x', parent: 'f', name: 'Work', seen })],
-    ['a move into it', (seen: number) => ({ op: opId(), t: 'move', id: 'w', parent: 'f', seen })],
-    ['a rename of it', (seen: number) => ({ op: opId(), t: 'rename', id: 'f', name: 'Kept', seen })],
-    ['a restore in it', (seen: number) => ({ op: opId(), t: 'restore', id: 'n', seen })],
+    ['a create in it', op((seen) => ({ op: opId(), t: 'mkdir', id: 'x', parent: 'f', name: 'Work', seen }))],
+    ['a move into it', op((seen) => ({ op: opId(), t: 'move', id: 'w', parent: 'f', seen }))],
+    ['a rename of it', op((seen) => ({ op: opId(), t: 'rename', id: 'f', name: 'Kept', seen }))],
+    ['a restore in it', op((seen) => ({ op: opId(), t: 'restore', id: 'n', seen }))],
+    [
+      'words written in it and a drag of that note (lxorb/orden-issues#2107)',
+      (state: TreeState, seen: number) => {
+        contentChanged(state, 'm', OWNER.device)
+        applyOp(state, { op: opId(), t: 'place', id: 'm', pos: 'V', seen }, OWNER)
+      },
+    ],
   ] as const)(
     'a folder another device moved into a folder and deleted with it, brought back by %s, is kept from a delete of that folder that never saw it there (lxorb/orden-issues#2050)',
     (_, back) => {
@@ -497,13 +518,14 @@ describe('tree', () => {
       mkdir(state, 'g', 'Old 2')
       mkdir(state, 'f', 'Old')
       create(state, 'n', 'Plan.md', 'f')
+      create(state, 'm', 'Ideas.md', 'f')
       create(state, 'w', 'Work.md')
       applyOp(state, { op: opId(), t: 'delete', id: 'n', seen: state.cursor }, OWNER)
       const seen = state.cursor
       applyOp(state, { op: opId(), t: 'move', id: 'f', parent: 'g', seen }, PHONE)
       applyOp(state, { op: opId(), t: 'delete', id: 'g', seen: state.cursor }, PHONE)
       expect(live(state, 'f')).toBe(false)
-      expect(applyOp(state, back(seen) as Op, OWNER)).not.toHaveProperty('refused')
+      back(state, seen)
       expect(live(state, 'f')).toBe(true)
       expect(applyOp(state, { op: opId(), t: 'delete', id: 'g', seen }, OWNER)).toMatchObject({ refused: 'edited' })
       expect(['g', 'f'].map((id) => live(state, id))).toEqual([true, true])

@@ -409,7 +409,7 @@ class Rules {
     revive(state, entry, device, op.seen)
     if (entry.kind === 'folder' && batch !== undefined) {
       for (const one of under(state, entry.id)) {
-        if (one.deleted && one.deletedIn === batch) revive(state, one, device)
+        if (one.deleted && one.deletedIn === batch) revive(state, one, device, op.seen)
       }
     }
     return placement(op, entry)
@@ -455,13 +455,14 @@ export function applyOp(state: TreeState, op: Op, context: OpContext): OpResult 
   alias(state, op, result)
   return result
 }
+const NOTHING_SEEN = -1
 export function contentChanged(state: TreeState, id: string, device?: string): number {
   const entry = state.entries.get(id)
   if (!entry) return state.cursor
   const revived = entry.deleted
   if (revived) {
-    reviveAbove(state, entry.parent, device)
-    revive(state, entry, device)
+    reviveAbove(state, entry.parent, device, NOTHING_SEEN)
+    revive(state, entry, device, NOTHING_SEEN)
   }
   if (entry.seq !== entry.docSeq || entry.placedSeq === undefined) {
     entry.placedSeq = entry.seq
