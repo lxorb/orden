@@ -261,6 +261,20 @@ describe('the window going while the typing is still warm', () => {
     settleUp()
     expect(ws.persisted).toBe(was + 1)
   })
+  test('and the page ending, as a reload or a closing window ends it, puts the session down as well (lxorb/orden-issues#2122)', () => {
+    const page = new EventTarget()
+    vi.stubGlobal('window', page)
+    vi.stubGlobal('document', new EventTarget())
+    try {
+      const { note, ws } = open(PATH)
+      note.replace('# a\n\nthe last sentence')
+      const was = ws.persisted
+      page.dispatchEvent(new Event('pagehide'))
+      expect(ws.persisted).toBe(was + 1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   test('and says it is writing until the write has landed', async () => {
     const { note, saving } = open(PATH)
     note.replace('# a\n\nthe last sentence')

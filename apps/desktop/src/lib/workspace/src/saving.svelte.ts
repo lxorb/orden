@@ -67,6 +67,7 @@ export class Saving {
     owesLast(() => this.part())
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('blur', () => this.hurry())
+      window.addEventListener('pagehide', () => this.part())
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') this.hurry()
       })

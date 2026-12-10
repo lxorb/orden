@@ -246,6 +246,7 @@ function sameIds<T>(state: T, shared: readonly Space[], mine: readonly Space[]):
 }
 const TREE_KEY = 'orden:tree'
 const SESSION_DELAY = 400
+const SESSION_AT_MOST = 1_000
 const WORDS_KEPT = 1_000_000
 const PLAIN_TEXT = /\.(txt|text)$/i
 const TRAIL = 30
@@ -517,7 +518,7 @@ class Workspace {
   }
   private readonly picked = new Selection()
   private readonly saving = new Saving(this)
-  private readonly session = afterQuiet(() => this.persist(), SESSION_DELAY)
+  private readonly session = afterQuiet(() => this.persist(), SESSION_DELAY, SESSION_AT_MOST)
   readonly opened = new OpenDocuments(
     () => this.tabs,
     (start) => new NoteDoc(start, (one) => this.saving.edited(one)),

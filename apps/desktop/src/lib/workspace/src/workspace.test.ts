@@ -991,6 +991,20 @@ describe('where a note was last looked at', () => {
     }
     expect(saved.positions?.['/space/a.md']).toMatchObject({ cursor: 1, scroll: 77 })
   })
+  const kept = () =>
+    (JSON.parse(localStorage.getItem('orden:workspace') ?? '{}') as { positions?: Record<string, { cursor: number }> })
+      .positions?.['/space/a.md']?.cursor
+  test('what keeps changing is written down within a second, not only once it stops (lxorb/orden-issues#2122)', async () => {
+    await workspace.open('/space/a.md')
+    const tab = workspace.tabs.find((one) => one.path === '/space/a.md')!
+    workspace.noteView(tab.id, 0, 0)
+    workspace.persist()
+    for (let at = 1; at <= 12; at++) {
+      workspace.noteView(tab.id, at, 0)
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    expect(kept()).toBeGreaterThanOrEqual(9)
+  })
   test('only the notes most recently looked at are kept', () => {
     workspace.tabs = []
     let clock = Date.now()
