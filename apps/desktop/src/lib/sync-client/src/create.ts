@@ -521,6 +521,15 @@ async function ownPlace(core: Core, space: SpaceState, id: string, asked: string
   await leftBehind(space, core.world.disk, full, folderOf(asked))
   return want
 }
+function naming(space: SpaceState, id: string): boolean {
+  return space.outbox.some(
+    ({ record }) =>
+      record.t === 'op' &&
+      !record.sent &&
+      record.op.id === id &&
+      ['create', 'mkdir', 'rename', 'move'].includes(record.op.t),
+  )
+}
 const unstacking = new WeakMap<SpaceState, Set<string>>()
 export function unstackedNames(core: Core, space: SpaceState): Change[] {
   if (space.row.role === 'read') return []
@@ -528,7 +537,7 @@ export function unstackedNames(core: Core, space: SpaceState): Change[] {
   unstacking.set(space, tried)
   const changes: Change[] = []
   for (const entry of space.shown().entries.values()) {
-    if (entry.deleted || tried.has(entry.id) || !space.entries.has(entry.id)) continue
+    if (entry.deleted || tried.has(entry.id) || !space.entries.has(entry.id) || !naming(space, entry.id)) continue
     const name = unstacked(entry.name)
     if (name === entry.name) continue
     tried.add(entry.id)

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { frame } from '@orden/sync-core'
 import { Clock, ReferenceAccount, type Route, SEEDED } from '@orden/sync-core/sim'
 import { type FreshDevice, freshDevice } from '../test/sim-device'
 import { Engine } from './engine'
@@ -341,4 +342,14 @@ describe('a link or note made on two devices with the same words, binned, put ba
     const renamed = entries.find((one) => path(one.id) === name)
     if (renamed && name.endsWith('.md')) expect(texts[renamed.id]).toBe('milk eggs bread\n')
   })
+})
+test('a name that grew a run of " 2" elsewhere, renamed here, keeps the new name on a device that saw the run (lxorb/orden-issues#2113)', async () => {
+  const { account, here, there } = await two()
+  const run = { op: 'third.1', t: 'rename', id: 'n2', name: 'Ideas 2 2.md', seen: 2 }
+  await account.handle('third', 'ops', frame({ ops: [run] }))
+  await there.engine.pass('sim')
+  await here.engine.pass('sim')
+  await move(here, 'Ideas 2 2.md', 'Later.md')
+  await passes(here, there)
+  expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Later.md', 'Plan.md'])
 })
