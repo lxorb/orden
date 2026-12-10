@@ -548,7 +548,7 @@ export class ReferenceDevice implements DeviceAdapter {
     if (!this.store.outbox.length) return true
     const sent = this.store.outbox.filter((one) => one.sent)
     const before = this.store.outbox.filter((one) => !one.sent).map((one) => one.op)
-    const waiting = coalesce(before)
+    const waiting = coalesce(before, (id) => this.store.entries.get(id)?.deleted === true)
     this.store.outbox = [...sent, ...waiting.map((op) => ({ op, sent: false }))]
     const left = new Set(waiting.map((op) => op.id))
     for (const op of before) {

@@ -353,3 +353,26 @@ test('a name that grew a run of " 2" elsewhere, renamed here, keeps the new name
   await passes(here, there)
   expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Later.md', 'Plan.md'])
 })
+test('a folder made and deleted inside a folder deleted elsewhere is still sent, so the folder it brought back stays as this device showed it (lxorb/orden-issues#2116)', async () => {
+  const { account, here, there } = await two()
+  await here.disk.mkdir(full(here, 'Work'))
+  await here.engine.created(full(here, 'Work'), true)
+  await passes(here, there)
+  const work = (await account.view()).entries.find((one) => one.name === 'Work')?.id ?? ''
+  await account.handle('third', 'ops', frame({ ops: [{ op: 'third.1', t: 'delete', id: work, seen: 99 }] }))
+  await here.engine.pass('sim')
+  const { core } = here.engine
+  const space = here.space()
+  expect(space.entries.get(work)?.deleted).toBe(true)
+  const seen = space.row.cursor
+  for (const op of [
+    { op: core.nextId('o'), t: 'mkdir', id: 'inner', parent: work, name: 'Inner', seen },
+    { op: core.nextId('o'), t: 'delete', id: 'inner', seen },
+  ] as const) {
+    const { one } = core.outgoing(space, { t: 'op', op: { ...op } }, seen)
+    space.queue(one)
+  }
+  expect(space.isLive(work)).toBe(true)
+  await passes(here)
+  expect((await account.view()).entries.map((one) => one.name)).toContain('Work')
+})

@@ -31,13 +31,16 @@ function placedInside(queue: readonly (Op | null)[], until: number, folder: stri
   }
   return [...places.keys()].filter((id) => id !== folder && inside(id))
 }
-export function coalesce(ops: readonly Op[]): Op[] {
+export function coalesce(ops: readonly Op[], binned: (id: string) => boolean = () => false): Op[] {
   const queue: (Op | null)[] = ops.map((op) => ({ ...op }))
   const making = new Map<string, number>()
   const renaming = new Map<string, number>()
   const stuck = new Set<string>()
   const placing = new Map<string, number>()
   let barrier = -1
+  const revives = (create: Op, made: number) =>
+    ('parent' in create && create.parent !== null && !making.has(create.parent) && binned(create.parent)) ||
+    queue.slice(0, made).some((one) => one?.t === 'delete')
   for (let at = 0; at < queue.length; at++) {
     const op = queue[at]
     if (!op) continue
@@ -58,7 +61,9 @@ export function coalesce(ops: readonly Op[]): Op[] {
       queue[at] = null
       continue
     }
-    if (op.t === 'move' && foldable && create && isMaking(create) && made !== undefined && barrier < made && !recased) {
+    const moving =
+      op.t === 'move' && create && isMaking(create) && made !== undefined && barrier < made && !recased && foldable
+    if (moving && (op.parent === create.parent || !revives(create, made))) {
       const folder = op.parent === null ? undefined : making.get(op.parent)
       if (folder === undefined || folder < made) {
         if (op.parent !== create.parent) unmergeable(create)
@@ -92,6 +97,12 @@ export function coalesce(ops: readonly Op[]): Op[] {
     if (!create) continue
     const inside = create.t === 'mkdir' ? placedInside(queue, at, op.id) : []
     const gone = new Set<string>([op.id, ...inside])
+    const lifts = [...gone].some((id) => {
+      const from = making.get(id)
+      const one = from === undefined ? null : queue[from]
+      return from !== undefined && one && revives(one, from)
+    })
+    if (lifts) continue
     const existed = inside.filter((id) => making.get(id) === undefined)
     const named = queue.some(
       (one) => one && 'parent' in one && one.parent !== null && gone.has(one.parent) && !gone.has(one.id),

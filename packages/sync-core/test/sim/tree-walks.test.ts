@@ -29,6 +29,9 @@ describe('the tree, walked at random on five devices', () => {
       expect((await simulate(crowded(seed, mix))).failures).toEqual([])
     },
   )
+  test('seed 2116101829 of the tree, where a folder came back only through a note made and deleted in it before a pass, keeps the name it was given (lxorb/orden-issues#2116)', async () => {
+    expect((await simulate(crowded(2116101829, 'tree'))).failures).toEqual([])
+  })
   test('seed 1424 of the web, where a rename sent after the item joined its twin was answered gone, keeps the name (lxorb/orden-issues#2116)', async () => {
     expect((await simulate(crowded(1424, 'web'))).failures).toEqual([])
   })

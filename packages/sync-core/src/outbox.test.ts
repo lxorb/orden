@@ -143,6 +143,15 @@ describe('coalesce', () => {
     const again = [mkdir('1', 'f', 'Old'), remove('2', 'f'), restore('3', 'f'), remove('4', 'f')]
     expect(coalesce(again)).toEqual(again)
   })
+  test('a note made and deleted in a deleted folder stays, so the folder it brought back stays (lxorb/orden-issues#2116)', () => {
+    const inBin = [create('1', 'n', 'Plan.md', 'f'), remove('2', 'n')]
+    expect(coalesce(inBin, (id) => id === 'f')).toEqual(inBin)
+    const made = [mkdir('1', 'f', 'Work', 'h'), remove('2', 'f')]
+    expect(coalesce(made, (id) => id === 'h')).toEqual(made)
+    const under = [remove('1', 'g'), create('2', 'n', 'Plan.md', 'h'), remove('3', 'n')]
+    expect(coalesce(under, () => false)).toEqual(under)
+    expect(coalesce(inBin, () => false)).toEqual([])
+  })
   test('a delete of something the account already has stays', () => {
     const ops = [rename('1', 'n', 'A'), remove('2', 'n')]
     expect(coalesce(ops)).toEqual(ops)
@@ -180,6 +189,10 @@ function made(start: TreeState, choices: readonly Choice[]): Op[] {
   for (const [index, one] of choices.entries()) {
     const live = [...state.entries.values()].filter((entry) => !entry.deleted)
     const folders = [null, ...live.filter((entry) => entry.kind === 'folder').map((entry) => entry.id)]
+    const places = [
+      ...folders,
+      ...[...state.entries.values()].filter((e) => e.deleted && e.kind === 'folder').map((e) => e.id),
+    ]
     const pick = <T>(list: readonly T[], at: number): T | undefined => list[at % Math.max(1, list.length)]
     const op = `o${String(index)}`
     const name = NAMES[('name' in one ? one.name : 0) % NAMES.length] ?? 'A.md'
@@ -187,7 +200,7 @@ function made(start: TreeState, choices: readonly Choice[]): Op[] {
     if (!('id' in one)) {
       fresh += 1
       const id = `x${String(fresh)}`
-      const parent = pick(folders, one.parent) ?? null
+      const parent = pick(places, one.parent) ?? null
       next =
         one.t === 'mkdir'
           ? { op, t: 'mkdir', id, parent, name: name.replace('.md', ''), seen: state.cursor }
@@ -248,9 +261,12 @@ test('a new folder moved into one whose unsent delete the account will refuse is
   expect(state.entries.get('x')).toMatchObject({ parent: 'f', deleted: false })
 })
 describe('coalesce property', () => {
-  test("property: coalesced or not, one device's ops leave the same tree, in fewer ops", () => {
+  test("property: coalesced or not, one device's ops leave the same tree, in fewer ops, also where it makes things in a deleted folder (lxorb/orden-issues#2116)", () => {
     const start = treeState()
     applyOp(start, { op: 's1', t: 'mkdir', id: 'f', parent: null, name: 'Folder', seen: 0 }, { role: 'owner' })
+    applyOp(start, { op: 's3', t: 'mkdir', id: 'g', parent: null, name: 'Old', seen: 0 }, { role: 'owner' })
+    applyOp(start, { op: 's4', t: 'mkdir', id: 'h', parent: 'g', name: 'Inner', seen: 0 }, { role: 'owner' })
+    applyOp(start, { op: 's5', t: 'delete', id: 'g', seen: 4 }, { role: 'owner' })
     applyOp(
       start,
       { op: 's2', t: 'create', id: 'n', kind: 'note', parent: null, name: 'Note.md', seen: 0 },
@@ -260,7 +276,7 @@ describe('coalesce property', () => {
     fc.assert(
       fc.property(fc.array(choice, { maxLength: 30 }), (choices) => {
         const ops = made(start, choices)
-        const folded = coalesce(ops)
+        const folded = coalesce(ops, (id) => start.entries.get(id)?.deleted === true)
         expect(folded.length).toBeLessThanOrEqual(ops.length)
         expect(shape(replay(start, folded))).toEqual(shape(replay(start, ops)))
         for (const one of folded) {
