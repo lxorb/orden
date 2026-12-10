@@ -54,7 +54,7 @@ LIMITS = {
     },
 }
 OVER_PLAIN = {
-    "windows-arm64": {"hover: SendInput to screen change": 120.0},
+    "windows-arm64": {"hover: SendInput to screen change": 2 * FRAME},
     "windows-x64": {"hover: SendInput to screen change": 100.0},
 }
 IDLE_CPU = 8.0
