@@ -473,6 +473,25 @@ describe('tree', () => {
     })
     expect([live(state, 'f'), live(state, 'n')]).toEqual([true, true])
   })
+  test.each([
+    ['a drag', (seen: number) => ({ t: 'place', pos: 'V', seen })],
+    ['a rename', (seen: number) => ({ t: 'rename', name: 'Kept.md', seen })],
+    ['an icon', (seen: number) => ({ t: 'meta', meta: { icon: 'star' }, seen })],
+  ] as const)(
+    "words that bring back a note another device moved into a folder and deleted, then %s of that note by the writer, leave it out of the writer's stale delete of the folder (lxorb/orden-issues#2117)",
+    (_, change) => {
+      const state = treeState()
+      mkdir(state, 'f', 'Work')
+      create(state, 'n', 'Plan.md')
+      const seen = state.cursor
+      applyOp(state, { op: opId(), t: 'move', id: 'n', parent: 'f', seen: state.cursor }, PHONE)
+      applyOp(state, { op: opId(), t: 'delete', id: 'f', seen: state.cursor }, PHONE)
+      contentChanged(state, 'n', OWNER.device)
+      applyOp(state, { op: opId(), id: 'n', ...change(seen) } as Op, OWNER)
+      expect(applyOp(state, { op: opId(), t: 'delete', id: 'f', seen }, OWNER)).toMatchObject({ refused: 'edited' })
+      expect([live(state, 'f'), live(state, 'n')]).toEqual([true, true])
+    },
+  )
   test('and its own writing in a note it placed itself never stands against its delete', () => {
     const state = treeState()
     mkdir(state, 'f', 'Work')

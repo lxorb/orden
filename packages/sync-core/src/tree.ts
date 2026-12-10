@@ -164,10 +164,11 @@ function taken(state: TreeState, entry: TreeEntry, device: string | undefined) {
 }
 function stamped(state: TreeState, entry: TreeEntry, device: string | undefined, seen?: number) {
   const place = placing(entry)
-  const unseen = seen !== undefined && place.seq > seen && place.by !== undefined && place.by !== device
+  const unseen = seen !== undefined && place.seq > seen && place.by !== device
   entry.seq = tick(state)
   if (unseen) {
-    if (place.by !== undefined) entry.by = place.by
+    if (place.by === undefined) delete entry.by
+    else entry.by = place.by
     return
   }
   if (device === undefined) delete entry.by
