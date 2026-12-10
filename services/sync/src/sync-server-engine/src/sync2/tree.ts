@@ -719,6 +719,7 @@ interface Touched {
   id: string
   parent?: string | null
   name?: string
+  joins?: true
 }
 interface Walk {
   id?: string
@@ -739,7 +740,8 @@ export function reachOf(ops: readonly Op[]): Reach {
     ids.push(op.id)
     if (op.t === 'create' || op.t === 'mkdir') {
       if (op.parent !== null) ids.push(op.parent)
-      touched.push({ id: op.id, parent: op.parent, name: op.name })
+      const joins = op.t === 'mkdir' && op.mergeable ? { joins: true as const } : {}
+      touched.push({ id: op.id, parent: op.parent, name: op.name, ...joins })
     } else if (op.t === 'move') {
       if (op.parent !== null) ids.push(op.parent)
       touched.push(
@@ -872,8 +874,19 @@ export async function readReach(
   const rows = new Rows(env, spaceId)
   await rows.byIds(reach.ids)
   await rows.above()
+  const joined = new Map<string | null, string[]>()
+  const also = (id: string | null) => [id, ...(joined.get(id) ?? [])]
+  for (const one of reach.touched) {
+    if (!one.joins || one.name === undefined || one.parent === undefined) continue
+    const into: string[] = []
+    for (const parent of also(one.parent)) {
+      await rows.named(parent, one.name)
+      into.push(...rows.foldersNamed(parent, heldName(one.name)))
+    }
+    joined.set(one.id, into)
+  }
   const revived = [...rows.folders.values()].filter((row) => row.deleted === 1)
-  await rows.below([...reach.under, ...revived.map((row) => row.id)])
+  await rows.below([...reach.under.flatMap(also).filter((id) => id !== null), ...revived.map((row) => row.id)])
   await rows.above()
   const named = new Map<string, { parent: string | null; name: string }>()
   const name = (parent: string | null, wanted: string) => {
@@ -904,11 +917,14 @@ export async function readReach(
     if (walk.id !== undefined) add(names, walk.id, walk.name)
   }
   for (const one of reach.touched) {
-    const parent = rows.parentOf(one.id)
-    const own = rows.nameOf(one.id)
-    if (parent !== undefined) add(parents, one.id, parent)
-    if (own) add(names, one.id, own)
-    if (one.parent !== undefined) add(parents, one.id, one.parent)
+    for (const id of also(one.id)) {
+      if (id === null) continue
+      const parent = rows.parentOf(id)
+      const own = rows.nameOf(id)
+      if (parent !== undefined) add(parents, one.id, parent)
+      if (own) add(names, one.id, own)
+    }
+    if (one.parent !== undefined) for (const parent of also(one.parent)) add(parents, one.id, parent)
     if (one.name !== undefined) add(names, one.id, one.name)
   }
   for (const [id, places] of parents) {
@@ -940,8 +956,11 @@ export async function changeTree<T>(
   reach?: Reach,
   maker: string | null = null,
 ): Promise<Changed<T>> {
+  let reaching = reach
   for (let attempt = 0; ; attempt++) {
-    const tree = reach ? await readReach(env, spaceId, device, reach, maker) : await readTree(env, spaceId, device)
+    const tree = reaching
+      ? await readReach(env, spaceId, device, reaching, maker)
+      : await readTree(env, spaceId, device)
     tree.maker = maker
     if (opIds.length) tree.remember(await answeredBefore(env, spaceId, opIds))
     const value = await work(tree)
@@ -959,6 +978,10 @@ export async function changeTree<T>(
         tree,
       }
     } catch (error) {
+      if (reaching && String(error).includes('UNIQUE constraint failed')) {
+        reaching = undefined
+        continue
+      }
       if (attempt + 1 >= ATTEMPTS || !(await cursorMoved(env, spaceId, tree.next))) throw error
     }
   }

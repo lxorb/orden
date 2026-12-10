@@ -47,7 +47,10 @@ function anOp(dice: Dice, entries: readonly TreeEntry[], cursor: number): Op {
       seen,
     }
   }
-  if (roll === 1) return { op, t: 'mkdir', id: fresh('f'), parent: place(), name: dice.pick(FOLDERS), seen }
+  if (roll === 1) {
+    const made: Op = { op, t: 'mkdir', id: fresh('f'), parent: place(), name: dice.pick(FOLDERS), seen }
+    return dice.next(2) ? { ...made, mergeable: true } : made
+  }
   if (roll === 2) return { op, t: 'rename', id: some(), name: dice.pick([...NAMES, ...FOLDERS]), seen }
   if (roll === 3 || roll === 4) {
     return dice.next(2)
@@ -105,14 +108,17 @@ async function oneStep(ops: readonly Op[], device: string | undefined) {
   for (const [id, path] of written) expect(path, id).toBe(whole.pathOf(id))
 }
 describe('a tree op that reads only what it reaches', () => {
-  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 17, 26]) {
     test(`changes the space exactly as one that reads the whole space (seed ${String(seed)})`, async () => {
       const dice = new Dice(seed)
       for (let step = 0; step < 60; step++) {
         const tree = await readTree(env, space)
+        const entries = [...tree.state.entries.values()]
         const ops: Op[] = []
         for (let count = dice.next(4); count >= 0; count--) {
-          ops.push(anOp(dice, [...tree.state.entries.values()], tree.state.cursor))
+          const op = anOp(dice, entries, tree.state.cursor)
+          ops.push(op)
+          if (op.t === 'mkdir') entries.push({ ...op, kind: 'folder', deleted: false, seq: 0, docSeq: 0 })
         }
         await oneStep(ops, dice.pick(['d1', 'd2', undefined]))
       }
@@ -144,6 +150,49 @@ describe('a tree op that reads only what it reaches', () => {
     expect(part.state.entries.size).toBeLessThan(20)
     expect(part.apply(rename, context)).toMatchObject({ ok: true, name: 'n70 2.md' })
   })
+})
+test('ops in a folder that joins one of its name reach what that folder holds', async () => {
+  const made = (device: string) => {
+    const context: OpContext = { role: 'write', device }
+    const ops: Op[] = [
+      { op: `${device}-1`, t: 'mkdir', id: `old-${device}`, parent: null, name: 'Old', seen: 0, mergeable: true },
+      {
+        op: `${device}-2`,
+        t: 'mkdir',
+        id: `work-${device}`,
+        parent: `old-${device}`,
+        name: 'Work',
+        seen: 0,
+        mergeable: true,
+      },
+      {
+        op: `${device}-3`,
+        t: 'create',
+        id: `plan-${device}`,
+        kind: 'note',
+        parent: `work-${device}`,
+        name: 'Plan.md',
+        seen: 0,
+      },
+      { op: `${device}-4`, t: 'mkdir', id: `more-${device}`, parent: `old-${device}`, name: 'work', seen: 0 },
+    ]
+    return changeTree(env, space, device, (tree) => ops.map((op) => tree.apply(op, context)), [], reachOf(ops))
+  }
+  await made('d1')
+  expect((await made('d2')).value).toEqual([
+    { op: 'd2-1', merged: 'old-d1' },
+    { op: 'd2-2', merged: 'work-d1' },
+    { op: 'd2-3', ok: true, id: 'plan-d2', parent: 'work-d1', name: 'Plan 2.md' },
+    { op: 'd2-4', ok: true, id: 'more-d2', parent: 'old-d1', name: 'work 3' },
+  ])
+})
+test('a name the read of a few rows missed is settled against the whole space, not answered with an error', async () => {
+  const context: OpContext = { role: 'write', device: 'd1' }
+  const make = (id: string): Op => ({ op: id, t: 'create', id, kind: 'note', parent: null, name: 'Plan.md', seen: 0 })
+  const blind = { ids: [], touched: [], under: [] }
+  await changeTree(env, space, 'd1', (tree) => tree.apply(make('a'), context), [], blind)
+  const { value } = await changeTree(env, space, 'd1', (tree) => tree.apply(make('b'), context), [], blind)
+  expect(value).toEqual({ op: 'b', ok: true, id: 'b', parent: null, name: 'Plan 2.md' })
 })
 const SEGMENTS = ['F', 'f', 'G', 'F 2', 'Ω', 'ω', 'Plan.md']
 function aPath(dice: Dice): string {
