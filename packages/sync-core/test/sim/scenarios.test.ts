@@ -35,6 +35,28 @@ describe('the planted bug', () => {
     expect(caught).toBeGreaterThan(0)
   })
 })
+test('a note made offline with the words of one on the account, deleted, restored and typed in, hands those words to that note once (lxorb/orden-issues#2114)', async () => {
+  const report = await run([
+    act(1, { t: 'create', folder: null, name: 'untitled.md', words: 'milk eggs bread' }),
+    pass(1),
+    settle,
+    { t: 'offline', device: 0 },
+    act(0, { t: 'create', folder: null, name: 'untitled.md', words: 'milk eggs bread' }),
+    act(0, { t: 'delete', target: 0 }),
+    act(0, { t: 'restore', id: 'd0-1' }),
+    pass(0),
+    settle,
+    act(0, { t: 'type', note: 0, at: 0.9, words: 'mk1001z' }),
+    { t: 'online', device: 0 },
+    pass(0),
+    settle,
+    pass(1),
+    settle,
+  ])
+  expect(report.failures).toEqual([])
+  expect(markersIn(textOf(report, 'untitled.md'))).toEqual(['mk1001z'])
+  expect(report.account.entries.filter((one) => one.name.startsWith('untitled'))).toHaveLength(1)
+})
 describe('a folder made apart and folded into one of its name (#2386)', () => {
   async function folded(after: Op[] = []) {
     const account = new ReferenceAccount(new Clock(), [])

@@ -18,7 +18,7 @@ describe('the tree, walked at random on five devices', () => {
     },
   )
   test.each([
-    ...[528, 558, 7323474, 3200038615].map((seed) => [seed, 'order'] as const),
+    ...[528, 558, 7323474, 3200038615, 5141012488].map((seed) => [seed, 'order'] as const),
     ...[226, 1402, 4561, 5244, 5352, 3175, 3900, 2316, 23652, 415930908, 3119703].map(
       (seed) => [seed, 'tree'] as const,
     ),

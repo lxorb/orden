@@ -250,7 +250,9 @@ export class ReferenceDevice implements DeviceAdapter {
       })
       return
     }
-    this.made(parent, kept.name, kept.text, undefined, id, kept.kind)
+    const text = this.textNow(id) ?? kept.text
+    this.drop(id)
+    this.made(parent, kept.name, text, undefined, id, kept.kind)
   }
   private made(
     parent: string | null,
@@ -582,7 +584,7 @@ export class ReferenceDevice implements DeviceAdapter {
       if (one.op.t === 'restore') {
         const kept = this.store.restoring.get(one.op.id)
         this.store.restoring.delete(one.op.id)
-        if (kept && 'refused' in result && !this.store.known.has(one.op.id)) {
+        if (kept && 'refused' in result && !this.store.known.has(one.op.id) && !this.store.merging.has(one.op.id)) {
           this.remade(one.op.id, kept)
         }
       }
