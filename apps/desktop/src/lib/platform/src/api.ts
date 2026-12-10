@@ -1,6 +1,6 @@
 export { carryKeys } from './former-keys'
 import type { DialogJudge } from './dialog-answer'
-import { invoke } from './tauri'
+import { invoke, isDesktop } from './tauri'
 export { assetType } from './asset-route'
 export {
   BEAT_EVERY,
@@ -184,5 +184,8 @@ export {
   picturesMoved,
 } from './images'
 export const takeKeyboard = (): Promise<void> => invoke<undefined>('take_keyboard').catch(() => undefined)
+export function keyboardOutOfPages(): void {
+  if (isDesktop && !document.hasFocus()) void invoke('keyboard_own').catch(() => undefined)
+}
 export const stallWatch = () => import('./stalls')
 export const secrets = () => import('./secrets')

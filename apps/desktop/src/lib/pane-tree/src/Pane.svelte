@@ -57,7 +57,7 @@
     views,
   } from '../../panes/src/api'
   import { HEADED_KINDS, TAB_KINDS } from '../../tab-kinds/src/api'
-  import { isDesktop, isRemote, log } from '../../platform/src/api'
+  import { isDesktop, isRemote, keyboardOutOfPages, log } from '../../platform/src/api'
   import { sharedFromVault, sharedWithYou } from '../../sharing/src/api'
   import Editor from './Editor.svelte'
   import Shown from './Shown.svelte'
@@ -109,6 +109,10 @@
   const held = $derived(workspace.heldIn(pane.id).filter((one) => !one.unloaded))
   $effect(() => {
     if (tab?.unloaded) tab.unloaded = false
+  })
+  const front = $derived(tab ? `${tab.kind} ${tab.id} ${tab.at}` : 'empty')
+  $effect(() => {
+    if (workspace.panes.focusedId === pane.id && !front.startsWith('web ')) untrack(keyboardOutOfPages)
   })
   const stripped = $derived(
     workspace.panes.count > 1 &&

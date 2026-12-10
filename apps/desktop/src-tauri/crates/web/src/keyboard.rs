@@ -304,6 +304,19 @@ pub fn keyboard_here(webview: Webview) {
     homes(|all| all.own_took(webview.window().label()));
 }
 #[tauri::command]
+pub fn keyboard_own(webview: Webview) {
+    let window = webview.window();
+    if webview.label() != window.label()
+        || orden_placement::placement::away().is_some()
+        || !native::in_front(&window)
+        || (cfg!(windows) && native::holding(window.label()).is_none())
+    {
+        return;
+    }
+    homes(|all| all.own_took(window.label()));
+    let _ = native::take(webview.app_handle(), webview.label());
+}
+#[tauri::command]
 pub fn keyboard_went(webview: Webview) -> bool {
     let window = webview.window().label().to_string();
     let Some(page) = native::holding(&window) else {
@@ -556,6 +569,23 @@ mod tests {
         assert!(script.contains("'pointerup'") && script.contains("'keyboard_released'"));
         let lib = include_str!("../../../src/lib.rs");
         assert!(lib.contains("orden_web::keyboard::keyboard_released,"));
+    }
+    #[test]
+    fn the_app_takes_the_keyboard_back_from_a_page_it_hid_only_while_its_window_is_in_front() {
+        let source = include_str!("keyboard.rs");
+        let own = &source[source.find("pub fn keyboard_own(").expect("keyboard_own")..];
+        let own = &own[..own.find("\n}\n").expect("its end")];
+        let take = own.find("native::take(").expect("the take");
+        for guard in [
+            "webview.label() != window.label()",
+            "placement::away().is_some()",
+            "!native::in_front(&window)",
+            "cfg!(windows) && native::holding(window.label()).is_none()",
+        ] {
+            assert!(own.find(guard).expect(guard) < take, "{guard}");
+        }
+        assert!(own.contains("all.own_took(window.label())"));
+        assert!(include_str!("../../../src/lib.rs").contains("orden_web::keyboard::keyboard_own,"));
     }
     #[test]
     fn a_window_nobody_typed_in_a_page_of_is_typing_in_its_own() {

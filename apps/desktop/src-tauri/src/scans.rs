@@ -42,7 +42,7 @@ fn nothing_takes_the_keyboard_or_the_front_past_the_guard() {
         if name == "crates/web/src/keyboard.rs" {
             assert_eq!(
                 text.matches("orden_placement::placement::away().is_some()").count(),
-                2,
+                3,
                 "keyboard.rs hands the keyboard over past the guard"
             );
             continue;

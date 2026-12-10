@@ -353,6 +353,7 @@ macro_rules! desktop_commands {
             orden_web::keyboard::keyboard_pressed,
             orden_web::keyboard::keyboard_released,
             orden_web::keyboard::keyboard_here,
+            orden_web::keyboard::keyboard_own,
             orden_web::keyboard::keyboard_went,
             orden_web::keyboard::keyboard_back,
             orden_web::web_keys::web_keys_take,
