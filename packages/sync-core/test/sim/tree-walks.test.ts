@@ -29,6 +29,9 @@ describe('the tree, walked at random on five devices', () => {
       expect((await simulate(crowded(seed, mix))).failures).toEqual([])
     },
   )
+  test('seed 1424 of the web, where a rename sent after the item joined its twin was answered gone, keeps the name (lxorb/orden-issues#2116)', async () => {
+    expect((await simulate(crowded(1424, 'web'))).failures).toEqual([])
+  })
   test.each([
     [8105173, 'order'],
     [8141918, 'tree'],

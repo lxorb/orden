@@ -54,6 +54,7 @@ interface Store {
   held: Map<string, HeldNote>
   keeps: KeepRequest[]
   merging: Map<string, { into: string; create: CreateOp; base?: string }>
+  handed: Map<string, string>
   made: number
   pushes: number
   clean: boolean
@@ -143,6 +144,7 @@ export class ReferenceDevice implements DeviceAdapter {
       held: new Map(),
       keeps: [],
       merging: new Map(),
+      handed: new Map(),
       made: 0,
       pushes: 0,
       clean: true,
@@ -581,6 +583,7 @@ export class ReferenceDevice implements DeviceAdapter {
         this.store.known.add(one.op.id)
       }
       if ('ok' in result) this.answered(one.op, result)
+      if ('refused' in result && result.refused === 'gone') this.handOn(one.op)
       if (one.op.t === 'restore') {
         const kept = this.store.restoring.get(one.op.id)
         this.store.restoring.delete(one.op.id)
@@ -590,6 +593,18 @@ export class ReferenceDevice implements DeviceAdapter {
       }
     }
     return true
+  }
+  private handOn(op: Op) {
+    const handing = this.store.merging.get(op.id)
+    const remaking = this.store.outbox.some(({ op: one }) => one.t === 'create' && one.id === op.id)
+    const into = handing?.into ?? this.store.handed.get(op.id) ?? (remaking ? op.id : undefined)
+    if (into === undefined || op.t === 'create' || op.t === 'mkdir' || op.t === 'delete') return
+    if (handing && op.t === 'rename') handing.create.name = op.name
+    if (handing && op.t === 'move') {
+      handing.create.parent = op.parent
+      if (op.name !== undefined) handing.create.name = op.name
+    }
+    this.queue({ ...op, op: this.nextOp(), id: into })
   }
   private answered(op: Op, result: OpResult) {
     if (!('ok' in result)) return
@@ -744,6 +759,7 @@ export class ReferenceDevice implements DeviceAdapter {
         this.save()
       }
       this.store.merging.delete(mine)
+      this.store.handed.set(mine, into)
       this.drop(mine)
     }
   }
