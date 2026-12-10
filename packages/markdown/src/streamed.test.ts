@@ -107,3 +107,46 @@ describe('an answer still arriving', () => {
     expect(whole).toContain('class="footnotes"')
   })
 })
+const answered = (markdown: string) => renderMarkdown(dollarMaths(markdown), { footnotes: true, escapeHtml: true })
+const FORMULAS =
+  /<span class="math-inline"[^>]*>[\s\S]*?<\/annotation><\/semantics><\/math><\/span>[\s\S]*?<\/span><\/span><\/span>/g
+const wordsOf = (html: string) => html.replace(FORMULAS, '').replace(/<[^>]+>/g, '')
+describe('a chat answer’s formulas', () => {
+  test.each([
+    ['- **Der Bruch:** $|f^{(n+1)}(\\xi)| \\le \\|f^{(n+1)}\\|_\\infty$, also das Maximum', 1],
+    ['- **Der Bruch:** \\(|f^{(n+1)}(\\xi)| \\le \\|f^{(n+1)}\\|_\\infty\\), also das Maximum', 1],
+    ['Länge $h_j ≤ h$. Jeder Faktor ist also $|x - x_i| \\le h$.', 2],
+    ['höchstens $h^{n+1}$.', 1],
+    ['über ganz $[a, b]$.', 1],
+    ['Knoten $x_0, \\dots, x_n$, dann gibt es ein $ξ$ im Intervall', 2],
+    ['**$h_j$** und **\\(h\\)**', 2],
+    ['(Länge $h_j$), „$h_j$“ und «\\(h_j\\)»', 3],
+    ['Länge $h_j$: die $x$-Werte, $x_i$und $a$–$b$', 5],
+    ['中$x$文 und 中\\(y\\)文', 2],
+    ['> Zitat $x_1$ und \\(y\\)', 2],
+    ['1. Punkt \\(h_j \\le h\\).\n2. Punkt $h^{n+1}$', 2],
+  ])('%j are drawn where they sit', (written, count) => {
+    const html = answered(written)
+    expect(html.match(/class="math-inline"/g)).toHaveLength(count)
+    expect(wordsOf(html)).not.toMatch(/[$\\^_]/)
+  })
+  test.each([
+    'Text \\[ a^2 \\] mehr',
+    'Gleichung:\n\\[\nx = 1\n\\]\nfolgt',
+    '- Liste\n  \\[\n  a^2\n  \\]\n- weiter',
+    '- Liste\n  $$\n  a^2\n  $$\n- weiter',
+    'line one $$x = 1$$ line',
+  ])('%j is drawn as a formula on its own', (written) => {
+    const html = answered(written)
+    expect(html).toContain('math-block')
+    expect(html).not.toMatch(/\$|\\\[|\\\]/)
+  })
+  test.each(['Kosten $5 and $10', 'Preis $5, Rabatt $3.', 'from $3 to $4, or $5–$10', 'costs $5 and \\(x\\) more'])(
+    'money in %j stays money',
+    (written) => {
+      const html = answered(written)
+      expect(html.match(/\$\d/g)?.length).toBe((written.match(/\$\d/g) ?? []).length)
+      expect(html.match(/class="math-inline"/g)?.length ?? 0).toBe(written.includes('\\(') ? 1 : 0)
+    },
+  )
+})
