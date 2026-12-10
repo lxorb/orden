@@ -570,13 +570,40 @@ pub fn run_on(builder: tauri::Builder<Engine>) {
 fn pages_that_end(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
     #[cfg(desktop)]
     let builder = builder.on_web_content_process_terminate(|view, ended| {
-        use tauri::webview::WebContentProcessTerminationReason as Reason;
-        if !matches!(ended.reason, Reason::Normal) {
-            orden_crashes::crashes::page_ended(view.label());
+        let Some(why) = why_ended(ended.reason) else { return };
+        orden_crashes::crashes::page_ended(view.label(), why);
+        if view.label() == view.window().label() {
+            if !reloaded_lately() {
+                let _ = view.reload();
+            }
+        } else {
             orden_web::web_page::ended(view);
         }
     });
     builder
+}
+#[cfg(desktop)]
+fn reloaded_lately() -> bool {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    const AGAIN_AFTER: u64 = 10_000;
+    static RELOADED: AtomicU64 = AtomicU64::new(0);
+    let now = orden_base::clock::now();
+    let last = RELOADED.swap(now, Ordering::Relaxed);
+    last != 0 && now.saturating_sub(last) < AGAIN_AFTER
+}
+#[cfg(desktop)]
+fn why_ended(reason: tauri::webview::WebContentProcessTerminationReason) -> Option<&'static str> {
+    use tauri::webview::WebContentProcessTerminationReason as Reason;
+    Some(match reason {
+        Reason::Normal => return None,
+        Reason::Abnormal => "ended abnormally",
+        Reason::Killed => "killed",
+        Reason::Crashed => "crashed",
+        Reason::OutOfMemory => "out of memory",
+        Reason::LaunchFailed => "could not start",
+        Reason::IntegrityFailure => "failed its integrity check",
+        _ => "ended for no reason given",
+    })
 }
 #[cfg(desktop)]
 fn first_window(handle: &tauri::AppHandle) {

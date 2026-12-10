@@ -142,27 +142,32 @@ fn whose(label: &str) -> &'static str {
         "A window’s"
     }
 }
-enum Ended {
-    Gone { whose: &'static str, doing: Option<String> },
+struct Ended {
+    whose: &'static str,
+    why: &'static str,
+    doing: Option<String>,
+    at: u64,
 }
+const OUTLIVED: Duration = Duration::from_secs(2);
 fn ends() -> &'static std::sync::mpsc::Sender<Ended> {
     static ENDS: OnceLock<std::sync::mpsc::Sender<Ended>> = OnceLock::new();
     ENDS.get_or_init(|| orden_base::lane::lane(ended_report))
 }
 fn ended_report(ended: Ended) {
-    let report = match ended {
-        Ended::Gone { whose, doing } => {
-            let mut report = report::fresh("engine", &format!("{whose} page ended"));
-            report.process = Some("renderer".to_owned());
-            report.reason = Some("crashed".to_owned());
-            report.doing = doing;
-            report
-        }
-    };
-    report::keep_now(&report, false);
+    std::thread::sleep(OUTLIVED);
+    report::keep_now(&ended_page(ended), false);
 }
-pub fn page_ended(label: &str) {
-    let _ = ends().send(Ended::Gone { whose: whose(label), doing: crate::stall::doing_now() });
+fn ended_page(ended: Ended) -> Report {
+    let mut report = report::fresh("engine", &format!("{} page ended", ended.whose));
+    report.at = ended.at;
+    report.process = Some("renderer".to_owned());
+    report.reason = Some(ended.why.to_owned());
+    report.doing = ended.doing;
+    report
+}
+pub fn page_ended(label: &str, why: &'static str) {
+    let at = orden_base::clock::now();
+    let _ = ends().send(Ended { whose: whose(label), why, doing: crate::stall::doing_now(), at });
 }
 fn claimed(id: &str) -> bool {
     let mut held = CLAIMED.held();
@@ -287,7 +292,19 @@ fn drilled_crash() {
 #[cfg(test)]
 mod tests {
     use super::report::Report;
-    use super::{ended_hung, js_report};
+    use super::{ended_hung, ended_page, js_report, whose, Ended};
+
+    #[test]
+    fn a_page_that_ended_says_why_and_when_it_ended() {
+        let ended = Ended { whose: whose("main"), why: "killed", doing: None, at: 7 };
+        let report = ended_page(ended);
+        assert_eq!(report.summary, "The window’s page ended");
+        assert_eq!(report.reason.as_deref(), Some("killed"));
+        assert_eq!(report.process.as_deref(), Some("renderer"));
+        assert_eq!(report.at, 7);
+        let other = ended_page(Ended { whose: whose("web-1"), why: "crashed", doing: None, at: 8 });
+        assert_eq!(other.summary, "A window’s page ended");
+    }
 
     #[test]
     fn only_a_hang_that_was_ended_from_outside_is_asked_about() {
