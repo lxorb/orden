@@ -33,9 +33,12 @@ impl Tool {
 pub const SYSTEM: &str = "You are the assistant inside Orden, a markdown notes app. \
 The message starts with the app's instructions for this request; follow them exactly. \
 You have no tools: answer in words only.";
-pub fn session_system(mode: Option<Mode>) -> &'static str {
-    match mode {
-        None => SYSTEM,
+pub const MATHS: &str = "Write all maths as TeX between dollars, even a lone symbol: $…$ inline \
+and $$…$$ on lines of their own, never bare h_j, x₀ or ≤ in the text. Outside maths, write a \
+subscript as H~2~O.";
+pub fn session_system(mode: Option<Mode>) -> String {
+    let said = match mode {
+        None => return SYSTEM.to_owned(),
         Some(Mode::Approve) => {
             "You are the reader's agent inside Orden, their notes app and web browser. \
 Do what they ask with the Orden tools; the reader approves each change before it is made, so \
@@ -69,7 +72,8 @@ Change part of a note with edit_note rather than write_note, since they may be t
 and put a picture in with add_picture. Speak of notes, notebooks and pictures, never of folders, \
 files or paths. Reply in the language of the request, briefly, saying what you did."
         }
-    }
+    };
+    format!("{said} {MATHS}")
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -248,7 +252,7 @@ pub fn claude_session(shape: Shape, caps: &Caps, config: &Path) -> Result<Vec<St
     if caps.has("--permission-prompts") {
         args.extend(["--permission-prompts".to_owned(), "none".to_owned()]);
     }
-    args.extend(["--system-prompt".to_owned(), session_system(shape.mode).to_owned()]);
+    args.extend(["--system-prompt".to_owned(), session_system(shape.mode)]);
     args.extend(present(caps, &["--no-session-persistence", "--restricted"]));
     if let Some(model) = model {
         args.extend(["--model".to_owned(), model.to_owned()]);
@@ -432,6 +436,14 @@ mod tests {
                 assert!(said.contains("edit_note") && said.contains("add_picture"), "{mode:?}");
             }
         }
+    }
+    #[test]
+    fn every_session_asks_for_maths_between_dollars_and_a_one_shot_ask_does_not() {
+        for mode in [Mode::Approve, Mode::Plan, Mode::Auto, Mode::Full] {
+            assert!(session_system(Some(mode)).ends_with(MATHS), "{mode:?}");
+        }
+        assert!(MATHS.contains("$…$ inline and $$…$$ on lines of their own"));
+        assert_eq!(session_system(None), SYSTEM);
     }
     #[test]
     fn claude_runs_with_no_tools_no_servers_and_orden_s_prompt() {

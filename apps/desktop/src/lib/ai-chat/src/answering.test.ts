@@ -2,11 +2,12 @@ import { expect, test, vi } from 'vitest'
 import type { SharedDoc } from '@orden/editor'
 
 const pieces = ['So \\', '( x^2 \\', ') and\n\\[', '\n\\frac{1}{2}\n\\', ']\n']
-const completed = vi.hoisted(() => ({ count: 0 }))
+const completed = vi.hoisted(() => ({ count: 0, system: '' }))
 vi.mock('../../ai-providers/src/api', async (original) => ({
   ...(await original<typeof import('../../ai-providers/src/api')>()),
-  complete: async (ask: { stream: (piece: string) => void }) => {
+  complete: async (ask: { stream: (piece: string) => void; messages: { content: string }[] }) => {
     completed.count++
+    completed.system = ask.messages[0]?.content ?? ''
     for (const piece of pieces) ask.stream(piece)
     return pieces.join('')
   },
@@ -33,6 +34,7 @@ vi.mock('../../protect/src/api', () => ({
   },
 }))
 const { answer } = await import('./answering')
+const { MATHS } = await import('./chat/system')
 const { busy } = await import('../../ui-kit/src/api')
 test('an answer written into a note spells its formulas the note’s way', async () => {
   let written = ''
@@ -50,6 +52,7 @@ test('an answer written into a note spells its formulas the note’s way', async
   )
   expect(model).toBe('m')
   expect(written).toBe('So $x^2$ and\n$$\n\\frac{1}{2}\n$$\n')
+  expect(completed.system).toContain(MATHS)
 })
 test('a note shut to agents asks nothing of the model, and says why', async () => {
   completed.count = 0

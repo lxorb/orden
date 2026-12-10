@@ -3,12 +3,13 @@ import { TexDelimiters } from '@orden/markdown/streamed'
 import { busy, message } from '../../ui-kit/src/api'
 import { complete, wasStopped, ai } from '../../ai-providers/src/api'
 import { agentsMayRead, SHUT_TO_AGENTS } from './store/around'
+import { MATHS } from './chat/system'
 
 const SYSTEM = [
   'You are answering inside a markdown note, and your answer is written straight',
   'into it. Reply in markdown, in the same language the question is written in.',
   'No preamble, no sign-off, and never wrap the whole reply in a code fence.',
-  'Write maths as $…$ inline and $$…$$ on lines of their own.',
+  MATHS,
 ].join(' ')
 function noteContext(note: string): string {
   return `The note this question is in:\n\n<note>\n${note}\n</note>`

@@ -4,8 +4,8 @@ const CITE = 'Name the note or page each claim comes from as a [[wikilink]] or i
 const PARTLY =
   'Change part of a note with edit_note rather than write_note: they may be typing in it. Put a picture in a note with add_picture.'
 const WORDS = 'Speak of notes, notebooks and pictures, never of folders, files or paths.'
-const MATHS =
-  'Write maths as $…$ inline and $$…$$ on lines of their own, and a subscript or superscript outside maths as H~2~O and x^2^.'
+export const MATHS =
+  'Write all maths as TeX between dollars, even a lone symbol: $…$ inline and $$…$$ on lines of their own, never bare h_j, x₀ or ≤ in the text. Outside maths, write a subscript as H~2~O.'
 export const SYSTEM: Record<Thread['mode'], string> = {
   approve: [
     'You are the reader’s agent inside Orden, their notes app and web browser, in a panel beside what they are reading.',
