@@ -42,16 +42,17 @@ export class WorkerAccount implements AccountAdapter {
   private async session(device: string): Promise<string> {
     const held = this.sessions.get(device)
     if (held) return held
-    const token = await signIn(this.env, 'sim@example.com')
-    const row = this.env.db
-      .prepare('select id, user_id from sessions where token_hash = ?')
-      .get(await sha256(token)) as { id: string; user_id: string }
+    const token = `sim-${device}`
+    const { user_id: user } = this.env.db.prepare('select user_id from sessions').get() as { user_id: string }
+    this.env.db
+      .prepare('insert into sessions (id, user_id, token_hash, created_at, expires_at) values (?, ?, ?, 1, ?)')
+      .run(token, user, await sha256(token), Date.now() + 86_400_000)
     this.env.db
       .prepare(
         `insert into devices (id, user_id, session_id, name, platform, created_at)
          values (?, ?, ?, ?, 'test', 0)`,
       )
-      .run(device, row.user_id, row.id, device)
+      .run(device, user, token, device)
     this.sessions.set(device, token)
     return token
   }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import { CALM, type DeviceAdapter, failedSeeds, type Options, roads, simulate } from '@orden/sync-core/sim'
+import { CALM, crowded, type DeviceAdapter, failedSeeds, type Options, roads, simulate } from '@orden/sync-core/sim'
 import { WorkerAccount } from './sync2-account'
 
 type Devices = NonNullable<Options['device']>
@@ -35,3 +35,17 @@ test('25 seeds of random walks of the engine against the Worker hold every check
   })
   expect(failed).toEqual([])
 }, 300_000)
+test.each([
+  ['words', 47],
+  ['words', 91],
+  ['words', 102],
+  ['words', 108],
+  ['tree', 140],
+] as const)(
+  'the engine against the Worker holds every check in the %s walk of seed %i',
+  async (mix, seed) => {
+    const options = mix === 'tree' ? crowded(seed, mix) : { seed }
+    expect((await simulate({ ...options, account, device: await engineDevices() })).failures).toEqual([])
+  },
+  120_000,
+)

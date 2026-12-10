@@ -236,9 +236,11 @@ export class EngineDevice implements DeviceAdapter {
     await engine.core.use(() => this.perform(engine, action))
     if (this.life === life) await this.refreshHeld()
   }
+  private readonly typed = new Set<string>()
   private async type(engine: Engine, id: string, to: (text: string) => string) {
     const doc = await engine.core.doc(id)
     if (!doc) return
+    this.typed.add(id)
     doc.write((live) => {
       const text = live.getText(TEXT)
       const from = text.toJSON()
@@ -317,7 +319,7 @@ export class EngineDevice implements DeviceAdapter {
         const target = this.chosen(this.live(engine), action.target)
         const path = target ? this.pathOf(engine, target.id) : null
         if (!target || !path) return
-        await engine.pause()
+        await this.saved(engine)
         const back = await this.trashed(engine, target.id, path)
         await engine.removing(this.full(path), async () => {
           await this.disk.remove(this.full(path))
@@ -393,7 +395,7 @@ export class EngineDevice implements DeviceAdapter {
         return
       }
       case 'save':
-        await engine.pause()
+        await this.saved(engine)
         return
     }
   }
@@ -444,7 +446,7 @@ export class EngineDevice implements DeviceAdapter {
     const life = this.life
     this.link = link
     try {
-      await engine.pause()
+      await this.saved(engine)
       await engine.pass(SPACE)
     } finally {
       if (this.life === life) {
@@ -460,13 +462,13 @@ export class EngineDevice implements DeviceAdapter {
     const engine = await this.ready()
     if (!engine) return
     await engine.held.answer(id, choice)
-    await engine.pause()
+    await this.saved(engine)
     await this.refreshHeld()
   }
   async quit(): Promise<void> {
     const engine = await this.ready()
     if (!engine) return
-    await engine.pause()
+    await this.saved(engine)
     await engine.quit()
     engine.stop()
     this.stopped()
@@ -476,7 +478,22 @@ export class EngineDevice implements DeviceAdapter {
     engine?.stop()
     this.stopped()
   }
+  private async saved(engine: Engine) {
+    await engine.pause()
+    const typed = [...this.typed]
+    this.typed.clear()
+    const { project } = await import('../src/project')
+    await engine.core.use(async () => {
+      const space = engine.core.spaces.get(SPACE)
+      for (const id of typed) {
+        const entry = space?.entries.get(id)
+        const doc = space?.isLive(id) && !engine.core.isHeld(id) ? await engine.core.doc(id) : null
+        if (space && entry && doc) await engine.core.commit(await project(engine.core, space, entry, doc))
+      }
+    })
+  }
   private stopped() {
+    this.typed.clear()
     this.running = false
     this.life += 1
     this.link = null
