@@ -126,6 +126,7 @@ export class SpaceState {
   keeping: Keeping = emptyKeeping()
   lostCheckedAt = -Infinity
   readonly emptied = new Set<string>()
+  readonly unsure = new Set<string>()
   readonly settling = new Set<string>()
   private shownCache: TreeState | null = null
   private pathsCache: Map<string, string> | null = null
@@ -474,6 +475,7 @@ export class SpaceState {
     if (!entry) return touched
     if (op.t === 'delete') {
       entry.deleted = true
+      this.unsure.delete(entry.id)
       const going = new Set([entry.id])
       for (let more = true; more;) {
         more = false
@@ -483,6 +485,7 @@ export class SpaceState {
           more = true
           if (one.deleted) continue
           one.deleted = true
+          this.unsure.add(one.id)
           touched.push(one)
         }
       }

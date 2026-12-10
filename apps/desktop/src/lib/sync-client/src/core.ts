@@ -8,6 +8,8 @@ import {
   goneKey,
   goneOf,
   emptiedOf,
+  unsureKey,
+  unsureOf,
   keepingOf,
   keepKey,
   numbersKey,
@@ -123,6 +125,7 @@ export class Core {
     const orderings = new Map<string, Ordering>()
     const gones = new Map<string, Gone>()
     const emptieds = new Map<string, string[]>()
+    const unsures = new Map<string, string[]>()
     const keepings = new Map<string, Keeping>()
     const useds = new Map<string, [string, Used][]>()
     for (const row of meta) {
@@ -134,6 +137,8 @@ export class Core {
       if (gone) gones.set(gone.space, gone.gone)
       const emptied = emptiedOf(row)
       if (emptied) emptieds.set(emptied.space, emptied.paths)
+      const unsure = unsureOf(row)
+      if (unsure) unsures.set(unsure.space, unsure.ids)
       const read = numbersOf(row)
       if (read) core.numbers.set(read.id, read.numbers)
       const binned = binnedOf(row)
@@ -182,6 +187,7 @@ export class Core {
       )
       state.gone = gones.get(space.space_id) ?? state.gone
       for (const path of emptieds.get(space.space_id) ?? []) state.emptied.add(path)
+      for (const id of unsures.get(space.space_id) ?? []) state.unsure.add(id)
       state.keeping = keepings.get(space.space_id) ?? state.keeping
       for (const [id, one] of useds.get(space.space_id) ?? []) state.keeping.used.took(id, one)
       core.spaces.set(space.space_id, state)
@@ -268,6 +274,7 @@ export class Core {
       remove('meta', wantKey(spaceId)),
       remove('meta', orderKey(spaceId)),
       remove('meta', goneKey(spaceId)),
+      remove('meta', unsureKey(spaceId)),
       remove('meta', keepKey(spaceId)),
     )
     return changes

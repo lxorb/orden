@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { Clock, ReferenceAccount, type Route, SEEDED } from '@orden/sync-core/sim'
 import { type FreshDevice, freshDevice } from '../test/sim-device'
+import { Engine } from './engine'
 import { firstPass } from './migrate'
 
 async function two() {
@@ -256,4 +257,44 @@ describe('an older delete restored after the note came back and was deleted agai
     expect(texts.n1).toContain('mk12z')
     if (unread) expect(here.disk.kept.map((one) => one.text).join('\n')).toContain('mk10z')
   })
+})
+describe('a folder deleted here after another device moved a folder out of it, unread (lxorb/orden-issues#2108)', () => {
+  test.each([false, true])(
+    'keeps the moved folder and all it holds, with a restart before the feed: %s',
+    async (restart) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const feed = { on: true }
+      const here = await freshDevice(account, 'here', {}, (route) => (route === 'feed' && !feed.on ? null : undefined))
+      const there = await freshDevice(account, 'there')
+      for (const one of [here, there]) expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+      await passes(here, there)
+      await here.disk.mkdir(full(here, 'Work'))
+      await here.engine.created(full(here, 'Work'), true)
+      await here.disk.mkdir(full(here, 'Work/Old'))
+      await here.engine.created(full(here, 'Work/Old'), true)
+      await move(here, 'Plan.md', 'Work/Old/Plan.md')
+      await passes(here, there)
+      await move(there, 'Work/Old', 'Old')
+      await passes(there)
+      await bin(here, 'Work')
+      feed.on = false
+      await here.engine.pass('sim')
+      feed.on = true
+      let engine = here.engine
+      if (restart) {
+        engine.stop()
+        engine = await Engine.start(engine.core.world, here.store.open(), { freshens: false })
+      }
+      for (let round = 0; round < 4; round += 1) {
+        await engine.pass('sim')
+        await there.engine.pass('sim')
+      }
+      expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Old', 'Plan.md'])
+      for (const one of [engine, there.engine]) {
+        const live = [...(one.core.spaces.get('sim')?.shown().entries.values() ?? [])].filter((entry) => !entry.deleted)
+        expect(live.map((entry) => entry.name).sort()).toEqual(['Ideas.md', 'Old', 'Plan.md'])
+      }
+      for (const one of [here, there]) expect(await one.disk.read(full(one, 'Old/Plan.md'))).toBe(SEEDED[0]?.text)
+    },
+  )
 })

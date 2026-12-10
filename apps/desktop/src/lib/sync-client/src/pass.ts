@@ -51,6 +51,7 @@ import { notWritten, project, setAside, trouble } from './project'
 import {
   againstBytes,
   emptiedRow,
+  unsureRow,
   type Merging,
   type OpRecord,
   type Outgoing,
@@ -233,6 +234,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       one.row = { ...one.row, op_id: record.op.op, op: outgoingBytes(one.record) }
       done.push(put('outbox', one.row), core.counterRow())
     }
+    const unsure = [...space.unsure].join('\n')
     const answered = new Set<Outboxed>()
     const leave = () => {
       if (!answered.size) return
@@ -293,6 +295,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       done.push(...core.entryChanges(space.answered(op, result)))
     }
     leave()
+    if ([...space.unsure].join('\n') !== unsure) done.push(put('meta', unsureRow(space.id, space.unsure)))
     done.push(...core.orderChanges(space))
     space.changed()
     await core.commit(done)
@@ -435,10 +438,12 @@ export async function readFeed(
     if (read.device !== undefined) core.mine.add(read.device)
     const changes: Change[] = []
     const wanted = core.wanted(space.id)
+    const unsure = [...space.unsure].join('\n')
     for (const said of read.items) {
       const item =
         read.owns && said.kind === 'url' && !said.deleted && said.own !== true ? { ...said, deleted: true } : said
       heard?.(item)
+      space.unsure.delete(item.id)
       core.by.set(item.id, item.by)
       const had = space.entries.get(item.id)
       if (had && had.seq !== null && had.seq >= item.seq) continue
@@ -499,13 +504,27 @@ export async function readFeed(
     }
     const asked = space.row.cursor
     space.row.cursor = Math.max(space.row.cursor, read.cursor)
+    const whole = !read.more || space.row.cursor === asked
+    if (whole) changes.push(...core.entryChanges(sure(space)))
+    if ([...space.unsure].join('\n') !== unsure) changes.push(put('meta', unsureRow(space.id, space.unsure)))
     changes.push(put('spaces', { ...space.row }), ...core.orderChanges(space))
     space.changed()
     await core.commit(changes)
     if (!alive()) return false
-    if (!read.more || space.row.cursor === asked) return true
+    if (whole) return true
   }
   return true
+}
+function sure(space: SpaceState): EntryRow[] {
+  const back: EntryRow[] = []
+  for (const id of space.unsure) {
+    const entry = space.entries.get(id)
+    if (!entry?.deleted) continue
+    entry.deleted = false
+    back.push(entry)
+  }
+  space.unsure.clear()
+  return back
 }
 export async function settleDisk(core: Core, space: SpaceState, sending = false) {
   const forgets: Change[] = []

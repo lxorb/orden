@@ -284,18 +284,31 @@ export function goneRow(space: string, gone: Gone): MetaRow {
   return { key: goneKey(space), value: JSON.stringify(value) }
 }
 const EMPTIED = 'emptied:'
-export function emptiedOf(row: MetaRow): { space: string; paths: string[] } | null {
-  if (!row.key.startsWith(EMPTIED) || typeof row.value !== 'string') return null
+const UNSURE = 'unsure:'
+function listOf(prefix: string, row: MetaRow): { space: string; list: string[] } | null {
+  if (!row.key.startsWith(prefix) || typeof row.value !== 'string') return null
   try {
     const value: unknown = JSON.parse(row.value)
     if (!Array.isArray(value)) return null
-    return { space: row.key.slice(EMPTIED.length), paths: value.filter((one) => typeof one === 'string') }
+    return { space: row.key.slice(prefix.length), list: value.filter((one) => typeof one === 'string') }
   } catch {
     return null
   }
 }
+export function emptiedOf(row: MetaRow): { space: string; paths: string[] } | null {
+  const read = listOf(EMPTIED, row)
+  return read && { space: read.space, paths: read.list }
+}
 export function emptiedRow(space: string, emptied: ReadonlySet<string>): MetaRow {
   return { key: `${EMPTIED}${space}`, value: JSON.stringify([...emptied]) }
+}
+export const unsureKey = (space: string) => `${UNSURE}${space}`
+export function unsureOf(row: MetaRow): { space: string; ids: string[] } | null {
+  const read = listOf(UNSURE, row)
+  return read && { space: read.space, ids: read.list }
+}
+export function unsureRow(space: string, unsure: ReadonlySet<string>): MetaRow {
+  return { key: unsureKey(space), value: JSON.stringify([...unsure]) }
 }
 export type Against =
   | { t: 'moved'; update: Uint8Array; seq: number; at: number }

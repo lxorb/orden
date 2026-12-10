@@ -107,6 +107,15 @@ describe('random walks, the engine as every device', () => {
       expect((await engine(crowded(seed, mix))).failures).toEqual([])
     },
   )
+  test.each([
+    [3200051322, 'tree'],
+    [3200049342, 'web'],
+  ] as const)(
+    'seed %i of the %s, whose folder delete was answered after another device moved a folder out of it, keeps all that folder holds (lxorb/orden-issues#2108)',
+    async (seed, mix) => {
+      expect((await engine(crowded(seed, mix))).failures).toEqual([])
+    },
+  )
   test('seed 3200079351 of the web, whose copy deleted while its words joined the account’s was put back, keeps it as its own (lxorb/orden-issues#2084)', async () => {
     const report = await engine(crowded(3200079351, 'web'))
     expect(report.twins).toBe(1)
