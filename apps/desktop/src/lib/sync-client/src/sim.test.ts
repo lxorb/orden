@@ -124,6 +124,9 @@ describe('random walks, the engine as every device', () => {
       expect((await engine(crowded(seed, mix))).failures).toEqual([])
     },
   )
+  test('seed 3310044798 of the web, whose link made twice was put back and renamed before its first pass, is where the account holds it (lxorb/orden-issues#2112)', async () => {
+    expect((await engine(crowded(3310044798, 'web'))).failures).toEqual([])
+  })
   test('seed 3200079351 of the web, whose copy deleted while its words joined the account’s was put back, keeps it as its own (lxorb/orden-issues#2084)', async () => {
     const report = await engine(crowded(3200079351, 'web'))
     expect(report.twins).toBe(1)

@@ -298,3 +298,27 @@ describe('a folder deleted here after another device moved a folder out of it, u
     },
   )
 })
+describe('a link made on two devices with the same words, binned and put back on one while another delete waits, then renamed, before its first pass (lxorb/orden-issues#2112)', () => {
+  test.each(['Later.url', 'Site 2.url', 'Plan 2.md'])(
+    'is on every device as the account holds it, renamed to %s',
+    async (name) => {
+      const { account, here, there } = await two()
+      for (const one of [here, there]) {
+        await one.disk.write(full(one, 'Site.url'), 'milk eggs bread\n')
+        await one.engine.created(full(one, 'Site.url'), false, 'milk eggs bread\n')
+      }
+      await passes(there)
+      const back = await bin(here, 'Site.url')
+      await bin(here, 'Ideas.md')
+      await back('Site.url')
+      await move(here, 'Site.url', name)
+      await passes(here, there)
+      const names = (await account.view()).entries.map((one) => one.name).sort()
+      for (const one of [here, there]) {
+        const live = [...one.space().shown().entries.values()].filter((entry) => !entry.deleted)
+        expect(live.map((entry) => entry.name).sort()).toEqual(names)
+      }
+      expect(await here.disk.exists(full(here, name))).toBe(names.includes(name))
+    },
+  )
+})
