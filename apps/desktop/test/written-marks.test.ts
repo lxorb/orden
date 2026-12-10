@@ -9,8 +9,8 @@ const rules = [
     .matchAll(/([^{}]+)\{([^{}]*)\}/g),
 ].map(([, selectors = '', body = '']) => ({
   selectors: selectors
-    .split(',')
-    .map((one) => one.trim())
+    .split(/,(?![^(]*\))/)
+    .map((one) => one.replace(/\s+/g, ' ').trim())
     .filter(Boolean),
   body,
 }))
@@ -22,9 +22,9 @@ test('a mark a written page places where it stands hangs on its own positioned b
       ? rule.selectors.filter((one) => one.startsWith('#write') && /::(before|after)$/.test(one))
       : [],
   )
-  expect(marks).toContain('#write ul > li::before')
+  expect(marks.some((mark) => mark.startsWith('#write ul > li:has('))).toBe(true)
   const loose = marks.filter((mark) => {
-    const host = mark.replace(/::(before|after)$/, '')
+    const host = mark.replace(/::(before|after)$/, '').replace(/:has\((?:[^()]|\([^()]*\))*\)/g, '')
     return !rules.some((rule) => rule.selectors.includes(host) && /position:\s*relative/.test(rule.body))
   })
   expect(loose).toEqual([])
