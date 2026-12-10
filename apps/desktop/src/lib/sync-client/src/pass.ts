@@ -306,8 +306,9 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
 function deleting(space: SpaceState, id: string): boolean {
   return space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete' && record.op.id === id)
 }
-function handing(space: SpaceState, id: string): boolean {
-  return space.outbox.some(({ record }) => record.t === 'merge' && record.merge.mine === id)
+function handing(space: SpaceState, id: string): string | undefined {
+  for (const { record } of space.outbox) if (record.t === 'merge' && record.merge.mine === id) return record.merge.into
+  return undefined
 }
 function opsOf(space: SpaceState): Map<string, Outboxed> {
   const out = new Map<string, Outboxed>()
@@ -376,7 +377,17 @@ export async function refused(core: Core, space: SpaceState, op: Op, why: string
     }
     return []
   }
-  if (why === 'gone' && handing(space, op.id)) return []
+  const into = why === 'gone' && 'id' in op ? handing(space, op.id) : undefined
+  if (into !== undefined) {
+    if (op.t === 'create' || op.t === 'mkdir' || op.t === 'delete') return []
+    const { one, change } = core.outgoing(
+      space,
+      { t: 'op', op: { ...op, op: core.nextId('o'), id: into } },
+      space.row.cursor,
+    )
+    space.outbox.push(one)
+    return [change, core.counterRow()]
+  }
   if ((op.t === 'create' || op.t === 'mkdir') && why === 'role') {
     space.entries.delete(op.id)
     return [remove('entries', op.id), ...core.forgetChanges(op.id)]

@@ -86,7 +86,12 @@ describe('coalesce', () => {
     expect(renamed).toEqual([{ ...create('1', 'd', 'café.md') }])
     const moved = coalesce([mkdir('0', 'f', 'Work'), day('1'), move('2', 'd', 'f')])
     expect(moved).toEqual([mkdir('0', 'f', 'Work'), { ...create('1', 'd', '2026-09-30.md', 'f') }])
-    expect(coalesce([day('1'), rename('2', 'd', '2026-09-30.MD')])).toEqual([{ ...day('1'), name: '2026-09-30.MD' }])
+  })
+  test('a change of case alone stays behind the create, which may join one of that name and carry it (lxorb/orden-issues#2113)', () => {
+    const made = create('1', 'n', 'Plan.md')
+    expect(coalesce([made, rename('2', 'n', 'plan.md')])).toEqual([made, rename('2', 'n', 'plan.md')])
+    const moved = { ...move('2', 'n', null), name: 'PLAN.md' }
+    expect(coalesce([made, moved, rename('3', 'n', 'Work.md')])).toEqual([made, moved, rename('3', 'n', 'Work.md')])
   })
   test('a rename or move of a note whose create has not gone folds into the create', () => {
     const ops = [

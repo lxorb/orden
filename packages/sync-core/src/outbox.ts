@@ -8,6 +8,9 @@ function isMaking(op: Op): op is Making {
 function unmergeable(create: Making) {
   if (create.t === 'create') delete create.mergeable
 }
+function joins(create: CreateOp, name: string): boolean {
+  return name !== create.name && nameKey(name) === nameKey(create.name)
+}
 function placesBefore(queue: readonly (Op | null)[], until: number): Map<string, string | null> {
   const places = new Map<string, string | null>()
   for (let at = 0; at < until; at++) {
@@ -47,13 +50,15 @@ export function coalesce(ops: readonly Op[]): Op[] {
     const made = making.get(op.id)
     const create = made === undefined ? undefined : queue[made]
     const foldable = !stuck.has(op.id)
-    if (op.t === 'rename' && foldable && create && isMaking(create)) {
+    const naming = op.t === 'rename' || op.t === 'move' ? op.name : undefined
+    const recased = create?.t === 'create' && naming !== undefined && joins(create, naming)
+    if (op.t === 'rename' && foldable && create && isMaking(create) && !recased) {
       if (nameKey(op.name) !== nameKey(create.name)) unmergeable(create)
       create.name = op.name
       queue[at] = null
       continue
     }
-    if (op.t === 'move' && foldable && create && isMaking(create) && made !== undefined && barrier < made) {
+    if (op.t === 'move' && foldable && create && isMaking(create) && made !== undefined && barrier < made && !recased) {
       const folder = op.parent === null ? undefined : making.get(op.parent)
       if (folder === undefined || folder < made) {
         if (op.parent !== create.parent) unmergeable(create)

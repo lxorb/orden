@@ -298,27 +298,47 @@ describe('a folder deleted here after another device moved a folder out of it, u
     },
   )
 })
-describe('a link made on two devices with the same words, binned and put back on one while another delete waits, then renamed, before its first pass (lxorb/orden-issues#2112)', () => {
-  test.each(['Later.url', 'Site 2.url', 'Plan 2.md'])(
-    'is on every device as the account holds it, renamed to %s',
-    async (name) => {
-      const { account, here, there } = await two()
-      for (const one of [here, there]) {
-        await one.disk.write(full(one, 'Site.url'), 'milk eggs bread\n')
-        await one.engine.created(full(one, 'Site.url'), false, 'milk eggs bread\n')
-      }
-      await passes(there)
-      const back = await bin(here, 'Site.url')
-      await bin(here, 'Ideas.md')
-      await back('Site.url')
-      await move(here, 'Site.url', name)
-      await passes(here, there)
-      const names = (await account.view()).entries.map((one) => one.name).sort()
-      for (const one of [here, there]) {
-        const live = [...one.space().shown().entries.values()].filter((entry) => !entry.deleted)
-        expect(live.map((entry) => entry.name).sort()).toEqual(names)
-      }
-      expect(await here.disk.exists(full(here, name))).toBe(names.includes(name))
-    },
-  )
+describe('a link or note made on two devices with the same words, binned, put back and renamed before its first pass (lxorb/orden-issues#2112, lxorb/orden-issues#2113)', () => {
+  const cases = [
+    ['Site.url', 'Later.url', 'Ideas.md'],
+    ['Site.url', 'Later.url', ''],
+    ['Same.md', 'Kept.md', 'Ideas.md'],
+    ['Same.md', 'Kept.md', ''],
+    ['Same.md', 'Same 2.md', 'Ideas.md'],
+    ['Same.md', 'same.md', ''],
+    ['Same.md', 'same.md', 'Ideas.md'],
+    ['Work/Same.md', 'Work/Kept.md', 'Work'],
+    ['Work/Site.url', 'Work/Later.url', 'Work'],
+    ['Work/Same.md', 'Kept.md', 'Work'],
+  ] as const
+  test.each(cases)('%s keeps its new name %s, binned with %s', async (was, name, other) => {
+    const { account, here, there } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    await passes(here, there)
+    for (const one of [here, there]) {
+      await one.disk.write(full(one, was), 'milk eggs bread\n')
+      await one.engine.created(full(one, was), false, 'milk eggs bread\n')
+    }
+    await passes(there)
+    const back = other === 'Work' ? await bin(here, other) : await bin(here, was)
+    if (other === 'Ideas.md') await bin(here, other)
+    await back(other === 'Work' ? other : was)
+    await move(here, was, name)
+    await passes(here, there)
+    const { entries, texts } = await account.view()
+    const byId = new Map(entries.map((one) => [one.id, one]))
+    const path = (id: string | null): string => {
+      const one = id === null ? undefined : byId.get(id)
+      return one ? (one.parent === null ? one.name : `${path(one.parent)}/${one.name}`) : ''
+    }
+    expect(entries.map((one) => path(one.id))).toContain(name)
+    for (const one of [here, there]) {
+      const live = [...one.space().shown().entries.values()].filter((entry) => !entry.deleted)
+      expect(live.map((entry) => entry.name).sort()).toEqual(entries.map((one) => one.name).sort())
+    }
+    expect(await here.disk.read(full(here, name))).toBe('milk eggs bread\n')
+    const renamed = entries.find((one) => path(one.id) === name)
+    if (renamed && name.endsWith('.md')) expect(texts[renamed.id]).toBe('milk eggs bread\n')
+  })
 })
