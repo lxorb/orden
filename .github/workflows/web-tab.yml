@@ -29,6 +29,7 @@ on:
       - scripts/pinch-drive.py
       - scripts/sign-in-drive.py
       - scripts/pane-follow-drive.py
+      - scripts/web-input-drive.py
       - scripts/mac-popups-drive.py
       - scripts/parity-motion-drive.py
       - scripts/parity-run.sh
@@ -258,6 +259,17 @@ jobs:
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: Clicks, keys, wheel and pointer reach a web page at once, among tabs, beside a note and after the window was minimised or covered
+        if: ${{ !cancelled() && env.EXE != '' }}
+        timeout-minutes: 15
+        run: |
+          drive=(scripts/web-input-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --away 60)
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" --limit 600 ;;
           esac
 
       - name: A page's caret, input method and popups sit by the page after it moves, on a Mac
