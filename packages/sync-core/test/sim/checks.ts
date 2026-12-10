@@ -16,6 +16,8 @@ export interface Ledger {
   restored: Map<string, number>
   deleted: Map<string, number>
   joined: Map<string, string>
+  renamed: Map<string, { names: Set<string>; by: Set<number>; at: number }>
+  touchedBy: Map<string, Set<number>>
 }
 export function ledger(initial: Iterable<string>): Ledger {
   return {
@@ -27,6 +29,8 @@ export function ledger(initial: Iterable<string>): Ledger {
     restored: new Map(),
     deleted: new Map(),
     joined: new Map(),
+    renamed: new Map(),
+    touchedBy: new Map(),
   }
 }
 function insertedByBoth(classifications: readonly Classification[]): Map<string, Set<string>> {
@@ -46,6 +50,10 @@ function insertedByBoth(classifications: readonly Classification[]): Map<string,
     }
   }
   return out
+}
+function stem(name: string): string {
+  const bare = name.replace(/ \d+$/, '').replace(/ \d+(\.[^.]*)$/, '$1')
+  return bare === name ? nameKey(name) : stem(bare)
 }
 function sortedEntries(entries: readonly EntryView[]): string {
   return JSON.stringify(
@@ -127,6 +135,20 @@ export function judge(
     if (!live.has(id) && (again === undefined || again < at)) {
       failures.push(`${id} was restored and is not there`)
     }
+  }
+  const given = new Map<string, { names: Set<string>; by: Set<number>; at: number; others: number[] }>()
+  for (const [id, { names, by, at }] of book.renamed) {
+    const one = given.get(real(id)) ?? { names: new Set<string>(), by: new Set<number>(), at, others: [] }
+    for (const name of names) one.names.add(stem(name))
+    for (const device of by) one.by.add(device)
+    one.at = Math.min(one.at, at)
+    one.others.push(...(book.touchedBy.get(id) ?? []), ...(book.touchedBy.get(real(id)) ?? []))
+    given.set(real(id), one)
+  }
+  for (const [id, { names, by, at, others }] of given) {
+    if (others.some((one) => !by.has(one)) || (deleted.get(id) ?? 0) > at) continue
+    const entry = live.get(id)
+    if (entry && !names.has(stem(entry.name))) failures.push(`${id} was renamed and is ${entry.name}`)
   }
   const everywhere = [...Object.values(account.texts), ...account.versions].join('\n')
   const kept = new Set(markersIn(everywhere))

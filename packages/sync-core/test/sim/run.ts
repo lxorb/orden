@@ -339,6 +339,9 @@ class Run {
   }
   private readonly binned = new Map<string, Set<string>>()
   private readonly heldBy = new Map<string, string | null>()
+  private touched(id: string, device: number) {
+    this.book.touchedBy.set(id, new Set([...(this.book.touchedBy.get(id) ?? []), device]))
+  }
   private noteTree(
     device: number,
     action: Action,
@@ -349,9 +352,27 @@ class Run {
     const at = this.trace.length
     const after = new Map(shownAfter.map((entry) => [entry.id, entry.parent]))
     const words = (id: string) => `${String(device)} ${id}`
+    if (action.t === 'move') {
+      const was = new Map(before.map((entry) => [entry.id, entry.parent]))
+      for (const { id, parent } of shownAfter) if (was.has(id) && was.get(id) !== parent) this.touched(id, device)
+    }
+    if (action.t === 'rename' && this.options.device) {
+      const was = new Map(before.map((entry) => [entry.id, entry.name]))
+      const target = before[Math.min(before.length - 1, Math.floor(action.target * before.length))]?.id
+      for (const { id, name } of shownAfter) {
+        if (was.get(id) === undefined || (was.get(id) === name && id !== target)) continue
+        const one = this.book.renamed.get(id) ?? { names: new Set<string>(), by: new Set<number>(), at }
+        one.names.add(name)
+        one.by.add(device)
+        this.book.renamed.set(id, one)
+      }
+    }
     if (action.t === 'delete') {
       const gone = before.map((entry) => entry.id).filter((id) => !after.has(id))
-      for (const id of [...gone, ...asked(before, action.target)]) this.book.deleted.set(id, at)
+      for (const id of [...gone, ...asked(before, action.target)]) {
+        this.book.deleted.set(id, at)
+        this.touched(id, device)
+      }
       this.trash.set(device, [...(this.trash.get(device) ?? []), ...gone])
       for (const id of gone) {
         const held = new Set([...(this.binned.get(words(id)) ?? []), ...markersIn(texts[id] ?? '')])
