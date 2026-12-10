@@ -111,3 +111,31 @@ describe('a device that heeds its own unsent deletes and coalesced creates, as t
     },
   )
 })
+describe('a marker both sides put at one point (lxorb/orden-issues#2115)', () => {
+  const twice = (base: string, local: string, remote: string, text: string) =>
+    judge(
+      ledger([]),
+      { entries: [], texts: { n: text }, versions: [] },
+      [],
+      [{ id: 'n', base, local, remote, times: { local: 1, remote: 2 }, held: false }],
+    )
+  test('may be said twice where both only added there, worded apart', () => {
+    const [base, mine, theirs] = ['Intro.\n\nOutro.\n', 'mk5z ship on Monday.\n\n', 'mk5z ship on Tuesday.\n\n']
+    const local = base.replace('Outro', `${mine}Outro`)
+    const remote = base.replace('Outro', `${theirs}Outro`)
+    expect(twice(base, local, remote, base.replace('Outro', `${mine}${theirs}Outro`))).toEqual([])
+  })
+  test.each([
+    ['the mk1z', 'mk2z the eggs', 'mk2z the\nthe mk1z', 'mk2z the\nmk2z the eggs', 'mk2z'],
+    [
+      'plan mk1z we we we the',
+      '# mk10z mk11z mk12z mk13z plan mk14z',
+      '# mk15z mk11z mk10z mk12z\n\nplan mk1z we we we the',
+      '# mk15z mk11z mk10z mk12z\n\n# mk10z mk11z mk12z mk13z plan mk14z',
+      'mk10z',
+    ],
+  ])('is said twice where one side cut words a word away from it: %j', (base, local, remote, text, marker) => {
+    expect(twice(base, local, remote, text)).toContain(`${marker} is in n twice`)
+    expect(twice(base, remote, local, text)).toContain(`${marker} is in n twice`)
+  })
+})

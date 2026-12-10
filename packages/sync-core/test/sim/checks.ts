@@ -1,5 +1,6 @@
 import { diverge } from '../../src/diverge'
-import { analyse } from '../../src/merge3'
+import { edits } from '../../src/diff'
+import { analyse, type Edit } from '../../src/merge3'
 import { nameKey } from '../../src/tree'
 import type { AccountView, Classification, EntryView, View } from './adapters'
 
@@ -33,15 +34,35 @@ export function ledger(initial: Iterable<string>): Ledger {
     touchedBy: new Map(),
   }
 }
-function insertedByBoth(classifications: readonly Classification[]): Map<string, Set<string>> {
+function rewrote(base: string, sides: readonly (readonly Edit[])[], at: number): boolean {
+  const all = sides.flat()
+  let span = { from: at, to: at }
+  for (let grew = true; grew;) {
+    grew = false
+    for (const edit of all) {
+      if (edit.from >= span.from && edit.to <= span.to) continue
+      const gap =
+        edit.from >= span.to ? base.slice(span.to, edit.from) : base.slice(edit.to, Math.max(edit.to, span.from))
+      if (gap.split(/\s+/).filter(Boolean).length > 1) continue
+      span = { from: Math.min(span.from, edit.from), to: Math.max(span.to, edit.to) }
+      grew = true
+    }
+  }
+  return all.some(
+    (edit) => edit.from >= span.from && edit.to <= span.to && /[\p{L}\p{N}]/u.test(base.slice(edit.from, edit.to)),
+  )
+}
+export function insertedByBoth(classifications: readonly Classification[]): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>()
   for (const one of classifications) {
     if (one.held) continue
     const { alone } = analyse(one.base, one.local, one.remote)
+    const sides = [edits(one.base, one.local, 'semantic'), edits(one.base, one.remote, 'semantic')]
     for (const mine of alone.local) {
       if (mine.from !== mine.to) continue
       for (const theirs of alone.remote) {
         if (theirs.from !== mine.from || theirs.to !== mine.to) continue
+        if (rewrote(one.base, sides, mine.from)) continue
         const there = new Set(markersIn(theirs.insert))
         const twice = out.get(one.id) ?? new Set<string>()
         for (const marker of markersIn(mine.insert)) if (there.has(marker)) twice.add(marker)
