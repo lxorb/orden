@@ -16,3 +16,16 @@ test('every drive and script a workflow runs is still in the repo', () => {
     )
   expect(gone).toEqual([])
 })
+const REAL_UPDATES = new Set(['release.yml', 'upgrade.yml'])
+const NOWHERE = 'https://127.0.0.1:9/latest.json'
+test('every app a workflow builds to drive looks for updates nowhere, so no real release lands a notice over what a drive checks', () => {
+  const looking = readdirSync(WORKFLOWS)
+    .filter((name) => name.endsWith('.yml') && !REAL_UPDATES.has(name))
+    .flatMap((name) =>
+      readFileSync(join(WORKFLOWS, name), 'utf8')
+        .split(/\n(?= {2}[\w-]+:\s*$)/m)
+        .filter((job) => /\btauri build\b/.test(job) && !job.includes(NOWHERE))
+        .map((job) => `${name}: ${job.trimStart().split(':')[0]}`),
+    )
+  expect(looking).toEqual([])
+})

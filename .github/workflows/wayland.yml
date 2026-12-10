@@ -48,7 +48,7 @@ jobs:
         run: >-
           bash scripts/linux-cef.sh tauri build --debug --bundles deb,rpm,appimage
           --ignore-version-mismatches
-          --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          --config '{"bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
 
       - name: The packages carry CEF and no WebKitGTK
         working-directory: apps/desktop/src-tauri/target/debug/bundle
