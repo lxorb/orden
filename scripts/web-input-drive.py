@@ -2,6 +2,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import http.server
+import importlib
 import json
 import os
 import pathlib
@@ -16,6 +17,7 @@ import time
 from typing import Any
 from fresh_app import ended, fresh
 from native_app import INNER, App, config_of, endpoint, forward
+PANES = importlib.import_module("web-alone-drive").PANES
 
 LIMIT = 300
 TELL = (
@@ -177,11 +179,18 @@ class Drive:
         self.lost: list[tuple[str, str, float, Any]] = []
         self.sends: list[tuple[str, float]] = []
         self.pid = 0
+        self.web = ""
+        self.wrong: list[str] = []
         self.began = time.time()
         self.scene_now = ""
     def place(self) -> None:
         inner = self.app.eval(INNER)
-        box = self.app.eval("const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? all[0][1].sent.pane : null")
+        box = self.app.until(
+            f"const one = orden.pages.each().find(([id, one]) => id === {json.dumps(self.web)} && one.shown && one.sent && one.sent.visible && !one.sent.away);"
+            " return one ? one[1].sent.pane : null",
+            10,
+            0.05,
+        )
         if not isinstance(inner, dict) or not isinstance(box, dict):
             raise SystemExit(f"the page has no place: {inner} {box}")
         self.inner, self.box = inner, box
@@ -298,10 +307,14 @@ class Drive:
             self.app.eval(f"orden.workspace.activate({json.dumps(web)}); return true")
             began = time.monotonic()
             alone = self.app.until(
-                f"orden.pages.each().every(([id, one]) => (id === {json.dumps(web)}) === !!(one.shown && one.sent && one.sent.visible)) || null", 10, 0.02
+                f"const pane = (() => {{ {PANES} }})().find((one) => one.front === {json.dumps(web)});"
+                f" return pane && pane.shown.length === 1 && pane.shown[0] === {json.dumps(web)} ? true : null",
+                10,
+                0.02,
             )
             if not alone:
-                print(f"::notice::{scene}: another page stayed shown over the page after a switch (lxorb/orden-issues#2124)", flush=True)
+                seen = self.app.eval(PANES, 5)
+                self.wrong.append(f"{scene}: switch {turn + 1}, the page's pane did not show it alone 10 s after the switch: {json.dumps(seen)[:600]}")
                 continue
             print(f"{scene}: the page alone was shown {round((time.monotonic() - began) * 1000)} ms after the switch", flush=True)
             self.place()
@@ -416,6 +429,7 @@ def main() -> int:
         pulse = Pulse(app)
         drive = Drive(app, Hand())
         drive.pid = process.pid
+        drive.web = web
         drive.scene("alone")
         others: list[str] = []
         for n in range(args.tabs - 1):
@@ -499,6 +513,7 @@ def main() -> int:
                 if worst is not None and worst > args.limit:
                     wrong.append(f"{scene}: a {what} reached the page after {worst} ms, over {args.limit:.0f} ms: {took}")
     if drive:
+        wrong.extend(drive.wrong)
         for line in drive.late()[:30]:
             print(f"  lost {line}", flush=True)
         for kind in ("keydown", "pointerdown", "wheel"):

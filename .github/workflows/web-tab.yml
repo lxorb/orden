@@ -46,6 +46,9 @@ on:
       seeds:
         description: The pane-front drive's seeds, one run each.
         default: '2416'
+      minutes:
+        description: How many minutes the input drive keeps switching to a page held open beside a note.
+        default: ''
   workflow_call:
 
 concurrency:
@@ -277,9 +280,11 @@ jobs:
 
       - name: Clicks, keys, wheel and pointer reach a web page at once, among tabs, beside a note and after the window was minimised or covered
         if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: 15
+        timeout-minutes: ${{ inputs.minutes && 45 || 15 }}
+        env:
+          MINUTES: ${{ inputs.minutes }}
         run: |
-          drive=(scripts/web-input-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --away 60)
+          drive=(scripts/web-input-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --away 60 --minutes "${MINUTES:-0}")
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;
