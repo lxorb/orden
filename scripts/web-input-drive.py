@@ -20,13 +20,14 @@ from native_app import INNER, App, config_of, endpoint, forward
 PANES = importlib.import_module("web-alone-drive").PANES
 
 LIMIT = 300
+DRIFT = 50
 TELL = (
     "<script>const said = (kind, e) => fetch('/said', { method: 'POST', body: JSON.stringify({ kind: (window.top === window ? '' : 'frame ') + kind,"
-    " at: performance.timeOrigin + performance.now(), stamp: performance.timeOrigin + (e.timeStamp || 0), key: e.key || '' }) });"
+    " at: performance.timeOrigin + performance.now(), key: e.key || '', where: location.pathname + location.search }) });"
     "for (const kind of ['pointerdown', 'keydown', 'wheel', 'pointermove']) addEventListener(kind, (e) => said(kind, e), { capture: true, passive: true });"
     "new PerformanceObserver((list) => { for (const one of list.getEntries()) if (['pointerdown', 'keydown'].includes(one.name))"
     " fetch('/said', { method: 'POST', body: JSON.stringify({ kind: 'shown ' + one.name, at: performance.timeOrigin + one.startTime + one.duration,"
-    " from: performance.timeOrigin + one.startTime }) }) }).observe({ type: 'event', durationThreshold: 16, buffered: true });"
+    " from: performance.timeOrigin + one.startTime, where: location.pathname + location.search }) }) }).observe({ type: 'event', durationThreshold: 16, buffered: true });"
     "if (window.top === window) said('ready', {})</script>"
 )
 FILLER = "".join(
@@ -48,6 +49,8 @@ PAGES = {
     + "".join(f"<div>{'item ' * 20}{n}</div>" for n in range(3000))
     + "<script>const c = document.querySelector('canvas').getContext('2d'); let t = 0;"
     "const draw = () => { t++; for (let i = 0; i < 4000; i++) { c.fillStyle = `hsl(${(i + t) % 360} 70% 50%)`; c.fillRect((i * 37 + t) % 1200, (i * 91) % 800, 9, 9) } requestAnimationFrame(draw) };"
+    "for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, (e) => fetch('/said', { method: 'POST', body: JSON.stringify({ kind: 'stray ' + kind,"
+    " key: e.key || '', where: location.pathname + location.search }) }), { capture: true });"
     "requestAnimationFrame(draw); setInterval(() => { const end = performance.now() + 25; while (performance.now() < end); }, 150);"
     "const me = Math.random(); let drawn = t; setInterval(() => { fetch('/said', { method: 'POST', body: JSON.stringify({ kind: 'heavy', me, shown: document.visibilityState,"
     " frames: t - drawn, at: performance.timeOrigin + performance.now() }) }); drawn = t }, 2000)</script>",
@@ -89,6 +92,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("content-length") or 0))
         try:
             one = json.loads(body)
+            one["got"] = time.time() * 1000
             with LOCK:
                 HEARD.append(one)
         except ValueError:
@@ -200,13 +204,13 @@ class Drive:
         if sys.platform == "darwin":
             return self.inner["x"] / self.inner["scale"] + x, self.inner["y"] / self.inner["scale"] + y
         return self.inner["x"] + x * self.inner["ratio"], self.inner["y"] + y * self.inner["ratio"]
-    def shown(self, kind: str, sent: float, seconds: float = 1.5) -> float:
+    def shown(self, kind: str, sent: float, took: float, seconds: float = 1.5) -> float:
         until = time.monotonic() + seconds
         while time.monotonic() < until:
             with LOCK:
-                found = [one["at"] for one in HEARD if one["kind"] == f"shown {kind}" and one["from"] >= sent * 1000 - 5]
+                found = [one["at"] - one["from"] for one in HEARD if one["kind"] == f"shown {kind}" and ours(one) and one["got"] >= sent * 1000]
             if found:
-                return round(min(found) - sent * 1000)
+                return round(took + min(found))
             time.sleep(0.02)
         return 0
     def heard(self, kind: str, sent: float, test: Any = None, seconds: float = 6) -> float | None:
@@ -214,9 +218,9 @@ class Drive:
         until = time.monotonic() + seconds
         while time.monotonic() < until:
             with LOCK:
-                found = [one for one in HEARD if one["kind"] == kind and one["at"] >= sent * 1000 - 5 and (test is None or test(one))]
+                found = [one["at"] for one in HEARD if one["kind"] == kind and ours(one) and one["got"] >= sent * 1000 and one["at"] >= sent * 1000 - DRIFT and (test is None or test(one))]
             if found:
-                return round(min(one["at"] for one in found) - sent * 1000)
+                return max(0, round(min(found) - sent * 1000))
             time.sleep(0.01)
         self.lost.append((self.scene_now, kind, sent, test))
         if len(self.lost) <= 3:
@@ -232,9 +236,10 @@ class Drive:
         for scene, kind, sent, test in self.lost:
             after = min((at for one, at in self.sends if one == kind and at > sent), default=float("inf")) * 1000
             with LOCK:
-                found = sorted((one["at"], one.get("stamp", 0)) for one in HEARD if one["kind"] == kind and sent * 1000 - 5 <= one["at"] < after and (test is None or test(one)))
-            came = f"came {round(found[0][0] - sent * 1000)} ms late, stamped by the browser {round(found[0][1] - sent * 1000)} ms after it was sent" if found else "never came"
-            said.append(f"{scene}: {kind} at +{sent - self.began:.1f} s {came}")
+                found = sorted(one["got"] for one in HEARD if one["kind"] == kind and ours(one) and sent * 1000 <= one["got"] < after and (test is None or test(one)))
+                elsewhere = [f"{one['kind']} {one.get('key', '')} in {one.get('where')}" for one in HEARD if one["kind"].endswith(kind.split()[-1]) and not (one["kind"] == kind and ours(one)) and sent * 1000 <= one["got"] < sent * 1000 + 6000]
+            came = f"came {round(found[0] - sent * 1000)} ms late" if found else "never came"
+            said.append(f"{scene}: {kind} at +{sent - self.began:.1f} s {came}" + (f", meanwhile {', '.join(elsewhere[:6])}" if elsewhere else ""))
         return said
     def note(self, scene: str, what: str, took: float | None) -> None:
         self.rows.append((scene, what, took))
@@ -256,7 +261,7 @@ class Drive:
         self.hand.press(False)
         self.note(scene, frame + "click", took)
         if not frame:
-            self.note(scene, "click drawn", self.shown("pointerdown", sent) if took is not None else None)
+            self.note(scene, "click drawn", self.shown("pointerdown", sent, took) if took is not None else None)
         time.sleep(0.15)
     def typed(self, scene: str, word: str, frame: str = "") -> None:
         for letter in word:
@@ -266,7 +271,7 @@ class Drive:
             took = self.heard(frame + "keydown", sent, lambda one, letter=letter: one["key"] == letter)
             self.note(scene, frame + "key", took)
             if not frame:
-                self.note(scene, "key drawn", self.shown("keydown", sent, 0.3) if took is not None else None)
+                self.note(scene, "key drawn", self.shown("keydown", sent, took, 0.3) if took is not None else None)
             time.sleep(0.06)
     def scrolled(self, scene: str, notches: int) -> None:
         for _ in range(notches):
@@ -372,6 +377,8 @@ def fronts(pid: int) -> str:
     at = W.POINT()
     u.GetCursorPos(ctypes.byref(at))
     return f"in front {who(u.GetForegroundWindow())}, under the pointer {who(u.WindowFromPoint(at))}"
+def ours(one: dict[str, Any]) -> bool:
+    return one.get("where") == ("/frame" if one["kind"].startswith("frame ") else "/input")
 def stalls(identifier: str) -> list[str]:
     home = pathlib.Path.home()
     folders = [
@@ -518,7 +525,7 @@ def main() -> int:
             print(f"  lost {line}", flush=True)
         for kind in ("keydown", "pointerdown", "wheel"):
             sent = [at for one, at in drive.sends if one == kind]
-            came = sorted(one["at"] / 1000 for one in HEARD if one["kind"] == kind)
+            came = sorted(one["at"] / 1000 for one in HEARD if one["kind"] == kind and ours(one))
             bursts = [round(at - drive.began, 1) for at, before in zip(came[1:], came) if at - before < 0.01]
             print(f"{kind}: {len(sent)} sent, {len(came)} reached the page; at once at +{sorted(set(bursts))[:10]} s", flush=True)
     drawn = sorted(round(one["at"] - one["from"]) for one in HEARD if one["kind"].startswith("shown "))

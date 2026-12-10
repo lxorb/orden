@@ -280,15 +280,15 @@ jobs:
 
       - name: Clicks, keys, wheel and pointer reach a web page at once, among tabs, beside a note and after the window was minimised or covered
         if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: ${{ inputs.minutes && 45 || 15 }}
+        timeout-minutes: ${{ inputs.minutes && 45 || 25 }}
         env:
           MINUTES: ${{ inputs.minutes }}
         run: |
-          drive=(scripts/web-input-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --away 60 --minutes "${MINUTES:-0}")
+          drive=(scripts/web-input-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --away 60)
           case "$RUNNER_OS" in
-            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
-            Windows) python "${drive[@]}" ;;
-            *) python3 "${drive[@]}" --limit 600 ;;
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" --minutes "${MINUTES:-0}" ;;
+            Windows) python "${drive[@]}" --minutes "${MINUTES:-3}" ;;
+            *) python3 "${drive[@]}" --minutes "${MINUTES:-0}" --limit 600 ;;
           esac
 
       - name: A page's caret, input method and popups sit by the page after it moves, on a Mac
