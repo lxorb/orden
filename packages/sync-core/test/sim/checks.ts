@@ -144,7 +144,7 @@ export function judge(
   for (const id of account.gone ?? []) {
     if (!book.deleted.has(id)) failures.push(`${id} is deleted and nobody deleted it`)
   }
-  const real = (id: string) => account.aliases?.[id] ?? book.joined.get(id) ?? id
+  const real = (id: string) => (live.has(id) ? id : (account.aliases?.[id] ?? book.joined.get(id) ?? id))
   const latest = (byId: ReadonlyMap<string, number>) => {
     const out = new Map<string, number>()
     for (const [id, at] of byId) out.set(real(id), Math.max(out.get(real(id)) ?? at, at))

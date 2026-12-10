@@ -123,13 +123,13 @@ class Run {
       const carried = carries(route, body)
       if (carried) this.sent += 1
       const lose = carried && route === 'ops' && this.losing.delete(device.id)
-      const hashed = route === 'ops' ? hashedCreates(body) : null
+      const joining = route === 'ops' ? joiningCreates(body) : null
       return this.network.request(
         device.id,
         async () => {
           const reply = await this.account.handle(device.id, route, body)
-          for (const result of hashed ? (opsResponseOf(unframe(reply))?.results ?? []) : []) {
-            const id = hashed?.get(result.op)
+          for (const result of joining ? (opsResponseOf(unframe(reply))?.results ?? []) : []) {
+            const id = joining?.get(result.op)
             if ('merged' in result && id !== undefined) this.book.joined.set(id, result.merged)
           }
           return reply
@@ -356,7 +356,7 @@ class Run {
       const was = new Map(before.map((entry) => [entry.id, entry.parent]))
       for (const { id, parent } of shownAfter) if (was.has(id) && was.get(id) !== parent) this.touched(id, device)
     }
-    if (action.t === 'rename' && this.options.device) {
+    if (action.t === 'rename') {
       const was = new Map(before.map((entry) => [entry.id, entry.name]))
       const target = before[Math.min(before.length - 1, Math.floor(action.target * before.length))]?.id
       for (const { id, name } of shownAfter) {
@@ -487,10 +487,10 @@ class Run {
     }
   }
 }
-function hashedCreates(body: Uint8Array): Map<string, string> | null {
+function joiningCreates(body: Uint8Array): Map<string, string> | null {
   const ops = opsRequestOf(unframe(body))?.ops ?? []
-  const hashed = ops.flatMap((op) => (op.t === 'create' && op.hash && !op.mergeable ? [[op.op, op.id] as const] : []))
-  return hashed.length ? new Map(hashed) : null
+  const joining = ops.flatMap((op) => (op.t === 'create' && (op.hash || op.mergeable) ? [[op.op, op.id] as const] : []))
+  return joining.length ? new Map(joining) : null
 }
 function carries(route: Route, body: Uint8Array): boolean {
   if (route === 'keep') return true

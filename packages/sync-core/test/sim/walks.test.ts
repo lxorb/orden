@@ -41,3 +41,9 @@ test.each([1504, 2695, 2116042303, 2116014194, 2116070427, 2116076097])(
     expect((await simulate({ seed })).failures).toEqual([])
   },
 )
+test.each([20034, 21214, 21862, 22165, 22738])(
+  'seed %i, where a device renamed a day note after its own made the same day note joined it, holds every check (lxorb/orden-issues#2116)',
+  async (seed) => {
+    expect((await simulate({ seed })).failures).toEqual([])
+  },
+)
