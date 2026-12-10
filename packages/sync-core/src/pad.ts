@@ -41,5 +41,5 @@ export function padWire(trade: PadTrade): { sv: string; update: string } {
   return { sv: padBase64(trade.sv), update: padBase64(trade.update) }
 }
 export function padEdits(before: string, after: string): Edit[] {
-  return edits(before, after, 'operations')
+  return [...edits(before, after, 'operations')]
 }

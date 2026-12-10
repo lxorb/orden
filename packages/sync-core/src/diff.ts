@@ -279,7 +279,25 @@ function worded(old: string, now: string, list: readonly Edit[]): Edit[] {
   close()
   return out
 }
-export function edits(old: string, now: string, tidy: Tidy): Edit[] {
+let memo: Record<Tidy, Map<string, Map<string, readonly Edit[]>>> | null = null
+export function remembering<T>(run: () => T): T {
+  if (memo) return run()
+  memo = { semantic: new Map(), operations: new Map() }
+  try {
+    return run()
+  } finally {
+    memo = null
+  }
+}
+export function edits(old: string, now: string, tidy: Tidy): readonly Edit[] {
+  if (!memo) return diffed(old, now, tidy)
+  const from = memo[tidy].get(old) ?? new Map<string, readonly Edit[]>()
+  memo[tidy].set(old, from)
+  const known = from.get(now) ?? diffed(old, now, tidy)
+  from.set(now, known)
+  return known
+}
+function diffed(old: string, now: string, tidy: Tidy): Edit[] {
   const middle = fold(old, now)
   if (!middle) return []
   if (tidy === 'semantic') {
@@ -388,7 +406,7 @@ function wordsIn(old: string, list: readonly Edit[]): number {
   const count = (text: string) => tokens(text).filter((token) => isWordChar(charAt(token, 0))).length
   return list.reduce((sum, edit) => sum + count(old.slice(edit.from, edit.to)) + count(edit.insert), 0)
 }
-export function wordEdits(old: string, now: string): Edit[] {
+export function wordEdits(old: string, now: string): readonly Edit[] {
   const diffs = diffOf(tokens(old), tokens(now))
   return diffs ? editsOf(diffs, 0) : edits(old, now, 'semantic')
 }

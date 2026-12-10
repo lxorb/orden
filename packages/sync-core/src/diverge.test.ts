@@ -14,7 +14,7 @@ const REMOTE_NEWER = { local: 1, remote: 2 }
 function crdtMerge(base: string, local: string, remote: string): string {
   const seed = seedUpdate('n', 1, base)
   const docs = [local, remote].map((text, index) => {
-    const doc = new Y.Doc()
+    const doc = new Y.Doc({ guid: 'n' })
     doc.clientID = index + 10
     Y.applyUpdateV2(doc, seed)
     textops(doc.getText(TEXT), base, text)
@@ -103,10 +103,9 @@ describe('diverge loses no typed word it does not keep as a version (lxorb/orden
   })
 })
 function resolutions(base: string, local: string, remote: string): string[] {
+  const crdt = crdtMerge(base, local, remote)
   return [LOCAL_NEWER, REMOTE_NEWER].flatMap((times) =>
-    [undefined, crdtMerge(base, local, remote)].map(
-      (merged) => diverge(base, local, remote, times, merged).resolution ?? '',
-    ),
+    [undefined, crdt].map((merged) => diverge(base, local, remote, times, merged).resolution ?? ''),
   )
 }
 function saidTooOften(base: string, local: string, remote: string): string[] {
@@ -511,7 +510,7 @@ describe('a merge never glues two words that were apart on both sides (lxorb/ord
           const [b, l, r] = [parts, side(mine), side(theirs)].map((one) =>
             one.map((each) => each.word + each.end).join(''),
           ) as [string, string, string]
-          if (spelledAnew(b, l, r).length + spelledAnew(b, r, l).length) expect(spelledAnew(b, l, r)).toEqual([])
+          expect(spelledAnew(b, l, r)).toEqual([])
           expect(spelledAnew(b, r, l)).toEqual([])
         },
       ),
@@ -1202,7 +1201,39 @@ describe('diverge', () => {
       expect(result.resolution).toBe(remote)
     }
   })
-  test('property: diverge(B, L, R) and diverge(B, R, L) give the same verdict', () => {
+  test('the same verdict and words whichever side is local, where both wrote the same words at one point (lxorb/orden-issues#2119)', () => {
+    for (const [base, one, other] of [
+      ['', 'café the the', 'the café'],
+      ['> the 😀', '> the 😀**bold** the ', '> the the **bold** the 😀'],
+      ['the', 'ththe **bold** the e', 'th**bold** Zürich 🇨🇭 e'],
+    ] as const) {
+      for (const [first, then] of [
+        [LOCAL_NEWER, REMOTE_NEWER],
+        [REMOTE_NEWER, LOCAL_NEWER],
+      ] as const) {
+        const forward = diverge(base, one, other, first)
+        const backward = diverge(base, other, one, then)
+        expect(backward.verdict).toBe(forward.verdict)
+        expect(backward.resolution).toBe(forward.resolution)
+      }
+    }
+  })
+  test('older words both wrote, the shared ones cut, leave no space at the edge and say the shared word once (lxorb/orden-issues#2119)', () => {
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+      const said = diverge('', 'café the the', 'the café', times).resolution ?? ''
+      expect(said.trim()).toBe(said)
+      expect(said.split('café')).toHaveLength(2)
+    }
+  })
+  test('a word a side typed glued to the word before it is not read as moved, so it is kept (lxorb/orden-issues#2119)', () => {
+    const remote = '**bold** th**bold** 🇨🇭 e'
+    for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+      const said = diverge('**bold** the', '**bold** th[[Link]] e', remote, times).resolution ?? ''
+      expect(said.split('**bold**')).toHaveLength(3)
+      expect(said).toContain('[[Link]]')
+    }
+  })
+  test('property: diverge(B, L, R) and diverge(B, R, L) give the same verdict and words', () => {
     fc.assert(
       fc.property(note, changes, changes, distinctTimes, (base, mine, theirs, [one, other]) => {
         const local = edited(base, mine)
@@ -1210,9 +1241,7 @@ describe('diverge', () => {
         const forward = diverge(base, local, remote, { local: one, remote: other })
         const backward = diverge(base, remote, local, { local: other, remote: one })
         expect(backward.verdict).toBe(forward.verdict)
-        const bare = (text: string | null) => text?.replace(/\s+/g, '')
-        if (forward.resolution !== null)
-          expect(bare(backward.resolution)).toHaveLength(bare(forward.resolution)?.length ?? 0)
+        expect(backward.resolution).toBe(forward.resolution)
       }),
       { numRuns: 2000 },
     )
