@@ -159,9 +159,9 @@ export class ReferenceDevice implements DeviceAdapter {
   }
   private open(id: string, stored: StoredDoc): Y.Doc {
     const doc = new Y.Doc()
-    doc.clientID = stored.client
     Y.applyUpdateV2(doc, stored.confirmed, REMOTE)
     for (const update of stored.pending) Y.applyUpdateV2(doc, update, REMOTE)
+    doc.clientID = stored.client
     doc.on('updateV2', (update: Uint8Array, origin: unknown) => {
       if (origin !== LOCAL) return
       const list = this.unsaved.get(id) ?? []

@@ -1,8 +1,11 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
+import * as Y from 'yjs'
+import { ReferenceAccount } from './account'
 import type { Action } from './adapters'
 import { markersIn } from './checks'
 import { type Faults, PATIENCE } from './network'
 import type { Report, Step } from './run'
+import { pushRequestOf, unframe } from '../../src/wire'
 
 export const settle: Step = { t: 'wait', ticks: 40 }
 export const PLAN = 0
@@ -36,6 +39,29 @@ export async function failedSeeds(
     if (failures.length) failed.push(`seed ${String(seed)}: ${failures.join('; ')}`)
   }
   return failed
+}
+async function walkedOnce(run: () => Promise<Report>) {
+  const said = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+  const heard = vi.spyOn(ReferenceAccount.prototype, 'handle')
+  try {
+    const { trace, account, failures } = await run()
+    const clients = heard.mock.calls.flatMap(([, route, body]) =>
+      (route === 'push' ? (pushRequestOf(unframe(body))?.docs ?? []) : []).flatMap((doc) => [
+        ...Y.decodeStateVector(Y.encodeStateVectorFromUpdateV2(doc.update)).keys(),
+      ]),
+    )
+    const moved = said.mock.calls.filter((call) => call.some((part) => String(part).includes('client-id'))).length
+    return { moved, clients, trace, account, failures }
+  } finally {
+    said.mockRestore()
+    heard.mockRestore()
+  }
+}
+export async function replays(run: () => Promise<Report>): Promise<void> {
+  const first = await walkedOnce(run)
+  expect(first.moved).toBe(0)
+  expect(new Set(first.clients).size).toBeGreaterThan(2)
+  for (let again = 1; again < 5; again++) expect(await walkedOnce(run)).toEqual(first)
 }
 export function roads(run: (script: readonly Step[]) => Promise<Report>, every = true): void {
   test('road 2: the laptop that was closed merges character by character, asking nothing', async () => {

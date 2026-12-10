@@ -8,6 +8,7 @@ import {
   markersIn,
   type Options,
   pass,
+  replays,
   type Report,
   roads,
   settle,
@@ -24,6 +25,13 @@ const engine = (options: Options): Promise<Report> =>
     device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded),
   })
 const run = (script: readonly Step[]) => engine({ seed: 7, devices: 2, faults: CALM, script })
+test.each([
+  ['words', { seed: 7441019194 }],
+  ['tree', crowded(1, 'tree')],
+] as const)(
+  'a %s walk of the engine run five times keeps every clientID and ends the same each time (lxorb/orden-issues#2092)',
+  (_, options: Options) => replays(() => engine(options)),
+)
 describe('scripted roads, the engine as every device', () => {
   roads(run)
   test("the space's own inbox made on two devices is one inbox with every task of both, once", async () => {
