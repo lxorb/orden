@@ -97,6 +97,9 @@ fn with<T>(work: impl FnOnce(&mut Pages) -> T) -> T {
     work(held.get_or_insert_with(Pages::default))
 }
 impl Pages {
+    pub fn shown(&self, label: &str) -> bool {
+        self.pages.get(label).is_none_or(|page| page.visible)
+    }
     fn stacked(&mut self, label: &str, id: &str, stack: String) -> Option<Report> {
         let (_, report) = self.pages.get_mut(label)?.hung.as_mut()?;
         if report.id != id {
@@ -125,6 +128,9 @@ pub fn heard(label: &str, whose: &str, visible: bool) {
     if let Some(seen) = with(|pages| pages.heard(label, whose, visible, Instant::now())) {
         kept(seen);
     }
+}
+pub fn shown(label: &str) -> bool {
+    with(|pages| pages.shown(label))
 }
 pub fn gone(label: &str) {
     if let Some(seen) = with(|pages| pages.gone(label)) {
@@ -179,6 +185,9 @@ mod tests {
             assert!(pages.look(at, false).iter().all(|seen| !matches!(seen, Seen::Hung(..))));
         }
         pages.heard("hidden", "A document window’s", false, at);
+        assert!(!pages.shown("hidden"));
+        assert!(pages.shown("stuck"));
+        assert!(pages.shown("never heard"));
         at += Duration::from_secs(60);
         assert!(pages.look(at, true).is_empty(), "a sleep is not a hang");
         for _ in 0..10 {

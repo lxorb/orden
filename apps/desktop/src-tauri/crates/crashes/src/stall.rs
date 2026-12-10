@@ -212,8 +212,8 @@ impl Watched {
                 PAGE_UP.store(true, Ordering::Relaxed);
                 Answer::Answered
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) if PAGE_UP.load(Ordering::Relaxed) => {
-                Answer::Late(Late::Page)
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                late_page(PAGE_UP.load(Ordering::Relaxed), crate::crashes::page_shown(PAGE))
             }
             Err(_) => Answer::Answered,
         }
@@ -252,6 +252,13 @@ impl Watched {
     #[allow(clippy::unused_self)]
     fn held_by_the_person(&self) -> bool {
         false
+    }
+}
+fn late_page(up: bool, shown: bool) -> Answer {
+    if up && shown {
+        Answer::Late(Late::Page)
+    } else {
+        Answer::Answered
     }
 }
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -337,8 +344,15 @@ pub fn page_gone(label: &str) -> bool {
 }
 #[cfg(test)]
 mod tests {
-    use super::{doing, held, last_run, marked, now_doing, seconds};
+    use super::{doing, held, last_run, late_page, marked, now_doing, seconds, Answer, Late};
     use std::time::Duration;
+
+    #[test]
+    fn a_hidden_page_slow_to_answer_is_throttled_not_stuck() {
+        assert_eq!(late_page(true, true), Answer::Late(Late::Page));
+        assert_eq!(late_page(true, false), Answer::Answered);
+        assert_eq!(late_page(false, true), Answer::Answered);
+    }
 
     #[test]
     fn a_hand_holds_the_thread_in_a_move_or_a_menu_it_can_see_but_not_in_a_menu_with_none_shown() {

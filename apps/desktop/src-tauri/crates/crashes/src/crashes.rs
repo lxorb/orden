@@ -39,6 +39,9 @@ static ENGINE: OnceLock<Engine> = OnceLock::new();
 pub fn hand_engine(engine: Engine) {
     let _ = ENGINE.set(engine);
 }
+pub fn page_shown(label: &str) -> bool {
+    renderer::shown(label)
+}
 pub fn page_stack(label: &str) -> Option<String> {
     (ENGINE.get()?.page_stack)(APP.get()?, label)
 }

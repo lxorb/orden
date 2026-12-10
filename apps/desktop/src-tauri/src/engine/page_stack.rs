@@ -51,12 +51,17 @@ pub(crate) fn stack(app: &AppHandle, label: &str) -> Option<String> {
                 break;
             }
         }
+    } else {
+        tell(&view, None, withdrawn());
     }
     match (paused, asked) {
         (Some(paused), _) => Some(frames(&paused)),
         (None, Err(error)) => Some(format!("the page could not be paused: {error}")),
         (None, Ok(_)) => Some("the page did not pause".to_owned()),
     }
+}
+fn withdrawn() -> Vec<(&'static str, Value)> {
+    vec![("Debugger.disable", json!({})), ("Debugger.enable", json!({}))]
 }
 fn frames(paused: &Value) -> String {
     paused
@@ -81,8 +86,18 @@ fn frame(one: &Value) -> String {
 }
 #[cfg(test)]
 mod tests {
-    use super::frames;
+    use super::{frames, withdrawn};
     use serde_json::json;
+
+    #[test]
+    fn a_pause_that_did_not_come_is_withdrawn_and_the_debugger_kept_on() {
+        let source = include_str!("page_stack.rs");
+        let stack = &source[source.find("pub(crate) fn stack(").expect("stack")..];
+        let stack = &stack[..stack.find("\n}\n").expect("its end")];
+        assert!(stack.contains("tell(&view, None, withdrawn())"));
+        let said: Vec<&str> = withdrawn().iter().map(|(method, _)| *method).collect();
+        assert_eq!(said, ["Debugger.disable", "Debugger.enable"]);
+    }
 
     #[test]
     fn a_paused_page_is_said_as_a_script_stack() {
