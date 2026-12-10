@@ -1,4 +1,5 @@
 import { keptWidths, WIDTHS_NOTE } from '@orden/markdown/comments'
+import { barsEscaped, cellsOf } from '@orden/markdown/table-row'
 
 export type Align = 'left' | 'center' | 'right' | null
 export interface TableModel {
@@ -32,25 +33,8 @@ export function displayWidth(text: string): number {
   return width
 }
 function splitRow(line: string): string[] {
-  const body = line.trim().replace(/^\|/, '')
-  const cells: string[] = []
-  let current = ''
-  for (let i = 0; i < body.length; i++) {
-    const character = body.charAt(i)
-    if (character === '\\' && (body.charAt(i + 1) === '|' || body.charAt(i + 1) === '\\')) {
-      current += character + body.charAt(i + 1)
-      i++
-      continue
-    }
-    if (character === '|') {
-      cells.push(current.trim())
-      current = ''
-      continue
-    }
-    current += character
-  }
-  if (!current && cells.length) return cells
-  cells.push(current.trim())
+  const cells = cellsOf(line.trim().replace(/^\|/, '')).map((cell) => cell.trim())
+  if (cells.length > 1 && !cells.at(-1)) cells.pop()
   return cells
 }
 function readAlign(cell: string): Align {
@@ -242,7 +226,7 @@ export function setAlign(model: TableModel, column: number, align: Align): Table
   return { ...model, align: next }
 }
 export function setCell(model: TableModel, row: number, column: number, value: string): TableModel {
-  const clean = value.replace(/[\r\n\t]+/g, ' ').replace(/\\?\|/g, '\\|')
+  const clean = barsEscaped(value.replace(/[\r\n\t]+/g, ' '))
   if (row < 0) {
     const header = [...model.header]
     header[column] = clean

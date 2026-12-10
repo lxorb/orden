@@ -6,6 +6,7 @@ import { CodeBlocks, WORDS } from './fences'
 import { highlightTone, readHighlight } from './highlights'
 import { escape, fragment } from './html'
 import { firstStart, lineStart, matchesAt } from './starts'
+import { DISPLAY_IN_LINE, IN_LINE, tablesKeepMaths } from './table-row'
 import { remembering, WORTH_REMEMBERING } from './tags'
 
 const ESCAPED_IN_ERROR: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
@@ -146,8 +147,8 @@ function drawing(token: Tokens.Generic, own: boolean): string {
   const named = display ? 'math-block' : 'math-inline'
   return `<${tag} class="${named}" data-tex="${escape(tex)}">${math(tex, display, own)}</${tag}>`
 }
-const DISPLAY_IN_LINE = /^\$\$(?![\s$])((?:\\[^\n]|[^\\\n$]|\$(?!\$))+?)(?<!\s)\$\$/
 export const maths: MarkedExtension = remembering({
+  tokenizer: tablesKeepMaths,
   extensions: [
     {
       ...blockMath,
@@ -160,7 +161,7 @@ export const maths: MarkedExtension = remembering({
       tokenizer(src: string) {
         const pair = DISPLAY_IN_LINE.exec(src)
         if (pair) return { type: 'inlineMath', raw: pair[0], text: pair[1], display: true }
-        const match = /^\$(?!\s)((?:\\.|[^$\\])+?)(?<!\s)\$(?!\d)/.exec(src)
+        const match = IN_LINE.exec(src)
         if (!match) return undefined
         return { type: 'inlineMath', raw: match[0], text: match[1] }
       },

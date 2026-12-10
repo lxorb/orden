@@ -52,6 +52,7 @@
     "./snapshot": "./src/snapshot.ts",
     "./sources": "./src/sources.ts",
     "./streamed": "./src/streamed.ts",
+    "./table-row": "./src/table-row.ts",
     "./tags": "./src/tags.ts",
     "./task-dates": "./src/task-dates.ts",
     "./task-edits": "./src/task-edits.ts",
