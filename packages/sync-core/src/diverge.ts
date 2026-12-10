@@ -679,8 +679,10 @@ function divergeOnce(base: string, local: string, remote: string, times: Times, 
     const crdt = merged === undefined ? undefined : unglued(merged, [base, local, remote]).text
     let kept = crdt === undefined ? write(() => 'both') : [crdt]
     if (merged !== undefined && crdt !== undefined) {
-      const over = (text: string) =>
-        beyond(base, [local, remote], text, false) + unglued(text, [base, local, remote]).torn
+      const over = (text: string) => {
+        const apart = unglued(text, [base, local, remote])
+        return beyond(base, [local, remote], apart.text, false) + apart.torn
+      }
       if (repeats([local, remote], crdt) || over(merged)) {
         const both = resolved(base, analysis, () => 'both', merged)
         const worse = over(merged) - over(both)

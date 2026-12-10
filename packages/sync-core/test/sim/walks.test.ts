@@ -32,3 +32,6 @@ test.each([9227262, 7441019194, 9690075408, 9690016063])(
 test('seed 7471074433, where two devices each put back a heading and one cut the paragraph after it, holds every check (lxorb/orden-issues#2087)', async () => {
   expect((await simulate({ seed: 7471074433 })).failures).toEqual([])
 })
+test('seed 5124061266, where a CRDT text glued a word that was said again later, holds every check (lxorb/orden-issues#2111)', async () => {
+  expect((await simulate({ seed: 5124061266 })).failures).toEqual([])
+})

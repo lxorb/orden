@@ -469,6 +469,76 @@ describe('a merge never glues two words that were apart on both sides (lxorb/ord
     )
   })
 })
+function saidTooOftenFrom(base: string, local: string, remote: string, merged: string): string[] {
+  const count = (text: string, word: string) => text.split(/\s+/).filter((one) => one === word).length
+  return [LOCAL_NEWER, REMOTE_NEWER].flatMap((times) => {
+    const said = diverge(base, local, remote, times, merged).resolution ?? ''
+    return [...new Set(said.split(/\s+/))].filter((word) => {
+      const most = Math.max(count(local, word), count(remote, word))
+      return /^mk\d+z$/.test(word) && most && count(said, word) > most
+    })
+  })
+}
+describe('a CRDT text that glues a word to another hides no word said twice (lxorb/orden-issues#2111)', () => {
+  test.each([
+    ['about plan ', 'we about plan monday eggs\n', 'mk1z plan we mk2z ', 'mondaymk2z mk2z eggs\n'],
+    [
+      'A long paragraph about mk19z comes mk7z plan next.\n',
+      '# Ideas monday mk21z the we about plan next. monday after mk27z we mk31z milk eggs\n',
+      'A long paragraph mk3z after plan ship after mk22z comes mk7z plan next. the we we mk23z milk\n',
+      '# Ideas mondaymk23z after plan ship after mk22z the we about plan next. the we we mk23z milknext. monday after mk27z we mk31z milk eggs\n',
+    ],
+  ])('%j', (base, local, remote, merged) => {
+    expect(saidTooOftenFrom(base, local, remote, merged)).toEqual([])
+  })
+  test('property: a CRDT text with words glued, dropped or put in twice glued to another', () => {
+    let marker = 0
+    const word = fc.oneof(
+      fc.constantFrom('the', 'plan', 'we', 'eggs', 'review', 'after', 'on', 'ship'),
+      fc.constant(''),
+    )
+    const step = fc.record({ at: fc.nat(), drop: fc.nat({ max: 4 }), put: fc.array(word, { maxLength: 8 }) })
+    const named = (words: readonly string[]) => words.map((one) => one || `mk${String(++marker)}z`)
+    const edited = (words: readonly string[], steps: readonly { at: number; drop: number; put: string[] }[]) =>
+      steps.reduce((now, one) => {
+        const at = one.at % (now.length + 1)
+        return [...now.slice(0, at), ...named(one.put), ...now.slice(at + one.drop)]
+      }, words)
+    const harm = fc.record({ kind: fc.constantFrom('twice', 'drop', 'glue'), at: fc.nat(), pick: fc.nat() })
+    fc.assert(
+      fc.property(
+        fc.array(word, { minLength: 3, maxLength: 14 }),
+        fc.array(step, { maxLength: 3 }),
+        fc.array(step, { maxLength: 3 }),
+        fc.array(harm, { maxLength: 4 }),
+        (start, mine, theirs, harms) => {
+          const words = named(start)
+          const [b, l, r] = [words, edited(words, mine), edited(words, theirs)].map(
+            (one) => `# Ideas\n\nA long ${one.join(' ')} next.\n`,
+          ) as [string, string, string]
+          const typed = [...new Set(`${l} ${r}`.split(/\s+/))].filter((one) => /^mk\d+z$/.test(one) && !b.includes(one))
+          let merged = crdtMerge(b, l, r)
+          for (const { kind, at, pick } of harms) {
+            const token = [...merged.matchAll(/\S+/g)][at % merged.split(/\s+/).length]
+            if (!token) continue
+            const end = token.index + token[0].length
+            if (kind === 'drop') merged = merged.slice(0, token.index) + merged.slice(end)
+            else if (kind === 'glue') merged = merged.slice(0, end) + merged.slice(end).replace(/^ /, '')
+            else {
+              const twice = typed[pick % Math.max(1, typed.length)]
+              if (!twice) continue
+              const gone = /^mk\d+z$/.test(token[0]) && token[0] !== twice
+              merged = merged.slice(0, token.index) + (gone ? '' : token[0]) + twice + merged.slice(end)
+              if (gone) merged = merged.replace(new RegExp(`\\s(${twice})`), '$1')
+            }
+          }
+          expect(saidTooOftenFrom(b, l, r, merged)).toEqual([])
+        },
+      ),
+      { numRuns: 300 },
+    )
+  })
+})
 describe('diverge', () => {
   test('the same line taken out on both sides beside its copy, with a heading changed here, loses no other line', () => {
     const base = '# Shop\n- [ ] milk\n- [ ] milk\n- [ ] eggs\n'
