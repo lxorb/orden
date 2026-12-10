@@ -20,6 +20,7 @@ on:
       - scripts/html-file-drive.py
       - scripts/system-open-drive.py
       - scripts/web-switch-drive.py
+      - scripts/web-alone-drive.py
       - scripts/sites-drive.py
       - scripts/pane-front-drive.py
       - scripts/gesture-drive.py
@@ -225,6 +226,19 @@ jobs:
             fi
           done
           exit $failed
+
+      - name: After a switch each pane shows its front page alone, and a press reaches the page shown
+        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' }}
+        timeout-minutes: 15
+        run: |
+          drive=(scripts/web-alone-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux)
+              python3 -m pip install --quiet --break-system-packages python-xlib
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
+              ;;
+            *) python "${drive[@]}" ;;
+          esac
 
       - name: Orden's own scripts are not the reader's press
         if: ${{ !cancelled() && env.EXE != '' }}

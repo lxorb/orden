@@ -1,0 +1,390 @@
+"""After a tab switch, is only the front page shown in each pane, and does a click reach it? Windows and Linux.
+
+#2124. Two panes hold notes and flat coloured web pages, some of which keep the engine busy. Tabs
+are switched in a seeded order: told through the app, pressed on the strip, by Ctrl+Tab, through
+the overview, by back and forward, by closing the front tab, with pages frozen now and then.
+Right after each switch a press lands in the pane while the screen is read under it: the page
+that hears the press must be the one whose colour the screen showed. Once the switch settles,
+each pane must show its front tab alone: in the app's own placements, among the engine's
+windows on Windows, on the screen and for a press in its middle.
+
+    python scripts/web-alone-drive.py --exe <probe orden> --identifier <probe id> [--switches N] [--seed N]
+"""
+from __future__ import annotations
+import argparse
+import ctypes
+import http.server
+import importlib
+import json
+import os
+import pathlib
+import random
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import Any
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from fresh_app import ended, fresh  # noqa: E402
+from native_app import INNER, App, config_of, endpoint, forward  # noqa: E402
+import tab_press  # noqa: E402
+
+switch = importlib.import_module("web-switch-drive")
+front_drive = importlib.import_module("pane-front-drive")
+COLOURS = {"red": (255, 0, 0), "green": (0, 160, 0), "blue": (0, 0, 255), "yellow": (255, 255, 0), "cyan": (0, 255, 255)}
+HEAVY = ("red", "blue", "cyan")
+LEFT = ("red", "green", "blue")
+RIGHT = ("yellow", "cyan")
+ARRIVES = 3.0
+STAYS = 0.3
+HEARD: list[tuple[float, str]] = []
+LOCK = threading.Lock()
+TELL = (
+    "<script>addEventListener('pointerdown', () => fetch('/said', { method: 'POST', body: NAME }), { capture: true })</script>"
+)
+BUSY = (
+    "<canvas width=40 height=40 style='position:fixed;right:0;bottom:0'></canvas><script>"
+    "const c = document.querySelector('canvas').getContext('2d'); let t = 0;"
+    "const draw = () => { t++; for (let i = 0; i < 3000; i++) { c.fillStyle = `hsl(${(i + t) % 360} 70% 50%)`; c.fillRect(i % 40, (i * 7) % 40, 2, 2) } requestAnimationFrame(draw) };"
+    "requestAnimationFrame(draw); setInterval(() => { const end = performance.now() + 25; while (performance.now() < end); }, 150)</script>"
+)
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *_: Any) -> None:
+        pass
+    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
+        name = self.path.strip("/").split("?")[0]
+        r, g, b = COLOURS.get(name, (255, 255, 255))
+        body = (
+            f"<!doctype html><title>{name}</title><body style='margin:0;height:100vh;background:rgb({r},{g},{b})'>"
+            + TELL.replace("NAME", json.dumps(json.dumps(name)))
+            + (BUSY if name in HEAVY else "")
+        ).encode()
+        self.send_response(200)
+        self.send_header("content-type", "text/html; charset=utf-8")
+        self.send_header("cache-control", "no-store")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_POST(self) -> None:  # noqa: N802 - the standard library's name
+        body = self.rfile.read(int(self.headers.get("content-length") or 0))
+        try:
+            name = json.loads(body)
+        except ValueError:
+            name = None
+        if isinstance(name, str):
+            with LOCK:
+                HEARD.append((time.monotonic(), name))
+        self.send_response(204)
+        self.end_headers()
+def named(pixel: tuple[int, int, int]) -> str:
+    for name, colour in COLOURS.items():
+        if all(abs(one - other) <= 40 for one, other in zip(pixel, colour)):
+            return name
+    return "other"
+PANES = """
+const ws = orden.workspace
+return [...document.querySelectorAll('[data-pane]')].flatMap((node) => {
+  const card = node.querySelector(':scope > .card')
+  const pane = ws.panes.at(node.getAttribute('data-pane'))
+  if (!card || !pane) return []
+  const box = card.getBoundingClientRect()
+  const front = ws.tabs.find((one) => one.id === pane.activeTabId)
+  const inside = (at) => at.x + at.width / 2 > box.x && at.x + at.width / 2 < box.right && at.y + at.height / 2 > box.y && at.y + at.height / 2 < box.bottom
+  const shown = orden.pages.each().filter(([, one]) => one.shown && one.sent && one.sent.visible && !one.sent.away && inside(one.sent.pane)).map(([id]) => id)
+  return [{ id: pane.id, front: front ? front.id : null, kind: front ? front.kind : null, shown,
+    box: { x: box.x, y: box.y, width: box.width, height: box.height } }]
+})
+"""
+HELD = "return { overview: !!document.documentElement.dataset.overview || !!document.querySelector('.canvas .window'), still: orden.pages.still }"
+def engines(pid: int) -> list[tuple[int, int, int, int]]:
+    if sys.platform != "win32":
+        return []
+    from ctypes import wintypes
+    from probe_app import main_window
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    window = main_window(pid)
+    if not window:
+        return []
+    found: list[int] = []
+    def each(child: int, _lparam: int) -> bool:
+        found.append(child)
+        return True
+    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumChildWindows(wintypes.HWND(window), kind(each), 0)
+    client = wintypes.RECT()
+    user32.GetClientRect(wintypes.HWND(window), ctypes.byref(client))
+    whole = (client.right - client.left) * (client.bottom - client.top)
+    shown: list[tuple[int, int, int, int]] = []
+    for one in found:
+        if (user32.GetParent(wintypes.HWND(one)) or 0) != window or not user32.IsWindowVisible(wintypes.HWND(one)):
+            continue
+        name = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(wintypes.HWND(one), name, 128)
+        if name.value not in ("CefBrowserWindow", "Chrome_WidgetWin_1"):
+            continue
+        box = wintypes.RECT()
+        user32.GetWindowRect(wintypes.HWND(one), ctypes.byref(box))
+        if (box.right - box.left) * (box.bottom - box.top) >= whole * 0.9:
+            continue
+        shown.append((box.left, box.top, box.right, box.bottom))
+    return shown
+class Drive:
+    def __init__(self, app: App, pid: int, tabs: dict[str, str], luck: random.Random, url: str) -> None:
+        self.app, self.pid, self.tabs, self.luck, self.url = app, pid, tabs, luck, url
+        self.read = switch.reader()
+        self.pointer = front_drive.Pointer()
+        self.inner: dict[str, Any] = {}
+        self.wrong: list[str] = []
+    def screen(self, x: float, y: float) -> tuple[int, int]:
+        return round(self.inner["x"] + x * self.inner["ratio"]), round(self.inner["y"] + y * self.inner["ratio"])
+    def name_of(self, tab: str | None) -> str | None:
+        return next((name for name, one in self.tabs.items() if one == tab), tab)
+    def panes(self) -> list[dict[str, Any]]:
+        said = self.app.eval(PANES)
+        return said if isinstance(said, list) else []
+    def middle(self, pane: dict[str, Any], low: bool = False) -> tuple[int, int]:
+        box = pane["box"]
+        return self.screen(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * (0.7 if low else 0.5))
+    def heard(self, since: float, wait: float) -> list[str]:
+        stop = time.monotonic() + wait
+        while time.monotonic() < stop:
+            with LOCK:
+                got = [name for at, name in HEARD if at >= since]
+            if got:
+                return got
+            time.sleep(0.02)
+        return []
+    def press(self, at: tuple[int, int]) -> tuple[str, str, list[str]]:
+        self.pointer.move(*at)
+        time.sleep(0.01)
+        before = named(self.read(*at))
+        since = time.monotonic()
+        self.pointer.button(True)
+        time.sleep(0.02)
+        self.pointer.button(False)
+        after = named(self.read(*at))
+        return before, after, self.heard(since, 1.5 if before in COLOURS else 0.6)
+    def focused(self) -> dict[str, Any] | None:
+        focus = self.app.eval("return orden.workspace.panes.focusedId")
+        return next((one for one in self.panes() if one["id"] == focus), None)
+    def told(self, name: str) -> str:
+        self.app.eval(f"orden.workspace.activate({json.dumps(self.tabs[name])}); return true")
+        return f"told to {name}"
+    def pressed(self, name: str) -> str:
+        try:
+            x, y = self.screen(*tab_press.tab_at(self.app.eval, tab_press.pick(self.tabs[name]), name, 2.0))
+        except tab_press.Unpressable:
+            return self.told(name)
+        self.pointer.move(x, y)
+        time.sleep(0.03)
+        self.pointer.button(True)
+        time.sleep(0.02)
+        self.pointer.button(False)
+        return f"pressed {name}"
+    def overview(self) -> str:
+        self.pointer.alt_alt()
+        time.sleep(self.luck.choice([0.2, 0.5]))
+        windows = self.app.eval(front_drive.WINDOWS)
+        if not isinstance(windows, list) or not windows:
+            self.pointer.escape()
+            return "the overview, which never opened"
+        one = self.luck.choice(windows)
+        self.pointer.move(*self.screen(one["x"], one["y"]))
+        time.sleep(0.05)
+        self.pointer.button(True)
+        time.sleep(0.03)
+        self.pointer.button(False)
+        time.sleep(0.3)
+        if self.app.eval("return !!document.querySelector('.canvas .window') || null") is True:
+            self.pointer.escape()
+        return "the overview"
+    def closed(self) -> str:
+        pane = self.focused()
+        name = self.name_of(pane["front"]) if pane else None
+        if name not in COLOURS:
+            return self.told(self.luck.choice(list(COLOURS)))
+        self.app.eval(f"orden.workspace.close({json.dumps(self.tabs[name])}, false); return true")
+        again = self.app.eval(f"return orden.workspace.openPage({json.dumps(self.url + name)}, 'behind')")
+        if isinstance(again, str):
+            self.tabs[name] = again
+        return f"closed {name}"
+    def step(self, number: int) -> str:
+        how = self.luck.choice(["told", "pressed", "pressed", "keyed", "overview", "stepped", "closed", "froze"])
+        to = self.luck.choice(list(self.tabs))
+        if how == "froze":
+            for name in COLOURS:
+                if self.luck.random() < 0.5:
+                    self.app.eval(f"orden.pages.freeze({json.dumps(self.tabs[name])}); return true")
+            return self.told(to) + " with pages frozen"
+        if how == "told":
+            return self.told(to)
+        if how == "pressed":
+            return self.pressed(to)
+        if how == "keyed":
+            self.pointer.next_tab()
+            return "Ctrl+Tab"
+        if how == "overview":
+            return self.overview()
+        if how == "stepped":
+            way = self.luck.choice(["goBack", "goForward"])
+            self.app.eval(f"orden.workspace.{way}(); return true")
+            return way
+        return self.closed()
+    def at_once(self, how: str, number: int) -> None:
+        time.sleep(self.luck.choice([0.0, 0.02, 0.06, 0.12, 0.25]))
+        pane = self.focused()
+        if not pane:
+            return
+        held = self.app.eval(HELD)
+        before, after, got = self.press(self.middle(pane, True))
+        if before != after or not isinstance(held, dict) or held.get("overview"):
+            return
+        if held.get("still"):
+            self.wrong.append(f"switch {number}, {how}: the overview was gone but its pictures held the pages still, the pane showed {before} and a press reached {got or 'no page'}")
+            return
+        want = [before] if before in COLOURS else []
+        if got[:1] != want:
+            self.wrong.append(f"switch {number}, {how}: right after it the pane showed {before} and a press reached {got or 'no page'}")
+    def settled(self, how: str, number: int) -> None:
+        stop = time.monotonic() + ARRIVES
+        agreed: float | None = None
+        seen: list[dict[str, Any]] = []
+        native: list[tuple[int, int, int, int]] = []
+        bad: list[str] = []
+        while time.monotonic() < stop:
+            seen = self.panes()
+            native = engines(self.pid)
+            bad = []
+            for pane in seen:
+                want = [pane["front"]] if pane["kind"] == "web" else []
+                if pane["shown"] != want:
+                    bad.append(f"the app places {[self.name_of(one) for one in pane['shown']]} in the pane of {self.name_of(pane['front'])}")
+                colour = named(self.read(*self.middle(pane)))
+                if colour != (self.name_of(pane["front"]) if pane["kind"] == "web" else "other"):
+                    bad.append(f"the pane of {self.name_of(pane['front'])} shows {colour}")
+                if sys.platform == "win32":
+                    left, top = self.screen(pane["box"]["x"], pane["box"]["y"])
+                    right, bottom = self.screen(pane["box"]["x"] + pane["box"]["width"], pane["box"]["y"] + pane["box"]["height"])
+                    inside = [one for one in native if left < (one[0] + one[2]) / 2 < right and top < (one[1] + one[3]) / 2 < bottom]
+                    if len(inside) != len(want):
+                        bad.append(f"the engine shows {len(inside)} pages in the pane of {self.name_of(pane['front'])}: {inside}")
+            if bad:
+                agreed = None
+            elif agreed is None:
+                agreed = time.monotonic()
+            elif time.monotonic() - agreed >= STAYS:
+                break
+            time.sleep(0.05)
+        if bad:
+            self.wrong.append(f"switch {number}, {how}: {'; '.join(bad)}; panes {json.dumps(seen)}; engine windows {native}")
+            return
+        for pane in seen:
+            before, after, got = self.press(self.middle(pane, True))
+            want = [self.name_of(pane["front"])] if pane["kind"] == "web" else []
+            if got[:1] != want:
+                self.wrong.append(f"switch {number}, {how}: a press in the pane of {self.name_of(pane['front'])}, showing {before}, reached {got or 'no page'}")
+def opened(app: App, url: str) -> dict[str, str]:
+    tabs: dict[str, str] = {}
+    def page(name: str) -> None:
+        tab = app.eval(f"return orden.workspace.openPage({json.dumps(url + name)})", 20)
+        if not isinstance(tab, str):
+            raise SystemExit(f"the {name} tab was not opened: {tab}")
+        tabs[name] = tab
+        if app.until(f"orden.pages.of({json.dumps(tab)}).live && orden.pages.of({json.dumps(tab)}).shown ? true : null", 30) is not True:
+            raise SystemExit(f"the {name} page never came up")
+        time.sleep(0.5)
+    def note(name: str) -> None:
+        tab = app.eval(f"orden.workspace.openBlank({json.dumps(name)}, {json.dumps('# ' + name + chr(10) + chr(10) + 'Words.' + chr(10))}); return orden.workspace.activeTabId")
+        if not isinstance(tab, str):
+            raise SystemExit(f"{name} was not opened: {tab}")
+        tabs[name] = tab
+        time.sleep(0.5)
+    note("left note")
+    for name in LEFT:
+        page(name)
+    note("right note")
+    for name in RIGHT:
+        page(name)
+    moved = [tabs[name] for name in ("right note", *RIGHT)]
+    right = app.eval(
+        "const ws = orden.workspace; const one = ws.panes.split('row', ws.panes.focusedId); if (!one) return null;"
+        f" for (const id of {json.dumps(moved)}) ws.moveTab(id, one.id); ws.activate({json.dumps(tabs[RIGHT[0]])}); return one.id"
+    )
+    if not isinstance(right, str):
+        raise SystemExit(f"the pane was not split: {right}")
+    time.sleep(1.5)
+    placed = app.eval(f"const ws = orden.workspace; return Object.fromEntries(Object.entries({json.dumps(tabs)}).map(([name, id]) => [name, ws.tabs.find((one) => one.id === id)?.paneId]))")
+    if not isinstance(placed, dict) or placed.get("yellow") != right or placed.get("red") == right:
+        raise SystemExit(f"the tabs are not in the panes asked: {placed}")
+    return tabs
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exe", required=True, type=pathlib.Path)
+    parser.add_argument("--identifier", required=True)
+    parser.add_argument("--switches", type=int, default=80)
+    parser.add_argument("--seed", type=int, default=2124)
+    args = parser.parse_args()
+    if "probe" not in args.identifier:
+        raise SystemExit(f"{args.identifier} is not a probe identifier")
+    if sys.platform == "darwin":
+        print("this drive reads the screen on Windows and Linux only", flush=True)
+        return 0
+    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{site.server_address[1]}/"
+    config = config_of(args.identifier)
+    fresh(config)
+    secret = secrets.token_hex(32)
+    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
+    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-web-alone-spaces-"))
+    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
+    wrong: list[str] = []
+    try:
+        app = endpoint(config, process.pid, secret, 8)
+        if app.until("orden.workspace && orden.workspace.activeSpace ? true : null", 90) is not True:
+            raise SystemExit("the app never answered")
+        time.sleep(2)
+        tabs = opened(app, url)
+        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|maximize', { label: 'main' }); return true")
+        time.sleep(2)
+        forward(app, process.pid)
+        time.sleep(1)
+        drive = Drive(app, process.pid, tabs, random.Random(args.seed), url)
+        inner = app.eval(INNER)
+        if not isinstance(inner, dict):
+            raise SystemExit(f"the window has no place: {inner}")
+        drive.inner = inner
+        drive.settled("at the start", 0)
+        if drive.wrong:
+            raise SystemExit(f"the drive cannot judge the panes: {drive.wrong[0]}")
+        for number in range(1, args.switches + 1):
+            if number % 20 == 0:
+                forward(app, process.pid)
+            before = len(drive.wrong)
+            how = drive.step(number)
+            drive.at_once(how, number)
+            drive.settled(how, number)
+            for one in drive.wrong[before:]:
+                print(f"::error::{one}", flush=True)
+            if len(drive.wrong) >= 3:
+                break
+            if number % 20 == 0:
+                print(f"switch {number}: {how}, {len(drive.wrong)} wrong so far", flush=True)
+        wrong = drive.wrong
+    except (SystemExit, Exception) as error:
+        wrong.append(f"{type(error).__name__}: {error}")
+    finally:
+        ended(process)
+        site.shutdown()
+        shutil.rmtree(spaces, ignore_errors=True)
+    for one in wrong:
+        print(f"::error::{one}", flush=True)
+    if not wrong:
+        print(f"each pane showed its front tab alone and took the press after each of {args.switches} switches", flush=True)
+    return 1 if wrong else 0
+if __name__ == "__main__":
+    raise SystemExit(main())
