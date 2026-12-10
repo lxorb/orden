@@ -288,6 +288,10 @@ export function removed(core: Core, space: SpaceState, path: string, back?: stri
     space.gone.delete(old)
   }
   changes.push(put('meta', goneRow(space.id, space.gone)))
+  const going = new Set(gone.map((one) => one.id))
+  const joining = space.outbox.filter(({ record }) => record.t === 'merge' && going.has(record.merge.mine))
+  space.outbox = space.outbox.filter((one) => !joining.includes(one))
+  changes.push(...joining.map((one) => remove('outbox', one.row.op_id)))
   for (const one of gone) {
     one.local_path = ''
     changes.push(put('entries', { ...one }))

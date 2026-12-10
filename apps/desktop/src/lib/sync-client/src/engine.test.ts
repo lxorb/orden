@@ -1956,6 +1956,58 @@ describe('a note made here with the words of the account’s, whose answer was l
     },
   )
 })
+describe('a note with the words of the account’s, deleted and put back before it joined them (lxorb/orden-issues#2084)', () => {
+  const SAME = 'the very same words\n'
+  const PATH = `${ROOT}/Copy.md`
+  async function putBack(when: 'sent' | 'answered') {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const there = await device(account, 'd0')
+    await there.disk.write(PATH, SAME)
+    await there.engine.created(PATH, false, SAME)
+    await there.engine.pass(SPACE)
+    const here = await device(account, 'd1')
+    await here.disk.write(PATH, SAME)
+    await here.engine.created(PATH, false, SAME)
+    const handle = account.handle.bind(account)
+    let first = true
+    account.handle = async (asker, route, body) => {
+      const reply = await handle(asker, route, body)
+      if (route === 'ops' && asker === 'd1' && first) {
+        first = false
+        if (when === 'sent') await binned()
+      }
+      return reply
+    }
+    const binned = async () => {
+      await here.disk.remove(PATH)
+      await here.engine.removed(PATH, 'trash-1')
+    }
+    here.unanswered.add('pull')
+    await here.engine.pass(SPACE)
+    here.unanswered.clear()
+    if (when === 'answered') await binned()
+    const to = `${ROOT}/Copy 2.md`
+    await here.disk.write(to, SAME)
+    expect(await here.engine.restored(to, 'trash-1')).toBe(true)
+    for (let round = 0; round < 3; round++) {
+      await here.engine.pass(SPACE)
+      await there.engine.pass(SPACE)
+    }
+    const view = await account.view()
+    const space = here.engine.core.spaces.get(SPACE)
+    const held = [...(space?.entries.values() ?? [])].filter((one) => !one.deleted && one.name.startsWith('Copy'))
+    const copies = view.entries.filter((one) => one.name.startsWith('Copy'))
+    return { held, copies, texts: copies.map((one) => view.texts[one.id]) }
+  }
+  test.each(['sent', 'answered'] as const)(
+    'when its create was %s, leaves here the notes the account has, each with the words',
+    async (when) => {
+      const { held, copies, texts } = await putBack(when)
+      expect(held.map((one) => one.id).sort()).toEqual(copies.map((one) => one.id).sort())
+      expect(texts).toEqual(copies.map(() => SAME))
+    },
+  )
+})
 describe('a note the account has started again on a new epoch', () => {
   async function restarted(after: 'refused' | 'answered') {
     const one = await device()

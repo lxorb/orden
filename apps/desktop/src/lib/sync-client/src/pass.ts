@@ -276,6 +276,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
         continue
       }
       if ('merged' in result && op.t === 'create') {
+        if (deleting(space, op.id)) continue
         const base = one.record.base
         const create = op.mergeable || base === undefined ? op : { ...op, mergeable: { text: base } }
         const merge: Merging = { mine: op.id, into: result.merged, create }
@@ -298,6 +299,9 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     if (!alive()) return false
   }
   return true
+}
+function deleting(space: SpaceState, id: string): boolean {
+  return space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete' && record.op.id === id)
 }
 function opsOf(space: SpaceState): Map<string, Outboxed> {
   const out = new Map<string, Outboxed>()

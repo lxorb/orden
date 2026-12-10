@@ -107,6 +107,11 @@ describe('random walks, the engine as every device', () => {
       expect((await engine(crowded(seed, mix))).failures).toEqual([])
     },
   )
+  test('seed 3200079351 of the web, whose copy deleted while its words joined the account’s was put back, keeps it as its own (lxorb/orden-issues#2084)', async () => {
+    const report = await engine(crowded(3200079351, 'web'))
+    expect(report.twins).toBe(1)
+    expect(report.failures).toEqual([])
+  })
 })
 describe('the tree walked at random, the engine as every device', () => {
   const SEEDS = 40
