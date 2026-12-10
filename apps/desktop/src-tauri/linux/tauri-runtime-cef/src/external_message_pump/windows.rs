@@ -14,7 +14,8 @@
 //! window procedure — so CEF is pumped from the same loop, including while
 //! Windows runs a modal move/resize loop that winit's `ApplicationHandler`
 //! callbacks never observe.
-use std::sync::Weak;
+use std::sync::{Mutex, Weak};
+use std::time::{Duration, Instant};
 
 use windows::{
   Win32::{
@@ -23,9 +24,9 @@ use windows::{
     UI::Input::KeyboardAndMouse::GetCapture,
     UI::WindowsAndMessaging::{
       CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClassNameW,
-      GetWindowLongPtrW,
-      HWND_MESSAGE, KillTimer, PostMessageW, RegisterClassExW, SetTimer, SetWindowLongPtrW,
-      WINDOW_EX_STYLE, WM_TIMER, WM_USER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+      GetQueueStatus, GetWindowLongPtrW, HWND_MESSAGE, KillTimer, PostMessageW, QS_INPUT,
+      RegisterClassExW, SetTimer, SetWindowLongPtrW, WINDOW_EX_STYLE, WM_TIMER, WM_USER,
+      WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
     },
   },
   core::{PCWSTR, w},
@@ -42,6 +43,44 @@ const K_MSG_HAVE_WORK: u32 = WM_USER + 1;
 const TIMER_ID: usize = 1;
 
 const DRAG_CAPTURE: &str = "CLIPBRDWNDCLASS";
+
+// Win32 hands a thread its posted messages before its input, so a CEF that
+// asks for work again and again (a page that animates, many pages drawing)
+// keeps the keyboard and the mouse waiting in the queue for as long as it
+// does. While input waits, work asked for at once is moved to the timer,
+// whose message comes after input; past INPUT_FIRST it runs once anyway, and
+// waiting input gets the next turn again.
+const INPUT_FIRST: Duration = Duration::from_millis(50);
+const AFTER_INPUT_MS: i64 = 1;
+static INPUT_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn input_waits() -> bool {
+  (unsafe { GetQueueStatus(QS_INPUT) } >> 16) != 0
+}
+
+fn input_first(waiting: bool, since: &mut Option<Instant>, now: Instant) -> bool {
+  if !waiting {
+    *since = None;
+    return false;
+  }
+  if now.saturating_duration_since(*since.get_or_insert(now)) < INPUT_FIRST {
+    return true;
+  }
+  *since = None;
+  false
+}
+
+fn work_delay(asked: i64) -> i64 {
+  if asked > 0 {
+    return asked;
+  }
+  let mut since = INPUT_SINCE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+  if input_first(input_waits(), &mut since, Instant::now()) {
+    AFTER_INPUT_MS
+  } else {
+    asked
+  }
+}
 
 pub(super) fn in_native_drag() -> bool {
   let capture = unsafe { GetCapture() };
@@ -182,7 +221,7 @@ unsafe extern "system" fn wnd_proc(
     {
       if msg == K_MSG_HAVE_WORK {
         // OnScheduleMessagePumpWork() request.
-        state.on_schedule_work(lparam.0 as i64);
+        state.on_schedule_work(work_delay(lparam.0 as i64));
       } else {
         // Timer timed out.
         state.on_timer_timeout();
@@ -191,4 +230,25 @@ unsafe extern "system" fn wnd_proc(
   }
 
   unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::{INPUT_FIRST, input_first};
+  use std::time::{Duration, Instant};
+
+  #[test]
+  fn work_asked_at_once_lets_waiting_input_go_first_but_not_for_ever() {
+    let start = Instant::now();
+    let mut since = None;
+    assert!(!input_first(false, &mut since, start));
+    assert!(input_first(true, &mut since, start));
+    assert!(input_first(true, &mut since, start + INPUT_FIRST / 2));
+    assert!(!input_first(true, &mut since, start + INPUT_FIRST));
+    assert_eq!(since, None);
+    let later = start + INPUT_FIRST + Duration::from_millis(1);
+    assert!(input_first(true, &mut since, later));
+    assert!(!input_first(false, &mut since, later));
+    assert_eq!(since, None);
+  }
 }
