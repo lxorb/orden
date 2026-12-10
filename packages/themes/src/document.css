@@ -1,7 +1,6 @@
 #write .task-list-item input[type='checkbox'] {
   font-size: inherit;
-  inset-inline-start: -1.45em;
-  top: 0.4em;
+  margin-inline: -1.45em calc(1.45em - 15px);
 }
 #write .task-list-item input[type='checkbox']:disabled {
   cursor: default;

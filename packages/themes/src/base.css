@@ -1956,16 +1956,28 @@ select:focus-visible,
 #write ul > li {
   position: relative;
 }
-#write ul > li::before {
+#write ul > li::before,
+#write ul > li:not(.task-list-item) > p:first-child::before {
   content: '';
-  position: absolute;
-  margin-inline-start: -1em;
-  margin-top: 0.72em;
+  display: inline-block;
+  margin-inline: -1em calc(1em - 5px);
+  vertical-align: middle;
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--muted);
   transition: background var(--dur-fast) var(--ease-out);
+}
+#write ul > li:has(> p:first-child)::before {
+  display: none;
+}
+#write
+  ul
+  > li:has(
+    > :is(pre, blockquote, table, ul, ol, div, details, figure, hr, h1, h2, h3, h4, h5, h6):first-child
+  )::before {
+  position: absolute;
+  margin-top: 0.72em;
 }
 #write ol {
   list-style: decimal;
@@ -1982,9 +1994,10 @@ select:focus-visible,
 }
 #write .task-list-item input[type='checkbox'] {
   appearance: none;
-  position: absolute;
-  inset-inline-start: -1.5em;
-  top: 0.36em;
+  position: relative;
+  margin-block: 0;
+  margin-inline: -1.5em calc(1.5em - 15px);
+  vertical-align: -2px;
   width: 15px;
   height: 15px;
   border: 1.5px solid var(--line-strong);
@@ -2182,6 +2195,21 @@ select:focus-visible,
 }
 #write .math-inline {
   padding: 0 0.1em;
+}
+@property --math-room {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+.math-inline,
+.orden-math-inline {
+  --math-room: calc((1lh - 1em) / 2);
+}
+.katex-strut.math-high {
+  margin-top: var(--math-room);
+}
+.katex-strut.math-deep {
+  margin-bottom: var(--math-room);
 }
 #write .callout {
   margin: 1.5em 0;

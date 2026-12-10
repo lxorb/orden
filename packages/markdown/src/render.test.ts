@@ -307,6 +307,18 @@ describe('Typora extensions', () => {
     )
     expect(cell).toContain('math-inline')
   })
+  test('an inline formula taller or deeper than a line marks the side it reaches past; an ordinary one and a display one are left alone', () => {
+    const struts = (source: string) => renderMarkdown(source).match(/class="katex-strut[^"]*"/g)
+    expect(struts('$\\dfrac{a}{b}$')).toEqual(['class="katex-strut math-high math-deep"'])
+    expect(struts('$x^{2^{k}}$')).toEqual(['class="katex-strut math-high"'])
+    expect(struts('$x_{i_{j_k}} \\left(\\frac{a}{b}\\right)$')).toEqual(['class="katex-strut"'])
+    expect(struts('$f(x) = x^2 + \\hat{A}$')).toEqual([
+      'class="katex-strut"',
+      'class="katex-strut"',
+      'class="katex-strut"',
+    ])
+    expect(struts('$$\\dfrac{a}{b}$$')).toEqual(['class="katex-strut"'])
+  })
   test('renders chemical equations; leaves a lone dollar alone', () => {
     const html = renderMarkdown('$\\ce{H2O}$')
     expect(html).toContain('katex')

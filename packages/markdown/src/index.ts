@@ -205,7 +205,7 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds) {
         const html = defaults.listitem.call(this, token)
         if (!token.task) return html
         const classes = token.checked ? 'task-list-item is-done' : 'task-list-item'
-        return html.replace(/^<li>/, `<li class="${classes}">`)
+        return html.replace(/^<li>/, `<li class="${classes}">`).replace(/(type="checkbox">) /, '$1')
       },
       link(token: Tokens.Link) {
         const body = this.parser.parseInline(token.tokens)

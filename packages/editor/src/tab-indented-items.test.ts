@@ -27,7 +27,7 @@ const NESTED = '- Trip\n\t- Packing\n\t\t- [ ] passport\n- Home\n'
 describe('Shift-Tab on a tab-indented item, as Obsidian writes nested lists', () => {
   test('takes its sub-task out with it, still a task', () => {
     const after = pressed(outdentItems, NESTED, 'Packing').doc.toString()
-    expect(renderMarkdown(after)).toContain('<input disabled="" type="checkbox"> passport')
+    expect(renderMarkdown(after)).toContain('<input disabled="" type="checkbox">passport')
   })
   test('brings the item out of its parent', () => {
     const after = pressed(outdentItems, NESTED, 'Packing').doc.toString()

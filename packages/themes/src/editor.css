@@ -472,9 +472,11 @@
   width: 1em;
   height: calc(1em * var(--leading-content));
   height: 1lh;
-  vertical-align: top;
   text-indent: 0;
   position: relative;
+}
+.orden-bullet::after {
+  content: '\200b';
 }
 .orden-bullet::before {
   content: '';

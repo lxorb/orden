@@ -137,8 +137,8 @@
     }
   }
   .words:global(:is(#write, .orden-write)) :global(.task-list-item input[type='checkbox']) {
-    margin: 0;
-    inset-inline-start: -1.6em;
+    margin-block: 0;
+    margin-inline: -1.6em calc(1.6em - 15px);
   }
   .words:global(:is(#write, .orden-write)) :global(.code) {
     margin: 1em 0;
