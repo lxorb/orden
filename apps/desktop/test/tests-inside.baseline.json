@@ -1400,8 +1400,6 @@
   "apps/desktop/src/lib/web-tab/src/covers.test.ts": 1,
   "apps/desktop/src/lib/web-tab/src/downloads.test.ts": 3,
   "apps/desktop/src/lib/web-tab/src/dropped-site.test.ts": 1,
-  "apps/desktop/src/lib/web-tab/src/element-menu.test.ts": 1,
-  "apps/desktop/src/lib/web-tab/src/elements.effect.test.ts": 2,
   "apps/desktop/src/lib/web-tab/src/extension-cannot-run.test.ts": 5,
   "apps/desktop/src/lib/web-tab/src/extension-restart.test.ts": 5,
   "apps/desktop/src/lib/web-tab/src/extensions.test.ts": 4,

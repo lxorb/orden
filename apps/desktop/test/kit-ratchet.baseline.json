@@ -2541,9 +2541,6 @@
     "kit-name": 2,
     "new-style": 1
   },
-  "apps/desktop/src/lib/web-tab/src/elements.ts": {
-    "fallback": 1
-  },
   "apps/desktop/src/pass-link.css": {
     "font": 1,
     "spacing": 1

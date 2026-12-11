@@ -6,8 +6,7 @@
   import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere, Unloaded, held } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
-  import { dur, fade, inElectron, invoke, isDesktop, openExternal } from '../../platform/src/api'
-  import { hold, into as intoPage, place } from './elements'
+  import { dur, fade, invoke, isDesktop, openExternal } from '../../platform/src/api'
   import { chrome, landed } from '../../theme/src/api'
   import { startup } from '../../launch/src/api'
   import { hiddenKinds, passOn } from '../../gates/src/api'
@@ -79,15 +78,11 @@
   let hole = $state<HTMLElement>()
   let marked = $state(true)
   $effect(() => {
-    if (inElectron && hole) return hold(tab.id, hole)
-  })
-  $effect(() => {
     const slot = hole
     if (!slot) return
     slot.tabIndex = page.live ? 0 : -1
     const into = (event: FocusEvent) => {
       if (!slot.matches(':focus-visible')) return
-      if (inElectron && intoPage(tab.id)) return
       const last = cameFromAfter(slot, event.relatedTarget)
       void invoke('keyboard_into', { tab: tab.id, last }).catch(() => undefined)
     }
@@ -219,7 +214,6 @@
     return look()
   }
   function look(): Promise<void> | undefined {
-    if (inElectron) place(tab.id)
     if (!isDesktop || !ready || own || !shown) return
     if (page.heldAt || (pages.still && !page.shown)) {
       told = ''
@@ -233,7 +227,7 @@
       }
       return
     }
-    const covered = inElectron ? { box, cut: null } : coverOf(box)
+    const covered = coverOf(box)
     const at = covered.box
     const cut = covered.cut
     last = at
@@ -755,9 +749,6 @@
       <p class="site">{address}</p>
       <div class="rows">
         <button class="orden-button" onclick={() => void pages.step(tab.id, 'reload')}> Reload </button>
-        {#if inElectron && page.failure?.failure === 'certificate'}
-          <button class="orden-button is-quiet" onclick={() => void pages.proceed(tab.id)}> Continue </button>
-        {/if}
         <button class="orden-button is-quiet" onclick={() => void openExternal(address)}> Open in the browser </button>
       </div>
     </div>

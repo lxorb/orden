@@ -111,7 +111,6 @@ export {
   currentWindow,
   internal,
   invoke,
-  inElectron,
   isDesktop,
   isMobile,
   isNative,
