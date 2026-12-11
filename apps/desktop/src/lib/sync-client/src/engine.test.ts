@@ -22,7 +22,7 @@ import { Engine, relative } from './engine'
 import { Refused } from './transport'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
-import { put, StoreError, type Change } from './store'
+import { put, scan, StoreError, type Change } from './store'
 import { GONE_KEPT, numbersRow, wantedRow } from './records'
 import type { World } from './world'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
@@ -49,6 +49,7 @@ interface Device {
   unanswered: Set<string>
   refuses: ((route: string, body: Parameters<typeof frame>[0]) => boolean) | null
   refusal: Refused | null
+  there: boolean
   engine: Engine
   launch(): Promise<Engine>
 }
@@ -112,6 +113,7 @@ async function device(
     unanswered: new Set(),
     refuses: null,
     refusal: null,
+    there: true,
     engine: null as unknown as Engine,
     async launch() {
       const world: World = {
@@ -133,6 +135,7 @@ async function device(
         join: (root, path) => `${root}/${path}`,
         foldsCase: true,
         platform: 'other',
+        there: () => Promise.resolve(made.there),
       }
       made.engine = await Engine.start(world, store.open(), { freshens: false })
       return made.engine
@@ -2041,5 +2044,91 @@ describe('a note the account has started again on a new epoch', () => {
     expect(doc?.epoch).toBe(2)
     expect(doc?.text()).toBe(await textOn(one.account, PLAN))
     expect(one.disk.files.get(`${ROOT}/Plan.md`)).toBe(await textOn(one.account, PLAN))
+  })
+})
+describe("a space's folder that was a mount point", () => {
+  test('is remembered on this device until a look says otherwise, and goes with the space', async () => {
+    const made = await device()
+    const space = () => {
+      const one = made.engine.core.spaces.get(SPACE)
+      if (!one) throw new Error('no space')
+      return one
+    }
+    expect(space().mounted).toBe(false)
+    await made.engine.core.mountSeen(space(), true)
+    made.engine.stop()
+    await made.launch()
+    expect(space().mounted).toBe(true)
+    await made.engine.core.mountSeen(space(), false)
+    made.engine.stop()
+    await made.launch()
+    expect(space().mounted).toBe(false)
+    await made.engine.core.mountSeen(space(), true)
+    await made.engine.core.commit(made.engine.core.forgetSpace(SPACE))
+    const [meta] = await made.engine.store.read([scan('meta')])
+    expect(meta.map((row) => row.key)).not.toContain(`mount:${SPACE}`)
+  })
+})
+describe('changes from another device to a space whose folder is not there', () => {
+  const away = (one: Device) => {
+    one.there = false
+    const disk = one.disk
+    const kept = { write: disk.write.bind(disk), move: disk.move.bind(disk), remove: disk.remove.bind(disk) }
+    const exists = disk.exists.bind(disk)
+    const refused = () => Promise.reject(new Error(`${ROOT} is not there`))
+    disk.write = refused
+    disk.move = refused
+    disk.remove = refused
+    disk.exists = () => Promise.resolve(false)
+    return () => {
+      one.there = true
+      Object.assign(disk, kept, { exists })
+    }
+  }
+  test('are not written while it is away, say nothing for each note, and land once it is back', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    const there = await device(account, 'd1')
+    for (const [id, name] of [
+      [PLAN, 'Plan.md'],
+      ['n2', 'Ideas.md'],
+    ] as const) {
+      const doc = await there.engine.hold(id)
+      const live = doc?.live
+      live?.transact(() => live.getText(TEXT).insert(0, 'From there. '), HERE)
+      await there.engine.saved(`${ROOT}/${name}`, doc?.text() ?? '')
+    }
+    await there.engine.pass(SPACE)
+    const said: string[] = []
+    here.engine.core.events.said = (words) => said.push(words)
+    const back = away(here)
+    await here.engine.pass(SPACE)
+    expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(SEEDED[0]?.text)
+    expect(said).toEqual([])
+    expect([...here.engine.core.wanted(SPACE).keys()].sort()).toEqual([PLAN, 'n2'])
+    back()
+    await here.engine.pass(SPACE)
+    expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(`From there. ${SEEDED[0]?.text ?? ''}`)
+    expect(here.disk.files.get(`${ROOT}/Ideas.md`)).toBe(`From there. ${SEEDED[1]?.text ?? ''}`)
+  })
+  test('a delete and a move from there change nothing here while it is away, and are done once it is back', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    const there = await device(account, 'd1')
+    await there.disk.remove(`${ROOT}/Plan.md`)
+    await there.engine.removed(`${ROOT}/Plan.md`)
+    await there.disk.move(`${ROOT}/Ideas.md`, `${ROOT}/Thoughts.md`)
+    await there.engine.moved(`${ROOT}/Ideas.md`, `${ROOT}/Thoughts.md`)
+    await there.engine.pass(SPACE)
+    const back = away(here)
+    await here.engine.pass(SPACE)
+    const space = here.engine.core.spaces.get(SPACE)
+    expect(space?.entries.get(PLAN)?.local_path).toBe('Plan.md')
+    expect(space?.entries.get('n2')?.local_path).toBe('Ideas.md')
+    back()
+    await here.engine.pass(SPACE)
+    expect([...here.disk.files.keys()].sort()).toEqual([`${ROOT}/Thoughts.md`])
+    await here.engine.pass(SPACE)
+    expect((await account.view()).entries.map((entry) => entry.name)).toEqual(['Thoughts.md'])
   })
 })

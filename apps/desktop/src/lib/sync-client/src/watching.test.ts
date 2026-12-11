@@ -1,11 +1,14 @@
-import { providePort } from '@orden/contracts'
+import { providePort, type SyncHostPort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import type { Engine } from './engine'
 import { scanned, kept, watchFolders, type Watching } from './watching'
 
 const watch = vi.hoisted(() => ({ heard: (_news: unknown): void => undefined }))
 const listing = vi.hoisted(() => ({ answer: (): Promise<unknown[]> => Promise.resolve([]) }))
-const roots = vi.hoisted(() => ({ there: (_root: string): boolean => true }))
+const roots = vi.hoisted(() => ({
+  there: (_root: string): boolean => true,
+  mounted: (_root: string): boolean | null => false,
+}))
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
   scanSpace: () => listing.answer(),
@@ -14,12 +17,15 @@ vi.mock('../../crate/src/api', async (original) => ({
     return Promise.resolve()
   },
 }))
-providePort('sync.host', {
-  invoke: (command: string, args?: { path?: unknown }) =>
-    command === 'root_there'
-      ? Promise.resolve(roots.there(typeof args?.path === 'string' ? args.path : ''))
-      : Promise.reject(new Error(`${command} is not here`)),
-} as never)
+const host: Pick<SyncHostPort, 'invoke'> = {
+  invoke: <T>(command: string, args?: Record<string, unknown>) => {
+    const path = typeof args?.path === 'string' ? args.path : ''
+    if (command === 'root_there') return Promise.resolve(roots.there(path) as T)
+    if (command === 'root_mounted') return Promise.resolve(roots.mounted(path) as T)
+    return Promise.reject(new Error(`${command} is not here`))
+  },
+}
+providePort('sync.host', host as SyncHostPort)
 const ROOT = '/home/me/.local/share/so.orden.Orden/Spaces/Two'
 const engine = {
   core: {
@@ -75,6 +81,7 @@ describe('a launch scan', () => {
         ownWork: () => false,
         core: {
           spaces: new Map([['s', space]]),
+          mountSeen: () => Promise.resolve(),
           world: {
             foldsCase: false,
             blobs: {},
@@ -132,6 +139,7 @@ describe('what is heard while a first pass runs', () => {
         ownWork: () => false,
         core: {
           spaces: new Map([['s', space]]),
+          mountSeen: () => Promise.resolve(),
           world: {
             foldsCase: false,
             blobs: {},
@@ -206,6 +214,7 @@ describe('a rename another program makes', () => {
         ownWork: () => false,
         core: {
           spaces: new Map([['s', space]]),
+          mountSeen: () => Promise.resolve(),
           world: {
             foldsCase: false,
             blobs: {},
@@ -371,6 +380,7 @@ describe('a space whose folder is gone', () => {
         ownWork: () => false,
         core: {
           spaces: new Map([['s', space]]),
+          mountSeen: () => Promise.resolve(),
           world: {
             foldsCase: false,
             blobs: {},
@@ -416,5 +426,96 @@ describe('a space whose folder is gone', () => {
       expect(removed.mock.calls, goes).toEqual([[files[1]]])
       watching.stop()
     }
+  })
+})
+describe('a space whose folder is a mount point', () => {
+  const files = ['Plan.md', 'Trip/Days.md', 'Idea.md', 'Old.md'].map((rel) => `${ROOT}/${rel}`)
+  const listed = (paths: readonly string[]) => paths.map((path) => ({ path, dir: false, size: 0, mtime: 0, id: null }))
+  const looked = (known: readonly string[]) => {
+    const on: { mounted: boolean | null } = { mounted: true }
+    roots.there = (root) => root === ROOT
+    roots.mounted = (root) => (root === ROOT ? on.mounted : false)
+    const removed = vi.fn(() => Promise.resolve())
+    const entries = new Map<string, object>()
+    const know = (paths: readonly string[]) => {
+      for (const path of paths) {
+        entries.set(path, {
+          id: path,
+          deleted: false,
+          kind: 'note',
+          local_path: path.slice(ROOT.length + 1),
+          mtime: 0,
+          size: 0,
+        })
+      }
+    }
+    know(known)
+    const space = {
+      id: 's',
+      row: { root: ROOT },
+      mounted: false,
+      entries,
+      key: (path: string) => path,
+      at: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
+    }
+    const how = {
+      engine: {
+        removed,
+        ownWork: () => false,
+        core: {
+          spaces: new Map([['s', space]]),
+          mountSeen: (one: typeof space, mounted: boolean) => {
+            one.mounted = mounted
+            return Promise.resolve()
+          },
+          world: {
+            foldsCase: false,
+            blobs: {},
+            join: (root: string, path: string) => `${root}/${path}`,
+            disk: { exists: () => Promise.resolve(false) },
+          },
+        },
+      },
+      ready: () => true,
+    } as unknown as Watching
+    const look = async (paths: readonly string[]) => {
+      listing.answer = () => Promise.resolve(listed(paths))
+      await scanned(how, ROOT)
+    }
+    return { on, removed, space, know, look }
+  }
+  test('deletes nothing when it is looked at unmounted, and is a plain folder again only once a look finds most of its files', async () => {
+    const { on, removed, space, look } = looked(files)
+    await look(files)
+    expect(space.mounted).toBe(true)
+    on.mounted = false
+    await look([])
+    expect(removed).not.toHaveBeenCalled()
+    expect(space.mounted, 'an empty look takes nothing away').toBe(true)
+    await look(files.slice(2))
+    expect(removed, 'half its files is not most').not.toHaveBeenCalled()
+    expect(space.mounted).toBe(true)
+    await look(files.slice(1))
+    expect(space.mounted, 'its files are there in a plain folder now').toBe(false)
+    expect(removed.mock.calls).toEqual([[files[0]]])
+  })
+  test('made on a mount, it is a mount point from its first look, before it holds a file', async () => {
+    const { on, removed, space, know, look } = looked([])
+    await look([])
+    expect(space.mounted).toBe(true)
+    know(files)
+    on.mounted = false
+    await look([])
+    expect(removed).not.toHaveBeenCalled()
+  })
+  test('a look that cannot tell whether it is a mount point changes nothing about it', async () => {
+    const { on, removed, space, look } = looked(files)
+    await look(files)
+    on.mounted = null
+    await look(files)
+    expect(space.mounted).toBe(true)
+    on.mounted = false
+    await look([])
+    expect(removed).not.toHaveBeenCalled()
   })
 })

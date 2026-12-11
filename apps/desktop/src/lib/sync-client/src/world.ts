@@ -34,4 +34,5 @@ export interface World {
   classify?: Classify
   blobs?: Blobs
   lazy?: boolean
+  there?(space: { row: { root: string }; mounted: boolean }): Promise<boolean>
 }

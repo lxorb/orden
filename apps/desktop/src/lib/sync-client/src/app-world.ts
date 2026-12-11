@@ -4,7 +4,8 @@ import { keptMounts } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
 import { holderOf } from '@orden/markdown/pages'
 import { scanSpace } from '../../crate/src/api'
-import { windowsPath } from './places'
+import { type SpaceState, windowsPath } from './places'
+import { spaceThere } from './root-there'
 import { invoke, isDesktop, isNative, joinPath, platform, remote } from './ports'
 import { classifier } from './classify'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
@@ -16,6 +17,11 @@ export interface Telling {
   gone(path: string, kind: FileKind, back?: string): Promise<void>
   written(path: string, fresh: boolean): void
   writing?(path: string, text: string, write: () => Promise<unknown>): Promise<unknown>
+  spaceOf?(path: string): Pick<SpaceState, 'row' | 'mounted'> | null
+}
+async function into(telling: Telling, path: string): Promise<void> {
+  const space = telling.spaceOf?.(path)
+  if (space && !(await spaceThere(space))) throw new Error(`${space.row.root} is not there`)
 }
 function parentOf(path: string): string {
   const at = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
@@ -44,6 +50,7 @@ function diskOf(telling: Telling): Disk {
   return {
     read: (path) => invoke<string>('read_note', { path, ...raw() }).catch(() => null),
     async write(path, text) {
+      await into(telling, path)
       const fresh = !(await stamped(path))
       await invoke('create_folder', { path: parentOf(path), arrived: true }).catch(() => undefined)
       const write = () => invoke('write_note', { path, content: text, arrived: true })
@@ -57,6 +64,7 @@ function diskOf(telling: Telling): Disk {
         () => undefined,
       ),
     async move(from, to, kind) {
+      await into(telling, to)
       await invoke('create_folder', { path: parentOf(to), arrived: true }).catch(() => undefined)
       const hold = kind === 'file' && holderOf(to) !== null
       await telling.holdingWrites(
@@ -76,6 +84,7 @@ function diskOf(telling: Telling): Disk {
       )
     },
     async remove(path, kind) {
+      await into(telling, path)
       if (kind === 'file') {
         const words = await invoke<string>('read_note', { path, ...raw() }).catch(() => null)
         if (words?.trim()) await invoke('snapshot_note', { path, content: words }).catch(() => undefined)
@@ -87,8 +96,14 @@ function diskOf(telling: Telling): Disk {
       await invoke('delete_note', { path })
       await telling.gone(path, kind)
     },
-    trash: (path) => trashed(path, 'file'),
-    mkdir: (path) => invoke('create_folder', { path, arrived: true }).then(() => undefined),
+    trash: async (path) => {
+      await into(telling, path)
+      await trashed(path, 'file')
+    },
+    async mkdir(path) {
+      await into(telling, path)
+      await invoke('create_folder', { path, arrived: true })
+    },
     holds,
     exists: thereOrUnsure,
     evicted: async (path) => (await iCloud()).evictedHere(path),
@@ -196,6 +211,7 @@ export function appWorld(
     list: listed,
     classify: classifier(),
     lazy: !isNative(),
+    ...(isDesktop() ? { there: spaceThere } : {}),
     blobs: {
       async read(path) {
         return await fileBytes(path).catch(() => null)
@@ -205,6 +221,7 @@ export function appWorld(
         return stamp?.len ?? null
       },
       async write(path, bytes) {
+        await into(telling, path)
         const fresh = !(await stamped(path))
         await invoke('create_folder', { path: parentOf(path), arrived: true }).catch(() => undefined)
         await invoke('write_bytes', { path, bytes })

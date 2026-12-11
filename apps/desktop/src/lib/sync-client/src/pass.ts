@@ -568,6 +568,7 @@ function sure(space: SpaceState): EntryRow[] {
   return back
 }
 export async function settleDisk(core: Core, space: SpaceState, sending = false) {
+  if (core.world.there && !(await core.world.there(space))) return
   const forgets: Change[] = []
   const emptied = [...space.emptied].join('\n')
   const moved = await settle(space, {

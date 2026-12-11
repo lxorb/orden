@@ -305,6 +305,9 @@ export function emptiedRow(space: string, emptied: ReadonlySet<string>): MetaRow
   return { key: `${EMPTIED}${space}`, value: JSON.stringify([...emptied]) }
 }
 export const unsureKey = (space: string) => `${UNSURE}${space}`
+const MOUNT = 'mount:'
+export const mountKey = (space: string) => `${MOUNT}${space}`
+export const mountOf = (row: MetaRow): string | null => (row.key.startsWith(MOUNT) ? row.key.slice(MOUNT.length) : null)
 export function unsureOf(row: MetaRow): { space: string; ids: string[] } | null {
   const read = listOf(UNSURE, row)
   return read && { space: read.space, ids: read.list }

@@ -141,6 +141,24 @@ describe('a file changed on another device', () => {
     expect(entry.written_hash).not.toBe('hash:from the account')
   })
 })
+describe('a file changed on another device, in a space whose folder is not there', () => {
+  test('is not brought down while it is away, and is written at a later pass once it is back', async () => {
+    const { disk, entry, space, core, downs } = fixture('old')
+    entry.local_path = 'App.application'
+    entry.written_hash = 'hash:old'
+    entry.file_key = 'hash:new'
+    const on = { there: false }
+    const world = Object.assign(core.world, { there: () => Promise.resolve(on.there) })
+    const room = { full: false, unanswered: new Map() }
+    expect(await settleFiles({ ...core, world } as never, space, () => true, room)).toBe(true)
+    expect(downs).toEqual([])
+    on.there = true
+    expect(await settleFiles({ ...core, world } as never, space, () => true, room)).toBe(true)
+    expect(downs).toEqual(['a'])
+    const written = await disk.readBytes(`${ROOT}/App.application`)
+    expect(new TextDecoder().decode(written ?? new Uint8Array())).toBe('from the account')
+  })
+})
 describe('a file changed here in a space this account can only read', () => {
   function changed(role: string) {
     const made = fixture('old', role)

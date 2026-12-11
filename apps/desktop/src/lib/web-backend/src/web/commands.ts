@@ -817,6 +817,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   path_exists: there,
   file_there: there,
   root_there: there,
+  root_mounted: () => false,
   async let_go_note({ path }) {
     await files.remove(normalise(path))
   },

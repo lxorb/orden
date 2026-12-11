@@ -14,6 +14,23 @@ pub fn identity(path: &Path) -> Option<String> {
         FileId::Inode { device_id, inode_number } => format!("{device_id:x}:{inode_number:x}"),
     })
 }
+#[cfg(windows)]
+pub fn device(path: &Path) -> Option<String> {
+    use file_id::FileId;
+
+    let serial = match file_id::get_file_id(path).ok()? {
+        FileId::HighRes { volume_serial_number, .. } => volume_serial_number,
+        FileId::LowRes { volume_serial_number, .. } => u64::from(volume_serial_number),
+        FileId::Inode { device_id, .. } => device_id,
+    };
+    Some(format!("{serial:x}"))
+}
+#[cfg(unix)]
+pub fn device(path: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+
+    Some(format!("{:x}", std::fs::metadata(path).ok()?.dev()))
+}
 #[cfg(unix)]
 pub fn identity(path: &Path) -> Option<String> {
     use std::os::unix::fs::MetadataExt;

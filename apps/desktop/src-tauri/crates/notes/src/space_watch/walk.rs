@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::identity::identity;
+use super::identity::{device, identity};
 use crate::tree::MAX_ENTRIES;
 use orden_base::clock;
 use orden_base::paths::MAX_DEPTH;
@@ -80,8 +80,16 @@ pub fn says_gone(error: &std::io::Error) -> bool {
             | std::io::ErrorKind::InvalidFilename
     )
 }
+type DeviceOf<'a> = &'a dyn Fn(&Path) -> Option<String>;
 pub fn folder_there(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|meta| meta.is_dir())
+}
+pub fn mount_point(path: &Path) -> Option<bool> {
+    mount_point_by(path, &device)
+}
+fn mount_point_by(path: &Path, device: DeviceOf<'_>) -> Option<bool> {
+    let real = fs::canonicalize(path).ok()?;
+    Some(device(&real)? != device(real.parent()?)?)
 }
 pub fn present(root: &Path, rel: &Path) -> bool {
     !rel.as_os_str().is_empty()
@@ -370,6 +378,21 @@ mod tests {
         assert!(!super::folder_there(&linked));
         assert!(!super::folder_there(&dir.path().join("Plan.md")));
         assert!(!super::folder_there(&dir.path().join("Gone")));
+    }
+    #[test]
+    fn a_root_is_a_mount_point_when_its_device_is_not_its_parents() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("Vault");
+        fs::create_dir_all(&root).expect("a mount point");
+        let real = fs::canonicalize(&root).expect("its real path");
+        let mounted = |path: &Path| Some(if path == real { "fuse" } else { "disk" }.to_owned());
+        let bare = |_: &Path| Some("disk".to_owned());
+        let unknown = |_: &Path| -> Option<String> { None };
+        assert_eq!(super::mount_point_by(&root, &mounted), Some(true));
+        assert_eq!(super::mount_point_by(&root, &bare), Some(false));
+        assert_eq!(super::mount_point_by(&root, &unknown), None, "not known is not no");
+        assert_eq!(super::mount_point(&root), Some(false), "a folder on its parent's volume");
+        assert_eq!(super::mount_point(&dir.path().join("Gone")), None);
     }
     #[test]
     fn an_empty_folder_is_listed_and_one_past_the_limit_is_not() {

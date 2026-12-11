@@ -199,7 +199,7 @@ export async function lostBytes(core: Core, space: SpaceState, ops: readonly Op[
 }
 export async function settleFiles(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
   const blobs = core.world.blobs
-  if (!blobs) return true
+  if (!blobs || (core.world.there && !(await core.world.there(space)))) return true
   for (const entry of [...space.entries.values()]) {
     if (entry.kind !== 'file' || entry.seq === null) continue
     const heardGone = entry.deleted && entry.local_path !== '' && core.touched.has(entry.id)
@@ -315,6 +315,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
 export async function recoverLost(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
   const blobs = core.world.blobs
   if (!blobs?.have || core.world.now() - space.lostCheckedAt < LOST_EVERY) return true
+  if (core.world.there && !(await core.world.there(space))) return true
   space.lostCheckedAt = core.world.now()
   const inStep = [...space.entries.values()].filter(
     (entry) =>

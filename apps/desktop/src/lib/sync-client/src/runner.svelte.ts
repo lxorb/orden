@@ -971,6 +971,7 @@ class Runner {
   }
   private readonly telling: Telling = {
     holdingWrites: (from, run, stalled) => workspace().holdingWrites(from, run, stalled),
+    spaceOf: (path) => (isDesktop() ? (this.current?.placed(path)?.space ?? null) : null),
     moved: async (from, to, kind) => {
       this.own.add(`moved:${from}`)
       try {

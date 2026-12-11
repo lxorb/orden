@@ -10,13 +10,15 @@ import {
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { keptMounts } from '../../web-backend/src/api'
 import { inForeignCopy } from '@orden/sync-core'
-import { isPictureCopy, keptShaped, log, samePath } from '../../platform/src/api'
+import { isPictureCopy, keptShaped, samePath } from '../../platform/src/api'
 import type { Engine } from './engine'
+import type { SpaceState } from './places'
+import { rootMounted, spaceThere } from './root-there'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
 import { relative } from './engine'
 import { madeTwice } from './twins'
-import { invoke, workspace } from './ports'
+import { workspace } from './ports'
 
 const BATCH = 100
 function hidden(path: string): boolean {
@@ -210,25 +212,17 @@ function lockedAlike(from: string, to: string): void {
   const desk = workspace()
   desk.copied(from, to, desk.rootHolding(from), desk.rootHolding(to))
 }
-const toldAway = new Set<string>()
-const rootThere = (root: string) =>
-  invoke<unknown>('root_there', { path: root }).then(
-    (there) => there === true,
-    () => false,
-  )
-async function goneFromItsSpace(engine: Engine, root: string | undefined, path: string): Promise<boolean> {
-  if (root === undefined || (await engine.core.world.disk.exists(path))) return false
-  if (await rootThere(root)) {
-    toldAway.delete(root)
-    return true
-  }
-  if (!toldAway.has(root)) log('warn', `${root} is not there, so nothing in it is taken as deleted`)
-  toldAway.add(root)
-  return false
+async function goneFromItsSpace(
+  engine: Engine,
+  space: Pick<SpaceState, 'row' | 'mounted'> | undefined,
+  path: string,
+): Promise<boolean> {
+  if (space === undefined || (await engine.core.world.disk.exists(path))) return false
+  return await spaceThere(space)
 }
 async function gone(engine: Engine, path: string): Promise<void> {
   if (engine.ownWork(path) || !engine.entryAt(path)) return
-  if (!(await goneFromItsSpace(engine, engine.placed(path)?.space.row.root, path))) return
+  if (!(await goneFromItsSpace(engine, engine.placed(path)?.space, path))) return
   await engine.removed(path)
 }
 async function came(engine: Engine, path: string, dir: boolean): Promise<void> {
@@ -258,14 +252,17 @@ export async function scanned(how: Watching, root: string): Promise<void> {
   const inside = await (await keptMounts()).listInternal(root)
   const listed = inside ?? (keptShaped(root) ? null : await scanSpace(root))
   if (!listed) return
+  const known = [...space.entries.values()].filter(
+    (entry) => entry.local_path && !entry.deleted && !hidden(entry.local_path) && !inForeignCopy(entry.local_path),
+  )
   const seen = new Set<string>()
   const unread: string[] = []
   for (const one of listed) {
     const inside = relative(root, one.path, engine.core.world.foldsCase)
     if (inside === null) continue
     if (one.unlisted) unread.push(`${space.key(inside)}/`)
-    if (!kept(engine, inside, one.dir)) continue
     seen.add(space.key(inside))
+    if (!kept(engine, inside, one.dir)) continue
     const entry = space.at(inside)
     if (!entry) {
       if (!engine.ownWork(one.path)) await made(engine, one.path, one.dir)
@@ -274,12 +271,15 @@ export async function scanned(how: Watching, root: string): Promise<void> {
       await engine.stamped(one.path, one.mtime, one.size)
     }
   }
+  const mounted = await rootMounted(root)
+  const most = known.filter((entry) => seen.has(space.key(entry.local_path))).length * 2 > known.length
+  if (mounted === true || (mounted === false && most)) await engine.core.mountSeen(space, mounted)
   for (const entry of [...space.entries.values()]) {
     if (!entry.local_path || entry.deleted || seen.has(space.key(entry.local_path))) continue
     if (hidden(entry.local_path) || inForeignCopy(entry.local_path)) continue
     if (unread.some((folder) => space.key(entry.local_path).startsWith(folder))) continue
     const full = engine.core.world.join(root, entry.local_path)
-    if (engine.ownWork(full) || !(await goneFromItsSpace(engine, root, full))) continue
+    if (engine.ownWork(full) || !(await goneFromItsSpace(engine, space, full))) continue
     await engine.removed(full)
   }
   const disk = engine.core.world.disk

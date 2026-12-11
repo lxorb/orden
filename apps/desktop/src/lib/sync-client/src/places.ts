@@ -127,6 +127,7 @@ export class SpaceState {
   lostCheckedAt = -Infinity
   readonly emptied = new Set<string>()
   readonly unsure = new Set<string>()
+  mounted = false
   readonly settling = new Set<string>()
   private shownCache: TreeState | null = null
   private pathsCache: Map<string, string> | null = null

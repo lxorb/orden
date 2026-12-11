@@ -32,8 +32,11 @@ export function readFine(core: Core, id: string): void {
   core.unreadFor.delete(id)
   core.unsyncedTold.delete(id)
 }
-export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, error: unknown): void {
+function wantAgain(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): void {
   core.wanted(space.id).set(entry.id, { docSeq: doc.pulled, epoch: doc.epoch })
+}
+export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, error: unknown): void {
+  wantAgain(core, space, entry, doc)
   const times = (core.unwrittenFor.get(entry.id) ?? 0) + 1
   core.unwrittenFor.set(entry.id, times)
   if (times >= READS_TO_TELL) saidUnsynced(core, entry)
@@ -82,7 +85,8 @@ export async function project(
     if (was?.trim()) await core.world.disk.keep(full, was)
     await core.world.disk.write(full, text)
   } catch (error) {
-    notWritten(core, space, entry, doc, error)
+    if (core.world.there && !(await core.world.there(space))) wantAgain(core, space, entry, doc)
+    else notWritten(core, space, entry, doc, error)
     return []
   }
   if (core.unwrittenFor.delete(entry.id)) readFine(core, entry.id)

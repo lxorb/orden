@@ -10,6 +10,8 @@ import {
   emptiedOf,
   unsureKey,
   unsureOf,
+  mountKey,
+  mountOf,
   keepingOf,
   keepKey,
   numbersKey,
@@ -128,6 +130,7 @@ export class Core {
     const unsures = new Map<string, string[]>()
     const keepings = new Map<string, Keeping>()
     const useds = new Map<string, [string, Used][]>()
+    const mounteds = new Set<string>()
     for (const row of meta) {
       const keeping = keepingOf(row)
       if (keeping) keepings.set(keeping.space, keeping.keeping)
@@ -139,6 +142,8 @@ export class Core {
       if (emptied) emptieds.set(emptied.space, emptied.paths)
       const unsure = unsureOf(row)
       if (unsure) unsures.set(unsure.space, unsure.ids)
+      const mounted = mountOf(row)
+      if (mounted !== null) mounteds.add(mounted)
       const read = numbersOf(row)
       if (read) core.numbers.set(read.id, read.numbers)
       const binned = binnedOf(row)
@@ -188,6 +193,7 @@ export class Core {
       state.gone = gones.get(space.space_id) ?? state.gone
       for (const path of emptieds.get(space.space_id) ?? []) state.emptied.add(path)
       for (const id of unsures.get(space.space_id) ?? []) state.unsure.add(id)
+      state.mounted = mounteds.has(space.space_id)
       state.keeping = keepings.get(space.space_id) ?? state.keeping
       for (const [id, one] of useds.get(space.space_id) ?? []) state.keeping.used.took(id, one)
       core.spaces.set(space.space_id, state)
@@ -276,8 +282,16 @@ export class Core {
       remove('meta', goneKey(spaceId)),
       remove('meta', unsureKey(spaceId)),
       remove('meta', keepKey(spaceId)),
+      remove('meta', mountKey(spaceId)),
     )
     return changes
+  }
+  mountSeen(space: SpaceState, mounted: boolean): Promise<void> {
+    if (space.mounted === mounted) return Promise.resolve()
+    space.mounted = mounted
+    return this.commit([
+      mounted ? put('meta', { key: mountKey(space.id), value: 1 }) : remove('meta', mountKey(space.id)),
+    ])
   }
   rootMoved(spaceId: string, root: string): Change[] {
     const space = this.spaces.get(spaceId)
