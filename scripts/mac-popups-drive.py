@@ -9,6 +9,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -40,13 +41,14 @@ html,body{margin:0;height:100%;background:#fff;font:16px sans-serif}
 <script>
 const field = document.getElementById('field')
 const day = document.getElementById('day')
-let last = null, composing = ''
+let last = null, composing = '', moved = 0, moves = []
 const box = (one) => { const b = one.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } }
 const say = () => fetch('/said', { method: 'POST', body: JSON.stringify({
-  last, composing, value: field.value, focus: document.activeElement && document.activeElement.id,
+  last, moves, composing, value: field.value, focus: document.activeElement && document.activeElement.id,
   boxes: Object.fromEntries(['field', 'pick', 'day', 'tip'].map((id) => [id, box(document.getElementById(id))])),
 }) }).catch(() => {})
 for (const kind of ['mousemove', 'mousedown']) addEventListener(kind, (e) => { last = [e.type, e.clientX, e.clientY]; say() }, true)
+addEventListener('mousemove', (e) => { moves = [...moves.slice(-7), [++moved, e.clientX, e.clientY, e.screenX, e.screenY]] }, true)
 field.addEventListener('focus', () => { field.value = 'placed'; setTimeout(() => field.setSelectionRange(6, 6)) })
 field.addEventListener('compositionupdate', (e) => { composing = e.data; say() })
 field.addEventListener('compositionend', () => { composing = ''; say() })
@@ -237,14 +239,17 @@ class Drive:
         time.sleep(0.5)
         page = self.place()
         spot = (page["x"] + page["width"] * 0.75, page["y"] + 14)
-        SAID.pop("last", None)
+        before = max((one[0] for one in SAID.get("moves") or []), default=0)
         point((spot[0] - 3, spot[1]))
         point(spot)
-        heard = self.said(lambda s: s.get("last") and s["last"][0] == "mousemove" and "boxes" in s)
-        if not heard.get("last") or "boxes" not in heard:
-            self.wrong.append(f"{case}: the page heard no pointer over {shown(page)}")
+        at = lambda one: one[0] > before and abs(one[3] - spot[0]) <= 1.5 and abs(one[4] - spot[1]) <= 1.5  # noqa: E731
+        heard = self.said(lambda s: "boxes" in s and any(at(one) for one in s.get("moves") or []))
+        there = [one for one in heard.get("moves") or [] if at(one)]
+        if not there or "boxes" not in heard:
+            told = ", ".join(f"client [{m[1]}, {m[2]}] screen [{m[3]}, {m[4]}]" for m in heard.get("moves") or [] if m[0] > before)
+            self.wrong.append(f"{case}: the page heard no pointer at [{spot[0]:.0f}, {spot[1]:.0f}] over {shown(page)}, only moves at {told or 'nothing'}")
             return
-        origin = (spot[0] - heard["last"][1], spot[1] - heard["last"][2])
+        origin = (spot[0] - there[-1][1], spot[1] - there[-1][2])
         self.note(case, "the page under the pointer", abs(origin[0] - page["x"]) <= 2 and abs(origin[1] - page["y"]) <= 2, f"its pane at {shown(page)}, the page at [{origin[0]:.0f}, {origin[1]:.0f}]")
         boxes = {name: rect(origin[0] + b["x"], origin[1] + b["y"], b["width"], b["height"]) for name, b in heard["boxes"].items()}
         field = boxes["field"]
@@ -348,7 +353,21 @@ class Drive:
         self.note(case, "the tooltip", None if got is None else near(got["box"], mouse, 60), f"the pointer at [{at[0]:.0f}, {at[1]:.0f}], the tooltip at {shown(got['box']) if got else 'nowhere'}")
         point((origin[0] + page["width"] * 0.75, origin[1] + page["height"] * 0.6))
         time.sleep(0.3)
-STAGES = {
+def told(script: str) -> str:
+    return subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=30, check=False).stdout.strip()
+def took_front(seconds: float) -> bool | str:
+    told('tell application "Finder"\nactivate\nmake new Finder window\nend tell')
+    stop = time.monotonic() + 10
+    while (front := told('tell application "System Events" to get name of first process whose frontmost is true')) != "Finder" and time.monotonic() < stop:
+        time.sleep(0.3)
+    if front != "Finder":
+        return f"Finder did not take the front: {front or 'nothing'} is in front"
+    print(f"Finder took the front for {seconds:.0f} s", flush=True)
+    time.sleep(seconds)
+    told('tell application "Finder" to close every window')
+    return True
+STAGES: dict[str, str | None] = {
+    "another app took the front": None,
     "split": """
 const ws = orden.workspace
 ws.openBlank('Note', '# Note')
@@ -408,6 +427,9 @@ def main() -> int:
     url = f"http://127.0.0.1:{site.server_address[1]}/pops"
     config = config_of(args.identifier)
     fresh(config)
+    front = took_front(6)
+    if front is not True:
+        raise SystemExit(front)
     secret = secrets.token_hex(32)
     (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
     spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-popups-spaces-"))
@@ -428,9 +450,9 @@ def main() -> int:
         drive = Drive(app, process.pid, web)
         print(f"typing with {drive.typing}", flush=True)
         AXUIElementSetAttributeValue(drive.ax_app, "AXManualAccessibility", True)
-        drive.measure("placed")
+        drive.measure("placed after another app took the front")
         for case, code in STAGES.items():
-            said = app.eval(code % {"web": json.dumps(web)})
+            said = took_front(6) if code is None else app.eval(code % {"web": json.dumps(web)})
             if said is not True:
                 drive.wrong.append(f"{case}: the app could not be brought there: {said}")
                 continue
