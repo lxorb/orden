@@ -279,6 +279,21 @@ describe('a repeating todo', () => {
     }
     expect(store.todo(id)).toEqual(before)
   })
+  test('ticked, it shows its next date and its one done copy before the disk has the tick', async () => {
+    const disk = new HeldDisk()
+    const { store, open } = world(null, new Map([['', disk]]))
+    await open(null)
+    const made = await store.add({ title: 'Pay rent', repeat: 'every month', deadline: '2026-11-15' })
+    if (!made.ok) throw new Error(made.error.message)
+    disk.holding = true
+    const ticking = store.update(made.value.id, { done: true })
+    await vi.waitFor(() => expect(disk.waiting).toHaveLength(1))
+    expect(store.todo(made.value.id)).toMatchObject({ deadline: '2026-12-15', done: false })
+    expect(store.todos.filter((one) => one.done).map((one) => one.deadline)).toEqual(['2026-11-15'])
+    disk.holding = false
+    disk.waiting.shift()?.()
+    await ticking
+  })
   test('its rule reaches another device of the user', async () => {
     const server = new MemoryTodoServer()
     const one = world(server)
@@ -354,6 +369,23 @@ describe('tasks-model contract', () => {
     while (disk.waiting.length) disk.waiting.shift()?.()
     await Promise.all([typing, following])
     expect(store.todo(id)?.description).toBe('[[Roadmap]] and the budget')
+  })
+  test('a write shows in the todos before the disk has it, and todos added at once each get their own place', async () => {
+    const disk = new HeldDisk()
+    const { store, open } = world(null, new Map([['', disk]]))
+    await open(null)
+    const made = await store.add({ title: 'Call Sam' })
+    if (!made.ok) throw new Error(made.error.message)
+    disk.holding = true
+    const writing = store.update(made.value.id, { title: 'Call Sam today' })
+    await vi.waitFor(() => expect(disk.waiting).toHaveLength(1))
+    expect(store.todo(made.value.id)?.title).toBe('Call Sam today')
+    disk.holding = false
+    disk.waiting.shift()?.()
+    await writing
+    const both = await Promise.all([store.add({ title: 'a' }), store.add({ title: 'b' })])
+    const orders = both.map((one) => (one.ok ? one.value.order : null))
+    expect(new Set(orders).size).toBe(2)
   })
   test('nothing under src reaches the shell: only contracts, sync-core, the held database and the task line and links of markdown', () => {
     const src = join(import.meta.dirname, '..', 'src')
@@ -648,7 +680,7 @@ describe('tasks-model contract', () => {
     paging = true
     const pulling = two.exchange()
     await vi.waitFor(() => expect(pages).toBe(2))
-    expect(two.board.grouping).toBe('label')
+    expect(two.board.grouping).toBe('priority')
     const first = two.arrange({ columns: { label: ['x', ''] } })
     await two.arrange({ done: true })
     await first
@@ -714,7 +746,7 @@ describe('tasks-model contract', () => {
     paging = true
     const pulling = two.exchange()
     await vi.waitFor(() => expect(pages).toBe(2))
-    expect(two.todo(id)?.labels).toEqual(['home'])
+    expect(two.todo(id)?.labels).toEqual(['home', 'far'])
     const tick = (subtask: string) => (now: Todo) => ({
       subtasks: now.subtasks.map((one) => (one.id === subtask ? { ...one, done: true } : one)),
     })

@@ -98,7 +98,7 @@ export class TodoRecords {
     return changed
   }
   private async kept(touched: readonly Kept[]): Promise<void> {
-    if (touched.length) this.over(await this.disk.put(touched))
+    if (touched.length && this.over(await this.disk.put(touched))) this.told()
   }
   async change(changes: readonly { id: string; fields: InboxFields }[]): Promise<void> {
     if (!changes.length) return
@@ -113,13 +113,12 @@ export class TodoRecords {
       this.held.set(change.id, kept)
       touched.push(kept)
     }
-    await this.kept(touched)
     this.told()
+    await this.kept(touched)
   }
   async adopt(items: readonly Kept[]): Promise<void> {
     if (!items.length) return
     await this.kept(items.map((one) => ({ ...one, dirty: Object.keys(one.fields) })))
-    this.told()
   }
   private sending(): InboxChange[] {
     const out: InboxChange[] = []
@@ -165,7 +164,6 @@ export class TodoRecords {
       }
       await this.kept(cleared)
     }
-    let changed = false
     for (let page = 0; page < MOST_PAGES; page += 1) {
       const got = await server.pull(this.cursor)
       if (!got) return false
@@ -183,13 +181,12 @@ export class TodoRecords {
         this.held.set(item.id, kept)
         touched.push(kept)
       }
+      if (touched.length) this.told()
       await this.kept(touched)
-      changed ||= touched.length > 0
       this.cursor = Math.max(this.cursor, got.cursor)
       await this.disk.keepCursor(this.cursor)
       if (!got.more) break
     }
-    if (changed) this.told()
     return true
   }
 }
