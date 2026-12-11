@@ -21,6 +21,7 @@ import {
 import { noteUnusedBy } from '../../../sync-server-engine/src/api'
 import {
   admit,
+  blockedPost,
   type Asker,
   type Effects,
   type EventRow,
@@ -29,7 +30,6 @@ import {
   metaOf,
   place,
   placedEvent,
-  takenBack,
   withdraw,
   readMeta,
   ROLE,
@@ -336,8 +336,9 @@ export class ChatLog implements DurableObject {
     if (refused) return { t: 'refused', id: event.id, error: refused }
     if (!(await this.holds(person, event))) return { t: 'refused', id: event.id, error: INVALID }
     if (event.kind === 'schedule' && event.sendAt > at + FLUSH_EVERY) {
-      await this.schedule(person, event)
-      return { t: 'placed', id: event.id, seq: 0, at: event.sendAt }
+      return (await this.schedule(person, event)) === 'invalid'
+        ? { t: 'refused', id: event.id, error: INVALID }
+        : { t: 'placed', id: event.id, seq: 0, at: event.sendAt }
     }
     const now = event.kind === 'schedule' ? event.post : event
     const answer = await this.placeNow(person, now, at, from)
@@ -360,12 +361,16 @@ export class ChatLog implements DurableObject {
       note(`chat ${this.chatId()} blockers`, error, null)
       return new Set<string>()
     })
-    const placed = this.ctx.storage.transactionSync(() => {
-      if (event.kind === 'post' && takenBack(this.sql, event.message, person.who)) return null
+    const placed = this.ctx.storage.transactionSync((): Answer | (ReturnType<typeof place> & { called: Who[] }) => {
+      const had = placedEvent(this.sql, event.id)
+      if (had) return { t: 'placed', id: had.id, seq: had.seq, at: had.at }
+      const blocked = event.kind === 'post' ? blockedPost(this.sql, event, person.who) : null
+      if (blocked === 'settled') return { t: 'placed', id: event.id, seq: 0, at }
+      if (blocked) return { t: 'refused', id: event.id, error: INVALID }
       const placed = place(this.sql, event, person, at)
       return { ...placed, called: this.noted(placed.logged, placed.effects, blockers) }
     })
-    if (!placed) return { t: 'placed', id: event.id, seq: 0, at }
+    if ('t' in placed) return placed
     const { logged, effects, called } = placed
     this.everyone({ t: 'events', events: [logged] }, from, hiddenEvent(logged, () => true) ? blockers : undefined)
     await this.after(logged, effects, called, blockers)
@@ -454,7 +459,10 @@ export class ChatLog implements DurableObject {
     const row = this.sql.exec<{ send_at: number }>('select send_at from scheduled where id = ?', id).toArray()[0]
     return row ? { t: 'placed', id, seq: 0, at: row.send_at } : null
   }
-  private async schedule(person: Person, event: Extract<Event, { kind: 'schedule' }>) {
+  private async schedule(
+    person: Person,
+    event: Extract<Event, { kind: 'schedule' }>,
+  ): Promise<'settled' | 'invalid' | null> {
     const sql = this.sql
     const before = sql
       .exec<{ post: string }>(
@@ -464,8 +472,9 @@ export class ChatLog implements DurableObject {
       )
       .toArray()
       .flatMap((row) => filesOfHeld(JSON.parse(row.post) as Post))
-    const held = this.ctx.storage.transactionSync(() => {
-      if (takenBack(sql, event.post.message, person.who)) return false
+    const blocked = this.ctx.storage.transactionSync(() => {
+      const blocked = blockedPost(sql, event.post, person.who)
+      if (blocked) return blocked
       sql.exec(
         `delete from scheduled_tries where id in (
            select id from scheduled where message = ? and author = ?
@@ -484,15 +493,16 @@ export class ChatLog implements DurableObject {
         event.sendAt,
         JSON.stringify(event.post),
       )
-      return true
+      return null
     })
-    if (!held) return
+    if (blocked) return blocked
     const still = new Set(filesOfHeld(event.post))
     await this.heldNoMore(
       person.who,
       before.filter((hash) => !still.has(hash)),
     )
     await this.plan()
+    return null
   }
   private async unschedule(who: Who, message: string, still?: Post): Promise<boolean> {
     const row = this.sql

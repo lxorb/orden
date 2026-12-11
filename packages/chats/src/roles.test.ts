@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Action, type Judged, judged, may, mayEvent } from './roles'
-import type { Event, Message, Post, Posting, Role } from './types'
+import { type Action, type Judged, judged, may, mayEvent, samePost } from './roles'
+import type { Event, FileRef, Message, Poll, Post, Posting, Role } from './types'
 
 const TABLE: [Action, Posting, [boolean, boolean, boolean]][] = [
   ['read', 'writers', [true, true, true]],
@@ -115,5 +115,40 @@ describe('the order the account judges an event in', () => {
   )
   it('tells a writer that only the owner posts now', () => {
     expect(judged({ who: 'user:ana', role: 'write' }, post, null, 'owner', false)).toBe('posting')
+  })
+})
+describe('two posts of one message say the same', () => {
+  const file: FileRef = { hash: 'f'.repeat(64), name: 'a.png', size: 1, type: 'image/png', width: 4 }
+  const poll: Poll = { question: 'q', answers: ['a', 'b'], several: false }
+  const post: Post = { kind: 'post', id: 'e1', message: 'm1', body: 'hi', parent: 'm0', files: [file], poll }
+  it('when their words, files, poll, parent, quote and place match, whatever their ids, mentions or preview', () => {
+    expect(
+      samePost(post, {
+        ...post,
+        id: 'e2',
+        mentions: ['user:ana'],
+        preview: { url: 'https://orden.so', title: 'Orden' },
+      }),
+    ).toBe(true)
+  })
+  it('whatever order the keys of a file or a poll were written in', () => {
+    const files: FileRef[] = [{ width: 4, type: 'image/png', size: 1, name: 'a.png', hash: 'f'.repeat(64) }]
+    expect(samePost(post, { ...post, files, poll: { several: false, answers: ['a', 'b'], question: 'q' } })).toBe(true)
+  })
+  const bare: Post = { kind: 'post', id: 'e1', message: 'm1', body: 'hi', parent: 'm0', files: [file] }
+  const others: [string, Post][] = [
+    ['words', { ...post, body: 'hello' }],
+    ['files', { ...post, files: [] }],
+    ['file names', { ...post, files: [{ ...file, name: 'b.png' }] }],
+    ['file bytes', { ...post, files: [{ ...file, hash: 'e'.repeat(64) }] }],
+    ['poll answers', { ...post, poll: { ...poll, answers: ['b', 'a'] } }],
+    ['poll kinds', { ...post, poll: { ...poll, several: true } }],
+    ['polls', bare],
+    ['parents', { ...post, parent: 'm9' }],
+    ['quotes', { ...post, quote: 'm9' }],
+    ['places', { ...post, alsoToChat: true }],
+  ]
+  it.each(others)('not when their %s differ', (_, other) => {
+    expect([samePost(post, other), samePost(other, post)]).toEqual([false, false])
   })
 })

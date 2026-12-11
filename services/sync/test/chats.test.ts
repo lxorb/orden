@@ -167,6 +167,41 @@ describe('chats', () => {
     vi.useRealTimers()
     env.close()
   })
+  function holdOnce(words: string) {
+    const db = env.DB
+    let there: () => void = () => undefined
+    let go: () => void = () => undefined
+    const reached = new Promise<void>((done) => (there = done))
+    const gate = new Promise<void>((done) => (go = done))
+    let held = false
+    const late = <T extends object>(statement: T): T =>
+      new Proxy(statement, {
+        get(target, key) {
+          const value: unknown = Reflect.get(target, key, target)
+          if (typeof value !== 'function') return value
+          if (key === 'bind') return (...given: unknown[]) => late(value.apply(target, given) as T)
+          if (key !== 'first' && key !== 'all' && key !== 'run') return value.bind(target) as unknown
+          return async (...given: unknown[]) => {
+            there()
+            await gate
+            return value.apply(target, given) as unknown
+          }
+        },
+      })
+    env.DB = new Proxy(db, {
+      get(target, key) {
+        const value: unknown = Reflect.get(target, key, target)
+        if (key !== 'prepare' || typeof value !== 'function') return value
+        return (query: string) => {
+          const statement = value.call(target, query) as D1PreparedStatement
+          if (held || !query.includes(words)) return statement
+          held = true
+          return late(statement)
+        }
+      },
+    })
+    return { reached, go }
+  }
   describe('made and listed', () => {
     test('a writer makes one and is answered with its pointer; a reader cannot', async () => {
       const made = await makeChat()
@@ -526,41 +561,6 @@ describe('chats', () => {
       expect((await send(people.writer, chat, edit)).results[0]).toMatchObject({ refused: 'gone' })
       expect((await send(people.reader, chat, edit)).results[0]).toMatchObject({ refused: 'gone' })
     })
-    function holdOnce(words: string) {
-      const db = env.DB
-      let there: () => void = () => undefined
-      let go: () => void = () => undefined
-      const reached = new Promise<void>((done) => (there = done))
-      const gate = new Promise<void>((done) => (go = done))
-      let held = false
-      const late = <T extends object>(statement: T): T =>
-        new Proxy(statement, {
-          get(target, key) {
-            const value: unknown = Reflect.get(target, key, target)
-            if (typeof value !== 'function') return value
-            if (key === 'bind') return (...given: unknown[]) => late(value.apply(target, given) as T)
-            if (key !== 'first' && key !== 'all' && key !== 'run') return value.bind(target) as unknown
-            return async (...given: unknown[]) => {
-              there()
-              await gate
-              return value.apply(target, given) as unknown
-            }
-          },
-        })
-      env.DB = new Proxy(db, {
-        get(target, key) {
-          const value: unknown = Reflect.get(target, key, target)
-          if (key !== 'prepare' || typeof value !== 'function') return value
-          return (query: string) => {
-            const statement = value.call(target, query) as D1PreparedStatement
-            if (held || !query.includes(words)) return statement
-            held = true
-            return late(statement)
-          }
-        },
-      })
-      return { reached, go }
-    }
     test('a scheduled post taken back while it is being sent is not placed', async () => {
       const chat = await chatOfOwner()
       const later = postOf('at nine')
@@ -631,6 +631,102 @@ describe('chats', () => {
           String(arrived),
         ).toEqual(arrived ? ['post', 'delete'] : [])
       }
+    })
+  })
+  describe('two posts of one message (lxorb/orden-issues#2179)', () => {
+    const scheduledOf = async (chat: string) =>
+      (await call<{ scheduled: unknown[] }>(env, `/v2/chats/${chat}/scheduled`, { token: people.writer })).json
+        .scheduled
+    test('one post sent twice at once is placed once, and both sends hear its place', async () => {
+      const chat = await chatOfOwner()
+      const post = postOf('twice')
+      const blocking = holdOnce('from chat_blocks where blocked')
+      const placing = send(people.writer, chat, post)
+      await blocking.reached
+      expect((await send(people.writer, chat, post)).results[0]).toMatchObject({ seq: 1 })
+      blocking.go()
+      expect((await placing).results[0]).toMatchObject({ seq: 1 })
+      expect((await events(people.owner, chat)).events.map((one) => one.id)).toEqual([post.id])
+    })
+    test('a second post of their own message is settled for the author, and refused for anyone else', async () => {
+      for (const who of ['writer', 'linkWriter'] as const) {
+        const chat = await chatOfOwner()
+        const first = postOf('now')
+        const second = { ...first, id: id() }
+        const blocking = holdOnce('from chat_blocks where blocked')
+        const placing = send(people[who], chat, first)
+        await blocking.reached
+        expect((await send(people.writer, chat, second)).results[0], who).toMatchObject({ seq: 1 })
+        blocking.go()
+        expect((await placing).results[0], who).toMatchObject(who === 'writer' ? { seq: 0 } : { refused: 'invalid' })
+        expect(
+          (await events(people.owner, chat)).events.map((one) => one.id),
+          who,
+        ).toEqual([second.id])
+      }
+    })
+    test('Send now of a scheduled post leaves one post and nothing held, whether it or the alarm comes first', async () => {
+      for (const first of ['send now', 'alarm'] as const) {
+        const chat = await chatOfOwner()
+        const later = postOf('at nine')
+        await send(people.writer, chat, { kind: 'schedule', id: id(), sendAt: T0 + 260_000, post: later })
+        at(260_000)
+        const now = { ...postOf('at nine'), message: later.message }
+        if (first === 'alarm') {
+          await fire(logs.of(chat))
+          expect((await send(people.writer, chat, now)).results[0], first).toMatchObject({ seq: 0 })
+        } else {
+          const sending = holdOnce('u.id = ?1')
+          const firing = fire(logs.of(chat))
+          await sending.reached
+          expect((await send(people.writer, chat, now)).results[0], first).toMatchObject({ seq: 1 })
+          sending.go()
+          await firing
+        }
+        expect(
+          (await events(people.owner, chat)).events.map((one) => one.kind),
+          first,
+        ).toEqual(['post'])
+        expect(await scheduledOf(chat), first).toEqual([])
+        at(200_000)
+      }
+    })
+    test('a second post of their own message in other words is refused, sent or scheduled, and the chat keeps the first', async () => {
+      const chat = await chatOfOwner()
+      const later = postOf('old words')
+      await send(people.writer, chat, { kind: 'schedule', id: id(), sendAt: T0 + 260_000, post: later })
+      at(260_000)
+      await fire(logs.of(chat))
+      const rewritten = { ...postOf('new words'), message: later.message }
+      const again = { kind: 'schedule', id: id(), sendAt: T0 + 900_000, post: rewritten }
+      expect((await send(people.writer, chat, again)).results[0]).toMatchObject({ refused: 'invalid' })
+      expect((await send(people.writer, chat, rewritten)).results[0]).toMatchObject({ refused: 'invalid' })
+      expect((await send(people.writer, chat, { ...later, id: id() })).results[0]).toMatchObject({ seq: 0 })
+      expect((await state(people.owner, chat)).messages.map((one) => one.body)).toEqual(['old words'])
+      expect(await scheduledOf(chat)).toEqual([])
+    })
+    test('a post held for later is not held once its author’s post of it came while its files were looked up', async () => {
+      const chat = await chatOfOwner()
+      const bytes = new Uint8Array([7, 7, 7, 7])
+      const digest = await crypto.subtle.digest('SHA-256', bytes)
+      const hash = [...new Uint8Array(digest)].map((one) => one.toString(16).padStart(2, '0')).join('')
+      await call(env, `/v2/blobs/${hash}`, {
+        method: 'PUT',
+        token: people.writer,
+        raw: bytes,
+        headers: { 'content-type': 'image/png' },
+      })
+      const later = postOf('later', { files: [{ hash, name: 'figure.png', size: 4, type: 'image/png' }] })
+      const looking = holdOnce('from blobs where user_id')
+      const held = { kind: 'schedule', id: id(), sendAt: T0 + 900_000, post: later }
+      const scheduling = send(people.writer, chat, held)
+      await looking.reached
+      expect((await send(people.writer, chat, { ...later, id: id() })).results[0]).toMatchObject({
+        seq: 1,
+      })
+      looking.go()
+      expect((await scheduling).results[0]).toMatchObject({ seq: 0 })
+      expect(await scheduledOf(chat)).toEqual([])
     })
   })
   describe('live', () => {

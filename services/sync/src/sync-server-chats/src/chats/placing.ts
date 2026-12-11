@@ -1,5 +1,5 @@
-import { apply, chatState, judged } from '@orden/chats'
-import type { Event, FileRef, Logged, Mention, Message, Meta, Preview, Role, Who } from '@orden/chats'
+import { apply, chatState, judged, samePost } from '@orden/chats'
+import type { Event, FileRef, Logged, Mention, Message, Meta, Post, Preview, Role, Who } from '@orden/chats'
 import { BURST_POSTS, BURST_SECONDS, EVENTS_A_MINUTE } from '@orden/chats/limits'
 import type { Refusal } from '@orden/chats/wire'
 
@@ -89,7 +89,7 @@ function paced(sql: SqlStorage, who: Who, kind: string, most: number, window: nu
 function targetOf(event: Event): string | null {
   return 'target' in event ? event.target : null
 }
-export function takenBack(sql: SqlStorage, message: string, who: Who): boolean {
+function takenBack(sql: SqlStorage, message: string, who: Who): boolean {
   return (
     sql
       .exec(
@@ -126,9 +126,8 @@ export function admit(sql: SqlStorage, event: Event, asker: Asker, at: number): 
     if (event.close && !mine) return 'role'
   }
   if (post) {
-    if (messageIn(sql, post.message) || heldFor(sql, post.message, asker.who) === 'other') {
-      return 'invalid'
-    }
+    const blocked = blockedPost(sql, post, asker.who)
+    if (blocked) return blocked
     for (const named of [post.parent, post.quote]) {
       if (named !== undefined && !(messageIn(sql, named)?.deleted === false)) return 'gone'
     }
@@ -141,6 +140,17 @@ export function admit(sql: SqlStorage, event: Event, asker: Asker, at: number): 
 }
 export function withdraw(sql: SqlStorage, message: string, who: Who): void {
   sql.exec('insert or ignore into withdrawn (message, author) values (?, ?)', message, who)
+}
+export function blockedPost(sql: SqlStorage, post: Post, who: Who): 'settled' | 'invalid' | null {
+  if (takenBack(sql, post.message, who)) return 'settled'
+  const placed = sql
+    .exec<{ author: string; body: string }>(
+      "select author, body from events where message = ? and kind = 'post'",
+      post.message,
+    )
+    .toArray()[0]
+  if (placed) return placed.author === who && samePost(JSON.parse(placed.body) as Post, post) ? 'settled' : 'invalid'
+  return heldFor(sql, post.message, who) === 'other' ? 'invalid' : null
 }
 function heldFor(sql: SqlStorage, message: string, who: Who): 'mine' | 'other' | null {
   const row = sql.exec<{ author: string }>('select author from scheduled where message = ?', message).toArray()[0]

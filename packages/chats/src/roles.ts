@@ -1,4 +1,4 @@
-import type { Event, Message, Posting, Role, Who } from './types'
+import type { Event, FileRef, Message, Poll, Post, Posting, Role, Who } from './types'
 
 export type Action =
   'read' | 'post' | 'edit-own' | 'delete-own' | 'delete-any' | 'pin' | 'topic' | 'posting' | 'slowmode'
@@ -65,4 +65,27 @@ export function judged(
     return asker.role !== 'read' && posts(event) && posting === 'owner' ? 'posting' : 'role'
   }
   return null
+}
+const sameFile = (one: FileRef, other: FileRef | undefined) =>
+  one.hash === other?.hash && one.name === other.name && one.size === other.size && one.type === other.type
+const samePoll = (one: Poll | undefined, other: Poll | undefined) =>
+  one === undefined || other === undefined
+    ? one === other
+    : one.question === other.question &&
+      one.several === other.several &&
+      one.ends === other.ends &&
+      one.answers.length === other.answers.length &&
+      one.answers.every((answer, at) => answer === other.answers[at])
+export function samePost(one: Post, other: Post): boolean {
+  const files = one.files ?? []
+  const others = other.files ?? []
+  return (
+    one.body === other.body &&
+    one.parent === other.parent &&
+    one.quote === other.quote &&
+    (one.alsoToChat === true) === (other.alsoToChat === true) &&
+    files.length === others.length &&
+    files.every((file, at) => sameFile(file, others[at])) &&
+    samePoll(one.poll, other.poll)
+  )
 }

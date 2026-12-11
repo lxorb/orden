@@ -1,4 +1,14 @@
-import { apply, chatState, type Event, judged, type Logged, type Message, type Who } from '@orden/chats'
+import {
+  apply,
+  chatState,
+  type Event,
+  judged,
+  type Logged,
+  type Message,
+  type Post,
+  samePost,
+  type Who,
+} from '@orden/chats'
 import { hiddenEvent } from '@orden/chats/hidden'
 import type { ChatRow, EventsPage, Result, StatePage } from '@orden/chats/wire'
 import type { Remote } from './engine'
@@ -77,7 +87,12 @@ export class Account {
     if (judgedAs === 'withdraw' || judgedAs === 'withdrawn') return { id: event.id, seq: 0, at: this.clock }
     if (judgedAs) return { id: event.id, refused: judgedAs }
     if (event.kind === 'post') {
-      if (messages.has(event.message)) return { id: event.id, refused: 'invalid' }
+      const placed = this.log.find((one): one is Logged & Post => one.kind === 'post' && one.message === event.message)
+      if (placed) {
+        return placed.author === who && samePost(placed, event)
+          ? { id: event.id, seq: 0, at: this.clock }
+          : { id: event.id, refused: 'invalid' }
+      }
       if (event.parent && messages.get(event.parent)?.deleted !== false) {
         return { id: event.id, refused: 'gone' }
       }
