@@ -480,15 +480,13 @@ pub fn run_on(builder: tauri::Builder<Engine>) {
     #[cfg(desktop)]
     trace::mark("engine chosen");
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-    #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_dialog::init());
-    #[cfg(desktop)]
     let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_single_instance::init(launch::second_launch_heard));
-    #[cfg(desktop)]
-    let builder = builder.manage(launch::Pending::default()).manage(launch::restart_env());
+        .plugin(tauri_plugin_single_instance::init(launch::second_launch_heard))
+        .manage(launch::Pending::default())
+        .manage(launch::restart_env());
     #[cfg(desktop)]
     let builder = lifecycle::managed(builder);
     #[cfg(desktop)]
