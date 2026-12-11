@@ -1,3 +1,4 @@
+import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import type { Engine } from './engine'
 import { scanned, kept, watchFolders, type Watching } from './watching'
@@ -5,14 +6,6 @@ import { scanned, kept, watchFolders, type Watching } from './watching'
 const watch = vi.hoisted(() => ({ heard: (_news: unknown): void => undefined }))
 const listing = vi.hoisted(() => ({ answer: (): Promise<unknown[]> => Promise.resolve([]) }))
 const roots = vi.hoisted(() => ({ there: (_root: string): boolean => true }))
-vi.mock('../../platform/src/api', async (original) => {
-  const platform = await original<typeof import('../../platform/src/api')>()
-  return {
-    ...platform,
-    invoke: (command: string, args?: { path: string }) =>
-      command === 'root_there' ? Promise.resolve(roots.there(args?.path ?? '')) : platform.invoke(command, args),
-  }
-})
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
   scanSpace: () => listing.answer(),
@@ -21,6 +14,12 @@ vi.mock('../../crate/src/api', async (original) => ({
     return Promise.resolve()
   },
 }))
+providePort('sync.host', {
+  invoke: (command: string, args?: { path?: unknown }) =>
+    command === 'root_there'
+      ? Promise.resolve(roots.there(typeof args?.path === 'string' ? args.path : ''))
+      : Promise.reject(new Error(`${command} is not here`)),
+} as never)
 const ROOT = '/home/me/.local/share/so.orden.Orden/Spaces/Two'
 const engine = {
   core: {

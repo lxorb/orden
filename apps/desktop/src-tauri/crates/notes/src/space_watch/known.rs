@@ -188,22 +188,24 @@ impl Space {
     }
     fn arriving(&mut self, root: &Path, now: Found, seen: &mut Vec<Seen>) {
         let rel = now.rel.clone();
-        if !self.placed(root, now, seen) {
+        let Some(folder) = self.placed(root, now, seen) else {
             return;
-        }
+        };
         let mut inside = Vec::new();
         let mut left = MAX_ENTRIES.saturating_sub(self.paths.len());
-        let whole = walk(root, &rel, &mut left, &mut |one| inside.push(one)).is_ok();
-        if let Some(Seen::Created(folder)) = seen.last_mut().filter(|_| !whole) {
-            folder.unlisted = true;
-        }
+        folder.unlisted = walk(root, &rel, &mut left, &mut |one| inside.push(one)).is_err();
         for one in inside {
             if !self.paths.contains_key(&one.rel) {
                 self.placed(root, one, seen);
             }
         }
     }
-    fn placed(&mut self, root: &Path, now: Found, seen: &mut Vec<Seen>) -> bool {
+    fn placed<'s>(
+        &mut self,
+        root: &Path,
+        now: Found,
+        seen: &'s mut Vec<Seen>,
+    ) -> Option<&'s mut Found> {
         let from = now
             .id
             .as_ref()
@@ -216,12 +218,14 @@ impl Space {
             self.move_tree(&from, &now.rel);
             self.insert(&now);
             seen.push(Seen::Renamed { from, to: now });
-            false
+            None
         } else {
-            let dir = now.dir;
             self.insert(&now);
             seen.push(Seen::Created(now));
-            dir
+            match seen.last_mut() {
+                Some(Seen::Created(made)) if made.dir => Some(made),
+                _ => None,
+            }
         }
     }
     fn stayed(&mut self, root: &Path, rel: &Path, seen: &mut Vec<Seen>) {

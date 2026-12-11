@@ -33,6 +33,7 @@ export interface WorkDisk {
   write(rel: string, bytes: Uint8Array): Promise<Stamp | null>
   stamp(rel: string): Promise<Stamp | null>
   isDir(rel: string): Promise<boolean>
+  rootThere(): Promise<boolean>
   maybeThere(rel: string): Promise<boolean>
   mkdir(rel: string): Promise<void>
   remove(rel: string, dir: boolean): Promise<void>
@@ -108,7 +109,7 @@ export class Mirror {
     return mine
   }
   async start(): Promise<void> {
-    const there = await this.disk.isDir('')
+    const there = await this.disk.rootThere()
     if (!there) await this.disk.mkdir('')
     this.seen = there ? seenOf(await this.disk.loadSeen()) : {}
     this.stops.push(
@@ -187,7 +188,7 @@ export class Mirror {
       if (one.unlisted) unread.push(rel)
       if (one.dir || !one.unlisted) work.set(rel, one)
     }
-    if (!(await this.disk.isDir(''))) throw new Error(`${this.disk.root} is gone`)
+    if (!(await this.disk.rootThere())) throw new Error(`${this.disk.root} is gone`)
     const unknown = (rel: string) => !work.has(rel) && unread.some((one) => rel === one || rel.startsWith(`${one}/`))
     const paths = new Set(
       [...store.keys(), ...work.keys(), ...Object.keys(this.seen).filter((rel) => !only || only.has(rel))].filter(
@@ -389,13 +390,12 @@ function crateDisk(folder: string): WorkDisk {
       return stamp(rel)
     },
     stamp,
-    isDir: async (rel) =>
-      rel
-        ? !(await stamp(rel)) && (await taken(at(rel)))
-        : crate<unknown>('root_there', { path: root }).then(
-            (there) => there === true,
-            () => false,
-          ),
+    isDir: async (rel) => !(await stamp(rel)) && (await taken(at(rel))),
+    rootThere: () =>
+      crate<unknown>('root_there', { path: root }).then(
+        (there) => there === true,
+        () => false,
+      ),
     maybeThere: (rel) => crate<boolean>('file_there', { path: at(rel) }).catch(() => true),
     mkdir: (rel) => crate('create_folder', { path: at(rel) }),
     remove: (rel, dir) =>

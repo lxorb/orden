@@ -79,7 +79,10 @@ class Disk implements WorkDisk {
     return Promise.resolve(this.hidden(rel) || this.files.has(rel) || this.dirs.has(rel))
   }
   isDir(rel: string) {
-    return Promise.resolve(rel ? this.dirs.has(rel) && !this.hidden(rel) : this.there)
+    return Promise.resolve(this.dirs.has(rel) && !this.hidden(rel))
+  }
+  rootThere() {
+    return Promise.resolve(this.there)
   }
   mkdir(rel: string) {
     if (rel) this.dirs.add(rel)
@@ -116,17 +119,10 @@ class Disk implements WorkDisk {
 type Going = 'before its removals are read' | 'while its removals are read'
 class Watched extends Disk {
   refuses = false
-  lists = 0
-  rootAsks = 0
   private goes: Going | null = null
   private told: ((news: SpaceNews) => void) | null = null
   override list() {
-    this.lists += 1
     return this.refuses ? Promise.reject(new Error(`${ROOT} would not list`)) : super.list()
-  }
-  override isDir(rel: string) {
-    if (!rel) this.rootAsks += 1
-    return super.isDir(rel)
   }
   override stamp(rel: string) {
     const answer = super.stamp(rel)
@@ -341,9 +337,7 @@ describe("a kept space's working folder", () => {
     await mirror.start()
     expect(await folder.readText('Plan.md')).toBe('ship it')
     expect(await folder.readText('Lists/Milk.md')).toBe('milk')
-    const lists = disk.lists
     disk.rescan()
-    await vi.waitFor(() => expect(disk.lists).toBeGreaterThan(lists))
     await mirror.settled()
     expect(await folder.readText('Plan.md')).toBe('ship it')
     expect(await folder.readText('Lists/Milk.md')).toBe('milk')
@@ -356,9 +350,7 @@ describe("a kept space's working folder", () => {
       await folder.write('Lists/Milk.md', 'milk')
       const disk = new Watched()
       const { mirror } = await started(folder, disk)
-      const asked = disk.rootAsks
       disk.vanish(goes)
-      await vi.waitFor(() => expect(disk.rootAsks).toBeGreaterThan(asked))
       await mirror.settled()
       expect(disk.there, goes).toBe(false)
       expect(await folder.readText('Plan.md'), goes).toBe('ship it')

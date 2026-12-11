@@ -10,13 +10,13 @@ import {
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { keptMounts } from '../../web-backend/src/api'
 import { inForeignCopy } from '@orden/sync-core'
-import { invoke, isPictureCopy, keptShaped, log, samePath } from '../../platform/src/api'
+import { isPictureCopy, keptShaped, log, samePath } from '../../platform/src/api'
 import type { Engine } from './engine'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
 import { relative } from './engine'
 import { madeTwice } from './twins'
-import { workspace } from './ports'
+import { invoke, workspace } from './ports'
 
 const BATCH = 100
 function hidden(path: string): boolean {

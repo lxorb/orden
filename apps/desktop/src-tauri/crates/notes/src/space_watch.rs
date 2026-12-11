@@ -132,7 +132,7 @@ fn judged_working(app: &AppHandle, root: &str) -> Result<Root, String> {
 }
 fn rooted(given: PathBuf, root: &str) -> Result<Root, String> {
     let real = std::fs::canonicalize(&given).map_err(|error| cannot("watch", &given, &error))?;
-    if !real.is_dir() {
+    if !walk::folder_there(&real) {
         return Err(format!("{root} is not a folder"));
     }
     Ok(Root { given, real })
