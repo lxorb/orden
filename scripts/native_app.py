@@ -235,7 +235,7 @@ def keyed(pid: int, app: App | None = None, seconds: float = 90) -> None:
     left = [text or "(no words)" for text, no in _prompts() if no is None]
     raise SystemExit(
         f"the app's window ({pid}) never became the key window in {seconds:.0f} s, and macOS sends a window that is not key no pointer moves:"
-        f" in front {in_front()}" + (f"; a prompt with no Don't Allow: {'; '.join(left)}" if left else "")
+        f" in front {in_front()}" + ("; its window is minimised" if any(_ax(one, "AXMinimized") for one in _ax(own, "AXWindows") or []) else "") + (f"; a prompt with no Don't Allow: {'; '.join(left)}" if left else "")
     )
 def known(issue: int, what: str) -> None:
     print(f"::warning::known (#{issue}): {what}", flush=True)

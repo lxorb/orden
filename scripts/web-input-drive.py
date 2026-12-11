@@ -21,6 +21,9 @@ PANES = importlib.import_module("web-alone-drive").PANES
 
 LIMIT = 300
 DRIFT = 50
+WALL, STEADY = time.time(), time.monotonic()
+def clock() -> float:
+    return WALL + time.monotonic() - STEADY
 TELL = (
     "<script>const said = (kind, e) => fetch('/said', { method: 'POST', body: JSON.stringify({ kind: (window.top === window ? '' : 'frame ') + kind,"
     " at: performance.timeOrigin + performance.now(), key: e.key || '', where: location.pathname + location.search }) });"
@@ -92,7 +95,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("content-length") or 0))
         try:
             one = json.loads(body)
-            one["got"] = time.time() * 1000
+            one["got"] = clock() * 1000
             with LOCK:
                 HEARD.append(one)
         except ValueError:
@@ -185,7 +188,7 @@ class Drive:
         self.pid = 0
         self.web = ""
         self.wrong: list[str] = []
-        self.began = time.time()
+        self.began = clock()
         self.scene_now = ""
     def place(self) -> None:
         inner = self.app.eval(INNER)
@@ -247,7 +250,7 @@ class Drive:
         for one in range(1, steps + 1):
             fx = start[0] + (end[0] - start[0]) * one / steps
             fy = start[1] + (end[1] - start[1]) * one / steps
-            sent = time.time()
+            sent = clock()
             self.hand.move(*self.at(fx, fy))
             if inside and one % 6 == 0:
                 self.note(scene, "move", self.heard("pointermove", sent))
@@ -255,7 +258,7 @@ class Drive:
     def click(self, scene: str, fx: float, fy: float, frame: str = "") -> None:
         self.hand.move(*self.at(fx, fy))
         time.sleep(0.05)
-        sent = time.time()
+        sent = clock()
         self.hand.press(True)
         took = self.heard(frame + "pointerdown", sent)
         self.hand.press(False)
@@ -265,7 +268,7 @@ class Drive:
         time.sleep(0.15)
     def typed(self, scene: str, word: str, frame: str = "") -> None:
         for letter in word:
-            sent = time.time()
+            sent = clock()
             self.hand.key(letter, True)
             self.hand.key(letter, False)
             took = self.heard(frame + "keydown", sent, lambda one, letter=letter: one["key"] == letter)
@@ -275,13 +278,13 @@ class Drive:
             time.sleep(0.06)
     def scrolled(self, scene: str, notches: int) -> None:
         for _ in range(notches):
-            sent = time.time()
+            sent = clock()
             self.hand.wheel()
             self.note(scene, "wheel", self.heard("wheel", sent))
             time.sleep(0.08)
     def scene(self, scene: str) -> None:
         self.scene_now = scene
-        now = time.time() * 1000
+        now = clock() * 1000
         with LOCK:
             drawing = {one["me"] for one in HEARD if one["kind"] == "heavy" and one["at"] > now - 3000 and one["frames"] > 0}
         print(f"{scene}: {len(drawing)} pages in other tabs drew in the last 3 s", flush=True)
@@ -325,7 +328,8 @@ class Drive:
             self.place()
             self.click(scene, 0.4 + turn * 0.1, 0.12)
             self.typed(scene, "ab")
-COVER = """
+COVER = {
+    "win32": """
 import sys, tkinter
 root = tkinter.Tk()
 root.overrideredirect(True)
@@ -334,15 +338,62 @@ root.attributes("-topmost", True)
 root.configure(background="#336")
 root.after(int(float(sys.argv[1]) * 1000), root.destroy)
 root.mainloop()
-"""
+""",
+    "darwin": """
+import sys, AppKit
+app = AppKit.NSApplication.sharedApplication()
+app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
+cover = AppKit.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(AppKit.NSScreen.mainScreen().frame(), AppKit.NSWindowStyleMaskBorderless, AppKit.NSBackingStoreBuffered, False)
+cover.setBackgroundColor_(AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(0.2, 0.2, 0.4, 1))
+cover.setLevel_(AppKit.NSStatusWindowLevel)
+cover.orderFrontRegardless()
+AppKit.NSRunLoop.currentRunLoop().runUntilDate_(AppKit.NSDate.dateWithTimeIntervalSinceNow_(float(sys.argv[1])))
+""",
+    "linux": """
+import ctypes, sys, time
+x = ctypes.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = ctypes.c_void_p
+x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+x.XDefaultRootWindow.restype = ctypes.c_ulong
+x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+x.XDisplayWidth.argtypes = x.XDisplayHeight.argtypes = [ctypes.c_void_p, ctypes.c_int]
+x.XCreateSimpleWindow.restype = ctypes.c_ulong
+x.XCreateSimpleWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_ulong]
+x.XMapRaised.argtypes = x.XDestroyWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+x.XFlush.argtypes = [ctypes.c_void_p]
+d = x.XOpenDisplay(None)
+if not d:
+    raise SystemExit("no display to cover")
+cover = x.XCreateSimpleWindow(d, x.XDefaultRootWindow(d), 0, 0, x.XDisplayWidth(d, 0), x.XDisplayHeight(d, 0), 0, 0, 0x333366)
+x.XMapRaised(d, cover)
+x.XFlush(d)
+time.sleep(float(sys.argv[1]))
+x.XDestroyWindow(d, cover)
+x.XFlush(d)
+""",
+}
+def window(app: App, command: str) -> Any:
+    said = app.eval(f"return await window.__TAURI_INTERNALS__.invoke('plugin:window|{command}', {{ label: 'main' }}) ?? true", 30)
+    if isinstance(said, dict):
+        raise SystemExit(f"the window refused {command}: {said.get('error', said)}")
+    return said
+def restored(pid: int) -> None:
+    if sys.platform == "darwin":
+        from ApplicationServices import AXUIElementCreateApplication, AXUIElementSetAttributeValue
+        from native_app import _ax
+        for one in _ax(AXUIElementCreateApplication(pid), "AXWindows") or []:
+            if _ax(one, "AXMinimized"):
+                AXUIElementSetAttributeValue(one, "AXMinimized", False)
 def away(app: App, pid: int, how: str, seconds: float) -> None:
     if how == "minimised":
-        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|minimize', { label: 'main' }); return true")
+        window(app, "minimize")
         time.sleep(seconds)
-        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|unminimize', { label: 'main' }); return true", 30)
+        restored(pid)
     else:
-        subprocess.run([sys.executable, "-c", COVER, str(seconds)], check=False, timeout=seconds + 60)
+        subprocess.run([sys.executable, "-c", COVER[sys.platform], str(seconds)], check=True, timeout=seconds + 60)
     forward(app, pid)
+    if window(app, "is_minimized") is not False:
+        raise SystemExit(f"the window is still minimised after {how}")
     time.sleep(0.3)
 def hangs(identifier: str) -> dict[str, tuple[float, str]]:
     home = pathlib.Path.home()
@@ -453,7 +504,8 @@ def main() -> int:
         scene = f"among {len(others) + 1} tabs"
         drive.scene(scene)
         drive.switched(scene, heavy, web)
-        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|maximize', { label: 'main' }); return true")
+        if window(app, "is_maximized") is not True:
+            window(app, "toggle_maximize")
         time.sleep(2)
         forward(app, process.pid)
         time.sleep(0.5)
@@ -503,6 +555,7 @@ def main() -> int:
         if pulse:
             pulse.on = False
         ending = time.time() * 1000
+        moved = round(ending - clock() * 1000)
         ended(process)
         site.shutdown()
         shutil.rmtree(spaces, ignore_errors=True)
@@ -529,6 +582,7 @@ def main() -> int:
             bursts = [round(at - drive.began, 1) for at, before in zip(came[1:], came) if at - before < 0.01]
             print(f"{kind}: {len(sent)} sent, {len(came)} reached the page; at once at +{sorted(set(bursts))[:10]} s", flush=True)
     drawn = sorted(round(one["at"] - one["from"]) for one in HEARD if one["kind"].startswith("shown "))
+    print(f"the runner's wall clock moved {moved} ms against its steady clock while the drive ran", flush=True)
     print(f"inputs drawn 16 ms or more after they came: {len(drawn)}, the slowest {drawn[-5:]} ms", flush=True)
     if drawn and drawn[-1] > args.limit:
         wrong.append(f"an input was drawn {drawn[-1]} ms after it came, over {args.limit:.0f} ms")
