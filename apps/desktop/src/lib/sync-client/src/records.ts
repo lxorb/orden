@@ -70,6 +70,7 @@ export interface Merging {
   mine: string
   into: string
   create: CreateOp
+  after?: Op[]
 }
 export interface OpRecord {
   t: 'op'
@@ -101,10 +102,11 @@ export function outgoingOf(bytes: Uint8Array): Outgoing | null {
     return { t: 'keep', keep: { id, text, device } }
   }
   if (value.t === 'merge' && isRecord(value.merge)) {
-    const { mine, into, create } = value.merge
+    const { mine, into, create, after } = value.merge
     const op = opOf(create)
     if (typeof mine !== 'string' || typeof into !== 'string' || op?.t !== 'create') return null
-    return { t: 'merge', merge: { mine, into, create: op } }
+    const later = Array.isArray(after) ? after.flatMap((one) => opOf(one) ?? []) : []
+    return { t: 'merge', merge: { mine, into, create: op, ...(later.length ? { after: later } : {}) } }
   }
   return null
 }

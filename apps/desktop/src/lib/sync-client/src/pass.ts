@@ -312,9 +312,28 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
 function deleting(space: SpaceState, id: string): boolean {
   return space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete' && record.op.id === id)
 }
-function handing(space: SpaceState, id: string): string | undefined {
-  for (const { record } of space.outbox) if (record.t === 'merge' && record.merge.mine === id) return record.merge.into
-  return undefined
+function handing(space: SpaceState, id: string): Outboxed | undefined {
+  return space.outbox.find(({ record }) => record.t === 'merge' && record.merge.mine === id)
+}
+function remaking(space: SpaceState, id: string): boolean {
+  return space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'create' && record.op.id === id)
+}
+function handedOn(space: SpaceState, mine: string, into: string): Change[] {
+  const changes: Change[] = []
+  for (const one of space.outbox) {
+    if (one.record.t !== 'op' || one.record.op.id !== mine || !follows(one.record.op)) continue
+    one.record = { ...one.record, op: { ...one.record.op, id: into } }
+    one.row = { ...one.row, op: outgoingBytes(one.record) }
+    changes.push(put('outbox', one.row))
+  }
+  return changes
+}
+const follows = (op: Op) => op.t !== 'create' && op.t !== 'mkdir' && op.t !== 'delete'
+const carried = (op: Op) => op.t === 'rename' || op.t === 'move' || op.t === 'place' || op.t === 'meta'
+function enqueue(core: Core, space: SpaceState, op: Op): Change[] {
+  const { one, change } = core.outgoing(space, { t: 'op', op }, space.row.cursor)
+  space.outbox.push(one)
+  return [change, core.counterRow()]
 }
 function opsOf(space: SpaceState): Map<string, Outboxed> {
   const out = new Map<string, Outboxed>()
@@ -383,17 +402,18 @@ export async function refused(core: Core, space: SpaceState, op: Op, why: string
     }
     return []
   }
-  const into = why === 'gone' && 'id' in op ? handing(space, op.id) : undefined
-  if (into !== undefined) {
-    if (op.t === 'create' || op.t === 'mkdir' || op.t === 'delete') return []
-    const { one, change } = core.outgoing(
-      space,
-      { t: 'op', op: { ...op, op: core.nextId('o'), id: into } },
-      space.row.cursor,
-    )
-    space.outbox.push(one)
-    return [change, core.counterRow()]
+  const held = why === 'gone' ? handing(space, op.id) : undefined
+  if (held?.record.t === 'merge') {
+    if (!follows(op)) return []
+    const merge = held.record.merge
+    const handed = enqueue(core, space, { ...op, op: core.nextId('o'), id: merge.into })
+    if (!carried(op)) return handed
+    held.record = { t: 'merge', merge: { ...merge, after: [...(merge.after ?? []), op] } }
+    held.row = { ...held.row, op: outgoingBytes(held.record) }
+    return [put('outbox', held.row), ...handed]
   }
+  if (why === 'gone' && carried(op) && remaking(space, op.id))
+    return enqueue(core, space, { ...op, op: core.nextId('o') })
   if ((op.t === 'create' || op.t === 'mkdir') && why === 'role') {
     space.entries.delete(op.id)
     return [remove('entries', op.id), ...core.forgetChanges(op.id)]
@@ -696,7 +716,7 @@ async function foldedThenProjected(core: Core, space: SpaceState, entry: EntryRo
 async function mergeDays(core: Core, space: SpaceState) {
   for (const one of [...space.outbox]) {
     if (one.record.t !== 'merge') continue
-    const { mine, into, create } = one.record.merge
+    const { mine, into, create, after } = one.record.merge
     const changes: Change[] = []
     const ours = await core.doc(mine)
     const words = ours?.text() ?? null
@@ -716,14 +736,16 @@ async function mergeDays(core: Core, space: SpaceState) {
       const record = withBase({ t: 'op', op: plain }, create.mergeable?.text)
       const { one: queued, change } = core.outgoing(space, record, space.row.cursor)
       space.outbox.push(queued)
+      changes.push(change)
+      for (const op of after ?? []) changes.push(...enqueue(core, space, { ...op, op: core.nextId('o'), id: mine }))
       done()
-      await core.commit([...changes, change, core.counterRow()])
+      await core.commit([...changes, core.counterRow()])
       continue
     }
     const theirs = await core.doc(into)
     if (!theirs || !target || core.hasPending(into) || core.isHeld(into)) continue
     if (core.pinned.has(mine)) continue
-    changes.push(...(await handedOver(core, space, mine)))
+    changes.push(...(await handedOver(core, space, mine)), ...handedOn(space, mine, into))
     const base = create.mergeable?.text ?? ''
     const remote = theirs.text()
     if (target.parent === null && carriedOwn(target.name)) {
