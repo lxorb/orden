@@ -15,7 +15,14 @@ export function folderBytes(folder: string): InternalBytes {
       ),
     write: (key, bytes) => invoke<undefined>('write_bytes', { path: at(key), bytes }),
     remove: (key) => invoke<undefined>('delete_note', { path: at(key) }),
-    slot: (one) => invoke<string>('read_note', { path: slot(one) }).catch(() => null),
+    slot: (one) =>
+      invoke<ArrayBuffer>('read_file', { path: slot(one) }).then(
+        (bytes) => new Uint8Array(bytes),
+        async (error: unknown) => {
+          if (await invoke<boolean>('file_there', { path: slot(one) }).catch(() => true)) throw error
+          return null
+        },
+      ),
     async writeSlot(one, text) {
       await invoke('delete_note', { path: slot(one) }).catch(() => undefined)
       await invoke('write_note', { path: slot(one), content: text })

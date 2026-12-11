@@ -171,6 +171,21 @@ describe('a folder Orden keeps', () => {
     expect((await opened(bytes)).atNow('Ship.md')).not.toBeNull()
     expect(heard).toContain('created')
   })
+  test('a window whose index will not read for a moment hears what another window did once it reads', async () => {
+    const bytes = new MemoryBytes()
+    const windows = sharedWindows()
+    const one = await opened(bytes, windows.world())
+    const two = await opened(bytes, windows.world())
+    const heard: string[] = []
+    two.heard((changes) => heard.push(...changes.map((change) => change.path)))
+    bytes.locked.add(0)
+    await one.write('Plan.md', 'ship it')
+    await windows.settled()
+    expect(heard).toEqual([])
+    bytes.locked.clear()
+    expect((await two.list()).map((named) => named.path)).toEqual(['Plan.md'])
+    expect(heard).toEqual(['Plan.md'])
+  })
   test('a window that takes its turn before word of the last change reaches it reads that change first', async () => {
     const bytes = new MemoryBytes()
     const windows = sharedWindows(true)

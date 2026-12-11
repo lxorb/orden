@@ -1,3 +1,4 @@
+import { stands } from '../../../platform/src/api'
 import { nameKey } from '@orden/sync-core'
 import type { Trashed } from '../web/store'
 
@@ -32,7 +33,7 @@ export interface InternalBytes {
   read(key: string, piece?: Piece): Promise<Uint8Array | null>
   write(key: string, bytes: Uint8Array): Promise<void>
   remove(key: string): Promise<void>
-  slot(at: 0 | 1): Promise<string | null>
+  slot(at: 0 | 1): Promise<Uint8Array | null>
   writeSlot(at: 0 | 1, text: string): Promise<void>
   where(key: string): string
 }
@@ -73,17 +74,17 @@ function isEntry(value: unknown): value is InternalEntry {
     typeof one.size === 'number'
   )
 }
-function readIndex(text: string | null): Written | null {
-  if (!text) return null
+const strict = new TextDecoder('utf-8', { fatal: true })
+function readIndex(bytes: Uint8Array | null): Written | 'torn' | 'foreign' | null {
+  if (!bytes) return null
   let value: unknown
   try {
-    value = JSON.parse(text)
+    value = JSON.parse(strict.decode(bytes))
   } catch {
-    return null
+    return 'torn'
   }
-  if (typeof value !== 'object' || value === null) return null
-  const said = value as Record<string, unknown>
-  if (said.index !== 1 || typeof said.gen !== 'number') return null
+  const said = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  if (said.index !== 1 || typeof said.gen !== 'number') return 'foreign'
   const paths: Record<string, InternalEntry> = {}
   if (typeof said.paths === 'object' && said.paths !== null) {
     for (const [path, entry] of Object.entries(said.paths)) {
@@ -121,10 +122,11 @@ export class InternalFolder {
   private trashed: InternalTrashed[] = []
   private gen = 0
   private holding: 0 | 1 = 1
-  private stale = false
+  private stale = true
   private readonly listeners = new Set<(changes: InternalChange[]) => void>()
   private stampTimer: ReturnType<typeof setTimeout> | undefined
   private stamps = new Map<string, { modified: number; size: number }>()
+  private untold: InternalChange[] = []
   private readonly channel: Channel | null
   private constructor(
     readonly name: string,
@@ -138,16 +140,19 @@ export class InternalFolder {
   }
   static async open(name: string, bytes: InternalBytes, world: InternalWorld): Promise<InternalFolder> {
     const folder = new InternalFolder(name, bytes, world)
-    await folder.load()
+    await folder.fresh().catch(() => undefined)
     return folder
   }
   private keyOf(path: string): string {
     return this.world.foldsCase ? nameKey(path) : path.normalize('NFC')
   }
   private async load() {
-    const [zero, one] = await Promise.all([this.bytes.slot(0), this.bytes.slot(1)])
-    const a = readIndex(zero)
-    const b = readIndex(one)
+    const read = (await Promise.all([this.bytes.slot(0), this.bytes.slot(1)])).map(readIndex)
+    const [a = null, b = null] = read.map((slot) => (slot === 'torn' || slot === 'foreign' ? null : slot))
+    if (read.includes('foreign') || (!a && !b && read.includes('torn'))) {
+      stands(false, 'a kept space has an index this build can read')
+      throw new Error(`the index of ${this.name} cannot be read`)
+    }
     const newest = a && (!b || a.gen >= b.gen) ? a : b
     this.paths.clear()
     this.trashed = []
@@ -170,17 +175,21 @@ export class InternalFolder {
     if (said.gen > this.gen) this.stale = true
     const changes = Array.isArray(said.changes) ? (said.changes as InternalChange[]) : []
     if (!changes.length) return
-    void this.fresh().then(() => {
-      for (const one of changes) {
-        if (one.kind !== 'modified') continue
-        const at = this.paths.get(this.keyOf(one.path))
-        if (at?.entry.key) at.entry = { ...at.entry, modified: one.mtime, size: one.size }
-      }
-      this.tell(changes)
-    })
+    this.untold.push(...changes)
+    void this.fresh().then(
+      () => {
+        for (const one of changes) {
+          if (one.kind !== 'modified') continue
+          const at = this.paths.get(this.keyOf(one.path))
+          if (at?.entry.key) at.entry = { ...at.entry, modified: one.mtime, size: one.size }
+        }
+      },
+      () => undefined,
+    )
   }
   async fresh(): Promise<void> {
     if (this.stale) await this.load()
+    this.tell(this.untold.splice(0))
   }
   heard(listener: (changes: InternalChange[]) => void): () => void {
     this.listeners.add(listener)

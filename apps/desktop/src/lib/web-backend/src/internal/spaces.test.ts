@@ -80,7 +80,7 @@ const disk = vi.hoisted(() => {
       case 'read_note': {
         const held = files.get(path)
         if (held === undefined) throw new Error('no such note')
-        return typeof held === 'string' ? held : new TextDecoder().decode(held)
+        return typeof held === 'string' ? held : new TextDecoder('utf-8', { fatal: true }).decode(held)
       }
       case 'read_file': {
         const held = files.get(path)
@@ -102,6 +102,7 @@ const disk = vi.hoisted(() => {
         rehomed.push(`${String(args.from)} -> ${String(args.to)}`)
         return 1
       case 'path_taken':
+      case 'file_there':
         return files.has(path) || dirs.has(path)
       case 'file_stamp': {
         const held = files.get(path)
@@ -672,6 +673,75 @@ describe('a kept space the launch has not mounted yet', () => {
     expect(keptShaped('/spaces/.orden/Plans/Other')).toBe(false)
     expect((await listInternal(`${folder}/Plans`))?.map((one) => one.path)).toEqual([`${folder}/Plans/Plan.md`])
     expect(await listInternal('/spaces/Disk')).toBeNull()
+  })
+})
+describe('a kept space whose index cannot be read', () => {
+  test('writes nothing and never reads as empty, reports an index that will not read again, and is whole once it reads', async () => {
+    const index = (gen: number, ...names: string[]) =>
+      JSON.stringify({
+        index: 1,
+        gen,
+        paths: Object.fromEntries(names.map((name) => [name, { key: `${name}.k`, made: 1, modified: 1, size: 1 }])),
+        trash: [],
+      })
+    const whole = [index(1, 'A.md'), index(2, 'A.md', 'B.md')]
+    const newer = new TextEncoder().encode(index(2, 'A.md', 'Caf\u00e9.md'))
+    const cut = newer.slice(0, newer.indexOf(0xc3) + 1)
+    const kept: Record<string, { slots: (string | Uint8Array | null)[]; locked: number[] }> = {
+      Newest: { slots: whole, locked: [1] },
+      Older: { slots: whole, locked: [0] },
+      Both: { slots: whole, locked: [0, 1] },
+      Torn: { slots: ['{"index":1,"gen":3,"pa', '{"index":1,"gen":4,"pa'], locked: [] },
+      Alone: { slots: ['{"index":1,"gen":1,"pa', null], locked: [] },
+      Later: { slots: [index(1, 'A.md'), '{"index":2,"gen":2,"paths":{}}'], locked: [] },
+      Split: { slots: [index(1, 'A.md'), cut], locked: [] },
+    }
+    const passing = ['Newest', 'Older', 'Both']
+    const broken = ['Torn', 'Alone', 'Later']
+    const locked = new Set<string>()
+    const slots = new Map<string, string | Uint8Array>()
+    disk.dirs.add('/spaces/.orden')
+    for (const [name, one] of Object.entries(kept)) {
+      const folder = `/spaces/.orden/${name}`
+      disk.dirs.add(folder)
+      disk.files.set(`${folder}/${name}`, '')
+      disk.files.set(`${folder}/.entries/A.md.k`, 'a')
+      disk.files.set(`${folder}/.entries/B.md.k`, 'b')
+      one.slots.forEach((held, at) => {
+        if (held === null) return
+        disk.files.set(`${folder}/.index.${String(at)}.json`, held)
+        slots.set(`${folder}/.index.${String(at)}.json`, held)
+      })
+      for (const at of one.locked) locked.add(`${folder}/.index.${String(at)}.json`)
+    }
+    const inUse = (command: string, args: Record<string, unknown>) => {
+      if (/^read_(note|file)$/.test(command) && locked.has(String(args.path))) throw new Error('the file is in use')
+    }
+    const root = (name: string) => `/spaces/.orden/${name}/${name}`
+    const refused = async (name: string, why: string) => {
+      await expect(put(`${root(name)}/C.md`, 'c')).rejects.toThrow(why)
+      await expect(call('read_tree', { root: root(name) })).rejects.toThrow(why)
+    }
+    const untouched = (names: string[]) => {
+      for (const [path, held] of slots) {
+        if (names.some((name) => path.startsWith(`/spaces/.orden/${name}/`))) expect(disk.files.get(path)).toEqual(held)
+      }
+    }
+    await tapped(inUse, async () => {
+      expect((await call<{ name: string }[]>('list_spaces')).map((one) => one.name)).toEqual(Object.keys(kept).sort())
+      for (const name of passing) await refused(name, 'the file is in use')
+      for (const name of broken) await refused(name, 'invariant broken')
+    })
+    untouched([...passing, ...broken])
+    for (const name of broken) await refused(name, 'invariant broken')
+    untouched(broken)
+    for (const name of passing) {
+      await put(`${root(name)}/C.md`, 'c')
+      for (const one of ['A', 'B', 'C']) expect(await read(`${root(name)}/${one}.md`)).toBe(one.toLowerCase())
+    }
+    await put(`${root('Split')}/C.md`, 'c')
+    expect(await read(`${root('Split')}/A.md`)).toBe('a')
+    expect(await read(`${root('Split')}/C.md`)).toBe('c')
   })
 })
 describe('making a folder a kept space, whatever happens on the way', () => {

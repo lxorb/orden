@@ -4,6 +4,7 @@ export class MemoryBytes implements InternalBytes {
   readonly texts = new Map<string, string>()
   readonly blobs = new Map<string, Uint8Array>()
   readonly slots: (string | null)[] = [null, null]
+  readonly locked = new Set<number>()
   writes = 0
   failSlots = false
   readText(key: string) {
@@ -31,7 +32,9 @@ export class MemoryBytes implements InternalBytes {
     return Promise.resolve()
   }
   slot(at: 0 | 1) {
-    return Promise.resolve(this.slots[at] ?? null)
+    if (this.locked.has(at)) return Promise.reject(new Error('the file is in use'))
+    const text = this.slots[at]
+    return Promise.resolve(text == null ? null : new TextEncoder().encode(text))
   }
   writeSlot(at: 0 | 1, text: string) {
     this.slots[at] = null
