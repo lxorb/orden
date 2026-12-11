@@ -45,6 +45,29 @@ async function under(path: string): Promise<string[]> {
   const chats = await Promise.all(pointerPaths(tree).map(read))
   return chats.filter((one) => one !== null)
 }
+const notListed = (entry: Entry): Entry | undefined =>
+  entry.unlisted ? entry : entry.children.map(notListed).find((one) => one !== undefined)
+async function left(unread: (path: string) => void): Promise<string[] | null> {
+  const found: string[] = []
+  for (const space of workspace.spaces) {
+    const tree = await invoke<Entry>('read_tree', { root: space.root, options: { showHidden: true } }).catch(() => null)
+    const hole = tree ? notListed(tree)?.path : space.root
+    if (!tree || hole !== undefined) {
+      unread(hole ?? space.root)
+      return null
+    }
+    for (const path of pointerPaths(tree)) {
+      const text = await invoke<string>('read_note', { path }).catch(() => null)
+      const chat = text === null ? null : chatOf(text)?.chat
+      if (!chat) {
+        unread(path)
+        return null
+      }
+      found.push(chat)
+    }
+  }
+  return found
+}
 async function find(
   rank: (chat: string, place: ChatPlace) => number,
   unread: (root: string) => void,
@@ -108,5 +131,6 @@ export const placesHere: ChatPlaces = {
   read,
   make,
   under,
+  left,
   follow,
 }

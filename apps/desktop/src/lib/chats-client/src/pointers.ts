@@ -10,6 +10,8 @@ export const makePointer = async (folder: string, name: string): Promise<Place |
   (await (await places())?.make(folder, name)) ?? null
 export const readPointer = async (path: string): Promise<string | null> => (await (await places())?.read(path)) ?? null
 export const chatsUnder = async (path: string): Promise<string[]> => (await (await places())?.under(path)) ?? []
+export const pointersLeft = async (unread: (path: string) => void): Promise<readonly string[] | null> =>
+  (await places())?.left(unread) ?? null
 export const findPointers = async (
   rank: (chat: string, place: Place) => number = () => 0,
   unread: (root: string) => void = () => undefined,

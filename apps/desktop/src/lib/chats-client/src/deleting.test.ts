@@ -8,8 +8,12 @@ const world = vi.hoisted(() => ({
   list: [] as { id?: string; path: string | null; name: string | null; lastSeq: number }[],
   ended: [] as string[],
   under: new Map<string, string[]>(),
+  left: new Map<string, string>(),
+  unread: false,
+  told: [] as string[],
 }))
 vi.mock('../../ui-kit/src/api', () => ({
+  said: { say: (words: string) => world.told.push(words) },
   prompt: {
     confirm: (options: { title: string; detail?: string }) => {
       world.asked.push({ title: options.title, detail: options.detail })
@@ -30,13 +34,25 @@ vi.mock('./http', () => ({
     return Promise.resolve(true)
   },
 }))
-vi.mock('./pointers', () => ({ chatsUnder: (path: string) => Promise.resolve(world.under.get(path) ?? []) }))
+vi.mock('./pointers', () => ({
+  chatsUnder: (path: string) => Promise.resolve(world.under.get(path) ?? []),
+  pointersLeft: (unread: (path: string) => void) => {
+    if (!world.unread) return Promise.resolve([...world.left.keys()])
+    unread('/space/Held.chat')
+    return Promise.resolve(null)
+  },
+}))
 const { ending, mayDelete } = await import('./deleting')
 beforeEach(() => {
   world.answer = false
   world.asked = []
   world.ended = []
+  world.left = new Map()
+  world.unread = false
+  world.told = []
   world.under = new Map([
+    ['/space/Plans.chat', ['c_plans']],
+    ['/space/Plans copy.chat', ['c_plans']],
     ['/space/Quiet.chat', ['c_quiet']],
     ['/space', ['c_plans', 'c_quiet', 'c_trip']],
     ['/space/New.chat', ['c_new']],
@@ -77,20 +93,48 @@ describe('a chat deleted here (#2321)', () => {
   test('is ended on the account once the workspace says its pointer went', async () => {
     const finish = await ending(['/space/Quiet.chat', '/space/Notes.md'])
     expect(world.ended).toEqual([])
-    finish()
+    await finish()
     expect(world.ended).toEqual(['c_quiet'])
   })
   test('in a folder deleted here, is ended with the folder', async () => {
-    ;(await ending(['/space']))()
+    await (
+      await ending(['/space'])
+    )()
     expect(world.ended.sort()).toEqual(['c_plans', 'c_quiet', 'c_trip'])
   })
   test('just made and not listed yet, is ended by what its pointer says', async () => {
-    ;(await ending(['/space/New.chat']))()
+    await (
+      await ending(['/space/New.chat'])
+    )()
     expect(world.ended).toEqual(['c_new'])
   })
   test('is not ended while the deleting has not happened, nor when nothing of it was a chat', async () => {
     await ending(['/space/Quiet.chat'])
-    ;(await ending(['/space/Notes.md']))()
+    await (
+      await ending(['/space/Notes.md'])
+    )()
     expect(world.ended).toEqual([])
+  })
+  test('is ended only once no pointer to it is left in any space, so deleting a duplicate keeps it for everyone (lxorb/orden-issues#2158)', async () => {
+    world.left.set('c_plans', '/space/Plans.chat')
+    await (
+      await ending(['/space/Plans copy.chat', '/space/Quiet.chat'])
+    )()
+    expect(world.ended).toEqual(['c_quiet'])
+    world.left.clear()
+    await (
+      await ending(['/space/Plans.chat'])
+    )()
+    expect(world.ended).toEqual(['c_quiet', 'c_plans'])
+  })
+  test('is not ended while a space could not be looked through for its other pointers (lxorb/orden-issues#2158)', async () => {
+    world.unread = true
+    await (
+      await ending(['/space/Quiet.chat'])
+    )()
+    expect([world.ended, world.told]).toEqual([
+      [],
+      ['Held.chat could not be read, so the deleted chat stays open for its members'],
+    ])
   })
 })

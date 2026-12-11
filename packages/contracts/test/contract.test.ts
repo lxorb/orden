@@ -220,16 +220,21 @@ describe('shell extension points', () => {
       mayDelete: () => Promise.resolve(true),
       ending: (paths) => {
         asked.push([...paths])
-        return Promise.resolve(() => void ended.push(...paths))
+        return Promise.resolve(() => {
+          ended.push(...paths)
+          return Promise.resolve()
+        })
       },
     })
     const finish = await chatsEnding(['/s/Trip'])
     expect(asked).toEqual([['/s/Trip']])
     expect(ended).toEqual([])
-    finish()
+    await finish()
     expect(ended).toEqual(['/s/Trip'])
     unbind()
-    ;(await chatsEnding(['/s/Trip']))()
+    await (
+      await chatsEnding(['/s/Trip'])
+    )()
     expect(asked).toEqual([['/s/Trip']])
     expect(ended).toEqual(['/s/Trip'])
   })

@@ -1,8 +1,8 @@
 import { isChatTarget } from '@orden/markdown/links'
-import { samePath } from '../../platform/src/api'
-import { prompt } from '../../ui-kit/src/api'
+import { nameOf, samePath } from '../../platform/src/api'
+import { prompt, said } from '../../ui-kit/src/api'
 import { endChat } from './http'
-import { chatsUnder } from './pointers'
+import { chatsUnder, pointersLeft } from './pointers'
 import type { ChatEntry } from './shapes'
 import { chats } from './store.svelte'
 
@@ -31,9 +31,14 @@ export function mayDeleteChat(entry: ChatEntry): Promise<boolean> {
     danger: true,
   })
 }
-export async function ending(paths: readonly string[]): Promise<() => void> {
+export async function ending(paths: readonly string[]): Promise<() => Promise<void>> {
   const going = new Set((await Promise.all(paths.map(chatsUnder))).flat())
-  return () => {
-    for (const chat of going) void endChat(chat)
+  return async () => {
+    if (going.size === 0) return
+    const left = await pointersLeft((path) =>
+      said.say(`${nameOf(path)} could not be read, so the deleted chat stays open for its members`),
+    ).catch(() => null)
+    if (!left) return
+    for (const chat of going) if (!left.includes(chat)) void endChat(chat)
   }
 }

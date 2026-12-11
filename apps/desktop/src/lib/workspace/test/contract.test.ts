@@ -265,7 +265,10 @@ describe('a chat deleted on any path', () => {
       mayDelete: () => Promise.resolve(true),
       ending: (paths) => {
         asked.push([...paths])
-        return Promise.resolve(() => void ended.push([...paths]))
+        return Promise.resolve(() => {
+          ended.push([...paths])
+          return Promise.resolve()
+        })
       },
     })
     workspace.spaces = [{ id: 'ends', name: 'Ends', root: ROOT }]

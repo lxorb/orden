@@ -19,7 +19,7 @@ export interface ChatsPort {
   offer(chat: string, text: string, parent?: string): Promise<void>
   openLink(uri: string, how?: OpenHow): Promise<void>
   mayDelete(paths: readonly string[]): Promise<boolean | null>
-  ending?(paths: readonly string[]): Promise<() => void>
+  ending?(paths: readonly string[]): Promise<() => Promise<void>>
 }
 export interface ChatsDemoPerson {
   readonly id: string
@@ -66,6 +66,7 @@ export interface ChatPlaces {
   read(path: string): Promise<string | null>
   make(folder: string, name: string): Promise<ChatPlace | null>
   under(path: string): Promise<string[]>
+  left(unread: (path: string) => void): Promise<readonly string[] | null>
   follow(heard: ChatPlacesHeard): void
 }
 export interface ChatPlacesPort {
@@ -76,7 +77,7 @@ export interface ChatPorts {
   readonly 'chats.demo': ChatsDemoPort
   readonly 'chats.places': ChatPlacesPort
 }
-export async function chatsEnding(paths: readonly string[]): Promise<() => void> {
+export async function chatsEnding(paths: readonly string[]): Promise<() => Promise<void>> {
   const chats = portOf('chats')
-  return chats.ok && chats.value.ending ? chats.value.ending(paths) : () => undefined
+  return chats.ok && chats.value.ending ? chats.value.ending(paths) : () => Promise.resolve()
 }
