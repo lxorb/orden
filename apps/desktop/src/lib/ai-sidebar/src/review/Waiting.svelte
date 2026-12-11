@@ -6,7 +6,7 @@
   const {
     part,
     thread,
-    keyed = true,
+    keyed = false,
   }: { part: Extract<Part, { kind: 'tool' }>; thread: Thread | null; keyed?: boolean } = $props()
 </script>
 

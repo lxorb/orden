@@ -52,7 +52,10 @@ test('Approve and Deny show the keys that answer them, as the reader has them (#
     state: 'asking',
     result: { text: '', images: [], error: false, approval: 'q1' },
   }
-  const shown = mount(Approval, { target, props: { part: part as never, thread: { space: 'work' } as never } })
+  const shown = mount(Approval, {
+    target,
+    props: { part: part as never, thread: { space: 'work' } as never, keyed: true },
+  })
   await settle()
   const keys = () =>
     [...target.querySelectorAll('.answers button')].map((one) => one.querySelector('.orden-keys')?.textContent ?? null)

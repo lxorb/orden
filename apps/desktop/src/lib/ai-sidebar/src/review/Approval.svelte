@@ -10,7 +10,7 @@
   const {
     part,
     thread,
-    keyed = true,
+    keyed = false,
   }: { part: Extract<Part, { kind: 'tool' }>; thread: Thread | null; keyed?: boolean } = $props()
   let answering = $state(false)
   const approveKeys = $derived(keyed && shortcuts.keys('ai.approve'))

@@ -4,6 +4,7 @@
   import { workspace } from '../../workspace/src/api'
   import type { Part } from '../../ai-providers/src/api'
   import Waiting from './review/Waiting.svelte'
+  import { latestAsked } from './review/asked-keys'
   import { chat, outsideTool, seconds } from './chat-parts'
   import Spawned from './Spawned.svelte'
   import StepLine from './StepLine.svelte'
@@ -56,7 +57,9 @@
     onpress={() => void press()}
   />
   {#if part.kind === 'tool' && part.state === 'asking' && part.result?.approval}
-    <div class="approval"><Waiting {part} thread={chat.thread} /></div>
+    <div class="approval">
+      <Waiting {part} thread={chat.thread} keyed={part.result.approval === latestAsked(chat.turns)} />
+    </div>
   {/if}
   {#if helper && (open || going)}
     <Spawned threads={[helper]} />

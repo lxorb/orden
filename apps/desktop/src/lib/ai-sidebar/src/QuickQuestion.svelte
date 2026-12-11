@@ -225,7 +225,7 @@
         <Thinking />
       {/if}
       {#each quick.asked as part (part.id)}
-        <Waiting {part} thread={quick.thread} keyed={false} />
+        <Waiting {part} thread={quick.thread} />
       {/each}
       {#if quick.asked.length && workspace.offers('ask')}
         <div class="acts" in:fade={{ duration: dur(120) }}>

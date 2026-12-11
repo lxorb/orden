@@ -14,5 +14,5 @@
 
 <Spawned threads={[id]} />
 {#each parts as part (part.id)}
-  <Waiting {part} thread={chat.threadOf(id)} keyed={false} />
+  <Waiting {part} thread={chat.threadOf(id)} />
 {/each}

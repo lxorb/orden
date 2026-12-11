@@ -202,3 +202,24 @@ test('an AI panel with no chats shows the mascot and a short line, and none once
   void some.close()
   panel.heads = []
 })
+test('with several questions waiting, only the newest shows the keys, the one the keys answer (lxorb/orden-issues#2168)', () => {
+  const asking = (id: string) => ({
+    kind: 'tool',
+    id,
+    verb: 'files',
+    args: {},
+    state: 'asking',
+    result: { text: '', images: [], error: false, approval: id },
+  })
+  panel.turns = [
+    you('u5', 'tidy up'),
+    { id: 'm5', role: 'model', at: 2, parts: [asking('first')] },
+    you('u6', 'and this'),
+    { id: 'm6', role: 'model', at: 3, parts: [asking('second'), asking('newest')] },
+  ]
+  const drawn = draw()
+  const cards = [...drawn.target.querySelectorAll('.approval')]
+  expect(cards).toHaveLength(3)
+  expect(cards.map((one) => one.querySelectorAll('.orden-keys').length)).toEqual([0, 0, 2])
+  void drawn.close()
+})
