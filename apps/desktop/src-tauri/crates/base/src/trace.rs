@@ -11,7 +11,6 @@ use crate::paths::log_dir;
 
 const SWITCH: &str = "ORDEN_TRACE_STARTUP";
 const FILE: &str = "startup-trace.log";
-const STEPS: &str = "startup-steps.log";
 const MAX_BYTES: u64 = 512 * 1024;
 const COLUMN: usize = 34;
 static ON: LazyLock<bool> = LazyLock::new(|| {
@@ -85,7 +84,7 @@ pub fn follow(identifier: &str) {
     for one in &*marks {
         let _ = writeln!(so_far, "{}", one.step);
     }
-    let path = dir.join(STEPS);
+    let path = dir.join("startup-steps.log");
     if fs::create_dir_all(&dir).is_ok() && fs::write(&path, so_far).is_ok() {
         let _ = FOLLOWED.set(path);
     }
