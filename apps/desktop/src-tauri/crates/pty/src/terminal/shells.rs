@@ -50,6 +50,7 @@ pub trait Machine {
     fn distributions(&self) -> Vec<String>;
     fn studios(&self) -> Vec<Studio>;
     fn etc_shells(&self) -> String;
+    fn real(&self, path: &Path) -> Option<PathBuf>;
     fn kept_dotdir(&self, files: &[(&str, &str)]) -> Option<PathBuf>;
 }
 static WSL_SILENT: AtomicBool = AtomicBool::new(false);
@@ -108,7 +109,19 @@ pub fn detected() -> &'static [Shell] {
     })
 }
 pub fn find(id: &str) -> Option<&'static Shell> {
-    detected().iter().find(|one| one.id == id)
+    let found = detected();
+    found.iter().find(|one| one.id == id).or_else(|| same_as(found, id, &ThisMachine))
+}
+fn same_as<'a>(found: &'a [Shell], id: &str, machine: &impl Machine) -> Option<&'a Shell> {
+    if !id.starts_with('/') {
+        return None;
+    }
+    let path = Path::new(id);
+    let real = machine.real(path)?;
+    found.iter().find(|one| {
+        name_of(&one.program) == name_of(path)
+            && machine.real(&one.program).as_deref() == Some(real.as_path())
+    })
 }
 impl Shell {
     pub fn offered(&self) -> Offered {
@@ -352,6 +365,7 @@ pub fn unix(machine: &impl Machine) -> Vec<Shell> {
         listed.lines().map(str::trim).filter(|line| line.starts_with('/')).map(str::to_owned),
     );
     let mut seen = HashSet::new();
+    let mut same = HashSet::new();
     let mut kept: Vec<PathBuf> = Vec::new();
     for path in paths {
         let path = PathBuf::from(path);
@@ -360,6 +374,10 @@ pub fn unix(machine: &impl Machine) -> Vec<Shell> {
             continue;
         }
         if !machine.exists(&path) || !seen.insert(path.clone()) {
+            continue;
+        }
+        let real = machine.real(&path).unwrap_or_else(|| path.clone());
+        if !same.insert((real, program)) {
             continue;
         }
         kept.push(path);
@@ -488,6 +506,9 @@ impl Machine for ThisMachine {
     fn etc_shells(&self) -> String {
         std::fs::read_to_string("/etc/shells").unwrap_or_default()
     }
+    fn real(&self, path: &Path) -> Option<PathBuf> {
+        std::fs::canonicalize(path).ok()
+    }
 }
 #[cfg(windows)]
 fn wsl_list() -> Vec<String> {
@@ -544,6 +565,7 @@ mod tests {
         distros: Vec<String>,
         studios: Vec<Studio>,
         shells: String,
+        links: HashMap<PathBuf, PathBuf>,
     }
     impl Fake {
         fn set(mut self, name: &str, value: &str) -> Self {
@@ -556,6 +578,11 @@ mod tests {
         }
         fn folder(mut self, path: &str) -> Self {
             self.folders.insert(PathBuf::from(path));
+            self
+        }
+        fn link(mut self, path: &str, to: &str) -> Self {
+            self.files.insert(PathBuf::from(path));
+            self.links.insert(PathBuf::from(path), PathBuf::from(to));
             self
         }
     }
@@ -580,6 +607,10 @@ mod tests {
         }
         fn kept_dotdir(&self, _files: &[(&str, &str)]) -> Option<PathBuf> {
             Some(PathBuf::from("/cache/orden/zsh"))
+        }
+        fn real(&self, path: &Path) -> Option<PathBuf> {
+            let real = self.links.get(path).map_or(path, PathBuf::as_path);
+            self.files.contains(real).then(|| real.to_path_buf())
         }
     }
     fn ids(shells: &[Shell]) -> Vec<&str> {
@@ -786,6 +817,38 @@ mod tests {
         assert_eq!(names(&found), vec!["zsh", "/bin/bash", "sh", "/opt/homebrew/bin/bash", "fish"]);
     }
     #[test]
+    fn unix_offers_a_shell_reached_by_two_paths_once_under_the_first() {
+        let mut fake = Fake::default()
+            .set("SHELL", "/bin/bash")
+            .file("/usr/bin/bash")
+            .link("/bin/bash", "/usr/bin/bash")
+            .file("/usr/bin/dash")
+            .link("/usr/bin/sh", "/usr/bin/dash")
+            .link("/bin/sh", "/usr/bin/dash")
+            .link("/usr/bin/rbash", "/usr/bin/bash")
+            .link("/bin/rbash", "/usr/bin/bash")
+            .file("/opt/microsoft/powershell/7/pwsh")
+            .link("/usr/bin/pwsh", "/opt/microsoft/powershell/7/pwsh");
+        fake.shells = "/bin/sh\n/usr/bin/sh\n/bin/bash\n/usr/bin/bash\n/bin/rbash\n/usr/bin/rbash\n/usr/bin/dash\n/usr/bin/pwsh\n/opt/microsoft/powershell/7/pwsh\n"
+            .to_owned();
+        let found = unix(&fake);
+        assert_eq!(
+            ids(&found),
+            vec!["/bin/bash", "/bin/sh", "/bin/rbash", "/usr/bin/dash", "/usr/bin/pwsh"]
+        );
+        assert_eq!(names(&found), vec!["bash", "sh", "rbash", "dash", "pwsh"]);
+        assert_eq!(
+            same_as(&found, "/usr/bin/bash", &fake).map(|one| one.id.as_str()),
+            Some("/bin/bash")
+        );
+        assert_eq!(
+            same_as(&found, "/opt/microsoft/powershell/7/pwsh", &fake).map(|one| one.id.as_str()),
+            Some("/usr/bin/pwsh")
+        );
+        assert!(same_as(&found, "/usr/bin/fish", &fake).is_none());
+        assert!(same_as(&found, "cmd", &fake).is_none());
+    }
+    #[test]
     fn command_prompt_says_its_folder_unless_the_reader_set_a_prompt() {
         let cmd = Shell::new("cmd", "Command Prompt", PathBuf::from("cmd.exe"), Kind::Cmd);
         let plain = cmd.launch(None, &Fake::default());
@@ -924,6 +987,9 @@ mod tests {
         }
         fn kept_dotdir(&self, files: &[(&str, &str)]) -> Option<PathBuf> {
             ThisMachine.kept_dotdir(files)
+        }
+        fn real(&self, path: &Path) -> Option<PathBuf> {
+            ThisMachine.real(path)
         }
     }
     #[cfg(unix)]
