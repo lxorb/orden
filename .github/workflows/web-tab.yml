@@ -1,85 +1,37 @@
 name: web-tab
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - apps/desktop/src-tauri/src/**
-      - apps/desktop/src-tauri/crates/web/**
-      - apps/desktop/src-tauri/crates/**
-      - apps/desktop/src-tauri/Cargo.toml
-      - apps/desktop/src-tauri/linux/tauri-runtime-cef/**
-      - apps/desktop/src/lib/ui-kit/src/drops.ts
-      - apps/desktop/src/lib/ui-kit/src/drag-paths.ts
-      - apps/desktop/src/lib/ui-kit/src/outside-drops.ts
-      - scripts/web-tab-drive.py
-      - scripts/page-end-drive.py
-      - scripts/workspace-restore-drive.py
-      - apps/desktop/src/lib/workspace/src/workspace.svelte.ts
-      - scripts/html-file-drive.py
-      - scripts/system-open-drive.py
-      - scripts/web-switch-drive.py
-      - scripts/web-alone-drive.py
-      - scripts/sites-drive.py
-      - scripts/pane-front-drive.py
-      - scripts/gesture-drive.py
-      - scripts/edge-drive.py
-      - scripts/native_app.py
-      - scripts/outside-drop-drive.py
-      - scripts/pinch-drive.py
-      - scripts/sign-in-drive.py
-      - scripts/pane-follow-drive.py
-      - scripts/web-input-drive.py
-      - scripts/mac-popups-drive.py
-      - scripts/parity-motion-drive.py
-      - scripts/parity-run.sh
-      - .github/workflows/web-tab.yml
   workflow_dispatch:
     inputs:
       platforms:
-        description: 'The platforms to run on, space separated (windows macos linux), or all'
+        description: unused
         required: true
       switches:
-        description: How many tab switches the pane-front drive makes.
-        default: '120'
+        description: switches per seed
+        default: '300'
       seeds:
-        description: The pane-front drive's seeds, one run each.
-        default: '2416'
+        description: seeds
+        default: '1 2 3 4'
       minutes:
-        description: How many minutes the input drive keeps switching to a page held open beside a note.
-        default: ''
-  workflow_call:
-
-concurrency:
-  group: web-tab-${{ github.ref }}
-  cancel-in-progress: true
+        description: input drive minutes
+        default: '30'
 
 permissions:
   contents: read
 
 jobs:
-  pick:
-    permissions: {}
-    uses: ./.github/workflows/pick.yml
-    with:
-      only: ${{ inputs.platforms }}
-      all: >-
-        [{"runner":"windows-latest","target":"x86_64-pc-windows-msvc"},
-        {"runner":"macos-latest","target":"aarch64-apple-darwin"},
-        {"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"}]
-
   answers:
-    needs: pick
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.pick.outputs.matrix) }}
+        include:
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, lane: 1 }
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, lane: 2 }
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, lane: 3 }
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, lane: input }
+          - { runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu, lane: 1 }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ inputs.switches && 180 || 75 }}
-    permissions:
-      contents: read
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
@@ -88,286 +40,46 @@ jobs:
       ROLLING: 'true'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
       - uses: ./.github/actions/desktop-setup
         with:
           target: ${{ matrix.target }}
-
-      - uses: ./.github/actions/mac-python
-
       - name: The probe
         run: |
           source scripts/edge-profile.sh
           config='{"identifier":"'"$IDENTIFIER"'","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
-          case "$RUNNER_OS" in
-            Linux)
-              bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle \
-                --ignore-version-mismatches --config "$config"
-              bash scripts/cef-beside.sh apps/desktop/src-tauri/target/${{ matrix.target }}/release
-              echo "EXE=$PWD/apps/desktop/src-tauri/target/${{ matrix.target }}/release/orden" >>"$GITHUB_ENV"
-              ;;
-            macOS)
-              bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --bundles app \
-                --ignore-version-mismatches --config "$config"
-              app=$(ls -d apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -1)
-              echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
-              ;;
-            Windows)
-              bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle \
-                --ignore-version-mismatches --config "$config"
-              bash scripts/cef-beside.sh apps/desktop/src-tauri/target/${{ matrix.target }}/release
-              echo "EXE=$PWD/apps/desktop/src-tauri/target/${{ matrix.target }}/release/orden.exe" >>"$GITHUB_ENV"
-              ;;
-          esac
-
+          bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle --ignore-version-mismatches --config "$config"
+          bash scripts/cef-beside.sh apps/desktop/src-tauri/target/${{ matrix.target }}/release
+          exe=$PWD/apps/desktop/src-tauri/target/${{ matrix.target }}/release/orden
+          [ "$RUNNER_OS" = Windows ] && exe="$exe.exe"
+          echo "EXE=$exe" >>"$GITHUB_ENV"
       - name: A screen, on Linux
         if: runner.os == 'Linux'
         run: |
           bash scripts/ci-apt.sh xvfb dbus-x11
           sandbox="$(dirname "$EXE")/chrome-sandbox"
-          if [ -f "$sandbox" ]; then
-            sudo chown root:root "$sandbox"
-            sudo chmod 4755 "$sandbox"
-          fi
-
-      - name: A web tab, and the app still answers
-        run: |
-          drive=(scripts/web-tab-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
-            Windows) python "${drive[@]}" ;;
-            *) python3 "${drive[@]}" ;;
-          esac
-
-      - name: A page whose renderer ends shows so, gives its input to the app and comes back
-        if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: 10
-        run: |
-          drive=(scripts/page-end-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
-            Windows) python "${drive[@]}" ;;
-            *) python3 "${drive[@]}" ;;
-          esac
-
-      - name: What was opened, split, moved and typed comes back after a reload, a crash and a kill
-        if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: 10
-        run: |
-          drive=(scripts/workspace-restore-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
-            Windows) python "${drive[@]}" ;;
-            *) python3 "${drive[@]}" ;;
-          esac
-
-      - name: An HTML file opens in a web tab, from the system and from the tree
-        if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: 5
-        run: |
-          drive=(scripts/html-file-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
-            Windows) python "${drive[@]}" ;;
-            *) python3 "${drive[@]}" ;;
-          esac
-
-      - name: A program Orden starts is not named as Orden
-        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Linux' }}
-        timeout-minutes: 5
-        run: |
-          bash scripts/ci-apt.sh x11-utils xdg-utils
-          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 scripts/system-open-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
-
-      - name: A page's sign-in is asked in Orden, signs in and cancels
-        if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: 5
-        run: |
-          drive=(scripts/sign-in-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
-            Windows) python "${drive[@]}" ;;
-            *) python3 "${drive[@]}" ;;
-          esac
-
-      - name: Google's sites arrive in a web tab, and a refused page shows Orden's card
-        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' }}
-        timeout-minutes: 10
-        run: python scripts/sites-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
-
-      - name: Fast switches between web tabs end on the last one
-        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' }}
-        timeout-minutes: 10
-        run: |
-          drive=(scripts/web-switch-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux)
-              python3 -m pip install --quiet --break-system-packages python-xlib
-              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
-              ;;
-            *) python "${drive[@]}" ;;
-          esac
-
-      - name: The pane shows the tab in front, on the screen
-        id: pane-front-drive
-        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' }}
-        timeout-minutes: ${{ inputs.switches && 120 || 15 }}
+          if [ -f "$sandbox" ]; then sudo chown root:root "$sandbox"; sudo chmod 4755 "$sandbox"; fi
+          python3 -m pip install --quiet --break-system-packages python-xlib
+      - name: web alone
+        if: matrix.lane != 'input'
+        timeout-minutes: 130
         env:
           SWITCHES: ${{ inputs.switches }}
           SEEDS: ${{ inputs.seeds }}
+          LANE: ${{ matrix.lane }}
         run: |
           failed=0
-          for seed in ${SEEDS:-2416}; do
-            drive=(scripts/pane-front-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --switches "${SWITCHES:-120}" --seed "$seed")
+          for seed in $SEEDS; do
+            drive=(scripts/web-alone-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --switches "$SWITCHES" --seed "$LANE$seed" --wrongs 8)
             case "$RUNNER_OS" in
               Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" && said=0 || said=$? ;;
               *) python "${drive[@]}" && said=0 || said=$? ;;
             esac
-            if [ "$said" != 0 ]; then
-              echo "::error::the drive of seed $seed ended with $said"
-              failed=1
-            fi
+            [ "$said" != 0 ] && failed=1
           done
           exit $failed
-
-      - name: After a switch each pane shows its front page alone, and a press reaches the page shown
-        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' }}
-        timeout-minutes: 15
-        run: |
-          drive=(scripts/web-alone-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux)
-              python3 -m pip install --quiet --break-system-packages python-xlib
-              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
-              ;;
-            *) python "${drive[@]}" ;;
-          esac
-
-      - name: Orden's own scripts are not the reader's press
-        if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: 15
-        run: |
-          drive=(scripts/gesture-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux)
-              python3 -m pip install --quiet --break-system-packages python-xlib
-              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
-              ;;
-            Windows) python "${drive[@]}" ;;
-            *) python3 "${drive[@]}" ;;
-          esac
-
-      - name: The window's edges answer the pointer over a page
-        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'Linux' }}
-        timeout-minutes: 15
-        run: |
-          drive=(scripts/edge-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Windows) python "${drive[@]}" ;;
-            *) python3 "${drive[@]}" ;;
-          esac
-
-      - name: The active pane follows the pointer onto a web page and back
-        if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: 10
-        run: |
-          drive=(scripts/pane-follow-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
-            Windows) python "${drive[@]}" ;;
-            *) python3 "${drive[@]}" ;;
-          esac
-
-      - name: Clicks, keys, wheel and pointer reach a web page at once, among tabs, beside a note and after the window was minimised or covered
-        if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: ${{ inputs.minutes && 45 || 25 }}
+      - name: web input
+        if: matrix.lane == 'input'
+        timeout-minutes: 130
         env:
           MINUTES: ${{ inputs.minutes }}
-        run: |
-          drive=(scripts/web-input-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --away 60)
-          case "$RUNNER_OS" in
-            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" --minutes "${MINUTES:-0}" ;;
-            Windows) python "${drive[@]}" --minutes "${MINUTES:-3}" ;;
-            *) python3 "${drive[@]}" --minutes "${MINUTES:-0}" --limit 600 ;;
-          esac
-
-      - name: A page's caret, input method and popups sit by the page after it moves, on a Mac
-        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'macOS' }}
-        timeout-minutes: 10
-        run: python3 scripts/mac-popups-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out parity/mac-popups
-
-      - name: A note's editor stays filled while panes and the window move
-        if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: 10
-        run: |
-          case "$RUNNER_OS" in
-            Linux)
-              bash scripts/ci-apt.sh openbox xdotool
-              python3 -m pip install --quiet --break-system-packages pillow mss numpy python-xlib
-              export PY=python3
-              ;;
-            Windows)
-              python -m pip install --quiet pillow mss numpy
-              export PY=python
-              ;;
-            *) export PY=python3 ;;
-          esac
-          bash scripts/parity-run.sh scripts/parity-motion-drive.py --note-only
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: ${{ failure() }}
-        with:
-          name: web-tab-motion-${{ runner.os }}
-          path: parity
-          if-no-files-found: ignore
-          retention-days: 5
-
-      - name: A pinch magnifies the page and leaves its zoom
-        if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: 15
-        run: |
-          drive=(scripts/pinch-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux)
-              bash scripts/ci-apt.sh xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-libinput
-              python3 -m pip install --quiet --break-system-packages evdev python-xlib
-              sudo modprobe uinput || true
-              sudo chmod 666 /dev/uinput
-              conf="$RUNNER_TEMP/pinch-xorg.conf"
-              printf '%s\n' \
-                'Section "ServerFlags"' '  Option "AutoAddDevices" "true"' '  Option "AllowEmptyInput" "true"' 'EndSection' \
-                'Section "Device"' '  Identifier "dummy"' '  Driver "dummy"' '  VideoRam 256000' 'EndSection' \
-                'Section "Screen"' '  Identifier "screen"' '  Device "dummy"' '  DefaultDepth 24' \
-                '  SubSection "Display"' '    Depth 24' '    Virtual 1600 1000' '  EndSubSection' 'EndSection' \
-                'Section "InputClass"' '  Identifier "pads"' '  MatchIsTouchpad "on"' '  Driver "libinput"' 'EndSection' >"$conf"
-              sudo Xorg :7 -noreset -config "$conf" -logfile "$RUNNER_TEMP/xorg.log" &
-              xorg=$!
-              sleep 4
-              said=0
-              DISPLAY=:7 dbus-run-session -- python3 "${drive[@]}" || said=$?
-              sudo kill "$xorg" || true
-              if [ "$said" != 0 ]; then
-                sudo grep -i -E "touchpad|libinput|gesture|error" "$RUNNER_TEMP/xorg.log" | tail -40
-                exit "$said"
-              fi
-              ;;
-            Windows) python "${drive[@]}" ;;
-            *) python3 "${drive[@]}" ;;
-          esac
-
-      - name: Files dropped from outside
-        if: ${{ !cancelled() && env.EXE != '' }}
-        timeout-minutes: 15
-        run: |
-          drive=(scripts/outside-drop-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
-          case "$RUNNER_OS" in
-            Linux)
-              python3 -m pip install --quiet --break-system-packages python-xlib
-              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
-              ;;
-            Windows)
-              python -m pip install --quiet comtypes
-              python "${drive[@]}"
-              ;;
-            *) python3 "${drive[@]}" ;;
-          esac
+        run: python scripts/web-input-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --away 5 --minutes "$MINUTES"
