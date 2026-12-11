@@ -224,7 +224,6 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
       }
       for (const { path } of await into.list()) if (!there.has(path)) await into.remove(path)
       await copied(from, into, changed)
-      await into.flush()
       into.close()
       const root = await mountKept(folder, name, from)
       await crate('delete_note', { path: marker })

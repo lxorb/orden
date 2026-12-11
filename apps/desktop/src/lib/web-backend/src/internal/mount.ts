@@ -11,9 +11,12 @@ const INDEX_TURN_AT_MOST = 10_000
 const NEWEST = 'orden:internal-index:'
 function newestOf(folder: string): NonNullable<InternalWorld['newest']> {
   const name = `${NEWEST}${folder}`
+  const read = () => Number(storedText(name)) || 0
   return {
-    read: () => Number(storedText(name)) || 0,
-    write: (gen) => void keep(name, String(gen)),
+    read,
+    write: (gen) => {
+      if (gen > read()) keep(name, String(gen))
+    },
   }
 }
 function desktopWorld(folder: string, foldsCase: boolean): InternalWorld {
@@ -59,8 +62,6 @@ export async function mountInternal(
   return () => {
     unroot()
     unmount()
-    void opened.flush().finally(() => {
-      opened.close()
-    })
+    opened.close()
   }
 }

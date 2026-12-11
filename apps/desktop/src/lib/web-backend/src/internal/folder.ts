@@ -59,7 +59,6 @@ interface Written {
   paths: Record<string, InternalEntry>
   trash: InternalTrashed[]
 }
-const STAMPS_AFTER = 2000
 function folderOf(path: string): string {
   const at = path.lastIndexOf('/')
   return at < 0 ? '' : path.slice(0, at)
@@ -124,8 +123,6 @@ export class InternalFolder {
   private holding: 0 | 1 = 1
   private stale = true
   private readonly listeners = new Set<(changes: InternalChange[]) => void>()
-  private stampTimer: ReturnType<typeof setTimeout> | undefined
-  private stamps = new Map<string, { modified: number; size: number }>()
   private untold: InternalChange[] = []
   private readonly channel: Channel | null
   private constructor(
@@ -162,10 +159,6 @@ export class InternalFolder {
       this.paths.set(this.keyOf(path), { path, entry })
     }
     this.trashed = newest?.trash ?? []
-    for (const [path, stamp] of this.stamps) {
-      const at = this.paths.get(this.keyOf(path))
-      if (at?.entry.key) at.entry = { ...at.entry, ...stamp }
-    }
     this.stale = false
   }
   private fromAnother(message: unknown) {
@@ -176,16 +169,7 @@ export class InternalFolder {
     const changes = Array.isArray(said.changes) ? (said.changes as InternalChange[]) : []
     if (!changes.length) return
     this.untold.push(...changes)
-    void this.fresh().then(
-      () => {
-        for (const one of changes) {
-          if (one.kind !== 'modified') continue
-          const at = this.paths.get(this.keyOf(one.path))
-          if (at?.entry.key) at.entry = { ...at.entry, modified: one.mtime, size: one.size }
-        }
-      },
-      () => undefined,
-    )
+    void this.fresh().catch(() => undefined)
   }
   async fresh(): Promise<void> {
     if (this.stale) await this.load()
@@ -199,30 +183,27 @@ export class InternalFolder {
     if (!changes.length) return
     for (const listener of [...this.listeners]) listener(changes)
   }
-  private async change(change: () => InternalChange[] | null): Promise<void> {
+  private async change(change: () => InternalChange[] | null | Promise<InternalChange[] | null>): Promise<void> {
     const run = async (turn: Writes) => {
       if ((this.world.newest?.read() ?? 0) > this.gen) this.stale = true
       await this.fresh()
       const paths = new Map(this.paths)
       const trashed = [...this.trashed]
-      const stamps = new Map(this.stamps)
-      const changes = change()
-      if (changes === null && !this.stamps.size) return
+      const changes = await change()
+      if (changes === null) return
       try {
         await this.persist(turn)
       } catch (error) {
         this.paths = paths
         this.trashed = trashed
-        this.stamps = stamps
         throw error
       }
-      this.channel?.post({ gen: this.gen, changes: changes ?? [] })
-      this.tell(changes ?? [])
+      this.channel?.post({ gen: this.gen, changes })
+      this.tell(changes)
     }
     await (this.world.exclusive ? this.world.exclusive(`orden:internal:${this.name}`, run) : run(atOnce))
   }
   private async persist(turn: Writes) {
-    clearTimeout(this.stampTimer)
     const written: Written = {
       index: 1,
       gen: this.gen + 1,
@@ -234,17 +215,6 @@ export class InternalFolder {
     this.gen = written.gen
     this.world.newest?.write(written.gen)
     this.holding = into
-    this.stamps.clear()
-  }
-  private stampSoon() {
-    clearTimeout(this.stampTimer)
-    this.stampTimer = setTimeout(() => {
-      void this.flush()
-    }, STAMPS_AFTER)
-  }
-  async flush(): Promise<void> {
-    if (this.retired) return
-    if (this.stamps.size) await this.op(() => this.change(() => null))
   }
   private retired = false
   private doing = new Set<Promise<unknown>>()
@@ -261,11 +231,9 @@ export class InternalFolder {
   async retire(): Promise<void> {
     this.retired = true
     while (this.doing.size) await Promise.allSettled([...this.doing])
-    if (this.stamps.size) await this.change(() => null)
     this.close()
   }
   close() {
-    clearTimeout(this.stampTimer)
     this.channel?.close()
     this.listeners.clear()
   }
@@ -309,10 +277,7 @@ export class InternalFolder {
     return out
   }
   private forget(going: readonly (Named & { key: string })[]) {
-    for (const one of going) {
-      this.paths.delete(one.key)
-      this.stamps.delete(one.path)
-    }
+    for (const one of going) this.paths.delete(one.key)
   }
   async readText(path: string): Promise<string | null> {
     const entry = await this.at(path)
@@ -353,42 +318,27 @@ export class InternalFolder {
     })
   }
   async write(path: string, what: string | Uint8Array): Promise<void> {
-    return this.op(async () => {
-      await this.fresh()
-      const there = this.atNow(path)
-      if (there && !there.key) throw new Error(`${path} is a folder`)
-      const at = this.world.now()
-      const size = typeof what === 'string' ? what.length : what.byteLength
-      const key = there?.key ?? this.newKey(path)
-      if (typeof what === 'string') await this.bytes.writeText(key, what)
-      else await this.bytes.write(key, what)
-      if (there) {
-        const now = this.namedFor(path, key)
-        if (!now) return
-        const entry = { ...now.entry, modified: at, size }
-        this.paths.set(this.keyOf(now.path), { path: now.path, entry })
-        this.stamps.set(now.path, { modified: at, size })
-        const change: InternalChange = {
-          kind: 'modified',
-          path: now.path,
-          dir: false,
-          size,
-          mtime: at,
-          id: key,
+    return this.op(() =>
+      this.change(async () => {
+        const there = this.atNow(path)
+        if (there && !there.key) throw new Error(`${path} is a folder`)
+        const at = this.world.now()
+        const size = typeof what === 'string' ? what.length : what.byteLength
+        const key = there?.key ?? this.newKey(path)
+        if (typeof what === 'string') await this.bytes.writeText(key, what)
+        else await this.bytes.write(key, what)
+        const now = there ? this.namedFor(path, key) : null
+        if (now) {
+          this.paths.set(this.keyOf(now.path), { path: now.path, entry: { ...now.entry, modified: at, size } })
+          return [{ kind: 'modified', path: now.path, dir: false, size, mtime: at, id: key }]
         }
-        this.channel?.post({ gen: this.gen, changes: [change] })
-        this.tell([change])
-        this.stampSoon()
-        return
-      }
-      await this.change(() => {
         const changes: InternalChange[] = []
         this.folders(path, at, changes)
         this.paths.set(this.keyOf(path), { path, entry: { key, made: at, modified: at, size } })
         changes.push({ kind: 'created', path, dir: false, size, mtime: at, id: key })
         return changes
-      })
-    })
+      }),
+    )
   }
   async stamp(path: string, modified: number, made?: number): Promise<void> {
     return this.op(() =>
@@ -397,7 +347,6 @@ export class InternalFolder {
         if (!there?.entry.key) throw new Error(`no file at ${path}`)
         const entry = { ...there.entry, modified, made: made ?? there.entry.made }
         this.paths.set(this.keyOf(there.path), { path: there.path, entry })
-        this.stamps.delete(there.path)
         return [{ kind: 'modified', path: there.path, dir: false, size: entry.size, mtime: modified, id: entry.key }]
       }),
     )
@@ -449,11 +398,6 @@ export class InternalFolder {
         for (const one of moving) {
           const path = `${to}${one.rest}`
           this.paths.set(this.keyOf(path), { path, entry: one.entry })
-          const stamp = this.stamps.get(one.path)
-          if (stamp) {
-            this.stamps.delete(one.path)
-            this.stamps.set(path, stamp)
-          }
         }
         const top = moving.find((one) => one.rest === '')
         if (top) {

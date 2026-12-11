@@ -22,8 +22,7 @@ let calls = 0
 export const internal: {
   routed: ((command: string, args?: Record<string, unknown>) => boolean) | null
   file: ((path: string) => string | null) | null
-  flush: (() => Promise<void>) | null
-} = { routed: null, file: null, flush: null }
+} = { routed: null, file: null }
 const SPACE_COMMANDS = new Set(['list_spaces', 'create_space', 'rename_space', 'delete_space'])
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!isNative) return needPort('backend.web').invoke<T>(command, args)

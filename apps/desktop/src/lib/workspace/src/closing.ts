@@ -8,7 +8,7 @@ import {
   writeOwed,
   written,
 } from '../../parting/src/api'
-import { currentWindow, internal, isDesktop, isMobile, waited } from '../../platform/src/api'
+import { currentWindow, isDesktop, isMobile, waited } from '../../platform/src/api'
 import { installStaged, ready, settledForInstaller } from '../../updates/src/api'
 import { agentMarks } from './agent-marks.svelte'
 import { workspace } from './workspace.svelte'
@@ -83,7 +83,7 @@ function save() {
   workspace.graphSettings.flush()
 }
 function owed() {
-  return Promise.all([workspace.writesSettled(), written(), internal.flush?.()])
+  return Promise.all([workspace.writesSettled(), written()])
 }
 async function go(): Promise<void> {
   settle()

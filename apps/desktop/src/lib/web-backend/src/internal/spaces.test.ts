@@ -744,6 +744,17 @@ describe('a kept space whose index cannot be read', () => {
     expect(await read(`${root('Split')}/C.md`)).toBe('c')
   })
 })
+describe('the newest index a kept space has had', () => {
+  test('is never set back by a window that wrote an older one', async () => {
+    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
+    const newest = 'orden:internal-index:/spaces/.orden/Plans'
+    await put(`${made.path}/Plan.md`, 'one')
+    said.set(newest, '9')
+    await put(`${made.path}/Plan.md`, 'two')
+    expect(said.get(newest)).toBe('9')
+    expect(await read(`${made.path}/Plan.md`)).toBe('two')
+  })
+})
 describe('making a folder a kept space, whatever happens on the way', () => {
   const notes = () => {
     disk.dirs.add('/spaces/Notes')
