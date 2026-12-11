@@ -4,6 +4,15 @@ import { scanned, kept, watchFolders, type Watching } from './watching'
 
 const watch = vi.hoisted(() => ({ heard: (_news: unknown): void => undefined }))
 const listing = vi.hoisted(() => ({ answer: (): Promise<unknown[]> => Promise.resolve([]) }))
+const roots = vi.hoisted(() => ({ there: (_root: string): boolean => true }))
+vi.mock('../../platform/src/api', async (original) => {
+  const platform = await original<typeof import('../../platform/src/api')>()
+  return {
+    ...platform,
+    invoke: (command: string, args?: { path: string }) =>
+      command === 'root_there' ? Promise.resolve(roots.there(args?.path ?? '')) : platform.invoke(command, args),
+  }
+})
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
   scanSpace: () => listing.answer(),
@@ -332,5 +341,81 @@ describe('a note another program moves', () => {
       `removed ${OTHER}/Diary.md`,
       `created ${ROOT}/Diary.md`,
     ])
+  })
+})
+describe('a space whose folder is gone', () => {
+  const files = ['Plan.md', 'Trip/Days.md'].map((rel) => `${ROOT}/${rel}`)
+  const watched = async (goes: 'before its removals are read' | 'while its removals are read') => {
+    const on = { root: true, files: new Set(files), batches: 0 }
+    roots.there = (root) => root === ROOT && on.root
+    const removed = vi.fn(() => Promise.resolve())
+    const entries = new Map(
+      files.map((path) => [
+        path,
+        { id: path, deleted: false, kind: 'note', local_path: path.slice(ROOT.length + 1), mtime: 0, size: 0 },
+      ]),
+    )
+    const space = {
+      id: 's',
+      row: { root: ROOT },
+      entries,
+      key: (path: string) => path,
+      at: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
+      paths: () => new Map(),
+      wantedAt: () => [],
+    }
+    const watching = await watchFolders({
+      engine: {
+        removed,
+        placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
+        entryAt: (path: string) => entries.get(path) ?? null,
+        ownWork: () => false,
+        core: {
+          spaces: new Map([['s', space]]),
+          world: {
+            foldsCase: false,
+            blobs: {},
+            join: (root: string, path: string) => `${root}/${path}`,
+            disk: {
+              exists: (path: string) => {
+                const there = on.root && on.files.has(path)
+                if (goes === 'while its removals are read' && !on.files.size) on.root = false
+                return Promise.resolve(there)
+              },
+            },
+          },
+        },
+      },
+      ready: () => true,
+      changed: () => (on.batches += 1),
+    } as unknown as Watching)
+    const hear = async (news: object) => {
+      const before = on.batches
+      watch.heard({ root: ROOT, changes: [], scan: false, gone: false, ...news })
+      await vi.waitFor(() => expect(on.batches).toBeGreaterThan(before))
+    }
+    const vanish = () => {
+      on.files.clear()
+      if (goes === 'before its removals are read') on.root = false
+    }
+    return { on, removed, watching, hear, vanish }
+  }
+  const removals = files.map((path) => ({ kind: 'removed', path, dir: false, id: null }))
+  test('deletes nothing in the account whether it goes before or while its removals are read, and a scan once it is back deletes as before', async () => {
+    for (const goes of ['before its removals are read', 'while its removals are read'] as const) {
+      const { on, removed, watching, hear, vanish } = await watched(goes)
+      vanish()
+      await hear({ changes: removals })
+      expect(on.root, goes).toBe(false)
+      listing.answer = () => Promise.resolve([])
+      await hear({ scan: true })
+      expect(removed, goes).not.toHaveBeenCalled()
+      on.root = true
+      on.files.add(files[0] ?? '')
+      listing.answer = () => Promise.resolve([{ path: files[0], dir: false, size: 0, mtime: 0, id: null }])
+      await hear({ scan: true })
+      expect(removed.mock.calls, goes).toEqual([[files[1]]])
+      watching.stop()
+    }
   })
 })
