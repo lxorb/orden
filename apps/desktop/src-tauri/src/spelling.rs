@@ -1,5 +1,4 @@
 use tauri::AppHandle;
-#[cfg(not(feature = "electron"))]
 use tauri::Manager as _;
 
 #[tauri::command]
@@ -8,12 +7,6 @@ pub fn spell_languages(app: AppHandle, languages: Vec<String>) {
     if languages.is_empty() {
         return;
     }
-    #[cfg(feature = "electron")]
-    {
-        let _ = app;
-        crate::engine::spelling(languages);
-    }
-    #[cfg(not(feature = "electron"))]
     for page in app.webviews().into_values() {
         let languages = languages.clone();
         let _ = page.with_webview(move |platform| engine::use_dictionaries(&platform, &languages));
@@ -28,7 +21,6 @@ fn tag(said: &str) -> bool {
         && region.is_none_or(|one| one.len() == 2 && one.chars().all(|c| c.is_ascii_uppercase()))
         && parts.next().is_none()
 }
-#[cfg(not(feature = "electron"))]
 mod engine {
     use cef::{
         CefString, ImplBrowser as _, ImplBrowserHost as _, ImplListValue as _,

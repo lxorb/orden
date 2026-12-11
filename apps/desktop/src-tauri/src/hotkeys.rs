@@ -1,7 +1,6 @@
 use orden_base::Held as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
-#[cfg(any(not(feature = "electron"), target_os = "linux"))]
 use std::sync::OnceLock;
 
 use serde::Serialize;
@@ -113,7 +112,7 @@ fn by_portal(app: &AppHandle, which: Which, key: Option<String>) -> Option<Strin
     with_state(|held| held.held.get(&which).cloned())
 }
 fn by_plugin(app: &AppHandle, which: Which, key: Option<String>) -> Option<String> {
-    #[cfg(all(target_os = "macos", not(feature = "electron")))]
+    #[cfg(target_os = "macos")]
     watch_layout(app);
     let old = with_state(|held| held.held.get(&which).cloned());
     if old.is_some() && old == key {
@@ -135,7 +134,6 @@ fn put(app: &AppHandle, which: Which, placed: String) -> bool {
     }
     held
 }
-#[cfg(any(not(feature = "electron"), target_os = "linux"))]
 fn register(app: &AppHandle, which: Which, placed: &str) -> bool {
     use tauri_plugin_global_shortcut::{GlobalShortcutExt as _, ShortcutState};
 
@@ -149,36 +147,10 @@ fn register(app: &AppHandle, which: Which, placed: &str) -> bool {
             })
             .is_ok()
 }
-#[cfg(any(not(feature = "electron"), target_os = "linux"))]
 fn unregister(app: &AppHandle, placed: &str) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt as _;
 
     let _ = app.global_shortcut().unregister(placed);
-}
-#[cfg(all(feature = "electron", not(target_os = "linux")))]
-fn register(_app: &AppHandle, _which: Which, placed: &str) -> bool {
-    use tauri_plugin_global_shortcut as _;
-
-    crate::engine::shell()
-        .and_then(|shell| shell.hotkey(placed.to_owned(), true))
-        .unwrap_or_default()
-}
-#[cfg(all(feature = "electron", not(target_os = "linux")))]
-fn unregister(_app: &AppHandle, placed: &str) {
-    let _ = crate::engine::shell().and_then(|shell| shell.hotkey(placed.to_owned(), false));
-}
-#[cfg(feature = "electron")]
-pub fn shell_pressed(app: &AppHandle, accelerator: &str) {
-    let which = with_state(|state| {
-        state
-            .placed
-            .iter()
-            .find(|(_, placed)| placed.as_str() == accelerator)
-            .map(|(which, _)| *which)
-    });
-    if let Some(which) = which {
-        pressed(app, which, None);
-    }
 }
 #[cfg(any(target_os = "macos", test))]
 fn moved(state: &State, place: impl Fn(&str) -> String) -> Vec<(Which, String, String)> {
@@ -192,11 +164,7 @@ fn moved(state: &State, place: impl Fn(&str) -> String) -> Vec<(Which, String, S
         })
         .collect()
 }
-#[cfg(all(target_os = "macos", feature = "electron"))]
-pub fn code_of(letter: char) -> u16 {
-    layout::code_of(letter)
-}
-#[cfg(all(target_os = "macos", not(feature = "electron")))]
+#[cfg(target_os = "macos")]
 fn watch_layout(app: &AppHandle) {
     use tauri::Manager as _;
 
@@ -254,7 +222,6 @@ fn allowed(accelerator: &str, mac: bool) -> bool {
             .contains(&part.trim().to_ascii_lowercase().as_str())
     })
 }
-#[cfg(any(not(feature = "electron"), target_os = "linux"))]
 fn plugin_added(app: &AppHandle) -> bool {
     static READY: OnceLock<bool> = OnceLock::new();
     *READY.get_or_init(|| app.plugin(tauri_plugin_global_shortcut::Builder::new().build()).is_ok())

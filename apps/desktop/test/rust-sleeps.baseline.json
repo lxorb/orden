@@ -62,8 +62,6 @@
   "apps/desktop/src-tauri/linux/tauri-runtime-cef/src/runtime.rs": 1,
   "apps/desktop/src-tauri/src/appearance.rs": 1,
   "apps/desktop/src-tauri/src/engine/windowless.rs": 1,
-  "apps/desktop/src-tauri/src/engine_electron/quit_key.rs": 1,
-  "apps/desktop/src-tauri/src/engine_electron/windowless.rs": 1,
   "apps/desktop/src-tauri/src/handover.rs": 2,
   "apps/desktop/src-tauri/src/lib.rs": 3
 }

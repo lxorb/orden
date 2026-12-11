@@ -259,24 +259,6 @@ pub fn quit_now(app: &AppHandle) {
         orden_web::web_cookies::kept(&window, ask);
     }
 }
-#[cfg(all(target_os = "macos", feature = "electron"))]
-pub fn shell_quits(app: &AppHandle, by_key: bool) {
-    if !by_key {
-        quit(app);
-        return;
-    }
-    let app = app.clone();
-    crate::engine::quit_key::watch(move |held| {
-        let asked = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            if held {
-                quit(&asked);
-            } else {
-                asked_to_quit::hold_to_quit(&asked);
-            }
-        });
-    });
-}
 #[cfg(target_os = "macos")]
 fn front_to_the_next() {
     use objc2::sel;

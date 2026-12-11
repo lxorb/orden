@@ -2,19 +2,9 @@
 mod appearance;
 #[cfg(test)]
 mod calls;
-#[cfg(all(desktop, not(feature = "electron")))]
-mod engine;
-#[cfg(all(desktop, feature = "electron"))]
-#[path = "engine_electron.rs"]
+#[cfg(desktop)]
 mod engine;
 #[cfg(desktop)]
-#[cfg_attr(
-    feature = "electron",
-    allow(
-        dead_code,
-        reason = "the Electron shell holds the one-instance lock and hands later launches over"
-    )
-)]
 mod handover;
 #[cfg(desktop)]
 mod hotkeys;
@@ -437,9 +427,7 @@ mod entry {
         super::run();
     }
 }
-#[cfg(all(feature = "cef", feature = "electron"))]
-compile_error!("the cef and electron features choose one engine: build with --no-default-features --features electron");
-#[cfg(all(desktop, not(any(feature = "cef", feature = "electron"))))]
+#[cfg(all(desktop, not(feature = "cef")))]
 compile_error!(
     "desktop builds from apps/desktop/src-tauri/linux/Cargo.toml: run scripts/linux-cef.sh first"
 );
@@ -450,10 +438,8 @@ pub fn run() {
     orden_base::linux::prepare();
     #[cfg(mobile)]
     run_on(tauri::Builder::default());
-    #[cfg(all(desktop, not(feature = "electron")))]
+    #[cfg(desktop)]
     run_on(tauri::Builder::default().runtime(engine::cef_runtime()));
-    #[cfg(all(desktop, feature = "electron"))]
-    run_on(tauri::Builder::default().enable_macos_default_menu(false).runtime(engine::runtime()));
 }
 #[cfg(desktop)]
 #[must_use]
@@ -487,25 +473,20 @@ pub fn run_on(builder: tauri::Builder<Engine>) {
     let mut context = tauri::generate_context!();
     #[cfg(desktop)]
     trace::follow(&context.config().identifier);
-    #[cfg(all(desktop, not(feature = "electron")))]
+    #[cfg(desktop)]
     if handover::handed_over(&context.config().identifier) {
         return;
     }
     #[cfg(desktop)]
     trace::mark("engine chosen");
     #[cfg(desktop)]
-    #[cfg(not(feature = "electron"))]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-    #[cfg(all(desktop, not(feature = "electron")))]
+    #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_dialog::init());
-    #[cfg(all(desktop, feature = "electron"))]
-    let builder = builder.plugin(engine::file_dialogs::plugin());
-    #[cfg(all(desktop, not(feature = "electron")))]
+    #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_single_instance::init(launch::second_launch_heard));
-    #[cfg(all(desktop, feature = "electron"))]
-    let builder = builder.plugin(engine::process());
     #[cfg(desktop)]
     let builder = builder.manage(launch::Pending::default()).manage(launch::restart_env());
     #[cfg(desktop)]
@@ -637,10 +618,6 @@ fn named(
     answer: impl Fn(tauri::ipc::Invoke<Engine>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke<Engine>) -> bool + Send + Sync + 'static {
     move |invoke| {
-        #[cfg(feature = "electron")]
-        let Some(invoke) = engine::kept(invoke) else {
-            return true;
-        };
         let command = invoke.message.command();
         orden_crashes::crashes::crumb(command);
         let _doing = orden_crashes::stall::doing(command);
@@ -690,28 +667,17 @@ fn engine_started(handle: &tauri::AppHandle<Engine>) {
     });
     orden_extensions::extensions::preinstall(handle);
 }
-#[cfg(all(any(windows, target_os = "macos"), feature = "electron"))]
-const SHELL_TRAY: Option<orden_agents::shell::ShellTray> = Some(engine::tray);
-#[cfg(all(any(windows, target_os = "macos"), not(feature = "electron")))]
+#[cfg(any(windows, target_os = "macos"))]
 const SHELL_TRAY: Option<orden_agents::shell::ShellTray> = None;
 #[cfg(desktop)]
 fn first_of_all(handle: &tauri::AppHandle) {
     orden_crashes::crashes::start(handle, engine::NAME);
-    #[cfg(not(feature = "electron"))]
     engine::devtools::mark_window_thread();
-    #[cfg(not(feature = "electron"))]
     orden_crashes::crashes::hand_engine(orden_crashes::crashes::Engine {
         watch_page: engine::page_stack::watch,
         page_stack: engine::page_stack::stack,
         waits_refused: tauri_runtime_cef::self_waits_refused,
     });
-    #[cfg(feature = "electron")]
-    {
-        engine::shell_heard(handle);
-        if let Err(error) = engine::plugins(handle) {
-            eprintln!("Orden's menus could not be handed to the shell: {error}");
-        }
-    }
     trace::mark("crash reports");
     orden_ai::mcp::home::name(orden_ai::mcp::home::Named {
         identifier: env!("ORDEN_IDENTIFIER"),
@@ -735,14 +701,8 @@ fn first_of_all(handle: &tauri::AppHandle) {
         permission_answer: engine::permission_answer,
         fails: engine::fails,
         zoom: engine::zoom,
-        #[cfg(not(feature = "electron"))]
         extensions_cdp: tauri_runtime_cef::extensions_cdp,
-        #[cfg(feature = "electron")]
-        extensions_cdp: engine::extensions_cdp,
-        #[cfg(not(feature = "electron"))]
         pick_folder: tauri_runtime_cef::pick_folder_for,
-        #[cfg(feature = "electron")]
-        pick_folder: engine::pick_folder,
         history: engine::history::history,
     });
     engine::try_browser_pipe();

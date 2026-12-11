@@ -1,6 +1,5 @@
 use orden_web_engine::Edge;
 
-#[cfg(any(test, not(feature = "electron")))]
 pub const SCRIPT: &str = include_str!("window_drag.js");
 #[tauri::command]
 pub async fn window_move_resize(

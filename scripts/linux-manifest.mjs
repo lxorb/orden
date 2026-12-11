@@ -40,7 +40,6 @@ function moved(line, pins, table) {
       return [
         `tauri = { version = "=${pin('tauri')}", features = [${listed([...features, 'custom-protocol'])}] }`,
         `tauri-runtime-cef = { version = "=${pin('tauri-runtime-cef')}", features = ["unstable"], optional = true }`,
-        `tauri-runtime-electron = { path = "linux/tauri-runtime-electron", optional = true }`,
         `tauri-runtime = "=${pin('tauri-runtime')}"`,
         `cef = { version = "=${pin('cef')}", default-features = false, optional = true }`,
       ]
@@ -101,12 +100,6 @@ export function linuxManifest(app) {
       out.push(
         'default = ["cef"]',
         `cef = [${listed(['dep:tauri-runtime-cef', 'dep:cef', ...CEF_ONLY.map((one) => `dep:${one}`)])}]`,
-      )
-      continue
-    }
-    if (table === '[features]' && line.startsWith('electron = ')) {
-      out.push(
-        'electron = ["dep:tauri-runtime-electron", "tauri/devtools", "orden-reminders/electron", "orden-extensions/electron"]',
       )
       continue
     }

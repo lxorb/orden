@@ -6,10 +6,7 @@ const OPENED: &str = "orden://open-url";
 #[derive(Default)]
 pub struct Pending(pub Mutex<Vec<String>>);
 pub fn watch(app: &AppHandle) {
-    #[cfg(all(
-        not(feature = "electron"),
-        any(target_os = "linux", all(debug_assertions, windows))
-    ))]
+    #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
     {
         let _ = app.deep_link().register_all();
     }
