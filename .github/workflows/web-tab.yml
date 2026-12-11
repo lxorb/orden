@@ -384,3 +384,27 @@ jobs:
             python scripts/turn-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --shell "$shell" --out "terminals/turn-$shell" || failed=1
           done
           exit $failed
+
+      - name: Every terminal shows its shell and turns into its explorer and back, on Linux and macOS
+        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'Windows' }}
+        timeout-minutes: 40
+        run: |
+          export PY=python3
+          if [ "$RUNNER_OS" = Linux ]; then bash scripts/ci-apt.sh openbox xdotool; fi
+          listed=$({ grep '^/' /etc/shells; echo "$SHELL"; } | sort -u)
+          echo "$listed"
+          failed=0
+          bash scripts/parity-run.sh scripts/terminal-start-drive.py --shell every --out terminals/start || failed=1
+          for shell in bash zsh fish pwsh; do
+            grep -q "/$shell\$" <<<"$listed" || continue
+            bash scripts/parity-run.sh scripts/turn-drive.py --shell "$shell" --out "terminals/turn-$shell" || failed=1
+          done
+          exit $failed
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ failure() }}
+        with:
+          name: web-tab-terminals-${{ runner.os }}
+          path: terminals
+          if-no-files-found: ignore
+          retention-days: 5

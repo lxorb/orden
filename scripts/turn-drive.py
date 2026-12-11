@@ -16,7 +16,7 @@
    neither button is offered;
 7. a terminal tucked behind its explorer comes back with it after a restart.
 
-    python scripts/turn-drive.py --exe <probe orden> --identifier <probe id> --out <folder> [--shell powershell|cmd]
+    python scripts/turn-drive.py --exe <probe orden> --identifier <probe id> --out <folder> [--shell powershell|cmd|bash|zsh|fish|pwsh|<path>]
 """
 from __future__ import annotations
 import argparse
@@ -94,9 +94,12 @@ class Cmd:
     @staticmethod
     def where(path: pathlib.Path) -> str:
         return f'(cd)> "{path}"'
-SHELLS = {"posix": Posix, "powershell": PowerShell, "pwsh": PowerShell, "cmd": Cmd}
+SHELLS = {"posix": Posix, "powershell": PowerShell, "cmd": Cmd}
+def program(shell: str) -> str:
+    name = pathlib.PureWindowsPath(shell).name if WINDOWS else pathlib.PurePosixPath(shell).name
+    return name.lower().removesuffix(".exe")
 def kind_of(shell: str) -> Any:
-    name = pathlib.PureWindowsPath(shell).name.lower() if WINDOWS else shell
+    name = program(shell)
     if "cmd" in name:
         return Cmd
     if "pwsh" in name or "powershell" in name:
@@ -322,7 +325,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     check(same(stayed, tmp), f"4. nothing was typed into the program: once it ended the shell is still in {tmp} ({stayed!r})")
     drive.press(TERMINAL_TURN)
     check(until(lambda: drive.active().get("kind") == "explorer" and same(drive.folder(), tmp), 10), f"4. turned again, the explorer comes back to the shell's folder {tmp} ({drive.folder()})")
-    if shell is Posix:
+    if issubclass(shell, Posix):
         drive.press(EXPLORER_TURN)
         check(until(lambda: drive.active().get("kind") == "terminal", 10), "4. back to the terminal, to wait in read")
         time.sleep(1)
@@ -398,12 +401,22 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     drive.press(EXPLORER_TURN)
     check(until(lambda: drive.active().get("kind") == "terminal" and drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30), "7. which turns it into its terminal")
     drive.shot("7-restarted")
+def chosen(drive: Drive, asked: str) -> Any:
+    if asked in SHELLS:
+        return SHELLS[asked]
+    said = drive.run("return (await orden.invoke('terminal_shells')).map((one) => one.id)")
+    ids = [one for one in said if isinstance(one, str)] if isinstance(said, list) else []
+    say(f"the app offers {json.dumps(ids)}")
+    named = [one for one in ids if one == asked] or [one for one in ids if program(one) == program(asked)]
+    if not named:
+        raise SystemExit(f"the app offers no shell {asked}")
+    return type(program(named[0]), (kind_of(named[0]),), {"id": named[0]})
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", required=True, type=pathlib.Path)
     parser.add_argument("--identifier", required=True)
     parser.add_argument("--out", required=True, type=pathlib.Path)
-    parser.add_argument("--shell", choices=sorted(SHELLS), default="powershell" if WINDOWS else "posix")
+    parser.add_argument("--shell", default="powershell" if WINDOWS else "posix")
     args = parser.parse_args()
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
@@ -441,7 +454,7 @@ def main() -> int:
         left = shells_ended(drive.run)
         if left:
             raise SystemExit(f"the shells {left} left by an earlier drive did not end")
-        steps(drive, tmp, restart, SHELLS[args.shell])
+        steps(drive, tmp, restart, chosen(drive, args.shell))
         left = shells_ended(drive.run)
         check(not left, f"the drive's shells end when it is done ({left})")
     finally:

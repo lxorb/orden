@@ -7,7 +7,9 @@
    shell starts, sits at its prompt once a terminal takes it up;
 3. terminals opened one right after another each sit at their prompt.
 
-    python scripts/terminal-start-drive.py --exe <probe orden> --identifier <probe id> --out <folder> [--rounds N] [--shell powershell|cmd]
+    python scripts/terminal-start-drive.py --exe <probe orden> --identifier <probe id> --out <folder> [--rounds N] [--shell powershell|cmd|zsh|<path>|every]
+
+--shell every drives each shell the app offers, but terminal multiplexers such as tmux.
 """
 from __future__ import annotations
 import argparse
@@ -29,6 +31,7 @@ from native_app import SHELL_ROWS, App, at_prompt, config_of, endpoint, shells_e
 WINDOWS = sys.platform == "win32"
 SHELLS = {"posix": os.environ.get("SHELL") or "/bin/bash", "powershell": "powershell", "cmd": "cmd"}
 AT_ONCE = 6
+MULTIPLEXERS = {"tmux", "screen", "byobu", "zellij"}
 failures: list[str] = []
 def check(ok: bool, words: str) -> bool:
     print(f"{'ok  ' if ok else 'FAIL'} {words}", flush=True)
@@ -68,7 +71,7 @@ def closed(app: App) -> None:
 def after_reload(app: App, shell: str, folder: pathlib.Path, lap: int) -> None:
     reloaded(app)
     tab = opened(app, shell, folder, f"start-reload-{lap}")
-    check(prompted(app, tab) is not None, f"{lap}.1 a terminal opened right after a reload sits at its prompt ({rows(app)})")
+    check(prompted(app, tab) is not None, f"{lap}.1 {shell}: a terminal opened right after a reload sits at its prompt ({rows(app)})")
 def unread(app: App, shell: str, folder: pathlib.Path, lap: int) -> None:
     key = f"start-unread-{lap}"
     started = app.eval(
@@ -83,21 +86,40 @@ def unread(app: App, shell: str, folder: pathlib.Path, lap: int) -> None:
     app.eval(f"await orden.invoke('pty_detach', {{ id: {json.dumps(key)} }}); return true")
     time.sleep(0.5)
     tab = opened(app, shell, folder, key)
-    check(prompted(app, tab) is not None, f"{lap}.2 a shell no page read sits at its prompt once a terminal takes it up ({rows(app)})")
+    check(prompted(app, tab) is not None, f"{lap}.2 {shell}: a shell no page read sits at its prompt once a terminal takes it up ({rows(app)})")
 def at_once(app: App, shell: str, folder: pathlib.Path, lap: int) -> None:
     tabs = []
     for one in range(AT_ONCE):
         tabs.append(opened(app, shell, folder, f"start-once-{lap}-{one}"))
         time.sleep(0.2)
     for one, tab in enumerate(tabs):
-        check(prompted(app, tab) is not None, f"{lap}.3 terminal {one + 1} of {AT_ONCE} opened one after another sits at its prompt ({rows(app)})")
+        check(prompted(app, tab) is not None, f"{lap}.3 {shell}: terminal {one + 1} of {AT_ONCE} opened one after another sits at its prompt ({rows(app)})")
+def program(shell: str) -> str:
+    name = pathlib.PureWindowsPath(shell).name if WINDOWS else pathlib.PurePosixPath(shell).name
+    return name.lower().removesuffix(".exe")
+def offered(app: App) -> list[str]:
+    said = app.eval("return (await orden.invoke('terminal_shells')).map((one) => one.id)")
+    if not isinstance(said, list) or not said:
+        raise SystemExit(f"the app offers no shells: {said}")
+    return [one for one in said if isinstance(one, str)]
+def chosen(app: App, asked: str) -> list[str]:
+    ids = offered(app)
+    print(f"the app offers {json.dumps(ids)}", flush=True)
+    if asked == "every":
+        return [one for one in ids if program(one) not in MULTIPLEXERS]
+    if asked in SHELLS:
+        return [SHELLS[asked]]
+    named = [one for one in ids if one == asked] or [one for one in ids if program(one) == program(asked)]
+    if not named:
+        raise SystemExit(f"the app offers no shell {asked}")
+    return named[:1]
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", required=True, type=pathlib.Path)
     parser.add_argument("--identifier", required=True)
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--rounds", type=int, default=3)
-    parser.add_argument("--shell", choices=sorted(SHELLS), default="powershell" if WINDOWS else "posix")
+    parser.add_argument("--shell", default="powershell" if WINDOWS else "posix")
     args = parser.parse_args()
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
@@ -117,7 +139,6 @@ def main() -> int:
         stderr=subprocess.STDOUT,
     )
     app: App | None = None
-    shell = SHELLS[args.shell]
     try:
         app = endpoint(config, process.pid, secret, 30)
         if not app.until("return !!orden.workspace?.activeSpace", 90):
@@ -125,11 +146,13 @@ def main() -> int:
         left = shells_ended(app.eval)
         if left:
             raise SystemExit(f"the shells {left} left by an earlier drive did not end")
-        for lap in range(1, args.rounds + 1):
-            after_reload(app, shell, folder, lap)
-            unread(app, shell, folder, lap)
-            at_once(app, shell, folder, lap)
-            closed(app)
+        for one, shell in enumerate(chosen(app, args.shell)):
+            print(f"\n{shell}", flush=True)
+            for lap in range(one * args.rounds + 1, (one + 1) * args.rounds + 1):
+                after_reload(app, shell, folder, lap)
+                unread(app, shell, folder, lap)
+                at_once(app, shell, folder, lap)
+                closed(app)
     finally:
         if app is not None and process.poll() is None:
             shells_ended(app.eval, 5)

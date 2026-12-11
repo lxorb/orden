@@ -375,6 +375,7 @@ pub fn unix(machine: &impl Machine) -> Vec<Shell> {
                 "bash" => Kind::Bash,
                 "zsh" => Kind::Zsh,
                 "fish" => Kind::Fish,
+                "pwsh" => Kind::PowerShell,
                 _ => Kind::Other,
             };
             let shell = Shell::new(id, name, path.clone(), kind);
@@ -850,6 +851,19 @@ mod tests {
         let args = fish.launch(None, &Fake::default()).args;
         assert_eq!(args[0], "--init-command");
         assert!(args[1].contains("--on-event fish_prompt") && args[1].contains(r"\e]133;A"));
+    }
+    #[test]
+    fn powershell_listed_on_unix_says_its_folder() {
+        let mut fake = Fake::default().file("/usr/bin/pwsh").file("/bin/bash");
+        fake.shells = "/usr/bin/pwsh\n/bin/bash\n".to_owned();
+        let found = unix(&fake);
+        assert_eq!(found[0].kind, Kind::PowerShell);
+        let args = found[0].launch(None, &Fake::default()).args;
+        let login: &[&str] = if cfg!(target_os = "macos") { &["-l"] } else { &[] };
+        let at = login.len();
+        assert_eq!(args[..at], *login);
+        assert_eq!(args[at..at + 2], ["-NoExit", "-Command"]);
+        assert!(args[at + 2].contains("]9;9;"));
     }
     #[test]
     fn zsh_starts_from_orden_folder_that_reads_the_reader_own_files_first() {
