@@ -25,8 +25,8 @@
     const approval = part.result?.approval
     if (!approval || answering) return
     answering = true
-    if (always && thread) sayAlways(thread, part.verb, part.result?.site)
-    await crateAnswers.answer(approval, allow, always)
+    answering = await crateAnswers.answer(approval, allow, always).catch(() => false)
+    if (answering && always && thread) sayAlways(thread, part.verb, part.result?.site)
   }
 </script>
 

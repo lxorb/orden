@@ -2,17 +2,23 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const replied = vi.hoisted(() => [] as unknown[][])
 const invoked = vi.hoisted(() => [] as unknown[][])
+const refused = vi.hoisted(() => ({ now: false }))
+const sent = (args: unknown[], into: unknown[][]) => {
+  into.push(args)
+  return refused.now ? Promise.reject(new Error('refused')) : Promise.resolve(true)
+}
 vi.mock('../../../opencode-client/src/api', () => ({
-  opencode: { reply: (...args: unknown[]) => (replied.push(args), Promise.resolve(true)) },
+  opencode: { reply: (...args: unknown[]) => sent(args, replied) },
 }))
 vi.mock('../../../platform/src/api', async (actual) => ({
   ...(await actual<typeof import('../../../platform/src/api')>()),
-  invoke: (...args: unknown[]) => (invoked.push(args), Promise.resolve()),
+  invoke: (...args: unknown[]) => sent(args, invoked),
 }))
 const { crateAnswers } = await import('./approvals')
 beforeEach(() => {
   replied.length = 0
   invoked.length = 0
+  refused.now = false
 })
 test('a permission OpenCode asked is answered to OpenCode: once, always or a refusal (#2470)', async () => {
   await crateAnswers.answer('per_1', true)
@@ -28,4 +34,12 @@ test('a permission OpenCode asked is answered to OpenCode: once, always or a ref
 test('Orden’s own approvals still go to the app', async () => {
   await crateAnswers.answer('q7', true, true)
   expect(invoked).toEqual([['agents_answer', { id: 'q7', allow: true, always: false }]])
+})
+test('an answer says whether it went through, to OpenCode and to the app alike (lxorb/orden-issues#2168)', async () => {
+  for (const id of ['per_9', 'q9']) {
+    refused.now = false
+    expect(await crateAnswers.answer(id, true), id).toBe(true)
+    refused.now = true
+    expect(await crateAnswers.answer(id, true), id).toBe(false)
+  }
 })

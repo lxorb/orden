@@ -551,7 +551,7 @@ describe('what is asked while OpenCode answers (lxorb/orden-issues#1806)', () =>
     let ask: Parameters<Answers['asked']>[0] = () => undefined
     let allow: (allowed: boolean) => void = () => undefined
     const answers: Answers = {
-      answer: () => Promise.resolve(),
+      answer: () => Promise.resolve(true),
       answered: () => new Promise((resolve) => (allow = resolve)),
       asked: (on) => ((ask = on), Promise.resolve(() => undefined)),
     }

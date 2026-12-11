@@ -1,7 +1,7 @@
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 use orden_agents::approvals::{answer_telling, unless_allowed_telling, Asking};
 use orden_agents::grants::{Chat, Grant, Scope};
-use orden_agents::verbs::{Answer, Category, Event};
+use orden_agents::verbs::{Answer, ApprovalAnswer, Category, Event};
 use orden_agents::{may_ask_the_window, session_of, thread_of, Caller};
 
 #[test]
@@ -59,6 +59,19 @@ fn a_question_names_the_thread_whose_call_raised_it_and_its_answer_stays_there()
     assert!(asked(&bare, &mut heard).is_some());
     assert_eq!(thread_of(&serde_json::json!({ "thread": "../x" })), None);
     assert_eq!(thread_of(&serde_json::json!({ "thread": "x".repeat(81) })), None);
+}
+#[test]
+fn a_question_keeps_its_first_answer_and_a_later_one_changes_nothing_and_tells_nothing() {
+    let grant = Grant::own("contract-once".into(), "Once");
+    let mut heard = Vec::new();
+    let id = asked(&grant, &mut heard).expect("asked");
+    heard.clear();
+    let first = answer_telling(&id, true, |event| heard.push(event)).expect("answered");
+    assert_eq!(first.answer, ApprovalAnswer::Allowed);
+    assert_eq!(heard.len(), 1);
+    let again = answer_telling(&id, false, |event| heard.push(event)).expect("answered again");
+    assert_eq!(again.answer, ApprovalAnswer::Allowed);
+    assert_eq!(heard.len(), 1);
 }
 #[test]
 fn an_agent_path_on_another_computer_is_refused_by_its_words_alone() {

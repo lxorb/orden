@@ -19,10 +19,12 @@ export function answerByKeys(
 ): boolean {
   const allow = shortcuts.pressed('ai.approve', event) ? true : shortcuts.pressed('ai.deny', event) ? false : null
   if (allow === null) return false
-  const approval = latestAsked(turns)
-  if (approval === null) return false
+  if (!event.repeat) {
+    const approval = latestAsked(turns)
+    if (approval === null) return false
+    void answer(approval, allow)
+  }
   event.preventDefault()
   event.stopPropagation()
-  void answer(approval, allow)
   return true
 }

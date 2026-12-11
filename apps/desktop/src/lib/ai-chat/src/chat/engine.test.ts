@@ -301,7 +301,7 @@ function askingOf(answer: (id: string) => boolean | null, category = 'writing') 
     answers: {
       answer: (id, allow) => {
         given.push({ id, allow })
-        return Promise.resolve()
+        return Promise.resolve(true)
       },
       answered: (id) => {
         waited.push(id)

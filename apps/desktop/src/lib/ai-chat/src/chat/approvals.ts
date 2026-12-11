@@ -16,7 +16,7 @@ export interface Asked {
   questions?: Question[]
 }
 export interface Answers {
-  answer(id: string, allow: boolean, always?: boolean): Promise<void>
+  answer(id: string, allow: boolean, always?: boolean): Promise<boolean>
   answered(id: string, signal: AbortSignal): Promise<boolean>
   asked(on: (asked: Asked) => void): Promise<() => void>
 }
@@ -92,14 +92,19 @@ export const crateAnswers: Answers = {
   async answer(id, allow, always = false) {
     if (id.startsWith(OPENCODE)) {
       const { opencode } = await import('../../../opencode-client/src/api')
-      await opencode.reply(id, !allow ? 'reject' : always ? 'always' : 'once').catch(() => false)
-      return
+      return opencode.reply(id, !allow ? 'reject' : always ? 'always' : 'once').then(
+        () => true,
+        () => false,
+      )
     }
     if (id.startsWith(READER)) {
       if (!allow) await replyTo(id, null)
-      return
+      return true
     }
-    await invoke('agents_answer', { id, allow, always: false }).catch(() => undefined)
+    return invoke('agents_answer', { id, allow, always: false }).then(
+      () => true,
+      () => false,
+    )
   },
   async answered(id, signal) {
     if (id.startsWith(READER)) {

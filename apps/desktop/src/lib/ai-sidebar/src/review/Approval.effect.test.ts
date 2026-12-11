@@ -1,5 +1,6 @@
 import { mount, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { sidebarParts } from '../../../ai-chat/src/api'
 import { settle } from '../../../../../test/effects/settle'
 
 const { workspace } = await import('../../../workspace/src/api')
@@ -63,4 +64,44 @@ test('Approve and Deny show the keys that answer them, as the reader has them (#
   shortcuts.reset('ai.approve')
   void unmount(shown)
   target.remove()
+})
+test('a card stays answered once its answer went through; only an answer refused or thrown frees it, and then no Always is kept (lxorb/orden-issues#2168)', async () => {
+  const { crateAnswers } = await sidebarParts()
+  const outcomes: Record<string, () => Promise<boolean>> = {
+    sent: () => Promise.resolve(true),
+    refused: () => Promise.resolve(false),
+    thrown: () => Promise.reject(new Error('the reply could not be sent')),
+  }
+  for (const [outcome, answered] of Object.entries(outcomes)) {
+    const send = vi.spyOn(crateAnswers, 'answer').mockImplementation(answered)
+    const thread = { space: 'work', always: [] as string[] }
+    const part = {
+      kind: 'tool',
+      id: 'f',
+      verb: 'files',
+      args: {},
+      state: 'asking',
+      result: { text: '', images: [], error: false, approval: `q-${outcome}`, category: 'writing' },
+    }
+    const target = document.createElement('div')
+    document.body.append(target)
+    const shown = mount(Approval, { target, props: { part: part as never, thread: thread as never } })
+    await settle()
+    const buttons = () => [...target.querySelectorAll<HTMLButtonElement>('.answers button')]
+    expect(buttons()).toHaveLength(3)
+    buttons()[2]?.click()
+    await settle()
+    const freed = outcome !== 'sent'
+    expect(
+      buttons().map((one) => one.disabled),
+      outcome,
+    ).toEqual([!freed, !freed, !freed])
+    buttons()[1]?.click()
+    await settle()
+    expect(thread.always, outcome).toEqual([])
+    expect(send.mock.calls.length, outcome).toBe(freed ? 2 : 1)
+    send.mockRestore()
+    void unmount(shown)
+    target.remove()
+  }
 })

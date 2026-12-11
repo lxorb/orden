@@ -23,8 +23,8 @@ afterEach(() => {
   shortcuts.reset('ai.approve')
   shortcuts.reset('ai.deny')
 })
-function pressed(key: string, altKey = true) {
-  return new KeyboardEvent('keydown', { key, altKey, cancelable: true, bubbles: true })
+function pressed(key: string, altKey = true, repeat = false) {
+  return new KeyboardEvent('keydown', { key, altKey, repeat, cancelable: true, bubbles: true })
 }
 describe('the keys that answer what the AI asks (#2427)', () => {
   test('answer the newest question still waiting, Approve with one and Deny with the other', () => {
@@ -41,6 +41,18 @@ describe('the keys that answer what the AI asks (#2427)', () => {
       ['q2', true],
       ['q2', false],
     ])
+  })
+  test('a held key answers once: its repeats answer nothing and never reach the field, even once nothing waits (lxorb/orden-issues#2168)', () => {
+    shortcuts.set('ai.approve', 'Alt-j')
+    const answer = vi.fn()
+    const first = pressed('j')
+    expect(answerByKeys(first, turns, answer)).toBe(true)
+    for (const still of [turns, [{ id: 't', role: 'model', parts: [] }] as never]) {
+      const held = pressed('j', true, true)
+      expect(answerByKeys(held, still, answer)).toBe(true)
+      expect(held.defaultPrevented).toBe(true)
+    }
+    expect(answer.mock.calls).toEqual([['q2', true]])
   })
   test('let the key through when nothing waits for an answer', () => {
     shortcuts.set('ai.approve', 'Alt-j')

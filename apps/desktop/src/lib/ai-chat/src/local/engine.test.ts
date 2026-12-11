@@ -86,7 +86,7 @@ function thread(provider: Provider, extra: Partial<Thread> = {}): Thread {
 }
 const draft = (text: string): Draft => ({ text, attachments: [] })
 const QUIET = {
-  answer: () => Promise.resolve(),
+  answer: () => Promise.resolve(true),
   answered: () => new Promise<boolean>(() => undefined),
   asked: () => Promise.resolve(() => undefined),
 }
@@ -163,7 +163,7 @@ describe('a call that asks the reader, in a program’s session', () => {
     const answers = {
       answer: (id: string, allow: boolean) => {
         given.push({ id, allow })
-        return Promise.resolve()
+        return Promise.resolve(true)
       },
       answered: () => new Promise<boolean>((resolve) => (reply = resolve)),
       asked: (on: NonNullable<typeof hear>) => {
@@ -245,7 +245,7 @@ describe('a call that asks the reader, in a program’s session', () => {
     const built = createLocalEngine('claude-code', {
       provider: () => CLAUDE,
       answers: {
-        answer: (...args) => (given.push(args), Promise.resolve()),
+        answer: (...args) => (given.push(args), Promise.resolve(true)),
         answered: () => new Promise<boolean>(() => undefined),
         asked: (on) => ((hear = on), Promise.resolve(() => undefined)),
       },
@@ -881,7 +881,7 @@ describe('a question raised in one of two threads on one program', () => {
       answers: {
         answer: (id: string, allow: boolean) => {
           given.push({ id, allow })
-          return Promise.resolve()
+          return Promise.resolve(true)
         },
         answered: () => new Promise<boolean>(() => undefined),
         asked: (on: (asked: Asked) => void) => {

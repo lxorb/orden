@@ -59,6 +59,7 @@ describe('the approve and deny keys answer only the chat drawn where they are pr
     const { crateAnswers, side } = await sidebarParts()
     vi.spyOn(crateAnswers, 'answer').mockImplementation(async (id, allow) => {
       answered.push([id, allow])
+      return true
     })
     vi.spyOn(ai, 'providerFor').mockReturnValue({} as never)
     side.open = true
