@@ -17,7 +17,7 @@ export function readPressed(value: unknown): PressedKey | null {
     down: down === true,
   }
 }
-export interface AppKey {
+interface AppKey {
   key: string
   code: string
   ctrl: boolean
