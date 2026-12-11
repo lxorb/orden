@@ -9,7 +9,6 @@ import {
   isMobile,
   isNative,
   joinPath,
-  dialogAnswer,
   handOut,
   handsOut,
 } from '../../platform/src/api'
@@ -41,9 +40,8 @@ export async function chooseTarget(
   label: string,
   answer: DialogAnswer | undefined,
 ): Promise<string | null> {
-  const given = answer ?? (await dialogAnswer())
-  if (given) {
-    const chosen = await given(true)
+  if (answer) {
+    const chosen = await answer(true)
     if (chosen) downloadStarted(nameOf(chosen))
     return chosen
   }
@@ -171,6 +169,7 @@ export async function deliver(
   const target = await chooseTarget(name, extension, label, answer)
   if (!target) return null
   await writePayload(target, payload)
+  if (answer) return target
   remember(target)
   await reveal(target)
   return target

@@ -2,20 +2,16 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 
 const ran: string[] = []
-let dialog: ((write: boolean) => Promise<string | null>) | null = null
 const row = (id: string) => ({
   id,
   label: id,
-  run: () => {
+  run: async (answer?: (write: boolean) => Promise<string | null>) => {
     ran.push(id)
-    void dialog?.(true)
+    await answer?.(true)
   },
 })
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
-  answerNextDialog: (answer: typeof dialog) => {
-    dialog = answer
-  },
   invoke: async (_command: string, args: { path: string }) => ({
     status: 'ok',
     result: { path: args.path },

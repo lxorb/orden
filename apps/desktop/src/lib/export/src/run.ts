@@ -19,6 +19,7 @@ import {
   wholeSheet,
   withKeptPictures,
   writtenPdf,
+  printingInstead,
   zipOf,
 } from '../../files-out/src/api'
 import { DEFAULT_PAGE_SETUP, type DialogAnswer } from '@orden/contracts'
@@ -79,6 +80,7 @@ async function exportPdf(note: Note, options: RunOptions, answer: DialogAnswer |
   if (target) {
     if (await writtenPdf(await wholeSheet(html, resolveImage), target, page)) return target
   }
+  printingInstead(target, answer)
   await printWithPictures(html, resolveImage, page)
   return null
 }

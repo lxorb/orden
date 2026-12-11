@@ -1,5 +1,4 @@
 export { carryKeys } from './former-keys'
-import type { DialogJudge } from './dialog-answer'
 import { invoke, isDesktop } from './tauri'
 export { assetType } from './asset-route'
 export {
@@ -139,10 +138,6 @@ export {
   spaceOf,
   under,
 } from './web-paths'
-export const answerNextDialog = (judge: DialogJudge | null): Promise<void> =>
-  import('./dialog-answer').then((one) => one.answerNextDialog(judge))
-export const dialogAnswer = (): Promise<DialogJudge | null> =>
-  import('./dialog-answer').then((one) => one.dialogAnswer())
 export { hearNoteWrites, keepVersion, readText, writeInTurn, writeTaking } from './note-files'
 export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'

@@ -12,7 +12,7 @@ vi.mock('../../ui-kit/src/message', () => ({
   message: (_error: unknown, fallback: string) => fallback,
 }))
 const { busy } = await import('../../ui-kit/src/api')
-const { writtenPdf } = await import('./sheet')
+const { printingInstead, writtenPdf } = await import('./sheet')
 const PAGE = { width: 8.27, height: 11.69, margin: 0.5, landscape: false }
 beforeEach(() => {
   world.asked = []
@@ -44,14 +44,25 @@ describe('writing a PDF straight to a file', () => {
     await writtenPdf('<p>hello</p>', '/home/plan.pdf', PAGE)
     expect(busy.trouble).toBeNull()
   })
-  test('says the road changed when it cannot', async () => {
+  test('says nothing itself when it cannot, as only its caller knows where the PDF goes instead', async () => {
     world.refuse = 'the print was interrupted: 0x80070005'
     expect(await writtenPdf('<p>hello</p>', '/home/plan.pdf', PAGE)).toBe(false)
+    expect(busy.trouble).toBeNull()
+  })
+})
+describe('a PDF that could not be written', () => {
+  test('of the person goes to the print dialog, which the app says in its own words', () => {
+    printingInstead('/home/plan.pdf', undefined)
     expect(busy.trouble).toBe('The file could not be written, so it goes to the print dialog')
   })
-  test('says it in the app own words rather than the printer own', async () => {
-    world.refuse = 'the print was interrupted: 0x80070005'
-    await writtenPdf('<p>hello</p>', '/home/plan.pdf', PAGE)
-    expect(busy.trouble).not.toContain('0x80070005')
+  test('that nobody tried to write goes to the print dialog without a word', () => {
+    printingInstead(null, undefined)
+    expect(busy.trouble).toBeNull()
+  })
+  test('for an answer fails instead, and says nothing of printing', () => {
+    const answer = () => Promise.resolve('/agent/plan.pdf')
+    expect(() => printingInstead('/agent/plan.pdf', answer)).toThrow('could not be written')
+    expect(() => printingInstead(null, answer)).toThrow('could not be written')
+    expect(busy.trouble).toBeNull()
   })
 })

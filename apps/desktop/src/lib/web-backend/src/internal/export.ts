@@ -2,7 +2,7 @@ import type { DialogAnswer } from '@orden/contracts'
 import { diskPath } from '@orden/markdown/disk-names'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
-import { joinPath, dialogAnswer } from '../../../platform/src/api'
+import { joinPath } from '../../../platform/src/api'
 import { mountOf } from './roots'
 
 interface Listed {
@@ -99,8 +99,9 @@ export async function exportSpace(
   leftOut: LeftOut,
   answer: DialogAnswer | undefined,
 ): Promise<string | null> {
-  const given = answer ?? (await dialogAnswer())
-  const picked = given ? await given(true) : await (await import('@tauri-apps/plugin-dialog')).open({ directory: true })
+  const picked = answer
+    ? await answer(true)
+    : await (await import('@tauri-apps/plugin-dialog')).open({ directory: true })
   if (typeof picked !== 'string') return null
   return exportSpaceTo(root, name, picked, metaOf, leftOut)
 }

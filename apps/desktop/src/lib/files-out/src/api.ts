@@ -10,6 +10,7 @@ export {
   inlineImages,
   localSources,
   pageWith,
+  printingInstead,
   printWithPictures,
   SHEET_POLICY,
   swapSources,

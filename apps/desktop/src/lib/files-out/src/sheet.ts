@@ -1,3 +1,4 @@
+import type { DialogAnswer } from '@orden/contracts'
 import { mapSources, sourcesOf } from '@orden/markdown/sources'
 import { busy } from '../../ui-kit/src/api'
 import { assetPath, invoke, isNative, mimeOfPath, pageBytes, pictureBytes, toBase64 } from '../../platform/src/api'
@@ -53,9 +54,12 @@ export async function writtenPdf(html: string | Blob, target: string, page: Pape
     await invoke('print_pdf', { bytes: await pageBytes(html), output: target, page })
     return true
   } catch {
-    busy.failed('The file could not be written, so it goes to the print dialog')
     return false
   }
+}
+export function printingInstead(target: string | null, answer: DialogAnswer | undefined): void {
+  if (answer) throw new Error('the PDF could not be written to that path')
+  if (target !== null) busy.failed('The file could not be written, so it goes to the print dialog')
 }
 const PLACED = /(<(?:img|audio|video|source)\b[^>]*?\bsrc="|<image\b[^>]*?\bhref=")([^"]*)(")/g
 const AWAY = /^(?:data:|blob:|https?:|\/\/)/i

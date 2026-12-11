@@ -384,6 +384,18 @@ providePort('agents.reader', {
     return Promise.resolve(() => undefined)
   },
 })
+const pngOut = vi.hoisted(() => {
+  let over = (): void => undefined
+  const held = new Promise<void>((resolve) => (over = resolve))
+  return { held, over: () => over() }
+})
+const shownDialogs = vi.hoisted(() => [] as string[])
+vi.mock('@tauri-apps/plugin-dialog', () => ({
+  save: () => {
+    shownDialogs.push('save')
+    return Promise.resolve('/reader/Plan.md')
+  },
+}))
 vi.mock('../src/lib/commands/src/api', () => ({
   appCommands: () => [
     { id: 'files', label: 'File list', run: () => ran.push('files') },
@@ -409,10 +421,25 @@ vi.mock('../src/lib/commands/src/api', () => ({
     {
       id: 'export-pdf',
       label: 'Export as PDF',
+      run: async (answer?: (write: boolean) => Promise<string | null>) => {
+        ran.push(`export-pdf:${(await answer?.(true)) ?? 'cancelled'}`)
+      },
+    },
+    {
+      id: 'export-html',
+      label: 'Export as HTML',
       run: () =>
-        void import('../src/lib/platform/src/api').then(async ({ dialogAnswer }) => {
-          ran.push(`export-pdf:${(await (await dialogAnswer())?.(true)) ?? 'cancelled'}`)
-        }),
+        import('../src/lib/ui-kit/src/api').then(({ busy }) =>
+          busy.doing('Exporting', () => Promise.reject(new Error('the page would not render')), 'export-html'),
+        ),
+    },
+    {
+      id: 'export-png',
+      label: 'Export as PNG',
+      run: () => {
+        ran.push('export-png')
+        return pngOut.held
+      },
     },
   ],
 }))
@@ -1041,6 +1068,34 @@ describe('what asks the reader first', () => {
       status: 'needs_approval',
     })
     await vi.waitFor(() => expect(ran).toContain('export-pdf:cancelled'))
+  })
+  test('a path its export leaves unused is said unused once the export is over, and no dialog the reader opens meanwhile takes it', async () => {
+    const { chooseTarget } = await import('../src/lib/files-out/src/api')
+    answer = { status: 'ok', result: { path: '/home/me/out.png' } }
+    const going = call('run_command', { id: 'export-png', path: '~/out.png' }, agent())
+    await vi.waitFor(() => expect(ran).toContain('export-png'))
+    expect(await chooseTarget('Plan', 'md', 'Markdown', undefined)).toBe('/reader/Plan.md')
+    expect(shownDialogs).toEqual(['save'])
+    expect(asked.some((one) => one.command === 'agents_dialog_path')).toBe(false)
+    pngOut.over()
+    expect(await going).toMatchObject({ result: { id: 'export-png', path_unused: true } })
+  })
+  test('a path goes only with a command that opens a file dialog, and one without the scope hears only that', async () => {
+    ran.length = 0
+    expect(await call('run_command', { id: 'reformat', path: '~/out.md' }, agent())).toMatchObject({
+      code: 'bad_arguments',
+    })
+    const lacking = agent({ scopes: EVERY.filter((one) => one !== 'notes.write') })
+    expect(await call('run_command', { id: 'reformat', path: '~/out.md' }, lacking)).toMatchObject({
+      code: 'not_granted',
+    })
+    expect(ran).toEqual([])
+  })
+  test('an export that fails before its dialog tells the agent what stopped it, not that its path went unused', async () => {
+    expect(await call('run_command', { id: 'export-html', path: '~/out.html' }, agent())).toMatchObject({
+      code: 'failed',
+      message: expect.stringContaining('the page would not render'),
+    })
   })
   test('a key an object holds by inheritance is no setting', async () => {
     for (const key of ['constructor', 'toString', '__proto__']) {

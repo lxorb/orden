@@ -86,3 +86,14 @@ describe('moving a note', () => {
     expect(movedPath('Plan.md', 'Work/Later')).toBe('Work/Later.md')
   })
 })
+describe('an export among the palette rows', () => {
+  test('is a row named export-, and the agents-may rules count it as reading the note in front and its space', () => {
+    expect(['export-pdf', 'export-space', 'export', 'import', 'reformat'].filter(api.isExport)).toEqual([
+      'export-pdf',
+      'export-space',
+    ])
+    const shut = { front: false, space: true, everywhere: true }
+    expect(api.keptFromAgents('export-pdf', shut)).toContain('in front')
+    expect(api.keptFromAgents('export-pdf', { ...shut, front: true, space: false })).toContain('this space')
+  })
+})

@@ -2,17 +2,35 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import type { Payload } from '../../files-out/src/api'
 
 const handed: Payload[] = []
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
-  isNative: true,
-  isMobile: false,
-  isDesktop: true,
-}))
-vi.mock('../../files-out/src/save', () => ({
-  chooseTarget: () => Promise.resolve(null),
-  deliver: (_name: string, _extension: string, _label: string, payload: Payload) => {
+const printed = vi.hoisted(() => [] as string[])
+const given = vi.hoisted(() => [] as unknown[])
+const pdf = vi.hoisted(() => ({ supported: false }))
+vi.mock('../../platform/src/tauri', async (original) => {
+  const tauri = await original<typeof import('../../platform/src/tauri')>()
+  return {
+    ...tauri,
+    isNative: true,
+    isMobile: false,
+    isDesktop: true,
+    invoke: (command: string, args?: Record<string, unknown>) =>
+      command === 'pdf_supported' ? Promise.resolve(pdf.supported) : tauri.invoke(command, args),
+  }
+})
+vi.mock('./image', () => ({ toImages: () => Promise.resolve([new Uint8Array([1])]) }))
+vi.mock('../../files-out/src/api', async (original) => ({
+  ...(await original<typeof import('../../files-out/src/api')>()),
+  chooseTarget: (...args: unknown[]) => {
+    given.push(args[3])
+    return Promise.resolve(null)
+  },
+  deliver: (_name: string, _extension: string, _label: string, payload: Payload, answer: unknown) => {
     handed.push(payload)
+    given.push(answer)
     return Promise.resolve('/out/Trip.md')
+  },
+  printWithPictures: (html: string) => {
+    printed.push(html)
+    return Promise.resolve()
   },
 }))
 vi.mock('./pictures', async (original) => ({
@@ -28,6 +46,7 @@ vi.mock('./pictures', async (original) => ({
     ),
 }))
 const { runExport } = await import('./run')
+const { EXPORT_FORMATS, EXPORT_VARIANTS } = await import('../../export-formats/src/api')
 beforeEach(() => {
   handed.length = 0
 })
@@ -95,4 +114,23 @@ test('a document export takes its pictures from the note as Orden finds them', a
   if (!payload || !('files' in payload)) throw new Error('no files were handed over')
   expect(asked).toEqual(['see ![[a.png]] here\n'])
   expect(payload.files[0]?.body).toContain('see ![](assets/image.png) here')
+})
+test('a PDF handed an answer is never printed in front of the reader: one that cannot be written to the path fails', async () => {
+  printed.length = 0
+  const answer = () => Promise.resolve('/agent/Trip.pdf')
+  await expect(runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: null }, {}, answer)).rejects.toThrow()
+  expect(printed).toEqual([])
+})
+test('every format hands the answer it was given to the dialog it opens', async () => {
+  const answer = () => Promise.resolve('/agent/Trip')
+  const note = { source: '# Trip\n\n![](image.png)\n', name: 'Trip.md', path: '/space/Trip.md' }
+  const missed: string[] = []
+  pdf.supported = true
+  for (const { id } of [...EXPORT_FORMATS, ...EXPORT_VARIANTS]) {
+    given.length = 0
+    await runExport(id, note, {}, answer).catch(() => null)
+    if (given.length === 0 || given.some((one) => one !== answer)) missed.push(id)
+  }
+  pdf.supported = false
+  expect(missed).toEqual([])
 })

@@ -2,12 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
 import {
-  answerNextDialog,
   assetType,
   copyName,
   coveredBy,
   dayOf,
-  dialogAnswer,
   endingOf,
   fetchInTime,
   filledIn,
@@ -354,15 +352,6 @@ describe('a picture the account keeps', () => {
     expect(imageUrl(`https://example.com/i/${HASH}`, note)).toBe(`https://example.com/i/${HASH}`)
     expect(imageUrl('https%3A//example.com/pic.png', note)).toBe('https://example.com/pic.png')
     expect(imageUrl('data:image/png;base64,AA', note)).toBe('data:image/png;base64,AA')
-  })
-})
-describe('a dialog answered ahead', () => {
-  test('is handed to the next dialog only, once', async () => {
-    expect(await dialogAnswer()).toBeNull()
-    await answerNextDialog((write) => Promise.resolve(write ? '/out.md' : null))
-    const judge = await dialogAnswer()
-    await expect(judge?.(true)).resolves.toBe('/out.md')
-    expect(await dialogAnswer()).toBeNull()
   })
 })
 describe('a folder that covers a path', () => {

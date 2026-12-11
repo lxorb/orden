@@ -188,6 +188,13 @@ describe('a save handed the answer to its dialog', () => {
     expect(written().size).toBe(0)
     expect(shown).toBe(0)
   })
+  test('leaves no trace for the person: their next dialog does not open in its folder, and no file manager shows it', async () => {
+    await deliver('Plan', 'md', 'Markdown', text, () => Promise.resolve('/agent-drop/Plan.md'))
+    expect(revealed).toEqual([])
+    typed = '/dialog/Plan.md'
+    await deliver('Plan', 'md', 'Markdown', text, undefined)
+    expect(String(offered.at(-1))).not.toContain('agent-drop')
+  })
   test('without an answer asks the person', async () => {
     typed = '/dialog/Plan.md'
     expect(await deliver('Plan', 'md', 'Markdown', text, undefined)).toBe('/dialog/Plan.md')

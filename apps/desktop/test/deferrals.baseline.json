@@ -9,7 +9,6 @@
   "apps/desktop/src/lib/accounts/src/people.svelte.ts": 5,
   "apps/desktop/src/lib/agent-docs/src/presence.ts": 1,
   "apps/desktop/src/lib/agent-docs/src/turns.ts": 1,
-  "apps/desktop/src/lib/agent-host/src/commands.ts": 1,
   "apps/desktop/src/lib/agent-host/src/links.ts": 1,
   "apps/desktop/src/lib/agent-host/src/tabs.ts": 1,
   "apps/desktop/src/lib/agents/src/access/Access.svelte": 1,

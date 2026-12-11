@@ -1,7 +1,7 @@
-import { commandRowsLoaded } from '@orden/contracts'
+import { commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
 import { appCommands, type Command } from '../../commands/src/api'
-import { invoke, answerNextDialog, relativeTo } from '../../platform/src/api'
-import { type AgentAnswer, keptFromAgents, NOTE_TREE, NOTE_WRITES } from '../../automation/src/api'
+import { invoke, relativeTo } from '../../platform/src/api'
+import { type AgentAnswer, isExport, keptFromAgents, NOTE_TREE, NOTE_WRITES } from '../../automation/src/api'
 import { readable, readableAll, seen } from '../../reader-verbs/src/api'
 import { protection } from '../../protect/src/api'
 import { views } from '../../panes/src/api'
@@ -121,14 +121,11 @@ function movesTheView(id: string): boolean {
 }
 function scopesOf(id: string): readonly Scope[] | null {
   if (movesTheView(id)) return []
-  if (opensADialog(id)) return ['notes.read']
+  if (isExport(id)) return ['notes.read']
   if (ASKS[id] || asksOfSetting(id)) return ['workspace']
   if (NOTE_TREE.has(id)) return ['tree']
   if (NOTE_WRITES.has(id) || /^(edit|format|paragraph)\./.test(id)) return ['notes.write']
   return null
-}
-function opensADialog(id: string): boolean {
-  return id.startsWith('export-')
 }
 function asksOfSetting(id: string): boolean {
   return /^(theme|scheme|accent|properties):/.test(id) || id === 'read-only'
@@ -157,10 +154,11 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
     readersView(call, `${id}${MAKES_NOTE.has(id) ? ' (workspace_tabs new makes one behind)' : ''}`)
   }
   const path = maybe(call, 'path')
-  if (path === null && opensADialog(id)) readersOwn(call, `${id} opens a file dialog unless given a path`)
+  if (path === null && isExport(id)) readersOwn(call, `${id} opens a file dialog unless given a path`)
   const scopes = scopesOf(id)
   if (scopes === null) readersOwn(call, `${id} is the reader's to press`)
   for (const scope of scopes ?? []) needScope(call, scope, id)
+  if (path !== null && !isExport(id)) throw new Refused('bad_arguments', `${id} opens no file dialog to take a path`)
   if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
   const kept = keptFromAgents(id, {
     front: seen(workspace.active?.path ?? ''),
@@ -168,7 +166,7 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
     everywhere: protection.agentsMayAllOf(),
   })
   if (kept) throw new Refused('protected', kept)
-  if (opensADialog(id)) exportsOnlyWhatAgentsMay(id)
+  if (isExport(id)) exportsOnlyWhatAgentsMay(id)
   reachesNothingShut(id, scopes ?? [])
   if (id === 'undo-file' || id === 'redo-file') {
     const agent = call.caller.agent
@@ -188,17 +186,15 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
 }
 function reachesNothingShut(id: string, scopes: readonly Scope[]): void {
   const note = workspace.active?.path
-  const touches = opensADialog(id) || scopes.includes('notes.write')
+  const touches = isExport(id) || scopes.includes('notes.write')
   if (note && touches) readable(note, 'The note in front')
 }
-const DIALOG_WITHIN = 15_000
 async function withPath(call: Call, found: Command, path: string): Promise<AgentAnswer> {
   const agent = call.caller.agent
-  let settle: (said: AgentAnswer | null) => void = () => undefined
-  const judged = new Promise<AgentAnswer | null>((go) => (settle = go))
-  await answerNextDialog(async (write) => {
+  let refusal: AgentAnswer | null | undefined
+  const answer: DialogAnswer = async (write) => {
     if (agent === null) {
-      settle(null)
+      refusal = null
       return path
     }
     const said = await invoke<unknown>('agents_dialog_path', {
@@ -206,16 +202,13 @@ async function withPath(call: Call, found: Command, path: string): Promise<Agent
       path,
       write,
     }).catch((error: unknown) => ({ status: 'error', code: 'failed', message: String(error) }))
-    const refused = answered(said)
-    settle(refused)
-    if (refused !== null) return null
+    refusal = answered(said)
+    if (refusal !== null) return null
     const result = (said as { result?: { path?: unknown } }).result
     return typeof result?.path === 'string' ? result.path : null
-  })
-  found.run()
-  const over = new Promise<'unused'>((go) => setTimeout(() => go('unused'), DIALOG_WITHIN))
-  const outcome = await Promise.race([judged, over])
-  await answerNextDialog(null)
-  if (outcome === 'unused') return done({ id: found.id, label: found.label, path_unused: true })
-  return outcome ?? done({ id: found.id, label: found.label, path })
+  }
+  const ended = await found.run(answer)
+  if (ended instanceof Error) throw new Refused('failed', ended.message)
+  if (refusal === undefined) return done({ id: found.id, label: found.label, path_unused: true })
+  return refusal ?? done({ id: found.id, label: found.label, path })
 }

@@ -7,6 +7,7 @@ const world = vi.hoisted(() => ({
   pages: [] as number[],
   desktop: false,
   answers: [] as unknown[],
+  target: null as string | null,
 }))
 vi.mock('../../link-index/src/api', async () => {
   const { imageUrl } = await import('../../platform/src/api')
@@ -23,8 +24,9 @@ vi.mock('../../files-out/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../files-out/src/api')>()),
   chooseTarget: (...args: unknown[]) => {
     world.answers.push(args[3])
-    return Promise.resolve(null)
+    return Promise.resolve(world.target)
   },
+  writtenPdf: () => Promise.resolve(false),
   download: (_name: string, payload: { pieces: Blob }) => world.saved.push(payload.pieces),
   printWithPictures: (html: string) => {
     world.printed.push(html)
@@ -52,6 +54,7 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
 }))
 const { readCanvas } = await import('@orden/markdown/canvas')
 const { canvasSvg, exportCanvasPdf, exportCanvasSvg, inlinedSvg, printCanvas } = await import('./picture')
+const { busy } = await import('../../ui-kit/src/api')
 const HOSTILE = '<img src=x onerror="alert(1)">'
 const plane = () =>
   readCanvas(
@@ -371,7 +374,7 @@ describe('a PDF lying on a plane, taken out of the app', () => {
   })
 })
 describe('a plane saved with the answer to its dialog', () => {
-  test('hands that answer to the dialog, as an SVG and as a PDF', async () => {
+  test('hands that answer to the dialog, as an SVG and as a PDF, and never prints in front of the reader', async () => {
     const answer = () => Promise.resolve(null)
     const drawing = {
       canvas: readCanvas(JSON.stringify({ nodes: [], edges: [] })),
@@ -382,6 +385,7 @@ describe('a plane saved with the answer to its dialog', () => {
       trusted: false,
     }
     world.answers = []
+    world.printed = []
     world.desktop = true
     try {
       await exportCanvasSvg(drawing, answer)
@@ -390,5 +394,39 @@ describe('a plane saved with the answer to its dialog', () => {
       world.desktop = false
     }
     expect(world.answers).toEqual([answer, answer])
+    expect(world.printed).toEqual([])
+    await expect(exportCanvasPdf(drawing, answer)).rejects.toThrow()
+    expect(world.printed).toEqual([])
+  })
+})
+describe('a plane PDF that cannot be written where it was meant to go', () => {
+  test('goes to the print dialog for the reader, saying why, and fails for an answer without a word of printing', async () => {
+    const drawing = {
+      canvas: readCanvas(JSON.stringify({ nodes: [], edges: [] })),
+      palette: {},
+      path: null,
+      root: null,
+      name: 'Plane.canvas',
+      trusted: false,
+    }
+    world.desktop = true
+    world.target = '/out/Plane.pdf'
+    world.printed = []
+    try {
+      await exportCanvasPdf(drawing, undefined)
+      expect(busy.trouble).toBe('The file could not be written, so it goes to the print dialog')
+      expect(world.printed).toHaveLength(1)
+      busy.clear()
+      world.printed = []
+      await expect(exportCanvasPdf(drawing, () => Promise.resolve('/out/Plane.pdf'))).rejects.toThrow(
+        'could not be written',
+      )
+      expect(busy.trouble).toBeNull()
+      expect(world.printed).toEqual([])
+    } finally {
+      world.desktop = false
+      world.target = null
+      busy.clear()
+    }
   })
 })

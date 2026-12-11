@@ -20,16 +20,19 @@ export const NOTE_TREE = new Set([
 ])
 const ACROSS_SPACE = new Set(['convert-website-notes', 'redo-file', 'undo-file'])
 const ACROSS_SPACES = new Set(['redo-file', 'undo-file'])
+export function isExport(id: string): boolean {
+  return id.startsWith('export-')
+}
 function actsOnFrontNote(id: string): boolean {
   return (
-    id.startsWith('export-') ||
+    isExport(id) ||
     NOTE_WRITES.has(id) ||
     (NOTE_TREE.has(id) && !ACROSS_SPACE.has(id)) ||
     /^(edit|format|paragraph)\./.test(id)
   )
 }
 function actsAcrossSpace(id: string): boolean {
-  return id.startsWith('export-') || ACROSS_SPACE.has(id)
+  return isExport(id) || ACROSS_SPACE.has(id)
 }
 export interface AgentsMay {
   front: boolean

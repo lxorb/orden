@@ -15,6 +15,7 @@ import {
   wholeSheet,
   writeFile,
   writtenPdf,
+  printingInstead,
 } from '../../files-out/src/api'
 import { type Canvas, type CanvasNode, DEFAULT_INK, type TextAlign } from '@orden/markdown/canvas'
 import { planeBox, shownSize } from './edits'
@@ -443,10 +444,12 @@ export async function printCanvas(drawing: Drawing) {
 export async function exportCanvasPdf(drawing: Drawing, answer: DialogAnswer | undefined) {
   const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
   const target = native ? await chooseTarget(drawing.name, 'pdf', 'PDF', answer) : null
+  if (native && !target) return
   const faces = await facesOf(drawing)
   if (target) {
     const { html, page } = sheetOf(drawing, faces, SHEET_POLICY)
     if (await writtenPdf(await wholeSheet(html, fromAsset), target, page)) return target
   }
+  printingInstead(target, answer)
   await printSheet(drawing, faces)
 }
