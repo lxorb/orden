@@ -1,5 +1,13 @@
 import { said, type Said, yes } from '../../automation/src/api'
-import { isPriority, type Priority, sortedTodos, type Todo, type TodoPatch, todos } from '../../tasks-model/src/api'
+import {
+  cleanLabel,
+  isPriority,
+  type Priority,
+  sortedTodos,
+  type Todo,
+  type TodoPatch,
+  todos,
+} from '../../tasks-model/src/api'
 import { need } from './need'
 import { Refused } from './refused'
 
@@ -103,7 +111,14 @@ export async function todoNamed(args: Said): Promise<Todo> {
   return was
 }
 export async function updateTodo(args: Said, id: string) {
-  const kept = await todos.update(id, patchOf(args))
+  const patch = patchOf(args)
+  const adding = (textsOf(args.addLabels) ?? []).map(cleanLabel)
+  const removing = (textsOf(args.removeLabels) ?? []).map(cleanLabel)
+  const labelled = (now: Todo) => ({
+    ...patch,
+    labels: [...(patch.labels ?? now.labels).filter((one) => !removing.includes(one)), ...adding],
+  })
+  const kept = await todos.update(id, adding.length || removing.length ? labelled : patch)
   if (!kept.ok) throw new Refused('bad_arguments', kept.error.message)
   return todoOut(kept.value)
 }

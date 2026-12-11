@@ -2109,6 +2109,26 @@ describe('to-dos and bases', () => {
     expect(docs.writeNote).not.toHaveBeenCalled()
     await todos.remove(id)
   })
+  test('labels added and taken off by name keep a label given since the agent read the todo', async () => {
+    const { todos } = await import('../src/lib/tasks-model/src/api')
+    const added = await onTodos('add_task', { text: 'Pack', labels: ['home'] })
+    const id = (added as { result: { id: string } }).result.id
+    await todos.update(id, (now) => ({ labels: [...now.labels, 'trip'] }))
+    expect(await onTodos('update_task', { id, addLabels: ['  family '], removeLabels: [' home'] })).toMatchObject({
+      result: { labels: ['trip', 'family'] },
+    })
+    await todos.remove(id)
+  })
+  test('labels sets the whole list, and labels named to add and take off apply to it, a label in both added', async () => {
+    const { todos } = await import('../src/lib/tasks-model/src/api')
+    const added = await onTodos('add_task', { text: 'Pack', labels: ['home', 'trip'] })
+    const id = (added as { result: { id: string } }).result.id
+    expect(await onTodos('update_task', { id, labels: ['only'] })).toMatchObject({ result: { labels: ['only'] } })
+    expect(
+      await onTodos('update_task', { id, labels: ['a', 'b'], addLabels: ['c', 'b'], removeLabels: ['b', 'a'] }),
+    ).toMatchObject({ result: { labels: ['c', 'b'] } })
+    await todos.remove(id)
+  })
   test('an agent kept to some spaces reaches no todo, one granted every space reaches them all', async () => {
     const { todos } = await import('../src/lib/tasks-model/src/api')
     const kept = await todos.add({ title: 'Hidden plan' })
