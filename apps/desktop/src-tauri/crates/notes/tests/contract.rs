@@ -90,3 +90,18 @@ fn words_that_are_not_text_are_refused() {
     std::fs::write(&note, [0x80, 0x80]).expect("a note");
     assert!(notes::words_of(&note).is_err());
 }
+#[test]
+fn a_fresh_folder_never_takes_a_name_already_there() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let wanted = dir.path().join("New folder");
+    std::fs::create_dir(&wanted).expect("a folder there first");
+    std::fs::write(dir.path().join("New folder 2"), "a file").expect("a file there first");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dir.path().join("gone"), dir.path().join("New folder 3"))
+        .expect("a link to nothing");
+    let made = notes::fresh_folder_at(&wanted).expect("made");
+    assert_eq!(made, dir.path().join(if cfg!(unix) { "New folder 4" } else { "New folder 3" }));
+    assert!(made.is_dir());
+    assert_eq!(std::fs::read_dir(&wanted).expect("the first").count(), 0);
+    assert!(notes::fresh_folder_at(&dir.path().join("gone").join("New folder")).is_err());
+}

@@ -41,6 +41,7 @@ macro_rules! commands {
             orden_notes::notes::rename_note,
             orden_notes::notes::copy_path,
             orden_notes::notes::create_folder,
+            orden_notes::notes::fresh_folder,
             orden_notes::notes::delete_folder,
             orden_notes::notes::remove_empty_folder,
             orden_notes::notes::file_stamp,

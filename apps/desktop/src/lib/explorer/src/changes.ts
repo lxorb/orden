@@ -59,9 +59,7 @@ export async function newFolder(view: ExplorerView) {
   try {
     let path: string
     if (inASpace(folder)) {
-      const all = view.listing?.entries.map((one) => one.name) ?? []
-      path = joinPath(folder, freeName(takenNames(all), 'New folder'))
-      await invoke('create_folder', { path })
+      path = await invoke<string>('fresh_folder', { path: joinPath(folder, 'New folder') })
       await workspace.loadTree()
     } else {
       path = await makeIn(folder, 'New folder', false)
