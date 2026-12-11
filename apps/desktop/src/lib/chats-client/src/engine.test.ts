@@ -1,9 +1,9 @@
 import { type Event, type Message, ulid, type Who } from '@orden/chats'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { MemoryCache } from './cache'
+import { type CacheChange, type CachedChat, MemoryCache } from './cache'
 import { ChatEngine, type Remote } from './engine'
 import { keepsRow } from './fold'
-import { Account, CHAT, random } from './test-account'
+import { Account, CHAT, chatRow, messageOf, random } from './test-account'
 
 interface Device {
   who: Who
@@ -185,6 +185,110 @@ describe('a stopped engine', () => {
     online = true
     await engine.flush(CHAT)
     expect(posted).toEqual([50])
+  })
+  test('asks the account for no more of a chat once stopped, though the chat was never copied', async () => {
+    let asked = 0
+    const remote: Remote = {
+      list: () => Promise.resolve(null),
+      events: () => Promise.resolve(null),
+      state: () => {
+        asked += 1
+        return Promise.resolve(
+          asked > 3 ? null : { messages: [], meta: { topic: '', posting: 'writers', slowmode: 0 }, seq: 0, next: 1 },
+        )
+      },
+      read: () => Promise.resolve(true),
+      post: () => Promise.resolve(null),
+    }
+    const engine = new ChatEngine(new MemoryCache(), remote, () => 'user:ana')
+    engines.push(engine)
+    await engine.load()
+    engine.stop()
+    await engine.sync(CHAT)
+    await engine.sync(CHAT)
+    expect(asked).toBe(0)
+  })
+  test('writes nothing it is answered once stopped, and asks nothing more', async () => {
+    const meta = { topic: '', posting: 'writers' as const, slowmode: 0 }
+    const known = (more: Partial<CachedChat>): CacheChange => ({
+      t: 'chat',
+      chat: {
+        id: CHAT,
+        space: 'space',
+        seq: 1,
+        readSeq: 0,
+        older: null,
+        complete: true,
+        row: chatRow(CHAT, { lastSeq: 2 }),
+        ...more,
+      },
+    })
+    const waiting: CacheChange = {
+      t: 'queue',
+      row: {
+        id: 'e9',
+        chat: CHAT,
+        event: { kind: 'post', id: 'e9', message: 'm9', body: 'nine' },
+        madeAt: 1,
+        tries: 0,
+        refused: null,
+      },
+    }
+    const late: [string, CacheChange[], (engine: ChatEngine) => Promise<unknown>, unknown][] = [
+      ['a first copy', [], (engine) => engine.sync(CHAT), { messages: [messageOf(1)], meta, seq: 1, next: null }],
+      [
+        'a page of events',
+        [known({})],
+        (engine) => engine.sync(CHAT),
+        {
+          events: [{ kind: 'post', id: 'e2', message: 'm2', body: 'two', seq: 2, at: 2000, author: 'user:bo' }],
+          more: false,
+        },
+      ],
+      [
+        'an older page',
+        [known({ seq: 3, older: 2, complete: false })],
+        (engine) => engine.fill(CHAT),
+        { messages: [messageOf(1)], meta, seq: 3, next: null },
+      ],
+      ['the answer to a post', [waiting], (engine) => engine.flush(CHAT), { results: [{ id: 'e9', refused: 'role' }] }],
+    ]
+    for (const [what, seed, act, answer] of late) {
+      const asked: string[] = []
+      let answered: (value: unknown) => void = () => undefined
+      const held = (kind: string) => () => {
+        asked.push(kind)
+        return new Promise<never>((go) => (answered = go as (value: unknown) => void))
+      }
+      const remote: Remote = {
+        list: held('list'),
+        events: held('events'),
+        state: held('state'),
+        post: held('post'),
+        read: () => Promise.resolve(true),
+      }
+      const cache = new MemoryCache()
+      await cache.write(seed)
+      const engine = new ChatEngine(cache, remote, () => 'user:ana')
+      engines.push(engine)
+      await engine.load()
+      const kept = async () =>
+        structuredClone([await cache.chats(), await cache.window({ chat: CHAT, limit: 10 }), await cache.outbox()])
+      const before = await kept()
+      const acting = act(engine)
+      await vi.waitFor(() => expect(asked).toHaveLength(1))
+      engine.stop()
+      answered(answer)
+      await acting
+      await Promise.all([
+        engine.refresh(),
+        engine.fill(CHAT),
+        engine.sync(CHAT),
+        engine.flush(CHAT),
+        engine.drop(['e9']),
+      ])
+      expect([what, asked.length, await kept()]).toEqual([what, 1, before])
+    }
   })
 })
 describe('a chat the account ended (#2321)', () => {

@@ -68,6 +68,7 @@ export class ChatEngine {
     return chat
   }
   async refresh(): Promise<boolean> {
+    if (this.halted()) return false
     const listed = await this.remote.list()
     if (!listed || this.stopped) return false
     const ids = new Set(listed.chats.map((row) => row.id))
@@ -120,6 +121,7 @@ export class ChatEngine {
   }
   sync(id: string): Promise<void> {
     return this.line(id, async () => {
+      if (this.halted()) return
       const chat = this.chatOf(id)
       const head = chat.row?.lastSeq ?? 0
       if ((chat.seq === 0 && !chat.complete) || head - chat.seq > MOST_BEHIND) {
@@ -174,6 +176,7 @@ export class ChatEngine {
     chat.complete = page.next === null
     if (chat.row) chat.row = { ...chat.row, meta: page.meta }
     const draft = (await this.cache.drafts()).find((one) => one.chat === chat.id)
+    if (this.halted()) return false
     await this.cache.write([
       { t: 'forget', chat: chat.id },
       { t: 'chat', chat: { ...chat } },
@@ -187,11 +190,12 @@ export class ChatEngine {
   fill(id: string): Promise<boolean> {
     return this.line(id, async () => {
       const chat = this.chatOf(id)
-      if (chat.complete || (chat.seq === 0 && chat.older === null)) return false
+      if (this.halted() || chat.complete || (chat.seq === 0 && chat.older === null)) return false
       const page = await this.remote.state(id, chat.older ?? undefined)
       if (!page) return false
       const ids = page.messages.map((one) => one.id)
       const have = new Set((await this.cache.messages(id, ids)).map((one) => one.message.id))
+      if (this.halted()) return false
       const fresh = page.messages.filter((one) => !have.has(one.id))
       const kept = keptOf(page, fresh)
       chat.older = page.next
@@ -219,7 +223,7 @@ export class ChatEngine {
     const folded = await foldAll(events, lookup, chat.seq)
     const { kept, gone } = folded
     const seq = Math.max(folded.seq, upto)
-    if (seq === chat.seq) return
+    if (seq === chat.seq || this.halted()) return
     const me = this.me()
     const fresh = events.filter((one) => one.seq > chat.seq)
     for (const event of fresh) {
@@ -273,6 +277,7 @@ export class ChatEngine {
     void this.flush(chat)
   }
   async drop(ids: readonly string[]): Promise<void> {
+    if (this.halted()) return
     const gone = new Set(ids)
     const chats = new Set(this.outbox.filter((row) => gone.has(row.id)).map((row) => row.chat))
     this.outbox = this.outbox.filter((row) => !gone.has(row.id))
@@ -319,6 +324,7 @@ export class ChatEngine {
           chat,
           batch.map((row) => row.event),
         )
+        if (this.halted()) return
         if (answer === null) {
           later = true
           break
