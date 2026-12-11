@@ -1,4 +1,5 @@
-import { invoke } from './tauri'
+import { invoke, joinPath } from './tauri'
+import { folderOf } from './space-paths'
 import { oneWriteAt, windows } from './windows'
 
 export const readText = (path: string): Promise<string | null> =>
@@ -20,3 +21,10 @@ export async function writeInTurn(path: string, content: string, arrived = false
 }
 export const writeTaking = (path: string, content: string, arrived = false): Promise<void> =>
   oneWriteAt(path, (turn) => turn.write(() => writeInTurn(path, content, arrived)))
+export async function writeNewInTurn(path: string, content: string): Promise<string> {
+  const landed = await invoke<string | null>('write_note', { path, content, fresh: path })
+  const made = landed ? joinPath(folderOf(path), landed) : path
+  if (!windows.alone) windows.say('words', { path: made, text: content })
+  ear?.(made)
+  return made
+}

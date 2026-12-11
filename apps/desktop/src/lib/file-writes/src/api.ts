@@ -7,6 +7,7 @@ import {
   joinPath,
   oneWriteAt,
   writeInTurn,
+  writeNewInTurn,
   writeTaking,
 } from '../../platform/src/api'
 import { wroteHere } from '../../documents/src/api'
@@ -66,6 +67,13 @@ export async function writeFresh(path: string, bytes: Uint8Array, fresh = path):
   const made = landed ? joinPath(folderOf(fresh), landed) : path
   await links.cameBack(made, false)
   await hearing?.made(made)
+  return made
+}
+export async function writeNewNote(path: string, content: string): Promise<string> {
+  const made = await writeNewInTurn(path, content)
+  links.noteSaved(made, content)
+  await hearing?.made(made)
+  wroteHere(made)
   return made
 }
 function besideNote(notePath: string, relative: string): string {

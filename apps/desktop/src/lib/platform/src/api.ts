@@ -138,7 +138,7 @@ export {
   spaceOf,
   under,
 } from './web-paths'
-export { hearNoteWrites, keepVersion, readText, writeInTurn, writeTaking } from './note-files'
+export { hearNoteWrites, keepVersion, readText, writeInTurn, writeNewInTurn, writeTaking } from './note-files'
 export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'
 export { dayOf, elapsed, localDate, localNumber, midnightOf, nearestLanguage, region, systemLocale } from './region'

@@ -21,6 +21,7 @@ vi.mock('../../platform/src/api', () => ({
   },
   joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
   folderOf: (path: string) => path.slice(0, path.lastIndexOf('/')),
+  writeNewInTurn: (path: string) => Promise.resolve(answers.get(path) ?? path),
   oneWriteAt: <T>(_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<T>) =>
     run({ write: (work) => work() }),
   writeInTurn: (path: string, words: string) => void disk.set(path, words),
@@ -35,8 +36,17 @@ vi.mock('../../link-index/src/api', () => ({
 vi.mock('../../documents/src/api', () => ({
   wroteHere: (path: string) => told.push(`across ${path}`),
 }))
-const { hearWrites, saveAsset, writeBy, writeBytes, writeFile, writeFresh, writeHighlights, writeIfAbsent } =
-  await import('../src/api')
+const {
+  hearWrites,
+  saveAsset,
+  writeBy,
+  writeBytes,
+  writeFile,
+  writeFresh,
+  writeHighlights,
+  writeIfAbsent,
+  writeNewNote,
+} = await import('../src/api')
 beforeEach(() => {
   answers.clear()
   disk.clear()
@@ -167,12 +177,20 @@ describe('a new file', () => {
   test('is named by where the disk made it, and the index, the ear and sync hear that path', async () => {
     const stop = listening()
     answers.set('/s/Trip', 'Trip 2/a.md')
+    answers.set('/s/plan.md', '/s/plan 2.md')
     expect(await writeFresh('/s/Trip/a.md', new Uint8Array([1]), '/s/Trip')).toBe('/s/Trip 2/a.md')
+    expect(await writeNewNote('/s/plan.md', 'words')).toBe('/s/plan 2.md')
     stop()
     expect(asked.splice(0).map((one) => [one.command, one.args.path, one.args.fresh])).toEqual([
       ['write_bytes', '/s/Trip/a.md', '/s/Trip'],
     ])
-    expect(told.splice(0)).toEqual(['back /s/Trip 2/a.md', 'made /s/Trip 2/a.md'])
+    expect(told.splice(0)).toEqual([
+      'back /s/Trip 2/a.md',
+      'made /s/Trip 2/a.md',
+      'index /s/plan 2.md',
+      'made /s/plan 2.md',
+      'across /s/plan 2.md',
+    ])
   })
   test('where the store answers nothing, is where it was asked to go', async () => {
     expect(await writeFresh('/s/a.png', new Uint8Array([1]))).toBe('/s/a.png')

@@ -15,7 +15,7 @@ import {
 } from '../../platform/src/api'
 import { holderOf, pairOf, paperOf } from '@orden/markdown/pages'
 import { workspace } from '../../workspace/src/api'
-import { writeBytes, writeFile } from '../../file-writes/src/api'
+import { writeFresh, writeNewNote } from '../../file-writes/src/api'
 import { nameKey } from './names'
 import type { ImportPlan, Planned } from './plan'
 import { troubleOf } from './trouble'
@@ -51,13 +51,11 @@ export async function applyImport(plan: Written, target: ImportTarget, options: 
       const path = joinPath(target.root, planned.path)
       const file = untitled(planned, path)
       try {
-        if (file.kind === 'note') {
-          await writeFile(path, file.text)
-          wrote[path] = await sha256(file.text)
-        } else await writeBytes(path, file.bytes)
-        if (file.times) await stamped(path, file.times)
-        paths.push(...(file.kind === 'file' && file.pages ? await asPages(path) : [path]))
-        options.onLanded?.(file, path)
+        const made = file.kind === 'note' ? await writeNewNote(path, file.text) : await writeFresh(path, file.bytes)
+        if (file.kind === 'note') wrote[made] = await sha256(file.text)
+        if (file.times) await stamped(made, file.times)
+        paths.push(...(file.kind === 'file' && file.pages ? await asPages(made) : [made]))
+        options.onLanded?.(file, made)
       } catch (error) {
         if (!options.onFailed) throw error
         options.onFailed(file, troubleOf(error, path, 'Could not be written.'))

@@ -10,6 +10,10 @@ const said = new Map<string, string>()
 const onDisk = new Set<string>()
 const listed = new Map<string, string[]>()
 const timed: Record<string, unknown>[] = []
+const disk = { folds: false }
+const asDisk = (path: string) =>
+  disk.folds ? path.normalize('NFC').toLowerCase().replaceAll('\u03c2', '\u03c3') : path
+const held = (path: string) => [...said.keys(), ...onDisk].find((one) => asDisk(one) === asDisk(path)) ?? null
 vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'file_stamp') {
@@ -30,7 +34,15 @@ vi.mock('../../platform/src/tauri', () => ({
       })
     }
     if (args.path === refusing) return Promise.reject(new Error('the disk is full'))
-    if (command === 'write_note') said.set(String(args.path), String(args.content))
+    if (command === 'write_note' && args.fresh !== undefined) {
+      const wanted = String(args.path)
+      let name = wanted
+      for (let number = 2; held(name) !== null; number += 1) name = wanted.replace(/(\.[^./]*)$/, ` ${number}$1`)
+      said.set(name, String(args.content))
+      wrote.push({ command, path: name })
+      return Promise.resolve(name.slice(name.lastIndexOf('/') + 1))
+    }
+    if (command === 'write_note') said.set(held(String(args.path)) ?? String(args.path), String(args.content))
     if (command === 'set_file_times' && args.path === timeless) return Promise.reject(new Error('read-only'))
     if (command === 'set_file_times') timed.push(args)
     wrote.push({ command, path: String(args.path) })
@@ -69,6 +81,7 @@ vi.mock('../../sharing/src/api', () => ({
 const { applyImport, restamped } = await import('./apply')
 const { sha256 } = await import('../../platform/src/bytes')
 beforeEach(() => {
+  disk.folds = false
   wrote.length = 0
   heard.length = 0
   recorded.length = 0
@@ -678,6 +691,18 @@ test('an import into a space that is not the one open has a link by name reach t
     { root: '/Other', folder: 'Vault' },
   )
   expect(said.get('/Other/Vault/Daily/Day.md')).toBe('See [[Vault/Ideas|Ideas]] and ![[Vault/cover.png]].')
+})
+test('two notes an import holds apart but the disk holds as one both land, each under a name of its own', async () => {
+  disk.folds = true
+  onDisk.add('/Space/Vault/\u03c3.md')
+  said.set('/Space/Vault/\u03c3.md', 'there')
+  const { paths } = await applyImport(
+    planOf([note('\u03b1\u03c2.md', 'one'), note('\u03b1\u03c3.md', 'two'), note('\u03c2.md', 'mine')]),
+    { root: '/Space', folder: 'Vault' },
+  )
+  expect([...said.values()].sort()).toEqual(['mine', 'one', 'there', 'two'])
+  expect(new Set(paths).size).toBe(3)
+  expect(paths.every((path) => said.has(path))).toBe(true)
 })
 describe('a note whose first heading is its name', () => {
   test('lands without it, since its title is its name, and any other heading stays', async () => {
