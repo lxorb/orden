@@ -13,7 +13,6 @@ on:
       - apps/desktop/src-tauri/src/engine_electron/**
       - apps/desktop/src-tauri/tests/electron_core.rs
       - apps/desktop/src-tauri/crates/reminders/**
-      - apps/desktop-electron/notify/**
       - apps/desktop/src-tauri/crates/extensions/**
       - scripts/linux-manifest.mjs
   pull_request:
@@ -28,7 +27,6 @@ on:
       - apps/desktop/src-tauri/src/engine_electron/**
       - apps/desktop/src-tauri/tests/electron_core.rs
       - apps/desktop/src-tauri/crates/reminders/**
-      - apps/desktop-electron/notify/**
       - apps/desktop/src-tauri/crates/extensions/**
       - scripts/linux-manifest.mjs
   schedule:
@@ -158,9 +156,6 @@ jobs:
           cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --locked -p orden-reminders --features electron --all-targets -- -D warnings
           cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked -p orden-reminders --features electron
           cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --locked -p orden-reminders --all-targets -- -D warnings
-          cargo fmt --manifest-path apps/desktop-electron/notify/Cargo.toml --check
-          cargo clippy --manifest-path apps/desktop-electron/notify/Cargo.toml --locked --all-targets -- -D warnings
-          cargo test --manifest-path apps/desktop-electron/notify/Cargo.toml --locked
 
   report:
     needs: [runtime, core]

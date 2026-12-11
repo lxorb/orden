@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const AWAY =
-  /^apps\/desktop-electron\/|^apps\/desktop\/src-tauri\/(?:patches|linux\/tauri-runtime-electron)\/|(?:^|\/)(?:target|node_modules|dist|build)\//
+  /^apps\/desktop\/src-tauri\/(?:patches|linux\/tauri-runtime-electron)\/|(?:^|\/)(?:target|node_modules|dist|build)\//
 const KINDS: [RegExp, RegExp[]][] = [
   [
     /\.(?:[cm]?[jt]sx?|svelte|css|html)$/,

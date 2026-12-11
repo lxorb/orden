@@ -16,7 +16,6 @@ from typing import Any
 PROBE_VERSION = "99.0.0"
 WM_CLOSE = 0x0010
 APP_CLASS = "Tauri Window"
-ELECTRON_CLASS = "Chrome_WidgetWin_1"
 OFF_SCREEN = "ORDEN_OFF_SCREEN"
 LOOK_EVERY = 0.004
 FAMILY_EVERY = 0.25
@@ -112,11 +111,10 @@ def version_of(exe: pathlib.Path) -> str:
     info = ctypes.cast(fixed, ctypes.POINTER(wintypes.DWORD * 4)).contents
     return f"{info[2] >> 16}.{info[2] & 0xFFFF}.{info[3] >> 16}"
 def refuse_updating(exe: pathlib.Path) -> None:
-    from native_app import versioned
-    found = version_of(versioned(exe))
+    found = version_of(exe)
     if found != PROBE_VERSION:
         raise SystemExit(
-            f"{versioned(exe)} is version {found or 'unknown'}, not {PROBE_VERSION}: it would fetch the "
+            f"{exe} is version {found or 'unknown'}, not {PROBE_VERSION}: it would fetch the "
             "real update and install it on close. Build it as scripts/probe_app.py says."
         )
 def identifier_of(exe: pathlib.Path, given: str | None = None) -> str:
@@ -129,7 +127,6 @@ def identifier_of(exe: pathlib.Path, given: str | None = None) -> str:
 def main_window(pid: int) -> int:
     assert user32 is not None
     found: list[int] = []
-    shell: list[int] = []
     def each(hwnd: int, _lparam: int) -> bool:
         owner = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
@@ -140,12 +137,10 @@ def main_window(pid: int) -> int:
         if name.value == APP_CLASS:
             found.append(hwnd)
             return False
-        if name.value == ELECTRON_CLASS:
-            shell.append(hwnd)
         return True
     kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     user32.EnumWindows(kind(each), 0)
-    return found[0] if found else shell[0] if shell else 0
+    return found[0] if found else 0
 def close_app(app: subprocess.Popen[bytes], seconds: float = 30) -> bool:
     assert user32 is not None
     hwnd = main_window(app.pid)

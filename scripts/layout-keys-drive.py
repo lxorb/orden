@@ -192,8 +192,7 @@ def main() -> int:
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     if MAC:
-        from native_app import versioned
-        info = plistlib.loads((versioned(args.exe).parent.parent / "Info.plist").read_bytes())
+        info = plistlib.loads((args.exe.parent.parent / "Info.plist").read_bytes())
         if info.get("CFBundleShortVersionString") != "99.0.0":
             raise SystemExit(f"{args.exe} is not a probe build: it would fetch the real update")
     elif PLATFORM == "windows":

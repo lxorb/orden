@@ -57,7 +57,7 @@ jobs:
                 if [ -n "$m" ]; then desk+=("${m#apps/desktop/}")
                 elif [[ "$f" == *.test.ts ]]; then desk+=("${f#apps/desktop/}")
                 else s=${f#apps/desktop/}; desk+=("${s%.*}"); fi ;;
-              packages/* | services/* | apps/desktop-electron/*)
+              packages/* | services/*)
                 p=$(cut -d/ -f1-2 <<<"$f")
                 if [ -f "$p/package.json" ] && jq -e .scripts.test "$p/package.json" >/dev/null; then pkgs+=("$p"); fi ;;
             esac

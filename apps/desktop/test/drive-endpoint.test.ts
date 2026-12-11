@@ -7,7 +7,7 @@ import { ROOT, walk } from './files'
 const SHARED = 'scripts/native_app.py'
 const WORKFLOWS = join(ROOT, '.github', 'workflows')
 const DRIVE =
-  /(?:scripts|test\/e2e|test\/agents|desktop-electron\/test)\/[\w-]*(?:drive|probe|e2e|run-all|launch|suite|parity|measure|check|soak|run)[\w-]*\.(?:py|ts|sh|mjs)\b/
+  /(?:scripts|test\/e2e|test\/agents)\/[\w-]*(?:drive|probe|e2e|run-all|launch|suite|parity|measure|check|soak|run)[\w-]*\.(?:py|ts|sh|mjs)\b/
 const SWALLOWED = /\|\|\s*(?:true|echo|:|exit 0)\b/
 function waitsByItself(source: string): boolean {
   return source

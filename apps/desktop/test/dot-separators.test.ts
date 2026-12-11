@@ -7,7 +7,6 @@ import { describe, expect, test } from 'vitest'
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const PLACES = [
   'apps/desktop/src/',
-  'apps/desktop-electron/',
   'apps/cli/',
   'packages/',
   'scripts/',

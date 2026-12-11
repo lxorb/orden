@@ -21,7 +21,7 @@ const PLACES = [
   '.github/workflows',
   'services/*/test/*',
 ]
-const SKIP = /^(scripts\/ratchets\/|scripts\/ratchet\.ts$|apps\/desktop-electron\/|\.github\/workflows\/electron-)/
+const SKIP = /^(scripts\/ratchets\/|scripts\/ratchet\.ts$|\.github\/workflows\/electron-)/
 
 export function count(): Record<string, number> {
   const out: Record<string, number> = {}

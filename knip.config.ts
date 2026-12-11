@@ -79,11 +79,6 @@ export default {
       ignoreDependencies: ['katex', 'axe-core'],
       ignoreBinaries: ['jq'],
     },
-    'apps/desktop-electron': {
-      entry: ['src/main.ts', 'src/preload.ts', 'src/page-preload.ts', 'src/agent-preload.ts'],
-      ignoreDependencies: ['page'],
-      ignoreBinaries: ['xdotool', 'xmessage', 'swift', 'pgrep', 'dunstctl', 'screencapture', 'openssl', 'import'],
-    },
     'apps/cli': {
       ignoreBinaries: ['screencapture'],
     },

@@ -1,6 +1,4 @@
 {
-  "apps/desktop-electron/test/drive.ts": 2,
-  "apps/desktop-electron/test/page-sized.test.ts": 4,
   "apps/desktop/src-tauri/crates/mcp-client/tests/fake-server.mjs": 4,
   "apps/desktop/src/lib/accounts/src/account.test.ts": 10,
   "apps/desktop/src/lib/accounts/src/arriving.test.ts": 5,

@@ -6,7 +6,7 @@ import { ROOT } from './files'
 
 const SYSTEM_PICKER = /type=["']color["']|\.type\s*=\s*["']color["']|EyeDropper/
 test('no part of the app opens the system colour picker; colours are picked with ColourPicker', () => {
-  const files = execFileSync('git', ['ls-files', 'apps/desktop/src', 'apps/desktop-electron', 'packages'], {
+  const files = execFileSync('git', ['ls-files', 'apps/desktop/src', 'packages'], {
     cwd: ROOT,
     encoding: 'utf8',
   })

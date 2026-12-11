@@ -20,7 +20,7 @@ import crash_told
 from fresh_app import ended, fresh
 from native_app import endpoint
 
-CANNOT: dict[str, set[str]] = {"chromium": set(), "electron": set()}
+CANNOT: dict[str, set[str]] = {"chromium": set()}
 KNOWN: dict[str, dict[str, str]] = {}
 UNSUPPORTED = "unsupported_on_this_engine"
 STYLE = "<style>body{font:16px system-ui;margin:2rem;max-width:40rem}label{display:block;margin:.5rem 0}</style>"

@@ -447,7 +447,6 @@
   "scripts/crash-ask-drive.py": 4,
   "scripts/crash_told.py": 4,
   "scripts/dead-keys-drive.py": 12,
-  "scripts/desktop-measure.py": 10,
   "scripts/download-drive.py": 6,
   "scripts/download-flight-drive.py": 5,
   "scripts/download-server.py": 1,
