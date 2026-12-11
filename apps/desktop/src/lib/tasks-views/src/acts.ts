@@ -1,6 +1,14 @@
 import type { TypedTodo } from '@orden/bases/language'
 import { todoAi } from '@orden/contracts'
-import { fittedDescription, placedBetween, titledOf, todos, type Todo, type TodoPatch } from '../../tasks-model/src/api'
+import {
+  fittedDescription,
+  placedBetween,
+  titledOf,
+  todos,
+  type Todo,
+  type TodoChange,
+  type TodoPatch,
+} from '../../tasks-model/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { undoToast } from '../../undo-toast/src/api'
 import type { Shown } from './shown.svelte'
@@ -25,7 +33,7 @@ export async function addTodo(shown: Shown, title: string, patch: TodoPatch = {}
   const made = await todos.add({ ...titledOf(title), ...patch, labels })
   return made.ok ? made.value : null
 }
-export async function patchTodo(id: string, patch: TodoPatch): Promise<string | null> {
+export async function patchTodo(id: string, patch: TodoChange): Promise<string | null> {
   const kept = await todos.update(id, patch)
   return kept.ok ? null : kept.error.message
 }
@@ -85,11 +93,12 @@ export const linksIn = (description: string): string[] => [
   ...new Set([...description.matchAll(LINK)].flatMap((one) => (one[1] ? [one[1].trim()] : []))),
 ]
 export async function linkNotes(todo: Todo, names: readonly string[]): Promise<void> {
-  const fresh = names.filter((one) => !linksIn(todo.description).includes(one))
-  if (!fresh.length) return
-  const lines = fresh.map((one) => `[[${one}]]`).join('\n')
-  const description = fittedDescription(todo.description.trim() ? `${todo.description.trimEnd()}\n${lines}` : lines)
-  await patchTodo(todo.id, { description })
+  await patchTodo(todo.id, ({ description }) => {
+    const fresh = names.filter((one) => !linksIn(description).includes(one))
+    if (!fresh.length) return {}
+    const lines = fresh.map((one) => `[[${one}]]`).join('\n')
+    return { description: fittedDescription(description.trim() ? `${description.trimEnd()}\n${lines}` : lines) }
+  })
 }
 export async function doWithAi(todo: Todo, space: string | null): Promise<boolean> {
   return (await todoAi()?.run(todo, space ?? '')) ?? false

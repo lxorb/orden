@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { addTask, type Board, type Todo, todos } from '../../tasks-model/src/api'
-import { patchTodo, removeTodo } from '../src/acts'
+import { linkNotes, patchTodo, removeTodo } from '../src/acts'
 import { Carrying, columnPreview } from '../src/carrying.svelte'
 import { Shown, type ShownWorld } from '../src/shown.svelte'
 import { previewed } from '../src/todo-drag.svelte'
@@ -269,6 +269,23 @@ describe('a carried todo', () => {
       expect(picked.map((id) => todos.todo(id)?.labels)).toEqual(picked.map(() => ['new', 'home']))
     },
   )
+  test('let go while a label it was given is still being written, a carried todo keeps that label', async () => {
+    const mine = prefix()
+    const a = await made(mine, 'a', ['work'])
+    await made(mine, 'c', ['home'])
+    const { carrying } = shownOf(mine, 'board')
+    carrying.started(a, 'work')
+    carrying.aim('home', null, true)
+    await Promise.all([patchTodo(a.id, (now) => ({ labels: [...now.labels, 'new'] })), carrying.land()])
+    expect(todos.todo(a.id)?.labels).toEqual(['new', 'home'])
+  })
+  test('a note dropped on a todo adds its link to the description as it is now, not as the row last showed it', async () => {
+    const mine = prefix()
+    const a = await made(mine, 'a')
+    await patchTodo(a.id, { description: 'call first' })
+    await linkNotes(a, ['Plan'])
+    expect(todos.todo(a.id)?.description).toBe('call first\n[[Plan]]')
+  })
   test('a carried todo deleted before it is let go makes the whole drop do nothing', async () => {
     const mine = prefix()
     const a = await made(mine, 'a', ['work'])

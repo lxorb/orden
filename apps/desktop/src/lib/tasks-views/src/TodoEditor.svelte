@@ -6,7 +6,7 @@
     PRIORITY_NAMES,
     type Priority,
     type Todo,
-    type TodoPatch,
+    type TodoChange,
   } from '../../tasks-model/src/api'
   import { DateField, Hint, Select, Switch } from '../../ui-controls/src/api'
   import { Cross } from '../../ui-kit/src/api'
@@ -22,7 +22,7 @@
   }: {
     todo: Todo
     knownLabels: readonly string[]
-    onchange: (patch: TodoPatch) => Promise<string | null>
+    onchange: (patch: TodoChange) => Promise<string | null>
     onremove: () => void
     onclose: () => void
     onai?: () => void
@@ -66,7 +66,7 @@
       .slice(0, 8),
   )
   const subtasksDone = $derived(todo.subtasks.filter((one) => one.done).length)
-  async function change(patch: TodoPatch) {
+  async function change(patch: TodoChange) {
     refused = await onchange(patch)
   }
   function saveTitle() {
@@ -86,23 +86,23 @@
     const label = cleanLabel(typed)
     newLabel = ''
     if (label === '' || todo.labels.includes(label)) return
-    void change({ labels: [...todo.labels, label] })
+    void change((now) => ({ labels: [...now.labels, label] }))
   }
   function dropLabel(label: string) {
-    void change({ labels: todo.labels.filter((one) => one !== label) })
+    void change((now) => ({ labels: now.labels.filter((one) => one !== label) }))
   }
   function addSubtask() {
     const text = newSubtask.trim()
     newSubtask = ''
     if (text === '') return
     const id = `s${crypto.randomUUID().replace(/-/g, '').slice(0, 11)}`
-    void change({ subtasks: [...todo.subtasks, { id, title: text, done: false }] })
+    void change((now) => ({ subtasks: [...now.subtasks, { id, title: text, done: false }] }))
   }
   function tickSubtask(id: string, done: boolean) {
-    void change({ subtasks: todo.subtasks.map((one) => (one.id === id ? { ...one, done } : one)) })
+    void change((now) => ({ subtasks: now.subtasks.map((one) => (one.id === id ? { ...one, done } : one)) }))
   }
   function dropSubtask(id: string) {
-    void change({ subtasks: todo.subtasks.filter((one) => one.id !== id) })
+    void change((now) => ({ subtasks: now.subtasks.filter((one) => one.id !== id) }))
   }
   const given = (value: string): string | null => (value === '' ? null : value)
   function setWhen(key: 'start' | 'deadline', day: string, time: string) {

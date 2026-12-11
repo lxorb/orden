@@ -3,7 +3,7 @@
   import { account } from '../../accounts/src/api'
   import { PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
   import { loadSignIn } from '../../sign-in/src/api'
-  import { startTodos, tickTask, type Todo, todos, type TodoPatch } from '../../tasks-model/src/api'
+  import { startTodos, tickTask, type Todo, todos, type TodoChange } from '../../tasks-model/src/api'
   import { patchTodo, removeTodo, shellWorld, Shown, TodoEditor, TodosBoard } from '../../tasks-views/src/api'
   import { BottomSheet, SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
   import { closeOnBack, TASKS_MARK, Unloaded } from '../../ui-kit/src/api'
@@ -125,7 +125,7 @@
                   <TodoEditor
                     todo={open}
                     knownLabels={shown.labels}
-                    onchange={(patch: TodoPatch) => patchTodo(open.id, patch)}
+                    onchange={(patch: TodoChange) => patchTodo(open.id, patch)}
                     onremove={() => {
                       void removeTodo(open.id)
                       nav.open = null

@@ -331,6 +331,30 @@ describe('tasks-model contract', () => {
     expect(bare()).toBe('[[Plan]]\n[[Plan#Goals|the plan]]')
     expect(path()).toBe('[[Work/Plan]] and [[Work/Other]]')
   })
+  test('a todo link follows its note without undoing a change to the description still being written', async () => {
+    const disk = new HeldDisk()
+    const { store, open } = world(null, new Map([['', disk]]))
+    await open(null)
+    const made = await store.add({ title: 'Call Sam', description: '[[Plan]]' })
+    if (!made.ok) throw new Error(made.error.message)
+    const id = made.value.id
+    disk.holding = true
+    const typing = store.update(id, { description: '[[Plan]] and the budget' })
+    await vi.waitFor(() => expect(disk.waiting).toHaveLength(1))
+    const following = followingMoves(store)({
+      op: 'moved',
+      from: '/s/home/Plan.md',
+      to: '/s/home/Roadmap.md',
+      kind: 'file',
+      root: '/s/home',
+      into: '/s/home',
+    })
+    await vi.waitFor(() => expect(disk.waiting).toHaveLength(2))
+    disk.holding = false
+    while (disk.waiting.length) disk.waiting.shift()?.()
+    await Promise.all([typing, following])
+    expect(store.todo(id)?.description).toBe('[[Roadmap]] and the budget')
+  })
   test('nothing under src reaches the shell: only contracts, sync-core, the held database and the task line and links of markdown', () => {
     const src = join(import.meta.dirname, '..', 'src')
     for (const name of readdirSync(src)) {

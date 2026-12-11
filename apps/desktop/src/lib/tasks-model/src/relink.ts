@@ -32,11 +32,13 @@ export const followingMoves =
       const from = within(root, op.from, root)
       const to = within(root, op.to, root)
       if (from === null || to === null || (into !== undefined && !samePath(into, root))) return
+      const moved = (description: string) => relinked(description, from, to, kind === 'folder')
       return Promise.all(
-        store.todos.flatMap((one) => {
-          const description = relinked(one.description, from, to, kind === 'folder')
-          return description === one.description ? [] : [store.update(one.id, { description })]
-        }),
+        store.todos.flatMap((one) =>
+          moved(one.description) === one.description
+            ? []
+            : [store.update(one.id, (now) => ({ description: moved(now.description) }))],
+        ),
       )
     })
   }

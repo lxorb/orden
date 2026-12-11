@@ -8,6 +8,7 @@ export {
   priorityTone,
   type Priority,
   type Todo,
+  type TodoChange,
   type TodoPatch,
   titledOf,
 } from './todo'

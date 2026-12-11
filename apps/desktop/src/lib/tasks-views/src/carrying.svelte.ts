@@ -83,11 +83,11 @@ export class Carrying {
     const grouping = this.host.grouping()
     const moving = carried.filter((one) => one.from !== spot.column)
     if (grouping !== null && moving.length) {
+      const now = shown.filter.now
       await Promise.all(
-        moving.flatMap(({ todo: one, from }) => {
-          const patch = movedPatch(one, grouping, from, spot.column, shown.filter.now)
-          return patch ? [patchTodo(one.id, patch)] : []
-        }),
+        moving.map(({ todo: one, from }) =>
+          patchTodo(one.id, (held) => movedPatch(held, grouping, from, spot.column, now) ?? {}),
+        ),
       )
       if (shown.sort !== 'manual') return
     }
@@ -102,8 +102,8 @@ export class Carrying {
     const placed = [...without.slice(0, at), todo, ...without.slice(at)]
     const grouping = this.host.grouping()
     if (grouping !== null && spot.column !== from) {
-      const patch = movedPatch(todo, grouping, from, spot.column, shown.filter.now)
-      if (patch) await patchTodo(todo.id, patch)
+      const now = shown.filter.now
+      await patchTodo(todo.id, (held) => movedPatch(held, grouping, from, spot.column, now) ?? {})
       if (shown.sort !== 'manual') return
     } else if (list.findIndex((one) => one.id === todo.id) === at) return
     if (await this.mayReorder(placed)) await placeTodo(placed, todo.id)

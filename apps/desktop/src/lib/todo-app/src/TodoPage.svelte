@@ -1,6 +1,6 @@
 <script lang="ts">
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
-  import { tickTask, type Todo, type TodoPatch } from '../../tasks-model/src/api'
+  import { tickTask, type Todo, type TodoChange } from '../../tasks-model/src/api'
   import { patchTodo, removeTodo, TodoEditor } from '../../tasks-views/src/api'
   import { PhonePage } from '../../phone-kit/src/api'
   import { menu } from '../../ui-kit/src/api'
@@ -49,7 +49,7 @@
         {todo}
         knownLabels={labels}
         bare
-        onchange={(patch: TodoPatch) => patchTodo(todo.id, patch)}
+        onchange={(patch: TodoChange) => patchTodo(todo.id, patch)}
         onremove={remove}
         onclose={onback}
       />

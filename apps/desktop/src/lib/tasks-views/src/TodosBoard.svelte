@@ -8,7 +8,7 @@
     SORTS,
     startTodos,
     todos,
-    type TodoPatch,
+    type TodoChange,
   } from '../../tasks-model/src/api'
   import { cubicOut } from 'svelte/easing'
   import { tick, untrack } from 'svelte'
@@ -242,7 +242,7 @@
         <TodoEditor
           todo={open}
           knownLabels={shown.labels}
-          onchange={(patch: TodoPatch) => patchTodo(open.id, patch)}
+          onchange={(patch: TodoChange) => patchTodo(open.id, patch)}
           onremove={() => {
             void removeTodo(open.id)
             openId = null

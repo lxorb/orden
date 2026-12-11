@@ -10,7 +10,7 @@
     SORTS,
     startTodos,
     todos,
-    type TodoPatch,
+    type TodoChange,
   } from '../../tasks-model/src/api'
   import { addTodo, doWithAi, patchTodo, removeTodo, typedPatch, type Typing } from './acts'
   import { Carrying } from './carrying.svelte'
@@ -177,7 +177,7 @@
                     <TodoEditor
                       todo={here}
                       knownLabels={shown.labels}
-                      onchange={(patch: TodoPatch) => patchTodo(here.id, patch)}
+                      onchange={(patch: TodoChange) => patchTodo(here.id, patch)}
                       onremove={() => {
                         void removeTodo(here.id)
                         openId = null
