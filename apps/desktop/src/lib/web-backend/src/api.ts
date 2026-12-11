@@ -1,3 +1,4 @@
+import type { DialogAnswer } from '@orden/contracts'
 import type { Found } from '@orden/scan/search/walk'
 import type { FuzzyHit } from '@orden/scan/search/fuzzy'
 import type { Hit } from '@orden/scan/search/match'
@@ -75,5 +76,6 @@ export const exportSpace = async (
   name: string,
   metaOf: (path: string) => ItemMeta | null,
   leftOut: (path: string) => boolean,
-): Promise<string | null> => (await import('./internal/export')).exportSpace(root, name, metaOf, leftOut)
+  answer: DialogAnswer | undefined,
+): Promise<string | null> => (await import('./internal/export')).exportSpace(root, name, metaOf, leftOut, answer)
 export const ownKeys = () => import('./own-keys')

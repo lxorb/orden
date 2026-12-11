@@ -77,7 +77,7 @@ import { tabOps, tabToSpace } from '../../tab-strip/src/api'
 import { openRandomNote, randomChoices } from './random-note'
 import { showFeedback } from '../../surfaces/src/api'
 import { commandRows, commandRowsLoaded, formerNames, runCommand, settingsWindow } from '@orden/contracts'
-import type { DialogAnswer } from '@orden/contracts'
+import type { DialogAnswer, ExportRun } from '@orden/contracts'
 
 async function openCustomCss() {
   if (!isNative) return
@@ -492,16 +492,16 @@ function spaceCommands(): Command[] {
           {
             id: 'export-space',
             label: 'Export this space as Markdown and folders',
-            run: () =>
-              busy.start(
+            run: ((answer) =>
+              busy.doing(
                 'Exporting',
                 async () => {
                   await workspace.savingSettled()
                   const items = workspace.itemMeta.itemsOf(space.root)
-                  await exportUnprotected(space, (path: string) => items[path] ?? null)
+                  await exportUnprotected(space, (path: string) => items[path] ?? null, answer)
                 },
                 'export-space',
-              ),
+              )) satisfies ExportRun,
           },
         ]
       : []),

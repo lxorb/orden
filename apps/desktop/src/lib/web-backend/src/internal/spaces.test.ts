@@ -597,15 +597,14 @@ describe("a space written out keeps each note's own metadata (#1210)", () => {
 })
 describe("a space written out for an agent's command (#1078)", () => {
   test('goes into the folder its path names, and the dialog is never shown', async () => {
-    const { answerNextDialog } = await import('../../../platform/src/api')
     const { exportSpace } = await import('./export')
     disk.dirs.add('/spaces/Disk')
     disk.files.set('/spaces/Disk/Plan.md', 'ship it')
     const asked: boolean[] = []
-    await answerNextDialog((write) => {
+    const answer = (write: boolean) => {
       asked.push(write)
       return Promise.resolve('/agent')
-    })
+    }
     const opened = dialogs.opened
     expect(
       await exportSpace(
@@ -613,6 +612,7 @@ describe("a space written out for an agent's command (#1078)", () => {
         'Disk',
         () => null,
         () => false,
+        answer,
       ),
     ).toBe('/agent/Disk')
     expect(asked).toEqual([true])
@@ -620,11 +620,9 @@ describe("a space written out for an agent's command (#1078)", () => {
     expect(disk.files.get('/agent/Disk/Plan.md')).toEqual(new TextEncoder().encode('ship it'))
   })
   test('writes nothing where the crate refused the path', async () => {
-    const { answerNextDialog } = await import('../../../platform/src/api')
     const { exportSpace } = await import('./export')
     disk.dirs.add('/spaces/Disk')
     disk.files.set('/spaces/Disk/Plan.md', 'ship it')
-    await answerNextDialog(() => Promise.resolve(null))
     const files = disk.files.size
     const opened = dialogs.opened
     expect(
@@ -633,6 +631,7 @@ describe("a space written out for an agent's command (#1078)", () => {
         'Disk',
         () => null,
         () => false,
+        () => Promise.resolve(null),
       ),
     ).toBeNull()
     expect(disk.files.size).toBe(files)
@@ -649,6 +648,7 @@ describe("a space written out for an agent's command (#1078)", () => {
         'Disk',
         () => null,
         () => false,
+        undefined,
       ),
     ).toBe('/shown/Disk')
     expect(dialogs.opened).toBe(opened + 1)

@@ -1,3 +1,4 @@
+import type { DialogAnswer } from '@orden/contracts'
 import { diskPath } from '@orden/markdown/disk-names'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
@@ -96,8 +97,9 @@ export async function exportSpace(
   name: string,
   metaOf: MetaOf,
   leftOut: LeftOut,
+  answer: DialogAnswer | undefined,
 ): Promise<string | null> {
-  const given = await dialogAnswer()
+  const given = answer ?? (await dialogAnswer())
   const picked = given ? await given(true) : await (await import('@tauri-apps/plugin-dialog')).open({ directory: true })
   if (typeof picked !== 'string') return null
   return exportSpaceTo(root, name, picked, metaOf, leftOut)

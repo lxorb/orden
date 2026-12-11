@@ -32,20 +32,20 @@ describe('a space exported leaves its protected notes out (lxorb/orden-issues#10
   test('writes every file but those a lock covers, and says how many it left out', async () => {
     protection.set(ROOT, `${ROOT}/Diary`, 'password')
     protection.set(ROOT, `${ROOT}/Work/Secret.md`, 'device')
-    expect(await exportUnprotected(SPACE, () => null)).toBe('/picked/Mine')
+    expect(await exportUnprotected(SPACE, () => null, undefined)).toBe('/picked/Mine')
     expect(world.written).toEqual(['Plan.md', 'Work/Open.md', '.Inbox.md'])
     expect(said).toEqual([leftOutWords(3)])
     expect(leftOutWords(3)).toBe('3 protected files were left out.')
     expect(leftOutWords(1)).toBe('One protected file was left out.')
   })
   test('says nothing when nothing is protected', async () => {
-    await exportUnprotected(SPACE, () => null)
+    await exportUnprotected(SPACE, () => null, undefined)
     expect(world.written).toEqual(world.files)
     expect(said).toEqual([])
   })
   test('refuses a space that is protected as a whole, with a word why', async () => {
     protection.set(ROOT, ROOT, 'password')
-    expect(await exportUnprotected(SPACE, () => null)).toBeNull()
+    expect(await exportUnprotected(SPACE, () => null, undefined)).toBeNull()
     expect(world.written).toEqual([])
     expect(said).toEqual([SPACE_PROTECTED])
   })
