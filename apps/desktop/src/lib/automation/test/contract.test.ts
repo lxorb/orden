@@ -87,17 +87,14 @@ describe('moving a note', () => {
   })
 })
 describe('an export among the palette rows', () => {
-  test('is a row named export-, and the agents-may rules count it as reading the note in front and every space', () => {
+  test('is a row named export-, and the agents-may rules count it as reading the note in front and its space', () => {
     expect(['export-pdf', 'export-space', 'export', 'import', 'reformat'].filter(api.isExport)).toEqual([
       'export-pdf',
       'export-space',
     ])
     const shut = { front: false, space: true, everywhere: true }
     expect(api.keptFromAgents('export-pdf', shut)).toContain('in front')
-    expect(api.keptFromAgents('export-pdf', { front: true, space: true, everywhere: false })).toContain(
-      'protected from agents',
-    )
-    expect(api.reachesEverySpace('export-pdf')).toBe(true)
-    expect(api.undoes('export-pdf')).toBe(false)
+    expect(api.keptFromAgents('export-pdf', { ...shut, front: true, space: false })).toContain('this space')
+    expect(api.keptFromAgents('export-pdf', { front: true, space: true, everywhere: false })).toBeNull()
   })
 })

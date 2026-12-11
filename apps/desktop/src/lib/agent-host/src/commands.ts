@@ -1,15 +1,7 @@
 import { commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
 import { appCommands, type Command } from '../../commands/src/api'
 import { invoke } from '../../platform/src/api'
-import {
-  type AgentAnswer,
-  isExport,
-  keptFromAgents,
-  NOTE_TREE,
-  NOTE_WRITES,
-  reachesEverySpace,
-  undoes,
-} from '../../automation/src/api'
+import { type AgentAnswer, isExport, keptFromAgents, NOTE_TREE, NOTE_WRITES, undoes } from '../../automation/src/api'
 import { readable, seen } from '../../reader-verbs/src/api'
 import { protection } from '../../protect/src/api'
 import { views } from '../../panes/src/api'
@@ -166,10 +158,9 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   if (scopes === null) readersOwn(call, `${id} is the reader's to press`)
   for (const scope of scopes ?? []) needScope(call, scope, id)
   if (path !== null && !isExport(id)) throw new Refused('bad_arguments', `${id} opens no file dialog to take a path`)
-  if (reachesEverySpace(id)) everySpaceInReach(call, id)
+  if (undoes(id)) await everySpaceInReach(call, id)
   if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
   keptOut(id, scopes ?? [])
-  if (undoes(id)) await nothingLockedWaits(null)
   const category = ASKS[id] ?? (asksOfSetting(id) ? 'settings' : null)
   const question = await asked(call, category, found.label)
   if (question) return question
@@ -199,11 +190,12 @@ function keptOut(id: string, scopes: readonly Scope[]): void {
   if (kept) throw new Refused('protected', kept)
   reachesNothingShut(id, scopes)
 }
-function everySpaceInReach(call: Call, id: string): void {
+async function everySpaceInReach(call: Call, id: string): Promise<void> {
   const agent = call.caller.agent
   if (agent !== null && agent.spaces !== 'all') {
     throw new Refused('no_such_space', `${id} reaches every space, and you reach only some`)
   }
+  await nothingLockedWaits(null)
 }
 function reachesNothingShut(id: string, scopes: readonly Scope[]): void {
   const note = workspace.active?.path

@@ -23,9 +23,6 @@ const UNDOES = new Set(['redo-file', 'undo-file'])
 export function undoes(id: string): boolean {
   return UNDOES.has(id)
 }
-export function reachesEverySpace(id: string): boolean {
-  return UNDOES.has(id) || isExport(id)
-}
 export function isExport(id: string): boolean {
   return id.startsWith('export-')
 }
@@ -38,7 +35,7 @@ function actsOnFrontNote(id: string): boolean {
   )
 }
 function actsAcrossSpace(id: string): boolean {
-  return ACROSS_SPACE.has(id)
+  return isExport(id) || ACROSS_SPACE.has(id)
 }
 export interface AgentsMay {
   front: boolean
@@ -49,7 +46,7 @@ export function keptFromAgents(id: string, may: AgentsMay): string | null {
   if (actsOnFrontNote(id) && !may.front) {
     return `${id} acts on the note in front, which is protected: the reader has to choose Let agents read in its menu`
   }
-  if (reachesEverySpace(id) && !may.everywhere) {
+  if (UNDOES.has(id) && !may.everywhere) {
     return `${id} reaches notes that are protected from agents`
   }
   if (actsAcrossSpace(id) && !may.space) {

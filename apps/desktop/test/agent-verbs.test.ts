@@ -1177,12 +1177,7 @@ describe('what asks the reader first', () => {
         expect(await call('get_context', {}, files)).toMatchObject({ result: { selected: { id: 't8' } } })
       })
     })
-    test('an export reaches every space, as it carries pictures of other spaces named by their whole path', async () => {
-      expect(await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, workOnly())).toMatchObject({
-        code: 'no_such_space',
-      })
-    })
-    test('a screenshot an agent asks for reads pictures and notes only where the agent reaches', async () => {
+    test('an export or a screenshot an agent asks for reads pictures only where the agent reaches', async () => {
       const { protection } = await import('../src/lib/protect/src/api')
       const PATHS = [
         '/s/Work/a.png',
@@ -1193,18 +1188,27 @@ describe('what asks the reader first', () => {
       ]
       const reached = async (caller: Caller) => {
         pictured.length = 0
+        expect(await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, caller)).toMatchObject({
+          result: { id: 'export-pdf' },
+        })
         expect(await call('note_screenshot', { space: 'Work', path: 'Plan.md' }, caller)).toMatchObject({
           code: 'failed',
         })
-        expect(pictured).toHaveLength(1)
+        expect(pictured).toHaveLength(2)
         return pictured.map((reach) => PATHS.filter((path) => reach?.(path)))
       }
       protection.set('/s/Home', '/s/Home/Kept', 'password')
       try {
-        expect(await reached(agent({ spaces: ['Work'] }))).toEqual([['/s/Work/a.png']])
+        expect(await reached(agent({ spaces: ['Work'] }))).toEqual([['/s/Work/a.png'], ['/s/Work/a.png']])
         const files = agent({ spaces: ['Work'], scopes: [...EVERY, 'files'] })
-        expect(await reached(files)).toEqual([['/s/Work/a.png', '/me/a.png']])
-        expect(await reached(agent())).toEqual([['/s/Work/a.png', '/s/Home/scan.png']])
+        expect(await reached(files)).toEqual([
+          ['/s/Work/a.png', '/me/a.png'],
+          ['/s/Work/a.png', '/me/a.png'],
+        ])
+        expect(await reached(agent())).toEqual([
+          ['/s/Work/a.png', '/s/Home/scan.png'],
+          ['/s/Work/a.png', '/s/Home/scan.png'],
+        ])
       } finally {
         protection.set('/s/Home', '/s/Home/Kept', null)
       }

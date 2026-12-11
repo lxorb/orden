@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type { Reach } from '@orden/contracts'
 import { callerOf } from '../../automation/src/api'
 
 const ran: string[] = []
+const reaches: (Reach | undefined)[] = []
 const row = (id: string) => ({
   id,
   label: id,
-  run: async (answer?: (write: boolean) => Promise<string | null>) => {
+  run: async (answer?: (write: boolean) => Promise<string | null>, reach?: Reach) => {
     ran.push(id)
+    reaches.push(reach)
     await answer?.(true)
   },
 })
@@ -76,6 +79,7 @@ function call(id: string, path: string | null = '/tmp/out') {
 }
 beforeEach(() => {
   ran.length = 0
+  reaches.length = 0
   shut.clear()
   waiting = false
 })
@@ -107,10 +111,11 @@ describe('an agent exporting', () => {
     await expect(runCommand(call('export-pdf'))).rejects.toMatchObject({ code: 'protected' })
     expect(ran).toEqual([])
   })
-  test('cannot export a note that could embed one locked to agents in another space', async () => {
+  test('exports a note while another space holds a note locked to agents, and reads no picture under that lock', async () => {
     shut.add('/s/Home/Journal')
-    await expect(runCommand(call('export-pdf'))).rejects.toMatchObject({ code: 'protected' })
-    expect(ran).toEqual([])
+    await runCommand(call('export-pdf'))
+    expect(ran).toEqual(['export-pdf'])
+    expect(['/s/Home/Journal', '/s/Home/Soup.png'].map((path) => reaches[0]?.(path))).toEqual([false, true])
   })
   test('exports what agents may read', async () => {
     await runCommand(call('export-space'))
