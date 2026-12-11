@@ -146,6 +146,32 @@ describe('three devices in one chat', () => {
     expect(ana.engine.pending(CHAT)).toEqual([])
     expect(await ana.cache.outbox()).toEqual([])
   })
+  test('a row let go while its batch is on the way is not kept again by the answer (lxorb/orden-issues#2158)', async () => {
+    const account = new Account()
+    const ana = await device(account, 'user:ana')
+    const held: (() => void)[] = []
+    const remote = account.remote('user:ana', () => true)
+    const engine = new ChatEngine(
+      ana.cache,
+      {
+        ...remote,
+        post: async (chat, events) => {
+          await new Promise<void>((go) => held.push(go))
+          return remote.post(chat, events)
+        },
+      },
+      () => 'user:ana',
+    )
+    engines.push(engine)
+    await engine.queue(CHAT, { kind: 'edit', id: 'e1', target: 'never-placed', body: 'again' })
+    await vi.waitFor(() => expect(held).toHaveLength(1))
+    await engine.drop(['e1'])
+    const answered = new Promise<void>((heard) => engine.listen((change) => change.t === 'outbox' && heard()))
+    for (const go of held.splice(0)) go()
+    await answered
+    expect(await ana.cache.outbox()).toEqual([])
+    expect(engine.pending(CHAT)).toEqual([])
+  })
 })
 describe('a stopped engine', () => {
   test('sends no more of its outbox once stopped, though batches were left', async () => {

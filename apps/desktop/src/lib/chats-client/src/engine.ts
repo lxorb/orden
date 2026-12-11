@@ -331,14 +331,15 @@ export class ChatEngine {
         }
         const changes: CacheChange[] = []
         const dropped: string[] = []
+        const kept = batch.filter((row) => this.outbox.includes(row))
         if (answer === 'gone') {
-          for (const row of batch) {
+          for (const row of kept) {
             row.refused = 'gone'
             changes.push({ t: 'queue', row: { ...row } })
           }
         } else {
           const results = new Map(answer.results.map((one) => [one.id, one]))
-          for (const row of batch) {
+          for (const row of kept) {
             const result = results.get(row.id)
             if (!result) {
               later = true
