@@ -35,12 +35,17 @@ vi.mock('../../agent-verbs/src/api', async (original) => ({
   placeFor: () => undefined,
 }))
 vi.mock('../../panes/src/api', () => ({ views: { of: () => undefined } }))
+const plan = vi.hoisted(() => ({ path: '/s/Work/Plan.md', note: { path: '/s/Work/Plan.md' } }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     panes: { focusedId: 'p1' },
-    activeSpace: { root: '/s/Work' },
-    spaces: [{ root: '/s/Work' }, { root: '/s/Home' }],
-    active: { path: '/s/Work/Plan.md' },
+    activeSpace: { id: 'work', root: '/s/Work' },
+    spaces: [
+      { id: 'work', name: 'Work', root: '/s/Work' },
+      { id: 'home', name: 'Home', root: '/s/Home' },
+    ],
+    active: plan,
+    tabs: [plan],
   },
 }))
 const shut = new Set<string>()
@@ -85,7 +90,7 @@ describe('an agent asking to open a lock to agents', () => {
   test('is refused, even with every permission', async () => {
     const all = {
       ...call('protect.let-agents', null),
-      caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['workspace'], mode: 'autonomous' }),
+      caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['workspace'], spaces: 'all', mode: 'autonomous' }),
     }
     await expect(runCommand(all)).rejects.toMatchObject({ code: 'by_hand' })
     expect(ran).toEqual([])

@@ -4,20 +4,34 @@ import { noteLinks } from '@orden/editor/note-links'
 import { scanNote } from '@orden/scan/note'
 
 const ROOT = '/space'
+const OTHER = '/home-space'
+const SCAN = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='
+const delivered = vi.hoisted(() => [] as unknown[])
+vi.mock('../../files-out/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../files-out/src/api')>()),
+  deliver: (...args: unknown[]) => {
+    delivered.push(args[3])
+    return Promise.resolve('/out/Day.html')
+  },
+}))
 const NOTES: Record<string, string> = {
   'Journal/Day.md': '# Day\n\n![[trips/cat.png]]\n',
 }
 const FILES = ['trips/cat.png', 'home/cat.png']
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: (command: string) =>
+  invoke: (command: string, args?: { root?: string; path?: string }) =>
     Promise.resolve(
-      command === 'scan_links'
-        ? {
-            notes: Object.entries(NOTES).map(([path, content]) => scanNote(path, content)),
-            files: FILES,
-          }
-        : undefined,
+      command === 'read_asset' && args?.path?.startsWith(`${OTHER}/`)
+        ? `data:image/png;base64,${SCAN}`
+        : command === 'scan_links'
+          ? args?.root === OTHER
+            ? { notes: [], files: ['Private/scan.png'] }
+            : {
+                notes: Object.entries(NOTES).map(([path, content]) => scanNote(path, content)),
+                files: FILES,
+              }
+          : undefined,
     ),
 }))
 const { links, notePicture } = await import('./api')
@@ -56,5 +70,15 @@ describe('a picture embedded by its path in the space, from a note in a folder',
       trusted: true,
     })
     expect(options.resolveImage?.('trips/cat.png')).toBe(`${ROOT}/trips/cat.png`)
+  })
+})
+describe('lxorb/orden-issues#2187, still open: a picture of another space named by its whole path in a note', () => {
+  test('is carried, bytes and all, into the export of that note; this turns red when #2187 is cured, and goes with the export gate for agents granted some spaces', async () => {
+    links.spaceOf = (path) => [ROOT, OTHER].find((root) => path.startsWith(`${root}/`)) ?? null
+    const note = { source: `# Day\n\n![](${OTHER}/Private/scan.png)\n`, name: 'Day.md', path: DAY, trusted: true }
+    const { runExport } = await (await import('../../export/src/api')).exporters()
+    await runExport('rtf', note, await renderOptions(note), undefined)
+    const hex = Buffer.from(SCAN, 'base64').toString('hex')
+    expect((delivered.at(-1) as { text: string }).text.replace(/\s+/g, '')).toContain(hex)
   })
 })

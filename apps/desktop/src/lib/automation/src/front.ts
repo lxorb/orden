@@ -19,7 +19,13 @@ export const NOTE_TREE = new Set([
   'undo-file',
 ])
 const ACROSS_SPACE = new Set(['convert-website-notes', 'redo-file', 'undo-file'])
-const ACROSS_SPACES = new Set(['redo-file', 'undo-file'])
+const UNDOES = new Set(['redo-file', 'undo-file'])
+export function undoes(id: string): boolean {
+  return UNDOES.has(id)
+}
+export function reachesEverySpace(id: string): boolean {
+  return UNDOES.has(id) || isExport(id)
+}
 export function isExport(id: string): boolean {
   return id.startsWith('export-')
 }
@@ -32,7 +38,7 @@ function actsOnFrontNote(id: string): boolean {
   )
 }
 function actsAcrossSpace(id: string): boolean {
-  return isExport(id) || ACROSS_SPACE.has(id)
+  return ACROSS_SPACE.has(id)
 }
 export interface AgentsMay {
   front: boolean
@@ -43,7 +49,7 @@ export function keptFromAgents(id: string, may: AgentsMay): string | null {
   if (actsOnFrontNote(id) && !may.front) {
     return `${id} acts on the note in front, which is protected: the reader has to choose Let agents read in its menu`
   }
-  if (ACROSS_SPACES.has(id) && !may.everywhere) {
+  if (reachesEverySpace(id) && !may.everywhere) {
     return `${id} reaches notes that are protected from agents`
   }
   if (actsAcrossSpace(id) && !may.space) {

@@ -7,9 +7,7 @@ import type { AgentAnswer } from '../../automation/src/api'
 import { ownKeys } from '../../web-backend/src/api'
 import { bodyFor } from '@orden/markdown/note-name'
 import { notePath, joinPath, isMarkdownPath, isRecord, nameOf, shownName } from '../../platform/src/api'
-import { isDraft } from '../../documents/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
-import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { DocError, type NoteRead, SCRATCHPAD_TAB, startsBefore, taskIn } from '../../agent-docs/src/api'
 import { SCRATCHPAD } from '../../scratchpad/src/api'
@@ -27,6 +25,7 @@ import {
   namedTab,
   tabsOwnSpace,
   judged,
+  homeOfTab,
   judgedForWriting,
   onDisk,
   type Place,
@@ -59,7 +58,9 @@ export function noteOf(call: Call, writing: boolean): { place: Place; relative: 
       const args = { ...call.args, tab: null, path: named.relative, space: named.place.space.id }
       return noteOf({ ...call, args }, writing)
     }
-    const place = placeFor(call, spaceOfTab(named.tab))
+    const home = homeOfTab(named.tab)
+    if (home === null) throw new Refused('no_such_tab', `tab ${named.tab.id} holds a note outside every space`)
+    const place = placeFor(call, home)
     tabsOwnSpace(call, named.tab, place)
     return { place, relative: '', tab: named.tab.id }
   }
@@ -80,13 +81,6 @@ function namedOnce(call: Call, relative: string | null): void {
     'bad_arguments',
     `path ${path} and tab ${maybe(call, 'tab')} name different notes: pass path for a note by its path, or tab alone for a tab or the scratchpad`,
   )
-}
-function spaceOfTab(tab: Tab): string {
-  const space = isDraft(tab.note) ? workspace.spaceOf(tab.note) : null
-  if (space === null) {
-    throw new Refused('no_such_tab', `tab ${tab.id} holds a note outside every space`)
-  }
-  return space
 }
 export function at({ place, relative, tab }: { place: Place; relative: string; tab?: string }) {
   return { path: relative, space: place.space.id, ...(tab === undefined ? {} : { tab }) }

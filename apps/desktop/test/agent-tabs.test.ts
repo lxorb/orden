@@ -414,12 +414,16 @@ describe('where the reader is', () => {
   test("a tab of another space gives no path, rather than this machine's whole one", async () => {
     const outside = workspace.outside
     workspace.outside = (path: string) => !/^\/s\/(Work|Home)\//.test(path)
+    const home = { id: 'home', name: 'Home', root: '/s/Home' }
+    workspace.spaces.push(home)
     tabs.push(tab('h1', 'note', '/s/Home/Todo.md', { shown: 'Todo' }))
     try {
       const said = (await call('get_context', {})) as { result: { tabs: { id: string }[] } }
+      expect(said.result.tabs.find((one) => one.id === 'h1')).toMatchObject({ id: 'h1' })
       expect(said.result.tabs.find((one) => one.id === 'h1')).not.toHaveProperty('path')
     } finally {
       workspace.outside = outside
+      workspace.spaces.splice(workspace.spaces.indexOf(home), 1)
     }
   })
   test('the selection is the selected tab kind', async () => {
@@ -457,13 +461,42 @@ describe('where the reader is', () => {
     expect(await call('get_context', {})).toMatchObject({ untrusted: 'note shared with you' })
   })
   test('a tab of a shared space, in front of the reader’s own, is read as data', async () => {
+    const team = { id: 'team', name: 'Team', root: '/s/Team' }
+    workspace.spaces.push(team)
     tabs.push(tab('team', 'note', '/s/Team/Plan.md', { shown: 'Plan' }))
     workspace.activeTabId = 'team'
     othersWrite.add('/s/Team/Plan.md')
     try {
-      expect(await call('get_context', {})).toMatchObject({ untrusted: 'shared note Plan.md' })
+      expect(await call('get_context', {})).toMatchObject({ untrusted: 'shared space Team' })
     } finally {
       othersWrite.clear()
+      workspace.spaces.splice(workspace.spaces.indexOf(team), 1)
+    }
+  })
+})
+describe('a tab made in no space', () => {
+  test('is reached by an agent with every space, and by no agent granted some', async () => {
+    const homeless = (id: string, kind: string) => {
+      const made = tab(id, kind, null)
+      return { ...made, note: { ...made.note, home: null } } as unknown as FakeTab
+    }
+    for (const one of [
+      homeless('shared', 'note'),
+      homeless('g1', 'graph'),
+      homeless('ch1', 'chat'),
+      homeless('tt1', 'terminal'),
+    ]) {
+      tabs.push(one)
+      workspace.activeTabId = one.id
+      try {
+        expect(await call('get_context', {}), one.id).toMatchObject({ result: { selected: { id: one.id } } })
+        expect(await call('get_context', {}, agent(EVERY, { spaces: ['Work'] })), one.id).toMatchObject({
+          result: { selected: null },
+        })
+      } finally {
+        tabs.splice(tabs.indexOf(one), 1)
+        workspace.activeTabId = 'n1'
+      }
     }
   })
 })

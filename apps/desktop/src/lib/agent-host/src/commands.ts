@@ -1,8 +1,16 @@
 import { commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
 import { appCommands, type Command } from '../../commands/src/api'
-import { invoke, relativeTo } from '../../platform/src/api'
-import { type AgentAnswer, isExport, keptFromAgents, NOTE_TREE, NOTE_WRITES } from '../../automation/src/api'
-import { readable, readableAll, seen } from '../../reader-verbs/src/api'
+import { invoke } from '../../platform/src/api'
+import {
+  type AgentAnswer,
+  isExport,
+  keptFromAgents,
+  NOTE_TREE,
+  NOTE_WRITES,
+  reachesEverySpace,
+  undoes,
+} from '../../automation/src/api'
+import { readable, seen } from '../../reader-verbs/src/api'
 import { protection } from '../../protect/src/api'
 import { views } from '../../panes/src/api'
 import { nothingLockedWaits } from './deleted'
@@ -20,6 +28,7 @@ import {
   need,
   needScope,
   Refused,
+  frontInReach,
   placeFor,
 } from '../../agent-verbs/src/api'
 
@@ -130,19 +139,16 @@ function scopesOf(id: string): readonly Scope[] | null {
 function asksOfSetting(id: string): boolean {
   return /^(theme|scheme|accent|properties):/.test(id) || id === 'read-only'
 }
-function exportsOnlyWhatAgentsMay(id: string): void {
-  const space = workspace.activeSpace
-  const front = workspace.active?.path
-  if (id !== 'export-space' && front) {
-    readable(front, space ? relativeTo(space.root, front) : front)
-  }
-  for (const one of workspace.spaces) readableAll(one.root, one.name)
-}
 export async function runCommand(call: Call): Promise<AgentAnswer> {
   placeFor(call, null)
   const id = need(call, 'id')
+  if (workspace.active && !frontInReach(call)) {
+    throw new Refused('no_such_space', `${id} acts on what is in front, which lies outside the spaces you reach`)
+  }
+  const front = frontNow()
   await commandRowsLoaded()
-  const found: Command | undefined = appCommands(views.of(workspace.panes.focusedId)).find((one) => one.id === id)
+  sameFront(front, id)
+  const found = appCommands(views.of(workspace.panes.focusedId)).find((one) => one.id === id)
   if (!found) throw new Refused('no_such_command', `there is no command called ${id}`)
   if (id.startsWith('protect.')) {
     throw new Refused('by_hand', `${id} is the reader's to press, whatever the agent may do`)
@@ -159,30 +165,44 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   if (scopes === null) readersOwn(call, `${id} is the reader's to press`)
   for (const scope of scopes ?? []) needScope(call, scope, id)
   if (path !== null && !isExport(id)) throw new Refused('bad_arguments', `${id} opens no file dialog to take a path`)
+  if (reachesEverySpace(id)) everySpaceInReach(call, id)
   if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
+  keptOut(id, scopes ?? [])
+  if (undoes(id)) await nothingLockedWaits(null)
+  const category = ASKS[id] ?? (asksOfSetting(id) ? 'settings' : null)
+  const question = await asked(call, category, found.label)
+  if (question) return question
+  sameFront(front, id)
+  keptOut(id, scopes ?? [])
+  if (path === null) {
+    found.run()
+    return done({ id, label: found.label })
+  }
+  return withPath(call, found, path)
+}
+function frontNow(): readonly unknown[] {
+  const tab = workspace.active
+  return [workspace.activeSpace?.id, tab?.id, tab?.note, tab?.path]
+}
+function sameFront(was: readonly unknown[], id: string): void {
+  if (frontNow().some((one, at) => one !== was[at])) {
+    throw new Refused('failed', `${id} did not run: what is in front changed while it waited`)
+  }
+}
+function keptOut(id: string, scopes: readonly Scope[]): void {
   const kept = keptFromAgents(id, {
     front: seen(workspace.active?.path ?? ''),
     space: protection.agentsMayAllOf(workspace.activeSpace?.root ?? ''),
     everywhere: protection.agentsMayAllOf(),
   })
   if (kept) throw new Refused('protected', kept)
-  if (isExport(id)) exportsOnlyWhatAgentsMay(id)
-  reachesNothingShut(id, scopes ?? [])
-  if (id === 'undo-file' || id === 'redo-file') {
-    const agent = call.caller.agent
-    if (agent !== null && agent.spaces !== 'all') {
-      throw new Refused('no_such_space', `${id} reaches every space, and you reach only some`)
-    }
-    await nothingLockedWaits(null)
+  reachesNothingShut(id, scopes)
+}
+function everySpaceInReach(call: Call, id: string): void {
+  const agent = call.caller.agent
+  if (agent !== null && agent.spaces !== 'all') {
+    throw new Refused('no_such_space', `${id} reaches every space, and you reach only some`)
   }
-  const category = ASKS[id] ?? (asksOfSetting(id) ? 'settings' : null)
-  const question = await asked(call, category, found.label)
-  if (question) return question
-  if (path === null) {
-    found.run()
-    return done({ id, label: found.label })
-  }
-  return withPath(call, found, path)
 }
 function reachesNothingShut(id: string, scopes: readonly Scope[]): void {
   const note = workspace.active?.path

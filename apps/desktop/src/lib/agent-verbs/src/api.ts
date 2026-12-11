@@ -5,6 +5,8 @@ export { answerOf, Refused } from './problem'
 export {
   docSource,
   judged,
+  frontInReach,
+  homeOfTab,
   judgedForWriting,
   onDisk,
   type Place,

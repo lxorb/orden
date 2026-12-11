@@ -1,5 +1,5 @@
-import { threadSpaceOf } from '../../automation/src/api'
-import { insideSpace, nameOf, relativeTo, spaceHolding } from '../../platform/src/api'
+import { holds, threadSpaceOf } from '../../automation/src/api'
+import { insideSpace, relativeTo, spaceHolding } from '../../platform/src/api'
 import { canWriteAt, reachedAs, reachedByOthersIn } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -11,11 +11,22 @@ export function reachesSpace(call: Call, id: string | null): boolean {
   if (agent === null || agent.spaces === 'all') return true
   return id !== null && reachable(call).some((one) => one.id === id)
 }
+export function homeOfTab(tab: Tab): string | null {
+  if (tab.path === null) return tab.note.home ?? null
+  return spaceHolding(workspace.spaces, tab.path)?.id ?? null
+}
 export function tabsInReach(call: Call): Tab[] {
   const agent = call.caller.agent
-  if (agent === null || agent.spaces === 'all') return workspace.tabs
-  const reached = new Set(reachable(call).map((one) => one.id))
-  return workspace.tabs.filter((tab) => reached.has(workspace.spaceOf(tab.note) ?? ''))
+  if (agent === null) return workspace.tabs
+  return workspace.tabs.filter((tab) => {
+    const home = homeOfTab(tab)
+    if (home !== null) return reachesSpace(call, home)
+    return tab.path === null ? agent.spaces === 'all' : holds(call.caller, 'files')
+  })
+}
+export function frontInReach(call: Call): Tab | null {
+  const front = workspace.active
+  return front && tabsInReach(call).includes(front) ? front : null
 }
 export function placeOf(call: Call): Place {
   const named = maybe(call, 'space')
@@ -37,10 +48,9 @@ export function docSource(doc: { path: string | null; shared: string | null }): 
   if (doc.shared !== null) return 'note shared with you'
   const path = doc.path
   const how = reachedAs(path)
-  if (path === null || how === null) return null
-  const space = spaceHolding(workspace.spaces, path)
-  if (how === 'space' && space) return `shared space ${space.name}`
-  return `shared note ${space ? relativeTo(space.root, path) : nameOf(path)}`
+  const space = path === null ? undefined : spaceHolding(workspace.spaces, path)
+  if (path === null || how === null || !space) return null
+  return how === 'space' ? `shared space ${space.name}` : `shared note ${relativeTo(space.root, path)}`
 }
 export function onDisk(place: Place, relative: string): string {
   return insideSpace(place.space.root, relative)

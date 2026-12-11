@@ -166,6 +166,7 @@ vi.mock('../src/lib/workspace/src/api', async () => {
 })
 const asked: { command: string; args: Record<string, unknown> }[] = []
 let answer: Record<string, unknown> = { status: 'ok', result: {} }
+let beforeAnswer = (): void => undefined
 const PAGE = {
   url: 'https://docs.example/a',
   title: 'A page',
@@ -210,6 +211,8 @@ function crate(command: string, args: Record<string, unknown> = {}): Promise<unk
       folders.add(path)
       return Promise.resolve()
     case 'agents_ask':
+      beforeAnswer()
+      return Promise.resolve(answer)
     case 'agents_dialog_path':
       return Promise.resolve(answer)
     case 'agents_capture':
@@ -898,6 +901,18 @@ describe('the reader tabs', () => {
       }
       expect(every.result.map((one) => one.id)).toContain('x1')
     })
+    test('are not told as the tab in front, nor its selection, when one is in front', async () => {
+      const at = tabs.indexOf(away as unknown as (typeof tabs)[number])
+      tabs.unshift(...tabs.splice(at, 1))
+      try {
+        expect(await call('get_context', {}, onlyWork())).toMatchObject({ result: { selected: null, selection: null } })
+        expect(await call('get_context', {}, agent({ spaces: 'all' }))).toMatchObject({
+          result: { selected: { id: 'x1' } },
+        })
+      } finally {
+        tabs.push(...tabs.splice(0, 1))
+      }
+    })
     test('are not listed in the answer to a move the reader makes', async () => {
       const moved = vi.fn()
       Object.assign(workspace, { moveTab: moved })
@@ -1055,7 +1070,7 @@ describe('what asks the reader first', () => {
   })
   test('a file dialog a command opens is answered by the path, as files would', async () => {
     answer = { status: 'ok', result: { path: '/home/me/out.pdf' } }
-    expect(await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, agent())).toMatchObject({
+    expect(await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, agent({ spaces: 'all' }))).toMatchObject({
       result: { id: 'export-pdf', path: '~/out.pdf' },
     })
     expect(asked.find((one) => one.command === 'agents_dialog_path')?.args).toMatchObject({
@@ -1064,7 +1079,7 @@ describe('what asks the reader first', () => {
     })
     await vi.waitFor(() => expect(ran).toContain('export-pdf:/home/me/out.pdf'))
     answer = { status: 'needs_approval', approval: 'a9', summary: 'Write out.pdf' }
-    expect(await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, agent())).toMatchObject({
+    expect(await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, agent({ spaces: 'all' }))).toMatchObject({
       status: 'needs_approval',
     })
     await vi.waitFor(() => expect(ran).toContain('export-pdf:cancelled'))
@@ -1072,13 +1087,158 @@ describe('what asks the reader first', () => {
   test('a path its export leaves unused is said unused once the export is over, and no dialog the reader opens meanwhile takes it', async () => {
     const { chooseTarget } = await import('../src/lib/files-out/src/api')
     answer = { status: 'ok', result: { path: '/home/me/out.png' } }
-    const going = call('run_command', { id: 'export-png', path: '~/out.png' }, agent())
+    const going = call('run_command', { id: 'export-png', path: '~/out.png' }, agent({ spaces: 'all' }))
     await vi.waitFor(() => expect(ran).toContain('export-png'))
     expect(await chooseTarget('Plan', 'md', 'Markdown', undefined)).toBe('/reader/Plan.md')
     expect(shownDialogs).toEqual(['save'])
     expect(asked.some((one) => one.command === 'agents_dialog_path')).toBe(false)
     pngOut.over()
     expect(await going).toMatchObject({ result: { id: 'export-png', path_unused: true } })
+  })
+  describe('the palette and what is in front', () => {
+    const workOnly = () => agent({ spaces: ['Work'], mode: 'autonomous' })
+    const soup = {
+      id: 't9',
+      kind: 'note',
+      path: '/s/Home/Soup.md',
+      paneId: 'p1',
+      shown: 'Soup',
+      note: { live: { readerAt: null }, shared: null, home: 'home' as string | null },
+    }
+    const diary = { ...soup, id: 't8', path: '/me/diary.md', shown: 'diary', note: { ...soup.note, home: null } }
+    const inFront = async (tab: typeof soup, run: () => Promise<void>) => {
+      tabs.unshift(tab)
+      try {
+        await run()
+      } finally {
+        tabs.splice(tabs.indexOf(tab), 1)
+      }
+    }
+    test('an agent acts only on what lies in the spaces it reaches, and hears nothing of a row before', async () => {
+      await inFront(soup, async () => {
+        for (const [id, args] of [
+          ['reformat', {}],
+          ['edit.delete-line', {}],
+          ['theme:night', {}],
+          ['row-from-next-year', {}],
+          ['export-pdf', { path: '~/out.pdf' }],
+          ['protect.lock', {}],
+          ['protect.protect', {}],
+          ['no-such-row', {}],
+        ] as const) {
+          ran.length = 0
+          expect(await call('run_command', { id, ...args }, workOnly()), id).toMatchObject({ code: 'no_such_space' })
+          expect(ran, id).toEqual([])
+        }
+      })
+      expect(await call('run_command', { id: 'reformat' }, workOnly())).toMatchObject({ result: { id: 'reformat' } })
+    })
+    test('a note in front that is locked and out of reach is refused for its space, without a word of the lock', async () => {
+      const { protection } = await import('../src/lib/protect/src/api')
+      protection.set('/s/Home', '/s/Home/Soup.md', 'password')
+      try {
+        await inFront(soup, async () => {
+          expect(await call('run_command', { id: 'reformat' }, workOnly())).toMatchObject({ code: 'no_such_space' })
+        })
+      } finally {
+        protection.set('/s/Home', '/s/Home/Soup.md', null)
+      }
+    })
+    test('a file of the computer in front is reached only with the files scope, whatever the spaces', async () => {
+      await inFront(diary, async () => {
+        for (const caller of [agent({ spaces: ['Work'] }), agent({ spaces: 'all' })]) {
+          ran.length = 0
+          expect(await call('run_command', { id: 'edit.delete-line' }, caller)).toMatchObject({ code: 'no_such_space' })
+          expect(await call('get_context', {}, caller)).toMatchObject({ result: { selected: null, selection: null } })
+          expect(ran).toEqual([])
+        }
+        const files = agent({ spaces: ['Work'], scopes: [...EVERY, 'files'] })
+        expect(await call('get_context', {}, files)).toMatchObject({ result: { selected: { id: 't8' } } })
+      })
+    })
+    test('an export reaches every space, as it carries pictures of other spaces named by their whole path', async () => {
+      expect(await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, workOnly())).toMatchObject({
+        code: 'no_such_space',
+      })
+    })
+    test('a row runs only on what was in front when it was checked: a change while the reader was asked stops it', async () => {
+      const { protection } = await import('../src/lib/protect/src/api')
+      const diary = {
+        ...soup,
+        id: 't7',
+        path: '/s/Work/Diary.md',
+        shown: 'Diary',
+        note: { ...soup.note, home: 'work' },
+      }
+      const pinned = tabs.find((one) => one.id === 't2')
+      if (!pinned) throw new Error('the fixture has no tab t2')
+      protection.set('/s/Work', '/s/Work/Diary.md', 'password')
+      answer = { status: 'ok', result: {} }
+      const careful = agent({ spaces: ['Work'], mode: 'confirm' })
+      const front = tabs[0]
+      if (!front) throw new Error('the fixture has no tab in front')
+      const { note, path } = front
+      try {
+        for (const [what, change, undo] of [
+          ['a note of the same space locked from agents', () => void tabs.unshift(diary), () => void tabs.shift()],
+          ['another note the agent reaches', () => void tabs.unshift(pinned), () => void tabs.shift()],
+          [
+            'another note in the same tab, as Back shows it',
+            () => {
+              front.note = { ...note }
+              front.path = '/s/Work/Diary.md'
+            },
+            () => {
+              front.note = note
+              front.path = path
+            },
+          ],
+          [
+            'the same note moved to another path, as a preview tab is reused',
+            () => {
+              front.path = '/s/Work/Pinned.md'
+            },
+            () => {
+              front.path = path
+            },
+          ],
+          [
+            'the Home space',
+            () => {
+              workspace.activeSpaceId = 'home'
+            },
+            () => {
+              workspace.activeSpaceId = 'work'
+            },
+          ],
+        ] as const) {
+          ran.length = 0
+          beforeAnswer = change
+          try {
+            expect(await call('run_command', { id: 'edit.delete-line' }, careful), what).toMatchObject({
+              code: 'failed',
+            })
+            expect(ran, what).toEqual([])
+          } finally {
+            beforeAnswer = () => undefined
+            undo()
+          }
+        }
+        beforeAnswer = () => protection.set('/s/Work', path, 'password')
+        try {
+          expect(await call('run_command', { id: 'edit.delete-line' }, careful)).toMatchObject({ code: 'protected' })
+          expect(ran).toEqual([])
+        } finally {
+          beforeAnswer = () => undefined
+          protection.set('/s/Work', path, null)
+        }
+        ran.length = 0
+        expect(await call('run_command', { id: 'edit.delete-line' }, careful)).toMatchObject({ status: 'ok' })
+        expect(ran).toEqual(['delete-line'])
+      } finally {
+        protection.set('/s/Work', '/s/Work/Diary.md', null)
+      }
+    })
   })
   test('a path goes only with a command that opens a file dialog, and one without the scope hears only that', async () => {
     ran.length = 0
@@ -1092,7 +1252,9 @@ describe('what asks the reader first', () => {
     expect(ran).toEqual([])
   })
   test('an export that fails before its dialog tells the agent what stopped it, not that its path went unused', async () => {
-    expect(await call('run_command', { id: 'export-html', path: '~/out.html' }, agent())).toMatchObject({
+    expect(
+      await call('run_command', { id: 'export-html', path: '~/out.html' }, agent({ spaces: 'all' })),
+    ).toMatchObject({
       code: 'failed',
       message: expect.stringContaining('the page would not render'),
     })
@@ -1219,7 +1381,11 @@ describe('what asks the reader first', () => {
     }
     answer = { status: 'ok', result: { path: '/home/me/out.pdf' } }
     expect(
-      await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, agent({ scopes: ['notes.read'] })),
+      await call(
+        'run_command',
+        { id: 'export-pdf', path: '~/out.pdf' },
+        agent({ scopes: ['notes.read'], spaces: 'all' }),
+      ),
     ).toMatchObject({ result: { id: 'export-pdf' } })
   })
   test('the palette: an agent without the scope is refused for it before it hears which notes or spaces are locked', async () => {
@@ -2767,7 +2933,9 @@ describe('a note the reader protected', () => {
     protection.set('/s/Work', front, 'password')
     unlocks.unlock(protection.covering(front))
     try {
-      expect(await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, agent())).toMatchObject({
+      expect(
+        await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, agent({ spaces: 'all' })),
+      ).toMatchObject({
         code: 'protected',
       })
       expect(ran.some((one) => one.startsWith('export-pdf'))).toBe(false)
@@ -2815,7 +2983,14 @@ describe('a command on the protected note in front', () => {
         { id: 'edit.delete-line' },
         { id: 'undo-file' },
       ]) {
-        expect(await call('run_command', command), command.id).toMatchObject({
+        expect(
+          await call(
+            'run_command',
+            command,
+            agent(command.id === 'reformat' || command.id === 'edit.delete-line' ? {} : { spaces: 'all' }),
+          ),
+          command.id,
+        ).toMatchObject({
           code: 'protected',
         })
       }
@@ -2836,7 +3011,14 @@ describe('a command that reaches past the note in front', () => {
     try {
       answer = { status: 'ok', result: { path: '/home/me/out.pdf' } }
       for (const command of [{ id: 'export-pdf', path: '~/out.pdf' }, { id: 'undo-file' }]) {
-        expect(await call('run_command', command), command.id).toMatchObject({
+        expect(
+          await call(
+            'run_command',
+            command,
+            agent(command.id === 'reformat' || command.id === 'edit.delete-line' ? {} : { spaces: 'all' }),
+          ),
+          command.id,
+        ).toMatchObject({
           code: 'protected',
         })
       }
@@ -2860,7 +3042,9 @@ describe('undoing the last file action', () => {
     protection.set('/s/Home', '/s/Home/Private', 'password')
     ran.length = 0
     try {
-      expect(await call('run_command', { id: 'undo-file' })).toMatchObject({ code: 'protected' })
+      expect(await call('run_command', { id: 'undo-file' }, agent({ spaces: 'all' }))).toMatchObject({
+        code: 'protected',
+      })
       answer = { status: 'ok', result: { path: '/home/me/out.pdf' } }
       expect(await call('run_command', { id: 'reformat' })).toMatchObject({ status: 'ok' })
       expect(ran).toEqual(['reformat'])
