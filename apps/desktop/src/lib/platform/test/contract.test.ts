@@ -44,6 +44,7 @@ import {
   Shared,
   shownName,
   spaceOf,
+  stands,
   stored,
   storedText,
   stringList,
@@ -371,6 +372,66 @@ describe('a folder that covers a path', () => {
     expect(coveredBy(keys, 'Old/2020')).toBe('Old')
     expect(coveredBy(keys, 'Older')).toBeNull()
     expect(coveredBy(new Set(), 'Plan.md')).toBeNull()
+  })
+})
+describe('an invariant, stated by its name alone', () => {
+  type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+  async function released(os: string | null, invoke: Invoke) {
+    vi.stubEnv('DEV', false)
+    vi.stubGlobal(
+      'window',
+      os === null ? {} : { __TAURI_INTERNALS__: { invoke }, __TAURI_OS_PLUGIN_INTERNALS__: { platform: os } },
+    )
+    vi.resetModules()
+    return import('../src/api')
+  }
+  const reported = (invoke: ReturnType<typeof vi.fn<Invoke>>) =>
+    invoke.mock.calls.filter(([command]) => command === 'crash_report_invariant').map(([, args]) => args)
+  const logged = (lines: readonly string[]) => lines.filter((line) => line.includes('invariant broken'))
+  test('one that holds answers true and says nothing, under test and released', async () => {
+    expect(stands(true, 'a pane holds its tab')).toBe(true)
+    for (const os of [null, 'macos', 'ios']) {
+      const invoke = vi.fn<Invoke>(() => Promise.resolve())
+      const app = await released(os, invoke)
+      expect(app.stands(true, 'a pane holds its tab')).toBe(true)
+      expect(invoke).not.toHaveBeenCalled()
+      expect(logged(app.recentLog())).toEqual([])
+    }
+  })
+  test('a broken one throws with its name under test and in development', () => {
+    expect(() => stands(false, 'a pane holds its tab')).toThrow('a pane holds its tab')
+  })
+  test('a broken one in a desktop release answers false and is reported by its name, once per name and run', async () => {
+    const invoke = vi.fn<Invoke>(() => Promise.resolve())
+    const app = await released('macos', invoke)
+    expect(app.stands(false, 'a pane holds its tab')).toBe(false)
+    expect(app.stands(false, 'a pane holds its tab')).toBe(false)
+    expect(app.stands(false, 'a tab has one owner')).toBe(false)
+    expect(app.stands(false, 'a tab has one owner')).toBe(false)
+    await vi.waitFor(() =>
+      expect(reported(invoke)).toEqual([{ name: 'a pane holds its tab' }, { name: 'a tab has one owner' }]),
+    )
+    expect(logged(app.recentLog())).toEqual([])
+  })
+  test('a report the desktop refuses throws nothing, then or later, and the answer is still false', async () => {
+    const invoke = vi.fn<Invoke>(() => Promise.reject(new Error('no such command')))
+    const app = await released('windows', invoke)
+    expect(app.stands(false, 'a pane holds its tab')).toBe(false)
+    await vi.waitFor(() => expect(reported(invoke)).toHaveLength(1))
+  })
+  test('without crash reports, in the browser and on a phone, a broken one goes to the error log once', async () => {
+    for (const os of [null, 'ios', 'android']) {
+      const invoke = vi.fn<Invoke>(() => Promise.resolve())
+      const app = await released(os, invoke)
+      expect(app.stands(false, 'a pane holds its tab')).toBe(false)
+      expect(app.stands(false, 'a pane holds its tab')).toBe(false)
+      expect(logged(app.recentLog())).toEqual([expect.stringMatching(/ error invariant broken: a pane holds its tab$/)])
+      expect(reported(invoke)).toEqual([])
+    }
   })
 })
 describe('links the phone opens the app with', () => {
