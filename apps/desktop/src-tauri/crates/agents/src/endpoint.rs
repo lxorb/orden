@@ -3,7 +3,7 @@ use std::fs;
 use std::io::{Read, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU16, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -23,16 +23,6 @@ const MOST_AT_ONCE: usize = 32;
 static OPEN: AtomicUsize = AtomicUsize::new(0);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static PORT: AtomicU16 = AtomicU16::new(0);
-static SHOWN_BY: AtomicU32 = AtomicU32::new(0);
-pub fn shown_by(pid: u32) {
-    SHOWN_BY.store(pid, Ordering::SeqCst);
-}
-fn showing() -> u32 {
-    match SHOWN_BY.load(Ordering::SeqCst) {
-        0 => std::process::id(),
-        pid => pid,
-    }
-}
 pub fn own_port() -> Option<u16> {
     match PORT.load(Ordering::SeqCst) {
         0 => None,
@@ -215,7 +205,7 @@ fn remember(app: &AppHandle, port: u16) -> Result<Kept, String> {
             _ => fresh_secret()?,
         },
         eval: held.is_some_and(|one| one.eval),
-        pid: showing(),
+        pid: std::process::id(),
     };
     let written = serde_json::to_string_pretty(&kept)
         .map_err(|error| format!("could not write the endpoint file: {error}"))?;
@@ -646,14 +636,6 @@ mod tests {
         let read: Kept = serde_json::from_str(&text).expect("and readable again");
         assert_eq!(read.pid, std::process::id());
         assert_eq!(read.port, 1234);
-    }
-    #[test]
-    fn names_the_process_that_shows_the_windows() {
-        assert_eq!(super::showing(), std::process::id());
-        super::shown_by(7);
-        assert_eq!(super::showing(), 7);
-        super::shown_by(0);
-        assert_eq!(super::showing(), std::process::id());
     }
     #[test]
     fn reads_a_file_written_without_one() {
