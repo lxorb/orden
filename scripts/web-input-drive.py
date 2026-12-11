@@ -25,8 +25,10 @@ WALL, STEADY = time.time(), time.monotonic()
 def clock() -> float:
     return WALL + time.monotonic() - STEADY
 TELL = (
-    "<script>const said = (kind, e) => fetch('/said', { method: 'POST', body: JSON.stringify({ kind: (window.top === window ? '' : 'frame ') + kind,"
-    " at: performance.timeOrigin + performance.now(), key: e.key || '', where: location.pathname + location.search }) });"
+    "<script>let failed = 0; let n = 0; const sent = (body, left = 3) => fetch('/said', { method: 'POST', body })"
+    ".catch(() => { failed++; if (left) setTimeout(() => sent(body, left - 1), 50) });"
+    "const said = (kind, e) => sent(JSON.stringify({ kind: (window.top === window ? '' : 'frame ') + kind, n: ++n, failed,"
+    " at: performance.timeOrigin + performance.now(), key: e.key || '', where: location.pathname + location.search }));"
     "for (const kind of ['pointerdown', 'keydown', 'wheel', 'pointermove']) addEventListener(kind, (e) => said(kind, e), { capture: true, passive: true });"
     "new PerformanceObserver((list) => { for (const one of list.getEntries()) if (['pointerdown', 'keydown'].includes(one.name))"
     " fetch('/said', { method: 'POST', body: JSON.stringify({ kind: 'shown ' + one.name, at: performance.timeOrigin + one.startTime + one.duration,"
@@ -576,6 +578,11 @@ def main() -> int:
         wrong.extend(drive.wrong)
         for line in drive.late()[:30]:
             print(f"  lost {line}", flush=True)
+        with LOCK:
+            failed = {}
+            for one in HEARD:
+                failed[one.get("where")] = max(failed.get(one.get("where"), 0), one.get("failed") or 0)
+        print(f"reports the pages sent again after a failed send: {sum(failed.values())} {failed}", flush=True)
         for kind in ("keydown", "pointerdown", "wheel"):
             sent = [at for one, at in drive.sends if one == kind]
             came = sorted(one["at"] / 1000 for one in HEARD if one["kind"] == kind and ours(one))

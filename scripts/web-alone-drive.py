@@ -41,10 +41,21 @@ LEFT = ("red", "green", "blue")
 RIGHT = ("yellow", "cyan")
 ARRIVES = 3.0
 STAYS = 0.3
-HEARD: list[tuple[float, str]] = []
+HEARD: list[tuple[float, str, dict[str, Any]]] = []
 LOCK = threading.Lock()
 TELL = (
-    "<script>addEventListener('pointerdown', () => fetch('/said', { method: 'POST', body: NAME }), { capture: true })</script>"
+    "<script>const count = {}; let failed = 0; let n = 0;"
+    "const say = (kind, more) => { count[kind] = (count[kind] || 0) + 1;"
+    " const one = { name: NAME, kind, n: ++n, count, failed, seen: document.visibilityState, focus: document.hasFocus(), ...more };"
+    " const go = (left, why) => fetch('/said', { method: 'POST', body: JSON.stringify({ ...one, why }) }).catch((error) => { failed++;"
+    " if (left) setTimeout(() => go(left - 1, `${String(error)} ${document.visibilityState} ${Math.round(performance.now() - at)} ms`), 50) });"
+    " const at = performance.now(); go(3) };"
+    "addEventListener('pointerdown', () => say('press'), { capture: true });"
+    "for (const kind of ['mousedown', 'mouseup', 'pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(kind, (event) => say(kind, { buttons: event.buttons }), { capture: true });"
+    "addEventListener('keydown', (event) => say('key', { key: event.key }), { capture: true });"
+    "addEventListener('focus', () => say('focus')); addEventListener('blur', () => say('blur'));"
+    "document.addEventListener('visibilitychange', () => say('seen'));"
+    "document.addEventListener('freeze', () => say('freeze')); document.addEventListener('resume', () => say('resume'))</script>"
 )
 BUSY = (
     "<canvas width=40 height=40 style='position:fixed;right:0;bottom:0'></canvas><script>"
@@ -60,7 +71,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         r, g, b = COLOURS.get(name, (255, 255, 255))
         body = (
             f"<!doctype html><title>{name}</title><body style='margin:0;height:100vh;background:rgb({r},{g},{b})'>"
-            + TELL.replace("NAME", json.dumps(json.dumps(name)))
+            + TELL.replace("NAME", json.dumps(name))
             + (BUSY if name in HEAVY else "")
         ).encode()
         self.send_response(200)
@@ -72,12 +83,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802 - the standard library's name
         body = self.rfile.read(int(self.headers.get("content-length") or 0))
         try:
-            name = json.loads(body)
+            said = json.loads(body)
         except ValueError:
-            name = None
-        if isinstance(name, str):
+            said = None
+        if isinstance(said, dict) and isinstance(said.get("name"), str):
             with LOCK:
-                HEARD.append((time.monotonic(), name))
+                HEARD.append((time.monotonic(), said["name"], said))
         self.send_response(204)
         self.end_headers()
 def named(pixel: tuple[int, int, int]) -> str:
@@ -100,6 +111,69 @@ return [...document.querySelectorAll('[data-pane]')].flatMap((node) => {
 })
 """
 HELD = "return { overview: !!document.documentElement.dataset.overview || !!document.querySelector('.canvas .window'), still: orden.pages.still }"
+STATE = """
+const ws = orden.workspace
+return { focus: document.hasFocus(), active: document.activeElement?.tagName, pane: ws.panes.focusedId, still: orden.pages.still,
+  heard: (window.__driveHeard || []).slice(-30).map(([at, ...rest]) => [at - Date.now(), ...rest]),
+  pages: orden.pages.each().map(([id, one]) => [id, one.live, one.frozen, one.onScreen, one.shown, one.stowed, one.lent, one.sent && [one.sent.visible, one.sent.away, one.sent.cut, Math.round(one.sent.pane.x), Math.round(one.sent.pane.width)]]) }
+"""
+LISTEN = (
+    "window.__driveHeard = []; const note = (...one) => { __driveHeard.push([Date.now(), ...one]); __driveHeard.splice(0, __driveHeard.length - 80) };"
+    "addEventListener('pointerdown', (event) => note('press', event.clientX, event.clientY, String(event.target?.className).slice(0, 40)), { capture: true });"
+    "addEventListener('keydown', (event) => note('key', event.key), { capture: true });"
+    "addEventListener('focus', () => note('focus')); addEventListener('blur', () => note('blur'));"
+    "const inner = window.__TAURI_INTERNALS__; const invoke = inner.invoke.bind(inner);"
+    "inner.invoke = (command, ...rest) => { if (!/^plugin:|^web_look|^web_shot/.test(command)) note('asked', command, JSON.stringify(rest[0] || {}).slice(0, 60)); return invoke(command, ...rest) }; return true"
+)
+def native_said(pid: int, at: tuple[int, int] | None) -> str:
+    if sys.platform != "win32":
+        return ""
+    from ctypes import wintypes
+    from probe_app import main_window
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.WindowFromPoint.restype = wintypes.HWND
+    user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    user32.GetAncestor.restype = wintypes.HWND
+    user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetDesktopWindow.restype = wintypes.HWND
+    class Thread(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("flags", wintypes.DWORD), ("active", wintypes.HWND), ("focus", wintypes.HWND), ("capture", wintypes.HWND),
+                    ("menu", wintypes.HWND), ("moving", wintypes.HWND), ("caret", wintypes.HWND), ("box", wintypes.RECT)]
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.c_void_p]
+    user32.GetClassNameW.argtypes = [wintypes.HWND, ctypes.c_wchar_p, ctypes.c_int]
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(Thread)]
+    def who(window: Any) -> str:
+        if not window:
+            return "none"
+        name = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(window, name, 64)
+        box = wintypes.RECT()
+        user32.GetWindowRect(window, ctypes.byref(box))
+        shown = "" if user32.IsWindowVisible(window) else " hidden"
+        return f"{name.value}#{int(window) & 0xFFFFFF:x}({box.left},{box.top},{box.right},{box.bottom}){shown}"
+    def chain(window: Any) -> str:
+        found = []
+        while window and len(found) < 6:
+            found.append(who(window))
+            window = user32.GetAncestor(window, 1)
+            if window and window == user32.GetDesktopWindow():
+                break
+        return " < ".join(found)
+    def thread(window: Any) -> str:
+        info = Thread(size=ctypes.sizeof(Thread))
+        if not window or not user32.GetGUIThreadInfo(user32.GetWindowThreadProcessId(window, None), ctypes.byref(info)):
+            return "unknown"
+        return f"flags {info.flags:x} active {who(info.active)} focus {chain(info.focus)} capture {who(info.capture)}"
+    main = main_window(pid)
+    under = user32.WindowFromPoint(wintypes.POINT(*at)) if at else None
+    keys = "".join(name for code, name in ((0x11, "ctrl"), (0x10, "shift"), (0x12, "alt"), (0x01, "button")) if user32.GetAsyncKeyState(code) & 0x8000)
+    return (
+        f"under {chain(under)}; app thread {thread(main)}; under thread {thread(under) if under else 'none'};"
+        f" front {who(user32.GetForegroundWindow())}; held [{keys}]"
+    )
 def engines(pid: int) -> list[tuple[int, int, int, int]]:
     if sys.platform != "win32":
         return []
@@ -137,6 +211,8 @@ class Drive:
         self.app, self.pid, self.tabs, self.luck, self.url = app, pid, tabs, luck, url
         self.read = switch.reader()
         self.pointer = front_drive.Pointer()
+        self.native = ""
+        self.pressed_at = 0.0
         self.inner: dict[str, Any] = {}
         self.wrong: list[str] = []
     def screen(self, x: float, y: float) -> tuple[int, int]:
@@ -149,11 +225,11 @@ class Drive:
     def middle(self, pane: dict[str, Any], low: bool = False) -> tuple[int, int]:
         box = pane["box"]
         return self.screen(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * (0.7 if low else 0.5))
-    def heard(self, since: float, wait: float) -> list[str]:
+    def heard(self, since: float, wait: float, kind: str = "press") -> list[str]:
         stop = time.monotonic() + wait
         while time.monotonic() < stop:
             with LOCK:
-                got = [name for at, name in HEARD if at >= since]
+                got = [name for at, name, said in HEARD if at >= since and said.get("kind") == kind]
             if got:
                 return got
             time.sleep(0.02)
@@ -162,12 +238,33 @@ class Drive:
         self.pointer.move(*at)
         time.sleep(0.01)
         before = named(self.read(*at))
-        since = time.monotonic()
+        since = self.pressed_at = time.monotonic()
+        self.native = native_said(self.pid, at)
         self.pointer.button(True)
         time.sleep(0.02)
         self.pointer.button(False)
         after = named(self.read(*at))
         return before, after, self.heard(since, 1.5 if before in COLOURS else 0.6)
+    def why(self, since: float, at: tuple[int, int] | None, kind: str) -> str:
+        late = self.heard(since, 5.0, kind)
+        with LOCK:
+            around = [
+                f"{round((when - since) * 1000)} ms {name} {said.get('kind')}{' ' + str(said.get('key')) if said.get('key') else ''}{' buttons ' + str(said.get('buttons')) if 'buttons' in said else ''} {said.get('seen')}{' focused' if said.get('focus') else ''} #{said.get('n')}{' sent again' if said.get('why') else ''}"
+                for when, name, said in HEARD
+                if since - 3 <= when
+            ]
+        state = self.app.eval(STATE, 5)
+        if isinstance(state, dict):
+            state["heard"] = [one for one in state.get("heard", []) if isinstance(one, list) and one and one[0] > -((time.monotonic() - since) * 1000 + 1500)]
+        now = native_said(self.pid, at)
+        again = ""
+        if at is not None:
+            _, _, got = self.press(at)
+            again = f"; pressed again it reached {got or 'no page'}"
+        return (
+            f" [{kind} {'came late from ' + str(late) if late else 'never came'}; before it the system said {self.native};"
+            f" after it {now}; the pages said {around[-24:]}; the app {json.dumps(state)[:4000]}{again}]"
+        )
     def focused(self) -> dict[str, Any] | None:
         focus = self.app.eval("return orden.workspace.panes.focusedId")
         return next((one for one in self.panes() if one["id"] == focus), None)
@@ -248,7 +345,7 @@ class Drive:
             return
         want = [before] if before in COLOURS else []
         if got[:1] != want:
-            self.wrong.append(f"switch {number}, {how}: right after it the pane showed {before} and a press reached {got or 'no page'}")
+            self.wrong.append(f"switch {number}, {how}: right after it the pane showed {before} and a press reached {got or 'no page'}" + self.why(self.pressed_at, self.middle(pane, True), "press"))
     def settled(self, how: str, number: int) -> None:
         stop = time.monotonic() + ARRIVES
         agreed: float | None = None
@@ -286,7 +383,7 @@ class Drive:
             before, after, got = self.press(self.middle(pane, True))
             want = [self.name_of(pane["front"])] if pane["kind"] == "web" else []
             if got[:1] != want:
-                self.wrong.append(f"switch {number}, {how}: a press in the pane of {self.name_of(pane['front'])}, showing {before}, reached {got or 'no page'}")
+                self.wrong.append(f"switch {number}, {how}: a press in the pane of {self.name_of(pane['front'])}, showing {before}, reached {got or 'no page'}" + self.why(self.pressed_at, self.middle(pane, True), "press"))
 def opened(app: App, url: str) -> dict[str, str]:
     tabs: dict[str, str] = {}
     def page(name: str) -> None:
@@ -327,6 +424,7 @@ def main() -> int:
     parser.add_argument("--identifier", required=True)
     parser.add_argument("--switches", type=int, default=80)
     parser.add_argument("--seed", type=int, default=2124)
+    parser.add_argument("--wrongs", type=int, default=3)
     args = parser.parse_args()
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
@@ -358,6 +456,7 @@ def main() -> int:
         if not isinstance(inner, dict):
             raise SystemExit(f"the window has no place: {inner}")
         drive.inner = inner
+        app.eval(LISTEN)
         drive.settled("at the start", 0)
         if drive.wrong:
             raise SystemExit(f"the drive cannot judge the panes: {drive.wrong[0]}")
@@ -370,7 +469,7 @@ def main() -> int:
             drive.settled(how, number)
             for one in drive.wrong[before:]:
                 print(f"::error::{one}", flush=True)
-            if len(drive.wrong) >= 3:
+            if len(drive.wrong) >= args.wrongs:
                 break
             if number % 20 == 0:
                 print(f"switch {number}: {how}, {len(drive.wrong)} wrong so far", flush=True)
@@ -383,6 +482,20 @@ def main() -> int:
         shutil.rmtree(spaces, ignore_errors=True)
     for one in wrong:
         print(f"::error::{one}", flush=True)
+    with LOCK:
+        failed = {name: said.get("failed") for _, name, said in HEARD if said.get("failed")}
+        gaps = {}
+        for _, name, said in HEARD:
+            gaps.setdefault(name, set()).add(said.get("n"))
+        missing = {name: sorted(set(range(1, max(ns) + 1)) - ns)[:10] for name, ns in gaps.items() if ns and max(ns) != len(ns)}
+        again: dict[str, int] = {}
+        for _, name, said in HEARD:
+            if said.get("why"):
+                key = f"{said.get('kind')} {said.get('seen')}: {said.get('why').rsplit(' ', 2)[0]}"
+                again[key] = again.get(key, 0) + 1
+    if wrong:
+        print(f"the pages' reports that failed and were sent again: {failed or 'none'}; reports never heard: {missing or 'none'}", flush=True)
+        print(f"reports sent again, by kind and why: {again or 'none'}", flush=True)
     if not wrong:
         print(f"each pane showed its front tab alone and took the press after each of {args.switches} switches", flush=True)
     return 1 if wrong else 0
