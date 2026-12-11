@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import {
   followingMoves,
   groupedByLabel,
@@ -16,6 +16,7 @@ import {
   sortedTodos,
   type StoreWorld,
   type Todo,
+  type TodoServer,
   TodoStore,
 } from '../src/api'
 import { TodoRecords } from '../src/records'
@@ -515,6 +516,68 @@ describe('tasks-model contract', () => {
     await one.open('user-3')
     await one.store.exchange()
     expect(one.store.todos).toHaveLength(0)
+  })
+  test('a change to the board writes only the fields it names, so it never undoes one changed on another device or just before', async () => {
+    const server = new MemoryTodoServer()
+    const real = server.forUser('u')
+    const sent: string[][] = []
+    let paging = false
+    let pages = 0
+    let open: () => void = () => undefined
+    const gate = new Promise<void>((done) => (open = done))
+    const paged: TodoServer = {
+      push: (changes) => {
+        sent.push(
+          ...changes.map((one) =>
+            Object.keys(one.fields)
+              .filter((key) => key !== 'kind')
+              .sort(),
+          ),
+        )
+        return real.push(changes)
+      },
+      pull: async (since) => {
+        const got = await real.pull(since)
+        if (!paging || !got) return got
+        pages += 1
+        if (pages === 1) return { ...got, more: true }
+        await gate
+        return got
+      },
+    }
+    const store = () => {
+      let tick = 1
+      return new TodoStore({
+        openDisk: async () => new MemoryTodoDisk(),
+        now: () => (tick += 1),
+        channel: () => null,
+        warn: () => undefined,
+        later: () => () => undefined,
+      })
+    }
+    const one = store()
+    const two = store()
+    await one.opened({ owner: 'u', server: real, device: 'one' })
+    await two.opened({ owner: 'u', server: paged, device: 'two' })
+    await one.arrange({ grouping: 'priority' })
+    await one.exchange()
+    await two.arrange({ anyStart: true })
+    paging = true
+    const pulling = two.exchange()
+    await vi.waitFor(() => expect(pages).toBe(2))
+    expect(two.board.grouping).toBe('label')
+    const first = two.arrange({ columns: { label: ['x', ''] } })
+    await two.arrange({ done: true })
+    await first
+    open()
+    await pulling
+    await two.exchange()
+    await one.exchange()
+    expect(sent).toEqual([['anyStart'], ['done', 'label']])
+    for (const board of [one.board, two.board]) {
+      expect(board).toMatchObject({ grouping: 'priority', anyStart: true, done: true })
+      expect(board.columns.label).toEqual(['x', ''])
+    }
   })
 })
 describe('a priority', () => {

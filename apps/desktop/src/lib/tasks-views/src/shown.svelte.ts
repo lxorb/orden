@@ -2,6 +2,7 @@ import { portOf } from '@orden/contracts'
 import {
   ALL_LABELS,
   type Board,
+  type BoardChange,
   type Column,
   columnsOf,
   type Grouping,
@@ -38,7 +39,7 @@ export interface ShownWorld {
   kept(): unknown
   keep(value: unknown): void
   board(): Board
-  arrange(board: Board): unknown
+  arrange(change: BoardChange): unknown
 }
 export type Where = 'panel' | 'board'
 interface Kept {
@@ -88,7 +89,7 @@ export class Shown {
     return this.where === 'board' ? this.world.board().done : this.panelDone
   }
   setShowDone(value: boolean): void {
-    if (this.where === 'board') this.world.arrange({ ...this.world.board(), done: value })
+    if (this.where === 'board') this.world.arrange({ done: value })
     else {
       this.panelDone = value
       this.remember({ done: value })
@@ -98,13 +99,13 @@ export class Shown {
     return this.where === 'board' && this.world.board().anyStart
   }
   setAnyStart(value: boolean): void {
-    this.world.arrange({ ...this.world.board(), anyStart: value })
+    this.world.arrange({ anyStart: value })
   }
   get grouping(): Grouping {
     return this.world.board().grouping
   }
   setGrouping(value: Grouping): void {
-    this.world.arrange({ ...this.world.board(), grouping: value })
+    this.world.arrange({ grouping: value })
   }
   linger(id: string, ms = LINGER): void {
     this.lingering = [...this.lingering.filter((one) => one !== id), id]
@@ -119,7 +120,7 @@ export class Shown {
     const saved = board.columns[board.grouping]
     const shown = this.columns.map((one) => one.key)
     const keys = movedColumns(this.world.todos(), board.grouping, saved, shown, key, to)
-    await this.world.arrange({ ...board, columns: { ...board.columns, [board.grouping]: keys } })
+    await this.world.arrange({ columns: { [board.grouping]: keys } })
   }
   setSort(value: Sort): void {
     this.sort = value
@@ -190,6 +191,6 @@ export function shellWorld(todos: () => readonly Todo[]): ShownWorld {
     kept: () => storage()?.json(KEPT),
     keep: (value) => void storage()?.keepJson(KEPT, value),
     board: () => held.board,
-    arrange: (board) => held.arrange(board),
+    arrange: (change) => held.arrange(change),
   }
 }

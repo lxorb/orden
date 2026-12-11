@@ -139,7 +139,7 @@ export function todosScene(you: () => Pointer): LoopScene {
     still: 0,
     ready: async () => {
       for (const one of KEPT) await addTask(one)
-      await todos.arrange({ ...todos.board, grouping: 'priority' })
+      await todos.arrange({ grouping: 'priority' })
       ;(await baseOpening()).openTodos()
       await until(() => document.querySelector('[data-todos-column]'))
     },

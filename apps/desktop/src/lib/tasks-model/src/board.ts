@@ -24,6 +24,9 @@ export interface Board {
   readonly anyStart: boolean
   readonly columns: Readonly<Record<Grouping, readonly string[]>>
 }
+export type BoardChange = Partial<Omit<Board, 'columns'>> & {
+  readonly columns?: Partial<Readonly<Record<Grouping, readonly string[]>>>
+}
 export const BOARD_ID = 'todo-board'
 const BOARD_KIND = 'todo-board'
 const NONE = ''
@@ -47,9 +50,10 @@ export function boardOf(fields: InboxFields | null): Board {
     columns: { label: keys('label'), deadline: keys('deadline'), priority: keys('priority') },
   }
 }
-export function boardFields(board: Board): InboxFields {
-  const columns = Object.fromEntries(GROUPINGS.map((one) => [one, [...board.columns[one]]]))
-  return { kind: BOARD_KIND, grouping: board.grouping, done: board.done, anyStart: board.anyStart, ...columns }
+export function boardFields(change: BoardChange, held: InboxFields | null): InboxFields {
+  const { columns = {}, ...rest } = change
+  const keys = GROUPINGS.flatMap((one): [string, string[]][] => (columns[one] ? [[one, [...columns[one]]]] : []))
+  return { ...(held?.kind === BOARD_KIND ? {} : { kind: BOARD_KIND }), ...rest, ...Object.fromEntries(keys) }
 }
 export function dayAfter(day: string, days: number): string {
   const [year = 0, month = 1, date = 1] = day.split('-').map(Number)

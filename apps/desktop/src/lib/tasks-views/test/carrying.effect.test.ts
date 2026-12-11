@@ -34,7 +34,7 @@ function shownOf(mine: string, where: 'panel' | 'board' = 'board', group?: (id: 
     kept: () => undefined,
     keep: () => undefined,
     board: () => board,
-    arrange: (next) => (board = next),
+    arrange: (next) => (board = { ...board, ...next, columns: { ...board.columns, ...next.columns } }),
   }
   const shown = new Shown(world, where)
   const carrying = new Carrying({

@@ -2,7 +2,7 @@ import { timesWith, timeWithoutDay } from '@orden/bases'
 import { err, failure, ok, type Result } from '@orden/contracts'
 import { type Kept, TodoRecords, type TodoDisk, type TodoServer } from './records'
 import { dayOf, nextOrder } from './query'
-import { type Board, BOARD_ID, boardFields, boardOf } from './board'
+import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
 import { checkedPatch, fieldsOf, fitsOneChange, KIND, newId, type Todo, todoOf, type TodoPatch } from './todo'
 
 const SEND_AFTER = 1500
@@ -307,10 +307,10 @@ export class TodoStore {
     const back = this.todo(id)
     return back ? ok(back) : missing(`no todo ${id}`)
   }
-  async arrange(board: Board): Promise<Result<Board>> {
+  async arrange(change: BoardChange): Promise<Result<Board>> {
     const records = this.records
     if (!records) return missing('the todos are not open yet')
-    await records.change([{ id: BOARD_ID, fields: boardFields(board) }])
+    await records.change([{ id: BOARD_ID, fields: boardFields(change, records.fieldsOf(BOARD_ID)) }])
     this.wrote()
     return ok(this.board)
   }

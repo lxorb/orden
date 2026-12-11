@@ -57,7 +57,7 @@ function world(list: Fake[], active: string | null = 'home') {
     kept: () => kept,
     keep: (value) => (kept = value),
     board: () => board,
-    arrange: (next) => (board = next),
+    arrange: (next) => (board = { ...board, ...next, columns: { ...board.columns, ...next.columns } }),
   }
   return { world: made, read: () => kept, board: () => board }
 }

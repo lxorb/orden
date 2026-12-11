@@ -36,6 +36,7 @@ export { startTodos, todos } from './start.svelte'
 export { addEntry, addTask, listed, priorityOf, tickTask } from './actions'
 export {
   type Board,
+  type BoardChange,
   type Column,
   columnPatch,
   columnsOf,
