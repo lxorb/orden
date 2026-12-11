@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
 
 const ops = vi.hoisted(() => ({
   followers: [] as ((op: unknown) => void)[],
@@ -59,4 +60,11 @@ test('rows copied or cut in one space are pasted into another', async () => {
   await fileClipboard.paste('/B/in')
   expect(ops.did).toEqual(['copy /A/plan.md -> /B (true)', 'move /A/f -> /B/in (true)'])
   expect(fileClipboard.paths).toEqual([])
+})
+test('a cut pasted through the explorer stays cut for what did not go, and only that', async () => {
+  const left = ['/home/me/Downloads/b.txt']
+  providePort('explorer.carry', { carry: () => Promise.resolve(left) })
+  fileClipboard.hold(['/home/me/Downloads/a.txt', ...left], true)
+  await fileClipboard.paste('/A')
+  expect([fileClipboard.paths, fileClipboard.cut]).toEqual([left, true])
 })

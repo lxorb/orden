@@ -61,8 +61,8 @@ class FileClipboard {
     if (outside.length && explorer.ok) {
       const { paths, cut } = this
       if (cut) this.hold([], false)
-      const went = await explorer.value.carry(paths, into, cut ? 'move' : 'copy')
-      if (cut && !went && !this.paths.length) this.hold(paths, true)
+      const left = await explorer.value.carry(paths, into, cut ? 'move' : 'copy')
+      if (cut && left.length && !this.paths.length) this.hold(left, true)
       return
     }
     const away = this.paths.flatMap((one) => {

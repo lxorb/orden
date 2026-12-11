@@ -101,8 +101,8 @@ async function changed(
     } else if (to) {
       const { listFolder } = await import('./commands')
       await listFolder(to)
-      const went = await carry(view, paths, to, op === 'move' ? 'move' : 'copy', { fenced: true })
-      if (!went && !said.length) said.push(`not everything was ${op === 'move' ? 'moved' : 'copied'}`)
+      const left = await carry(view, paths, to, op === 'move' ? 'move' : 'copy', { fenced: true })
+      if (left.length && !said.length) said.push(`not everything was ${op === 'move' ? 'moved' : 'copied'}`)
     }
   } catch (error) {
     if (error instanceof Refused) throw error

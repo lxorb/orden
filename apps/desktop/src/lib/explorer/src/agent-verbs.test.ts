@@ -72,7 +72,7 @@ vi.mock('./changes', () => ({
   carry: (_view: unknown, paths: string[], to: string, how: string, options: { fenced?: boolean } = {}) => {
     carried.push({ paths, to, how })
     fences.push(options.fenced === true)
-    return Promise.resolve(carries)
+    return Promise.resolve(carries ? [] : paths)
   },
   renamePath: () => Promise.resolve(),
 }))

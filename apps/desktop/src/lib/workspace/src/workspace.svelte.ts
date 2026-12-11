@@ -2608,7 +2608,7 @@ class Workspace {
         : await invoke<ArrayBuffer>('read_file', { path: note.path }).catch(() => null)
     if (bytes !== null) await this.bringIn([new File([bytes], name)], intoFolder)
   }
-  private async asksOwnCopy(names: readonly string[]): Promise<boolean> {
+  async asksOwnCopy(names: readonly string[]): Promise<boolean> {
     const [only] = names
     if (only === undefined) return false
     const { prompt } = await import('../../ui-kit/src/api')

@@ -163,8 +163,8 @@ export async function paste(view: ExplorerView, into?: string) {
   if (!folder || !paths.length || !takesChanges(view, folder)) return
   const cut = fileClipboard.cut
   if (cut) fileClipboard.hold([], false)
-  const went = await carry(view, paths, folder, cut ? 'move' : 'copy')
-  if (cut && !went && !fileClipboard.paths.length) fileClipboard.hold(paths, true)
+  const left = await carry(view, paths, folder, cut ? 'move' : 'copy')
+  if (cut && left.length && !fileClipboard.paths.length) fileClipboard.hold(left, true)
 }
 export async function duplicate(view: ExplorerView, paths: readonly string[]) {
   const folder = view.listing?.path
@@ -187,33 +187,38 @@ export async function carry(
   folder: string,
   how: 'copy' | 'move',
   { fenced = false, asked = fenced }: { fenced?: boolean; asked?: boolean } = {},
-): Promise<boolean> {
+): Promise<string[]> {
   const { inside, outside } = split(sources)
   const tell = (said: string) => (view ? view.tell(said) : void notices().then(({ gateNote }) => gateNote.show(said)))
   const into = inASpace(folder)
+  const shared = into || how === 'copy' ? [] : inside.filter((one) => !canWriteAt(one))
+  if (shared.length && !(await workspace.asksOwnCopy(shared.map((one) => nameOf(one))))) return [...sources]
+  const answered = asked || shared.length > 0
   const names = into ? [] : await clashesIn([...inside, ...outside], folder).catch(() => [])
   const clash = names.length ? await clashFor(names) : 'keep'
-  if (clash === null) return false
+  if (clash === null) return [...sources]
   const mixed = !into || outside.length > 0
-  if (!asked && mixed && !names.length) {
-    if (!(await mayChange(view, how === 'move' ? 'Move' : 'Copy', sources, folder))) return false
+  if (!answered && mixed && !names.length) {
+    if (!(await mayChange(view, how === 'move' ? 'Move' : 'Copy', sources, folder))) return [...sources]
   }
-  const settled = asked || mixed
-  let went = true
+  const settled = answered || mixed
+  const left: string[] = []
   await workspace.undone.batch(async () => {
     if (into) {
-      if (inside.length && how === 'move') went = await workspace.moveMany(inside, folder, false, settled)
-      else if (inside.length) await workspace.copyMany(inside, folder, settled)
-      if (outside.length) went = (await bringInto(outside, folder, how === 'move', tell)) && went
+      if (inside.length && how === 'move' && !(await workspace.moveMany(inside, folder, false, settled)))
+        left.push(...inside)
+      else if (inside.length && how === 'copy') await workspace.copyMany(inside, folder, settled)
+      if (outside.length) left.push(...(await bringInto(outside, folder, how === 'move', tell)))
       return
     }
     const staying = how === 'move' ? inside : []
     const carried = await across([...outside, ...inside], folder, { how, clash, staying, fenced }, tell)
-    if (carried.stayed.length) await workspace.removeMany(carried.stayed, true)
-    went = carried.went
+    const going = carried.stayed.filter((one) => canWriteAt(one))
+    if (going.length) await workspace.removeMany(going, true)
+    left.push(...carried.left)
   })
   await view?.reload()
-  return went
+  return left
 }
 interface Carrying {
   how: 'copy' | 'move'
@@ -226,7 +231,7 @@ async function across(
   folder: string,
   { how, clash, staying, fenced }: Carrying,
   tell: (said: string) => void,
-): Promise<{ went: boolean; stayed: string[] }> {
+): Promise<{ left: string[]; stayed: string[] }> {
   const label =
     how === 'move'
       ? sources.length === 1
@@ -240,7 +245,7 @@ async function across(
     done = await jobs.run(label, (id) => transfer(id, sources, folder, how, clash, staying, fenced))
   } catch (error) {
     tell(message(error, 'could not copy this'))
-    return { went: false, stayed: [] }
+    return { left: [...sources], stayed: [] }
   }
   const went = done.done.filter((one) => !one.stayed).map(({ from, to }) => ({ from, to }))
   const kept = done.done.filter((one) => one.stayed).map(({ from, to }) => ({ from, to }))
@@ -251,7 +256,8 @@ async function across(
   record(steps)
   const [failed] = done.failed
   if (failed) tell(`${nameOf(failed.path)}: ${failed.why}`)
-  return { went: !failed && !done.cancelled, stayed: kept.map((one) => one.from) }
+  const carried = new Set(done.done.map((one) => one.from))
+  return { left: sources.filter((one) => !carried.has(one)), stayed: kept.map((one) => one.from) }
 }
 async function clashFor(names: readonly string[]): Promise<Clash | null> {
   const [only, ...more] = names
@@ -283,7 +289,7 @@ async function bringInto(paths: readonly string[], folder: string, moving: boole
   }
   if (moving) for (const path of partly) tell(`Not all of ${nameOf(path)} could be brought in, so it stays`)
   const every = [...brought.values()].flat()
-  if (!every.length) return false
+  if (!every.length) return [...paths]
   const landed = new Set(
     await workspace.bringIn(every, folder, true, moving).catch((error: unknown) => {
       tell(message(error, 'could not copy this'))
@@ -293,8 +299,8 @@ async function bringInto(paths: readonly string[], folder: string, moving: boole
   const whole = [...brought].flatMap(([path, files]) =>
     !partly.has(path) && files.every((one) => landed.has(one)) ? [path] : [],
   )
-  const binned = !moving || !whole.length || (await toTrash(whole, tell))
-  return binned && whole.length === paths.length
+  if (moving && whole.length && !(await toTrash(whole, tell))) return [...paths]
+  return paths.filter((one) => !whole.includes(one))
 }
 async function gather(path: string, under: string, into: PickedFile[]): Promise<boolean> {
   const listing = await listFolder(path).catch(() => null)

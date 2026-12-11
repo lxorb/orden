@@ -31,11 +31,12 @@ const workspace = {
     record: (action: unknown) => recorded.push(action),
     batch: async (work: () => Promise<unknown>) => work(),
   },
-  removeMany: vi.fn(() => Promise.resolve()),
+  removeMany: vi.fn((_paths: string[], _asked?: boolean) => Promise.resolve()),
   rename: vi.fn(() => Promise.resolve()),
   moveMany: vi.fn(() => Promise.resolve(true)),
   copyMany: vi.fn(() => Promise.resolve()),
   bringIn: vi.fn((files: PickedFile[]) => Promise.resolve(files)),
+  asksOwnCopy: vi.fn(() => Promise.resolve(true)),
   loadTree: vi.fn(() => Promise.resolve()),
 }
 const fileClipboard = { paths: [] as string[], cut: false, hold: vi.fn() }
@@ -265,6 +266,70 @@ describe("a file explorer's changes", () => {
     expect(shared.tell).not.toHaveBeenCalled()
     expect(mine.tell.mock.calls).toEqual([['This folder is shared with you to read']])
   })
+  test('a move out of a folder shared to read is a copy only when the person asks for their own, and never says it went', async () => {
+    readOnly.add('/home/me/Orden/Shared')
+    const sources = ['/home/me/Orden/Shared/plan.md', '/home/me/Orden/Work/mine.md']
+    const seen: Record<string, { left: string[]; how: unknown[]; removed: unknown[] }> = {}
+    for (const agrees of [true, false]) {
+      vi.clearAllMocks()
+      workspace.asksOwnCopy.mockResolvedValueOnce(agrees)
+      const left = await carry(null, sources, '/home/me/Music', 'move')
+      seen[String(agrees)] = {
+        left,
+        how: crate.transfer.mock.calls.map((call) => call.slice(1, 6)),
+        removed: workspace.removeMany.mock.calls.map(([paths]) => paths),
+      }
+    }
+    expect(seen).toEqual({
+      true: { left: [], how: [[sources, '/home/me/Music', 'move', 'keep', sources]], removed: [[sources[1]]] },
+      false: { left: sources, how: [], removed: [] },
+    })
+    expect(many).toEqual([])
+  })
+  test('a cut that did not all go stays cut for what did not go, and only that', async () => {
+    readOnly.add('/home/me/Orden/Shared')
+    const pastes = [
+      {
+        cut: ['/home/me/Downloads/a.txt', '/home/me/Downloads/b.txt'],
+        goes: (sources: string[], folder: string) => ({
+          done: [{ from: sources[0] ?? '', to: `${folder}/a.txt` }],
+          replaced: [],
+          skipped: [],
+          failed: [{ path: sources[1] ?? '', why: 'in use' }],
+          cancelled: false,
+        }),
+      },
+      {
+        cut: ['/home/me/Orden/Shared/plan.md', '/home/me/Orden/Work/mine.md'],
+        goes: (sources: string[], folder: string) => ({
+          done: sources.map((from) => ({
+            from,
+            to: `${folder}/${from.slice(from.lastIndexOf('/') + 1)}`,
+            stayed: true,
+          })),
+          replaced: [],
+          skipped: [],
+          failed: [],
+          cancelled: false,
+        }),
+      },
+    ]
+    const held: unknown[] = []
+    for (const { cut, goes } of pastes) {
+      vi.clearAllMocks()
+      crate.transfer.mockImplementationOnce((_job, sources, folder) => Promise.resolve(goes(sources, folder)))
+      fileClipboard.paths = [...cut]
+      fileClipboard.cut = true
+      fileClipboard.hold.mockImplementationOnce(() => {
+        fileClipboard.paths = []
+      })
+      await paste(view('/home/me/Music') as never)
+      fileClipboard.paths = []
+      fileClipboard.cut = false
+      held.push(fileClipboard.hold.mock.calls.slice(1))
+    }
+    expect(held).toEqual([[[['/home/me/Downloads/b.txt'], true]], []])
+  })
   test('record a rename as where it went', async () => {
     await renamePath(view() as never, '/home/me/Downloads/a.txt', 'b.txt')
     expect(recorded).toEqual([
@@ -379,28 +444,30 @@ describe("a file explorer's changes", () => {
       some: (files) => Promise.resolve(files.filter((one) => one.name !== 'b.txt')),
       broke: () => Promise.reject(new Error('disk full')),
     }
-    const seen: Record<string, { went: boolean; binned: string[]; names: string[] }> = {}
+    const seen: Record<string, { left: string[]; binned: string[]; names: string[] }> = {}
     for (const [how, lands] of Object.entries(landing)) {
       vi.clearAllMocks()
       workspace.bringIn.mockImplementationOnce(lands)
-      const went = await carry(null, sources, '/home/me/Orden/Work', 'move')
+      const left = await carry(null, sources, '/home/me/Orden/Work', 'move')
       seen[how] = {
-        went,
+        left,
         binned: crate.trashPaths.mock.calls.flatMap(([paths]) => paths),
         names: (workspace.bringIn.mock.calls[0]?.[0] ?? []).map((one) => one.name),
       }
     }
     const names = ['a.txt', 'a 2.txt', 'b.txt']
     expect(seen).toEqual({
-      all: { went: true, binned: sources, names },
-      none: { went: false, binned: [], names },
-      some: { went: false, binned: sources.slice(0, 2), names },
-      broke: { went: false, binned: [], names },
+      all: { left: [], binned: sources, names },
+      none: { left: sources, binned: [], names },
+      some: { left: sources.slice(2), binned: sources.slice(0, 2), names },
+      broke: { left: sources, binned: [], names },
     })
   })
   test('a carry started from the file list, with no explorer to say it in, tells the person what did not happen', async () => {
     crate.transfer.mockRejectedValueOnce(new Error('the disk is full'))
-    await expect(carry(null, ['/home/me/Downloads/a.txt'], '/home/me/Music', 'copy')).resolves.toBe(false)
+    await expect(carry(null, ['/home/me/Downloads/a.txt'], '/home/me/Music', 'copy')).resolves.toEqual([
+      '/home/me/Downloads/a.txt',
+    ])
     crate.transfer.mockResolvedValueOnce({
       done: [],
       replaced: [],
@@ -408,9 +475,13 @@ describe("a file explorer's changes", () => {
       failed: [{ path: '/home/me/Downloads/b.txt', why: 'in use' }],
       cancelled: false,
     })
-    await expect(carry(null, ['/home/me/Downloads/b.txt'], '/home/me/Music', 'copy')).resolves.toBe(false)
+    await expect(carry(null, ['/home/me/Downloads/b.txt'], '/home/me/Music', 'copy')).resolves.toEqual([
+      '/home/me/Downloads/b.txt',
+    ])
     crate.listFolder.mockResolvedValueOnce({ path: '/home/me/Downloads/Empty', cut: false, entries: [] })
-    await expect(carry(null, ['/home/me/Downloads/Empty'], '/home/me/Orden/Work', 'move')).resolves.toBe(false)
+    await expect(carry(null, ['/home/me/Downloads/Empty'], '/home/me/Orden/Work', 'move')).resolves.toEqual([
+      '/home/me/Downloads/Empty',
+    ])
     await vi.waitFor(() =>
       expect(gateNote.show.mock.calls).toEqual([
         ['the disk is full'],
@@ -471,13 +542,13 @@ describe("a file explorer's changes", () => {
       return one ? Promise.resolve({ path, cut: false, ...one }) : Promise.reject(new Error('not a folder'))
     })
     const here = view()
-    const went = await carry(
+    const left = await carry(
       here as never,
       Object.keys(listings).filter((one) => one.split('/').length === 5),
       '/home/me/Orden/Work',
       'move',
     )
-    expect(went).toBe(false)
+    expect(left).toEqual(['/home/me/Downloads/Hollow', '/home/me/Downloads/Long', '/home/me/Downloads/Linked'])
     expect(crate.trashPaths.mock.calls).toEqual([[['/home/me/Downloads/Full']]])
     expect(here.tell.mock.calls).toEqual([
       ['Not all of Hollow could be brought in, so it stays'],
@@ -490,7 +561,7 @@ describe("a file explorer's changes", () => {
     const ticket = { path: sources[0] ?? '', back: 'x', at: 1 }
     crate.trashPaths.mockRejectedValueOnce({ went: [ticket], failed: [{ path: sources[1], why: 'b.txt: in use' }] })
     const here = view()
-    await expect(carry(here as never, sources, '/home/me/Orden/Work', 'move')).resolves.toBe(false)
+    await expect(carry(here as never, sources, '/home/me/Orden/Work', 'move')).resolves.toEqual(sources)
     expect(recorded).toEqual([{ kind: 'outside', steps: [{ op: 'trashed', tickets: [ticket] }] }])
     expect(here.tell).toHaveBeenCalledWith('b.txt: in use')
   })
