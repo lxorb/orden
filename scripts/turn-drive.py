@@ -161,7 +161,13 @@ class Drive:
     def button(self, which: str) -> str | None:
         said = self.run(f"return [...document.querySelectorAll({json.dumps(which)})].find((one) => one.offsetParent !== null)?.getAttribute('aria-label') ?? null")
         return said if isinstance(said, str) else None
+    def shown(self, which: str, seconds: float = 10) -> tuple[str | None, float]:
+        began = time.monotonic()
+        label = until(lambda: self.button(which), seconds, 0.05)
+        return label, time.monotonic() - began
     def press(self, which: str) -> bool:
+        if not self.shown(which)[0]:
+            return check(False, f"{which} is shown to be pressed")
         return self.run(f"const one = [...document.querySelectorAll({json.dumps(which)})].find((one) => one.offsetParent !== null); one?.click(); return !!one") is True
     def chord(self, letter: str) -> None:
         forward(self.app, self.pid)
@@ -267,12 +273,14 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     tabs = before.get("tabs")
     label = drive.button(TERMINAL_TURN)
     check(label is not None and label.startswith("Show in file explorer"), f"2. the terminal offers its turn button ({label!r})")
+    pressed = time.monotonic()
     drive.press(TERMINAL_TURN)
     shown = until(lambda: drive.active().get("kind") == "explorer" and drive.active(), 10) or {}
     check(shown.get("kind") == "explorer", f"2. the button shows a file explorer in its place ({shown.get('kind')})")
     check(same(drive.folder(), deep), f"2. the explorer is on {deep} ({drive.folder()})")
     check(shown.get("tabs") == tabs, f"2. the strip keeps {tabs} tabs ({shown.get('tabs')})")
-    check(drive.button(EXPLORER_TURN) is not None and drive.button(EXPLORER_TURN).startswith("Back to the terminal"), f"2. the explorer offers Back to the terminal ({drive.button(EXPLORER_TURN)!r})")
+    label = drive.shown(EXPLORER_TURN)[0]
+    check(label is not None and label.startswith("Back to the terminal"), f"2. the explorer offers Back to the terminal ({label!r}, drawn {time.monotonic() - pressed:.2f} s after the press)")
     drive.shot("2-explorer")
     drive.press('button[aria-label="Folder above"]')
     check(until(lambda: same(drive.folder(), tmp / "a"), 10), f"3. the explorer goes up to {tmp / 'a'} ({drive.folder()})")
@@ -352,8 +360,8 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     made = until(lambda: drive.active().get("kind") == "explorer" and drive.active().get("id") != shown.get("id") and drive.active(), 10) or {}
     check(bool(made), "5. Ctrl+Alt+E opens a new file explorer")
     start = drive.folder()
-    label = drive.button(EXPLORER_TURN)
-    check(label is not None and label.startswith("Terminal here"), f"5. it offers Terminal here ({label!r})")
+    label, took = drive.shown(EXPLORER_TURN)
+    check(label is not None and label.startswith("Terminal here"), f"5. it offers Terminal here ({label!r}, drawn after {took:.2f} s)")
     drive.press(EXPLORER_TURN)
     check(until(lambda: drive.active().get("kind") == "terminal" and drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30), "5. it turns into a terminal")
     check(at_prompt(drive.run) is not None, f"5. its shell sits at its prompt ({drive.run(SHELL_ROWS)})")
@@ -396,8 +404,8 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     restart(drive)
     again = until(lambda: drive.active().get("kind") and drive.active(), 30) or {}
     check(again.get("kind") == "explorer", f"7. after a restart the tab still shows the explorer ({again.get('kind')})")
-    label = drive.button(EXPLORER_TURN)
-    check(label is not None and label.startswith("Back to the terminal"), f"7. and offers Back to the terminal ({label!r})")
+    label, took = drive.shown(EXPLORER_TURN, 30)
+    check(label is not None and label.startswith("Back to the terminal"), f"7. and offers Back to the terminal ({label!r}, drawn after {took:.2f} s)")
     drive.press(EXPLORER_TURN)
     check(until(lambda: drive.active().get("kind") == "terminal" and drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30), "7. which turns it into its terminal")
     drive.shot("7-restarted")
