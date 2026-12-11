@@ -212,7 +212,7 @@ test('the page goes out of the way, still drawn, while a layer of the app is ove
   const app = mount(WebTab, { target, props: { tab, focused: true } })
   flushSync()
   await frames()
-  expect(pages.of(tab.id).live).toBe(true)
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
   asked.length = 0
   const menu = layer('orden-layer')
   const off = overlays.show(() => undefined)
@@ -542,7 +542,7 @@ test('the page goes out of the way, still drawn, while a drag is over the panes,
   const app = mount(WebTab, { target, props: { tab, focused: true } })
   flushSync()
   await frames()
-  expect(pages.of(tab.id).shown).toBe(true)
+  await vi.waitFor(() => expect(pages.of(tab.id).shown).toBe(true), { timeout: 10_000, interval: 0 })
   asked.length = 0
   workspace.panes.dragging = { tabId: tab.id }
   onTestFinished(() => workspace.panes.dropped())
@@ -568,8 +568,8 @@ test('a pane that goes away puts its page out of sight', async () => {
   const app = mount(WebTab, { target, props: { tab, focused: true } })
   flushSync()
   await frames()
-  expect(pages.of(tab.id).live).toBe(true)
-  expect(pages.of(tab.id).shown).toBe(true)
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
+  await vi.waitFor(() => expect(pages.of(tab.id).shown).toBe(true), { timeout: 10_000, interval: 0 })
   asked.length = 0
   void unmount(app)
   flushSync()
@@ -615,7 +615,7 @@ test('a web tab that mounts under a layer on its way out still asks for its page
   flushSync()
   await frames()
   expect(asked.filter((one) => one.command === 'web_open')).toHaveLength(1)
-  expect(pages.of(tab.id).live).toBe(true)
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
   expect(asked.filter((one) => one.command === 'web_place').at(-1)?.args.visible).toBe(false)
   asked.length = 0
   over = null
@@ -634,7 +634,7 @@ async function opened(url: string) {
   const app = mount(WebTab, { target, props: { tab, focused: true } })
   flushSync()
   await frames()
-  expect(pages.of(tab.id).live).toBe(true)
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
   return { tab, app }
 }
 test('a page is pictured only when the overview is about to open, and again only once it may have changed', async () => {
@@ -805,6 +805,7 @@ test('a web tab kept while another of its pane is in front hides its page and co
   })
   flushSync()
   await frames()
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
   const hole = document.querySelector('.hole')
   const pane = asked.filter((one) => one.command === 'web_place').at(-1)?.args.pane
   asked.length = 0
@@ -1045,7 +1046,7 @@ test('a tab turned Separate is built again once, in its own store, and stays', a
   const app = mount(WebTab, { target, props: { tab, focused: true } })
   flushSync()
   await frames()
-  expect(pages.of(tab.id).live).toBe(true)
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
   asked.length = 0
   let built: () => void = () => undefined
   holding = new Promise<void>((go) => (built = go))

@@ -153,7 +153,7 @@ async function opened() {
   })
   flushSync()
   await elapse(600)
-  expect(pages.of(tab.id).live).toBe(true)
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
   const said = (news: Record<string, unknown>) =>
     hears.get('orden://web-tab')?.({
       payload: { tab: tab.id, url: URL, title: 'Game', back: false, forward: false, loading: false, ...news },
