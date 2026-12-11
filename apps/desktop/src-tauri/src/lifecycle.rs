@@ -373,7 +373,7 @@ mod asked_to_quit {
         }
         false
     }
-    pub fn hold_to_quit(app: &AppHandle) {
+    fn hold_to_quit(app: &AppHandle) {
         if let Some(window) = orden_base::labels::document_windows(app)
             .into_iter()
             .find(|window| window.is_focused().unwrap_or(false))
