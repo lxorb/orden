@@ -33,7 +33,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import INNER, App, config_of, endpoint, forward  # noqa: E402
+from native_app import INNER, SHELL_ROWS, App, at_prompt, config_of, endpoint, forward, shells_ended  # noqa: E402
 
 MAC = sys.platform == "darwin"
 WINDOWS = sys.platform == "win32"
@@ -249,7 +249,8 @@ def terminal(drive: Drive, folder: pathlib.Path, key: str, shell: str) -> str:
     )
     if not until(lambda: drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30):
         raise SystemExit("the terminal never drew")
-    time.sleep(2)
+    if at_prompt(drive.run) is None:
+        raise SystemExit(f"the shell never sat at its prompt: {json.dumps(drive.run(SHELL_ROWS))}")
     return str(tab)
 def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     deep = tmp / "a" / "b"
@@ -352,7 +353,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     check(label is not None and label.startswith("Terminal here"), f"5. it offers Terminal here ({label!r})")
     drive.press(EXPLORER_TURN)
     check(until(lambda: drive.active().get("kind") == "terminal" and drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30), "5. it turns into a terminal")
-    time.sleep(2)
+    check(at_prompt(drive.run) is not None, f"5. its shell sits at its prompt ({drive.run(SHELL_ROWS)})")
     here = kind_of(drive.run("return JSON.parse(orden.workspace.active?.doc || '{}').shell ?? ''") or "")
     drive.typed(here.where(marks / "pwd") + "\r")
     where = drive.wrote(marks / "pwd")
@@ -368,7 +369,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     check(isinstance(first, dict) and first.get("found") is True, f"6. off, the first tab is its terminal again ({first})")
     check(isinstance(first, dict) and first.get("tucked") == 0, f"6. off, nothing is tucked behind a tab ({first})")
     until(lambda: drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30)
-    time.sleep(1)
+    check(at_prompt(drive.run) is not None, f"6. off, its shell sits at its prompt ({drive.run(SHELL_ROWS)})")
     drive.typed(shell.mark(marks / "after-off") + "\r")
     check(drive.wrote(marks / "after-off") == "42", f"6. off, it is the same shell, still holding its mark ({drive.wrote(marks / 'after-off', 1)!r})")
     check(drive.button(TERMINAL_TURN) is None, f"6. off, a terminal offers no turn button ({drive.button(TERMINAL_TURN)!r})")
@@ -433,10 +434,19 @@ def main() -> int:
         time.sleep(3)
         drive.app, drive.pid = launch()
         time.sleep(3)
+    drive: Drive | None = None
     try:
         app, pid = launch()
-        steps(Drive(app, pid, args.out), tmp, restart, SHELLS[args.shell])
+        drive = Drive(app, pid, args.out)
+        left = shells_ended(drive.run)
+        if left:
+            raise SystemExit(f"the shells {left} left by an earlier drive did not end")
+        steps(drive, tmp, restart, SHELLS[args.shell])
+        left = shells_ended(drive.run)
+        check(not left, f"the drive's shells end when it is done ({left})")
     finally:
+        if drive is not None and running and running[-1].poll() is None:
+            shells_ended(drive.run, 5)
         for process in running:
             ended(process, gentle=True)
         log.close()

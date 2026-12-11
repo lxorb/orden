@@ -21,7 +21,7 @@ from typing import Any, Callable
 import numpy
 from PIL import Image
 from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint
+from native_app import App, config_of, endpoint, shells_ended
 import devtools
 
 drive = importlib.import_module("overview-drive")
@@ -1079,6 +1079,9 @@ def main() -> int:
         desk.forward()
         time.sleep(3)
         said["engine"] = app.eval("navigator.userAgent")
+        left = shells_ended(app.eval)
+        if left:
+            raise SystemExit(f"the shells {left} left by an earlier drive did not end")
         said["content"] = built(app, url)
         print(f"content: {said['content']}", flush=True)
         if app.eval(PROBE) is not True:
@@ -1099,6 +1102,7 @@ def main() -> int:
         said["rest"] = session.idle()
         kinds = session.kinds(family(process.pid) | set(session.names))
         said["gpu"] = gpu_of(gpu.rows(), kinds, spans, exes())
+        left = shells_ended(app.eval)
     finally:
         ended(process)
         log.close()
@@ -1137,19 +1141,21 @@ def main() -> int:
     written = table(said)
     (args.out / "table.md").write_text(written, encoding="utf-8")
     print(written, flush=True)
+    if left:
+        print(f"::error::the shells {left} did not end, so they would run on beside the drives after this one", flush=True)
     if args.limits:
         limits = LIMITS.get(label())
         if limits is None:
             print(f"{label()}: no limits, reported only", flush=True)
-            return 0
+            return 1 if left else 0
         wrong = held(said, limits, OVER_PLAIN[label()])
         for one in wrong:
             print(f"::error::{label()}: {one}", flush=True)
         print(f"{label()}: {'within' if not wrong else 'past'} its limits", flush=True)
-        return 1 if wrong else 0
+        return 1 if wrong or left else 0
     wrong = judged(said, args)
     for one in wrong:
         print(f"::{'warning' if args.report_only else 'error'}::{one}", flush=True)
-    return 0 if args.report_only or not wrong else 1
+    return 1 if left or (wrong and not args.report_only) else 0
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -7,7 +7,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from typing import Any
+from typing import Any, Callable
 import crash_told
 
 def config_of(identifier: str) -> pathlib.Path:
@@ -239,3 +239,33 @@ def keyed(pid: int, app: App | None = None, seconds: float = 90) -> None:
     )
 def known(issue: int, what: str) -> None:
     print(f"::warning::known (#{issue}): {what}", flush=True)
+SHELL_ROWS = (
+    "const shown = [...document.querySelectorAll('.xterm')].find((one) => one.offsetParent !== null);"
+    " return shown ? [...shown.querySelectorAll('.xterm-rows > div')].map((row) => row.textContent.replace(/\\u00a0/g, ' ').trimEnd()) : null"
+)
+def at_prompt(ask: Callable[[str], Any], seconds: float = 60, quiet: float = 1.0) -> list[str] | None:
+    rows: Any = None
+    since = time.monotonic()
+    stop = since + seconds
+    while time.monotonic() < stop:
+        now = ask(SHELL_ROWS)
+        if now != rows:
+            rows, since = now, time.monotonic()
+        written = [one for one in rows if isinstance(one, str) and one.strip()] if isinstance(rows, list) else []
+        if written and written[-1].endswith((">", "$", "#", "%")) and time.monotonic() - since >= quiet:
+            return rows
+        time.sleep(0.2)
+    return None
+HELD_SHELLS = "return (await orden.invoke('terminal_sessions')).map((one) => one.key)"
+def shells_ended(ask: Callable[[str], Any], seconds: float = 20) -> list[str]:
+    held = ask(HELD_SHELLS)
+    for key in held if isinstance(held, list) else []:
+        ask(f"await orden.invoke('pty_end', {{ key: {json.dumps(key)} }}); return true")
+    stop = time.monotonic() + seconds
+    while True:
+        held = ask(HELD_SHELLS)
+        if held == []:
+            return []
+        if time.monotonic() > stop:
+            return held if isinstance(held, list) else [str(held)]
+        time.sleep(0.25)

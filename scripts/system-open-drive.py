@@ -15,6 +15,7 @@ from fresh_app import ended, fresh
 from native_app import config_of, endpoint
 
 TITLE = "system page"
+WARM = "warm page"
 KINDS = ("text/html", "x-scheme-handler/http", "x-scheme-handler/https")
 def browser() -> str:
     for one in (shutil.which("chromium"), shutil.which("chromium-browser")):
@@ -28,7 +29,7 @@ def default_browser(share: pathlib.Path, told: pathlib.Path) -> None:
     script.write_text(
         "#!/bin/sh\n"
         f"printf '{{\"CHROME_DESKTOP\": \"%s\", \"GDK_BACKEND\": \"%s\"}}' \"${{CHROME_DESKTOP-}}\" \"${{GDK_BACKEND-}}\" > '{told}'\n"
-        f"exec '{browser()}' --no-sandbox --no-first-run --no-default-browser-check --user-data-dir='{share / 'profile'}' \"$@\"\n",
+        f"exec '{browser()}' --no-sandbox --no-first-run --no-default-browser-check --user-data-dir='{share / 'profile'}' \"$@\" >'{share / 'browser.log'}' 2>&1\n",
         encoding="utf-8",
     )
     script.chmod(0o755)
@@ -38,6 +39,26 @@ def default_browser(share: pathlib.Path, told: pathlib.Path) -> None:
     )
     for name in ("mimeapps.list", "defaults.list"):
         (apps / name).write_text("[Default Applications]\n" + "".join(f"{kind}=probe-browser.desktop\n" for kind in KINDS), encoding="utf-8")
+def warmed(share: pathlib.Path, seconds: float = 240) -> float:
+    began = time.monotonic()
+    started = subprocess.Popen(
+        [browser(), "--no-sandbox", "--no-first-run", "--no-default-browser-check", f"--user-data-dir={share / 'warm'}", f"data:text/html,<title>{WARM}</title>"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        while not classes(WARM) and started.poll() is None and time.monotonic() - began < seconds:
+            time.sleep(0.5)
+        if not classes(WARM):
+            raise SystemExit(f"the system's browser showed no window even when started on its own, in {seconds} s")
+        return time.monotonic() - began
+    finally:
+        started.terminate()
+        try:
+            started.wait(20)
+        except subprocess.TimeoutExpired:
+            started.kill()
+        subprocess.run(["pkill", "-KILL", "-f", str(share / "warm")], check=False)
 def classes(title: str) -> list[tuple[str, str]]:
     tree = subprocess.run(["xwininfo", "-root", "-tree"], capture_output=True, text=True, check=False).stdout
     return [
@@ -78,6 +99,7 @@ def main() -> int:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     address = f"http://127.0.0.1:{server.server_address[1]}/page"
+    print(f"the system's browser, started once on its own so its files are read from the disk, showed its window after {warmed(share):.1f} s", flush=True)
     process = subprocess.Popen([str(args.exe)], env=env)
     wrong: list[str] = []
     try:
@@ -102,12 +124,20 @@ def main() -> int:
             wrong.append(f"the browser Orden started was told it is {given['CHROME_DESKTOP']}")
         if given["GDK_BACKEND"] != os.environ.get("GDK_BACKEND", ""):
             wrong.append(f"the browser Orden started was given GDK_BACKEND={given['GDK_BACKEND']}")
-        stop, named = time.monotonic() + 60, []
+        began = time.monotonic()
+        stop, named = began + 60, []
         while not named and time.monotonic() < stop:
             named = classes(TITLE)
             time.sleep(1)
-        print(f"its window is named {named}", flush=True)
+        print(f"its window is named {named}, {time.monotonic() - began:.1f} s after it started", flush=True)
         if not named:
+            tree = subprocess.run(["xwininfo", "-root", "-tree"], capture_output=True, text=True, check=False).stdout
+            alive = subprocess.run(["pgrep", "-af", str(share / "profile")], capture_output=True, text=True, check=False).stdout
+            said = (share / "browser.log").read_text(encoding="utf-8", errors="replace") if (share / "browser.log").exists() else ""
+            windows = [line.strip() for line in tree.splitlines() if '"' in line]
+            print(f"the screen's windows: {windows}", flush=True)
+            print(f"the browser's processes: {alive.splitlines()}", flush=True)
+            print(f"the browser said: {said[-6000:]}", flush=True)
             wrong.append("the system's browser showed no window for the page")
         elif any("orden" in kind.lower() for _, kind in named):
             wrong.append(f"the system's browser shows its window as Orden's: {named}")

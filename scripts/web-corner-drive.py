@@ -24,7 +24,7 @@ under = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(under)
 from probe_app import main_window, refuse_updating  # noqa: E402
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import config_of, endpoint
+from native_app import config_of, endpoint, shells_ended
 user32 = under.user32
 WIDTH, HEIGHT = 1280, 800
 CORNER = 14
@@ -172,6 +172,9 @@ def main() -> int:
         user32.SystemParametersInfoW(0x30, 0, ctypes.byref(desk), 0)
         user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(WIDTH, desk.right - desk.left), min(HEIGHT, desk.bottom - desk.top), 0x0004)
         app.eval("orden.setup.finish(); return true")
+        left = shells_ended(app.eval)
+        if left:
+            raise SystemExit(f"the shells {left} left by an earlier drive did not end")
         under.forward(hwnd)
         time.sleep(3)
         user32.SetCursorPos(desk.right - 2, desk.bottom - 2)
@@ -254,6 +257,9 @@ def main() -> int:
             " ws.focusPane(top); if (page) ws.activate(page.id); return !!page"
         )
         wrong += rounded(app, hwnd, "a page over two pages, the right side open", args.out)
+        left = shells_ended(app.eval)
+        if left:
+            wrong.append(f"the shells {left} did not end, so they would run on beside the drives after this one")
     finally:
         ended(process, gentle=True)
         site.shutdown()

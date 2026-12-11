@@ -40,7 +40,7 @@ from typing import Any, Callable
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import App, config_of, endpoint  # noqa: E402
+from native_app import App, at_prompt, config_of, endpoint, shells_ended  # noqa: E402
 from probe_app import main_window  # noqa: E402
 import tab_press  # noqa: E402
 
@@ -398,7 +398,7 @@ def step(run: Run, rng: random.Random, name: str) -> None:
                 " ws.openUnsaved('terminal', JSON.stringify({ shell: 'powershell', folder: root, key: 'soak-' + Date.now() }), 'Terminal'); return true",
                 30,
             )
-            time.sleep(4)
+            at_prompt(app.eval, 30)
         lines = rng.choice(["1..4000 | % { \"soak line $_\" }", "Get-ChildItem C:\\Windows\\System32 | Select-Object -First 400", "ping -n 3 127.0.0.1"])
         app.eval(
             "const field = [...document.querySelectorAll('.xterm-helper-textarea')].find((one) => one.closest('.xterm')?.offsetParent !== null);"
@@ -570,7 +570,9 @@ def main() -> int:
     failed: list[str] = []
     drilled = float("inf")
     try:
-        run.start()
+        left = shells_ended(run.start().eval)
+        if left:
+            raise SystemExit(f"the shells {left} left by an earlier drive did not end")
         if args.work == "switching":
             drilled = time.time() * 1000
             site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), front.switch.Handler)
@@ -597,6 +599,9 @@ def main() -> int:
                 time.sleep(rng.choice([0.1, 0.5, 1.5]))
                 if done % 25 == 0 and run.watch:
                     print(f"{done} steps; worst so far {json.dumps({k: round(v, 1) for k, v in run.watch.worst.items()})}", flush=True)
+        left = shells_ended(run.app.eval) if run.app is not None and run.process is not None else []
+        if left:
+            failed.append(f"the shells {left} did not end, so they would run on after the soak")
     finally:
         worst = run.watch.worst if run.watch else {}
         run.keep_reports(args.out / "end")

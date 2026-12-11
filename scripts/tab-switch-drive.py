@@ -35,7 +35,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import App, config_of, endpoint  # noqa: E402
+from native_app import SHELL_ROWS, App, at_prompt, config_of, endpoint, shells_ended  # noqa: E402
 import tab_press  # noqa: E402
 
 perf = importlib.import_module("overview-perf-drive")
@@ -257,18 +257,23 @@ def content(app: App, url: str) -> None:
     time.sleep(1)
     app.eval(perf.NOTE + "for (let i = 1; i <= 2; i++) orden.workspace.openBlank('Note ' + i, note('Note ' + i, 31 * i)); return true")
     time.sleep(1)
+    left = shells_ended(app.eval)
+    if left:
+        raise SystemExit(f"the shells {left} left by an earlier drive did not end")
     shell = "powershell" if sys.platform == "win32" else os.environ.get("SHELL") or "/bin/zsh"
     app.eval(
         "const ws = orden.workspace; const root = ws.activeSpace ? ws.activeSpace.root : null;"
         f" ws.openUnsaved('terminal', JSON.stringify({{ shell: {json.dumps(shell)}, folder: root, key: 'tabs-terminal' }}), 'Terminal'); return true"
     )
-    time.sleep(4)
+    if at_prompt(app.eval) is None:
+        raise SystemExit(f"the shell never sat at its prompt: {json.dumps(app.eval(SHELL_ROWS))}")
     lines = "1..3000 | % { \"scrollback line $_\" }" if sys.platform == "win32" else "for i in $(seq 1 3000); do echo scrollback line $i; done"
     app.eval(
         "const field = [...document.querySelectorAll('.xterm-helper-textarea')].find((one) => one.closest('.xterm')?.offsetParent !== null);"
         f" field && field.dispatchEvent(new InputEvent('input', {{ data: {json.dumps(lines + chr(13))}, inputType: 'insertText', bubbles: true }})); return !!field"
     )
-    time.sleep(6)
+    if app.until("return [...document.querySelectorAll('.xterm-rows > div')].some((row) => row.textContent.trimEnd().endsWith('scrollback line 3000')) || null", 60) is not True:
+        raise SystemExit(f"the shell did not write its 3000 lines: {json.dumps(app.eval(SHELL_ROWS))}")
     for page in range(1, 4):
         app.eval(f"orden.workspace.openPage({json.dumps(f'{url}page/{page}')}); return true")
         time.sleep(2)
@@ -336,6 +341,8 @@ def main() -> int:
     process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent), stdout=log, stderr=subprocess.STDOUT)
     desk = perf.drive.Desk(process.pid)
     rows: list[dict[str, Any]] = []
+    left: list[str] | None = None
+    app: App | None = None
     try:
         app = endpoint(config, process.pid, secret, 30)
         desk.app = app
@@ -381,7 +388,10 @@ def main() -> int:
             }
             rows.append(row)
             print(f"{how:12} {name:28} first {row['first']} settled {row['settled']} arrived {row['arrived']}/{args.rounds} key {row['landed']} loaf {row['loaf_ms']} invokes {row['invokes']} shoots {row['shoots']}", flush=True)
+        left = shells_ended(app.eval)
     finally:
+        if app is not None and left is None and process.poll() is None:
+            shells_ended(app.eval, 5)
         ended(process)
         log.close()
         site.shutdown()
@@ -396,7 +406,7 @@ def main() -> int:
     table = "\n".join(lines) + "\n"
     (args.out / "table.md").write_text(table, encoding="utf-8")
     print(table, flush=True)
-    wrong = []
+    wrong = [f"the shells {left} did not end, so they would run on beside the drives after this one"] if left else []
     for row in rows:
         named = f"{row['how']} {row['switch']}"
         strayed = sorted({one.get("landed", "") for one in row["rounds"] if one.get("to") in ("note", "terminal") and one.get("landed") != "in the new tab"})

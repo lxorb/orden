@@ -13,6 +13,10 @@ the colour on the screen. It fails when they do not agree within the time a swit
 and says what the pane held. It also fails when the app's own watch wrote to its log that a
 pane showed another tab than the one in front.
 
+The drive types into the terminal only once its shell sits at its prompt, since a shell that is
+still starting may drop what was typed, and fails when the terminal does not paint. It ends every
+shell the app holds before it starts and before it leaves, as a held shell outlives the app.
+
 A press that leaves another tab in front, with the strip, the pane and the screen all on that
 tab, fails too (#2535), with the tabs the workspace had in front right after the press.
 
@@ -38,7 +42,7 @@ from typing import Any, Callable
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import INNER, App, config_of, endpoint, forward  # noqa: E402
+from native_app import INNER, SHELL_ROWS, App, at_prompt, config_of, endpoint, forward, shells_ended  # noqa: E402
 import tab_press  # noqa: E402
 
 switch = importlib.import_module("web-switch-drive")
@@ -92,6 +96,10 @@ return [...document.querySelectorAll('.terminal .xterm')].map((one) => ({
   wide: one.getBoundingClientRect().width,
   named: orden.workspace.active?.shown,
 }))
+"""
+PAINTS = """
+const shown = [...document.querySelectorAll('.xterm')].find((one) => one.offsetParent !== null)
+return [...(shown ? shown.querySelectorAll('.xterm-rows > div') : [])].some((row) => /line \\d+\\s*$/.test(row.textContent)) || null
 """
 def painting(shell: str) -> str:
     if "powershell" in shell.lower() or "pwsh" in shell.lower():
@@ -322,6 +330,9 @@ def opened(app: App, url: str) -> dict[str, str]:
             raise SystemExit(f"{name} was not opened: {tab}")
         tabs[name] = tab
         time.sleep(0.5)
+    left = shells_ended(app.eval)
+    if left:
+        raise SystemExit(f"the shells {left} left by an earlier drive did not end")
     shells = app.eval("return await orden.invoke('terminal_shells')", 20)
     offered = [one.get("id") for one in shells] if isinstance(shells, list) else []
     base = lambda one: str(one).replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".exe").lower()
@@ -335,9 +346,12 @@ def opened(app: App, url: str) -> dict[str, str]:
     if not isinstance(tab, str):
         raise SystemExit(f"the terminal was not opened: {tab}")
     tabs["terminal"] = tab
-    time.sleep(5)
+    if at_prompt(app.eval) is None:
+        raise SystemExit(f"the shell never sat at its prompt: {json.dumps(app.eval(SHELL_ROWS))}")
     if app.until(TYPE.replace("TEXT", json.dumps(painting(shell) + chr(13))).replace("return !!field", "return field ? true : null"), 30) is not True:
         raise SystemExit("the terminal took no keys")
+    if app.until(PAINTS, 20) is not True:
+        raise SystemExit(f"the shell did not paint what was typed at its prompt: {json.dumps(app.eval(SHELL_ROWS))}")
     for name in PAGES:
         tab = app.eval(f"return orden.workspace.openPage({json.dumps(url + name)})", 20)
         if not isinstance(tab, str):
@@ -371,6 +385,7 @@ def main() -> int:
     spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-pane-front-spaces-"))
     process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
     wrong: list[str] = []
+    app: App | None = None
     try:
         app = endpoint(config, process.pid, secret, 8)
         if app.until("orden.workspace && orden.workspace.activeSpace ? true : null", 90) is not True:
@@ -428,7 +443,12 @@ def main() -> int:
             print(f"the app's log: {json.dumps(said)[:6000]}", flush=True)
             if any(TOLD in one for one in said):
                 wrong.append("the app itself wrote that a pane showed another tab than the one in front")
+        left = shells_ended(app.eval)
+        if left:
+            wrong.append(f"the shells {left} did not end, so they would run on beside the drives after this one")
     finally:
+        if app is not None and process.poll() is None:
+            shells_ended(app.eval, 5)
         ended(process)
         site.shutdown()
         shutil.rmtree(spaces, ignore_errors=True)

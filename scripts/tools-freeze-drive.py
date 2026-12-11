@@ -33,7 +33,7 @@ import sys
 import tempfile
 import threading
 import time
-from native_app import endpoint
+from native_app import SHELL_ROWS, at_prompt, endpoint, shells_ended
 from probe_app import main_window, run_probe, sized
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -120,6 +120,7 @@ def main() -> int:
     app = run_probe(exe, env=environment)
     phases: list[str] = []
     failed_columns = True
+    left: list[str] = []
     try:
         hwnd = terminal.until(lambda: main_window(app.pid), 120, 0.25)
         if not hwnd:
@@ -130,6 +131,9 @@ def main() -> int:
         window.run(TURN_ON)
         time.sleep(1)
         terminal.until(lambda: window.run(TURNED_ON) is True, 60)
+        left = shells_ended(window.run)
+        if left:
+            raise SystemExit(f"the shells {left} left by an earlier drive did not end")
         watch = Watch(hwnd, up.port, up.secret)
         watch.start()
         def phase(name: str) -> None:
@@ -140,7 +144,10 @@ def main() -> int:
         phase("open")
         shells = ["cmd", "cmd", "cmd", "cmd", "powershell", "powershell"]
         opened = [window.open(shell, f"T{at}", f"probe-t{at}") for at, shell in enumerate(shells)]
-        time.sleep(8)
+        for tab in opened:
+            window.run(f"orden.workspace.activeTabId = {json.dumps(tab)}; return true")
+            if at_prompt(window.run) is None:
+                raise SystemExit(f"the shell of {tab} never sat at its prompt: {json.dumps(window.run(SHELL_ROWS))}")
         phase("flood")
         flood = (
             "(async () => { const ts = orden.workspace.tabs.filter((one) => one.kind === 'terminal');"
@@ -157,7 +164,8 @@ def main() -> int:
         time.sleep(5)
         phase("paste")
         window.open("cmd", "Paste", "probe-paste")
-        time.sleep(3)
+        if at_prompt(window.run) is None:
+            raise SystemExit(f"the shell to paste into never sat at its prompt: {json.dumps(window.run(SHELL_ROWS))}")
         window.typed("timeout /t 120\r")
         time.sleep(1)
         big = "echo " + ("y" * 120) + "\r"
@@ -246,6 +254,9 @@ def main() -> int:
         time.sleep(3)
         watch.going = False
         time.sleep(1.5)
+        left = shells_ended(window.run)
+        if left:
+            print(f"::error::the shells {left} did not end, so they would run on beside the drives after this one", flush=True)
     finally:
         try:
             app.terminate()
@@ -253,7 +264,7 @@ def main() -> int:
         except Exception:  # noqa: BLE001 - a frozen app is killed
             app.kill()
     worst = 0.0
-    failed = failed_columns
+    failed = failed_columns or bool(left)
     for name in phases:
         pump, beat, missed = watch.report(name)
         hang = watch.longest_hang(name)
