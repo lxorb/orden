@@ -229,12 +229,12 @@ export async function startAcross(): Promise<Across> {
   const { sync } = await import('../../sync-store/src/api')
   const { account } = await import('../../accounts/src/api')
   let told = false
-  account.forgetWithSession((kept) => {
-    if (!told) theWindows.say('signed-out', { kept })
+  account.forgetWithSession((kept, accountGone) => {
+    if (!told) theWindows.say('signed-out', { kept, accountGone })
   })
   theWindows.hear('signed-out', (said) => {
     told = true
-    void account.signOut(said.kept === true ? 'kept' : 'told').finally(() => (told = false))
+    void account.signOut(said.accountGone === true ? 'deleted' : 'told').finally(() => (told = false))
   })
   const across = new Across({
     get documents() {

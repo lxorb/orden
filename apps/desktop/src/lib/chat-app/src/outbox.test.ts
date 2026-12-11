@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
   user: null as { id: string } | null,
-  forget: [] as (() => void)[],
+  forget: [] as ((kept: boolean, accountGone: boolean) => void)[],
 }))
 vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined })
 vi.mock('../../accounts/src/api', () => ({
@@ -11,7 +11,7 @@ vi.mock('../../accounts/src/api', () => ({
     get user() {
       return world.user
     },
-    forgetWithSession: (clear: () => void) => void world.forget.push(clear),
+    forgetWithSession: (clear: (kept: boolean, accountGone: boolean) => void) => void world.forget.push(clear),
   },
 }))
 const { leave, outbox } = await import('./outbox')
@@ -47,7 +47,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
-  for (const one of world.forget) one()
+  for (const one of world.forget) one(false, true)
 })
 test('words and files left with no network go out once, in order, when it is back', async () => {
   const { held, box } = carrier()
@@ -66,7 +66,7 @@ test('words and files left with no network go out once, in order, when it is bac
   ])
   expect(new Set(held.posted.map((one) => one.draft.message)).size).toBe(2)
 })
-test('a share of one account is never sent by another, and goes when the session does', async () => {
+test('a share of one account is never sent by another, outlives a sign-out, and is sent when the same account is back (lxorb/orden-issues#2158)', async () => {
   const { held, box } = carrier()
   held.up = false
   await leave([{ chat: 'c1', body: 'Mine', files: [] }])
@@ -76,8 +76,19 @@ test('a share of one account is never sent by another, and goes when the session
   expect(await box.flush()).toBe(true)
   expect(held.posted).toEqual([])
   const stop = box.watch()
-  for (const one of world.forget) one()
+  for (const one of world.forget) one(false, false)
   world.user = { id: 'ada' }
+  await vi.waitFor(async () => expect(await box.flush()).toBe(true))
+  expect(held.posted.map((one) => one.draft.body)).toEqual(['Mine'])
+  stop()
+})
+test('a share goes with its account when the account is deleted (lxorb/orden-issues#2158)', async () => {
+  const { held, box } = carrier()
+  held.up = false
+  await leave([{ chat: 'c1', body: 'Mine', files: [] }])
+  const stop = box.watch()
+  for (const one of world.forget) one(true, true)
+  held.up = true
   await vi.waitFor(async () => expect(await box.flush()).toBe(true))
   expect(held.posted).toEqual([])
   stop()

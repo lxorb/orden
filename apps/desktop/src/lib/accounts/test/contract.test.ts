@@ -125,6 +125,21 @@ describe('what a module keeps for an account', () => {
     expect(account.signedIn).toBe(false)
     vi.unstubAllGlobals()
   })
+  test('is told whether what is here is kept and whether the account itself is gone, which only deleting it says (lxorb/orden-issues#2158)', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+    const told: [boolean, boolean][] = []
+    account.forgetWithSession((kept, accountGone) => told.push([kept, accountGone]))
+    const ada = { id: 'ua', email: 'ada@example.org', name: 'Ada' }
+    for (const how of ['told', 'deleted'] as const) {
+      await account.arrive(how, { user: ada })
+      await account.signOut(how)
+    }
+    expect(told).toEqual([
+      [false, false],
+      [true, true],
+    ])
+    vi.unstubAllGlobals()
+  })
 })
 describe('the account across windows', () => {
   const shared = new EventTarget()

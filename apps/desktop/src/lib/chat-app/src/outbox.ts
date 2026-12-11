@@ -93,7 +93,9 @@ export function outbox(carrier: Carrier, gaveUp: () => void) {
     watch(): () => void {
       const go = () => void flush()
       window.addEventListener('online', go)
-      account.forgetWithSession(() => void within('readwrite', (store) => store.clear()).catch(() => undefined))
+      account.forgetWithSession((_kept, accountGone) => {
+        if (accountGone) void within('readwrite', (store) => store.clear()).catch(() => undefined)
+      })
       go()
       return () => {
         clearTimeout(timer)

@@ -19,7 +19,7 @@ import { account } from '../../accounts/src/api'
 import type { ChatPlaces } from '@orden/contracts'
 import { samePath, within, keepJson, stored, isNative, joinPath } from '../../platform/src/api'
 import type { ChatEntry, ChatMember, Chats, ChatView, Draft, HistoryAsk, Hit, Offer, Scheduled } from './shapes'
-import { type ChatCache, isMain, MemoryCache } from './cache'
+import { type ChatCache, isMain, leave, MemoryCache } from './cache'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ChatEngine, type Remote } from './engine'
 import * as http from './http'
@@ -142,11 +142,11 @@ class ChatsStore implements Chats {
     this.ready = true
     await this.lookForPointers()
   }
-  async forget(): Promise<void> {
+  async forget(accountGone = false): Promise<void> {
     const cache = this.cache
     this.stop()
     this.forgetFiles(true)
-    await cache?.forget().catch(() => undefined)
+    if (cache) await leave(cache, accountGone).catch(() => undefined)
   }
   private stop(): void {
     for (const stop of this.stops.splice(0)) stop()

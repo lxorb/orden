@@ -39,7 +39,7 @@ function knownIn(saved: unknown): Known | null {
   return { id: saved.id, email: saved.email, name: isString(saved.name) ? saved.name : null }
 }
 export type Step = 'email' | 'code'
-export type Leaving = 'asked' | 'told' | 'kept'
+export type Leaving = 'asked' | 'told' | 'deleted'
 const TRIES = [400, 1200, 2500]
 const ASK_BEFORE_LEAVING = 3000
 function rejected(error: unknown): boolean {
@@ -110,8 +110,8 @@ class Session {
   readonly known = $derived<Known | null>(this.user ?? (this.unreached ? this.lastKnown : null))
   readonly name = $derived(this.known ? called(this.known) : (this.guest?.name ?? null))
   readonly syncable = $derived(this.signedIn && !this.settling)
-  private readonly alsoForget = new Set<(kept: boolean) => void>()
-  forgetWithSession(clear: (kept: boolean) => void) {
+  private readonly alsoForget = new Set<(kept: boolean, accountGone: boolean) => void>()
+  forgetWithSession(clear: (kept: boolean, accountGone: boolean) => void) {
     this.alsoForget.add(clear)
   }
   private readonly unheard = new Set<() => void>()
@@ -350,7 +350,7 @@ class Session {
   async signOut(how: Leaving = 'told') {
     if (how === 'asked' && this.user && !(await this.mayLeave())) return
     const token = this.token
-    this.forget(how === 'kept')
+    this.forget(how === 'deleted', how === 'deleted')
     if (token) await api.signOut(token).catch(() => undefined)
   }
   async leave() {
@@ -396,7 +396,7 @@ class Session {
   private askAgain(token: string, tries: number) {
     void this.asked(token).then((done) => done || this.askLater(token, tries))
   }
-  private forget(kept = false) {
+  private forget(kept = false, accountGone = false) {
     clearTimeout(this.asking)
     arriving.reset()
     usage.reset()
@@ -416,7 +416,7 @@ class Session {
     this.deletedSpaces = []
     this.lockedSpaces = []
     this.listed = false
-    for (const clear of this.alsoForget) clear(kept)
+    for (const clear of this.alsoForget) clear(kept, accountGone)
   }
   private resendTimer: ReturnType<typeof setInterval> | undefined
   private startResendTimer(seconds: number) {

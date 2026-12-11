@@ -91,7 +91,7 @@
         return
       }
     }
-    void account.signOut('kept')
+    void account.signOut('deleted')
     onend()
   }
   async function wentWith(held: string): Promise<{ gone: boolean; on: unknown } | null> {
