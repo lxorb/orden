@@ -21,7 +21,7 @@ function remoteUrl(src: string) {
   if (!kept) return AFAR.test(src) || src.startsWith('data:') ? src : read
   return wanted(kept.split('.')[0] ?? kept) ?? `${BASE}/i/${kept}`
 }
-function foldedPath(path: string): string {
+export function foldedPath(path: string): string {
   const separator = path.includes('\\') ? '\\' : '/'
   const out: string[] = []
   for (const part of path.split(/[\\/]/)) {

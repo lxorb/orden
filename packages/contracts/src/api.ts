@@ -96,6 +96,8 @@ export {
   type ExportRun,
   type FileMark,
   type PanelSide,
+  EVERYWHERE,
+  type Reach,
   type SettingsSectionId,
   type SidebarPanelId,
   isTabKind,

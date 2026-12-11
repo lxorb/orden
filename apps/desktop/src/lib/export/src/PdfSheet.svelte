@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { DEFAULT_PAGE_SETUP, ORIENTATIONS, type PageSetup, PAPER_SIZES } from '@orden/contracts'
+  import { DEFAULT_PAGE_SETUP, EVERYWHERE, ORIENTATIONS, type PageSetup, PAPER_SIZES } from '@orden/contracts'
   import { choices } from '../../modes/src/api'
   import { Hint, Select, Sheet } from '../../ui-controls/src/api'
   import { segmented, viewport } from '../../ui-kit/src/api'
@@ -26,7 +26,10 @@
   async function draw(page: PageSetup, appearance: Appearance) {
     const mine = ++drawn
     const target = openTarget()
-    const [out, options] = await Promise.all([import('./exporters'), renderOptions(target, page, appearance)])
+    const [out, options] = await Promise.all([
+      import('./exporters'),
+      renderOptions(target, EVERYWHERE, page, appearance),
+    ])
     const shown = await out.pdfPreview(target, options)
     if (mine === drawn && pdfAsk.open) preview = shown
   }

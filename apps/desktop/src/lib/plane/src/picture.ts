@@ -1,9 +1,12 @@
-import type { DialogAnswer } from '@orden/contracts'
+import { type DialogAnswer, EVERYWHERE, type Reach } from '@orden/contracts'
 import { shownHost } from '@orden/scan/web-address'
 import { escapeAll } from '@orden/markdown/html'
-import { decoded, pageBytes, assetPath, invoke, isDesktop } from '../../platform/src/api'
+import { decoded, pageBytes, invoke, isDesktop } from '../../platform/src/api'
 import {
   assetsOf,
+  assetWithin,
+  INLINED_POLICY,
+  inlinedOnly,
   chooseTarget,
   download,
   handOver,
@@ -343,6 +346,7 @@ export interface Drawing {
   root: string | null
   name: string
   trusted: boolean
+  reach: Reach
 }
 async function readySvg(
   drawing: Drawing,
@@ -358,18 +362,18 @@ async function readySvg(
     drawing.trusted,
     await facesOf(drawing),
   )
-  return { svg, whole: await wholeSheet(svg, fromAsset) }
+  return { svg, whole: await wholeSheet(svg, assetWithin(drawing.reach)) }
 }
 function facesOf(drawing: Drawing): Promise<Faces> {
-  return pdfFaces(drawing.canvas.nodes, { note: drawing.path, root: drawing.root })
+  return pdfFaces(drawing.canvas.nodes, { note: drawing.path, root: drawing.root }, drawing.reach)
 }
 function chosenPalette(drawing: Drawing): Palette {
   const chosen = choices.exportAppearance
   return chosen === 'app' ? drawing.palette : paletteOf(chosen)
 }
 const DRAWN = /(<image\b[^>]*?\bhref=")([^"]*)(")/g
-const fromAsset = (src: string) => assetPath(src) ?? src
-export async function inlinedSvg(svg: string): Promise<string> {
+export async function inlinedSvg(svg: string, reach: Reach): Promise<string> {
+  const fromAsset = assetWithin(reach)
   try {
     const drawn = [...svg.matchAll(DRAWN)].map((match) => `<img src="${match[2] ?? ''}">`)
     const found = await assetsOf(localSources(drawn.join('')), fromAsset)
@@ -414,16 +418,19 @@ export async function exportCanvasPng(drawing: Drawing) {
   handOver(name, blob)
   return name
 }
-function sheetOf(drawing: Drawing, faces: Faces, policy: string) {
-  const svg = canvasSvg(drawing.canvas, paletteOf('light'), drawing.path, drawing.root, false, drawing.trusted, faces)
+function sheetOf(drawing: Drawing, faces: Faces) {
+  const drawn = canvasSvg(drawing.canvas, paletteOf('light'), drawing.path, drawing.root, false, drawing.trusted, faces)
+  const reader = drawing.reach === EVERYWHERE
+  const svg = reader ? drawn : inlinedOnly(drawn)
+  const policy = reader ? SHEET_POLICY : INLINED_POLICY
   const { width, height } = sizeOf(svg)
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>${escapeAll(stem(drawing.name))}</title><style>@page{size:${width}px ${height}px;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}</body></html>`
   return { html, page: { width: width / 96, height: height / 96, margin: 0, landscape: false } }
 }
 async function printSheet(drawing: Drawing, faces: Faces) {
   if (!printsInFrame()) {
-    const { html, page } = sheetOf(drawing, faces, SHEET_POLICY)
-    await printWithPictures(html, fromAsset, page)
+    const { html, page } = sheetOf(drawing, faces)
+    await printWithPictures(html, assetWithin(drawing.reach), page)
     return
   }
   const links = new Map<string, string>()
@@ -432,8 +439,8 @@ async function printSheet(drawing: Drawing, faces: Faces) {
       const bytes = await decoded(face)
       links.set(key, URL.createObjectURL(new Blob([bytes.slice()], { type: 'image/png' })))
     }
-    const { html, page } = sheetOf(drawing, links, SHEET_POLICY)
-    await printWithPictures(html, fromAsset, page)
+    const { html, page } = sheetOf(drawing, links)
+    await printWithPictures(html, assetWithin(drawing.reach), page)
   } finally {
     for (const link of links.values()) URL.revokeObjectURL(link)
   }
@@ -447,8 +454,8 @@ export async function exportCanvasPdf(drawing: Drawing, answer: DialogAnswer | u
   if (native && !target) return
   const faces = await facesOf(drawing)
   if (target) {
-    const { html, page } = sheetOf(drawing, faces, SHEET_POLICY)
-    if (await writtenPdf(await wholeSheet(html, fromAsset), target, page)) return target
+    const { html, page } = sheetOf(drawing, faces)
+    if (await writtenPdf(await wholeSheet(html, assetWithin(drawing.reach)), target, page)) return target
   }
   printingInstead(target, answer)
   await printSheet(drawing, faces)

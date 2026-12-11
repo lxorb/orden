@@ -1,3 +1,4 @@
+import { EVERYWHERE } from '@orden/contracts'
 import Link from 'lucide/dist/esm/icons/link.mjs'
 import AlignCenterHorizontal from 'lucide/dist/esm/icons/align-center-horizontal.mjs'
 import AlignCenterVertical from 'lucide/dist/esm/icons/align-center-vertical.mjs'
@@ -837,6 +838,7 @@ async function exportAs(store: CanvasStore, view: MenuView, how: 'png' | 'svg' |
     root: canvasRoot(store),
     name: view.name,
     trusted: view.trusted,
+    reach: EVERYWHERE,
   }
   if (how === 'png') await exportCanvasPng(drawing)
   else if (how === 'svg') await exportCanvasSvg(drawing, undefined)

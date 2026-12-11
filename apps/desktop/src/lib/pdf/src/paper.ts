@@ -6,7 +6,8 @@ import { type PdfHeading, readOutline } from './outline'
 import { PDF_TO_CSS } from './pages'
 import { runsOfItems, textOfRuns } from './find'
 import type { AwayDraw } from './paper-away'
-import { fileBytes, pathKey, placesOf, samePath, idle, mark } from '../../platform/src/api'
+import type { Reach } from '@orden/contracts'
+import { fileBytes, foldedPath, pathKey, placesOf, samePath, idle, mark } from '../../platform/src/api'
 import { repaints } from '../../repaints/src/api'
 import { isPagesTarget } from '@orden/markdown/links'
 import { paperOf as ownPaper } from '@orden/markdown/pages'
@@ -24,7 +25,7 @@ const KEPT = 24
 const SIDE = 16384
 const KEPT_PIXELS = 64 * 1024 * 1024
 export function paperPlaces(file: string, note: string | null, root: string | null): string[] {
-  const named = placesOf(file, note, root)
+  const named = placesOf(file, note, root).map(foldedPath)
   if (!named.length || !note || !isPagesTarget(note)) return named
   const own = ownPaper(note)
   return [own, ...named.filter((one) => !samePath(one, own))]
@@ -64,6 +65,7 @@ export interface PaperAt {
   root: string | null
   shared?: string | null
 }
+export const paperInReach = (at: PaperAt, reach: Reach): boolean => paperPlaces(at.file, at.note, at.root).every(reach)
 function keyOf(at: PaperAt): string {
   const places = paperPlaces(at.file, at.note, at.root)
   return at.shared ? [...places, `#${at.shared}`].join('\n') : places.join('\n')

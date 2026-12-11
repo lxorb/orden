@@ -1,6 +1,6 @@
 import { portOf } from '@orden/contracts'
 import type { AgentAnswer } from '../../automation/src/api'
-import { type Call, done, maybe, onDisk, Refused, sharedSource } from '../../agent-verbs/src/api'
+import { type Call, done, maybe, onDisk, agentReach, Refused, sharedSource } from '../../agent-verbs/src/api'
 import { toBase64 } from '../../platform/src/api'
 import { canvasShown, isPlaneCall } from './canvas'
 import { at, noteOf } from './notes'
@@ -81,13 +81,21 @@ async function planeShot(call: Call): Promise<AgentAnswer> {
   if (shown.pages) {
     const out = await (await import('../../pages/src/api')).pagesOut()
     const number = Math.round(numberOf(call, 'page') ?? 1)
-    const asked = { ...out.pagesOutOf({ ...open, text: '' }), canvas: shown.canvas, palette, scheme: look }
+    const asked = {
+      ...out.pagesOutOf({ ...open, text: '' }, agentReach(call)),
+      canvas: shown.canvas,
+      palette,
+      scheme: look,
+    }
     const drawn = await out.pagePng(asked, number)
     if (!drawn) throw new Refused('not_found', `there is no page ${number} to see`)
     const whole = { x: 0, y: 0, width: drawn.page.width, height: drawn.page.height }
     return done({ ...(await cut(blobOf(drawn.bytes), whole, areaAsked(call, whole))), page: number }, shown.source)
   }
-  const drawn = await canvasPng({ ...drawingOf({ ...open, text: '' }), canvas: shown.canvas }, palette)
+  const drawn = await canvasPng(
+    { ...drawingOf({ ...open, text: '' }, agentReach(call)), canvas: shown.canvas },
+    palette,
+  )
   if (!drawn) throw new Refused('failed', 'that canvas could not be drawn')
   const whole = { x: 0, y: 0, width: drawn.box.width, height: drawn.box.height }
   const said = areaAsked(call, whole, drawn.box)
@@ -101,7 +109,7 @@ async function noteShot(call: Call): Promise<AgentAnswer> {
   const path = named.relative ? onDisk(named.place, named.relative) : null
   const pictures = portOf('export.notePicture')
   const note = { source: read.text ?? '', name: named.relative || 'Untitled.md', path }
-  const bytes = pictures.ok ? await pictures.value.png(note, NOTE_WIDTH, look) : null
+  const bytes = pictures.ok ? await pictures.value.png(note, NOTE_WIDTH, look, agentReach(call)) : null
   if (!bytes) throw new Refused('failed', 'that note could not be drawn')
   const image = await createImageBitmap(blobOf(bytes))
   const whole = { x: 0, y: 0, width: image.width, height: image.height }

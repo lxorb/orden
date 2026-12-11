@@ -1,11 +1,13 @@
 import { attributeText } from '@orden/markdown/html'
 import { protection } from '../../protect/src/api'
 import type { HtmlOptions } from './render'
+import type { Reach } from '@orden/contracts'
 import { links, pictureBeside, picturePath, picturesOf, picturesWrittenOut } from '../../link-index/src/api'
 import { choices } from '../../modes/src/api'
 import { trustsHtmlIn } from '../../sharing/src/api'
 import { customSheet, theme, themeSheet } from '../../theme/src/api'
-import { isNative } from '../../platform/src/api'
+import { assetPath, isNative } from '../../platform/src/api'
+import { assetWithin, policyFor } from '../../files-out/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { RunOptions } from './run'
 
@@ -51,16 +53,25 @@ async function look(appearance: Appearance): Promise<Pick<HtmlOptions, 'scheme' 
 }
 export async function renderOptions(
   target: Target,
+  reach: Reach,
   page = choices.page,
   appearance: Appearance = choices.exportAppearance,
 ): Promise<RunOptions> {
   await links.spaceRead(target.path)
+  const within = assetWithin(reach)
   return {
     page,
-    resolveImage: (src: string) => picturePath(attributeText(src), target.path, target.source) ?? src,
+    policy: policyFor(reach),
+    resolveImage: (src: string) => {
+      const read = attributeText(src)
+      return within(assetPath(read) === null ? (picturePath(read, target.path, target.source) ?? src) : read)
+    },
     pictures: picturesOf(target.path, target.source, pictureBeside(target.path), true),
     picturesWritten: (source: string) => picturesWrittenOut(source, target.path),
-    readNote: (name: string) => links.embedNote(name, target.path),
+    readNote: async (name: string) => {
+      const found = await links.embedNote(name, target.path)
+      return found?.path !== undefined && reach(found.path) ? found : null
+    },
     link: (link) => links.relativeTarget(link, target.path),
     escapeHtml: !target.trusted,
     ...(await look(appearance)),

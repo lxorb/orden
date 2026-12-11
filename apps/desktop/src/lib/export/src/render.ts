@@ -21,6 +21,8 @@ import {
   withRunningText,
   chooseTarget,
   CONTENT_POLICY,
+  INLINED_POLICY,
+  inlinedOnly,
   inlineImages,
 } from '../../files-out/src/api'
 import { PANDOC_FORMATS, type PandocFormat } from '../../export-formats/src/api'
@@ -31,7 +33,8 @@ import { diskPathOf } from '../../web-backend/src/api'
 
 export interface HtmlOptions {
   bare?: boolean
-  resolveImage?: (src: string) => string
+  resolveImage?: (src: string) => string | null
+  policy?: string
   pictures?: PictureResolver
   scheme?: Scheme
   accent?: string
@@ -82,7 +85,7 @@ export function buildHtml(source: string, name: string, options: HtmlOptions = {
   const body = buildBody(source, options)
   const meta = [
     '<meta charset="utf-8">',
-    `<meta http-equiv="Content-Security-Policy" content="${CONTENT_POLICY}">`,
+    `<meta http-equiv="Content-Security-Policy" content="${options.policy ?? CONTENT_POLICY}">`,
     author ? `<meta name="author" content="${escapeAll(author)}">` : '',
     `<title>${escapeAll(title)}</title>`,
   ]
@@ -120,7 +123,8 @@ export async function renderNote(
   const prepared = await prepareNote(source, options.scheme ?? 'light', options.readNote, {
     highlight: !options.bare,
   })
-  const html = buildHtml(source, name, { ...options, ...prepared })
+  const built = buildHtml(source, name, { ...options, ...prepared })
+  const html = options.policy === INLINED_POLICY ? inlinedOnly(built) : built
   if (options.bare) return html
   if (pictures) return inlinePictures(html, pictures)
   return options.resolveImage ? inlineImages(html, options.resolveImage) : html

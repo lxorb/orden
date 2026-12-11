@@ -1,3 +1,4 @@
+import { EVERYWHERE } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { decodePDFRawStream, degrees, type PDFArray, PDFDocument, type PDFRawStream } from 'pdf-lib'
 import { emptyPages, pagesFromPdf } from '@orden/markdown/pages'
@@ -11,7 +12,7 @@ async function tapped(canvas: Canvas, x: number, y: number) {
   const page = canvas.nodes[0] as PageNode
   const point = { x: page.x + x, y: page.y + y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }
   const stroke = { id: 'a', tool: 'pen' as const, color: '#000000', size: 4, points: [point] }
-  const out = { canvas: { ...canvas, ink: [stroke] }, palette: {}, name: 'Paper' }
+  const out = { canvas: { ...canvas, ink: [stroke] }, palette: {}, reach: EVERYWHERE, name: 'Paper' }
   const bytes = await pagesPdf({ ...out, path: '/notes/Paper.canvas', root: '/notes' })
   const sheet = (await PDFDocument.load(bytes!)).getPage(0)
   const text = (sheet.node.Contents() as PDFArray)
@@ -66,6 +67,7 @@ describe('a notebook as a PDF', () => {
     const bytes = await pagesPdf({
       canvas,
       palette: {},
+      reach: EVERYWHERE,
       name: 'Long',
       path: '/notes/Long.canvas',
       root: '/notes',

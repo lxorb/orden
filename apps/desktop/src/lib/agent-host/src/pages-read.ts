@@ -1,11 +1,13 @@
+import type { Reach } from '@orden/contracts'
 import type { PageNode } from '@orden/markdown/canvas'
-import { openBytes, paperBytesOf, pdfjs } from '../../pdf/src/api'
+import { openBytes, paperBytesOf, paperInReach, pdfjs } from '../../pdf/src/api'
 import { fieldsOf, printedSize, type Read, scaled } from './page-fields'
 import { sheetOf, wordsOn } from './page-fields-pdf'
 
 export interface PaperPlace {
   note: string | null
   root: string | null
+  reach: Reach
 }
 type PdfPage = import('pdfjs-dist').PDFPageProxy
 async function eachPage<T>(
@@ -22,7 +24,8 @@ async function eachPage<T>(
     else byFile.set(page.file, [page])
   }
   for (const [file, sheets] of byFile) {
-    const bytes = await paperBytesOf({ file, ...place }).catch(() => null)
+    const at = { file, note: place.note, root: place.root }
+    const bytes = paperInReach(at, place.reach) ? await paperBytesOf(at).catch(() => null) : null
     const held = bytes ? await openBytes(bytes).catch(() => null) : null
     if (!held) continue
     try {

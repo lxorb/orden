@@ -1,4 +1,12 @@
-import { agentVerbNames, type AgentHeard, providePort, runAgentVerb, type WebLent, webPages } from '@orden/contracts'
+import {
+  agentVerbNames,
+  type AgentHeard,
+  providePort,
+  type Reach,
+  runAgentVerb,
+  type WebLent,
+  webPages,
+} from '@orden/contracts'
 import { bodyFor } from '@orden/markdown/note-name'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { answerThreadSpaces, callerOf, type Caller, READER } from '../src/lib/automation/src/api'
@@ -424,7 +432,8 @@ vi.mock('../src/lib/commands/src/api', () => ({
     {
       id: 'export-pdf',
       label: 'Export as PDF',
-      run: async (answer?: (write: boolean) => Promise<string | null>) => {
+      run: async (answer?: (write: boolean) => Promise<string | null>, reach?: Reach) => {
+        pictured.push(reach)
         ran.push(`export-pdf:${(await answer?.(true)) ?? 'cancelled'}`)
       },
     },
@@ -447,6 +456,13 @@ vi.mock('../src/lib/commands/src/api', () => ({
   ],
 }))
 const ran: string[] = []
+const pictured: (Reach | undefined)[] = []
+providePort('export.notePicture', {
+  png: (_note, _width, _look, reach) => {
+    pictured.push(reach)
+    return Promise.resolve(null)
+  },
+})
 const rows = {
   numbers: false,
   accent: 'violet',
@@ -510,9 +526,14 @@ vi.mock('../src/lib/history/src/api', async (importOriginal) => ({
 }))
 vi.mock('../src/lib/sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 const openDocument = vi.hoisted(() => vi.fn((_path: string) => Promise.reject(new Error('no PDF here'))))
+const papersRead = vi.hoisted(() => [] as string[])
 vi.mock('../src/lib/pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/pdf/src/api')>()),
   openDocument,
+  paperBytesOf: (at: { file: string }) => {
+    papersRead.push(at.file)
+    return Promise.resolve(null)
+  },
 }))
 vi.mock('../src/lib/terminal/src/shells.svelte', () => ({
   shells: { ask: () => Promise.resolve([]), chosen: { id: 'pwsh', name: 'PowerShell' } },
@@ -1160,6 +1181,53 @@ describe('what asks the reader first', () => {
       expect(await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, workOnly())).toMatchObject({
         code: 'no_such_space',
       })
+    })
+    test('a screenshot an agent asks for reads pictures and notes only where the agent reaches', async () => {
+      const { protection } = await import('../src/lib/protect/src/api')
+      const PATHS = [
+        '/s/Work/a.png',
+        '/s/Home/scan.png',
+        '/s/Home/Kept/scan.png',
+        '/me/a.png',
+        '/s/Work/../Home/scan.png',
+      ]
+      const reached = async (caller: Caller) => {
+        pictured.length = 0
+        expect(await call('note_screenshot', { space: 'Work', path: 'Plan.md' }, caller)).toMatchObject({
+          code: 'failed',
+        })
+        expect(pictured).toHaveLength(1)
+        return pictured.map((reach) => PATHS.filter((path) => reach?.(path)))
+      }
+      protection.set('/s/Home', '/s/Home/Kept', 'password')
+      try {
+        expect(await reached(agent({ spaces: ['Work'] }))).toEqual([['/s/Work/a.png']])
+        const files = agent({ spaces: ['Work'], scopes: [...EVERY, 'files'] })
+        expect(await reached(files)).toEqual([['/s/Work/a.png', '/me/a.png']])
+        expect(await reached(agent())).toEqual([['/s/Work/a.png', '/s/Home/scan.png']])
+      } finally {
+        protection.set('/s/Home', '/s/Home/Kept', null)
+      }
+    })
+    test('read_canvas reads no paper of a notebook outside the agent’s reach', async () => {
+      const { pagesFromPdf } = await import('@orden/markdown/pages')
+      const { writeCanvas } = await import('@orden/markdown/canvas')
+      const SHEET = [{ width: 816, height: 1056 }]
+      const files_ = ['/s/Home/Secret.pdf', '../Home/x.pdf', 'Own.pdf']
+      const nodes = files_.flatMap((file, at) =>
+        pagesFromPdf(file, SHEET).nodes.map((node) => ({ ...node, id: `p${String(at)}`, y: at * 2000 })),
+      )
+      files.set('/s/Work/Paper.pages', writeCanvas({ ...pagesFromPdf('Own.pdf', SHEET), nodes }))
+      papersRead.length = 0
+      expect(
+        await call('read_canvas', { space: 'Work', path: 'Paper.pages' }, agent({ spaces: ['Work'] })),
+      ).toMatchObject({
+        ok: true,
+      })
+      expect(papersRead).toEqual(['Own.pdf'])
+      papersRead.length = 0
+      await call('read_canvas', { space: 'Work', path: 'Paper.pages' }, agent({ spaces: 'all' }))
+      expect(papersRead).toEqual(files_)
     })
     test('a row runs only on what was in front when it was checked: a change while the reader was asked stops it', async () => {
       const { protection } = await import('../src/lib/protect/src/api')

@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 import type { Call } from '../../agent-verbs/src/api'
 
-const seen = vi.hoisted(() => ({ looks: [] as unknown[] }))
+const seen = vi.hoisted(() => ({ looks: [] as unknown[], reaches: [] as unknown[], reach: () => false }))
 vi.mock('../../agent-verbs/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../agent-verbs/src/api')>()),
   sharedSource: () => null,
+  agentReach: () => seen.reach,
   onDisk: (_place: unknown, relative: string) => `/s/${relative}`,
 }))
 vi.mock('./canvas', () => ({
@@ -31,31 +32,35 @@ const WHOLE = { x: 0, y: 0, width: 10, height: 10 }
 vi.mock('../../plane/src/api', () => ({
   paletteOf: (scheme: string) => ({ text: scheme }),
   readPalette: (element: Element) => ({ text: element === document.documentElement ? 'window' : 'elsewhere' }),
-  drawingOf: (open: object) => ({ ...open, palette: { text: 'window' } }),
-  canvasPng: (_drawing: unknown, palette: unknown) => {
+  drawingOf: (open: object, reach: unknown) => ({ ...open, palette: { text: 'window' }, reach }),
+  canvasPng: (drawing: { reach: unknown }, palette: unknown) => {
     seen.looks.push(palette)
+    seen.reaches.push(drawing.reach)
     return Promise.resolve({ blob: new Blob(['png']), box: WHOLE })
   },
 }))
 vi.mock('../../pages/src/api', () => ({
   pagesOut: () =>
     Promise.resolve({
-      pagesOutOf: (open: object) => ({ ...open, palette: { text: 'light' } }),
-      pagePng: (out: { palette: unknown; scheme?: string }) => {
+      pagesOutOf: (open: object, reach: unknown) => ({ ...open, palette: { text: 'light' }, reach }),
+      pagePng: (out: { palette: unknown; scheme?: string; reach: unknown }) => {
         seen.looks.push({ palette: out.palette, scheme: out.scheme })
+        seen.reaches.push(out.reach)
         return Promise.resolve({ bytes: new Uint8Array([1]), page: WHOLE })
       },
     }),
 }))
 providePort('export.notePicture', {
-  png: (_note, _width, look) => {
+  png: (_note, _width, look, reach) => {
     seen.looks.push(look)
+    seen.reaches.push(reach)
     return Promise.resolve(new Uint8Array([1]))
   },
 })
 const { noteScreenshot } = await import('./screenshot')
 beforeEach(() => {
   seen.looks = []
+  seen.reaches = []
   vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 10, height: 10, close: () => undefined }))
   HTMLCanvasElement.prototype.getContext = (() => ({ drawImage: () => undefined })) as never
   HTMLCanvasElement.prototype.toBlob = function (done: BlobCallback) {
@@ -64,6 +69,12 @@ beforeEach(() => {
 })
 const call = (args: Record<string, unknown>) => ({ args, caller: {} }) as unknown as Call
 describe('a screenshot of a note', () => {
+  test('of a note, a canvas or a notebook draws only what the agent reaches', async () => {
+    await noteScreenshot(call({ path: 'Plan.md' }))
+    await noteScreenshot(call({ path: 'Board.canvas' }))
+    await noteScreenshot(call({ path: 'Reading.pages' }))
+    expect(seen.reaches).toEqual([seen.reach, seen.reach, seen.reach])
+  })
   test('is drawn in the window’s own theme when none is named, for a note, a canvas and a notebook', async () => {
     await noteScreenshot(call({ path: 'Plan.md' }))
     await noteScreenshot(call({ path: 'Board.canvas' }))

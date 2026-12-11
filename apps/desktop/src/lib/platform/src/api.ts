@@ -167,6 +167,7 @@ export {
   fetchPicturesWith,
   heldPicture,
   holdPicture,
+  foldedPath,
   imagePath,
   imageUrl,
   isKeptPicture,

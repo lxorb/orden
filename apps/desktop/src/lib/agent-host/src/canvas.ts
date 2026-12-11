@@ -10,6 +10,7 @@ import { writeFile } from '../../file-writes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import {
+  agentReach,
   asked,
   type Call,
   done,
@@ -99,17 +100,17 @@ function nameOf(target: Target, call: Call): string {
   return target.relative || `tab ${maybe(call, 'tab') ?? ''}`
 }
 const FIELDS_AT_ONCE = 20
-function paperPlace(target: Target) {
-  return { note: target.path, root: target.place.space.root }
+function paperPlace(target: Target, call: Call) {
+  return { note: target.path, root: target.place.space.root, reach: agentReach(call) }
 }
-async function pageReads(target: Target, canvas: Canvas, numbers: string | null) {
+async function pageReads(target: Target, canvas: Canvas, numbers: string | null, call: Call) {
   const pages = pagesOf(canvas)
   const asked = new Set(
     numbers === null ? pagesAsked(`1-${FIELDS_AT_ONCE}`, pages.length) : pagesAsked(numbers, pages.length),
   )
   return readsOf(
     pages.filter((_, at) => asked.has(at + 1)),
-    paperPlace(target),
+    paperPlace(target, call),
   )
 }
 export function isPlaneCall(call: Call): boolean {
@@ -133,22 +134,22 @@ export async function readCanvas(call: Call): Promise<AgentAnswer> {
   const target = canvasOf(call, false)
   const canvas = await canvasAt(target)
   const read = isPages(target)
-    ? readablePages(canvas, await pageReads(target, canvas, maybe(call, 'pages')))
+    ? readablePages(canvas, await pageReads(target, canvas, maybe(call, 'pages'), call))
     : readable(canvas)
   return done(
     { path: target.relative, ...read },
     target.draft ? docSource(target.draft) : sharedSource(target.place, target.relative),
   )
 }
-async function printedSizes(target: Target, canvas: Canvas, ops: unknown): Promise<Map<string, number>> {
+async function printedSizes(target: Target, canvas: Canvas, ops: unknown, call: Call): Promise<Map<string, number>> {
   const placing = Array.isArray(ops) && ops.some((op) => isRecord(op) && op.op === 'add_card' && op.page !== undefined)
   if (!isPages(target) || !placing) return new Map()
-  return sizesOf(pagesOf(canvas), paperPlace(target))
+  return sizesOf(pagesOf(canvas), paperPlace(target, call))
 }
 export async function editCanvas(call: Call): Promise<AgentAnswer> {
   const target = canvasOf(call, true)
   const before = await canvasAt(target)
-  const sizes = await printedSizes(target, before, call.args.ops)
+  const sizes = await printedSizes(target, before, call.args.ops, call)
   applied(before, call.args.ops, sizes)
   const named = nameOf(target, call)
   const question = await asked(call, null, `Edit the canvas ${shownPath(named)} in ${target.place.space.name}`)

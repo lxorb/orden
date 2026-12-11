@@ -1,7 +1,16 @@
-import type { DialogAnswer } from '@orden/contracts'
+import { type DialogAnswer, EVERYWHERE, type Reach } from '@orden/contracts'
 import { mapSources, sourcesOf } from '@orden/markdown/sources'
 import { busy } from '../../ui-kit/src/api'
-import { assetPath, invoke, isNative, mimeOfPath, pageBytes, pictureBytes, toBase64 } from '../../platform/src/api'
+import {
+  assetPath,
+  foldedPath,
+  invoke,
+  isNative,
+  mimeOfPath,
+  pageBytes,
+  pictureBytes,
+  toBase64,
+} from '../../platform/src/api'
 import { type PaperInches, printInFrame, printsInFrame } from './frame'
 
 interface Placed {
@@ -22,25 +31,40 @@ const contentPolicy = (pictures: string) =>
     'font-src * data:',
   ].join('; ')
 export const CONTENT_POLICY = contentPolicy('')
+export const INLINED_POLICY = [
+  "default-src 'none'",
+  "style-src 'unsafe-inline'",
+  'img-src data: blob:',
+  'media-src data: blob:',
+  'font-src data:',
+].join('; ')
+export const policyFor = (reach: Reach): string => (reach === EVERYWHERE ? CONTENT_POLICY : INLINED_POLICY)
+export const inlinedOnly = (html: string): string =>
+  html.replace(/url\(\s*(['"]?)(?!data:|blob:)[^'")]*\1\s*\)/gi, 'url()')
 export const SHEET_POLICY = contentPolicy(' asset: http://asset.localhost')
 export function localSources(html: string): string[] {
   return sourcesOf(html, (src) => assetPath(src) !== null || !/^(data:|https?:|\/\/)/i.test(src))
 }
-export async function inlineImages(given: string, resolve: (src: string) => string): Promise<string> {
+type Resolve = (src: string) => string | null
+export const assetWithin =
+  (reach: Reach): Resolve =>
+  (src) => {
+    const path = foldedPath(assetPath(src) ?? src)
+    return reach(path) ? path : null
+  }
+export async function inlineImages(given: string, resolve: Resolve): Promise<string> {
   const html = await withKeptPictures(given)
   const sources = localSources(html)
   if (!sources.length) return html
   return swapSources(html, await assetsOf(sources, resolve))
 }
-export async function assetsOf(
-  sources: readonly string[],
-  resolve: (src: string) => string,
-): Promise<Map<string, string>> {
+export async function assetsOf(sources: readonly string[], resolve: Resolve): Promise<Map<string, string>> {
   const inlined = new Map<string, string>()
   await Promise.all(
     sources.map(async (src) => {
-      const data = await invoke<string>('read_asset', { path: resolve(src) }).catch(() => null)
-      if (data) inlined.set(src, data)
+      const path = resolve(src)
+      const data = path === null ? '' : await invoke<string>('read_asset', { path }).catch(() => null)
+      if (data !== null) inlined.set(src, data)
     }),
   )
   return inlined
@@ -124,24 +148,22 @@ async function pictureOf(path: string, mime: string): Promise<Blob | null> {
     .catch(() => null)
   return picture?.size ? picture : null
 }
-async function linked(sources: readonly string[], resolve: (src: string) => string): Promise<Map<string, string>> {
+async function linked(sources: readonly string[], resolve: Resolve): Promise<Map<string, string>> {
   const links = new Map<string, string>()
   await Promise.all(
     sources.map(async (src) => {
-      const picture = await pictureOf(resolve(src), mimeOfPath(src) ?? 'image/png')
-      if (picture) links.set(src, URL.createObjectURL(picture))
+      const path = resolve(src)
+      const picture = path === null ? null : await pictureOf(path, mimeOfPath(src) ?? 'image/png')
+      if (path === null || picture) links.set(src, picture ? URL.createObjectURL(picture) : '')
     }),
   )
   return links
 }
-async function inlined(sources: readonly string[], resolve: (src: string) => string): Promise<Map<string, Blob>> {
+async function inlined(sources: readonly string[], resolve: Resolve): Promise<Map<string, Blob>> {
   const found = await assetsOf(sources, resolve)
   return new Map([...found].map(([src, data]) => [src, new Blob([data])]))
 }
-export async function wholeSheet(
-  given: string,
-  resolve: ((src: string) => string) | undefined,
-): Promise<string | Blob> {
+export async function wholeSheet(given: string, resolve: Resolve | undefined): Promise<string | Blob> {
   const html = await withKeptPictures(given)
   const sources = resolve ? localOf(html) : []
   if (!resolve || !sources.length) return html
@@ -149,7 +171,7 @@ export async function wholeSheet(
 }
 export async function printWithPictures(
   given: string,
-  resolve: ((src: string) => string) | undefined,
+  resolve: Resolve | undefined,
   page?: PaperInches,
 ): Promise<void> {
   const html = await withKeptPictures(given)

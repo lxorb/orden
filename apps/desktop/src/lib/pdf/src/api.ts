@@ -21,6 +21,7 @@ export {
   PapersHeld,
   type PaperAt,
   paperBytesOf,
+  paperInReach,
   type PaperView,
   type Part,
   sharpness,

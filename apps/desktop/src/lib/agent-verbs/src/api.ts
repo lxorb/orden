@@ -12,6 +12,7 @@ export {
   type Place,
   placeFor,
   placeOf,
+  agentReach,
   reachable,
   reachesSpace,
   sharedSource,

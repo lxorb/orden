@@ -10,6 +10,10 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   isDesktop: true,
   isNative: true,
+  assetPath: (url: string) =>
+    /^(asset:\/\/|https?:\/\/asset\.)localhost\//.test(url)
+      ? decodeURIComponent(url.split('localhost/')[1] ?? '')
+      : null,
   get isMobile() {
     return world.phone
   },
@@ -99,6 +103,16 @@ describe('a page with pictures written whole, for a PDF file', () => {
     const page = await wholeSheet(PAGE, resolve)
     expect(page).toBeInstanceOf(Blob)
     expect(await (page as Blob).text()).toContain(`<img src="data:image/png;base64,${btoa('/space/a.png')}" alt="a">`)
+  })
+  test('and printed, keeps no address of a picture its resolve refuses, for the page to load itself', async () => {
+    const page =
+      '<img src="asset://localhost/%2Fs%2FHome%2Fx.png"><img src="c.png"><img src="http://asset.localhost/y.png">'
+    const work = (src: string) => (src === 'c.png' ? '/space/c.png' : null)
+    expect(await ((await wholeSheet(page, work)) as Blob).text()).toBe(
+      `<img src=""><img src="data:image/png;base64,${btoa('/space/c.png')}"><img src="">`,
+    )
+    await printWithPictures(page, work)
+    expect(printedPage()).toMatch(/^<img src=""><img src="blob:[^"]+"><img src="">$/)
   })
   test('is the page as it is when it holds no picture of the space', async () => {
     expect(await wholeSheet('<p>words</p>', resolve)).toBe('<p>words</p>')

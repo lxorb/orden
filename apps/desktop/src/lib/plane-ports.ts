@@ -9,5 +9,6 @@ providePort('canvas.pictures', {
     }),
 })
 providePort('export.notePicture', {
-  png: (note, width, look) => import('./export/src/api').then((one) => one.notePicture(note, width, look)),
+  png: (note, width, look, reach) =>
+    import('./export/src/api').then((one) => one.notePicture(note, width, look, reach)),
 })

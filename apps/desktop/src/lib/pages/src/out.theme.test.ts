@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EVERYWHERE } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { added, emptyPages } from '@orden/markdown/pages'
 import type { Canvas, CanvasNode, PageNode } from '@orden/markdown/canvas'
@@ -56,6 +57,7 @@ const pages = (canvas: Canvas) => canvas.nodes.filter((node): node is PageNode =
 const out = (canvas: Canvas, scheme?: 'light' | 'dark' | 'app') => ({
   canvas,
   palette: scheme ? DARK : {},
+  reach: EVERYWHERE,
   name: 'P',
   path: '/s/P.pages',
   root: '/s',

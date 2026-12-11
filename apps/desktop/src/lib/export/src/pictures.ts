@@ -1,6 +1,14 @@
 import { decodeTarget } from '@orden/markdown/links'
 import { sourcesOf } from '@orden/markdown/sources'
-import { fileBytes, mimeOfPath, parseDataUri, pictureBytes, toBase64, isReserved } from '../../platform/src/api'
+import {
+  assetPath,
+  fileBytes,
+  mimeOfPath,
+  parseDataUri,
+  pictureBytes,
+  toBase64,
+  isReserved,
+} from '../../platform/src/api'
 import { claimName, swapSources } from '../../files-out/src/api'
 
 export interface Picture {
@@ -46,18 +54,19 @@ async function remoteBytes(src: string): Promise<{ mime: string; bytes: Uint8Arr
   if (!picture || !buffer) return null
   return { mime: declaredMime(picture.type) ?? mimeOf(src), bytes: new Uint8Array(buffer) }
 }
-export type Resolve = (src: string) => string
+export type Resolve = (src: string) => string | null
 export async function readPictures(sources: readonly string[], resolve?: Resolve): Promise<Picture[]> {
   const read = await Promise.all(
     sources.map(async (src): Promise<Omit<Picture, 'name'> | null> => {
       const inline = parseDataUri(src)
       if (inline) return { src, ...inline, mime: declaredMime(inline.mime) ?? mimeOf(src) }
-      if (isRemote(src)) {
+      if (isRemote(src) && assetPath(src) === null) {
         const fetched = await remoteBytes(src)
         return fetched ? { src, ...fetched } : null
       }
-      if (!resolve) return null
-      const bytes = await fileBytes(resolve(src)).catch(() => null)
+      const path = resolve?.(src) ?? null
+      if (path === null) return null
+      const bytes = await fileBytes(path).catch(() => null)
       return bytes?.length ? { src, mime: mimeOf(src), bytes } : null
     }),
   )

@@ -1,3 +1,4 @@
+import type { Reach } from '@orden/contracts'
 import type { CanvasNode } from '@orden/markdown/canvas'
 import { fileShown, pageOfFile } from './render'
 
@@ -15,6 +16,7 @@ export function faceOf(node: CanvasNode): string {
 export async function pdfFaces(
   nodes: readonly CanvasNode[],
   at: { note: string | null; root: string | null; shared?: string | null },
+  reach: Reach,
 ): Promise<Faces> {
   const wanted = new Map(
     nodes.flatMap((node) => {
@@ -23,9 +25,10 @@ export async function pdfFaces(
     }),
   )
   if (!wanted.size) return NO_FACES
-  const { paperPicture, holdPaper } = await import('../../pdf/src/api')
+  const { paperPicture, paperInReach, holdPaper } = await import('../../pdf/src/api')
   const faces = new Map<string, string>()
   for (const [key, { file, page }] of wanted) {
+    if (!paperInReach({ ...at, file }, reach)) continue
     const release = holdPaper({ ...at, file })
     try {
       const face = await paperPicture({ ...at, file }, page).catch(() => null)

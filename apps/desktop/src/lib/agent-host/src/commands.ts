@@ -29,6 +29,7 @@ import {
   needScope,
   Refused,
   frontInReach,
+  agentReach,
   placeFor,
 } from '../../agent-verbs/src/api'
 
@@ -175,7 +176,7 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   sameFront(front, id)
   keptOut(id, scopes ?? [])
   if (path === null) {
-    found.run()
+    found.run(undefined, agentReach(call))
     return done({ id, label: found.label })
   }
   return withPath(call, found, path)
@@ -227,7 +228,7 @@ async function withPath(call: Call, found: Command, path: string): Promise<Agent
     const result = (said as { result?: { path?: unknown } }).result
     return typeof result?.path === 'string' ? result.path : null
   }
-  const ended = await found.run(answer)
+  const ended = await found.run(answer, agentReach(call))
   if (ended instanceof Error) throw new Refused('failed', ended.message)
   if (refusal === undefined) return done({ id: found.id, label: found.label, path_unused: true })
   return refusal ?? done({ id: found.id, label: found.label, path })

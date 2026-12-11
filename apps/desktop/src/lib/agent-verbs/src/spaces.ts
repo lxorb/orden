@@ -1,10 +1,11 @@
+import type { Reach } from '@orden/contracts'
 import { holds, threadSpaceOf } from '../../automation/src/api'
-import { insideSpace, relativeTo, spaceHolding } from '../../platform/src/api'
+import { foldedPath, insideSpace, relativeTo, spaceHolding } from '../../platform/src/api'
 import { canWriteAt, reachedAs, reachedByOthersIn } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Call, maybe } from './call'
-import { type Place, placeFor, reachable, reaches, Refused } from '../../reader-verbs/src/api'
+import { type Place, placeFor, reachable, reaches, Refused, seen } from '../../reader-verbs/src/api'
 
 export function reachesSpace(call: Call, id: string | null): boolean {
   const agent = call.caller.agent
@@ -15,13 +16,22 @@ export function homeOfTab(tab: Tab): string | null {
   if (tab.path === null) return tab.note.home ?? null
   return spaceHolding(workspace.spaces, tab.path)?.id ?? null
 }
+function pathInReach(call: Call, path: string): boolean {
+  const home = spaceHolding(workspace.spaces, path)
+  if (home) return reachesSpace(call, home.id)
+  return holds(call.caller, 'files')
+}
+export const agentReach =
+  (call: Call): Reach =>
+  (path) =>
+    foldedPath(path) === path && pathInReach(call, path) && seen(path)
 export function tabsInReach(call: Call): Tab[] {
   const agent = call.caller.agent
   if (agent === null) return workspace.tabs
   return workspace.tabs.filter((tab) => {
+    if (tab.path !== null) return pathInReach(call, tab.path)
     const home = homeOfTab(tab)
-    if (home !== null) return reachesSpace(call, home)
-    return tab.path === null ? agent.spaces === 'all' : holds(call.caller, 'files')
+    return home === null ? agent.spaces === 'all' : reachesSpace(call, home)
   })
 }
 export function frontInReach(call: Call): Tab | null {

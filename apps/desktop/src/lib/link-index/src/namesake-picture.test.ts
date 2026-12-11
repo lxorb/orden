@@ -1,3 +1,4 @@
+import { EVERYWHERE } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { scanNote } from '@orden/scan/note'
 
@@ -30,12 +31,15 @@ describe('two folders that each keep a cover.jpg beside their note', () => {
     expect(notePicture('cover.jpg', beta, '')).toContain('Projects/Beta/cover.jpg')
   })
   test('the export carries the cover beside the note', async () => {
-    const options = await renderOptions({
-      source: NOTES['Projects/Beta/Beta.md'] ?? '',
-      name: 'Beta.md',
-      path: `${ROOT}/Projects/Beta/Beta.md`,
-      trusted: true,
-    })
+    const options = await renderOptions(
+      {
+        source: NOTES['Projects/Beta/Beta.md'] ?? '',
+        name: 'Beta.md',
+        path: `${ROOT}/Projects/Beta/Beta.md`,
+        trusted: true,
+      },
+      EVERYWHERE,
+    )
     expect(options.resolveImage?.('cover.jpg')).toBe(`${ROOT}/Projects/Beta/cover.jpg`)
   })
 })

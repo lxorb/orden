@@ -6,7 +6,11 @@ export { claimName, fileNameFor } from './naming'
 export { stemOf } from '@orden/markdown/shown'
 export {
   assetsOf,
+  assetWithin,
   CONTENT_POLICY,
+  INLINED_POLICY,
+  inlinedOnly,
+  policyFor,
   inlineImages,
   localSources,
   pageWith,

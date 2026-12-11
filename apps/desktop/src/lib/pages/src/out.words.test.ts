@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EVERYWHERE } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, type PDFRawStream, StandardFonts } from 'pdf-lib'
 import { added, emptyPages } from '@orden/markdown/pages'
@@ -61,7 +62,7 @@ vi.mock('../../link-index/src/api', () => ({
   },
 }))
 const { laidOf, pagesOutOf, pagesPdf, pageSvg } = await import('./out')
-const out = (canvas: Canvas) => ({ canvas, palette: {}, name: 'P', path: '/s/P.pages', root: '/s' })
+const out = (canvas: Canvas) => ({ canvas, palette: {}, reach: EVERYWHERE, name: 'P', path: '/s/P.pages', root: '/s' })
 function note(pattern: PageNode['pattern'] = 'blank'): Canvas {
   const one = emptyPages()
   const grown = added(one, one.nodes[0]!.id).canvas
@@ -256,7 +257,7 @@ test('ink in the pen with no colour of its own (B571) is the dark ink of white p
   const page = canvas.nodes[0] as PageNode
   const point = { x: page.x + 50, y: page.y + 50, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }
   canvas.ink = [{ id: 'i', tool: 'pen', color: 'ink', size: 3, points: [point] }]
-  const open = pagesOutOf({ text: writeCanvas(canvas), name: 'P', path: null, root: null })
+  const open = pagesOutOf({ text: writeCanvas(canvas), name: 'P', path: null, root: null }, EVERYWHERE)
   const svg = pageSvg(open, page, 1)
   sheet.remove()
   delete document.documentElement.dataset.theme

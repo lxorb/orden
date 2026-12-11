@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EVERYWHERE } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
@@ -17,7 +18,8 @@ vi.mock('../../link-index/src/api', async () => {
       index: (path: string | null) => ({ notes: [], path, read: () => Promise.resolve(null) }),
       targetOf: () => null,
     },
-    notePicture: (src: string, notePath: string | null, source: string) => imageUrl(src, notePath, source),
+    notePicture: (src: string, notePath: string | null, source: string) =>
+      src.startsWith('/') ? `asset://localhost/${encodeURIComponent(src)}` : imageUrl(src, notePath, source),
   }
 })
 vi.mock('../../files-out/src/api', async (importOriginal) => ({
@@ -40,6 +42,9 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   get isDesktop() {
     return world.desktop
   },
+  assetUrl: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
+  assetPath: (url: string) =>
+    url.startsWith('asset://localhost/') ? decodeURIComponent(url.slice('asset://localhost/'.length)) : null,
   invoke: (command: string, args?: { path?: string }) =>
     command === 'read_asset'
       ? Promise.resolve(`data:image/png;base64,${args?.path ?? ''}`)
@@ -49,6 +54,7 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pdf/src/api')>()),
   paperPicture: (at: { file: string }, page: number) => {
     world.pages.push(page)
+    if (at.file.includes('Home')) return Promise.resolve(`data:image/png;base64,SE9NRQ${page}A`)
     return Promise.resolve(at.file === 'Reading.pdf' ? `data:image/png;base64,UEFHRQ${page}A` : null)
   },
 }))
@@ -97,6 +103,7 @@ describe('a picture of somebody else’s plane', () => {
         root: null,
         name: 'Board.canvas',
         trusted: false,
+        reach: EVERYWHERE,
       },
       undefined,
     )
@@ -130,6 +137,7 @@ describe('a picture of a plane with pictures on it, saved', () => {
         root: null,
         name: 'Board.canvas',
         trusted: true,
+        reach: EVERYWHERE,
       },
       undefined,
     )
@@ -150,6 +158,7 @@ describe('the colours of a picture leaving the app', () => {
     root: null,
     name: 'Plane.canvas',
     trusted: false,
+    reach: EVERYWHERE,
   })
   const saved = async () => {
     await exportCanvasSvg(drawing(), undefined)
@@ -233,27 +242,30 @@ describe('words styled on the plane, in a picture', () => {
 describe('a picture with its pictures inlined', () => {
   const inFoo = (body: string) => `<foreignObject><div>${body}</div></foreignObject>`
   test('keeps a card’s picture an `img`, inlined, which is the tag XHTML shows', async () => {
-    const svg = await inlinedSvg(`<svg>${inFoo('<img src="p.png" alt="p" />')}</svg>`)
+    const svg = await inlinedSvg(`<svg>${inFoo('<img src="p.png" alt="p" />')}</svg>`, EVERYWHERE)
     expect(svg).toContain('<img src="data:image/png;base64,p.png" alt="p" />')
     expect(svg).not.toContain('<image')
   })
   test('leaves the words `src="q"` in a card’s code as they are', async () => {
     const words = '<code>src="q" and href="r"</code>'
-    expect(await inlinedSvg(`<svg>${inFoo(words)}</svg>`)).toContain(words)
+    expect(await inlinedSvg(`<svg>${inFoo(words)}</svg>`, EVERYWHERE)).toContain(words)
   })
   test('inlines a picture on the plane where it sits, as an `image` with an `href`', async () => {
-    const svg = await inlinedSvg(`<svg><image x="1" href="a.png"/></svg>`)
+    const svg = await inlinedSvg(`<svg><image x="1" href="a.png"/></svg>`, EVERYWHERE)
     expect(svg).toBe(`<svg><image x="1" href="data:image/png;base64,a.png"/></svg>`)
   })
   test('both in one drawing, and a link in a card keeps its `href`', async () => {
-    const svg = await inlinedSvg(`<svg><image href="a.png"/>${inFoo('<a href="b.md">b</a><img src="c.png"/>')}</svg>`)
+    const svg = await inlinedSvg(
+      `<svg><image href="a.png"/>${inFoo('<a href="b.md">b</a><img src="c.png"/>')}</svg>`,
+      EVERYWHERE,
+    )
     expect(svg).toContain('<image href="data:image/png;base64,a.png"/>')
     expect(svg).toContain('<a href="b.md">b</a>')
     expect(svg).toContain('<img src="data:image/png;base64,c.png"/>')
   })
   test('leaves alone a picture that is already an address on the network', async () => {
     const svg = `<svg><image href="https://x.test/a.png"/></svg>`
-    expect(await inlinedSvg(svg)).toBe(svg)
+    expect(await inlinedSvg(svg, EVERYWHERE)).toBe(svg)
   })
 })
 describe('the sheet a plane of one’s own is printed on', () => {
@@ -271,6 +283,7 @@ describe('the sheet a plane of one’s own is printed on', () => {
       root: null,
       name: 'Board.canvas',
       trusted: true,
+      reach: EVERYWHERE,
     })
     return world.printed[0] ?? ''
   }
@@ -338,6 +351,7 @@ describe('a PDF lying on a plane, taken out of the app', () => {
     root: '/s',
     name: 'Board.canvas',
     trusted: true,
+    reach: EVERYWHERE,
   })
   test('is drawn as its first page in the picture saved', async () => {
     world.saved = []
@@ -383,6 +397,7 @@ describe('a plane saved with the answer to its dialog', () => {
       root: null,
       name: 'Plane.canvas',
       trusted: false,
+      reach: EVERYWHERE,
     }
     world.answers = []
     world.printed = []
@@ -408,6 +423,7 @@ describe('a plane PDF that cannot be written where it was meant to go', () => {
       root: null,
       name: 'Plane.canvas',
       trusted: false,
+      reach: EVERYWHERE,
     }
     world.desktop = true
     world.target = '/out/Plane.pdf'
@@ -428,5 +444,80 @@ describe('a plane PDF that cannot be written where it was meant to go', () => {
       world.target = null
       busy.clear()
     }
+  })
+})
+describe('a plane drawn for a reach', () => {
+  const board = () =>
+    readCanvas(
+      JSON.stringify({
+        nodes: [
+          { id: 'a', type: 'text', text: '![](/s/Home/a.png)', x: 0, y: 0, width: 200, height: 100 },
+          { id: 'b', type: 'text', text: '<img src="/s/Home/b.png">', x: 0, y: 200, width: 200, height: 100 },
+          { id: 'c', type: 'file', file: '../Home/c.png', x: 300, y: 0, width: 200, height: 100 },
+          { id: 'd', type: 'file', file: 'd.png', x: 300, y: 200, width: 200, height: 100 },
+        ],
+        edges: [],
+      }),
+    )
+  const saved = async (reach: (path: string) => boolean) => {
+    world.saved = []
+    const drawing = { canvas: board(), palette: {}, path: '/s/Work/Board.canvas', root: '/s/Work' }
+    await exportCanvasSvg({ ...drawing, name: 'Board.canvas', trusted: true, reach }, undefined)
+    const text = (await world.saved[0]?.text()) ?? ''
+    return ['/s/Home/a.png', '/s/Home/b.png', '/s/Home/c.png', '/s/Work/d.png'].filter((one) =>
+      text.includes(`base64,${one}`),
+    )
+  }
+  test('carries no picture outside the reach, named in a card or placed as a file climbing out of its space', async () => {
+    expect(await saved((path) => path.startsWith('/s/Work/'))).toEqual(['/s/Work/d.png'])
+    expect(await saved(() => true)).toEqual(['/s/Home/a.png', '/s/Home/b.png', '/s/Home/c.png', '/s/Work/d.png'])
+  })
+  test('carries no page of a PDF outside the reach, placed by its whole path or climbing out of its space', async () => {
+    const papers = readCanvas(
+      JSON.stringify({
+        nodes: [
+          { id: 'e', type: 'file', file: '/s/Home/Secret.pdf', x: 0, y: 0, width: 200, height: 100 },
+          { id: 'f', type: 'file', file: '../Home/x.pdf', x: 0, y: 200, width: 200, height: 100 },
+        ],
+        edges: [],
+      }),
+    )
+    const pages = async (reach: (path: string) => boolean) => {
+      world.saved = []
+      const drawing = {
+        canvas: papers,
+        palette: {},
+        path: '/s/Work/Board.canvas',
+        root: '/s/Work',
+        name: 'Board.canvas',
+      }
+      await exportCanvasSvg({ ...drawing, trusted: true, reach }, undefined)
+      return ((await world.saved[0]?.text()) ?? '').match(/SE9NRQ/g)?.length ?? 0
+    }
+    expect(await pages((path) => path.startsWith('/s/Work/'))).toBe(0)
+    expect(await pages(() => true)).toBe(2)
+  })
+  test('made into a PDF for a reach, loads nothing it has not written in: no address in its styles, and a policy that allows none', async () => {
+    const card = `<div style="background:url('asset://localhost/${encodeURIComponent('/s/Home/x.png')}')">a</div>`
+    const canvas = readCanvas(
+      JSON.stringify({
+        nodes: [{ id: 'g', type: 'text', text: card, x: 0, y: 0, width: 200, height: 100 }],
+        edges: [],
+      }),
+    )
+    const printed = async (reach: (path: string) => boolean) => {
+      world.printed = []
+      const drawing = { canvas, palette: {}, path: '/s/Work/Board.canvas', root: '/s/Work', name: 'Board.canvas' }
+      await exportCanvasPdf({ ...drawing, trusted: true, reach }, undefined)
+      const html = world.printed[0] ?? ''
+      const policy = /Content-Security-Policy" content="([^"]*)"/.exec(html)?.[1] ?? ''
+      return [html.includes('Home'), /img-src[^;]*(\*|http|asset)/.test(policy)]
+    }
+    expect(await printed((path) => path.startsWith('/s/Work/'))).toEqual([false, false])
+    expect(await printed(EVERYWHERE)).toEqual([true, true])
+  })
+  test('leaves no address of a picture outside the reach in a page of pages, for the page to load itself', async () => {
+    const svg = `<svg><image href="asset://localhost/${encodeURIComponent('/s/Work/../Home/x.png')}"/></svg>`
+    expect(await inlinedSvg(svg, (path) => path.startsWith('/s/Work/'))).toBe('<svg><image href=""/></svg>')
   })
 })

@@ -1,3 +1,4 @@
+import { EVERYWHERE } from '@orden/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { decodePDFRawStream, type PDFArray, PDFDocument, type PDFRawStream } from 'pdf-lib'
 import { emptyPages, pagesFromPdf } from '@orden/markdown/pages'
@@ -86,6 +87,7 @@ const out = (canvas: Canvas) => ({
   name: 'Paper',
   path: '/notes/Paper.canvas',
   root: '/notes',
+  reach: EVERYWHERE,
 })
 async function paper(pages = 2): Promise<PDFDocument> {
   const doc = await PDFDocument.create()
@@ -170,6 +172,25 @@ describe('a paper locked by its owner', () => {
     expect(held.drawn[0]).not.toContain('<image')
     expect(busy.trouble).toBe(WORD)
     expect(held.asked).toEqual([])
+  })
+})
+describe('a paper outside the reach', () => {
+  const homeNote = (file: string) => ({
+    ...out(pagesFromPdf(file, SIZES)),
+    path: '/s/Work/Paper.pages',
+    root: '/s/Work',
+    reach: (path: string) => path.startsWith('/s/Work/'),
+  })
+  test('is left out of every sheet and is not read, by its whole path or climbing out of its space', async () => {
+    held.bytes = await (await paper()).save()
+    for (const file of ['/s/Home/Secret.pdf', '../Home/Secret.pdf']) {
+      await exportPagesSvg(homeNote(file), undefined)
+      expect(String(held.zipped[0]?.body), file).not.toContain('<image')
+      await pagesPdf(homeNote(file))
+      expect(held.at, file).toEqual([])
+    }
+    await exportPagesSvg({ ...homeNote('/s/Home/Secret.pdf'), reach: EVERYWHERE }, undefined)
+    expect(String(held.zipped[0]?.body)).toContain(`<image href="${PIXEL}"`)
   })
 })
 describe('a note shared on its own', () => {

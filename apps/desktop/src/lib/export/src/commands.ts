@@ -1,5 +1,5 @@
 import { choices } from '../../modes/src/api'
-import type { CommandExtension, DialogAnswer, ExportRun } from '@orden/contracts'
+import { type CommandExtension, type DialogAnswer, EVERYWHERE, type ExportRun, type Reach } from '@orden/contracts'
 import {
   EXPORT_FORMATS,
   type Exportable,
@@ -27,21 +27,21 @@ export function exportCommands(): Row[] {
   const shut = (rows: Row[]) => (frontShut() ? rows.map((one) => ({ ...one, disabled: true })) : rows)
   const open = note()
   const kind = exportKindOf(open ? { exports: TAB_KINDS[open.kind].exports, path: open.path } : null)
-  const noteOut = async (id: Exportable, answer: DialogAnswer | undefined) => {
+  const noteOut = async (id: Exportable, answer: DialogAnswer | undefined, reach: Reach) => {
     const m = await import('./exporters')
     const target = openTarget()
-    await m.runExport(id, target, await renderOptions(target), answer)
+    await m.runExport(id, target, await renderOptions(target, reach), answer)
   }
-  const drawingOut = async (id: ExportId, answer: DialogAnswer | undefined) => {
+  const drawingOut = async (id: ExportId, answer: DialogAnswer | undefined, reach: Reach) => {
     const picture = await import('../../plane/src/api')
-    const drawing = picture.drawingOf(openOut())
+    const drawing = picture.drawingOf(openOut(), reach)
     if (id === 'png') await picture.exportCanvasPng(drawing)
     else if (id === 'svg') await picture.exportCanvasSvg(drawing, answer)
     else if (id === 'pdf') await picture.exportCanvasPdf(drawing, answer)
   }
-  const pagesOut = async (id: ExportId, answer: DialogAnswer | undefined) => {
+  const pagesOut = async (id: ExportId, answer: DialogAnswer | undefined, reach: Reach) => {
     const out = await (await import('../../pages/src/api')).pagesOut()
-    const about = out.pagesOutOf(openOut())
+    const about = out.pagesOutOf(openOut(), reach)
     if (id === 'pdf') await out.exportPagesPdf(about, answer)
     else if (id === 'png') await out.exportPagesPng(about, answer)
     else if (id === 'svg') await out.exportPagesSvg(about, answer)
@@ -54,15 +54,15 @@ export function exportCommands(): Row[] {
   }
   const run =
     (id: ExportId): ExportRun =>
-    async (answer) => {
+    async (answer, reach = EVERYWHERE) => {
       if (id === 'pdf' && kind === 'note' && !answer && !(await pdfAsk.ask())) return null
       return busy.doing(
         'Exporting',
         async () => {
-          if (kind === 'canvas') await drawingOut(id, answer)
-          else if (kind === 'pages') await pagesOut(id, answer)
+          if (kind === 'canvas') await drawingOut(id, answer, reach)
+          else if (kind === 'pages') await pagesOut(id, answer, reach)
           else if (id === 'copy') await copyOut(answer)
-          else if (isNoteFormat(id)) await noteOut(id, answer)
+          else if (isNoteFormat(id)) await noteOut(id, answer, reach)
         },
         `export-${id}`,
       )

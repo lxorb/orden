@@ -1,4 +1,4 @@
-import type { PlaneShown } from '@orden/contracts'
+import { EVERYWHERE, type PlaneShown, type Reach } from '@orden/contracts'
 import { type InkStroke, readCanvas } from '@orden/markdown/canvas'
 import { settled } from '@orden/markdown/pages'
 import { lookedAt, seenIn } from './look'
@@ -9,14 +9,18 @@ import { inkPathOf } from './svg'
 import { nextTask } from '../../platform/src/api'
 import { canvasSvg, type Drawing } from './picture'
 
-export function drawingOf(open: {
-  text: string
-  name: string
-  path: string | null
-  root: string | null
-  trusted?: boolean
-}): Drawing {
+export function drawingOf(
+  open: {
+    text: string
+    name: string
+    path: string | null
+    root: string | null
+    trusted?: boolean
+  },
+  reach: Reach,
+): Drawing {
   return {
+    reach,
     canvas: readCanvas(open.text),
     palette: readPalette(document.documentElement),
     path: open.path,
@@ -36,7 +40,7 @@ async function unhurried(strokes: readonly InkStroke[], work: (stroke: InkStroke
   }
 }
 export async function planeSvg(plane: PlaneShown): Promise<string | null> {
-  const drawing = drawingOf(plane)
+  const drawing = drawingOf(plane, EVERYWHERE)
   if (!drawing.canvas.nodes.length && !drawing.canvas.ink.length) return null
   const look = plane.look
   const whole = look?.kind === 'top' ? settled(drawing.canvas) : drawing.canvas
@@ -45,7 +49,7 @@ export async function planeSvg(plane: PlaneShown): Promise<string | null> {
   if (look && !view) return null
   const canvas = view ? seenIn(whole, view) : whole
   await unhurried(canvas.ink, inkPathOf)
-  const faces = await pdfFaces(canvas.nodes, { note: plane.note, root: drawing.root })
+  const faces = await pdfFaces(canvas.nodes, { note: plane.note, root: drawing.root }, drawing.reach)
   const holder = document.createElement('div')
   holder.innerHTML = canvasSvg(canvas, drawing.palette, drawing.path, drawing.root, true, false, faces, view)
   const picture = holder.firstElementChild

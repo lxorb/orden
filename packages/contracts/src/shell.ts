@@ -63,7 +63,9 @@ export type TabKind = (typeof TAB_KINDS)[number]
 export const isTabKind = (value: unknown): value is TabKind =>
   typeof value === 'string' && (TAB_KINDS as readonly string[]).includes(value)
 export type DialogAnswer = (write: boolean) => Promise<string | null>
-export type ExportRun = (answer: DialogAnswer | undefined) => Promise<Error | null>
+export type Reach = (path: string) => boolean
+export const EVERYWHERE: Reach = () => true
+export type ExportRun = (answer: DialogAnswer | undefined, reach?: Reach) => Promise<Error | null>
 export interface CommandExtension {
   readonly id: string
   readonly label: string
@@ -75,7 +77,7 @@ export interface CommandExtension {
   readonly checked?: boolean
   readonly danger?: boolean
   readonly disabled?: boolean
-  readonly run: (answer?: DialogAnswer) => unknown
+  readonly run: (answer?: DialogAnswer, reach?: Reach) => unknown
 }
 export type SettingsSectionId =
   | 'general'

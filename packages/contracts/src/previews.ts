@@ -1,3 +1,4 @@
+import type { Reach } from './shell'
 export interface PreviewedTab {
   readonly id: string
   readonly doc: string
@@ -36,7 +37,12 @@ export interface NoteShown {
   readonly path: string | null
 }
 export interface NotePicturePort {
-  readonly png: (note: NoteShown, width: number, look?: 'light' | 'dark' | 'app') => Promise<Uint8Array | null>
+  readonly png: (
+    note: NoteShown,
+    width: number,
+    look: 'light' | 'dark' | 'app',
+    reach: Reach,
+  ) => Promise<Uint8Array | null>
 }
 export interface PreviewPorts {
   readonly 'terminal.previews': TerminalPreviewPort
