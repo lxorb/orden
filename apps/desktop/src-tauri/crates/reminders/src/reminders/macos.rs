@@ -25,10 +25,10 @@ use super::link::Act;
 use super::schedule::System;
 use super::{Planned, Words};
 
-pub(crate) const CATEGORY: &str = "orden.reminder";
-pub(crate) const DONE: &str = "done";
-pub(crate) const LATER: &str = "snooze-15";
-pub(crate) const HOUR: &str = "snooze-60";
+const CATEGORY: &str = "orden.reminder";
+const DONE: &str = "done";
+const LATER: &str = "snooze-15";
+const HOUR: &str = "snooze-60";
 const PATIENCE: Duration = Duration::from_secs(2);
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static WORDS: Mutex<Said> = Mutex::new((None, None));

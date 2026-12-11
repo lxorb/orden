@@ -33,9 +33,7 @@ static LISTING: Mutex<()> = Mutex::new(());
 static PROBLEMS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 static PENDING: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(RwLock::default);
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(20);
-#[cfg(not(feature = "electron"))]
 const PREINSTALLED: &str = "ublock-origin-lite";
-#[cfg(not(feature = "electron"))]
 const DECIDED: &str = ".preinstalled";
 static WOKEN: std::sync::Once = std::sync::Once::new();
 pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
@@ -151,7 +149,6 @@ fn kept_on(app: &AppHandle) -> Vec<String> {
         .map(|one| one.id)
         .collect()
 }
-#[cfg(not(feature = "electron"))]
 fn woken_where_opened(app: &AppHandle) {
     let waking = app.clone();
     orden_web::engine::when_a_store_opens(move |store| {
@@ -159,23 +156,6 @@ fn woken_where_opened(app: &AppHandle) {
         std::thread::spawn(move || chromium::woken(&app, Some(&store), &kept_on(&app)));
     });
 }
-#[cfg(feature = "electron")]
-pub fn preinstall(app: &AppHandle) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let Ok(root) = root(&app) else {
-            return;
-        };
-        for one in
-            library::read(&root).into_iter().filter(|one| one.enabled && library::ours(&root, one))
-        {
-            let folder = library::folder_of(&root, &one.id, &one.version);
-            land(&mut browser, &one, &folder);
-        }
-        changed(&app);
-    });
-}
-#[cfg(not(feature = "electron"))]
 pub fn preinstall(app: &AppHandle) {
     woken_where_opened(app);
     let Ok(decided) = root(app).map(|root| root.join(DECIDED)) else {
@@ -869,10 +849,7 @@ mod tests {
     fn every_load_and_removal_goes_through_the_global_web_data_first() {
         let source = include_str!("extensions.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let electron = code.split("#[cfg(feature = \"electron\")]\npub fn preinstall(").nth(1);
-        let electron = electron.unwrap_or_default().split("\n}\n").next().unwrap_or_default();
-        assert_eq!(code.matches("&mut browser").count(), 1);
-        assert_eq!(electron.matches("&mut browser").count(), 1);
+        assert_eq!(code.matches("&mut browser").count(), 0);
         assert_eq!(code.matches("fn browser(").count(), 1);
         assert_eq!(
             code.matches("&mut global(&app)").count() + code.matches("&mut global(app)").count(),
