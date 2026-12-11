@@ -49,6 +49,7 @@ export type CacheChange =
   | { t: 'unmessage'; chat: string; id: string }
   | { t: 'queue'; row: OutboxRow }
   | { t: 'unqueue'; id: string }
+  | { t: 'mark'; id: string; tries: number; refused: Refusal | null }
   | { t: 'draft'; draft: DraftRow }
   | { t: 'undraft'; chat: string }
   | { t: 'forget'; chat: string }
@@ -168,6 +169,11 @@ export class MemoryCache implements ChatCache {
         case 'unqueue':
           this.queued.delete(change.id)
           break
+        case 'mark': {
+          const row = this.queued.get(change.id)
+          if (row) this.queued.set(change.id, { ...row, tries: change.tries, refused: change.refused })
+          break
+        }
         case 'draft':
           this.drafted.set(change.draft.chat, change.draft)
           break

@@ -86,7 +86,7 @@ export class ChatEngine {
       changes.push({ t: 'forget', chat: id })
       for (const row of this.outbox.filter((one) => one.chat === id && !one.refused)) {
         row.refused = 'gone'
-        changes.push({ t: 'queue', row: { ...row } })
+        changes.push(markOf(row))
       }
     }
     await this.cache.write(changes)
@@ -308,7 +308,7 @@ export class ChatEngine {
       if (!again.has(row.id) || !row.refused) continue
       row.refused = null
       row.tries = 0
-      changes.push({ t: 'queue', row: { ...row } })
+      changes.push(markOf(row))
       chats.add(row.chat)
     }
     await this.cache.write(changes)
@@ -361,7 +361,7 @@ export class ChatEngine {
         if (answer === 'gone') {
           for (const row of kept) {
             row.refused = 'gone'
-            changes.push({ t: 'queue', row: { ...row } })
+            changes.push(markOf(row))
           }
         } else {
           const results = new Map(answer.results.map((one) => [one.id, one]))
@@ -376,7 +376,7 @@ export class ChatEngine {
                 later = true
                 row.tries += 1
               } else row.refused = result.refused
-              changes.push({ t: 'queue', row: { ...row } })
+              changes.push(markOf(row))
             } else if (result.seq === 0) {
               dropped.push(row.id)
             } else {
@@ -434,6 +434,9 @@ export class ChatEngine {
   tellRead(chat: string, seq: number, back: boolean): Promise<boolean> {
     return this.remote.read(chat, seq, back)
   }
+}
+function markOf(row: OutboxRow): CacheChange {
+  return { t: 'mark', id: row.id, tries: row.tries, refused: row.refused }
 }
 function needsOf(event: Event): string[] {
   const post = event.kind === 'schedule' ? event.post : event.kind === 'post' ? event : null

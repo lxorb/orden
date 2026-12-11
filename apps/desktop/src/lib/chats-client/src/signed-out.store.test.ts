@@ -63,6 +63,8 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       if (t === 'chat') file.chats.set(id, { ...change, read_seq: change.readSeq, complete: change.complete ? 1 : 0 })
       if (t === 'queue') file.outbox.set(id, { ...change, made_at: change.madeAt })
       if (t === 'unqueue') file.outbox.delete(id)
+      const waiting = file.outbox.get(id)
+      if (t === 'mark' && waiting) file.outbox.set(id, { ...waiting, tries: change.tries, refused: change.refused })
       if (t === 'draft') file.drafts.set(chat, change)
       if (t === 'undraft' || t === 'forget') file.drafts.delete(chat)
       if (t === 'forget') file.chats.delete(chat)

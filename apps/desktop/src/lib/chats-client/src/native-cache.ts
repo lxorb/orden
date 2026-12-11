@@ -89,6 +89,7 @@ function wired(change: CacheChange): Row {
       return { t: 'draft', ...change.draft }
     case 'unmessage':
     case 'unqueue':
+    case 'mark':
     case 'undraft':
     case 'forget':
       return change

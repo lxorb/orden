@@ -105,6 +105,11 @@ pub enum Change {
     Unqueue {
         id: String,
     },
+    Mark {
+        id: String,
+        tries: i64,
+        refused: Option<String>,
+    },
     Draft {
         chat: String,
         text: String,
@@ -386,6 +391,11 @@ fn apply(conn: &Connection, change: &Change) -> Result<(), Failed> {
             ],
         ),
         Change::Unqueue { id } => run(conn, "delete from outbox where id = ?", &[text(id)]),
+        Change::Mark { id, tries, refused } => run(
+            conn,
+            "update outbox set tries = ?, refused = ? where id = ?",
+            &[whole(*tries), maybe_text(refused.as_ref()), text(id)],
+        ),
         Change::Draft { chat, text: words, at } => run(
             conn,
             "insert or replace into drafts (chat, text, at) values (?, ?, ?)",
@@ -658,6 +668,26 @@ mod tests {
         write(&mut again, json!([{ "t": "unqueue", "id": "e1" }, { "t": "forget", "chat": "c" }]));
         assert_eq!(ask(&mut again, json!({ "t": "outbox" })).as_array().map(Vec::len), Some(1));
         assert_eq!(ask(&mut again, json!({ "t": "drafts" })), json!([]));
+    }
+    #[test]
+    fn a_mark_changes_a_waiting_row_and_never_brings_back_one_let_go() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut store = opened(&dir.path().join("a.chats.db"));
+        write(
+            &mut store,
+            json!([{ "t": "queue", "id": "e1", "chat": "c", "event": "{}", "madeAt": 1, "tries": 0 }]),
+        );
+        write(&mut store, json!([{ "t": "mark", "id": "e1", "tries": 2, "refused": "gone" }]));
+        let outbox = ask(&mut store, json!({ "t": "outbox" }));
+        assert_eq!(
+            (outbox[0]["tries"].clone(), outbox[0]["refused"].clone()),
+            (json!(2), json!("gone"))
+        );
+        write(&mut store, json!([{ "t": "mark", "id": "e1", "tries": 0 }]));
+        assert_eq!(ask(&mut store, json!({ "t": "outbox" }))[0]["refused"], json!(null));
+        write(&mut store, json!([{ "t": "unqueue", "id": "e1" }]));
+        write(&mut store, json!([{ "t": "mark", "id": "e1", "tries": 1, "refused": "role" }]));
+        assert_eq!(ask(&mut store, json!({ "t": "outbox" })), json!([]));
     }
     #[test]
     fn a_file_that_is_not_a_store_is_set_aside() {

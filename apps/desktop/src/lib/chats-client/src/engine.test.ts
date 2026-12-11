@@ -522,6 +522,28 @@ describe('a message taken back on its way (lxorb/orden-issues#2172)', () => {
     })
   })
 })
+describe('two windows on one outbox store (lxorb/orden-issues#2179)', () => {
+  test('an answer or a Try again in one window never brings back a row the other let go', async () => {
+    const account = new Account()
+    const cache = new MemoryCache()
+    const first = await device(account, 'user:ana', cache)
+    first.online = false
+    await first.engine.queue(CHAT, { kind: 'react', id: 'e1', target: 'nowhere', emoji: '👍', on: true })
+    await first.engine.queue(CHAT, { kind: 'react', id: 'e2', target: 'nowhere', emoji: '👋', on: true })
+    const second = await device(account, 'user:ana', cache)
+    await first.engine.drop(['e1'])
+    await second.engine.flush(CHAT)
+    expect(second.engine.pending(CHAT).map((row) => [row.id, row.refused])).toEqual([
+      ['e1', 'gone'],
+      ['e2', 'gone'],
+    ])
+    await first.engine.drop(['e2'])
+    await second.engine.retry(['e2'])
+    second.online = false
+    await second.engine.flush(CHAT)
+    expect(await cache.outbox()).toEqual([])
+  })
+})
 describe('an event about a message still on its way (lxorb/orden-issues#2179)', () => {
   test('waits for the post it names, so the account never meets it first', async () => {
     for (const about of ['edit', 'reply'] as const) {
