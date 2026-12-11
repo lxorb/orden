@@ -20,6 +20,10 @@
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string" }
+    },
+    "audited": {
+      "description": "Set by an audit that found the contract test says what the module owns and tests every promise it makes.",
+      "const": true
     }
   }
 }

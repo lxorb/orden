@@ -233,7 +233,7 @@ export function check(root = ROOT) {
     }
     const { json } = module
     for (const key of Object.keys(json)) {
-      if (!['name', 'layer', 'lang', 'api', 'dependsOn', 'pending'].includes(key)) {
+      if (!['name', 'layer', 'lang', 'api', 'dependsOn', 'pending', 'audited'].includes(key)) {
         problems.push(`${module.file}: unknown field '${key}'`)
       }
     }
@@ -245,6 +245,8 @@ export function check(root = ROOT) {
       problems.push(`${module.file}: 'layer' must be one of ${Object.keys(LAYERS).join(', ')}`)
     if (json.lang !== undefined && !['ts', 'rust'].includes(json.lang))
       problems.push(`${module.file}: 'lang' must be ts or rust`)
+    if (json.audited !== undefined && json.audited !== true)
+      problems.push(`${module.file}: 'audited' must be true, or left out until an audit`)
     if (json.api !== undefined && (typeof json.api !== 'string' || !json.api.startsWith('src/'))) {
       problems.push(`${module.file}: 'api' must name a file under src/`)
     }
