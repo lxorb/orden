@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-pub(crate) const NAME: &str = "CEF";
 const NO_ERROR_DIALOGS: &str = "--noerrdialogs";
 fn chromium_quiet() -> Vec<(String, Option<String>)> {
     vec![(NO_ERROR_DIALOGS.to_owned(), None)]
