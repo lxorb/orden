@@ -198,7 +198,7 @@ const { modes } = await import('../../modes/src/api')
 modes.confirmCopy = false
 await import('../../workspace-ports')
 const { sync } = await import('../../sync-store/src/api')
-const { unread } = await import('../../workspace/src/notices.svelte')
+const { gateNote, unread } = await import('../../workspace/src/notices.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
 const { isDraft } = await import('../../documents/src/api')
 type RemoteSpace = import('../../accounts/src/routes').RemoteSpace
@@ -571,11 +571,9 @@ describe('doing a file operation again', () => {
   })
 })
 describe('files dropped from outside', () => {
-  test('arrive in the folder, a folder with everything in it', async () => {
-    await workspace.bringIn(
-      [dropped('Trip/Trip.md', '# Trip'), dropped('Trip/map.png', 'PNG'), dropped('Beta.md', 'b')],
-      '/space/Work',
-    )
+  test('arrive in the folder, a folder with everything in it, and are named as landed', async () => {
+    const given = [dropped('Trip/Trip.md', '# Trip'), dropped('Trip/map.png', 'PNG'), dropped('Beta.md', 'b')]
+    expect(await workspace.bringIn(given, '/space/Work')).toEqual(given)
     expect(files.get('/space/Work/Trip/Trip.md')).toBe('# Trip')
     expect(files.get('/space/Work/Trip/map.png')).toBe('PNG')
     expect(sent).toContain('write_bytes /space/Work/Trip/map.png')
@@ -596,6 +594,26 @@ describe('files dropped from outside', () => {
       '/space/Work/Vault/.env.md',
       '/space/Work/Vault/Home.md',
     ])
+  })
+  test('every file lands under a name of its own where names differ only in case, in Unicode form or in how the folder is split', async () => {
+    const given = [
+      dropped('Trip/a.md', 'one'),
+      dropped('Trip/A.md', 'two'),
+      dropped('Trip\\a.md', 'three'),
+      dropped('Trip/caf\u00e9.md', 'four'),
+      dropped('Trip/cafe\u0301.md', 'five'),
+    ]
+    expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual(given)
+    const landed = [...files].filter(([path]) => path.startsWith('/space/Work/Trip/'))
+    expect(landed.map(([, words]) => words).sort()).toEqual(['five', 'four', 'one', 'three', 'two'])
+    expect(new Set(landed.map(([path]) => path.normalize('NFC').toLowerCase())).size).toBe(5)
+  })
+  test('name what landed before a file that would not read, and say why the rest did not', async () => {
+    const broken = { name: 'Big.md', arrayBuffer: () => Promise.reject(new Error('This file is too large')) }
+    const given = [dropped('One.md', 'one'), broken, dropped('Two.md', 'two')]
+    expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual([given[0]])
+    expect(gateNote.said).toBe('This file is too large')
+    gateNote.dismiss()
   })
   test('moved in from the file explorer, a folder comes whole, as its original goes', async () => {
     await workspace.bringIn([dropped('Vault/.git/HEAD', 'ref')], '/space/Work', true, true)

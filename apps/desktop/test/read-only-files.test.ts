@@ -35,6 +35,9 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       case 'write_note':
         files.set(path, text(args?.content))
         return undefined
+      case 'write_bytes':
+        files.set(path, new TextDecoder().decode(args?.bytes as Uint8Array))
+        return undefined
       case 'rename_note': {
         const from = text(args?.from)
         const held = files.get(from)

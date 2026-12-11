@@ -107,16 +107,20 @@ export async function trash(view: ExplorerView, paths: readonly string[], asked 
   if (!asked && outside.length && !(await mayChange(view, 'Delete', paths))) return
   await workspace.undone.batch(async () => {
     if (inside.length) await workspace.removeMany(inside, asked || outside.length > 0)
-    if (!outside.length) return
-    try {
-      record([{ op: 'trashed', tickets: await trashPaths(outside) }])
-    } catch (error) {
-      const stopped = error as Partial<Trashing>
-      if (stopped.went?.length) record([{ op: 'trashed', tickets: stopped.went }])
-      view.tell(stayedSaid(stopped.failed) ?? message(error, 'could not move this to the trash'))
-    }
+    if (outside.length) await toTrash(outside, (said) => view.tell(said))
   })
   await view.reload()
+}
+async function toTrash(paths: readonly string[], tell: (said: string) => void): Promise<boolean> {
+  try {
+    record([{ op: 'trashed', tickets: await trashPaths(paths) }])
+    return true
+  } catch (error) {
+    const stopped = error as Partial<Trashing>
+    if (stopped.went?.length) record([{ op: 'trashed', tickets: stopped.went }])
+    tell(stayedSaid(stopped.failed) ?? message(error, 'could not move this to the trash'))
+    return false
+  }
 }
 export async function removeForGood(view: ExplorerView, paths: readonly string[]) {
   if (!paths.length || !changeable(view)) return
@@ -188,12 +192,13 @@ export async function carry(
     if (into) {
       if (inside.length && how === 'move') went = await workspace.moveMany(inside, folder, false, settled)
       else if (inside.length) await workspace.copyMany(inside, folder, settled)
-      if (outside.length) await bringInto(outside, folder, how === 'move', tell)
+      if (outside.length) went = (await bringInto(outside, folder, how === 'move', tell)) && went
       return
     }
     const staying = how === 'move' ? inside : []
-    const stayed = await across([...outside, ...inside], folder, { how, clash, staying, fenced }, tell)
-    if (stayed.length) await workspace.removeMany(stayed, true)
+    const carried = await across([...outside, ...inside], folder, { how, clash, staying, fenced }, tell)
+    if (carried.stayed.length) await workspace.removeMany(carried.stayed, true)
+    went = carried.went
   })
   await view?.reload()
   return went
@@ -209,7 +214,7 @@ async function across(
   folder: string,
   { how, clash, staying, fenced }: Carrying,
   tell: (said: string) => void,
-): Promise<string[]> {
+): Promise<{ went: boolean; stayed: string[] }> {
   const label =
     how === 'move'
       ? sources.length === 1
@@ -223,7 +228,7 @@ async function across(
     done = await jobs.run(label, (id) => transfer(id, sources, folder, how, clash, staying, fenced))
   } catch (error) {
     tell(message(error, 'could not copy this'))
-    return []
+    return { went: false, stayed: [] }
   }
   const went = done.done.filter((one) => !one.stayed).map(({ from, to }) => ({ from, to }))
   const kept = done.done.filter((one) => one.stayed).map(({ from, to }) => ({ from, to }))
@@ -234,7 +239,7 @@ async function across(
   record(steps)
   const [failed] = done.failed
   if (failed) tell(`${nameOf(failed.path)}: ${failed.why}`)
-  return kept.map((one) => one.from)
+  return { went: !failed && !done.cancelled, stayed: kept.map((one) => one.from) }
 }
 async function clashFor(names: readonly string[]): Promise<Clash | null> {
   const [only, ...more] = names
@@ -254,31 +259,45 @@ async function clashFor(names: readonly string[]): Promise<Clash | null> {
   return answer === 'keep' || answer === 'replace' || answer === 'skip' ? answer : null
 }
 async function bringInto(paths: readonly string[], folder: string, moving: boolean, tell: (said: string) => void) {
-  const brought: PickedFile[] = []
-  const whole: string[] = []
+  const brought = new Map<string, PickedFile[]>()
+  const partly = new Set<string>()
+  const tops = takenNames([])
   for (const path of paths) {
-    try {
-      await gather(path, nameOf(path), brought)
-      whole.push(path)
-    } catch (error) {
-      tell(message(error, 'could not copy this'))
-    }
+    const top = freeName(tops, nameOf(path))
+    tops.add(top.toLowerCase())
+    const files: PickedFile[] = []
+    if (!(await gather(path, top, files))) partly.add(path)
+    brought.set(path, files)
   }
-  if (!brought.length) return
-  await workspace.bringIn(brought, folder, true, moving)
-  if (moving && whole.length) record([{ op: 'trashed', tickets: await trashPaths(whole) }])
+  if (moving) for (const path of partly) tell(`Not all of ${nameOf(path)} could be brought in, so it stays`)
+  const every = [...brought.values()].flat()
+  if (!every.length) return false
+  const landed = new Set(
+    await workspace.bringIn(every, folder, true, moving).catch((error: unknown) => {
+      tell(message(error, 'could not copy this'))
+      return []
+    }),
+  )
+  const whole = [...brought].flatMap(([path, files]) =>
+    !partly.has(path) && files.every((one) => landed.has(one)) ? [path] : [],
+  )
+  const binned = !moving || !whole.length || (await toTrash(whole, tell))
+  return binned && whole.length === paths.length
 }
-async function gather(path: string, under: string, into: PickedFile[]) {
+async function gather(path: string, under: string, into: PickedFile[]): Promise<boolean> {
   const listing = await listFolder(path).catch(() => null)
   if (!listing) {
     into.push(broughtFile(path, under))
-    return
+    return true
   }
+  let all = !listing.cut && listing.entries.length > 0
   for (const one of listing.entries) {
     const inner = joinPath(listing.path, one.name)
-    if (one.folder) await gather(inner, `${under}/${one.name}`, into)
+    if (one.kind === 'link') all = false
+    else if (one.folder) all = (await gather(inner, `${under}/${one.name}`, into)) && all
     else into.push(broughtFile(inner, `${under}/${one.name}`))
   }
+  return all
 }
 function broughtFile(path: string, under: string): PickedFile {
   const nested = under.includes('/')

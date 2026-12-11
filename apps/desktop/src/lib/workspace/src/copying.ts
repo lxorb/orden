@@ -1,8 +1,9 @@
 import type { PickedFile, Entry } from '@orden/contracts'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
-import { isPdfTarget } from '@orden/markdown/links'
+import { foldName, isPdfTarget } from '@orden/markdown/links'
+import { freePath } from '@orden/markdown/paths'
 import { copiesInto, folderNote, isFolderNote } from '../../tree/src/api'
-import { links, readsWords } from '../../link-index/src/api'
+import { links } from '../../link-index/src/api'
 import {
   copyName,
   isMarkdownPath,
@@ -16,7 +17,7 @@ import {
 import type { Protection } from '../../protect/src/api'
 import type { ItemMetaStore } from '../../space-kept/src/api'
 import type { Copied, FileActions } from '../../file-undo/src/api'
-import { copyPath, writeBytes, writeFile } from '../../file-writes/src/api'
+import { copyPath, writeBytes } from '../../file-writes/src/api'
 import { services } from './services'
 
 export interface Copies {
@@ -126,32 +127,49 @@ function partsOf(file: PickedFile): string[] {
 }
 export const withoutHousekeeping = (files: readonly PickedFile[]): PickedFile[] =>
   files.filter((file) => !isHousekeeping(partsOf(file).slice(1).join('/')))
-export async function bringIn(ws: Copies, files: readonly PickedFile[], into: string): Promise<string[]> {
-  const landed = new Map<string, Copied>()
+export async function bringIn(
+  ws: Copies,
+  files: readonly PickedFile[],
+  into: string,
+): Promise<{ landed: string[]; wrote: PickedFile[]; failed: unknown }> {
+  const made: Copied[] = []
+  const folders = new Map<string, Copied>()
+  const wrote: PickedFile[] = []
+  const taken = new Set<string>()
+  const freeIn = async (dir: string, wanted: string) => {
+    let name = await ws.freeNameOnDisk(dir, wanted)
+    while (taken.has(foldName(joinPath(dir, name)))) {
+      name = await ws.freeNameOnDisk(
+        dir,
+        freePath(name, (one) => taken.has(foldName(joinPath(dir, one)))),
+      )
+    }
+    return name
+  }
+  let failed: unknown = null
   try {
     for (const file of files) {
       const [top, ...rest] = partsOf(file)
       if (top === undefined) continue
-      let at = landed.get(top)
+      let at = rest.length ? folders.get(top) : undefined
       if (!at) {
-        const folder = rest.length > 0
-        at = { path: joinPath(into, await ws.freeNameOnDisk(into, top)), folder }
-        landed.set(top, at)
-        ws.showEntry(ws.freshEntry(at.path, folder))
+        at = { path: joinPath(into, await freeIn(into, top)), folder: rest.length > 0 }
+        made.push(at)
+        if (rest.length) folders.set(top, at)
+        ws.showEntry(ws.freshEntry(at.path, at.folder))
       }
-      const path = rest.length ? joinPath(at.path, rest.join('/')) : at.path
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      if (readsWords(path)) await wordsIn(path, new TextDecoder().decode(bytes))
-      else await writeBytes(path, bytes)
+      let path = rest.length ? joinPath(at.path, rest.join('/')) : at.path
+      if (taken.has(foldName(path))) path = joinPath(parent(path), await freeIn(parent(path), nameOf(path)))
+      taken.add(foldName(path))
+      await writeBytes(path, new Uint8Array(await file.arrayBuffer()))
       if (!rest.length && isPdfTarget(path)) {
         at.path = (await ws.pageNoteForPdf(path)) ?? path
       }
+      wrote.push(file)
     }
-  } finally {
-    if (landed.size) ws.undone.record({ kind: 'copy', made: [...landed.values()] })
+  } catch (error) {
+    failed = error
   }
-  return [...landed.values()].map((one) => one.path)
-}
-async function wordsIn(path: string, words: string): Promise<void> {
-  await writeFile(path, words)
+  if (made.length) ws.undone.record({ kind: 'copy', made })
+  return { landed: made.map((one) => one.path), wrote, failed }
 }

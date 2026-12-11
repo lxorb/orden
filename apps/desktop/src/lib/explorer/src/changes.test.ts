@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type { PickedFile } from '@orden/contracts'
 
 const crate = {
   trashPaths: vi.fn((paths: string[]) => Promise.resolve(paths.map((path) => ({ path, back: path, at: 1 })))),
@@ -15,12 +16,12 @@ const crate = {
         })),
         replaced: [],
         skipped: [],
-        failed: [],
+        failed: [] as { path: string; why: string }[],
         cancelled: false,
       }),
   ),
   deleteForGood: vi.fn(() => Promise.resolve()),
-  listFolder: vi.fn(() => Promise.reject(new Error('not a folder'))),
+  listFolder: vi.fn((_path: string): Promise<unknown> => Promise.reject(new Error('not a folder'))),
 }
 vi.mock('./commands', () => crate)
 const recorded: unknown[] = []
@@ -34,7 +35,7 @@ const workspace = {
   rename: vi.fn(() => Promise.resolve()),
   moveMany: vi.fn(() => Promise.resolve(true)),
   copyMany: vi.fn(() => Promise.resolve()),
-  bringIn: vi.fn(() => Promise.resolve()),
+  bringIn: vi.fn((files: PickedFile[]) => Promise.resolve(files)),
   loadTree: vi.fn(() => Promise.resolve()),
 }
 const fileClipboard = { paths: [] as string[], cut: false, hold: vi.fn() }
@@ -272,6 +273,108 @@ describe("a file explorer's changes", () => {
     )
     expect(crate.trashPaths).toHaveBeenCalledWith(['/home/me/Downloads/a.txt'])
     expect(crate.transfer).not.toHaveBeenCalled()
+  })
+  test('a move into a space bins only the originals brought in whole, and says it went only when all did', async () => {
+    const sources = ['/home/me/Downloads/a.txt', '/home/me/Music/a.txt', '/home/me/Music/b.txt']
+    const landing: Record<string, (files: PickedFile[]) => Promise<PickedFile[]>> = {
+      all: (files) => Promise.resolve(files),
+      none: () => Promise.resolve([]),
+      some: (files) => Promise.resolve(files.filter((one) => one.name !== 'b.txt')),
+      broke: () => Promise.reject(new Error('disk full')),
+    }
+    const seen: Record<string, { went: boolean; binned: string[]; names: string[] }> = {}
+    for (const [how, lands] of Object.entries(landing)) {
+      vi.clearAllMocks()
+      workspace.bringIn.mockImplementationOnce(lands)
+      const went = await carry(null, sources, '/home/me/Orden/Work', 'move')
+      seen[how] = {
+        went,
+        binned: crate.trashPaths.mock.calls.flatMap(([paths]) => paths),
+        names: (workspace.bringIn.mock.calls[0]?.[0] ?? []).map((one) => one.name),
+      }
+    }
+    const names = ['a.txt', 'a 2.txt', 'b.txt']
+    expect(seen).toEqual({
+      all: { went: true, binned: sources, names },
+      none: { went: false, binned: [], names },
+      some: { went: false, binned: sources.slice(0, 2), names },
+      broke: { went: false, binned: [], names },
+    })
+  })
+  test('a cut that went nowhere stays cut, into a space or out of one', async () => {
+    const cut = ['/home/me/Downloads/a.txt']
+    const pastes = [
+      { into: '/home/me/Orden/Work', fails: () => workspace.bringIn.mockResolvedValueOnce([]) },
+      { into: '/home/me/Music', fails: () => crate.transfer.mockRejectedValueOnce(new Error('denied')) },
+      {
+        into: '/home/me/Music',
+        fails: () =>
+          crate.transfer.mockResolvedValueOnce({
+            done: [],
+            replaced: [],
+            skipped: [],
+            failed: [{ path: cut[0] ?? '', why: 'in use' }],
+            cancelled: false,
+          }),
+      },
+      {
+        into: '/home/me/Music',
+        fails: () =>
+          crate.transfer.mockResolvedValueOnce({ done: [], replaced: [], skipped: [], failed: [], cancelled: true }),
+      },
+    ]
+    for (const { into, fails } of pastes) {
+      vi.clearAllMocks()
+      fails()
+      fileClipboard.paths = [...cut]
+      fileClipboard.cut = true
+      fileClipboard.hold.mockImplementationOnce(() => {
+        fileClipboard.paths = []
+      })
+      await paste(view(into) as never)
+      fileClipboard.paths = []
+      fileClipboard.cut = false
+      expect(fileClipboard.hold).toHaveBeenLastCalledWith(cut, true)
+      expect(crate.trashPaths).not.toHaveBeenCalled()
+    }
+  })
+  test('a folder moved into a space is binned only when all of it was found: an empty folder in it, one that would not list, a cut listing or a link keeps it', async () => {
+    const entry = (name: string, folder = false) => ({ name, folder, kind: folder ? 'folder' : 'file' })
+    const listings: Record<string, { entries: ReturnType<typeof entry>[]; cut?: boolean }> = {
+      '/home/me/Downloads/Full': { entries: [entry('a.txt'), entry('In', true)] },
+      '/home/me/Downloads/Full/In': { entries: [entry('b.txt')] },
+      '/home/me/Downloads/Hollow': { entries: [entry('a.txt'), entry('Empty', true)] },
+      '/home/me/Downloads/Hollow/Empty': { entries: [] },
+      '/home/me/Downloads/Long': { entries: [entry('a.txt')], cut: true },
+      '/home/me/Downloads/Linked': { entries: [entry('a.txt'), { ...entry('Up', true), kind: 'link' }] },
+    }
+    crate.listFolder.mockImplementation((path: string) => {
+      const one = listings[path]
+      return one ? Promise.resolve({ path, cut: false, ...one }) : Promise.reject(new Error('not a folder'))
+    })
+    const here = view()
+    const went = await carry(
+      here as never,
+      Object.keys(listings).filter((one) => one.split('/').length === 5),
+      '/home/me/Orden/Work',
+      'move',
+    )
+    expect(went).toBe(false)
+    expect(crate.trashPaths.mock.calls).toEqual([[['/home/me/Downloads/Full']]])
+    expect(here.tell.mock.calls).toEqual([
+      ['Not all of Hollow could be brought in, so it stays'],
+      ['Not all of Long could be brought in, so it stays'],
+      ['Not all of Linked could be brought in, so it stays'],
+    ])
+  })
+  test('a move into a space whose originals will not all go to the bin keeps those that went for undo, names the rest, and says it did not all go', async () => {
+    const sources = ['/home/me/Downloads/a.txt', '/home/me/Downloads/b.txt']
+    const ticket = { path: sources[0] ?? '', back: 'x', at: 1 }
+    crate.trashPaths.mockRejectedValueOnce({ went: [ticket], failed: [{ path: sources[1], why: 'b.txt: in use' }] })
+    const here = view()
+    await expect(carry(here as never, sources, '/home/me/Orden/Work', 'move')).resolves.toBe(false)
+    expect(recorded).toEqual([{ kind: 'outside', steps: [{ op: 'trashed', tickets: [ticket] }] }])
+    expect(here.tell).toHaveBeenCalledWith('b.txt: in use')
   })
   test('rename names that swap places through names of their own first, as one undo', async () => {
     await renameMany(view() as never, [

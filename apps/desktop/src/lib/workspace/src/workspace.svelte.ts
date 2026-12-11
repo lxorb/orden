@@ -71,7 +71,7 @@ import {
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
-import { carriedRows, busy, readTint, viewport } from '../../ui-kit/src/api'
+import { carriedRows, busy, message, readTint, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
 import type { Change } from '@orden/scan/search/replace'
@@ -2630,17 +2630,27 @@ class Workspace {
     }))
     await this.copied(await copyRows(this, rows), null)
   }
-  async bringIn(given: readonly PickedFile[], intoFolder: string, asked = false, whole = false) {
-    if (!(await this.writableAt(intoFolder))) return
+  async bringIn(given: readonly PickedFile[], intoFolder: string, asked = false, whole = false): Promise<PickedFile[]> {
+    if (!(await this.writableAt(intoFolder))) {
+      const { gateNote } = await import('./notices.svelte')
+      gateNote.show('This folder is shared with you to read')
+      return []
+    }
     const { bringIn, withoutHousekeeping } = await import('./copying')
     const files = whole ? given : withoutHousekeeping(given)
     if (!asked && files.length > 1 && modes.confirmCopy) {
       const { mayChange } = await import('./asking')
       const rows = files.map(({ name }) => ({ name, folder: false, files: 1 }))
-      if (!(await mayChange('Copy', rows, { to: intoFolder }))) return
+      if (!(await mayChange('Copy', rows, { to: intoFolder }))) return []
     }
     await this.nestFor(intoFolder, [])
-    await this.copied(await bringIn(this, files, intoFolder), intoFolder)
+    const { landed, wrote, failed } = await bringIn(this, files, intoFolder)
+    await this.copied(landed, intoFolder)
+    if (failed !== null) {
+      const { gateNote } = await import('./notices.svelte')
+      gateNote.show(message(failed, 'Not everything could be brought in'))
+    }
+    return wrote
   }
   samePdfIn(from: string, root: string): Promise<string | null> {
     return invoke<string | null>('same_pdf', { from, space: root }).catch(() => null)
