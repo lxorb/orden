@@ -10,6 +10,7 @@ pub const SIZE: u8 = 3;
 pub const END: u8 = 4;
 pub const TAKE: u8 = 5;
 pub const NAME: u8 = 6;
+pub const SEEN: u8 = 7;
 pub const TAKING: u8 = 1;
 pub const ASKING: u8 = 2;
 pub const HI: u8 = 10;

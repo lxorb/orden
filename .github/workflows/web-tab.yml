@@ -34,6 +34,8 @@ on:
       - scripts/mac-popups-drive.py
       - scripts/parity-motion-drive.py
       - scripts/parity-run.sh
+      - scripts/terminal-start-drive.py
+      - scripts/turn-drive.py
       - .github/workflows/web-tab.yml
   workflow_dispatch:
     inputs:
@@ -371,3 +373,14 @@ jobs:
               ;;
             *) python3 "${drive[@]}" ;;
           esac
+
+      - name: Every terminal shows its shell and turns into its explorer and back, on Windows
+        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' }}
+        timeout-minutes: 30
+        run: |
+          failed=0
+          for shell in powershell cmd; do
+            python scripts/terminal-start-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --shell "$shell" --out "terminals/start-$shell" || failed=1
+            python scripts/turn-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --shell "$shell" --out "terminals/turn-$shell" || failed=1
+          done
+          exit $failed

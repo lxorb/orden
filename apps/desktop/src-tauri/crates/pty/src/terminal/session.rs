@@ -238,6 +238,8 @@ impl Session {
         flow.unseen = flow.unseen.saturating_sub(bytes);
         drop(flow);
         self.stream.changed.notify_all();
+        let taken = u64::try_from(bytes).unwrap_or(u64::MAX).to_le_bytes();
+        let _ = self.input.send(wire::frame(wire::SEEN, &taken));
     }
     pub fn busy(&self) -> bool {
         process::busy(self.shell)
@@ -448,10 +450,19 @@ mod tests {
         let mut bytes = Vec::new();
         while let Ok(out) = heard.recv_timeout(until.saturating_duration_since(Instant::now())) {
             match out {
-                Out::Bytes(more) | Out::Screen(more, _, _) => {
+                Out::Bytes(more) => {
                     if String::from_utf8_lossy(&more).contains("\u{1b}[6n") {
                         typed(held, "\u{1b}[1;1R");
                     }
+                    if let Some(session) = held.lock().expect("the session").as_ref() {
+                        session.seen(more.len());
+                    }
+                    bytes.extend(more);
+                    if String::from_utf8_lossy(&bytes).contains(wanted) {
+                        break;
+                    }
+                }
+                Out::Screen(more, _, _) => {
                     bytes.extend(more);
                     if String::from_utf8_lossy(&bytes).contains(wanted) {
                         break;
@@ -464,6 +475,59 @@ mod tests {
             }
         }
         (String::from_utf8_lossy(&bytes).into_owned(), None)
+    }
+    fn printed_live(
+        held: &Held,
+        heard: &Receiver<Out>,
+        wanted: &str,
+        within: u64,
+    ) -> (String, String) {
+        let until = Instant::now() + Duration::from_secs(within);
+        let (mut retold, mut live) = (Vec::new(), Vec::new());
+        while let Ok(out) = heard.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            match out {
+                Out::Screen(more, _, _) => retold.extend(more),
+                Out::Bytes(more) => {
+                    if String::from_utf8_lossy(&more).contains("\u{1b}[6n") {
+                        typed(held, "\u{1b}[1;1R");
+                    }
+                    if let Some(session) = held.lock().expect("the session").as_ref() {
+                        session.seen(more.len());
+                    }
+                    live.extend(more);
+                    if String::from_utf8_lossy(&live).contains(wanted) {
+                        break;
+                    }
+                }
+                Out::Writer(_) => {}
+                Out::Exit(_) => break,
+            }
+        }
+        let shown = |bytes: &[u8]| String::from_utf8_lossy(bytes).escape_debug().to_string();
+        (shown(&retold), shown(&live))
+    }
+    #[test]
+    fn what_no_page_took_in_comes_live_to_the_next_so_its_questions_are_answered() {
+        let (_folder, place) = place();
+        let (first, parts) = Session::open(&place, "unread", 80, 24, || {
+            Ok(Fresh { launch: shell(), farewell: Vec::new(), label: hold::Label::default() })
+        })
+        .expect("a shell");
+        thread::sleep(Duration::from_millis(2500));
+        first.detach();
+        drop((first, parts));
+        thread::sleep(Duration::from_millis(300));
+        let (again, heard) = opened(&place, "unread", 80, 24);
+        let (retold, live) = printed_live(&again, &heard, "\u{0}never", 5);
+        let quiet = live.is_empty();
+        line(&again, SAYS_OK);
+        let (_, after) = printed_live(&again, &heard, "orden-ok", 20);
+        taken(&again).end();
+        assert!(
+            !quiet && after.contains("orden-ok"),
+            "the shell never answered: retold {retold:?}, live {live:?}, then {after:?}"
+        );
+        assert!(!retold.contains("[6n"), "a question no page answered was retold: {retold:?}");
     }
     fn taken(held: &Held) -> Session {
         held.lock().expect("the session").take().expect("running")
@@ -490,6 +554,7 @@ mod tests {
         let (held, heard) = opened(&place, "kept", 80, 24);
         line(&held, SAYS_OK);
         let _ = printed_until(&held, &heard, "orden-ok");
+        thread::sleep(Duration::from_millis(200));
         let first = taken(&held);
         let pid = first.pid().expect("a pid");
         assert!(first.fresh());
@@ -589,6 +654,7 @@ mod tests {
         let (held, heard) = opened(&place, "full", 80, 24);
         line(&held, r"printf '\033[?1049h\033[?1000hfull-''screen'");
         let _ = printed_until(&held, &heard, "full-screen");
+        thread::sleep(Duration::from_millis(200));
         let first = taken(&held);
         first.detach();
         drop(first);

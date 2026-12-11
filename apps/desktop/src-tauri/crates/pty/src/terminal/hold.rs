@@ -164,15 +164,17 @@ impl Ring {
         let end = skip.saturating_add(most).min(self.bytes.len());
         self.bytes.range(skip..end).copied().collect()
     }
-    fn whole(&self) -> Vec<u8> {
+    fn until(&self, at: u64) -> Vec<u8> {
+        let end = usize::try_from(at.saturating_sub(self.start)).unwrap_or(usize::MAX);
         let mut out = self.base.prelude();
-        out.extend(self.bytes.iter());
+        out.extend(self.bytes.range(..end.min(self.bytes.len())));
         out
     }
 }
 struct Client {
     id: u64,
     at: u64,
+    taken: u64,
     writer: bool,
     told: bool,
 }
@@ -182,6 +184,7 @@ struct State {
     clients: Vec<Client>,
     next: u64,
     size: (u16, u16),
+    taken: u64,
     exit: Option<i64>,
     exited: Option<Instant>,
     last: u64,
@@ -210,6 +213,14 @@ impl State {
         for one in &mut self.clients {
             one.writer = one.id == id;
         }
+    }
+    fn took(&mut self, id: u64, count: u64) {
+        let Some(client) = self.client(id) else {
+            return;
+        };
+        client.taken = client.taken.saturating_add(count).min(client.at);
+        let taken = client.taken;
+        self.taken = self.taken.max(taken);
     }
     fn gone(&mut self, id: u64) {
         self.clients.retain(|one| one.id != id);
@@ -500,8 +511,8 @@ fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
                 one.writer = false;
             }
         }
-        let at = state.ring.end();
-        state.clients.push(Client { id, at, writer, told: writer });
+        let at = state.taken.clamp(state.ring.start, state.ring.end());
+        state.clients.push(Client { id, at, taken: at, writer, told: writer });
         let hi = wire::Hi {
             v: wire::VERSION,
             holder: std::process::id(),
@@ -514,7 +525,7 @@ fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
             exit: state.exit,
         };
         let nudge = writer && state.ring.start > 0 && state.exit.is_none();
-        (id, hi, state.ring.whole(), nudge.then_some(state.size))
+        (id, hi, state.ring.until(at), nudge.then_some(state.size))
     };
     holder.changed.notify_all();
     let sending = Arc::clone(holder);
@@ -552,6 +563,11 @@ fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
             }
             Ok((wire::END, _)) => end(holder),
             Ok((wire::NAME, body)) => renamed(holder, &body),
+            Ok((wire::SEEN, body)) => {
+                if let Ok(count) = <[u8; 8]>::try_from(body.as_slice()) {
+                    holder.lock().took(id, u64::from_le_bytes(count));
+                }
+            }
             Ok(_) => {}
             Err(_) => break,
         }
@@ -890,8 +906,11 @@ pub mod tests {
         ring.push(&vec![b'x'; KEPT]);
         assert_eq!(ring.bytes.len(), KEPT);
         assert_eq!(ring.end(), KEPT as u64 + 8);
-        let whole = ring.whole();
+        let whole = ring.until(ring.end());
         assert!(whole.starts_with(b"\x1b[?1049hxxx"));
+        assert_eq!(whole.len(), 8 + KEPT);
+        assert_eq!(ring.until(ring.end() - 3).len(), 8 + KEPT - 3);
+        assert_eq!(ring.until(0), b"\x1b[?1049h".to_vec());
         assert_eq!(ring.after(ring.end() - 3, 10), b"xxx".to_vec());
     }
 }
