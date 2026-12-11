@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
 import {
   answerNextDialog,
   assetType,
@@ -401,6 +401,15 @@ describe('an invariant, stated by its name alone', () => {
       expect(invoke).not.toHaveBeenCalled()
       expect(logged(app.recentLog())).toEqual([])
     }
+  })
+  test('takes only a literal as its name, so no data can be put into a report', () => {
+    expectTypeOf<Parameters<typeof stands<'a pane holds its tab'>>[1]>().toEqualTypeOf<'a pane holds its tab'>()
+    expectTypeOf<Parameters<typeof stands<'a pane holds its tab' | 'a tab has one owner'>>[1]>().toEqualTypeOf<
+      'a pane holds its tab' | 'a tab has one owner'
+    >()
+    expectTypeOf<Parameters<typeof stands<string>>[1]>().toBeNever()
+    expectTypeOf<Parameters<typeof stands<`tab ${string}`>>[1]>().toBeNever()
+    expectTypeOf<Parameters<typeof stands<`${number}`>>[1]>().toBeNever()
   })
   test('a broken one throws with its name under test and in development', () => {
     expect(() => stands(false, 'a pane holds its tab')).toThrow('a pane holds its tab')

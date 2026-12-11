@@ -1,8 +1,10 @@
 import { log } from './log'
 import { invoke, isDesktop } from './tauri'
 
+type Literal<N extends string> = Record<never, never> extends Record<N, true> ? never : N
+
 const said = new Set<string>()
-export function stands(holds: boolean, name: string): boolean {
+export function stands<N extends string>(holds: boolean, name: Literal<N>): boolean {
   if (holds) return true
   if (import.meta.env.DEV) throw new Error(`invariant broken: ${name}`)
   if (said.has(name)) return false
