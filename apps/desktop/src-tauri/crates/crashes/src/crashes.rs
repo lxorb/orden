@@ -22,12 +22,15 @@ const FOLDER: &str = "crash-reports";
 const TOLD: &str = "orden://crash-report";
 const CLAIM: Duration = Duration::from_secs(120);
 const MOST_JS: usize = 10;
+const MOST_PAGE_INVARIANTS: usize = 10;
+const INVARIANT: &str = "invariant";
 const ALIVE_EVERY: Duration = Duration::from_secs(30);
 const DRILL: &str = "ORDEN_CRASH_DRILL";
 const QUIET: [&str; 4] = ["write_log", "crash_alive", "crash_context", "crash_reports_waiting"];
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static CLAIMED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 static JS_SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static PAGE_INVARIANTS_SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static ALIVE_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static REFUSED: Mutex<u64> = Mutex::new(0);
 pub struct Engine {
@@ -93,6 +96,9 @@ pub fn start(app: &AppHandle, engine_name: &str) {
     stacks::start();
     stacks::mark_main();
     panics::install();
+    orden_base::invariant::reported_by(|name| {
+        let _ = invariants().send(name);
+    });
     native::install(&dir, &version);
     let before =
         exit::Before { last: exit::read(&dir), booted: exit::booted(), version: version.clone() };
@@ -156,6 +162,12 @@ fn ends() -> &'static std::sync::mpsc::Sender<Ended> {
     static ENDS: OnceLock<std::sync::mpsc::Sender<Ended>> = OnceLock::new();
     ENDS.get_or_init(|| orden_base::lane::lane(ended_report))
 }
+fn invariants() -> &'static std::sync::mpsc::Sender<&'static str> {
+    static INVARIANTS: OnceLock<std::sync::mpsc::Sender<&'static str>> = OnceLock::new();
+    INVARIANTS.get_or_init(|| {
+        orden_base::lane::lane(|name| report::keep_now(&invariant_report(name), false))
+    })
+}
 fn ended_report(ended: Ended) {
     std::thread::sleep(OUTLIVED);
     report::keep_now(&ended_page(ended), false);
@@ -192,7 +204,10 @@ pub fn crash_reports_waiting() -> Vec<Report> {
     let Some(dir) = dir() else {
         return Vec::new();
     };
-    report::waiting_in(&dir).into_iter().filter(|one| !claimed(&one.id)).collect()
+    to_send(&dir).into_iter().filter(|one| !claimed(&one.id)).collect()
+}
+pub fn to_send(dir: &std::path::Path) -> Vec<Report> {
+    report::waiting_in(dir).into_iter().filter(|one| one.kind != INVARIANT).collect()
 }
 #[tauri::command(async)]
 pub fn crash_hang_ended() -> bool {
@@ -212,17 +227,14 @@ pub fn crash_report_sent(id: String) -> Result<(), String> {
 pub fn crash_report_unsent(id: String) {
     unclaimed(&id);
 }
-fn first_seen(message: &str) -> bool {
-    let mut held = JS_SEEN.held();
+fn first_seen(seen: &Mutex<Option<HashSet<String>>>, most: usize, said: String) -> bool {
+    let mut held = seen.held();
     let seen = held.get_or_insert_with(HashSet::new);
-    if seen.len() >= MOST_JS {
-        return false;
-    }
-    seen.insert(message.chars().take(160).collect())
+    seen.len() < most && seen.insert(said)
 }
 pub fn js_report(message: &str, stack: &str) -> Option<Report> {
     let first = message.lines().next().unwrap_or_default().trim();
-    if first.is_empty() || !first_seen(first) {
+    if first.is_empty() || !first_seen(&JS_SEEN, MOST_JS, first.chars().take(160).collect()) {
         return None;
     }
     let mut report = report::fresh("js", first);
@@ -233,6 +245,23 @@ pub fn js_report(message: &str, stack: &str) -> Option<Report> {
 #[tauri::command(async)]
 pub fn crash_report_js(message: String, stack: String) {
     if let Some(report) = js_report(&message, &stack) {
+        report::keep(&report, false);
+    }
+}
+pub fn invariant_report(name: &str) -> Report {
+    report::fresh(INVARIANT, name)
+}
+pub fn page_invariant_report(name: &str) -> Option<Report> {
+    let plain: String =
+        name.chars().filter(|one| one.is_alphanumeric() || " .,_'-".contains(*one)).collect();
+    let name: String = plain.trim().chars().take(200).collect();
+    let first =
+        !name.is_empty() && first_seen(&PAGE_INVARIANTS_SEEN, MOST_PAGE_INVARIANTS, name.clone());
+    first.then(|| invariant_report(&name))
+}
+#[tauri::command(async)]
+pub fn crash_report_invariant(name: String) {
+    if let Some(report) = page_invariant_report(&name) {
         report::keep(&report, false);
     }
 }

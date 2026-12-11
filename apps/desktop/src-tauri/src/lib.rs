@@ -231,6 +231,7 @@ macro_rules! desktop_commands {
             orden_crashes::crashes::crash_report_sent,
             orden_crashes::crashes::crash_report_unsent,
             orden_crashes::crashes::crash_report_js,
+            orden_crashes::crashes::crash_report_invariant,
             orden_crashes::crashes::crash_alive,
             orden_crashes::crashes::crash_context,
             orden_crashes::crashes::crash_leaving,

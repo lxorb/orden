@@ -339,6 +339,7 @@ jobs:
           else
             cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey
           fi
+          CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --manifest-path $M -p orden-base --release --test contract
 
   windows-probe:
     needs: plan

@@ -1,7 +1,8 @@
 use std::path::Path;
 use std::sync::mpsc::channel;
+use std::sync::Mutex;
 
-use orden_base::{carry, clock, labels, lane, paths, sent};
+use orden_base::{carry, clock, invariant, labels, lane, paths, sent, Held as _};
 use tauri::ipc::InvokeBody;
 
 #[test]
@@ -64,4 +65,34 @@ fn bytes_come_raw_or_as_numbers() {
 fn a_moment_is_written_the_iso_way() {
     assert_eq!(clock::iso(0), "1970-01-01T00:00:00.000Z");
     assert!(clock::now() > 1_700_000_000_000);
+}
+static HEARD: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+fn heard(name: &'static str) {
+    HEARD.held().push(name);
+}
+fn times(name: &str) -> usize {
+    HEARD.held().iter().filter(|one| **one == name).count()
+}
+#[cfg(debug_assertions)]
+#[test]
+fn in_a_debug_build_a_broken_invariant_fails_loudly_and_its_name_is_reported_once() {
+    invariant::reported_by(heard);
+    for _ in 0..2 {
+        let broke = std::panic::catch_unwind(|| invariant::stands(false, "a debug invariant"));
+        let said = broke.expect_err("a panic").downcast::<String>().expect("a message");
+        assert!(said.contains("a debug invariant"));
+    }
+    assert_eq!(times("a debug invariant"), 1);
+    assert!(invariant::stands(true, "a kept invariant"));
+    assert_eq!(times("a kept invariant"), 0);
+}
+#[cfg(not(debug_assertions))]
+#[test]
+fn in_a_release_build_a_broken_invariant_answers_false_and_its_name_is_reported_once() {
+    invariant::reported_by(heard);
+    assert!(!invariant::stands(false, "a release invariant"));
+    assert!(!invariant::stands(false, "a release invariant"));
+    assert_eq!(times("a release invariant"), 1);
+    assert!(invariant::stands(true, "a kept invariant"));
+    assert_eq!(times("a kept invariant"), 0);
 }
