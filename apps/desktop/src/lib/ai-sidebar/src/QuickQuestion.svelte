@@ -273,7 +273,12 @@
 {/snippet}
 
 {#if quick.open && docked}
-  <section class="side" aria-label="Side chat" transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
+  <section
+    class="side"
+    data-chat-view
+    aria-label="Side chat"
+    transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
+  >
     <header class="head">
       <span class="name">Side chat</span>
       <button class="drop" title="Hide" aria-label="Hide the side chat" onclick={() => quick.close()}>

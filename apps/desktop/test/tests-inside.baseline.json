@@ -168,7 +168,7 @@
   "apps/desktop/src/lib/ai-providers/test/contract.test.ts": 2,
   "apps/desktop/src/lib/ai-sidebar/src/Answer-still.effect.test.ts": 1,
   "apps/desktop/src/lib/ai-sidebar/src/Answer.effect.test.ts": 2,
-  "apps/desktop/src/lib/ai-sidebar/src/ChatPanel-trouble.effect.test.ts": 5,
+  "apps/desktop/src/lib/ai-sidebar/src/ChatPanel-trouble.effect.test.ts": 4,
   "apps/desktop/src/lib/ai-sidebar/src/Composer.effect.test.ts": 6,
   "apps/desktop/src/lib/ai-sidebar/src/Conversation-edit.effect.test.ts": 4,
   "apps/desktop/src/lib/ai-sidebar/src/Conversation-redraws.effect.test.ts": 5,

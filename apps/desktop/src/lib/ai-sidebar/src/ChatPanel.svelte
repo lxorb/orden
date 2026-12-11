@@ -37,7 +37,7 @@
   setHost(host)
   let turning = $state(false)
   const bound = $derived(!tab || (tab.address ?? null) === (chat.head?.kept ? chat.head.id : null))
-  const shown = $derived(bound || turning || chat.host === host)
+  const shown = $derived(!turning && (bound || chat.host === host))
   const front = $derived(
     !!tab && workspace.panes.focusedId === tab.paneId && workspace.panes.at(tab.paneId)?.activeTabId === tab.id,
   )
@@ -57,6 +57,7 @@
     })
   })
   let root = $state<HTMLElement>()
+  let conversation = $state<HTMLElement>()
   let composer = $state<{ addFiles: (files: readonly File[]) => void }>()
   let railed = $state(railOpen())
   const ready = $derived(ai.providerFor('ask') !== null)
@@ -99,6 +100,10 @@
       { label: 'Archive', icon: Archive, run: () => chat.archive() },
       { label: 'Delete', icon: Trash2, danger: true, run: () => void chat.remove() },
     ])
+  }
+  function answerKeys(event: KeyboardEvent) {
+    const view = event.target instanceof Element ? event.target.closest('[data-chat-view]') : null
+    if (view && view === conversation) answerByKeys(event, chat.turns, (id, allow) => crateAnswers.answer(id, allow))
   }
   function claim() {
     if (chat.host !== host) {
@@ -166,7 +171,7 @@
   bind:this={root}
   onfocusin={claim}
   onpointerdown={claim}
-  onkeydowncapture={(event) => answerByKeys(event, chat.turns, (id, allow) => crateAnswers.answer(id, allow))}
+  onkeydowncapture={answerKeys}
   data-chat-drop=""
   use:dropOver={(event) => {
     if (isTreeDrag(event.dataTransfer) || (composer && carriesFiles(event.dataTransfer))) event.preventDefault()
@@ -201,10 +206,12 @@
         </header>
       {/if}
       {#if !shown}
-        <button class="elsewhere" onclick={claim}>
-          <span>{tab?.name ?? 'Untitled'}</span>
-          <span class="hint">Click to continue this chat here</span>
-        </button>
+        {#if !turning}
+          <button class="elsewhere" onclick={claim}>
+            <span>{tab?.name ?? 'Untitled'}</span>
+            <span class="hint">Click to continue this chat here</span>
+          </button>
+        {/if}
       {:else if listing}
         <Threads quiet={chat.host !== host} />
       {:else if session !== null}
@@ -223,13 +230,15 @@
       {:else if fetching}
         <EngineOffer />
       {:else}
-        <Conversation {ongoto} {ready} />
-        {#if ready && side.of !== null && side.of === head?.id && chat.host === host}
-          <QuickQuestion quick={side} docked />
-        {/if}
-        {#if ready}
-          <Composer bind:this={composer} />
-        {/if}
+        <div class="conversation" data-chat-view bind:this={conversation}>
+          <Conversation {ongoto} {ready} />
+          {#if ready && side.of !== null && side.of === head?.id && chat.host === host}
+            <QuickQuestion quick={side} docked />
+          {/if}
+          {#if ready}
+            <Composer bind:this={composer} />
+          {/if}
+        </div>
       {/if}
       {#snippet failed(_error, reset)}
         <AiTrouble onretry={reset} />
@@ -258,6 +267,9 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+  }
+  .conversation {
+    display: contents;
   }
   .elsewhere {
     margin: auto;
