@@ -2129,6 +2129,23 @@ describe('to-dos and bases', () => {
     ).toMatchObject({ result: { labels: ['c', 'b'] } })
     await todos.remove(id)
   })
+  test('a tick sent again with the date it was read on does not tick the next date', async () => {
+    const { todos } = await import('../src/lib/tasks-model/src/api')
+    const added = await onTodos('add_task', { text: 'Pay rent', deadline: '2026-11-15', repeat: 'every month' })
+    const id = (added as { result: { id: string } }).result.id
+    const tick = { id, done: true, occurrence: '2026-11-15' }
+    expect(await onTodos('update_task', tick)).toMatchObject({ result: { deadline: '2026-12-15', done: false } })
+    const again = await onTodos('update_task', tick)
+    expect(again).toMatchObject({ code: 'rev_changed' })
+    expect(JSON.stringify(again)).toContain('do not tick it again')
+    expect(await onTodos('update_task', { ...tick, occurrence: 'next week' })).toMatchObject({
+      code: 'bad_arguments',
+    })
+    const rent = todos.todos.filter((one) => one.title === 'Pay rent')
+    expect(rent.filter((one) => one.done).map((one) => one.deadline)).toEqual(['2026-11-15'])
+    expect(todos.todo(id)?.deadline).toBe('2026-12-15')
+    for (const one of rent) await todos.remove(one.id)
+  })
   test('an agent kept to some spaces reaches no todo, one granted every space reaches them all', async () => {
     const { todos } = await import('../src/lib/tasks-model/src/api')
     const kept = await todos.add({ title: 'Hidden plan' })

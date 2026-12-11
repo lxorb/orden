@@ -35,6 +35,7 @@ export interface Todo {
 }
 export type TodoPatch = Partial<Omit<Todo, 'id' | 'created' | 'doneAt'>>
 export type TodoChange = TodoPatch | ((now: Todo) => TodoPatch)
+export const occurrenceOf = (todo: Pick<Todo, 'start' | 'deadline'>): string | null => todo.deadline ?? todo.start
 export const LIMITS = {
   title: 500,
   description: 8000,

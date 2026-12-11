@@ -15,7 +15,7 @@ interface Asked {
 export interface PhoneHost {
   add(words: string): void
   open(id: string): void
-  tick(id: string): void
+  tick(id: string, seen?: string): void
   go(to: TodoScreen | TodoView): void
 }
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -68,13 +68,13 @@ export function planOf(todos: readonly Todo[], now: number, before: number): str
     words: { done: 'Done', snooze: 'Snooze', channel: 'Reminders' },
   })
 }
-export function pressesOf(json: string): { act: string; id: string }[] {
+export function pressesOf(json: string): { act: string; id: string; hash: string }[] {
   const held = read(json)
   if (!Array.isArray(held)) return []
   return held.flatMap((one: unknown) => {
     if (typeof one !== 'object' || one === null) return []
-    const { act, path } = one as { act?: unknown; path?: unknown }
-    return words(path) ? [{ act: words(act), id: words(path) }] : []
+    const { act, path, hash } = one as { act?: unknown; path?: unknown; hash?: unknown }
+    return words(path) ? [{ act: words(act), id: words(path), hash: words(hash) }] : []
   })
 }
 export function widgetOf(todos: readonly Todo[], today: string): string {

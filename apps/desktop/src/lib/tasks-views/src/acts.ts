@@ -2,6 +2,7 @@ import type { TypedTodo } from '@orden/bases/language'
 import { todoAi } from '@orden/contracts'
 import {
   fittedDescription,
+  occurrenceOf,
   placedBetween,
   titledOf,
   todos,
@@ -33,15 +34,16 @@ export async function addTodo(shown: Shown, title: string, patch: TodoPatch = {}
   const made = await todos.add({ ...titledOf(title), ...patch, labels })
   return made.ok ? made.value : null
 }
-export async function patchTodo(id: string, patch: TodoChange): Promise<string | null> {
-  const kept = await todos.update(id, patch)
+export async function patchTodo(id: string, patch: TodoChange, seen?: string | null): Promise<string | null> {
+  const kept = await todos.update(id, patch, seen)
   return kept.ok ? null : kept.error.message
 }
-export async function tickTodos(shown: Shown, ids: readonly string[], done: boolean): Promise<void> {
-  if (done && !shown.showDone) for (const id of ids) shown.linger(id)
-  const failed = await Promise.all(ids.map((id) => patchTodo(id, { done })))
-  if (!done || failed.every((one) => one !== null)) return
-  undoToast.offer('done', () => Promise.all(ids.map((id) => patchTodo(id, { done: false }))))
+export async function tickTodos(shown: Shown, seen: readonly Todo[], done: boolean): Promise<void> {
+  if (done && !shown.showDone) for (const one of seen) shown.linger(one.id)
+  const failed = await Promise.all(seen.map((one) => patchTodo(one.id, { done }, occurrenceOf(one))))
+  const acted = seen.filter((_, at) => failed[at] === null)
+  if (!done || !acted.length) return
+  undoToast.offer('done', () => Promise.all(acted.map((one) => patchTodo(one.id, { done: false }))))
 }
 export async function patchTodos(ids: readonly string[], patch: TodoPatch): Promise<void> {
   await Promise.all(ids.map((id) => patchTodo(id, patch)))

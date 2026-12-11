@@ -1,5 +1,5 @@
 import { localDate } from '../../platform/src/api'
-import type { Todo } from './todo'
+import { occurrenceOf, type Todo } from './todo'
 
 export const REMIND_AT = 9
 export const REMINDERS_MOST = 64
@@ -25,7 +25,7 @@ export function remindersOf(todos: readonly Todo[], now: number, before: number,
   if (before < 0) return []
   return todos
     .flatMap((one) => {
-      const day = one.done ? null : (one.deadline ?? one.start)
+      const day = one.done ? null : occurrenceOf(one)
       if (day === null) return []
       const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
       const due = one.deadline !== null
@@ -38,7 +38,7 @@ export function remindersOf(todos: readonly Todo[], now: number, before: number,
           ? 'today'
           : `at ${localDate(new Date(year, month - 1, date, hour, minute), { hour: 'numeric', minute: '2-digit' })}`
       const body = `${due ? 'Due' : 'Starts'} ${when}`
-      return [{ id: idOf(one.id, at), at, title: one.title, body, space: '', path: one.id, hash: '', line: 0 }]
+      return [{ id: idOf(one.id, at), at, title: one.title, body, space: '', path: one.id, hash: day, line: 0 }]
     })
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))
     .slice(0, most)
@@ -48,7 +48,13 @@ export function samePlan(a: readonly Reminder[], b: readonly Reminder[]): boolea
     a.length === b.length &&
     a.every((one, at) => {
       const other = b[at]
-      return one.id === other?.id && one.at === other.at && one.title === other.title && one.body === other.body
+      return (
+        one.id === other?.id &&
+        one.at === other.at &&
+        one.title === other.title &&
+        one.body === other.body &&
+        one.hash === other.hash
+      )
     })
   )
 }

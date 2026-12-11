@@ -57,7 +57,7 @@ export function followPresses(host: PhoneHost): () => void {
     said(alarms, (word) => {
       void alarms.taken(word).then((json) => {
         for (const press of pressesOf(json)) {
-          if (press.act === 'done') host.tick(press.id)
+          if (press.act === 'done') host.tick(press.id, press.hash || undefined)
           else if (press.act === 'open') host.open(press.id)
         }
       })

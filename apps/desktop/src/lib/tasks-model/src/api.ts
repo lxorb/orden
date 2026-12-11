@@ -8,6 +8,7 @@ export {
   priorityTone,
   type Priority,
   type Todo,
+  occurrenceOf,
   type TodoChange,
   type TodoPatch,
   titledOf,

@@ -118,7 +118,10 @@ export async function updateTodo(args: Said, id: string) {
     ...patch,
     labels: [...(patch.labels ?? now.labels).filter((one) => !removing.includes(one)), ...adding],
   })
-  const kept = await todos.update(id, adding.length || removing.length ? labelled : patch)
-  if (!kept.ok) throw new Refused('bad_arguments', kept.error.message)
-  return todoOut(kept.value)
+  const seen = whenArg(args, 'occurrence')
+  if (seen && !/^\d{4}-\d{2}-\d{2}$/.test(seen)) throw new Refused('bad_arguments', 'occurrence is a day as YYYY-MM-DD')
+  const kept = await todos.update(id, adding.length || removing.length ? labelled : patch, seen)
+  if (kept.ok) return todoOut(kept.value)
+  if (kept.error.kind !== 'conflict') throw new Refused('bad_arguments', kept.error.message)
+  throw new Refused('rev_changed', `${kept.error.message}: that date is done, so do not tick it again`)
 }

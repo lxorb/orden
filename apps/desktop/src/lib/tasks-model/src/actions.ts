@@ -82,9 +82,9 @@ export async function addEntry(entry: Asked): Promise<Todo | null> {
   })
   return made.ok ? made.value : null
 }
-export async function tickTask(id: string, done: boolean): Promise<boolean> {
+export async function tickTask(id: string, done: boolean, seen?: string | null): Promise<boolean> {
   await openTodos()
-  return (await todos.update(id, { done })).ok
+  return (await todos.update(id, { done }, seen)).ok
 }
 export async function listed(): Promise<{ total: number; tasks: TaskOut[] }> {
   await openTodos()

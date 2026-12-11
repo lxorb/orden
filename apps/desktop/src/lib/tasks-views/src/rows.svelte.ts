@@ -56,8 +56,12 @@ export class TodoRows {
     return true
   }
   group(id: string): Todo[] {
-    const going = this.picking.dragging(id)
-    return this.host.order().filter((one, at, all) => going.includes(one.id) && all.indexOf(one) === at)
+    return this.drawn(this.picking.dragging(id))
+  }
+  private drawn(ids: readonly string[]): Todo[] {
+    return this.host
+      .order()
+      .filter((one, at, all) => ids.includes(one.id) && all.findIndex((other) => other.id === one.id) === at)
   }
   private targets(id: string | null): string[] {
     if (id !== null && !this.picking.has(id)) return [id]
@@ -69,7 +73,7 @@ export class TodoRows {
     if (at instanceof HTMLElement && at.closest('[data-todo]')) at.blur()
   }
   tick(id: string, done: boolean): Promise<void> {
-    return tickTodos(this.host.shown, this.targets(id), done)
+    return tickTodos(this.host.shown, this.drawn(this.targets(id)), done)
   }
   async remove(ids: readonly string[]): Promise<void> {
     if (!(await removeTodos(ids))) return
@@ -81,7 +85,7 @@ export class TodoRows {
     if (!this.picking.has(todo.id)) this.picking.select(todo.id)
     const going = this.targets(todo.id)
     const many = going.length > 1
-    const chosen = this.host.order().filter((one) => going.includes(one.id))
+    const chosen = this.drawn(going)
     const done = !chosen.every((one) => one.done)
     const set = (patch: TodoPatch) => () => void patchTodos(going, patch)
     const { today } = this.host.shown
@@ -108,7 +112,7 @@ export class TodoRows {
             ? `Mark ${String(going.length)} as not done`
             : 'Mark as not done',
         icon: done ? CircleCheck : Circle,
-        run: () => void tickTodos(this.host.shown, going, done),
+        run: () => void tickTodos(this.host.shown, chosen, done),
       },
       {
         label: 'Label',

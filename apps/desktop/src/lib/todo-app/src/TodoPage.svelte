@@ -1,6 +1,6 @@
 <script lang="ts">
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
-  import { tickTask, type Todo, type TodoChange } from '../../tasks-model/src/api'
+  import { occurrenceOf, tickTask, type Todo, type TodoChange } from '../../tasks-model/src/api'
   import { patchTodo, removeTodo, TodoEditor } from '../../tasks-views/src/api'
   import { PhonePage } from '../../phone-kit/src/api'
   import { menu } from '../../ui-kit/src/api'
@@ -39,7 +39,7 @@
         aria-label={todo.done ? 'Mark as not done' : 'Mark as done'}
         aria-pressed={todo.done}
         data-todo-done
-        onclick={() => void tickTask(todo.id, !todo.done)}
+        onclick={() => void tickTask(todo.id, !todo.done, occurrenceOf(todo))}
       >
         <svg viewBox="0 0 13 13" aria-hidden="true"><path d={TICK} /></svg>
       </button>

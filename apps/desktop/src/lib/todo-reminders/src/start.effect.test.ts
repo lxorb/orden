@@ -36,7 +36,7 @@ vi.mock('../../tasks-model/src/api', async (importOriginal) => {
     ...original,
     todos,
     startTodos: () => undefined,
-    tickTask: async (id: string, done: boolean) => (await todos.update(id, { done })).ok,
+    tickTask: async (id: string, done: boolean, seen?: string | null) => (await todos.update(id, { done }, seen)).ok,
   }
 })
 const { todos } = await import('../../tasks-model/src/api')
@@ -81,5 +81,18 @@ describe('desktop todo reminders', () => {
     await answerPresses()
     expect(todos.todo(made.value.id)?.done).toBe(true)
     expect(world.calls.at(-1)?.command).toBe('reminders_quietly')
+  })
+  test('take Done pressed twice on the reminder of a repeating todo as one tick of the date it reminded of', async () => {
+    const made = await todos.add({ title: 'Pay rent', deadline: DAY, repeat: 'every month' })
+    if (!made.ok) throw new Error(made.error.message)
+    await vi.waitFor(() => expect(lastSet()?.find((one) => one.path === made.value.id)).toBeDefined())
+    const reminder = lastSet()?.find((one) => one.path === made.value.id) as { hash: string } | undefined
+    expect(reminder?.hash).toBe(DAY)
+    const press = { act: 'done', space: '', path: made.value.id, hash: reminder?.hash ?? '', line: 0 }
+    world.presses.push(press)
+    await answerPresses()
+    world.presses.push(press)
+    await answerPresses()
+    expect(todos.todos.filter((one) => one.title === 'Pay rent' && one.done).map((one) => one.deadline)).toEqual([DAY])
   })
 })

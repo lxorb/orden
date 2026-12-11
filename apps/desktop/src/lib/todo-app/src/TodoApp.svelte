@@ -49,7 +49,7 @@
       nav.show('list')
       nav.openTodo(id)
     },
-    tick: (id) => void tickTask(id, true),
+    tick: (id, seen) => void tickTask(id, true, seen),
     go: (to) => (to === 'list' || to === 'board' ? nav.show(to) : nav.see(to)),
   }
   $effect(() => {

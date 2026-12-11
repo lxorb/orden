@@ -6,6 +6,7 @@ import { addTask, todos } from '../../tasks-model/src/api'
 import { menu, prompt } from '../../ui-kit/src/api'
 import { TodosBoard, TodosPanel } from '../src/api'
 import { swiped } from '../src/swipe'
+import { undoToast } from '../../undo-toast/src/api'
 import { idle } from '../../../../test/effects/settle'
 import { shortcuts } from '../../shortcuts/src/api'
 
@@ -56,6 +57,25 @@ const VIEWS = [
   ['board', TodosBoard],
 ] as const
 describe.each(VIEWS)('a todo row in the %s', (_, View) => {
+  test('marked done from a menu opened before the todo moved on to its next date does nothing, and offers no undo', async () => {
+    const one = await made('Pay rent')
+    const id = one.id
+    await todos.update(id, { deadline: '2099-11-15', repeat: 'every month' })
+    const title = todos.todo(id)?.title
+    const { row } = shown(View)
+    row(id)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    flushSync()
+    const mark = menu.items.find((item) => item !== null && item.label === 'Mark as done')
+    if (!mark) throw new Error('no Mark as done in the row menu')
+    await todos.update(id, { done: true })
+    undoToast.dismiss()
+    mark.run()
+    await idle(0)
+    expect(todos.todo(id)?.deadline).toBe('2099-12-15')
+    expect(todos.todos.filter((todo) => todo.title === title && todo.done)).toHaveLength(1)
+    expect(undoToast.own).toBeNull()
+    for (const one of todos.todos.filter((todo) => todo.title === title)) await todos.remove(one.id)
+  })
   test('opens a row menu whose Delete deletes it', async () => {
     const one = await made('Water the plants')
     const { row } = shown(View)

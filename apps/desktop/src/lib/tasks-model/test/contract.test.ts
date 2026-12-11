@@ -9,6 +9,7 @@ import {
   MemoryTodoDisk,
   MemoryTodoServer,
   momentOf,
+  occurrenceOf,
   priorityOf,
   priorityTone,
   shownTodos,
@@ -293,6 +294,17 @@ describe('a repeating todo', () => {
     disk.holding = false
     disk.waiting.shift()?.()
     await ticking
+  })
+  test('a tick names the date it saw: delivered again after the todo moved on, it does nothing and says so', async () => {
+    const { store, add, copies } = await opened()
+    const id = await add('every month', null, '2026-11-15')
+    const seen = occurrenceOf(store.todo(id) ?? { start: null, deadline: null })
+    expect(seen).toBe('2026-11-15')
+    expect((await store.update(id, { done: true }, seen)).ok).toBe(true)
+    const again = await store.update(id, { done: true }, seen)
+    expect(again.ok || again.error.kind).toBe('conflict')
+    expect(store.todo(id)).toMatchObject({ deadline: '2026-12-15', done: false })
+    expect(copies().map((one) => one.deadline)).toEqual(['2026-11-15'])
   })
   test('its rule reaches another device of the user', async () => {
     const server = new MemoryTodoServer()

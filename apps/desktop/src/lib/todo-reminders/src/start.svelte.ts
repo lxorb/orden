@@ -35,10 +35,10 @@ const host: Host = {
 }
 export async function answerPresses(): Promise<void> {
   const said = await invoke<unknown>('reminders_taken').catch(() => [])
-  const presses = Array.isArray(said) ? (said as { act?: unknown; path?: unknown }[]) : []
-  for (const { act, path } of presses) {
+  const presses = Array.isArray(said) ? (said as { act?: unknown; path?: unknown; hash?: unknown }[]) : []
+  for (const { act, path, hash } of presses) {
     if (typeof path !== 'string' || !path) continue
-    if (act === 'done') await tickTask(path, true)
+    if (act === 'done') await tickTask(path, true, typeof hash === 'string' && hash ? hash : undefined)
     else if (act === 'open') showTodos()
   }
   if (presses.length) await invoke('reminders_quietly').catch(() => undefined)

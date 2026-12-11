@@ -810,7 +810,7 @@
   },
   {
     "name": "update_task",
-    "description": "Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline` (`\"\"` takes a day off), `startTime`, `deadlineTime` as HH:MM (`\"\"` takes a time off), `priority` 0 to 3, `repeat` as such a rule (`\"\"` takes it off); done on a repeating todo moves it to its next dates and keeps a done copy.",
+    "description": "Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline`, `startTime`, `deadlineTime` as HH:MM (`\"\"` takes one off), `priority` 0 to 3, `repeat` as such a rule (`\"\"` takes it off); done on a repeating todo moves it to its next dates and keeps a done copy; pass the `deadline` (or `start`) you read as `occurrence`: rev_changed then means that date is done, so do not tick again.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -821,6 +821,7 @@
         "labels": { "type": "array", "items": { "type": "string" } },
         "addLabels": { "type": "array", "items": { "type": "string" } },
         "removeLabels": { "type": "array", "items": { "type": "string" } },
+        "occurrence": { "type": "string" },
         "start": { "type": "string" },
         "startTime": { "type": "string" },
         "deadline": { "type": "string" },

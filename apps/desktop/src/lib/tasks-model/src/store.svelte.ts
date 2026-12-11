@@ -9,6 +9,7 @@ import {
   fitsOneChange,
   KIND,
   newId,
+  occurrenceOf,
   type Todo,
   type TodoChange,
   todoOf,
@@ -38,6 +39,7 @@ export interface StoreWorld {
 }
 const missing = (what: string) => err(failure('tasks-model', 'missing', what))
 const refused = (what: string) => err(failure('tasks-model', 'invalid', what))
+const stale = (what: string) => err(failure('tasks-model', 'conflict', what))
 const DAYLESS = { startTime: 'startTime needs a start', deadlineTime: 'deadlineTime needs a deadline' } as const
 const RULE = 'repeat is a rule like "every 3 days" or "every! 10 days"'
 interface Moved {
@@ -205,9 +207,10 @@ export class TodoStore {
     const made = this.todo(id)
     return made ? ok(made) : missing('the todo was not kept')
   }
-  async update(id: string, change: TodoChange): Promise<Result<Todo>> {
+  async update(id: string, change: TodoChange, seen?: string | null): Promise<Result<Todo>> {
     await this.openRecords()
-    const seen = this.held(id)
+    const first = this.held(id)
+    const saw = seen !== undefined ? seen : first ? occurrenceOf(first) : undefined
     const loaded = await tools()
     const records = this.records
     if (!records) return missing('the todos are not open yet')
@@ -219,7 +222,8 @@ export class TodoStore {
     const back = this.moved.find((one) => one.id === id)
     if (patch.done === false && !was.done && back) return this.moveBack(records, was, back)
     if (patch.done === true && !was.done && was.repeat !== null) {
-      if (seen && (seen.start !== was.start || seen.deadline !== was.deadline)) return ok(was)
+      const day = occurrenceOf(was)
+      if (saw !== undefined && saw !== day) return stale(`the todo moved on to ${day ?? 'no date'} before this tick`)
       const { doneCopyId, nextRepeat } = loaded[1]
       const today = dayOf(this.world.now())
       const next = nextRepeat({ repeat: was.repeat, start: was.start, deadline: was.deadline }, today)
