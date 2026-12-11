@@ -109,9 +109,17 @@ export function columnsOf(todos: readonly Todo[], grouping: Grouping, now: strin
     takes: true,
   }))
 }
-export function orderedColumns(columns: readonly Column[], saved: readonly string[]): Column[] {
+function keysOf(todos: readonly Todo[], grouping: Grouping): string[] {
+  if (grouping === 'deadline') return DUES.map((one) => one.key)
+  if (grouping === 'priority') return [...PRIORITY_KEYS]
+  return [...groupedByLabel(todos).map((one) => one.label ?? NONE), NONE]
+}
+export function orderedColumns<T extends { readonly key: string }>(
+  columns: readonly T[],
+  saved: readonly string[],
+): T[] {
   const none = saved.indexOf(NONE)
-  const at = (column: Column) => {
+  const at = (column: T) => {
     const index = saved.indexOf(column.key)
     if (index !== -1) return index
     return column.key !== NONE && none !== -1 ? none - 0.5 : saved.length
@@ -121,10 +129,24 @@ export function orderedColumns(columns: readonly Column[], saved: readonly strin
     .sort((a, b) => at(a.column) - at(b.column) || a.index - b.index)
     .map(({ column }) => column)
 }
-export function movedColumns(shown: readonly string[], key: string, to: number): string[] {
-  const without = shown.filter((one) => one !== key)
-  const place = Math.max(0, Math.min(without.length, to))
-  return [...without.slice(0, place), key, ...without.slice(place)]
+export function movedColumns(
+  todos: readonly Todo[],
+  grouping: Grouping,
+  saved: readonly string[],
+  shown: readonly string[],
+  key: string,
+  to: number,
+): string[] {
+  const known = new Set([...keysOf(todos, grouping), ...saved])
+  const whole = orderedColumns(
+    [...known].map((one) => ({ key: one })),
+    saved,
+  )
+    .map((one) => one.key)
+    .filter((one) => one !== key)
+  const next = shown.filter((one) => one !== key)[Math.max(0, to)]
+  const at = next === undefined ? whole.length : whole.indexOf(next)
+  return [...whole.slice(0, at), key, ...whole.slice(at)]
 }
 export function columnPatch(grouping: Grouping, key: string, today: string): TodoPatch | null {
   if (grouping === 'label') return { labels: key === NONE ? [] : [key] }

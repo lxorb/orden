@@ -116,11 +116,9 @@ export class Shown {
   }
   async moveColumn(key: string, to: number): Promise<void> {
     const board = this.world.board()
-    const keys = movedColumns(
-      this.columns.map((one) => one.key),
-      key,
-      to,
-    )
+    const saved = board.columns[board.grouping]
+    const shown = this.columns.map((one) => one.key)
+    const keys = movedColumns(this.world.todos(), board.grouping, saved, shown, key, to)
     await this.world.arrange({ ...board, columns: { ...board.columns, [board.grouping]: keys } })
   }
   setSort(value: Sort): void {

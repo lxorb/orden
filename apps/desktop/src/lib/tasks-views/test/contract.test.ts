@@ -296,4 +296,47 @@ describe('tasks-views contract', () => {
     expect(panel.anyStart).toBe(false)
     expect(panel.showDone).toBe(false)
   })
+  test('moving a column changes only its own place, every other column of the grouping keeps its place, shown or not', async () => {
+    const late = todo({ id: 'late', deadline: '2026-11-01' })
+    const list = [
+      todo({ id: 'a', labels: ['home', 'garden'] }),
+      todo({ id: 'b', labels: ['books'], priority: 2 }),
+      todo({ id: 'c', labels: ['work'], deadline: '2026-11-15' }),
+      todo({ id: 'd', deadline: '2026-12-30' }),
+    ]
+    const { world: w, board } = world(list)
+    const shown = new Shown(w, 'board')
+    const whole = new Shown({ ...w, kept: () => undefined, keep: () => undefined }, 'board')
+    const every = () => {
+      list.push(late)
+      const keys = whole.columns.map((one) => one.key)
+      list.pop()
+      return keys
+    }
+    for (const [saved, grouping] of [
+      [[], 'label'],
+      [['books', 'gone', '', 'home'], 'label'],
+      [[], 'deadline'],
+      [[], 'priority'],
+    ] as const) {
+      w.arrange({ ...board(), columns: { ...board().columns, [grouping]: saved } })
+      shown.setGrouping(grouping)
+      for (const label of ['work', null]) {
+        shown.setLabel(label)
+        const count = shown.columns.length
+        for (let to = 0; to < count; to += 1) {
+          for (let at = 0; at < count; at += 1) {
+            const seen = shown.columns.map((one) => one.key)
+            const key = seen[at] ?? ''
+            const others = every().filter((one) => one !== key)
+            await shown.moveColumn(key, to)
+            const rest = seen.filter((one) => one !== key)
+            expect(shown.columns.map((one) => one.key)).toEqual([...rest.slice(0, to), key, ...rest.slice(to)])
+            expect(every().filter((one) => one !== key)).toEqual(others)
+          }
+        }
+      }
+    }
+    expect(board().columns.label).toContain('gone')
+  })
 })
