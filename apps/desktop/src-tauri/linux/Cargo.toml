@@ -141,7 +141,7 @@ workspace = true
 
 [features]
 default = ["cef"]
-cef = ["dep:tauri-runtime-cef", "dep:cef", "dep:tauri-plugin-single-instance"]
+cef = []
 reminders-probe = ["orden-phone-reminders/probe"]
 
 [build-dependencies]
@@ -157,9 +157,9 @@ orden-search = { path = "crates/search" }
 orden-store = { path = "crates/store" }
 orden-web-engine = { path = "crates/web-engine" }
 tauri = { version = "=3.0.0-alpha.5", features = ["protocol-asset", "unstable", "custom-protocol"] }
-tauri-runtime-cef = { version = "=3.0.0-alpha.6", features = ["unstable"], optional = true }
+tauri-runtime-cef = { version = "=3.0.0-alpha.6", features = ["unstable"] }
 tauri-runtime = "=3.0.0-alpha.4"
-cef = { version = "=154.5.0", default-features = false, optional = true }
+cef = { version = "=154.5.0", default-features = false }
 tauri-plugin-opener.workspace = true
 tauri-plugin-os.workspace = true
 tauri-plugin-deep-link.workspace = true
@@ -195,11 +195,11 @@ orden-system = { path = "crates/system" }
 orden-web = { path = "crates/web" }
 fontdb.workspace = true
 png.workspace = true
-tauri-runtime-cef = { version = "=3.0.0-alpha.6", features = ["devtools"], optional = true }
+tauri-runtime-cef = { version = "=3.0.0-alpha.6", features = ["devtools"] }
 tauri-plugin-dialog.workspace = true
 tauri-plugin-process = "=3.0.0-alpha.3"
 tempfile.workspace = true
-tauri-plugin-single-instance = { version = "=3.0.0-alpha.3", features = ["deep-link"], optional = true }
+tauri-plugin-single-instance = { version = "=3.0.0-alpha.3", features = ["deep-link"] }
 tauri-plugin-updater.workspace = true
 tauri-plugin-global-shortcut = "=3.0.0-alpha.3"
 sha2.workspace = true
