@@ -3,7 +3,7 @@ export interface Shut {
   reason: string
   said: string[]
 }
-export class DoorSocket {
+class DoorSocket {
   accepted = false
   readonly said: string[] = []
   shut: Shut | null = null

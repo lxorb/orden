@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
 
@@ -39,5 +40,15 @@ describe('the tests a landing runs beside those of the modules it touches', () =
     const tests = desktopTests(resolve(import.meta.dirname, '../../..'))
     const found = neighbourTests([`${LIB}/accounts/src/account.svelte.ts`], tests, findModules())
     expect(found).toContain(`${LIB}/sharing/src/joining.test.ts`)
+  })
+})
+
+describe('the static checks a landing runs', () => {
+  test('are the one list the release runs, and every landing runs it (lxorb/orden-issues#2156)', () => {
+    const workflow = (name: string) =>
+      readFileSync(resolve(import.meta.dirname, '../../../.github/workflows', name), 'utf8')
+    expect(workflow('fulltest.yml')).toContain('run: bash scripts/static.sh\n')
+    expect(workflow('check.yml').match(/run: bash scripts\/static\.sh\n/g)).toHaveLength(2)
+    expect(workflow('landcheck.yml')).toContain(`budgets='f=\n          bash scripts/static.sh || f="$f static"\n`)
   })
 })

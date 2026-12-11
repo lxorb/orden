@@ -41,11 +41,8 @@ jobs:
       - name: Types and generated stylesheets
         run: pnpm check
 
-      - name: Module boundaries
-        run: node scripts/modules.mjs --check
-
-      - name: Prettier
-        run: pnpm format:check
+      - name: Static checks
+        run: bash scripts/static.sh
 
   plan:
     if: ${{ github.ref != 'refs/heads/unstable' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
@@ -151,20 +148,11 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
 
-      - name: Module boundaries
-        run: node scripts/modules.mjs --check
-
-      - name: What each phone app leaves out
-        run: node scripts/app-modules.mjs --check
+      - name: Static checks
+        run: bash scripts/static.sh
 
       - name: Contract tests, each module alone
         run: node scripts/modules.mjs --contracts ts
-
-      - name: Prettier
-        run: pnpm format:check
-
-      - name: Dead code and unused dependencies
-        run: pnpm knip
 
   walks:
     needs: plan

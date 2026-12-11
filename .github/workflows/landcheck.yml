@@ -89,16 +89,13 @@ jobs:
           parts+=("$(jq -nc '{name: "check", cmd: "pnpm check"}')")
           lint=$({ echo "$changed"; git diff --name-only "$base~30" "$base"; } | grep -E '\.(ts|svelte|js|mjs|cjs)$' | sort -u |
             while IFS= read -r one; do [ -f "$one" ] && printf '%q ' "$one"; done)
-          pretty=$(echo "$changed" | while IFS= read -r one; do [ -n "$one" ] && [ -f "$one" ] && printf '%q ' "$one"; done)
+          if grep -qE '^(eslint\.config\.js|scripts/modules\.mjs|pnpm-lock\.yaml|(.*/)?module\.json|(.*/)?package\.json|(.*/)?tsconfig[^/]*\.json)$' <<<"$changed"; then lint=.; fi
           budgets='f=
-          node scripts/modules.mjs --check || f="$f modules"
-          node scripts/linux-manifest.mjs --check || f="$f linux-manifest"
+          bash scripts/static.sh || f="$f static"
           node scripts/ios-app.mjs --plists || f="$f ios-plists"
           (cd apps/desktop && pnpm exec vitest run test/weight.test.ts) || f="$f budgets"'
           [ -z "$lint" ] || budgets+="
           NODE_OPTIONS=--max-old-space-size=12288 pnpm exec eslint $lint || f=\"\$f eslint\""
-          [ -z "$pretty" ] || budgets+="
-          pnpm exec prettier --check --ignore-unknown $pretty || f=\"\$f prettier\""
           budgets+='
           echo "FAILED STEPS:${f:- none}"
           [ -z "$f" ]'

@@ -248,8 +248,9 @@ describe('the apps one project builds (#2286)', () => {
     ])
       expect(leftOut('notes'), name).toContain(name)
     expect(leftOut('orden')).toEqual([])
-    const workflow = read(APP, '..', '..', '.github', 'workflows', 'check.yml')
-    expect(workflow).toMatch(/run: node scripts\/app-modules\.mjs --check\n/)
+    expect(read(APP, '..', '..', 'scripts', 'static.sh')).toContain(
+      'node scripts/app-modules.mjs --check || f="$f app-modules"\n',
+    )
     expect(guard).toContain('for (const one of app ? [app] : Object.keys(KEPT_OUT))')
     expect(guard).not.toContain("'notes'")
   })

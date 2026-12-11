@@ -65,17 +65,10 @@ jobs:
             run: pnpm check
           - name: eslint
             run: NODE_OPTIONS=--max-old-space-size=12288 pnpm exec eslint .
+          - name: contracts
+            run: node scripts/modules.mjs --contracts ts
           - name: static
-            run: |
-              f=
-              pnpm exec prettier --check . || f="$f prettier"
-              pnpm knip || f="$f knip"
-              node scripts/modules.mjs --check || f="$f modules"
-              node scripts/app-modules.mjs --check || f="$f app-modules"
-              node scripts/modules.mjs --contracts ts || f="$f contracts"
-              node scripts/linux-manifest.mjs --check || f="$f linux-manifest"
-              echo "FAILED STEPS:${f:- none}"
-              [ -z "$f" ]
+            run: bash scripts/static.sh
           - name: budgets
             run: cd apps/desktop && pnpm exec vitest run test/weight.test.ts
     steps:

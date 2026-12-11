@@ -52,7 +52,7 @@ function rewrote(base: string, sides: readonly (readonly Edit[])[], at: number):
     (edit) => edit.from >= span.from && edit.to <= span.to && /[\p{L}\p{N}]/u.test(base.slice(edit.from, edit.to)),
   )
 }
-export function insertedByBoth(classifications: readonly Classification[]): Map<string, Set<string>> {
+function insertedByBoth(classifications: readonly Classification[]): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>()
   for (const one of classifications) {
     if (one.held) continue

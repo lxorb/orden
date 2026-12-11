@@ -4,7 +4,7 @@ const OLD_STATUS = 4000
 function offeredOf(header: string | undefined): string[] {
   return (header ?? '').split(',').map((one) => one.trim())
 }
-export function answeredIn(offered: string | undefined): string | null {
+function answeredIn(offered: string | undefined): string | null {
   const all = offeredOf(offered)
   return (
     all.find((one) => one.startsWith(DEVICE_PROTOCOL)) ??
