@@ -755,6 +755,28 @@ describe('the newest index a kept space has had', () => {
     expect(await read(`${made.path}/Plan.md`)).toBe('two')
   })
 })
+describe('a file in a kept space that will not read for a moment', () => {
+  test('is still there: a paste or a copy onto its name never writes over it', async () => {
+    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
+    await put(`${made.path}/Plan.md`, 'plan')
+    await put(`${made.path}/Goals.md`, 'goals')
+    await call('save_asset', { notePath: `${made.path}/Plan.md`, name: 'photo.png', bytes: new Uint8Array([1, 2, 3]) })
+    const held = new Map([...disk.files].filter(([path]) => path.includes('/.entries/')))
+    const inUse = (command: string, args: Record<string, unknown>) => {
+      if (/^read_(note|file)$/.test(command) && held.has(String(args.path))) throw new Error('the file is in use')
+    }
+    await tapped(inUse, async () => {
+      await call('save_asset', {
+        notePath: `${made.path}/Plan.md`,
+        name: 'photo.png',
+        bytes: new Uint8Array([9]),
+      }).catch(() => undefined)
+      await call('copy_path', { from: `${made.path}/Plan.md`, to: `${made.path}/Goals.md` }).catch(() => undefined)
+    })
+    for (const [path, bytes] of held) expect(disk.files.get(path)).toEqual(bytes)
+    expect(await read(`${made.path}/Goals.md`)).toBe('goals')
+  })
+})
 describe('making a folder a kept space, whatever happens on the way', () => {
   const notes = () => {
     disk.dirs.add('/spaces/Notes')

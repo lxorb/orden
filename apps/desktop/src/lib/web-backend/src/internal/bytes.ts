@@ -1,28 +1,38 @@
 import { invoke } from '../../../crate/src/api'
 import { joinPath } from '../../../platform/src/api'
-import type { InternalBytes } from './folder'
+import { MOST_NOTE_BYTES } from '../web/commands'
+import type { InternalBytes, Piece } from './folder'
 
+const strict = new TextDecoder('utf-8', { fatal: true })
+function isWords(bytes: Uint8Array): boolean {
+  try {
+    strict.decode(bytes)
+    return bytes.byteLength <= MOST_NOTE_BYTES
+  } catch {
+    return false
+  }
+}
 export function folderBytes(folder: string): InternalBytes {
   const at = (key: string) => joinPath(folder, `.entries/${key}`)
   const slot = (one: 0 | 1) => joinPath(folder, `.index.${String(one)}.json`)
+  const gone = (path: string) => async (error: unknown) => {
+    if (await invoke<boolean>('file_there', { path }).catch(() => true)) throw error
+    return null
+  }
+  const bytesAt = (path: string, piece?: Piece) =>
+    invoke<ArrayBuffer>('read_file', { path, ...piece }).then((bytes) => new Uint8Array(bytes), gone(path))
   return {
-    readText: (key) => invoke<string>('read_note', { path: at(key) }).catch(() => null),
+    readText: (key) =>
+      invoke<string>('read_note', { path: at(key) }).catch(async (error: unknown) => {
+        const bytes = await bytesAt(at(key))
+        if (bytes && isWords(bytes)) throw error
+        return null
+      }),
     writeText: (key, text) => invoke<undefined>('write_note', { path: at(key), content: text }),
-    read: (key, piece) =>
-      invoke<ArrayBuffer>('read_file', { path: at(key), ...piece }).then(
-        (bytes) => new Uint8Array(bytes),
-        () => null,
-      ),
+    read: (key, piece) => bytesAt(at(key), piece),
     write: (key, bytes) => invoke<undefined>('write_bytes', { path: at(key), bytes }),
     remove: (key) => invoke<undefined>('delete_note', { path: at(key) }),
-    slot: (one) =>
-      invoke<ArrayBuffer>('read_file', { path: slot(one) }).then(
-        (bytes) => new Uint8Array(bytes),
-        async (error: unknown) => {
-          if (await invoke<boolean>('file_there', { path: slot(one) }).catch(() => true)) throw error
-          return null
-        },
-      ),
+    slot: (one) => bytesAt(slot(one)),
     async writeSlot(one, text) {
       await invoke('delete_note', { path: slot(one) }).catch(() => undefined)
       await invoke('write_note', { path: slot(one), content: text })
