@@ -33,6 +33,7 @@ export interface WorkDisk {
   write(rel: string, bytes: Uint8Array): Promise<Stamp | null>
   stamp(rel: string): Promise<Stamp | null>
   isDir(rel: string): Promise<boolean>
+  maybeThere(rel: string): Promise<boolean>
   mkdir(rel: string): Promise<void>
   remove(rel: string, dir: boolean): Promise<void>
   rename(from: string, to: string): Promise<Stamp | null>
@@ -174,15 +175,19 @@ export class Mirror {
       }
     }
     const work = new Map<string, Listed>()
+    const unread: string[] = []
     for (const one of only ? await this.stamped(only) : await this.disk.list()) {
       const rel = relOf(this.disk.root, one.path)
-      if (rel && carried(rel)) work.set(rel, one)
+      if (!rel || !carried(rel)) continue
+      if (one.unlisted) unread.push(rel)
+      if (one.dir || !one.unlisted) work.set(rel, one)
     }
-    const paths = new Set([
-      ...store.keys(),
-      ...work.keys(),
-      ...Object.keys(this.seen).filter((rel) => !only || only.has(rel)),
-    ])
+    const unknown = (rel: string) => !work.has(rel) && unread.some((one) => rel === one || rel.startsWith(`${one}/`))
+    const paths = new Set(
+      [...store.keys(), ...work.keys(), ...Object.keys(this.seen).filter((rel) => !only || only.has(rel))].filter(
+        (rel) => !unknown(rel),
+      ),
+    )
     const files = [...paths].filter((rel) => !(store.get(rel)?.dir ?? work.get(rel)?.dir ?? this.seen[rel]?.dir))
     for (const rel of files.sort()) await this.file(rel, store.get(rel), work.get(rel))
     const left = new Set<string>()
@@ -202,6 +207,8 @@ export class Mirror {
       const path = joinPath(this.disk.root, rel)
       if (stamp) out.push({ path, dir: false, id: null, ...stamp })
       else if (await this.disk.isDir(rel)) out.push({ path, dir: true, id: null, size: 0, mtime: 0 })
+      else if (await this.disk.maybeThere(rel))
+        out.push({ path, dir: false, id: null, size: 0, mtime: 0, unlisted: true })
     }
     return out
   }
@@ -377,6 +384,7 @@ function crateDisk(folder: string): WorkDisk {
     },
     stamp,
     isDir: async (rel) => !(await stamp(rel)) && (await taken(at(rel))),
+    maybeThere: (rel) => crate<boolean>('file_there', { path: at(rel) }).catch(() => true),
     mkdir: (rel) => crate('create_folder', { path: at(rel) }),
     remove: (rel, dir) =>
       crate<undefined>(dir ? 'remove_empty_folder' : 'delete_note', { path: at(rel) }).catch(() => undefined),

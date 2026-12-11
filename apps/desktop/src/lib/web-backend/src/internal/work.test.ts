@@ -11,6 +11,7 @@ class Disk implements WorkDisk {
   readonly root = ROOT
   readonly files = new Map<string, { bytes: Uint8Array; mtime: number }>()
   readonly dirs = new Set<string>()
+  readonly unread = new Set<string>()
   seen: string | null = null
   there = true
   writes = 0
@@ -39,6 +40,13 @@ class Disk implements WorkDisk {
     this.files.delete(rel)
     if (told) this.tell([{ kind: 'removed', path: `${ROOT}/${rel}`, dir: false, id: null }])
   }
+  private hidden(rel: string) {
+    return [...this.unread].some((one) => rel.startsWith(`${one}/`))
+  }
+  shut(rel: string) {
+    this.unread.add(rel)
+    this.tell([{ kind: 'modified', ...this.listed(rel) }])
+  }
   move(from: string, to: string) {
     const file = this.files.get(from)
     if (!file) throw new Error(`nothing at ${from}`)
@@ -47,7 +55,11 @@ class Disk implements WorkDisk {
     this.tell([{ kind: 'renamed', from: `${ROOT}/${from}`, ...this.listed(to) }])
   }
   list() {
-    return Promise.resolve([...this.dirs, ...this.files.keys()].map((rel) => this.listed(rel)))
+    return Promise.resolve(
+      [...this.dirs, ...this.files.keys()]
+        .filter((rel) => !this.hidden(rel))
+        .map((rel) => ({ ...this.listed(rel), ...(this.unread.has(rel) ? { unlisted: true as const } : {}) })),
+    )
   }
   read(rel: string) {
     return Promise.resolve(this.files.get(rel)?.bytes ?? null)
@@ -60,11 +72,14 @@ class Disk implements WorkDisk {
     return this.stamp(rel)
   }
   stamp(rel: string) {
-    const file = this.files.get(rel)
+    const file = this.hidden(rel) ? undefined : this.files.get(rel)
     return Promise.resolve(file ? { size: file.bytes.byteLength, mtime: file.mtime } : null)
   }
+  maybeThere(rel: string) {
+    return Promise.resolve(this.hidden(rel) || this.files.has(rel) || this.dirs.has(rel))
+  }
   isDir(rel: string) {
-    return Promise.resolve(rel ? this.dirs.has(rel) : this.there)
+    return Promise.resolve(rel ? this.dirs.has(rel) && !this.hidden(rel) : this.there)
   }
   mkdir(rel: string) {
     if (rel) this.dirs.add(rel)
@@ -224,6 +239,26 @@ describe("a kept space's working folder", () => {
     expect(await folder.at('Quiet.md')).toBeNull()
     expect(await folder.readText('Busy.md')).toBe('two')
     expect(text(first.disk.files.get('Busy.md')?.bytes)).toBe('two')
+  })
+  test('a folder there that cannot be read is not taken as deleted, at the start or when it is heard', async () => {
+    const folder = await store()
+    await folder.write('Deep/Plan.md', 'ship it')
+    await folder.write('Deep/Inner/Eggs.md', 'eggs')
+    const first = await started(folder)
+    await first.mirror.stop()
+    first.disk.unread.add('Deep')
+    const { mirror, disk } = await started(folder, first.disk)
+    expect(await folder.readText('Deep/Plan.md')).toBe('ship it')
+    expect(await folder.readText('Deep/Inner/Eggs.md')).toBe('eggs')
+    disk.unread.clear()
+    disk.shut('Deep/Inner')
+    await idle(mirror)
+    expect(await folder.readText('Deep/Inner/Eggs.md')).toBe('eggs')
+    disk.unread.clear()
+    disk.drop('Deep/Inner/Eggs.md')
+    await idle(mirror)
+    expect(await folder.at('Deep/Inner/Eggs.md')).toBeNull()
+    expect(await folder.readText('Deep/Plan.md')).toBe('ship it')
   })
   test('a working folder that is gone, its record left behind, is filled again and deletes nothing', async () => {
     const folder = await store()
