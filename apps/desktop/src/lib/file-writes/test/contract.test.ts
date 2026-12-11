@@ -6,6 +6,7 @@ const disk = vi.hoisted(() => new Map<string, string>())
 const told = vi.hoisted(() => [] as string[])
 const asked = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
 const ears = vi.hoisted(() => new Set<(path: string) => void>())
+const answers = vi.hoisted(() => new Map<string, string>())
 vi.mock('../../platform/src/api', () => ({
   hearNoteWrites: (ear: (path: string) => void) => {
     ears.add(ear)
@@ -14,8 +15,12 @@ vi.mock('../../platform/src/api', () => ({
   onDisk: (path: string) => Promise.resolve(disk.has(path)),
   invoke: (command: string, args: Record<string, unknown>) => {
     asked.push({ command, args })
-    return Promise.resolve(command === 'save_asset' ? `${String(args.folder)}/${String(args.name)}` : undefined)
+    return Promise.resolve(
+      command === 'save_asset' ? `${String(args.folder)}/${String(args.name)}` : answers.get(String(args.fresh)),
+    )
   },
+  joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
+  folderOf: (path: string) => path.slice(0, path.lastIndexOf('/')),
   oneWriteAt: <T>(_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<T>) =>
     run({ write: (work) => work() }),
   writeInTurn: (path: string, words: string) => void disk.set(path, words),
@@ -30,9 +35,10 @@ vi.mock('../../link-index/src/api', () => ({
 vi.mock('../../documents/src/api', () => ({
   wroteHere: (path: string) => told.push(`across ${path}`),
 }))
-const { hearWrites, saveAsset, writeBy, writeBytes, writeFile, writeHighlights, writeIfAbsent } =
+const { hearWrites, saveAsset, writeBy, writeBytes, writeFile, writeFresh, writeHighlights, writeIfAbsent } =
   await import('../src/api')
 beforeEach(() => {
+  answers.clear()
   disk.clear()
   told.length = 0
   asked.length = 0
@@ -155,6 +161,21 @@ describe('every write tells sync', () => {
     stop()
     expect(told.splice(0)).toEqual(['made /s/q.pdf.highlights.json', 'wrote /s/q.pdf.highlights.json two'])
     expect(asked.splice(0).map((one) => one.command)).toEqual(['write_highlights', 'write_highlights'])
+  })
+})
+describe('a new file', () => {
+  test('is named by where the disk made it, and the index, the ear and sync hear that path', async () => {
+    const stop = listening()
+    answers.set('/s/Trip', 'Trip 2/a.md')
+    expect(await writeFresh('/s/Trip/a.md', new Uint8Array([1]), '/s/Trip')).toBe('/s/Trip 2/a.md')
+    stop()
+    expect(asked.splice(0).map((one) => [one.command, one.args.path, one.args.fresh])).toEqual([
+      ['write_bytes', '/s/Trip/a.md', '/s/Trip'],
+    ])
+    expect(told.splice(0)).toEqual(['back /s/Trip 2/a.md', 'made /s/Trip 2/a.md'])
+  })
+  test('where the store answers nothing, is where it was asked to go', async () => {
+    expect(await writeFresh('/s/a.png', new Uint8Array([1]))).toBe('/s/a.png')
   })
 })
 describe('saving a file beside a note', () => {

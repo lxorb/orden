@@ -1,11 +1,13 @@
 import type { PickedFile, Entry } from '@orden/contracts'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { foldName, isPdfTarget } from '@orden/markdown/links'
+import { isReserved } from '@orden/markdown/note-name'
 import { freePath } from '@orden/markdown/paths'
 import { copiesInto, folderNote, isFolderNote } from '../../tree/src/api'
 import { links } from '../../link-index/src/api'
 import {
   copyName,
+  folderOf,
   isMarkdownPath,
   nameOf,
   invoke,
@@ -17,7 +19,7 @@ import {
 import type { Protection } from '../../protect/src/api'
 import type { ItemMetaStore } from '../../space-kept/src/api'
 import type { Copied, FileActions } from '../../file-undo/src/api'
-import { copyPath, writeBytes } from '../../file-writes/src/api'
+import { copyPath, writeFresh } from '../../file-writes/src/api'
 import { services } from './services'
 
 export interface Copies {
@@ -132,6 +134,11 @@ export async function bringIn(
   files: readonly PickedFile[],
   into: string,
 ): Promise<{ landed: string[]; wrote: PickedFile[]; failed: unknown }> {
+  const kept = files.flatMap(partsOf).find(isReserved)
+  if (kept !== undefined) {
+    const failed = new Error(`${kept} is a name Windows keeps for a device, so a note or folder cannot be called it`)
+    return { landed: [], wrote: [], failed }
+  }
   const made: Copied[] = []
   const folders = new Map<string, Copied>()
   const wrote: PickedFile[] = []
@@ -151,21 +158,19 @@ export async function bringIn(
     for (const file of files) {
       const [top, ...rest] = partsOf(file)
       if (top === undefined) continue
-      let at = rest.length ? folders.get(top) : undefined
-      if (!at) {
-        at = { path: joinPath(into, await freeIn(into, top)), folder: rest.length > 0 }
-        made.push(at)
-        if (rest.length) folders.set(top, at)
-        ws.showEntry(ws.freshEntry(at.path, at.folder))
-      }
-      let path = rest.length ? joinPath(at.path, rest.join('/')) : at.path
-      if (taken.has(foldName(path))) path = joinPath(parent(path), await freeIn(parent(path), nameOf(path)))
-      taken.add(foldName(path))
-      await writeBytes(path, new Uint8Array(await file.arrayBuffer()))
-      if (!rest.length && isPdfTarget(path)) {
-        at.path = (await ws.pageNoteForPdf(path)) ?? path
-      }
+      const known = rest.length ? folders.get(top) : undefined
+      const head = known?.path ?? joinPath(into, await freeIn(into, top))
+      let path = rest.length ? joinPath(head, rest.join('/')) : head
+      if (taken.has(foldName(path))) path = joinPath(folderOf(path), await freeIn(folderOf(path), nameOf(path)))
+      const landed = await writeFresh(path, new Uint8Array(await file.arrayBuffer()), known ? path : head)
+      taken.add(foldName(landed))
       wrote.push(file)
+      if (known) continue
+      const at = { path: rest.reduce((one) => folderOf(one), landed), folder: rest.length > 0 }
+      made.push(at)
+      if (rest.length) folders.set(top, at)
+      ws.showEntry(ws.freshEntry(at.path, at.folder))
+      if (!rest.length && isPdfTarget(landed)) at.path = (await ws.pageNoteForPdf(landed)) ?? landed
     }
   } catch (error) {
     failed = error

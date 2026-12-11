@@ -1,5 +1,14 @@
 import { links } from '../../link-index/src/api'
-import { hearNoteWrites, onDisk, invoke, oneWriteAt, writeInTurn, writeTaking } from '../../platform/src/api'
+import {
+  folderOf,
+  hearNoteWrites,
+  onDisk,
+  invoke,
+  joinPath,
+  oneWriteAt,
+  writeInTurn,
+  writeTaking,
+} from '../../platform/src/api'
 import { wroteHere } from '../../documents/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 
@@ -51,6 +60,13 @@ export async function writeBytes(path: string, bytes: Uint8Array): Promise<void>
     await invoke('write_bytes', { path, bytes })
     await links.cameBack(path, false)
   })
+}
+export async function writeFresh(path: string, bytes: Uint8Array, fresh = path): Promise<string> {
+  const landed = await invoke<string | null>('write_bytes', { path, bytes, fresh })
+  const made = landed ? joinPath(folderOf(fresh), landed) : path
+  await links.cameBack(made, false)
+  await hearing?.made(made)
+  return made
 }
 function besideNote(notePath: string, relative: string): string {
   const parts = notePath.split(/[/\\]/).slice(0, -1)

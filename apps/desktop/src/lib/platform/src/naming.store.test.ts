@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { freePath } from '@orden/markdown/paths'
 
 const files = new Map<string, string>()
 const folders = new Set<string>()
@@ -46,6 +47,19 @@ function listing(root: string, papers = false): Entry {
   })
   return order(tree)
 }
+const disk = { folds: false }
+const asDisk = (path: string) =>
+  disk.folds ? path.normalize('NFC').toLowerCase().replaceAll('\u03c2', '\u03c3') : path
+const heldAs = (path: string) =>
+  [...files.keys(), ...folders].find(
+    (one) => asDisk(one) === asDisk(path) || asDisk(one).startsWith(`${asDisk(path)}/`),
+  ) ?? null
+function claimed(wanted: string, file: boolean): string {
+  const folder = wanted.slice(0, wanted.lastIndexOf('/'))
+  const name = freePath(wanted.slice(folder.length + 1), (one) => heldAs(`${folder}/${one}`) !== null)
+  if (!file) folders.add(`${folder}/${name}`)
+  return `${folder}/${name}`
+}
 vi.mock('./tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./tauri')>()),
   isDesktop: true,
@@ -90,12 +104,18 @@ vi.mock('./tauri', async (importOriginal) => ({
         }
         return undefined
       }
-      case 'write_bytes':
-        files.set(
-          path,
-          args?.bytes instanceof Uint8Array ? String.fromCharCode(...args.bytes) : atob(text(args?.base64)),
-        )
-        return undefined
+      case 'write_bytes': {
+        const bytes = args?.bytes instanceof Uint8Array ? String.fromCharCode(...args.bytes) : atob(text(args?.base64))
+        const fresh = text(args?.fresh)
+        if (!fresh) {
+          files.set(heldAs(path) ?? path, bytes)
+          return undefined
+        }
+        const top = claimed(fresh, path === fresh)
+        const at = path === fresh ? top : claimed(top + path.slice(fresh.length), true)
+        files.set(at, bytes)
+        return at.slice(fresh.lastIndexOf('/') + 1)
+      }
       case 'copy_path': {
         const from = text(args?.from)
         const to = text(args?.to)
@@ -219,6 +239,7 @@ function rows(): string[] {
   return out
 }
 beforeEach(async () => {
+  disk.folds = false
   files.clear()
   folders.clear()
   locked.clear()
@@ -607,6 +628,35 @@ describe('files dropped from outside', () => {
     const landed = [...files].filter(([path]) => path.startsWith('/space/Work/Trip/'))
     expect(landed.map(([, words]) => words).sort()).toEqual(['five', 'four', 'one', 'three', 'two'])
     expect(new Set(landed.map(([path]) => path.normalize('NFC').toLowerCase())).size).toBe(5)
+  })
+  test('a file or folder brought in never replaces one the disk holds under the same name, though the page holds the names apart', async () => {
+    disk.folds = true
+    files.set('/space/Work/\u03b1\u03c2.md', 'there')
+    folders.add('/space/Work/\u03c3')
+    files.set('/space/Work/\u03c3/a.md', 'theirs')
+    await workspace.loadTree()
+    const given = [
+      dropped('\u03b1\u03c3.md', 'new'),
+      dropped('Trip/\u03b1\u03c2.md', 'one'),
+      dropped('Trip/\u03b1\u03c3.md', 'two'),
+      dropped('\u03c2/a.md', 'ours'),
+    ]
+    expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual(given)
+    const words = () =>
+      [...files]
+        .filter(([path]) => path !== '/space/Work/Plan.md' && path.startsWith('/space/Work/'))
+        .map(([, one]) => one)
+        .sort()
+    expect(words()).toEqual(['new', 'one', 'ours', 'theirs', 'there', 'two'])
+    await workspace.undoFileAction()
+    expect(words()).toEqual(['theirs', 'there'])
+  })
+  test('a bring with a name Windows keeps for a device anywhere in it brings nothing, and names that name', async () => {
+    const given = [dropped('Trip/a.md', 'a'), dropped('Trip/aux.c', 'c'), dropped('Trip/z.md', 'z')]
+    expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual([])
+    expect([...files.keys()].filter((path) => path.startsWith('/space/Work/Trip'))).toEqual([])
+    expect(gateNote.said).toContain('aux.c')
+    gateNote.dismiss()
   })
   test('name what landed before a file that would not read, and say why the rest did not', async () => {
     const broken = { name: 'Big.md', arrayBuffer: () => Promise.reject(new Error('This file is too large')) }
