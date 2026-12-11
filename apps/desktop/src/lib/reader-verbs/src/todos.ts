@@ -123,5 +123,5 @@ export async function updateTodo(args: Said, id: string) {
   const kept = await todos.update(id, adding.length || removing.length ? labelled : patch, seen)
   if (kept.ok) return todoOut(kept.value)
   if (kept.error.kind !== 'conflict') throw new Refused('bad_arguments', kept.error.message)
-  throw new Refused('rev_changed', `${kept.error.message}: that date is done, so do not tick it again`)
+  throw new Refused('rev_changed', `${kept.error.message}; do not tick it again with the old date`)
 }

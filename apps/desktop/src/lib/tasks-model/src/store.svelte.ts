@@ -223,7 +223,8 @@ export class TodoStore {
     if (patch.done === false && !was.done && back) return this.moveBack(records, was, back)
     if (patch.done === true && !was.done && was.repeat !== null) {
       const day = occurrenceOf(was)
-      if (saw !== undefined && saw !== day) return stale(`the todo moved on to ${day ?? 'no date'} before this tick`)
+      if (saw !== undefined && saw !== day)
+        return stale(`the todo is on ${day ?? 'no date'} now, not on the date this tick was for`)
       const { doneCopyId, nextRepeat } = loaded[1]
       const today = dayOf(this.world.now())
       const next = nextRepeat({ repeat: was.repeat, start: was.start, deadline: was.deadline }, today)
