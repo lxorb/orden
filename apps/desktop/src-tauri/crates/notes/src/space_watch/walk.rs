@@ -121,10 +121,14 @@ pub fn walk(
     if rel.components().count() >= MAX_DEPTH {
         return Ok(());
     }
-    match listed_in(root, rel) {
-        Ok(listing) => walk_listing(root, listing, left, visit),
-        Err(error) if says_gone(&error) => Ok(()),
-        Err(error) => Err(format!("{} would not list: {error}", root.join(rel).display())),
+    let listing = listed_in(root, rel)
+        .map_err(|error| format!("{} would not list: {error}", root.join(rel).display()))?;
+    let whole = listing.whole;
+    walk_listing(root, listing, left, visit)?;
+    if whole {
+        Ok(())
+    } else {
+        Err(format!("{} would not list in full", root.join(rel).display()))
     }
 }
 fn walk_listing(
@@ -323,6 +327,30 @@ mod tests {
             return;
         };
         assert!(everything(&root).is_err());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_space_whose_names_will_not_stat_is_an_error_not_an_empty_space() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("Space");
+        fs::create_dir_all(root.join("Trip")).expect("a space");
+        fs::write(root.join("Plan.md"), "words").expect("a note");
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o644)).expect("chmod 644");
+        if fs::read_dir(&root).is_err() || fs::symlink_metadata(root.join("Plan.md")).is_ok() {
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).expect("opened");
+            return;
+        }
+        let walked = everything(&root);
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).expect("opened");
+        assert!(walked.is_err(), "unread, not empty: {walked:?}");
+    }
+    #[test]
+    fn a_space_that_is_not_there_is_an_error_not_an_empty_space() {
+        let dir = tempfile::tempdir().expect("a folder");
+        fs::write(dir.path().join("Plan.md"), "words").expect("a note");
+        assert!(everything(&dir.path().join("Gone")).is_err());
+        assert!(everything(&dir.path().join("Plan.md")).is_err());
     }
     #[test]
     fn an_empty_folder_is_listed_and_one_past_the_limit_is_not() {

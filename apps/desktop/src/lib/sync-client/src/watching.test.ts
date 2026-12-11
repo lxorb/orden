@@ -46,8 +46,7 @@ describe('a launch scan', () => {
     size: 1,
   }
   const gone = { ...held, id: 'g', local_path: 'gone.md' }
-  const scanIt = async (there: boolean) => {
-    const removed = vi.fn(() => Promise.resolve())
+  const scanIt = async (there: boolean, removed = vi.fn(() => Promise.resolve())) => {
     const space = {
       id: 's',
       row: { root: ROOT },
@@ -98,18 +97,10 @@ describe('a launch scan', () => {
   })
   test('a space that will not list deletes nothing', async () => {
     listing.answer = () => Promise.reject(new Error('would not list'))
-    const removed = vi.fn()
-    await expect(scanItRefused(removed)).rejects.toThrow('would not list')
+    const removed = vi.fn(() => Promise.resolve())
+    await expect(scanIt(false, removed)).rejects.toThrow('would not list')
     expect(removed).not.toHaveBeenCalled()
   })
-  const scanItRefused = async (removed: () => void) => {
-    const space = { id: 's', row: { root: ROOT }, entries: new Map(), key: (one: string) => one }
-    const how = {
-      engine: { removed, core: { spaces: new Map([['s', space]]), world: {} } },
-      ready: () => true,
-    } as unknown as Watching
-    await scanned(how, ROOT)
-  }
 })
 describe('what is heard while a first pass runs', () => {
   const started = async () => {

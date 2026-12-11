@@ -193,7 +193,10 @@ impl Space {
         }
         let mut inside = Vec::new();
         let mut left = MAX_ENTRIES.saturating_sub(self.paths.len());
-        let _ = walk(root, &rel, &mut left, &mut |one| inside.push(one));
+        let whole = walk(root, &rel, &mut left, &mut |one| inside.push(one)).is_ok();
+        if let Some(Seen::Created(folder)) = seen.last_mut().filter(|_| !whole) {
+            folder.unlisted = true;
+        }
         for one in inside {
             if !self.paths.contains_key(&one.rel) {
                 self.placed(root, one, seen);
@@ -302,6 +305,28 @@ mod tests {
             said(&settle(&mut space, root, &["Idea.md", "Trip"])),
             ["created Idea.md", "created Trip", "created Trip/Days", "created Trip/Days/One.md"]
         );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_moved_in_that_will_not_list_in_full_arrives_unlisted() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, mut space) = space_with(&["Plan.md"]);
+        let root = dir.path();
+        let trip = root.join("Trip");
+        fs::create_dir_all(&trip).expect("a folder");
+        fs::write(trip.join("Days.md"), "words").expect("a note inside");
+        fs::set_permissions(&trip, fs::Permissions::from_mode(0o644)).expect("chmod 644");
+        if fs::symlink_metadata(trip.join("Days.md")).is_ok() {
+            fs::set_permissions(&trip, fs::Permissions::from_mode(0o755)).expect("opened");
+            return;
+        }
+        let seen = settle(&mut space, root, &["Trip"]);
+        fs::set_permissions(&trip, fs::Permissions::from_mode(0o755)).expect("opened");
+        assert_eq!(said(&seen), ["created Trip"]);
+        let Seen::Created(folder) = &seen[0] else {
+            panic!("not made");
+        };
+        assert!(folder.unlisted, "unread, not empty");
     }
     #[test]
     fn written_again_is_modified_and_touched_alone_is_nothing() {
