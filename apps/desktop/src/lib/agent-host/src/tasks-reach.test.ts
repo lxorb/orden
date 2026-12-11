@@ -31,6 +31,7 @@ vi.mock('../../tasks-model/src/api', async (original) => {
     ...real,
     todos: {
       todos: held,
+      ready: () => Promise.resolve(null),
       todo: (id: string) => held.find((one) => one.id === id),
       add: async (fields: Record<string, unknown>) => {
         added.push(fields)

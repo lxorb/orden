@@ -307,6 +307,73 @@ describe('a repeating todo', () => {
     expect(two.store.todo(made.value.id)?.repeat).toBe('every 3 days')
   })
 })
+describe('a change made while the todos are still opening', () => {
+  test('ready settles once the opening has, and the todos are listed then; never opened, it says not', async () => {
+    const disks = new Map<string, MemoryTodoDisk>()
+    const first = world(null, disks)
+    await first.open(null)
+    const made = await first.store.add({ title: 'Pay rent' })
+    if (!made.ok) throw new Error(made.error.message)
+    const disk = disks.get('')
+    if (!disk) throw new Error('no disk')
+    let letGo: () => void = () => undefined
+    const gate = new Promise<void>((done) => (letGo = done))
+    const later = new TodoStore({
+      openDisk: async () => {
+        await gate
+        return disk
+      },
+      now: () => (clock += 1),
+      channel: () => null,
+      warn: () => undefined,
+      later: () => () => undefined,
+    })
+    expect(await world(null).store.ready()).toBe(false)
+    void later.opened({ owner: null, server: null, device: 'later' })
+    const ready = later.ready().then((yes) => [yes, later.todo(made.value.id)?.title])
+    letGo()
+    expect(await ready).toEqual([true, 'Pay rent'])
+  })
+  test('waits for them, ticked, added, deleted, brought back or arranged, and is kept', async () => {
+    const disks = new Map<string, MemoryTodoDisk>()
+    const first = world(null, disks)
+    await first.open(null)
+    const made = await first.store.add({ title: 'Pay rent', repeat: 'every month', deadline: '2026-11-15' })
+    const going = await first.store.add({ title: 'Sweep' })
+    const back = await first.store.add({ title: 'Mop' })
+    if (!made.ok || !going.ok || !back.ok) throw new Error('not added')
+    await first.store.remove(back.value.id)
+    const disk = disks.get('')
+    if (!disk) throw new Error('no disk')
+    let letGo: () => void = () => undefined
+    const gate = new Promise<void>((done) => (letGo = done))
+    const later = new TodoStore({
+      openDisk: async () => {
+        await gate
+        return disk
+      },
+      now: () => (clock += 1),
+      channel: () => null,
+      warn: () => undefined,
+      later: () => () => undefined,
+    })
+    const opening = later.opened({ owner: null, server: null, device: 'later' })
+    const ticking = later.update(made.value.id, { done: true })
+    const adding = later.add({ title: 'Water plants' })
+    const removing = later.remove(going.value.id)
+    const restoring = later.restore(back.value.id)
+    const arranging = later.arrange({ grouping: 'priority' })
+    await vi.dynamicImportSettled()
+    letGo()
+    await opening
+    const [ticked, added, removed, restored] = await Promise.all([ticking, adding, removing, restoring, arranging])
+    expect(ticked.ok && ticked.value).toMatchObject({ deadline: '2026-12-15', done: false })
+    expect(added.ok && added.value.title).toBe('Water plants')
+    expect([removed.ok, later.todo(going.value.id)]).toEqual([true, null])
+    expect(restored.ok && restored.value.title).toBe('Mop')
+    expect(later.board.grouping).toBe('priority')
+  })
+})
 describe('tasks-model contract', () => {
   test('every todo link follows its note when the note or its folder moves or comes back, but not a move heard from elsewhere or into another space', async () => {
     const { store, open } = world(null)

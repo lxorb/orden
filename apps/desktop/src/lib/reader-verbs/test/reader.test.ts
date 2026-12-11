@@ -5,15 +5,18 @@ vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStor
 vi.mock('../../tasks-model/src/api', async (actual) => {
   const real = await actual<typeof import('../../tasks-model/src/api')>()
   const disk = new real.MemoryTodoDisk()
+  const later = new real.MemoryTodoDisk()
+  let letGo: () => void = () => undefined
+  const gate = new Promise<void>((done) => (letGo = done))
   const store = new real.TodoStore({
-    openDisk: () => Promise.resolve(disk),
+    openDisk: (owner) => (owner === 'later' ? gate.then(() => later) : Promise.resolve(disk)),
     now: () => Date.now(),
     channel: () => null,
     warn: () => undefined,
     later: () => () => undefined,
   })
   await store.opened({ owner: null, server: null, device: 'test' })
-  return { ...real, todos: store }
+  return { ...real, todos: store, letGo: () => letGo() }
 })
 const { readerPort, Refused } = await import('../src/api')
 const reader = await readerPort()
@@ -39,5 +42,19 @@ describe('the reader port, with no agent verb anywhere', () => {
     await expect(reader.queryBase({ path: 'Books.base' })).rejects.toThrow(
       'databases are turned off; the reader turns it on in Settings, Experimental',
     )
+  })
+})
+describe('a todo changed while the todos are still opening', () => {
+  test('waits for them and is changed', async () => {
+    const model = (await import('../../tasks-model/src/api')) as typeof import('../../tasks-model/src/api') & {
+      letGo: () => void
+    }
+    const added = (await reader.addTask({ text: 'Water the plants' })) as { id: string }
+    const opening = model.todos.opened({ owner: 'later', server: null, device: 'test' })
+    await vi.waitFor(() => expect(model.todos.todos).toEqual([]))
+    const changing = reader.updateTask({ at: added.id, done: true })
+    model.letGo()
+    await opening
+    expect(await changing).toMatchObject({ id: added.id, done: true })
   })
 })

@@ -164,6 +164,13 @@ export class TodoStore {
       this.cancelSend = this.world.later(() => void this.exchange(), SEND_AFTER)
     }
   }
+  async ready(): Promise<boolean> {
+    return (await this.openRecords()) !== null
+  }
+  private async openRecords(): Promise<TodoRecords | null> {
+    await this.opening
+    return this.records
+  }
   todo(id: string): Todo | null {
     return this.todos.find((one) => one.id === id) ?? null
   }
@@ -172,7 +179,7 @@ export class TodoStore {
     return fields ? todoOf(id, fields) : null
   }
   async add(patch: TodoPatch & { title: string }): Promise<Result<Todo>> {
-    const records = this.records
+    const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     const read = checked(patch, await tools())
     if (!read.ok) return read
@@ -199,6 +206,7 @@ export class TodoStore {
     return made ? ok(made) : missing('the todo was not kept')
   }
   async update(id: string, change: TodoChange): Promise<Result<Todo>> {
+    await this.openRecords()
     const seen = this.held(id)
     const loaded = await tools()
     const records = this.records
@@ -283,7 +291,7 @@ export class TodoStore {
     return now ? ok(now) : missing(`no todo ${was.id}`)
   }
   async remove(id: string): Promise<Result<void>> {
-    const records = this.records
+    const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     if (!this.held(id)) return missing(`no todo ${id}`)
     await records.change([{ id, fields: { gone: true } }])
@@ -291,7 +299,7 @@ export class TodoStore {
     return ok(undefined)
   }
   async restore(id: string): Promise<Result<Todo>> {
-    const records = this.records
+    const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     if (records.fieldsOf(id)?.gone !== true) return missing(`no deleted todo ${id}`)
     await records.change([{ id, fields: { gone: false } }])
@@ -300,7 +308,7 @@ export class TodoStore {
     return back ? ok(back) : missing(`no todo ${id}`)
   }
   async arrange(change: BoardChange): Promise<Result<Board>> {
-    const records = this.records
+    const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     await records.change([{ id: BOARD_ID, fields: boardFields(change, records.fieldsOf(BOARD_ID)) }])
     this.wrote()

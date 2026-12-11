@@ -12,7 +12,7 @@ function refused(): never {
 export const tasksReader: TasksReaderPort = {
   listTasks: (args) => Promise.resolve().then(() => (__ORDEN_APP__ === 'orden' ? listTodos(args) : refused())),
   addTask: async (args) => (__ORDEN_APP__ === 'orden' ? addTodo(args, todoTitle(args)) : refused()),
-  updateTask: async (args) => (__ORDEN_APP__ === 'orden' ? updateTodo(args, todoNamed(args).id) : refused()),
+  updateTask: async (args) => (__ORDEN_APP__ === 'orden' ? updateTodo(args, (await todoNamed(args)).id) : refused()),
   queryBase: async (args) => {
     if (!basesOn()) {
       throw new Refused('not_granted', 'databases are turned off; the reader turns it on in Settings, Experimental')

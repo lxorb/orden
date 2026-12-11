@@ -62,7 +62,7 @@ export async function addTask(call: Call): Promise<AgentAnswer> {
 export async function updateTask(call: Call): Promise<AgentAnswer> {
   const { todoNamed, updateTodo } = await readerTodos()
   reachTodos(call)
-  const was = todoNamed(call.args)
+  const was = await todoNamed(call.args)
   const question = await asked(call, null, `Change the todo ${was.title}`)
   if (question) return question
   return done(await updateTodo(call.args, was.id))

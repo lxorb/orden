@@ -95,8 +95,9 @@ export async function addTodo(args: Said, title: string) {
   if (!made.ok) throw new Refused('bad_arguments', made.error.message)
   return todoOut(made.value)
 }
-export function todoNamed(args: Said): Todo {
+export async function todoNamed(args: Said): Promise<Todo> {
   const id = said(args, 'id') ?? need(args, 'at')
+  await todos.ready()
   const was = todos.todo(id)
   if (!was) throw new Refused('no_such_file', `there is no todo ${id}`)
   return was
