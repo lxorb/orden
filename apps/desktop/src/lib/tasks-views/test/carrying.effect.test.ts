@@ -279,13 +279,6 @@ describe('a carried todo', () => {
     await Promise.all([patchTodo(a.id, (now) => ({ labels: [...now.labels, 'new'] })), carrying.land()])
     expect(todos.todo(a.id)?.labels).toEqual(['new', 'home'])
   })
-  test('a note dropped on a todo adds its link to the description as it is now, not as the row last showed it', async () => {
-    const mine = prefix()
-    const a = await made(mine, 'a')
-    await patchTodo(a.id, { description: 'call first' })
-    await linkNotes(a, ['Plan'])
-    expect(todos.todo(a.id)?.description).toBe('call first\n[[Plan]]')
-  })
   test('a carried todo deleted before it is let go makes the whole drop do nothing', async () => {
     const mine = prefix()
     const a = await made(mine, 'a', ['work'])
@@ -435,6 +428,15 @@ describe('a carried todo', () => {
       ])
     },
   )
+})
+describe('a note dropped on a todo', () => {
+  test('adds its link to the description as it is now, not as the row last showed it', async () => {
+    const mine = prefix()
+    const a = await made(mine, 'a')
+    await patchTodo(a.id, { description: 'call first' })
+    await linkNotes(a, ['Plan'])
+    expect(todos.todo(a.id)?.description).toBe('call first\n[[Plan]]')
+  })
 })
 describe('a label made after the columns were arranged', () => {
   test('gets its column just before No label, which stays last', async () => {
