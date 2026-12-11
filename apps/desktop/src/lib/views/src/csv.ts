@@ -23,5 +23,5 @@ export async function copyCsv(live: LiveView): Promise<void> {
 }
 export async function saveCsv(live: LiveView, name: string): Promise<void> {
   const csv = viewCsv(live)
-  if (csv !== null) await deliver(name, 'csv', 'Spreadsheet', { text: csv, mime: 'text/csv' })
+  if (csv !== null) await deliver(name, 'csv', 'Spreadsheet', { text: csv, mime: 'text/csv' }, undefined)
 }

@@ -5,13 +5,11 @@ import { csvOf, jsonOf, recordsIn } from './written'
 
 const NAME = 'Time'
 export async function exportCsv(): Promise<void> {
-  await deliver(NAME, 'csv', 'Spreadsheet', {
-    text: csvOf(time.spans, time.activities, Date.now()),
-    mime: 'text/csv',
-  })
+  const text = csvOf(time.spans, time.activities, Date.now())
+  await deliver(NAME, 'csv', 'Spreadsheet', { text, mime: 'text/csv' }, undefined)
 }
 export async function exportJson(): Promise<void> {
-  await deliver(NAME, 'json', 'JSON', { text: jsonOf(time.everything()), mime: 'application/json' })
+  await deliver(NAME, 'json', 'JSON', { text: jsonOf(time.everything()), mime: 'application/json' }, undefined)
 }
 export async function importJson(): Promise<number | null> {
   const [file] = await chooseFiles({ accept: '.json,application/json' })

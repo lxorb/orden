@@ -8,5 +8,5 @@ function nameParts(name: string): { stem: string; extension: string } {
 }
 export async function savedAttachment(attachment: Attachment, bytes: Uint8Array): Promise<string | null> {
   const { stem, extension } = nameParts(attachment.name)
-  return await deliver(stem, extension, 'File', { bytes, mime: attachment.type })
+  return await deliver(stem, extension, 'File', { bytes, mime: attachment.type }, undefined)
 }

@@ -92,6 +92,7 @@ export {
 } from './events'
 export {
   type CommandExtension,
+  type DialogAnswer,
   type FileMark,
   type PanelSide,
   type SettingsSectionId,

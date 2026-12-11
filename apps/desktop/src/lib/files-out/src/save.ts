@@ -1,3 +1,4 @@
+import type { DialogAnswer } from '@orden/contracts'
 import { downloadStarted, giveOut } from '../../downloads/src/api'
 import {
   keep,
@@ -34,8 +35,13 @@ function remember(target: string) {
   const folder = folderOf(target)
   if (folder) keep(FOLDER_KEY, folder)
 }
-export async function chooseTarget(name: string, extension: string, label: string): Promise<string | null> {
-  const given = await dialogAnswer()
+export async function chooseTarget(
+  name: string,
+  extension: string,
+  label: string,
+  answer: DialogAnswer | undefined,
+): Promise<string | null> {
+  const given = answer ?? (await dialogAnswer())
   if (given) {
     const chosen = await given(true)
     if (chosen) downloadStarted(nameOf(chosen))
@@ -150,6 +156,7 @@ export async function deliver(
   extension: string,
   label: string,
   payload: Payload,
+  answer: DialogAnswer | undefined,
 ): Promise<string | null> {
   const file = fileNameFor(name, extension)
   if (handsOut()) {
@@ -161,7 +168,7 @@ export async function deliver(
     return file
   }
   if (isMobile) return saveOnPhone(file, payload)
-  const target = await chooseTarget(name, extension, label)
+  const target = await chooseTarget(name, extension, label, answer)
   if (!target) return null
   await writePayload(target, payload)
   remember(target)

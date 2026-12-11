@@ -62,6 +62,7 @@ export const TAB_KINDS = [
 export type TabKind = (typeof TAB_KINDS)[number]
 export const isTabKind = (value: unknown): value is TabKind =>
   typeof value === 'string' && (TAB_KINDS as readonly string[]).includes(value)
+export type DialogAnswer = (write: boolean) => Promise<string | null>
 export interface CommandExtension {
   readonly id: string
   readonly label: string

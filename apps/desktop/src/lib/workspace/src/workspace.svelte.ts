@@ -3176,7 +3176,13 @@ class Workspace {
   async keepFile(name: string, bytes: Uint8Array<ArrayBuffer>, mime: string): Promise<void> {
     const dot = name.lastIndexOf('.')
     const { deliver } = await import('../../files-out/src/api')
-    await deliver(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'bin', 'File', { bytes, mime })
+    await deliver(
+      dot > 0 ? name.slice(0, dot) : name,
+      dot > 0 ? name.slice(dot + 1) : 'bin',
+      'File',
+      { bytes, mime },
+      undefined,
+    )
   }
   async followLink(jump: NoteJump, ask: LinkAsk = 'plain', from?: string | null) {
     const sharedFrom = from === undefined ? (this.active?.note.shared ?? null) : null

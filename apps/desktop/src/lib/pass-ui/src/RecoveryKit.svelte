@@ -10,7 +10,7 @@
   const { code, ondone }: { code: string; ondone: () => void } = $props()
   function saved() {
     const text = `Orden Pass recovery key\n\n${code}\n`
-    void deliver('Orden Pass recovery key', 'txt', 'Text', { text, mime: 'text/plain' })
+    void deliver('Orden Pass recovery key', 'txt', 'Text', { text, mime: 'text/plain' }, undefined)
   }
 </script>
 

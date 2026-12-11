@@ -129,7 +129,7 @@ export async function exportPandoc(source: string, name: string, format: PandocF
   if (!isDesktop) return
   const spec = PANDOC_FORMATS.find((entry) => entry.id === format)
   if (!spec) return
-  const target = await chooseTarget(name, spec.extension, spec.label)
+  const target = await chooseTarget(name, spec.extension, spec.label, undefined)
   if (!target) return
   const missing = await invoke<string[]>('run_pandoc', {
     source,

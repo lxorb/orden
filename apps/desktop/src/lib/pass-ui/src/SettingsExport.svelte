@@ -34,7 +34,7 @@
       const extension = made.name.slice(dot + 1)
       const mime = format === 'csv' ? 'text/csv' : 'application/json'
       const label = FORMATS.find((one) => one.id === format)?.label() ?? ''
-      const where = await deliver(stem, extension, label, { text: made.text, mime })
+      const where = await deliver(stem, extension, label, { text: made.text, mime }, undefined)
       if (where) saved = 'Saved'
       password = ''
     } catch (error) {

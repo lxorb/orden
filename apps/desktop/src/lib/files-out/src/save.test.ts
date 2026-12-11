@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
+
+vi.stubGlobal('localStorage', memoryStorage())
 
 const calls: { command: string; args: Record<string, unknown> }[] = []
 const onDisk = new Set<string>()
@@ -15,8 +18,22 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve(undefined)
   },
 }))
-vi.mock('@tauri-apps/plugin-dialog', () => ({ save: () => Promise.resolve(typed) }))
-vi.mock('@tauri-apps/plugin-opener', () => ({ revealItemInDir: () => Promise.resolve() }))
+let shown = 0
+const offered: unknown[] = []
+const revealed: string[] = []
+vi.mock('@tauri-apps/plugin-dialog', () => ({
+  save: (options: { defaultPath?: string }) => {
+    shown += 1
+    offered.push(options.defaultPath)
+    return Promise.resolve(typed)
+  },
+}))
+vi.mock('@tauri-apps/plugin-opener', () => ({
+  revealItemInDir: (path: string) => {
+    revealed.push(path)
+    return Promise.resolve()
+  },
+}))
 const heard: string[] = []
 vi.mock('../../link-index/src/api', () => ({
   links: {
@@ -29,6 +46,9 @@ beforeEach(() => {
   calls.length = 0
   heard.length = 0
   onDisk.clear()
+  shown = 0
+  offered.length = 0
+  revealed.length = 0
 })
 const written = (): Map<string, unknown> =>
   new Map(
@@ -89,13 +109,19 @@ describe('a note with files beside it', () => {
   test('lands at the name the dialog was given, not the one it was offered', async () => {
     onDisk.add('/out/Trip.md')
     typed = '/out/Trip (copy).md'
-    const target = await deliver('Trip', 'md', 'Markdown', {
-      files: [
-        { path: 'Trip.md', body: note },
-        { path: 'assets/image.png', body: picture },
-      ],
-      folder: false,
-    })
+    const target = await deliver(
+      'Trip',
+      'md',
+      'Markdown',
+      {
+        files: [
+          { path: 'Trip.md', body: note },
+          { path: 'assets/image.png', body: picture },
+        ],
+        folder: false,
+      },
+      undefined,
+    )
     expect(target).toBe('/out/Trip (copy).md')
     expect(written().get('/out/Trip (copy).md')).toBe(note)
     expect(written().has('/out/Trip.md')).toBe(false)
@@ -103,14 +129,20 @@ describe('a note with files beside it', () => {
   test('the files it brings step aside, and the note is told where they landed', async () => {
     onDisk.add('/out/assets/image.png')
     typed = '/out/Trip.md'
-    await deliver('Trip', 'md', 'Markdown', {
-      files: [
-        { path: 'Trip.md', body: note },
-        { path: 'assets/image.png', body: picture },
-      ],
-      folder: false,
-      relink: (landed) => note.replace('assets/image.png', landed.get('assets/image.png') ?? ''),
-    })
+    await deliver(
+      'Trip',
+      'md',
+      'Markdown',
+      {
+        files: [
+          { path: 'Trip.md', body: note },
+          { path: 'assets/image.png', body: picture },
+        ],
+        folder: false,
+        relink: (landed) => note.replace('assets/image.png', landed.get('assets/image.png') ?? ''),
+      },
+      undefined,
+    )
     expect(written().has('/out/assets/image.png')).toBe(false)
     expect(written().get('/out/assets/image 2.png')).toEqual(picture)
     expect(written().get('/out/Trip.md')).toBe('# Trip\n![](assets/image 2.png)\n')
@@ -119,14 +151,46 @@ describe('a note with files beside it', () => {
     onDisk.add('/out/Holiday 2.png')
     typed = '/out/Holiday.png'
     const page = (at: number) => new Uint8Array([at])
-    await deliver('Trip', 'png', 'PNG', {
-      files: [
-        { path: 'Trip.png', body: page(1) },
-        { path: 'Trip 2.png', body: page(2) },
-      ],
-      folder: false,
-    })
+    await deliver(
+      'Trip',
+      'png',
+      'PNG',
+      {
+        files: [
+          { path: 'Trip.png', body: page(1) },
+          { path: 'Trip 2.png', body: page(2) },
+        ],
+        folder: false,
+      },
+      undefined,
+    )
     expect([...written().keys()].sort()).toEqual(['/out/Holiday 2 2.png', '/out/Holiday.png'])
     expect(written().get('/out/Holiday.png')).toEqual(page(1))
+  })
+})
+describe('a save handed the answer to its dialog', () => {
+  const text = { text: 'the words', mime: 'text/markdown' }
+  test('lands where the answer says and shows no dialog', async () => {
+    typed = '/dialog/Plan.md'
+    const asked: boolean[] = []
+    const target = await deliver('Plan', 'md', 'Markdown', text, (write) => {
+      asked.push(write)
+      return Promise.resolve('/agent/Plan.md')
+    })
+    expect(target).toBe('/agent/Plan.md')
+    expect(asked).toEqual([true])
+    expect(written().get('/agent/Plan.md')).toBe('the words')
+    expect(shown).toBe(0)
+  })
+  test('writes nothing and shows no dialog when the answer is no', async () => {
+    typed = '/dialog/Plan.md'
+    expect(await deliver('Plan', 'md', 'Markdown', text, () => Promise.resolve(null))).toBeNull()
+    expect(written().size).toBe(0)
+    expect(shown).toBe(0)
+  })
+  test('without an answer asks the person', async () => {
+    typed = '/dialog/Plan.md'
+    expect(await deliver('Plan', 'md', 'Markdown', text, undefined)).toBe('/dialog/Plan.md')
+    expect(shown).toBe(1)
   })
 })

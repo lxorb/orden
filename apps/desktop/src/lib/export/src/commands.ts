@@ -50,7 +50,7 @@ export function exportCommands(): Row[] {
     const path = openTarget().path
     if (path === null) return
     const m = await import('../../files-out/src/api')
-    await m.saveCopy(path, name())
+    await m.saveCopy(path, name(), undefined)
   }
   const run = (id: ExportId) => async () => {
     if (id === 'pdf' && kind === 'note' && !(await pdfAsk.ask())) return

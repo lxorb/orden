@@ -222,7 +222,7 @@ async function handOver(
     download(file, { bytes, mime })
     return file
   }
-  const target = await chooseTarget(file, extension, label)
+  const target = await chooseTarget(file, extension, label, undefined)
   if (!target) return
   await writeFile(target, bytes)
   return target

@@ -389,7 +389,7 @@ export async function exportCanvasSvg(drawing: Drawing) {
     download(file, { pieces: new Blob([whole], { type: 'image/svg+xml' }) })
     return file
   }
-  const target = await chooseTarget(drawing.name, 'svg', 'SVG')
+  const target = await chooseTarget(drawing.name, 'svg', 'SVG', undefined)
   if (!target) return
   await writeFile(target, await pageBytes(whole))
   return target
@@ -441,7 +441,7 @@ export async function printCanvas(drawing: Drawing) {
 }
 export async function exportCanvasPdf(drawing: Drawing) {
   const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
-  const target = native ? await chooseTarget(drawing.name, 'pdf', 'PDF') : null
+  const target = native ? await chooseTarget(drawing.name, 'pdf', 'PDF', undefined) : null
   const faces = await facesOf(drawing)
   if (target) {
     const { html, page } = sheetOf(drawing, faces, SHEET_POLICY)

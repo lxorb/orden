@@ -1,6 +1,7 @@
 import { providePort, workspaceNotes } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import {
+  chooseTarget,
   claimName,
   fileNameFor,
   localSources,
@@ -31,6 +32,13 @@ vi.mock('../../web-backend/src/api', async (importOriginal) => ({
 vi.mock('../../downloads/src/api', () => ({
   downloadStarted: () => undefined,
   giveOut: (_name: string, blob: Blob) => Promise.resolve(!!URL.createObjectURL(blob)),
+}))
+const shown = vi.hoisted(() => [] as string[])
+vi.mock('@tauri-apps/plugin-dialog', () => ({
+  save: () => {
+    shown.push('save')
+    return Promise.resolve('/dialog/Plan.md')
+  },
 }))
 vi.mock('@tauri-apps/plugin-opener', () => ({
   revealItemInDir: (path: string) => {
@@ -174,10 +182,25 @@ describe('a copy of a note saved right after typing', () => {
       ...workspaceNotes(),
       settled: () => Promise.resolve(void disk.set('/space/Plan.md', 'as saved and typed')),
     })
-    await saveCopy('/space/Plan.md', 'Plan.md')
+    await saveCopy('/space/Plan.md', 'Plan.md', undefined)
     stop()
     made.mockRestore()
     vi.unstubAllGlobals()
     expect(await handed[0]?.text()).toBe('as saved and typed')
+  })
+})
+describe('a save handed the answer to its dialog', () => {
+  test('takes the answer in place of the dialog, and only without one asks the person', async () => {
+    const asked: boolean[] = []
+    const answer = (write: boolean) => {
+      asked.push(write)
+      return Promise.resolve('/agent/Plan.md')
+    }
+    expect(await chooseTarget('Plan', 'md', 'Markdown', answer)).toBe('/agent/Plan.md')
+    expect(await chooseTarget('Plan', 'md', 'Markdown', () => Promise.resolve(null))).toBeNull()
+    expect(shown).toEqual([])
+    expect(asked).toEqual([true])
+    expect(await chooseTarget('Plan', 'md', 'Markdown', undefined)).toBe('/dialog/Plan.md')
+    expect(shown).toEqual(['save'])
   })
 })
