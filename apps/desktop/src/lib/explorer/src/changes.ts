@@ -1,7 +1,7 @@
 import type { PickedFile } from '@orden/contracts'
 import { freePath } from '@orden/markdown/paths'
 import { message, prompt } from '../../ui-kit/src/api'
-import { fileAsking, fileClipboard, SHARED_TO_READ, workspace } from '../../workspace/src/api'
+import { fileAsking, fileClipboard, notices, SHARED_TO_READ, workspace } from '../../workspace/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, nameOf, invoke, joinPath, samePath } from '../../platform/src/api'
 import type { OutsideStep } from '../../file-undo/src/api'
@@ -189,7 +189,7 @@ export async function carry(
   { fenced = false, asked = fenced }: { fenced?: boolean; asked?: boolean } = {},
 ): Promise<boolean> {
   const { inside, outside } = split(sources)
-  const tell = (said: string) => view?.tell(said)
+  const tell = (said: string) => (view ? view.tell(said) : void notices().then(({ gateNote }) => gateNote.show(said)))
   const into = inASpace(folder)
   const names = into ? [] : await clashesIn([...inside, ...outside], folder).catch(() => [])
   const clash = names.length ? await clashFor(names) : 'keep'

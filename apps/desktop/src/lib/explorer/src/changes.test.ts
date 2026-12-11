@@ -50,10 +50,12 @@ const fileAsking = () =>
       return Promise.resolve(sure)
     },
   })
+const gateNote = { show: vi.fn() }
 vi.mock('../../workspace/src/api', () => ({
   workspace,
   fileClipboard,
   fileAsking,
+  notices: () => Promise.resolve({ gateNote }),
   SHARED_TO_READ: 'This folder is shared with you to read',
 }))
 const readOnly = new Set<string>()
@@ -395,6 +397,27 @@ describe("a file explorer's changes", () => {
       some: { went: false, binned: sources.slice(0, 2), names },
       broke: { went: false, binned: [], names },
     })
+  })
+  test('a carry started from the file list, with no explorer to say it in, tells the person what did not happen', async () => {
+    crate.transfer.mockRejectedValueOnce(new Error('the disk is full'))
+    await expect(carry(null, ['/home/me/Downloads/a.txt'], '/home/me/Music', 'copy')).resolves.toBe(false)
+    crate.transfer.mockResolvedValueOnce({
+      done: [],
+      replaced: [],
+      skipped: [],
+      failed: [{ path: '/home/me/Downloads/b.txt', why: 'in use' }],
+      cancelled: false,
+    })
+    await expect(carry(null, ['/home/me/Downloads/b.txt'], '/home/me/Music', 'copy')).resolves.toBe(false)
+    crate.listFolder.mockResolvedValueOnce({ path: '/home/me/Downloads/Empty', cut: false, entries: [] })
+    await expect(carry(null, ['/home/me/Downloads/Empty'], '/home/me/Orden/Work', 'move')).resolves.toBe(false)
+    await vi.waitFor(() =>
+      expect(gateNote.show.mock.calls).toEqual([
+        ['the disk is full'],
+        ['b.txt: in use'],
+        ['Not all of Empty could be brought in, so it stays'],
+      ]),
+    )
   })
   test('a cut that went nowhere stays cut, into a space or out of one', async () => {
     const cut = ['/home/me/Downloads/a.txt']

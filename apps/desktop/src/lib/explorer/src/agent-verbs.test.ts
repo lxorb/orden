@@ -62,6 +62,7 @@ vi.mock('./view.svelte', () => ({ viewOf: () => view }))
 const trashed: string[][] = []
 const carried: { paths: string[]; to: string; how: string }[] = []
 const fences: boolean[] = []
+let carries = true
 vi.mock('./changes', () => ({
   changeable: () => true,
   trash: (_view: unknown, paths: string[]) => {
@@ -71,7 +72,7 @@ vi.mock('./changes', () => ({
   carry: (_view: unknown, paths: string[], to: string, how: string, options: { fenced?: boolean } = {}) => {
     carried.push({ paths, to, how })
     fences.push(options.fenced === true)
-    return Promise.resolve()
+    return Promise.resolve(carries)
   },
   renamePath: () => Promise.resolve(),
 }))
@@ -111,6 +112,7 @@ beforeEach(() => {
   trashed.length = 0
   carried.length = 0
   recorded.length = 0
+  carries = true
 })
 describe("an agent's file explorer", () => {
   test('lists the tabs and what each shows, marked as the disk’s words', async () => {
@@ -170,6 +172,14 @@ describe("an agent's file explorer", () => {
     })
     expect(refused).toMatchObject({ code: 'not_granted' })
     expect(carried).toHaveLength(1)
+  })
+  test('a move or copy that did not happen, though nothing was said, is answered as failed', async () => {
+    carries = false
+    for (const op of ['copy', 'move']) {
+      expect(await call({ op, tab: 'e1', paths: ['b.pdf'], to: '~/Documents' }, 'autonomous'), op).toMatchObject({
+        code: 'failed',
+      })
+    }
   })
   test('makes a folder that one undo takes away again', async () => {
     await call({ op: 'mkdir', tab: 'e1', name: 'Scans' }, 'unsupervised')
