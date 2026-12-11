@@ -223,19 +223,26 @@ export class Across {
     this.listAgain()
   }
 }
+interface Leaves {
+  forgetWithSession(clear: (kept: boolean, accountGone: boolean) => void): void
+  signOut(how: 'told' | 'deleted'): Promise<unknown>
+}
+export function relaySignOut(account: Leaves, windows: Pick<Windows, 'say' | 'hear'>): void {
+  let told = false
+  account.forgetWithSession((kept, accountGone) => {
+    if (!told) windows.say('signed-out', { kept, accountGone })
+  })
+  windows.hear('signed-out', (said) => {
+    told = true
+    void account.signOut(said.accountGone === true ? 'deleted' : 'told').finally(() => (told = false))
+  })
+}
 export async function startAcross(): Promise<Across> {
   const { workspace } = await import('./workspace.svelte')
   const { links } = await import('../../link-index/src/api')
   const { sync } = await import('../../sync-store/src/api')
   const { account } = await import('../../accounts/src/api')
-  let told = false
-  account.forgetWithSession((kept, accountGone) => {
-    if (!told) theWindows.say('signed-out', { kept, accountGone })
-  })
-  theWindows.hear('signed-out', (said) => {
-    told = true
-    void account.signOut(said.accountGone === true ? 'deleted' : 'told').finally(() => (told = false))
-  })
+  relaySignOut(account, theWindows)
   const across = new Across({
     get documents() {
       return workspace.documents

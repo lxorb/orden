@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
 import { oneWriteAt, Windows } from '../../platform/src/windows'
 import { NoteDoc } from '../../documents/src/api'
-import { Across, type Desk } from './across'
+import { Across, type Desk, relaySignOut } from './across'
 import type { FileOp } from '../../file-ops/src/api'
 
 vi.mock('../../platform/src/log', () => ({ log: vi.fn() }))
@@ -902,5 +902,32 @@ describe('a space made in another window', () => {
     said.get('spaces-again')?.({})
     await across.heardSoFar()
     expect(lists).toBe(1)
+  })
+})
+describe('leaving the account in one window (lxorb/orden-issues#2175)', () => {
+  function anAccount() {
+    const hooks: ((kept: boolean, accountGone: boolean) => void)[] = []
+    const left: string[] = []
+    return {
+      left,
+      forgetWithSession: (clear: (kept: boolean, accountGone: boolean) => void) => void hooks.push(clear),
+      signOut: (how: 'told' | 'deleted') => {
+        left.push(how)
+        for (const clear of hooks) clear(how === 'deleted', how === 'deleted')
+        return Promise.resolve()
+      },
+    }
+  }
+  test('signs every other window out the same way, a deleted account as deleted, and is not said back', async () => {
+    for (const how of ['told', 'deleted'] as const) {
+      const line = channel()
+      const [here, there] = [anAccount(), anAccount()]
+      const ends = [line.end(), line.end()]
+      relaySignOut(here, new Windows(() => ends[0] ?? null))
+      relaySignOut(there, new Windows(() => ends[1] ?? null))
+      await here.signOut(how)
+      await line.deliver()
+      expect([how, here.left, there.left]).toEqual([how, [how], [how]])
+    }
   })
 })
