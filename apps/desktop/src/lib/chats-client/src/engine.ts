@@ -276,9 +276,20 @@ export class ChatEngine {
     this.say({ t: 'outbox', chat })
     void this.flush(chat)
   }
+  rowsAbout(chat: string, message: string): readonly OutboxRow[] {
+    return this.pending(chat).filter((row) =>
+      row.event.kind === 'post' ? row.event.message === message : 'target' in row.event && row.event.target === message,
+    )
+  }
+  async takeBack(chat: string, event: Extract<Event, { kind: 'delete' }>): Promise<void> {
+    const about = this.rowsAbout(chat, event.target)
+    if (about.some((row) => row.event.kind === 'post')) await this.drop(about.map((row) => row.id))
+    await this.queue(chat, event)
+  }
   async drop(ids: readonly string[]): Promise<void> {
     if (this.halted()) return
     const gone = new Set(ids)
+    for (const id of ids) this.placed.delete(id)
     const chats = new Set(this.outbox.filter((row) => gone.has(row.id)).map((row) => row.chat))
     this.outbox = this.outbox.filter((row) => !gone.has(row.id))
     await this.cache.write(ids.map((id): CacheChange => ({ t: 'unqueue', id })))
@@ -329,6 +340,12 @@ export class ChatEngine {
           later = true
           break
         }
+        const targets = batch.flatMap((row) => (row.event.kind === 'delete' ? [row.event.target] : []))
+        const seen = new Set(
+          targets.length ? (await this.cache.messages(chat, targets)).map((one) => one.message.id) : [],
+        )
+        if (this.halted()) return
+        const unseen = (row: OutboxRow) => row.event.kind === 'delete' && !seen.has(row.event.target)
         const changes: CacheChange[] = []
         const dropped: string[] = []
         const kept = batch.filter((row) => this.outbox.includes(row))
@@ -343,6 +360,8 @@ export class ChatEngine {
             const result = results.get(row.id)
             if (!result) {
               later = true
+            } else if ('refused' in result && result.refused !== 'rate' && unseen(row)) {
+              dropped.push(row.id)
             } else if ('refused' in result) {
               if (result.refused === 'rate') {
                 later = true

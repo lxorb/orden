@@ -1,7 +1,9 @@
 import { type Event, type Message, ulid, type Who } from '@orden/chats'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { elapse, settle as drained } from '../../../../test/effects/settle'
 import { type CacheChange, type CachedChat, MemoryCache } from './cache'
 import { ChatEngine, type Remote } from './engine'
+import type { Results } from '@orden/chats/wire'
 import { keepsRow } from './fold'
 import { Account, CHAT, chatRow, messageOf, random } from './test-account'
 
@@ -374,5 +376,149 @@ describe('a chat some of whose events are kept from the reader', () => {
     await one.engine.recopy()
     expect(await one.cache.drafts()).toEqual([{ chat: CHAT, text: 'half a thought', at: 5 }])
     expect([...(await kept(one)).values()].map((message) => message.body)).toEqual(['Morning'])
+  })
+})
+describe('a message taken back on its way (lxorb/orden-issues#2172)', () => {
+  interface Flight {
+    events: readonly Event[]
+    answer: (results: Results | null) => void
+    results: Results | null
+    answered: boolean
+    over: boolean
+  }
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  async function twoWindows(seed: number, about: 'react' | 'edit' | null) {
+    const next = random(seed)
+    const account = new Account()
+    const cache = new MemoryCache()
+    const flights: Flight[] = []
+    const held = { on: true }
+    const windowOf = async () => {
+      const remote = account.remote('user:ana', () => true)
+      const engine = new ChatEngine(
+        cache,
+        {
+          ...remote,
+          post: (chat, events) =>
+            held.on
+              ? new Promise((answer) => flights.push({ events, answer, results: null, answered: false, over: false }))
+              : remote.post(chat, events),
+        },
+        () => 'user:ana',
+      )
+      engines.push(engine)
+      await engine.load()
+      return engine
+    }
+    let clock = 1_000
+    const id = () => ulid((clock += 1), next)
+    const message = id()
+    const first = await windowOf()
+    await first.queue(CHAT, { kind: 'post', id: id(), message, body: 'not this' })
+    if (about === 'react') await first.queue(CHAT, { kind: 'react', id: id(), target: message, emoji: '👍', on: true })
+    if (about === 'edit') await first.queue(CHAT, { kind: 'edit', id: id(), target: message, body: 'nor this' })
+    const second = await windowOf()
+    void second.flush(CHAT)
+    await drained()
+    const takeBack = () => first.takeBack(CHAT, { kind: 'delete', id: id(), target: message })
+    const deliver = (flight: Flight) => {
+      flight.results = { results: flight.events.map((event) => account.place('user:ana', event)) }
+    }
+    const answer = async (flight: Flight, lost = false) => {
+      flight.answered = true
+      flight.answer(lost ? null : flight.results)
+      await drained()
+    }
+    const ended = async () => {
+      held.on = false
+      for (const flight of flights) if (!flight.answered) flight.answer(null)
+      vi.useRealTimers()
+      for (let round = 0; round < 3; round++) {
+        for (const engine of [first, second]) {
+          await engine.flushAll()
+          await engine.refresh()
+          await engine.sync(CHAT)
+        }
+      }
+      const left = account.state().get(message)
+      return [left?.deleted ?? true, first.pending(CHAT), second.pending(CHAT), await cache.outbox()]
+    }
+    return { next, account, flights, takeBack, deliver, answer, ended }
+  }
+  const clean = [true, [], [], []]
+  test.each([null, 'react', 'edit'] as const)(
+    'a delete that reaches the account before its post keeps it off, and both windows let their rows go (sent with it: %s)',
+    async (about) => {
+      vi.useFakeTimers()
+      const { account, flights, takeBack, deliver, answer, ended } = await twoWindows(7, about)
+      const [firstPost, secondPost] = flights
+      if (!firstPost || !secondPost) throw new Error('both windows send the post')
+      await answer(firstPost, true)
+      await takeBack()
+      await drained()
+      const erase = flights[2]
+      if (!erase) throw new Error('the delete is sent')
+      deliver(erase)
+      await answer(erase)
+      deliver(secondPost)
+      await answer(secondPost)
+      deliver(firstPost)
+      expect(account.log).toEqual([])
+      expect(await ended()).toEqual(clean)
+      expect(account.log).toEqual([])
+    },
+  )
+  test('is left on the account in no order of arrival, and leaves no row in either window', async () => {
+    vi.useFakeTimers()
+    for (let seed = 1; seed <= 60; seed++) {
+      const { next, flights, takeBack, deliver, answer, ended } = await twoWindows(
+        seed,
+        ([null, 'react', 'edit'] as const)[seed % 3] ?? null,
+      )
+      let takenBack = false
+      const open = () => flights.filter((one) => !one.over)
+      for (let step = 0; step < 200 && (!takenBack || open().length); step++) {
+        const roll = next()
+        const flight = open()[Math.floor(next() * open().length)]
+        if (!takenBack && (roll < 0.2 || !flight)) {
+          await takeBack()
+          takenBack = true
+        } else if (roll < 0.3 || !flight) {
+          await elapse(60_000)
+        } else if (!flight.results && next() < (flight.answered ? 0.5 : 0.35)) {
+          deliver(flight)
+        } else if (!flight.answered) {
+          await answer(flight, !flight.results || next() < 0.3)
+        } else {
+          flight.over = true
+        }
+        if (flight?.results && flight.answered) flight.over = true
+        await drained()
+      }
+      expect([seed, ...(await ended())]).toEqual([seed, ...clean])
+      vi.useFakeTimers()
+    }
+  })
+  test('a delete an older account refuses for a message never seen here is let go; one seen here stays', async () => {
+    const account = new Account()
+    account.place('user:ana', { kind: 'post', id: 'e1', message: 'm1', body: 'seen' })
+    const ana = await device(account, 'user:ana')
+    await settle([ana])
+    const refusing: Remote = {
+      ...account.remote('user:ana', () => true),
+      post: (_chat, events) =>
+        Promise.resolve({ results: events.map((one) => ({ id: one.id, refused: 'role' as const })) }),
+    }
+    const engine = new ChatEngine(ana.cache, refusing, () => 'user:ana')
+    engines.push(engine)
+    await engine.load()
+    await engine.queue(CHAT, { kind: 'delete', id: 'e8', target: 'm1' })
+    await engine.queue(CHAT, { kind: 'delete', id: 'e9', target: 'never-seen' })
+    await vi.waitFor(async () => {
+      expect(engine.pending(CHAT).map((row) => [row.id, row.refused])).toEqual([['e8', 'role']])
+      expect((await ana.cache.outbox()).map((row) => row.id)).toEqual(['e8'])
+    })
   })
 })

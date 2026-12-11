@@ -486,12 +486,9 @@ class ChatsStore implements Chats {
     })
   }
   async remove(chat: string, message: string): Promise<void> {
-    const waiting = this.rowsAbout(chat, message)
-    if (this.engine && waiting.some((row) => row.event.kind === 'post')) {
-      await this.engine.drop(waiting.map((row) => row.id))
-      return
-    }
-    await this.send(chat, { kind: 'delete', id: newId(), target: message })
+    const engine = this.engine
+    if (!engine) throw new Error('chats have not started')
+    await engine.takeBack(chat, { kind: 'delete', id: newId(), target: message })
   }
   react(chat: string, message: string, emoji: string, on: boolean): Promise<void> {
     return this.send(chat, { kind: 'react', id: newId(), target: message, emoji, on })
@@ -528,18 +525,18 @@ class ChatsStore implements Chats {
     await this.remove(chat, last.id)
     return last.body
   }
-  private rowsAbout(chat: string, message: string) {
-    return (this.engine?.pending(chat) ?? []).filter((row) => {
-      const event = row.event
-      return event.kind === 'post' ? event.message === message : 'target' in event && event.target === message
-    })
-  }
   async retry(chat: string, message: string): Promise<void> {
-    await this.engine?.retry(this.rowsAbout(chat, message).map((row) => row.id))
+    const engine = this.engine
+    await engine?.retry(engine.rowsAbout(chat, message).map((row) => row.id))
   }
   async discard(chat: string, message: string): Promise<void> {
-    const rows = this.rowsAbout(chat, message).filter((row) => row.refused)
-    await this.engine?.drop(rows.map((row) => row.id))
+    const engine = this.engine
+    await engine?.drop(
+      engine
+        .rowsAbout(chat, message)
+        .filter((row) => row.refused)
+        .map((row) => row.id),
+    )
   }
   async notifyFor(chat: string, notify: Notify | null, mutedUntil: number | null): Promise<void> {
     await http.putMe(chat, notify, mutedUntil)
