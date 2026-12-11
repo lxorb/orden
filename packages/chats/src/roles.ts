@@ -46,7 +46,7 @@ export function mayEvent(role: Role | null, event: Event, mine: boolean, posting
   const actions = actionsOf(event, mine)
   return actions.length > 0 && actions.every((action) => may(role, action, posting))
 }
-export type Judged = 'role' | 'posting' | 'gone' | null
+export type Judged = 'role' | 'posting' | 'gone' | 'withdraw' | 'withdrawn' | null
 const posts = (event: Event) =>
   event.kind === 'post' || event.kind === 'schedule' || event.kind === 'react' || event.kind === 'vote'
 export function judged(
@@ -54,10 +54,15 @@ export function judged(
   event: Event,
   target: Message | null,
   posting: Posting,
+  withdrawn: boolean,
 ): Judged {
+  if (withdrawn && (!target || target.deleted)) return 'withdrawn'
+  if ('target' in event) {
+    if (!target) return event.kind !== 'delete' ? 'gone' : may(asker.role, 'delete-own', posting) ? 'withdraw' : 'role'
+    if (target.deleted && event.kind !== 'delete') return 'gone'
+  }
   if (!mayEvent(asker.role, event, target?.author === asker.who, posting)) {
     return asker.role !== 'read' && posts(event) && posting === 'owner' ? 'posting' : 'role'
   }
-  if ('target' in event && (!target || (target.deleted && event.kind !== 'delete'))) return 'gone'
   return null
 }

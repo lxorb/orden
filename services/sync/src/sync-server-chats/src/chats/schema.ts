@@ -74,4 +74,9 @@ create table if not exists paces (
   count integer not null,
   primary key (who, kind)
 );
+create table if not exists withdrawn (
+  message text not null,
+  author text not null,
+  primary key (message, author)
+);
 `

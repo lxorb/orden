@@ -467,6 +467,172 @@ describe('chats', () => {
       }
     })
   })
+  describe('a message its author took back', () => {
+    const remove = (target: string) => ({ kind: 'delete', id: id(), target })
+    const settled = { seq: 0 }
+    test('a delete that comes before its post keeps the post off the log, sent again or not', async () => {
+      const chat = await chatOfOwner()
+      const post = postOf('never mind')
+      const taken = remove(post.message)
+      expect((await send(people.writer, chat, taken)).results[0]).toMatchObject(settled)
+      expect((await send(people.writer, chat, post)).results[0]).toMatchObject(settled)
+      expect((await send(people.writer, chat, post, taken)).results).toMatchObject([settled, settled])
+      expect((await events(people.owner, chat)).events).toEqual([])
+      expect((await state(people.owner, chat)).messages).toEqual([])
+    })
+    test('no order of a post, its delete and both sent again leaves the message, and none is refused', async () => {
+      const orders = ['PPDD', 'PDPD', 'PDDP', 'DPPD', 'DPDP', 'DDPP']
+      for (const who of ['writer', 'owner'] as const) {
+        for (const order of orders) {
+          const chat = await chatOfOwner()
+          const post = postOf(`${who} ${order}`)
+          const taken = remove(post.message)
+          for (const step of order) {
+            const { results } = await send(people[who], chat, step === 'P' ? post : taken)
+            expect(results[0], `${who} ${order}`).toMatchObject({ seq: expect.any(Number) })
+          }
+          const left = (await state(people.reader, chat)).messages.filter((one) => !one.deleted)
+          expect(left, `${who} ${order}`).toEqual([])
+        }
+      }
+    })
+    test('a delete stops only its sender’s post: another member’s delete of the id does not', async () => {
+      const chat = await chatOfOwner()
+      const post = postOf('mine')
+      expect((await send(people.linkWriter, chat, remove(post.message))).results[0]).toMatchObject(settled)
+      expect((await send(people.writer, chat, post)).results[0]).toMatchObject({ seq: 1 })
+      expect((await send(people.linkWriter, chat, remove(post.message))).results[0]).toMatchObject({
+        refused: 'role',
+      })
+      expect((await state(people.owner, chat)).messages.map((one) => one.body)).toEqual(['mine'])
+    })
+    test('a scheduled post taken back before it arrived is not held', async () => {
+      const chat = await chatOfOwner()
+      const later = postOf('tomorrow')
+      await send(people.writer, chat, remove(later.message))
+      const held = { kind: 'schedule', id: id(), sendAt: T0 + 900_000, post: later }
+      expect((await send(people.writer, chat, held)).results[0]).toMatchObject(settled)
+      const listed = await call<{ scheduled: unknown[] }>(env, `/v2/chats/${chat}/scheduled`, {
+        token: people.writer,
+      })
+      expect(listed.json.scheduled).toEqual([])
+    })
+    test('a reader may take back nothing, and an event aimed at a message not here is gone before any right', async () => {
+      const chat = await chatOfOwner()
+      const post = postOf('still mine')
+      expect((await send(people.reader, chat, remove(post.message))).results[0]).toMatchObject({ refused: 'role' })
+      expect((await send(people.writer, chat, post)).results[0]).toMatchObject({ seq: 1 })
+      const edit = { kind: 'edit', id: id(), target: 'msg-missing', body: 'again' }
+      expect((await send(people.writer, chat, edit)).results[0]).toMatchObject({ refused: 'gone' })
+      expect((await send(people.reader, chat, edit)).results[0]).toMatchObject({ refused: 'gone' })
+    })
+    function holdOnce(words: string) {
+      const db = env.DB
+      let there: () => void = () => undefined
+      let go: () => void = () => undefined
+      const reached = new Promise<void>((done) => (there = done))
+      const gate = new Promise<void>((done) => (go = done))
+      let held = false
+      const late = <T extends object>(statement: T): T =>
+        new Proxy(statement, {
+          get(target, key) {
+            const value: unknown = Reflect.get(target, key, target)
+            if (typeof value !== 'function') return value
+            if (key === 'bind') return (...given: unknown[]) => late(value.apply(target, given) as T)
+            if (key !== 'first' && key !== 'all' && key !== 'run') return value.bind(target) as unknown
+            return async (...given: unknown[]) => {
+              there()
+              await gate
+              return value.apply(target, given) as unknown
+            }
+          },
+        })
+      env.DB = new Proxy(db, {
+        get(target, key) {
+          const value: unknown = Reflect.get(target, key, target)
+          if (key !== 'prepare' || typeof value !== 'function') return value
+          return (query: string) => {
+            const statement = value.call(target, query) as D1PreparedStatement
+            if (held || !query.includes(words)) return statement
+            held = true
+            return late(statement)
+          }
+        },
+      })
+      return { reached, go }
+    }
+    test('a scheduled post taken back while it is being sent is not placed', async () => {
+      const chat = await chatOfOwner()
+      const later = postOf('at nine')
+      await send(people.writer, chat, { kind: 'schedule', id: id(), sendAt: T0 + 260_000, post: later })
+      at(260_000)
+      const sending = holdOnce('u.id = ?1')
+      const firing = fire(logs.of(chat))
+      await sending.reached
+      expect((await send(people.writer, chat, remove(later.message))).results[0]).toMatchObject(settled)
+      sending.go()
+      await firing
+      expect((await events(people.owner, chat)).events).toEqual([])
+    })
+    test('a scheduled post taken back while its files are looked up is not held', async () => {
+      const chat = await chatOfOwner()
+      const bytes = new Uint8Array([4, 3, 2, 1])
+      const digest = await crypto.subtle.digest('SHA-256', bytes)
+      const hash = [...new Uint8Array(digest)].map((one) => one.toString(16).padStart(2, '0')).join('')
+      await call(env, `/v2/blobs/${hash}`, {
+        method: 'PUT',
+        token: people.writer,
+        raw: bytes,
+        headers: { 'content-type': 'image/png' },
+      })
+      const later = postOf('with a picture', { files: [{ hash, name: 'figure.png', size: 4, type: 'image/png' }] })
+      const looking = holdOnce('from blobs where user_id')
+      const scheduling = send(people.writer, chat, { kind: 'schedule', id: id(), sendAt: T0 + 900_000, post: later })
+      await looking.reached
+      expect((await send(people.writer, chat, remove(later.message))).results[0]).toMatchObject(settled)
+      looking.go()
+      expect((await scheduling).results[0]).toMatchObject(settled)
+      const listed = await call<{ scheduled: unknown[] }>(env, `/v2/chats/${chat}/scheduled`, {
+        token: people.writer,
+      })
+      expect(listed.json.scheduled).toEqual([])
+    })
+    test('a delete that comes while its post waits on the account keeps the post off the log', async () => {
+      const chat = await chatOfOwner()
+      const post = postOf('racing')
+      const blocking = holdOnce('from chat_blocks where blocked')
+      const placing = send(people.writer, chat, post)
+      await blocking.reached
+      expect((await send(people.writer, chat, remove(post.message))).results[0]).toMatchObject(settled)
+      blocking.go()
+      expect((await placing).results[0]).toMatchObject(settled)
+      expect((await events(people.owner, chat)).events).toEqual([])
+    })
+    test('what the author sent about a message they took back is settled, arrived or not; another member’s is gone', async () => {
+      for (const arrived of [false, true]) {
+        const chat = await chatOfOwner()
+        const post = postOf('soon taken back')
+        if (arrived) await send(people.writer, chat, post)
+        await send(people.writer, chat, remove(post.message))
+        const about = [
+          { kind: 'react', id: id(), target: post.message, emoji: '👍', on: true },
+          { kind: 'edit', id: id(), target: post.message, body: 'again' },
+          { kind: 'pin', id: id(), target: post.message, on: true },
+          remove(post.message),
+        ]
+        const { results } = await send(people.writer, chat, ...about)
+        expect(results, String(arrived)).toMatchObject([settled, settled, settled, settled])
+        const theirs = { kind: 'react', id: id(), target: post.message, emoji: '👍', on: true }
+        expect((await send(people.linkWriter, chat, theirs)).results[0], String(arrived)).toMatchObject({
+          refused: 'gone',
+        })
+        expect(
+          (await events(people.owner, chat)).events.map((one) => one.kind),
+          String(arrived),
+        ).toEqual(arrived ? ['post', 'delete'] : [])
+      }
+    })
+  })
   describe('live', () => {
     test('a post reaches every other socket, and its sender hears its place', async () => {
       const chat = await chatOfOwner()

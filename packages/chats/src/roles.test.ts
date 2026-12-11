@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Action, judged, may, mayEvent } from './roles'
-import type { Event, Message, Posting, Role } from './types'
+import { type Action, type Judged, judged, may, mayEvent } from './roles'
+import type { Event, Message, Post, Posting, Role } from './types'
 
 const TABLE: [Action, Posting, [boolean, boolean, boolean]][] = [
   ['read', 'writers', [true, true, true]],
@@ -80,26 +80,40 @@ describe('the order the account judges an event in', () => {
     deleted,
     replies: 0,
   })
+  const post: Post = { kind: 'post', id: 'e6', message: target, body: 'hi' }
   const events: Event[] = [
     { kind: 'edit', id: 'e1', target, body: 'again' },
     { kind: 'delete', id: 'e2', target },
     { kind: 'react', id: 'e3', target, emoji: '👍', on: true },
-    { kind: 'post', id: 'e4', message: 'm2', body: 'hi' },
+    { kind: 'pin', id: 'e4', target, on: true },
+    { kind: 'vote', id: 'e5', target, answers: [0] },
+    post,
+    { kind: 'schedule', id: 'e7', sendAt: 9, post },
   ]
-  const cases: [Role, 'ana' | 'ben', 'held' | 'deleted' | 'missing', (string | null)[]][] = [
-    ['write', 'ana', 'held', [null, null, null, null]],
-    ['write', 'ana', 'deleted', ['gone', null, 'gone', null]],
-    ['write', 'ana', 'missing', ['role', 'role', 'gone', null]],
-    ['write', 'ben', 'held', ['role', 'role', null, null]],
-    ['owner', 'ben', 'missing', ['role', 'gone', 'gone', null]],
-    ['read', 'ana', 'missing', ['role', 'role', 'role', 'role']],
+  const W = 'withdrawn'
+  const cases: [Role, 'ana' | 'ben', 'held' | 'deleted' | 'missing', boolean, Judged[]][] = [
+    ['write', 'ana', 'held', false, [null, null, null, null, null, null, null]],
+    ['write', 'ana', 'held', true, [null, null, null, null, null, W, W]],
+    ['write', 'ana', 'deleted', false, ['gone', null, 'gone', 'gone', 'gone', null, null]],
+    ['write', 'ana', 'deleted', true, [W, W, W, W, W, W, W]],
+    ['write', 'ben', 'deleted', false, ['gone', 'role', 'gone', 'gone', 'gone', null, null]],
+    ['write', 'ana', 'missing', false, ['gone', 'withdraw', 'gone', 'gone', 'gone', null, null]],
+    ['write', 'ana', 'missing', true, [W, W, W, W, W, W, W]],
+    ['write', 'ben', 'held', false, ['role', 'role', null, null, null, null, null]],
+    ['owner', 'ben', 'missing', false, ['gone', 'withdraw', 'gone', 'gone', 'gone', null, null]],
+    ['read', 'ana', 'missing', false, ['gone', 'role', 'gone', 'gone', 'gone', 'role', 'role']],
+    ['read', 'ana', 'missing', true, [W, W, W, W, W, W, W]],
   ]
-  it.each(cases)('a %s member %s, the message %s', (role, name, state, answers) => {
-    const message = state === 'missing' ? null : held(state === 'deleted')
-    const who = name === 'ana' ? 'user:ana' : 'user:ben'
-    expect(events.map((event) => judged({ who, role }, event, message, 'writers'))).toEqual(answers)
-  })
+  it.each(cases)(
+    'judges the message before the right, then the right: a %s member %s, the message %s, taken back by them: %s',
+    (role, name, state, withdrawn, answers) => {
+      const message = state === 'missing' ? null : held(state === 'deleted')
+      const who = name === 'ana' ? 'user:ana' : 'user:ben'
+      const named = (event: Event) => (event.kind === 'post' || event.kind === 'schedule' ? null : message)
+      expect(events.map((event) => judged({ who, role }, event, named(event), 'writers', withdrawn))).toEqual(answers)
+    },
+  )
   it('tells a writer that only the owner posts now', () => {
-    expect(judged({ who: 'user:ana', role: 'write' }, events[3]!, null, 'owner')).toBe('posting')
+    expect(judged({ who: 'user:ana', role: 'write' }, post, null, 'owner', false)).toBe('posting')
   })
 })

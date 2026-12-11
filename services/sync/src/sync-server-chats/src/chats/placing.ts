@@ -89,13 +89,35 @@ function paced(sql: SqlStorage, who: Who, kind: string, most: number, window: nu
 function targetOf(event: Event): string | null {
   return 'target' in event ? event.target : null
 }
-export function admit(sql: SqlStorage, event: Event, asker: Asker, at: number): Refusal | null {
+export function takenBack(sql: SqlStorage, message: string, who: Who): boolean {
+  return (
+    sql
+      .exec(
+        `select 1 from withdrawn where message = ? and author = ?
+         union all select 1 from events where target = ? and kind = 'delete' and author = ?`,
+        message,
+        who,
+        message,
+        who,
+      )
+      .toArray().length > 0
+  )
+}
+export function admit(sql: SqlStorage, event: Event, asker: Asker, at: number): Refusal | 'settled' | null {
   const meta = metaOf(sql)
   const target = targetOf(event)
   const message = target === null ? null : messageIn(sql, target)
   const mine = message?.author === asker.who
-  const refused = judged(asker, event, message, meta.posting)
-  if (refused) return refused
+  const post = event.kind === 'schedule' ? event.post : event.kind === 'post' ? event : null
+  const named = post?.message ?? target
+  const judgedAs = judged(asker, event, message, meta.posting, named !== null && takenBack(sql, named, asker.who))
+  if (judgedAs === 'withdrawn') return 'settled'
+  if (judgedAs === 'withdraw') {
+    if (!paced(sql, asker.who, 'events', EVENTS_A_MINUTE, 60_000, at)) return 'rate'
+    if (target !== null) withdraw(sql, target, asker.who)
+    return 'settled'
+  }
+  if (judgedAs) return judgedAs
   if (event.kind === 'vote') {
     const poll = message?.poll
     if (!poll || (poll.ends !== undefined && at > poll.ends)) return 'gone'
@@ -103,7 +125,6 @@ export function admit(sql: SqlStorage, event: Event, asker: Asker, at: number): 
     if (!poll.several && event.answers.length > 1) return 'invalid'
     if (event.close && !mine) return 'role'
   }
-  const post = event.kind === 'schedule' ? event.post : event.kind === 'post' ? event : null
   if (post) {
     if (messageIn(sql, post.message) || heldFor(sql, post.message, asker.who) === 'other') {
       return 'invalid'
@@ -117,6 +138,9 @@ export function admit(sql: SqlStorage, event: Event, asker: Asker, at: number): 
     if (!paced(sql, asker.who, 'posts', BURST_POSTS, BURST_SECONDS * 1000, at)) return 'rate'
   }
   return paced(sql, asker.who, 'events', EVENTS_A_MINUTE, 60_000, at) ? null : 'rate'
+}
+export function withdraw(sql: SqlStorage, message: string, who: Who): void {
+  sql.exec('insert or ignore into withdrawn (message, author) values (?, ?)', message, who)
 }
 function heldFor(sql: SqlStorage, message: string, who: Who): 'mine' | 'other' | null {
   const row = sql.exec<{ author: string }>('select author from scheduled where message = ?', message).toArray()[0]

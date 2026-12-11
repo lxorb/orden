@@ -48,6 +48,7 @@ export function random(seed: number): () => number {
 export class Account {
   readonly log: Logged[] = []
   private clock = 1_000_000
+  private readonly withdrawn = new Set<string>()
   state(hides: (who: Who) => boolean = () => false): Map<string, Message> {
     const state = chatState()
     for (const event of this.log) if (!hiddenEvent(event, hides)) apply(state, event)
@@ -61,8 +62,20 @@ export class Account {
     if (had) return { id: event.id, seq: had.seq, at: had.at }
     const messages = this.state()
     const target = 'target' in event ? (messages.get(event.target) ?? null) : null
-    const refused = judged({ who, role: 'write' }, event, target, 'writers')
-    if (refused) return { id: event.id, refused }
+    const post = event.kind === 'schedule' ? event.post : event.kind === 'post' ? event : null
+    const named = post?.message ?? ('target' in event ? event.target : null)
+    const judgedAs = judged(
+      { who, role: 'write' },
+      event,
+      target,
+      'writers',
+      named !== null &&
+        (this.withdrawn.has(`${named} ${who}`) ||
+          this.log.some((one) => one.kind === 'delete' && one.target === named && one.author === who)),
+    )
+    if (judgedAs === 'withdraw' && event.kind === 'delete') this.withdrawn.add(`${event.target} ${who}`)
+    if (judgedAs === 'withdraw' || judgedAs === 'withdrawn') return { id: event.id, seq: 0, at: this.clock }
+    if (judgedAs) return { id: event.id, refused: judgedAs }
     if (event.kind === 'post') {
       if (messages.has(event.message)) return { id: event.id, refused: 'invalid' }
       if (event.parent && messages.get(event.parent)?.deleted !== false) {

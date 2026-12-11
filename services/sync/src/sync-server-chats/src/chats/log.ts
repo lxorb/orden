@@ -29,6 +29,8 @@ import {
   metaOf,
   place,
   placedEvent,
+  takenBack,
+  withdraw,
   readMeta,
   ROLE,
   setMeta,
@@ -330,6 +332,7 @@ export class ChatLog implements DurableObject {
       return { t: 'placed', id: event.id, seq: 0, at }
     }
     const refused = admit(sql, event, person, at)
+    if (refused === 'settled') return { t: 'placed', id: event.id, seq: 0, at }
     if (refused) return { t: 'refused', id: event.id, error: refused }
     if (!(await this.holds(person, event))) return { t: 'refused', id: event.id, error: INVALID }
     if (event.kind === 'schedule' && event.sendAt > at + FLUSH_EVERY) {
@@ -357,10 +360,13 @@ export class ChatLog implements DurableObject {
       note(`chat ${this.chatId()} blockers`, error, null)
       return new Set<string>()
     })
-    const { logged, effects, called } = this.ctx.storage.transactionSync(() => {
+    const placed = this.ctx.storage.transactionSync(() => {
+      if (event.kind === 'post' && takenBack(this.sql, event.message, person.who)) return null
       const placed = place(this.sql, event, person, at)
       return { ...placed, called: this.noted(placed.logged, placed.effects, blockers) }
     })
+    if (!placed) return { t: 'placed', id: event.id, seq: 0, at }
+    const { logged, effects, called } = placed
     this.everyone({ t: 'events', events: [logged] }, from, hiddenEvent(logged, () => true) ? blockers : undefined)
     await this.after(logged, effects, called, blockers)
     return { t: 'placed', id: logged.id, seq: logged.seq, at: logged.at }
@@ -458,7 +464,8 @@ export class ChatLog implements DurableObject {
       )
       .toArray()
       .flatMap((row) => filesOfHeld(JSON.parse(row.post) as Post))
-    this.ctx.storage.transactionSync(() => {
+    const held = this.ctx.storage.transactionSync(() => {
+      if (takenBack(sql, event.post.message, person.who)) return false
       sql.exec(
         `delete from scheduled_tries where id in (
            select id from scheduled where message = ? and author = ?
@@ -477,7 +484,9 @@ export class ChatLog implements DurableObject {
         event.sendAt,
         JSON.stringify(event.post),
       )
+      return true
     })
+    if (!held) return
     const still = new Set(filesOfHeld(event.post))
     await this.heldNoMore(
       person.who,
@@ -496,6 +505,7 @@ export class ChatLog implements DurableObject {
     if (row) {
       this.sql.exec('delete from scheduled where id = ?', row.id)
       this.sql.exec('delete from scheduled_tries where id = ?', row.id)
+      if (!still) withdraw(this.sql, message, who)
       const kept = new Set(still ? filesOfHeld(still) : [])
       await this.heldNoMore(
         who,
