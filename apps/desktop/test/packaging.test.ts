@@ -527,6 +527,32 @@ describe('the phones, linted before a push to unstable finds them', () => {
     expect(lint).toContain('-D warnings')
     expect(job).toContain('TARGET: ${{ matrix.target }}')
   })
+  test('a check asked for the Rust of any desktop lints the phones too', () => {
+    const step = check.slice(check.indexOf('\n      - id: plan\n')).split(/\n(?= {2}[\w-]+:\n)/)[0]!
+    const all = /^ {10}ALL: (.+)$/m.exec(step)![1]!
+    const script = step.split(/^ {8}run: \|\n/m)[1]!.replace(/^ {10}/gm, '')
+    const out = join(mkdtempSync(join(tmpdir(), 'plan-')), 'out')
+    const plan = (asked: string) => {
+      writeFileSync(out, '')
+      const env = {
+        PATH: process.env.PATH,
+        GITHUB_EVENT_NAME: 'workflow_dispatch',
+        ASKED: asked,
+        ALL: all,
+        GITHUB_OUTPUT: out,
+      }
+      const ran = spawnSync('bash', ['-c', script], { encoding: 'utf8', timeout: 5000, env })
+      expect(ran.status, ran.stdout + ran.stderr).toBe(0)
+      return /^jobs=(.*)$/m.exec(readFileSync(out, 'utf8'))![1]!
+    }
+    const desktops = ['rust-linux', 'rust-windows', 'rust-macos', 'windows-probe', 'rust-linux rust-windows rust-macos']
+    for (const asked of [...desktops, 'test\trust-linux', 'all']) {
+      expect(plan(asked), asked).toContain(' mobile-clippy ')
+    }
+    expect(plan('test\trust-linux')).toMatch(/^ test rust-linux /)
+    expect(plan('rust-linux mobile-clippy').match(/mobile-clippy/g)).toHaveLength(1)
+    expect(plan('test lint walks smoke')).not.toContain('mobile-clippy')
+  })
 })
 describe('what Orden claims to open', () => {
   const tauri = (...parts: string[]) => repo('apps', 'desktop', 'src-tauri', ...parts)

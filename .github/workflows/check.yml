@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: 'The jobs to run, space separated (test lint walks smoke rust-linux rust-windows rust-macos windows-probe android-check mobile-clippy), or all'
+        description: 'The jobs to run, space separated (test lint walks smoke rust-linux rust-windows rust-macos windows-probe android-check mobile-clippy), or all; any rust- job or windows-probe brings mobile-clippy'
         required: true
 
 concurrency:
@@ -69,11 +69,14 @@ jobs:
           NATIVE: '^(apps/desktop/src-tauri/|\.github/workflows/check\.yml$)'
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            jobs=$ASKED
+            jobs=$(echo $ASKED)
             if [ "$jobs" = all ]; then jobs=$ALL; fi
+            desktop= phones=
             for job in $jobs; do
               case " $ALL " in *" $job "*) ;; *) echo "::error::check.yml has no job $job; it has: $ALL"; exit 1 ;; esac
+              case $job in rust-* | windows-probe) desktop=1 ;; mobile-clippy) phones=1 ;; esac
             done
+            if [ -n "$desktop" ] && [ -z "$phones" ]; then jobs="$jobs mobile-clippy"; fi
           elif [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "nothing to compare against; running every job"
             jobs=$ALL
