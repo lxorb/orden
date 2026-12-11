@@ -48,13 +48,7 @@ export function samePlan(a: readonly Reminder[], b: readonly Reminder[]): boolea
     a.length === b.length &&
     a.every((one, at) => {
       const other = b[at]
-      return (
-        one.id === other?.id &&
-        one.at === other.at &&
-        one.title === other.title &&
-        one.body === other.body &&
-        one.hash === other.hash
-      )
+      return one.id === other?.id && one.at === other.at && one.title === other.title && one.body === other.body
     })
   )
 }
