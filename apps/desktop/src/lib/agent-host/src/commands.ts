@@ -121,13 +121,14 @@ function movesTheView(id: string): boolean {
 }
 function scopesOf(id: string): readonly Scope[] | null {
   if (movesTheView(id)) return []
+  if (opensADialog(id)) return ['notes.read']
   if (ASKS[id] || asksOfSetting(id)) return ['workspace']
   if (NOTE_TREE.has(id)) return ['tree']
   if (NOTE_WRITES.has(id) || /^(edit|format|paragraph)\./.test(id)) return ['notes.write']
   return null
 }
 function opensADialog(id: string): boolean {
-  return id.startsWith('export-') || id === 'import'
+  return id.startsWith('export-')
 }
 function asksOfSetting(id: string): boolean {
   return /^(theme|scheme|accent|properties):/.test(id) || id === 'read-only'
@@ -146,16 +147,9 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   await commandRowsLoaded()
   const found: Command | undefined = appCommands(views.of(workspace.panes.focusedId)).find((one) => one.id === id)
   if (!found) throw new Refused('no_such_command', `there is no command called ${id}`)
-  if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
   if (id.startsWith('protect.')) {
     throw new Refused('by_hand', `${id} is the reader's to press, whatever the agent may do`)
   }
-  const kept = keptFromAgents(id, {
-    front: seen(workspace.active?.path ?? ''),
-    space: protection.agentsMayAllOf(workspace.activeSpace?.root ?? ''),
-    everywhere: protection.agentsMayAllOf(),
-  })
-  if (kept) throw new Refused('protected', kept)
   if (found.ownWindow === true || found.byHand === true || WINDOW.has(id)) {
     readersOwn(call, `${id} is the reader's to press`)
   }
@@ -163,10 +157,18 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
     readersView(call, `${id}${MAKES_NOTE.has(id) ? ' (workspace_tabs new makes one behind)' : ''}`)
   }
   const path = maybe(call, 'path')
-  if (id.startsWith('export-')) exportsOnlyWhatAgentsMay(id)
-  const scopes = path !== null && opensADialog(id) ? [] : scopesOf(id)
+  if (path === null && opensADialog(id)) readersOwn(call, `${id} opens a file dialog unless given a path`)
+  const scopes = scopesOf(id)
   if (scopes === null) readersOwn(call, `${id} is the reader's to press`)
   for (const scope of scopes ?? []) needScope(call, scope, id)
+  if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
+  const kept = keptFromAgents(id, {
+    front: seen(workspace.active?.path ?? ''),
+    space: protection.agentsMayAllOf(workspace.activeSpace?.root ?? ''),
+    everywhere: protection.agentsMayAllOf(),
+  })
+  if (kept) throw new Refused('protected', kept)
+  if (opensADialog(id)) exportsOnlyWhatAgentsMay(id)
   reachesNothingShut(id, scopes ?? [])
   if (id === 'undo-file' || id === 'redo-file') {
     const agent = call.caller.agent
@@ -186,7 +188,7 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
 }
 function reachesNothingShut(id: string, scopes: readonly Scope[]): void {
   const note = workspace.active?.path
-  const touches = id.startsWith('export-') || scopes.includes('notes.write')
+  const touches = opensADialog(id) || scopes.includes('notes.write')
   if (note && touches) readable(note, 'The note in front')
 }
 const DIALOG_WITHIN = 15_000

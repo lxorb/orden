@@ -67,7 +67,7 @@ function call(id: string, path: string | null = '/tmp/out') {
     caller: callerOf({
       id: 'claude',
       name: 'Claude',
-      scopes: ['workspace', 'notes.write', 'tree'],
+      scopes: ['workspace', 'notes.read', 'notes.write', 'tree'],
       spaces: 'all',
       mode: 'unsupervised',
     }),

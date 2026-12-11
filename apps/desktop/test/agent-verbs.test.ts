@@ -404,6 +404,8 @@ vi.mock('../src/lib/commands/src/api', () => ({
     { id: 'new-canvas', label: 'New canvas', run: () => ran.push('new-canvas') },
     { id: 'new-database', label: 'New base', run: () => ran.push('new-database') },
     { id: 'copy-uri', label: 'Copy link', run: () => ran.push('copy') },
+    { id: 'import', label: 'Import files', run: () => ran.push('import') },
+    { id: 'export-docx', label: 'Export as Word', disabled: true, run: () => ran.push('export-docx') },
     {
       id: 'export-pdf',
       label: 'Export as PDF',
@@ -1122,6 +1124,78 @@ describe('what asks the reader first', () => {
     expect(await call('run_command', { id: 'row-from-next-year' }, agent({ mode: 'autonomous' }))).toMatchObject({
       result: { id: 'row-from-next-year' },
     })
+  })
+  test('the palette: a row needs its scopes whether or not a path is given, past the workspace the crate holds for run_command', async () => {
+    const needing = [
+      ['export-pdf', 'notes.read', 'by_hand', 'not_granted'],
+      ['reformat', 'notes.write', 'not_granted', 'not_granted'],
+      ['edit.delete-line', 'notes.write', 'not_granted', 'not_granted'],
+      ['undo-file', 'tree', 'not_granted', 'not_granted'],
+      ['theme:night', 'workspace', 'not_granted', 'not_granted'],
+    ] as const
+    for (const [id, scope, bare, given] of needing) {
+      const lacking = agent({ scopes: EVERY.filter((one) => one !== scope), spaces: 'all' })
+      for (const [path, code] of [
+        [null, bare],
+        ['~/out.pdf', given],
+      ] as const) {
+        ran.length = 0
+        const args = path === null ? { id } : { id, path }
+        expect(await call('run_command', args, lacking), `${id} ${path}`).toMatchObject({ code })
+        expect(ran, `${id} ${path}`).toEqual([])
+      }
+    }
+    const holding = agent({ scopes: EVERY, spaces: 'all' })
+    for (const [id, path] of [
+      ['export-pdf', null],
+      ['import', null],
+      ['import', '~/out.pdf'],
+      ['files', null],
+      ['files', '~/out.pdf'],
+      ['close-window', null],
+      ['close-window', '~/out.pdf'],
+      ['row-from-next-year', null],
+      ['row-from-next-year', '~/out.pdf'],
+    ] as const) {
+      ran.length = 0
+      const args = path === null ? { id } : { id, path }
+      expect(await call('run_command', args, holding), `${id} ${path}`).toMatchObject({ code: 'by_hand' })
+      expect(ran, `${id} ${path}`).toEqual([])
+    }
+    answer = { status: 'ok', result: { path: '/home/me/out.pdf' } }
+    expect(
+      await call('run_command', { id: 'export-pdf', path: '~/out.pdf' }, agent({ scopes: ['notes.read'] })),
+    ).toMatchObject({ result: { id: 'export-pdf' } })
+  })
+  test('the palette: an agent without the scope is refused for it before it hears which notes or spaces are locked', async () => {
+    const { protection } = await import('../src/lib/protect/src/api')
+    const front = tabs[0]?.path ?? ''
+    for (const [root, note] of [
+      ['/s/Home', '/s/Home/Soup.md'],
+      ['/s/Work', front],
+      ['/s/Work', '/s/Work/Pinned.md'],
+    ] as const) {
+      protection.set(root, note, 'password')
+      try {
+        for (const [args, scope] of [
+          [{ id: 'export-pdf', path: '~/out.pdf' }, 'notes.read'],
+          [{ id: 'reformat' }, 'notes.write'],
+        ] as const) {
+          const lacking = agent({ scopes: EVERY.filter((one) => one !== scope), spaces: 'all' })
+          expect(await call('run_command', args, lacking), `${args.id} ${note}`).toMatchObject({
+            code: 'not_granted',
+          })
+        }
+        expect(ran, note).toEqual([])
+      } finally {
+        protection.set(root, note, null)
+      }
+    }
+    const disabled = { id: 'export-docx', path: '~/out.docx' }
+    const lacking = agent({ scopes: EVERY.filter((one) => one !== 'notes.read'), spaces: 'all' })
+    expect(await call('run_command', disabled, lacking)).toMatchObject({ code: 'not_granted' })
+    expect(await call('run_command', disabled, agent({ spaces: 'all' }))).toMatchObject({ code: 'failed' })
+    expect(ran).toEqual([])
   })
   test('the palette: a row that makes a file in front is the reader’s, and points the agent to one made behind', async () => {
     for (const id of ['new-unique', 'new-canvas', 'new-database']) {
