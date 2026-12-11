@@ -55,12 +55,7 @@ export class TodoRecords {
     private readonly now: () => number = Date.now,
   ) {}
   async load(): Promise<void> {
-    const held = new Map<string, Kept>()
-    for (const one of await this.disk.items()) held.set(one.id, one)
-    const changed =
-      held.size !== this.held.size ||
-      [...held].some(([id, one]) => JSON.stringify(one) !== JSON.stringify(this.held.get(id)))
-    this.held = held
+    const changed = this.over(await this.disk.items())
     this.cursor = Math.max(this.cursor, await this.disk.cursor())
     if (changed) this.told()
   }
@@ -92,9 +87,18 @@ export class TodoRecords {
     } else this.count += 1
     return inboxStamp(this.last, this.count, this.device)
   }
+  private over(items: readonly Kept[]): boolean {
+    let changed = false
+    for (const one of items) {
+      const was = this.held.get(one.id)
+      const now = was ? keptOver(one, was) : one
+      changed ||= JSON.stringify(now) !== JSON.stringify(was)
+      this.held.set(one.id, now)
+    }
+    return changed
+  }
   private async kept(touched: readonly Kept[]): Promise<void> {
-    if (!touched.length) return
-    for (const one of await this.disk.put(touched)) this.held.set(one.id, one)
+    if (touched.length) this.over(await this.disk.put(touched))
   }
   async change(changes: readonly { id: string; fields: InboxFields }[]): Promise<void> {
     if (!changes.length) return

@@ -709,6 +709,82 @@ describe('tasks-model contract', () => {
       expect(device.todo(id)?.subtasks.map((one) => `${one.id}${one.done ? '+' : '-'}`)).toEqual(['a+', 'b-', 'c+'])
     }
   })
+  test('what a store holds of a todo never goes back to an older copy, whenever the disk answers or another window says it wrote', async () => {
+    type Disk = Awaited<ReturnType<StoreWorld['openDisk']>>
+    const inner = new MemoryTodoDisk()
+    const waiting: (() => void)[] = []
+    let holding = false
+    const held: Disk = {
+      items: () => inner.items(),
+      put: (items) =>
+        holding ? new Promise((done) => waiting.push(() => void inner.put(items).then(done))) : inner.put(items),
+      cursor: () => inner.cursor(),
+      keepCursor: (cursor) => inner.keepCursor(cursor),
+      clear: () => inner.clear(),
+      close: () => undefined,
+    }
+    const plain: Disk = { ...held, put: (items) => inner.put(items) }
+    const ends = new Set<{ onmessage: ((event: MessageEvent) => void) | null }>()
+    const window = (disk: Disk) => {
+      let tick = 1
+      return new TodoStore({
+        openDisk: async () => disk,
+        now: () => (tick += 1),
+        channel: () => {
+          const end = {
+            onmessage: null as ((event: MessageEvent) => void) | null,
+            postMessage: () => {
+              for (const other of ends) if (other !== end) other.onmessage?.(new MessageEvent('message'))
+            },
+            close: () => void ends.delete(end),
+          }
+          ends.add(end)
+          return end
+        },
+        warn: () => undefined,
+        later: () => () => undefined,
+      })
+    }
+    const one = window(held)
+    const two = window(plain)
+    await one.opened({ owner: null, server: null, device: 'one' })
+    await two.opened({ owner: null, server: null, device: 'two' })
+    const made = await one.add({
+      title: 'Pack',
+      subtasks: ['a', 'b', 'c', 'd'].map((id) => ({ id, title: id, done: false })),
+    })
+    if (!made.ok) throw new Error(made.error.message)
+    const id = made.value.id
+    await vi.waitFor(() => expect(two.todo(id)).not.toBeNull())
+    const tick = (subtask: string) => (now: Todo) => ({
+      subtasks: now.subtasks.map((one) => (one.id === subtask ? { ...one, done: true } : one)),
+    })
+    holding = true
+    const first = one.update(id, tick('a'))
+    const second = one.update(id, tick('b'))
+    await vi.waitFor(() => expect(waiting).toHaveLength(2))
+    waiting.shift()?.()
+    await first
+    const third = one.update(id, tick('c'))
+    await vi.waitFor(() => expect(waiting).toHaveLength(2))
+    await two.update(id, (now) => ({ labels: [...now.labels, 'x'] }))
+    await vi.waitFor(() => expect(one.todo(id)?.labels).toEqual(['x']))
+    const fourth = one.update(id, tick('d'))
+    holding = false
+    while (waiting.length) waiting.shift()?.()
+    await Promise.all([second, third, fourth])
+    await vi.waitFor(() => expect(waiting).toHaveLength(0))
+    await vi.waitFor(() => expect(two.todo(id)?.subtasks).toEqual(one.todo(id)?.subtasks))
+    for (const window of [one, two]) {
+      expect(window.todo(id)?.labels).toEqual(['x'])
+      expect(window.todo(id)?.subtasks.map((one) => `${one.id}${one.done ? '+' : '-'}`)).toEqual([
+        'a+',
+        'b+',
+        'c+',
+        'd+',
+      ])
+    }
+  })
 })
 describe('a priority', () => {
   test('is drawn blue when low, amber when medium, red when high, and plain with none', () => {
