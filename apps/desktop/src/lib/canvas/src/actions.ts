@@ -839,6 +839,6 @@ async function exportAs(store: CanvasStore, view: MenuView, how: 'png' | 'svg' |
     trusted: view.trusted,
   }
   if (how === 'png') await exportCanvasPng(drawing)
-  else if (how === 'svg') await exportCanvasSvg(drawing)
-  else await exportCanvasPdf(drawing)
+  else if (how === 'svg') await exportCanvasSvg(drawing, undefined)
+  else await exportCanvasPdf(drawing, undefined)
 }

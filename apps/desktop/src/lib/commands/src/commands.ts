@@ -77,6 +77,7 @@ import { tabOps, tabToSpace } from '../../tab-strip/src/api'
 import { openRandomNote, randomChoices } from './random-note'
 import { showFeedback } from '../../surfaces/src/api'
 import { commandRows, commandRowsLoaded, formerNames, runCommand, settingsWindow } from '@orden/contracts'
+import type { DialogAnswer } from '@orden/contracts'
 
 async function openCustomCss() {
   if (!isNative) return
@@ -138,6 +139,7 @@ async function openThemesFolder() {
 }
 export interface Command extends MenuAction {
   id: string
+  run: (answer?: DialogAnswer) => unknown
   also?: readonly string[]
   byHand?: boolean
   ownWindow?: boolean

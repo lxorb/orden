@@ -1,3 +1,4 @@
+import type { DialogAnswer } from '@orden/contracts'
 import { onPage, pagesOf } from '@orden/markdown/pages'
 import {
   type Canvas,
@@ -216,18 +217,19 @@ async function handOver(
   label: string,
   bytes: Uint8Array,
   mime: string,
+  answer: DialogAnswer | undefined,
 ): Promise<string | undefined> {
   const file = `${name}.${extension}`
   if (!isDesktop) {
     download(file, { bytes, mime })
     return file
   }
-  const target = await chooseTarget(file, extension, label, undefined)
+  const target = await chooseTarget(file, extension, label, answer)
   if (!target) return
   await writeFile(target, bytes)
   return target
 }
-export async function exportPagesSvg(given: PagesOut): Promise<string | undefined> {
+export async function exportPagesSvg(given: PagesOut, answer: DialogAnswer | undefined): Promise<string | undefined> {
   const pages = sheetsOf(pagesOf(given.canvas))
   if (!pages.length) return
   const out = await facedOf(given)
@@ -240,7 +242,7 @@ export async function exportPagesSvg(given: PagesOut): Promise<string | undefine
     })
   }
   const zip = await zipOf(entries)
-  return handOver(`${name} pages`, 'zip', 'ZIP', zip, 'application/zip')
+  return handOver(`${name} pages`, 'zip', 'ZIP', zip, 'application/zip', answer)
 }
 async function sheetPng(out: PagesOut, page: PageNode, number: number): Promise<Uint8Array | null> {
   const paper = await paperAt(out, page)
@@ -254,7 +256,7 @@ export async function pagePng(given: PagesOut, number: number): Promise<{ bytes:
   const bytes = await sheetPng(await laidOf(given), page, number)
   return bytes ? { bytes, page } : null
 }
-export async function exportPagesPng(given: PagesOut): Promise<string | undefined> {
+export async function exportPagesPng(given: PagesOut, answer: DialogAnswer | undefined): Promise<string | undefined> {
   const out = await laidOf(given)
   const pages = sheetsOf(pagesOf(out.canvas))
   if (!pages.length) return
@@ -266,12 +268,12 @@ export async function exportPagesPng(given: PagesOut): Promise<string | undefine
     entries.push({ path: `${name}/${name} ${numbered(at + 1, pages.length)}.png`, body: bytes })
   }
   if (!entries.length) return
-  return handOver(`${name} pages`, 'zip', 'ZIP', await zipOf(entries), 'application/zip')
+  return handOver(`${name} pages`, 'zip', 'ZIP', await zipOf(entries), 'application/zip', answer)
 }
-export async function exportPagesPdf(out: PagesOut): Promise<string | undefined> {
+export async function exportPagesPdf(out: PagesOut, answer: DialogAnswer | undefined): Promise<string | undefined> {
   const bytes = await pagesPdf(out)
   if (!bytes) return
-  return handOver(stem(out.name), 'pdf', 'PDF', bytes, 'application/pdf')
+  return handOver(stem(out.name), 'pdf', 'PDF', bytes, 'application/pdf', answer)
 }
 export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
   const pages = sheetsOf(pagesOf(given.canvas))

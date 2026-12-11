@@ -32,11 +32,16 @@ beforeEach(() => {
   handed.length = 0
 })
 test('markdown with pictures links a picture under the name it landed at', async () => {
-  await runExport('md-assets', {
-    source: '# Trip\n\n![](image.png)\n',
-    name: 'Trip.md',
-    path: '/space/Trip.md',
-  })
+  await runExport(
+    'md-assets',
+    {
+      source: '# Trip\n\n![](image.png)\n',
+      name: 'Trip.md',
+      path: '/space/Trip.md',
+    },
+    {},
+    undefined,
+  )
   const payload = handed[0]
   if (!payload || !('files' in payload)) throw new Error('no files were handed over')
   expect(payload.files[0]?.body).toContain('](assets/image.png)')
@@ -45,11 +50,16 @@ test('markdown with pictures links a picture under the name it landed at', async
   expect(text).not.toContain('](assets/image.png)')
 })
 test('a page with its pictures goes out in pieces, each picture written in, never one string', async () => {
-  await runExport('html', {
-    source: '# Trip\n\n![a](a.png)\n\n![b](b.png)\n',
-    name: 'Trip.md',
-    path: '/space/Trip.md',
-  })
+  await runExport(
+    'html',
+    {
+      source: '# Trip\n\n![a](a.png)\n\n![b](b.png)\n',
+      name: 'Trip.md',
+      path: '/space/Trip.md',
+    },
+    {},
+    undefined,
+  )
   const payload = handed[0]
   if (!payload || !('pieces' in payload)) throw new Error('the page was not handed over in pieces')
   const page = await payload.pieces.text()
@@ -62,6 +72,7 @@ test('a markdown export takes its pictures from the note as Orden finds them', a
     'md',
     { source: 'see ![[a.png]] here\n', name: 'Trip.md', path: '/space/Trip.md' },
     { picturesWritten: (source) => source.replace('![[a.png]]', '![](att/a.png)') },
+    undefined,
   )
   const payload = handed[0]
   if (!payload || !('text' in payload)) throw new Error('no text was handed over')
@@ -78,6 +89,7 @@ test('a document export takes its pictures from the note as Orden finds them', a
         return source.replace('![[a.png]]', '![](att/a.png)')
       },
     },
+    undefined,
   )
   const payload = handed[0]
   if (!payload || !('files' in payload)) throw new Error('no files were handed over')

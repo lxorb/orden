@@ -47,14 +47,19 @@ class Busy {
     this.trouble = null
   }
   start(label: string, work: () => Promise<unknown>, once?: string) {
+    void this.doing(label, work, once)
+  }
+  doing(label: string, work: () => Promise<unknown>, once?: string): Promise<Error | null> {
     if (once !== undefined) {
-      if (this.underway.has(once)) return
+      if (this.underway.has(once)) return Promise.resolve(new Error(`${label}: the same is already under way`))
       this.underway.add(once)
     }
-    void this.run(label, work)
+    return this.run(label, work)
+      .then(() => null)
       .catch((error: unknown) => {
         console.error(error)
         this.failed(`${label}: ${error instanceof Error ? error.message : String(error)}`)
+        return error instanceof Error ? error : new Error(String(error))
       })
       .finally(() => {
         if (once !== undefined) this.underway.delete(once)

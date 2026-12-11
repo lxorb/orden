@@ -216,6 +216,18 @@ describe('the viewport', () => {
     busy.clear()
     expect(busy.trouble).toBeNull()
   })
+  test('work waited on says how it ended: done, what stopped it, or that the same is already under way', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    let letGo = (): void => undefined
+    const held = new Promise<void>((resolve) => (letGo = resolve))
+    const first = busy.doing('Exporting', () => held, 'export-pdf')
+    expect(await busy.doing('Exporting', () => Promise.resolve(), 'export-pdf')).toBeInstanceOf(Error)
+    letGo()
+    expect(await first).toBeNull()
+    expect(await busy.doing('Exporting', () => Promise.reject(new Error('no')))).toEqual(new Error('no'))
+    busy.clear()
+    vi.restoreAllMocks()
+  })
 })
 describe('a wheel', () => {
   test('that counts lines or pages is read in pixels', () => {

@@ -1,3 +1,4 @@
+import type { DialogAnswer } from '@orden/contracts'
 import { shownHost } from '@orden/scan/web-address'
 import { escapeAll } from '@orden/markdown/html'
 import { decoded, pageBytes, assetPath, invoke, isDesktop } from '../../platform/src/api'
@@ -382,14 +383,14 @@ export async function inlinedSvg(svg: string): Promise<string> {
     return svg
   }
 }
-export async function exportCanvasSvg(drawing: Drawing) {
+export async function exportCanvasSvg(drawing: Drawing, answer: DialogAnswer | undefined) {
   const { whole } = await readySvg(drawing, chosenPalette(drawing))
   const file = `${stem(drawing.name)}.svg`
   if (!isDesktop) {
     download(file, { pieces: new Blob([whole], { type: 'image/svg+xml' }) })
     return file
   }
-  const target = await chooseTarget(drawing.name, 'svg', 'SVG', undefined)
+  const target = await chooseTarget(drawing.name, 'svg', 'SVG', answer)
   if (!target) return
   await writeFile(target, await pageBytes(whole))
   return target
@@ -439,9 +440,9 @@ async function printSheet(drawing: Drawing, faces: Faces) {
 export async function printCanvas(drawing: Drawing) {
   await printSheet(drawing, await facesOf(drawing))
 }
-export async function exportCanvasPdf(drawing: Drawing) {
+export async function exportCanvasPdf(drawing: Drawing, answer: DialogAnswer | undefined) {
   const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
-  const target = native ? await chooseTarget(drawing.name, 'pdf', 'PDF', undefined) : null
+  const target = native ? await chooseTarget(drawing.name, 'pdf', 'PDF', answer) : null
   const faces = await facesOf(drawing)
   if (target) {
     const { html, page } = sheetOf(drawing, faces, SHEET_POLICY)

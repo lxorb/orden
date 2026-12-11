@@ -110,3 +110,21 @@ describe('work asked for again while it is still running', () => {
     expect(other).toHaveBeenCalledTimes(1)
   })
 })
+describe('work waited on', () => {
+  test('is over when the work is and says how it ended: done, what stopped it, or that the same was already under way', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { held, letGo } = holding()
+    let over = false
+    const first = busy.doing('Exporting', () => held, 'export-pdf').then((said) => ((over = true), said))
+    expect(await busy.doing('Exporting', () => Promise.resolve(), 'export-pdf')).toEqual(
+      new Error('Exporting: the same is already under way'),
+    )
+    expect(over).toBe(false)
+    letGo()
+    expect(await first).toBeNull()
+    expect(busy.active).toBe(false)
+    expect(await busy.doing('Exporting', () => Promise.reject(new Error('no')))).toEqual(new Error('no'))
+    expect(busy.trouble).toBe('Exporting: no')
+    vi.restoreAllMocks()
+  })
+})

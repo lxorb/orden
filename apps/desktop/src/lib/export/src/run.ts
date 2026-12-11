@@ -21,7 +21,7 @@ import {
   writtenPdf,
   zipOf,
 } from '../../files-out/src/api'
-import { DEFAULT_PAGE_SETUP } from '@orden/contracts'
+import { DEFAULT_PAGE_SETUP, type DialogAnswer } from '@orden/contracts'
 import { nameOf, invoke, isDesktop, isKeptPicture } from '../../platform/src/api'
 import { documentOf, picturesIn } from './document'
 import { type Exportable, EXPORT_FORMATS, EXPORT_VARIANTS, extensionFor, TEXTPACK } from '../../export-formats/src/api'
@@ -69,9 +69,9 @@ export async function pdfPreview(given: Note, options: RunOptions): Promise<PdfP
   const page = paperInches(pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP))
   return previewOf(await pageOf(note, { ...options, scheme: 'light' }), page)
 }
-async function exportPdf(note: Note, options: RunOptions): Promise<string | null> {
+async function exportPdf(note: Note, options: RunOptions, answer: DialogAnswer | undefined): Promise<string | null> {
   const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
-  const target = native ? await chooseTarget(note.name, 'pdf', 'PDF', undefined) : null
+  const target = native ? await chooseTarget(note.name, 'pdf', 'PDF', answer) : null
   if (native && !target) return null
   const { resolveImage, ...plain } = options
   const html = await pageOf(note, { ...plain, scheme: 'light' })
@@ -82,7 +82,12 @@ async function exportPdf(note: Note, options: RunOptions): Promise<string | null
   await printWithPictures(html, resolveImage, page)
   return null
 }
-async function exportPicture(id: 'jpg' | 'png', note: Note, options: RunOptions): Promise<string | null> {
+async function exportPicture(
+  id: 'jpg' | 'png',
+  note: Note,
+  options: RunOptions,
+  answer: DialogAnswer | undefined,
+): Promise<string | null> {
   const mime = id === 'png' ? 'image/png' : 'image/jpeg'
   const html = await pageOf(note, options, await picturesFor(note, options, true))
   const { toImages } = await import('./image')
@@ -94,10 +99,10 @@ async function exportPicture(id: 'jpg' | 'png', note: Note, options: RunOptions)
   })
   const first = pages[0]
   if (!first) throw new Error('Nothing came out of that export')
-  if (pages.length === 1) return deliver(note.name, id, labelFor(id), { bytes: first, mime }, undefined)
+  if (pages.length === 1) return deliver(note.name, id, labelFor(id), { bytes: first, mime }, answer)
   const file = fileNameFor(note.name, id)
   const files = pages.map((bytes, at) => ({ path: numbered(file, at + 1), body: bytes }))
-  return deliver(note.name, id, labelFor(id), { files, folder: false }, undefined)
+  return deliver(note.name, id, labelFor(id), { files, folder: false }, answer)
 }
 export async function notePng(note: Note, options: RunOptions, width: number): Promise<Uint8Array | null> {
   const html = await pageOf(note, options, await picturesFor(note, options, true))
@@ -116,17 +121,21 @@ async function picturesFor(note: Note, options: RunOptions, whole: boolean): Pro
   const html = await pageOf(note, { ...options, bare: true })
   return picturesOf(sourcesIn(html), options)
 }
-async function exportBundle(note: Note, options: RunOptions): Promise<string | null> {
+async function exportBundle(note: Note, options: RunOptions, answer: DialogAnswer | undefined): Promise<string | null> {
   const pictures = await picturesFor(note, options, false)
   const files = bundleFiles(note.source, pictures, options.link ? { link: options.link } : {})
   if (isDesktop) {
-    return deliver(note.name, 'textbundle', labelFor('textbundle'), { files, folder: true }, undefined)
+    return deliver(note.name, 'textbundle', labelFor('textbundle'), { files, folder: true }, answer)
   }
   const bundle = fileNameFor(note.name, 'textbundle')
   const bytes = await zipOf(packEntries(bundle, files))
-  return deliver(note.name, TEXTPACK, labelFor('textbundle'), { bytes, mime: 'application/octet-stream' }, undefined)
+  return deliver(note.name, TEXTPACK, labelFor('textbundle'), { bytes, mime: 'application/octet-stream' }, answer)
 }
-async function exportMarkdownWithPictures(note: Note, options: RunOptions): Promise<string | null> {
+async function exportMarkdownWithPictures(
+  note: Note,
+  options: RunOptions,
+  answer: DialogAnswer | undefined,
+): Promise<string | null> {
   const pictures = await picturesFor(note, options, false)
   const besideOf = (named: readonly Picture[]) =>
     bundleFiles(note.source, named, options.link ? { link: options.link } : {})
@@ -142,10 +151,10 @@ async function exportMarkdownWithPictures(note: Note, options: RunOptions): Prom
       const text = fileNameFor(note.name, 'md')
       return besideOf(moved).find((file) => file.path === text)?.body ?? ''
     }
-    return deliver(note.name, 'md', labelFor('md-assets'), { files: beside, folder: false, relink }, undefined)
+    return deliver(note.name, 'md', labelFor('md-assets'), { files: beside, folder: false, relink }, answer)
   }
   const bytes = await zipOf(beside)
-  return deliver(note.name, 'zip', labelFor('md-assets'), { bytes, mime: 'application/zip' }, undefined)
+  return deliver(note.name, 'zip', labelFor('md-assets'), { bytes, mime: 'application/zip' }, answer)
 }
 type OneFile = Exclude<Exportable, 'pdf' | 'jpg' | 'png' | 'textbundle' | 'md-assets'>
 async function payloadFor(id: OneFile, note: Note, options: RunOptions): Promise<Payload> {
@@ -211,14 +220,20 @@ function picturesWrittenIn(note: Note, options: RunOptions): Note {
 }
 const keepsPictures = (note: Note): boolean =>
   picturesIn(documentOf(note.source, note.name)).some((src) => isKeptPicture(src))
-export async function runExport(id: Exportable, given: Note, options: RunOptions = {}): Promise<string | null> {
+export async function runExport(
+  id: Exportable,
+  given: Note,
+  options: RunOptions,
+  answer: DialogAnswer | undefined,
+): Promise<string | null> {
   const note = await withKept(given)
   await loadFor(note.source)
-  if (id === 'pdf') return exportPdf(note, options)
-  if (id === 'jpg' || id === 'png') return exportPicture(id, note, options)
+  if (id === 'pdf') return exportPdf(note, options, answer)
+  if (id === 'jpg' || id === 'png') return exportPicture(id, note, options, answer)
   const written = WRITES_PICTURES.has(id) ? picturesWrittenIn(note, options) : note
-  if (id === 'textbundle') return exportBundle(written, options)
-  if (id === 'md-assets' || (id === 'md' && keepsPictures(written))) return exportMarkdownWithPictures(written, options)
+  if (id === 'textbundle') return exportBundle(written, options, answer)
+  if (id === 'md-assets' || (id === 'md' && keepsPictures(written)))
+    return exportMarkdownWithPictures(written, options, answer)
   const payload = await payloadFor(id, written, options)
-  return deliver(note.name, extensionFor(id), labelFor(id), payload, undefined)
+  return deliver(note.name, extensionFor(id), labelFor(id), payload, answer)
 }

@@ -5,6 +5,8 @@ const world = vi.hoisted(() => ({
   saved: [] as Blob[],
   printed: [] as string[],
   pages: [] as number[],
+  desktop: false,
+  answers: [] as unknown[],
 }))
 vi.mock('../../link-index/src/api', async () => {
   const { imageUrl } = await import('../../platform/src/api')
@@ -19,7 +21,10 @@ vi.mock('../../link-index/src/api', async () => {
 })
 vi.mock('../../files-out/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../files-out/src/api')>()),
-  chooseTarget: () => Promise.resolve(null),
+  chooseTarget: (...args: unknown[]) => {
+    world.answers.push(args[3])
+    return Promise.resolve(null)
+  },
   download: (_name: string, payload: { pieces: Blob }) => world.saved.push(payload.pieces),
   printWithPictures: (html: string) => {
     world.printed.push(html)
@@ -30,8 +35,13 @@ vi.mock('../../modes/src/api', () => ({ choices: { exportAppearance: 'light' } }
 const { choices } = await import('../../modes/src/api')
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
+  get isDesktop() {
+    return world.desktop
+  },
   invoke: (command: string, args?: { path?: string }) =>
-    command === 'read_asset' ? Promise.resolve(`data:image/png;base64,${args?.path ?? ''}`) : Promise.resolve(null),
+    command === 'read_asset'
+      ? Promise.resolve(`data:image/png;base64,${args?.path ?? ''}`)
+      : Promise.resolve(command === 'pdf_supported' ? world.desktop : null),
 }))
 vi.mock('../../pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pdf/src/api')>()),
@@ -76,14 +86,17 @@ describe('a picture of somebody else’s plane', () => {
   })
   test('the file saved is the one the trust answer was asked of', async () => {
     world.saved = []
-    await exportCanvasSvg({
-      canvas: plane(),
-      palette: {},
-      path: null,
-      root: null,
-      name: 'Board.canvas',
-      trusted: false,
-    })
+    await exportCanvasSvg(
+      {
+        canvas: plane(),
+        palette: {},
+        path: null,
+        root: null,
+        name: 'Board.canvas',
+        trusted: false,
+      },
+      undefined,
+    )
     expect(world.saved).toHaveLength(1)
     expect(await world.saved[0]?.text()).not.toMatch(/<im(g|age) [^>]*onerror/)
   })
@@ -91,29 +104,32 @@ describe('a picture of somebody else’s plane', () => {
 describe('a picture of a plane with pictures on it, saved', () => {
   test('goes out in pieces with each picture written in where it sits', async () => {
     world.saved = []
-    await exportCanvasSvg({
-      canvas: readCanvas(
-        JSON.stringify({
-          nodes: [
-            {
-              id: 'a',
-              type: 'text',
-              text: '<img src="pict">',
-              x: 0,
-              y: 0,
-              width: 200,
-              height: 100,
-            },
-          ],
-          edges: [],
-        }),
-      ),
-      palette: {},
-      path: null,
-      root: null,
-      name: 'Board.canvas',
-      trusted: true,
-    })
+    await exportCanvasSvg(
+      {
+        canvas: readCanvas(
+          JSON.stringify({
+            nodes: [
+              {
+                id: 'a',
+                type: 'text',
+                text: '<img src="pict">',
+                x: 0,
+                y: 0,
+                width: 200,
+                height: 100,
+              },
+            ],
+            edges: [],
+          }),
+        ),
+        palette: {},
+        path: null,
+        root: null,
+        name: 'Board.canvas',
+        trusted: true,
+      },
+      undefined,
+    )
     const saved = world.saved[0]
     expect(saved?.type).toBe('image/svg+xml')
     expect(await saved?.text()).toContain('<img src="data:image/png;base64,pict"')
@@ -133,7 +149,7 @@ describe('the colours of a picture leaving the app', () => {
     trusted: false,
   })
   const saved = async () => {
-    await exportCanvasSvg(drawing())
+    await exportCanvasSvg(drawing(), undefined)
     return (await world.saved.at(-1)?.text()) ?? ''
   }
   test('are the ones Appearance chooses, whichever side the window is on', async () => {
@@ -322,7 +338,7 @@ describe('a PDF lying on a plane, taken out of the app', () => {
   })
   test('is drawn as its first page in the picture saved', async () => {
     world.saved = []
-    await exportCanvasSvg(drawing('Reading.pdf'))
+    await exportCanvasSvg(drawing('Reading.pdf'), undefined)
     const saved = (await world.saved[0]?.text()) ?? ''
     expect(saved).toMatch(/<image [^>]*href="data:image\/png;base64,UEFHRQ1A"/)
     expect(saved).not.toContain('>Reading.pdf<')
@@ -330,7 +346,7 @@ describe('a PDF lying on a plane, taken out of the app', () => {
   test('is drawn as the page it names, each card as its own', async () => {
     world.saved = []
     world.pages = []
-    await exportCanvasSvg(drawing('Reading.pdf', '#page=3', '', '#page=3'))
+    await exportCanvasSvg(drawing('Reading.pdf', '#page=3', '', '#page=3'), undefined)
     const saved = (await world.saved[0]?.text()) ?? ''
     expect([...world.pages].sort((a, b) => a - b)).toEqual([1, 3])
     expect(saved.match(/base64,UEFHRQ3A"/g)).toHaveLength(2)
@@ -341,16 +357,38 @@ describe('a PDF lying on a plane, taken out of the app', () => {
     ['made into a PDF', exportCanvasPdf],
   ])('is drawn as its first page when %s, linked and not written in', async (_how, out) => {
     world.printed = []
-    await out(drawing('Reading.pdf'))
+    await out(drawing('Reading.pdf'), undefined)
     const page = world.printed[0] ?? ''
     expect(page).toMatch(/<image [^>]*href="blob:[^"]+"/)
     expect(page).not.toContain('UEFHRQ')
   })
   test('that cannot be read still says its name', async () => {
     world.saved = []
-    await exportCanvasSvg(drawing('Gone.pdf'))
+    await exportCanvasSvg(drawing('Gone.pdf'), undefined)
     const saved = (await world.saved[0]?.text()) ?? ''
     expect(saved).toContain('Gone.pdf')
     expect(saved).not.toContain('<image')
+  })
+})
+describe('a plane saved with the answer to its dialog', () => {
+  test('hands that answer to the dialog, as an SVG and as a PDF', async () => {
+    const answer = () => Promise.resolve(null)
+    const drawing = {
+      canvas: readCanvas(JSON.stringify({ nodes: [], edges: [] })),
+      palette: {},
+      path: null,
+      root: null,
+      name: 'Plane.canvas',
+      trusted: false,
+    }
+    world.answers = []
+    world.desktop = true
+    try {
+      await exportCanvasSvg(drawing, answer)
+      await exportCanvasPdf(drawing, answer)
+    } finally {
+      world.desktop = false
+    }
+    expect(world.answers).toEqual([answer, answer])
   })
 })

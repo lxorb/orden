@@ -2,12 +2,35 @@ import { describe, expect, test, vi } from 'vitest'
 import type { PageSetup } from '@orden/contracts'
 import { memoryStorage } from '../../../../test/disk'
 
-const ran = vi.hoisted(() => [] as { id: string; page: PageSetup | undefined }[])
+const ran = vi.hoisted(() => [] as { id: string; page?: PageSetup | undefined; answer?: unknown }[])
+const held = vi.hoisted(() => ({ on: false, fails: false, waiting: [] as (() => void)[] }))
+const out = vi.hoisted(() => (id: string, answer: unknown, page?: PageSetup) => {
+  ran.push({ id, page, answer })
+  if (held.fails) return Promise.reject(new Error(`${id} could not be written`))
+  if (!held.on) return Promise.resolve(null)
+  return new Promise<null>((resolve) => held.waiting.push(() => resolve(null)))
+})
 vi.mock('./exporters', () => ({
-  runExport: (id: string, _note: unknown, options: { page?: PageSetup }) => {
-    ran.push({ id, page: options.page })
-    return Promise.resolve(null)
-  },
+  runExport: (id: string, _note: unknown, options: { page?: PageSetup }, answer: unknown) =>
+    out(id, answer, options.page),
+  exportPandoc: (...args: unknown[]) => out(String(args[2]), args[4]),
+}))
+vi.mock('../../plane/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plane/src/api')>()),
+  drawingOf: () => ({}),
+  exportCanvasSvg: (_drawing: unknown, answer: unknown) => out('canvas svg', answer),
+  exportCanvasPdf: (_drawing: unknown, answer: unknown) => out('canvas pdf', answer),
+  exportCanvasPng: () => out('canvas png', undefined),
+}))
+vi.mock('../../pages/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../pages/src/api')>()),
+  pagesOut: () =>
+    Promise.resolve({
+      pagesOutOf: () => ({}),
+      exportPagesSvg: (_pages: unknown, answer: unknown) => out('pages svg', answer),
+      exportPagesPng: (_pages: unknown, answer: unknown) => out('pages png', answer),
+      exportPagesPdf: (_pages: unknown, answer: unknown) => out('pages pdf', answer),
+    }),
 }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
@@ -19,6 +42,7 @@ await import('../../workspace-ports')
 const { choices } = await import('../../modes/src/api')
 const { exportCommands } = await import('./commands')
 const { pdfAsk } = await import('./pdf-ask.svelte')
+const { busy } = await import('../../ui-kit/src/api')
 const { previewOf } = await import('./pdf-preview')
 
 const pdf = () => exportCommands().find((one) => one.id === 'export-pdf')
@@ -68,5 +92,70 @@ describe('the preview of the first page', () => {
     expect(shown.html).toContain('@media all { a')
     expect(shown.html).toContain('padding: 1in')
     expect(shown.html).toContain('<body>@media print</body>')
+  })
+})
+describe('every export row handed the answer to its dialog', () => {
+  test('hands it to the export it runs, shows nothing in front, and is over only when that export is', async () => {
+    const answer = () => Promise.resolve('/agent/out')
+    choices.pandoc = true
+    held.on = true
+    const seen: [string, unknown][] = []
+    try {
+      for (const open of [
+        () => workspace.openBlank('Plan.md', '# Plan\n'),
+        () => workspace.openUnsaved('canvas', '{"nodes":[],"edges":[]}'),
+        () => workspace.openUnsaved('pages', '{"nodes":[],"edges":[]}'),
+      ]) {
+        open()
+        for (const row of exportCommands().filter((one) => !one.disabled)) {
+          ran.length = 0
+          let over = false
+          const going = Promise.resolve(row.run(answer)).then(() => (over = true))
+          await vi.waitFor(() => expect(held.waiting, row.id).toHaveLength(1))
+          expect(over, row.id).toBe(false)
+          held.waiting.splice(0).forEach((go) => go())
+          await going
+          seen.push([ran[0]?.id ?? row.id, ran[0]?.answer])
+        }
+      }
+    } finally {
+      held.on = false
+      choices.pandoc = false
+    }
+    expect(pdfAsk.open).toBe(false)
+    expect(seen.length).toBeGreaterThan(10)
+    expect(seen.filter(([id, given]) => given !== (id === 'canvas png' ? undefined : answer))).toEqual([])
+  })
+})
+describe('an export row run by an agent', () => {
+  test('ends with what stopped its export, for a note, a canvas, pages and a Pandoc format', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const answer = () => Promise.resolve('/agent/out')
+    const ended: [string, unknown][] = []
+    choices.pandoc = true
+    held.fails = true
+    try {
+      for (const [open, id] of [
+        [() => workspace.openBlank('Plan.md', '# Plan\n'), 'export-pdf'],
+        [() => workspace.openBlank('Plan.md', '# Plan\n'), 'export-odt'],
+        [() => workspace.openUnsaved('canvas', '{"nodes":[],"edges":[]}'), 'export-pdf'],
+        [() => workspace.openUnsaved('pages', '{"nodes":[],"edges":[]}'), 'export-pdf'],
+      ] as const) {
+        open()
+        const row = exportCommands().find((one) => one.id === id)
+        ended.push([id, await row?.run(answer)])
+      }
+    } finally {
+      held.fails = false
+      choices.pandoc = false
+      vi.restoreAllMocks()
+    }
+    expect(ended.map(([id, said]) => [id, said instanceof Error ? said.message : said])).toEqual([
+      ['export-pdf', 'pdf could not be written'],
+      ['export-odt', 'odt could not be written'],
+      ['export-pdf', 'canvas pdf could not be written'],
+      ['export-pdf', 'pages pdf could not be written'],
+    ])
+    busy.clear()
   })
 })

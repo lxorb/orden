@@ -26,7 +26,7 @@ import {
 import { PANDOC_FORMATS, type PandocFormat } from '../../export-formats/src/api'
 import { paletteCss } from '../../highlight/src/api'
 import { mathCss } from './math-fonts'
-import { DEFAULT_PAGE_SETUP, type PageSetup } from '@orden/contracts'
+import { DEFAULT_PAGE_SETUP, type DialogAnswer, type PageSetup } from '@orden/contracts'
 import { diskPathOf } from '../../web-backend/src/api'
 
 export interface HtmlOptions {
@@ -125,11 +125,17 @@ export async function renderNote(
   if (pictures) return inlinePictures(html, pictures)
   return options.resolveImage ? inlineImages(html, options.resolveImage) : html
 }
-export async function exportPandoc(source: string, name: string, format: PandocFormat, note: string | null = null) {
+export async function exportPandoc(
+  source: string,
+  name: string,
+  format: PandocFormat,
+  note: string | null = null,
+  answer: DialogAnswer | undefined,
+) {
   if (!isDesktop) return
   const spec = PANDOC_FORMATS.find((entry) => entry.id === format)
   if (!spec) return
-  const target = await chooseTarget(name, spec.extension, spec.label, undefined)
+  const target = await chooseTarget(name, spec.extension, spec.label, answer)
   if (!target) return
   const missing = await invoke<string[]>('run_pandoc', {
     source,

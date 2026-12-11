@@ -93,6 +93,7 @@ export {
 export {
   type CommandExtension,
   type DialogAnswer,
+  type ExportRun,
   type FileMark,
   type PanelSide,
   type SettingsSectionId,

@@ -1,5 +1,5 @@
 import { choices } from '../../modes/src/api'
-import type { CommandExtension } from '@orden/contracts'
+import type { CommandExtension, DialogAnswer, ExportRun } from '@orden/contracts'
 import {
   EXPORT_FORMATS,
   type Exportable,
@@ -27,44 +27,46 @@ export function exportCommands(): Row[] {
   const shut = (rows: Row[]) => (frontShut() ? rows.map((one) => ({ ...one, disabled: true })) : rows)
   const open = note()
   const kind = exportKindOf(open ? { exports: TAB_KINDS[open.kind].exports, path: open.path } : null)
-  const noteOut = async (id: Exportable) => {
+  const noteOut = async (id: Exportable, answer: DialogAnswer | undefined) => {
     const m = await import('./exporters')
     const target = openTarget()
-    await m.runExport(id, target, await renderOptions(target))
+    await m.runExport(id, target, await renderOptions(target), answer)
   }
-  const drawingOut = async (id: ExportId) => {
+  const drawingOut = async (id: ExportId, answer: DialogAnswer | undefined) => {
     const picture = await import('../../plane/src/api')
     const drawing = picture.drawingOf(openOut())
     if (id === 'png') await picture.exportCanvasPng(drawing)
-    else if (id === 'svg') await picture.exportCanvasSvg(drawing)
-    else if (id === 'pdf') await picture.exportCanvasPdf(drawing)
+    else if (id === 'svg') await picture.exportCanvasSvg(drawing, answer)
+    else if (id === 'pdf') await picture.exportCanvasPdf(drawing, answer)
   }
-  const pagesOut = async (id: ExportId) => {
+  const pagesOut = async (id: ExportId, answer: DialogAnswer | undefined) => {
     const out = await (await import('../../pages/src/api')).pagesOut()
     const about = out.pagesOutOf(openOut())
-    if (id === 'pdf') await out.exportPagesPdf(about)
-    else if (id === 'png') await out.exportPagesPng(about)
-    else if (id === 'svg') await out.exportPagesSvg(about)
+    if (id === 'pdf') await out.exportPagesPdf(about, answer)
+    else if (id === 'png') await out.exportPagesPng(about, answer)
+    else if (id === 'svg') await out.exportPagesSvg(about, answer)
   }
-  const copyOut = async () => {
+  const copyOut = async (answer: DialogAnswer | undefined) => {
     const path = openTarget().path
     if (path === null) return
     const m = await import('../../files-out/src/api')
-    await m.saveCopy(path, name(), undefined)
+    await m.saveCopy(path, name(), answer)
   }
-  const run = (id: ExportId) => async () => {
-    if (id === 'pdf' && kind === 'note' && !(await pdfAsk.ask())) return
-    busy.start(
-      'Exporting',
-      async () => {
-        if (kind === 'canvas') await drawingOut(id)
-        else if (kind === 'pages') await pagesOut(id)
-        else if (id === 'copy') await copyOut()
-        else if (isNoteFormat(id)) await noteOut(id)
-      },
-      `export-${id}`,
-    )
-  }
+  const run =
+    (id: ExportId): ExportRun =>
+    async (answer) => {
+      if (id === 'pdf' && kind === 'note' && !answer && !(await pdfAsk.ask())) return null
+      return busy.doing(
+        'Exporting',
+        async () => {
+          if (kind === 'canvas') await drawingOut(id, answer)
+          else if (kind === 'pages') await pagesOut(id, answer)
+          else if (id === 'copy') await copyOut(answer)
+          else if (isNoteFormat(id)) await noteOut(id, answer)
+        },
+        `export-${id}`,
+      )
+    }
   const offered = offeredBy(kind)
   const nothing = offered.length === 0
   const asNote = kind === 'note' || nothing
@@ -81,16 +83,16 @@ export function exportCommands(): Row[] {
       id: `export-${format.id}`,
       label: `Export as ${format.label}`,
       disabled: nothing,
-      run: () =>
-        busy.start(
+      run: ((answer) =>
+        busy.doing(
           'Exporting',
           async () => {
             const m = await import('./exporters')
             const path = note()?.path ?? null
-            await m.exportPandoc(picturesWrittenOut(source(), path), name(), format.id, path)
+            await m.exportPandoc(picturesWrittenOut(source(), path), name(), format.id, path, answer)
           },
           `export-${format.id}`,
-        ),
+        )) satisfies ExportRun,
     })
   }
   return shut(commands)
