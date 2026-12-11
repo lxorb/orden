@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { caretAfterPaint } from '../../src/lib/app-support'
-import { settle } from './settle'
+import { elapse, settle } from './settle'
 
-const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()))
+const FRAME = 16
 let editor: HTMLTextAreaElement
 let strip: HTMLButtonElement
-afterEach(() => document.body.replaceChildren())
+afterEach(() => {
+  vi.useRealTimers()
+  document.body.replaceChildren()
+})
 function world() {
   editor = document.createElement('textarea')
   strip = document.createElement('button')
@@ -20,13 +23,14 @@ function world() {
 }
 describe('the caret after a tab switch', () => {
   test('is not given in the frame the switch draws, but right after it is painted', async () => {
+    vi.useFakeTimers()
     const { taken, stop } = world()
-    await frame()
-    expect(taken()).toBe(0)
-    expect(document.activeElement).toBe(strip)
-    await settle()
-    expect(taken()).toBe(1)
-    expect(document.activeElement).toBe(editor)
+    const look = () => [taken(), document.activeElement]
+    let inFrame: unknown[] = []
+    requestAnimationFrame(() => (inFrame = look()))
+    await elapse(2 * FRAME - 1)
+    expect(inFrame).toEqual([0, strip])
+    expect(look()).toEqual([1, editor])
     stop()
   })
   test('is given at once to a key pressed before then, so the key lands in the new tab', async () => {
