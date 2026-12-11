@@ -6,7 +6,7 @@
   import { fileClipboard, workspace } from '../../workspace/src/api'
   import { readableSize } from '../../accounts/src/api'
   import type { Tab } from '../../documents/src/api'
-  import { newFolder, paste, removeForGood, trash } from './changes'
+  import { newFolder, paste, removeForGood, takesChanges, trash } from './changes'
   import { jobs } from './jobs.svelte'
   import ExplorerBar from './ExplorerBar.svelte'
   import ExplorerColumn from './ExplorerColumn.svelte'
@@ -78,13 +78,11 @@
     else if (pressed('explorer.new-folder')) run = () => newFolder(view)
     else if (pressed('explorer.delete')) run = () => removeForGood(view, chosen)
     else if (pressed('tree.delete')) run = () => trash(view, chosen)
-    else if (pressed('tree.rename') && chosen.length > 1) {
-      run = () => {
-        view.renamingMany = chosen
-      }
-    } else if (pressed('tree.rename') && view.picked.cursor !== null) run = () => (view.renaming = view.picked.cursor)
+    else if (pressed('tree.rename') && chosen.length > 1) run = () => takesChanges(view) && (view.renamingMany = chosen)
+    else if (pressed('tree.rename') && view.picked.cursor !== null)
+      run = () => takesChanges(view) && (view.renaming = view.picked.cursor)
     else if (pressed('fixed.copy') && chosen.length) run = () => fileClipboard.hold(chosen, false)
-    else if (pressed('fixed.cut') && chosen.length) run = () => fileClipboard.hold(chosen, true)
+    else if (pressed('fixed.cut') && chosen.length) run = () => takesChanges(view) && fileClipboard.hold(chosen, true)
     else if (pressed('fixed.paste')) run = () => paste(view)
     else if (pressed('edit.undo')) run = () => workspace.undoFileAction()
     else if (pressed('edit.redo') || pressed('edit.redo.alt')) run = () => workspace.redoFileAction()

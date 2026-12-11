@@ -5,6 +5,7 @@ export {
   type NewKind,
   type NoteDoc,
   paletteWords,
+  SHARED_TO_READ,
   type Space,
   type Tab,
   type TabKind,

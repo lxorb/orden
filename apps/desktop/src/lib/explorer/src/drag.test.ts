@@ -1,20 +1,22 @@
 import { describe, expect, test, vi } from 'vitest'
 
 const carried: { sources: string[]; folder: string; how: string }[] = []
-vi.mock('./changes', () => ({
+vi.mock('./changes', async (original) => ({
+  ...(await original<object>()),
   carry: (_view: unknown, sources: string[], folder: string, how: string) => {
     carried.push({ sources, folder, how })
     return Promise.resolve()
   },
-  changeable: () => true,
-  freeName: (_taken: Set<string>, name: string) => name,
-  takenNames: () => new Set(),
+}))
+vi.mock('../../sharing/src/api', () => ({
+  canWriteAt: (path: string) => !path.startsWith('/home/me/Orden/Shared'),
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: { spaces: [{ root: '/home/me/Orden/Work' }], undone: { record: vi.fn() } },
+  SHARED_TO_READ: 'This folder is shared with you to read',
 }))
 const { dragged, explorerDragged, isExplorerDrag, isTreeDrag, landing } = await import('../../ui-kit/src/api')
-const { dropHow, dropInto, startDrag } = await import('./drag')
+const { dropHow, dropInto, over, startDrag } = await import('./drag')
 function transfer() {
   const data = new Map<string, string>()
   return {
@@ -74,5 +76,35 @@ describe("a file explorer's drag", () => {
     dropInto({} as never, dragEvent(outside, { preventDefault: prevent }), '/home/me/Music')
     expect(prevent).toHaveBeenCalled()
     expect(carried).toEqual([{ sources: ['/home/me/Downloads/a.zip'], folder: '/home/me/Music', how: 'move' }])
+  })
+  test('is offered only a folder that takes changes to land in', () => {
+    const outside = transfer()
+    startDrag(dragEvent(outside), ['/home/me/Downloads/a.zip'])
+    const showing = (path: string, more: { own?: boolean; spaces?: boolean } = {}) => ({
+      listing: { path, own: false, spaces: false, ...more },
+    })
+    const downloads = showing('/home/me/Downloads')
+    const landings = [
+      [downloads, '/home/me/Music'],
+      [downloads, '/home/me/Orden/Shared/Plans'],
+      [showing('/home/me/.config/orden', { own: true }), '/home/me/.config/orden'],
+      [showing('/home/me/Orden', { spaces: true }), '/home/me/Orden'],
+      [downloads, '/home/me/Orden'],
+      [downloads, '/home/me/Orden/Work'],
+    ].map(([view, folder]) => {
+      const prevent = vi.fn()
+      return [
+        over(dragEvent(outside, { preventDefault: prevent }), view as never, folder as string),
+        prevent.mock.calls.length > 0,
+      ]
+    })
+    expect(landings).toEqual([
+      [true, true],
+      [false, false],
+      [false, false],
+      [false, false],
+      [false, false],
+      [true, true],
+    ])
   })
 })

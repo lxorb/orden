@@ -23,7 +23,7 @@ import { copyText } from '../../ui-controls/src/api'
 import { fileClipboard, workspace } from '../../workspace/src/api'
 import { DIVIDER, type MenuEntry, TRASH_X } from '../../ui-kit/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
-import { carry, changeable, duplicate, newFolder, paste, removeForGood, trash } from './changes'
+import { carry, changeable, duplicate, newFolder, otherFolder, paste, removeForGood, trash } from './changes'
 import { type Entry, openWithSystem } from './commands'
 import { inASpace, openFile, ordenOpens } from './open'
 import { places } from './places.svelte'
@@ -31,21 +31,17 @@ import type { SortKey } from './order'
 import { explorerPrefs } from './prefs.svelte'
 import { viewOf, type ExplorerView } from './view.svelte'
 
-function otherFolder(view: ExplorerView): string | null {
-  for (const pane of workspace.panes.all) {
+const otherViews = (view: ExplorerView): ExplorerView[] =>
+  workspace.panes.all.flatMap((pane) => {
     const tab = workspace.showing(pane.id)
-    if (tab?.kind !== 'explorer' || tab === view.tab) continue
-    const folder = viewOf(tab).listing?.path
-    if (folder && viewOf(tab).listing?.own === false) return folder
-  }
-  return null
-}
+    return tab?.kind === 'explorer' && tab !== view.tab ? [viewOf(tab)] : []
+  })
 export function rowMenu(view: ExplorerView, entry: Entry): MenuEntry[] {
   if (!view.picked.names.has(entry.name)) view.pick(entry.name, 'one')
   const paths = view.chosen
   const path = view.pathOf(entry.name)
   const writes = changeable(view)
-  const other = otherFolder(view)
+  const other = otherFolder(otherViews(view))
   const outside = paths.some((one) => !inASpace(one))
   return [
     {

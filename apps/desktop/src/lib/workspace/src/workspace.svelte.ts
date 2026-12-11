@@ -208,6 +208,7 @@ export interface Space {
 export type { NoteDoc, Tab, TabKind } from '../../documents/src/api'
 export type { Entry } from '@orden/contracts'
 export type NewKind = 'note' | 'canvas' | 'pages' | 'web' | 'database'
+export const SHARED_TO_READ = 'This folder is shared with you to read'
 export interface Naming {
   path: string
   appending: boolean

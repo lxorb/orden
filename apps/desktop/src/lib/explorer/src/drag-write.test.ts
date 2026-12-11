@@ -23,12 +23,14 @@ vi.mock('./commands', () => ({
   listFolder: (path: string) =>
     Promise.resolve({ path, parent: null, own: false, spaces: false, cut: false, entries: [] }),
 }))
-vi.mock('./open', () => ({ inASpace: () => false }))
-vi.mock('./changes', () => ({
+vi.mock('./open', () => ({ inASpace: (path: string) => path.startsWith('/home/me/Orden/') }))
+vi.mock('./changes', async (original) => ({
+  ...(await original<object>()),
   carry: () => Promise.resolve(),
-  changeable: () => true,
-  freeName: (_taken: Set<string>, name: string) => name,
-  takenNames: () => new Set(),
+}))
+const readOnly = new Set(['/home/me/Orden/Shared'])
+vi.mock('../../sharing/src/api', () => ({
+  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
 }))
 const record = vi.fn()
 const asking = { sure: true, asked: [] as string[] }
@@ -39,10 +41,29 @@ const fileAsking = () =>
       return Promise.resolve(asking.sure)
     },
   })
-vi.mock('../../workspace/src/api', () => ({ workspace: { undone: { record } }, fileAsking }))
+const bringIn = vi.fn(() => Promise.resolve([]))
+vi.mock('../../workspace/src/api', () => ({
+  workspace: {
+    undone: { record },
+    bringIn,
+    spaces: [{ root: '/home/me/Orden/Shared' }, { root: '/home/me/Orden/Work' }],
+  },
+  fileAsking,
+}))
 const { WRITTEN_AT_ONCE, writeInto } = await import('./drag')
 const view = { reload: () => Promise.resolve(), tell: vi.fn() }
 describe('a file from another app dropped on a file explorer', () => {
+  test('is let in or not by the folder it is dropped on, not the folder the explorer shows', async () => {
+    const showing = (path: string) => ({ ...view, listing: { path, own: false, spaces: true, entries: [] } })
+    written.length = 0
+    await writeInto(showing('/home/me/Orden/Shared/Plans') as never, [new File(['a'], 'a.txt')], '/home/me/Desktop')
+    expect(written.map((one) => one.under)).toEqual(['a.txt'])
+    written.length = 0
+    const file = new File(['b'], 'b.txt')
+    await writeInto(showing('/home/me/Orden/Work') as never, [file], '/home/me/Orden/Shared/Plans')
+    expect(written).toEqual([])
+    expect(bringIn).toHaveBeenCalledWith([file], '/home/me/Orden/Shared/Plans')
+  })
   test('is written a piece at a time, never read whole', async () => {
     written.length = 0
     const size = WRITTEN_AT_ONCE * 2 + 5

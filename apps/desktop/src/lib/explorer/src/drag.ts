@@ -13,7 +13,7 @@ import {
 import { invoke, joinPath, platform } from '../../platform/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
 import type { OutsideStep } from '../../file-undo/src/api'
-import { carry, changeable, freeName, takenNames } from './changes'
+import { carry, freeName, landsIn, takenNames } from './changes'
 import { listFolder } from './commands'
 import { inASpace } from './open'
 import type { ExplorerView } from './view.svelte'
@@ -37,8 +37,8 @@ export function dropHow(event: DragEvent): 'copy' | 'move' {
   const copying = platform() === 'macos' ? event.altKey : event.ctrlKey
   return copying || isFileDrop(event.dataTransfer) ? 'copy' : 'move'
 }
-export function over(event: DragEvent): boolean {
-  if (!takes(event.dataTransfer)) return false
+export function over(event: DragEvent, view: ExplorerView, folder: string): boolean {
+  if (!takes(event.dataTransfer) || !landsIn(view, folder)) return false
   event.preventDefault()
   if (event.dataTransfer) event.dataTransfer.dropEffect = dropHow(event)
   return true
@@ -70,7 +70,7 @@ async function* pieces(file: PickedFile): AsyncGenerator<Uint8Array> {
   }
 }
 export async function writeInto(view: ExplorerView, files: readonly PickedFile[], folder: string) {
-  if (!files.length || !changeable(view)) return
+  if (!files.length) return
   if (inASpace(folder)) {
     await workspace.bringIn(files, folder)
     await view.reload()

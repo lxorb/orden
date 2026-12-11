@@ -1,8 +1,9 @@
 import type { PickedFile } from '@orden/contracts'
 import { freePath } from '@orden/markdown/paths'
 import { message, prompt } from '../../ui-kit/src/api'
-import { fileAsking, fileClipboard, workspace } from '../../workspace/src/api'
-import { folderOf, nameOf, invoke, joinPath } from '../../platform/src/api'
+import { fileAsking, fileClipboard, SHARED_TO_READ, workspace } from '../../workspace/src/api'
+import { canWriteAt } from '../../sharing/src/api'
+import { folderOf, nameOf, invoke, joinPath, samePath } from '../../platform/src/api'
 import type { OutsideStep } from '../../file-undo/src/api'
 import {
   type Clash,
@@ -32,16 +33,29 @@ const split = (paths: readonly string[]): { inside: string[]; outside: string[] 
   inside: paths.filter((one) => inASpace(one)),
   outside: paths.filter((one) => !inASpace(one)),
 })
-export function changeable(view: ExplorerView): boolean {
+function refused(view: ExplorerView, folder: string): string | null {
+  if (!canWriteAt(folder)) return SHARED_TO_READ
   const listing = view.listing
-  return !!listing && !listing.own && (!listing.spaces || inASpace(listing.path))
+  const shown = !!listing && samePath(folder, listing.path)
+  if (shown && listing.own) return `${folder} is in Orden's own folder, with the agents' grants and the sites' cookies`
+  const holdsSpaces = (shown && listing.spaces) || workspace.spaces.some((one) => samePath(folderOf(one.root), folder))
+  return holdsSpaces && !inASpace(folder) ? `${folder} is in your spaces: the file list changes those` : null
+}
+export const landsIn = (view: ExplorerView, folder: string): boolean => refused(view, folder) === null
+export const changeable = (view: ExplorerView): boolean => !!view.listing && landsIn(view, view.listing.path)
+export const otherFolder = (others: readonly ExplorerView[]): string | null =>
+  others.find((one) => changeable(one))?.listing?.path ?? null
+export function takesChanges(view: ExplorerView, folder = view.listing?.path): boolean {
+  const said = folder === undefined ? '' : refused(view, folder)
+  if (said) view.tell(said)
+  return said === null
 }
 export const takenNames = (names: readonly string[]): Set<string> => new Set(names.map((one) => one.toLowerCase()))
 export const freeName = (taken: ReadonlySet<string>, name: string): string =>
   freePath(name, (candidate) => taken.has(candidate.toLowerCase()))
 export async function newFolder(view: ExplorerView) {
   const folder = view.listing?.path
-  if (!folder || !changeable(view)) return
+  if (!folder || !takesChanges(view)) return
   try {
     let path: string
     if (inASpace(folder)) {
@@ -67,7 +81,7 @@ export async function newFolder(view: ExplorerView) {
 }
 export async function renamePath(view: ExplorerView, from: string, name: string) {
   const clean = name.trim()
-  if (!clean || clean === nameOf(from)) return
+  if (!clean || clean === nameOf(from) || !takesChanges(view)) return
   try {
     let to: string
     if (inASpace(from)) {
@@ -102,7 +116,7 @@ function commonFolder(paths: readonly string[]): string | null {
   return rest.length ? null : (first ?? null)
 }
 export async function trash(view: ExplorerView, paths: readonly string[], asked = false) {
-  if (!paths.length || !changeable(view)) return
+  if (!paths.length || !takesChanges(view)) return
   const { inside, outside } = split(paths)
   if (!asked && outside.length && !(await mayChange(view, 'Delete', paths))) return
   await workspace.undone.batch(async () => {
@@ -123,7 +137,7 @@ async function toTrash(paths: readonly string[], tell: (said: string) => void): 
   }
 }
 export async function removeForGood(view: ExplorerView, paths: readonly string[]) {
-  if (!paths.length || !changeable(view)) return
+  if (!paths.length || !takesChanges(view)) return
   const { inside, outside } = split(paths)
   if (!outside.length) {
     await trash(view, inside)
@@ -148,7 +162,7 @@ export async function removeForGood(view: ExplorerView, paths: readonly string[]
 export async function paste(view: ExplorerView, into?: string) {
   const folder = into ?? view.listing?.path
   const paths = [...fileClipboard.paths]
-  if (!folder || !paths.length || !changeable(view)) return
+  if (!folder || !paths.length || !takesChanges(view, folder)) return
   const cut = fileClipboard.cut
   if (cut) fileClipboard.hold([], false)
   const went = await carry(view, paths, folder, cut ? 'move' : 'copy')
@@ -156,7 +170,7 @@ export async function paste(view: ExplorerView, into?: string) {
 }
 export async function duplicate(view: ExplorerView, paths: readonly string[]) {
   const folder = view.listing?.path
-  if (!folder || !paths.length || !changeable(view)) return
+  if (!folder || !paths.length || !takesChanges(view)) return
   if (!(await mayChange(view, 'Duplicate', paths))) return
   const beside = new Map<string, string[]>()
   for (const path of paths) {
@@ -323,7 +337,7 @@ async function putBack(staged: readonly { from: string; at: string }[], done: re
 }
 export async function renameMany(view: ExplorerView, pairs: readonly { from: string; name: string }[]) {
   const moving = pairs.filter(({ from, name }) => nameOf(from) !== name)
-  if (!moving.length || !changeable(view)) return
+  if (!moving.length || !takesChanges(view)) return
   const folder = view.listing?.path ?? ''
   if (inASpace(folder)) {
     let failed: unknown = null

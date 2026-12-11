@@ -26,7 +26,7 @@ const crate = {
 vi.mock('./commands', () => crate)
 const recorded: unknown[] = []
 const workspace = {
-  spaces: [{ root: '/home/me/Orden/Work' }],
+  spaces: [{ root: '/home/me/Orden/Work' }, { root: '/home/me/Orden/Shared' }],
   undone: {
     record: (action: unknown) => recorded.push(action),
     batch: async (work: () => Promise<unknown>) => work(),
@@ -50,7 +50,16 @@ const fileAsking = () =>
       return Promise.resolve(sure)
     },
   })
-vi.mock('../../workspace/src/api', () => ({ workspace, fileClipboard, fileAsking }))
+vi.mock('../../workspace/src/api', () => ({
+  workspace,
+  fileClipboard,
+  fileAsking,
+  SHARED_TO_READ: 'This folder is shared with you to read',
+}))
+const readOnly = new Set<string>()
+vi.mock('../../sharing/src/api', () => ({
+  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
+}))
 const asked: string[] = []
 let answer: string | null = 'keep'
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
@@ -62,8 +71,21 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
     confirm: () => Promise.resolve(true),
   },
 }))
-const { carry, duplicate, freeName, paste, renameMany, renamePath, removeForGood, takenNames, trash } =
-  await import('./changes')
+const {
+  carry,
+  changeable,
+  otherFolder,
+  takesChanges,
+  duplicate,
+  freeName,
+  newFolder,
+  paste,
+  renameMany,
+  renamePath,
+  removeForGood,
+  takenNames,
+  trash,
+} = await import('./changes')
 function view(path = '/home/me/Downloads') {
   return {
     listing: { path, own: false, spaces: false, entries: [], parent: null, cut: false },
@@ -80,6 +102,7 @@ beforeEach(() => {
   answer = 'keep'
   many.length = 0
   sure = true
+  readOnly.clear()
   vi.resetAllMocks()
 })
 describe("a file explorer's changes", () => {
@@ -160,13 +183,85 @@ describe("a file explorer's changes", () => {
     expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'], false)
     expect(crate.trashPaths).not.toHaveBeenCalled()
   })
-  test('change nothing in a folder of Orden’s own', async () => {
+  test('change nothing in a folder of Orden’s own or in the folder that holds the spaces, and say why', async () => {
     const own = view('/home/me/.config/orden')
     own.listing.own = true
     await trash(own as never, ['/home/me/.config/orden/agents.json'])
     await removeForGood(own as never, ['/home/me/.config/orden/agents.json'])
+    const spaces = view('/home/me/Orden')
+    spaces.listing.spaces = true
+    await trash(spaces as never, ['/home/me/Orden/Work'])
+    await newFolder(spaces as never)
     expect(crate.trashPaths).not.toHaveBeenCalled()
     expect(crate.deleteForGood).not.toHaveBeenCalled()
+    expect(workspace.removeMany).not.toHaveBeenCalled()
+    expect(crate.makeIn).not.toHaveBeenCalled()
+    const ownSaid = "/home/me/.config/orden is in Orden's own folder, with the agents' grants and the sites' cookies"
+    const spacesSaid = '/home/me/Orden is in your spaces: the file list changes those'
+    expect([own.tell.mock.calls, spaces.tell.mock.calls]).toEqual([
+      [[ownSaid], [ownSaid]],
+      [[spacesSaid], [spacesSaid]],
+    ])
+  })
+  test('a folder shared to read offers no change, and every change asked of it there says it did not happen', async () => {
+    readOnly.add('/home/me/Orden/Shared')
+    const shared = view('/home/me/Orden/Shared/Plans')
+    shared.listing.spaces = true
+    const own = view('/home/me/Orden/Work/Plans')
+    own.listing.spaces = true
+    expect([changeable(shared as never), changeable(own as never)]).toEqual([false, true])
+    const plan = '/home/me/Orden/Shared/Plans/plan.md'
+    fileClipboard.paths = ['/home/me/Downloads/a.txt']
+    await newFolder(shared as never)
+    await paste(shared as never)
+    await duplicate(shared as never, [plan])
+    await trash(shared as never, [plan])
+    await removeForGood(shared as never, ['/home/me/Downloads/a.txt'])
+    await renamePath(shared as never, plan, 'idea.md')
+    await renameMany(shared as never, [{ from: plan, name: 'idea.md' }])
+    fileClipboard.paths = []
+    for (const one of [
+      workspace.rename,
+      workspace.removeMany,
+      workspace.copyMany,
+      workspace.bringIn,
+      workspace.loadTree,
+    ])
+      expect(one).not.toHaveBeenCalled()
+    expect(shared.tell.mock.calls).toEqual(Array.from({ length: 7 }, () => ['This folder is shared with you to read']))
+  })
+  test('offers the other pane to copy or move to only where that pane may be changed', () => {
+    readOnly.add('/home/me/Orden/Shared')
+    const shown = (path: string, more: { own?: boolean; spaces?: boolean } = {}) => {
+      const one = view(path)
+      Object.assign(one.listing, more)
+      return one as never
+    }
+    const music = shown('/home/me/Music')
+    const work = shown('/home/me/Orden/Work', { spaces: true })
+    const shared = shown('/home/me/Orden/Shared/Plans', { spaces: true })
+    const spaces = shown('/home/me/Orden', { spaces: true })
+    const own = shown('/home/me/.config/orden', { own: true })
+    expect([
+      otherFolder([shared, spaces, own, music]),
+      otherFolder([shared, work]),
+      otherFolder([shared, spaces, own]),
+    ]).toEqual(['/home/me/Music', '/home/me/Orden/Work', null])
+  })
+  test('a change is let in or not by the folder it lands in, not the folder the explorer shows', () => {
+    readOnly.add('/home/me/Orden/Shared')
+    const shared = view('/home/me/Orden/Shared/Plans')
+    shared.listing.spaces = true
+    const mine = view('/home/me/Orden/Work/Plans')
+    mine.listing.spaces = true
+    expect([
+      takesChanges(shared as never, '/home/me/Desktop'),
+      takesChanges(shared as never, '/home/me/Orden/Work'),
+      takesChanges(mine as never, '/home/me/Orden/Shared/Plans/Old'),
+      takesChanges(mine as never),
+    ]).toEqual([true, true, false, true])
+    expect(shared.tell).not.toHaveBeenCalled()
+    expect(mine.tell.mock.calls).toEqual([['This folder is shared with you to read']])
   })
   test('record a rename as where it went', async () => {
     await renamePath(view() as never, '/home/me/Downloads/a.txt', 'b.txt')
