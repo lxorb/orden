@@ -3,7 +3,17 @@ import { err, failure, ok, type Result } from '@orden/contracts'
 import { type Kept, TodoRecords, type TodoDisk, type TodoServer } from './records'
 import { dayOf, nextOrder } from './query'
 import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
-import { checkedPatch, fieldsOf, fitsOneChange, KIND, newId, type Todo, todoOf, type TodoPatch } from './todo'
+import {
+  checkedPatch,
+  fieldsOf,
+  fitsOneChange,
+  KIND,
+  newId,
+  type Todo,
+  type TodoChange,
+  todoOf,
+  type TodoPatch,
+} from './todo'
 
 const SEND_AFTER = 1500
 export interface OpenedDisk extends TodoDisk {
@@ -34,17 +44,17 @@ interface Moved {
   readonly copy: string
   readonly was: Pick<Todo, 'start' | 'deadline' | 'repeat' | 'subtasks'>
 }
-async function checked(patch: TodoPatch, was?: Todo): Promise<Result<TodoPatch>> {
+const tools = () => Promise.all([import('@orden/bases'), import('@orden/bases/occurrence')])
+type Tools = Awaited<ReturnType<typeof tools>>
+function checked(patch: TodoPatch, [{ parseRule, ruleText }]: Tools, was?: Todo): Result<TodoPatch> {
   const plain = checkedPatch(patch)
   if (!plain.ok) return plain
   const dayless = timeWithoutDay(plain.value, was)
-  return dayless ? refused(DAYLESS[dayless]) : ruled(was ? timesWith(plain.value, was) : plain.value)
-}
-async function ruled(patch: TodoPatch): Promise<Result<TodoPatch>> {
-  if (typeof patch.repeat !== 'string') return ok(patch)
-  const { parseRule, ruleText } = await import('@orden/bases')
-  const rule = parseRule(patch.repeat)
-  return rule ? ok({ ...patch, repeat: ruleText(rule) }) : refused(RULE)
+  if (dayless) return refused(DAYLESS[dayless])
+  const timed = was ? timesWith(plain.value, was) : plain.value
+  if (typeof timed.repeat !== 'string') return ok(timed)
+  const rule = parseRule(timed.repeat)
+  return rule ? ok({ ...timed, repeat: ruleText(rule) }) : refused(RULE)
 }
 export class TodoStore {
   todos = $state<readonly Todo[]>([])
@@ -53,7 +63,6 @@ export class TodoStore {
   openedFor = $state<string | null | undefined>(undefined)
   private records: TodoRecords | null = null
   private moved: readonly (Moved & { readonly id: string })[] = []
-  private ticking: readonly string[] = []
   private disk: OpenedDisk | null = null
   private owner: string | null | undefined = undefined
   private server: TodoServer | null = null
@@ -158,10 +167,14 @@ export class TodoStore {
   todo(id: string): Todo | null {
     return this.todos.find((one) => one.id === id) ?? null
   }
+  private held(id: string): Todo | null {
+    const fields = this.records?.fieldsOf(id)
+    return fields ? todoOf(id, fields) : null
+  }
   async add(patch: TodoPatch & { title: string }): Promise<Result<Todo>> {
     const records = this.records
     if (!records) return missing('the todos are not open yet')
-    const read = await checked(patch)
+    const read = checked(patch, await tools())
     if (!read.ok) return read
     const id = newId()
     const now = this.world.now()
@@ -185,48 +198,27 @@ export class TodoStore {
     const made = this.todo(id)
     return made ? ok(made) : missing('the todo was not kept')
   }
-  async update(id: string, patch: TodoPatch): Promise<Result<Todo>> {
+  async update(id: string, change: TodoChange): Promise<Result<Todo>> {
+    const seen = this.held(id)
+    const loaded = await tools()
     const records = this.records
     if (!records) return missing('the todos are not open yet')
-    const was = this.todo(id)
+    const was = this.held(id)
     if (!was) return missing(`no todo ${id}`)
-    if (patch.done === true && !was.done && was.repeat !== null) {
-      const tick = `${was.id}\n${was.start ?? ''}\n${was.deadline ?? ''}`
-      if (this.ticking.includes(tick)) return ok(was)
-      this.ticking = [...this.ticking, tick]
-      try {
-        return await this.ticked({ ...was, repeat: was.repeat }, patch)
-      } finally {
-        this.ticking = this.ticking.filter((one) => one !== tick)
-      }
-    }
-    return this.patched(was, patch)
-  }
-  private async ticked(was: Todo & { repeat: string }, patch: TodoPatch): Promise<Result<Todo>> {
-    const { doneCopyId, nextRepeat } = await import('@orden/bases/occurrence')
-    const now = this.todo(was.id)
-    if (!now || now.done || now.start !== was.start || now.deadline !== was.deadline) {
-      return now ? ok(now) : missing(`no todo ${was.id}`)
-    }
-    const today = dayOf(this.world.now())
-    const next = nextRepeat({ repeat: was.repeat, start: was.start, deadline: was.deadline }, today)
-    if (!next) return this.patched(was, patch)
-    const read = await checked(patch, was)
+    const read = checked(typeof change === 'function' ? change(was) : change, loaded, was)
     if (!read.ok) return read
-    return this.moveOn(was, read.value, next, doneCopyId(was, today))
-  }
-  private async patched(was: Todo, patch: TodoPatch): Promise<Result<Todo>> {
-    const records = this.records
-    if (!records) return missing('the todos are not open yet')
-    const id = was.id
-    const read = await checked(patch, was)
-    if (!read.ok) return read
+    const patch = read.value
     const back = this.moved.find((one) => one.id === id)
-    if (read.value.done === false && !was.done && back) return this.moveBack(id, back)
-    const fields = fieldsOf(read.value)
-    if (read.value.done !== undefined && read.value.done !== was.done) {
-      fields.doneAt = read.value.done ? this.world.now() : null
+    if (patch.done === false && !was.done && back) return this.moveBack(records, was, back)
+    if (patch.done === true && !was.done && was.repeat !== null) {
+      if (seen && (seen.start !== was.start || seen.deadline !== was.deadline)) return ok(was)
+      const { doneCopyId, nextRepeat } = loaded[1]
+      const today = dayOf(this.world.now())
+      const next = nextRepeat({ repeat: was.repeat, start: was.start, deadline: was.deadline }, today)
+      if (next) return this.moveOn(records, was, patch, { ...next, copy: doneCopyId(was, today) })
     }
+    const fields = fieldsOf(patch)
+    if (patch.done !== undefined && patch.done !== was.done) fields.doneAt = patch.done ? this.world.now() : null
     if (!Object.keys(fields).length) return ok(was)
     const fits = fitsOneChange(id, { ...records.fieldsOf(id), ...fields }, this.device)
     if (!fits.ok) return fits
@@ -236,13 +228,11 @@ export class TodoStore {
     return now ? ok(now) : missing(`no todo ${id}`)
   }
   private async moveOn(
+    records: TodoRecords,
     was: Todo,
     patch: TodoPatch,
-    next: { repeat: string; start: string | null; deadline: string | null },
-    copy: string,
+    next: { repeat: string; start: string | null; deadline: string | null; copy: string },
   ): Promise<Result<Todo>> {
-    const records = this.records
-    if (!records) return missing('the todos are not open yet')
     const now = this.world.now()
     const { title, description, labels, start, startTime, deadline, deadlineTime, priority, subtasks, order } = was
     const kept = fieldsOf({
@@ -264,36 +254,38 @@ export class TodoStore {
       ...timesWith({ start: next.start, deadline: next.deadline }, was),
       done: false,
       repeat: next.repeat,
-      subtasks: was.subtasks.map((one) => ({ ...one, done: false })),
+      subtasks: subtasks.map((one) => ({ ...one, done: false })),
     })
     await records.change([
-      { id: copy, fields: { ...kept, kind: KIND, created: now, doneAt: now, gone: false } },
+      { id: next.copy, fields: { ...kept, kind: KIND, created: now, doneAt: now, gone: false } },
       { id: was.id, fields },
     ])
     this.moved = [
       ...this.moved.filter((one) => one.id !== was.id),
-      { id: was.id, copy, was: { start, deadline, repeat: was.repeat, subtasks } },
+      { id: was.id, copy: next.copy, was: { start, deadline, repeat: was.repeat, subtasks } },
     ]
     this.wrote()
     const moved = this.todo(was.id)
     return moved ? ok(moved) : missing(`no todo ${was.id}`)
   }
-  private async moveBack(id: string, back: Moved): Promise<Result<Todo>> {
-    const records = this.records
-    if (!records) return missing('the todos are not open yet')
+  private async moveBack(records: TodoRecords, was: Todo, back: Moved): Promise<Result<Todo>> {
+    const subtasks = was.subtasks.map((one) => ({
+      ...one,
+      done: back.was.subtasks.find((old) => old.id === one.id)?.done ?? one.done,
+    }))
     await records.change([
-      { id, fields: fieldsOf(back.was) },
+      { id: was.id, fields: fieldsOf({ ...back.was, subtasks }) },
       { id: back.copy, fields: { gone: true } },
     ])
-    this.moved = this.moved.filter((one) => one.id !== id)
+    this.moved = this.moved.filter((one) => one.id !== was.id)
     this.wrote()
-    const now = this.todo(id)
-    return now ? ok(now) : missing(`no todo ${id}`)
+    const now = this.todo(was.id)
+    return now ? ok(now) : missing(`no todo ${was.id}`)
   }
   async remove(id: string): Promise<Result<void>> {
     const records = this.records
     if (!records) return missing('the todos are not open yet')
-    if (!this.todo(id)) return missing(`no todo ${id}`)
+    if (!this.held(id)) return missing(`no todo ${id}`)
     await records.change([{ id, fields: { gone: true } }])
     this.wrote()
     return ok(undefined)

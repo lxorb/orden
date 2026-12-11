@@ -34,6 +34,7 @@ export interface Todo {
   readonly created: number
 }
 export type TodoPatch = Partial<Omit<Todo, 'id' | 'created' | 'doneAt'>>
+export type TodoChange = TodoPatch | ((now: Todo) => TodoPatch)
 export const LIMITS = {
   title: 500,
   description: 8000,

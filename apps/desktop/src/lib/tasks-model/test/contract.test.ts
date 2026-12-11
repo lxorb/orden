@@ -21,6 +21,14 @@ import {
 } from '../src/api'
 import { TodoRecords } from '../src/records'
 
+class HeldDisk extends MemoryTodoDisk {
+  holding = false
+  readonly waiting: (() => void)[] = []
+  override put(items: Parameters<MemoryTodoDisk['put']>[0]): ReturnType<MemoryTodoDisk['put']> {
+    if (!this.holding) return super.put(items)
+    return new Promise((done) => this.waiting.push(() => void super.put(items).then(done)))
+  }
+}
 const TODAY = '2026-11-14'
 const NOON = Date.parse(`${TODAY}T12:00:00`)
 let clock = NOON
@@ -219,6 +227,57 @@ describe('a repeating todo', () => {
     expect(done()).toHaveLength(0)
     await alone.store.update(own.value.id, { done: true })
     expect(done().map((todo) => todo.deadline)).toEqual(['2026-11-16'])
+  })
+  test('ticked while a change to its subtasks is still being written, it keeps that change', async () => {
+    const disk = new HeldDisk()
+    const { store, open } = world(null, new Map([['', disk]]))
+    await open(null)
+    const made = await store.add({
+      title: 'Pay rent',
+      repeat: 'every month',
+      deadline: '2026-11-15',
+      subtasks: [{ id: 's', title: 'Log in', done: true }],
+    })
+    if (!made.ok) throw new Error(made.error.message)
+    const id = made.value.id
+    disk.holding = true
+    const adding = store.update(id, { subtasks: [...made.value.subtasks, { id: 't', title: 'Pay', done: false }] })
+    const ticking = store.update(id, { done: true })
+    await vi.waitFor(() => expect(disk.waiting).toHaveLength(2))
+    disk.holding = false
+    while (disk.waiting.length) disk.waiting.shift()?.()
+    await Promise.all([adding, ticking])
+    expect(store.todo(id)).toMatchObject({ deadline: '2026-12-15', done: false })
+    expect(store.todo(id)?.subtasks.map((one) => `${one.id}${one.done ? '+' : '-'}`)).toEqual(['s-', 't-'])
+  })
+  test('undone after a subtask was added, it keeps the subtask and gets back the ticks it had', async () => {
+    const { store, add, copies } = await opened()
+    const id = await add('every week', '2026-11-02', '2026-11-04')
+    await store.update(id, { done: true })
+    await store.update(id, { subtasks: [...(store.todo(id)?.subtasks ?? []), { id: 't', title: 'Pay', done: false }] })
+    await store.update(id, { done: false })
+    expect(store.todo(id)).toMatchObject({ start: '2026-11-02', deadline: '2026-11-04', done: false })
+    expect(store.todo(id)?.subtasks).toEqual([
+      { id: 's', title: 'Log in', done: true },
+      { id: 't', title: 'Pay', done: false },
+    ])
+    expect(copies()).toHaveLength(0)
+  })
+  test('changed through an edit, it keeps every rule a patch keeps', async () => {
+    const { store, add, copies } = await opened()
+    const id = await add('every month on the 1st', null, '2026-11-01')
+    const moved = await store.update(id, () => ({ done: true }))
+    expect(moved.ok && moved.value).toMatchObject({ done: false, deadline: '2026-12-01' })
+    expect(copies().map((one) => [one.deadline, typeof one.doneAt])).toEqual([['2026-11-01', 'number']])
+    const before = store.todo(id)
+    for (const edit of [
+      () => ({ labels: Array.from({ length: 21 }, (_, at) => `l${String(at)}`) }),
+      () => ({ startTime: '10:00' }),
+      () => ({ repeat: 'now and then' }),
+    ]) {
+      expect((await store.update(id, edit)).ok).toBe(false)
+    }
+    expect(store.todo(id)).toEqual(before)
   })
   test('its rule reaches another device of the user', async () => {
     const server = new MemoryTodoServer()
@@ -577,6 +636,77 @@ describe('tasks-model contract', () => {
     for (const board of [one.board, two.board]) {
       expect(board).toMatchObject({ grouping: 'priority', anyStart: true, done: true })
       expect(board.columns.label).toEqual(['x', ''])
+    }
+  })
+  test('an edit of the labels or subtasks reads the todo as it is held when written, so it never undoes one added on another device or just before', async () => {
+    const server = new MemoryTodoServer()
+    const real = server.forUser('u')
+    let paging = false
+    let pages = 0
+    let open: () => void = () => undefined
+    const gate = new Promise<void>((done) => (open = done))
+    const paged: TodoServer = {
+      push: (changes) => real.push(changes),
+      pull: async (since) => {
+        const got = await real.pull(since)
+        if (!paging || !got) return got
+        pages += 1
+        if (pages === 1) return { ...got, more: true }
+        await gate
+        return got
+      },
+    }
+    const store = () => {
+      let tick = 1
+      return new TodoStore({
+        openDisk: async () => new MemoryTodoDisk(),
+        now: () => (tick += 1),
+        channel: () => null,
+        warn: () => undefined,
+        later: () => () => undefined,
+      })
+    }
+    const one = store()
+    const two = store()
+    await one.opened({ owner: 'u', server: real, device: 'one' })
+    await two.opened({ owner: 'u', server: paged, device: 'two' })
+    const made = await one.add({
+      title: 'Pack',
+      labels: ['home'],
+      subtasks: [
+        { id: 'a', title: 'bag', done: false },
+        { id: 'b', title: 'map', done: false },
+      ],
+    })
+    if (!made.ok) throw new Error(made.error.message)
+    const id = made.value.id
+    await one.exchange()
+    await two.exchange()
+    await one.update(id, (now) => ({
+      labels: [...now.labels, 'far'],
+      subtasks: [...now.subtasks, { id: 'c', title: 'tent', done: false }],
+    }))
+    await one.exchange()
+    paging = true
+    const pulling = two.exchange()
+    await vi.waitFor(() => expect(pages).toBe(2))
+    expect(two.todo(id)?.labels).toEqual(['home'])
+    const tick = (subtask: string) => (now: Todo) => ({
+      subtasks: now.subtasks.map((one) => (one.id === subtask ? { ...one, done: true } : one)),
+    })
+    await Promise.all([
+      two.update(id, (now) => ({ labels: [...now.labels, 'work'] })),
+      two.update(id, tick('a')),
+      two.update(id, tick('c')),
+      two.update(id, (now) => ({ labels: now.labels.filter((one) => one !== 'home') })),
+    ])
+    open()
+    await pulling
+    await two.exchange()
+    await one.exchange()
+    for (const device of [one, two]) {
+      expect(device.todo(id)?.labels).toEqual(['far', 'work'])
+      expect(device.todo(id)?.subtasks.map((one) => `${one.id}${one.done ? '+' : '-'}`)).toEqual(['a+', 'b-', 'c+'])
     }
   })
 })
