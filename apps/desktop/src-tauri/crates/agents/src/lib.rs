@@ -35,8 +35,6 @@ pub struct Host {
     pub hold_stop: fn(&AppHandle, Option<String>) -> Option<String>,
     pub quit: fn(&AppHandle),
     pub shown: fn(&AppHandle),
-    #[cfg(any(windows, target_os = "macos"))]
-    pub tray: Option<shell::ShellTray>,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 pub fn hand(host: Host) {

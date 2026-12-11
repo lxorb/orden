@@ -667,8 +667,6 @@ fn engine_started(handle: &tauri::AppHandle<Engine>) {
     });
     orden_extensions::extensions::preinstall(handle);
 }
-#[cfg(any(windows, target_os = "macos"))]
-const SHELL_TRAY: Option<orden_agents::shell::ShellTray> = None;
 #[cfg(desktop)]
 fn first_of_all(handle: &tauri::AppHandle) {
     orden_crashes::crashes::start(handle, engine::NAME);
@@ -720,8 +718,6 @@ fn first_of_all(handle: &tauri::AppHandle) {
         hold_stop: |app, key| hotkeys::hold(app, hotkeys::Which::StopAgents, key),
         quit: lifecycle::quit,
         shown: launch::shown,
-        #[cfg(any(windows, target_os = "macos"))]
-        tray: SHELL_TRAY,
     });
     orden_system::updates::hand_lifecycle(orden_system::updates::Lifecycle {
         quit: lifecycle::quit,
