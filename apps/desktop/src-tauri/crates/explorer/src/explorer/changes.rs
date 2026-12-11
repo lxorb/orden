@@ -30,12 +30,8 @@ pub async fn explorer_make(
             return Err(why);
         }
         let folder = asked(&app, &folder, Use::Into)?;
-        let path = orden_base::paths::free_spot(&folder.join(name.trim()), file);
-        if file {
-            fs::File::create_new(&path).map_err(|why| format!("{}: {why}", path.display()))?;
-        } else {
-            fs::create_dir(&path).map_err(|why| format!("{}: {why}", path.display()))?;
-        }
+        let bytes = file.then_some(&[][..]);
+        let path = orden_base::paths::claimed(&folder.join(name.trim()), bytes, |_| false)?;
         Ok(path.display().to_string())
     })
     .await

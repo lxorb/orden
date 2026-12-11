@@ -1,6 +1,4 @@
 use orden_base::Held as _;
-use std::collections::HashSet;
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -43,18 +41,6 @@ fn is_address(said: &str) -> bool {
 fn is_note(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
 }
-fn free_name(taken: &mut HashSet<OsString>, name: &Path) -> OsString {
-    let stem = name.file_stem().unwrap_or_default().to_string_lossy();
-    let extension =
-        name.extension().map(|one| format!(".{}", one.to_string_lossy())).unwrap_or_default();
-    let mut tried = name.as_os_str().to_os_string();
-    let mut number = 2;
-    while !taken.insert(tried.to_ascii_lowercase()) {
-        tried = OsString::from(format!("{stem} {number}{extension}"));
-        number += 1;
-    }
-    tried
-}
 fn prune(root: &Path, now: SystemTime) {
     let Ok(folders) = std::fs::read_dir(root) else {
         return;
@@ -84,14 +70,13 @@ fn made_in(
     let folder = root.join(stamp.to_string());
     std::fs::create_dir_all(&folder)
         .map_err(|error| format!("there is no folder to carry files in: {error}"))?;
-    let mut names = HashSet::new();
     let mut files = Vec::new();
     let mut words = Vec::new();
     for source in sources {
         let Some(name) = source.file_name() else {
             continue;
         };
-        let into = folder.join(free_name(&mut names, Path::new(name)));
+        let into = orden_base::paths::claimed(&folder.join(name), Some(&[]), |_| false)?;
         std::fs::copy(source, &into)
             .map_err(|error| format!("{} could not be carried: {error}", source.display()))?;
         if is_note(source) {
@@ -234,9 +219,7 @@ pub async fn page_carry_over(
 }
 #[cfg(test)]
 mod tests {
-    use super::{drop_untaken, free_name, is_address, made_in, prune, KEPT};
-    use std::collections::HashSet;
-    use std::path::Path;
+    use super::{drop_untaken, is_address, made_in, prune, KEPT};
     use std::time::{Duration, SystemTime};
 
     fn carry_room(name: &str) -> std::path::PathBuf {
@@ -290,14 +273,6 @@ mod tests {
             .collect();
         assert_eq!(names, ["Idea.md", "Idea 2.md"]);
         assert_eq!(carried.text.as_deref(), Some("one\n\ntwo"));
-    }
-    #[test]
-    fn a_free_name_counts_up_past_every_name_taken() {
-        let mut taken = HashSet::new();
-        assert_eq!(free_name(&mut taken, Path::new("a.md")), "a.md");
-        assert_eq!(free_name(&mut taken, Path::new("A.md")), "A 2.md");
-        assert_eq!(free_name(&mut taken, Path::new("a.md")), "a 3.md");
-        assert_eq!(free_name(&mut taken, Path::new("Makefile")), "Makefile");
     }
     #[test]
     fn a_web_note_is_carried_as_its_address_and_no_file() {

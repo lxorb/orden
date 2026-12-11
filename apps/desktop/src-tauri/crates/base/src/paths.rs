@@ -860,6 +860,39 @@ pub fn first_spot(path: &Path, is_file: bool, fits: impl Fn(&Path) -> bool) -> P
         counter += 1;
     }
 }
+pub fn claimed(
+    path: &Path,
+    bytes: Option<&[u8]>,
+    ours: impl Fn(&Path) -> bool,
+) -> Result<PathBuf, String> {
+    let temp = bytes.map(|bytes| staged(path, bytes, false)).transpose()?;
+    let failed = std::cell::Cell::new(None);
+    let spot = first_spot(path, temp.is_some(), |one| {
+        if ours(one) {
+            return true;
+        }
+        if temp.is_some() && taken(one, true) {
+            return false;
+        }
+        let made = match &temp {
+            Some(temp) => crate::carry::rename_new(temp, one),
+            None => fs::create_dir(one),
+        };
+        match made {
+            Ok(()) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => false,
+            Err(_) if fs::symlink_metadata(one).is_ok() => false,
+            Err(error) => {
+                failed.set(Some(cannot("create", one, &error)));
+                true
+            }
+        }
+    });
+    if let Some(temp) = temp {
+        let _ = fs::remove_file(temp);
+    }
+    failed.into_inner().map_or(Ok(spot), Err)
+}
 #[cfg(all(any(test, feature = "testing"), unix))]
 pub fn link_to(target: &Path, link: &Path) -> bool {
     std::os::unix::fs::symlink(target, link).is_ok()

@@ -52,12 +52,16 @@ pub fn write_note(
     path: String,
     content: String,
     arrived: Option<bool>,
-) -> Result<(), String> {
+    fresh: Option<String>,
+) -> Result<Option<String>, String> {
     let target = chosen(&app, &path)?;
+    if let Some(top) = fresh {
+        return fresh_written(&target, &chosen(&app, &top)?, content.as_bytes()).map(Some);
+    }
     if !may_arrive(arrived) && !target.exists() && target.starts_with(spaces_dir(&app)?) {
         named_for_every_machine(&target)?;
     }
-    note_written(&target, &path, &content)
+    note_written(&target, &path, &content).map(|()| None)
 }
 fn note_written(target: &Path, shown: &str, content: &str) -> Result<(), String> {
     let body = as_written(target, content);
@@ -99,9 +103,10 @@ const HEAD: usize = 8192;
 #[derive(serde::Deserialize)]
 struct Written {
     path: String,
+    fresh: Option<String>,
 }
 #[tauri::command(async)]
-pub fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+pub fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
     if let InvokeBody::Json(serde_json::Value::Object(args)) = request.body() {
         let path = args
             .get("path")
@@ -111,17 +116,52 @@ pub fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<(), String> {
             .get("base64")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| format!("{path} was handed nothing to write"))?;
+        if args.contains_key("fresh") {
+            return Err(format!("{path} is new, so it has to come as bytes"));
+        }
         let target = chosen(&app, path)?;
-        return bytes_written(&target, path, base64);
+        return bytes_written(&target, path, base64).map(|()| None);
     }
-    let (Written { path }, bytes) = orden_base::sent::raw_sent(request.headers(), request.body())?;
-    write_file(&chosen(&app, &path)?, &path, &bytes)
+    let (Written { path, fresh }, bytes) =
+        orden_base::sent::raw_sent(request.headers(), request.body())?;
+    let target = chosen(&app, &path)?;
+    match fresh {
+        Some(top) => fresh_written(&target, &chosen(&app, &top)?, &bytes).map(Some),
+        None => write_file(&target, &path, &bytes).map(|()| None),
+    }
 }
 fn bytes_written(target: &Path, shown: &str, base64: &str) -> Result<(), String> {
     let bytes = BASE64
         .decode(base64.as_bytes())
         .map_err(|error| format!("{shown} was handed something that is not base64: {error}"))?;
     write_file(target, shown, &bytes)
+}
+pub fn fresh_written(target: &Path, top: &Path, bytes: &[u8]) -> Result<String, String> {
+    let rest = target
+        .strip_prefix(top)
+        .map_err(|_| format!("{} is not inside {}", target.display(), top.display()))?;
+    for one in target.ancestors().take_while(|one| one.starts_with(top)) {
+        named_for_every_machine(one)?;
+    }
+    let folder = top.parent().ok_or_else(|| format!("{} has no folder", top.display()))?;
+    folder_made(folder)?;
+    let made = if rest.as_os_str().is_empty() {
+        orden_base::paths::claimed(top, Some(bytes), |_| false)?
+    } else {
+        let top = orden_base::paths::claimed(top, None, |_| false)?;
+        let into = top.join(rest);
+        made(into.parent().unwrap_or(top.as_path()))
+            .and_then(|()| orden_base::paths::claimed(&into, Some(bytes), |_| false))
+            .inspect_err(|_| {
+                let _ = fs::remove_dir_all(&top);
+            })?
+    };
+    let below = made.strip_prefix(folder).unwrap_or(made.as_path());
+    Ok(below
+        .components()
+        .map(|one| one.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/"))
 }
 fn write_file(target: &Path, shown: &str, bytes: &[u8]) -> Result<(), String> {
     let parent = target.parent().ok_or_else(|| format!("{shown} has no folder to write into"))?;

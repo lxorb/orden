@@ -1,5 +1,69 @@
 use orden_notes::notes;
 
+const SAME_TO_SOME_DISK: [(&str, &str); 6] = [
+    ("plan.md", "plan.md"),
+    ("Plan.md", "plan.md"),
+    ("\u{3b1}\u{3c2}.md", "\u{3b1}\u{3c3}.md"),
+    ("\u{131}.md", "I.md"),
+    ("e\u{301}.md", "\u{e9}.md"),
+    ("plan.md", "plan.md."),
+];
+#[test]
+fn a_new_file_never_replaces_a_file_the_disk_holds_under_the_same_name() {
+    for (there, new) in SAME_TO_SOME_DISK {
+        let dir = tempfile::tempdir().expect("a folder");
+        std::fs::write(dir.path().join(there), "there").expect("a file there first");
+        let wanted = dir.path().join(new);
+        let made = dir.path().join(notes::fresh_written(&wanted, &wanted, b"new").expect("made"));
+        assert_eq!(std::fs::read(dir.path().join(there)).expect("kept"), b"there", "{new}");
+        assert_eq!(std::fs::read(&made).expect("made"), b"new", "{new}");
+    }
+}
+#[test]
+fn a_new_folder_never_merges_into_a_folder_the_disk_holds_under_the_same_name() {
+    for (there, new) in SAME_TO_SOME_DISK {
+        let dir = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir(dir.path().join(there)).expect("a folder there first");
+        std::fs::write(dir.path().join(there).join("a.md"), "there").expect("a file in it");
+        let top = dir.path().join(new);
+        let made =
+            dir.path().join(notes::fresh_written(&top.join("a.md"), &top, b"new").expect("made"));
+        let kept = std::fs::read_dir(dir.path().join(there)).expect("kept").count();
+        assert_eq!(kept, 1, "{new}");
+        assert_eq!(std::fs::read(dir.path().join(there).join("a.md")).expect("kept"), b"there");
+        assert_eq!(std::fs::read(&made).expect("made"), b"new", "{new}");
+    }
+}
+#[test]
+fn a_new_file_or_folder_answers_where_it_landed_below_the_folder_it_was_asked_into() {
+    let dir = tempfile::tempdir().expect("a folder");
+    std::fs::write(dir.path().join("plan.md"), "there").expect("a file there first");
+    std::fs::create_dir(dir.path().join("Trip")).expect("a folder there first");
+    let plan = dir.path().join("plan.md");
+    assert_eq!(notes::fresh_written(&plan, &plan, b"new"), Ok("plan 2.md".to_owned()));
+    let trip = dir.path().join("Trip");
+    let deep = trip.join("Days").join("a.md");
+    assert_eq!(notes::fresh_written(&deep, &trip, b"new"), Ok("Trip 2/Days/a.md".to_owned()));
+    let later = dir.path().join("Trip 2").join("Days").join("a.md");
+    assert_eq!(notes::fresh_written(&later, &later, b"new"), Ok("a 2.md".to_owned()));
+}
+#[test]
+fn a_new_file_that_cannot_be_made_leaves_nothing_behind() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let wanted = dir.path().join(format!("{}.md", "a".repeat(300)));
+    assert!(notes::fresh_written(&wanted, &wanted, b"new").is_err());
+    assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 0);
+}
+#[test]
+fn a_new_file_or_folder_never_takes_a_name_windows_keeps_for_a_device() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let con = dir.path().join("CON.md");
+    assert!(notes::fresh_written(&con, &con, b"new").is_err());
+    let trip = dir.path().join("Trip");
+    assert!(notes::fresh_written(&trip.join("aux").join("a.md"), &trip, b"new").is_err());
+    assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 0);
+}
+
 #[test]
 fn a_note_reads_back_its_words_without_the_byte_order_mark() {
     let dir = tempfile::tempdir().expect("a folder");

@@ -6,8 +6,8 @@ use std::path::{Component, Path, PathBuf};
 use tauri::AppHandle;
 
 use orden_base::paths::{
-    at_most, cannot, first_spot, folded, held_paper, in_spaces, inside, is_reserved, made,
-    piece_of, really_under, space_root, spaces_dir, taken,
+    at_most, claimed, folded, held_paper, in_spaces, inside, is_reserved, made, piece_of,
+    really_under, space_root, spaces_dir,
 };
 
 const LIMIT: u64 = LIMIT_MB * 1024 * 1024;
@@ -94,11 +94,7 @@ pub fn save_asset(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<St
 fn stored(dir: &Path, safe: &str, bytes: &[u8], fresh: bool) -> Result<PathBuf, String> {
     let ours =
         |one: &Path| !fresh && !held_paper(one) && fs::read(one).is_ok_and(|held| held == bytes);
-    let target = first_spot(&dir.join(safe), true, |one| !taken(one, true) || ours(one));
-    if !ours(&target) {
-        fs::write(&target, bytes).map_err(|error| cannot("write", &target, &error))?;
-    }
-    Ok(target)
+    claimed(&dir.join(safe), Some(bytes), ours)
 }
 fn trimmed(folder: &str) -> &str {
     folder.trim_matches('/')
