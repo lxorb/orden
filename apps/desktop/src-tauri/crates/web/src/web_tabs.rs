@@ -140,6 +140,51 @@ pub fn managed(builder: tauri::Builder<orden_base::Engine>) -> tauri::Builder<or
     let builder = builder.on_window_event(crate::web_cookies::leaving);
     builder.on_window_event(crate::web_follow::heard).manage(WebTabs::default())
 }
+struct Onward<T> {
+    tabs: HashMap<String, Option<T>>,
+}
+impl<T> Default for Onward<T> {
+    fn default() -> Self {
+        Self { tabs: HashMap::new() }
+    }
+}
+impl<T> Onward<T> {
+    fn waits(&mut self, tab: &str, first: T) {
+        self.tabs.insert(tab.to_string(), Some(first));
+    }
+    fn asked(&mut self, tab: &str, url: T) -> Option<T> {
+        match self.tabs.get_mut(tab) {
+            Some(next) => {
+                *next = Some(url);
+                None
+            }
+            None => Some(url),
+        }
+    }
+    fn next(&mut self, tab: &str) -> Option<T> {
+        let next = self.tabs.get_mut(tab)?.take();
+        if next.is_none() {
+            self.tabs.remove(tab);
+        }
+        next
+    }
+}
+static ONWARD: std::sync::LazyLock<Mutex<Onward<Url>>> = std::sync::LazyLock::new(Mutex::default);
+struct GoingOn {
+    view: Webview,
+    tab: String,
+}
+impl Drop for GoingOn {
+    fn drop(&mut self) {
+        loop {
+            let next = ONWARD.held().next(&self.tab);
+            let Some(url) = next else {
+                return;
+            };
+            let _ = self.view.navigate(url);
+        }
+    }
+}
 #[derive(Default)]
 pub struct WebTabs {
     kept: Mutex<HashMap<String, Kept>>,
@@ -621,6 +666,8 @@ fn listening(app: &AppHandle, tab: &str, store: Option<String>, onward: Option<(
         return;
     };
     if let Some((address, scripts)) = onward.clone() {
+        ONWARD.held().waits(tab, address);
+        let going = GoingOn { view: view.clone(), tab: tab.to_string() };
         let clearing = view.clone();
         let (hearing, named, holder) =
             (app.clone(), tab.to_string(), view.window().label().to_string());
@@ -628,7 +675,7 @@ fn listening(app: &AppHandle, tab: &str, store: Option<String>, onward: Option<(
             crate::web_worlds::asking(&clearing, &hearing, &named, &holder);
             crate::downloads::follow(&clearing, &hearing, &holder);
             crate::web_dialog::signing_in(&clearing, &hearing, &named, &holder);
-            let cleared = crate::web_worlds::sent(&clearing, &address, &scripts);
+            let cleared = crate::web_worlds::sent(&clearing, &scripts, move || drop(going));
             orden_base::trace::mark(&format!("web tab: {}", cleared.said()));
         });
     }
@@ -762,6 +809,9 @@ impl From<&Pane> for crate::web_follow::Bounds {
 pub fn web_navigate(app: AppHandle, tab: String, url: String) -> Result<(), String> {
     let at = address(&url)?;
     let view = found(&app, &tab)?;
+    let Some(at) = ONWARD.held().asked(&tab, at) else {
+        return Ok(());
+    };
     view.navigate(at).map_err(|error| format!("that address could not be opened: {error}"))
 }
 #[tauri::command]
@@ -994,9 +1044,30 @@ pub fn on_the_page(
 mod tests {
     use super::{
         address, allowed, becomes, handed_over, on_screen, opening, reader, steps_of, tab_of,
-        Becomes, Place, Profile, Steps, WebTabs, BLANK,
+        Becomes, Onward, Place, Profile, Steps, WebTabs, BLANK,
     };
     use tauri::Url;
+
+    #[test]
+    fn an_address_asked_before_a_new_page_goes_to_its_first_is_where_it_ends() {
+        let mut onward = Onward::default();
+        onward.waits("t", "first");
+        assert_eq!(onward.asked("t", "walked"), None);
+        assert_eq!(onward.next("t"), Some("walked"));
+        assert_eq!(onward.next("t"), None);
+        assert_eq!(onward.asked("t", "later"), Some("later"));
+    }
+    #[test]
+    fn an_address_asked_while_the_first_is_sent_goes_after_it() {
+        let mut onward = Onward::default();
+        onward.waits("t", "first");
+        assert_eq!(onward.next("t"), Some("first"));
+        assert_eq!(onward.asked("t", "walked"), None);
+        assert_eq!(onward.asked("u", "elsewhere"), Some("elsewhere"));
+        assert_eq!(onward.next("t"), Some("walked"));
+        assert_eq!(onward.next("t"), None);
+        assert_eq!(onward.asked("t", "later"), Some("later"));
+    }
 
     #[test]
     fn what_reads_a_page_from_a_command_thread_goes_by_the_windows_own() {

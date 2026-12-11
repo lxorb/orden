@@ -104,7 +104,7 @@ mod engine {
     use std::time::Duration;
 
     use serde_json::{json, Value};
-    use tauri::{Url, Webview};
+    use tauri::Webview;
 
     use crate::engine::devtools;
 
@@ -158,7 +158,7 @@ mod engine {
         let params: Value = serde_json::from_str(params).ok()?;
         devtools::call(view, None, method, &params, PATIENCE).ok()
     }
-    pub fn sent(view: &Webview, url: &Url, scripts: &str) -> Cleared {
+    pub fn sent(view: &Webview, scripts: &str, go_on: impl FnOnce()) -> Cleared {
         let enabled = called(view, "Page.enable", "{}").is_some();
         let taken = called(
             view,
@@ -195,7 +195,7 @@ mod engine {
                 &json!({ "source": crate::web_opens::PAGE_SCRIPT }).to_string(),
             );
         }
-        let _ = view.navigate(url.clone());
+        go_on();
         Cleared { swept: taken.is_some(), counted: taken, ours, frames }
     }
     fn following(view: &Webview, scripts: &str) -> bool {

@@ -20,6 +20,7 @@ from native_app import App, config_of, endpoint, forward
 
 PAGE = b"<!doctype html><title>page</title><body>a page</body>"
 SETTLED = 3
+WALKS = 6
 SHAPE = (
     "const ws = orden.workspace; const origin = /^https?:\\/\\/127\\.0\\.0\\.1:\\d+/;"
     "const one = (t) => t.kind === 'web' ? 'web ' + String(t.address ?? '').replace(origin, '') : t.kind;"
@@ -98,17 +99,37 @@ def arranged(app: App, url: str) -> None:
         f"const ws = orden.workspace; const pane = ws.panes.all.at(-1).id; ws.moveTab({json.dumps(first)}, pane);"
         f" ws.activate(({DRAFT}).id); return true"
     )
+def walked_as_it_opens(app: App, url: str, turn: int) -> str | None:
+    want = f"{url}/walked-{turn}"
+    tab = app.eval(
+        "const ws = orden.workspace; const pane = ws.panes.all.at(-1);"
+        f" const id = ws.openPage({json.dumps(f'{url}/fresh-{turn}')}, 'front', ws.tabsIn(pane.id)[0].id);"
+        " const since = performance.now(); const tick = () => { const page = orden.pages.of(id);"
+        f" if (page.live && !page.opening) return void orden.pages.go(id, {json.dumps(want)});"
+        " if (performance.now() - since < 30000) setTimeout(tick, 1) }; tick(); return id"
+    )
+    if not isinstance(tab, str):
+        return f"no web tab to walk: {tab}"
+    page = f"orden.pages.of({json.dumps(tab)})"
+    if app.until(f"return {page}.at && !{page}.loading && orden.workspace.tabs.find((t) => t.id === {json.dumps(tab)})?.address === {page}.at || null", 30) is not True:
+        return f"the web tab walked as its page opened never landed: {app.eval(f'return [{page}.at, {page}.loading]')}"
+    time.sleep(1.5)
+    at = app.eval(f"return {page}.at")
+    return None if at == want else f"the web tab walked to /walked-{turn} as its page opened went on to {str(at).replace(url, '')}"
 def changed(app: App, url: str, turn: int) -> None:
     typing(app)
     time.sleep(1)
     opened(app, f"{url}/opened-{turn}", "behind")
+    lost = walked_as_it_opens(app, url, turn)
+    if lost:
+        raise SystemExit(lost)
     walked = app.eval(
         "const ws = orden.workspace; const pane = ws.panes.all.at(-1);"
         " const tab = ws.tabsIn(pane.id).find((t) => t.id === pane.activeTabId && t.kind === 'web');"
-        f" if (!tab) return 'no web tab in front in the last pane'; void orden.pages.go(tab.id, {json.dumps(f'{url}/walked-{turn}')}); return tab.id"
+        f" if (!tab) return 'no web tab in front in the last pane'; void orden.pages.go(tab.id, {json.dumps(f'{url}/again-{turn}')}); return tab.id"
     )
-    if app.until(f"return orden.workspace.tabs.find((t) => t.id === {json.dumps(walked)})?.address?.endsWith('/walked-{turn}') || null", 30) is not True:
-        raise SystemExit(f"the web tab never went to /walked-{turn}: {walked}")
+    if app.until(f"return orden.workspace.tabs.find((t) => t.id === {json.dumps(walked)})?.address?.endsWith('/again-{turn}') || null", 30) is not True:
+        raise SystemExit(f"the web tab never went to /again-{turn}: {walked}")
     app.eval(
         "const ws = orden.workspace; const frame = ws.panes.frame;"
         f" ws.panes.resize(frame.id, {0.3 + 0.1 * turn}, 2000); ws.panes.settle(); return true"
@@ -142,6 +163,10 @@ def main() -> int:
     process, app = launch(args.exe, config, spaces, debug, again=False)
     try:
         arranged(app, url)
+        for turn in range(WALKS):
+            lost = walked_as_it_opens(app, url, 10 + turn)
+            if lost:
+                wrong.append(lost)
         for turn, how in enumerate(["the page reloaded", "the window's page crashed", "the app was killed"]):
             changed(app, url, turn)
             if how == "the page reloaded":
