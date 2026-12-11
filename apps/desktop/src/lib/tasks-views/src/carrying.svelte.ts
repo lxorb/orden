@@ -1,4 +1,4 @@
-import { type Grouping, keepsSort, movedPatch, type Todo } from '../../tasks-model/src/api'
+import { type Grouping, keepsSort, movedPatch, type Todo, todos as held } from '../../tasks-model/src/api'
 import {
   carryTodo,
   carryTodoColumn,
@@ -31,8 +31,13 @@ export class Carrying {
   taking = $state<string | null>(null)
   constructor(private readonly host: CarryHost) {}
   started(todo: Todo, column: string): void {
-    const others = (this.host.group?.(todo.id) ?? []).filter((one) => one.id !== todo.id)
-    this.drag.start(todo, column, this.host.list(column), others)
+    const group = this.host.group?.(todo.id) ?? []
+    const list = this.host.list(column)
+    const carried = (group.some((one) => one.id === todo.id) ? group : [todo]).map(({ id }) => ({
+      id,
+      from: id === todo.id || list.some((one) => one.id === id) ? column : (this.host.columnOf?.(id) ?? column),
+    }))
+    this.drag.start(todo, this.host.grouping(), list, carried)
   }
   private aimAt(node: HTMLElement, column: string, y: number): void {
     const carried = this.drag.todo?.id
@@ -49,16 +54,24 @@ export class Carrying {
     this.drag.over(column, this.host.list(column), beside, after)
   }
   async land(): Promise<void> {
-    const { todo, spot, from, others } = this.drag
-    if (!todo || !spot || from === null) this.drag.clear()
-    else if (others.length) await this.drag.settle(this.putAll(todo, others, spot, from))
-    else await this.drag.settle(this.put(todo, spot, from))
-  }
-  private async putAll(todo: Todo, others: readonly Todo[], spot: Spot, from: string): Promise<void> {
-    const shown = this.host.shown
-    const group = (this.host.group?.(todo.id) ?? [todo, ...others]).filter(
-      (one) => one.id === todo.id || others.some((other) => other.id === one.id),
+    const { todo, spot, from, group, grouping } = this.drag
+    const now = todo && held.todo(todo.id)
+    if (!now || !spot || from === null) {
+      this.drag.clear()
+      return
+    }
+    const alike = grouping !== null && grouping === this.host.grouping()
+    const carried = group.flatMap(({ id, from: left }) => {
+      const one = held.todo(id)
+      return one ? [{ todo: one, from: alike ? left : null }] : []
+    })
+    await this.drag.settle(
+      carried.length > 1 ? this.putAll(now, carried, spot) : this.put(now, spot, alike ? from : null),
     )
+  }
+  private async putAll(todo: Todo, carried: readonly { todo: Todo; from: string | null }[], spot: Spot): Promise<void> {
+    const shown = this.host.shown
+    const group = carried.map((one) => one.todo)
     const going = group.map((one) => one.id)
     const list = this.host.list(spot.column)
     const anchor = list
@@ -68,12 +81,11 @@ export class Carrying {
     const without = list.filter((one) => !going.includes(one.id))
     const at = anchor ? without.indexOf(anchor) : without.length
     const grouping = this.host.grouping()
-    const was = (one: Todo) => (one.id === todo.id ? from : (this.host.columnOf?.(one.id) ?? from))
-    const moving = group.filter((one) => was(one) !== spot.column)
+    const moving = carried.filter((one) => one.from !== spot.column)
     if (grouping !== null && moving.length) {
       await Promise.all(
-        moving.flatMap((one) => {
-          const patch = movedPatch(one, grouping, was(one), spot.column, shown.filter.now)
+        moving.flatMap(({ todo: one, from }) => {
+          const patch = movedPatch(one, grouping, from, spot.column, shown.filter.now)
           return patch ? [patchTodo(one.id, patch)] : []
         }),
       )
@@ -82,7 +94,7 @@ export class Carrying {
     const placed = [...without.slice(0, at), ...group, ...without.slice(at)]
     if (await this.mayReorder(placed)) await placeTodos(placed, going)
   }
-  private async put(todo: Todo, spot: Spot, from: string): Promise<void> {
+  private async put(todo: Todo, spot: Spot, from: string | null): Promise<void> {
     const shown = this.host.shown
     const list = this.host.list(spot.column)
     const without = list.filter((one) => one.id !== todo.id)

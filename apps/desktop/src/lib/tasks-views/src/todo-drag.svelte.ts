@@ -1,7 +1,11 @@
-import type { Todo } from '../../tasks-model/src/api'
+import type { Grouping, Todo } from '../../tasks-model/src/api'
 import { scrollerOf } from '../../ui-kit/src/api'
 import { autoScrollBy } from '../../windows/src/api'
 
+export interface Carried {
+  readonly id: string
+  readonly from: string
+}
 export interface Spot {
   readonly column: string
   readonly at: number
@@ -19,12 +23,15 @@ export function previewed(list: readonly Todo[], column: string, drag: TodoDrag)
 }
 export class TodoDrag {
   todo = $state<Todo | null>(null)
-  others = $state<readonly Todo[]>([])
-  from = $state<string | null>(null)
+  group = $state<readonly Carried[]>([])
+  grouping = $state<Grouping | null>(null)
   spot = $state<Spot | null>(null)
   column = $state<string | null>(null)
   columnAt = $state<number | null>(null)
   private landing: Promise<unknown> | null = null
+  get from(): string | null {
+    return this.group.find((one) => one.id === this.todo?.id)?.from ?? null
+  }
   get on(): boolean {
     return this.todo !== null
   }
@@ -40,15 +47,16 @@ export class TodoDrag {
     this.clear()
   }
   carries(id: string): boolean {
-    return this.todo?.id === id || this.others.some((one) => one.id === id)
+    return this.group.some((one) => one.id === id)
   }
-  start(todo: Todo, from: string, list: readonly Todo[] = [], others: readonly Todo[] = []): void {
+  start(todo: Todo, grouping: Grouping | null, list: readonly Todo[], group: readonly Carried[]): void {
     this.landing = null
     this.todo = todo
-    this.others = others
-    this.from = from
+    this.group = group
+    this.grouping = grouping
     const at = list.findIndex((one) => one.id === todo.id)
-    this.spot = at === -1 ? null : { column: from, at }
+    const from = this.from
+    this.spot = at === -1 || from === null ? null : { column: from, at }
   }
   at(column: string, at: number): void {
     if (this.spot?.column !== column || this.spot.at !== at) this.spot = { column, at }
@@ -72,8 +80,8 @@ export class TodoDrag {
   }
   clear(): void {
     this.todo = null
-    this.others = []
-    this.from = null
+    this.group = []
+    this.grouping = null
     this.spot = null
     this.column = null
     this.columnAt = null

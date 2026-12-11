@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { addTask, type Board, type Todo, todos } from '../../tasks-model/src/api'
-import { patchTodo } from '../src/acts'
+import { patchTodo, removeTodo } from '../src/acts'
 import { Carrying, columnPreview } from '../src/carrying.svelte'
 import { Shown, type ShownWorld } from '../src/shown.svelte'
 import { previewed } from '../src/todo-drag.svelte'
@@ -235,6 +235,58 @@ describe('a carried todo', () => {
     expect(titles(shown.columns.find((one) => one.key === 'work')?.todos ?? [], mine)).toEqual(['d', 'a', 'b'])
     expect(titles(shown.columns.find((one) => one.key === 'home')?.todos ?? [], mine)).toEqual(['c'])
   })
+  test('carried with others picked in its column, each leaves that column even when it shows in an earlier one too', async () => {
+    const mine = prefix()
+    const a = await made(mine, 'a', ['work'])
+    const b = await made(mine, 'b', ['home', 'work'])
+    await made(mine, 'c', ['x'])
+    const picked = [a.id, b.id]
+    const { shown, carrying } = shownOf(mine, 'board', (id) =>
+      shown.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
+    )
+    await shown.moveColumn('home', 0)
+    expect(shown.columns.map((one) => one.key)).toEqual(['home', 'work', 'x', ''])
+    carrying.started(a, 'work')
+    carrying.aim('x', null, true)
+    await carrying.land()
+    expect([a, b].map((one) => todos.todo(one.id)?.labels)).toEqual([['x'], ['home', 'x']])
+  })
+  test.each([false, true])(
+    'let go in another column, a carried todo keeps a label it was given while it was carried (with another picked: %s)',
+    async (both) => {
+      const mine = prefix()
+      const a = await made(mine, 'a', ['work'])
+      const b = await made(mine, 'b', ['work'])
+      await made(mine, 'c', ['home'])
+      const picked = both ? [a.id, b.id] : [a.id]
+      const { shown, carrying } = shownOf(mine, 'board', (id) =>
+        shown.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
+      )
+      carrying.started(a, 'work')
+      for (const id of picked) await patchTodo(id, { labels: ['work', 'new'] })
+      carrying.aim('home', null, true)
+      await carrying.land()
+      expect(picked.map((id) => todos.todo(id)?.labels)).toEqual(picked.map(() => ['new', 'home']))
+    },
+  )
+  test('a carried todo deleted before it is let go makes the whole drop do nothing', async () => {
+    const mine = prefix()
+    const a = await made(mine, 'a', ['work'])
+    const b = await made(mine, 'b', ['work'])
+    const c = await made(mine, 'c', ['work'])
+    await made(mine, 'd', ['home'])
+    const picked = [a.id, b.id, c.id]
+    const { shown, carrying } = shownOf(mine, 'board', (id) =>
+      shown.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
+    )
+    carrying.started(a, 'work')
+    await removeTodo(a.id)
+    carrying.aim('home', null, true)
+    await carrying.land()
+    expect(todos.todo(a.id)).toBeNull()
+    expect([b, c].map((one) => todos.todo(one.id)?.labels)).toEqual([['work'], ['work']])
+    expect(carrying.drag.on).toBe(false)
+  })
   test('in the panel grouped by label, a todo let go in another group takes its label', async () => {
     const mine = prefix()
     const a = await made(mine, 'a', ['home'])
@@ -292,6 +344,80 @@ describe('a carried todo', () => {
     await carrying.land()
     expect(todos.todo(a.id)?.labels).toEqual(['work'])
   })
+  test('carried in from another view keeps every label, even one named like the group it left', async () => {
+    const mine = prefix()
+    const both = await made(mine, 'both', ['today', 'work'])
+    const one = await made(mine, 'one', ['work'])
+    await made(mine, 'home', ['home'])
+    for (const id of [both.id, one.id]) await patchTodo(id, { deadline: '2026-11-19' })
+    const { shown: panel } = shownOf(mine, 'panel')
+    panel.setGroup('deadline')
+    const from = new Carrying({
+      shown: panel,
+      list: (key) => panel.groups.find((group) => group.key === key)?.todos ?? [],
+      grouping: () => panel.group,
+    })
+    const { carrying: board } = shownOf(mine)
+    for (const [todo, column, labels] of [
+      [both, 'home', ['today', 'work', 'home']],
+      [one, 'today', ['work', 'today']],
+    ] as const) {
+      const held = todos.todo(todo.id)
+      if (!held) throw new Error('not held')
+      from.started(held, 'today')
+      board.aim(column, null, true)
+      await board.land()
+      expect(todos.todo(todo.id)?.labels).toEqual(labels)
+    }
+  })
+  test('carried in from another view grouped the same way swaps the value of the group it left, as within one view', async () => {
+    const mine = prefix()
+    const a = await made(mine, 'a', ['work', 'x'])
+    const b = await made(mine, 'b', ['work'])
+    await made(mine, 'home', ['home'])
+    const { shown: panel } = shownOf(mine, 'panel')
+    panel.setGroup('label')
+    const picked = [a.id, b.id]
+    const from = new Carrying({
+      shown: panel,
+      list: (key) => panel.groups.find((group) => group.key === key)?.todos ?? [],
+      grouping: () => panel.group,
+      group: (id) => panel.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
+      columnOf: (id) => panel.groups.find((group) => group.todos.some((one) => one.id === id))?.key ?? null,
+    })
+    const { shown, carrying: board } = shownOf(mine, 'board', (id) => shown.todos.filter((one) => one.id === id))
+    from.started(a, 'work')
+    board.aim('home', null, true)
+    await board.land()
+    expect([a, b].map((one) => todos.todo(one.id)?.labels)).toEqual([['x', 'home'], ['home']])
+  })
+  test.each([null, 'home'])(
+    'several picked in one view all go when let go in another, also those it does not show (filter %s)',
+    async (filter) => {
+      const mine = prefix()
+      const a = await made(mine, 'a', ['x'])
+      const b = await made(mine, 'b', ['y'])
+      await made(mine, 'c', ['home'])
+      const { shown: panel } = shownOf(mine, 'panel')
+      const picked = [a.id, b.id]
+      const from = new Carrying({
+        shown: panel,
+        list: () => panel.todos,
+        grouping: () => null,
+        group: (id) => panel.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
+      })
+      const { shown, carrying: board } = shownOf(mine, 'board', (id) => shown.todos.filter((one) => one.id === id))
+      shown.setLabel(filter)
+      from.started(a, 'panel:')
+      expect(board.drag.carries(b.id)).toBe(true)
+      board.aim('home', null, true)
+      await board.land()
+      expect([a, b].map((one) => todos.todo(one.id)?.labels)).toEqual([
+        ['x', 'home'],
+        ['y', 'home'],
+      ])
+    },
+  )
 })
 describe('a label made after the columns were arranged', () => {
   test('gets its column just before No label, which stays last', async () => {

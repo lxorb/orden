@@ -99,6 +99,8 @@ describe('the board', () => {
     expect(movedPatch(one, 'deadline', 'week', 'today', NOW)).toEqual({ deadline: TODAY })
     expect(movedPatch(one, 'deadline', 'later', 'week', NOW)).toBeNull()
     expect(movedPatch(one, 'priority', '0', '3', NOW)).toEqual({ priority: 3 })
+    expect(movedPatch(todo({ labels: ['home'] }), 'label', null, 'home', NOW)).toBeNull()
+    expect(movedPatch(todo({ priority: 3 }), 'priority', null, '3', NOW)).toBeNull()
     const timed = (deadlineTime: string) => todo({ deadline: '2026-11-18', deadlineTime })
     expect(movedPatch(timed('13:00'), 'deadline', 'overdue', 'today', NOW)).toEqual({ deadline: TODAY })
     expect(movedPatch(timed('11:00'), 'deadline', 'overdue', 'today', NOW)).toEqual({

@@ -165,8 +165,20 @@ export function columnPatch(grouping: Grouping, key: string, today: string): Tod
 export function dueOn(todo: Todo, deadline: string | null, now: string): TodoPatch {
   return isOverdue({ ...todo, deadline }, now) ? { deadline, deadlineTime: null } : { deadline }
 }
-export function movedPatch(todo: Todo, grouping: Grouping, from: string, to: string, now: string): TodoPatch | null {
-  if (from === to) return null
+export function movedPatch(
+  todo: Todo,
+  grouping: Grouping,
+  from: string | null,
+  to: string,
+  now: string,
+): TodoPatch | null {
+  const patch = from === to ? null : columnMove(todo, grouping, from, to, now)
+  const changes = Object.entries(patch ?? {}).some(
+    ([key, value]) => JSON.stringify(value) !== JSON.stringify(todo[key as keyof Todo]),
+  )
+  return changes ? patch : null
+}
+function columnMove(todo: Todo, grouping: Grouping, from: string | null, to: string, now: string): TodoPatch | null {
   if (grouping === 'label') {
     const kept = todo.labels.filter((one) => one !== from)
     return { labels: to === NONE ? [] : [...new Set([...kept, to])] }
