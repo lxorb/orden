@@ -139,7 +139,7 @@ describe('three devices in one chat', () => {
   test('a refusal stays until the reader retries or lets it go', async () => {
     const account = new Account()
     const ana = await device(account, 'user:ana')
-    await ana.engine.queue(CHAT, { kind: 'delete', id: 'e1', target: 'nobody' })
+    await ana.engine.queue(CHAT, { kind: 'react', id: 'e1', target: 'nobody', emoji: '👍', on: true })
     await settle([ana])
     expect(ana.engine.pending(CHAT).map((row) => row.refused)).toEqual(['gone'])
     await ana.engine.drop(['e1'])

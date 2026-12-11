@@ -1,4 +1,4 @@
-import { apply, chatState, type Event, type Logged, type Message, mayEvent, type Who } from '@orden/chats'
+import { apply, chatState, type Event, judged, type Logged, type Message, type Who } from '@orden/chats'
 import { hiddenEvent } from '@orden/chats/hidden'
 import type { ChatRow, EventsPage, Result, StatePage } from '@orden/chats/wire'
 import type { Remote } from './engine'
@@ -60,16 +60,14 @@ export class Account {
     const had = this.log.find((one) => one.id === event.id)
     if (had) return { id: event.id, seq: had.seq, at: had.at }
     const messages = this.state()
-    const target = 'target' in event ? messages.get(event.target) : undefined
-    if ('target' in event && (!target || target.deleted)) return { id: event.id, refused: 'gone' }
+    const target = 'target' in event ? (messages.get(event.target) ?? null) : null
+    const refused = judged({ who, role: 'write' }, event, target, 'writers')
+    if (refused) return { id: event.id, refused }
     if (event.kind === 'post') {
       if (messages.has(event.message)) return { id: event.id, refused: 'invalid' }
       if (event.parent && messages.get(event.parent)?.deleted !== false) {
         return { id: event.id, refused: 'gone' }
       }
-    }
-    if (!mayEvent('write', event, target?.author === who, 'writers')) {
-      return { id: event.id, refused: 'role' }
     }
     this.clock += 1000
     const logged: Logged = { ...event, seq: this.head() + 1, at: this.clock, author: who }

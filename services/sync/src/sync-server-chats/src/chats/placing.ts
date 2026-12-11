@@ -1,4 +1,4 @@
-import { apply, chatState, mayEvent } from '@orden/chats'
+import { apply, chatState, judged } from '@orden/chats'
 import type { Event, FileRef, Logged, Mention, Message, Meta, Preview, Role, Who } from '@orden/chats'
 import { BURST_POSTS, BURST_SECONDS, EVENTS_A_MINUTE } from '@orden/chats/limits'
 import type { Refusal } from '@orden/chats/wire'
@@ -89,20 +89,13 @@ function paced(sql: SqlStorage, who: Who, kind: string, most: number, window: nu
 function targetOf(event: Event): string | null {
   return 'target' in event ? event.target : null
 }
-const posts = (event: Event) =>
-  event.kind === 'post' || event.kind === 'schedule' || event.kind === 'react' || event.kind === 'vote'
 export function admit(sql: SqlStorage, event: Event, asker: Asker, at: number): Refusal | null {
   const meta = metaOf(sql)
   const target = targetOf(event)
   const message = target === null ? null : messageIn(sql, target)
   const mine = message?.author === asker.who
-  if (!mayEvent(asker.role, event, mine, meta.posting)) {
-    return asker.role !== 'read' && posts(event) && meta.posting === 'owner' ? 'posting' : 'role'
-  }
-  if (target !== null) {
-    if (!message) return 'gone'
-    if (message.deleted && event.kind !== 'delete') return 'gone'
-  }
+  const refused = judged(asker, event, message, meta.posting)
+  if (refused) return refused
   if (event.kind === 'vote') {
     const poll = message?.poll
     if (!poll || (poll.ends !== undefined && at > poll.ends)) return 'gone'

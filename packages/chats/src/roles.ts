@@ -1,4 +1,4 @@
-import type { Event, Posting, Role } from './types'
+import type { Event, Message, Posting, Role, Who } from './types'
 
 export type Action =
   'read' | 'post' | 'edit-own' | 'delete-own' | 'delete-any' | 'pin' | 'topic' | 'posting' | 'slowmode'
@@ -45,4 +45,19 @@ export function actionsOf(event: Event, mine: boolean): Action[] {
 export function mayEvent(role: Role | null, event: Event, mine: boolean, posting: Posting): boolean {
   const actions = actionsOf(event, mine)
   return actions.length > 0 && actions.every((action) => may(role, action, posting))
+}
+export type Judged = 'role' | 'posting' | 'gone' | null
+const posts = (event: Event) =>
+  event.kind === 'post' || event.kind === 'schedule' || event.kind === 'react' || event.kind === 'vote'
+export function judged(
+  asker: { who: Who; role: Role },
+  event: Event,
+  target: Message | null,
+  posting: Posting,
+): Judged {
+  if (!mayEvent(asker.role, event, target?.author === asker.who, posting)) {
+    return asker.role !== 'read' && posts(event) && posting === 'owner' ? 'posting' : 'role'
+  }
+  if ('target' in event && (!target || (target.deleted && event.kind !== 'delete'))) return 'gone'
+  return null
 }

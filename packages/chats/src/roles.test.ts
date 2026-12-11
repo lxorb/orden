@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Action, may, mayEvent } from './roles'
-import type { Event, Posting, Role } from './types'
+import { type Action, judged, may, mayEvent } from './roles'
+import type { Event, Message, Posting, Role } from './types'
 
 const TABLE: [Action, Posting, [boolean, boolean, boolean]][] = [
   ['read', 'writers', [true, true, true]],
@@ -61,5 +61,45 @@ describe('who may send an event', () => {
   })
   it('takes a settings change that sets nothing from nobody', () => {
     expect(mayEvent('owner', nothing, false, 'writers')).toBe(false)
+  })
+})
+describe('the order the account judges an event in', () => {
+  const target = 'm1'
+  const held = (deleted: boolean): Message => ({
+    id: target,
+    seq: 1,
+    at: 1,
+    author: 'user:ana',
+    body: 'hi',
+    alsoToChat: false,
+    files: [],
+    mentions: [],
+    reactions: {},
+    pinned: false,
+    history: [],
+    deleted,
+    replies: 0,
+  })
+  const events: Event[] = [
+    { kind: 'edit', id: 'e1', target, body: 'again' },
+    { kind: 'delete', id: 'e2', target },
+    { kind: 'react', id: 'e3', target, emoji: '👍', on: true },
+    { kind: 'post', id: 'e4', message: 'm2', body: 'hi' },
+  ]
+  const cases: [Role, 'ana' | 'ben', 'held' | 'deleted' | 'missing', (string | null)[]][] = [
+    ['write', 'ana', 'held', [null, null, null, null]],
+    ['write', 'ana', 'deleted', ['gone', null, 'gone', null]],
+    ['write', 'ana', 'missing', ['role', 'role', 'gone', null]],
+    ['write', 'ben', 'held', ['role', 'role', null, null]],
+    ['owner', 'ben', 'missing', ['role', 'gone', 'gone', null]],
+    ['read', 'ana', 'missing', ['role', 'role', 'role', 'role']],
+  ]
+  it.each(cases)('a %s member %s, the message %s', (role, name, state, answers) => {
+    const message = state === 'missing' ? null : held(state === 'deleted')
+    const who = name === 'ana' ? 'user:ana' : 'user:ben'
+    expect(events.map((event) => judged({ who, role }, event, message, 'writers'))).toEqual(answers)
+  })
+  it('tells a writer that only the owner posts now', () => {
+    expect(judged({ who: 'user:ana', role: 'write' }, events[3]!, null, 'owner')).toBe('posting')
   })
 })
