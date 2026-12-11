@@ -522,3 +522,121 @@ describe('a message taken back on its way (lxorb/orden-issues#2172)', () => {
     })
   })
 })
+describe('an event about a message still on its way (lxorb/orden-issues#2179)', () => {
+  test('waits for the post it names, so the account never meets it first', async () => {
+    for (const about of ['edit', 'reply'] as const) {
+      const account = new Account()
+      const ana = await device(account, 'user:ana')
+      const remote = account.remote('user:ana', () => true)
+      let slowed = false
+      let online = false
+      const engine = new ChatEngine(
+        ana.cache,
+        {
+          ...remote,
+          post: (chat, events) => {
+            if (!online) return Promise.resolve(null)
+            if (slowed || !events.some((one) => one.kind === 'post' && one.message === 'm1')) {
+              return remote.post(chat, events)
+            }
+            slowed = true
+            const [, ...rest] = events
+            return remote
+              .post(chat, rest)
+              .then((answer) =>
+                answer && answer !== 'gone'
+                  ? { results: [{ id: 'e1', refused: 'rate' as const }, ...answer.results] }
+                  : answer,
+              )
+          },
+        },
+        () => 'user:ana',
+      )
+      engines.push(engine)
+      ana.engine.stop()
+      await engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'first' })
+      await engine.queue(
+        CHAT,
+        about === 'edit'
+          ? { kind: 'edit', id: 'e2', target: 'm1', body: 'first, mended' }
+          : { kind: 'post', id: 'e2', message: 'm2', body: 'under it', parent: 'm1' },
+      )
+      online = true
+      await engine.flush(CHAT)
+      expect(slowed, about).toBe(true)
+      await engine.flush(CHAT)
+      await engine.sync(CHAT)
+      expect([about, engine.pending(CHAT)]).toEqual([about, []])
+      const state = account.state()
+      expect([about, state.get('m1')?.body]).toEqual([about, about === 'edit' ? 'first, mended' : 'first'])
+      if (about === 'reply') expect(state.get('m2')?.parent).toBe('m1')
+    }
+  })
+  test('lets go with its post when the reader deletes the post the account refused', async () => {
+    const account = new Account()
+    const ana = await device(account, 'user:ana')
+    await ana.engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'first', parent: 'nowhere' })
+    await vi.waitFor(() => expect(ana.engine.pending(CHAT).map((row) => row.refused)).toEqual(['gone']))
+    ana.online = false
+    await ana.engine.queue(CHAT, { kind: 'edit', id: 'e2', target: 'm1', body: 'first, mended' })
+    await ana.engine.discard(CHAT, 'm1')
+    expect([ana.engine.pending(CHAT), await ana.cache.outbox()]).toEqual([[], []])
+    ana.online = true
+    await ana.engine.flush(CHAT)
+    expect(account.log).toEqual([])
+  })
+  test('is not held back by a post the account refused, and gets its own answer', async () => {
+    const account = new Account()
+    account.place('user:ana', { kind: 'post', id: 'e0', message: 'm1', body: 'first' })
+    const ana = await device(account, 'user:ana')
+    await settle([ana])
+    ana.engine.stop()
+    const remote = account.remote('user:ana', () => true)
+    let online = false
+    const engine = new ChatEngine(
+      ana.cache,
+      {
+        ...remote,
+        post: (chat, events) => {
+          if (!online) return Promise.resolve(null)
+          const refused = events.filter((one) => one.kind === 'post')
+          return remote
+            .post(
+              chat,
+              events.filter((one) => one.kind !== 'post'),
+            )
+            .then((answer) =>
+              answer && answer !== 'gone'
+                ? {
+                    results: [
+                      ...refused.map((one) => ({ id: one.id, refused: 'invalid' as const })),
+                      ...answer.results,
+                    ],
+                  }
+                : answer,
+            )
+        },
+      },
+      () => 'user:ana',
+    )
+    engines.push(engine)
+    await engine.load()
+    await engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'first, again' })
+    await engine.queue(CHAT, { kind: 'edit', id: 'e2', target: 'm1', body: 'first, mended' })
+    online = true
+    await engine.flush(CHAT)
+    expect(engine.pending(CHAT).map((row) => [row.id, row.refused])).toEqual([['e1', 'invalid']])
+    expect(account.state().get('m1')?.body).toBe('first, mended')
+  })
+  test('goes once the author’s post of the message was already placed (Send now after the alarm)', async () => {
+    const account = new Account()
+    account.place('user:ana', { kind: 'post', id: 'e0', message: 'm1', body: 'at nine' })
+    const ana = await device(account, 'user:ana')
+    ana.online = false
+    await ana.engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'at nine' })
+    await ana.engine.queue(CHAT, { kind: 'edit', id: 'e2', target: 'm1', body: 'at nine, mended' })
+    await settle([ana])
+    expect([ana.engine.pending(CHAT), await ana.cache.outbox()]).toEqual([[], []])
+    expect(account.log.map((one) => one.id)).toEqual(['e0', 'e2'])
+  })
+})

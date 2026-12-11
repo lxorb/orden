@@ -530,13 +530,7 @@ class ChatsStore implements Chats {
     await engine?.retry(engine.rowsAbout(chat, message).map((row) => row.id))
   }
   async discard(chat: string, message: string): Promise<void> {
-    const engine = this.engine
-    await engine?.drop(
-      engine
-        .rowsAbout(chat, message)
-        .filter((row) => row.refused)
-        .map((row) => row.id),
-    )
+    await this.engine?.discard(chat, message)
   }
   async notifyFor(chat: string, notify: Notify | null, mutedUntil: number | null): Promise<void> {
     await http.putMe(chat, notify, mutedUntil)

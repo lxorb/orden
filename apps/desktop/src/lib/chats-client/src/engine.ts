@@ -286,6 +286,11 @@ export class ChatEngine {
     if (about.some((row) => row.event.kind === 'post')) await this.drop(about.map((row) => row.id))
     await this.queue(chat, event)
   }
+  async discard(chat: string, message: string): Promise<void> {
+    const rows = this.rowsAbout(chat, message)
+    const unsent = rows.some((row) => row.event.kind === 'post' && row.refused)
+    await this.drop(rows.filter((row) => unsent || row.refused).map((row) => row.id))
+  }
   async drop(ids: readonly string[]): Promise<void> {
     if (this.halted()) return
     const gone = new Set(ids)
@@ -327,8 +332,12 @@ export class ChatEngine {
     let later = false
     try {
       while (!this.halted()) {
-        const batch = this.outbox
-          .filter((row) => row.chat === chat && !row.refused && !this.placed.has(row.id))
+        const open = this.outbox.filter((row) => row.chat === chat && !this.placed.has(row.id))
+        const coming = new Set(
+          open.flatMap((row) => (row.event.kind === 'post' && !row.refused ? [row.event.message] : [])),
+        )
+        const batch = open
+          .filter((row) => !row.refused && !needsOf(row.event).some((one) => coming.has(one)))
           .slice(0, BATCH)
         if (!batch.length) break
         const answer = await this.remote.post(
@@ -425,6 +434,11 @@ export class ChatEngine {
   tellRead(chat: string, seq: number, back: boolean): Promise<boolean> {
     return this.remote.read(chat, seq, back)
   }
+}
+function needsOf(event: Event): string[] {
+  const post = event.kind === 'schedule' ? event.post : event.kind === 'post' ? event : null
+  if (post) return [post.parent, post.quote].filter((one): one is string => one !== undefined)
+  return 'target' in event ? [event.target] : []
 }
 function keptOf(page: StatePage, messages: readonly Message[]): Kept[] {
   return messages.map((message) => ({ message, upto: page.seq, marks: marksOf(message, page.seq) }))
