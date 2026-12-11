@@ -376,3 +376,60 @@ test('a folder made and deleted inside a folder deleted elsewhere is still sent,
   await passes(here)
   expect((await account.view()).entries.map((one) => one.name)).toContain('Work')
 })
+describe('a note made on two devices with the same words, renamed or moved here while it joins its twin (lxorb/orden-issues#2121)', () => {
+  const cases = (['rename', 'move'] as const).flatMap((t) =>
+    (['between passes', 'during the pass', 'after the delete'] as const).flatMap((when) =>
+      [false, true].map((gone) => [t, when, gone] as const),
+    ),
+  )
+  test.each(cases)('the %s made %s holds, the twin deleted elsewhere: %s', async (t, when, gone) => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const net: { feed: boolean; late?: () => void } = { feed: true }
+    const here = await freshDevice(account, 'here', {}, (route) => {
+      if (route !== 'feed') return undefined
+      net.late?.()
+      delete net.late
+      return net.feed ? undefined : null
+    })
+    const there = await freshDevice(account, 'there')
+    for (const one of [here, there]) expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+    await passes(here, there)
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    await passes(here, there)
+    for (const one of [here, there]) {
+      await one.disk.write(full(one, 'Same.md'), 'milk eggs bread\n')
+      await one.engine.created(full(one, 'Same.md'), false, 'milk eggs bread\n')
+    }
+    await passes(there)
+    const id = (device: FreshDevice, name: string) =>
+      [...device.space().entries.values()].find((one) => one.name === name && !one.deleted)?.id ?? ''
+    const [mine, twin, work] = [id(here, 'Same.md'), id(there, 'Same.md'), id(here, 'Work')]
+    net.feed = false
+    await here.engine.pass('sim')
+    net.feed = true
+    expect(here.space().outbox.some(({ record }) => record.t === 'merge' && record.merge.into === twin)).toBe(true)
+    if (gone) await account.handle('third', 'ops', frame({ ops: [{ op: 'third.1', t: 'delete', id: twin, seen: 99 }] }))
+    const { core } = here.engine
+    const space = here.space()
+    const queue = () => {
+      const seen = when === 'after the delete' ? 99 : space.row.cursor
+      const op =
+        t === 'rename'
+          ? ({ op: core.nextId('o'), t, id: mine, name: 'Kept.md', seen } as const)
+          : ({ op: core.nextId('o'), t, id: mine, parent: work, seen } as const)
+      space.queue(core.outgoing(space, { t: 'op', op }, seen).one)
+    }
+    if (when === 'during the pass') net.late = queue
+    else queue()
+    await passes(here, there)
+    const { entries, texts } = await account.view()
+    const byId = new Map(entries.map((one) => [one.id, one]))
+    const path = (one: { parent: string | null; name: string }): string => {
+      const above = one.parent === null ? undefined : byId.get(one.parent)
+      return above ? `${path(above)}/${one.name}` : one.name
+    }
+    const kept = entries.filter((one) => texts[one.id] === 'milk eggs bread\n').map(path)
+    expect(kept).toEqual([t === 'rename' ? 'Kept.md' : 'Work/Same.md'])
+  })
+})
