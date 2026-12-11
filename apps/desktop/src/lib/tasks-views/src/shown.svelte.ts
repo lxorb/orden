@@ -131,7 +131,8 @@ export class Shown {
     this.remember({ group: value })
   }
   fold(key: string): void {
-    this.folded = this.folded.includes(key) ? this.folded.filter((one) => one !== key) : [...this.folded, key]
+    const others = keptOf(this.world.kept()).folded.filter((one) => one !== key)
+    this.folded = this.folded.includes(key) ? others : [...others, key]
     this.remember({ folded: this.folded })
   }
   get groups(): Column[] {

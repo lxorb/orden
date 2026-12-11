@@ -243,6 +243,19 @@ describe('tasks-views contract', () => {
     second.fold('x')
     expect(new Shown(w).folded).toEqual([])
   })
+  test('a fold folds or opens only its own group, so windows folding in turn keep each other’s folds', () => {
+    const { world: w } = world([todo({ id: 'a', deadline: TODAY }), todo({ id: 'b', deadline: '2026-12-30' })])
+    const one = new Shown(w)
+    const two = new Shown(w)
+    one.setGroup('deadline')
+    one.fold('today')
+    two.fold('later')
+    expect(new Shown(w).folded).toEqual(['today', 'later'])
+    one.fold('today')
+    expect(new Shown(w).folded).toEqual(['later'])
+    two.fold('none')
+    expect(new Shown(w).folded).toEqual(['later', 'none'])
+  })
   test('done todos stay hidden until Show done is on, and one just ticked lingers a moment where it stood', () => {
     vi.useFakeTimers()
     const list = [todo({ id: 'a', done: true, doneAt: 1 }), todo({ id: 'b' })]
