@@ -221,6 +221,8 @@ describe('the call to the crate, on a desktop', () => {
     expect(forInternal('file_there', { path: `${root}\\Work\\Plan.md` })).toBe(true)
     expect(await internalInvoke('file_there', { path: `${root}\\Work\\Plan.md` }, all())).toBe(true)
     expect(await internalInvoke('file_there', { path: `${root}\\Work` }, all())).toBe(true)
+    expect(await internalInvoke('root_there', { path: root }, all())).toBe(true)
+    expect(await internalInvoke('root_there', { path: `${root}\\Work\\Plan.md` }, all())).toBe(false)
     expect(await internalInvoke('file_there', { path: `${root}\\Gone.md` }, all())).toBe(false)
     await expect(internalInvoke('read_tree', { root: `${root}\\Nope` }, all())).rejects.toThrow('not a folder')
     expect(crate.calls).toEqual([])

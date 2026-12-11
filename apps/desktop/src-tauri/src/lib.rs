@@ -110,6 +110,7 @@ macro_rules! commands {
             orden_notes::space_watch::working_unwatch,
             orden_notes::space_watch::working_scan,
             orden_notes::space_watch::file_identity,
+            orden_notes::space_watch::root_there,
             $($desktop)*
         ]
     };

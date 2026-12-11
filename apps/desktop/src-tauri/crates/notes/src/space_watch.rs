@@ -16,7 +16,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::tree::MAX_ENTRIES;
 use known::Seen;
-use orden_base::paths::{a_space, cannot, folded, in_spaces, inside, spaces_dir};
+use orden_base::paths::{a_space, cannot, folded, in_spaces, inside, openable, spaces_dir};
 use walk::Found;
 use watching::{armed, Heard, Root, Watch, MOST_CHANGES};
 
@@ -199,6 +199,10 @@ fn scanned(root: &Root, listing: &Channel<Listing>) -> Result<(), String> {
     })?;
     sent.map_err(|error| error.to_string())?;
     listing.send(Listing { listed: chunk, done: true }).map_err(|error| error.to_string())
+}
+#[tauri::command(async)]
+pub fn root_there(app: AppHandle, path: String) -> Result<bool, String> {
+    Ok(walk::folder_there(&openable(&app, &path)?))
 }
 #[tauri::command(async)]
 pub fn file_identity(app: AppHandle, path: String) -> Result<Option<String>, String> {

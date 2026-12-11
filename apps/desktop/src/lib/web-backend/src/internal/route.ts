@@ -290,6 +290,8 @@ export async function internalInvoke<T>(
     }
     case 'file_there':
       return ((await mount.folder.at(at)) !== null) as T
+    case 'root_there':
+      return (!at || (await mount.folder.at(at))?.key === null) as T
     case 'read_tree': {
       const entry = await mount.folder.at(at)
       if (at && (!entry || entry.key)) throw new Error(`${String(args.root)} is not a folder`)

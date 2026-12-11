@@ -8,6 +8,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use super::known::{Seen, Space};
+use super::walk::folder_there;
 
 const QUIET: Duration = Duration::from_millis(250);
 const LONGEST: Duration = Duration::from_secs(1);
@@ -190,7 +191,7 @@ fn work(
             if failing {
                 failed_at[at] = Some(Instant::now());
             }
-            if !root.real.is_dir() {
+            if !folder_there(&root.real) {
                 let _ = lock_watcher(watcher).unwatch(&root.real);
                 spaces[at] = None;
                 heard.push(Heard::gone(at));

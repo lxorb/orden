@@ -80,6 +80,9 @@ pub fn says_gone(error: &std::io::Error) -> bool {
             | std::io::ErrorKind::InvalidFilename
     )
 }
+pub fn folder_there(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|meta| meta.is_dir())
+}
 pub fn present(root: &Path, rel: &Path) -> bool {
     !rel.as_os_str().is_empty()
         && !ignored_path(rel)
@@ -351,6 +354,22 @@ mod tests {
         fs::write(dir.path().join("Plan.md"), "words").expect("a note");
         assert!(everything(&dir.path().join("Gone")).is_err());
         assert!(everything(&dir.path().join("Plan.md")).is_err());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_root_is_there_only_as_a_folder_reached_through_its_link() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let stick = dir.path().join("Stick");
+        let linked = dir.path().join("Linked");
+        fs::create_dir_all(&stick).expect("the folder on a stick");
+        fs::write(dir.path().join("Plan.md"), "words").expect("a note");
+        std::os::unix::fs::symlink(&stick, &linked).expect("a linked space");
+        assert!(super::folder_there(&linked));
+        fs::remove_dir(&stick).expect("the stick pulled out");
+        assert!(fs::symlink_metadata(&linked).is_ok(), "the link itself stays");
+        assert!(!super::folder_there(&linked));
+        assert!(!super::folder_there(&dir.path().join("Plan.md")));
+        assert!(!super::folder_there(&dir.path().join("Gone")));
     }
     #[test]
     fn an_empty_folder_is_listed_and_one_past_the_limit_is_not() {

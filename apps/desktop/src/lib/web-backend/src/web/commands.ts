@@ -816,6 +816,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   read_tree: ({ root, options, raw }) => tree(root, options ?? {}, raw === true),
   path_exists: there,
   file_there: there,
+  root_there: there,
   async let_go_note({ path }) {
     await files.remove(normalise(path))
   },

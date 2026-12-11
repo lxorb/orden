@@ -53,6 +53,7 @@ export const FILE_COMMANDS = new Set([
   'file_stamp',
   'set_file_times',
   'file_there',
+  'root_there',
 ])
 const TRASH_COMMANDS = new Set(['list_trash', 'restore_trash', 'purge_trash', 'purge_trash_older_than'])
 const ON_DISK: Record<string, string> = {

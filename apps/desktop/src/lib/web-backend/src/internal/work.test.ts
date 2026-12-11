@@ -113,6 +113,47 @@ class Disk implements WorkDisk {
     return Promise.resolve()
   }
 }
+type Going = 'before its removals are read' | 'while its removals are read'
+class Watched extends Disk {
+  refuses = false
+  lists = 0
+  rootAsks = 0
+  private goes: Going | null = null
+  private told: ((news: SpaceNews) => void) | null = null
+  override list() {
+    this.lists += 1
+    return this.refuses ? Promise.reject(new Error(`${ROOT} would not list`)) : super.list()
+  }
+  override isDir(rel: string) {
+    if (!rel) this.rootAsks += 1
+    return super.isDir(rel)
+  }
+  override stamp(rel: string) {
+    const answer = super.stamp(rel)
+    if (this.goes === 'while its removals are read') this.there = false
+    return answer
+  }
+  override watch(heard: (news: SpaceNews) => void) {
+    this.told = heard
+    return super.watch(heard)
+  }
+  rescan() {
+    this.told?.({ root: ROOT, changes: [], scan: true, gone: false })
+  }
+  vanish(goes: Going) {
+    this.goes = goes
+    const changes = [...this.files.keys()].map((rel) => ({
+      kind: 'removed' as const,
+      path: `${ROOT}/${rel}`,
+      dir: false,
+      id: null,
+    }))
+    this.files.clear()
+    this.dirs.clear()
+    if (goes === 'before its removals are read') this.there = false
+    this.told?.({ root: ROOT, changes, scan: false, gone: false })
+  }
+}
 const open: InternalFolder[] = []
 afterEach(() => {
   for (const one of open.splice(0)) one.close()
@@ -287,5 +328,42 @@ describe("a kept space's working folder", () => {
     expect(await folder.readText('Lists/Milk.md')).toBe('milk')
     expect(text(gone.files.get('Plan.md')?.bytes)).toBe('ship it')
     expect(gone.there).toBe(true)
+  })
+  test('a working folder that will not list deletes nothing in the store, at the start or when it is read again', async () => {
+    const folder = await store()
+    await folder.write('Plan.md', 'ship it')
+    await folder.write('Lists/Milk.md', 'milk')
+    const disk = new Watched()
+    const first = await started(folder, disk)
+    await first.mirror.stop()
+    disk.refuses = true
+    const mirror = new Mirror(folder, disk)
+    await mirror.start()
+    expect(await folder.readText('Plan.md')).toBe('ship it')
+    expect(await folder.readText('Lists/Milk.md')).toBe('milk')
+    const lists = disk.lists
+    disk.rescan()
+    await vi.waitFor(() => expect(disk.lists).toBeGreaterThan(lists))
+    await mirror.settled()
+    expect(await folder.readText('Plan.md')).toBe('ship it')
+    expect(await folder.readText('Lists/Milk.md')).toBe('milk')
+    await mirror.stop()
+  })
+  test('a working folder removed while watched deletes nothing in the store, whether it goes before or while its removals are read', async () => {
+    for (const goes of ['before its removals are read', 'while its removals are read'] as const) {
+      const folder = await store()
+      await folder.write('Plan.md', 'ship it')
+      await folder.write('Lists/Milk.md', 'milk')
+      const disk = new Watched()
+      const { mirror } = await started(folder, disk)
+      const asked = disk.rootAsks
+      disk.vanish(goes)
+      await vi.waitFor(() => expect(disk.rootAsks).toBeGreaterThan(asked))
+      await mirror.settled()
+      expect(disk.there, goes).toBe(false)
+      expect(await folder.readText('Plan.md'), goes).toBe('ship it')
+      expect(await folder.readText('Lists/Milk.md'), goes).toBe('milk')
+      await mirror.stop()
+    }
   })
 })

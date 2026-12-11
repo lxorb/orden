@@ -187,6 +187,7 @@ export class Mirror {
       if (one.unlisted) unread.push(rel)
       if (one.dir || !one.unlisted) work.set(rel, one)
     }
+    if (!(await this.disk.isDir(''))) throw new Error(`${this.disk.root} is gone`)
     const unknown = (rel: string) => !work.has(rel) && unread.some((one) => rel === one || rel.startsWith(`${one}/`))
     const paths = new Set(
       [...store.keys(), ...work.keys(), ...Object.keys(this.seen).filter((rel) => !only || only.has(rel))].filter(
@@ -388,7 +389,13 @@ function crateDisk(folder: string): WorkDisk {
       return stamp(rel)
     },
     stamp,
-    isDir: async (rel) => !(await stamp(rel)) && (await taken(at(rel))),
+    isDir: async (rel) =>
+      rel
+        ? !(await stamp(rel)) && (await taken(at(rel)))
+        : crate<unknown>('root_there', { path: root }).then(
+            (there) => there === true,
+            () => false,
+          ),
     maybeThere: (rel) => crate<boolean>('file_there', { path: at(rel) }).catch(() => true),
     mkdir: (rel) => crate('create_folder', { path: at(rel) }),
     remove: (rel, dir) =>
