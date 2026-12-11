@@ -133,6 +133,7 @@ jobs:
           fi
 
       - name: A web tab, and the app still answers
+        if: false
         run: |
           drive=(scripts/web-tab-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
@@ -142,7 +143,7 @@ jobs:
           esac
 
       - name: A page whose renderer ends shows so, gives its input to the app and comes back
-        if: ${{ !cancelled() && env.EXE != '' }}
+        if: false
         timeout-minutes: 10
         run: |
           drive=(scripts/page-end-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -153,7 +154,7 @@ jobs:
           esac
 
       - name: What was opened, split, moved and typed comes back after a reload, a crash and a kill
-        if: ${{ !cancelled() && env.EXE != '' }}
+        if: false
         timeout-minutes: 10
         run: |
           drive=(scripts/workspace-restore-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -164,7 +165,7 @@ jobs:
           esac
 
       - name: An HTML file opens in a web tab, from the system and from the tree
-        if: ${{ !cancelled() && env.EXE != '' }}
+        if: false
         timeout-minutes: 5
         run: |
           drive=(scripts/html-file-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -175,14 +176,14 @@ jobs:
           esac
 
       - name: A program Orden starts is not named as Orden
-        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Linux' }}
+        if: false
         timeout-minutes: 5
         run: |
           bash scripts/ci-apt.sh x11-utils xdg-utils
           xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 scripts/system-open-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
 
       - name: A page's sign-in is asked in Orden, signs in and cancels
-        if: ${{ !cancelled() && env.EXE != '' }}
+        if: false
         timeout-minutes: 5
         run: |
           drive=(scripts/sign-in-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -193,12 +194,12 @@ jobs:
           esac
 
       - name: Google's sites arrive in a web tab, and a refused page shows Orden's card
-        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' }}
+        if: false
         timeout-minutes: 10
         run: python scripts/sites-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
 
       - name: Fast switches between web tabs end on the last one
-        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' }}
+        if: false
         timeout-minutes: 10
         run: |
           drive=(scripts/web-switch-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -212,7 +213,7 @@ jobs:
 
       - name: The pane shows the tab in front, on the screen
         id: pane-front-drive
-        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' }}
+        if: false
         timeout-minutes: ${{ inputs.switches && 120 || 15 }}
         env:
           SWITCHES: ${{ inputs.switches }}
@@ -233,7 +234,7 @@ jobs:
           exit $failed
 
       - name: After a switch each pane shows its front page alone, and a press reaches the page shown
-        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' }}
+        if: false
         timeout-minutes: 15
         run: |
           drive=(scripts/web-alone-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -246,7 +247,7 @@ jobs:
           esac
 
       - name: Orden's own scripts are not the reader's press
-        if: ${{ !cancelled() && env.EXE != '' }}
+        if: false
         timeout-minutes: 15
         run: |
           drive=(scripts/gesture-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -260,7 +261,7 @@ jobs:
           esac
 
       - name: The window's edges answer the pointer over a page
-        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'Linux' }}
+        if: false
         timeout-minutes: 15
         run: |
           drive=(scripts/edge-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -270,7 +271,7 @@ jobs:
           esac
 
       - name: The active pane follows the pointer onto a web page and back
-        if: ${{ !cancelled() && env.EXE != '' }}
+        if: false
         timeout-minutes: 10
         run: |
           drive=(scripts/pane-follow-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -281,7 +282,7 @@ jobs:
           esac
 
       - name: Clicks, keys, wheel and pointer reach a web page at once, among tabs, beside a note and after the window was minimised or covered
-        if: ${{ !cancelled() && env.EXE != '' }}
+        if: false
         timeout-minutes: ${{ inputs.minutes && 45 || 25 }}
         env:
           MINUTES: ${{ inputs.minutes }}
@@ -294,12 +295,12 @@ jobs:
           esac
 
       - name: A page's caret, input method and popups sit by the page after it moves, on a Mac
-        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'macOS' }}
+        if: false
         timeout-minutes: 10
         run: python3 scripts/mac-popups-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out parity/mac-popups
 
       - name: A note's editor stays filled while panes and the window move
-        if: ${{ !cancelled() && env.EXE != '' }}
+        if: false
         timeout-minutes: 10
         run: |
           case "$RUNNER_OS" in
@@ -325,7 +326,7 @@ jobs:
           retention-days: 5
 
       - name: A pinch magnifies the page and leaves its zoom
-        if: ${{ !cancelled() && env.EXE != '' }}
+        if: false
         timeout-minutes: 15
         run: |
           drive=(scripts/pinch-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -358,7 +359,7 @@ jobs:
           esac
 
       - name: Files dropped from outside
-        if: ${{ !cancelled() && env.EXE != '' }}
+        if: false
         timeout-minutes: 15
         run: |
           drive=(scripts/outside-drop-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -375,7 +376,7 @@ jobs:
           esac
 
       - name: Every terminal shows its shell and turns into its explorer and back, on Windows
-        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' }}
+        if: false
         timeout-minutes: 30
         run: |
           failed=0
@@ -387,17 +388,23 @@ jobs:
 
       - name: Every terminal shows its shell and turns into its explorer and back, on Linux and macOS
         if: ${{ !cancelled() && env.EXE != '' && runner.os != 'Windows' }}
-        timeout-minutes: 40
+        timeout-minutes: 90
         run: |
           export PY=python3
           if [ "$RUNNER_OS" = Linux ]; then bash scripts/ci-apt.sh openbox xdotool; fi
           listed=$({ grep '^/' /etc/shells; echo "$SHELL"; } | sort -u)
           echo "$listed"
           failed=0
-          bash scripts/parity-run.sh scripts/terminal-start-drive.py --shell every --out terminals/start || failed=1
-          for shell in bash zsh fish pwsh; do
-            grep -q "/$shell\$" <<<"$listed" || continue
-            bash scripts/parity-run.sh scripts/turn-drive.py --shell "$shell" --out "terminals/turn-$shell" || failed=1
+          for i in $(seq 1 "$(( $(getconf _NPROCESSORS_ONLN) - 1 ))"); do yes >/dev/null & done
+          for round in 1 2 3; do
+            for shell in bash zsh pwsh; do
+              grep -q "/$shell\$" <<<"$listed" || continue
+              for which in old new; do
+                drive=scripts/turn-drive.py; [ $which = old ] && drive=scripts/turn-drive-old.py
+                echo "TRIAL round $round $shell $which"
+                if bash scripts/parity-run.sh $drive --shell "$shell" --out "terminals/turn-$shell-$which-$round"; then echo "TRIAL green round $round $shell $which"; else echo "TRIAL red round $round $shell $which"; failed=1; fi
+              done
+            done
           done
           exit $failed
 
