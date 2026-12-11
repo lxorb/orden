@@ -744,6 +744,39 @@ describe('a kept space whose index cannot be read', () => {
     expect(await read(`${root('Split')}/C.md`)).toBe('c')
   })
 })
+describe('a kept space whose index reads again', () => {
+  test('tells the person while it cannot be read, and has every listener read it whole once it can', async () => {
+    const { hearInternal } = await (await import('../api')).keptMounts()
+    const { busy } = await import('../../../ui-kit/src/api')
+    const folder = '/spaces/.orden/Plans'
+    const root = `${folder}/Plans`
+    const entry = { key: 'k1.md', made: 1, modified: 1, size: 7 }
+    disk.dirs.add('/spaces/.orden')
+    disk.dirs.add(folder)
+    disk.files.set(root, '')
+    disk.files.set(`${folder}/.entries/k1.md`, 'ship it')
+    disk.files.set(
+      `${folder}/.index.0.json`,
+      JSON.stringify({ index: 1, gen: 1, paths: { 'Plan.md': entry }, trash: [] }),
+    )
+    const inUse = (command: string, args: Record<string, unknown>) => {
+      if (command === 'read_file' && String(args.path).endsWith('.index.0.json')) throw new Error('the file is in use')
+    }
+    const scans: boolean[] = []
+    const stop = await tapped(inUse, async () => {
+      expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: root }])
+      expect(busy.trouble).toContain('Plans')
+      const stop = hearInternal(root, (news) => scans.push(news.scan))
+      await expect(call('read_tree', { root })).rejects.toThrow('the file is in use')
+      return stop
+    })
+    expect(scans).toEqual([])
+    const tree = await call<{ children: { name: string }[] }>('read_tree', { root })
+    expect(tree.children.map((one) => one.name)).toEqual(['Plan.md'])
+    expect(scans).toEqual([true])
+    stop?.()
+  })
+})
 describe('the newest index a kept space has had', () => {
   test('is never set back by a window that wrote an older one', async () => {
     const made = await call<{ path: string }>('create_space', { name: 'Plans' })

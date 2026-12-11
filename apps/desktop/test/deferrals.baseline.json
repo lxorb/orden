@@ -277,7 +277,6 @@
   "apps/desktop/src/lib/views/src/reorder-drag.ts": 1,
   "apps/desktop/src/lib/views/src/runner.svelte.ts": 1,
   "apps/desktop/src/lib/views/src/running.ts": 1,
-  "apps/desktop/src/lib/web-backend/src/internal/memory.ts": 2,
   "apps/desktop/src/lib/web-backend/src/internal/work.ts": 1,
   "apps/desktop/src/lib/web-backend/src/web/carry-database.ts": 1,
   "apps/desktop/src/lib/web-backend/src/web/search-client.ts": 1,

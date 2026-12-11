@@ -111,7 +111,12 @@ export class Mirror {
     const there = await this.disk.isDir('')
     if (!there) await this.disk.mkdir('')
     this.seen = there ? seenOf(await this.disk.loadSeen()) : {}
-    await this.queue(() => this.settle(null))
+    this.stops.push(
+      this.folder.readable((now) => {
+        if (now.kind === 'open') void this.queue(() => this.settle(null))
+      }),
+    )
+    await this.queue(() => this.settle(null)).catch(() => undefined)
     if (this.halted()) return
     this.stops.push(
       this.folder.heard((changes) => {

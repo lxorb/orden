@@ -50,7 +50,7 @@ export function sharedWindows(late = false) {
   let lock: Promise<unknown> = Promise.resolve()
   let newest = 0
   const listeners = new Set<(message: unknown) => void>()
-  const flying = new Set<Promise<void>>()
+  const waiting: (() => void)[] = []
   let keys = 0
   let clock = 1000
   return {
@@ -82,12 +82,10 @@ export function sharedWindows(late = false) {
             post(message) {
               for (const one of listeners) {
                 if (one === own) continue
-                const sent = late ? new Promise<void>((after) => setTimeout(after, 5)) : Promise.resolve()
-                const delivery = sent.then(() => {
+                waiting.push(() => {
                   one(message)
                 })
-                flying.add(delivery)
-                void delivery.finally(() => flying.delete(delivery))
+                if (!late) waiting.shift()?.()
               }
             },
             close() {
@@ -97,9 +95,9 @@ export function sharedWindows(late = false) {
         },
       }
     },
-    async settled() {
-      while (flying.size) await Promise.all([...flying])
-      await new Promise((resolve) => setTimeout(resolve, late ? 10 : 0))
+    settled() {
+      for (const delivery of waiting.splice(0)) delivery()
+      return Promise.resolve()
     },
   }
 }

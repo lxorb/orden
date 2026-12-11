@@ -1,8 +1,9 @@
-import { inTurn, keep, storedText } from '../../../platform/src/api'
+import { busy } from '../../../ui-kit/src/api'
+import { basename, inTurn, keep, storedText } from '../../../platform/src/api'
 import { readsAsText } from '../web/commands'
 import { mountRows } from '../web/store'
 import { folderBytes } from './bytes'
-import { type InternalBytes, InternalFolder, type InternalWorld } from './folder'
+import { type InternalBytes, InternalFolder, type InternalWorld, type Reading } from './folder'
 import { mountRoot } from './roots'
 import { internalRows } from './rows'
 
@@ -55,6 +56,12 @@ export async function mountInternal(
     how.bytes ?? folderBytes(folder),
     how.world ?? desktopWorld(folder, how.foldsCase),
   )
+  const told = (now: Reading) => {
+    if (now.kind === 'unreadable')
+      busy.failed(`Cannot read ${basename(root)} right now. Nothing in it is changed until it can be.`)
+  }
+  told(opened.now)
+  opened.readable(told)
   count += 1
   const web = `/internal-${String(count)}`
   const unmount = mountRows(web, internalRows(opened, web, readsAsText))

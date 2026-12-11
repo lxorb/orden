@@ -9,19 +9,30 @@ export async function mountedFor(root: string): Promise<boolean> {
   await keptSpaces().catch(() => [])
   return mountOf(root) !== null
 }
-export function hearInternal(root: string, heard: (changes: SpaceChange[]) => void): (() => void) | null {
+export function hearInternal(
+  root: string,
+  heard: (news: { changes: SpaceChange[]; scan: boolean }) => void,
+): (() => void) | null {
   const found = mountOf(root)
   if (!found || found.inside) return null
   const at = (path: string) => joinPath(root, path)
-  return found.mount.folder.heard((changes) => {
-    heard(
-      changes.map((change): SpaceChange => {
+  const unhear = found.mount.folder.heard((changes) => {
+    heard({
+      changes: changes.map((change): SpaceChange => {
         if (change.kind === 'removed') return { ...change, path: at(change.path) }
         if (change.kind === 'renamed') return { ...change, from: at(change.from), path: at(change.path) }
         return { ...change, path: at(change.path) }
       }),
-    )
+      scan: false,
+    })
   })
+  const unread = found.mount.folder.readable(() => {
+    heard({ changes: [], scan: true })
+  })
+  return () => {
+    unhear()
+    unread()
+  }
 }
 export async function listInternal(root: string): Promise<Listed[] | null> {
   if (!(await mountedFor(root))) return null

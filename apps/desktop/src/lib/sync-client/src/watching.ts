@@ -122,8 +122,8 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     }
     for (const root of roots) {
       if (inside.has(root)) continue
-      const stop = mounts.hearInternal(root, (changes) => {
-        heard({ root, changes, scan: false, gone: false })
+      const stop = mounts.hearInternal(root, (news) => {
+        heard({ root, ...news, gone: false })
       })
       if (!stop) {
         if (keptShaped(root)) void mounts.mountedFor(root).then((yes) => yes && follow())

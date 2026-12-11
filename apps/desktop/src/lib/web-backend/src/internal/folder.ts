@@ -26,6 +26,7 @@ export type InternalChange =
   | ({ kind: 'created' | 'modified' } & Stamped)
   | { kind: 'removed'; path: string; dir: boolean; id: string | null }
   | ({ kind: 'renamed'; from: string } & Stamped)
+export type Reading = { kind: 'open' } | { kind: 'unreadable'; why: string }
 type Channel = ReturnType<NonNullable<InternalWorld['channel']>>
 export interface InternalBytes {
   readText(key: string): Promise<string | null>
@@ -124,6 +125,8 @@ export class InternalFolder {
   private stale = true
   private readonly listeners = new Set<(changes: InternalChange[]) => void>()
   private untold: InternalChange[] = []
+  private reading: Reading = { kind: 'open' }
+  private readonly readers = new Set<(now: Reading) => void>()
   private readonly channel: Channel | null
   private constructor(
     readonly name: string,
@@ -143,10 +146,29 @@ export class InternalFolder {
   private keyOf(path: string): string {
     return this.world.foldsCase ? nameKey(path) : path.normalize('NFC')
   }
+  get now(): Reading {
+    return this.reading
+  }
+  readable(listener: (now: Reading) => void): () => void {
+    this.readers.add(listener)
+    return () => this.readers.delete(listener)
+  }
+  private become(now: Reading) {
+    const was = this.reading.kind
+    this.reading = now
+    if (now.kind !== was) for (const listener of [...this.readers]) listener(now)
+  }
   private async load() {
-    const read = (await Promise.all([this.bytes.slot(0), this.bytes.slot(1)])).map(readIndex)
+    const read = await Promise.all([this.bytes.slot(0), this.bytes.slot(1)]).then(
+      (slots) => slots.map(readIndex),
+      (error: unknown) => {
+        this.become({ kind: 'unreadable', why: String(error) })
+        throw error
+      },
+    )
     const [a = null, b = null] = read.map((slot) => (slot === 'torn' || slot === 'foreign' ? null : slot))
     if (read.includes('foreign') || (!a && !b && read.includes('torn'))) {
+      this.become({ kind: 'unreadable', why: 'its index is not one this build can read' })
       stands(false, 'a kept space has an index this build can read')
       throw new Error(`the index of ${this.name} cannot be read`)
     }
@@ -160,6 +182,7 @@ export class InternalFolder {
     }
     this.trashed = newest?.trash ?? []
     this.stale = false
+    this.become({ kind: 'open' })
   }
   private fromAnother(message: unknown) {
     if (typeof message !== 'object' || message === null) return
@@ -236,6 +259,7 @@ export class InternalFolder {
   close() {
     this.channel?.close()
     this.listeners.clear()
+    this.readers.clear()
   }
   async at(path: string): Promise<InternalEntry | null> {
     await this.fresh()
