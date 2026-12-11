@@ -2555,8 +2555,8 @@ class Workspace {
   private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked = undoing): Promise<boolean> {
     if (!(await this.writableAt(intoFolder, ...paths))) {
       const copying =
+        (await this.takesWritesAt(intoFolder)) &&
         !undoing &&
-        (await this.writableAt(intoFolder)) &&
         (await this.asksOwnCopy(outermost(paths).map((one) => nameOf(one))))
       if (copying) await this.copyMany(paths, intoFolder, true)
       this.clearSelection()
@@ -2590,7 +2590,7 @@ class Workspace {
     this.device.expand(intoFolder)
   }
   async copyMany(paths: string[], intoFolder: string, asked = false) {
-    if (!(await this.writableAt(intoFolder))) return
+    if (!(await this.takesWritesAt(intoFolder))) return
     if (!asked && !(await this.mayChange('Copy', paths, intoFolder))) return
     await this.nestFor(intoFolder, paths)
     const { copyRows } = await import('./copying')
@@ -2598,7 +2598,7 @@ class Workspace {
     await this.copied(await copyRows(this, rows), intoFolder)
   }
   async copyOwn(note: NoteDoc, intoFolder: string): Promise<void> {
-    if (!(await this.writableAt(intoFolder))) return
+    if (!(await this.takesWritesAt(intoFolder))) return
     const name = note.path === null ? fileNamed(note.name, note.kind) : nameOf(note.path)
     if (!(await this.asksOwnCopy([name]))) return
     if (note.path !== null) await this.savingSettled()
@@ -2632,11 +2632,7 @@ class Workspace {
     await this.copied(await copyRows(this, rows), null)
   }
   async bringIn(given: readonly PickedFile[], intoFolder: string, asked = false, whole = false): Promise<PickedFile[]> {
-    if (!(await this.writableAt(intoFolder))) {
-      const { gateNote } = await import('./notices.svelte')
-      gateNote.show('This folder is shared with you to read')
-      return []
-    }
+    if (!(await this.takesWritesAt(intoFolder))) return []
     const { bringIn, withoutHousekeeping } = await import('./copying')
     const files = whole ? given : withoutHousekeeping(given)
     if (!asked && files.length > 1 && modes.confirmCopy) {
@@ -2709,6 +2705,12 @@ class Workspace {
   private async writableAt(...paths: string[]): Promise<boolean> {
     const { canWriteAt } = await import('../../sharing/src/api')
     return paths.every((path) => canWriteAt(path))
+  }
+  private async takesWritesAt(folder: string): Promise<boolean> {
+    if (await this.writableAt(folder)) return true
+    const { gateNote } = await import('./notices.svelte')
+    gateNote.show(SHARED_TO_READ)
+    return false
   }
   private async writableOf(paths: readonly string[]): Promise<string[]> {
     const { canWriteAt } = await import('../../sharing/src/api')

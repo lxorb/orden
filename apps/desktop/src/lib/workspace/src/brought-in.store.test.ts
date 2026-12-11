@@ -35,6 +35,38 @@ test('files brought in never land in a folder that may only be read: none is nam
   gateNote.dismiss()
   readOnly.clear()
 })
+test('a copy, a move, an undone move or an own copy into a folder that may only be read lands nothing there, and the person is told each time', async () => {
+  const { gateNote } = await notices()
+  disk.folders.add('/notes/Mine')
+  disk.folders.add('/notes/Theirs')
+  disk.files.set('/notes/Mine/a.md', 'a')
+  readOnly.add('/notes/Theirs')
+  workspace.spaces = [
+    { id: 'mine', name: 'Mine', root: '/notes/Mine' },
+    { id: 'theirs', name: 'Theirs', root: '/notes/Theirs' },
+  ]
+  workspace.activeSpaceId = 'mine'
+  await workspace.loadTree()
+  await workspace.open('/notes/Mine/a.md')
+  const note = workspace.active?.note
+  const tries = [
+    () => workspace.copyMany(['/notes/Mine/a.md'], '/notes/Theirs', true),
+    () => workspace.moveMany(['/notes/Mine/a.md'], '/notes/Theirs', false, true),
+    () => workspace.moveMany(['/notes/Mine/a.md'], '/notes/Theirs', true),
+    () => (note ? workspace.copyOwn(note, '/notes/Theirs') : Promise.resolve()),
+  ]
+  const told: (string | null)[] = []
+  for (const one of tries) {
+    gateNote.dismiss()
+    await one()
+    told.push(gateNote.said)
+  }
+  expect(told).toEqual(tries.map(() => 'This folder is shared with you to read'))
+  expect([...disk.files.keys()].filter((path) => path.startsWith('/notes/Theirs/'))).toEqual([])
+  expect(disk.files.get('/notes/Mine/a.md')).toBe('a')
+  gateNote.dismiss()
+  readOnly.clear()
+})
 test('files brought in land byte for byte: a picture address, a text that is not UTF-8, a byte order mark, a zip', async () => {
   disk.folders.add('/notes/Mine')
   workspace.spaces = [{ id: 'mine', name: 'Mine', root: '/notes/Mine' }]
