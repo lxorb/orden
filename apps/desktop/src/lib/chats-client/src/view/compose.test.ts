@@ -1,7 +1,7 @@
 import type { Member } from '@orden/chats'
 import { describe, expect, test } from 'vitest'
 import { MOST_BODY } from '@orden/chats/limits'
-import { asFile, enterDoes, mentionAt, mentionChoices, mentionText, ordenAsked, trimmed } from './compose'
+import { asFile, enterDoes, LateDrafts, mentionAt, mentionChoices, mentionText, ordenAsked, trimmed } from './compose'
 
 const plain = { shift: false, mod: false }
 describe('Enter', () => {
@@ -72,5 +72,30 @@ describe('words longer than a message holds', () => {
     const file = asFile(long, 'Text')
     expect(file?.name).toBe('Text.md')
     expect(await file?.text()).toBe(long)
+  })
+})
+describe('a composer’s draft kept late (lxorb/orden-issues#2198)', () => {
+  test('belongs to the account it was typed in, and says the person emptied it', () => {
+    let here: string | null = 'me'
+    const late = new LateDrafts(() => here)
+    late.changed(false)
+    late.changed(true)
+    here = 'other'
+    expect(late.late).toEqual({ as: 'me', emptied: true })
+  })
+  test('emptied by the composer itself, after a send, does not say the person emptied it', () => {
+    const here: string | null = 'me'
+    const late = new LateDrafts(() => here)
+    late.changed(false)
+    late.setting(() => late.changed(true))
+    expect(late.late).toEqual({ as: 'me', emptied: false })
+  })
+  test('typed again after another account signed in belongs to that account', () => {
+    let here: string | null = 'me'
+    const late = new LateDrafts(() => here)
+    late.changed(false)
+    here = 'other'
+    late.changed(false)
+    expect(late.late).toEqual({ as: 'other', emptied: false })
   })
 })

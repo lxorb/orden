@@ -25,6 +25,7 @@ import {
   type ChatView,
   type Draft,
   type HistoryAsk,
+  type LateDraft,
   type Hit,
   type Offer,
   OtherAccount,
@@ -747,9 +748,10 @@ class ChatsStore implements Chats {
     const at = await this.remoteNote(path)
     return at ? await http.shareNote(chat, at.space, at.note) : false
   }
-  keepDraft(chat: string, text: string, as: string | null = this.account): void {
+  keepDraft(chat: string, text: string, late?: LateDraft): void {
+    const as = late ? late.as : this.account
     if (as !== null && as !== this.account) {
-      if (text) void this.keepFor(as, chat, text, false).catch(() => undefined)
+      if (text || late?.emptied) void this.keepFor(as, chat, text, false).catch(() => undefined)
       return
     }
     if ((this.drafts.get(chat) ?? '') === text) return

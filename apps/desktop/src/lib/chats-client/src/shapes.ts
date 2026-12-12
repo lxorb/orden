@@ -48,6 +48,10 @@ export interface Draft {
   account?: string
   kept?: boolean
 }
+export interface LateDraft {
+  as: string | null
+  emptied: boolean
+}
 export const draftKeyOf = (chat: string, parent?: string): string => (parent ? `${chat}/${parent}` : chat)
 export class OtherAccount extends Error {
   constructor() {
@@ -145,7 +149,7 @@ export interface Chats {
   linking(names: readonly string[]): Promise<Hit[]>
   history(chat: string, ask: HistoryAsk): Promise<Message[]>
   draft(chat: string): string
-  keepDraft(chat: string, text: string, as?: string | null): void
+  keepDraft(chat: string, text: string, late?: LateDraft): void
   offer(chat: string, text: string, more?: { parent?: string; note?: string }): void
   offers(listener: (offer: Offer) => void): () => void
   takeOffer(chat: string, parent?: string): Offer | null

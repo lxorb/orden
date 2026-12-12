@@ -1,5 +1,6 @@
 import type { Member, Who } from '@orden/chats'
 import { MOST_BODY } from '@orden/chats/limits'
+import type { LateDraft } from '../shapes'
 
 export type EnterDoes = 'send' | 'line' | 'editor'
 export function enterDoes(before: string, held: { shift: boolean; mod: boolean }): EnterDoes {
@@ -68,4 +69,27 @@ function fold(text: string): string {
 }
 export function asFile(words: string, name: string): File | null {
   return words.length > MOST_BODY ? new File([words], `${name}.md`, { type: 'text/markdown' }) : null
+}
+export class LateDrafts {
+  private as: string | null
+  private emptied = false
+  private own = false
+  constructor(private readonly here: () => string | null) {
+    this.as = here()
+  }
+  setting(apply: () => void): void {
+    this.own = true
+    try {
+      apply()
+    } finally {
+      this.own = false
+    }
+  }
+  changed(empty: boolean): void {
+    this.as = this.here()
+    this.emptied = empty && !this.own
+  }
+  get late(): LateDraft {
+    return { as: this.as, emptied: this.emptied }
+  }
 }

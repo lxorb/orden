@@ -19,7 +19,16 @@
   import { firstLine } from './body'
   import { host as chatsHost } from './host'
   import type { ChatPage } from './chat.svelte'
-  import { asFile, enterDoes, mentionAt, mentionChoices, mentionText, ordenAsked, type Special } from './compose'
+  import {
+    asFile,
+    enterDoes,
+    LateDrafts,
+    mentionAt,
+    mentionChoices,
+    mentionText,
+    ordenAsked,
+    type Special,
+  } from './compose'
   import { Glyph } from '../../../chat-kit/src/api'
   import MentionMenu from './MentionMenu.svelte'
   import NoteReach from './NoteReach.svelte'
@@ -49,7 +58,7 @@
     onpoll?: (send: (poll: Poll) => void) => void
   } = $props()
   const draftKey = $derived(draftKeyOf(page.id, parent))
-  let typedAs = store().accountId
+  const late = new LateDrafts(() => store().accountId)
   let host = $state<HTMLDivElement>()
   let editor = $state<Kit.EditorView | null>(null)
   let kit = $state.raw<typeof Kit | null>(null)
@@ -71,11 +80,14 @@
     const found = target ? chatsHost().linkTarget(path, target) : null
     return found && root ? insideSpace(root, found) : null
   }
+  function keepLate(words: string) {
+    store().keepDraft(draftKey, words, late.late)
+  }
   const keep = afterQuiet(() => {
     if (!editor) return
     const words = editor.state.doc.toString()
     dropped = linkedNote(words) ?? (words.trim() ? offered : null)
-    store().keepDraft(draftKey, words, typedAs)
+    keepLate(words)
   }, 600)
   const aside = $derived(parent ? null : page.aside)
   const choices = $derived(mention ? mentionChoices(mention.query, page.members, page.me, mention.from === 0) : [])
@@ -93,7 +105,7 @@
       gone = true
       keep.cancel()
       if (stop) stop()
-      else store().keepDraft(draftKey, text(), typedAs)
+      else keepLate(text())
       attachments.clear()
     }
   })
@@ -115,7 +127,7 @@
       onChange: (doc) => {
         empty = doc.length === 0
         if (doc.length) page.view.typed(parent)
-        typedAs = store().accountId
+        late.changed(doc.length === 0)
         keep()
       },
       onSelection: (one) => {
@@ -154,7 +166,7 @@
     })
     return () => {
       unoffer()
-      store().keepDraft(draftKey, made.state.doc.toString(), typedAs)
+      keepLate(made.state.doc.toString())
       made.destroy()
     }
   }
@@ -174,10 +186,13 @@
       early()
       return
     }
-    editor.dispatch({
-      changes: { from: 0, to: editor.state.doc.length, insert: words },
-      selection: { anchor: words.length },
-    })
+    const view = editor
+    late.setting(() =>
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: words },
+        selection: { anchor: words.length },
+      }),
+    )
   }
   export function focus(): void {
     focusing = !editor
