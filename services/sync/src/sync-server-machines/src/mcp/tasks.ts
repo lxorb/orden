@@ -579,47 +579,9 @@ function sourceOf(seen: readonly Space[]): string | null {
   const sources = [...new Set(seen.map(spaceSource).filter((one) => one !== null))]
   return sources.length ? sources.join(', ') : null
 }
-const ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  add_task: { text: 'title' },
-  update_task: { text: 'title' },
-}
-const KINDS: Readonly<Record<string, string>> = {
-  string: 'words',
-  boolean: 'true or false',
-  integer: 'a whole number',
-  object: 'an object',
-  array: 'a list of words',
-}
-function fits(type: string, value: unknown): boolean {
-  if (value === null) return true
-  if (type === 'string') return typeof value === 'string'
-  if (type === 'boolean') return typeof value === 'boolean'
-  if (type === 'integer') return Number.isInteger(value)
-  if (type === 'array') return Array.isArray(value) && value.every((one) => typeof one === 'string')
-  return typeof value === 'object' && !Array.isArray(value)
-}
-function refusedArguments(name: string, args: Args): string | null {
-  const properties: Readonly<Record<string, { type: string }>> =
-    TASK_TOOLS.find((one) => one.name === name)?.inputSchema.properties ?? {}
-  const aliases = ALIASES[name] ?? {}
-  const typeOf = (key: string) => (Object.hasOwn(properties, key) ? properties[key]?.type : undefined)
-  const keyOf = (key: string) => (Object.hasOwn(aliases, key) ? aliases[key] : key) ?? key
-  const unknown = Object.keys(args).filter((key) => typeOf(keyOf(key)) === undefined)
-  if (unknown.length) return `${name} takes no ${unknown.join(', ')}.`
-  for (const [alias, key] of Object.entries(aliases)) {
-    if (args[alias] != null && args[key] != null) return `${name} takes ${key} or ${alias}, not both.`
-  }
-  for (const [key, value] of Object.entries(args)) {
-    const type = typeOf(keyOf(key)) ?? 'object'
-    if (!fits(type, value)) return `${name} takes ${key} as ${KINDS[type] ?? type}.`
-  }
-  return null
-}
 export async function callTaskTool(env: Env, token: TokenRow, name: string, args: Args): Promise<string> {
   const run = RUNS[name]
   if (!run) return `No tool called ${name}.`
-  const refused = refusedArguments(name, args)
-  if (refused) return refused
   const seen: Space[] = []
   try {
     const answer = JSON.stringify(await run(env, token, args, seen))

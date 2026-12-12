@@ -48,13 +48,14 @@ export const TOOLS = [
   {
     name: 'list_spaces',
     description: 'List the spaces in this account.',
-    inputSchema: { type: 'object', properties: {} },
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
   },
   {
     name: 'list_notes',
     description: 'List the notes and folders in a space. A folder ends in /.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: { space: { type: 'string', description: 'Space name or id.' } },
       required: ['space'],
     },
@@ -64,6 +65,7 @@ export const TOOLS = [
     description: 'Read one note.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         space: { type: 'string' },
         path: { type: 'string', description: 'Path inside the space, such as ideas/plan.md' },
@@ -76,6 +78,7 @@ export const TOOLS = [
     description: 'Find notes containing some text.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: { query: { type: 'string' }, space: { type: 'string' } },
       required: ['query'],
     },
@@ -85,6 +88,7 @@ export const TOOLS = [
     description: 'List the notes that link to one note.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         space: { type: 'string' },
         path: { type: 'string', description: 'Path inside the space, such as ideas/plan.md' },
@@ -98,6 +102,7 @@ export const TOOLS = [
       'Create or replace a note. Its title is its file name, so do not start a new note with a heading that repeats it. A picture goes in with add_picture, or as ![description](data:image/png;base64,…): it is uploaded like a paste and written as its https://orden.so/i/ address, which read_picture shows. A picture named by a path on your own computer never reaches Orden, so the note is not saved. Refused while the token is read-only, and in a space that was shared to read.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         space: { type: 'string' },
         path: { type: 'string' },
@@ -112,6 +117,7 @@ export const TOOLS = [
       'Put a picture into a note, the one way a picture goes in: it is stored in Orden like a paste and written as its https://orden.so/i/ address. data is its bytes in base64 or a data: address. It goes after `at` ({heading}, {quote}, {start: true} or {end: true}), at the end when left out; alt says what it shows, width and height are pixels.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         space: { type: 'string' },
         path: { type: 'string' },
@@ -148,10 +154,9 @@ async function sharedNote(env: Env, space: Space, note: string): Promise<boolean
     .first()
   return row !== null
 }
-function text(args: Record<string, unknown>, name: string): string | undefined | null {
+function text(args: Record<string, unknown>, name: string): string | undefined {
   const value = args[name]
-  if (value === undefined || value === null) return undefined
-  return typeof value === 'string' ? value : null
+  return typeof value === 'string' ? value : undefined
 }
 async function findSpace(env: Env, userId: string, wanted: string): Promise<Space | string | null> {
   const all = await spacesFor(env, userId)
@@ -182,7 +187,6 @@ export async function noteBody(env: Env, spaceId: string, noteId: string): Promi
 }
 export async function askedSpace(env: Env, userId: string, args: Record<string, unknown>): Promise<Space | string> {
   const wanted = text(args, 'space')
-  if (wanted === null) return 'The space has to be a name or an id.'
   if (!wanted?.trim()) return 'Which space?'
   return (await findSpace(env, userId, wanted)) ?? `No space called ${wanted}.`
 }
@@ -240,7 +244,6 @@ async function readNote(env: Env, space: Space, args: Record<string, unknown>, s
 }
 async function searchNotes(env: Env, scope: Space[], args: Record<string, unknown>, shut: Shut): Promise<string> {
   const asked = text(args, 'query')
-  if (asked === null) return 'The query has to be text.'
   const needle = (asked ?? '').toLowerCase()
   if (!needle) return 'Give me something to look for.'
   if (needle.length > LONGEST_QUERY) return `A search is at most ${LONGEST_QUERY} characters.`
@@ -382,7 +385,6 @@ async function writeNote(
   if (!path) return 'That is not a note path.'
   if (hiddenPath(path)) return HIDDEN(path)
   const asked = text(args, 'content')
-  if (asked === null) return 'The content has to be text.'
   const content = await picturesWritten(env, space.id, maker, path, asked ?? '', await noteNow(env, space, path))
   const put = await putNote(env, space, path, content, device, undefined, undefined, maker)
   if (put === MOVED) return changedWhileWriting(path)

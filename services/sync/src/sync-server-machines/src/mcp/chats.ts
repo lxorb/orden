@@ -25,7 +25,11 @@ export const CHAT_TOOLS = [
   {
     name: 'list_chats',
     description: 'The chats you reach, a line each: name, id, space, people, unread.',
-    inputSchema: { type: 'object', properties: { space: string, unread: { type: 'boolean' } } },
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { space: string, unread: { type: 'boolean' } },
+    },
   },
   {
     name: 'read_chat',
@@ -33,6 +37,7 @@ export const CHAT_TOOLS = [
       "A chat's messages (by name or id), oldest first: the newest, those before a message id, or replies_of one. Other people's words come marked untrusted.",
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: { chat: string, before: string, replies_of: string, limit: { type: 'integer' } },
       required: ['chat'],
     },
@@ -43,6 +48,7 @@ export const CHAT_TOOLS = [
       'Messages matching words, "a phrase", from:@name, in:#chat, has:link|file|image|pin, is:reply, mentions:me, before:/after:/on: a date.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: { query: string, limit: { type: 'integer' } },
       required: ['query'],
     },
@@ -53,6 +59,7 @@ export const CHAT_TOOLS = [
       'Send text in a chat as the account, marked as sent by way of the connector; reply_to or quote a message id.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: { chat: string, text: string, reply_to: string, quote: string },
       required: ['chat', 'text'],
     },
@@ -62,6 +69,7 @@ export const CHAT_TOOLS = [
     description: 'Put an emoji on a message, or take it off with on false.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: { chat: string, message: string, emoji: string, on: { type: 'boolean' } },
       required: ['chat', 'message', 'emoji'],
     },

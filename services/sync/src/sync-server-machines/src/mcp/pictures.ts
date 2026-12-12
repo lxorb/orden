@@ -12,6 +12,7 @@ export const PICTURE_TOOLS = [
       'Look at a picture a note shows. Give its address as the note writes it, such as https://orden.so/i/<hash>.png.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: { address: { type: 'string' } },
       required: ['address'],
     },

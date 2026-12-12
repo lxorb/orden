@@ -227,9 +227,9 @@ describe('what a tool is given', () => {
   })
   test('an argument of the wrong kind is said to be one', async () => {
     const key = await connector()
-    expect(await tool(key, 'list_notes', { space: 5 })).toContain('name or an id')
-    expect(await tool(key, 'read_note', { space: 'Work', path: { a: 1 } })).toContain('not a note path')
-    expect(await tool(key, 'search_notes', { query: [] })).toContain('has to be text')
+    expect(await tool(key, 'list_notes', { space: 5 })).toBe('list_notes takes space as words.')
+    expect(await tool(key, 'read_note', { space: 'Work', path: { a: 1 } })).toBe('read_note takes path as words.')
+    expect(await tool(key, 'search_notes', { query: [] })).toBe('search_notes takes query as words.')
   })
   test('a tool nobody has is named back', async () => {
     expect(await tool(await connector(), 'drop_everything')).toContain('No tool called')
