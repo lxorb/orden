@@ -56,7 +56,7 @@ test('opens as a tab not saved: nothing written, no row in the list', async () =
 test('saved, is its .term in the folder given, a row in the list, and the same session', async () => {
   inFront('/mine')
   const rows = vi.spyOn(workspace, 'showEntry')
-  vi.spyOn(workspace, 'writableAt').mockResolvedValue(true)
+  vi.spyOn(workspace, 'takesWritesAt').mockResolvedValue(true)
   vi.spyOn(workspace, 'nestFor').mockResolvedValue(undefined)
   const tab = await openOnline()
   if (!tab) throw new Error('no tab')
@@ -70,7 +70,7 @@ test('saved, is its .term in the folder given, a row in the list, and the same s
 test('is never written into a space shared to be read', async () => {
   readOnly.add('/theirs')
   inFront('/theirs')
-  vi.spyOn(workspace, 'writableAt').mockResolvedValue(true)
+  vi.spyOn(workspace, 'takesWritesAt').mockResolvedValue(true)
   vi.spyOn(workspace, 'nestFor').mockResolvedValue(undefined)
   const tab = await openOnline()
   if (!tab) throw new Error('no tab')
@@ -79,7 +79,7 @@ test('is never written into a space shared to be read', async () => {
 })
 test('renamed before it is saved, is saved under that name', async () => {
   inFront('/mine')
-  vi.spyOn(workspace, 'writableAt').mockResolvedValue(true)
+  vi.spyOn(workspace, 'takesWritesAt').mockResolvedValue(true)
   vi.spyOn(workspace, 'nestFor').mockResolvedValue(undefined)
   const tab = await openOnline()
   if (!tab) throw new Error('no tab')

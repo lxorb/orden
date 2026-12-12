@@ -477,7 +477,7 @@ class Workspace {
     this.saving.hurry()
     if (!viewport.touch) return
     const shown = new Set(this.panes.all.map((one) => one.activeTabId))
-    for (const tab of this.tabs) if (!shown.has(tab.id) && unsaved(tab)) void this.save(tab)
+    for (const tab of this.tabs) if (!shown.has(tab.id) && unsaved(tab)) void this.save(tab, undefined, undefined, true)
   })
   readonly layouts = new Layouts()
   panel = $state<Panel | null>(null)
@@ -1626,7 +1626,7 @@ class Workspace {
         return
       }
     }
-    if (!isWebTarget(path) && !(await this.writableAt(path))) {
+    if (!isWebTarget(path) && !(await import('../../sharing/src/api')).canWriteAt(path)) {
       await this.browseOldWebsite(path, how)
       return
     }
@@ -1682,7 +1682,7 @@ class Workspace {
   }
   async convertWebsites(): Promise<number> {
     const root = this.activeSpace?.root
-    if (!root || !(await this.writableAt(root))) return 0
+    if (!root || !(await import('../../sharing/src/api')).canWriteAt(root)) return 0
     return services().sites.convertWebsites(this)
   }
   openWebsite(inPrivate = false) {
@@ -1741,7 +1741,7 @@ class Workspace {
   async createWebsite(folder?: string, named?: string) {
     if (viewport.touch) return
     const dir = folder ?? this.activeSpace?.root
-    if (!dir || !(await this.writableAt(dir))) return
+    if (!dir || !(await this.takesWritesAt(dir))) return
     if (named === undefined && this.startNaming('web', dir)) return
     const path = await services().sites.newSite(this, dir, named)
     this.undone.record({ kind: 'create', path })
@@ -1774,13 +1774,15 @@ class Workspace {
     const named = title.trim()
     if (named && tab.name !== named) tab.name = named
   }
-  async save(tab: Tab, folder?: string, file?: string): Promise<string | null> {
+  async save(tab: Tab, folder?: string, file?: string, unasked = false): Promise<string | null> {
     if (!isUnsaved(tab.note) || tab.inPrivate || this.keeping.has(tab.id)) return null
     this.keep(tab.id)
     this.keeping.add(tab.id)
     try {
       const dir = folder ?? (await this.draftHome(tab.note.home))
-      if (dir === null || !(await this.writableAt(dir))) return null
+      if (dir === null) return null
+      const { canWriteAt } = await import('../../sharing/src/api')
+      if (!(unasked ? canWriteAt(dir) : await this.takesWritesAt(dir))) return null
       await this.nestFor(dir, [])
       const claim = (path: string, run: () => Promise<NoteDoc | null>) => this.opened.opening(path, run)
       const saved =
@@ -1834,7 +1836,7 @@ class Workspace {
   }
   async createPages(folder?: string, named?: string) {
     const dir = folder ?? this.activeSpace?.root
-    if (!dir || !(await this.writableAt(dir))) return
+    if (!dir || !(await this.takesWritesAt(dir))) return
     if (named === undefined && this.startNaming('pages', dir)) return
     const { blankPages } = await import('@orden/markdown/pages')
     const { modes } = await import('../../modes/src/api')
@@ -2066,7 +2068,7 @@ class Workspace {
     const name = nameOf(from)
     const target = joinPath(intoFolder, name)
     if (samePath(target, from) || within(from, intoFolder) !== null) return
-    if (!(await this.writableAt(from, intoFolder))) return
+    if (!(await this.takesWritesAt(from, intoFolder))) return
     if (!asked && (await mayLeaveShared([from], intoFolder)) === false) return
     const leaving = spaceHolding(this.spaces, from)
     const away =
@@ -2459,7 +2461,7 @@ class Workspace {
   }
   async restoreVersion(text: string, target?: Tab) {
     const path = (target ?? this.active)?.path
-    if (path && !(await this.writableAt(path))) return
+    if (path && !(await this.takesWritesAt(path))) return
     this.saving.restoreVersion(text, target)
   }
   get worthKeeping(): { key: string; path: string; text: string; revision: number }[] {
@@ -2553,7 +2555,8 @@ class Workspace {
     return this.undone.step(() => this.movingMany(paths, intoFolder, undoing, may !== null))
   }
   private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked = undoing): Promise<boolean> {
-    if (!(await this.writableAt(intoFolder, ...paths))) {
+    const { canWriteAt } = await import('../../sharing/src/api')
+    if (![intoFolder, ...paths].every((path) => canWriteAt(path))) {
       const copying =
         (await this.takesWritesAt(intoFolder)) &&
         !undoing &&
@@ -2622,7 +2625,7 @@ class Workspace {
     })
   }
   async duplicateMany(paths: string[]) {
-    const writable = await this.writableOf(paths)
+    const writable = await this.takesWritesOf(paths)
     if (!(await this.mayChange('Duplicate', writable))) return
     const { copyRows } = await import('./copying')
     const rows = outermost(writable).map((from) => ({
@@ -2671,13 +2674,14 @@ class Workspace {
   async removeMany(paths: string[], asked = false): Promise<void> {
     const going = this.deletable(paths)
     if (!asked && this.asksFor('confirmDelete', going)) {
-      const writable = await this.writableOf(going)
+      const { canWriteAt } = await import('../../sharing/src/api')
+      const writable = going.filter((path) => canWriteAt(path))
       if (!(await (await import('./asking')).mayChangePaths('Delete', writable))) return
     }
     return this.undone.step(() => this.removingMany(paths))
   }
   private async removingMany(paths: string[]) {
-    const going = (await import('./binning')).widened(this, await this.writableOf(this.deletable(paths)))
+    const going = (await import('./binning')).widened(this, await this.takesWritesOf(this.deletable(paths)))
     this.clearSelection()
     if (!going.length) return
     for (const { path } of going) this.hideEntry(path)
@@ -2702,19 +2706,17 @@ class Workspace {
     const { failed } = await import('./notices.svelte')
     failed.tell(() => void this.removeMany(stayed, true))
   }
-  private async writableAt(...paths: string[]): Promise<boolean> {
-    const { canWriteAt } = await import('../../sharing/src/api')
-    return paths.every((path) => canWriteAt(path))
+  async takesWritesAt(...paths: string[]): Promise<boolean> {
+    return (await this.takesWritesOf(paths)).length === paths.length
   }
-  private async takesWritesAt(folder: string): Promise<boolean> {
-    if (await this.writableAt(folder)) return true
-    const { gateNote } = await import('./notices.svelte')
-    gateNote.show(SHARED_TO_READ)
-    return false
-  }
-  private async writableOf(paths: readonly string[]): Promise<string[]> {
+  private async takesWritesOf(paths: readonly string[]): Promise<string[]> {
     const { canWriteAt } = await import('../../sharing/src/api')
-    return paths.filter((path) => canWriteAt(path))
+    const writable = paths.filter((path) => canWriteAt(path))
+    if (writable.length < paths.length) {
+      const { gateNote } = await import('./notices.svelte')
+      gateNote.show(SHARED_TO_READ)
+    }
+    return writable
   }
   deletable(paths: readonly string[]): string[] {
     return outermost([...paths]).filter((path) => !this.keepsArchived(path))
@@ -2878,14 +2880,14 @@ class Workspace {
   }
   async createNote(folder?: string, named?: string) {
     const dir = folder ?? this.activeSpace?.root
-    if (!dir || !(await this.writableAt(dir))) return
+    if (!dir || !(await this.takesWritesAt(dir))) return
     if (named === undefined && this.startNaming('note', dir)) return
     const name = await this.freeNameOnDisk(dir, named ?? PLACEHOLDER.note)
     await this.made(dir, 'note', name, '', named === undefined)
   }
   async noteFrom(text: string, folder?: string): Promise<string | null> {
     const dir = folder ?? this.activeSpace?.root
-    if (!dir || !(await this.writableAt(dir))) return null
+    if (!dir || !(await this.takesWritesAt(dir))) return null
     const stem = nameFromContent(text) ?? UNTITLED
     const path = joinPath(dir, await this.freeNameOnDisk(dir, `${stem}.md`))
     this.showEntry(this.freshEntry(path, false))
@@ -2896,7 +2898,7 @@ class Workspace {
   }
   async createCanvas(folder?: string, named?: string) {
     const dir = folder ?? this.activeSpace?.root
-    if (!dir || !(await this.writableAt(dir))) return
+    if (!dir || !(await this.takesWritesAt(dir))) return
     if (named === undefined && this.startNaming('canvas', dir)) return
     const { blankCanvas } = await import('@orden/markdown/canvas')
     const name = await this.freeNameOnDisk(dir, named ?? PLACEHOLDER.canvas)
@@ -2905,7 +2907,7 @@ class Workspace {
   createInside(path: string, make = (folder: string): unknown => this.createNote(folder)): Promise<void> {
     return this.undone.step(async () => {
       const entry = this.entryAt(path)
-      if (!entry || !(await this.writableAt(path))) return
+      if (!entry || !(await this.takesWritesAt(path))) return
       const folder = entry.is_dir ? path : folderFor(path)
       if (samePath(folder, path) && !entry.is_dir) return
       if (!entry.is_dir) await this.undone.within(() => this.moveMany([], folder))
@@ -3001,7 +3003,7 @@ class Workspace {
       const clean = name.trim()
       if (!clean || clean.includes('/') || clean.includes('\\')) return
       const target = joinPath(folderOf(path), clean)
-      if (sameSpelling(target, path) || !(await this.writableAt(path))) return
+      if (sameSpelling(target, path) || !(await this.takesWritesAt(path))) return
       await this.saving.holdingUnder(path, () => this.renameFile(path, target, true))
     })
   }
@@ -3089,7 +3091,7 @@ class Workspace {
     return this.undone.step(() => this.removing(asked, folder))
   }
   private async removing(asked: string, folder: boolean) {
-    if (this.keepsArchived(asked) || !(await this.writableAt(asked))) return
+    if (this.keepsArchived(asked) || !(await this.takesWritesAt(asked))) return
     const { path, isFolder } = (await import('./binning')).widened(this, [asked], folder)[0] ?? {
       path: asked,
       isFolder: folder,
@@ -3294,7 +3296,7 @@ class Workspace {
     if (safe === null) return null
     const path = insideSpace(root, safe)
     if (await onDisk(path)) return path
-    if (!(await this.writableAt(path))) return null
+    if (!(await this.takesWritesAt(path))) return null
     await writeFile(path, '')
     await this.loadTree()
     return path
@@ -3310,7 +3312,7 @@ class Workspace {
   }
   async createUniqueNote(folder?: string) {
     const dir = folder ?? this.activeSpace?.root
-    if (!dir || !(await this.writableAt(dir))) return
+    if (!dir || !(await this.takesWritesAt(dir))) return
     const name = await this.freeNameOnDisk(dir, `${noteId()}.md`)
     await this.made(dir, 'note', name, '', true)
   }
