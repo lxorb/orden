@@ -19,6 +19,7 @@ export interface ChatPush {
   reason: ChatPushReason
   text: 'yes' | 'no'
   to?: string
+  parent?: string
 }
 export const LONGEST_PUSH_TEXT = 240
 const REASONS: readonly ChatPushReason[] = ['mention', 'reply', 'direct', 'all', 'reminder']
@@ -31,11 +32,11 @@ export function pushText(body: string): string {
   if (letters.length <= LONGEST_PUSH_TEXT) return line
   return `${letters.slice(0, LONGEST_PUSH_TEXT - 1).join('')}…`
 }
-export const chatPushLink = (chat: string, message?: string, as?: string): string =>
+export const chatPushLink = (chat: string, message?: string, as?: string, parent?: string): string =>
   message === undefined
     ? `${PREFIX}${chat}`
-    : `${PREFIX}${chat}?message=${message}${as === undefined ? '' : `&as=${as}`}`
-export function chatPushLinkOf(url: string): { chat: string; message?: string; as?: string } | null {
+    : `${PREFIX}${chat}?message=${message}${as === undefined ? '' : `&as=${as}`}${parent === undefined ? '' : `&parent=${parent}`}`
+export function chatPushLinkOf(url: string): { chat: string; message?: string; as?: string; parent?: string } | null {
   if (!url.startsWith(PREFIX)) return null
   const [chat, query, ...rest] = url.slice(PREFIX.length).split('?')
   if (rest.length > 0 || !isChatId(chat)) return null
@@ -43,9 +44,10 @@ export function chatPushLinkOf(url: string): { chat: string; message?: string; a
   const asked = new URLSearchParams(query)
   const message = asked.get('message')
   const as = asked.get('as')
+  const parent = asked.get('parent')
   if (message === null) return { chat }
-  if (!MESSAGE.test(message) || (as !== null && !MESSAGE.test(as))) return null
-  return { chat, message, ...(as === null ? {} : { as }) }
+  if (!MESSAGE.test(message) || [as, parent].some((one) => one !== null && !MESSAGE.test(one))) return null
+  return { chat, message, ...(as === null ? {} : { as }), ...(parent === null ? {} : { parent }) }
 }
 export function chatPushOf(data: unknown): ChatPush | null {
   if (typeof data !== 'object' || data === null) return null
@@ -58,8 +60,10 @@ export function chatPushOf(data: unknown): ChatPush | null {
   if (typeof message !== 'string' || !MESSAGE.test(message)) return null
   if (typeof seq !== 'string' || !WHOLE.test(seq) || typeof at !== 'string' || !WHOLE.test(at)) return null
   if (text !== 'yes' && text !== 'no') return null
-  const { to } = one
-  if (to !== undefined && (typeof to !== 'string' || !MESSAGE.test(to))) return null
+  const { to, parent } = one
+  if ([to, parent].some((named) => named !== undefined && (typeof named !== 'string' || !MESSAGE.test(named)))) {
+    return null
+  }
   return {
     kind: 'chat',
     v: '1',
@@ -74,7 +78,8 @@ export function chatPushOf(data: unknown): ChatPush | null {
     from,
     reason,
     text,
-    ...(to === undefined ? {} : { to }),
+    ...(typeof to === 'string' ? { to } : {}),
+    ...(typeof parent === 'string' ? { parent } : {}),
   }
 }
 export interface PushQuiet {

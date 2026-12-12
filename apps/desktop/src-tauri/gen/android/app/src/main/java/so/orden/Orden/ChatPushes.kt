@@ -16,6 +16,7 @@ data class ChatPush(
   val reason: String,
   val text: Boolean,
   val to: String = "",
+  val parent: String = "",
 )
 
 data class PushHours(val days: Set<Int>, val from: Int, val to: Int)
@@ -56,14 +57,18 @@ object ChatPushes {
     val reason = data["reason"]?.takeIf { it in REASONS } ?: return null
     val text = data["text"]?.takeIf { it == "yes" || it == "no" } ?: return null
     val to = data["to"]
-    if (to != null && !MESSAGE.matches(to)) return null
+    val parent = data["parent"]
+    if (listOf(to, parent).any { it != null && !MESSAGE.matches(it) }) return null
     return ChatPush(
       id, title, body, chat, space, message, seq.toLong(), at.toLong(), from, reason, text == "yes", to ?: "",
+      parent ?: "",
     )
   }
 
-  fun link(chat: String, message: String, to: String = ""): String =
-    "orden-chat://chat/$chat?message=$message" + if (to.isEmpty()) "" else "&as=$to"
+  fun link(chat: String, message: String, to: String = "", parent: String = ""): String =
+    "orden-chat://chat/$chat?message=$message" +
+      (if (to.isEmpty()) "" else "&as=$to") +
+      (if (parent.isEmpty()) "" else "&parent=$parent")
 
   fun chatOf(link: String): String =
     link.removePrefix("orden-chat://chat/").substringBefore('?').takeIf { CHAT.matches(it) } ?: ""

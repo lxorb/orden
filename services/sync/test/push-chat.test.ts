@@ -166,6 +166,12 @@ describe('a chat push', () => {
       const got = await says(owner, post('Reading it now', { parent: first.message }))
       expect(got.map((one) => [one.token, one.data.reason])).toEqual([['writer-chat', 'reply']])
     })
+    test('names the thread it was written in, and a message of the chat names none (lxorb/orden-issues#2198)', async () => {
+      const first = post('Draft is up', { mentions: [`user:${ids.writer}`] })
+      expect(chatPushOf((await says(owner, first))[0]?.data)?.parent).toBeUndefined()
+      const got = await says(owner, post('Reading it now', { parent: first.message, mentions: [`user:${ids.writer}`] }))
+      expect(chatPushOf(got[0]?.data)?.parent).toBe(first.message)
+    })
   })
   describe('for a message that names nobody', () => {
     test('is not sent in a chat of more than two', async () => {

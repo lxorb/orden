@@ -64,6 +64,15 @@ class ChatPushesTest {
   }
 
   @Test
+  fun aPushNamesTheThreadOfItsMessageAndItsLinkCarriesIt() {
+    assertEquals("m0", ChatPushes.of(push + ("parent" to "m0"))?.parent)
+    assertEquals("", ChatPushes.of(push)?.parent)
+    assertNull(ChatPushes.of(push + ("parent" to "a/b")))
+    assertEquals("orden-chat://chat/$chat?message=m1&as=u2&parent=m0", ChatPushes.link(chat, "m1", "u2", "m0"))
+    assertEquals("orden-chat://chat/$chat?message=m1&parent=m0", ChatPushes.link(chat, "m1", "", "m0"))
+  }
+
+  @Test
   fun aReminderPushIsRead() {
     assertEquals("reminder", ChatPushes.of(push + ("reason" to "reminder"))?.reason)
   }

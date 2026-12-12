@@ -25,6 +25,10 @@ describe('the chat push a phone receives', () => {
     expect(chatPushOf({ ...PUSH, to: 'u2' })).toEqual({ ...PUSH, to: 'u2' })
     expect(chatPushOf({ ...PUSH, to: 'not an id' })).toBeNull()
   })
+  test('names the thread its message is in, and is read without it for a message of the chat (lxorb/orden-issues#2198)', () => {
+    expect(chatPushOf({ ...PUSH, parent: 'msg0' })).toEqual({ ...PUSH, parent: 'msg0' })
+    expect(chatPushOf({ ...PUSH, parent: 'a/b' })).toBeNull()
+  })
   test.each(['kind', 'v', 'chat', 'space', 'message', 'seq', 'at', 'from', 'reason', 'text', 'title', 'body', 'id'])(
     'is refused without its %s',
     (key) => {
@@ -60,6 +64,12 @@ describe('the link a chat push opens', () => {
     expect(chatPushLink(CHAT, 'msg1', 'u2')).toBe(`orden-chat://chat/${CHAT}?message=msg1&as=u2`)
     expect(chatPushLinkOf(chatPushLink(CHAT, 'msg1', 'u2'))).toEqual({ chat: CHAT, message: 'msg1', as: 'u2' })
     expect(chatPushLinkOf(`orden-chat://chat/${CHAT}?message=msg1&as=a/b`)).toBeNull()
+  })
+  test('names the thread of its message, when the push did (lxorb/orden-issues#2198)', () => {
+    const link = chatPushLink(CHAT, 'msg1', 'u2', 'msg0')
+    expect(link).toBe(`orden-chat://chat/${CHAT}?message=msg1&as=u2&parent=msg0`)
+    expect(chatPushLinkOf(link)).toEqual({ chat: CHAT, message: 'msg1', as: 'u2', parent: 'msg0' })
+    expect(chatPushLinkOf(`orden-chat://chat/${CHAT}?message=msg1&parent=a/b`)).toBeNull()
   })
   test('is refused for another scheme, another chat id or a message that is not an id', () => {
     expect(chatPushLinkOf(`orden://chat/${CHAT}`)).toBeNull()

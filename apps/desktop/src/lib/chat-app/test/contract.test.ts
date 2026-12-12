@@ -153,4 +153,16 @@ describe('the Orden Chat shell', () => {
     )
     expect(answered).toEqual([{ body: 'mine', account: 'u2' }, { body: 'older' }, { body: 'kept', account: 'gone' }])
   })
+  test('a reply typed on a push of a message in a thread goes into that thread (lxorb/orden-issues#2198)', async () => {
+    const nav = new ChatNav()
+    const answered: { body: string; account?: string; parent?: string }[] = []
+    const store = {
+      ready: true,
+      list: CHATS,
+      answer: (_chat: string, draft: { body: string; account?: string; parent?: string }) =>
+        Promise.resolve(answered.push(draft) > 0),
+    }
+    await openHanded({ link: `orden-chat://chat/${B}?message=m9&as=u2&parent=m1`, reply: 'in it' }, nav, store)
+    expect(answered).toEqual([{ body: 'in it', account: 'u2', parent: 'm1' }])
+  })
 })
