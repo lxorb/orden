@@ -6,7 +6,7 @@ use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager as _};
 
-use super::reach::{judged, Explored, Fences, Use};
+use super::reach::{judged, refusals, Explored, Fences, Refusal, Use};
 
 const MOST_LISTED: usize = 100_000;
 const MOST_PEEKED: u64 = 48 * 1024 * 1024;
@@ -35,6 +35,7 @@ pub struct Listing {
     pub own: bool,
     pub spaces: bool,
     pub cut: bool,
+    pub refused: Vec<Refusal>,
 }
 pub(super) fn millis(at: SystemTime) -> u64 {
     at.duration_since(UNIX_EPOCH)
@@ -121,6 +122,7 @@ pub async fn explorer_list(app: AppHandle, path: String) -> Result<Listing, Stri
             own: fences.in_own(&folder, &orden_base::paths::real),
             spaces: fences.in_spaces(&folder),
             cut,
+            refused: refusals(&fences, &orden_base::paths::real),
         })
     })
     .await

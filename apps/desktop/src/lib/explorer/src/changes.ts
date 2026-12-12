@@ -3,7 +3,7 @@ import { freePath } from '@orden/markdown/paths'
 import { message, prompt } from '../../ui-kit/src/api'
 import { fileAsking, fileClipboard, notices, SHARED_TO_READ, workspace } from '../../workspace/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { folderOf, nameOf, invoke, joinPath, samePath } from '../../platform/src/api'
+import { folderOf, nameOf, invoke, joinPath, samePath, within } from '../../platform/src/api'
 import type { OutsideStep } from '../../file-undo/src/api'
 import {
   type Clash,
@@ -35,11 +35,8 @@ const split = (paths: readonly string[]): { inside: string[]; outside: string[] 
 })
 function refused(view: ExplorerView, folder: string): string | null {
   if (!canWriteAt(folder)) return SHARED_TO_READ
-  const listing = view.listing
-  const shown = !!listing && samePath(folder, listing.path)
-  if (shown && listing.own) return `${folder} is in Orden's own folder, with the agents' grants and the sites' cookies`
-  const holdsSpaces = (shown && listing.spaces) || workspace.spaces.some((one) => samePath(folderOf(one.root), folder))
-  return holdsSpaces && !inASpace(folder) ? `${folder} is in your spaces: the file list changes those` : null
+  if (inASpace(folder)) return null
+  return view.listing?.refused.find((one) => within(one.path, folder) !== null)?.said ?? null
 }
 export const landsIn = (view: ExplorerView, folder: string): boolean => refused(view, folder) === null
 export const changeable = (view: ExplorerView): boolean => !!view.listing && landsIn(view, view.listing.path)

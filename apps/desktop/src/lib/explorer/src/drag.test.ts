@@ -80,10 +80,13 @@ describe("a file explorer's drag", () => {
   test('is offered only a folder that takes changes to land in', () => {
     const outside = transfer()
     startDrag(dragEvent(outside), ['/home/me/Downloads/a.zip'])
-    const showing = (path: string, more: { own?: boolean; spaces?: boolean } = {}) => ({
-      listing: { path, own: false, spaces: false, ...more },
+    const fenced = (...paths: string[]) => paths.map((path) => ({ path, said: `${path} is fenced` }))
+    const roots = fenced('/home/me/Orden/.orden', '/home/me/.config/orden', '/home/me/Orden')
+    const showing = (path: string, more: { own?: boolean; spaces?: boolean } = {}, refused = roots) => ({
+      listing: { path, own: false, spaces: false, ...more, refused },
     })
     const downloads = showing('/home/me/Downloads')
+    const agents = showing('/home/me/.config/orden/agents', { own: true })
     const landings = [
       [downloads, '/home/me/Music'],
       [downloads, '/home/me/Orden/Shared/Plans'],
@@ -91,6 +94,11 @@ describe("a file explorer's drag", () => {
       [showing('/home/me/Orden', { spaces: true }), '/home/me/Orden'],
       [downloads, '/home/me/Orden'],
       [downloads, '/home/me/Orden/Work'],
+      [agents, '/home/me/.config/orden'],
+      [agents, '/home/me/.config/orden/agents/Claude'],
+      [agents, '/home/me/.config'],
+      [downloads, '/home/me/.config/orden/sites/cookies'],
+      [downloads, '/home/me/Orden/.orden/Notes'],
     ].map(([view, folder]) => {
       const prevent = vi.fn()
       return [
@@ -105,6 +113,11 @@ describe("a file explorer's drag", () => {
       [false, false],
       [false, false],
       [true, true],
+      [false, false],
+      [false, false],
+      [true, true],
+      [false, false],
+      [false, false],
     ])
   })
 })

@@ -45,6 +45,7 @@ vi.mock('./commands', async (original) => ({
       path,
       parent: null,
       own: false,
+      refused: [],
       spaces: false,
       cut: false,
       entries: readdirSync(path).map((name) => described(join(path, name), name)),

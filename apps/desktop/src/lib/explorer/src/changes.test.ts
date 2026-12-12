@@ -94,7 +94,15 @@ const {
 } = await import('./changes')
 function view(path = '/home/me/Downloads') {
   return {
-    listing: { path, own: false, spaces: false, entries: [], parent: null, cut: false },
+    listing: {
+      path,
+      own: false,
+      spaces: false,
+      entries: [],
+      parent: null,
+      cut: false,
+      refused: [] as { path: string; said: string }[],
+    },
     names: [] as string[],
     renaming: null as string | null,
     reload: vi.fn(() => Promise.resolve()),
@@ -189,21 +197,23 @@ describe("a file explorer's changes", () => {
     expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'], false)
     expect(crate.trashPaths).not.toHaveBeenCalled()
   })
-  test('change nothing in a folder of Orden’s own or in the folder that holds the spaces, and say why', async () => {
+  test('change nothing in a folder of Orden’s own or in the folder that holds the spaces, and say why in the engine’s words', async () => {
+    const ownSaid = '/home/me/.config/orden is fenced, as the engine says'
+    const spacesSaid = '/home/me/Orden holds the spaces, as the engine says'
     const own = view('/home/me/.config/orden')
     own.listing.own = true
+    own.listing.refused = [{ path: '/home/me/.config/orden', said: ownSaid }]
     await trash(own as never, ['/home/me/.config/orden/agents.json'])
     await removeForGood(own as never, ['/home/me/.config/orden/agents.json'])
     const spaces = view('/home/me/Orden')
     spaces.listing.spaces = true
+    spaces.listing.refused = [{ path: '/home/me/Orden', said: spacesSaid }]
     await trash(spaces as never, ['/home/me/Orden/Work'])
     await newFolder(spaces as never)
     expect(crate.trashPaths).not.toHaveBeenCalled()
     expect(crate.deleteForGood).not.toHaveBeenCalled()
     expect(workspace.removeMany).not.toHaveBeenCalled()
     expect(crate.makeIn).not.toHaveBeenCalled()
-    const ownSaid = "/home/me/.config/orden is in Orden's own folder, with the agents' grants and the sites' cookies"
-    const spacesSaid = '/home/me/Orden is in your spaces: the file list changes those'
     expect([own.tell.mock.calls, spaces.tell.mock.calls]).toEqual([
       [[ownSaid], [ownSaid]],
       [[spacesSaid], [spacesSaid]],
@@ -238,9 +248,10 @@ describe("a file explorer's changes", () => {
   })
   test('offers the other pane to copy or move to only where that pane may be changed', () => {
     readOnly.add('/home/me/Orden/Shared')
+    const roots = ['/home/me/Orden', '/home/me/.config/orden'].map((path) => ({ path, said: `${path} is fenced` }))
     const shown = (path: string, more: { own?: boolean; spaces?: boolean } = {}) => {
       const one = view(path)
-      Object.assign(one.listing, more)
+      Object.assign(one.listing, more, { refused: roots })
       return one as never
     }
     const music = shown('/home/me/Music')

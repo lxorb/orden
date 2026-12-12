@@ -15,6 +15,7 @@ vi.mock('./commands', () => ({
       path,
       parent: null,
       own: false,
+      refused: [],
       spaces: false,
       cut: false,
       entries: names.map((name) => ({

@@ -18,6 +18,7 @@ export interface Listing {
   own: boolean
   spaces: boolean
   cut: boolean
+  refused: { path: string; said: string }[]
 }
 export type PlaceKind =
   'home' | 'desktop' | 'documents' | 'downloads' | 'pictures' | 'music' | 'videos' | 'spaces' | 'root' | 'disk'

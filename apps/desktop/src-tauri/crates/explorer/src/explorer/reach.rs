@@ -122,6 +122,23 @@ pub fn judged(
     }
     Ok(path)
 }
+#[derive(serde::Serialize, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub path: String,
+    pub said: String,
+}
+pub fn refusals(fences: &Fences, real: &impl Fn(&Path) -> PathBuf) -> Vec<Refusal> {
+    let kept = fences.spaces.as_ref().map(|spaces| spaces.join(".orden"));
+    kept.iter()
+        .chain(&fences.own)
+        .chain(&fences.spaces)
+        .filter_map(|one| {
+            let said =
+                stored(fences, real, one).and_then(|()| fenced(fences, real, one, false)).err()?;
+            Some(Refusal { path: one.display().to_string(), said })
+        })
+        .collect()
+}
 fn stripped_by_win32(part: Component) -> bool {
     matches!(part, Component::Normal(name) if name.to_string_lossy().ends_with(['.', ' ']))
 }
@@ -190,6 +207,26 @@ mod tests {
     }
     fn judge(seen: &Explored, asked: &str, using: Use) -> Result<PathBuf, String> {
         judged(&fences(), &|one| seen.seen(one), &plain, asked, using)
+    }
+    #[test]
+    fn the_explorer_is_told_every_fence_root_with_the_words_a_write_under_it_meets() {
+        let told = super::refusals(&fences(), &plain);
+        let roots: Vec<_> = told.iter().map(|one| one.path.as_str()).collect();
+        assert_eq!(
+            roots,
+            [
+                "/home/me/Documents/Orden/.orden",
+                "/home/me/.config/orden",
+                "/home/me/Documents/Orden"
+            ]
+        );
+        let seen = Explored::default();
+        for one in &told {
+            let under = Path::new(&one.path).join("deep/in/it");
+            seen.saw(&under);
+            let met = judge(&seen, &under.display().to_string(), Use::Into).expect_err("fenced");
+            assert_eq!(met.replace(&under.display().to_string(), &one.path), one.said);
+        }
     }
     #[test]
     fn a_folder_is_listed_wherever_the_reader_points() {

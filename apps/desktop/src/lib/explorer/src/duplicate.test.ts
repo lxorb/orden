@@ -31,7 +31,7 @@ beforeEach(() => {
 })
 const view = (search: boolean) =>
   ({
-    listing: { path: '/home/me', own: false, spaces: false, entries: [] },
+    listing: { path: '/home/me', own: false, spaces: false, entries: [], refused: [] },
     search: search ? { root: '/home/me' } : null,
     reload: () => Promise.resolve(),
     tell: vi.fn(),
