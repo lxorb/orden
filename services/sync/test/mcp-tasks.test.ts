@@ -365,6 +365,26 @@ describe('the todos, with Orden closed', () => {
     )
     expect((await json(key, 'list_tasks')).todos.map((one) => one.title)).toEqual(['Pack'])
   })
+  test('a todo already past a limit may be brought back under it a label at a time, but not given more', async () => {
+    const key = await connector()
+    const id = (await json(key, 'add_task', { title: 'Pack' })).id as string
+    const many = Array.from({ length: 25 }, (_, at) => `l${at}`)
+    env.db
+      .prepare('update inbox_items set fields = json_set(fields, ?, json(?)) where id = ?')
+      .run('$.labels', JSON.stringify(many), id)
+    expect(await json(key, 'update_task', { id, removeLabels: ['l0'] })).toMatchObject({
+      labels: many.slice(1),
+    })
+    expect(await json(key, 'update_task', { id, priority: 2 })).toMatchObject({ priority: 2 })
+    expect(await tool(key, 'update_task', { id, addLabels: ['one more'] })).toBe('a todo has at most 20 labels')
+    const spaced = `${'x'.repeat(30)}  ${'y'.repeat(30)}`
+    env.db
+      .prepare('update inbox_items set fields = json_set(fields, ?, json(?)) where id = ?')
+      .run('$.labels', JSON.stringify([spaced]), id)
+    expect(await json(key, 'update_task', { id, addLabels: ['short'] })).toMatchObject({
+      labels: [`${'x'.repeat(30)} ${'y'.repeat(30)}`, 'short'],
+    })
+  })
   test('a tick sent again with the date it was read on does not tick the next date', async () => {
     const key = await connector()
     const added = await json(key, 'add_task', { title: 'Pay rent', deadline: '2026-11-15', repeat: 'every month' })

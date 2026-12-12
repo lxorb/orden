@@ -22,6 +22,23 @@ describe('a change to a todo, the same on a device and on the account', () => {
     expect(overLimit({ labels: ['l'.repeat(51)] })).toBe('a label is at most 50 characters')
     expect(overLimit({ labels: labelsChanged(labels(20), { add: ['one more'] }) })).toBe('a todo has at most 20 labels')
   })
+  test('a todo already past a limit may be brought back under it step by step, but not made longer', () => {
+    const labels = (count: number) => Array.from({ length: count }, (_, at) => `l${at}`)
+    const was = { title: 't'.repeat(600), description: 'd'.repeat(9000), labels: [...labels(25), 'x'.repeat(60)] }
+    expect(overLimit({ labels: was.labels.slice(1) }, was)).toBeNull()
+    expect(overLimit({ labels: was.labels }, was)).toBeNull()
+    expect(overLimit({ labels: [...was.labels, 'one more'] }, was)).toBe('a todo has at most 20 labels')
+    expect(overLimit({ labels: [...labels(25), 'y'.repeat(60)] }, was)).toBe('a label is at most 50 characters')
+    expect(overLimit({ title: 't'.repeat(599) }, was)).toBeNull()
+    expect(overLimit({ title: 't'.repeat(601) }, was)).toBe('a title is at most 500 characters')
+    expect(overLimit({ description: 'd'.repeat(8999) }, was)).toBeNull()
+    expect(overLimit({ description: 'd'.repeat(9001) }, was)).toBe('a description is at most 8000 characters')
+    expect(overLimit({ title: 'Pack' }, was)).toBeNull()
+    expect(overLimit({ labels: labels(21) })).toBe('a todo has at most 20 labels')
+    expect(overLimit({ labels: labels(20) }, { labels: [] })).toBeNull()
+    const spaced = `${'x'.repeat(30)}  ${'y'.repeat(30)}`
+    expect(overLimit({ labels: labelsChanged([spaced], { add: ['short'] }) }, { labels: [spaced] })).toBeNull()
+  })
   test('a tick names the date a todo is on, its deadline or else its start, and a stale one says where it is', () => {
     expect(occurrenceOf({ start: '2026-11-10', deadline: '2026-11-15' })).toBe('2026-11-15')
     expect(occurrenceOf({ start: '2026-11-10', deadline: null })).toBe('2026-11-10')

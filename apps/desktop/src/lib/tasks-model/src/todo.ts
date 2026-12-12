@@ -146,7 +146,7 @@ export function fieldsOf(patch: TodoPatch): InboxFields {
 }
 const refused = (message: string) => err(failure('tasks-model', 'invalid', message))
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
-export function checkedPatch(patch: TodoPatch): Result<TodoPatch> {
+export function checkedPatch(patch: TodoPatch, was?: Todo): Result<TodoPatch> {
   const out: Mutable<TodoPatch> = {}
   if (patch.title !== undefined) {
     const title = patch.title.trim()
@@ -155,7 +155,7 @@ export function checkedPatch(patch: TodoPatch): Result<TodoPatch> {
   }
   if (patch.description !== undefined) out.description = patch.description
   if (patch.labels !== undefined) out.labels = [...new Set(patch.labels.map(cleanLabel).filter((one) => one !== ''))]
-  const over = overLimit(out)
+  const over = overLimit(out, was)
   if (over) return refused(over)
   for (const key of ['start', 'deadline'] as const) {
     const day = patch[key]

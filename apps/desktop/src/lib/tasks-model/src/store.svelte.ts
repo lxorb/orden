@@ -49,7 +49,7 @@ interface Moved {
 const tools = () => Promise.all([import('@orden/bases'), import('@orden/bases/occurrence')])
 type Tools = Awaited<ReturnType<typeof tools>>
 function checked(patch: TodoPatch, [{ parseRule, ruleText }]: Tools, was?: Todo): Result<TodoPatch> {
-  const plain = checkedPatch(patch)
+  const plain = checkedPatch(patch, was)
   if (!plain.ok) return plain
   const dayless = timeWithoutDay(plain.value, was)
   if (dayless) return refused(DAYLESS[dayless])

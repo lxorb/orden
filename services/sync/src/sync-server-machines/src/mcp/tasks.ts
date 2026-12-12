@@ -358,7 +358,7 @@ function patchOf(args: Args, was?: Todo): Fields {
       ...(remove ? { remove } : {}),
     })
   }
-  const over = overLimit(patch)
+  const over = overLimit(patch, was)
   if (over) throw new Said(over)
   const times: { -readonly [K in keyof TodoTimes]?: TodoTimes[K] } = {}
   for (const name of ['start', 'deadline'] as const) {

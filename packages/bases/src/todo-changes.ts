@@ -1,17 +1,26 @@
 export const TODO_LIMITS = { title: 500, description: 8000, labels: 20, label: 50, subtasks: 50 } as const
 export const cleanLabel = (label: string): string => label.trim().replace(/\s+/g, ' ')
-export function overLimit(todo: {
+interface Limited {
   readonly title?: string | undefined
   readonly description?: string | undefined
   readonly labels?: readonly string[] | undefined
-}): string | null {
+}
+export function overLimit(todo: Limited, was: Limited = {}): string | null {
   const most = TODO_LIMITS
-  if (todo.title !== undefined && todo.title.length > most.title) return `a title is at most ${most.title} characters`
-  if (todo.description !== undefined && todo.description.length > most.description) {
+  const longer = (now: number, before: number | undefined, limit: number) => now > limit && now > (before ?? 0)
+  if (todo.title !== undefined && longer(todo.title.length, was.title?.length, most.title)) {
+    return `a title is at most ${most.title} characters`
+  }
+  if (todo.description !== undefined && longer(todo.description.length, was.description?.length, most.description)) {
     return `a description is at most ${most.description} characters`
   }
-  if (todo.labels !== undefined && todo.labels.length > most.labels) return `a todo has at most ${most.labels} labels`
-  if (todo.labels?.some((one) => one.length > most.label)) return `a label is at most ${most.label} characters`
+  if (todo.labels !== undefined && longer(todo.labels.length, was.labels?.length, most.labels)) {
+    return `a todo has at most ${most.labels} labels`
+  }
+  const before = was.labels?.map(cleanLabel)
+  if (todo.labels?.some((one) => one.length > most.label && !before?.includes(one))) {
+    return `a label is at most ${most.label} characters`
+  }
   return null
 }
 export function labelsChanged(

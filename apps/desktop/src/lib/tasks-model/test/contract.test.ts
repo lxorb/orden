@@ -493,6 +493,38 @@ describe('tasks-model contract', () => {
     const orders = both.map((one) => (one.ok ? one.value.order : null))
     expect(new Set(orders).size).toBe(2)
   })
+  test('a todo already past the label limit takes a label off, as its chip does, but takes none more', async () => {
+    const server = new MemoryTodoServer()
+    const { store, open } = world(server)
+    await open('u')
+    const many = Array.from({ length: 25 }, (_, at) => `l${String(at)}`)
+    const stamp = '000000001-0000-old'
+    await server.forUser('u').push([
+      {
+        id: 't1',
+        fields: { kind: 'todo', title: 'Pack', labels: many, done: false },
+        stamps: { kind: stamp, title: stamp, labels: stamp, done: stamp },
+      },
+    ])
+    await store.exchange()
+    expect(store.todo('t1')?.labels).toHaveLength(25)
+    const off = await store.update('t1', (now) => ({ labels: now.labels.filter((one) => one !== 'l0') }))
+    expect(off.ok).toBe(true)
+    expect(store.todo('t1')?.labels).toEqual(many.slice(1))
+    const more = await store.update('t1', (now) => ({ labels: [...now.labels, 'one more'] }))
+    expect(more.ok || more.error.message).toBe('a todo has at most 20 labels')
+    const spaced = `${'x'.repeat(30)}  ${'y'.repeat(30)}`
+    await server.forUser('u').push([
+      {
+        id: 't2',
+        fields: { kind: 'todo', title: 'Old', labels: [spaced], done: false },
+        stamps: { kind: stamp, title: stamp, labels: stamp, done: stamp },
+      },
+    ])
+    await store.exchange()
+    const added = await store.update('t2', (now) => ({ labels: [...now.labels, 'short'] }))
+    expect(added.ok || added.error.message).toBe(true)
+  })
   test('nothing under src reaches the shell: only contracts, sync-core, the held database and the task line and links of markdown', () => {
     const src = join(import.meta.dirname, '..', 'src')
     for (const name of readdirSync(src)) {
