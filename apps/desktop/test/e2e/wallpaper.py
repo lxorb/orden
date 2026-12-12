@@ -167,6 +167,30 @@ GROUNDS = """
   return page && pane ? { page: ground(page), pane: Math.max(ground(pane), ground(card)) } : null
 }
 """
+def transparency(media: Any, scheme: str, asked: str) -> None:
+    media.send("Emulation.setEmulatedMedia", {"features": [
+        {"name": "prefers-color-scheme", "value": scheme},
+        {"name": "prefers-reduced-motion", "value": "reduce"},
+        {"name": "prefers-reduced-transparency", "value": asked},
+    ]})
+def opaque(page: Any, scheme: str, media: Any) -> None:
+    page.evaluate("() => window.ordenApp.theme.set('ground', 50)")
+    wait_for(page, f"{SHEET}.includes('--wallpaper-tint: 50%;')", "the tint at 50%")
+    transparency(media, scheme, "reduce")
+    wait_for(page, REDUCED, "reduced transparency asked for")
+    page.evaluate("() => window.ordenApp.settings.show('appearance')")
+    wait_for(page, "!!document.querySelector('.pane .sheet')", "Settings in a pane")
+    grounds = page.evaluate(GROUNDS, ".pane .sheet")
+    page.evaluate(TERMINAL)
+    wait_for(page, TERMINAL_READY, "the terminal's screen")
+    terminal = page.evaluate(GROUNDS, ".pane .terminal")
+    for name, seen in (("Settings", grounds), ("the terminal", terminal)):
+        laid = bool(seen) and seen["pane"] == 1 and seen["page"] == 0
+        (say if laid else wrong)(f"{scheme}, reduced transparency: {name} lies on an opaque pane: {seen}")
+    page.evaluate("() => window.ordenApp.workspace.closeMany(window.ordenApp.workspace.tabs.filter((tab) => tab.kind !== 'note').map((tab) => tab.id))")
+    transparency(media, scheme, "no-preference")
+    wait_for(page, f"!({REDUCED})()", "transparency allowed again")
+    page.evaluate("() => window.ordenApp.theme.set('ground', 100)")
 def tints(page: Any, scheme: str) -> None:
     initial = page.evaluate("() => window.ordenApp.theme.settings.find((one) => one.id === 'ground')?.initial")
     say(f"{scheme}: the Tint starts at {initial}%")
@@ -203,11 +227,7 @@ def drive(browser: Any) -> None:
         page = DRIVE.page(browser, viewport={"width": 1240, "height": 760}, color_scheme=scheme, reduced_motion="reduce")
         said = page.evaluate(REDUCED)
         media = page.context.new_cdp_session(page)
-        media.send("Emulation.setEmulatedMedia", {"features": [
-            {"name": "prefers-color-scheme", "value": scheme},
-            {"name": "prefers-reduced-motion", "value": "reduce"},
-            {"name": "prefers-reduced-transparency", "value": "no-preference"},
-        ]})
+        transparency(media, scheme, "no-preference")
         say(f"{scheme}: the system asks for reduced transparency: {said}; the page is given none: {not page.evaluate(REDUCED)}")
         DRIVE.open(page)
         DRIVE.seed(page, NOTE)
@@ -235,6 +255,7 @@ def drive(browser: Any) -> None:
             keep_shot(page, f"{picture}-{scheme}")
             measure(page, f"{scheme}, {picture}")
         tints(page, scheme)
+        opaque(page, scheme, media)
         page.evaluate("() => window.ordenApp.workspace.closeMany(window.ordenApp.workspace.tabs.map((tab) => tab.id))")
         page.wait_for_timeout(500)
         keep_shot(page, f"empty-{scheme}")
