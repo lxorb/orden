@@ -141,16 +141,19 @@ describe('the todos, with Orden closed', () => {
       JSON.parse(
         (env.db.prepare('select fields from inbox_items where id = ?').get(id) as { fields: string }).fields,
       ) as Record<string, unknown>
-    const added = await json(key, 'add_task', { title: 'Call the bank', space: 'Work' })
+    expect(await tool(key, 'add_task', { title: 'Call the bank', space: 'Work' })).toBe('add_task takes no space.')
+    const added = await json(key, 'add_task', { title: 'Call the bank' })
     expect(added).not.toHaveProperty('space')
     expect(stored(added.id as string)).not.toHaveProperty('space')
     const old = (await json(key, 'add_task', { title: 'Post the letter' })).id as string
     env.db.prepare('update inbox_items set fields = json_set(fields, ?, ?) where id = ?').run('$.space', space, old)
-    const changed = await json(key, 'update_task', { id: old, priority: 2, space: '' })
+    expect(await tool(key, 'update_task', { id: old, priority: 2, space: '' })).toBe('update_task takes no space.')
+    const changed = await json(key, 'update_task', { id: old, priority: 2 })
     expect(changed).toMatchObject({ priority: 2 })
     expect(changed).not.toHaveProperty('space')
     expect(stored(old)).toMatchObject({ space, priority: 2 })
-    const listed = await json(key, 'list_tasks', { space: 'Elsewhere' })
+    expect(await tool(key, 'list_tasks', { space: 'Elsewhere' })).toBe('list_tasks takes no space.')
+    const listed = await json(key, 'list_tasks')
     expect(listed.todos.map((one) => one.title)).toEqual(['Post the letter', 'Call the bank'])
     for (const one of listed.todos) expect(one).not.toHaveProperty('space')
   })
@@ -297,9 +300,10 @@ describe('the todos, with Orden closed', () => {
       title: null,
     })
     expect(changed).toMatchObject({ title: 'Call the bank', labels: ['work'], done: true })
-    expect(await json(key, 'update_task', { id: added.id, labels: 'money' })).toMatchObject({
-      labels: ['work'],
-    })
+    expect(await tool(key, 'update_task', { id: added.id, labels: 'money' })).toBe(
+      'update_task takes labels as a list of words.',
+    )
+    expect(await json(key, 'list_tasks', { done: true })).toMatchObject({ todos: [{ labels: ['work'] }] })
   })
   test('labels added and taken off by name change those labels only, on the labels the todo has when written', async () => {
     const key = await connector()
@@ -317,19 +321,35 @@ describe('the todos, with Orden closed', () => {
       }),
     ).toMatchObject({ labels: ['c', 'b'] })
   })
-  test('a tick sent again with the date it was read on does not tick the next date', async () => {
+  test('an argument a todo tool does not take is refused by its name, and nothing changes', async () => {
     const key = await connector()
-    const added = await json(key, 'add_task', { title: 'Pay rent', deadline: '2026-11-15', repeat: 'every month' })
-    const tick = { id: added.id, done: true, occurrence: '2026-11-15' }
-    expect(await json(key, 'update_task', tick)).toMatchObject({ deadline: '2026-12-15', done: false })
-    expect(await tool(key, 'update_task', tick)).toBe(
-      'the todo is on 2026-12-15 now, not on the date this tick was for; do not tick it again with the old date.',
+    const added = await json(key, 'add_task', { title: 'Pack' })
+    expect(await tool(key, 'update_task', { id: added.id, priority: 1, addLabel: 'x' })).toBe(
+      'update_task takes no addLabel.',
     )
-    const rent = (await json(key, 'list_tasks', { done: true })).todos.filter((one) => one.title === 'Pay rent')
-    expect(rent.map((one) => (one as { deadline?: string }).deadline).sort()).toEqual(['2026-11-15', '2026-12-15'])
-    expect(await tool(key, 'update_task', { ...tick, occurrence: 'next week' })).toBe(
-      'occurrence is a day as YYYY-MM-DD.',
+    expect(await json(key, 'list_tasks')).toMatchObject({ todos: [{ title: 'Pack', priority: 0 }] })
+    expect(await tool(key, 'add_task', { title: 'Post', due: today })).toBe('add_task takes no due.')
+    expect(await tool(key, 'list_tasks', { lable: 'home', limt: 2 })).toBe('list_tasks takes no lable, limt.')
+    await basesTurned(true)
+    expect(await tool(key, 'query_base', { space: 'Work', path: 'Books.base', viewing: 'x' })).toBe(
+      'query_base takes no viewing.',
     )
+    expect((await json(key, 'list_tasks')).todos.map((one) => one.title)).toEqual(['Pack'])
+  })
+  test('an argument of the wrong kind is refused by its name, and nothing changes', async () => {
+    const key = await connector()
+    const added = await json(key, 'add_task', { title: 'Pack', labels: ['home'] })
+    const refusals = [
+      [{ addLabels: 'family' }, 'update_task takes addLabels as a list of words.'],
+      [{ labels: 'family' }, 'update_task takes labels as a list of words.'],
+      [{ done: 'true' }, 'update_task takes done as true or false.'],
+      [{ addLabels: ['', 7, null] }, 'update_task takes addLabels as a list of words.'],
+      [{ priority: '2' }, 'update_task takes priority as a whole number.'],
+      [{ title: 'Pack the bag', text: 'Pack it' }, 'update_task takes title or text, not both.'],
+    ] as const
+    for (const [args, said] of refusals) expect(await tool(key, 'update_task', { id: added.id, ...args })).toBe(said)
+    expect(await tool(key, 'list_tasks', { limit: '5' })).toBe('list_tasks takes limit as a whole number.')
+    expect(await json(key, 'list_tasks')).toMatchObject({ todos: [{ title: 'Pack', labels: ['home'], done: false }] })
   })
   test('a todo is refused past the limits a device keeps it to, in the words a device uses', async () => {
     const key = await connector()
@@ -344,6 +364,20 @@ describe('the todos, with Orden closed', () => {
       'a todo has at most 20 labels',
     )
     expect((await json(key, 'list_tasks')).todos.map((one) => one.title)).toEqual(['Pack'])
+  })
+  test('a tick sent again with the date it was read on does not tick the next date', async () => {
+    const key = await connector()
+    const added = await json(key, 'add_task', { title: 'Pay rent', deadline: '2026-11-15', repeat: 'every month' })
+    const tick = { id: added.id, done: true, occurrence: '2026-11-15' }
+    expect(await json(key, 'update_task', tick)).toMatchObject({ deadline: '2026-12-15', done: false })
+    expect(await tool(key, 'update_task', tick)).toBe(
+      'the todo is on 2026-12-15 now, not on the date this tick was for; do not tick it again with the old date.',
+    )
+    const rent = (await json(key, 'list_tasks', { done: true })).todos.filter((one) => one.title === 'Pay rent')
+    expect(rent.map((one) => (one as { deadline?: string }).deadline).sort()).toEqual(['2026-11-15', '2026-12-15'])
+    expect(await tool(key, 'update_task', { ...tick, occurrence: 'next week' })).toBe(
+      'occurrence is a day as YYYY-MM-DD.',
+    )
   })
   test('are listed with the tools, and the base tools only once databases are turned on', async () => {
     const key = await connector()

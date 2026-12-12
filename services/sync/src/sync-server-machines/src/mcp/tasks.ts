@@ -48,6 +48,7 @@ export const TASK_TOOLS = [
       "The account's todos, open ones unless `done` is true; `label` narrows to one label. Each todo's `id` is what update_task takes.",
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         label: string,
         done: { type: 'boolean' },
@@ -61,6 +62,7 @@ export const TASK_TOOLS = [
       'Add a todo: `title`, and optionally `description`, `labels`, `start` and `deadline` as YYYY-MM-DD, `startTime` and `deadlineTime` on those days as HH:MM, `priority` 0 (none) to 3 (high), `repeat` as a rule like "every month on the 1st" or "every! 10 days" to count from when it is done.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         title: string,
         description: string,
@@ -81,6 +83,7 @@ export const TASK_TOOLS = [
       'Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept; pass the `deadline` (or `start`) you read as `occurrence`: then a tick for a date it no longer has is refused, so do not tick it again.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         id: string,
         done: { type: 'boolean' },
@@ -106,6 +109,7 @@ export const TASK_TOOLS = [
       'A view of a base as rows: its groups, the columns it shows and its summaries. `path` of a .base file, or the base as `yaml`.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: { space: string, path: string, yaml: string, view: string },
       required: ['space'],
     },
@@ -116,6 +120,7 @@ export const TASK_TOOLS = [
       'Make a note as a row of a base: in the folder its filters look in, with the tags and values they ask for, from its template, then `properties`.',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         space: string,
         base: string,
@@ -574,9 +579,47 @@ function sourceOf(seen: readonly Space[]): string | null {
   const sources = [...new Set(seen.map(spaceSource).filter((one) => one !== null))]
   return sources.length ? sources.join(', ') : null
 }
+const ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  add_task: { text: 'title' },
+  update_task: { text: 'title' },
+}
+const KINDS: Readonly<Record<string, string>> = {
+  string: 'words',
+  boolean: 'true or false',
+  integer: 'a whole number',
+  object: 'an object',
+  array: 'a list of words',
+}
+function fits(type: string, value: unknown): boolean {
+  if (value === null) return true
+  if (type === 'string') return typeof value === 'string'
+  if (type === 'boolean') return typeof value === 'boolean'
+  if (type === 'integer') return Number.isInteger(value)
+  if (type === 'array') return Array.isArray(value) && value.every((one) => typeof one === 'string')
+  return typeof value === 'object' && !Array.isArray(value)
+}
+function refusedArguments(name: string, args: Args): string | null {
+  const properties: Readonly<Record<string, { type: string }>> =
+    TASK_TOOLS.find((one) => one.name === name)?.inputSchema.properties ?? {}
+  const aliases = ALIASES[name] ?? {}
+  const typeOf = (key: string) => (Object.hasOwn(properties, key) ? properties[key]?.type : undefined)
+  const keyOf = (key: string) => (Object.hasOwn(aliases, key) ? aliases[key] : key) ?? key
+  const unknown = Object.keys(args).filter((key) => typeOf(keyOf(key)) === undefined)
+  if (unknown.length) return `${name} takes no ${unknown.join(', ')}.`
+  for (const [alias, key] of Object.entries(aliases)) {
+    if (args[alias] !== undefined && args[key] !== undefined) return `${name} takes ${key} or ${alias}, not both.`
+  }
+  for (const [key, value] of Object.entries(args)) {
+    const type = typeOf(keyOf(key)) ?? 'object'
+    if (!fits(type, value)) return `${name} takes ${key} as ${KINDS[type] ?? type}.`
+  }
+  return null
+}
 export async function callTaskTool(env: Env, token: TokenRow, name: string, args: Args): Promise<string> {
   const run = RUNS[name]
   if (!run) return `No tool called ${name}.`
+  const refused = refusedArguments(name, args)
+  if (refused) return refused
   const seen: Space[] = []
   try {
     const answer = JSON.stringify(await run(env, token, args, seen))
