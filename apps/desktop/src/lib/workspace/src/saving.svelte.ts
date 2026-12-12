@@ -17,7 +17,7 @@ import {
 } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { owesLast, surfacesToWords, writeOwed } from '../../parting/src/api'
-import { holdsWords, type NoteDoc, type Tab, isDraft } from '../../documents/src/api'
+import { holdsWords, type NoteDoc, type Tab, isDraft, refusedSave } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Across } from './across'
 import type { Status } from '../../sync-store/src/api'
@@ -146,6 +146,7 @@ export class Saving {
     await Promise.all(
       notes.map((note) =>
         this.write(note).catch((error: unknown) => {
+          if (refusedSave(note.path, error)) return
           refused.push(note)
           this.waiting.add(note)
           if (error instanceof Error && error.name === 'WillNotRead') unread.push(note)

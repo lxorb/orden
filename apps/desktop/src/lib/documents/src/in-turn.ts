@@ -33,6 +33,11 @@ export function wroteHere(path: string): void {
     () => undefined,
   )
 }
+export function refusedSave(path: string | null, error: unknown): boolean {
+  if (!(error instanceof WriteRefused)) return false
+  log('warn', `save: ${path ?? 'a draft'} - ${error.message}`)
+  return true
+}
 export function writeEdited(
   note: NoteDoc,
   path: string,
@@ -61,10 +66,7 @@ export function writeEdited(
         return written.words
       },
       (error: unknown) => {
-        if (error instanceof WriteRefused) {
-          log('warn', `save: ${path} - ${error.message}`)
-          return null
-        }
+        if (refusedSave(path, error)) return null
         log('error', `save: ${path} - ${String(error)}`)
         if (through) through.owe(note)
         else owed?.(note)
