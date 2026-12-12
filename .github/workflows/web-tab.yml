@@ -217,6 +217,17 @@ jobs:
             *) python3 "${drive[@]}" ;;
           esac
 
+      - name: A file Orden saves on the desktop lands where the person chose, and a cancelled one is neither written nor said
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' main-download ')) }}
+        timeout-minutes: 5
+        run: |
+          drive=(scripts/main-download-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux) python3 -m pip install --quiet --break-system-packages dbus-next && xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
       - name: A program Orden starts is not named as Orden
         if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Linux' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' system-open ')) }}
         timeout-minutes: 5
