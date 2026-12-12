@@ -1,4 +1,4 @@
-use orden_base::handed::BACKGROUND_FLAG;
+use orden_base::handed::{BACKGROUND_FLAG, RELAUNCHED_FLAG};
 use orden_base::labels::{document_windows, host, MAIN};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -166,6 +166,7 @@ fn without_ours(argv: &[String]) -> Vec<String> {
         .filter(|one| {
             !one.starts_with(TOKEN_FLAG)
                 && one.as_str() != BACKGROUND_FLAG
+                && one.as_str() != RELAUNCHED_FLAG
                 && !crate::hotkeys::Which::is_flag(one)
         })
         .cloned()
@@ -189,7 +190,11 @@ fn restarted_with(args: &[std::ffi::OsString]) -> Vec<std::ffi::OsString> {
             let said = one.to_string_lossy();
             said.starts_with("--") && without_ours(&[said.into_owned()]).len() == 1
         });
-    args.iter().take(1).chain(flags).cloned().collect()
+    let relaunched = args.first().map(|_| std::ffi::OsString::from(RELAUNCHED_FLAG));
+    args.iter().take(1).chain(flags).cloned().chain(relaunched).collect()
+}
+pub fn relaunched<A: AsRef<std::ffi::OsStr>>(argv: &[A]) -> bool {
+    argv.iter().skip(1).any(|one| one.as_ref() == RELAUNCHED_FLAG)
 }
 pub fn in_background<A: AsRef<std::ffi::OsStr>>(argv: &[A]) -> bool {
     argv.iter().skip(1).any(|one| one.as_ref() == BACKGROUND_FLAG)
@@ -371,8 +376,8 @@ fn free_label(app: &AppHandle) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        handed_by, in_background, receiver, restarted_with, token_in, unread_link, without_ours,
-        Arrived, Handed, Handover, Pending, Seen, BACKGROUND_FLAG,
+        handed_by, in_background, receiver, relaunched, restarted_with, token_in, unread_link,
+        without_ours, Arrived, Handed, Handover, Pending, Seen, BACKGROUND_FLAG,
     };
 
     fn window(label: &str, focused: bool, listening: bool) -> Seen {
@@ -530,7 +535,10 @@ mod tests {
             args.iter().map(std::ffi::OsString::from).collect()
         };
         let bing = "https://www.bing.com/search?q=ordnett&FORM=WSBEDG&PC=WSBREC";
-        assert_eq!(restarted_with(&line(&["orden.exe", "--url", bing])), line(&["orden.exe"]));
+        assert_eq!(
+            restarted_with(&line(&["orden.exe", "--url", bing])),
+            line(&["orden.exe", "--relaunched"])
+        );
         assert_eq!(
             restarted_with(&line(&[
                 "orden",
@@ -545,8 +553,20 @@ mod tests {
                 "--url",
                 "--kept-after-the-link",
             ])),
-            line(&["orden", "--remote-debugging-port=9222"])
+            line(&["orden", "--remote-debugging-port=9222", "--relaunched"])
         );
         assert_eq!(restarted_with(&[]), line(&[]));
+    }
+    #[test]
+    fn a_restart_is_told_it_is_a_relaunch_once() {
+        let line = |args: &[&str]| -> Vec<std::ffi::OsString> {
+            args.iter().map(std::ffi::OsString::from).collect()
+        };
+        let again =
+            restarted_with(&line(&["orden", "--relaunched", "--remote-debugging-port=9222"]));
+        assert_eq!(again, line(&["orden", "--remote-debugging-port=9222", "--relaunched"]));
+        assert!(relaunched(&again));
+        assert!(!relaunched(&line(&["orden", "notes/a.md"])));
+        assert!(!relaunched(&line(&["--relaunched"])));
     }
 }

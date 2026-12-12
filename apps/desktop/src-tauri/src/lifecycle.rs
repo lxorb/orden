@@ -106,6 +106,9 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             exit_requested(app, code, &api);
         }
         RunEvent::Exit => {
+            if let Some(folder) = app.try_state::<orden_base::one_app::DataFolder>() {
+                folder.leaving();
+            }
             orden_crashes::crashes::ended_well();
             orden_pty::terminal::end_all(app);
             orden_ai::ai_cli::end_all(app);

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 from fresh_app import ended, fresh
 from native_app import config_of, endpoint
 
@@ -20,12 +21,15 @@ def page(at: pathlib.Path, title: str) -> pathlib.Path:
     at.parent.mkdir(parents=True, exist_ok=True)
     at.write_text(f"<!doctype html><title>{title}</title><p>{title}", encoding="utf-8")
     return at
-def shown(app, title: str, seconds: float = 30) -> str:
+def shown(app, title: str, seconds: float = 30, named: str | None = None) -> str:
     stop, tabs = time.monotonic() + seconds, None
     while time.monotonic() < stop:
         tabs = app.eval(TABS)
         for tab, url, said in tabs if isinstance(tabs, list) else []:
-            if said == title and url.startswith("file:"):
+            if named and url.startswith("file:") and urllib.parse.unquote(url).endswith(f"/{named}"):
+                print(f"{named}: a web tab opens {url}", flush=True)
+                return ""
+            if not named and said == title and url.startswith("file:"):
                 look = app.eval(
                     f"return await window.__TAURI_INTERNALS__.invoke('web_look', {{ tab: {json.dumps(tab)} }}).then((l) => l.url, (e) => 'no look: ' + e)"
                 )
@@ -34,6 +38,58 @@ def shown(app, title: str, seconds: float = 30) -> str:
                     return ""
         time.sleep(0.5)
     return f"no web tab showed {title} in {seconds:.0f} s, the web tabs are {tabs}"
+def apart(exe: pathlib.Path, env: dict[str, str], outside: pathlib.Path) -> list[str]:
+    alone = tempfile.mkdtemp(prefix="orden-html-config-")
+    other = {name: value for name, value in env.items() if name != "DBUS_SESSION_BUS_ADDRESS"}
+    other.update(XDG_CONFIG_HOME=alone, XDG_RUNTIME_DIR=alone)
+    try:
+        ran = subprocess.run(
+            [str(exe)], env=other, cwd=str(outside), timeout=60, check=False, capture_output=True, text=True
+        )
+        said = f"exit {ran.returncode}, {ran.stderr.strip()[-300:]}"
+        kept_off = ran.returncode == 2 and "another Orden runs on" in ran.stderr
+    except subprocess.TimeoutExpired as late:
+        said, kept_off = f"still running after 60 s, {str(late.stderr or '')[-300:]}", False
+    finally:
+        shutil.rmtree(alone, ignore_errors=True)
+    if kept_off:
+        return []
+    return [f"a second Orden with its own config folder and no bus was let onto the first one's data folder: {said}"]
+def two_at_once(
+    exe: pathlib.Path, env: dict[str, str], outside: pathlib.Path, config: pathlib.Path, secret: str, first
+) -> list[str]:
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/PID", str(first.pid)], capture_output=True, check=False)
+    else:
+        first.kill()
+    try:
+        first.wait(60)
+    except subprocess.TimeoutExpired:
+        return ["the first Orden did not end when its window was closed"]
+    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
+    files = [page(outside / f"{name}.html", f"{name} page") for name in ("third", "fourth")]
+    starts = [subprocess.Popen([str(exe), str(one)], env=env, cwd=str(outside)) for one in files]
+    wrong: list[str] = []
+    try:
+        app = endpoint(config, 0, secret, 8)
+        holder = next((one for one in starts if one.pid == app.pid), None)
+        if holder is None:
+            return [f"neither of two Ordens started at once wrote the endpoint (pid {app.pid})"]
+        guest = next(one for one in starts if one is not holder)
+        try:
+            left = guest.wait(60)
+        except subprocess.TimeoutExpired:
+            left = None
+        if left != 0:
+            wrong.append(f"of two Ordens started at once, the second did not hand its file over and leave: exit {left}")
+        for one in files:
+            if why := shown(app, one.name, 90, one.name):
+                wrong.append(f"an HTML file of one of two Ordens started at once was not opened: {why}")
+    finally:
+        for one in starts:
+            if one.poll() is None:
+                ended(one)
+    return wrong
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
@@ -100,9 +156,16 @@ def main() -> int:
             elif why := shown(app, "other page"):
                 wrong.append(f"a link in it to another HTML file: {why}")
         handing = ["open", "-a", str(args.exe.parents[2]), "second.htm"] if sys.platform == "darwin" else [str(args.exe), "second.htm"]
-        subprocess.run(handing, env=env, cwd=str(outside), timeout=60, check=False)
+        try:
+            subprocess.run(handing, env=env, cwd=str(outside), timeout=60, check=False)
+        except subprocess.TimeoutExpired:
+            wrong.append("a second start with an HTML file was still running after 60 s instead of handing it over")
         if why := shown(app, "second page"):
             wrong.append(f"an HTML file handed to the running Orden: {why}")
+        if sys.platform.startswith("linux"):
+            wrong.extend(apart(args.exe, env, outside))
+        if sys.platform != "darwin":
+            wrong.extend(two_at_once(args.exe, env, outside, config, secret, process))
     finally:
         ended(process)
         shutil.rmtree(spaces, ignore_errors=True)
