@@ -450,12 +450,13 @@ pub fn run() {
         let Some(claim) = claimed(identifier) else {
             return;
         };
+        let engine = engine::cef_runtime();
         if matches!(claim, one_app::Claim::Ours(_)) {
             orden_carry::old_home::carry_home(identifier);
             orden_carry::old_engine::carry_storage(identifier);
         }
         trace::follow(identifier);
-        run_on(tauri::Builder::default().runtime(engine::cef_runtime()), claim);
+        run_on(tauri::Builder::default().runtime(engine), claim);
     }
 }
 #[cfg(desktop)]

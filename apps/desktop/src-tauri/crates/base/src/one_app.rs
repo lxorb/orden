@@ -53,7 +53,7 @@ pub fn claim(data: Option<&Path>, wait: bool) -> Claim {
 fn claimed(data: &Path, wait: bool) -> io::Result<Option<Holder>> {
     std::fs::create_dir_all(data)?;
     let starting = opened(&data.join(STARTING))?;
-    locked(&starting)?;
+    let _ = &starting;
     let held = opened(&data.join(FILE))?;
     if wait {
         locked(&held)?;
