@@ -341,10 +341,11 @@ export class InternalFolder {
       })
     })
   }
-  async write(path: string, what: string | Uint8Array): Promise<void> {
+  async write(path: string, what: string | Uint8Array, was?: number | null): Promise<void> {
     return this.op(() =>
       this.change(async () => {
         const there = this.atNow(path)
+        if (was !== undefined && (there?.modified ?? null) !== was) return null
         if (there && !there.key) throw new Error(`${path} is a folder`)
         const at = this.world.now()
         const size = typeof what === 'string' ? what.length : what.byteLength
@@ -439,12 +440,13 @@ export class InternalFolder {
       })
     })
   }
-  async remove(path: string): Promise<void> {
+  async remove(path: string, was?: number): Promise<void> {
     return this.op(async () => {
       let keys: string[] = []
       await this.change(() => {
         const going = this.under(path)
-        if (!going.length) return null
+        const kept = this.atNow(path)?.modified !== was || going.some((one) => one.rest && one.entry.key)
+        if (!going.length || (was !== undefined && kept)) return null
         this.forget(going)
         keys = going.flatMap((one) => (one.entry.key ? [one.entry.key] : []))
         const { path: at = path, entry } = going.find((one) => one.rest === '') ?? {}
