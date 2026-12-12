@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager as _};
 use orden_base::paths::{folded, inside, path_key, spoken};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Use {
+pub(crate) enum Use {
     List,
     Look,
     Change,
@@ -51,12 +51,12 @@ impl Explored {
             seen.saw(key, most);
         }
     }
-    pub fn seen(&self, folder: &Path) -> bool {
+    pub(crate) fn seen(&self, folder: &Path) -> bool {
         let key = path_key(folder);
         self.0.lock().is_ok_and(|seen| seen.last.contains_key(&key))
     }
 }
-pub struct Fences {
+pub(crate) struct Fences {
     pub spaces: Option<PathBuf>,
     pub own: Vec<PathBuf>,
     pub home: Option<PathBuf>,
@@ -74,10 +74,24 @@ impl Fences {
     }
     pub fn in_own(&self, path: &Path, real: &impl Fn(&Path) -> PathBuf) -> bool {
         let real_path = real(path);
-        self.own.iter().any(|own| inside(own, path) || inside(&real(own), &real_path))
+        self.own.iter().any(|own| meets(own, path, &real_path, real, false))
     }
 }
-pub fn judged(
+pub(crate) fn lent(
+    fences: &Fences,
+    seen: &impl Fn(&Path) -> bool,
+    real: &impl Fn(&Path) -> PathBuf,
+    asked: &str,
+) -> Result<PathBuf, String> {
+    let path = judged(fences, seen, real, asked, Use::Look)?;
+    let real_path = real(&path);
+    let meeting = |fence: &Path| meets(fence, &path, &real_path, real, false);
+    if !fences.spaces.as_deref().is_some_and(meeting) && fences.own.iter().any(|own| meeting(own)) {
+        return Err(own_refusal(&path));
+    }
+    Ok(path)
+}
+pub(crate) fn judged(
     fences: &Fences,
     seen: &impl Fn(&Path) -> bool,
     real: &impl Fn(&Path) -> PathBuf,
@@ -123,7 +137,7 @@ pub struct Refusal {
     pub path: String,
     pub said: String,
 }
-pub fn refusals(fences: &Fences, real: &impl Fn(&Path) -> PathBuf) -> Vec<Refusal> {
+pub(crate) fn refusals(fences: &Fences, real: &impl Fn(&Path) -> PathBuf) -> Vec<Refusal> {
     let kept = fences.spaces.as_ref().map(|spaces| spaces.join(".orden"));
     kept.iter()
         .chain(&fences.own)
@@ -162,6 +176,24 @@ fn is_top(fences: &Fences, path: &Path) -> bool {
     let depth = path.components().filter(|part| matches!(part, Component::Normal(_))).count();
     depth < SHALLOWEST || fences.home.as_deref().is_some_and(|home| inside(path, home))
 }
+fn meets(
+    fence: &Path,
+    path: &Path,
+    real_path: &Path,
+    real: &impl Fn(&Path) -> PathBuf,
+    whole: bool,
+) -> bool {
+    let real_fence = real(fence);
+    inside(fence, path)
+        || inside(&real_fence, real_path)
+        || (whole && (inside(path, fence) || inside(real_path, &real_fence)))
+}
+fn own_refusal(path: &Path) -> String {
+    format!(
+        "{} is in Orden's own folder, with the agents' grants and the sites' cookies",
+        path.display()
+    )
+}
 fn fenced(
     fences: &Fences,
     real: &impl Fn(&Path) -> PathBuf,
@@ -169,26 +201,17 @@ fn fenced(
     whole: bool,
 ) -> Result<(), String> {
     let real_path = real(path);
-    let meets = |fence: &Path| {
-        let real_fence = real(fence);
-        inside(fence, path)
-            || inside(&real_fence, &real_path)
-            || (whole && (inside(path, fence) || inside(&real_path, &real_fence)))
-    };
-    if fences.spaces.as_deref().is_some_and(meets) {
+    if fences.spaces.as_deref().is_some_and(|spaces| meets(spaces, path, &real_path, real, whole)) {
         return Err(format!("{} is in your spaces: the file list changes those", path.display()));
     }
-    if fences.own.iter().any(|own| meets(own)) {
-        return Err(format!(
-            "{} is in Orden's own folder, with the agents' grants and the sites' cookies",
-            path.display()
-        ));
+    if fences.own.iter().any(|own| meets(own, path, &real_path, real, whole)) {
+        return Err(own_refusal(path));
     }
     Ok(())
 }
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{judged, stripped_by_win32, Explored, Fences, Use};
+    use super::{judged, lent, stripped_by_win32, Explored, Fences, Use};
     use std::path::{Component, Path, PathBuf};
 
     fn fences() -> Fences {
@@ -343,6 +366,83 @@ mod tests {
         seen.saw(Path::new("/home/me/Desktop/settings"));
         assert!(judged(&fences(), &|one| seen.seen(one), &real, asked, Use::Change).is_err());
         assert!(judged(&fences(), &|one| seen.seen(one), &plain, asked, Use::Change).is_ok());
+    }
+    #[test]
+    fn a_file_lent_to_a_reader_is_never_in_orden_s_own_folder_through_any_link() {
+        let seen = Explored::default();
+        for folder in ["/home/me/.config/orden", "/home/me/Desktop"] {
+            seen.saw(Path::new(folder));
+        }
+        let asked = std::cell::Cell::new(0);
+        let real = |path: &Path| {
+            asked.set(asked.get() + 1);
+            let target = match path.to_str() {
+                Some("/home/me/Desktop/agents.json") => "/home/me/.config/orden/agents.json",
+                Some("/home/me/Desktop/k1.md") => {
+                    "/home/me/Documents/Orden/.orden/Notes/.entries/k1.md"
+                }
+                Some("/home/me/Desktop/a.png") => "/mnt/photos/a.png",
+                _ => return path.to_path_buf(),
+            };
+            PathBuf::from(target)
+        };
+        let lend = |path: &str| lent(&fences(), &|one| seen.seen(one), &real, path);
+        let look = |path: &str| judged(&fences(), &|one| seen.seen(one), &real, path, Use::Look);
+        let direct = "/home/me/.config/orden/agents.json";
+        assert!(lend(direct).is_err());
+        assert!(look(direct).is_ok());
+        assert!(lend("/home/me/Desktop/k1.md").is_err());
+        assert!(look("/home/me/Desktop/k1.md").is_err());
+        for ordinary in ["/home/me/Desktop/a.png", "/home/me/Desktop/letter.odt"] {
+            assert_eq!(lend(ordinary), Ok(PathBuf::from(ordinary)), "{ordinary}");
+        }
+        asked.set(0);
+        assert!(lend("/home/me/Music/a.mp3").is_err());
+        assert!(lend("//host/share/a.png").is_err());
+        assert_eq!(asked.get(), 0);
+    }
+    #[test]
+    fn a_link_in_a_shown_folder_to_a_file_in_orden_s_own_folder_is_not_lent() {
+        let seen = Explored::default();
+        seen.saw(Path::new("/home/me/Desktop"));
+        let real = |path: &Path| match path.to_str() {
+            Some("/home/me/Desktop/agents.json") => {
+                PathBuf::from("/home/me/.config/orden/agents.json")
+            }
+            _ => path.to_path_buf(),
+        };
+        let asked = "/home/me/Desktop/agents.json";
+        assert!(lent(&fences(), &|one| seen.seen(one), &real, asked).is_err());
+        assert!(judged(&fences(), &|one| seen.seen(one), &real, asked, Use::Look).is_ok());
+    }
+    #[test]
+    fn a_link_to_a_file_in_a_space_is_lent_though_the_spaces_lie_in_orden_s_own_folder() {
+        let fences = Fences {
+            spaces: Some(PathBuf::from("/home/me/.local/share/orden/Spaces")),
+            own: vec![PathBuf::from("/home/me/.local/share/orden")],
+            home: Some(PathBuf::from("/home/me")),
+        };
+        let seen = Explored::default();
+        for folder in ["/home/me/Desktop", "/home/me/.local/share/orden"] {
+            seen.saw(Path::new(folder));
+        }
+        let real = |path: &Path| match path.to_str() {
+            Some("/home/me/Desktop/plan.md") => {
+                PathBuf::from("/home/me/.local/share/orden/Spaces/Work/plan.md")
+            }
+            _ => path.to_path_buf(),
+        };
+        let lend = |path: &str| lent(&fences, &|one| seen.seen(one), &real, path);
+        assert_eq!(lend("/home/me/Desktop/plan.md"), Ok(PathBuf::from("/home/me/Desktop/plan.md")));
+        assert!(lend("/home/me/.local/share/orden/grants.json").is_err());
+    }
+    #[test]
+    fn a_folder_is_seen_once_the_explorer_saw_it() {
+        let explored = Explored::default();
+        let folder = Path::new("/somewhere/else");
+        assert!(!explored.seen(folder));
+        explored.saw(folder);
+        assert!(explored.seen(folder));
     }
     #[test]
     fn the_top_of_a_disk_and_the_home_folder_are_not_changed() {

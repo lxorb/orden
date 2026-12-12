@@ -6,8 +6,8 @@ pub mod listing;
 pub mod reach;
 pub mod watch;
 
-pub fn shown(app: &tauri::AppHandle, path: &str) -> Result<std::path::PathBuf, String> {
-    listing::asked(app, path, reach::Use::Look)
+pub fn lent(app: &tauri::AppHandle, path: &str) -> Result<std::path::PathBuf, String> {
+    listing::lent(app, path)
 }
 #[cfg(test)]
 mod tests {

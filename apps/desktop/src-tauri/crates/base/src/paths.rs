@@ -942,6 +942,8 @@ pub fn own_folders(app: &AppHandle) -> Vec<PathBuf> {
         app.path().app_config_dir().ok(),
         app.path().app_data_dir().ok(),
         app.path().app_local_data_dir().ok(),
+        app.path().app_cache_dir().ok(),
+        app.path().app_log_dir().ok(),
     ]
     .into_iter()
     .flatten()
@@ -1132,6 +1134,20 @@ mod tests {
         assert!(folder_named(Some(OsStr::new("./notes"))).is_none());
         assert!(folder_named(Some(OsStr::new("../notes"))).is_none());
         assert!(folder_named(Some(OsStr::new("Documents/Orden"))).is_none());
+    }
+    #[test]
+    fn orden_s_own_folders_are_every_folder_the_app_keeps_for_itself() {
+        let source = include_str!("paths.rs");
+        let body = source
+            .split("pub fn own_folders")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}\n").next())
+            .expect("own_folders");
+        for kept in
+            ["app_config_dir", "app_data_dir", "app_local_data_dir", "app_cache_dir", "app_log_dir"]
+        {
+            assert!(body.contains(kept), "{kept}");
+        }
     }
     #[test]
     fn folds_a_path_down_to_where_it_points() {

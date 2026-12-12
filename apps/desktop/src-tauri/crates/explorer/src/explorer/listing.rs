@@ -6,7 +6,7 @@ use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager as _};
 
-use super::reach::{judged, refusals, Explored, Fences, Refusal, Use};
+use super::reach::{self, judged, refusals, Explored, Fences, Refusal, Use};
 
 const MOST_LISTED: usize = 100_000;
 const MOST_PEEKED: u64 = 48 * 1024 * 1024;
@@ -107,6 +107,10 @@ pub(super) fn entries(folder: &Path, most: usize) -> Result<(Vec<Entry>, bool), 
 pub(super) fn asked(app: &AppHandle, path: &str, using: Use) -> Result<PathBuf, String> {
     let explored = app.state::<Explored>();
     judged(&Fences::of(app), &|one| explored.seen(one), &orden_base::paths::real, path, using)
+}
+pub(super) fn lent(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
+    let explored = app.state::<Explored>();
+    reach::lent(&Fences::of(app), &|one| explored.seen(one), &orden_base::paths::real, path)
 }
 #[tauri::command]
 pub async fn explorer_list(app: AppHandle, path: String) -> Result<Listing, String> {
