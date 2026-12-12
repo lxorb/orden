@@ -14,9 +14,9 @@ pub mod icloud;
 use orden_base::carry::{copy_whole, move_whole, rename_new};
 use orden_base::clock;
 use orden_base::paths::{
-    at_most, at_most_stamped, cannot, chosen, copy_held, drop_held, first_spot, in_spaces, is_pdf,
-    made, move_held, move_paper, named_for_every_machine, openable, paper_in_the_way, same_entry,
-    spaces_dir, write_in_place,
+    at_most, at_most_stamped, cannot, chosen, claimed_as, copy_held, drop_held, first_spot,
+    in_spaces, is_pdf, made, move_held, move_paper, named_for_every_machine, openable,
+    paper_in_the_way, same_entry, spaces_dir, write_in_place,
 };
 
 pub const MOST_NOTE_BYTES: u64 = 64 * 1024 * 1024;
@@ -54,10 +54,12 @@ pub fn write_note(
     content: String,
     arrived: Option<bool>,
     fresh: Option<String>,
+    taken: Option<Taken>,
 ) -> Result<Option<String>, String> {
     let target = chosen(&app, &path)?;
     if let Some(top) = fresh {
-        return fresh_written(&target, &chosen(&app, &top)?, content.as_bytes()).map(Some);
+        let top = chosen(&app, &top)?;
+        return fresh_written(&target, &top, content.as_bytes(), taken.unwrap_or_default());
     }
     if !may_arrive(arrived) && !target.exists() && target.starts_with(spaces_dir(&app)?) {
         named_for_every_machine(&target)?;
@@ -105,6 +107,7 @@ const HEAD: usize = 8192;
 struct Written {
     path: String,
     fresh: Option<String>,
+    taken: Option<Taken>,
 }
 #[tauri::command(async)]
 pub fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
@@ -123,11 +126,13 @@ pub fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Option<String
         let target = chosen(&app, path)?;
         return bytes_written(&target, path, base64).map(|()| None);
     }
-    let (Written { path, fresh }, bytes) =
+    let (Written { path, fresh, taken }, bytes) =
         orden_base::sent::raw_sent(request.headers(), request.body())?;
     let target = chosen(&app, &path)?;
     match fresh {
-        Some(top) => fresh_written(&target, &chosen(&app, &top)?, &bytes).map(Some),
+        Some(top) => {
+            fresh_written(&target, &chosen(&app, &top)?, &bytes, taken.unwrap_or_default())
+        }
         None => write_file(&target, &path, &bytes).map(|()| None),
     }
 }
@@ -137,7 +142,13 @@ fn bytes_written(target: &Path, shown: &str, base64: &str) -> Result<(), String>
         .map_err(|error| format!("{shown} was handed something that is not base64: {error}"))?;
     write_file(target, shown, &bytes)
 }
-pub fn fresh_written(target: &Path, top: &Path, bytes: &[u8]) -> Result<String, String> {
+pub use orden_base::paths::Taken;
+pub fn fresh_written(
+    target: &Path,
+    top: &Path,
+    bytes: &[u8],
+    taken: Taken,
+) -> Result<Option<String>, String> {
     let rest = target
         .strip_prefix(top)
         .map_err(|_| format!("{} is not inside {}", target.display(), top.display()))?;
@@ -147,22 +158,27 @@ pub fn fresh_written(target: &Path, top: &Path, bytes: &[u8]) -> Result<String, 
     let folder = top.parent().ok_or_else(|| format!("{} has no folder", top.display()))?;
     folder_made(folder)?;
     let made = if rest.as_os_str().is_empty() {
-        orden_base::paths::claimed(top, Some(bytes), |_| false)?
+        claimed_as(top, Some(bytes), taken, |_| false)?
     } else {
-        let top = orden_base::paths::claimed(top, None, |_| false)?;
+        let Some(top) = claimed_as(top, None, taken, |_| false)? else {
+            return Ok(None);
+        };
         let into = top.join(rest);
-        made(into.parent().unwrap_or(top.as_path()))
-            .and_then(|()| orden_base::paths::claimed(&into, Some(bytes), |_| false))
-            .inspect_err(|_| {
-                let _ = fs::remove_dir_all(&top);
-            })?
+        let inside = made(into.parent().unwrap_or(top.as_path()))
+            .and_then(|()| claimed_as(&into, Some(bytes), taken, |_| false));
+        if !matches!(inside, Ok(Some(_))) {
+            let _ = fs::remove_dir(&top);
+        }
+        inside?
     };
-    let below = made.strip_prefix(folder).unwrap_or(made.as_path());
-    Ok(below
-        .components()
-        .map(|one| one.as_os_str().to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/"))
+    Ok(made.map(|made| {
+        let below = made.strip_prefix(folder).unwrap_or(made.as_path());
+        below
+            .components()
+            .map(|one| one.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/")
+    }))
 }
 fn write_file(target: &Path, shown: &str, bytes: &[u8]) -> Result<(), String> {
     let parent = target.parent().ok_or_else(|| format!("{shown} has no folder to write into"))?;
@@ -243,7 +259,7 @@ fn respell(source: &Path, target: &Path) -> Result<(), String> {
         cannot("rename", source, &error)
     })
 }
-fn stepping_name(source: &Path) -> Option<std::path::PathBuf> {
+fn stepping_name(source: &Path) -> Option<PathBuf> {
     let mut name = std::ffi::OsString::from(".");
     name.push(source.file_name()?);
     name.push(".orden-renaming");

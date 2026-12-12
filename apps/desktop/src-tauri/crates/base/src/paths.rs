@@ -860,19 +860,43 @@ pub fn first_spot(path: &Path, is_file: bool, fits: impl Fn(&Path) -> bool) -> P
         counter += 1;
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Taken {
+    #[default]
+    Next,
+    Refuse,
+}
 pub fn claimed(
     path: &Path,
     bytes: Option<&[u8]>,
     ours: impl Fn(&Path) -> bool,
 ) -> Result<PathBuf, String> {
+    claimed_as(path, bytes, Taken::Next, ours)?
+        .ok_or_else(|| format!("{} is already there", path.display()))
+}
+pub fn claimed_as(
+    path: &Path,
+    bytes: Option<&[u8]>,
+    taken_then: Taken,
+    ours: impl Fn(&Path) -> bool,
+) -> Result<Option<PathBuf>, String> {
     let temp = bytes.map(|bytes| staged(path, bytes, false)).transpose()?;
     let failed = std::cell::Cell::new(None);
+    let refused = std::cell::Cell::new(false);
+    let held = || match taken_then {
+        Taken::Next => false,
+        Taken::Refuse => {
+            refused.set(true);
+            true
+        }
+    };
     let spot = first_spot(path, temp.is_some(), |one| {
         if ours(one) {
             return true;
         }
         if temp.is_some() && taken(one, true) {
-            return false;
+            return held();
         }
         let made = match &temp {
             Some(temp) => crate::carry::rename_new(temp, one),
@@ -880,8 +904,8 @@ pub fn claimed(
         };
         match made {
             Ok(()) => true,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => false,
-            Err(_) if fs::symlink_metadata(one).is_ok() => false,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => held(),
+            Err(_) if fs::symlink_metadata(one).is_ok() => held(),
             Err(error) => {
                 failed.set(Some(cannot("create", one, &error)));
                 true
@@ -891,7 +915,10 @@ pub fn claimed(
     if let Some(temp) = temp {
         let _ = fs::remove_file(temp);
     }
-    failed.into_inner().map_or(Ok(spot), Err)
+    match failed.into_inner() {
+        Some(error) => Err(error),
+        None => Ok((!refused.get()).then_some(spot)),
+    }
 }
 #[cfg(all(any(test, feature = "testing"), unix))]
 pub fn link_to(target: &Path, link: &Path) -> bool {
